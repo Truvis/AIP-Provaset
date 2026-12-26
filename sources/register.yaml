@@ -1238,19 +1238,27 @@ sources:
     group: Systems and distributions
     address: https://deb.freexian.com/extended-lts/tracker/data/json
     format: JSON like the tracker of Debian
-    size: 162 MB, 80,996 CVEs
+    size: 162 MB, 113,952 entries, 80,996 CVEs
     licence:
       name: none found
       address: https://deb.freexian.com/extended-lts/tracker/data/json
       remark: no licence in the file
       read_on: '2026-12-25'
     duties: []
-    brings: "Debian releases after their end of support: what is still open there"
-    trap: Fixes need a contract with Freexian
+    brings: "Rows for Debian 9, 10 and 11, which the tracker of Debian has dropped: what is open, never had a flaw, or is repaired in which version. For 135, 151 and 206 attacked flaws it has an answer"
+    trap: "About packages without support it has none (Debian 10: 32,361 entries, 19,442 of them flaws of the kernel). It does not say which repairs are only in the repository of Freexian"
     update: daily
     fetch:
-      how: once a week, it is large
-    state: open
+      how: One file a day
+      from:
+      - https://deb.freexian.com/extended-lts/tracker/data/json
+    state: used
+    used_by: [bundle elts]
+    feeds: [debian-elts]
+    check:
+      address: https://deb.freexian.com/extended-lts/tracker/data/json
+      form: json
+      has: ['"releases"', '"fixed_version"']
 
   - id: flatcar
     name: Flatcar releases

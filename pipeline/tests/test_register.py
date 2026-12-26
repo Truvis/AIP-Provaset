@@ -79,7 +79,7 @@ def test_every_feed_of_today_has_an_entry_that_allows_it():
     more = {
         alpine.address(config.ALPINE_INDEX_URL, "3.25", "main"): "alpine-index", config.ALMALINUX_ERRATA_URL.format(release="9"): "almalinux-errata",
         config.AZURELINUX_OSV_URL: "azurelinux-osv", **{config.SUSE_OSV_URL.format(archive=archive): "suse-osv" for archive in config.SUSE_OSV_ARCHIVES},
-        config.AMAZON_MIRRORS_URL.format(release="2023"): "amazon-alas",
+        config.AMAZON_MIRRORS_URL.format(release="2023"): "amazon-alas", config.ELTS_TRACKER_DATA_URL: "debian-elts",
         **{config.ROCKY_REPO_URL.format(repo=repo) + "repodata/repomd.xml": "rocky-updateinfo" for repos in config.ROCKY_REPOS.values() for repo in repos},
     }
     for url, feed in more.items():

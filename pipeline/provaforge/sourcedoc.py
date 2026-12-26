@@ -34,6 +34,7 @@ PURPOSES = {
     "bundle azurelinux": "version data for Azure Linux",
     "bundle suse": "version data for SUSE and openSUSE",
     "bundle amazon": "version data for Amazon Linux",
+    "bundle elts": "version data for Debian 9, 10 and 11",
 }
 
 

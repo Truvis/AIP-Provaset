@@ -140,7 +140,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out", type=Path, default=Path("dist/bundles"), help="output directory, replaced as a whole (default: dist/bundles)")
     p.add_argument("--content", type=Path, default=Path("content"), help="directory of the release in use, to compare with and to keep bundles from (default: content)")
     p.add_argument("--downloads", type=Path, default=Path("work/feeds"), help="directory of the downloaded feed files (default: work/feeds)")
-    p.add_argument("--only", action="append", default=[], metavar="FEED", help="read this feed only and keep the bundles of the others: debian, ubuntu, redhat, alpine, almalinux, rocky, azurelinux, suse, amazon or kev, repeatable")
+    p.add_argument("--only", action="append", default=[], metavar="FEED", help="read this feed only and keep the bundles of the others: debian, ubuntu, redhat, alpine, almalinux, rocky, azurelinux, suse, amazon, elts or kev, repeatable")
     p.add_argument("--meta-from", default="redhat,debian,suse", metavar="FEEDS", help="feeds that titles and severities come from, the first one goes first; ubuntu is possible and makes the files share-alike (default: redhat,debian,suse)")
     p.add_argument("--accept-move", action="append", default=[], metavar="GROUP", help="a group that may move by more than 10%%, for example rows/debian-12 or meta, repeatable; the report names it")
     p.add_argument("--jobs", type=int, default=2, help="processes that parse the archives (default: 2)")

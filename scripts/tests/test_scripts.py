@@ -498,7 +498,7 @@ class ShowBatch(unittest.TestCase):
         """A system that the pattern does not match would be missing in what a person reads before saying yes."""
         sys.path.insert(0, str(REPO / "pipeline"))
         from provaforge import config
-        names = {"redhat": "rhel"}
+        names = {"redhat": "rhel", "elts": "debian"}
         files = [f"{names.get(d, d)}-{r}" for d, releases in config.BUNDLE_RELEASES.items() for r in releases] + ["debian-sid", "alpine-edge"]
         text = " ".join(show_batch.render({}, self.report(*(f"| `rows/{f}.jsonl.gz` | 0 | 7 | 7 | 0 | 0 | 0 | 0 | 0 | 0 |" for f in files))).split())
         self.assertEqual(text.count("7 statements about a flaw"), len(files))

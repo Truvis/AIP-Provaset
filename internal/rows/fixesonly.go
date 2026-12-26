@@ -1,6 +1,7 @@
 package rows
 
 import (
+	"fmt"
 	"slices"
 
 	"provaset/internal/kernels"
@@ -43,6 +44,21 @@ func FixesOnly(feed string) bool { return fixesOnly[feed] }
 // FixesOnlyText says it in a report. platform is the release.
 func FixesOnlyText(platform string) string {
 	return "the version data for " + platform + " knows only flaws that an update repairs. The machine can have flaws without an update, and this report does not list them"
+}
+
+// extended holds the feeds about releases that their distribution has stopped to
+// support, with what a reader has to know about the updates that they name.
+var extended = map[string]string{
+	"debian-elts": "the version data for %s is from Extended LTS (Freexian). A repair that came after the support of Debian ended is in the repository of Freexian, and the ones of Debian do not have it. About packages that nobody supports any more the data has no answer",
+}
+
+// ExtendedText returns the sentence for a feed about a release without support, ""
+// for every other feed. platform is the release.
+func ExtendedText(feed, platform string) string {
+	if text, ok := extended[feed]; ok {
+		return fmt.Sprintf(text, platform)
+	}
+	return ""
 }
 
 // withOlderPacks adds the rows of older service packs to those of the host, for one

@@ -191,7 +191,7 @@ On a test machine without a developer, `scripts/get-version-data.sh` does all of
 | One row is wrong | | `RELEASE_ARGS="--revoke-row CVE-2024-6387/debian/12/openssh"`, for a module stream with `/php:7.2` at the end. `--unrevoke-row` takes it back |
 | One CVE is wrong everywhere | | An entry with `takes_back: id` in `content/withdrawn.yaml` (section 5). `REVOKE` does not do it: that takes back our own detection only |
 | "rows/debian-sid" or "rows/alpine-edge" is new and stops the gate | The first run with these files. They hold the development lines and are used to judge packages from newer releases | `--accept-move rows/debian-sid --accept-move rows/alpine-edge`, once |
-| 30 files of AlmaLinux, Rocky Linux, Azure Linux, SUSE and Amazon Linux are new and stop the gate | The first run with these systems | Look at the numbers and take them with `--accept`. A release that you do not have costs memory: leave it out in `BUNDLE_RELEASES` (`provaforge/config.py`) |
+| 33 files of AlmaLinux, Rocky Linux, Azure Linux, SUSE, Amazon Linux and Debian 9 to 11 are new and stop the gate | The first run with these systems | Look at the numbers and take them with `--accept`. A release that you do not have costs memory: leave it out in `BUNDLE_RELEASES` (`provaforge/config.py`) |
 | One feed has to go, for example for its licence | | `RELEASE_ARGS="--drop-bundle rows/debian-12.jsonl.gz --drop-bundle rows/debian-13.jsonl.gz"`. For good, take the releases out of `BUNDLE_RELEASES`. The titles need `--meta-from redhat` |
 | Only the KEV data should be new | | `make content-bundle BUNDLE_ARGS="--only kev"` |
 

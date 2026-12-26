@@ -6,9 +6,9 @@ Provaset knows 322 lists, feeds and pages. Every file made from one of them name
 
 | State | Number | Meaning |
 | --- | --- | --- |
-| **used** | 21 | Its data is in the product |
+| **used** | 22 | Its data is in the product |
 | **connected** | 31 | A program reads it. What it gives is not in the product yet |
-| **open** | 261 | Nobody has connected it yet |
+| **open** | 260 | Nobody has connected it yet |
 | **not public** | 2 | Closed: a login, a payment or a block stands before it |
 | **written by another scanner maker** | 7 | Closed: nothing that another scanner maker wrote gets into Provaset |
 
@@ -29,6 +29,7 @@ Provaset knows 322 lists, feeds and pages. Every file made from one of them name
 | [SUSE and openSUSE updates](https://osv-vulnerabilities.storage.googleapis.com/SUSE/all.zip) | SUSE | version data for SUSE and openSUSE | [CC-BY-4.0](https://www.suse.com/support/security/csaf/) | name the source, link the licence, say what was changed | daily |
 | [SUSE OVAL files with open flaws](https://www.suse.com/support/security/oval/) | SUSE | version data for SUSE and openSUSE | [CC-BY-4.0](https://www.suse.com/support/security/oval/) | name the source, link the licence, say what was changed | daily |
 | [Amazon Linux advisories](https://alas.aws.amazon.com/AL2023/alas.rss) | Amazon | version data for Amazon Linux | [own terms](https://aws.amazon.com/terms/) | nothing stated | several a week |
+| [Debian ELTS tracker](https://deb.freexian.com/extended-lts/tracker/data/json) | Freexian | version data for Debian 9, 10 and 11 | [none found](https://deb.freexian.com/extended-lts/tracker/data/json) | nothing stated | daily |
 | [Alpine pages about single flaws](https://security.alpinelinux.org/) | Alpine Linux | evidence for single flaws | [none found at the page](https://secdb.alpinelinux.org/license.txt) | A short quote with the address, never the page | with each advisory |
 | [Apache HTTP Server vulnerabilities](https://httpd.apache.org/security/) | Apache Software Foundation | evidence for single flaws | [terms for the software only](https://httpd.apache.org/security/vulnerabilities_24.html) | A short quote with the address, never the page | with each advisory |
 | [Debian advisories and lists](https://www.debian.org/security/) | Debian | evidence for single flaws | [MIT or GPL, for the pages of www.debian.org](https://www.debian.org/license) | A short quote with the address, never the page | with each advisory |
@@ -110,7 +111,6 @@ Provaset knows 322 lists, feeds and pages. Every file made from one of them name
 | [Arch Linux tracker](https://security.archlinux.org/all.json) | Arch Linux | Status per package group | [none found](https://wiki.archlinux.org/title/ArchWiki:Copyrights) |
 | [Bottlerocket advisories](https://advisories.bottlerocket.aws/updateinfo.xml.gz) | Amazon | Container host of AWS, same format as RPM systems | [none found](https://advisories.bottlerocket.aws/updateinfo.xml.gz) |
 | [Debian DSA pages](https://www.debian.org/security/dsa-long) | Debian | The advisories as pages and as a feed. The fixed versions stand in the tracker, see Debian security tracker | [MIT or GPL, for the pages](https://www.debian.org/license) |
-| [Debian ELTS tracker](https://deb.freexian.com/extended-lts/tracker/data/json) | Freexian | Debian releases after their end of support: what is still open there | [none found](https://deb.freexian.com/extended-lts/tracker/data/json) |
 | [Flatcar releases](https://www.flatcar.org/releases-json/releases-stable.json) | Flatcar, CNCF | Another system that Provaset could judge: which image fixes which CVE, versions of kernel, systemd, docker per image | [none found](https://www.flatcar.org/) |
 | [Mageia](https://osv-vulnerabilities.storage.googleapis.com/Mageia/all.zip) | Mageia | Another system that Provaset could judge. 3,361 CVEs that Provaset does not cover, mostly old | [none found](https://advisories.mageia.org/) |
 | [Oracle Linux OVAL](https://linux.oracle.com/security/oval/) | Oracle | Another system that Provaset could judge, also the UEK kernels | [none found](https://linux.oracle.com/security/oval/) |

@@ -28,7 +28,7 @@ NAMES = {
 }
 FEEDS = {
     "debian": "Debian", "ubuntu": "Ubuntu", "redhat": "Red Hat", "alpine": "Alpine", "almalinux": "AlmaLinux", "rocky": "Rocky Linux", "azurelinux": "Azure Linux",
-    "suse": "SUSE", "amazon": "Amazon Linux", "kev": "CISA, flaws that are known to be exploited", "titles": "titles of the flaws",
+    "suse": "SUSE", "amazon": "Amazon Linux", "elts": "Debian after its end of support", "kev": "CISA, flaws that are known to be exploited", "titles": "titles of the flaws",
 }
 COLUMNS = ("before", "now", "added", "removed", "lowered", "raised", "got_fix", "reopened", "decided")
 # The release is what stands behind the last hyphen: opensuse-leap-16.0, opensuse-tumbleweed-all, debian-sid.

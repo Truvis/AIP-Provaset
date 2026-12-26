@@ -342,6 +342,12 @@ func (d *Data) Complete(os *model.OSFact) bool {
 	})
 }
 
+// Extended reports whether the rows of a release come from a feed that goes on
+// after its distribution has stopped to support it.
+func (d *Data) Extended(os *model.OSFact) bool {
+	return slices.ContainsFunc(d.tablesFor(os), func(t *table) bool { return extended[t.File.Entry.Feed] != "" })
+}
+
 // missingFor returns the bundles of the index that hold rows of a release and
 // have no usable copy.
 func (d *Data) missingFor(os *model.OSFact) []Loaded {

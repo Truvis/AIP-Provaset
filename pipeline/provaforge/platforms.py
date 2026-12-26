@@ -18,7 +18,7 @@ FILE = "platforms.json"
 ROLLING = "all"  # the release of a distribution that has none
 _REF = schemas.INDEX_REF + "#/$defs/platform"
 # The os-release ID of each feed's distribution.
-_DISTRO = {"redhat": "rhel"}
+_DISTRO = {"redhat": "rhel", "elts": "debian"}
 
 
 def load(content: Path) -> list[dict[str, Any]]:

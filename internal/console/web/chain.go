@@ -82,7 +82,7 @@ var feeds = map[string]string{"debian-security-tracker": "Debian security tracke
 	"redhat-security-data-api": "Red Hat security data", "redhat-csaf-vex": "Red Hat security data", "alpine-secdb": "Alpine secdb", "nginx.org": "nginx.org", "nginx-security-advisory": "nginx security advisories",
 	"cisa-kev": "CISA list of exploited flaws", "cve-list": "CVE list",
 	"almalinux-errata": "AlmaLinux errata", "rocky-updateinfo": "Rocky Linux advisories", "azurelinux-osv": "Azure Linux security data", "suse-oval": "SUSE security data", "suse-osv": "SUSE security updates",
-	"amazon-alas": "Amazon Linux advisories", "advisories-of-the-machine": "Package manager of the machine"}
+	"amazon-alas": "Amazon Linux advisories", "debian-elts": "Extended LTS of Debian (Freexian)", "advisories-of-the-machine": "Package manager of the machine"}
 
 func feedName(row *model.Row) string {
 	if row == nil {

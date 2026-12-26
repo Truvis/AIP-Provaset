@@ -26,7 +26,7 @@ from typing import Any, Callable
 from .. import config, platforms, schemas, versions
 from ..feeds import alpine, debian, redhat_vex, suse_oval, updateinfo
 from ..util import PipelineError, info, loud_warning, parse_json, parse_rfc3339, pretty_json, rfc3339, sha256_hex, utc_now, warn
-from . import amazon, files, meta, readers, rebuilds, report, suse, suse_osv
+from . import amazon, elts, files, meta, readers, rebuilds, report, suse, suse_osv
 from .download import Downloads, Stored
 from .model import NOT_AFFECTED, UNFIXED, FeedData, FeedError, Notes, ReleaseRows
 
@@ -38,8 +38,8 @@ MANIFEST_FORMAT = 1
 CLOCK_SKEW = timedelta(hours=1)
 
 DEBIAN, UBUNTU, REDHAT, ALPINE, KEV = "debian", "ubuntu", "redhat", "alpine", "kev"
-ALMALINUX, ROCKY, AZURELINUX, SUSE, AMAZON = "almalinux", "rocky", "azurelinux", "suse", "amazon"
-FEEDS = (DEBIAN, UBUNTU, REDHAT, ALPINE, ALMALINUX, ROCKY, AZURELINUX, SUSE, AMAZON, KEV)
+ALMALINUX, ROCKY, AZURELINUX, SUSE, AMAZON, ELTS = "almalinux", "rocky", "azurelinux", "suse", "amazon", "elts"
+FEEDS = (DEBIAN, UBUNTU, REDHAT, ALPINE, ALMALINUX, ROCKY, AZURELINUX, SUSE, AMAZON, ELTS, KEV)
 # The distributions of a feed that has another name than its only one.
 DISTROS = {AZURELINUX: ("mariner", "azurelinux"), SUSE: ("sles", "sles_sap", "sled", "sl-micro", "sle-micro", "opensuse-leap", "opensuse-tumbleweed"), AMAZON: (amazon.AMAZON,)}
 
@@ -54,6 +54,7 @@ HEADERS: dict[str, dict[str, str]] = {
     AZURELINUX: {"feed": "azurelinux-osv", "url": "https://osv.dev/list?ecosystem=Azure%20Linux&q={id}", "licence": "MIT, attribution: Microsoft Corporation", "ecosystem": versions.RPM},
     SUSE: {"feed": suse_oval.SOURCE_NAME, "url": "https://www.suse.com/security/cve/{id}/", "licence": f"{suse_oval.LICENCE}. From https://www.suse.com/support/security/oval/, completed with SUSE's records at https://osv.dev", "ecosystem": versions.RPM},
     AMAZON: {"feed": amazon.SOURCE_NAME, "url": "https://explore.alas.aws.amazon.com/{id}.html", "licence": amazon.LICENCE, "ecosystem": versions.RPM},
+    ELTS: {"feed": elts.SOURCE_NAME, "url": "https://deb.freexian.com/extended-lts/tracker/{id}", "licence": elts.LICENCE, "ecosystem": versions.DEB},
     KEV: {"feed": "cisa-kev", "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog", "licence": "CC0-1.0"},
 }
 # What stands in for a feed that cannot be read when there are no older rows of it. These name only flaws with an
@@ -363,6 +364,13 @@ class Builder:
                 return amazon.read_amazon(self.downloads.path(stored), release)
 
             self._rows_feed(AMAZON, read, release)
+
+    def elts(self) -> None:
+        def read(state: FeedState) -> FeedData:
+            stored = self._get(state, config.ELTS_TRACKER_DATA_URL, config.MAX_DEBIAN_TRACKER_BYTES, every=ONCE_A_DAY)
+            return elts.read_elts(self.downloads.path(stored), self.releases[ELTS])
+
+        self._rows_feed(ELTS, read)
 
     def suse(self) -> None:
         for file, holds in config.SUSE_OVAL_FILES.items():

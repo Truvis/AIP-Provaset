@@ -194,6 +194,7 @@ provaforge bundle --out dist/bundles --content dist/content --downloads work/fee
 | Feed | File | Read as |
 | --- | --- | --- |
 | Debian security tracker | `tracker/data/json`, 105 MB | JSON, whole |
+| Extended LTS of Debian 9, 10 and 11 | `extended-lts/tracker/data/json`, 162 MB, once a day at most | stream, one package at a time |
 | Ubuntu | `osv/osv-all.tar.xz`, 76 MB, 16 GB unpacked | stream, one record at a time |
 | Red Hat | `csaf_vex_<day>.tar.zst`, 493 MB, 28 GB unpacked, named by `archive_latest.txt` and checked against its `.sha256` | stream, one document at a time |
 | Alpine secdb | `main.json` and `community.json` per release | JSON, whole |
@@ -215,6 +216,7 @@ Sizes are of December 2026. What the readers decide, and where that needed care:
 - **Azure Linux.** A flaw is open when its last affected version is the newest one that any record names for the package. Otherwise it is undetermined.
 - **SUSE.** The OVAL files are the first source: they name open flaws too, except the one of Tumbleweed, whose file is therefore not complete (`suse-oval-updates`). The records of updates at OSV fill what the files lack, and `report.md` counts what they added. When both name a fixed version, the higher one stands. SLES 16 and SL Micro 6.2 also get what only the records of Leap 16 name. When one of the two sources cannot be read, the old rows stay. Without old rows the other one stands alone: the file is then not complete, and from the records alone it has the feed name `suse-osv` and no open flaws. Products, modules, updates for subscribers, kernels and packages: see the texts at the top of `suse.py` and `suse_osv.py` in `provaforge/bundles`.
 
+- **Debian after its end.** What the tracker of Extended LTS calls open and end-of-life is undetermined: nobody has looked at it. In December 2026 that were 85,980 entries of three releases.
 - **Amazon Linux.** Every line is about a binary package. The file is never complete, because the list names a flaw only when its update is out. Amazon Linux 2 is left out: `amazon.py` in `provaforge/bundles` says why.
 
 So is an entry of any other feed that cannot be read: a host must not look clean because a publisher mistyped a version. Everything of this kind, and all that was left out, is counted in `report.md`, with examples.
