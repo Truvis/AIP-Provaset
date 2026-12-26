@@ -2017,6 +2017,7 @@ function Install-PvtServer {
     try { $again = [bool](Add-WindowsCapability -Online -Name $PvtCapability -ErrorAction Stop).RestartNeeded }
     catch { Stop-Pvt ('Windows did not install its SSH server. Often it is Windows Update that cannot be reached, or a policy of your company that points to another source. Windows says: ' + $_.Exception.Message) }
     # It can fail without a word: learn.microsoft.com, Add-WindowsCapability
+    $script:PvtWaits = $again
     if ($again) { Stop-Pvt 'Windows has to restart before its SSH server can run. Restart, and start this script again.' }
     if ($null -eq (Get-PvtService)) { Stop-Pvt 'Windows did not install its SSH server and does not say why. Look into Settings, System, Optional features. A policy of your company can be the reason.' }
 }
@@ -2129,7 +2130,17 @@ function Install-Pvt {
     }
     $notes = Get-PvtNotes
 
-    if ($null -eq $state.Service) { Install-PvtServer }
+    if ($null -eq $state.Service) {
+        try { Install-PvtServer }
+        catch {
+            # Nothing else has happened yet. So the notes go too, unless the server comes with the next restart of Windows.
+            if ($null -eq $state.Notes -and -not $script:PvtWaits -and $null -eq (Get-PvtService)) {
+                Remove-PvtFile (Get-PvtPlace 'notes')
+                if (Remove-PvtFolder $programs) { $script:PvtStep = '' }
+            }
+            throw
+        }
+    }
 
     if ($notes.only_us) {
         Step-Pvt 'Closing port 22 for everybody but the scanner'
@@ -2358,6 +2369,7 @@ function Uninstall-Pvt {
 
 $script:PvtCode = 0
 $script:PvtStep = ''
+$script:PvtWaits = $false
 $script:PvtSure = [bool]$Yes
 $script:PvtMay = $PSCmdlet.ShouldProcess('this machine', 'prepare it for the scanner of Provaset')
 try {

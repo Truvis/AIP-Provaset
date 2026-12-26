@@ -248,6 +248,8 @@ if (Test-Part 'trouble') {
         $m = New-Machine; $before = Get-Picture $m; $m.source = $try[0]
         $r = Invoke-Script $m $Fine
         Check ($r.Code -eq 2 -and $r.Text -match $try[1] -and -not $m.users.ContainsKey('provaset') -and $m.rules.Count -eq 0) "Windows does not install the server ($($try[0])): nothing else happens"
+        $clean = ConvertFrom-Json -AsHashtable (Get-Picture $m); $clean.source = 'ok'
+        Check (((Get-Picture $clean) -ceq $before) -eq ($try[0] -ne 'restart') -and ($r.Text -match 'STOPPED. Nothing was changed') -eq ($try[0] -ne 'restart')) "Windows does not install the server ($($try[0])): $(if ($try[0] -eq 'restart') { 'the notes stay until after the restart' } else { 'it is the machine from before' })"
         [void](Invoke-Script $m @{ Undo = $true; Yes = $true }); $m.source = 'ok'
         Check ((Get-Picture $m) -ceq $before) "Windows does not install the server ($($try[0])): -Undo"
     }

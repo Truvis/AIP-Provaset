@@ -136,7 +136,11 @@ func (w *World) target(in *core.NewMachine) (string, error) {
 		if in.User = cmp.Or(in.User, core.DefaultSSHUser); strings.ContainsAny(in.User, " '\"$;<>") {
 			p.Addf("user", "An account name has 1 to 32 letters, digits and . _ - without spaces, and starts with a letter or _.")
 		}
-		target = "ssh://" + in.User + "@" + host + ":" + strconv.Itoa(in.Port)
+		scheme := "ssh://"
+		if in.System == core.SystemWindows {
+			scheme = "ssh+windows://"
+		}
+		target = scheme + in.User + "@" + host + ":" + strconv.Itoa(in.Port)
 		in.Name = cmp.Or(in.Name, host)
 	case core.AccessWeb:
 		u, err := url.Parse(in.URL)

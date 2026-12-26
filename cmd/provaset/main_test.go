@@ -43,6 +43,7 @@ func TestUsageErrors(t *testing.T) {
 		{[]string{"facts", "--target", "local:", det}, "unexpected argument"},
 		{[]string{"facts", "--target", "https://example.com"}, "for probes only"},
 		{[]string{"facts", "--target", "ssh://scan@host1"}, "--known-hosts"},
+		{[]string{"facts", "--target", "ssh+windows://scan@host1"}, "an ssh+windows:// target needs --known-hosts"},
 		{[]string{"scan"}, "at least one --target"},
 		{[]string{"scan", "local:"}, "unexpected argument"},
 		{[]string{"scan", "--target", "local:"}, "exactly one of --content and --state"},
@@ -55,6 +56,7 @@ func TestUsageErrors(t *testing.T) {
 		{[]string{"scan", "--target", "local:", "--content", "a", "--all"}, "--all goes with --format table"},
 		{[]string{"scan", "--target", "gopher://x", "--content", "a"}, "invalid target"},
 		{[]string{"scan", "--target", "ssh://scan@host1", "--content", "a"}, "--known-hosts"},
+		{[]string{"scan", "--target", "ssh+windows://scan@host1", "--content", "a"}, "--known-hosts"},
 		{[]string{"run"}, "--config is required"},
 		{[]string{"run", "--config", "/no/such/file"}, "no such file"},
 	}
@@ -90,7 +92,7 @@ func TestNoSecretOnTheCommandLine(t *testing.T) {
 			}
 		}
 	}
-	for _, target := range []string{"ssh://scan:hunter2@host1", "https://scan:hunter2@host1"} {
+	for _, target := range []string{"ssh://scan:hunter2@host1", "ssh+windows://scan:hunter2@host1", "https://scan:hunter2@host1"} {
 		r := provaset(t, "scan", "--content", "x", "--known-hosts", "y", "--target", target).want(t, model.ExitError, "", "invalid target")
 		if strings.Contains(r.stderr, "hunter2") {
 			t.Errorf("the password is repeated: %s", r.stderr)
