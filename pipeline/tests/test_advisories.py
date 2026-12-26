@@ -578,6 +578,7 @@ def test_the_page_of_fortinet_has_a_line_for_each_branch() -> None:
     assert reader.merge(devices.BY_ID["fortios"], SHORT, found["fortios"], fortinet.FEED) == "new"
     line = reader.line(devices.BY_ID["fortios"])
     assert answers(line, "fortios", "7.0.16", "7.0.17", "7.6.0", "6.4.9", "6.0.18", "7.2.1") == [AFFECTED, GOOD, GOOD, GOOD, AFFECTED, UNKNOWN]
+    assert fortinet.about(b'<button data-cveid="CVE-2024-55591"></button><button data-cveid="CVE-2025-24472">') == ["2024-55591", "2025-24472"]
     last = fortinet.from_page(page(("FortiOS 7.0", "7.0.0 through 7.0.16", "Migrate to a fixed release")))["fortios"]
     assert last.ranges == {("7.0.0", "7.0.17")} and last.unsure == {"7.0.17"}, "nothing is said about what comes behind it"
 

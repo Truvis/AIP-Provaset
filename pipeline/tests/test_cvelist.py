@@ -921,3 +921,20 @@ def test_a_typed_line_says_what_it_means_for_the_record(tmp_path: Any) -> None:
     assert (result({}), result({"record": "stands"}), result({"record": "is wrong"})) == ("aanu", "aann", "annn")
     with pytest.raises(FeedError):
         result({"record": "maybe"})
+
+
+def test_the_solution_of_fortinet_names_the_repair() -> None:
+    """CVE-2024-55591: the fields end at 7.0.16, and 7.0.17 was unknown."""
+
+    def ask(solution: str, *versions: str) -> str:
+        entry = {"product": "FortiOS", "defaultStatus": "unaffected", "versions": [{"version": "7.0.0", "lessThanOrEqual": "7.0.16", "status": "affected"}]}
+        record = document("CVE-2099-0001", [entry], cna="fortinet")
+        record["containers"]["cna"]["solutions"] = [{"lang": "en", "value": solution}]
+        reader, taken = devices.Reader(), from_document(record)
+        assert taken
+        reader.take(taken)
+        return said(reader.line(devices.BY_ID["fortios"]), "fortios", *versions)
+
+    assert ask("Upgrade to FortiOS version 7.0.17 or above\r\nUpgrade to FortiProxy version 7.0.20 or above", "7.0.16", "7.0.17", "7.0.18") == "ann"
+    for words in ("Upgrade to upcoming FortiOS version 7.0.17 or above", "Upgrade to FortiOS version 7.0.17 or above AND Set the admin-host", "Upgrade to FortiOS-6K7K version 7.0.17 or above", "Upgrade to FortiOS Cloud version 7.0.17 or above"):
+        assert ask(words, "7.0.16", "7.0.17") == "au", words

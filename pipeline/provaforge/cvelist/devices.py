@@ -257,6 +257,9 @@ class Reader:
                 self._entry(system, said, entry)
                 if system.end_is_open and (said.ranges or said.listed):
                     self._words(system, said, record.words)
+                if system.scheme == "fortios" and (said.ranges or said.listed) and not _MORE.search(record.remedy):
+                    # "Upgrade to FortiOS version 7.0.17 or above" stands in the solution, and the fields say only what is affected.
+                    said.repaired |= {(found.group(2), "") for found in _UPGRADE.finditer(record.remedy) if found.group(1).lower() in system.spoken and parse(system.scheme, found.group(2)) is not None}
                 if system.scheme in ("junos", "junos-evo"):
                     for words in (" ".join(found.group(1) for found in _PRIOR.finditer(record.words)), record.remedy):
                         self._held_against(system, record.id, said, words)
@@ -821,6 +824,10 @@ class Reader:
 _JUNOS_NAME = r"[0-9]{2}\.[0-9]R[0-9]+(?:-S[0-9]+)?(?:-EVO)?"
 _JUNOS_NAMES = re.compile(rf"(?<![0-9.]){_JUNOS_NAME}(?![0-9])")
 _PRIOR = re.compile(rf"(?:prior to|before)\s+({_JUNOS_NAME}(?:\s*,\s*{_JUNOS_NAME})*)", re.IGNORECASE)
+
+# Not "upcoming FortiOS version 7.4.4", which is not out, and not "AND Set the admin-host", where the version alone repairs nothing.
+_UPGRADE = re.compile(r"[Uu]pgrade to (Forti[A-Za-z]+) versions?\s+([0-9]+\.[0-9]+\.[0-9]+)\s+or above\b")
+_MORE = re.compile(r"(?<![A-Z])AND(?=\s|[A-Z][a-z])|\bnot suffice\b|must (?:also )?be (?:enabled|disabled|set|changed)")
 
 # How a record writes the beginning of a branch, and the first version of it.
 _BRANCHES = {"junos": "{}.{}", "junos-evo": "{}.{}", "eos": "{}.{}.0", "fortios": "{}.{}.0", "panos": "{}.{}.0", "netscaler": "{}.{}-0.0", "vsphere": "{}.{}.0-00000", "bigip": "{}.{}.0"}

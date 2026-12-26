@@ -223,7 +223,7 @@ def _ask(programs: dict[str, reader.Program]) -> Any:
     "more, versions, asked, want",
     [
         # MongoDB, CVE-2025-14847: "4.2" beside "8.0 below 8.0.17" is the branch. It was read as version 4.2.
-        ({}, [one("4.2"), one("8.0", lessThan="8.0.17")], ["4.2.0", "4.2.24", "8.0.16", "8.0.17"], "aaag"),
+        ({}, [one("4.2"), one("8.0", lessThan="8.0.17")], ["4.2.0", "4.2.24", "4.3.1", "8.0.16", "8.0.17"], "aauag"),
         ({}, [one("4.2"), one("4.4")], ["4.2", "4.2.24"], "au"),  # nothing in the record has more places, so it is a version
         # The first good version of the branch ends it.
         ({}, [one("4.2"), one("8.0", lessThan="8.0.17"), {"version": "4.2.25", "status": "unaffected"}], ["4.2.24", "4.2.25"], "ag"),

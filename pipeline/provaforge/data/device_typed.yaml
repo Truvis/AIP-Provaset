@@ -349,10 +349,10 @@ flaws:
   - system: sma100
     cve: CVE-2024-38475
     feed: sonicwall-psirt
-    affected: [["9.0.0.0-0sv", ""], ["10.0.0.0-0sv", ""], ["10.1.0.0-0sv", ""], ["10.2.0.0-0sv", ""], ["10.2.1.0-0sv", "10.2.1.13-73sv"]]
-    good: [["10.2.1.13-73sv", ""]]
+    affected: [["9.0.0.0-0sv", ""], ["10.0.0.0-0sv", ""], ["10.1.0.0-0sv", ""], ["10.2.0.0-0sv", ""], ["10.2.1.0-0sv", "10.2.1.14-75sv"]]
+    good: [["10.2.1.14-75sv", ""]]
     page: https://psirt.global.sonicwall.com/vuln-detail/SNWLID-2024-0018
-    words: "SMA 100 Series (SMA 200, 210, 400, 410, 500v): 10.2.1.13-72sv and earlier versions. The pattern of the notice has every version up to 10.2.1.13-72sv and none behind it"
+    words: "SMA 100 Series (SMA 200, 210, 400, 410, 500v): 10.2.1.13-72sv and earlier versions. The pattern of the notice has every version up to 10.2.1.13-72sv and none behind it. SNWLID-2025-0011 names the next release, 10.2.1.14-75sv"
     read_on: 2026-12-26
 
   # --- vCenter. The first repair of September 2024 was not complete, and the records still name it. 8.0 U2e has one of its own.

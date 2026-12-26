@@ -120,7 +120,7 @@ var (
 	distroRE  = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,31}$`)
 	packageRE = regexp.MustCompile(`^[A-Za-z0-9@][A-Za-z0-9._@:/+-]{0,199}$`)
 	branchRE  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/+ -]{0,99}$`)
-	prefixRE  = regexp.MustCompile(`^[0-9]{1,6}(\.[0-9]{1,6}){1,2}$`)
+	prefixRE  = regexp.MustCompile(`^[0-9]{1,6}(\.[0-9]{1,6}){1,3}$`)
 	kbRE      = regexp.MustCompile(`^[0-9]{6,7}$`)
 	systemsRE = regexp.MustCompile(`^(windows|linux|macos)( (linux|macos))?$`)
 )
@@ -475,7 +475,8 @@ func (p *parser) branch(l *line) (n int, err error) {
 }
 
 // branches checks what only all lines of a program together show: the first versions
-// go up, and no line of versions begins like another one.
+// go up, and no line of versions begins like another one. A whole version may stand
+// behind the branch that it belongs to, and counts for this one version then.
 func (p *parser) branches() error {
 	last := scheme.Key{}
 	for i, l := range p.all {
@@ -491,7 +492,8 @@ func (p *parser) branches() error {
 			last = k
 		}
 		for _, other := range p.all[:i] {
-			if l.Package == other.Package || l.Line != "" && (strings.HasPrefix(l.Line+".", other.Line+".") || strings.HasPrefix(other.Line+".", l.Line+".")) {
+			inside := strings.HasPrefix(l.Line+".", other.Line+".") && l.Line != other.Line && strings.Count(l.Line, ".") == 3
+			if l.Package == other.Package || l.Line != "" && !inside && (strings.HasPrefix(l.Line+".", other.Line+".") || strings.HasPrefix(other.Line+".", l.Line+".")) {
 				return fmt.Errorf("the branches %s and %s hold the same versions", other.Package, l.Package)
 			}
 		}

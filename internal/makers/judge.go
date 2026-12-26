@@ -156,7 +156,7 @@ func (l *line) judge(h *Header, q Question) []Said {
 		}
 		about(r.IDs, func(x *flaw) {
 			x.good = x.good || inside
-			x.repairs = append(x.repairs, r.From)
+			x.repairs, x.goods = append(x.repairs, r.From), append(x.goods, span)
 			if same {
 				x.spoken = true
 				if comparable && order > 0 {
@@ -175,6 +175,7 @@ func (l *line) judge(h *Header, q Question) []Said {
 		about(r.IDs, func(x *flaw) {
 			x.spoken = x.spoken || same
 			x.unknown = x.unknown || inside
+			x.unsure = append(x.unsure, span)
 		})
 	}
 	about(l.ElseUnknown, func(x *flaw) { x.unknown = true })
@@ -230,7 +231,9 @@ type flaw struct {
 	spoken, behind, ahead, later, ended bool
 
 	spans   []span   // the affected versions
-	repairs []string // versions that something calls repaired
+	goods   []span   // the versions that somebody calls repaired
+	unsure  []span   // the versions that nobody speaks about
+	repairs []string // where an affected range ends or a repaired one begins
 }
 
 // span is the versions from start on: one, those in front of end, or all to the end of
@@ -272,9 +275,13 @@ func (x *flaw) advice(s *scheme.Scheme, here scheme.Key, branch []scheme.Part) (
 		k, _ := s.Parse(version)
 		order, ok := scheme.Compare(k, here)
 		side := place(k)
+		holds := func(a span) bool { return a.holds(k) }
+		if s.Name == "netscaler" && last(s.Branch(k)) != last(branch) {
+			continue // the FIPS builds are a product of their own, and nobody changes from one to the other by an update
+		}
 		if side < 0 || side == 0 && (!ok || order <= 0) || side > 0 && !s.Ordered ||
-			slices.ContainsFunc(x.spans, func(a span) bool { return a.holds(k) }) {
-			continue
+			slices.ContainsFunc(x.spans, holds) || slices.ContainsFunc(x.unsure, holds) && !slices.ContainsFunc(x.goods, holds) {
+			continue // affected again, or only the version behind the last one that somebody has looked at
 		}
 		if fixed+later != "" {
 			if place(best) < side || place(best) == side &&
@@ -423,6 +430,13 @@ func (f *File) branch(q Question) ([]Said, error) {
 	})
 	slices.SortFunc(out, func(a, b Said) int { return cmp.Compare(a.ID, b.ID) })
 	return out, nil
+}
+
+func last(branch []scheme.Part) (p scheme.Part) {
+	if len(branch) > 0 {
+		p = branch[len(branch)-1]
+	}
+	return p
 }
 
 // begins reports whether a version begins with the numbers of a line: 16.0.20625.

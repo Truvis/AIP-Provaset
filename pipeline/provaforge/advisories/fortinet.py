@@ -108,6 +108,11 @@ def from_page(raw: bytes) -> dict[str, devices.Said]:
     return out
 
 
+def about(raw: bytes) -> list[str]:
+    """The flaws that a page is about, without "CVE-"."""
+    return sorted(set(re.findall(r'data-cveid="CVE-([0-9]{4}-[0-9]{4,})"', raw.decode("utf-8", "replace"))))
+
+
 def behind(last: str) -> str:
     return re.sub(r"[0-9]+$", lambda m: str(int(m.group(0)) + 1), last)
 

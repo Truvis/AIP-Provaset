@@ -35,6 +35,7 @@ class Said:
     doubts: set[str] = field(default_factory=set)
     same: set[str] = field(default_factory=set)  # "9.0, below 9.0", where the maker means "before 9.0"
     whole: set[str] = field(default_factory=set)  # names of branches without an end: "4.2" beside "8.0 below 8.0.17"
+    ends: set[str] = field(default_factory=set)  # where such a branch ends. No repair, and nobody speaks about the next one
     older: str = ""  # "< 8.0.0" is unaffected, by the record of the maker
     closed: bool = False  # the maker says that every version he does not name is good
 
@@ -242,6 +243,7 @@ class Reader:
             good = [v for v in said.fixed if _in(scheme, v, start, behind_)]
             if not any(_in(scheme, a, start, behind_) for a, _ in said.ranges):
                 said.ranges.add((start, min(good, key=_order(scheme), default=behind_)))
+                said.ends |= set() if good else {behind_}
         for end in said.same:
             if said.ranges or said.last or said.versions:
                 said.fixed.add(end)  # "8.1 below 8.1.10.1, 8.2 below 8.2.6.1, 9.0 below 9.0": each branch has its own line
@@ -403,7 +405,7 @@ def statements(program: Program, said: Said) -> Statements:
     """What the sources say about one flaw, in the statements that the scanner judges."""
     scheme = program.scheme
     ranges = set(said.ranges)
-    unknown = []
+    unknown = [end for end in said.ends if not any(a == end for a, _ in said.ranges)]
     for start, last in said.last:
         end = behind(scheme, last)
         ranges.add((start, end))
@@ -413,7 +415,7 @@ def statements(program: Program, said: Said) -> Statements:
     good = said.good
     if good is None:
         good = set()
-        repairs = {b for _, b in said.ranges if b} | said.fixed
+        repairs = {b for _, b in said.ranges if b and b not in said.ends} | said.fixed
         for version in repairs:
             # Where the maker calls a later version of the branch affected again, this one is no repair.
             if any(_in(scheme, version, a, b) for a, b in ranges) or version in said.versions:

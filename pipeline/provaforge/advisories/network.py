@@ -53,26 +53,26 @@ def _paloalto(shelf: Shelf, reader: devices.Reader, out: Merged) -> Iterator[Sai
 
 
 def _fortinet(shelf: Shelf, reader: devices.Reader, out: Merged) -> Iterator[Said]:
-    flaws: dict[str, list[str]] = {}  # the flaws of a notice, when every one of them is in the same versions
+    apart: set[str] = set()  # notices about several flaws that are in different versions
     for url, raw in shelf.documents("fortinet"):
         if "/cvrf/" in url:
             try:
                 advisory = cvrf.read(raw)
             except STRANGE:
                 continue
-            if len({frozenset((p.name, p.version) for p in flaw.products(*document.AFFECTED)) for flaw in advisory.flaws}) == 1:
-                flaws[url.rpartition("/")[2]] = [flaw.cve.removeprefix("CVE-") for flaw in advisory.flaws if flaw.cve]
+            if len({frozenset((p.name, p.version) for p in flaw.products(*document.AFFECTED)) for flaw in advisory.flaws}) > 1:
+                apart.add(url.rpartition("/")[2])
     for url, raw in shelf.documents("fortinet"):
         out.documents += 1
         try:
             if url.endswith(".json"):
                 yield from fortinet.from_csaf(document.read(fortinet.mend(parse_json(raw))), reader)
             elif "/cvrf/" not in url:
-                about = flaws.get(url.rpartition("/")[2])
-                if not about:
+                if url.rpartition("/")[2] in apart:
                     raise ValueError("a page about several flaws that are in different versions")
+                # The page of FG-IR-24-535 names two flaws, and the document for programs only the second one.
                 for identifier, said in fortinet.from_page(raw).items():
-                    for cve in about:
+                    for cve in fortinet.about(raw):
                         if said.ranges:
                             yield devices.BY_ID[identifier], cve, copy.deepcopy(said)
             else:

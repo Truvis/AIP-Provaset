@@ -177,11 +177,14 @@ _OLD_EXCHANGE = {"4536987": ("2020-02-11", ((15, 2, 529, 8), (15, 2, 464, 11), (
 # https://techcommunity.microsoft.com/blog/exchange/march-2021-exchange-server-security-updates-for-older-cumulative-updates-of-exchange/2192020
 # Read on 2026-12-26. Its build is higher than those of earlier updates and says nothing about their repairs.
 _ONLY_FOUR = "5000871"
+# The branches that Microsoft still cared for then: the same KB number is a whole update there, and the document of that month names it for
+# CVE-2021-26412 too. Exchange 2013 CU23, 2016 CU18 and CU19, 2019 CU7 and CU8.
+_CARED_FOR = ("15.0.1497", "15.1.2106", "15.1.2176", "15.2.721", "15.2.792")
 
 
 def _pack(branch: Branch) -> Release | None:
-    """That update, when it is the last one of a branch. A branch that was cared for got others after it."""
-    return branch.builds[-1] if len(branch.builds) > 1 and _ONLY_FOUR in branch.builds[-1].kbs else None
+    """That update, in a branch that got nothing else any more."""
+    return branch.builds[-1] if branch.id not in _CARED_FOR and len(branch.builds) > 1 and _ONLY_FOUR in branch.builds[-1].kbs else None
 
 
 def exchange(text: str) -> list[Product]:

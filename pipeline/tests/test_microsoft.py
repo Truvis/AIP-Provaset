@@ -314,6 +314,11 @@ def test_the_update_of_march_2021_for_old_exchange_holds_four_repairs() -> None:
     assert [ask(v, "2021-26855") for v in ("15.2.529.8", "15.2.529.13", "15.2.330.5", "15.2.330.11")] == ["affected", "not affected", "affected", "not affected"]
     assert ask("15.2.330.11", "2018-0001") == "not affected", "the cumulative update itself had it"
     assert "15.2.1748.55" not in found
+    # The same number is a whole update for a branch that was cared for.
+    whole = products.Branch("15.2.721", "Exchange Server 2019 CU7", [products.Release((15, 2, 721, 2), "2020-09-15"), products.Release((15, 2, 721, 13), "2021-03-02", ("5000871",))])
+    assert products._pack(whole) is None
+    whole.id = "15.2.529"
+    assert products._pack(whole) is whole.builds[1]
 
 
 def test_a_new_installation_belongs_to_a_branch() -> None:
