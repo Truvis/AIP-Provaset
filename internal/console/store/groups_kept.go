@@ -17,11 +17,13 @@ type keptAnswers struct {
 	mu      sync.Mutex
 	at      [2]int64 // the writes and the half minute that the answers belong to
 	answers map[string]any
+	size    int // the entries of all answers
 }
 
 const (
-	mostAnswers = 32
-	mostInOne   = 30_000 // a longer list is asked for again
+	// An entry takes about 120 bytes, so all of them have 25 MB at most.
+	mostKept  = 200_000
+	mostInOne = 30_000 // a longer list is asked for again
 )
 
 // keep returns the answer of a question about groups, which nobody changes. In a
@@ -49,9 +51,12 @@ func keep[T any](t *tx, what string, f core.FindingFilter, by, then core.GroupBy
 	}
 	t.kept.mu.Lock()
 	defer t.kept.mu.Unlock()
-	if t.kept.at != at || len(t.kept.answers) >= mostAnswers {
-		t.kept.at, t.kept.answers = at, map[string]any{}
+	if t.kept.at != at || t.kept.size+len(list) > mostKept {
+		t.kept.at, t.kept.answers, t.kept.size = at, map[string]any{}, 0
 	}
-	t.kept.answers[key] = slices.Clone(list)
+	if _, known := t.kept.answers[key]; !known {
+		t.kept.answers[key] = slices.Clone(list)
+		t.kept.size += len(list) + 1
+	}
 	return list, nil
 }

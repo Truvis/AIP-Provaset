@@ -2254,6 +2254,23 @@ What was done for it, and has to stay:
 - With less than 100,000 open findings one look over all of them makes the groups of owners and finds what is late. The tables of numbers and the index of the dates are for more.
 - Thousands of groups are put in order by their places (`groupsOf`): to move them took 40 ms.
 - The answer about attacks is looked up once for each flaw (`levels` in `store/groups.go`), and `finding_spans_scan` has the scan that opened a finding.
+- **Groups are made by one number** (`store/groups_packed.go`): it holds both levels and what the groups need of a facet, and the texts are read afterwards, once each. To sort 50,000 findings by the text of an owner took twice as long.
+- **The filters beside a list ask for numbers alone** (`GroupQuery.Numbers`): no machines, no names, nothing about what is late.
+- **An answer about groups is kept until something is written**, half a minute at most (`store/groups_kept.go`, 25 MB in all). A filter that differs in anything has an answer of its own, and a transaction that writes always asks.
+
+**The pages themselves**, with every query and the HTML (`PROVASET_PAGE_TIMING_ONLY=pages`), the same file and a load of 14 to 24 from other programs. "Before" is the state when the last pages were built. "First" is the page right after something was written, "again" every other time. Processor time in milliseconds:
+
+| Page | Before | First | Again | Page | Before | First | Again |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Findings by owner | **608** | **412** | 214 | Start: management | 291 | **361** | 171 |
+| Findings by attacks | **687** | **391** | 196 | Start: programme | 288 | **353** | 183 |
+| Findings by due date | **602** | **396** | 189 | Start: security | 220 | 273 | 189 |
+| Findings by scan | **755** | **460** | 128 | Start: my work, audit | 179, 175 | 255, 261 | 144, 159 |
+| Findings by product | **468** | 216 | 59 | One CVE | | 173 | 99 |
+| Quality of the detections | **503** | 121 | 29 | Fixes, one update | 195, 144 | 271, 180 | 191, 142 |
+| Findings by tag | | about 420 | 150 | A machine, its findings | 112, 87 | 192, 148 | 144, 107 |
+
+"First" has about 40 ms for things that every page counts anew after a write, such as the numbers in the navigation, and "before" was measured without a write in between. All other pages of the console are under 230 ms, most of them under 60. **So N16 holds for each page that is opened again, and not for the first look at five of the grouped lists and two of the start pages after a write.** While a scan writes, every look is a first one. On four free cores all of them are quicker: measure there before the release.
 
 ### 12.12 The report builder and the basket
 
