@@ -19,7 +19,7 @@ def _run(args: argparse.Namespace) -> int:
                              model=args.model, effort=args.effort, earlier=earlier, only=args.cve or None, work=Path(args.keep) if args.keep else None)
     run.write(Path(args.out), document, more)
     print(run.page(document, more))
-    return 0 if document["ships"] else 1
+    return 1 if document["totals"]["wrong_safe"] or more["worse"] else 0
 
 
 def _compare(args: argparse.Namespace) -> int:

@@ -150,3 +150,12 @@ def test_a_day_from_before_the_flaw_speaks_against_a_row(tmp_path):
     assert "2024-03-09" in too_early(rows, Knowledge(disclosed="2025-10-17"), lists)[0]
     assert too_early(rows, Knowledge(disclosed="2024-03-09"), lists) == [] and too_early(rows, Knowledge(), lists) == []
     assert too_early(rows, Knowledge(disclosed="2025-10-17", fine=("5.7-2+deb12u2",)), lists) == []
+
+
+def test_a_kept_score_fits_its_schema_and_names_no_hidden_flaw():
+    import json
+
+    for path in sorted((known.HERE / "scores").glob("*.json")):
+        score = contracts.require("benchmark", json.loads(path.read_text()))
+        assert {line["cve"] for line in score["flaws"]} == set(score["set"]["open"]) <= set(known.flaws())
+        assert score["totals"]["wrong_safe"] == 0

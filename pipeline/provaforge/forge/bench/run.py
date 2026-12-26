@@ -150,7 +150,8 @@ def run(scanner: Scanner, *, lists: Published, lab: Any = None, front: Path | No
     problems = worse(earlier, out) if earlier else []
     out["better_than"] = contracts.digest(earlier) if earlier and not problems else None
     # An error that nobody can catch today stays in the set and in the page. Losing one that was caught counts as worse.
-    out["ships"] = totals["wrong_safe"] == 0 and not problems
+    # Without a lab no condition was tried, so such a run says nothing about whether it holds.
+    out["ships"] = totals["wrong_safe"] == 0 and not problems and lab is not None
     kev = {c for c in names if json.loads((REPO / "content/detections" / f"{c}.json").read_text(encoding="utf-8"))["kev"]}
     more = {"decisions": decisions, "planted": detail, "lessons": lessons.collect(taught), "worse": problems, "lab": lab is not None, "work_orders": orders.merge([], orders.from_scores(scored, kev), out["made_at"], kev)["orders"],
             "gaps": [list(row) for row in orders.table()]}
@@ -214,7 +215,7 @@ def page(document: dict[str, Any], more: dict[str, Any]) -> str:
     t, c = document["totals"], document["combination"]
     out = ["# The benchmark", "", f"{document['made_at']}, model {c['model']}, library {c['library_version']}, {c['engine']}. " + ("With a lab." if more["lab"] else "Without a lab: no machine was built, so no condition can pass the gate."), "",
            f"- **Wrong safe answers: {t['wrong_safe']}** (must be 0)", f"- Wrong alarms: {t['wrong_alarm']}", f"- Unknown on machines whose truth is known: {t['unknown']}",
-           f"- Planted errors caught: {t['planted_caught']} of {t['planted']}", f"- Finished without help: {t['finished_without_help']} of {len(document['flaws']) + document['set']['held_back']}", f"- Can ship: {'yes' if document['ships'] else 'no'}"]
+           f"- Planted errors caught: {t['planted_caught']} of {t['planted']}", f"- Finished without help: {t['finished_without_help']} of {len(document['flaws']) + document['set']['held_back']}", f"- Can ship: {'yes' if document['ships'] else 'no' if more['lab'] else 'no, because without a lab no condition was tried'}"]
     out += [f"- Worse than before: {text}" for text in more["worse"]]
     out += ["", "The forms of the known set have no claims behind them, so the gate accepts no condition of theirs. \"Back half alone\" is the tier that its own lines would give.", "",
             "| Flaw | Shape | Decision | Back half alone | Today | Wrong safe | Wrong alarms | Unknown | Why |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]

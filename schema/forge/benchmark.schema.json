@@ -270,7 +270,7 @@
     },
     "ships": {
       "type": "boolean",
-      "description": "false as soon as one wrong safe answer is there."
+      "description": "false as soon as one wrong safe answer is there, when something is worse than in the earlier run, and always without a lab."
     }
   }
 }
