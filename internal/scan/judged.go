@@ -206,7 +206,7 @@ func (j *judged) system(facts *model.Facts) {
 	if why != "" {
 		j.notSystem(os.ID, why)
 	}
-	if !m.NamesOpen() {
+	if !m.NamesOpen(os.ID) {
 		j.say("%s", rows.NoOpenText(what))
 	}
 	if held > 0 {
@@ -299,7 +299,7 @@ func (j *judged) parts(facts *model.Facts) {
 			continue
 		}
 		j.looked++
-		if !slices.ContainsFunc(files, (*rows.Maker).NamesOpen) && !slices.Contains(silent, p.Name) {
+		if !slices.ContainsFunc(files, func(m *rows.Maker) bool { return m.NamesOpen(p.Name) }) && !slices.Contains(silent, p.Name) {
 			silent = append(silent, p.Name)
 		}
 		hold := unsure[p.Name]

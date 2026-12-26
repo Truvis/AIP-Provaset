@@ -237,8 +237,9 @@ func (m *Maker) Caveat() string {
 	return fmt.Sprintf("the row data %s is from %s, because the newer file was refused: %s", m.File.Entry.Path, since(m.File.Entry.FeedTime), m.Reason)
 }
 
-// NamesOpen reports whether the file has flaws for which no repair is out.
-func (m *Maker) NamesOpen() bool { return m.file.Open > 0 }
+// NamesOpen reports whether the file has flaws of a system, a program or a library for
+// which no repair is out.
+func (m *Maker) NamesOpen(name string) bool { return m.file.NamesOpen(name) }
 
 // MakerFinding writes the answer about one flaw as a finding. name is the system or program in
 // the file, title how a person calls it and version the installed one. Evidence,

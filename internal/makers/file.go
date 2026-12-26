@@ -71,12 +71,10 @@ type File struct {
 	Header
 	// Statements is the number of statements about one flaw.
 	Statements int
-	// Open is the number of flaws in ranges without an end: the maker knows them and names
-	// no repair. A file without any is silent about them, and a report says so.
-	Open    int
-	Skipped []Skipped
+	Skipped    []Skipped
 
 	names []string // of the programs or libraries. Of a system or of one program its own
+	open  []string // the names with a range without an end: the maker knows a flaw and names no repair
 	lines blocks.Blocks
 }
 
@@ -172,6 +170,15 @@ func Parse(raw []byte) (*File, error) {
 	return f, nil
 }
 
+// NamesOpen reports whether the file has a flaw of a system, a program or a library for
+// which no repair is out. Where it has none it is silent about them, and a report says so.
+func (f *File) NamesOpen(name string) bool {
+	if f.Ecosystem == model.EcosystemDevice || f.Name != "" {
+		return len(f.open) > 0
+	}
+	return slices.Contains(f.open, name)
+}
+
 func (h *Header) check() error {
 	_, known := scheme.Get(h.Scheme)
 	switch {
@@ -229,10 +236,8 @@ func (p *parser) line(number int, text []byte) error {
 	}
 	p.lines++
 	f.Statements += n
-	for _, r := range l.Ranges {
-		if r.Fixed == "" {
-			f.Open += len(r.IDs)
-		}
+	if slices.ContainsFunc(l.Ranges, func(r limits) bool { return r.Fixed == "" }) && !slices.Contains(f.open, name) {
+		f.open = append(f.open, name)
 	}
 	switch {
 	case f.Name != "":

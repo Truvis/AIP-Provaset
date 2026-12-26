@@ -23,7 +23,9 @@ const targetUsage = `targets:
   ssh://user@host[:port]    a live host
   docker:<container>        a local container, needs the docker CLI (lab use)
   facts:<name>              the file <name>.json in --facts-dir, recorded on the machine itself
-` + deviceTargets + `
+` + deviceTargets
+
+const devicesUsage = `
 devices:
   --devices <file>          which identity a person has approved for each device, and where its
                             secrets lie. examples/devices.yaml explains it. Without an approval
@@ -63,7 +65,7 @@ not be collected are listed under "unknown" with a reason.
   --for <detection.json>... collect what these detections require
   --facts-dir <dir>         directory of the recorded files of facts: targets
 
-` + targetUsage + "\n" + sshUsage
+` + targetUsage + devicesUsage + "\n" + sshUsage
 
 const scanUsage = `usage: provaset scan --target <target>... (--content <dir> | --state <dir>) [options]
 
@@ -92,8 +94,7 @@ not be scanned. Otherwise a target that could not be scanned gives 2.
   --output <file>           write the report to a file instead of standard output
 
 ` + targetUsage + `  http://host[:port]        probes only, also https://
-
-` + sshUsage + `
+` + devicesUsage + "\n" + sshUsage + `
 https targets:
   --probe-insecure-tls      do not verify certificates. For labs only, prints a warning
 `

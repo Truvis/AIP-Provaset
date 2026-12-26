@@ -318,6 +318,19 @@ func TestAProgramOfTwoSystems(t *testing.T) {
 	}
 }
 
+// One file holds many programs. That it names a flaw without a repair in one of them says
+// nothing about the others, and the report says so.
+func TestAFileIsSilentAboutSomeOfItsPrograms(t *testing.T) {
+	lines := `{"package":"jenkins","ranges":[{"introduced":"0","fixed":"2.442","ids":["2099-0001"]}]}` + "\n" + `{"package":"teamcity","ranges":[{"introduced":"0","ids":["2099-0002"]}]}` + "\n"
+	found(t, model.PartProgram, []model.Part{{Kind: model.PartProgram, Name: "jenkins", Version: "2.440", Found: "manifest"}, {Kind: model.PartProgram, Name: "teamcity", Version: "2023.11.3", Found: "manifest"}})
+	set := contentSet(t)
+	set.Rows = both(t, map[string][]string{"debian 12": {`{"package":"demo","unfixed":["2099-0009"]}`}}, makerFile("programs", "program", "early2", "", lines))
+	tr := scanOne(t, set, hostWith(debian12, [3]string{"demo", "1.0-1", ""}))
+	if want := []string{rows.NoOpenText("jenkins")}; !slices.Equal(tr.Incomplete, want) {
+		t.Errorf("%q", tr.Incomplete)
+	}
+}
+
 // A reader is asked only about kinds and names that the content speaks about.
 func TestReadersAreAskedForWhatRowsSpeakAbout(t *testing.T) {
 	list := found(t, model.PartMaven, []model.Part{{Kind: model.PartMaven, Name: "a:b", Version: "1.0", Found: "manifest"}, {Kind: model.PartMaven, Name: "c:d", Version: "1.0", Found: "manifest"}})
