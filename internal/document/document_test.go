@@ -47,7 +47,7 @@ func TestFactsOfRecordedMachines(t *testing.T) {
 		"windows-11-24h2-arm64":   {"windows-client 11-24h2 Client arm64", "10.0.26100.10248", "false", "secureboot.ca2011_revoked winsvc.http.running winupdate.kernel_file"},
 		"windows-11-26h2-standard": {"windows-client 11-26h2 Client x64", "10.0.26300.7003", "false",
 			"parts.windows-program.citrix-workspace-app parts.windows-program.firefox parts.windows-program.firefox-esr parts.windows-program.google-chrome parts.windows-program.trueconf-client parts.windows-program.wps-office secureboot.ca2011_revoked winsvc.http.running"},
-		"server-2012-r2": {"windows-server 2012-r2 Server x64", "6.3.9600.20144", "false", "winsvc.http.running winupdate.lcu_version winupdate.newest_rollup"},
+		"server-2012-r2": {"windows-server 2012-r2 Server x64", "6.3.9600.20144", "false", "parts.windows-program.dotnet-framework winsvc.http.running winupdate.lcu_version winupdate.newest_rollup"},
 		"server-2019":    {"windows-server 2019 Server x64", "10.0.17763.6293", "false", "winsvc.http.running winupdate.lcu_version"},
 	} {
 		f := load(t, name).Facts(name)

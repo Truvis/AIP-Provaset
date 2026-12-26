@@ -211,7 +211,7 @@ def test_a_machine_that_lacks_the_repair() -> None:
     kb = b'{"scheme":"kb","name":".NET Framework","distro":"dotnet-framework"}\n{"package":"windows-server-2022 windows-x64 3.5+4.8","updates":["5000001","5000002"],"fixed":{"5000002":["2099-0001"]}}\n'
     (found,) = proof_programs.machines(kb, "2099-0001")
     more, machine = proof_programs.answers(found)
-    assert more == {"rights.net_framework": 528449} and machine == {"where": "windows-server 2022", "package": "windows-x64", "kb": "5000001"}
+    assert more == {"rights.net_framework": 528449, "programs.net_framework_35": 1} and machine == {"where": "windows-server 2022", "package": "windows-x64", "kb": "5000001"}
 
 
 # --- releases without repairs ------------------------------------------------------------------

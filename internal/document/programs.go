@@ -532,25 +532,46 @@ var frameworks = []struct {
 	version string
 }{{533320, "4.8.1"}, {528040, "4.8"}, {461808, "4.7.2"}, {461308, "4.7.1"}, {460798, "4.7"}, {394802, "4.6.2"}}
 
-// together are the releases whose updates Microsoft names only for version 3.5 and 4 together.
-var together = []string{"windows-client 11-23h2", "windows-client 11-24h2", "windows-client 11-25h2", "windows-client 11-26h2", "windows-server 2022-23h2", "windows-server 2025"}
+// frameworkBranches are the branches that the rows have for each Windows, by the versions that one
+// package of Microsoft repairs. "3.5+4.8" is one package for both, and it is the same one on a
+// machine without 3.5. A branch that is not here would be named as unknown on every machine.
+var frameworkBranches = map[string][]string{
+	"windows-client 10-1607":   {"3.5", "3.5+4.6.2/4.7/4.7.1/4.7.2", "3.5+4.7.2", "3.5+4.8", "4.6.2", "4.6.2/4.7", "4.6.2/4.7/4.7.1", "4.6.2/4.7/4.7.1/4.7.2", "4.7.2", "4.8"},
+	"windows-client 10-1809":   {"3.5", "3.5+4.7.2", "3.5+4.8", "4.7.2", "4.8"},
+	"windows-client 10-21h2":   {"3.5+4.8", "3.5+4.8.1", "4.8", "4.8.1"},
+	"windows-client 10-22h2":   {"3.5+4.8", "3.5+4.8.1", "4.8", "4.8.1"},
+	"windows-client 11-21h2":   {"3.5+4.8", "3.5+4.8.1", "4.8", "4.8.1"},
+	"windows-client 11-22h2":   {"3.5+4.8.1", "4.8", "4.8.1"},
+	"windows-client 11-23h2":   {"3.5+4.8.1"},
+	"windows-client 11-24h2":   {"3.5+4.8.1"},
+	"windows-client 11-25h2":   {"3.5+4.8.1"},
+	"windows-client 11-26h1":   {"3.5", "3.5+4.8.1", "4.8.1"},
+	"windows-client 11-26h2":   {"3.5+4.8.1"},
+	"windows-server 2016":      {"3.5", "3.5+4.6.2/4.7/4.7.1/4.7.2", "3.5+4.7.2", "3.5+4.8", "4.6.2", "4.6.2/4.7", "4.6.2/4.7/4.7.1", "4.6.2/4.7/4.7.1/4.7.2", "4.7.2", "4.8"},
+	"windows-server 2019":      {"3.5", "3.5+4.7.2", "3.5+4.8", "4.7.2", "4.8"},
+	"windows-server 2022":      {"3.5+4.8", "3.5+4.8.1", "4.8", "4.8.1"},
+	"windows-server 2022-23h2": {"3.5+4.8.1"},
+	"windows-server 2025":      {"3.5+4.8.1"},
+}
 
-// framework names the branches of .NET Framework on this machine. The rows have one for each version on each
+// framework names the branches of .NET Framework on this machine. The rows have one for each package on each
 // Windows, and the updates that the machine lists decide in it.
 func (r reader) framework() {
 	const name = "dotnet-framework"
-	var release int
-	switch r.get("rights.net_framework", &release) {
-	case StateMissing:
-		return
-	case StateOK:
-	default:
+	var release, old int
+	state := r.get("rights.net_framework", &release)
+	has35 := r.get("programs.net_framework_35", &old) == StateOK && old == 1
+	if state != StateOK && state != StateMissing {
 		r.unseen(name, r.why("rights.net_framework"))
 		return
 	}
+	if state == StateMissing && !has35 {
+		return
+	}
 	kind, ok := windows.Kind(r.f.OS)
-	if r.f.OS.VersionID == "" || !ok {
-		r.unseen(name, "the release of Windows is not known")
+	branches := frameworkBranches[r.f.OS.ID+" "+r.f.OS.VersionID]
+	if !ok || branches == nil {
+		r.unseen(name, "nobody has data about .NET Framework on this Windows")
 		return
 	}
 	version := ""
@@ -560,20 +581,20 @@ func (r reader) framework() {
 			break
 		}
 	}
-	if version == "" {
+	if version == "" && state == StateOK {
 		r.unseen(name, fmt.Sprintf("the version with the number %d is older than every one that Provaset knows", release))
-		return
-	}
-	on := r.f.OS.ID + "-" + r.f.OS.VersionID + " " + kind + " "
-	branches := []string{"3.5+" + version, version}
-	switch {
-	case slices.Contains([]string{"4.6.2", "4.7", "4.7.1"}, version):
-		branches = []string{"3.5+4.6.2/4.7/4.7.1/4.7.2", "4.6.2/4.7/4.7.1/4.7.2"}
-	case slices.Contains(together, r.f.OS.ID+" "+r.f.OS.VersionID):
-		branches = branches[:1]
 	}
 	for _, b := range branches {
-		r.part(model.Part{Name: name, Version: version, Place: "branch " + b, Instance: on + b, Found: "registry"})
+		_, four, both := strings.Cut(b, "+")
+		if !both {
+			four = b
+		}
+		if b == "3.5" && has35 || version != "" && slices.Contains(strings.Split(four, "/"), version) {
+			r.part(model.Part{Name: name, Version: strings.TrimPrefix(b, "3.5+"), Place: "branch " + b, Instance: r.f.OS.ID + "-" + r.f.OS.VersionID + " " + kind + " " + b, Found: "registry"})
+		}
+	}
+	if version != "" && !r.has(name) {
+		r.unseen(name, "nobody has data about .NET Framework "+version+" on this Windows")
 	}
 }
 

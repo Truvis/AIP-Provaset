@@ -129,15 +129,20 @@ func TestOffice(t *testing.T) {
 
 func TestDotnetAndVisualStudio(t *testing.T) {
 	base := load(t, "server-2022-administrator")
-	for release, want := range map[int][]string{533320: {"4.8.1"}, 528449: {"4.8"}, 461814: {"4.7.2"}, 378389: nil} {
+	for release, want := range map[int][]string{533320: {"4.8.1"}, 528449: {"4.8"}, 461814: nil /* never on Server 2022 */, 378389: nil} {
 		parts, unknown := lines(altered(base, "rights.net_framework", answer(t, release)).Facts("x"))
 		found := slices.DeleteFunc(parts, func(s string) bool { return !strings.HasPrefix(s, "dotnet-framework") })
 		if len(want) == 0 && (len(found) > 0 || !slices.Contains(unknown, "dotnet-framework")) || len(want) > 0 && (len(found) != 2 || !strings.HasSuffix(found[1], "windows-x64 "+want[0]+"]")) {
 			t.Errorf("%d: %v %v", release, found, unknown)
 		}
 	}
-	parts, _ := lines(load(t, "server-2025-hotpatch").Facts("x"))
+	// An older Windows has a branch for each package of that time.
+	parts, _ := lines(altered(load(t, "server-2019"), "rights.net_framework", answer(t, 461814)).Facts("x"))
+	if found := slices.DeleteFunc(parts, func(s string) bool { return !strings.HasPrefix(s, "dotnet-framework") }); len(found) != 2 || !strings.HasSuffix(found[0], "windows-x64 3.5+4.7.2]") || !strings.HasSuffix(found[1], "windows-x64 4.7.2]") {
+		t.Error(found)
+	}
 	// Microsoft names its updates for Server 2025 only for version 3.5 and 4 together.
+	parts, _ = lines(load(t, "server-2025-hotpatch").Facts("x"))
 	if found := slices.DeleteFunc(parts, func(s string) bool { return !strings.HasPrefix(s, "dotnet-framework") }); len(found) != 1 || !strings.Contains(found[0], "[windows-server-2025 windows-core-x64 3.5+") {
 		t.Error(found)
 	}

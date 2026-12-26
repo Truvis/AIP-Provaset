@@ -166,7 +166,7 @@ func TestWhatIsNotKnownIsNotCompared(t *testing.T) {
 func TestAnUpdateThatNeedsASettingIsNeverEnough(t *testing.T) {
 	f := parse(t, strings.ReplaceAll(head+body, `["2099-0001"]`, `["2023-24932"]`))
 	r := Decide(f, server("32690"), tested)
-	if len(r.Unknown) != 2 || r.Unknown[0].ID.String() != "CVE-2023-24932" || !strings.Contains(r.Unknown[0].Why, "certificate") {
+	if len(r.Unknown) != 2 || r.Unknown[0].ID.String() != "CVE-2023-24932" || !strings.Contains(r.Unknown[0].Why, "nobody could see whether Secure Boot is on") {
 		t.Errorf("%+v", r.Unknown)
 	}
 	if r = Decide(f, server("1000"), tested); len(r.Affected) != 3 {

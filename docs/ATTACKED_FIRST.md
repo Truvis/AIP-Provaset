@@ -10,7 +10,7 @@ CISA, the cyber security agency of the United States, keeps a public list of fla
 
 **On 2026-12-25 Provaset could find 252 of them.** We said "about 280" before. That was too high: section 2.1 says why.
 
-**Since 2026-12-26 it can find <!-- attacked -->521 of 1,867 attacked flaws (100 of 366 that ransomware groups use), with the content of 2026-12-26 and CISA's list of 2026-12-23<!-- /attacked -->.** The scanner was given a machine with each of these flaws and named every one. Most of the step from 252 came with the version data of SUSE, AlmaLinux, Rocky Linux, Amazon Linux, Azure Linux and the paid support of old Debian releases. The last 213 are flaws of Windows itself: the scanner reads them from a file that the Windows machine writes about itself. The machines in this count are made by the test. **No real Windows Server was looked at yet**, so nothing is called "not affected" there. For 320 more, 92 of them used by ransomware groups, the version data is in the scanner and nothing reads the version of these products yet: firewalls and network devices, other products of Microsoft, programs outside of packages.
+**Since 2026-12-26 it can find <!-- attacked -->521 of 1,867 attacked flaws (100 of 366 that ransomware groups use), with the content of 2026-12-26 and CISA's list of 2026-12-23<!-- /attacked -->.** The scanner was given a machine with each of these flaws and named every one. Most of the step from 252 came with the version data of SUSE, AlmaLinux, Rocky Linux, Amazon Linux, Azure Linux and the paid support of old Debian releases. 213 are flaws of Windows itself, and 94 more of programs on it: Exchange, SharePoint, SQL Server, Office, Veeam, WinRAR, Acrobat and others. The scanner reads them from a file that the Windows machine writes about itself. The machines in this count are made by the test. **No real Windows Server and no real machine with one of these programs was looked at yet**, so nothing is called "not affected" there. 110 more are seen and not judged: a machine with an old Windows, an old Office or Flash gets one line that says so. For 312 more, 88 of them used by ransomware groups, the version data is in the scanner and nothing reads the version yet, or nobody knows whether it is read right: firewalls and network devices, and 44 flaws of 21 programs on Windows whose name in the list of installed programs is a guess (test W6).
 
 | After | What is built | Provaset can find | of these with ransomware | Seen, but not judged | Size so far |
 | --- | --- | --- | --- | --- | --- |
@@ -170,6 +170,22 @@ So for 1,081 of 1,585 the CVE List names a bound, but only for 635 a program can
 **Not in the order:** 106 flaws `later`. 55 of them could be judged and are too rare to come first: Ivanti CSA, ServiceNow, Citrix SD-WAN, Array, Experience Manager and others. When a customer has one, it is an hour or two.
 
 **Done: steps 0, 1 and 2** (2026-12-26). They opened 213 flaws of Windows, 73 with ransomware, where the table says 215 and 73. The two that are missing: for CVE-2017-0022 no file has a row about a release that still gets updates, and for CVE-2020-1040 Microsoft names no repair, so it stays unknown on purpose. The rule of the day turned out to be small: Microsoft's own list names the update for 86 of the 89 flaws of step 2, and the day decides for one of them, CVE-2017-0101, and for two that CISA does not list.
+
+**Windows line** (2026-12-26): steps 6, 14, 18, 29, 32 and the first setting of step 41 are built. Of steps 15, 16, 17, 25, 30 and 40 those programs whose name or place the maker describes. Nothing of it ran on a real machine. The number rose by 94, 39 with ransomware, and 110 flaws have a line.
+
+| Step | Plan | Found now | What is missing, by name |
+| --- | --- | --- | --- |
+| 6 `ended-1` | line 61 | line 54 | Seven of Internet Explorer 6 to 9 and XML Core Services, on releases that PowerShell 4 does not run on |
+| 15 `win-2` | 26 | 21 | Backup Exec (3): the name of its service is a guess, W6. Two of Exchange stay unknown: CVE-2018-8581 needs a setting that nobody reads, and for CVE-2026-145693 Microsoft names no update. CVE-2020-17144 is Exchange 2010 |
+| 16 `win-3` | 26 | 2 | 17 wait for W6: ScreenConnect, SmarterMail, AnyConnect, SonicWall, the drivers of Intel and Dell, MiVoice Connect (1), Kaseya. The list of programs shows a wrong version of Kaseya, by its own words, so its two flaws stay unknown. Not built: the four drivers of GIGABYTE, whose records name the programs around them, ManagedITSync, and two parts of MiVoice Connect that are other machines |
+| 17 `win-4` | 26 | 14 | Nine wait for W6: MOVEit, FortiClient EMS, Session Recording, storage zones controller, Telerik Report Server. Qlik Sense (3): which number a patch has stands on no page that a program may read |
+| 18 `ended-2` | 24, line 72 | 38, line 53 | More were found and fewer have only a line: old Office is judged by its rows too |
+| 29 `win-7` | 17 | 17 | |
+| 32 `win-9` | 18 | 17 | CVE-2021-27059 names only Office 2010 and 2013: a line |
+| 40 `win-10` | 6 | 7 | Eight flaws of Apex One and Apex Central: the pages of Trend Micro that name the builds need a browser |
+| 41 `win-11` | 6 | 1 | CVE-2013-3900. Not built: Configuration Manager, Skype for Business Server, DELMIA Apriso |
+
+Beside the plan: CVE-2017-8563 and CVE-2023-24932 are decided by their settings, and Chrome, Edge, Firefox and Acrobat on Windows by the versions of their makers.
 
 ## 4. The steps
 

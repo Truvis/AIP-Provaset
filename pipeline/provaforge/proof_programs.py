@@ -100,8 +100,8 @@ def answers(program: Installed) -> tuple[dict[str, Any], dict[str, Any] | None]:
     if name == "dotnet-framework":
         where, kind, branch = re.fullmatch(r"(\S+) (\S+) (\S+)", program.branch).groups()  # type: ignore[union-attr]
         distro, release = re.fullmatch(r"(windows-(?:server|client))-(.+)", where).groups()  # type: ignore[union-attr]
-        newest = branch.partition("+")[2] or branch
-        return {"rights.net_framework": FRAMEWORK[newest.split("/")[-1]]} if newest.split("/")[-1] in FRAMEWORK else {}, {"where": f"{distro} {release}", "package": kind, "kb": version}
+        newest = (branch.partition("+")[2] or branch).split("/")[-1]
+        return {"programs.net_framework_35": 1, **({"rights.net_framework": FRAMEWORK[newest]} if newest in FRAMEWORK else {})}, {"where": f"{distro} {release}", "package": kind, "kb": version}
     if name == "dotnet-runtime":
         return {"programs.dotnet": {"versions": [version], "unread": 0}}, None
     if name in ("defender-engine", "defender-platform"):

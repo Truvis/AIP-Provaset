@@ -67,7 +67,7 @@
   "reg.wintrust_padding_check": {"state":"ok","value":"1"},
   "reg.wintrust_padding_check_32": {"state":"missing"},
   "rights.iis_config": {"state":"missing"},
-  "rights.net_framework": {"state":"ok","value":528449},
+  "rights.net_framework": {"state":"ok","value":533325},
   "rights.smb_settings": {"state":"refused","why":"AccessDenied"},
   "rights.uninstall_32": {"state":"ok","value":9},
   "rights.uninstall_64": {"state":"ok","value":14},
