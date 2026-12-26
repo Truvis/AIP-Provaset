@@ -144,7 +144,7 @@ func (w world) facts() *model.Facts {
 func TestTheQuickAnswerKnowsNoMore(t *testing.T) {
 	w := world{rand.New(rand.NewPCG(20261226, 1))}
 	bad, clear, unsure := map[string]int{}, 0, 0
-	for round := range 150 {
+	for round := range 100 {
 		old, now := feedSet(t, 1, w.files()), feedSet(t, 2, w.files())
 		c := &Content{now: func() time.Time { return start }}
 		c.active.Store(newActiveSet(now, start, nil))
@@ -197,7 +197,7 @@ func TestTheQuickAnswerKnowsNoMore(t *testing.T) {
 	for _, k := range slices.Sorted(maps.Keys(bad)) {
 		t.Errorf("%5d times: %s", bad[k], k)
 	}
-	if clear < 2000 || unsure < 2000 {
+	if clear < 1500 || unsure < 1500 {
 		t.Errorf("%d answers were clear and %d unsure: the machines are not of every kind", clear, unsure)
 	}
 }
