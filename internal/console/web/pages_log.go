@@ -168,6 +168,8 @@ func lineMark(l core.LogLine, below bool, repaired bool) (icon, word, tone strin
 		switch model.Verdict(l.Result) {
 		case model.VerdictExposed:
 			return "v-exposed", "exposed", "x"
+		case core.ExposedByVersion:
+			return "v-byver", "by version", "v"
 		case model.VerdictAffectedNotExposed:
 			return "v-stopped", "not exposed", "s1"
 		case model.VerdictNotAffected:

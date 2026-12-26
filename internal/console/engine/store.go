@@ -188,9 +188,9 @@ func verdictChanges(changes []core.FindingChange) []runlog.Change {
 			continue
 		}
 		f := c.Finding
-		x := change{Change: runlog.Change{ID: f.DetectionID, Was: core.LogNotFound, Now: string(f.Verdict)}, rank: slices.Index(verdicts, f.Verdict)}
+		x := change{Change: runlog.Change{ID: f.DetectionID, Was: core.LogNotFound, Now: string(f.Shown())}, rank: slices.Index(verdicts, f.Verdict)}
 		if b := c.Events[0].Before; b != nil && b.State == core.FindingOpen {
-			x.Was = string(b.Verdict)
+			x.Was = string(core.ShownVerdict(b.Verdict, f.Origin))
 		}
 		switch {
 		case f.State == core.FindingRetired:

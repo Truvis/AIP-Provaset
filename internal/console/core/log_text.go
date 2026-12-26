@@ -263,6 +263,8 @@ func verdictPlain(v string) string {
 	switch model.Verdict(v) {
 	case model.VerdictExposed:
 		return "exposed"
+	case ExposedByVersion:
+		return "exposed by version"
 	case model.VerdictPotential:
 		return "possible, by what the server says"
 	case model.VerdictAffectedExposureUnknown:

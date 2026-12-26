@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"provaset/internal/console/core"
+	"provaset/internal/console/runlog"
 	"provaset/internal/content"
 	"provaset/internal/model"
 	"provaset/internal/scan"
@@ -825,6 +826,23 @@ func TestAccessIsCompared(t *testing.T) {
 		if step.name == "sshd is lost" && (len(o.Groups) != 1 || o.Groups[0].Fact != "sshd" || len(o.Unreadable) != 1 || o.Unreadable[0].Fact != "listeners") {
 			t.Errorf("the overview: %+v", o)
 		}
+	}
+}
+
+// TestVerdictsInTheLog: the log uses the words of the lists. What only the version
+// says is "exposed by version" there too.
+func TestVerdictsInTheLog(t *testing.T) {
+	change := func(id string, origin core.Origin, before *core.FindingSnapshot, now model.Verdict) core.FindingChange {
+		return core.FindingChange{Finding: core.Finding{DetectionID: id, Origin: origin, State: core.FindingOpen, Verdict: now}, Events: []core.FindingEvent{{Before: before}}}
+	}
+	got := verdictChanges([]core.FindingChange{
+		change("CVE-2", core.OriginFeed, nil, model.VerdictExposed), change("CVE-1", core.OriginDetection, nil, model.VerdictExposed),
+		change("CVE-3", core.OriginFeed, &core.FindingSnapshot{State: core.FindingOpen, Verdict: model.VerdictExposed}, model.VerdictVersionUnknown),
+		change("CVE-4", core.OriginFeed, &core.FindingSnapshot{State: core.FindingOpen, Verdict: model.VerdictExposed}, model.VerdictExposed),
+	})
+	want := []runlog.Change{{ID: "CVE-1", Was: core.LogNotFound, Now: "exposed"}, {ID: "CVE-2", Was: core.LogNotFound, Now: "exposed_by_version"}, {ID: "CVE-3", Was: "exposed_by_version", Now: "version_unknown"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
 	}
 }
 
