@@ -56,6 +56,15 @@ shared:
     PY
     $(sed -n '1s/^#! *//p' $(command -v samba-tool)) /tmp/forge-read.py "$f" '%K' $wrong 2>/dev/null
 
+# Images that no fixture has, built from the Dockerfile of one with other arguments ("forge images --build"). The fields are
+# those of lab/fixtures/fixtures.yaml. What runs in them is proven for every single machine, as for all others.
+images:
+  squid-with-systemd:
+    dockerfile: squid-deb12/Dockerfile
+    build_args: {PACKAGES: "squid=5.7-2+deb12u3 squid-common=5.7-2+deb12u3 systemd systemd-sysv dbus"}
+    privileged: true
+    tmpfs: [/run, /run/lock]
+
 kits:
   sshd-openrc:
     program: sshd
@@ -140,6 +149,28 @@ kits:
     stop: "pkill -f 'sshd: ' || true; sleep 0.5"
     test: *sshd-test
     docker: ["--init", "--entrypoint", "sleep"]
+
+  squid-systemd:
+    program: squid
+    image: squid-with-systemd
+    fixed: [squid-fixed-package]
+    init: systemd
+    release: debian 12
+    binary: /usr/sbin/squid
+    unit: squid.service
+    main: /etc/squid/squid.conf
+    open_file: /etc/squid/forge-open.conf
+    file_option: "-f"
+    foreground: "--foreground -sYC"
+    skeleton: "printf 'visible_hostname lab\\nhttp_port 3128\\nhttp_access deny all\\nshutdown_lifetime 1 second\\n'"
+    second: "http_port 3129\npid_filename /run/squid-forge.pid\n"
+    process: "/usr/sbin/squid"
+    include: "include %F"
+    include_dir: /etc/squid/forge.d
+    by_hand: "/usr/sbin/squid -sYC"
+    # Squid prints every line that it takes, in the order in which it takes them. The last one holds.
+    test: "/usr/sbin/squid -k parse %A >/dev/null 2>&1 || echo '#refused'; /usr/sbin/squid -k parse %A 2>&1 | sed -nE 's/^[^|]*[|] Processing: (%K)[[:space:]]+([^[:space:]]+).*$/\\1\\t\\2/p'"
+    docker: ["--entrypoint", "/sbin/init"]
 
   # The client. Nothing runs, and "ssh -G" prints what holds for a host.
   ssh-client:
@@ -243,6 +274,7 @@ kits:
     main: /etc/samba/smb.conf
     open_file: /etc/samba/forge-open.conf
     file_option: "-s"
+    second: "[global]\n\tsmb ports = 4450\n\tpid directory = /tmp/forge-lock\n\tlock directory = /tmp/forge-lock\n\tstate directory = /tmp/forge-lock\n\tcache directory = /tmp/forge-lock\n"
     file_variable: SMB_CONF_PATH
     foreground: "-F"
     prepare: *samba-prepare
@@ -255,6 +287,31 @@ kits:
     prefer: *samba-prefer
     test: *samba-test
     docker: ["--entrypoint", "sleep"]
+
+  # The file server under systemd, in the classic role, which it can run in. The kit below has the unit of a domain controller.
+  smbd-systemd:
+    program: smbd
+    adds: [second-instance, other-process-name, started-on-demand, started-by-hand, start-options-elsewhere, text-changed-after-start]
+    image: samba-u20-manager-environment
+    fixed: [samba-u20-fixed-default]
+    init: systemd
+    release: ubuntu 20.04
+    binary: /usr/sbin/smbd
+    unit: smbd.service
+    main: /etc/samba/smb.conf
+    open_file: /etc/samba/forge-open.conf
+    file_option: "-s"
+    second: "[global]\n\tsmb ports = 4450\n\tpid directory = /tmp/forge-lock\n\tlock directory = /tmp/forge-lock\n\tstate directory = /tmp/forge-lock\n\tcache directory = /tmp/forge-lock\n"
+    variable: SMBDOPTIONS
+    file_variable: SMB_CONF_PATH
+    foreground: "--foreground --no-process-group"
+    prepare: "rm -rf /etc/systemd/system.conf.d /etc/default/samba; install -d -m 755 /run/samba /tmp/forge-lock; systemctl unmask smbd.service 2>/dev/null; systemctl disable samba-ad-dc.service 2>/dev/null; systemctl daemon-reexec; systemctl enable smbd.service 2>/dev/null"
+    process: "/usr/sbin/smbd"
+    include: "\tinclude = %F"
+    include_dir: /etc/samba/forge.d
+    prefer: *samba-prefer
+    test: *samba-test
+    others: {environment-file: "echo '%N=%F' >> /etc/default/samba"}
 
   samba-systemd:
     program: smbd

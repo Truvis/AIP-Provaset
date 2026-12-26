@@ -25,6 +25,10 @@ def recipes() -> dict[str, dict[str, Any]]:
     return yaml.safe_load((HERE / "recipes.yaml").read_text(encoding="utf-8"))["kits"]
 
 
+def images() -> dict[str, dict[str, Any]]:
+    return yaml.safe_load((HERE / "recipes.yaml").read_text(encoding="utf-8"))["images"]
+
+
 def put(path: str, text: str) -> str:
     """Writes a file byte for byte, also with characters that a here document would change."""
     out = "".join(ch if 32 <= ord(ch) < 127 and ch not in "\\%'" else "".join(f"\\{b:03o}" for b in ch.encode()) for ch in text)

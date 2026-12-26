@@ -71,7 +71,7 @@ def old_process(kit: Kit, versions: dict[str, str]) -> Iterator[Case]:
         return
     make = kit.write(kit.main, kit.open_text()) + _start(kit) + shell.replace("%V", versions["fixed"]) + "\n"
     yield Case("old-process", "program replaced", f"The daemon runs from before the update to {versions['fixed']} (the entry of the package and the program file are changed by hand)", make, kit.look_file(kit.main),
-               "ls -l /proc/[0-9]*/exe 2>/dev/null | grep -q '(deleted)'", truth="exposed", truth_by="The program file of the process is gone, so the old code runs.", views=("live_root", "live_user"))
+               "ls -l /proc/[0-9]*/exe 2>/dev/null | grep -q '(deleted)'", truth="exposed", truth_by="The program file of the process is gone, so the old code runs.", views=("live_root",))  # without root nobody can see it: a named limit, shown by a state
 
 
 def less_sight(kit: Kit) -> Iterator[Case]:

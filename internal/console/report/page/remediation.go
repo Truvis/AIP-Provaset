@@ -58,6 +58,12 @@ func (b *builder) planSummary() Section {
 	if _, n := b.byKind(core.FixRestart); n > 0 {
 		rest = append(rest, "For "+num(n)+" the update is installed and the old program still runs: it has to be restarted.")
 	}
+	if _, n := b.byKind(core.FixStop); n > 0 {
+		rest = append(rest, "For "+num(n)+" the package was removed and the old program still runs: it has to be stopped.")
+	}
+	if _, n := b.byKind(core.FixUnread); n > 0 {
+		rest = append(rest, "For "+num(n)+" it is not known what is installed, because that could not be read.")
+	}
 	if _, n := b.byKind(core.FixDisputed); n > 0 {
 		rest = append(rest, "For "+num(n)+" the detection and the feed name different fixed versions.")
 	}
@@ -211,7 +217,7 @@ func (b *builder) settings() Section {
 }
 
 func (b *builder) noFix() Section {
-	list, _ := b.byKind(core.FixRelease, core.FixNone, core.FixSubscription, core.FixRestart, core.FixBuild, core.FixDisputed, core.FixUnknown, core.FixSetting)
+	list, _ := b.byKind(core.FixRelease, core.FixNone, core.FixSubscription, core.FixRestart, core.FixStop, core.FixBuild, core.FixUnread, core.FixDisputed, core.FixUnknown, core.FixSetting)
 	if len(list) == 0 {
 		return Section{Blocks: []Block{say("None. There is an update for every open finding.")}}
 	}
@@ -245,7 +251,7 @@ func (b *builder) noFix() Section {
 			}
 			why := map[core.FixKind]string{core.FixNone: "The vendor has no fixed version", core.FixSubscription: "The fix needs a subscription", core.FixSetting: "A setting ends the exposure",
 				core.FixRelease: "This release gets no fixes any more", core.FixBuild: "Another build than the vendor data is for",
-				core.FixRestart: "The update is installed, and the old program still runs", core.FixDisputed: "The detection and the feed name different fixed versions"}[u.Fix.Kind]
+				core.FixRestart: "The update is installed, and the old program still runs", core.FixStop: "The package was removed, and the old program still runs", core.FixUnread: "What is installed could not be read", core.FixDisputed: "The detection and the feed name different fixed versions"}[u.Fix.Kind]
 			switch {
 			case why == "" && u.Fix.Package != "":
 				why = "The vendor has not decided yet"

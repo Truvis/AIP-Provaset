@@ -148,3 +148,17 @@ def test_work_orders_are_counted_and_never_estimated():
     assert [o["id"] for o in merged] == ["wo-old-library"] and merged[0]["opens"] == {"checks": 0, "not_exposed": 0, "known_exploited": 1} and len(merged[0]["asked_by"]) == 2
     again = orders.merge([{"orders": merged}], more, NOW)["orders"]
     assert len(again) == 1 and len(again[0]["asked_by"]) == 2
+
+
+def test_an_accepted_check_carries_the_tier_and_where_it_was_proven():
+    import json
+
+    from provaforge.forge.back.detection import accepted
+    from provaforge.forge.back.scanner import REPO
+
+    check = json.loads((REPO / "schema/forge/examples/detection.json").read_text())
+    proof = {"results": [{"proven": "yes", "fixture": "squid-systemd from squid-fixed-package. The program is an old one."}, {"proven": "not_run", "fixture": None}, {"proven": "yes"}]}
+    out = accepted(check, {"tier": "T1"}, proof)
+    assert out["validation"] == {"tier": "T1", "may_lower": False, "fixtures": ["squid-fixed-package"], "approved_by": []} and check["validation"]["tier"] != "T1"
+    assert out["provenance"]["reviewed_by"] == []
+    assert accepted(check, {"tier": "T3"}, proof)["validation"]["fixtures"] == []

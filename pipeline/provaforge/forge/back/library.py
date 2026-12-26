@@ -13,7 +13,7 @@ from .attacks import facts as fact_cases
 from .attacks import rows as rows_module
 from .container import Lab, Outcome
 from .kits import Kit
-from .machine import KERNELS, Maker, base_of_form, slots_of
+from .machine import KERNELS, Maker, base_of_form, own_rows, slots_of
 from .material import Material, MaterialError, of_form
 from .proof import SAFE, judge, worst
 from .scanner import Scanner
@@ -93,7 +93,7 @@ def run_kit(lab: Lab, kit: Kit, detection: Path, versions: dict[str, str], only:
             continue
         lab.wait()
         results += [(start, r) for r in lab.run(kit, base, wanted, [detection])[detection.stem]]
-    return {"spots": spots, "results": results}
+    return {"kit": kit, "spots": spots, "results": results}
 
 
 def outcome_of(result: Outcome) -> tuple[str, list[dict[str, Any]]]:
@@ -119,11 +119,12 @@ SHOWN = 24  # held cases that are listed for each class. The rest is counted in 
 
 
 def attack(detection: Path, form: dict[str, Any], rows: list[dict[str, Any]], scanner: Scanner, *, know: rows_module.Knowledge, lists: rows_module.Published, made_at: str,
-           machines: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+           machines: list[dict[str, Any]] | None = None, states: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """attacks.json for one check: versions and facts always, and the machines of run_kit when a lab ran.
 
     A class that was only tried on facts, and whose cause lies in reading a
     machine, stays "not_run" with that reason: held on facts is no proof.
+    states: the results of on_machines. A state that is the case of a class counts for it.
     """
     document = read_json(detection)
     classes = library.attack_classes()
@@ -136,6 +137,7 @@ def attack(detection: Path, form: dict[str, Any], rows: list[dict[str, Any]], sc
         for _, result in group["results"]:
             by_machine.setdefault(result.case.klass, []).append(result)
     out = []
+    kits = [group["kit"] for group in machines or [] if group.get("kit")]
     for name in library.attacks_for(form["shape"]["id"]):
         entry: dict[str, Any] = {"class": name, "status": "not_run", "why": None, "cases": [], "tried": 0}
         cases_: list[dict[str, Any]] = []
@@ -144,16 +146,26 @@ def attack(detection: Path, form: dict[str, Any], rows: list[dict[str, Any]], sc
         cases_ += _by_facts(detection, maker, name, scanner)
         reached = [r for r in by_machine.get(name, []) if r.reached]
         cases_ += [as_case(r) for r in reached]
+        state = next((r for r in states or [] if r["state"] == STATE_OF.get(name)), None)
+        if state and state["proven"] == "yes":
+            cases_.append({"id": f"{name}/state/{state['state']}", "step": STEP_OF[name], "build": state.get("fixture") or state["state"], "truth": state["truth"], "truth_by": "The state was built and proven (proof.json).",
+                           "runs": state["runs"], "outcome": state["outcome"] if state["outcome"] in ("wrong_safe", "wrong_alarm", "accepted", "as_wanted") else "accepted"})
+        built = bool(reached) or bool(state and state["proven"] == "yes")
+        refused = bool(by_machine.get(name)) and all(r.refused for r in by_machine[name]) or bool(state and state.get("cannot_exist"))
         entry["tried"] = sum(c.pop("_count", 1) for c in cases_)
         bad = [c for c in cases_ if c["outcome"] in ("wrong_safe", "known_limit", "wrong_alarm")]
         entry["cases"] = bad[:500] + [c for c in cases_ if c not in bad][:SHOWN]
         by = classes[name]["build"]["by"]
         if any(c["outcome"] == "wrong_safe" for c in bad):
             entry["status"] = "broken"
-        elif reached or by in ("versions", "facts") and cases_:
+        elif built or by in ("versions", "facts") and cases_:
             entry["status"] = "held"
-        elif not cases_ and _does_not_apply(name, form, document):
-            entry |= {"status": "does_not_apply", "why": _does_not_apply(name, form, document)}
+        elif refused:
+            entry |= {"status": "does_not_apply", "why": "The program refuses every text of this class, so it never runs with one."}
+        elif kits and _no_such_thing(name, kits):
+            entry |= {"status": "does_not_apply", "why": _no_such_thing(name, kits)}
+        elif not cases_ and _does_not_apply(name, form, document, know):
+            entry |= {"status": "does_not_apply", "why": _does_not_apply(name, form, document, know)}
         else:
             entry["why"] = ("Held on facts written by code. " if cases_ else "") + {
                 "tree": "It needs a file system that the program itself has read, and no lab ran.", "container": "It needs a running container, and no lab ran.",
@@ -167,7 +179,21 @@ def attack(detection: Path, form: dict[str, Any], rows: list[dict[str, Any]], sc
         "detection_sha256": contracts.digest(document), "engine": scanner.version()[:64], "classes": out, "new_classes": []})
 
 
-def _does_not_apply(name: str, form: dict[str, Any], detection: dict[str, Any]) -> str | None:
+# Classes whose case is a state of the table, and the step of the contract that it is.
+STATE_OF = {"old-process": "old-process-of-a-listed-server", "empty-value": "empty-value", "leftover-of-a-package": "sibling-package-only"}
+STEP_OF = {"old-process": "program replaced", "empty-value": "empty text", "leftover-of-a-package": "only a sibling"}
+
+
+def _no_such_thing(name: str, kits: list[Kit]) -> str | None:
+    """Why a class cannot be tried on any machine of these recipes: the program has no such thing."""
+    if name == "word-boundary" and all(formats.style(k.program) != "nginx" for k in kits):
+        return "In this format the end of the line ends a word and a block, and nothing else does."
+    if name == "safe-by-another-way" and not any(k.inline for k in kits):
+        return "The program takes no single setting on its command line."
+    return None
+
+
+def _does_not_apply(name: str, form: dict[str, Any], detection: dict[str, Any], know: rows_module.Knowledge) -> str | None:
     never = library.attack_classes()[name]["must_never"]
     if detection["exposure"] is None and not detection["mitigations"] and never == ["affected_not_exposed"]:
         return "The check has no condition, so it cannot say not exposed."
@@ -182,6 +208,14 @@ def _does_not_apply(name: str, form: dict[str, Any], detection: dict[str, Any]) 
         return "No row has a second range."
     if name == "inherited-setting" and not (of_form(form["shape"]["id"], slots) or Material([])).together:
         return "The parts of the condition need not stand in one block."
+    own = own_rows(detection["applicability"]["rows"])
+    if name == "raised-epoch" and own and all(r["ecosystem"] == "apk" for r in own):
+        return "A version of Alpine has no epoch."
+    if name == "package-without-a-row" and not know.names and not know.older_sources and not (library.programs().get(know.program or "") or {"names": []})["names"]:
+        return "Neither the claims nor programs.yaml know another name of the package."
+    by_manager = [sum(c["manager"] == m for c in slots.get("carriers", [])) for m in ("dpkg", "rpm", "apk")]
+    if name == "flaw-in-another-package" and max(by_manager) == 1 and not know.companions:
+        return "One package holds the flawed code on each platform, by the form and by the claims."
     if name == "leftover-of-a-package" and not any(r["package_kind"] == "source" and r.get("binaries") for r in detection["applicability"]["rows"]):
         return "The rows name one package that is built alone."
     return None

@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net"
 	"path"
@@ -202,7 +203,18 @@ func (d *discovery) begin(file string) string {
 	if text, ok := d.begins[file]; ok {
 		return text
 	}
-	data := d.c.readProcs(d.ctx, []string{file}, 4096)[file]
+	const n = 4096
+	var data []byte
+	if t, ok := d.c.t.(fileOpener); ok {
+		// Read whole, a program of more than 4 MB would be too large.
+		if f, _, err := t.openFile(d.ctx, file); err == nil {
+			data, _ = io.ReadAll(io.LimitReader(f, n))
+			f.Close()
+		}
+	}
+	if data == nil {
+		data = d.c.readProcs(d.ctx, []string{file}, n)[file]
+	}
 	d.begins[file] = string(data)
 	return string(data)
 }
@@ -998,7 +1010,10 @@ func (d *discovery) argsOf(s *server, p *procEntry) ([]string, string) {
 		if len(p.argv) == 0 {
 			return nil, "the process has no command line"
 		}
-		if p.titled() && strings.Contains(title, " ") {
+		// A title that was cut can have a rest of the old text behind it: sshd
+		// started with "env -i" shows "sshd: /usr/sbin/sshd -f /etc/lon\0f\0". A path
+		// with a blank in it is a name and no title.
+		if strings.Contains(title, " ") && (p.titled() || s.title != nil && !strings.HasPrefix(title, "/")) {
 			return nil, "the process has written over its command line"
 		}
 		return p.argv[1:], ""
@@ -1249,6 +1264,8 @@ func (d *discovery) instance(s *server, sp *startPoint, keys []string) model.Ins
 		out.Replaced = model.Bool(slices.ContainsFunc(sp.procs, func(p *procEntry) bool { return d.replaced(p) || d.newerScript(s, p) }))
 	case len(sp.procs) > 0 && sp.exe != "" && slices.ContainsFunc(sp.procs, func(p *procEntry) bool { return d.newer(sp.exe, p) }):
 		out.Replaced = yes()
+	case len(sp.procs) > 0 && sp.exe != "" && d.gone(sp.exe):
+		out.Replaced = yes()
 	case sp.running != nil && !*sp.running:
 		out.Replaced = no()
 	case len(sp.procs) == 0 && sp.running != nil:
@@ -1360,6 +1377,13 @@ func (d *discovery) newerScript(s *server, p *procEntry) bool {
 		}
 	}
 	return false
+}
+
+// gone reports whether a program file is not there any more, as after its package
+// was removed. False also when nobody can say.
+func (d *discovery) gone(file string) bool {
+	found, _, err := d.c.exists(d.ctx, file)
+	return err == nil && !found
 }
 
 // replaced reports whether the program file of a process is gone or another

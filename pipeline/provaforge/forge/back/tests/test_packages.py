@@ -87,3 +87,64 @@ def test_an_image_without_an_affected_build_is_not_used():
     assert not packages.affected(kit(), ROWS, names, "openssh-server\t1:9.2p1-2+deb12u3\topenssh", "9.2")
     assert not packages.affected(kit(), [row("12", "1:9.2p1-2+deb12u3", package="openssh") | {"introduced": "1:9.2p1-3"}], names, "openssh-server\t1:9.2p1-2+deb12u2\topenssh", "9.2")
     assert not packages.affected(kit(), ROWS, names, "nginx\t1.0\tnginx", "1.0")
+
+
+def test_every_image_of_a_recipe_can_be_built():
+    import yaml
+
+    from provaforge.forge.back import kits
+    from provaforge.forge.back.scanner import REPO
+
+    folder = REPO / "lab" / "fixtures"
+    there = {f["name"]: f for f in yaml.safe_load((folder / "fixtures.yaml").read_text())["fixtures"]}
+    assert not set(there) & set(kits.images())
+    for name, entry in kits.recipes().items():
+        for image in [entry["image"], *entry.get("fixed", [])]:
+            assert image in there or image in kits.images(), (name, image)
+    assert all((folder / entry["dockerfile"]).is_file() for entry in kits.images().values())
+
+
+def test_a_finished_machine_is_not_built_again_and_a_slow_one_is(tmp_path, monkeypatch):
+    from provaforge.forge.back import container
+    from provaforge.forge.back.attacks import Case
+
+    lab = container.Lab.__new__(container.Lab)
+    lab.kept, lab.images, lab.image_prefix, lab.scanner = tmp_path / "lab", {}, "x", type("S", (), {"version": lambda self: "scanner 1"})()
+    check = tmp_path / "CVE-2099-0001.json"
+    check.write_text("{}")
+    case = Case("second-instance", "s", "b", "make", "look")
+    good = {check.stem: container.Outcome(case, True, "exposed", [], {"live_root": "exposed"})}
+    lab._keep(kit(), "base", case, [check], good)
+    assert lab._kept(kit(), "base", case, [check]) == good
+    assert lab._kept(kit(), "another base", case, [check]) is None
+    check.write_text('{"title": "another"}')
+    assert lab._kept(kit(), "base", case, [check]) == good
+    check.write_text('{"requires": ["another"]}')
+    assert lab._kept(kit(), "base", case, [check]) is None
+    lab._keep(kit(), "base", case, [check], {check.stem: container.Outcome(case, False, None, [], why_not=f"{container.BUSY} timeout")})
+    assert lab._kept(kit(), "base", case, [check]) is None
+
+
+def test_a_program_that_cannot_run_has_no_old_process():
+    from dataclasses import replace
+
+    running = kit()
+    assert packages.machines(running, "old-process-of-a-listed-server", ROWS, ["openssh-server"])
+    assert packages.machines(replace(running, runs=False), "old-process-of-a-listed-server", ROWS, ["openssh-server"]) == []
+    assert packages.machines(replace(running, runs=False), "fixed-package", ROWS, ["openssh-server"])
+
+
+def test_a_step_that_fails_comes_back_as_failed():
+    """The status of "the program runs" was once that of an echo, and every machine counted as running."""
+    from provaforge.forge.back import container
+
+    def run(*steps):
+        done = subprocess.run(["sh"], input=container.one_script(list(steps)), capture_output=True, text=True, check=False)
+        return container.answers(done.stdout)
+
+    made, shown, version, up = run("true", "printf 'key\\tvalue\\n'", "echo 1.2.3", "false")
+    assert (made[1], shown[0].strip("\n"), version[0].strip(), up[1]) == (0, "key\tvalue", "1.2.3", 1)
+    assert [status for _, status in run("exit 3", "exit 4", "printf no-line-end", "exit 5")] == [3, 4, 0, 5]
+    assert run("true", "true", "true", "pgrep -x no-such-program-here >/dev/null")[3][1] != 0
+    assert run("true", "true", "true", "exit 0")[3][1] == 0
+    assert len(run("true", "true", "true", "true")) == 4

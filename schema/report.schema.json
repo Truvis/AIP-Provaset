@@ -254,10 +254,10 @@
         "findings": {"type": "array", "items": {"$ref": "#/$defs/finding"}},
         "counts": {"description": "Every evaluated detection, every CVE that version rows decided, and the finding about the release. One CVE counts once.", "$ref": "#/$defs/counts"},
         "row_data": {"$ref": "#/$defs/row_data"},
-        "incomplete": {"description": "Why the version checks do not cover everything on this target.", "type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 2000}},
+        "incomplete": {"description": "Why the checks do not cover everything on this target. A target with an entry here is never a clean one.", "type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 2000}},
         "detections_evaluated": {"$ref": "#/$defs/count"},
         "detections_failed": {
-          "description": "Detections whose evaluation returned an error on this target.",
+          "description": "Detections whose evaluation returned an error on this target, and those whose probe read no version there.",
           "type": "array",
           "items": {"$ref": "#/$defs/skipped"}
         },

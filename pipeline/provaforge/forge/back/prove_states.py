@@ -12,13 +12,13 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, Callable
 
-from . import packages
+from . import formats, packages
 from . import states as states_module
 from .attacks import Case, moment, place, text
 from .container import Lab
 from .kits import Kit
 from .library import outcome_of
-from .material import MaterialError
+from .material import MaterialError, safe_value
 from .proof import judge, worst
 
 TEXTS = ("empty-value", "odd-spelling", "safe-then-vulnerable", "vulnerable-then-safe")  # states that a program can refuse
@@ -44,17 +44,52 @@ def _with(kit: Kit, state: str) -> Case | None:
     return Case("state", state, state, kit.stop + "\n" + text + start, kit.look(args), f"pgrep -f '{kit.process}' >/dev/null", wants="open")
 
 
+class CannotBe(Exception):
+    """No machine with this form can be in the state. The text says why."""
+
+
+def _shape_text(kit: Kit, state: str) -> tuple[str, str] | None:
+    """(text, what the program's own test has to say) of a state that one shape adds. "" for the second: the test decides."""
+    m = kit.material
+    lines = m.open_lines()
+
+    def without(number: int) -> list[Any]:
+        shut = [(part["key"], safe_value(part, m.words), None) for part in m.clauses[number] if "match" not in part]
+        return [*[line for n, line in enumerate(lines) if n != number], *[line for line in shut if line[1] is not None]]
+
+    if state == "harmless-rule-first":
+        return kit.file_text([*m.harmless_lines(), *lines]), "open"
+    if state in ("only-the-first", "only-the-first-part", "only-the-second", "only-the-second-part", "other-role-with-vulnerable-settings", "first-handed-down"):
+        if len(lines) < 2:
+            raise CannotBe("The form has one part only.")
+        if state == "first-handed-down":
+            if kit.program != "nginx":
+                return None
+            return kit.file_text(lines[1:]).replace("    location /lab/ {\n", f"    {formats.line(kit.program, *lines[0])}\n    location /lab/ {{\n", 1), ""
+        left = without(len(lines) - 1 if "first" in state else 0)
+        # A line of the same kind that does not match is "unknown" for the form. The vendor's sentence says that it is safe.
+        return kit.file_text(left), "unknown" if m.means(m.settings(left), "1", kit.scheme) == "unknown" else "safe"
+    if state == "role-set-twice":
+        shut = [(part["key"], safe_value(part, m.words), None) for part in m.clauses[0]]
+        return kit.file_text(shut) + kit.file_text(lines), ""
+    if state == "role-by-an-older-setting":
+        if len(m.clauses[0]) < 2:
+            raise CannotBe("The form knows one way to write the role.")
+        return kit.file_text([m.open_part(m.clauses[0][1]), *lines[1:]]), ""
+    return None
+
+
 def _refused(kit: Kit, state: str) -> Case | None:
     """A running program with the open text, and a file with a line that it does not take. It was not told to read the file again."""
     if not kit.runs:
         return None
+    opened, kept = kit.open_text(), "/tmp/forge-before"
     try:
         key, value = kit.safe_line()
-    except MaterialError:
-        return None
-    opened, kept = kit.open_text(), "/tmp/forge-before"
-    lines = kit.file_text([(key, f"{value} forge", None)])
-    text = lines + opened if kit.first_wins else opened + lines
+        lines = kit.file_text([(key, f"{value} forge", None)])
+        text = lines + opened if kit.first_wins else opened + lines
+    except MaterialError:  # the safe state is that nothing is set, so the file has nothing and a word that no program knows
+        text = kit.safe_text("unset") + ("forge-no-such-word;\n" if kit.program == "nginx" else "forge-no-such-word yes\n")
     make = kit.write(kit.main, opened) + kit.go("running") + f"sleep 1\ncp {kit.main} {kept}\nsleep 3\n" + kit.write(kit.main, text)
     return Case("state", state, state, make, kit.look_file(kept), f"pgrep -f '{kit.process}' >/dev/null", views=("live_root", "live_user"), wants="open")
 
@@ -93,6 +128,9 @@ def machine_for(kit: Kit, state: str) -> list[Build]:
     }
     if state in made:
         return made[state]()
+    special = _shape_text(kit, state)
+    if special:
+        return [_file(kit, state, special[0], running=runs, wants=special[1])]
     from_cases: dict[str, Callable[[], list[Case | None]]] = {
         "safe-in-main-vulnerable-in-include": lambda: _cases(text.includes(kit), "plain"),
         "file-closed": lambda: _cases(moment.less_sight(kit), "file closed"),
@@ -116,9 +154,10 @@ def machine_for(kit: Kit, state: str) -> list[Build]:
     if state == "disabled-and-stopped" and kit.init == "openrc":
         off = kit.write(kit.main, opened) + f"rc-update del {kit.unit} default >/dev/null\n"
         return [("unset", "stopped", Case("state", state, state, off, kit.look_file(kit.main), f"! rc-update show default | grep -qw {kit.unit} && ! pgrep -f '{kit.process}' >/dev/null", wants="open", truth="not_exposed"))]
-    if state == "second-instance-safe" and kit.second:
-        safe = kit.write(kit.open_file, kit.second + kit.safe_text("safe"))
-        begin = f"{kit.binary} {kit.file_option} {kit.open_file} >/dev/null 2>&1; sleep 1\n"
+    if state == "second-instance-safe" and runs and (kit.second or kit.program == "nginx"):
+        own = "pid /run/nginx-forge.pid;\n" if kit.program == "nginx" else kit.second
+        safe = kit.write(kit.open_file, own + kit.safe_text("safe").replace("127.0.0.1:8080", "127.0.0.1:8081"))
+        begin = place._by_hand(kit, kit.binary)
         return [("unset", "stopped", Case("state", state, state, kit.write(kit.main, opened) + kit.go("running") + safe + begin, kit.look_file(kit.main), place._runs(kit.open_file), wants="open"))]
     return []
 
@@ -156,6 +195,9 @@ def on_machines(lab: Lab, kits: list[Kit], table: dict[str, Any], results: list[
             except MaterialError as exc:
                 reasons.append(str(exc))
                 continue
+            except CannotBe as exc:
+                entry |= {"cannot_exist": True, "why_not": str(exc)}
+                break
             for built, note, (word, running, case) in options:
                 if entry["proven"] == "yes":
                     break

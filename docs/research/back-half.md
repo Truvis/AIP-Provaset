@@ -2,6 +2,8 @@
 
 2026-12-26, branch `forge`. The contract is `docs/DETECTION_ENGINE.md`. This page says what was run, what it found and what it did not find.
 
+> **The numbers about machines in sections 1, 3 and 4 are being measured again.** From commit `18e7bad` to the one that adds this note, the lab did not check whether the program really ran: the status of that question was overwritten by an `echo`. The settings of each machine were proven all the same, by the program's own test. Numbers from versions and facts are not touched.
+
 ## 1. Can code do what thirteen agents did by hand?
 
 Agents attacked the twelve checks of batch 1 for a day and wrote down 91 counterexamples. Two older samples add one each, so 93. CVE-2026-9256 was attacked together with CVE-2026-42945 and has the same 17, so 76 are different.
@@ -35,16 +37,82 @@ One counterexample was a lesson about truth. In W7 `testparm` says that WINS is 
 
 ## 2. What it found that nobody had found
 
-All of these are wrong "not affected" answers of the present engine. Each is repaired and has a test.
+All of these were wrong "not affected" or "not exposed" answers of the present engine. Each is repaired and has a test that fails without the repair. They are on `forge`, and on the branch `forge-repairs-2` on top of `console-final`.
 
 | Found by | Fault | Commit |
 | --- | --- | --- |
 | versions | An rpm with a raised epoch counted as a later version when a row ends at the version of the software: squid 8:5.5 against 7:7.2 | `ac78d1f` |
 | versions, against the released checks | The same on CentOS for a package of any named builder: webmin 1:1.920-1 against 1.930 | `8124a6b` |
 | a state in the lab | After an update of Webmin the old `miniserv.pl` runs on, and the scan said "not affected". The program file of the process is perl, which the update leaves alone | `5c6ba67` |
+| the table of states of CVE-2026-9256 | Two branches of a project are two rows. nginx 1.22.1 on Debian 12, in a package that nobody can place, is in the range of one. That one was dropped as doubtful, and the row of the other branch answered "not affected" | `2a61751` |
+| an attack on the new check of CVE-2025-62168 | A comment in `squid.conf` that ends in a backslash was joined with the next line, so `email_err_data on` behind it was not seen. Squid skips comments and empty lines first | `612d9fc` |
+| the same | A copy of a program under another name was compared by reading both files whole, with room for 4 MB. Squid has 7.5, so a scan of the machine itself or of an image missed it. A scan over SSH was not affected | `612d9fc` |
 
 And in the engine that makes checks:
 
 - The gate looked at the first view only. A "not exposed" as root hid a "not affected" of another account, and the check fell back in place of being refused.
+- The library asked about builds of others only with the name of a builder. The fourth fault above was therefore found by the table of states and not by the library. It asks both ways now, and then finds it with the old scanner 12 times.
+- No code asked about module streams, although the contract had the class. It does now.
+- For a new flaw the lab took every image with the right program. One with a fixed build would have looked like a wrong safe answer. The lab reads the packages of an image first.
 - The form of CVE-2024-47176 said that cups-browsed listens when nothing is set. The lab showed that 1.28.17-3 of Debian 12 does not. The released check says "unknown" there, so no wrong answer went out.
 - A row of Debian that ends too early was seen by nobody. The day on which the build was published shows it now (`dates`). All 19 checks pass: none of their dated fixes is older than the day of disclosure.
+- Facts for a row that names a source package had a package with the name of the source. That gave five false alarms about CVE-2025-26465 before it was repaired.
+
+## 3. The states of the table, on machines
+
+Each check here was written by code from the known form of its flaw. Then every state of its table that a recipe can build was built, shown with the program's own test, and asked as root, as an account without root, and from outside like an unpacked image. One container at a time.
+
+| Flaw | Shape | States that a container can hold | Built and proven | Cannot exist | Not built |
+| --- | --- | --- | --- | --- | --- |
+| CVE-2025-62168 (Squid) | `server-setting` | 26 | 24 | 2 | |
+| CVE-2024-6387 (OpenSSH) | `server-setting` | 25 | 24 | 1 | |
+| CVE-2026-123158 (OpenSSH, Alpine) | `server-setting` | 26 | 25 | 1 | |
+| CVE-2021-23017 (nginx) | `server-setting` | 25 | 20 | 2 | 3: no image of this nginx with systemd |
+| CVE-2023-48795 (OpenSSH, RHEL 9) | `setting-combination` | 26 | 25 | 1 | |
+| CVE-2026-42945 (nginx) | `related-directives` | 30 | 28 | 2 | |
+| CVE-2026-9256 (nginx) | `rule-text` | 29 | 27 | 2 | |
+| CVE-2020-1472 (Samba) | `server-role` | 29 | 27 | 1 | 1: a scan did not end in two minutes |
+| CVE-2025-10230 (Samba AD) | `server-role` | 29 | 17 | 2 | 10: the run was stopped for the machine's sake |
+
+**217 states, no wrong "not exposed" or "not affected", no wrong alarm.** Three are the known limit that an account without root cannot see an old process. "Cannot exist" means that the program refuses the text, or that the form knows no such thing.
+
+The states of the two forms of `file-setting` were built too, for the OpenSSH client and for cups-browsed. One gives a wrong alarm: `ssh` takes the first of two values, and the shape looks at all of them. Without an unsafe value the scanner always says "unknown" there, as the shape wants.
+
+## 4. One check the whole way
+
+CVE-2025-62168 (Squid) went from the pages of the vendor to a tier: claims, form, 30 states, a check with 64 tests, machines, attacks, gate. No model took part. The pages are real, and the two readings behind the claims were written by hand by the agent of the front half.
+
+| Try | Decision | Why |
+| --- | --- | --- |
+| 1 | Falls back to its versions, T2 | Two attacks fooled the check, and 9 classes had not run |
+| 2 | Ended by a scan that took more than two minutes on the busy machine | The lab now loses one case and keeps the rest |
+| 3 | **Accepted for review, T1** | 23 states proven and 2 impossible, 87 cases of 22 classes without a wrong answer, 7 classes do not apply, all 3 changes of the form noticed |
+
+- Both attacks of the first try were faults of the scanner and not of the check (section 2, the last two rows). They are repaired, and Squid itself says so in the recorded answers.
+- 37 texts were refused by Squid and count as "it never runs like that". Six more machines did not come into the state that was wanted and prove nothing.
+- Four things wait for a person: a Squid without a package gives no finding, a package `squid3` that no row names gives none either, an account without root does not see an old process, and a file that is changed within two seconds after the start counts as read.
+- **T1 here means one build of one release** (5.7-2+deb12u3 on Debian 12), in a container with systemd. The rows for Red Hat and Alpine were tried with versions only.
+- It took 75 minutes at a load of 30 to 60, one container at a time. A second run with the finished machines took half a minute.
+
+## 5. The benchmark
+
+`bench run` takes the 19 flaws of the known set and the 6 of the held-back part from their form to a score, plants 13 errors, and writes one file. The first one is `pipeline/provaforge/forge/bench/scores/2026-12-26-without-a-lab.json`.
+
+| | Without a lab |
+| --- | --- |
+| Wrong safe answers | 0 |
+| Wrong alarms | 27, all of one kind: a build with the fix of an older branch, installed on a release whose row knows one branch only (PHP-FPM 6, systemd 21) |
+| "Unknown" on machines whose truth is known | 335 |
+| Planted errors caught | 10 of 11 |
+| Accepted for review | the 6 version-only checks of the open set, as T2 |
+| Conditions accepted | none, because without a lab nothing about a condition was proven |
+
+- The two planted errors that need a lab were tried on their own: a setting that the program does not have, and a wrong default that both readers believe. The program itself catches both. So 12 of 13.
+- **Nobody catches the thirteenth:** a row that ends right below the real fix, while no page names the right version and no day speaks against it. The check would call the last affected build clean. Only a second feed could show it.
+- The held-back part was drawn by chance from the version-only flaws of batch 2. Its file lies outside of the repository (sha256 `965aa9eaed9ffcb4111bec69e060cae79cffe42c9b2bbd516a36c0fc8b578978`), and no result, log or commit names a flaw of it. It holds no flaw with a condition: that needs a form from a person.
+- **The run with a lab was not done.** The load of the machine was between 20 and 75 for hours, and the agreed limit is 12. `bench run --lab --keep DIR` waits by itself and goes on where it was interrupted.
+
+## 6. The released checks
+
+`attack` ran the library against all 19 released checks without a lab: 31,964 cases, 0 wrong safe answers, 29 wrong alarms, and 4 of 431 mutations without a test that notices. The four are in CVE-2024-47176: three in a mitigation that changes no verdict, one in a second name of the setting. The machines were not tried against the released checks. They were tried against the checks that code wrote from the same forms.
+

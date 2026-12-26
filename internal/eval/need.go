@@ -17,6 +17,9 @@ import "provaset/internal/model"
 //   - When a package has the fix, the answer is the list of the instances that
 //     the detection asks for, without their settings: a process from before the
 //     update does not have it.
+//   - When nothing that the rows name is installed on a live target, the answer
+//     is whether the program runs, and when it does, its instances: a server goes
+//     on after its package was removed. Need has to be asked again for that.
 //   - Otherwise it is empty. Evaluate looks at no condition of a detection
 //     that is not affected, not applicable or has no row for the platform.
 //
@@ -27,7 +30,7 @@ func Need(det *model.Detection, facts *model.Facts, opts Options) []model.FactRe
 	if det == nil || facts == nil {
 		return nil
 	}
-	decision, err := decideApplicability(det, facts, opts)
+	decision, err := decideRows(det, facts, opts)
 	if err != nil {
 		return nil
 	}
@@ -52,6 +55,18 @@ func Need(det *model.Detection, facts *model.Facts, opts Options) []model.FactRe
 	if decision.state == model.ApplicabilityNotAffected && decision.product == "" {
 		for _, name := range watched(det) {
 			out = append(out, model.FactRequest{Fact: model.FactInstances, Name: name})
+		}
+	}
+	offline := facts.Target != nil && facts.Target.Transport == model.TransportRootfs
+	if decision.state == model.ApplicabilityNotApplicable && !offline && facts.OS != nil && facts.Pkg != nil && !neverHere(det, facts) {
+		for _, name := range watched(det) {
+			if p, known := facts.Proc[name]; !known {
+				if !listedUnknown(facts, model.UnknownProc(name)) {
+					out = append(out, model.FactRequest{Fact: model.FactProc, Name: name})
+				}
+			} else if p.Running {
+				out = append(out, model.FactRequest{Fact: model.FactInstances, Name: name})
+			}
 		}
 	}
 	for _, r := range det.Requires {

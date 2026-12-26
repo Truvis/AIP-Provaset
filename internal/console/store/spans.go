@@ -254,22 +254,27 @@ func (t *tx) trendMachines(ctx context.Context, scope core.Scope, first, last, f
 	rows, err := all(ctx, t, func(row scanner) (m machine, err error) {
 		return m, row.Scan(&m.created, &m.gone, orEmpty{&m.scans})
 	}, `SELECT m.created_at / 86400000, coalesce(min(nullif(m.removed_at, 0), nullif(m.disabled_at, 0)), nullif(m.removed_at, 0), nullif(m.disabled_at, 0), 253402300799999) / 86400000,
-		(SELECT group_concat(s.finished_at / 86400000) FROM scan_targets s INDEXED BY scan_targets_good
+		(SELECT group_concat(s.finished_at) FROM scan_targets s INDEXED BY scan_targets_good
 			WHERE s.machine_id = m.id AND s.state = 'completed' AND s.kind = 'scan' AND s.finished_at >= ? AND s.finished_at < ?)
-		FROM machines m`+c.where(), append([]any{(first - fresh + 1) * 86400000, (last + 1) * 86400000}, c.args...)...)
+		FROM machines m`+c.where(), append([]any{(first - fresh) * 86400000, (last + 1) * 86400000}, c.args...)...)
 	if err != nil {
 		return err
 	}
-	checked := make([]bool, len(out))
+	checked, today := make([]bool, len(out)), t.now.UnixMilli()/86400000
 	for _, m := range rows {
 		clear(checked)
 		for _, s := range strings.Split(m.scans, ",") {
-			day, err := strconv.ParseInt(s, 10, 64)
+			at, err := strconv.ParseInt(s, 10, 64)
 			if err != nil {
 				continue // no scan in the period
 			}
+			day := at / 86400000
 			for d := max(day, first); d < day+fresh && d <= last; d++ {
 				checked[d-first] = true
+			}
+			// Today has not ended yet. What counts is now, as on every page.
+			if today >= first && today <= last && t.now.UnixMilli()-at <= fresh*86400000 {
+				checked[today-first] = true
 			}
 		}
 		for d := max(m.created, first); d <= last && d < m.gone; d++ {

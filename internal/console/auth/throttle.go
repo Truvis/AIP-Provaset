@@ -22,9 +22,11 @@ import (
 // when it was right. Otherwise a hundred attempts at the same time would all
 // pass before the first one has failed.
 //
-// The key of the account alone does not hold for an address from which the
-// user has signed in before. Somebody who fails on purpose, from any number of
-// addresses, can therefore not keep an admin out.
+// The keys of the account alone and of the address alone do not hold for an address
+// from which the user has signed in before, and no key but its own holds for a
+// browser in which he has (browser.go). Somebody who fails on purpose, from any
+// number of addresses or from the address of an admin, can therefore not keep an
+// admin out.
 type throttle struct {
 	now func() time.Time
 
@@ -142,7 +144,11 @@ func (t *throttle) wait(now time.Time, keys []key) time.Duration {
 // begin counts an attempt, or refuses it with the time to wait. A refused
 // attempt is not counted: it has learned nothing, and otherwise somebody who
 // never stops would keep everybody else waiting.
-func (t *throttle) begin(keys ...key) (*attempt, error) {
+func (t *throttle) begin(keys ...key) (*attempt, error) { return t.beginAlso(keys, nil) }
+
+// beginAlso is begin for an attempt that counts under more keys than it has to wait
+// for.
+func (t *throttle) beginAlso(keys, also []key) (*attempt, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	now := t.now()
@@ -152,6 +158,7 @@ func (t *throttle) begin(keys ...key) (*attempt, error) {
 	if len(t.entries) >= maxEntries {
 		t.shrink(now)
 	}
+	keys = slices.Concat(keys, also)
 	for _, k := range keys {
 		e := t.entries[k]
 		if now.Sub(e.last) >= forget {

@@ -467,6 +467,13 @@ func TestOverviewIsNotGreen(t *testing.T) {
 		"a release without security fixes":     versions(core.VersionCheck{State: core.VersionFull, EndOfSupport: "2024-06-30"}, false),
 		"version data for everything":          versions(core.VersionCheck{State: core.VersionFull}, true),
 		"a web address, which has no packages": versions(core.VersionCheck{}, true),
+		"packages that could not be read":      versions(core.VersionCheck{State: core.VersionUnread}, false),
+		"a web server without a version": {func(b *bench, _ core.Machine) {
+			web := core.Machine{ID: core.NewID(), Name: "shop", Kind: core.AccessWeb, Target: "https://shop.example.com", Enabled: true, Importance: core.ImportanceNormal, Internet: core.ReachUnknown, CreatedBy: admin.Actor(), CreatedAt: b.now()}
+			b.update(func(tx core.Tx) error {
+				return errors.Join(tx.InsertMachine(bg, web), tx.MarkScanned(bg, web.ID, core.ScanMark{At: b.now(), Access: core.AccessState{Level: core.AccessFull}, Versions: core.VersionCheck{State: core.VersionUndecided, Web: true}}))
+			})
+		}, false},
 		"a host key that waits": {func(b *bench, m core.Machine) {
 			b.update(func(tx core.Tx) error {
 				_, _, err := tx.SeeHostKey(bg, core.HostKey{ID: core.NewID(), Machine: m.Ref(), Type: "ssh-ed25519", Key: []byte("k"), Fingerprint: "SHA256:k", State: core.HostKeyPending, FirstSeenAt: b.now(), LastSeenAt: b.now()})
