@@ -16,6 +16,22 @@ You can attach the machine to Ubuntu Pro and update it, move to a newer release,
 - **Containers** that were not seen before are counted. A machine with containers never gets the mark of one where nothing is open.
 - **"No security fixes for everybody"** stands where "no security fixes" stood. Several distributions go on with fixes for customers.
 - **Some findings close** without an update, because better data shows that the installed version has the fix: `tomcat9` and `valkey` on Ubuntu 24.04, `containerd` and `pip` on 22.04.
+- **RHEL 9 with the realtime kernel** can show up to 1,700 more open flaws of the kernel. They were there before and were called "not affected".
+- **More packages that an upgrade left behind** are named: on Ubuntu, on Alpine and after an update of RHEL to the next minor release. Some have findings now, others are "version unknown" with the reason. On a RHEL host that stays on an older minor release a few answers change from "not affected" to "version unknown".
+- **Podman without root:** every container is counted once and not twice. A browser is no longer taken for a sign that containers can run.
+- **On machines with OpenSSH 9.8 or later** the settings of nginx, Apache and Tomcat are read, which were "unknown" before because of the login of the scan itself.
+- **A kernel from Debian's backports that waits for a restart:** the finding says that the restart ends it.
+
+**The console:**
+
+- **A page that somebody else has changed meanwhile.** You keep what you changed, and what others changed stays. When both changed the same field, nothing is saved and the page asks.
+- **A wrong clock of the server** is said on every page. Schedules are planned again when it is right, and nothing is deleted for its age before the clock has run evenly for three days. That is so after every update of the console too, so old reports go a few days later than before.
+- **Settings, Detection content** names the files that could not be used, and why. A file that failed once is taken when it comes.
+- **A full disk:** who is signed in and programs with a token can go on reading. `/healthz` answers 503 then, which it did not before. A monitor that asks for it raises the alarm.
+- **Open findings are counted without those under an exception** in the list of detections, as everywhere else.
+- **The finding about a release without support** has the same title for every system, "This release gets no security fixes for everybody any more". The day is in the finding.
+
+**The file for support** (`scripts/collect-results.sh`) has no values of settings any more. A file that you made with an earlier version can hold passwords from the settings of nginx or sshd. Delete it where you do not need it.
 
 ### Before you update
 
@@ -26,5 +42,10 @@ You can attach the machine to Ubuntu Pro and update it, move to a newer release,
 
 - `affected[].installed_is_higher` in the report of a scan: the installed version is above the first one with the fix, and does not have it.
 - `kernel.installed`, `kernel.live_patches` and `snaps` in the facts.
+- `kernel.installed[].source` in the facts: the source package of each installed kernel.
+- `provaset facts --without-values` leaves the values of settings out. The scripts for support use it.
+- `clock` in the state of the console, when the clock of the server does not fit what is stored.
+- The sentences in `incomplete` say "version data" where they said "row data".
+- A wrong kind of a false alarm in the API is refused with the list of the kinds that there are.
 - `containers` of a machine is `{"count": 0, "engines": []}` when a scan has looked and found none, and `null` when nobody looked.
 - The kinds `newer_version` and `live_patch` of a fix in the API, and five more columns in the table of the coverage report and two in the export of the machines.
