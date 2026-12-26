@@ -149,6 +149,11 @@ type Options struct {
 	// OnStep, when set, is called when a target gets to a step, from its
 	// goroutine. It is for somebody who watches, and nothing depends on it.
 	OnStep func(target string, s Step)
+	// Trace, when set, is asked once for each target for the tracer that takes its
+	// log. Nil means that nobody wants one of this target. The tracer goes into the
+	// transport, the evaluation and the probes. Open.Trace is ignored. The report
+	// is the same with and without a log.
+	Trace func(target string) *model.Tracer
 	// NoThreatReports leaves links to threat reports out of every finding,
 	// and what they say out of the order of the findings.
 	NoThreatReports bool
@@ -369,11 +374,12 @@ func (s *scanner) target(ctx context.Context, target string) (tr model.TargetRep
 	}
 	tctx, cancel := context.WithTimeout(ctx, s.opts.TargetTimeout)
 	defer cancel()
+	log := s.trace(target)
 	var found answers
 	if tr.Transport == model.TransportHTTP {
-		s.web(tctx, &tr, &found)
+		s.web(tctx, &tr, &found, log)
 	} else {
-		s.host(tctx, &tr, &found)
+		s.host(tctx, &tr, &found, log)
 	}
 	if tr.Error != "" && tctx.Err() != nil && ctx.Err() == nil {
 		tr.Error = fmt.Sprintf("not finished within %s: %s", s.opts.TargetTimeout, tr.Error)
@@ -384,6 +390,13 @@ func (s *scanner) target(ctx context.Context, target string) (tr model.TargetRep
 		}
 	}
 	return tr
+}
+
+func (s *scanner) trace(target string) *model.Tracer {
+	if s.opts.Trace == nil {
+		return nil
+	}
+	return s.opts.Trace(target)
 }
 
 func (s *scanner) warnf(format string, args ...any) {

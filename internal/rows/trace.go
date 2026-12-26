@@ -46,10 +46,26 @@ func (r *HostResult) Trace(log *model.Tracer) {
 	if r == nil || !log.On(model.TraceEverything) {
 		return
 	}
+	r.trace(log, model.TraceEverything, nil)
+	for _, n := range r.NotChecked {
+		log.Add(model.TraceEverything, time.Now(), model.TraceEvent{Stage: model.StageDecide, Event: model.TracePackage, Package: n.Package, Result: model.TraceUnknown, Why: model.WhyNotCompared, Msg: n.Reason})
+	}
+}
+
+// TraceCVE is Trace for the statements about one CVE, for the level normal.
+func (r *HostResult) TraceCVE(log *model.Tracer, id string) {
+	c, ok := ParseCVE(id)
+	if !ok || r == nil || !log.On(model.TraceNormal) {
+		return
+	}
+	r.trace(log, model.TraceNormal, func(g *group) bool { return slices.Contains(g.ids, c) })
+}
+
+func (r *HostResult) trace(log *model.Tracer, level model.TraceLevel, about func(*group) bool) {
 	at := time.Now()
 	add := func(e model.TraceEvent) {
 		e.Stage, e.Event = model.StageDecide, model.TracePackage
-		log.Add(model.TraceEverything, at, e)
+		log.Add(level, at, e)
 	}
 	r.each(func(x *looked) {
 		have := x.comp.any()
@@ -59,7 +75,7 @@ func (r *HostResult) Trace(log *model.Tracer) {
 		for i, line := range x.lines {
 			for j := range line.groups {
 				g := &line.groups[j]
-				if len(g.ids) == 0 {
+				if len(g.ids) == 0 || about != nil && !about(g) {
 					continue
 				}
 				e := model.TraceEvent{Package: line.name, Have: have.installed(), Fixed: g.fixed, From: g.introduced, Count: len(g.ids), Row: x.files[i].File.Entry.Distro + " " + x.files[i].File.Entry.Release}
@@ -86,7 +102,4 @@ func (r *HostResult) Trace(log *model.Tracer) {
 			}
 		}
 	})
-	for _, n := range r.NotChecked {
-		add(model.TraceEvent{Package: n.Package, Result: model.TraceUnknown, Why: model.WhyNotCompared, Msg: n.Reason})
-	}
 }

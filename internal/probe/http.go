@@ -145,6 +145,7 @@ type runner struct {
 	userAgent string
 	compare   model.CompareFunc
 	insecure  bool
+	log       *model.Tracer
 }
 
 func newRunner(base *url.URL, opts Options) (*runner, error) {
@@ -154,6 +155,7 @@ func newRunner(base *url.URL, opts Options) (*runner, error) {
 		userAgent: opts.UserAgent,
 		compare:   opts.Compare,
 		insecure:  opts.InsecureTLS,
+		log:       opts.Trace,
 	}
 	if r.timeout <= 0 {
 		r.timeout = DefaultTimeout
@@ -172,6 +174,7 @@ func newRunner(base *url.URL, opts Options) (*runner, error) {
 		c := *opts.HTTPClient
 		c.CheckRedirect = redirectRule(opts.HTTPClient.CheckRedirect)
 		c.Jar = nil // a fingerprint carries no cookies from one request to the next
+		c.Transport = traced(c.Transport, opts.Trace)
 		r.client = &c
 		return r, nil
 	}
@@ -192,7 +195,7 @@ func newRunner(base *url.URL, opts Options) (*runner, error) {
 		TLSClientConfig: &tls.Config{InsecureSkipVerify: opts.InsecureTLS},
 	}
 	r.owned = tr
-	r.client = &http.Client{Transport: tr, CheckRedirect: redirectRule(nil)}
+	r.client = &http.Client{Transport: traced(tr, opts.Trace), CheckRedirect: redirectRule(nil)}
 	if opts.InsecureTLS && opts.Warn != nil && base.Scheme == "https" {
 		fmt.Fprintf(opts.Warn, "warning: TLS certificate verification is off for %s (lab option)\n", base.Host)
 	}

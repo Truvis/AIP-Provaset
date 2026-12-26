@@ -14,8 +14,8 @@ import (
 )
 
 // host scans a target that facts can be collected from.
-func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answers) {
-	t, err := s.open(ctx, tr.Target)
+func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answers, log *model.Tracer) {
+	t, err := s.open(ctx, tr.Target, log)
 	if err != nil {
 		tr.Error = err.Error()
 		return
@@ -23,7 +23,7 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 	defer t.Close()
 
 	s.step(tr.Target, StepRead)
-	facts, err := s.guard(ctx, t, func() (*model.Facts, error) { return s.collect(ctx, t) })
+	facts, err := s.guard(ctx, t, func() (*model.Facts, error) { return s.collect(ctx, t, log) })
 	if err != nil {
 		tr.Error = err.Error()
 		return
@@ -41,10 +41,15 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 	if s.opts.OnFacts != nil {
 		s.opts.OnFacts(tr.Target, facts)
 	}
+	begin := clock(log)
 	results := newResults(s.data, facts)
+	opts := s.eval
+	opts.Trace = log
 	for _, det := range s.dets {
-		finding, err := evaluate(ctx, det, facts, s.eval)
+		began := clock(log)
+		finding, err := evaluate(ctx, det, facts, opts)
 		if err != nil {
+			log.Add(model.TraceSteps, began, notRun(det.ID, err))
 			tr.DetectionsFailed = append(tr.DetectionsFailed, failed(det, err.Error()))
 			found.missing(det, err.Error())
 			continue
@@ -54,6 +59,7 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 		results.answer(det, finding, eval.Decides(det, facts, s.eval))
 	}
 	results.finish(tr, s.started)
+	traceResults(log, begin, tr, results)
 	if s.opts.OnResult != nil {
 		var earlier []Earlier
 		if s.opts.Earlier != nil {
@@ -65,7 +71,7 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 
 // open opens a transport and gives up when ctx ends. collect.Open has its own
 // connection time limit but takes no context.
-func (s *scanner) open(ctx context.Context, target string) (collect.Transport, error) {
+func (s *scanner) open(ctx context.Context, target string, log *model.Tracer) (collect.Transport, error) {
 	type result struct {
 		t   collect.Transport
 		err error
@@ -77,7 +83,9 @@ func (s *scanner) open(ctx context.Context, target string) (collect.Transport, e
 				ch <- result{nil, fmt.Errorf("internal error while connecting: %v", r)}
 			}
 		}()
-		t, err := s.opts.openTransport(target, s.opts.Open)
+		opts := s.opts.Open
+		opts.Trace = log
+		t, err := s.opts.openTransport(target, opts)
 		ch <- result{t, err}
 	}()
 	select {
@@ -152,7 +160,7 @@ func (s *scanner) guard(ctx context.Context, t collect.Transport, collect func()
 // affected by version, so the facts of all other detections would be read
 // from the target and then ignored. The verdicts are the same as with every
 // fact collected.
-func (s *scanner) collect(ctx context.Context, t collect.Transport) (*model.Facts, error) {
+func (s *scanner) collect(ctx context.Context, t collect.Transport, log *model.Tracer) (*model.Facts, error) {
 	facts, err := collect.Collect(ctx, t, nil)
 	if err != nil {
 		return nil, err
@@ -163,28 +171,34 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport) (*model.Fact
 		}
 	}
 	asked := map[string]bool{}
+	who := askers{}
 	var products []model.FactRequest
 	for _, det := range s.dets {
 		for _, r := range eval.Need(det, facts, s.eval) {
+			who.add(log, r, det.ID)
 			if r.Fact == model.FactProduct && !asked[r.ID()] {
 				asked[r.ID()] = true
 				products = append(products, r)
 			}
 		}
 	}
+	log.SetAsked(who)
 	if len(products) > 0 {
 		if err := collect.Extend(ctx, t, facts, products); err != nil {
 			return nil, err
 		}
 	}
+	who = askers{}
 	var rest []model.FactRequest
 	for _, det := range s.dets {
 		for _, r := range eval.Need(det, facts, s.eval) {
+			who.add(log, r, det.ID)
 			if !asked[r.ID()] {
 				rest = append(rest, r)
 			}
 		}
 	}
+	log.SetAsked(who)
 	if len(rest) > 0 {
 		if err := collect.Extend(ctx, t, facts, union(rest)); err != nil {
 			return nil, err
@@ -223,16 +237,22 @@ func Facts(ctx context.Context, target string, dets []*model.Detection, opts Opt
 	s := newScanner(dets, opts)
 	ctx, cancel := context.WithTimeout(ctx, s.opts.TargetTimeout)
 	defer cancel()
-	t, err := s.open(ctx, target)
+	log := s.trace(target)
+	t, err := s.open(ctx, target, log)
 	if err != nil {
 		return nil, err
 	}
 	defer t.Close()
 	s.step(target, StepRead)
 	var reqs []model.FactRequest
+	who := askers{}
 	for _, det := range dets {
-		reqs = append(reqs, eval.Asks(det)...)
+		for _, r := range eval.Asks(det) {
+			who.add(log, r, det.ID)
+			reqs = append(reqs, r)
+		}
 	}
+	log.SetAsked(who)
 	return s.guard(ctx, t, func() (*model.Facts, error) { return collect.Collect(ctx, t, union(reqs)) })
 }
 

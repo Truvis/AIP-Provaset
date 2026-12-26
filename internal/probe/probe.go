@@ -126,6 +126,9 @@ type Options struct {
 	InsecureTLS bool
 	// Warn receives one line when InsecureTLS is in effect. Nil is silent.
 	Warn io.Writer
+	// Trace takes the log: each request with the names of the headers that came
+	// back, and what each probe made of them. The value of a header is never in it.
+	Trace *model.Tracer
 }
 
 // Run sends the probes of one detection to baseURL ("http://host[:port]" or
@@ -226,6 +229,7 @@ func Ask(ctx context.Context, baseURL string, det *model.Detection, opts Options
 			break
 		}
 		h, out, err := r.match(pl, resp)
+		r.traceProbe(det.ID, pl, resp, h, out, err)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("probe %s: %w", pl.probe.ID, err))
 			continue

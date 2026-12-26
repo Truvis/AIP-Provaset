@@ -299,9 +299,11 @@ func (t *Tracer) Add(level TraceLevel, begin time.Time, e TraceEvent) {
 		return
 	}
 	if e.MS == 0 && e.US == 0 {
-		if e.Event == TraceCondition || e.Event == TraceRow || e.Event == TraceVerdict {
+		switch e.Event {
+		case TraceRow, TracePackage: // said by something that has a time of its own
+		case TraceCondition, TraceVerdict:
 			e.US = time.Since(begin).Microseconds()
-		} else {
+		default:
 			e.MS = time.Since(begin).Milliseconds()
 		}
 	}
