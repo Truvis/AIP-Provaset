@@ -1,0 +1,32 @@
+{{/* The screen on a wall. It has no link and stands in a frame of its own: Server.wallRender. */}}
+{{define "content"}}{{end}}
+
+{{define "wall-frame"}}<!doctype html>
+<html lang="en" data-palette="{{.Look.Palette}}"{{if ne .Look.Mode "system"}} data-theme="{{.Look.Mode}}"{{end}}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>{{.Title}} | {{.Product}}</title>
+<noscript><meta http-equiv="refresh" content="60"></noscript>
+<link rel="icon" href="{{asset "icons/logo.svg"}}" type="image/svg+xml">
+<link rel="stylesheet" href="{{asset "themes.css"}}">{{with .Look.Stylesheet}}
+<link rel="stylesheet" href="{{.}}">{{end}}
+<link rel="stylesheet" href="{{asset "app.css"}}">
+<link rel="stylesheet" href="{{asset "console.css"}}">
+<script src="{{asset "app.js"}}"></script>
+</head>
+<body class="wallb">{{template "defs"}}
+{{with .Sample}}<aside class="sample" aria-label="Sample data">{{.}}</aside>
+{{end}}{{template "wall-page" .}}
+</body>
+</html>
+{{end}}
+
+{{define "wall-page"}}{{$product := .Product}}{{with .Data}}
+{{- if .Over}}<main class="wall field ended" id="main" data-wall="/wall"><header>{{template "logo"}}<b>{{$product}}</b></header><div><h1>The key of this screen is over</h1><p>An admin makes a new one under Settings, Wall screens. The numbers of before are not shown, because they would look like today.</p></div></main>
+{{- else}}<main class="wall field" id="main" data-wall="/wall"><header>{{template "logo"}}<b>{{$product}}</b>{{with .Only}}<span class="q">{{.}}</span>{{end}}<span class="end">{{range .Head}}<span{{if .Kind}} class="late"{{end}}>{{.Text}}</span>{{end}}<span class="late" data-wall-lost="The console does not answer. These numbers are old" hidden></span></span></header>
+<div class="wl">{{if .Unseen}}<h1 class="ask">No machine was checked yet</h1><p class="q">So nobody knows what is open.</p>{{else}}<h1 class="ask">Open to attack now, proven</h1><p class="huge">{{num .Exposed}}</p><p class="q">{{if eq .Exposed 1}}finding{{else}}findings{{end}} {{.On}}</p>{{end}}<ul>{{range .Rows}}<li>{{template "icon" (mark "" .Icon "")}}<span>{{.Text}}</span><b>{{num .N}}</b><small>{{.Unit}}</small></li>{{end}}</ul></div>
+<div class="wm"><div class="estate{{if .Few}} few{{end}}">{{range .Groups}}<div><h2><span class="nm1">{{.Name}}</span><span>{{count .Machines "machine" "machines"}}</span></h2>{{if .Bar}}{{template "bar" .Bar}}{{else}}<div class="cells" aria-hidden="true">{{range .Marks}}<i class="k-{{.Class}}"{{with .Title}} title="{{.}}"{{end}}></i>{{end}}</div>{{end}}<p class="why">{{range $i, $x := .Parts}}{{if $i}}, {{end}}<b>{{num .N}}</b> {{.Text}}{{else}}Nothing proven, all checked{{end}}</p></div>{{end}}</div>{{template "key" .Key}}</div>
+<div class="wr">{{with .First}}<section><h2>Do first</h2><ul>{{range .}}<li><span><b>{{.Package}}</b> {{.System}}</span><span>{{count .Machines "machine" "machines"}}</span></li>{{end}}</ul></section>{{end}}{{with .Events}}<section><h2>Last events</h2><ul>{{range .}}<li><time>{{.When}}</time><span>{{.Text}}</span></li>{{end}}</ul></section>{{end}}{{if .Trend}}<section><h2>{{.Days}}</h2>{{template "chart" .Trend}}</section>{{end}}</div></main>{{end}}{{end}}{{end}}

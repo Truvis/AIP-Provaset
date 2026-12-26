@@ -71,6 +71,7 @@ func settingsAndPeople(t *testing.T, c *client) {
 	}
 
 	teams(c)
+	looks(c)
 
 	// Another person, who signs in with a one-time password.
 	fresh := c.page("/settings/users/new")
@@ -231,4 +232,30 @@ func teams(c *client) {
 	team := made.find(`href="(/settings/teams/[a-z2-7]{26})"`)
 	c.page(team, "@edge").submit(team, url.Values{"tname": {"Edge and gates"}}, 303, team).follow("Edge and gates is stored", "@edge-and-gates")
 	c.page(team).submit(team+"/delete", nil, 303, "/settings/teams").follow("was deleted")
+}
+
+// looks: the appearance of a person and of the organisation, and a screen on a
+// wall.
+func looks(c *client) {
+	mine := c.page("/account/appearance", "Only for you", "As my role")
+	mine.submit("/account/appearance", url.Values{"palette": {"kiln"}}, 303, "/account/appearance").follow("Saved.")
+	c.page("/account/appearance").submit("/account/appearance", url.Values{"do": {"usual"}}, 303, "/account/appearance").follow("as the organisation has them")
+	everybody := c.page("/settings/appearance", "What everybody gets who has not chosen")
+	shown := everybody.submit("/settings/appearance", url.Values{"ocol": {"#0b7a4b"}, "do": {"show"}}, 200, "").has("Not saved yet")
+	c.send("GET", shown.find(`href="(/settings/appearance/colour/[a-f0-9]{6}[.]css)"`), "", nil)
+	everybody.submit("/settings/appearance", url.Values{"ocol": {"green"}, "do": {"save"}}, 400, "").has("Nothing was saved")
+	everybody.submit("/settings/appearance", url.Values{"ocol": {"#0b7a4b"}, "oname": {"Oriel"}, "do": {"save"}}, 303, "/settings/appearance").follow("The look is stored")
+
+	walls := c.page("/settings/walls", "New screen")
+	walls.submit("/settings/walls", url.Values{"name": {""}}, 400, "").has("No key was made")
+	made := walls.submit("/settings/walls", url.Values{"name": {"Hall"}, "wnames": {"1"}}, 200, "").has("The key for Hall")
+	screen := &client{t: c.t, r: c.r, cookies: map[string]string{}, tracker: c.tracker}
+	screen.send("GET", made.find(`(/wall/open[?]key=wall_[A-Za-z0-9_-]{43})`), "", nil)
+	if a := screen.send("GET", "/wall", "", nil); a.status != 200 || !strings.Contains(a.text, "Open to attack now, proven") {
+		c.t.Errorf("the screen: %d %.300s", a.status, a.text)
+	}
+	c.page("/settings/walls", "Hall").submit(c.page("/settings/walls").find(`action="(/settings/walls/[a-z2-7]{26}/revoke)"`), nil, 303, "/settings/walls").follow("The key is revoked")
+	if a := screen.send("GET", "/wall", "", nil); a.status != 401 || !strings.Contains(a.text, "The key of this screen is over") {
+		c.t.Errorf("the screen after its key was revoked: %d %.300s", a.status, a.text)
+	}
 }

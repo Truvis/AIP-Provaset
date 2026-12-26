@@ -1,0 +1,5 @@
+{{define "content"}}{{template "flash" .Flash}}{{with .Data}}
+<header class="ph"><div><nav class="crumb" aria-label="Position"><a href="/settings/walls">Wall screens</a>{{template "i-next"}}<span>New</span></nav><h1>The key for {{.Name}}</h1><p class="sub">Open this address once in the browser of the screen. It is shown only now.</p></div><div class="acts"><a class="btn main" href="/settings/walls">Done</a></div></header>
+<section class="p"><header class="p-h">{{template "i-link"}}<h2>Address</h2></header>{{template "cmd" .Address}}</section>
+<section class="p"><header class="p-h">{{template "i-question"}}<h2>Then</h2></header><ul class="dots"><li>The browser keeps the key and goes to the board.</li><li>The key stands in no log. The console keeps only a hash.</li><li>It ends on {{longday .Until}}.</li></ul></section>
+{{end}}{{end}}

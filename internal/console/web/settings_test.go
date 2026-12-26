@@ -16,8 +16,8 @@ import (
 func settingPages() map[string][]string {
 	at := func(area, kind, name string) string { return area + demo.ID(kind, name) }
 	return map[string][]string{
-		"l.costa": {"/settings", "/settings/content", "/account", "/reauth", "/reauth?next=/findings"},
-		"m.okafor": {"/settings/users", "/settings/users?limit=3", "/settings/users/new", at("/settings/users/", "user", "j.hale"), at("/settings/users/", "user", "m.okafor"), at("/settings/users/", "user", "d.park"), at("/settings/users/", "user", "k.novak"), "/settings/tokens", "/settings/teams", "/settings/teams/new", "/settings/due-dates", "/settings/reports", "/settings/notifications", "/settings/notifications/new?kind=smtp", "/settings/notifications/new?kind=webhook",
+		"l.costa": {"/settings", "/settings/content", "/account", "/account/appearance", "/reauth", "/reauth?next=/findings"},
+		"m.okafor": {"/settings/users", "/settings/users?limit=3", "/settings/users/new", at("/settings/users/", "user", "j.hale"), at("/settings/users/", "user", "m.okafor"), at("/settings/users/", "user", "d.park"), at("/settings/users/", "user", "k.novak"), "/settings/tokens", "/settings/teams", "/settings/teams/new", "/settings/appearance", "/settings/walls", "/settings/due-dates", "/settings/reports", "/settings/notifications", "/settings/notifications/new?kind=smtp", "/settings/notifications/new?kind=webhook",
 			at("/settings/notifications/", "destination", "Operations chat"), at("/settings/notifications/", "destination", "Mail to operations"), at("/settings/notifications/", "destination", "Mail to operations") + "?when=all&dstate=failed",
 			"/settings/audit", "/settings/audit?when=any&limit=10", "/settings/audit?who=token", "/settings/audit?who=t.brandt&q=vault-01&when=two&since=2026-12-24&until=2026-12-25", "/settings/audit?area=sign_in&out=failed&ip=10.10.4.9&when=30"},
 	}
@@ -311,4 +311,114 @@ func TestTeams(t *testing.T) {
 	v.post(team+"/delete", nil).has(t, 200, "Night shift was deleted. Its tasks have nobody now.")
 	v.get(team).has(t, 404)
 	visit(t, demo.Options{Size: demo.Empty}, "m.okafor").get("/settings/teams").has(t, 200, "There is no team yet")
+}
+
+// TestAppearance: a person chooses the own look, on the page and back to that
+// of the organisation.
+func TestAppearance(t *testing.T) {
+	v := visit(t, demo.Options{}, "r.lindqvist")
+	a := v.get("/account/appearance")
+	a.has(t, 200, "Only for you.", "As my role", "High contrast", "The board, what is new, what attackers use")
+	form := formOn(a, "/account/appearance")
+	form.Set("palette", "kiln")
+	form.Set("density", "compact")
+	form.Set("start", "audit")
+	a = v.post("/account/appearance", form)
+	a.has(t, 200, "Saved. Every device where you sign in looks like this now.")
+	if !strings.Contains(a.Body, `data-palette="kiln"`) || !strings.Contains(a.Body, `data-density="compact"`) || !strings.Contains(a.Body, `name="start" value="audit" checked`) {
+		t.Error("the choice is not on the next page")
+	}
+	form.Set("do", "usual")
+	a = v.post("/account/appearance", form)
+	a.has(t, 200, "Your pages look as the organisation has them now.")
+	if !strings.Contains(a.Body, `<html lang="en" data-palette="harbour"`) || !strings.Contains(a.Body, `name="start" value="" checked`) {
+		t.Error("the look is not that of the organisation again")
+	}
+	v.post("/account/appearance", url.Values{"palette": {"pink"}}).has(t, 400)
+}
+
+// TestLookOfTheOrganisation: a colour is shown before it is stored, and the
+// choice of the people can be taken away.
+func TestLookOfTheOrganisation(t *testing.T) {
+	v := visit(t, demo.Options{}, "m.okafor")
+	form := formOn(v.get("/settings/appearance"), "/settings/appearance")
+	form.Set("ocol", "#0b7a4b")
+	form.Set("do", "show")
+	a := v.post("/settings/appearance", form)
+	a.has(t, 200, "Not saved yet. The preview shows the colour.", "White text on the frame has")
+	v.checkPage(a)
+	sheet := a.href(t, "/settings/appearance/colour/")
+	if css := v.get(sheet); css.Status != 200 || !strings.Contains(css.Body, `[data-palette="org"]`) || !strings.HasPrefix(css.Header.Get("Content-Type"), "text/css") {
+		t.Errorf("the style sheet of the preview: %d %s", css.Status, css.Header.Get("Content-Type"))
+	}
+	v.get("/settings/appearance/colour/x.css").has(t, 404)
+	form.Set("ocol", "green")
+	v.post("/settings/appearance", form).has(t, 400, "This colour cannot be shown.", "the colour")
+	form.Set("do", "save")
+	v.post("/settings/appearance", form).has(t, 400, "Nothing was saved.")
+	form.Set("ocol", "#0b7a4b")
+	form.Set("palette", "org")
+	form.Set("oname", "Harbour town")
+	form.Del("may")
+	v.post("/settings/appearance", form).has(t, 200, "The look is stored. Everybody has these colours now. High contrast can still be chosen.", "Harbour town")
+	v.as("j.hale")
+	a = v.get("/account/appearance")
+	a.has(t, 200, "An admin has chosen the colours for everybody.").hasNot(t, "Cobalt")
+	v.get("/settings/appearance").has(t, 403)
+	v.get(sheet).has(t, 403)
+	// Without the colour the theme goes too.
+	v.as("m.okafor")
+	form.Set("ocol", "")
+	v.post("/settings/appearance", form).has(t, 200, "Give a colour, and this shows what the console makes of it").hasNot(t, "Harbour town High")
+}
+
+// TestWall: a key opens the screen and nothing else, and a screen without a key
+// that works has no number.
+func TestWall(t *testing.T) {
+	for _, names := range []bool{false, true} {
+		v := visit(t, demo.Options{Size: demo.Large}, "m.okafor")
+		form := url.Values{"name": {"Operations room"}, "wgroup": {"owner"}, "wends": {"180"}}
+		if names {
+			form.Set("wnames", "1")
+		}
+		a := v.post("/settings/walls", form)
+		a.has(t, 200, "The key for Operations room", "It is shown only now.", "It ends on 23 June 2027.")
+		v.checkPage(a)
+		path := regexp.MustCompile(`/wall/open\?key=wall_[A-Za-z0-9_-]{43}`).FindString(a.text())
+		v.as("")
+		if a := v.get(path); a.Status != 303 || a.Header.Get("Location") != "/wall" {
+			t.Fatalf("the key opens %d %s", a.Status, a.Header.Get("Location"))
+		}
+		a = v.get("/wall")
+		a.has(t, 200, "Open to attack now, proven", "on 50 of 500 machines", "Containers", "Exposed, used in attacks 4", "30 days")
+		if strings.Contains(a.Body, "<a ") || strings.Contains(a.Body, "<form") {
+			t.Error("the screen has a link or a form")
+		}
+		v.checkPage(a)
+		if got := strings.Contains(a.Body, "Do first"); got != names {
+			t.Errorf("names %v: the updates are there: %v", names, got)
+		}
+		if got := strings.Contains(a.Body, "ledger"); got != names {
+			t.Errorf("names %v: a machine is named: %v", names, got)
+		}
+		if a := v.get("/findings"); a.Status == 200 {
+			t.Error("the key opens the findings")
+		}
+		v.as("m.okafor")
+		list := v.get("/settings/walls")
+		list.has(t, 200, "One screen", "Operations room", "Now")
+		v.post(list.href(t, "/settings/walls/"), nil).has(t, 200, "The key is revoked. The screen goes dark within a minute.", "Operations room, revoked on 25 December 2026.")
+		v.get("/wall").has(t, 401, "The key of this screen is over").hasNot(t, "Containers", "Exposed")
+	}
+
+	v := visit(t, demo.Options{}, "m.okafor")
+	v.post("/settings/walls", url.Values{"name": {""}, "wgroup": {"owner"}, "wends": {"30"}, "wtag": {"a,b"}}).has(t, 400, "No key was made.", "the name")
+	v.get("/wall/open?key=wall_nothing").has(t, 401, "The key of this screen is over")
+	v.get("/wall").has(t, 401, "The key of this screen is over")
+	hostile := visit(t, demo.Options{Size: demo.Large, Hostile: true}, "m.okafor")
+	a := hostile.post("/settings/walls", url.Values{"name": {"Hall"}, "wgroup": {"tag"}, "wends": {"30"}, "wnames": {"1"}})
+	hostile.get(regexp.MustCompile(`/wall/open\?key=wall_[A-Za-z0-9_-]{43}`).FindString(a.text()))
+	if a = hostile.get("/wall"); a.Status != 200 || rawHostile(a.Body) != "" {
+		t.Errorf("hostile text on the screen: %d %q", a.Status, rawHostile(a.Body))
+	}
 }

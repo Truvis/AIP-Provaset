@@ -29,6 +29,7 @@ GET    /settings/audit                               admin or auditor
 GET    /settings/audit/export                        admin or auditor
 GET    /settings/appearance                          admin
 POST   /settings/appearance                          admin
+GET    /settings/appearance/colour/{file}            admin
 GET    /settings/teams                               admin
 GET    /settings/teams/new                           admin
 POST   /settings/teams                               admin

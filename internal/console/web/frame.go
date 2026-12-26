@@ -378,6 +378,11 @@ func (s *Server) lookSave(w http.ResponseWriter, r *Request) error {
 	if form.Values.Has("start") {
 		in.Start = new(core.StartView(form.Get("start")))
 	}
+	done := Flash{Lead: "Saved. Every device where you sign in looks like this now."}
+	if form.Is("do", "usual") {
+		in = core.AppearanceChange{Palette: new(core.Palette("")), Mode: new(core.Mode("")), Density: new(core.Density("")), Start: new(core.StartView(""))}
+		done = Flash{Lead: "Your pages look as the organisation has them now."}
+	}
 	if _, err := s.opts.Services.Appearances.Choose(r.Context(), r.Principal, in); err != nil {
 		return err
 	}
@@ -385,5 +390,5 @@ func (s *Server) lookSave(w http.ResponseWriter, r *Request) error {
 		w.WriteHeader(http.StatusNoContent)
 		return nil
 	}
-	return s.Done(w, r, SafeNext(form.Get("next")), Flash{Lead: "Saved. Every device where you sign in looks like this now."})
+	return s.Done(w, r, SafeNext(form.Get("next")), done)
 }

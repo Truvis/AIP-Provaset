@@ -323,6 +323,7 @@ var proofWords = map[string][2]string{
 	"POST /settings/users/{id}/reset-totp":     {"Switch the one-time code of {user} off", "Confirm and switch it off"},
 	"POST /settings/users/{id}/delete":         {"Delete the account of {user}", "Confirm and delete the account"},
 	"POST /settings/tokens":                    {"Make the API token {name}", "Confirm and make the token"},
+	"POST /settings/walls":                     {"Make the key of the screen {name}", "Confirm and make the key"},
 	"POST /account/totp/disable":               {"Switch your one-time code off", "Confirm and switch it off"},
 	"POST /account/totp/recovery-codes":        {"Make new recovery codes. The old ones stop working", "Confirm and make the codes"},
 	"POST /credentials/{id}/delete":            {"Delete an SSH key", "Confirm and delete the key"},

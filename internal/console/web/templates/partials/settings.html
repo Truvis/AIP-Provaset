@@ -12,3 +12,13 @@
 
 {{/* Which mail domains can get a report as a file: Field. */}}
 {{define "report-files"}}<section class="p" id="files"><header class="p-h">{{template "i-reports"}}<h2>Reports as a file</h2></header><form class="form" action="/settings/reports" method="post" novalidate><p class="q sm">A planned report can carry its PDF only to addresses in these domains. At most 10 MB for each mail.</p>{{template "field" .}}<div class="go"><button class="btn main" type="submit">Save the changes</button></div></form></section>{{end}}
+
+{{/* The themes as choices: []PaletteChoice. A script shows a choice at once: data-set names the attribute of <html>. */}}
+{{define "palettes"}}<fieldset class="ways row themes3"><legend class="sr">Colours</legend>{{range .}}<div class="way"><label><input class="radio" type="radio" name="palette" value="{{.Value}}" data-set="palette"{{if .On}} checked{{end}}><span><b>{{.Head}}</b></span><span class="minis" data-palette="{{.Palette}}" aria-hidden="true"><i></i><i></i><i></i></span></label></div>{{end}}</fieldset>{{end}}
+
+{{/* A choice in one line whose effect a script shows at once: lookPills. "look-seg" has no legend of its own. */}}
+{{define "look-pills"}}<fieldset class="f"><legend class="sr">{{.Legend}}</legend>{{template "look-seg" .}}</fieldset>{{end}}
+{{define "look-seg"}}{{$set := .Set}}<div class="seg s">{{range .Items}}<label><input type="radio" name="{{.Name}}" value="{{.Value}}" data-set="{{$set}}"{{if .On}} checked{{end}}>{{.Head}}</label>{{end}}</div>{{end}}
+
+{{/* A small console in the colour of the organisation: "Light" or "Dark". It is a picture, nothing in it can be pressed. */}}
+{{define "mini-ui"}}<div class="mini-ui" data-palette="org" data-theme="{{lower .}}"><div class="mu-r" aria-hidden="true">{{template "logo"}}{{template "i-start"}}<span class="on">{{template "i-findings"}}</span>{{template "i-fixes"}}</div><div class="mu-s"><p class="mu-h">{{.}}</p><div class="names">{{template "verdict" "exposed"}}{{template "verdict" "exposed_by_version"}}</div><div class="names"><span class="btn main s">Check again</span><a href="#main">A link</a></div></div></div>{{end}}

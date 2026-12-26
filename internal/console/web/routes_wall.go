@@ -5,7 +5,7 @@ package web
 // pages that give a key stand below /settings.
 func (s *Server) wallRoutes() []Route {
 	return []Route{
-		{Method: get, Pattern: "/wall", Access: Public, Coming: true},
+		{Method: get, Pattern: "/wall", Access: Public, Live: true, Handler: s.wallShow},
 		{Method: get, Pattern: "/wall/data", Access: Public, Live: true, Handler: s.wallData},
 		{Method: get, Pattern: "/wall/open", Access: Public, Handler: s.wallOpen},
 	}

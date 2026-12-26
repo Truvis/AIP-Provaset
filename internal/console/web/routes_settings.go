@@ -47,8 +47,10 @@ func (s *Server) settingRoutes() []Route {
 		{Method: get, Pattern: "/settings/audit", Access: auditor, Handler: s.auditList},
 		{Method: get, Pattern: "/settings/audit/export", Access: auditor, Handler: s.auditExport},
 
-		{Method: get, Pattern: "/settings/appearance", Access: admin, Coming: true},
-		{Method: post, Pattern: "/settings/appearance", Access: admin, Coming: true},
+		{Method: get, Pattern: "/settings/appearance", Access: admin, Handler: s.organisationLook},
+		{Method: post, Pattern: "/settings/appearance", Access: admin, Handler: s.organisationLookSet},
+		// The theme of a colour that is not stored yet, for the preview.
+		{Method: get, Pattern: "/settings/appearance/colour/{file}", Access: admin, Handler: s.colourStyle},
 
 		{Method: get, Pattern: "/settings/teams", Access: admin, Handler: s.teamList},
 		{Method: get, Pattern: "/settings/teams/new", Access: admin, Handler: s.teamNew},
@@ -57,8 +59,8 @@ func (s *Server) settingRoutes() []Route {
 		{Method: post, Pattern: "/settings/teams/{id}", Access: admin, Handler: s.teamChange},
 		{Method: post, Pattern: "/settings/teams/{id}/delete", Access: admin, Handler: s.teamDelete},
 
-		{Method: get, Pattern: "/settings/walls", Access: admin, Coming: true},
-		{Method: post, Pattern: "/settings/walls", Access: admin, Proof: true, Coming: true},
-		{Method: post, Pattern: "/settings/walls/{id}/revoke", Access: admin, Coming: true},
+		{Method: get, Pattern: "/settings/walls", Access: admin, Handler: s.wallList},
+		{Method: post, Pattern: "/settings/walls", Access: admin, Proof: true, Handler: s.wallCreate},
+		{Method: post, Pattern: "/settings/walls/{id}/revoke", Access: admin, Handler: s.wallRevoke},
 	}
 }

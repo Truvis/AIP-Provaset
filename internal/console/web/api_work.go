@@ -734,7 +734,9 @@ const WallCookie = "__Host-wall"
 // line of the browser. The log of the console never has the query.
 func (s *Server) wallOpen(w http.ResponseWriter, r *Request) error {
 	key := r.URL.Query().Get("key")
-	if _, err := s.opts.Services.Walls.Screen(r.Context(), key, r.Client); err != nil {
+	if _, err := s.opts.Services.Walls.Screen(r.Context(), key, r.Client); core.AsError(err) != nil && core.AsError(err).Code == core.CodeUnauthenticated {
+		return s.wallOver(w, r)
+	} else if err != nil {
 		return err
 	}
 	http.SetCookie(w, &http.Cookie{Name: WallCookie, Value: key, Path: "/", MaxAge: core.MaxWallDays * 24 * 60 * 60, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
