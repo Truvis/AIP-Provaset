@@ -532,7 +532,7 @@ func (s scans) Start(ctx context.Context, p core.Principal, in core.NewScan) (co
 	if !in.All && len(in.Tags) == 0 {
 		out.Scope.Machine = ms[0].Name
 	}
-	w.scans[0].Scope = out.Scope
+	w.scans[0].Scope, w.scans[0].LogLevel, out.LogLevel = out.Scope, in.LogLevel, in.LogLevel
 	return out, nil
 }
 

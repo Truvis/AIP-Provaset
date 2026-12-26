@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"provaset/internal/console/core"
+	"provaset/internal/console/logs"
 	"provaset/internal/model"
 	"provaset/internal/vercmp"
 )
@@ -73,6 +74,7 @@ func desks(s services, all *core.Services, now func() time.Time) {
 	all.Activity, all.Appearances, all.OwnReports = activity, core.NewAppearanceService(store, now), core.NewOwnReportService(store, now)
 	all.Start = startPages{core.NewStartService(store, all.Content, all.Dashboard, activity, all.Appearances, now), all}
 	all.Attacks = core.NewAttackService(store, all.Content.(content), vercmp.Compare, now)
+	all.Logs = logs.New(logs.Options{Store: store, Engine: logEngine{services: s}, Sets: sampleSets{}, Lines: consoleLines(), Now: now})
 	all.Walls = walls{core.NewWallService(store, all.Start, all.Appearances, now), store, all.Start, all.Appearances}
 }
 

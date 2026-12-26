@@ -104,6 +104,12 @@ type World struct {
 	setupToken   string
 	desk         desk
 	stop         *core.Stop // set while everything is stopped
+
+	// The logs, made when somebody looks at them for the first time: see logs.go.
+	logs    map[string]*runRecord // by scan and place
+	logList []*runRecord          // the newest first
+	said    map[string]*drafted
+	watched []core.LogWatch
 }
 
 type machine struct {
