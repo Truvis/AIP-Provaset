@@ -3807,6 +3807,8 @@ components:
           type: string
         place:
           type: string
+        newer_branch:
+          type: boolean
     ApplicabilityRows:
       type: object
       required:
