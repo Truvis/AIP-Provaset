@@ -56,6 +56,14 @@ func TestNewExceptionChecks(t *testing.T) {
 	if err := errors.Join(good.Check(t1), alarm.Check(t1)); err != nil {
 		t.Fatal(err)
 	}
+	// Two mistakes, two sentences.
+	unknown, wrongKind := alarm, good
+	unknown.Fault, wrongKind.Fault = "data", FaultPatched
+	for want, x := range map[string]NewException{"is patched, condition, wrong_value or other": unknown, "for a false alarm only": wrongKind} {
+		if e := AsError(x.Check(t1)); e == nil || e.Field != "fault" || !strings.Contains(e.Message, want) {
+			t.Errorf("fault %q of %s: %+v, want %q", x.Fault, x.Kind, e, want)
+		}
+	}
 	for _, tc := range []struct {
 		field string
 		f     func(*NewException)

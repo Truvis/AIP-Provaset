@@ -82,6 +82,15 @@ var feeds = map[string]string{"debian-security-tracker": "Debian security tracke
 	"redhat-security-data-api": "Red Hat security data", "redhat-csaf-vex": "Red Hat security data", "alpine-secdb": "Alpine secdb", "nginx.org": "nginx.org", "nginx-security-advisory": "nginx security advisories",
 	"cisa-kev": "CISA list of exploited flaws", "cve-list": "CVE list"}
 
+// rowSystem names the release that a row is about. On a machine that was upgraded that
+// can be an older one than its own, for a package that was kept.
+func rowSystem(row *model.Row, system string) string {
+	if row.Distro == "" {
+		return core.Visible(system, 80)
+	}
+	return core.FixSystem(core.Fix{Distro: row.Distro, Release: row.Release})
+}
+
 func feedName(row *model.Row) string {
 	if row == nil {
 		return ""
@@ -386,7 +395,7 @@ func newChain(in chainInput) []ChainLink {
 			paid := core.WordsOfPaid(f.Fix)
 			first.State, first.Text, first.Says, first.Pair.Second = paid.State, paid.Where, paid.Number, "Fixed for subscribers in"
 		}
-		first.Feed = &FeedSays{Source: feedName(row), Package: core.Visible(row.Package, 100), System: core.Visible(in.system(), 80), URL: feedLink(row, r.References), Fixed: Version{Same: core.Visible(row.Fixed, 120)}}
+		first.Feed = &FeedSays{Source: feedName(row), Package: core.Visible(row.Package, 100), System: rowSystem(row, in.system()), URL: feedLink(row, r.References), Fixed: Version{Same: core.Visible(row.Fixed, 120)}}
 	}
 	if f.Origin == core.OriginFeed {
 		first.Class = "gap-here live-v"
@@ -557,7 +566,7 @@ func closedChain(d core.FindingDetail, system, now string) []ChainLink {
 		if first.Pair != nil {
 			first.Pair.Package = "Package " + core.Visible(packageOf(d), 100) + ", from " + cmp.Or(managers[row.Ecosystem], "the package database")
 		}
-		first.Feed = &FeedSays{Source: feedName(row), Package: core.Visible(row.Package, 100), System: core.Visible(system, 80), URL: feedLink(row, r.References), Fixed: Version{Same: core.Visible(row.Fixed, 120)}}
+		first.Feed = &FeedSays{Source: feedName(row), Package: core.Visible(row.Package, 100), System: rowSystem(row, system), URL: feedLink(row, r.References), Fixed: Version{Same: core.Visible(row.Fixed, 120)}}
 	}
 	return []ChainLink{first,
 		{Name: "Condition and mitigation", State: "Not needed any more.", Text: "The first link answers the question alone.", Class: "after-stop", Node: "blank", Unread: "Without effect on the verdict."},

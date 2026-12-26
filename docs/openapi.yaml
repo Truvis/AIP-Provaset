@@ -4587,6 +4587,11 @@ components:
           type: string
         fault:
           type: string
+          enum:
+            - patched
+            - condition
+            - wrong_value
+            - other
         ticket_url:
           type: string
         created_by:
@@ -4672,6 +4677,11 @@ components:
           type: string
         fault:
           type: string
+          enum:
+            - patched
+            - condition
+            - wrong_value
+            - other
         ticket_url:
           type: string
     ExceptionExtension:
