@@ -649,6 +649,11 @@ class TheHostScript(unittest.TestCase):
         done = subprocess.run(["bash", str(self.SCRIPT), "--nonsense"], capture_output=True, text=True, check=False)
         self.assertEqual(done.returncode, 2)
 
+    def test_what_the_package_only_recommends_is_installed_too(self) -> None:
+        """The script installs without recommended packages. On a new Ubuntu the bridge could not be made (tried on 2026-12-26)."""
+        found = re.search(r"^packages=\((.*)\)$", self.SCRIPT.read_text(encoding="utf-8"), re.MULTILINE)
+        self.assertLessEqual({"incus", "dnsmasq-base", "apparmor"}, set(found.group(1).split() if found else []))
+
     def test_containers_have_no_way_out(self) -> None:
         text = self.SCRIPT.read_text(encoding="utf-8")
         for needed in ("ipv4.nat=false", "ipv4.routing=false", "ipv6.address=none", "security.port_isolation=true", "chain forward", 'oifname \\"$bridge\\" drop'):

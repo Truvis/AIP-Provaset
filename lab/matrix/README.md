@@ -38,7 +38,9 @@ python3 lab/matrix run --only openssh-d12-old
 python3 lab/matrix run
 ```
 
-The second line tries four machines. The first time it also makes the system Debian 12, which takes some minutes. The third line does everything. When it is interrupted, the same line goes on.
+The second line tries four machines. The first time it also makes the system Debian 12, which takes some minutes. The third line does everything.
+
+**When it is stopped in the middle** (Ctrl-C, an ordinary `kill`, a closed terminal), it takes its running machines away first. After `kill -9` or a power cut nobody can do that. Then the next `run` does it before anything else: containers that go on running, half a system, and its temporary directories. The same line then goes on where it was. Two labs on one machine do not start, also with two work directories.
 
 | Command | Does |
 | --- | --- |
@@ -51,7 +53,7 @@ The second line tries four machines. The first time it also makes the system Deb
 | `remove`, `remove --systems` | Takes all containers away, and with the option the systems too |
 | `lock` | Writes the checksums of new rows |
 
-Exit status of `run`: 0 good, 1 an answer hides a flaw, or a machine changed or was lost during a scan, 2 the lab could not work, 3 some machines could not be tested.
+Exit status of `run`: 0 good, 1 an answer hides a flaw, or a machine changed or was lost during a scan, 2 the lab could not work, was stopped or is not sealed, 3 some machines could not be tested.
 
 ## Read the result
 
@@ -106,6 +108,8 @@ Where old versions come from: `snapshot.debian.org` and `snapshot.ubuntu.com` (e
 ## Why this is safe
 
 - **No way out.** The containers hang on a bridge without a network card (`pvmx0`, 10.77.1.0/24), without NAT, routing, DHCP and names, and have no default route. A firewall table of its own drops everything from there to another network and every connection that a container opens to the lab machine. Containers do not reach each other. It is not the lab network 10.77.0.0/24 of the second network card: nobody but the lab machine has to reach these services, so nobody else can.
+- **Tried again in every group.** Before the first scan of a group a container gives itself a route and knocks at the lab machine. The firewall throws that away without a word, so any answer, also a refusal, means that the rules are gone, and the run stops before it scans. That happens: `systemctl restart nftables` on Ubuntu throws away the rules of everybody. `sudo systemctl restart provaset-matrix-firewall.service` brings them back.
+- **No scan leaves the lab by mistake.** When the bridge is not there, the addresses 10.77.1.x can lead into the network of the owner. The lab asks its table of routes first, which sends nothing, and stops when the way does not go over its own bridge.
 - **Tried from inside, as root,** with a default route added, forwarding and NAT switched on outside: no connection to the lab machine, to its other address, to another container, to the network outside or to the internet.
 - **Installing without a network.** While a service is installed, one port inside of the container leads to a small proxy on the lab machine (`archive.py`). It asks only the hosts that `table.yaml` names, over HTTPS, and keeps each file with its SHA-256. The port is gone before a machine is started for a test.
 - **Signed and compared.** apt and dnf check the signature of the distribution, and the lab compares the packages under test with `files.lock.yaml`.
@@ -179,5 +183,6 @@ And it corrected its own table three times: Samba 4.11 does not start with an un
 - AppArmor, which Ubuntu puts around each container. It can forbid something that a service does at its start. Docker Engine inside of a container is the first candidate
 - the account in the group `incus-admin` and `sudo` for debootstrap. Here everything ran as root
 - the time of a run on four processors of its own, and the memory of the whole machine under 4 GB
+- a directory `/tmp` that forbids programs and devices (`noexec`, `nodev`), as hardened machines have it: debootstrap refuses it. `TMPDIR=/var/tmp python3 lab/matrix run` helps
 - version 8 of the Red Hat family. A first try with Rocky Linux 8.8 did not finish its start here, so it is not in the table
 - the four machines of `machines.yaml`: nothing was built or scanned

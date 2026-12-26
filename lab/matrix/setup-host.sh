@@ -21,7 +21,8 @@ set -euo pipefail
 project=provaset-matrix
 bridge=pvmx0
 address=10.77.1.1/24
-packages=(incus incus-client btrfs-progs nftables debootstrap debian-archive-keyring ubuntu-keyring python3 python3-yaml openssh-client xz-utils)
+# dnsmasq-base and apparmor are only recommended by the package incus, and without the first one it makes no bridge.
+packages=(incus incus-client dnsmasq-base apparmor btrfs-progs nftables debootstrap debian-archive-keyring ubuntu-keyring python3 python3-yaml openssh-client xz-utils)
 rules=/etc/provaset-matrix.nft
 unit=/etc/systemd/system/provaset-matrix-firewall.service
 mark='# Made by lab/matrix/setup-host.sh of Provaset. "--undo" removes it.'
