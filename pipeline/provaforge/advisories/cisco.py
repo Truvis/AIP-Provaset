@@ -21,6 +21,7 @@ heading has cells, and reading stops at the first row that has no train in front
 from __future__ import annotations
 
 import re
+from collections import Counter
 from typing import Iterator
 
 from ..cvelist.devices import BY_ID, NOT_READ, Said, System
@@ -151,7 +152,7 @@ def whole(system: System, rows: list[tuple[str, str]]) -> tuple[set[tuple[str, s
 
 
 def between(system: System, rows: list[tuple[str, str]], listed: set[str]) -> set[tuple[str, str]]:
-    """From the first listed release of a train to its first fixed one, and from the end of one repair to the next."""
+    """From the first listed release of a train, or its beginning, to its first fixed one, and from the end of one repair to the next."""
     out: set[tuple[str, str]] = set()
     for train, cell in rows:
         match = _TRAIN.fullmatch(train)
@@ -160,9 +161,9 @@ def between(system: System, rows: list[tuple[str, str]], listed: set[str]) -> se
             continue
         start, end = _own(match.group(1))
         inside = [v for v in listed if compare(system.scheme, start, v) in (-1, 0) and (not end or compare(system.scheme, v, end) == -1)]
-        if not inside:
-            continue
-        at = min(inside, key=lambda v: parse(system.scheme, v) or ())
+        # "The right column indicates whether a release is affected and the first release that includes the fix": a train with a first
+        # fixed release has the flaw, also when the tree names none of its releases (9.10 and 9.13 there, and ISE 3.3 in CVE-2025-20281).
+        at = min(inside, key=lambda v: parse(system.scheme, v) or (), default=start)
         for first, below in good:
             if at and compare(system.scheme, at, first) == -1:
                 out.add((at, first))
@@ -173,6 +174,11 @@ def between(system: System, rows: list[tuple[str, str]], listed: set[str]) -> se
 def read(advisory: Advisory) -> Iterator[tuple[System, str, Said]]:
     """(system, CVE without "CVE-", what is said) for each flaw of a document."""
     tables = [(BY_ID[system], about, rows) for _, text in advisory.notes for system, about, rows in _tables(text)]
+    # Two tables about one system in a notice about two flaws, and none says which flaw it is about: "3.0: Not vulnerable" stands in one of
+    # them and "3.0: 3.0P8" in the other (cisco-sa-ise-injection-sRQnsEU9). Neither is used.
+    if sum(1 for flaw in advisory.flaws if flaw.cve) > 1:
+        nameless = Counter(system.id for system, about, _ in tables if not about)
+        tables = [(system, about, rows) for system, about, rows in tables if about or nameless[system.id] == 1]
     # One table for several flaws counts when they have the same affected releases. A notice about seven flaws of IOS XE
     # calls 17.12.8 the first fixed release, and one of the seven lists 17.12.9.
     alike = {

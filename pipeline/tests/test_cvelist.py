@@ -938,3 +938,27 @@ def test_the_solution_of_fortinet_names_the_repair() -> None:
     assert ask("Upgrade to FortiOS version 7.0.17 or above\r\nUpgrade to FortiProxy version 7.0.20 or above", "7.0.16", "7.0.17", "7.0.18") == "ann"
     for words in ("Upgrade to upcoming FortiOS version 7.0.17 or above", "Upgrade to FortiOS version 7.0.17 or above AND Set the admin-host", "Upgrade to FortiOS-6K7K version 7.0.17 or above", "Upgrade to FortiOS Cloud version 7.0.17 or above"):
         assert ask(words, "7.0.16", "7.0.17") == "au", words
+
+
+def test_the_branches_of_panos_that_only_the_solution_names() -> None:
+    """CVE-2025-0108: 11.0 is in no field, and the solution says "PAN-OS 11.0 (EoL) Upgrade to a supported fixed version"."""
+
+    def ask(solution: str, *versions: str) -> str:
+        fields = [("10.2.0", "10.2.13-h3"), ("11.1.0", "11.1.6-h1")]
+        entry = {"product": "PAN-OS", "defaultStatus": "unaffected", "versions": [*({"version": a, "lessThan": b, "status": "affected"} for a, b in fields), {"version": "10.0.0", "status": "unaffected"}]}
+        record = document("CVE-2099-0001", [entry], cna="palo_alto")
+        record["containers"]["cna"]["solutions"] = [{"lang": "en", "value": solution}]
+        reader, taken = devices.Reader(), from_document(record)
+        assert taken
+        reader.take(taken)
+        return said(reader.line(devices.BY_ID["panos"]), "panos", *versions)
+
+    asked = ("11.0.6-h1", "10.1.14", "10.0.12", "10.2.13", "10.2.13-h3", "11.2.4")
+    assert ask("PAN-OS 11.0 (EoL)\xa0Upgrade to a supported fixed version", *asked) == "aunann"
+    assert ask("All other older\nunsupported\nPAN-OS versions\xa0Upgrade to a supported fixed version", *asked) == "aanann", "10.0 is called good by name"
+    assert ask("Upgrade to 11.1.6-h1 or later", *asked) == "uunann"
+
+
+def test_a_comma_in_the_name_of_a_branch_of_junos() -> None:
+    item = line("junos", "Junos OS", [{"version": "23,2", "lessThan": "23.2R1-S1, 23.2R2", "status": "affected"}], "juniper")
+    assert said(item, "junos", "23.2R1", "23.2R1-S1", "23.2R2") == "ann"

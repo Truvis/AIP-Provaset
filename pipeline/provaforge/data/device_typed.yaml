@@ -255,9 +255,10 @@ flaws:
     cves: [CVE-2025-5349, CVE-2025-5777]
     feed: citrix-bulletins
     record: stands
-    affected: [["12.1-0.0", ""], ["13.0-0.0", ""]]
+    affected: [["12.1-0.0", ""], ["13.0-0.0", ""], ["12.1-0.0 FIPS", "12.1-55.328 FIPS"], ["13.1-0.0 FIPS", "13.1-37.235 FIPS"]]
+    good: [["12.1-55.328 FIPS", ""], ["13.1-37.235 FIPS", ""]]
     page: https://support.citrix.com/external/article/CTX693420
-    words: "Note: NetScaler ADC and NetScaler Gateway versions 12.1 and 13.0 are now End Of Life (EOL) and are vulnerable"
+    words: "NetScaler ADC 13.1-FIPS and NDcPP BEFORE 13.1-37.235-FIPS and NDcPP. NetScaler ADC 12.1-FIPS BEFORE 12.1-55.328-FIPS. Note: NetScaler ADC and NetScaler Gateway versions 12.1 and 13.0 are now End Of Life (EOL) and are vulnerable"
     read_on: 2026-12-26
   - system: netscaler
     cve: CVE-2025-6543
@@ -284,6 +285,31 @@ flaws:
     affected: [["9.0R1", ""], ["9.1R1", "9.1R8"]]
     page: https://www.cve.org/CVERecord?id=CVE-2020-8218
     words: "A code injection vulnerability exists in Pulse Connect Secure <9.1R8. Fixed in 9.1R8"
+    read_on: 2026-12-26
+  # The NVD lists the affected versions one by one. The sentences of the records have the first good one of each branch.
+  - system: ivanti-connect-secure
+    cve: CVE-2019-11510
+    feed: cve-record
+    affected: [["8.2R1", "8.2R12.1"], ["8.3R1", "8.3R7.1"], ["9.0R1", "9.0R3.4"]]
+    good: [["8.2R12.1", ""], ["8.3R7.1", ""], ["9.0R3.4", ""]]
+    page: https://www.cve.org/CVERecord?id=CVE-2019-11510
+    words: "In Pulse Secure Pulse Connect Secure (PCS) 8.2 before 8.2R12.1, 8.3 before 8.3R7.1, and 9.0 before 9.0R3.4, an unauthenticated remote attacker can send a specially crafted URI to perform an arbitrary file reading vulnerability"
+    read_on: 2026-12-26
+  - system: ivanti-connect-secure
+    cve: CVE-2020-8243
+    feed: cve-record
+    affected: [["9.0R1", ""], ["9.1R1", "9.1R8.2"]]
+    good: [["9.1R8.2", ""]]
+    page: https://www.cve.org/CVERecord?id=CVE-2020-8243
+    words: "A vulnerability in the Pulse Connect Secure < 9.1R8.2 admin web interface could allow an authenticated attacker to upload custom template to perform an arbitrary code execution. Fixed in 9.1R8.2"
+    read_on: 2026-12-26
+  - system: ivanti-connect-secure
+    cve: CVE-2020-8260
+    feed: cve-record
+    affected: [["9.0R1", ""], ["9.1R1", "9.1R9"]]
+    good: [["9.1R9", ""]]
+    page: https://www.cve.org/CVERecord?id=CVE-2020-8260
+    words: "A vulnerability in the Pulse Connect Secure < 9.1R9 admin web interface could allow an authenticated attacker to perform an arbitrary code execution using uncontrolled gzip extraction"
     read_on: 2026-12-26
   # The record names the good version and calls everything else affected. Its sentence says "before", so the older branches have it too.
   - system: ivanti-connect-secure
@@ -353,6 +379,16 @@ flaws:
     good: [["10.2.1.14-75sv", ""]]
     page: https://psirt.global.sonicwall.com/vuln-detail/SNWLID-2024-0018
     words: "SMA 100 Series (SMA 200, 210, 400, 410, 500v): 10.2.1.13-72sv and earlier versions. The pattern of the notice has every version up to 10.2.1.13-72sv and none behind it. SNWLID-2025-0011 names the next release, 10.2.1.14-75sv"
+    read_on: 2026-12-26
+
+  # The record names the last affected versions, and the notice the repaired ones.
+  - system: sma100
+    cve: CVE-2021-20038
+    feed: sonicwall-psirt
+    affected: [["10.2.0.0-0sv", "10.2.0.9-41sv"], ["10.2.1.0-0sv", "10.2.1.3-27sv"]]
+    good: [["10.2.0.9-41sv", ""], ["10.2.1.3-27sv", ""]]
+    page: https://psirt.global.sonicwall.com/vuln-detail/SNWLID-2021-0026
+    words: "Impacted Versions 10.2.0.8-37sv, 10.2.1.1-19sv, 10.2.1.2-24sv and earlier. Fixed Firmware 10.2.0.9-41sv, 10.2.1.3-27sv"
     read_on: 2026-12-26
 
   # --- vCenter. The first repair of September 2024 was not complete, and the records still name it. 8.0 U2e has one of its own.

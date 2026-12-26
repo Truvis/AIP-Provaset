@@ -279,6 +279,15 @@ def test_one_table_for_flaws_with_different_lists() -> None:
     assert answers(line, "asa", "9.16.4.104") == [UNKNOWN] and answers(line, "asa", "9.16.4.104", cve="2099-0002") == [GOOD]
 
 
+def test_two_tables_that_do_not_say_which_flaw_they_are_about() -> None:
+    """CVE-2023-20163 and CVE-2023-20164 of ISE: one table calls 3.0 not vulnerable, and it was believed for both."""
+    head = "Cisco ASA Software Release  First Fixed Release          "
+    two = f"{head}9.16  Not vulnerable.\nCVE-2099-0002          {head}9.16  9.16.4.104\n1. Text"
+    line = from_cisco({ASA: ["9.18.1"]}, two, {ASA: ["9.18.1"]})["asa"]
+    assert answers(line, "asa", "9.16.4.1", "9.16.4.104") == [UNKNOWN, UNKNOWN] and "repaired" not in line
+    assert answers(from_cisco({ASA: ["9.18.1"]}, two)["asa"], "asa", "9.16.4.1") == [AFFECTED], "one flaw, and affected goes before not vulnerable"
+
+
 def test_a_table_with_more_columns_and_old_spaces() -> None:
     old = "Cisco ASA Software\r\n                                Cisco ASA Software Release              First Fixed Release for This Vulnerability                    First Fixed Release for All Vulnerabilities Described in the Collection of Advisories"
     old += "                 Prior to 9.1(<sup>1</sup>)                             Migrate to 9.1.7.29               Migrate to 9.4                   9.1                9.1.7.29               9.1.7.32                9.3(<sup>1</sup>)                Migrate to 9.4.4.18          Migrate to 9.4.4.20"
@@ -292,6 +301,9 @@ def test_a_row_about_every_older_train() -> None:
     table += "          Cisco FTD Software Release  First Fixed Release for This Vulnerability          Earlier than 6.2.2(<sup>1</sup>)  Not vulnerable.      6.2.2  Migrate to a fixed release.      6.2.3  6.2.3.16\n1. Text"
     lines = from_cisco({ASA: ["9.13.1", "9.5.1"], FTD: ["6.2.2", "6.2.3.1"]}, table)
     assert answers(lines["asa"], "asa", "9.5.3.9", "8.2.5", "9.7.1.21", "9.13.1.7", "9.13.1.10", "9.12.1", "9.6.4") == [AFFECTED, AFFECTED, AFFECTED, AFFECTED, GOOD, UNKNOWN, UNKNOWN]
+    # The tree has no release of 9.13 at all, and the table has a first fixed one.
+    line = from_cisco({ASA: ["9.5.1"]}, table)["asa"]
+    assert answers(line, "asa", "9.13.1.7", "9.13.1.10") == [AFFECTED, GOOD]
     assert answers(lines["ftd"], "ftd", "6.1.0", "6.2.0", "6.2.2", "6.2.2.5", "6.2.3.15", "6.2.3.16") == [GOOD, GOOD, AFFECTED, AFFECTED, AFFECTED, GOOD]
     # A hot fix keeps the number of the release, so what lies in front of the next release is not called affected.
     hot = "Cisco FTD Software Release  First Fixed Release for This Vulnerability          6.7.0  Cisco_FTD_Hotfix_AA-6.7.0.4-2.sh.REL.tar\n6.7.0.4\n1. Text"

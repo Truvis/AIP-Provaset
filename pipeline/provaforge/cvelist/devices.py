@@ -49,6 +49,11 @@ def _panos(version: str) -> str:
     return version.strip()
 
 
+def _junos(version: str) -> str:
+    """The record of CVE-2023-36845, which is attacked, has "23,2" for the branch 23.2."""
+    return re.sub(r"^([0-9]{2}),([0-9])", r"\1.\2", version)
+
+
 def _netscaler(version: str) -> str:
     """"13.1-37.236 FIPS and NDcPP" and "13.1-FIPS" are the same second line of builds. "14.1.66.54" is 14.1-66.54."""
     version = re.sub(r"^([0-9]{1,2}\.[0-9])\.([0-9]{1,3}\.[0-9]{1,4})(?![0-9.])", r"\1-\2", version)
@@ -119,7 +124,7 @@ SYSTEMS = (
     System("netscaler", ("citrix", "netscaler"), _ADC, "netscaler", _netscaler, word=r"\badc\b|\bnetscaler\b|citrix gateway|application delivery controller"),
     System("esxi", ("vmware", "broadcom"), ("esxi", "vmware esxi", "esx", "vmware esx"), "vsphere", word=r"\besxi?\b"),
     System("vcenter", ("vmware", "broadcom"), ("vcenter server", "vmware vcenter server", "vcenter", "vmware vcenter"), "vsphere", word=r"\bvcenter\b"),
-    System("junos", ("juniper",), ("junos os",), "junos", word=r"\bjunos os\b(?! evolved)", names_repair=True),
+    System("junos", ("juniper",), ("junos os",), "junos", _junos, word=r"\bjunos os\b(?! evolved)", names_repair=True),
     System("junos-evo", ("juniper",), ("junos os evolved",), "junos-evo", word=r"\bjunos os evolved\b", names_repair=True),
     System("bigip", ("f5",), ("big-ip", "f5 big-ip"), "bigip", _bigip_text, parts=_MODULES, word=r"\bbig-ip\b(?! (?:next|edge|apm clients|guided|controller|container|spk|cnf))", names_repair=True),
     System("eos", ("arista",), ("eos", "arista eos"), "eos", _eos_text, word=r"\beos\b"),
@@ -260,6 +265,8 @@ class Reader:
                 if system.scheme == "fortios" and (said.ranges or said.listed) and not _MORE.search(record.remedy):
                     # "Upgrade to FortiOS version 7.0.17 or above" stands in the solution, and the fields say only what is affected.
                     said.repaired |= {(found.group(2), "") for found in _UPGRADE.finditer(record.remedy) if found.group(1).lower() in system.spoken and parse(system.scheme, found.group(2)) is not None}
+                if system.id == "panos":
+                    self._without_repair(said, record.remedy)
                 if system.scheme in ("junos", "junos-evo"):
                     for words in (" ".join(found.group(1) for found in _PRIOR.finditer(record.words)), record.remedy):
                         self._held_against(system, record.id, said, words)
@@ -333,6 +340,19 @@ class Reader:
             if not any(branch(system.scheme, a) == branch(system.scheme, start) for a, _ in said.ranges):
                 said.ranges.add((start, min(same, key=lambda v: parse(system.scheme, v) or (), default="")))
         said.whole = set()
+
+    @staticmethod
+    def _without_repair(said: Said, remedy: str) -> None:
+        """Branches of PAN-OS that got no repairs any more stand in the solution only: "PAN-OS 11.0 (EoL) Upgrade to a supported fixed version",
+        and "All other older unsupported PAN-OS versions" beside it. The fields leave them out, and their default says "unaffected"."""
+        if not said.ranges:
+            return
+        named = {branch("panos", a) for a, _ in said.ranges | said.repaired} | {branch("panos", v) for v in said.listed}
+        ended = set(_ENDED.findall(remedy))
+        if _OLDER_ENDED.search(remedy):
+            top = max(branch("panos", a) or () for a, _ in said.ranges)
+            ended |= {b for b in _PANOS if (branch("panos", f"{b}.0") or ()) < top}
+        said.ranges |= {(f"{b}.0", "") for b in ended if branch("panos", f"{b}.0") not in named}
 
     def _held_against(self, system: System, cve: str, said: Said, words: str) -> None:
         """Juniper says three times what is repaired: in the fields, in the sentence and in the solution. In 28 of some 6,000 branches
@@ -831,6 +851,9 @@ _MORE = re.compile(r"(?<![A-Z])AND(?=\s|[A-Z][a-z])|\bnot suffice\b|must (?:also
 
 # How a record writes the beginning of a branch, and the first version of it.
 _BRANCHES = {"junos": "{}.{}", "junos-evo": "{}.{}", "eos": "{}.{}.0", "fortios": "{}.{}.0", "panos": "{}.{}.0", "netscaler": "{}.{}-0.0", "vsphere": "{}.{}.0-00000", "bigip": "{}.{}.0"}
+_PANOS = ("7.1", "8.0", "8.1", "9.0", "9.1", "10.0", "10.1", "10.2", "11.0", "11.1", "11.2", "12.1")
+_ENDED = re.compile(r"PAN-OS ([0-9]{1,2}\.[0-9]) \(EoL\)\s+Upgrade to a supported fixed version")
+_OLDER_ENDED = re.compile(r"\bAll (?:other )?older\s+(?:unsupported\s+)?(?:PAN-OS\s+)?(?:versions?\s+)?Upgrade to a supported fixed version")
 # Juniper has had four branches a year since 2017.
 _JUNOS = ("12.3", "13.2", "13.3", "14.1", "14.2", "15.1", "16.1", "16.2", *(f"{year}.{quarter}" for year in range(17, 27) for quarter in range(1, 5)))
 _GAIA = ("R77.30", "R80", "R80.10", "R80.20", "R80.30", "R80.40", "R81", "R81.10", "R81.20", "R82", "R82.10")
