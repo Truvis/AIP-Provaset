@@ -30,7 +30,7 @@ def _compare(args: argparse.Namespace) -> int:
 def _replay(args: argparse.Namespace) -> int:
     scanner = scanner_of(args)
     lab = None if args.no_lab else lab_of(args, scanner, always=True)
-    result = replay.run(Path(args.detections), scanner, lab, Published(Path(args.lists) if args.lists else None), Path(args.out), args.cve)
+    result = replay.run(Path(args.detections), scanner, lab, Published(Path(args.lists) if args.lists else None), Path(args.out), args.cve, args.quick)
     total = result["summary"]
     for cve, entry in total["by_flaw"].items():
         print(f"{cve}: {entry['found']} of {entry['total']}" + (f", not found: {', '.join(entry['not_found'])}" if entry["not_found"] else ""))
@@ -80,6 +80,7 @@ def register(commands: argparse._SubParsersAction) -> None:
     old.add_argument("--detections", required=True, help="content/detections of a checkout of commit 0dd90a2")
     old.add_argument("--out", required=True)
     old.add_argument("--no-lab", action="store_true")
+    old.add_argument("--quick", action="store_true", help="only the steps that replay.yaml names")
     old.set_defaults(func=_replay)
 
 

@@ -72,19 +72,21 @@ def soft_spots(lab: Lab, kit: Kit, detections: list[Path]) -> dict[str, list[tup
 PLACES = ("second-instance", "other-process-name", "started-on-demand", "started-by-hand", "start-options-elsewhere", "file-of-the-process-not-read")
 
 
-def run_kit(lab: Lab, kit: Kit, detection: Path, versions: dict[str, str], only: tuple[str, ...] = ()) -> dict[str, Any]:
+def run_kit(lab: Lab, kit: Kit, detection: Path, versions: dict[str, str], only: tuple[str, ...] = (), steps: set[tuple[str, str]] | None = None) -> dict[str, Any]:
     """All cases of one kit against one check: {spots, results}. The attack starts where the check calls a safe machine safe.
 
     From a second such machine, one that runs where the first one does not or
     the other way round, only the classes about places are tried again: the
     text of a file is read in the same way in both.
     """
+    if steps is not None and not any((c.klass, c.step) in steps for c in cases(kit, versions, only)):
+        return {"spots": [], "results": []}
     lab.wait()
     spots = soft_spots(lab, kit, [detection])[detection.stem]
     starts = spots[:1] + [s for s in spots[1:] if spots and s[1] != spots[0][1]][:1] or [("unset" if kit.program in ("nginx", "miniserv") else "safe", "stopped")]
     results: list[tuple[tuple[str, str], Outcome]] = []
     for number, start in enumerate(starts):
-        wanted = [c for c in cases(kit, versions, only) if number == 0 or c.klass in PLACES]
+        wanted = [c for c in cases(kit, versions, only) if (number == 0 or c.klass in PLACES) and (steps is None or (c.klass, c.step) in steps)]
         try:
             base = kit.base(*start)
         except MaterialError:
