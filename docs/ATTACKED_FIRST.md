@@ -10,7 +10,7 @@ CISA, the cyber security agency of the United States, keeps a public list of fla
 
 **On 2026-12-25 Provaset could find 252 of them.** We said "about 280" before. That was too high: section 2.1 says why.
 
-**Since 2026-12-26 it can find <!-- attacked -->521 of 1,867 attacked flaws (100 of 366 that ransomware groups use), with the content of 2026-12-26 and CISA's list of 2026-12-23<!-- /attacked -->.** The scanner was given a machine with each of these flaws and named every one. Most of the step from 252 came with the version data of SUSE, AlmaLinux, Rocky Linux, Amazon Linux, Azure Linux and the paid support of old Debian releases. The last 213 are flaws of Windows itself: the scanner reads them from a file that the Windows machine writes about itself. The machines in this count are made by the test. **No real Windows Server was looked at yet**, so nothing is called "not affected" there. For 320 more, 92 of them used by ransomware groups, the version data is in the scanner and nothing reads the version of these products yet: firewalls and network devices, other products of Microsoft, programs outside of packages.
+**Since 2026-12-26 it can find <!-- attacked -->733 of 1,867 attacked flaws (143 of 366 that ransomware groups use), with the content of 2026-12-26 and CISA's list of 2026-12-23<!-- /attacked -->.** The scanner was given a machine with each of these flaws and named every one. Most of the step from 252 came with the version data of SUSE, AlmaLinux, Rocky Linux, Amazon Linux, Azure Linux and the paid support of old Debian releases. The last 213 are flaws of Windows itself: the scanner reads them from a file that the Windows machine writes about itself. The machines in this count are made by the test. **No real Windows Server was looked at yet**, so nothing is called "not affected" there. Business programs and libraries on Linux servers that no distribution packages came next: 212 flaws, 43 of them used by ransomware groups. For 301 more, 82 of them used by ransomware groups, the version data is in the scanner and nothing reads the version of these products yet: firewalls and network devices, other products of Microsoft.
 
 | After | What is built | Provaset can find | of these with ransomware | Seen, but not judged | Size so far |
 | --- | --- | --- | --- | --- | --- |
@@ -243,6 +243,23 @@ Every step ends as in `docs/PLATFORMS.md` 5: its tests, a second agent that trie
 | 41 `win-11` | `winreg` `wintrust_padding_check` (planned), `parts` | Typed by a person | Evaluation of Windows | Nearly every Windows has this finding: one line for the fleet. Configuration Manager "below 5.00.9106" would clear three open releases | `fix-by-setting`. Stages 15, 16 |
 | 42 `commerce` | `composer.lock` and the changed line in a few named files | CVE List for old versions, patch files typed | Magento Open Source, a large set of containers | Since July 2026 a repaired shop has the same version as an open one: "affected unless the patch is in place" | New shape or `custom`. Stage 27 |
 
+### 4.6 What is done
+
+The steps about Linux servers were built on 2026-12-26. Each found flaw was reported by the scanner on a machine that the test made. What ran on the real program and what did not stands in `docs/LIMITS.md` 7.4b.
+
+| Step | Flaws in the plan | Found | With ransomware | Added in 2026 | Not found, and why |
+| --- | --- | --- | --- | --- | --- |
+| 3 `files-1` | 36 | 35 | 22 | 9 | CVE-2022-26138: the app Questions lies in the database of Confluence |
+| 4 `pkg-1` | 41 | 40 | 9 | 14 | CVE-2015-5287: `abrt` is a package of Red Hat Enterprise Linux 7, which has no rows |
+| 7 `files-2` | 33 | 30 | 7 | 7 | CVE-2026-106931: SiteGuard names no file with its version. CVE-2020-10189 and CVE-2021-44515: the server of Desktop Central runs on Windows only. The rows are there |
+| 24 `files-3` | 31 | 23 | 1 | 12 | GoAnywhere (2), vBulletin (2), rConfig, ProjectSend, REDCap: no free copy and no document that names the file. playSMS: the version is in its database |
+| 28 `pkg-2` | 28 | 28 | 1 | 13 | |
+| 19 `libs-1` | 29 | 29 | 3 | 16 | |
+| 20 `libs-2` | 39 | 29 | 3 | 14 | Liferay (4): its files name no version. JBoss (4): behind a login. Nx Console: an extension of an editor. NoneCms: no document |
+| 21 `libs-3` | 30 | 21 | 4 | 2 | JasperReports (2), Pentaho (2), PingAM, ForgeRock: behind a login. Metabase (2): the version is deep inside of a jar of 270 MB. Kestra: no file names it |
+
+That is 235 of 267. 23 of them were found before too, when a distribution has the program as a package, so the number of section 1.1 rose by 212. Two flaws are not counted although the lists of their makers name them: CVE-2017-12615 is about Tomcat on Windows and CVE-2020-16010 about Chrome on Android.
+
 ## 5. What changes in the other contracts
 
 **`docs/PLATFORMS.md`**
@@ -303,7 +320,7 @@ python -m provaforge.attacked --content DIR [--kev FILE] [--rows DIR]... [--plan
 | `never` | In the hand list, with a reason |
 | `open` | Nothing |
 
-The ways in are a table in the code, one line per ecosystem and platform, with the Go test that proves it. A test looks whether each of these tests exists. Today: `deb`, `rpm`, `apk`, and `windows` from a recorded file. The key `day` of a row about Windows counts too: a machine without an update since that day has the flaw. A row for FortiOS does not become `found` by being loaded. A list of programs counts only for the flaws whose product it names.
+The ways in are a table in the code, one line per ecosystem and platform, with the Go test that proves it. A test looks whether each of these tests exists. Today: `deb`, `rpm`, `apk`, `windows` from a recorded file, and since 2026-12-26 `program` and `lib` for what no distribution packages. The key `day` of a row about Windows counts too: a machine without an update since that day has the flaw. A row for FortiOS does not become `found` by being loaded. A list of programs counts only for the flaws whose product it names.
 
 ### 6.3 The hand list, `content/attacked.yaml`
 
@@ -368,7 +385,23 @@ open              973         166            217
 reported by the scanner itself: 521 of 521 found flaws
 ```
 
-Of the 320 that wait for a way in, 242 are about firewalls, gateways and other devices, 57 about products of Microsoft beside Windows, and 21 about programs in the lists of makers. The column of prepared files in the second table had 558: 308 and the 213 of Windows are found now, and most of the others were in lists that the index does not take: Oracle's patches and industrial devices.
+With the rows about programs and libraries of the same day:
+
+```
+content of 2026-12-26, signed
+
+                flaws  ransomware  added in 2026
+found             733         143            153
+no way in         301          82             87
+unknown            24           5              4
+other program       8           2              2
+never affected     12           1              0
+open              789         133            137
+
+reported by the scanner itself: 733 of 733 found flaws
+```
+
+Before that, of the 320 that waited for a way in, 242 are about firewalls, gateways and other devices, 57 about products of Microsoft beside Windows, and 21 about programs in the lists of makers. The column of prepared files in the second table had 558: 308 and the 213 of Windows are found now, and most of the others were in lists that the index does not take: Oracle's patches and industrial devices.
 
 | Exit | When |
 | --- | --- |

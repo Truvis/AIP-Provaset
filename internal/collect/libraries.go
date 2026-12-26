@@ -198,12 +198,21 @@ var javaHomes = []string{"catalina.base", "catalina.home", "jetty.base", "jetty.
 // javaServers are the directories of servers that may be there and not run.
 var javaServers = []string{"/usr/local/tomcat", "/opt/tomcat", "/var/lib/tomcat9", "/var/lib/tomcat10", "/var/lib/tomcats"}
 
+var (
+	// relativeJarRE matches an archive that a command line names from the working directory.
+	relativeJarRE = regexp.MustCompile(`(?:^|[\s:=])((?:[A-Za-z0-9_.@+-]+/)*[A-Za-z0-9_@+-][A-Za-z0-9_.@+-]*\.[jw]ar)(?:$|[\s:])`)
+	homeDirRE     = regexp.MustCompile(`^(?:/root|(?:/usr|/export|/var)?/home[0-9]?/[^/]+)$`)
+)
+
+// wide reports whether a directory holds much more than one application. It is not searched.
+func wide(dir string) bool { return notADirectoryOf[dir] || homeDirRE.MatchString(dir) }
+
 func (l *libraries) maven() {
 	l.processesOf(model.PartMaven)
 	var roots []string
 	of := map[string][]string{} // directory -> the processes that lead to it
 	see := func(pid, dir string) {
-		if dir = cleanAbs(dir); notADirectoryOf[dir] || checkTargetPath(dir) != nil {
+		if dir = cleanAbs(dir); wide(dir) || checkTargetPath(dir) != nil {
 			return
 		}
 		if of[dir] = append(of[dir], pid); !slices.Contains(roots, dir) {
@@ -213,8 +222,10 @@ func (l *libraries) maven() {
 	for _, pid := range sortedKeys(l.lines) {
 		line := l.lines[pid]
 		for _, m := range pathInTextRE.FindAllStringSubmatch(line, 500) {
-			if strings.HasSuffix(m[1], ".jar") || strings.HasSuffix(m[1], ".war") {
-				see(pid, path.Dir(m[1]))
+			if jar := cleanAbs(m[1]); (strings.HasSuffix(jar, ".jar") || strings.HasSuffix(jar, ".war")) && wide(path.Dir(jar)) {
+				see(pid, jar) // "java -jar /app.jar"
+			} else if strings.HasSuffix(jar, ".jar") || strings.HasSuffix(jar, ".war") {
+				see(pid, path.Dir(jar))
 			}
 		}
 		for _, name := range javaHomes {
@@ -222,8 +233,15 @@ func (l *libraries) maven() {
 				see(pid, dir)
 			}
 		}
+		// The working directory can be one full of data, so it counts only for "-jar start.jar".
 		if dir := l.links[pid+"/cwd"]; dir != "" {
-			see(pid, dir)
+			for _, m := range relativeJarRE.FindAllStringSubmatch(line, 50) {
+				if jar := cleanAbs(dir + "/" + m[1]); wide(path.Dir(jar)) {
+					see(pid, jar)
+				} else {
+					see(pid, path.Dir(jar))
+				}
+			}
 		}
 	}
 	l.c.look(l.ctx, javaServers)
@@ -296,7 +314,7 @@ func (l *libraries) maven() {
 	var ask []string
 	for _, h := range hits {
 		for _, dir := range sortedKeys(of) {
-			if strings.HasPrefix(h.file, dir+"/") {
+			if h.file == dir || strings.HasPrefix(h.file, dir+"/") {
 				ask = append(ask, of[dir]...)
 			}
 		}
@@ -321,10 +339,12 @@ func (l *libraries) maven() {
 	}
 }
 
+var startedJarRE = regexp.MustCompile(`\s-jar\s+(\S+)`)
+
 // started reports whether a process runs the archive as its program.
 func (l *libraries) started(file string) bool {
 	for _, line := range l.lines {
-		if strings.Contains(line+" ", "-jar "+file+" ") || strings.Contains(line+" ", "-jar "+path.Base(file)+" ") {
+		if m := startedJarRE.FindStringSubmatch(line); m != nil && path.Base(m[1]) == path.Base(file) {
 			return true
 		}
 	}

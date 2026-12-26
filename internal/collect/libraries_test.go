@@ -80,6 +80,22 @@ func TestLibraries(t *testing.T) {
 	}
 }
 
+// A home directory and a directory full of data are not searched, only the archive that runs.
+func TestLibrariesInWideDirectories(t *testing.T) {
+	boot := archive(t, true, "BOOT-INF/lib/struts2-core-2.5.25.jar", "x")
+	canned := ps("java -jar /app.jar", "java -jar /home/anna/shop.jar", "java -jar tool.jar", "java -cp /opt/db/lib/db.jar Main", "java -jar lib/run.jar")
+	canned["stat -c %n %N -- /proc/"] = "/proc/102/cwd '/proc/102/cwd' -> '/home/bob'\n/proc/103/cwd '/proc/103/cwd' -> '/data/rows'\n/proc/104/cwd '/proc/104/cwd' -> '/srv/x'\n"
+	tr := newRooted(t, host(map[string]string{
+		"app.jar": boot, "home/anna/shop.jar": boot, "home/anna/old/struts2-core-2.3.1.jar": "x", "home/bob/tool.jar": boot, "home/bob/w/struts2-core-2.3.1.jar": "x",
+		"data/rows/struts2-core-2.3.1.jar": "x", "opt/db/lib/db.jar": "x", "opt/db/lib/struts2-core-6.3.0.jar": "x", "srv/x/lib/run.jar": boot,
+	}), canned)
+	parts, unknown := partsOf(t, tr, []model.PartKind{model.PartMaven})
+	const inside = "!/BOOT-INF/lib/struts2-core-2.5.25.jar"
+	sameLines(t, "parts", parts, "org.apache.struts:struts2-core 2.5.25 /app.jar"+inside+" not open", "org.apache.struts:struts2-core 2.5.25 ~/shop.jar"+inside+" not open", "org.apache.struts:struts2-core 2.5.25 ~/tool.jar"+inside+" not open",
+		"org.apache.struts:struts2-core 2.5.25 /srv/x/lib/run.jar"+inside+" not open", "org.apache.struts:struts2-core 6.3.0 /opt/db/lib/struts2-core-6.3.0.jar not open")
+	sameLines(t, "unknown", unknown)
+}
+
 func TestLibrariesThatCannotBeSeen(t *testing.T) {
 	tr := newRooted(t, host(map[string]string{"srv/a/app.jar": "no archive", "srv/b/shop.ear": archive(t, false, "web.war", "x")}),
 		ps("java -jar /srv/a/app.jar", "java -Djboss.home.dir=/srv/b x"))
