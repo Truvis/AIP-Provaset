@@ -73,7 +73,7 @@ class Person {
     Object.assign(this, { web, name, context, tab, options, base: web.lab.base, expected: [] });
     tab.setDefaultTimeout(60000);
     const say = (kind, text) => web.seen.problem(`${kind} ${text}`, this.where());
-    tab.on("console", (m) => { if (["error", "warning"].includes(m.type()) && !/status of (4\d\d)/.test(m.text())) say("CONSOLE", m.text().slice(0, 300)); });
+    tab.on("console", (m) => { if (["error", "warning"].includes(m.type()) && !/status of (4\d\d)|ERR_NETWORK_CHANGED/.test(m.text())) say("CONSOLE", m.text().slice(0, 300)); });
     tab.on("pageerror", (e) => say("SCRIPT", e.message));
     tab.on("request", (r) => { if (!r.url().startsWith(this.base) && !/^(data|blob|about):/.test(r.url())) say("FOREIGN", r.url()); });
     tab.on("response", (r) => { if (r.status() >= 500) say(`STATUS ${r.status()}`, r.url().replace(this.base, "")); });
@@ -113,7 +113,7 @@ class Person {
     this.web.seen.page(url);
     // An address that the console cannot read, or an error inside of it, is never what
     // a step wants. A form that is refused comes back as a form.
-    if (await this.tab.evaluate(() => /^(?:The address or the form cannot be read|Something went wrong|The console .*(?:error|failed))/.test(document.querySelector("main h1")?.textContent.trim() || ""))) this.web.seen.problem("REFUSED " + (await this.text()).replace(/\s+/g, " ").slice(0, 160), this.where());
+    if (!options.gone && await this.tab.evaluate(() => /^(?:The address or the form cannot be read|There is no page at this address|This takes too long|Error)$/.test(document.querySelector("main h1")?.textContent.trim() || ""))) this.web.seen.problem("REFUSED " + (await this.text()).replace(/\s+/g, " ").slice(0, 160), this.where());
     if (options.look === false) return;
     for (const p of await problems(this.tab)) this.web.seen.problem(p, this.where());
   }
@@ -149,7 +149,10 @@ class Person {
      certificate and sends the session. */
   async file(href) {
     const r = await this.tab.evaluate(async (at) => {
-      const res = await fetch(at, { credentials: "same-origin" }), bytes = new Uint8Array(await res.arrayBuffer());
+      const get = async (left) => { // a request that Chromium drops with the network is asked again
+        try { return await fetch(at, { credentials: "same-origin" }); } catch (e) { if (!left) throw e; await new Promise((ok) => setTimeout(ok, 400)); return get(left - 1); }
+      };
+      const res = await get(8), bytes = new Uint8Array(await res.arrayBuffer());
       let text = "";
       for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768));
       return { status: res.status, name: /filename="?([^";]+)/.exec(res.headers.get("content-disposition") || "")?.[1], data: btoa(text) };

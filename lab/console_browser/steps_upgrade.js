@@ -4,6 +4,7 @@
 "use strict";
 const fs = require("fs"), path = require("path");
 const { signedIn, signIn } = require("./steps_begin.js").help;
+const { offered } = require("./steps_office.js").help;
 const { last } = require("./steps_machine.js").help;
 const { shown, total } = require("./steps_work.js").help;
 const { NAME, crypto, docker, run, until } = require("./lab.js");
@@ -54,6 +55,11 @@ const parts = {
     await p.go("/", { look: false });
     if (p.tab.url().includes("/login")) await signIn(p, state);
     state.before = await everything(p);
+    // The addresses that people have in their bookmarks and their mails.
+    const kinds = new Map(), all = [];
+    for (const at of (await offered(p)).known) { if (/[?&]cursor=/.test(at)) continue; const kind = at.replace(/[a-z2-7]{26}/g, "ID").replace(/CVE-\d+-\d+/g, "CVE"), n = kinds.get(kind) || 0; if (n < 2) { kinds.set(kind, n + 1); all.push(at); } }
+    state.before.addresses = all;
+    ok(all.length > 100, "it has its addresses", all.length);
     ok(state.before.machines.length > 0 && state.before.counts.open > 0, "the older console has machines and findings", state.before.counts);
     fs.writeFileSync(lab.file("before.json"), JSON.stringify(state.before, null, 1));
     delete state.before;
@@ -71,7 +77,7 @@ const parts = {
     const begin = Date.now();
     await lab.start();
     const log = lab.log();
-    ok(/migrat|schema/i.test(log), "the log says that the database was changed", log.split("\n").filter((l) => !/msg=request/.test(l)).slice(-12));
+    ok(/the database was brought to this version/.test(log), "the log says that the database was changed", log.split("\n").filter((l) => !/msg=request/.test(l)).slice(-12));
     ok(!/level=ERROR/.test(log), "and has no error", log.split("\n").filter((l) => /level=ERROR/.test(l)).slice(0, 5));
     console.log(`  ready after ${((Date.now() - begin) / 1000).toFixed(1)} s`);
   },
@@ -84,7 +90,10 @@ const parts = {
     await p.view("upgraded-start");
     const now = await everything(p);
     fs.writeFileSync(lab.file("after.json"), JSON.stringify(now, null, 1));
-    for (const name of Object.keys(before)) { const d = differences(before[name], now[name], name); ok(!d.length, `the same as before: ${name}`, [d.length, ...d.slice(0, 8)]); }
+    const lost = [];
+    for (const at of before.addresses) { const a = await p.file(at); if (a.status !== 200) lost.push(`${a.status} ${at}`); }
+    ok(!lost.length, `the ${before.addresses.length} addresses of before still open`, [lost.length, ...lost.slice(0, 10)]);
+    for (const name of Object.keys(now)) { const d = differences(before[name], now[name], name); ok(!d.length, `the same as before: ${name}`, [d.length, ...d.slice(0, 8)]); }
     // What the older version could not know is not made up.
     const exposed = now.findings[0];
     await p.go("/findings/" + exposed.id); await p.view("upgraded-finding");
@@ -92,17 +101,18 @@ const parts = {
     await p.go("/machines/" + exposed.machine.id); await p.view("upgraded-machine");
     await p.go(`/cve/${exposed.detection_id}`); await p.view("upgraded-cve");
     await p.go(`/machines/${exposed.machine.id}/why?cve=${exposed.detection_id}`); await p.view("upgraded-why");
-    await p.go(`/machines/${exposed.machine.id}/log`); await p.view("upgraded-log");
+    await p.go("/machines/" + exposed.machine.id, { look: false });
+    await p.click("main .tabs a:has-text('Log')"); await p.view("upgraded-log");
+    ok(/has left no log/.test(await p.text()), "the page of its log says that there is none", (await p.text()).slice(0, 700));
     await p.go("/activity"); await p.view("upgraded-activity");
     for (const view of ["management", "programme", "security", "work", "audit"]) { await p.go("/?view=" + view); await p.view("upgraded-start-" + view); }
-    for (const at of ["/scans/" + now.scans[0].id, "/exceptions", "/reports", "/schedules", "/tasks", "/logs", "/detections", "/attacks", "/findings/closed", "/fixes"]) { await p.go(at); await p.view("upgraded" + at.replace(/[a-z2-7]{26}/, "one").replace(/\W+/g, "-")); }
+    for (const at of ["/scans/" + now.scans[0].id, "/exceptions", "/reports", "/schedules", "/tasks", "/logs", "/detections", "/settings/attacks", "/findings/closed", "/fixes"]) { await p.go(at); await p.view("upgraded" + at.replace(/[a-z2-7]{26}/, "one").replace(/\W+/g, "-")); }
     for (const e of now.exceptions) await p.go("/exceptions/" + e.id);
     for (const r of now.reports) await p.go("/reports/" + r.id);
   },
 
   /* The four roles of the older version, with every link that they are offered. */
   async everybody({ person, state, ok }) {
-    const { offered } = require("./steps_office.js").help;
     for (const [name, role] of PEOPLE) {
       const p = await signedIn(person, state, name), { n, wrong } = await offered(p);
       ok(!wrong.length && n > 40, `the ${role} is offered ${n} addresses, and all of them open`, wrong.slice(0, 12));
@@ -123,17 +133,18 @@ const parts = {
     ok(now.open === before.counts.open && now.exposed === before.findings.length, "the same content finds the same", [now, before.counts, before.findings.length]);
     const m = before.findings[0];
     await p.go(`/machines/${m.machine.id}/why?cve=${m.detection_id}`); await p.view("upgraded-why-scanned");
-    ok(/has it/i.test(await p.text("h1")), "now the page knows why", await p.text("h1"));
-    await p.go(`/scans/${id}/machines/${m.machine.id}/log`).catch(() => {}); await p.view("upgraded-log-scanned");
+    ok(/\nHas it\n/.test(await p.text()) && await p.tab.locator("main .log.plain li").count() > 0, "now the page knows why", (await p.text()).slice(0, 900));
+    await p.go("/machines/" + m.machine.id, { look: false });
+    await p.click("main .tabs a:has-text('Log')"); await p.view("upgraded-log-scanned");
   },
 
   /* Newer content, with the lists about attacks that the older version did not have. */
   async lists({ lab, person, state, ok }) {
     const p = await signedIn(person, state, "j.hale");
-    lab.content(3, true);
+    for (const n of [1, 2, 3]) lab.content(n, "release-new"); // other bundles begin a release of their own, and the number has to grow
     await p.go("/settings/content"); await p.press("Get new content now");
-    await until("the new content", 180, async () => { await p.go("/attacks", { look: false }); return /CISA/.test(await p.text()) && !/\bnot read\b|no list/i.test(await p.text()); });
-    await p.go("/attacks"); await p.view("upgraded-attacks-read");
+    await until("the new content", 180, async () => { await p.go("/settings/content", { look: false }); return /\n3\n/.test(await p.text("main")); });
+    await p.go("/settings/attacks"); await p.view("upgraded-attacks-read");
     await p.go("/scans/new"); await p.press("Start the scan");
     const id = last(p.tab.url());
     await until("the end of the scan", 400, async () => { await p.go("/scans/" + id, { look: false }); return !await p.tab.locator("main button:has-text('Cancel the scan')").count(); });

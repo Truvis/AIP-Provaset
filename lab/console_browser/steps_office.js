@@ -31,7 +31,7 @@ async function offered(p) {
       if (have < 2 && kinds.size < 700) { kinds.set(kind, have + 1); queue.push([to, at]); }
     }
   }
-  return { n, wrong };
+  return { n, wrong, known: [...known] };
 }
 
 const steps = {

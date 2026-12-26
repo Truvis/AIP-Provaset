@@ -70,7 +70,7 @@ const steps = {
     ok((await p.text()).includes("The first admin is made, and you are signed in."), "the first admin is signed in", (await p.text()).slice(0, 200));
     await p.view("overview-none");
     state.passwords = { "m.okafor": PASSWORD["m.okafor"] };
-    await p.go("/setup", { look: false });
+    await p.go("/setup", { look: false, gone: true });
     ok(p.answer.status() === 404, "the first page is gone for good", p.answer.status());
     for (const at of ["/findings", "/fixes", "/machines", "/access", "/scans", "/schedules", "/reports", "/detections", "/exceptions", "/credentials", "/settings/users", "/settings/tokens", "/settings/notifications", "/settings/content", "/settings/due-dates", "/settings/audit", "/discovery", "/review", "/host-keys", "/search?q=nginx", "/account", "/account/appearance", "/tasks", "/tasks/new", "/for-me", "/activity", "/logs", "/own-reports", "/cve?q=CVE-2024-6387", "/reports/builder", "/reports/basket", "/detections/quality", "/settings", "/settings/teams", "/settings/walls", "/settings/appearance", "/settings/attacks", "/settings/about", "/settings/log", "/?view=management", "/?view=security", "/?view=work", "/?view=audit", "/stop"]) {
       await p.go(at);
