@@ -59,6 +59,9 @@ _ALL = r"(?:all )?(?:server )?(?:versions? )?"
 _UP_TO = re.compile(rf"{_ALL}(?:(?:prior to and including|up to and including|through|<=) ?v?({_NUMBER})|v?({_NUMBER})(?: (?:HF|Hotfix) ?[0-9]| \(.{{0,20}}\))? and (?:earlier|below|prior|older|lower|previous)(?: versions)?)", re.IGNORECASE)
 _BELOW = re.compile(rf"{_ALL}(?:prior to|before|below|earlier than|<) ?v?({_NUMBER})", re.IGNORECASE)
 _LINE = re.compile(rf"([0-9]{{1,4}}(?:\.[0-9]{{1,4}})?)\.x(?: prior to ({_NUMBER}))?", re.IGNORECASE)
+# "in Google Chrome on Android prior to 134.0.1": the sentence names every system that has the flaw, and Windows is none of them.
+_SYSTEM = r"(?:Android|iOS|iPadOS|Mac|macOS|Mac OS X|OS X|Linux|ChromeOS|Chrome OS|Fuchsia|LaCrOS)"
+_ELSEWHERE = re.compile(rf"\bon {_SYSTEM}(?:(?:, and |, | and ){_SYSTEM})*,? prior to", re.IGNORECASE)
 _BETWEEN = re.compile(rf">= ?({_NUMBER}), ?< ?({_NUMBER})")
 _LIST = re.compile(rf"(?:[A-Za-z]+ )?({_NUMBER}(?:, {_NUMBER})+)")
 
@@ -188,7 +191,7 @@ class Reader:
                     self.notes.add("a record of somebody else than the maker", f"CVE-{record.id}: {program.id}, {record.cna}")
                     continue
                 systems = [str(s).lower() for s in entry.get("platforms") or [] if isinstance(s, str)]
-                if systems and not any("windows" in s or "x64" in s or "x86" in s or "32 bit" in s or "64 bit" in s or "n/a" in s or "all" in s for s in systems):
+                if _ELSEWHERE.search(record.words) or systems and not any("windows" in s or "x64" in s or "x86" in s or "32 bit" in s or "64 bit" in s or "n/a" in s or "all" in s for s in systems):
                     self.notes.add(OTHER_SYSTEM, f"CVE-{record.id}: {program.id}")
                     continue
                 met.add(program.id)

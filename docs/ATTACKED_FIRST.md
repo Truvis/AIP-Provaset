@@ -53,7 +53,7 @@ Beside them **106** wait without a date (14 with ransomware): SAP and Oracle bus
 
 | # | What | Why now |
 | --- | --- | --- |
-| 1 | **Run the two Windows tests W1 and W5** (`docs/WINDOWS_TESTING.md`, a guide for clicking along) | 446 flaws wait behind them, 154 with ransomware. No other single thing comes near |
+| 1 | **Run the Windows tests W1 and W5, and W6 on the same server** (`docs/WINDOWS_TESTING.md`, a guide for clicking along) | 446 flaws wait behind them, 154 with ransomware. No other single thing comes near. W6 takes an hour and shows whether the programs are found: 44 more flaws count only after it |
 | 2 | Look at three Windows numbers and confirm them, 15 minutes with an agent beside you | One of them, CVE-2026-105519 in the web server of Windows, is attacked this month. Our own safety rule holds it back until a person has looked |
 | 3 | Decide: may Provaset keep a password for a few gateways that offer nothing else (Ivanti, QNAP and similar)? Rules in `docs/PLATFORMS.md` 3.1 | 46 flaws, 24 with ransomware. Recommendation: yes, only for these, one password per device **Decided by the product owner on 2026-12-25: yes,** only for gateways that offer no key, certificate or token, with a password of its own for each device |
 | 4 | Decide: may Provaset report "this device is retired and its model is attacked" without a flaw number? | 86 flaws, mostly of home routers and cameras. Recommendation: yes. It is the only true sentence there **Decided by the product owner on 2026-12-25: yes.** It is counted apart and never as a found flaw |
@@ -319,7 +319,7 @@ python -m provaforge.attacked --content DIR [--kev FILE] [--rows DIR]... [--plan
 | `never` | In the hand list, with a reason |
 | `open` | Nothing |
 
-The ways in are a table in the code, one line per ecosystem and platform, with the Go test that proves it. A test looks whether each of these tests exists. Today: `deb`, `rpm`, `apk`, and `windows` from a recorded file. The key `day` of a row about Windows counts too: a machine without an update since that day has the flaw. A row for FortiOS does not become `found` by being loaded. A list of programs counts only for the flaws whose product it names.
+The ways in are a table in the code, one line per ecosystem and platform, with the Go test that proves it. A test looks whether each of these tests exists. Today: `deb`, `rpm`, `apk`, `windows` from a recorded file, and from the same file the programs whose place their maker or a public installer manifest describes. The recorder looks for more programs, and those do not count before test W6 has seen them. One flaw counts by a setting: CVE-2013-3900, which no update repairs. The key `day` of a row about Windows counts too: a machine without an update since that day has the flaw. A row for FortiOS does not become `found` by being loaded. A list of programs counts only for the flaws whose product it names.
 
 ### 6.3 The hand list, `content/attacked.yaml`
 

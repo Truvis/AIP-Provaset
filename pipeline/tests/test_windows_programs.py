@@ -104,6 +104,16 @@ def test_other_systems_and_other_writers() -> None:
     assert not reader.said["example"]
 
 
+@pytest.mark.parametrize("words, here", [
+    ("Bad thing in Google Chrome on Android prior to 134.0.1 allowed", False), ("Bad thing in Google Chrome on Mac, Linux and ChromeOS prior to 134.0.1 allowed", False),
+    ("Bad thing in Google Chrome on Windows prior to 134.0.1 allowed", True), ("Bad thing in Google Chrome on Android and Windows prior to 134.0.1 allowed", True), ("Bad thing in Google Chrome prior to 134.0.1 allowed", True),
+])  # fmt: skip
+def test_chrome_on_another_system(words: str, here: bool) -> None:
+    reader = programs.Reader()
+    reader.take(Record("2099-0001", "chrome", "2099-01", [entry(affected("134.0.1", lessThan="134.0.1"), product="Chrome")], words))
+    assert ("2099-0001" in reader.said["google-chrome"]) == here
+
+
 def test_the_name_for_customers_is_not_the_number_of_the_program() -> None:
     table = (programs.Program("example", "Example", scheme="early2", products=("example",), years=2008),)
     line = read(Record("2099-0001", "maker", "2099-01", [entry(affected("2023.0.0 (15.0.0)", lessThan="2023.0.6 (15.0.6)"), affected("2022.1.0", lessThan="2022.1.9"))]), table=table)

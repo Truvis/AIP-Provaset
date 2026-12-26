@@ -68,11 +68,13 @@ Marks: **M** a page or a file of the maker says so. **W** the public manifest in
 
 ## 4. Which version is repaired
 
-`python -m provaforge.cvelist programs` makes one file for 45 programs from the records of the CVE List. The head of `cvelist/programs.py` says how each form of a record is read. 76 statements are typed by hand, each with its address, because the record has no version, the wrong one, or calls too much good. **No person has confirmed them.** The traps are tests in `pipeline/tests/test_windows_programs.py`.
+`python -m provaforge.cvelist programs` makes one file for 50 programs from the records of the CVE List. The head of `cvelist/programs.py` says how each form of a record is read. 76 statements are typed by hand, each with its address, because the record has no version, the wrong one, or calls too much good. **No person has confirmed them.** The traps are tests in `pipeline/tests/test_windows_programs.py`.
 
 - Bounds that somebody else than the maker wrote ("WinRAR before 6.23") count as repaired versions. That is weaker than the rule for devices (PLATFORMS 4.2, rule 1). It changes nothing today, because nothing about a program is called "not affected". Before a name goes into `Proven.Programs`, look at the records of that program.
 - Eight of eleven attacked flaws of Apex One, and the three of Qlik Sense, have no version that a program can read. They are "unknown".
-- 7,445 of the 8,444 flaws are about Chrome. It updates itself, and this says when it did not.
+- 6,227 of the 11,034 statements are about Chrome and 3,803 about the five lines of Acrobat. Chrome updates itself, and this says when it did not. 1,218 flaws that the sentence of Google gives to Android, iOS, Mac or Linux alone are left out.
+- Versions of two lines of Acrobat are never compared. The last number tells them apart: from 30000 on it is a line with a year.
+- The full comparison of the scanner with the reference: 1,512 questions about the file, 1.1 million answers, all equal. `internal/makers/testdata/judge-windows-programs.json` has a part of them for every run of the tests.
 
 ## 5. A mistake that was found on the way
 
