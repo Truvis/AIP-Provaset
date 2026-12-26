@@ -504,7 +504,7 @@ func (c *collector) containerProcesses(ctx context.Context, pids []string) map[s
 	}
 	for i := 0; i < len(files); i += bulkSize {
 		some := files[i:min(len(files), i+bulkSize)]
-		got := c.readProcs(ctx, some, 16<<10)
+		got := c.readProcs(ctx, some, shortProcFile) // procFile reads one that is longer once more
 		for _, f := range some {
 			d.procFiles[strings.TrimPrefix(path.Dir(f), "/proc/")+"/"+path.Base(f)] = got[f]
 		}

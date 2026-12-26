@@ -48,8 +48,8 @@ func Advisories(ctx context.Context, t Transport, facts *model.Facts) error {
 	}
 	c := &collector{t: t, live: t.Live(), facts: facts}
 	fact, err := c.advisories(ctx)
-	if ctx.Err() != nil {
-		return ctx.Err()
+	if err := c.lost(ctx); err != nil {
+		return fmt.Errorf("collecting facts: %w", err)
 	}
 	if err != nil {
 		c.unknown(model.UnknownAdvisories, why(err))

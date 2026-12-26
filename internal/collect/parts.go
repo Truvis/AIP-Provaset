@@ -50,8 +50,10 @@ func Parts(ctx context.Context, t Transport, facts *model.Facts, kinds func(mode
 			continue
 		}
 		found, unknown, err := r.Read(ctx, t, facts, func(name string) bool { return want(r.Kind, name) })
-		if ctx.Err() != nil {
-			return ctx.Err()
+		// A machine that is cut off, or that answers nothing any more, has not told
+		// everything. That is no list of programs with a gap (lost.go).
+		if err := (&collector{t: t}).lost(ctx); err != nil {
+			return fmt.Errorf("collecting facts: %w", err)
 		}
 		if facts.Parts == nil {
 			facts.Parts = []model.Part{}
