@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"provaset/internal/model"
+	"provaset/internal/origin"
 )
 
 // Texts of Finding.Review. They never say "reviewed": nobody has read the
@@ -259,6 +260,8 @@ func (h *hit) affected() model.AffectedPackage {
 	}
 	if h.g.kind == groupSubscription {
 		a.Subscription = h.file.File.subscription
+		lower, err := less(h.file.File.ecosystem.Scheme(), h.bin.version, h.g.fixed)
+		a.InstalledIsHigher = err == nil && !lower
 	}
 	return a
 }
@@ -296,8 +299,9 @@ func (d *Data) Mark(f *model.Finding, id string) {
 	}
 }
 
-// PlatformFinding returns the finding for a release that gets no security
-// fixes any more, or nil.
+// PlatformFinding returns the finding for a release that gets no security fixes for
+// everybody any more, or nil. Several distributions go on with fixes for customers. The
+// table does not know them, but for Ubuntu Pro, whose builds carry a mark.
 func (d *Data) PlatformFinding(facts *model.Facts, now time.Time) *model.Finding {
 	p, ok := d.Support(facts.OS)
 	if !ok || !Ended(p, now) {
@@ -305,7 +309,7 @@ func (d *Data) PlatformFinding(facts *model.Facts, now time.Time) *model.Finding
 	}
 	f := &model.Finding{
 		ID: model.PlatformEOLID, Kind: model.FindingPlatform,
-		Title:   platform(facts.OS) + " has had no security fixes since " + p.EndOfSupport,
+		Title:   platform(facts.OS) + " has had no security fixes for everybody since " + p.EndOfSupport,
 		Verdict: model.VerdictExposed, Basis: model.BasisPlatformEOL, Confidence: model.ConfidenceLocal,
 		Severity: model.Severity{Label: model.LevelHigh}, Priority: model.LevelHigh, Tier: model.TierT2,
 		Review: "support dates from the signed content",
@@ -313,11 +317,30 @@ func (d *Data) PlatformFinding(facts *model.Facts, now time.Time) *model.Finding
 			{Path: "os.id", Value: facts.OS.ID}, {Path: "os.version_id", Value: facts.OS.VersionID},
 		},
 		Notes: []string{
-			"No fixes are published for this release any more. Flaws found after " + p.EndOfSupport +
-				" stay open and are often not in the feeds, so the CVE results of this target are incomplete.",
+			"The public support of this release has ended. Flaws found after " + p.EndOfSupport +
+				" get no fix for everybody and are often not in the feeds, so the CVE results of this target are incomplete.",
 		},
 		References: []model.Reference{{URL: p.URL, Kind: model.RefVendor}},
 		Origin:     &model.RowOrigin{Row: &model.Row{Distro: p.Distro, Release: p.Release}},
+	}
+	if facts.OS.ID == "ubuntu" {
+		f.Notes = append(f.Notes, "Subscribers of Ubuntu Pro still get fixes for it.")
+		var paid []string
+		for name, fact := range facts.Pkg {
+			if origin.ForSubscribers(fact.Version) {
+				paid = append(paid, name)
+			}
+		}
+		if len(paid) > 0 {
+			name := slices.Min(paid)
+			packages := "1 installed package is"
+			if len(paid) > 1 {
+				packages = fmt.Sprintf("%d installed packages are", len(paid))
+			}
+			f.Notes = append(f.Notes, packages+" from the archive for subscribers, for example "+name+" "+facts.Pkg[name].Version+
+				". So this machine has had such fixes. Is it still attached to Ubuntu Pro, and up to date? The version data does not have the fixes of this release")
+			f.Evidence = append(f.Evidence, model.FactValue{Path: "pkg." + name + ".version", Value: facts.Pkg[name].Version})
+		}
 	}
 	f.Normalize()
 	return f

@@ -334,6 +334,23 @@ func TestAnotherDetectionAnswers(t *testing.T) {
 	v.get("/detections/CVE-2022-41741").has(t, 200, "Also called CVE-2022-41742", "Your machines")
 }
 
+// Ubuntu has versions for everybody that are above the fix for subscribers and do not
+// have it. "Installed 1.2, fixed in 1+esm2" alone would read like a mistake.
+func TestChainOfAFixForSubscribers(t *testing.T) {
+	r := &model.Finding{Verdict: model.VerdictExposed, FixedVersion: "5:6.0.16-1ubuntu1+esm2",
+		Affected:   []model.AffectedPackage{{Source: "redis", Package: "redis-server", InstalledVersion: "5:6.0.16-1ubuntu1.2", FixedVersion: "5:6.0.16-1ubuntu1+esm2", Subscription: "Ubuntu Pro", InstalledIsHigher: true}},
+		MatchedRow: &model.Row{Distro: "ubuntu", Release: "22.04", Package: "redis", Fixed: "5:6.0.16-1ubuntu1+esm2"}}
+	fix := core.Fix{Kind: core.FixSubscription, Ecosystem: model.EcosystemDeb, Distro: "ubuntu", Release: "22.04", Package: "redis"}
+	c := newChain(chainInput{detail: core.FindingDetail{Finding: core.Finding{Verdict: model.VerdictExposed, Origin: core.OriginFeed, Fix: fix, FixedVersion: r.FixedVersion}, Result: r}})[0]
+	if c.State != "Without the fix." || c.Text != "The fix is only in Ubuntu Pro." || !strings.Contains(c.Says, "does not have this fix, also when its number is higher") || c.Pair == nil || c.Pair.Second != "Fixed for subscribers in" {
+		t.Errorf("%+v %+v", c, c.Pair)
+	}
+	fix.Distro = "example"
+	if w := core.WordsOfPaid(fix); strings.Contains(w.Where+w.Number+w.Do, "Ubuntu") {
+		t.Errorf("another vendor: %+v", w)
+	}
+}
+
 // The page says why a version cannot be judged, in the words of the scanner.
 func TestWhyAVersionIsUnknown(t *testing.T) {
 	f := core.FindingDetail{Finding: core.Finding{Verdict: model.VerdictVersionUnknown}, Result: &model.Finding{Verdict: model.VerdictVersionUnknown,

@@ -281,7 +281,7 @@ func (t *tx) machineConds(f core.MachineFilter) (conds, error) {
 // when a scan has found none.
 const (
 	containersRun      = "CASE WHEN m.containers_json = '' THEN 0 ELSE json_extract(m.containers_json, '$.count') > 0 END"
-	containersNotKnown = "CASE WHEN m.containers_json = '' THEN 0 ELSE json_extract(m.containers_json, '$.count') = 0 END"
+	containersNotKnown = "CASE WHEN m.containers_json = '' THEN 0 ELSE json_extract(m.containers_json, '$.count') = 0 AND coalesce(json_extract(m.containers_json, '$.unknown'), '') != '' END"
 )
 
 // trouble is core.TroubleOf in SQL. TestTroubleInTheStore compares the two. The
@@ -617,7 +617,7 @@ func (t *tx) MarkScanned(ctx context.Context, machineID string, mark core.ScanMa
 		if len(mark.OldPrograms) > 0 {
 			old = asJSON{mark.OldPrograms}
 		}
-		if mark.Containers.Open() {
+		if mark.Containers != nil {
 			containers = asJSON{mark.Containers}
 		}
 		err = t.change(ctx, "machine", "UPDATE machines SET last_scan_at = ?1, last_good_scan_at = ?1, last_error = '', os = ?2, version_state = ?4, end_of_support = ?5, version_json = ?6, last_good_scan = ?7, old_programs_json = ?8, containers_json = ?9 WHERE id = ?3 AND removed_at = 0",
@@ -729,7 +729,7 @@ func (t *tx) MachineMarks(ctx context.Context) ([]core.MachineMark, error) {
 	open := core.FindingFilter{States: []core.FindingState{core.FindingOpen}}
 	out, err := all(ctx, t, func(row scanner) (m core.MachineMark, err error) {
 		return m, row.Scan(&m.Machine.ID, &m.Machine.Name, &m.Owner, fromJSON{&m.Tags}, &m.Checked, at{&m.LastGoodScanAt}, &m.Versions, &m.Uncovered)
-	}, `SELECT m.id, m.name, m.owner, (SELECT json_group_array(tag) FROM (SELECT tag FROM machine_tags WHERE machine = m.seq ORDER BY tag)), `+t.trouble()+` = '', m.last_good_scan_at, m.version_state, m.version_state NOT IN ('', 'full') OR m.end_of_support != '' OR m.containers_json != ''
+	}, `SELECT m.id, m.name, m.owner, (SELECT json_group_array(tag) FROM (SELECT tag FROM machine_tags WHERE machine = m.seq ORDER BY tag)), `+t.trouble()+` = '', m.last_good_scan_at, m.version_state, m.version_state NOT IN ('', 'full') OR m.end_of_support != '' OR `+containersRun+` OR `+containersNotKnown+`
 		FROM machines m WHERE m.enabled = 1 AND m.removed_at = 0 ORDER BY m.name, m.id`)
 	if err != nil || len(out) == 0 {
 		return out, err

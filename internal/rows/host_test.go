@@ -607,6 +607,15 @@ func TestPlatformFinding(t *testing.T) {
 			t.Errorf("finding %+v", f)
 		}
 	}
+	pro := New(nil, &model.Index{Platforms: []model.PlatformSupport{{Distro: "ubuntu", Release: "20.04", EndOfSupport: "2025-05-31", URL: "https://a.example/"}}})
+	without := pro.PlatformFinding(hostFacts("ubuntu", "20.04", map[string]model.PkgFact{"openssl": pkg("1.1.1f-1ubuntu2.24", "openssl", "")}), at("2026-12-26T00:00:00Z"))
+	with := pro.PlatformFinding(hostFacts("ubuntu", "20.04", map[string]model.PkgFact{"openssl": pkg("1.1.1f-1ubuntu2.24+esm9", "openssl", ""), "sudo": pkg("1.8.31-1ubuntu1.5+esm1", "sudo", "")}), at("2026-12-26T00:00:00Z"))
+	if without == nil || !strings.Contains(strings.Join(without.Notes, "\n"), "Subscribers of Ubuntu Pro still get fixes for it.") || strings.Contains(strings.Join(without.Notes, "\n"), "attached") {
+		t.Errorf("without a subscription: %+v", without)
+	}
+	if with == nil || !strings.Contains(strings.Join(with.Notes, "\n"), "2 installed packages are from the archive for subscribers, for example openssl 1.1.1f-1ubuntu2.24+esm9. So this machine has had such fixes. Is it still attached") {
+		t.Errorf("with a subscription: %+v", with)
+	}
 	if d.PlatformFinding(&model.Facts{}, at("2030-01-01T00:00:00Z")) != nil {
 		t.Error("a finding for an unknown distribution")
 	}

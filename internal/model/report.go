@@ -132,6 +132,11 @@ type AffectedPackage struct {
 	// Subscription names the paid service that publishes the fixed version.
 	// Empty when everybody gets it.
 	Subscription string `json:"subscription,omitempty"`
+	// InstalledIsHigher is true when the installed version sorts above
+	// FixedVersion and does not have the fix all the same: that one is for
+	// subscribers, and the installed one came out for everybody. Whoever compares
+	// the two versions would take the finding for a mistake.
+	InstalledIsHigher bool `json:"installed_is_higher,omitempty"`
 }
 
 // Exploited is an entry of the CISA catalogue of known exploited

@@ -52,7 +52,7 @@ func TestContainersOnAMachine(t *testing.T) {
 		{"twelve, and the flaw is fixed", docker, finds(), docker, core.MachineUncovered},
 		{"a failed scan", unknown, fails("ssh: connection refused"), docker, core.MachineNotChecked},
 		{"not known", unknown, finds(), unknown, core.MachineUncovered},
-		{"looked, and none", &model.Containers{}, finds(), nil, core.MachineNothing},
+		{"looked, and none", &model.Containers{}, finds(), &model.Containers{Engines: []model.ContainerEngine{}}, core.MachineNothing},
 	} {
 		b.wait(time.Hour)
 		b.host(with, also(step.c, step.host))
@@ -78,7 +78,7 @@ func TestContainersOnAMachine(t *testing.T) {
 		running, notKnown := []string(nil), []string(nil)
 		if step.want != nil && step.want.Count > 0 {
 			running = []string{"with"}
-		} else if step.want != nil {
+		} else if step.want.Open() {
 			notKnown = []string{"with"}
 		}
 		health := ask(b, func(r core.Reader) (core.MachineHealth, error) { return r.MachineHealth(bg) })

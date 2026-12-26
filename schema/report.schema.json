@@ -211,7 +211,8 @@
         "package": {"description": "The installed binary package with the lowest version.", "type": "string", "minLength": 1, "maxLength": 256},
         "installed_version": {"type": "string", "minLength": 1, "maxLength": 256},
         "fixed_version": {"description": "Absent when no fixed version exists.", "type": "string", "minLength": 1, "maxLength": 256},
-        "subscription": {"description": "The paid service that publishes the fixed version. Absent when everybody gets it.", "type": "string", "maxLength": 64}
+        "subscription": {"description": "The paid service that publishes the fixed version. Absent when everybody gets it.", "type": "string", "maxLength": 64},
+        "installed_is_higher": {"description": "The installed version sorts above fixed_version and does not have the fix all the same: the fixed version is for subscribers, and the installed one came out for everybody.", "type": "boolean"}
       }
     },
     "row_data": {

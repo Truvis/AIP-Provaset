@@ -41,6 +41,12 @@ const (
 	FixUnread FixKind = "unread"
 	// FixDisputed: the detection and the feed name different fixed versions.
 	FixDisputed FixKind = "disputed"
+	// FixNewer: the vendor names a fix for subscribers of an older version of the
+	// software, and says nothing about the newer one that everybody gets.
+	FixNewer FixKind = "newer_version"
+	// FixLivePatch: a live patch with the fix is installed for the kernel that runs,
+	// and whether it is loaded is not known.
+	FixLivePatch FixKind = "live_patch"
 	// FixUnknown: nobody can say yet. That is so for banners of web servers,
 	// for platforms without rows, and for flaws about which a feed has no
 	// answer. Only the last kind names a package.
@@ -49,7 +55,7 @@ const (
 
 // FixKinds returns every kind in the order a page lists them.
 func FixKinds() []FixKind {
-	return []FixKind{FixUpdate, FixSetting, FixSubscription, FixRestart, FixStop, FixRelease, FixNone, FixBuild, FixUnread, FixDisputed, FixUnknown}
+	return []FixKind{FixUpdate, FixSetting, FixSubscription, FixRestart, FixStop, FixRelease, FixNone, FixBuild, FixNewer, FixLivePatch, FixUnread, FixDisputed, FixUnknown}
 }
 
 // Fix names what ends a finding: a package of a distribution release. Findings
@@ -67,6 +73,31 @@ type Fix struct {
 // Kernel reports whether the update is one of the kernel, which counts only
 // after a restart.
 func (f Fix) Kernel() bool { return kernels.IsSource(f.Ecosystem, f.Package) }
+
+// Service is the name of the paid service that a distribution publishes fixes in
+// which not everybody gets, "" when it is not known.
+func (f Fix) Service() string {
+	if f.Distro == "ubuntu" {
+		return "Ubuntu Pro"
+	}
+	return ""
+}
+
+// PaidWords are the texts about a fix that only subscribers get: the state of what
+// is installed, where the fix is, what the number of the version says, and the ways
+// out.
+type PaidWords struct{ State, Where, Number, Do string }
+
+// WordsOfPaid returns them for a finding of the kind FixSubscription.
+func WordsOfPaid(f Fix) PaidWords {
+	if f.Service() == "" {
+		return PaidWords{"Without the fix.", "The vendor has the fix for customers with a subscription only.", "Builds for customers have version numbers of their own, so the installed one can be higher without the fix.",
+			"Ask the vendor for a subscription, move to a release that has the fix, remove the package, or accept the risk with a reason and an end date."}
+	}
+	return PaidWords{"Without the fix.", "The fix is only in " + f.Service() + ".",
+		"Ubuntu keeps an archive for everybody and one for subscribers, each with version numbers of its own. The installed build came out for everybody and does not have this fix, also when its number is higher.",
+		"Attach this machine to " + f.Service() + " and update it, move to a release whose archive for everybody has the fix, remove or replace the package, or accept the risk with a reason and an end date."}
+}
 
 // FixOf reads the Fix from a scanner result: the first value of EndOf.
 func FixOf(f *model.Finding, setting bool) Fix {
@@ -155,6 +186,10 @@ func kindOfNote(note string) FixKind {
 		return FixUnread
 	case strings.HasPrefix(note, "the detection says that ") && strings.Contains(note, "One of the two is outdated"):
 		return FixDisputed
+	case strings.Contains(note, " does not carry the mark of Ubuntu Pro, and the fixed version of "):
+		return FixNewer
+	case strings.HasPrefix(note, "a live patch with the fix is installed "):
+		return FixLivePatch
 	}
 	return FixBuild
 }
@@ -186,6 +221,11 @@ func WordsOfUnknown(f Fix) UnknownWords {
 		return UnknownWords{"Not decided.", "The detection and the feed name different fixed versions.", "Two sources disagree about the fixed version.", "Install the newest version that the vendor has. New detection content settles it."}
 	case f.Kind == FixBuild:
 		return UnknownWords{"Cannot be compared.", "The installed build is another one than the vendor data is for.", "Another build is installed than the vendor data is for.", "Ask who built it whether it has the fix, or install the package of this release."}
+	case f.Kind == FixNewer:
+		return UnknownWords{"Not in the data yet.", "The vendor names a fix of an older version only.", "This version is newer than what the vendor data is about.",
+			"The vendor names a fix for subscribers of an older version. The installed one is newer and comes from the archive for everybody. Newer version data can settle it. There is nothing to install because of this finding."}
+	case f.Kind == FixLivePatch:
+		return UnknownWords{"Patched while it runs, perhaps.", "A live patch with the fix is installed.", "Look whether the live patch is loaded.", "On the machine, \"kpatch list\" says which patches are loaded. The next kernel with the fix and a restart end this finding for good."}
 	case f.Kind == FixUnknown && f.Package != "":
 		return UnknownWords{"Not decided.", "The vendor names the flaw and has no answer yet.", "The vendor has not decided yet.", "Ask the vendor, or accept the risk with a reason and an end date."}
 	}
@@ -319,6 +359,11 @@ const (
 	UnfixedUnread WhyUnfixed = "unread"
 	// UnfixedDisputed: two sources name different fixed versions.
 	UnfixedDisputed WhyUnfixed = "disputed"
+	// UnfixedNewer: the installed version is newer than what the vendor names a fix
+	// for.
+	UnfixedNewer WhyUnfixed = "newer_version"
+	// UnfixedLivePatch: a live patch is installed, and perhaps not loaded.
+	UnfixedLivePatch WhyUnfixed = "live_patch"
 	// UnfixedUndecided: the vendor names the flaw and has no answer yet.
 	UnfixedUndecided WhyUnfixed = "undecided"
 	// UnfixedRelease: the release gets no fixes any more.
@@ -360,6 +405,10 @@ func WhyUnfixedOf(f Finding) (why WhyUnfixed, ok bool) {
 		return UnfixedUnread, true
 	case f.Fix.Kind == FixDisputed:
 		return UnfixedDisputed, true
+	case f.Fix.Kind == FixNewer:
+		return UnfixedNewer, true
+	case f.Fix.Kind == FixLivePatch:
+		return UnfixedLivePatch, true
 	case f.Fix.Package != "": // only a feed that has no answer names one
 		return UnfixedUndecided, true
 	}
@@ -375,9 +424,16 @@ func WhyNoVersion(f Finding) string {
 	case UnfixedNoFix, UnfixedSetting:
 		return "No fix yet"
 	case UnfixedSubscription:
+		if s := f.Fix.Service(); s != "" {
+			return "Only in " + s
+		}
 		return "Needs a subscription"
+	case UnfixedNewer:
+		return "Not in the data yet"
+	case UnfixedLivePatch:
+		return "Live patch installed"
 	case UnfixedRelease:
-		return "No fixes any more"
+		return "Public support ended"
 	case UnfixedBuild:
 		return "Cannot be compared"
 	case UnfixedRestart:

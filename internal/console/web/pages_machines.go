@@ -697,7 +697,7 @@ func machineTokens(q machineQuery, keys []core.Credential) []Token {
 		add("Containers", word(containerWords, string(f.Containers)), "containers")
 	}
 	if f.Unsupported != nil {
-		add("Release", map[bool]string{true: "Gets no security fixes any more", false: "Gets security fixes"}[*f.Unsupported], "unsupported")
+		add("Release", map[bool]string{true: "Gets no security fixes for everybody any more", false: "Gets security fixes"}[*f.Unsupported], "unsupported")
 	}
 	if f.WaitsForRestart {
 		add("Update", "Waits for a restart", "restart")

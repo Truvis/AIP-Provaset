@@ -686,7 +686,7 @@ func TestMachinesWithVersionGaps(t *testing.T) {
 		}
 		return nil
 	})
-	const tail = "The version data does not cover 5 checked machines in full: for 2 there is none, the packages of 1 could not be read, 2 get no security fixes any more. Flaws can be missing there. " +
+	const tail = "The version data does not cover 5 checked machines in full: for 2 there is none, the packages of 1 could not be read, 2 get no security fixes for everybody any more. Flaws can be missing there. " +
 		"Containers run, or may run, on 2 checked machines. The scans did not look into them. 1 web address shows no version that every detection could compare, so its flaws are not known. On 1 machine a program runs since before its update or removal, so the old code is still there."
 	for _, typ := range []core.ReportType{core.ReportExecutive, core.ReportTechnical, core.ReportRemediation, core.ReportCoverage} {
 		r := b.make(t, core.ReportDefinition{Type: typ})
@@ -706,12 +706,41 @@ func TestMachinesWithVersionGaps(t *testing.T) {
 		if len(doc.Coverage.VersionGaps) != 6 {
 			t.Errorf("%+v", doc.Coverage.VersionGaps)
 		}
+		if table := string(b.download(t, r, core.FormatCSV)); !strings.Contains(table, "waits_for_restart,containers") || !strings.Contains(table, "12 containers run here (Docker). This scan did not look into them.") {
+			t.Errorf("the table of the coverage report leaves the containers out: %s", table)
+		}
 		html := htmlText(b.download(t, r, core.FormatHTML))
 		for _, want := range []string{"What the version data leaves open", "The version data covers this system only in part.", "The content has no version data for Example Linux 7.",
 			"12 containers run here (Docker). This scan did not look into them.", "It is not known whether containers run here: the processes cannot be listed."} {
 			if !strings.Contains(html, squeeze(want)) {
 				t.Errorf("the coverage report does not have %q", want)
 			}
+		}
+	}
+}
+
+// An open finding is no reason to be silent about what was not looked at.
+func TestTechnicalReportNamesContainers(t *testing.T) {
+	b := newBench(t, estate{machines: 3, days: 40, feed: 3})
+	var machines []core.Machine
+	b.do(t, func(tx core.Tx) error {
+		list, err := tx.Machines(ctx, core.MachineFilter{}, core.SortMachineName, core.Ascending, core.Page{Limit: 10})
+		if machines = list.Items; err != nil {
+			return err
+		}
+		return tx.MarkScanned(ctx, machines[0].ID, core.ScanMark{At: sampleNow, OS: machines[0].OS, Access: core.AccessState{Level: core.AccessFull}, Versions: core.VersionCheck{State: core.VersionPartial, NotCheckedN: 2},
+			Containers: &model.Containers{Count: 4, Engines: []model.ContainerEngine{{Name: model.EnginePodman, Count: 4}}}})
+	})
+	r := b.make(t, core.ReportDefinition{Type: core.ReportTechnical})
+	doc := b.document(t, r)
+	if !slices.ContainsFunc(doc.FindingList, func(f frozen.Finding) bool { return doc.MachineList[f.Machine].ID == machines[0].ID }) {
+		t.Fatal("the machine has no open finding")
+	}
+	html := htmlText(b.download(t, r, core.FormatHTML))
+	for _, want := range []string{"Containers run, or may run, on 1 checked machine. The scans did not look into them.", "The version data covers this system only in part.", "4 containers run here (Podman). This scan did not look into them.",
+		"The software inside of containers is not in it."} {
+		if !strings.Contains(html, squeeze(want)) {
+			t.Errorf("the technical report does not have %q", want)
 		}
 	}
 }
@@ -733,6 +762,9 @@ func TestSummedReports(t *testing.T) {
 		whole := b.document(t, b.make(t, def))
 		if whole.Findings.Summed != 0 || whole.Findings.ByVersion < 200 {
 			t.Fatalf("%s: %+v", typ, whole.Findings)
+		}
+		if names := lists.Unlisted(whole); len(names) > 0 {
+			t.Errorf("%s: no column shows %q", typ, names)
 		}
 		for _, m := range whole.MachineList {
 			owner = m.Owner

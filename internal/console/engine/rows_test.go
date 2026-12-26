@@ -24,14 +24,23 @@ import (
 // stands for the one of the file, and nil lines make a file that is damaged.
 func versionData(t *testing.T, version int64, digest string, lines ...string) *content.Set {
 	t.Helper()
+	return versionDataOf(t, version, digest, "debian", "12", "deb", lines...)
+}
+
+func versionDataOf(t *testing.T, version int64, digest, distro, release, ecosystem string, lines ...string) *content.Set {
+	t.Helper()
 	set := contentSet(version)
 	yes := true
-	e := model.Bundle{Kind: model.BundleRows, Distro: "debian", Release: "12", Complete: &yes, Records: len(lines), SHA256: strings.Repeat(digest, 64),
+	e := model.Bundle{Kind: model.BundleRows, Distro: distro, Release: release, Complete: &yes, Records: len(lines), SHA256: strings.Repeat(digest, 64),
 		Feed: "test-feed", FeedTime: time.Date(2026, 12, 23, 18, 0, 0, 0, time.UTC), URL: "https://feed.example/{id}", Licence: "CC0-1.0", Batch: &model.BatchApproval{ApprovedBy: "Jane Example", ReportSHA256: strings.Repeat("0", 64)}}
 	e.Path = model.BundlePath(e)
 	loaded := rows.Loaded{Entry: e, Status: model.BundleMissing, Reason: "sha256 mismatch"}
 	if len(lines) > 0 {
-		head := `{"kind":"rows","schema_version":"1.0","distro":"debian","release":"12","ecosystem":"deb","package_kind":"source","feed":"test-feed","feed_time":"2026-12-23T18:00:00Z","url":"https://feed.example/{id}","licence":"CC0-1.0"}`
+		head := `{"kind":"rows","schema_version":"1.0","distro":"` + distro + `","release":"` + release + `","ecosystem":"` + ecosystem + `","package_kind":"source",`
+		if distro == "ubuntu" {
+			head += `"subscription":"Ubuntu Pro",`
+		}
+		head += `"feed":"test-feed","feed_time":"2026-12-23T18:00:00Z","url":"https://feed.example/{id}","licence":"CC0-1.0"}`
 		f, err := rows.Parse(e, []byte(head+"\n"+strings.Join(lines, "\n")+"\n"))
 		no(t, err)
 		loaded.File, loaded.Status, loaded.Reason = f, model.BundleCurrent, ""
@@ -77,6 +86,8 @@ func TestWhyNoUpdateEndsIt(t *testing.T) {
 	one.Detections = []*model.Detection{det}
 	both := versionData(t, 1, "a", `{"package":"openssh","fixed":{"1:9.2p1-2+deb12u9":["2024-6387"]}}`)
 	both.Detections = one.Detections
+	const ubuntu22 = "ID=ubuntu\nVERSION_ID=\"22.04\"\n"
+	pro := versionDataOf(t, 1, "a", "ubuntu", "22.04", "deb", `{"package":"redis","fixed_subscription":{"5:6.0.16-1ubuntu1+esm2":["2099-0003"]}}`)
 	feed := versionData(t, 1, "a", `{"package":"curl","undetermined":["2099-0002"]}`, `{"package":"vim","fixed":{"9-2":["2099-0001"]}}`)
 	for name, tt := range map[string]struct {
 		set    *content.Set
@@ -90,6 +101,9 @@ func TestWhyNoUpdateEndsIt(t *testing.T) {
 		"a feed, and another builder":   {feed, debian12, "vim 9-3+example1", core.FixBuild, core.UnfixedBuild},
 		"a feed that has no answer yet": {feed, debian12, "curl 7-1", core.FixUnknown, core.UnfixedUndecided},
 		"two sources that disagree":     {both, debian12, "openssh-server/openssh 1:9.2p1-2+deb12u5", core.FixDisputed, core.UnfixedDisputed},
+		"for subscribers, below":        {pro, ubuntu22, "redis-server/redis 5:6.0.16-1ubuntu1", core.FixSubscription, core.UnfixedSubscription},
+		"for subscribers, above":        {pro, ubuntu22, "redis-server/redis 5:6.0.16-1ubuntu1.2", core.FixSubscription, core.UnfixedSubscription},
+		"a newer one for everybody":     {pro, ubuntu22, "redis-server/redis 5:7.0.1-1ubuntu1", core.FixNewer, core.UnfixedNewer},
 		"an update":                     {feed, debian12, "vim 9-1", core.FixUpdate, ""},
 	} {
 		r := report(tt.set, tt.system, tt.pkg)
@@ -114,6 +128,21 @@ func TestWhyNoUpdateEndsIt(t *testing.T) {
 	no(t, err)
 	if fix := core.FixOf(f, false); f.Verdict != model.VerdictVersionUnknown || fix.Kind != core.FixRestart {
 		t.Errorf("an old program: %s, for %s %q", fix.Kind, f.Verdict, f.Notes)
+	}
+
+	// A live patch of Red Hat for the kernel that runs.
+	patched := versionDataOf(t, 1, "a", "rhel", "9.4", "rpm", `{"package":"kernel","fixed":{"0:5.14.0-427.168.1.el9_4":["2099-0004"]}}`, `{"package":"kpatch-patch-5_14_0-427_126_1","fixed":{"0:1-18.el9_4":["2099-0004"]}}`).Rows
+	redHat := func(source, version string) model.PkgFact {
+		return model.PkgFact{Version: version, Manager: model.ManagerRPM, Source: source, Vendor: "Red Hat, Inc."}
+	}
+	const release, version = "5.14.0-427.126.1.el9_4.x86_64", "5.14.0-427.126.1.el9_4"
+	host := patched.Host(&model.Facts{OS: &model.OSFact{ID: "rhel", VersionID: "9.4"},
+		Kernel: &model.KernelFact{Release: release, Package: "kernel-core", PackageVersion: version, Installed: []model.KernelImage{{Package: "kernel-core", Version: version, Vendor: "Red Hat, Inc."}}},
+		Pkg:    map[string]model.PkgFact{"kernel-core": redHat("kernel", version), "kpatch-patch-5_14_0-427_126_1": redHat("kpatch-patch-5_14_0-427_126_1", "1-18.el9_4")}})
+	if f := patched.Finding(host, "CVE-2099-0004", nil); f == nil || core.FixOf(f, false).Kind != core.FixLivePatch {
+		t.Errorf("a live patch: %+v", f)
+	} else if why, _ := core.WhyUnfixedOf(core.Finding{Fix: core.FixOf(f, false), Verdict: f.Verdict}); why != core.UnfixedLivePatch {
+		t.Errorf("a live patch: %s, for %q", why, f.Notes)
 	}
 
 	// The sentence about a package that was kept from an older release.

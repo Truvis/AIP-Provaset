@@ -8,7 +8,7 @@ This file lists the exported Go API each package provides, the shared types, and
 
 - Go module path `provaset`, Go 1.27. All third-party modules are already in `go.mod` (see `docs/THIRD_PARTY.md`). You should not need `go get`.
 - Exported signatures use only `model` types and standard library types.
-- Packages do not import each other. The exceptions: everything may import `internal/model` and `schema`, `internal/eval` imports `internal/vercmp` and `internal/kernels`, `internal/rows` imports the same two, `internal/content` imports `internal/rows`, `internal/report` imports `internal/vercmp`, and `internal/scan` imports everything. Tests may import anything.
+- Packages do not import each other. The exceptions: everything may import `internal/model` and `schema`, `internal/eval` imports `internal/vercmp` and `internal/kernels`, `internal/rows` imports the same two, `internal/kernels` imports `internal/vercmp`, `internal/collect` imports `internal/kernels`, `internal/content` imports `internal/rows`, `internal/report` imports `internal/vercmp`, and `internal/scan` imports everything. Tests may import anything.
 - Run `go build ./... && go vet ./... && go test ./...` before you hand over.
 
 ## 2. Packages
@@ -99,7 +99,7 @@ Fixtures for your own tests: `schema/testdata/valid/*.json`, `schema/testdata/in
 const SchemaVersion = "1.0"              // of detections
 const IndexSchema10, IndexSchema11, IndexSchema12 = "1.0", "1.1", "1.2"
 const ReportSchemaVersion = "1.1"
-const EngineVersion = "0.3.0"
+const EngineVersion = "0.4.0"
 const IndexMinEngine11 = "0.2.0"         // lowest min_engine of an index of version 1.1
 const IndexMinEngine12 = "0.3.0"         // and of version 1.2
 const MaxIndexBytes, MaxSignatureBytes, MaxDetectionBytes      // 5 MB, 16 KB, 256 KB
@@ -176,7 +176,8 @@ const KVAmbiguous                                                          // th
 type FileFact    struct { Exists bool; Mode string; Size int64 }           // Mode "0644"
 type ProcFact    struct { Running bool }
 type ProductFact struct { Version string }
-type KernelFact  struct { Release, Package, PackageVersion string; NewerInstalled *bool; Args map[string][]string }
+type KernelFact  struct { Release, Package, PackageVersion string; NewerInstalled *bool; Installed []KernelImage; LivePatches []string; Args map[string][]string }
+type KernelImage struct { Package, Version, Vendor string }                // every kernel of an rpm system, which keeps several under one name
 type KmodFact    struct { Loaded, Builtin, Available, Blocked, Blacklisted *bool }   // Field(name) *bool; KmodFields() []string
 type Setting     struct { Value string; Args []string; Context string; Block int; Blocks []int; Redacted bool }
 type Settings    map[string][]Setting                                      // by asked key; empty list = not set, no entry = not asked for
@@ -344,7 +345,7 @@ type Finding struct {
 }
 type FindingKind string              // FindingDetection, FindingRows, FindingPlatform
 const PlatformEOLID = "PLATFORM-EOL"
-type AffectedPackage struct { Source string; Ecosystem Ecosystem; Module, Package, InstalledVersion, FixedVersion, Subscription string }
+type AffectedPackage struct { Source string; Ecosystem Ecosystem; Module, Package, InstalledVersion, FixedVersion, Subscription string; InstalledIsHigher bool }
 type Exploited struct { Added, Due string; Ransomware bool }
 type FactValue struct { Path string; Value any }
 type Counts struct { Exposed, Potential, AffectedExposureUnknown, AffectedNotExposed, VersionUnknown, NotAffected, NotApplicable int }
@@ -667,8 +668,13 @@ func Which(facts *model.Facts) Current                           // the kernel t
 func Caveat(facts *model.Facts) string                           // for Incomplete: nobody knows which kernel runs
 func ForeignNote(c Current) string                               // why nothing installed speaks for the running kernel
 func BuildNote(c Current) string                                 // why a fix on disk may not be in use
-func Note(facts *model.Facts, name string, images int, fixed string, compare model.CompareFunc) string   // begins with FixedAndWaits when only a restart is missing
+func Note(facts *model.Facts, name string, images int) string    // what a reader has to know about the kernel of a finding
 const FixedAndWaits = "a kernel with the fix is installed and waits for a restart"
+func Waiting(version string) string                              // that sentence with the version
+func Running(facts *model.Facts) (Build, bool)                   // version, source and vendor of the build that runs, which can differ from the package on disk
+func Next(facts *model.Facts) *model.KernelImage                 // what starts next, nil when it is the same
+func AfterRestart(facts *model.Facts) (*model.Facts, *model.KernelImage)   // the facts as they are then, with this kernel alone
+func Rebuilt(source, version string) (string, bool)              // linux-6.12 6.12.122-1~deb12u1 -> 6.12.122-1 of linux
 func ToUpgrade(source string, packages map[string]string) []string    // Debian and Ubuntu: what brings a new kernel, or the kernels themselves
 func Brings(name string) bool                                    // linux-image-amd64, linux-virtual
 func Named(name string) bool                                     // linux-image-6.8.0-31-generic, which has no newer version

@@ -239,7 +239,7 @@ func TestPlatformEOL(t *testing.T) {
 	if f == nil || f.Kind != model.FindingPlatform || f.Basis != model.BasisPlatformEOL || tr.Counts.Exposed != 2 {
 		t.Fatalf("finding %+v, counts %+v", f, tr.Counts)
 	}
-	if len(tr.Incomplete) != 1 || !strings.Contains(tr.Incomplete[0], "debian 12 has had no security fixes since 2028-06-30") {
+	if len(tr.Incomplete) != 1 || !strings.Contains(tr.Incomplete[0], "debian 12 has had no security fixes for everybody since 2028-06-30") {
 		t.Errorf("incomplete %q", tr.Incomplete)
 	}
 	// The table is enough: no rows, no detections.

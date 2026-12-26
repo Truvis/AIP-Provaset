@@ -81,8 +81,9 @@ type Machine struct {
 	OldPrograms []OldProgram  `json:"old_programs,omitempty"`
 	Versions    *VersionCheck `json:"version_check,omitempty"`
 	// Containers are those that the last good scan noticed on the machine. It
-	// did not look into them, so the machine was not checked in full. Nil when
-	// there was none, and for a web address or an unpacked file system.
+	// did not look into them, so the machine was not checked in full. A count of 0
+	// without a reason means that it looked and found none. Nil when nobody looked:
+	// a web address, an unpacked file system, a machine that was never scanned.
 	Containers *model.Containers `json:"containers,omitempty"`
 	CreatedBy  Actor             `json:"created_by"`
 	CreatedAt  time.Time         `json:"created_at"`

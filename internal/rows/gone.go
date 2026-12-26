@@ -2,6 +2,7 @@ package rows
 
 import (
 	_ "embed"
+	"slices"
 	"strings"
 	"sync"
 
@@ -34,9 +35,9 @@ var leftFrom = sync.OnceValue(func() map[string]string {
 //
 // One of these shows it: the version names a release without version data, the last
 // release that had the program came before that of the host, or Debian names the
-// program for another release only. Debian's tracker names a package for every release that has it. The other
-// distributions name one for a release only when it had a flaw there, so their
-// silence means nothing.
+// program for another release only. Debian's tracker names a package for every
+// release that has it. The other distributions name one for a release only when it
+// had a flaw there, so their silence means nothing.
 func (h *host) leftBehind(p *installed) {
 	if len(h.tables) == 0 || p.binary || p.kernel || h.skipped(p.name) {
 		return
@@ -51,7 +52,10 @@ func (h *host) leftBehind(p *installed) {
 			h.notChecked(p.name, what+"was built for "+origin.Title(id, from)+", for which there is no data, and was kept. Its flaws are not known")
 		case last != "" && origin.Later(version, last):
 			why := ", and there is no data for that one"
-			if len(h.d.tablesFor(&model.OSFact{ID: id, VersionID: last})) > 0 {
+			if tables := h.d.tablesFor(&model.OSFact{ID: id, VersionID: last}); len(tables) > 0 {
+				if id != "debian" && !named(tables, p.name) {
+					continue // no known flaw there, and nothing is said about it there
+				}
 				why = ", and this is no version that is known of it"
 			}
 			h.notChecked(p.name, what+"is a program that "+here+" does not have. "+origin.Title(id, last)+" was the last release with it"+why+". Its flaws are not known")
@@ -62,4 +66,9 @@ func (h *host) leftBehind(p *installed) {
 		}
 		return
 	}
+}
+
+// named reports whether one of the files says anything about a package.
+func named(tables []*table, name string) bool {
+	return slices.ContainsFunc(tables, func(t *table) bool { return t.skipped[name] != "" || len(t.File.packages[name]) > 0 })
 }

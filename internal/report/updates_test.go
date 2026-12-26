@@ -68,6 +68,40 @@ func TestUpdates(t *testing.T) {
 	}
 }
 
+// No update leads from an installed version to a lower one. Ubuntu has a later build for
+// subscribers, whose number is not known here.
+func TestFixesBelowTheInstalledVersion(t *testing.T) {
+	sub := func(source, installed, fixed string, higher bool) model.AffectedPackage {
+		a := affected(source, installed, fixed)
+		a.Subscription, a.InstalledIsHigher = "Ubuntu Pro", higher
+		return a
+	}
+	findings := []model.Finding{
+		rowFinding("CVE-2099-0001", model.LevelHigh, false, sub("netty", "1:4.1.48-4+deb11u2ubuntu0.2", "1:4.1.48-4+deb11u2ubuntu0.1+esm3", true)),
+		// One of the fixes came for subscribers of the installed version.
+		rowFinding("CVE-2099-0002", model.LevelLow, false, sub("etcd", "3.3.25-7ubuntu0.2", "3.3.25-7ubuntu0.1+esm1", true)),
+		rowFinding("CVE-2099-0003", model.LevelLow, false, sub("etcd", "3.3.25-7ubuntu0.2", "3.3.25-7ubuntu0.2+esm3", false)),
+		rowFinding("CVE-2099-0004", model.LevelLow, false, sub("etcd", "3.3.25-7ubuntu0.2", "3.3.25-7ubuntu0.1+esm2", true)),
+	}
+	var b strings.Builder
+	if err := WriteTable(&b, rowsReport(findings...)); err != nil {
+		t.Fatal(err)
+	}
+	out := b.String()
+	for _, want := range []string{"netty    1:4.1.48-4+deb11u2ubuntu0.2  newest build of Ubuntu Pro  1", "etcd     3.3.25-7ubuntu0.2            3.3.25-7ubuntu0.2+esm3      3", "Its number says nothing."} {
+		if !strings.Contains(out, want) {
+			t.Errorf("%q is not in\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "ubuntu0.1+esm3") {
+		t.Errorf("a target below the installed version:\n%s", out)
+	}
+	b.Reset()
+	if err := WriteTable(&b, rowsReport(findings[2])); err != nil || strings.Contains(b.String(), "says nothing") {
+		t.Errorf("%v: a remark without a reason", err)
+	}
+}
+
 func rowsReport(findings ...model.Finding) *model.Report {
 	r := &model.Report{ScannerVersion: "0.2.0", GeneratedAt: time.Unix(0, 0).UTC(), Content: model.ContentInfo{Verified: true, ContentVersion: 1},
 		Targets: []model.TargetReport{{Target: "local:", Transport: model.TransportLocal, Findings: findings,

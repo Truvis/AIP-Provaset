@@ -140,7 +140,12 @@ var (
 	_ func(*model.Facts) string                                                  = kernels.Caveat
 	_ func(kernels.Current) string                                               = kernels.ForeignNote
 	_ func(kernels.Current) string                                               = kernels.BuildNote
-	_ func(*model.Facts, string, int, string, model.CompareFunc) string          = kernels.Note
+	_ func(*model.Facts, string, int) string                                     = kernels.Note
+	_ func(string) string                                                        = kernels.Waiting
+	_ func(*model.Facts) (kernels.Build, bool)                                   = kernels.Running
+	_ func(*model.Facts) *model.KernelImage                                      = kernels.Next
+	_ func(*model.Facts) (*model.Facts, *model.KernelImage)                      = kernels.AfterRestart
+	_ func(string, string) (string, bool)                                        = kernels.Rebuilt
 	_ func(string, map[string]string) []string                                   = kernels.ToUpgrade
 	_ func(string) bool                                                          = kernels.Brings
 	_ func(string) bool                                                          = kernels.Named

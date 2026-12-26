@@ -96,7 +96,7 @@ func TestPagesSayContainers(t *testing.T) {
 	}
 
 	v.s.opts.Services.Dashboard = holdingOverview{services.Dashboard}
-	page := v.get("/").has(t, 200, "Containers run on 3 machines. The scans of these machines did not look into them. On 1 machine it is not known whether containers run.")
+	page := v.get("/").has(t, 200, "Containers run on 3 machines. Their last good scans did not look into them. On 1 machine it is not known whether containers run.")
 	v.checkPage(page)
 	for _, link := range []string{`href="/machines?containers=running"`, `href="/machines?containers=unknown"`} {
 		if !strings.Contains(page.Body, link) {

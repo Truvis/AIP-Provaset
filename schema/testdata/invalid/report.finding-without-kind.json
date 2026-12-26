@@ -868,7 +868,7 @@
         {
           "id": "PLATFORM-EOL",
           "kind": "platform",
-          "title": "debian 11 has had no security fixes since 2026-08-31",
+          "title": "debian 11 has had no security fixes for everybody since 2026-08-31",
           "verdict": "exposed",
           "basis": "platform_eol",
           "confidence": "local",
@@ -892,7 +892,7 @@
           ],
           "missing_facts": [],
           "notes": [
-            "No fixes are published for this release any more. Flaws found after 2026-08-31 stay open and are often not in the feeds, so the CVE results of this target are incomplete."
+            "The public support of this release has ended. Flaws found after 2026-08-31 get no fix for everybody and are often not in the feeds, so the CVE results of this target are incomplete."
           ],
           "references": [
             {
@@ -921,7 +921,7 @@
       },
       "incomplete": [
         "there is no row data for debian 11: only single detections were checked",
-        "debian 11 has had no security fixes since 2026-08-31: later flaws are not in the feeds"
+        "debian 11 has had no security fixes for everybody since 2026-08-31: later flaws are not in the feeds"
       ],
       "detections_evaluated": 1,
       "detections_failed": []

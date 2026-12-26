@@ -517,6 +517,7 @@ func (b *builder) limits() Section {
 	return Section{Key: core.SectionLimits, Name: "What this report cannot tell", Blocks: []Block{
 		p(plain(first), strong("A flaw without a detection is not found"), plain(", and this report does not say so for each flaw.")),
 		p(strong("A machine that was not checked is not a machine without findings."), plain(fmt.Sprintf(" A machine counts as checked when its last scan worked and is at most %d days old.", frozen.CheckedDays))),
+		p(strong("The software inside of containers is not in it."), plain(" A scan of a machine looks at the machine. A container that was added as a machine of its own is checked there.")),
 		p(plain("\u201cFirst seen\u201d is when " + brand.Name + " first saw a finding, not when the flaw appeared. \u201cClosed\u201d is when a later scan no longer found it, not when the update was installed.")),
 		p(plain("This report is not a certificate, not an attestation and not a statement of compliance with any standard.")),
 	}}
@@ -590,7 +591,7 @@ func (b *builder) versionTail() string {
 		why = append(why, "the packages of "+num(m.Unread)+" could not be read")
 	}
 	if m.Unsupported > 0 {
-		why = append(why, num(m.Unsupported)+" "+is(m.Unsupported, "gets", "get")+" no security fixes any more")
+		why = append(why, num(m.Unsupported)+" "+is(m.Unsupported, "gets", "get")+" no security fixes for everybody any more")
 	}
 	out := "The version data does not cover " + count(gaps, "checked machine") + " in full"
 	if len(why) > 0 {

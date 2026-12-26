@@ -179,7 +179,7 @@ When a finding is resolved or retired, the work state goes back to `none`. A fin
 
 The list of evaluated detections must come from the engine and not be guessed from counts. `internal/scan` therefore reports every evaluated detection id with its verdict to its caller through an option. The report format does not change.
 
-**A machine without version data is never clean.** For a system that the content has no rows for, only single detections are checked. The same goes for packages that could not be compared, and for a release that gets no security fixes any more. Such a machine counts as checked, and the dashboard, the list of machines, its page and every report say what is missing.
+**A machine without version data is never clean.** For a system that the content has no rows for, only single detections are checked. The same goes for packages that could not be compared, and for a release that gets no security fixes for everybody any more. Such a machine counts as checked, and the dashboard, the list of machines, its page and every report say what is missing.
 
 **A machine counts as checked for 8 days.** The last scan of it has to be good and at most 8 days old (`core.FreshDays`). This one rule holds for the overview, the lists, the access page, the filters, the chart and every report. An older answer is shown with its day and as "Not checked since", and the next step is a scan. Whoever scans less often than once a week sees this between two scans, and that is meant so.
 

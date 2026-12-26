@@ -137,6 +137,10 @@ func FixKindLabel(k FixKind) string {
 		return "What is installed could not be read"
 	case FixDisputed:
 		return "Two sources disagree about the fixed version"
+	case FixNewer:
+		return "The installed version is newer than the vendor data"
+	case FixLivePatch:
+		return "Look whether the live patch is loaded"
 	case FixUnknown:
 		return "Package or version not known"
 	}
@@ -218,10 +222,14 @@ func WhyUnfixedLabel(w WhyUnfixed) string {
 		return "What is installed could not be read"
 	case UnfixedDisputed:
 		return "The detection and the feed name different fixed versions"
+	case UnfixedNewer:
+		return "The vendor names a fix of an older version only"
+	case UnfixedLivePatch:
+		return "A live patch is installed, and perhaps not loaded"
 	case UnfixedUndecided:
 		return "The vendor has not decided yet"
 	case UnfixedRelease:
-		return "This release gets no fixes any more"
+		return "This release gets no fixes for everybody any more"
 	case UnfixedBanner:
 		return "Only the banner of the web server was read"
 	case UnfixedNoFix:

@@ -378,6 +378,9 @@ func (s *Server) machineAnswer(ctx context.Context, r *Request, page *machinePag
 		return nil
 	case trouble:
 		page.Lead, page.Answer = "Not checked since "+longDay(m.LastGoodScanAt)+".", say+" "+kept
+		if c := m.Containers; c.Open() {
+			page.Answer += " That scan said about containers: " + core.Visible(c.Text(), 600)
+		}
 		return nil
 	}
 	worst, gap := worstOf(g), m.VersionText()
@@ -495,9 +498,12 @@ func (s *Server) machineFindings(r *Request, page *machinePage) (*machineFinding
 		if !x.Closes || x.Name == "" {
 			x.Href, x.Version, x.Name = "", "", core.FixKindLabel(g.Kind)
 			x.Note = core.Visible(g.Fix.Package, 80)
+			if of := g.Service(); g.Kind == core.FixSubscription && of != "" {
+				x.Name = "The fix is only in " + of
+			}
 			if g.Kind == core.FixBuild {
 				x.Name, x.Note = "No fixed version known", "another build than the vendor data is for"
-			} else if slices.Contains([]core.FixKind{core.FixRestart, core.FixStop, core.FixUnread, core.FixDisputed}, g.Kind) {
+			} else if slices.Contains([]core.FixKind{core.FixRestart, core.FixStop, core.FixUnread, core.FixDisputed, core.FixNewer, core.FixLivePatch}, g.Kind) {
 				x.Note = ""
 				if g.Kind == core.FixRestart && g.Kernel() {
 					x.Note = "the new kernel is installed"

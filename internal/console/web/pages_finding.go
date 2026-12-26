@@ -272,6 +272,9 @@ func (s *Server) findingBar(ctx context.Context, r *Request, page *findingPage, 
 
 // answerOf is the verdict in one sentence.
 func answerOf(f core.Finding) string {
+	if f.Fix.Kind == core.FixRelease {
+		return "The public support of this release has ended. New flaws in it get no fix for everybody, and the version data does not name all of them."
+	}
 	switch f.Shown() {
 	case model.VerdictExposed:
 		return "This machine has the flaw, the affected part is in use, and nothing on it prevents the attack."
@@ -309,8 +312,8 @@ func (s *Server) fixOf(ctx context.Context, r *Request, page *findingPage) error
 		return nil
 	}
 	if f.FixedVersion == "" || f.Fix.Kind != core.FixUpdate {
-		page.FixLead = map[core.FixKind]string{core.FixNone: "The vendor has no fixed version yet.", core.FixSetting: "The vendor has no fixed version yet. A setting ends the exposure.", core.FixSubscription: "The fixed version needs a subscription of the vendor.",
-			core.FixRelease: "This release gets no security fixes any more."}[f.Fix.Kind]
+		page.FixLead = map[core.FixKind]string{core.FixNone: "The vendor has no fixed version yet.", core.FixSetting: "The vendor has no fixed version yet. A setting ends the exposure.", core.FixSubscription: core.WordsOfPaid(f.Fix).Where,
+			core.FixRelease: "This release gets no security fixes for everybody any more."}[f.Fix.Kind]
 		unknown := core.WordsOfUnknown(f.Fix)
 		page.FixLead = cmp.Or(page.FixLead, unknown.Lead)
 		page.FixText = []FixSentence{{Before: unknown.Do}}
@@ -322,8 +325,13 @@ func (s *Server) fixOf(ctx context.Context, r *Request, page *findingPage) error
 			page.FixText = []FixSentence{{Before: "It is named below under Mitigation. The finding stays open as not exposed until the update is there."}}
 		case core.FixUnread:
 			page.FixText = []FixSentence{{Before: "What could not be read, and how to change that, stands on the page about ", Href: machineHref(m.ID) + "/access", Link: "the access to this machine", After: ". Install nothing because of this finding."}}
+		case core.FixSubscription:
+			page.FixText = []FixSentence{{Before: core.WordsOfPaid(f.Fix).Do}}
 		case core.FixRelease:
 			page.FixText = []FixSentence{{Before: "Move to a release that still gets them, or accept the risk with a reason and an end date."}}
+			if of := f.Fix.Service(); of != "" {
+				page.FixText = []FixSentence{{Before: "Subscribers of " + of + " still get fixes for it. Attach the machine there if it is not, move to a release that still gets fixes for everybody, or accept the risk with a reason and an end date."}}
+			}
 		}
 		return nil
 	}

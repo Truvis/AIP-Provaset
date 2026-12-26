@@ -259,6 +259,7 @@ func TestProgramsOfAReleaseWithoutData(t *testing.T) {
 		{"a program without a known flaw", "debian", "12", "mystery", "1.0-1", "", ""},
 		{"an update of the release", "debian", "12", "mystery", "1.0-1+deb12u1", "", ""},
 		{"Ubuntu names a program only where it has a flaw", "ubuntu", "24.04", "postgresql-16", "16.4-0ubuntu0.24.04.1", "", ""},
+		{"one that its last release has no flaw of", "ubuntu", "24.04", "mime-support", "3.66", "", ""},
 		{"a version that Ubuntu took over from an older release", "ubuntu", "22.04", "gitlab-shell", "13.19.1-2ubuntu0.20.04.3", "", ""},
 	} {
 		(hostCase{name: c.name, distro: c.distro, release: c.release, pkgs: map[string]model.PkgFact{c.source: by(c.vendor, pkg(c.version, c.source, ""))}, not: c.not}).check(t, d)

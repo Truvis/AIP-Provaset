@@ -381,6 +381,11 @@ func newChain(in chainInput) []ChainLink {
 			first.State, first.Text = "Affected.", "The vendor names no fixed version yet."
 			first.Pair.Second = ""
 		}
+		if f.Fix.Kind == core.FixSubscription {
+			// Compared with this version the installed one can look fixed.
+			paid := core.WordsOfPaid(f.Fix)
+			first.State, first.Text, first.Says, first.Pair.Second = paid.State, paid.Where, paid.Number, "Fixed for subscribers in"
+		}
 		first.Feed = &FeedSays{Source: feedName(row), Package: core.Visible(row.Package, 100), System: core.Visible(in.system(), 80), URL: feedLink(row, r.References), Fixed: Version{Same: core.Visible(row.Fixed, 120)}}
 	}
 	if f.Origin == core.OriginFeed {

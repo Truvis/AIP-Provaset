@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,6 +23,8 @@ type List struct {
 	Len     int
 	// Row returns the cells of a row in the order of Columns.
 	Row func(i int) []any
+
+	values func(i int) map[string]any // every value of a row, by name
 }
 
 // Main is the list of the report's type. ok is false for a type without one.
@@ -69,6 +72,23 @@ func Main(d *frozen.Document) (List, bool) {
 	return l, true
 }
 
+// Unlisted returns what the rows of a document have and no column shows. A test holds
+// it to nothing: a value without a column would be missing in the file without a word.
+func Unlisted(d *frozen.Document) (names []string) {
+	seen := *d
+	seen.Columns = nil
+	l, ok := Main(&seen)
+	for i := 0; ok && i < l.Len; i++ {
+		for name := range l.values(i) {
+			if !slices.Contains(l.Columns, name) && !slices.Contains(names, name) {
+				names = append(names, name)
+			}
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
 // pick makes a list from rows by name. The definition can choose columns.
 func pick(d *frozen.Document, name string, n int, row func(*frozen.Document, int) map[string]any) List {
 	columns := d.Columns
@@ -76,9 +96,13 @@ func pick(d *frozen.Document, name string, n int, row func(*frozen.Document, int
 		columns = core.ReportColumns(d.Type)
 	}
 	number, at := d.ID, d.AsOf
-	return List{Name: name, Columns: columns, Len: n, Row: func(i int) []any {
+	values := func(i int) map[string]any {
 		m := row(d, i)
 		m["report_id"], m["as_of"] = number, at
+		return m
+	}
+	return List{Name: name, Columns: columns, Len: n, values: values, Row: func(i int) []any {
+		m := values(i)
 		out := make([]any, len(columns))
 		for k, c := range columns {
 			v, ok := m[c]

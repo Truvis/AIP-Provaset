@@ -371,12 +371,18 @@ func (t *table) updates(groups []*Update) {
 			t.line("  no fix published: %s in %s", plural(len(ids), "finding"), plural(len(list), "package"))
 		}
 		rows := [][]string{columns}
+		above := ""
 		for _, u := range list {
 			name := clean(u.Source, 128)
 			if u.Module != "" {
 				name += " (" + clean(u.Module, 129) + ")"
 			}
-			cells := []string{dash(clean(string(u.Priority), 32)), name, dash(clean(u.InstalledVersion, 64)), dash(clean(u.FixedVersion, 64)), fmt.Sprint(len(u.Findings)), fmt.Sprint(u.Exploited)}
+			to := dash(clean(u.FixedVersion, 64))
+			if u.Above {
+				above = clean(u.Subscription, 64)
+				to = "newest build of " + above
+			}
+			cells := []string{dash(clean(string(u.Priority), 32)), name, dash(clean(u.InstalledVersion, 64)), to, fmt.Sprint(len(u.Findings)), fmt.Sprint(u.Exploited)}
 			if class == FixNone {
 				cells = append(cells[:3], cells[4:]...)
 			}
@@ -393,6 +399,9 @@ func (t *table) updates(groups []*Update) {
 			if t.opts.All && i > 0 {
 				t.members(list[i-1])
 			}
+		}
+		if above != "" {
+			t.line("  Where the newest build is named and no version, the installed one is above the first version with the fix. It came out for everybody and does not have it. Its number says nothing.")
 		}
 		t.blank()
 	}

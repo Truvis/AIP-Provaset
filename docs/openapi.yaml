@@ -220,12 +220,12 @@ paths:
             type: string
         - name: unsupported
           in: query
-          description: true for machines whose release gets no security fixes any more
+          description: true for machines whose release gets no security fixes for everybody any more
           schema:
             type: string
         - name: containers
           in: query
-          description: running for machines on which containers run whose software was not checked, or unknown where nobody knows whether any run
+          description: running for machines on which containers run, into which the scans did not look, or unknown where nobody knows whether any run
           schema:
             type: string
         - name: trouble
@@ -1013,7 +1013,7 @@ paths:
             type: string
         - name: fix_kind
           in: query
-          description: update, subscription, setting, restart, release, no_fix, other_build, disputed or unknown. Repeat it for several
+          description: update, subscription, setting, restart, release, no_fix, other_build, newer_version, live_patch, disputed or unknown. Repeat it for several
           schema:
             type: array
             items:
@@ -1269,7 +1269,7 @@ paths:
             type: string
         - name: fix_kind
           in: query
-          description: update, subscription, setting, restart, release, no_fix, other_build, disputed or unknown. Repeat it for several
+          description: update, subscription, setting, restart, release, no_fix, other_build, newer_version, live_patch, disputed or unknown. Repeat it for several
           schema:
             type: array
             items:
@@ -1536,7 +1536,7 @@ paths:
             type: string
         - name: fix_kind
           in: query
-          description: update, subscription, setting, restart, release, no_fix, other_build, disputed or unknown. Repeat it for several
+          description: update, subscription, setting, restart, release, no_fix, other_build, newer_version, live_patch, disputed or unknown. Repeat it for several
           schema:
             type: array
             items:
@@ -1762,7 +1762,7 @@ paths:
             type: string
         - name: fix_kind
           in: query
-          description: update, subscription, setting, restart, release, no_fix, other_build, disputed or unknown. Repeat it for several
+          description: update, subscription, setting, restart, release, no_fix, other_build, newer_version, live_patch, disputed or unknown. Repeat it for several
           schema:
             type: array
             items:
@@ -3565,6 +3565,8 @@ components:
           type: string
         subscription:
           type: string
+        installed_is_higher:
+          type: boolean
     ApplicabilityRows:
       type: object
       required:
@@ -4818,6 +4820,10 @@ components:
           type: object
           additionalProperties:
             $ref: '#/components/schemas/PkgFact'
+        snaps:
+          type: array
+          items:
+            type: string
         unit:
           type: object
           additionalProperties:
@@ -5468,6 +5474,8 @@ components:
             - release
             - no_fix
             - other_build
+            - newer_version
+            - live_patch
             - unread
             - disputed
             - unknown
@@ -5505,6 +5513,8 @@ components:
             - release
             - no_fix
             - other_build
+            - newer_version
+            - live_patch
             - unread
             - disputed
             - unknown
@@ -5653,12 +5663,32 @@ components:
           anyOf:
             - type: boolean
             - type: "null"
+        installed:
+          type: array
+          items:
+            $ref: '#/components/schemas/KernelImage'
+        live_patches:
+          type: array
+          items:
+            type: string
         args:
           type: object
           additionalProperties:
             type: array
             items:
               type: string
+    KernelImage:
+      type: object
+      required:
+        - package
+        - version
+      properties:
+        package:
+          type: string
+        version:
+          type: string
+        vendor:
+          type: string
     KmodFact:
       type: object
       properties:

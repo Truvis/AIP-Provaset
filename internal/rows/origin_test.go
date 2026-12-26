@@ -249,6 +249,9 @@ func TestFixesForSubscribers(t *testing.T) {
 			if c.note != "" {
 				f := d.Finding(r, "CVE-"+strings.Fields(c.affected + " " + c.unknown)[0], nil)
 				contains(t, "notes", strings.Join(f.Notes, "\n"), c.note)
+				if c.affected != "" && f.Affected[0].InstalledIsHigher != strings.Contains(c.name, "with a higher number") {
+					t.Errorf("affected %+v", f.Affected)
+				}
 				if c.affected != "" && (f.Affected[0].Subscription != "Example Pro" || f.FixedVersion != "5:6.0.16-1ubuntu1+esm1") {
 					t.Errorf("affected %+v", f.Affected)
 				}

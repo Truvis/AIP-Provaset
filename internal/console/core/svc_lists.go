@@ -163,7 +163,7 @@ func (s *MachineService) Export(ctx context.Context, p Principal, f MachineFilte
 	if err := p.Require(RoleViewer); err != nil {
 		return 0, err
 	}
-	columns := []string{"name", "target", "os", "owner", "tags", "importance", "internet", "enabled", "access", "last_scan", "last_good_scan", "last_error", "added", "machine_id"}
+	columns := []string{"name", "target", "os", "owner", "tags", "importance", "internet", "enabled", "access", "version_gap", "containers", "last_scan", "last_good_scan", "last_error", "added", "machine_id"}
 	return exportOf(ctx, s.Store, p.Entry(s.now(), ActionMachineExport, Object{Kind: "machines"}), opts, w, EncodeMachineFilter(f).Encode(),
 		func(r Reader) (int, error) {
 			n, err := r.CountMachines(ctx, f, GroupNothing)
@@ -177,6 +177,7 @@ func (s *MachineService) Export(ctx context.Context, p Principal, f MachineFilte
 				list, err := r.Machines(ctx, f, SortMachineName, Ascending, Page{Cursor: cursor, Limit: MaxPageSize})
 				for _, m := range list.Items {
 					rows = append(rows, []any{m.Name, m.Target, m.OS, m.Owner, strings.Join(m.Tags, "; "), string(m.Importance), string(m.Internet), m.Enabled, AccessLabel(m.Access.Level),
+						m.VersionText(), m.Containers.Text(),
 						m.LastScanAt, m.LastGoodScanAt, m.LastError, m.CreatedAt, m.ID})
 				}
 				return rows, list.Next, err

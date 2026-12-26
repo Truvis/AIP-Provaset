@@ -177,7 +177,7 @@ const targetValueCount = 25
 
 func valuesOf(x core.ScanTarget) []any {
 	var containers any = ""
-	if x.Containers.Open() {
+	if x.Containers != nil {
 		containers = asJSON{x.Containers}
 	}
 	return []any{string(x.State), string(x.Mark()), x.Error, string(x.ErrorKind), string(x.Access), asJSON{notNil(x.Facts)}, x.UnknownFacts, asJSON{notNil(x.Unknown)}, asJSON{notNil(x.Lost)},
