@@ -2,12 +2,12 @@
 
 <!-- Made from sources/register.yaml by "provaforge sources doc". Do not edit: change the register and run it again. -->
 
-Provaset knows 328 lists, feeds and pages. Every file made from one of them names it, whatever its licence asks for. The licence and the page behind it are information. Questions about them belong to the owner of the product.
+Provaset knows 331 lists, feeds and pages. Every file made from one of them names it, whatever its licence asks for. The licence and the page behind it are information. Questions about them belong to the owner of the product.
 
 | State | Number | Meaning |
 | --- | --- | --- |
 | **used** | 22 | Its data is in the product |
-| **connected** | 54 | A program reads it. What it gives is not in the product yet |
+| **connected** | 57 | A program reads it. What it gives is not in the product yet |
 | **open** | 243 | Nobody has connected it yet |
 | **not public** | 2 | Closed: a login, a payment or a block stands before it |
 | **written by another scanner maker** | 7 | Closed: nothing that another scanner maker wrote gets into Provaset |
@@ -68,6 +68,9 @@ Provaset knows 328 lists, feeds and pages. Every file made from one of them name
 | [GitHub Advisory Database](https://github.com/github/advisory-database) (connected) | GitHub | the list "libraries"; rows of libraries | [CC-BY-4.0](https://raw.githubusercontent.com/github/advisory-database/main/LICENSE.md) | name the source, link the licence, say what was changed | hourly |
 | [OpenSSF Malicious Packages](https://raw.githubusercontent.com/ossf/malicious-packages/main/README.md) (connected) | OpenSSF | the list "malicious-packages" | [Apache-2.0](https://raw.githubusercontent.com/ossf/malicious-packages/main/LICENSE) | keep the notice, say what was changed | hourly |
 | [Fortinet PSIRT](https://fortiguard.fortinet.com/psirt) (connected) | Fortinet | rows of network systems | [none found](https://fortiguard.fortinet.com/psirt/cvrf/FG-IR-18-384) | nothing stated | monthly and as needed |
+| [Release notes of BIG-IP](https://techdocs.f5.com/kb/en-us/products/big-ip_ltm/releasenotes/related/relnote-supplement-bigip-17-1-3-7.html) (connected) | F5 | rows of network systems | [none found](https://techdocs.f5.com/kb/en-us/products/big-ip_ltm/releasenotes/related/relnote-supplement-bigip-17-1-3-7.html) | nothing stated | with every release |
+| [Security bulletins of NetScaler](https://support.citrix.com/external/article/CTX579459) (connected) | Citrix, Cloud Software Group | rows of network systems | [none found](https://support.citrix.com/external/article/CTX579459) | nothing stated | when a bulletin comes out |
+| [Security advisories and release notes of VMware](https://www.vmware.com/security/advisories/VMSA-2020-0023.html) (connected) | VMware, Broadcom | rows of network systems | [none found](https://www.vmware.com/security/advisories/VMSA-2020-0023.html) | nothing stated | when an advisory changes |
 | [MikroTik](https://mikrotik.com/supportsec) (connected) | MikroTik | rows of network systems | [none found](https://mikrotik.com/supportsec) | nothing stated | rare |
 | [Sophos advisories](https://www.sophos.com/en-us/security-advisories) (connected) | Sophos | rows of network systems | [none found](https://www.sophos.com/en-us/security-advisories) | nothing stated | a few a month |
 | [Cisco CSAF](https://www.cisco.com/.well-known/csaf/) (connected) | Cisco | rows of network systems | [own terms](https://www.cisco.com/.well-known/csaf/changes.csv) | nothing stated | weekly |

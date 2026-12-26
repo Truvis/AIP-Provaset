@@ -44,6 +44,11 @@ def _plain(version: str) -> str:
     return version
 
 
+def _panos(version: str) -> str:
+    """Some versions of the maker begin with a blank: " 10.2.10-h9" (CVE-2024-0012)."""
+    return version.strip()
+
+
 def _netscaler(version: str) -> str:
     """"13.1-37.236 FIPS and NDcPP" and "13.1-FIPS" are the same second line of builds. "14.1.66.54" is 14.1-66.54."""
     version = re.sub(r"^([0-9]{1,2}\.[0-9])\.([0-9]{1,3}\.[0-9]{1,4})(?![0-9.])", r"\1-\2", version)
@@ -110,7 +115,7 @@ FORTIOS = ("5.0", "5.2", "5.4", "5.6", "6.0", "6.2", "6.4", "7.0", "7.2", "7.4",
 SYSTEMS = (
     System("fortios", ("fortinet",), ("fortios", "fortinet fortios", "fortigate", "fortinet fortigate"), "fortios", word=r"\bfortios\b(?!-)|\bfortigate\b", spoken=("fortios", "fortigate"), end_is_open=True),
     *map(_fortinet, ("FortiProxy", "FortiWeb", "FortiManager", "FortiAnalyzer", "FortiMail", "FortiSandbox", "FortiVoice", "FortiRecorder", "FortiSwitchManager", "FortiPAM", "FortiADC", "FortiAuthenticator")),
-    System("panos", ("palo_alto",), ("pan-os", "palo alto networks pan-os"), "panos", word=r"\bpan-os\b", spoken=("pan-os", "pan-0s"), names_repair=True),
+    System("panos", ("palo_alto",), ("pan-os", "palo alto networks pan-os"), "panos", _panos, word=r"\bpan-os\b", spoken=("pan-os", "pan-0s"), names_repair=True),
     System("netscaler", ("citrix", "netscaler"), _ADC, "netscaler", _netscaler, word=r"\badc\b|\bnetscaler\b|citrix gateway|application delivery controller"),
     System("esxi", ("vmware", "broadcom"), ("esxi", "vmware esxi", "esx", "vmware esx"), "vsphere", word=r"\besxi?\b"),
     System("vcenter", ("vmware", "broadcom"), ("vcenter server", "vmware vcenter server", "vcenter", "vmware vcenter"), "vsphere", word=r"\bvcenter\b"),
@@ -160,6 +165,7 @@ AGAINST = "the last affected version is called good in the same entry"
 CHANGES = "a change of status inside a range that this reader does not know"
 DEFAULT = "the record says that every version it does not name is affected"
 CHARACTERS = "a character that is not printable stands in a version"
+FEWER = "the fields call a version good that the sentence or the solution of the same record does not call good"
 UNNAMED = "the record does not say what an unnamed version means"
 
 
@@ -173,6 +179,7 @@ class Said:
     unsure: set[str] = field(default_factory=set)  # from this version on to the end of its line nobody says anything
     words: set[tuple[str, str]] = field(default_factory=set)  # what the sentence of the record calls affected, beside its fields
     by: set[str] = field(default_factory=set)  # the feeds that said so
+    whole: set[str] = field(default_factory=set)  # the first versions of branches that are named without a version
     unless: set[tuple[str, str, str, str]] = field(default_factory=set)  # (patch, where to see it, from, below): a repair that leaves the version as it was
 
     @property
@@ -186,11 +193,13 @@ def _chain(ranges: set[tuple[str, str]]) -> set[tuple[str, str]]:
     "8.0 below U3d". A host with U2d is repaired, although it is below U3d. So the second range begins at update 3."""
     out: set[tuple[str, str]] = set()
     first: dict[str, str] = {}
-    for start, end in sorted(ranges, key=lambda r: (r[0], parse("vsphere", r[1]) or ())):
+    for start, end in sorted(ranges, key=lambda r: (r[0], r[1] == "", parse("vsphere", r[1]) or ())):
         out.add((first.get(start, start), end))
+        if not end:
+            continue
         first[start] = end.partition("-")[0].rpartition(".")[0] + f".{int(end.partition('-')[0].rpartition('.')[2]) + 1}-00000"
     # Two ends in one update: the range that would begin behind its end says nothing new.
-    return {(a, b) for a, b in out if compare("vsphere", a, b) == -1}
+    return {(a, b) for a, b in out if not b or compare("vsphere", a, b) == -1}
 
 
 def _next_release(repair: str) -> str:
@@ -248,6 +257,9 @@ class Reader:
                 self._entry(system, said, entry)
                 if system.end_is_open and (said.ranges or said.listed):
                     self._words(system, said, record.words)
+                if system.scheme in ("junos", "junos-evo"):
+                    for words in (" ".join(found.group(1) for found in _PRIOR.finditer(record.words)), record.remedy):
+                        self._held_against(system, record.id, said, words)
                 continue
             for other in SYSTEMS:
                 if record.cna in other.cnas and _WORDS[other.id].search(name):
@@ -256,6 +268,9 @@ class Reader:
                     if not self._shared(other, said, entry):
                         said.doubts.add(NOT_READ)
                     self.near.add(f"a product name that holds a word of {other.id} and is not in the table", f"CVE-{record.id}: {name[:100]}")
+        for identifier, flaws in self.said.items():
+            if (said := flaws.get(record.id)) is not None and said.whole:
+                self._whole(BY_ID[identifier], said)
         for identifier, entries in together.items():
             boxes.read(BY_ID[identifier], self.said[identifier].setdefault(record.id, Said()), entries, self.versions, self.unreadable)
 
@@ -305,6 +320,43 @@ class Reader:
             found = {(f"{one}.0", "") for one in item.branches} | {(f"{end.split('-')[0].rpartition('.')[0]}.0", end) for end in item.before}
             found |= {(first, self.behind(system, last)) for first, last in item.ranges} | {(one, self.behind(system, one)) for one in item.listed}
             said.words |= {(a, b) for a, b in found if not b or compare(system.scheme, a, b) == -1}
+
+    @staticmethod
+    def _whole(system: System, said: Said) -> None:
+        """A branch without a version is affected as a whole, up to the first version of it that the record calls good. Where the
+        record also has a range in it, that one says more."""
+        for start in said.whole:
+            same = [a for a, _ in (*said.ranges, *said.repaired) if branch(system.scheme, a) == branch(system.scheme, start)]
+            if not any(branch(system.scheme, a) == branch(system.scheme, start) for a, _ in said.ranges):
+                said.ranges.add((start, min(same, key=lambda v: parse(system.scheme, v) or (), default="")))
+        said.whole = set()
+
+    def _held_against(self, system: System, cve: str, said: Said, words: str) -> None:
+        """Juniper says three times what is repaired: in the fields, in the sentence and in the solution. In 28 of some 6,000 branches
+        the fields call a version good that another one leaves out. For CVE-2023-36844 the field has 21.2R3-S6, and the sentence and
+        the solution have 21.2R3-S7. The higher service release counts then, and between two maintenance releases nobody knows."""
+        evolved = system.scheme == "junos-evo"
+        named: dict[object, set[str]] = {}
+        for found in _JUNOS_NAMES.finditer(words):
+            version = found.group(0)
+            if version.endswith("EVO") == evolved and (key := parse(system.scheme, version)) is not None:
+                named.setdefault(key[0], set()).add(version)
+        for good in sorted({end for _, end in said.ranges if end} | {start for start, _ in said.repaired}):
+            key = parse(system.scheme, good)
+            others = named.get(key[0], set()) if key else set()
+            head = good.partition("-S")[0].removesuffix("-EVO")
+            alike = {v for v in others if v.partition("-S")[0].removesuffix("-EVO") == head}
+            above = {v for v in others if compare(system.scheme, good, v) == -1}
+            if not above or "R" not in good or any(compare(system.scheme, v, good) in (-1, 0) for v in alike) or all(compare(system.scheme, v, good) in (-1, 0) for v in others):
+                continue
+            first = min(above, key=lambda v: parse(system.scheme, v) or ())
+            self.notes.add(f"{system.id}: {FEWER}", f"CVE-{cve}: {good} in the fields, {', '.join(sorted(others))} in the words")
+            if first in alike:
+                said.ranges = {(a, first if b == good else b) for a, b in said.ranges}
+            if any(start == good for start, _ in said.repaired):
+                said.repaired = {(a, b) for a, b in said.repaired if a != good} | {(first, "")}
+                if first not in alike:
+                    said.unsure.add(good)
 
     def spoken(self, system: System, said: Said, parts: list[str]) -> bool:
         """Put the sentences about one system into said. False when they name no version of it."""
@@ -413,6 +465,8 @@ class Reader:
         return (version, version) if version else None
 
     def _entry(self, system: System, said: Said, entry: dict[str, Any]) -> None:
+        if system.id == "panos" and entry.get("platforms") == ["Prisma Access"]:
+            return  # the cloud service, which the maker updates himself. Its repairs have numbers of their own (CVE-2024-3393)
         default = entry.get("defaultStatus")
         if default == "affected":
             if self._good_only(system, said, entry.get("versions")):
@@ -425,7 +479,9 @@ class Reader:
                 version = {}
             if version.get("status") == "unaffected":
                 said.repaired |= _good_lines(system.scheme, version)
-                continue
+                if (behind := _turns(version)) is None:
+                    continue
+                version = behind
             self.versions[system.id] += 1
             try:
                 self._version(system, said, version)
@@ -480,6 +536,10 @@ class Reader:
             said.repaired |= good_after(system.scheme, {at.strip() for change in changes if change["status"] == "unaffected" for at in text(change.get("at")).split(",")})
             return
         if not below and not last:
+            if bare := re.fullmatch(r"([0-9]{1,2})\.([0-9]{1,2})(?:-EVO)?", start) if system.scheme in _WHOLE else None:
+                # "22.3", and the sentence says "all versions of 22.3". It is the name of the branch and no version of it.
+                said.whole.add(_BRANCHES[system.scheme].format(*bare.groups()) + ("-EVO" if start.endswith("-EVO") else ""))
+                return
             if system.scheme in _PHRASES and parse(system.scheme, start) is None:
                 if not self._phrases(system, said, start):
                     raise _Unreadable(NOT_READ)
@@ -644,6 +704,8 @@ class Reader:
         """
         old = self.said[system.id].get(cve)
         if instead and old is not None and (more.ranges or more.listed):
+            # The copy on the site leaves out what an unnamed version means in old records (CVE-2024-3388), and the one in the list says it.
+            more.open = more.open and (old.open or not (old.ranges or old.listed))
             if (old.ranges, old.listed, old.open, old.doubts) == (more.ranges, more.listed, more.open, more.doubts):
                 return "same"
             more.by.add(feed)
@@ -755,12 +817,19 @@ class Reader:
 # --- what a version means ---------------------------------------------------------------------------
 
 
+# "21.2 versions prior to 21.2R3-S7", "from 22.4 before 22.4R2-S2, 22.4R3"
+_JUNOS_NAME = r"[0-9]{2}\.[0-9]R[0-9]+(?:-S[0-9]+)?(?:-EVO)?"
+_JUNOS_NAMES = re.compile(rf"(?<![0-9.]){_JUNOS_NAME}(?![0-9])")
+_PRIOR = re.compile(rf"(?:prior to|before)\s+({_JUNOS_NAME}(?:\s*,\s*{_JUNOS_NAME})*)", re.IGNORECASE)
+
 # How a record writes the beginning of a branch, and the first version of it.
 _BRANCHES = {"junos": "{}.{}", "junos-evo": "{}.{}", "eos": "{}.{}.0", "fortios": "{}.{}.0", "panos": "{}.{}.0", "netscaler": "{}.{}-0.0", "vsphere": "{}.{}.0-00000", "bigip": "{}.{}.0"}
 # Juniper has had four branches a year since 2017.
 _JUNOS = ("12.3", "13.2", "13.3", "14.1", "14.2", "15.1", "16.1", "16.2", *(f"{year}.{quarter}" for year in range(17, 27) for quarter in range(1, 5)))
 _GAIA = ("R77.30", "R80", "R80.10", "R80.20", "R80.30", "R80.40", "R81", "R81.10", "R81.20", "R82", "R82.10")
 _PHRASES = ("bigip", "junos", "junos-evo")
+# Where a bare "22.3" is the name of a branch. In the others it can be a version of its own.
+_WHOLE = ("junos", "junos-evo", "vsphere", "netscaler", "bigip", "eos")
 # Makers that write "7.0.1-5161 and older versions" and nothing else: (words in front, words behind the last affected version).
 _OLDER = {
     "sonicos": r"(?:SonicWall )?(?:SonicOSv?|Gen[ 0-9]+)?\s*({V})(?:\s*,?\s*(and (?:earlier|older|below)(?: versions?)?))?\.?",
@@ -768,6 +837,20 @@ _OLDER = {
     "sma1000": r"(?:SMA ?1000)?\s*({V})(?:\s*\(platform-hotfix\))?(?:\s*(and (?:earlier|older|below)(?: versions?)?))?\.?",
     "gaia": r"(?:Check Point )?({V})(?: \(EOS\))?(?: with Jumbo Hot[Ff]ix (?:Accumulator )?(Take [0-9]+)(?: (?:or|and) (?:below|lower|earlier))?)?\.?",
 }
+
+
+def _turns(version: dict[str, Any]) -> dict[str, Any] | None:
+    """The affected part behind a good one. "10.2.0 below 10.2.8" is good, and its list of changes says "from 10.2.8 affected, from
+    10.2.8-h19 good" (CVE-2024-3393). Without the list the flaw would be missed in 10.2.8."""
+    changes = version.get("changes")
+    if not isinstance(changes, list):
+        return None
+    turns = [c for c in changes if isinstance(c, dict) and c.get("status") == "affected"]
+    if not turns:
+        return None
+    if len(turns) > 1:
+        return {"version": "several parts of one range"}  # no version of any system: the flaw stays unknown
+    return {"version": turns[0].get("at"), "status": "affected", "changes": [c for c in changes if c is not turns[0]]}
 
 
 def _good_lines(scheme: str, version: dict[str, Any]) -> set[tuple[str, str]]:

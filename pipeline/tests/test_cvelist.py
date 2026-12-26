@@ -806,3 +806,118 @@ def test_an_engineering_hotfix_leaves_the_version_of_big_ip() -> None:
     assert said(item, "bigip", "17.5.1.11")[0] == "a"
     assert devices.unless(item, "bigip", "17.5.1.11")["2099-0001"] == ["Hotfix-BIGIP-17.5.1.11.0.177.12-ENG"]
     assert "2099-0001" not in devices.unless(item, "bigip", "17.5.1.10")
+
+
+# --- what the attackers of December 2026 found (docs/REVIEW.md) ----------------------------
+
+
+def test_a_branch_that_is_named_without_a_version() -> None:
+    """ "22.3" beside "22.4 below 22.4R2-S3" is the whole branch (CVE-2024-39526). It was read as one version."""
+    versions = [{"version": "22.3", "status": "affected"}, {"version": "22.4", "lessThan": "22.4R2-S3, 22.4R3", "status": "affected"}]
+    item = line("junos", "Junos OS", versions, "juniper")
+    assert said(item, "junos", "22.3R1", "22.3R3-S4", "22.4R2-S2", "22.4R2-S3", "22.4R3", "23.2R1") == "aaannn"
+    # 7.0 of ESXi gets no repair for CVE-2024-37085.
+    versions = [{"version": "8.0", "lessThan": "ESXi80U3-24022510"}, {"version": "7.0"}]
+    item = vsphere(vmware.Builds(), "esxi", "VMware ESXi", versions)
+    assert said(item, "vsphere", "7.0.0-15843807", "7.0.3-24784741", "8.0.2-23825572", "8.0.3-24022510") == "aaan"
+    item = line("netscaler", "Citrix ADC", [{"version": "12.1", "status": "affected"}, {"version": "13.0", "lessThan": "13.0-58.32", "status": "affected"}], "citrix")
+    assert said(item, "netscaler", "12.1-55.18", "13.0-58.31", "13.0-58.32") == "aan"
+
+
+def juniper(field: str, words: str = "", solution: str = "") -> dict[str, Any]:
+    record = document("CVE-2099-0001", [{"product": "Junos OS", "defaultStatus": "unaffected", "versions": [{"version": "21.2", "lessThan": field, "status": "affected"}]}], cna="juniper")
+    record["containers"]["cna"].update(descriptions=[{"lang": "en", "value": words}], solutions=[{"lang": "en", "value": solution}])
+    reader = devices.Reader()
+    taken = from_document(record)
+    assert taken
+    reader.take(taken)
+    return reader.line(devices.BY_ID["junos"])
+
+
+def test_the_fields_of_juniper_against_its_words() -> None:
+    """CVE-2023-36844: the field has 21.2R3-S6, the sentence and the solution have 21.2R3-S7."""
+    words = "This issue affects Junos OS: 21.2 versions prior to 21.2R3-S7; 21.3 versions prior to 21.3R3-S5."
+    asked = ("21.2R3-S5", "21.2R3-S6", "21.2R3-S7", "21.4R1")
+    assert said(juniper("21.2R3-S6", words), "junos", *asked) == "aann"
+    assert said(juniper("21.2R3-S6", "", "The following releases have the repair: 21.2R3-S7, 22.4R1, and all later ones."), "junos", *asked) == "aann"
+    assert said(juniper("21.2R3-S6", "21.2 versions prior to 21.2R3-S6"), "junos", *asked) == "annn"
+    # Words that name a lower one take nothing back, and another maintenance release leaves the space between open.
+    assert said(juniper("21.2R3-S6", "21.2 versions prior to 21.2R3-S4"), "junos", *asked) == "annn"
+    assert said(juniper("21.2R2", "21.2 versions prior to 21.2R3"), "junos", "21.2R1", "21.2R2", "21.2R2-S1", "21.2R3") == "auun"
+
+
+def test_a_good_range_that_turns() -> None:
+    """CVE-2024-3393 on the site of the maker: "10.2.0 below 10.2.8" is good, and the list of changes goes on with "affected"."""
+    changes = [{"at": "10.2.8", "status": "affected"}, {"at": "10.2.9", "status": "unaffected"}, {"at": "10.2.8-h19", "status": "unaffected"}]
+    item = line("panos", "PAN-OS", [{"version": "10.2.0", "lessThan": "10.2.8", "status": "unaffected", "changes": changes}], "palo_alto")
+    assert said(item, "panos", "10.2.7", "10.2.8", "10.2.8-h18", "10.2.8-h19", "10.2.9") == "naann"
+    twice = [*changes, {"at": "10.2.12", "status": "affected"}]
+    item = line("panos", "PAN-OS", [{"version": "10.2.0", "lessThan": "10.2.8", "status": "unaffected", "changes": twice}], "palo_alto")
+    assert item == {"package": "panos", "undetermined": ["2099-0001"]}
+
+
+def test_the_cloud_service_of_palo_alto_has_repairs_of_its_own() -> None:
+    reader = devices.Reader()
+    firewall = {"product": "PAN-OS", "defaultStatus": "unaffected", "versions": [{"version": "10.2.8", "lessThan": "10.2.8-h19", "status": "affected"}]}
+    service = {"product": "PAN-OS", "platforms": ["Prisma Access"], "defaultStatus": "unaffected", "versions": [{"version": "10.2.8", "lessThan": "10.2.9-h19", "status": "affected"}]}
+    record = from_document(document("CVE-2099-0001", [firewall, service], cna="palo_alto"))
+    assert record
+    reader.take(record)
+    assert said(reader.line(devices.BY_ID["panos"]), "panos", "10.2.8-h18", "10.2.8-h19") == "an"
+
+
+def test_a_blank_in_front_of_a_version_of_panos() -> None:
+    item = line("panos", "PAN-OS", [{"version": "10.2.0", "lessThan": "10.2.12-h2", "status": "affected", "changes": [{"at": " 10.2.10-h9", "status": "unaffected"}, {"at": "10.2.12-h2", "status": "unaffected"}]}], "palo_alto")
+    assert said(item, "panos", "10.2.10-h8", "10.2.10-h9", "10.2.11", "10.2.12-h2") == "anan"
+
+
+def test_a_release_of_vsphere_without_an_end(monkeypatch: pytest.MonkeyPatch) -> None:
+    """ "8.0 below U1e" and "8.0": what stands behind the last repair is affected."""
+    reader = devices.Reader(releases(monkeypatch))
+    reader.said["vcenter"]["2099-0001"] = devices.Said(ranges={("8.0.0-00000", "8.0.1-24005165"), ("8.0.0-00000", "")})
+    assert said(reader.line(devices.BY_ID["vcenter"]), "vsphere", "8.0.1-24005164", "8.0.1-24005165", "8.0.2-23929136") == "ana"
+
+
+def test_what_the_makers_corrected_and_the_records_did_not() -> None:
+    """The versions stand on the pages that device_typed.yaml names. Before, seven of these answers were a wrong "not affected"."""
+    reader = devices.Reader()
+    old = {
+        "esxi": ("2020-3992", {("6.7.0-00000", "6.7.0-16773714"), ("7.0.0-00000", "7.0.1-16850804")}),
+        "vcenter": ("2024-38812", {("8.0.0-00000", "8.0.3-24262322"), ("7.0.0-00000", "7.0.3-24201990")}),
+        "netscaler": ("2023-4966", {("13.1-0.0", "13.1-49.15"), ("12.1-0.0 FIPS", "12.1-55.300 FIPS")}),
+    }
+    for system, (cve, ranges) in old.items():
+        reader.said[system][cve] = devices.Said(ranges=set(ranges), repaired={(end, "") for _, end in ranges})
+    boxes.merge(reader, boxes.typed())
+    boxes.merge(reader, boxes.typed(), last=True)
+
+    def judged(system: str, cve: str, *versions: str) -> str:
+        item = reader.line(devices.BY_ID[system])
+        return "".join(devices.judge(item, devices.BY_ID[system].scheme, v)[cve][0] for v in versions)
+
+    assert judged("esxi", "2020-3992", "6.7.0-16773714", "6.7.0-17098359", "6.7.0-17098360", "7.0.1-16850804", "7.0.1-17119627", "6.5.0-17097217", "8.0.0-20513097") == "aananan"
+    assert judged("vcenter", "2024-38812", "8.0.3-24262322", "8.0.3-24322831", "8.0.2-24321653", "8.0.2-23929136", "7.0.3-24201990", "7.0.3-24322018") == "annaan"
+    assert judged("vcenter", "2021-44228", "7.0.2-17958471", "7.0.3-18901211", "7.0.3-19234570", "6.7.0-18831016", "6.7.0-19299562", "6.5.0-19261680", "6.0.0-14510545", "8.0.0-20519528") == "aanannun"
+    assert judged("netscaler", "2023-4966", "12.1-65.35", "12.1-55.300 FIPS", "13.1-49.15", "13.1-49.14") == "anna"
+    assert judged("netscaler", "2022-27518", "12.1-65.24", "12.1-65.25", "13.0-58.31", "13.0-58.32", "13.1-4.43", "12.1-55.290 FIPS") == "ananna"
+    assert judged("netscaler", "2025-5777", "12.1-65.35", "13.0-92.31") == "aa"
+    assert judged("sma100", "2024-38475", "10.2.1.13-72sv", "10.2.1.14-75sv", "10.2.0.9-41sv", "10.2.2.2-92sv") == "anau"
+
+
+def test_a_typed_line_says_what_it_means_for_the_record(tmp_path: Any) -> None:
+    good = {"system": "netscaler", "cves": ["CVE-2099-0001", "CVE-2099-0002"], "feed": "citrix-bulletins", "affected": [["12.1-0.0", ""]], "page": "https://example.org/", "words": "x", "read_on": "2026-12-26"}
+    path = tmp_path / "typed.yaml"
+
+    def result(stance: dict[str, str]) -> str:
+        path.write_text(json.dumps({"flaws": [{**good, **stance}]}))
+        reader = devices.Reader()
+        reader.said["netscaler"]["2099-0001"] = devices.Said(ranges={("13.1-0.0", "13.1-49.15")}, repaired={("13.1-49.15", "")})
+        entries = boxes.typed(path)
+        assert [e["cve"] for e in entries] == good["cves"]
+        boxes.merge(reader, entries)
+        boxes.merge(reader, entries, last=True)
+        return said(reader.line(devices.BY_ID["netscaler"]), "netscaler", "12.1-1.1", "13.1-49.14", "13.1-49.15", "14.1-8.50")
+
+    assert (result({}), result({"record": "stands"}), result({"record": "is wrong"})) == ("aanu", "aann", "annn")
+    with pytest.raises(FeedError):
+        result({"record": "maybe"})

@@ -33,6 +33,9 @@ class Said:
     fixed: set[str] = field(default_factory=set)  # the maker calls them good, beside the ends of ranges
     unless: list[dict[str, Any]] = field(default_factory=list)
     doubts: set[str] = field(default_factory=set)
+    same: set[str] = field(default_factory=set)  # "9.0, below 9.0", where the maker means "before 9.0"
+    whole: set[str] = field(default_factory=set)  # names of branches without an end: "4.2" beside "8.0 below 8.0.17"
+    older: str = ""  # "< 8.0.0" is unaffected, by the record of the maker
     closed: bool = False  # the maker says that every version he does not name is good
 
     @property
@@ -137,6 +140,7 @@ class Reader:
             if made := self.said[program.id].get(record.id):
                 if points:
                     self._points(program, made, points)
+                self._branches(program, made)
                 for doubt in sorted(made.doubts):
                     self.notes[program.id].add(doubt, f"CVE-{record.id}")
 
@@ -157,6 +161,9 @@ class Reader:
         said.closed = entry.get("defaultStatus") == "unaffected"
         if entry.get("defaultStatus") == "affected":
             said.doubts.add("the record says that every version it does not name is affected")
+        # "4.2" is a branch when the same record writes "8.0 below 8.0.17", and a version when all of them look like that.
+        train = SCHEMES[program.scheme].train
+        longer = any(len(_numbers(v)) > train for item in versions for key in ("version", "lessThan", "lessThanOrEqual") if re.match(r"v?[0-9]", v := self._clean(program, text(item.get(key)))))
         points: list[tuple[str, str]] = []
         ends: dict[str, list[str]] = defaultdict(list)  # start -> first repaired versions. Several with one start are those of several branches
         begun = ""  # the first half of "from 6.7.0" and "below 6.12.3", which Atlassian writes as two entries
@@ -179,7 +186,9 @@ class Reader:
             if status == "unaffected":
                 if match := re.fullmatch(rf">= ?{_V}", start):
                     points.append((match.group(1), status))
-                elif below == "*" and parse(program.scheme, start) or not below and not last and parse(program.scheme, start):
+                elif match := re.fullmatch(rf"< ?{_V}", start):
+                    said.older = match.group(1) if parse(program.scheme, match.group(1)) else ""
+                elif below.lower() in ("*", "unspecified") and parse(program.scheme, start) or not below and not last and parse(program.scheme, start):
                     said.fixed.add(start)
                 continue
             if below.lower() == "unspecified":  # "from 6.7.0", and the next entry says where it ends
@@ -195,6 +204,8 @@ class Reader:
                 points.append((match.group(1), status))
             elif below == "*":
                 self._range(program, said, start, "")
+            elif longer and train and program.scheme != "drupal" and re.fullmatch(rf"[0-9]+(?:\.[0-9]+){{{train - 1}}}", start):
+                said.whole.add(start)
             elif not self._words(program, said, start):
                 said.doubts.add(FORM)
         if begun:
@@ -214,12 +225,29 @@ class Reader:
             said.doubts.add(NOT_READ)
         elif not end or compare(program.scheme, first, end) == -1:
             said.ranges.add((first, end))
+        elif compare(program.scheme, first, end) == 0 and len(_numbers(first)) < len(_numbers(end)):
+            said.fixed.add(end)  # "10.0, below 10.0.0": the first version of the branch is good, so nothing of it is affected
         elif compare(program.scheme, first, end) == 0 and program.ends_here:
-            said.ranges.add((first_version(program.scheme), end))
+            said.same.add(end)
         elif compare(program.scheme, first, end) == 0:
             said.versions.add(first)  # a range that ends where it begins names one version (ATTACKED_FIRST 2.3)
         else:
             said.doubts.add("a range that ends before it begins")
+
+    def _branches(self, program: Program, said: Said) -> None:
+        """A branch without an end is affected as a whole, up to the first version of it that the record calls good."""
+        scheme = program.scheme
+        for start in said.whole:
+            behind_ = next_branch(scheme, start)
+            good = [v for v in said.fixed if _in(scheme, v, start, behind_)]
+            if not any(_in(scheme, a, start, behind_) for a, _ in said.ranges):
+                said.ranges.add((start, min(good, key=_order(scheme), default=behind_)))
+        for end in said.same:
+            if said.ranges or said.last or said.versions:
+                said.fixed.add(end)  # "8.1 below 8.1.10.1, 8.2 below 8.2.6.1, 9.0 below 9.0": each branch has its own line
+            else:
+                said.ranges.add((first_version(scheme), end))
+        said.whole, said.same = set(), set()
 
     def _last(self, program: Program, said: Said, start: str, last: str) -> None:
         first = self._start(program, start)
@@ -399,6 +427,9 @@ def statements(program: Program, said: Said) -> Statements:
             ends = [e for e in (next_branch(scheme, version), *above) if e and compare(scheme, version, e) == -1]
             if ends:
                 good.add((version, min(ends, key=_order(scheme))))
+        # Believed where nothing below it is called affected or repaired: CVE-2023-22503 says "< 7.20.2" and names a repair in 7.13.5.
+        if said.older and all(compare(scheme, said.older, v) in (-1, 0) for v in [*said.versions, *(a for a, _ in ranges), *repairs]):
+            good.add((first_version(scheme), said.older))
         # A version that nobody names stays unknown behind the last affected one when a higher version is affected.
         unknown = [u for u in unknown if not any(_in(scheme, u, a, b) for a, b in good)]
     # A typed "good" is complete: what it does not name is unknown.

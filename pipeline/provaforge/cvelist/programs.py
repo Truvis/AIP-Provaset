@@ -9,6 +9,7 @@ What a record says, and what it means here:
     from A, below B      affected. B is the first good version, whoever wrote the record
     from A, up to B      affected, and so is every build of B: "up to 23.9.7" holds 23.9.7.8804. What comes after
                          it is unknown, because B is often only the newest version of that day
+    B, up to B           the builds of B, and nothing about older ones
     B, below B           for most writers one version that was tried. Google writes every repair like that, and its
                          sentence says "prior to B": then everything below B is affected
     one version          affected, and every other one is unknown
@@ -274,7 +275,7 @@ class Reader:
                     else:
                         said.unknown = True
                 elif last and compare(program.scheme, first, end) == 0:
-                    said.listed.add(first)
+                    said.ranges.add((first, behind(end)))  # "12.2, up to 12.2" holds 12.2.0.334, and what stands in front of it is not known
                     said.unknown = True
                 elif below:
                     self._below(program, said, first, end)

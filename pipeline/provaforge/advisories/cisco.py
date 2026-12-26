@@ -3,6 +3,10 @@
 The tree lists every affected release by name, also for the flaws of 2017 and
 2018 whose CVE records say only "Cisco IOS". A release that is not in it is
 unknown: it can be repaired, too old to be looked at, or newer than the notice.
+Two rows of the table below say more. "9.7  Migrate to a fixed release." is a train
+that is affected as a whole, and a release between a listed one and the first
+fixed one of its train has the flaw: 9.10.1.30 is in no tree, and 9.10.1.42 is the
+first release with the repair (cisco-sa-asaftd-ro-path-KJuQhB86).
 
 What is repaired stands in the text, for ASA and FTD nearly always and for IOS XE
 sometimes, as a table that has lost its lines:
@@ -40,7 +44,7 @@ _FOR_ONE = re.compile(r"First Fixed Release for (CVE-.*)", re.IGNORECASE)
 _HEAD = re.compile(r"First Fixed|Affected (?:Hot ?Fix )?Releases?|Bug ID|^Available$|Hot ?Fix", re.IGNORECASE)
 _TRAIN = re.compile(r"([0-9]{1,2}\.[0-9]{1,2}(?:\.[0-9]{1,2})?)(?: and earlier)?(?:\(<sup>.{1,3}</sup>\))?")
 _OLDER = re.compile(r"(?:Prior to|Earlier than) [0-9.]+(?:\(<sup>.{1,3}</sup>\))?", re.IGNORECASE)
-_WORDS = re.compile(r"(?:Hot ?fix|Migrate|Not (?:vulnerable|affected)|None planned)\b.*", re.IGNORECASE)
+_WORDS = re.compile(r"(?:(?:Cisco_\S*)?Hot ?fix\S*|Migrate\b|Not (?:vulnerable|affected)\b|None planned\b).*", re.IGNORECASE)
 _GOOD = re.compile(r"([0-9][0-9.()a-z]*?(?: ?(?:Patch |P)[0-9]{1,2})?)(?: \([A-Z][a-z]{2} 20[0-9]{2}\))?(?:\(<sup>.{1,3}</sup>\))?", re.ASCII)
 
 
@@ -107,9 +111,68 @@ def repairs(system: System, rows: list[tuple[str, str]]) -> set[tuple[str, str]]
     return out
 
 
+# The trains that Cisco has had, for "Earlier than 9.6". IOS XE has too many, and there only the train of the row counts.
+_TRAINS = {
+    "asa": ("7.0", "7.1", "7.2", "8.0", "8.1", "8.2", "8.3", "8.4", "8.5", "8.6", "8.7", "9.0", "9.1", "9.2", "9.3", "9.4", "9.5", "9.6", "9.7", "9.8", "9.9", "9.10", "9.12", "9.13", "9.14", "9.15", "9.16", "9.17", "9.18", "9.19", "9.20"),
+    "ftd": ("6.0", "6.1", "6.2", "6.3", "6.4", "6.5", "6.6", "6.7", "7.0", "7.1", "7.2", "7.3", "7.4"),
+    "fmc": ("6.0", "6.1", "6.2", "6.3", "6.4", "6.5", "6.6", "6.7", "7.0", "7.1", "7.2", "7.3", "7.4"),
+    "ise": ("1.0", "1.1", "1.2", "1.3", "1.4", "2.0", "2.1", "2.2", "2.3", "2.4", "2.6", "2.7", "3.0", "3.1", "3.2", "3.3", "3.4"),
+}  # fmt: skip
+
+
+def _own(train: str) -> tuple[str, str]:
+    return (train, _next(train, 3)) if train.count(".") == 2 else (f"{train}.0", "")
+
+
+def _spans(system: System, name: str) -> list[tuple[str, str]]:
+    """The versions that the first cell of a row is about: "9.7", "6.2.2 and earlier" or "Earlier than 9.6"."""
+    match = _TRAIN.fullmatch(name)
+    limit = match.group(1) if match else re.search(r"[0-9.]*[0-9]", name).group(0)  # type: ignore[union-attr]
+    out = [_own(limit)] if match else []
+    if match is None or " and earlier" in name:
+        numbers = [int(n) for n in limit.split(".")]
+        out += [(f"{train}.0", "") for train in _TRAINS.get(system.id, ()) if [int(n) for n in train.split(".")] < numbers[:2]]
+        if len(numbers) == 3 and numbers[2] > 0:
+            out.append((f"{numbers[0]}.{numbers[1]}.0", limit))
+    return out
+
+
+def whole(system: System, rows: list[tuple[str, str]]) -> tuple[set[tuple[str, str]], set[tuple[str, str]]]:
+    """(affected, good) for the rows that say one thing about a whole train and all before it."""
+    affected: set[tuple[str, str]] = set()
+    good: set[tuple[str, str]] = set()
+    for train, cell in rows:
+        words = [line.strip() for line in cell.splitlines()]
+        if words and all(re.match(r"Migrate to\b", line, re.IGNORECASE) for line in words):
+            affected.update(_spans(system, train))
+        elif len(words) == 1 and re.fullmatch(r"Not (?:vulnerable|affected)\.?", words[0], re.IGNORECASE):
+            good.update(_spans(system, train))
+    return affected, good
+
+
+def between(system: System, rows: list[tuple[str, str]], listed: set[str]) -> set[tuple[str, str]]:
+    """From the first listed release of a train to its first fixed one, and from the end of one repair to the next."""
+    out: set[tuple[str, str]] = set()
+    for train, cell in rows:
+        match = _TRAIN.fullmatch(train)
+        good = sorted(repairs(system, [(train, cell)]), key=lambda span: parse(system.scheme, span[0]) or ())
+        if match is None or not good or re.search(r"hot ?fix|migrate", cell, re.IGNORECASE):  # a hot fix leaves the release as it was
+            continue
+        start, end = _own(match.group(1))
+        inside = [v for v in listed if compare(system.scheme, start, v) in (-1, 0) and (not end or compare(system.scheme, v, end) == -1)]
+        if not inside:
+            continue
+        at = min(inside, key=lambda v: parse(system.scheme, v) or ())
+        for first, below in good:
+            if at and compare(system.scheme, at, first) == -1:
+                out.add((at, first))
+            at = below
+    return out
+
+
 def read(advisory: Advisory) -> Iterator[tuple[System, str, Said]]:
     """(system, CVE without "CVE-", what is said) for each flaw of a document."""
-    tables = [(BY_ID[system], about, repairs(BY_ID[system], rows)) for _, text in advisory.notes for system, about, rows in _tables(text)]
+    tables = [(BY_ID[system], about, rows) for _, text in advisory.notes for system, about, rows in _tables(text)]
     # One table for several flaws counts when they have the same affected releases. A notice about seven flaws of IOS XE
     # calls 17.12.8 the first fixed release, and one of the seven lists 17.12.9.
     alike = {
@@ -129,9 +192,12 @@ def read(advisory: Advisory) -> Iterator[tuple[System, str, Said]]:
                 item.listed.add(product.version)
             else:
                 item.doubts.add(NOT_READ)
-        for system, about, good in tables:
+        for system, about, rows in tables:
             if system.id in said and (flaw.cve in about or (not about and alike[system.id])):
-                said[system.id].repaired |= good
+                affected, good = whole(system, rows)
+                item = said[system.id]
+                item.repaired |= repairs(system, rows) | good
+                item.ranges |= affected | between(system, rows, item.listed)
         # One document of 2,900 names repaired releases in the tree, for another product. For our systems none does, and
         # leaving them out would only make an answer "unknown".
         for identifier, item in said.items():

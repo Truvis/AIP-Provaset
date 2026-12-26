@@ -16,6 +16,7 @@ from typing import Any, Iterator
 
 from ..cvelist import devices
 from ..cvelist.record import from_document
+from .shelf import Listed
 
 FEED = "panw-notices"
 RECORD_URL = "https://security.paloaltonetworks.com/json/{cve}"
@@ -25,6 +26,12 @@ def address(csaf: str) -> str | None:
     """The address of the record for a path of changes.csv, None for a notice that is about several flaws (PAN-SA-...)."""
     match = re.search(r"/(cve-[0-9]{4}-[0-9]{4,})\.json$", csaf)
     return RECORD_URL.format(cve=match.group(1).upper()) if match else None
+
+
+def wanted(first: set[str], there: set[str]) -> list[Listed]:
+    """The records that changes.csv does not name. A notice with a number of its own (PAN-SA-2024-0015) stands there under that number,
+    and the record of its flaw, CVE-2024-0012, is at the same place as all others."""
+    return [Listed(RECORD_URL.format(cve=name.upper()), "once") for name in sorted(first - there) if re.fullmatch(r"cve-[0-9]{4}-[0-9]{4,}", name)]
 
 
 def read(document: Any) -> Iterator[tuple[devices.System, str, devices.Said]]:

@@ -105,3 +105,43 @@ def test_the_files(tmp_path) -> None:
     assert line == {"package": "curl", "name": "curl, the program", "ranges": [{"introduced": "7.69.0", "fixed": "8.4.0", "ids": ["2023-38545"]}]}
     with pytest.raises(Exception, match="content directory"):
         rows.write(lists, tmp_path / "content")
+
+
+def test_the_records_of_the_same_makers(tmp_path) -> None:
+    """Apache's page of Tomcat 8.5 ends with its last release, and the record of CVE-2025-24813 names 8.5.0 through 8.5.100."""
+
+    def record(number: int, cna: str, product: str, versions: list[dict[str, Any]]) -> str:
+        meta = {"cveId": f"CVE-2099-000{number}", "state": "PUBLISHED", "assignerShortName": cna, "datePublished": "2099-01-01T00:00:00Z"}
+        return json.dumps({"cveMetadata": meta, "containers": {"cna": {"affected": [{"product": product, "defaultStatus": "unaffected", "versions": versions}]}}})
+
+    def span(start: str, last: str, status: str = "affected") -> dict[str, Any]:
+        return {"version": start, "lessThanOrEqual": last, "status": status}
+
+    path = tmp_path / "records.jsonl.gz"
+    lines = [
+        record(1, "apache", "Apache Tomcat", [span("9.0.0.M1", "9.0.98"), span("8.5.0", "8.5.100"), span("7.0.0", "7.0.109", "unknown")]),
+        record(2, "apache", "Apache Tomcat", [span("9.0.0.M1", "9.0.120"), span("8.5.60", "8.5.100")]),
+        record(3, "atlassian", "Confluence Data Center", [{"version": "< 8.0.0", "status": "unaffected"}, {"version": ">= 8.0.0", "status": "affected"}]),
+        record(4, "other", "Apache Tomcat", [span("8.5.0", "8.5.100")]),
+    ]
+    path.write_bytes(gzip.compress("\n".join(lines).encode()))
+    more = rows.beside(path)
+    assert set(more["maker-tomcat"]["tomcat"]) == {"2099-0001", "2099-0002"} and set(more["maker-atlassian"]) == {"confluence-data-center"}
+
+    known = rows.Said(ranges=[("9.0.0", "9.0.98", True)], fixed={"9.0.99"})
+    for item in more["maker-tomcat"]["tomcat"]["2099-0001"]:
+        known.add(item, "early2")
+    line = rows.line("tomcat", "Tomcat", {"2099-0001": known}, "early2", "early2")
+    assert "".join(judge(line, "early2", v)["2099-0001"][0] for v in ("8.5.57", "8.5.100", "7.0.109", "9.0.98", "9.0.99")) == "aauan"
+    # The page does not have the second flaw yet, and the record does: 9.0 must not be good because of a line about 8.5.
+    late = rows.Said(unread=True)
+    for item in more["maker-tomcat"]["tomcat"]["2099-0002"]:
+        late.add(item, "early2")
+    line = rows.line("tomcat", "Tomcat", {"2099-0002": late}, "early2", "early2")
+    assert "".join(judge(line, "early2", v)["2099-0002"][0] for v in ("8.5.60", "8.5.59", "9.0.119", "10.1.1")) == "auuu"
+
+    older = rows.Said(versions={"8.0.0", "8.5.3"}, fixed={"8.5.4"}, older=more["maker-atlassian"]["confluence-data-center"]["2099-0003"][0]["older"])
+    line = rows.line("c", "C", {"2099-0003": older}, "early2", "early2")
+    assert "".join(judge(line, "early2", v)["2099-0003"][0] for v in ("7.19.16", "8.0.0", "8.5.4")) == "nan"
+    older.fixed.add("7.19.16")  # a repair below it contradicts the record
+    assert judge(rows.line("c", "C", {"2099-0003": older}, "early2", "early2"), "early2", "7.13.0")["2099-0003"] == "unknown"

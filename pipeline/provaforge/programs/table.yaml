@@ -35,6 +35,7 @@ programs:
   - id: teamcity
     name: JetBrains TeamCity
     scheme: early2
+    same: repaired  # "2022.04, below 2022.04": in all 11 of these records the sentence says "before 2022.04"
     records:
       - {cna: jetbrains, product: "teamcity"}
     left_out:  # the scanner reads Linux
@@ -173,7 +174,9 @@ programs:
     name: Webmin
     scheme: dotted
     flaws:
-      2019-15107: {affected: [["0", "1.930"]], from: ["the record", "https://webmin.com/exploit/"]}
+      # The bad code was put into the packages of 1.890 and, after it had been noticed, into 1.900 to 1.920. The page of the maker says
+      # "Webmin versions 1.882 to 1.921", and the record "<=1.920".
+      2019-15107: {affected: [["1.882", "1.930"]], from: ["the record", "https://webmin.com/security/"]}
 
   - id: aspera-faspex
     name: IBM Aspera Faspex
@@ -412,8 +415,8 @@ programs:
     records:
       - {cna: github_m, product: "glpi", vendor: "glpi-project"}
     flaws:
-      # The first release with a repaired htmlawed (1.2.9) in its composer.lock. 9.5.9 still has 1.2.5.
-      2022-35914: {affected: [["0", 10.0.3]], from: ["the record", "the NVD", "https://raw.githubusercontent.com/glpi-project/glpi/10.0.3/composer.lock"]}
+      # 9.5.9 still has htmlawed 1.2.5 in its composer.lock and came out without the test page of the library, by the words of the maker.
+      2022-35914: {affected: [["0", 9.5.9], ["10.0", 10.0.3]], from: ["the record", "https://glpi-project.org/security-update-10-0-3-and-9-5-9/"]}
 
   - id: owncloud
     name: ownCloud owncloud/core
@@ -495,8 +498,8 @@ programs:
     name: dotCMS
     scheme: early2
     flaws:
-      # "3.0 through 22.02". The versions before 21 were called 5.3.8.
-      2022-26352: {last: [["3.0", "22.02"]], from: ["the record", "the NVD"]}
+      # "3.0 through 22.02". The versions before 21 were called 5.3.8. "Fix Versions: 22.03, 5.3.8.10, 21.06.7".
+      2022-26352: {affected: [["3.0", 5.3.8.10], ["5.4", 21.06.7], ["21.07", "22.03"]], from: ["the record", "https://www.dotcms.com/docs/latest/known-security-issues?issueNumber=SI-62"]}
 
   - id: roller
     name: Apache Roller
@@ -644,6 +647,7 @@ programs:
   - id: splunk
     name: Splunk Enterprise
     scheme: early2
+    same: repaired  # "9.0, below 9.0": the sentence says "before 9.0" in 5 of 6, and names a version for each branch in the other one
     records:
       - {cna: cisco, product: "splunk enterprise", vendor: "splunk"}
       - {cna: splunk, product: "splunk enterprise", vendor: "splunk"}

@@ -3809,6 +3809,7 @@ sources:
       how: the notices that CVE records name, once each. The CSAF file again when the notice has changed
       from:
       - https://fortiguard.fortinet.com/psirt/cvrf/*
+      - https://fortiguard.fortinet.com/psirt/FG-IR-*
       - https://filestore.fortinet.com/fortiguard/psirt/*
     state: connected
     used_by: [rows of network systems]
@@ -3817,6 +3818,95 @@ sources:
       address: https://fortiguard.fortinet.com/psirt/cvrf/FG-IR-18-384
       form: text
       has: [CVE-2018-13379]
+
+  - id: f5-release-notes
+    name: Release notes of BIG-IP
+    publisher: F5
+    group: Network, storage and hardware makers
+    address: https://techdocs.f5.com/kb/en-us/products/big-ip_ltm/releasenotes/related/relnote-supplement-bigip-17-1-3-7.html
+    format: HTML, a page for each release with a table of repaired flaws
+    size: 8 pages of 1 to 9 MB, one for the newest release of each branch
+    licence:
+      name: none found
+      address: https://techdocs.f5.com/kb/en-us/products/big-ip_ltm/releasenotes/related/relnote-supplement-bigip-17-1-3-7.html
+      remark: no terms on the page
+      read_on: '2026-12-26'
+    duties: []
+    brings: "The first release of each branch that has a repair. The CVE records of F5 often name none: CVE-2023-46747 has only
+      engineering hotfixes there, and 17.1.1.1, 16.1.4.2 and 15.1.10.3 have the repair"
+    trap: "A flaw can have several numbers, one for each piece of the repair, and a branch needs all of them. The page of a release that
+      does not exist answers with status 200 and the words \"not found\""
+    update: with every release
+    fetch:
+      how: the page of the newest release of each branch, once a day at most. The list of the releases stands in provaforge/advisories/f5.py
+      from:
+      - https://techdocs.f5.com/kb/en-us/products/big-ip_ltm/releasenotes/related/*
+    state: connected
+    used_by: [rows of network systems]
+    feeds: [f5-release-notes]
+    check:
+      address: https://techdocs.f5.com/kb/en-us/products/big-ip_ltm/releasenotes/related/relnote-supplement-bigip-21-1-1.html
+      form: html
+      has: ['Vulnerability Fixes', 'Fixed Versions']
+
+  - id: citrix-bulletins
+    name: Security bulletins of NetScaler
+    publisher: Citrix, Cloud Software Group
+    group: Network, storage and hardware makers
+    address: https://support.citrix.com/external/article/CTX579459
+    format: HTML, a page for each bulletin
+    size: 24 bulletins since 2022 about NetScaler
+    licence:
+      name: none found
+      address: https://support.citrix.com/external/article/CTX579459
+      remark: no terms on the page
+      read_on: '2026-12-26'
+    duties: []
+    brings: "What the CVE records leave out: that 12.1 and 13.0, which get no repairs any more, have the flaw too"
+    trap: "Prose. The usual address, /article/CTX579459, shows a page that needs a browser"
+    update: when a bulletin comes out
+    fetch:
+      how: each new bulletin once, read by a person or an agent and typed
+      from:
+      - https://support.citrix.com/external/article/*
+    state: connected
+    used_by: [rows of network systems]
+    feeds: [citrix-bulletins]
+    check:
+      address: https://support.citrix.com/external/article/CTX579459
+      form: html
+      has: ['CVE-2023-4966', 'End-of-Life']
+
+  - id: vmware-advisories
+    name: Security advisories and release notes of VMware
+    publisher: VMware, Broadcom
+    group: Network, storage and hardware makers
+    address: https://www.vmware.com/security/advisories/VMSA-2020-0023.html
+    format: HTML
+    size: about 90 advisories of 2012 to 2024 still open at this address, and a page of release notes for each release
+    licence:
+      name: none found
+      address: https://www.vmware.com/security/advisories/VMSA-2020-0023.html
+      remark: no terms on the page
+      read_on: '2026-12-26'
+    duties: []
+    brings: "Later corrections. The CVE records are not written again: for CVE-2020-3992 and CVE-2024-38812 they still name the first
+      repair, which was not complete"
+    trap: "About 100 of the advisories that CVE records name are not found at this address, and the new site of Broadcom refuses programs
+      for the notices since 2024. The release notes at techdocs.broadcom.com open"
+    update: when an advisory changes
+    fetch:
+      how: pages one by one, read by a person or an agent and typed
+      from:
+      - https://www.vmware.com/security/advisories/*
+      - https://techdocs.broadcom.com/us/en/vmware-cis/vsphere/*
+    state: connected
+    used_by: [rows of network systems]
+    feeds: [vmware-advisories]
+    check:
+      address: https://www.vmware.com/security/advisories/VMSA-2020-0023.html
+      form: html
+      has: ['CVE-2020-3992', 'did not address CVE-2020-3992 completely']
 
   - id: virten
     name: Release lists of ESXi and vCenter

@@ -198,6 +198,50 @@ def test_libraries() -> None:
     assert ask("craftcms/cms", "2025-32432", "3.9.14", "3.9.15", "4.14.15", "5.6.16", "5.6.17", "2.9.2") == "aggagu"
 
 
+def test_libraries_that_the_first_table_had_wrong() -> None:
+    """docs/REVIEW.md, the attack of December 2026: each of these was called "not affected", or affected without a flaw."""
+    ask = _ask({p.id: p for p in reader.load(reader.LIBRARIES)})
+    assert ask("topthink/framework", "2019-9082", "5.0.22", "5.0.23", "5.0.24", "5.1.30", "5.1.31", "6.0.0") == "aggagg"
+    assert ask("org.apache.spark:spark-core", "2022-33891", "2.4.8", "3.1.2", "3.1.3", "3.2.1", "3.2.2", "3.5.0") == "aaaagg"
+    assert ask("org.springframework.cloud:spring-cloud-gateway-core", "2022-22947", "2.2.6", "2.2.10") == "aa"
+    assert ask("strapi", "2023-22894", "3.6.11", "3.2.0") == "ag"
+    ask = _ask({p.id: p for p in reader.load()})
+    assert ask("glpi", "2022-35914", "9.5.8", "9.5.9", "10.0.2", "10.0.3") == "agag"
+    assert ask("dotcms", "2022-26352", "5.3.8.9", "5.3.8.10", "20.11", "21.06.6", "21.06.7", "21.12", "22.02", "22.03") == "agaagaag"
+    assert ask("webmin", "2019-15107", "1.850", "1.882", "1.890", "1.920", "1.930") == "gaaag"
+
+
+def _ask(programs: dict[str, reader.Program]) -> Any:
+    def ask(name: str, cve: str, *versions: str) -> str:
+        line = reader.line(programs[name], programs[name].typed)
+        return "".join(LETTER[judge(line, programs[name].scheme, v)[cve]] for v in versions)
+
+    return ask
+
+
+@pytest.mark.parametrize(
+    "more, versions, asked, want",
+    [
+        # MongoDB, CVE-2025-14847: "4.2" beside "8.0 below 8.0.17" is the branch. It was read as version 4.2.
+        ({}, [one("4.2"), one("8.0", lessThan="8.0.17")], ["4.2.0", "4.2.24", "8.0.16", "8.0.17"], "aaag"),
+        ({}, [one("4.2"), one("4.4")], ["4.2", "4.2.24"], "au"),  # nothing in the record has more places, so it is a version
+        # The first good version of the branch ends it.
+        ({}, [one("4.2"), one("8.0", lessThan="8.0.17"), {"version": "4.2.25", "status": "unaffected"}], ["4.2.24", "4.2.25"], "ag"),
+        # Splunk, CVE-2025-20366: "10.0 below 10.0.0" holds no version.
+        ({}, [one("10.0", lessThan="10.0.0"), one("9.4", lessThan="9.4.4")], ["10.0.0", "10.0.1", "9.4.3", "9.4.4"], "ggag"),
+        # TeamCity: "2022.04 below 2022.04", and the sentence says "before 2022.04".
+        ({"same": "repaired"}, [one("2022.04", lessThan="2022.04")], ["2021.2", "2022.04", "2023.1"], "agg"),
+        # The same form in a record with a line for each branch: 9.0 is the first good one, and says nothing about 7.
+        ({"same": "repaired"}, [one("8.2", lessThan="8.2.6"), one("9.0", lessThan="9.0")], ["7.3", "8.2.5", "8.2.6", "9.0"], "uagg"),
+        # Atlassian: "< 8.0.0" is unaffected (CVE-2023-22527). Not believed where a repair of an older branch stands beside it.
+        ({}, [{"version": "< 8.0.0", "status": "unaffected"}, one(">= 8.0.0"), {"version": ">= 8.5.4", "status": "unaffected"}], ["7.19.16", "8.0.0", "8.5.3", "8.5.4"], "gaag"),
+        ({}, [{"version": "< 7.20.2", "status": "unaffected"}, one(">= 7.20.2"), {"version": ">= 7.13.5", "status": "unaffected"}, {"version": ">= 8.2.0", "status": "unaffected"}], ["7.13.4", "7.20.2", "8.2.0"], "uag"),
+    ],
+)
+def test_the_forms_that_the_attack_found(tmp_path: Path, more: dict[str, Any], versions: list[Any], asked: list[str], want: str) -> None:
+    assert answers(table(tmp_path, **more), versions, *asked, default="") == want
+
+
 def test_a_file_is_written_that_the_bundle_takes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     records = tmp_path / "list.jsonl"
     document = {

@@ -5,6 +5,10 @@
 #   unless           a repair that leaves the version as it was
 #   feed             the name of the source in sources/register.yaml
 #   seen: search     the maker's site refuses programs, and the words were read in the text of a search engine only
+#   record           "adds" (when it is missing): a version that neither the record nor this names is unknown
+#                    "stands": the record is right about the versions that it names, and this one adds branches
+#                    "is wrong": the maker has corrected his notice and not the record. This takes the place of everything else
+#   cves             in the place of cve: several flaws of one notice about which it says the same
 #
 # The versions have the form of the scheme of the system: "18.5 MR5" of Sophos is 18.5.5. 7.23beta0 of RouterOS is the
 # point before the first build of 7.23.
@@ -195,6 +199,83 @@ flaws:
     words: "Citrix NetScaler ADC and NetScaler Gateway version 10.5, all supported builds before 10.5.70.12. 11.1, before 11.1.63.15. 12.0, before 12.0.63.13. 12.1, before 12.1.55.18. 13.0, before 13.0.47.24"
     read_on: 2026-12-26
 
+  # The record names 12.1 and 13.0 without a version. The bulletin has the builds.
+  - system: netscaler
+    cve: CVE-2022-27518
+    feed: citrix-bulletins
+    record: is wrong
+    affected: [["12.1-0.0", "12.1-65.25"], ["13.0-0.0", "13.0-58.32"], ["12.1-0.0 FIPS", "12.1-55.291 FIPS"]]
+    good: [["12.1-65.25", ""], ["13.0-58.32", ""], ["12.1-55.291 FIPS", ""], ["13.1-0.0", ""]]
+    page: https://support.citrix.com/external/article/CTX474995
+    words: "Citrix ADC and Citrix Gateway 13.0 before 13.0-58.32, 12.1 before 12.1-65.25, 12.1-FIPS before 12.1-55.291, 12.1-NDcPP before 12.1-55.291. Citrix ADC and Citrix Gateway version 13.1 is unaffected"
+    read_on: 2026-12-26
+  # The records name only the branches that still got repairs. The bulletins say of the others: "are vulnerable".
+  - system: netscaler
+    cves: [CVE-2023-3466, CVE-2023-3467, CVE-2023-3519]
+    feed: citrix-bulletins
+    record: stands
+    affected: [["12.1-0.0", ""]]
+    page: https://support.citrix.com/external/article/CTX561482
+    words: "Note: NetScaler ADC and NetScaler Gateway version 12.1 is now End Of Life (EOL) and is vulnerable"
+    read_on: 2026-12-26
+  - system: netscaler
+    cves: [CVE-2023-4966, CVE-2023-4967]
+    feed: citrix-bulletins
+    record: stands
+    affected: [["12.1-0.0", ""]]
+    page: https://support.citrix.com/external/article/CTX579459
+    words: "Note: NetScaler ADC and NetScaler Gateway version 12.1 is now End-of-Life (EOL) and is vulnerable"
+    read_on: 2026-12-26
+  - system: netscaler
+    cves: [CVE-2023-6548, CVE-2023-6549]
+    feed: citrix-bulletins
+    record: stands
+    affected: [["12.1-0.0", ""]]
+    page: https://support.citrix.com/external/article/CTX584986
+    words: "Note: NetScaler ADC and NetScaler Gateway version 12.1 is now End Of Life (EOL) and is vulnerable"
+    read_on: 2026-12-26
+  - system: netscaler
+    cves: [CVE-2024-5491, CVE-2024-5492]
+    feed: citrix-bulletins
+    record: stands
+    affected: [["12.1-0.0", ""]]
+    page: https://support.citrix.com/external/article/CTX677944
+    words: "Note: NetScaler ADC and NetScaler Gateway version 12.1 is now End Of Life (EOL) and is vulnerable"
+    read_on: 2026-12-26
+  - system: netscaler
+    cves: [CVE-2024-8534, CVE-2024-8535]
+    feed: citrix-bulletins
+    record: stands
+    affected: [["12.1-0.0", ""], ["13.0-0.0", ""]]
+    page: https://support.citrix.com/external/article/CTX691608
+    words: "Note: NetScaler ADC and NetScaler Gateway versions 12.1 and 13.0 are now End Of Life (EOL) and are vulnerable"
+    read_on: 2026-12-26
+  - system: netscaler
+    cves: [CVE-2025-5349, CVE-2025-5777]
+    feed: citrix-bulletins
+    record: stands
+    affected: [["12.1-0.0", ""], ["13.0-0.0", ""]]
+    page: https://support.citrix.com/external/article/CTX693420
+    words: "Note: NetScaler ADC and NetScaler Gateway versions 12.1 and 13.0 are now End Of Life (EOL) and are vulnerable"
+    read_on: 2026-12-26
+  - system: netscaler
+    cve: CVE-2025-6543
+    feed: citrix-bulletins
+    record: stands
+    affected: [["12.1-0.0", ""], ["13.0-0.0", ""]]
+    good: [["12.1-0.0 FIPS", ""]]
+    page: https://support.citrix.com/external/article/CTX694788
+    words: "NetScaler ADC 12.1-FIPS is not affected by this vulnerability. Note: NetScaler ADC and NetScaler Gateway versions 12.1 and 13.0 are now End Of Life (EOL) and are vulnerable"
+    read_on: 2026-12-26
+  - system: netscaler
+    cve: CVE-2025-12101
+    feed: citrix-bulletins
+    record: stands
+    affected: [["12.1-0.0", ""], ["13.0-0.0", ""]]
+    page: https://support.citrix.com/external/article/CTX695486
+    words: "Note: NetScaler ADC and NetScaler Gateway versions 12.1 and 13.0 are now End Of Life (EOL) and are vulnerable"
+    read_on: 2026-12-26
+
   # --- Ivanti Connect Secure ---
   - system: ivanti-connect-secure
     cve: CVE-2020-8218
@@ -203,12 +284,77 @@ flaws:
     page: https://www.cve.org/CVERecord?id=CVE-2020-8218
     words: "A code injection vulnerability exists in Pulse Connect Secure <9.1R8. Fixed in 9.1R8"
     read_on: 2026-12-26
+  # The record names the good version and calls everything else affected. Its sentence says "before", so the older branches have it too.
+  - system: ivanti-connect-secure
+    cve: CVE-2025-22457
+    feed: cve-record
+    affected: [["9.0R0", ""], ["9.1R0", ""], ["22.1R0", ""], ["22.2R0", ""], ["22.3R0", ""], ["22.4R0", ""], ["22.5R0", ""], ["22.6R0", ""], ["22.7R0", "22.7R2.6"]]
+    good: [["22.7R2.6", ""]]
+    page: https://www.cve.org/CVERecord?id=CVE-2025-22457
+    words: "A stack-based buffer overflow in Ivanti Connect Secure before version 22.7R2.6 allows a remote unauthenticated attacker to achieve remote code execution. Connect Secure: every version affected, 22.7R2.6 unaffected"
+    read_on: 2026-12-26
   - system: ivanti-connect-secure
     cve: CVE-2026-111357
     feed: cve-record
     affected: [["22.8R2.4", "22.8R2.5"]]
     page: https://www.cve.org/CVERecord?id=CVE-2026-111357
     words: "Ivanti Connect Secure 22.8R2.4 mishandles the manner in which the dsinvoked broker trusts DSCache configuration data. The record names this one version and no repaired one"
+    read_on: 2026-12-26
+
+  # --- FortiOS. The record says "6.0 all versions" and names 6.0.18 as the last affected one. That release came out for this flaw.
+  - system: fortios
+    cve: CVE-2024-21762
+    feed: fortinet-psirt
+    record: is wrong
+    affected: [["6.0.0", "6.0.18"], ["6.2.0", "6.2.16"], ["6.4.0", "6.4.15"], ["7.0.0", "7.0.14"], ["7.2.0", "7.2.7"], ["7.4.0", "7.4.3"]]
+    good: [["6.0.18", ""], ["6.2.16", ""], ["6.4.15", ""], ["7.0.14", ""], ["7.2.7", ""], ["7.4.3", ""]]
+    page: https://docs.fortinet.com/document/fortigate/6.0.18/fortios-release-notes/565064/resolved-issues
+    words: "FortiOS 6.0.18 is no longer vulnerable to the following CVE Reference: CVE-2024-21762. FG-IR-24-015: FortiOS 6.0, 6.0.0 through 6.0.17, Upgrade to 6.0.18 or above"
+    read_on: 2026-12-26
+
+  # --- SonicWall SMA 100. The notice is about six flaws, and its pattern of versions is one for all of them. This one is a
+  # flaw of the Apache httpd inside, whose record names only httpd.
+  - system: sma100
+    cve: CVE-2024-38475
+    feed: sonicwall-psirt
+    affected: [["9.0.0.0-0sv", ""], ["10.0.0.0-0sv", ""], ["10.1.0.0-0sv", ""], ["10.2.0.0-0sv", ""], ["10.2.1.0-0sv", "10.2.1.13-73sv"]]
+    good: [["10.2.1.13-73sv", ""]]
+    page: https://psirt.global.sonicwall.com/vuln-detail/SNWLID-2024-0018
+    words: "SMA 100 Series (SMA 200, 210, 400, 410, 500v): 10.2.1.13-72sv and earlier versions. The pattern of the notice has every version up to 10.2.1.13-72sv and none behind it"
+    read_on: 2026-12-26
+
+  # --- vCenter. The first repair of September 2024 was not complete, and the records still name it. 8.0 U2e has one of its own.
+  - system: vcenter
+    cve: CVE-2024-38812
+    feed: vmware-advisories
+    record: is wrong
+    affected: [["7.0.0-00000", "7.0.3-24322018"], ["8.0.0-00000", "8.0.2-24321653"], ["8.0.3-00000", "8.0.3-24322831"]]
+    good: [["7.0.3-24322018", ""], ["8.0.2-24321653", "8.0.3-00000"], ["8.0.3-24322831", ""]]
+    page: https://techdocs.broadcom.com/us/en/vmware-cis/vsphere/vsphere/8-0/release-notes/vcenter-server-update-and-patch-release-notes/vsphere-vcenter-server-80u3d-release-notes.html
+    words: "vCenter Server 8.0 Update 3d, 21 OCT 2024, ISO Build 24322831. This release contains additional fixes that fully address CVE-2024-38812. The notes of 7.0 Update 3t (24322018) say the same, and those of 8.0 Update 2e (24321653): This release resolves CVE-2024-38812 and CVE-2024-38813"
+    read_on: 2026-12-26
+  - system: vcenter
+    cve: CVE-2024-38813
+    feed: vmware-advisories
+    record: is wrong
+    affected: [["7.0.0-00000", "7.0.3-24201990"], ["8.0.0-00000", "8.0.2-24321653"], ["8.0.3-00000", "8.0.3-24262322"]]
+    good: [["7.0.3-24201990", ""], ["8.0.2-24321653", "8.0.3-00000"], ["8.0.3-24262322", ""]]
+    page: https://techdocs.broadcom.com/us/en/vmware-cis/vsphere/vsphere/8-0/release-notes/vcenter-server-update-and-patch-release-notes/vsphere-vcenter-server-80u2e-release-notes.html
+    words: "VMware vCenter Server 8.0 Update 2e, 21 OCT 2024, ISO Build 24321653. This release resolves CVE-2024-38812 and CVE-2024-38813. The record: 8.0 before 8.0 U3b, 7.0 before 7.0 U3s"
+    read_on: 2026-12-26
+  # Log4j inside of vCenter. The record names only Log4j.
+  - system: vcenter
+    cves: [CVE-2021-44228, CVE-2021-45046]
+    feed: vmware-advisories
+    record: stands
+    affected: [["6.5.0-00000", "6.5.0-19261680"], ["6.7.0-00000", "6.7.0-19299562"], ["7.0.0-00000", "7.0.3-19234570"]]
+    good: [["6.5.0-19261680", ""], ["6.7.0-19299562", ""], ["7.0.3-19234570", ""]]
+    unless:
+      - {patch: "the workaround of KB87081", where: "the notice names it. The version stays the same, so only whoever has run it knows", from: "6.5.0-00000", below: "6.5.0-19261680"}
+      - {patch: "the workaround of KB87081", where: "the notice names it. The version stays the same, so only whoever has run it knows", from: "6.7.0-00000", below: "6.7.0-19299562"}
+      - {patch: "the workaround of KB87081", where: "the notice names it. The version stays the same, so only whoever has run it knows", from: "7.0.0-00000", below: "7.0.3-19234570"}
+    page: https://www.vmware.com/security/advisories/VMSA-2021-0028.html
+    words: "VMware vCenter Server 7.x, CVE-2021-44228, CVE-2021-45046: fixed in 7.0U3c. 6.7.x: 6.7 U3q. 6.5.x: 6.5 U3s. Workaround KB87081"
     read_on: 2026-12-26
 
   # --- ESXi. The record has the names of the patches. Their builds are those of the list of releases that all rows
@@ -220,4 +366,14 @@ flaws:
     good: [["6.0.0-15169789", ""], ["6.5.0-15177306", ""], ["6.7.0-15160138", ""]]
     page: https://www.cve.org/CVERecord?id=CVE-2019-5544
     words: "ESXi 6.7 prior to patch release ESXi670-201912001, ESXi 6.5 prior to patch release ESXi650-201912001, ESXi 6.0 prior to patch release ESXi600-201912001"
+    read_on: 2026-12-26
+  # The patches of October 2020 did not repair this flaw completely. The record still names them.
+  - system: esxi
+    cve: CVE-2020-3992
+    feed: vmware-advisories
+    record: is wrong
+    affected: [["6.5.0-00000", "6.5.0-17097218"], ["6.7.0-00000", "6.7.0-17098360"], ["7.0.0-00000", "7.0.1-17119627"]]
+    good: [["6.5.0-17097218", ""], ["6.7.0-17098360", ""], ["7.0.1-17119627", ""]]
+    page: https://www.vmware.com/security/advisories/VMSA-2020-0023.html
+    words: "The ESXi patches released on October 20, 2020 did not address CVE-2020-3992 completely. The ESXi patches listed in the Response Matrix below are updated versions that contain the complete fix: ESXi70U1a-17119627, ESXi670-202011301-SG, ESXi650-202011401-SG"
     read_on: 2026-12-26

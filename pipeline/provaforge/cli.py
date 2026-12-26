@@ -137,6 +137,7 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--bundles", type=Path, default=None, metavar="DIR", help="only flaws that a row of this output directory of provaforge bundle or a detection names")
     m = what.add_parser("rows", help="write the lists of the makers of programs as rows files for provaforge bundle --prepared")
     m.add_argument("--out", type=Path, required=True, metavar="DIR", help="output directory")
+    m.add_argument("--records", type=Path, default=None, metavar="FILE", help="archive of the CVE List. What Apache and Atlassian say there about old versions is put beside their lists")
     r = what.add_parser("platforms", help="compare content/platforms.json with the list end-of-support. Changes nothing")
     for one in (*(a for a in what.choices.values() if a is not what.choices["build"]),):
         one.add_argument("--lists", type=Path, default=Path("dist/lists"), metavar="DIR", help="directory made by lists build (default: dist/lists)")
@@ -317,7 +318,7 @@ def _lists_action(args: argparse.Namespace) -> int:
     if args.what == "rows":
         from .lists import rows
 
-        _print(rows.write(args.lists, args.out))
+        _print(rows.write(args.lists, args.out, archive=args.records))
         return 0
     if args.what == "attacks":
         from .lists import attacks

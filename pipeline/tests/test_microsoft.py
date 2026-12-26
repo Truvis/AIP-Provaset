@@ -290,6 +290,41 @@ def test_exchange_every_cumulative_update_is_a_branch() -> None:
     assert first["line"] == "15.2.330" and first["step"] == ["2021-26855"]  # the other one is not repaired there
 
 
+def test_the_update_of_march_2021_for_old_exchange_holds_four_repairs() -> None:
+    name = "Microsoft Exchange Server 2019 Cumulative Update {}".format
+    product = exchange(
+        # The document of Microsoft has the builds of CU4 and CU6 exchanged. The KB number leads to the right one.
+        ms.flaw("2021-26855", ms.update([name(4)], "5000871", "15.02.0330.011"), ms.update([name(1)], "5000871", "15.02.0529.013"), day="2021-03-02"),
+        ms.flaw("2020-0688", ms.update([name(4)], "4536987"), day="2020-02-11"),
+        ms.flaw("2018-0001", ms.update([name(1)], "9999999", "15.02.0330.005"), day="2019-02-12"),
+        month="2020-02",
+    )
+    assert product.said["2021-26855"].fixed == {"15.2.330": (15, 2, 330, 11), "15.2.529": (15, 2, 529, 13)}
+    found = {line["package"]: line for line in products.lines(product)}
+    head, lines = {"scheme": "numbers"}, list(found.values())
+
+    def ask(version: str, cve: str) -> str:
+        answers = products.judge(head, lines, version)
+        assert answers is not None
+        return answers[cve]
+
+    # 15.2.529.8 stands in the list of files of KB4536987, and the page of builds does not have it.
+    assert [ask(v, "2020-0688") for v in ("15.2.529.5", "15.2.529.8", "15.2.529.13")] == ["affected", "not affected", "unknown"]
+    assert [ask(v, "2020-0688") for v in ("15.2.330.5", "15.2.330.11")] == ["affected", "affected"], "CU1 got nothing after its first month but that one update"
+    assert [ask(v, "2021-26855") for v in ("15.2.529.8", "15.2.529.13", "15.2.330.5", "15.2.330.11")] == ["affected", "not affected", "affected", "not affected"]
+    assert ask("15.2.330.11", "2018-0001") == "not affected", "the cumulative update itself had it"
+    assert "15.2.1748.55" not in found
+
+
+def test_a_new_installation_belongs_to_a_branch() -> None:
+    """A SharePoint 2019 that never got an update has version 16.0.10337.12109. The list of updates begins behind it, and it had no flaw at all."""
+    found = {p.id: p for p in products.sharepoint(ms.SHAREPOINT)}
+    items = [record("2025-53770", "Microsoft SharePoint Server 2019", "16.0.10417.20037")]
+    products.take_records(found, [from_document(i) for i in items], Notes())  # type: ignore[list-item]
+    assert judge(found["sharepoint-2019"], "16.0.10337.12109") == {"2025-53770": "affected"}
+    assert found["sharepoint-2016"].branch_of((16, 0, 4351, 1000)) and found["sharepoint-se"].branch_of((16, 0, 14326, 20450))
+
+
 def test_sql_server_has_two_lines() -> None:
     found = {p.id: p for p in products.sql_server(ms.SQL)}
     assert [b.id for b in found["mssql-2022"].branches] == ["sp0-gdr", "sp0-cu"]

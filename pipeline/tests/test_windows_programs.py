@@ -77,6 +77,12 @@ def test_words_in_the_place_of_a_version(text: str, open_: str, good: str) -> No
     assert judge(line, open_) == "affected" and judge(line, good) == "not affected"
 
 
+def test_a_range_that_ends_where_it_begins() -> None:
+    """ "12.2, up to and including 12.2" of VMware Workstation holds 12.2.0.334. It was one version that no program shows."""
+    line = one([entry(affected("12.2", lessThanOrEqual="12.2"))])
+    assert [judge(line, v)[0] for v in ("12.2.0.334", "12.2", "12.1.9", "12.3")] == ["a", "a", "u", "u"]
+
+
 @pytest.mark.parametrize("text, open_, unsaid", [
     ("Build 5 and earlier", None, "5"), ("5.61 and earlier", "5.61.0", "5.62"), ("15.5.4 HF1 and below", "15.5.4", "15.5.5"), ("6.4.1, 6.4.0, 6.2.9", "6.4.0", "6.4.2"), ("7.11 (64-bit)", "7.11.0", "7.12"), ("something", None, "1.0"),
 ])  # fmt: skip

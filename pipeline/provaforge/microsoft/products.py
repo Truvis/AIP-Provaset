@@ -83,8 +83,8 @@ class Branch:
     builds: list[Release] = field(default_factory=list)
 
     def since(self, day: str) -> Release | None:
-        """The first build that came out on that day or later."""
-        return min((b for b in self.builds if b.day >= day), key=lambda b: b.version, default=None)
+        """The first build that came out on that day or later. An update that holds four repairs only has no others."""
+        return min((b for b in self.builds if b.day >= day and b is not _pack(self)), key=lambda b: b.version, default=None)
 
 
 @dataclass
@@ -133,6 +133,15 @@ class Product:
     def by_kb(self, kb: str) -> list[tuple[Branch, Release]]:
         return self._by_kb.get(kb, [])
 
+    def packed(self) -> dict[str, dict[str, tuple[str, str]]]:
+        """The machines with an update that holds four repairs only, by its build. What the branch was given before it is not proven there."""
+        rows, out = self.rows(), {}
+        for branch in self.branches:
+            if (pack := _pack(branch)) is not None:
+                first, own = written(branch.builds[0].version), written(pack.version)
+                out[own] = {cve: (status, text) if status not in (FIXED, SINCE) or text in (first, own) else (UNDETERMINED, "") for cve, (status, text) in rows[branch.id].items()}
+        return out
+
     def rows(self) -> dict[str, dict[str, tuple[str, str]]]:
         """Branch -> CVE -> statement."""
         out: dict[str, dict[str, tuple[str, str]]] = {b.id: {} for b in self.branches}
@@ -146,9 +155,10 @@ class Product:
                 elif not self.alone and said.day:
                     days = [b.day for b in branch.builds if b.day]
                     if days and min(days) > _later(said.day, self.margin):
-                        out[branch.id][cve] = (FIXED, written(branch.builds[0].version))
+                        out[branch.id][cve] = (FIXED, written(next(b.version for b in branch.builds if b.day)))
                     else:
-                        out[branch.id][cve] = (UNFIXED if days and max(days) < said.day else UNDETERMINED, "")
+                        last = [b.day for b in branch.builds if b.day and b is not _pack(branch)]
+                        out[branch.id][cve] = (UNFIXED if last and max(last) < said.day else UNDETERMINED, "")
         return out
 
 
@@ -158,6 +168,20 @@ def _later(day: str, days: int) -> str:
 
 
 # --- tables of builds --------------------------------------------------------------------
+
+# Updates of Exchange that the page of builds lacks: KB number -> (day, versions of Exsetup.exe in the list of files of its own page).
+# https://support.microsoft.com/help/4536987, read on 2026-12-26. It repairs CVE-2020-0688, which is attacked.
+_OLD_EXCHANGE = {"4536987": ("2020-02-11", ((15, 2, 529, 8), (15, 2, 464, 11), (15, 1, 1913, 7), (15, 1, 1847, 7)))}
+# In March 2021 Microsoft made an update for cumulative updates that got no repairs any more: "These update packages contain only fixes for
+# March 2021 CVEs (CVE-2021-26855, CVE-2021-26857, CVE-2021-26858, CVE-2021-27065); no other product updates or security fixes are included."
+# https://techcommunity.microsoft.com/blog/exchange/march-2021-exchange-server-security-updates-for-older-cumulative-updates-of-exchange/2192020
+# Read on 2026-12-26. Its build is higher than those of earlier updates and says nothing about their repairs.
+_ONLY_FOUR = "5000871"
+
+
+def _pack(branch: Branch) -> Release | None:
+    """That update, when it is the last one of a branch. A branch that was cared for got others after it."""
+    return branch.builds[-1] if len(branch.builds) > 1 and _ONLY_FOUR in branch.builds[-1].kbs else None
 
 
 def exchange(text: str) -> list[Product]:
@@ -174,6 +198,10 @@ def exchange(text: str) -> list[Product]:
                 branch.name = name
             kb = re.search(r"/help/([0-9]{6,7})\b", row.get("link:product name", ""))
             branch.builds.append(Release(number, tables.day(row["release date"]), (kb.group(1),) if kb else ()))
+    for kb, (day, numbers) in _OLD_EXCHANGE.items():
+        for number in numbers:
+            if (branch := found.get(number[:3])) and all(b.version != number for b in branch.builds):
+                branch.builds.append(Release(number, day, (kb,)))
     tables.expect("Exchange builds", sum(len(b.builds) for b in found.values()), LEAST["exchange"])
     names = {0: "Exchange Server 2013", 1: "Exchange Server 2016", 2: "Exchange Server 2019 and Subscription Edition"}
     return [Product(f"exchange-15.{minor}", names[minor], [b for key, b in found.items() if key[1] == minor], (BUILDS_FEED,), lines=True) for minor in sorted(names)]
@@ -215,6 +243,12 @@ def sql_server(text: str) -> list[Product]:
     return out
 
 
+# The versions that Microsoft gives out for a new installation. The list of updates begins behind them, and a server that never got an
+# update belonged to no branch: it had no flaw. Read on 2026-12-26 from the field "version" of
+# https://www.microsoft.com/en-us/download/details.aspx?id=51493 (2016), id=57462 (2019) and id=103599 (Subscription Edition).
+_GIVEN_OUT = {"sharepoint-2016": (16, 0, 4351, 1000), "sharepoint-2019": (16, 0, 10337, 12109), "sharepoint-se": (16, 0, 14326, 20450)}
+
+
 def sharepoint(text: str) -> list[Product]:
     """SharePoint 2016, 2019 and Subscription Edition. Each has one line of builds."""
     chapters = {"subscription edition": ("sharepoint-se", "SharePoint Server Subscription Edition"), "2019": ("sharepoint-2019", "SharePoint Server 2019"), "2016": ("sharepoint-2016", "SharePoint Server 2016")}
@@ -231,6 +265,7 @@ def sharepoint(text: str) -> list[Product]:
             if numbers:
                 branch.builds.append(Release(max(numbers), day, tuple(kbs)))
         tables.expect(found[1], len(branch.builds), LEAST["sharepoint"])
+        branch.builds.append(Release(_GIVEN_OUT[found[0]], ""))
         out.append(Product(*found, [branch], (OFFICE_FEED,)))
     if len(out) != len(chapters):
         raise FeedError("the list of SharePoint updates has other chapters than before")
@@ -265,7 +300,7 @@ def product_of(name: str) -> str | None:
     return None
 
 
-TYPED = "the build is in no table, the KB number leads to another one"
+TYPED = "the build is in no table or in another branch, the KB number leads to the right one"
 NEW = "the build is in no table and is used as it is written"
 NOTHING = "neither the build nor the KB number leads to a build"
 
@@ -303,7 +338,8 @@ def take(products: dict[str, Product], flaws: Iterable[Flaw], notes: Notes) -> N
                 wanted = _branch_by_name(product, name)
                 places = [(b, r) for b, r in product.by_kb(update.kb) if wanted is None or b is wanted]
                 known = {r.version for b in product.branches for r in b.builds}
-                if number is not None and number not in known and places:
+                elsewhere = wanted is not None and number is not None and product.branch_of(number) is not wanted  # KB5000871 has the builds of CU4 and CU6 of Exchange 2019 exchanged
+                if number is not None and places and (number not in known or elsewhere):
                     notes.add(TYPED, f"{example}, {written(places[-1][1].version)} in the table")
                     number = None
                 if number is None and places:
@@ -711,8 +747,11 @@ def lines(product: Product, steps: Collection[str] = ()) -> Iterator[dict[str, A
     repair. "only" names the operating systems of a flaw that not all of them have.
     """
     rows = product.rows()
-    for branch in product.branches:
-        said = rows[branch.id]
+    packed = product.packed()
+    # The line of one build stands behind the one of its branch, and the last line that fits a version counts.
+    parts = [(branch, rows[branch.id]) for branch in product.branches]
+    parts += [(Branch(own, f"{branch.name} with the update of March 2021", [_pack(branch)]), packed[own]) for branch in product.branches if (pack := _pack(branch)) and (own := written(pack.version)) in packed]  # type: ignore[list-item]
+    for branch, said in parts:
         if not said:
             continue
         by_kb = product.scheme == "kb"

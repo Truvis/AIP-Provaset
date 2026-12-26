@@ -22,6 +22,10 @@ What a maker says, and what it means:
 What a branch is differs from program to program (TRAIN). Atlassian cares for 8.5 and 8.9
 side by side, Firefox has one line of versions, and Firefox ESR one for each year.
 
+With --records, the records that the same makers wrote for the CVE List are read beside two of the lists. Apache's page of Tomcat 8.5
+ends with the last release of that line, and the records of later flaws go on to name it: "8.5.0 through 8.5.100". The list of
+Atlassian names versions one by one, and the record says "< 8.0.0 unaffected" (CVE-2023-22527).
+
 Flaws without a CVE number have no line: a finding needs one. That leaves out the list
 of Jenkins as a whole. Apple's list becomes one file about the system macOS.
 """
@@ -38,8 +42,10 @@ from typing import Any, Iterable
 from .. import register
 from ..bundles import files
 from ..bundles.model import FeedError, Notes
-from ..cvelist.schemes import SCHEMES, compare, parse
+from ..cvelist.record import Read, Record, records
+from ..cvelist.schemes import SCHEMES, branch, compare, parse
 from ..cvelist.write import FORMAT, check_directory
+from ..programs.reader import first_version
 from . import build
 
 # List -> scheme of its programs, and those with another one. The last sign of a scheme is the number of places that name a branch.
@@ -75,6 +81,7 @@ class Said:
     fixed: set[str] = field(default_factory=set)
     complete: bool = False
     unread: bool = False
+    older: str = ""  # everything before this version is good, by the record of the maker
 
     def add(self, flaw: dict[str, Any], scheme: str) -> None:
         for item in flaw.get("ranges", []):
@@ -145,6 +152,8 @@ def statements(scheme: str, said: Said) -> tuple[list[tuple[str, str]], set[str]
         good.append((version, "" if newest else _next(line)))
     # A repaired version is no repair where the maker calls a later one of its line affected again.
     good = [(a, b) for a, b in good if (not b or compare(scheme, a, b) == -1) and not any(_in(scheme, v, a, b) for v in said.versions) and not any(_in(scheme, start, a, b) for start, _ in ranges)]
+    if said.older and said.older != first_version(scheme) and all(compare(scheme, said.older, v) in (-1, 0) for v in [*said.versions, *(start for start, _ in ranges), *repairs]):
+        good.append((first_version(scheme), said.older))
     several = len(fixed) > 1 and not SCHEMES[scheme].train
     return ranges, said.versions, [] if said.complete else good, not said.complete and bool(said.versions or several or said.unread)
 
@@ -209,8 +218,49 @@ def programs(name: str, lines: dict[str, dict[str, Any]], notes: Notes) -> dict[
     return {program: item for program, item in out.items() if item[2]}
 
 
-def write(lists: Path, directory: Path, only: Iterable[str] = TRAIN) -> dict[str, Any]:
+def _tomcat(record: Record) -> Iterable[tuple[str, dict[str, Any]]]:
+    """The affected versions of the lines that Apache cares for no more. Their pages end with their last release."""
+    for entry in record.affected:
+        if str(entry.get("product")).lower() != "apache tomcat":
+            continue
+        ranges = []
+        for item in entry.get("versions") or []:
+            start, last = item.get("version"), item.get("lessThanOrEqual")
+            if item.get("status") != "affected" or not isinstance(start, str) or not isinstance(last, str):
+                continue
+            line = branch("early2", start)
+            if line is not None and line == branch("early2", last) and compare("early2", start, last) in (-1, 0) and any(compare("early2", a, start) in (-1, 0) and compare("early2", last, b) in (-1, 0) for a, b in ENDED):
+                ranges.append({"introduced": start, "last_affected": last})
+        if ranges:
+            yield "tomcat", {"ranges": ranges}
+
+
+def _atlassian(record: Record) -> Iterable[tuple[str, dict[str, Any]]]:
+    """ "< 8.0.0" is unaffected."""
+    for entry in record.affected:
+        for item in entry.get("versions") or []:
+            if item.get("status") == "unaffected" and (match := re.fullmatch(r"< ?([0-9]+(?:\.[0-9]+)+)", str(item.get("version")))):
+                yield re.sub(r"[^a-z0-9]+", "-", str(entry.get("product")).lower()), {"older": match.group(1)}
+
+
+ENDED = (("7.0.0", "7.0.109"), ("8.0.0-RC1", "8.0.53"), ("8.5.0", "8.5.100"), ("10.0.0-M1", "10.0.27"))  # https://tomcat.apache.org/whichversion.html, read on 2026-12-26
+RECORDS = {"maker-tomcat": ("apache", _tomcat), "maker-atlassian": ("atlassian", _atlassian)}
+
+
+def beside(archive: Path) -> dict[str, dict[str, dict[str, list[dict[str, Any]]]]]:
+    """List -> program -> CVE -> what the record of the same maker adds."""
+    out: dict[str, dict[str, dict[str, list[dict[str, Any]]]]] = {name: defaultdict(lambda: defaultdict(list)) for name in RECORDS}
+    for record in records(archive, Read()):
+        for name, (cna, read) in RECORDS.items():
+            if record.cna == cna:
+                for program, more in read(record):
+                    out[name][program][record.id].append(more)
+    return out
+
+
+def write(lists: Path, directory: Path, only: Iterable[str] = TRAIN, archive: Path | None = None) -> dict[str, Any]:
     """Write a rows file for each list of a maker that the directory holds."""
+    more = beside(archive) if archive else {}
     directory = check_directory(directory)
     entries = build.load_manifest(Path(lists))
     known, notes, summary = register.load(), Notes(), {}
@@ -219,6 +269,19 @@ def write(lists: Path, directory: Path, only: Iterable[str] = TRAIN) -> dict[str
             continue
         head, lines = build.read(Path(lists), entries[name])
         found = programs(name, lines, notes)
+        for program, by_cve in more.get(name, {}).items():
+            if program not in found:
+                continue
+            _, own, flaws = found[program]
+            for cve, several in by_cve.items():
+                for item in several:
+                    if item.get("older"):
+                        if cve in flaws and parse(own, item["older"]) is not None:
+                            flaws[cve].older = item["older"]
+                    elif cve not in ELSEWHERE.get(name, {}):
+                        # The pages can be older than the record: a flaw that they do not have stays open for every other line.
+                        said = flaws.setdefault(cve, Said(unread=True))
+                        said.add(item, own)
         if not found:
             continue
         source, scheme = head["sources"][0], TRAIN[name][0]

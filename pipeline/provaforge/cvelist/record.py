@@ -26,6 +26,7 @@ class Record:
     published: str  # "2026-12", "" when the record does not say
     affected: list[dict[str, Any]] = field(default_factory=list)
     words: str = ""  # the English sentence that describes the flaw
+    remedy: str = ""  # what the maker says about the repair, in English
 
 
 def from_document(document: Any) -> Record | None:
@@ -46,9 +47,13 @@ def from_document(document: Any) -> Record | None:
     affected = document["containers"]["cna"].get("affected") or []
     if not isinstance(affected, list) or not all(isinstance(entry, dict) for entry in affected):
         raise ValueError("affected is no list of products")
-    said = document["containers"]["cna"].get("descriptions")
-    words = next((d["value"] for d in said if isinstance(d, dict) and str(d.get("lang")).lower().startswith("en") and isinstance(d.get("value"), str)), "") if isinstance(said, list) else ""
-    return Record(identifier, str(meta.get("assignerShortName") or "").lower(), month, affected, words[:MAX_WORDS])
+    cna = document["containers"]["cna"]
+    return Record(identifier, str(meta.get("assignerShortName") or "").lower(), month, affected, _english(cna.get("descriptions")), _english(cna.get("solutions")))
+
+
+def _english(said: Any) -> str:
+    """The first English text of a list."""
+    return next((d["value"] for d in said if isinstance(d, dict) and str(d.get("lang")).lower().startswith("en") and isinstance(d.get("value"), str)), "")[:MAX_WORDS] if isinstance(said, list) else ""
 
 
 @dataclass

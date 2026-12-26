@@ -1,8 +1,11 @@
 """Who publishes documents that a program can read, and where. The ids are those of sources/register.yaml.
 
 Looked at on 2026-12-26. Without a public form that a program can read are:
-Juniper (the site answers 401), Citrix, Ivanti, F5 (a login), Check Point and
-Broadcom (403). For them the CVE List stays the source.
+Juniper (the site answers 401), Ivanti, Check Point and Broadcom (403). For them
+the CVE List stays the source. The notices of Citrix open one by one under
+https://support.citrix.com/external/article/CTX579459 and are prose: what they say
+beside the records is typed in data/device_typed.yaml. The notices of F5 need a
+browser, and its release notes do not (f5.py).
 """
 
 from __future__ import annotations
@@ -25,6 +28,7 @@ PUBLISHERS: dict[str, Publisher] = {
         Publisher("fortinet", ()),  # see fortinet.py: the documents are named by the CVE List
         Publisher("sonicwall", ()),  # one answer with every notice (sonicwall.py)
         Publisher("nvd", (), pause=6.5),  # attacked flaws without a version in any other source (nvd.py). Five requests in 30 s are allowed
+        Publisher("f5", ()),  # the release notes of the newest release of each branch (f5.py)
         Publisher("virten", ()),  # two files: names and builds of the releases of VMware (cvelist/vmware.py)
         # Industrial and medical
         Publisher("cisaot", (), archive=_GITHUB + "cisagov/CSAF/tar.gz/refs/heads/develop", inside=r"csaf_files/OT/white/[0-9]{4}/[^/]+\.json"),

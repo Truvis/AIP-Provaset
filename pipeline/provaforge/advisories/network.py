@@ -7,6 +7,7 @@ nothing about some versions, the notice fills the gap (devices.Reader.merge).
 
 from __future__ import annotations
 
+import copy
 from collections import Counter
 from dataclasses import dataclass, field
 from typing import Iterable, Iterator
@@ -15,7 +16,7 @@ from ..bundles.model import STRANGE, Notes, strange
 from ..cvelist import devices, vmware
 from ..cvelist.schemes import SCHEMES, compare
 from ..util import parse_json
-from . import cisco, cvrf, document, fortinet, nvd, paloalto, sonicwall
+from . import cisco, cvrf, document, f5, fortinet, nvd, paloalto, sonicwall
 from .shelf import Shelf
 
 Said = tuple[devices.System, str, devices.Said]
@@ -52,11 +53,28 @@ def _paloalto(shelf: Shelf, reader: devices.Reader, out: Merged) -> Iterator[Sai
 
 
 def _fortinet(shelf: Shelf, reader: devices.Reader, out: Merged) -> Iterator[Said]:
+    flaws: dict[str, list[str]] = {}  # the flaws of a notice, when every one of them is in the same versions
+    for url, raw in shelf.documents("fortinet"):
+        if "/cvrf/" in url:
+            try:
+                advisory = cvrf.read(raw)
+            except STRANGE:
+                continue
+            if len({frozenset((p.name, p.version) for p in flaw.products(*document.AFFECTED)) for flaw in advisory.flaws}) == 1:
+                flaws[url.rpartition("/")[2]] = [flaw.cve.removeprefix("CVE-") for flaw in advisory.flaws if flaw.cve]
     for url, raw in shelf.documents("fortinet"):
         out.documents += 1
         try:
             if url.endswith(".json"):
                 yield from fortinet.from_csaf(document.read(fortinet.mend(parse_json(raw))), reader)
+            elif "/cvrf/" not in url:
+                about = flaws.get(url.rpartition("/")[2])
+                if not about:
+                    raise ValueError("a page about several flaws that are in different versions")
+                for identifier, said in fortinet.from_page(raw).items():
+                    for cve in about:
+                        if said.ranges:
+                            yield devices.BY_ID[identifier], cve, copy.deepcopy(said)
             else:
                 yield from fortinet.from_notice(cvrf.read(raw), reader)
         except STRANGE as exc:
@@ -84,7 +102,7 @@ def _nvd(shelf: Shelf, reader: devices.Reader, out: Merged) -> Iterator[Said]:
             out.unusable.add(str(exc)[:80] if isinstance(exc, ValueError) else strange(exc)[:80], url)
 
 
-PUBLISHER = {cisco.FEED: "cisco", paloalto.FEED: "panw", fortinet.FEED: "fortinet", sonicwall.FEED: "sonicwall", nvd.FEED: "nvd"}
+PUBLISHER = {f5.FEED: "f5", cisco.FEED: "cisco", paloalto.FEED: "panw", fortinet.FEED: "fortinet", sonicwall.FEED: "sonicwall", nvd.FEED: "nvd"}
 _MAKERS = {cisco.FEED: _cisco, paloalto.FEED: _paloalto, fortinet.FEED: _fortinet, sonicwall.FEED: _sonicwall, nvd.FEED: _nvd}  # the NVD last
 
 
@@ -129,11 +147,20 @@ def builds(shelf: Shelf) -> vmware.Builds:
     return vmware.read(files[vmware.VCENTER_URL], files[vmware.ESXI_URL]) if len(files) == 2 else vmware.Builds()
 
 
-def merge(shelf: Shelf, reader: devices.Reader, feeds: Iterable[str] = tuple(_MAKERS)) -> list[Merged]:
+def merge(shelf: Shelf, reader: devices.Reader, feeds: Iterable[str] = (*_MAKERS, f5.FEED)) -> list[Merged]:
     """Fill the gaps of reader with every notice on the shelf."""
     done = []
     for feed in feeds:
         out = Merged(feed)
+        if feed == f5.FEED:  # it only says where a repair is, for flaws that another source has told by now
+            if pages := [raw for _, raw in shelf.documents("f5")]:
+                out.documents = len(pages)
+                try:
+                    out.did.update(f5.put(reader, f5.read(pages)))
+                except STRANGE as exc:  # A piece of a repair can stand on one page only, so without one of them the others say too much
+                    out.unusable.add(str(exc)[:80] if isinstance(exc, ValueError) else strange(exc)[:80], "the release notes of BIG-IP")
+                done.append(out)
+            continue
         # A flaw can stand in several notices, and each is about some versions. All of them are put together first.
         whole: dict[tuple[str, str], devices.Said] = {}
         for system, cve, said in _MAKERS[feed](shelf, reader, out):

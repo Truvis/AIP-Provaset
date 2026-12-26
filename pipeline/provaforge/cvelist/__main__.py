@@ -112,6 +112,7 @@ def _rows(args: argparse.Namespace) -> int:
             times[item.feed] = shelf.time(network.PUBLISHER[item.feed])
             summary["makers"][item.feed] = {"documents": item.documents, "unusable": item.unusable.as_list(), "did": dict(sorted(item.did.items())), "compared": item.compared, "differ": item.differ.as_list()}
         times[vmware.FEED] = shelf.time("virten")
+    boxes.merge(dev, boxes.typed(), last=True)
     summary = write.write_devices(args.directory, dev, feed_time, summary, times)
     print(f"{seen.files} records, {seen.rejected} rejected or withdrawn, {len(seen.unusable)} not usable")
     for name, item in {**summary["releases"], **summary["systems"]}.items():

@@ -173,15 +173,20 @@ def system_behind(scheme: str, last: str) -> str:
 
 def typed(path: Path = TYPED) -> list[dict[str, Any]]:
     """What was typed from the pages of the makers, checked."""
-    entries = read_yaml(path)["flaws"]
+    entries = []
+    for entry in read_yaml(path)["flaws"]:
+        several = entry.pop("cves", None)
+        entries += [{**entry, "cve": cve} for cve in several] if several else [entry]
     from .devices import BY_ID
 
     for entry in entries:
         where = f"{path.name}, {entry.get('system')} {entry.get('cve')}"
-        if set(entry) - {"system", "cve", "feed", "affected", "good", "unless", "page", "words", "read_on", "seen"} or not {"system", "cve", "feed", "affected", "page", "words", "read_on"} <= set(entry):
+        if set(entry) - {"system", "cve", "feed", "affected", "good", "unless", "page", "words", "read_on", "seen", "record"} or not {"system", "cve", "feed", "affected", "page", "words", "read_on"} <= set(entry):
             raise FeedError(f"{where}: the members are not the known ones")
         if entry["system"] not in BY_ID or not str(entry["page"]).startswith("https://") or not str(entry["words"]).strip():
             raise FeedError(f"{where}: the system, the page or the words are missing")
+        if entry.get("record", "adds") not in ("adds", "stands", "is wrong"):
+            raise FeedError(f"{where}: {entry['record']!r} says nothing about the record")
         scheme = BY_ID[entry["system"]].scheme
         for start, end in [*entry["affected"], *entry.get("good", []), *((u["from"], u["below"]) for u in entry.get("unless", []))]:
             if parse(scheme, start) is None or (end and compare(scheme, start, end) != -1):
@@ -189,19 +194,28 @@ def typed(path: Path = TYPED) -> list[dict[str, Any]]:
     return entries
 
 
-def merge(reader: Any, entries: list[dict[str, Any]]) -> None:
-    """Put the typed flaws beside the records."""
+def merge(reader: Any, entries: list[dict[str, Any]], *, last: bool = False) -> None:
+    """Put the typed flaws beside the records. With last, only those that take the place of everything else: a maker has corrected
+    his notice and not the record."""
     from .devices import BY_ID, Said
 
     for entry in entries:
+        wrong = entry.get("record") == "is wrong"
+        if last and not wrong:
+            continue
         system = BY_ID[entry["system"]]
         cve = str(entry["cve"]).removeprefix("CVE-")
+        if wrong:
+            # What the record says about versions that it does not name still holds.
+            before = reader.said[system.id].get(cve)
+            reader.said[system.id][cve] = Said(open=before is None or before.open)
         if system.foreign:  # the maker's own page counts before the record that somebody else wrote
             reader.said[system.id][cve] = Said()
         said = reader.said[system.id].setdefault(cve, Said())
         said.ranges |= {(start, end or "") for start, end in entry["affected"]}
         said.repaired |= {(start, end or "") for start, end in entry.get("good", [])}
         said.unless |= {(u["patch"], u.get("where", ""), u["from"], u["below"]) for u in entry.get("unless", [])}
-        said.open = True  # a version that neither names is unknown
+        if entry.get("record", "adds") == "adds":
+            said.open = True  # a version that neither names is unknown
         if entry["feed"] != RECORD:
             said.by.add(entry["feed"])

@@ -16,7 +16,7 @@ from typing import Any, Callable
 import httpx
 import pytest
 
-from provaforge.advisories import cisco, cvrf, document, fortinet, network, nvd, paloalto, sonicwall, spans
+from provaforge.advisories import cisco, cvrf, document, f5, fortinet, network, nvd, paloalto, sonicwall, spans
 from provaforge.advisories.publishers import PUBLISHERS
 from provaforge.advisories.shelf import Listed, Shelf, name_of, read_changes, read_feed
 from provaforge.advisories.spans import ALL, Span
@@ -253,11 +253,11 @@ def test_a_release_that_cisco_does_not_name_is_unknown() -> None:
 def test_the_table_of_first_fixed_releases() -> None:
     lines = from_cisco({ASA: ["9.16.4.92", "9.18.4.95", "9.24.1.26", "9.24.10"], FTD: ["7.0.10", "7.4.12", "6.4.0"]}, TABLE)
     asa, ftd = lines["asa"], lines["ftd"]
-    # Just below a bound that nobody lists: unknown. The bound and what follows: good. A train without a repair: unknown.
-    assert answers(asa, "asa", "9.16.4.92", "9.16.4.103", "9.16.4.104", "9.16(4)104", "9.16.5") == [AFFECTED, UNKNOWN, GOOD, GOOD, GOOD]
-    assert answers(asa, "asa", "9.18.4.95", "9.18.4.96", "9.23.1.99", "9.12.4.67") == [AFFECTED, GOOD, UNKNOWN, UNKNOWN]
-    # Two repairs in one train: the first one is for 9.24.1 only.
-    assert answers(asa, "asa", "9.24.1.26", "9.24.1.27", "9.24.2.1", "9.24.10", "9.24.10.1", "9.24.11") == [AFFECTED, GOOD, UNKNOWN, AFFECTED, GOOD, GOOD]
+    # Between a listed release and the bound: affected. The bound and what follows: good. A train without a repair: affected as a whole.
+    assert answers(asa, "asa", "9.16.4.92", "9.16.4.103", "9.16.4.104", "9.16(4)104", "9.16.5", "9.16.4.57") == [AFFECTED, AFFECTED, GOOD, GOOD, GOOD, UNKNOWN]
+    assert answers(asa, "asa", "9.18.4.95", "9.18.4.96", "9.23.1.99", "9.12.4.67") == [AFFECTED, GOOD, AFFECTED, UNKNOWN]
+    # Two repairs in one train: the first one is for 9.24.1 only, and what lies between them is affected.
+    assert answers(asa, "asa", "9.24.1.26", "9.24.1.27", "9.24.2.1", "9.24.10", "9.24.10.1", "9.24.11") == [AFFECTED, GOOD, AFFECTED, AFFECTED, GOOD, GOOD]
     # A hot fix with a high number is built from an older release (CVE-2026-131525 and 9.20.4.235).
     assert answers(asa, "asa", "9.18.4.235", "9.16.4.120") == [UNKNOWN, UNKNOWN]
     # A hot fix has a name of its own, so the release behind it counts. 7.6 is not vulnerable.
@@ -282,7 +282,20 @@ def test_a_table_with_more_columns_and_old_spaces() -> None:
     old = "Cisco ASA Software\r\n                                Cisco ASA Software Release              First Fixed Release for This Vulnerability                    First Fixed Release for All Vulnerabilities Described in the Collection of Advisories"
     old += "                 Prior to 9.1(<sup>1</sup>)                             Migrate to 9.1.7.29               Migrate to 9.4                   9.1                9.1.7.29               9.1.7.32                9.3(<sup>1</sup>)                Migrate to 9.4.4.18          Migrate to 9.4.4.20"
     line = from_cisco({ASA: ["9.1.7.28"]}, old)["asa"]
-    assert answers(line, "asa", "9.1.7.28", "9.1.7.29", "9.3.1", "9.4.4.18") == [AFFECTED, GOOD, UNKNOWN, UNKNOWN]
+    assert answers(line, "asa", "9.1.7.28", "9.1.7.29", "9.3.1", "9.4.4.18", "8.4.7") == [AFFECTED, GOOD, AFFECTED, UNKNOWN, AFFECTED]
+
+
+def test_a_row_about_every_older_train() -> None:
+    """cisco-sa-asaftd-ro-path-KJuQhB86: ASA "Earlier than 9.6: Migrate", FTD "Earlier than 6.2.2: Not vulnerable", and 9.13.1.7 is in no tree."""
+    table = "Cisco ASA Software Release  First Fixed Release for This Vulnerability          Earlier than 9.6(<sup>1</sup>)  Migrate to a fixed release.      9.7(<sup>1</sup>)  Migrate to a fixed release.      9.13  9.13.1.10\n1. Text"
+    table += "          Cisco FTD Software Release  First Fixed Release for This Vulnerability          Earlier than 6.2.2(<sup>1</sup>)  Not vulnerable.      6.2.2  Migrate to a fixed release.      6.2.3  6.2.3.16\n1. Text"
+    lines = from_cisco({ASA: ["9.13.1", "9.5.1"], FTD: ["6.2.2", "6.2.3.1"]}, table)
+    assert answers(lines["asa"], "asa", "9.5.3.9", "8.2.5", "9.7.1.21", "9.13.1.7", "9.13.1.10", "9.12.1", "9.6.4") == [AFFECTED, AFFECTED, AFFECTED, AFFECTED, GOOD, UNKNOWN, UNKNOWN]
+    assert answers(lines["ftd"], "ftd", "6.1.0", "6.2.0", "6.2.2", "6.2.2.5", "6.2.3.15", "6.2.3.16") == [GOOD, GOOD, AFFECTED, AFFECTED, AFFECTED, GOOD]
+    # A hot fix keeps the number of the release, so what lies in front of the next release is not called affected.
+    hot = "Cisco FTD Software Release  First Fixed Release for This Vulnerability          6.7.0  Cisco_FTD_Hotfix_AA-6.7.0.4-2.sh.REL.tar\n6.7.0.4\n1. Text"
+    line = from_cisco({FTD: ["6.7.0"]}, hot)["ftd"]
+    assert answers(line, "ftd", "6.7.0", "6.7.0.3") == [AFFECTED, UNKNOWN]
 
 
 # --- Palo Alto and Fortinet ----------------------------------------------------------------
@@ -541,3 +554,86 @@ def test_a_branch_that_fortinet_calls_not_affected() -> None:
         reader.merge(system, cve, said, fortinet.FEED)
     line = reader.line(devices.BY_ID["fortios"])
     assert answers(line, "fortios", "7.0.5", "7.0.6", "6.4.9", "7.2.1", "6.2.4") == [AFFECTED, UNKNOWN, GOOD, GOOD, UNKNOWN]
+
+
+# --- pages of the makers for people ----------------------------------------------------------
+
+
+def page(*rows: tuple[str, str, str], tables: int = 1) -> bytes:
+    body = "".join(f"<tr><td>{a}</td><td>{b}</td><td>{c}</td></tr>" for a, b, c in rows)
+    return (f"<html><table><thead><tr><th>Version</th><th>Affected</th><th>Solution</th></tr></thead><tbody>{body}</tbody></table>" * tables).encode()
+
+
+def test_the_page_of_fortinet_has_a_line_for_each_branch() -> None:
+    """FG-IR-24-535: the record names 7.0 only, and the page says of 6.4, 7.2 and 7.4 "Not affected"."""
+    found = fortinet.from_page(
+        page(
+            ("FortiOS 7.6", "Not affected", "Not Applicable"), ("FortiOS 7.0", "7.0.0 through 7.0.16", "Upgrade to 7.0.17 or above"), ("FortiOS 6.4", "Not affected", "Not Applicable"),
+            ("FortiOS 6.0", "6.0 all versions", "Migrate to a fixed release"), ("FortiProxy 7.2", "7.2.0 through 7.2.12", "Upgrade to 7.2.13 or above"), ("FortiGadget 1.0", "1.0.0", "Upgrade to 1.0.1 or above"),
+        )
+    )  # fmt: skip
+    assert set(found) == {"fortios", "fortiproxy"}
+    reader = devices.Reader()
+    assert reader.merge(devices.BY_ID["fortios"], SHORT, found["fortios"], fortinet.FEED) == "new"
+    line = reader.line(devices.BY_ID["fortios"])
+    assert answers(line, "fortios", "7.0.16", "7.0.17", "7.6.0", "6.4.9", "6.0.18", "7.2.1") == [AFFECTED, GOOD, GOOD, GOOD, AFFECTED, UNKNOWN]
+    last = fortinet.from_page(page(("FortiOS 7.0", "7.0.0 through 7.0.16", "Migrate to a fixed release")))["fortios"]
+    assert last.ranges == {("7.0.0", "7.0.17")} and last.unsure == {"7.0.17"}, "nothing is said about what comes behind it"
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        page(("FortiOS 7.0", "7.0.0 through 7.0.6 (special below for FG6000F)", "Upgrade to 7.0.7 or above")),
+        page(("FortiOS 7.0", "7.0.0 through 7.0.6", "Upgrade to 7.0.5 or above")),
+        page(("FortiOS 7.0", "7.0.6 through 7.0.0", "Upgrade to 7.0.7 or above")),
+        page(("FortiOS 7.0", "7.0.0 through 7.0.6", "Upgrade to 7.0.7 or above"), tables=2),
+        b"<html>FortiOS 7.0 Not affected</html>",
+    ],
+)
+def test_a_page_of_fortinet_that_is_not_used(raw: bytes) -> None:
+    with pytest.raises(ValueError):
+        fortinet.from_page(raw)
+
+
+def notes(*rows: tuple[str, ...]) -> bytes:
+    filler = [(str(100000 + n), "CVE-2098-0001", "K1", "other", "17.1.0") for n in range(f5.LEAST)]
+    return ("<table>" + "".join("<tr>" + "".join(f"<td>{cell}</td>" for cell in row) + "</tr>" for row in [("ID Number", "CVE", "Links", "Description", "Fixed Versions"), *filler, *rows]) + "</table>").encode()
+
+
+def test_the_release_notes_of_big_ip() -> None:
+    """CVE-2023-46747: the record names engineering hotfixes only, and 17.1.1.1, 16.1.4.2 and 15.1.10.3 have the repair."""
+    pages = [
+        notes(("1240121-5", "CVE-2098-0002", "K2", f"{CVE} and CVE-2098-0002: requests", "17.1.1.1, 16.1.4.2"), ("1391357-4", "CVE-2098-0003", "K3", "words", "17.1.1.1")),
+        notes(("1240121-2", CVE, "K2", "requests", "17.1.1.1, 16.1.4.2, 15.1.10.3")),
+        notes(("1117229", "K4", f"a second piece, {CVE}", "17.1.1.2, 16.1.4.2")),  # a page without the column of the CVE
+    ]
+    found = f5.read(pages)
+    assert found[SHORT] == {(17, 1): "17.1.1.2", (16, 1): "16.1.4.2"}, "15.1 lacks the second piece"
+    open_ = [{"version": v, "lessThan": "*", "status": "affected"} for v in ("17.1.0", "16.1.0", "15.1.0")]
+    reader = reader_of(listed(open_, "BIG-IP", "f5"))
+    assert f5.put(reader, found) == {"ended": 2, "named": 0, "same": 0}
+    line = reader.line(devices.BY_ID["bigip"])
+    assert answers(line, "bigip", "17.1.1.1", "17.1.1.2", "17.1.3", "16.1.4.1", "16.1.4.2", "15.1.10.8") == [AFFECTED, GOOD, GOOD, AFFECTED, GOOD, AFFECTED]
+    # A record that names a later repair keeps it, and a flaw without a record gets none.
+    reader = reader_of(listed([{"version": "17.1.0", "lessThan": "17.1.3", "status": "affected"}], "BIG-IP", "f5"))
+    assert f5.put(reader, {**found, "2098-0003": {(17, 1): "17.1.1.1"}})["same"] == 1
+    assert answers(reader.line(devices.BY_ID["bigip"]), "bigip", "17.1.2", "17.1.3") == [AFFECTED, GOOD]
+    assert "2098-0003" not in reader.said["bigip"]
+    with pytest.raises(ValueError):
+        f5.read([b"<table><tr><td>1</td><td>CVE-2098-0001</td><td></td><td></td><td>17.1.0</td></tr></table>"])
+
+
+def test_a_copy_without_the_meaning_of_an_unnamed_version() -> None:
+    """CVE-2024-3388: the list says "unaffected" for every version that it does not name, and the site of the maker says nothing."""
+    versions = [{"version": "10.2", "lessThan": "10.2.7-h3", "status": "affected"}]
+    reader = reader_of(listed(versions, "PAN-OS", "palo_alto"))
+    for system, cve, said in paloalto.read(listed([{**versions[0], "lessThan": "10.2.7-h4"}], "PAN-OS", "panw", None)):
+        assert reader.merge(system, cve, said, paloalto.FEED, instead=True) == "filled"
+    assert answers(reader.line(devices.BY_ID["panos"]), "panos", "10.2.7-h3", "10.2.7-h4", "10.2.8", "11.1.0") == [AFFECTED, GOOD, GOOD, GOOD]
+
+
+def test_the_record_of_a_notice_with_a_number_of_its_own() -> None:
+    """changes.csv names PAN-SA-2024-0015 and not CVE-2024-0012, and nobody asked for the record of that flaw."""
+    asked = paloalto.wanted({"cve-2024-0012", "cve-2024-3400", "nothing", "cve-1/../x"}, {"cve-2024-3400"})
+    assert [one.url for one in asked] == ["https://security.paloaltonetworks.com/json/CVE-2024-0012"]

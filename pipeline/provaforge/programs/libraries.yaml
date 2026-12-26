@@ -24,7 +24,8 @@ programs:
       2012-0391: {affected: [["2.0", 2.2.3.1]], from: ["the record"]}
       2013-2251: {affected: [["2.0", 2.3.15.1]], from: ["the record", "https://cwiki.apache.org/confluence/display/WW/S2-016"]}
       2016-3081: {affected: [[2.3.19, 2.3.20.3], [2.3.21, 2.3.24.3], [2.3.25, 2.3.28.1]], from: ["https://osv.dev/vulnerability/CVE-2016-3081", "the record"]}
-      2017-5638: {affected: [["2.3", 2.3.32], ["2.5", 2.5.10.1]], from: ["https://osv.dev/vulnerability/CVE-2017-5638", "the record"]}
+      # "Struts 2.3.5 - Struts 2.3.31, Struts 2.5 - Struts 2.5.10". What the page leaves out stays affected here, because the record says "2.3.x before 2.3.32".
+      2017-5638: {affected: [["2.3", 2.3.32], ["2.5", 2.5.10.1]], from: ["https://cwiki.apache.org/confluence/display/WW/S2-045", "the record"]}
       2018-11776: {affected: [[2.0.4, 2.3.35], ["2.5", 2.5.17]], from: ["https://osv.dev/vulnerability/CVE-2018-11776", "the record"]}
       # The NVD says 2.5.30, and Apache 2.5.26.
       2020-17530: {affected: [["2.0", 2.5.26]], from: ["https://osv.dev/vulnerability/CVE-2020-17530", "https://cwiki.apache.org/confluence/display/WW/S2-061"]}
@@ -63,6 +64,14 @@ programs:
     scheme: early2
     flaws:
       2022-22947: {affected: [["0", 3.0.7], ["3.1", 3.1.1]], from: ["https://osv.dev/vulnerability/CVE-2022-22947", "the record"]}
+
+  # The name of the jar before 3.0. "3.1.x prior to 3.1.1+, 3.0.x prior to 3.0.7+ and all old and unsupported versions".
+  - id: "org.springframework.cloud:spring-cloud-gateway-core"
+    kind: maven
+    name: VMware Spring Cloud Gateway
+    scheme: early2
+    flaws:
+      2022-22947: {affected: [["0", null]], from: ["the record", "https://spring.io/security/cve-2022-22947"]}
 
   - id: "org.springframework.cloud:spring-cloud-function-context"
     kind: maven
@@ -165,8 +174,8 @@ programs:
     name: Apache Spark
     scheme: early2
     flaws:
-      # 3.1.3 is called repaired by the package of Python, and the one of Java begins with 3.2.2.
-      2022-33891: {affected: [["0", 3.1.3], ["3.2", 3.2.2]], from: ["https://osv.dev/vulnerability/CVE-2022-33891", "the record"]}
+      # "3.1.3 and earlier (previously, this was marked as fixed in 3.1.3; this change is tracked as CVE-2023-32007)".
+      2022-33891: {affected: [["0", 3.2.2]], from: ["https://spark.apache.org/security.html", "the record"]}
 
   - id: "org.apache.rocketmq:rocketmq-broker"
     kind: maven
@@ -315,6 +324,7 @@ programs:
       2025-68613: {affected: [["0.211", 1.120.4], ["1.121", 1.121.1]], from: ["the record", "https://osv.dev/vulnerability/CVE-2025-68613"]}
 
   - {id: mongo-express, kind: npm, name: MongoDB mongo-express, scheme: early2, flaws: {2019-10758: {affected: [["0", 0.54.0]], from: ["the record", "https://osv.dev/vulnerability/CVE-2019-10758"]}}}
+  - {id: strapi, kind: npm, name: Strapi, scheme: early2, flaws: {2023-22894: {affected: [[3.2.1, null]], from: ["https://osv.dev/vulnerability/CVE-2023-22894"]}}}  # its name before 4.0
   - {id: "@strapi/strapi", kind: npm, name: Strapi, scheme: early2, flaws: {2023-22894: {affected: [[3.2.1, 4.8.0]], from: ["https://osv.dev/vulnerability/CVE-2023-22894"]}}}
   - {id: systeminformation, kind: npm, name: System Information Library for Node.JS, scheme: early2, flaws: {2021-21315: {affected: [["0", 5.3.1]], from: ["the record", "https://osv.dev/vulnerability/CVE-2021-21315"]}}}
 
@@ -355,7 +365,16 @@ programs:
   - {id: livewire/livewire, kind: composer, name: Laravel Livewire, scheme: early2, flaws: {2025-54068: {affected: [[3.0.0-beta1, 3.6.4]], from: ["the record", "https://osv.dev/vulnerability/CVE-2025-54068"]}}}
   - {id: laravel/framework, kind: composer, name: Laravel Framework, scheme: early2, flaws: {2018-15133: {affected: [["0", 5.5.41], ["5.6", 5.6.30]], from: ["the record", "https://osv.dev/vulnerability/CVE-2018-15133"]}}}
   - {id: typo3/cms-core, kind: composer, name: TYPO3 CMS, scheme: early2, flaws: {2026-125160: {affected: [["10.0", 10.4.63], ["11.0", 11.5.57], ["12.0", 12.4.52], ["13.0", 13.4.40], ["14.0", 14.3.12]], from: ["the record"]}}}
-  - {id: topthink/framework, kind: composer, name: ThinkPHP, scheme: early2, flaws: {2019-9082: {affected: [["0", 3.2.4]], from: ["the record"]}}}
+  - id: topthink/framework
+    kind: composer
+    name: ThinkPHP
+    scheme: early2
+    flaws:
+      # The record says "ThinkPHP before 3.2.4", and the request that it shows is one of ThinkPHP 5: invokefunction is in App.php there and not
+      # in 3.2.3. This package begins with 5.0. The name of a controller is checked since 5.0.23 (App.php) and 5.1.31 (Url.php).
+      2019-9082:
+        affected: [["5.0", 5.0.23], ["5.1", 5.1.31]]
+        from: ["https://github.com/top-think/framework/blob/v5.0.23/library/think/App.php", "https://github.com/top-think/framework/blob/v5.1.31/library/think/route/dispatch/Url.php"]
   - {id: mirasvit/module-cache-warmer, kind: composer, name: Mirasvit Full Page Cache Warmer, scheme: early2, flaws: {2026-45247: {affected: [["0", 1.11.12]], from: ["the record"]}}}
   - {id: phpunit/phpunit, kind: composer, name: PHPUnit, scheme: early2, flaws: {2017-9841: {affected: [["0", 4.8.28], ["5.0", 5.6.3]], from: ["the record", "https://osv.dev/vulnerability/CVE-2017-9841"]}}}
   - {id: phpmailer/phpmailer, kind: composer, name: PHPMailer, scheme: early2, flaws: {2016-10033: {affected: [["0", 5.2.18]], from: ["the record", "https://osv.dev/vulnerability/CVE-2016-10033"]}}}

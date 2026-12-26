@@ -7,7 +7,11 @@ Products" and "Solutions", whose line breaks are lost: "FortiOS 6.0.0 to
 
 The CSAF document has ranges and the first good versions. No list names these
 files, but their address is made of the title and the number, and the CVRF
-document has both.
+document has both. For about one notice in twenty it does not, and then only
+the page for people says which branches are good and which version has the repair:
+
+    FortiOS 7.0   7.0.0 through 7.0.16   Upgrade to 7.0.17 or above
+    FortiOS 6.4   Not affected           Not Applicable
 """
 
 from __future__ import annotations
@@ -17,6 +21,7 @@ from typing import Any, Iterable, Iterator
 
 from ..cvelist import devices, sentences
 from ..cvelist.schemes import compare, parse
+from ..htmltext import cells
 from . import cvrf, document, spans
 from .document import AFFECTED, Advisory
 from .shelf import Listed
@@ -24,6 +29,7 @@ from .shelf import Listed
 FEED = "fortinet-psirt"
 CVRF_URL = "https://fortiguard.fortinet.com/psirt/cvrf/{number}"
 CSAF_URL = "https://filestore.fortinet.com/fortiguard/psirt/csaf_{title}_{number}.json"
+PAGE_URL = "https://fortiguard.fortinet.com/psirt/{number}"
 _NUMBER = re.compile(r"fg-ir-[0-9]{2,4}-[0-9]{1,4}", re.IGNORECASE)
 _NOTES = ("Affected Products", "Solutions")
 
@@ -66,6 +72,44 @@ def _about(text: str, cve: str) -> str:
     if len(parts) == 1:
         return text
     return " ".join(b for a, b in zip(parts[1::2], parts[2::2]) if a == cve)
+
+
+def from_page(raw: bytes) -> dict[str, devices.Said]:
+    """System -> what the table of a page says. A page with several tables, one for each flaw, is not read."""
+    text = raw.decode("utf-8", "replace")
+    if len(re.findall(r"<th>\s*Affected\s*</th>", text)) != 1:
+        raise ValueError("the page has no table of versions, or several")
+    out: dict[str, devices.Said] = {}
+    names = {name: system for system in _systems() for name in system.spoken}
+    for row in cells(text):
+        match = re.fullmatch(r"(Forti[A-Za-z]+) ([0-9]+\.[0-9]+)", row[0]) if len(row) == 3 else None
+        system = names.get(match.group(1).lower()) if match else None
+        if match is None or system is None:
+            continue
+        said = out.setdefault(system.id, devices.Said(open=True))
+        first = f"{match.group(2)}.0"
+        if re.fullmatch(r"not affected", row[1], re.IGNORECASE):
+            said.repaired.add((first, ""))
+        elif re.fullmatch(rf"{re.escape(match.group(2))} all versions", row[1], re.IGNORECASE):
+            said.ranges.add((first, ""))
+        elif span := re.fullmatch(r"([0-9.]+)(?: through ([0-9.]+))?", row[1]):
+            low, high = span.group(1), span.group(2) or span.group(1)
+            fixed = re.fullmatch(r"Upgrade to (?:upcoming +)?([0-9.]+) or above", row[2])
+            end = fixed.group(1) if fixed else ""
+            if parse(system.scheme, low) is None or parse(system.scheme, high) is None or compare(system.scheme, low, high) not in (-1, 0) or (end and compare(system.scheme, high, end) != -1):
+                raise ValueError(f"a line of the table cannot be read: {' | '.join(row)[:80]}")
+            said.ranges.add((low, end or behind(high)))
+            if end:
+                said.repaired.add((end, ""))
+            else:
+                said.unsure.add(behind(high))
+        else:
+            raise ValueError(f"a line of the table cannot be read: {' | '.join(row)[:80]}")
+    return out
+
+
+def behind(last: str) -> str:
+    return re.sub(r"[0-9]+$", lambda m: str(int(m.group(0)) + 1), last)
 
 
 def _systems() -> list[devices.System]:

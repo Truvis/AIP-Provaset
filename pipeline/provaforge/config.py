@@ -239,6 +239,7 @@ FEED_HOSTS = (
     "fortiguard.fortinet.com",
     "filestore.fortinet.com",
     "psirtapi.global.sonicwall.com",
+    "techdocs.f5.com",
     "www.virten.net",
     "services.nvd.nist.gov",
     "cert-portal.siemens.com",
