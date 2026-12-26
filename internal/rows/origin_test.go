@@ -125,7 +125,7 @@ func TestBuildsFromElsewhere(t *testing.T) {
 		{"of another vendor, above the fix", debian, "debian", "12", map[string]model.PkgFact{"ranged": pkg("1.9-1~bookworm", "ranged", "")}, "", "", "2099-0022", "", `has "bookworm" in its version`},
 		{"of another vendor, with the flaw", debian, "debian", "12", map[string]model.PkgFact{"ranged": pkg("1.6-1~bookworm", "ranged", "")}, "2099-0022", "", "", "1.8-1", ""},
 		{"coreutils of Debian 12 kept on 13: one flaw is younger, one its release does not name", half, "debian", "13", map[string]model.PkgFact{"coreutils": pkg("9.1-1", "coreutils", "")},
-			"2016-2781 2099-0040", "2024-0684", "", "9.4-1", ""},
+			"2016-2781 2099-0040", "2024-0684", "", "9.4-1", "coreutils 9.1-1 is from Debian 12 and was kept."},
 		{"pcre2 of Debian 12 with its fixes", half, "debian", "13", map[string]model.PkgFact{"libpcre2-8-0": pkg("10.42-1+deb12u2", "pcre2", "")}, "", "2025-58050 2026-86145", "", "", ""},
 		{"pcre2 of Debian 12 without them", half, "debian", "13", map[string]model.PkgFact{"libpcre2-8-0": pkg("10.42-1", "pcre2", "")}, "2026-86145", "2025-58050", "", "10.46-1~deb13u2", ""},
 		{"a version that Debian 12 never had", half, "debian", "13", map[string]model.PkgFact{"coreutils": pkg("9.3-1", "coreutils", "")}, "2016-2781 2024-0684 2099-0040", "", "", "9.4-1", ""},

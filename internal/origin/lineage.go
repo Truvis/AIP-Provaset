@@ -345,6 +345,17 @@ func (w World) kept(p Package, here Claim, others []Claim) int {
 	})
 }
 
+// keptFrom names the newest older release that a build is from. See olderHas.
+func (w World) keptFrom(p Package, here Release) string {
+	from := ""
+	for _, r := range w.Releases {
+		if olderHas(p, here, r) && (from == "" || Later(r.Name, from)) {
+			from = r.Name
+		}
+	}
+	return from
+}
+
 // olderHas reports whether a build is from an older release: that one has it, and
 // the release itself, whose versions are known, has a later one. Debian shows it
 // by the version, with or without the mark of an update. Alpine names the last

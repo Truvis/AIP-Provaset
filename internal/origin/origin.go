@@ -121,9 +121,9 @@ type Origin struct {
 	// guess is true for an Own build of which only this is known: it is not
 	// above the version that the release has.
 	guess bool
-	// leftover is true for an Own build that an older release has published, and
-	// this one, as far as it is known, has not.
-	leftover bool
+	// kept is the older release that has published an Own or Open build, when this
+	// one, as far as it is known, has not. "" for every other build.
+	kept string
 	// Vendor is true for a Foreign build whose builder is another one than the
 	// distribution. It mostly is the software as it was published, without the
 	// fixes that a distribution takes back to an older version.
@@ -132,9 +132,9 @@ type Origin struct {
 	backport bool
 }
 
-// Kept reports whether an older release has published the build, and the one that it
-// is seen from has not. The machine was upgraded and kept it.
-func (o Origin) Kept() bool { return o.leftover }
+// Kept is the older release that has published the build, when the one that it is
+// seen from has not: the machine was upgraded and kept it. "" for every other build.
+func (o Origin) Kept() string { return o.kept }
 
 // State is what rows say about a build.
 type State uint8
@@ -198,7 +198,7 @@ func (w World) Judge(p Package, release string, here Claim, others []Claim) Answ
 	if here.State == Clean && (w.Holds(p, here, o) || o.Kind == Open && closest(p, here, others) || w.fromUpstream(p, here, all)) {
 		return Answer{State: Clean, By: -1}
 	}
-	if here.State == Clean && here.Bound == "" && o.leftover {
+	if here.State == Clean && here.Bound == "" && o.kept != "" {
 		i := leftOver(p, here, others)
 		if i < 0 || others[i].State == Clean {
 			return Answer{State: Clean, By: -1}
@@ -371,7 +371,7 @@ func (w World) Holds(p Package, c Claim, o Origin) bool {
 		return true
 	}
 	if c.Bound == "" {
-		return (o.Kind == Own || o.Kind == Open) && !o.leftover
+		return (o.Kind == Own || o.Kind == Open) && o.kept == ""
 	}
 	if upstreamOnly(p, c.Bound) {
 		return true
@@ -661,11 +661,11 @@ func (w World) deb(p Package, release string, r Release) Origin {
 		return Origin{Kind: Open}
 	case r.All && less(model.SchemeDeb, v, last):
 		if less(model.SchemeDeb, v, oldest(model.SchemeDeb, r.Versions)) { // from before the list
-			return Origin{Kind: Open, leftover: slices.ContainsFunc(w.Releases, func(o Release) bool { return olderHas(p, r, o) })}
+			return Origin{Kind: Open, kept: w.keptFrom(p, r)}
 		}
 		return Origin{Kind: Elsewhere, Why: "is none of the versions that were published for " + Title(w.Distro, release)}
 	case !r.All && atMost(model.SchemeDeb, v, plain(last)):
-		return Origin{Kind: Own, between: debMark(last) != "", guess: v != plain(last), leftover: slices.ContainsFunc(w.Releases, func(o Release) bool { return olderHas(p, r, o) })}
+		return Origin{Kind: Own, between: debMark(last) != "", guess: v != plain(last), kept: w.keptFrom(p, r)}
 	case sameSeries(p, v, last),
 		w.Distro == "ubuntu" && ubuntuStem(v) == ubuntuStem(last):
 		return Origin{Kind: Own}
@@ -867,7 +867,10 @@ func (w World) rpm(p Package, release string) Origin {
 	if t.major != major || t.minor != "" && minor != "" && number(t.minor) > number(minor) {
 		return Origin{Kind: Elsewhere, Home: home, Why: "was built for " + Title(w.Distro, home) + " and not for " + Title(w.Distro, release)}
 	}
-	return Origin{Kind: Own, leftover: t.minor != "" && minor != "" && t.minor != minor}
+	if t.minor != "" && minor != "" && t.minor != minor {
+		return Origin{Kind: Own, kept: t.major + "." + t.minor}
+	}
+	return Origin{Kind: Own}
 }
 
 // --- apk ---------------------------------------------------------------------
@@ -892,7 +895,7 @@ func (w World) apk(p Package, r Release) Origin {
 	case last == "":
 		return Origin{Kind: Open}
 	case atMost(model.SchemeAPK, p.Version, last):
-		return Origin{Kind: Own, leftover: slices.ContainsFunc(w.Releases, func(o Release) bool { return olderHas(p, r, o) })}
+		return Origin{Kind: Own, kept: w.keptFrom(p, r)}
 	case apkStem(p.Version) == apkStem(last) && !newerHas(func(v string) bool { return apkStem(v) == apkStem(last) }):
 		return Origin{Kind: Own}
 	}
