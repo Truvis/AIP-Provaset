@@ -79,7 +79,7 @@ const SETTINGS = [
   { name: "settings-destination-new", open: ADMIN, path: "/settings/notifications/new?kind=webhook" },
   { name: "settings-destination-new-mail", open: ADMIN, path: "/settings/notifications/new?kind=smtp" },
   { name: "settings-destination-error", open: ADMIN, status: 400, steps: then(follow("/settings/notifications/new?kind=smtp"), send({ name: "", srv: "", port: "0", from: "x", to: "y" })) },
-  { name: "settings-reports-error", open: ADMIN, status: 400, steps: then(follow("/settings/notifications"), async (tab) => { await tab.fill("#dom", "not a domain"); await submit(tab, "#files button"); }) },
+  { name: "settings-reports-error", open: ADMIN, status: 400, steps: then(follow("/settings/reports"), send({ dom: "not a domain" })) },
   { name: "settings-audit", design: "41/audit.html", open: ADMIN, path: "/settings/audit" },
   { name: "settings-audit-empty", design: "500/audit-none.html", open: ADMIN, path: "/settings/audit?who=t.brandt&q=vault-01&when=two&since=2026-12-24&until=2026-12-25" },
   { name: "settings-hostile", open: "size=41&as=m.okafor&hostile=1", path: "/settings/audit?when=any" },

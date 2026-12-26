@@ -145,4 +145,4 @@ const CHANGES = [
   { name: "error-forbidden", design: "500/error-forbidden.html", open: "size=41&as=l.costa", path: "/exceptions/new", status: 403 },
 ];
 
-module.exports = { pages: [...START, ...FINDINGS, ...FINDING, ...CHANGES, ...require("./pages_work.js").WORK, ...require("./pages_access.js").ACCESS, ...require("./pages_office.js").OFFICE, ...require("./pages_desk.js").DESK], finding, tick, submit, fill, reportFixed, LONG };
+module.exports = { pages: [...START, ...FINDINGS, ...FINDING, ...CHANGES, ...require("./pages_work.js").WORK, ...require("./pages_access.js").ACCESS, ...require("./pages_office.js").OFFICE, ...require("./pages_desk.js").DESK, ...require("./pages_settings.js").MORE], finding, tick, submit, fill, reportFixed, LONG };
