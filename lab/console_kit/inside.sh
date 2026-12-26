@@ -119,21 +119,21 @@ part_console() {
     cp "$DATA/console/master.key" "$WORK/copy-of-the-master-key" && chmod 600 "$WORK/copy-of-the-master-key"
 
     echo "== the first sign-in"
-    who=(--data-urlencode name=admin --data-urlencode 'display_name=First Admin' --data-urlencode "password=$PASSWORD" --data-urlencode "repeat=$PASSWORD")
-    page POST /setup --data-urlencode token=guessed "${who[@]}"
+    who=(name=admin "pw=$PASSWORD" "pw2=$PASSWORD")
+    send /setup /setup token=guessed "${who[@]}"
     is "a guessed token" "$STATUS" 400
     sleep 2
-    page POST /setup --data-urlencode "token=$(cat "$WORK/setup-token")" "${who[@]}"
+    send /setup /setup "token=$(cat "$WORK/setup-token")" "${who[@]}"
     is "the setup" "$STATUS" 303
-    page GET /setup
+    page /setup
     is "the setup page afterwards" "$STATUS" 404
     run 0 scripts/start-console.sh
     says "The console runs already."
     says_not "$(cat "$WORK/setup-token")"
     ok "first admin made with the token, which is then gone"
-    page POST /settings/tokens --data-urlencode name=kit --data-urlencode roles=operator --data-urlencode "expires_at=$(date -u -d '+2 days' +%F)"
+    send /settings/tokens /settings/tokens name=kit role=operator ends=30
     is "a token for programs" "$STATUS" 200
-    get data.text <"$BODY" >"$WORK/token"
+    shown '(provaset_[a-z0-9]{20,})' >"$WORK/token"
     chmod 600 "$WORK/token"
 }
 
@@ -142,25 +142,28 @@ part_work() {
     run 0 scripts/start-test-targets.sh --yes ssh-vuln
     # The network of the targets is a new one for the console.
     run 0 scripts/start-console.sh --networks "${KIT_ADDRESS%.*}.0/24 172.30.77.0/24"
-    page GET /machines
+    page /machines
     is "the session after a restart of the console" "$STATUS" 200
-    page POST /credentials/generate --data-urlencode "name=fleet $(date +%s)"
+    send /credentials/new /credentials/generate "name=fleet $(date +%s)"
     is "a key for the machines" "$STATUS" 303
-    key=${NEXT##*/}
+    key=$(grep -oE '[a-z2-7]{26}' <<<"$NEXT" | head -n 1)
     api POST /api/v1/machines "{\"kind\":\"ssh\",\"name\":\"ssh-vuln\",\"address\":\"172.30.77.11\",\"credential_id\":\"$key\"}" | get id >"$WORK/machine"
-    [ -s "$WORK/machine" ] || bad "the machine was not added"
+    [ -n "$(machine)" ] || bad "the machine was not added"
     is "a machine outside of the allowed networks" "$(api POST /api/v1/machines '{"kind":"ssh","address":"198.51.100.7"}' | get id)" ""
-    page GET "/credentials/$key"
-    run 0 scripts/start-test-targets.sh --console-key "$(get data.credential.public_key <"$BODY")"
+    page "/credentials/$key"
+    # The whole line, as a person copies it.
+    run 0 scripts/start-test-targets.sh --console-key "$(shown '(restrict ssh-ed25519 [A-Za-z0-9+/=]+)')"
     says "address 172.30.77.11"
     cp "$OUT" "$WORK/host-keys"
-    page POST "/machines/$(machine)/host-key/fetch"
-    page GET "/machines/$(machine)/setup"
-    waiting=$(get data.waiting.0.id <"$BODY")
-    seen=$(get data.waiting.0.fingerprint <"$BODY")
-    grep -qF "$seen" "$WORK/host-keys" || bad "the console shows $seen, which is no key of the machine"
-    page POST "/host-keys/$waiting/compare" --data-urlencode "text@$WORK/host-keys"
-    page POST "/host-keys/$waiting/approve" --data-urlencode "fingerprint=$seen"
+    step="/machines/new?machine=$(machine)&step=identity"
+    send "$step" "/machines/$(machine)/host-key/fetch"
+    page "$step"
+    seen=$(shown '(SHA256:[A-Za-z0-9+/]{43})')
+    waiting=$(grep -oE 'action="/host-keys/[a-z2-7]{26}/compare"' "$BODY" | head -n 1 | cut -d/ -f3)
+    line=$(grep -F "$seen" "$WORK/host-keys") || bad "the console shows $seen, which is no key of the machine"
+    send "$step" "/host-keys/$waiting/compare" "line=$line"
+    is "the comparison of the host key" "$STATUS" 303
+    send "$step" "/host-keys/$waiting/approve"
     is "the approval of the host key" "$STATUS" 303
     ok "added, host key compared"
     scan_works
@@ -346,10 +349,10 @@ part_faults() {
     run 0 scripts/reset-admin.sh admin --phone
     once=$(sed -n 's/^    //p' "$OUT" | head -n 1)
     rm -f "$JAR"
-    page POST /login --data-urlencode name=admin --data-urlencode "password=$PASSWORD"
-    is "the old password" "$STATUS" 400
+    send /login /login name=admin "pw=$PASSWORD"
+    is "the old password" "$STATUS" 401
     sleep 2
-    page POST /login --data-urlencode name=admin --data-urlencode "password=$once"
+    send /login /login name=admin "pw=$once"
     is "the one-time password" "$STATUS" 303
     ok "a lost password"
 }
