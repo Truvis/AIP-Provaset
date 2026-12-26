@@ -222,6 +222,32 @@ func (s machines) Update(ctx context.Context, p core.Principal, id string, in co
 		}
 		m.Name = strings.TrimSpace(*in.Name)
 	}
+	if in.User != nil || in.Port != nil {
+		to := core.NewMachine{Kind: core.AccessSSH, Address: m.address, User: m.Account(), Port: 22}
+		if i := strings.LastIndexByte(m.Target, ':'); i > 0 {
+			if port, err := strconv.Atoi(m.Target[i+1:]); err == nil {
+				to.Port = port
+			}
+		}
+		if in.User != nil {
+			if to.User = strings.TrimSpace(*in.User); to.User == "" {
+				return core.Machine{}, core.Invalidf("user", "Name the account.")
+			}
+		}
+		if in.Port != nil {
+			to.Port = *in.Port
+		}
+		if to.Port < 1 || to.Port > 65535 {
+			return core.Machine{}, core.Invalidf("port", "The port is a number from 1 to 65535.")
+		}
+		old := m.Target
+		m.Target = "" // it is no other machine
+		target, err := w.target(&to)
+		if m.Target = target; err != nil {
+			m.Target = old
+			return core.Machine{}, err
+		}
+	}
 	if in.Tags != nil {
 		m.Tags = append([]string{}, *in.Tags...)
 	}
@@ -358,7 +384,7 @@ func (w *World) preview(file io.Reader, opts core.ImportOptions) (core.ImportPre
 		}
 		return core.ImportPreview{}, core.Invalidf("csv", "This file cannot be read as a list. Its first line is %s. The first line has to name the columns, separated by commas, and a column address has to be there.", core.Visible(first, 100))
 	}
-	columns := []string{"name", "address", "port", "user", "credential", "tags", "owner"}
+	columns := core.ImportColumns()
 	var out core.ImportPreview
 	for _, c := range rows[0] {
 		if !slices.Contains(columns, c) {
@@ -384,7 +410,7 @@ func (w *World) preview(file io.Reader, opts core.ImportOptions) (core.ImportPre
 			}
 			return ""
 		}
-		l := core.ImportLine{Line: i + 2, CredentialName: cell("credential"), Input: core.NewMachine{Kind: core.AccessSSH, Name: cell("name"), Address: cell("address"), User: cell("user"), Owner: cell("owner"),
+		l := core.ImportLine{Line: i + 2, CredentialName: cell("credential"), Input: core.NewMachine{Kind: core.AccessSSH, Name: cell("name"), Address: cell("address"), User: cell("user"), Owner: cell("owner"), Importance: core.Importance(cell("importance")), Internet: core.Reach(cell("internet")),
 			Tags: strings.FieldsFunc(cell("tags"), func(r rune) bool { return r == ';' || r == ' ' })}}
 		problem := func(field, format string, args ...any) {
 			l.Problems = append(l.Problems, core.FieldError{Field: field, Message: fmt.Sprintf(format, args...)})
@@ -625,6 +651,40 @@ func (s machines) AccessResult(ctx context.Context, p core.Principal, id string)
 		return core.AccessResult{}, core.NotFoundf("The access to this machine was not checked yet.")
 	}
 	return w.access(m), nil
+}
+
+func (s machines) WithoutData(ctx context.Context, p core.Principal) (core.PackageGaps, error) {
+	w, done := s.open(ctx)
+	defer done()
+	out := core.PackageGaps{Packages: []core.PackageGap{}}
+	if err := p.Require(core.RoleViewer); err != nil {
+		return out, err
+	}
+	for _, m := range w.machines {
+		v := m.Versions
+		switch {
+		case !m.Enabled || m.Kind == core.AccessWeb:
+			continue
+		case m.LastGoodScanAt.IsZero() || v != nil && (v.State == core.VersionNone || v.State == core.VersionUnread):
+			out.NotAsked++
+			continue
+		case v == nil:
+			continue
+		}
+		out.Machines += btoi(len(v.NotChecked) > 0)
+		for _, n := range v.NotChecked {
+			i := slices.IndexFunc(out.Packages, func(g core.PackageGap) bool { return g.Package == n.Package })
+			if i < 0 {
+				i, out.Packages = len(out.Packages), append(out.Packages, core.PackageGap{Package: n.Package, Reason: n.Reason})
+			}
+			g := &out.Packages[i]
+			if g.Machines++; len(g.First) < 3 {
+				g.First = append(g.First, m.Ref())
+			}
+		}
+	}
+	slices.SortStableFunc(out.Packages, func(a, b core.PackageGap) int { return b.Machines - a.Machines })
+	return out, nil
 }
 
 func (s machines) Services(ctx context.Context, p core.Principal, id string) (core.MachineServices, error) {

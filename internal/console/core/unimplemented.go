@@ -449,6 +449,21 @@ func (UnimplementedDiscoveries) Cancel(context.Context, Principal, string) (err 
 	return
 }
 
+func (UnimplementedDiscoveries) LeaveOut(context.Context, Principal, string, []string) (_ int, err error) {
+	err = NotImplemented("Discoveries.LeaveOut")
+	return
+}
+
+func (UnimplementedDiscoveries) TakeBack(context.Context, Principal, string) (err error) {
+	err = NotImplemented("Discoveries.TakeBack")
+	return
+}
+
+func (UnimplementedDiscoveries) LeftOut(context.Context, Principal) (_ []LeftOutAddress, err error) {
+	err = NotImplemented("Discoveries.LeftOut")
+	return
+}
+
 // UnimplementedEngine answers every method of Engine with an error of code
 // not_implemented. Embed it in an implementation.
 type UnimplementedEngine struct{}
@@ -791,6 +806,11 @@ func (UnimplementedInbox) Watching(context.Context, Principal, On) (_ bool, err 
 	return
 }
 
+func (UnimplementedInbox) WatchedBy(context.Context, Principal, On) (_ []PersonRef, err error) {
+	err = NotImplemented("Inbox.WatchedBy")
+	return
+}
+
 // UnimplementedRequests answers every method of Requests with an error of code
 // not_implemented. Embed it in an implementation.
 type UnimplementedRequests struct{}
@@ -1026,6 +1046,11 @@ func (UnimplementedMachines) AccessResult(context.Context, Principal, string) (_
 
 func (UnimplementedMachines) Services(context.Context, Principal, string) (_ MachineServices, err error) {
 	err = NotImplemented("Machines.Services")
+	return
+}
+
+func (UnimplementedMachines) WithoutData(context.Context, Principal) (_ PackageGaps, err error) {
+	err = NotImplemented("Machines.WithoutData")
 	return
 }
 

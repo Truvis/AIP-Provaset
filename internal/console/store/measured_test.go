@@ -199,3 +199,100 @@ func queryOf(t *testing.T, text string) url.Values {
 	}
 	return q
 }
+
+// TestPackagesWithoutData: what is installed and cannot be compared, over all machines,
+// and what the list is not about.
+func TestPackagesWithoutData(t *testing.T) {
+	s, _ := newStore(t)
+	check := func(name string, v *core.VersionCheck) core.Machine {
+		m := addMachine(t, s, name)
+		mark := core.ScanMark{At: now, OS: "Debian 12", Access: core.AccessState{Level: core.AccessFull}, Versions: *v}
+		update(t, s, func(tx core.Tx) error { return tx.MarkScanned(ctx, m.ID, mark) })
+		return m
+	}
+	gaps := func(list ...string) *core.VersionCheck {
+		v := &core.VersionCheck{State: core.VersionPartial, Files: []string{}, Reasons: []string{}, NotCheckedN: len(list)}
+		for _, name := range list {
+			v.NotChecked = append(v.NotChecked, model.NotChecked{Package: name, Reason: "Not built by Debian"})
+		}
+		return v
+	}
+	a, b := check("a", gaps("ledger", "runner")), check("b", gaps("ledger", "ledger"))
+	cut := gaps("ledger")
+	cut.NotCheckedN = core.MaxNotChecked + 5
+	check("c", cut)
+	check("full", &core.VersionCheck{State: core.VersionFull, Files: []string{}, Reasons: []string{}, NotChecked: []model.NotChecked{}})
+	check("none", &core.VersionCheck{State: core.VersionNone, Files: []string{}, Reasons: []string{}, NotChecked: []model.NotChecked{}})
+	addMachine(t, s, "never scanned")
+	off := check("off", gaps("ledger", "only here"))
+	update(t, s, func(tx core.Tx) error {
+		off.Enabled = false
+		return tx.UpdateMachine(ctx, off, anna, now)
+	})
+	got := get(t, s, func(r core.Reader) (core.PackageGaps, error) { return r.PackagesWithoutData(ctx) })
+	if got.Machines != 3 || got.NotAsked != 2 || got.Cut != 1 || len(got.Packages) != 2 {
+		t.Fatalf("%+v", got)
+	}
+	if x := got.Packages[0]; x.Package != "ledger" || x.Machines != 3 || x.Reason != "Not built by Debian" || len(x.First) != 3 || x.First[0] != a.Ref() || x.First[1] != b.Ref() {
+		t.Errorf("%+v", x)
+	}
+	if x := got.Packages[1]; x.Package != "runner" || x.Machines != 1 {
+		t.Errorf("%+v", x)
+	}
+}
+
+// TestEveryTableHasAKind: a new table is counted where people look for it.
+func TestEveryTableHasAKind(t *testing.T) {
+	s, _ := newStore(t)
+	rest := []string{"api_tokens", "attack_changes", "attack_states", "content_versions", "deliveries", "destinations", "detection_sets", "detection_versions", "findings_bulk", "intel_links", "pins", "reviews", "saved_filters", "sessions", "settings",
+		"schema_migrations", "target_policies", "team_members", "team_owners", "team_tags", "teams", "user_settings", "users", "walls"}
+	known := map[string]int{}
+	for _, name := range rest {
+		known[name]++
+	}
+	for _, list := range kindsOfData {
+		for _, name := range list {
+			known[name]++
+		}
+	}
+	rows, err := s.read.Query("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			t.Fatal(err)
+		}
+		if known[name] != 1 {
+			t.Errorf("the table %s is in %d kinds of data", name, known[name])
+		}
+		delete(known, name)
+	}
+	for name := range known {
+		t.Errorf("there is no table %s", name)
+	}
+	sizes := get(t, s, func(r core.Reader) (map[core.DataKind]int64, error) { return r.DataBytes(ctx) })
+	sum := int64(0)
+	for _, k := range core.DataKinds() {
+		if sizes[k] <= 0 {
+			t.Errorf("%s has %d bytes", k, sizes[k])
+		}
+		sum += sizes[k]
+	}
+	var pages, size int64
+	if err := s.read.QueryRow("SELECT (SELECT page_count FROM pragma_page_count), (SELECT page_size FROM pragma_page_size)").Scan(&pages, &size); err != nil {
+		t.Fatal(err)
+	}
+	if len(sizes) != len(core.DataKinds()) || sum > pages*size || sum < pages*size/2 {
+		t.Errorf("%d kinds have %d of %d bytes", len(sizes), sum, pages*size)
+	}
+	if err := core.MeasureData(ctx, s, now); err != nil {
+		t.Fatal(err)
+	}
+	about, err := core.NewDashboardService(s, nil, nil, nil).About(ctx, core.Principal{Kind: core.KindUser, ID: "u", UserID: "u", Name: "u", Roles: core.Roles{core.RoleOperator}})
+	if err != nil || about.Data == nil || !about.Data.At.Equal(now) || about.Data.Bytes[core.DataFindings] <= 0 {
+		t.Errorf("%+v %v", about.Data, err)
+	}
+}

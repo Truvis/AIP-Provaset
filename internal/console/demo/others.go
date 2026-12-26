@@ -42,6 +42,7 @@ func (w *World) addDiscoveries() {
 	}
 	run("192.168.8.0/24", []int{22}, okafor, at(2026, 12, 2, 15, 40), 254, 254, 9, 0, core.DiscoveryCompleted)
 	run("10.20.0.0/20", []int{22, 80, 443}, okafor, at(2026, 12, 2, 15, 31), 4094, 1204, 31, 0, core.DiscoveryCancelled)
+	w.leftOut = []core.LeftOutAddress{{Address: "192.168.8.9", Name: "printer-2nd-floor.example.internal", By: okafor, At: at(2026, 12, 2, 15, 52)}, {Address: "192.168.8.31", By: okafor, At: at(2026, 12, 2, 15, 52)}}
 	for i := len(w.discoveries) - 2; i < len(w.discoveries); i++ {
 		w.fillDiscovery(&w.discoveries[i])
 	}
@@ -145,7 +146,53 @@ func (s discoveries) Hosts(ctx context.Context, p core.Principal, id string, pg 
 	if err := p.Require(core.RoleOperator); err != nil {
 		return core.List[core.DiscoveredHost]{}, err
 	}
-	return page("hosts", w.hosts[id], pg)
+	hosts := slices.Clone(w.hosts[id])
+	for i := range hosts {
+		hosts[i].LeftOut = slices.ContainsFunc(w.leftOut, func(x core.LeftOutAddress) bool { return x.Address == hosts[i].Address })
+	}
+	return page("hosts", hosts, pg)
+}
+
+func (s discoveries) LeftOut(ctx context.Context, p core.Principal) ([]core.LeftOutAddress, error) {
+	w, done := s.open(ctx)
+	defer done()
+	return slices.Clone(w.leftOut), p.Require(core.RoleOperator)
+}
+
+func (s discoveries) LeaveOut(ctx context.Context, p core.Principal, id string, addresses []string) (int, error) {
+	w, done := s.open(ctx)
+	defer done()
+	if err := p.Require(core.RoleOperator); err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, a := range addresses {
+		i := slices.IndexFunc(w.hosts[id], func(h core.DiscoveredHost) bool { return h.Address == a })
+		if i < 0 {
+			return 0, core.Invalidf("addresses", "This search has not found %s.", core.Visible(a, 60))
+		}
+		if !slices.ContainsFunc(w.leftOut, func(x core.LeftOutAddress) bool { return x.Address == a }) {
+			w.leftOut = append(w.leftOut, core.LeftOutAddress{Address: a, Name: w.hosts[id][i].Name, By: p.Actor(), At: w.now()})
+			n++
+		}
+	}
+	slices.SortFunc(w.leftOut, func(a, b core.LeftOutAddress) int {
+		return netip.MustParseAddr(a.Address).Compare(netip.MustParseAddr(b.Address))
+	})
+	return n, nil
+}
+
+func (s discoveries) TakeBack(ctx context.Context, p core.Principal, address string) error {
+	w, done := s.open(ctx)
+	defer done()
+	if err := p.Require(core.RoleOperator); err != nil {
+		return err
+	}
+	before := len(w.leftOut)
+	if w.leftOut = slices.DeleteFunc(w.leftOut, func(x core.LeftOutAddress) bool { return x.Address == address }); len(w.leftOut) == before {
+		return gone("address that is left out")
+	}
+	return nil
 }
 
 func (s discoveries) Start(ctx context.Context, p core.Principal, in core.NewDiscovery) (core.Discovery, error) {
@@ -169,6 +216,11 @@ func (s discoveries) Start(ctx context.Context, p core.Principal, in core.NewDis
 		return core.Discovery{}, core.Invalidf("network", "One search covers at most a /20. Name a part of this network.")
 	}
 	d := core.Discovery{ID: core.NewID(), Network: network.Masked().String(), Ports: in.Ports, State: core.DiscoveryRunning, RequestedBy: p.Actor(), Total: max(1, 1<<(32-network.Bits())-2), CreatedAt: w.now(), StartedAt: w.now()}
+	for _, x := range w.leftOut {
+		if network.Contains(netip.MustParseAddr(x.Address)) {
+			d.LeftOut, d.Total = d.LeftOut+1, max(1, d.Total-1)
+		}
+	}
 	if len(d.Ports) == 0 {
 		d.Ports = []int{22}
 	}

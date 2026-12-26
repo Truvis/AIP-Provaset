@@ -98,6 +98,7 @@ type World struct {
 	tokens       []core.APIToken
 	audit        []core.AuditEntry // the newest first
 	discoveries  []core.Discovery
+	leftOut      []core.LeftOutAddress
 	hosts        map[string][]core.DiscoveredHost
 	destinations []core.Destination
 	deliveries   []core.Delivery

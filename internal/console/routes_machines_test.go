@@ -194,6 +194,8 @@ func (w *tour) discovery() {
 	eventually(t, "the host key of cache-01", func() bool {
 		return strings.Contains(c.send("GET", "/host-keys", "", nil).main(), "cache-01")
 	})
+	c.page("/discovery/"+search).submit("/discovery/"+search+"/leave-out", url.Values{"addr": {"127.91.0.11"}}, 303, "/discovery/"+search).follow("1 address is left out from now on.")
+	c.page("/discovery", "1 address is left out").submit("/discovery/take-back", url.Values{"addr": {"127.91.0.11"}}, 303, "/discovery").follow("127.91.0.11 is searched again.")
 	started = c.page("/discovery").submit("/discovery", url.Values{"net": {"127.91.0.0/24"}, "other": {"1"}, "port": {}}, 303, "/discovery/"+anID)
 	started.follow().submit("/discovery/"+started.id()+"/cancel", nil, 303, "/discovery/"+started.id())
 	c.page("/discovery", e.port+" 2 1")

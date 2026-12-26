@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -234,6 +235,31 @@ type edit struct {
 	importance              *Importance
 	internet                *Reach
 	owner                   *string
+	user                    *string
+	port                    *int
+}
+
+// way returns the target of a machine with another account or port.
+func (e edit) way(m Machine) (string, error) {
+	u, err := url.Parse(m.Target)
+	if err != nil {
+		return "", err
+	}
+	in := NewMachine{Kind: AccessSSH, Address: u.Hostname(), User: u.User.Username(), Port: 22}
+	if port := u.Port(); port != "" {
+		if in.Port, err = strconv.Atoi(port); err != nil {
+			return "", err
+		}
+	}
+	if e.user != nil {
+		in.User = *e.user
+	}
+	if e.port != nil {
+		if in.Port = *e.port; in.Port == 0 {
+			return "", Invalidf("port", "The port is a number from 1 to 65535.")
+		}
+	}
+	return in.sshTarget()
 }
 
 // apply changes m and says what is different.
@@ -291,9 +317,28 @@ func (s *MachineService) change(ctx context.Context, tx Tx, p Principal, id stri
 		}
 		e.credential = nil
 	}
+	was := m.Target
+	if e.user != nil || e.port != nil {
+		if m.Kind != AccessSSH {
+			return false, Invalidf("port", "Only a machine that is reached over SSH has an account and a port.")
+		}
+		if m.Target, err = e.way(m); err != nil {
+			return false, err
+		}
+		if place(m.Target) != place(was) {
+			if old, ok, err := machineAt(ctx, tx, m); err != nil {
+				return false, err
+			} else if ok {
+				return false, &Error{Code: CodeConflict, Field: "port", Message: "The machine " + old.Name + " has this address and this port already."}
+			}
+		}
+	}
 	details, err := e.apply(&m)
-	if err != nil || len(details) == 0 {
+	if err != nil || len(details) == 0 && m.Target == was {
 		return false, err
+	}
+	if m.Target != was {
+		details["target"] = Visible(m.Target, 200)
 	}
 	if id := details["credential"]; id != "" {
 		c, err := tx.Credential(ctx, id)
@@ -335,6 +380,19 @@ func (s *MachineService) Update(ctx context.Context, p Principal, id string, in 
 		problems.Add(checkNotes(*in.Notes))
 	}
 	problems.Add(e.details(in.Importance, in.Internet, in.Owner))
+	if in.User != nil {
+		user := strings.TrimSpace(*in.User)
+		if e.user = &user; user == "" {
+			problems.Addf("user", "Name the account.")
+		} else {
+			problems.Add(checkAccount(user))
+		}
+	}
+	if in.Port != nil {
+		if e.port = in.Port; *in.Port < 1 || *in.Port > 65535 {
+			problems.Addf("port", "The port is a number from 1 to 65535.")
+		}
+	}
 	if err := problems.Err(); err != nil {
 		return Machine{}, err
 	}
@@ -585,6 +643,13 @@ func (s *MachineService) Services(ctx context.Context, p Principal, id string) (
 		return MachineServices{}, err
 	}
 	return query(ctx, s.Store, func(ctx context.Context, r Reader) (MachineServices, error) { return servicesOf(ctx, r, id) })
+}
+
+func (s *MachineService) WithoutData(ctx context.Context, p Principal) (PackageGaps, error) {
+	if err := p.Require(RoleViewer); err != nil {
+		return PackageGaps{}, err
+	}
+	return query(ctx, s.Store, func(ctx context.Context, r Reader) (PackageGaps, error) { return r.PackagesWithoutData(ctx) })
 }
 
 func servicesOf(ctx context.Context, r Reader, id string) (MachineServices, error) {

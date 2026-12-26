@@ -167,6 +167,31 @@ func TestImportRefuses(t *testing.T) {
 	}
 }
 
+// TestImportOfWhatPeopleKnow: the importance and whether the internet reaches a machine
+// come with the file, and an empty cell stays "not known".
+func TestImportOfWhatPeopleKnow(t *testing.T) {
+	v := newInventory(t)
+	const file = "address,importance,internet\n10.0.1.1,High,YES\n10.0.1.2,,\n10.0.1.3,low,no\n10.0.1.4,urgent,perhaps\n"
+	p := v.preview(file, core.ImportOptions{})
+	if len(p.Lines) != 4 || p.Good != 3 || p.Bad != 1 || len(p.Ignored) != 0 {
+		t.Fatalf("%+v", p)
+	}
+	if x := p.Lines[3].Problems; len(x) != 2 || x[0].Field != "importance" || x[1].Field != "internet" {
+		t.Errorf("%+v", x)
+	}
+	n, err := v.machines.Import(bg, operator, strings.NewReader(file), core.ImportOptions{SkipBad: true})
+	no(t, err)
+	list, err := v.machines.List(bg, operator, core.MachineFilter{}, core.SortMachineName, core.Ascending, core.Page{})
+	no(t, err)
+	got := ""
+	for _, m := range list.Items {
+		got += m.Name + " " + string(m.Importance) + " " + string(m.Internet) + "\n"
+	}
+	if want := "10.0.1.1 high yes\n10.0.1.2 normal unknown\n10.0.1.3 low no\n"; n != 3 || got != want {
+		t.Errorf("%d machines:\n%s", n, got)
+	}
+}
+
 // TestImportTenThousand is the largest import.
 func TestImportTenThousand(t *testing.T) {
 	v := newInventory(t)

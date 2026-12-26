@@ -61,12 +61,14 @@ type Discovery struct {
 	Error       string         `json:"error,omitempty"`
 	RequestedBy Actor          `json:"requested_by"`
 	// Total and Done count addresses. Found counts the ones that accepted a
-	// connection. An address that denied_networks excludes is not in Total.
+	// connection. An address that denied_networks excludes is not in Total, and
+	// neither is one that somebody left out: LeftOut counts these.
 	Total int `json:"total"`
 	Done  int `json:"done"`
 	Found int `json:"found"`
 	// New is how many of them were not in the inventory at that time.
 	New        int       `json:"new"`
+	LeftOut    int       `json:"left_out"`
 	CreatedAt  time.Time `json:"created_at"`
 	StartedAt  time.Time `json:"started_at,omitzero"`
 	FinishedAt time.Time `json:"finished_at,omitzero"`
@@ -83,7 +85,22 @@ type DiscoveredHost struct {
 	// Machine is set when the inventory has a machine at the address.
 	Machine *MachineRef `json:"machine,omitempty"`
 	SeenAt  time.Time   `json:"seen_at"`
+	// LeftOut is true when somebody has left the address out since then.
+	LeftOut bool `json:"left_out,omitempty"`
 }
+
+// LeftOutAddress is an address that no search tries any more, because a person said
+// so: a printer, a switch, or something that must not be knocked at.
+type LeftOutAddress struct {
+	Address string `json:"address"`
+	// Name is the reverse name that the search saw. It is hostile text.
+	Name string    `json:"name,omitempty"`
+	By   Actor     `json:"by"`
+	At   time.Time `json:"at"`
+}
+
+// MaxLeftOut is how many addresses can be left out.
+const MaxLeftOut = 10_000
 
 // NewDiscovery is a request for a run. No ports means the default list.
 type NewDiscovery struct {
@@ -105,6 +122,13 @@ type Discoveries interface {
 	Hosts(ctx context.Context, p Principal, id string, page Page) (List[DiscoveredHost], error)
 	Start(ctx context.Context, p Principal, in NewDiscovery) (Discovery, error)
 	Cancel(ctx context.Context, p Principal, id string) error
+	// LeaveOut leaves addresses that a run has found out of every later run: no
+	// connection to them is tried. TakeBack ends that for one address. Both are
+	// recorded.
+	LeaveOut(ctx context.Context, p Principal, id string, addresses []string) (int, error)
+	TakeBack(ctx context.Context, p Principal, address string) error
+	// LeftOut lists them in the order of the addresses.
+	LeftOut(ctx context.Context, p Principal) ([]LeftOutAddress, error)
 }
 
 // DiscoveryReader reads discovery runs.
@@ -113,11 +137,15 @@ type DiscoveryReader interface {
 	// Discoveries lists the newest first.
 	Discoveries(ctx context.Context, page Page) (List[Discovery], error)
 	DiscoveredHosts(ctx context.Context, discoveryID string, page Page) (List[DiscoveredHost], error)
+	LeftOutAddresses(ctx context.Context) ([]LeftOutAddress, error)
 }
 
 // DiscoveryWriter changes discovery runs.
 type DiscoveryWriter interface {
 	InsertDiscovery(ctx context.Context, d Discovery) error
+	// LeaveOutAddresses adds addresses, and one that is there stays as it is.
+	LeaveOutAddresses(ctx context.Context, list []LeftOutAddress) (int, error)
+	TakeBackAddress(ctx context.Context, address string) error
 	// UpdateDiscovery stores State, Error, the counters, StartedAt and
 	// FinishedAt.
 	UpdateDiscovery(ctx context.Context, d Discovery) error

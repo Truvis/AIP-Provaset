@@ -550,9 +550,9 @@ func TestOwnReports(t *testing.T) {
 func TestAbout(t *testing.T) {
 	v := visit(t, demo.Options{Size: demo.Large}, "m.okafor")
 	a := v.get("/settings/about")
-	a.has(t, 200, "The console runs. One thing needs a look.", "Answers in", "Good until 7 January 2027", "3 wait", "Operations chat does not accept them", "Runs since", "Findings and their historyAlways").hasNot(t, "Audit log400")
-	v.s.opts.AuditDays, v.s.opts.Health = 400, func(context.Context) error { return errors.New("the disk is gone") }
-	v.get("/settings/about").has(t, 200, "Two things need a look.", "Does not answer", "Audit log400 days").hasNot(t, "the disk is gone")
+	a.has(t, 200, "The console runs. One thing needs a look.", "Answers in", "Good until 7 January 2027", "3 wait", "Operations chat does not accept them", "Runs since", "Findings with their history, tasks and commentsAlways96.0 MB", "Logs of scansAlways71.0 MB", "The sizes are those of today, 04:02 UTC.").hasNot(t, "Audit log400")
+	v.s.opts.ScanReportDays, v.s.opts.AuditDays, v.s.opts.Health = 200, 400, func(context.Context) error { return errors.New("the disk is gone") }
+	v.get("/settings/about").has(t, 200, "Two things need a look.", "Does not answer", "Audit log400 days", "Logs of scans200 days. The commands 30 days").hasNot(t, "the disk is gone")
 	v.as("j.hale")
 	v.get("/settings/about").has(t, 403, "the page about the console")
 	visit(t, demo.Options{Stale: true}, "m.okafor").get("/settings/about").has(t, 200, "Could not be fetched")

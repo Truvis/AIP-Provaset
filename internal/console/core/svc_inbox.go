@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -111,6 +112,35 @@ func (s *InboxService) Watching(ctx context.Context, p Principal, on On) (bool, 
 		return false, err
 	}
 	return query(ctx, s.store, func(ctx context.Context, r Reader) (bool, error) { return r.Watching(ctx, p.UserID, on) })
+}
+
+func (s *InboxService) WatchedBy(ctx context.Context, p Principal, on On) ([]PersonRef, error) {
+	if err := p.Require(RoleViewer); err != nil {
+		return nil, err
+	}
+	if err := on.check(WatchKinds()); err != nil {
+		return nil, err
+	}
+	return query(ctx, s.store, func(ctx context.Context, r Reader) ([]PersonRef, error) {
+		out := []PersonRef{}
+		ids, err := r.Watchers(ctx, on)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range ids {
+			u, err := r.User(ctx, id)
+			if err != nil {
+				return nil, err
+			}
+			if !u.Disabled { // nobody reads what goes to an account that is off
+				out = append(out, u.Ref())
+			}
+		}
+		slices.SortFunc(out, func(a, b PersonRef) int {
+			return cmp.Or(strings.Compare(strings.ToLower(a.DisplayName), strings.ToLower(b.DisplayName)), strings.Compare(a.Name, b.Name))
+		})
+		return out, nil
+	})
 }
 
 func (s *InboxService) Watch(ctx context.Context, p Principal, on On, yes bool) error {

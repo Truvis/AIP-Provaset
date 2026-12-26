@@ -154,10 +154,10 @@ func TestAddMachineRefused(t *testing.T) {
 
 func TestImportMachines(t *testing.T) {
 	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
-	const head = "name,address,port,user,credential,tags,owner,rack\n"
-	file := head + "web-05,10.20.1.15,22,provaset,fleet,web,Web,3\n=cmd|' /C calc'!A0,10.20.1.16,22,provaset,fleet,<img src=x>,,\nold,10.20.1.11,22,provaset,flet,,,\n,not an address,99999,,,,,\n"
+	const head = "name,address,port,user,credential,tags,owner,rack,importance,internet\n"
+	file := head + "web-05,10.20.1.15,22,provaset,fleet,web,Web,3,high,no\n=cmd|' /C calc'!A0,10.20.1.16,22,provaset,fleet,<img src=x>,,,,\nold,10.20.1.11,22,provaset,flet,,,,,\n,not an address,99999,,,,,,,\n"
 	a := v.post("/machines/import", url.Values{"lines": {file}, "dkey": {"none"}}).
-		has(t, 200, "4 lines, 2 need a correction", "Nothing is stored yet.", "One column was left out: rack", "web-05", "Add 2 machines, leave 2 lines out", "2 with a problem", "2 are ready", "This address is in the list already, as web-01.")
+		has(t, 200, "4 lines, 2 need a correction", "Nothing is stored yet.", "One column was left out: rack", "web-05", "Add 2 machines, leave 2 lines out", "2 with a problem", "2 are ready", "High importance, inside only", "This address is in the list already, as web-01.")
 	v.checkPage(a)
 	if strings.Contains(a.Body, "<img src=x>") {
 		t.Error("a tag of the file is a tag of the page")
@@ -174,7 +174,7 @@ func TestImportMachines(t *testing.T) {
 	v.get("/machines").has(t, 200, "43 machines")
 	v.post("/machines/import", url.Values{}).has(t, 400, "Choose a file", "Nothing was stored.")
 	v.post("/machines/import", url.Values{"lines": {"hostname;ip\nx;y\n"}}).has(t, 400, "Nothing was stored.")
-	if a := v.get("/machines/import/template"); a.Body != "name,address,port,user,credential,tags,owner\r\n" {
+	if a := v.get("/machines/import/template"); a.Body != "name,address,port,user,credential,tags,owner,importance,internet\r\n" {
 		t.Errorf("the template is %q", a.Body)
 	}
 }
@@ -233,6 +233,14 @@ func TestMachineList(t *testing.T) {
 	// A unit is a tag with a name in front.
 	at := machineHref(machineOf("web-01"))
 	v.post(at, url.Values{"mname": {"web-01"}, "mtags": {"web, unit:Shop"}, "mowner": {"Web"}, "importance": {"high"}, "internet": {"yes"}, "enabled": {"yes"}}).has(t, 200, "The changes are saved.")
+	v.checkPage(v.get(at+"/edit").has(t, 200, "Account", "Port", "Where its ssh server listens"))
+	form := url.Values{"mname": {"web-01"}, "mtags": {"web, unit:Shop"}, "mowner": {"Web"}, "enabled": {"yes"}, "muser": {"scan"}, "mport": {"2222"}}
+	v.post(at, form).has(t, 200, "The changes are saved.", "The next login is that of scan at port 2222. Until then nobody knows whether it works, so check the access.")
+	v.post(at, with(form, "mport", "ssh")).has(t, 400, "The changes were not saved.", "the port")
+	nobody := with(form)
+	nobody["muser"] = []string{""}
+	v.post(at, nobody).has(t, 400, "The changes were not saved.", "the account")
+	v.post(at, with(form, "muser", "provaset", "mport", "22")).has(t, 200, "The next login is that of provaset at port 22.")
 	v.get("/machines?group=unit").has(t, 200, "2 groups", "Shop1 machine", "No unit499 machines")
 	v.get("/machines?group=unit&unit=Shop").has(t, 200, "1 group", "web-01").hasNot(t, "No unit")
 	v.get("/machines?unit=").has(t, 200, "Unit: No unit", "499 machines")
@@ -272,6 +280,10 @@ func TestMachineParts(t *testing.T) {
 		t.Error("a viewer is offered what only an operator may do")
 	}
 	v.get(long+"/activity").has(t, 200, "Discussion").hasNot(t, "Write a comment")
+	// Everybody sees who is told about a machine, and can join them.
+	quiet := machineHref(machineOf("web-03"))
+	v.get(quiet+"/activity").has(t, 200, "Who is told", "Nobody watches this machine", "Watch this machine")
+	v.post("/watches", url.Values{"on": {"machine"}, "id": {machineOf("web-03")}, "next": {quiet + "/activity"}, "watch": {"yes"}}).has(t, 200, "Who is told", "L. Costa", "You watch it.")
 	v.get(long+"/edit").has(t, 403)
 }
 
@@ -499,8 +511,21 @@ func TestDiscovery(t *testing.T) {
 	form.Set("user", "provaset")
 	v.post(run.Path+"/add", form).has(t, 200, "2 machines were added.")
 	v.post(run.Path+"/cancel", nil).has(t, 200)
+	// An address that nobody wants there is left out of every later search.
+	run = v.post("/discovery", url.Values{"net": {"10.50.3.0/24"}, "port": {"22"}})
+	for range 5 {
+		v.get(run.Path)
+	}
+	v.post(run.Path+"/leave-out", url.Values{}).has(t, 200, "Nothing is selected.")
+	v.post(run.Path+"/leave-out", url.Values{"addr": {"10.50.3.99"}}).has(t, 400, "has not found 10.50.3.99")
+	v.checkPage(v.post(run.Path+"/leave-out", url.Values{"addr": {"10.50.3.77"}}).has(t, 200, "1 address is left out from now on.", "1 is left out from now on", "No later search tries to connect there."))
+	v.checkPage(v.get("/discovery").has(t, 200, "3 addresses are left out", "10.50.3.77", "A machine that gets one of these addresses later is not found."))
+	v.post("/discovery", url.Values{"net": {"10.50.3.0/24"}, "port": {"22"}})
+	v.post("/discovery/take-back", url.Values{"addr": {"10.50.3.77"}}).has(t, 200, "10.50.3.77 is searched again.", "2 addresses are left out")
+	v.post("/discovery/take-back", url.Values{"addr": {"10.50.3.77"}}).has(t, 200, "This address is not left out.")
 	v.as("l.costa")
 	v.get("/discovery").has(t, 403)
+	v.post(run.Path+"/leave-out", url.Values{"addr": {"10.50.3.40"}}).has(t, 403)
 	visit(t, demo.Options{Size: demo.Small}, "j.hale").get("/discovery").has(t, 200, "Discovery is switched off")
 }
 

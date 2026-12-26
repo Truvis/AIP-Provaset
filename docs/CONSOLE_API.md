@@ -449,16 +449,22 @@ type Discoveries interface {
 	Hosts(ctx context.Context, p Principal, id string, page Page) (List[DiscoveredHost], error)
 	Start(ctx context.Context, p Principal, in NewDiscovery) (Discovery, error)
 	Cancel(ctx context.Context, p Principal, id string) error
+	LeaveOut(ctx context.Context, p Principal, id string, addresses []string) (int, error)
+	TakeBack(ctx context.Context, p Principal, address string) error
+	LeftOut(ctx context.Context, p Principal) ([]LeftOutAddress, error)
 }
 
 type DiscoveryReader interface {
 	Discovery(ctx context.Context, id string) (Discovery, error)
 	Discoveries(ctx context.Context, page Page) (List[Discovery], error)
 	DiscoveredHosts(ctx context.Context, discoveryID string, page Page) (List[DiscoveredHost], error)
+	LeftOutAddresses(ctx context.Context) ([]LeftOutAddress, error)
 }
 
 type DiscoveryWriter interface {
 	InsertDiscovery(ctx context.Context, d Discovery) error
+	LeaveOutAddresses(ctx context.Context, list []LeftOutAddress) (int, error)
+	TakeBackAddress(ctx context.Context, address string) error
 	UpdateDiscovery(ctx context.Context, d Discovery) error
 	AddDiscoveredHosts(ctx context.Context, hosts []DiscoveredHost) error
 	InterruptDiscoveries(ctx context.Context, at time.Time) (int, error)
@@ -664,6 +670,7 @@ type Inbox interface {
 	Watches(ctx context.Context, p Principal) ([]Watch, error)
 	Watch(ctx context.Context, p Principal, on On, yes bool) error
 	Watching(ctx context.Context, p Principal, on On) (bool, error)
+	WatchedBy(ctx context.Context, p Principal, on On) ([]PersonRef, error)
 }
 
 type InboxReader interface {
@@ -783,6 +790,7 @@ type Machines interface {
 	CheckAccess(ctx context.Context, p Principal, id string) (AccessResult, error)
 	AccessResult(ctx context.Context, p Principal, id string) (AccessResult, error)
 	Services(ctx context.Context, p Principal, id string) (MachineServices, error)
+	WithoutData(ctx context.Context, p Principal) (PackageGaps, error)
 	Access(ctx context.Context, p Principal) (AccessOverview, error)
 	CheckAccessMany(ctx context.Context, p Principal, sel MachineSelection) (Scan, error)
 	AcknowledgeAccess(ctx context.Context, p Principal, sel MachineSelection) (int, error)
@@ -825,6 +833,8 @@ type MeasuredReader interface {
 	ExposedOn(ctx context.Context, machineID string) (all, used ExposedCounts, err error)
 	RunsOf(ctx context.Context, detectionID string) (DetectionRuns, error)
 	FailedDetections(ctx context.Context) (map[string]int, error)
+	PackagesWithoutData(ctx context.Context) (PackageGaps, error)
+	DataBytes(ctx context.Context) (map[DataKind]int64, error)
 }
 
 type MeasuredWriter interface {

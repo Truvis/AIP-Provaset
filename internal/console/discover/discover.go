@@ -29,6 +29,8 @@ const (
 	actionStart  core.Action = "discovery.start"
 	actionCancel core.Action = "discovery.cancel"
 	actionEnd    core.Action = "discovery.end"
+	actionLeave  core.Action = "discovery.leave_out"
+	actionBack   core.Action = "discovery.take_back"
 )
 
 // maxWaiting is how many runs may wait for their turn.
@@ -161,19 +163,22 @@ func (s *Service) Start(ctx context.Context, p core.Principal, in core.NewDiscov
 	problems.Add(err)
 	ports, err := checkPorts(in.Ports)
 	problems.Add(err)
-	total := 0
+	total, out := 0, 0
 	if err == nil && !problems.Has("network") {
-		for range s.addresses(network) {
-			total++
+		left, err := s.leftOut(ctx)
+		if err != nil {
+			return core.Discovery{}, err
 		}
-		if total == 0 {
+		if total, out = s.count(network, left); total == 0 && out > 0 {
+			problems.Addf("network", "Every address of this network is left out of the searches. Take one back first.")
+		} else if total == 0 {
 			problems.Addf("network", "The configuration forbids every address of this network. See network.allowed_networks and network.denied_networks.")
 		}
 	}
 	if err := problems.Err(); err != nil {
 		return core.Discovery{}, err
 	}
-	d := core.Discovery{ID: core.NewID(), Network: network.String(), Ports: ports, State: core.DiscoveryQueued, RequestedBy: p.Actor(), Total: total, CreatedAt: s.time()}
+	d := core.Discovery{ID: core.NewID(), Network: network.String(), Ports: ports, State: core.DiscoveryQueued, RequestedBy: p.Actor(), Total: total, LeftOut: out, CreatedAt: s.time()}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -199,6 +204,110 @@ func (s *Service) Start(ctx context.Context, p core.Principal, in core.NewDiscov
 	default:
 	}
 	return d, nil
+}
+
+// leftOut are the addresses that no search tries.
+func (s *Service) leftOut(ctx context.Context) (map[netip.Addr]bool, error) {
+	list, err := get(ctx, s, func(r core.Reader) ([]core.LeftOutAddress, error) { return r.LeftOutAddresses(ctx) })
+	out := make(map[netip.Addr]bool, len(list))
+	for _, x := range list {
+		if addr, err := netip.ParseAddr(x.Address); err == nil {
+			out[addr.Unmap()] = true
+		}
+	}
+	return out, err
+}
+
+// count says how many addresses of a network a search tries, and how many it would
+// try if nobody had left them out.
+func (s *Service) count(network netip.Prefix, left map[netip.Addr]bool) (try, out int) {
+	for addr := range s.addresses(network) {
+		if left[addr.Unmap()] {
+			out++
+		} else {
+			try++
+		}
+	}
+	return try, out
+}
+
+func (s *Service) LeftOut(ctx context.Context, p core.Principal) ([]core.LeftOutAddress, error) {
+	if err := p.Require(core.RoleOperator); err != nil {
+		return nil, err
+	}
+	return get(ctx, s, func(r core.Reader) ([]core.LeftOutAddress, error) { return r.LeftOutAddresses(ctx) })
+}
+
+func (s *Service) LeaveOut(ctx context.Context, p core.Principal, id string, addresses []string) (n int, err error) {
+	if err := p.Require(core.RoleOperator); err != nil {
+		return 0, err
+	}
+	if len(addresses) == 0 {
+		return 0, core.Invalidf("addresses", "Name at least one address.")
+	}
+	if len(addresses) > core.MaxDiscoveryAddresses {
+		return 0, core.Invalidf("addresses", "At most %d addresses at once.", core.MaxDiscoveryAddresses)
+	}
+	want := map[string]bool{}
+	for _, a := range addresses {
+		want[a] = true
+	}
+	err = s.store.Update(ctx, func(tx core.Tx) error {
+		d, err := tx.Discovery(ctx, id)
+		if err != nil {
+			return err
+		}
+		now := s.time()
+		var list []core.LeftOutAddress
+		for page := (core.Page{Limit: core.MaxPageSize}); ; {
+			hosts, err := tx.DiscoveredHosts(ctx, id, page)
+			if err != nil {
+				return err
+			}
+			for _, h := range hosts.Items {
+				if want[h.Address] {
+					delete(want, h.Address)
+					list = append(list, core.LeftOutAddress{Address: h.Address, Name: core.Visible(h.Name, 253), By: p.Actor(), At: now})
+				}
+			}
+			if page.Cursor = hosts.Next; page.Cursor == "" {
+				break
+			}
+		}
+		for a := range want { // only what a search has found, so that a list of any length cannot come in here
+			return core.Invalidf("addresses", "This search has not found %s.", core.Visible(a, 60))
+		}
+		there, err := tx.LeftOutAddresses(ctx)
+		if err != nil {
+			return err
+		}
+		if len(there)+len(list) > core.MaxLeftOut {
+			return core.Conflictf("At most %d addresses can be left out. A smaller part of the network does the same.", core.MaxLeftOut)
+		}
+		if n, err = tx.LeaveOutAddresses(ctx, list); err != nil || n == 0 {
+			return err
+		}
+		e := p.Entry(now, actionLeave, object(d))
+		names := make([]string, 0, 20)
+		for _, x := range list[:min(len(list), 20)] {
+			names = append(names, x.Address)
+		}
+		e.Details = map[string]string{"addresses": strings.Join(names, ", "), "number": strconv.Itoa(n)}
+		return tx.AddAudit(ctx, e)
+	})
+	return n, err
+}
+
+func (s *Service) TakeBack(ctx context.Context, p core.Principal, address string) error {
+	if err := p.Require(core.RoleOperator); err != nil {
+		return err
+	}
+	return s.store.Update(ctx, func(tx core.Tx) error {
+		if err := tx.TakeBackAddress(ctx, address); err != nil {
+			return err
+		}
+		return tx.AddAudit(ctx, p.Entry(s.time(), actionBack, core.Object{Kind: "discovery", Name: core.Visible(address, 60)}))
+	})
 }
 
 func portList(ports []int) string {

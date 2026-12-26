@@ -21,9 +21,14 @@ type aboutPage struct {
 	Lead    string
 	Version []Pair
 	Health  []healthRow
-	Kept    []Pair
-	Sources []sourceLicence
+	Kept    []keptData
+	// Measured says when the sizes were looked at, "" when nobody has looked yet.
+	Measured string
+	Sources  []sourceLicence
 }
+
+// keptData is one kind of data, how long it stays, and its size.
+type keptData struct{ Name, Kept, Size string }
 
 // healthRow is one part of the console. Attend is for what somebody should look
 // at.
@@ -182,14 +187,27 @@ func (s *Server) about(w http.ResponseWriter, r *Request) error {
 		add("Messages", "Arrive", "", "/settings/notifications", true)
 	}
 
-	page.Kept = append(page.Kept, Pair{Name: "Findings and their history", Text: "Always"}, Pair{Name: "Tasks and comments", Text: "Always"})
 	for _, x := range []struct {
+		kind       core.DataKind
 		name, more string
 		days       int
-	}{{"Results of scans", "", s.opts.ScanReportDays}, {"Reports", ", unless somebody keeps one longer", s.opts.ReportDays}, {"Audit log", "", s.opts.AuditDays}} {
+	}{{core.DataFindings, "Findings with their history, tasks and comments", "Always", 0}, {core.DataMachines, "Machines and what is installed on them", "Until somebody removes the machine", 0},
+		{core.DataScans, "Results of scans", "", s.opts.ScanReportDays}, {core.DataLogs, "Logs of scans", ". The commands " + count(int(core.KeepLogDetail.Hours()/24), "day", "days"), s.opts.ScanReportDays},
+		{core.DataFacts, "What was read from machines", ", and the last good one of each machine", int(core.KeepFacts.Hours() / 24)},
+		{core.DataReports, "Reports", ", unless somebody keeps one longer", s.opts.ReportDays}, {core.DataAudit, "Audit log", "", s.opts.AuditDays}, {core.DataRest, "Users, settings and versions of the content", "Always", 0}} {
+		row := keptData{Name: x.name, Kept: x.more}
 		if x.days > 0 {
-			page.Kept = append(page.Kept, Pair{Name: x.name, Text: count(x.days, "day", "days") + x.more})
+			row.Kept = count(x.days, "day", "days") + x.more
+		} else if strings.HasPrefix(x.more, ".") || strings.HasPrefix(x.more, ",") || x.more == "" {
+			row.Kept = "Always"
 		}
+		if self.Data != nil {
+			row.Size = fileSize(self.Data.Bytes[x.kind])
+		}
+		page.Kept = append(page.Kept, row)
+	}
+	if self.Data != nil {
+		page.Measured = "The sizes are those of " + moment(r.Now, self.Data.At) + " UTC. The file of the database is larger: it has room that is free."
 	}
 	switch problems {
 	case 0:

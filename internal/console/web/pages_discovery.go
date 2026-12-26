@@ -23,7 +23,11 @@ type discoveryPage struct {
 	Takes    string
 	Earlier  []earlierSearch
 	Pager    Pager
+	// LeftOut are the addresses that no search tries.
+	LeftOut []leftOutRow
 }
+
+type leftOutRow struct{ Address, Name, Since, By string }
 
 // networkChoice is a network of the configuration. Part is the field for a
 // part of it, for one that is too large for a search.
@@ -153,6 +157,13 @@ func (s *Server) discoveryForm(w http.ResponseWriter, r *Request, status int, fo
 		page.Earlier = append(page.Earlier, row)
 	}
 	page.Pager = newPager(r, len(page.Earlier), earlier.Next, "")
+	left, err := discoveries.LeftOut(ctx, p)
+	if err != nil {
+		return err
+	}
+	for _, x := range left {
+		page.LeftOut = append(page.LeftOut, leftOutRow{Address: core.Visible(x.Address, 60), Name: core.Visible(x.Name, 253), Since: day(r.Now, x.At), By: core.Visible(x.By.Public(), 60)})
+	}
 	return s.Render(w, r, status, "discovery", titleOf(form, "Discovery"), page)
 }
 
@@ -234,7 +245,11 @@ type networkSearchPage struct {
 	Fresh       []foundRow
 	Known       []foundRow
 	Few         []foundRow // the known ones, when nothing is new
-	Answered    string
+	Out         []foundRow // left out since then
+	// NotTried says how many addresses the search did not try, because somebody had
+	// left them out.
+	NotTried string
+	Answered string
 }
 
 func (networkSearchPage) Place() string { return "/discovery" }
@@ -270,6 +285,10 @@ func (s *Server) discoveryRun(w http.ResponseWriter, r *Request) error {
 	network := core.Visible(d.Network, 60)
 	for _, h := range hosts {
 		row := foundRow{Address: core.Visible(h.Address, 60), Name: core.Visible(h.Name, 253), Open: portList(h.OpenPorts, false), Seen: sentence(moment(r.Now, h.SeenAt))}
+		if h.LeftOut {
+			page.Out = append(page.Out, row)
+			continue
+		}
 		if h.Machine == nil {
 			page.Fresh = append(page.Fresh, row)
 			continue
@@ -277,13 +296,16 @@ func (s *Server) discoveryRun(w http.ResponseWriter, r *Request) error {
 		row.Host = newHost(h.Machine.Name, machineHref(h.Machine.ID))
 		page.Known = append(page.Known, row)
 	}
-	fresh, known := len(page.Fresh), len(page.Known)
+	if d.LeftOut > 0 {
+		page.NotTried = plural(d.LeftOut, "1 address was not tried, because somebody has left it out.", "%s addresses were not tried, because somebody has left them out.")
+	}
+	fresh, known, out := len(page.Fresh), len(page.Known), len(page.Out)
 	ports := plural(len(d.Ports), "port ", "ports ") + portList(d.Ports, true)
 	if page.Running {
 		page.Title = "Looking for machines on " + network
 		page.Lead = sentence(ports) + ", started " + clock(r.Now, d.CreatedAt) + " by " + core.Visible(d.RequestedBy.Public(), 60) + "."
 		page.Work = &Work{ID: "state", Running: true, Lead: num(d.Done) + " of " + count(d.Total, "address is done", "addresses are done"), Done: d.Done, Total: d.Total, Label: "Addresses done", Reload: "/discovery/" + id, Stop: "/discovery/" + id + "/cancel", StopText: "Stop"}
-		page.Work.Text = num(fresh+known) + " answered, " + plural(fresh, "1 of them is new to you.", "%s of them are new to you.")
+		page.Work.Text = num(fresh+known+out) + " answered, " + plural(fresh, "1 of them is new to you.", "%s of them are new to you.")
 		if d.State == core.DiscoveryQueued {
 			page.Work.Text = "It waits for its turn."
 		} else if left := core.DiscoveryTime(d.Total-d.Done, len(d.Ports)); left > 0 {
@@ -321,12 +343,14 @@ func (s *Server) discoveryRun(w http.ResponseWriter, r *Request) error {
 	title := "Discovery"
 	if fresh > 0 {
 		page.Title = plural(fresh, "1 new machine on ", "%s new machines on ") + network
-		page.Lead = num(fresh+known) + " of " + count(d.Total, "address", "addresses") + " answered. " + plural(known, "1 is in your list. ", "%s are in your list. ") + finished + "."
+		page.Lead = num(fresh+known+out) + " of " + count(d.Total, "address", "addresses") + " answered. " + plural(known, "1 is in your list. ", "%s are in your list. ") + finished + "."
 		title += ", " + count(fresh, "new machine", "new machines")
 	} else {
 		page.Title, title = "Nothing new on "+network, title+", nothing new"
 		page.Lead = count(d.Total, "address", "addresses") + ", " + ports + ", " + strings.ToLower(finished[:1]) + finished[1:] + "."
 		switch {
+		case out > 0:
+			page.Answered = count(known+out, "address", "addresses") + " answered, and " + plural(out, "1 of them is left out", "%s of them are left out")
 		case known == 0:
 			page.Answered = "No address answered"
 		case known == 1:
@@ -349,6 +373,44 @@ func clock(now, t time.Time) string {
 		return "today at " + t.UTC().Format("15:04") + " UTC"
 	}
 	return longDay(t) + " at " + t.UTC().Format("15:04") + " UTC"
+}
+
+// discoveryLeave leaves the picked addresses out of every later search.
+func (s *Server) discoveryLeave(w http.ResponseWriter, r *Request) error {
+	id, err := r.PathID()
+	if err != nil {
+		return err
+	}
+	form, err := FormOf(r)
+	if err != nil {
+		return err
+	}
+	back := "/discovery/" + id
+	if len(form.Values["addr"]) == 0 {
+		return s.Done(w, r, back, Flash{Stop: true, Lead: "Nothing is selected.", Text: "Tick the addresses that you mean."})
+	}
+	n, err := s.opts.Services.Discoveries.LeaveOut(r.Context(), r.Principal, id, form.Values["addr"])
+	if err != nil {
+		return err
+	}
+	return s.Done(w, r, back, Flash{Lead: plural(n, "1 address is left out from now on.", "%s addresses are left out from now on."), Text: "No search tries to connect there any more. The page Discovery lists them and takes each one back."})
+}
+
+// discoveryTakeBack ends that for one address.
+func (s *Server) discoveryTakeBack(w http.ResponseWriter, r *Request) error {
+	form, err := FormOf(r)
+	if err != nil {
+		return err
+	}
+	address := form.Get("addr")
+	err = s.opts.Services.Discoveries.TakeBack(r.Context(), r.Principal, address)
+	if errors.Is(err, core.ErrNotFound) {
+		return s.Done(w, r, "/discovery", Flash{Stop: true, Lead: "This address is not left out.", Text: "Somebody may have taken it back already."})
+	}
+	if err != nil {
+		return err
+	}
+	return s.Done(w, r, "/discovery", Flash{Lead: core.Visible(address, 60) + " is searched again.", Text: "The next search of its network tries to connect there."})
 }
 
 func (s *Server) discoveryCancel(w http.ResponseWriter, r *Request) error {

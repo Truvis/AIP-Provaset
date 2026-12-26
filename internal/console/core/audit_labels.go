@@ -192,13 +192,15 @@ var actionLabels = map[Action]string{
 	"report.logo_save":       "Saved a logo for a report",
 
 	// Written by internal/console/notify and internal/console/discover.
-	"destination.save":   "Saved a destination for messages",
-	"destination.delete": "Deleted a destination for messages",
-	"destination.test":   "Sent a test message",
-	"destination.resend": "Sent a message again",
-	"discovery.start":    "Searched a network",
-	"discovery.cancel":   "Stopped the search of a network",
-	"discovery.end":      "Finished the search of a network",
+	"destination.save":    "Saved a destination for messages",
+	"destination.delete":  "Deleted a destination for messages",
+	"destination.test":    "Sent a test message",
+	"destination.resend":  "Sent a message again",
+	"discovery.start":     "Searched a network",
+	"discovery.cancel":    "Stopped the search of a network",
+	"discovery.end":       "Finished the search of a network",
+	"discovery.leave_out": "Left addresses out of the searches",
+	"discovery.take_back": "Took an address back into the searches",
 }
 
 // ActionLabel says for people what was done.

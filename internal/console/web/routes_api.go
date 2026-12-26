@@ -184,7 +184,7 @@ func (s *Server) apiRoutes() []Route {
 			Doc: Doc{Summary: "Change many machines", Body: MachinesBody{}, Answer: Changed{}}},
 		{Method: get, Pattern: "/api/v1/machines/{id}", Access: viewer, Handler: s.answer(s.apiMachine), Doc: Doc{Summary: "One machine", Answer: core.Machine{}}},
 		{Method: patch, Pattern: "/api/v1/machines/{id}", Access: operator, Handler: s.answer(s.apiChangeMachine),
-			Doc: Doc{Summary: "Change a machine. Its address cannot change: another address is another machine", Body: core.MachineChange{}, Answer: core.Machine{}}},
+			Doc: Doc{Summary: "Change a machine. Its address cannot change, because another address is another machine. The account and the port of one with SSH can", Body: core.MachineChange{}, Answer: core.Machine{}}},
 		{Method: remove, Pattern: "/api/v1/machines/{id}", Access: operator, Handler: s.answer(s.apiDeleteMachine),
 			Doc: Doc{Summary: "Remove a machine. Its findings end with the reason \"machine removed\"", Query: []string{"reason: goes into the audit log"}, Status: 204}},
 		{Method: get, Pattern: "/api/v1/machines/{id}/access", Access: viewer, Handler: s.answer(s.apiMachineAccess),

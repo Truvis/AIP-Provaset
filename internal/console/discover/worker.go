@@ -160,6 +160,12 @@ func (s *Service) connect(ctx context.Context, d *core.Discovery, log *runlog.Re
 		return err
 	}
 	known := s.knownMachines(ctx)
+	// Somebody can have left out an address while the run waited.
+	left, err := s.leftOut(ctx)
+	if err != nil {
+		return err
+	}
+	d.Total, d.LeftOut = s.count(network, left)
 
 	var mu sync.Mutex // guards the numbers and found
 	var found []core.DiscoveredHost
@@ -181,6 +187,9 @@ func (s *Service) connect(ctx context.Context, d *core.Discovery, log *runlog.Re
 	defer pace.Stop()
 	saved := time.Now()
 	for addr := range s.addresses(network) {
+		if left[addr.Unmap()] {
+			continue
+		}
 		var open []int
 		var ports sync.WaitGroup
 		begin := time.Now()

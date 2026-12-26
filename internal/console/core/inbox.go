@@ -101,6 +101,9 @@ type Inbox interface {
 	// Watch begins or ends watching a thing.
 	Watch(ctx context.Context, p Principal, on On, yes bool) error
 	Watching(ctx context.Context, p Principal, on On) (bool, error)
+	// WatchedBy names everybody who watches a thing, by name: they are told when
+	// something changes about it.
+	WatchedBy(ctx context.Context, p Principal, on On) ([]PersonRef, error)
 }
 
 // InboxReader reads it.

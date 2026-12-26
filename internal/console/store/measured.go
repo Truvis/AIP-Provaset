@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -184,5 +185,85 @@ func (t *tx) RunsOf(ctx context.Context, detectionID string) (core.DetectionRuns
 		return struct{}{}, err
 	}, "SELECT m.id, d.times_json ->> ? AS us FROM detection_times d JOIN machines m ON m.seq = d.machine WHERE "+t.checkedNow()+" AND d.scan = m.last_good_scan AND us IS NOT NULL", `$."`+strings.ReplaceAll(detectionID, `"`, "")+`"`)
 	out.SetTimes(took)
+	return out, err
+}
+
+func (t *tx) PackagesWithoutData(ctx context.Context) (core.PackageGaps, error) {
+	out := core.PackageGaps{Packages: []core.PackageGap{}}
+	const scanned = " FROM machines m WHERE m.enabled = 1 AND m.removed_at = 0"
+	// A machine of the web has no list of packages, and one that no scan has read has
+	// no answer at all.
+	if err := t.db.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE coalesce(nullif(m.version_json, '') ->> 'not_checked_n', 0) > 0),
+			count(*) FILTER (WHERE m.kind != 'web' AND m.version_state NOT IN ('full', 'partial')),
+			count(*) FILTER (WHERE coalesce(nullif(m.version_json, '') ->> 'not_checked_n', 0) > ?)`+scanned, core.MaxNotChecked).Scan(&out.Machines, &out.NotAsked, &out.Cut); err != nil {
+		return out, err
+	}
+	type gap struct {
+		name, reason string
+		m            core.MachineRef
+	}
+	list, err := all(ctx, t, func(row scanner) (g gap, err error) {
+		return g, row.Scan(&g.name, &g.reason, &g.m.ID, &g.m.Name)
+	}, `SELECT j.value ->> 'package' AS package, j.value ->> 'reason', m.id, m.name FROM machines m, json_each(coalesce(nullif(m.version_json, ''), '{}'), '$.not_checked') j
+		WHERE m.enabled = 1 AND m.removed_at = 0 ORDER BY package, m.name, m.id`)
+	if err != nil {
+		return out, err
+	}
+	reasons := map[string]int{}
+	for i, g := range list {
+		if i == 0 || g.name != list[i-1].name {
+			out.Packages, reasons = append(out.Packages, core.PackageGap{Package: g.name, First: []core.MachineRef{}}), map[string]int{}
+		}
+		x := &out.Packages[len(out.Packages)-1]
+		if i == 0 || g.name != list[i-1].name || g.m.ID != list[i-1].m.ID { // two versions of it on one machine
+			if x.Machines++; len(x.First) < 3 {
+				x.First = append(x.First, g.m)
+			}
+		}
+		if reasons[g.reason]++; x.Reason == "" || reasons[g.reason] > reasons[x.Reason] {
+			x.Reason = g.reason
+		}
+	}
+	slices.SortStableFunc(out.Packages, func(a, b core.PackageGap) int { return b.Machines - a.Machines })
+	return out, nil
+}
+
+// kindsOfData says for each table what a person calls its rows. What is not here is
+// core.DataRest. TestEveryTableHasAKind names a new one.
+var kindsOfData = map[core.DataKind][]string{
+	core.DataFindings: {"findings", "finding_events", "finding_results", "finding_shapes", "finding_spans", "snapshots", "span_days", "detections", "packages", "fixes", "closed_by_detection", "closed_by_machine", "closed_in_all",
+		"open_by_detection", "open_by_fix", "open_by_machine", "open_by_machine_fix", "open_by_package", "open_fix_detections", "open_fix_versions", "late_days", "late_machines", "exceptions", "exception_extensions", "exception_findings",
+		"tasks", "task_events", "task_machines", "comments", "requests", "watches", "inbox"},
+	core.DataMachines: {"machines", "machine_inventory", "machine_programs", "machine_tags", "installed", "installed_names", "fix_installed", "host_keys", "credentials", "discoveries", "discovered_hosts", "discovery_left_out"},
+	core.DataScans:    {"scans", "scan_targets", "scan_reports", "schedules", "schedule_machines", "detection_times"},
+	core.DataLogs:     {"run_logs", "run_problems", "run_detections", "log_everything"},
+	core.DataFacts:    {"facts_documents"},
+	core.DataReports:  {"reports", "report_files", "report_documents", "report_flaws", "report_logos", "report_plans", "report_templates", "report_basket", "brands"},
+	core.DataAudit:    {"audit", "audit_purge"},
+}
+
+// DataBytes counts pages, those of the indexes of a table with it.
+func (t *tx) DataBytes(ctx context.Context) (map[core.DataKind]int64, error) {
+	kind := map[string]core.DataKind{}
+	out := map[core.DataKind]int64{core.DataRest: 0}
+	for k, tables := range kindsOfData {
+		out[k] = 0
+		for _, name := range tables {
+			kind[name] = k
+		}
+	}
+	type table struct {
+		name  string
+		bytes int64
+	}
+	list, err := all(ctx, t, func(row scanner) (x table, err error) { return x, row.Scan(&x.name, &x.bytes) },
+		"SELECT coalesce(s.tbl_name, d.name), sum(d.pgsize) FROM dbstat d LEFT JOIN sqlite_schema s ON s.name = d.name WHERE d.aggregate = TRUE GROUP BY 1")
+	for _, x := range list {
+		k, ok := kind[x.name]
+		if !ok {
+			k = core.DataRest
+		}
+		out[k] += x.bytes
+	}
 	return out, err
 }

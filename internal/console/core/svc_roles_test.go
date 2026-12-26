@@ -35,7 +35,7 @@ func TestRolesOfTheWork(t *testing.T) {
 		"Tasks.List": viewer, "Tasks.Board": viewer, "Tasks.Get": viewer, "Tasks.History": viewer, "Tasks.OfFindings": viewer, "Tasks.Calendar": viewer,
 		"Tasks.Plan": operator, "Tasks.Create": operator, "Tasks.AddMachines": operator, "Tasks.Change": contributor, "Tasks.CheckAgain": contributor, "Tasks.Sweep": system,
 		"Comments.List": viewer, "Comments.Add": contributor, "Comments.Edit": contributor, "Comments.Remove": admin,
-		"Inbox.ForMe": viewer, "Inbox.Count": viewer, "Inbox.Read": viewer, "Inbox.Watches": viewer, "Inbox.Watch": viewer, "Inbox.Watching": viewer,
+		"Inbox.ForMe": viewer, "Inbox.Count": viewer, "Inbox.Read": viewer, "Inbox.Watches": viewer, "Inbox.Watch": viewer, "Inbox.Watching": viewer, "Inbox.WatchedBy": viewer,
 		"Requests.List": viewer, "Requests.Ask": viewer, "Requests.Answer": contributor, "Requests.NameOwner": operator, "Requests.AskAboutAccess": operator,
 		"Attacks.Record": viewer, "Attacks.CVE": viewer, "Attacks.Machines": viewer, "Attacks.Overview": viewer, "Attacks.Changes": viewer, "Attacks.Settings": viewer, "Attacks.SaveSettings": admin,
 		"Groups.Findings": viewer, "Groups.Board": viewer, "Activity.List": viewer, "Activity.Groups": viewer, "Activity.Export": viewer, "Start.Page": viewer,

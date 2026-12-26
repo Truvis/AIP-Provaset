@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -130,6 +131,7 @@ type machineSettings struct {
 	Importance Pills
 	Internet   Pills
 	Way        []Pair
+	User, Port *Field // of a machine that is reached over SSH
 	Key        *Field
 	Enabled    Choice
 	Came       []Pair // how it came into the list
@@ -836,11 +838,28 @@ func machineValues(m core.Machine) url.Values {
 	if m.Enabled {
 		v.Set("enabled", "yes")
 	}
+	if m.Kind == core.AccessSSH {
+		_, port := hostAndPort(m)
+		v.Set("muser", m.Account())
+		v.Set("mport", port)
+	}
 	return v
 }
 
 var machineShared = []Shared{{Key: "mname", Words: "the name"}, {Key: "mowner", Words: "the owner"}, {Key: "mtags", Words: "the tags"}, {Key: "importance", Words: "the importance"},
-	{Key: "internet", Words: "whether the internet reaches it"}, {Key: "mnote", Words: "the note"}, {Key: "mkey", Words: "the key"}, {Key: "enabled", Words: "whether it is scanned", Box: true}}
+	{Key: "internet", Words: "whether the internet reaches it"}, {Key: "mnote", Words: "the note"}, {Key: "mkey", Words: "the key"}, {Key: "muser", Words: "the account"}, {Key: "mport", Words: "the port"}, {Key: "enabled", Words: "whether it is scanned", Box: true}}
+
+// hostAndPort are the address of a machine with SSH and its port.
+func hostAndPort(m core.Machine) (host, port string) {
+	host, port = m.Address(), "22"
+	if i := strings.LastIndexByte(host, ':'); i > 0 && !strings.HasSuffix(host, "]") && !strings.Contains(host[:i], ":") {
+		return host[:i], host[i+1:]
+	}
+	if i := strings.LastIndex(host, "]:"); i > 0 { // an IPv6 address
+		return host[:i+1], host[i+2:]
+	}
+	return host, port
+}
 
 func (s *Server) machineForm(w http.ResponseWriter, r *Request, status int, form *Form) error {
 	page, err := s.machineHead(r, partSettings)
@@ -876,11 +895,13 @@ func (s *Server) machineForm(w http.ResponseWriter, r *Request, status int, form
 	x.Internet = Pills{Legend: "Reachable from the internet", Items: internetChoices(form, string(m.Internet))}
 	x.Way = []Pair{{Name: "Address", Text: core.Visible(m.Address(), 200), Mono: true}}
 	if m.Kind == core.AccessSSH {
-		host, port := m.Address(), "22"
-		if i := strings.LastIndexByte(host, ':'); i > 0 && !strings.HasSuffix(host, "]") && !strings.Contains(host[:i], ":") {
-			host, port = host[:i], host[i+1:]
-		}
-		x.Way = []Pair{{Name: "Address", Text: core.Visible(host, 200), Mono: true}, {Name: "Port", Text: core.Visible(port, 10), Mono: true}, {Name: "Account", Text: core.Visible(m.Account(), 60), Mono: true}}
+		host, _ := hostAndPort(m)
+		x.Way = []Pair{{Name: "Address", Text: core.Visible(host, 200), Mono: true}}
+		form.Name("muser", "user", "the account")
+		form.Name("mport", "port", "the port")
+		user := form.Field(Field{ID: "muser", Label: "Account", InputClass: "mono", Plain: true, MaxLength: 32, Hint: "The key has to be in its list of keys on the machine"})
+		number := form.Field(Field{ID: "mport", Label: "Port", InputClass: "mono", InputMode: "numeric", Plain: true, MaxLength: 5, Hint: "Where its ssh server listens"})
+		x.User, x.Port = &user, &number
 		keys, err := s.credentialList(ctx, r)
 		if err != nil {
 			return err
@@ -948,6 +969,21 @@ func (s *Server) machineUpdate(w http.ResponseWriter, r *Request) error {
 	if v := form.Get("mkey"); m.Kind == core.AccessSSH && v != m.CredentialID {
 		in.CredentialID = &v
 	}
+	if m.Kind == core.AccessSSH {
+		was := machineValues(m)
+		_, sent := form.Values["muser"]
+		if v := form.Get("muser"); sent && v != was.Get("muser") {
+			in.User = &v
+		}
+		_, sent = form.Values["mport"]
+		if v := form.Get("mport"); sent && v != was.Get("mport") {
+			n, err := strconv.Atoi(v)
+			if err != nil {
+				n = 0 // the service names the problem
+			}
+			in.Port = &n
+		}
+	}
 	var before core.SelectionPreview
 	if owner != m.Owner {
 		if before, err = services.Findings.Preview(ctx, p, core.FindingSelection{Filter: &core.FindingFilter{States: listStates(), Machines: []string{id}}}); err != nil {
@@ -967,6 +1003,10 @@ func (s *Server) machineUpdate(w http.ResponseWriter, r *Request) error {
 	}
 	if in.CredentialID != nil {
 		f.Text = strings.TrimSpace(f.Text + " The next login uses the key " + core.Visible(next.CredentialName, 60) + ".")
+	}
+	if in.User != nil || in.Port != nil {
+		_, port := hostAndPort(next)
+		f.Text = strings.TrimSpace(f.Text + " The next login is that of " + core.Visible(next.Account(), 60) + " at port " + core.Visible(port, 10) + ". Until then nobody knows whether it works, so check the access.")
 	}
 	return s.Done(w, r, machineHref(id)+"/edit", f)
 }

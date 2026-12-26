@@ -440,9 +440,9 @@ func (t *tx) UpdateMachine(ctx context.Context, m core.Machine, by core.Actor, w
 	if err := core.CheckMachineDetails(&m.Importance, &m.Internet, &m.Owner); err != nil {
 		return err
 	}
-	err = t.change(ctx, "machine", `UPDATE machines SET name = ?, credential_id = ?, notes = ?, enabled = ?, importance = ?, internet = ?, owner = ?,
+	err = t.change(ctx, "machine", `UPDATE machines SET name = ?, target = ?, credential_id = ?, notes = ?, enabled = ?, importance = ?, internet = ?, owner = ?,
 			disabled_at = CASE WHEN ? THEN 0 WHEN disabled_at = 0 THEN ? ELSE disabled_at END WHERE id = ? AND removed_at = 0`,
-		m.Name, null(m.CredentialID), m.Notes, m.Enabled, string(m.Importance), string(m.Internet), m.Owner, m.Enabled, ms(when), m.ID)
+		m.Name, m.Target, null(m.CredentialID), m.Notes, m.Enabled, string(m.Importance), string(m.Internet), m.Owner, m.Enabled, ms(when), m.ID)
 	if err != nil {
 		if foreign(err) {
 			return core.Invalidf("credential", "The chosen key does not exist, or no longer.")

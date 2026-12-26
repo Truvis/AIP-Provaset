@@ -387,7 +387,7 @@ paths:
           $ref: '#/components/responses/TooMany'
     patch:
       operationId: patchMachinesId
-      summary: 'Change a machine. Its address cannot change: another address is another machine'
+      summary: Change a machine. Its address cannot change, because another address is another machine. The account and the port of one with SSH can
       tags:
         - machines
       x-role: operator
@@ -10452,6 +10452,10 @@ components:
           format: date-time
         backup_bytes:
           type: integer
+        data:
+          anyOf:
+            - $ref: '#/components/schemas/DataSizes'
+            - type: "null"
     ConsoleLine:
       type: object
       required:
@@ -11012,6 +11016,19 @@ components:
           type: boolean
         text:
           type: boolean
+    DataSizes:
+      type: object
+      required:
+        - at
+        - bytes
+      properties:
+        at:
+          type: string
+          format: date-time
+        bytes:
+          type: object
+          additionalProperties:
+            type: integer
     DataState:
       type: object
       required:
@@ -11476,6 +11493,7 @@ components:
         - done
         - found
         - new
+        - left_out
         - created_at
       properties:
         id:
@@ -11506,6 +11524,8 @@ components:
         found:
           type: integer
         new:
+          type: integer
+        left_out:
           type: integer
         created_at:
           type: string
@@ -14240,6 +14260,14 @@ components:
         owner:
           anyOf:
             - type: string
+            - type: "null"
+        user:
+          anyOf:
+            - type: string
+            - type: "null"
+        port:
+          anyOf:
+            - type: integer
             - type: "null"
     MachineIDsBody:
       type: object

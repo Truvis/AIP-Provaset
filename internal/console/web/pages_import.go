@@ -57,7 +57,7 @@ type goodLine struct {
 	Name               Host
 	Address, User, Key string
 	Tags               []string
-	Owner              string
+	Owner, About       string
 }
 
 // importRows is how many lines of each kind the preview shows.
@@ -75,7 +75,7 @@ func (s *Server) importForm(w http.ResponseWriter, r *Request, status int, form 
 	form.Name("csv", "csv", "the file")
 	form.Name("dkey", "credential", "the key")
 	form.Name("dtag", "tag", "the tag")
-	page := importPage{Form: form, Pasted: form.Has("lines"), Most: num(core.MaxImportMachines), Example: newCommand("name,address,port,user,credential,tags,owner\nweb-05,10.20.1.15,22,provaset,fleet,web,Web\nweb-06,web-06.example.internal,,,,web;frankfurt,Web"),
+	page := importPage{Form: form, Pasted: form.Has("lines"), Most: num(core.MaxImportMachines), Example: newCommand("name,address,port,user,credential,tags,owner,importance,internet\nweb-05,10.20.1.15,22,provaset,fleet,web,Web,high,yes\nweb-06,web-06.example.internal,,,,web;frankfurt,Web,,"),
 		File:  form.Field(Field{ID: "csv", Label: "CSV file", Type: "file", InputClass: "file", Accept: ".csv,text/csv"}),
 		Lines: form.Field(Field{ID: "lines", Label: "Lines", Type: "area", Rows: 5, InputClass: "mono", Plain: true, Hint: "The first line names the columns"}),
 		Tag:   form.Field(Field{ID: "dtag", Label: "Tag for all lines", MaxLength: core.MaxTagLength, Hint: "Optional. It is added to the tags in the file"})}
@@ -178,7 +178,7 @@ func (s *Server) machineImportPost(w http.ResponseWriter, r *Request) error {
 		}
 		if len(page.Good) < importRows {
 			page.Good = append(page.Good, goodLine{Line: l.Line, Name: newHost(name, ""), Address: core.Visible(l.Input.Address, 100), User: core.Visible(cmp.Or(l.Input.User, core.DefaultSSHUser), 40),
-				Key: core.Visible(l.CredentialName, 60), Tags: l.Input.Tags, Owner: core.Visible(l.Input.Owner, 60)})
+				Key: core.Visible(l.CredentialName, 60), Tags: l.Input.Tags, Owner: core.Visible(l.Input.Owner, 60), About: importedAbout(l.Input)})
 		}
 	}
 	page.MoreBad, page.MoreGood = preview.Bad-len(page.Bad), preview.Good-len(page.Good)
@@ -209,6 +209,22 @@ func (s *Server) machineImportPost(w http.ResponseWriter, r *Request) error {
 	return s.Render(w, r, http.StatusOK, "machines-import-preview", "Preview of the import", page)
 }
 
+// importedAbout says what a line sets beside the usual: nobody reads "normal" and "not
+// known" on every line.
+func importedAbout(in core.NewMachine) string {
+	var parts []string
+	if in.Importance != "" && in.Importance != core.ImportanceNormal {
+		parts = append(parts, importanceLabel(in.Importance)+" importance")
+	}
+	switch in.Internet {
+	case core.ReachYes:
+		parts = append(parts, "reachable from the internet")
+	case core.ReachNo:
+		parts = append(parts, "inside only")
+	}
+	return sentence(strings.Join(parts, ", "))
+}
+
 // importProblems writes the lines that have a problem into a file, so that
 // they can be corrected.
 func (s *Server) importProblems(w http.ResponseWriter, r *Request, preview core.ImportPreview) error {
@@ -234,6 +250,6 @@ func (s *Server) importProblems(w http.ResponseWriter, r *Request, preview core.
 // importTemplate is an empty file with the columns.
 func (s *Server) importTemplate(w http.ResponseWriter, _ *Request) error {
 	out := &lazyFile{w: w, contentType: exportTypes[core.ExportCSV], name: "machines-import-template.csv"}
-	_, err := io.WriteString(out, "name,address,port,user,credential,tags,owner\r\n")
+	_, err := io.WriteString(out, strings.Join(core.ImportColumns(), ",")+"\r\n")
 	return ignoreWrite(err)
 }

@@ -25,11 +25,13 @@ const (
 	columnCredential = "credential"
 	columnTags       = "tags"
 	columnOwner      = "owner"
+	columnImportance = "importance"
+	columnInternet   = "internet"
 )
 
 // ImportColumns returns the columns in the order of the template.
 func ImportColumns() []string {
-	return []string{columnName, columnAddress, columnPort, columnUser, columnCredential, columnTags, columnOwner}
+	return []string{columnName, columnAddress, columnPort, columnUser, columnCredential, columnTags, columnOwner, columnImportance, columnInternet}
 }
 
 const (
@@ -116,6 +118,7 @@ func readImport(in io.Reader) (lines []ImportLine, ignored []string, err error) 
 		}
 		in := &line.Input
 		in.Name, in.Address, in.User, in.Owner = get(columnName), get(columnAddress), get(columnUser), get(columnOwner)
+		in.Importance, in.Internet = Importance(strings.ToLower(get(columnImportance))), Reach(strings.ToLower(get(columnInternet)))
 		in.Tags = strings.Split(get(columnTags), ";")
 		line.CredentialName = get(columnCredential)
 		if port := get(columnPort); port != "" {

@@ -25,16 +25,21 @@ type DashboardService struct {
 // SetHost says how the console looks at its own disk.
 func (s *DashboardService) SetHost(f func() (ConsoleAbout, error)) { s.host = f }
 
-func (s *DashboardService) About(_ context.Context, p Principal) (ConsoleAbout, error) {
+func (s *DashboardService) About(ctx context.Context, p Principal) (ConsoleAbout, error) {
 	if err := p.Require(RoleOperator); err != nil {
 		return ConsoleAbout{}, err
 	}
-	if s.host == nil {
-		return ConsoleAbout{Version: brand.Full()}, nil
+	out := ConsoleAbout{}
+	if s.host != nil {
+		var err error
+		if out, err = s.host(); err != nil {
+			return out, err
+		}
 	}
-	out, err := s.host()
 	out.Version = brand.Full()
 	out.Low = out.DiskKnown && out.DiskFree < max(MinDiskFree, out.Database)
+	var err error
+	out.Data, err = query(ctx, s.store, func(ctx context.Context, r Reader) (*DataSizes, error) { return dataSizes(ctx, r) })
 	return out, err
 }
 

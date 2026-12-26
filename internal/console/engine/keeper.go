@@ -77,6 +77,9 @@ func (k *Keeper) Run(ctx context.Context) error {
 			if err := k.purge(ctx); err != nil && ctx.Err() == nil {
 				k.log.Error("old data could not be deleted", "error", err)
 			}
+			if err := core.MeasureData(ctx, k.opts.Store, k.now()); err != nil && ctx.Err() == nil {
+				k.log.Error("the size of the data could not be measured", "error", err)
+			}
 		}
 		if !k.pause(ctx) {
 			return nil

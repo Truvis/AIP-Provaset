@@ -147,6 +147,14 @@ func TestWatching(t *testing.T) {
 	}
 	watch(viewer, core.OnCVE, "CVE-2024-6387") // nothing here has it yet
 	watch(viewer, core.OnMachine, a.ID)
+	told, err := o.inbox.WatchedBy(bg, operator, core.On{Kind: core.OnMachine, ID: a.ID})
+	no(t, err)
+	if len(told) != 1 || told[0].ID != viewer.UserID {
+		t.Errorf("told about the machine: %+v", told)
+	}
+	if told, err = o.inbox.WatchedBy(bg, viewer, core.On{Kind: core.OnMachine, ID: b.ID}); err != nil || len(told) != 0 {
+		t.Errorf("told about the other one: %+v %v", told, err)
+	}
 	filters := core.NewFilterService(o.store, o.now)
 	view, err := filters.Save(bg, viewer, core.SavedFilter{Name: "exposed", Page: core.FilterFindings, Query: "verdict=exposed"})
 	no(t, err)

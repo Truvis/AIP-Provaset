@@ -172,7 +172,8 @@ const DefaultSSHUser = "provaset"
 
 // MachineChange is an edit. A nil field stays as it is. The address of a
 // machine does not change: another address is another machine with another
-// host key.
+// host key. The account and the port can. When another server answers at the port, its
+// host key is another one too, and nothing is sent before a person has compared it.
 type MachineChange struct {
 	Name         *string     `json:"name,omitempty"`
 	CredentialID *string     `json:"credential_id,omitempty"`
@@ -182,6 +183,8 @@ type MachineChange struct {
 	Importance   *Importance `json:"importance,omitempty"`
 	Internet     *Reach      `json:"internet,omitempty"`
 	Owner        *string     `json:"owner,omitempty"`
+	User         *string     `json:"user,omitempty"`
+	Port         *int        `json:"port,omitempty"`
 }
 
 // MachineBulkChange is an edit of many machines. A nil field and an empty
@@ -451,6 +454,8 @@ type Machines interface {
 	// of the packages that it comes from. A port or a program without a known package
 	// says why.
 	Services(ctx context.Context, p Principal, id string) (MachineServices, error)
+	// WithoutData lists the installed packages that no version data is about.
+	WithoutData(ctx context.Context, p Principal) (PackageGaps, error)
 	// Access is the page /access: machines that cannot be read, or are read
 	// less well than before, by cause. The machines of a cause come from List.
 	Access(ctx context.Context, p Principal) (AccessOverview, error)
@@ -544,6 +549,7 @@ type MachineWriter interface {
 	// Importance, Internet and Owner. A change of importance, reach or tags
 	// also changes target dates and exceptions of the findings that depend on
 	// them.
+	// UpdateMachine stores what MachineChange has, and with it the target.
 	UpdateMachine(ctx context.Context, m Machine, by Actor, at time.Time) error
 	// RemoveMachine hides a machine, ends its findings, their spans and their
 	// exceptions, takes it out of its schedules, cancels what waits in the

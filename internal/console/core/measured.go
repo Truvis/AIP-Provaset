@@ -193,10 +193,39 @@ type MeasuredReader interface {
 	// FailedDetections says on how many machines each detection stopped with an error
 	// at the last scan. A detection without a failure is not in it.
 	FailedDetections(ctx context.Context) (map[string]int, error)
+	// PackagesWithoutData lists what is installed on the machines and could not be
+	// compared with the version data.
+	PackagesWithoutData(ctx context.Context) (PackageGaps, error)
+	// DataBytes says how many bytes of the database each kind of data has. It reads all
+	// of it: see MeasureData.
+	DataBytes(ctx context.Context) (map[DataKind]int64, error)
 }
 
 // MeasuredWriter keeps it.
 type MeasuredWriter interface {
 	// SaveDetectionTimes replaces the times of a machine.
 	SaveDetectionTimes(ctx context.Context, machineID, scanID string, took map[string]time.Duration) error
+}
+
+// PackageGap is a package that is installed and that nothing can be compared with. A
+// flaw in it is not found.
+type PackageGap struct {
+	Package string `json:"package"`
+	// Reason is that of most of its machines. It can name the version of one of them.
+	Reason   string `json:"reason"`
+	Machines int    `json:"machines"`
+	// First are some of the machines, by name.
+	First []MachineRef `json:"first"`
+}
+
+// PackageGaps are those of all machines that are scanned, the most frequent first.
+type PackageGaps struct {
+	Packages []PackageGap `json:"packages"`
+	// Machines have at least one of them. NotAsked are machines without a list: their
+	// packages could not be read, or no version data is for their system. Nothing here
+	// is about them.
+	Machines int `json:"machines"`
+	NotAsked int `json:"machines_not_asked"`
+	// Cut counts machines that have more than MaxNotChecked. The others are missing.
+	Cut int `json:"machines_cut"`
 }

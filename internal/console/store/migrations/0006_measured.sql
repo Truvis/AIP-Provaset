@@ -1,5 +1,5 @@
--- What a scan saw and measured beside its findings: design/PAGES.md sections 10 and
--- 12. The conventions are those of 0001_initial.sql. A row of before has no value in
+-- What a scan saw and measured beside its findings, and what the pages keep since
+-- then: design/PAGES.md sections 10 and 12. The conventions are those of 0001_initial.sql. A row of before has no value in
 -- the new columns, and that means "not measured" and never zero.
 
 -- What listens and what runs on a machine, as the last good scan saw it:
@@ -51,3 +51,13 @@ CREATE INDEX late_machines_machine ON late_machines(machine);
 
 -- On how many machines was something open at the end of a day that attackers used?
 CREATE INDEX finding_spans_used ON finding_spans(end_day, start_day, machine) WHERE kev = 1 AND verdict = 'exposed' AND accepted = 0;
+
+-- Addresses that no search of a network tries any more, because a person said so.
+CREATE TABLE discovery_left_out (
+    address_key TEXT PRIMARY KEY,                      -- as in discovered_hosts
+    address     TEXT NOT NULL,
+    name        TEXT NOT NULL DEFAULT '',
+    left_by     TEXT NOT NULL,
+    left_at     INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+ALTER TABLE discoveries ADD COLUMN left_out INTEGER NOT NULL DEFAULT 0;   -- addresses that this run did not try. Nobody could leave one out before

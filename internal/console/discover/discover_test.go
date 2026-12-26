@@ -305,6 +305,78 @@ func TestSearch(t *testing.T) {
 
 // Never more tries in a second than the rate says, and an estimate that is
 // true.
+// TestLeftOut: nothing connects to an address that somebody has left out, and every
+// number says so.
+func TestLeftOut(t *testing.T) {
+	b := newBench(t)
+	port, seen := listen(t, "127.77.8.3:0")
+	listen(t, fmt.Sprintf("127.77.8.4:%d", port))
+	b.work(t)
+	first := b.wait(t, b.start(t, "127.77.8.0/28", port).ID, ended)
+	if first.Found != 2 || first.Total != 14 || first.LeftOut != 0 || seen() != 1 {
+		t.Fatalf("%+v, %d connections", first, seen())
+	}
+	for name, x := range map[string]struct {
+		by   core.Principal
+		id   string
+		list []string
+		code core.Code
+	}{"a viewer": {as(core.RoleViewer), first.ID, []string{"127.77.8.3"}, core.CodeForbidden}, "nothing": {operator, first.ID, nil, core.CodeInvalid},
+		"what was not found": {operator, first.ID, []string{"127.77.8.3", "127.77.8.9"}, core.CodeInvalid}, "no search": {operator, core.NewID(), []string{"127.77.8.3"}, core.CodeNotFound}} {
+		if _, err := b.LeaveOut(ctx, x.by, x.id, x.list); core.AsError(err).Code != x.code {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if list, err := b.LeftOut(ctx, operator); err != nil || len(list) != 0 {
+		t.Fatalf("%v %v", list, err)
+	}
+	for want := range 2 { // the second time changes nothing
+		if n, err := b.LeaveOut(ctx, operator, first.ID, []string{"127.77.8.3"}); err != nil || n != 1-want {
+			t.Errorf("%d addresses, %v", n, err)
+		}
+	}
+	list, err := b.LeftOut(ctx, operator)
+	if err != nil || len(list) != 1 || list[0].Address != "127.77.8.3" || list[0].By != operator.Actor() || list[0].At.IsZero() {
+		t.Errorf("%+v %v", list, err)
+	}
+	hosts, err := b.Hosts(ctx, operator, first.ID, core.Page{})
+	if err != nil || len(hosts.Items) != 2 || !hosts.Items[0].LeftOut || hosts.Items[1].LeftOut {
+		t.Errorf("%+v %v", hosts.Items, err)
+	}
+	second := b.wait(t, b.start(t, "127.77.8.0/28", port).ID, ended)
+	if second.Total != 13 || second.Done != 13 || second.Found != 1 || second.LeftOut != 1 || seen() != 1 {
+		t.Errorf("%+v, %d connections", second, seen())
+	}
+	if _, err := b.Start(ctx, operator, core.NewDiscovery{Network: "127.77.8.3", Ports: []int{port}}); err == nil || !strings.Contains(err.Error(), "left out of the searches") {
+		t.Errorf("a search with nothing to try: %v", err)
+	}
+	if err := b.TakeBack(ctx, as(core.RoleViewer), "127.77.8.3"); core.AsError(err).Code != core.CodeForbidden {
+		t.Error(err)
+	}
+	if err := b.TakeBack(ctx, operator, "127.77.8.3"); err != nil {
+		t.Error(err)
+	}
+	if err := b.TakeBack(ctx, operator, "127.77.8.3"); core.AsError(err).Code != core.CodeNotFound {
+		t.Error(err)
+	}
+	if third := b.wait(t, b.start(t, "127.77.8.0/28", port).ID, ended); third.Found != 2 || third.LeftOut != 0 || seen() != 2 {
+		t.Errorf("%+v, %d connections", third, seen())
+	}
+	if err := b.store.View(ctx, func(r core.Reader) error {
+		l, err := r.AuditEntries(ctx, core.AuditFilter{}, core.Page{Limit: 100})
+		n := map[core.Action]int{}
+		for _, e := range l.Items {
+			n[e.Action]++
+		}
+		if n["discovery.leave_out"] != 1 || n["discovery.take_back"] != 1 {
+			t.Errorf("the audit log: %v", n)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestTheRateHolds(t *testing.T) {
 	b := newBench(t)
 	port, seen := listen(t, "127.77.2.1:0")

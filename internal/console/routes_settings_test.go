@@ -54,6 +54,11 @@ func settingsAndPeople(t *testing.T, c *client) {
 	c.page("/detections/CVE-2024-6387", "Exposed on none of your 4 machines. 1 is affected, and whether it is exposed is unknown")
 	c.page("/detections/CVE-2024-6387/runs", "It ran on", "Not known first", "Did not run")
 	c.want("/api/v1/detections/CVE-2024-6387/last-scan")
+	for _, list := range []string{"detections", "packages"} {
+		if a := c.send("GET", "/detections/quality/export?format=csv&list="+list, "", nil); a.status != 200 || !strings.Contains(a.header.Get("Content-Disposition"), "attachment") {
+			c.t.Errorf("the %s of the quality as a file: %d", list, a.status)
+		}
+	}
 	c.page("/detections/quality", "Of 7 detections that were studied one by one", "What the last versions did here")
 	c.page("/detections/CVE-2099-0002", "By version alone", "Whether an attacker can reach it was not checked")
 	if a := c.send("GET", "/api/v1/detections/CVE-2099-0077", "", nil); a.status != 404 || !strings.Contains(string(a.body), "The number was rejected") {

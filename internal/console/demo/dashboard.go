@@ -110,7 +110,8 @@ func (s dashboard) About(_ context.Context, p core.Principal) (core.ConsoleAbout
 	if err := p.Require(core.RoleOperator); err != nil {
 		return core.ConsoleAbout{}, err
 	}
-	return core.ConsoleAbout{Version: product + " 2.0", StartedAt: at(2026, 12, 21, 4, 2), Database: 412 << 20, DiskKnown: true, DiskFree: 31 << 30, DiskSize: 80 << 30, BackupAt: at(2026, 12, 25, 2, 30), BackupSize: 398 << 20}, nil
+	return core.ConsoleAbout{Version: product + " 2.0", StartedAt: at(2026, 12, 21, 4, 2), Database: 412 << 20, DiskKnown: true, DiskFree: 31 << 30, DiskSize: 80 << 30, BackupAt: at(2026, 12, 25, 2, 30), BackupSize: 398 << 20,
+		Data: &core.DataSizes{At: at(2026, 12, 25, 4, 2), Bytes: map[core.DataKind]int64{core.DataFindings: 96 << 20, core.DataMachines: 18 << 20, core.DataScans: 122 << 20, core.DataLogs: 71 << 20, core.DataFacts: 9 << 20, core.DataReports: 64 << 20, core.DataAudit: 11 << 20, core.DataRest: 2 << 20}}}, nil
 }
 
 func (s dashboard) State(ctx context.Context, p core.Principal) (core.DataState, error) {

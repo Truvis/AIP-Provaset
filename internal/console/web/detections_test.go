@@ -94,7 +94,20 @@ func TestDetections(t *testing.T) {
 	if a := v.get("/detections/CVE-2026-990012/runs"); a.Status != 303 {
 		t.Errorf("the runs of a flaw without a detection: %d", a.Status)
 	}
-	v.get("/detections/quality").has(t, 200, "Of 7 detections that were studied one by one, 6 had no clear answer everywhere and 2 were read by no person yet.", "Not known on", "No person yet", "Content 42")
+	v.get("/detections/quality").has(t, 200, "Of 7 detections that were studied one by one, 6 had no clear answer everywhere and 2 were read by no person yet.", "Failed on", "Not known on", "No person yet", "Content 42",
+		"Packages with nothing to compare with", "more machines no package was compared at all, and they are not in this list.")
+	for _, format := range []string{"csv", "xlsx", "json"} {
+		v.get("/detections/quality/export?list=detections&format="+format).has(t, 200)
+		v.get("/detections/quality/export?list=packages&format="+format).has(t, 200)
+	}
+	if a := v.get("/detections/quality/export?list=detections&format=csv"); strings.Count(a.Body, "\n") != 8 || !strings.Contains(a.Body, "failed_on,not_known_on") {
+		t.Errorf("the file: %s", a.Body)
+	}
+	v.get("/detections/quality/export?list=machines&format=csv").has(t, 400, "The lists are detections and packages.")
+	v.get("/detections/quality/export?list=packages&format=csv&q=1").has(t, 400)
+	gaps := visit(t, demo.Options{Gaps: true}, "j.hale")
+	gaps.checkPage(gaps.get("/detections/quality").has(t, 200, "Installed here, and nothing to compare with", "php7.4", "A flaw in one of them is not found. 1 machine has at least one."))
+	gaps.get("/detections/quality/export?list=packages&format=csv").has(t, 200, "php7.4")
 
 	usual := visit(t, demo.Options{}, "l.costa")
 	usual.get("/detections/CVE-2024-6387").has(t, 200, "Exposed on 7 of your 41 machines.", `sshd["logingracetime"] == "0"`, "Set LoginGraceTime to 0 in /etc/ssh/sshd_config.", "Fixed versions", "What it cannot see", "By A. Moreau")

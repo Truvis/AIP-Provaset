@@ -2,6 +2,8 @@ package core
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"time"
 )
 
@@ -118,6 +120,66 @@ type ConsoleAbout struct {
 	// without any. A copy that somebody made in another way is not known here.
 	BackupAt   time.Time `json:"backup_at,omitzero"`
 	BackupSize int64     `json:"backup_bytes,omitempty"`
+	// Data says how large each kind of data was when the console last looked, which it
+	// does every few hours. Nil before the first time.
+	Data *DataSizes `json:"data,omitempty"`
+}
+
+// DataKind is a part of the database for people.
+type DataKind string
+
+const (
+	DataFindings DataKind = "findings" // with their history, exceptions, tasks and comments
+	DataMachines DataKind = "machines" // with their packages and keys
+	DataScans    DataKind = "scans"    // the results, machine by machine
+	DataLogs     DataKind = "logs"
+	DataFacts    DataKind = "facts" // what was read from machines
+	DataReports  DataKind = "reports"
+	DataAudit    DataKind = "audit"
+	DataRest     DataKind = "rest" // users, settings, versions of the content
+)
+
+// DataKinds returns every kind.
+func DataKinds() []DataKind {
+	return []DataKind{DataFindings, DataMachines, DataScans, DataLogs, DataFacts, DataReports, DataAudit, DataRest}
+}
+
+// DataSizes are the bytes of the kinds at one moment. They have no room that is free
+// inside of the database, so their sum is less than its file.
+type DataSizes struct {
+	At    time.Time          `json:"at"`
+	Bytes map[DataKind]int64 `json:"bytes"`
+}
+
+const sizesKey = "console.data_sizes"
+
+// MeasureData looks how large each kind of data is and remembers it. It reads the whole
+// database once, so no page does it.
+func MeasureData(ctx context.Context, store Store, now time.Time) error {
+	out := DataSizes{At: now}
+	if err := store.View(ctx, func(r Reader) (err error) { out.Bytes, err = r.DataBytes(ctx); return err }); err != nil {
+		return err
+	}
+	value, err := json.Marshal(out)
+	if err != nil {
+		return err
+	}
+	return store.Update(ctx, func(tx Tx) error {
+		return tx.SetSetting(ctx, Setting{Key: sizesKey, Value: value, UpdatedAt: now, UpdatedBy: System("retention").Actor()})
+	})
+}
+
+// dataSizes is what MeasureData found last, nil before the first time.
+func dataSizes(ctx context.Context, r SettingReader) (*DataSizes, error) {
+	s, err := r.Setting(ctx, sizesKey)
+	if errors.Is(err, ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out DataSizes
+	return &out, json.Unmarshal(s.Value, &out)
 }
 
 // MinDiskFree is how much should always be free.

@@ -536,3 +536,59 @@ func TestPreviewMachines(t *testing.T) {
 		t.Errorf("%+v, %v", h, err)
 	}
 }
+
+// TestTheWayIntoAMachine: the account and the port can change, and the address cannot.
+func TestTheWayIntoAMachine(t *testing.T) {
+	v := newInventory(t)
+	m, other := v.add("web-01", "10.20.1.11"), v.add("web-02", "10.20.1.12")
+	set := func(id, user string, port int) (core.Machine, error) {
+		in := core.MachineChange{User: &user, Port: &port}
+		if user == "-" {
+			in.User = nil
+		}
+		return v.machines.Update(bg, operator, id, in)
+	}
+	got, err := set(m.ID, "scan", 2222)
+	no(t, err)
+	if got.Target != "ssh://scan@10.20.1.11:2222" || got.HostKey != m.HostKey || got.Name != "web-01" {
+		t.Errorf("%+v", got)
+	}
+	got, err = set(m.ID, "-", 22)
+	no(t, err)
+	if got.Target != "ssh://scan@10.20.1.11:22" {
+		t.Errorf("only the port: %s", got.Target)
+	}
+	for name, x := range map[string]struct {
+		user  string
+		port  int
+		field string
+	}{"no port": {"-", 0, "port"}, "a large one": {"-", 70000, "port"}, "no account": {" ", 22, "user"}, "an option": {"-oProxyCommand=x", 22, "user"}, "a space": {"a b", 22, "user"}} {
+		_, err := set(m.ID, x.user, x.port)
+		wantError(t, err, core.CodeInvalid)
+		if core.AsError(err).FieldErrors()[0].Field != x.field {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// Another entry for the same address with another port keeps its place.
+	two, err := v.machines.Create(bg, operator, core.NewMachine{Kind: core.AccessSSH, Name: "web-02b", Address: "10.20.1.12", Port: 2222})
+	no(t, err)
+	_, err = set(two.ID, "someone", 22)
+	wantError(t, err, core.CodeConflict)
+	if e := core.AsError(err); e.Field != "port" || !strings.Contains(e.Message, other.Name) {
+		t.Errorf("%+v", e)
+	}
+	site, err := v.machines.Create(bg, operator, core.NewMachine{Kind: core.AccessWeb, URL: "https://10.20.1.40"})
+	no(t, err)
+	_, err = set(site.ID, "root", 22)
+	wantError(t, err, core.CodeInvalid)
+	_, err = v.machines.Update(bg, viewer, m.ID, core.MachineChange{Port: new(int)})
+	wantError(t, err, core.CodeForbidden)
+	six, err := v.machines.Create(bg, operator, core.NewMachine{Kind: core.AccessSSH, Name: "six", Address: "fd00::12"})
+	no(t, err)
+	if got, err = set(six.ID, "-", 2200); err != nil || got.Target != "ssh://provaset@[fd00::12]:2200" {
+		t.Errorf("%s %v", got.Target, err)
+	}
+	if e := v.audited(operator, core.ActionMachineUpdate); e.Details["target"] != "ssh://provaset@[fd00::12]:2200" {
+		t.Errorf("the audit log: %+v", e)
+	}
+}

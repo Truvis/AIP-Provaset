@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"net/url"
@@ -294,6 +295,7 @@ type machineActivity struct {
 	Pager Pager
 	All   string // the same in the time line of all machines
 	Talk  *Talk
+	Told  []Person // who watches the machine
 	About []Pair
 }
 
@@ -348,6 +350,13 @@ func (s *Server) machineActivity(r *Request, page *machinePage) (*machineActivit
 	}
 	if out.Talk, err = s.newTalk(ctx, r, core.On{Kind: core.OnMachine, ID: m.ID}, page.Here+"#talk", p.Roles.Has(core.RoleContributor), nil); err != nil {
 		return nil, err
+	}
+	told, err := s.opts.Services.Inbox.WatchedBy(ctx, p, core.On{Kind: core.OnMachine, ID: m.ID})
+	if err != nil {
+		return nil, err
+	}
+	for _, u := range told {
+		out.Told = append(out.Told, newPerson(cmp.Or(u.DisplayName, u.Name), false))
 	}
 	plan, err := s.scheduleOf(ctx, r, page)
 	if err != nil {
