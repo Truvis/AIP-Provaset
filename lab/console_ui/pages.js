@@ -83,9 +83,9 @@ const FINDING = [
   { name: "finding-not-exposed", design: "41/finding-cve-2024-6387-bastion-02.html", steps: finding("CVE-2024-6387", "bastion-02") },
   { name: "finding-unread", design: "41/finding-cve-2024-47176-print-gw-01.html", steps: finding("CVE-2024-47176", "print-gw-01", "state=open") },
   { name: "finding-no-vendor-data", steps: finding("CVE-2024-6387", "legacy-erp-01") },
-  { name: "finding-potential", steps: finding("CVE-2021-23017", "shop.example.com") },
+  { name: "finding-potential", steps: finding("CVE-2021-23017", "shop", "verdict=potential") },
   { name: "finding-not-checked", steps: finding("CVE-2021-3156", "legacy-billing-02") },
-  { name: "finding-accepted", steps: finding("CVE-2021-3156", "legacy-erp-01") },
+  { name: "finding-accepted", steps: finding("CVE-2021-3156", "legacy-erp-01", "state=accepted") },
   { name: "finding-viewer", open: "size=41&as=l.costa", steps: finding("CVE-2024-6387", LONG, "verdict=exposed") },
   { name: "finding-changed", steps: async (tab, base) => { await finding("CVE-2024-6387", LONG)(tab, base); await reportFixed(tab); } },
   { name: "finding-form-refused", status: 400, steps: async (tab, base) => {
@@ -115,7 +115,7 @@ const chosen = (query, what, n) => async (tab, base) => {
 };
 const except = (path, values, choices = []) => async (tab, base) => {
   await finding("CVE-2024-6387", LONG)(tab, base);
-  await submit(tab, "a[href^='/exceptions/new']");
+  await submit(tab, "a[href^='/exceptions/new']:visible");
   for (const c of choices) await tab.check(c);
   if (values) { await fill(tab, values); await submit(tab, "main form button[type=submit]"); }
 };
