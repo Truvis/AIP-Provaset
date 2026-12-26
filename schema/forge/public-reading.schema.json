@@ -197,7 +197,7 @@
               "string",
               "null"
             ],
-            "description": "Only for http-request: a plain path without a query."
+            "description": "Only for http-request: one of the pages of the list. null asks for a page that nobody has."
           },
           "version_from": {
             "anyOf": [

@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 import yaml
 
@@ -146,22 +146,38 @@ def change_of(url: str) -> tuple[str, str, str] | None:
     return None
 
 
+MOST_BRANCHES = 8
+
+
 def taken_over(change: tuple[str, str, str], get: Any) -> bool:
-    """Whether the project has this change: the commit is part of its main branch, or the pull request was merged. No answer means no."""
+    """Whether the project has this change: the commit is part of its main branch or of one for a release, or the pull request was merged. No answer means no."""
     where, kind, number = change
-    url = f"https://api.github.com/repos/{where}/" + (f"compare/HEAD...{number}?per_page=1" if kind == "commit" else f"pulls/{number}")
-    try:
-        found = json.loads(get.get(url, max_bytes=table()["max_bytes"]["page"], purpose=PURPOSE_ADVISORY).body.decode("utf-8", errors="replace"))
-    except (FetchError, ValueError, RecursionError):
-        return False
-    return isinstance(found, dict) and (found.get("status") in ("behind", "identical") if kind == "commit" else found.get("merged") is True)
+
+    def ask(what: str) -> Any:
+        try:
+            return json.loads(get.get(f"https://api.github.com/repos/{where}/{what}", max_bytes=table()["max_bytes"]["page"], purpose=PURPOSE_ADVISORY).body.decode("utf-8", errors="replace"))
+        except (FetchError, ValueError, RecursionError):
+            return None
+
+    def inside(branch: str) -> bool:
+        found = ask(f"compare/{quote(branch, safe='')}...{number}?per_page=1")
+        return isinstance(found, dict) and found.get("status") in ("behind", "identical")
+
+    if kind == "pull":
+        found = ask(f"pulls/{number}")
+        return isinstance(found, dict) and found.get("merged") is True
+    if inside("HEAD"):
+        return True
+    listed = ask("branches?per_page=100")
+    names = [b["name"] for b in listed if isinstance(b, dict) and isinstance(b.get("name"), str) and re.search(r"[0-9]", b["name"])] if isinstance(listed, list) else []
+    return any(inside(name) for name in sorted(names, reverse=True)[:MOST_BRANCHES])
 
 
 def named_by_the_maker(change: tuple[str, str, str], texts: list[str]) -> bool:
-    """Whether a page of the maker names the commit, with at least ten characters of its number and none that is another one."""
-    if change[1] != "commit" or len(change[2]) < 10:
+    """Whether a page of the maker names the commit, with at least eight characters of its number (Tomcat writes eight) and none that is another one."""
+    if change[1] != "commit" or len(change[2]) < 8:
         return False
-    return any(said[:len(change[2])] == change[2][:len(said)] for text in texts for said in re.findall(r"\b[0-9a-f]{10,64}\b", text))
+    return any(said[:len(change[2])] == change[2][:len(said)] for text in texts for said in re.findall(r"\b[0-9a-f]{8,64}\b", text))
 
 
 def never(url: str) -> str | None:

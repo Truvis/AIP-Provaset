@@ -2,6 +2,8 @@
 
 import io
 import re
+import signal
+from pathlib import Path
 
 import pytest
 
@@ -81,7 +83,8 @@ def test_the_process_that_serves_is_never_excused(monkeypatch):
     """A worker with the command of the server came and went while nobody asked. A server that falls over at the question still counts."""
     at = "Sat Dec 26 04:17:11 2026"
     phases = [[f"1 {at} nginx: worker", f"2 {at} pickup -l"], [f"1 {at} nginx: worker", f"3 {at} nginx: worker", f"4 {at} pickup -l"], [f"1 {at} nginx: worker", f"4 {at} pickup -l"]]
-    machine = lab.Machine("CVE-2099-0001", {"name": "x", "port": 80, "idle_s": 3 * lab.SETTLE_S - 1}, None)
+    machine = lab.Machine("CVE-2099-0001", {"name": "x", "port": 80, "idle_s": 3 * lab.SETTLE_S - 1}, Path("work/programs"))
+    assert machine.programs.is_absolute()  # as the command gives it when nobody says anything else
     clock = [0.0]
     monkeypatch.setattr(lab.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
     monkeypatch.setattr(lab.time, "monotonic", lambda: clock[0])
@@ -90,6 +93,26 @@ def test_the_process_that_serves_is_never_excused(monkeypatch):
     assert machine.restless == {"pickup -l"}
     fallen = look(processes=[f"9 {at} nginx: worker", f"4 {at} pickup -l"])
     assert len(lab.changes(quiet, fallen, [], machine.restless)) == 2
+
+
+def test_a_whole_run_and_one_that_is_ended_take_everything_away(monkeypatch, tmp_path):
+    """The lab with a stand-in for Docker: handlers of signals are as before, and the network goes away also when somebody ends the lab."""
+    said = []
+    monkeypatch.setattr(lab, "_docker", lambda *args, **_: said.append(args) or {"inspect": "true"}.get(args[1], ""))
+    monkeypatch.setattr(lab, "image", lambda name: None)
+    quiet = look()
+    for name, answer in (("__enter__", lambda self: self), ("true_as_built", lambda self: (True, [{"command": "x", "said": "y"}])), ("quiet", lambda self: quiet), ("log", lambda self: []),
+                         ("address", lambda self: "10.99.77.2"), ("rests", lambda self, before, own_log: [])):
+        monkeypatch.setattr(lab.Machine, name, answer)
+    monkeypatch.setattr(lab, "ask", lambda *_: {"safe_tests": [{"outcome": "not_seen", "reason": "r", "answers": []}], "findings": []})
+    handlers = [signal.getsignal(n) for n in (signal.SIGTERM, signal.SIGHUP)]
+    runs, reasons = lab.run("CVE-2023-48795", {"id": "x"}, "scanner", programs=tmp_path)
+    assert len(runs) == len(RECIPES["flaws"]["CVE-2023-48795"]["machines"]) and reasons and handlers == [signal.getsignal(n) for n in (signal.SIGTERM, signal.SIGHUP)]
+    said.clear()
+    monkeypatch.setattr(lab, "ask", lambda *_: signal.raise_signal(signal.SIGTERM))
+    with pytest.raises(SystemExit):
+        lab.run("CVE-2023-48795", {"id": "x"}, "scanner", programs=tmp_path)
+    assert [a[:2] for a in said][-2:] == [("rm", "-f"), ("network", "rm")] and handlers == [signal.getsignal(n) for n in (signal.SIGTERM, signal.SIGHUP)]
 
 
 def test_the_network_has_no_route(monkeypatch):

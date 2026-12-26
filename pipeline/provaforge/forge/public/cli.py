@@ -46,7 +46,11 @@ def _public(args: argparse.Namespace) -> int:
         print(f"  {claim['id']} {claim['kind']} ({claim['rank']}, {claim['state']}, {claim['does']}): {claim['statement']}")
     for way in document["ways"]:
         print(f"  {way['id']} {way['shows']} ({way['rank']}, {way['weight']}, {way['state']}): {'usable' if way['usable'] else way['why_not']}: {'; '.join(way['statements'])}")
-    print("  The texts are deleted. Run read again, so that the form takes the warnings, then safe make.")
+    for entry in document["rejected"]:
+        print(f"  thrown away (reader {entry['reader']}): {entry['statement']} Why: {entry['why']}")
+    if document["rejected"]:
+        print("  A sign that was thrown away takes the whole way with it. When a text is missing, find it with --find and one more --url, and let both read again.")
+    print("  The texts are deleted. Run read, so that the form takes the warnings, then safe-test make.")
     return 0
 
 

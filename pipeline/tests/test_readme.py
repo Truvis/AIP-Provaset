@@ -57,3 +57,20 @@ def test_files_the_readme_names_exist():
         assert (REPO_ROOT / path).is_file(), path
     for path in re.findall(r"`((?:tests|provaforge)/[\w./-]+)`", README):
         assert (REPO_ROOT / "pipeline" / path).exists(), path
+
+
+def test_the_skill_names_only_commands_and_files_that_exist():
+    """Somebody who has never seen the project follows .claude/skills/build-detection word by word."""
+    from provaforge.forge.__main__ import parser
+
+    text = (REPO_ROOT / ".claude/skills/build-detection/SKILL.md").read_text(encoding="utf-8")
+    assert 'pip install -e "./pipeline[dev]"' in text and "PROVASET_BIN" in text  # nothing below works without them
+    commands = re.findall(r"`F ([a-z][^`]*)`", text)
+    assert len(commands) > 8
+    for command in commands:
+        words = shlex.split(command.replace("CVE-... ", "CVE-2099-0001 ").replace(" ...", ""))
+        if words[0] not in ("queue", "back"):
+            words += ["--id", "CVE-2099-0001"]
+        parser().parse_args(words)
+    for path in re.findall(r"`((?:docs|pipeline|lab|content)/[^`*. ]+\.(?:md|yaml|py))`", text):
+        assert (REPO_ROOT / path).is_file(), path

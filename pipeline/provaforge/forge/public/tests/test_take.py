@@ -157,9 +157,17 @@ def test_a_change_named_by_its_number_has_to_be_taken_over():
             assert (take.BY_NUMBER in source.signs) == (rank == "unknown")
 
 
+def test_a_change_can_stand_on_the_branch_of_a_release():
+    commit, api = f"https://github.com/apache/tomcat/commit/{SHA}.patch", "https://api.github.com/repos/apache/tomcat/"
+    web = {commit: "Subject: repair", api + f"compare/HEAD...{SHA}?per_page=1": '{"status": "diverged"}',
+           api + "branches?per_page=100": '[{"name": "main"}, {"name": "9.0.x"}, {"name": "../../evil/x1"}, {"name": 7}, "x"]'}
+    assert take.take(commit, "repair", Web(web)).rank == "unknown"
+    assert take.take(commit, "repair", Web(web | {api + f"compare/9.0.x...{SHA}?per_page=1": '{"status": "behind"}'})).rank == "repair"
+
+
 @pytest.mark.parametrize("said, yes", [
     (f"Fixed with commit {SHA}.", True), (f"Fixed with commit {SHA[:12]}.", True), ("Fixed with commit 0123456789ffffffffffffffffffffffffffffff.", False),
-    (f"Fixed with commit {SHA[:9]}.", False), ("Fixed.", False)])
+    (f"Fixed with commits\n{SHA[:8]} and\n84c4af76.", True), (f"Fixed with commit {SHA[:7]}.", False), ("Fixed.", False)])
 def test_the_maker_names_a_commit(said, yes):
     change = take.change_of(f"https://raw.githubusercontent.com/openssh/openssh-portable/{SHA}/kex.c")
     assert change == ("openssh/openssh-portable", "commit", SHA)

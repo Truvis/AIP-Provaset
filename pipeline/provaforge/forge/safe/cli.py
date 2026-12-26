@@ -75,5 +75,5 @@ def register(commands: argparse._SubParsersAction) -> None:
         if name == "prove":
             step.add_argument("--scanner", help=f"the scanner ({ENV_PROVASET_BIN}, else bin/provaset)")
             step.add_argument("--detections", help="where released detections are, for a flaw that has one (default: content/detections of the repository)")
-            step.add_argument("--programs", default="work/programs", help="where the programs of the projects are kept, outside of the repository or in a directory that git ignores")
+            step.add_argument("--programs", default="work/programs", help="where the programs of the projects are kept, outside of the repository or in a directory that git ignores (default: work/programs)")
             step.add_argument("--only", metavar="MACHINE", help="one machine, printed and not written down")

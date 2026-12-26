@@ -97,7 +97,10 @@ def _cannot_tell(test: dict[str, Any], public: dict[str, Any]) -> list[str]:
     announced = "version" in fields and test["service"] != "tls"
     out = [ANNOUNCED] if announced else [BEHAVIOUR]
     out += [IN_FRONT]
-    out += [c["statement"] for c in public["claims"] if c["kind"] == "trap" and c["state"] == "agreed" and c["rank"] != "unknown"][:3]
+    known = [c for c in public["claims"] if c["state"] == "agreed" and c["rank"] != "unknown"]
+    # A condition that nobody can see from outside, such as the kind of file system, decides as well.
+    out += [f"Whether this holds too: {c['statement']}" for c in known if c["kind"] == "condition"][:3]
+    out += [c["statement"] for c in known if c["kind"] == "trap"][:3]
     return [line[:300] for line in out]
 
 

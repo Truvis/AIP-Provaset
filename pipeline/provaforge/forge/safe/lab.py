@@ -129,7 +129,7 @@ def image(name: str) -> None:
 class Machine:
     def __init__(self, cve: str, spec: dict[str, Any], programs: Path) -> None:
         self.spec, self.name = spec, f"{PREFIX}-{cve[4:].lower()}-{spec['name']}"
-        self.programs = programs
+        self.programs = programs.resolve()  # Docker takes "work/programs" for the name of a volume
         self.restless: set[str] = set()
 
     def __enter__(self) -> "Machine":
@@ -302,7 +302,7 @@ def run(cve: str, detection: dict[str, Any], scanner: str, *, programs: Path, on
     def ended(*_: Any) -> None:  # an ordinary "kill" or a closed terminal takes its machine and its network away too
         raise SystemExit(f"{cve}: the lab was ended from outside")
 
-    before = {number: signal.signal(number, ended) for number in (signal.SIGTERM, signal.SIGHUP)} if threading.current_thread() is threading.main_thread() else {}
+    handlers = {number: signal.signal(number, ended) for number in (signal.SIGTERM, signal.SIGHUP)} if threading.current_thread() is threading.main_thread() else {}
     try:
         with tempfile.TemporaryDirectory(prefix="provaset-safe-") as folder:
             content = Path(folder)
@@ -332,6 +332,6 @@ def run(cve: str, detection: dict[str, Any], scanner: str, *, programs: Path, on
                     "changes": left, "log_lines": len(said), "log": [_line(line) for line in said if line.strip()][-3:], "seconds": round(took, 1)})
     finally:
         _docker("network", "rm", NETWORK, check=False)
-        for number, old in before.items():
+        for number, old in handlers.items():
             signal.signal(number, old)
     return out, dict(recipe.get("cannot_build", {}))

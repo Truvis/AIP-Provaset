@@ -31,6 +31,14 @@ def test_the_test_of_an_offer():
     assert [s["id"] for s in out["states"]] == [s["id"] for s in library.state_templates("safe-test")]
 
 
+def test_a_condition_that_nobody_sees_from_outside_is_named():
+    from provaforge.forge.public.tests.world import claim
+
+    entries = [claim("condition", 3, OLD_RESEARCH, "x", statement="The file system has to ignore the case of names."), claim("condition", 4, "It asks whether old-cipher is offered.", "y", statement="Only a stranger says so.")]
+    out = make.make(document(reading(entries, [sign(1, STRICT_VENDOR)])), made_at=NOW)
+    assert "Whether this holds too: The file system has to ignore the case of names." in out["test"]["cannot_tell"] and "stranger" not in str(out["test"])
+
+
 def test_ranges_become_one_clause():
     text = "Versions 4.0 before 4.92 are affected."
     a = sign(1, text, "version", "in_range", (), question="greeting smtp", from_version="4.0", before_version="4.92", weight="fits")
