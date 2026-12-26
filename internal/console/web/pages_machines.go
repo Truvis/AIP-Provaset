@@ -350,7 +350,7 @@ func (v *machineView) rows(ctx context.Context, list []core.Machine) ([]machineR
 }
 
 func newMachineRow(now time.Time, m core.Machine, g core.MachineGroup) machineRow {
-	row := machineRow{Machine: m, Now: now, Host: newHost(m.Name, machineHref(m.ID)), System: systemOf(m), State: accessMark(m), LastGood: newLastGood(now, m), Open: g.Findings,
+	row := machineRow{Machine: m, Now: now, Host: newHost(m.Name, machineHref(m.ID)), System: systemOf(m), State: accessMark(m), LastGood: newLastGood(now, m), Open: openIn(g),
 		OpenHref: "/findings?machine=" + m.ID, Exposed: g.Verdicts[model.VerdictExposed]}
 	if row.Worst = string(worstOf(g)); !m.LastGoodScanAt.IsZero() {
 		row.Gap = gapOf(m)
@@ -387,6 +387,10 @@ func gapOf(m core.Machine) string {
 	}
 	return gap
 }
+
+// openIn is how many findings of a group no exception covers. The lists show the
+// others too, and nothing calls them open.
+func openIn(g core.MachineGroup) int { return g.Findings - g.Accepted - g.FalseAlarms }
 
 // worstOf is the most urgent verdict of a group that no exception covers.
 func worstOf(g core.MachineGroup) model.Verdict {

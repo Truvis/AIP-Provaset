@@ -362,3 +362,54 @@ func TestARestoredBackupIsInTheAuditLog(t *testing.T) {
 		t.Errorf("the log says it %d times", n)
 	}
 }
+
+// TestNumbersAndDaysOnThePages: a page names the day of its own source, counts as
+// open what is open, says how many machines a scan has checked, and says which tool
+// a command needs. Findings 9 to 11 and 13 of the review of 26 December 2026.
+func TestNumbersAndDaysOnThePages(t *testing.T) {
+	e := newEstate(t)
+	c := signedIn(t, e)
+	id, _ := mounted(c, e, "debian12")
+	_, gone := mounted(c, e, "rocky9")
+	all := func() {
+		t.Helper()
+		scan := text(c.call("POST", "/api/v1/scans", map[string]any{"all": true}, 201), "id")
+		eventually(t, "the end of the scan", func() bool {
+			s := text(c.want("/api/v1/scans/"+scan), "state")
+			return s != "queued" && s != "running"
+		})
+	}
+	all()
+	c.page("/scans", "The last scan of all machines ran today", "It checked all 2 machines that there were.")
+
+	// The data for Debian was read three days after that for Red Hat.
+	feed, detection := "", ""
+	for _, x := range at(c.want("/api/v1/findings?machine="+id+"&state=open&limit=200"), "items").([]any) {
+		if text(x, "origin") == "feed" {
+			feed = text(x, "id")
+		} else {
+			detection = text(x, "id")
+		}
+	}
+	c.page("/findings/"+feed, "read 23 December 2026, 18:00 UTC").hasNot("read 20 December 2026")
+
+	open := int(at(c.want("/api/v1/findings/counts?machine="+id+"&state=open"), "total").(float64))
+	c.page("/machines/"+id, fmt.Sprint(" of ", open, " open findings")).hasNot("under an exception")
+	c.call("POST", "/api/v1/exceptions", map[string]any{"kind": "accepted_risk", "scope": "finding", "ids": []string{detection}, "reason": "Only the lab can reach it", "expires_at": time.Now().AddDate(0, 0, 30).Format(time.DateOnly)}, 201)
+	if n := int(at(c.want("/api/v1/findings/counts?machine="+id+"&state=open"), "total").(float64)); n != open-1 {
+		t.Fatalf("%d are open, %d were", n, open)
+	}
+	c.page("/machines/"+id, fmt.Sprint(" of ", open-1, " open findings"), "1 more is under an exception.")
+
+	if err := os.RemoveAll(gone); err != nil {
+		t.Fatal(err)
+	}
+	all()
+	c.page("/scans", "It checked 1 of 2.").hasNot("All machines were")
+
+	for _, x := range at(c.want("/api/v1/fixes"), "items").([]any) {
+		if text(x, "package") == "openssl" && text(x, "kind") == "update" {
+			c.page("/fixes/"+text(x, "key"), "sudo needrestart -r l lists them. A plain system does not have that tool: sudo apt-get install needrestart brings it.")
+		}
+	}
+}

@@ -382,7 +382,7 @@ func TestDiscovery(t *testing.T) {
 
 func TestScans(t *testing.T) {
 	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
-	v.get("/scans").has(t, 200, "All machines were last scanned today, 05:00 to 05:12 UTC.", "newest first", "Export")
+	v.get("/scans").has(t, 200, "The last scan of all machines ran today, 05:00 to 05:12 UTC. It checked ", "newest first", "Export")
 	v.get("/scans?state=nonsense").has(t, 400)
 	v.get("/scans?filter=form&is.state=failed&is.since=30&q=").has(t, 303)
 	v.post("/scans", url.Values{"what": {"tag"}}).has(t, 400, "The scan was not started.", "Choose at least one tag.")
