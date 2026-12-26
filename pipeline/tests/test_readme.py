@@ -32,7 +32,7 @@ def test_every_documented_command_of_the_detection_engine_parses():
     start = "python -m provaforge.forge "
     blocks = re.findall(r"```sh\n(.*?)```", README, flags=re.DOTALL)
     found = [shlex.split(line, comments=True)[3:] for block in blocks for line in block.splitlines() if line.startswith(start)]
-    assert {c[0] for c in found} == {"read", "build", "queue"}
+    assert {c[0] for c in found} == {"read", "build", "queue", "public", "safe-test", "dates", "back", "attack", "bench"}
     for command in found:
         parser().parse_args(command)
 

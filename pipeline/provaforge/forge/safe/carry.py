@@ -1,4 +1,7 @@
-"""The detection that carries a harmless test: the one of this run, the released one, or a plain one from the rows for the lab alone."""
+"""The detection that carries a harmless test. In the lab: the one of this run, the released one, or a plain one from the rows for the lab alone.
+
+Afterwards both halves ask proven() when they make the check, so that it has the test of this flaw and no other one.
+"""
 
 from __future__ import annotations
 
@@ -20,6 +23,18 @@ def detection(folder: contracts.ForgeDir, cve: str, test: dict[str, Any], releas
         if path.is_file():
             return copy.deepcopy(read_json(path)) | {"safe_test": test}
     return plain(cve, read_json(folder.rows if folder.rows.is_file() else folder.root.parent / "rows.json")["rows"]) | {"safe_test": test}
+
+
+def proven(folder: contracts.ForgeDir) -> dict[str, Any]:
+    """{"safe_test": the test}, when the lab has shown it and the gate takes it. It stands beside the condition and changes no answer of it."""
+    if not (folder.safetest.is_file() and folder.safeproof.is_file()):
+        return {}
+    documents = {"safetest": read_json(folder.safetest), "safeproof": read_json(folder.safeproof)}
+    if folder.public.is_file():
+        documents["public"] = read_json(folder.public)
+    if contracts.chain_problems(documents) or documents["safeproof"]["decision"] != "accept_for_review" or documents["safetest"]["test"] is None:
+        return {}
+    return {"safe_test": documents["safetest"]["test"]}
 
 
 def plain(cve: str, rows: list[dict[str, Any]]) -> dict[str, Any]:

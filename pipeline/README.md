@@ -307,6 +307,10 @@ python -m provaforge.forge read --id CVE-2024-6387 --other-builds --manuals --pr
 python -m provaforge.forge build --id CVE-2024-6387 --provaset-bin bin/provaset
 cat work/CVE-2024-6387/forge/review.md                      # the page for the person who reviews
 python -m provaforge.forge queue                            # every flaw with its state and a reason
+python -m provaforge.forge public --id CVE-2023-48795 --find --url https://terrapin-attack.com/   # what others have written, as text
+python -m provaforge.forge public --id CVE-2023-48795         # two readers again, then the texts are deleted
+python -m provaforge.forge safe-test make --id CVE-2023-48795  # the harmless test, or why there is none
+python -m provaforge.forge safe-test prove --id CVE-2023-48795 # on real programs in containers (docs/SAFE_TESTS.md)
 ```
 
 | `--way` | Who reads | Needs |

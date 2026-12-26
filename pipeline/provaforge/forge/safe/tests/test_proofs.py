@@ -52,7 +52,7 @@ def test_only_short_quotes_of_others_are_kept(cve):
 
 
 def test_a_check_gets_a_test_only_after_its_gate(tmp_path):
-    from provaforge.forge.front import build
+    from provaforge.forge.safe import carry
     from provaforge.util import write_json
 
     folder = contracts.ForgeDir(tmp_path)
@@ -61,13 +61,13 @@ def test_a_check_gets_a_test_only_after_its_gate(tmp_path):
     def put(**changed):
         for name, document in {**documents, **changed}.items():
             write_json(getattr(folder, name), document)
-        return build.safe_test(folder)
+        return carry.proven(folder)
 
-    assert build.safe_test(folder) == {}  # nobody has made one
+    assert carry.proven(folder) == {}  # nobody has made one
     assert put() == {"safe_test": documents["safetest"]["test"]}
     assert put(safeproof=documents["safeproof"] | {"decision": "refuse"}) == {}
     # Another test than the one that was proven, or other claims than the ones it was made from.
     assert put(safetest=documents["safetest"] | {"made_at": "2027-01-01T00:00:00Z"}) == {}
     assert put(public=documents["public"] | {"repositories_found": 999}) == {}
     folder.safeproof.unlink()
-    assert build.safe_test(folder) == {}
+    assert carry.proven(folder) == {}

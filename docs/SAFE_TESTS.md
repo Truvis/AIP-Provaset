@@ -119,7 +119,7 @@ A target names host, port and service, because a question for one service is not
 | CVE-2023-46604 ActiveMQ | Greeting | 5.18.2 | 5.18.3: nothing | Artemis: no answer | Debian's 5.17.2 with the repair |
 | CVE-2019-10149 Exim | Greeting | 4.89 of Debian 9 | 4.96: nothing | Postfix: no answer | Debian's 4.89 with the repair |
 
-The lab has changed the tests: Artemis writes an error when a client is silent for ten seconds, so a question that only listens ends after four. The gate refused the test for Exim twice, because Postfix still had workers when the machine was compared. The machine was not at rest, and the recipe says now how long that takes.
+The lab has changed the tests: Artemis writes an error when a client is silent for ten seconds, so a question that only listens ends after four. The gate refused the test for Exim three times, because processes of Postfix came and went on the machine that looks alike. Postfix replaces its own workers about every 100 seconds, also when nobody asks. The lab now watches such a machine first (`idle_s`) and lets only those workers move that moved without a question.
 
 ## 7. Candidates that are no test
 
@@ -137,6 +137,8 @@ The lab has changed the tests: Artemis writes an error when a client is silent f
 - `tls-offer` was tried against the TLS of Go and played servers, and no flaw uses it yet. Offers that differ by direction are put together in `ssh-offer`.
 - `provaset run`, the console and `internal/policy` do not know the function. Only `provaset scan --rules` does.
 - Released detections have no `safe_test` yet. An engine without this part refuses a detection that has one, so the index has to ask for the next engine version first. Five complete ones are in `examples/safe-tests` for trying.
+- **What the trial of the skill showed** (CVE-2019-10149, start to end): it works, with the work of a person at two places, the answers of the readers and the machines of the lab. `build` refused CVE-2023-46604 for a row of Ubuntu 18.04 that the scanner takes for a foreign build, so its example is a plain carrier made by the lab. That is a matter of the rows and not of the test.
+- The count of connections to a device lives in one process. Somebody who starts the command line again and again passes it.
 - Signs of a trap are lists of words. A text without any of them can still lie. What holds then: two readers, a rank by address, a lab, and no way to a safe answer.
 - A test that comes through a load balancer or a proxy is answered by whatever stands there.
 - Pages of github.com, such as the text of a commit, did not answer from the machine this was built on. Files under raw.githubusercontent.com did.

@@ -67,7 +67,9 @@ def run(work: Path, cve: str, scanner: Scanner, lab: Any = None, options: Option
     options.lab = options.lab or lab
     if options.dress and claims is not None:
         evidence, dress = load_evidence(Path(work), cve), options.dress
-        options.dress = lambda check: dress(check, evidence, claims, form)
+        from ..safe.carry import proven
+
+        options.dress = lambda check: dress(check, evidence, claims, form) | proven(where)
     else:
         options.dress = None
     if options.rows_checked is None and claims is not None:

@@ -121,6 +121,7 @@ def build(work: Path, cve: str, scanner: Any, *, scope: Scope | None = None, now
     """States, the check and its fallback, tried with the scanner. Returns the path of the check, or raises BuildError with what the scanner says against it."""
     from ..back import detection as maker
     from ..back import states as states_maker
+    from ..safe.carry import proven
 
     folder, stamp = forge_dir(work, cve), rfc3339(now or utc_now())
     if not folder.form.is_file() or not folder.rows.is_file():
@@ -135,7 +136,7 @@ def build(work: Path, cve: str, scanner: Any, *, scope: Scope | None = None, now
     path, plain = folder.detection_dir / f"{cve}.json", folder.detection_dir / f"{cve}.version-only.json"
     detection = dress(maker.make_detection(form, states, rows, claims=claims), evidence, claims, form, scope)
     detection["requires"] = with_products(detection["requires"], rows)
-    detection |= safe_test(folder)
+    detection |= proven(folder)
     detection["tests"] += [t | {"_allowed": [t["expect"]["verdict"]]} for t in row_tests(detection, MAX_TESTS - len(detection["tests"]))]
     bad = maker.settle_tests(detection, scanner, path) + scanner.lint(path) + schemas.schema_errors(schemas.DETECTION_REF, read_json(path))
     fallback = maker.fall_back(read_json(path), form)
@@ -150,18 +151,6 @@ def build(work: Path, cve: str, scanner: Any, *, scope: Scope | None = None, now
     if bad:
         raise BuildError(f"{cve}: the scanner refuses the check, only the rows can be used: " + "; ".join(bad[:4]))
     return path
-
-
-def safe_test(folder: contracts.ForgeDir) -> dict[str, Any]:
-    """The harmless test, when the lab has shown it and the gate takes it. It stands beside the condition and changes no answer of it."""
-    if not (folder.safetest.is_file() and folder.safeproof.is_file()):
-        return {}
-    documents = {"safetest": read_json(folder.safetest), "safeproof": read_json(folder.safeproof)}
-    if folder.public.is_file():
-        documents["public"] = read_json(folder.public)
-    if contracts.chain_problems(documents) or documents["safeproof"]["decision"] != "accept_for_review" or documents["safetest"]["test"] is None:
-        return {}
-    return {"safe_test": documents["safetest"]["test"]}
 
 
 def with_products(requires: list[dict[str, Any]], rows: list[dict[str, Any]]) -> list[dict[str, Any]]:

@@ -324,6 +324,10 @@ The harness counts such an answer as `limit` and not as a pass. Only an answer t
 
 The fixtures are vulnerable on purpose. Do not publish their ports or push the images. `cups-vuln-systemd`, `el9-ssh-unit-dropin`, `telnetd-socket` and the five `el9-ssh-*` fixtures of the breaker with systemd run it in a privileged container, so prefer a disposable machine for the lab. All but the first have the units masked that would change kernel settings of the host.
 
+## Harmless tests
+
+`python -m provaforge.forge safe-test prove` has machines of its own (`pipeline/provaforge/forge/safe/recipes.yaml`): containers `provaset-fr-st-*` on a network without a route, programs from their projects with a hash. It removes its containers and its network and leaves the images. `docs/SAFE_TESTS.md` section 4 has the rules.
+
 ## In this sandbox
 
 The cloud sandbox this was built in starts without a Docker daemon, and its outbound HTTPS goes through a proxy on loopback that re-terminates TLS.
