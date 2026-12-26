@@ -54,6 +54,10 @@ type bench struct {
 	// now and most count machines that are scanned at the same time.
 	now, most int
 	scanned   []string
+	// tries counts the machines. Each one was tried a day after the one before,
+	// so that the queue takes them in the order in which a test makes them.
+	// Without that chance decides, see TestShortWindow.
+	tries int
 }
 
 // answer is what the fake scanner says about one machine.
@@ -274,6 +278,10 @@ func (b *bench) machine(name string, tags ...string) core.Machine {
 	b.t.Helper()
 	m := core.Machine{ID: core.NewID(), Name: name, Kind: core.AccessRootfs, Target: "rootfs:/mnt/" + name, Tags: append([]string{}, tags...), Enabled: true,
 		HostKey: core.HostKeyNone, Importance: core.ImportanceNormal, Internet: core.ReachUnknown, CreatedBy: operator.Actor(), CreatedAt: b.time()}
+	if b.tries >= 0 {
+		b.tries++
+		m.LastScanAt = start.AddDate(-1, 0, b.tries)
+	}
 	b.update(func(tx core.Tx) error { return tx.InsertMachine(bg, m) })
 	b.engine.opts.Mounts = append(b.engine.opts.Mounts, "/mnt/"+name)
 	return m

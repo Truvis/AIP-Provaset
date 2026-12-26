@@ -19,6 +19,7 @@ type HostKeyService struct {
 	notifier Notifier
 	now      func() time.Time
 	engine   Engine
+	gate     *Gate
 }
 
 // NewHostKeyService makes the service. The engine needs it and it needs the
@@ -29,6 +30,24 @@ func NewHostKeyService(store Store, notifier Notifier, now func() time.Time) *Ho
 
 // SetEngine is for the wiring at start, before anything runs.
 func (s *HostKeyService) SetEngine(e Engine) { s.engine = e }
+
+// SetGate is for the wiring too. Without a gate nothing is ever stopped.
+func (s *HostKeyService) SetGate(g *Gate) { s.gate = g }
+
+// fetch asks a machine for its host key. What a stop has cut off is the error
+// of the stop, and never one of the machine.
+func (s *HostKeyService) fetch(ctx context.Context, m Machine) (HostKey, error) {
+	ctx, done := s.gate.Hold(ctx)
+	defer done()
+	if err := StoppedBy(ctx); err != nil {
+		return HostKey{}, err
+	}
+	k, err := s.engine.FetchHostKey(ctx, m)
+	if stopped := StoppedBy(ctx); err != nil && stopped != nil {
+		return HostKey{}, stopped
+	}
+	return k, err
+}
 
 const (
 	// maxWaitingKeys bounds the keys of one machine that wait. A load balancer
@@ -105,7 +124,7 @@ func (s *HostKeyService) Fetch(ctx context.Context, p Principal, machineID strin
 	if m.Kind != AccessSSH {
 		return HostKey{}, Conflictf("%s is not reached over SSH, so it has no host key.", m.Name)
 	}
-	k, err := s.engine.FetchHostKey(ctx, m)
+	k, err := s.fetch(ctx, m)
 	if err != nil {
 		return HostKey{}, err
 	}

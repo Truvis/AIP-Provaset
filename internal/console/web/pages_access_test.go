@@ -33,7 +33,7 @@ func accessPages() []string {
 		"/machines?columns=address&columns=key&columns=importance&columns=internet&columns=added&columns=next&columns=tag",
 		"/machines/new", "/machines/new?like=" + long, "/machines/new?machine=" + long + "&step=key", "/machines/new?machine=" + long + "&step=identity", "/machines/new?machine=" + long + "&step=access", "/machines/new?machine=" + long + "&step=scan", "/machines/new?machine=" + long,
 		"/machines/new?machine=" + waits, "/machines/import", "/machines/selection", "/machines/save-filter?tag=web",
-		"/access", "/host-keys", "/credentials", "/discovery", "/scans", "/scans?state=completed", "/scans?trigger=api", "/scans?q=web", "/scans?q=nothing-has-this-name", "/scans/new", "/scans/new?tag=web", "/schedules", "/schedules/new", "/schedules/new?tag=web",
+		"/access", "/host-keys", "/credentials", "/discovery", "/scans", "/scans?state=completed", "/scans?trigger=api", "/scans?q=web", "/scans?q=nothing-has-this-name", "/scans/new", "/scans/new?tag=web", "/stop", "/schedules", "/schedules/new", "/schedules/new?tag=web",
 	}
 }
 
@@ -354,7 +354,7 @@ func TestCredentials(t *testing.T) {
 
 func TestDiscovery(t *testing.T) {
 	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
-	v.get("/discovery").has(t, 200, "10.20.0.0/16", "65,534 addresses", "A /24 with two ports takes about half a minute, a /20 about 7 minutes.", "Earlier searches")
+	v.get("/discovery").has(t, 200, "10.20.0.0/16", "65,534 addresses", "A /24 with one port takes about 10 seconds, a /20 about 3 minutes.", "2222 EtherNet/IP or SSH", "Port 2222 is also used by machine controls. Choose it only for networks without them.", "Earlier searches")
 	v.post("/discovery", url.Values{"net": {"10.20.0.0/16"}, "part0": {"8.8.8.0/24"}, "port": {"22"}, "other": {"99999, x"}}).has(t, 400, "The search was not started.", "99999 is no port.")
 	v.post("/discovery", url.Values{"net": {"10.20.0.0/16"}, "part0": {"8.8.8.0/24"}, "port": {"22"}}).has(t, 400, "that the configuration allows")
 	v.post("/discovery", url.Values{"net": {"10.20.0.0/16"}, "part0": {"10.20.0.0/16"}, "port": {"22"}}).has(t, 400, "at most a /20")

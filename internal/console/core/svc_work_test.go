@@ -203,7 +203,7 @@ func TestStartScans(t *testing.T) {
 func TestCancelScan(t *testing.T) {
 	b := newBench(t)
 	s := core.NewScanService(b.store, b.engine, b.now)
-	one, two := b.machine("a"), b.machine("b")
+	one, two := b.machineTried("a", benchStart.AddDate(0, 0, -2)), b.machineTried("b", benchStart.AddDate(0, 0, -1))
 	scan, err := s.Start(bg, operator, core.NewScan{MachineIDs: []string{one.ID, two.ID}})
 	no(t, err)
 	b.update(func(tx core.Tx) error { _, _, err := tx.ClaimScanTarget(bg, b.now()); return err })

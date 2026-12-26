@@ -75,7 +75,7 @@ const SEARCH = [
   { name: "search-cve", design: "search-cve.html", path: "/search?q=CVE-2024-6387" },
   { name: "search-cve-unknown", path: "/search?q=CVE-2026-990012" },
   { name: "search-machine", design: "search-machine.html", path: "/search?q=print-gw" },
-  { name: "search-empty", design: "search-empty.html", path: "/search?q=billing-04", least: 85, why: "only an admin can read the audit log, so only an admin is sent there" },
+  { name: "search-empty", design: "search-empty.html", path: "/search?q=billing-04", least: 80, why: "only an admin can read the audit log, so only an admin is sent there, and the owner of a finding is not searched" },
   { name: "search-blank", path: "/search" },
   { name: "search-none", open: "size=none&as=l.costa", path: "/search?q=nginx" },
   { name: "search-500", open: "size=500&as=j.hale", path: "/search?q=linux" },

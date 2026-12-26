@@ -582,6 +582,9 @@ func (s machines) CheckAccess(ctx context.Context, p core.Principal, id string) 
 	case m.Kind == core.AccessSSH && m.HostKey != core.HostKeyApproved:
 		return core.AccessResult{}, core.Conflictf("The host key of this machine is not approved. Provaset does not log in before that.")
 	}
+	if err := w.halted(); err != nil {
+		return core.AccessResult{}, err
+	}
 	m.AccessCheckedAt = w.now()
 	w.logIn(m)
 	return w.access(m), nil
@@ -701,6 +704,9 @@ func (s machines) CheckAccessMany(ctx context.Context, p core.Principal, sel cor
 	defer done()
 	ms, err := w.selection(sel)
 	if err = cmp.Or(p.Require(core.RoleOperator), err); err != nil {
+		return core.Scan{}, err
+	}
+	if err := w.halted(); err != nil {
 		return core.Scan{}, err
 	}
 	if len(ms) == 0 {
@@ -825,6 +831,9 @@ func (s hostKeys) Fetch(ctx context.Context, p core.Principal, machineID string)
 	}
 	if m.HostKey == core.HostKeyApproved {
 		return core.HostKey{}, core.Conflictf("The machine still shows the host key that is approved.")
+	}
+	if err := w.halted(); err != nil {
+		return core.HostKey{}, err
 	}
 	if m.address == Silent {
 		return core.HostKey{}, &core.Error{Code: core.CodeUnavailable, Message: "Nothing accepted a connection to " + m.Address() + " within 15 seconds."}

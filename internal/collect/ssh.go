@@ -338,6 +338,17 @@ type sshTransport struct {
 	remoteFS
 	closeOnce sync.Once
 	closeErr  error
+
+	// line knows when the connection has ended. See lost.go.
+	line *watched
+	mu   sync.Mutex
+	lost error // why no further command can work
+	late int   // questions in a row that passed their time limit
+
+	// maxRest is the longest rest, 0 for none, and next the moment before which
+	// no command is sent. See rest.go.
+	maxRest time.Duration
+	next    time.Time
 }
 
 func openSSH(target string, opts OpenOptions) (Transport, error) {
@@ -364,6 +375,7 @@ func openSSH(target string, opts OpenOptions) (Transport, error) {
 		return nil, fmt.Errorf("%w", err)
 	}
 	tr.closer = closer
+	tr.maxRest = opts.maxRest()
 	return tr, nil
 }
 
@@ -388,14 +400,19 @@ func connectSSH(conn net.Conn, t sshTarget, cfg *ssh.ClientConfig) (*sshTranspor
 	if cfg.Timeout > 0 {
 		_ = conn.SetDeadline(time.Now().Add(cfg.Timeout))
 	}
-	cc, chans, reqs, err := ssh.NewClientConn(conn, t.hostPort(), cfg)
+	line := &watched{Conn: conn, ended: make(chan struct{})}
+	cc, chans, reqs, err := ssh.NewClientConn(&greeted{Conn: line}, t.hostPort(), cfg)
 	if err != nil {
 		conn.Close()
 		return nil, fmt.Errorf("ssh %s: %w", t.id(), err)
 	}
 	_ = conn.SetDeadline(time.Time{})
-	tr := &sshTransport{id: t.id(), client: ssh.NewClient(cc, chans, reqs)}
+	tr := &sshTransport{id: t.id(), client: ssh.NewClient(cc, chans, reqs), line: line}
 	tr.remoteFS = remoteFS{run: tr.run}
+	go func() { // SSH can end before TCP does: a message that says so, or a damaged one
+		_ = tr.client.Wait()
+		line.end()
+	}()
 	return tr, nil
 }
 
@@ -421,9 +438,8 @@ func (s *sshTransport) runCapped(ctx context.Context, argv []string, maxOut int6
 	return s.run(ctx, argv, DefaultCommandTimeout, maxOut)
 }
 
-// run sends one exec request. The command line is built by shellCommand
-// from a validated argv, every word single-quoted. Output is capped and the
-// command is killed when the cap or the timeout is reached.
+// run is the one way in which a command goes to the machine. What keeps the
+// machine from harm and the scan from a wrong picture belongs here.
 func (s *sshTransport) run(ctx context.Context, argv []string, timeout time.Duration, maxOut int64) (*CommandResult, error) {
 	if err := ctxErr(ctx); err != nil {
 		return nil, err
@@ -432,30 +448,71 @@ func (s *sshTransport) run(ctx context.Context, argv []string, timeout time.Dura
 	if err != nil {
 		return nil, err
 	}
+	if err := s.rest(ctx); err != nil {
+		return nil, err
+	}
+	if err := s.Lost(); err != nil {
+		return nil, fmt.Errorf("ssh %s: %s: %w", s.id, argv[0], err)
+	}
+	begin := time.Now()
+	res, err := s.ask(ctx, argv, line, timeout, maxOut)
+	s.worked(time.Since(begin))
+	if err := s.settle(ctx, err); err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
+// longestAnswer is the hard end of a command that may take its time.
+const longestAnswer = 10 * time.Minute
+
+// ask sends one exec request. The command line was built by shellCommand
+// from a validated argv, every word single-quoted. Output is capped and the
+// command is killed when the cap or the timeout is reached.
+//
+// Whoever allows more output than DefaultMaxOutputBytes asks for something long: a
+// list of packages, a program file, many files at once. Over a slow line that
+// takes longer than any time limit for a question. Its timeout counts from the
+// last byte that came, and longestAnswer ends it in any case.
+func (s *sshTransport) ask(ctx context.Context, argv []string, line string, timeout time.Duration, maxOut int64) (*CommandResult, error) {
 	if timeout <= 0 {
 		timeout = DefaultCommandTimeout
 	}
-	runCtx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
+	long := maxOut > DefaultMaxOutputBytes
+	runCtx, end := context.WithCancelCause(ctx)
+	defer end(nil)
+	late := func(after time.Duration, what string) *time.Timer {
+		return time.AfterFunc(after, func() { end(fmt.Errorf("%s %s: %w", what, after, context.DeadlineExceeded)) })
+	}
+	moved := func() {}
+	if long {
+		silence := late(timeout, "not a byte for")
+		defer silence.Stop()
+		defer late(longestAnswer, "not at its end after").Stop()
+		moved = func() { silence.Reset(timeout) }
+	} else {
+		defer late(timeout, "no result after").Stop()
+	}
 
 	sess, err := s.newSession(runCtx)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return nil, fmt.Errorf("ssh %s: new session: %w", s.id, err)
+		return nil, fmt.Errorf("ssh %s: new session: %w", s.id, ofLine(err))
 	}
 	defer sess.Close()
 	limit := outputCap(maxOut)
-	stdout := &capBuffer{limit: limit, onOver: cancel}
-	stderr := &capBuffer{limit: limit, onOver: cancel}
-	sess.Stdout = stdout
-	sess.Stderr = stderr
+	tooLarge := func() { end(ErrTooLarge) }
+	stdout := &capBuffer{limit: limit, onOver: tooLarge}
+	stderr := &capBuffer{limit: limit, onOver: tooLarge}
+	sess.Stdout = moving{stdout, moved}
+	sess.Stderr = moving{stderr, moved}
 	if err := s.start(runCtx, sess, line); err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return nil, fmt.Errorf("ssh %s: %s: %w", s.id, argv[0], err)
+		return nil, fmt.Errorf("ssh %s: %s: %w", s.id, argv[0], ofLine(err))
 	}
 	done := make(chan error, 1)
 	go func() { done <- sess.Wait() }()
@@ -476,7 +533,7 @@ func (s *sshTransport) run(ctx context.Context, argv []string, timeout time.Dura
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			return nil, fmt.Errorf("ssh %s: %s: no result after %s: %w", s.id, argv[0], timeout, context.DeadlineExceeded)
+			return nil, fmt.Errorf("ssh %s: %s: %w", s.id, argv[0], context.Cause(runCtx))
 		}
 	}
 	if stdout.Over() || stderr.Over() {
@@ -493,9 +550,9 @@ func (s *sshTransport) run(ctx context.Context, argv []string, timeout time.Dura
 		}
 		res.ExitCode = exitErr.ExitStatus()
 	case errors.As(waitErr, &missing):
-		return nil, fmt.Errorf("ssh %s: %s: the connection ended before the command reported a status", s.id, argv[0])
+		return nil, fmt.Errorf("ssh %s: %s: the command ended without a status: %w", s.id, argv[0], ofLine(waitErr))
 	default:
-		return nil, fmt.Errorf("ssh %s: %s: %w", s.id, argv[0], waitErr)
+		return nil, fmt.Errorf("ssh %s: %s: %w", s.id, argv[0], ofLine(waitErr))
 	}
 	if err := exitToError(argv, res.ExitCode); err != nil {
 		return nil, fmt.Errorf("ssh %s: %w", s.id, err)
@@ -515,6 +572,9 @@ func (s *sshTransport) start(ctx context.Context, sess *ssh.Session, line string
 	case err := <-done:
 		return err
 	case <-ctx.Done():
+		if errors.Is(context.Cause(ctx), context.DeadlineExceeded) {
+			s.silent()
+		}
 		s.Close()
 		return fmt.Errorf("the server did not answer the exec request: %w", context.Cause(ctx))
 	}
@@ -541,8 +601,19 @@ func (s *sshTransport) newSession(ctx context.Context) (*ssh.Session, error) {
 				r.sess.Close()
 			}
 		}()
-		return nil, ctx.Err()
+		return nil, context.Cause(ctx)
 	}
+}
+
+// moving tells of every piece of an answer that arrives.
+type moving struct {
+	io.Writer
+	moved func()
+}
+
+func (m moving) Write(p []byte) (int, error) {
+	m.moved()
+	return m.Writer.Write(p)
 }
 
 // compile-time check that the file methods come from remoteFS.

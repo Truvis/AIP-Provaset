@@ -1226,7 +1226,7 @@ func (s *Server) scanMachines(w http.ResponseWriter, r *Request, x core.Scan, sh
 			page.Failed = append(page.Failed, row)
 		}
 	default:
-		if page.Title, page.What = "Waiting machines", "In the order in which they come."; show == "missed" {
+		if page.Title, page.What = "Waiting machines", "By name. The one whose last try is longest ago comes first."; show == "missed" {
 			page.Title, page.What = "Machines that the scan did not come to", "None of their findings was closed."
 		}
 		for _, t := range list.Items {

@@ -5,7 +5,8 @@ const fs = require("fs"), path = require("path");
 const { signedIn } = require("./steps_begin.js").help;
 const { last, moves } = require("./steps_machine.js").help;
 const { number, records } = require("./steps_work.js").help;
-const { NAME, MAIL, until, run, must } = require("./lab.js");
+const { kept } = require("./web.js");
+const { until, run, must } = require("./lab.js");
 
 const TYPES = ["executive", "technical", "remediation", "changes", "closed", "targets", "accepted", "coverage", "evidence"];
 
@@ -95,7 +96,6 @@ const steps = {
     await p.click("main tbody a.main");
     ok(/Mail to operations[\s\S]*Delivered/.test(await p.text("#sent")), "the page of the report says that it was delivered", await p.text("#sent"));
     await p.go("/reports/plans"); await p.view("report-plans");
-    void MAIL; void NAME;
   },
 };
 
@@ -113,7 +113,7 @@ steps.reports = Object.assign(steps.reports.bind({
     for (const word of [/<no value>/, /ZgotmplZ/, /\bNaN\b/, /\bundefined\b/, /%!/, /\u2014/, /(?:^|\s)\(\)/, /\b1 (?:machines|findings|updates|days)\b/]) { const m = word.exec(text); if (m) seen.problem(`HOLE ${JSON.stringify(text.slice(Math.max(0, m.index - 50), m.index + 50))}`, `the HTML of ${type}`); }
     const out = p.web.lab.file("views", "html-" + type + ".png");
     await tab.screenshot({ path: out, scale: "css", fullPage: true, clip: { x: 0, y: 0, width: 1280, height: Math.min(6000, await tab.evaluate(() => document.documentElement.scrollHeight)) } });
-    if (type === "executive" && p.web.lab.options.shots) await tab.screenshot({ path: path.join(p.web.lab.options.shots, "report-html.png"), scale: "device" });
+    if (type === "executive" && p.web.lab.options.shots) await tab.screenshot({ path: kept(p.web.lab.options.shots, "report-html"), scale: "device" });
     await context.close();
   },
 }), {});
