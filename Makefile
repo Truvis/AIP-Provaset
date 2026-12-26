@@ -87,7 +87,7 @@ KIT_ARGS ?=
 DEMO_ARGS ?=
 
 .PHONY: all help build test vet fmt-check schema-check lint-content lint-examples \
-	check-packaging check-scripts pytest dev-keys content-release-dev content-release \
+	check-packaging check-scripts matrix-test pytest dev-keys content-release-dev content-release \
 	content-release-index content-bundle lock content-draft content-publish docker e2e e2e-detections e2e-coverage console-e2e demo clean \
 	console-demo console-ui-test console-browser console-kit
 
@@ -169,6 +169,10 @@ check-packaging:
 check-scripts:
 	$(PYTHON) scripts/tests/test_scripts.py
 	$(PYTHON) scripts/tests/test_console.py
+
+## matrix-test: test lab/matrix with stand-ins for Incus and the scanner (no container, no root, no network)
+matrix-test:
+	$(PYTHON) lab/matrix/tests/test_matrix.py
 
 ## pytest: run the pipeline tests (no network, no API key)
 # Runs from the root, so that PYTHON=.venv/bin/python works. The tests of the
