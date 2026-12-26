@@ -56,6 +56,15 @@ shared:
     PY
     $(sed -n '1s/^#! *//p' $(command -v samba-tool)) /tmp/forge-read.py "$f" '%K' $wrong 2>/dev/null
 
+# Images that no fixture has, built from the Dockerfile of one with other arguments ("forge images --build"). The fields are
+# those of lab/fixtures/fixtures.yaml. What runs in them is proven for every single machine, as for all others.
+images:
+  squid-with-systemd:
+    dockerfile: squid-deb12/Dockerfile
+    build_args: {PACKAGES: "squid=5.7-2+deb12u3 squid-common=5.7-2+deb12u3 systemd systemd-sysv dbus"}
+    privileged: true
+    tmpfs: [/run, /run/lock]
+
 kits:
   sshd-openrc:
     program: sshd
@@ -140,6 +149,28 @@ kits:
     stop: "pkill -f 'sshd: ' || true; sleep 0.5"
     test: *sshd-test
     docker: ["--init", "--entrypoint", "sleep"]
+
+  squid-systemd:
+    program: squid
+    image: squid-with-systemd
+    fixed: [squid-fixed-package]
+    init: systemd
+    release: debian 12
+    binary: /usr/sbin/squid
+    unit: squid.service
+    main: /etc/squid/squid.conf
+    open_file: /etc/squid/forge-open.conf
+    file_option: "-f"
+    foreground: "--foreground -sYC"
+    skeleton: "printf 'visible_hostname lab\\nhttp_port 3128\\nhttp_access deny all\\nshutdown_lifetime 1 second\\n'"
+    second: "http_port 3129\npid_filename /run/squid-forge.pid\n"
+    process: "/usr/sbin/squid"
+    include: "include %F"
+    include_dir: /etc/squid/forge.d
+    by_hand: "/usr/sbin/squid -sYC"
+    # Squid prints every line that it takes, in the order in which it takes them. The last one holds.
+    test: "/usr/sbin/squid -k parse %A >/dev/null 2>&1 || echo '#refused'; /usr/sbin/squid -k parse %A 2>&1 | sed -nE 's/^[^|]*[|] Processing: (%K)[[:space:]]+(.*)$/\\1\\t\\2/p'"
+    docker: ["--entrypoint", "/sbin/init"]
 
   # The client. Nothing runs, and "ssh -G" prints what holds for a host.
   ssh-client:

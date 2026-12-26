@@ -55,6 +55,22 @@ def _run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _images(args: argparse.Namespace) -> int:
+    from .container import Lab
+    from .kits import recipes
+
+    lab = Lab(None, image_prefix=args.image_prefix)  # type: ignore[arg-type] - nothing is scanned here
+    names = dict.fromkeys(n for kit, entry in recipes().items() if not args.kit or kit in args.kit for n in [entry["image"], *entry.get("fixed", [])])
+    missing = [n for n in names if not lab.there(n)]
+    for name in names:
+        print(f"{name}: {'missing' if name in missing else 'there'}")
+    if args.build and missing:
+        lab.build(missing)
+        missing = [n for n in missing if not lab.there(n)]
+        print(f"built, {len(missing)} are still missing")
+    return 1 if missing else 0
+
+
 def _dates(args: argparse.Namespace) -> int:
     """One small request for each fixed version of Debian. The answers stay in the directory of the lists."""
     from ..front.published import HOSTS
@@ -98,6 +114,11 @@ def register(commands: argparse._SubParsersAction) -> None:
     back.add_argument("--image-prefix", default="provaset-forge-lab")
     back.add_argument("--jobs", type=int, default=2)
     back.set_defaults(func=_run)
+    pictures = commands.add_parser("images", help="the images that the recipes of the lab need, and which are missing. Exit status 1: one is missing")
+    pictures.add_argument("kit", nargs="*", help="only those of these recipes")
+    pictures.add_argument("--build", action="store_true", help="build what is missing, about 200 MB each. The packages come from the archives of the distributions")
+    pictures.add_argument("--image-prefix", default="provaset-forge-lab")
+    pictures.set_defaults(func=_images)
     days = commands.add_parser("dates", help="fetch the day on which Debian published each fixed version, to see a row that ends too early")
     days.add_argument("rows", nargs="*", help="rows.json, or a detection")
     days.add_argument("--lists", required=True)
