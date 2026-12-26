@@ -498,7 +498,7 @@ func readyNotice(r core.Report, doc *frozen.Document, plan core.ReportPlan) *cor
 		kind += ", findings of " + core.Visible(doc.Owner, 100)
 	}
 	m, f := doc.Machines, doc.Findings
-	n.Lines = []string{kind, fmt.Sprintf("State of %s UTC", doc.AsOf.UTC().Format("2 January 2006, 15:04")), fmt.Sprintf("%d of %d machines were checked", m.Checked, m.Enabled()),
+	n.Lines = []string{kind, fmt.Sprintf("State of %s UTC", doc.AsOf.UTC().Format("2 January 2006, 15:04")), core.SomeMachines(m.Checked, m.Enabled()) + " checked",
 		fmt.Sprintf("%d open findings, %d of them exposed", f.Open, f.Exposed)}
 	if plan.Name != "" {
 		n.Lines = append(n.Lines, "Made by the plan "+core.Visible(plan.Name, 100))

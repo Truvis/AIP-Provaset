@@ -438,7 +438,7 @@ func previewOf(ctx context.Context, c *collector, out *core.ReportSize) error {
 		out.Remarks = append(out.Remarks, remark)
 	}
 	if n := m.NotChecked(); n > 0 {
-		out.Remarks = append(out.Remarks, fmt.Sprintf("%d of %d machines were not checked lately. The report says so.", n, m.Enabled()))
+		out.Remarks = append(out.Remarks, core.SomeMachines(n, m.Enabled())+" not checked lately. The report says so.")
 	}
 	return nil
 }

@@ -786,7 +786,7 @@ func (s *Server) scanAnswer(ctx context.Context, r *Request, page *scanPage, fai
 	x, p := page.Scan, r.Principal
 	total, checked, no := x.Machines, page.NChecked, page.Again
 	page.Icon, page.Tone = Mark{Icon: "check"}, "a"
-	before := num(checked) + " of " + count(total, "machine was", "machines were") + " checked before that, and " + plural(checked, "its result counts.", "their results count.")
+	before := core.SomeMachines(checked, total) + " checked before that, and " + plural(checked, "its result counts.", "their results count.")
 	if checked == 0 {
 		before = "No machine was checked before that."
 	}
@@ -794,7 +794,7 @@ func (s *Server) scanAnswer(ctx context.Context, r *Request, page *scanPage, fai
 	case core.ScanCompleted, core.ScanCompletedWithErrors:
 		if no > 0 {
 			page.Icon, page.Tone = Mark{Icon: "no-read"}, "u"
-			page.Lead = num(no) + " of " + count(total, "machine was", "machines were") + " not checked"
+			page.Lead = core.SomeMachines(no, total) + " not checked"
 		} else {
 			page.Lead = plural(total, "Checked", "All %s machines were checked")
 		}

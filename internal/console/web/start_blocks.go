@@ -101,7 +101,7 @@ func (b *startBuilder) lead() *startLead {
 		}
 	}
 	if a.NotChecked > 0 && a.Case != core.AnswerNotScanned {
-		say = append(say, sentence(word(a.NotChecked))+" of "+count(a.Machines, "machine was", "machines were")+" not checked, so the numbers may be higher.")
+		say = append(say, sentence(word(a.NotChecked))+" of "+count(a.Machines, "machine", "machines")+plural(a.NotChecked, " was", " were")+" not checked, so the numbers may be higher.")
 	}
 	if a.Paused > 0 {
 		say = append(say, pausedText(a.Paused, a.Case == core.AnswerClean))
@@ -876,7 +876,7 @@ func (b *startBuilder) blind() error {
 	}
 	out.Head = "Every machine was checked"
 	if x.Total > 0 {
-		out.Head = num(x.Total) + " of " + count(out.Machines, "machine was", "machines were") + " not checked"
+		out.Head = core.SomeMachines(x.Total, out.Machines) + " not checked"
 	}
 	top := 0
 	groups := slices.Clone(x.Groups)

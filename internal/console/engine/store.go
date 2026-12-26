@@ -570,7 +570,7 @@ func notices(s core.Scan, targets []core.ScanTarget, now time.Time) []core.Notic
 				}
 			}
 			subject = "A scan was interrupted because the console stopped"
-			line = fmt.Sprintf("%d of %s checked before that. The rest is not scanned again on its own.", done, core.Plural(len(targets), "machine was", "machines were"))
+			line = core.SomeMachines(done, len(targets)) + " checked before that. The rest is not scanned again on its own."
 		}
 		add(core.NoticeScanFailed, subject, []string{line})
 	}

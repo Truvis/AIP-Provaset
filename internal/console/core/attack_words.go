@@ -312,7 +312,7 @@ func (s AttackSummary) Text(now time.Time) string {
 		text += " There can be more: " + s.lists(now) + "."
 	}
 	if s.NotChecked > 0 {
-		text += fmt.Sprintf(" %d of %s not checked.", s.NotChecked, Plural(s.All, "machine was", "machines were"))
+		text += " " + SomeMachines(s.NotChecked, s.All) + " not checked."
 	}
 	return text
 }

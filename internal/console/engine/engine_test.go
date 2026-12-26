@@ -538,7 +538,7 @@ func TestCheckAgainGoesFirst(t *testing.T) {
 	if m := b.read(second); !m.LastScanAt.Equal(second.LastScanAt) || m.LastError != "" {
 		t.Errorf("the machine that was left over: %+v", m)
 	}
-	sameLines(t, "notices", b.notices.take(), []string{"schedule.cut_short: A schedule: 1 of 2 machines were left over | The latest time to start another machine was 25 December 2026, 11:00 UTC. The next run begins with them."})
+	sameLines(t, "notices", b.notices.take(), []string{"schedule.cut_short: A schedule: 1 of 2 machines was left over | The latest time to start another machine was 25 December 2026, 11:00 UTC. The next run begins with them."})
 }
 
 // TestRestart: what ran when the console died is interrupted and never goes on
@@ -590,7 +590,7 @@ func TestRestart(t *testing.T) {
 	}
 	// Nobody had been told of the finding when the console died.
 	sameLines(t, "notices", next.notices.take(), []string{
-		"scan.failed: A scan was interrupted because the console stopped | 1 of 3 machines were checked before that. The rest is not scanned again on its own.",
+		"scan.failed: A scan was interrupted because the console stopped | 1 of 3 machines was checked before that. The rest is not scanned again on its own.",
 		"finding.exposed: 1 new exposed finding on 1 machine | a: 1 (CVE-1)"})
 	if s = next.scan(done, hangs, waits); s.State != core.ScanCompleted {
 		t.Errorf("the next scan: %+v", s)
