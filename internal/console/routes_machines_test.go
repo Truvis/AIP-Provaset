@@ -78,8 +78,8 @@ func (w *tour) keysAndMachines() {
 func (w *tour) oneAndManyMachines() {
 	t, c := w.t, w.c
 	e, keyID, sshID, mail, mounts := w.e, w.keyID, w.sshID, w.mail, w.mounts
-	c.page("/machines?tag=web&sort=last_scan", "3 machines 3 checked today")
-	c.page("/machines", "5 machines 3 checked today", "Login failed Never", "No connection Never")
+	c.page("/machines?tag=web&sort=last_scan", "3 machines the longest not checked first")
+	c.page("/machines", "5 machines the most urgent first", "3 of 5 were checked today. 1 has something exposed, 2 could not be read.", "Exposed 1 Not decided 2 Not checked 2", "Login failed Never", "No connection Never")
 	debian := "/machines/" + mounts["debian12"]
 	c.page(debian+"/scans", "Last 3 scans", "CVE-2024-6387 is closed and 1 more")
 	edit := c.page(debian + "/edit")
@@ -90,7 +90,7 @@ func (w *tour) oneAndManyMachines() {
 	c.call("PATCH", "/api/v1/machines", map[string]any{"filter": "tag=web", "add_tags": []string{"linux"}}, 200)
 	c.call("PATCH", "/api/v1/machines", map[string]any{"ids": []string{sshID}, "filter": "", "add_tags": []string{"linux"}}, 400)
 	some := url.Values{"machine": {sshID, mail}, "do": {"tag"}}
-	tag := c.page("/machines").submit("/machines/selection", some, 200, "").has("Add a tag to 2 machines?")
+	tag := c.page("/machines").submit("/machines/selection", some, 200, "").has("What should happen to 2 machines?")
 	tag.submit("/machines/change", nil, 400, "")
 	tag.submit("/machines/change", url.Values{"newtag": {"ssh"}}, 303, "/machines").follow("5 machines")
 	if m := c.want("/api/v1/machines?tag=ssh"); at(m, "items.1.id") == nil || at(m, "items.2.id") != nil {
@@ -102,7 +102,7 @@ func (w *tour) oneAndManyMachines() {
 	if err := errors.Join(os.Remove(file), os.Symlink("/nowhere/else", file)); err != nil {
 		t.Fatal(err)
 	}
-	c.page("/machines/selection?tag=web", "What should happen to all 3 machines?").submit("/machines/change", url.Values{"do": {"again"}}, 303, "/machines")
+	c.page("/machines/selection?tag=web", "What should happen to 3 machines?").submit("/machines/change", url.Values{"do": {"again"}}, 303, "/machines")
 	eventually(t, "a scan of a selection", w.idle)
 	edge := "/machines/" + mounts["alpine319"]
 	c.page("/access", "1 was read less well than before", "Settings of the ssh server CVE-2024-6387")

@@ -12,35 +12,41 @@ import (
 // Changing many machines takes two steps, like the findings: a page that says
 // what will happen to how many, then the change.
 
-// machineChangePage is the data of pages/machines-confirm.html (chosen
-// machines, one action) and pages/machines-all.html (a whole filter).
+// machineChangePage is the data of pages/machines-change.html: one page for one
+// machine, for some and for all that match a filter.
 type machineChangePage struct {
 	Form   *Form
-	Do     string
 	Title  string
 	Lead   string
-	Note   string // beside the name of the section
 	Button string
-	// Happens are the consequences, one sentence each.
-	Happens []string
-	Fields  []Field
+	// Ways are the actions, the chosen one is on. Each has what belongs to it.
+	Ways   []machineWay
+	IDs    []string
+	Filter string
+	List   string
+	Back   string
+	BackTo string
+	N      int
+	Rows   []machineRow
+	More   int
+	// Owners are the owners of what a filter leaves.
+	Owners []core.MachineCount
+	Today  bool
+	Named  bool // chosen one by one, and not by a filter
+}
+
+// machineWay is one action with its own fields.
+type machineWay struct {
+	Choice
+	Field *Field
+	Pills *Pills
+	// HasKeys is set for the choice of another key, with the Keys there are.
+	HasKeys bool
 	Keys    []KeyChoice
-	Radios  []Choice // importance, internet
-	Label   string   // what the radios are about
-	IDs     []string
-	Filter  string
-	List    string
-	Back    string
-	BackTo  string
-	N       int
-	Rows    []machineRow
-	More    int
-	// The page about a whole filter.
-	Choices map[string]Choice
-	ByField map[string]Field
-	Owners  []core.MachineCount
-	Tokens  []Token
-	Today   bool
+	Check   bool
+	// ID and Error are for a choice that is no Field: the summary of a refused
+	// form leads to it.
+	ID, Error string
 }
 
 func (machineChangePage) Place() string { return "/machines" }
@@ -117,7 +123,7 @@ func (s *Server) chosenMachines(ctx context.Context, r *Request, form *Form) (co
 // was made on.
 func machinesBack(form *Form, ids []string) (href, text string) {
 	if from := form.Get("from"); from == "/access" || from == "/host-keys" || strings.HasPrefix(from, "/credentials/") && core.ValidID(strings.TrimPrefix(from, "/credentials/")) {
-		return from, map[bool]string{true: "Back to Access", false: "Back"}[from == "/access"]
+		return from, map[string]string{"/access": "Access", "/host-keys": "Host keys"}[from]
 	}
 	list, err := url.ParseQuery(form.Get("list"))
 	if err != nil {
@@ -129,9 +135,9 @@ func machinesBack(form *Form, ids []string) (href, text string) {
 	if len(ids) > 0 && len(ids) <= keepsSelection {
 		q := with(list)
 		q["selected"] = ids
-		return address("/machines", q), "Back to the list, selection kept"
+		return address("/machines", q), "Machines"
 	}
-	return address("/machines", list), "Back to the list"
+	return address("/machines", list), "Machines"
 }
 
 // machineSelection is the page between a selection and its effect.
@@ -148,9 +154,6 @@ func (s *Server) machineSelection(w http.ResponseWriter, r *Request) error {
 		to, _ := machinesBack(form, nil)
 		return s.Done(w, r, to, Flash{Stop: true, Lead: "Nothing is selected.", Text: "Tick the machines that you mean, then choose what to do."})
 	}
-	if sel.Filter != nil && !form.Has("do") {
-		return s.confirmAllMachines(w, r, http.StatusOK, form, sel)
-	}
 	return s.confirmMachines(w, r, http.StatusOK, form, sel)
 }
 
@@ -161,7 +164,7 @@ func (s *Server) machineSelectAll(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	return s.confirmAllMachines(w, r, http.StatusOK, NewForm(url.Values{"query": {q.encoded().Encode()}, "list": {q.url.Encode()}}), core.MachineSelection{Filter: &q.filter})
+	return s.confirmMachines(w, r, http.StatusOK, NewForm(url.Values{"query": {q.encoded().Encode()}, "list": {q.url.Encode()}}), core.MachineSelection{Filter: &q.filter})
 }
 
 // selected reads the machines of a selection, at most limit of them, and how
@@ -190,99 +193,148 @@ func (s *Server) selectedMachines(ctx context.Context, r *Request, sel core.Mach
 	return out[:min(limit, len(out))], len(out), nil
 }
 
-// confirmMachines shows the page for one action.
+// selectionRows is how many machines stand beside the actions.
+const selectionRows = 8
+
+// machineActions are what can be done to many machines.
+var machineActions = []string{"again", "access", "owner", "tag", "key", "importance", "internet", "pause", "resume", "remove"}
+
+// confirmMachines shows what can be done to the machines of a selection. Nothing
+// is changed by it.
 func (s *Server) confirmMachines(w http.ResponseWriter, r *Request, status int, form *Form, sel core.MachineSelection) error {
 	ctx := r.Context()
 	list, n, err := s.selectedMachines(ctx, r, sel, core.DefaultPageSize)
 	if err != nil {
 		return err
 	}
-	page := machineChangePage{Form: form, Do: form.Get("do"), IDs: sel.IDs, N: n, List: form.Get("list"), Filter: form.Get("query")}
+	page := machineChangePage{Form: form, IDs: sel.IDs, N: n, List: form.Get("list"), Filter: form.Get("query"), Named: sel.Filter == nil}
 	page.Back, page.BackTo = machinesBack(form, sel.IDs)
+	if page.BackTo == "" {
+		page.BackTo = "SSH keys"
+	}
 	if n == 0 {
-		return s.Done(w, r, page.Back, Flash{Stop: true, Lead: "These machines are gone.", Text: "Somebody has removed them. Open the list again."})
+		lead, text := "These machines are gone.", "Somebody has removed them. Open the list again."
+		if !page.Named {
+			lead, text = "No machine matches the filter any more.", ""
+		}
+		return s.Done(w, r, page.Back, Flash{Stop: true, Lead: lead, Text: text})
 	}
-	open, err := s.openOn(ctx, r, list)
-	if err != nil {
-		return err
+	do := form.Get("do")
+	if do == "" {
+		do = "again"
 	}
-	findings, exposed := 0, 0
-	for _, m := range list {
-		row := newMachineRow(r.Now, m, open[m.ID])
-		findings, exposed = findings+row.Open, exposed+row.Exposed
-		page.Rows = append(page.Rows, row)
-	}
-	page.More = n - len(list)
-	what := count(n, "machine", "machines")
-	form.Name("own", "owner", "the owner")
-	form.Name("newtag", "tags", "the tag")
-	form.Name("keys", "credential", "the key")
-	form.Name("why", "reason", "the reason")
-	switch page.Do {
-	case "again":
-		page.Title, page.Button = "Check "+what+" again?", "Check "+what+" again"
-		page.Happens = []string{"A scan of these machines is queued now, also outside of their scan hours.", "Nothing on the machines is changed. A machine that cannot be checked keeps its findings."}
-	case "access":
-		page.Title, page.Button = "Check the access of "+what+"?", "Check the access of "+what
-		page.Happens = []string{"One login per machine. It makes no finding and closes none.", "The page then shows for each machine what could be read before and what can be read now."}
-	case "owner":
-		page.Title, page.Button = "Set the owner of "+what+"?", "Set the owner of "+what
-		page.Happens = []string{"Findings that have an owner of their own keep it. All others move with the machine.", "The change is in the audit log, with your name."}
-		owner, err := s.ownerInput(ctx, r, form, "own", "A team or a person. Empty means nobody.")
-		if err != nil {
-			return err
-		}
-		page.Fields = []Field{owner}
-	case "tag":
-		page.Title, page.Button = "Add a tag to "+what+"?", "Add the tag to "+what
-		page.Happens = []string{"Schedules and exceptions that name the tag then count for these machines too.", "The tags that they have stay."}
-		tag, err := s.tagInput(ctx, r, form)
-		if err != nil {
-			return err
-		}
-		page.Fields = []Field{tag}
-	case "key":
-		page.Title, page.Button, page.Note = "Use another SSH key on "+what+"?", "Change the key of "+what, "The old key stays stored until you delete it."
-		page.Lead = "The console logs in with the key you choose from the next scan on."
-		if page.Keys, err = s.keyChoices(ctx, r, form, list); err != nil {
-			return err
-		}
-	case "importance":
-		page.Title, page.Button, page.Label = "Set the importance of "+what+"?", "Set the importance of "+what, "Importance"
-		page.Happens = []string{"A high importance shortens the due dates, when a rule for due dates says so. Dates that a person has set stay."}
-		page.Radios = importanceChoices(form, "")
-	case "internet":
-		page.Title, page.Button, page.Label = "Say whether "+what+" can be reached from the internet?", "Set it for "+what, "Reachable from the internet"
-		page.Happens = []string{"Provaset does not test this. It is what you know about the network, and rules for due dates can use it."}
-		page.Radios = internetChoices(form, "")
-	case "pause":
-		page.Title, page.Button = "Pause the scans of "+what+"?", "Pause the scans of "+what
-		page.Happens = []string{"No schedule takes them until somebody goes on with the scans.", "Their findings stay open and grow old."}
-	case "resume":
-		page.Title, page.Button = "Go on with the scans of "+what+"?", "Go on with the scans of "+what
-		page.Happens = []string{"Schedules take them again. The next scan says what has changed since."}
-	case "remove":
-		page.Title, page.Button = "Remove "+what+"?", "Remove "+what
-		if page.More == 0 {
-			page.Lead = "They have " + count(findings, "open finding", "open findings") + ", " + num(exposed) + " of them exposed."
-			if n == 1 {
-				page.Lead = "It has " + count(findings, "open finding", "open findings") + ", " + num(exposed) + " of them exposed."
-			}
-		}
-		page.Happens = []string{"Their open findings end with the reason \"machine removed\". They are not counted as fixed.", "Schedules and new reports leave the machines out. Reports that exist do not change.",
-			"Their history" + s.historyKept(), "The account and the key stay on the machines themselves. The settings of each machine have the command that takes them away."}
-		page.Fields = []Field{removeReason(form)}
-	default:
+	if !contains(machineActions, do) || do == "remove" && !page.Named {
 		return core.Invalidf("do", "Choose what to do with the machines.")
 	}
-	if n == 1 {
-		page.Title, page.Button = strings.Replace(page.Title, what, page.Rows[0].Name, 1), strings.Replace(page.Button, "1 machine", "this machine", 1)
+	form.Values.Set("do", do)
+	for _, m := range list[:min(selectionRows, len(list))] {
+		page.Rows = append(page.Rows, newMachineRow(r.Now, m, core.MachineGroup{}))
 	}
-	title := strings.TrimSuffix(core.Visible(page.Title, 120), "?")
+	page.More = n - len(page.Rows)
+	if page.Lead = "Selected in the list."; !page.Named {
+		if err := s.selectionByFilter(ctx, r, &page, sel); err != nil {
+			return err
+		}
+	}
+	what := count(n, "machine", "machines")
+	page.Title, page.Button = "What should happen to "+what+"?", "Do this for "+what
+	if n == 1 {
+		page.Title = "What should happen to " + shortName(list[0].Name) + "?"
+	}
+	if err := s.machineWays(ctx, r, form, &page, list, sel); err != nil {
+		return err
+	}
+	title := "Change " + what
 	if status != http.StatusOK {
 		title = "Error: " + title
 	}
-	return s.Render(w, r, status, "machines-confirm", title, page)
+	return s.Render(w, r, status, "machines-change", title, page)
+}
+
+// selectionByFilter says what a filter has selected, also what is not on the
+// page that the person saw.
+func (s *Server) selectionByFilter(ctx context.Context, r *Request, page *machineChangePage, sel core.MachineSelection) error {
+	keys, err := s.credentialList(ctx, r)
+	if err != nil {
+		return err
+	}
+	var words []string
+	for _, t := range machineTokens(machineQuery{filter: *sel.Filter}, keys) {
+		words = append(words, t.Text)
+	}
+	if page.Lead = "Everything that matches the filter, also what was not on the page. " + strings.Join(words, ", ") + "."; len(words) == 0 {
+		page.Lead = "All machines of the list, also those that were not on the page."
+	}
+	if page.Owners, err = s.opts.Services.Machines.Count(ctx, r.Principal, *sel.Filter, core.GroupOwner); err != nil {
+		return err
+	}
+	state, err := s.opts.Services.Dashboard.State(ctx, r.Principal)
+	page.Today = err == nil && days(r.Now, state.LastScanAt) == 0
+	return err
+}
+
+// machineWays are the actions of the page with their fields.
+func (s *Server) machineWays(ctx context.Context, r *Request, form *Form, page *machineChangePage, list []core.Machine, sel core.MachineSelection) error {
+	form.Name("own", "owner", "the owner")
+	form.Name("newtag", "tags", "the tag")
+	form.Name("keys", "credential", "the key")
+	form.Name("importance", "importance", "the importance")
+	form.Name("internet", "internet", "whether the internet reaches them")
+	form.Name("why", "reason", "the reason")
+	owner, err := s.ownerInput(ctx, r, form, "own", "A team or a person. Empty means nobody.")
+	if err != nil {
+		return err
+	}
+	tag, err := s.tagInput(ctx, r, form)
+	if err != nil {
+		return err
+	}
+	keys, err := s.keyChoices(ctx, r, form, list, page.N == len(list))
+	if err != nil {
+		return err
+	}
+	way := func(do, head, text string) machineWay {
+		return machineWay{Choice: form.Choice("do", do, head, text, false)}
+	}
+	add := func(x machineWay) { page.Ways = append(page.Ways, x) }
+	add(way("again", "Check them again", "One scan, also outside of the hours of a schedule. Machines that are being scanned now are taken after that"))
+	add(way("access", "Check the access", "One login for each machine. It makes no finding and closes none"))
+	x := way("owner", "Set the owner", "Findings that have an owner of their own keep it")
+	x.Field = &owner
+	add(x)
+	x = way("tag", "Add a tag", "Schedules and exceptions that name the tag then count for these machines too")
+	x.Field = &tag
+	add(x)
+	x = way("key", "Use another SSH key", "Its public half has to be on every one of them first. The old key stays stored")
+	x.ID, x.Error = "keys", form.Error("keys")
+	x.HasKeys, x.Keys, x.Check = true, keys, !form.Refused || form.Is("check", "yes")
+	add(x)
+	x = way("importance", "Set the importance", "It can shorten due dates, when the rule says so. Dates that a person has set stay")
+	x.ID, x.Error = "importance", form.Error("importance")
+	x.Pills = &Pills{Legend: "Importance", Hide: true, Items: importanceChoices(form, "")}
+	add(x)
+	x = way("internet", "Set reachable from the internet", "Provaset does not test this. It is what you know about the network, and rules for due dates can use it")
+	x.ID, x.Error = "internet", form.Error("internet")
+	x.Pills = &Pills{Legend: "Reachable from the internet", Hide: true, Items: internetChoices(form, "")}
+	add(x)
+	add(way("pause", "Pause scans", "Their findings stay open and grow old. These machines count as not checked"))
+	add(way("resume", "Go on with scans", "For machines whose scans are paused. The next scan says what has changed since"))
+	if !page.Named {
+		return nil
+	}
+	preview, err := s.opts.Services.Machines.Preview(ctx, r.Principal, sel)
+	if err != nil {
+		return err
+	}
+	text := "No finding is open on them."
+	if n := preview.OpenFindings; n.N > 0 {
+		text = "Their " + num(n.N) + map[bool]string{true: "+"}[n.More] + " open " + map[bool]string{true: "finding ends", false: "findings end"}[n.N == 1 && !n.More] + " with the reason: machine removed. They are not counted as repaired."
+	}
+	x = way("remove", plural(page.N, "Remove it", "Remove them"), text+" Schedules and new reports leave them out, and their history"+strings.TrimSuffix(s.historyKept(), ".")+". The account and the key stay on the machines: the settings of each have the command that takes them away")
+	reason := removeReason(form)
+	x.Field = &reason
+	add(x)
+	return nil
 }
 
 func removeReason(form *Form) Field {
@@ -294,7 +346,7 @@ func (s *Server) tagInput(ctx context.Context, r *Request, form *Form) (Field, e
 	if err != nil {
 		return Field{}, err
 	}
-	f := Field{ID: "newtag", Label: "Tag", MaxLength: core.MaxTagLength, Autocomplete: "off", Hint: "At most " + itoa(core.MaxTagLength) + " characters."}
+	f := Field{ID: "newtag", Label: "Tag", MaxLength: core.MaxTagLength, Autocomplete: "off", InputClass: "mid2", Hint: "At most " + itoa(core.MaxTagLength) + " characters. A name in front makes a group, such as unit:finance."}
 	for _, t := range tags {
 		f.Suggest = append(f.Suggest, t.Tag)
 	}
@@ -313,7 +365,7 @@ func internetChoices(form *Form, now string) []Choice {
 
 // keyChoices are the stored keys. A key that all of the machines have already
 // is left out.
-func (s *Server) keyChoices(ctx context.Context, r *Request, form *Form, list []core.Machine) ([]KeyChoice, error) {
+func (s *Server) keyChoices(ctx context.Context, r *Request, form *Form, list []core.Machine, whole bool) ([]KeyChoice, error) {
 	keys, err := s.credentialList(ctx, r)
 	if err != nil {
 		return nil, err
@@ -326,6 +378,9 @@ func (s *Server) keyChoices(ctx context.Context, r *Request, form *Form, list []
 			same = ""
 		}
 	}
+	if !whole { // some of the machines are not in the list
+		same = ""
+	}
 	var out []KeyChoice
 	for _, k := range keys {
 		if k.ID != same || same == "" {
@@ -336,69 +391,6 @@ func (s *Server) keyChoices(ctx context.Context, r *Request, form *Form, list []
 		out[0].On = true
 	}
 	return out, nil
-}
-
-// confirmAllMachines shows the page for everything that matches a filter.
-func (s *Server) confirmAllMachines(w http.ResponseWriter, r *Request, status int, form *Form, sel core.MachineSelection) error {
-	ctx, machines := r.Context(), s.opts.Services.Machines
-	owners, err := machines.Count(ctx, r.Principal, *sel.Filter, core.GroupOwner)
-	if err != nil {
-		return err
-	}
-	page := machineChangePage{Form: form, Do: form.Get("do"), Filter: form.Get("query"), List: form.Get("list"), Owners: owners}
-	for _, o := range owners {
-		page.N += o.Machines
-	}
-	page.Back, page.BackTo = machinesBack(form, nil)
-	if page.N == 0 {
-		return s.Done(w, r, page.Back, Flash{Stop: true, Lead: "No machine matches the filter any more."})
-	}
-	page.Title, page.Button = plural(page.N, "What should happen to this machine?", "What should happen to all %s machines?"), "Do this for "+count(page.N, "machine", "machines")
-	page.Lead = "You selected everything that the filter shows, also what is not on this page."
-	if list, err := url.ParseQuery(page.List); err == nil {
-		if q, err := readMachineQuery(list); err == nil {
-			keys, err := s.credentialList(ctx, r)
-			if err != nil {
-				return err
-			}
-			page.Tokens = machineTokens(q, keys)
-		}
-	}
-	state, err := s.opts.Services.Dashboard.State(ctx, r.Principal)
-	if err != nil {
-		return err
-	}
-	page.Today = days(r.Now, state.LastScanAt) == 0
-	form.Name("own", "owner", "the owner")
-	form.Name("newtag", "tags", "the tag")
-	form.Name("newkey", "credential", "the key")
-	owner, err := s.ownerInput(ctx, r, form, "own", "A team or a person. Empty means nobody.")
-	if err != nil {
-		return err
-	}
-	tag, err := s.tagInput(ctx, r, form)
-	if err != nil {
-		return err
-	}
-	keys, err := s.credentialList(ctx, r)
-	if err != nil {
-		return err
-	}
-	page.ByField = map[string]Field{"owner": owner, "tag": tag, "key": form.Field(Field{ID: "newkey", Name: "key", Label: "SSH key", Type: "select", Options: keyOptions(keys)})}
-	page.Choices = map[string]Choice{
-		"again":  form.Choice("do", "again", "Check them again", "Queues one scan. Machines that are being scanned now are taken after that.", true),
-		"access": form.Choice("do", "access", "Check the access", "One login per machine. It makes no finding and closes none.", false),
-		"owner":  form.Choice("do", "owner", "Set the owner", "Findings that have an owner of their own keep it.", false),
-		"tag":    form.Choice("do", "tag", "Add a tag", "Schedules and exceptions that name the tag then count for these machines too.", false),
-		"key":    form.Choice("do", "key", "Use another SSH key", "The public half has to be on every one of them first.", false),
-		"pause":  form.Choice("do", "pause", "Pause scans", "Their findings stay open and grow old. No schedule takes them until somebody goes on.", false),
-		"resume": form.Choice("do", "resume", "Go on with scans", "For machines whose scans are paused.", false),
-	}
-	title := plural(page.N, "1 machine", "All %s machines")
-	if status != http.StatusOK {
-		title = "Error: " + title
-	}
-	return s.Render(w, r, status, "machines-all", title, page)
 }
 
 // machineChange does what the page before has announced.
@@ -417,9 +409,6 @@ func (s *Server) machineChange(w http.ResponseWriter, r *Request) error {
 	}
 	to, _ := machinesBack(form, nil)
 	again := func() error {
-		if sel.Filter != nil && !form.Has("one") {
-			return s.confirmAllMachines(w, r, http.StatusBadRequest, form, sel)
-		}
 		return s.confirmMachines(w, r, http.StatusBadRequest, form, sel)
 	}
 	var change core.MachineBulkChange

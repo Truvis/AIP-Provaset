@@ -244,19 +244,33 @@ func TestChangeAndRemoveMachine(t *testing.T) {
 	at := machineHref(machineOf("web-01"))
 	v.post(at, url.Values{"mname": {""}, "mtags": {strings.Repeat("x", 80)}, "mnote": {"kept"}, "enabled": {"yes"}}).has(t, 400, "Error:", "kept")
 	v.post(at, url.Values{"mname": {"web-one"}, "mtags": {"web, blue"}, "mowner": {"Web"}, "importance": {"high"}, "internet": {"yes"}, "mnote": {`<b onmouseover=alert(1)>`}}).has(t, 200, "web-one")
-	page := v.get(at).has(t, 200, "web-one", "blue", "High", "<b onmouseover=alert(1)>")
-	v.checkPage(page)
+	one := v.get(at).has(t, 200, "web-one", "blue", "High", "<b onmouseover=alert(1)>")
+	v.checkPage(one)
 	v.get("/machines?q=web-one").has(t, 200, "Scans paused") // the box "Scan this machine" was not ticked
 	v.get(at+"/remove").has(t, 200, "Remove web-one?", "machine removed")
 	v.post(at+"/delete", url.Values{"why": {"Gone"}}).has(t, 200, "40 machines")
 	v.get(at).has(t, 404)
 	// Many at once, each with its confirmation.
 	ids := []string{machineOf("web-02"), machineOf("web-04")}
-	v.post("/machines/selection", url.Values{"machine": ids, "do": {"owner"}}).has(t, 200, "2 machines")
+	page := v.post("/machines/selection", url.Values{"machine": ids, "do": {"owner"}}).has(t, 200, "What should happen to 2 machines?", "Selected in the list.", "Set the owner", "Remove them", "Do this for 2 machines")
+	if form := formOn(page, "/machines/change"); form.Get("do") != "owner" || len(form["machine"]) != 2 {
+		t.Errorf("the form has %v", form)
+	}
+	for do, says := range map[string]string{"tag": "Write a tag.", "key": "Choose a key.", "importance": "Choose low, normal or high.", "internet": "Choose one of the three.", "remove": "Say why."} {
+		again := v.post("/machines/change", url.Values{"machine": ids, "do": {do}, "list": {"tag=web"}}).has(t, 400, "1 field needs a look", says)
+		if do == "remove" {
+			again.has(t, 400, "machine removed. They are not counted as repaired")
+		}
+		v.checkPage(again)
+	}
+	v.post("/machines/change", url.Values{"machine": ids, "do": {"owner"}, "own": {"Shops"}, "list": {"tag=web"}}).has(t, 200, "2 machines belong to Shops now.")
+	v.get("/machines/selection?owner=Shops").has(t, 200, "What should happen to 2 machines?", "Owner: Shops.", "To remove many machines, choose them one by one.").hasNot(t, "Remove them")
+	v.post("/machines/change", url.Values{"query": {"owner=Shops"}, "do": {"remove"}, "why": {"x"}}).has(t, 200, "2 machines are removed.")
+	ids = []string{machineOf("web-03")}
 	v.post("/machines/selection", url.Values{"do": {"owner"}}).has(t, 200, "Nothing is selected.")
 	v.post("/machines/selection", url.Values{"machine": {"../x"}, "do": {"owner"}}).has(t, 400)
 	v.as("l.costa")
-	v.get(machineHref(ids[0])).has(t, 200, "web-02").hasNot(t, "Check again", "/edit")
+	v.get(machineHref(ids[0])).has(t, 200, "web-03").hasNot(t, "Check again", "/edit")
 }
 
 // TestChangedHostKey: an operator compares, an admin decides, and nobody else.
