@@ -14,6 +14,7 @@ import (
 	"provaset/internal/document"
 	"provaset/internal/eval"
 	"provaset/internal/model"
+	"provaset/internal/report"
 )
 
 // host scans a target that facts can be collected from.
@@ -45,9 +46,6 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 		return
 	}
 	s.step(tr.Target, StepCheck)
-	if s.opts.OnFacts != nil {
-		s.opts.OnFacts(tr.Target, facts)
-	}
 	results := newResults(s.data.On(facts, s.started), facts)
 	options := s.evalFor(facts)
 	for _, det := range s.dets {
@@ -69,6 +67,10 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 	}
 	results.join(j, tr)
 	beside(tr, containers)
+	tr.ToFix = report.ToFix(tr.Findings, s.setting, s.inUse(ctx, t, facts, tr, results))
+	if s.opts.OnFacts != nil {
+		s.opts.OnFacts(tr.Target, facts)
+	}
 	if s.opts.OnResult != nil {
 		var earlier []Earlier
 		if s.opts.Earlier != nil {

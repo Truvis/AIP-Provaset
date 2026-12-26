@@ -45,8 +45,10 @@ import (
 	"provaset/internal/device"
 	"provaset/internal/document"
 	"provaset/internal/eval"
+	"provaset/internal/inuse"
 	"provaset/internal/model"
 	"provaset/internal/probe"
+	"provaset/internal/report"
 	"provaset/internal/rows"
 )
 
@@ -158,7 +160,7 @@ type Options struct {
 	// longer in the content. Without it a caller could not tell them apart.
 	Earlier func(target string) []Earlier
 	// OnFacts, when set, gets the facts of every target that could be read,
-	// before OnResult. The caller must not change them.
+	// before OnResult. What runs there is among them. The caller must not change them.
 	OnFacts func(target string, facts *model.Facts)
 	// OnStep, when set, is called when a target gets to a step, from its
 	// goroutine. It is for somebody who watches, and nothing depends on it.
@@ -252,6 +254,8 @@ type scanner struct {
 	// started is the time of the run. It decides which releases are past
 	// their support.
 	started time.Time
+	// settings are the detections that name a setting that ends their flaw.
+	settings map[string]bool
 	// skipped holds the detections of the index that could not be loaded, with
 	// the reason.
 	skipped map[string]string
@@ -284,7 +288,7 @@ func newScanner(dets []*model.Detection, opts Options) *scanner {
 		opts.Warn = &lockedWriter{w: opts.Warn}
 	}
 	opts.Open.Warn = opts.Warn
-	return &scanner{opts: opts, dets: dets}
+	return &scanner{opts: opts, dets: dets, settings: settingsOf(dets)}
 }
 
 // Run scans every target with every detection of the set and returns the
@@ -402,6 +406,10 @@ func (s *scanner) target(ctx context.Context, target string) (tr model.TargetRep
 	}
 	if tr.Error != "" && tctx.Err() != nil && ctx.Err() == nil {
 		tr.Error = fmt.Sprintf("not finished within %s: %s", s.opts.TargetTimeout, tr.Error)
+	}
+	if tr.Error == "" && tr.ToFix == nil {
+		inuse.MarkSystems(tr.Findings)
+		tr.ToFix = report.ToFix(tr.Findings, s.setting, nil)
 	}
 	if tr.Error == "" && s.opts.OnResult != nil {
 		for _, r := range found {

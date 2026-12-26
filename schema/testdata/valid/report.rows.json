@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.3",
+  "schema_version": "1.4",
   "scanner_version": "0.2.0",
   "generated_at": "2026-12-24T01:00:00Z",
   "strict": false,
@@ -122,6 +122,240 @@
           "reason": "offline rootfs: no runtime state"
         }
       ],
+      "to_fix": [
+        {
+          "kind": "update",
+          "package": "openssl",
+          "installed": "libssl3",
+          "version": "3.0.11-1~deb12u1",
+          "fixed_version": "3.0.13-1~deb12u1",
+          "severity": "high",
+          "highest": "high",
+          "in_use_now": true,
+          "flaws": 2,
+          "use": {
+            "in_use": 0,
+            "not_known": 2,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "attacked": 1,
+          "attacked_use": {
+            "in_use": 0,
+            "not_known": 1,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "attacked_ids": [
+            "CVE-2099-0001"
+          ],
+          "first": [
+            "CVE-2099-0001",
+            "CVE-2099-0002"
+          ]
+        },
+        {
+          "kind": "update",
+          "package": "linux",
+          "installed": "linux-image-6.1.0-37-amd64",
+          "kernel": true,
+          "version": "6.1.140-1",
+          "fixed_version": "6.1.195-1",
+          "title": "Example of a kernel flaw",
+          "severity": "high",
+          "highest": "high",
+          "in_use_now": true,
+          "flaws": 1,
+          "use": {
+            "in_use": 0,
+            "not_known": 1,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "attacked": 1,
+          "attacked_use": {
+            "in_use": 0,
+            "not_known": 1,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "attacked_ids": [
+            "CVE-2099-0009"
+          ],
+          "first": [
+            "CVE-2099-0009"
+          ],
+          "restart": "machine"
+        },
+        {
+          "kind": "none",
+          "package": "brotli",
+          "installed": "libbrotli1",
+          "version": "1.0.9-2",
+          "title": "Example of a flaw in a library that nodejs also carries",
+          "severity": "critical",
+          "highest": "critical",
+          "in_use_now": true,
+          "flaws": 1,
+          "use": {
+            "in_use": 0,
+            "not_known": 1,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "attacked": 0,
+          "attacked_use": {
+            "in_use": 0,
+            "not_known": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "first": [
+            "CVE-2099-0003"
+          ]
+        },
+        {
+          "kind": "update",
+          "package": "demo",
+          "installed": "demo",
+          "version": "1.0-1",
+          "fixed_version": "2.0-1",
+          "title": "Synthetic CVE-2099-0002",
+          "severity": "high",
+          "highest": "high",
+          "in_use_now": true,
+          "flaws": 1,
+          "use": {
+            "in_use": 0,
+            "not_known": 1,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "attacked": 0,
+          "attacked_use": {
+            "in_use": 0,
+            "not_known": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "first": [
+            "CVE-2099-0002"
+          ]
+        },
+        {
+          "kind": "none",
+          "package": "linux",
+          "installed": "linux-image-6.1.0-37-amd64",
+          "kernel": true,
+          "version": "6.1.140-1",
+          "title": "CVE-2099-0011",
+          "severity": "unknown",
+          "highest": "unknown",
+          "in_use_now": true,
+          "flaws": 1,
+          "use": {
+            "in_use": 0,
+            "not_known": 1,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "attacked": 0,
+          "attacked_use": {
+            "in_use": 0,
+            "not_known": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "first": [
+            "CVE-2099-0011"
+          ]
+        },
+        {
+          "kind": "none",
+          "package": "openssl",
+          "installed": "libssl3",
+          "version": "3.0.11-1~deb12u1",
+          "title": "CVE-2099-0005",
+          "severity": "unknown",
+          "highest": "unknown",
+          "in_use_now": true,
+          "flaws": 1,
+          "use": {
+            "in_use": 0,
+            "not_known": 1,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "attacked": 0,
+          "attacked_use": {
+            "in_use": 0,
+            "not_known": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "first": [
+            "CVE-2099-0005"
+          ]
+        }
+      ],
+      "inventory": {
+        "complete": false,
+        "programs": [],
+        "packages": [
+          {
+            "name": "demo",
+            "version": "1.0-1",
+            "arch": "amd64"
+          },
+          {
+            "name": "libbrotli1",
+            "version": "1.0.9-2",
+            "source": "brotli",
+            "arch": "amd64"
+          },
+          {
+            "name": "libssl3",
+            "version": "3.0.11-1~deb12u1",
+            "source": "openssl",
+            "arch": "amd64"
+          },
+          {
+            "name": "linux-image-6.1.0-37-amd64",
+            "version": "6.1.140-1",
+            "source": "linux-signed-amd64",
+            "arch": "amd64"
+          },
+          {
+            "name": "nodejs",
+            "version": "18.20.4+dfsg-1~deb12u1",
+            "arch": "amd64"
+          }
+        ]
+      },
       "findings": [
         {
           "id": "CVE-2099-0001",
@@ -172,6 +406,10 @@
               "fixed_version": "3.0.11-1~deb12u2"
             }
           ],
+          "in_use": {
+            "state": "not_known",
+            "how": "offline"
+          },
           "evidence": [
             {
               "path": "os.id",
@@ -251,6 +489,10 @@
               "fixed_version": "2.0-1"
             }
           ],
+          "in_use": {
+            "state": "not_known",
+            "how": "offline"
+          },
           "evidence": [
             {
               "path": "os.id",
@@ -324,6 +566,10 @@
               "installed_version": "1.0.9-2"
             }
           ],
+          "in_use": {
+            "state": "not_known",
+            "how": "offline"
+          },
           "evidence": [
             {
               "path": "os.id",
@@ -389,6 +635,10 @@
               "installed_version": "3.0.11-1~deb12u1"
             }
           ],
+          "in_use": {
+            "state": "not_known",
+            "how": "offline"
+          },
           "evidence": [
             {
               "path": "os.id",
@@ -462,6 +712,10 @@
               "fixed_version": "6.1.195-1"
             }
           ],
+          "in_use": {
+            "state": "not_known",
+            "how": "offline"
+          },
           "evidence": [
             {
               "path": "os.id",
@@ -534,6 +788,10 @@
               "installed_version": "6.1.140-1"
             }
           ],
+          "in_use": {
+            "state": "not_known",
+            "how": "offline"
+          },
           "evidence": [
             {
               "path": "os.id",
@@ -584,6 +842,10 @@
           "review": "feed data, batch review by Jane Example",
           "package": "nodejs",
           "installed_version": "18.20.4+dfsg-1~deb12u1",
+          "in_use": {
+            "state": "not_known",
+            "how": "offline"
+          },
           "evidence": [
             {
               "path": "os.id",
@@ -660,6 +922,94 @@
         "collected_at": "2026-12-24T01:00:00Z"
       },
       "unknown": [],
+      "to_fix": [
+        {
+          "kind": "update",
+          "package": "openssl",
+          "installed": "libssl3",
+          "version": "3.0.2-0ubuntu1.10",
+          "fixed_version": "3.0.2-0ubuntu1.15",
+          "severity": "high",
+          "highest": "high",
+          "in_use_now": true,
+          "flaws": 2,
+          "use": {
+            "in_use": 0,
+            "not_known": 2,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "attacked": 1,
+          "attacked_use": {
+            "in_use": 0,
+            "not_known": 1,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "attacked_ids": [
+            "CVE-2099-0001"
+          ],
+          "first": [
+            "CVE-2099-0001",
+            "CVE-2099-0004"
+          ]
+        },
+        {
+          "kind": "subscription",
+          "package": "brotli",
+          "installed": "libbrotli1",
+          "version": "1.0.9-2build6",
+          "fixed_version": "1.0.9-2build6+esm1",
+          "subscription": "Ubuntu Pro",
+          "title": "Example of a flaw in a library that nodejs also carries",
+          "severity": "critical",
+          "highest": "critical",
+          "in_use_now": true,
+          "flaws": 1,
+          "use": {
+            "in_use": 0,
+            "not_known": 1,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "attacked": 0,
+          "attacked_use": {
+            "in_use": 0,
+            "not_known": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "first": [
+            "CVE-2099-0003"
+          ]
+        }
+      ],
+      "inventory": {
+        "complete": false,
+        "programs": [],
+        "packages": [
+          {
+            "name": "libbrotli1",
+            "version": "1.0.9-2build6",
+            "source": "brotli",
+            "arch": "amd64"
+          },
+          {
+            "name": "libssl3",
+            "version": "3.0.2-0ubuntu1.10",
+            "source": "openssl",
+            "arch": "amd64"
+          }
+        ]
+      },
       "findings": [
         {
           "id": "CVE-2099-0001",
@@ -710,6 +1060,10 @@
               "fixed_version": "3.0.2-0ubuntu1.12"
             }
           ],
+          "in_use": {
+            "state": "not_known",
+            "how": "offline"
+          },
           "evidence": [
             {
               "path": "os.id",
@@ -784,6 +1138,10 @@
               "subscription": "Ubuntu Pro"
             }
           ],
+          "in_use": {
+            "state": "not_known",
+            "how": "offline"
+          },
           "evidence": [
             {
               "path": "os.id",
@@ -856,6 +1214,10 @@
               "fixed_version": "3.0.2-0ubuntu1.15"
             }
           ],
+          "in_use": {
+            "state": "not_known",
+            "how": "offline"
+          },
           "evidence": [
             {
               "path": "os.id",
@@ -926,6 +1288,48 @@
         "collected_at": "2026-12-24T01:00:00Z"
       },
       "unknown": [],
+      "to_fix": [
+        {
+          "kind": "release",
+          "title": "This release gets no security fixes for everybody any more",
+          "severity": "high",
+          "highest": "high",
+          "in_use_now": true,
+          "flaws": 1,
+          "use": {
+            "in_use": 0,
+            "not_known": 1,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "attacked": 0,
+          "attacked_use": {
+            "in_use": 0,
+            "not_known": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "first": [
+            "PLATFORM-EOL"
+          ]
+        }
+      ],
+      "inventory": {
+        "complete": false,
+        "programs": [],
+        "packages": [
+          {
+            "name": "libssl3",
+            "version": "1.1.1w-0+deb11u1",
+            "source": "openssl",
+            "arch": "amd64"
+          }
+        ]
+      },
       "findings": [
         {
           "id": "PLATFORM-EOL",

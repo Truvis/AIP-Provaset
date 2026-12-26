@@ -74,6 +74,7 @@ func TestContainersAreARemark(t *testing.T) {
 		// Everything else is the same.
 		tr.Containers, tr.Incomplete, tr.RowData.NotChecked = nil, nil, []model.NotChecked{}
 		tr.FactsSummary.CollectedAt = rowsTime
+		tr.Inventory = nil // says for itself what it could not read of the processes
 		if c.name == "none" {
 			plain, plainResults = tr, results
 			if tr.Counts.Exposed == 0 || len(results) == 0 {

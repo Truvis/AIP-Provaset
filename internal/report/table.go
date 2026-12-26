@@ -46,7 +46,8 @@ type TableOptions struct {
 // WARNING lines when the content is stale, when its signature was not
 // verified, when a target could not be scanned and when a finding comes from
 // a detection that no person has reviewed. Then one block per
-// target, in report order: the facts summary, the facts that could not be
+// target, in report order: the system, the list of things to fix with the most
+// urgent first (tofixtable.go), the facts summary, the facts that could not be
 // collected, the detections that failed there, a table with one row per
 // finding (highest priority first) and a counts line. Under a row, indented
 // lines give the title and, when present, the lowering note, the missing
@@ -260,7 +261,14 @@ func (t *table) target(tr *model.TargetReport, widths []int) {
 		if s.Parts > 0 {
 			system += fmt.Sprintf(", programs and libraries outside of packages: %d", s.Parts)
 		}
+		if v := tr.Inventory; v != nil && v.Kernel != nil {
+			system += ", kernel " + clean(v.Kernel.Release, 128)
+			if v.Kernel.OfHost {
+				system += " (that of the machine around this container)"
+			}
+		}
 		t.line("  system: %s", system)
+		t.toFixFirst(tr)
 		facts := "none"
 		if len(s.Facts) > 0 {
 			facts = clean(strings.Join(s.Facts, " "), tableTextMax)
@@ -336,16 +344,34 @@ func (t *table) target(tr *model.TargetReport, widths []int) {
 		if len(listed) == 0 {
 			t.blank()
 		}
-		t.updates(Updates(tr.Findings))
+		if !hasToFix(tr) {
+			t.updates(Updates(tr.Findings))
+		}
 		t.places(tr.Findings)
 		t.patches(tr.Findings)
 		t.undetermined(tr.Findings)
 		if !t.opts.All {
-			t.line("  The table shows one line per update. Use --all, or the JSON report, for every CVE.")
+			t.line("  There is one line for each thing to fix. Use --all, or the JSON report, for every CVE.")
 		}
 	}
+	t.inventory(tr)
 	if tr.Error == "" || tr.Counts.Total() > 0 {
 		t.line("  counts: %s", counts(tr.Counts))
+	}
+}
+
+// hasToFix reports whether a report has the list of things to fix. One of an older engine
+// has none, and its findings are grouped here.
+func hasToFix(tr *model.TargetReport) bool { return len(tr.ToFix) > 0 }
+
+// toFixFirst writes the list right below the system, and says at once when it is not all.
+func (t *table) toFixFirst(tr *model.TargetReport) {
+	if !hasToFix(tr) {
+		return
+	}
+	t.toFix(tr)
+	if len(tr.Incomplete) > 0 {
+		t.line("  The checks do not cover everything here. The reasons stand below, behind INCOMPLETE.")
 	}
 }
 

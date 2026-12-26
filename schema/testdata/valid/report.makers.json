@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.3",
+  "schema_version": "1.4",
   "scanner_version": "0.2.0",
   "generated_at": "2026-12-26T01:00:00Z",
   "strict": false,
@@ -131,6 +131,68 @@
         "collected_at": "2026-12-26T01:00:00Z"
       },
       "unknown": [],
+      "to_fix": [
+        {
+          "kind": "release",
+          "title": "This device gets no security fixes any more",
+          "severity": "high",
+          "highest": "high",
+          "in_use_now": true,
+          "flaws": 1,
+          "use": {
+            "in_use": 0,
+            "not_known": 1,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "attacked": 0,
+          "attacked_use": {
+            "in_use": 0,
+            "not_known": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "first": [
+            "MODEL-EOL"
+          ]
+        },
+        {
+          "kind": "update",
+          "package": "ivanti-epmm",
+          "installed": "ivanti-epmm",
+          "version": "12.5.0.1",
+          "fixed_version": "12.5.0.9",
+          "severity": "unknown",
+          "highest": "unknown",
+          "in_use_now": true,
+          "flaws": 2,
+          "use": {
+            "in_use": 2,
+            "not_known": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "attacked": 0,
+          "attacked_use": {
+            "in_use": 0,
+            "not_known": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "first": [
+            "CVE-2099-0201",
+            "CVE-2099-0202"
+          ]
+        }
+      ],
       "findings": [
         {
           "id": "CVE-2099-0201",
@@ -159,6 +221,11 @@
               "fixed_version": "12.5.0.9"
             }
           ],
+          "in_use": {
+            "state": "in_use",
+            "how": "runs",
+            "part": "ivanti-epmm"
+          },
           "evidence": [
             {
               "path": "os.id",
@@ -216,6 +283,11 @@
               "fixed_version": "12.5.0.9"
             }
           ],
+          "in_use": {
+            "state": "in_use",
+            "how": "runs",
+            "part": "ivanti-epmm"
+          },
           "unless": [
             {
               "patch": "RPM 2026-01",
@@ -411,6 +483,40 @@
           "reason": "the machine does not have this value"
         }
       ],
+      "to_fix": [
+        {
+          "kind": "update",
+          "package": "windows",
+          "installed": "windows",
+          "version": "10.0.26100.32313",
+          "fixed_version": "10.0.26100.33822",
+          "title": "CVE-2099-0101",
+          "severity": "unknown",
+          "highest": "unknown",
+          "in_use_now": true,
+          "flaws": 1,
+          "use": {
+            "in_use": 1,
+            "not_known": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "attacked": 0,
+          "attacked_use": {
+            "in_use": 0,
+            "not_known": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "first": [
+            "CVE-2099-0101"
+          ]
+        }
+      ],
       "findings": [
         {
           "id": "CVE-2099-0101",
@@ -439,6 +545,11 @@
               "fixed_version": "10.0.26100.33822"
             }
           ],
+          "in_use": {
+            "state": "in_use",
+            "how": "runs",
+            "part": "windows"
+          },
           "evidence": [
             {
               "path": "os.version_id",
@@ -528,6 +639,117 @@
         "collected_at": "2026-12-26T01:00:00Z"
       },
       "unknown": [],
+      "to_fix": [
+        {
+          "kind": "update",
+          "package": "demo",
+          "installed": "demo",
+          "version": "1.0-1",
+          "fixed_version": "2.0-1",
+          "title": "Synthetic CVE-2099-0002",
+          "severity": "high",
+          "highest": "high",
+          "in_use_now": true,
+          "flaws": 1,
+          "use": {
+            "in_use": 0,
+            "not_known": 1,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "attacked": 0,
+          "attacked_use": {
+            "in_use": 0,
+            "not_known": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "first": [
+            "CVE-2099-0002"
+          ]
+        },
+        {
+          "kind": "release",
+          "title": "Example Player has had no security fixes since 2020-12-31",
+          "severity": "high",
+          "highest": "high",
+          "in_use_now": true,
+          "flaws": 1,
+          "use": {
+            "in_use": 0,
+            "not_known": 1,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "attacked": 0,
+          "attacked_use": {
+            "in_use": 0,
+            "not_known": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "first": [
+            "PROGRAM-EOL-example-player"
+          ]
+        },
+        {
+          "kind": "update",
+          "package": "example-browser",
+          "installed": "example-browser",
+          "place": "/home/demo/browser",
+          "version": "131.0.1",
+          "fixed_version": "131.0.2",
+          "title": "CVE-2099-0501",
+          "severity": "unknown",
+          "highest": "unknown",
+          "in_use_now": true,
+          "flaws": 1,
+          "use": {
+            "in_use": 0,
+            "not_known": 1,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "attacked": 0,
+          "attacked_use": {
+            "in_use": 0,
+            "not_known": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "first": [
+            "CVE-2099-0501"
+          ]
+        }
+      ],
+      "inventory": {
+        "complete": false,
+        "programs": [],
+        "packages": [
+          {
+            "name": "demo",
+            "version": "1.0-1",
+            "arch": "amd64"
+          }
+        ],
+        "not_known": [
+          "nothing is told about the processes",
+          "the programs that every account can start with the rights of another one could not be listed: the command is not installed on the target",
+          "the open ports cannot be read"
+        ]
+      },
       "findings": [
         {
           "id": "CVE-2099-0002",
@@ -571,6 +793,10 @@
               "fixed_version": "2.0-1"
             }
           ],
+          "in_use": {
+            "state": "not_known",
+            "how": "not_told"
+          },
           "evidence": [
             {
               "path": "os.id",
@@ -633,6 +859,10 @@
               "place": "/opt/browser"
             }
           ],
+          "in_use": {
+            "state": "not_known",
+            "how": "not_told"
+          },
           "evidence": [
             {
               "path": "parts.program.example-browser.version",

@@ -7,7 +7,7 @@
   "additionalProperties": false,
   "required": ["schema_version", "scanner_version", "generated_at", "strict", "content", "targets", "summary"],
   "properties": {
-    "schema_version": {"description": "1.1 added kind, review, exploited and affected to findings, bundles to content, and row_data, containers and incomplete to targets. 1.2 is the one with links to threat reports. 1.3 added unless to findings, place to affected packages, and device and parts to the summary of the facts. A report of a lower version has none of what a higher one added.", "enum": ["1.0", "1.1", "1.2", "1.3"]},
+    "schema_version": {"description": "1.1 added kind, review, exploited and affected to findings, bundles to content, and row_data, containers and incomplete to targets. 1.2 is the one with links to threat reports. 1.3 added unless to findings, place to affected packages, and device and parts to the summary of the facts. 1.4 added in_use to findings, and to_fix and inventory to targets. A report of a lower version has none of what a higher one added.", "enum": ["1.0", "1.1", "1.2", "1.3", "1.4"]},
     "scanner_version": {"type": "string", "minLength": 1, "maxLength": 64},
     "generated_at": {"$ref": "facts.schema.json#/$defs/timestamp"},
     "strict": {"description": "True when --strict was given or when stale content forced it.", "type": "boolean"},
@@ -41,6 +41,10 @@
           "findings": {"items": {"properties": {"unless": false, "affected": {"items": {"properties": {"place": false, "newer_branch": false}}}}}}
         }}}}
       }
+    },
+    {
+      "if": {"required": ["schema_version"], "properties": {"schema_version": {"enum": ["1.0", "1.1", "1.2", "1.3"]}}},
+      "then": {"properties": {"targets": {"items": {"properties": {"to_fix": false, "inventory": false, "findings": {"items": {"properties": {"in_use": false}}}}}}}}
     }
   ],
   "$defs": {
@@ -81,7 +85,7 @@
       "required": ["path", "kind", "status", "feed", "feed_time", "url", "licence", "records"],
       "properties": {
         "path": {"type": "string", "minLength": 1, "maxLength": 256},
-        "kind": {"enum": ["rows", "meta", "signals", "intel", "attacks"]},
+        "kind": {"enum": ["rows", "meta", "signals", "intel", "attacks", "kernel"]},
         "status": {"enum": ["current", "last_good", "missing"]},
         "reason": {"type": "string", "maxLength": 2000},
         "distro": {"$ref": "index.schema.json#/$defs/distro"},
@@ -196,6 +200,17 @@
           "type": "array",
           "items": {"$ref": "#/$defs/affected_package"}
         },
+        "in_use": {
+          "description": "What the machine does with the thing that the flaw is in (SPEC section 5.4). It changes no verdict and no count. Absent when nobody looked, which counts like in_use.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["state", "how"],
+          "properties": {
+            "state": {"$ref": "#/$defs/use_state"},
+            "how": {"$ref": "facts.schema.json#/$defs/use_how"},
+            "part": {"description": "The part of the kernel, or the program that uses the package.", "type": "string", "maxLength": 200}
+          }
+        },
         "unless": {
           "description": "Repairs that leave the version as it was, when nobody could look whether one is in place.",
           "type": "array",
@@ -241,6 +256,79 @@
         "installed_is_higher": {"description": "The installed version sorts above fixed_version and does not have the fix all the same: the fixed version is for subscribers, and the installed one came out for everybody.", "type": "boolean"},
         "place": {"description": "Where a program or a library lies that no package manager installed.", "type": "string", "minLength": 1, "maxLength": 1024},
         "newer_branch": {"description": "True when nobody names a repaired version for the branch of the installed one: fixed_version is then the first one of a newer branch.", "type": "boolean"}
+      }
+    },
+    "use_state": {"enum": ["in_use", "not_known", "on_disk", "blocked", "not_installed", "not_built"]},
+    "use_counts": {
+      "description": "How many flaws are in each state.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["in_use", "not_known", "on_disk", "blocked", "not_installed", "not_built"],
+      "properties": {
+        "in_use": {"$ref": "#/$defs/count"}, "not_known": {"$ref": "#/$defs/count"}, "on_disk": {"$ref": "#/$defs/count"},
+        "blocked": {"$ref": "#/$defs/count"}, "not_installed": {"$ref": "#/$defs/count"}, "not_built": {"$ref": "#/$defs/count"}
+      }
+    },
+    "to_fix": {
+      "description": "One thing to fix: an update, a package without one, or a setting (SPEC section 5.5).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "severity", "highest", "in_use_now", "flaws", "use", "attacked", "attacked_use", "first"],
+      "properties": {
+        "kind": {"enum": ["update", "restart", "setting", "subscription", "newer_branch", "release", "none", "other"]},
+        "possible": {"type": "boolean"},
+        "package": {"description": "The source package, the program or the system.", "type": "string", "maxLength": 256},
+        "module": {"type": "string", "maxLength": 129},
+        "installed": {"description": "The installed package that stands for it.", "type": "string", "maxLength": 256},
+        "place": {"type": "string", "maxLength": 4096},
+        "kernel": {"description": "Its flaws are looked up in the parts of the kernel, and an update counts after a restart of the machine.", "type": "boolean"},
+        "version": {"type": "string", "maxLength": 256},
+        "fixed_version": {"description": "The lowest version that ends every flaw of the entry.", "type": "string", "maxLength": 256},
+        "fixed_versions": {"description": "In its place, versions that cannot be compared.", "type": "array", "minItems": 2, "items": {"type": "string", "maxLength": 256}},
+        "subscription": {"type": "string", "maxLength": 64},
+        "installed_is_higher": {"description": "The installed build has a higher number than the one with the fix, and not the fix.", "type": "boolean"},
+        "title": {"type": "string", "maxLength": 200},
+        "severity": {"description": "The highest severity of the flaws that count: in use, not known, or attacked and on the disk. Without one of these, that of the rest.", "$ref": "detection.schema.json#/$defs/level"},
+        "highest": {"description": "The highest severity of all flaws of the entry.", "$ref": "detection.schema.json#/$defs/level"},
+        "in_use_now": {"type": "boolean"},
+        "flaws": {"$ref": "#/$defs/count"},
+        "use": {"$ref": "#/$defs/use_counts"},
+        "attacked": {"$ref": "#/$defs/count"},
+        "attacked_use": {"$ref": "#/$defs/use_counts"},
+        "attacked_ids": {"type": "array", "maxItems": 20, "items": {"$ref": "detection.schema.json#/$defs/id"}},
+        "first": {"type": "array", "maxItems": 5, "items": {"$ref": "detection.schema.json#/$defs/id"}},
+        "programs": {"type": "array", "maxItems": 12, "items": {"$ref": "facts.schema.json#/$defs/text"}},
+        "reach": {"$ref": "facts.schema.json#/$defs/reach"},
+        "restart": {"enum": ["machine", "programs"]}
+      }
+    },
+    "inventory": {
+      "description": "What the machine has and runs.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["complete", "programs", "packages"],
+      "properties": {
+        "complete": {"type": "boolean"},
+        "programs": {"type": "array", "maxItems": 500, "items": {"$ref": "facts.schema.json#/$defs/running_program"}},
+        "ports": {"type": "array", "items": {"$ref": "facts.schema.json#/$defs/open_port"}},
+        "kernel": {"$ref": "facts.schema.json#/$defs/kernel_parts"},
+        "packages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "version"],
+            "properties": {
+              "name": {"type": "string", "minLength": 1, "maxLength": 256},
+              "version": {"type": "string", "maxLength": 256},
+              "source": {"type": "string", "maxLength": 256},
+              "arch": {"type": "string", "maxLength": 64},
+              "maker": {"description": "Who built it, as the package itself says.", "type": "string", "maxLength": 256},
+              "in_use": {"enum": ["runs", "on_demand", "starts", "any_account"]}
+            }
+          }
+        },
+        "not_known": {"$ref": "facts.schema.json#/$defs/sentences"}
       }
     },
     "row_data": {
@@ -304,6 +392,8 @@
         "error": {"description": "Set when the target could not be scanned at all.", "type": "string", "maxLength": 2000},
         "facts_summary": {"$ref": "#/$defs/facts_summary"},
         "unknown": {"type": "array", "items": {"$ref": "facts.schema.json#/$defs/unknown_item"}},
+        "to_fix": {"description": "What there is to do, the most urgent first.", "type": "array", "items": {"$ref": "#/$defs/to_fix"}},
+        "inventory": {"$ref": "#/$defs/inventory"},
         "findings": {"type": "array", "items": {"$ref": "#/$defs/finding"}},
         "counts": {"description": "Every evaluated detection, every CVE that version rows decided, and the finding about the release. One CVE counts once.", "$ref": "#/$defs/counts"},
         "row_data": {"$ref": "#/$defs/row_data"},

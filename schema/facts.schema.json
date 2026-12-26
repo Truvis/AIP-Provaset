@@ -118,6 +118,8 @@
       "properties": {"enabled": {"type": "boolean"}, "ca2011_revoked": {"type": "boolean"}}
     },
     "advisories": {"$ref": "#/$defs/advisories"},
+    "running": {"$ref": "#/$defs/running"},
+    "kernel_parts": {"$ref": "#/$defs/kernel_parts"},
     "device": {"$ref": "#/$defs/device"},
     "parts": {
       "description": "Programs and libraries that no package manager of the system installed, or that lie inside of an application. A program that nobody could look for is in unknown and is not missing here without a word.",
@@ -458,6 +460,86 @@
         },
         "missing": {"description": "Repositories that are switched on and of which the target has no copy.", "type": "array", "maxItems": 256, "items": {"type": "string", "minLength": 1, "maxLength": 128}},
         "pinned": {"description": "The release that the repositories are held at. Fixes of later releases are not in the list.", "type": "string", "maxLength": 64}
+      }
+    },
+    "open_port": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proto", "address", "port"],
+      "properties": {
+        "proto": {"enum": ["tcp", "udp"]},
+        "address": {"type": "string", "minLength": 1, "maxLength": 128},
+        "port": {"type": "integer", "minimum": 0, "maximum": 65535}
+      }
+    },
+    "use_how": {"description": "How somebody knows whether a thing is in use: internal/model/inuse.go.", "enum": ["loaded", "built_in", "runs", "starts", "on_demand", "any_account", "not_loaded", "not_running", "blocked", "loading_off", "no_package", "no_setting", "no_kernel_file", "not_told", "no_data", "no_list", "other_build", "read", "at_start", "offline"]},
+    "reach": {"description": "From where a program can be reached. No firewall is looked at.", "enum": ["all_addresses", "some_addresses", "not_known", "this_machine", "no_port"]},
+    "sentences": {"type": "array", "maxItems": 100, "items": {"type": "string", "minLength": 1, "maxLength": 500}},
+    "running_program": {
+      "description": "One program with all of its processes. No command line and no argument.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "processes"],
+      "properties": {
+        "name": {"$ref": "#/$defs/text"},
+        "with": {"description": "The interpreter that runs it.", "$ref": "#/$defs/text"},
+        "package": {"type": "string", "maxLength": 256},
+        "version": {"type": "string", "maxLength": 256},
+        "place": {"description": "The file, when no package brought it. The directory of a person is ~.", "type": "string", "maxLength": 300},
+        "account": {"type": "string", "maxLength": 64},
+        "processes": {"description": "0 is one that waits to be started.", "type": "integer", "minimum": 0},
+        "since": {"$ref": "#/$defs/timestamp"},
+        "unit": {"type": "string", "maxLength": 200},
+        "starts": {"enum": ["starts", "on_demand"]},
+        "ports": {"type": "array", "items": {"$ref": "#/$defs/open_port"}},
+        "old": {"description": "It runs from a file, or with a library, of before an update.", "type": "boolean"}
+      }
+    },
+    "running": {
+      "description": "What runs at the moment of the scan. No detection can ask for it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["complete", "programs", "packages"],
+      "properties": {
+        "complete": {"description": "The account could look into every program that runs. Without it a package that is not in the list can be in use.", "type": "boolean"},
+        "programs": {"type": "array", "maxItems": 500, "items": {"$ref": "#/$defs/running_program"}},
+        "ports": {"description": "Open ports of which nobody knows the program.", "type": "array", "maxItems": 500, "items": {"$ref": "#/$defs/open_port"}},
+        "packages": {
+          "description": "The installed packages that something uses.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["package", "how"],
+            "properties": {
+              "package": {"type": "string", "minLength": 1, "maxLength": 256},
+              "how": {"enum": ["runs", "on_demand", "starts", "any_account"]},
+              "programs": {"type": "array", "maxItems": 12, "items": {"$ref": "#/$defs/text"}},
+              "reach": {"$ref": "#/$defs/reach"},
+              "old": {"type": "boolean"}
+            }
+          }
+        },
+        "interpreters": {"type": "array", "items": {"enum": ["python", "perl", "ruby", "php", "node", "java"]}},
+        "not_known": {"$ref": "#/$defs/sentences"}
+      }
+    },
+    "kernel_parts": {
+      "description": "What the kernel that runs is made of. The full lists stay in the scan.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["release"],
+      "properties": {
+        "release": {"type": "string", "minLength": 1, "maxLength": 200},
+        "of_host": {"description": "True in a container: it is the kernel of the machine around it.", "type": "boolean"},
+        "loaded": {"type": "array", "maxItems": 2000, "items": {"type": "string", "minLength": 1, "maxLength": 100}},
+        "built_in": {"type": "integer", "minimum": 0},
+        "on_disk": {"type": "integer", "minimum": 0},
+        "blocked": {"type": "integer", "minimum": 0},
+        "loading_off": {"type": "boolean"},
+        "tree": {"description": "The build rules that the parts were looked up in.", "type": "string", "maxLength": 20},
+        "proven": {"description": "The rules named the parts of a real build of this distribution, and the settings of exactly this build were read.", "type": "boolean"},
+        "not_known": {"$ref": "#/$defs/sentences"}
       }
     },
     "unknown_item": {

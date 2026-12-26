@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -21,11 +22,14 @@ FORMAT = "1.0"
 FEED = "kernel-cna"
 URL = "https://www.cve.org/CVERecord?id={id}"
 LICENCE = "CVE Terms of Use"
+_PART = re.compile(r"[A-Za-z0-9_.+@,-]{1,100}")  # as in schema/bundle.schema.json
 
 
 def _rule(rule: Rule) -> dict[str, Any]:
     out: dict[str, Any] = {}
     if rule.module:
+        if not _PART.fullmatch(rule.module):
+            raise FeedError(f"the build rules have a part with the name {rule.module[:80]!r}")
         out["part"] = rule.module
     needs, piece = sorted(rule.needs - {UNSURE}), sorted(rule.piece - {UNSURE})
     if needs:
