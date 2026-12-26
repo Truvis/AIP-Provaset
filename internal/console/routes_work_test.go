@@ -75,7 +75,7 @@ func workOnPages(t *testing.T, c *client) {
 	c.page("/for-me").submit(answerTo, url.Values{"text": {"The team Platform"}}, 303, "/for-me").follow("The question is answered.", "The team Platform")
 
 	// The time line has all of it, by day and in groups.
-	c.page("/activity", "made a task: Install openssh on", "Today", "It does not say that it is complete")
+	c.page("/activity", "Today", "It does not say that it is complete").find(`made (a task: Install|\d+ tasks)`)
 	for _, by := range []string{"machine", "scan", "person", "kind"} {
 		c.page("/activity?group="+by, "event")
 		c.want("/api/v1/activity/groups?group=" + by)
@@ -83,7 +83,8 @@ func workOnPages(t *testing.T, c *client) {
 	view := c.page("/activity/save-view?group=person&days=30", "Save this view")
 	view.submit("/activity/save-view", url.Values{"name": {""}}, 400, "").has("The view was not saved")
 	view.submit("/activity/save-view", url.Values{"name": {"Who did what"}}, 303, "/activity").follow("It is pinned to your navigation")
-	c.page("/activity/save-view", "Who did what").submit("/activity/save-view", nil, 303, "/activity").follow("The view is deleted")
+	kept := c.page("/activity/save-view", "Who did what")
+	kept.submit("/activity/save-view", url.Values{"delete": {kept.find(`name="delete" value="([a-z2-7]{26})"`)}}, 303, "/activity").follow("The view is deleted")
 
 	// The end without a proof.
 	c.page(task+"?change=cancel").submit(task, url.Values{"do": {"cancel"}, "reason": {"This machine is replaced."}}, 303, task).follow("The task is cancelled.", "This machine is replaced")

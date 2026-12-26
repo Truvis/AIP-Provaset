@@ -110,7 +110,7 @@ func (s *Server) reportLibrary(w http.ResponseWriter, r *Request) error {
 		page.Templates = append(page.Templates, row)
 	}
 	for _, b := range brands {
-		row := brandRow{Brand: b, Colour: swatch(cmp.Or(b.Accent, "#12191b"))}
+		row := brandRow{Brand: b, Colour: swatch(cmp.Or(b.Accent, "#101b21"))}
 		if n := uses[b.ID]; n > 0 {
 			row.Used = count(n, "template", "templates")
 		}

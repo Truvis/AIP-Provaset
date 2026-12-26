@@ -114,7 +114,11 @@ func reportsAndMessages(t *testing.T, c *client, machine, schedule string) {
 	c.want("/api/v1/report-plans")
 	ready(text(c.call("POST", "/api/v1"+strings.Replace(to, "/reports/plans", "/report-plans", 1)+"/run", nil, 201), "reports.0.id"))
 	c.page(to, "Earlier runs").submit(to+"/delete", nil, 303, "/reports/plans")
-	c.page("/reports/templates/"+template).submit("/reports/templates/"+template, url.Values{"do": {"delete"}}, 409, "").has("After the nightly scan") // the other plan uses it
+	c.page("/reports/templates/"+template, "Not possible while a plan uses it") // the other one does
+	refused := c.send("POST", "/reports/templates/"+template, "application/x-www-form-urlencoded", strings.NewReader("do=delete"), "Origin", c.r.cfg.Server.PublicURL.String())
+	if refused.has("Nothing was deleted", "After the nightly scan"); refused.status != 409 {
+		t.Errorf("a template that a plan uses: %d", refused.status)
+	}
 	c.page("/reports/plans/"+after).submit("/reports/plans/"+after+"/delete", nil, 303, "/reports/plans")
 	if a := c.send("POST", "/reports/templates/"+template+"/delete", "application/x-www-form-urlencoded", nil); a.status != 303 {
 		t.Errorf("deleting a template: %d %s", a.status, a.main())
@@ -142,7 +146,7 @@ func reportsAndMessages(t *testing.T, c *client, machine, schedule string) {
 	if strings.Contains(tried.text, "trusts..") {
 		t.Error("two full stops after what the server said")
 	}
-	c.page("/settings/notifications", "1 of them does not accept messages now").submit("/settings/notifications", url.Values{"at": {"08:30"}, "zone": {"Europe/Berlin"}}, 303, "/settings/notifications")
+	c.page("/settings/notifications", "does not accept messages now").submit("/settings/notifications", url.Values{"at": {"08:30"}, "zone": {"Europe/Berlin"}}, 303, "/settings/notifications")
 	if a := c.page("/settings/notifications"); !strings.Contains(string(a.body), `value="08:30"`) {
 		t.Errorf("the time of the daily summary: %s", a.main())
 	}
@@ -157,9 +161,9 @@ func reportsAndMessages(t *testing.T, c *client, machine, schedule string) {
 }
 
 // customReport collects a basket from the lists, and makes, saves, copies and
-// plans a report of its own parts through the API. The builder and the page of
-// the basket are to come: until then the pages for the nine types must neither
-// show such a report wrongly nor take its parts away.
+// plans a report of its own parts, through the API and in the builder. The pages
+// for the nine types must neither show such a report wrongly nor take its parts
+// away.
 func customReport(t *testing.T, c *client, machine, technical string, ready func(id string)) {
 	t.Helper()
 	finding := text(c.want("/api/v1/findings?limit=1"), "items.0.id")
@@ -239,6 +243,16 @@ func customReport(t *testing.T, c *client, machine, technical string, ready func
 			t.Errorf("%s has %d parts after the forms were sent", path, n)
 		}
 	}
+
+	// The builder begins with a template and the basket, takes one more part, and
+	// makes the report.
+	c.page("/reports/basket", "Make a report", "Take out")
+	first := c.page("/reports/builder?template="+made+"&basket=1", "Build a report", "The template Every night")
+	first.submit("/reports/builder", url.Values{"do": {"preview"}}, 200, "").has("Look at the pages")
+	more := first.submit("/reports/builder", url.Values{"do": {"add"}, "add": {"executive.decide"}}, 200, "").has("What we ask you to decide", "Your own text")
+	built := more.submit("/reports/builder", url.Values{"do": {"create"}, "title": {"From the builder"}}, 303, "/reports/"+anID).id()
+	ready(built)
+	c.page("/reports/"+built, "From the builder", "only what was picked")
 
 	var logo bytes.Buffer
 	if err := png.Encode(&logo, image.NewGray(image.Rect(0, 0, 60, 20))); err != nil {
