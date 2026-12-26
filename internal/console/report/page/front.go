@@ -321,5 +321,9 @@ func (b *builder) ask(x frozen.Ask) AskItem {
 		}
 		return AskItem{"Ask " + who + " for a date.", upperFirst(strings.Join(parts, ", and ")) + "."}
 	}
-	return AskItem{"Give " + who + " the time to repair the access.", fmt.Sprintf("%s of their %s %s not checked, so nobody can say what is open there.", num(x.Machines), count(x.Of, "machine"), is(x.Machines, "was", "were"))}
+	which := fmt.Sprintf("%s of their %s %s", num(x.Machines), count(x.Of, "machine"), is(x.Machines, "was", "were"))
+	if x.Of == 1 {
+		which = "Their only machine was"
+	}
+	return AskItem{"Give " + who + " the time to repair the access.", which + " not checked, so nobody can say what is open there."}
 }

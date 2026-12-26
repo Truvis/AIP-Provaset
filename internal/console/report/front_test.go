@@ -154,6 +154,15 @@ func TestDecisionsFollowTheRules(t *testing.T) {
 		t.Errorf("%+v", asks)
 	}
 
+	few := *doc
+	few.Asks = []frozen.Ask{{Kind: frozen.AskAccess, Owner: "Office", Machines: 1, Of: 1}, {Kind: frozen.AskAccess, Owner: "Data", Machines: 1, Of: 4}, {Kind: frozen.AskAccess, Owner: "Web", Machines: 2, Of: 2}}
+	asks = buildItem(t, &few, decide).Sections[1].Blocks[0].(page.Asks)
+	for i, want := range []string{"Their only machine was not checked", "1 of their 4 machines was not checked", "2 of their 2 machines were not checked"} {
+		if !strings.HasPrefix(asks.Items[i].Why, want+", so nobody can say what is open there.") {
+			t.Errorf("%q, want %q", asks.Items[i].Why, want)
+		}
+	}
+
 	decide.Text = "Buy <two> servers.\n\nHire somebody."
 	asks = buildItem(t, doc, decide).Sections[1].Blocks[0].(page.Asks)
 	if len(asks.Items) != 2 || asks.Items[0].Why != "Buy <two> servers." || !strings.Contains(asks.Foot, "Written by the sender") || strings.Contains(asks.Foot, "Nobody has changed") {
