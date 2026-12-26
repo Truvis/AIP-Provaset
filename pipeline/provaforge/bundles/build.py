@@ -26,7 +26,7 @@ from typing import Any, Callable
 from .. import config, platforms, schemas, versions
 from ..feeds import alpine, debian, redhat_vex, suse_oval, updateinfo
 from ..util import PipelineError, info, loud_warning, parse_json, parse_rfc3339, pretty_json, rfc3339, sha256_hex, utc_now, warn
-from . import files, meta, readers, rebuilds, report, suse, suse_osv
+from . import amazon, files, meta, readers, rebuilds, report, suse, suse_osv
 from .download import Downloads, Stored
 from .model import NOT_AFFECTED, UNFIXED, FeedData, FeedError, Notes, ReleaseRows
 
@@ -38,10 +38,10 @@ MANIFEST_FORMAT = 1
 CLOCK_SKEW = timedelta(hours=1)
 
 DEBIAN, UBUNTU, REDHAT, ALPINE, KEV = "debian", "ubuntu", "redhat", "alpine", "kev"
-ALMALINUX, ROCKY, AZURELINUX, SUSE = "almalinux", "rocky", "azurelinux", "suse"
-FEEDS = (DEBIAN, UBUNTU, REDHAT, ALPINE, ALMALINUX, ROCKY, AZURELINUX, SUSE, KEV)
+ALMALINUX, ROCKY, AZURELINUX, SUSE, AMAZON = "almalinux", "rocky", "azurelinux", "suse", "amazon"
+FEEDS = (DEBIAN, UBUNTU, REDHAT, ALPINE, ALMALINUX, ROCKY, AZURELINUX, SUSE, AMAZON, KEV)
 # The distributions of a feed that has another name than its only one.
-DISTROS = {AZURELINUX: ("mariner", "azurelinux"), SUSE: ("sles", "sles_sap", "sled", "sl-micro", "sle-micro", "opensuse-leap", "opensuse-tumbleweed")}
+DISTROS = {AZURELINUX: ("mariner", "azurelinux"), SUSE: ("sles", "sles_sap", "sled", "sl-micro", "sle-micro", "opensuse-leap", "opensuse-tumbleweed"), AMAZON: (amazon.AMAZON,)}
 
 # What the header of a file says, per feed. "{id}" stands for the CVE id.
 HEADERS: dict[str, dict[str, str]] = {
@@ -53,6 +53,7 @@ HEADERS: dict[str, dict[str, str]] = {
     ROCKY: {"feed": updateinfo.SOURCE_NAME, "url": "https://apollo.build.resf.org/api/v3/advisories/?cve={id}", "licence": updateinfo.LICENCE, "ecosystem": versions.RPM},
     AZURELINUX: {"feed": "azurelinux-osv", "url": "https://osv.dev/list?ecosystem=Azure%20Linux&q={id}", "licence": "MIT, attribution: Microsoft Corporation", "ecosystem": versions.RPM},
     SUSE: {"feed": suse_oval.SOURCE_NAME, "url": "https://www.suse.com/security/cve/{id}/", "licence": f"{suse_oval.LICENCE}. From https://www.suse.com/support/security/oval/, completed with SUSE's records at https://osv.dev", "ecosystem": versions.RPM},
+    AMAZON: {"feed": amazon.SOURCE_NAME, "url": "https://explore.alas.aws.amazon.com/{id}.html", "licence": amazon.LICENCE, "ecosystem": versions.RPM},
     KEV: {"feed": "cisa-kev", "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog", "licence": "CC0-1.0"},
 }
 # What stands in for a feed that cannot be read when there are no older rows of it. These name only flaws with an
@@ -60,7 +61,7 @@ HEADERS: dict[str, dict[str, str]] = {
 SECOND = {SUSE: {**HEADERS[SUSE], "feed": suse_osv.SOURCE_NAME, "licence": suse_osv.LICENCE}}
 # The name of a feed in the file of a release about which it names no open flaw at all, only updates.
 UPDATES_ONLY = {suse_oval.SOURCE_NAME: suse_oval.UPDATES_ONLY_NAME}
-FIXES_ONLY = {*UPDATES_ONLY.values(), *(head["feed"] for head in SECOND.values())}
+FIXES_ONLY = {*UPDATES_ONLY.values(), *(head["feed"] for head in SECOND.values()), amazon.SOURCE_NAME}
 # SUSE makes its files anew once a day. A second run on one day takes the copy that is there.
 ONCE_A_DAY = timedelta(hours=20)
 LEAP = "openSUSE"  # the archive that has Leap
@@ -346,6 +347,23 @@ class Builder:
         if hosts:
             self._rows_feed(AZURELINUX, read)
 
+    def amazon(self) -> None:
+        for release in self.releases.get(amazon.AMAZON, ()):
+            def read(state: FeedState, release: str = release) -> FeedData:
+                # The list of mirrors names one directory, which has a name of its own for every edition.
+                base = self.downloads.text(config.AMAZON_MIRRORS_URL.format(release=release)).strip()
+                if not re.fullmatch(rf"https://cdn\.amazonlinux\.com/al{release}/core/guids/[0-9a-f]{{64}}/x86_64/", base):
+                    raise FeedError(f"amazon {release}: the list of mirrors names {base[:100]!r}")
+                try:
+                    where, digest = updateinfo.location(self.downloads.text(base + "repodata/repomd.xml"))
+                except updateinfo.UpdateinfoError as exc:
+                    raise FeedError(f"amazon {release}: {base}: {exc}") from None
+                stored = self._get(state, base + where, config.MAX_UPDATEINFO_BYTES, digest)
+                self.downloads.drop_same_name(stored, base.rsplit("/guids/", 1)[0])
+                return amazon.read_amazon(self.downloads.path(stored), release)
+
+            self._rows_feed(AMAZON, read, release)
+
     def suse(self) -> None:
         for file, holds in config.SUSE_OVAL_FILES.items():
             hosts = [(distro, release) for distro, major in holds for release in self.releases.get(distro, ()) if release == major or release.startswith(major + ".")]
@@ -422,6 +440,8 @@ class Builder:
 
     def titles(self) -> None:
         """The meta files. They need every feed they draw from, else the old ones stay."""
+        if not self.meta_from:
+            return  # nobody asked for a release of a feed that has titles
         name = meta.FEEDS[self.meta_from[0]]
         states = {s.name: s for s in self.states}
         failed = [s for s in self.meta_from if s not in self.texts]

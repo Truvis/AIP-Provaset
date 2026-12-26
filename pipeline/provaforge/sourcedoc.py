@@ -33,6 +33,7 @@ PURPOSES = {
     "bundle rocky": "version data for Rocky Linux",
     "bundle azurelinux": "version data for Azure Linux",
     "bundle suse": "version data for SUSE and openSUSE",
+    "bundle amazon": "version data for Amazon Linux",
 }
 
 

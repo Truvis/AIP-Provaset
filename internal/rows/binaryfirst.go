@@ -16,8 +16,8 @@ import (
 
 // binaryFirst holds the feeds with that rule, by the name in the header. The records
 // of SUSE for OSV name the binary packages of an update, and only where they forgot
-// them the source.
-var binaryFirst = map[string]bool{"suse-oval": true, "suse-oval-updates": true, "suse-osv": true}
+// them the source. The advisories of Amazon Linux never name a source.
+var binaryFirst = map[string]bool{"suse-oval": true, "suse-oval-updates": true, "suse-osv": true, "amazon-alas": true}
 
 // splitOwn takes the builds that have lines of their own out of a part about a
 // source package. Each becomes a part that leaves the CVEs of those lines alone.

@@ -313,7 +313,7 @@ More: `sudo docker logs --tail 50 provaset-console`. For the developers, `script
 - An agent, SSH passwords and sudo on the machines. What the account may not read is reported as unknown.
 - Sign-in with a company account (single sign-on), and connections to ticket systems. A link field, webhooks and the API are there.
 - A second console that takes over when the first one fails, and scanners in other networks.
-- Data of our own for Amazon Linux, Oracle Linux and Fedora. A scan reads what their own package manager knows about missing updates and says so. Flaws without an update are not in it. Other distributions, such as Photon or Arch, are read, and the scan says that it knows nothing about their versions.
+- Data of our own for Amazon Linux 2, Oracle Linux and Fedora. A scan reads what their own package manager knows about missing updates and says so. Flaws without an update are not in it. Other distributions, such as Photon or Arch, are read, and the scan says that it knows nothing about their versions.
 - Version data that a person has approved, and detections that a person has reviewed. Every page says so.
 - Machines that are reached over IPv6 only, and names that stand only in `/etc/hosts` of the machine with the console. Use the address.
 - Anything that repairs a machine. Provaset only reads.

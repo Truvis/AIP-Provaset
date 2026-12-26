@@ -67,6 +67,8 @@ ROCKY_REPOS = {
     "10": ("10/BaseOS/x86_64", "10/AppStream/x86_64", "10/CRB/x86_64", "10/NFV/x86_64", "10/RT/x86_64", "10/BaseOS/aarch64", "10/AppStream/aarch64", "10/CRB/aarch64"),
 }
 AZURELINUX_OSV_URL = "https://osv-vulnerabilities.storage.googleapis.com/Azure%20Linux/all.zip"
+# Amazon Linux 2023: the address of the newest edition of the repository, one line of text.
+AMAZON_MIRRORS_URL = "https://cdn.amazonlinux.com/al{release}/core/mirrors/latest/x86_64/mirror.list"
 # SUSE's OVAL files, the ones that also name flaws without an update. SUSE makes them anew once a day.
 # This table says which file has which releases. SLES for SAP and SLED stand in the file of the server.
 SUSE_OVAL_URL = "https://ftp.suse.com/pub/projects/security/oval/{file}-affected.xml.bz2"
@@ -114,6 +116,7 @@ BUNDLE_RELEASES: dict[str, tuple[str, ...]] = {
     "opensuse-leap": ("15.6", "16.0", "16.1"),
     # A distribution without releases. Its file is for every one of its snapshots.
     "opensuse-tumbleweed": ("all",),
+    "amzn": ("2023",),
 }
 # Releases that get rows although the support for everybody has ended. SUSE goes on for customers with a contract
 # and says in the same feed what these get. The feeds of the two others still hold what was fixed until the end.
@@ -212,6 +215,7 @@ FEED_HOSTS = (
     "dl.rockylinux.org",
     "osv-vulnerabilities.storage.googleapis.com",
     "ftp.suse.com",
+    "cdn.amazonlinux.com",
     "endoflife.date",
     "codeload.github.com",
     "www.iana.org",

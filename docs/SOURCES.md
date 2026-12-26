@@ -6,9 +6,9 @@ Provaset knows 322 lists, feeds and pages. Every file made from one of them name
 
 | State | Number | Meaning |
 | --- | --- | --- |
-| **used** | 20 | Its data is in the product |
+| **used** | 21 | Its data is in the product |
 | **connected** | 31 | A program reads it. What it gives is not in the product yet |
-| **open** | 262 | Nobody has connected it yet |
+| **open** | 261 | Nobody has connected it yet |
 | **not public** | 2 | Closed: a login, a payment or a block stands before it |
 | **written by another scanner maker** | 7 | Closed: nothing that another scanner maker wrote gets into Provaset |
 
@@ -28,6 +28,7 @@ Provaset knows 322 lists, feeds and pages. Every file made from one of them name
 | [Alpine package index](https://dl-cdn.alpinelinux.org/alpine/) | Alpine Linux | version data for Alpine | [none found](https://dl-cdn.alpinelinux.org/alpine/) | name the source | continuous |
 | [SUSE and openSUSE updates](https://osv-vulnerabilities.storage.googleapis.com/SUSE/all.zip) | SUSE | version data for SUSE and openSUSE | [CC-BY-4.0](https://www.suse.com/support/security/csaf/) | name the source, link the licence, say what was changed | daily |
 | [SUSE OVAL files with open flaws](https://www.suse.com/support/security/oval/) | SUSE | version data for SUSE and openSUSE | [CC-BY-4.0](https://www.suse.com/support/security/oval/) | name the source, link the licence, say what was changed | daily |
+| [Amazon Linux advisories](https://alas.aws.amazon.com/AL2023/alas.rss) | Amazon | version data for Amazon Linux | [own terms](https://aws.amazon.com/terms/) | nothing stated | several a week |
 | [Alpine pages about single flaws](https://security.alpinelinux.org/) | Alpine Linux | evidence for single flaws | [none found at the page](https://secdb.alpinelinux.org/license.txt) | A short quote with the address, never the page | with each advisory |
 | [Apache HTTP Server vulnerabilities](https://httpd.apache.org/security/) | Apache Software Foundation | evidence for single flaws | [terms for the software only](https://httpd.apache.org/security/vulnerabilities_24.html) | A short quote with the address, never the page | with each advisory |
 | [Debian advisories and lists](https://www.debian.org/security/) | Debian | evidence for single flaws | [MIT or GPL, for the pages of www.debian.org](https://www.debian.org/license) | A short quote with the address, never the page | with each advisory |
@@ -106,7 +107,6 @@ Provaset knows 322 lists, feeds and pages. Every file made from one of them name
 | [Homebrew advisories](https://raw.githubusercontent.com/Homebrew/advisory-database/main/README.md) | Homebrew | New in 2026: fixed version with revision for Homebrew packages on macOS and Linux | [CC0-1.0](https://raw.githubusercontent.com/Homebrew/advisory-database/main/LICENSE) |
 | [openEuler](https://osv-vulnerabilities.storage.googleapis.com/openEuler/all.zip) | openEuler | Another system that Provaset could judge, used in Asia | [CC-BY-4.0](https://repo.openeuler.org/security/data/osv/License.txt) |
 | [Rocky Linux advisories (RLSA, RXSA)](https://osv-vulnerabilities.storage.googleapis.com/Rocky%20Linux/all.zip) | RESF | Another system that Provaset could judge | [CC-BY-4.0](https://osv-vulnerabilities.storage.googleapis.com/Rocky%20Linux/RLSA-2026:121964.json) |
-| [Amazon Linux advisories](https://alas.aws.amazon.com/AL2023/alas.rss) | Amazon | Another system that Provaset could judge | [own terms](https://aws.amazon.com/terms/) |
 | [Arch Linux tracker](https://security.archlinux.org/all.json) | Arch Linux | Status per package group | [none found](https://wiki.archlinux.org/title/ArchWiki:Copyrights) |
 | [Bottlerocket advisories](https://advisories.bottlerocket.aws/updateinfo.xml.gz) | Amazon | Container host of AWS, same format as RPM systems | [none found](https://advisories.bottlerocket.aws/updateinfo.xml.gz) |
 | [Debian DSA pages](https://www.debian.org/security/dsa-long) | Debian | The advisories as pages and as a feed. The fixed versions stand in the tracker, see Debian security tracker | [MIT or GPL, for the pages](https://www.debian.org/license) |

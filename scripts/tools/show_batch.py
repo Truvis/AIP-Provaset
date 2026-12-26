@@ -24,11 +24,11 @@ NAMES = {
     "debian": "Debian", "ubuntu": "Ubuntu", "rhel": "Red Hat Enterprise Linux", "alpine": "Alpine Linux", "almalinux": "AlmaLinux", "rocky": "Rocky Linux",
     "azurelinux": "Azure Linux", "mariner": "Azure Linux", "sles": "SUSE Linux Enterprise Server", "sles_sap": "SUSE Linux Enterprise Server for SAP",
     "sled": "SUSE Linux Enterprise Desktop", "sl-micro": "SUSE Linux Micro", "sle-micro": "SUSE Linux Enterprise Micro", "opensuse-leap": "openSUSE Leap",
-    "opensuse-tumbleweed": "openSUSE Tumbleweed",
+    "opensuse-tumbleweed": "openSUSE Tumbleweed", "amzn": "Amazon Linux",
 }
 FEEDS = {
     "debian": "Debian", "ubuntu": "Ubuntu", "redhat": "Red Hat", "alpine": "Alpine", "almalinux": "AlmaLinux", "rocky": "Rocky Linux", "azurelinux": "Azure Linux",
-    "suse": "SUSE", "kev": "CISA, flaws that are known to be exploited", "titles": "titles of the flaws",
+    "suse": "SUSE", "amazon": "Amazon Linux", "kev": "CISA, flaws that are known to be exploited", "titles": "titles of the flaws",
 }
 COLUMNS = ("before", "now", "added", "removed", "lowered", "raised", "got_fix", "reopened", "decided")
 # The release is what stands behind the last hyphen: opensuse-leap-16.0, opensuse-tumbleweed-all, debian-sid.

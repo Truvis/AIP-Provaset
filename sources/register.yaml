@@ -1149,20 +1149,28 @@ sources:
     publisher: Amazon
     group: Systems and distributions
     address: https://alas.aws.amazon.com/AL2023/alas.rss
-    format: RSS, updateinfo.xml, page per CVE
-    size: "AL2023: 12,541 CVEs, 1.9 MB"
+    format: updateinfo.xml.gz, RSS, page per CVE
+    size: 2,658 advisories, 12,347 CVEs, 35 of them attacked, 2.7 MB
     licence:
       name: own terms
       address: https://aws.amazon.com/terms/
       sentence: All content included on the AWS Site ... data compilations ... is the property of AWS or its content suppliers
       read_on: '2026-12-25'
     duties: []
-    brings: Another system that Provaset could judge
-    trap: Today the scanner reads the copy that dnf keeps on the machine
+    brings: "Rows for Amazon Linux 2023: 75,214 pairs of package and flaw. A machine that is held at an old release hears of the updates of later ones, which its own dnf does not tell"
+    trap: "Only flaws with an update. What is open stands on 40,655 single pages (Pending Fix). Amazon Linux 2 is left out: its extra repositories hold other lines of one package under one name, and a fix in one would clear the others"
     update: several a week
     fetch:
-      how: RSS once a day
-    state: open
+      how: The list of advisories of the repository of Amazon Linux 2023, one file of 2.7 MB a day
+      from:
+      - "https://cdn.amazonlinux.com/al2023/core/*"
+    state: used
+    used_by: [bundle amazon]
+    feeds: [amazon-alas]
+    check:
+      address: https://cdn.amazonlinux.com/al2023/core/mirrors/latest/x86_64/mirror.list
+      form: text
+      has: ['https://cdn.amazonlinux.com/al2023/core/guids/']
 
   - id: arch
     name: Arch Linux tracker

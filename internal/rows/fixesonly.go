@@ -14,8 +14,11 @@ import (
 // the OVAL files could not be had, so that the records stand alone. A flaw without an
 // update is in no row there, and the report says so on every host.
 //
-// Two rules hold for both, because both are silent now and then about something that
-// SUSE knows:
+// Amazon Linux (amazon-alas) is a file of the second kind too. Its advisories come with
+// the update, and what is open stands on pages that are not read.
+//
+// Two rules hold for all of them, because they are silent now and then about something
+// that the maker knows:
 //
 //   - Silence is not "not affected": not in the count, and not for a detection that
 //     asks the rows (dropSilent).
@@ -25,9 +28,11 @@ import (
 
 // fixesOnly holds the feeds that name only flaws with an update, by the name in the
 // header. Their files are not complete in the index.
-var fixesOnly = map[string]bool{"suse-osv": true, "suse-oval-updates": true}
+var fixesOnly = map[string]bool{"suse-osv": true, "suse-oval-updates": true, "amazon-alas": true}
 
-// ofSUSE reports whether a file is from one of the two sources of SUSE.
+// ofSUSE reports whether a file is from one of the two sources of SUSE, or from another
+// feed that writes about binary packages alone. The second rule finds no older service
+// pack for those.
 func (t *table) ofSUSE() bool { return binaryFirst[t.File.Entry.Feed] }
 
 func (t *table) fixesOnly() bool { return fixesOnly[t.File.Entry.Feed] }
