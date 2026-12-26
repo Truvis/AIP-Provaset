@@ -6,6 +6,7 @@ import (
 	"mime/multipart"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -26,7 +27,7 @@ var accessArea = regexp.MustCompile(`^/(machines|access|host-keys|credentials|di
 func accessPages() []string {
 	long, waits := machineOf(demo.LongName), machineOf("kiosk-lobby-01")
 	return []string{
-		"/machines", "/machines?group=owner", "/machines?group=tag", "/machines?group=os&sort=findings&order=desc", "/machines?q=web&access=full", "/machines?sort=access", "/machines?q=nothing-has-this-name", "/machines?tag=payments&owner=Web",
+		"/machines", "/machines?group=owner", "/machines?group=tag", "/machines?group=unit", "/machines?group=owner&open=g.Web", "/machines?group=os&sort=name", "/machines?group=owner&q=web", "/machines?unsupported=true", "/machines?group=unit&unit=", "/machines?q=web&access=full", "/machines?sort=access", "/machines?q=nothing-has-this-name", "/machines?tag=payments&owner=Web",
 		"/machines?columns=address&columns=key&columns=importance&columns=internet&columns=added&columns=next&columns=tag",
 		"/machines/new", "/machines/new?like=" + long, "/machines/new?machine=" + long + "&step=key", "/machines/new?machine=" + long + "&step=identity", "/machines/new?machine=" + long + "&step=access", "/machines/new?machine=" + long + "&step=scan", "/machines/new?machine=" + long,
 		"/machines/new?machine=" + waits, "/machines/import", "/machines/selection", "/machines/save-filter?tag=web",
@@ -188,6 +189,54 @@ func TestNameOfAWebServer(t *testing.T) {
 	if a := v.get("/machines/"+id[1]).has(t, 200, "http://10.30.0.40"); !strings.Contains(a.Body, "<h1>Shop</h1>") {
 		t.Errorf("the page has no title with the name: %.300s", a.text())
 	}
+}
+
+// TestMachineList: the bar has every machine once, the groups have the numbers
+// of the board and of the findings, and the most urgent stands first.
+func TestMachineList(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.Large}, "j.hale")
+	ctx, who := t.Context(), v.who
+	board, err := v.s.opts.Services.Groups.Board(ctx, who, core.BoardQuery{By: core.ByOwner})
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := v.get("/machines").has(t, 200, "462 of 500 were checked today. 50 have something exposed, 38 could not be read.", "500 machines the most urgent first", "1 to 25 of 500 machines",
+		"Exposed "+num(board.Counts[core.BoardExposed]), "Not checked, 3 exposed before "+num(board.Counts[core.BoardNotChecked]), "Set owner", "Go on with scans")
+	inOrder(t, all.text(), "payments-ledger-reconciliation-worker-03", "1 to 25")
+	sum := 0
+	for _, k := range stateKey(board.Counts, 0) {
+		sum += k.N
+	}
+	if sum != board.Machines {
+		t.Errorf("the key has %d of %d machines", sum, board.Machines)
+	}
+	found, err := v.s.opts.Services.Groups.Findings(ctx, who, core.GroupQuery{By: core.ByOwner, Open: []string{}}, core.Page{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	web := found.Items[slices.IndexFunc(found.Items, func(g core.Group) bool { return g.Key == "Web" })]
+	numbers := fmt.Sprintf("Web84 machines%dexposed%dused%dlate%dnot checked", web.Exposed, web.Used, web.Late, web.NotChecked)
+	groups := v.get("/machines?group=owner").has(t, 200, "8 groups, the most urgent first", numbers, "4 of 34 shown", "All machines of Payments", "Show the 84 machines", "Select the 84 machines of this group")
+	if n := strings.Count(groups.Body, `<details class="grp" id="g-`); n != 8 || strings.Count(groups.Body, `" open><summary>`) != openGroups {
+		t.Errorf("%d groups", n)
+	}
+	v.get("/machines?group=owner&open=g.Web").has(t, 200, "25 of 84 shown", "Show the 34 machines")
+	// A filter counts what it leaves, and the bar of all machines does not stand
+	// above a list by owner.
+	some, err := v.s.opts.Services.Machines.Count(ctx, who, core.MachineFilter{Query: "web-0", Owner: "Web"}, core.GroupNothing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.get("/machines?group=owner&q=web-0&owner=Web").has(t, 200, "1 group", fmt.Sprintf("Web%d machines", some[0].Machines)).hasNot(t, "Exposed, used in attacks")
+	// A unit is a tag with a name in front.
+	at := machineHref(machineOf("web-01"))
+	v.post(at, url.Values{"mname": {"web-01"}, "mtags": {"web, unit:Shop"}, "mowner": {"Web"}, "importance": {"high"}, "internet": {"yes"}, "enabled": {"yes"}}).has(t, 200, "The changes are saved.")
+	v.get("/machines?group=unit").has(t, 200, "2 groups", "Shop1 machine", "No unit499 machines")
+	v.get("/machines?group=unit&unit=Shop").has(t, 200, "1 group", "web-01").hasNot(t, "No unit")
+	v.get("/machines?unit=").has(t, 200, "Unit: No unit", "499 machines")
+	v.post("/machines/selection", url.Values{"group": {"g.Shop"}, "list": {"group=unit"}, "do": {"owner"}}).has(t, 200, "web-01").hasNot(t, "web-02")
+	v.as("l.costa")
+	v.get("/machines").has(t, 200, "500 machines").hasNot(t, "Add a machine", "Select web-01")
 }
 
 func TestChangeAndRemoveMachine(t *testing.T) {

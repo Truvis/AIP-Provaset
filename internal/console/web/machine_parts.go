@@ -52,7 +52,7 @@ func accessMark(m core.Machine) Mark {
 	case len(m.Access.Lost) > 0:
 		return Mark{Text: "Less than before", Icon: "no-read", Kind: "attend"}
 	case len(m.Access.Unknown) > 0:
-		return Mark{Text: count(len(m.Access.Unknown), "value", "values") + " not read", Kind: quietMark}
+		return Mark{Text: count(len(m.Access.Unknown), "part", "parts") + " not read", Kind: quietMark}
 	}
 	return Mark{Text: "Full", Kind: quietMark}
 }

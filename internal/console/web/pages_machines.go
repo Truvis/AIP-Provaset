@@ -16,14 +16,24 @@ import (
 // Ways to group the list of machines.
 const (
 	groupOwner = "owner"
+	groupUnit  = "unit"
 	groupTag   = "tag"
 	groupOS    = "os"
 	groupNone  = "none"
 )
 
-// manyMachines is how many the list shows with every group open. Above it the
-// groups are closed and one is open.
-const manyMachines = core.MaxPageSize
+// The list has rowsOfMachines on a page. Of the groups the first openGroups are
+// open, each with its most urgent machines, and one that somebody opens has
+// more of them.
+const (
+	rowsOfMachines = 25
+	openGroups     = 3
+	groupPeek      = 4
+	groupRows      = 25
+	// mostFiltered is how many machines a filter may leave for groups that have
+	// the numbers of the findings too.
+	mostFiltered = 5000
+)
 
 // machineQuery is the query of the list of machines. The page of one machine
 // has the same query, so that it knows its place.
@@ -45,11 +55,13 @@ func readMachineQuery(q url.Values) (machineQuery, error) {
 	if out.sort = core.MachineSort(q.Get("sort")); out.sort != "" && !slices.Contains(core.MachineSorts(), out.sort) {
 		return out, core.Invalidf("sort", "Machines cannot be sorted by %q.", core.Visible(string(out.sort), 40))
 	}
-	out.sort = cmp.Or(out.sort, core.SortMachineName)
 	if out.order, err = orderOf(q); err != nil {
 		return out, err
 	}
-	if out.group = cmp.Or(q.Get("group"), groupNone); !contains([]string{groupNone, groupOwner, groupTag, groupOS}, out.group) {
+	if out.sort == "" { // the most urgent first
+		out.sort, out.order = core.SortMachineFindings, core.Descending
+	}
+	if out.group = cmp.Or(q.Get("group"), groupNone); !contains([]string{groupNone, groupOwner, groupUnit, groupTag, groupOS}, out.group) {
 		return out, core.Invalidf("group", "Machines cannot be grouped by %q.", core.Visible(out.group, 40))
 	}
 	for _, c := range q["columns"] {
@@ -76,9 +88,11 @@ func (q machineQuery) encoded() url.Values { return core.EncodeMachineFilter(q.f
 // the address.
 var machineColumns = map[string]Column{
 	"findings":   {Text: "Worst finding"},
+	"exposed":    {Text: "Exposed", Cell: "r"},
+	"late":       {Text: "Late", Cell: "r"},
 	"open":       {Text: "Open", Cell: "r"},
 	"access":     {Text: "Access"},
-	"checked":    {Text: "Last good scan"},
+	"checked":    {Text: "Last good scan", Cell: "nw"},
 	"owner":      {Text: "Owner"},
 	"tag":        {Text: "Tag"},
 	"address":    {Text: "Address"},
@@ -89,7 +103,7 @@ var machineColumns = map[string]Column{
 	"next":       {Text: "Next scan"},
 }
 
-var machineColumnOrder = []string{"findings", "open", "access", "checked", "owner", "tag", "address", "key", "importance", "internet", "added", "next"}
+var machineColumnOrder = []string{"findings", "exposed", "late", "open", "access", "checked", "owner", "tag", "address", "key", "importance", "internet", "added", "next"}
 
 // machineRow is one machine in a list.
 type machineRow struct {
@@ -102,6 +116,8 @@ type machineRow struct {
 	Open     int
 	OpenHref string
 	Exposed  int
+	Late     int
+	Used     bool // attackers use one of its flaws
 	State    Mark // of the access
 	LastGood LastGood
 	Next     string
@@ -113,11 +129,8 @@ type machineRow struct {
 // machineGroup is one group of the list.
 type machineGroup struct {
 	ID, Key  string
-	Name     string // "" is nobody
-	None     string // what stands in the place of an empty name
+	Head     Group // its name, the bar of its machines and the four numbers
 	Machines int
-	Exposed  int
-	No       int
 	Shut     bool
 	Open     string
 	Rows     []machineRow
@@ -125,8 +138,13 @@ type machineGroup struct {
 	MoreHref string
 }
 
+// Name is what the links to a group call it.
+func (g machineGroup) Name() string { return g.Head.Name }
+
 // machinesPage is the data of pages/machines.html.
 type machinesPage struct {
+	Sub      string
+	Strip    *machineStrip
 	Saved    []SavedLink
 	Filters  FilterForm
 	Total    int
@@ -136,7 +154,6 @@ type machinesPage struct {
 	Columns  *Columns
 	Export   Export
 	Head     []Column
-	Span     int
 	Rows     []machineRow
 	Groups   []machineGroup
 	Pager    Pager
@@ -144,6 +161,7 @@ type machinesPage struct {
 	Query    string
 	Empty    *Empty
 	Operator bool
+	Ways     []Line // to the first machine, while there is none
 }
 
 func (s *Server) machineList(w http.ResponseWriter, r *Request) error {
@@ -156,22 +174,33 @@ func (s *Server) machineList(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	ctx, p, services := r.Context(), r.Principal, s.opts.Services
-	totals, err := services.Machines.Count(ctx, p, q.filter, core.GroupNothing)
+	all, err := services.Machines.Count(ctx, p, core.MachineFilter{}, core.GroupNothing)
 	if err != nil {
 		return err
 	}
-	total := oneCount(totals)
-	page := machinesPage{Query: q.url.Encode(), Operator: p.Roles.Has(core.RoleOperator), Total: total.Machines, All: total.Machines}
-	if len(q.encoded()) > 0 {
-		all, err := services.Machines.Count(ctx, p, core.MachineFilter{}, core.GroupNothing)
+	page := machinesPage{Query: q.url.Encode(), Operator: p.Roles.Has(core.RoleOperator), All: oneCount(all).Machines}
+	if page.All == 0 {
+		page.Ways = []Line{{Icon: "machines", Tone: "a", Text: "Add one machine", Href: "/machines/new", Sub: "You give the address, run a few commands on the machine and compare its host key. It takes about five minutes"},
+			{Icon: "file", Tone: "a", Text: "Import a list", Href: "/machines/import", Sub: "A CSV file with names and addresses. You see every line and its problem before anything is stored"},
+			{Icon: "search", Tone: "a", Text: "Look for machines on a network", Href: "/discovery", Sub: "Provaset tries a few ports on the addresses of one network and shows who answers. It logs in nowhere"}}
+		return s.Render(w, r, http.StatusOK, "machines-none", "Machines", page)
+	}
+	if page.Total = page.All; len(q.encoded()) > 0 {
+		totals, err := services.Machines.Count(ctx, p, q.filter, core.GroupNothing)
 		if err != nil {
 			return err
 		}
-		page.All = oneCount(all).Machines
+		page.Total = oneCount(totals).Machines
 	}
-	if page.All == 0 {
-		return s.Render(w, r, http.StatusOK, "machines-none", "Machines", page)
+	v := machineView{s: s, r: r, q: q, page: &page, selected: r.URL.Query()["selected"]}
+	if v.board, err = services.Groups.Board(ctx, p, core.BoardQuery{By: boardBy[q.group]}); err != nil {
+		return err
 	}
+	state, err := services.Dashboard.State(ctx, p)
+	if err != nil {
+		return err
+	}
+	page.Sub = machinesSub(r.Now, oneCount(all), v.board, state.LastScanAt)
 	saved, err := services.SavedFilters.Counts(ctx, p, core.FilterMachines)
 	if err != nil {
 		return err
@@ -186,20 +215,18 @@ func (s *Server) machineList(w http.ResponseWriter, r *Request) error {
 		}
 		return s.Render(w, r, http.StatusOK, "machines", "Machines", page)
 	}
-	page.What = num(total.Machines-total.NotChecked) + " checked"
-	if state, err := services.Dashboard.State(ctx, p); err != nil {
-		return err
-	} else if !state.LastScanAt.IsZero() {
-		if page.What += " today"; days(r.Now, state.LastScanAt) != 0 {
-			page.What = num(total.Machines-total.NotChecked) + " checked in their last scan"
-		}
+	if q.group == groupNone {
+		page.Strip = newMachineStrip(v.board)
 	}
-	v := machineView{s: s, r: r, q: q, page: &page, selected: r.URL.Query()["selected"]}
 	if err := v.build(ctx); err != nil {
 		return err
 	}
 	return s.Render(w, r, http.StatusOK, "machines", "Machines", page)
 }
+
+// boardBy is the board that has the groups of the list. Without groups it is
+// the one by owner, in which every machine stands once.
+var boardBy = map[string]core.GroupBy{groupNone: core.ByOwner, groupOwner: core.ByOwner, groupUnit: core.ByUnit, groupTag: core.ByTag, groupOS: core.BySystem}
 
 func oneCount(list []core.MachineCount) core.MachineCount {
 	if len(list) == 0 {
@@ -233,13 +260,14 @@ type machineView struct {
 	r        *Request
 	q        machineQuery
 	page     *machinesPage
+	board    core.Board
 	selected []string
 	cells    []findingCell
 }
 
 func (v *machineView) build(ctx context.Context) error {
 	page, q := v.page, v.q
-	names, low := []string{"findings", "open", "access", "checked", "owner", "tag"}, []string{"open", "owner", "tag"}
+	names, low := []string{"findings", "exposed", "late", "open", "access", "checked", "owner", "tag"}, []string{"tag"}
 	standard := names
 	if len(q.columns) > 0 {
 		names, low = nil, nil
@@ -266,9 +294,6 @@ func (v *machineView) build(ctx context.Context) error {
 	for _, name := range names {
 		c := machineColumns[name]
 		cell := findingCell{Name: name, Label: c.Text, Low: contains(low, name)}
-		if name == "findings" {
-			cell.Label = "Verdict"
-		}
 		if cell.Low {
 			c.Cell = strings.TrimSpace(c.Cell + " lo")
 		}
@@ -278,12 +303,18 @@ func (v *machineView) build(ctx context.Context) error {
 		page.Head = append(page.Head, c)
 		v.cells = append(v.cells, cell)
 	}
-	page.Span = len(names) + 1
 	v.tools(standard)
 	if q.group != groupNone {
 		return v.groups(ctx)
 	}
-	list, err := v.s.opts.Services.Machines.List(ctx, v.r.Principal, q.filter, q.sort, q.order, v.r.Page())
+	page.What = sortWords(q)
+	at := v.r.Page()
+	if v.r.URL.Query().Get("limit") == "" {
+		if at.Limit = rowsOfMachines; page.Total <= 2*rowsOfMachines { // two pages are more work than one longer one
+			at.Limit = 2 * rowsOfMachines
+		}
+	}
+	list, err := v.s.opts.Services.Machines.List(ctx, v.r.Principal, q.filter, q.sort, q.order, at)
 	if err != nil {
 		return err
 	}
@@ -303,7 +334,7 @@ func (v *machineView) tools(standard []string) {
 		}
 		return Segment{Text: text, Href: q.href("group", value), Current: q.group == group}
 	}
-	page.Group = Segments{Text: "Group by", Label: "Group by", Items: []Segment{segment("Nothing", groupNone), segment("Owner", groupOwner), segment("Tag", groupTag), segment("System", groupOS)}}
+	page.Group = Segments{Text: "Group by", Label: "Group by", Small: true, Items: []Segment{segment("Nothing", groupNone), segment("Owner", groupOwner), segment("Unit", groupUnit), segment("System", groupOS), segment("Tag", groupTag)}}
 	on := standard
 	if len(q.columns) > 0 {
 		on = q.columns
@@ -318,9 +349,12 @@ func (v *machineView) tools(standard []string) {
 	page.Export = Export{What: count(page.Total, "machine", "machines"), Links: []Segment{{Text: "CSV", Href: export("csv")}, {Text: "XLSX", Href: export("xlsx")}, {Text: "JSON", Href: export("json")}}}
 	if page.Operator {
 		page.Bulk = &Bulk{Many: "machines", All: address("/machines/selection", q.encoded()), AllText: "Select all " + num(page.Total) + " that match the filter",
-			Actions: []Option{{Value: "again", Text: "Check again"}, {Value: "access", Text: "Check access"}, {Value: "owner", Text: "Set owner"}, {Value: "tag", Text: "Add tag"}, {Value: "key", Text: "Use another key"}},
-			More: []Option{{Value: "importance", Text: "Set importance"}, {Value: "internet", Text: "Set reachable from the internet"}, {Value: "pause", Text: "Pause scans"},
+			Actions: []Option{{Value: "again", Text: "Check again"}, {Value: "access", Text: "Check access", Icon: "key"}, {Value: "owner", Text: "Set owner", Icon: "team"}, {Value: "tag", Text: "Add tag"}},
+			More: []Option{{Value: "key", Text: "Use another key"}, {Value: "importance", Text: "Set importance"}, {Value: "internet", Text: "Set reachable from the internet"}, {Value: "pause", Text: "Pause scans"},
 				{Value: "resume", Text: "Go on with scans"}, {Value: "remove", Text: "Remove"}}}
+		if v.s.mayOpen(v.r.Principal, "/reports/basket") {
+			page.Bulk.More = slices.Insert(page.Bulk.More, len(page.Bulk.More)-1, Option{Value: "add machine", Text: "Add to the report basket", To: "/reports/basket"})
+		}
 	}
 }
 
@@ -330,9 +364,14 @@ func (v *machineView) rows(ctx context.Context, list []core.Machine) ([]machineR
 	if err != nil {
 		return nil, err
 	}
+	numbers, err := v.s.numbersOn(ctx, v.r, list)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]machineRow, 0, len(list))
 	for _, m := range list {
 		row := newMachineRow(v.r.Now, m, open[m.ID])
+		row.Late, row.Used = numbers[m.ID].Late, numbers[m.ID].Used > 0
 		row.Host.Href = v.q.one(m.ID)
 		row.Cells, row.Pick, row.Selected = v.cells, v.page.Operator, contains(v.selected, m.ID)
 		if slices.ContainsFunc(v.cells, func(c findingCell) bool { return c.Name == "next" }) {
@@ -409,50 +448,131 @@ func (s *Server) openOn(ctx context.Context, r *Request, list []core.Machine) (m
 	return out, nil
 }
 
-// groups shows the machines by owner, tag or system.
+// sortWords say in which order the list is.
+func sortWords(q machineQuery) string {
+	down := bool(q.order)
+	switch q.sort {
+	case core.SortMachineFindings:
+		return map[bool]string{true: "the most urgent first", false: "the least urgent first"}[down]
+	case core.SortMachineAccess:
+		return map[bool]string{true: "those that are read best first", false: "those that could not be read first"}[down]
+	case core.SortMachineLastScan:
+		return map[bool]string{true: "the last one checked first", false: "the longest not checked first"}[down]
+	case core.SortMachineCreated:
+		return map[bool]string{true: "the last one added first", false: "the first one added first"}[down]
+	}
+	return map[bool]string{true: "by name, from Z to A", false: "by name"}[down]
+}
+
+// counts are the groups of the list with the number of their machines.
+func (v *machineView) counts(ctx context.Context) ([]core.MachineCount, error) {
+	machines, p, f := v.s.opts.Services.Machines, v.r.Principal, v.q.filter
+	if v.q.group != groupUnit {
+		return machines.Count(ctx, p, f, map[string]core.MachineGrouping{groupOwner: core.GroupOwner, groupTag: core.GroupTag, groupOS: core.GroupOS}[v.q.group])
+	}
+	// A unit is a tag with a name in front.
+	tags, err := machines.Count(ctx, p, f, core.GroupTag)
+	if err != nil {
+		return nil, err
+	}
+	var out []core.MachineCount
+	for _, t := range tags {
+		if len(t.Key) > len(core.UnitTag) && strings.EqualFold(t.Key[:len(core.UnitTag)], core.UnitTag) {
+			t.Key = t.Key[len(core.UnitTag):]
+			out = append(out, t)
+		}
+	}
+	if f.Unit != "" || f.NoUnit { // the filter leaves this one alone
+		out = slices.DeleteFunc(out, func(c core.MachineCount) bool { return f.NoUnit || !strings.EqualFold(c.Key, f.Unit) })
+		if f.Unit != "" {
+			return out, nil
+		}
+	}
+	f.NoUnit = true
+	none, err := machines.Count(ctx, p, f, core.GroupNothing)
+	if err != nil {
+		return nil, err
+	}
+	if c := oneCount(none); c.Machines > 0 {
+		out = append(out, c)
+	}
+	return out, nil
+}
+
+// groups shows the machines by owner, unit, tag or system. The numbers of a
+// group count its findings, as those of the list of findings do, and the last
+// one its machines without a good last scan.
 func (v *machineView) groups(ctx context.Context) error {
 	services, p, q := v.s.opts.Services, v.r.Principal, v.q
-	by := map[string]core.MachineGrouping{groupOwner: core.GroupOwner, groupTag: core.GroupTag, groupOS: core.GroupOS}[q.group]
-	counts, err := services.Machines.Count(ctx, p, q.filter, by)
+	counts, err := v.counts(ctx)
 	if err != nil {
 		return err
 	}
-	none := map[string]string{groupOwner: "No owner", groupTag: "No tag", groupOS: "System not known"}[q.group]
-	many := v.page.Total > manyMachines
-	open := v.r.URL.Query().Get("open")
-	if open == "" && many && len(counts) > 0 {
-		open = "g." + counts[0].Key
-	}
-	var all []machineRow
-	if !many {
-		list, err := services.Machines.List(ctx, p, q.filter, q.sort, q.order, core.Page{Limit: core.MaxPageSize})
+	by := boardBy[q.group]
+	filter, whole := core.FindingFilter{}, len(q.encoded()) == 0
+	if !whole && v.page.Total <= mostFiltered {
+		list, err := everything(ctx, func(ctx context.Context, page core.Page) (core.List[core.Machine], error) {
+			return services.Machines.List(ctx, p, q.filter, core.SortMachineName, core.Ascending, page)
+		}, mostFiltered)
 		if err != nil {
 			return err
 		}
-		if all, err = v.rows(ctx, list.Items); err != nil {
-			return err
+		for _, m := range list {
+			filter.Machines = append(filter.Machines, m.ID)
 		}
 	}
+	numbers, place := map[string]core.GroupNumbers{}, map[string]int{}
+	if whole || len(filter.Machines) > 0 {
+		groups, err := everything(ctx, func(ctx context.Context, page core.Page) (core.List[core.Group], error) {
+			list, err := services.Groups.Findings(ctx, p, core.GroupQuery{By: by, Filter: filter, Open: []string{}}, page)
+			return list.List, err
+		}, mostFiltered)
+		if err != nil {
+			return err
+		}
+		for i, g := range groups {
+			k := core.FoldKey(by, g.Key)
+			numbers[k], place[k] = g.GroupNumbers, i
+		}
+	}
+	states := v.states(filter.Machines, whole)
+	last := len(place)
+	at := func(c core.MachineCount) int {
+		if i, ok := place[core.FoldKey(by, c.Key)]; ok {
+			return i
+		}
+		return last // nothing is open there, and every machine was read
+	}
+	slices.SortStableFunc(counts, func(a, b core.MachineCount) int { return cmp.Or(at(a)-at(b), b.Exposed-a.Exposed) })
+
+	none := map[string]string{groupOwner: "No owner", groupUnit: "No unit", groupTag: "No tag", groupOS: "System not known"}[q.group]
+	open := v.r.URL.Query().Get("open")
 	for i, c := range counts {
 		key := "g." + c.Key
-		g := machineGroup{ID: "g-" + itoa(i+1), Key: key, Name: core.Visible(c.Key, 100), None: none, Machines: c.Machines, Exposed: c.Exposed, No: c.NotChecked, MoreHref: q.href("group", "") + ""}
+		k := core.FoldKey(by, c.Key)
+		n := numbers[k]
+		g := machineGroup{ID: "g-" + itoa(i+1), Key: key, Machines: c.Machines, Head: Group{Name: cmp.Or(core.Visible(c.Key, 100), none), Sub: count(c.Machines, "machine", "machines"), Numbers: groupNumbers(n.Exposed, n.Used, n.Late, c.NotChecked)}}
+		if len(place) == 0 && !whole { // too many for the numbers of the findings
+			g.Head.Numbers = g.Head.Numbers[3:]
+		}
+		if states[k] != nil {
+			bar := stateBar("", states[k])
+			g.Head.Bar = &bar
+		}
 		filter := with(q.url, "group", "")
 		filter[q.group] = []string{c.Key}
 		g.MoreHref = address("/machines", filter)
 		g.Open = q.href("open", key) + "#" + g.ID
-		switch {
-		case !many:
-			for _, row := range all {
-				if inMachineGroup(row.Machine, q.group, c.Key) {
-					g.Rows = append(g.Rows, row)
-				}
-			}
-		case key == open:
+		rows := groupPeek
+		if g.Shut = i >= openGroups; open != "" {
+			g.Shut, rows = key != open, groupRows
+		}
+		if !g.Shut {
 			f, err := core.ParseMachineFilter(filter, core.PageParameters()...)
 			if err != nil {
 				return err
 			}
-			list, err := services.Machines.List(ctx, p, f, q.sort, q.order, core.Page{Limit: rowsOfGroup})
+			list, err := services.Machines.List(ctx, p, f, q.sort, q.order, core.Page{Limit: rows})
 			if err != nil {
 				return err
 			}
@@ -460,27 +580,40 @@ func (v *machineView) groups(ctx context.Context) error {
 				return err
 			}
 			g.More = max(0, c.Machines-len(g.Rows))
-		default:
-			g.Shut = true
 		}
 		v.page.Groups = append(v.page.Groups, g)
 	}
-	of := count(v.page.Total, "machine", "machines")
-	v.page.Pager = Pager{From: 1, To: v.page.Total, Of: of}
+	v.page.What = count(len(counts), "group", "groups") + ", " + sortWords(q)
 	return nil
 }
 
-func inMachineGroup(m core.Machine, group, key string) bool {
-	switch group {
-	case groupOwner:
-		return strings.EqualFold(m.Owner, key)
-	case groupOS:
-		return m.OS == key
+// states are the machines of each group by their worst state. nil is a group
+// that is not known: above core.MaxMarks machines the board has no single ones,
+// so it says nothing about those that a filter leaves.
+func (v *machineView) states(ids []string, whole bool) map[string]map[core.BoardState]int {
+	out := map[string]map[core.BoardState]int{}
+	if !whole && v.board.Bars {
+		return out
 	}
-	if key == "" {
-		return len(m.Tags) == 0
+	some := map[string]bool{}
+	for _, id := range ids {
+		some[id] = true
 	}
-	return slices.ContainsFunc(m.Tags, func(t string) bool { return strings.EqualFold(t, key) })
+	for _, g := range v.board.Groups {
+		n := g.Counts
+		if !whole {
+			n = map[core.BoardState]int{}
+			for _, m := range g.Marks {
+				if some[m.ID] {
+					n[m.State]++
+				}
+			}
+		}
+		if len(n) > 0 {
+			out[core.FoldKey(v.board.By, g.Key)] = n
+		}
+	}
+	return out
 }
 
 // ---------- the filters ----------
@@ -559,7 +692,7 @@ func (s *Server) machineFilters(ctx context.Context, r *Request, q machineQuery)
 			form.Keep = append(form.Keep, Hidden{name, v})
 		}
 	}
-	for _, name := range []string{"lost", "trouble", "checked"} {
+	for _, name := range []string{"lost", "trouble", "checked", "unit", "restart"} {
 		for _, v := range u[name] {
 			form.Keep = append(form.Keep, Hidden{name, v})
 		}
@@ -602,21 +735,21 @@ func (s *Server) machineFilters(ctx context.Context, r *Request, q machineQuery)
 		choose(&form, "findings", "findings", "Open findings", "Any", findingsWords, u["findings"]),
 		choose(&form, "access", "is.access", "Access", "Any", machineAccessWords, accessed),
 		choose(&form, "owner", "is.owner", "Owner", "Anyone", owned, owner),
-		choose(&form, "tag", "tag", "Tag", "Any", tagged, u["tag"]),
-		choose(&form, "os", "os", "System", "Any", systemed, u["os"]),
 	}
 	form.Wider = []Field{
+		choose(&form, "tag", "tag", "Tag", "Any", tagged, u["tag"]),
+		choose(&form, "os", "os", "System", "Any", systemed, u["os"]),
+		choose(&form, "support", "unsupported", "Support", "Any", []Option{option("true", "Ended"), option("false", "Gets security fixes")}, u["unsupported"]),
 		choose(&form, "how", "kind", "Reached by", "Any", []Option{option("ssh", "SSH"), option("web", "Web address"), option("rootfs", "Mounted file system")}, u["kind"])}
 	if len(keyed) > 0 {
 		form.Wider = append(form.Wider, choose(&form, "key", "credential", "SSH key", "Any", keyed, u["credential"]))
 	}
 	form.Wider = append(form.Wider,
 		choose(&form, "importance", "importance", "Importance", "Any", []Option{option("high", "High"), option("normal", "Normal"), option("low", "Low")}, u["importance"]),
-		choose(&form, "net", "internet", "Reachable from the internet", "Any", []Option{option("yes", "Yes"), option("no", "No"), option("unknown", "Not known")}, u["internet"]),
+		choose(&form, "net", "internet", "On the internet", "Any", []Option{option("yes", "Yes"), option("no", "No"), option("unknown", "Not known")}, u["internet"]),
 		choose(&form, "enabled", "enabled", "Scans", "Any", []Option{option("true", "On"), option("false", "Paused")}, u["enabled"]),
-		choose(&form, "versions", "versions", "Version data", "Any", versionWords, u["versions"]),
-		choose(&form, "unsupported", "unsupported", "Release", "Any", []Option{option("false", "Gets security fixes"), option("true", "Gets none any more")}, u["unsupported"]),
-		choose(&form, "added", "added_within", "Added", "Any time", []Option{option("7", "In the last 7 days"), option("30", "In the last 30 days")}, u["added_within"]))
+		choose(&form, "added", "added_within", "Added", "Any time", []Option{option("7", "In the last 7 days"), option("30", "In the last 30 days")}, u["added_within"]),
+		choose(&form, "versions", "versions", "Version data", "Any", versionWords, u["versions"]))
 	form.Tokens = machineTokens(q, keys)
 	return form, nil
 }
@@ -676,7 +809,7 @@ func machineTokens(q machineQuery, keys []core.Credential) []Token {
 		add("Version data", word(versionWords, string(f.Versions)), "versions")
 	}
 	if f.Unsupported != nil {
-		add("Release", map[bool]string{true: "Gets no security fixes any more", false: "Gets security fixes"}[*f.Unsupported], "unsupported")
+		add("Support", map[bool]string{true: "Ended", false: "Gets security fixes"}[*f.Unsupported], "unsupported")
 	}
 	if f.WaitsForRestart {
 		add("Update", "Waits for a restart", "restart")
@@ -691,6 +824,10 @@ func machineTokens(q machineQuery, keys []core.Credential) []Token {
 	add("Tag", f.Tag, "tag")
 	if f.NoTag {
 		add("Tag", "No tag", "tag")
+	}
+	add("Unit", f.Unit, "unit")
+	if f.NoUnit {
+		add("Unit", "No unit", "unit")
 	}
 	add("System", f.OS, "os")
 	if f.NoOS {
@@ -712,7 +849,7 @@ func machineTokens(q machineQuery, keys []core.Credential) []Token {
 		add("Importance", importanceLabel(f.Importance), "importance")
 	}
 	if f.Internet != "" {
-		add("Reachable from the internet", map[core.Reach]string{core.ReachYes: "Yes", core.ReachNo: "No", core.ReachUnknown: "Not known"}[f.Internet], "internet")
+		add("On the internet", map[core.Reach]string{core.ReachYes: "Yes", core.ReachNo: "No", core.ReachUnknown: "Not known"}[f.Internet], "internet")
 	}
 	if f.Enabled != nil {
 		add("Scans", map[bool]string{true: "On", false: "Paused"}[*f.Enabled], "enabled")
@@ -730,13 +867,13 @@ func (s *Server) noMachineMatch(ctx context.Context, r *Request, q machineQuery)
 		return nil, err
 	}
 	tokens := machineTokens(q, keys)
-	out := &Empty{Head: "No machine matches the filter."}
+	out := &Empty{Head: "No machine matches the filter", Icon: "search"}
 	switch len(tokens) {
 	case 0, 1:
 	case 2:
-		out.Head = "No machine matches both filters."
+		out.Head = "No machine matches both filters"
 	default:
-		out.Head = "No machine matches all " + itoa(len(tokens)) + " filters."
+		out.Head = "No machine matches all " + itoa(len(tokens)) + " filters"
 	}
 	found := false
 	if len(tokens) > 1 {
@@ -763,7 +900,9 @@ func (s *Server) noMachineMatch(ctx context.Context, r *Request, q machineQuery)
 	if found {
 		out.Text = "With one filter less, some machines match."
 	}
-	out.Actions = append(out.Actions, Button{Href: "/machines", Text: "All machines"})
+	if len(out.Actions) == 0 {
+		out.Actions = []Button{{Href: "/machines", Text: "All machines"}}
+	}
 	return out, nil
 }
 

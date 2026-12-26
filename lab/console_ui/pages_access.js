@@ -57,12 +57,15 @@ const GOOD = ["web-05,10.20.1.15", "web-06,10.20.1.16", "web-07,10.20.1.17", "we
 const BAD = "web-01-old,10.20.1.11,22,provaset,fleet,web,Web\nedge-lb-09,10.10.0.19,22,provaset,flet,edge,Platform\nbatch-03,203.0.113.40,22,provaset,fleet,,\nsearch-04,,22,provaset,fleet,,\ncron-01,10.20.8.11,seven,provaset,fleet,,\n";
 
 const MACHINES = [
-  { name: "machines", design: "41/machines.html", path: "/machines" },
-  { name: "machines-by-owner", design: "41/machines-owner.html", path: "/machines?group=owner" },
-  { name: "machines-selected", design: "41/machines.html", path: "/machines", steps: async (tab) => { for (const i of [0, 1, 2]) await tab.check(`input[data-item] >> nth=${i}`); } },
+  { name: "machines", design: "41/machines.html", least: 85, path: "/machines" },
+  { name: "machines-by-owner", design: "41/machines-owner.html", least: 80, path: "/machines?group=owner" },
+  { name: "machines-by-unit", path: "/machines?group=unit" },
+  // At the end of the list the bar for the selection covers no row.
+  { name: "machines-selected", design: "41/machines.html", path: "/machines", steps: async (tab) => { for (const i of [0, 1, 2]) await tab.check(`input[data-item] >> nth=${i}`); await tab.evaluate(() => scrollTo(0, document.body.scrollHeight)); } },
   { name: "machines-3", design: "41/machines.html", open: FEW, path: "/machines" },
-  { name: "machines-500", design: "41/machines.html", open: MANY, path: "/machines" },
-  { name: "machines-none", design: "500/machines-none.html", open: NONE, path: "/machines" },
+  { name: "machines-500", design: "500/machines.html", open: MANY, path: "/machines" },
+  { name: "machines-500-by-owner", design: "500/machines-owner.html", open: MANY, path: "/machines?group=owner" },
+  { name: "machines-none", design: "500/machines-none.html", least: 95, open: NONE, path: "/machines" },
   { name: "machines-empty", design: "500/machines-nomatch.html", path: "/machines?tag=payments&owner=Web" },
   { name: "machines-wide", path: "/machines?columns=address&columns=key&columns=importance&columns=internet&columns=added&columns=next&columns=tag" },
   { name: "machines-viewer", open: VIEWER, path: "/machines" },

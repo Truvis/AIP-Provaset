@@ -10,10 +10,12 @@
 {{define "machine-row"}}<tr>{{if .Pick}}<td class="pk"><label class="pick"><input class="box" type="checkbox" name="machine" value="{{.ID}}" data-item="{{visible .Name 0}}" aria-label="Select {{visible .Name 0}}"{{if .Selected}} checked{{end}}></label></td>{{end}}<th scope="row" class="n">{{template "host" .Host}}<small>{{.System}}</small></th>
 {{- $row := .}}{{range .Cells}}{{template "machine-cell" (list $row .)}}{{end}}</tr>{{end}}
 
-{{define "machine-cell"}}{{$row := index . 0}}{{$cell := index . 1}}{{$c := $cell.Name}}<td{{if eq $c "open"}} class="r{{if $cell.Low}} lo{{end}}"{{else if $cell.Low}} class="lo"{{end}} data-l="{{$cell.Label}}">
-{{- if eq $c "findings"}}{{if $row.Worst}}{{template "verdict" $row.Worst}}{{with $row.Gap}}<small>{{.}}</small>{{end}}{{else if $row.Gap}}<span class="q">{{$row.Gap}}</span>{{else if $row.LastGoodScanAt.IsZero}}<span class="late">Never checked</span>{{else}}<span class="q">Nothing open</span>{{end}}
+{{define "machine-cell"}}{{$row := index . 0}}{{$cell := index . 1}}{{$c := $cell.Name}}<td{{if or (eq $c "open") (eq $c "exposed") (eq $c "late")}} class="r{{if $cell.Low}} lo{{end}}"{{else if eq $c "checked"}} class="nw"{{else if $cell.Low}} class="lo"{{end}} data-l="{{$cell.Label}}">
+{{- if eq $c "findings"}}{{if $row.Worst}}<span class="flagged">{{template "verdict" $row.Worst}}{{if $row.Used}} {{template "used-flag"}}{{end}}</span>{{with $row.Gap}}<small>{{.}}</small>{{end}}{{else if $row.Gap}}<span class="q">{{$row.Gap}}</span>{{else if $row.LastGoodScanAt.IsZero}}<span class="late">Never checked</span>{{else}}<span class="q">Nothing open</span>{{end}}
+{{- else if eq $c "exposed"}}{{if $row.LastGoodScanAt.IsZero}}{{template "none"}}{{else}}{{template "strong" $row.Exposed}}{{end}}
+{{- else if eq $c "late"}}{{if $row.LastGoodScanAt.IsZero}}{{template "none"}}{{else}}{{template "zero" $row.Late}}{{end}}
 {{- else if eq $c "open"}}{{if $row.Open}}<a href="{{$row.OpenHref}}">{{num $row.Open}}</a>{{else if $row.LastGoodScanAt.IsZero}}{{template "none"}}{{else}}<span class="zero">0</span>{{end}}
-{{- else if eq $c "access"}}{{template "access-mark" $row.State}}
+{{- else if eq $c "access"}}{{if eq $row.State.Kind "attend"}}<span class="late"><a href="/machines/{{$row.ID}}/access">{{$row.State.Text}}</a></span>{{else}}{{template "access-mark" $row.State}}{{end}}
 {{- else if eq $c "checked"}}{{template "last-good" $row.LastGood}}
 {{- else if eq $c "owner"}}{{template "owner" $row.Owner}}
 {{- else if eq $c "tag"}}{{template "tags" $row.Tags}}
@@ -23,6 +25,9 @@
 {{- else if eq $c "internet"}}{{internet $row.Internet}}
 {{- else if eq $c "added"}}{{day $row.Now $row.CreatedAt}}
 {{- else if eq $c "next"}}{{if $row.Next}}{{$row.Next}}{{else}}<span class="q">In no schedule</span>{{end}}{{end}}</td>{{end}}
+
+{{/* A flag beside a verdict: attackers use one of the flaws behind it. */}}
+{{define "used-flag"}}<svg class="i red" role="img" aria-label="Attackers use one of the flaws"><use href="#i-flag-on"/></svg>{{end}}
 
 {{define "tags"}}{{if .}}<span class="names">{{range .}}<span class="tag">{{visible . 40}}</span>{{end}}</span>{{else}}{{template "none"}}{{end}}{{end}}
 
@@ -74,3 +79,6 @@
 
 {{/* Tags as boxes: []tagBox. */}}
 {{define "tag-boxes"}}<div class="colpick">{{range .}}<label><input class="box" type="checkbox" name="tag" value="{{.Tag}}"{{if .On}} checked{{end}}>{{.Name}} <span class="q">{{num .N}}</span></label>{{else}}<span class="q">No machine has a tag yet.</span>{{end}}</div>{{end}}
+
+{{/* Saved views of a list with their numbers in a menu: []SavedLink. */}}
+{{define "views"}}{{if .}}{{$made := false}}<details class="menu"><summary class="btn s">{{template "i-pin"}}Views</summary><div class="pop">{{range .}}<a href="{{.Href}}">{{sentence (visible .Name 60)}} <b>{{num .N}}{{if .More}}+{{end}}</b></a>{{if .Made}}{{$made = true}}{{end}}{{end}}{{if $made}}<a href="/findings/save-filter">{{template "i-settings"}}Change or delete</a>{{end}}</div></details>{{end}}{{end}}
