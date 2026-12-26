@@ -786,8 +786,8 @@ func (v *findingView) group(g core.Group, at int, many bool, machines map[string
 		page = Segment{Text: "The page of this machine", Href: "/machines/" + g.Key}
 	case core.ByAttacks:
 		k := core.Attack(g.Key)
-		out.Head.Name = attackNames[k]
-		out.Head.Sub = attackMeans[k] + ". " + findings
+		out.Head.Name = core.AttackLabel(k)
+		out.Head.Sub = core.AttackMeaning(k) + ". " + findings
 	case core.ByDue:
 		k := core.DueSpan(g.Key)
 		out.Head.Name = dueNames[k]
@@ -913,11 +913,6 @@ func (v *findingView) sub(g core.Group, open bool) listSub {
 	return out
 }
 
-// attackNames are the four answers, attackMeans what each says.
-var attackNames = map[core.Attack]string{core.AttackUsed: "Used in attacks", core.AttackCodePublic: "Exploit code public", core.AttackNoReport: "No report found", core.AttackNotKnown: "Not known"}
-
-var attackMeans = map[core.Attack]string{core.AttackUsed: "A source says that attackers use the flaw", core.AttackCodePublic: "Code to exploit it is public. No report of attacks", core.AttackNoReport: "Sources were read, and none reports attacks", core.AttackNotKnown: "The flaw is not on the CISA list, and nothing else has been read about it"}
-
 var dueNames = map[core.DueSpan]string{core.DueLate: "Late", core.DueWeek: "In 7 days", core.DueMonth: "In 8 to 30 days", core.DueLater: "Later", core.DueNever: "No date"}
 
 func dueMeans(now time.Time, d core.DueSpan) string {
@@ -1006,13 +1001,15 @@ func (s *Server) findingFacets(ctx context.Context, r *Request, q findingQuery) 
 	}
 	add("Verdict", verdicts...)
 
-	if x, err = ask(core.ByAttacks, "kev"); err != nil {
+	if x, err = ask(core.ByAttacks, "kev", "attacks"); err != nil {
 		return nil, err
 	}
-	add("Attacks", facetItem{Icon: "flag-on", Tone: "x", Text: attackNames[core.AttackUsed], N: num(numbers(x, string(core.AttackUsed))), Href: link("kev", "true"), On: one(u["kev"], "true")},
-		facetItem{Icon: "code", Text: attackNames[core.AttackCodePublic], N: num(numbers(x, string(core.AttackCodePublic))), Href: link("kev", "false")},
-		facetItem{Icon: "eye", Text: attackNames[core.AttackNoReport], N: num(numbers(x, string(core.AttackNoReport))), Href: link("kev", "false")},
-		facetItem{Icon: "question", Tone: "u", Text: attackNames[core.AttackNotKnown], N: num(numbers(x, string(core.AttackNotKnown))), Href: link("kev", "false"), On: one(u["kev"], "false")})
+	var attacks []facetItem
+	for _, a := range model.Attacks() {
+		look := map[core.Attack][2]string{core.AttackUsed: {"flag-on", "x"}, core.AttackCodePublic: {"code", ""}, core.AttackNoReport: {"eye", ""}, core.AttackNotKnown: {"question", "u"}}[a]
+		attacks = append(attacks, facetItem{Icon: look[0], Tone: look[1], Text: core.AttackLabel(a), N: num(numbers(x, string(a))), Href: link("attacks", string(a), "kev", ""), On: one(u["attacks"], string(a)) || a == core.AttackUsed && one(u["kev"], "true")})
+	}
+	add("Attacks", attacks...)
 
 	if x, err = ask(core.ByDue, "due", "overdue", "due_within", "no_due"); err != nil {
 		return nil, err
@@ -1195,7 +1192,7 @@ func (s *Server) findingFilters(ctx context.Context, r *Request, q findingQuery)
 		}
 	}
 	// What the form does not offer stays as it is.
-	for _, name := range []string{"verdict", "kev", "due", "overdue", "due_within", "no_due", "task", "unit", "with_tag", "system", "product", "importance", "opened_in", "closed_in", "machine", "detection", "fix", "fix_kind", "exception", "not_checked", "due_before", "seen_since", "opened_since", "closed_since", "closed_within", "platform", "resolution", "due_met"} {
+	for _, name := range []string{"verdict", "kev", "attacks", "ransomware", "own_report", "due", "overdue", "due_within", "no_due", "task", "unit", "with_tag", "system", "product", "importance", "opened_in", "closed_in", "machine", "detection", "fix", "fix_kind", "exception", "not_checked", "due_before", "seen_since", "opened_since", "closed_since", "closed_within", "platform", "resolution", "due_met"} {
 		for _, v := range u[name] {
 			form.Keep = append(form.Keep, Hidden{name, v})
 		}
@@ -1296,6 +1293,9 @@ func (s *Server) findingTokens(ctx context.Context, r *Request, q findingQuery) 
 	add("Verdict", texts(f.Verdicts, core.VerdictLabel), "verdict")
 	add("Priority", texts(f.Priorities, func(l model.Level) string { return sentence(string(l)) }), "priority")
 	flag("Used in attacks", f.KEV, "Yes", "No", "kev")
+	add("Attacks", texts(f.Attacks, core.AttackLabel), "attacks")
+	flag("Used by ransomware", f.Ransomware, "Yes", "Not known", "ransomware")
+	flag("Own report", f.OwnReport, "Yes", "None", "own_report")
 	owners := slices.Clone(f.Owners)
 	if f.NoOwner {
 		owners = append(owners, "No owner")

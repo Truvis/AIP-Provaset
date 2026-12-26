@@ -125,7 +125,7 @@ func TestPartsAreTheDesign(t *testing.T) {
 		page string
 	}{
 		{"verdict", "exposed", ""}, {"verdict", "exposed_by_version", ""}, {"verdict", "affected_exposure_unknown", ""}, {"verdict", "affected_not_exposed", ""}, {"verdict", "version_unknown", ""}, {"verdict", "potential", ""}, {"verdict", "resolved", ""}, {"verdict", "accepted", ""},
-		{"attacks", "used", ""}, {"attacks", "code", ""}, {"attacks", "none", ""}, {"attacks", "unknown", ""}, {"kev", "Used", ""},
+		{"attacks", "used", ""}, {"attacks", "code", ""}, {"attacks", "none", ""}, {"attacks", "unknown", ""}, {"attack-word", "exploited", ""},
 		{"prio", "critical", ""}, {"prio", "high", ""}, {"prio", "medium", ""}, {"prio", "low", ""},
 		{"chip", Chip{Text: "Used in attacks", Icon: "flag-on", Kind: "used"}, ""}, {"chip", Chip{Text: "47 days late", Icon: "clock", Kind: "late"}, ""}, {"chip", Chip{Text: "T1068", Kind: "id"}, ""},
 		{"ver", newVersions("2.36-9+deb12u1", "2.36-9+deb12u3").Installed, ""}, {"due", dueAt(now, time.Date(2026, 11, 8, 0, 0, 0, 0, time.UTC), false), ""}, {"due", dueAt(now, time.Date(2027, 1, 2, 0, 0, 0, 0, time.UTC), false), ""},

@@ -92,7 +92,7 @@ func TestFindingList(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
 	v.get("/findings").has(t, 200, "50 open findings on 26 machines", "No owner3 machines, 8 findings2exposed2used2late1not checked", "sudo to 1.8.23-10.el7_9.1RHEL 7.9, 2 machines, closes 2 findings", "Not checked since 16 Dec", "Task: to do", "Select the 8 findings of this group")
 	v.get("/findings?group=machine").has(t, 200, "50 open findings on 26 machines", "The page of this machine")
-	v.get("/findings?group=attacks").has(t, 200, "Used in attacksA source says that attackers use the flaw. 7 findings", "It does not say that you were attacked.")
+	v.get("/findings?group=attacks").has(t, 200, "Used in attacksAt least one source says that attackers use the flaw. It does not say that you were attacked. 7 findings", "It does not say that you were attacked.")
 	v.get("/findings?group=due&then=owner").has(t, 200, "LateThe date has passed. 7 findings")
 	v.get("/findings?group=scan").has(t, 200, "opened by it, still open")
 	v.get("/findings?group=owner&state=open&state=accepted").has(t, 200, "1 more under an exception")
@@ -242,10 +242,10 @@ func TestFindingWork(t *testing.T) {
 func TestFindingPage(t *testing.T) {
 	v := visit(t, demo.Options{Pace: time.Hour}, "j.hale")
 	path := "/findings/" + findingID("CVE-2023-4911", demo.LongName)
-	v.get(path).has(t, 200, "Exposed, and attackers use this flaw", "ExposedEvery link holds", "Install glibc 2.36-9+deb12u3 or later", "Programs that run keep the old code until they start again", "Used in attacks.", "Known exploited. Entry", "First seen here",
+	v.get(path).has(t, 200, "Exposed, and attackers use this flaw", "ExposedEvery link holds", "Install glibc 2.36-9+deb12u3 or later", "Programs that run keep the old code until they start again", "Used in attacks.", "Known exploited. Ransomware use: not known to CISA.", "Entry", "First seen here",
 		"Loader review, payments cluster", "TLP:AMBER", "1 more for the machine", "T. Nakamura", "Install glibc on 1 machine", "In progress, 0 of 1 proven", "14 days, by the rule Known exploited", "The batch jobs of payments run as one.", "It does not say that you were attacked.")
 	unread := "/findings/" + findingID("CVE-2024-47176", "print-gw-01")
-	v.get(unread).has(t, 200, "Affected, exposure unknown", "For a clear answer first, make one file readable", "sudo setfacl -m u:provaset:r /etc/cups/cups-browsed.conf", "Not known. The list of CISA does not name this flaw", "An undecided finding has no date", "1 other machine needs the same update", "Make a task")
+	v.get(unread).has(t, 200, "Affected, exposure unknown", "For a clear answer first, make one file readable", "sudo setfacl -m u:provaset:r /etc/cups/cups-browsed.conf", "Exploit code is public. No report of attacks was found in 3 sources", "An undecided finding has no date", "1 other machine needs the same update", "Make a task")
 	v.get("/findings/"+findingID("CVE-2021-3156", "legacy-erp-01")).has(t, 200, "Risk accepted until 31 January 2027", "J. Hale accepted it on 23 December 2026: The vendor replaces this machine on 31 January.", "The verdict stays: exposed.", "Extend or end it").hasNot(t, "I installed it")
 	v.get("/findings/"+findingID("CVE-2021-3156", "legacy-billing-02")).has(t, 200, "This machine was not checked since 16 December 2026. The finding is as old as that, and it stays open.")
 	v.get("/findings/"+findingID("CVE-2021-23017", "shop.example.com")).has(t, 200, "Potential, by banner only", "Add this machine with SSH access.")

@@ -95,6 +95,7 @@ func (s *Server) functions() template.FuncMap {
 		"point":       func(icon, text string) Point { return Point{icon, text} }, // for "what", with the title as icon
 		"taskstate":   core.TaskStateLabel,
 		"fingerprint": fingerprintBlocks,
+		"attackword":  attackWord, // {{template "attacks" (attackword .Attacks.Answer)}}
 		"trusted": func(key, by, kind string) Print {
 			return Print{Name: "Trusted host key", Sub: by, Key: fingerprintBlocks(key), Type: core.Visible(kind, 40), Tone: "d"}
 		},

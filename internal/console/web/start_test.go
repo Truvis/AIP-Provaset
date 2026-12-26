@@ -37,7 +37,7 @@ func TestStartManagement(t *testing.T) {
 		t.Errorf("the page for the management says %q", m)
 	}
 	visit(t, demo.Options{Size: demo.Large}, "m.okafor").get("/?view=management").has(t, 200, "Attackers use three of our open flaws. We have them on 20 of 500 machines.", "Six of these machines are proven open to attack, 14 run an old version.")
-	visit(t, demo.Options{Size: demo.Small}, "m.okafor").get("/?view=management").has(t, 200, "One open flaw is proven open to attack, on 1 of 3 machines.", "It is not on the CISA list", "The chart starts with the second week")
+	visit(t, demo.Options{Size: demo.Small}, "m.okafor").get("/?view=management").has(t, 200, "One open flaw is proven open to attack, on 1 of 3 machines.", "No source that was read says that attackers use it.", "The chart starts with the second week")
 	visit(t, demo.Options{Size: demo.Empty}, "m.okafor").get("/").has(t, 200, "Nothing is known yet. Add the first machine.")
 	visit(t, demo.Options{Stale: true}, "m.okafor").get("/?view=management").has(t, 200, "The detection content is 9 days old.", "The detection content is old, so newer flaws are missing here.")
 }
@@ -61,7 +61,7 @@ func TestStartSecurity(t *testing.T) {
 	v.get("/?view=security&owner=Data").has(t, 200, "Owner: Data", "58 machines")
 	v.as("l.costa") // a viewer reads everything and is offered no change
 	v.get("/?view=security").hasNot(t, "Scan all machines", "New report")
-	visit(t, demo.Options{Size: demo.Small}, "j.hale").get("/?view=security").has(t, 200, "No flaw on the list of attacks is open here", "Only the list of CISA is read for this answer.", "One update closes open findings")
+	visit(t, demo.Options{Size: demo.Small}, "j.hale").get("/?view=security").has(t, 200, "No flaw that attackers are known to use is open here", "No source that was read says that attackers use one of them.", "One update closes open findings")
 }
 
 func TestStartWork(t *testing.T) {

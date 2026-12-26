@@ -12,7 +12,7 @@
 {{- else if eq $c "machine"}}{{template "host" $row.On}}{{template "unchecked" $row}}
 {{- else if eq $c "priority"}}{{template "prio" $row.Priority}}
 {{- else if eq $c "severity"}}{{template "prio" $row.Severity}}
-{{- else if eq $c "exploited"}}{{template "attack-word" $row.KEV}}
+{{- else if eq $c "exploited"}}{{template "attack-word" $row.Attacks.Answer}}
 {{- else if eq $c "who"}}{{if $row.Who}}<span title="{{$row.Who}}">{{template "avatar" (worker $row.Who)}}<span class="sr">{{$row.Who}}</span></span>{{else}}{{template "avatar" (worker "")}}<span class="sr">Nobody yet</span>{{end}}
 {{- else if eq $c "installed"}}{{if $row.InstalledVersion}}{{template "ver" $row.Versions.Installed}}{{else}}<span class="q">Not read</span>{{end}}
 {{- else if eq $c "fixed"}}{{if $row.FixedVersion}}{{template "ver" $row.Versions.Fixed}}{{else}}<span class="q">{{noversion $row.Finding}}</span>{{end}}
@@ -22,9 +22,6 @@
 {{- else if eq $c "ticket"}}{{with link $row.Work.TicketURL}}<a href="{{.}}" rel="noreferrer">{{hostof .}}</a>{{else}}{{template "none"}}{{end}}
 {{- else if eq $c "first_seen"}}{{day $row.Now $row.FirstSeenAt}}
 {{- else if eq $c "checked"}}{{sentence (moment $row.Now $row.LastSeenAt)}}{{end}}</td>{{end}}
-
-{{/* What a list knows about attacks on a flaw, in one word: true when the list of CISA has it. */}}
-{{define "attack-word"}}{{if .}}<span class="att att-used">{{template "i-flag-on"}}Used</span>{{else}}<span class="att att-unknown">Not known</span>{{end}}{{end}}
 
 {{/* A table of findings: the head of its columns, the rows, whether the usual widths fit, and whether rows can be selected. */}}
 {{define "finding-table"}}{{$pick := index . 3}}<table class="stack{{if index . 2}} ft{{else if $pick}} sel{{end}}">{{if index . 2}}<colgroup>{{if $pick}}<col class="w-p">{{end}}<col><col class="w-v"><col class="w-a"><col class="w-l"><col class="lo w-h"><col class="w-d"><col class="w-w"></colgroup>{{end}}<thead><tr>{{range index . 0}}{{if .Pick}}<th scope="col" class="pk">{{template "pick-all" "Select all of this table"}}</th>{{else}}<th scope="col"{{with .Cell}} class="{{.}}"{{end}}{{with .Sorted}} aria-sort="{{.}}"{{end}}>{{if .Sort}}<a class="sort" href="{{.Sort}}">{{.Text}}{{if eq .Sorted "ascending"}}{{template "i-up"}}{{else if eq .Sorted "descending"}}{{template "i-down"}}{{end}}</a>{{else if eq .Text "Works on it"}}<span class="sr">{{.Text}}</span>{{else}}{{.Text}}{{end}}</th>{{end}}{{end}}</tr></thead><tbody>{{range index . 1}}{{template "finding-row" .}}{{end}}</tbody></table>{{end}}

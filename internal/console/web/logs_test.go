@@ -161,7 +161,7 @@ func TestWhyNot(t *testing.T) {
 	v.get(why+"?cve=CVE-2023-4911").has(t, 200, "Why does print-gw-01 not have CVE-2023-4911?", "Does not have it: repaired", "Installed is libc6 2.36-9+deb12u10, and the flaw is fixed since 2.36-9+deb12u3.", "Debian security tracker", "Its log", "What was compared")
 	v.get(why+"?cve=CVE-2021-23017").has(t, 200, "Does not have it: not installed", "Not on this machine")
 	// What nobody knows is never green.
-	a = v.get(why+"?cve=CVE-2026-990012").has(t, 200, "Not known: provaset has no data about it", "That says nothing about this machine.", "Watch it, and you are told when a machine here has it.")
+	a = v.get(why+"?cve=CVE-2026-990012").has(t, 200, "Not known: Provaset has no data about it", "That says nothing about this machine.", "Watch it, and you are told when a machine here has it.")
 	if !strings.Contains(a.Body, `class="verdict u"`) {
 		t.Error("an answer that nobody knows has another colour")
 	}

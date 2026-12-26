@@ -382,7 +382,8 @@ func (s *Server) detectionFilters(ctx context.Context, r *Request, f core.Detect
 	}
 	form.Wider = []Field{
 		choose(&form, "severity", "severity", "Severity", "Any", []Option{{Value: "critical", Text: "Critical"}, {Value: "high", Text: "High"}, {Value: "medium", Text: "Medium"}, {Value: "low", Text: "Low"}, {Value: "unknown", Text: "Not rated"}}, u["severity"]),
-		choose(&form, "kev", "kev", "Used in attacks", "Any", yesNo, u["kev"]),
+		choose(&form, "attacks", "attacks", "Attacks", "Any", attackOptions(), u["attacks"]),
+		choose(&form, "kev", "kev", "On the CISA list", "Any", yesNo, u["kev"]),
 		choose(&form, "reviewed", "reviewed", "Reviewed by a person", "Any", yesNo, u["reviewed"]),
 	}
 	words, err := s.opts.Services.Content.Words(ctx, r.Principal)
@@ -403,7 +404,7 @@ func (s *Server) detectionFilters(ctx context.Context, r *Request, f core.Detect
 			form.Wider = append(form.Wider, choose(&form, x.name, x.name, x.text, "Any", options, u[x.name]))
 		}
 	}
-	form.keepRest(u, "q", "platform", "conditions", "probe", "severity", "kev", "found", "reviewed", "group", "product", "type", "tag")
+	form.keepRest(u, "q", "platform", "conditions", "probe", "severity", "kev", "attacks", "found", "reviewed", "group", "product", "type", "tag")
 	add := func(name, text string, params ...string) {
 		if text != "" {
 			var out []string
@@ -444,7 +445,10 @@ func (s *Server) detectionFilters(ctx context.Context, r *Request, f core.Detect
 	add("Product", label(words.Products, f.Product), "product")
 	add("How it is decided", label(words.Types, f.Type), "type")
 	add("Effect", label(words.Tags, f.Tag), "tag")
-	add("Used in attacks", flag(f.KEV, "Yes", "No"), "kev")
+	add("On the CISA list", flag(f.KEV, "Yes", "No"), "kev")
+	if f.Attacks != "" {
+		add("Attacks", core.AttackLabel(f.Attacks), "attacks")
+	}
 	add("Reviewed by a person", flag(f.Reviewed, "Yes", "No"), "reviewed")
 	add("Found here", flag(f.Found, "Yes", "No"), "found")
 	return form, nil

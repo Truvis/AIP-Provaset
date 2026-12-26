@@ -356,6 +356,7 @@ func (s *Server) exceptionExport(w http.ResponseWriter, r *Request) error {
 // oneException is the data of pages/exception.html.
 type oneException struct {
 	core.Exception
+	Attack core.Attack
 	Bar    Bar
 	Host   *Host
 	Alarm  bool
@@ -409,7 +410,14 @@ func (s *Server) exceptionData(ctx context.Context, r *Request, id string, form 
 	if err != nil {
 		return nil, err
 	}
-	page := &oneException{Exception: x, Flaw: flawHref(x.DetectionID), Alarm: x.Kind == core.ExceptionFalseAlarm, Force: x.InForce(now), Form: form, Operator: p.Roles.Has(core.RoleOperator)}
+	attack, err := s.attackOf(ctx, r, x.DetectionID)
+	if err != nil {
+		return nil, err
+	}
+	if x.KEV {
+		attack = core.AttackUsed
+	}
+	page := &oneException{Exception: x, Attack: attack, Flaw: flawHref(x.DetectionID), Alarm: x.Kind == core.ExceptionFalseAlarm, Force: x.InForce(now), Form: form, Operator: p.Roles.Has(core.RoleOperator)}
 	if x.Machine != nil {
 		h := newHost(x.Machine.Name, "/machines/"+x.Machine.ID)
 		page.Host = &h

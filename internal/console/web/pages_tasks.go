@@ -481,7 +481,7 @@ func (s *Server) taskFilters(ctx context.Context, r *Request, q taskQuery, n cor
 		token("not_fixed", "Reported as installed, still there")
 	}
 	if f.KEV != nil && !*f.KEV {
-		token("kev", "Not on the CISA list")
+		token("kev", "No use in attacks known")
 	}
 	if f.DueWithin > 0 && f.DueWithin != 7 {
 		token("due_within", "Due in "+count(f.DueWithin, "day", "days"))
@@ -568,6 +568,7 @@ type taskFlaw struct {
 	Href    string
 	N       int
 	Exposed int
+	Attack  core.Attack
 }
 
 const (
@@ -837,6 +838,12 @@ func (s *Server) taskFlaws(ctx context.Context, r *Request, page *taskPage) erro
 		}
 		for _, k := range d.Verdicts {
 			f.N += k
+		}
+		if f.Attack, err = s.attackOf(ctx, r, d.DetectionID); err != nil {
+			return err
+		}
+		if d.KEV {
+			f.Attack = core.AttackUsed
 		}
 		page.Flaws = append(page.Flaws, f)
 	}

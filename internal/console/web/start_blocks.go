@@ -60,7 +60,11 @@ func (b *startBuilder) lead() *startLead {
 	case core.AnswerExposed:
 		red = f.ExposedMachines
 		x.Strong, x.After, x.Red = sentence(word(f.Exposed.Now))+plural(f.Exposed.Now, " open flaw", " open flaws"), plural(f.Exposed.Now, "is", "are")+" proven open to attack, on "+num(f.ExposedMachines)+of, true
-		say = append(say, plural(f.Exposed.Now, "It is not", "None of them is")+" on the CISA list of flaws that attackers use. That list does not know everything.")
+		if gap := b.listsMissing(); gap != "" {
+			say = append(say, "Whether attackers use "+plural(f.Exposed.Now, "it", "one of them")+" is not known: "+gap+".")
+		} else {
+			say = append(say, "No source that was read says that attackers use "+plural(f.Exposed.Now, "it", "one of them")+". The sources do not know everything.")
+		}
 	case core.AnswerByVersion:
 		both = 0
 		x.Before = "Nothing is proven open to attack, and old versions are installed."
@@ -93,6 +97,9 @@ func (b *startBuilder) lead() *startLead {
 	if a.ContentStale {
 		say = append(say, "The detection content is old, so newer flaws are missing here.")
 	}
+	if gap := b.listsMissing(); gap != "" && a.Case == core.AnswerAttacked {
+		say = append(say, "Attackers can use more of them: "+gap+".")
+	}
 	if a.Case == core.AnswerAttacked {
 		say = append(say, "This says what attackers use elsewhere. It does not say that you were attacked.")
 	}
@@ -115,6 +122,23 @@ func (b *startBuilder) lead() *startLead {
 		}
 	}
 	return x
+}
+
+// listsMissing says why the lists about attacks give no answer today, "" when they do.
+func (b *startBuilder) listsMissing() string {
+	x := b.blocks[core.BlockAttacks].Attacks
+	if x == nil {
+		return ""
+	}
+	switch x.Missing {
+	case "":
+		return ""
+	case model.AttackOldData:
+		return "the lists about attacks are too old"
+	case model.AttackUnread:
+		return "a line of a list about attacks could not be read"
+	}
+	return "the content has no lists about attacks"
 }
 
 func notCheckedOf(others bool) string {
@@ -204,8 +228,10 @@ type startAttacks struct {
 	More string // the address of all findings
 	N    int    // of findings
 	Rest int    // flaws that are not on the page
-	// Days is set when a day on the list of attacks is known for one of them.
+	// Days is set when a source names a day for one of them.
 	Days bool
+	// Below is what the list cannot say.
+	Below string
 }
 
 type startFlaw struct {
@@ -218,14 +244,19 @@ type startFlaw struct {
 	Who                      string // who has the task
 	Due                      Due
 	Report                   *core.Linked
+	Add                      string // the page that adds a report
 	Ransomware               bool
+	How                      []attackWay
+	Look                     string // the first hint, with its source beside it
+	LookBy                   string
+	LookHref                 string
 }
 
 const startFlawRows = 5
 
 func (b *startBuilder) attacks() *startAttacks {
 	a := b.blocks[core.BlockAttacks]
-	x := &startAttacks{Head: "No flaw on the list of attacks is open here", More: b.list("/findings", "state", "open", "kev", "true"), N: a.Attacks.Findings, Rest: max(0, a.Attacks.Total-startFlawRows)}
+	x := &startAttacks{Head: "No flaw that attackers are known to use is open here", More: b.list("/findings", "state", "open", "kev", "true"), N: a.Attacks.Findings, Rest: max(0, a.Attacks.Total-startFlawRows)}
 	if n := a.Attacks.Total; n > 0 {
 		x.Head = sentence(word(n)) + plural(n, " flaw that attackers use is", " flaws that attackers use are") + " open here"
 	}
@@ -263,8 +294,23 @@ func (b *startBuilder) attacks() *startAttacks {
 		}
 		if len(f.Reports) > 0 {
 			row.Report = &f.Reports[0]
+		} else if b.s.mayOpen(b.r.Principal, "/own-reports/new") {
+			row.Add = address("/own-reports/new", url.Values{"cve": {f.DetectionID}})
+		}
+		if record, ok := b.records[f.DetectionID]; ok {
+			known := newFlawAttacks(record)
+			row.How = known.How[:min(len(known.How), 1)]
+			if len(known.Look) > 0 {
+				row.Look, row.LookBy, row.LookHref = known.Look[0].Text, known.Look[0].By, known.Look[0].Href
+			}
 		}
 		x.Rows = append(x.Rows, row)
+	}
+	if n := b.blocks[core.BlockAnswer].Answer; n != nil && n.UsedUndecided > 0 {
+		x.Below = "On " + num(n.UsedUndecided) + plural(n.UsedUndecided, " machine", " machines") + " nobody can say whether they have one of them."
+	}
+	if gap := b.listsMissing(); gap != "" {
+		x.Below = strings.TrimSpace(x.Below + " There can be more: " + gap + ".")
 	}
 	return x
 }

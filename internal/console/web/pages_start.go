@@ -150,6 +150,8 @@ type startBuilder struct {
 	blocks map[core.BlockID]core.Block
 	// tasks are open ones by id, with the person who has them.
 	tasks map[string]core.Task
+	// records are what is known about attacks on the first flaws of the block.
+	records map[string]core.AttackRecord
 }
 
 func (b *startBuilder) build() error {
@@ -176,6 +178,9 @@ func (b *startBuilder) build() error {
 		}
 		return b.blind()
 	case core.StartSecurity:
+		if err := b.withRecords(); err != nil {
+			return err
+		}
 		page.Figures, page.Board, page.News, page.Attacks = b.figures("exposed"), b.board(), b.news(), b.attacks()
 		page.Install, page.Quality = b.install(), b.quality()
 		for _, e := range b.blocks[core.BlockActivity].Activity.Entries {
@@ -186,6 +191,20 @@ func (b *startBuilder) build() error {
 		return b.work()
 	case core.StartAudit:
 		return b.audit()
+	}
+	return nil
+}
+
+// withRecords reads what is known about attacks on the flaws that the block names.
+func (b *startBuilder) withRecords() error {
+	b.records = map[string]core.AttackRecord{}
+	list := b.blocks[core.BlockAttacks].Attacks.Flaws
+	for _, f := range list[:min(len(list), startFlawRows)] {
+		x, err := b.s.attackRecord(b.ctx, b.r, f.DetectionID)
+		if err != nil {
+			return err
+		}
+		b.records[f.DetectionID] = x
 	}
 	return nil
 }

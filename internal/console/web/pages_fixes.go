@@ -463,6 +463,7 @@ type fixFlaw struct {
 	// is all that is known.
 	Exposed, Of int
 	ByVersion   bool
+	Attack      core.Attack
 }
 
 // fixMachine is one machine that needs an update.
@@ -693,6 +694,12 @@ func (s *Server) fixFlaws(ctx context.Context, r *Request, here core.FindingFilt
 		x := fixFlaw{DetectionGroup: g, Href: flawHref(g.DetectionID), List: address("/findings", with(core.EncodeFindingFilter(here), "detection", g.DetectionID, "group", byNothing)), Of: g.Machines, Exposed: g.Verdicts[model.VerdictExposed]}
 		if n := g.Verdicts[core.ExposedByVersion]; n > 0 {
 			x.ByVersion, x.Exposed = true, n
+		}
+		if x.Attack, err = s.attackOf(ctx, r, g.DetectionID); err != nil {
+			return err
+		}
+		if g.KEV {
+			x.Attack = core.AttackUsed // also when the detection answers for another number
 		}
 		if w := g.Worst; w != nil {
 			if x.Fixed = core.Visible(w.FixedVersion, 120); w.Origin == core.OriginFeed && feeds == "" {

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"provaset/internal/brand"
 	"provaset/internal/console/core"
 	"provaset/internal/model"
 )
@@ -156,7 +157,10 @@ func (page *whyPage) whyAnswer(now time.Time, x core.MachineWhy, name string, m 
 	page.Icon = cmp.Or(page.Icon, "question")
 	page.Answer = x.Mark.Label()
 	if title := core.Visible(x.Title, 100); x.Mark != model.MarkHas {
-		page.Answer += ": " + lowerFirst(title)
+		if !strings.HasPrefix(title, brand.Name) {
+			title = lowerFirst(title)
+		}
+		page.Answer += ": " + title
 	}
 	page.Text = core.Visible(x.Sentence, 1000)
 

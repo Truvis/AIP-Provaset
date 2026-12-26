@@ -240,12 +240,15 @@ func (s *Server) findingData(ctx context.Context, r *Request, id string, q findi
 	if !f.ClosedAt.IsZero() {
 		here = append(here, timeStep{At: f.ClosedAt, Tone: "d", Head: "Closed here", Text: "By a scan"})
 	}
-	var entry *model.Exploited
-	var threats []model.ThreatReport
-	if d.Result != nil {
-		entry, threats = d.Result.Exploited, d.Result.ThreatReports
+	record, err := s.attackRecord(ctx, r, f.DetectionID)
+	if err != nil {
+		return nil, err
 	}
-	page.Attacks = newFlawAttacks(f.DetectionID, f.KEV && (entry != nil || len(threats) == 0), entry, threats, here...)
+	page.Attacks = newFlawAttacks(record, here...)
+	if f.KEV && record.Answer != core.AttackUsed { // the detection answers for another number too
+		page.Attacks.Answer = attackWord(core.AttackUsed)
+		page.Attacks.Lead, page.Attacks.Text = "Used in attacks.", "The detection answers for more than one CVE, and attackers use one of them. For "+core.Visible(f.DetectionID, 60)+" alone: "+lowerFirst(record.Sentence)
+	}
 	to := core.LinkedTo{CVEs: []string{f.DetectionID}, Tags: m.Tags}
 	if f.Fix.Package != "" {
 		to.Products = []string{f.Fix.Package}
@@ -263,9 +266,15 @@ func (s *Server) findingData(ctx context.Context, r *Request, id string, q findi
 		return nil, err
 	}
 	page.Talk.Narrow = true
-	if f.LastScanID != "" {
-		if to := "/scans/" + f.LastScanID + "/machines/" + m.ID + "/log"; s.leads(p, to) {
-			page.Log = to
+	if f.LastScanID != "" && s.mayOpen(p, logPattern) {
+		last, err := services.Scans.OfMachine(ctx, p, m.ID, core.Page{Limit: 10})
+		if err != nil {
+			return nil, err
+		}
+		for _, x := range last.Items {
+			if x.Scan.ID == f.LastScanID {
+				page.Log = logHref(x.Target) + "?" + url.Values{"lines": {"all"}, "detection": {f.DetectionID}}.Encode()
+			}
 		}
 	}
 	if d.Detection != nil {

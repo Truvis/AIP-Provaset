@@ -29,11 +29,11 @@
 {{/* What is known about attacks on a flaw: used, code, none or unknown. Four answers and no fifth. Never "not exploited". */}}
 {{define "attacks"}}{{if eq . "used"}}<span class="att att-used">{{template "i-flag-on"}}Used in attacks</span>{{else if eq . "code"}}<span class="att att-code">{{template "i-code"}}Exploit code public</span>{{else if eq . "none"}}<span class="att att-none">No report found</span>{{else}}<span class="att att-unknown">Not known</span>{{end}}{{end}}
 
-{{/* The first of them in a list whose data says only that much, with another word: {{template "kev" "Used"}}. */}}
-{{define "kev"}}<span class="att att-used">{{template "i-flag-on"}}{{if .}}{{.}}{{else}}Used in attacks{{end}}</span>{{end}}
+{{/* The same in a list, in one word: a core.Attack. */}}
+{{define "attack-word"}}{{if eq . "exploited"}}<span class="att att-used">{{template "i-flag-on"}}Used</span>{{else if eq . "exploit_public"}}<span class="att att-code">{{template "i-code"}}Code public</span>{{else if eq . "none_stated"}}<span class="att att-none">No report</span>{{else}}<span class="att att-unknown">Not known</span>{{end}}{{end}}
 
-{{/* A flaw that the list of CISA does not have. That is no answer about attacks, and it says no more than that. */}}
-{{define "not-listed"}}<span class="q">Not on the CISA list</span>{{end}}
+{{/* An update or a task that ends several flaws: true when attackers use one of them. Nothing else is known about all of them together. */}}
+{{define "attack-any"}}{{if .}}<span class="att att-used">{{template "i-flag-on"}}Used</span>{{else}}<span class="att att-none">No use known</span>{{end}}{{end}}
 
 {{/* A state of a scan, a machine, a fact, a delivery: {{template "mark" (mark "6 not checked" "no-read" "attend")}}. Kind is attend (amber),
      good (green, for what is proven), off (quiet) or nothing. */}}
