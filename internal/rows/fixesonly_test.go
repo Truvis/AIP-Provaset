@@ -38,11 +38,11 @@ func TestAnOlderServicePackWithoutOpenFlaws(t *testing.T) {
 		t.Errorf("the row of the host itself needs no remark: %s", notes)
 	}
 
-	// The builds of SP7 itself are asked about nothing that SP5 repaired: no row, and no "not affected".
+	// The builds of SP7 itself are asked about nothing that SP5 repaired: no row, and no "not affected". They are counted.
 	r = host(map[string]model.PkgFact{"libopenssl3": pkg("3.2.3-150700.5.9.1", "openssl-3", "")})
-	expect(t, r, "", "2099-0009", "")
+	expect(t, r, "", "2099-0009", "2099-0001 2099-0002 2099-0005")
 	// One of SP6 has nothing to do with the rows of SP5.
-	expect(t, host(map[string]model.PkgFact{"libopenssl3": pkg("3.1.4-150600.5.7.1", "openssl-3", "")}), "2099-0005 2099-0009", "2099-0001", "")
+	expect(t, host(map[string]model.PkgFact{"libopenssl3": pkg("3.1.4-150600.5.7.1", "openssl-3", "")}), "2099-0005 2099-0009", "2099-0001", "2099-0002")
 
 	// A package that no update of SP7 has.
 	r = host(map[string]model.PkgFact{"libjpeg62": pkg("62-150500.3.6.1", "libjpeg-turbo", "")})
@@ -63,7 +63,7 @@ func TestAnOlderServicePackWithoutOpenFlaws(t *testing.T) {
 	r = data(nil, parseUpdates(t, "sles", "16.0", `{"package":"curl","package_kind":"binary","fixed":{"8.14-160000.5.1":["2099-0001"]}}`),
 		parseUpdates(t, "sles", "16.1", `{"package":"bash","package_kind":"binary","fixed":{"5-160100.1.1":["2099-0002"]}}`)).
 		Host(suseFacts("sles", "16.1", map[string]model.PkgFact{"curl": pkg("8.14-160099.1.2", "curl", "")}))
-	expect(t, r, "", "", "")
+	expect(t, r, "", "", "2099-0001")
 
 	// One of SP7 on SP5 is judged by SP7, and never cleared by the numbers of SP5.
 	r = d.Host(suseFacts("sles", "15.5", map[string]model.PkgFact{"libopenssl3": pkg("3.2.3-150700.5.5.1", "openssl-3", "")}))

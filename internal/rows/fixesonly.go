@@ -73,6 +73,8 @@ func (h *host) withOlderPacks(p *installed, b binary, here part) (out part, ok b
 // repaired, while another one is there that may have them too: rows of some release
 // name it for the CVE, and those of the host do not. The update for that one may not
 // be out. Python 3.11 is repaired, and nobody has said a word about Python 3.13.
+// Every flaw of this kind is counted among those without a row. host.count does that
+// for lines about source packages, and these feeds write about binary ones.
 func (h *host) dropSilent() {
 	if !slices.ContainsFunc(h.tables, (*table).fixesOnly) {
 		return
@@ -112,7 +114,7 @@ func (h *host) dropSilent() {
 	for _, x := range programs {
 		for _, ids := range x.known {
 			for _, id := range ids {
-				if h.r.clean[id] && !x.answered[id] {
+				if !x.answered[id] {
 					delete(h.r.clean, id)
 					h.r.withoutRow[id] = true
 				}
