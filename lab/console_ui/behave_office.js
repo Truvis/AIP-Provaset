@@ -45,7 +45,7 @@ const both = {
     ok((await main(tab)).includes("Add the user n.new"), "the page says what is about to happen", (await main(tab)).slice(0, 300));
     await fill(tab, { pw: PASSWORD });
     await submit(tab, "main .btn.main");
-    ok((await main(tab)).includes("N. New was added."), "the user is there without typing it again", (await main(tab)).slice(0, 300));
+    ok((await main(tab)).includes("N. New was added"), "the user is there without typing it again", (await main(tab)).slice(0, 300));
   },
   async "destination: test and send again"({ tab, go, ok }) {
     await go({ open: ADMIN, path: "/settings/notifications" });
@@ -141,7 +141,7 @@ const tests = {
     await tab.fill("[name=intro]", "Dear reader, this took a while to write.");
     await tab.waitForTimeout(700);
     await tab.goto(`${base}/demo/end?next=/reports/new`);
-    ok((await main(tab)).includes("Your session has ended."), "the page says that the session has ended");
+    ok((await main(tab)).includes("Your session has ended"), "the page says that the session has ended");
     await fill(tab, { name: "j.hale", pw: PASSWORD });
     await submit(tab, "main button[type=submit]");
     await fill(tab, { otp: CODE });

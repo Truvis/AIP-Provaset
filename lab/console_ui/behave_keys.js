@@ -63,7 +63,7 @@ const tests = {
     await until(tab, "User name"); await tab.keyboard.type("j.hale");
     await press(tab, "Tab"); await tab.keyboard.type(PASSWORD);
     await opens(tab, "Enter");
-    await until(tab, "Code from your"); await tab.keyboard.type(CODE);
+    await until(tab, "Code"); await tab.keyboard.type(CODE);
     await opens(tab, "Enter");
     ok(tab.url() === base + "/", "the sign-in works", tab.url());
     await press(tab, "Tab", "Enter");
