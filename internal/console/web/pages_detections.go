@@ -244,11 +244,13 @@ type detectionListPage struct {
 	Rows    []detectionLine
 	Pager   Pager
 	Empty   *Empty
-	// Missing is a CVE that no detection knows.
-	Missing, Record string
-	Tips            []string
-	Example         string
-	CanPull         bool
+	// Missing is a CVE that no detection knows. Somebody can watch it, and
+	// Watching says that this person does.
+	Missing, Record, Here string
+	Watch, Watching       bool
+	Tips                  []string
+	Example               string
+	CanPull               bool
 }
 
 func (detectionListPage) Place() string { return "/detections?q=" }
@@ -329,6 +331,13 @@ func (s *Server) noDetection(ctx context.Context, r *Request, f core.DetectionFi
 	if m := cveNumber.FindStringSubmatch(f.Query); m != nil {
 		page.Missing = strings.ToUpper(m[1])
 		page.Record = "https://www.cve.org/CVERecord?id=" + page.Missing
+		page.Here = r.URL.RequestURI()
+		switch page.Watching, err = s.opts.Services.Inbox.Watching(r.Context(), r.Principal, core.On{Kind: core.OnCVE, ID: page.Missing}); {
+		case err == nil:
+			page.Watch = true
+		case core.AsError(err).Code != core.CodeInvalid && !errors.Is(err, core.ErrNotImplemented):
+			return err
+		}
 		return nil
 	}
 	page.Empty = &Empty{Icon: "detections", Head: "No detection matches", Text: "The number, the title and the packages of the detections were searched. That a flaw is not in the content says nothing about your machines.",
@@ -519,6 +528,7 @@ type detectionPage struct {
 	Found   string
 	Update  *Segment
 	Answer  *Segment // the detection that answers for it
+	Each    string   // the page with the answer of each machine
 	CVSS    string
 	// CVSSVersion is the version of the standard that the score is of.
 	CVSSVersion string
@@ -584,6 +594,9 @@ func (s *Server) detectionOf(w http.ResponseWriter, r *Request) (*detectionPage,
 		return nil, err
 	}
 	here := "/detections/" + url.PathEscape(d.Row.ID)
+	if cveNumber.MatchString(d.Row.ID) {
+		page.Each = flawHref(d.Row.ID)
+	}
 	runs := Tab{Text: "Runs", Href: here + "/runs", Icon: "log", Current: strings.HasSuffix(r.URL.Path, "/runs")}
 	if page.Unknown > 0 {
 		runs.Attend = num(page.Unknown) + " not known"

@@ -58,7 +58,7 @@ func TestDetections(t *testing.T) {
 	if a := v.get("/detections?filter=form&q=&is.checks=version&severity=&kev="); a.Status != 303 || a.Header.Get("Location") != "/detections?conditions=false" {
 		t.Errorf("the filter leads to %d %s", a.Status, a.Header.Get("Location"))
 	}
-	v.get("/detections?q=CVE-2026-990012").has(t, 200, "Provaset has no detection for CVE-2026-990012")
+	v.get("/detections?q=CVE-2026-990012").has(t, 200, "Provaset has no detection for CVE-2026-990012", "Watch")
 
 	// Pages of a long list: each row once.
 	seen, path := map[string]bool{}, "/detections?q=expat&limit=10"
@@ -84,7 +84,7 @@ func TestDetections(t *testing.T) {
 	v.get("/detections/CVE-2026-115506").has(t, 200, "Exposed by version on 27 of your 500 machines.", "Whether an attacker can reach it was not checked.", "Batch review by R. Lindqvist", "Nothing else is read.", "called batch review, and never reviewed").hasNot(t, "Reviewed by")
 	// The machines stand on a page of their own: those where nobody knows first,
 	// and the ones that were not checked never as an answer.
-	runs := v.get("/detections/CVE-2024-6387/runs").has(t, 200, "It ran on 462 machines in the last scan", "2 not known", "Did not run 38", "Not known first", "backup-01", "With an answer", "38 machines were not checked in the last scan.")
+	runs := v.get("/detections/CVE-2024-6387/runs").has(t, 200, "The answer for each machine", "It ran on 462 machines in the last scan", "2 not known", "Did not run 38", "Not known first", "backup-01", "With an answer", "38 machines were not checked in the last scan.")
 	inOrder(t, runs.text(), "Not known first", "Version unknown", "With an answer", "Exposed")
 	if n := strings.Count(runs.Body, `<th scope="row" class="n">`); n != 2+runRows {
 		t.Errorf("%d machines on a page of the runs", n)
