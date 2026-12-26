@@ -354,7 +354,7 @@ func groupsOf(by GroupBy, base FindingFilter, cells []GroupCell, sizes []GroupSi
 		}
 	}
 	addSizes(by, out, sizes, sizeKey)
-	fixed := func(g Group) int { // the order of what has one
+	fixed := func(g *Group) int { // the order of what has one
 		switch by {
 		case ByDue:
 			return slices.Index(DueSpans(), DueSpan(g.Key))
@@ -363,12 +363,28 @@ func groupsOf(by GroupBy, base FindingFilter, cells []GroupCell, sizes []GroupSi
 		}
 		return 0
 	}
-	slices.SortStableFunc(out, func(a, b Group) int {
-		if d := cmp.Or(fixed(a)-fixed(b), b.urgency-a.urgency, b.Used-a.Used, b.Exposed-a.Exposed, b.Late-a.Late, b.Findings-a.Findings, b.NotChecked-a.NotChecked); d != 0 {
+	// There can be thousands of flaws, and a group is large: what is moved while
+	// they are put in order is their places.
+	type placed struct {
+		*Group
+		fixed int
+		name  string
+	}
+	order := make([]placed, len(out))
+	for i := range out {
+		order[i] = placed{&out[i], fixed(&out[i]), strings.ToLower(out[i].Name)}
+	}
+	slices.SortStableFunc(order, func(a, b placed) int {
+		if d := cmp.Or(a.fixed-b.fixed, b.urgency-a.urgency, b.Used-a.Used, b.Exposed-a.Exposed, b.Late-a.Late, b.Findings-a.Findings, b.NotChecked-a.NotChecked); d != 0 {
 			return d
 		}
-		return cmp.Or(cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), cmp.Compare(a.Key, b.Key))
+		return cmp.Or(cmp.Compare(a.name, b.name), cmp.Compare(a.Key, b.Key))
 	})
+	sorted := make([]Group, len(out))
+	for i, x := range order {
+		sorted[i] = *x.Group
+	}
+	out = sorted
 	for i := range out {
 		if out[i].Verdicts == nil {
 			out[i].Verdicts = map[model.Verdict]int{}

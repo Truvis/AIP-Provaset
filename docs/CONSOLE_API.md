@@ -2225,21 +2225,21 @@ PROVASET_FILL=/path/to/pages.db go test ./internal/console/store -run TestFillFo
 PROVASET_PAGE_TIMING_ONLY=work PROVASET_PAGE_TIMING=/path/to/pages.db go test ./internal/console -run TestTimesOfThePages -v -timeout 30m
 ```
 
-The first command makes a file of 210 MB with 50,000 open and 30,000 closed findings, 120 scans and 20,000 entries in the audit log. The second one adds 7 teams, 168 tasks and 200 comments and measures the answers of the API, 20 times each. Results of 26 December 2026, one user, **with a load of about 50 from other programs on the 4 cores**, so the time on the clock says little: it was two to four times as long. Processor time in milliseconds, before and after the work of that day. "Before" was measured with a load of 8, "after" with 50, which adds something to each number:
+The first command makes a file of 210 MB with 50,000 open and 30,000 closed findings, 120 scans and 20,000 entries in the audit log. The second one adds 7 teams, 168 tasks and 200 comments and measures the answers of the API, 20 times each. Results of 26 December 2026, one user, **with a load of about 35 from other programs on the 4 cores**, so the time on the clock says little: it was one and a half to two and a half times as long. Processor time in milliseconds, before and after the work of that day. "Before" was measured with a load of 8, so "after" is rather too high:
 
 | Answer | Before | After | Answer | Before | After |
 | --- | --- | --- | --- | --- | --- |
-| Start: audit | **325** | 178 | Groups by scan | **345** | 213 |
-| Start: management | 274 | 281 | Groups by scan, then machine | 294 | 214 |
-| Start: programme | 269 | 271 | Groups by owner, then fix | 296 | 249 |
-| Start: security | 239 | 229 | Groups by attacks, then detection | 287 | **312** |
-| Start: my work | 220 | 169 | Groups by detection | 238 | 196 |
-| Start: security, one tag | 262 | 239 | Groups by due date, then owner | 218 | 239 |
-| Activity of 14 days | 83 | 35 | Groups by owner, unit, tag | 127, 116, 169 | 91, 98, 128 |
-| Activity of 92 days with a tag | 252 | 67 | Groups by product, system, machine | 104, 72, 61 | 76, 55, 47 |
-| "For me", board of tasks | 34, 25 | 33, 21 | Findings of a task | 71 | 70 |
+| Start: audit | **325** | 163 | Groups by scan | **345** | 198 |
+| Start: management | 274 | 255 | Groups by scan, then machine | 294 | 200 |
+| Start: programme | 269 | 261 | Groups by owner, then fix | 296 | 249 |
+| Start: security | 239 | 230 | Groups by attacks, then detection | 287 | 297 |
+| Start: my work | 220 | 164 | Groups by detection | 238 | 189 |
+| Start: security, one tag | 262 | 255 | Groups by due date, then owner | 218 | 234 |
+| Activity of 14 days | 83 | 36 | Groups by owner, unit, tag | 127, 116, 169 | 92, 104, 140 |
+| Activity of 92 days with a tag | 252 | 68 | Groups by product, system, machine | 104, 72, 61 | 83, 57, 46 |
+| "For me", board of tasks | 34, 25 | 32, 25 | Findings of a task | 71 | 71 |
 
-**The limit of 300 ms (N16) holds for all of them but groups by attacks, then detection.** That one looked up every group again for the machines of the groups on the page. It asks for less since, and was not measured again with everything else. Run the test on a machine that does nothing else before the release.
+**The limit of 300 ms (N16) holds for all of them, in processor time.** The page of one CVE takes 16, the page about attack data 16. Groups by attacks, then detection, have no room left: they have four answers now and look up more than before, when there were two. On the clock, with that load, five of them took longer than 450. Run the test on a machine that does nothing else before the release.
 
 What was done for it, and has to stay:
 
@@ -2252,6 +2252,7 @@ What was done for it, and has to stay:
 - The time line names the kinds of events that it needs (`e.kind IN (...)`), although the condition behind it says the same: the index has the kind, and without this a finding was looked up for each of 80,000 events that nobody sees.
 - `ActivityQuery.Kinds` leaves out what a block of a start page does not show.
 - With less than 100,000 open findings one look over all of them makes the groups of owners and finds what is late. The tables of numbers and the index of the dates are for more.
+- Thousands of groups are put in order by their places (`groupsOf`): to move them took 40 ms.
 - The answer about attacks is looked up once for each flaw (`levels` in `store/groups.go`), and `finding_spans_scan` has the scan that opened a finding.
 
 ### 12.12 The report builder and the basket
