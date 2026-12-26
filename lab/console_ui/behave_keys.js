@@ -72,11 +72,11 @@ const tests = {
     await opens(tab, "Enter");
     await until(tab, "legacy-billing-01"); await opens(tab, "Enter");
     ok((await main(tab)).includes("sudo heap-based buffer overflow"), "a finding opens from the search", tab.url());
-    await until(tab, "Accept risk or false alarm"); await opens(tab, "Enter");
+    await until(tab, "Accept or false alarm"); await opens(tab, "Enter");
     await until(tab, "Reason"); await tab.keyboard.type("The machine leaves in January.");
     await until(tab, "Until"); await tab.keyboard.type("01202027");
     await until(tab, "Make the exception"); await opens(tab, "Enter");
-    ok((await main(tab)).includes("Accepted until 20 January 2027"), "the risk is accepted", (await main(tab)).slice(0, 300));
+    ok((await main(tab)).includes("accepted until 20 January 2027"), "the risk is accepted", (await main(tab)).slice(0, 300));
   },
   async "keyboard: menus and selections"({ tab, go, ok }) {
     await go({ path: "/findings" });
@@ -130,7 +130,7 @@ const tests = {
     await looks("the name of a machine");
     await tab.goto(base + "/machines?q=10.30.0.13"); await looks("the list of machines");
     await tab.goto(base + "/machines?tag=" + encodeURIComponent(EVIL) + "&owner=" + encodeURIComponent(EVIL)); await looks("a filter that nobody has made");
-    await tab.goto(base + "/findings/save-filter?owner=" + encodeURIComponent(EVIL) + "&kev=true"); await tab.fill("[name=name]", WORD); await send("Save the filter");
+    await tab.goto(base + "/findings/save-filter?owner=" + encodeURIComponent(EVIL) + "&kev=true"); await tab.fill("[name=name]", WORD); await send("Save the view");
     await looks("the name of a saved filter"); await tab.goto(base + "/"); await looks("the overview with that filter");
     await tab.goto(base + "/settings/tokens"); await tab.fill("#name", "a" + EVIL.slice(0, 80)); await send("Make the token"); await looks("the name of a token");
     await tab.goto(base + "/reports/new"); await tab.fill("#title", EVIL); await Promise.all([tab.waitForEvent("load"), tab.click(".go .btn.main")]); await looks("the title of a report");
