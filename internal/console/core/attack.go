@@ -210,7 +210,7 @@ type Attacks interface {
 // AttackRecord is the record of the content with the sentence that a page
 // begins with.
 type AttackRecord struct {
-	*model.AttackRecord
+	model.AttackRecord
 	// Sentence says it in one or two sentences, Need what an attacker needs
 	// first, "" when nobody knows.
 	Sentence string            `json:"sentence"`

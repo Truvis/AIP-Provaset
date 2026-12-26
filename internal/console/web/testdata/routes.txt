@@ -320,6 +320,15 @@ GET    /api/v1/console-log                           admin live
 GET    /scans/{id}/machines/{n}/log/file             operator
 GET    /scans/{id}/machines/{n}/facts/file           admin
 POST   /scans/{id}/machines/{n}/bundle/file          operator
+GET    /api/v1/cves/{id}                             viewer
+GET    /api/v1/cves/{id}/machines                    viewer
+GET    /api/v1/cves/{id}/machines/export             viewer
+GET    /api/v1/cves/{id}/attacks                     viewer
+GET    /api/v1/attacks                               viewer
+GET    /api/v1/attacks/changes                       viewer
+GET    /api/v1/attacks/settings                      viewer
+POST   /api/v1/attacks/settings                      admin
+GET    /cve/{id}/export                              viewer
 GET    /appearance/{file}                            public
 GET    /wall/data                                    public live
 GET    /wall/open                                    public
@@ -376,3 +385,7 @@ POST   /machines/{id}/log-level                      operator
 GET    /detections/{id}/runs                         viewer
 GET    /settings/log                                 admin
 POST   /settings/log                                 admin
+GET    /cve/{id}                                     viewer
+GET    /settings/attacks                             viewer
+POST   /settings/attacks                             admin
+GET    /attacks/changes                              viewer

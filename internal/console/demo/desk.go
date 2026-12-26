@@ -30,6 +30,7 @@ type desk struct {
 	walls    []core.Wall
 	keys     map[[32]byte]string // the id of a wall screen by the hash of its key
 	links    []core.OwnReport
+	attacks  []core.AttackChange // the newest first
 	visit    time.Time // the end of the last visit of everybody
 	// building is true while the sample makes its tasks: they then change no
 	// finding and write no audit log, which other parts of the sample have.

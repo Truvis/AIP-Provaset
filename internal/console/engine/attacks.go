@@ -43,7 +43,17 @@ func (c *Content) data(a *activeSet) *rows.Data {
 // AttackRecord implements core.AttackContent.
 func (c *Content) AttackRecord(cve string) *model.AttackRecord {
 	a := c.active.Load()
-	return c.data(a).Attack(cve, c.now(), a.names(cve))
+	r := c.data(a).Attack(cve, c.now(), a.names(cve))
+	if a != nil && r.Answer != core.AttackUsed {
+		// Our own detection says that CISA lists the flaw, and the list in the
+		// content is an older one or not there. The scanner believes the detection.
+		if det := a.byID[cve]; det != nil && det.KEV {
+			r.Answer, r.Missing = core.AttackUsed, ""
+			r.Statements = append(r.Statements, model.AttackStatement{Feed: model.FeedKEV, Publisher: "CISA", Hand: model.HandAuthority, Signal: model.SignalAttemptsOrSuccess, URL: "https://www.cisa.gov/known-exploited-vulnerabilities-catalog?field_cve=" + cve,
+				Title: "Named by the detection. The content has no entry of the list", AttackReview: model.AttackReview{By: model.MadeByPerson}})
+		}
+	}
+	return r
 }
 
 // AttackSources implements core.AttackContent.
@@ -92,7 +102,7 @@ func (c *Content) Flaw(cve string) (core.Flaw, bool) {
 		}
 		f.Reviewed, f.Probe = slices.Clone(det.Provenance.ReviewedBy), len(det.Probes) > 0
 		for _, r := range det.Applicability.Rows {
-			f.Statements = append(f.Statements, statementOf(r))
+			f.Statements = append(f.Statements, core.StatementOf(r))
 		}
 	}
 	for _, s := range a.set.Rows.Statements(cve) {
@@ -102,7 +112,7 @@ func (c *Content) Flaw(cve string) (core.Flaw, bool) {
 		}) {
 			continue
 		}
-		x := statementOf(s.Row)
+		x := core.StatementOf(s.Row)
 		x.Subscription, x.Undetermined = s.Subscription, s.Undetermined
 		f.Statements = append(f.Statements, x)
 	}
@@ -114,36 +124,11 @@ func (c *Content) Flaw(cve string) (core.Flaw, bool) {
 			f.Partly = append(f.Partly, r)
 		}
 	}
-	f.Package = usualPackage(f.Statements)
+	f.Package = core.UsualPackage(f.Statements)
 	if x := a.set.Index; x != nil && !known && f.Through == "" {
 		f.TakenBack = slices.ContainsFunc(x.Withdrawn, func(w model.Withdrawn) bool { return w.ID == cve })
 	}
 	return f, known || f.Through != ""
-}
-
-func statementOf(r model.Row) core.FlawStatement {
-	s := core.FlawStatement{Release: core.Release{Distro: r.Distro, Release: r.Release}, Package: r.Package, Module: r.Module, Status: r.Status, Fixed: r.Fixed, Introduced: r.Introduced, Ecosystem: r.Ecosystem, Source: r.Source}
-	if s.Status == "" {
-		s.Status = model.StatusUnfixed
-		if s.Fixed != "" {
-			s.Status = model.StatusFixed
-		}
-	}
-	return s
-}
-
-// usualPackage is the one that most statements are about, the first in the
-// alphabet of several.
-func usualPackage(list []core.FlawStatement) string {
-	n := map[string]int{}
-	for _, s := range list {
-		n[s.Package]++
-	}
-	names := slices.SortedFunc(maps.Keys(n), func(a, b string) int { return cmp.Or(n[b]-n[a], strings.Compare(a, b)) })
-	if len(names) == 0 {
-		return ""
-	}
-	return names[0]
 }
 
 // SettingsChanged implements core.AttackContent.

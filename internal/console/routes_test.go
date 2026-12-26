@@ -301,6 +301,7 @@ func TestEveryRoute(t *testing.T) {
 	c.page("/machines/save-filter?tag=web")
 
 	workAndLook(t, c, mounts["debian12"])
+	attacksAndOneFlaw(t, c)
 
 	// Exceptions.
 	accept := c.page("/exceptions/new?finding=" + id)

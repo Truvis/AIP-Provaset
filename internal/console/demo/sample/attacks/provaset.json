@@ -1,0 +1,107 @@
+{
+ "kind": "intel",
+ "schema_version": "1.0",
+ "feed": "provaset",
+ "feed_time": "2026-12-20T00:00:00Z",
+ "url": "https://provaset.example/",
+ "licence": "Provaset. The words of a source belong to the source",
+ "publisher": "Provaset",
+ "notes": [
+  {
+   "id": "CVE-2023-46604",
+   "hints": [
+    {
+     "text": "The Java process of the broker fetches an XML file over HTTP from an address that it has never used.",
+     "look_in": [
+      "Outgoing connections of the broker",
+      "Log of the proxy"
+     ],
+     "publisher": "Apache ActiveMQ",
+     "url": "https://activemq.apache.org/news/cve-2023-46604",
+     "words": "to load a malicious XML application configuration file from somewhere on the network via HTTP",
+     "by": "agent",
+     "read_on": "2026-12-18"
+    }
+   ]
+  },
+  {
+   "id": "CVE-2023-4911",
+   "techniques": [
+    {
+     "id": "T1068",
+     "role": "way_in",
+     "why": "CISA: a local attacker executes code with elevated privileges",
+     "by": "agent",
+     "read_on": "2026-12-18",
+     "reviewed_by": "R. Lindqvist",
+     "reviewed_on": "2026-12-19"
+    }
+   ],
+   "hints": [
+    {
+     "text": "A program with the setuid bit starts while GLIBC_TUNABLES is set in its environment. Normal use is rare.",
+     "look_in": [
+      "auditd: execve with the environment",
+      "Process monitoring"
+     ],
+     "publisher": "Red Hat",
+     "url": "https://access.redhat.com/security/cve/CVE-2023-4911",
+     "words": "any setuid program invoked with GLIBC_TUNABLES in the environment will be terminated immediately",
+     "by": "agent",
+     "read_on": "2026-12-18"
+    }
+   ],
+   "statements": [
+    {
+     "publisher": "Aqua Security",
+     "url": "https://www.aquasec.com/blog/loony-tunables-vulnerability-exploited-by-kinsing/",
+     "published": "2023-11-03",
+     "hand": "first",
+     "signal": "in_the_wild_attempts",
+     "words": "we have uncovered the threat actor’s manual efforts to manipulate the Looney Tunables vulnerability",
+     "by": "agent",
+     "read_on": "2026-12-18",
+     "reviewed_by": "R. Lindqvist",
+     "reviewed_on": "2026-12-19"
+    }
+   ]
+  },
+  {
+   "id": "CVE-2024-6387",
+   "techniques": [
+    {
+     "id": "T1190",
+     "role": "way_in",
+     "why": "Over the ssh port and without an account",
+     "by": "agent",
+     "read_on": "2026-12-18"
+    }
+   ],
+   "hints": [
+    {
+     "text": "Many logins that were not finished within LoginGraceTime, from few addresses, over hours.",
+     "look_in": [
+      "Log of sshd: journald, /var/log/auth.log, /var/log/secure"
+     ],
+     "publisher": "Red Hat",
+     "url": "https://access.redhat.com/security/cve/CVE-2024-6387",
+     "words": "may be able to trigger it by failing to authenticate within a set time period",
+     "by": "agent",
+     "read_on": "2026-12-18"
+    }
+   ],
+   "looked": [
+    {
+     "publisher": "Trend Micro",
+     "url": "https://www.trendmicro.com/en_us/research/24/g/cve-2024-6387-and-cve-2024-6409.html",
+     "published": "2024-07-17",
+     "words": "we did not notice any trend change",
+     "by": "agent",
+     "read_on": "2026-12-18",
+     "reviewed_by": "R. Lindqvist",
+     "reviewed_on": "2026-12-19"
+    }
+   ]
+  }
+ ]
+}

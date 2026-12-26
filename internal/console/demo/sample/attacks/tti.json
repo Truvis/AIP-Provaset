@@ -1,0 +1,27 @@
+{
+ "kind": "intel",
+ "schema_version": "1.0",
+ "feed": "tti",
+ "feed_time": "2026-12-24T12:00:00Z",
+ "url": "https://tti.truv.is/",
+ "licence": "Copyright 2026 TRUV.IS. Cite and link, do not reproduce (https://tti.truv.is/llms.txt)",
+ "publisher": "TRUV.IS",
+ "reports": 351,
+ "links": [
+  {
+   "id": "CVE-2026-109618",
+   "report": "TT-20261021-129",
+   "title": "PHP2Shell - two PHP interpreter flaws give unauthenticated code execution inside the web worker, then a shell, a dropped payload or a reverse connection",
+   "url": "https://tti.truv.is/reports/TT-20261021-129-php2shell-php-interpreter-rce-web-worker-foothold.html",
+   "activity": "exploited in the wild",
+   "last_reported": "2026-11-02",
+   "as_of": "2026-12-24",
+   "proofs": [
+    "https://research.checkpoint.com/2026/php2shell-exploitation-on-check-point-gateway/",
+    "https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json"
+   ],
+   "made_by": "rule",
+   "read_at": "2026-12-24T11:59:06Z"
+  }
+ ]
+}

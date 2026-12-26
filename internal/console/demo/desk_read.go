@@ -326,6 +326,15 @@ func (t *deskTx) ActivityRows(ctx context.Context, q core.ActivityQuery) (core.A
 			out.Reports = append(out.Reports, r)
 		}
 	}
+	for _, c := range w.desk.attacks {
+		if in(c.At) {
+			row := core.ActivityAttackRow{AttackChange: c}
+			for _, f := range w.openOf(c.DetectionID) {
+				row.Package, row.Where = f.Fix.Package, append(row.Where, f.machine.Ref())
+			}
+			out.Attacks = append(out.Attacks, row)
+		}
+	}
 	if q.Discoveries {
 		for _, d := range w.discoveries {
 			if in(d.FinishedAt) {

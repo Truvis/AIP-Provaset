@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,7 +16,7 @@ import (
 // NewAttackRecord puts the sentences beside a record. vector is the CVSS vector
 // of the flaw, "" when nobody knows it.
 func NewAttackRecord(r *model.AttackRecord, vector string) AttackRecord {
-	return AttackRecord{AttackRecord: r, Sentence: AttackSentence(r), Need: AttackerNeeds(vector), Timeline: r.Timeline()}
+	return AttackRecord{AttackRecord: *r, Sentence: AttackSentence(r), Need: AttackerNeeds(vector), Timeline: r.Timeline()}
 }
 
 // AttackLabel is an answer in a few words, for a list.
@@ -69,9 +70,15 @@ func AttackSentence(r *model.AttackRecord) string {
 
 func usedSentence(r *model.AttackRecord) string {
 	text := "Used in attacks."
+	seen := slices.IndexFunc(r.Statements, func(s model.AttackStatement) bool { return s.Hand == model.HandFirst && s.Published != "" })
 	switch {
 	case r.ObservedSince != "":
 		text = "Used in attacks since " + monthInWords(r.ObservedSince) + "."
+	case seen >= 0:
+		text = "Used in attacks. " + r.Statements[seen].Publisher + " saw it and reported it on " + DayInWords(r.Statements[seen].Published) + "."
+		if r.ListedSince != "" {
+			text += " On the CISA list since " + DayInWords(r.ListedSince) + "."
+		}
 	case r.ListedSince != "":
 		text = "Used in attacks. On the CISA list since " + DayInWords(r.ListedSince) + "."
 	default:

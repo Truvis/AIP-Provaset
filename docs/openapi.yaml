@@ -1047,7 +1047,25 @@ paths:
             type: string
         - name: kev
           in: query
-          description: true or false, known to be exploited
+          description: true or false, whether at least one source says that attackers use the flaw
+          schema:
+            type: string
+        - name: attacks
+          in: query
+          description: exploited, exploit_public, none_stated or not_looked, what is known about attacks. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: ransomware
+          in: query
+          description: true or false, whether ransomware is known to use the flaw
+          schema:
+            type: string
+        - name: own_report
+          in: query
+          description: true or false, whether a link of the organisation belongs to the flaw
           schema:
             type: string
         - name: reviewed
@@ -1363,7 +1381,25 @@ paths:
             type: string
         - name: kev
           in: query
-          description: true or false, known to be exploited
+          description: true or false, whether at least one source says that attackers use the flaw
+          schema:
+            type: string
+        - name: attacks
+          in: query
+          description: exploited, exploit_public, none_stated or not_looked, what is known about attacks. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: ransomware
+          in: query
+          description: true or false, whether ransomware is known to use the flaw
+          schema:
+            type: string
+        - name: own_report
+          in: query
+          description: true or false, whether a link of the organisation belongs to the flaw
           schema:
             type: string
         - name: reviewed
@@ -1690,7 +1726,25 @@ paths:
             type: string
         - name: kev
           in: query
-          description: true or false, known to be exploited
+          description: true or false, whether at least one source says that attackers use the flaw
+          schema:
+            type: string
+        - name: attacks
+          in: query
+          description: exploited, exploit_public, none_stated or not_looked, what is known about attacks. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: ransomware
+          in: query
+          description: true or false, whether ransomware is known to use the flaw
+          schema:
+            type: string
+        - name: own_report
+          in: query
+          description: true or false, whether a link of the organisation belongs to the flaw
           schema:
             type: string
         - name: reviewed
@@ -1976,7 +2030,25 @@ paths:
             type: string
         - name: kev
           in: query
-          description: true or false, known to be exploited
+          description: true or false, whether at least one source says that attackers use the flaw
+          schema:
+            type: string
+        - name: attacks
+          in: query
+          description: exploited, exploit_public, none_stated or not_looked, what is known about attacks. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: ransomware
+          in: query
+          description: true or false, whether ransomware is known to use the flaw
+          schema:
+            type: string
+        - name: own_report
+          in: query
+          description: true or false, whether a link of the organisation belongs to the flaw
           schema:
             type: string
         - name: reviewed
@@ -4252,7 +4324,25 @@ paths:
             type: string
         - name: kev
           in: query
-          description: true or false, known to be exploited
+          description: true or false, whether at least one source says that attackers use the flaw
+          schema:
+            type: string
+        - name: attacks
+          in: query
+          description: exploited, exploit_public, none_stated or not_looked, what is known about attacks. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: ransomware
+          in: query
+          description: true or false, whether ransomware is known to use the flaw
+          schema:
+            type: string
+        - name: own_report
+          in: query
+          description: true or false, whether a link of the organisation belongs to the flaw
           schema:
             type: string
         - name: reviewed
@@ -7239,6 +7329,345 @@ paths:
           $ref: '#/components/responses/NotFound'
         "429":
           $ref: '#/components/responses/TooMany'
+  /api/v1/cves/{id}:
+    get:
+      operationId: getCvesId
+      summary: 'One CVE: on how many machines it is, for how many nobody knows, what fixes it, and everything that is known about attacks. A CVE that nothing names is no error: every machine is "not known" then'
+      tags:
+        - cves
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CVEPage'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/cves/{id}/machines:
+    get:
+      operationId: getCvesIdMachines
+      summary: Every enabled machine with its answer about a CVE and the reason, those that have it first
+      tags:
+        - cves
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: mark
+          in: query
+          description: has, not_known, see_there, has_not. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: answer
+          in: query
+          description: not_installed, repaired, not_affected, no_statement, no_data, not_compared, not_run, not_read, has_it, other_entry. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: state
+          in: query
+          description: exposed, by_version, undecided, not_exposed, accepted, false_alarm, for machines that have it. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: read
+          in: query
+          description: true or false, whether a scan has ever read the machine
+          schema:
+            type: string
+        - name: owner
+          in: query
+          description: an owner of machines
+          schema:
+            type: string
+        - name: q
+          in: query
+          description: a part of the name of a machine
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CVEMachineList'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/cves/{id}/machines/export:
+    get:
+      operationId: getCvesIdMachinesExport
+      summary: The same as a file
+      tags:
+        - cves
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: format
+          in: query
+          description: csv, xlsx or json
+          schema:
+            type: string
+        - name: mark
+          in: query
+          description: has, not_known, see_there, has_not. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: answer
+          in: query
+          description: not_installed, repaired, not_affected, no_statement, no_data, not_compared, not_run, not_read, has_it, other_entry. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: state
+          in: query
+          description: exposed, by_version, undecided, not_exposed, accepted, false_alarm, for machines that have it. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: read
+          in: query
+          description: true or false, whether a scan has ever read the machine
+          schema:
+            type: string
+        - name: owner
+          in: query
+          description: an owner of machines
+          schema:
+            type: string
+        - name: q
+          in: query
+          description: a part of the name of a machine
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            text/csv:
+              schema:
+                type: string
+                contentMediaType: text/csv
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/cves/{id}/attacks:
+    get:
+      operationId: getCvesIdAttacks
+      summary: 'What is known about attacks on a CVE: one of four answers, and who says so, on which day, in which words'
+      tags:
+        - cves
+      x-role: viewer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttackRecord'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/attacks:
+    get:
+      operationId: getAttacks
+      summary: The lists about attacks with their age, the open findings by answer, the last changes, and the lists that are not used
+      tags:
+        - attacks
+      x-role: viewer
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttackOverview'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/attacks/changes:
+    get:
+      operationId: getAttacksChanges
+      summary: What new content changed about attacks on flaws that machines have, the last change first
+      tags:
+        - attacks
+      x-role: viewer
+      parameters:
+        - name: cve
+          in: query
+          description: one CVE
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          description: the value of next of the page before. Empty for the first page
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: rows of a page, 1 to 200. The usual number is 50
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttackChangeList'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/attacks/settings:
+    get:
+      operationId: getAttacksSettings
+      summary: Whether links to threat reports are shown and count
+      tags:
+        - attacks
+      x-role: viewer
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttackSettings'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    post:
+      operationId: postAttacksSettings
+      summary: Set it. The answers of all flaws are made again
+      tags:
+        - attacks
+      x-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttackSettings'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttackSettings'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
 components:
   securitySchemes:
     token:
@@ -7837,6 +8266,382 @@ components:
           type: string
         team_id:
           type: string
+    AttackAssessment:
+      type: object
+      required:
+        - exploitation
+        - automatable
+        - impact
+        - "on"
+        - url
+      properties:
+        exploitation:
+          type: string
+        automatable:
+          type: boolean
+        impact:
+          type: string
+        "on":
+          type: string
+        url:
+          type: string
+    AttackChange:
+      type: object
+      required:
+        - at
+        - detection_id
+        - title
+        - kind
+        - before
+        - after
+        - content_version
+        - machines
+        - exposed
+      properties:
+        at:
+          type: string
+          format: date-time
+        detection_id:
+          type: string
+        title:
+          type: string
+        kind:
+          type: string
+          enum:
+            - answer
+            - ransomware
+            - cisa
+        before:
+          $ref: '#/components/schemas/AttackState'
+        after:
+          $ref: '#/components/schemas/AttackState'
+        content_version:
+          type: integer
+        machines:
+          type: integer
+        exposed:
+          type: integer
+    AttackChangeList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttackChange'
+        next:
+          type: string
+    AttackCounts:
+      type: object
+      required:
+        - answer
+        - findings
+        - flaws
+        - assessed
+        - ransomware
+      properties:
+        answer:
+          type: string
+          enum:
+            - exploited
+            - exploit_public
+            - not_looked
+            - none_stated
+        findings:
+          type: integer
+        flaws:
+          type: integer
+        assessed:
+          type: integer
+        ransomware:
+          type: integer
+    AttackDay:
+      type: object
+      required:
+        - day
+        - kind
+        - attack
+      properties:
+        day:
+          type: string
+        kind:
+          type: string
+        publisher:
+          type: string
+        of:
+          type: string
+        attack:
+          type: boolean
+    AttackHint:
+      type: object
+      required:
+        - text
+        - look_in
+        - publisher
+        - url
+        - by
+      properties:
+        text:
+          type: string
+        look_in:
+          type: array
+          items:
+            type: string
+        publisher:
+          type: string
+        url:
+          type: string
+        words:
+          type: string
+        by:
+          type: string
+        read_on:
+          type: string
+        reviewed_by:
+          type: string
+        reviewed_on:
+          type: string
+    AttackLogSource:
+      type: object
+      required:
+        - name
+        - channel
+        - shows
+      properties:
+        name:
+          type: string
+        channel:
+          type: string
+        shows:
+          type: string
+    AttackLogs:
+      type: object
+      required:
+        - id
+        - url
+        - platforms
+        - sources
+      properties:
+        id:
+          type: string
+        url:
+          type: string
+        platforms:
+          type: array
+          items:
+            type: string
+        text:
+          type: string
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttackLogSource'
+    AttackName:
+      type: object
+      required:
+        - kind
+        - name
+        - says
+        - publisher
+        - url
+        - published
+        - by
+      properties:
+        kind:
+          type: string
+        name:
+          type: string
+        says:
+          type: string
+        publisher:
+          type: string
+        url:
+          type: string
+        published:
+          type: string
+        words:
+          type: string
+        attack_id:
+          type: string
+        by:
+          type: string
+        read_on:
+          type: string
+        reviewed_by:
+          type: string
+        reviewed_on:
+          type: string
+    AttackOverview:
+      type: object
+      required:
+        - sources
+        - counts
+        - settings
+        - changes
+        - left_out
+      properties:
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttackSource'
+        missing:
+          type: string
+        counts:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttackCounts'
+        settings:
+          $ref: '#/components/schemas/AttackSettings'
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttackChange'
+        left_out:
+          type: array
+          items:
+            $ref: '#/components/schemas/LeftOutSource'
+    AttackRecord:
+      type: object
+      required:
+        - id
+        - answer
+        - traces_first
+        - statements
+        - repeated
+        - looked
+        - code
+        - techniques
+        - hints
+        - named
+        - read
+        - sentence
+        - timeline
+      properties:
+        id:
+          type: string
+        answer:
+          type: string
+          enum:
+            - exploited
+            - exploit_public
+            - not_looked
+            - none_stated
+        missing:
+          type: string
+        published:
+          type: string
+        observed_since:
+          type: string
+        reported_since:
+          type: string
+        listed_since:
+          type: string
+        ransomware:
+          type: string
+        traces_first:
+          type: boolean
+        asked:
+          type: string
+        statements:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttackStatement'
+        repeated:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttackStatement'
+        looked:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttackStatement'
+        code:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExploitCode'
+        assessment:
+          anyOf:
+            - $ref: '#/components/schemas/AttackAssessment'
+            - type: "null"
+        techniques:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttackTechnique'
+        hints:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttackHint'
+        named:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttackName'
+        read:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttackSource'
+        sentence:
+          type: string
+        need:
+          type: string
+        timeline:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttackDay'
+    AttackSettings:
+      type: object
+      required:
+        - threat_reports
+      properties:
+        threat_reports:
+          type: boolean
+    AttackSource:
+      type: object
+      required:
+        - feed
+        - publisher
+        - url
+        - licence
+        - as_of
+        - read_on
+        - old
+        - entries
+        - names
+        - status
+      properties:
+        feed:
+          type: string
+          enum:
+            - cisa-kev
+            - cisa-ssvc
+            - cve-records
+            - mitre-attack
+            - ctid-kev
+            - provaset
+            - tti
+        publisher:
+          type: string
+        url:
+          type: string
+        licence:
+          type: string
+        notice:
+          type: string
+        version:
+          type: string
+        as_of:
+          type: string
+        read_on:
+          type: string
+        old:
+          type: boolean
+        entries:
+          type: integer
+        names:
+          type: boolean
+        status:
+          type: string
+        problem:
+          type: string
     AttackState:
       type: object
       required:
@@ -7849,6 +8654,11 @@ components:
       properties:
         answer:
           type: string
+          enum:
+            - exploited
+            - exploit_public
+            - not_looked
+            - none_stated
         cisa:
           type: boolean
         threat_report:
@@ -7860,6 +8670,118 @@ components:
         traces_first:
           type: boolean
         since:
+          type: string
+    AttackStatement:
+      type: object
+      required:
+        - feed
+        - publisher
+        - url
+        - by
+      properties:
+        feed:
+          type: string
+          enum:
+            - cisa-kev
+            - cisa-ssvc
+            - cve-records
+            - mitre-attack
+            - ctid-kev
+            - provaset
+            - tti
+        publisher:
+          type: string
+        hand:
+          type: string
+          enum:
+            - first
+            - report
+            - authority
+            - repeated
+        signal:
+          type: string
+        url:
+          type: string
+        title:
+          type: string
+        report:
+          type: string
+        published:
+          type: string
+        listed:
+          type: string
+        observed:
+          type: string
+        last_reported:
+          type: string
+        as_of:
+          type: string
+        cisa_due:
+          type: string
+        ransomware:
+          type: string
+        words:
+          type: string
+        proofs:
+          type: array
+          items:
+            type: string
+        by:
+          type: string
+        read_on:
+          type: string
+        reviewed_by:
+          type: string
+        reviewed_on:
+          type: string
+    AttackTechnique:
+      type: object
+      required:
+        - id
+        - role
+        - url
+        - platforms
+        - feed
+        - logs
+        - by
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+        url:
+          type: string
+        platforms:
+          type: array
+          items:
+            type: string
+        feed:
+          type: string
+          enum:
+            - cisa-kev
+            - cisa-ssvc
+            - cve-records
+            - mitre-attack
+            - ctid-kev
+            - provaset
+            - tti
+        why:
+          type: string
+        was:
+          type: string
+        logs:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttackLogs'
+        by:
+          type: string
+        read_on:
+          type: string
+        reviewed_by:
+          type: string
+        reviewed_on:
           type: string
     AttackedFlaw:
       type: object
@@ -8294,6 +9216,290 @@ components:
           type: string
         real:
           type: string
+    CVEGroup:
+      type: object
+      required:
+        - mark
+        - answer
+        - title
+        - about
+        - machines
+        - parts
+        - first
+        - query
+      properties:
+        mark:
+          type: string
+          enum:
+            - has
+            - not_known
+            - see_there
+            - has_not
+        answer:
+          type: string
+          enum:
+            - not_installed
+            - repaired
+            - not_affected
+            - no_statement
+            - no_data
+            - not_compared
+            - not_run
+            - not_read
+            - has_it
+            - other_entry
+        state:
+          type: string
+          enum:
+            - exposed
+            - by_version
+            - undecided
+            - not_exposed
+            - accepted
+            - false_alarm
+        title:
+          type: string
+        about:
+          type: string
+        machines:
+          type: integer
+        late:
+          type: integer
+        parts:
+          type: array
+          items:
+            $ref: '#/components/schemas/CVEPart'
+        first:
+          type: array
+          items:
+            $ref: '#/components/schemas/CVEMachine'
+        query:
+          type: string
+    CVEMachine:
+      type: object
+      required:
+        - machine
+        - kind
+        - mark
+        - answer
+        - reason
+      properties:
+        machine:
+          $ref: '#/components/schemas/MachineRef'
+        owner:
+          type: string
+        os:
+          type: string
+        kind:
+          type: string
+          enum:
+            - ssh
+            - web
+            - rootfs
+        platform:
+          type: string
+        mark:
+          type: string
+          enum:
+            - has
+            - not_known
+            - see_there
+            - has_not
+        answer:
+          type: string
+          enum:
+            - not_installed
+            - repaired
+            - not_affected
+            - no_statement
+            - no_data
+            - not_compared
+            - not_run
+            - not_read
+            - has_it
+            - other_entry
+        state:
+          type: string
+          enum:
+            - exposed
+            - by_version
+            - undecided
+            - not_exposed
+            - accepted
+            - false_alarm
+        trouble:
+          type: string
+        reason:
+          type: string
+        package:
+          type: string
+        installed:
+          type: string
+        fixed:
+          type: string
+        checked_at:
+          type: string
+          format: date-time
+        finding_id:
+          type: string
+        due_at:
+          type: string
+          format: date-time
+        late:
+          type: boolean
+        work:
+          type: string
+          enum:
+            - none
+            - in_progress
+            - reported_fixed
+        task:
+          anyOf:
+            - $ref: '#/components/schemas/TaskRef'
+            - type: "null"
+    CVEMachineList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CVEMachine'
+        next:
+          type: string
+    CVEPage:
+      type: object
+      required:
+        - id
+        - title
+        - severity
+        - known
+        - reviewed_by
+        - references
+        - attacks
+        - machines
+        - have
+        - unknown
+        - clear
+        - states
+        - not_read
+        - late
+        - groups
+        - fixed
+        - reports
+        - made
+        - made_total
+        - changes
+        - content_version
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        severity:
+          $ref: '#/components/schemas/Severity'
+        package:
+          type: string
+        known:
+          type: boolean
+        detection:
+          type: string
+        through:
+          type: string
+        reviewed_by:
+          type: array
+          items:
+            type: string
+        references:
+          type: array
+          items:
+            $ref: '#/components/schemas/Reference'
+        attacks:
+          $ref: '#/components/schemas/AttackRecord'
+        machines:
+          type: integer
+        have:
+          type: integer
+        unknown:
+          type: integer
+        clear:
+          type: integer
+        states:
+          type: object
+          additionalProperties:
+            type: integer
+        not_read:
+          type: integer
+        late:
+          type: integer
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/CVEGroup'
+        fixed:
+          type: array
+          items:
+            $ref: '#/components/schemas/FlawStatement'
+        first_seen_at:
+          type: string
+          format: date-time
+        first_seen_on:
+          anyOf:
+            - $ref: '#/components/schemas/MachineRef'
+            - type: "null"
+        reports:
+          $ref: '#/components/schemas/LinkedReports'
+        made:
+          type: array
+          items:
+            $ref: '#/components/schemas/CVEReport'
+        made_total:
+          type: integer
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttackChange'
+        content_version:
+          type: integer
+    CVEPart:
+      type: object
+      required:
+        - label
+        - machines
+      properties:
+        label:
+          type: string
+        machines:
+          type: integer
+    CVEReport:
+      type: object
+      required:
+        - id
+        - title
+        - type
+        - at
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        type:
+          type: string
+          enum:
+            - executive
+            - technical
+            - remediation
+            - changes
+            - closed
+            - targets
+            - accepted
+            - coverage
+            - evidence
+            - custom
+        at:
+          type: string
+          format: date-time
     Cadence:
       type: object
       required:
@@ -9799,6 +11005,31 @@ components:
           type: array
           items:
             type: string
+    ExploitCode:
+      type: object
+      required:
+        - level
+        - feed
+        - publisher
+      properties:
+        level:
+          type: string
+        feed:
+          type: string
+          enum:
+            - cisa-kev
+            - cisa-ssvc
+            - cve-records
+            - mitre-attack
+            - ctid-kev
+            - provaset
+            - tti
+        publisher:
+          type: string
+        where:
+          type: string
+        since:
+          type: string
     Exploited:
       type: object
       required:
@@ -10714,6 +11945,48 @@ components:
             $ref: '#/components/schemas/FixGroup'
         next:
           type: string
+    FlawStatement:
+      type: object
+      required:
+        - distro
+        - release
+        - package
+        - status
+        - ecosystem
+        - source
+        - need
+        - machines
+      properties:
+        distro:
+          type: string
+        release:
+          type: string
+        package:
+          type: string
+        module:
+          type: string
+        status:
+          type: string
+          enum:
+            - fixed
+            - unfixed
+            - not_affected
+        undetermined:
+          type: boolean
+        fixed:
+          type: string
+        introduced:
+          type: string
+        subscription:
+          type: string
+        ecosystem:
+          type: string
+        source:
+          $ref: '#/components/schemas/RowSource'
+        need:
+          type: integer
+        machines:
+          type: integer
     ForMe:
       type: object
       required:
@@ -11250,6 +12523,16 @@ components:
           anyOf:
             - type: boolean
             - type: "null"
+    LeftOutSource:
+      type: object
+      required:
+        - name
+        - why
+      properties:
+        name:
+          type: string
+        why:
+          type: string
     LinkBody:
       type: object
       required:
@@ -14170,6 +15453,10 @@ components:
           type: string
         status:
           type: string
+          enum:
+            - fixed
+            - unfixed
+            - not_affected
         source:
           $ref: '#/components/schemas/RowSource'
     RowSource:

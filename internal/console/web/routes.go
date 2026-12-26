@@ -254,6 +254,7 @@ func (s *Server) Routes() []Route {
 		s.customReportAPI(),
 		s.workRoutes(),
 		s.logRoutes(),
+		s.attackRoutes(),
 		s.lookRoutes(),
 		s.comingRoutes(),
 	)

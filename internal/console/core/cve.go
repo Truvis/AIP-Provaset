@@ -3,6 +3,7 @@ package core
 import (
 	"cmp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -75,6 +76,34 @@ type FlawStatement struct {
 	// many run it.
 	Need     int `json:"need"`
 	Machines int `json:"machines"`
+}
+
+// StatementOf is a row of a detection or of the version data as a statement.
+func StatementOf(r model.Row) FlawStatement {
+	s := FlawStatement{Release: Release{Distro: r.Distro, Release: r.Release}, Package: r.Package, Module: r.Module, Status: r.Status, Fixed: r.Fixed, Introduced: r.Introduced, Ecosystem: r.Ecosystem, Source: r.Source}
+	if s.Status == "" {
+		s.Status = model.StatusUnfixed
+		if s.Fixed != "" {
+			s.Status = model.StatusFixed
+		}
+	}
+	return s
+}
+
+// UsualPackage is the one that most statements are about, the first in the
+// alphabet of several.
+func UsualPackage(list []FlawStatement) string {
+	n := map[string]int{}
+	for _, s := range list {
+		n[s.Package]++
+	}
+	best := ""
+	for name, k := range n {
+		if best == "" || k > n[best] || k == n[best] && name < best {
+			best = name
+		}
+	}
+	return best
 }
 
 // CVEMachineRow is a machine as the store knows it, for an answer about one
@@ -157,13 +186,12 @@ type CVEMachine struct {
 
 // CVEGroup is a part of the machines with the same answer.
 type CVEGroup struct {
-	Mark    model.WhyMark   `json:"mark"`
-	Answer  model.WhyAnswer `json:"answer"`
-	State   CVEState        `json:"state,omitempty"`
-	Trouble Trouble         `json:"-"`
-	Title   string          `json:"title"`
-	About   string          `json:"about"`
-	N       int             `json:"machines"`
+	Mark   model.WhyMark   `json:"mark"`
+	Answer model.WhyAnswer `json:"answer"`
+	State  CVEState        `json:"state,omitempty"`
+	Title  string          `json:"title"`
+	About  string          `json:"about"`
+	N      int             `json:"machines"`
 	// Late counts those past their date.
 	Late int `json:"late,omitempty"`
 	// Parts divide the group: by reason for "not known", by system for "does not
@@ -246,11 +274,14 @@ type CVEMachineFilter struct {
 	Owner   string
 	// Query is a part of the name of a machine.
 	Query string
+	// Read is false for machines that no scan has ever read, true for the others,
+	// nil for both.
+	Read *bool
 }
 
 func (f CVEMachineFilter) keep(m CVEMachine) bool {
 	return (len(f.Marks) == 0 || slices.Contains(f.Marks, m.Mark)) && (len(f.Answers) == 0 || slices.Contains(f.Answers, m.Answer)) && (len(f.States) == 0 || slices.Contains(f.States, m.State)) &&
-		(f.Owner == "" || strings.EqualFold(f.Owner, m.Owner)) && (f.Query == "" || strings.Contains(strings.ToLower(m.Machine.Name), strings.ToLower(f.Query)))
+		(f.Read == nil || *f.Read != m.CheckedAt.IsZero()) && (f.Owner == "" || strings.EqualFold(f.Owner, m.Owner)) && (f.Query == "" || strings.Contains(strings.ToLower(m.Machine.Name), strings.ToLower(f.Query)))
 }
 
 // statementsFor returns what is said about the release of a machine, the most
@@ -544,6 +575,9 @@ func GroupCVEMachines(list []CVEMachine) []CVEGroup {
 			q := "answer=" + string(m.Answer)
 			if m.State != "" {
 				q += "&state=" + string(m.State)
+			}
+			if m.Answer == model.AnswerNotRead {
+				q += "&read=" + strconv.FormatBool(!never)
 			}
 			groups = append(groups, CVEGroup{Mark: m.Mark, Answer: m.Answer, State: m.State, Title: title, About: about, First: []CVEMachine{}, Parts: []CVEPart{}, Query: q})
 		}

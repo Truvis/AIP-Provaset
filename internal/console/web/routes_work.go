@@ -148,7 +148,7 @@ func (s *Server) lookRoutes() []Route {
 // The one who builds a page fills in the handler and moves the line into the
 // file of its area. TestEveryRouteIsBuilt has the same list.
 func (s *Server) comingRoutes() []Route {
-	return []Route{
+	return append([]Route{
 		{Method: get, Pattern: "/activity", Access: viewer},
 		{Method: get, Pattern: "/tasks", Access: viewer}, // ?as=board
 		{Method: get, Pattern: "/tasks/new", Access: operator},
@@ -200,5 +200,5 @@ func (s *Server) comingRoutes() []Route {
 		{Method: get, Pattern: "/detections/{id}/runs", Access: viewer},
 		{Method: get, Pattern: "/settings/log", Access: admin},
 		{Method: post, Pattern: "/settings/log", Access: admin},
-	}
+	}, comingAttackPages()...)
 }

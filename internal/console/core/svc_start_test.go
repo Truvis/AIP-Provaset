@@ -522,6 +522,9 @@ func TestOwnReports(t *testing.T) {
 	flaw := benchFinding("CVE-2023-46604", model.VerdictExposed, model.LevelHigh)
 	flaw.KEV, flaw.Exploited = true, &model.Exploited{Added: "2023-11-02", Ransomware: true}
 	b.scanned(m, "x", flaw)
+	no(t, b.store.Update(bg, func(tx core.Tx) error {
+		return tx.SaveAttackStates(bg, map[string]core.AttackState{flaw.ID: {Answer: core.AttackUsed, Listed: true, Ransomware: true, Since: "2023-11-02"}})
+	}))
 	_, blocks := b.page(viewer, core.StartQuery{View: core.StartSecurity})
 	x := blocks[core.BlockAttacks].Attacks
 	if len(x.Flaws) != 1 || len(x.Flaws[0].Reports) != 3 || x.Flaws[0].Since != "2023-11-02" || !x.Flaws[0].Ransomware || x.Flaws[0].NoOwner != 1 || x.Unassigned != 1 {
