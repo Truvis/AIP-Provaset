@@ -34,6 +34,7 @@ CUT = "==forge=="
 VERSION_OF = {"ssh": "%B -V 2>&1", "smbd": "%B -V", "samba": "%B -V", "nginx": "%B -v 2>&1", "sshd": "%B -V 2>&1 || ssh -V 2>&1", "miniserv": "cat /usr/libexec/webmin/version"}  # %B: the program of the kit
 BUSY = "the lab was too slow or too full:"  # not a word about the check
 SHARED = 12  # cases that share a container when they only change the text of the main file
+CODE = sha256_hex(Path(__file__).read_bytes())  # a machine that an older lab judged is judged again
 SCAN = 600  # seconds for one scan. On a quiet machine it takes less than one
 ROOTFS = Path("/var/lib/docker/rootfs/overlayfs")
 
@@ -238,7 +239,7 @@ class Lab:
         """The file for a machine: the same shell on the same image, the same checks and the same scanner give the same result."""
         if self.kept is None:
             return None
-        parts = [self.image(kit), kit.init, base, case.id, case.make, case.look, case.up, " ".join([*case.docker, *kit.docker]), case.account, " ".join(case.views), case.wants, case.truth or "",
+        parts = [CODE, self.image(kit), kit.init, base, case.id, case.make, case.look, case.up, " ".join([*case.docker, *kit.docker]), case.account, " ".join(case.views), case.wants, case.truth or "",
                  case.program_of, self.scanner.version(), *[f"{p.stem} {_decides(p)}" for p in detections]]
         return self.kept / f"{sha256_hex(chr(0).join(parts).encode())[:32]}.json"
 
