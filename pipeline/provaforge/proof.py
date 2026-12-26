@@ -38,7 +38,7 @@ from functools import cmp_to_key
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Iterable, Iterator
 
-from . import versions
+from . import proof_programs, versions
 from .bundles import files
 from .cvelist import devices, schemes, vectors
 from .programs import machine as programs_of
@@ -206,28 +206,34 @@ def _updates(raw: bytes) -> Release:
 
 def last_with_the_flaw(release: Release, statement: Statement) -> int:
     """The number of the last update before the repair, or one that is made up when the file knows none."""
+    if statement.status == "setting":
+        return release.updates[-1]  # every update is there, and the setting is not
     if statement.status == "day":
         return max((n for n in release.updates if release.days.get(n, "9999") < statement.version), default=0)
     fixed = int(statement.version.rpartition(".")[2])
     return max((n for n in release.updates if n < fixed), default=max(fixed - 1, 0))
 
 
-def recorded(where: str, package: str, build: str, now: datetime) -> dict[str, Any]:
-    """The least that a file about a machine with Windows has to say. where: "windows-server 2025", package: "windows-core-x64"."""
+def recorded(where: str, package: str, build: str, now: datetime, more: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The least that a file about a machine with Windows has to say. where: "windows-server 2025", package: "windows-core-x64".
+
+    more: answers about programs.
+    """
     distro, _, release = where.partition(" ")
     server = distro == "windows-server"
     name = {"2016": "", "2019": "", "2022": "21H2", "2025": "24H2"}.get(release, release.rpartition("-")[2].upper())
     arch = package.rpartition("-")[2]
     answers = {
-        "os.major": 10, "os.minor": 0, "os.build": build.split(".")[2], "os.ubr": int(build.split(".")[3]), "os.arch": arch,
+        "os.major": int(build.split(".")[0]), "os.minor": int(build.split(".")[1]), "os.build": build.split(".")[2], "os.ubr": int(build.split(".")[3]), "os.arch": arch,
         "os.edition": "ServerStandard" if server else "Professional",
         "os.installation": "Client" if not server else "Server Core" if "-core-" in package else "Server",
     }  # fmt: skip
-    named = {"os.display": {"state": "ok", "value": name} if re.fullmatch("[0-9]{2}H[12]", name) else {"state": "missing"}}
+    # A setting that nobody has made: the registry does not have the value.
+    named = {"reg.wintrust_padding_check": {"state": "missing"}, "reg.wintrust_padding_check_32": {"state": "missing"}, "os.display": {"state": "ok", "value": name} if re.fullmatch("[0-9]{2}H[12]", name) else {"state": "missing"}}
     return {
         "kind": "provaset-facts", "schema_version": "1.0", "family": "windows", "recorder": {"name": "provaforge-proof", "version": "1.0"},
         "collected_at": rfc3339(now), "account": "administrator", "through": "console",
-        "answers": {**{key: {"state": "ok", "value": value} for key, value in answers.items()}, **named},
+        "answers": {**{key: {"state": "ok", "value": value} for key, value in {**answers, **(more or {})}.items()}, **named},
     }  # fmt: skip
 
 
@@ -236,7 +242,7 @@ def _windows(scanner: Path, content: Path, found: dict[str, list[Statement]], re
     for number in range(ROUNDS):
         groups: dict[tuple[str, str], list[tuple[int, str, str]]] = defaultdict(list)
         for cve, statements in found.items():
-            own = [s for s in statements if s.ecosystem == WINDOWS and s.version]
+            own = [s for s in statements if s.ecosystem == WINDOWS and (s.version or s.status == "setting")]
             if not proven[cve] and number < len(own):
                 one = own[number]
                 groups[(one.where, one.package)].append((last_with_the_flaw(releases[one.file], one), cve, one.file))
@@ -272,18 +278,17 @@ def _versions(name: str, line: dict[str, Any], scheme: str) -> dict[str, set[str
 
 
 def _programs(scanner: Path, content: Path, found: dict[str, list[Statement]], raws: dict[str, bytes], proven: dict[str, bool]) -> None:
-    """Ask the scanner about programs: machines with one version of each, until every flaw is named or no version is left."""
+    """Ask the scanner about programs on Linux: machines with one version of each, until every flaw is named or no version is left."""
     left: dict[str, set[str]] = defaultdict(set)  # program -> flaws
     lines: dict[str, list[tuple[dict[str, Any], str]]] = defaultdict(list)
-    known = set(programs_of.names())
     for cve, statements in found.items():
         for one in statements:
             name = programs_of.key(one.ecosystem == LIBRARY and one.where.partition(" ")[0] or "", one.package.partition(" ")[0])
-            if (one.ecosystem == LIBRARY or one.ecosystem == PROGRAM and name in known) and not proven[cve]:
+            if (one.ecosystem == LIBRARY or one.ecosystem == PROGRAM and attacked.on(one.where, one.package, "linux")) and not proven[cve]:
                 left[name].add(cve)
     for raw in raws.values():
         head, *rest = map(parse_json, raw.splitlines())
-        if head.get("ecosystem") in (PROGRAM, LIBRARY) and "name" not in head:
+        if head.get("ecosystem") in (PROGRAM, LIBRARY) and "name" not in head and attacked.ONLY_ON.get(head["distro"], "linux") == "linux":
             for line in rest:
                 name = programs_of.key(head["distro"] if head["ecosystem"] == LIBRARY else "", line["package"])
                 if name in left:
@@ -310,6 +315,51 @@ def _programs(scanner: Path, content: Path, found: dict[str, list[Statement]], r
                 programs_of.write(root, versions_)
             for versions_, names in zip(some, _scan(scanner, content, [f"rootfs:{root}" for root in roots], Path(directory) / "report.json")):
                 proven.update((cve, True) for name in versions_ for cve in left[name] if f"CVE-{cve}" in names)
+
+
+# A machine whose release has no rows is enough for a program: the scanner says that Windows itself was not compared.
+_NO_ROWS = ("windows-server 2012-r2", "windows-x64", "6.3.9600.17031")
+
+
+def _windows_programs(scanner: Path, content: Path, found: dict[str, list[Statement]], raw: dict[str, bytes], proven: dict[str, bool]) -> None:
+    """Ask the scanner about the flaws of programs on Windows, one program and version on each machine."""
+    queues = {}
+    for cve, statements in found.items():
+        own = [s for s in statements if s.ecosystem == PROGRAM and s.readable and s.file in raw and attacked.on(s.where, s.package, "windows")]
+        many = {(s.file, s.package.partition(" ")[0]) for s in own}
+        queues[cve] = iter([m for file, name in sorted(many) for m in proof_programs.machines(raw[file], cve, name)])
+    lines: dict[str, str] = {}  # release -> build line, of the rows about Windows
+    for _ in range(ROUNDS * 4):
+        groups: dict[proof_programs.Installed, set[str]] = defaultdict(set)
+        for cve, queue in queues.items():
+            if not proven[cve] and (one := next(queue, None)) is not None:
+                groups[one].add(cve)
+        if not groups:
+            return
+        todo = sorted(groups.items(), key=lambda g: (g[0].name, g[0].version, g[0].branch))
+        for start in range(0, len(todo), MACHINES):
+            some = todo[start : start + MACHINES]
+            with tempfile.TemporaryDirectory(prefix="provaforge-proof-") as directory:
+                for n, (program, _) in enumerate(some):
+                    more, machine = proof_programs.answers(program)
+                    where, package, build = _NO_ROWS
+                    if machine:
+                        where, package = machine["where"], machine["package"]
+                        build = f"{lines.setdefault(where, _line_of(content, where))}.1"
+                        more["update.kb"] = [{"id": f"KB{machine['kb']}"}]
+                    (Path(directory) / f"m{n}.json").write_text(json.dumps(recorded(where, package, build, utc_now(), more)), encoding="utf-8")
+                names = _scan(scanner, content, [f"facts:m{n}" for n in range(len(some))], Path(directory) / "report" / "report.json", facts=Path(directory))
+            for (_, cves), reported in zip(some, names):
+                proven.update((cve, True) for cve in cves if f"CVE-{cve}" in reported)
+
+
+def _line_of(content: Path, where: str) -> str:
+    """The build line of a release of Windows, from its rows."""
+    distro, _, release = where.partition(" ")
+    for entry in read_json(Path(content) / "index.json").get("bundles") or []:
+        if (entry["distro"], entry["release"]) == (distro, release):
+            return str(_updates(files.raw_of(Path(content), entry)).line)
+    raise PipelineError(f"there are no rows about {where}")
 
 
 # --- devices ----------------------------------------------------------------------------------
@@ -427,7 +477,7 @@ def prove(scanner: Path, content: Path, found: dict[str, list[Statement]], play:
     for entry in index.get("bundles") or []:
         if entry["path"] in about_programs:
             makers[entry["path"]] = files.raw_of(Path(content), entry)
-        elif entry["path"] in wanted and entry["distro"].startswith("windows-"):
+        elif entry["path"] in wanted and entry["distro"] in ("windows-server", "windows-client"):
             releases[entry["path"]] = _updates(files.raw_of(Path(content), entry))
         elif entry["path"] in asked:
             systems[entry["path"]] = _system(files.raw_of(Path(content), entry))
@@ -458,6 +508,7 @@ def prove(scanner: Path, content: Path, found: dict[str, list[Statement]], play:
                     proven.update((cve, True) for cve in machine.flaws if f"CVE-{cve}" in names)
     _windows(scanner, content, found, releases, proven)
     _programs(scanner, content, found, makers, proven)
+    _windows_programs(scanner, content, found, makers, proven)
     if play is not None:
         _devices(scanner, play, content, found, systems, proven)
     return proven

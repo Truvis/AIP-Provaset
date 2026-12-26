@@ -53,7 +53,7 @@ Beside them **106** wait without a date (14 with ransomware): SAP and Oracle bus
 
 | # | What | Why now |
 | --- | --- | --- |
-| 1 | **Run the two Windows tests W1 and W5** (`docs/WINDOWS_TESTING.md`, a guide for clicking along) | 446 flaws wait behind them, 154 with ransomware. No other single thing comes near |
+| 1 | **Run the Windows tests W1 and W5, and W6 on the same server** (`docs/WINDOWS_TESTING.md`, a guide for clicking along) | 446 flaws wait behind them, 154 with ransomware. No other single thing comes near. W6 takes an hour and shows whether programs are found at all. 47 more flaws count only when somebody has seen the names of their programs |
 | 2 | Look at three Windows numbers and confirm them, 15 minutes with an agent beside you | One of them, CVE-2026-105519 in the web server of Windows, is attacked this month. Our own safety rule holds it back until a person has looked |
 | 3 | Decide: may Provaset keep a password for a few gateways that offer nothing else (Ivanti, QNAP and similar)? Rules in `docs/PLATFORMS.md` 3.1 | 46 flaws, 24 with ransomware. Recommendation: yes, only for these, one password per device **Decided by the product owner on 2026-12-25: yes,** only for gateways that offer no key, certificate or token, with a password of its own for each device |
 | 4 | Decide: may Provaset report "this device is retired and its model is attacked" without a flaw number? | 86 flaws, mostly of home routers and cameras. Recommendation: yes. It is the only true sentence there **Decided by the product owner on 2026-12-25: yes.** It is counted apart and never as a found flaw |
@@ -181,6 +181,22 @@ So for 1,081 of 1,585 the CVE List names a bound, but only for 635 a program can
 | 12 `https-1` | 46 / 24 | 39 / 18 | 7 flaws of QNAP are in apps of the App Center, six of them used by ransomware groups. The version of the system does not show an app |
 | 34 `model-1` | 71 lines | 25 lines, 6 found | The SMA 100 has versions, so its 6 flaws are found. For 39 flaws nobody has read a notice of the maker yet, or the notice names single hardware revisions. 2 more lines belong to step 35 |
 | 38 `ssh-3` | 43 / 4 | 29 / 1 | ISE, SD-WAN, Check Point, Secure Email, FortiWeb and others. Not built: Zyxel, WatchGuard, Call Manager |
+
+**Done: programs on Windows** (2026-12-26): steps 6, 14, 18, 29, 32 and the first setting of step 41 are built. Of steps 15, 16, 17, 25, 30 and 40 those programs whose name or place the maker describes. Nothing of it ran on a real machine. It opened 93 flaws, 39 with ransomware, and 113 flaws have a line. With the programs that wait for W6 it would be 140.
+
+| Step | Plan | Found now | What is missing, by name |
+| --- | --- | --- | --- |
+| 6 `ended-1` | line 61 | line 54 | Seven of Internet Explorer 6 to 9 and XML Core Services, on releases that PowerShell 4 does not run on |
+| 15 `win-2` | 26 | 21 | Backup Exec (3): the name of its service is a guess, W6. Two of Exchange stay unknown: CVE-2018-8581 needs a setting that nobody reads, and for CVE-2026-145693 Microsoft names no update. CVE-2020-17144 is Exchange 2010 |
+| 16 `win-3` | 26 | 2 | 17 wait for W6: ScreenConnect, SmarterMail, AnyConnect, SonicWall, the drivers of Intel and Dell, MiVoice Connect (1), Kaseya. The list of programs shows a wrong version of Kaseya, by its own words, so its two flaws stay unknown. Not built: the four drivers of GIGABYTE, whose records name the programs around them, ManagedITSync, and two parts of MiVoice Connect that are other machines |
+| 17 `win-4` | 26 | 14 | Nine wait for W6: MOVEit, FortiClient EMS, Session Recording, storage zones controller, Telerik Report Server. Qlik Sense (3): which number a patch has stands on no page that a program may read |
+| 18 `ended-2` | 24, line 72 | 38, line 56 | More were found and fewer have only a line: old Office is judged by its rows too |
+| 29 `win-7` | 17 | 17 | |
+| 32 `win-9` | 18 | 17 | CVE-2021-27059 names only Office 2010 and 2013: a line |
+| 40 `win-10` | 6 | 7 | Eight flaws of Apex One and Apex Central: the pages of Trend Micro that name the builds need a browser |
+| 41 `win-11` | 6 | 1 | CVE-2013-3900. Not built: Configuration Manager, Skype for Business Server, DELMIA Apriso |
+
+Beside the plan: CVE-2017-8563 and CVE-2023-24932 are decided by their settings, and Chrome, Edge, Firefox and Acrobat on Windows by the versions of their makers.
 
 ## 4. The steps
 
@@ -332,7 +348,7 @@ python -m provaforge.attacked --content DIR [--kev FILE] [--rows DIR]... [--plan
 | `never` | In the hand list, with a reason |
 | `open` | Nothing |
 
-The ways in are a table in the code, one line per ecosystem and platform, with the Go test that proves it. A test looks whether each of these tests exists. Today: `deb`, `rpm`, `apk`, `windows` from a recorded file, and since 2026-12-26 `program` and `lib` for what no distribution packages, `device` for 40 systems, and `model`. A way can say that it reads only some versions: SonicOS counts for 5 and 6. The key `day` of a row about Windows counts too: a machine without an update since that day has the flaw. A row for macOS does not become `found` by being loaded. A list of programs counts only for the flaws whose product it names.
+The ways in are a table in the code, one line per ecosystem and platform, with the Go test that proves it. A test looks whether each of these tests exists. Today: `deb`, `rpm`, `apk`, `windows` from a recorded file, and since 2026-12-26 `program` and `lib` for what no distribution packages (on Windows only the programs whose place their maker or a public installer manifest describes: the recorder looks for more, and those do not count before test W6 has seen them), `device` for 40 systems, and `model`. A way can say that it reads only some versions: SonicOS counts for 5 and 6. One flaw counts by a setting: CVE-2013-3900, which no update repairs. The key `day` of a row about Windows counts too: a machine without an update since that day has the flaw. A row for macOS does not become `found` by being loaded. A list of programs counts only for the flaws whose product it names.
 
 ### 6.3 The hand list, `content/attacked.yaml`
 
@@ -397,40 +413,7 @@ open              973         166            217
 reported by the scanner itself: 521 of 521 found flaws
 ```
 
-With the rows about programs and libraries of the same day:
-
-```
-content of 2026-12-26, signed
-
-                flaws  ransomware  added in 2026
-found             733         143            153
-no way in         301          82             87
-unknown            24           5              4
-other program       8           2              2
-never affected     12           1              0
-open              789         133            137
-
-reported by the scanner itself: 733 of 733 found flaws
-```
-
-Before that, of the 320 that waited for a way in, 242 are about firewalls, gateways and other devices, 57 about products of Microsoft beside Windows, and 21 about programs in the lists of makers. The column of prepared files in the second table had 558: 308 and the 213 of Windows are found now, and most of the others were in lists that the index does not take: Oracle's patches and industrial devices.
-
-With the ways into devices, on the same day:
-
-```
-content of 2026-12-26, signed
-
-                flaws  ransomware  added in 2026
-found             753         164            133
-no way in         109          36             31
-line               27           2              1
-unknown            20           4              1
-other program      10           2              3
-never affected     19           1              2
-open              929         157            212
-
-reported by the scanner itself: 753 of 753 found flaws
-```
+JOINED-OUTPUT
 
 | Exit | When |
 | --- | --- |

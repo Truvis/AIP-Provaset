@@ -526,7 +526,9 @@ def office_2016(flaws: Iterable[Flaw]) -> list[Product]:
             for app in {m.group(1) for name in update.products if (m := _APP_2016.fullmatch(name))}:
                 number = version(update.build)
                 named[app].append((flaw, update.kb, update.build))
-                if number and len(number) == 4 and number[:2] == (16, 0) and update.kb:
+                # Some documents name a build of the Office that updates itself, 16.0.18526. No program from an installer ever
+                # gets there: its third number stays below 10000. Such a flaw is repaired since the next package of the program.
+                if number and len(number) == 4 and number[:2] == (16, 0) and number[2] < 10000 and update.kb:
                     known = builds[app].get(update.kb)
                     builds[app][update.kb] = Release(number, min(f"{flaw.month}-01", known.day if known else "9"), (update.kb,))
     out = []

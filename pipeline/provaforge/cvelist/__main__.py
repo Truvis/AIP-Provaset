@@ -2,13 +2,14 @@
 
     python -m provaforge.cvelist rows cvelist.tar.gz /tmp/work/new --feed-time 2026-12-25T00:00:00Z
     python -m provaforge.cvelist texts cvelist.tar.gz /tmp/work/new [/tmp/work/more]...
+    python -m provaforge.cvelist programs cvelist.tar.gz /tmp/work/programs --feed-time 2026-12-25T00:00:00Z
     python -m provaforge.cvelist gate /tmp/work/old /tmp/work/new
     python -m provaforge.cvelist vectors /tmp/work/new [/tmp/work/more]... --out questions.json
 
 The archive is one download: https://codeload.github.com/CVEProject/cvelistV5/tar.gz/refs/heads/main
 "rows" refuses a content directory and a directory with an index: the files get into the
 content through "provaforge bundle --prepared DIRECTORY", with its change report and the
-approval of a person. "texts" puts the titles and severities of the flaws beside them. "gate"
+approval of a person. "programs" does the same for the programs of data/windows_programs.yaml. "texts" puts the titles and severities of the flaws beside them. "gate"
 compares two directories before that, and ends with 1 when a person has to look.
 "vectors" writes the answers of the reference for the test of the scanner (vectors.py).
 """
@@ -21,7 +22,7 @@ from pathlib import Path
 
 from ..bundles.model import MAX_UNUSABLE_SHARE, FeedError
 from ..util import PipelineError, parse_rfc3339, rfc3339
-from . import boxes, devices, vmware, windows, write
+from . import boxes, devices, programs, vmware, windows, write
 from .record import Read, records
 
 
@@ -35,6 +36,11 @@ def main(argv: list[str] | None = None) -> int:
     rows.add_argument("--reviewed", type=Path, help="JSON list of rare bounds that a person has looked at")
     rows.add_argument("--shelf", type=Path, help="directory of \"python -m provaforge.advisories fetch\": what the makers say themselves is put in for network systems")
     rows.add_argument("--least", type=int, default=400_000, help="fewer records mean that the archive is cut off (default: %(default)s)")
+    kept = commands.add_parser("programs", help="write one rows file about the programs on Windows that the scanner reads")
+    kept.add_argument("archive", type=Path)
+    kept.add_argument("directory", type=Path)
+    kept.add_argument("--feed-time", required=True, help="when the list was fetched")
+    kept.add_argument("--least", type=int, default=400_000, help="fewer records mean that the archive is cut off (default: %(default)s)")
     say = commands.add_parser("texts", help="write the titles and severities of the flaws that the files of directories name")
     say.add_argument("archive", type=Path)
     say.add_argument("directories", type=Path, nargs="+")
@@ -52,6 +58,8 @@ def main(argv: list[str] | None = None) -> int:
 
             args.out.write_text(vectors.dump(vectors.make(args.directories, args.flaws)), encoding="utf-8")
             return 0
+        if args.command == "programs":
+            return _programs(args)
         if args.command == "texts":
             from . import texts
 
@@ -66,6 +74,19 @@ def main(argv: list[str] | None = None) -> int:
     except (PipelineError, FeedError, OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+
+
+def _programs(args: argparse.Namespace) -> int:
+    write.check_directory(args.directory)
+    seen, reader = Read(), programs.Reader()
+    for record in records(args.archive, seen):
+        reader.take(record)
+    if seen.files < args.least:
+        raise FeedError(f"only {seen.files} records, at least {args.least} are expected: the archive is cut off or has another structure")
+    summary = programs.write(args.directory, reader, rfc3339(parse_rfc3339(args.feed_time)))
+    for name, item in summary["programs"].items():
+        print(f"{name}: {item['flaws']} flaws, {item['without_a_version']} without a version, {item['else_unknown']} only for the versions that are named")
+    return 0
 
 
 def _rows(args: argparse.Namespace) -> int:

@@ -36,9 +36,11 @@ from . import config, schemas
 from .bundles import files
 from .bundles.download import Downloads
 from .bundles.model import CVE_RE, FeedError, short_id
+from .cvelist import programs as windows_programs
 from .cvelist.devices import SYSTEMS
 from .lists import attacked as kev_list
 from .programs import machine
+from .programs.write import DISTRO as LINUX_PROGRAMS
 from .util import PipelineError, info, parse_json, parse_rfc3339, read_json, sha256_hex, utc_now
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -72,12 +74,19 @@ class Way:
 
     reads is a pattern for the versions that the way can say, where it cannot say all of them. A flaw counts only when
     the range of a row begins with one, or the listed version is one.
+
+    A program is looked for on Linux by one reader and on Windows by another one, whose tests stand in internal/document.
     """
 
     ecosystem: str
     distros: tuple[str, ...]
     test: str  # file and function
     reads: str = ""
+
+    @property
+    def system(self) -> str:
+        """The system of the machine that a program is looked for on."""
+        return "windows" if self.test.startswith("internal/document/") else "linux"
 
 
 WAYS = (
@@ -109,8 +118,34 @@ WAYS = (
     Way("model", ("*",), "internal/device/upnp_test.go TestAnnouncedModel"),
     # SonicOS 7 told a revision and no build in the only recording of a real device: "SonicOS 7.0.1-R1456".
     Way("device", ("sonicos",), "internal/device/snmp_test.go TestSystemsOverSNMP", reads=r"[56]\."),
+    # Programs of a recorded Windows, by name. Only those stand here whose place is described by the maker or in a public
+    # installer manifest (docs/research/platforms/windows-programs.md). The recorder looks for more, and nobody knows yet
+    # whether it finds them: they come here when test W6 has seen them. No machine with any of them was tried yet.
+    Way("program", ("exchange-15.0", "exchange-15.1", "exchange-15.2"), "internal/document/programs_test.go TestProgramsOfARecordedMachine"),
+    Way("program", ("mssql-2014", "mssql-2016", "mssql-2017", "mssql-2019", "mssql-2022", "mssql-2025"), "internal/document/programs_test.go TestVersionsGetTheFormOfTheRows"),
+    Way("program", ("sharepoint-2016", "sharepoint-2019", "sharepoint-se"), "internal/document/programs_test.go TestSharePointAndItsWizard"),
+    Way("program", ("microsoft-365-apps", "office-2019", "office-ltsc-2021", "office-ltsc-2024"), "internal/document/programs_test.go TestOffice"),
+    Way("program", ("dotnet-framework", "dotnet-runtime"), "internal/document/programs_test.go TestDotnetAndVisualStudio"),
+    Way("program", ("defender-engine", "defender-platform", "app-installer", "apex-one", "telerik-ui"), "internal/document/programs_test.go TestProgramsOfARecordedMachine"),
+    Way("program", (
+        "7-zip", "acrobat", "acrobat-2017", "acrobat-2020", "citrix-storefront", "citrix-workspace-app", "firefox", "firefox-esr", "google-chrome", "microsoft-edge", "notepad-plus-plus", "plex-media-server", "teamviewer", "trueconf-client",
+        "veeam-backup-replication", "whatsup-gold", "winrar", "wps-office", "ws-ftp-server",
+    ), "internal/document/programs_test.go TestProgramsOfARecordedMachine"),
+    # Programs without support: a machine with one gets a line that names no flaw, so none of them counts as found. The names
+    # of old Office, Flash and Silverlight in the list of installed programs are not checked. The retired ones have their id here.
+    Way("program", (
+        "acrobat-9", "acrobat-10", "acrobat-11", "flash-player", "internet-explorer-10", "office-xp", "office-2003", "office-2007", "office-2010", "office-2013", "office-2016",
+        "office-equation-editor", "silverlight",
+    ), "internal/document/programs_test.go TestProgramsOfARecordedMachine"),
 )  # fmt: skip
+# Flaws of Windows that no update repairs: the rows name them without a build, and a setting of the machine decides. The Go
+# test that shows it.
+BY_SETTING = {"2013-3900": "internal/windows/settings_test.go TestTheSettingDecidesAfterTheUpdate"}
 READABLE = {(way.ecosystem, distro) for way in WAYS for distro in way.distros}
+# A file about programs on one system only. Two files can have one name: Chrome on Windows has flaws that Chrome on Linux
+# does not have, and the engine asks each file only about its own system (Data.About in internal/rows/makers.go).
+ONLY_ON = {LINUX_PROGRAMS: "linux", windows_programs.DISTRO: "windows"}
+_LOOKED_FOR = {system: {name for way in WAYS if way.ecosystem == "program" and way.system == system for name in way.distros} for system in ("linux", "windows")}
 _READS = {(way.ecosystem, distro): way.reads for way in WAYS for distro in way.distros if way.reads}
 # Lines that their distribution develops on. Their rows stand in the content, and no host has them.
 DEVELOPING = {("debian", "sid"), ("alpine", "edge")}
@@ -176,8 +211,15 @@ class Statement:
     start: str = ""  # of a range
 
 
-def _says(ecosystem: str, name: str, version: str) -> bool:
+def on(where: str, package: str, system: str) -> bool:
+    """Whether the engine looks for a program on this system and asks this file about it there."""
+    return ONLY_ON.get(where.partition(" ")[0], system) == system and package.partition(" ")[0] in _LOOKED_FOR[system]
+
+
+def _says(ecosystem: str, distro: str, name: str, version: str) -> bool:
     """Whether the engine can read this version there."""
+    if ecosystem == "program" and distro in ONLY_ON and name not in _LOOKED_FOR[ONLY_ON[distro]]:
+        return False
     key = (ecosystem, name)
     return key in READABLE and (key not in _READS or re.match(_READS[key], version) is not None)
 
@@ -219,12 +261,15 @@ def rows_file(raw: bytes, path: str, taken_back: Callable[[str, str, str], bool]
         for key, answer in _ANSWERS.items():
             for version, cve in _ids(line.get(key) or []):
                 if not taken_back(row, module, cve):
-                    yield cve, Statement(answer, package, where, _says(ecosystem, kind, version), developing, own, key, version, path, module, ecosystem)
+                    if ecosystem == "windows" and key == "undetermined" and cve in BY_SETTING:
+                        yield cve, Statement(POSITIVE, package, where, _says(ecosystem, distro, kind, version), developing, own, "setting", version, path, module, ecosystem)
+                        continue
+                    yield cve, Statement(answer, package, where, _says(ecosystem, distro, kind, version), developing, own, key, version, path, module, ecosystem)
         for item in line.get("ranges") or []:
             for cve in item["ids"]:
                 if not taken_back(row, module, cve):
                     start = str(item.get("introduced") or "")
-                    yield cve, Statement(POSITIVE, package, where, _says(ecosystem, kind, start), developing, own, "ranges", str(item.get("fixed") or ""), path, module, ecosystem, start)
+                    yield cve, Statement(POSITIVE, package, where, _says(ecosystem, distro, kind, start), developing, own, "ranges", str(item.get("fixed") or ""), path, module, ecosystem, start)
 
 
 def without_support(index: dict[str, Any]) -> Iterator[tuple[str, Statement]]:

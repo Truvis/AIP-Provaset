@@ -91,7 +91,7 @@ This page is for the owner of the project. It is the round W1 and W5 of [WINDOWS
     ```
 
     Copy the last two files. Look through the four new ones and send all six in the chat. Then **stop** the server as in step 7, and wait for our answer.
-12. **Delete everything** (15 minutes). When we have said that the files are good, and one week after the start at the latest:
+12. **Delete everything** (15 minutes). **Before that**, if you have one more hour: test [W6](WINDOWS_TESTING.md#8-w6-does-it-find-the-programs) needs this server too. When we have said that the files are good, and one week after the start at the latest:
     1. "Instances", select the server, "Instance state", ["Terminate (delete) instance"](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/terminating-instances.html). Wait until it says "Terminated". It stays in the list for a short while.
     2. On the left, open "Volumes", "Snapshots" and "Elastic IPs" one after the other. **All three lists must be empty.** If one is not, select the line, "Actions", and delete or release it.
     3. **Keep the account if you want to do Windows Server 2025 later**: without a server and a disk it costs nothing, and after closing it you cannot open another one with the same e-mail address. Otherwise [close it](https://docs.aws.amazon.com/accounts/latest/reference/close-account-new-experience.html): in AWS Settings choose the project, "Close project", and then "Project", "Actions", "Close management account". Has the limit paused the project? Then first "Billing", the pencil, "Remove limit".

@@ -38,6 +38,8 @@ same_program:
   - {product: "Microsoft .NET Framework, SharePoint, Visual Studio", packages: [dotnet, dotnet3.1], why: "Microsoft names .NET Core 2.1 and 3.1 beside the .NET Framework for CVE-2020-1147"}
   - {product: "n8n n8n", packages: [n8n], why: "The npm package of the program, and its name has no word that the command can compare"}
   - {product: "ZK Framework AuUploader", packages: ["org.zkoss.zk:zk"], why: "AuUploader is a class in zk.jar of the ZK Framework"}
+  - {product: "Google Chromium Mojo", packages: [google-chrome], why: "CVE-2025-2783 is in Chrome on Windows, and these rows are about Chrome of Google on Windows"}
+  - {product: "Microsoft Windows", packages: [app-installer], why: "CVE-2021-43890 is in App Installer, an app that comes with Windows and is repaired by the store"}
 other_program:
   - {package: govulncheck-vulndb, why: "A list of flaws in Go programs, and no program"}
   - {id: "2015-4852", package: "*", why: "CISA means Oracle WebLogic Server. Java and Apache Commons had the same weakness"}

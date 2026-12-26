@@ -40,7 +40,8 @@ func (v *vectorFile) text() []byte {
 // file in testdata has a part of the flaws of every real file. PROVASET_JUDGE_VECTORS
 // names one with all of them.
 func TestTheAnswersOfTheReference(t *testing.T) {
-	files := []string{"testdata/judge.json"}
+	// The second file is about programs on Windows: provaforge.cvelist programs, then vectors with --flaws 12.
+	files := []string{"testdata/judge.json", "testdata/judge-windows-programs.json"}
 	if more := os.Getenv("PROVASET_JUDGE_VECTORS"); more != "" {
 		files = append(files, more)
 	}

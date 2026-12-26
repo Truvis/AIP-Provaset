@@ -1,6 +1,6 @@
 # Trying Provaset on your own Windows PC
 
-This page is for the owner of the project. It takes about 20 minutes (our estimate), costs nothing, and gives two small files. **Do it before you [rent a server](WINDOWS_RENTED.md).** It needs no account and no card, and the script has never run on a real Windows: a mistake in it shows here first.
+This page is for the owner of the project. It takes about 20 minutes (our estimate), costs nothing, and gives two small files. **Do it before you [rent a server](WINDOWS_RENTED.md).** It needs no account and no card, and the part of the script about programs has never run on a real Windows: a mistake in it shows here first.
 
 **Use only your own PC.** Not one of an employer, a customer or somebody else, and not one with a Windows for schools or for evaluation.
 
@@ -44,12 +44,12 @@ You need Windows 11 or Windows 10. To paste a line: copy it here, click into the
 | "Cannot find path", or the file "does not exist" | The script is not in the folder, or has another name, such as `Record-Provaset (1).ps1` or `.ps1.txt`. Delete it and save it again |
 | Both files have `administrator` in the name | Your PC gives you full rights in every window. Send both and say so |
 | Both files have `standard` in the name | The window of step 5 was not opened as administrator. Do step 5 again |
-| "Read and not kept: 5" | Right. Part 2 says which five |
+| "Read and not kept: 5" or a higher number | Right. Part 2 says what stays on your PC. Each kind of program that was found adds one |
 | Anything else | [Part 2 of the main page](WINDOWS_TESTING.md#2-what-the-script-says) has the other messages |
 
 ## 2. What we looked at before we allowed this
 
-**What the script can do.** It uses 19 commands of PowerShell, and each of them only reads or shows something. It asks the update service one question: is a restart waiting? One function writes one new file and never over an older one. A test holds this list closed (`scripts/windows/tests/run.ps1`, section 8). It opens no connection to another computer. Nobody can promise that the first run on a real Windows is without an error message.
+**What the script can do.** It uses 22 commands of PowerShell, and each of them only reads or shows something. It asks the update service one question: is a restart waiting? One function writes one new file and never over an older one. A test holds this list closed (`scripts/windows/tests/run.ps1`, section 8). It opens no connection to another computer. Nobody can promise that the first run on a real Windows is without an error message.
 
 **What stays on the PC.** Windows may note in its logs that PowerShell ran. PowerShell keeps the lines that you typed in [a history file](https://learn.microsoft.com/en-us/powershell/module/psreadline/about/about_psreadline?view=powershell-5.1), and a small cache file. The update service may start for a moment. The `-ExecutionPolicy` in the line [counts only for that one run](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies?view=powershell-5.1).
 
@@ -57,7 +57,7 @@ You need Windows 11 or Windows 10. To paste a line: copy it here, click into the
 | --- | --- |
 | The release and the exact build of Windows, the edition, the type of processor, the language | Names of people, of the PC, of the network. Serial numbers, product keys, addresses |
 | The installed updates of Windows with the day or the time of their installation, and whether a restart is waiting | Documents, pictures, passwords, browser data, mail |
-| Some settings and services with "on" or "off", for example remote desktop. The time of this run | **Read and not kept:** which ports are open, when the PC was started last (two answers), how many programs there are (two answers). The file says only `NotKept` |
+| Some settings and services with "on" or "off", for example remote desktop. The time of this run | **Read and not kept:** which ports are open, when the PC was started last (two answers), how many programs there are (two answers), and which of a short list of programs are installed. The file says only `NotKept` |
 
 **The risk that is left.** Whoever has the file knows which updates the PC has, and so which known flaws are open on it. That helps only somebody who can already reach your PC. To make it smaller, install the waiting updates first. We use the files to answer test W1. They must not become test data of the product or go into the repository.
 

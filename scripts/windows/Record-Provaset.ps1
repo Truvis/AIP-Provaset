@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Records facts about this Windows machine for the tests W1 to W5 of Provaset. Changes no setting.
+Records facts about this Windows machine for the tests of Provaset. Changes no setting.
 
 .DESCRIPTION
 Read docs/WINDOWS_TESTING.md first. The script
@@ -13,13 +13,14 @@ Read docs/WINDOWS_TESTING.md first. The script
 Windows itself notes in its logs that a script ran and that the list of updates was asked for, keeps a cache
 file of PowerShell, and may start its update service for a moment. A comparison before and after can find that.
 
-This script has never run on a real Windows machine. It was tested with recorded answers on Linux. When
+Version 1.1 ran on one real Windows 11. The part about programs is new and has never run on a real Windows
+machine: it was tested with written answers on Linux. When
 something does not work it says so and writes nothing.
 
 .PARAMETER Test
 The step of docs/WINDOWS_TESTING.md that you are at. It only goes into the file and its name.
 W1-own-pc is the step of docs/WINDOWS_OWN_PC.md. There the open ports, the times of the last start and the
-number of installed programs are read and not kept: the file only says that this account may read them.
+programs are read and not kept: the file only says that this account may read them.
 
 .PARAMETER Folder
 Where the file goes, on this machine. Without it: the folder that you are in.
@@ -36,7 +37,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Record-Provaset.
 #>
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
-    [ValidateSet('W1', 'W1-own-pc', 'W2-password', 'W2-key', 'W3', 'W4', 'W5-before', 'W5-installed', 'W5-restarted')]
+    [ValidateSet('W1', 'W1-own-pc', 'W2-password', 'W2-key', 'W3', 'W4', 'W5-before', 'W5-installed', 'W5-restarted', 'W6')]
     [string]$Test = 'W1',
     [string]$Folder = '',
     [switch]$Yes
@@ -46,11 +47,11 @@ Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
-# region PROVASET READER 1.1
+# region PROVASET READER 1.2
 # This part stands word for word in Read-ProvasetFacts.ps1 and in Record-Provaset.ps1.
 # It only reads. It holds the complete list of what is read: nothing else can be asked for.
 
-$PvsReaderVersion = '1.1'
+$PvsReaderVersion = '1.2'
 
 # Keys below HKEY_LOCAL_MACHINE. Never asked for: product keys, the registered owner, names of people.
 $PvsNt = 'SOFTWARE\Microsoft\Windows NT\CurrentVersion'
@@ -66,6 +67,8 @@ $PvsPatience = 120
 
 # id in the file -> key, name of the value, form of the answer
 $PvsValues = [ordered]@{
+    # Windows Server 2012 R2 and older have only this one of the first three: 6.3
+    'os.version_text' = @($PvsNt, 'CurrentVersion', '^[0-9]{1,2}\.[0-9]$')
     'os.major'        = @($PvsNt, 'CurrentMajorVersionNumber', 'number')
     'os.minor'        = @($PvsNt, 'CurrentMinorVersionNumber', 'number')
     'os.build'        = @($PvsNt, 'CurrentBuildNumber', '^[1-9][0-9]{3,4}$')
@@ -108,12 +111,121 @@ $PvsCounts = [ordered]@{
     'rights.uninstall_32' = 'SOFTWARE\Wow6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
 }
 
+# --- programs beside Windows itself ---------------------------------------------------
+# The list of installed programs tells a lot about a person. So only the names of this table leave the machine.
+# Every other entry is passed over and not counted. Of an entry two values are read, its name and its version, and
+# never the ones beside them, for example how to remove it: such a line can hold a password.
+# id in the file = pattern of the name in the list, then a pattern of the name of its key where that is fixed.
+# docs/research/platforms/windows-programs.md says where each name was seen. Most were never seen on a real machine.
+$PvsMakers = '(Veritas|Symantec|Arctera|Cohesity)'
+$PvsOfficeName = '^Microsoft Office( LTSC)? (Basic|Enterprise|Home|Mondo|Personal|Professional|Small Business|Standard|Starter|Student|Ultimate|University)[A-Za-z ]* '
+$PvsPrograms = [ordered]@{
+    '7-zip'                    = @('^7-Zip [0-9]{1,2}\.[0-9]{2}( (alpha|beta))?( \((x64|arm64|arm|ia64|x64 edition)\))?$', '^7-Zip$')
+    'acrobat-9'                = @('^Adobe (Acrobat( Reader)?|Reader) [5-9]([ .]|$)')
+    'acrobat-10'               = @('^Adobe (Acrobat( Reader)?|Reader) (X|10)([ .]|$)')
+    'acrobat-11'               = @('^Adobe (Acrobat( Reader)?|Reader) (XI|11)([ .]|$)')
+    'acrobat-2015'             = @('^Adobe Acrobat( Reader)?( DC)? (\()?2015\b')
+    'acrobat-2017'             = @('^Adobe Acrobat( Reader)? 2017\b')
+    'acrobat-2020'             = @('^Adobe Acrobat( Reader)? 2020\b')
+    'acrobat-2024'             = @('^Adobe Acrobat( Reader)? 2024\b')
+    'acrobat'                  = @('^Adobe Acrobat( Reader)?( DC)?( Pro| Standard)?( \(64-bit\)| MUI| - [A-Za-z() -]{2,40})*$')
+    'backup-exec-agent'        = @("^$PvsMakers Backup Exec( \(TM\))? Remote Agent for Windows")
+    'backup-exec'              = @("^$PvsMakers Backup Exec( \(TM\))?( [0-9]{1,4}(\.[0-9])?)?$")
+    'centrestack'              = @('^(Gladinet )?CentreStack( Server)?$')
+    'cisco-anyconnect'         = @('^Cisco AnyConnect Secure Mobility Client$|^Cisco Secure Client - AnyConnect VPN$')
+    'citrix-session-recording' = @('^Citrix Session Recording( Administration| Server)?$')
+    'citrix-storage-zones'     = @('^(Citrix )?(ShareFile )?Storage ?Zones? Controller$')
+    'citrix-storefront'        = @('^Citrix (Receiver )?StoreFront$')
+    'citrix-workspace-app'     = @('^Citrix (Workspace( app)?|Receiver)( [0-9.]{1,12})?( LTSR)?$', '^CitrixOnlinePluginPackWeb$')
+    'firefox-esr'              = @('^Mozilla Firefox ([0-9.]{1,12} )?ESR\b', '^Mozilla Firefox ESR$|^Mozilla Firefox [0-9.]{1,12} ESR ')
+    'firefox'                  = @('^Mozilla Firefox( [0-9.]{1,12})?( \((x86|x64|arm64|AArch64) [A-Za-z-]{2,12}\))?$', '^Mozilla Firefox$')
+    'flash-player'             = @('^Adobe Flash Player( [0-9]{1,2})?( (ActiveX|Plugin|NPAPI|PPAPI|Internet Explorer))?( \(64 bit\))?$')
+    'forticlient-ems'          = @('^FortiClient (E(nterprise|ndpoint) Management Server|EMS)')
+    'google-chrome'            = @('^Google Chrome$', '^Google Chrome$')
+    'kaseya-vsa'               = @('^Kaseya (Virtual System Administrator|Server|VSA)$')
+    'magicinfo-server'         = @('^(Samsung )?MagicINFO( Premium| 9)? Server')
+    'mdaemon'                  = @('^MDaemon( (Email|Messaging) Server)?$')
+    'microsoft-edge'           = @('^Microsoft Edge$')
+    'mivoice-connect'          = @('^(Mitel (MiVoice )?Connect|ShoreTel) Server$')
+    'moveit-transfer'          = @('^((Ipswitch|Progress) )?MOVEit (DMZ|Transfer)$')
+    'notepad-plus-plus'        = @('^Notepad\+\+( \((32|64)-bit( x64| x86| ARM)?\)| \(ARM 64-bit\))?$', '^Notepad\+\+$')
+    'office-xp'                = @('^Microsoft Office XP\b')
+    'office-2003'              = @($PvsOfficeName + '2003$')
+    'office-2007'              = @($PvsOfficeName + '2007( - [a-z-]{2,12})?$')
+    'office-2010'              = @($PvsOfficeName + '2010( - [a-z-]{2,12})?$')
+    'office-2013'              = @($PvsOfficeName + '2013( - [a-z-]{2,12})?$')
+    'office-2016'              = @($PvsOfficeName + '2016( - [a-z-]{2,12})?$')
+    'office-2019'              = @($PvsOfficeName + '2019( - [a-z-]{2,12})?$')
+    'office-2021'              = @($PvsOfficeName + '2021( - [a-z-]{2,12})?$')
+    'output-messenger'         = @('^Output Messenger( Server)?$')
+    'plex-media-server'        = @('^Plex Media Server( \(x64\))?$')
+    'prtg'                     = @('^PRTG Network Monitor')
+    'qlik-sense'               = @('^Qlik Sense( Enterprise)?( (February|May|August|November) 20[0-9]{2})?( Patch [0-9]{1,2})?$')
+    'screenconnect-client'     = @('^(ScreenConnect|ConnectWise Control) Client \([0-9a-f]{16}\)$')
+    'screenconnect'            = @('^(ScreenConnect|ConnectWise Control)( Server)?$')
+    'serv-u'                   = @('^(SolarWinds )?Serv-U( File Server| MFT Server| [0-9.]{1,12})?$')
+    'silverlight'              = @('^Microsoft Silverlight$')
+    'smartermail'              = @('^SmarterMail( [0-9.x]{1,16})?$')
+    'sonicwall-email-security' = @('^SonicWall Email Security( [0-9.]{1,12})?$')
+    'teamviewer'               = @('^TeamViewer( [0-9]{1,2})?( Host)?$')
+    'telerik-report-server'    = @('^(Progress )?Telerik Report Server\b')
+    'triofox'                  = @('^(Gladinet )?Triofox( Server)?$')
+    'trueconf-server'          = @('^TrueConf Server\b')
+    'trueconf-client'          = @('^TrueConf( Client)?( [0-9.]{1,12})?$')
+    'veeam-backup-replication' = @('^Veeam Backup & Replication( Server)?$')
+    'veeam-spc'                = @('^Veeam Service Provider Console( Server)?$')
+    'vmware-workstation'       = @('^VMware (Workstation( Pro| Player)?|Player)$')
+    'whatsup-gold'             = @('^((Ipswitch|Progress) )?WhatsUp Gold( v?[0-9.]{1,12})?$')
+    'wing-ftp-server'          = @('^Wing FTP Server( [0-9.]{1,12})?$')
+    'winrar'                   = @('^WinRAR( [0-9.]{1,8}| archiver)?( beta [0-9]{1,2})?( \((32|64)-bit\))?$', '^WinRAR archiver$')
+    'wps-office'               = @('^WPS Office( \([0-9.]{1,20}\))?$', '^Kingsoft Office$')
+    'ws-ftp-server'            = @('^((Ipswitch|Progress) )?WS_FTP Server( [0-9.]{1,12})?$')
+}
+$PvsProgramVersion = '^[0-9]{1,8}(\.[0-9]{1,8}){0,5}$'
+$PvsUninstall = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'
+$PvsUninstall32 = 'SOFTWARE\Wow6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
+# A list of programs with more entries than this is not read, and everything about programs ends after so many minutes.
+$PvsMostEntries = 10000
+$PvsMinutes = 10
+
+# Where a program wrote down its folder: key, value, and the file in that folder whose version is read. The folder stays
+# in memory. Both views of the registry are asked, of the first file that is there the version counts.
+$PvsOffice16 = 'SOFTWARE\Microsoft\Office\16.0'
+$PvsProgramFiles = [ordered]@{
+    # github.com/microsoft/CSS-Exchange, Shared/Get-ExSetupFileVersionInfo.ps1. learn.microsoft.com/exchange/new-features/build-numbers-and-release-dates
+    'programs.exchange'           = @('SOFTWARE\Microsoft\ExchangeServer\v15\Setup', 'MsiInstallPath', @('Bin\ExSetup.exe'))
+    # Not checked: that this value names the folder of each program, and that these files carry the number of the update
+    'programs.office_access'      = @("$PvsOffice16\Access\InstallRoot", 'Path', @('MSACCESS.EXE'))
+    'programs.office_excel'       = @("$PvsOffice16\Excel\InstallRoot", 'Path', @('EXCEL.EXE'))
+    'programs.office_onenote'     = @("$PvsOffice16\OneNote\InstallRoot", 'Path', @('ONENOTE.EXE'))
+    'programs.office_outlook'     = @("$PvsOffice16\Outlook\InstallRoot", 'Path', @('OUTLOOK.EXE'))
+    'programs.office_powerpoint'  = @("$PvsOffice16\PowerPoint\InstallRoot", 'Path', @('PPCORE.DLL', 'POWERPNT.EXE'))
+    'programs.office_project'     = @("$PvsOffice16\MS Project\InstallRoot", 'Path', @('WINPROJ.EXE'))
+    'programs.office_publisher'   = @("$PvsOffice16\Publisher\InstallRoot", 'Path', @('MSPUB.EXE'))
+    'programs.office_visio'       = @("$PvsOffice16\Visio\InstallRoot", 'Path', @('VISIO.EXE'))
+    'programs.office_word'        = @("$PvsOffice16\Word\InstallRoot", 'Path', @('WWLIB.DLL', 'WINWORD.EXE'))
+}
+
+# Single values that name a version
+$PvsProgramValues = [ordered]@{
+    # learn.microsoft.com/microsoft-365-apps/updates/microsoft-guidance-on-office-build-install. Never VersionToReport beside it
+    'programs.office_c2r'         = @('SOFTWARE\Microsoft\Office\ClickToRun\Inventory\Office\16.0', 'OfficePackageVersion', $PvsVersion)
+    # learn.microsoft.com/dotnet/framework/install/how-to-determine-which-versions-are-installed
+    'programs.net_framework_35'   = @('SOFTWARE\Microsoft\NET Framework Setup\NDP\v3.5', 'Install', 'number')
+    # files.trendmicro.com/documentation/readme/Apex%20One/2020/apex_one_2019_win_p_b12902_EN_patch_service_pack_Readme.html
+    'programs.apex_one'           = @('SOFTWARE\Wow6432Node\TrendMicro\OfficeScan\service\Information', 'Server_Build', 'number or text')
+    # Not checked
+    'programs.internet_explorer'  = @('SOFTWARE\Microsoft\Internet Explorer', 'svcVersion', $PvsVersion)
+}
+
 # --- the places where the machine is touched ------------------------------------------
 
 function Open-PvsKey {
-    param([string]$Path)
+    param([string]$Path, [switch]$Users)
     # The 64 bit view, also when a 32 bit program runs this. $false: for reading only.
-    $root = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, [Microsoft.Win32.RegistryView]::Registry64)
+    $hive = [Microsoft.Win32.RegistryHive]::LocalMachine
+    if ($Users) { $hive = [Microsoft.Win32.RegistryHive]::Users }
+    $root = [Microsoft.Win32.RegistryKey]::OpenBaseKey($hive, [Microsoft.Win32.RegistryView]::Registry64)
     return $root.OpenSubKey($Path, $false)
 }
 
@@ -129,7 +241,33 @@ function Get-PvsPlace {
         'system' { return [Environment]::SystemDirectory }
         'programs' { return [Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFiles) }
         'data' { return [Environment]::GetFolderPath([Environment+SpecialFolder]::CommonApplicationData) }
+        'windows' { return [Environment]::GetFolderPath([Environment+SpecialFolder]::Windows) }
+        'system32' { return [Environment]::GetFolderPath([Environment+SpecialFolder]::SystemX86) } # the one for 32 bit programs
+        'shared' { return [Environment]::GetFolderPath([Environment+SpecialFolder]::CommonProgramFiles) }
+        'shared32' { return [Environment]::GetFolderPath([Environment+SpecialFolder]::CommonProgramFilesX86) }
     }
+}
+
+function Test-PvsLocalDisk {
+    # Only the kind of the drive is asked. Nothing on it is opened.
+    param([string]$Root)
+    return [string](New-Object System.IO.DriveInfo($Root)).DriveType -eq 'Fixed'
+}
+
+function Get-PvsFolderNames {
+    # The names of the folders in a folder, or of its files, and nothing deeper. None when it is not there.
+    param([string]$Path, [switch]$Files)
+    try {
+        $dir = New-Object System.IO.DirectoryInfo($Path)
+        if ($Files) { return @($dir.GetFiles() | Select-Object -First 1000 | ForEach-Object { $_.Name }) }
+        return @($dir.GetDirectories() | Select-Object -First 1000 | ForEach-Object { $_.Name })
+    }
+    catch [System.IO.DirectoryNotFoundException] { return @() }
+}
+
+function Get-PvsFileDescription {
+    param([string]$Path)
+    return [string][System.Diagnostics.FileVersionInfo]::GetVersionInfo($Path).FileDescription
 }
 
 function Get-PvsLines {
@@ -243,10 +381,10 @@ function ConvertTo-PvsForm {
 }
 
 function Read-PvsValue {
-    param([string]$Path, [string]$Name, [string]$Form)
+    param([string]$Path, [string]$Name, [string]$Form, [switch]$Users)
     $key = $null
     try {
-        $key = Open-PvsKey -Path $Path
+        $key = Open-PvsKey -Path $Path -Users:$Users
         if ($null -eq $key) { return New-PvsAnswer 'missing' }
         $value = $key.GetValue($Name, $null)
         if ($null -eq $value) { return New-PvsAnswer 'missing' }
@@ -560,6 +698,369 @@ function Read-PvsGuard {
     }
 }
 
+# --- programs beside Windows itself ---------------------------------------------------
+
+function Test-PvsLate {
+    # Whether the time for questions about programs is over
+    return [datetime]::UtcNow -gt $script:PvsUntil
+}
+
+function Test-PvsNoAnswer {
+    # A value that is there and has another form than expected is an answer about one entry. Anything else says that
+    # the entry could not be read.
+    param($Answer)
+    return $Answer.state -eq 'refused' -or ($Answer.state -eq 'failed' -and $Answer['why'] -ne 'UnexpectedForm')
+}
+
+function Find-PvsProgram {
+    # The id of a program of the table, or nothing
+    param([string]$Title, [string]$Key)
+    foreach ($id in $PvsPrograms.Keys) {
+        $pattern = @($PvsPrograms[$id])
+        if ($Title -and $Title -match $pattern[0]) { return $id }
+        if ($pattern.Count -gt 1 -and $Key -match $pattern[1]) { return $id }
+    }
+    return ''
+}
+
+function Read-PvsUninstall {
+    # One list of installed programs: the ones of the table with their version, and how many entries could not be read.
+    param([string]$Path, [switch]$Users)
+    $key = $null
+    try {
+        $key = Open-PvsKey -Path $Path -Users:$Users
+        if ($null -eq $key) { return New-PvsAnswer 'missing' }
+        $names = @($key.GetSubKeyNames())
+        if ($names.Count -gt $PvsMostEntries) { return New-PvsAnswer 'failed' $null 'TooMany' }
+        $list = New-Object System.Collections.ArrayList
+        $seen = @{}
+        $unread = 0
+        foreach ($name in $names) {
+            if (Test-PvsLate) { return New-PvsAnswer 'failed' $null 'TooLong' }
+            $title = Read-PvsValue -Path "$Path\$name" -Name 'DisplayName' -Form '^.{1,256}$' -Users:$Users
+            if (Test-PvsNoAnswer $title) { $unread++; continue }
+            $text = ''
+            if ($title.state -eq 'ok') { $text = $title.value.Trim() }
+            $id = Find-PvsProgram -Title $text -Key $name
+            if (-not $id) { continue }
+            $version = Read-PvsValue -Path "$Path\$name" -Name 'DisplayVersion' -Form $PvsProgramVersion -Users:$Users
+            $entry = [ordered]@{ program = $id }
+            if ($version.state -eq 'ok') { $entry['version'] = $version.value }
+            elseif ($version.state -eq 'missing') { $entry['why'] = 'NoVersion' }
+            else { $entry['why'] = $version['why'] }
+            $sign = [string]::Join(' ', @($entry.Values))
+            if (-not $seen.ContainsKey($sign)) { $seen[$sign] = $true; [void]$list.Add($entry) }
+        }
+        return New-PvsAnswer 'ok' ([ordered]@{ programs = $list.ToArray(); unread = $unread })
+    }
+    catch { return New-PvsFailure $_ }
+    finally { if ($null -ne $key) { $key.Close() } }
+}
+
+function Read-PvsUserPrograms {
+    # Programs that somebody installed for himself. Windows shows the lists of the people who are signed in, and an
+    # ordinary account sees only its own. The others are counted. No number of an account leaves this function.
+    $people = '^S-1-(5-21|12-1)-[0-9-]{5,80}$'
+    $all = $null
+    $known = $null
+    try {
+        $all = Open-PvsKey -Path '' -Users
+        if ($null -eq $all) { return New-PvsAnswer 'failed' $null 'NoUsers' }
+        $here = @($all.GetSubKeyNames() | Where-Object { $_ -match $people })
+        $list = New-Object System.Collections.ArrayList
+        $unread = 0
+        $seen = @{}
+        foreach ($sid in $here) {
+            foreach ($path in $PvsUninstall, $PvsUninstall32) {
+                $a = Read-PvsUninstall -Path "$sid\$path" -Users
+                if ($a.state -eq 'missing') { continue }
+                if ($a.state -ne 'ok') { $unread++; break }
+                $unread += [int]($a.value.unread -gt 0)
+                foreach ($entry in $a.value.programs) {
+                    $sign = [string]::Join(' ', @($entry.Values))
+                    if (-not $seen.ContainsKey($sign)) { $seen[$sign] = $true; [void]$list.Add($entry) }
+                }
+            }
+        }
+        $known = Open-PvsKey -Path "$PvsNt\ProfileList"
+        if ($null -eq $known) { return New-PvsAnswer 'failed' $null 'NoProfileList' }
+        $away = @($known.GetSubKeyNames() | Where-Object { $_ -match $people -and $here -notcontains $_ }).Count
+        return New-PvsAnswer 'ok' ([ordered]@{ programs = $list.ToArray(); unread = $unread; away = $away })
+    }
+    catch { return New-PvsFailure $_ }
+    finally {
+        if ($null -ne $all) { $all.Close() }
+        if ($null -ne $known) { $known.Close() }
+    }
+}
+
+function Get-PvsFolder {
+    # A folder on a disk of this machine, from a value that a program wrote. '' for anything else: a folder on another
+    # computer is never opened.
+    param($Answer)
+    if ($Answer.state -ne 'ok') { return '' }
+    if (-not (Test-PvsLocalDisk -Root $Answer.value.Substring(0, 3))) { return '' }
+    return $Answer.value.TrimEnd('\')
+}
+
+$PvsFolderForm = '^[A-Za-z]:\\[^"<>|*?]{0,200}$'
+
+function Read-PvsProgramFile {
+    param([string]$Path, [string]$Name, [string[]]$File)
+    $last = New-PvsAnswer 'missing'
+    foreach ($view in $Path, ($Path -replace '^SOFTWARE\\', 'SOFTWARE\Wow6432Node\')) {
+        $value = Read-PvsValue -Path $view -Name $Name -Form $PvsFolderForm
+        if ($value.state -eq 'missing') { continue }
+        if ($value.state -ne 'ok') { $last = $value; continue }
+        # Office that updates itself has its programs here. It is asked in another way
+        if ($value.value -match '\\root\\Office[0-9]{2}\\?$') { continue }
+        $folder = Get-PvsFolder $value
+        if (-not $folder) { $last = New-PvsAnswer 'failed' $null 'NotOnThisMachine'; continue }
+        foreach ($f in $File) {
+            $a = Read-PvsFile -Path "$folder\$f" -What 'version'
+            if ($a.state -eq 'ok') { return $a }
+            # The program is written down and its file is not there: that is no "not installed"
+            if ($a.state -eq 'missing') { if ($last.state -eq 'missing') { $last = New-PvsAnswer 'failed' $null 'NoFile' } } else { $last = $a }
+        }
+    }
+    return $last
+}
+
+function Read-PvsOfficeKinds {
+    # Which kind of Office updates itself here. Closed words are made of the names of Microsoft.
+    $a = Read-PvsValue -Path 'SOFTWARE\Microsoft\Office\ClickToRun\Inventory\Office\16.0' -Name 'OfficeProductReleaseIds' -Form '^[A-Za-z0-9]{1,40}(,[A-Za-z0-9]{1,40}){0,20}$'
+    if ($a.state -ne 'ok') { return $a }
+    $kinds = foreach ($id in $a.value.Split(',')) {
+        if ($id -match '^(O365|M365)') { 'subscription' }
+        elseif ($id -match '(2019|2021|2024)(Volume|Retail)$') { $Matches[2].ToLowerInvariant() + '-' + $Matches[1] }
+        elseif ($id -match '(Volume|Retail)$') { $Matches[1].ToLowerInvariant() + '-2016' }
+        else { 'other' }
+    }
+    return New-PvsAnswer 'ok' @($kinds | Sort-Object -Unique)
+}
+
+function Read-PvsSqlServer {
+    # Each instance: the line of versions from its id (learn.microsoft.com, "file locations for default and named
+    # instances"), and the version of sqlservr.exe. Its name can hold the name of a person and is not kept.
+    # SQLBinRoot stands in a sample of Microsoft: learn.microsoft.com/archive/blogs/sqltips/getting-sql-server-registry-
+    # settings-via-sqlclr-table-valued-user-defined-function
+    $list = New-Object System.Collections.ArrayList
+    $worst = $null
+    $n = 0
+    foreach ($base in 'SOFTWARE\Microsoft\Microsoft SQL Server', 'SOFTWARE\Wow6432Node\Microsoft\Microsoft SQL Server') {
+        $key = $null
+        try {
+            $key = Open-PvsKey -Path "$base\Instance Names\SQL"
+            if ($null -eq $key) { continue }
+            foreach ($name in @($key.GetValueNames() | Sort-Object)) {
+                $n++
+                $entry = [ordered]@{ instance = $n }
+                $id = [string]$key.GetValue($name, '')
+                if ($id -match '^MSSQL([0-9]{1,2})(_[0-9]{1,2})?\.[A-Za-z0-9_$#]{1,30}$') {
+                    $entry['line'] = 'MSSQL' + $Matches[1]
+                    $a = Read-PvsProgramFile -Path "$base\$id\Setup" -Name 'SQLBinRoot' -File 'sqlservr.exe'
+                }
+                else { $a = New-PvsAnswer 'failed' $null 'UnexpectedForm' }
+                if ($a.state -eq 'ok') { $entry['version'] = $a.value }
+                elseif ($a.state -eq 'missing') { $entry['why'] = 'NoFolder' }
+                else { $entry['why'] = $a['why'] }
+                [void]$list.Add($entry)
+            }
+        }
+        catch { $worst = New-PvsFailure $_ }
+        finally { if ($null -ne $key) { $key.Close() } }
+    }
+    if ($null -ne $worst) { return $worst }
+    if ($n -eq 0) { return New-PvsAnswer 'missing' }
+    return New-PvsAnswer 'ok' $list.ToArray()
+}
+
+function Read-PvsSharePoint {
+    # The file and the two values that the maker's own SharePointDsc reads (github.com/dsccommunity/SharePointDsc,
+    # SharePointDsc.Util.psm1 and MSFT_SPConfigWizard.psm1). Not checked: that this file carries the number of every update
+    param([System.Collections.IDictionary]$Answers)
+    $file = Read-PvsFile -Path ((Get-PvsPlace 'shared') + '\microsoft shared\Web Server Extensions\16\ISAPI\Microsoft.SharePoint.dll') -What 'version'
+    $Answers['programs.sharepoint'] = $file
+    $wss = 'SOFTWARE\Microsoft\Shared Tools\Web Server Extensions\16.0\WSS'
+    $type = Read-PvsValue -Path $wss -Name 'SetupType' -Form '^[A-Za-z0-9_]{1,40}$'
+    $language = Read-PvsValue -Path $wss -Name 'LanguagePackInstalled' -Form 'number'
+    if ($file.state -eq 'missing') { $a = New-PvsAnswer 'missing' }
+    elseif ($type.state -ne 'ok') { $a = New-PvsAnswer 'failed' $null 'NoSetupType'; if ($type.state -ne 'missing') { $a = $type } }
+    else { $a = New-PvsAnswer 'ok' ($type.value -eq 'B2B_UPGRADE' -or ($language.state -eq 'ok' -and $language.value -eq 1)) }
+    $Answers['programs.sharepoint_wizard_due'] = $a
+}
+
+function Read-PvsDefender {
+    # learn.microsoft.com/powershell/module/defender/get-mpcomputerstatus
+    try {
+        $s = Get-MpComputerStatus -ErrorAction Stop
+        $value = [ordered]@{}
+        foreach ($pair in @('engine', [string]$s.AMEngineVersion), @('platform', [string]$s.AMProductVersion)) {
+            if ($pair[1] -match $PvsVersion -and $pair[1] -ne '0.0.0.0') { $value[$pair[0]] = $pair[1] }
+        }
+        $value['on'] = [bool]$s.AMServiceEnabled
+        return New-PvsAnswer 'ok' $value
+    }
+    catch {
+        # A Windows without Defender does not have the command
+        if ($_.Exception -is [System.Management.Automation.CommandNotFoundException]) { return New-PvsAnswer 'missing' }
+        return New-PvsFailure $_
+    }
+}
+
+function Read-PvsDotnet {
+    # The runtimes of .NET are folders that have their version as a name:
+    # learn.microsoft.com/dotnet/core/install/how-to-detect-installed-versions. Their place stands in the 32 bit view of the
+    # registry: github.com/dotnet/designs, accepted/2020/install-locations.md. A program that brings its own .NET is not found.
+    try {
+        $roots = @{}
+        foreach ($arch in 'x64', 'x86', 'arm64') {
+            foreach ($view in 'SOFTWARE\Wow6432Node\dotnet', 'SOFTWARE\dotnet') {
+                $a = Read-PvsValue -Path "$view\Setup\InstalledVersions\$arch" -Name 'InstallLocation' -Form $PvsFolderForm
+                if ($a.state -eq 'ok') { $folder = Get-PvsFolder $a; if ($folder) { $roots[$folder.ToLowerInvariant()] = $folder } }
+                elseif ($a.state -ne 'missing') { return $a }
+            }
+        }
+        $usual = (Get-PvsPlace 'programs') + '\dotnet'
+        if (-not $roots.ContainsKey($usual.ToLowerInvariant())) { $roots[$usual.ToLowerInvariant()] = $usual }
+        $versions = @{}
+        $odd = 0
+        foreach ($folder in $roots.Values) {
+            foreach ($kind in 'Microsoft.NETCore.App', 'Microsoft.AspNetCore.App', 'Microsoft.WindowsDesktop.App') {
+                foreach ($name in @(Get-PvsFolderNames -Path "$folder\shared\$kind")) {
+                    if ($name -cmatch '^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,5}$') { $versions[$name] = $true } else { $odd++ }
+                }
+            }
+        }
+        if ($versions.Count -eq 0 -and $odd -eq 0) { return New-PvsAnswer 'missing' }
+        return New-PvsAnswer 'ok' ([ordered]@{ versions = @($versions.Keys | Sort-Object); unread = $odd })
+    }
+    catch { return New-PvsFailure $_ }
+}
+
+function Read-PvsVisualStudio {
+    # learn.microsoft.com/visualstudio/install/tools-for-managing-visual-studio-instances. The class is there when the
+    # detector of Visual Studio is. Not checked: the form of the version
+    try {
+        $versions = @(Get-CimInstance -ClassName MSFT_VSInstance -Namespace 'root/cimv2/vs' -Property Version -OperationTimeoutSec $PvsPatience -ErrorAction Stop | ForEach-Object { [string]$_.Version })
+        return New-PvsAnswer 'ok' @($versions | Where-Object { $_ -match $PvsProgramVersion } | Sort-Object -Unique)
+    }
+    catch {
+        if (Test-PvsNothingFound $_) { return New-PvsAnswer 'missing' }
+        return New-PvsFailure $_
+    }
+}
+
+function Read-PvsTelerik {
+    # Telerik.Web.UI.dll in the folder "bin" of every web application that the web server names. A patched file of an old
+    # version keeps its number and says "Telerik.Web.UI.Patch" in its description: www.telerik.com/products/aspnet-ajax/
+    # documentation/knowledge-base/asyncupload-unrestricted-file-upload. The settings of the web server hold passwords:
+    # only the folders are taken from them, and they stay in memory. An application is a number, in the order of that file.
+    try {
+        $config = (Get-PvsPlace 'system') + '\inetsrv\config\applicationHost.config'
+        try { $text = [string]::Join("`n", @(Get-PvsLines -Path $config)) } catch { return New-PvsFailure $_ -File }
+        $xml = New-Object System.Xml.XmlDocument
+        $xml.XmlResolver = $null
+        $xml.LoadXml($text)
+        $list = New-Object System.Collections.ArrayList
+        $n = 0
+        $unread = 0
+        foreach ($node in $xml.SelectNodes('//sites/site/application/virtualDirectory')) {
+            $n++
+            if (Test-PvsLate) { return New-PvsAnswer 'failed' $null 'TooLong' }
+            $path = [Environment]::ExpandEnvironmentVariables($node.GetAttribute('physicalPath'))
+            $folder = Get-PvsFolder (ConvertTo-PvsForm -Value $path -Form $PvsFolderForm)
+            if (-not $folder) { $unread++; continue }
+            $a = Read-PvsFile -Path "$folder\bin\Telerik.Web.UI.dll" -What 'version'
+            if ($a.state -eq 'missing') { continue }
+            $entry = [ordered]@{ application = $n }
+            if ($a.state -eq 'ok') { $entry['version'] = $a.value; $entry['patched'] = (Get-PvsFileDescription -Path "$folder\bin\Telerik.Web.UI.dll") -match 'Patch' }
+            else { $entry['why'] = $a['why'] }
+            [void]$list.Add($entry)
+        }
+        return New-PvsAnswer 'ok' ([ordered]@{ applications = $list.ToArray(); unread = $unread })
+    }
+    catch { return New-PvsFailure $_ }
+}
+
+function Read-PvsAppInstaller {
+    # The app "App Installer" of the account that runs this: learn.microsoft.com/powershell/module/appx/get-appxpackage
+    try {
+        $versions = @(Get-AppxPackage -Name 'Microsoft.DesktopAppInstaller' -ErrorAction Stop | ForEach-Object { [string]$_.Version } | Where-Object { $_ -match $PvsVersion } | Sort-Object -Unique)
+        if ($versions.Count -eq 0) { return New-PvsAnswer 'missing' }
+        return New-PvsAnswer 'ok' $versions
+    }
+    catch {
+        if ($_.Exception -is [System.Management.Automation.CommandNotFoundException]) { return New-PvsAnswer 'missing' }
+        return New-PvsFailure $_
+    }
+}
+
+function Read-PvsBackupAgent {
+    # beremote.exe, where its service says that it lies. Not checked: the name of the service
+    $a = Read-PvsValue -Path "$PvsServices\BackupExecAgentAccelerator" -Name 'ImagePath' -Form '^"?[A-Za-z]:\\[^"<>|*?]{1,200}\\beremote\.exe("| |$)'
+    if ($a.state -ne 'ok') { return $a }
+    $path = $a.value.TrimStart('"')
+    $folder = Get-PvsFolder (New-PvsAnswer 'ok' $path.Substring(0, $path.ToLowerInvariant().IndexOf('\beremote.exe')))
+    if (-not $folder) { return New-PvsAnswer 'failed' $null 'NotOnThisMachine' }
+    $a = Read-PvsFile -Path "$folder\beremote.exe" -What 'version'
+    if ($a.state -eq 'missing') { return New-PvsAnswer 'failed' $null 'NoFile' }
+    return $a
+}
+
+function Read-PvsFirstFile {
+    # The version of the first of some files, 'missing' when none of them is there
+    param([string[]]$Path)
+    $doubt = New-PvsAnswer 'missing'
+    foreach ($p in $Path) {
+        $a = Read-PvsFile -Path $p -What 'version'
+        if ($a.state -eq 'ok') { return $a }
+        if ($a.state -ne 'missing') { $doubt = $a }
+    }
+    return $doubt
+}
+
+function Read-PvsFlashFiles {
+    # A copy without an entry in the list of programs. Not checked: the names of the files
+    try {
+        foreach ($folder in (Get-PvsPlace 'system'), (Get-PvsPlace 'system32')) {
+            foreach ($name in @(Get-PvsFolderNames -Path "$folder\Macromed\Flash" -Files)) {
+                if ($name -match '^(Flash.{0,40}\.ocx|NPSWF.{0,40}\.dll|pepflashplayer.{0,40}\.dll)$') { return New-PvsAnswer 'ok' $true }
+            }
+        }
+        return New-PvsAnswer 'ok' $false
+    }
+    catch { return New-PvsFailure $_ }
+}
+
+function Read-PvsPrograms {
+    param([System.Collections.IDictionary]$Answers)
+    $script:PvsUntil = [datetime]::UtcNow.AddMinutes($PvsMinutes)
+    $Answers['programs.list_64'] = Read-PvsUninstall -Path $PvsUninstall
+    $Answers['programs.list_32'] = Read-PvsUninstall -Path $PvsUninstall32
+    $Answers['programs.list_users'] = Read-PvsUserPrograms
+    foreach ($id in $PvsProgramValues.Keys) { $v = $PvsProgramValues[$id]; $Answers[$id] = Read-PvsValue -Path $v[0] -Name $v[1] -Form $v[2] }
+    foreach ($id in $PvsProgramFiles.Keys) { $v = $PvsProgramFiles[$id]; $Answers[$id] = Read-PvsProgramFile -Path $v[0] -Name $v[1] -File $v[2] }
+    $Answers['programs.office_c2r_kinds'] = Read-PvsOfficeKinds
+    $Answers['programs.sql_server'] = Read-PvsSqlServer
+    Read-PvsSharePoint -Answers $Answers
+    $Answers['programs.defender'] = Read-PvsDefender
+    $Answers['programs.dotnet'] = Read-PvsDotnet
+    $Answers['programs.visual_studio'] = Read-PvsVisualStudio
+    $Answers['programs.telerik_ui'] = Read-PvsTelerik
+    $Answers['programs.app_installer'] = Read-PvsAppInstaller
+    $Answers['programs.backup_exec_agent'] = Read-PvsBackupAgent
+    $Answers['programs.flash_files'] = Read-PvsFlashFiles
+    # learn.microsoft.com and support.microsoft.com name the file of the old equation editor of Office
+    $Answers['programs.equation_editor'] = Read-PvsFirstFile @('shared', 'shared32' | ForEach-Object { (Get-PvsPlace $_) + '\Microsoft Shared\EQUATION\EQNEDT32.EXE' })
+    # CVE-2015-2291 names IQVW32.sys and IQVW64.sys. Not checked: the folder, and the names with an e
+    $drivers = (Get-PvsPlace 'system') + '\drivers'
+    $Answers['programs.driver_iqvw64'] = Read-PvsFirstFile @('iqvw64e.sys', 'iqvw64.sys', 'iqvw32e.sys', 'iqvw32.sys' | ForEach-Object { "$drivers\$_" })
+    # Dell names two folders. The second one is below the folder of each person and is not looked at:
+    # www.dell.com/support/kbdoc/en-us/000186019
+    $Answers['programs.driver_dbutil'] = Read-PvsFirstFile @(((Get-PvsPlace 'windows') + '\Temp\dbutil_2_3.sys'), "$drivers\dbutil_2_3.sys")
+}
+
 function Get-PvsAccount {
     $me = [System.Security.Principal.WindowsIdentity]::GetCurrent()
     if ($me.IsSystem) { return 'system' }
@@ -613,6 +1114,8 @@ function Get-PvsAnswers {
     $a['guard.facts_writable_by_others'] = Read-PvsGuard -Path "$data\Provaset\facts.json"
     $a['guard.ssh_config_writable_by_others'] = Read-PvsGuard -Path "$data\ssh\sshd_config"
     $a['guard.ssh_key_writable_by_others'] = Read-PvsGuard -Path "$data\ssh\provaset_authorized_keys"
+    & $Tell 'programs that are often attacked, and their versions'
+    Read-PvsPrograms -Answers $a
     # At the very end, because these two wake the update service of Windows. What they start cannot
     # change an answer above.
     & $Tell 'the list of updates. Windows can take some minutes for it'
@@ -691,7 +1194,7 @@ function Find-PvsSecret {
 
 function Test-PvsSystem {
     # Returns why this script cannot work here, in words for a person, or nothing.
-    if ($PSVersionTable.PSVersion.Major -lt 5) { return 'This Windows has an old PowerShell (' + $PSVersionTable.PSVersion + '). Version 5.1 is needed.' }
+    if ($PSVersionTable.PSVersion.Major -lt 4) { return 'This Windows has an old PowerShell (' + $PSVersionTable.PSVersion + '). Version 4 or 5.1 is needed. Windows Server 2012 R2 and newer have it.' }
     if ([string]$ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { return 'A rule on this machine limits what PowerShell scripts may do (language mode ' + $ExecutionContext.SessionState.LanguageMode + '). The script would give wrong answers. Use a test machine without that rule.' }
     if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) { return 'This is the 32 bit PowerShell on a 64 bit Windows. Close this window and start "Windows PowerShell" without "(x86)" in its name.' }
     return $null
@@ -711,6 +1214,7 @@ $PvsPlan = @(
     @('rights.', 'Whether this account may open some places. Only yes, no or a number, never what is in them'),
     @('ssh.', 'Whether the SSH server is there and set up as Provaset needs it. No line of its settings is copied'),
     @('task.', 'Whether the task of Provaset is there'),
+    @('programs.', 'Which programs of a short list are installed, and their version: Office, Exchange, SQL Server, 7-Zip and others that are often attacked. Every other program stays unnamed'),
     @('guard.', 'Whether an ordinary account could change the files of Provaset')
 )
 
@@ -738,8 +1242,8 @@ function Show-Plan {
     foreach ($line in $PvsPlan) { Write-Plain ('  - ' + $line[1]) }
     Write-Plain ''
     if ($OwnPc) {
-        Write-Plain 'This is your own PC. So the open ports, the times of the last start and the number of installed'
-        Write-Plain 'programs do not go into the file. It only says whether this account may read them.'
+        Write-Plain 'This is your own PC. So the open ports, the times of the last start and the programs do not go'
+        Write-Plain 'into the file. It only says whether this account may read them.'
         Write-Plain ''
     }
     Write-Plain 'It will NOT keep or show: names of people, computers or domains, serial numbers. Windows puts'
@@ -764,7 +1268,8 @@ function Read-Consent {
 function Hide-PvsPrivate {
     # Takes the value away and leaves that there was one. An answer that was refused, missing or failed stays.
     param([System.Collections.IDictionary]$Answers)
-    foreach ($id in $PvsPrivate) { if ($Answers[$id].state -eq 'ok') { $Answers[$id] = New-PvsAnswer 'failed' $null 'NotKept' } }
+    # The programs tell even more about a person.
+    foreach ($id in @($PvsPrivate) + @($Answers.Keys | Where-Object { $_ -like 'programs.*' })) { if ($Answers[$id].state -eq 'ok') { $Answers[$id] = New-PvsAnswer 'failed' $null 'NotKept' } }
 }
 
 function Hide-PvsAddress {
@@ -1040,7 +1545,7 @@ catch {
         $kind = 'unknown'
         try { $a = New-PvsFailure $_; $kind = $a.state + ' ' + $a['why'] } catch { $kind = 'unknown' }
         Write-Plain ('Reason: an error that nobody expected, ' + $kind + ', in line ' + $_.InvocationInfo.ScriptLineNumber)
-        Write-Plain 'This script has never run on a real Windows before, so a mistake in it is likely.'
+        Write-Plain 'This script has hardly run on a real Windows before, so a mistake in it is likely.'
     }
     Write-Plain 'Please report the line "Reason". It holds no name and no folder.'
     if ($target) { Write-Plain ('Only for you, do not report this line: the file would have been ' + $target) }

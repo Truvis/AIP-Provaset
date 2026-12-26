@@ -206,6 +206,9 @@ func (l *line) judge(h *Header, q Question) []Said {
 		if from == "" && below == "" {
 			return true
 		}
+		if !readable {
+			return false // nobody can say whether the patch is one for this version
+		}
 		order := func(v string) (int, bool) {
 			k, _ := s.Parse(v)
 			return scheme.Compare(here, k)

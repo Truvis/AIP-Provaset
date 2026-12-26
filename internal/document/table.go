@@ -167,6 +167,7 @@ var questions = table()
 func table() map[string]question {
 	t := map[string]question{
 		// Which Windows it is.
+		"os.version_text": {text(`[0-9]{1,2}\.[0-9]`)}, // the only one that Server 2012 R2 and older have
 		"os.major":        {number(99)},
 		"os.minor":        {number(99)},
 		"os.build":        {text(`[1-9][0-9]{3,4}`)},
@@ -223,6 +224,7 @@ func table() map[string]question {
 	for _, file := range []string{"program", "facts", "ssh_config", "ssh_key"} {
 		t["guard."+file+"_writable_by_others"] = question{boolean}
 	}
+	programQuestions(t)
 	for _, n := range model.WinRegNames() {
 		t["reg."+n] = question{setting}
 	}

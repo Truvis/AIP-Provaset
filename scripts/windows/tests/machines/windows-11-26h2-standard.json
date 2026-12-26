@@ -56,14 +56,10 @@
    "EnableCertPaddingCheck": "1"
   },
   "SOFTWARE\\Microsoft\\NET Framework Setup\\NDP\\v4\\Full": {
-   "Release": 528449
+   "Release": 533325
   },
-  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall": {
-   "(keys)": 14
-  },
-  "SOFTWARE\\Wow6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall": {
-   "(keys)": 9
-  },
+  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall": {},
+  "SOFTWARE\\Wow6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall": {},
   "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\Packages": {},
   "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\Packages\\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~amd64~~10.0.20348.1": {
    "CurrentState": 112
@@ -77,7 +73,49 @@
    "CurrentState": 112,
    "InstallTimeHigh": 31295360,
    "InstallTimeLow": 4283453440
-  }
+  },
+  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\O365ProPlusRetail - en-us": {
+   "UninstallString": "C:\\setup.exe /x /PASSWORD=PVS-MARKER-7431",
+   "InstallSource": "\\\\PVS-MARKER-7431\\share",
+   "RegOwner": "PVS-MARKER-7431",
+   "DisplayName": "Microsoft 365 Apps for enterprise - en-us",
+   "DisplayVersion": "16.0.19328.20190"
+  },
+  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Mozilla Firefox 140.0 (x64 en-US)": {
+   "UninstallString": "C:\\setup.exe /x /PASSWORD=PVS-MARKER-7431",
+   "InstallSource": "\\\\PVS-MARKER-7431\\share",
+   "RegOwner": "PVS-MARKER-7431",
+   "DisplayName": "Mozilla Firefox (x64 en-US)",
+   "DisplayVersion": "140.0"
+  },
+  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Google Chrome": {
+   "UninstallString": "C:\\setup.exe /x /PASSWORD=PVS-MARKER-7431",
+   "InstallSource": "\\\\PVS-MARKER-7431\\share",
+   "RegOwner": "PVS-MARKER-7431",
+   "DisplayName": "Google Chrome",
+   "DisplayVersion": "134.0.6998.36"
+  },
+  "SOFTWARE\\Wow6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Microsoft Edge": {
+   "UninstallString": "C:\\setup.exe /x /PASSWORD=PVS-MARKER-7431",
+   "InstallSource": "\\\\PVS-MARKER-7431\\share",
+   "RegOwner": "PVS-MARKER-7431",
+   "DisplayName": "Microsoft Edge",
+   "DisplayVersion": "134.0.3124.51"
+  },
+  "SOFTWARE\\Microsoft\\Office\\ClickToRun\\Inventory\\Office\\16.0": {
+   "OfficePackageVersion": "16.0.19328.20190",
+   "OfficeProductReleaseIds": "O365ProPlusRetail,VisioPro2021Volume"
+  },
+  "SOFTWARE\\Microsoft\\Office\\ClickToRun\\Configuration": {
+   "VersionToReport": "16.0.20000.10000",
+   "ProductReleaseIds": "PVS-MARKER-7431"
+  },
+  "SOFTWARE\\Microsoft\\Office\\16.0\\Word\\InstallRoot": {
+   "Path": "C:\\Program Files\\Microsoft Office\\root\\Office16\\"
+  },
+  "USERS\\S-1-5-21-1111111111-2222222222-3333333333-1001": {},
+  "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList\\S-1-5-21-1111111111-2222222222-3333333333-1001": {},
+  "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList\\S-1-5-21-1111111111-2222222222-3333333333-1002": {}
  },
  "refused_keys": [],
  "updates": [
@@ -173,5 +211,13 @@
   "ServiceVersion": "0",
   "BootMode": "0",
   "StartTime": "2026-12-13T03:00:00.5000000Z"
- }
+ },
+ "defender": {
+  "engine": "0.0.0.0",
+  "platform": "4.18.26110.5",
+  "on": false
+ },
+ "app_installer": [
+  "1.29.380.0"
+ ]
 }

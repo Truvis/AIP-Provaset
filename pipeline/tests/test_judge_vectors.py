@@ -13,9 +13,10 @@ from provaforge.microsoft import products
 
 FILE = Path(__file__).resolve().parents[2] / "internal" / "makers" / "testdata" / "judge.json"
 ENTRIES = json.loads(FILE.read_text(encoding="utf-8"))
+PROGRAMS = json.loads(FILE.with_name("judge-windows-programs.json").read_text(encoding="utf-8"))
 
 
-@pytest.mark.parametrize("entry", ENTRIES, ids=lambda e: e["head"]["distro"])
+@pytest.mark.parametrize("entry", [*ENTRIES, *PROGRAMS], ids=lambda e: e["head"]["distro"])
 def test_the_file_has_the_answers_of_the_reference(entry: dict) -> None:
     head, lines = entry["head"], entry["lines"]
     by_name = {line["package"]: line for line in lines}

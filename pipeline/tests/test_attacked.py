@@ -423,7 +423,7 @@ def test_windows_counts_and_what_has_no_way_in_does_not(world):
         {"package": "firefox", "name": "Firefox", "ranges": [{"introduced": "0", "fixed": "131.0", "ids": ["2099-0007"]}]}, ecosystem="program", scheme="early2", **MAKERS,
     )  # fmt: skip
     assert world.states() == {
-        "2099-0001": "found", "2099-0002": "unknown", "2099-0003": "open", "2099-0004": "no way in", "2099-0005": "no way in", "2099-0006": "no way in", "2099-0007": "open", "2099-0008": "found",
+        "2099-0001": "found", "2099-0002": "unknown", "2099-0003": "open", "2099-0004": "found", "2099-0005": "no way in", "2099-0006": "no way in", "2099-0007": "open", "2099-0008": "found",
         "2099-0009": "no way in", "2099-0010": "found",
     }  # fmt: skip
 
@@ -438,6 +438,20 @@ def test_a_program_counts_when_a_way_in_names_it(world, monkeypatch):
     assert world.states() == {"2099-0006": "found", "2099-0007": "no way in"}
 
 
+def test_a_program_of_two_systems_counts_where_somebody_looks_for_it(world):
+    """Two files can have one name for a program, and each of them speaks about one system only."""
+    newer(world)
+    for number, product in enumerate(("WinRAR", "TeamCity", "Google Chrome", "Google Chrome"), 1):
+        world.flaw(f"2099-000{number}", vendor="Maker", product=product)
+    line = lambda name, *ids: {"package": name, "name": name.replace("google-", "").title(), "ranges": [{"introduced": "0", "fixed": "8.5", "ids": list(ids)}]}  # noqa: E731
+    world.rows("programs", "all", line("google-chrome", "2099-0003"), line("winrar", "2099-0001"), ecosystem="program", scheme="dotted", **MAKERS)
+    world.rows("windows-programs", "all", line("google-chrome", "2099-0004"), line("teamcity", "2099-0002"), ecosystem="program", scheme="dotted", **MAKERS)
+    # Nobody looks for WinRAR on Linux, nor for TeamCity on Windows.
+    assert world.states() == {"2099-0001": "no way in", "2099-0002": "no way in", "2099-0003": "found", "2099-0004": "found"}
+    assert attacked.on("programs all", "google-chrome Google Chrome", "linux") and not attacked.on("programs all", "google-chrome Google Chrome", "windows")
+    assert attacked.on("maker-x all", "google-chrome", "windows") and attacked.on("maker-x all", "google-chrome", "linux") and not attacked.on("maker-x all", "winrar", "linux")
+
+
 def test_what_has_no_support_is_a_line_and_not_found(world, monkeypatch):
     for number in range(1, 5):
         world.flaw(f"2099-000{number}", vendor="Maker", product="Thing")
@@ -446,11 +460,11 @@ def test_what_has_no_support_is_a_line_and_not_found(world, monkeypatch):
         platforms=[{"distro": distro, "release": "1", "end_of_support": "2020-01-14", "url": "https://example.org/end", "attacked": [short]} for distro, short in (("windows-server", "2099-0001"), ("fortiproxy", "2099-0002"))],
         retired=[
             {"id": "example-router-1", "kind": "model", "name": "Example Router 1", "matches": ["ER-1"], "url": "https://example.org/end", "attacked": ["2099-0003"]},
-            {"id": "flash-player", "kind": "program", "name": "Flash Player", "matches": ["flash-player"], "url": "https://example.org/end", "attacked": ["2099-0004"]},
+            {"id": "example-player", "kind": "program", "name": "Example Player", "matches": ["example-player"], "url": "https://example.org/end", "attacked": ["2099-0004"]},
         ],
     )  # fmt: skip
     assert world.states() == {"2099-0001": "line", "2099-0002": "no way in", "2099-0003": "line", "2099-0004": "no way in"}
-    monkeypatch.setattr(attacked, "READABLE", attacked.READABLE - {("model", "*")} | {("program", "flash-player")})
+    monkeypatch.setattr(attacked, "READABLE", attacked.READABLE - {("model", "*")} | {("program", "example-player")})
     assert world.states() == {"2099-0001": "line", "2099-0002": "no way in", "2099-0003": "no way in", "2099-0004": "line"}
     monkeypatch.setattr(attacked, "READABLE", attacked.READABLE | {("model", "*")})
     result = world.count()

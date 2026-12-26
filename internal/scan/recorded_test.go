@@ -119,7 +119,7 @@ func TestRecordedWindowsMachines(t *testing.T) {
 		if tr.Counts.NotAffected != 0 {
 			t.Errorf("%s: %d CVEs are called not affected before test W5", name, tr.Counts.NotAffected)
 		}
-		if tr.RowData == nil || len(tr.RowData.NotChecked) == 0 || !strings.Contains(said, "only Windows itself was compared") || tr.Transport != model.TransportFacts {
+		if tr.RowData == nil || len(tr.RowData.NotChecked) == 0 || !strings.Contains(said, "Any other program was not looked at") || tr.Transport != model.TransportFacts {
 			t.Errorf("%s: the report does not say what was not checked: %+v", name, tr.RowData)
 		}
 	}
@@ -170,16 +170,20 @@ func TestSupportOfWindows(t *testing.T) {
 	s := newScanner(nil, Options{})
 	s.started = time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC)
 	s.data = dataWithPlatforms(
-		model.PlatformSupport{Distro: "windows-client", Release: "10-21h2", EndOfSupport: "2024-06-11", URL: "https://example.org/a"},
+		model.PlatformSupport{Distro: "windows-client", Release: "10-21h2", EndOfSupport: "2023-06-13", URL: "https://example.org/c"},
+		model.PlatformSupport{Distro: "windows-client", Release: "10-21h2-enterprise", EndOfSupport: "2024-06-11", URL: "https://example.org/a"},
 		model.PlatformSupport{Distro: "windows-client", Release: "10-21h2-ltsc", EndOfSupport: "2027-01-12", URL: "https://example.org/b"},
 	)
-	for edition, want := range map[string]int{"Enterprise": 1, "EnterpriseS": 0} {
+	// Home and Pro, companies and schools, and the edition for long-term servicing each have a day of their own. An
+	// edition that nobody knows gets the later one of the first two.
+	for edition, day := range map[string]string{"Professional": "2023-06-13", "Core": "2023-06-13", "Enterprise": "2024-06-11", "Education": "2024-06-11", "": "2024-06-11", "EnterpriseS": ""} {
+		want := min(len(day), 1)
 		tr := &model.TargetReport{}
-		s.support(tr, &model.Facts{OS: &model.OSFact{ID: "windows-client", VersionID: "10-21h2", PrettyName: "Windows 10, version 21H2", Edition: edition}})
+		s.support(tr, &model.Facts{OS: &model.OSFact{ID: "windows-client", Family: model.FamilyWindows, VersionID: "10-21h2", PrettyName: "Windows 10, version 21H2", Edition: edition}})
 		if len(tr.Findings) != want {
 			t.Errorf("%s: %+v", edition, tr.Findings)
 		}
-		if want == 1 && tr.Findings[0].Title != "Windows 10, version 21H2 has had no security fixes since 2024-06-11" {
+		if len(tr.Findings) == 1 && (tr.Findings[0].Title != "Windows 10, version 21H2 has had no security fixes since "+day || !strings.Contains(strings.Join(tr.Findings[0].Notes, " "), "or only for customers who pay for them")) {
 			t.Error(tr.Findings[0].Title)
 		}
 	}
@@ -199,7 +203,8 @@ func TestAnEarlierFindingOfWindowsStays(t *testing.T) {
 		}
 		o.OnResult = func(_ string, r Result) { got = append(got, became(r)+" "+r.Reason) }
 	})
-	if len(got) != 2 || !strings.Contains(got[0], "0001 ? it could not be compared: the build has the repairs of 1 CVEs") || !strings.Contains(got[1], "0002 ? it could not be compared: nobody looked for programs") {
+	// Exchange was looked for, and it is not there any more.
+	if len(got) != 2 || !strings.Contains(got[0], "0001 ? it could not be compared: the build has the repairs of 1 CVEs") || !strings.Contains(got[1], "0002 gone") {
 		t.Errorf("%q", got)
 	}
 }
