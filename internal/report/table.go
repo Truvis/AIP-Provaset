@@ -264,6 +264,9 @@ func (t *table) target(tr *model.TargetReport, widths []int) {
 		without := ""
 		if tr.DetectionsWithoutProbe > 0 {
 			without = fmt.Sprintf(", %d not run because they carry no probe", tr.DetectionsWithoutProbe)
+			if tr.Transport == model.TransportOutside {
+				without = fmt.Sprintf(", %d not run because they carry no harmless test for this service", tr.DetectionsWithoutProbe)
+			}
 		}
 		t.line("  detections: %d evaluated, %d failed%s", tr.DetectionsEvaluated, len(tr.DetectionsFailed), without)
 	}
@@ -293,6 +296,12 @@ func (t *table) target(tr *model.TargetReport, widths []int) {
 	if n := len(tr.DetectionsFailed); n > 0 {
 		t.line("  failed: %s could not be evaluated on this target", plural(n, "detection"))
 		t.skipped("    ", tr.DetectionsFailed)
+	}
+
+	for _, r := range tr.SafeTests {
+		if r.Outcome != model.SafeSeen { // what was seen is a finding below
+			t.line("  harmless test %s: %s. %s", clean(r.Detection, 64), clean(r.Outcome, 32), clean(r.Reason, tableTextMax))
+		}
 	}
 
 	listed := slices.DeleteFunc(sortedFindings(tr.Findings), func(f *model.Finding) bool { return f.Kind == model.FindingRows })
@@ -526,7 +535,9 @@ func (t *table) details(f *model.Finding) {
 	if f.Lowering != "" {
 		t.line("%slowering: %s", in, clean(f.Lowering, tableTextMax))
 	}
-	if f.Confidence != "" && f.Confidence != model.ConfidenceLocal {
+	if f.Basis == model.BasisHarmlessTest {
+		t.line("%sfound: %s", in, f.Basis.SeenBy())
+	} else if f.Confidence != "" && f.Confidence != model.ConfidenceLocal {
 		t.line("%sconfidence: %s", in, clean(string(f.Confidence), 32))
 	}
 	if len(f.MissingFacts) > 0 {

@@ -394,10 +394,13 @@ type TargetReport struct {
 	// DetectionsFailed lists detections whose evaluation returned an error
 	// on this target.
 	DetectionsFailed []SkippedDetection `json:"detections_failed"`
-	// DetectionsWithoutProbe is set for http targets only: the number of
+	// DetectionsWithoutProbe is set for http and outside: targets only: the number of
 	// loaded detections that carry no probe and so were not run there.
 	// Evaluated, failed and without probe add up to the detections loaded.
 	DetectionsWithoutProbe int `json:"detections_without_probe,omitempty"`
+	// SafeTests is set for outside: targets only: what each harmless test said,
+	// also when it saw nothing.
+	SafeTests []SafeTestResult `json:"safe_tests,omitempty"`
 }
 
 // Summary totals a report.

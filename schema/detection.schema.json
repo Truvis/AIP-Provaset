@@ -62,6 +62,7 @@
       "maxItems": 3,
       "items": {"$ref": "#/$defs/probe"}
     },
+    "safe_test": {"$ref": "#/$defs/safe_test"},
     "validation": {"$ref": "#/$defs/validation"},
     "provenance": {"$ref": "#/$defs/provenance"},
     "tests": {
@@ -142,7 +143,8 @@
     "basis": {
       "enum": [
         "version", "no_row_for_platform", "unconditional", "condition_met", "precondition_false",
-        "mitigation_applied", "exposure_unknown", "not_installed", "remote_banner", "platform_eol", "undetermined"
+        "mitigation_applied", "exposure_unknown", "not_installed", "remote_banner", "platform_eol", "undetermined",
+        "harmless_test"
       ]
     },
     "version": {
@@ -284,6 +286,90 @@
         "side_effect": {"description": "What the setting costs, in one or two short sentences.", "$ref": "#/$defs/short_text"},
         "origin": {"enum": ["quoted", "model"]},
         "evidence": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"$ref": "#/$defs/evidence"}}
+      }
+    },
+    "safe_test": {
+      "description": "A harmless test of the flaw from outside (docs/SAFE_TESTS.md). Questions come from the closed list of internal/safetest. The lint repeats every rule.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["service", "questions", "flawed", "cannot_tell"],
+      "properties": {
+        "service": {"enum": ["ssh", "tls", "web", "smtp", "openwire", "mongodb"]},
+        "questions": {"type": "array", "minItems": 1, "maxItems": 3, "items": {"$ref": "#/$defs/safe_question"}},
+        "flawed": {"$ref": "#/$defs/safe_condition"},
+        "repaired": {
+          "description": "What only a repaired service answers. It never takes a finding away.",
+          "allOf": [{"$ref": "#/$defs/safe_condition"}, {"required": ["decides"]}]
+        },
+        "cannot_tell": {"type": "array", "minItems": 1, "maxItems": 8, "items": {"type": "string", "minLength": 1, "maxLength": 300}}
+      }
+    },
+    "safe_question": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$"},
+        "kind": {"enum": ["tls-offer", "ssh-offer", "http-request", "greeting", "database-question"]},
+        "name": {"enum": ["smtp", "openwire", "mongodb-hello", "mongodb-version"]},
+        "http": {
+          "description": "One request without a body, a query or a header of the author.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "path"],
+          "properties": {
+            "method": {"enum": ["GET", "HEAD", "OPTIONS"]},
+            "path": {"type": "string", "pattern": "^/[A-Za-z0-9._/-]{0,100}$"},
+            "version_from": {"enum": ["page", "Server", "X-Powered-By", "X-Generator", "X-OWA-Version", "X-Jenkins"]},
+            "version": {"description": "RE2 with one group, which holds the version, behind the name of the program.", "type": "string", "minLength": 1, "maxLength": 200}
+          }
+        },
+        "tls": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["version", "ciphers"],
+          "properties": {
+            "version": {"enum": ["ssl3", "tls1.0", "tls1.1", "tls1.2"]},
+            "ciphers": {"enum": ["3des", "rc4", "export", "usual"]}
+          }
+        }
+      }
+    },
+    "safe_condition": {
+      "description": "True when all clauses of one alternative are.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["any", "evidence"],
+      "properties": {
+        "any": {
+          "type": "array", "minItems": 1, "maxItems": 6,
+          "items": {"type": "array", "minItems": 1, "maxItems": 6, "items": {"$ref": "#/$defs/safe_clause"}}
+        },
+        "decides": {"description": "Who says that this answer decides.", "enum": ["vendor", "repair"]},
+        "evidence": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"$ref": "#/$defs/evidence"}}
+      }
+    },
+    "safe_clause": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["question", "field", "op"],
+      "properties": {
+        "question": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$"},
+        "field": {"enum": ["software", "version", "kex", "host_keys", "ciphers", "macs", "accepted", "cipher", "status", "allow", "compression"]},
+        "op": {"enum": ["has", "has_not", "has_ending", "is", "in_range"]},
+        "values": {"type": "array", "minItems": 1, "maxItems": 32, "items": {"type": "string", "minLength": 1, "maxLength": 80}},
+        "ranges": {
+          "type": "array", "minItems": 1, "maxItems": 12,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["fixed"],
+            "properties": {
+              "introduced": {"$ref": "#/$defs/version"},
+              "fixed": {"$ref": "#/$defs/version"}
+            }
+          }
+        }
       }
     },
     "probe": {

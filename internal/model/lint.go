@@ -27,6 +27,7 @@ const (
 	IssueEvidenceMissing   = "evidence_missing"   // a condition has no evidence quote
 	IssueDuplicateID       = "duplicate_id"       // two rows, mitigations or probes share an id
 	IssueProbeUnsafe       = "probe_unsafe"       // a probe breaks the safe-check rules
+	IssueSafeTest          = "safe_test"          // a harmless test breaks the rules of internal/safetest
 	IssueRowBounds         = "row_bounds"         // a version bound does not parse, or the range is empty
 	IssueRowRelease        = "row_release"        // an Ubuntu or Alpine row without the exact release
 	IssueRowUnreachable    = "row_unreachable"    // warning: a row that can never decide

@@ -34,9 +34,11 @@ type Detection struct {
 	Exposure    *Condition   `json:"exposure,omitempty"`
 	Mitigations []Mitigation `json:"mitigations,omitzero"`
 	Probes      []Probe      `json:"probes,omitzero"`
-	Validation  Validation   `json:"validation"`
-	Provenance  Provenance   `json:"provenance"`
-	Tests       []Test       `json:"tests"`
+	// SafeTest is the harmless test of the flaw from outside. Nil when there is none.
+	SafeTest   *SafeTest  `json:"safe_test,omitempty"`
+	Validation Validation `json:"validation"`
+	Provenance Provenance `json:"provenance"`
+	Tests      []Test     `json:"tests"`
 }
 
 var cveID = regexp.MustCompile(`^CVE-[0-9]{4}-([0-9]{4}|[1-9][0-9]{4,11})$`)

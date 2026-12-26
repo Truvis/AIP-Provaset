@@ -160,7 +160,7 @@
         "title": {"type": "string", "minLength": 1, "maxLength": 200},
         "verdict": {"$ref": "detection.schema.json#/$defs/verdict"},
         "basis": {"$ref": "detection.schema.json#/$defs/basis"},
-        "confidence": {"enum": ["local", "remote_banner"]},
+        "confidence": {"enum": ["local", "remote_banner", "harmless_test"]},
         "severity": {"$ref": "detection.schema.json#/$defs/severity"},
         "priority": {"$ref": "detection.schema.json#/$defs/level"},
         "lowering": {"description": "Why the priority was lowered, or why lowering was not applied.", "type": "string", "maxLength": 500},
@@ -247,7 +247,7 @@
       "properties": {
         "target": {"description": "The target as given on the command line. Never contains a secret.", "type": "string", "minLength": 1, "maxLength": 2048},
         "id": {"type": "string", "maxLength": 256},
-        "transport": {"enum": ["local", "rootfs", "ssh", "docker", "http"]},
+        "transport": {"enum": ["local", "rootfs", "ssh", "docker", "http", "outside"]},
         "error": {"description": "Set when the target could not be scanned at all.", "type": "string", "maxLength": 2000},
         "facts_summary": {"$ref": "#/$defs/facts_summary"},
         "unknown": {"type": "array", "items": {"$ref": "facts.schema.json#/$defs/unknown_item"}},
@@ -262,8 +262,23 @@
           "items": {"$ref": "#/$defs/skipped"}
         },
         "detections_without_probe": {
-          "description": "http targets only: loaded detections that carry no probe and so were not run on this target.",
+          "description": "http and outside: targets only: loaded detections that carry no question for this target and so were not run.",
           "$ref": "#/$defs/count"
+        },
+        "safe_tests": {
+          "description": "outside: targets only: what each harmless test said. Only \"seen\" makes a finding, and nothing here takes one away.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["detection", "outcome", "reason", "answers"],
+            "properties": {
+              "detection": {"type": "string", "minLength": 1, "maxLength": 64},
+              "outcome": {"enum": ["seen", "not_seen", "service_repaired", "no_answer", "not_asked"]},
+              "reason": {"type": "string", "maxLength": 1000},
+              "answers": {"type": "array", "items": {"$ref": "#/$defs/fact_value"}}
+            }
+          }
         }
       }
     },

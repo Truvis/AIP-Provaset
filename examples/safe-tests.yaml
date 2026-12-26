@@ -1,0 +1,28 @@
+# Which devices may be asked the harmless questions of detections (docs/SAFE_TESTS.md).
+#
+#   provaset scan --rules safe-tests.yaml --target outside:10.2.0.7:22/ssh ...
+#
+# Without this file nothing is asked. A device is asked only when all of this holds:
+#   - a policy switches ask.safe_tests on for its network or for a tag
+#   - its level of care is normal. Built in is careful, so a policy has to say it
+#   - it is no controller and no medical device, and has none of the tags careful,
+#     industrial and medical
+# Of two answers the one at the narrower place counts (organisation, network, kind,
+# tag, device), and of two at one place the safer one.
+format: provaset-control/1
+
+networks:
+  - {name: servers, ranges: [10.2.0.0/16]}
+  - {name: plant, ranges: [10.60.0.0/20]}
+
+devices:
+  - {name: web-03, address: 10.2.0.7, kind: server, tags: ["env:test"]}
+  - {name: old-box, address: 10.2.0.9, kind: server, tags: [careful]}
+
+policies:
+  - name: Servers may be asked
+    applies_to: [{network: servers}]
+    settings: {care.level: normal, ask.safe_tests: on}
+  - name: Nothing in the plant
+    applies_to: [{network: plant}]
+    settings: {care.level: lists-only, ask.safe_tests: off}

@@ -71,7 +71,8 @@ func TestEnumsMatchSchemas(t *testing.T) {
 		{"basis", schema.Detection, "/$defs/basis/enum", strs(
 			model.BasisVersion, model.BasisNoRow, model.BasisUnconditional, model.BasisConditionMet,
 			model.BasisPreconditionFalse, model.BasisMitigationApplied, model.BasisExposureUnknown,
-			model.BasisNotInstalled, model.BasisRemoteBanner, model.BasisPlatformEOL, model.BasisUndetermined)},
+			model.BasisNotInstalled, model.BasisRemoteBanner, model.BasisPlatformEOL, model.BasisUndetermined,
+			model.BasisHarmlessTest)},
 		{"level", schema.Detection, "/$defs/level/enum", strs(model.Levels()...)},
 		{"tier", schema.Detection, "/$defs/tier/enum", strs(model.TierT1, model.TierT2, model.TierT3, model.TierDraft)},
 		{"released tier", schema.Detection, "/$defs/released_tier/enum", strs(model.TierT1, model.TierT2, model.TierT3)},
@@ -95,9 +96,10 @@ func TestEnumsMatchSchemas(t *testing.T) {
 		{"package manager", schema.Facts, "/$defs/pkg/properties/manager/enum", []string{
 			model.ManagerDpkg, model.ManagerRPM, model.ManagerAPK}},
 		{"report transport", schema.Report, "/$defs/target/properties/transport/enum", []string{
-			model.TransportLocal, model.TransportRootfs, model.TransportSSH, model.TransportDocker, model.TransportHTTP}},
+			model.TransportLocal, model.TransportRootfs, model.TransportSSH, model.TransportDocker, model.TransportHTTP, model.TransportOutside}},
 		{"confidence", schema.Report, "/$defs/finding/properties/confidence/enum", strs(
-			model.ConfidenceLocal, model.ConfidenceRemoteBanner)},
+			model.ConfidenceLocal, model.ConfidenceRemoteBanner, model.ConfidenceHarmlessTest)},
+		{"outcome of a harmless test", schema.Report, "/$defs/target/properties/safe_tests/items/properties/outcome/enum", model.SafeOutcomes()},
 		{"fact group", schema.Report, "/$defs/facts_summary/properties/facts/items/enum", model.FactNames()},
 		{"counts", schema.Report, "/$defs/counts/required", strs(model.Verdicts()...)},
 		{"finding kind", schema.Report, "/$defs/finding/properties/kind/enum", strs(

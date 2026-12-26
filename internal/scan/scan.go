@@ -32,6 +32,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"runtime/debug"
@@ -46,6 +47,7 @@ import (
 	"provaset/internal/model"
 	"provaset/internal/probe"
 	"provaset/internal/rows"
+	"provaset/internal/safetest"
 )
 
 // Defaults for Options.
@@ -74,6 +76,7 @@ func Validate(raw []byte) (*model.Detection, []model.Issue) {
 	det, issues := eval.Lint(raw)
 	if det != nil {
 		issues = append(issues, probe.Lint(det)...)
+		issues = append(issues, safetest.Lint(det)...)
 	}
 	return det, issues
 }
@@ -123,6 +126,12 @@ type Options struct {
 	// client whose transport has its own dial function and no proxy. Redirects
 	// go through it too. It cannot be combined with ProbeInsecureTLS.
 	HTTPClient *http.Client
+	// Rules decide which devices may be asked the harmless questions of
+	// "outside:" targets (internal/safetest). Nil asks nobody.
+	Rules *safetest.Rules
+	// DialOutside opens the connections of "outside:" targets. Nil dials
+	// directly.
+	DialOutside func(ctx context.Context, network, address string) (net.Conn, error)
 	// OnResult, when set, is called for every loaded detection of every
 	// target that could be scanned, in the order of the content set, and then
 	// for every finding of the version rows and of the platform table and for
@@ -364,9 +373,12 @@ func (s *scanner) target(ctx context.Context, target string) (tr model.TargetRep
 	tctx, cancel := context.WithTimeout(ctx, s.opts.TargetTimeout)
 	defer cancel()
 	var found answers
-	if tr.Transport == model.TransportHTTP {
+	switch tr.Transport {
+	case model.TransportHTTP:
 		s.web(tctx, &tr, &found)
-	} else {
+	case model.TransportOutside:
+		s.outside(tctx, &tr, &found)
+	default:
 		s.host(tctx, &tr, &found)
 	}
 	if tr.Error != "" && tctx.Err() != nil && ctx.Err() == nil {
@@ -401,7 +413,7 @@ func (l *lockedWriter) Write(p []byte) (int, error) {
 
 // CheckTarget checks the form of a target of any kind without touching it:
 // local:, rootfs:/path, ssh://user@host[:port], docker:<container>,
-// http://host[:port] and https://host[:port]. The error wraps ErrTarget and
+// http://host[:port], https://host[:port] and outside:host:port/service. The error wraps ErrTarget and
 // never repeats credentials that were typed into a target by mistake.
 func CheckTarget(target string) error {
 	if len(target) > maxTargetLen {
@@ -414,10 +426,12 @@ func CheckTarget(target string) error {
 	switch {
 	case isHTTP(target):
 		err = probe.CheckTarget(target)
+	case isOutside(target):
+		_, err = safetest.ParseTarget(target)
 	case collect.Understands(target):
 		err = collect.CheckTarget(target)
 	default:
-		err = fmt.Errorf("target %q: expected local:, rootfs:/path, ssh://user@host[:port], docker:<container>, http://host[:port] or https://host[:port]",
+		err = fmt.Errorf("target %q: expected local:, rootfs:/path, ssh://user@host[:port], docker:<container>, http://host[:port] or https://host[:port], or outside:host:port/service",
 			collect.RedactTarget(target))
 	}
 	if err != nil {
@@ -444,6 +458,8 @@ func transportOf(target string) string {
 	switch {
 	case isHTTP(target):
 		return model.TransportHTTP
+	case isOutside(target):
+		return model.TransportOutside
 	case strings.HasPrefix(target, "rootfs:"):
 		return model.TransportRootfs
 	case strings.HasPrefix(target, "ssh://"):

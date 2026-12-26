@@ -92,8 +92,23 @@ const (
 	BasisNotInstalled      Basis = "not_installed"       // not_applicable
 	BasisRemoteBanner      Basis = "remote_banner"       // potential: a probe matched
 	BasisPlatformEOL       Basis = "platform_eol"        // exposed: the release gets no security fixes any more
+	BasisHarmlessTest      Basis = "harmless_test"       // potential or exposed: a harmless test saw the answers of a flawed service
 	BasisUndetermined      Basis = "undetermined"        // version_unknown: the feed names the package and gives no answer
 )
+
+// SeenBy says for people how a finding was seen. The words stand beside each other
+// in reports, because they are worth different things.
+func (b Basis) SeenBy() string {
+	switch b {
+	case BasisHarmlessTest:
+		return "seen by a harmless test"
+	case BasisRemoteBanner:
+		return "by what the service announces"
+	case BasisConditionMet, BasisPreconditionFalse, BasisMitigationApplied, BasisExposureUnknown:
+		return "by setting"
+	}
+	return "by version"
+}
 
 // Confidence says what kind of observation a finding rests on.
 type Confidence string
@@ -101,6 +116,7 @@ type Confidence string
 const (
 	ConfidenceLocal        Confidence = "local"         // facts collected on the target
 	ConfidenceRemoteBanner Confidence = "remote_banner" // unauthenticated HTTP fingerprint
+	ConfidenceHarmlessTest Confidence = "harmless_test" // answers to the questions of internal/safetest
 )
 
 // Tier is the validation tier of a detection (SPEC section 3).
@@ -271,6 +287,8 @@ const (
 	TransportSSH    = "ssh"
 	TransportDocker = "docker"
 	TransportHTTP   = "http" // probe-only targets. Never appears in a facts document.
+	// TransportOutside is one service that is asked harmless questions. Never in a facts document.
+	TransportOutside = "outside"
 )
 
 // Signature algorithm of the prototype trust scheme.

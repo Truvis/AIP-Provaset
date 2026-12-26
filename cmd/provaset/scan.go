@@ -63,8 +63,14 @@ not be scanned. Otherwise a target that could not be scanned gives 2.
   --output <file>           write the report to a file instead of standard output
 
 ` + targetUsage + `  http://host[:port]        probes only, also https://
+  outside:host:port/service one service, harmless tests only. Services: ssh, tls, http,
+                            https, smtp, openwire, mongodb. Needs --rules
 
 ` + sshUsage + `
+harmless tests:
+  --rules <file>            which networks and tags may be asked (examples/safe-tests.yaml).
+                            Without it no harmless test is run
+` + `
 https targets:
   --probe-insecure-tls      do not verify certificates. For labs only, prints a warning
 `
@@ -155,6 +161,7 @@ func (a *app) scan(ctx context.Context, args []string) (int, error) {
 	all := fs.Bool("all", false, "")
 	output := fs.String("output", "", "")
 	fs.BoolVar(&opts.ProbeInsecureTLS, "probe-insecure-tls", false, "")
+	rulesFile := fs.String("rules", "", "")
 	sshFlags(fs, &opts.Open)
 	rest, err := fs.parse(args)
 	if err != nil {
@@ -188,6 +195,11 @@ func (a *app) scan(ctx context.Context, args []string) (int, error) {
 	if *output != "" {
 		if err := checkOutput(*output); err != nil {
 			return 0, fmt.Errorf("--output: %w", err)
+		}
+	}
+	if fs.given("rules") {
+		if opts.Rules, err = loadRules(*rulesFile); err != nil {
+			return 0, fmt.Errorf("--rules: %w", err)
 		}
 	}
 

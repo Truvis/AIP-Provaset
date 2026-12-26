@@ -1,0 +1,119 @@
+{
+  "note": "Written from internal/safetest/catalogue.go by its test. Do not change it here.",
+  "questions": [
+    {
+      "kind": "ssh-offer",
+      "services": [
+        "ssh"
+      ],
+      "sends": "The identification line of an SSH client, and a message that ends the connection.",
+      "harmless": "The server sends its lists to everybody before any key is exchanged. No key exchange begins and no account is named.",
+      "fields": {
+        "ciphers": "behaviour",
+        "host_keys": "behaviour",
+        "kex": "behaviour",
+        "macs": "behaviour",
+        "software": "announced"
+      }
+    },
+    {
+      "kind": "tls-offer",
+      "services": [
+        "tls",
+        "https"
+      ],
+      "sends": "The first message of a TLS client with one version and one group of ciphers, and a message that ends the connection.",
+      "harmless": "Every client begins like this. The connection ends after the first answer, before a key is made and before data.",
+      "fields": {
+        "accepted": "behaviour",
+        "cipher": "behaviour",
+        "version": "behaviour"
+      }
+    },
+    {
+      "kind": "http-request",
+      "services": [
+        "http",
+        "https"
+      ],
+      "sends": "One request GET, HEAD or OPTIONS for a plain path, without a body, a query, a cookie or a header of the author.",
+      "harmless": "These methods read. The path has no query and no words that start something. Redirects are not followed.",
+      "fields": {
+        "allow": "behaviour",
+        "status": "behaviour",
+        "version": "announced"
+      }
+    },
+    {
+      "kind": "greeting",
+      "name": "smtp",
+      "services": [
+        "smtp"
+      ],
+      "sends": "QUIT, after the server has greeted.",
+      "harmless": "The server speaks first. The session ends in the way of the protocol before a sender or a receiver is named.",
+      "fields": {
+        "software": "announced",
+        "version": "announced"
+      }
+    },
+    {
+      "kind": "greeting",
+      "name": "openwire",
+      "services": [
+        "openwire"
+      ],
+      "sends": "Nothing.",
+      "harmless": "The broker tells its name, version and format to everybody who connects. The connection is closed after it.",
+      "fields": {
+        "software": "announced",
+        "version": "announced"
+      }
+    },
+    {
+      "kind": "database-question",
+      "name": "mongodb-hello",
+      "services": [
+        "mongodb"
+      ],
+      "sends": "The command hello with the names of three ways to compress, as each driver does.",
+      "harmless": "Every driver sends it first, before a login. It reads no data of anybody and is not compressed itself.",
+      "fields": {
+        "compression": "behaviour"
+      }
+    },
+    {
+      "kind": "database-question",
+      "name": "mongodb-version",
+      "services": [
+        "mongodb"
+      ],
+      "sends": "The command buildInfo, as the shell of MongoDB does after it has connected.",
+      "harmless": "It answers with the version of the program. It reads no data of anybody. A server that wants a login for it says so, and nothing more is tried.",
+      "fields": {
+        "version": "announced"
+      }
+    }
+  ],
+  "tls": {
+    "ciphers": [
+      "3des",
+      "export",
+      "rc4",
+      "usual"
+    ],
+    "versions": [
+      "ssl3",
+      "tls1.0",
+      "tls1.1",
+      "tls1.2"
+    ]
+  },
+  "version_headers": [
+    "Server",
+    "X-Powered-By",
+    "X-Generator",
+    "X-OWA-Version",
+    "X-Jenkins"
+  ]
+}
