@@ -165,6 +165,9 @@ fixtures:
         CVE-2023-4911: {glibc: "0:2.28-189.6.el8_6"}      # and not 2.28-225.el8_8.6 of RHEL 8.8
       known_exploited: [CVE-2023-4911]
       not_affected: [CVE-2018-25032]                      # only the major release has a row
+      live:                                               # with neither ps nor find nobody can say what runs
+        incomplete: ["it is not known whether containers run here"]
+        not_checked: [running containers]
 
   # ---- the kernel on disk ----------------------------------------------------------
 

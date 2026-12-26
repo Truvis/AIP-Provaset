@@ -275,9 +275,12 @@ func (f *finder) parents() (map[int]int, error) {
 	if len(out) > 0 {
 		return out, nil
 	}
-	entries, err := f.c.t.ReadDir(f.ctx, "/proc")
-	if err != nil {
-		return nil, err
+	entries, dirErr := f.c.t.ReadDir(f.ctx, "/proc")
+	if errors.Is(err, ErrCommandNotFound) && errors.Is(dirErr, ErrCommandNotFound) {
+		return nil, errors.New("neither ps nor find is installed there") // a small image
+	}
+	if dirErr != nil {
+		return nil, dirErr
 	}
 	for _, e := range entries {
 		if e.IsDir && isDigits(e.Name) {

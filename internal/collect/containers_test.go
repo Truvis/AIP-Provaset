@@ -237,6 +237,17 @@ func TestGroupsThatCannotBeRead(t *testing.T) {
 	}
 }
 
+// TestNoCommandListsTheProcesses: the reason names both commands, because one of
+// them is enough.
+func TestNoCommandListsTheProcesses(t *testing.T) {
+	tr := fakeHost(t, withProcs(nil), nil)
+	tr.fail["/proc"] = ErrCommandNotFound
+	want := "it is not known whether containers run here: the processes cannot be listed: neither ps nor find is installed there"
+	if got := last(t, tr).Reason(); got != want {
+		t.Errorf("%q, want %q", got, want)
+	}
+}
+
 // TestContainersOfATargetThatDoesNotRun: nobody is told that containers may run in
 // an image.
 func TestContainersOfATargetThatDoesNotRun(t *testing.T) {
