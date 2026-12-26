@@ -320,16 +320,3 @@ func ContainersOf(tr *model.TargetReport) *model.Containers {
 	c.Unknown = Visible(c.Unknown, 400)
 	return &c
 }
-
-// ContainersText says of a number of machines that containers run there, or that
-// nobody knows, for the overview. "" when there is none.
-func ContainersText(running, unknown int) string {
-	var parts []string
-	if running > 0 {
-		parts = append(parts, "Containers run on "+Plural(running, "machine", "machines")+", and their software was not checked.")
-	}
-	if unknown > 0 {
-		parts = append(parts, "On "+Plural(unknown, "machine", "machines")+" it is not known whether containers run.")
-	}
-	return strings.Join(parts, " ")
-}

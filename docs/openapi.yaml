@@ -3738,6 +3738,30 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Quote'
+    ContainerEngine:
+      type: object
+      required:
+        - name
+        - count
+      properties:
+        name:
+          type: string
+        count:
+          type: integer
+    Containers:
+      type: object
+      required:
+        - count
+        - engines
+      properties:
+        count:
+          type: integer
+        engines:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContainerEngine'
+        unknown:
+          type: string
     ContentInfo:
       type: object
       required:
@@ -5753,6 +5777,10 @@ components:
           anyOf:
             - $ref: '#/components/schemas/VersionCheck'
             - type: "null"
+        containers:
+          anyOf:
+            - $ref: '#/components/schemas/Containers'
+            - type: "null"
         created_by:
           $ref: '#/components/schemas/Actor'
         created_at:
@@ -7119,6 +7147,10 @@ components:
             - type: "null"
         version_state:
           type: string
+        containers:
+          anyOf:
+            - $ref: '#/components/schemas/Containers'
+            - type: "null"
         started_at:
           type: string
           format: date-time

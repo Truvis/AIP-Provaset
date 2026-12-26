@@ -264,12 +264,6 @@ func TestContainersAreNoVersionData(t *testing.T) {
 			t.Errorf("%s: %+v", name, got)
 		}
 	}
-	for want, n := range map[string][2]int{"": {}, "Containers run on 1 machine, and their software was not checked.": {1, 0},
-		"Containers run on 3 machines, and their software was not checked. On 2 machines it is not known whether containers run.": {3, 2}} {
-		if got := ContainersText(n[0], n[1]); got != want {
-			t.Errorf("%q, want %q", got, want)
-		}
-	}
 }
 
 func TestInstalledFor(t *testing.T) {

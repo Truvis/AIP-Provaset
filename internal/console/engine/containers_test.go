@@ -26,7 +26,7 @@ func TestContainersOnAMachine(t *testing.T) {
 	also := func(c *model.Containers, f func(context.Context, *content.Set, scan.Options) answer) func(context.Context, *content.Set, scan.Options) answer {
 		return func(ctx context.Context, set *content.Set, o scan.Options) answer {
 			a := f(ctx, set, o)
-			a.containers = c
+			a.containers, a.rows = c, &model.RowData{Files: []string{"rows/debian-12.jsonl.gz"}} // compared in full
 			return a
 		}
 	}
@@ -56,7 +56,7 @@ func TestContainersOnAMachine(t *testing.T) {
 	} {
 		b.wait(time.Hour)
 		b.host(with, also(step.c, step.host))
-		b.host(without, step.host)
+		b.host(without, also(nil, step.host))
 		s := b.scan(with, without)
 		if got := b.read(with).Containers; !reflect.DeepEqual(got, step.want) {
 			t.Errorf("%s: %+v, want %+v", step.name, got, step.want)
