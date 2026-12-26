@@ -8,7 +8,8 @@
 #   record           "adds" (when it is missing): a version that neither the record nor this names is unknown
 #                    "stands": the record is right about the versions that it names, and this one adds branches
 #                    "is wrong": the maker has corrected his notice and not the record. This takes the place of everything else
-#   cves             in the place of cve: several flaws of one notice about which it says the same
+#   cves, systems    in the place of cve and system: several of one notice about which it says the same
+#   affected         empty when the notice names the system and no version that a machine shows: the answer is "unknown" then, and not silence
 #
 # The versions have the form of the scheme of the system: "18.5 MR5" of Sophos is 18.5.5. 7.23beta0 of RouterOS is the
 # point before the first build of 7.23.
@@ -310,6 +311,37 @@ flaws:
     good: [["6.0.18", ""], ["6.2.16", ""], ["6.4.15", ""], ["7.0.14", ""], ["7.2.7", ""], ["7.4.3", ""]]
     page: https://docs.fortinet.com/document/fortigate/6.0.18/fortios-release-notes/565064/resolved-issues
     words: "FortiOS 6.0.18 is no longer vulnerable to the following CVE Reference: CVE-2024-21762. FG-IR-24-015: FortiOS 6.0, 6.0.0 through 6.0.17, Upgrade to 6.0.18 or above"
+    read_on: 2026-12-26
+
+  # --- Cisco. Flaws of a library or a server inside of a system. The notices name the systems and mostly a hot fix that leaves
+  # the version as it was. No record names them, and without these lines nothing would be said at all.
+  - systems: [ise, cisco-ucm, sdwan-manager, ftd]
+    cves: [CVE-2021-44228, CVE-2021-45046]
+    feed: cisco-csaf
+    affected: []
+    page: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-apache-log4j-qRuKNEbd
+    words: "Vulnerable Products: Cisco Firepower Threat Defense (FTD) managed by Firepower Device Manager (FDM), 6.2.3 hotfix. Cisco Identity Services Engine (ISE), 2.4 hotfix. Cisco SD-WAN vManage, 20.3.4.1. Cisco Unified Communications Manager, 11.5(1)SU7 patch"
+    read_on: 2026-12-26
+  - systems: [fmc, ftd]
+    cve: CVE-2021-40438
+    feed: cisco-csaf
+    affected: []
+    page: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-apache-httpd-2.4.49-VWL69sWQ
+    words: "Vulnerable Products: Cisco Firepower Management Center, 7.0.2 (May 2022). Cisco Firepower Threat Defense (FTD) managed by Cisco Firepower Management Center, 6.4.0.14 (May 2022)"
+    read_on: 2026-12-26
+  - systems: [ise, cisco-ucm]
+    cve: CVE-2018-11776
+    feed: cisco-csaf
+    affected: []
+    page: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-20180823-apache-struts
+    words: "Vulnerable Products: Cisco Identity Services Engine (ISE), Patch file available 31-Aug-2018. Cisco Unified Communications Manager, 1151es and 1201es (14-Sep-2018)"
+    read_on: 2026-12-26
+  - systems: [nxos, ftd]
+    cve: CVE-2023-44487
+    feed: cisco-csaf
+    affected: []
+    page: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-http2-reset-d8Kf32vZ
+    words: "Vulnerable Products: Cisco Firepower Threat Defense (FTD) (Streaming Telemetry DIAL-IN mode feature), 7.4.2. Nexus switches in NX-OS mode (NX-API feature), 10.2(7), and (gRPC Agent feature), 10.4(3)"
     read_on: 2026-12-26
 
   # --- SonicWall SMA 100. The notice is about six flaws, and its pattern of versions is one for all of them. This one is a

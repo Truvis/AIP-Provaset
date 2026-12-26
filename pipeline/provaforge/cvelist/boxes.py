@@ -175,8 +175,8 @@ def typed(path: Path = TYPED) -> list[dict[str, Any]]:
     """What was typed from the pages of the makers, checked."""
     entries = []
     for entry in read_yaml(path)["flaws"]:
-        several = entry.pop("cves", None)
-        entries += [{**entry, "cve": cve} for cve in several] if several else [entry]
+        cves, systems = entry.pop("cves", None) or [entry.get("cve")], entry.pop("systems", None) or [entry.get("system")]
+        entries += [{**entry, "system": system, "cve": cve} for system in systems for cve in cves]
     from .devices import BY_ID
 
     for entry in entries:

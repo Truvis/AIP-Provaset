@@ -37,7 +37,7 @@ target test://box1 (api, id box1)
 
   undetermined: 1 CVE, and nobody can say whether this target has the flaw
     ivanti-epmm 12.5.0.1: CVE-2099-0203
-      Ivanti ivanti-epmm 12.5.0.1: no source says anything about this version, and silence about an older or a forgotten branch does not mean that it is fine
+      Ivanti ivanti-epmm 12.5.0.1: the data of Provaset has no statement about this version. That does not mean that it is fine: makers often say nothing about an older or a forgotten branch
 
   The table shows one line per update. Use --all, or the JSON report, for every CVE.
   counts: exposed 3, potential 0, affected_exposure_unknown 0, affected_not_exposed 0, version_unknown 1, not_affected 0, not_applicable 1

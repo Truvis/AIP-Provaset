@@ -206,13 +206,15 @@ def test_titles_from_the_cve_list(work):
     archive.write_text("".join(json.dumps(r) + "\n" for r in (
         record("CVE-2099-0201", title="Example of a flaw in a device", descriptions=[{"lang": "en", "value": "Longer text."}], references=[{"url": "https://example.org/a"}]),
         record("CVE-2099-0202", descriptions=[{"lang": "en", "value": "Only a description."}]),
+        {**record("CVE-2099-0204", title="Scored by CVSS 4 only"), "containers": {"cna": {"title": "Scored by CVSS 4 only", "metrics": [{"cvssV4_0": {"baseScore": 9.3, "vectorString": "CVSS:4.0/AV:N", "baseSeverity": "CRITICAL"}}]}}},
         record("CVE-2099-0999", title="A flaw that no file names"),
         {"cveMetadata": {"cveId": "CVE-2099-0203", "state": "REJECTED"}, "containers": {"cna": {}}},
     )))
-    assert texts.write(archive, [work / "work"]) == {str(work / "work"): 2}
+    assert texts.write(archive, [work / "work"]) == {str(work / "work"): 3}
     found = texts.read(work / "work")
     assert found["2099-0201"] == {"id": "2099-0201", "title": "Example of a flaw in a device", "cvss_v3": 9.8, "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", "references": ["https://example.org/a"]}
     assert found["2099-0202"]["title"] == "Only a description."
+    assert texts.text(json.loads(archive.read_text().splitlines()[2])) == {"id": "2099-0204", "title": "Scored by CVSS 4 only", "severity": "critical"}
     assert texts.read(work) == {}
     (work / "work" / texts.FILE).write_bytes(gzip.compress(b'{"id":"2099-0201","title":"x","exploit":"y"}\n'))
     with pytest.raises(FeedError, match="another form"):

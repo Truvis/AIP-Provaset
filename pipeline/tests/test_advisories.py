@@ -17,6 +17,7 @@ import httpx
 import pytest
 
 from provaforge.advisories import cisco, cvrf, document, f5, fortinet, network, nvd, paloalto, sonicwall, spans
+from provaforge.advisories import __main__ as command
 from provaforge.advisories.publishers import PUBLISHERS
 from provaforge.advisories.shelf import Listed, Shelf, name_of, read_changes, read_feed
 from provaforge.advisories.spans import ALL, Span
@@ -637,3 +638,16 @@ def test_the_record_of_a_notice_with_a_number_of_its_own() -> None:
     """changes.csv names PAN-SA-2024-0015 and not CVE-2024-0012, and nobody asked for the record of that flaw."""
     asked = paloalto.wanted({"cve-2024-0012", "cve-2024-3400", "nothing", "cve-1/../x"}, {"cve-2024-3400"})
     assert [one.url for one in asked] == ["https://security.paloaltonetworks.com/json/CVE-2024-0012"]
+
+
+def test_an_attacked_flaw_that_only_a_notice_names(tmp_path: Path) -> None:
+    """Log4j in ISE: the notice of Cisco names it, no record does, and the count found the flaw in a package of Linux."""
+
+    class Notices:
+        def documents(self, publisher: str) -> list[tuple[str, bytes]]:
+            return [("https://example.org/one", f"{CVE} and CVE-2099-0002 and CVE-2099-0003".encode())] if publisher == "cisco" else []
+
+    (tmp_path / "ise-all.jsonl.gz").write_bytes(gzip.compress(b'{"package":"ise","undetermined":["2099-0002"]}'))
+    (tmp_path / "panos-all.jsonl.gz").write_bytes(gzip.compress(b'{"package":"panos","undetermined":["2099-0001"]}'))
+    found = command.silent(Notices(), {"2099-0001", "2099-0002"}, tmp_path)  # type: ignore[arg-type]
+    assert found == [{"maker": "cisco", "cve": CVE, "notices": ["https://example.org/one"]}]

@@ -296,7 +296,7 @@
           ],
           "missing_facts": [],
           "notes": [
-            "Ivanti ivanti-epmm 12.5.0.1: no source says anything about this version, and silence about an older or a forgotten branch does not mean that it is fine"
+            "Ivanti ivanti-epmm 12.5.0.1: the data of Provaset has no statement about this version. That does not mean that it is fine: makers often say nothing about an older or a forgotten branch"
           ],
           "references": [
             {

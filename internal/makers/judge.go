@@ -53,9 +53,9 @@ type Said struct {
 }
 
 const (
-	whyUndetermined = "the maker names it as affected, and no source names a version that can be used"
-	whySilent       = "no source says anything about this version, and silence about an older or a forgotten branch does not mean that it is fine"
-	whyListed       = "the maker lists affected versions only, and this one is not in the list. That does not mean that it is fine"
+	whyUndetermined = "a notice of the maker names it, and the data of Provaset has no version from it that can be compared. That does not mean that this version is fine"
+	whySilent       = "the data of Provaset has no statement about this version. That does not mean that it is fine: makers often say nothing about an older or a forgotten branch"
+	whyListed       = "the data of Provaset lists affected versions only, and this one is not in the list. That does not mean that it is fine"
 	whyUnread       = "the version cannot be read"
 	whyStep         = "the update is there, and by the words of the maker it alone does not end the flaw: a setting or a second update is needed, and Provaset does not look at that yet"
 	whySince        = "the maker names no repaired version for this branch. A version that came out later than the repair has it, and this one is older"

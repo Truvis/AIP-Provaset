@@ -8,7 +8,8 @@ texts.jsonl.gz into each directory, one line for each flaw that its files name, 
 "provaforge bundle --prepared" puts the texts behind those of the distributions.
 
 The score is the one of the organisation that wrote the record. Where it gave none, the
-one that CISA added counts.
+one that CISA added counts. A record that is scored by CVSS 4 only has no score here, because
+the rest of Provaset counts by CVSS 3, and has the word for its severity all the same.
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ from .record import Read, contents
 FILE = "texts.jsonl.gz"
 LICENCE = "CVE records: CVE Terms of Use"
 MAX_BYTES = 200_000_000
+SEVERITIES = ("low", "medium", "high", "critical")
 _FIELDS = {"id", "title", "severity", "cvss_v3", "vector", "references"}
 _CVE = re.compile(rb'"([0-9]{4}-[0-9]{4,12})"')
 
@@ -49,6 +51,8 @@ def text(document: dict[str, Any]) -> dict[str, Any] | None:
     line: dict[str, Any] = {"id": cve, "title": record.title or record.description}
     if record.cvss and record.cvss["version"].startswith("3"):
         line.update(cvss_v3=record.cvss["score"], vector=record.cvss["vector"])
+    elif record.cvss and record.cvss["severity"] in SEVERITIES:
+        line["severity"] = record.cvss["severity"]
     if record.references:
         line["references"] = record.references
     return line
@@ -93,7 +97,7 @@ def read(directory: Path) -> dict[str, dict[str, Any]]:
             raise ValueError("it is too large")
         for line in raw.splitlines():
             one = parse_json(line)
-            if set(one) - _FIELDS or short_id("CVE-" + one["id"]) is None or not isinstance(one["title"], str):
+            if set(one) - _FIELDS or short_id("CVE-" + one["id"]) is None or not isinstance(one["title"], str) or one.get("severity", "low") not in SEVERITIES:
                 raise ValueError(f"a line has another form: {line[:80]!r}")
             if "cvss_v3" in one:
                 one["cvss_v3"] = float(one["cvss_v3"])
