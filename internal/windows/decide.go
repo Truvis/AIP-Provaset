@@ -60,10 +60,9 @@ type Result struct {
 	RestartDue bool
 }
 
-// Reasons of an open answer.
 const (
-	whyHotpatch = "hotpatch or preview: the build is between two monthly updates. A hotpatch has a lower number than the monthly update with the same repairs, and some repairs come only with the monthly update"
-	whyNoBuild  = "the CVE record names this release and no build that can be used"
+	waits      = "an update waits for a restart: until then the machine runs the old files"
+	whyNoBuild = "the CVE record names this release and no build that can be used"
 )
 
 // needsStep lists flaws that the update alone does not end. A setting has to be
@@ -83,27 +82,36 @@ const (
 )
 
 // decide compares a machine with one bound (docs/PLATFORMS.md section 2.5).
-func (f *File) decide(host, bound int, hot bool) answer {
-	at, monthly := slices.BinarySearchFunc(f.months, host, func(m monthly, n int) int { return m.update - n })
-	if !hot || monthly {
-		if host >= bound {
-			return repaired
-		}
-		return affected
-	}
-	// The machine has a build that is no monthly one. f.months[at] is the first
-	// monthly update above it, and the last baseline below it counts in full.
-	if bound <= f.baseline(at) {
+func (f *File) decide(m machine, bound int) answer {
+	at, monthly := f.from(m.host)
+	between := m.hot && !monthly // at is then the first monthly update above it
+	switch {
+	case bound > m.host && !between, bound > m.host && at < len(f.months) && bound > f.months[at].update:
+		return affected // with a hotpatch: a whole month is missing
+	case bound > m.host, bound > m.sure:
+		return unknown
+	case !between, bound <= m.started, bound <= f.update(f.baseline(at)):
 		return repaired
-	}
-	if at < len(f.months) && bound > f.months[at].update {
-		return affected // a whole month is missing
 	}
 	return unknown
 }
 
-// baseline returns the update of the last quarter month before f.months[at],
-// -1 when there is none. Of several updates in that month the first one counts:
+// from returns the place of the first monthly update that is not below n, and
+// whether it is n.
+func (f *File) from(n int) (int, bool) {
+	return slices.BinarySearchFunc(f.months, n, func(m monthly, n int) int { return m.update - n })
+}
+
+// update returns the number of the monthly update at a place, -1 for the place -1.
+func (f *File) update(i int) int {
+	if i < 0 {
+		return -1
+	}
+	return f.months[i].update
+}
+
+// baseline returns the place of the last quarter month before f.months[at], -1
+// when there is none. Of several updates in that month the first one counts:
 // nobody knows which of them the machine has.
 func (f *File) baseline(at int) int {
 	for i := at - 1; i >= 0; i-- {
@@ -113,7 +121,7 @@ func (f *File) baseline(at int) int {
 		for i > 0 && f.months[i-1].month == f.months[i].month {
 			i--
 		}
-		return f.months[i].update
+		return i
 	}
 	return -1
 }
@@ -147,7 +155,7 @@ func Decide(f *File, facts *model.Facts, rules Rules) *Result {
 	}
 	r.RestartDue = due
 	if due {
-		r.Incomplete = append(r.Incomplete, "an update waits for a restart: until then the machine runs the old files")
+		r.Incomplete = append(r.Incomplete, waits)
 	}
 	if f == nil {
 		return stop("there is no row data for %s: its flaws were not checked", os.PrettyName)
@@ -169,6 +177,12 @@ func Decide(f *File, facts *model.Facts, rules Rules) *Result {
 		return stop("the row data of %s says nothing about this kind of installation (%s)", os.PrettyName, kind)
 	}
 
+	m := f.weigh(host.Update, facts)
+	r.Incomplete = append(r.Incomplete, m.notes...)
+	if m.notStarted && !due {
+		due, r.RestartDue = true, true
+		r.Incomplete = append(r.Incomplete, waits)
+	}
 	hold := ""
 	switch {
 	case due:
@@ -178,11 +192,10 @@ func Decide(f *File, facts *model.Facts, rules Rules) *Result {
 	case !rules.proven(os):
 		hold = "it is not proven yet when " + os.PrettyName + " changes its build number, before or after the restart"
 	}
-	hot := mayHotpatch(os)
 	for update, ids := range s.fixed {
 		bound := Build{Line: f.line, Update: update}
 		for _, id := range ids {
-			a := f.decide(host.Update, update, hot)
+			a := f.decide(m, update)
 			step := needsStep[id.String()]
 			switch {
 			case a == affected:
@@ -190,7 +203,7 @@ func Decide(f *File, facts *model.Facts, rules Rules) *Result {
 			case step != "":
 				r.Unknown = append(r.Unknown, Open{id, bound.String(), step})
 			case a == unknown:
-				r.Unknown = append(r.Unknown, Open{id, bound.String(), whyHotpatch})
+				r.Unknown = append(r.Unknown, Open{id, bound.String(), m.why(update)})
 			case hold != "":
 				r.Held++
 			default:
@@ -209,13 +222,13 @@ func Decide(f *File, facts *model.Facts, rules Rules) *Result {
 		r.Incomplete = append(r.Incomplete, fmt.Sprintf("by its build %s the machine has the repairs of %d CVEs. They are not called \"not affected\", because %s", host, r.Held, hold))
 	}
 	if n := len(f.months); n > 0 && host.Update > f.months[n-1].update {
-		r.Incomplete = append(r.Incomplete, fmt.Sprintf("the build %s is newer than the row data, which is from %s", host, f.FeedTime.UTC().Format(time.DateOnly)))
+		r.Incomplete = append(r.Incomplete, fmt.Sprintf("the build %s is newer than the last monthly update in the row data of %s: what it repairs beyond that is not known", host, f.FeedTime.UTC().Format(time.DateOnly)))
 	}
 	return r
 }
 
 func (f *File) month(update int) string {
-	if i, ok := slices.BinarySearchFunc(f.months, update, func(m monthly, n int) int { return m.update - n }); ok {
+	if i, ok := f.from(update); ok {
 		return f.months[i].month
 	}
 	return ""

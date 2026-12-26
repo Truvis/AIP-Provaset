@@ -133,6 +133,10 @@ func (r reader) updates() {
 	if r.get("update.last_boot", &u.LastBoot) != StateOK {
 		r.unknown("winupdate.last_boot", "update.last_boot")
 	}
+	r.build("started_build", "update.started_build", &u.StartedBuild)
+	r.build("kernel_file", "update.kernel_file", &u.KernelFile)
+	r.build("lcu_version", "update.lcu_version", &u.LCUVersion)
+	r.rollup(u)
 	// Three signs of Windows. One yes is enough. No needs both keys of the
 	// registry: an ordinary account may not be allowed to ask the update agent.
 	pending, required, agent := r.known("update.reboot_pending"), r.known("update.reboot_required"), r.known("update.agent_restart")
@@ -145,6 +149,47 @@ func (r reader) updates() {
 		r.unknown("winupdate.restart_due", "update.reboot_required")
 	default:
 		u.RestartDue = model.Bool(false)
+	}
+}
+
+// build reads one of the builds beside the one of the registry. Whether it fits
+// to the release is for internal/windows to say.
+func (r reader) build(name, id string, into *string) {
+	var text string
+	if r.get(id, &text) != StateOK {
+		r.unknown("winupdate."+name, id)
+		return
+	}
+	b, err := windows.ParseBuild(text)
+	if err != nil {
+		r.f.AddUnknown("winupdate."+name, "the answer is no build of Windows")
+		return
+	}
+	*into = b.String()
+}
+
+// rollup looks for the newest monthly update of this release in the store. An
+// update from the time before a new release has another build line. Microsoft
+// does not describe the numbers of the state, so they are not looked at: an
+// update that was not installed in full counts too, and that can only make the
+// newest one too new. internal/windows uses it as an upper end and never as a
+// proof.
+func (r reader) rollup(u *model.WinUpdateFact) {
+	var list []rollup
+	if r.get("update.rollups", &list) != StateOK {
+		r.unknown("winupdate.newest_rollup", "update.rollups")
+		return
+	}
+	newest := -1
+	for _, p := range list {
+		part := strings.Split(p.Version, ".") // 26100.10248.1.8: the last two are not the build
+		build := "10.0." + part[0] + "." + part[1]
+		if n, ok := windows.UpdateOf(r.f.OS, build); ok && n > newest {
+			newest, u.NewestRollup = n, build
+		}
+	}
+	if newest < 0 {
+		r.f.AddUnknown("winupdate.newest_rollup", "the store of Windows names no monthly update of this release")
 	}
 }
 

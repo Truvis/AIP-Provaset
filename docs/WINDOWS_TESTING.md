@@ -80,7 +80,7 @@ It changes no setting, installs nothing, sends nothing and writes one file. Wind
 | Line of the summary | Meaning |
 | --- | --- |
 | Windows build | Four numbers such as `10.0.20348.6016`. A `?` in it means that the most important question did not work: report that |
-| Started with | The build that was started last. A lower number than the line above is interesting, not wrong |
+| Started with | The kernel that was started last. A lower number than the line above is normal: not every update brings a new kernel. The third number can differ too, for example 26100 and 26300 |
 | Restart waiting | Whether Windows waits for a restart |
 | Refused or not shown | Normal, above all for an ordinary user |
 | Did not work | A few are likely in the first run. Leave them as they are |
@@ -129,16 +129,19 @@ VirtualBox makes this machine without Secure Boot, and part 1 leaves it so: neit
 | Line in the file | Before | Installed, not restarted | Restarted |
 | --- | --- | --- | --- |
 | `os.ubr`: the last part of the build | old number | **old or new? This is the question** | new number |
-| `update.started_build`: what was started last | old | old | new |
+| `update.started_build`: the kernel that was started last. Often a little lower than `os.ubr`, in every step | old | old | new |
 | `update.reboot_pending`, `update.reboot_required`, `update.agent_restart` | `false` | at least one should say `true` | `false` |
 | `update.kb`, `update.rollups` | without the monthly update | **with it.** If it is in neither, it was not installed yet: back to the snapshot `before`, step 6 | with it |
-| `update.kernel_file`: the number in a system file | old | old or new | new, or unchanged |
+| `update.kernel_file`: the number of the kernel on the disk | the same as `update.started_build` | old or new | the same as `update.started_build` |
 
 | Result | What follows for Windows Server 2022 |
 | --- | --- |
 | Old number, and a restart sign says `true` | The best case. Provaset may say "not affected" |
 | New number, and a restart sign says `true` | Provaset may say it when no restart is waiting |
-| New number, and every sign says `false` | The number cannot be trusted alone. Provaset has to compare it with the build that was started |
+| New number, and every sign says `false` | The number of the registry and the signs prove nothing. What is left is the started kernel: the kernel file is newer, or the started kernel is not newer than the monthly update before. An update outside of the cycle without a new kernel shows neither. So Provaset may say "not affected" only for what the started kernel proves |
+| The started kernel is new before the restart | The log does not tell what runs. Then it proves nothing either, and the rule for builds between two monthly updates has to go back to the older one |
+
+**A started kernel with a lower number than the build is no result.** The first real machine was like that: every update installed, restarted, no restart waiting, and a kernel three numbers older, because the last update had left the kernel alone. Compare the three steps with each other, and the started kernel with the kernel file and with the monthly update before.
 
 One clean update is thin proof. People report machines where the number stayed too high after an update that failed ([forum](https://learn.microsoft.com/en-us/answers/a/12734895)). That is why the file holds more than one witness. What the files show counts for the release that they come from: `Proven` in `internal/windows/decide.go` lists releases. Windows Server 2025 and Windows 11 stay closed until the same round was done on them, about half a day each.
 
@@ -235,6 +238,6 @@ One "bad" is enough: then a stolen key could do more than read, this way is give
 
 - Nothing here ran on Windows. The names of buttons can differ, and all times are estimates.
 - That `runas` gives the same rights as signing in at the screen, and that `provaset` may write into `C:\ProvasetTest`, is expected.
-- Microsoft does not describe the values behind `update.started_build`, `update.lcu_version`, `update.rollups`, `update.packages_pending` and `update.reboot_in_progress`. In a [published example](https://detection-wiki-dev.pages.dev/microsoft-windows-kernel-general/) from a Server 2022 the first one is the build of the installation medium, as it should be. They are witnesses for W5, and no verdict follows from them.
+- Microsoft does not describe the values behind `update.started_build`, `update.lcu_version`, `update.rollups`, `update.packages_pending` and `update.reboot_in_progress`, and one real machine is all that we have seen. In a [published example](https://detection-wiki-dev.pages.dev/microsoft-windows-kernel-general/) from a Server 2022 the first one is the build of the installation medium, as it should be. They are witnesses for W5. `update.started_build` and `update.kernel_file` also decide which repairs are open on a build between two monthly ones (`docs/PLATFORMS.md` section 2.5). No "not affected" follows from any of them.
 - What an ordinary user is refused, and whether the one program holds (W3), are guesses.
 - Updates without a restart (hotpatch, test W7 in `docs/research/platforms/windows.md`) need an Azure account.

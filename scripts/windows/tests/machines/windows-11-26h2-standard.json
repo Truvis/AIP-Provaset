@@ -1,0 +1,177 @@
+{
+ "about": "Windows 11 26H2 with every update, asked by an ordinary account. The last update came outside of the cycle and left the kernel alone. The shape is that of a real machine, the numbers are invented.",
+ "account": "standard",
+ "registry": {
+  "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion": {
+   "CurrentMajorVersionNumber": 10,
+   "CurrentMinorVersionNumber": 0,
+   "CurrentBuildNumber": "26300",
+   "UBR": 7003,
+   "DisplayVersion": "26H2",
+   "InstallationType": "Client",
+   "EditionID": "Enterprise",
+   "ProductId": "00454-40000-00001-AAPVS-MARKER-7431",
+   "RegisteredOwner": "Erika Mustermann PVS-MARKER-7431",
+   "LCUVer": "10.0.26100.7003"
+  },
+  "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment": {
+   "PROCESSOR_ARCHITECTURE": "AMD64"
+  },
+  "SYSTEM\\CurrentControlSet\\Control\\Session Manager": {},
+  "SYSTEM\\CurrentControlSet\\Control\\Terminal Server": {
+   "fDenyTSConnections": 1
+  },
+  "SYSTEM\\CurrentControlSet\\Control\\Terminal Server\\WinStations\\RDP-Tcp": {
+   "UserAuthentication": 1
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\Tcpip6\\Parameters": {
+   "DisabledComponents": 4294967295
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\LanmanServer\\Parameters": {
+   "SMB1": 0
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\HTTP\\Parameters": {},
+  "SYSTEM\\CurrentControlSet\\Services\\HTTP": {
+   "Start": 3
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\LanmanServer": {
+   "Start": 2
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\Spooler": {
+   "Start": 2
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\sshd": {
+   "Start": 2
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\TermService": {
+   "Start": 3
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\WinRM": {
+   "Start": 2
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\NTDS": {
+   "(keys)": 1
+  },
+  "SOFTWARE\\Microsoft\\Cryptography\\Wintrust\\Config": {
+   "EnableCertPaddingCheck": "1"
+  },
+  "SOFTWARE\\Microsoft\\NET Framework Setup\\NDP\\v4\\Full": {
+   "Release": 528449
+  },
+  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall": {
+   "(keys)": 14
+  },
+  "SOFTWARE\\Wow6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall": {
+   "(keys)": 9
+  },
+  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\Packages": {},
+  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\Packages\\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~amd64~~10.0.20348.1": {
+   "CurrentState": 112
+  },
+  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\Packages\\Package_for_RollupFix~31bf3856ad364e35~amd64~~26100.7000.1.9": {
+   "CurrentState": 80,
+   "InstallTimeHigh": 31269276,
+   "InstallTimeLow": 2210402304
+  },
+  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\Packages\\Package_for_RollupFix~31bf3856ad364e35~amd64~~26100.7003.1.5": {
+   "CurrentState": 112,
+   "InstallTimeHigh": 31295360,
+   "InstallTimeLow": 4283453440
+  }
+ },
+ "refused_keys": [],
+ "updates": [
+  {
+   "HotFixID": "KB5075942",
+   "InstalledOn": "12/9/2026"
+  },
+  {
+   "HotFixID": "KB5074204",
+   "InstalledOn": "2026-12-09"
+  },
+  {
+   "HotFixID": "KB5012170",
+   "InstalledOn": null
+  },
+  {
+   "HotFixID": "File 1",
+   "InstalledOn": "x"
+  }
+ ],
+ "boot": "2026-12-13T03:00:00Z",
+ "files": {
+  "C:\\Windows\\system32\\ntoskrnl.exe": "10.0.26100.7000"
+ },
+ "dbx": "refused",
+ "services": {
+  "LanmanServer": "Running",
+  "Spooler": "Running",
+  "sshd": "Running",
+  "TermService": "Stopped",
+  "WinRM": "Running"
+ },
+ "tcp": [
+  [
+   "0.0.0.0",
+   135
+  ],
+  [
+   "::",
+   445
+  ],
+  [
+   "10.20.30.40",
+   139
+  ],
+  [
+   "127.0.0.1",
+   5985
+  ],
+  [
+   "fe80::1c2b:3a4d%7",
+   49667
+  ],
+  [
+   "0.0.0.0",
+   135
+  ],
+  [
+   "10.20.30.40",
+   22
+  ]
+ ],
+ "udp": [
+  [
+   "0.0.0.0",
+   5353
+  ],
+  [
+   "10.20.30.40",
+   137
+  ]
+ ],
+ "smb": true,
+ "acl": {},
+ "shell": [
+  "5.1.26100.2110",
+  "en-US",
+  "en-US"
+ ],
+ "sids": [
+  "S-1-1-0",
+  "S-1-5-32-545",
+  "S-1-5-4",
+  "S-1-5-11"
+ ],
+ "sids_unused": [],
+ "agent": false,
+ "started": {
+  "MajorVersion": "10",
+  "MinorVersion": "0",
+  "BuildVersion": "26100",
+  "QfeVersion": "7000",
+  "ServiceVersion": "0",
+  "BootMode": "0",
+  "StartTime": "2026-12-13T03:00:00.5000000Z"
+ }
+}

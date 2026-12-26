@@ -53,6 +53,25 @@ var releases = []release{
 	{model.WindowsClient, "11-26h2", "Windows 11, version 26H2", 26300, "26H2", hotpatchAny},
 }
 
+// servedWith names the build line in the system files of a release that is an
+// older one with a small package that switches it on. The files, the kernel and
+// the store keep the old line, and only the registry has the new one. The number
+// of the update is the same in both. Seen on a Windows 11 26H2
+// (docs/PLATFORMS.md section 2.5).
+var servedWith = map[int]int{19044: 19041, 19045: 19041, 22631: 22621, 26200: 26100, 26300: 26100}
+
+// UpdateOf returns the number of the update in a build that a file, the store or
+// the log of a machine names. ok is false when the build is of another release.
+func UpdateOf(os *model.OSFact, build string) (number int, ok bool) {
+	b, err := ParseBuild(build)
+	r, known := find(os)
+	if err != nil || !known {
+		return 0, false
+	}
+	older, shared := servedWith[r.build]
+	return b.Update, b.Line == [3]int{10, 0, r.build} || shared && b.Line == [3]int{10, 0, older}
+}
+
 // Identify fills the fields of os that name the release, from its build line,
 // installation and the display version that the machine reports ("" when it has
 // none). It returns the reason when the three do not name a release of the

@@ -1,5 +1,5 @@
 {
- "about": "Server 2025 with the hotpatch of February 2026 (build 32313, the monthly update has 32370).",
+ "about": "Server 2025 with the hotpatch of February 2026 (build 32313, the monthly update has 32370). It runs the kernel of the update of January. What the log, LCUVer and the store say after a hotpatch is an assumption: test W7 decides.",
  "account": "administrator",
  "registry": {
   "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion": {
@@ -99,7 +99,9 @@
   }
  ],
  "boot": "2026-01-14T03:00:00Z",
- "files": {},
+ "files": {
+  "C:\\Windows\\system32\\ntoskrnl.exe": "10.0.26100.32226"
+ },
  "services": {
   "LanmanServer": "Running",
   "Spooler": "Running",
@@ -166,7 +168,7 @@
   "MajorVersion": "10",
   "MinorVersion": "0",
   "BuildVersion": "26100",
-  "QfeVersion": "32313",
+  "QfeVersion": "32226",
   "ServiceVersion": "0",
   "BootMode": "0",
   "StartTime": "2026-01-14T03:00:00.5000000Z"

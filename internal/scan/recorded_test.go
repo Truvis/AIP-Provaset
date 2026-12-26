@@ -18,9 +18,9 @@ import (
 
 // Rows with invented ids and the builds of two months. No content set holds
 // rows about Windows, and these are made here.
-func inventedRows(t *testing.T, release, line, months, body string) *windows.File {
+func inventedRows(t *testing.T, distro, release, line, months, body string) *windows.File {
 	t.Helper()
-	f, err := windows.Parse([]byte(`{"kind":"rows","schema_version":"1.2","distro":"windows-server","release":"` + release + `","ecosystem":"windows","package_kind":"binary","feed":"cve-list","feed_time":"2026-12-25T00:00:00Z","url":"https://www.cve.org/CVERecord?id={id}","licence":"CVE Terms of Use","line":"` + line + `","months":` + months + "}\n" + body + "\n"))
+	f, err := windows.Parse([]byte(`{"kind":"rows","schema_version":"1.2","distro":"` + distro + `","release":"` + release + `","ecosystem":"windows","package_kind":"binary","feed":"cve-list","feed_time":"2026-12-25T00:00:00Z","url":"https://www.cve.org/CVERecord?id={id}","licence":"CVE Terms of Use","line":"` + line + `","months":` + months + "}\n" + body + "\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,10 +58,12 @@ func answersOf(tr model.TargetReport) string {
 func TestRecordedWindowsMachines(t *testing.T) {
 	rows := func(o *Options) {
 		o.WindowsRows = []*windows.File{
-			inventedRows(t, "2022", "10.0.20348", `{"10.0.20348.5870":"2026-11","10.0.20348.6016":"2026-12"}`,
+			inventedRows(t, "windows-server", "2022", "10.0.20348", `{"10.0.20348.5870":"2026-11","10.0.20348.6016":"2026-12"}`,
 				`{"package":"windows-x64","fixed":{"10.0.20348.5870":["2099-0001"],"10.0.20348.6016":["2099-0002"]},"undetermined":["2099-0003"]}`),
-			inventedRows(t, "2025", "10.0.26100", `{"10.0.26100.32230":"2026-01","10.0.26100.32370":"2026-02","10.0.26100.32522":"2026-03"}`,
+			inventedRows(t, "windows-server", "2025", "10.0.26100", `{"10.0.26100.32230":"2026-01","10.0.26100.32370":"2026-02","10.0.26100.32522":"2026-03"}`,
 				`{"package":"windows-core-x64","fixed":{"10.0.26100.32230":["2099-0001"],"10.0.26100.32370":["2099-0002"],"10.0.26100.32522":["2099-0004"]}}`),
+			inventedRows(t, "windows-client", "11-26h2", "10.0.26300", `{"10.0.26300.6500":"2026-10","10.0.26300.6750":"2026-11","10.0.26300.7000":"2026-12"}`,
+				`{"package":"windows-x64","fixed":{"10.0.26300.6500":["2099-0001"],"10.0.26300.6750":["2099-0002"],"10.0.26300.7000":["2099-0004"]},"undetermined":["2099-0003"]}`),
 		}
 	}
 	for name, want := range map[string]struct {
@@ -72,6 +74,8 @@ func TestRecordedWindowsMachines(t *testing.T) {
 		"server-2022-standard":      {"3 version_unknown", `They are not called "not affected"`, true},
 		"server-2022-restart-due":   {"2 exposed, 3 version_unknown", "an update waits for a restart", true},
 		"server-2025-hotpatch":      {"2 version_unknown, 4 exposed", "does not say how long Windows Server 2025 gets updates", true},
+		// Everything is installed, and the last update came outside of the cycle.
+		"windows-11-26h2-standard": {"3 version_unknown", "has the repairs of 3 CVEs", true},
 		// Windows 11 24H2 has the build line of Server 2025 and a lower number.
 		"windows-11-24h2-arm64": {"", "there is no row data for Windows 11, version 24H2", false},
 		"server-2019":           {"", "there is no row data for Windows Server 2019", false},

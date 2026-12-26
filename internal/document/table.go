@@ -78,7 +78,7 @@ type update struct {
 }
 
 // rollup is one monthly update in the servicing store of Windows. Microsoft does
-// not describe the numbers of the state. Only recorded, for test W5.
+// not describe the numbers of the state. They are only recorded, for test W5.
 type rollup struct {
 	Version string    `json:"version"`
 	State   *int64    `json:"state,omitempty"`
@@ -181,8 +181,10 @@ func table() map[string]question {
 		"update.reboot_required": {boolean},
 		"update.file_renames":    {boolean}, // weak sign: any program can set it. Only recorded
 		"update.last_boot":       {moment},
-		// The next eight are only recorded, for test W5. The build that was
-		// started comes from event 12 of the System log.
+		// The next eight are for test W5. Four of them are witnesses beside
+		// the number in the registry (docs/PLATFORMS.md section 2.5): the build
+		// that was started, from event 12 of the System log, the file of the
+		// kernel, LCUVer and the store. The rest is only recorded.
 		"update.agent_restart":      {boolean}, // of the Windows Update Agent. A yes counts
 		"update.packages_pending":   {boolean},
 		"update.reboot_in_progress": {boolean},

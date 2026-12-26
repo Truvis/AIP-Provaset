@@ -119,7 +119,7 @@ New in every document: a list `not_applicable`. A FortiGate has no package list,
 | Fact | Holds | Notes |
 | --- | --- | --- |
 | `os` for Windows, more fields | `build` (`10.0.20348.6016`), `installation` (`Server`, `Server Core`, `Client`), `edition` | From `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion`. Never `ProductId`, `DigitalProductId`, `RegisteredOwner` |
-| `winupdate` | `kb` (list), `restart_due`, `last_boot` | `InstalledBy` is dropped. Restart: W 4.4 |
+| `winupdate` | `kb` (list), `restart_due`, `last_boot`, and four builds beside the one of the registry: `started_build`, `kernel_file`, `lcu_version`, `newest_rollup` | `InstalledBy` is dropped. Restart: W 4.4. What the builds decide: 2.5 |
 | `device` | `vendor`, `model`, `train`, `hotfixes`, `role`, `serial_set` | The serial number is an identifier of the asset, not a fact in a report |
 | `parts` | List: `eco`, `name`, `version`, `instance`, `path`, `package`, `running` | Everything that can be there several times: SQL Server instances, .NET runtimes, browsers, npm and Maven libraries. `pkg` stays for package managers [D] |
 
@@ -186,22 +186,74 @@ The rule of SPEC 5.2 stays: "affected" needs less, "not affected" needs evidence
 | New rpm families | Vendor text and mark, measured in O A: `AlmaLinux` with `el9_9`, `SUSE LLC` and `openSUSE`, `Oracle America`, `Amazon Linux` with `amzn2023` | As today: foreign or open |
 | Proxmox | Packages of Debian with Debian's version | Packages of Proxmox (`+pve`, own vendor): `version_unknown` until a row speaks about them. The kernel `proxmox-kernel-*` is named as a kernel of another vendor. Today such a host looks like a container (LIMITS 7.5), stage 0 repairs that |
 | OPNsense, pfSense, TrueNAS | Rows of the maker's own version | Rows of FreeBSD and Debian are **not** used for the base: these makers patch on their own [D] |
-| Windows | The build is one of the monthly builds in `months` | A build between two of them: preview, out-of-band or hotpatch. See below |
+| Windows | The build is one of the monthly builds in `months` | A build between two of them: preview, out-of-band or hotpatch. The started kernel decides. See below |
 | Devices | Version and build that the maker published | Special builds and FIPS lines: `version_unknown` |
 
-**Windows between two monthly builds** [D, replaces rule 4.3 in W]. Let `m` be the first monthly build that is not below the host.
+**Windows between two monthly builds** [D, replaces rule 4.3 in W]. Two kinds of machines have such a build. One with a **hotpatch** lacks some repairs of its month: 63 of 690 for Server 2025 in November came only with the full update [M, W 4.3]. One with an **update outside of the cycle** or a preview has everything: "OOB updates are always cumulative", and previews are "optional, cumulative" [V https://learn.microsoft.com/en-us/windows/deployment/update/release-cycle]. The number in the registry does not tell them apart. **The kernel that was started does.**
 
-| Release | Bound of the CVE | Answer |
+| Fact | Source |
+| --- | --- |
+| A hotpatch never replaces the kernel file, also not at a restart: "we always load the base binary and apply the "current" hotpatch to it" | An author of Microsoft's post, [V https://techcommunity.microsoft.com/blog/windowsosplatform/hotpatching-on-windows/2959541, comment of 2021-11-28]. It corrects a comment there that says otherwise |
+| The packages agree: in the file lists of five hotpatches there is no `ntoskrnl.exe`. Three bring a kernel, as `ntkrnlmp_hotpatch.exe` | [M] |
+| The registry keeps the number of the hotpatch "even after a restart" | [V https://techcommunity.microsoft.com/blog/windows-itpro-blog/hotpatch-for-client-frequently-asked-questions/4413582] |
+| The kernel of a full update never has a higher number than the update: 0 of 205 file lists of seven build lines (November 2024 to December 2026: 115 monthly updates, 62 outside of the cycle, 28 previews). It often has a lower one, by 1 to 26: in 31 of the 115 monthly ones and 45 of the 90 others | [M] |
+| Every monthly update brings a kernel that is newer than the monthly update before it: 112 of the 112 whose month before is in our rows | [M] |
+| 24H2, 25H2 and 26H2 "share a common core operating system with an identical set of system files". So the registry says 26300, and the kernel, the store, `LCUVer` and the log say 26100. The number of the update is the same. Likewise 19041 for Windows 10 21H2 and 22H2, and 22621 for 23H2 [M, file lists]. Server 2025 has the line 26100 too, and numbers of its own | [V https://support.microsoft.com/help/5121794], and the first real machine |
+| A checkpoint is "just another monthly cumulative update that informs how subsequent updates are built". Nothing changes for this rule | [V https://learn.microsoft.com/en-us/windows/deployment/update/catalog-checkpoint-cumulative-updates] |
+
+**So a started kernel with the number n proves that a full update with the number n or a higher one was started. Everything up to the last monthly build at or below n is there in full.** That is a lower end, never an upper one. Let `m` be the first monthly build that is not below the registry:
+
+| Release | Build that repairs the CVE | Answer |
 | --- | --- | --- |
-| Without hotpatch (Server 2016, 2019, Windows 10, 11 before 24H2) | any | the number decides |
-| With hotpatch (Server 2022 Azure Edition, Server 2025, Windows 11 24H2 and later) | a monthly build after `m` | `exposed`: a whole month is missing |
-| same | `m` itself | `version_unknown`, "hotpatch or preview" |
-| same | after the last quarter build (January, April, July, October) and before `m` | `version_unknown`. Some fixes of a month come only with the cumulative update: 63 of 690 for Server 2025 in November [M, W 4.3], and the number of the next hotpatch hides that |
-| same | the last quarter build or older | not affected, with the restart rule |
+| Cannot have a hotpatch (Server 2016, 2019, 2022 outside of Azure, Windows 10, 11 before 24H2), or the registry has a monthly build, or the registry has the same number as the started kernel | any | the number of the registry decides |
+| All others (Server 2022 Azure Edition, Server 2025, Windows 11 24H2 and later) | after `m` | `exposed`: a whole month is missing |
+| same | `m`, or anything else above the registry | `version_unknown`: the hotpatch of that month has a lower number |
+| same | at or below the last monthly build that was started in full | repaired, with the restart rule |
+| same | at or below the last quarter build (January, April, July, October) | repaired, with the restart rule. A machine must be "on the latest baseline release version" to get hotpatches [V https://learn.microsoft.com/en-us/windows/deployment/windows-autopatch/manage/windows-autopatch-hotpatch-updates] |
+| same | between these and the registry | `version_unknown` |
 
-This needs no data from Microsoft but the CVE List: the month of a build is the month in which most of its CVEs were published. Checked on 2026-12-25 against the calendars of Server 2025, Server 2022 and Windows 11 24H2 [V https://learn.microsoft.com/en-us/windows/release-health/windows-server-release-info]: in all 16 hotpatch months of 2026 the hotpatch build lies between the monthly build before it and that of its own month [M]. In 2026 June and September were restart months too. The rule does not know that and says "unknown" more often than needed, never "fixed" wrongly.
+On a hotpatched machine the started kernel stays at the last baseline, so everything after it stays open as before. Unplanned baselines, as in June and September 2026, now count, because the kernel shows them. The months come from the CVE List alone: the month of a build is the one in which most of its CVEs were published. In all 16 hotpatch months of 2026 the hotpatch build lies between the monthly build before it and that of its own month [M, V https://learn.microsoft.com/en-us/windows/release-health/windows-server-release-info].
 
-**"Not affected" on Windows also needs:** no restart due, and a component that the build speaks for. .NET, Office, SQL Server, Exchange, Edge, Defender, the recovery image and Secure Boot each have a state of their own (W 4.2). Test W5 has to show whether the build number changes before or after the restart. **Until W5 is answered for a release, no result about that release says "not affected".** The answer of one release does not count for another.
+**What counts when the witnesses disagree or were refused** (`internal/windows/weigh.go`) [D]. No witness can turn "affected" into something better.
+
+| Seen | What follows |
+| --- | --- |
+| Started kernel below the registry, kernel file the same as the started one | Normal, and **no sign of a restart**: the last update brought no new kernel, or it is a hotpatch |
+| Kernel file and started kernel differ | A restart is missing, whatever the signs say. Nothing is "not affected" |
+| Started kernel not newer than the monthly build **before** the last one that the machine must have | That update was probably never started. The same |
+| Started kernel above the registry | One of the two is wrong. The started kernel does not count |
+| `LCUVer` or the newest rollup of the store below the registry | What lies between them is `version_unknown`: an update that failed late can leave a number that is too high (W 4.4). Microsoft describes neither value, so they only make the answer more careful |
+| Either of them above the registry | Nothing. The lower number counts |
+| Started kernel has no monthly number (its update has a slightly higher one, or it is a preview) | Counts only when the kernel file has the same number. Nobody has seen the log of a hotpatched machine (W7), and the file is what a hotpatch leaves alone |
+| Started kernel refused, missing or of another build line | Only the last quarter build counts in full, as before |
+| Kernel file refused | A started kernel with a monthly number counts, another one does not |
+| `LCUVer` or store refused | They take no part |
+| Signs of a restart refused | Nothing is "not affected" |
+
+**What stays open on a machine with every update** (x64, rows of 2026-12-25, the last update came outside of the cycle) [M, `TestOpenAnswersOfAnUpdatedMachine`]:
+
+| Release | Before | Now | What is left |
+| --- | --- | --- | --- |
+| Windows 11 26H2, 25H2, 26H1 | 1,330, 1,331, 1,330 | 5, 6, 3 | Records without a usable build |
+| Windows 11 24H2 | 1,336 | 11 | The same, and 1 that needs a setting |
+| Server 2025 | 1,393 | 9 | same |
+| Server 2022 Azure Edition | 1,299 | 9 | same |
+| Server 2022, 23H2, Windows 11 23H2 | 9, 4, 6 | unchanged | same |
+| Windows 11 22H2, 21H2, Windows 10 22H2, 21H2 | 9, 38, 10, 218 | unchanged | same |
+| Server 2016, 2019 | 1,222, 1,287 | unchanged | Old records, see below |
+| Windows 10 1607, 1809 | 1,411, 1,396 | unchanged | same |
+
+With the monthly update alone the numbers of "now" were right before, too. Three cases stay large. **A real hotpatch**: everything since the last baseline is open, until W7 or an answer of Microsoft. **A monthly update whose kernel has a lower number, and another update on top of it**: that one month is open, 690 to 748 answers for December, unless it is a quarter month. **An ordinary account that may not read the log**: as before.
+
+**Old records as one line** [proposal, not built]. Of the open answers of Server 2016 and 2019, 1,216 and 1,282 are CVEs up to 2021. Their records say `publication` or nothing in the place of the build, and the first usable build is from March 2021. Proposal:
+
+1. The report shows one line for them: "1,183 CVEs up to 2021 name Windows Server 2016 and no build that repairs them. They were not decided." The list opens on demand, and the JSON report has the ids in one field.
+2. No year stands in the code. In the line goes a CVE without a build whose year is not after that of the first month in the file, and that is not on the list of attacked flaws.
+3. Those on the list of attacked flaws stay findings of their own: 33 for Server 2016 and 36 for 2019. So do the few newer ones (5 and 4).
+4. The line never counts as clean, never closes an older finding, and stands in `cves_undetermined` with its full number.
+5. No sentence says that a later monthly update has these repairs, although it is likely: the record does not say it, and some of them need a setting.
+
+**"Not affected" on Windows also needs:** no restart due, and a component that the build speaks for. .NET, Office, SQL Server, Exchange, Edge, Defender, the recovery image and Secure Boot each have a state of their own (W 4.2). Test W5 has to show whether the build number changes before or after the restart. The first real machine proves nothing about that: it was only seen after its restart. **Until W5 is answered for a release, no result about that release says "not affected".** The answer of one release does not count for another. Up to the started kernel the question of W5 does not matter, because its number shows the restart. That could become a second way to "not affected", but only when W5 has shown that the log still names the old kernel before the restart.
 
 ### 2.6 End of support
 
@@ -637,7 +689,7 @@ Not testable by us at all today: AIX (needs POWER hardware), Ivanti, SonicWall a
 | 2 | Cisco, Fortinet, Palo Alto: NVD or CVE List? | X: NVD ranges. N: CVE List | CVE List first, NVD fills gaps and is marked | The maker's own record is closer. NVD has ranges for 38% of the CVEs of 2026 (X 6.3) |
 | 3 | A fact `device` in the place of `os`? | N: yes. W: own ecosystem. O: product rows | `os` for every platform, `device` only adds. One file format | Otherwise evaluation, reports and console get three ways |
 | 4 | `libs`, `program` or `product`? | O, W, today | One list `parts` | Several versions of one thing on one machine is the same problem everywhere |
-| 5 | Hotpatch: which CVEs are unknown? | W: those above the build | Rule 2.5 by months | The rule in W calls a fix of an earlier month "done" by its number, although it can be missing. It also hides a month that is missing for certain |
+| 5 | Hotpatch: which CVEs are unknown? | W: those above the build | Rule 2.5 by months and by the started kernel | The rule in W calls a fix of an earlier month "done" by its number, although it can be missing. It also hides a month that is missing for certain |
 | 6 | Bad rows of Windows | W: drop when the build line is wrong | `undetermined`, and rare bounds as well | CVE-2026-50507 passes the check in W |
 | 7 | SNMP v1 and v2c, and the names `public` and `anonymous` | N: never. X: a switch per network, recommended | Never. A device that speaks them shows it through SNMPv3, SSH or its list of settings | The product promises "no guessing". A switch weakens the sentence for little gain. If the owner wants it, it is one question with its own line in the audit log |
 | 8 | Certificates that can not be verified | X: read them for recognition. SPEC 6: verified always. N: approve them | Recognition may read, sends no secret and marks the result. Login only after approval. Detections with probes stay as in SPEC 6 | Otherwise no printer and no management board can be recognised |
@@ -673,9 +725,9 @@ Not testable by us at all today: AIX (needs POWER hardware), Ivanti, SonicWall a
 ## 9. Not verified
 
 - Nothing here has run on Windows, on a network system, on a real switch or printer. Every [A] is open.
-- The month rule of 2.5 was checked against builds and dates, not against a hotpatched machine. That the machine reports the hotpatch build in `UBR` is assumed (W7).
+- The rule of 2.5 was checked against builds, dates and file lists, and against one real machine without hotpatches. Nobody has looked at a hotpatched one: that it reports the hotpatch build in `UBR`, and what its log, `LCUVer` and store say, is assumed (W7).
 - Rare bounds were counted, and five of them looked at. A person has to look at all 48. The script kept at most three version entries per product and record, so the counts of 4.2 can be slightly low.
-- Whether 19041 to 19045, and 26100, 26200 and 26300, may share a table of builds.
+- That the log of Windows 10 and of 23H2 names the older build line, as that of 26H2 does. Both lines are accepted.
 - Whether `CAP_DAC_READ_SEARCH` alone is enough for the Linux reader.
 - Whether the forced program, the key file and the SYSTEM task work as described: W3, W4.
 - Rates and sizes are estimates.

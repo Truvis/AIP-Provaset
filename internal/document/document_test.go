@@ -41,11 +41,12 @@ func TestFactsOfRecordedMachines(t *testing.T) {
 	for name, w := range map[string]want{
 		"server-2022-administrator": {"windows-server 2022 Server x64", "10.0.20348.6016", "false", "winsvc.http.running"},
 		"server-2022-standard": {"windows-server 2022 Server x64", "10.0.20348.6016", "false",
-			"secureboot.ca2011_revoked winrole.ad-ds winsvc.http.running winsvc.lanmanserver.running winsvc.spooler.running winsvc.sshd.running winsvc.termservice.running winsvc.winrm.running winupdate.kb"},
-		"server-2022-restart-due": {"windows-server 2022 Server x64", "10.0.20348.5870", "true", "winsvc.http.running"},
-		"server-2025-hotpatch":    {"windows-server 2025 Server Core x64", "10.0.26100.32313", "false", "secureboot.ca2011_revoked winsvc.http.running"},
-		"windows-11-24h2-arm64":   {"windows-client 11-24h2 Client arm64", "10.0.26100.10248", "false", "secureboot.ca2011_revoked winsvc.http.running"},
-		"server-2019":             {"windows-server 2019 Server x64", "10.0.17763.6293", "false", "winsvc.http.running"},
+			"secureboot.ca2011_revoked winrole.ad-ds winsvc.http.running winsvc.lanmanserver.running winsvc.spooler.running winsvc.sshd.running winsvc.termservice.running winsvc.winrm.running winupdate.kb winupdate.started_build"},
+		"server-2022-restart-due":  {"windows-server 2022 Server x64", "10.0.20348.5870", "true", "winsvc.http.running"},
+		"server-2025-hotpatch":     {"windows-server 2025 Server Core x64", "10.0.26100.32313", "false", "secureboot.ca2011_revoked winsvc.http.running"},
+		"windows-11-24h2-arm64":    {"windows-client 11-24h2 Client arm64", "10.0.26100.10248", "false", "secureboot.ca2011_revoked winsvc.http.running winupdate.kernel_file"},
+		"windows-11-26h2-standard": {"windows-client 11-26h2 Client x64", "10.0.26300.7003", "false", "secureboot.ca2011_revoked winsvc.http.running"},
+		"server-2019":              {"windows-server 2019 Server x64", "10.0.17763.6293", "false", "winsvc.http.running winupdate.lcu_version"},
 	} {
 		f := load(t, name).Facts(name)
 		got := want{os: f.OS.ID + " " + f.OS.VersionID + " " + f.OS.Installation + " " + f.OS.Arch, build: f.OS.Build, unknown: unknown(f)}
@@ -78,7 +79,37 @@ func TestFactsOfRecordedMachines(t *testing.T) {
 	}
 }
 
-// Every text of this machine was the planted word.
+// The four builds beside the one of the registry, as the machine writes them.
+func TestTheWitnessesOfTheBuild(t *testing.T) {
+	builds := func(d *Document) string {
+		u := d.Facts("x").WinUpdate
+		return strings.Join([]string{u.StartedBuild, u.KernelFile, u.LCUVersion, u.NewestRollup}, " ")
+	}
+	for name, want := range map[string]string{
+		"windows-11-26h2-standard": "10.0.26100.7000 10.0.26100.7000 10.0.26100.7003 10.0.26100.7003",
+		"server-2022-restart-due":  "10.0.20348.5870 10.0.20348.6016 10.0.20348.5870 10.0.20348.6016",
+		"server-2022-standard":     " 10.0.20348.6016 10.0.20348.6016 10.0.20348.6016",
+		"planted":                  "   ",
+	} {
+		if got := builds(load(t, name)); got != want {
+			t.Errorf("%s: %q, want %q", name, got, want)
+		}
+	}
+	d := load(t, "windows-11-26h2-standard")
+	for _, c := range []struct{ id, value, want, unknown string }{
+		{"update.rollups", `[]`, "10.0.26100.7000 10.0.26100.7000 10.0.26100.7003 ", "winupdate.newest_rollup"},
+		// From the time before the upgrade, and of another release with a higher number.
+		{"update.rollups", `[{"version":"22621.9999.1.1"},{"version":"26100.6990.1.4"},{"version":"26200.8000.1.1"}]`, "10.0.26100.7000 10.0.26100.7000 10.0.26100.7003 10.0.26100.6990", ""},
+		{"update.rollups", `[{"version":"22621.9999.1.1"}]`, "10.0.26100.7000 10.0.26100.7000 10.0.26100.7003 ", "winupdate.newest_rollup"},
+		{"update.started_build", `"10.0.26100.07000"`, " 10.0.26100.7000 10.0.26100.7003 10.0.26100.7003", "winupdate.started_build"},
+	} {
+		x := altered(d, c.id, Answer{State: StateOK, Value: []byte(c.value)})
+		if got := builds(x); got != c.want || strings.Contains(unknown(x.Facts("x")), "winupdate.") != (c.unknown != "") || !strings.Contains(unknown(x.Facts("x")), c.unknown) {
+			t.Errorf("%s %s: %q, unknown %s", c.id, c.value, got, unknown(x.Facts("x")))
+		}
+	}
+}
+
 // A file from a private PC: what was read and not kept is unknown, with that reason, and never "no open ports".
 func TestWhatAPrivatePCKeepsIsUnknown(t *testing.T) {
 	d := load(t, "windows-11-24h2-arm64")
@@ -97,6 +128,7 @@ func TestWhatAPrivatePCKeepsIsUnknown(t *testing.T) {
 	}
 }
 
+// Every text of this machine was the planted word.
 func TestAPlantedWordIsNowhere(t *testing.T) {
 	raw, err := os.ReadFile("testdata/planted.json")
 	if err != nil {
@@ -139,6 +171,7 @@ func TestEveryAnswerCanBeMissingRefusedOrFail(t *testing.T) {
 			}
 			switch {
 			case strings.HasPrefix(id, "reg."), strings.HasPrefix(id, "role."), strings.HasPrefix(id, "svc."), strings.HasPrefix(id, "secureboot."), id == "net.listeners", id == "update.kb", id == "update.last_boot",
+				id == "update.started_build", id == "update.kernel_file", id == "update.lcu_version", id == "update.rollups",
 				id == "update.reboot_pending", id == "update.reboot_required", strings.HasPrefix(id, "os."):
 				// Whether a service runs that does not exist is known, and the
 				// one of HTTP is unknown already.
