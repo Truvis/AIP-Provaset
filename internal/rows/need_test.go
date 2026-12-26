@@ -237,11 +237,18 @@ func TestABlockThatWasChangedGivesNoAnswer(t *testing.T) {
 	shelf.Put(f, []byte(text))
 	d := NewFrom(shelf, []Loaded{{Entry: f.Entry, File: f, Status: model.BundleCurrent}}, nil)
 	f.shelf.packed[0] = f.shelf.packed[0][:len(f.shelf.packed[0])/2]
-	defer func() {
-		if r := recover(); r == nil || !strings.Contains(fmt.Sprint(r), "a block cannot be opened") {
-			t.Errorf("recovered %v", r)
-		}
-	}()
-	d.Host(hostFacts("debian", "12", map[string]model.PkgFact{"openssl": pkg("3.0-1", "", "")}))
-	t.Error("a damaged block was read as an empty one")
+	ends := func(what string, f func()) {
+		t.Helper()
+		defer func() {
+			if r := recover(); r == nil || !strings.Contains(fmt.Sprint(r), "a block cannot be opened") {
+				t.Errorf("%s: recovered %v", what, r)
+			}
+		}()
+		f()
+	}
+	ends("the statements", func() { d.Statements("CVE-2099-0001") })
+	ends("the listing", func() { d.Listing() })
+	ends("a host", func() {
+		d.Host(hostFacts("debian", "12", map[string]model.PkgFact{"openssl": pkg("3.0-1", "", "")}))
+	})
 }

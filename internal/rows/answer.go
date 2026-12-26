@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"provaset/internal/kernels"
@@ -394,34 +396,63 @@ func (d *Data) Statements(id string) []Statement {
 	if d == nil || !ok {
 		return nil
 	}
-	var out []Statement
-	for _, t := range d.releases() {
-		t.File.about(c, func(lines []*packageLine) {
-			for _, line := range lines {
-				if _, has := slices.BinarySearch(line.all, c); !has {
-					continue
-				}
-				for i := range line.groups {
-					g := &line.groups[i]
-					if !slices.Contains(g.ids, c) {
-						continue
-					}
-					h := hit{file: t, pkg: &installed{name: line.name, module: line.module, binary: line.binary}, line: line, g: g}
-					s := Statement{Row: *h.row(c), Undetermined: g.kind == groupUndetermined, FeedTime: t.File.Entry.FeedTime}
-					if g.kind == groupNotAffected {
-						s.Row.Status = model.StatusNotAffected
-					}
-					if g.kind == groupSubscription {
-						s.Subscription = t.File.subscription
-					}
-					out = append(out, s)
-				}
+	// The text of ten million rows is searched for the number, so four files at a time.
+	releases := d.releases()
+	parts := make([][]Statement, len(releases))
+	next := make(chan int)
+	var failed atomic.Value
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			for i := range next {
+				func() {
+					defer func() {
+						if r := recover(); r != nil {
+							failed.Store(fmt.Sprint(r))
+						}
+					}()
+					parts[i] = releases[i].statements(c)
+				}()
 			}
 		})
 	}
+	for i := range releases {
+		next <- i
+	}
+	close(next)
+	wg.Wait()
+	if r := failed.Load(); r != nil {
+		panic(r) // the caller deals with it. In a goroutine it would end the program
+	}
+	out := slices.Concat(parts...)
 	slices.SortStableFunc(out, func(a, b Statement) int {
 		return cmp.Or(strings.Compare(a.Row.Distro, b.Row.Distro), strings.Compare(a.Row.Release, b.Row.Release), strings.Compare(a.Row.Package, b.Row.Package),
 			strings.Compare(a.Row.Module, b.Row.Module), strings.Compare(a.Row.Fixed, b.Row.Fixed))
+	})
+	return out
+}
+
+// statements returns what one file says about a CVE.
+func (t *table) statements(c ID) []Statement {
+	var out []Statement
+	t.File.about(c, func(lines []*packageLine) {
+		for _, line := range lines {
+			for i := range line.groups {
+				g := &line.groups[i]
+				if !slices.Contains(g.ids, c) {
+					continue
+				}
+				h := hit{file: t, pkg: &installed{name: line.name, module: line.module, binary: line.binary}, line: line, g: g}
+				s := Statement{Row: *h.row(c), Undetermined: g.kind == groupUndetermined, FeedTime: t.File.Entry.FeedTime}
+				if g.kind == groupNotAffected {
+					s.Row.Status = model.StatusNotAffected
+				}
+				if g.kind == groupSubscription {
+					s.Subscription = t.File.subscription
+				}
+				out = append(out, s)
+			}
+		}
 	})
 	return out
 }
