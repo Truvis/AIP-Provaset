@@ -321,7 +321,7 @@ orders.merge(...) -> dict                             # work orders with the num
 | --- | --- |
 | `attacks/rows.py`, `facts.py` | Classes that need no container: published and made-up versions on every release with a row, and facts written by code |
 | `attacks/place.py`, `text.py`, `moment.py` | Classes that change one thing on a machine: what starts the program, how the text is written, what is older than the disk |
-| `recipes.yaml`, `kits.py` | How the lab runs a program: 19 recipes for 8 programs on systemd, OpenRC, Upstart and none, each with the program's own test command |
+| `recipes.yaml`, `kits.py` | How the lab runs a program: 20 recipes for 8 programs on systemd, OpenRC, Upstart and none, each with the program's own test command |
 | `packages.py` | The states about packages. A fixed build is a real one wherever a fixture has it |
 | `container.py` | One container for each machine, no network, removed at once. It waits while the load of the machine is above 12 |
 

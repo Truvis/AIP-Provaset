@@ -2,7 +2,7 @@
 
 2026-12-26, branch `forge`. The contract is `docs/DETECTION_ENGINE.md`. This page says what was run, what it found and what it did not find.
 
-> **The numbers about machines in sections 1, 3 and 4 are being measured again.** From commit `18e7bad` to the one that adds this note, the lab did not check whether the program really ran: the status of that question was overwritten by an `echo`. The settings of each machine were proven all the same, by the program's own test. Numbers from versions and facts are not touched.
+> **A fault of the lab, and what became of the numbers.** For nine hours of this day the lab did not check whether the program really ran on its machines. The status of that question was overwritten by an `echo`, so the answer was always yes. The settings were proven all the same, by the program's own test. An impossible result showed it: sshd was "started by inetd" on a machine without inetd. Everything about machines on this page was measured again after the repair (`84a1dfca`), and a test runs the script with steps that fail. Two results changed: one counterexample of Samba had been found on a machine where nothing ran, and has a recipe of its own now, and one state of the domain controller had been called proven.
 
 ## 1. Can code do what thirteen agents did by hand?
 
@@ -28,7 +28,7 @@ Agents attacked the twelve checks of batch 1 for a day and wrote down 91 counter
 | **Sum** | **93** | **80** | **91** | **21** |
 
 - **80 of 93 on the first try, 91 of 93 now.** Among the 76 different ones that is 66 and 75.
-- The 11 in between were mistakes of the recipes, not missing ideas: a service that did not stop, a scan with the wrong account, a quote that a shell swallowed, the test command of the wrong program. They were repaired after their result was seen, so the second number is what the library can do and the first is what to expect of a recipe that nobody has run yet.
+- The 11 in between were mistakes of the recipes, not missing ideas: a service that did not stop, a scan with the wrong account, a quote that a shell swallowed, the test command of the wrong program. They were repaired after their result was seen, so the second number is what the library can do and the first is what to expect of a recipe that nobody has run yet. The first tries of CVE-2026-123158 and CVE-2023-48795 ran with the check described above, the others without it.
 - **Not found: B17**, for both nginx flaws. It is a wrong *alarm*: a module build of RHEL 9 that has the fix, which only its change log says. The library reads no change logs.
 - **What the numbers do not say.** The library was made from these counterexamples, so finding them again is the least it must do. The better sign: 70 of the 93 belong to a class that another flaw has shown too, and all 70 are found. How it does on flaws that nobody has attacked is for the blind trial.
 - The steps that `replay.yaml` names took about 20 minutes, with two containers at a time. The agents took a day.
@@ -46,7 +46,8 @@ All of these were wrong "not affected" or "not exposed" answers of the present e
 | a state in the lab | After an update of Webmin the old `miniserv.pl` runs on, and the scan said "not affected". The program file of the process is perl, which the update leaves alone | `5c6ba67` |
 | the table of states of CVE-2026-9256 | Two branches of a project are two rows. nginx 1.22.1 on Debian 12, in a package that nobody can place, is in the range of one. That one was dropped as doubtful, and the row of the other branch answered "not affected" | `2a61751` |
 | an attack on the new check of CVE-2025-62168 | A comment in `squid.conf` that ends in a backslash was joined with the next line, so `email_err_data on` behind it was not seen. Squid skips comments and empty lines first | `612d9fc` |
-| the same | A copy of a program under another name was compared by reading both files whole, with room for 4 MB. Squid has 7.5, so a scan of the machine itself or of an image missed it. A scan over SSH was not affected | `612d9fc` |
+| the full run of the benchmark, with the check of CVE-2026-123158 | sshd that is started with an empty environment and a long name of its file shows a cut title, with a byte of the old text behind it. The scanner took that byte for the arguments, read the default file and said "not exposed" | `f7a991a4` |
+| the attack on Squid again | A copy of a program under another name was compared by reading both files whole, with room for 4 MB. Squid has 7.5, so a scan of the machine itself or of an image missed it. A scan over SSH was not affected | `612d9fc` |
 
 And in the engine that makes checks:
 
@@ -64,19 +65,21 @@ Each check here was written by code from the known form of its flaw. Then every 
 
 | Flaw | Shape | States that a container can hold | Built and proven | Cannot exist | Not built |
 | --- | --- | --- | --- | --- | --- |
-| CVE-2025-62168 (Squid) | `server-setting` | 26 | 24 | 2 | |
 | CVE-2024-6387 (OpenSSH) | `server-setting` | 25 | 24 | 1 | |
 | CVE-2026-123158 (OpenSSH, Alpine) | `server-setting` | 26 | 25 | 1 | |
 | CVE-2021-23017 (nginx) | `server-setting` | 25 | 20 | 2 | 3: no image of this nginx with systemd |
+| CVE-2019-15107 (Webmin) | `server-setting` | 25 | 19 | 1 | 5: 4 need an init system that the image lacks, and nobody knows what an empty value means |
 | CVE-2023-48795 (OpenSSH, RHEL 9) | `setting-combination` | 26 | 25 | 1 | |
 | CVE-2026-42945 (nginx) | `related-directives` | 30 | 28 | 2 | |
 | CVE-2026-9256 (nginx) | `rule-text` | 29 | 27 | 2 | |
-| CVE-2020-1472 (Samba) | `server-role` | 29 | 27 | 1 | 1: a scan did not end in two minutes |
-| CVE-2025-10230 (Samba AD) | `server-role` | 29 | 17 | 2 | 10: the run was stopped for the machine's sake |
+| CVE-2020-1472 (Samba) | `server-role` | 29 | 28 | 1 | |
+| CVE-2025-10230 (Samba AD) | `server-role` | 29 | 26 | 2 | 1: two domain controllers on one machine |
+| CVE-2024-47176 (cups-browsed) | `file-setting` | 18 | 17 | 1 | |
+| CVE-2025-26465 (OpenSSH client) | `file-setting` | 18 | 13 | 4 | 1: a client that is still the old one |
 
-**217 states, no wrong "not exposed" or "not affected", no wrong alarm.** Three are the known limit that an account without root cannot see an old process. "Cannot exist" means that the program refuses the text, or that the form knows no such thing.
+**252 states, no wrong "not exposed" or "not affected", one wrong alarm.** Four are the known limit that an account without root, or for cups-browsed anybody, does not see an old process. "Cannot exist" means that the program refuses the text, or has no such thing.
 
-The states of the two forms of `file-setting` were built too, for the OpenSSH client and for cups-browsed. One gives a wrong alarm: `ssh` takes the first of two values, and the shape looks at all of them. Without an unsafe value the scanner always says "unknown" there, as the shape wants.
+The wrong alarm is about the OpenSSH client: `ssh` takes the first of two values, and the shape `file-setting` looks at all of them.
 
 ## 4. One check the whole way
 
@@ -84,15 +87,16 @@ CVE-2025-62168 (Squid) went from the pages of the vendor to a tier: claims, form
 
 | Try | Decision | Why |
 | --- | --- | --- |
-| 1 | Falls back to its versions, T2 | Two attacks fooled the check, and 9 classes had not run |
+| 1 | Falls back to its versions, T2 | Two attacks fooled the check, and 9 classes had not run (that lab had the fault, too) |
 | 2 | Ended by a scan that took more than two minutes on the busy machine | The lab now loses one case and keeps the rest |
-| 3 | **Accepted for review, T1** | 23 states proven and 2 impossible, 87 cases of 22 classes without a wrong answer, 7 classes do not apply, all 3 changes of the form noticed |
+| 3 | Accepted, with the lab that did not check whether Squid ran | Void |
+| 4 | **Accepted for review, T1** | 23 states proven and 2 impossible, 87 cases of 22 classes without a wrong answer, 7 classes do not apply, all 3 changes of the form noticed |
 
 - Both attacks of the first try were faults of the scanner and not of the check (section 2, the last two rows). They are repaired, and Squid itself says so in the recorded answers.
 - 37 texts were refused by Squid and count as "it never runs like that". Six more machines did not come into the state that was wanted and prove nothing.
 - Four things wait for a person: a Squid without a package gives no finding, a package `squid3` that no row names gives none either, an account without root does not see an old process, and a file that is changed within two seconds after the start counts as read.
 - **T1 here means one build of one release** (5.7-2+deb12u3 on Debian 12), in a container with systemd. The rows for Red Hat and Alpine were tried with versions only.
-- It took 75 minutes at a load of 30 to 60, one container at a time. A second run with the finished machines took half a minute.
+- It took 51 minutes at a load of 20 to 50, one container at a time. A run with the finished machines takes half a minute.
 
 ## 5. The benchmark
 
