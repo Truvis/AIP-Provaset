@@ -130,6 +130,14 @@ A finding is closed only when a scan has seen that the flaw is gone. A machine t
 
 **An update that waits for a restart.** The package has the fix as soon as it is installed. The program has it when it was started again. Where Provaset sees that something runs since before its update, the overview, the list of machines (`Update: Waits for a restart`), the machine and the reports say so. It looks at the programs that a detection is about and at the kernel, and not at every program.
 
+**A program without its package.** A package can be removed while its server goes on, for example in a container. The finding then stays open and says "Stop it". Look with `ps` whether the program still runs, stop it, and check again.
+
+**A web server that shows no version.** Many servers say "nginx" and no number. The machine then has the state **Not decided**: nothing is known, and it never counts as clean. Add the machine with SSH access to get an answer.
+
+**What is installed could not be read.** The page of the machine says so, and new findings can appear for programs that are perhaps not there. Repair the access first. Install nothing because of them.
+
+**The last scan is old.** After 8 days without a good scan a machine counts as not checked, on every page and in every report. A schedule keeps that from happening.
+
 **Version data.** Without it the console knows only the few flaws that were studied one by one. This command adds public lists for Debian, Ubuntu, Red Hat Enterprise Linux and Alpine, with tens of thousands of flaws. It takes 5 to 30 minutes and about 700 MB:
 
 ```sh

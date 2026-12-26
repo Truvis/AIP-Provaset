@@ -327,7 +327,7 @@ func contentFacts(now time.Time, c core.ContentStatus) []Pair {
 func saysOf(m core.MachineMark) string {
 	var words []string
 	for _, p := range m.Packages {
-		words = append(words, core.Visible(p.Package, 60)+" "+strings.ToLower(core.VerdictLabel(p.Verdict)))
+		words = append(words, packageName(p)+" "+strings.ToLower(core.VerdictLabel(p.Verdict)))
 	}
 	if m.ByVersion > 0 {
 		words = append(words, count(m.ByVersion, "finding", "findings")+" by version")
@@ -347,6 +347,12 @@ func saysOf(m core.MachineMark) string {
 	return "not checked, from " + longDay(m.LastGoodScanAt) + ": " + say
 }
 
+// packageName is the package of a mark. A finding on a machine whose packages could
+// not be read names none.
+func packageName(p core.PackageMark) string {
+	return cmp.Or(core.Visible(p.Package, 60), "something that could not be read")
+}
+
 // foundIn names the packages with an open finding. The verdict that stands
 // beside it is that of the first ones.
 func foundIn(m core.MachineMark) string {
@@ -356,7 +362,7 @@ func foundIn(m core.MachineMark) string {
 		if names[p.Verdict] == nil {
 			order = append(order, p.Verdict)
 		}
-		names[p.Verdict] = append(names[p.Verdict], core.Visible(p.Package, 60))
+		names[p.Verdict] = append(names[p.Verdict], packageName(p))
 	}
 	var say []string
 	versions := m.Kind() == core.MachineByVersion

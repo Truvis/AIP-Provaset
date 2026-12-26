@@ -281,6 +281,10 @@ func (s *Server) withoutUpdate(ctx context.Context, r *Request, q findingQuery, 
 			one = with(one, "fix_kind", string(core.FixBuild))
 		case core.UnfixedRestart:
 			one = with(one, "fix_kind", string(core.FixRestart))
+		case core.UnfixedStop:
+			one = with(one, "fix_kind", string(core.FixStop))
+		case core.UnfixedUnread:
+			one = with(one, "fix_kind", string(core.FixUnread))
 		case core.UnfixedDisputed:
 			one = with(one, "fix_kind", string(core.FixDisputed))
 		case core.UnfixedRelease:

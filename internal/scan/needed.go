@@ -34,6 +34,9 @@ func Unread(ctx context.Context, dets []*model.Detection, facts *model.Facts, st
 	}
 	for _, det := range dets {
 		for _, r := range slices.Concat(eval.Need(det, &first, opts), eval.Need(det, facts, opts)) {
+			if leftBehind(det, r) {
+				continue
+			}
 			for _, path := range r.UnknownPaths() {
 				for _, u := range facts.Unknown {
 					if model.UnknownCovers(u.Path, path) || model.UnknownCovers(path, u.Path) {
