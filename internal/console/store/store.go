@@ -66,6 +66,9 @@ type Store struct {
 	read    *sql.DB
 	write   *sql.DB
 	writes  atomic.Uint64
+	// full is true since a change found no room on the disk, until the next one that
+	// is stored.
+	full atomic.Bool
 }
 
 // Writes counts the transactions that changed something. Who keeps the answer
@@ -136,10 +139,16 @@ func (s *Store) Close() error {
 	return errors.Join(s.read.Close(), s.write.Close())
 }
 
-// Ping runs a trivial query, for the health check.
+// Ping runs a trivial query, for the health check. When the disk was full at the last
+// change, it tries a small one: a console that can only be read is not healthy.
 func (s *Store) Ping(ctx context.Context) error {
 	var n int
-	return s.read.QueryRowContext(ctx, "SELECT count(*) FROM schema_migrations").Scan(&n)
+	if err := s.read.QueryRowContext(ctx, "SELECT count(*) FROM schema_migrations").Scan(&n); err != nil || !s.full.Load() {
+		return err
+	}
+	return s.Update(ctx, func(tx core.Tx) error {
+		return tx.SetSetting(ctx, core.Setting{Key: "store.room", Value: []byte("true"), UpdatedAt: s.now(), UpdatedBy: core.System("console").Actor()})
+	})
 }
 
 // tx implements core.Tx on one transaction. View hands it out as a
@@ -177,11 +186,15 @@ func (s *Store) Update(ctx context.Context, f func(core.Tx) error) error {
 	}
 	defer t.Rollback() // does nothing after Commit, and runs after a panic
 	if err := f(&tx{db: t, now: s.now(), compare: s.compare}); err != nil {
+		if hasCode(err, sqliteFull) {
+			s.full.Store(true)
+		}
 		return translate(err)
 	}
-	err = translate(t.Commit())
+	err = t.Commit()
+	s.full.Store(hasCode(err, sqliteFull))
 	s.writes.Add(1)
-	return err
+	return translate(err)
 }
 
 // Backup writes a consistent copy of the database file path to a new file,

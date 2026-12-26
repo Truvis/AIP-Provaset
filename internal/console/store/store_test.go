@@ -612,3 +612,29 @@ func TestCursors(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// A full disk shows in the health check, and goes away by itself.
+func TestTheHealthCheckOfAFullDisk(t *testing.T) {
+	s, _ := newStore(t)
+	pragma := func(text string) {
+		t.Helper()
+		if _, err := s.write.Exec("PRAGMA " + text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pragma("max_page_count = 1") // it cannot be less than what there is
+	err := s.Update(ctx, func(tx core.Tx) error {
+		return tx.SetSetting(ctx, core.Setting{Key: "large", Value: []byte(`"` + strings.Repeat("x", 1<<20) + `"`), UpdatedAt: now, UpdatedBy: anna})
+	})
+	if core.AsError(err) == nil || core.AsError(err).Message != "The disk of the console is full." || !s.full.Load() {
+		t.Fatalf("no full disk: %v", err)
+	}
+	pragma("query_only = 1") // nothing at all can be stored
+	if s.Ping(ctx) == nil || s.Ping(ctx) == nil {
+		t.Error("the console is healthy and stores nothing")
+	}
+	pragma("query_only = 0")
+	if err := s.Ping(ctx); err != nil || s.full.Load() {
+		t.Errorf("there is room again: %v", err)
+	}
+}

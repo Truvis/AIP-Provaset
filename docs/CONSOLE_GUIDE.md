@@ -369,7 +369,7 @@ The script checks the file first. When something is wrong it names the line, and
 | `Port 8443 is in use on this machine` | Another program has it. `scripts/start-console.sh --port 9443`, and use the new number in the SSH line and in the browser |
 | `is not the master key of this database` | The file `master.key` is not the one the data was encrypted with. Put your copy back. Do not make a new one |
 | `can be read or changed by others` | `chmod 600 ~/provaset-data/console/master.key` |
-| `The disk of the console is full` | Reading goes on, nothing new is stored, no finding is lost. Delete old backups and reports, or `sudo docker builder prune`. The console goes on by itself |
+| `The disk of the console is full` | Who is signed in goes on reading, and so do programs with a token. Nobody can sign in, nothing new is stored, no finding is lost, and `/healthz` answers 503. Delete old backups and reports, or `sudo docker builder prune`. The console goes on by itself |
 | The browser cannot open the page | Is the window with the `ssh -L` line still open? Does `scripts/start-console.sh` say that the console runs? |
 | The browser shows another fingerprint | Stop. After `--open`, `--close` or a year the console has a new certificate: compare with the one that `scripts/start-console.sh` shows |
 | `Login failed` at a machine | The page of the machine says what to look at. Mostly the two commands of step 3 were not typed there, or the SSH server limits who may log in |
