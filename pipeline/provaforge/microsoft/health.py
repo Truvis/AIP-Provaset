@@ -25,7 +25,7 @@ BASE = "https://learn.microsoft.com/en-us/windows/release-health/"
 QUERY = "?accept=text/markdown"
 SERVER, CLIENT = "server", "client"
 PAGES = {"windows-server-release-info": SERVER, "release-information": CLIENT, "windows11-release-information": CLIENT}
-LEAST = {"windows-server-release-info": 550, "release-information": 1100, "windows11-release-information": 350}
+LEAST = {"windows-server-release-info": 550, "release-information": 1100, "windows11-release-information": 350, "notes": 80}
 
 NOTES_URL = "https://support.microsoft.com/en-us/servicing/os/hotpatch/windows-11/2026/release-notes-for-hotpatch-updates-on-windows-11-enterprise-version-26h2"
 # Chapters of the menu -> whose they are, and the build line that a day without a build ("Baseline") is about.
@@ -136,7 +136,7 @@ def read_notes(text: str) -> Notes:
                     out.builds[build.key] = _join("release notes", known, build) if known else build
             elif item != "Release notes":
                 raise FeedError(f"the release notes for hotpatches have a line that is not known: {item[:120]!r}")
-    tables.expect("release notes for hotpatches", len(out.builds), 80)
+    tables.expect("release notes for hotpatches", len(out.builds), LEAST["notes"])
     return out
 
 

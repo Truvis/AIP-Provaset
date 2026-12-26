@@ -148,8 +148,8 @@ def test_a_build_of_another_product_that_many_cves_name() -> None:
 # --- names -----------------------------------------------------------------------------
 
 
-def lines(name: str, version: str, platforms: list[str] | None = None, below: str | None = None) -> set[str]:
-    got = read(document("CVE-2099-9001", [product(name, version, below, platforms=platforms)]))
+def lines(name: str, version: str, platforms: list[str] | None = None, below: str | None = None, day: str = "2026-06-09") -> set[str]:
+    got = read(document("CVE-2099-9001", [product(name, version, below, platforms=platforms)], day=day))
     return {f"{key} {package}" for key, item in got.items() if key != "result" for package, _ in item.rows.packages}
 
 
@@ -166,9 +166,11 @@ def test_names_of_new_and_old_records() -> None:
     assert lines("Windows", "10 Version 1809 for ARM64-based Systems") == {"windows-client-10-1809 windows-arm64"}
     assert lines("Windows Server", "2019  (Core installation)") == {"windows-server-2019 windows-core-x64"}
     assert lines("Windows Server 2016", "(Server Core installation)") == {"windows-server-2016 windows-core-x64"}
-    assert lines("Windows GDI", "Windows 10 Gold, 1511, 1607, and 1703, and Windows Server 2016") == {
+    assert lines("Windows GDI", "Windows 10 Gold, 1511, 1607, and 1703, and Windows Server 2016", day="2017-03-14") == {
         f"windows-client-10-1607 windows-{a}" for a in ("x64", "x86", "arm64")
     } | {"windows-server-2016 windows-x64", "windows-server-2016 windows-core-x64"}
+    # Later on 1809 is the version of another program.
+    assert lines("Windows Admin Center", "1809.0", below="2.4.12.1") == set()
 
 
 def test_unknown_names_and_architectures_are_in_the_report() -> None:

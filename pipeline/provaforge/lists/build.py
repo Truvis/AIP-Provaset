@@ -140,11 +140,11 @@ LISTS: dict[str, Spec] = {
         lambda s, jobs: attacked.read_decisions(s.get("vulnrich", _LOAD + "cisagov/vulnrichment/zip/refs/heads/develop", config.MAX_VULNRICHMENT_BYTES), jobs=jobs),
     ),
     "windows-updates": Spec(
-        "Every update of Windows 10, 11 and Server 2016 to 2025: kind, day, build, what it replaces, restart", (HEALTH, HOTPATCHES, MSRC), 1200,
+        "Every update of Windows 10, 11 and Server 2016 to 2025: kind, day, build, what it replaces, restart", (HEALTH, HOTPATCHES, MSRC), 850,
         lambda s, jobs: _windows(s),
     ),
     "microsoft-flaws": Spec(
-        "What Microsoft says about its flaws: attacked or not, what is needed beside the update, what limits them", (MSRC,), 15_000,
+        "What Microsoft says about its flaws: attacked or not, what is needed beside the update, what limits them", (MSRC,), 20_000,
         lambda s, jobs: windows.read_flaws(s.microsoft()),
     ),
     "server-software": Spec(

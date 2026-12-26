@@ -2226,7 +2226,7 @@ sources:
     group: Fixed versions, builds, end of support
     address: https://support.microsoft.com/en-us/servicing/os/hotpatch/windows-11/2026/release-notes-for-hotpatch-updates-on-windows-11-enterprise-version-26h2
     format: HTML, the menu beside each article has the list
-    size: One page, 141 KB. 111 builds of hotpatches since 2021, 57 restart months, 17 packages beside them
+    size: One page, 141 KB. 111 builds of hotpatches since 2021, 57 restart months, 14 packages beside them
     licence:
       name: own terms
       address: https://learn.microsoft.com/en-us/legal/termsofuse

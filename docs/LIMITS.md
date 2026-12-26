@@ -51,17 +51,18 @@ Two things stay out: what is not public (a login, a payment, a block), and what 
 | Rocky Linux | Advisories in its repositories | CC BY 4.0, Rocky Enterprise Software Foundation and Red Hat |
 | SUSE, openSUSE | SUSE's OVAL files, which name open flaws. SUSE's records of updates at OSV fill what they lack | CC BY 4.0 |
 | Azure Linux | Records at OSV | MIT |
-| Windows | The builds that Microsoft wrote into its records in the CVE List (`docs/PLATFORMS.md` 4.2) | CVE Terms of Use |
+| Windows, Exchange, SQL Server, SharePoint, Office, .NET | Microsoft's monthly documents, its pages with every build, and the CVE List as the second source (`docs/research/platforms/microsoft.md`). For work only: no scanner loads these rows yet | Own terms of Microsoft, MIT for .NET, CVE Terms of Use |
 | Evidence of single detections | Pages of the makers: a short quote, letter by letter, with a link | Rights stay with the makers |
 
-Not connected yet, so the answer is "unknown" there: Microsoft's own update data (which KB repairs a flaw, hotpatches, Microsoft 365 Apps), Cisco's fixed versions, and rows of our own for Amazon Linux, Oracle Linux and Fedora, whose machines answer from the copy of their package manager.
+Not connected yet, so the answer is "unknown" there: Cisco's fixed versions, and rows of our own for Amazon Linux, Oracle Linux and Fedora, whose machines answer from the copy of their package manager.
 
 Limits of the register and the lists:
 
 - The licences are a reading by people and programs, not legal advice. `provaforge sources check` finds a sentence that is gone, not one that was added.
 - No scanner reads the lists yet. They are not signed and not in the index. Before that, the index needs a place for them, and three branches change the index at the same time.
 - A fixed version in `libraries` or `server-software` is what the publisher says. None was checked against a real installation. Two lists that agree can have the same origin.
-- `windows-updates` names a build for 53 of 84 cumulative updates of Server 2019, 42 of 54 of Server 2022, all 12 of 2026 for Server 2025 and none for Server 2016. Compared with the CVE records of Microsoft, 96 of the 107 builds stand there too, and the other 11 have no record to compare with. The page behind most KB numbers may end with its service on 2027-03-31.
+- `windows-updates` has no 23H2 of the server from its pages, and for that release no KB number with a build. For a package beside the system (Secure Boot, recovery image, servicing stack, PowerShell for machines with hotpatches) it says that it is one, and no build.
+- `microsoft-flaws` repeats Microsoft's words. "Not exploited" there is no statement of ours: it is missing for 128 of the 316 flaws on CISA's list that Microsoft describes. A further step that Microsoft words in another way is not found.
 - `settings-windows` and `settings-linux` are material for policy checks and no checks. PowerSTIG's last edition is of June 2026, older than the STIGs of October. For PowerShell transcripts Microsoft's baseline and the STIG ask for the opposite, and the list says so.
 - `malicious-packages` needs a reader of installed libraries, which the scanner does not have.
 - `end-of-support` is kept by volunteers. For nine Ubuntu releases its last day differs from `content/platforms.json` by up to four weeks, never with another answer today.

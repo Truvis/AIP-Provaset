@@ -6,9 +6,6 @@ Cut by `tests/fixtures/tools/cut_lists.py` on 2026-12-25 from the files that `pr
 | --- | --- | --- | --- |
 | `endoflife.json` | endoflife.date contributors | MIT | `endoflife-date` |
 | `vulnrichment/` | CISA | CC0-1.0 | `vulnrich` |
-| `guestos.md` | Microsoft, MicrosoftDocs/azure-docs | CC-BY-4.0 | `azure-guestos-kb` |
-| `azurelocal.md` | Microsoft, MicrosoftDocs/azure-stack-docs | CC-BY-4.0 | `azure-local-updates` |
-| `nodes/` | Microsoft, Azure/AKS | MIT | `aks-windows-vhd` |
 | `osv/*/BIT-*` | Bitnami, Broadcom | Apache-2.0 | `bitnami` |
 | `osv/*/GHSA-*` | GitHub | CC-BY-4.0 | `ghsa` |
 | `osv/*/MAL-*` | OpenSSF | Apache-2.0 | `mal` |

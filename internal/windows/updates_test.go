@@ -107,3 +107,14 @@ func TestParseRefusesAnUnusableHistory(t *testing.T) {
 		}
 	}
 }
+
+// Decide does not know yet which flaws need more than the update. That is right
+// as long as nothing is proven. Whoever adds the first release to Proven has to
+// apply docs/research/platforms/tools/started-build-and-microsofts-list.patch.
+func TestAFlawThatNeedsAStepIsNeverNotAffected(t *testing.T) {
+	r := Decide(parse(t, fullHead+fullBody), server("34029"), Proven)
+	step, _ := rows.ParseCVE("CVE-2099-0001")
+	if slices.Contains(r.NotAffected, step) {
+		t.Error("a flaw that the update alone does not end is called not affected")
+	}
+}

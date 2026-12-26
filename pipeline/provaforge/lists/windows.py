@@ -50,7 +50,7 @@ def read_updates(pages: dict[tuple[str, int, int], Build], beside: dict[builds.W
             places[number].append(build)
     said: dict[str, Counter[str]] = defaultdict(Counter)
     replaces: dict[str, set[str]] = defaultdict(set)
-    alone: dict[str, tuple[str, set[str], str]] = {}  # packages: kind, releases, first month
+    alone: dict[str, tuple[str, set[str]]] = {}  # packages: kind, releases
     for flaw in flaws:
         for update in flaw.updates:
             spots = [spot for product in update.products if (spot := builds.place(product))]
@@ -64,9 +64,7 @@ def read_updates(pages: dict[tuple[str, int, int], Build], beside: dict[builds.W
                 if update.kb in places or history is None:
                     continue
                 kind = BESIDE if update.kb in history.beside else STACK if "servicingstack" in update.kind.lower().replace(" ", "") else PACKAGE
-                _, releases, month = alone.setdefault(update.kb, (kind, set(), flaw.month))
-                releases.add(spot.release.key)
-                alone[update.kb] = (kind, releases, min(month, flaw.month))
+                alone.setdefault(update.kb, (kind, set()))[1].add(spot.release.key)
     for number, found in places.items():
         kinds = {b.kind for b in found}
         restart = said[number].most_common(1)[0][0] if number in said else None
@@ -75,11 +73,11 @@ def read_updates(pages: dict[tuple[str, int, int], Build], beside: dict[builds.W
             released=min((b.day for b in found if b.day), default=None), restart=restart if restart != "not said" else None,
             replaces=sorted(replaces[number] - {number}), systems=_systems(number, found, known),
         ))
-    for number, (kind, releases, month) in alone.items():
+    for number, (kind, releases) in alone.items():
         restart = said[number].most_common(1)[0][0]
         made.add(put(
             {"id": number, "kind": kind, "url": HELP + number}, restart=restart if restart != "not said" else None, replaces=sorted(replaces[number] - {number}),
-            systems=[{"release": r, "month": month} for r in sorted(releases)],
+            systems=[{"release": r} for r in sorted(releases)],
         ))
     return made
 

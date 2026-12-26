@@ -1,8 +1,0 @@
-System Info
-	OS Name        : Windows Server 2019 Datacenter
-	OS Version     : 17763.8389
-	OS InstallType : Server Core
-	KB5066143 : Update          : https://support.microsoft.com/kb/5066143
-	KB5004424 : Update          : https://support.microsoft.com/kb/5004424
-	KB5075904 : Security Update : https://support.microsoft.com/kb/5075904
-	KB5075903 : Security Update : https://support.microsoft.com/kb/5075903

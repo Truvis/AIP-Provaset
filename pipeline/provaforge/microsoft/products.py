@@ -54,6 +54,10 @@ DOTNET_URL = "https://raw.githubusercontent.com/dotnet/core/main/release-notes/{
 CHANNELS = ("2.1", "3.1", "5.0", "6.0", "7.0", "8.0", "9.0", "10.0", "11.0")
 
 
+# Fewer lines than this mean that a page has another structure.
+LEAST = {"exchange": 180, "sql": 380, "sharepoint": 50, "office fixes": 90, "office builds": 500}
+
+
 def version(text: str) -> Version | None:
     """The numbers of "15.02.1748.053", None for anything else. Leading zeros mean nothing."""
     text = text.replace("\u200b", "").strip().rstrip(".")
@@ -166,7 +170,7 @@ def exchange(text: str) -> list[Product]:
                 branch.name = name
             kb = re.search(r"/help/([0-9]{6,7})\b", row.get("link:product name", ""))
             branch.builds.append(Release(number, tables.day(row["release date"]), (kb.group(1),) if kb else ()))
-    tables.expect("Exchange builds", sum(len(b.builds) for b in found.values()), 180)
+    tables.expect("Exchange builds", sum(len(b.builds) for b in found.values()), LEAST["exchange"])
     names = {0: "Exchange Server 2013", 1: "Exchange Server 2016", 2: "Exchange Server 2019 and Subscription Edition"}
     return [Product(f"exchange-15.{minor}", names[minor], [b for key, b in found.items() if key[1] == minor], (BUILDS_FEED,)) for minor in sorted(names)]
 
@@ -187,7 +191,7 @@ def sql_server(text: str) -> list[Product]:
             pack = (re.search(r"SP ?([0-9])", pack) or [None, "0"])[1]
             kb = tables.kb(row.get("knowledge base number", ""))
             lines[number[0]].append((Release(number, tables.day(row.get("release date", "")), (kb,) if kb else ()), f"sp{pack}-{kind}"))
-    tables.expect("SQL Server builds", sum(map(len, lines.values())), 380)
+    tables.expect("SQL Server builds", sum(map(len, lines.values())), LEAST["sql"])
     words = {"gdr": "security updates only", "cu": "cumulative updates", "azure": "Azure Connect pack"}
     out = []
     for major, builds in sorted(lines.items()):
@@ -222,7 +226,7 @@ def sharepoint(text: str) -> list[Product]:
             kbs = re.findall(r"KB ?([0-9]{6,7})", row.get("kb number", ""))
             if numbers:
                 branch.builds.append(Release(max(numbers), day, tuple(kbs)))
-        tables.expect(found[1], len(branch.builds), 50)
+        tables.expect(found[1], len(branch.builds), LEAST["sharepoint"])
         out.append(Product(*found, [branch], (OFFICE_FEED,)))
     if len(out) != len(chapters):
         raise FeedError("the list of SharePoint updates has other chapters than before")
@@ -363,7 +367,6 @@ def _unplaced(said: Said, branch: Branch | None, kb: str, flaw: Flaw, notes: Not
 # --- Office ------------------------------------------------------------------------------
 
 _OFFICE_BUILD = re.compile(r"([A-Z][^:]*?): Version ([0-9]{4}) \(Build ([0-9]{5})\.([0-9]{5})\)")
-_OLD_LINES = {14332: "office-ltsc-2021", 14334: "office-ltsc-2021", 17932: "office-ltsc-2024"}
 _LINES = {"office-ltsc-2024": "Office LTSC 2024", "office-ltsc-2021": "Office LTSC 2021", "office-2019": "Office 2019, volume licence"}
 APPS = "microsoft-365-apps"
 
@@ -386,7 +389,7 @@ def office_days(text: str) -> list[OfficeDay]:
         builds = [(re.sub(r"\s*\(receives[^)]*\)|\s*\(.*", "", m.group(1)).strip(), (16, 0, int(m.group(3)), int(m.group(4)))) for m in _OFFICE_BUILD.finditer(" ".join(body.replace("**", "").replace("*", "").split()))]
         cves = {f"{y}-{n}" for y, n in re.findall(r"\bCVE-([0-9]{4})-([0-9]{4,7})\b", body)}
         out.append(OfficeDay(day, builds, cves))
-    tables.expect("security updates of Office", len([d for d in out if d.builds and d.cves]), 90)
+    tables.expect("security updates of Office", len([d for d in out if d.builds and d.cves]), LEAST["office fixes"])
     return out
 
 
@@ -410,7 +413,7 @@ def office_builds(text: str) -> dict[int, dict[Version, str]]:
                 for line, number in re.findall(r"\(Build ([0-9]{5})\.([0-9]{5})\)", cell) if "channel" in column and not column.startswith("link:") else ():
                     build = (16, 0, int(line), int(number))
                     out[int(line)][build] = min(day, out[int(line)].get(build, day))
-    tables.expect("builds of Microsoft 365 Apps", sum(map(len, out.values())), 500)
+    tables.expect("builds of Microsoft 365 Apps", sum(map(len, out.values())), LEAST["office builds"])
     return out
 
 
@@ -447,7 +450,7 @@ def office(fixes: str, builds: str, flaws: Iterable[Flaw], notes: Notes) -> list
         for line, build in found.items():  # another channel can have a build of that day with a lower number
             found[line] = max(build, min((b for b, d in lines[line].items() if d == day), default=build))
     apps = Product(APPS, "Microsoft 365 Apps", [Branch(f"16.0.{line}", f"Version with build {line}", [Release(b, d) for b, d in found.items()]) for line, found in lines.items()], (OFFICE_FEED,))
-    volumes = {k: Product(k, name, [Branch("all", name, [Release(b, d) for b, d in before[k].items()])], (OFFICE_FEED,)) for k, name in _LINES.items()}
+    volumes = {k: Product(k, name, [Branch("all", name, [Release(b, d) for b, d in before[k].items()])], (OFFICE_FEED,)) for k, name in _LINES.items() if before[k]}
     where: dict[str, str] = {}  # the last day that names a flaw
     for item in days:
         for cve in item.cves:
@@ -481,7 +484,10 @@ def _documents(apps: Product, volumes: dict[str, Product], flaws: Iterable[Flaw]
                 if match is None:
                     continue
                 key = "office-2019" if match.group(1) == "2019" else f"office-ltsc-{match.group(1)}"
-                product = volumes[key]
+                product = volumes.get(key)
+                if product is None:
+                    notes.add("the page of Office has no build of this product", f"CVE-{flaw.id}: {name}")
+                    continue
                 said = product.said.setdefault(flaw.id, Said())
                 number = version(update.build)
                 day = where.get(flaw.id, "")
