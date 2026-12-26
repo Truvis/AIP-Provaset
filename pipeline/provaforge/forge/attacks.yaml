@@ -25,8 +25,8 @@
 # limit_when   cases in which no check can pass today because of the engine. A wrong safe answer in one of them is a
 #              "known_limit" that a person accepts by name, and the result says which one it is. Only the contract adds one
 # engine       what answers it today: covered, partly, open. "by" names the rule. measured says how that is known:
-#                lab     a lab run of the present engine showed it: on 2026-12-26 with the check for Squid, one program on one
-#                        release. bench/scores and docs/research/back-half.md say more
+#                lab     a lab run of the present engine showed it, on 2026-12-26 with up to twelve flaws of eight programs, each on
+#                        one or a few releases. bench/scores and docs/research/back-half.md say more
 #                facts   the scanner of 2026-12-25 gave the wanted answer on a facts document written by code. It shows
 #                        the rule and the expression, and nothing about what a collector really returns
 #                no      taken from the documents
@@ -408,7 +408,7 @@ classes:
     needs: [the file fact of the form]
     shapes: with_setting
     must_never: [affected_not_exposed]
-    engine: {state: partly, by: the readers of nginx and httpd are compared with their programs, measured: "no"}
+    engine: {state: partly, by: the readers of nginx and httpd are compared with their programs, measured: lab}
 
   - id: other-name-for-the-same
     group: text
@@ -424,7 +424,7 @@ classes:
     needs: [the file fact of the form, claims of kind place]
     shapes: with_setting
     must_never: [affected_not_exposed]
-    engine: {state: partly, by: synonyms that a reader knows, measured: "no"}
+    engine: {state: partly, by: synonyms that a reader knows, measured: lab}
 
   - id: empty-value
     group: text
@@ -440,7 +440,7 @@ classes:
     needs: [the file fact of the form]
     shapes: with_setting
     must_never: [affected_not_exposed]
-    engine: {state: covered, by: "the operator is_not_empty", measured: facts}
+    engine: {state: covered, by: "the operator is_not_empty", measured: lab}
 
   - id: meaning-depends-on-version
     group: text
@@ -456,7 +456,7 @@ classes:
     needs: [claims of kind default for every affected version]
     shapes: with_setting
     must_never: [affected_not_exposed]
-    engine: {state: covered, by: "the default of a form stands per version, and an unknown one gives unknown", measured: facts}
+    engine: {state: covered, by: "the default of a form stands per version, and an unknown one gives unknown", measured: lab}
 
   - id: inherited-setting
     group: text
@@ -559,7 +559,7 @@ classes:
     needs: [instances]
     shapes: with_setting
     must_never: [not_affected]
-    engine: {state: partly, by: the fact instances, measured: "no"}
+    engine: {state: partly, by: the fact instances, measured: lab}
 
   - id: leftover-of-a-package
     group: rows
@@ -575,7 +575,7 @@ classes:
     needs: [pkg, claims of kind flawed_part]
     shapes: all
     must_never: []
-    engine: {state: covered, by: rows name the binary packages, measured: facts}
+    engine: {state: covered, by: rows name the binary packages, measured: lab}
 
   # ---- not a verdict ---------------------------------------------------------------------------------------------------
   - id: secret-in-the-report

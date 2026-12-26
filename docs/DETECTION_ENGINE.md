@@ -164,7 +164,7 @@ The 7 samples, the 12 of batch 1 and the 48 of batch 2, from `known_flaws.yaml`.
 
 One counterexample of CVE-2025-10230 (W8) is several in one and counts three times. The largest class is `start-options-elsewhere` with 17, then `build-of-another-release` with 8 in eight checks.
 
-**What answers them today:** 21 classes are covered by the engine, 11 partly, one is open (`saved-and-live-differ`, no fact reads the files of `sysctl.d`). **16 classes were shown in a lab with the present engine, on one program and one release each, 12 on facts or versions that code wrote, and 5 not at all.** The field `measured` in `attacks.yaml` says which is which.
+**What answers them today:** 21 classes are covered by the engine, 11 partly, one is open (`saved-and-live-differ`, no fact reads the files of `sysctl.d`). **22 classes were shown in a lab with the present engine, for up to twelve flaws of eight programs, 9 on facts or versions that code wrote, and 2 not at all.** The field `measured` in `attacks.yaml` says which is which.
 
 A class says who knows the truth. It is always the program's own test command, the vendor's version list or the process list, never the scanner.
 
@@ -384,7 +384,7 @@ orders.merge(...) -> dict                             # work orders with the num
 
 - The lab knows eight programs. A form about any other one falls back to its versions, because its states stay unproven. Nothing is built for `service-used`, `listening-service`, `program-module`, `kernel-module`, `kernel-setting` and `outside-answer`: the first two have no setting to test, the others need a module, a kernel or a connection.
 - Each program runs on one or a few releases. "Held" means held there.
-- The full run of the benchmark with a lab has not been done, because other teams kept the machine busy. What ran with a lab ran flaw by flaw (`docs/research/back-half.md`). One check went the whole way.
+- The first full run of the benchmark with a lab is `bench/scores/2026-12-26-with-a-lab.json`. One check went the whole way from the pages of a vendor (`docs/research/back-half.md`). Four conditions of the known set reach T1 with the back half alone, and nobody has read them.
 - A model that looks for new classes (F7) does not exist. A new class is added by hand.
 - The date rule for rows knows Debian and Ubuntu only.
 - "Truth" is the program's own test command. Where that reads the file in another way than the program that serves, the truth is wrong too. It happened once (`testparm` and `samba`).

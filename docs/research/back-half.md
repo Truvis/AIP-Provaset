@@ -100,27 +100,49 @@ CVE-2025-62168 (Squid) went from the pages of the vendor to a tier: claims, form
 
 ## 5. The benchmark
 
-`bench run` takes the 19 flaws of the known set and the 6 of the held-back part from their form to a score, plants 13 errors, and writes one file. The first one is `pipeline/provaforge/forge/bench/scores/2026-12-26-without-a-lab.json`.
+`bench run` takes the 19 flaws of the known set and the 6 of the held-back part from their form to a score, plants 13 errors, and writes one file. Both runs are in `pipeline/provaforge/forge/bench/scores/`: `2026-12-26-without-a-lab.json` and `2026-12-26-with-a-lab.json`.
 
-| | Without a lab |
-| --- | --- |
-| Wrong safe answers | 0 |
-| Wrong alarms | 27, all of one kind: a build with the fix of an older branch, installed on a release whose row knows one branch only (PHP-FPM 6, systemd 21) |
-| "Unknown" on machines whose truth is known | 335 |
-| Planted errors caught | 10 of 11 |
-| Accepted for review | the 6 version-only checks of the open set, as T2 |
-| Conditions accepted | none, because without a lab nothing about a condition was proven |
+| | Without a lab | With a lab |
+| --- | --- | --- |
+| Wrong safe answers outside of the known limits | 0 | 0 |
+| Wrong safe answers that the contract names as known limits | not counted | 61 cases: 29 an old process, 16 a program without a package, 8 a file that was changed right after the start, 7 a package name that no row has, 1 a second build of a program that is not a listed server |
+| Wrong alarms | 27, all of one kind: a build with the fix of an older branch, installed on a release whose row knows one branch only (PHP-FPM 6, systemd 21) | 28: the same, and the OpenSSH client that takes the first of two values |
+| "Unknown" on machines whose truth is known | 335 | 580, on more machines |
+| Planted errors caught | 10 of 11 | 12 of 13 |
+| Accepted for review | the 6 version-only checks of the open set, as T2 | the same 6 |
+| Conditions accepted | none, because without a lab nothing about a condition was proven | none, because the forms of the known set have no claims behind them |
 
-- The two planted errors that need a lab were tried on their own: a setting that the program does not have, and a wrong default that both readers believe. The program itself catches both. So 12 of 13.
-- **Nobody catches the thirteenth:** a row that ends right below the real fix, while no page names the right version and no day speaks against it. The check would call the last affected build clean. Only a second feed could show it.
+**What the back half alone would give, next to the released check of today:**
+
+| Flaw | Back half alone | Today | What is missing for more |
+| --- | --- | --- | --- |
+| CVE-2024-6387 | T1 | T1 | |
+| CVE-2025-62168 | T1 | T2 | |
+| CVE-2026-123158 | T1 | T2 | |
+| CVE-2020-1472 | T1 | T3 | |
+| CVE-2023-48795 | T3 | T2 | The words of the vendor |
+| CVE-2026-42945, CVE-2026-9256 | T3 | T3 | The shape allows no more |
+| CVE-2021-23017 | T2 | T1 | An image of this nginx with systemd |
+| CVE-2024-47176 | T2 | T1 | Three attack classes that no recipe of cups-browsed builds |
+| CVE-2025-10230 | T2 | T3 | Two domain controllers on one machine, and five classes |
+| CVE-2025-26465 | T2 | T3 | Seven classes. Most of them are about a server, and this is a client |
+| CVE-2022-41741 | T2 | T3 | A recipe: no image has this module |
+| CVE-2019-15107 | T2 | T2 | An image of Webmin with an init system, and eight classes |
+
+- **A T1 in the first column is not a released T1.** It says that states, attacks and mutations passed. The forms were written by hand, no reader worked on them and no person has read the result.
+- T1 is a proven condition, T3 a condition that cannot be proven all the way, T2 versions only. For five flaws the released check says more than the engine would let it say now (CVE-2021-23017, CVE-2024-47176, CVE-2025-10230, CVE-2025-26465, CVE-2022-41741). The engine is stricter there: it wants every state and every class on a machine. The attack on the released checks in section 6 found nothing wrong with the first four. It built no machine for the fifth.
+- **Nobody catches the thirteenth planted error:** a row that ends right below the real fix, while no page names the right version and no day speaks against it. The check would call the last affected build clean. Only a second feed could show it.
 - The held-back part was drawn by chance from the version-only flaws of batch 2. Its file lies outside of the repository (sha256 `965aa9eaed9ffcb4111bec69e060cae79cffe42c9b2bbd516a36c0fc8b578978`), and no result, log or commit names a flaw of it. It holds no flaw with a condition: that needs a form from a person.
-- **The run with a lab was not done.** The load of the machine was between 20 and 75 for hours, and the agreed limit is 12. `bench run --lab --keep DIR` waits by itself and goes on where it was interrupted.
+- The run with a lab took 2 hours 13 minutes, two containers at a time, and started none while the load of the machine was above 12.
+- The score names the engine 2bf6001cdee1. These are the first digits of the hash of the program file, which was built from the commit f7a991a4, with all repairs to the scanner.
 
 ## 6. The released checks
 
 `attack --lab` ran the whole library against all 19 released checks of the present content: 32,802 cases, 1,079 of them machines that were built and proven, for the 12 checks whose program has a recipe.
 
-**No wrong "not exposed", no wrong "not affected", no secret in an answer, and silence on the machines of other flaws.** 50 wrong alarms, 38 known limits.
+**Outside of the known limits: no wrong "not exposed", no wrong "not affected", no secret in an answer, and silence on the machines of other flaws.** 50 wrong alarms.
+
+**The 38 known limits are wrong safe answers as well.** The contract names them, a person has to accept them, and they stay until the scanner can see more: 19 times a process from before the update (plus 5 times as a state), 7 times the same program under a package name that no row has, 6 times a file that was changed within two seconds after the start, once a second build of a program that is not a listed server.
 
 | Check | Tier | Machines | Wrong alarms, by kind |
 | --- | --- | --- | --- |
