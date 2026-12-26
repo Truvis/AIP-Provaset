@@ -183,13 +183,15 @@ Without the second step nobody has approved the batch, the index names nobody, a
 | What | Limit |
 | --- | --- |
 | Rows that came, went or changed in any way | 10% |
-| Rows that are gone, a lower fixed version, a new fix in a version that the package already had, "nobody knows" that became "not affected", a first fix with nothing to compare, and the like | 20 rows of each kind |
-| Rows that said "affected" and now say "not affected" | 100 rows |
-| The same in packages of the kernel | 1% of the rows of the release, for each kind |
+| Rows that are gone, that say "not affected" and did not before, a lower fixed version, a new fix in a version that the package already had, a first fix with nothing to compare, and the like | 20 rows of each kind |
+| Debian: rows that said "affected" and now say "not affected" | 100 rows |
+| Ubuntu: rows that are gone. Ubuntu has no words for "not affected" and takes the row away | 500 rows |
+| Debian sid: fixes in a version that the package already had | 200 rows |
+| Packages of the kernel, for Ubuntu, Red Hat and Alpine | 1% of the rows of the release, for each kind |
 | A row of a minor release of Red Hat that takes back what the row of the major release says | none |
 | Lower severities, and entries that left the list of exploited flaws | 1% of the list, and more than 20 |
 
-They come from four weeks of real lists of Debian and Ubuntu (`docs/research/version_data_changes.md`). For Red Hat and Alpine nothing was measured.
+They come from four weeks of real lists of Debian and Ubuntu (`docs/research/version_data_changes.md`). For Red Hat and Alpine nobody has counted. **Approve often.** After a day almost nothing is over a limit. After a week the newest Ubuntu usually is, because more than 10% of its list is new.
 
 **All details** stand behind it, for the case that something looks odd:
 

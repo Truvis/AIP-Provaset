@@ -35,9 +35,6 @@ LISTS = {"debian": "Debian", "ubuntu": "Ubuntu", "redhat": "Red Hat", "alpine": 
 USUAL_AGE = {"debian": 3, "ubuntu": 3, "redhat": 10, "alpine": 45, "kev": 14, "meta": 10}
 
 
-FEW = 20  # rows of one release that may change in the same suspicious way before the gate closes
-
-
 @dataclass(frozen=True)
 class Kind:
     """A kind of change after which a finding can end or get weaker."""
@@ -46,43 +43,42 @@ class Kind:
     means: str
     one: str  # one of them, behind "20 times: "
     reason: str  # what to think when there are too many
-    day: int  # the most rows that were seen between two batches one day apart, all systems together, without the kernel
-    week: int  # and one week apart
+    # What is usual: the most rows on all days that were counted but one, all systems together, without the kernel.
+    day: int = 0
+    week: int = 0  # the same for weeks, and never less than for days
     kernel_day: int = 0  # the same in packages of the kernel
     kernel_week: int = 0
-    limit: int = FEW  # for one release, without the kernel
     rows: bool = True  # counted in rows with a flaw
 
 
-# In the order in which a person should worry. The numbers are what was seen in the lists of Debian and Ubuntu from
-# 28 November to 26 December 2026. docs/research/version_data_changes.md has all of them and says how to count again.
+# In the order in which a person should worry. The numbers come from the lists of Debian and Ubuntu, seven days and four
+# weeks up to 26 December 2026. docs/research/version_data_changes.md has all of them and says how they were counted.
 GONE, SAYS_CLEAN, WAS_OPEN, LOWER, KNOWN_FIX, FIRST_FIX, NO_ANSWER, LIMITED, LOST_LIST, OLDER_LISTED = (
     "gone", "clean", "was open", "lower", "known fix", "first fix", "no answer", "limited", "lost list", "older listed",
 )
 KINDS = {
     GONE: Kind("Rows that are gone", "The finding ends. Right when the publisher took the flaw back, wrong when the list is damaged",
-               "a row is gone", "A list that was cut off or damaged looks like this", 0, 0),
+               "a row is gone", "A list that was cut off or damaged looks like this", 22, 706, 3392, 3392),
     SAYS_CLEAN: Kind('Rows that now say "not affected"', "The finding ends. Right when the publisher looked again",
-                     'a row says "not affected" and said "affected" before', "A publisher looks again at some flaws every day. Many at once are more likely a mistake in the list or in its reader", 0, 0, limit=100),
+                     'a row says "not affected" and said "affected" before', "A publisher looks again at some flaws every day. Many at once are more likely a mistake in the list or in its reader", 30, 98, 0, 2),
     WAS_OPEN: Kind('Rows that said "nobody knows" and now say "not affected"', "The finding ends. Right when the publisher has decided",
-                   'a row says "not affected" and said "nobody knows" before', "A reader that takes a missing answer for a good one looks like this", 0, 0),
+                   'a row says "not affected" and said "nobody knows" before', "A reader that takes a missing answer for a good one looks like this"),
     LOWER: Kind("Rows with a lower fixed version", "Machines with a version between the two lose the finding",
-                "a fixed version is lower than before", "A publisher hardly ever lowers one", 0, 0),
+                "a fixed version is lower than before", "A publisher hardly ever lowers one"),
     KNOWN_FIX: Kind("New fixes in a version that the package already had", "The finding ends on every machine that is up to date. Right when the publisher finds out late that an old version has the fix",
-                    "a flaw is called fixed in a version that the package already had", "A new fix comes in a new version. A reader that takes the version in the archive for the fixed one looks like this", 0, 0),
+                    "a flaw is called fixed in a version that the package already had", "A new fix comes in a new version. A reader that takes the version in the archive for the fixed one looks like this", 4, 156, 8886, 8886),
     FIRST_FIX: Kind("First fixes of a package, with nothing to compare", "The finding ends. Whether the version is a new one cannot be seen here",
-                    "a package got its first fix, and none of its versions was known", "A few packages get their first fix in a day. A new minor release of Red Hat brings many at once", 0, 0),
+                    "a package got its first fix, and none of its versions was known", "The lists of Red Hat do not say which versions were published, so this happens there. A new minor release brings many at once"),
     NO_ANSWER: Kind('Rows that say "nobody knows" and said "affected" before', "The finding stays and says less",
-                    'a row says "nobody knows" and said "affected" before', "A list with another form can look like this", 0, 0),
+                    'a row says "nobody knows" and said "affected" before', "A list with another form can look like this", 6, 16),
     LIMITED: Kind("Rows that are now about some versions only", "Machines with another version lose the finding",
-                  "a row is about some versions only, and was about all before", "A publisher seldom does this", 0, 0),
+                  "a row is about some versions only, and was about all before", "A publisher seldom does this"),
     LOST_LIST: Kind("Packages without their list of published versions", 'The scanner now believes "not affected" for a build of the package from anywhere',
-                    "a package has lost its list of published versions", 'The scanner then believes "not affected" for a build from anywhere', 0, 0, rows=False),
+                    "a package has lost its list of published versions", 'The scanner then believes "not affected" for a build from anywhere', rows=False),
     OLDER_LISTED: Kind("Older versions that a system is now said to have published", 'The scanner can now believe "not affected" for a machine with such a version',
-                       "a version below the newest known one is newly listed as published", "A point release of a system does this, and a new table of versions in this program", 0, 0, rows=False),
+                       "a version below the newest known one is newly listed as published", "A point release of a system does this, and a new table of versions in this program", rows=False),
 }
-NEW_FIXES = Kind("", "", "", "", 0, 0)  # rows with an ordinary fix, kernels included
-LOST_FLAWS = Kind("", "", "", "", 0, 0)  # flaws that no list names any more
+NEW_FIXES = Kind("", "", "", "", 115, 7096)  # rows with an ordinary fix, kernels included
 LONG = 2  # days between two batches, after which the numbers of a week are the ones to compare with
 LEVELS = {"critical": 5, "high": 4, "medium": 3, "low": 2, "none": 1}
 
@@ -260,7 +256,7 @@ def _family(package: str) -> str:
 def _where(suspects: list[Suspect]) -> list[str]:
     """A table: in which systems and packages the changes are that could hide a flaw."""
     by_path: dict[str, list[Suspect]] = {}
-    for suspect in suspects:
+    for suspect in (s for s in suspects if KINDS[s.kind].rows):
         by_path.setdefault(suspect.path, []).append(suspect)
     ordered = sorted(by_path.items(), key=lambda item: (-len({s.cve for s in item[1]}), item[0]))
     out = ["", "| Where | Rows | Flaws | Packages |", "| --- | --- | --- | --- |"]
@@ -332,9 +328,9 @@ def lines(counted: Counted) -> list[str]:
     c = counted
     feed_lines, unusual_lists, failed, refused = _lists(c)
     number: Counter[tuple[str, bool]] = Counter((s.kind, is_kernel(s.package)) for s in c.suspects)
-    hiding = sum(count for (kind, _), count in number.items() if KINDS[kind].rows)
+    hiding, in_kernels = (sum(count for (kind, kernel), count in number.items() if KINDS[kind].rows and kernel is which) for which in (False, True))
     span = "a week" if c.days > LONG else "a day"
-    most = sum(_most(c, kind) + _most(c, kind, True) for kind in KINDS.values() if kind.rows)
+    most = sum(_most(c, kind) for kind in KINDS.values() if kind.rows)
     lost = len(c.not_exploited) + len(c.no_ransomware)
     out = [f"# Version data of {c.made_on}: what changed", ""]
     out += [f'**This first part is enough to decide.** The full lists behind it start at "{DETAILS[2:]}".', ""]
@@ -352,7 +348,11 @@ def lines(counted: Counted) -> list[str]:
     if not failed and not refused:
         out.append("- Every list was read." if all(f["status"] == "new" for f in c.feeds) else "- Every list that was asked for was read.")
     if not c.first:
-        out.append(f"- **{_many(hiding, 'change of a row', 'changes of rows')} could hide a flaw.** Up to {most:,} in {span} are usual." if hiding else "- No row was taken away, none says less than before, and every new fix is in a new version.")
+        if hiding or in_kernels:
+            out.append(f"- **{_many(hiding, 'change of a row', 'changes of rows')} could hide a flaw.** Up to {most:,} in {span} are usual."
+                       + (f" In packages of the kernel there are {in_kernels:,} more, mostly the same few flaws in many packages." if in_kernels else ""))
+        else:
+            out.append("- No row was taken away, none says less than before, and every new fix is in a new version.")
     to_open = _to_open(c)
     out += [f"- Open the {_many(len(to_open), 'row', 'rows')} at the end of this part before you approve.", ""]
 
@@ -389,7 +389,7 @@ def lines(counted: Counted) -> list[str]:
         if count := number[(name, True)]:
             table.append((f"{kind.what}, in packages of the kernel", count, _usual(_most(c, kind, True)), kind.means))
     if c.lost_flaws:
-        table.insert(0, ("Flaws that no list names any more", len(c.lost_flaws), _usual(_most(c, LOST_FLAWS)), f"No machine gets a finding for them: {_named(c.lost_flaws)}"))
+        table.insert(0, ("Flaws that no list names any more", len(c.lost_flaws), "", f"No machine gets a finding for them: {_named(c.lost_flaws)}"))
     if c.faded:
         table.append(("Flaws that are less severe than before", c.faded, "", "The finding stays and moves down the list"))
     if c.lost_titles:
@@ -400,7 +400,8 @@ def lines(counted: Counted) -> list[str]:
         out.append("There is no older data, so nothing can be seen to vanish. A row that is wrong from the start shows only in the rows that you open.")
     elif table:
         out += [f"| What | How many | Usual in {span} | What it does |", "| --- | --- | --- | --- |", *(f"| {what} | {count:,} | {usual} | {means} |" for what, count, usual, means in table)]
-        if c.suspects:
+        out += ["", f'"Usual" is what was not exceeded in all but one of the {"four weeks" if c.days > LONG else "seven days"} that were counted for Debian and Ubuntu, all systems together. For Red Hat and Alpine nobody has counted.']
+        if hiding or in_kernels:
             out += _where(c.suspects)
         out += ["", 'Each one stands by name under "Every removed row" and the parts after it.']
     else:

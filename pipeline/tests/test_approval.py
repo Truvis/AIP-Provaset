@@ -115,7 +115,7 @@ def test_the_summary_says_what_came_went_and_changed_and_what_could_hide_a_flaw(
     assert re.search(r"\| Packages with a known flaw \| [0-9]+ \| [0-9]+ \| 1 \| 0 \| 2 \|", page)
     assert re.search(r"\| Rows: one flaw in one package of one release \| [0-9,]+ \| [0-9,]+ \| 1 \| 1 \| 3 \|", page)
     assert "- Nothing is over a limit." in page and "- **4 changes of rows could hide a flaw.**" in page
-    assert re.search(r"\| Flaws that no list names any more \| 2 \| [^|]+ \| No machine gets a finding for them: CVE-2098-0001, CVE-2098-0002 \|", page)
+    assert "| Flaws that no list names any more | 2 |  | No machine gets a finding for them: CVE-2098-0001, CVE-2098-0002 |" in page
     for what in ("Rows that are gone", 'Rows that now say "not affected"', "Rows with a lower fixed version", 'Rows that say "nobody knows" and said "affected" before'):
         assert f"| {what} | 1 |" in page, what
     assert "| Flaws that are no longer called exploited, or used by ransomware | 1 |  | The mark goes away: CVE-2019-11043 |" in page
@@ -224,7 +224,7 @@ def test_what_is_usual_depends_on_the_days_between_two_batches():
     counted = summary.Counted("2026-12-26", first=False, version=1, feeds=[])
     kind = replace(summary.KINDS[summary.GONE], day=3, week=30, kernel_day=5, kernel_week=50)
     assert [summary._most(replace(counted, days=days), kind, kernel) for days in (0, 2, 3, 40) for kernel in (False, True)] == [3, 5, 3, 5, 30, 50, 30, 50]
-    # What was seen in a week is never less than what was seen in a day, and no limit is below the usual number for a day.
+    # What was seen in a week is never less than what was seen in a day.
     for known in summary.KINDS.values():
         assert known.day <= known.week and known.kernel_day <= known.kernel_week
 
@@ -244,8 +244,8 @@ def test_what_is_over_a_limit_says_why_it_is_unusual(tmp_path):
     page = summary.of_report(text.encode())
     assert stops and "- **3 things are over a limit.** The release stops until the person who approves accepts each one by name." in page
     assert "- **Debian 12** (`rows/debian-12.jsonl.gz`): 2990 of 3000 entries were removed or changed, 99.7%. The limit is 10%" in page
-    assert "1495 times: a flaw is called fixed in a version that the package already had. The limit is 20 for a release. A new fix comes in a new version." in page
-    assert "1495 times in packages of the kernel: a flaw is called fixed in a version that the package already had. The limit is 1% of the release, 30." in page
+    assert "1495 times: a flaw is called fixed in a version that the package already had. The limit is 20 for this release. A new fix comes in a new version." in page
+    assert "1495 times in packages of the kernel: a flaw is called fixed in a version that the package already had. The limit is 20 for this release." in page
     assert "| New fixes in a version that the package already had | 1,495 |" in page and "| New fixes in a version that the package already had, in packages of the kernel | 1,495 |" in page and '"fixed in 0.0.1-1", and the package already had 3.0-9' in page
     report = signing.read_report(text.encode())
     assert report["over_limit"] == ["rows/debian-12.jsonl.gz"] and len(report["files"]) == 3

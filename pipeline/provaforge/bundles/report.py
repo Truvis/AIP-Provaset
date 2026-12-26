@@ -41,10 +41,17 @@ from .summary import (
 
 MAX_MOVE = 0.10
 # Changes that are rare in ordinary work and make findings vanish or fade have a
-# limit for each kind and release (summary.py, KINDS). Flaws of the kernel come
-# by the hundred and are the same flaw in thirty packages, so for kernels the
-# limit is a share of the release, and never less than a few.
-FEW_SUSPICIOUS = summary.FEW
+# limit for each kind and each release: a few rows. Three habits of publishers
+# need more (docs/research/version_data_changes.md has what was counted):
+#   Debian says "not affected" when it has looked at a flaw, up to 61 times in a week
+#   Ubuntu has no such words and takes the row away, up to 410 times in a week, and 904 times in a new release
+#   an upload to sid closes flaws under a version that the list knows already
+FEW_SUSPICIOUS = 20
+LIMITS = {("debian", SAYS_CLEAN): 100, ("ubuntu", GONE): 500}
+LIMIT_KNOWN_IN_SID = 200
+# Ubuntu has a hundred packages of the kernel, and one flaw stands in most of
+# them. There, and where nobody has counted, the limit for kernels is a share of
+# the release. Debian has one kernel, and it is a program like any other.
 MAX_SUSPICIOUS = 0.01
 DRAWN = 50
 
@@ -92,7 +99,7 @@ class Change:
         self.path, self.ecosystem = path, ecosystem
         self.old = len(old) if old else 0
         self.new = len(new) if new else 0
-        self.development = path in {f"rows/{distro}-{release}.jsonl.gz" for distro, release in config.DEVELOPMENT.items()}
+        self.development = path in DEVELOPMENT
         self.counts: Counter[str] = Counter()
         self.quiet = 0  # removed rows that said "not affected"
         self.new_fixes = 0  # in a version above everything that the package had before: the ordinary change
@@ -274,6 +281,26 @@ def _suspicious(group: str, count: int, total: int, what: str, why: str, accepte
     return [Move(group, f"{count} of {total} entries: {what}", f"{why}.", group in accepted)]
 
 
+DEVELOPMENT = frozenset(f"rows/{distro}-{release}.jsonl.gz" for distro, release in config.DEVELOPMENT.items())
+
+
+def limit(group: str, kind: str, kernel: bool, size: int) -> int:
+    """How many rows of a release may change in one suspicious way. size is the number of its rows."""
+    distro = group.removeprefix("rows/").rpartition("-")[0]
+    if kernel and (distro != "debian" or group in DEVELOPMENT):
+        return max(FEW_SUSPICIOUS, int(size * MAX_SUSPICIOUS))
+    if group in DEVELOPMENT and kind == KNOWN_FIX:
+        return LIMIT_KNOWN_IN_SID
+    return LIMITS.get((distro, kind), FEW_SUSPICIOUS)
+
+
+def _by_kind(suspects: list[Suspect]) -> dict[tuple[str, bool], list[Suspect]]:
+    out: dict[tuple[str, bool], list[Suspect]] = defaultdict(list)
+    for suspect in suspects:
+        out[(suspect.kind, is_kernel(suspect.package))].append(suspect)
+    return out
+
+
 def _kinds(group: str, changes: list[Change], suspects: list[Suspect], size: int, accepted: list[str]) -> list[Move]:
     """Every kind of change that could hide a flaw, against its own limit in one release with its minor releases."""
     out: list[Move] = []
@@ -286,18 +313,17 @@ def _kinds(group: str, changes: list[Change], suspects: list[Suspect], size: int
     if any(c.how[0] != c.how[1] for c in changes):
         before, now = next(c.how for c in changes if c.how[0] != c.how[1])
         over(f"the lists of published versions have another form, {before or 'none'} before and {now or 'none'} now", NO_LISTS)
-    number: Counter[tuple[str, bool]] = Counter((s.kind, is_kernel(s.package)) for s in suspects)
-    # Of a program whose flaws were named after its build, all rows count as one. A reader that is wrong is so for hundreds of programs.
+    # Of a program whose flaws were named after its build, all rows count as one. A reader that is wrong is so for hundreds
+    # of programs. For kernels this is the way of Ubuntu only.
     late = {(c.path, *row) for c in changes for row in c.named_late}
-    rows_of_late = [s for s in suspects if s.kind == KNOWN_FIX and not is_kernel(s.package) and (s.path, s.package, s.module, s.cve) in late]
-    for kind, known in summary.KINDS.items():
-        programs, kernels = number[(kind, False)], number[(kind, True)]
-        most = max(FEW_SUSPICIOUS, int(size * MAX_SUSPICIOUS))
-        counted = programs if kind != KNOWN_FIX else programs - len(rows_of_late) + len({(s.path, s.package) for s in rows_of_late})
-        if counted > known.limit:
-            over(f"{programs} times: {known.one}", f"The limit is {known.limit} for a release. {known.reason}", (kind, False))
-        if kernels > most:
-            over(f"{kernels} times in packages of the kernel: {known.one}", f"The limit is 1% of the release, {most}. {known.reason}", (kind, True))
+    many_kernels = group.startswith("rows/ubuntu-")
+    for (kind, kernel), found in sorted(_by_kind(suspects).items(), key=lambda item: (list(summary.KINDS).index(item[0][0]), item[0][1])):
+        once = {(s.path, s.package) for s in found if (s.path, s.package, s.module, s.cve) in late} if kind == KNOWN_FIX and (many_kernels or not kernel) else set()
+        counted = len(once) + sum((s.path, s.package, s.module, s.cve) not in late for s in found) if once else len(found)
+        most = limit(group, kind, kernel, size)
+        if counted > most:
+            known = summary.KINDS[kind]
+            over(f"{len(found)} times{' in packages of the kernel' if kernel else ''}: {known.one}", f"The limit is {most} for this release. {known.reason}", (kind, kernel))
     return out
 
 
@@ -514,7 +540,7 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
     if not moves:
         lines += [
             f"- In no release, nor in the titles or the KEV data, more than {MAX_MOVE:.0%} of the entries came, went or changed.",
-            f"- No kind of change that could hide a flaw is over its limit in a release: {FEW_SUSPICIOUS} rows, {summary.KINDS[SAYS_CLEAN].limit} for rows that now say \"not affected\", and {MAX_SUSPICIOUS:.0%} of the release for packages of the kernel. Each such row is listed below.",
+            f"- No kind of change that could hide a flaw is over its limit in a release: {FEW_SUSPICIOUS} rows, more for three habits of Debian and Ubuntu, and {MAX_SUSPICIOUS:.0%} of the release for the kernels of Ubuntu and Red Hat. Each such row is listed below.",
             f"- Lower severities and entries that left the KEV data are below {MAX_SUSPICIOUS:.0%} of their list or not more than {FEW_SUSPICIOUS}. They are listed below.",
         ] if in_use else [f"- First batch: no move can be measured. No system has less than {1 - MAX_MOVE:.0%} of the entries that are expected."]
     lines += ["", "## Feeds", "", "| Feed | State | Data from | Files read |", "| --- | --- | --- | --- |"]

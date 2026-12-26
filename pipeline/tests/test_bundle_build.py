@@ -402,10 +402,10 @@ def _cve(n):
     return f"2099-{n + 1:04d}"
 
 
-def compare(tmp_path, *, rows=None, meta=None, kev=None, accept=(), size=3000):
+def compare(tmp_path, *, rows=None, meta=None, kev=None, accept=(), size=3000, system=("debian", "12")):
     """Report and gate for two batches with size entries of each kind. rows, meta and kev change the entries of the second one."""
     old, new = tmp_path / "old", tmp_path / "new"
-    before, after = ReleaseRows("debian", "12"), ReleaseRows("debian", "12")
+    before, after = ReleaseRows(*system), ReleaseRows(*system)
     for n in range(size):
         package = "linux" if n % 2 else "openssl"
         statement = ("unfixed", "") if n >= 10 else ("fixed", "1.0-1" if n < 2 else "3.0-9")
@@ -414,8 +414,8 @@ def compare(tmp_path, *, rows=None, meta=None, kev=None, accept=(), size=3000):
     titles = [{"id": _cve(n), "title": "a flaw", "severity": "critical", "cvss_v3": 9.8} for n in range(size)]
     listed = [{"id": _cve(n), "added": "2099-01-02", "ransomware": True} for n in range(size)]
     first, second = "2026-12-20T00:00:00Z", "2026-12-21T00:00:00Z"
-    in_use = [_entry(old, "debian", before, first), _meta(old, titles, first), _kev(old, listed, first)]
-    entries = [_entry(new, "debian", after, second), _meta(new, [meta(n, t) if meta else t for n, t in enumerate(titles)], second),
+    in_use = [_entry(old, system[0], before, first), _meta(old, titles, first), _kev(old, listed, first)]
+    entries = [_entry(new, system[0], after, second), _meta(new, [meta(n, t) if meta else t for n, t in enumerate(titles)], second),
                _kev(new, [i for i in (kev(n, i) if kev else i for n, i in enumerate(listed)) if i], second)]
     manifest = {"format": 3, "made_on": "2026-12-22", "previous": {"content_version": 1, "index_sha256": "0" * 64, "bundles": in_use}, "accepted_moves": list(accept), "feeds": [], "bundles": entries}
     text, stops = report.make(manifest, new, old)
@@ -461,18 +461,51 @@ def test_fixes_in_a_version_that_the_package_had_close_the_gate(tmp_path, versio
     assert stops == [] and (f"openssl, fixed in {version}, had 3.0-9: CVE-2099-0101" in text) is known
 
 
-@pytest.mark.parametrize("statement, what, words", [
-    (("not_affected", ""), 'a row says "not affected" and said "affected" before', 'Rows that now say "not affected"'),
-    (("undetermined", ""), 'a row says "nobody knows" and said "affected" before', 'Rows that say "nobody knows" and said "affected" before'),
-    (("range", "1.0-1 "), "a row is about some versions only, and was about all before", "Rows that are now about some versions only"),
+@pytest.mark.parametrize("statement, what, words, limit", [
+    (("not_affected", ""), 'a row says "not affected" and said "affected" before', 'Rows that now say "not affected"', 100),
+    (("undetermined", ""), 'a row says "nobody knows" and said "affected" before', 'Rows that say "nobody knows" and said "affected" before', 20),
+    (("range", "1.0-1 "), "a row is about some versions only, and was about all before", "Rows that are now about some versions only", 20),
 ])
-def test_each_kind_of_change_has_a_limit_of_its_own(tmp_path, statement, what, words):
-    text, stops = compare(tmp_path / "over", rows=of("openssl", 21, statement))
-    assert stops == [f"rows/debian-12.jsonl.gz: 21 times: {what}"] and f"| {words} | 21 |" in text
-    assert compare(tmp_path / "few", rows=of("openssl", 20, statement))[1] == []
-    # A flaw of the kernel stands in thirty packages, so there the limit is a share of the release.
-    assert compare(tmp_path / "kernel", rows=of("linux", 30, statement))[1] == []
-    assert compare(tmp_path / "kernels", rows=of("linux", 31, statement))[1] == [f"rows/debian-12.jsonl.gz: 31 times in packages of the kernel: {what}"]
+def test_each_kind_of_change_has_a_limit_of_its_own(tmp_path, statement, what, words, limit):
+    text, stops = compare(tmp_path / "over", rows=of("openssl", limit + 1, statement))
+    assert stops == [f"rows/debian-12.jsonl.gz: {limit + 1} times: {what}"] and f"| {words} | {limit + 1} |" in text
+    assert compare(tmp_path / "few", rows=of("openssl", limit, statement))[1] == []
+    # Debian has one kernel. In Ubuntu a flaw of the kernel stands in many packages, so there the limit is a share of the release.
+    assert compare(tmp_path / "debian", rows=of("linux", limit + 1, statement))[1] == [f"rows/debian-12.jsonl.gz: {limit + 1} times in packages of the kernel: {what}"]
+    ubuntu = ("ubuntu", "24.04")
+    assert compare(tmp_path / "kernel", rows=of("linux", 30, statement), system=ubuntu)[1] == []
+    assert compare(tmp_path / "kernels", rows=of("linux", 31, statement), system=ubuntu)[1] == [f"rows/ubuntu-24.04.jsonl.gz: 31 times in packages of the kernel: {what}"]
+
+
+def test_the_limits_follow_the_habits_of_the_publishers():
+    """What was counted in real lists, docs/research/version_data_changes.md. A limit that every batch exceeds teaches people to accept without a look."""
+    def of_system(name, kind, kernel=False, size=100_000):
+        return report.limit(f"rows/{name}.jsonl.gz", kind, kernel, size)
+
+    assert [of_system("debian-12", kind) for kind in (summary.GONE, summary.SAYS_CLEAN, summary.LOWER, summary.KNOWN_FIX)] == [20, 100, 20, 20]
+    assert [of_system("ubuntu-24.04", kind) for kind in (summary.GONE, summary.SAYS_CLEAN, summary.LOWER, summary.KNOWN_FIX)] == [500, 20, 20, 20]
+    assert [of_system("rhel-9", kind) for kind in summary.KINDS] == [20] * len(summary.KINDS)
+    assert (of_system("debian-sid", summary.KNOWN_FIX), of_system("debian-sid", summary.KNOWN_FIX, True)) == (200, 1000)
+    assert [of_system(name, summary.KNOWN_FIX, True) for name in ("debian-12", "ubuntu-24.04", "rhel-9", "alpine-3.25")] == [20, 1000, 1000, 1000]
+    assert of_system("rhel-9", summary.LOWER, True, 500) == 20
+
+
+def test_a_program_whose_flaws_are_named_after_its_build_counts_once(tmp_path):
+    """Debian publishes a new browser and names the forty flaws that it mends a day later. A reader that is wrong is so for many programs at once."""
+    def batch(name, programs):
+        old, new = tmp_path / f"old{name}", tmp_path / f"new{name}"
+        packages = {f"tool{p}": range(p * 50, p * 50 + 40) for p in range(programs)}
+        published = [(package, ["1.0-2"]) for package in packages]
+        before = rows_of("12", published=published, **{package: {**{n: UNFIXED_ for n in cves}, cves[-1] + 1: ("fixed", "1.0-1")} for package, cves in packages.items()})
+        after = rows_of("12", published=published, **{package: {**{n: ("fixed", "1.0-2") for n in cves}, cves[-1] + 1: ("fixed", "1.0-1")} for package, cves in packages.items()})
+        manifest = {"format": 3, "made_on": "2026-12-22", "previous": {"content_version": 1, "index_sha256": "0" * 64, "bundles": [_entry(old, "debian", before, "2026-12-20T00:00:00Z")]},
+                    "accepted_moves": ["rows/debian-12.jsonl.gz"], "feeds": [], "bundles": [_entry(new, "debian", after, "2026-12-21T00:00:00Z")]}
+        return report.make(manifest, new, old)[0].decode()
+
+    many_rows = f"40 times: {KNOWN}"
+    text = batch("one", 1)
+    assert many_rows not in text and "| New fixes in a version that the package already had | 40 |" in text  # named, and no reason to stop
+    assert f"840 times: {KNOWN}" in batch("many", 21)
 
 
 def between(old, new, path="rows/debian-12.jsonl.gz", ecosystem="deb", **majors):
