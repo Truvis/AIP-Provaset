@@ -313,6 +313,10 @@ func (d *Data) PlatformFinding(facts *model.Facts, now time.Time) *model.Finding
 	if d.Extended(facts.OS) {
 		later = "Flaws found after " + p.EndOfSupport + " are in the version data as far as somebody still looks at the package. Their repairs are not in the repositories of the distribution."
 	}
+	none := "No fixes are published for this release any more. "
+	if facts.IsWindows() {
+		none = "Microsoft publishes no repairs for this release any more, or only for customers who pay for them. "
+	}
 	f := &model.Finding{
 		ID: model.PlatformEOLID, Kind: model.FindingPlatform,
 		Title:   platform(facts.OS) + " has had no security fixes since " + p.EndOfSupport,
@@ -323,7 +327,7 @@ func (d *Data) PlatformFinding(facts *model.Facts, now time.Time) *model.Finding
 			{Path: "os.id", Value: facts.OS.ID}, {Path: "os.version_id", Value: facts.OS.VersionID},
 		},
 		Notes: []string{
-			"No fixes are published for this release any more. " + later,
+			none + later,
 		},
 		References: []model.Reference{{URL: p.URL, Kind: model.RefVendor}},
 		Origin:     &model.RowOrigin{Row: &model.Row{Distro: p.Distro, Release: p.Release}},

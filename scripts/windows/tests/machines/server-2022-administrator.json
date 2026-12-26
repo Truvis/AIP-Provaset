@@ -80,7 +80,8 @@
    "CurrentState": 112,
    "InstallTimeHigh": 31295360,
    "InstallTimeLow": 4283453440
-  }
+  },
+  "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList\\S-1-5-18": {}
  },
  "refused_keys": [],
  "updates": [

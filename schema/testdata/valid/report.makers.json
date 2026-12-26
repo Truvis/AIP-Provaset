@@ -387,6 +387,7 @@
           "arch": "x64"
         },
         "packages": 0,
+        "parts": 1,
         "facts": [
           "os",
           "listeners",
@@ -394,7 +395,8 @@
           "winreg",
           "winsvc",
           "winrole",
-          "secureboot"
+          "secureboot",
+          "parts"
         ],
         "unknown": 2,
         "collected_at": "2026-12-26T01:00:00Z"
@@ -480,16 +482,23 @@
         "files": [
           "rows/windows-server-2025.jsonl.gz"
         ],
-        "packages": 1,
+        "packages": 2,
         "cves_affected": 1,
         "cves_undetermined": 0,
         "cves_not_affected": 0,
         "cves_without_row": 0,
-        "not_checked": []
+        "not_checked": [
+          {
+            "package": "dotnet-framework",
+            "reason": "dotnet-framework in branch 3.5+4.8: the version windows-server-2025 windows-core-x64 3.5+4.8 of .NET Framework belongs to no branch that the data knows"
+          }
+        ]
       },
       "incomplete": [
-        "only Windows itself was compared with version data: no program, no driver and no setting on this machine was checked",
+        "Windows itself and the programs that Provaset looks for were compared with version data. Any other program was not looked at, and of the settings only those of three flaws: CVE-2013-3900, CVE-2017-8563 and CVE-2023-24932",
         "the version data for Windows Server 2025 does not say which flaws have no repair yet. The machine can have flaws that this report does not list",
+        "dotnet-framework in branch 3.5+4.8 was not compared: the version windows-server-2025 windows-core-x64 3.5+4.8 of .NET Framework belongs to no branch that the data knows",
+        "the version data for dotnet-framework does not say which flaws have no repair yet. The machine can have flaws that this report does not list",
         "the content does not say how long Windows Server 2025 gets updates",
         "the facts were recorded on 2026-12-25T10:00:00Z. What changed since then is not in this report"
       ],

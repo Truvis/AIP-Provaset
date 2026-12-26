@@ -23,6 +23,7 @@ func (d *Document) Facts(name string) *model.Facts {
 	r.updates()
 	r.settings()
 	r.network()
+	r.programs()
 	f.Normalize()
 	return f
 }
@@ -96,8 +97,15 @@ func (r reader) os() {
 	}
 	var major, minor, update int
 	var build, display string
+	// Windows 8.1, Server 2012 R2 and older write 6.3 as a text and have no numbers.
+	var older string
+	if r.get("os.major", &major) == StateMissing && r.get("os.version_text", &older) == StateOK {
+		if _, err := fmt.Sscanf(older, "%d.%d", &major, &minor); err != nil {
+			older = ""
+		}
+	}
 	for id, v := range map[string]any{"os.major": &major, "os.minor": &minor, "os.build": &build} {
-		if r.get(id, v) != StateOK {
+		if r.get(id, v) != StateOK && (older == "" || id == "os.build") {
 			r.unknown(model.UnknownOS, id)
 			r.unknown("os.build", id)
 			return

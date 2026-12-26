@@ -2,6 +2,7 @@ package scan
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -265,8 +266,19 @@ func (j *judged) parts(facts *model.Facts) {
 			kbs = append(kbs, strings.TrimPrefix(kb.ID, "KB"))
 		}
 	}
-	var silent []string // programs whose rows name no flaw without a repair
+	// What the facts call unknown about one program holds back its "not affected" too: the
+	// files of a SharePoint can be new while its update is not in place.
+	unsure := map[string]string{}
+	for _, u := range facts.Unknown {
+		if ref, ok := model.ParseUnknownPath(u.Path); ok && ref.Fact == model.FactParts && ref.Key != "" && unsure[ref.Key] == "" {
+			unsure[ref.Key] = u.Reason
+		}
+	}
+	unproven := map[string]int{} // programs of Windows whose place nobody has seen on a real machine
+	var silent []string          // programs whose rows name no flaw without a repair
+	found := map[string]bool{}
 	for _, p := range facts.Parts {
+		found[p.Name] = true
 		if p.Package != "" {
 			continue // the rows of the distribution decide about its files
 		}
@@ -291,8 +303,11 @@ func (j *judged) parts(facts *model.Facts) {
 		if !slices.ContainsFunc(files, (*rows.Maker).NamesOpen) && !slices.Contains(silent, p.Name) {
 			silent = append(silent, p.Name)
 		}
+		hold := unsure[p.Name]
+		tried := p.Kind != model.PartWindowsProgram || slices.Contains(windows.Proven.Programs, p.Name)
+		held := 0
 		for _, m := range files {
-			_, why := j.compare(m, p.Name, title, makers.Question{Version: p.Version, Patches: p.Patches, System: system, Branch: p.Instance, KBs: kbs}, j.goodPart, func(f *model.Finding) {
+			n, why := j.compare(m, p.Name, title, makers.Question{Version: p.Version, Patches: p.Patches, System: system, Branch: p.Instance, KBs: kbs}, j.goodPart, func(f *model.Finding) {
 				f.Evidence = []model.FactValue{{Path: partPath(p, "version"), Value: p.Version}, {Path: partPath(p, "found"), Value: p.Found}}
 				if p.Place != "" {
 					f.Evidence = append(f.Evidence, model.FactValue{Path: partPath(p, "place"), Value: p.Place})
@@ -307,11 +322,26 @@ func (j *judged) parts(facts *model.Facts) {
 						f.Notes = append(f.Notes, "no running process is known to use this library")
 					}
 				}
-			}, true)
+			}, hold == "" && tried)
+			held += n
 			if why != "" {
 				j.notPart(p.Name, p.Name, title+": "+why)
 			}
 		}
+		switch {
+		case held == 0:
+		case hold != "":
+			why := fmt.Sprintf("by its version it has the repairs of %d CVEs. They are not called \"not affected\": %s", held, hold)
+			j.say("%s: %s", title, why)
+			j.notPart(p.Name, p.Name, title+": "+why)
+		default:
+			unproven[p.Name] += held
+			j.notPart(p.Name, p.Name, title+": nobody has tried on a real machine yet whether the version stands where Provaset reads it")
+		}
+	}
+	if len(unproven) > 0 {
+		names := slices.Sorted(maps.Keys(unproven))
+		j.say("by their versions these programs have the repairs of the other CVEs that are known about them: %s. They are not called \"not affected\", because nobody has tried on a real machine yet whether the version stands where Provaset reads it", strings.Join(names, ", "))
 	}
 	if len(silent) > 0 {
 		const most = 10
@@ -320,6 +350,8 @@ func (j *judged) parts(facts *model.Facts) {
 		}
 		j.say("%s", rows.NoOpenText(strings.Join(silent, ", ")))
 	}
+	// Several names can be unknown for one reason, and that is one sentence.
+	names, reasons := map[string][]string{}, []string{}
 	for _, u := range facts.Unknown {
 		if ref, ok := model.ParseUnknownPath(u.Path); ok && ref.Fact == model.FactParts {
 			what := "programs and libraries outside of packages"
@@ -328,9 +360,22 @@ func (j *judged) parts(facts *model.Facts) {
 			}
 			if ref.Key != "" {
 				what = ref.Key
+				if len(j.s.data.About(model.PartKind(ref.Param), ref.Key)) == 0 {
+					continue // nobody can say anything about it
+				}
 			}
 			j.notPart(ref.Key, what, u.Reason)
-			j.say("nobody could look for %s: %s", what, u.Reason)
+			if names[u.Reason] == nil {
+				reasons = append(reasons, u.Reason)
+			}
+			names[u.Reason] = append(names[u.Reason], what)
+		}
+	}
+	for _, reason := range reasons {
+		// A program that was found has a line of its own above when it matters.
+		missing := slices.DeleteFunc(names[reason], func(what string) bool { return unsure[what] != "" && found[what] })
+		if len(missing) > 0 {
+			j.say("nobody could look for %s: %s", strings.Join(missing, ", "), reason)
 		}
 	}
 }

@@ -53,6 +53,39 @@ var releases = []release{
 	{model.WindowsClient, "11-26h2", "Windows 11, version 26H2", 26300, "26H2", hotpatchAny},
 }
 
+// ended are releases that get no repairs any more, or only for customers who pay for them. There
+// are no rows about them. They have a name so that the table of support dates can speak about
+// them (content/platforms.json). The build lines are those of
+// learn.microsoft.com/windows/release-health/release-information and
+// learn.microsoft.com/windows/win32/sysinfo/operating-system-version.
+var ended = []struct {
+	id, version, name string
+	line              [3]int
+}{
+	{model.WindowsServer, "2008-r2", "Windows Server 2008 R2", [3]int{6, 1, 7601}},
+	{model.WindowsServer, "2012", "Windows Server 2012", [3]int{6, 2, 9200}},
+	{model.WindowsServer, "2012-r2", "Windows Server 2012 R2", [3]int{6, 3, 9600}},
+	{model.WindowsServer, "1709", "Windows Server, version 1709", [3]int{10, 0, 16299}},
+	{model.WindowsServer, "1803", "Windows Server, version 1803", [3]int{10, 0, 17134}},
+	{model.WindowsServer, "1903", "Windows Server, version 1903", [3]int{10, 0, 18362}},
+	{model.WindowsServer, "1909", "Windows Server, version 1909", [3]int{10, 0, 18363}},
+	{model.WindowsServer, "2004", "Windows Server, version 2004", [3]int{10, 0, 19041}},
+	{model.WindowsServer, "20h2", "Windows Server, version 20H2", [3]int{10, 0, 19042}},
+	{model.WindowsClient, "7", "Windows 7", [3]int{6, 1, 7601}},
+	{model.WindowsClient, "8", "Windows 8", [3]int{6, 2, 9200}},
+	{model.WindowsClient, "8.1", "Windows 8.1", [3]int{6, 3, 9600}},
+	{model.WindowsClient, "10-1507", "Windows 10, version 1507", [3]int{10, 0, 10240}},
+	{model.WindowsClient, "10-1511", "Windows 10, version 1511", [3]int{10, 0, 10586}},
+	{model.WindowsClient, "10-1703", "Windows 10, version 1703", [3]int{10, 0, 15063}},
+	{model.WindowsClient, "10-1709", "Windows 10, version 1709", [3]int{10, 0, 16299}},
+	{model.WindowsClient, "10-1803", "Windows 10, version 1803", [3]int{10, 0, 17134}},
+	{model.WindowsClient, "10-1903", "Windows 10, version 1903", [3]int{10, 0, 18362}},
+	{model.WindowsClient, "10-1909", "Windows 10, version 1909", [3]int{10, 0, 18363}},
+	{model.WindowsClient, "10-2004", "Windows 10, version 2004", [3]int{10, 0, 19041}},
+	{model.WindowsClient, "10-20h2", "Windows 10, version 20H2", [3]int{10, 0, 19042}},
+	{model.WindowsClient, "10-21h1", "Windows 10, version 21H1", [3]int{10, 0, 19043}},
+}
+
 // servedWith names the build line in the system files of a release that is an
 // older one with a small package that switches it on. The files, the kernel and
 // the store keep the old line, and only the registry has the new one. The number
@@ -91,6 +124,12 @@ func Identify(os *model.OSFact, line [3]int, display string) (reason string) {
 	os.PrettyName = "Windows"
 	i := slices.IndexFunc(releases, func(r release) bool { return r.id == os.ID && line == [3]int{10, 0, r.build} })
 	if i < 0 {
+		for _, r := range ended {
+			if r.id == os.ID && r.line == line {
+				os.VersionID, os.PrettyName = r.version, r.name
+				return ""
+			}
+		}
 		return fmt.Sprintf("the build line %d.%d.%d is no release of this kind that Provaset knows", line[0], line[1], line[2])
 	}
 	r := releases[i]
@@ -127,11 +166,19 @@ func mayHotpatch(os *model.OSFact) bool {
 
 // SupportRelease returns the name under which a table of support dates has to
 // list a machine. The editions for long-term servicing are supported for years
-// longer than the others and have a line of their own.
+// longer than the others, and those for companies and schools for a year longer
+// than Home and Pro. Each has a line of its own. An edition that is not known
+// counts as one of the companies: nobody is told too early that the repairs are over.
 func SupportRelease(os *model.OSFact) *model.OSFact {
 	c := *os
-	if os.ID == model.WindowsClient && os.VersionID != "" && slices.Contains([]string{"EnterpriseS", "EnterpriseSN", "EnterpriseSEval", "EnterpriseSNEval", "IoTEnterpriseS", "IoTEnterpriseSK"}, os.Edition) {
+	if os.ID != model.WindowsClient || !strings.HasPrefix(os.VersionID, "10-") && !strings.HasPrefix(os.VersionID, "11-") {
+		return &c
+	}
+	switch e := os.Edition; {
+	case slices.Contains([]string{"EnterpriseS", "EnterpriseSN", "EnterpriseSEval", "EnterpriseSNEval", "IoTEnterpriseS", "IoTEnterpriseSK"}, e):
 		c.VersionID += "-ltsc"
+	case e == "", strings.HasPrefix(e, "Enterprise"), strings.HasPrefix(e, "Education"), strings.HasPrefix(e, "IoTEnterprise"), e == "ServerRdsh":
+		c.VersionID += "-enterprise"
 	}
 	return &c
 }

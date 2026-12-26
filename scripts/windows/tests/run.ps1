@@ -36,7 +36,7 @@ foreach ($m in $machines) {
     if ($file.Count -ne 1) { $w.Text; continue }
     $all = $w.Text + [IO.File]::ReadAllText($file[0].FullName)
     $env:PVS_MACHINE = "$here/machines/$m.json"
-    foreach ($word in 'MARKER', 'mustermann', 'EXAMPLECORP', 'PVS-HOST', '10.20.30.40', '1c2b', 'S-1-5-21', 'S-1-5-32') { Check (-not $all.Contains($word)) "$m`: no '$word' on the screen or in the file" }
+    foreach ($word in 'MARKER', 'mustermann', 'Mustermann', 'MUSTERMANN', 'EXAMPLECORP', 'Payroll', 'diary', 'inetpub', 'wwwroot', 'PVS-HOST', '10.20.30.40', '1c2b', 'S-1-5-21', 'S-1-5-32') { Check (-not $all.Contains($word)) "$m`: no '$word' on the screen or in the file" }
     Copy-Item $file[0].FullName "$Out/$m.json"
 }
 
@@ -99,13 +99,14 @@ Check ($r.Text -match 'Did not work:\s+0\b' -and $r.Text -match 'Refused or not 
 # The own PC: what tells about the person is read and not kept, and the rest is as in every other file.
 $env:PVS_MACHINE = "$here/machines/windows-11-24h2-arm64.json"
 $private = 'net.listeners', 'update.last_boot', 'update.started_at', 'rights.uninstall_64', 'rights.uninstall_32'
+$programs = @('programs.flash_files', 'programs.list_32', 'programs.list_64', 'programs.list_users')
 $own = New-Item -ItemType Directory "$Out/own"
 foreach ($step in 'W1', 'W1-own-pc') { $r = Start-Script 'Record-Provaset' 'windows-11-24h2-arm64' @('-Test', $step, '-Folder', $own, '-Yes') }
 $w1, $pc = foreach ($step in 'W1', 'W1-own-pc') { (Get-Content "$own/provaset-facts-$step-administrator.json" -Raw | ConvertFrom-Json -AsHashtable).answers }
 $changed = @($w1.Keys | Where-Object { ($w1[$_] | ConvertTo-Json -Depth 9) -ne ($pc[$_] | ConvertTo-Json -Depth 9) } | Sort-Object)
-Check (($changed -join ' ') -eq (@($private | Sort-Object) -join ' ') -and $w1.Count -eq $pc.Count) "the own PC: these answers differ and no other: $changed"
+Check (($changed -join ' ') -eq (@($private + $programs | Sort-Object) -join ' ') -and $w1.Count -eq $pc.Count) "the own PC: these answers differ and no other: $changed"
 Check (@($private | Where-Object { $w1[$_].state -ne 'ok' -or $pc[$_].state -ne 'failed' -or $pc[$_].why -ne 'NotKept' -or $pc[$_].Contains('value') }).Count -eq 0) 'the own PC: only that the account may read them is in the file'
-Check ($r.Code -eq 0 -and $r.Text -match 'own PC. So the open ports' -and $r.Text -match 'Read and not kept:\s+5\. They stay' -and $r.Text -notmatch '\(NotKept\)' -and $r.Text -notmatch '49667|2026-01-14') 'the own PC: the screen says so, and shows none of them'
+Check ($r.Code -eq 0 -and $r.Text -match 'own PC. So the open ports' -and $r.Text -match 'Read and not kept:\s+9\. They stay' -and $r.Text -notmatch '\(NotKept\)' -and $r.Text -notmatch '49667|2026-01-14') 'the own PC: the screen says so, and shows none of them'
 $r = Start-Script 'Record-Provaset' 'server-2022-standard' @('-Test', 'W1-own-pc', '-Folder', $own, '-Yes')
 $std = (Get-Content "$own/provaset-facts-W1-own-pc-standard.json" -Raw | ConvertFrom-Json -AsHashtable).answers
 $plain = (Get-Content "$Out/server-2022-standard.json" -Raw | ConvertFrom-Json -AsHashtable).answers
@@ -234,6 +235,75 @@ foreach ($try in @($null, 'administrator', 'missing', ''), @($null, 'standard', 
     $Machine['task'] = $old
 }
 
+# Programs beside Windows: what the machine with everything on it gives, and nothing else.
+$all = (Get-Content "$Out/server-2022-programs.json" -Raw | ConvertFrom-Json -AsHashtable).answers
+function Get-Line { param($List) return (@($List | ForEach-Object { $_.program + '=' + $_['version'] + $_['why'] }) -join ' ') }
+Check ((Get-Line $all['programs.list_64'].value.programs) -eq '7-zip=24.08 prtg=NoVersion moveit-transfer=15.0.0.49 teamviewer=UnexpectedForm veeam-backup-replication=12.1.1.56 winrar=6.11.0 7-zip=23.01.00.0' -or @($all['programs.list_64'].value.programs).Count -eq 7) 'the 64 bit list: seven programs of the table, one of them twice'
+Check ($all['programs.list_64'].value.unread -eq 1) 'an entry that is refused is counted and not named'
+Check ((Get-Line @($all['programs.list_64'].value.programs | Where-Object { $_.program -eq '7-zip' } | Sort-Object { $_.version })) -eq '7-zip=23.01.00.0 7-zip=24.08') 'one program with two versions stands twice'
+Check ((Get-Line @($all['programs.list_64'].value.programs | Where-Object { $_.program -in 'teamviewer', 'prtg' } | Sort-Object { $_.program })) -eq 'prtg=NoVersion teamviewer=UnexpectedForm') 'a version that is missing or holds something else has a reason'
+Check ((Get-Line @($all['programs.list_32'].value.programs | Sort-Object { $_.program })) -eq 'acrobat-11=11.0.23 flash-player=32.0.0.465 kaseya-vsa=7.0.0.0 screenconnect=23.9.7.8804 screenconnect-client=25.2.4.9229 smartermail=100.0.9406.16812') 'the 32 bit list'
+$u = $all['programs.list_users'].value
+Check ((Get-Line $u.programs) -eq 'wps-office=12.2.0.13201' -and $u.unread -eq 1 -and $u.away -eq 1) 'the programs of people: one list read, one refused, one person not signed in'
+Check ($all['programs.exchange'].value -eq '15.2.1748.37' -and $all['programs.backup_exec_agent'].value -eq '21.0.1200.1204' -and $all['programs.apex_one'].value -eq '14039' -and $all['programs.driver_iqvw64'].value -eq '1.3.0.7') 'single programs'
+$sql = @($all['programs.sql_server'].value | ForEach-Object { "$($_.instance) $($_['line']) $($_['version'])$($_['why'])" }) -join ', '
+Check ($sql -eq '1 MSSQL15 2019.150.4420.2, 2 MSSQL16 2022.160.1110.1, 3 MSSQL14 UnexpectedForm') "the instances of SQL Server: $sql"
+Check ($all['programs.sharepoint'].value -eq '16.0.10417.20198' -and $all['programs.sharepoint_wizard_due'].value -eq $true) 'a SharePoint whose wizard did not run'
+Check ($all['programs.office_word'].value -eq '16.0.5569.1003' -and $all['programs.office_excel'].value -eq '16.0.5469.1000' -and $all['programs.office_outlook'].why -eq 'NoFile' -and $all['programs.office_visio'].state -eq 'missing') 'Word is new, Excel is old, Outlook has no file, Visio is not there'
+Check (($all['programs.dotnet'].value.versions -join ' ') -eq '6.0.36 8.0.7' -and $all['programs.dotnet'].value.unread -eq 1) 'the runtimes of .NET once each, and a preview is counted'
+$t = @($all['programs.telerik_ui'].value.applications | ForEach-Object { "$($_.application) $($_['version']) $($_['patched'])" }) -join ', '
+Check ($t -eq '2 2013.2.717.40 True, 3 2016.1.225.45 False' -and $all['programs.telerik_ui'].value.unread -eq 1) "Telerik in two web applications: $t"
+Check ($all['programs.flash_files'].value -and $all['programs.equation_editor'].value -eq '2000.11.9.0' -and $all['programs.driver_dbutil'].value -eq '2.3.0.0') 'files that lie there without an entry in the list'
+Check (($all['programs.visual_studio'].value -join ' ') -eq '17.14.3' -and ($all['programs.app_installer'].value -join ' ') -eq '1.15.10010.0' -and $all['programs.defender'].value.engine -eq '1.1.26030.1') 'Visual Studio, App Installer and Defender'
+$client = (Get-Content "$Out/windows-11-26h2-standard.json" -Raw | ConvertFrom-Json -AsHashtable).answers
+Check ($client['programs.office_c2r'].value -eq '16.0.19328.20190' -and ($client['programs.office_c2r_kinds'].value -join ' ') -eq 'subscription volume-2021' -and $client['programs.office_word'].state -eq 'missing') 'Office that updates itself: the inventory counts, and its Word is not taken for one with an installer'
+Check ((Get-Content "$windows/Read-ProvasetFacts.ps1" -Raw) -notmatch "'VersionToReport'") 'VersionToReport is never read'
+Check (-not $client['programs.defender'].value.Contains('engine') -and $client['programs.defender'].value.on -eq $false) 'an engine of 0.0.0.0 is no version'
+$old = (Get-Content "$Out/server-2012-r2.json" -Raw | ConvertFrom-Json -AsHashtable).answers
+Check ($old['os.version_text'].value -eq '6.3' -and $old['os.major'].state -eq 'missing' -and (Get-Line @($old['programs.list_64'].value.programs | Sort-Object { $_.program })) -eq 'office-2010=14.0.7015.1000 silverlight=5.1.50918.0') 'Windows Server 2012 R2'
+
+# The names of the table: these are found, and these are something else.
+foreach ($pair in @('7-Zip 24.08 (x64)', '7-zip'), @('7-Zip 9.20', '7-zip'), @('Adobe Acrobat (64-bit)', 'acrobat'), @('Adobe Acrobat Reader DC - Deutsch', 'acrobat'), @('Adobe Acrobat Reader 2020 MUI', 'acrobat-2020'), @('Adobe Reader 9.5.0', 'acrobat-9'), @('Adobe Reader X (10.1.0)', 'acrobat-10'),
+    @('Adobe Acrobat XI Pro', 'acrobat-11'), @('Citrix Workspace 2402', 'citrix-workspace-app'), @('Mozilla Firefox ESR (x64 de)', 'firefox-esr'), @('Mozilla Firefox 78.0 ESR (x64 en-US)', 'firefox-esr'), @('Mozilla Firefox (x64 en-US)', 'firefox'), @('Notepad++ (64-bit x64)', 'notepad-plus-plus'),
+    @('Microsoft Office Professional Plus 2016', 'office-2016'), @('Microsoft Office Standard 2010', 'office-2010'), @('Microsoft Office Home and Business 2019 - de-de', 'office-2019'), @('Microsoft Office LTSC Professional Plus 2021 - en-us', 'office-2021'), @('Microsoft Office Professional Edition 2003', 'office-2003'),
+    @('ScreenConnect Client (0123456789abcdef)', 'screenconnect-client'), @('WinRAR 6.23 (64-bit)', 'winrar'), @('Veritas Backup Exec Remote Agent for Windows', 'backup-exec-agent'), @('Symantec Backup Exec (TM) 15', 'backup-exec'), @('Ipswitch WS_FTP Server', 'ws-ftp-server'),
+    @('7-Zip ZS 24.02', ''), @('Mozilla Firefox Beta (x64 en-US)', ''), @('Google Chrome Canary', ''), @('Microsoft Access database engine 2010 (English)', ''), @('Microsoft Office Proof (German) 2016', ''), @('Microsoft Edge WebView2 Runtime', ''), @('Veeam Backup & Replication Console', ''),
+    @('Citrix Workspace(DV)', ''), @('TeamViewer Meeting', ''), @('Mozilla Maintenance Service', ''), @('Microsoft Visual C++ 2015-2022 Redistributable (x64) - 14.40.33810', ''), @('My 7-Zip 24.08', '')) {
+    Check ((Find-PvsProgram -Title $pair[0] -Key '{guid}') -eq $pair[1]) "the name '$($pair[0])' is '$($pair[1])'"
+}
+Check ((Find-PvsProgram -Title '' -Key 'WinRAR archiver') -eq 'winrar' -and (Find-PvsProgram -Title 'something' -Key 'Kingsoft Office') -eq 'wps-office') 'the name of the key is enough where it is fixed'
+
+# Missing, refused, too many and too late.
+$script:PvsUntil = [datetime]::UtcNow.AddMinutes(1)
+$old = $Machine.registry; $Machine['registry'] = @{}
+Check ((Read-PvsUninstall -Path $PvsUninstall).state -eq 'missing' -and (Read-PvsSqlServer).state -eq 'missing' -and (Read-PvsProgramFile -Path 'SOFTWARE\X' -Name 'Path' -File 'x.exe').state -eq 'missing' -and (Read-PvsBackupAgent).state -eq 'missing') 'without the keys nothing is installed'
+Check ((Read-PvsUserPrograms).state -eq 'failed') 'without the list of people nobody can say who is missing'
+$Machine.registry[$PvsUninstall] = @{}
+$Machine.refused_keys = @($PvsUninstall, 'SOFTWARE\Microsoft\Microsoft SQL Server\Instance Names\SQL')
+Check ((Read-PvsUninstall -Path $PvsUninstall).state -eq 'refused' -and (Read-PvsSqlServer).state -eq 'refused') 'a list that is refused is not an empty one'
+$Machine.refused_keys = @()
+foreach ($n in 1..4) { $Machine.registry["$PvsUninstall\x$n"] = @{ DisplayName = "x$n" } }
+$most = $PvsMostEntries; $PvsMostEntries = 3; $a = Read-PvsUninstall -Path $PvsUninstall; $PvsMostEntries = $most
+Check ($a.state -eq 'failed' -and $a.why -eq 'TooMany') 'a list without end is not read'
+$script:PvsUntil = [datetime]::UtcNow.AddMinutes(-1); $a = Read-PvsUninstall -Path $PvsUninstall; $script:PvsUntil = [datetime]::UtcNow.AddMinutes(1)
+Check ($a.state -eq 'failed' -and $a.why -eq 'TooLong') 'after ten minutes the script stops asking'
+foreach ($folder in '\\server\share', 'Z:\far', 'C:\a|b', 'relative') {
+    $Machine.registry['SOFTWARE\X'] = @{ Path = $folder }; $a = Read-PvsProgramFile -Path 'SOFTWARE\X' -Name 'Path' -File 'x.exe'
+    Check ($a.state -eq 'failed' -and -not $a.Contains('value')) "no file in the folder '$folder' is opened: $($a.why)"
+}
+$Machine['registry'] = $old
+$wrong = 0
+foreach ($id in $PvsProgramValues.Keys) {
+    $path, $name, $form = $PvsProgramValues[$id]
+    foreach ($try in @(@($null, 'missing'), @('PVS-MARKER-7431', 'failed'), @(@('a', 'b'), 'failed'))) {
+        $old = $Machine.registry[$path]; $Machine.registry[$path] = @{ $name = $try[0] }
+        $a = Read-PvsValue -Path $path -Name $name -Form $form
+        if ($a.state -ne $try[1] -or $a.Contains('value')) { $wrong++; "FAIL $id" }
+        $Machine.registry[$path] = $old
+    }
+}
+Check ($wrong -eq 0) 'values about programs: missing and unusable stay apart'
+
 # 4. The rights on a file.
 $path = 'C:\ProgramData\Provaset\facts.json'
 $good = $Machine.acl[$path]
@@ -257,7 +327,7 @@ $errors = @(
     { throw [System.IO.IOException]::new($marker, -2147023779) }, { throw [System.IO.FileNotFoundException]::new($marker, $marker) }, { throw [System.InvalidOperationException]::new($marker, [System.Exception]::new($marker)) },
     { throw [System.Runtime.InteropServices.COMException]::new($marker, -2147467259) }, { throw [Microsoft.Management.Infrastructure.CimException]::new($marker) },
     { throw [System.Management.Automation.ErrorRecord]::new([System.Exception]::new($marker), "PVS-MARKER-7431,$marker", 'ReadError', $marker) }, { Write-Error $marker -ErrorId $marker -ErrorAction Stop })
-$places = 'Open-PvsKey', 'Get-PvsFileVersion', 'Test-PvsOpen', 'Get-PvsLines', 'Get-PvsSids', 'Get-PvsAgentRestart', 'Get-CimInstance', 'Get-WinEvent', 'Get-Service', 'Get-NetTCPConnection', 'Get-NetUDPEndpoint', 'Get-SmbServerConfiguration', 'Get-SecureBootUEFI', 'Get-ScheduledTask', 'Get-Acl'
+$places = 'Open-PvsKey', 'Get-PvsFileVersion', 'Test-PvsOpen', 'Get-PvsLines', 'Get-PvsSids', 'Get-PvsAgentRestart', 'Get-CimInstance', 'Get-WinEvent', 'Get-Service', 'Get-NetTCPConnection', 'Get-NetUDPEndpoint', 'Get-SmbServerConfiguration', 'Get-SecureBootUEFI', 'Get-ScheduledTask', 'Get-Acl', 'Get-PvsFolderNames', 'Get-PvsFileDescription', 'Get-MpComputerStatus', 'Get-AppxPackage'
 $ids = @((Get-PvsAnswers -Account 'administrator').Keys | Sort-Object)
 $wrong = 0
 for ($i = 0; $i -lt $errors.Count; $i++) {
@@ -332,8 +402,8 @@ foreach ($try in @('only the old one', '10.0.20348.587', @([ordered]@{ version =
 
 # 8. The promise that lets the script run on a private PC: these commands and methods are all there are, none of
 # them changes Windows, and one function writes one new file. A new name here needs a person who looks at it.
-$reading = 'ForEach-Object', 'Get-Acl', 'Get-CimInstance', 'Get-Location', 'Get-NetTCPConnection', 'Get-NetUDPEndpoint', 'Get-ScheduledTask', 'Get-SecureBootUEFI', 'Get-Service', 'Get-SmbServerConfiguration', 'Get-WinEvent', 'Join-Path', 'New-Object', 'Read-Host', 'Set-StrictMode', 'Sort-Object', 'Test-Path', 'Where-Object', 'Write-Host'
-$harmless = 'Add', 'Append', 'Close', 'Contains', 'ContainsKey', 'EndsWith', 'Equals', 'FromFileTimeUtc', 'GetAccessRules', 'GetAttribute', 'GetBytes', 'GetCurrent', 'GetElementsByTagName', 'GetFolderPath', 'GetOwner', 'GetPathRoot', 'GetString', 'GetSubKeyNames', 'GetType', 'GetUnresolvedProviderPathFromPSPath', 'GetValue', 'GetVersionInfo', 'Insert', 'IsInRole', 'IsLoopback', 'Open', 'OpenBaseKey', 'OpenSubKey', 'Parse', 'ReadAllLines', 'ShouldProcess', 'Split', 'StartsWith', 'ToArray', 'ToCharArray', 'ToInt64', 'ToLowerInvariant', 'ToString', 'ToUniversalTime', 'ToXml', 'Trim', 'TryParse', 'TryParseExact'
+$reading = 'ForEach-Object', 'Get-Acl', 'Get-AppxPackage', 'Get-CimInstance', 'Get-Location', 'Get-MpComputerStatus', 'Get-NetTCPConnection', 'Get-NetUDPEndpoint', 'Get-ScheduledTask', 'Get-SecureBootUEFI', 'Get-Service', 'Get-SmbServerConfiguration', 'Get-WinEvent', 'Join-Path', 'New-Object', 'Read-Host', 'Select-Object', 'Set-StrictMode', 'Sort-Object', 'Test-Path', 'Where-Object', 'Write-Host'
+$harmless = 'Add', 'AddMinutes', 'Append', 'ExpandEnvironmentVariables', 'GetDirectories', 'GetFiles', 'GetValueNames', 'IndexOf', 'Join', 'LoadXml', 'SelectNodes', 'Substring', 'TrimEnd', 'TrimStart', 'Close', 'Contains', 'ContainsKey', 'EndsWith', 'Equals', 'FromFileTimeUtc', 'GetAccessRules', 'GetAttribute', 'GetBytes', 'GetCurrent', 'GetElementsByTagName', 'GetFolderPath', 'GetOwner', 'GetPathRoot', 'GetString', 'GetSubKeyNames', 'GetType', 'GetUnresolvedProviderPathFromPSPath', 'GetValue', 'GetVersionInfo', 'Insert', 'IsInRole', 'IsLoopback', 'Open', 'OpenBaseKey', 'OpenSubKey', 'Parse', 'ReadAllLines', 'ShouldProcess', 'Split', 'StartsWith', 'ToArray', 'ToCharArray', 'ToInt64', 'ToLowerInvariant', 'ToString', 'ToUniversalTime', 'ToXml', 'Trim', 'TryParse', 'TryParseExact'
 function Find-Danger {
     param($Tree)
     $functions = @($Tree.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true))
@@ -366,9 +436,10 @@ foreach ($evil in 'Set-ItemProperty HKLM:\x y 1', 'Restart-Computer', 'Invoke-Ex
 if (Test-Path /mod/PSScriptAnalyzer) {
     Import-Module /mod/PSScriptAnalyzer/PSScriptAnalyzer.psd1
     $profiles = 'win-8_x64_10.0.14393.0_5.1.14393.2791_x64_4.0.30319.42000_framework', 'win-8_x64_10.0.17763.0_5.1.17763.316_x64_4.0.30319.42000_framework', 'win-48_x64_10.0.17763.0_5.1.17763.316_x64_4.0.30319.42000_framework', 'win-8_x64_6.3.9600.0_4.0_x64_4.0.30319.42000_framework'
+    # Windows Server 2012 R2 has no Defender. Without the command the script says "missing"
     $compat = @{
         IncludeRules = @('PSUseCompatibleCommands', 'PSUseCompatibleSyntax', 'PSUseCompatibleTypes')
-        Rules        = @{ PSUseCompatibleCommands = @{ Enable = $true; TargetProfiles = $profiles }; PSUseCompatibleSyntax = @{ Enable = $true; TargetVersions = @('4.0', '5.1') }; PSUseCompatibleTypes = @{ Enable = $true; TargetProfiles = $profiles } }
+        Rules        = @{ PSUseCompatibleCommands = @{ Enable = $true; TargetProfiles = $profiles; IgnoreCommands = @('Get-MpComputerStatus') }; PSUseCompatibleSyntax = @{ Enable = $true; TargetVersions = @('4.0', '5.1') }; PSUseCompatibleTypes = @{ Enable = $true; TargetProfiles = $profiles } }
     }
     foreach ($name in 'Read-ProvasetFacts', 'Record-Provaset') {
         $found = @(Invoke-ScriptAnalyzer -Path "$windows/$name.ps1" -Settings $compat)

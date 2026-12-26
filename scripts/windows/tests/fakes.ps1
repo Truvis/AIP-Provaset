@@ -15,10 +15,14 @@ function New-CimError {
 function Stop-Refused { throw [System.UnauthorizedAccessException]::new("Access to the path 'C:\Users\$env:USERNAME' is denied.") }
 
 function Open-PvsKey {
-    param([string]$Path)
+    # The keys of people stand in the file as USERS\<number of the account>\...
+    param([string]$Path, [switch]$Users)
+    if ($Users) { $Path = ('USERS\' + $Path).TrimEnd('\') }
     if (@($Machine['refused_keys']) -contains $Path) { throw [System.Security.SecurityException]::new("Requested registry access is not allowed for $env:USERNAME") }
     if (@($Machine['broken_keys']) -contains $Path) { throw [System.IO.IOException]::new("PVS-MARKER-7431 $Path") }
     $values = $Machine.registry[$Path]
+    if ($null -eq $values -and @($Machine.registry.Keys | Where-Object { $_.StartsWith($Path + '\') }).Count -gt 0) { $values = @{} }
+    if ($null -eq $values -and $Path -eq 'USERS') { $values = @{} }
     if ($null -eq $values) { return $null }
     $key = [pscustomobject]@{ Values = $values; SubKeyCount = [int]$values['(keys)'] }
     # The registry returns a number of 32 bits with a sign, a longer one as text or as a list.
@@ -31,6 +35,7 @@ function Open-PvsKey {
     }
     $key | Add-Member NoteProperty Below @($Machine.registry.Keys | Where-Object { $_.StartsWith($Path + '\') } | ForEach-Object { $_.Substring($Path.Length + 1).Split('\')[0] } | Sort-Object -Unique)
     $key | Add-Member ScriptMethod GetSubKeyNames { return $this.Below }
+    $key | Add-Member ScriptMethod GetValueNames { return @($this.Values.Keys | Where-Object { $_ -ne '(keys)' }) }
     $key | Add-Member ScriptMethod Close { }
     return $key
 }
@@ -52,7 +57,33 @@ function Get-PvsLines {
     if ($null -eq $Machine.files[$Path]) { throw [System.IO.FileNotFoundException]::new($Path) }
     return $Machine.files[$Path]
 }
-function Get-PvsPlace { param([string]$Name) return @{ system = 'C:\Windows\system32'; programs = 'C:\Program Files'; data = 'C:\ProgramData' }[$Name] }
+function Get-PvsPlace {
+    param([string]$Name)
+    return @{ system = 'C:\Windows\system32'; programs = 'C:\Program Files'; data = 'C:\ProgramData'; windows = 'C:\Windows'; system32 = 'C:\Windows\SysWOW64'; shared = 'C:\Program Files\Common Files'; shared32 = 'C:\Program Files (x86)\Common Files' }[$Name]
+}
+function Test-PvsLocalDisk { param([string]$Root) return $Root -in 'C:\', 'D:\' }
+function Get-PvsFolderNames {
+    # Folders and files are what the paths of the file say
+    param([string]$Path, [switch]$Files)
+    if ($Machine.files[$Path] -eq 'refused') { Stop-Refused }
+    $below = @($Machine.files.Keys | Where-Object { $_.StartsWith($Path + '\', 'OrdinalIgnoreCase') } | ForEach-Object { $_.Substring($Path.Length + 1) })
+    if ($Files) { return @($below | Where-Object { -not $_.Contains('\') }) }
+    return @($below | Where-Object { $_.Contains('\') } | ForEach-Object { $_.Split('\')[0] } | Sort-Object -Unique)
+}
+function Get-PvsFileDescription { param([string]$Path) return $Machine['descriptions'][$Path] }
+function Stop-NoCommand { param([string]$Name) throw [System.Management.Automation.CommandNotFoundException]::new("The term '$Name' is not recognized for $env:USERNAME") }
+function Get-MpComputerStatus {
+    [CmdletBinding()] param()
+    if ($null -eq $Machine['defender']) { Stop-NoCommand 'Get-MpComputerStatus' }
+    $v = Get-Answer 'defender' $PSCmdlet
+    [pscustomobject]@{ AMEngineVersion = $v.engine; AMProductVersion = $v.platform; AMServiceEnabled = $v.on; ComputerID = 'PVS-MARKER-7431' }
+}
+function Get-AppxPackage {
+    [CmdletBinding()] param([string]$Name)
+    if ($Name -ne 'Microsoft.DesktopAppInstaller') { throw "the script asks for the app $Name" }
+    if ($null -eq $Machine['app_installer']) { return }
+    foreach ($v in $Machine.app_installer) { [pscustomobject]@{ Name = $Name; Version = $v; InstallLocation = 'PVS-MARKER-7431' } }
+}
 function Get-PvsAccount { return $Machine.account }
 function Get-PvsShell { return @($Machine.shell) }
 function Get-PvsSids { param([switch]$Unused) if ($Unused) { return @($Machine.sids_unused) } return @($Machine.sids) }
@@ -70,7 +101,7 @@ function Get-Answer {
     return , $v
 }
 function Get-CimInstance {
-    [CmdletBinding()] param([string]$ClassName, [string[]]$Property, [uint32]$OperationTimeoutSec)
+    [CmdletBinding()] param([string]$ClassName, [string]$Namespace, [string[]]$Property, [uint32]$OperationTimeoutSec)
     # Only what was asked for is filled in, and the key of the class, which holds the name of the computer.
     if ($OperationTimeoutSec -lt 1) { throw 'the script asks without a limit of time' }
     if ($ClassName -eq 'Win32_QuickFixEngineering') {
@@ -86,6 +117,11 @@ function Get-CimInstance {
         if ("$Property" -ne 'LastBootUpTime') { throw "the script asks for $Property" }
         $boot = Get-Answer 'boot' $PSCmdlet
         [pscustomobject]@{ LastBootUpTime = [datetime]::Parse($boot, [cultureinfo]::InvariantCulture); CSName = $env:COMPUTERNAME; RegisteredUser = $null; SerialNumber = $null }
+    }
+    elseif ($ClassName -eq 'MSFT_VSInstance' -and $Namespace -eq 'root/cimv2/vs') {
+        if ("$Property" -ne 'Version') { throw "the script asks for $Property" }
+        if ($null -eq $Machine['visual_studio']) { $PSCmdlet.WriteError((New-CimError 'HRESULT 0x8004100e' 'ObjectNotFound')); return }
+        foreach ($v in $Machine.visual_studio) { [pscustomobject]@{ Version = $v; InstallLocation = 'PVS-MARKER-7431' } }
     }
     else { throw "the script asks for $ClassName" }
 }

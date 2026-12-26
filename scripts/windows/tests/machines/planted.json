@@ -78,7 +78,8 @@
   },
   "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\Packages\\Package_for_RollupFix~31bf3856ad364e35~amd64~~PVS-MARKER-7431": {
    "CurrentState": 112
-  }
+  },
+  "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList\\S-1-5-18": {}
  },
  "refused_keys": [],
  "updates": [

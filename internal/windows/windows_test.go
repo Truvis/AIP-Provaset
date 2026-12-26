@@ -341,7 +341,7 @@ func openAnswers(t *testing.T, f *File, edition string) {
 			t.Errorf("%s: %d affected, %d not affected, a restart is missing: %v", f.Path(), len(r.Affected), len(r.NotAffected), r.RestartDue)
 		}
 		for _, o := range r.Unknown {
-			if o.Why != whyNoBuild && needsStep[o.ID.String()] == "" && !strings.Contains(o.Why, "by Microsoft's words") && !strings.Contains(o.Why, "a package of its own") {
+			if o.Why != whyNoBuild && needsStep(o.ID.String()) == "" && !strings.Contains(o.Why, "by Microsoft's words") && !strings.Contains(o.Why, "a package of its own") {
 				between++
 			}
 		}

@@ -99,7 +99,17 @@ def main(argv: list[str] | None = None, *, downloads: Downloads | None = None) -
         command.add_argument("directory", type=Path)
         command.add_argument("--downloads", type=Path, required=True, help="directory for the files of Microsoft, kept between runs")
         command.add_argument("--offline", action="store_true", help="open no connection")
+    three = commands.add_parser("ended", help="print which attacked flaws name a release or a program without repairs")
+    three.add_argument("kev", type=Path, help="CISA's list as a file")
+    three.add_argument("archive", type=Path, help="the CVE List, or an extract with one record per line")
     args = parser.parse_args(argv)
+    if args.command == "ended":
+        from ..cvelist.record import Read, records
+        from . import ended
+
+        listed = {str(e["cveID"]).removeprefix("CVE-") for e in json.loads(args.kev.read_bytes())["vulnerabilities"]}
+        print(json.dumps(ended.attacked(listed, records(args.archive, Read())), indent=1))
+        return 0
     own = downloads is None
     downloads = downloads or Downloads(args.downloads, offline=args.offline, pause_seconds=2)
     sources = Sources(register.load(), downloads, utc_now())

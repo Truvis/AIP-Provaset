@@ -1,6 +1,7 @@
 package windows
 
 import (
+	"slices"
 	"time"
 
 	"provaset/internal/model"
@@ -35,8 +36,11 @@ func (f *File) Findings(r *Result, os *model.OSFact) []*model.Finding {
 		if r.RestartDue {
 			e.Notes = append(e.Notes, "an update is installed and waits for a restart. It may hold this repair. Restart the machine and scan again")
 		}
-		if step := needsStep[e.ID]; step != "" {
+		if step := needsStep(e.ID); step != "" {
 			e.Notes = append(e.Notes, step)
+		}
+		if h.Setting {
+			e.Evidence, e.Basis = append(slices.Clone(evidence), h.Evidence...), model.BasisConditionMet
 		}
 		e.Normalize()
 		out = append(out, e)
@@ -52,6 +56,9 @@ func (f *File) Findings(r *Result, os *model.OSFact) []*model.Finding {
 }
 
 func remedy(h Hit) string {
+	if h.Setting {
+		return h.Why
+	}
 	if h.Why != "" {
 		return h.Why + ". Install the newest cumulative update, and restart"
 	}

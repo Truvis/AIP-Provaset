@@ -92,7 +92,8 @@
    "InstallTimeHigh": 31295614,
    "InstallTimeLow": 2361760256
   },
-  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\PackagesPending": {}
+  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\PackagesPending": {},
+  "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList\\S-1-5-18": {}
  },
  "refused_keys": [],
  "updates": [

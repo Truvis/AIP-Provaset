@@ -42,11 +42,13 @@ func TestFactsOfRecordedMachines(t *testing.T) {
 		"server-2022-administrator": {"windows-server 2022 Server x64", "10.0.20348.6016", "false", "winsvc.http.running"},
 		"server-2022-standard": {"windows-server 2022 Server x64", "10.0.20348.6016", "false",
 			"secureboot.ca2011_revoked winrole.ad-ds winsvc.http.running winsvc.lanmanserver.running winsvc.spooler.running winsvc.sshd.running winsvc.termservice.running winsvc.winrm.running winupdate.kb winupdate.started_build"},
-		"server-2022-restart-due":  {"windows-server 2022 Server x64", "10.0.20348.5870", "true", "winsvc.http.running"},
-		"server-2025-hotpatch":     {"windows-server 2025 Server Core x64", "10.0.26100.32313", "false", "secureboot.ca2011_revoked winsvc.http.running"},
-		"windows-11-24h2-arm64":    {"windows-client 11-24h2 Client arm64", "10.0.26100.10248", "false", "secureboot.ca2011_revoked winsvc.http.running winupdate.kernel_file"},
-		"windows-11-26h2-standard": {"windows-client 11-26h2 Client x64", "10.0.26300.7003", "false", "secureboot.ca2011_revoked winsvc.http.running"},
-		"server-2019":              {"windows-server 2019 Server x64", "10.0.17763.6293", "false", "winsvc.http.running winupdate.lcu_version"},
+		"server-2022-restart-due": {"windows-server 2022 Server x64", "10.0.20348.5870", "true", "winsvc.http.running"},
+		"server-2025-hotpatch":    {"windows-server 2025 Server Core x64", "10.0.26100.32313", "false", "secureboot.ca2011_revoked winsvc.http.running"},
+		"windows-11-24h2-arm64":   {"windows-client 11-24h2 Client arm64", "10.0.26100.10248", "false", "secureboot.ca2011_revoked winsvc.http.running winupdate.kernel_file"},
+		"windows-11-26h2-standard": {"windows-client 11-26h2 Client x64", "10.0.26300.7003", "false",
+			"parts.windows-program.citrix-workspace-app parts.windows-program.firefox parts.windows-program.firefox-esr parts.windows-program.google-chrome parts.windows-program.trueconf-client parts.windows-program.wps-office secureboot.ca2011_revoked winsvc.http.running"},
+		"server-2012-r2": {"windows-server 2012-r2 Server x64", "6.3.9600.20144", "false", "winsvc.http.running winupdate.lcu_version winupdate.newest_rollup"},
+		"server-2019":    {"windows-server 2019 Server x64", "10.0.17763.6293", "false", "winsvc.http.running winupdate.lcu_version"},
 	} {
 		f := load(t, name).Facts(name)
 		got := want{os: f.OS.ID + " " + f.OS.VersionID + " " + f.OS.Installation + " " + f.OS.Arch, build: f.OS.Build, unknown: unknown(f)}
@@ -172,7 +174,8 @@ func TestEveryAnswerCanBeMissingRefusedOrFail(t *testing.T) {
 			switch {
 			case strings.HasPrefix(id, "reg."), strings.HasPrefix(id, "role."), strings.HasPrefix(id, "svc."), strings.HasPrefix(id, "secureboot."), id == "net.listeners", id == "update.kb", id == "update.last_boot",
 				id == "update.started_build", id == "update.kernel_file", id == "update.lcu_version", id == "update.rollups",
-				id == "update.reboot_pending", id == "update.reboot_required", strings.HasPrefix(id, "os."):
+				id == "update.reboot_pending", id == "update.reboot_required", strings.HasPrefix(id, "os.") && id != "os.version_text", // only a Windows without os.major needs it
+				strings.HasPrefix(id, "programs.") && id != "programs.sharepoint_wizard_due" && id != "programs.office_c2r_kinds" && id != "programs.internet_explorer" && id != "programs.net_framework_35":
 				// Whether a service runs that does not exist is known, and the
 				// one of HTTP is unknown already.
 				if unknown(f) == unknown(d.Facts("x")) && id != "svc.http.running" && id != "svc.dns.running" {
@@ -357,6 +360,15 @@ func TestScriptsAskTheSameQuestions(t *testing.T) {
 		if got := slices.Sorted(maps.Keys(load(t, name).Answers)); !slices.Equal(got, Questions()) {
 			t.Errorf("%s: the scripts answer %v, and the table has %v", name, got, Questions())
 		}
+	}
+	// The closed table of programs, on both sides.
+	table := regexp.MustCompile(`(?s)\$PvsPrograms = \[ordered\]@\{(.*?)\n\}`).FindStringSubmatch(parts[0])[1]
+	var ids []string
+	for _, m := range regexp.MustCompile(`(?m)^    '([a-z0-9-]+)' +=`).FindAllStringSubmatch(table, -1) {
+		ids = append(ids, m[1])
+	}
+	if slices.Sort(ids); !slices.Equal(ids, slices.Sorted(maps.Keys(programs))) {
+		t.Errorf("the scripts look for %v, and programs.go has %v", ids, slices.Sorted(maps.Keys(programs)))
 	}
 	for _, n := range model.WinRegNames() {
 		if !strings.Contains(parts[0], "'reg."+n+"'") {
