@@ -278,7 +278,7 @@ None of the 32 was refuted. In one the cause was another one than reported (14),
 
 The repairs were made with these pairs in view, so the second column is no measure for other flaws. As a check beside it, the statements about 26 attacked flaws of devices that are in no pair were drawn by lot and read against their records. None was wrong. The one pair that is left is Struts 2.3.4.1, where two pages of the same maker differ (`docs/LIMITS.md` 7.4b).
 
-The count of `python -m provaforge.attacked` did not move: 1,058 of 1,867 attacked flaws before and after, 246 of 366 that ransomware uses, and with `--prove` and `--play` the scanner reported all 1,058. The count asks whether a machine with the flaw gets a line, and most wrong answers here were about one version of a flaw that had a line. A flaw also counts when one of the programs that hold it has a row. The new command `python -m provaforge.advisories silent` lists the others that a notice names.
+The count of `python -m provaforge.attacked` did not move. Of the 1,867 flaws on the list of CISA from 23 December 2026 it finds 1,058, before and after, and 246 of the 366 that ransomware uses. With `--prove` and `--play` the scanner was given a machine with each of them and reported all 1,058. The count asks whether a machine with the flaw gets a line, and most wrong answers here were about one version of a flaw that had a line. A flaw also counts when one of the programs that hold it has a row. The new command `python -m provaforge.advisories silent` lists the others that a notice names.
 
 ## Ways in: are the answers true
 
