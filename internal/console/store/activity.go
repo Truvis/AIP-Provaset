@@ -177,7 +177,8 @@ func (t *tx) attackRows(ctx context.Context, period []any) ([]core.ActivityAttac
 	return out, nil
 }
 
-// toldEntries are the entries of the audit log that the time line shows.
+// toldEntries are the entries of the audit log that the time line shows. The log
+// has the login name of a person. The time line shows the other one.
 func (t *tx) toldEntries(ctx context.Context, q core.ActivityQuery) ([]core.AuditEntry, error) {
 	parts := []string{"action IN (SELECT value FROM json_each(?))"}
 	args := []any{ms(q.From), ms(q.To), asJSON{core.ActivityActions()}}
@@ -187,7 +188,10 @@ func (t *tx) toldEntries(ctx context.Context, q core.ActivityQuery) ([]core.Audi
 			args = append(args, startsWith(area))
 		}
 	}
-	return all(ctx, t, scanAudit, "SELECT "+auditColumns+" FROM audit INDEXED BY audit_at WHERE at >= ? AND at < ? AND ("+strings.Join(parts, " OR ")+") ORDER BY at DESC, seq DESC LIMIT "+limit(maxActivityRows), args...)
+	return all(ctx, t, func(row scanner) (e core.AuditEntry, err error) {
+		e, err = scanAudit(followed{row, []any{&e.By.DisplayName}})
+		return e, err
+	}, "SELECT "+auditColumns+", coalesce((SELECT u.display_name FROM users u WHERE u.id = audit.actor_id), '') FROM audit INDEXED BY audit_at WHERE at >= ? AND at < ? AND ("+strings.Join(parts, " OR ")+") ORDER BY at DESC, seq DESC LIMIT "+limit(maxActivityRows), args...)
 }
 
 // withPackages finds the package of each detection: that of the update of one

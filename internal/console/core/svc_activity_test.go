@@ -35,6 +35,9 @@ func (o *office) scanOf(name string, at time.Time, targets ...core.ScanTarget) c
 
 func TestActivity(t *testing.T) {
 	o := newOffice(t)
+	o.update(func(tx core.Tx) error {
+		return tx.InsertUser(bg, core.UserAuth{User: core.User{ID: admin.UserID, Name: admin.Name, DisplayName: admin.DisplayName, Roles: admin.Roles, CreatedAt: benchStart}, PasswordHash: "x"})
+	})
 	activity := core.NewActivityService(o.store, o.now)
 	a, b, c := o.owned("pay-01", "Payments"), o.owned("pay-02\u202e<b>", "Payments"), o.owned("db-01", "Data platform")
 	list := func(p core.Principal, f core.ActivityFilter) core.ActivityPage {
@@ -74,6 +77,10 @@ func TestActivity(t *testing.T) {
 		if strings.Count(got, want) != 1 {
 			t.Errorf("%q is not there once:\n%s", want, got)
 		}
+	}
+	// The audit log has login names. The time line has the names of people.
+	if !strings.Contains(got, "person: Ada Example saved a team, 2 times") {
+		t.Errorf("the entries of the audit log do not name the person:\n%s", got)
 	}
 
 	// What somebody does to 120 findings in one go is one entry.
