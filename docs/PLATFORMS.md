@@ -380,7 +380,7 @@ The job queue is the seam (CONSOLE C4). An engine is the same container with the
 | **CVE List, all vendors** | Green: "perpetual, worldwide, non-exclusive, no-charge, royalty-free ... sublicense, and distribute" [V https://raw.githubusercontent.com/CVEProject/cve-website/dev/src/views/Legal/TermsOfUse.vue]. Keep MITRE's notice | Windows, network systems, storage, controllers, cameras, browsers | |
 | CISA KEV | Green, CC0 [N] | as today | |
 | AlmaLinux, Rocky | Green, MIT and BSD (O A) | OSV files | Rocky: the sentence is about the distribution, ask for one about the data |
-| SUSE, openSUSE | Green, CC-BY-4.0 with attribution (O A) | The records of updates at OSV, daily. They name no open flaw | The OVAL files name open flaws too. `robots.txt` of their server refuses programs, and Provaset respects that [D 2026-12-25]. Letter A8 in `docs/research/sources/letters.md` |
+| SUSE, openSUSE | Green, CC-BY-4.0 with attribution (O A) | The OVAL files, once a day, with open flaws. The records of updates at OSV fill what they lack | |
 | Azure Linux | Green, MIT (O A) | OSV files | |
 | Software outside of packages | Green, Apache 2.0 (Bitnami data, O I) | 251 programs, 8,742 CVEs | |
 | Libraries | Green, CC-BY 4.0 (GitHub, PyPI, Go databases, O I) | npm, PyPI, Maven, Go, NuGet | |
@@ -395,7 +395,7 @@ The job queue is the seam (CONSOLE C4). An engine is the same container with the
 | Oracle Linux, Fedora, Photon | Yellow, no grant found (O A) | Oracle, Fedora: the same way. Photon: nothing | Own rows |
 | IBM AIX | Yellow (O B) | nothing | One letter |
 | Xen | Yellow, no versions (N 6.1) | nothing | |
-| Debian | Yellow, no licence stated (LIMITS 3) | in use for tests today | Same letter as Oracle |
+| Debian | Yellow, no licence stated (LIMITS 3) | in use | |
 | Ubuntu, Alpine | Green with a duty: share alike, own files (LIMITS 3) | as today | |
 | NVD | Green, notice (X 6.3) | Second source of ranges, only where the maker's record has none, marked as such | |
 | endoflife.date, IANA, Wikidata | Green, MIT and CC0 (X 5.1) | End of support, port and maker names | |
@@ -532,21 +532,22 @@ What stages 7 to 13 open up: 7,608 CVEs of Windows (W 1.1), 2,120 of the first n
 
 "Change logs": the images of SLES, Tumbleweed and Azure Linux have no advisories in their repositories. There a CVE counts that the change log of a package names after the update and did not name before. **What is missing in Microsoft's data gives no answer at all here, and no "not affected".** Not compared: any running kernel, which needs a machine.
 
-**SUSE and openSUSE, 2026-12-26, with the records of updates at OSV.** On 2026-12-25 the rows came from SUSE's OVAL files, which name open flaws too. No program may read that server (LIMITS 3), so the same comparison was made again. The images of SLES 15 SP7, 16.0 and 16.1 and of Leap are old ones of the same releases. Tumbleweed of 1 December is no longer offered for this processor. "No record" means that the change log of a package names a CVE, and no record at OSV names it for this system: the report is silent about it and does not call it "not affected".
+**SUSE and openSUSE, 2026-12-26, with the OVAL files and the records of updates at OSV.** The images of SLES 15 SP7, 16.0 and 16.1 and of Leap are old ones of the same releases. "Silent" means that the change log of a package names a CVE, and SUSE says nothing about it for this system. The report is silent then too and does not call it "not affected". In brackets: with the records alone, as on the day before.
 
-| Image | Named by SUSE | Also ours | Not ours | Why not |
-| --- | --- | --- | --- | --- |
-| openSUSE Leap 15.6, 16.0, 16.1 | 131, 281, 106 | all | 0 | |
-| openSUSE Leap 16.0 with old servers and a kernel, scanned as a disk | 7,980 | 7,977 | 3 | Writing mistakes of SUSE: two of the numbers belong to other programs and one does not exist |
-| Tumbleweed of 20 December (change logs) | 20 | all | 0 | |
-| SLES 15 SP6, 16.0, 16.1 (change logs) | 77, 265, 88 | all | 0 | Before the rows of Leap 16 were added, 51 of the 265 were missing |
-| SLES 15 SP7 (change logs) | 365 | 358 | 7 | OpenSSL goes from 3.2.3 to 3.5.0, whose log names flaws that only later versions than 3.2.3 had. With the OVAL files the answer was "not affected". Now there is none |
-| SLES 12 SP5 of December 2019 against the newest image (change logs) | 261 | 239 | 22 | All in curl, which goes from 7.60 to 8. For at least five the CVE record names a first version after 7.60. The others were not looked at one by one |
-| SL Micro 6.0, 6.1, 6.2 against the newest images, with a kernel, scanned as a disk (change logs) | 8,690, 6,855, 6,440 | 8,597, 6,721, 6,406 | 93, 134, 34 | No record. Most are in the kernel, curl, grub, glibc, expat, SQLite and Kerberos |
-| SLES 16.1, a test version of January 2026 (change logs) | 243 | 126 | 117 | Repaired before the release came out, so no update names them |
-| SL Micro 6.1, a test version of 2024 (change logs) | 7,511 | 6,962 | 549 | 295 have no record. **254 are wrongly "not affected"**: the builds of that test version have higher numbers than those of the release |
+| Image | Named by SUSE | Also ours | Not ours | Why not | Open after all updates |
+| --- | --- | --- | --- | --- | --- |
+| openSUSE Leap 16.0, 16.1 | 281, 106 | all | 0 | | 90, 99 (0, 0) |
+| openSUSE Leap 15.6, newest image | 131 | all | 0 | | not tried again |
+| Tumbleweed of 20 December (change logs) | 20 | all | 0 | | 0: SUSE names no open flaw there |
+| SLES 16.0, 16.1 (change logs) | 265, 88 | all | 0 | | 88, 88 (0, 0) |
+| SLES 16.1, a test version of January 2026 (change logs) | 243 | all (126) | 0 | | 88 (0) |
+| SLES 15 SP7 (change logs) | 365 | 358 | 7 | OpenSSL goes from 3.2.3 to 3.5.0, whose log names flaws that began after 3.2.3, by OpenSSL's CVE records too. SUSE says "not affected" | 62 (0) |
+| SLES 15 SP6 (change logs) | 77 | all | 0 | | 360 (253). About 250 have an update, nearly all of them for subscribers |
+| SLES 12 SP5 of December 2019 against the newest image (change logs) | 261 | 239 | 22 | All in curl, which goes from 7.60 to 8. 19 are "not affected" by SUSE, and by curl's own list they began after 7.60 or are not in it. 3 are silent: one began in 7.62, two are not in that list | not tried |
+| SL Micro 6.0, 6.1, 6.2 against the newest images, with a kernel, by their package lists (change logs) | 8,690, 6,855, 6,440 | 8,645, 6,782, 6,431 (8,597, 6,721, 6,406) | 45, 73, 9 | Silent, most in the kernel, grub, SQLite and Kerberos. One in Kerberos is "not affected" by SUSE and by Debian | 3,353, 3,323, 3,486, all but about 150 in the kernel |
+| SL Micro 6.1, a test version of 2024 (change logs) | 7,511 | 7,007 (6,962) | 504 | 234 silent. **270 are wrongly "not affected"**: the builds of that test version have higher numbers than those of the release | |
 
-After all updates the scanner had no finding from a row left, with two exceptions: 253 on SLES 15 SP6 whose updates the free repository of the image does not have (39 of the first 40 are for subscribers only), and the old kernel that stays on the disk of Leap. SLES 12 SP5 was not tried with all updates. Not compared: SLED and SLES for SAP, whose rows come from the same records, and SLE Micro 5.5. Its public image calls itself `sle-micro-rancher`, and the scanner says that it has no data for that.
+Not tried again with the new rows: Leap 16.0 with old servers and a kernel, scanned as a disk (with the records alone all of 7,980 but three writing mistakes of SUSE), because the build machine had no disk left. Not compared: SLED and SLES for SAP, whose rows come from the same files, and SLE Micro 5.5. Its public image calls itself `sle-micro-rancher`, and the scanner says that it has no data for that.
 
 ### 5.2 Second block
 

@@ -1067,9 +1067,9 @@ sources:
       read_on: '2026-12-25'
       remark: 'The page of SUSE offers the files for tools. robots.txt of the server speaks against crawlers: "Disallow: /"'
     duties: [name the source, link the licence, say what was changed]
-    brings: Open flaws of SLES, openSUSE and SUSE Linux Micro. The OSV copy (entry suse) has fixes only
-    trap: A statement without a version is about the source package, one with a version about the binary package. The files
-      of SLES 16 and SUSE Linux Micro lack updates that the records at OSV have (entry suse)
+    brings: Open flaws of SLES, openSUSE Leap and SUSE Linux Micro. The OSV copy (entry suse) has fixes only
+    trap: A statement without a version is about the source package, one with a version about the binary package. The file
+      of Tumbleweed names no open flaw. The files lack updates that the records at OSV have (entry suse)
     update: daily
     fetch:
       how: Nine files, once a day, only when they have changed, one after the other
@@ -1077,7 +1077,7 @@ sources:
       - https://ftp.suse.com/pub/projects/security/oval/*
     state: used
     used_by: [bundle suse]
-    feeds: [suse-oval]
+    feeds: [suse-oval, suse-oval-updates]
     check:
       address: https://ftp.suse.com/pub/projects/security/oval/opensuse.leap.16.0-affected.xml.bz2
       form: bzip2

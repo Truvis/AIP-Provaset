@@ -3,7 +3,9 @@
 SUSE makes them anew once a day, one file per product, and offers them to tools
 under CC BY 4.0. They are the first source of the rows of SUSE, because they
 name open flaws too. What they lack comes from the records of SUSE's updates
-(bundles/suse_osv.py).
+(bundles/suse_osv.py). The file of Tumbleweed has "fixed in" only, and no open
+flaw. A release without a single open flaw gets the other name below, so that
+the scanner says what is missing.
 
 A file has one definition per CVE. Its criteria are a list of groups. A group
 names products and packages, and it holds when one of the products is there and
@@ -38,6 +40,7 @@ from typing import Any, BinaryIO, Iterator
 from . import valid_package
 
 SOURCE_NAME = "suse-oval"
+UPDATES_ONLY_NAME = "suse-oval-updates"
 LICENCE = "CC-BY-4.0, attribution: SUSE LLC"
 
 FIXED, AFFECTED, NOT_AFFECTED = "fixed", "affected", "not affected"

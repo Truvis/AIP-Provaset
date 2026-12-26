@@ -194,7 +194,7 @@ def denied(content: str, target: dict, cves: list[str], theirs: dict[str, set[st
     of_suse = False
     for file in files:
         with gzip.open(file, "rt", encoding="utf-8") as handle:
-            of_suse = json.loads(next(handle))["feed"] in ("suse-oval", "suse-osv") or of_suse
+            of_suse = json.loads(next(handle))["feed"] in ("suse-oval", "suse-oval-updates", "suse-osv") or of_suse
             for text in handle:
                 line = json.loads(text)
                 for cve in line.get("not_affected", []):

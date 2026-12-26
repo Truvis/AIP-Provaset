@@ -8,10 +8,11 @@ import (
 )
 
 // The rows of SUSE have two sources. Its OVAL files (suse-oval) name open flaws, and
-// its records of updates (suse-osv) fill what those lack. When the OVAL files could
-// not be had, the records stand alone. They name a flaw from the day on that its
-// repair is out, and only for the releases that got it. Then a flaw without an update
-// is in no row, and the report says so on every host.
+// its records of updates (suse-osv) fill what those lack. Two kinds of files know a
+// flaw only from the day on that its repair is out: the one of Tumbleweed, whose OVAL
+// file has no open flaw at all (suse-oval-updates), and that of any release for which
+// the OVAL files could not be had, so that the records stand alone. A flaw without an
+// update is in no row there, and the report says so on every host.
 //
 // Two rules hold for both, because both are silent now and then about something that
 // SUSE knows:
@@ -24,7 +25,7 @@ import (
 
 // fixesOnly holds the feeds that name only flaws with an update, by the name in the
 // header. Their files are not complete in the index.
-var fixesOnly = map[string]bool{"suse-osv": true}
+var fixesOnly = map[string]bool{"suse-osv": true, "suse-oval-updates": true}
 
 // ofSUSE reports whether a file is from one of the two sources of SUSE.
 func (t *table) ofSUSE() bool { return binaryFirst[t.File.Entry.Feed] }

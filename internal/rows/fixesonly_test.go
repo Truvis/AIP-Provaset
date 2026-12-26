@@ -124,6 +124,12 @@ func TestAFlawWithoutAnUpdateIsNeverNotAffected(t *testing.T) {
 		t.Errorf("no row names the flaw any more: %+v", a)
 	}
 
+	// The OVAL file of Tumbleweed names no open flaw either.
+	d = data(nil, parseFeed(t, "suse-oval-updates", false, "opensuse-tumbleweed", "all", `{"package":"bash","package_kind":"binary","fixed":{"5.3-2.1":["2099-0001"]}}`))
+	r = d.Host(suseFacts("opensuse-tumbleweed", "20261220", map[string]model.PkgFact{"bash": pkg("5.3-2.1", "bash", "")}))
+	expect(t, r, "", "2099-0001", "")
+	contains(t, "the report", strings.Join(r.Incomplete, "\n"), "openSUSE Tumbleweed 20261220 knows only flaws that an update repairs")
+
 	// A feed that names open flaws too says it by its silence.
 	d = data(nil, parseSUSE(t, "sles", "16.0", `{"package":"bash","package_kind":"binary","fixed":{"5-160000.1.1":["2099-0001"]}}`))
 	if r = d.Host(suseFacts("sles", "16.0", map[string]model.PkgFact{"bash": pkg("5-160000.1.1", "bash", "")})); len(r.Incomplete) != 0 {

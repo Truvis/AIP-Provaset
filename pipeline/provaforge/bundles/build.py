@@ -28,7 +28,7 @@ from ..feeds import alpine, debian, redhat_vex, suse_oval, updateinfo
 from ..util import PipelineError, info, loud_warning, parse_json, parse_rfc3339, pretty_json, rfc3339, sha256_hex, utc_now, warn
 from . import files, meta, readers, rebuilds, report, suse, suse_osv
 from .download import Downloads, Stored
-from .model import NOT_AFFECTED, FeedData, FeedError, Notes, ReleaseRows
+from .model import NOT_AFFECTED, UNFIXED, FeedData, FeedError, Notes, ReleaseRows
 
 MANIFEST = "manifest.json"
 REPORT = "report.md"
@@ -52,13 +52,15 @@ HEADERS: dict[str, dict[str, str]] = {
     ALMALINUX: {"feed": "almalinux-errata", "url": "https://osv.dev/list?ecosystem=AlmaLinux&q={id}", "licence": "unstated at the file. AlmaLinux gives the same data to OSV under MIT", "ecosystem": versions.RPM},
     ROCKY: {"feed": updateinfo.SOURCE_NAME, "url": "https://apollo.build.resf.org/api/v3/advisories/?cve={id}", "licence": updateinfo.LICENCE, "ecosystem": versions.RPM},
     AZURELINUX: {"feed": "azurelinux-osv", "url": "https://osv.dev/list?ecosystem=Azure%20Linux&q={id}", "licence": "MIT, attribution: Microsoft Corporation", "ecosystem": versions.RPM},
-    SUSE: {"feed": suse_oval.SOURCE_NAME, "url": "https://www.suse.com/security/cve/{id}/", "licence": f"{suse_oval.LICENCE}. From its OVAL files, completed with its update records at OSV", "ecosystem": versions.RPM},
+    SUSE: {"feed": suse_oval.SOURCE_NAME, "url": "https://www.suse.com/security/cve/{id}/", "licence": f"{suse_oval.LICENCE}. From https://www.suse.com/support/security/oval/, completed with SUSE's records at https://osv.dev", "ecosystem": versions.RPM},
     KEV: {"feed": "cisa-kev", "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog", "licence": "CC0-1.0"},
 }
 # What stands in for a feed that cannot be read when there are no older rows of it. These name only flaws with an
 # update. A CVE without a row can be open on the host, so their files are never complete.
 SECOND = {SUSE: {**HEADERS[SUSE], "feed": suse_osv.SOURCE_NAME, "licence": suse_osv.LICENCE}}
-FIXES_ONLY = {head["feed"] for head in SECOND.values()}
+# The name of a feed in the file of a release about which it names no open flaw at all, only updates.
+UPDATES_ONLY = {suse_oval.SOURCE_NAME: suse_oval.UPDATES_ONLY_NAME}
+FIXES_ONLY = {*UPDATES_ONLY.values(), *(head["feed"] for head in SECOND.values())}
 # SUSE makes its files anew once a day. A second run on one day takes the copy that is there.
 ONCE_A_DAY = timedelta(hours=20)
 LEAP = "openSUSE"  # the archive that has Leap
@@ -167,7 +169,7 @@ class Builder:
     def _check_rows(self, state: FeedState, all_rows: list[ReleaseRows]) -> None:
         """Compare with the files in use before anything is written, so that a feed is replaced as a whole or not at all."""
         assert state.feed_time is not None
-        old_entries = {e["path"]: e for e in (self.previous.of_feed(state.feed) if self.previous else [])}
+        old_entries = {e["path"]: e for e in (self.previous.of_feed(state.feed, UPDATES_ONLY.get(state.feed, state.feed)) if self.previous else [])}
         paths = {rows.path for rows in all_rows}
         old_entries = {p: e for p, e in old_entries.items() if p in paths or any(report.group_of(p) == report.group_of(q) for q in paths)}
         if not old_entries:
@@ -189,16 +191,17 @@ class Builder:
         head = HEADERS[state.name] if state.feed == HEADERS[state.name]["feed"] else SECOND[state.name]
         prepared = []
         for rows in all_rows:
+            feed = head["feed"] if rows.counts()[UNFIXED] else UPDATES_ONLY.get(head["feed"], head["feed"])
             header = {
                 "kind": "rows", "schema_version": files.FORMAT, "distro": rows.distro, "release": rows.release, "ecosystem": head["ecosystem"],
-                "package_kind": "source", "feed": head["feed"], "feed_time": state.feed_time, "url": head["url"], "licence": head["licence"],
+                "package_kind": "source", "feed": feed, "feed_time": state.feed_time, "url": head["url"], "licence": head["licence"],
             }
             if state.name in SUBSCRIPTIONS:
                 header["subscription"] = SUBSCRIPTIONS[state.name]
             prepared.append((rows, header, *files.rows_raw(rows, header)))
         for rows, header, raw, records in prepared:
             # A minor release holds only what differs from its major release.
-            complete = whole and state.feed not in FIXES_ONLY and not (rows.distro == "rhel" and "." in rows.release)
+            complete = whole and header["feed"] not in FIXES_ONLY and not (rows.distro == "rhel" and "." in rows.release)
             self._write(rows.path, raw, records, header, complete=complete)
             self._count(rows)
 
@@ -209,6 +212,7 @@ class Builder:
     def keep(self, state: FeedState, reason: str, only: Callable[[dict[str, Any]], bool] = lambda entry: True, *, asked: bool = True) -> None:
         """Copy the bundles in use of a feed that could not be read, or that nobody asked for. only chooses among its files."""
         names = [head["feed"] for head in (HEADERS[state.name], SECOND.get(state.name)) if head]
+        names += [UPDATES_ONLY[name] for name in names if name in UPDATES_ONLY]
         kept = [e for e in (self.previous.of_feed(*names) if self.previous else []) if only(e)]
         state.status, state.message = ("kept" if kept else "missing"), reason
         state.files, state.left_out = [], []
@@ -350,7 +354,7 @@ class Builder:
                 return (entry["distro"], entry["release"]) in hosts
 
             def read(state: FeedState, file: str = file, hosts: list[tuple[str, str]] = hosts, mine: Callable[[dict[str, Any]], bool] = mine) -> FeedData:
-                older = any(map(mine, self.previous.of_feed(state.feed))) if self.previous else False
+                older = any(map(mine, self.previous.of_feed(state.feed, UPDATES_ONLY[state.feed]))) if self.previous else False
                 try:
                     stored = self._get(state, config.SUSE_OVAL_URL.format(file=file), config.MAX_SUSE_OVAL_BYTES, every=ONCE_A_DAY)
                     data = suse.read_suse(self.downloads.path(stored), hosts)

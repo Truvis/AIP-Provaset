@@ -10,7 +10,7 @@ import json
 from datetime import timedelta
 
 import pytest
-from feedsite import NEW, Site
+from feedsite import NEW, OLD, Site
 from test_bundle_more_linux import B, SP7, Oval, archive, reasons, said
 
 from provaforge import config
@@ -47,7 +47,7 @@ def test_a_record_calls_nothing_not_affected_or_open(tmp_path):
     """The records name updates. "No update yet" and "not affected" are both silence there."""
     data = read(tmp_path, update("SUSE-SU-2026:1-1", ["CVE-2026-1111"], (BASE7, "vim", "9-150700.1", {"vim": "9-150700.1"}), (BASE7, "wireshark", "3-150000.1", {})))
     assert {s[0] for rows in data.rows for cves in rows.packages.values() for s in cves.values()} == {"fixed"}
-    assert FIXES_ONLY == {suse_osv.SOURCE_NAME}
+    assert suse_osv.SOURCE_NAME in FIXES_ONLY and "suse-oval" not in FIXES_ONLY
 
 
 def test_the_highest_of_several_updates_stands(tmp_path):
@@ -261,7 +261,7 @@ def test_every_release_of_the_configuration_has_a_file_an_archive_and_a_title():
         assert len({name for name, names in config.SUSE_OSV_ARCHIVES.items() for distro, _ in holds if distro in names}) == 1
     assert suse.Host.of("sles", "15.7").base == "suse linux enterprise server 15 sp7" and suse.Host.of("sles", "16.0").base == "suse linux enterprise server 16.0"
     assert suse.Host.of("opensuse-tumbleweed", "all").base == "opensuse tumbleweed"
-    assert (HEADERS[SUSE]["feed"], SECOND[SUSE]["feed"]) == ("suse-oval", "suse-osv") and files.COMPLETED_FROM == {"suse-oval": ("suse-osv",)}
+    assert (HEADERS[SUSE]["feed"], SECOND[SUSE]["feed"]) == ("suse-oval", "suse-osv") and set(files.COMPLETED_FROM) == {"suse-oval", "suse-oval-updates"}
 
 
 # --- both together ------------------------------------------------------------------------
@@ -336,9 +336,29 @@ class Suse:
 
 def test_a_file_has_the_open_flaws_of_one_source_and_the_updates_of_both(tmp_path, monkeypatch):
     entry, rows, feed = Suse(tmp_path, monkeypatch).run()
-    assert (entry["feed"], entry["complete"], entry["feed_time"]) == ("suse-oval", True, "2026-12-20T10:00:00Z") and "CC-BY-4.0, attribution: SUSE LLC" in entry["licence"] and "OSV" in entry["licence"]
+    assert (entry["feed"], entry["complete"], entry["feed_time"]) == ("suse-oval", True, "2026-12-20T10:00:00Z") and all(word in entry["licence"] for word in ("CC-BY-4.0, attribution: SUSE LLC", "https://www.suse.com/support/security/oval/", "https://osv.dev"))
     assert rows == {"vim": {"2026-1111": ("unfixed", "")}, B + "vim": {"2026-1111": ("unfixed", "")}, B + "nss": {"2026-2222": ("fixed", "3-1")}}
     assert [f["url"] for f in feed["files"]] == [OVAL, RECORDS]
+
+
+def test_a_release_without_any_open_flaw_is_not_called_complete(tmp_path, monkeypatch):
+    """The OVAL file of Tumbleweed says "fixed in" and nothing else. No row there means nothing, and the scanner has to say so."""
+    web = Suse(tmp_path, monkeypatch)
+    web.site.put(OVAL, web.oval("vim", "9-1"))
+    entry, rows, feed = web.run()
+    assert (entry["feed"], entry["complete"], entry["feed"] in FIXES_ONLY) == ("suse-oval-updates", False, True) and set(rows) == {B + "vim", B + "nss"}
+    # It is the same feed: the rows stay when the file is gone, and an older file is refused.
+    web.release()
+    web.site.status[OVAL] = 403
+    web.now += timedelta(days=2)
+    assert web.run("content")[0] == entry
+    del web.site.status[OVAL]
+    web.site.put(OVAL, web.oval("vim", "9-2"), OLD)
+    kept, _, feed = web.run("content")
+    assert kept == entry and "must not go back" in feed["message"]
+    web.site.put(OVAL, web.oval("vim", "affected"), "Fri, 25 Dec 2026 10:00:00 GMT")
+    web.now += timedelta(days=2)
+    assert (new := web.run("content")[0])["feed"] == "suse-oval" and new["complete"]
 
 
 def test_suse_is_asked_once_a_day_and_only_for_what_is_new(tmp_path, monkeypatch):
