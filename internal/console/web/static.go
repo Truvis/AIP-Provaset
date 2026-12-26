@@ -7,8 +7,10 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net/http"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -39,6 +41,14 @@ var staticTypes = map[string]string{
 	".txt":   "text/plain; charset=utf-8",
 }
 
+// bundles are files that a browser gets as one and that are written in pieces,
+// one for each area of the console, so that people who work side by side do not
+// meet in them. The pieces are joined in the order of their names.
+var bundles = map[string]string{
+	"console.css": "console/", // what the style sheets of the design do not have
+	"app.js":      "script/",
+}
+
 func loadStatic(files fs.FS) (map[string]staticFile, error) {
 	out := map[string]staticFile{}
 	err := fs.WalkDir(files, "static", func(name string, d fs.DirEntry, err error) error {
@@ -59,6 +69,20 @@ func loadStatic(files fs.FS) (map[string]staticFile, error) {
 	})
 	if err != nil {
 		return nil, err
+	}
+	for name, dir := range bundles {
+		var data []byte
+		for _, part := range slices.Sorted(maps.Keys(out)) {
+			if strings.HasPrefix(part, dir) && path.Ext(part) == path.Ext(name) {
+				data = append(append(data, out[part].data...), '\n')
+				delete(out, part)
+			}
+		}
+		if data == nil || out[name].data != nil {
+			return nil, fmt.Errorf("static/%s has no files, or there is a file %s", dir, name)
+		}
+		sum := sha256.Sum256(data)
+		out[name] = staticFile{data, staticTypes[path.Ext(name)], hex.EncodeToString(sum[:8])}
 	}
 	// The style sheet names its fonts. With their digests a browser keeps them
 	// for good, too.

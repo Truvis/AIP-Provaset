@@ -181,7 +181,7 @@ func (s *Server) newMachineForm(w http.ResponseWriter, r *Request, status int, f
 		Web:   form.Choice("how", "web", "Web address", "Only what the web server says about itself. No login.", false),
 		Mount: form.Choice("how", "rootfs", "Mounted file system", "A disk or an image that is mounted on the console. Nothing runs, so services and ports stay unknown.", false),
 		Addr:  form.Field(Field{ID: "addr", Label: "Address", Autocomplete: "off", Plain: true, MaxLength: 253, Hint: "A name or an IP address."}),
-		Port:  form.Field(Field{ID: "port", Label: "Port", InputMode: "numeric", Class: "short", MaxLength: 5}),
+		Port:  form.Field(Field{ID: "port", Label: "Port", InputMode: "numeric", InputClass: "short", MaxLength: 5}),
 		User:  form.Field(Field{ID: "user", Label: "Account on the machine", Plain: true, MaxLength: 32, Hint: "An ordinary account of its own. The next step gives you the commands that make it."}),
 		URL:   form.Field(Field{ID: "url", Label: "Web address", Plain: true, Placeholder: "https://shop.example.com", MaxLength: 300, Hint: "Starts with https:// or http://. Provaset sends one request and reads the answer header."}),
 		Name:  form.Field(Field{ID: "mname", Label: "Name", MaxLength: core.MaxMachineName, Hint: "Shown in lists and reports. Empty means the address."}),

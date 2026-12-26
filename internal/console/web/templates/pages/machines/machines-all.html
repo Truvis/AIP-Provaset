@@ -1,0 +1,12 @@
+{{define "content"}}{{template "flash" .Flash}}{{with .Data}}
+<header class="ph"><div><nav class="crumb" aria-label="Position"><a href="{{.Back}}">{{.BackTo}}</a></nav><h1>{{.Title}}</h1><p class="sub">{{.Lead}}</p></div></header>{{template "refused" .Form}}
+<section class="p"><header class="p-h"><h2>One action</h2></header><p class="q sm">To remove many machines, choose them one by one.</p><form class="form" action="/machines/change" method="post" novalidate data-keep="machines-all"><input type="hidden" name="query" value="{{.Filter}}"><input type="hidden" name="list" value="{{.List}}"><div class="ways" role="radiogroup" aria-label="Action">
+<div class="way">{{template "choice" .Choices.again}}</div><div class="way">{{template "choice" .Choices.access}}</div>
+<div class="way">{{template "choice" .Choices.owner}}<div class="inner">{{template "field" .ByField.owner}}</div></div>
+<div class="way">{{template "choice" .Choices.tag}}<div class="inner">{{template "field" .ByField.tag}}</div></div>
+{{if .ByField.key.Options}}<div class="way">{{template "choice" .Choices.key}}<div class="inner">{{template "field" .ByField.key}}</div></div>{{end}}
+<div class="way">{{template "choice" .Choices.pause}}</div><div class="way">{{template "choice" .Choices.resume}}</div></div><div class="go"><button class="btn main" type="submit">{{.Button}}</button><a class="btn" href="{{.Back}}">Cancel</a></div></form></section>
+<section class="p"><header class="p-h">{{template "i-list"}}<h2>What is in it</h2></header><p class="q sm">Filter: {{if .Tokens}}{{range $i, $t := .Tokens}}{{if $i}}, {{end}}{{$t.Text}}{{end}}{{else}}none, all machines{{end}}.</p><table class="stack"><thead><tr><th scope="col">Owner</th><th scope="col" class="r">Machines</th><th scope="col" class="r">Checked{{if .Today}} today{{end}}</th></tr></thead><tbody>
+{{range .Owners}}<tr><th scope="row" class="n">{{template "owner" .Key}}</th><td class="r" data-l="Machines">{{num .Machines}}</td><td class="r" data-l="Checked">{{num (sub .Machines .NotChecked)}}</td></tr>
+{{end}}</tbody></table></section>
+{{end}}{{end}}

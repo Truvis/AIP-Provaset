@@ -1,49 +1,53 @@
 {{/* Components that a few pages have. The types are in parts.go. */}}
 
-{{/* The parts of one thing, each with its own address: Tabs. */}}
-{{define "tabs"}}<nav class="tabs" aria-label="{{.Label}}">{{range .Items}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Text}}{{if or .N .Zero}}<span class="n">{{num .N}}</span>{{end}}{{with .Attend}}<span class="n attend">{{template "i-no-read"}}<span>{{.}}</span></span>{{end}}</a>{{end}}</nav>{{end}}
+{{/* The parts of one thing, each with its own address: Tabs. A word in amber when somebody should look. */}}
+{{define "tabs"}}<nav class="tabs" aria-label="{{.Label}}">{{range .Items}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{with .Icon}}{{template "icon" (mark "" . "")}}{{end}}{{.Text}}{{if or .N .Zero}}<span class="n">{{num .N}}</span>{{end}}{{with .Attend}}<span class="n u">{{.}}</span>{{end}}</a>{{end}}</nav>{{end}}
 
-{{/* The steps of a way: []Step. The page puts them into <div class="wiz"> with <div class="wiz-body"> beside them. */}}
-{{define "steps"}}<ol class="steps" aria-label="Steps">{{range .}}<li{{if .Done}} class="done"{{end}}{{if .Current}} aria-current="step"{{end}}><b>{{if and .Done .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}</b><span class="sub">{{.Sub}}{{if .Done}}<span class="vh">, done</span>{{end}}</span></li>{{end}}</ol>{{end}}
+{{/* The steps of a form with several pages: []Step. A finished step leads back. */}}
+{{define "steps"}}<ol class="steps" aria-label="Steps">{{range $i, $x := .}}<li class="{{if .Current}}is{{else if .Done}}was{{end}}"{{if .Current}} aria-current="step"{{end}}><span class="no">{{if and .Done (not .Current)}}{{template "i-check"}}{{else}}{{add $i 1}}{{end}}</span><div>{{if and .Done .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else}}<b>{{.Text}}</b>{{end}}<small>{{.Sub}}</small></div></li>{{end}}</ol>{{end}}
 
 {{/* Numbered work on a machine: []Task. */}}
-{{define "todo"}}<ol class="todo">{{range .}}<li><p>{{.Text}}</p>{{with .Command}}{{template "cmd" .}}{{end}}</li>{{end}}</ol>{{end}}
+{{define "todo"}}<ol class="nums">{{range .}}<li><div>{{.Text}}{{with .Command}}{{template "cmd" .}}{{end}}</div></li>{{end}}</ol>{{end}}
 
-{{/* A list with an icon per line: []Point, from the function points. */}}
-{{define "points"}}<ul class="marks">{{range .}}<li>{{template "icon" (mark "" .Icon "")}}<span>{{.Text}}</span></li>{{end}}</ul>{{end}}
+{{/* Short facts under each other: []Point, from the function points. "dots" is the same without icons: []string. */}}
+{{define "points"}}<ul class="l">{{range .}}<li><span class="ic">{{template "icon" (mark "" .Icon "")}}</span><div>{{.Text}}</div></li>{{end}}</ul>{{end}}
+{{define "dots"}}<ul class="dots">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
 
-{{/* Two or more fingerprints under each other: []Print. */}}
-{{define "prints"}}<dl class="fps">{{range .}}<div><dt>{{.Name}}{{with .Sub}}<span class="sub">{{.}}</span>{{end}}</dt><dd>{{template "fp" .Key}}{{with .Type}}<span class="sub">{{.}}</span>{{end}}</dd></div>{{end}}</dl>{{end}}
+{{/* Fingerprints under each other in blocks of four, so that a person can compare them: []Print. */}}
+{{define "prints"}}<dl class="prints">{{range .}}<div class="{{.Tone}}"><dt>{{.Name}}{{with .Sub}}<small>{{.}}</small>{{end}}</dt><dd>{{with .Key.Prefix}}<span class="kind">{{.}}</span>{{end}}{{range .Key.Blocks}}<span>{{.}}</span>{{end}}{{with .Type}}<span class="kind">{{.}}</span>{{end}}</dd></div>{{end}}</dl>{{end}}
 
-{{/* Longer work with a bar: Work. app.js asks for it again by its id. */}}
-{{define "work"}}<div class="working" id="{{.ID}}"{{if .Running}} data-poll{{end}} role="status"><div class="line"><p><b>{{.Lead}}</b>{{with .Text}} {{.}}{{end}}</p>{{if .Running}}<div class="actions">{{with .Reload}}<a class="btn btn-s" href="{{.}}">{{template "i-again"}}Show the current state</a>{{end}}{{if .Stop}}<form action="{{.Stop}}" method="post"><button class="btn btn-s" type="submit">{{.StopText}}</button></form>{{end}}</div>{{end}}</div>{{if .Total}}<progress value="{{.Done}}" max="{{.Total}}" aria-label="{{.Label}}">{{num .Done}} of {{num .Total}}</progress>{{end}}</div>{{end}}
-
-{{/* A strip that is read out, because no table stands beside it: Strip. */}}
-{{define "strip"}}<span class="ticks{{with .Class}} {{.}}{{end}}" role="img" aria-label="{{.Label}}">{{range .Ticks}}<i{{with .Class}} class="{{.}}"{{end}}{{with .Title}} title="{{.}}"{{end}}></i>{{end}}</span>{{end}}
-
-{{/* The key below a strip: []TickKey. */}}
-{{define "ticks-key"}}<ul class="legend">{{range .}}<li><span class="ticks" aria-hidden="true"><i{{with .Class}} class="{{.}}"{{end}}></i></span>{{if .Counted}}<b>{{num .N}}</b> {{end}}{{.Text}}</li>{{end}}</ul>{{end}}
-
-{{/* The next seven days of a schedule: Week, from the function newWeek. */}}
-{{define "week"}}<svg class="wk" viewBox="0 0 168 20" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="0" y1="0" y2="20"/><line x1="24" x2="24" y1="0" y2="20"/><line x1="48" x2="48" y1="0" y2="20"/><line x1="72" x2="72" y1="0" y2="20"/><line x1="96" x2="96" y1="0" y2="20"/><line x1="120" x2="120" y1="0" y2="20"/><line x1="144" x2="144" y1="0" y2="20"/><line x1="168" x2="168" y1="0" y2="20"/>{{range .Runs}}<rect x="{{.}}" y="4" width="2.4" height="12"/>{{end}}</svg>{{end}}
+{{/* The next seven days of a schedule: Week, from the function newWeek. The words stand beside it. "week-days" is the head of its column. */}}
+{{define "week"}}<div class="week7" role="img" aria-label="{{.Label}}">{{range .Days}}<i{{with .}} class="{{.}}"{{end}}></i>{{end}}</div>{{end}}
+{{define "week-days"}}<div class="week7" aria-hidden="true">{{range .}}<span>{{.}}</span>{{end}}</div>{{end}}
 
 {{/* The next runs in the time zone of the schedule and in UTC: []NextRun. */}}
-{{define "next-runs"}}<div class="nextruns"><h3>The next runs</h3><table class="tbl"><thead><tr><th scope="col">Local time</th><th scope="col">UTC</th></tr></thead><tbody>{{range .}}<tr><td>{{.Local}}</td><td class="nowrap">{{.UTC}}</td></tr>{{end}}</tbody></table></div>{{end}}
+{{define "next-runs"}}<table class="keep"><thead><tr><th scope="col">Local time</th><th scope="col">UTC</th></tr></thead><tbody>{{range .}}<tr><td>{{.Local}}</td><td class="nw">{{.UTC}}</td></tr>{{end}}</tbody></table>{{end}}
 
-{{/* Boxes for the days of the week: []Weekday, from the function weekdays. */}}
-{{define "weekdays"}}<fieldset class="f weekdays"><legend class="lbl">Days</legend><div>{{range .}}<label class="check"><input type="checkbox" name="day" value="{{.Value}}"{{if .On}} checked{{end}}><span aria-hidden="true">{{.Short}}</span><span class="vh">{{.Long}}</span></label>{{end}}</div></fieldset>{{end}}
+{{/* A question of the review: Question. Amber until it is answered. app.js counts the answers and leads to the next open one. */}}
+{{define "question"}}<fieldset class="qa{{if not .Answer}} open{{end}}" id="q-{{.ID}}"{{if .Error}} aria-describedby="q-{{.ID}}-err"{{else if .Hint}} aria-describedby="q-{{.ID}}-h"{{end}}><legend class="sr">{{.Text}}</legend><p>{{.Text}}</p>{{with .Error}}<span class="late" id="q-{{$.ID}}-err">{{template "i-alert"}} {{.}}</span>{{end}}{{with .Hint}}<p class="q sm" id="q-{{$.ID}}-h">{{.}}</p>{{end}}<div class="row"><div class="seg s"><label><input type="radio" name="q-{{.ID}}" value="yes"{{if eq .Answer "yes"}} checked{{end}}>Yes</label><label><input type="radio" name="q-{{.ID}}" value="no"{{if eq .Answer "no"}} checked{{end}}>No</label></div><details class="more"{{if .Note}} open{{end}}><summary>Note</summary><input class="in" id="q-{{.ID}}-n" name="q-{{.ID}}-note" aria-label="Note" value="{{.Note}}"></details></div></fieldset>{{end}}
 
-{{/* A question of the review: Question. app.js counts the answers and leads to the next open one. */}}
-{{define "question"}}<div class="ask" id="q-{{.ID}}" role="radiogroup" aria-labelledby="q-{{.ID}}-t"{{if .Error}} aria-describedby="q-{{.ID}}-err"{{else if .Hint}} aria-describedby="q-{{.ID}}-h"{{end}}><p id="q-{{.ID}}-t">{{.Text}}</p>{{with .Error}}{{/* the error comes first, like at a field */}}<span class="err" id="q-{{$.ID}}-err">{{template "i-alert"}}{{.}}</span>{{end}}{{with .Hint}}<span class="hint" id="q-{{$.ID}}-h">{{.}}</span>{{end}}<div class="ask-a"><label class="check"><input type="radio" name="q-{{.ID}}" value="yes"{{if eq .Answer "yes"}} checked{{end}}> Yes</label><label class="check"><input type="radio" name="q-{{.ID}}" value="no"{{if eq .Answer "no"}} checked{{end}}> No</label></div><details class="ask-note"{{if .Note}} open{{end}}><summary>Note</summary><label class="vh" for="q-{{.ID}}-n">Note</label><input id="q-{{.ID}}-n" name="q-{{.ID}}-note" value="{{.Note}}"></details></div>{{end}}
-
-{{/* What a document contains: []Chapter. */}}
-{{define "toc"}}<ol class="toc">{{range .}}<li{{if .Fixed}} class="fixed"{{end}}><span>{{.Text}}</span><span>{{.Size}}</span></li>{{end}}</ol>{{end}}
+{{/* A small first page of a report with its sections: Leaf. */}}
+{{define "leaf"}}<div class="leaf"><div class="lh"><b>{{.Head}}</b><span>{{.Title}}</span></div>{{template "toc" .Chapters}}</div>{{end}}
+{{define "toc"}}<ol>{{range .}}<li>{{.Text}}<span>{{.Size}}</span></li>{{end}}</ol>{{end}}
 
 {{/* The sections of a report, on or off, up and down: []Section. Every button sends the form, with "up" or "down" and the section. */}}
-{{define "order"}}<ol class="order">{{range .}}<li{{if .Fixed}} class="fixed"{{end}}>{{if .Fixed}}<div class="o">{{template "i-lock"}}<span><b>{{.Text}}</b><span class="d">{{.Sub}}</span></span></div>{{else}}<label class="o"><input type="checkbox" name="section" value="{{.Value}}"{{if .On}} checked{{end}}><span><b>{{.Text}}</b><span class="d">{{.Sub}}</span></span></label><span class="mv"><button class="btn" type="submit" name="up" value="{{.Value}}" aria-label="Move {{.Text}} up"{{if .First}} disabled{{end}}>{{template "i-up"}}</button><button class="btn" type="submit" name="down" value="{{.Value}}" aria-label="Move {{.Text}} down"{{if .Last}} disabled{{end}}>{{template "i-down"}}</button></span>{{if .Columns}}<details><summary>Columns, {{.ColumnsOn}} of {{len .Columns}}</summary><div class="cols-pick">{{range .Columns}}<label class="check"><input type="checkbox" name="col" value="{{.Value}}"{{if .Selected}} checked{{end}}> {{.Text}}</label>{{end}}</div></details>{{end}}{{end}}</li>{{end}}</ol>{{end}}
+{{define "order"}}<ol class="rparts">{{range $i, $x := .}}<li class="rpart{{if .Fixed}} fix1{{end}}"><div class="hd2"><span class="no">{{add $i 1}}</span><div><b>{{.Text}}</b><small>{{.Sub}}</small></div>{{if .Fixed}}<span class="q sm">Stays</span>{{else}}<div class="tools"><label class="pick"><input class="box" type="checkbox" name="section" value="{{.Value}}" aria-label="{{.Text}}"{{if .On}} checked{{end}}></label><button class="round d" type="submit" name="up" value="{{.Value}}" aria-label="Move {{.Text}} up"{{if .First}} disabled{{end}}>{{template "i-up"}}</button><button class="round d" type="submit" name="down" value="{{.Value}}" aria-label="Move {{.Text}} down"{{if .Last}} disabled{{end}}>{{template "i-down"}}</button></div>{{end}}</div>{{if .Columns}}<details class="set"><summary>Columns, {{.ColumnsOn}} of {{len .Columns}}</summary><div class="in2"><div class="colpick">{{range .Columns}}<label><input class="box" type="checkbox" name="col" value="{{.Value}}"{{if .Selected}} checked{{end}}>{{.Text}}</label>{{end}}</div></div></details>{{end}}</li>{{end}}</ol>{{end}}
 
-{{/* A colour of a brand: Swatch, from the function swatch. */}}
-{{define "swatch"}}<span class="sw-b"><svg viewBox="0 0 14 14" aria-hidden="true"><rect width="14" height="14" fill="{{.}}"/></svg><span class="mono">{{.}}</span></span>{{end}}
+{{/* A colour of a brand: Swatch, from the function swatch. It is an attribute of a drawing, because the policy of the page forbids a style. */}}
+{{define "swatch"}}<span class="nw"><svg class="sws" viewBox="0 0 30 18" aria-hidden="true"><rect width="30" height="18" rx="4" fill="{{.}}"/></svg> <span class="mono">{{.}}</span></span>{{end}}
 
 {{/* Recovery codes, shown once: []string. */}}
-{{define "codes"}}<ol class="codes">{{range .}}<li>{{.}}</li>{{end}}</ol>{{end}}
+{{define "codes"}}<ul class="codes">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+
+{{/* A time line of events, one entry for one event: []Event. */}}
+{{define "tline"}}<ol class="tline">{{range .}}<li><time datetime="{{machinetime .At}}">{{clock .At}}</time><span class="ic {{.Tone}}">{{template "icon" (mark "" .Icon "")}}</span><div><p class="t">{{if .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}</p>{{with .Sub}}<small>{{.}}</small>{{end}}</div>{{with .End}}<div class="e">{{template "chip" .}}</div>{{end}}</li>{{end}}</ol>{{end}}
+
+{{/* A line of a log: LogLine. With commands behind it it opens without a script. A problem carries the command that repairs it. */}}
+{{define "log-line"}}<li class="{{.Tone}}">{{if .Steps}}<details><summary>{{template "log-row" .}}</summary><ul>{{range .Steps}}<li class="{{.Tone}}">{{template "log-row" .}}</li>{{end}}</ul></details>{{else}}{{template "log-row" .}}{{end}}{{if .Cure}}<div class="cure">{{with .Harm}}<p>{{.}}</p>{{end}}{{template "cmd" .Cure}}</div>{{end}}</li>{{end}}
+{{define "log-row"}}<div class="ln-r"><time>{{.At}}</time><span class="res">{{template "icon" (mark "" .Icon "")}}{{.Result}}</span><div>{{with .Lead}}<b>{{.}}</b> {{end}}{{.Text}}{{with .Code}}<code>{{.}}</code>{{end}}{{with .Steps}} <span class="more1">show {{if eq (len .) 1}}it{{else}}them{{end}}</span>{{end}}</div><span class="q2">{{if .Steps}}{{count (len .Steps) "command" "commands"}}{{else}}{{.Took}}{{end}}</span></div>{{end}}
+
+{{/* The stages of a run: []Stage. */}}
+{{define "stages"}}<ol class="stages">{{range .}}<li class="{{.Tone}}"><b>{{template "icon" (mark "" .Icon "")}}{{.Text}}</b><small>{{.Sub}}</small></li>{{end}}</ol>{{end}}
+
+{{/* One of the ten answers to "why not": Why. Tone is has, not, open or set. Five of the ten say that nobody knows, and they are amber. */}}
+{{define "why"}}<div class="say3 {{.Tone}}"><h2>{{template "icon" (mark "" .Icon "")}}{{.Answer}}</h2><p>{{.Text}}</p><p class="q">{{.Reason}}</p></div>{{end}}

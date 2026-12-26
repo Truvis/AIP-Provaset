@@ -85,14 +85,22 @@ func (s *Server) functions() template.FuncMap {
 		"due":         newDue,
 		"versions":    newVersions,
 		"version":     func(v string) Version { return Version{Same: core.Visible(v, 120)} },
+		"iconname":    s.icons.name,
+		"person":      func(name string) Person { p := newPerson(name, false); p.Large = true; return p },
+		"team":        func(name string) Person { return newPerson(name, true) },
+		"worker":      func(name string) Person { return newPerson(name, false) },
+		"weekdays":    weekDays,
 		"mark":        func(text, icon, kind string) Mark { return Mark{Text: text, Icon: icon, Kind: kind} },
 		"fingerprint": fingerprintBlocks,
-		"swatch":      func(c string) Swatch { return swatch(c) },
-		"filesize":    fileSize,
-		"marked":      marked,
-		"platform":    platformName,
-		"scope":       core.ExceptionScopeLabel,
-		"whyunfixed":  core.WhyUnfixedLabel,
+		"trusted": func(key, by, kind string) Print {
+			return Print{Name: "Trusted host key", Sub: by, Key: fingerprintBlocks(key), Type: core.Visible(kind, 40), Tone: "d"}
+		},
+		"swatch":     func(c string) Swatch { return swatch(c) },
+		"filesize":   fileSize,
+		"marked":     marked,
+		"platform":   platformName,
+		"scope":      core.ExceptionScopeLabel,
+		"whyunfixed": core.WhyUnfixedLabel,
 		"noversion": func(f any) string {
 			switch f := f.(type) {
 			case core.Finding:
@@ -304,8 +312,9 @@ func shown(f core.Finding) string {
 	return string(f.Shown())
 }
 
-// Mark is a state: an icon and a word. Kind is "", "attend" (ochre), "off"
-// or "strong". The partials "mark" and "icon" take it.
+// Mark is a state: an icon and a word. Kind is "attend" (amber, somebody should
+// look), "good" (green, for what is proven), "off" (quiet) or nothing. The
+// partials "mark" and "icon" take it.
 type Mark struct {
 	Text, Icon, Kind string
 	// Class is for the icon alone.
@@ -317,11 +326,8 @@ type Mark struct {
 type Host struct {
 	Href, Name string
 	Head, Tail []string
-	// Open is set in a list beside the panel: the address of the whole page.
-	Open string
-	Here bool
-	// Plain leaves the strong ink out, for the head of a group.
-	Plain bool
+	// Open is set in a list whose rows can open beside it.
+	Open bool
 }
 
 func newHost(name, href string) Host {
@@ -437,10 +443,11 @@ func fingerprintBlocks(s string) Fingerprint {
 	return Fingerprint{f.Prefix, append(f.Blocks, rest)}
 }
 
-// Command is a command to copy.
+// Command is a command to copy. Tall is set for one of several lines.
 type Command struct {
 	Parts []CommandPart
 	Label string
+	Tall  bool
 }
 
 // CommandPart is a piece of a command. Keep is set for a short word with a
@@ -455,8 +462,8 @@ var hyphened = regexp.MustCompile(`[^\s]*-[^\s]*`)
 // Whatever a name brings into a command is visible in it, also after somebody
 // has copied it.
 func newCommand(text string) Command {
-	c := Command{Label: "Copy"}
 	lines := strings.Split(text, "\n")
+	c := Command{Label: "Copy", Tall: len(lines) > 1}
 	for i, l := range lines {
 		lines[i] = core.Visible(l, 0)
 	}

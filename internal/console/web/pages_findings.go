@@ -123,32 +123,30 @@ func (q findingQuery) encoded() url.Values { return core.EncodeFindingFilter(q.f
 // findingColumns are the columns that a person can choose, by their name in
 // the address.
 var findingColumns = map[string]Column{
-	"machine":    {Text: "Machine", Class: "c-machine"},
-	"verdict":    {Text: "Verdict", Class: "c-verdict"},
-	"priority":   {Text: "Priority", Class: "c-prio"},
-	"exploited":  {Text: "Exploited", Class: "c-kev"},
-	"installed":  {Text: "Installed", Class: "c-ver"},
-	"fixed":      {Text: "Fixed in", Class: "c-ver"},
-	"owner":      {Text: "Owner", Class: "c-owner"},
-	"due":        {Text: "Due", Class: "c-due"},
-	"first_seen": {Text: "First seen", Class: "w-104"},
-	"severity":   {Text: "Severity", Class: "c-prio"},
-	"work":       {Text: "Work", Class: "w-136"},
-	"ticket":     {Text: "Ticket", Class: "w-104"},
-	"checked":    {Text: "Last checked", Class: "w-128"},
+	"machine":    {Text: "Machine"},
+	"verdict":    {Text: "Verdict"},
+	"priority":   {Text: "Priority"},
+	"exploited":  {Text: "Attacks"},
+	"installed":  {Text: "Installed"},
+	"fixed":      {Text: "Fixed in"},
+	"owner":      {Text: "Owner"},
+	"due":        {Text: "Due"},
+	"first_seen": {Text: "First seen"},
+	"severity":   {Text: "Severity"},
+	"work":       {Text: "Work"},
+	"ticket":     {Text: "Ticket"},
+	"checked":    {Text: "Last checked"},
 }
 
 // columnsOf are the columns of a view and those that a narrow window leaves
 // out.
-func columnsOf(group string, panel bool) (names, low []string) {
-	switch {
-	case panel:
-		return []string{"verdict", "priority", "due"}, []string{"priority"}
-	case group == byMachine:
+func columnsOf(group string) (names, low []string) {
+	switch group {
+	case byMachine:
 		return []string{"verdict", "priority", "fixed", "owner", "due"}, nil
-	case group == byNothing:
+	case byNothing:
 		return []string{"machine", "verdict", "priority", "exploited", "owner", "due"}, []string{"owner"}
-	case group == byUpdate: // the head of the group has the version
+	case byUpdate: // the head of the group has the version
 		return []string{"machine", "verdict", "priority", "owner", "due"}, []string{"owner"}
 	}
 	return []string{"verdict", "priority", "installed", "fixed", "owner", "due"}, []string{"installed"}
@@ -170,16 +168,13 @@ type findingRow struct {
 	Now time.Time
 	// Name is the machine in a list by detection, and nil where the finding
 	// names the row.
-	Name *Host
-	Href string
-	// Open is set beside the panel: the address that shows the finding there.
-	Open     string
+	Name     *Host
+	Href     string
 	On       Host // the machine, for a column of its own
 	System   string
 	Versions Versions
 	Due      Due
 	Selected bool
-	Here     bool
 	Cells    []findingCell
 	Pick     bool
 }
@@ -221,8 +216,6 @@ type findingsPage struct {
 	What     string
 	Group    Segments
 	Columns  *Columns
-	Panel    string // the address that opens or closes the panel, "" without one
-	InPanel  bool
 	Export   Export
 	Head     []Column
 	Span     int
@@ -233,8 +226,6 @@ type findingsPage struct {
 	Query    string
 	Empty    *Empty
 	Nothing  bool
-	Finding  *findingPage // in the panel
-	Close    string
 	Operator bool
 }
 
@@ -284,7 +275,6 @@ func (s *Server) findingList(w http.ResponseWriter, r *Request) error {
 		}
 	}
 	v := findingView{s: s, r: r, q: q, page: &page, many: many, selected: r.URL.Query()["selected"], now: r.Now}
-	v.panel = r.URL.Query().Get("panel") == "1" && q.group == byDetection && !many
 	if err := v.build(ctx); err != nil {
 		return err
 	}
@@ -298,7 +288,6 @@ type findingView struct {
 	q        findingQuery
 	page     *findingsPage
 	many     bool
-	panel    bool
 	selected []string
 	now      time.Time
 	cells    []findingCell
@@ -306,9 +295,9 @@ type findingView struct {
 
 func (v *findingView) build(ctx context.Context) error {
 	page, q := v.page, v.q
-	names, low := columnsOf(q.group, v.panel)
+	names, low := columnsOf(q.group)
 	standard := names
-	if len(q.columns) > 0 && !v.panel {
+	if len(q.columns) > 0 {
 		names = nil
 		if q.group == byNothing || q.group == byUpdate {
 			names = []string{"machine"}
@@ -321,7 +310,7 @@ func (v *findingView) build(ctx context.Context) error {
 		low = nil
 	}
 	if page.Operator {
-		page.Head = append(page.Head, Column{Class: "c-pick", Pick: true})
+		page.Head = append(page.Head, Column{Pick: true})
 	}
 	first := Column{Text: "Finding"}
 	if q.group == byDetection { // the head of the group names the flaw
@@ -352,10 +341,10 @@ func (v *findingView) build(ctx context.Context) error {
 		c := findingColumns[name]
 		cell := findingCell{Name: name, Label: c.Text, Low: contains(low, name)}
 		if name == "exploited" {
-			cell.Label = "Known exploited"
+			cell.Label = "Attacks"
 		}
 		if cell.Low {
-			c.Class, c.Cell = c.Class+" lo", "lo"
+			c.Cell = "lo"
 		}
 		page.Head = append(page.Head, head(c, sorts[name]))
 		v.cells = append(v.cells, cell)
@@ -377,27 +366,19 @@ func (v *findingView) tools(standard []string) {
 	items := []Segment{{Text: "Detection", Href: q.href("group", byDetection), Current: q.group == byDetection}, {Text: "Machine", Href: q.href("group", byMachine), Current: q.group == byMachine},
 		{Text: "Update", Href: q.href("group", byUpdate), Current: q.group == byUpdate}, {Text: "Nothing", Href: q.href("group", byNothing), Current: q.group == byNothing}}
 	page.Group = Segments{Text: "Group by", Label: "Group by", Items: items}
-	if !v.panel {
-		c := &Columns{Action: "/findings", Keep: hiddenOf(q.url, "columns")}
-		on := standard
-		if len(q.columns) > 0 {
-			on = q.columns
-		}
-		for _, name := range []string{"verdict", "priority", "installed", "fixed", "owner", "due", "first_seen", "severity", "work", "ticket", "checked"} {
-			text := findingColumns[name].Text
-			if name == "severity" {
-				text += " (CVSS)" // the head of the column has no room for it
-			}
-			c.Choices = append(c.Choices, Option{Value: name, Text: text, Selected: contains(on, name)})
-		}
-		page.Columns = c
+	c := &Columns{Action: "/findings", Keep: hiddenOf(q.url, "columns")}
+	on := standard
+	if len(q.columns) > 0 {
+		on = q.columns
 	}
-	if q.group == byDetection && !v.many {
-		page.InPanel = v.panel
-		if page.Panel = q.href("panel", "1"); v.panel {
-			page.Panel = q.href()
+	for _, name := range []string{"verdict", "priority", "installed", "fixed", "owner", "due", "first_seen", "severity", "work", "ticket", "checked"} {
+		text := findingColumns[name].Text
+		if name == "severity" {
+			text += " (CVSS)" // the head of the column has no room for it
 		}
+		c.Choices = append(c.Choices, Option{Value: name, Text: text, Selected: contains(on, name)})
 	}
+	page.Columns = c
 	export := func(format string) string {
 		return address("/findings/export", with(q.encoded(), "format", format))
 	}
@@ -423,13 +404,9 @@ func (v *findingView) row(f core.Finding, machine bool) findingRow {
 	if f.Kind == core.AccessWeb {
 		out.System = "web address"
 	}
-	if v.panel {
-		out.Open = out.Href
-		out.Href = v.q.href("panel", "1", "open", f.ID)
-	}
 	if machine {
 		h := newHost(f.Machine.Name, out.Href)
-		h.Open = out.Open
+		h.Open = true
 		out.Name = &h
 	}
 	out.On = newHost(f.Machine.Name, "/machines/"+f.Machine.ID)
@@ -492,9 +469,6 @@ func (v *findingView) openGroups(ctx context.Context) error {
 	v.page.Groups = groups
 	v.page.What = v.inGroups(len(groups), false)
 	v.page.Pager = Pager{From: 1, To: len(list.Items), Of: v.ofAll("finding", "findings")}
-	if v.panel {
-		return v.beside(ctx)
-	}
 	return nil
 }
 
@@ -682,37 +656,6 @@ func (v *findingView) closedGroups(ctx context.Context) error {
 		of = "more than " + of
 	}
 	v.page.Pager = newPager(v.r, len(groups), next, of)
-	return nil
-}
-
-// beside puts the finding that the address names, or the first one, into the
-// panel.
-func (v *findingView) beside(ctx context.Context) error {
-	open := v.r.URL.Query().Get("open")
-	var here *findingRow
-	for i := range v.page.Groups {
-		for j := range v.page.Groups[i].Rows {
-			row := &v.page.Groups[i].Rows[j]
-			if here == nil && open == "" || row.ID == open {
-				if here != nil {
-					here.Here = false
-				}
-				here, row.Here = row, true
-			}
-		}
-	}
-	if here == nil {
-		return core.NotFoundf("This finding is not in the list any more.")
-	}
-	h := *here.Name
-	h.Here = true
-	here.Name = &h
-	page, err := v.s.findingData(ctx, v.r, here.ID, v.q)
-	if err != nil {
-		return err
-	}
-	page.Full = v.q.one(here.ID)
-	v.page.Finding, v.page.Close = page, v.q.href()
 	return nil
 }
 

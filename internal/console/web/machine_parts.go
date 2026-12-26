@@ -37,7 +37,7 @@ func troubleMark(t core.Trouble) Mark {
 // accessMark is the state of the access in a list.
 func accessMark(m core.Machine) Mark {
 	if !m.Enabled {
-		return Mark{Text: "Scans paused", Icon: "pause", Kind: "off"}
+		return Mark{Text: "Scans paused", Icon: "wait", Kind: "off"}
 	}
 	if t := core.TroubleOf(m); t != core.TroubleNone {
 		mark := troubleMark(t)

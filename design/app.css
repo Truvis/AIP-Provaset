@@ -267,6 +267,7 @@ i.k-x, i.k-xa { background: var(--exposed); } i.k-xa::after, i.k-va::after { con
 @media (max-width: 767px) { .to-stop { min-height: 30px; margin: 0 2px; padding: 0 9px; } .to-stop svg.i, .top:has(.to-stop) .look, .top:has(.to-stop) .data .of { display: none; } .band-top + .band-top { margin-top: -14px; } }
 /* A box or a round button with a word, in a line of them. */
 .check { display: inline-flex; gap: 8px; align-items: center; min-height: 24px; font-size: var(--t-s); cursor: pointer; } .check .radio { margin: 0; } .checks { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.err { display: flex; gap: 7px; font-size: var(--t-s); color: var(--unk-t); } .err svg.i { margin-top: 2px; }
 /* Panels and forms under each other on a page without a grid. */
 .sheet > :is(.p, .form, .grid, .fmain, .with-side) + :is(.p, .form, .grid, .fmain, .with-side) { margin-top: var(--gap); }
 

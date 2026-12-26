@@ -219,11 +219,11 @@ type Field struct {
 	// or "area" or "select".
 	ID, Name, Label, Type, Value string
 
-	Hint, Error, Class string
+	Hint, Error string
 	// HintHref and HintLink are a link behind the hint.
 	HintHref, HintLink string
-	// InputClass is the class of the input itself: "code" or "mono". Plain
-	// switches capital letters and spelling off, for names and codes.
+	// InputClass is the class of the input itself: mono, code, short, mid2 or
+	// auto. Plain switches capital letters and spelling off, for names and codes.
 	InputClass      string
 	Plain           bool
 	Accept          string // the types of a file
@@ -254,6 +254,8 @@ type Option struct {
 type Choice struct {
 	Name, Value, Head, Text string
 	On, Many                bool
+	// End stands at the end of the line: "38 machines".
+	End string
 }
 
 // Choice makes one from the form. The first one is on when nothing was

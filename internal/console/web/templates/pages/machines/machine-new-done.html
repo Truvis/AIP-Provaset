@@ -1,0 +1,9 @@
+{{define "content"}}{{template "flash" .Flash}}{{with .Data}}
+<header class="ph"><div><nav class="crumb" aria-label="Position"><a href="/machines">Machines</a></nav><h1>{{template "host-plain" .Host}} is in the list and checked.</h1>{{with .Took}}<p class="sub">{{.}}</p>{{end}}</div><div class="acts"><a class="btn" href="/machines">To the machines</a><a class="btn main" href="/machines/new">{{template "i-plus"}}Add another machine</a></div></header>
+<section class="p"><header class="p-h"><h2>Result</h2></header>{{with .Checked}}<p class="q sm">{{.}}</p>{{end}}<p class="lede state">{{if not .Shown}}{{template "i-no-read" "attend-i"}}{{else if eq .Shown "nothing"}}{{template "i-check"}}{{else}}{{template "verdict-icon" .Shown}} {{end}}<b>{{.Lead}}</b> {{.Answer}}</p><p><a href="/machines/{{.ID}}">{{if .Open}}Open the {{if eq .Open 1}}finding{{else}}findings{{end}}{{else}}Open the machine{{end}}</a></p></section>
+<section class="p"><header class="p-h">{{template "i-route"}}<h2>Next</h2></header><p class="q sm">In any order. All of it can wait.</p><table class="stack"><tbody>
+<tr><th scope="row" class="n"><a href="/machines/new?like={{.ID}}">Add one like it</a></th><td>Keeps the key, the account, the owner and the tag{{if ne (len .Tags) 1}}s{{end}}. You only give the address.</td></tr>
+<tr><th scope="row" class="n"><a href="/machines/import">Import the rest from a list</a></th><td>For more than a few machines.</td></tr>
+<tr><th scope="row" class="n"><a href="{{.Schedule.Href}}">Look at the schedule</a></th><td>{{.Schedule.Text}}</td></tr>
+{{if $.Can "admin"}}<tr><th scope="row" class="n"><a href="/settings/notifications">Get a message</a></th><td>When something is exposed, or when a login stops working.</td></tr>{{end}}</tbody></table></section>
+{{end}}{{end}}

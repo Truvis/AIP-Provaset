@@ -1,0 +1,11 @@
+{{define "content"}}{{template "flash" .Flash}}{{with .Data}}
+<header class="ph"><div><h1>Findings</h1>{{template "saved" .Saved}}</div></header>
+{{- if .Nothing}}<div class="flash stop">{{template "i-no-read"}}<p><b>No machine has been checked yet.</b> An empty list says nothing about your machines.</p></div>{{template "empty" .Empty}}
+{{- else}}{{template "filters" .Filters}}
+{{- if .Empty}}<div class="gbar"><p class="cnt">0 findings <span>match</span></p></div>{{template "empty" .Empty}}
+{{- else}}<div class="gbar"><p class="cnt">{{if .Total.More}}More than {{end}}{{count .Total.N "finding" "findings"}} <span>{{.What}}</span></p><label class="lab js-only only-desk"><input class="box" type="checkbox" data-beside>Open beside the list</label>{{template "seg" .Group}}{{with .Columns}}{{template "columns" .}}{{end}}{{template "export" .Export}}</div>
+{{- $page := .}}{{if .Operator}}<form{{if not .Groups}} class="p"{{end}} data-select action="/findings/selection" method="post"><input type="hidden" name="list" value="{{.Query}}">{{else if not .Groups}}<div class="p">{{end}}
+{{- if .Groups}}{{range .Groups}}{{template "finding-group" (list . $page.Head $page.Operator $.Now)}}{{end}}
+{{- else}}<table class="stack{{if .Operator}} sel{{end}}">{{template "columns-head" .Head}}<tbody>{{range .Rows}}{{template "finding-row" .}}{{end}}</tbody></table>{{end}}{{template "pager" .Pager}}
+{{- with .Bulk}}{{template "bulk" .}}{{end}}{{if .Operator}}</form>{{else if not .Groups}}</div>{{end}}{{template "drawer"}}
+{{- end}}{{end}}{{end}}{{end}}

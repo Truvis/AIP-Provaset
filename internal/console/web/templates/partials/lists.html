@@ -1,31 +1,43 @@
-{{/* The filters of a list: FilterForm. They are a form with GET, so a filter lives in the address. */}}
-{{define "filters"}}<details class="filterbox" open><summary>Filters{{with .Tokens}} <span class="quiet">{{len .}} set</span>{{end}}{{template "i-chevron"}}</summary><form class="filters" action="{{.Action}}" method="get" role="search" aria-label="{{if .Says}}{{.Says}}{{else}}Filter the list{{end}}"><input type="hidden" name="filter" value="form">{{template "hidden" .Keep}}<div class="fields">
-<div class="f wide"><label for="q">{{if .Label}}{{.Label}}{{else}}Text{{end}}</label><input id="q" name="q" type="search" value="{{.Text}}" placeholder="{{.Hint}}"></div>
-{{range .Fields}}{{template "field" .}}{{end}}
-<button class="btn" type="submit">Apply</button></div>
-{{if .Wider}}<details class="wider"{{if .WiderOpen}} open{{end}}><summary>{{if .WiderText}}{{.WiderText}}{{else}}More filters{{end}}</summary><div class="fields">{{range .Wider}}{{template "field" .}}{{end}}</div></details>{{end}}
-{{- if .Tokens}}<div class="line">{{range .Tokens}}<a class="tok" href="{{.Href}}">{{.Text}}{{template "i-close"}}<span class="vh">remove</span></a>{{end}}<a href="{{.Clear}}">Clear all</a>{{with .Save}}<a href="{{.}}">Save this filter</a>{{end}}</div>{{end}}</form></details>{{end}}
+{{/* The filters of a list: FilterForm. A form with GET, so a filter lives in the address. Three or four stand in the row, the others behind
+     "More filters". What is set follows as words that can be taken away. */}}
+{{define "filters"}}<form class="fbar" action="{{.Action}}" method="get" role="search" aria-label="{{if .Says}}{{.Says}}{{else}}Filter the list{{end}}"><input type="hidden" name="filter" value="form">{{template "hidden" .Keep}}<label class="sr" for="q">{{if .Label}}{{.Label}}{{else}}Text{{end}}</label><input class="in" id="q" name="q" type="search" value="{{.Text}}" placeholder="{{.Hint}}">
+{{- range .Fields}}{{template "filter" .}}{{end}}{{if .Wider}}<details class="menu"{{if .WiderOpen}} open{{end}}><summary class="btn s">{{template "i-filter"}}{{if .WiderText}}{{.WiderText}}{{else}}More filters{{end}}</summary><div class="pop wide sels">{{range .Wider}}{{template "filter" .}}{{end}}</div></details>{{end}}<button class="btn s" type="submit">Apply</button></form>{{template "tokens" .}}{{end}}
 
-{{/* Saved filters with their numbers: []SavedLink. */}}
-{{define "saved"}}{{with .}}<nav class="saved" aria-label="Saved filters"><span>Saved filters</span>{{$made := false}}{{range .}}<a href="{{.Href}}"><b>{{num .N}}{{if .More}}+{{end}}</b> {{visible .Name 60}}</a>{{if .Made}}{{$made = true}}{{end}}{{end}}{{if $made}}<a href="/findings/save-filter">Change or delete</a>{{end}}</nav>{{end}}{{end}}
+{{define "filter"}}<label for="{{.ID}}">{{.Label}}{{template "field-error" .}}{{template "input" .}}</label>{{end}}
+
+{{define "tokens"}}{{if .Tokens}}<div class="toks">{{range .Tokens}}<a class="tok" href="{{.Href}}">{{.Text}}{{template "i-close"}}<span class="sr">Remove</span></a>{{end}}<a class="sm" href="{{.Clear}}">Clear all</a>{{with .Save}}<a class="sm" href="{{.}}">Save this view</a>{{end}}</div>{{end}}{{end}}
+
+{{/* Saved views with their numbers: []SavedLink. */}}
+{{define "saved"}}{{with .}}<nav class="names gap3" aria-label="Saved filters">{{$made := false}}{{range .}}<a class="chip" href="{{.Href}}">{{template "i-pin"}}<b>{{num .N}}{{if .More}}+{{end}}</b> {{visible .Name 60}}</a>{{if .Made}}{{$made = true}}{{end}}{{end}}{{if $made}}<a class="sm" href="/findings/save-filter">Change or delete</a>{{end}}</nav>{{end}}{{end}}
 
 {{/* Export of what is filtered: Export. */}}
-{{define "export"}}<details class="menu"><summary class="btn btn-s">{{template "i-download"}}Export</summary><div class="pop"><p>{{.What}}, as filtered. No limit, one line each.</p><p class="links">{{range .Links}}<a href="{{.Href}}" download>{{.Text}}</a>{{end}}</p></div></details>{{end}}
+{{define "export"}}<details class="menu"><summary class="btn s">{{template "i-download"}}Export</summary><div class="pop"><p>{{.What}}, as filtered. No limit, one line each.</p>{{range .Links}}<a href="{{.Href}}" download>{{template "i-file"}}{{.Text}}</a>{{end}}</div></details>{{end}}
 
 {{/* Which columns a list shows: Columns. */}}
-{{define "columns"}}<details class="menu"><summary class="btn btn-s">{{template "i-columns"}}Columns</summary><form class="pop" action="{{.Action}}" method="get">{{template "hidden" .Keep}}<fieldset class="choice"><legend>Show</legend>{{range .Choices}}<label class="check"><input type="checkbox" name="columns" value="{{.Value}}"{{if .Selected}} checked{{end}}> {{.Text}}</label>{{end}}</fieldset><button class="btn btn-s" type="submit">Apply</button></form></details>{{end}}
+{{define "columns"}}<details class="menu"><summary class="btn s">{{template "i-list"}}Columns</summary><form class="pop wide" action="{{.Action}}" method="get">{{template "hidden" .Keep}}<fieldset><legend>Show</legend><div class="colpick">{{range .Choices}}<label><input class="box" type="checkbox" name="columns" value="{{.Value}}"{{if .Selected}} checked{{end}}>{{.Text}}</label>{{end}}</div></fieldset><button class="btn s main" type="submit">Show these</button></form></details>{{end}}
 
-{{/* Where the page is in the list: Pager. Lists are read with a cursor: there is a next page and a way back to the first. */}}
-{{define "pager"}}<div class="pager"><span>{{if .To}}{{num .From}} to {{num .To}}{{with .Of}} of {{.}}{{end}}.{{end}}{{if not .Next}} End of the list.{{end}}</span>{{if or .First .Next}}<nav aria-label="Pages">{{with .First}}<a href="{{.}}">First page</a>{{end}}{{with .Next}}<a href="{{.}}" rel="next">Next</a>{{end}}</nav>{{end}}</div>{{end}}
+{{/* Where the page is in the list: Pager. Lists are read with a cursor: there is a next page and a way back to the first, and no numbers. */}}
+{{define "pager"}}<nav class="pager" aria-label="Pages of the list"><span class="q">{{if .To}}{{num .From}} to {{num .To}}{{with .Of}} of {{.}}{{end}}{{end}}</span><span class="acts">{{with .First}}<a class="btn s" href="{{.}}">First page</a>{{end}}{{if .Next}}<a class="btn s" href="{{.Next}}" rel="next">Next{{template "i-next"}}</a>{{else}}<span class="q">End of the list</span>{{end}}</span></nav>{{end}}
 
-{{/* The actions for a selection: Bulk. */}}
-{{define "bulk"}}<div class="bulk" role="region" aria-label="Actions for the selection"><p data-count aria-live="polite">With the selected {{.Many}}</p><button class="btn btn-text btn-s js-only" type="button" data-clear>Clear</button>{{if .All}}<a href="{{.All}}">{{.AllText}}</a>{{end}}<div class="acts">{{range $i, $a := .Actions}}<button class="btn btn-s{{if not $i}} btn-main{{end}}" type="submit" name="do" value="{{$a.Value}}">{{if eq $a.Value "again"}}{{template "i-again"}}{{end}}{{$a.Text}}</button>{{end}}
-{{- with .More}}<details class="menu up"><summary class="btn btn-s">More{{template "i-chevron"}}</summary><div class="pop">{{range .}}<button class="btn btn-text" type="submit" name="do" value="{{.Value}}">{{.Text}}</button>{{end}}</div></details>{{end}}</div></div>{{end}}
+{{/* The actions for a selection: Bulk, inside of <form class="p" data-select>. Without a script the bar is always there. One main button, the
+     rare ones behind "More". */}}
+{{define "bulk"}}<div class="bulk" role="region" aria-label="Actions for the selection" data-noun="{{.One}}|{{.Many}}"><span data-count aria-live="polite">With the selected {{.Many}}</span>{{if .All}}<a href="{{.All}}">{{.AllText}}</a>{{end}}<div class="acts">{{range $i, $a := .Actions}}<button class="btn s{{if not $i}} main{{end}}" type="submit" name="do" value="{{$a.Value}}">{{if eq $a.Value "again"}}{{template "i-again"}}{{end}}{{$a.Text}}</button>{{end}}
+{{- with .More}}<details class="menu up2"><summary class="btn s">More{{template "i-chevron"}}</summary><div class="pop">{{range .}}<button class="item" type="submit" name="do" value="{{.Value}}">{{.Text}}</button>{{end}}</div></details>{{end}}</div></div>{{end}}
 
-{{define "pick-all"}}<label class="pick"><input type="checkbox" data-all><span class="vh">{{.}}</span></label>{{end}}
+{{/* The box of one row: Pick. The one of the head selects the table, and needs the script. */}}
+{{define "pick"}}<td class="pk"><label class="pick"><input class="box" type="checkbox" name="{{.Name}}" value="{{.Value}}" data-item="{{.Item}}" aria-label="Select {{.Label}}"{{if .On}} checked{{end}}></label></td>{{end}}
+{{define "pick-all"}}<label class="pick js-only"><input class="box" type="checkbox" data-all aria-label="{{.}}"></label><span class="sr no-script">Select</span>{{end}}
 
 {{/* The bar of a detail page: Bar. rel="prev" and rel="next" feed the keys [ and ]. */}}
-{{define "crumb"}}<nav class="crumb" aria-label="Position in the list"><a href="{{.Back}}">{{.BackText}}</a>{{with .Position}}<span>{{.}}</span>{{end}}{{if or .Previous .Next}}<span class="pn">{{if .Previous}}<a rel="prev" href="{{.Previous}}" title="Previous {{.What}}">{{template "i-prev"}}<span class="vh">Previous {{.What}}</span></a>{{else}}<span>{{template "i-prev"}}</span>{{end}}{{if .Next}}<a rel="next" href="{{.Next}}" title="Next {{.What}}">{{template "i-next"}}<span class="vh">Next {{.What}}</span></a>{{else}}<span>{{template "i-next"}}</span>{{end}}</span>{{end}}</nav>{{end}}
+{{define "crumb"}}<nav class="crumb" aria-label="Position"><a href="{{.Back}}">{{.BackText}}</a>{{with .Here}}{{template "i-next"}}<span>{{.}}</span>{{end}}{{with .Position}}<span>{{.}}</span>{{end}}{{if or .Previous .Next}}<span class="pn">{{if .Previous}}<a href="{{.Previous}}" rel="prev" aria-label="Previous {{.What}}">{{template "i-prev"}}</a>{{else}}<span>{{template "i-prev"}}</span>{{end}}{{if .Next}}<a href="{{.Next}}" rel="next" aria-label="Next {{.What}}">{{template "i-next"}}</a>{{else}}<span>{{template "i-next"}}</span>{{end}}</span>{{end}}</nav>{{end}}
 
-{{/* The groups of a table that is sorted: Column. */}}
-{{define "columns-head"}}<colgroup>{{range .}}<col{{with .Class}} class="{{.}}"{{end}}>{{end}}</colgroup><thead><tr>{{range .}}{{if .Pick}}<th scope="col" class="c-pick">{{template "pick-all" "Select everything on this page"}}</th>{{else}}<th scope="col"{{with .Cell}} class="{{.}}"{{end}}{{with .Sorted}} aria-sort="{{.}}"{{end}}>{{if .Sort}}<a class="sort" href="{{.Sort}}">{{.Text}}{{if eq .Sorted "ascending"}}{{template "i-up"}}{{else if eq .Sorted "descending"}}{{template "i-down"}}{{end}}</a>{{else}}{{.Text}}{{end}}</th>{{end}}{{end}}</tr></thead>{{end}}
+{{/* The head of a table whose columns can be chosen or sorted: []Column. */}}
+{{define "columns-head"}}<thead><tr>{{range .}}{{if .Pick}}<th scope="col" class="pk">{{template "pick-all" "Select all on this page"}}</th>{{else}}<th scope="col"{{with .Cell}} class="{{.}}"{{end}}{{with .Sorted}} aria-sort="{{.}}"{{end}}>{{if .Sort}}<a class="sort" href="{{.Sort}}">{{.Text}}{{if eq .Sorted "ascending"}}{{template "i-up"}}{{else if eq .Sorted "descending"}}{{template "i-down"}}{{end}}</a>{{else}}{{.Text}}{{end}}</th>{{end}}{{end}}</tr></thead>{{end}}
+
+{{/* A group of a list: Group. The page writes <details class="grp" id="..." open> around this head and <div class="inn"> with what is in the
+     group behind it. The four numbers stand in the same order everywhere: exposed, used in attacks, late, not checked. */}}
+{{define "group"}}<summary>{{template "i-next"}}<span class="gn">{{.Name}}<small>{{.Sub}}</small></span>{{with .Bar}}{{template "bar" .}}{{else}}<span></span>{{end}}<span class="gcs">{{template "numbers-of" .Numbers}}</span></summary>{{end}}
+
+{{/* The second level: Update, inside of <details class="upd">, with <div class="in"> behind it. */}}
+{{define "update"}}<summary>{{template "i-next"}}<span class="un"><b>{{.Name}}</b>{{if .Version.Same}} <span class="q">to</span> {{template "ver" .Version}}{{end}}<small>{{.Sub}}</small></span>{{template "numbers-of" .Numbers}}</summary>{{end}}
+{{define "numbers-of"}}{{range .}}<span class="gc{{if not .N}} z{{end}}">{{num .N}}<small>{{.Text}}</small></span>{{end}}{{end}}

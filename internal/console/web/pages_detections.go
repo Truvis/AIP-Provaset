@@ -462,15 +462,15 @@ func (s *Server) detectionExport(w http.ResponseWriter, r *Request) error {
 
 // detectionLink is one link of the chain that shows how a detection decides.
 type detectionLink struct {
-	Name, Asks  string
-	Class, Node string
-	Reads       []factLine
-	Nothing     string
-	Expr        string
-	Quote       *Said
-	Says        string
-	Href, Link  string
-	Outs        []outcome // for the last link
+	Name, Asks string
+	Tone       string // as in ChainLink
+	Reads      []factLine
+	Nothing    string
+	Expr       string
+	Quote      *Said
+	Says       string
+	Href, Link string
+	Outs       []outcome // for the last link
 }
 
 // factLine is a value that a detection asks for.
@@ -782,11 +782,11 @@ func studiedLinks(d core.DetectionDetail) []detectionLink {
 	x := d.Detection
 	pkg := core.Visible(strings.Join(d.Row.Packages, ", "), 100)
 	n := len(x.Applicability.Rows)
-	first := detectionLink{Name: "Version", Asks: "Is a package of " + pkg + " older than the fix?", Node: "hold", Reads: []factLine{{Fact: "Installed version of " + pkg, From: "from dpkg, rpm or apk, with every package built from it", Words: true}},
+	first := detectionLink{Name: "Version", Asks: "Is a package of " + pkg + " older than the fix?", Reads: []factLine{{Fact: "Installed version of " + pkg, From: "from dpkg, rpm or apk, with every package built from it", Words: true}},
 		Says: "The first fixed version for " + count(n, "release", "releases") + ", as the distributions name it.", Href: "#fixed", Link: "All " + num(n)}
 	out := []detectionLink{first}
-	condition := func(name, node string, c *model.Condition) detectionLink {
-		l := detectionLink{Name: name, Asks: firstSentence(c.Description), Node: node, Reads: factsOf(x.Requires, c.Expr), Expr: c.Expr, Quote: said(c)}
+	condition := func(name string, c *model.Condition) detectionLink {
+		l := detectionLink{Name: name, Asks: firstSentence(c.Description), Reads: factsOf(x.Requires, c.Expr), Expr: c.Expr, Quote: said(c)}
 		if len(l.Reads) == 0 {
 			l.Nothing = "Nothing else is read."
 		}
@@ -794,7 +794,7 @@ func studiedLinks(d core.DetectionDetail) []detectionLink {
 	}
 	exposed, not := "The version is older", []string{}
 	if x.Exposure != nil {
-		out = append(out, condition("Condition", "hold", x.Exposure))
+		out = append(out, condition("Condition", x.Exposure))
 		exposed += " and the condition holds"
 		not = append(not, "the condition does not hold")
 	}
@@ -803,7 +803,7 @@ func studiedLinks(d core.DetectionDetail) []detectionLink {
 		if len(x.Mitigations) > 1 {
 			name += " " + num(i+1)
 		}
-		out = append(out, condition(name, "open", &x.Mitigations[i].Condition))
+		out = append(out, condition(name, &x.Mitigations[i].Condition))
 	}
 	if n := len(x.Mitigations); n > 0 {
 		exposed += plural(n, ", and the mitigation is not in place", ", and no mitigation is in place")
@@ -825,10 +825,10 @@ func studiedLinks(d core.DetectionDetail) []detectionLink {
 func feedLinks(d core.DetectionRow) []detectionLink {
 	pkg := core.Visible(strings.Join(d.Packages, ", "), 100)
 	return []detectionLink{
-		{Name: "Version", Class: "gap-here gap-ink", Node: "gap", Asks: "Is a package of " + pkg + " older than the fix?", Reads: []factLine{{Fact: "Installed version of " + pkg, From: "from dpkg, rpm or apk, with every package built from it", Words: true}},
+		{Name: "Version", Tone: "half", Asks: "Is a package of " + pkg + " older than the fix?", Reads: []factLine{{Fact: "Installed version of " + pkg, From: "from dpkg, rpm or apk, with every package built from it", Words: true}},
 			Says: "The version data of the distributions.", Href: "#fixed", Link: "By platform"},
-		{Name: "Condition and mitigation", Class: "after-gap", Node: "blank", Asks: "Not looked at.", Nothing: "Nothing else is read.", Says: "The data says which version is fixed. It does not say when a machine can be attacked."},
-		{Name: "Verdict", Class: "after-gap", Outs: []outcome{{Verdict: string(core.ExposedByVersion), When: "The installed version is older than the fix"}, {Text: "No finding", When: "The version is the fix or newer, or the distribution lists nothing"}}},
+		{Name: "Condition and mitigation", Tone: "off", Asks: "Not looked at.", Nothing: "Nothing else is read.", Says: "The data says which version is fixed. It does not say when a machine can be attacked."},
+		{Name: "Verdict", Tone: "half", Outs: []outcome{{Verdict: string(core.ExposedByVersion), When: "The installed version is older than the fix"}, {Text: "No finding", When: "The version is the fix or newer, or the distribution lists nothing"}}},
 	}
 }
 

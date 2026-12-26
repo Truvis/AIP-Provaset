@@ -75,18 +75,18 @@ func (q machineQuery) encoded() url.Values { return core.EncodeMachineFilter(q.f
 // machineColumns are the columns that a person can choose, by their name in
 // the address.
 var machineColumns = map[string]Column{
-	"findings":   {Text: "Worst finding", Class: "c-verdict"},
-	"open":       {Text: "Open", Class: "c-num", Cell: "r"},
-	"access":     {Text: "Access", Class: "w-168"},
-	"checked":    {Text: "Last good scan", Class: "w-152"},
-	"owner":      {Text: "Owner", Class: "c-owner"},
-	"tag":        {Text: "Tag", Class: "w-88"},
-	"address":    {Text: "Address", Class: "w-184"},
-	"key":        {Text: "SSH key", Class: "w-104"},
-	"importance": {Text: "Importance", Class: "w-104"},
-	"internet":   {Text: "Internet", Class: "w-128"},
-	"added":      {Text: "Added", Class: "w-104"},
-	"next":       {Text: "Next scan", Class: "w-152"},
+	"findings":   {Text: "Worst finding"},
+	"open":       {Text: "Open", Cell: "r"},
+	"access":     {Text: "Access"},
+	"checked":    {Text: "Last good scan"},
+	"owner":      {Text: "Owner"},
+	"tag":        {Text: "Tag"},
+	"address":    {Text: "Address"},
+	"key":        {Text: "SSH key"},
+	"importance": {Text: "Importance"},
+	"internet":   {Text: "Internet"},
+	"added":      {Text: "Added"},
+	"next":       {Text: "Next scan"},
 }
 
 var machineColumnOrder = []string{"findings", "open", "access", "checked", "owner", "tag", "address", "key", "importance", "internet", "added", "next"}
@@ -250,7 +250,7 @@ func (v *machineView) build(ctx context.Context) error {
 		}
 	}
 	if page.Operator {
-		page.Head = append(page.Head, Column{Class: "c-pick", Pick: true})
+		page.Head = append(page.Head, Column{Pick: true})
 	}
 	sorts := map[string]core.MachineSort{"findings": core.SortMachineFindings, "access": core.SortMachineAccess, "checked": core.SortMachineLastScan, "added": core.SortMachineCreated}
 	head := func(c Column, sort core.MachineSort) Column {
@@ -270,7 +270,7 @@ func (v *machineView) build(ctx context.Context) error {
 			cell.Label = "Verdict"
 		}
 		if cell.Low {
-			c.Class, c.Cell = c.Class+" lo", strings.TrimSpace(c.Cell+" lo")
+			c.Cell = strings.TrimSpace(c.Cell + " lo")
 		}
 		if sort := sorts[name]; sort != "" {
 			c = head(c, sort)

@@ -776,45 +776,45 @@ func newNights(now time.Time, list []core.MachineScan) *nights {
 		return nil
 	}
 	n := map[string]int{}
-	out := &nights{Strip: Strip{Class: "nights"}}
+	out := &nights{Strip: Strip{}}
 	for i := len(list) - 1; i >= 0; i-- {
 		x := list[i]
 		at := scanStart(x.Scan)
-		class, word := "", "read as before"
+		class, word := "ok", "read as before"
 		switch {
 		case !x.Target.State.Ended():
 			continue
 		case x.Target.State != core.TargetCompleted:
-			class, word = "n", "not checked"
+			class, word = "no", "not checked"
 		case len(x.Target.Lost) > 0:
 			class, word = "less", "read less well"
 		}
 		n[class]++
-		out.Strip.Ticks = append(out.Strip.Ticks, Tick{Class: class, Title: day(now, at) + ": " + word})
+		out.Strip.Ticks = append(out.Strip.Ticks, Tick{Class: class, Title: day(now, at) + "|" + sentence(word)})
 	}
 	if len(out.Strip.Ticks) == 0 {
 		return nil
 	}
-	words := num(n[""]) + " read as before"
+	words := num(n["ok"]) + " read as before"
 	if n["less"] > 0 {
 		words += ", " + num(n["less"]) + " read less well"
 	}
-	if n["n"] > 0 {
-		words += ", " + num(n["n"]) + " not checked"
+	if n["no"] > 0 {
+		words += ", " + num(n["no"]) + " not checked"
 	}
 	total := len(out.Strip.Ticks)
 	out.Strip.Label = "The last " + count(total, "scan", "scans") + ": " + words
 	first, last := scanStart(list[len(list)-1].Scan), scanStart(list[0].Scan)
 	out.Text = day(now, first) + " to " + day(now, last) + ", one mark per scan. " + words + "."
-	if len(n) > 1 || n[""] == 0 {
-		if n[""] > 0 {
-			out.Key = append(out.Key, TickKey{Text: "Read as before"})
+	if len(n) > 1 || n["ok"] == 0 {
+		if n["ok"] > 0 {
+			out.Key = append(out.Key, TickKey{Class: "ok", Text: "Read as before", Scan: true})
 		}
 		if n["less"] > 0 {
-			out.Key = append(out.Key, TickKey{Class: "less", Text: "Read less well"})
+			out.Key = append(out.Key, TickKey{Class: "less", Text: "Read less well", Scan: true})
 		}
-		if n["n"] > 0 {
-			out.Key = append(out.Key, TickKey{Class: "n", Text: "Not checked"})
+		if n["no"] > 0 {
+			out.Key = append(out.Key, TickKey{Class: "no", Text: "Not checked", Scan: true})
 		}
 	}
 	return out

@@ -1,0 +1,5 @@
+{{define "content"}}{{template "flash" .Flash}}{{with .Data}}
+<header class="ph"><div><h1>{{.Title}}</h1><p class="sub">Each one signs you in once when you do not have your phone. They are shown only now.</p></div></header>
+<section class="p"><header class="p-h"><h2>Recovery codes</h2></header><p class="q sm">The console keeps only hashes.</p>{{template "codes" .Codes}}<form class="acts" action="/account/totp/codes-file" method="post">{{range .Codes}}<input type="hidden" name="shown" value="{{.}}">{{end}}<button class="btn" type="submit">{{template "i-download"}}Save as a text file</button></form><p class="q">Print the page, or put the codes into your password manager. Not next to the password, or they protect nothing.</p></section>
+<form action="/account" method="get"><div class="go"><label class="check"><input class="box" type="checkbox" name="saved" value="1" required>I have saved the codes</label><div class="go"><button class="btn main" type="submit">Done</button></div></div></form>
+{{end}}{{end}}

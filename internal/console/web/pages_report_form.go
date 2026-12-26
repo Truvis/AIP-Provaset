@@ -1042,13 +1042,13 @@ func largePreview(d core.ReportDefinition) *reportPreview {
 			names = append(names, y.Name)
 		}
 	}
-	x.Chapters = []Chapter{{Text: "About this report", Fixed: true}}
+	x.Chapters = []Chapter{{Text: "About this report", Size: "always"}}
 	for _, name := range names {
 		if titles[name] != "" {
 			x.Chapters = append(x.Chapters, Chapter{Text: core.Visible(titles[name], 100)})
 		}
 	}
-	x.Chapters = append(x.Chapters, Chapter{Text: "What this report cannot tell", Fixed: true})
+	x.Chapters = append(x.Chapters, Chapter{Text: "What this report cannot tell", Size: "always"})
 	return x
 }
 
@@ -1073,8 +1073,8 @@ func newPreview(now time.Time, d core.ReportDefinition, o core.ReportOutline, fo
 	if d.Period.Kind != core.PeriodNone {
 		x.Facts = append(x.Facts, Pair{Name: "Period", Text: periodText(d.Period)})
 	}
-	for i, c := range o.Sections {
-		x.Chapters = append(x.Chapters, Chapter{Text: core.Visible(c.Title, 100), Size: core.Visible(c.Holds, 60), Fixed: i == 0 || i == len(o.Sections)-1})
+	for _, c := range o.Sections {
+		x.Chapters = append(x.Chapters, Chapter{Text: core.Visible(c.Title, 100), Size: core.Visible(c.Holds, 60)})
 	}
 	if n := len(o.Owners); n > 0 {
 		name := func(p core.OwnerPart) string {

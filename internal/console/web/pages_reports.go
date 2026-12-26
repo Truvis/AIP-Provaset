@@ -184,7 +184,7 @@ func (s *Server) reportList(w http.ResponseWriter, r *Request) error {
 	}
 	page.Head = []Column{{Text: "Report"}}
 	if page.Operator {
-		page.Head = append([]Column{{Class: "c-pick", Pick: true}}, page.Head...)
+		page.Head = append([]Column{{Pick: true}}, page.Head...)
 	}
 	keep := with(q, "columns", "", "cursor", "", "from", "")
 	page.Columns = &Columns{Action: "/reports", Keep: hiddenOf(keep)}
@@ -192,18 +192,10 @@ func (s *Server) reportList(w http.ResponseWriter, r *Request) error {
 		on := contains(chosen, c.name)
 		page.Columns.Choices = append(page.Columns.Choices, Option{Value: c.name, Text: strings.TrimSuffix(c.label, " (UTC)"), Selected: on})
 		if on {
-			page.Head = append(page.Head, Column{Text: c.label, Class: c.class, Cell: c.cell})
+			page.Head = append(page.Head, Column{Text: c.label, Cell: c.cell})
 		}
 	}
-	page.Head = append(page.Head, Column{Text: "Files", Class: "w-184"})
-	if page.Many = len(chosen) > len(usualReportColumns)+1; page.Many {
-		// More columns than fit with their usual width share what there is.
-		for i := range page.Head {
-			if c := &page.Head[i]; !c.Pick {
-				c.Class = ""
-			}
-		}
-	}
+	page.Head = append(page.Head, Column{Text: "Files"})
 	brands := map[string]string{}
 	if contains(chosen, "brand") && page.Operator {
 		all, err := s.allBrands(r)
@@ -705,7 +697,7 @@ func (page *reportPage) making(x core.Report) {
 				row.Mark = Mark{Text: "Failed", Icon: "alert", Kind: "attend"}
 			}
 		} else if !page.Making {
-			row.Mark = Mark{Text: "Not done", Icon: "pause", Kind: "off"}
+			row.Mark = Mark{Text: "Not done", Icon: "wait", Kind: "off"}
 		}
 		page.Steps = append(page.Steps, row)
 	}

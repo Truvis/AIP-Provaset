@@ -15,7 +15,7 @@ import (
 	"provaset/internal/model"
 )
 
-// findingPage is the data of pages/finding.html, and of the panel beside the
+// findingPage is the data of pages/finding.html, and of the drawer beside the
 // list.
 type findingPage struct {
 	core.FindingDetail
@@ -53,7 +53,6 @@ type findingPage struct {
 	Working *Working
 	// CanCheck and CanExcept say which actions make sense now.
 	CanCheck, CanExcept bool
-	Full                string // the page of the finding, for the panel
 	Query               string // of the list it was opened from
 	Links               []model.Reference
 	Summary             string
@@ -149,7 +148,7 @@ func (s *Server) findingData(ctx context.Context, r *Request, id string, q findi
 	if err != nil {
 		return nil, err
 	}
-	page := &findingPage{FindingDetail: d, Machine: m, Host: newHost(m.Name, "/machines/"+m.ID), Shown: shown(f), Operator: p.Roles.Has(core.RoleOperator), Query: q.url.Encode(), Full: q.one(id)}
+	page := &findingPage{FindingDetail: d, Machine: m, Host: newHost(m.Name, "/machines/"+m.ID), Shown: shown(f), Operator: p.Roles.Has(core.RoleOperator), Query: q.url.Encode()}
 	page.Address = addressOf(m)
 	if err := s.findingBar(ctx, r, page, q); err != nil {
 		return nil, err

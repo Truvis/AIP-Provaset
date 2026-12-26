@@ -89,6 +89,7 @@ type Server struct {
 	hosts     map[string]bool
 	templates map[string]*template.Template
 	static    map[string]staticFile
+	icons     icons
 	routes    []Route
 	mux       *http.ServeMux
 	handler   http.Handler
@@ -121,6 +122,9 @@ func New(opts Options) (*Server, error) {
 	}
 	var err error
 	if s.static, err = loadStatic(staticFiles); err != nil {
+		return nil, fmt.Errorf("web: %w", err)
+	}
+	if s.icons, err = loadIcons(staticFiles); err != nil {
 		return nil, fmt.Errorf("web: %w", err)
 	}
 	if s.templates, err = s.loadTemplates(templateFiles); err != nil {

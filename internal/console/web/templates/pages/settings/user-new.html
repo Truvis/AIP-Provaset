@@ -1,0 +1,6 @@
+{{define "content"}}{{template "flash" .Flash}}{{with .Data}}
+<header class="ph"><div><nav class="crumb" aria-label="Position"><a href="/settings/users">Back to the users</a></nav><h1>Add a user</h1><p class="sub">You get a one-time password to hand over. The person chooses a new one at the first sign-in.</p></div></header>{{template "refused" .Form}}
+<form action="/settings/users" method="post" novalidate data-keep="user-new"><div class="p"><section class="fsec"><header><h2>Who</h2></header><div class="fields"><div class="form">{{template "field" .Fields.name}}{{template "field" .Fields.dn}}</div></div></section>
+<section class="fsec"><header><h2>Roles</h2><p>Give what the work needs. You can change it at any time.</p></header><div class="fields"><div class="form" id="roles">{{with .RolesError}}<div class="f"><span class="err">{{template "i-alert"}}{{.}}</span></div>{{end}}{{template "roles" .Roles}}</div></div></section>
+<div class="go"><button class="btn main" type="submit">Add the user</button><a class="btn" href="/settings/users">Cancel</a></div></div></div></form>
+{{end}}{{end}}

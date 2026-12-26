@@ -1,42 +1,29 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-palette="{{.Look.Palette}}"{{if ne .Look.Mode "system"}} data-theme="{{.Look.Mode}}"{{end}}{{if eq .Look.Density "compact"}} data-density="compact"{{end}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>{{.Title}} | {{.Product}}</title>
-<link rel="icon" href="{{asset "icons/v-exposed.svg"}}" type="image/svg+xml">
+<link rel="icon" href="{{asset "icons/logo.svg"}}" type="image/svg+xml">
+<link rel="stylesheet" href="{{asset "themes.css"}}">{{with .Look.Stylesheet}}
+<link rel="stylesheet" href="{{.}}">{{end}}
 <link rel="stylesheet" href="{{asset "app.css"}}">
+<link rel="stylesheet" href="{{asset "console.css"}}">
 <script src="{{asset "app.js"}}"></script>
 </head>
-<body{{with .Frame}} data-user="{{$.Principal.UserID}}"{{end}}>
+<body{{if .Frame}} data-user="{{.Principal.UserID}}"{{else}} class="gateb"{{end}}>{{template "defs"}}
 <a class="skip" href="#main">Skip to the content</a>
 {{with .Sample}}<aside class="sample" aria-label="Sample data">{{.}}</aside>
-{{end}}{{if .Frame}}{{with .Frame.Stop}}<aside class="stopped" aria-label="Everything is stopped">{{template "i-stop"}}<p><b>{{.Sentence $.Now}}.</b> {{if .Unstored}}This could not be stored: a restart would lift it.{{else}}No machine is contacted.{{end}}</p>{{if and ($.Can "operator") (ne $.Page "stop")}}<a class="btn btn-s" href="/stop">Go on</a>{{end}}</aside>
-{{end}}<div class="app">
-<header class="side"><div class="side-in">
-<a class="wordmark" href="/">{{.Product}}</a>
-<nav class="nav" aria-label="Main">{{template "nav" .Frame.Nav}}</nav>
-</div></header>
-<div class="top" role="region" aria-label="State, search and account">
-<ul class="reading" aria-label="State of the data">{{with .Frame.State}}{{template "state" $.Frame}}{{end}}</ul>
-<form class="find" role="search" action="/search"><label class="vh" for="find">Find a machine, a CVE or a package</label>{{template "i-search"}}<input id="find" name="q" type="search"{{with .Frame.Search}} value="{{.}}"{{end}} placeholder="Machine, CVE, package" autocomplete="off"><kbd aria-hidden="true">/</kbd></form>
-<div class="bar-end actions">
-{{if and (.Can "operator") (not .Frame.Stop)}}<a class="btn btn-s to-stop" href="/stop" aria-label="Stop everything">{{template "i-stop"}}Stop</a>{{end}}{{template "theme"}}
-<details class="menu acct"><summary class="tool">{{.Principal.Name}}{{template "i-chevron"}}</summary><div class="pop"><p class="quiet">Signed in as {{.Principal.Name}}, {{.Role}}</p><fieldset class="choice js-only"><legend>Appearance</legend><label class="check"><input type="radio" name="theme" value="system" data-theme-pick> As the system</label><label class="check"><input type="radio" name="theme" value="light" data-theme-pick> Light</label><label class="check"><input type="radio" name="theme" value="dark" data-theme-pick> Dark</label></fieldset><label class="check js-only"><input type="checkbox" data-keys> Single keys: / [ ]</label>{{template "leave"}}</div></details>
-<details class="menu only-small"><summary class="tool">{{template "i-menu"}}Menu</summary><div class="pop"><form role="search" action="/search"><label class="vh" for="find2">Find a machine, a CVE or a package</label><input id="find2" name="q" type="search"{{with .Frame.Search}} value="{{.}}"{{end}} placeholder="Machine, CVE, package" autocomplete="off"></form><nav class="nav" aria-label="Main, small window">{{template "nav" .Frame.Nav}}</nav>{{template "leave"}}</div></details>
-</div></div>
-<main id="main" class="page">
-{{template "above" .}}{{template "content" .}}
-</main>
-</div>
-{{else}}<div class="gate">
-<header><span class="wordmark">{{.Product}}</span>{{template "theme"}}</header>
-<main id="main">
+{{end}}{{if .Frame}}<div class="frame">{{template "rail" .}}
+<div class="desk">{{template "top" .}}
+<main class="sheet" id="main" tabindex="-1">{{template "stopped" .}}{{template "above" .}}{{with .Frame.Pages}}<div class="subn">{{template "pages" $.Frame}}</div>{{end}}
+{{if .Frame.Groups}}<div class="with-side">{{template "side" .Frame}}<div class="fcol">{{template "content" .}}</div></div>{{else}}{{template "content" .}}{{end}}
+</main></div></div>
+{{template "tabbar" .}}
+{{else}}<div class="gate"><header>{{template "logo"}}<b>{{.Product}}</b>{{template "look" .}}</header>
+<main id="main" tabindex="-1">
 {{template "content" .}}
-</main>
-</div>
+</main></div>
 {{end}}</body>
 </html>
-{{/* A page can define "above": a band across the page, before its head. */}}
-{{define "above"}}{{end}}

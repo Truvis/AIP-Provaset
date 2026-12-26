@@ -168,7 +168,6 @@ func (s *Server) comingRoutes() []Route {
 		{Method: post, Pattern: "/owners", Access: operator},
 		{Method: post, Pattern: "/filters/pins", Access: viewer},
 		{Method: get, Pattern: "/account/appearance", Access: viewer},
-		{Method: post, Pattern: "/account/appearance", Access: viewer},
 		{Method: get, Pattern: "/settings/appearance", Access: admin},
 		{Method: post, Pattern: "/settings/appearance", Access: admin},
 		{Method: get, Pattern: "/settings/teams", Access: admin},

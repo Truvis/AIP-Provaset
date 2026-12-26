@@ -1,0 +1,10 @@
+{{define "content"}}{{template "flash" .Flash}}{{with .Data}}
+<header class="ph"><div><h1>Audit log</h1><p class="sub">Who did what, from where, and whether it worked. Nothing in it can be changed or deleted here.</p></div></header>{{template "filters" .Filters}}
+{{- if .Empty}}<div class="gbar"><p class="cnt">0 entries <span>match</span></p><div class="acts"></div></div>{{template "empty" .Empty}}
+{{- else}}<div class="gbar"><p class="cnt">{{count .Total "entry" "entries"}}{{with .Since}} <span>{{.}}</span>{{end}}</p><div class="acts"><details class="menu"><summary class="btn s">{{template "i-download"}}Export</summary><div class="pop"><p>{{count .Total "entry" "entries"}}, as filtered. The export itself becomes an entry.</p><p class="names"><a href="{{.CSV}}" download>CSV</a><a href="{{.JSON}}" download>JSON</a></p></div></details></div></div>
+<section class="p"><table class="stack"><thead><tr><th scope="col">Time (UTC)</th><th scope="col">Who</th><th scope="col">From</th><th scope="col">What</th><th scope="col">Object</th><th scope="col" class="lo">Details</th><th scope="col">Result</th></tr></thead>
+{{range .Days}}<tbody><tr class="grp"><th scope="rowgroup" colspan="7"><div class="g-line"><strong>{{.Head}}</strong><span class="g-sum q">{{count (len .Rows) "entry" "entries"}} on this page</span></div></th></tr>
+{{range .Rows}}<tr><th scope="row" class="n"><span class="mono">{{.At.UTC.Format "15:04:05"}}</span></th><td data-l="Who">{{.Who}}</td><td data-l="From">{{if .From}}<span class="mono">{{.From}}</span>{{else}}{{template "none"}}{{end}}</td><td data-l="What">{{.What}}</td><td data-l="Object">{{template "audit-object" .}}</td><td class="lo" data-l="Details">{{if .Details}}{{.Details}}{{else}}{{template "none"}}{{end}}</td><td data-l="Result">{{template "mark" .State}}</td></tr>
+{{end}}</tbody>{{end}}</table>{{template "pager" .Pager}}</section>{{end}}
+<p class="gap3 q">{{if .Kept}}Entries are kept for {{count .Kept "day" "days"}}. {{end}}The name that somebody typed in a failed sign-in is stored as a hash, because people type passwords there by mistake.</p>
+{{end}}{{end}}

@@ -1,70 +1,82 @@
-{{/* A verdict: the name that the function "shown" returns. Always a mark and a word. */}}
+{{/* Words with a mark, and the small pieces of a cell. */}}
+
+{{/* A verdict: the name that the function "shown" returns. Five signs, each with its own form and word. Red only for what is proven. */}}
 {{define "verdict"}}
-{{- if eq . "exposed"}}<span class="v v-exposed">{{template "i-v-exposed"}}<span>Exposed</span></span>
-{{- else if eq . "exposed_by_version"}}<span class="v v-byversion">{{template "i-v-byversion"}}<span>Exposed <span class="by">by version</span></span></span>
-{{- else if eq . "affected_exposure_unknown"}}<span class="v v-affected_exposure_unknown">{{template "i-v-unknown"}}<span>Affected, exposure unknown</span></span>
-{{- else if eq . "affected_not_exposed"}}<span class="v v-affected_not_exposed">{{template "i-v-stopped"}}<span>Affected, not exposed</span></span>
-{{- else if eq . "version_unknown"}}<span class="v v-version_unknown">{{template "i-v-noversion"}}<span>Version unknown</span></span>
-{{- else if eq . "potential"}}<span class="v v-potential">{{template "i-v-banner"}}<span>Potential (banner only)</span></span>
-{{- else if eq . "accepted"}}<span class="v v-accepted">{{template "i-v-accepted"}}<span>Risk accepted</span></span>
-{{- else if eq . "false_alarm"}}<span class="v v-alarm">{{template "i-v-alarm"}}<span>False alarm</span></span>
-{{- else if eq . "resolved"}}<span class="v v-resolved">{{template "i-v-resolved"}}<span>Resolved</span></span>
-{{- else if eq . "retired"}}<span class="v v-retired">{{template "i-v-noversion"}}<span>Retired, no longer checked</span></span>
+{{- if eq . "exposed"}}<span class="v v-exposed">{{template "i-v-exposed"}}Exposed</span>
+{{- else if eq . "exposed_by_version"}}<span class="v v-byver">{{template "i-v-byver"}}Exposed by version</span>
+{{- else if eq . "affected_exposure_unknown"}}<span class="v v-unknown">{{template "i-v-unknown"}}Exposure unknown</span>
+{{- else if eq . "affected_not_exposed"}}<span class="v v-stopped">{{template "i-v-stopped"}}Not exposed</span>
+{{- else if eq . "version_unknown"}}<span class="v v-noversion">{{template "i-v-noversion"}}Version unknown</span>
+{{- else if eq . "potential"}}<span class="v v-banner">{{template "i-v-banner"}}Potential, banner only</span>
+{{- else if eq . "accepted"}}<span class="v v-accepted">{{template "i-v-accepted"}}Risk accepted</span>
+{{- else if eq . "false_alarm"}}<span class="v v-alarm">{{template "i-v-alarm"}}False alarm</span>
+{{- else if eq . "resolved"}}<span class="v v-resolved">{{template "i-v-resolved"}}Resolved</span>
+{{- else if eq . "retired"}}<span class="v v-accepted">{{template "i-v-noversion"}}Retired, no longer checked</span>
 {{- else}}<span class="v">{{.}}</span>{{end}}{{end}}
 
-{{/* The mark of a verdict alone, large, beside a sentence that names it. */}}
-{{define "answer-mark"}}
-{{- if eq . "exposed"}}{{template "i-v-exposed" "a-exposed"}}
-{{- else if eq . "exposed_by_version"}}{{template "i-v-byversion" "a-byversion"}}
-{{- else if eq . "affected_exposure_unknown"}}{{template "i-v-unknown" "a-unknown"}}
-{{- else if eq . "affected_not_exposed"}}{{template "i-v-stopped" "a-unknown"}}
-{{- else if eq . "potential"}}{{template "i-v-banner" "a-unknown"}}
-{{- else if eq . "accepted"}}{{template "i-v-accepted" "a-unknown"}}
-{{- else if eq . "false_alarm"}}{{template "i-v-alarm" "a-unknown"}}
-{{- else if eq . "resolved"}}{{template "i-v-resolved" "a-unknown"}}
-{{- else}}{{template "i-v-noversion" "a-unknown"}}{{end}}{{end}}
+{{/* The icon of a verdict alone, beside a sentence that names it. */}}
+{{define "verdict-icon"}}
+{{- if eq . "exposed"}}{{template "i-v-exposed"}}
+{{- else if eq . "exposed_by_version"}}{{template "i-v-byver"}}
+{{- else if eq . "affected_exposure_unknown"}}{{template "i-v-unknown"}}
+{{- else if eq . "affected_not_exposed"}}{{template "i-v-stopped"}}
+{{- else if eq . "potential"}}{{template "i-v-banner"}}
+{{- else if eq . "accepted"}}{{template "i-v-accepted"}}
+{{- else if eq . "false_alarm"}}{{template "i-v-alarm"}}
+{{- else if eq . "resolved"}}{{template "i-v-resolved"}}
+{{- else}}{{template "i-v-noversion"}}{{end}}{{end}}
 
-{{/* A state of a scan, a machine, a fact, a delivery: {{template "mark" (mark "6 not checked" "no-read" "attend")}} */}}
-{{define "mark"}}<span class="st{{with .Kind}} st-{{.}}{{end}}">{{template "icon" .}}<span>{{.Text}}</span></span>{{end}}
+{{/* What is known about attacks on a flaw: used, code, none or unknown. Four answers and no fifth. Never "not exploited". */}}
+{{define "attacks"}}{{if eq . "used"}}<span class="att att-used">{{template "i-flag-on"}}Used in attacks</span>{{else if eq . "code"}}<span class="att att-code">{{template "i-code"}}Exploit code public</span>{{else if eq . "none"}}<span class="att att-none">No report found</span>{{else}}<span class="att att-unknown">Not known</span>{{end}}{{end}}
 
-{{define "kev"}}<span class="kev">{{template "i-flag"}}{{if .}}{{.}}{{else}}Known exploited{{end}}</span>{{end}}
+{{/* The first of them in a list whose data says only that much, with another word: {{template "kev" "Used"}}. */}}
+{{define "kev"}}<span class="att att-used">{{template "i-flag-on"}}{{if .}}{{.}}{{else}}Used in attacks{{end}}</span>{{end}}
 
-{{/* Priority: model.Level. */}}
-{{define "prio"}}<span class="pr"><svg viewBox="0 0 14 10" aria-hidden="true">
+{{/* A state of a scan, a machine, a fact, a delivery: {{template "mark" (mark "6 not checked" "no-read" "attend")}}. Kind is attend (amber),
+     good (green, for what is proven), off (quiet) or nothing. */}}
+{{define "mark"}}<span class="v{{if eq .Kind "attend"}} v-unknown{{else if eq .Kind "good"}} v-resolved{{else if eq .Kind "off"}} v-accepted{{end}}">{{template "icon" .}}{{.Text}}</span>{{end}}
+
+{{/* A chip at the head of a page or on a card: Chip. In lists the plain form is used. */}}
+{{define "chip"}}{{if .Href}}<a class="chip{{with .Kind}} {{.}}{{end}}" href="{{.Href}}">{{template "chip-in" .}}</a>{{else}}<span class="chip{{with .Kind}} {{.}}{{end}}">{{template "chip-in" .}}</span>{{end}}{{end}}
+{{define "chip-in"}}{{if .Icon}}{{template "icon" (mark "" .Icon "")}}{{end}}{{.Text}}{{end}}
+
+{{/* Priority: model.Level. Signal bars in ink, because the colour belongs to the verdict. */}}
+{{define "prio"}}
 {{- $n := 0}}{{if eq . "critical"}}{{$n = 4}}{{else if eq . "high"}}{{$n = 3}}{{else if eq . "medium"}}{{$n = 2}}{{else if eq . "low"}}{{$n = 1}}{{end -}}
-<line{{if ge $n 1}} class="on"{{end}} x1="1.5" y1="0" x2="1.5" y2="10"/><line{{if ge $n 2}} class="on"{{end}} x1="5.5" y1="0" x2="5.5" y2="10"/><line{{if ge $n 3}} class="on"{{end}} x1="9.5" y1="0" x2="9.5" y2="10"/><line{{if ge $n 4}} class="on"{{end}} x1="13.5" y1="0" x2="13.5" y2="10"/></svg>
+<span class="lv"><svg viewBox="0 0 15 11" aria-hidden="true"><rect class="{{if ge $n 1}}on{{else}}off{{end}}" x="0" y="8" width="2.6" height="3" rx=".6"/><rect class="{{if ge $n 2}}on{{else}}off{{end}}" x="4" y="5.5" width="2.6" height="5.5" rx=".6"/><rect class="{{if ge $n 3}}on{{else}}off{{end}}" x="8" y="3" width="2.6" height="8" rx=".6"/><rect class="{{if ge $n 4}}on{{else}}off{{end}}" x="12" y="0.5" width="2.6" height="10.5" rx=".6"/></svg>
 {{- if eq . "critical"}}Critical{{else if eq . "high"}}High{{else if eq . "medium"}}Medium{{else if eq . "low"}}Low{{else if eq . "info"}}Info{{else}}Not rated{{end}}</span>{{end}}
 
-{{/* A version: Version, from the functions "versions" and "version". */}}
+{{/* A version: Version, from the functions "versions" and "version". The part that differs is strong. */}}
 {{define "ver"}}<span class="ver">{{.Same}}{{with .Rest}}<b>{{.}}</b>{{end}}</span>{{end}}
 
-{{/* The name of a machine: Host, from the function "host". With an address it is a link. */}}
-{{define "host-text"}}<b>{{range $i, $p := .Head}}{{if $i}}<wbr>{{end}}{{$p}}{{end}}</b>{{range .Tail}}<wbr>{{.}}{{end}}{{end}}
+{{/* The name of a machine: Host, from the function "host". With an address it is a link. The name wraps and is never cut. */}}
+{{define "host-text"}}{{range $i, $p := .Head}}{{if $i}}<wbr>{{end}}{{$p}}{{end}}{{if .Tail}}<span>{{range .Tail}}<wbr>{{.}}{{end}}</span>{{end}}{{end}}
 {{define "host-plain"}}{{range $i, $p := .Head}}{{if $i}}<wbr>{{end}}{{$p}}{{end}}{{range .Tail}}<wbr>{{.}}{{end}}{{end}}
-{{define "host"}}{{if .Href}}<a class="main host" href="{{.Href}}"{{if .Open}} data-open data-full="{{.Open}}"{{if .Here}} aria-current="true"{{end}}{{end}}>{{template "host-text" .}}</a>{{else}}<span class="main host">{{template "host-text" .}}</span>{{end}}{{end}}
+{{define "host"}}{{if .Href}}<a class="host" href="{{.Href}}"{{if .Open}} data-open{{end}}>{{template "host-text" .}}</a>{{else}}<span class="host">{{template "host-text" .}}</span>{{end}}{{end}}
 
-{{/* A target date: Due, from the function "due". */}}
-{{define "due"}}{{if .Text}}<span class="quiet">{{.Text}}</span>{{else if not .Date}}<span class="none">{{.Empty}}</span>{{else if .Late}}<span class="late">{{.Date}}, {{.Late}}</span>{{else}}{{.Date}}{{with .In}} <span class="quiet">{{.}}</span>{{end}}{{end}}{{end}}
+{{/* A date by which something is due: Due, from the function "due". Late is amber and says how late. */}}
+{{define "due"}}{{if .Text}}<span class="q">{{.Text}}</span>{{else if not .Date}}<span class="q">No date</span>{{else if .Late}}<span class="late">{{.Date}}, {{.Late}}</span>{{else}}{{.Date}}{{with .In}} <span class="q">{{.}}</span>{{end}}{{end}}{{end}}
 
-{{define "owner"}}{{if gt (len .) 48}}<span title="{{visible . 0}}">{{visible . 48}}</span>{{else if .}}{{visible . 48}}{{else}}<span class="quiet">No owner</span>{{end}}{{end}}
+{{/* A person or a team: Person, from the function "person". Round is a person, square a team, dashed nobody. The name stands beside it. */}}
+{{define "avatar"}}<span class="av{{if not .Large}}{{if not .Name}} nobody{{end}} s{{end}}{{if .Team}} team{{end}}" aria-hidden="true">{{if .Name}}{{.Short}}{{else}}?{{end}}</span>{{end}}
+{{define "who"}}<span class="who">{{template "avatar" .}}{{if .Name}}{{.Name}}{{else}}Nobody yet{{end}}</span>{{end}}
+
+{{define "owner"}}{{if gt (len .) 48}}<span title="{{visible . 0}}">{{visible . 48}}</span>{{else if .}}{{visible . 48}}{{else}}<span class="q">No owner</span>{{end}}{{end}}
 {{define "owners"}}{{template "owner" .First}}{{if .Both}}, {{visible .Two 48}}{{end}}{{if .More}}, {{.More}} more{{end}}{{end}}
 
-{{/* A number in a cell. A zero is quiet. "strong" is for numbers that ask for work. */}}
-{{define "zero"}}{{if .}}{{num .}}{{else}}<span class="none">0</span>{{end}}{{end}}
-{{define "strong"}}{{if .}}<b>{{num .}}</b>{{else}}<span class="none">0</span>{{end}}{{end}}
-{{define "none"}}<span class="none"></span>{{end}}
+{{/* A number in a cell. A zero is quiet. "strong" is for numbers that ask for work. An empty value says so. */}}
+{{define "zero"}}{{if .}}{{num .}}{{else}}<span class="zero">0</span>{{end}}{{end}}
+{{define "strong"}}{{if .}}<b>{{num .}}</b>{{else}}<span class="zero">0</span>{{end}}{{end}}
+{{define "none"}}<span class="q">None</span>{{end}}
 
-{{/* A fingerprint: Fingerprint, from the function "fingerprint". */}}
-{{define "fp"}}<code class="fp">{{with .Prefix}}<span>{{.}}</span><wbr>{{end}}{{range $i, $b := .Blocks}}{{if $i}}<wbr>{{end}}<span>{{$b}}</span>{{end}}</code>{{end}}
+{{/* A fingerprint in a line: Fingerprint, from the function "fingerprint". Two under each other are "prints". */}}
+{{define "fp"}}<code class="fpx">{{with .Prefix}}{{.}}<wbr>{{end}}{{range $i, $b := .Blocks}}{{if $i}}<wbr>{{end}}{{$b}}{{end}}</code>{{end}}
 
-{{/* The four steps of one machine in a scan: the number of the step, from 1. app.js moves it. */}}
-{{define "stp"}}<span class="stp"><svg viewBox="0 0 35 10" aria-hidden="true"><rect class="{{if gt .Step 1}}on{{else if eq .Step 1}}now{{end}}" x="1" y="1" width="6" height="8"/><rect class="{{if gt .Step 2}}on{{else if eq .Step 2}}now{{end}}" x="10" y="1" width="6" height="8"/><rect class="{{if gt .Step 3}}on{{else if eq .Step 3}}now{{end}}" x="19" y="1" width="6" height="8"/><rect class="{{if gt .Step 4}}on{{else if eq .Step 4}}now{{end}}" x="28" y="1" width="6" height="8"/></svg><span><span data-f="step">{{.Phase}}</span><span class="vh">, step <span data-f="n">{{.Step}}</span> of 4</span></span></span>{{end}}
-
-{{/* A strip of machines: []Tick. The numbers stand beside it, so a reader does not hear it. */}}
-{{define "ticks"}}<span class="ticks" aria-hidden="true">{{range .}}<i class="{{.Class}}"{{with .Title}} title="{{.}}"{{end}}></i>{{end}}</span>{{end}}
+{{/* The step of one machine in a scan, from 1 to 4. app.js moves it. */}}
+{{define "stp"}}<span data-f="n">{{.Step}}</span> of 4, <span data-f="step">{{lowerfirst .Phase}}</span>{{end}}
 
 {{/* A text with what somebody looked for: []Piece, from the function "marked". */}}
-{{define "marked"}}{{range .}}{{if .Hit}}<mark class="hl">{{.Text}}</mark>{{else}}{{.Text}}{{end}}{{end}}{{end}}
+{{define "marked"}}{{range .}}{{if .Hit}}<mark>{{.Text}}</mark>{{else}}{{.Text}}{{end}}{{end}}{{end}}
 
 {{/* The kind of an exception: core.ExceptionKind. */}}
-{{define "exception-kind"}}{{if eq . "false_alarm"}}{{template "mark" (mark (exception .) "v-alarm" "")}}{{else}}{{template "mark" (mark (exception .) "v-accepted" "")}}{{end}}{{end}}
+{{define "exception-kind"}}{{if eq . "false_alarm"}}{{template "mark" (mark (exception .) "v-alarm" "off")}}{{else}}{{template "mark" (mark (exception .) "v-accepted" "off")}}{{end}}{{end}}

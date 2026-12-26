@@ -54,20 +54,21 @@ type scanPage struct {
 	About  []Pair
 	Links  []Segment
 
-	Failed   []failedRow
-	Groups   []failedGroup
-	NFailed  int
-	Parts    []partRow
-	NParts   int
-	Checked  []checkedRow
-	NChecked int
-	Versions bool // a column for what is exposed by version
-	Changed  bool // a column for changes
-	Missed   []string
-	NMissed  int
-	Late     bool // the machines were left over at the end of the window
-	Other    *otherScan
-	Rows     []scanVersion
+	Failed     []failedRow
+	Groups     []failedGroup
+	NFailed    int
+	Progressed Stack // how far a running scan is
+	Parts      []partRow
+	NParts     int
+	Checked    []checkedRow
+	NChecked   int
+	Versions   bool // a column for what is exposed by version
+	Changed    bool // a column for changes
+	Missed     []string
+	NMissed    int
+	Late       bool // the machines were left over at the end of the window
+	Other      *otherScan
+	Rows       []scanVersion
 	// MoreRows says that the table has the most urgent findings only.
 	// OfMachine is the machine, for the list with all of them.
 	MoreRows  bool
@@ -96,7 +97,6 @@ type runningRow struct {
 	core.TargetProgress
 	Host Host
 	OS   string
-	Bars [4]string
 }
 
 type failedRow struct {
@@ -166,7 +166,7 @@ type otherScan struct {
 }
 
 func markClass(m core.Mark) string {
-	return map[core.Mark]string{core.MarkExposed: "x", core.MarkByVersion: "xv", core.MarkOther: "u", core.MarkNone: "ok", core.MarkRunning: "run", core.MarkWaiting: "wait"}[m]
+	return map[core.Mark]string{core.MarkExposed: "x", core.MarkByVersion: "v", core.MarkOther: "u", core.MarkNone: "o", core.MarkRunning: "i", core.MarkWaiting: "t"}[m]
 }
 
 func otherOpen(t core.ScanTarget) int {
@@ -174,7 +174,7 @@ func otherOpen(t core.ScanTarget) int {
 }
 
 func tickOf(t core.ScanTarget) Tick {
-	out := Tick{Class: cmp.Or(markClass(t.Mark()), "n"), Title: core.Visible(t.Machine.Name, 60) + ": "}
+	out := Tick{Class: cmp.Or(markClass(t.Mark()), "n"), Title: core.Visible(t.Machine.Name, 60) + "|"}
 	switch t.State {
 	case core.TargetQueued:
 		out.Title += "waiting"
@@ -342,10 +342,14 @@ func (s *Server) scanRunning(ctx context.Context, r *Request, page *scanPage) er
 		}
 	}
 	page.Ticks = scanStrip(progress, targets, "wait")
-	page.Key = []TickKey{{Class: "x", Text: "exposed", N: progress.Counts.Exposed}, {Class: "u", Text: "other open findings", N: progress.Counts.Other}, {Class: "ok", Text: "nothing open", N: progress.Counts.None},
-		{Class: "n", Text: "could not be checked", N: progress.Failed}, {Class: "run", Text: "being checked", N: progress.Counts.Running}, {Class: "wait", Text: "waiting", N: progress.Counts.Waiting}}
+	page.Progressed = newStack("", "Progress", 0, Slice{"d", progress.Done, "Done"}, Slice{"t", progress.Total - progress.Done, "To do"})
+	page.Key = []TickKey{{Class: "x", Text: "Exposed", N: progress.Counts.Exposed, Live: "exposed"}, {Class: "u", Text: "Other open findings", N: progress.Counts.Other, Live: "other"}, {Class: "o", Text: "Nothing open", N: progress.Counts.None, Live: "none"},
+		{Class: "n", Text: "Could not be checked", N: progress.Failed, Live: "failed"}, {Class: "i", Text: "Being checked", N: progress.Counts.Running, Live: "running"}, {Class: "t", Text: "Waiting", N: progress.Counts.Waiting, Live: "waiting"}}
 	if progress.Counts.ByVersion > 0 || versions {
-		page.Key = slices.Insert(page.Key, 1, TickKey{Class: "xv", Text: "exposed by version only", N: progress.Counts.ByVersion})
+		page.Key = slices.Insert(page.Key, 1, TickKey{Class: "v", Text: "Exposed by version only", N: progress.Counts.ByVersion, Live: "byversion"})
+	}
+	for i := range page.Key {
+		page.Key[i].Counted = true
 	}
 	systems := map[string]string{}
 	for _, t := range targets {
@@ -353,14 +357,6 @@ func (s *Server) scanRunning(ctx context.Context, r *Request, page *scanPage) er
 	}
 	for _, t := range progress.Targets {
 		row := runningRow{TargetProgress: t, Host: newHost(t.Name, machineHref(t.ID)), OS: systems[t.ID]}
-		for i := range row.Bars {
-			switch {
-			case i+1 < int(t.Step):
-				row.Bars[i] = "on"
-			case i+1 == int(t.Step):
-				row.Bars[i] = "now"
-			}
-		}
 		page.Steps = append(page.Steps, row)
 	}
 	failed, err := s.targetsOf(ctx, r, x.ID, scanTargets, core.TargetFailed)
@@ -601,20 +597,20 @@ func (s *Server) scanResult(ctx context.Context, r *Request, page *scanPage, sch
 		page.Ticks = scanStrip(progress, nil, "n")
 	}
 	// Where nothing changes any more the worst stands first.
-	order := []string{"x", "xv", "u", "ok", "n", "wait"}
+	order := []string{"x", "v", "u", "o", "n", "t"}
 	slices.SortStableFunc(page.Ticks, func(a, b Tick) int { return slices.Index(order, a.Class) - slices.Index(order, b.Class) })
 	checked := progress.Done - progress.Failed
 	page.Again, page.NChecked = progress.Failed, checked
 	page.NMissed = max(0, progress.Failed-len(failed))
-	for _, k := range []TickKey{{Class: "x", Text: "exposed", N: progress.Counts.Exposed}, {Class: "xv", Text: "exposed by version only", N: progress.Counts.ByVersion}, {Class: "u", Text: "other open findings", N: progress.Counts.Other}, {Class: "ok", Text: "nothing open", N: progress.Counts.None}} {
-		if k.Counted = true; k.N > 0 || k.Class != "xv" {
+	for _, k := range []TickKey{{Class: "x", Text: "Exposed", N: progress.Counts.Exposed}, {Class: "v", Text: "Exposed by version only", N: progress.Counts.ByVersion}, {Class: "u", Text: "Other open findings", N: progress.Counts.Other}, {Class: "o", Text: "Nothing open", N: progress.Counts.None}} {
+		if k.Counted = true; k.N > 0 || k.Class != "v" {
 			page.Key = append(page.Key, k)
 		}
 	}
 	if progress.Failed > 0 {
-		key := TickKey{Class: "n", Text: "not checked", N: progress.Failed, Counted: true}
+		key := TickKey{Class: "n", Text: "Not checked", N: progress.Failed, Counted: true}
 		if x.State == core.ScanCancelled && len(failed) == 0 {
-			key.Class, key.Text = "wait", "not checked by this scan"
+			key.Class, key.Text = "t", "Not checked by this scan"
 		}
 		page.Key = append(page.Key, key)
 	}
@@ -736,13 +732,13 @@ func (s *Server) scanAnswer(ctx context.Context, r *Request, page *scanPage, fai
 	switch x.State {
 	case core.ScanCompleted, core.ScanCompletedWithErrors:
 		if no > 0 {
-			page.Icon = Mark{Icon: "no-read", Class: "attend-i"}
+			page.Icon = Mark{Icon: "no-read", Class: "late"}
 			page.Lead = "Completed, " + num(no) + " of " + count(total, "machine was", "machines were") + " not checked."
 		} else {
 			page.Lead = "Completed, " + plural(total, "the machine was checked.", "all %s machines were checked.")
 		}
 	case core.ScanFailed:
-		page.Icon = Mark{Icon: "alert", Class: "attend-i"}
+		page.Icon = Mark{Icon: "alert", Class: "late"}
 		if page.Lead = "Failed, no machine was checked."; total == 1 {
 			page.Lead = "Failed, the machine was not checked."
 		}
@@ -759,7 +755,7 @@ func (s *Server) scanAnswer(ctx context.Context, r *Request, page *scanPage, fai
 			page.Text = "Every finding stays as it was."
 		}
 	case core.ScanInterrupted:
-		page.Icon = Mark{Icon: "alert", Class: "attend-i"}
+		page.Icon = Mark{Icon: "alert", Class: "late"}
 		page.Lead, page.Text = "Interrupted, the console stopped during the scan.", before
 		if no > 0 {
 			page.More = append(page.More, sentenceWith{Text: plural(no, "The other one was not touched.", "The other %s were not touched.") + " A scan is never continued on its own after a restart, because nobody would notice that a part of it is older."})

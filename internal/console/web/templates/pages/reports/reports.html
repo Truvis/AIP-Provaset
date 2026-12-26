@@ -1,0 +1,18 @@
+{{define "content"}}{{template "flash" .Flash}}{{with .Data}}
+<header class="ph"><div><h1>Reports</h1>{{if not .Nothing}}<p class="sub">A report keeps the numbers of the moment it was made. A new scan does not change it.</p>{{end}}</div>{{if .Operator}}<div class="acts"><a class="btn" href="/reports/new?when=plan">Plan a report</a><a class="btn main" href="/reports/new">{{template "i-plus"}}New report</a></div>{{end}}</header>
+{{- if .Nothing}}<section class="p"><div class="empty"><h2>There is no report yet.</h2><p>A report is a frozen answer: it keeps the numbers of the moment it is made, so that you can compare and hand over. {{if .Operator}}Most people start with one of these.{{else}}Somebody with the role operator can make one.{{end}}</p></div></section>
+{{- if .Operator}}<section class="p"><header class="p-h"><h2>Good first reports</h2></header><p class="q sm">All nine types are on the next page.</p><div class="ways">{{range .First}}<div class="way"><a href="{{.Value}}"><b>{{.Head}}</b></a> <small>{{.Text}}</small></div>{{end}}</div></section>{{end}}
+{{- else}}{{with .Note}}{{template "undelivered" .}}{{end}}{{template "filters" .Filters}}
+{{- if .Empty}}<div class="gbar"><p class="cnt">0 reports <span>match</span></p><div class="acts"></div></div>{{template "empty" .Empty}}
+{{- else}}<div class="gbar"><p class="cnt">{{count .Total "report" "reports"}} <span>the newest first</span></p><div class="acts">{{if .Plans}}<nav class="saved" aria-label="Next planned reports"><span>Next</span>{{range .Next}}<a href="{{.Href}}"><b>{{.Day}}</b> {{.Name}}</a>{{end}}<a href="/reports/plans"><b>{{.Plans}}</b> planned</a></nav>{{end}}{{with .Columns}}{{template "columns" .}}{{end}}</div></div>
+{{- if .Operator}}<form class="p" data-select action="/reports/selection" method="post"><input type="hidden" name="list" value="{{.List}}">{{end}}
+<table class="stack{{if .Many}}{{end}} sel">{{template "columns-head" .Head}}<tbody>
+{{- $operator := .Operator}}{{range .Rows}}<tr>{{if $operator}}<td class="pk"><label class="pick"><input class="box" type="checkbox" name="report" value="{{.Pick}}" data-item="{{.Label}}"{{if gt .RunN 1}} data-n="{{.RunN}}"{{end}} aria-label="{{.Label}}"></label></td>{{end}}<th scope="row" class="n"><a href="{{.Href}}">{{.Title}}</a></th>{{range .Cells}}<td{{with .Class}} class="{{.}}"{{end}} data-l="{{.Label}}">{{if .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else if .Text}}{{.Text}}{{else}}{{template "none"}}{{end}}</td>{{end}}<td data-l="Files">
+{{- if .Run}}<a href="{{.Run}}">Open the {{.RunN}} reports</a>
+{{- else if .FileMark}}{{template "mark" .FileMark}}
+{{- else if eq .State "failed"}}<span class="st st-attend">{{template "i-alert"}}<span>Failed. <a href="{{.Href}}">See why<span class="sr">: {{.Title}}</span></a></span></span>
+{{- else}}{{$title := .Title}}<span class="names">{{range .FileLinks}}<a href="{{.Href}}" download>{{.Text}}<span class="sr"> of {{$title}}</span></a>{{end}}</span>{{end}}</td></tr>
+{{end}}</tbody></table>
+{{- if .Operator}}<div class="bulk" role="region" aria-label="Actions for the selection"><p data-count aria-live="polite">With the selected reports</p><button class="btn s text js-only" type="button" data-clear>Clear</button><div class="acts"><button class="btn s" type="submit" name="do" value="zip">{{template "i-download"}}Download as one ZIP</button><button class="btn s" type="submit" name="do" value="keep">Keep without end</button><button class="btn s" type="submit" name="do" value="delete">Delete</button></div></div></form>{{end}}{{template "pager" .Pager}}
+{{- with .Kept}}<p class="q">Reports are kept for {{count . "day" "days"}} unless somebody keeps them longer.</p>{{end}}{{end}}{{end}}
+{{end}}{{end}}

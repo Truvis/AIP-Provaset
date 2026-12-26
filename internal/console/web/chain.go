@@ -22,10 +22,11 @@ import (
 type ChainLink struct {
 	// Name is "Version", State the strong first words, Text the rest.
 	Name, State, Text string
-	// Class is that of design/README.md: live, gap-here, after-gap, stop-here,
-	// after-stop. Node is the mark on the wire: hold, gap, stop, open, blank,
-	// or for the end end, endv, endu, ends, endn, endr.
-	Class, Node string
+	// Tone is that of the design: live for a link that holds, half for an old
+	// version that nobody looked behind, gap1 for what is not known, stop1 for
+	// what prevents the attack, ok1 for what is repaired, off for a link without
+	// effect, "" for one that holds without being proven. The icon follows.
+	Tone string
 
 	// The second column: what was read on the machine.
 	Pair   *VersionPair
@@ -345,30 +346,30 @@ func newChain(in chainInput) []ChainLink {
 	case model.VerdictVersionUnknown:
 		rows, _ := readings(base, nil, eco)
 		words := core.WordsOfUnknown(f.Fix)
-		first := ChainLink{Name: "Version", State: words.State, Text: words.Text, Class: "gap-here", Node: "gap", Reads: rows}
+		first := ChainLink{Name: "Version", State: words.State, Text: words.Text, Tone: "gap1", Reads: rows}
 		if first.Says = core.WhyNotCompared(r); first.Says == "" && d != nil {
 			first.Says = fmt.Sprintf("The detection has data for %d releases. %s is not one of them, so nobody can say from this data whether the installed version has the fix.", len(d.Applicability.Rows), core.Visible(in.system(), 80))
 		}
-		end.Class, end.Node, end.Text = "after-gap", "endn", "The package is installed. Whether it has the flaw is not known."
+		end.Tone, end.Text = "gap1", "The package is installed. Whether it has the flaw is not known."
 		return []ChainLink{first, end}
 	case model.VerdictPotential:
 		rows, _ := readings(rest, nil, eco)
 		announced := versions
-		first := ChainLink{Name: "Version", State: "Older than the fix, by banner.", Text: "The server announces an affected version.", Class: "gap-here", Node: "gap",
+		first := ChainLink{Name: "Version", State: "Older than the fix, by banner.", Text: "The server announces an affected version.", Tone: "gap1",
 			Pair: &VersionPair{Versions: announced, First: "Announced", Second: "Fixed upstream in"}, Reads: rows,
 			Says: "Distributions fix old versions without changing the number in the banner. A banner raises a question and never answers it."}
-		second := ChainLink{Name: "Condition", State: "Not known.", Text: "It cannot be seen from outside.", Class: "after-gap", Node: "blank", Unread: "No setting of the server was read."}
+		second := ChainLink{Name: "Condition", State: "Not known.", Text: "It cannot be seen from outside.", Tone: "off", Unread: "No setting of the server was read."}
 		if d != nil && d.Exposure != nil {
 			second.Quote = said(d.Exposure)
 		}
-		end.Class, end.Node, end.Text, end.Weight = "after-gap", "endn", "Add this machine with SSH access to get a firm answer.", nil
+		end.Tone, end.Text, end.Weight = "gap1", "Add this machine with SSH access to get a firm answer.", nil
 		return []ChainLink{first, second, end}
 	}
 	live := ""
 	if f.Verdict == model.VerdictExposed {
 		live = "live"
 	}
-	first := ChainLink{Name: "Version", State: "Older than the fix.", Text: "The installed package has the flaw.", Class: live, Node: "hold",
+	first := ChainLink{Name: "Version", State: "Older than the fix.", Text: "The installed package has the flaw.", Tone: live,
 		Pair: &VersionPair{Versions: versions, First: "Installed", Second: "Fixed in", Package: "Package " + core.Visible(packageOf(in.detail), 100) + ", from " + cmp.Or(managers[eco], "the package database")}}
 	if row := r.MatchedRow; row != nil {
 		if row.Fixed == "" {
@@ -378,11 +379,11 @@ func newChain(in chainInput) []ChainLink {
 		first.Feed = &FeedSays{Source: feedName(row), Package: core.Visible(row.Package, 100), System: core.Visible(in.system(), 80), URL: feedLink(row, r.References), Fixed: Version{Same: core.Visible(row.Fixed, 120)}}
 	}
 	if f.Origin == core.OriginFeed {
-		first.Class = "gap-here live-v"
-		second := ChainLink{Name: "Condition and mitigation", State: "Not looked at.", Text: "The data has no settings for this flaw.", Class: "after-gap", Node: "blank",
+		first.Tone = "half"
+		second := ChainLink{Name: "Condition and mitigation", State: "Not looked at.", Text: "The data has no settings for this flaw.", Tone: "off",
 			Unread: "Nothing was read. A setting may prevent the attack here. Provaset does not know.",
 			Says:   "Version data of a distribution says which version is fixed. It does not say when a machine can be attacked."}
-		end.Class, end.Node, end.Text = "after-gap end-x", "endv", "The version decides, because nothing speaks against it."
+		end.Tone, end.Text = "half", "The version decides, because nothing speaks against it."
 		return []ChainLink{first, second, end}
 	}
 	links := []ChainLink{first}
@@ -426,13 +427,13 @@ func newChain(in chainInput) []ChainLink {
 		}
 	}
 	gap, stop := false, false
-	c := ChainLink{Name: "Condition", Class: live, Node: "hold"}
+	c := ChainLink{Name: "Condition", Tone: live}
 	switch {
 	case exposure == nil:
 		c.State, c.Text, c.Unread, c.Says = "None needed.", "The version decides alone.", "Nothing else had to be read.", "The detection names no setting that would prevent it."
 	case f.Verdict == model.VerdictAffectedExposureUnknown:
 		gap = true
-		c.State, c.Text, c.Class, c.Node, c.Remedy, c.Quote = "Not known.", "It asks: "+shortly(exposure.Description), "gap-here", "gap", remedy, said(exposure)
+		c.State, c.Text, c.Tone, c.Remedy, c.Quote = "Not known.", "It asks: "+shortly(exposure.Description), "gap1", remedy, said(exposure)
 		// The value that is missing has a row of its own.
 		condition = slices.DeleteFunc(condition, func(e model.FactValue) bool {
 			return slices.ContainsFunc(r.MissingFacts, func(m string) bool { return e.Path == m || strings.HasPrefix(e.Path, m+".") })
@@ -440,7 +441,7 @@ func newChain(in chainInput) []ChainLink {
 		c.Reads, c.Also = readings(condition, missing, eco)
 	case f.Verdict == model.VerdictAffectedNotExposed && f.Basis != model.BasisMitigationApplied:
 		stop = true
-		c.State, c.Text, c.Class, c.Node, c.Quote = "Not met.", cmp.Or(short(exposure.NotMet), "It asks: "+shortly(exposure.Description)), "stop-here", "stop", said(exposure)
+		c.State, c.Text, c.Tone, c.Quote = "Not met.", cmp.Or(short(exposure.NotMet), "It asks: "+shortly(exposure.Description)), "stop1", said(exposure)
 		c.Reads, c.Also = readings(condition, nil, eco)
 	default:
 		c.State, c.Text, c.Quote = "Met.", cmp.Or(short(exposure.Met), shortly(exposure.Description)), said(exposure)
@@ -449,14 +450,11 @@ func newChain(in chainInput) []ChainLink {
 	links = append(links, c)
 	after := live
 	if gap {
-		after = "after-gap"
+		after = "off"
 	} else if stop {
-		after = "after-stop"
+		after = "off"
 	}
-	m := ChainLink{Name: "Mitigation", Class: after, Node: "open"}
-	if gap {
-		m.Node = "blank"
-	}
+	m := ChainLink{Name: "Mitigation", Tone: after}
 	if len(mitigations) == 0 {
 		m.State, m.Text, m.Unread, m.Says = "None known.", "Only the update helps.", "Nothing to read.", "The detection names no setting that prevents it."
 	} else {
@@ -470,8 +468,8 @@ func newChain(in chainInput) []ChainLink {
 		m.Reads, m.Also = readings(prevents, nil, eco)
 		switch {
 		case f.Basis == model.BasisMitigationApplied:
-			m.State, m.Text, m.Class, m.Node = "In place.", cmp.Or(short(x.Met), shortly(x.Description)), "stop-here", "stop"
-			after = "after-stop"
+			m.State, m.Text, m.Tone = "In place.", cmp.Or(short(x.Met), shortly(x.Description)), "stop1"
+			after = "off"
 			if x.SideEffect != "" {
 				m.Also = append(m.Also, "Side effect: "+short(x.SideEffect))
 			}
@@ -496,14 +494,13 @@ func newChain(in chainInput) []ChainLink {
 		}
 	}
 	links = append(links, m)
-	end.Class = after
 	switch f.Verdict {
 	case model.VerdictExposed:
-		end.Node, end.Text = "end", "Every link holds."
+		end.Tone, end.Text = "live", "Every link holds."
 	case model.VerdictAffectedExposureUnknown:
-		end.Node, end.Text = "endu", "One link could not be read. Unknown is never treated as safe."
+		end.Tone, end.Text = "gap1", "One link could not be read. Unknown is never treated as safe."
 	default:
-		end.Node, end.Text = "ends", "The flaw is there and cannot be reached today. The update is still needed."
+		end.Tone, end.Text = "stop1", "The flaw is there and cannot be reached today. The update is still needed."
 		switch {
 		case f.Priority != f.Severity:
 			end.Low = "lowered by one level"
@@ -535,7 +532,7 @@ func ecosystemOf(os string) model.Ecosystem {
 // not a version.
 func closedChain(d core.FindingDetail, system, now string) []ChainLink {
 	f := d.Finding
-	first := ChainLink{Name: "Version", State: "Has the fix.", Text: "The installed version is the first fixed one or a newer one.", Class: "stop-here", Node: "stop"}
+	first := ChainLink{Name: "Version", State: "Has the fix.", Text: "The installed version is the first fixed one or a newer one.", Tone: "ok1"}
 	if now == "" || f.Resolution != core.ResolvedFixedVersion {
 		first.Name, first.State, first.Text, first.Unread = "Flaw", "Gone.", core.ResolutionLabel(f.Resolution)+".", "The last scan found nothing that has the flaw."
 	} else {
@@ -549,6 +546,6 @@ func closedChain(d core.FindingDetail, system, now string) []ChainLink {
 		first.Feed = &FeedSays{Source: feedName(row), Package: core.Visible(row.Package, 100), System: core.Visible(system, 80), URL: feedLink(row, r.References), Fixed: Version{Same: core.Visible(row.Fixed, 120)}}
 	}
 	return []ChainLink{first,
-		{Name: "Condition and mitigation", State: "Not needed any more.", Text: "The first link answers the question alone.", Class: "after-stop", Node: "blank", Unread: "Without effect on the verdict."},
-		{Name: "Verdict", End: true, Verdict: string(core.FindingResolved), Class: "after-stop quiet-end", Node: "endr", Text: "The chain ends at its first link.", Low: "It opens again by itself if the flaw comes back."}}
+		{Name: "Condition and mitigation", State: "Not needed any more.", Text: "The first link answers the question alone.", Tone: "off", Unread: "Without effect on the verdict."},
+		{Name: "Verdict", End: true, Verdict: string(core.FindingResolved), Tone: "ok1", Text: "The chain ends at its first link.", Low: "It opens again by itself if the flaw comes back."}}
 }

@@ -1,0 +1,25 @@
+/* What only the running console needs. A page of the design has its classes in app.css, and a new
+   class goes there first. The files of this directory are joined to one, in the order of their
+   names: an area has a file of its own. No colour is written here, only the tokens of themes.css. */
+
+/* The mark of a console that shows invented data. */
+.sample { background: var(--ink); color: var(--paper); font-size: var(--t-xs); line-height: 18px; text-align: center; padding: 3px 12px; }
+
+/* The number of what waits, beside an entry of the navigation. */
+.subs .n, .seg .n { position: static; font-size: var(--t-xs); font-weight: 500; font-variant-numeric: tabular-nums; } .subs .n { min-width: 0; padding: 0; background: none; color: inherit; } .seg .n.u { color: var(--unk-t); }
+
+.fcol { min-width: 0; } .fcol > :is(.p, form, .grid, .fmain, .with-side) + :is(.p, form, .grid, .fmain, .with-side), .sheet > :is(.p, form) + :is(.p, form) { margin-top: var(--gap); } form > .p + :is(.p, .go) { margin-top: var(--gap); }
+.sort { color: inherit; } .sort svg.i { width: 12px; height: 12px; margin-left: 3px; }
+mark { background: var(--unk-w); color: inherit; border-radius: 3px; padding: 0 1px; }
+
+/* A sentence with its icon, as the state of a machine or a scan. */
+.state svg.i { width: 18px; height: 18px; margin-right: 5px; } .lede.state { margin-bottom: 14px; } .p > .lede.state { margin-bottom: 0; }
+
+/* The heads of plain groups: a name, attacks, and words in place of the four numbers. */
+.grp.pl > summary { grid-template-columns: 16px minmax(0, 1fr) auto auto; } .gs { font-size: var(--t-s); color: var(--ink2); text-align: right; } .gs b { color: var(--ink); }
+.reads .words { font-family: var(--sans); color: var(--ink2); }
+@media (max-width: 767px) { .grp.pl > summary { grid-template-columns: 16px minmax(0, 1fr); } .grp.pl .gs { grid-column: 2; text-align: left; } .grp.pl .gs:empty { display: none; } }
+
+/* A filter is as wide as what it offers. */
+.fbar select { width: auto; max-width: 190px; min-height: 30px; padding-block: 2px; } .sels select { width: 170px; }
+.sample + .frame .rail { height: calc(100vh - 24px); }

@@ -19,8 +19,7 @@ const (
 	// namedMachines is up to how many machines the overview names each one,
 	// estateMachines up to how many it draws the packages of each one. Above
 	// that a machine is one mark in a row.
-	namedMachines  = 8
-	estateMachines = 60
+	namedMachines = 8
 	// tensOfMachines is from where one mark stands for ten machines.
 	tensOfMachines = 2000
 	trendDays      = 30
@@ -50,7 +49,6 @@ type overviewPage struct {
 	Issues      []issueRow
 	Groups      []issueGroup
 	LessNames   []Segment
-	Estate      []estateGroup
 	Fleet       *fleet
 	Trend       *trendChart
 	Content     []Pair
@@ -96,25 +94,13 @@ type issueGroup struct {
 }
 
 // estateGroup is one part of the picture of all machines.
-type estateGroup struct {
-	N        int
-	Text     string
-	Href     string
-	Machines []estateMachine
-	Thin     bool // nothing open: one line each
-}
-
-type estateMachine struct {
-	Name, Href, Say string
-	Unchecked       bool
-	Blocks          []string // classes: x, u, "", xo, o
-}
-
 type fleet struct {
 	By   Segments
 	Head string
 	Tens bool
 	Rows []fleetRow
+	// Key counts the machines by their worst open finding.
+	Key []TickKey
 }
 
 type fleetRow struct {
@@ -172,10 +158,8 @@ func (s *Server) overview(w http.ResponseWriter, r *Request) error {
 	switch {
 	case len(marks) <= namedMachines:
 		page.Named = named(r.Principal, now, o, marks)
-	case len(marks) > estateMachines || page.HasVersions:
-		page.Fleet = newFleet(marks, by)
 	default:
-		page.Estate = estate(marks)
+		page.Fleet = newFleet(marks, by)
 	}
 	if err := s.trend(ctx, r, &page); err != nil {
 		return err
@@ -412,77 +396,6 @@ func named(who core.Principal, now time.Time, o core.Overview, marks []core.Mach
 	return out
 }
 
-// blockOf is the class of a package in the picture.
-func blockOf(v model.Verdict, old bool) string {
-	switch {
-	case old && v == model.VerdictExposed:
-		return "xo"
-	case old:
-		return "o"
-	case v == model.VerdictExposed:
-		return "x"
-	case v == model.VerdictAffectedNotExposed:
-		return ""
-	}
-	return "u"
-}
-
-// estate draws one column per machine and one block per package.
-func estate(marks []core.MachineMark) []estateGroup {
-	groups := map[core.MarkKind][]core.MachineMark{}
-	for _, m := range marks {
-		groups[m.Kind()] = append(groups[m.Kind()], m)
-	}
-	before := 0
-	for _, m := range groups[core.MachineNotChecked] {
-		if m.HasExposed() {
-			before++
-		}
-	}
-	notChecked := "not checked"
-	if before > 0 {
-		notChecked += ", " + plural(before, "1 was exposed before", "%s were exposed before")
-	}
-	var out []estateGroup
-	for _, g := range []struct {
-		kind       core.MarkKind
-		text, href string
-	}{
-		{core.MachineExposed, "with an exposed finding", "/findings?group=machine&verdict=exposed"}, {core.MachineOther, "with other open findings", "/findings?group=machine"},
-		{core.MachineUncovered, "nothing open, and not covered by the version data in full", "/machines?findings=none"}, {core.MachineNothing, "checked, nothing open", "/machines"}, {core.MachineNotChecked, notChecked, "/access"},
-	} {
-		list := groups[g.kind]
-		if len(list) == 0 {
-			continue
-		}
-		exposed := func(m core.MachineMark) int {
-			n := 0
-			for _, p := range m.Packages {
-				if p.Verdict == model.VerdictExposed {
-					n++
-				}
-			}
-			return n
-		}
-		slices.SortStableFunc(list, func(a, b core.MachineMark) int {
-			return cmp.Or(exposed(b)-exposed(a), len(b.Packages)-len(a.Packages), cmp.Compare(a.Machine.Name, b.Machine.Name))
-		})
-		x := estateGroup{N: len(list), Text: g.text, Href: g.href, Thin: g.kind == core.MachineNothing}
-		for _, m := range list {
-			e := estateMachine{Name: core.Visible(m.Machine.Name, 200), Href: "/machines/" + m.Machine.ID, Say: saysOf(m), Unchecked: !m.Checked}
-			for _, p := range m.Packages {
-				e.Blocks = append(e.Blocks, blockOf(p.Verdict, !m.Checked))
-			}
-			if g.kind == core.MachineUncovered {
-				e.Blocks = []string{"u"} // an empty column would look like a clean machine
-			}
-			x.Machines = append(x.Machines, e)
-		}
-		out = append(out, x)
-	}
-	return out
-}
-
 // newFleet draws one row per owner or tag and one mark per machine.
 func newFleet(marks []core.MachineMark, by string) *fleet {
 	if by != "tag" {
@@ -509,7 +422,7 @@ func newFleet(marks []core.MachineMark, by string) *fleet {
 		return len(groups[b]) - len(groups[a])
 	})
 	order := core.MarkKinds()
-	class := map[core.MarkKind]string{core.MachineExposed: "x", core.MachineByVersion: "xv", core.MachineOther: "u", core.MachineUncovered: "u", core.MachineNothing: "ok", core.MachineNotChecked: "n"}
+	class := map[core.MarkKind]string{core.MachineExposed: "x", core.MachineByVersion: "v", core.MachineOther: "u", core.MachineUncovered: "u", core.MachineNothing: "o", core.MachineNotChecked: "n"}
 	for _, name := range names {
 		list := groups[name]
 		slices.SortStableFunc(list, func(a, b core.MachineMark) int {
@@ -529,10 +442,32 @@ func newFleet(marks []core.MachineMark, by string) *fleet {
 				}
 				continue
 			}
-			row.Ticks = append(row.Ticks, Tick{Class: class[k], Title: core.Visible(m.Machine.Name, 100) + ": " + saysOf(m)})
+			row.Ticks = append(row.Ticks, Tick{Class: class[k], Title: core.Visible(m.Machine.Name, 100) + "|" + sentence(saysOf(m))})
 		}
 		row.Exposed, row.ByVersion, row.Rest, row.No = n[core.MachineExposed], n[core.MachineByVersion], n[core.MachineOther]+n[core.MachineUncovered]+n[core.MachineNothing], n[core.MachineNotChecked]
 		f.Rows = append(f.Rows, row)
+	}
+	n, before := map[core.MarkKind]int{}, 0
+	for _, m := range marks {
+		if n[m.Kind()]++; m.Kind() == core.MachineNotChecked && m.HasExposed() {
+			before++
+		}
+	}
+	notChecked := "Not checked"
+	if before > 0 {
+		notChecked += ", " + num(before) + " exposed before"
+	}
+	for _, k := range []struct {
+		kind       core.MarkKind
+		text, href string
+	}{
+		{core.MachineExposed, "Exposed", "/findings?group=machine&verdict=exposed"}, {core.MachineByVersion, "By version", "/findings?group=machine&verdict=exposed_by_version"},
+		{core.MachineOther, "Other open findings", "/findings?group=machine"}, {core.MachineUncovered, "Not covered by the version data in full", "/machines?findings=none"},
+		{core.MachineNothing, "Nothing open", ""}, {core.MachineNotChecked, notChecked, "/access"},
+	} {
+		if n[k.kind] > 0 {
+			f.Key = append(f.Key, TickKey{Class: class[k.kind], Text: k.text, Href: k.href, N: n[k.kind], Counted: true})
+		}
 	}
 	return f
 }
@@ -542,30 +477,11 @@ func newFleet(marks []core.MachineMark, by string) *fleet {
 // trendChart is two plots with one time axis: exposed findings as a line, and
 // the machines that were not checked as columns below it.
 type trendChart struct {
-	ByVersion       bool // findings by version are left out
-	Label, LowLabel string
-	Max, Mid        string
-	LowMax          string
-	Points          string
-	LastX, LastY    string
-	LastN           string
-	Event           *chartEvent
-	Columns         []chartColumn
-	LowText         string
-	LowY            string
-	Axis            []string
-	Days            []chartDay
-	Ledger          []ledgerLine
-	LedgerDays      int
-}
-
-type chartEvent struct{ X, Text string }
-
-type chartColumn struct{ X, W, Y, H string }
-
-type chartDay struct {
-	Day                        string
-	Exposed, Checked, Machines int
+	ByVersion  bool // findings by version are left out
+	Line, Low  *Chart
+	Numbers    Numbers
+	Ledger     []ledgerLine
+	LedgerDays int
 }
 
 type ledgerLine struct {
@@ -582,11 +498,6 @@ func scaleFor(highest int) int {
 			}
 		}
 	}
-}
-
-// percent writes a place in a plot.
-func percent(f float64) string {
-	return strings.TrimRight(strings.TrimRight(fmt.Sprintf("%.3f", math.Round(f*1000)/1000), "0"), ".") + "%"
 }
 
 func (s *Server) trend(ctx context.Context, r *Request, page *overviewPage) error {
@@ -611,47 +522,38 @@ func (s *Server) trend(ctx context.Context, r *Request, page *overviewPage) erro
 	// The words of an event stand above the line, so it does not go to the top.
 	top, low := scaleFor(highest+highest*3/20), scaleFor(missed)
 	n := len(points)
-	x := func(i int) float64 { return float64(i) / float64(n-1) * 100 }
-	y := func(v, scale int) float64 { return 100 - float64(v)/float64(scale)*100 }
-	c.Max, c.Mid, c.LowMax = num(top), num(top/2), num(low)
-	width := 100 / float64(n-1)
-	event := -1
-	var line []string
+	exposed, unchecked, tips, lowTips := make([]int, n), make([]int, n), make([]string, n), make([]string, n)
+	c.Numbers.Head = []string{"Day", "Exposed", "Checked", "Machines"}
+	at := -1
 	for i, p := range points {
-		line = append(line, strings.TrimSuffix(percent(x(i)), "%")+","+strings.TrimSuffix(percent(y(p.Total(), top)), "%"))
-		if k := p.Machines - p.Checked; k > 0 {
-			c.Columns = append(c.Columns, chartColumn{X: percent(x(i) - width*.3), W: percent(width * .6), Y: percent(y(k, low)), H: percent(100 - y(k, low))})
-		}
-		c.Days = append(c.Days, chartDay{p.Day.Time().Format("2 Jan 2006"), p.Total(), p.Checked, p.Machines})
-		if k := p.Opened[core.CauseContent]; k > 0 && i > 0 && (event < 0 || k > points[event].Opened[core.CauseContent]) {
-			event = i
+		exposed[i], unchecked[i] = p.Total(), p.Machines-p.Checked
+		day := p.Day.Time().Format("2 Jan")
+		tips[i], lowTips[i] = day+"|"+num(p.Total())+" exposed", day+"|"+num(unchecked[i])+" of "+num(p.Machines)+" not checked"
+		c.Numbers.Rows = append(c.Numbers.Rows, []string{p.Day.Time().Format("2 Jan 2006"), num(p.Total()), num(p.Checked), num(p.Machines)})
+		if k := p.Opened[core.CauseContent]; k > 0 && i > 0 && (at < 0 || k > points[at].Opened[core.CauseContent]) {
+			at = i
 		}
 	}
-	c.Points = strings.Join(line, " ")
 	first, last := points[0], points[n-1]
-	c.LastX, c.LastY, c.LastN = "100%", percent(y(last.Total(), top)), num(last.Total())
-	// The text is as wide as the last few columns and stands above all of them.
-	near := 0
-	for _, p := range points[max(0, n-1-n/10):] {
-		near = max(near, p.Machines-p.Checked)
-	}
-	c.LowText, c.LowY = num(last.Machines-last.Checked)+" of "+num(last.Machines), percent(y(near, low))
-	begin, end := first.Day.Time().Format("2 January"), last.Day.Time().Format("2 January")
-	c.Label = fmt.Sprintf("Exposed findings per day, %s to %s: from %s to %s, highest %s", begin, end, num(first.Total()), num(last.Total()), num(highest))
-	c.LowLabel = fmt.Sprintf("Machines not checked per day: %s of %s on %s, %s of %s on %s", num(first.Machines-first.Checked), num(first.Machines), begin, num(last.Machines-last.Checked), num(last.Machines), end)
-	if event >= 0 {
-		k, version := points[event].Opened[core.CauseContent], points[event].ContentVersion
-		c.Event = &chartEvent{X: percent(x(event)), Text: "A new detection found " + num(k)}
+	var event *chartEvent
+	if at >= 0 {
+		k, version := points[at].Opened[core.CauseContent], points[at].ContentVersion
+		event = &chartEvent{At: at, Text: "A new detection found " + num(k)}
 		if version > 0 {
-			c.Event.Text = "Content " + num(version) + ": a new detection found " + num(k)
+			event.Text = "Content " + num(version) + ": a new detection found " + num(k)
 		}
 	}
-	for _, q := range []float64{0, .25, .5, .75, 1} {
-		c.Axis = append(c.Axis, points[int(math.Round(q*float64(n-1)))].Day.Time().Format("2 Jan"))
+	axis := []string{first.Day.Time().Format("2 Jan"), last.Day.Time().Format("2 Jan")}
+	if n >= 5 {
+		axis = nil
+		for _, q := range []float64{0, .25, .5, .75, 1} {
+			axis = append(axis, points[int(math.Round(q*float64(n-1)))].Day.Time().Format("2 Jan"))
+		}
 	}
-	if n < 5 {
-		c.Axis = []string{first.Day.Time().Format("2 Jan"), last.Day.Time().Format("2 Jan")}
-	}
+	begin, end := first.Day.Time().Format("2 January"), last.Day.Time().Format("2 January")
+	c.Line = newLine("h-m", fmt.Sprintf("Exposed findings per day, %s to %s: from %s to %s, highest %s", begin, end, num(first.Total()), num(last.Total()), num(highest)), exposed, top, axis, tips, event)
+	c.Low = newColumns("h-s", fmt.Sprintf("Machines not checked per day: %s of %s on %s, %s of %s on %s", num(first.Machines-first.Checked), num(first.Machines), begin, num(last.Machines-last.Checked), num(last.Machines), end),
+		"u", unchecked, low, axis, lowTips, num(last.Machines-last.Checked)+" of "+num(last.Machines))
 	m, err := d.Movement(ctx, r.Principal, points[n-1-c.LedgerDays].Day, today)
 	if err != nil {
 		return err

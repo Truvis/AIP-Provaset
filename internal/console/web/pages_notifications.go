@@ -160,7 +160,7 @@ func (s *Server) notificationsForm(w http.ResponseWriter, r *Request, status int
 		row := destinationRow{Destination: d, Href: "/settings/notifications/" + d.ID, KindText: kindText(d.Kind), Where: whereOf(d), Last: h.Last, Week: len(sent), State: Mark{Text: "Works", Icon: "check"}}
 		switch {
 		case !d.Enabled:
-			row.State = Mark{Text: "Switched off", Icon: "pause", Kind: "off"}
+			row.State = Mark{Text: "Switched off", Icon: "wait", Kind: "off"}
 		case !h.Failing.IsZero():
 			failing++
 			row.State = Mark{Text: "Failing since " + moment(r.Now, h.Failing), Icon: "alert", Kind: "attend"}

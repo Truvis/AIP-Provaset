@@ -249,7 +249,7 @@ type schedulePage struct {
 	TagError string
 	Names    Field
 	How      [5]Choice // daily, weekly, monthly, weekday, hours
-	Days     []Weekday
+	Days     Pills
 	DayError string
 	MonthDay Field
 	Week     Field
@@ -689,10 +689,10 @@ func (s *Server) scheduleForm(w http.ResponseWriter, r *Request, status int, for
 		weekday = append(weekday, Option{Value: strings.ToLower(weekdayShort(d)), Text: d.String()})
 	}
 	form.Set("hours", "8")
-	page.MonthDay = form.Field(Field{ID: "mday", Label: "Day of the month", Type: "select", Class: "short", Options: append(monthDays, Option{Value: "last", Text: "Last day"}), Hint: "Days 29 to 31 are missing in some months. Take the last day in their place."})
+	page.MonthDay = form.Field(Field{ID: "mday", Label: "Day of the month", Type: "select", InputClass: "short", Options: append(monthDays, Option{Value: "last", Text: "Last day"}), Hint: "Days 29 to 31 are missing in some months. Take the last day in their place."})
 	page.Week = form.Field(Field{ID: "week", Label: "Which one", Type: "select", Options: weeks})
 	page.Weekday = form.Field(Field{ID: "wday", Label: "Weekday", Type: "select", Options: weekday})
-	page.Hours = form.Field(Field{ID: "hours", Label: "Hours between two runs", Type: "number", Min: "1", Max: "23", Class: "short", Hint: "From 1 to 23. They count from midnight, and the minutes of the time below count."})
+	page.Hours = form.Field(Field{ID: "hours", Label: "Hours between two runs", Type: "number", Min: "1", Max: "23", InputClass: "short", Hint: "From 1 to 23. They count from midnight, and the minutes of the time below count."})
 	page.Time = form.Field(Field{ID: "time", Label: "Start at", InputMode: "numeric", MaxLength: 5, Placeholder: "00:00", Autocomplete: "off", Required: true, Hint: "24 hours"})
 	page.Until = form.Field(Field{ID: "until", Label: "Start no machine after", InputMode: "numeric", MaxLength: 5, Placeholder: "00:00", Autocomplete: "off", Hint: "Leave it empty for no limit."})
 	page.Zone = form.Field(zoneField("zone", "Time zone", "City of the zone, or UTC."))

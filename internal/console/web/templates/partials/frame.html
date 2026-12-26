@@ -1,14 +1,53 @@
-{{/* The navigation: []NavEntry. */}}
-{{define "nav"}}<ul>{{range .}}{{if .Sub}}<li class="open"><a href="{{.Href}}">{{.Text}}</a><ul>{{range .Sub}}<li><a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Text}}{{if .Waiting}}<span class="n{{if .Attend}} attend{{end}}">{{num .Waiting}}</span>{{end}}</a></li>{{end}}</ul></li>{{else}}<li><a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Text}}</a></li>{{end}}{{end}}</ul>{{end}}
+{{/* What stands around a page: page() of design/src/parts.py. The data of all of it is the View, its Frame has the lists. */}}
+
+{{/* A page can define "above": a band across the page, before its head: <div class="band-top" role="note">. */}}
+{{define "above"}}{{end}}
+
+{{/* Drawings that a page carries once. Server.Render writes the symbols of the icons that the page uses into the group. */}}
+{{define "defs"}}<svg class="defs" width="0" height="0" aria-hidden="true"><defs><pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M1.2 0V5"/></pattern><pattern id="hatch-b" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M1.2 0V5"/></pattern></defs><g id="icons"></g></svg>{{end}}
+
+{{/* The answer to a request with "X-Part: drawer": the content alone. */}}
+{{define "part"}}<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>{{.Title}}</title></head><body>{{template "defs"}}<main>{{template "content" .}}</main></body></html>
+{{end}}
+
+{{define "logo"}}<svg class="mark" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3.2" aria-hidden="true"><path d="M7 27V5h10a7 7 0 0 1 0 14H12"/><circle cx="24.5" cy="25" r="2.6" fill="currentColor" stroke="none"/></svg>{{end}}
+
+{{/* The navigation at the left. From 1600 px on it has the pages of the open area and the pinned views. */}}
+{{define "rail"}}<nav class="rail" aria-label="Main"><a class="logo" href="/" aria-label="{{.Product}}, start page">{{template "logo"}}<span>{{.Product}}</span></a><ul>{{range .Frame.Areas}}{{template "area" .}}{{end}}</ul>
+{{- with .Frame.Pins}}<div class="pins"><h2>Pinned views</h2><ul>{{range .}}<li><a href="{{.Path}}">{{template "i-pin"}}<span>{{visible .Name 60}}</span>{{with .Total}}<b>{{num .N}}{{if .More}}+{{end}}</b>{{end}}</a></li>{{end}}</ul></div>{{end}}
+{{- with .Frame.Settings}}<ul class="low">{{template "area" .}}</ul>{{end}}</nav>{{end}}
+
+{{define "area"}}<li><a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{template "icon" (mark "" .Icon "")}}<span>{{.Text}}</span>{{if .Waiting}}<span class="n"><span class="sr">, for you: </span>{{num .Waiting}}</span>{{end}}</a>{{with .Sub}}<ul class="subs">{{range .}}<li><a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Text}}{{template "waiting" .}}</a></li>{{end}}</ul>{{end}}</li>{{end}}
+
+{{define "waiting"}}{{if .Waiting}} <span class="n{{if .Attend}} u{{end}}">{{num .Waiting}}</span>{{end}}{{end}}
+
+{{/* The pages of the open area below 1600 px: *Frame. */}}
+{{define "pages"}}<nav class="seg" aria-label="Pages of {{.Area}}">{{range .Pages}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Text}}{{template "waiting" .}}</a>{{end}}</nav>{{end}}
+
+{{/* The pages of the settings beside each of them: *Frame. In a small window they fold. */}}
+{{define "side"}}<details class="filterbox"><summary>{{template "i-list"}}Settings: {{.Title}}</summary><nav class="facets" aria-label="Settings">{{range .Groups}}<section><h2>{{.Text}}</h2><ul>{{range .Pages}}<li><a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{template "icon" (mark "" .Icon "")}}<span>{{.Text}}</span></a></li>{{end}}</ul></section>{{end}}</nav></details>{{end}}
+
+{{/* The head: search, state of the data, stop, look, for me, account. */}}
+{{define "top"}}<header class="top"><a class="logo only-phone" href="/" aria-label="{{.Product}}, start page">{{template "logo"}}</a><form class="find" role="search" action="/search">{{template "i-search"}}<label class="sr" for="find">Find a machine, a CVE or a package</label><input id="find" type="search" name="q"{{with .Frame.Search}} value="{{.}}"{{end}} placeholder="Machine, CVE, package" autocomplete="off" data-find><kbd class="js-only" aria-hidden="true">/</kbd></form>
+<div class="data" role="group" aria-label="State of the data">{{with .Frame.State}}{{template "state" $.Frame}}{{end}}</div>
+<details class="menu only-phone"><summary class="round" aria-label="Search">{{template "i-search"}}</summary><div class="pop wide"><form class="find" role="search" action="/search">{{template "i-search"}}<label class="sr" for="find2">Find a machine, a CVE or a package</label><input id="find2" type="search" name="q"{{with .Frame.Search}} value="{{.}}"{{end}} placeholder="Machine, CVE, package" autocomplete="off"></form></div></details>
+{{- if and (.Can "operator") (not .Frame.Stop)}}<a class="to-stop" href="/stop" aria-label="Stop everything">{{template "i-stop"}}<span>Stop</span></a>{{end}}{{template "look" .}}
+{{- if .Opens "/for-me"}}{{with .Frame.ForMe}}<a class="round" href="/for-me" aria-label="For me, {{num .Unread}} new">{{template "i-inbox"}}{{if .Unread}}<span class="dotn" aria-hidden="true"></span>{{end}}</a>{{end}}{{end}}
+<details class="menu me"><summary class="round">{{template "avatar" (person .Who)}}<span class="sr">{{.Who}}, your account</span></summary><div class="pop"><p><b>{{.Who}}</b><br>{{sentence .Role}}</p><a href="/account">{{template "i-user"}}Account</a>{{if .Opens "/account/appearance"}}<a href="/account/appearance">{{template "i-bright"}}Appearance</a>{{end}}<form class="act" action="/logout" method="post"><button class="item" type="submit" data-forget>{{template "i-lock"}}Sign out</button></form></div></details></header>{{end}}
 
 {{/* The state of the data: *Frame with a State. */}}
-{{define "state"}}{{$now := .Now}}{{with .State}}<li>{{template "i-clock"}}{{if .LastScanAt.IsZero}}No scan yet{{else}}{{if .First}}First{{else}}Last{{end}} scan {{moment $now .LastScanAt}} UTC{{end}}</li>
-{{- if .Machines}}{{if .NotChecked}}<li class="attend">{{template "i-no-read"}}<a href="/#not-checked">{{if eq .Machines 1}}The machine is not checked{{else}}{{num .NotChecked}} of {{num .Machines}} machines not checked{{end}}</a></li>{{else}}<li>{{template "i-check"}}{{if eq .Machines 1}}The machine is checked{{else}}All {{num .Machines}} machines checked{{end}}</li>{{end}}{{end}}
-{{- if not .ContentVersion}}<li class="attend">{{template "i-file"}}<a href="/settings/content">No detection content yet</a></li>
-{{- else if .ContentStale}}<li class="attend">{{template "i-file"}}<a href="/settings/content">Detection content {{.ContentVersion}} is {{age $now .ContentAt}} old</a></li>
-{{- else}}<li class="opt-out">{{template "i-file"}}<a href="/settings/content">Detection content {{.ContentVersion}}, {{age $now .ContentAt}} old</a></li>{{end}}{{end}}{{end}}
+{{define "state"}}{{$now := .Now}}{{with .State}}<span class="opt">{{template "i-clock"}}<span>{{if .LastScanAt.IsZero}}No scan yet{{else}}Scan {{if eq (day $now .LastScanAt) (day $now $now)}}today{{else}}{{day $now .LastScanAt}}{{end}}, <b>{{clock .LastScanAt}} UTC</b>{{end}}</span></span>
+{{- if .Machines}}{{if .NotChecked}}<a class="warn" href="/#not-checked">{{template "i-no-read"}}<span><b>{{num .NotChecked}}<span class="of"> of {{num .Machines}}</span></b> not checked</span></a>{{else}}<span>{{template "i-check"}}<span>{{if eq .Machines 1}}The machine is checked{{else}}All {{num .Machines}} machines checked{{end}}</span></span>{{end}}{{end}}
+{{- if not .ContentVersion}}<a class="warn" href="/settings/content">{{template "i-detections"}}<span>No content yet</span></a>
+{{- else if .ContentStale}}<a class="warn" href="/settings/content">{{template "i-detections"}}<span>Content <b>{{.ContentVersion}}</b> is {{age $now .ContentAt}} old</span></a>
+{{- else}}<a class="opt" href="/settings/content">{{template "i-detections"}}<span>Content <b>{{.ContentVersion}}</b>, {{age $now .ContentAt}} old</span></a>{{end}}{{end}}{{end}}
 
-{{define "theme"}}<button class="btn btn-icon js-only" type="button" data-theme-next aria-label="Switch between light and dark">{{template "i-dark" "t-l"}}{{template "i-light" "t-d"}}</button>{{end}}
+{{/* The bar above every page while everything is stopped, for everybody. */}}
+{{define "stopped"}}{{with .Frame.Stop}}<aside class="band-top stopped" aria-label="Everything is stopped">{{template "i-stop"}}<p><b>{{.Sentence $.Now}}.</b> {{if .Unstored}}This could not be stored: a restart would lift it.{{else}}No machine is contacted.{{end}}</p>{{if and ($.Can "operator") (ne $.Page "stop")}}<a class="btn s" href="/stop">Go on</a>{{end}}</aside>{{end}}{{end}}
 
-{{/* Signing out is a POST. data-forget takes held text out of the tab. */}}
-{{define "leave"}}<div class="links"><a href="/account">Account</a><form action="/logout" method="post"><button class="act" type="submit" data-forget>Sign out</button></form></div>{{end}}
+{{/* The menu for the look. The account keeps the choice. Before the sign-in the browser does, and only with a script. */}}
+{{define "look"}}{{$own := .Look.Own}}<details class="menu look{{if not $own}} js-only{{end}}"><summary class="round" aria-label="Colours and density">{{template "i-bright"}}</summary><form class="pop wide" data-look{{if $own}} action="/account/appearance" method="post"{{end}}>{{if $own}}<input type="hidden" name="next" value="{{.Here}}">{{end}}<fieldset><legend>Colours</legend><div class="swatches">{{range .Look.Palettes}}<label class="swatch"><input type="radio" name="palette" value="{{.}}" data-set="palette"{{if eq . $.Look.Palette}} checked{{end}}><span class="sw" data-palette="{{.}}" aria-hidden="true"></span>{{$.Look.PaletteName .}}</label>{{end}}</div></fieldset><fieldset><legend>Light or dark</legend><div class="seg s"><label><input type="radio" name="mode" value="system" data-set="theme"{{if eq .Look.Mode "system"}} checked{{end}}>As the system</label><label><input type="radio" name="mode" value="light" data-set="theme"{{if eq .Look.Mode "light"}} checked{{end}}>Light</label><label><input type="radio" name="mode" value="dark" data-set="theme"{{if eq .Look.Mode "dark"}} checked{{end}}>Dark</label></div></fieldset><fieldset><legend>Rows</legend><div class="seg s"><label><input type="radio" name="density" value="comfortable" data-set="density"{{if ne .Look.Density "compact"}} checked{{end}}>Roomy</label><label><input type="radio" name="density" value="compact" data-set="density"{{if eq .Look.Density "compact"}} checked{{end}}>Compact</label></div></fieldset>{{if $own}}<button class="btn main s no-script" type="submit">Save</button>{{end}}</form></details>{{end}}
+
+{{/* The bar at the bottom of a small window. */}}
+{{define "tabbar"}}<nav class="tabbar" aria-label="Main, small window">{{range .Frame.Tabs}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{template "icon" (mark "" .Icon "")}}<span>{{.Text}}</span></a>{{end}}<details class="menu up"><summary{{if .Frame.InRest}} class="on"{{end}}>{{template "i-more"}}<span>More</span></summary><div class="pop">{{range .Frame.Rest}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{template "icon" (mark "" .Icon "")}}{{.Text}}</a>{{end}}</div></details></nav>{{end}}

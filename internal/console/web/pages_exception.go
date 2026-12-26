@@ -105,7 +105,7 @@ func (s *Server) exceptionForm(w http.ResponseWriter, r *Request, status int, fo
 	if len(choices) > 0 {
 		form.Set("tag", choices[0].Value)
 	}
-	page.Tag = form.Field(Field{ID: "tag", Label: "Tag", Type: "select", Class: "short", Options: choices})
+	page.Tag = form.Field(Field{ID: "tag", Label: "Tag", Type: "select", InputClass: "short", Options: choices})
 	if err := s.exceptionScopes(ctx, r, &page, detection, tags); err != nil {
 		return err
 	}
