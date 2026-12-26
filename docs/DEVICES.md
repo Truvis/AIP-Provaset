@@ -18,7 +18,7 @@ What holds for all of them:
 
 - **It only reads.** The questions are constants in the code. There is no code for SET of SNMP and none for SNMP v1 or v2c. A command line gets the commands of section 3 and blanks for a pager, and nothing else.
 - **No approval, no secret.** Without an approved identity the scanner looks at the device, says which identity it shows, and stops. A changed identity stops every way.
-- **One login attempt per scan.** After a refusal `provaset run` leaves the device alone until somebody starts it again.
+- **One login attempt per scan.** With a key that is one signature, also when the server says "half done". After a refusal `provaset run` leaves the device alone, also after a restart, until its secret changes or somebody says `provaset logins --forget TARGET`.
 - **Limits.** One connection at a time. SNMP 90 seconds, a page over HTTPS 30 seconds and 1 MB, a command 30 seconds and 256 KB, a whole session 90 seconds, a pager 60 pages, UPnP 20 seconds and 64 KB.
 - **A version that does not fit is unknown**, with the words of the device as the reason. The nearest version that would fit is somebody else's.
 - **What nobody can see is said.** A repair that leaves the version as it was stands in the finding with the word "unless".

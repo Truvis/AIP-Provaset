@@ -277,3 +277,29 @@ One "bad" is enough: then a stolen key could do more than read, this way is give
 | The ordinary user sees fewer programs than the administrator | The product says "unknown" for the difference |
 
 **The dear ones need somebody who has them.** For Exchange, SQL Server, SharePoint, Veeam, Office and the others: step 2 on a **test** machine that has the program, then compare the version in the file with the one that the program shows under "About". For SharePoint record twice: after the update, and after its configuration wizard has run. Never on a machine in use without the word of its owner. A Windows Server 2012 R2 works too, with the PowerShell 4 that it brings.
+
+## 9. For an administrator: what a protection program may say
+
+Read this before the script runs on a machine that somebody watches. **Nobody has run it beside a real protection program yet.** What stands here follows from what the script does and from the pages of the makers.
+
+**What the script does in a few seconds.** It asks which account runs it and which groups that account has, which updates are installed, whether Defender runs and how old its data is, whether Secure Boot is on, which ports are open, how the SSH server is set, and which programs of a closed list are installed, also in the lists of the people who are signed in. An intruder asks the same things first. MITRE has a number for it, [Security Software Discovery, T1518.001](https://attack.mitre.org/techniques/T1518/001/).
+
+**What can happen**
+
+- Windows hands every script to the protection program before it runs ([AMSI](https://learn.microsoft.com/en-us/windows/win32/amsi/how-amsi-helps)). It can stop the script. Then you see a red text from Windows and no line of ours.
+- A program that watches behaviour can raise an alarm, or cut the machine off from the network.
+- With [Script Block Logging](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_logging_windows?view=powershell-5.1) the whole text of the script stands in the log, event 4104. It holds no secret.
+
+**What to do before**
+
+1. Tell the people who watch the machine: the name of the file, the machine, the account, the time.
+2. Write down the hash of the file and compare it on each machine. The script is not signed yet, so the hash is the only thing that says that nobody changed it.
+
+   ```powershell
+   Get-FileHash C:\ProvasetTest\Record-Provaset.ps1
+   ```
+
+3. If the protection program has to allow it, allow **this one hash**, for example as a [file indicator](https://learn.microsoft.com/en-us/defender-endpoint/indicator-file) in Defender for Endpoint. Never the folder, never PowerShell, and never "all scripts".
+4. When a task of Windows runs `Read-ProvasetFacts.ps1`, give the task a limit of 20 minutes ("Stop the task if it runs longer than"). The script begins nothing new after 15 minutes, and it cannot end a question that hangs in Windows itself.
+
+**What it never does.** It changes no setting, starts no program, opens no connection and reads no password. It lowers the priority of its own process. `Read-ProvasetFacts.ps1` writes nothing. `Record-Provaset.ps1` writes one new file, after you said yes. A test looks through both scripts for every command and every method that they use and stops at a new one.

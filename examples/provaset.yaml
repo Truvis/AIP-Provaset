@@ -62,7 +62,8 @@ ssh:
 
 # Only for devices: which identity of each one a person has approved, and in which files
 # its secrets lie. examples/devices.yaml explains it. A device that refuses its login is
-# not asked again until the service is started again.
+# not asked again, also after a restart, until its secret changes or you say
+# "provaset logins --config FILE --forget TARGET". The list lies in content.state_dir.
 # devices_file: /secrets/devices/devices.yaml
 
 report:

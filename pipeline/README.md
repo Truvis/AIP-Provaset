@@ -431,7 +431,7 @@ Five commands write rows files of version 1.2 into a directory for work, and `pr
 python -m provaforge.cvelist rows cvelist.tar.gz /tmp/work/cve --feed-time 2026-12-25T00:00:00Z --shelf work/notices
 python -m provaforge.microsoft rows cvelist.tar.gz /tmp/work/ms --downloads work/feeds
 python -m provaforge.cvelist programs cvelist.tar.gz /tmp/work/windows-programs --feed-time 2026-12-25T00:00:00Z      # programs on Windows
-provaforge lists rows --lists dist/lists --out /tmp/work/makers
+provaforge lists rows --lists dist/lists --out /tmp/work/makers --records cvelist.tar.gz   # with what Apache and Atlassian say in their records about old versions
 python -m provaforge.programs rows cvelist.tar.gz /tmp/work/programs --feed-time 2026-12-25T00:00:00Z      # programs and libraries on Linux
 python -m provaforge.cvelist texts cvelist.tar.gz /tmp/work/cve /tmp/work/ms /tmp/work/makers /tmp/work/windows-programs /tmp/work/programs      # titles and severities
 provaforge bundle --out dist/bundles --content dist/content --downloads work/feeds \
@@ -470,9 +470,11 @@ With `--shelf work/notices` it also puts in what the makers say themselves:
 
 ```sh
 cd pipeline
-python -m provaforge.advisories fetch ../work/notices cisco panw sonicwall virten
-python -m provaforge.advisories fetch ../work/notices fortinet --first fg-ir.txt   # one number of a notice per line, from the references of the CVE records
+python -m provaforge.advisories fetch ../work/notices cisco sonicwall virten f5
+python -m provaforge.advisories fetch ../work/notices panw --first panw.txt        # one CVE per line: flaws of PAN-OS whose notice has a number of its own (PAN-SA-...)
+python -m provaforge.advisories fetch ../work/notices fortinet --first fg-ir.txt --pages attacked-fg-ir.txt   # one number of a notice per line, from the references of the CVE records. The pages for people of the second list are read too
 python -m provaforge.advisories fetch ../work/notices nvd --first cves.txt         # attacked flaws that no other source gives a version, 6.5 s each
+python -m provaforge.advisories silent ../work/notices kev.json /tmp/work/new/rows # attacked flaws that a notice names and no row about a system of that maker
 ```
 
 - One connection per site, a second between two requests. A site that refuses or has become slow ends the run, and the next run goes on there. `--limit 200` makes a small part, `--first FILE` names the documents that come first.

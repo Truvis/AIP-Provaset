@@ -31,7 +31,7 @@ Every compose file for the scanner mounts a content directory at `/content` (`PR
 | `version` | integer | Format version of the file. Always `1` |
 | `content.source` | string | `https://` base URL, directory path or `file://` URL of the content base |
 | `content.trust_dir` | path | Directory of trusted public keys |
-| `content.state_dir` | path | Content state. Must survive restarts |
+| `content.state_dir` | path | Content state, and the list of devices that refused their login (`provaset logins`). Must survive restarts |
 | `content.pull_interval` | duration | Time between pulls |
 | `content.pull_jitter` | duration | Random extra wait of 0 to this value, added to each pull interval |
 | `content.max_content_age` | duration | Stale content generated longer ago than this is refused. `0` means never refuse |

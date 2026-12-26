@@ -63,6 +63,8 @@ You need Windows 11 or Windows 10. To paste a line: copy it here, click into the
 
 **The licence.** [Microsoft's terms for Windows 11 on a new PC](https://microsoft.com/content/dam/microsoft/usetm/documents/windows/11/oem-%28pre-installed%29/UseTerms_OEM_Windows_11_English.pdf) grant "the right to install and run one instance of the software on your device". The ban on "commercial, non-profit, or revenue-generating activities" stands only in section 14.d, for a version that is "marked or otherwise intended for a specific or limited use": academic, evaluation, not for resale. This is our reading and no legal advice.
 
+**A protection program stops the script or warns?** Leave it on and send us its words. [Why](WINDOWS_TESTING.md#9-for-an-administrator-what-a-protection-program-may-say).
+
 ## 3. What your PC can answer, and what not
 
 **Yes:** does the script work with the PowerShell of Windows, does it get right answers on Windows 11 or 10 (**W1**), what may an ordinary user read, and do the days come out right in a Windows that is not English?

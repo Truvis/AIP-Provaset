@@ -253,3 +253,96 @@ Measured with the feeds of the attack:
 - **Packages of RHEL with a plain `el9`** that were kept from an older minor release (finding 4).
 - **Kernels of the realtime stream of Ubuntu Pro** count as affected by everything (item 6 of the research, not part of this work).
 - **No real machine was scanned.** Everything ran in containers and on facts made by hand.
+
+# Review of the new ways in: Windows, programs beside packages, devices
+
+Two model agents attacked commit `986c9f1d` on 26 December 2026. One asked whether the answers are true: it wrote down what the makers say about 1,212 pairs of a version and an attacked flaw, and compared. The other one tried to make the scanner lie, leak, lock an account or run out of memory. They reported 32 findings: 3 critical, 14 high, 11 medium, 4 low. A third model agent reproduced all of them, made the repairs and their tests and wrote this record. No person has checked any of it.
+
+None of the 32 was refuted. In one the cause was another one than reported (14), and one is repaired in part only (15).
+
+**What was real and what was not.** Real programs in containers: OpenSSH 9.2 on Debian 12 as the way in, WordPress files of three versions, Tomcat 9.0.80 and 9.0.100, Java 17 with H2 and Log4j 2.14.1, PowerShell 7.4 on Linux. Everything else was asked on answers that were written after the documents of the makers: all firewalls, gateways, switches, hypervisors and storage systems, all Windows machines and all programs on them, and most programs on Linux. **No real appliance, no real Windows machine and no Windows PowerShell 5.1 has run any of this.**
+
+## Ways in: the pairs of the first attacker, asked again
+
+207 flaws, 643 of the pairs about flaws that ransomware uses, 639 with a version that no row names.
+
+| Answer of the scanner | Before | After |
+| --- | --- | --- |
+| affected, and the maker says so | 642 | 696 |
+| not named, and the maker calls it repaired or not affected | 369 | 424 |
+| unknown, and the maker says nothing | 14 | 14 |
+| unknown, and the maker calls it repaired or not affected | 105 | 64 |
+| unknown, and the maker calls it affected | 44 | 13 |
+| affected, and the maker calls it repaired | 15 | 1 |
+| **not affected or silent, and the maker calls it affected** | **23** | **0** |
+
+The repairs were made with these pairs in view, so the second column is no measure for other flaws. As a check beside it, the statements about 26 attacked flaws of devices that are in no pair were drawn by lot and read against their records. None was wrong. The one pair that is left is Struts 2.3.4.1, where two pages of the same maker differ (`docs/LIMITS.md` 7.4b).
+
+The count of `python -m provaforge.attacked` did not move: 1,058 of 1,867 attacked flaws before and after, 246 of 366 that ransomware uses, and with `--prove` and `--play` the scanner reported all 1,058. The count asks whether a machine with the flaw gets a line, and most wrong answers here were about one version of a flaw that had a line. A flaw also counts when one of the programs that hold it has a row. The new command `python -m provaforge.advisories silent` lists the others that a notice names.
+
+## Ways in: are the answers true
+
+| # | Severity | Finding | Decision | Commit | Test |
+| --- | --- | --- | --- | --- | --- |
+| 1 | critical | The first repair of VMware, which was not the whole one, counted as the repair: ESXi CVE-2020-3992, vCenter CVE-2024-38812 | Fixed. The corrected versions are typed from the advisory and the release notes and take the place of the record. About 90 advisories that still open were searched for the same sentence, and it stands in no other one about ESXi or vCenter. About 100 older ones are gone from their address | `06b018e2` | test_what_the_makers_corrected_and_the_records_did_not |
+| 2 | critical | A branch that a record names without an end was read as one version: MongoDB 4.2, 4.0 and 3.6 (CVE-2025-14847), Junos 22.3 (CVE-2024-39526) | Fixed for the systems and the programs where the short form is the name of a branch | `06b018e2`, `df88344f` | test_a_branch_that_is_named_without_a_version, test_the_forms_that_the_attack_found |
+| 3 | high | ThinkPHP 5 was called not affected by CVE-2019-9082 | Fixed. The bounds were read in the source of 5.0.22, 5.0.23, 5.1.30 and 5.1.31 | `06b018e2` | test_libraries_that_the_first_table_had_wrong |
+| 4 | high | Spark 3.1.3 was called not affected by CVE-2022-33891 | Fixed, after the page of Spark | `06b018e2` | the same |
+| 5 | high | Junos 21.2R3-S6 was called not affected by CVE-2023-36844 | Fixed for every record of Juniper: fields, sentence and solution are held against each other. They differ in 28 of some 6,000 branches | `06b018e2` | test_the_fields_of_juniper_against_its_words |
+| 6 | high | A running Java application with a wildcard class path was not looked at, and nothing said so | Fixed. Seen on a real Java 17 with H2 and Log4j. A Java process that leads nowhere is an unknown now | `3224f627` | TestClassPathOfARunningProcess |
+| 7 | high | The text report never showed a finding that is only possible | Fixed. It has a group of its own | `55670157` | TestPossibleFindingsAreInTheTable |
+| 8 | high | "UPDATE TO" named several versions, the lowest first, and cut off the one that is needed | Fixed. One version, or both where they cannot be compared. The version behind the last affected one is no repair any more, and a FIPS build is none for an ordinary NetScaler | `55670157`, `df88344f` | TestTheVersionBehindTheLastAffectedOneIsNoRepair, TestAnotherLineOfBuildsIsNoUpdate |
+| 9 | high | A SharePoint that never got an update had no flaw | Fixed for all three. The first version of every other product of Microsoft was looked at too. The volume editions Office 2019, LTSC 2021 and LTSC 2024 had the same hole, which the attacker had not seen: an Office 2019 from before August 2020 had no flaw. Fixed too. Exchange and SQL Server were right | `06b018e2`, `20072335` | test_a_new_installation_belongs_to_a_branch, test_an_office_that_got_no_update_since_its_installation |
+| 10 | high | vCenter with Log4Shell and SMA 100 with CVE-2024-38475 were silent | Fixed, and five more flaws of this kind in systems of Cisco are "unknown" now | `06b018e2`, `64e6677c` | test_what_the_makers_corrected_and_the_records_did_not, test_an_attacked_flaw_that_only_a_notice_names |
+| 11 | high | Files were replaced without a restart: the old Tomcat ran and was called repaired | Fixed. Seen with a real Tomcat: the old one is found in the directory that it was moved to. Where nobody can see that, the answer is unknown. What is left stands in `docs/LIMITS.md` 7.4b | `3224f627` | TestNewFilesAndAnOldProcess |
+| 12 | high | Versions that the maker calls vulnerable were unknown: NetScaler 12.1 and 13.0, ESXi 7.0, Ivanti, ASA, FTD | Fixed for 31 of 44 pairs. The tables of Cisco are read whole, the solution of Palo Alto's records names branches without repairs, 65 lines are typed. A table that does not say which of two flaws it is about is not used any more: two flaws of ISE had been called good by it | `06b018e2`, `3f455971` | test_a_row_about_every_older_train, test_the_branches_of_panos_that_only_the_solution_names, test_two_tables_that_do_not_say_which_flaw_they_are_about |
+| 13 | medium | "No source says anything about this version" was untrue in many cases | Fixed. The sentences speak about the data of Provaset. Fortinet's pages, the solutions of its records and the records beside the lists of Apache and Atlassian are read | `64e6677c`, `df88344f`, `06b018e2` | test_the_page_of_fortinet_has_a_line_for_each_branch, test_the_solution_of_fortinet_names_the_repair, test_the_records_of_the_same_makers |
+| 14 | medium | BIG-IP with the repair of CVE-2023-46747, and PAN-OS with the hotfix for CVE-2024-0012, were called affected | Fixed. For BIG-IP the release notes of F5 are read, which end 68 open ranges. For PAN-OS the blank in the version was not the cause: nobody had asked for the record, because its notice has another number. 15 such records are fetched now | `06b018e2` | test_the_release_notes_of_big_ip, test_the_record_of_a_notice_with_a_number_of_its_own |
+| 15 | medium | Repaired or never flawed versions were called affected: GLPI 9.5.9, dotCMS 21.06.7, vCenter 8.0 U2e, Webmin 1.850, Splunk 10.0.0 and 9.4.0 | Fixed, but Struts 2.3.0 to 2.3.4 | `06b018e2` | test_libraries_that_the_first_table_had_wrong |
+| 16 | medium | 98 percent of the findings about devices had no priority | Fixed. The archive that the test content was made from had no scores. With the whole CVE List 1,287 of 33,898 findings have none (4 percent), and none of the 2,423 about attacked flaws. A flaw that is scored by CVSS 4 only keeps the word for its severity | `64e6677c`, `55670157` | test_titles_from_the_cve_list |
+| 17 | medium | Exchange 2019 CU4 and CU6 without the update of March 2021 were unknown | Fixed. That update holds four repairs only, by the words of Microsoft, and an old Exchange with it had been called repaired of others. That is unknown now | `06b018e2`, `df88344f` | test_the_update_of_march_2021_for_old_exchange_holds_four_repairs, TestOneBuildInsideOfABranch |
+| 18 | medium | Spring Cloud Gateway before 3.0 was not found, because its jar had another name | Fixed, and Strapi before 4 has the same repair | `511363fa` | TestLibraries |
+| 19 | low | An unused copy of Tomcat is "exposed", and the report did not say that it does not run | Fixed with a note. The verdict stays: whoever starts it has the flaw | `3224f627` | TestAProgramThatNobodyRuns |
+
+The first finding about BIG-IP and the one about PAN-OS were two in the list of the attacker and are one line here.
+
+## Ways in: can the scanner be made to lie, leak or stop
+
+| # | Severity | Finding | Decision | Commit | Test |
+| --- | --- | --- | --- | --- | --- |
+| 1 | critical | On a web server with 40 WordPress sites the scanner looked at 19, said nothing, and called flaws "not affected" as soon as those were updated | Fixed. 40 of 40 are found, before and after the update. Every limit of the search is an unknown that holds back "not affected" | `3224f627` | TestManyWebSites, TestLimitsOfTheWebAreSaid, TestWhatNobodyLookedAtHoldsBack |
+| 2 | high | One sleeping process of an ordinary account hid programs of others | Fixed. The places of packages and of the system come first, then the processes from the oldest on. A flood makes an answer unknown and hides nothing | `3224f627` | TestProcessesOfAnAccountHideNothing |
+| 3 | high | A recorded Windows file of 30 KB needed 8.2 GB of memory and gave a report of 925 MB | Fixed: 604 MB and 32 MB. Four such files at once stay inside the limits of the compose file (2,560 MB) and end with a report | `3224f627` | TestManyVersionsOfAProgram |
+| 4 | high | 1,490 small files and eight processes of an ordinary Linux account cost 2.3 GB | Fixed: 273 MB, and a report of 4.4 MB in place of 195 | `3224f627` | TestAProgramInManyPlaces |
+| 5 | high | One name in the program list of an ordinary Windows user stopped the reader for ever | Fixed. The pattern has one way through a text, and each one has a second. The reader ends after 1.2 s with that name. 190 long names that nearly fit are tried against every pattern | `79bfd3cc` | `scripts/windows/tests/run.ps1` |
+| 6 | medium | The time limit of a target did not end the work: 392 seconds for empty files | Fixed: 7.6 seconds for 85,000 empty jars, and 2.1 with a limit of 4 | `3224f627` | TestLimitsOfLibrariesAreSaid, TestTheTimeEndsWhileThePartsAreCompared |
+| 7 | medium | After a timeout the command stayed on the server when the scanner logs in as root | Fixed with `timeout` on the target, which BusyBox has too. No process stayed behind, six did before. After three slow commands nothing more is asked | `648c3c76`, `a19ca77b` | `internal/collect/timelimit_test.go` |
+| 8 | medium | The service forgot a refused login when it started again | Fixed. Five starts and ten rounds: one login, before five | `62fec6b9` | the tests of `cmd/provaset` |
+| 9 | medium | A device that says "half done" got 63 signed logins in one scan | Fixed: one signature for a connection | `648c3c76` | TestOneSignature |
+| 10 | low | A device could write the password it was given into the report and the log | Fixed. In nine outputs of hostile devices the planted secrets do not stand | `62fec6b9` | the tests of `internal/device` |
+| 11 | low | A password that somebody writes in place of a file name was printed | Fixed | `62fec6b9` | the same |
+| 12 | low | The Windows reader read files without a size limit, and no guide said what a security product will see | Fixed. 1 MB for a text file, 8 MB for the settings of the web server, a priority below normal, nothing new after 15 minutes. The guides have a section for administrators. The scripts are not signed yet | `79bfd3cc` | `scripts/windows/tests/run.ps1` |
+
+## Ways in: found while the repairs were checked
+
+- A range that is called good and goes on with "affected" behind it was read as good only (CVE-2024-3393 of PAN-OS on the site of its maker, and three flaws of Junos).
+- Every answer about every bound of every file was compared before and after each change of the data. That showed mistakes of the repairs themselves, before they were kept: one table of Fortinet counted for two flaws of different products, a whole update of Exchange was taken for the reduced one, and the end of a branch was named as a version to update to.
+- Tomcat 8.5: Apache's page ends with the last release of that line, and the records of 74 later flaws name it. They were unknown and are affected now.
+- The CVE record of CVE-2023-36845, which is attacked, has "23,2" for the branch 23.2 of Junos.
+- FortiOS 6.0.18 came out for CVE-2024-21762 and was called affected, because the record says "6.0 all versions". Its release notes say otherwise.
+- The tests about lists compared a fixed day with the clock of the machine and failed from the afternoon of 26 December 2026 on.
+- PowerShell: the list of commands and methods that the recorder may use has four new names (`GetCurrentProcess`, `Read`, `IsMatch`, `FromSeconds`). The list asks for a person who looks at every new name. Nobody has yet.
+
+## Ways in: expectations that changed
+
+- `pipeline/tests/test_advisories.py`: a release of Cisco between a listed one and the first fixed one of its train is affected, and a train with "Migrate to a fixed release" as a whole. Both were unknown.
+- `internal/scan`: an entry of a Windows machine that could not be read holds back "not affected" for all programs of that machine.
+- The answers of the reference in `internal/makers/testdata` were made again.
+
+## Ways in: what is left
+
+- **13 pairs that the maker calls affected are unknown**: two flaws each of FortiOS, of Ivanti and of SMA 100 before 10.2, FTD 6.5, two versions of Ivanti EPMM, Tomcat 6, Exchange 2013. Their pages do not open for a program, or name a condition that a version does not show.
+- **What stands in no record and on no page that opens for a program is not known.** The next correction of a maker who does not change his record will be missed in the same way.
+- **54 flaws are typed by hand** and nobody has compared them.
+- **One process reads all targets**, so an attack that nobody has found yet and that ends it costs the reports of the whole round.
+- **No real appliance and no real Windows machine.** `docs/WINDOWS_TESTING.md` has the tests for a person.

@@ -123,6 +123,8 @@ The messages of the script are in [part 2 of the main page](WINDOWS_TESTING.md#2
 
 Copy no passwords of your own while the remote window is open: the server can read the clipboard. Never sign in there with an account of your own.
 
+**Defender stops the script or warns.** Leave it on and send us a picture. [Why it can happen](WINDOWS_TESTING.md#9-for-an-administrator-what-a-protection-program-may-say).
+
 ## 3. Why Amazon EC2
 
 Read again on 26 December 2026. This is our reading and no legal advice. No sentence says "you may test a product for sale here". The terms list what is forbidden, and this is not in the list.
