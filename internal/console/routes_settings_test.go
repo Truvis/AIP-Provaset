@@ -149,10 +149,9 @@ func settingsAndPeople(t *testing.T, c *client) {
 	other.page("/account").submit("/logout", nil, 303, "/login").follow("You are signed out")
 	in = other.page("/login?next=" + url.QueryEscape("/findings"))
 	in.submit("/login", url.Values{"name": {"rob"}, "pw": {herons}}, 303, "/login/code")
-	ask := other.page("/login/code?with=recovery&next=%2Ffindings", "One of the ten codes that you kept")
-	ask.submit("/login/code", url.Values{"otp": {"123"}}, 400, "").has("neither a code of 6 digits nor one of your unused recovery codes")
+	other.page("/login/code?next=%2Ffindings", "Six digits from the app on your phone").submit("/login/code", url.Values{"otp": {"123"}}, 400, "").has("neither a code of 6 digits nor one of your unused recovery codes")
 	time.Sleep(1100 * time.Millisecond)
-	ask.submit("/login/code", url.Values{"rec": {codes[0][1]}}, 303, "/findings")
+	other.page("/login/code?with=recovery&next=%2Ffindings", "One of the ten codes that you kept").submit("/login/code", url.Values{"rec": {codes[0][1]}}, 303, "/findings")
 	proof := other.page("/reauth?next=%2Faccount", "Enter your password again")
 	proof.submit("/reauth", url.Values{"pw": {"wrong"}}, 400, "").has("This is not your password")
 	time.Sleep(1100 * time.Millisecond)
@@ -267,13 +266,12 @@ func looks(c *client) {
 
 // ownReports: links are added, changed, imported and deleted.
 func ownReports(c *client) {
-	c.page("/own-reports", "There is no link yet")
 	fresh := c.page("/own-reports/new", "Add a link")
 	link := url.Values{"title": {"Loader review"}, "url": {"http://wiki.example/1"}, "kind": {"report"}, "for": {"cve"}, "cves": {"CVE-2023-4911"}, "handling": {"TLP:AMBER"}}
 	fresh.submit("/own-reports", link, 400, "").has("The link was not added", "the address")
 	link.Set("url", "https://wiki.example/1")
 	list := fresh.submit("/own-reports", link, 303, "/own-reports").follow("The link is stored", "Loader review", "TLP:AMBER")
-	id := list.find(`name="link" value="([a-z2-7]{26})"`)
+	id := list.find(`name="link" value="([a-z2-7]{26})" data-item="Loader review"`)
 	list.submit("/own-reports/selection", url.Values{"link": {id}, "do": {"change"}}, 303, "/own-reports/"+id)
 	link.Set("title", "Loader review, part 2")
 	c.page("/own-reports/"+id, "Change a link").submit("/own-reports/"+id, link, 303, "/own-reports").follow("Loader review, part 2")

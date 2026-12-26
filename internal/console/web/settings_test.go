@@ -459,6 +459,7 @@ func TestWall(t *testing.T) {
 }
 
 func TestOwnReports(t *testing.T) {
+	visit(t, demo.Options{Size: demo.Empty}, "j.hale").get("/own-reports").has(t, 200, "There is no link yet")
 	v := visit(t, demo.Options{}, "l.costa")
 	a := v.get("/own-reports")
 	a.has(t, 200, "Loader review, payments cluster", "CVE-2023-4911", "Tag payments", "TLP:AMBER", "to be read again").hasNot(t, "Add a link", "Delete")
