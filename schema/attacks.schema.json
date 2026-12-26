@@ -1,0 +1,1384 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://provaset.example/schema/attacks.schema.json",
+  "title": "provaset data about attacks",
+  "description": "SPEC section 7.4. The document itself is content/intel/provaset.json, our own claims about attacks, each with its source: \"provaforge attacks notes\" makes it from the files under content/attacks, a person reads it, and it is shipped as it is. Under $defs stand the header and the lines of attacks/<feed>.jsonl.gz, one file for each public list, and the files that people edit. Order and repeated ids are rules of the readers.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "schema_version",
+    "feed",
+    "feed_time",
+    "url",
+    "licence",
+    "publisher",
+    "notes"
+  ],
+  "properties": {
+    "kind": {
+      "const": "intel"
+    },
+    "schema_version": {
+      "const": "1.0"
+    },
+    "feed": {
+      "const": "provaset"
+    },
+    "feed_time": {
+      "$ref": "facts.schema.json#/$defs/timestamp"
+    },
+    "url": {
+      "$ref": "intel.schema.json#/properties/url"
+    },
+    "licence": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "publisher": {
+      "const": "Provaset"
+    },
+    "notes": {
+      "description": "In ascending order of CVE id.",
+      "type": "array",
+      "maxItems": 20000,
+      "items": {
+        "$ref": "#/$defs/note"
+      }
+    }
+  },
+  "$defs": {
+    "header": {
+      "description": "The first line of attacks/<feed>.jsonl.gz.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "schema_version",
+        "feed",
+        "feed_time",
+        "url",
+        "licence",
+        "read_on"
+      ],
+      "properties": {
+        "kind": {
+          "const": "attacks"
+        },
+        "schema_version": {
+          "const": "1.0"
+        },
+        "feed": {
+          "enum": [
+            "cisa-kev",
+            "cisa-ssvc",
+            "cve-records",
+            "mitre-attack",
+            "ctid-kev"
+          ]
+        },
+        "feed_time": {
+          "$ref": "facts.schema.json#/$defs/timestamp"
+        },
+        "url": {
+          "$ref": "detection.schema.json#/$defs/url"
+        },
+        "licence": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "read_on": {
+          "description": "The day on which the list was read. Its silence about a flaw counts for 14 days.",
+          "$ref": "index.schema.json#/$defs/date"
+        },
+        "notice": {
+          "description": "What the licence asks to show, and what was changed.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+        },
+        "version": {
+          "description": "The version of the data, for example 20.2 of ATT&CK.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+        }
+      }
+    },
+    "kev_line": {
+      "description": "cisa-kev",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "added",
+        "ransomware",
+        "triage"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "bundle.schema.json#/$defs/cve"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+        },
+        "added": {
+          "$ref": "index.schema.json#/$defs/date"
+        },
+        "due": {
+          "description": "For agencies of the United States.",
+          "$ref": "index.schema.json#/$defs/date"
+        },
+        "ransomware": {
+          "description": "false: CISA does not know of any. That is no \"no\".",
+          "type": "boolean"
+        },
+        "triage": {
+          "description": "CISA asks to save the evidence before the update.",
+          "type": "boolean"
+        },
+        "about": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+        },
+        "asked": {
+          "description": "What CISA asks for.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+        }
+      }
+    },
+    "ssvc_line": {
+      "description": "cisa-ssvc",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "exploitation",
+        "automatable",
+        "impact",
+        "on"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "bundle.schema.json#/$defs/cve"
+        },
+        "exploitation": {
+          "enum": [
+            "none",
+            "poc",
+            "active"
+          ]
+        },
+        "automatable": {
+          "type": "boolean"
+        },
+        "impact": {
+          "enum": [
+            "partial",
+            "total"
+          ]
+        },
+        "on": {
+          "description": "The day of the assessment. A page never shows the values without it.",
+          "$ref": "index.schema.json#/$defs/date"
+        }
+      }
+    },
+    "record_line": {
+      "description": "cve-records",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "bundle.schema.json#/$defs/cve"
+        },
+        "published": {
+          "description": "The day of the CVE record.",
+          "$ref": "index.schema.json#/$defs/date"
+        },
+        "exploit": {
+          "description": "References with the tag \"exploit\": the name of the site and who put the tag. Never the address.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "at",
+              "by"
+            ],
+            "properties": {
+              "at": {
+                "type": "string",
+                "maxLength": 253,
+                "pattern": "^[a-z0-9.-]*[a-z0-9-]\\.[a-z0-9.-]*$"
+              },
+              "by": {
+                "enum": [
+                  "issuer",
+                  "cisa",
+                  "program"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "published"
+          ]
+        },
+        {
+          "required": [
+            "exploit"
+          ]
+        }
+      ]
+    },
+    "technique_line": {
+      "description": "mitre-attack",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "platforms",
+        "logs"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^T[0-9]{4}(\\.[0-9]{3})?$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+        },
+        "platforms": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 30,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+          }
+        },
+        "logs": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "description": "An analytic of ATT&CK.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "strategy",
+              "platforms",
+              "sources"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^AN[0-9]{4}$"
+              },
+              "strategy": {
+                "type": "string",
+                "pattern": "^DET[0-9]{4}$"
+              },
+              "platforms": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 30,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+                }
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000,
+                "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+              },
+              "sources": {
+                "type": "array",
+                "maxItems": 20,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "name"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+                    },
+                    "channel": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 600,
+                      "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+                    },
+                    "shows": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "mapping_line": {
+      "description": "ctid-kev",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "techniques"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "bundle.schema.json#/$defs/cve"
+        },
+        "techniques": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 40,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "role"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^T[0-9]{4}(\\.[0-9]{3})?$"
+              },
+              "role": {
+                "enum": [
+                  "way_in",
+                  "first_effect",
+                  "later_effect"
+                ]
+              },
+              "was": {
+                "description": "The id in the mapping, which ATT&CK has replaced since.",
+                "type": "string",
+                "pattern": "^T[0-9]{4}(\\.[0-9]{3})?$"
+              }
+            }
+          }
+        }
+      }
+    },
+    "statement": {
+      "description": "A source says that attackers use the flaw. A person has read it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "publisher",
+        "url",
+        "published",
+        "read_on",
+        "by",
+        "reviewed_by",
+        "reviewed_on",
+        "hand",
+        "signal"
+      ],
+      "properties": {
+        "publisher": {
+          "$ref": "index.schema.json#/$defs/person"
+        },
+        "url": {
+          "description": "The page. Always https. Nothing in Provaset opens it by itself.",
+          "type": "string",
+          "maxLength": 2000,
+          "pattern": "^https://[!#$%&'()*+,./0-9:;=?@A-Z_a-z~\\[\\]-]+$"
+        },
+        "published": {
+          "description": "The day of the page.",
+          "$ref": "index.schema.json#/$defs/date"
+        },
+        "words": {
+          "description": "The exact words of the source. Absent when it may be linked and not quoted.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+        },
+        "by": {
+          "description": "agent: a program took it from the page and another one compared the words. person: somebody wrote it.",
+          "enum": [
+            "agent",
+            "person"
+          ]
+        },
+        "read_on": {
+          "description": "The day on which the source was read.",
+          "$ref": "index.schema.json#/$defs/date"
+        },
+        "reviewed_by": {
+          "description": "The person who has read the source. Absent when nobody has.",
+          "$ref": "index.schema.json#/$defs/person"
+        },
+        "reviewed_on": {
+          "$ref": "index.schema.json#/$defs/date"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+        },
+        "hand": {
+          "enum": [
+            "first",
+            "report",
+            "authority",
+            "repeated"
+          ]
+        },
+        "signal": {
+          "enum": [
+            "attempts_or_success",
+            "in_the_wild_attempts",
+            "successful_exploitation",
+            "confirmed_compromise"
+          ]
+        },
+        "observed": {
+          "description": "The first use that the source has seen.",
+          "$ref": "intel.schema.json#/$defs/month_or_day"
+        },
+        "ransomware": {
+          "type": "boolean"
+        }
+      }
+    },
+    "looked": {
+      "description": "Somebody looked and saw no attacks.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "publisher",
+        "url",
+        "published",
+        "read_on",
+        "by",
+        "reviewed_by",
+        "reviewed_on"
+      ],
+      "properties": {
+        "publisher": {
+          "$ref": "index.schema.json#/$defs/person"
+        },
+        "url": {
+          "description": "The page. Always https. Nothing in Provaset opens it by itself.",
+          "type": "string",
+          "maxLength": 2000,
+          "pattern": "^https://[!#$%&'()*+,./0-9:;=?@A-Z_a-z~\\[\\]-]+$"
+        },
+        "published": {
+          "description": "The day of the page.",
+          "$ref": "index.schema.json#/$defs/date"
+        },
+        "words": {
+          "description": "The exact words of the source. Absent when it may be linked and not quoted.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+        },
+        "by": {
+          "description": "agent: a program took it from the page and another one compared the words. person: somebody wrote it.",
+          "enum": [
+            "agent",
+            "person"
+          ]
+        },
+        "read_on": {
+          "description": "The day on which the source was read.",
+          "$ref": "index.schema.json#/$defs/date"
+        },
+        "reviewed_by": {
+          "description": "The person who has read the source. Absent when nobody has.",
+          "$ref": "index.schema.json#/$defs/person"
+        },
+        "reviewed_on": {
+          "$ref": "index.schema.json#/$defs/date"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+        }
+      }
+    },
+    "technique": {
+      "description": "A technique that Provaset proposes. Without reviewed_by a page says that no person has read it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "role",
+        "why",
+        "read_on",
+        "by"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^T[0-9]{4}(\\.[0-9]{3})?$"
+        },
+        "role": {
+          "enum": [
+            "way_in",
+            "first_effect",
+            "later_effect"
+          ]
+        },
+        "why": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+        },
+        "by": {
+          "description": "agent: a program took it from the page and another one compared the words. person: somebody wrote it.",
+          "enum": [
+            "agent",
+            "person"
+          ]
+        },
+        "read_on": {
+          "description": "The day on which the source was read.",
+          "$ref": "index.schema.json#/$defs/date"
+        },
+        "reviewed_by": {
+          "description": "The person who has read the source. Absent when nobody has.",
+          "$ref": "index.schema.json#/$defs/person"
+        },
+        "reviewed_on": {
+          "$ref": "index.schema.json#/$defs/date"
+        }
+      },
+      "dependentRequired": {
+        "reviewed_by": [
+          "reviewed_on"
+        ],
+        "reviewed_on": [
+          "reviewed_by"
+        ]
+      }
+    },
+    "hint": {
+      "description": "A hint for logs.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "look_in",
+        "publisher",
+        "url",
+        "read_on",
+        "by"
+      ],
+      "properties": {
+        "text": {
+          "description": "One thing to look for, in our words.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+        },
+        "look_in": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150,
+            "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+          }
+        },
+        "publisher": {
+          "$ref": "index.schema.json#/$defs/person"
+        },
+        "url": {
+          "description": "The page. Always https. Nothing in Provaset opens it by itself.",
+          "type": "string",
+          "maxLength": 2000,
+          "pattern": "^https://[!#$%&'()*+,./0-9:;=?@A-Z_a-z~\\[\\]-]+$"
+        },
+        "published": {
+          "description": "The day of the page.",
+          "$ref": "index.schema.json#/$defs/date"
+        },
+        "words": {
+          "description": "The exact words of the source. Absent when it may be linked and not quoted.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+        },
+        "by": {
+          "description": "agent: a program took it from the page and another one compared the words. person: somebody wrote it.",
+          "enum": [
+            "agent",
+            "person"
+          ]
+        },
+        "read_on": {
+          "description": "The day on which the source was read.",
+          "$ref": "index.schema.json#/$defs/date"
+        },
+        "reviewed_by": {
+          "description": "The person who has read the source. Absent when nobody has.",
+          "$ref": "index.schema.json#/$defs/person"
+        },
+        "reviewed_on": {
+          "$ref": "index.schema.json#/$defs/date"
+        }
+      },
+      "dependentRequired": {
+        "reviewed_by": [
+          "reviewed_on"
+        ],
+        "reviewed_on": [
+          "reviewed_by"
+        ]
+      }
+    },
+    "name": {
+      "description": "An attacker or malware that a source names with this flaw. Never without the person who has read the source.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "name",
+        "says",
+        "publisher",
+        "url",
+        "published",
+        "read_on",
+        "by",
+        "reviewed_by",
+        "reviewed_on"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "actor",
+            "malware",
+            "ransomware",
+            "campaign"
+          ]
+        },
+        "name": {
+          "description": "As the source writes it.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+        },
+        "says": {
+          "description": "The verb of the source.",
+          "enum": [
+            "exploited",
+            "attributed",
+            "similar",
+            "suspected",
+            "researched"
+          ]
+        },
+        "attack_id": {
+          "type": "string",
+          "pattern": "^[GSC][0-9]{4}$"
+        },
+        "publisher": {
+          "$ref": "index.schema.json#/$defs/person"
+        },
+        "url": {
+          "description": "The page. Always https. Nothing in Provaset opens it by itself.",
+          "type": "string",
+          "maxLength": 2000,
+          "pattern": "^https://[!#$%&'()*+,./0-9:;=?@A-Z_a-z~\\[\\]-]+$"
+        },
+        "published": {
+          "description": "The day of the page.",
+          "$ref": "index.schema.json#/$defs/date"
+        },
+        "words": {
+          "description": "The exact words of the source. Absent when it may be linked and not quoted.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+        },
+        "by": {
+          "description": "agent: a program took it from the page and another one compared the words. person: somebody wrote it.",
+          "enum": [
+            "agent",
+            "person"
+          ]
+        },
+        "read_on": {
+          "description": "The day on which the source was read.",
+          "$ref": "index.schema.json#/$defs/date"
+        },
+        "reviewed_by": {
+          "description": "The person who has read the source. Absent when nobody has.",
+          "$ref": "index.schema.json#/$defs/person"
+        },
+        "reviewed_on": {
+          "$ref": "index.schema.json#/$defs/date"
+        }
+      }
+    },
+    "note": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "index.schema.json#/$defs/cve_id"
+        },
+        "statements": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/statement"
+          }
+        },
+        "looked": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/looked"
+          }
+        },
+        "techniques": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/technique"
+          }
+        },
+        "hints": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/hint"
+          }
+        },
+        "named": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/name"
+          }
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "statements"
+          ]
+        },
+        {
+          "required": [
+            "looked"
+          ]
+        },
+        {
+          "required": [
+            "techniques"
+          ]
+        },
+        {
+          "required": [
+            "hints"
+          ]
+        },
+        {
+          "required": [
+            "named"
+          ]
+        }
+      ]
+    },
+    "draft_statement": {
+      "description": "A source says that attackers use the flaw. A person has read it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "publisher",
+        "url",
+        "published",
+        "words",
+        "product",
+        "by",
+        "hand",
+        "signal"
+      ],
+      "properties": {
+        "publisher": {
+          "$ref": "index.schema.json#/$defs/person"
+        },
+        "url": {
+          "description": "The page. Always https. Nothing in Provaset opens it by itself.",
+          "type": "string",
+          "maxLength": 2000,
+          "pattern": "^https://[!#$%&'()*+,./0-9:;=?@A-Z_a-z~\\[\\]-]+$"
+        },
+        "published": {
+          "description": "The day of the page.",
+          "$ref": "index.schema.json#/$defs/date"
+        },
+        "words": {
+          "description": "The exact words of the page.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+        },
+        "by": {
+          "description": "agent: a program took it from the page and another one compared the words. person: somebody wrote it.",
+          "enum": [
+            "agent",
+            "person"
+          ]
+        },
+        "read_on": {
+          "description": "Written with page_sha256.",
+          "$ref": "index.schema.json#/$defs/date"
+        },
+        "reviewed_by": {
+          "description": "The person who has read the source. Absent when nobody has.",
+          "$ref": "index.schema.json#/$defs/person"
+        },
+        "reviewed_on": {
+          "$ref": "index.schema.json#/$defs/date"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+        },
+        "hand": {
+          "enum": [
+            "first",
+            "report",
+            "authority",
+            "repeated"
+          ]
+        },
+        "signal": {
+          "enum": [
+            "attempts_or_success",
+            "in_the_wild_attempts",
+            "successful_exploitation",
+            "confirmed_compromise"
+          ]
+        },
+        "observed": {
+          "description": "The first use that the source has seen.",
+          "$ref": "intel.schema.json#/$defs/month_or_day"
+        },
+        "ransomware": {
+          "type": "boolean"
+        },
+        "product": {
+          "description": "A word for the product that has to stand in the page as well.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+        },
+        "page_sha256": {
+          "description": "Digest of the page in which the words were found. Written by \"provaforge attacks prove\".",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "dependentRequired": {
+        "reviewed_by": [
+          "reviewed_on"
+        ],
+        "reviewed_on": [
+          "reviewed_by"
+        ]
+      }
+    },
+    "draft_looked": {
+      "description": "Somebody looked and saw no attacks.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "publisher",
+        "url",
+        "published",
+        "words",
+        "product",
+        "by"
+      ],
+      "properties": {
+        "publisher": {
+          "$ref": "index.schema.json#/$defs/person"
+        },
+        "url": {
+          "description": "The page. Always https. Nothing in Provaset opens it by itself.",
+          "type": "string",
+          "maxLength": 2000,
+          "pattern": "^https://[!#$%&'()*+,./0-9:;=?@A-Z_a-z~\\[\\]-]+$"
+        },
+        "published": {
+          "description": "The day of the page.",
+          "$ref": "index.schema.json#/$defs/date"
+        },
+        "words": {
+          "description": "The exact words of the page.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+        },
+        "by": {
+          "description": "agent: a program took it from the page and another one compared the words. person: somebody wrote it.",
+          "enum": [
+            "agent",
+            "person"
+          ]
+        },
+        "read_on": {
+          "description": "Written with page_sha256.",
+          "$ref": "index.schema.json#/$defs/date"
+        },
+        "reviewed_by": {
+          "description": "The person who has read the source. Absent when nobody has.",
+          "$ref": "index.schema.json#/$defs/person"
+        },
+        "reviewed_on": {
+          "$ref": "index.schema.json#/$defs/date"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+        },
+        "product": {
+          "description": "A word for the product that has to stand in the page as well.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+        },
+        "page_sha256": {
+          "description": "Digest of the page in which the words were found. Written by \"provaforge attacks prove\".",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "dependentRequired": {
+        "reviewed_by": [
+          "reviewed_on"
+        ],
+        "reviewed_on": [
+          "reviewed_by"
+        ]
+      }
+    },
+    "draft_technique": {
+      "description": "A technique that Provaset proposes. Without reviewed_by a page says that no person has read it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "role",
+        "why",
+        "by"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^T[0-9]{4}(\\.[0-9]{3})?$"
+        },
+        "role": {
+          "enum": [
+            "way_in",
+            "first_effect",
+            "later_effect"
+          ]
+        },
+        "why": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+        },
+        "by": {
+          "description": "agent: a program took it from the page and another one compared the words. person: somebody wrote it.",
+          "enum": [
+            "agent",
+            "person"
+          ]
+        },
+        "read_on": {
+          "$ref": "index.schema.json#/$defs/date"
+        },
+        "reviewed_by": {
+          "description": "The person who has read the source. Absent when nobody has.",
+          "$ref": "index.schema.json#/$defs/person"
+        },
+        "reviewed_on": {
+          "$ref": "index.schema.json#/$defs/date"
+        }
+      },
+      "dependentRequired": {
+        "reviewed_by": [
+          "reviewed_on"
+        ],
+        "reviewed_on": [
+          "reviewed_by"
+        ]
+      }
+    },
+    "draft_hint": {
+      "description": "A hint for logs.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "look_in",
+        "publisher",
+        "url",
+        "words",
+        "by"
+      ],
+      "properties": {
+        "text": {
+          "description": "One thing to look for, in our words.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+        },
+        "look_in": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150,
+            "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+          }
+        },
+        "publisher": {
+          "$ref": "index.schema.json#/$defs/person"
+        },
+        "url": {
+          "description": "The page. Always https. Nothing in Provaset opens it by itself.",
+          "type": "string",
+          "maxLength": 2000,
+          "pattern": "^https://[!#$%&'()*+,./0-9:;=?@A-Z_a-z~\\[\\]-]+$"
+        },
+        "published": {
+          "description": "The day of the page.",
+          "$ref": "index.schema.json#/$defs/date"
+        },
+        "words": {
+          "description": "The exact words of the page.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+        },
+        "by": {
+          "description": "agent: a program took it from the page and another one compared the words. person: somebody wrote it.",
+          "enum": [
+            "agent",
+            "person"
+          ]
+        },
+        "read_on": {
+          "description": "Written with page_sha256.",
+          "$ref": "index.schema.json#/$defs/date"
+        },
+        "reviewed_by": {
+          "description": "The person who has read the source. Absent when nobody has.",
+          "$ref": "index.schema.json#/$defs/person"
+        },
+        "reviewed_on": {
+          "$ref": "index.schema.json#/$defs/date"
+        },
+        "product": {
+          "description": "A word for the product that has to stand in the page as well.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+        },
+        "page_sha256": {
+          "description": "Digest of the page in which the words were found. Written by \"provaforge attacks prove\".",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "dependentRequired": {
+        "reviewed_by": [
+          "reviewed_on"
+        ],
+        "reviewed_on": [
+          "reviewed_by"
+        ]
+      }
+    },
+    "draft_name": {
+      "description": "An attacker or malware that a source names with this flaw. Never without the person who has read the source.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "name",
+        "says",
+        "publisher",
+        "url",
+        "published",
+        "words",
+        "product",
+        "by"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "actor",
+            "malware",
+            "ransomware",
+            "campaign"
+          ]
+        },
+        "name": {
+          "description": "As the source writes it.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+        },
+        "says": {
+          "description": "The verb of the source.",
+          "enum": [
+            "exploited",
+            "attributed",
+            "similar",
+            "suspected",
+            "researched"
+          ]
+        },
+        "attack_id": {
+          "type": "string",
+          "pattern": "^[GSC][0-9]{4}$"
+        },
+        "publisher": {
+          "$ref": "index.schema.json#/$defs/person"
+        },
+        "url": {
+          "description": "The page. Always https. Nothing in Provaset opens it by itself.",
+          "type": "string",
+          "maxLength": 2000,
+          "pattern": "^https://[!#$%&'()*+,./0-9:;=?@A-Z_a-z~\\[\\]-]+$"
+        },
+        "published": {
+          "description": "The day of the page.",
+          "$ref": "index.schema.json#/$defs/date"
+        },
+        "words": {
+          "description": "The exact words of the page.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+        },
+        "by": {
+          "description": "agent: a program took it from the page and another one compared the words. person: somebody wrote it.",
+          "enum": [
+            "agent",
+            "person"
+          ]
+        },
+        "read_on": {
+          "description": "Written with page_sha256.",
+          "$ref": "index.schema.json#/$defs/date"
+        },
+        "reviewed_by": {
+          "description": "The person who has read the source. Absent when nobody has.",
+          "$ref": "index.schema.json#/$defs/person"
+        },
+        "reviewed_on": {
+          "$ref": "index.schema.json#/$defs/date"
+        },
+        "product": {
+          "description": "A word for the product that has to stand in the page as well.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+        },
+        "page_sha256": {
+          "description": "Digest of the page in which the words were found. Written by \"provaforge attacks prove\".",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "dependentRequired": {
+        "reviewed_by": [
+          "reviewed_on"
+        ],
+        "reviewed_on": [
+          "reviewed_by"
+        ]
+      }
+    },
+    "note_file": {
+      "description": "content/attacks/<year>/<CVE>.yaml, the file that people edit.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "id"
+      ],
+      "properties": {
+        "format": {
+          "const": "provaset-attack-note/1"
+        },
+        "id": {
+          "$ref": "index.schema.json#/$defs/cve_id"
+        },
+        "about": {
+          "description": "For the people who edit the file. It is not shipped.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]([^\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]*[^ \u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb])?$"
+        },
+        "statements": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/draft_statement"
+          }
+        },
+        "looked": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/draft_looked"
+          }
+        },
+        "techniques": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/draft_technique"
+          }
+        },
+        "hints": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/draft_hint"
+          }
+        },
+        "named": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/draft_name"
+          }
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "statements"
+          ]
+        },
+        {
+          "required": [
+            "looked"
+          ]
+        },
+        {
+          "required": [
+            "techniques"
+          ]
+        },
+        {
+          "required": [
+            "hints"
+          ]
+        },
+        {
+          "required": [
+            "named"
+          ]
+        }
+      ]
+    }
+  }
+}

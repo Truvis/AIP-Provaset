@@ -24,6 +24,7 @@ const (
 	BundleID    = BaseURL + "bundle.schema.json"
 	CatalogueID = BaseURL + "catalogue.schema.json"
 	IntelID     = BaseURL + "intel.schema.json"
+	AttacksID   = BaseURL + "attacks.schema.json"
 )
 
 // References to definitions that have no schema file of their own.
@@ -39,6 +40,7 @@ const (
 	MetaHeaderRef  = BundleID + "#/$defs/meta_header"
 	MetaLineRef    = BundleID + "#/$defs/meta_line"
 	SignalsRef     = BundleID + "#/$defs/signals"
+	AttackDefs     = AttacksID + "#/$defs/" // header, kev_line, ssvc_line, record_line, technique_line, mapping_line
 )
 
 // Detection is schema/detection.schema.json (SPEC section 3 and 6).
@@ -81,6 +83,12 @@ var Catalogue []byte
 //go:embed intel.schema.json
 var Intel []byte
 
+// Attacks is schema/attacks.schema.json (SPEC section 7.4): what is known about
+// attacks. It too is read by a parser of its own in internal/rows.
+//
+//go:embed attacks.schema.json
+var Attacks []byte
+
 // All returns the embedded schemas keyed by $id.
 func All() map[string][]byte {
 	return map[string][]byte{
@@ -91,5 +99,6 @@ func All() map[string][]byte {
 		BundleID:    Bundle,
 		CatalogueID: Catalogue,
 		IntelID:     Intel,
+		AttacksID:   Attacks,
 	}
 }

@@ -80,7 +80,7 @@
       "required": ["path", "kind", "status", "feed", "feed_time", "url", "licence", "records"],
       "properties": {
         "path": {"type": "string", "minLength": 1, "maxLength": 256},
-        "kind": {"enum": ["rows", "meta", "signals", "intel"]},
+        "kind": {"enum": ["rows", "meta", "signals", "intel", "attacks"]},
         "status": {"enum": ["current", "last_good", "missing"]},
         "reason": {"type": "string", "maxLength": 2000},
         "distro": {"$ref": "index.schema.json#/$defs/distro"},

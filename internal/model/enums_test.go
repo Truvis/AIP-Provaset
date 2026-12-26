@@ -103,9 +103,14 @@ func TestEnumsMatchSchemas(t *testing.T) {
 		{"finding kind", schema.Report, "/$defs/finding/properties/kind/enum", strs(
 			model.FindingDetection, model.FindingRows, model.FindingPlatform)},
 		{"bundle kind in the report", schema.Report, "/$defs/bundle/properties/kind/enum", strs(
-			model.BundleRows, model.BundleMeta, model.BundleSignals, model.BundleIntel)},
+			model.BundleRows, model.BundleMeta, model.BundleSignals, model.BundleIntel, model.BundleAttacks)},
 		{"bundle kind", schema.Index, "/$defs/bundle/properties/kind/enum", strs(
-			model.BundleRows, model.BundleMeta, model.BundleSignals, model.BundleIntel)},
+			model.BundleRows, model.BundleMeta, model.BundleSignals, model.BundleIntel, model.BundleAttacks)},
+		{"lists about attacks", schema.Attacks, "/$defs/header/properties/feed/enum", strs(model.PackedAttackFeeds()...)},
+		{"signals of attacks", schema.Attacks, "/$defs/statement/properties/signal/enum", model.AttackSignals()},
+		{"roles of techniques", schema.Attacks, "/$defs/mapping_line/properties/techniques/items/properties/role/enum", model.AttackRoles()},
+		{"kinds of names", schema.Attacks, "/$defs/name/properties/kind/enum", model.AttackNameKinds()},
+		{"verbs of names", schema.Attacks, "/$defs/name/properties/says/enum", model.AttackNameVerbs()},
 		{"bundle status", schema.Report, "/$defs/bundle/properties/status/enum", strs(
 			model.BundleCurrent, model.BundleLastGood, model.BundleMissing)},
 		{"bundle ecosystem", schema.Bundle, "/$defs/rows_header/properties/ecosystem/enum", strs(

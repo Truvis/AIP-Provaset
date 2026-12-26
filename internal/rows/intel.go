@@ -49,6 +49,9 @@ func (f *File) parseIntel(raw []byte) error {
 	if len(raw) > model.MaxIntelBytes {
 		return fmt.Errorf("the file has %d bytes, the cap is %d", len(raw), model.MaxIntelBytes)
 	}
+	if f.Entry.Feed == string(model.FeedNotes) {
+		return f.parseNotes(raw)
+	}
 	var doc intelDoc
 	if err := json.Unmarshal(raw, &doc, strict); err != nil {
 		return err
@@ -70,6 +73,7 @@ func (f *File) parseIntel(raw []byte) error {
 	case doc.Reports < 1:
 		return errors.New("reports is not the number of reports that were read")
 	}
+	f.publisher = doc.Publisher
 	f.threats = make(map[ID][]model.ThreatReport, len(doc.Links))
 	last := ""
 	for i, l := range doc.Links {
@@ -210,6 +214,6 @@ func (d *Data) WithoutThreatReports() *Data {
 		return nil
 	}
 	out := *d
-	out.threats = nil
+	out.threats, out.threatsOff = nil, true
 	return &out
 }
