@@ -31,6 +31,7 @@ class Options:
     versions: dict[str, str] = field(default_factory=dict)
     meta: dict[str, Any] = field(default_factory=dict)
     rows_checked: str | None = None  # "" when the rows were compared with their feeds today and match
+    quotes_checked: str | None = None  # "" when every quote was found again on its page
     dress: Any = None  # front.build.dress: title, severity, quotes and sources from the evidence
     quiet: bool = False  # the held-back part: no line of the log names the flaw
     review: Any = None  # front.review.write: its page has the quotes with their addresses. Without claims page.py writes one
@@ -67,6 +68,10 @@ def run(work: Path, cve: str, scanner: Scanner, lab: Any = None, options: Option
     if options.rows_checked is None and claims is not None:
         # The rows were made from the feeds by code. What the pages say about versions is compared with them.
         options.rows_checked = "; ".join(r["note"] for r in claims.get("rows_check", []) if r["agrees"] == "no")
+    if options.quotes_checked is None and claims is not None and WorkDir(Path(work)).cve(cve).bundle.is_file():
+        from ..front.pages import quotes_again  # it tells which claims lost their quote, and nothing of the text
+
+        options.quotes_checked = "; ".join(quotes_again(Path(work), cve, claims))
     run_documents(form, document["rows"], claims, scanner, where, options)
     if options.review and claims is not None:
         options.review(Path(work), cve)
@@ -82,8 +87,8 @@ def knowledge_of(claims: dict[str, Any] | None, form: dict[str, Any]) -> Knowled
     for carrier in slots.get("carriers", []):
         carriers.setdefault(carrier["manager"], []).append(carrier["package"])
     kept = [c for c in (claims or {}).get("claims", []) if c.get("state") not in ("open", "one_reader")]
-    fixed = tuple(dict.fromkeys(c["from_version"] for c in kept if c["kind"] == "fixed_version" and c.get("from_version")))
-    since = next((c["from_version"] for c in kept if c["kind"] == "affected_range" and c.get("from_version")), None)
+    fixed = tuple(dict.fromkeys(c["versions"]["from"] for c in kept if c["kind"] == "fixed_version" and c["versions"] and c["versions"]["from"]))
+    since = next((c["versions"]["from"] for c in kept if c["kind"] == "affected_range" and c["versions"] and c["versions"]["from"]), None)
     return Knowledge(since=since, fixed=fixed, program=slots.get("program"), carriers=tuple((m, tuple(n)) for m, n in carriers.items()))
 
 
@@ -140,7 +145,7 @@ def run_documents(form: dict[str, Any], rows: list[dict[str, Any]], claims: dict
     early = rows_module.too_early(rows, options.know, options.lists)
     if early:
         options.rows_checked = "; ".join(early)[:300]
-    score = gate.decide(documents, lint=lint, mutations=changed, elsewhere=silent, rows_checked=options.rows_checked, made_at=made_at, lab_seconds=lab_seconds)
+    score = gate.decide(documents, lint=lint, mutations=changed, elsewhere=silent, rows_checked=options.rows_checked, quotes_checked=options.quotes_checked, made_at=made_at, lab_seconds=lab_seconds)
     documents["score"] = score
     write_json(where.score, score)
     if score["decision"] == "fall_back":

@@ -9,7 +9,7 @@ from provaforge.forge.front import build, chain
 from provaforge.schemas import DETECTION_REF, schema_errors
 from provaforge.util import read_json, write_json
 
-from .captured import CVE, handed, work  # noqa: F401 (work is a fixture)
+from .captured import CVE, change_page, handed, work  # noqa: F401 (work is a fixture)
 
 BINARY = os.environ.get("PROVASET_BIN", "").strip()
 pytestmark = pytest.mark.skipif(not BINARY, reason="PROVASET_BIN names no scanner")
@@ -77,3 +77,30 @@ def test_a_form_that_was_changed_is_not_built(work, scanner):  # noqa: F811
     write_json(path, form)
     with pytest.raises(build.BuildError, match="other claims"):
         build.build(work, CVE, scanner)
+
+
+def test_from_the_pages_to_the_score(work, scanner):  # noqa: F811
+    """Both halves in a row. No machine is built, so the gate keeps the rows and drops the condition."""
+    from provaforge.forge.back import cli as back_cli
+    from provaforge.forge.back import engine
+    from provaforge.forge.back.attacks.rows import Published
+    from provaforge.forge.front import pages, queue, review
+
+    chain.run(work, CVE, handed(work))
+    folder = chain.forge_dir(work, CVE)
+    form, claims = read_json(folder.form), read_json(folder.claims)
+    options = engine.options_of(form, claims, Published(None))
+    options.dress, options.review = back_cli._dress, review.write
+    score = read_json(engine.run(work, CVE, scanner, options=options))
+    passed = {line["line"]: line["passed"] for line in score["gate"]}
+    assert score["decision"] == "fall_back" and score["wrong_safe"] == [] and score["tier"] == "T2"
+    assert passed["claims_agreed"] == passed["quotes_found_again"] == passed["lint"] == "yes" and passed["states_proven"] == "not_run"
+    names = ("claims", "form", "states", "proof", "attacks", "score")
+    assert contracts.chain_problems({name: read_json(getattr(folder, name)) for name in names}) == []
+    entry = queue.entry(work, CVE)
+    assert entry["state"] == "version_only" and "not proven" in entry["reason"]
+    text = folder.page.read_text(encoding="utf-8")
+    assert "**Not tried" in text and "The gate drops the condition" in text
+    # A quote that is gone is noticed at the gate, not only when the flaw is opened again.
+    change_page(work, lambda page: page.replace("resolver", "resolvers"))
+    assert pages.quotes_again(work, CVE, claims) != []

@@ -35,7 +35,7 @@ def _line(name: str, passed: str | bool, detail: str) -> dict[str, str]:
     return {"line": name, "passed": word, "detail": detail[:300]}
 
 
-def decide(documents: dict[str, Any], *, lint: list[str], mutations: dict[str, Any] | None, elsewhere: list[str] | None, rows_checked: str | None = None,
+def decide(documents: dict[str, Any], *, lint: list[str], mutations: dict[str, Any] | None, elsewhere: list[str] | None, rows_checked: str | None = None, quotes_checked: str | None = None,
            made_at: str, lab_seconds: float = 0.0, cost: dict[str, Any] | None = None) -> dict[str, Any]:
     """score.json. documents: form, states, detection, proof, attacks, rows, and claims when there are any."""
     form, states, detection = documents["form"], documents["states"], documents["detection"]
@@ -66,7 +66,7 @@ def decide(documents: dict[str, Any], *, lint: list[str], mutations: dict[str, A
     never_run = [g["class"] for g in attacks["classes"] if g["status"] == "not_run"]
     tested = {t["name"] for t in detection["tests"]}
     untested = [s["id"] for s in states["states"] if s["id"] not in tested and not s["limit"] and "outside" not in s["answers"]]
-    differences = [d for d in (claims or {}).get("differences", []) if d.get("state") == "open" or d.get("settled_by") is None and "settled_by" in d]
+    differences = [d for d in (claims or {}).get("differences", []) if d["matters"] and d["settled_by"] == "nobody"]
     carriers = [c["package"] for slot in form["slots"] if slot["slot"] == "carriers" for c in slot["value"]]
     named = {b for row in documents["rows"] for b in (row.get("binaries") or [row["package"]])}
     survived = (mutations or {}).get("survived", [])
@@ -74,7 +74,8 @@ def decide(documents: dict[str, Any], *, lint: list[str], mutations: dict[str, A
         _line("rows_match_feeds", "not_run" if rows_checked is None else rows_checked == "", rows_checked or ("The feeds were not asked again in this run." if rows_checked is None else "Every row is that of its feed.")),
         _line("flawed_package_named", bool(set(carriers) & named) or not carriers, "The rows name " + ", ".join(sorted(named))[:200]),
         _line("claims_agreed", "not_run" if claims is None else not differences, "No claims stand behind this form." if claims is None else f"{len(differences)} differences are open."),
-        _line("quotes_found_again", "not_run" if claims is None else all(c.get("quote") for c in claims["claims"]), "No claims stand behind this form." if claims is None else "Every claim that is kept has a quote that code found in its page."),
+        _line("quotes_found_again", "not_run" if claims is None or quotes_checked is None else quotes_checked == "",
+              "No claims stand behind this form." if claims is None else "Nobody looked for the quotes again." if quotes_checked is None else quotes_checked or "Every quote was found again on its page."),
         _line("states_before_expression", states["expression_exists"] is False and states["form_sha256"] == contracts.digest(form), "The hash of the states names the form, and no expression existed."),
         _line("lint", not lint, lint[0] if lint else "No error."),
         _line("test_for_every_state", not untested, f"{len(states['states']) - len(untested)} of {len(states['states'])} states have a test or are a named limit." + (f" Missing: {', '.join(untested[:6])}" if untested else "")),
@@ -98,7 +99,7 @@ def decide(documents: dict[str, Any], *, lint: list[str], mutations: dict[str, A
         decision, tier = "refuse", None
         why = f"The rows call an affected build clean ({in_rows[0]['name']}), so not even they can be used." if in_rows else f"The line {next(n for n in ROWS_NEED if passed[n] == 'no')} does not pass."
     elif form["shape"]["id"] == library.FALLBACK:
-        decision, tier, why = "accept_for_review", "T2", "The version decides, and no version was found that the rows call clean wrongly."
+        decision, tier, why = "accept_for_review", "T2", "The version decides, and no version was found that the rows call clean wrongly." + (f" {len(never_run)} classes did not run." if never_run else "")
     elif wrong_safe:
         decision, tier, why = "fall_back", "T2", f"The condition calls an open machine safe ({wrong_safe[0]['name']}). The version rows stay."
     elif not everything:

@@ -221,12 +221,15 @@ def _attacked(d: dict[str, Any]) -> list[str]:
         return [*out, "**Nothing yet.** No machine was built and no attack was tried. The check has only been worked out."]
     held = [c["class"] for c in attacks["classes"] if c["status"] == "held"]
     skipped = [c for c in attacks["classes"] if c["status"] == "not_run"]
-    broke = [c["class"] for c in attacks["classes"] if c["status"] not in ("held", "not_run")]
+    broke = [c["class"] for c in attacks["classes"] if c["status"] == "broken"]
+    beside = [c["class"] for c in attacks["classes"] if c["status"] == "does_not_apply"]
     out.append(f"- {len(held)} classes of attacks were tried and the check held: {', '.join(held) or 'none'}")
     if broke:
         out.append(f"- **Not held:** {', '.join(broke)}")
     if skipped:
         out.append(f"- **Not tried, {len(skipped)}:** {', '.join(c['class'] for c in skipped)}")
+    if beside:
+        out.append(f"- Nothing to try in this check: {', '.join(beside)}")
     out.append(f"- Wrong safe answers: {len(score['wrong_safe'])}. Known limits: {score['attacks']['known_limit'] + score['states']['known_limit']}. Wrong alarms: {len(score['wrong_alarms'])}")
     out += [f"  - {'**wrong safe**'}: {w['where']} {_code(w['name'])}, the scanner said {w['answer'].replace('_', ' ')}" for w in score["wrong_safe"][:10]]
     out += [f"  - wrong alarm: {w['where']} {_code(w['name'])}, the scanner said {w['answer'].replace('_', ' ')}" for w in score["wrong_alarms"][:10]]

@@ -288,7 +288,7 @@ decide(documents) -> dict                    # score.json
 
 **Rules between them**
 
-1. The files are the interface. Neither half imports from the other, with one exception: `front/build.py` calls `make_states` and `make_detection`, and `build.dress` and `build.row_tests` give the check its title, severity, quotes, sources and the tests of its rows. Each document names the hash of the one it was made from, and `contracts.chain_problems` finds a mixed set.
+1. The files are the interface. Neither half imports from the other, with one exception: `front/build.py` calls `make_states` and `make_detection`, and `build.dress` and `build.row_tests` give the check its title, severity, quotes, sources and the tests of its rows. The back half calls these two, `pages.quotes_again` (which tells the claims whose quote is gone, and nothing of the text) and `review.write`. Each document names the hash of the one it was made from, and `contracts.chain_problems` finds a mixed set.
 2. The back half never changes a form. A form that cannot be rendered, or a state that contradicts a claim, comes back as a decision with a reason, and the front half opens the flaw again.
 3. The back half never sees the texts of web pages, only quotes in claims. The front half never sees proof, attacks or scores of the same flaw before its form is final.
 4. Versions, epochs and package names in a form come from rows and `programs.yaml` and have `by: code`.

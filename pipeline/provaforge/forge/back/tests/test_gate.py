@@ -21,12 +21,12 @@ def documents(shape="server-setting", *, proven="yes", complete=True):
     results = [{"state": s["id"], "proven": proven if s["level"] not in ("facts", "vm") else "not_run", "proof": [], "runs": [], "outcome": "as_wanted", "why_not": None} for s in table["states"]]
     shown = {"results": results, "marker_found": False, "left_the_lab": False}
     tried = {"classes": [{"class": name, "status": "held", "why": None, "cases": [], "tried": 1} for name in library.attacks_for(shape)]}
-    claims = {"claims": [{"id": "c01", "quote": "q"}], "differences": []}
+    claims = {"claims": [], "differences": [{"id": "d01", "matters": True, "settled_by": "third_reading"}, {"id": "d02", "matters": False, "settled_by": "not_needed"}]}
     return {"form": form, "states": table, "detection": check, "proof": shown, "attacks": tried, "rows": rows, "claims": claims}
 
 
 def decide(docs, **change):
-    given = {"lint": [], "mutations": {"changes": 3, "survived": []}, "elsewhere": [], "rows_checked": "", "made_at": NOW} | change
+    given = {"lint": [], "mutations": {"changes": 3, "survived": []}, "elsewhere": [], "rows_checked": "", "quotes_checked": "", "made_at": NOW} | change
     return gate.decide(docs, **given)
 
 
@@ -63,12 +63,20 @@ def test_a_wrong_alarm_never_refuses():
     assert score["decision"] == "accept_for_review" and len(score["wrong_alarms"]) == 1
 
 
+def test_readers_who_do_not_agree_leave_no_condition():
+    docs = documents()
+    docs["claims"]["differences"][0]["settled_by"] = "nobody"
+    score = decide(docs)
+    assert score["decision"] == "fall_back" and next(line for line in score["gate"] if line["line"] == "claims_agreed")["passed"] == "no"
+
+
 def test_a_known_limit_goes_to_a_person_by_name():
     score = decide(broken(documents(), "old-process", "not_affected", "known_limit"))
     assert score["decision"] == "accept_for_review" and any(e["what"] == "accept_by_name" for e in score["for_a_person"])
 
 
-@pytest.mark.parametrize("change", [{"mutations": None}, {"mutations": {"changes": 3, "survived": ["x"]}}, {"elsewhere": None}, {"elsewhere": ["CVE-1: exposed"]}, {"rows_checked": None}])
+@pytest.mark.parametrize("change", [{"mutations": None}, {"mutations": {"changes": 3, "survived": ["x"]}}, {"elsewhere": None}, {"elsewhere": ["CVE-1: exposed"]}, {"rows_checked": None},
+                                    {"quotes_checked": None}, {"quotes_checked": "c01: its quote is not on page 1"}])
 def test_a_step_that_did_not_run_did_not_pass(change):
     score = decide(documents(), **change)
     assert (score["decision"], score["tier"]) == ("fall_back", "T2")
