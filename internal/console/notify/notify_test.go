@@ -889,6 +889,16 @@ func TestOldMessagesAreDeleted(t *testing.T) {
 		t.Error("deleted too early")
 	}
 	b.set(testNow.Add(31 * 24 * time.Hour))
+	if err := b.store.Update(context.Background(), func(tx core.Tx) error {
+		for day := 27; day <= 31; day++ { // the console has run evenly
+			if err := core.NoteClock(context.Background(), tx, testNow.Add(time.Duration(day)*24*time.Hour)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	b.round(t)
 	if len(b.deliveries(t, d.ID)) != 0 {
 		t.Error("an old message is still there")

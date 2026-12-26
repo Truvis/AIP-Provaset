@@ -30,7 +30,7 @@ func NewDashboardService(store Store, content Content, reviews WaitingReviews, n
 	return &DashboardService{store: store, content: content, reviews: reviews, now: clock(now)}
 }
 
-// State is asked for by every page. It costs three small queries.
+// State is asked for by every page. It costs five small queries.
 func (s *DashboardService) State(ctx context.Context, p Principal) (DataState, error) {
 	if err := p.Require(RoleViewer); err != nil {
 		return DataState{}, err
@@ -45,10 +45,22 @@ func (s *DashboardService) State(ctx context.Context, p Principal) (DataState, e
 			return DataState{}, err
 		}
 		out := DataState{Machines: h.Enabled, NotChecked: h.NotChecked, ReadLess: h.ReadLess}
-		scans, err := r.Scans(ctx, ScanFilter{Kind: KindScan, States: slices.DeleteFunc(ScanStates(), func(s ScanState) bool { return !s.Ended() })}, Page{Limit: 2})
-		if len(scans.Items) > 0 {
-			out.LastScanAt, out.First = scans.Items[0].FinishedAt, len(scans.Items) == 1
+		scans, err := r.Scans(ctx, ScanFilter{Kind: KindScan, States: slices.DeleteFunc(ScanStates(), func(s ScanState) bool { return !s.Ended() })}, Page{Limit: 20})
+		if err != nil {
+			return out, err
 		}
+		now := s.now()
+		for i, x := range scans.Items {
+			// The scans of a clock that ran ahead stay at the top until their day comes.
+			if i == 0 || InFuture(out.LastScanAt, now) && !InFuture(x.FinishedAt, now) {
+				out.LastScanAt, out.First = x.FinishedAt, len(scans.Items) == 1
+			}
+		}
+		signed := time.Time{}
+		if status.Active {
+			signed = status.Info.GeneratedAt
+		}
+		out.Clock, err = doubtClock(ctx, r, signed, now)
 		return out, err
 	})
 	if err != nil {

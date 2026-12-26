@@ -52,6 +52,9 @@ const (
 // Run implements core.Worker.
 func (k *Keeper) Run(ctx context.Context) error {
 	for round := 0; ; round++ {
+		if err := k.opts.Store.Update(ctx, func(tx core.Tx) error { return core.NoteClock(ctx, tx, k.now()) }); err != nil && ctx.Err() == nil {
+			k.log.Error("the clock could not be looked at", "error", err)
+		}
 		if n, err := k.opts.Exceptions.Sweep(ctx, core.System("exceptions")); err != nil && ctx.Err() == nil {
 			k.log.Error("the exceptions could not be looked at", "error", err)
 		} else if n > 0 {
@@ -111,6 +114,14 @@ func (k *Keeper) purge(ctx context.Context) error {
 		return err
 	}
 	now, by := k.now(), core.System("retention")
+	sure := false
+	if err := k.opts.Store.View(ctx, func(r core.Reader) (err error) { sure, err = core.MayDelete(ctx, r, now); return err }); err != nil {
+		return err
+	}
+	if !sure {
+		k.log.Info("nothing is deleted for its age: the console has not run for three days without a jump of the clock")
+		return nil
+	}
 	for _, x := range []struct {
 		what string
 		keep time.Duration

@@ -159,8 +159,10 @@ const (
 	ActionScheduleDelete Action = "schedule.delete"
 	// ActionScheduleSkip: a run was due and did not start.
 	ActionScheduleSkip Action = "schedule.skip"
-	ActionContentPull  Action = "content.pull"
-	ActionPurge        Action = "console.purge"
+	// ActionScheduleClock: the next run was planned by a clock that ran ahead.
+	ActionScheduleClock Action = "schedule.clock"
+	ActionContentPull   Action = "content.pull"
+	ActionPurge         Action = "console.purge"
 )
 
 // Schedule starts scans again and again.

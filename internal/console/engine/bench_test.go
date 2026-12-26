@@ -150,6 +150,20 @@ func (b *bench) wait(d time.Duration) {
 	b.at = b.at.Add(d)
 }
 
+// evenly tells the console that it has run for four days with a good clock.
+func (b *bench) evenly() {
+	b.t.Helper()
+	now := b.time()
+	b.update(func(tx core.Tx) error {
+		for at := now.Add(-4 * 24 * time.Hour); !at.After(now); at = at.Add(12 * time.Hour) {
+			if err := core.NoteClock(bg, tx, at); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 func (b *bench) source() (*content.Set, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
