@@ -60,6 +60,8 @@ The sizes in section 5 are "agent days". They compare stages with each other and
 | 7 | Send the letters of section 4.3 | Yes, Microsoft and Cisco first. Makers can take weeks |
 | 8 | A certificate to sign the programs for Windows | Before stage 18 |
 
+**Decided by the product owner on 2026-12-26 (UTC), for all sources: "public = public. dont handicap yourself with logistics. ill handle those as they come up."** Public data is read and used without waiting for an answer. The letters are the owner's matter. Every file still names its source, and the register still says what is known about the terms, so that the owner can look it up. What the decision does not touch: what is not public (a login, a paid list, a block that would have to be tricked), and checks, texts and data that another scanner maker wrote.
+
 ### 1.5 What Provaset will never promise
 
 That it finds every device. That a device without a finding is safe. That a scan can not disturb any device: we ask gently, and some devices fall over when somebody only connects. Section 6 has the whole list.
