@@ -2225,21 +2225,21 @@ PROVASET_FILL=/path/to/pages.db go test ./internal/console/store -run TestFillFo
 PROVASET_PAGE_TIMING_ONLY=work PROVASET_PAGE_TIMING=/path/to/pages.db go test ./internal/console -run TestTimesOfThePages -v -timeout 30m
 ```
 
-The first command makes a file of 210 MB with 50,000 open and 30,000 closed findings, 120 scans and 20,000 entries in the audit log. The second one adds 7 teams, 168 tasks and 200 comments and measures the answers of the API, 20 times each. Results of 25 December 2026, one user, **with a load of about 20 from other programs on the 4 cores**, so the time on the clock says little: it was one and a half to three times as long. Processor time in milliseconds:
+The first command makes a file of 210 MB with 50,000 open and 30,000 closed findings, 120 scans and 20,000 entries in the audit log. The second one adds 7 teams, 168 tasks and 200 comments and measures the answers of the API, 20 times each. Results of 26 December 2026, one user, **with a load of about 50 from other programs on the 4 cores**, so the time on the clock says little: it was two to four times as long. Processor time in milliseconds, before and after the work of that day. "Before" was measured with a load of 8, "after" with 50, which adds something to each number:
 
-| Answer | Processor | Answer | Processor |
-| --- | --- | --- | --- |
-| "For me", its count | 32, 3 | Groups by machine, system, attacks | 63, 94, 75 |
-| Board of tasks, one task | 32, 4 | Groups by product, fix, unit, owner | 111, 113, 132, 139 |
-| Findings of a task | 86 | Groups by due date, tag, detection | 202, 198, 261 |
-| Board of the machines | 20 | Groups by scan, scan then machine | 382, 373 |
-| Activity of 14 days | 91 | Product then fix, owner then fix | 114, 297 |
-| Activity of 92 days with a tag | 304 | Due date then owner, attacks then detection | 284, 299 |
-| Views with pins, teams | 1, 4 | Owner then fix, one package searched | 15 |
-| Start: my work, management | 304, 341 | Start: audit | 372 |
-| Start: security | 500 | Start: programme | 533 |
+| Answer | Before | After | Answer | Before | After |
+| --- | --- | --- | --- | --- | --- |
+| Start: audit | **325** | 178 | Groups by scan | **345** | 213 |
+| Start: management | 274 | 281 | Groups by scan, then machine | 294 | 214 |
+| Start: programme | 269 | 271 | Groups by owner, then fix | 296 | 249 |
+| Start: security | 239 | 229 | Groups by attacks, then detection | 287 | **312** |
+| Start: my work | 220 | 169 | Groups by detection | 238 | 196 |
+| Start: security, one tag | 262 | 239 | Groups by due date, then owner | 218 | 239 |
+| Activity of 14 days | 83 | 35 | Groups by owner, unit, tag | 127, 116, 169 | 91, 98, 128 |
+| Activity of 92 days with a tag | 252 | 67 | Groups by product, system, machine | 104, 72, 61 | 76, 55, 47 |
+| "For me", board of tasks | 34, 25 | 33, 21 | Findings of a task | 71 | 70 |
 
-**The limit of 300 ms (N16) does not hold for the start pages and for groups by scan here, and the test fails because of them.** Whether it holds on a machine that does nothing else was not measured. Measure it before the release. The overview of the first version needed 690 to 860 on a file of this kind on the same day, so these pages are not slower than the one they replace. What a start page does is about 15 looks at all open findings or their numbers. The dearest blocks are "why the number moved" (110 to 190, its query is that of the first version), the figures, the trend and the updates.
+**The limit of 300 ms (N16) holds for all of them but groups by attacks, then detection.** That one looked up every group again for the machines of the groups on the page. It asks for less since, and was not measured again with everything else. Run the test on a machine that does nothing else before the release.
 
 What was done for it, and has to stay:
 
@@ -2249,6 +2249,10 @@ What was done for it, and has to stay:
 - `run` in `svc_start.go` asks once for what several blocks need. A new block uses `totals`, `trend` and `boardMachines`.
 - `+f.fix IN (...)` in `fixConds`: without the plus, a list of updates for a tag took five times as long. The page of the updates profits too.
 - The list of exceptions looked at every finding for each of its lines (1.5 seconds). It takes two looks into an index now.
+- The time line names the kinds of events that it needs (`e.kind IN (...)`), although the condition behind it says the same: the index has the kind, and without this a finding was looked up for each of 80,000 events that nobody sees.
+- `ActivityQuery.Kinds` leaves out what a block of a start page does not show.
+- With less than 100,000 open findings one look over all of them makes the groups of owners and finds what is late. The tables of numbers and the index of the dates are for more.
+- The answer about attacks is looked up once for each flaw (`levels` in `store/groups.go`), and `finding_spans_scan` has the scan that opened a finding.
 
 ### 12.12 The report builder and the basket
 
@@ -2338,11 +2342,11 @@ On the basket page the button "Make a report" is a link to `/reports/builder?bas
 
 **The words.** Take them from `core/attack_words.go` and write none of your own: `AttackLabel`, `AttackMeaning`, `AttackRecord.Sentence`, `Need`, `AttackDayWords` for the time line, `AttackHandWords`, `AttackReviewWords`, `AttackRoleWords`, `DayInWords`. `TestAttackWordsAreHonest` refuses "not exploited", "safe" and "no threat" in all of them. The sentence of the start page is `AttacksBlock.Sentence`.
 
-**The four answers** are `exploited`, `exploit_public`, `none_stated` and `not_looked` (`core.Attack`). In lists they are `Finding.Attacks.Answer`, in filters `attacks=`, once for each. `ransomware=true` and `own_report=true` are two more filters. "No report found" is never green, and "not known" stands beside the reason: `AttackRecord.Missing` is `none` (no lists), `old` or `not_named`.
+**The four answers** are `exploited`, `exploit_public`, `none_stated` and `not_looked` (`core.Attack`). In lists they are `Finding.Attacks.Answer`, in filters `attacks=`, once for each. `ransomware=true` and `own_report=true` are two more filters. `GET /api/v1/detections` has `attacks` for each flaw of the catalogue and the same filter. "No report found" is never green, and "not known" stands beside the reason: `AttackRecord.Missing` is `none` (no lists), `old` or `not_named`.
 
 **`AttackRecord`.** `Statements` are who says that it is used, the first hand first. `Repeated` say the same as another one and are not counted: name them in one line. `Looked` saw nothing. `Code` names a site and is no link. `Techniques` and `Hints` can be proposals: show `AttackReviewWords`. `Named` are attackers, and only ones whose source a person has read. `ObservedSince`, `ReportedSince` and `ListedSince` are three different days and never stand for each other. `Read` are all lists that were asked, with `Names` true for those that know the flaw.
 
-**One machine and one flaw** (`CVEMachine`). `Answer` is one of the ten of the page "why not" (`model.WhyAnswer`), `Mark` one of `has`, `has_not`, `not_known`. `State` divides "has it". `/cve/{id}` answers from the store: the finding, the last scan, the installed packages and the version data of today. It has no steps. Link the answer to the page "why not" of the machine for these. A machine is never clear when no scan has compared it: with data that is newer than the last scan the answer is `not_run`, "Check again".
+**One machine and one flaw** (`CVEMachine`). `Answer` is one of the ten of the page "why not" (`model.WhyAnswer`), `Mark` one of `has`, `has_not`, `not_known`. `State` divides "has it". `/cve/{id}` answers from the store: the finding, the last scan, the installed packages and the version data of today. It has no steps. Link the answer to the page "why not" of the machine for these. A machine is never clear when no scan has compared it: with data that is newer than the last scan the answer is `not_run`, "Check again", and without a list of its packages it is `not_read`.
 
 **When an answer changes.** New content comes into use, the console compares, and in one step it writes an `AttackChange`, marks the open findings (an event with the reason `attacks`, a new due date), tells the destinations (`finding.new_known_exploited`, `finding.ransomware`) and who watches the CVE, and puts it into the time line as `attackers`. A second look finds nothing new. Lists that get too old change the answers to "not known" within the hour, and that is no news. A scan that began before new content came takes no mark away.
 
