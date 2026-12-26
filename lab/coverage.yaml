@@ -205,7 +205,7 @@ fixtures:
         CVE-2024-6119: {openssl: "3.0.14-1~deb12u2"}
         CVE-2025-31115: {xz-utils: "5.4.1-1"}
       undetermined: [CVE-2025-8941]
-      not_affected: [CVE-2024-1086]
+      not_affected: [CVE-2024-1086, CVE-2022-1271, CVE-2022-37434, CVE-2023-4911]
       incomplete: [it is not known which kernel runs]     # there is one on the disk, and it is compared
       live:                                               # the container runs the kernel of the lab host, and no row is about that one
         absent: [CVE-2024-38624, CVE-2024-1086]
@@ -243,6 +243,7 @@ fixtures:
         CVE-2024-6119: {openssl: "3.0.14-1~deb12u2"}
         CVE-2025-31115: {xz-utils: "5.4.1-1"}
       undetermined: [CVE-2025-8941]
+      not_affected: [CVE-2022-1271, CVE-2022-37434, CVE-2023-4911]
 
   settings-off:
     verdicts:
