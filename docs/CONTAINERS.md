@@ -57,6 +57,8 @@ A container is a closed box with software of its own. When somebody updates the 
 | 7 | Some publishers attach a list of contents that another scanner maker's program wrote. May we show it? | Only that it exists and who made it. Never use it for tests | Not shown |
 | 8 | Shall the first block come right after version 1? | Yes. It needs nothing from you, and it repairs four faults of today | The order of `docs/PLATFORMS.md` holds |
 
+**Decided by the product owner on 2026-12-26 (UTC): our advice counts for 1, 2, 3, 4, 7 and 8.** With the limits that the advice names: (1) only registries that an admin enters; (2) off by default, chosen for each machine; (3) no due date for what nobody can repair, always visible, and always a date when attackers use it; (4) an LXC or Proxmox container is a machine of its own; (7) only that such a list exists and who made it, never for tests; (8) stages 35 to 37 come right after version 1. For 5 and 6 the owner knows what is open: the letter to Debian has not been sent and no price has been asked. **Until Debian has answered, nothing that rests on its list is sold.** `docs/CONSOLE.md` gets the sentence about registries in the commit of stage 26.
+
 ### 0.5 What we will not promise
 
 That we see a container that is switched off. That a container which lived for one minute between two scans was noticed. That an image without a finding is safe. That we know the name of the image on a plain Docker machine: without a right that opens every key of the machine, nobody tells it to us. Section 16 has the whole list.
