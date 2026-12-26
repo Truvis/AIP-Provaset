@@ -920,9 +920,9 @@ func (w World) knownEpoch(p Package) bool {
 // sameEpoch reports whether the epoch of a build can be the reason why it sorts
 // above a bound. Somebody who builds a package again raises the epoch to keep it
 // from being replaced. A distribution does it too, and then its versions show
-// it.
+// it, or its name stands in the package.
 func (w World) sameEpoch(p Package, bound string) bool {
-	return epoch(bound) == epoch(p.compared()) || w.knownEpoch(p) || p.Ecosystem == model.EcosystemRPM && p.Vendor != ""
+	return epoch(bound) == epoch(p.compared()) || w.knownEpoch(p) || p.Ecosystem == model.EcosystemRPM && slices.Contains(vendors[w.Distro], p.Vendor)
 }
 
 // Predates reports whether the software in a build is of an older series than
