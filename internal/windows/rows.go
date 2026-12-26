@@ -27,9 +27,10 @@ type File struct {
 	Licence         string
 	FeedTime        time.Time
 
-	line   [3]int
-	months []monthly             // ascending
-	lines  map[string]*statement // by package: "windows-x64", "windows-core-x64"
+	line    [3]int
+	months  []monthly             // ascending
+	lines   map[string]*statement // by package: "windows-x64", "windows-core-x64"
+	history history               // empty in a file made from the CVE List alone
 }
 
 // monthly is one cumulative update and the month in which it came out.
@@ -48,6 +49,7 @@ func (m monthly) quarter() bool {
 type statement struct {
 	fixed map[int][]rows.ID // number of the first repaired update
 	open  []rows.ID         // the record names the release and no usable build
+	more  extra             // empty in a file made from the CVE List alone
 }
 
 type header struct {
@@ -63,11 +65,19 @@ type header struct {
 	Licence       string            `json:"licence"`
 	Line          string            `json:"line"`
 	Months        map[string]string `json:"months"`
+	// Only in a file that Microsoft's own documents and pages were read for.
+	CompletedFrom []string       `json:"completed_from,omitempty"`
+	Updates       []int          `json:"updates,omitempty"`
+	Hotpatches    map[string]int `json:"hotpatches,omitempty"`
 }
 
 type packageLine struct {
 	Package      string              `json:"package"`
 	Fixed        map[string][]string `json:"fixed,omitempty"`
+	Hotpatch     map[string][]string `json:"hotpatch,omitempty"`
+	HotpatchKB   map[string][]string `json:"hotpatch_kb,omitempty"`
+	PackageKB    map[string][]string `json:"package_kb,omitempty"`
+	Step         []string            `json:"step,omitempty"`
 	Undetermined []string            `json:"undetermined,omitempty"`
 }
 
@@ -143,6 +153,9 @@ func (h *header) file() (*File, error) {
 			return nil, fmt.Errorf("the months go backwards at build %d", f.months[i].update)
 		}
 	}
+	if f.history, err = newHistory(h.Updates, h.Hotpatches); err != nil {
+		return nil, err
+	}
 	return f, nil
 }
 
@@ -190,6 +203,9 @@ func (f *File) read(text []byte, last *string) error {
 	}
 	if len(seen) == 0 {
 		return errors.New("the line says nothing")
+	}
+	if s.more, err = f.extra(&p, s); err != nil {
+		return err
 	}
 	f.lines[p.Package] = s
 	return nil
