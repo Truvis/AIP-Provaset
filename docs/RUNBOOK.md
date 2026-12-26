@@ -201,7 +201,7 @@ On a test machine without a developer, `scripts/get-version-data.sh` does all of
 
 ### 3.5 End of support of a release
 
-When a release leaves the version data, or a new one comes, make the list of programs again that a later release does not have. With it the scanner says that nobody knows the flaws of a `php7.4` that was kept from Debian 11:
+When a release leaves the version data, or a new one comes, make the list of programs again that a later release does not have. With it the scanner says that nobody knows the flaws of a program that an upgrade left behind, such as `php7.4` of Ubuntu 20.04 on 22.04. The releases that their distribution has given up stand in the tool, also those that the content has rows about (Extended LTS):
 
 ```sh
 lab/tools/gone_packages.py --bundles dist/bundles --ubuntu work/feeds/<the file osv-all.tar.xz> --cache work/gone
