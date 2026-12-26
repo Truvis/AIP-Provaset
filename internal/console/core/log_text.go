@@ -79,8 +79,8 @@ func FactFile(name string) (file string, ok bool) {
 	return "", false
 }
 
-// factPlain is FactTitle without the directory of a file.
-func factPlain(name string) string {
+// FactPlain is FactTitle without the directory of a file.
+func FactPlain(name string) string {
 	if file, ok := FactFile(name); ok {
 		return strings.Replace(FactTitle(name), "Settings in "+Visible(file, 120), "Settings in "+Visible(path.Base(file), 60), 1)
 	}
@@ -395,7 +395,7 @@ func LogText(e *model.TraceEvent) (text, code string) {
 		}
 		return "It is there", code
 	case model.TraceFact:
-		name := factPlain(e.Fact)
+		name := FactPlain(e.Fact)
 		switch e.Result {
 		case model.TraceRead:
 			if n := countNoun(e.Fact, e.Count); n != "" {
@@ -575,63 +575,64 @@ func CureOf(e *model.TraceEvent, m Machine) *LogCure {
 		}
 		return "/machines/" + m.ID + sub
 	}
+	const one = "This lets the account read this one file. The package acl has the command."
 	switch e.Event {
 	case model.TraceFact:
 		if n := max(e.AskedN, len(e.Asked)); n > 0 {
-			who := Visible(strings.Join(e.Asked, ", "), 300)
-			if n > len(e.Asked) {
-				who += fmt.Sprintf(" and %d more", n-len(e.Asked))
+			first := e.Asked[:min(len(e.Asked), 5)]
+			who := Visible(strings.Join(first, ", "), 300)
+			if n > len(first) {
+				who += fmt.Sprintf(" and %d more", n-len(first))
 			}
 			c.Text = "Asked for by " + who + ". What depends on it is not known."
 		}
 		if e.Why != model.WhyPermission || m.Kind != AccessSSH {
 			break
 		}
-		for _, name := range append(slices.Clone(e.Missing), e.Fact) {
-			commands, text := OpenAgain(m.Account(), name)
-			if len(commands) == 0 {
-				// The reason begins with the path that could not be opened.
-				if file, _, ok := strings.Cut(e.Msg, ": permission denied"); ok && strings.HasPrefix(file, "/etc/") && !model.DeniedPath(file) {
-					if line := ReadCommand(m.Account(), file); line != "" {
-						commands, text = []Command{{About: "Let the account read this one file.", Text: line}}, "This lets the account read this one file. The package acl has the command."
-					}
-				}
+		// The reason begins with the path that could not be opened. The name of the fact
+		// is the second way: it can stand for more than one file.
+		if file, _, ok := strings.Cut(e.Msg, ": permission denied"); ok && strings.HasPrefix(file, "/etc/") && !model.DeniedPath(file) && !strings.HasPrefix(file, "/etc/ssh/") {
+			if line := ReadCommand(m.Account(), file); line != "" {
+				c.Commands, c.How = []Command{{About: "Let the account read this one file.", Text: line}}, one
+				break
 			}
-			if len(commands) > 0 {
-				c.Commands, c.Text = commands, strings.TrimSpace(c.Text+" "+text)
+		}
+		for _, name := range append(slices.Clone(e.Missing), e.Fact) {
+			if commands, text := OpenAgain(m.Account(), name); len(commands) > 0 {
+				c.Commands, c.How = commands, text
 				break
 			}
 		}
 	case model.TraceHostKey:
 		switch e.Why {
 		case model.WhyKeyChanged, model.WhyKeyWaits:
-			c.Text, c.Path = "Provaset stopped before the login. Compare the two keys, and approve the one of the machine.", page("/host-key")
+			c.How, c.Path = "Provaset stopped before the login. Compare the two keys, and approve the one of the machine.", page("/host-key")
 		default:
-			c.Text = "Look whether an ssh server listens at this port."
+			c.How = "Look whether an ssh server listens at this port."
 		}
 	case model.TraceLogin:
-		c.Text, c.Path = "The usual causes: the account is gone, or the file with the public key has wrong rights. The page of the access has the commands that put the key back.", page("/access")
+		c.How, c.Path = "The usual causes: the account is gone, or the file with the public key has wrong rights. The page of the access has the commands that put the key back.", page("/access")
 	case model.TraceDial:
 		switch e.Why {
 		case model.WhyDenied:
-			c.Text = "The configuration of the console does not allow this address: see network.allowed_networks and network.denied_networks."
+			c.How = "The configuration of the console does not allow this address: see network.allowed_networks and network.denied_networks."
 		case model.WhyNoName:
-			c.Text = "Look whether the name is written correctly, and whether the console can ask the name server."
+			c.How = "Look whether the name is written correctly, and whether the console can ask the name server."
 		case model.WhyRefused:
-			c.Text = "Look whether the ssh server runs, and at which port it listens."
+			c.How = "Look whether the server runs, and at which port it listens."
 		default:
-			c.Text = "Look whether the machine runs, and whether a firewall lets the console through."
+			c.How = "Look whether the machine runs, and whether a firewall lets the console through."
 		}
 	case model.TraceVerdict:
-		c.Text = "The answer of this detection is not known here. A support bundle has what its author needs."
+		c.Text, c.How = "The answer of this detection is not known here.", "A support bundle has what its author needs."
 	case model.TraceRows:
 		c.Text = "The content has no list of flaws for this release. What the packages have is not known."
 	case model.TraceRequest:
 		if e.Why == model.WhyCertificate {
-			c.Text = "The certificate of the server is not one that the console trusts."
+			c.How = "The certificate of the server is not one that the console trusts."
 		}
 	}
-	if c.Text == "" && len(c.Commands) == 0 {
+	if c.Text == "" && c.How == "" {
 		return nil
 	}
 	return c

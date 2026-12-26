@@ -196,7 +196,7 @@ type TraceEvent struct {
 	// Rest is how long the scan waited so that the machine could rest.
 	Rest int64 `json:"rest,omitempty"`
 	// Missing are the names of the facts that are not known because of it, and
-	// Asked the detections that wanted it, at most five of AskedN.
+	// Asked the detections that wanted it, the first of AskedN.
 	Missing []string `json:"missing,omitempty"`
 	Asked   []string `json:"asked,omitempty"`
 	AskedN  int      `json:"asked_n,omitempty"`
@@ -268,6 +268,7 @@ const (
 	maxTraceText = 300
 	maxTraceName = 256
 	maxTraceList = 70 // a command has at most 64 words
+	maxAsked     = 20 // detections that wanted a fact
 )
 
 // Tracer takes the events of one run. Nil writes nothing and costs one
@@ -325,7 +326,7 @@ func (t *Tracer) Add(level TraceLevel, begin time.Time, e TraceEvent) {
 		if m := t.asked.Load(); m != nil && len(e.Asked) == 0 {
 			who := (*m)[e.Fact]
 			e.AskedN = len(who)
-			e.Asked = slices.Clone(who[:min(len(who), 5)])
+			e.Asked = slices.Clone(who[:min(len(who), maxAsked)])
 		}
 	}
 	if h := t.hide.Load(); h != nil {
@@ -410,6 +411,21 @@ func (e *TraceEvent) lists() []*[]string {
 // each calls f for every text. The lists are copied before.
 func (e *TraceEvent) each(f func(*string)) {
 	for _, s := range append(e.names(), &e.Msg) {
+		f(s)
+	}
+	for _, list := range e.lists() {
+		*list = slices.Clone(*list)
+		for i := range *list {
+			f(&(*list)[i])
+		}
+	}
+}
+
+// EachName calls f for every text of an event in which the name of a machine, a
+// person or a place can stand. Packages, versions and the words of the closed lists
+// are left alone: four numbers with dots are a version there, and not an address.
+func (e *TraceEvent) EachName(f func(*string)) {
+	for _, s := range []*string{&e.Msg, &e.Addr, &e.Key, &e.Server, &e.Path, &e.Fact} {
 		f(s)
 	}
 	for _, list := range e.lists() {

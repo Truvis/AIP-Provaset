@@ -33,17 +33,17 @@ const logStays = `r.machine_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM run_log
 
 func scanLog(row scanner) (core.RunLog, error) {
 	var r core.RunLog
-	var normal, everything, stays bool
+	var normal, everything bool
 	err := row.Scan(&r.ID, &r.Kind, orEmpty{&r.ScanID}, &r.Position, orEmpty{&r.Machine.ID}, &r.Machine.Name, &r.Name, &r.ObjectID, &r.Owner, &r.System,
 		&r.Level, &r.Result, &r.Cause, &r.What, &r.Problems, &r.Unclear, &r.Lines, &r.Dropped, fromJSON{&r.Stages}, &r.Engine, &r.ContentVersion, at{&r.StartedAt}, &r.TookMS,
-		&normal, &everything, &r.Facts, &stays)
+		&normal, &everything, &r.Facts, &r.Stays)
 	if err != nil {
 		return r, err
 	}
 	if r.Stages == nil {
 		r.Stages = []core.LogStage{}
 	}
-	if r.Detail = normal || everything; r.Detail && !stays {
+	if r.Detail = normal || everything; r.Detail && !r.Stays {
 		r.DetailUntil = r.StartedAt.Add(core.KeepLogDetail)
 		if !normal {
 			r.DetailUntil = r.StartedAt.Add(core.KeepLogExtra)

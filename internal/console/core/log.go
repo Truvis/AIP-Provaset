@@ -2,6 +2,8 @@ package core
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"net/url"
 	"slices"
@@ -202,6 +204,8 @@ type RunLog struct {
 	StepsUntil  time.Time `json:"steps_until,omitzero"`
 	// Facts is true while the facts behind the run are there.
 	Facts bool `json:"facts"`
+	// Stays is true for a log that no time ends. The store fills it in.
+	Stays bool `json:"-"`
 	// Running is true for a run that has not ended. Its log is in memory only.
 	Running bool `json:"running,omitempty"`
 }
@@ -227,9 +231,10 @@ type RunLogRecord struct {
 	FactsJSON []byte
 }
 
-// SameLine is what a line is about and why, without the machine: two machines on
-// which the same thing goes wrong have the same one. "" for a line that is no
-// problem.
+// SameLine stands for what a line is about and why, without the machine: two
+// machines on which the same thing goes wrong have the same one. It is a digest,
+// because it goes into the address of a page, and a fact can have a path in its name
+// that not every role may read. "" for a line that is no problem.
 func SameLine(e *model.TraceEvent) string {
 	if !e.Problem() {
 		return ""
@@ -238,7 +243,8 @@ func SameLine(e *model.TraceEvent) string {
 	if about == "" {
 		about = e.Detection
 	}
-	return e.Event + " " + about + " " + e.Why
+	sum := sha256.Sum256([]byte(e.Event + "\x00" + about + "\x00" + e.Why))
+	return hex.EncodeToString(sum[:8])
 }
 
 // LogFilter selects logs. A zero field selects everything.
@@ -426,9 +432,11 @@ type LogLine struct {
 
 // LogCure is what to do about a problem.
 type LogCure struct {
-	// Text says what suffers and how to repair it, Commands are what an admin of the
-	// machine runs. They are empty when nobody knows one.
-	Text     string    `json:"text"`
+	// Text says what suffers, How how to repair it, and Commands are what an admin of
+	// the machine runs. They are empty when nobody knows one, and for a role that sees
+	// no paths.
+	Text     string    `json:"text,omitempty"`
+	How      string    `json:"how,omitempty"`
 	Commands []Command `json:"commands"`
 	// Path is a page of the console that helps, "" for none.
 	Path string `json:"path,omitempty"`

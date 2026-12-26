@@ -195,6 +195,10 @@ type PullOptions struct {
 	MaxContentAge time.Duration
 	// Now is the clock. Nil means time.Now. Tests inject a fixed time.
 	Now func() time.Time
+	// Keep says which older versions stay in the state directory when a new one becomes
+	// active, for LoadVersion. Nil keeps none. The active set and the last good one
+	// always stay, and MaxOlder and MaxOlderBytes bound the others.
+	Keep func(version int64) bool
 	// HTTPClient is used for https sources. Nil means a client with
 	// timeouts. Whatever client is given, Pull replaces its redirect policy
 	// with one that refuses a redirect to another host.
