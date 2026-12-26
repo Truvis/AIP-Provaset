@@ -346,7 +346,8 @@ func (w World) hasOlder(r Release) bool {
 //     not go up from one to the next: libxslt was fixed in 1.1.32-8.el8_8.1 for RHEL
 //     8.8 and in 1.1.32-6.4.el8_10 for 8.10. A machine that was updated from the one
 //     to the other keeps 1.1.32-8.el8_8 without the fix, because its number is
-//     higher.
+//     higher. The same holds for a machine that stays on 8.8 when the rows for 8.8 do
+//     not name the flaw.
 //   - "Never affected" of Alpine means that the first version of the release had the
 //     fix. A build from before can be on a machine that was upgraded. The first
 //     version tells, and without it the upstream series. Alpine names a flaw for a
@@ -383,21 +384,32 @@ func (w World) olderSays(p Package, here Claim, o Origin, others []Claim) (Answe
 		}
 		return Answer{State: Undetermined, By: -1, Why: why + ", and the release that it is from says nothing about it"}, true
 	case model.EcosystemRPM:
-		if o.kept == "" || here.Bound == "" {
+		if here.Bound == "" || o.kept == "" && !laterMinor(p, here.Bound) {
 			return Answer{}, false
 		}
-		i := leftOver(p, here, others)
+		have := rpmTag(p.compared())
+		i, from := leftOver(p, here, others), have.major+"."+have.minor
 		switch {
 		case i >= 0 && others[i].State == Affected:
-			return Answer{State: Affected, By: i, Why: fmt.Sprintf("%s %s was built for %s. That its number is above %s, the fixed version of %s, says nothing", p.Name, p.compared(), Title(w.Distro, o.kept), here.Bound, Title(w.Distro, here.Release.Name))}, true
+			return Answer{State: Affected, By: i, Why: fmt.Sprintf("%s %s was built for %s. That its number is above %s, the fixed version of %s, says nothing", p.Name, p.compared(), Title(w.Distro, from), here.Bound, Title(w.Distro, here.Release.Name))}, true
 		case i >= 0 && others[i].State == Clean:
 			return Answer{State: Clean, By: -1}, true
-		case number(rpmTag(here.Bound).minor) > number(rpmTag(p.compared()).minor) && rpmStem(here.Bound) != rpmStem(p.compared()):
-			return Answer{State: Undetermined, By: -1, Why: fmt.Sprintf("%s %s was built for %s, and %s, the fixed version, for a later one. The numbers of two minor releases do not tell which one has a fix", p.Name, p.compared(), Title(w.Distro, o.kept), here.Bound)}, true
+		case number(rpmTag(here.Bound).minor) > number(have.minor) && rpmStem(here.Bound) != rpmStem(p.compared()):
+			return Answer{State: Undetermined, By: -1, Why: fmt.Sprintf("%s %s was built for %s, and %s, the fixed version, for a later one. The numbers of two minor releases do not tell which one has a fix", p.Name, p.compared(), Title(w.Distro, from), here.Bound)}, true
 		}
 		return Answer{State: Clean, By: -1}, w.updateOf(p, here, o)
 	}
 	return Answer{}, false
+}
+
+// laterMinor reports whether a fixed version is a build of the same software for a later
+// minor release of RHEL. On a host that stays on the older one its number says nothing:
+// gdk-pixbuf2 2.36.12-7.el8_4 has another fix than 2.36.12-6.el8_10. Newer software has
+// the fix from upstream.
+func laterMinor(p Package, bound string) bool {
+	have, fixed := rpmTag(p.compared()), rpmTag(bound)
+	plain := func(v string) string { return software(p.Ecosystem, strings.TrimPrefix(v, "0:")) }
+	return have.minor != "" && have.major == fixed.major && number(fixed.minor) > number(have.minor) && plain(p.compared()) == plain(bound)
 }
 
 // kept returns the claim of an older release that a deb is from and that says "not

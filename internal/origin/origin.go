@@ -403,7 +403,7 @@ func (w World) Holds(p Package, c Claim, o Origin) bool {
 	if c.Bound == "" {
 		return (o.Kind == Own || o.Kind == Open) && o.kept == "" && (p.Ecosystem != model.EcosystemAPK || !w.hasOlder(c.Release))
 	}
-	if p.Ecosystem == model.EcosystemRPM && o.kept != "" {
+	if p.Ecosystem == model.EcosystemRPM && (o.kept != "" || laterMinor(p, c.Bound)) {
 		return false // olderSays has the answer
 	}
 	return w.updateOf(p, c, o)

@@ -226,6 +226,16 @@ func TestBuildsOfAnOlderMinorRelease(t *testing.T) {
 		c.distro, c.release = "rhel", "8.10"
 		c.check(t, d)
 	}
+	// The same on a host that stays on the older release, for flaws that its rows do not name.
+	for _, c := range []hostCase{
+		{name: "another build of the same software", pkgs: host("runc", "1.0.0-76.el8_8"), clean: "2099-0003", unknown: "2099-0002",
+			notes: map[string]string{"2099-0002": "runc 1.0.0-76.el8_8 was built for Red Hat Enterprise Linux 8.8, and 0:1.0.0-73.el8_10, the fixed version, for a later one"}},
+		{name: "newer software", pkgs: host("runc", "1.1.0-2.el8_8"), clean: "2099-0002 2099-0003"},
+		{name: "a flaw that its rows name", pkgs: host("libxslt", "1.1.32-8.el8_8.1"), clean: "2025-10911 2099-0001"},
+	} {
+		c.distro, c.release = "rhel", "8.8"
+		c.check(t, d)
+	}
 }
 
 // A flaw that only the rows of the minor release name that a kept build is from.

@@ -81,7 +81,7 @@ func (s *Service) step(ctx context.Context) {
 // duePlans queues the reports of plans whose time has come. A plan whose time
 // passed several times while the console was down runs once.
 func (s *Service) duePlans(ctx context.Context) error {
-	now := s.time().Round(0) // see engine.Schedules.look: a clock that was put back has to show
+	now := s.time().Round(0)                       // see engine.Schedules.look: a clock that was put back has to show
 	if s.looked.IsZero() || now.Before(s.looked) { // a start, or the clock was put back
 		if err := s.planAgain(ctx, now); err != nil {
 			return err
