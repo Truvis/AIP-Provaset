@@ -130,6 +130,7 @@ Measured on 25 December 2026 on 4 CPUs, base images present and builds cached.
 | `make e2e-detections`, 14 fixtures, all modes, 460 checks (470 since the finding about the release is judged) | 49 to 52 s |
 | The same on a machine with other work, load average 20 to 30, 3 jobs | 135 to 283 s |
 | `make e2e-coverage`, 11 fixtures, 655 checks, load average 20 to 30, 3 jobs | 135 s, and 727 s at a load of 40 |
+| All 21 fixtures of the first part (677 checks) and 11 of the second (677) in seven parts, load average 30 to 85, 2 jobs | 28 and 20 minutes |
 | `make demo` | 51 s |
 | `e2e.py --dry-run`, 14 fixtures, 134 checks | 24 s |
 | `selftest.py`, 7 fixtures, three harness runs | 43 s |

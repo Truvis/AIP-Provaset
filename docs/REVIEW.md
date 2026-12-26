@@ -339,6 +339,36 @@ All 16 were reproduced before the fix and none was refuted. All are fixed, one o
 - **Web servers with several probes.** With content that asks a server for several programs, one unanswered question keeps the address from being clean. The content of today has one such detection.
 - **`hidepid`.** Where `/proc` is hidden from the account, nobody sees that a removed server goes on, and the finding closes.
 - **Kernels of smaller flavours** (`linux-ibm`, `linux-gke`, `linux-nvidia`) get a sentence and no command when no package brings new ones. `dnf upgrade` of a kernel was not run.
-- **xz-utils 5.4.1-0.2 on a machine that calls itself Debian 13** is still listed for CVE-2024-3094, because no list of versions has it.
+- **xz-utils 5.4.1-0.2 on a machine that calls itself Debian 13** was still listed for CVE-2024-3094, because no list of versions had it. Version rows made since then name it for Debian 12, and that release never had the flaw. With older rows it stays listed.
 - **The first page of the detections after new content.** The first request makes the list of all entries, 74,503 with the version data of today: 2.5 seconds on a machine under heavy load, more when the content is still being read. In two runs in a browser on such a machine the page that asked first, once the detections and once the search, was stopped after its 10 seconds and answered 503. The next request had the list. This was so before the fixes and was not changed.
 - **Not looked at:** the findings that the reviewers called clean were not checked again.
+
+# Version 1 put together
+
+Three lines of work were joined on 26 December 2026: the console after its review, the versions that a release came out with, and the count of containers. A model agent joined them and checked the result. No person has reviewed it.
+
+**What the join itself brought to light:**
+
+| Finding | Now | Test |
+| --- | --- | --- |
+| The scan asks for processes in rounds until nothing is left to ask, and the count of containers was tied to a single last question | The containers are counted after the last round. That costs 6 commands more than before, 101 in place of 95 on a Debian with an SSH server in a container beside it | TestContainersAreARemark, the lab |
+| The lab had not run since the scan counts containers. In Red Hat's image of RHEL 8.6 is neither `ps` nor `find`, so nobody can say whether containers run there. The lab expected that nothing is open, and the reason named no command | The expectation says what is true, and the reason names both commands | TestNoCommandListsTheProcesses, fixture `rhel-minor` |
+| The API described the filter `versions` without `unread` and `undecided` | Both are there | TestOpenAPI |
+| The test of containers compared the second in which the facts were read, and failed when two scans fell into different ones | It does not look at the time | TestContainersAreARemark |
+
+**The version rows** were made with the pipeline of this version from the feeds of that day: 2,592,949 rows about 75,639 CVEs, in 40 files of releases and minor releases. With the titles and the list of exploited flaws that is 69 files, 9.9 MB packed and 52 MB unpacked. Making them took 374 seconds of processor time and 1.2 GB of memory with one job. A scan needs 1 second of processor time and at most 250 MB with them, and 0.15 seconds and 48 MB without. The time on the clock says little: the machine had a load of 30 to 80 on 4 processors.
+
+**Own builds and doubt.** All versions that Debian 12 and 13 (76,987) and Ubuntu 22.04 and 24.04 (96,642) have published were tried on a host of their release, and all packages of four releases of Alpine and of RHEL 8 to 10 on 19 days. `version_unknown` because of the origin is left where this file and `docs/LIMITS.md` 7.1 say so and nowhere else: `containerd-app` on Ubuntu 22.04, `tomcat9` and `valkey` on 24.04, and six backports of `tor` on Debian 12.
+
+**The lab:** all 21 fixtures of the first part and all 11 of the second, with every detection, in Docker, as file systems, over SSH and over HTTP: 1,354 checks. Two failed, both on `rhel-minor` as told above, and pass now.
+
+**The console** with these rows: the run in a real browser (302 checks on 121 pages, without a problem), and the run from the outside with real machines. In the browser two machines had containers beside them, and on one of these the package of the running SSH server was removed. The scan, the overview, the list and the pages of both said so.
+
+**Against the console before the join** (`a6a1e47`, with rows from its own pipeline): the official images of Debian 12 and 13, Ubuntu 22.04 and 24.04, Alpine and Rocky Linux 9 as file systems and as running containers, and those of the days on which these releases of Debian and Ubuntu came out.
+
+- No finding of an image of today changed.
+- `bsdutils` of util-linux 2.41-5, with which Debian 13 came out, was `version_unknown` for CVE-2024-28085 and is `not_affected`. The fix came with 2.39.3-11, and the rows name the version now.
+- A target that runs has `containers` in its report.
+- `cves_without_row` is lower by 5 on Ubuntu, because the rows that were compared had those of Ubuntu 20.04 too, and by 1 on Debian 13, because the feed is a day younger.
+
+**What is left:** the version that is judged here ran in containers only. The number of containers was compared with containers that share the processes of another one, and not with a real host of this version.
