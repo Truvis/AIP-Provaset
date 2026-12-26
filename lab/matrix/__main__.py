@@ -9,7 +9,7 @@
     python3 lab/matrix remove                take every container of the lab away
 
 README.md explains it. Exit status of "run": 0 no answer hides a flaw and every
-machine was tested, 1 an answer hides a flaw or a scan changed a machine,
+machine was tested, 1 an answer hides a flaw or a machine changed or was lost,
 2 the lab could not work, 3 some machines were not tested.
 """
 
@@ -113,7 +113,7 @@ def _run(args: argparse.Namespace) -> int:
         raise NotReached(f"{args.scanner} is not there. README.md says where to get the scanner")
     if not (args.content / "detections").is_dir():
         raise NotReached(f"{args.content} has no detections")
-    out = args.out or args.work / "last"
+    out = args.out or args.work / ("part" if args.only else "last")  # a part never replaces the results of a whole run
     with _alone(args.work), Archive(args.work / "archive", whole.data["hosts"], port=PORT) as archive:
         run = Run(_maker(args, whole, archive), args.scanner.resolve(), args.content.resolve(), scan_key(args.work), out, jobs=args.jobs, most=args.at_once,
                   budget=args.memory, keep_wrong=args.keep_wrong, keep_builds=args.keep_builds, views=args.views)
@@ -123,7 +123,7 @@ def _run(args: argparse.Namespace) -> int:
     states = [e for e in results["machines"].values()]
     print("\n".join(f"{total[word]:5}  {judge.WORDS[word]}" for word in page.ORDER))
     print(f"{sum(e['state'] != 'scanned' for e in states):5}  machines were not tested\nResults: {out / 'results.json'}\nPage:    {out / 'page.html'}")
-    if total[judge.DANGEROUS] or any(e.get("harm") for e in states):
+    if total[judge.DANGEROUS] or any(e.get("harm") or e["state"] == "lost" for e in states):
         return 1
     return 3 if any(e["state"] != "scanned" or any(v.get("error") for v in e["views"].values()) for e in states) else 0
 
@@ -181,7 +181,7 @@ def main(argv: list[str] | None = None) -> int:
     choice(run)
     run.add_argument("--scanner", type=Path, default=REPO / "bin/provaset", help="the program (default: bin/provaset)")
     run.add_argument("--content", type=Path, default=REPO / "content", help="a content directory (default: content/ of this tree, unsigned)")
-    run.add_argument("--out", type=Path, help="directory for the results (default: last/ in --work). The same one goes on with an interrupted run")
+    run.add_argument("--out", type=Path, help="directory for the results (default: last/ in --work, with --only part/). The same one goes on with an interrupted run")
     run.add_argument("--views", nargs="+", choices=["user", "root"], help="who asks: the scan account, the administrator, or both (default)")
     run.add_argument("--jobs", type=int, default=2, help="scans at the same time (default: 2)")
     run.add_argument("--keep-wrong", action="store_true", help="keep a machine, stopped, when an answer hides a flaw")

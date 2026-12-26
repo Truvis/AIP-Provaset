@@ -51,11 +51,11 @@ The second line tries four machines. The first time it also makes the system Deb
 | `remove`, `remove --systems` | Takes all containers away, and with the option the systems too |
 | `lock` | Writes the checksums of new rows |
 
-Exit status of `run`: 0 good, 1 an answer hides a flaw or a scan changed something on a machine, 2 the lab could not work, 3 some machines could not be tested.
+Exit status of `run`: 0 good, 1 an answer hides a flaw, or a machine changed or was lost during a scan, 2 the lab could not work, 3 some machines could not be tested.
 
 ## Read the result
 
-`lab/.out/matrix/last/page.html` is the page for a person, `results.json` next to it the same as data, with the proof of each state. `expectations.json` holds what is true, written before the first machine started.
+`lab/.out/matrix/last/page.html` is the page for a person (with `--only` it is `part/page.html`), `results.json` next to it the same as data, with the proof of each state. `expectations.json` holds what is true, written before the first machine started.
 
 | Word | Means |
 | --- | --- |

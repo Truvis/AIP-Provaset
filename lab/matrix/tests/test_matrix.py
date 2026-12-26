@@ -288,7 +288,7 @@ class ARun(unittest.TestCase):
 
     def go(self, *more: str) -> tuple[int, str, dict]:
         code, text = self.lab("run", "--only", "openssh-d12-old", "--scanner", str(HERE / "fake-scanner"), "--memory", "500", *more)
-        where = Path(more[more.index("--out") + 1]) if "--out" in more else self.tmp / "work/last"
+        where = Path(more[more.index("--out") + 1]) if "--out" in more else self.tmp / "work/part"
         return code, text, json.loads((where / "results.json").read_text())
 
     def incus(self) -> dict:
@@ -302,7 +302,7 @@ class ARun(unittest.TestCase):
         self.assertEqual(page.counts(results)["right"], 22)
         self.assertEqual(page.counts(results)["unknown"], 2)
         self.assertEqual(set(self.incus()["machines"]), {"base-debian-12"}, "only the system stays")
-        self.assertIn("No answer hides a flaw", (self.tmp / "work/last/page.html").read_text())
+        self.assertIn("No answer hides a flaw", (self.tmp / "work/part/page.html").read_text())
 
     def test_the_order_of_the_steps(self) -> None:
         self.go()
@@ -334,7 +334,7 @@ class ARun(unittest.TestCase):
         real = machines.Maker.machine
 
         def look(maker, machine, address):  # type: ignore[no-untyped-def]
-            path = self.tmp / "work" / ("other" if self.spoil else "last") / "expectations.json"
+            path = self.tmp / "work" / ("other" if self.spoil else "part") / "expectations.json"
             seen.append(path.is_file())
             if machine.setting_id == "broken" and self.spoil:
                 path.write_text(path.read_text().replace('"closed"', '"open"'))
@@ -345,8 +345,9 @@ class ARun(unittest.TestCase):
             self.go()
             self.assertEqual(seen, [True] * 4)
             self.spoil = True
-            with self.assertRaisesRegex(RuntimeError, "changed while the lab ran"):
-                self.go("--out", str(self.tmp / "work/other"))
+            code, text, _ = self.go("--out", str(self.tmp / "work/other"))
+            self.assertEqual(code, 2)
+            self.assertIn("changed while the lab ran", text)
 
     def test_an_answer_that_hides_a_flaw(self) -> None:
         self.say({"--broken provaset|--broken ssh://provaset": {"CVE-2024-6387": "affected_not_exposed", "CVE-2025-26465": "affected_not_exposed"}, "": {"CVE-2024-6387": "exposed", "CVE-2025-26465": "exposed"}})
@@ -357,7 +358,7 @@ class ARun(unittest.TestCase):
         self.assertNotIn("openssh-d12-old--default", self.incus()["machines"])
         views = results["machines"]["openssh-d12-old--broken"]["views"]
         self.assertEqual([a["verdict"] for a in views["user"]["answers"] if a["cve"] == "CVE-2024-6387"], ["dangerous"])
-        text = (self.tmp / "work/last/page.html").read_text()
+        text = (self.tmp / "work/part/page.html").read_text()
         self.assertIn("1 answers hide a flaw", text)
 
     def test_a_machine_that_is_not_in_its_state_is_not_judged(self) -> None:
@@ -368,7 +369,7 @@ class ARun(unittest.TestCase):
         self.assertEqual(entry["state"], "not reached")
         self.assertIn("the program's own test", entry["why"])
         self.assertNotIn("views", entry)
-        self.assertIn("Not tested", (self.tmp / "work/last/page.html").read_text())
+        self.assertIn("Not tested", (self.tmp / "work/part/page.html").read_text())
 
     def test_a_wrong_version_is_not_judged(self) -> None:
         self.set_state([[r"dpkg-query.* openssh", "1:9.2p1-2+deb12u9\n", 0], *OK_SYSTEM])
@@ -382,6 +383,19 @@ class ARun(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(results["machines"]["openssh-d12-old--on"]["harm"], ["changed while the scan ran: /etc/passwd"])
 
+    def test_a_machine_that_falls_over_is_a_result(self) -> None:
+        real = run.Run._pulse
+
+        def gone(self, machine):  # type: ignore[no-untyped-def]
+            if machine.setting_id == "on":
+                raise IncusError("Instance is not running")
+            return real(self, machine)
+
+        with mock.patch.object(run.Run, "_pulse", gone):
+            code, _, results = self.go()
+        self.assertEqual(code, 1)
+        self.assertEqual({k.split("--")[1]: e["state"] for k, e in results["machines"].items()}, {"default": "scanned", "on": "lost", "off": "scanned", "broken": "scanned"})
+
     def test_no_report_is_no_answer(self) -> None:
         self.say({"--on": "no report", "--off": {"error": "refused"}, "": {"CVE-2024-6387": "exposed", "CVE-2025-26465": "exposed"}})
         code, _, results = self.go()
@@ -394,7 +408,7 @@ class ARun(unittest.TestCase):
         first = len(Path(f"{self.answers}.log").read_text().splitlines())
         self.go()
         self.assertEqual(len(Path(f"{self.answers}.log").read_text().splitlines()), first, "nothing was scanned again")
-        path = self.tmp / "work/last/results.json"
+        path = self.tmp / "work/part/results.json"
         document = json.loads(path.read_text())
         document["machines"]["openssh-d12-old--on"]["expected_sha256"] = "0" * 64
         path.write_text(json.dumps(document))

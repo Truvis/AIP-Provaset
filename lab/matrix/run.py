@@ -95,7 +95,7 @@ class Run:
                 if not self.keep_builds:
                     self.incus.delete(f"build-{build.replace('.', '-')}")
         if digest(self._read("expectations.json").get("machines")) != head["expectations_sha256"]:
-            raise RuntimeError("expectations.json was changed while the lab ran. The results do not count")
+            raise NotReached("expectations.json was changed while the lab ran. The results do not count")
         self.results["ended_at"] = _now()
         self._store()
         return self.results
@@ -117,7 +117,7 @@ class Run:
                 log(f"  {machine.id}: ready after {time.monotonic() - started:.0f} s")
                 ready.append((machine, address, proof))
             with ThreadPoolExecutor(self.jobs) as pool:
-                for machine, entry in pool.map(lambda one: (one[0], self._ask(*one)), ready):
+                for machine, entry in pool.map(lambda one: (one[0], self._answer(*one)), ready):
                     self._put(machine, entry)
         finally:
             for machine in group:
@@ -129,6 +129,14 @@ class Run:
                 else:
                     self.incus.delete(name_of(machine))
             self._store()
+
+    def _answer(self, machine: table.Machine, address: str, proof: list[dict[str, Any]]) -> dict[str, Any]:
+        """A machine that falls over while it is asked is a result, and the others go on."""
+        try:
+            return self._ask(machine, address, proof)
+        except IncusError as exc:
+            log(f"  {machine.id}: was lost while it was scanned. {str(exc)[:200]}")
+            return {"state": "lost", "why": f"The machine did not answer any more while it was scanned. {str(exc)[:600]}", "proof": proof}
 
     def _ask(self, machine: table.Machine, address: str, proof: list[dict[str, Any]]) -> dict[str, Any]:
         """Scans one machine in every view and looks whether it is unharmed."""
