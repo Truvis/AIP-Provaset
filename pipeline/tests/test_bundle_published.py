@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import gzip
 import importlib.util
+import io
 import json
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -184,6 +186,65 @@ def test_a_gap_in_the_records_of_ubuntu(tool):
     pages = [{"entries": [entry("1.1.2-2~ubuntu24.04.1", "Updates"), entry("1.1.3-1~ubuntu24.04.1", "Proposed"), entry("1.1.4-1", "Updates", None)]},
              {"entries": [entry("1.0-2ubuntu1", "Release"), entry("1.0-2ubuntu1.2", "Security"), entry("1.1.2-2~ubuntu24.04.1", "Security")]}]
     assert tool.every_version(pages) == ["1.0-2ubuntu1", "1.0-2ubuntu1.2", "1.1.2-2~ubuntu24.04.1"]
+
+
+def test_an_update_that_lost_a_fix_is_not_taken(tool):
+    """gupnp 1.2.4-0ubuntu1 for Ubuntu 20.04 was made of 1.2.3-0ubuntu0.20.04.1 and came after the security update .2, whose fix it does not have."""
+    fixes = {"1.2.3-0ubuntu0.20.04.1": ["2020-12695"], "1.2.3-0ubuntu0.20.04.2": ["2021-33516"], "1.4.0-1": ["2099-0001"]}
+
+    def log(*entries):
+        return "\n".join(f"gupnp ({version}) focal; urgency=medium\n\n  * {text}\n\n -- A <a@example.org>  Fri, 23 Apr 2021 15:23:07 +0200\n" for version, text in entries)
+
+    real = log(("1.2.4-0ubuntu1", "New stable update"), ("1.2.3-0ubuntu0.20.04.1", "SECURITY UPDATE: CVE-2020-12695"), ("1.2.2-1", "New upstream"))
+    assert tool.lost("gupnp", "1.2.4-0ubuntu1", fixes, [real]) == ["1.2.3-0ubuntu0.20.04.2"]
+    # The next update merges it again. That says nothing about the one before.
+    later = log(("1.2.5-0ubuntu0.1", "Merge the fix for CVE-2021-33516"), ("1.2.4-0ubuntu1", "New stable update"), ("1.2.3-0ubuntu0.20.04.1", "CVE-2020-12695"))
+    assert tool.lost("gupnp", "1.2.4-0ubuntu1", fixes, [later]) == ["1.2.3-0ubuntu0.20.04.2"] and tool.lost("gupnp", "1.2.5-0ubuntu0.1", fixes, [later]) == []
+    # The entry of the fixed version is as good as the CVE, and a version that no changelog names shows nothing.
+    assert tool.lost("gupnp", "1.2.4-0ubuntu1", fixes, [log(("1.2.4-0ubuntu1", "x"), ("1.2.3-0ubuntu0.20.04.2", "y"), ("1.2.3-0ubuntu0.20.04.1", "z"))]) == []
+    assert tool.lost("gupnp", "1.2.2-1build1", {"1.2.0-1": ["2099-0002"]}, [real]) == ["1.2.0-1"] and tool.lost("gupnp", "1.2.2-1build1", {"1.2.0-1": ["2099-0002"]}, [real + log(("1.2.0-1", "x"))]) == []
+    # Another update of the same software is made of the one before, and the scanner knows about fixes for subscribers.
+    assert tool.lost("gupnp", "1.2.3-0ubuntu0.20.04.3", fixes, []) == [] and tool.lost("gupnp", "1.2.4-0ubuntu1", {"1.2.3-0ubuntu0.20.04.2+esm1": ["2099-0003"]}, []) == []
+    assert tool.lost("gupnp", "1.2.4-0ubuntu0", fixes, [real]) == tool.lost("gupnp", "1.2.4-0ubuntu0", fixes, []) == ["1.2.3-0ubuntu0.20.04.1", "1.2.3-0ubuntu0.20.04.2"]
+    assert tool.lost("barbican", "2:14.0.2-0ubuntu1", {"2:14.0.0-0ubuntu1.1": ["2022-3100"]}, []) == []  # somebody has read its source
+    assert "gupnp" not in published.load("ubuntu")["20.04"]
+
+
+def test_the_changelog_of_a_source_package(tool):
+    sources = gzip.compress(b"""Package: gupnp
+Version: 1.2.4-0ubuntu1
+Directory: pool/main/g/gupnp
+Files:
+ 7dbda1e8b9936064d565736872ee89c5 689355 gupnp_1.2.4.orig.tar.xz
+ ed117daf37464e11ca99c945c4b58fc1 11836 gupnp_1.2.4-0ubuntu1.debian.tar.xz
+ 2c19cdee7371b11117068b6356039347 4384 gupnp_1.2.4-0ubuntu1.dsc
+Checksums-Sha1:
+ 425a1939b3cd3e020a7d91ed9728338dfcff61aa 689355 gupnp_1.2.4.orig.tar.xz
+
+Package: whoopsie
+Version: 0.2.69ubuntu0.3
+Directory: pool/main/w/whoopsie
+Files:
+ 7dbda1e8b9936064d565736872ee89c5 689355 whoopsie_0.2.69ubuntu0.3.tar.xz
+
+Package: old
+Directory: pool/main/o/old
+Files:
+ 7dbda1e8b9936064d565736872ee89c5 689355 old_1.0.orig.tar.gz
+""")
+    entries = tool.stanzas(sources)
+    assert [tool.packaging(entries[p][0]) for p in ("gupnp", "whoopsie", "old")] == ["pool/main/g/gupnp/gupnp_1.2.4-0ubuntu1.debian.tar.xz", "pool/main/w/whoopsie/whoopsie_0.2.69ubuntu0.3.tar.xz", None]
+    assert tool.sources(sources) == {"gupnp": {"1.2.4-0ubuntu1"}, "whoopsie": {"0.2.69ubuntu0.3"}, "old": set()}
+    text = "old (1.0-1) focal; urgency=low\n"
+    for name, member in (("a.debian.tar.xz", "debian/changelog"), ("a_1.tar.xz", "a-1/debian/changelog")):
+        raw = io.BytesIO()
+        with tarfile.open(fileobj=raw, mode="w:xz") as tar:
+            for path, content in (("x/tests/debian/changelog", "no"), (member, text)):
+                info = tarfile.TarInfo(path)
+                info.size = len(content)
+                tar.addfile(info, io.BytesIO(content.encode()))
+        assert tool.changelog(raw.getvalue(), name) == text
+    assert text.strip() in tool.changelog(gzip.compress(f"--- old-1.0.orig/debian/changelog\n+++ old-1.0/debian/changelog\n@@ -0,0 +1 @@\n+{text}".encode()), "old_1.0-1.diff.gz").splitlines()
 
 
 def test_the_table_is_written_one_package_a_line():

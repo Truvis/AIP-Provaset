@@ -7569,7 +7569,6 @@
 "gce-compute-image-packages":"20190801-0ubuntu4.2 20201222.00-0ubuntu2~20.04.0 20210629.00-0ubuntu1~20.04.0 20211028.00-0ubuntu1~20.04.0 20220211.00-0ubuntu1~20.04.0 20230403.00-0ubuntu1~20.04.0 20230808.00-0ubuntu1~20.04.0 20230808.00-0ubuntu1~20.04.1 20240307.00-0ubuntu1~20.04.0 20240607.00-0ubuntu1~20.04.0 20241010.00-0ubuntu1~20.04.0 20250328.00-0ubuntu2~20.04.0",
 "gnome-autoar":"0.2.3-2ubuntu0.4",
 "grub2":"2.04-1ubuntu26.11 2.04-1ubuntu26.12 2.04-1ubuntu26.13 2.04-1ubuntu26.15 2.04-1ubuntu26.16 2.04-1ubuntu26.17 2.04-1ubuntu26.9",
-"gupnp":"1.2.4-0ubuntu1",
 "ipmitool":"1.8.18-8ubuntu0.2",
 "jinja2":"2.10.1-2ubuntu0.6",
 "libonig":"6.9.4-1",

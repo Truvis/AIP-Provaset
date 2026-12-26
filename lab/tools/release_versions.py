@@ -25,7 +25,12 @@ Debian: the first version of every package with rows.
 
 Ubuntu: when the archive has a package with rows in a version that no record names,
 in the release as it came out or among its updates, Launchpad is asked for every
-version that the release has published.
+version that the release has published. An update for another reason can lose the
+fix that a security update brought before it: gupnp 1.2.4-0ubuntu1 for 20.04 has
+nothing of 1.2.3-0ubuntu0.20.04.2. The scanner would call it "not affected", because
+its number is higher. So a version is taken only when its changelog has every fix
+below it, by the version or by the CVE, or when somebody has looked and says so in
+CARRIES. The others are named.
 
 Reads deb.debian.org, tracker.debian.org, archive.ubuntu.com and api.launchpad.net,
 one request at a time, and keeps every answer in the cache. Debian takes half an
@@ -40,9 +45,11 @@ import argparse
 import datetime
 import gzip
 import html
+import io
 import json
 import re
 import sys
+import tarfile
 import time
 import urllib.error
 import urllib.request
@@ -54,11 +61,22 @@ sys.path.insert(0, str(ROOT / "pipeline"))
 from provaforge import versions  # noqa: E402
 from provaforge.bundles import published  # noqa: E402
 from provaforge.bundles.files import read_rows  # noqa: E402
+from provaforge.bundles.model import FIXED, SUBSCRIPTION, ReleaseRows  # noqa: E402
 
 # The day a release of Debian came out (https://www.debian.org/releases/), and the names of those of Ubuntu.
 DEBIAN = {"12": ("bookworm", "2023-06-10"), "13": ("trixie", "2025-08-09")}
 UBUNTU = {"20.04": "focal", "22.04": "jammy", "24.04": "noble", "26.04": "resolute", "26.10": "stonking"}
 COMPONENTS = ("main", "restricted", "universe", "multiverse")
+# Versions that have a fix which their changelog does not name, by package and fixed version, with what shows it.
+CARRIES = {
+    ("barbican", "2:14.0.0-0ubuntu1.1"): "14.0.2 no longer puts the query into what the policy decides on (_do_enforce_rbac), as the patch did",
+    ("ca-certificates", "20211016ubuntu0.20.04.1"): "the certificates of TrustCor, which the CVE is about, are out since 20230311",
+    ("ca-certificates", "20211016ubuntu0.22.04.1"): "the same",
+    ("gce-compute-image-packages", "20190801-0ubuntu4.1"): "Google fixed its three CVEs in 20200507",
+    ("libclamunrar", "0.103.11-0ubuntu0.22.04.1"): "ClamAV had both fixes before 1.3.1, in 1.0.0 and 1.2.0",
+    ("python-xmltodict", "0.13.0-1ubuntu1"): "fixed by its makers in 0.15.1",
+    ("rust-coreutils", "0.10.0-1ubuntu1"): "fixed by its makers in 0.10.0",
+}
 AGENT = "provaset-build/1.0"
 MAX_PAGES = 60
 
@@ -161,14 +179,64 @@ def debian(release: str, have: Published, web: Web) -> tuple[str, dict[str, str]
 # --- Ubuntu ---------------------------------------------------------------------------------
 
 
+def stanzas(raw: bytes) -> dict[str, list[str]]:
+    """Source package -> its entries in a Sources.gz of the archive."""
+    out: dict[str, list[str]] = {}
+    for stanza in gzip.decompress(raw).decode("utf-8", errors="replace").split("\n\n"):
+        if match := re.search(r"^Package: (\S+)$", stanza, re.M):
+            out.setdefault(match[1], []).append(stanza)
+    return out
+
+
 def sources(raw: bytes) -> dict[str, set[str]]:
     """Source package -> versions, from a Sources.gz of the archive."""
-    out: dict[str, set[str]] = {}
-    for stanza in gzip.decompress(raw).decode("utf-8", errors="replace").split("\n\n"):
-        fields = dict(re.findall(r"^(Package|Version): (\S+)$", stanza, re.M))
-        if len(fields) == 2:
-            out.setdefault(fields["Package"], set()).add(fields["Version"])
-    return out
+    return {package: {m[1] for stanza in entries if (m := re.search(r"^Version: (\S+)$", stanza, re.M))} for package, entries in stanzas(raw).items()}
+
+
+def packaging(stanza: str) -> str | None:
+    """The path of the file with the changelog, from an entry of a Sources.gz."""
+    where = re.search(r"^Directory: (\S+)$", stanza, re.M)
+    files = re.findall(r"^ [0-9a-f]{32} \d+ (\S+)$", stanza, re.M)
+    for end in (".debian.tar.xz", ".debian.tar.gz", ".diff.gz", ".tar.xz", ".tar.gz"):  # the last two are of a package without a tar file of the software
+        for name in files:
+            if where and name.endswith(end) and ".orig" not in name:
+                return f"{where[1]}/{name}"
+    return None
+
+
+def changelog(raw: bytes, name: str) -> str:
+    """debian/changelog from the file that packaging names."""
+    if name.endswith(".diff.gz"):
+        return "\n".join(line[1:] for line in gzip.decompress(raw).decode("utf-8", errors="replace").splitlines() if line.startswith("+"))
+    with tarfile.open(fileobj=io.BytesIO(raw)) as tar:
+        for member in tar:
+            if member.isfile() and (member.name == "debian/changelog" or member.name.count("/") == 2 and member.name.endswith("/debian/changelog")):
+                return tar.extractfile(member).read().decode("utf-8", errors="replace")
+    return ""
+
+
+def lost(package: str, version: str, fixes: dict[str, list[str]], logs: list[str]) -> list[str]:
+    """The fixed versions below a version of which nothing shows that it has them.
+
+    logs are changelogs of this version or of later ones. What stands below the entry of the version is in it. An update of
+    the same version of the software is made of the one before it. Only a new version of the software can come without. A fix
+    for subscribers (+esm1) is never in a build for everybody, which the scanner knows.
+    """
+    below = [
+        fixed for fixed in fixes
+        if versions.compare(versions.DEB, fixed, version) <= 0 and _software(fixed) != _software(version) and "esm" not in fixed
+    ]
+    made_of = re.sub(r"build[0-9.]+$", "", version)  # 12.1.0-1build1 is 12.1.0-1, built again
+    for text in logs:
+        if entry := re.search(rf"^\S+ \((?:{re.escape(version)}|{re.escape(made_of)})\) ", text, re.M):
+            text = text[entry.start():]
+            below = [fixed for fixed in below if f"({fixed})" not in text and not all(f"CVE-{cve}" in text for cve in fixes[fixed])]
+            break
+    return [fixed for fixed in below if (package, fixed) not in CARRIES]
+
+
+def _software(version: str) -> str:
+    return version.rpartition("-")[0] or version
 
 
 def with_a_gap(have: Published, archive: list[dict[str, set[str]]]) -> list[str]:
@@ -182,23 +250,42 @@ def every_version(pages: list[dict]) -> list[str]:
     return sorted(v for v in found if versions.usable(versions.DEB, v))
 
 
-def ubuntu(release: str, have: Published, web: Web) -> tuple[str, dict[str, str]]:
+def fixes(rows: ReleaseRows, package: str) -> dict[str, list[str]]:
+    """Fixed version -> CVEs, from the rows of a package."""
+    out: dict[str, list[str]] = {}
+    for cve, (status, version) in rows.packages.get((package, ""), {}).items():
+        if status in (FIXED, SUBSCRIPTION):
+            out.setdefault(version, []).append(cve)
+    return out
+
+
+def ubuntu(release: str, have: Published, web: Web, rows: ReleaseRows) -> tuple[str, dict[str, str]]:
     code = UBUNTU[release]
-    archive = [
-        sources(web.get(f"https://archive.ubuntu.com/ubuntu/dists/{suite}/{part}/source/Sources.gz", f"Sources-{suite}-{part}.gz"))
+    lists = [
+        web.get(f"https://archive.ubuntu.com/ubuntu/dists/{suite}/{part}/source/Sources.gz", f"Sources-{suite}-{part}.gz")
         for suite in (code, f"{code}-updates", f"{code}-security") for part in COMPONENTS
     ]
+    entries = [stanzas(raw) for raw in lists]
     out: dict[str, str] = {}
-    for package in with_a_gap(have, archive):
+    refused: list[str] = []
+    for package in with_a_gap(have, [sources(raw) for raw in lists]):
         pages, url = [], "https://api.launchpad.net/1.0/ubuntu/+archive/primary?" + urlencode({
             "ws.op": "getPublishedSources", "source_name": package, "exact_match": "true",
             "distro_series": f"https://api.launchpad.net/1.0/ubuntu/{code}", "ws.size": 300})
         while url:
             pages.append(json.loads(web.get(url, f"launchpad-{code}-{package}-{len(pages)}.json")))
             url = pages[-1].get("next_collection_link")
-        if missing := [v for v in every_version(pages) if v not in have[package]]:
-            out[package] = " ".join(missing)
+        logs = []
+        for path in {p for part in entries for stanza in part.get(package, ()) if (p := packaging(stanza))}:
+            logs.append(changelog(web.get(f"https://archive.ubuntu.com/ubuntu/{path}", path.rsplit("/", 1)[1]), path))
+        missing = [v for v in every_version(pages) if v not in have[package]]
+        without = {v: gone for v in missing if (gone := lost(package, v, fixes(rows, package), logs))}
+        refused += [f"{package} {v} (nothing shows {', '.join(gone)} in it)" for v, gone in without.items()]
+        if taken := [v for v in missing if v not in without]:
+            out[package] = " ".join(taken)
     print(f"Ubuntu {release}: {len(out)} packages, {sum(len(v.split()) for v in out.values())} versions")
+    for line in refused:
+        print(f"  not taken: {line}")
     return datetime.datetime.now(datetime.timezone.utc).date().isoformat(), out
 
 
@@ -217,11 +304,12 @@ def main() -> int:
         entries = {e["path"]: e for e in json.loads((args.bundles / "manifest.json").read_text())["bundles"]}
         for name in args.release or [n for n in names if f"rows/{n}.jsonl.gz" in entries]:
             distro, release = name.split("-")
-            have = read_rows(args.bundles, entries[f"rows/{name}.jsonl.gz"]).published
+            rows = read_rows(args.bundles, entries[f"rows/{name}.jsonl.gz"])
+            have = rows.published
             if distro == "ubuntu":  # what an earlier table brought into the rows is no statement of a record
                 old = table.get(distro, {}).get(release, {}).get("versions", {})
                 have = {package: [v for v in listed if v not in old.get(package, "").split()] for package, listed in have.items()}
-            day, found = (debian if distro == "debian" else ubuntu)(release, have, Web(args.cache))
+            day, found = debian(release, have, Web(args.cache)) if distro == "debian" else ubuntu(release, have, Web(args.cache), rows)
             table.setdefault(distro, {})[release] = {"until": day, "versions": found}
             published.TABLE.write_text(published.dump(table), encoding="utf-8")
     except (OSError, ValueError, KeyError) as err:
