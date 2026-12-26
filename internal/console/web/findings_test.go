@@ -273,7 +273,7 @@ func TestSelection(t *testing.T) {
 	v.post("/findings/selection", url.Values{"do": {"accept"}, "finding": {x, other}}).has(t, 200, "One reason has to fit all of them", "CVE-2021-3156").hasNot(t, "Until")
 	v.post("/findings/selection", url.Values{"do": {"again"}, "finding": {x, other}}).has(t, 200, "Check 2 machines again", "It checks everything on them")
 	v.post("/findings/selection", url.Values{"do": {"work"}, "finding": {x}}).has(t, 200, "Report 1 finding as installed", "Nobody can close a finding by hand.")
-	v.post("/findings/selection", url.Values{"do": {"due"}, "finding": {x, other}}).has(t, 200, "Change 2 findings", "What is in itExposed2", "1 of them is used in attacks", "Not offered here")
+	v.post("/findings/selection", url.Values{"do": {"due"}, "finding": {x, other}}).has(t, 200, "Change 2 findings", "What is in itExposed2", "Attackers use the flaw of 1", "Not offered here")
 	v.post("/findings/selection", url.Values{"do": {"owner"}}).has(t, 200, "Nothing is selected.")
 	v.post("/exceptions", url.Values{"do": {"accept"}, "finding": {x, y}, "why": {""}, "until": {""}}).has(t, 400, "The exception was not made. 2 fields need a look: the reason and the end date.")
 	v.post("/exceptions", url.Values{"do": {"accept"}, "finding": {x, y}, "why": {"The port is closed from outside."}, "until": {"2027-03-01"}}).has(t, 200, "Findings")
@@ -651,5 +651,35 @@ func TestWhyAVersionIsUnknown(t *testing.T) {
 	}
 	if row := newSourceRow(core.AccessSource{Fact: "instances.sshd", Read: true, N: 2}, model.EcosystemDeb); row.Name != "Places that start a server, sshd" || row.Result.Text != "2 places" || row.From == "" {
 		t.Errorf("%+v", row)
+	}
+}
+
+// A group shows its first parts, and the rest comes with one click. The link says
+// how much it is, and a group that somebody has asked for has all of it.
+func TestTheFirstPartsOfAGroup(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.Large}, "j.hale")
+	a := v.get("/findings").has(t, 200, "10 more updates with 110 findings")
+	for i, g := range strings.Split(a.Body, `<details class="grp"`)[1:] {
+		if n := strings.Count(g, `<details class="upd"`); n > partsOfGroup+1 {
+			t.Errorf("group %d shows %d parts", i, n)
+		}
+	}
+	all := v.get("/findings?group=owner&then=fix&open=Workplace")
+	if g := strings.Split(all.Body, `<details class="grp"`); !slices.ContainsFunc(g, func(s string) bool { return strings.Count(s, `<details class="upd"`) > partsOfGroup+1 }) {
+		t.Error("a group that was asked for does not have more parts")
+	}
+}
+
+func TestTheNameOfASource(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://www.openssh.com/txt/release-9.8":                   "OpenSSH",
+		"https://www.cve.org/CVERecord?id=CVE-2024-6387":            "CVE record",
+		"https://security-tracker.debian.org/tracker/CVE-2024-6387": "Debian tracker",
+		"https://www.example.org/advisory":                          "example.org",
+		"https://openssh.com.example.net/looks-like-it":             "openssh.com.example.net",
+	} {
+		if got := siteOf(in); got != want {
+			t.Errorf("siteOf(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

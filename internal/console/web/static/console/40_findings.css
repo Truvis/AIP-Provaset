@@ -11,3 +11,11 @@
 
 /* The menu "Move to" opens to the right on a phone, also without a script that turns it around. */
 @media (max-width: 767px) { #work .acts { position: relative; } #work .menu { position: static; } #work .menu > .pop { left: 0; right: 0; width: auto; } }
+
+/* The sources of an answer about attacks are a sentence. It has the whole width and not a narrow column. */
+.quad > .whole { grid-column: 1 / -1; }
+
+/* The box for all findings of a group is there for a list with many. It does not call. */
+.in-f .check { color: var(--ink2); font-size: var(--t-xs); }
+/* "then by", its field and its button stay together when the line wraps. */
+.gbar > form.act { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 9px; }

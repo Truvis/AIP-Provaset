@@ -367,10 +367,10 @@ func (s *Server) wholeFilter(ctx context.Context, r *Request, form *Form, page *
 func known(p core.SelectionPreview) string {
 	var out []string
 	if p.KEV > 0 {
-		out = append(out, plural(p.KEV, "1 rests on a flaw that attackers are known to use", "%s rest on flaws that attackers are known to use"))
+		out = append(out, plural(p.KEV, "attackers use the flaw of 1", "attackers use the flaws of %s"))
 	}
 	if p.Overdue > 0 {
-		out = append(out, plural(p.Overdue, "1 is past its due date", "%s are past their due date"))
+		out = append(out, plural(p.Overdue, "1 is late", "%s are late"))
 	}
 	if n := p.Findings - p.Open; n > 0 {
 		out = append(out, plural(n, "1 is closed by now and stays as it is", "%s are closed by now and stay as they are"))
@@ -378,14 +378,14 @@ func known(p core.SelectionPreview) string {
 	if p.Accepted > 0 {
 		out = append(out, plural(p.Accepted, "1 is under an exception already", "%s are under an exception already"))
 	}
-	switch n := len(out); n {
-	case 0:
-		return "They are on " + count(p.Machines, "machine", "machines") + "."
-	case 1:
-		return out[0] + "."
-	default:
-		return strings.Join(out[:n-1], ", ") + ", and " + out[n-1] + "."
+	on := "They are on " + count(p.Machines, "machine", "machines") + "."
+	if p.Findings == 1 {
+		on = "It is on 1 machine."
 	}
+	if len(out) == 0 {
+		return on
+	}
+	return on + " " + sentence(strings.Join(out, ", ")) + "."
 }
 
 func countDetections(list []core.Finding) []DetectionLink {

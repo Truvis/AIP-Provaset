@@ -828,12 +828,26 @@ func (v *findingView) group(g core.Group, at int, many bool, machines map[string
 	if n := total - len(g.First); g.Open && len(g.Groups) == 0 && n > 0 {
 		out.Foot = append(out.Foot, Segment{Text: num(n) + " more", Href: v.plainList(g)})
 	}
-	for i, x := range g.Groups {
-		out.Subs = append(out.Subs, v.sub(x, i == 0 && at < 2))
+	// The first parts say what a group is about. The others come with one click, so
+	// that the next group is not far.
+	asked := slices.Contains(openGroupsOf(v.r.URL.Query()), g.Key)
+	subs := g.Groups
+	if !asked && len(subs)+g.MoreSubs > partsOfGroup+1 {
+		subs = subs[:min(len(subs), partsOfGroup)]
 	}
-	if g.MoreSubs > 0 {
-		out.Foot = append(out.Foot, Segment{Text: count(g.MoreSubs, "more part", "more parts"), Href: open})
-		if len(openGroupsOf(v.r.URL.Query())) == 1 {
+	rest := g.Findings
+	for i, x := range subs {
+		out.Subs = append(out.Subs, v.sub(x, i == 0 && at < 2))
+		rest -= x.Findings
+	}
+	if n := len(g.Groups) - len(subs) + g.MoreSubs; n > 0 {
+		words := cmp.Or(partWords[core.GroupBy(v.q.then)], [2]string{"more part", "more parts"})
+		more := Segment{Text: count(n, words[0], words[1]), Href: open}
+		if rest > 0 {
+			more.Text += " with " + count(rest, "finding", "findings")
+		}
+		out.Foot = append(out.Foot, more)
+		if asked && len(openGroupsOf(v.r.URL.Query())) == 1 {
 			out.Foot[len(out.Foot)-1].Href = v.plainList(g)
 		}
 	}
@@ -841,6 +855,16 @@ func (v *findingView) group(g core.Group, at int, many bool, machines map[string
 		out.Foot = append(out.Foot, page)
 	}
 	return out
+}
+
+// partsOfGroup is how many parts of a group a page shows until somebody asks for
+// all of them.
+const partsOfGroup = 4
+
+// partWords are the parts of the second level that a page does not show yet.
+var partWords = map[core.GroupBy][2]string{
+	core.ByFix: {"more update", "more updates"}, core.ByMachine: {"more machine", "more machines"}, core.ByOwner: {"more owner", "more owners"},
+	core.ByProduct: {"more product", "more products"}, core.ByDetection: {"more flaw", "more flaws"},
 }
 
 // fixHead is the heading of an update, or of what no update ends.
