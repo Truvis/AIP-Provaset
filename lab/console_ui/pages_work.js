@@ -43,7 +43,7 @@ const FIXES = [
     }
     await tab.goto(`${base}/findings/save-filter`);
   } },
-  { name: "filter-save-refused", status: 400, steps: async (tab, base) => { await tab.goto(`${base}/findings/save-filter?owner=Data`); await submit(tab, "main form.form button[type=submit]"); } },
+  { name: "filter-save-refused", status: 400, steps: async (tab, base) => { await tab.goto(`${base}/findings/save-filter?owner=Data`); await submit(tab, "main form[action='/filters'] button[type=submit]"); } },
 ];
 
 const EXCEPTIONS = [
