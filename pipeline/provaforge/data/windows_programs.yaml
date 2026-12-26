@@ -1,4 +1,4 @@
-# Programs on Windows whose versions the scanner reads from a recorded file (docs/PLATFORMS.md 5.6).
+# Programs on Windows whose versions the scanner reads from a recorded file (docs/research/platforms/windows-programs.md).
 #
 # "python -m provaforge.cvelist programs" makes rows from the CVE List with it. For each program:
 #   id       its name in the rows. internal/document/programs.go and the reader in scripts/windows have the same names
@@ -42,9 +42,25 @@
     2026-48112: {ranges: [["0", "26.01"]], repaired: [["26.01"]], source: "https://www.7-zip.org/history.txt"}
     2026-58052: {ranges: [["0", "26.03"]], repaired: [["26.03"]], source: "https://www.7-zip.org/history.txt"}
 
+- id: acrobat
+  name: Adobe Acrobat and Reader
+  # The sentences of Adobe are read by a rule of their own (cvelist/programs.py). The same for the four lines below
+
+- id: acrobat-2015
+  name: Adobe Acrobat and Reader 2015
+
+- id: acrobat-2017
+  name: Adobe Acrobat and Reader 2017
+
+- id: acrobat-2020
+  name: Adobe Acrobat and Reader 2020
+
+- id: acrobat-2024
+  name: Adobe Acrobat and Reader 2024
+
 - id: apex-one
   name: Trend Micro Apex One, server
-  products: ["trend micro apex one", "trendai apex one"]
+  products: ["trend micro apex one", "trendai apex one", "trend micro officescan, trend micro apex one", "trend micro officescan, trend micro apex one, trend micro worry-free business security (wfbs)"]
   flaws:
     # The record says "below 14039". Trend Micro: "14039 and below", repaired with SP1 CP B14081, or by a tool that leaves the build as it was
     2025-54948:

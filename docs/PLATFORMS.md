@@ -680,7 +680,7 @@ Not tried again with the new rows: Leap 16.0 with old servers and a kernel, scan
 | # | Stage | Size | Notes, proof |
 | --- | --- | --- | --- |
 | 15 | Windows products: SQL Server, Exchange, SharePoint, .NET, Office LTSC, browsers and 15 programs | 3 | W 5. The table of names is checked by a person. Microsoft 365 Apps stays unknown |
-| 16 | Windows settings, first eight: CVE-2013-3900, CVE-2023-24932, CVE-2017-8563, then WSUS, DNS, HTTP.sys, Spooler, SMBv1 | 2.5 | W 6. The first three stay open after the update until a setting is made, so a version check alone is wrong. Dossier and lab gate as in COVERAGE 4 |
+| 16 | Windows settings, first eight: CVE-2013-3900, CVE-2023-24932, CVE-2017-8563 (built in `internal/windows/settings.go`, not tried on a real machine), then WSUS, DNS, HTTP.sys, Spooler, SMBv1 | 2.5 | W 6. The first three stay open after the update until a setting is made, so a version check alone is wrong. Dossier and lab gate as in COVERAGE 4 |
 | 17 | Agent: joining, connection, Linux | 3 | 3.5. Copied disk, replayed document, wrong console, offline for a week |
 | 18 | Agent: Windows, laptops, controllers | 3 | Same document as the script of stage 8 |
 | 19 | Agent: signed updates | 2 | Rollback, freeze, one lost key, broken version |
@@ -791,7 +791,7 @@ The rows are there and the engine can judge them. What is missing is the part th
 | --- | --- | --- |
 | linux | An entry in `partReaders` (`internal/collect/parts.go`) with the `kind` and a function | It gets the facts with `os` and `pkg`, and `want(name)`: look only for names that rows speak about. A file of a package gets `package`, and the rows of the distribution decide. `open` is true only when a running process has the file open. `/home/demo/x` is a place and not a person: cut a home directory to `~`. Rows about programs come from `provaforge lists rows`, those about libraries (`maven`, `npm`, `pypi`, `composer`) are not made yet |
 | devices | An entry in `ways` (`internal/device/device.go`): how the target begins, `Check`, `Read` | `Facts.SetDevice` fills `os` and `device`. `approved` is true only when a person approved the certificate, the host key or the SNMP engine. Without it nothing is cleared, and the engine sees to that. `Read` fails when it has no version and gives no reason. Models without support go into `content/retired.json`, ended releases into `content/platforms.json`, both with `attacked` |
-| windows | `content/platforms.json` for ended releases, an entry in `partReaders` or answers of the recorder for programs (`internal/document`) | `parts` of a recorded file work like those of a Linux host: kind `windows-program`, `instance` for the branch of .NET Framework. A part can name its KB numbers through `winupdate.kb`. "Not affected" stays held back for each release until W5 has run (`windows.Proven`). A release that is listed there needs the date of its test |
+| windows | `content/platforms.json` for ended releases, `$PvsPrograms` in the recorder with a line in `internal/document/programs.go` for a program (built on 2026-12-26, `docs/research/platforms/windows-programs.md`) | `parts` of a recorded file work like those of a Linux host: kind `windows-program`, `instance` for the branch of .NET Framework. A part can name its KB numbers through `winupdate.kb`. "Not affected" stays held back for each release until W5 has run (`windows.Proven`). A release that is listed there needs the date of its test |
 
 What a reader found is judged by one path, `internal/scan/judged.go`, and none of the three has to write a verdict.
 

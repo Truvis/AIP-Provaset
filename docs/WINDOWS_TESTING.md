@@ -67,7 +67,7 @@ Your own work is about one hour. With the waiting it takes about half a day (our
 
 10. **Look and send** (10 minutes). In the folder `provaset` on your computer are six files. If one is missing, do the third line of step 9 again. Look through the four new ones as part 3 says, and send all six. Keep the machine and its three snapshots until we say that the files are good. A question that comes up later then costs minutes and no second round.
 
-**Something looks wrong?** Part 2. The script has never run on a real Windows, so a mistake in it is likely. That is a useful result too.
+**Something looks wrong?** Part 2. The script ran on one real Windows 11 only: a mistake in it is likely. That is a useful result too.
 
 ---
 
@@ -237,8 +237,43 @@ One "bad" is enough: then a stolen key could do more than read, this way is give
 
 **What nobody has tried**
 
-- Nothing here ran on Windows. The names of buttons can differ, and all times are estimates.
+- Only the script ran on one real Windows 11, without its part about programs. The names of buttons can differ, and all times are estimates.
 - That `runas` gives the same rights as signing in at the screen, and that `provaset` may write into `C:\ProvasetTest`, is expected.
 - Microsoft does not describe the values behind `update.started_build`, `update.lcu_version`, `update.rollups`, `update.packages_pending` and `update.reboot_in_progress`, and one real machine is all that we have seen. In a [published example](https://detection-wiki-dev.pages.dev/microsoft-windows-kernel-general/) from a Server 2022 the first one is the build of the installation medium, as it should be. They are witnesses for W5. `update.started_build` and `update.kernel_file` also decide which repairs are open on a build between two monthly ones (`docs/PLATFORMS.md` section 2.5). No "not affected" follows from any of them.
 - What an ordinary user is refused, and whether the one program holds (W3), are guesses.
 - Updates without a restart (hotpatch, test W7 in `docs/research/platforms/windows.md`) need an Azure account.
+
+## 8. W6: does it find the programs?
+
+**Why.** Provaset looks for about 70 programs that criminals often attack, for example 7-Zip, WinRAR and Office. It has never done that on a real Windows. Until this test has run, it never says that such a program is fine. About one hour, on the rented server or the virtual machine, **never on your own PC**. Do it after W5, and take a snapshot first.
+
+1. **Install these free programs**, all with "Next", in the older version that the table names. Old versions are the point: Provaset has to say that they are old. Get them only from the page in the table.
+
+   | Program | Version | From |
+   | --- | --- | --- |
+   | 7-Zip, 64-bit x64 | 24.08 | <https://www.7-zip.org/a/7z2408-x64.exe> |
+   | WinRAR, 64 bit, English | 6.11 | <https://www.win-rar.com>, "Download", "Previous versions". The trial is free |
+   | Notepad++, 64-bit | 8.8.3 | <https://notepad-plus-plus.org/downloads/v8.8.3/> |
+   | Firefox, 64-bit, English | 140.0 | <https://ftp.mozilla.org/pub/firefox/releases/140.0/win64/en-US/> |
+   | .NET runtime, x64 | 8.0.7 | <https://dotnet.microsoft.com/en-us/download/dotnet/8.0>, below "8.0.7" |
+
+2. **Record.** As administrator, then as the ordinary user, the same two lines as in step 5 of part 1 with `-Test W6`:
+
+   ```powershell
+   powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File C:\ProvasetTest\Record-Provaset.ps1 -Test W6 -Folder C:\ProvasetTest
+   runas /user:provaset "powershell.exe -NoExit -NoProfile -ExecutionPolicy RemoteSigned -File C:\ProvasetTest\Record-Provaset.ps1 -Test W6 -Folder C:\ProvasetTest"
+   ```
+
+3. **Compare.** Open the file of the administrator with Notepad and search for `programs.list_64`. Behind it must stand `7-zip`, `winrar`, `notepad-plus-plus` and `firefox`, each with its version. Search for `programs.dotnet`: `8.0.7` must stand there. Write down what is missing.
+4. **Look for what should not be there.** Open Settings, Apps. Any other program that you see in that list must **not** be in the file. If one is, do not send the file. Tell us its name.
+5. **Send both files**, as step 10 of part 1 says.
+6. **One update more** (10 minutes): install the newest 7-Zip over the old one and record once more as administrator. The version in the file must have changed.
+
+| What the files show | What follows |
+| --- | --- |
+| Name and version are right, and the version changes with the update | This program goes on the list of tried ones (`Programs` in `internal/windows/decide.go`), and Provaset may say "not affected" for it |
+| A program is missing | Its name in Windows is another one. We need that name: right-click it in Settings, Apps, and copy only its title |
+| The version is the old one after the update | Provaset must never call it repaired. It gets a note for good |
+| The ordinary user sees fewer programs than the administrator | The product says "unknown" for the difference |
+
+**The dear ones need somebody who has them.** For Exchange, SQL Server, SharePoint, Veeam, Office and the others: step 2 on a **test** machine that has the program, then compare the version in the file with the one that the program shows under "About". For SharePoint record twice: after the update, and after its configuration wizard has run. Never on a machine in use without the word of its owner. A Windows Server 2012 R2 works too, with the PowerShell 4 that it brings.

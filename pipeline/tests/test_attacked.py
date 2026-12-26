@@ -422,7 +422,7 @@ def test_windows_counts_and_what_has_no_way_in_does_not(world):
         {"package": "firefox", "name": "Firefox", "ranges": [{"introduced": "0", "fixed": "131.0", "ids": ["2099-0007"]}]}, ecosystem="program", scheme="early2", **MAKERS,
     )  # fmt: skip
     assert world.states() == {
-        "2099-0001": "found", "2099-0002": "unknown", "2099-0003": "open", "2099-0004": "no way in", "2099-0005": "no way in", "2099-0006": "no way in", "2099-0007": "open", "2099-0008": "found",
+        "2099-0001": "found", "2099-0002": "unknown", "2099-0003": "open", "2099-0004": "found", "2099-0005": "no way in", "2099-0006": "no way in", "2099-0007": "open", "2099-0008": "found",
         "2099-0009": "no way in",
     }  # fmt: skip
 
@@ -445,11 +445,11 @@ def test_what_has_no_support_is_a_line_and_not_found(world, monkeypatch):
         platforms=[{"distro": distro, "release": "1", "end_of_support": "2020-01-14", "url": "https://example.org/end", "attacked": [short]} for distro, short in (("windows-server", "2099-0001"), ("fortios", "2099-0002"))],
         retired=[
             {"id": "example-router-1", "kind": "model", "name": "Example Router 1", "matches": ["ER-1"], "url": "https://example.org/end", "attacked": ["2099-0003"]},
-            {"id": "flash-player", "kind": "program", "name": "Flash Player", "matches": ["flash-player"], "url": "https://example.org/end", "attacked": ["2099-0004"]},
+            {"id": "example-player", "kind": "program", "name": "Example Player", "matches": ["example-player"], "url": "https://example.org/end", "attacked": ["2099-0004"]},
         ],
     )  # fmt: skip
     assert world.states() == {"2099-0001": "line", "2099-0002": "no way in", "2099-0003": "no way in", "2099-0004": "no way in"}
-    monkeypatch.setattr(attacked, "READABLE", attacked.READABLE | {("model", "*"), ("program", "flash-player")})
+    monkeypatch.setattr(attacked, "READABLE", attacked.READABLE | {("model", "*"), ("program", "example-player")})
     result = world.count()
     assert [f.state for f in result.flaws.values()] == ["line", "no way in", "line", "line"] and result.totals()["found"][0] == 0
 

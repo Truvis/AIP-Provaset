@@ -82,7 +82,7 @@ func TestVersionsGetTheFormOfTheRows(t *testing.T) {
 		{"whatsup-gold", "2024.0.2", "whatsup-gold 24.0.2"}, {"whatsup-gold", "23.1.3", "whatsup-gold 23.1.3"},
 		{"smartermail", "9511", "smartermail 100.0.9511"}, {"smartermail", "100.0.9511", "smartermail 100.0.9511"}, {"smartermail", "17.0", "smartermail 17.0"},
 		{"backup-exec", "21.0.1200", "backup-exec ?"}, {"backup-exec", "21.0.1200.1930", "backup-exec 21.0.1200.1930"}, {"backup-exec", "22.0.1193", "backup-exec 22.0.1193"},
-		{"kaseya-vsa", "7.0.0.0", "kaseya-vsa ?"}, {"7-zip", "24.08.00.0", "7-zip 24.08.00.0"},
+		{"kaseya-vsa", "7.0.0.0", "kaseya-vsa ?"}, {"acrobat", "21.001.20150", "acrobat 21.001.20150"}, {"acrobat", "20.005.30516", "acrobat-2020 20.005.30516"}, {"acrobat-2017", "2017.011.30194", "acrobat-2017 17.011.30194"}, {"7-zip", "24.08.00.0", "7-zip 24.08.00.0"},
 	} {
 		d := altered(load(t, "server-2022-administrator"), "programs.list_64", answer(t, programList{Programs: []listedProgram{{Program: c.id, Version: c.list}}}))
 		if parts, _ := lines(d.Facts("x")); !slices.Contains(parts, c.want) {

@@ -34,8 +34,8 @@ type program struct {
 // programs has the ids of $PvsPrograms. A test compares the two.
 var programs = map[string]program{
 	"7-zip": {name: "7-zip"}, "backup-exec": {name: "backup-exec", form: backupExec}, "backup-exec-agent": {name: "backup-exec-agent", form: backupExec},
-	"acrobat": {name: "acrobat"}, "acrobat-9": {name: "acrobat-9"}, "acrobat-10": {name: "acrobat-10"}, "acrobat-11": {name: "acrobat-11"},
-	"acrobat-2015": {name: "acrobat-2015"}, "acrobat-2017": {name: "acrobat-2017"}, "acrobat-2020": {name: "acrobat-2020"}, "acrobat-2024": {name: "acrobat-2024"},
+	"acrobat": {name: "acrobat", form: years(2000)}, "acrobat-9": {name: "acrobat-9"}, "acrobat-10": {name: "acrobat-10"}, "acrobat-11": {name: "acrobat-11"},
+	"acrobat-2015": {name: "acrobat-2015", form: years(2000)}, "acrobat-2017": {name: "acrobat-2017", form: years(2000)}, "acrobat-2020": {name: "acrobat-2020", form: years(2000)}, "acrobat-2024": {name: "acrobat-2024", form: years(2000)},
 	"centrestack": {name: "centrestack"}, "cisco-anyconnect": {name: "cisco-anyconnect"}, "citrix-session-recording": {name: "citrix-session-recording"},
 	"citrix-storage-zones": {name: "citrix-storage-zones"}, "citrix-storefront": {name: "citrix-storefront"}, "citrix-workspace-app": {name: "citrix-workspace-app", alone: true},
 	"firefox": {name: "firefox", alone: true}, "firefox-esr": {name: "firefox-esr", alone: true}, "flash-player": {name: "flash-player"},
@@ -62,6 +62,18 @@ func years(minus int) func(string) (string, string) {
 		}
 		return v, ""
 	}
+}
+
+// acrobatLine: the last number of a version tells the lines of Acrobat apart. From 30000 on it is of a line that is named
+// after its year, and the versions of two lines are never compared: 20.005.30516 is repaired where 21.001.20150 is not.
+func acrobatLine(v string) string {
+	part := strings.Split(v, ".")
+	if n, err := strconv.Atoi(part[len(part)-1]); err == nil && len(part) == 3 && n >= 30000 && n < 40000 {
+		if line := "acrobat-20" + part[0]; programs[line].name != "" {
+			return line
+		}
+	}
+	return "acrobat"
 }
 
 // smarterMail: "build 9511" and 100.0.9511 are the same version.
@@ -338,6 +350,9 @@ func (r reader) entries(list []listedProgram, place string) {
 		case known.form != nil:
 			p.Version, p.Why = known.form(e.Version)
 		}
+		if p.Name == "acrobat" {
+			p.Name = acrobatLine(p.Version)
+		}
 		r.part(p)
 	}
 }
@@ -592,7 +607,13 @@ func (r reader) office() {
 			r.unseen(name, r.why("programs.office_c2r"))
 		}
 	}
+	// The list names Office 2016 with an installer, and the registry does not say where its programs are. That happens.
+	var none string
+	lost := r.has("office-2016") && r.get("programs.office_c2r", &none) == StateMissing
 	for _, app := range officePrograms {
+		if lost && r.get("programs.office_"+app, &none) == StateMissing {
+			r.unseen("office-2016-"+app, "Office 2016 is installed, and the machine does not say where this program lies or whether it is there")
+		}
 		r.file("programs.office_"+app, "office-2016-"+app, "Office with an installer, "+app, func(v string) (string, string) {
 			// Office that updates itself has numbers from 6000 on, and one from the installer stays below.
 			if part := strings.Split(v, "."); part[0] != "16" || len(part[2]) > 4 {

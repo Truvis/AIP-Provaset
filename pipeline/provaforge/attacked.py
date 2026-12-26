@@ -87,7 +87,28 @@ WAYS = (
     Way("apk", ("alpine",), "internal/rows/host_test.go TestVersionsDecide"),
     # From a file that the machine wrote about itself. No Windows Server was tried yet.
     Way("windows", ("windows-server", "windows-client"), "internal/scan/recorded_test.go TestRecordedWindowsMachines"),
-)
+    # Programs of a recorded Windows, by name. Only those stand here whose place is described by the maker or in a public
+    # installer manifest (docs/research/platforms/windows-programs.md). The recorder looks for more, and nobody knows yet
+    # whether it finds them: they come here when test W6 has seen them. No machine with any of them was tried yet.
+    Way("program", ("exchange-15.0", "exchange-15.1", "exchange-15.2"), "internal/document/programs_test.go TestProgramsOfARecordedMachine"),
+    Way("program", ("mssql-2014", "mssql-2016", "mssql-2017", "mssql-2019", "mssql-2022", "mssql-2025"), "internal/document/programs_test.go TestVersionsGetTheFormOfTheRows"),
+    Way("program", ("sharepoint-2016", "sharepoint-2019", "sharepoint-se"), "internal/document/programs_test.go TestSharePointAndItsWizard"),
+    Way("program", ("microsoft-365-apps", "office-2019", "office-ltsc-2021", "office-ltsc-2024"), "internal/document/programs_test.go TestOffice"),
+    Way("program", ("dotnet-framework", "dotnet-runtime"), "internal/document/programs_test.go TestDotnetAndVisualStudio"),
+    Way("program", ("defender-engine", "defender-platform", "app-installer", "apex-one", "telerik-ui"), "internal/document/programs_test.go TestProgramsOfARecordedMachine"),
+    Way("program", (
+        "7-zip", "acrobat", "acrobat-2017", "acrobat-2020", "citrix-storefront", "citrix-workspace-app", "firefox", "firefox-esr", "google-chrome", "microsoft-edge", "notepad-plus-plus", "plex-media-server", "teamviewer", "trueconf-client",
+        "veeam-backup-replication", "whatsup-gold", "winrar", "wps-office", "ws-ftp-server",
+    ), "internal/document/programs_test.go TestProgramsOfARecordedMachine"),
+    # Programs without support, of which no flaw is named. The retired ones have their id here.
+    Way("program", (
+        "acrobat-9", "acrobat-10", "acrobat-11", "flash-player", "internet-explorer-10", "office-xp", "office-2003", "office-2007", "office-2010", "office-2013", "office-2016",
+        "office-equation-editor", "silverlight",
+    ), "internal/document/programs_test.go TestProgramsOfARecordedMachine"),
+)  # fmt: skip
+# Flaws of Windows that no update repairs: the rows name them without a build, and a setting of the machine decides. The Go
+# test that shows it.
+BY_SETTING = {"2013-3900": "internal/windows/settings_test.go TestTheSettingDecidesAfterTheUpdate"}
 READABLE = {(way.ecosystem, distro) for way in WAYS for distro in way.distros}
 # Lines that their distribution develops on. Their rows stand in the content, and no host has them.
 DEVELOPING = {("debian", "sid"), ("alpine", "edge")}
@@ -187,6 +208,9 @@ def rows_file(raw: bytes, path: str, taken_back: Callable[[str, str, str], bool]
         for key, answer in _ANSWERS.items():
             for version, cve in _ids(line.get(key) or []):
                 if not taken_back(row, module, cve):
+                    if ecosystem == "windows" and key == "undetermined" and cve in BY_SETTING:
+                        yield cve, Statement(POSITIVE, package, where, readable, developing, own, "setting", version, path, module, ecosystem)
+                        continue
                     yield cve, Statement(answer, package, where, readable, developing, own, key, version, path, module, ecosystem)
         for item in line.get("ranges") or []:
             for cve in item["ids"]:

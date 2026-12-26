@@ -15,6 +15,10 @@ What a record says, and what it means here:
     "WinRAR before 6.23" the same as "below 6.23", when the sentence begins with the name of the program
     anything else        the program has the flaw, and nobody can say in which version
 
+Adobe writes one sentence for several lines of Acrobat and Reader: "21.001.20150 (and earlier), 2020.001.30020 (and
+earlier)". Its last number tells the lines apart (ADOBE), and its bulletins come with the repair, so the version behind
+the last affected one is good.
+
 What lies in front of the first affected version is always unknown: silence about an old version is no statement.
 Versions of other systems than Windows are left out. A record that only mentions a program is counted and named.
 """
@@ -57,6 +61,11 @@ _BELOW = re.compile(rf"{_ALL}(?:prior to|before|below|earlier than|<) ?v?({_NUMB
 _LINE = re.compile(rf"([0-9]{{1,4}}(?:\.[0-9]{{1,4}})?)\.x(?: prior to ({_NUMBER}))?", re.IGNORECASE)
 _BETWEEN = re.compile(rf">= ?({_NUMBER}), ?< ?({_NUMBER})")
 _LIST = re.compile(rf"(?:[A-Za-z]+ )?({_NUMBER}(?:, {_NUMBER})+)")
+
+
+# A version of Acrobat or Reader. From 30000 on the last number is of a line that is named after its year, and below it of
+# the line that goes on. "2021" and "21" are the same year.
+ADOBE = re.compile(r"(?<![0-9.])(?:20)?([12][0-9])\.([0-9]{3})\.([23][0-9]{4})(?![0-9])")
 
 
 @dataclass
@@ -154,8 +163,24 @@ class Reader:
                 self._products[name].append(program)
         self._spoken = [(p, re.compile(rf"(?:{'|'.join(map(re.escape, p.spoken))})(?: for Windows)?,? ", re.IGNORECASE)) for p in self.programs if p.spoken]
 
+    def _adobe(self, record: Record) -> None:
+        """The lines of Acrobat that the sentence of a record names. Of several versions of a line the highest one counts:
+        Windows and macOS can have other last numbers."""
+        last: dict[str, str] = {}
+        for year, middle, build in ADOBE.findall(record.words.split(" affected")[0].split(" have ")[0]):
+            line = f"acrobat-20{year}" if int(build) >= 30000 else "acrobat"
+            version = f"{year}.{middle}.{build}"
+            if line in self.said and (line not in last or compare(SCHEME, last[line], version) == -1):
+                last[line] = version
+        for line, version in last.items():
+            self.said[line][record.id] = Said({("0", behind(version))}, {(behind(version), "")})
+        if not last:
+            self.notes.add(NO_VERSION, f"CVE-{record.id}: acrobat")
+
     def take(self, record: Record) -> None:
         met = set()
+        if record.cna == "adobe" and "acrobat" in self.said and any(re.search(r"\b(?:acrobat|reader)\b(?!.*(?:mobile|android|edge|chrome))", text(e.get("product")).lower()) for e in record.affected):
+            self._adobe(record)
         for entry in record.affected:
             name = " ".join(text(entry.get("product")).lower().split())
             for program in self._products.get(name, ()):
@@ -200,7 +225,7 @@ class Reader:
         value = " ".join(value.split()).strip()
         if value.lower() in _BEGINNING:
             return "0"
-        if line := _LINE.fullmatch(value):
+        if (line := _LINE.fullmatch(value)) and not line.group(2):
             value = f"{line.group(1)}.0"
         match = _BEHIND_NAME.fullmatch(value) or _FORM.fullmatch(value)
         return _short(program, match.group(1)) if match and parse(program.scheme, match.group(1)) else None

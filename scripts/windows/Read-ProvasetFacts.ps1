@@ -813,7 +813,8 @@ function Read-PvsOfficeKinds {
 function Read-PvsSqlServer {
     # Each instance: the line of versions from its id (learn.microsoft.com, "file locations for default and named
     # instances"), and the version of sqlservr.exe. Its name can hold the name of a person and is not kept.
-    # Not checked: that SQLBinRoot names the folder of sqlservr.exe
+    # SQLBinRoot stands in a sample of Microsoft: learn.microsoft.com/archive/blogs/sqltips/getting-sql-server-registry-
+    # settings-via-sqlclr-table-valued-user-defined-function
     $list = New-Object System.Collections.ArrayList
     $worst = $null
     $n = 0
