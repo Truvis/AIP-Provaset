@@ -236,13 +236,14 @@ Designed after the documentation of 2026-12, checked against the SDK's own schem
 
 | Case | Decision | Tier |
 | --- | --- | --- |
-| A wrong safe answer in a class of the group rows | `refuse`: not even the rows can be used until they are repaired | none |
-| Any other wrong safe answer | `fall_back` | T2 |
+| "Not affected" or silence about an open machine, in any class and any view | `refuse`: that comes from the rows, so not even they can be used until they are repaired | none |
+| A wrong "not exposed" | `fall_back` | T2 |
 | A state that a container can hold is not proven, or a class that concerns the shape was not run | `fall_back` | T2 |
 | Every line passes, some states need a virtual machine, or the shape or the vendor's words do not allow "not exposed" | `accept_for_review` | T3 |
 | Every line passes, all states are proven, and the shape allows T1 | `accept_for_review` | T1 |
 
 - **A known limit** is a wrong safe answer in a case that `attacks.yaml` names under `limit_when` or a state with `limit: true`. It does not refuse the check. It is counted apart and goes on the list that a person accepts by name. Only this contract adds one. The list is short: an old process that an account without root cannot see, a library or a Java archive that was replaced under a running program, a program without a package.
+- **A state that cannot exist** is not waited for: the program refuses the text, or has no such thing (`miniserv.conf` has no include). The proof says which, and the gate counts it apart.
 - Wrong alarms never refuse. They are listed with their cause and stand in the summary of the check.
 - `reviewed_by` in a score is always empty, and the schema refuses anything else.
 
@@ -294,15 +295,42 @@ reopen.look(work, cve) -> list                          # what changed behind a 
 
 **Opened again.** `inputs.json` names every page with the claims that quote it, the rows, the rules and the shape. After a new `research` and `rows`, `reopen` says "must" when a quote is gone, or when a bound, the shape or the rules that fill a form have changed, and "look" when a page has another text and every quote still stands, or when the scanner is another one (`--provaset-bin`). A form of older rules needs no reader: `read` and `build` make it again from the stored answers. It fetches nothing itself.
 
-**Modules of the back half**
+**Modules of the back half**, all built
 
 ```python
-make_states(form, rows) -> dict              # states.json. Written and hashed before the next line runs
-make_detection(form, states, rows, claims) -> dict
-prove(detection, states, lab) -> dict        # proof.json
-attack(detection, form, states, lab) -> dict # attacks.json, one module for each group of classes
-decide(documents) -> dict                    # score.json
+states.make_states(form, rows) -> dict                # states.json. Written and hashed before an expression exists
+detection.make_detection(form, states, rows, claims) -> dict
+steps.strengthen(path, scanner, form, pool)           # embedded tests until every change of the form is noticed
+library.run_kit(lab, kit, path, versions) -> dict     # machines for every class, from a machine that the check calls safe
+prove_states.on_machines(lab, kits, states, ...) -> list   # every state that a recipe can build, for proof.json
+library.attack(path, form, rows, scanner, ...) -> dict     # attacks.json: versions, facts and the machines
+steps.mutations(path, scanner, form) -> dict          # one change at a time, in the form or in the text
+steps.elsewhere(path, scanner, documents) -> list     # machines of other flaws, on which the check has to be silent
+gate.decide(documents, ...) -> dict                   # score.json
+lessons.learn(score, attacks, proof) -> list          # cause, place and where to look first (lessons.yaml)
+orders.merge(...) -> dict                             # work orders with the number of flaws that each would open
 ```
+
+| File in `forge/back` | Holds |
+| --- | --- |
+| `attacks/rows.py`, `facts.py` | Classes that need no container: published and made-up versions on every release with a row, and facts written by code |
+| `attacks/place.py`, `text.py`, `moment.py` | Classes that change one thing on a machine: what starts the program, how the text is written, what is older than the disk |
+| `recipes.yaml`, `kits.py` | How the lab runs a program: 18 recipes for 7 programs on systemd, OpenRC, Upstart and none, each with the program's own test command |
+| `packages.py` | The states about packages. A fixed build is a real one wherever a fixture has it |
+| `container.py` | One container for each machine, no network, removed at once. It waits while the load of the machine is above 12 |
+
+**An attack starts from a machine that the check calls safe** and changes one thing, so that the flaw is open. The program's own test command has to say so, or the case counts as not reached and proves nothing.
+
+| Command, after `python -m provaforge.forge` | Does |
+| --- | --- |
+| `back CVE --work DIR --lists DIR --lab` | One flaw from its form to its score |
+| `attack [CVE ...] --lists DIR --lab --out FILE` | The library, mutations and other machines against released checks. Exit status 1: a wrong safe answer |
+| `bench run --lists DIR --lab --keep DIR --held-back FILE --out new.json --earlier old.json` | The benchmark: known set, held-back part, planted errors, one score, and what is worse than before |
+| `bench compare old.json new.json` | Only the comparison |
+| `bench hold-back --out FILE` | Draws flaws whose names nobody sees, into a file outside of the repository |
+| `bench replay --detections DIR --scanner BIN` | The proof of the library: the checks of batch 1 before their repair |
+
+`--lists` is the cache of `lab/tools/published_versions.py`. Without it the classes about published versions say that they did not run. The images come from `lab/e2e.py --dry-run --image-prefix provaset-forge-lab`.
 
 **Rules between them**
 
