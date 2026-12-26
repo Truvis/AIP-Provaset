@@ -1,0 +1,5 @@
+{{define "content"}}{{template "flash" .Flash}}{{with .Data}}
+<header class="ph"><div><nav class="crumb" aria-label="Position"><a href="/settings/attacks">Attack data</a>{{template "i-next"}}<span>Changes</span></nav><h1>{{.Head}}</h1><p class="sub">{{.Sub}}</p></div></header>
+<form class="fbar" action="/attacks/changes" method="get" aria-label="Changes of one flaw"><label class="sr" for="cve">CVE</label><input class="in mono" id="cve" name="cve" value="{{.CVE}}" placeholder="CVE-2023-4911" spellcheck="false" autocapitalize="none" autocomplete="off"><button class="btn s" type="submit">Show</button>{{if .CVE}}<a class="btn s" href="/attacks/changes">All flaws</a>{{end}}</form>
+<section class="p">{{if .Rows}}{{template "rows" .Rows}}{{template "pager" .Pager}}{{else}}<p class="q">Nothing has changed since this console compares the lists{{if .CVE}} for this flaw{{end}}.</p>{{end}}<div class="p-f">Whoever watches a flaw is told. A list that gets too old changes answers to “not known”, and that is no news and does not stand here.</div></section>
+{{end}}{{end}}

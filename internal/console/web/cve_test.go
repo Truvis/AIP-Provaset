@@ -23,7 +23,7 @@ func TestCVEPage(t *testing.T) {
 	v.get("/cve/CVE-2024-6387?all=1&q=no-such-machine").has(t, 200, "No machine has this answer.")
 	v.get("/cve/CVE-2024-6387?mark=perhaps").has(t, 400)
 	for from, to := range map[string]string{"answer=never": "answer=not_read&read=false", "answer=not_read": "answer=not_read&read=true", "answer=exposed": "state=exposed", "answer=has_not": "mark=has_not", "answer=repaired": "answer=repaired"} {
-		if a := v.get("/cve/CVE-2024-6387?filter=form&all=1&q=&owner=&" + from).has(t, 303); a.Header.Get("Location") != "/cve/CVE-2024-6387?"+sorted("all=1&"+to) {
+		if a := v.get("/cve/CVE-2024-6387?filter=form&all=1&q=&owner=&"+from).has(t, 303); a.Header.Get("Location") != "/cve/CVE-2024-6387?"+sorted("all=1&"+to) {
 			t.Errorf("%s leads to %s", from, a.Header.Get("Location"))
 		}
 	}

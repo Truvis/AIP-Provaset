@@ -49,12 +49,12 @@ func (s *Server) settingRoutes() []Route {
 
 		// The lists about attacks, their age, and the switch for the links to threat
 		// reports. What the lists changed here has a page of its own.
-		{Method: get, Pattern: "/settings/attacks", Access: viewer, Coming: true},
-		{Method: post, Pattern: "/settings/attacks", Access: admin, Coming: true},
-		{Method: get, Pattern: "/attacks/changes", Access: viewer, Coming: true}, // ?cve=
+		{Method: get, Pattern: "/settings/attacks", Access: viewer, Handler: s.attackData},
+		{Method: post, Pattern: "/settings/attacks", Access: admin, Handler: s.attackDataSet},
+		{Method: get, Pattern: "/attacks/changes", Access: viewer, Handler: s.attackChanges}, // ?cve=
 
-		{Method: get, Pattern: "/settings/log", Access: admin, Coming: true},
-		{Method: post, Pattern: "/settings/log", Access: admin, Coming: true},
+		{Method: get, Pattern: "/settings/log", Access: admin, Handler: s.consoleLog},
+		{Method: post, Pattern: "/settings/log", Access: admin, Handler: s.logLevelUsual},
 
 		{Method: get, Pattern: "/settings/about", Access: admin, Handler: s.about},
 
