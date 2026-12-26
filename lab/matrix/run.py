@@ -62,21 +62,22 @@ def groups(machines: list[table.Machine], budget: int, most: int) -> list[list[t
 
 class Run:
     def __init__(self, maker: Maker, scanner: Path, content: Path, key: Path, out: Path, *, jobs: int = 2, most: int = 10, budget: int | None = None, keep_wrong: bool = False,
-                 keep_builds: bool = False) -> None:
+                 keep_builds: bool = False, views: list[str] | None = None) -> None:
         self.maker, self.incus, self.scanner, self.key, self.out = maker, maker.incus, scanner, key, out
         self.content = judge.Content(content)
         self.jobs, self.most, self.keep_wrong, self.keep_builds = jobs, most, keep_wrong, keep_builds
         self.budget = budget if budget is not None else available_mb() - KEEP_FREE - jobs * SCANNER
+        self.views = {name: VIEWS[name] for name in views or VIEWS}
         self.results: dict[str, Any] = {}
 
     def go(self, machines: list[table.Machine]) -> dict[str, Any]:
         self.out.mkdir(parents=True, exist_ok=True)
         expected = expectations(machines)
         self._write("expectations.json", {"written_at": _now(), "sha256": digest(expected), "machines": expected})
-        head = {"scanner": self._version(), "content": self._content_name(), "expectations_sha256": digest(expected)}
+        head = {"scanner": self._version(), "content": self._content_name(), "views": sorted(self.views), "expectations_sha256": digest(expected)}
         earlier = self._read("results.json")
         # An answer counts again only for the same scanner, the same content and the same truth.
-        old = earlier.get("machines", {}) if all(earlier.get(k) == head[k] for k in ("scanner", "content")) else {}
+        old = earlier.get("machines", {}) if all(earlier.get(k) == head[k] for k in ("scanner", "content", "views")) else {}
         self.results = {"version": 1, "started_at": _now(), **head, "machines": {m.id: old[m.id] for m in machines if m.id in old and old[m.id].get("state") == "scanned"
                                                                                and old[m.id].get("expected_sha256") == digest(expected[m.id])}}
         todo = [m for m in machines if m.id not in self.results["machines"]]
@@ -136,7 +137,7 @@ class Run:
         known.write_text(host_keys(self.incus, own, address), encoding="utf-8")
         before = self._pulse(machine)
         self.incus.shell(own, f"touch {MARK}; sleep 1")
-        for view, account in VIEWS.items():
+        for view, account in self.views.items():
             started = time.monotonic()
             report, problem = self._scan(f"ssh://{account}@{address}", known, own, view)
             answers, extra, why = judge.compare(machine, report, self.content) if report is not None else ([], {}, problem)

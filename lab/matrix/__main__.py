@@ -101,7 +101,7 @@ def _run(args: argparse.Namespace) -> int:
     out = args.out or args.work / "last"
     with Archive(args.work / "archive", whole.data["hosts"], port=PORT) as archive:
         run = Run(_maker(args, whole, archive), args.scanner.resolve(), args.content.resolve(), scan_key(args.work), out, jobs=args.jobs, most=args.at_once,
-                  budget=args.memory, keep_wrong=args.keep_wrong, keep_builds=args.keep_builds)
+                  budget=args.memory, keep_wrong=args.keep_wrong, keep_builds=args.keep_builds, views=args.views)
         results = run.go(machines)
     _page_of(out)
     total = page.counts(results)
@@ -166,6 +166,7 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--scanner", type=Path, default=REPO / "bin/provaset", help="the program (default: bin/provaset)")
     run.add_argument("--content", type=Path, default=REPO / "content", help="a content directory (default: content/ of this tree, unsigned)")
     run.add_argument("--out", type=Path, help="directory for the results (default: last/ in --work). The same one goes on with an interrupted run")
+    run.add_argument("--views", nargs="+", choices=["user", "root"], help="who asks: the scan account, the administrator, or both (default)")
     run.add_argument("--jobs", type=int, default=2, help="scans at the same time (default: 2)")
     run.add_argument("--keep-wrong", action="store_true", help="keep a machine, stopped, when an answer hides a flaw")
     run.add_argument("--keep-builds", action="store_true", help="keep the installed services for the next run. Costs disk")

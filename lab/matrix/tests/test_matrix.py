@@ -288,7 +288,8 @@ class ARun(unittest.TestCase):
 
     def go(self, *more: str) -> tuple[int, str, dict]:
         code, text = self.lab("run", "--only", "openssh-d12-old", "--scanner", str(HERE / "fake-scanner"), "--memory", "500", *more)
-        return code, text, json.loads((self.tmp / "work/last/results.json").read_text())
+        where = Path(more[more.index("--out") + 1]) if "--out" in more else self.tmp / "work/last"
+        return code, text, json.loads((where / "results.json").read_text())
 
     def incus(self) -> dict:
         return json.loads(self.state.read_text())
@@ -405,6 +406,21 @@ class ARun(unittest.TestCase):
         seen = [json.loads(line) for line in Path(f"{self.answers}.log").read_text().splitlines()]
         self.assertEqual({e["known"] for e in seen if e["name"].endswith("default")}, {"10.77.1.11 ssh-ed25519 AAAAKEY\n"})
         self.assertEqual(len({e["target"] for e in seen}), 8)
+
+    def test_limits_are_set_where_the_machine_can(self) -> None:
+        for controllers, wanted in (([], None), (["cpu", "memory", "pids"], "160MiB")):
+            with mock.patch.object(machines, "_controllers", lambda c=controllers: c):
+                self.go("--keep-wrong", "--out", str(self.tmp / "work" / str(len(controllers))))  # its own directory, so everything runs
+            made = [w for w in self.incus()["log"] if w[0] == "copy" and w[4].endswith("--default")]
+            self.assertEqual(any(w.startswith("limits.memory=") for w in made[-1]), wanted is not None)
+
+    def test_a_row_that_cannot_be_installed_is_tried_once(self) -> None:
+        self.set_state([[r"apt-get -q -y --allow-downgrades", "E: no such version", 100], *OK_SYSTEM])
+        code, _, results = self.go()
+        self.assertEqual(code, 3)
+        self.assertEqual({e["state"] for e in results["machines"].values()}, {"not reached"})
+        self.assertEqual(sum(w[0] == "copy" and w[4] == "build-openssh-d12-old" for w in self.incus()["log"]), 1)
+        self.assertEqual(set(self.incus()["machines"]), {"base-debian-12"})
 
     def test_remove(self) -> None:
         self.go("--keep-builds")

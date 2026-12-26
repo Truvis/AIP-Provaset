@@ -28,8 +28,8 @@ from pathlib import Path
 from typing import Any
 
 import table
-from archive import Archive
-from incus import PATIENCE, Incus
+from archive import Archive, ArchiveError
+from incus import PATIENCE, Incus, IncusError
 
 REPO = Path(__file__).resolve().parents[2]
 ACCOUNT = REPO / "scripts/prepare-target.sh"
@@ -56,6 +56,11 @@ QUIET = ("apt-daily.timer apt-daily-upgrade.timer dnf-makecache.timer systemd-re
          "NetworkManager.service systemd-udevd.service systemd-timesyncd.service e2scrub_all.timer fstrim.timer")
 
 
+# A file that changes right after the start of a program cannot be told from one that it has read, because clocks and file
+# times are not exact. The scanner allows two seconds (docs/LIMITS.md, attempt S37). The lab stays clear of that.
+OLDER = 6
+
+
 class NotReached(Exception):
     """A machine is not in the state it should be in. Then nothing is judged."""
 
@@ -75,6 +80,8 @@ class Maker:
     def __init__(self, incus: Incus, archive: Archive, data: dict[str, Any], key: str) -> None:
         self.incus, self.archive, self.data, self.key = incus, archive, data, key
         self.recipes = table.recipes()
+        self.told = False
+        self.failed: dict[str, str] = {}  # rows that could not be installed. Their other machines do not try again
 
     # ---- systems -------------------------------------------------------------
 
@@ -187,6 +194,16 @@ tar --numeric-owner --exclude=./dev/* -C /build -cf /root/build.tar .
     # ---- one version of one service --------------------------------------------
 
     def build(self, build: table.Build) -> str:
+        if build.id in self.failed:
+            raise NotReached(self.failed[build.id])
+        try:
+            return self._build(build)
+        except (NotReached, IncusError, ArchiveError) as exc:
+            self.failed[build.id] = f"{build.service['title']} {build.version} could not be installed: {exc}"
+            self.incus.delete(f"build-{build.id.replace('.', '-')}")
+            raise NotReached(self.failed[build.id]) from exc
+
+    def _build(self, build: table.Build) -> str:
         own = f"build-{build.id.replace('.', '-')}"
         if self.incus.has_snapshot(own, "installed"):
             return own
@@ -202,9 +219,9 @@ tar --numeric-owner --exclude=./dev/* -C /build -cf /root/build.tar .
             wanted = " ".join(f"{p}-{build.version}" for p in build.packages)
             script += f"dnf -y -q --setopt=install_weak_deps=0 --allowerasing install {wanted} {more} >/tmp/lab-out 2>&1 || {{ tail -8 /tmp/lab-out; exit 1; }}\n"
         elif build.packages:
-            # Every package that exists in this version is taken in it, whatever else depends on it.
+            # Every package that exists in this version is taken in it, whatever else depends on it. "*" takes no version, "/./" does.
             other = f"Package: *\\nPin: release n={build.row['suite']}\\nPin-Priority: 100\\n\\n" if build.row.get("suite") else ""
-            script += (f"printf '{other}Package: *\\nPin: version {build.version}\\nPin-Priority: 1001\\n' > /etc/apt/preferences.d/lab\n"
+            script += (f"printf '{other}Package: /./\\nPin: version {build.version}\\nPin-Priority: 1001\\n' > /etc/apt/preferences.d/lab\n"
                        "export DEBIAN_FRONTEND=noninteractive\n"
                        f"apt-get -q -y --allow-downgrades -o Dpkg::Options::=--force-confold install {' '.join(build.packages)} {more} >/tmp/lab-out 2>&1 || {{ tail -8 /tmp/lab-out; exit 1; }}\n")
         elif more:
@@ -242,7 +259,7 @@ tar --numeric-owner --exclude=./dev/* -C /build -cf /root/build.tar .
         build, own, setting = machine.build, name_of(machine), machine.setting
         self.incus.delete(own)
         self.incus.copy(f"{self.build(build)}/installed", own, {
-            "user.provaset-matrix": "machine", "limits.memory": f"{max(machine.memory * 3, 160)}MiB", "limits.processes": "600",
+            "user.provaset-matrix": "machine", **self.limits(machine.memory),
             **({"security.nesting": "true"} if build.service.get("nested") else {})})
         self.incus.push(own, "/etc/lab-address", address + "\n")
         self._start(own)
@@ -251,10 +268,21 @@ tar --numeric-owner --exclude=./dev/* -C /build -cf /root/build.tar .
         self.incus.shell(own, f"rm -f /etc/ssh/ssh_host_*\nssh-keygen -A >/dev/null\nsystemctl restart {ssh}", check=True)
         if setting.get("first"):
             self._apply(own, build, build.service["settings"][setting["first"]])
+        if setting.get("restart") is False:
+            time.sleep(OLDER)
         self._apply(own, build, setting)
         proof = self._prove(own, machine)
         self.incus.snapshot(own, "proven")
         return proof
+
+    def limits(self, memory: int) -> dict[str, str]:
+        """One machine that goes wild must not take the others down. Needs control groups of version 2, which Ubuntu 24.04 has."""
+        if "memory" not in _controllers():
+            if not self.told:
+                log("this machine cannot limit the memory of a container (no control groups of version 2)")
+                self.told = True
+            return {}
+        return {"limits.memory": f"{max(memory * 3, 160)}MiB", "limits.processes": "600"}
 
     def _apply(self, own: str, build: table.Build, setting: dict[str, Any]) -> None:
         for path, text in (setting.get("write") or {}).items():
@@ -335,6 +363,13 @@ rm -rf /var/lib/apt/lists/* /var/cache/apt/*.bin /var/cache/apt/archives/*.deb /
 sync""")
         self.incus.stop(name)
         self.incus.snapshot(name, snapshot)
+
+
+def _controllers() -> list[str]:
+    try:
+        return Path("/sys/fs/cgroup/cgroup.controllers").read_text(encoding="utf-8").split()
+    except OSError:
+        return []
 
 
 def name_of(machine: table.Machine) -> str:
