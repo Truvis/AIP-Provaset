@@ -151,7 +151,7 @@ func TestKernelPackageOnRPM(t *testing.T) {
 	}
 	// Every kernel, with its source and who built it. The package list has one of them.
 	tr := liveFixture(t, "rocky9", map[string]fakeCmd{
-		strings.Join(rpmQueryArgv, " "):                {stdout: row("bash", "5.1.8", "9.el9")},
+		strings.Join(rpmQueryArgv, " "): {stdout: row("bash", "5.1.8", "9.el9")},
 		"rpm -qa --qf " + rpmVendorFormat + " kernel*": {stdout: el9 + by("CentOS", "kernel-core", "5.14.0", "763.el9") + by("(none)", "kernel-core", "6.1.0", "1") +
 			strings.Replace(row("kernel-rt-core", "5.14.0", "284.30.1.rt14.315.el9_2"), "\tkernel-5", "\tkernel-rt-5", 1)},
 	})

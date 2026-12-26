@@ -11,8 +11,8 @@ import (
 )
 
 // The programs with a known flaw that a release of a distribution does not have and an
-// older one had, such as python2.7 on Debian 12, and those of which the data of Ubuntu
-// names no flaw for a release. The file says how to read it, and
+// older one had, such as python2.7 on Debian 12, and the versions that a release came
+// out with where the version data does not tell them. The file says how to read it, and
 // lab/tools/gone_packages.py makes it.
 //
 //go:embed gone.txt
@@ -21,8 +21,8 @@ var goneText string
 // had is one release that has a program.
 type had struct {
 	release string
-	// first is the version that the release came out with, when its version data names
-	// no flaw of the program. "" when it does, or when nobody told.
+	// first is the version that the release came out with. "" when the version data has
+	// it, or when nobody told.
 	first string
 }
 
@@ -40,6 +40,16 @@ var programs = sync.OnceValue(func() map[string][]had {
 	}
 	return out
 })
+
+// firstOf returns the version of a program that a release came out with, "" when the
+// list does not say it.
+func firstOf(distro, name, release string) string {
+	list := programs()[distro+" "+name]
+	if i := slices.IndexFunc(list, func(h had) bool { return h.release == release }); i >= 0 {
+		return list[i].first
+	}
+	return ""
+}
 
 // lastWith returns what is known about a program and the release of a host. here is the
 // entry of that release when it has the program. Otherwise before is the last release
@@ -98,6 +108,13 @@ func (h *host) leftBehind(p *installed) {
 		case from != "" && origin.Later(version, from) && len(h.d.tablesFor(&model.OSFact{ID: id, VersionID: from})) == 0:
 			h.notChecked(p.name, what+"was built for "+origin.Title(id, from)+", for which there is no data, and was kept. Its flaws are not known")
 		case h.predates(b, own):
+			// One that an older release with version data came out with, or got later: that
+			// data names no flaw of it, and nothing is said about it there.
+			if slices.ContainsFunc(programs()[id+" "+p.name], func(r had) bool {
+				return r.first != "" && origin.Later(version, r.release) && !h.predates(b, r) && len(h.d.tablesFor(&model.OSFact{ID: id, VersionID: r.release})) > 0
+			}) {
+				continue
+			}
 			h.notChecked(p.name, what+"is older than "+own.first+", with which "+here+" came out, so it is from somewhere else, and there is no data about it. Its flaws are not known")
 		case last.release != "":
 			why := ", and there is no data for that one"

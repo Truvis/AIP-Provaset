@@ -27,7 +27,11 @@ type part struct {
 
 // history is what a line tells about the versions of its release.
 func history(t *table, line *packageLine) origin.Release {
-	return origin.Release{Name: t.File.Entry.Release, Versions: line.published, All: t.File.published == publishedAll, Bounds: line.bounds}
+	r := origin.Release{Name: t.File.Entry.Release, Versions: line.published, All: t.File.published == publishedAll, Bounds: line.bounds}
+	if t.File.Entry.Distro == "alpine" {
+		r.First = firstOf("alpine", line.name, r.Name)
+	}
+	return r
 }
 
 // bounds returns every fixed version that the line names.

@@ -274,10 +274,18 @@ func TestWhatAlpineLeavesBehind(t *testing.T) {
 		published(t, "alpine", "3.22", "latest", `{"package":"librelp","published":["1.15.0-r0"],"fixed":{"1.15.0-r0":["2026-132888"]}}`, `{"package":"php82","published":["8.2.35-r0"],"fixed":{"8.2.29-r0":["2099-0001"],"8.2.5-r0":["2099-0002"]}}`,
 			`{"package":"postgresql15","published":["15.20-r0"],"fixed":{"15.16-r0":["2099-0003"]}}`),
 		published(t, "alpine", "3.23", "latest", `{"package":"openssl","published":["3.5.4-r0"],"fixed":{"3.5.4-r0":["2099-0009"]}}`),
-		published(t, "alpine", "3.24", "latest", `{"package":"librelp","published":["1.15.0-r1"],"not_affected":["2026-132888"]}`))
+		published(t, "alpine", "3.24", "latest", `{"package":"dpkg","published":["1.23.7-r0"],"not_affected":["2026-2219"]}`,
+			`{"package":"librelp","published":["1.15.0-r1"],"not_affected":["2026-132888"]}`, `{"package":"perl","published":["5.42.4-r0"],"fixed":{"5.42.2-r0":["2026-4176"]}}`),
+		published(t, "alpine", "3.25", "latest", `{"package":"opennebula","published":["7.4.1-r0"],"not_affected":["2025-54955"]}`, `{"package":"perl","published":["5.44.0-r0"],"not_affected":["2026-4176"]}`))
 	for _, c := range []hostCase{
 		{name: "never affected in the new release, and the build is older than the fix of the last one", release: "3.24.1", pkgs: map[string]model.PkgFact{"librelp": pkg("1.11.0-r2", "librelp", "")}, affected: "2026-132888",
-			notes: map[string]string{"2026-132888": "is a build from before Alpine 3.24"}},
+			notes: map[string]string{"2026-132888": "librelp 1.11.0-r2 was built for Alpine 3.22 and was kept"}},
+		// Alpine names a flaw for a release only when an update fixes it there.
+		{name: "never affected in the new release, and no older one says anything", release: "3.25.0", pkgs: map[string]model.PkgFact{"opennebula": pkg("6.10.2-r0", "opennebula", "")}, unknown: "2025-54955",
+			notes: map[string]string{"2025-54955": "opennebula 6.10.2-r0 is a build from before Alpine 3.25. That this release never had the flaw holds for its own builds"}},
+		{name: "the same, and another release has the fix", release: "3.25.0", pkgs: map[string]model.PkgFact{"perl": pkg("5.40.2-r0", "perl", "")}, affected: "2026-4176", notes: map[string]string{"2026-4176": "has the fix in a later version"}},
+		{name: "the same version of the software as that of the older release", release: "3.24.1", pkgs: map[string]model.PkgFact{"dpkg": pkg("1.22.21-r0", "dpkg", "")}, unknown: "2026-2219"},
+		{name: "the first build of the release, which has got a later one since", release: "3.24.1", pkgs: map[string]model.PkgFact{"librelp": pkg("1.12.0-r0", "librelp", "")}, clean: "2026-132888"},
 		{name: "the build of the new release", release: "3.24.1", pkgs: map[string]model.PkgFact{"librelp": pkg("1.15.0-r1", "librelp", "")}, clean: "2026-132888"},
 		{name: "a program that the new release does not have", release: "3.23.0", pkgs: map[string]model.PkgFact{"php82": pkg("8.2.28-r1", "php82", "")}, affected: "2099-0001", clean: "2099-0002",
 			notes: map[string]string{"2099-0001": "is a version of Alpine 3.22"}},

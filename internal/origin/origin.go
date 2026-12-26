@@ -75,6 +75,9 @@ type Release struct {
 	// first one in it to the last. A version between them that is missing was
 	// never part of the release.
 	All bool
+	// First is the version that the release came out with. Empty when nobody told.
+	// It is asked for Alpine only, whose Versions have the newest one alone.
+	First string
 	// Bounds returns every fixed version that the rows of the release name for
 	// the package. They are versions that somebody has seen. May be nil.
 	Bounds func() []string
@@ -393,6 +396,9 @@ func compareBool(a, b bool) int {
 func (w World) Holds(p Package, c Claim, o Origin) bool {
 	if c.Before {
 		return true
+	}
+	if c.Bound == "" && p.Ecosystem == model.EcosystemAPK && c.Release.First != "" {
+		return (o.Kind == Own || o.Kind == Open) && !before(p, c.Release)
 	}
 	if c.Bound == "" {
 		return (o.Kind == Own || o.Kind == Open) && o.kept == "" && (p.Ecosystem != model.EcosystemAPK || !w.hasOlder(c.Release))

@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import importlib.util
+import io
 import json
 import lzma
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -185,21 +187,24 @@ def tool():
 
 
 def test_the_list_of_programs_that_went(tool):
-    old = {("debian", "10"): {"python2.7", "php7.3", "openssl"}, ("debian", "11"): {"python2.7", "php7.4", "openssl"}, ("ubuntu", "20.04"): {"php7.4", "radare2", "zabbix"}, ("ubuntu", "25.10"): {"zabbix"}}
+    old = {("alpine", "3.21"): {"botan"}, ("debian", "10"): {"python2.7", "php7.3", "openssl"}, ("debian", "11"): {"python2.7", "php7.4", "openssl"}, ("ubuntu", "20.04"): {"php7.4", "radare2", "zabbix"}, ("ubuntu", "25.10"): {"zabbix"}}
     living = {
+        ("alpine", "3.22"): {"curl": "8.14.0-r2", "erlang26": "", "harmless": "1-r0"},
+        ("alpine", "3.23"): {"curl": "8.17.0-r1", "harmless": "1-r0"},
         ("debian", "12"): dict.fromkeys(["openssl", "python3.11", "harmless"], "1-1"),
         ("debian", "13"): dict.fromkeys(["openssl", "python3.13"], "1-1"),
         ("ubuntu", "22.04"): {"php8.1": "8.1.2-1", "zabbix": "1:5.0.17-1", "driver": "340-1", "kept": "1-1", "new": "1-1"},
         ("ubuntu", "24.04"): {"php7.4": "7.4-1", "radare2": "5.5-1", "kept": "2-1", "new": "1-1"},
         ("ubuntu", "26.04"): {"php7.4": "7.4-1", "radare2": "5.5-1", "zabbix": "1:7.0-1", "kept": "3-1", "new": "1-1"},
     }
-    named = {("debian", "12"): {"openssl", "python3.11"}, ("debian", "13"): {"openssl", "python3.13"}, ("ubuntu", "22.04"): {"php8.1", "zabbix", "kept", "new"}, ("ubuntu", "24.04"): {"radare2", "new"}, ("ubuntu", "26.04"): {"driver", "new"}}
+    named = {("alpine", "3.22"): {"erlang26"}, ("alpine", "3.23"): {"curl"}, ("debian", "12"): {"openssl", "python3.11"}, ("debian", "13"): {"openssl", "python3.13"}, ("ubuntu", "22.04"): {"php8.1", "zabbix", "kept", "new"}, ("ubuntu", "24.04"): {"radare2", "new"}, ("ubuntu", "26.04"): {"driver", "new"}}
     text = tool.listing(old, living, named)
     # harmless never had a known flaw. php7.4, radare2 and zabbix came back, and the release between has an entry.
     # Nothing tells a kept build of kept from the one of the release but the version that it came out with.
     assert text == tool.HEAD + "".join(
         line + "\n"
         for line in (
+            "alpine * 3.22 3.23", "alpine botan 3.21", "alpine curl 3.22=8.14.0-r2 3.23=8.17.0-r1", "alpine erlang26 3.22",
             "debian * 12 13", "debian php7.3 10", "debian php7.4 11", "debian python2.7 11", "debian python3.11 12",
             "ubuntu * 22.04 24.04 26.04", "ubuntu driver 22.04=340-1", "ubuntu kept 22.04 24.04=2-1 26.04=3-1", "ubuntu php7.4 20.04 24.04=7.4-1 26.04=7.4-1", "ubuntu php8.1 22.04", "ubuntu radare2 20.04 24.04 26.04=5.5-1", "ubuntu zabbix 22.04 26.04=1:7.0-1",
         )
@@ -207,6 +212,14 @@ def test_the_list_of_programs_that_went(tool):
 
 
 def test_an_index_of_an_archive(tool):
+    build = "pkgname=curl\npkgver=8.23.0 # x\npkgrel=0\n"
+    aports = io.BytesIO()
+    with tarfile.open(fileobj=aports, mode="w:gz") as archive:
+        for name, text in {"main/curl": build, "testing/x": build, "main/y": "pkgver=$_v\npkgrel=1\n"}.items():
+            member = tarfile.TarInfo(f"aports-3.25.0/{name}/APKBUILD")
+            member.size = len(text)
+            archive.addfile(member, io.BytesIO(text.encode()))
+    assert tool.tree(aports.getvalue()) == {"curl": "8.23.0-r0"}
     index = "Package: a\nPackage-List:\n a deb x optional\nVersion: 1.10-1\n\nPackage: a\nVersion: 1.9-1\n\nPackage: b\nFormat: 1.0\nVersion: 2:1-1\n"
     assert tool.sources(lzma.compress(index.encode())) == {"a": "1.9-1", "b": "2:1-1"}
 
@@ -221,7 +234,9 @@ def test_the_list_in_the_scanner(tool):
         assert has.pop((distro, "*")) == sorted((r for r in config.BUNDLE_RELEASES[distro] if r[0].isdigit()), key=tool.order)
     assert (has["debian", "python2.7"], has["ubuntu", "php7.4"], has["alpine", "openssl1.1-compat"]) == (["11"], ["20.04"], ["3.18"])
     # One that a release does not have and the next one has again.
+    # What a release of Alpine came out with, which its data does not say.
+    assert "alpine opennebula 3.22=6.10.2-r0 3.23=6.10.2-r0 3.24=6.10.2-r0 3.25=7.4.1-r0\n" in text
     assert "24.04" not in has["ubuntu", "zabbix"] and {"22.04", "26.04"} < set(has["ubuntu", "zabbix"])
     # What every release has is not in it, unless the data of Ubuntu names no flaw there.
-    assert not {("ubuntu", "openssl"), ("debian", "openssl"), ("alpine", "busybox")} & set(has)
+    assert not {("ubuntu", "openssl"), ("debian", "openssl")} & set(has)
     assert set(config.BUNDLE_RELEASES["ubuntu"]) <= set(has["ubuntu", "postgresql-common"])

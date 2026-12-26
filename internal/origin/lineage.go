@@ -348,17 +348,22 @@ func (w World) hasOlder(r Release) bool {
 //     to the other keeps 1.1.32-8.el8_8 without the fix, because its number is
 //     higher.
 //   - "Never affected" of Alpine means that the first version of the release had the
-//     fix. A build from before can be on a machine that was upgraded, and Alpine
-//     names the last version of a release only, so the build itself does not show
-//     where it is from.
+//     fix. A build from before can be on a machine that was upgraded. The first
+//     version tells, and without it the upstream series. Alpine names a flaw for a
+//     release only when an update fixes it there, so the silence of the release that
+//     the build is from means nothing.
 func (w World) olderSays(p Package, here Claim, o Origin, others []Claim) (Answer, bool) {
 	if here.State != Clean || here.Before || o.Kind != Own && o.Kind != Open {
 		return Answer{}, false
 	}
 	switch p.Ecosystem {
 	case model.EcosystemAPK:
-		if here.Bound != "" || o.kept != "" || sameLine(p, here.Release) {
-			return Answer{State: Clean, By: -1}, here.Bound == "" && o.kept == ""
+		known := here.Release.First != ""
+		switch {
+		case here.Bound != "", o.kept != "" && leftOver(p, here, others) >= 0:
+			return Answer{}, false
+		case known && !before(p, here.Release), !known && o.kept == "" && sameLine(p, here.Release):
+			return Answer{State: Clean, By: -1}, true
 		}
 		newest := -1
 		for i, c := range others {
@@ -369,7 +374,14 @@ func (w World) olderSays(p Package, here Claim, o Origin, others []Claim) (Answe
 		if newest >= 0 {
 			return Answer{State: Affected, By: newest, Why: fmt.Sprintf("%s %s is a build from before %s, and an older release has the fix in a later version", p.Name, p.compared(), Title(w.Distro, here.Release.Name))}, true
 		}
-		return Answer{State: Clean, By: -1}, true
+		if !known && o.kept == "" {
+			return Answer{State: Clean, By: -1}, true // nothing shows that the build is from before
+		}
+		why := fmt.Sprintf("%s %s is a build from before %s. That this release never had the flaw holds for its own builds", p.Name, p.compared(), Title(w.Distro, here.Release.Name))
+		if i := slices.IndexFunc(others, func(c Claim) bool { return c.State == Affected && c.Bound != "" && !Developing(c.Release.Name) }); i >= 0 {
+			return Answer{State: Affected, By: i, Why: why + ", and another release has the fix in a later version"}, true
+		}
+		return Answer{State: Undetermined, By: -1, Why: why + ", and the release that it is from says nothing about it"}, true
 	case model.EcosystemRPM:
 		if o.kept == "" || here.Bound == "" {
 			return Answer{}, false
@@ -413,8 +425,8 @@ func (w World) keptFrom(p Package, here Release) string {
 
 // olderHas reports whether a build is from an older release: that one has it, and
 // the release itself, whose versions are known, has a later one. Debian shows it
-// by the version, with or without the mark of an update. Alpine names the last
-// version alone, so there the upstream series tells.
+// by the version, with or without the mark of an update. For Alpine the first and
+// the last version of a release tell, and without the first one the upstream series.
 func olderHas(p Package, here, other Release) bool {
 	if !Later(here.Name, other.Name) || len(here.Versions) == 0 {
 		return false
@@ -424,9 +436,18 @@ func olderHas(p Package, here, other Release) bool {
 		v := rebuilt.ReplaceAllString(p.Version, "")
 		return Had(other, v) && !Had(here, v)
 	case model.EcosystemAPK:
-		return sameLine(p, other) && !sameLine(p, here)
+		if here.First == "" {
+			return sameLine(p, other) && !sameLine(p, here)
+		}
+		return before(p, here) && (sameLine(p, other) || other.First != "" && !before(p, other) && atMost(model.SchemeAPK, p.Version, newest(model.SchemeAPK, other.Versions)))
 	}
 	return false
+}
+
+// before reports whether an apk is older than the version that a release came out
+// with.
+func before(p Package, r Release) bool {
+	return r.First != "" && less(model.SchemeAPK, p.Version, r.First)
 }
 
 // UpTo reports whether an apk can be a version that a release has had or that one

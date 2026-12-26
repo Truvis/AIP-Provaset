@@ -9,13 +9,19 @@ that had a known flaw in some release and that a later one with version data doe
 have, with the releases that have them. A program can be missing in one release and be
 back in the next: zabbix is in Ubuntu 22.04 and 26.04 and not in 24.04.
 
+A program that both have can be from the older one too. The version that a release came
+out with tells, so the list has it where the version data does not: for the programs of
+Ubuntu that this data does not name, and for all of Alpine, which names the newest
+version alone.
+
     lab/tools/gone_packages.py --bundles DIR --ubuntu FILE --cache DIR
 
 DIR of --bundles is the output of "provaforge bundle", and FILE the archive of
 Ubuntu's records that it downloaded (osv-all.tar.xz). The flaws of Debian 10 and 11
 come from osv.dev and those of Alpine from secdb.alpinelinux.org. What the releases
 with version data have is in the indexes of their archives: Ubuntu and Alpine name a
-program only for releases in which it had a flaw. Every download is kept in the
+program only for releases in which it had a flaw. What a release of Alpine came out
+with is in its package tree of that day, on GitHub. Every download is kept in the
 cache. Run it when the releases with version data change (docs/RUNBOOK.md 3.5), and
 add one that left to the lists below. A list that is too old is never wrong. It only
 says nothing about the programs that went since.
@@ -51,11 +57,11 @@ CODENAMES = {"12": "bookworm", "13": "trixie", "22.04": "jammy", "24.04": "noble
 AGENT = "provaset-build/1.0"
 MOST = 200 << 20
 
-HEAD = """# Source packages with a known flaw in some release that a later release with version data
-# does not have, or of which its data names no flaw. The releases with version data stand
-# behind a "*". Behind a package stand those of them that have it, and the last release
-# before each one that does not. "22.04=3.66" of Ubuntu: 22.04 came out with 3.66, and its
-# version data names no flaw of the package.
+HEAD = """# Source packages with a known flaw in some release, and which releases have them, where the
+# version data does not tell. The releases with version data stand behind a "*". Behind a
+# package stand those of them that have it, and the last release before each one that does
+# not. "22.04=3.66": 22.04 came out with 3.66. That stands with the programs of Alpine, and
+# with those of Ubuntu of which the version data of this release names no flaw.
 # Made by lab/tools/gone_packages.py.
 """
 
@@ -118,13 +124,28 @@ def sources(raw: bytes) -> dict[str, str]:
 
 
 def origins(raw: bytes) -> dict[str, str]:
-    """The packages of Alpine that the ones in an index were built from (APKINDEX.tar.gz), with their versions."""
+    """The packages of Alpine that the ones in an index were built from (APKINDEX.tar.gz). Their versions are not those of the first day."""
     with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as archive:
-        return entries(archive.extractfile("APKINDEX").read().decode(), "o", "V", versions.APK)
+        return dict.fromkeys(re.findall(r"^o:(\S+)$", archive.extractfile("APKINDEX").read().decode(), re.M), "")
+
+
+def tree(raw: bytes) -> dict[str, str]:
+    """The packages in the package tree of Alpine with their versions. One whose version is worked out in its file is left out."""
+    out: dict[str, str] = {}
+    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as archive:
+        for member in archive:
+            parts = member.name.split("/")
+            if len(parts) == 4 and parts[1] in ("main", "community") and parts[3] == "APKBUILD" and member.isfile():
+                text = archive.extractfile(member).read().decode("utf-8", "replace")
+                version = re.search(r"^pkgver=[\"']?([0-9][0-9a-z._]*)[\"']?\s*(?:#.*)?$", text, re.M)
+                revision = re.search(r"^pkgrel=([0-9]+)", text, re.M)
+                if version and revision:
+                    out[parts[2]] = f"{version[1]}-r{revision[1]}"
+    return out
 
 
 def alive(cache: Path, distro: str, release: str) -> dict[str, str]:
-    """What a release has, whether it had a flaw or not, for Ubuntu with the version that it came out with."""
+    """What a release has, whether it had a flaw or not, for Ubuntu and Alpine with the version that it came out with."""
     out: dict[str, str] = {}
 
     def add(found: dict[str, str]) -> None:
@@ -132,6 +153,7 @@ def alive(cache: Path, distro: str, release: str) -> dict[str, str]:
             out.setdefault(package, version)
 
     if distro == "alpine":
+        add(tree(get(cache, f"https://codeload.github.com/alpinelinux/aports/tar.gz/refs/tags/v{release}.0", f"aports-{release}.tar.gz")))
         for repo in ("main", "community"):
             add(origins(get(cache, f"https://dl-cdn.alpinelinux.org/alpine/v{release}/{repo}/x86_64/APKINDEX.tar.gz", f"index-{release}-{repo}.tar.gz")))
     elif distro == "debian":
@@ -163,9 +185,8 @@ def listing(old: dict[tuple[str, str], set[str]], living: dict[tuple[str, str], 
             silent = False
             for r in has:
                 version = living.get((distro, r), {}).get(name, "")
-                # Ubuntu names a program for a release only when it has a flaw there. The archives of the
-                # other two list the newest version in place of the first one.
-                if distro == "ubuntu" and version and name not in named[distro, r]:
+                # The data of Ubuntu has every version of the programs that it names, and that of Debian the first.
+                if version and (distro == "alpine" or distro == "ubuntu" and name not in named[distro, r]):
                     shown.append(f"{r}={version}")
                     silent = silent or r != has[0]
                 elif (distro, r) in living or r in before:
