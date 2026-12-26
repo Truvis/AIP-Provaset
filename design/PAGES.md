@@ -153,11 +153,11 @@ What the files do in another way than `src/paper.py`:
 
 | Sample | Address | Template of today | |
 | --- | --- | --- | --- |
-| `detections.html` | `/detections` | `detections.html` | Stays |
-| `detections-list.html`, `detections-none.html` | `/detections?q=` | `detections-list.html` | Stays, filter "attacks" |
+| `detections.html` | `/detections` | `detections.html` | Stays. The table by product stays below, the drawing has none |
+| `detections-list.html`, `detections-none.html` | `/detections?q=` | `detections-list.html` | Stays. Severity, the CISA list and the words of the catalogue are behind "More filters" |
 | `detection-cve-*.html`, `detection-version.html` | `/detections/{id}` | `detection.html` | **Splits**: the machines stand on the tab "Runs" |
-| `detection-cve-*-runs.html` | *`/detections/{id}/runs`* | part of `detection.html` | **New**: each machine with its answer, what was not read, the time |
-| `quality.html` | *`/detections/quality`* | none | **New** (`audiences.md` 1.7) |
+| `detection-cve-*-runs.html` | *`/detections/{id}/runs`* | `detection-runs.html` | **New**: each machine with an answer, those that nobody knows first, and what was not read. A machine without a finding is counted as "No finding", never as "Does not have it" |
+| `quality.html` | *`/detections/quality`* | `quality.html` | **New** (`audiences.md` 1.7): open answers, false alarms, who has read it |
 | `content.html`, `content-stale.html` | `/settings/content` | `content.html` | Grows: age of the lists about attacks |
 | `review*.html`, `review-item*.html` | `/review` | `review.html`, `review-item.html` | Stays. The decision and the open questions stay in view at the side |
 
@@ -165,26 +165,26 @@ What the files do in another way than `src/paper.py`:
 
 | Sample | Address | Template of today | |
 | --- | --- | --- | --- |
-| `settings.html` | *`/settings`* | none | **New**: all pages in five groups. Leave out what the role may not open. The same list stands at the left of each of them (`side_nav`) |
+| `settings.html` | *`/settings`* | `settings.html` | **New**: all pages in five groups. Leave out what the role may not open. The same list stands at the left of each of them (`side_nav`) |
 | `users.html`, `user*.html` | `/settings/users` | `users.html`, `user.html`, `user-new.html`, `user-password.html` | Grows: six roles, teams |
-| `teams.html`, `team.html` | `/settings/teams` | none | **New** |
+| `teams.html`, `team.html` | `/settings/teams` | `teams.html`, `team.html` | **New** |
 | `tokens*.html`, `token-made.html` | `/settings/tokens` | `tokens.html`, `token-made.html` | Stays |
 | `due-dates*.html` | `/settings/due-dates` | `due-dates.html` | Stays |
 | `notifications*.html`, `destination*.html` | `/settings/notifications` | `notifications.html`, `destination.html` | Grows: five kinds of messages about tasks, comments and questions |
 | `report-settings.html` | `/settings/reports` | `report-settings.html` | Grows: usual handling label |
 | `attack-data.html` | *`/settings/attacks`* | none | **New**: sources, their age, what they say about the open findings |
-| `own-reports.html`, `own-report-new.html`, `own-report-error.html`, `own-reports-import.html` | `/own-reports` | none | **New** |
-| `look-org.html` | `/settings/appearance` | none | **New** |
-| `appearance.html` | `/account/appearance` | part of `account.html` | **New** |
-| `walls.html`, `wall-made.html` | `/settings/walls` | none | **New** |
-| `wall.html`, `wall-ended.html` | `/wall` | none | **New**. No link in it, no name of a machine unless an admin allowed it. When the key is over it shows no old numbers |
+| `own-reports.html`, `own-report-new.html`, `own-report-error.html`, `own-reports-import.html` | `/own-reports` | `own-reports.html`, `own-report.html`, `own-reports-import.html` | **New**. A link has one row for each thing it is for, also a short text and three more labels: AMBER+STRICT, none, a word of your own |
+| `look-org.html` | `/settings/appearance` | `look-org.html` | **New**. The name of the organisation names its theme |
+| `appearance.html` | `/account/appearance` | `appearance.html` | **New** |
+| `walls.html`, `wall-made.html` | `/settings/walls` | `walls.html`, `wall-made.html` | **New**. A screen can be limited to a tag or an owner |
+| `wall.html`, `wall-ended.html` | `/wall` | `wall.html` | **New**. No link in it, no name of a machine unless an admin allowed it. When the key is over it shows no old numbers |
 | `audit.html`, `audit-none.html` | `/settings/audit` | `audit.html` | Stays |
-| `about.html` | *`/settings/about`* | none | **New**: versions, health, what is kept and how long, licences |
+| `about.html` | *`/settings/about`* | `about.html` | **New**: versions, health, what is kept and how long, licences |
 | `console-log.html` | *`/settings/log`* | none | **New** (`audiences.md` 3.4, the kind "Console") |
 | `account.html`, `account-changed.html`, `account-error.html`, `account-code-off.html`, `account-first.html` | `/account` | `account.html` | Grows: teams. The look has its own page |
 | `account-code*.html`, `account-recovery.html` | `/account/totp` | `account-code.html`, `account-recovery.html` | Stays |
 | `search*.html` | `/search` | `search.html` | Grows: owners, tags, tasks, tickets, own reports, pages of the settings. A flaw without a finding says who has it and who nobody knows about |
-| `setup*.html`, `login*.html` | `/setup`, `/login` | `setup.html`, `login.html`, `login-code.html` | Stays |
+| `setup*.html`, `login*.html` | `/setup`, `/login` | `setup.html`, `login.html`, `login-code.html` | Stays. The recovery code has an address of its own, `/login/code?with=recovery`. A wrong password says how long to wait |
 | `reauth*.html` | `/reauth` | `reauth.html` | Stays |
 | `error-*.html` | any | `error.html` | Stays |
 
@@ -210,6 +210,15 @@ What the drawings promise and the services do not give yet:
 12. The level of the log, for the next scans of a machine and for a new scan. It comes with the logs (section 5).
 13. Who else watches a machine ("Who is told"). A person sees whether they watch it themselves.
 14. The columns `importance` and `internet` of an import.
+15. The attack data (`/settings/attacks`) and the log of the console (`/settings/log`). Both pages wait for services of N10 and N11, and no list leads to them. The content page names the lists about attacks as soon as the content has them.
+16. About and health: the clock, the size of what is kept, the size and the schema of the database. The database, the content, the scans and the messages are there.
+17. Rows (roomy or compact) for the whole organisation. Each person has the choice.
+18. Reports and mail: the days of a report are in the configuration of the server. No brand and no page size as the usual look.
+19. Notifications: "nothing on a quiet day" as a choice.
+20. The account: since when the one-time code is on, and when a recovery code was used last.
+21. The quality of the detections: on how many machines each one failed. The number of the last scan is there for all of them together. Packages that no source has data for, and the support bundle for an author.
+22. The runs of a detection: the time for each machine, and what the last scan changed in its answers.
+23. The day on which a key that signs content was added.
 
 Leave a block out rather than showing it empty.
 
