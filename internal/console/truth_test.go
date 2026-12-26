@@ -258,3 +258,34 @@ func TestPackagesThatCannotBeRead(t *testing.T) {
 		back()
 	}
 }
+
+// TestNobodyHoldsASignInUp: the attack of the review of 26 December 2026, with
+// requests. Everybody is behind one address, as with an SSH tunnel.
+func TestNobodyHoldsASignInUp(t *testing.T) {
+	e := newEstate(t)
+	c := signedIn(t, e)
+	login := func(cookies map[string]string, name, password string) (*client, int) {
+		x := &client{t: t, r: e.r, cookies: cookies, tracker: c.tracker}
+		body := url.Values{"name": {name}, "pw": {password}}.Encode()
+		return x, x.send("POST", "/login", "application/x-www-form-urlencoded", strings.NewReader(body)).status
+	}
+	for i := range 21 {
+		if _, status := login(map[string]string{}, fmt.Sprint("ghost", i), "wrongwrongwrong"); status != 401 {
+			t.Fatalf("try %d: %d", i, status)
+		}
+	}
+	if _, status := login(map[string]string{}, "anna", firstPassword); status != 303 {
+		t.Errorf("the right password after 21 failures of others: %d", status)
+	}
+	// With the name of the admin too. His browser knows him.
+	for range 4 {
+		login(map[string]string{}, "anna", "wrongwrongwrong")
+	}
+	if _, status := login(map[string]string{}, "anna", firstPassword); status != 429 {
+		t.Errorf("a stranger with the name waits no more: %d", status)
+	}
+	mark := c.cookies["__Host-browser"]
+	if x, status := login(map[string]string{"__Host-browser": mark}, "anna", firstPassword); mark == "" || status != 303 || x.cookies["__Host-session"] == "" {
+		t.Errorf("the admin in his browser: %d, mark %q", status, mark)
+	}
+}
