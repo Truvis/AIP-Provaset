@@ -32,6 +32,13 @@ def kit(cve="CVE-2024-6387"):
     return known.kits(cve)[0]
 
 
+def _here(script, folder, **more):
+    """Runs a script of the lab on this machine, with its files in the folder of the test. It must not reach the packages of this machine."""
+    script = script.replace("/tmp/forge-", f"{folder}/forge-")
+    assert "/var/lib" not in script and "/lib/apk" not in script
+    return subprocess.run(["sh"], input=script, **({"capture_output": True, "text": True, "check": False} | more))
+
+
 ROWS = [row("12", "1:9.2p1-2+deb12u3", package="openssh"), row("13", "1:10.0p1-1", package="openssh")]
 
 
@@ -57,7 +64,7 @@ def test_the_entry_of_one_source_changes_and_no_other(tmp_path, monkeypatch):
     path = tmp_path / "status"
     path.write_text(STATUS)
     monkeypatch.setitem(packages.DATABASE, "dpkg", (str(path), *packages.DATABASE["dpkg"][1:]))
-    subprocess.run(["sh"], input=packages._entry(kit(), ("openssh-server",), "openssh", "1:9.2p1-2+deb12u3"), text=True, check=True)
+    _here(packages._entry(kit(), ("openssh-server",), "openssh", "1:9.2p1-2+deb12u3"), tmp_path, check=True)
     assert path.read_text().split() == STATUS.replace("Version: 1:9.2p1-2+deb12u2", "Version: 1:9.2p1-2+deb12u3").split()
 
 
@@ -134,13 +141,12 @@ def test_a_program_that_cannot_run_has_no_old_process():
     assert packages.machines(replace(running, runs=False), "fixed-package", ROWS, ["openssh-server"])
 
 
-def test_a_step_that_fails_comes_back_as_failed():
+def test_a_step_that_fails_comes_back_as_failed(tmp_path):
     """The status of "the program runs" was once that of an echo, and every machine counted as running."""
     from provaforge.forge.back import container
 
     def run(*steps):
-        done = subprocess.run(["sh"], input=container.one_script(list(steps)), capture_output=True, text=True, check=False)
-        return container.answers(done.stdout)
+        return container.answers(_here(container.one_script(list(steps)), tmp_path).stdout)
 
     made, shown, version, up = run("true", "printf 'key\\tvalue\\n'", "echo 1.2.3", "false")
     assert (made[1], shown[0].strip("\n"), version[0].strip(), up[1]) == (0, "key\tvalue", "1.2.3", 1)
