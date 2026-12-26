@@ -118,5 +118,24 @@ CVE-2025-62168 (Squid) went from the pages of the vendor to a tier: claims, form
 
 ## 6. The released checks
 
-`attack` ran the library against all 19 released checks without a lab: 31,964 cases, 0 wrong safe answers, 29 wrong alarms, and 4 of 431 mutations without a test that notices. The four are in CVE-2024-47176: three in a mitigation that changes no verdict, one in a second name of the setting. The machines were not tried against the released checks. They were tried against the checks that code wrote from the same forms.
+`attack --lab` ran the whole library against all 19 released checks of the present content: 32,802 cases, 1,079 of them machines that were built and proven, for the 12 checks whose program has a recipe.
 
+**No wrong "not exposed", no wrong "not affected", no secret in an answer, and silence on the machines of other flaws.** 50 wrong alarms, 38 known limits.
+
+| Check | Tier | Machines | Wrong alarms, by kind |
+| --- | --- | --- | --- |
+| CVE-2024-6387 | T1 | 148 | A safe value that is given on the command line |
+| CVE-2021-23017 | T1 | 72 | |
+| CVE-2024-47176 | T1 | 54 | |
+| CVE-2020-1472 | T3 | 151 | A service that is off |
+| CVE-2025-10230 | T3 | 91 | A service that is off |
+| CVE-2026-42945 | T3 | 127 | A service that is off |
+| CVE-2026-9256 | T3 | 128 | A service that is off |
+| CVE-2025-26465 | T3 | 41 | The second of two values |
+| CVE-2023-48795, CVE-2025-62168, CVE-2026-123158, CVE-2019-15107 | T2 | 267 | Every safe setting, because these checks know versions only |
+| The other seven | T1 to T3 | 0 | 29 from versions: a fix of an older branch on a release that knows one branch |
+
+- One limit is new in the contract: next to a fixed package a cups-browsed that somebody built himself is called "not affected", because the scanner does not list the instances of that program. The first run counted it as a wrong safe answer, and by the letter it is one. It stands in `docs/LIMITS.md` and as a work order.
+- Ten more "wrong" answers of that first run were mistakes of the library. In four cases the program was never started, so the machine was not open. Six asked about builds of Alpine that have the fix. Both are repaired, and the cases ran again.
+- 4 of 431 changes to the released checks are noticed by no test, all in CVE-2024-47176: three in a mitigation that changes no verdict, one in a second name of the setting.
+- `not run` is said per class in the result. For Webmin, for example, no machine has an init system, so nothing is known about units there.
