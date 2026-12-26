@@ -93,6 +93,8 @@ Each file holds one feed and names its terms, so a feed is taken out by taking i
 
 ## Links to threat reports
 
+`claims/` has our own claims about attacks, one file for each CVE, and `claims/publishers.yaml` the sites that may be read for them. `provaforge attacks` proves the words and compiles them into `intel/provaset.json`, which nobody edits. A statement about an attack and the name of an attacker go out only with the name of the person who has read the source. `docs/INTEL.md` section 6 has the steps.
+
 `intel/tti.json` links CVEs to the reports of TRUV.IS Threat Tracking Intel that prove their exploitation. `provaforge intel` writes it, and nobody edits it. `intel/tti-review.yaml` is the file for people: confirm or refuse a link there, with your name. `docs/RUNBOOK.md` section 3.6 has the steps and `docs/INTEL.md` the rule. The terms of the site ask to cite and link and not to reproduce, so nothing of a report is stored but its title, the words about its activity, dates and addresses.
 
 ## The platform table

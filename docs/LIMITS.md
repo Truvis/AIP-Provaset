@@ -49,6 +49,9 @@ Version rows are generated from structured feeds. The licence terms of some of t
 | Red Hat Security Data | RHEL family rows | Listed as clear to use with attribution in the study | Attribution is carried per row |
 | CVE List, CISA KEV | Discovery and the `kev` flag | Listed as clear to use in the study | |
 | TRUV.IS Threat Tracking Intel | Links from CVEs to reports | Belongs to the owner of this product, who decided about the links on 2026-12-25. Its public terms ask to cite and link and not to reproduce, and reserve text and data mining | Stored are the title, the words about the activity, dates and addresses. No text, no detection query. No model reads the reports |
+| CISA Vulnrichment | Assessments, and who says that exploit code is public | CC0-1.0 for the assessments. The CVE records around them follow the terms of the CVE Program | Shipped are the three values with their day, the day of publication and the name of the site with the tag `exploit`. No address of code |
+| MITRE ATT&CK 20.2 | Names of techniques, and which logs show them | Free to use, also commercially, with the notice of MITRE | The notice stands in the file and in `AttackSource.Notice`. **The page about attack data has to show it** |
+| Mapping of techniques to KEV entries (Center for Threat-Informed Defense) | Techniques for 419 flaws | Apache-2.0 with a notice | The same. The comments of the mapping are left out, because they name attackers |
 | Vendor advisory text | Evidence quotes | Mostly all rights reserved | Detections store short verbatim quotes and a link. Keep a quote to the sentence that states the condition. Get counsel's view on quoting before commercial release |
 
 Also excluded on purpose: no content, output or site text from Tenable, Qualys, Rapid7 or Greenbone is used anywhere, and no code is copied from Nmap, OpenVAS, Wazuh or Nuclei. Third-party code licences are listed in `docs/THIRD_PARTY.md`.
