@@ -79,8 +79,9 @@ func (f *Form) Seen() string { return f.seen }
 // Rebase puts the values that are stored now into the fields that the reader of the form
 // has left as they were. It reports false, with the problems in the form, when somebody
 // else has changed a field since the page was made that the reader changes too. Sending
-// the form again then is meant.
-func (f *Form) Rebase(stored url.Values, fields []Shared) bool {
+// the form again then is meant. words has what is stored in words, for a value that is no
+// text of a person: "In progress" for the state in_progress.
+func (f *Form) Rebase(stored url.Values, fields []Shared, words ...map[string]string) bool {
 	before, err := url.ParseQuery(f.Values.Get(seenField))
 	delete(f.Values, seenField)
 	f.Stored(stored, fields)
@@ -100,7 +101,11 @@ func (f *Form) Rebase(stored url.Values, fields []Shared) bool {
 			f.Values[x.Key] = stored[x.Key]
 		case digestOf(mine) != now:
 			good = false
-			is := core.Visible(cmp.Or(x.Now, strings.Join(stored[x.Key], ", ")), 100)
+			said := x.Now
+			for _, w := range words {
+				said = cmp.Or(said, w[x.Key])
+			}
+			is := core.Visible(cmp.Or(said, strings.Join(stored[x.Key], ", ")), 100)
 			if is != "" {
 				is = ", to \"" + is + "\""
 			} else {
@@ -116,3 +121,6 @@ func (f *Form) Rebase(stored url.Values, fields []Shared) bool {
 	f.Refused = f.Refused || !good
 	return good
 }
+
+// yesNo is what a box says about a field that asks "whether".
+func yesNo(yes bool) string { return map[bool]string{true: "yes", false: "no"}[yes] }

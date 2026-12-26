@@ -1116,7 +1116,7 @@ func (s *Server) findingMove(w http.ResponseWriter, r *Request, form *Form, f co
 	asked := NewForm(workValues(f))
 	asked.Values.Set("work", string(state))
 	asked.Values.Set(seenField, form.Values.Get(seenField))
-	if !asked.Rebase(workValues(f), workShared) {
+	if !asked.Rebase(workValues(f), workShared, map[string]string{"work": core.WorkLabel(cmp.Or(f.Work.State, core.WorkNone))}) {
 		page, err := s.findingData(r.Context(), r, f.ID, q)
 		if err != nil {
 			return err
@@ -1175,7 +1175,7 @@ func (s *Server) findingChange(w http.ResponseWriter, r *Request) error {
 		page.fields()
 		return s.renderFinding(w, r, status, page)
 	}
-	if !form.Rebase(workValues(f), workShared) {
+	if !form.Rebase(workValues(f), workShared, map[string]string{"work": core.WorkLabel(cmp.Or(f.Work.State, core.WorkNone))}) {
 		return again(http.StatusConflict, nil)
 	}
 	var problems core.Problems

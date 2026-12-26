@@ -394,6 +394,14 @@ var scheduleShared = []Shared{{Key: "name", Words: "the name"}, {Key: "what", Wo
 	{Key: "cadence", Words: "how often it runs"}, {Key: "hours", Words: "the hours between two runs"}, {Key: "day", ID: "days-err", Words: "the days", Box: true}, {Key: "week", Words: "the week"}, {Key: "wday", Words: "the weekday"},
 	{Key: "mday", Words: "the day of the month"}, {Key: "time", Words: "the time"}, {Key: "until", Words: "the latest start"}, {Key: "zone", Words: "the time zone"}, {Key: "strict", Words: "the strict mode", Box: true}, {Key: "on", Words: "whether it is on", Box: true}}
 
+// scheduleWords are the choices of a schedule in words.
+func scheduleWords(x core.Schedule) map[string]string {
+	v := scheduleValues(x).Values
+	return map[string]string{"what": map[string]string{"all": "all machines", "tag": "machines with a tag", "names": "chosen machines"}[v.Get("what")],
+		"cadence": map[string]string{"daily": "every day", "hours": "every few hours", "weekly": "on days of the week", "weekday": "on one weekday of the month", "monthly": "on a day of the month"}[v.Get("cadence")],
+		"strict":  yesNo(x.Strict), "on": yesNo(x.Enabled)}
+}
+
 // clockTime reads "06:30" and "6:30".
 func clockTime(s string) (core.TimeOfDay, bool) {
 	h, m, ok := strings.Cut(s, ":")
@@ -622,7 +630,7 @@ func (s *Server) scheduleUpdate(w http.ResponseWriter, r *Request) error {
 func (s *Server) scheduleSave(w http.ResponseWriter, r *Request, form *Form, old *core.Schedule) error {
 	ctx, p, schedules := r.Context(), r.Principal, s.opts.Services.Schedules
 	if form.Lead = "The schedule was not created."; old != nil {
-		if form.Lead = "The schedule was not changed."; !form.Rebase(scheduleValues(*old).Values, scheduleShared) {
+		if form.Lead = "The schedule was not changed."; !form.Rebase(scheduleValues(*old).Values, scheduleShared, scheduleWords(*old)) {
 			return s.scheduleForm(w, r, http.StatusConflict, form, old)
 		}
 	}

@@ -926,7 +926,7 @@ func (s *Server) machineUpdate(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	form.Lead = "The changes were not saved."
-	if !form.Rebase(machineValues(m), machineShared) {
+	if !form.Rebase(machineValues(m), machineShared, map[string]string{"importance": importanceLabel(m.Importance), "internet": internetLabel(m.Internet), "mkey": m.CredentialName, "enabled": yesNo(m.Enabled)}) {
 		return s.machineForm(w, r, http.StatusConflict, form)
 	}
 	name, owner, notes, tags, enabled := form.Get("mname"), form.Get("mowner"), strings.TrimSpace(form.Values.Get("mnote")), splitTags(form.Get("mtags")), form.Is("enabled", "yes")

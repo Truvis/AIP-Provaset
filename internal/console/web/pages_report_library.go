@@ -538,7 +538,7 @@ func (s *Server) brandSave(w http.ResponseWriter, r *Request, form *Form, logo [
 			return s.brandDrop(w, r, old)
 		}
 	}
-	if form.Lead = "The brand was not saved."; old.ID != "" && !form.Rebase(brandFormOf(old).Values, brandShared) {
+	if form.Lead = "The brand was not saved."; old.ID != "" && !form.Rebase(brandFormOf(old).Values, brandShared, map[string]string{"noname": yesNo(!old.HideProduct), "default": yesNo(old.Default)}) {
 		return s.brandForm(w, r, http.StatusConflict, form, old, "")
 	}
 	in := core.BrandInput{Brand: brandFrom(form, old)}

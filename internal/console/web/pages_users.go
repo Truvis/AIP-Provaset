@@ -442,7 +442,7 @@ func (s *Server) userChange(w http.ResponseWriter, r *Request) error {
 		if err != nil {
 			return err
 		}
-		if !form.Rebase(userFormOf(u).Values, userShared) {
+		if !form.Rebase(userFormOf(u).Values, userShared, map[string]string{"role": roleNames(u.Roles)}) {
 			return s.userForm(w, r, http.StatusConflict, form, u, nil)
 		}
 		name := form.Get("dn")

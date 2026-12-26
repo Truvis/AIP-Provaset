@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"html"
 	"maps"
 	"net/url"
@@ -249,4 +250,31 @@ func TestTwoPeopleOnOneTask(t *testing.T) {
 		t.Errorf("nobody works on it any more: %+v", task.Task)
 	}
 	v.get("/?view=work").hasNot(t, `name="take"`)
+}
+
+// The question shows what is stored in words. Nobody knows what "in_progress" or an id of
+// 26 letters is.
+func TestAQuestionSaysItInWords(t *testing.T) {
+	for _, c := range []struct {
+		who, page, to string
+		one, two      url.Values
+		asked         string
+	}{
+		{"j.hale", "/findings/" + findingID("CVE-2024-6387", demo.LongName), "", url.Values{"work": {"in_progress"}}, url.Values{"work": {"reported_fixed"}}, `the work since this page was opened, to "In progress"`},
+		{"j.hale", machineHref(machineOf("web-03")) + "/edit", machineHref(machineOf("web-03")), url.Values{"internet": {"yes"}, "enabled": nil}, url.Values{"internet": {"no"}, "importance": {"low"}}, `whether the internet reaches it since this page was opened, to "Reachable"`},
+		{"m.okafor", "/settings/users/" + demo.ID("user", "l.costa"), "", url.Values{"role": {"viewer", "operator"}}, url.Values{"role": {"viewer", "reviewer"}}, `the roles since this page was opened, to "Operator, viewer"`},
+	} {
+		v := visit(t, demo.Options{}, c.who)
+		opened := v.get(c.page).has(t, 200)
+		to := cmp.Or(c.to, c.page)
+		send := func(change url.Values) answer {
+			form := fieldsOn(opened, to)
+			for k, x := range change {
+				form[k] = x
+			}
+			return v.post(to, form)
+		}
+		send(c.one).has(t, 200)
+		v.checkPage(send(c.two).has(t, 409, "Somebody else has changed "+c.asked))
+	}
 }
