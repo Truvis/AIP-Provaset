@@ -103,6 +103,7 @@ On 131 machines of the reference for four of them, 78 open: no wrong "not affect
 ## 5. What is still open
 
 - **No condition has been proven on a machine.** The lab knows nginx and Samba among these programs. The images for Samba were not there, and other teams kept the machine above the load of 12 at which the lab may start for nearly all of the time. MongoDB, Apache, Postfix and kernel modules need recipes. Until then the engine gives version rows for them, and those are louder than the conditions (78 wrong alarms in place of 47).
+- **The known set** was run again without a lab (`bench/scores/2026-12-26-without-a-lab-after-the-trial.json`): 0 wrong safe answers in 19 flaws, 27 wrong alarms, 10 of 11 planted errors caught, as before. The held-back part was not run, because its file was not at hand, and neither was the benchmark with a lab. By decision F10 this version may not count as "not worse" before both have run.
 - **A second blind trial is needed**, with new readers, the new rules and flaws that nobody has used. Both sets of this page are known to the engine now.
 - One family of models read, answered and repaired. Nobody but agents has looked at any of this.
 - The rows of the bundles still call builds between two minor releases clean, for every flaw. That concerns far more machines than these checks.
