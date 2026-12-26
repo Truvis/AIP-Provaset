@@ -137,6 +137,15 @@ $region = [regex]::Match([IO.File]::ReadAllText("$windows/Read-ProvasetFacts.ps1
 # The functions that the fakes replace: those that can run on Linux do, and the registry says that it is not here.
 [IO.File]::WriteAllText("$Out/lines.txt", "one`r`ntwo`r`n")
 Check (@(Get-PvsLines -Path "$Out/lines.txt").Count -eq 2) 'lines of a file are read'
+[IO.File]::WriteAllText("$Out/large.txt", 'x' * 5000)
+$a = $null
+try { [void](Get-PvsLines -Path "$Out/large.txt" -Most 4999) } catch { $a = New-PvsFailure $_ -File }
+Check ($null -ne $a -and $a.state -eq 'failed' -and $a.why -eq 'TooLarge') 'a file that is too large is not read'
+Check (@(Get-PvsLines -Path "$Out/large.txt" -Most 5000)[0].Length -eq 5000) 'a file with the largest size is read whole'
+$before = Set-PvsPriority 'BelowNormal'
+$now = [string][System.Diagnostics.Process]::GetCurrentProcess().PriorityClass
+[void](Set-PvsPriority $before)
+Check ($before -eq 'Normal' -and $now -eq 'BelowNormal') 'the reader works with a priority below normal'
 Test-PvsOpen -Path "$Out/lines.txt"
 Check ((Read-PvsFile -Path "$Out/none.txt" -What 'open').state -eq 'missing' -and (Read-PvsFile -Path "$Out/no/such.txt" -What 'open').state -eq 'missing') 'a file and a folder that are not there are missing'
 Check ((Get-PvsFileVersion -Path "$PSHOME/System.Management.Automation.dll") -match '^7\.[0-9]+\.[0-9]+\.[0-9]+$') 'the version of a file is read'
@@ -271,6 +280,42 @@ foreach ($pair in @('7-Zip 24.08 (x64)', '7-zip'), @('7-Zip 9.20', '7-zip'), @('
     @('Citrix Workspace(DV)', ''), @('TeamViewer Meeting', ''), @('Mozilla Maintenance Service', ''), @('Microsoft Visual C++ 2015-2022 Redistributable (x64) - 14.40.33810', ''), @('My 7-Zip 24.08', '')) {
     Check ((Find-PvsProgram -Title $pair[0] -Key '{guid}') -eq $pair[1]) "the name '$($pair[0])' is '$($pair[1])'"
 }
+# Any user writes any name into his own list. Pieces of real names, repeated until the name is full, and an end that does
+# not fit: a pattern with two ways through the same text takes years for some of them.
+$titles = foreach ($start in 'Adobe Acrobat', 'Adobe Acrobat Reader DC', 'Adobe Reader', 'Mozilla Firefox', 'WinRAR', 'Microsoft Office Professional Plus', 'Veritas Backup Exec', 'TeamViewer', '7-Zip 1.1', 'WS_FTP Server') {
+    foreach ($piece in ' - aa', ' - ', ' MUI', ' (64-bit)', ' (', '(', ' ', '-', ' a', 'a ', '1', '1.', '.1', ' 1.1', ' beta', ' x64', ' Server', ' Pro', 'Standard ') {
+        ($start + $piece * 250).Substring(0, 255) + '!'
+    }
+}
+$slow = 0
+$watch = New-Object System.Diagnostics.Stopwatch
+foreach ($title in $titles) {
+    foreach ($id in $PvsPrograms.Keys) {
+        foreach ($pattern in @($PvsPrograms[$id])) {
+            $watch.Restart()
+            try { [void](Get-PvsExpression $pattern).IsMatch($title) } catch { $slow++; "FAIL $id gives up at '$($title.Substring(0, 40))'" }
+            if ($watch.ElapsedMilliseconds -gt 500) { $slow++; "FAIL $id needs $($watch.ElapsedMilliseconds) ms for '$($title.Substring(0, 40))'" }
+        }
+    }
+}
+Check ($slow -eq 0 -and @($titles).Count -ge 190) "no pattern is slow for $(@($titles).Count) long names that nearly fit"
+Check (-not (Find-PvsProgram -Title ('Adobe Acrobat' + ' - aa' * 48 + '!') -Key 'x')) 'the name that stopped the reader for ever is none of the table'
+# A pattern that is slow all the same ends after its time, and the entry counts as one that could not be read.
+$PvsPrograms['test-slow'] = @('^(a+)+$')
+$known = $PvsPatternPatience
+$PvsPatternPatience = [TimeSpan]::FromMilliseconds(50)
+$script:PvsExpressions = @{}
+$path = "$PvsUninstall\Slow"
+$Machine.registry[$path] = @{ DisplayName = ('a' * 60 + '!'); DisplayVersion = '1.0' }
+$script:PvsEnd = [datetime]::UtcNow.AddMinutes(5)
+$script:PvsUntil = $script:PvsEnd
+$plain = Read-PvsUninstall -Path $PvsUninstall
+$Machine.registry.Remove($path)
+$less = Read-PvsUninstall -Path $PvsUninstall
+$PvsPrograms.Remove('test-slow')
+$PvsPatternPatience = $known
+$script:PvsExpressions = @{}
+Check ($plain.state -eq 'ok' -and $plain.value.unread -eq $less.value.unread + 1) 'a name that takes too long counts as an entry that could not be read'
 Check ((Find-PvsProgram -Title '' -Key 'WinRAR archiver') -eq 'winrar' -and (Find-PvsProgram -Title 'something' -Key 'Kingsoft Office') -eq 'wps-office') 'the name of the key is enough where it is fixed'
 
 # Missing, refused, too many and too late.
@@ -405,7 +450,7 @@ foreach ($try in @('only the old one', '10.0.20348.587', @([ordered]@{ version =
 # 8. The promise that lets the script run on a private PC: these commands and methods are all there are, none of
 # them changes Windows, and one function writes one new file. A new name here needs a person who looks at it.
 $reading = 'ForEach-Object', 'Get-Acl', 'Get-AppxPackage', 'Get-CimInstance', 'Get-Location', 'Get-MpComputerStatus', 'Get-NetTCPConnection', 'Get-NetUDPEndpoint', 'Get-ScheduledTask', 'Get-SecureBootUEFI', 'Get-Service', 'Get-SmbServerConfiguration', 'Get-WinEvent', 'Join-Path', 'New-Object', 'Read-Host', 'Select-Object', 'Set-StrictMode', 'Sort-Object', 'Test-Path', 'Where-Object', 'Write-Host'
-$harmless = 'Add', 'AddMinutes', 'Append', 'ExpandEnvironmentVariables', 'GetDirectories', 'GetFiles', 'GetValueNames', 'IndexOf', 'Join', 'LoadXml', 'SelectNodes', 'Substring', 'TrimEnd', 'TrimStart', 'Close', 'Contains', 'ContainsKey', 'EndsWith', 'Equals', 'FromFileTimeUtc', 'GetAccessRules', 'GetAttribute', 'GetBytes', 'GetCurrent', 'GetElementsByTagName', 'GetFolderPath', 'GetOwner', 'GetPathRoot', 'GetString', 'GetSubKeyNames', 'GetType', 'GetUnresolvedProviderPathFromPSPath', 'GetValue', 'GetVersionInfo', 'Insert', 'IsInRole', 'IsLoopback', 'Open', 'OpenBaseKey', 'OpenSubKey', 'Parse', 'ReadAllLines', 'ShouldProcess', 'Split', 'StartsWith', 'ToArray', 'ToCharArray', 'ToInt64', 'ToLowerInvariant', 'ToString', 'ToUniversalTime', 'ToXml', 'Trim', 'TryParse', 'TryParseExact'
+$harmless = 'Add', 'AddMinutes', 'Append', 'ExpandEnvironmentVariables', 'FromSeconds', 'GetCurrentProcess', 'IsMatch', 'Read', 'GetDirectories', 'GetFiles', 'GetValueNames', 'IndexOf', 'Join', 'LoadXml', 'SelectNodes', 'Substring', 'TrimEnd', 'TrimStart', 'Close', 'Contains', 'ContainsKey', 'EndsWith', 'Equals', 'FromFileTimeUtc', 'GetAccessRules', 'GetAttribute', 'GetBytes', 'GetCurrent', 'GetElementsByTagName', 'GetFolderPath', 'GetOwner', 'GetPathRoot', 'GetString', 'GetSubKeyNames', 'GetType', 'GetUnresolvedProviderPathFromPSPath', 'GetValue', 'GetVersionInfo', 'Insert', 'IsInRole', 'IsLoopback', 'Open', 'OpenBaseKey', 'OpenSubKey', 'Parse', 'ShouldProcess', 'Split', 'StartsWith', 'ToArray', 'ToCharArray', 'ToInt64', 'ToLowerInvariant', 'ToString', 'ToUniversalTime', 'ToXml', 'Trim', 'TryParse', 'TryParseExact'
 function Find-Danger {
     param($Tree)
     $functions = @($Tree.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true))
@@ -425,11 +470,15 @@ function Find-Danger {
         elseif ($name -eq 'OpenSubKey' -and $n.Extent.Text -notmatch ', \$false\)$') { $n.Extent.Text }
     }
     foreach ($n in $Tree.FindAll({ param($n) $n -is [System.Management.Automation.Language.FileRedirectionAst] }, $true)) { $n.Extent.Text }
+    # What is set on something that is not a table of this script: the XML reader opens no address, and this process waits for others.
+    foreach ($n in $Tree.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left -is [System.Management.Automation.Language.MemberExpressionAst] }, $true)) {
+        if ($n.Left.Extent.Text -notlike '$entry.*' -and $n.Extent.Text -notin '$xml.XmlResolver = $null', '$me.PriorityClass = $To') { $n.Extent.Text }
+    }
 }
 $found = @(Find-Danger $tree)
 Check ($found.Count -eq 0) "the recorder has only commands that read, and one place that writes: $found"
 $text = [IO.File]::ReadAllText("$windows/Record-Provaset.ps1")
-foreach ($evil in 'Set-ItemProperty HKLM:\x y 1', 'Restart-Computer', 'Invoke-Expression $x', '& $x', '[IO.File]::Delete($x)', '[IO.File]::WriteAllText($x, 1)', '(New-Object -ComObject WScript.Shell).Run(1)', '(New-Object System.Net.WebClient).DownloadString($x)', '$key.SetValue(1, 2)', '$root.OpenSubKey($Path, $true)', "'x' > C:\x") {
+foreach ($evil in 'Set-ItemProperty HKLM:\x y 1', 'Restart-Computer', 'Invoke-Expression $x', '& $x', '[IO.File]::Delete($x)', '[IO.File]::WriteAllText($x, 1)', '(New-Object -ComObject WScript.Shell).Run(1)', '(New-Object System.Net.WebClient).DownloadString($x)', '$key.SetValue(1, 2)', '$root.OpenSubKey($Path, $true)', '$file.IsReadOnly = $true', "'x' > C:\x") {
     $changed = [System.Management.Automation.Language.Parser]::ParseInput("$text`n$evil`n", [ref]$null, [ref]$null)
     Check (@(Find-Danger $changed).Count -gt 0) "this would be found: $evil"
 }

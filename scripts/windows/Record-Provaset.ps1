@@ -128,7 +128,7 @@ $PvsPrograms = [ordered]@{
     'acrobat-2017'             = @('^Adobe Acrobat( Reader)? 2017\b')
     'acrobat-2020'             = @('^Adobe Acrobat( Reader)? 2020\b')
     'acrobat-2024'             = @('^Adobe Acrobat( Reader)? 2024\b')
-    'acrobat'                  = @('^Adobe Acrobat( Reader)?( DC)?( Pro| Standard)?( \(64-bit\)| MUI| - [A-Za-z() -]{2,40})*$')
+    'acrobat'                  = @('^Adobe Acrobat( Reader)?( DC)?( Pro| Standard)?( \(64-bit\)| MUI){0,2}( - [A-Za-z() -]{2,60})?( \(64-bit\))?$')
     'backup-exec-agent'        = @("^$PvsMakers Backup Exec( \(TM\))? Remote Agent for Windows")
     'backup-exec'              = @("^$PvsMakers Backup Exec( \(TM\))?( [0-9]{1,4}(\.[0-9])?)?$")
     'centrestack'              = @('^(Gladinet )?CentreStack( Server)?$')
@@ -187,6 +187,13 @@ $PvsUninstall32 = 'SOFTWARE\Wow6432Node\Microsoft\Windows\CurrentVersion\Uninsta
 # A list of programs with more entries than this is not read, and everything about programs ends after so many minutes.
 $PvsMostEntries = 10000
 $PvsMinutes = 10
+# Nothing new is begun after so many minutes. One question that hangs in Windows itself is not ended by it: the task has a limit of its own.
+$PvsMinutesAll = 15
+# A name of a program is compared with each pattern for one second at most. An ordinary user can write any name into his own list.
+$PvsPatternPatience = [TimeSpan]::FromSeconds(1)
+# Text files with more bytes than this are not read. Whoever may write one could otherwise take the memory of the machine.
+$PvsMostText = 1MB
+$PvsMostWebSettings = 8MB
 
 # Where a program wrote down its folder: key, value, and the file in that folder whose version is read. The folder stays
 # in memory. Both views of the registry are asked, of the first file that is there the version counts.
@@ -271,8 +278,33 @@ function Get-PvsFileDescription {
 }
 
 function Get-PvsLines {
-    param([string]$Path)
-    return @([System.IO.File]::ReadAllLines($Path))
+    # At most so many bytes are read, whatever the length of the file says: it can grow while it is read.
+    param([string]$Path, [int]$Most = $PvsMostText)
+    $stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+    try {
+        if ($stream.Length -gt $Most) { throw (New-Object System.IO.InvalidDataException) }
+        $bytes = New-Object byte[] ($Most + 1)
+        $have = 0
+        while ($have -le $Most -and ($n = $stream.Read($bytes, $have, $Most + 1 - $have)) -gt 0) { $have += $n }
+        if ($have -gt $Most) { throw (New-Object System.IO.InvalidDataException) }
+        $letters = [System.Text.Encoding]::UTF8
+        if ($have -ge 2 -and $bytes[0] -eq 255 -and $bytes[1] -eq 254) { $letters = [System.Text.Encoding]::Unicode }
+        $text = $letters.GetString($bytes, 0, $have).TrimStart([char]0xFEFF).TrimEnd([char]10, [char]13)
+        return @($text.Split([char]10) | ForEach-Object { $_.TrimEnd([char]13) })
+    }
+    finally { $stream.Close() }
+}
+
+function Set-PvsPriority {
+    # The work of the machine goes first. Only the priority of this process, and '' gives back what it was before.
+    param([string]$To)
+    try {
+        $me = [System.Diagnostics.Process]::GetCurrentProcess()
+        $before = [string]$me.PriorityClass
+        if ($To) { $me.PriorityClass = $To }
+        return $before
+    }
+    catch { return '' }
 }
 
 function Test-PvsOpen {
@@ -333,6 +365,7 @@ function New-PvsFailure {
         if ($e -is [System.UnauthorizedAccessException] -or $e -is [System.Security.SecurityException] -or $code -eq '0x80070005' -or $code -eq '0x80041003') {
             return New-PvsAnswer 'refused' $null 'AccessDenied'
         }
+        if ($e -is [System.IO.InvalidDataException]) { return New-PvsAnswer 'failed' $null 'TooLarge' }
         if ($File -and ($e -is [System.IO.FileNotFoundException] -or $e -is [System.IO.DirectoryNotFoundException])) {
             return New-PvsAnswer 'missing'
         }
@@ -705,6 +738,11 @@ function Test-PvsLate {
     return [datetime]::UtcNow -gt $script:PvsUntil
 }
 
+function Test-PvsOver {
+    # Whether the time for everything is over
+    return [datetime]::UtcNow -gt $script:PvsEnd
+}
+
 function Test-PvsNoAnswer {
     # A value that is there and has another form than expected is an answer about one entry. Anything else says that
     # the entry could not be read.
@@ -712,13 +750,25 @@ function Test-PvsNoAnswer {
     return $Answer.state -eq 'refused' -or ($Answer.state -eq 'failed' -and $Answer['why'] -ne 'UnexpectedForm')
 }
 
+$script:PvsExpressions = @{}
+
+function Get-PvsExpression {
+    # A pattern with a limit of time. "-match" has none.
+    param([string]$Pattern)
+    if (-not $script:PvsExpressions.ContainsKey($Pattern)) {
+        $options = [System.Text.RegularExpressions.RegexOptions]'IgnoreCase, CultureInvariant'
+        $script:PvsExpressions[$Pattern] = New-Object System.Text.RegularExpressions.Regex($Pattern, $options, $PvsPatternPatience)
+    }
+    return $script:PvsExpressions[$Pattern]
+}
+
 function Find-PvsProgram {
-    # The id of a program of the table, or nothing
+    # The id of a program of the table, or nothing. An error when a pattern takes too long: nobody knows then what it is.
     param([string]$Title, [string]$Key)
     foreach ($id in $PvsPrograms.Keys) {
         $pattern = @($PvsPrograms[$id])
-        if ($Title -and $Title -match $pattern[0]) { return $id }
-        if ($pattern.Count -gt 1 -and $Key -match $pattern[1]) { return $id }
+        if ($Title -and (Get-PvsExpression $pattern[0]).IsMatch($Title)) { return $id }
+        if ($pattern.Count -gt 1 -and (Get-PvsExpression $pattern[1]).IsMatch($Key)) { return $id }
     }
     return ''
 }
@@ -741,7 +791,8 @@ function Read-PvsUninstall {
             if (Test-PvsNoAnswer $title) { $unread++; continue }
             $text = ''
             if ($title.state -eq 'ok') { $text = $title.value.Trim() }
-            $id = Find-PvsProgram -Title $text -Key $name
+            $id = ''
+            try { $id = Find-PvsProgram -Title $text -Key $name } catch { $unread++; continue }
             if (-not $id) { continue }
             $version = Read-PvsValue -Path "$Path\$name" -Name 'DisplayVersion' -Form $PvsProgramVersion -Users:$Users
             $entry = [ordered]@{ program = $id }
@@ -958,7 +1009,7 @@ function Read-PvsTelerik {
     # only the folders are taken from them, and they stay in memory. An application is a number, in the order of that file.
     try {
         $config = (Get-PvsPlace 'system') + '\inetsrv\config\applicationHost.config'
-        try { $text = [string]::Join("`n", @(Get-PvsLines -Path $config)) } catch { return New-PvsFailure $_ -File }
+        try { $text = [string]::Join("`n", @(Get-PvsLines -Path $config -Most $PvsMostWebSettings)) } catch { return New-PvsFailure $_ -File }
         $xml = New-Object System.Xml.XmlDocument
         $xml.XmlResolver = $null
         $xml.LoadXml($text)
@@ -1036,6 +1087,7 @@ function Read-PvsFlashFiles {
 function Read-PvsPrograms {
     param([System.Collections.IDictionary]$Answers)
     $script:PvsUntil = [datetime]::UtcNow.AddMinutes($PvsMinutes)
+    if ($script:PvsUntil -gt $script:PvsEnd) { $script:PvsUntil = $script:PvsEnd }
     $Answers['programs.list_64'] = Read-PvsUninstall -Path $PvsUninstall
     $Answers['programs.list_32'] = Read-PvsUninstall -Path $PvsUninstall32
     $Answers['programs.list_users'] = Read-PvsUserPrograms
@@ -1073,6 +1125,7 @@ function Get-PvsAnswers {
     # $Tell gets a word about each group before it is read, so that a person sees where it hangs.
     param([string]$Account, [scriptblock]$Tell = { })
     $a = [ordered]@{}
+    $script:PvsEnd = [datetime]::UtcNow.AddMinutes($PvsMinutesAll)
     & $Tell 'the release, the build and the settings'
     foreach ($id in $PvsValues.Keys) { $v = $PvsValues[$id]; $a[$id] = Read-PvsValue -Path $v[0] -Name $v[1] -Form $v[2] }
     & $Tell 'whether a restart is waiting'
@@ -1119,8 +1172,8 @@ function Get-PvsAnswers {
     # At the very end, because these two wake the update service of Windows. What they start cannot
     # change an answer above.
     & $Tell 'the list of updates. Windows can take some minutes for it'
-    $a['update.agent_restart'] = Read-PvsAgentRestart
-    $a['update.kb'] = Read-PvsUpdates
+    if (Test-PvsOver) { $a['update.agent_restart'] = New-PvsAnswer 'failed' $null 'TooLong' } else { $a['update.agent_restart'] = Read-PvsAgentRestart }
+    if (Test-PvsOver) { $a['update.kb'] = New-PvsAnswer 'failed' $null 'TooLong' } else { $a['update.kb'] = Read-PvsUpdates }
     return $a
 }
 
@@ -1495,7 +1548,9 @@ try {
     if ($env:SSH_CONNECTION) { $through = 'ssh' }
     $target = Get-PvsTarget -Folder $Folder -Test $Test -Account $account
     Write-Plain ''
-    $answers = Get-PvsAnswers -Account $account -Tell { param($What) Write-Plain ('Reading ' + $What + ' ...') }
+    $priority = Set-PvsPriority 'BelowNormal'
+    try { $answers = Get-PvsAnswers -Account $account -Tell { param($What) Write-Plain ('Reading ' + $What + ' ...') } }
+    finally { [void](Set-PvsPriority $priority) } # the window stays open and goes on with what it had before
     if ($OwnPc) { Hide-PvsPrivate -Answers $answers }
     $replaced = (Hide-PvsAddress -Answers $answers) + (Hide-PvsName -Answers $answers)
     $head = New-PvsHead -Recorder 'record-provaset' -Account $account -Through $through
