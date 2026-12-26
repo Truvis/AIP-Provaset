@@ -261,6 +261,33 @@ func TestRolesSeeWhatTheyMay(t *testing.T) {
 	if len(vi.Lines) < 5 || vi.Run.Result != core.LogPart || vi.Run.Cause != core.CauseReadLess {
 		t.Errorf("the viewer: %+v", vi.Run)
 	}
+	// All lines and not only the first page: a condition reads files, and their names are
+	// the names of its facts.
+	conditions := 0
+	for _, p := range []core.Principal{viewer, reviewer, operator} {
+		paths := 0
+		for q := all; ; {
+			l, got := text(p, q)
+			paths += strings.Count(got, "/etc/") + strings.Count(got, "kv./")
+			for _, line := range l.Lines {
+				if p.Name == reviewer.Name && line.Event == model.TraceCondition && slices.Contains(line.Reads, "kv") {
+					conditions++
+				}
+			}
+			if q.After = l.Last; !l.More {
+				break
+			}
+		}
+		if (paths > 0) != (p.Name == operator.Name) {
+			t.Errorf("%s sees %d paths", p.Name, paths)
+		}
+		if l, _ := text(p, core.LogQuery{All: true, Text: "/etc/"}); (len(l.Lines) > 0) != (p.Name == operator.Name) {
+			t.Errorf("%s searches for a path and finds %d lines", p.Name, len(l.Lines))
+		}
+	}
+	if conditions == 0 {
+		t.Error("no condition of the sample reads a file, so this proves nothing")
+	}
 	// Who may not see a path does not learn it by a search.
 	for _, p := range []core.Principal{viewer, reviewer} {
 		if l, _ := text(p, core.LogQuery{All: true, Text: "dpkg/status"}); len(l.Lines) != 0 {

@@ -471,7 +471,9 @@ func (may rights) allowed(e model.TraceEvent) (_ model.TraceEvent, ok bool) {
 		if !may.decided {
 			return e, false
 		}
-		e.Msg = ""
+		// What a condition has read can be a file, and the words of the line name it.
+		e.Msg, e.Path, e.Argv = "", "", nil
+		e.Reads, e.Missing = hiddenOf(e.Reads), hiddenOf(e.Missing)
 		return e, true
 	}
 	if !isStep(&e) {
@@ -491,6 +493,17 @@ func hidden(fact string) string {
 		return head
 	}
 	return fact
+}
+
+// hiddenOf does so for several names, each once. The log keeps its own.
+func hiddenOf(facts []string) []string {
+	var out []string
+	for _, f := range facts {
+		if f = hidden(f); !slices.Contains(out, f) {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // view chooses the lines of a log and writes them for people.
