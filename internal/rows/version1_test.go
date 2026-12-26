@@ -153,6 +153,8 @@ func TestWhatARestartEnds(t *testing.T) {
 		{name: "the kernel of a release without rows", distro: "ubuntu", release: "26.04", pkgs: map[string]model.PkgFact{"linux-image-6.17.0-14-generic": pkg("6.17.0-14.14", "linux-signed", "")}, not: "There is no data for Ubuntu 25.10, which it is from"},
 		{name: "the same in a version from before 26.04 was out", distro: "ubuntu", release: "26.04", pkgs: map[string]model.PkgFact{"linux-image-6.17.0-5-generic": pkg("6.17.0-5.5", "linux-signed", "")}, not: "is a kernel of the series 6.17, and Ubuntu 26.04 has 7.0"},
 		{name: "the kernel of Debian 11", distro: "debian", release: "12", pkgs: map[string]model.PkgFact{"linux-image-5.10.0-30-amd64": six("5.10.218-1")}, not: "There is no data for Debian 11, which it is from"},
+		{name: "a backport runs, and a newer one waits", distro: "debian", release: "12", pkgs: map[string]model.PkgFact{"linux-image-6.12.38+bpo-amd64": six("6.12.38-1~bpo12+1"), "linux-image-6.12.57+bpo-amd64": six("6.12.57-1~bpo12+1")},
+			kernel: runs("linux-image-6.12.38+bpo-amd64", "6.12.38-1~bpo12+1", true), affected: "2099-0001", clean: "2099-0002", notes: map[string]string{"2099-0001": fixWaits + "6.12.57-1~bpo12+1"}},
 		{name: "a backport that was kept has the fixes of the version that it was made of", distro: "debian", release: "13", pkgs: map[string]model.PkgFact{"linux-image-6.12.57+bpo-amd64": six("6.12.57-1~bpo12+1")}, clean: "2099-0001 2099-0002 2099-0003"},
 	} {
 		c.check(t, d)
@@ -175,7 +177,7 @@ func TestKernelOfAlpine(t *testing.T) {
 
 // The live patch of a kernel of Red Hat is a package of its own.
 func TestLivePatchesOfRedHat(t *testing.T) {
-	d := data(nil, parseRows(t, "rhel", "9.4", `{"package":"kernel","fixed":{"0:5.14.0-427.168.1.el9_4":["2099-0001","2099-0002"]}}`,
+	d := data(nil, parseRows(t, "rhel", "9.8", `{"package":"openssl","unfixed":["2099-0003"]}`), parseRows(t, "rhel", "9.4", `{"package":"kernel","fixed":{"0:5.14.0-427.168.1.el9_4":["2099-0001","2099-0002"]}}`,
 		`{"package":"kpatch-patch-5_14_0-427_126_1","fixed":{"0:1-18.el9_4":["2099-0001"],"0:1-19.el9_4":["2099-0002"]}}`))
 	const patch = "kpatch-patch-5_14_0-427_126_1"
 	kernel := func(v string) *model.KernelFact {
@@ -192,6 +194,9 @@ func TestLivePatchesOfRedHat(t *testing.T) {
 		c.distro, c.release = "rhel", "9.4"
 		c.check(t, d)
 	}
+	// The machine was updated to 9.8, and the kernel of 9.4 with its patch runs until the restart.
+	(hostCase{name: "for the kernel of an older minor release", distro: "rhel", release: "9.8", pkgs: host("5.14.0-427.126.1.el9_4", "1-18.el9_4"), kernel: kernel("5.14.0-427.126.1.el9_4"), affected: "2099-0002", unknown: "2099-0001",
+		notes: map[string]string{"2099-0001": "a live patch with the fix is installed"}}).check(t, d)
 	facts := hostFacts("debian", "12", map[string]model.PkgFact{})
 	facts.Kernel = &model.KernelFact{Release: "6.1.0-1-amd64", LivePatches: []string{"livepatch_a"}}
 	if r := data(nil, parseRows(t, "debian", "12", `{"package":"a","unfixed":["2099-0001"]}`)).Host(facts); !slices.ContainsFunc(r.Incomplete, func(s string) bool {
@@ -356,6 +361,8 @@ func TestSnapsAreNotRead(t *testing.T) {
 	for name, version := range map[string]string{"firefox": "1:1snap1-0ubuntu2", "chromium-browser": "1:85.0.4183.83-0ubuntu2.22.04.1"} {
 		(hostCase{name: name, distro: "ubuntu", release: "22.04", pkgs: map[string]model.PkgFact{name: pkg(version, name, "")}, not: name + ": the package only brings the snap"}).check(t, d)
 	}
+	(hostCase{name: "the browser itself, from somebody else", distro: "ubuntu", release: "22.04", pkgs: map[string]model.PkgFact{"chromium-browser": pkg("1:128.0.6613.137-0ubuntu0.22.04.1sav0", "chromium-browser", "")},
+		not: "chromium-browser: 1:128.0.6613.137-0ubuntu0.22.04.1sav0 is no version of Ubuntu, whose package only brings the snap"}).check(t, d)
 	facts := hostFacts("ubuntu", "22.04", map[string]model.PkgFact{})
 	facts.Snaps = []string{"firefox", "nextcloud"}
 	if r := d.Host(facts); !slices.Contains(r.Incomplete, "the version of a snap is not read, so nothing is known about firefox, nextcloud") {

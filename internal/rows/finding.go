@@ -222,6 +222,9 @@ func (d *Data) finding(c ID, id string, first *hit, hits, open []*hit) *model.Fi
 		if h.note != "" {
 			f.Notes = add(f.Notes, h.note)
 		}
+		if h.waits != "" {
+			f.Notes = add(f.Notes, h.waits)
+		}
 	}
 	for _, h := range open {
 		f.Evidence = merge(f.Evidence, h.evidence)

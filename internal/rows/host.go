@@ -64,6 +64,9 @@ type hit struct {
 	g    *group
 	bin  binary // the build with the lowest version
 	note string
+	// waits says of a kernel that another release decided about that a newer one is
+	// installed, and whether that one has the fix.
+	waits string
 	// doubt is true for a statement that the feed does make, about builds of
 	// its release, when this build is none of them.
 	doubt bool
@@ -132,9 +135,9 @@ type installed struct {
 var moduleBuild = regexp.MustCompile(`\.module[+_]`)
 
 // snapVersion matches the version of a package of Ubuntu that has nothing in it but the
-// order to install a snap: 1:1snap1-0ubuntu2 for firefox. Those of chromium-browser look
-// like any other.
-var snapVersion = regexp.MustCompile(`^[0-9]+:[0-9]+snap[0-9]`)
+// order to install a snap: 1:1snap1-0ubuntu2 for firefox. Those of chromium-browser
+// kept the number of the last version with a browser in it.
+var snapVersion = regexp.MustCompile(`^[0-9]+:[0-9]+snap[0-9]|^1:85\.0\.4183\.83-0ubuntu[0-9.]+$`)
 
 // Host decides every row for the packages of one host. It returns a result
 // also when there is no data for the platform: Incomplete then says so.
@@ -304,8 +307,10 @@ func (h *host) list() []*installed {
 		switch {
 		case eco == model.EcosystemRPM && module == "" && moduleBuild.MatchString(fact.Version):
 			why = "it is a module build and its module stream is not known: each stream has its own fixed versions"
-		case h.facts.OS.ID == "ubuntu" && (snapVersion.MatchString(fact.Version) || source == "chromium-browser"):
+		case h.facts.OS.ID == "ubuntu" && snapVersion.MatchString(fact.Version):
 			why = "the package only brings the snap of this program, and the version of a snap is not read"
+		case h.facts.OS.ID == "ubuntu" && source == "chromium-browser":
+			why = fact.Version + " is no version of Ubuntu, whose package only brings the snap of this program, and whose data does not follow the browser itself. Its flaws are not known"
 		}
 		if why != "" {
 			if (h.relevant(source) || h.relevant(name)) && (!kernels.IsSource(eco, source) || kernels.IsImage(eco, name)) {
@@ -714,7 +719,7 @@ func hasForSubscribers(scheme string, b binary, bound string) bool {
 // for which kernel it is. Whether the patch is loaded is not known, so nobody can say
 // whether the kernel still has these flaws.
 func (h *host) livePatch(p part) (map[ID]bool, string) {
-	if !p.kernel || h.eco != model.EcosystemRPM || len(p.binaries) != 1 {
+	if !p.kernel || h.eco != model.EcosystemRPM || len(p.binaries) != 1 || len(p.from) == 0 {
 		return nil, ""
 	}
 	name := kernels.LivePatch(p.binaries[0].version)
@@ -723,7 +728,8 @@ func (h *host) livePatch(p part) (map[ID]bool, string) {
 		return nil, ""
 	}
 	b := binary{name: name, version: fact.EffectiveSourceVersion(), fact: fact}
-	lines, files := h.linesFor(&installed{name: fact.EffectiveSource(name)}, h.facts.OS.VersionID)
+	// The kernel can be that of an older minor release, and its patch is of the same.
+	lines, files := h.linesFor(&installed{name: fact.EffectiveSource(name)}, p.from[0])
 	var fixed map[ID]bool
 	for i, line := range lines {
 		c := single(files[i], b)

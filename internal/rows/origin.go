@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"provaset/internal/kernels"
 	"provaset/internal/model"
 	"provaset/internal/origin"
 )
@@ -404,6 +405,12 @@ func (h *host) elsewhereSays(p part, i int, g *group, id ID, b binary, a origin.
 		}
 	case origin.Affected:
 		x := &hit{file: by[a.By].file, pkg: p.installed, line: by[a.By].line, g: by[a.By].g, bin: b, evidence: evidence, note: why}
+		if p.kernel {
+			x.waits = kernels.Note(h.facts, b.name, p.images)
+			if h.after != nil && h.after.isClean(id) {
+				x.waits = kernels.Waiting(h.next)
+			}
+		}
 		h.r.affected[id] = append(h.r.affected[id], x)
 	case origin.Undetermined:
 		if p.kernel {
