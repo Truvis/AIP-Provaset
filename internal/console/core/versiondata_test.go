@@ -234,6 +234,44 @@ func TestVersionCheckOf(t *testing.T) {
 	}
 }
 
+// TestContainersAreNoVersionData: a machine with containers was compared in full,
+// and is still none without problems.
+func TestContainersAreNoVersionData(t *testing.T) {
+	gap := func(c *model.Containers) *model.TargetReport {
+		return &model.TargetReport{RowData: &model.RowData{Files: []string{rowsFile}, NotChecked: []model.NotChecked{{Package: model.RunningContainers, Reason: c.Reason()}}}, Containers: c, Incomplete: []string{c.Gap()}}
+	}
+	for name, c := range map[string]*model.Containers{"some": {Count: 2}, "not known": {Unknown: "x\x1b[1m"}} {
+		v := VersionCheckOf(gap(c), nil)
+		if v.State != VersionFull || v.NotCheckedN != 0 || len(v.Reasons) != 0 || v.Text() != "" {
+			t.Errorf("%s: %+v", name, v)
+		}
+		got := ContainersOf(gap(c))
+		if got == nil || got.Count != c.Count || strings.ContainsRune(got.Unknown, '\x1b') {
+			t.Errorf("%s: %+v", name, got)
+		}
+		if (ScanTarget{State: TargetCompleted, VersionState: VersionFull, Containers: got}).Mark() == MarkNone {
+			t.Errorf("%s: the machine looks clean", name)
+		}
+	}
+	// A package that was not compared counts as before, next to them.
+	tr := gap(&model.Containers{Count: 1})
+	tr.RowData.NotChecked, tr.Incomplete = append(tr.RowData.NotChecked, model.NotChecked{Package: "tar", Reason: "x"}), append(tr.Incomplete, "1 installed package(s) could not be compared")
+	if v := VersionCheckOf(tr, nil); v.State != VersionPartial || v.NotCheckedN != 1 || v.NotChecked[0].Package != "tar" {
+		t.Errorf("%+v", v)
+	}
+	for name, tr := range map[string]*model.TargetReport{"nothing": nil, "an older engine": {}, "none": {Containers: &model.Containers{}}, "a failed scan": {Error: "x", Containers: &model.Containers{Count: 1}}} {
+		if got := ContainersOf(tr); got != nil {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+	for want, n := range map[string][2]int{"": {}, "Containers run on 1 machine, and their software was not checked.": {1, 0},
+		"Containers run on 3 machines, and their software was not checked. On 2 machines it is not known whether containers run.": {3, 2}} {
+		if got := ContainersText(n[0], n[1]); got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+}
+
 func TestInstalledFor(t *testing.T) {
 	inv := &Inventory{Packages: []InstalledPackage{{Name: "kernel-core", Version: "5", Source: "kernel"}, {Name: "libssl3", Version: "3", Source: "openssl"}, {Name: "nginx", Version: "1"}, {Name: "openssl", Version: "3"}, {Name: "python3-ldap", Version: "3", Source: "python-ldap"}}}
 	fix := func(eco model.Ecosystem, name string) Fix { return Fix{Kind: FixUpdate, Ecosystem: eco, Package: name} }

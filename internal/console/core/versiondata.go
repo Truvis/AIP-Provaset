@@ -124,16 +124,23 @@ func VersionCheckOf(tr *model.TargetReport, bundles []model.BundleInfo) VersionC
 		}
 	}
 	if d != nil {
-		v.NotCheckedN = len(d.NotChecked)
-		for _, n := range d.NotChecked[:min(len(d.NotChecked), MaxNotChecked)] {
-			v.NotChecked = append(v.NotChecked, model.NotChecked{Package: Visible(n.Package, 200), Reason: Visible(n.Reason, 400)})
+		for _, n := range d.NotChecked {
+			if n.Package == model.RunningContainers {
+				continue // Machine.Containers has them. No version data is about them
+			}
+			if v.NotCheckedN++; v.NotCheckedN <= MaxNotChecked {
+				v.NotChecked = append(v.NotChecked, model.NotChecked{Package: Visible(n.Package, 200), Reason: Visible(n.Reason, 400)})
+			}
 		}
 	}
+	open := 0
 	for _, s := range tr.Incomplete {
-		if len(v.Reasons) == maxVersionReasons {
-			break
+		if s == tr.Containers.Gap() {
+			continue
 		}
-		v.Reasons = append(v.Reasons, Visible(s, 500))
+		if open++; open <= maxVersionReasons {
+			v.Reasons = append(v.Reasons, Visible(s, 500))
+		}
 	}
 	for i := range tr.Findings {
 		if f := &tr.Findings[i]; f.Kind == model.FindingPlatform {
@@ -142,7 +149,6 @@ func VersionCheckOf(tr *model.TargetReport, bundles []model.BundleInfo) VersionC
 	}
 	// The end of support has a finding and a field of its own. Every other
 	// sentence means that something was not compared.
-	open := len(tr.Incomplete)
 	if v.EndOfSupport != "" {
 		open--
 	}
@@ -302,4 +308,28 @@ func VersionDataText(none, partial, ended int) string {
 		}
 	}
 	return strings.Join(parts, ", ")
+}
+
+// ContainersOf returns the containers on a machine from its entry in a scan report,
+// nil when the scan has found none.
+func ContainersOf(tr *model.TargetReport) *model.Containers {
+	if tr == nil || tr.Error != "" || !tr.Containers.Open() {
+		return nil
+	}
+	c := *tr.Containers
+	c.Unknown = Visible(c.Unknown, 400)
+	return &c
+}
+
+// ContainersText says of a number of machines that containers run there, or that
+// nobody knows, for the overview. "" when there is none.
+func ContainersText(running, unknown int) string {
+	var parts []string
+	if running > 0 {
+		parts = append(parts, "Containers run on "+Plural(running, "machine", "machines")+", and their software was not checked.")
+	}
+	if unknown > 0 {
+		parts = append(parts, "On "+Plural(unknown, "machine", "machines")+" it is not known whether containers run.")
+	}
+	return strings.Join(parts, " ")
 }

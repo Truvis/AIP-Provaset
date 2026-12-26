@@ -243,12 +243,13 @@ func countFilter(ctx context.Context, r Reader, f SavedFilter) (FindingTotal, er
 // not known counts against it: a machine that was never scanned, whose last
 // scan failed or is old, that is read less well than before or waits for a
 // host key, whose packages were not all compared with version data, whose
-// release gets no fixes any more or on which something runs since before its
-// update, and content that is stale, missing or not complete.
+// release gets no fixes any more, on which something runs since before its
+// update or on which containers run or may run, and content that is stale,
+// missing or not complete.
 func clean(ctx context.Context, r Reader, o Overview, now time.Time) (bool, error) {
 	m := o.Machines
 	if m.Enabled == 0 || m.NeverScanned > 0 || m.LastFailed > 0 || m.HostKeyPending > 0 || m.HostKeyChanged > 0 || m.ReadLess > 0 ||
-		m.NoVersionData > 0 || m.PartVersionData > 0 || m.Unsupported > 0 || m.WaitForRestart > 0 {
+		m.NoVersionData > 0 || m.PartVersionData > 0 || m.Unsupported > 0 || m.WaitForRestart > 0 || m.WithContainers > 0 || m.ContainersNotKnown > 0 {
 		return false, nil
 	}
 	if !o.Content.Active || o.Content.Info.Stale || o.Content.Refused || len(o.Content.Info.DetectionsSkipped) > 0 {
