@@ -61,7 +61,7 @@ case "$1 $2" in
         case $* in *Running*) echo true ;; *RestartCount*) cat "$FAKE/restarts" ;; *Image*) echo sha256:one ;; esac
         exit 0 ;;
     "cp "*:/usr/local/bin/provaset) printf '#!/bin/sh\necho provaset\n' >"$FAKE/provaset"; tar -C "$FAKE" -c provaset; exit 0 ;;
-    "network inspect") [ -e "$FAKE/network" ]; exit ;;
+    "network inspect") cat "$FAKE/network" 2>/dev/null; exit ;;
     "logs "*) cat "$FAKE/console" 2>/dev/null; exit 0 ;;
     "exec "*) exit "$(cat "$FAKE/health")" ;;
     "stop "* | "rm "*) rm -f "$FAKE/console"; exit 0 ;;

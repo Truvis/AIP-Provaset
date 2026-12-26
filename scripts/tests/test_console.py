@@ -128,6 +128,16 @@ class Start(ConsoleTest):
             self.assertIn("@192.0.2.7\n", result.stdout)
             self.assertIn("more than one address. When that one does not answer, take: 198.51.100.7\n", result.stdout)
 
+    def test_the_key_as_the_console_shows_it(self) -> None:
+        known = self.box.data / "test-targets/console-key.pub"
+        (self.box.fake / "network").write_text("true\n")  # it has no way out
+        for line in (base.PUBLIC_KEY, base.PUBLIC_KEY + " provaset-fleet", "restrict " + base.PUBLIC_KEY + " provaset-fleet"):
+            result = self.box.run("start-test-targets.sh", "--console-key", line)
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertEqual(known.read_text(), line.removeprefix("restrict ") + "\n")
+        for line in ("restrict", "restrict restrict " + base.PUBLIC_KEY, 'command="id" ' + base.PUBLIC_KEY, base.PUBLIC_KEY + "\nssh-ed25519 x"):
+            self.assertRefused(self.box.run("start-test-targets.sh", "--console-key", line), "not a public key")
+
     def test_networks_that_are_none(self) -> None:
         for value in ("everything", "10.0.0.0/8;id", "$(id)", '10.0.0.0/8"', "/8", "a.b/c/d", "10.0.0.0/8,10.1.0.0/16"):
             with self.subTest(value=value):
