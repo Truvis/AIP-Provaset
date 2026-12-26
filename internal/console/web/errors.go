@@ -250,13 +250,13 @@ func decodeJSON(from io.Reader, v any) error {
 func errorTitle(p ErrorPage) string {
 	switch {
 	case p.Status == http.StatusNotFound:
-		return "There is no page at this address."
+		return "There is no page at this address"
 	case p.Limit != "":
-		return "This takes too long."
+		return "This takes too long"
 	case p.Stopped:
-		return "Everything is stopped."
+		return "Everything is stopped"
 	case p.Need != "" && p.Place != "":
-		return "Your role cannot open " + p.Place + "."
+		return "Your role cannot open " + p.Place
 	}
 	return "Error"
 }

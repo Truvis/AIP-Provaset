@@ -30,7 +30,8 @@ const GATE = [
   { name: "login-code", design: "login-code.html", open: OUT, steps: then(follow("/login"), send({ name: "j.hale", pw: PASSWORD })) },
   { name: "login-code-error", design: "login-code-error.html", open: OUT, status: 400, steps: then(follow("/login"), send({ name: "j.hale", pw: PASSWORD }), send({ otp: "111111" })) },
   { name: "login-code-used", design: "login-code-error.html", open: OUT, status: 400, steps: then(follow("/login"), send({ name: "j.hale", pw: PASSWORD }), send({ otp: "000000" })) },
-  { name: "login-recovery-error", open: OUT, status: 400, steps: then(follow("/login"), send({ name: "j.hale", pw: PASSWORD }), async (tab) => { await tab.click("main summary"); await fill(tab, { rec: "wrong" }); await submit(tab, "text=Use the recovery code"); }) },
+  { name: "login-recovery", design: "login-recovery.html", open: OUT, steps: then(follow("/login"), send({ name: "j.hale", pw: PASSWORD }), follow("/login/code", "Use a recovery code")) },
+  { name: "login-recovery-error", open: OUT, status: 400, steps: then(follow("/login"), send({ name: "j.hale", pw: PASSWORD }), follow("/login/code", "Use a recovery code"), send({ rec: "wrong" })) },
   { name: "login-one-time", open: OUT, steps: then(follow("/login"), send({ name: "d.park", pw: PASSWORD })) },
   { name: "login-one-time-error", open: OUT, status: 400, steps: then(follow("/login"), send({ name: "d.park", pw: PASSWORD }), send({ new: "short", rep: "other" })) },
   { name: "reauth", design: "500/reauth.html", open: ADMIN, status: 403, steps: then(follow("/settings/users/new"), old, send({ name: "n.new", dn: "N. New" })) },
@@ -128,8 +129,8 @@ const REPORTS = [
 const ERRORS = [
   { name: "error-forbidden-audit", design: "500/error-forbidden.html", open: "size=41&as=l.costa", path: "/settings/audit", status: 403 },
   { name: "error-form-forbidden", open: "size=41&as=l.costa", path: "/reports/new", status: 403 },
-  { name: "error-busy", design: "500/error-busy.html", open: "size=41&as=j.hale&broken=slow", path: "/findings", status: 503 },
-  { name: "error-server", design: "500/error-server.html", open: "size=41&as=j.hale&broken=fail", path: "/findings", status: 500 },
+  { name: "error-busy", design: "500/error-busy.html", open: "size=41&as=j.hale&broken=slow", path: "/findings?group=none", status: 503 },
+  { name: "error-server", design: "500/error-server.html", open: "size=41&as=j.hale&broken=fail", path: "/findings?group=none", status: 500 },
   { name: "error-setting-gone", open: ADMIN, path: "/settings/users/aaaaaaaaaaaaaaaaaaaaaaaaaa", status: 404 },
 ];
 

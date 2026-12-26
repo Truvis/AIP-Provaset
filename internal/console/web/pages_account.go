@@ -220,7 +220,7 @@ func (s *Server) totpForm(w http.ResponseWriter, r *Request, status int, form *F
 		return err
 	}
 	form.Name("otp", "code", "the code")
-	page := totpPage{Form: form, Secret: newCommand(blocks(e.Secret, 4)), Field: form.Field(codeField("Code from the app"))}
+	page := totpPage{Form: form, Secret: newCommand(blocks(e.Secret, 4)), Field: form.Field(codeField("Code from the app", sixDigits))}
 	if code, err := qr.Encode(e.URL); err == nil {
 		page.Side, page.Path = qrPath(code)
 	}

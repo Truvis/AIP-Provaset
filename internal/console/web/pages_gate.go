@@ -27,20 +27,19 @@ type gatePage struct {
 	Host string
 	// Next is the page to go to afterwards, "" for the start page.
 	Next string
-	// Stop is why the last try did not work, when it belongs to no field.
-	Stop, StopText string
-
 	// Ended is set when a session was there and is over.
 	Ended *endedPage
-	// Name is who gives the one-time code. Recovery opens the second form.
+	// Name is who gives the one-time code. Recovery asks for a recovery code in
+	// place of the one of the phone, Other is the address of the other way.
 	Name     string
 	Recovery bool
+	Other    string
 }
 
 // endedPage says where somebody goes on after the end of a session.
 type endedPage struct {
 	Idle   string // "30 minutes", "" when it is not known
-	Page   string // the name of the page, "" for one without a name
+	Page   bool   // a page waits
 	Filter bool   // its address has a filter
 }
 
@@ -66,8 +65,8 @@ var (
 
 const sixDigits = "6 digits, a new one every 30 seconds."
 
-func codeField(label string) Field {
-	return Field{ID: "otp", Label: label, Hint: sixDigits, InputClass: "code", InputMode: "numeric", Autocomplete: "one-time-code", MaxLength: 7, Required: true}
+func codeField(label, hint string) Field {
+	return Field{ID: "otp", Label: label, Hint: hint, InputClass: "code", InputMode: "numeric", Autocomplete: "one-time-code", MaxLength: 7, Required: true}
 }
 
 // next reads where to go after signing in, from the address or from the form.
@@ -91,9 +90,9 @@ func (s *Server) setupForm(w http.ResponseWriter, r *Request, status int, form *
 	form.Name("pw", "password", "the password")
 	form.Name("pw2", "again", "the repeated password")
 	return s.Render(w, r, status, "setup", titleOf(form, "Set up this console"), s.gate(form,
-		Field{ID: "token", Label: "One-time token", Hint: "It is valid until the first admin exists or the console stops.", InputClass: "mono", Autocomplete: "off", Plain: true, Required: true},
-		Field{ID: "name", Label: "User name", Hint: "Letters, digits and . _ - @. You sign in with it.", Autocomplete: "username", Plain: true, Required: true, MaxLength: core.MaxUserName},
-		Field{ID: "pw", Label: "Password", Type: "password", Hint: "At least 12 characters. A sentence works well. There are no other rules.", Autocomplete: "new-password", MinLength: 12, Required: true},
+		Field{ID: "token", Label: "One-time token", InputClass: "mono", Autocomplete: "off", Plain: true, Required: true},
+		Field{ID: "name", Label: "User name", Autocomplete: "username", Plain: true, Required: true, MaxLength: core.MaxUserName},
+		Field{ID: "pw", Label: "Password, at least 12 characters", Type: "password", Autocomplete: "new-password", MinLength: 12, Required: true},
 		Field{ID: "pw2", Label: "The same password again", Type: "password", Autocomplete: "new-password", Required: true}))
 }
 
@@ -158,7 +157,7 @@ func (s *Server) loginPage(w http.ResponseWriter, r *Request) error {
 	title := "Sign in"
 	if r.URL.Query().Get("ended") != "" {
 		title = "Your session has ended"
-		page.Ended = &endedPage{Page: pageName(page.Next), Filter: strings.Contains(page.Next, "?")}
+		page.Ended = &endedPage{Page: page.Next != "", Filter: strings.Contains(page.Next, "?")}
 		if d := s.opts.IdleLimit; d > 0 {
 			page.Ended.Idle = lengthOf(d)
 		}
@@ -179,21 +178,6 @@ func lengthOf(d time.Duration) string {
 	return count(int(d/(24*time.Hour)), "day", "days")
 }
 
-// pageName is the name of a page for a sentence: the entry of the navigation
-// that it belongs to.
-func pageName(to string) string {
-	path, _, _ := strings.Cut(to, "?")
-	name, best := "", ""
-	for _, area := range navigation {
-		for _, e := range append([]NavEntry{area}, area.Sub...) {
-			if e.Href != "" && under(path, e.Href) && len(e.Href) > len(best) {
-				name, best = e.Text, e.Href
-			}
-		}
-	}
-	return name
-}
-
 func (s *Server) login(w http.ResponseWriter, r *Request) error {
 	form, err := FormOf(r)
 	if err != nil {
@@ -206,12 +190,16 @@ func (s *Server) login(w http.ResponseWriter, r *Request) error {
 		if e.Code != core.CodeUnauthenticated && e.Code != core.CodeTooMany {
 			return err
 		}
-		page := s.gate(form, userField, passwordField)
-		page.Next = next(r)
-		page.Stop, page.StopText, _ = cutSentence(e.Message)
+		message := e.Message
 		if e.Code == core.CodeUnauthenticated && e.RetryAfter > 0 {
-			page.StopText = strings.TrimSpace(page.StopText + " The wait grows with every wrong try, and no account is locked for good.")
+			message += " The wait grows with every wrong try, and no account is locked for good."
 		}
+		form.Name("pw", "password", "the password")
+		form.Refuse(core.Invalidf("password", "%s", message))
+		again := passwordField
+		again.Focus = true // a reader hears the field with what is wrong
+		page := s.gate(form, userField, again)
+		page.Next = next(r)
 		return s.Render(w, r, statusOf(err), "login", "Error: Sign in", page)
 	}
 	SetSession(w, in)
@@ -245,18 +233,25 @@ func (s *Server) signedIn(w http.ResponseWriter, r *Request, p core.Principal, t
 }
 
 func (s *Server) loginCodePage(w http.ResponseWriter, r *Request) error {
-	return s.loginCodeForm(w, r, http.StatusOK, NewForm(nil), false)
+	return s.loginCodeForm(w, r, http.StatusOK, NewForm(nil), r.URL.Query().Get("with") == "recovery")
 }
 
 func (s *Server) loginCodeForm(w http.ResponseWriter, r *Request, status int, form *Form, recovery bool) error {
+	field, title, other := codeField("Code", ""), "Your code", url.Values{"with": {"recovery"}}
 	if recovery {
 		form.Name("rec", "code", "the recovery code")
+		field, title, other = Field{ID: "rec", Label: "Recovery code", InputClass: "mono", Autocomplete: "off", Plain: true, Required: true}, "Recovery code", url.Values{}
 	} else {
 		form.Name("otp", "code", "the code")
 	}
-	page := s.gate(form, codeField("Code from your authenticator app"), Field{ID: "rec", Label: "Recovery code", Hint: "One of the ten you saved. Each works once.", InputClass: "mono", Autocomplete: "off", Plain: true})
+	field.Focus = form.Refused
+	page := s.gate(form, field)
 	page.Next, page.Name, page.Recovery = next(r), r.Principal.Name, recovery
-	return s.Render(w, r, status, "login-code", titleOf(form, "Enter your one-time code"), page)
+	if page.Next != "" {
+		other.Set("next", page.Next)
+	}
+	page.Other = address("/login/code", other)
+	return s.Render(w, r, status, "login-code", titleOf(form, title), page)
 }
 
 func (s *Server) loginCode(w http.ResponseWriter, r *Request) error {
@@ -313,6 +308,10 @@ type proofPage struct {
 	Counts   string
 	Name     string
 }
+
+// Place: the page stands between two others and belongs to no entry of the
+// navigation, whichever form it holds back.
+func (proofPage) Place() string { return "/reauth" }
 
 // proofWords say what each form with a proof of identity is about to do.
 // {name} is the field "name" of the form.
@@ -403,6 +402,7 @@ func (s *Server) proofForm(w http.ResponseWriter, r *Request, status int, form *
 		page.Button = words[1]
 	}
 	page.Field = form.Field(passwordField)
+	page.Field.InputClass, page.Field.Focus = "mid2", form.Refused
 	page.Field.Label = "Password of " + r.Principal.Name
 	return s.Render(w, r, status, "reauth", titleOf(form, "Enter your password again"), page)
 }

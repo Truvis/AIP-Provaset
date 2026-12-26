@@ -107,6 +107,10 @@ func TestLogin(t *testing.T) {
 	v.checkPage(v.get("/login?next=/findings%3Fkev=true").has(t, 200, "To the console at console.example.com", "Lost your password?"))
 	a := v.post("/login", url.Values{"name": {"j.hale"}, "pw": {"wrong password"}})
 	a.has(t, 401, "The user name or the password is wrong. Try again in 4 seconds.", "no account is locked for good")
+	v.checkPage(a)
+	if !strings.Contains(a.Body, `aria-invalid="true" aria-describedby="pw-err"`) {
+		t.Error("the field of the password does not say what is wrong")
+	}
 	if a.Header.Get("Location") != "" || !strings.Contains(a.Body, `value="j.hale"`) || strings.Contains(a.Body, "wrong password") {
 		t.Error("the name must stay, and the password must not come back")
 	}
@@ -115,7 +119,7 @@ func TestLogin(t *testing.T) {
 
 	next := url.Values{"next": {"/findings?kev=true"}}
 	in := url.Values{"name": {"j.hale"}, "pw": {demo.Password}, "next": next["next"]}
-	v.checkPage(v.post("/login", in).has(t, 200, "Enter your one-time code", "Signing in as j.hale. The password was right."))
+	v.checkPage(v.post("/login", in).has(t, 200, "Your code", "Six digits from the app on your phone.", "You sign in as j.hale.", "Use a recovery code"))
 	if got := v.get("/findings"); got.Status != 303 || got.Header.Get("Location") != "/login/code" {
 		t.Errorf("without the code a page answers %d %s", got.Status, got.Header.Get("Location"))
 	}
@@ -127,9 +131,15 @@ func TestLogin(t *testing.T) {
 	}
 	v.checkPage(a)
 	v.post("/login/code", code("otp", demo.UsedCode)).has(t, 400, "This code was used already. Wait for the next one.")
-	if a := v.post("/login/code", code("rec", "wrong")); !strings.Contains(a.Body, "<details class=\"more\" open>") {
-		t.Error("the form for the recovery code is closed after a mistake in it")
+	// The recovery code has a page of its own, and the address goes along.
+	a = v.get(v.get("/login/code?next=/findings%3Fkev=true").href(t, "/login/code?next="))
+	v.checkPage(a.has(t, 200, "One of the ten codes that you kept", "Use the app instead"))
+	if !strings.Contains(a.Body, `name="next" value="/findings?kev=true"`) || strings.Contains(a.Body, `name="otp"`) {
+		t.Error("the page of the recovery code lost the page to go to, or asks for the code of the phone")
 	}
+	a = v.post("/login/code", code("rec", "wrong"))
+	a.has(t, 400, "Recovery code", "none of the recovery codes that are left").hasNot(t, "Six digits")
+	v.checkPage(a)
 	v.post("/login/code", code("otp", demo.Code)).has(t, 200, "Findings", "Used in attacks")
 
 	// Signing out, and a session that ends.
@@ -140,7 +150,7 @@ func TestLogin(t *testing.T) {
 	if a.Header.Get("Location") != "/login?ended=1&next=%2Ffindings%3Fkev%3Dtrue" {
 		t.Errorf("the end of a session leads to %s", a.Header.Get("Location"))
 	}
-	v.checkPage(v.get(a.Header.Get("Location")).has(t, 200, "Your session has ended.", "All findings", "The filter", "Sign in as somebody else"))
+	v.checkPage(v.get(a.Header.Get("Location")).has(t, 200, "Your session has ended", "Sign in, and you come back to the same page with its filter.", "Sign in as somebody else"))
 	// Nothing outside of the console, and no page that signs in or out.
 	for _, to := range []string{"https://example.org/", "//example.org", "/logout", `/\example.org`} {
 		if a := v.get("/login?next=" + url.QueryEscape(to)); strings.Contains(a.Body, `name="next"`) {
@@ -201,7 +211,7 @@ func TestProofKeepsTheForm(t *testing.T) {
 	for _, m := range regexp.MustCompile(`<input type="hidden" name="([^"]+)" value="([^"]*)">`).FindAllStringSubmatch(a.Body, -1) {
 		kept.Add(m[1], strings.NewReplacer("&lt;", "<", "&gt;", ">", "&#34;", `"`, "&amp;", "&").Replace(m[2]))
 	}
-	v.post("/reauth", kept).has(t, 200, "N. <b>New</b> was added.", "Operator, viewer", "one-time-")
+	v.post("/reauth", kept).has(t, 200, "N. <b>New</b> was added", "Operator, viewer", "one-time-")
 	v.get("/settings/users").has(t, 200, "n.new")
 
 	// Only a form that waits for a proof is sent on. Everything else leads back.
@@ -227,12 +237,12 @@ func TestProofKeepsTheForm(t *testing.T) {
 func TestErrorPages(t *testing.T) {
 	v := visit(t, demo.Options{}, "l.costa")
 	a := v.get("/settings/audit")
-	a.has(t, 403, "Your role cannot open the audit log.", "It needs the role admin or auditor. You are signed in as l.costa with the role viewer.", "M. Okafor and T. Brandt are admins. They give roles under Settings, Users.").hasNot(t, "If it happens again")
+	a.has(t, 403, "403", "Your role cannot open the audit log", "It needs the role admin or auditor. You are signed in as l.costa with the role viewer.", "M. Okafor and T. Brandt are admins. They give roles under Settings, Users.").hasNot(t, "If it happens again")
 	v.checkPage(a)
-	v.get("/reports/new").has(t, 403, "Your role cannot open the form for a new report.", "It needs the role operator.")
-	v.post("/reports/selection", nil).has(t, 403, "Your role cannot do this.")
-	v.get("/reports/"+demo.ID("report", "x")).has(t, 404, "There is no page at this address.", "Look for it")
-	v.get("/reports?type=x").has(t, 400, "The address or the form cannot be read.", "If it happens again")
+	v.get("/reports/new").has(t, 403, "Your role cannot open the form for a new report", "It needs the role operator.")
+	v.post("/reports/selection", nil).has(t, 403, "Your role cannot do this")
+	v.get("/reports/"+demo.ID("report", "x")).has(t, 404, "There is no page at this address", "Look for it")
+	v.get("/reports?type=x").has(t, 400, "The address or the form cannot be read", "If it happens again")
 }
 
 func TestWhatWasRefused(t *testing.T) {
@@ -279,9 +289,9 @@ func TestPageLimit(t *testing.T) {
 		}
 	})
 	for path, want := range map[string][]string{
-		"/findings?q=x":             {"This list takes too long.", "A filter that leaves fewer findings helps.", `href="/findings?verdict=exposed"`, `href="/findings?q=x"`},
+		"/findings?q=x":             {"This list takes too long", "A filter that leaves fewer findings helps.", `href="/findings?verdict=exposed"`, `href="/findings?q=x"`},
 		"/findings?verdict=exposed": {"Only known exploited"},
-		"/reports":                  {"This page takes too long.", "The console stopped after 0 seconds, so that others can go on working. Nothing was changed.", "Try again"},
+		"/reports":                  {"This page takes too long", "The console stopped after 0 seconds, so that others can go on working. Nothing was changed.", "Try again"},
 	} {
 		resp := f.do(req{path: path, session: "viewer"})
 		text := body(t, resp)
@@ -331,9 +341,9 @@ func TestNavigationFollowsTheRoutes(t *testing.T) {
 		t.Error("the page is not marked in the navigation")
 	}
 	// A page that does not exist has the navigation too, and the search.
-	v.get("/nothing/here").has(t, 404, "There is no page at this address.", "Look for it", "Start")
+	v.get("/nothing/here").has(t, 404, "There is no page at this address", "Look for it", "Start")
 	v.as("")
-	v.get("/nothing/here").has(t, 404, "There is no page at this address.").hasNot(t, "Detections")
+	v.get("/nothing/here").has(t, 404, "There is no page at this address").hasNot(t, "Detections")
 }
 
 func TestLiveRequestsOfAPage(t *testing.T) {

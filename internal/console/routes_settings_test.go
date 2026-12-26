@@ -149,7 +149,7 @@ func settingsAndPeople(t *testing.T, c *client) {
 	other.page("/account").submit("/logout", nil, 303, "/login").follow("You are signed out")
 	in = other.page("/login?next=" + url.QueryEscape("/findings"))
 	in.submit("/login", url.Values{"name": {"rob"}, "pw": {herons}}, 303, "/login/code")
-	ask := other.page("/login/code?next=%2Ffindings", "Enter your one-time code")
+	ask := other.page("/login/code?with=recovery&next=%2Ffindings", "One of the ten codes that you kept")
 	ask.submit("/login/code", url.Values{"otp": {"123"}}, 400, "").has("neither a code of 6 digits nor one of your unused recovery codes")
 	time.Sleep(1100 * time.Millisecond)
 	ask.submit("/login/code", url.Values{"rec": {codes[0][1]}}, 303, "/findings")
