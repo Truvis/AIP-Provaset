@@ -10,7 +10,7 @@ What is asked for one by one is worked out from the CVE List, and nobody keeps a
                own list of files lacks
     Fortinet   every notice that a record points to. For attacked flaws the page for people as well
     Palo Alto  the records about PAN-OS whose notice has a number of its own
-    NVD        attacked flaws of five makers for which neither the record nor a notice names a version
+    NVD        the attacked flaws of five makers whose notices no program can read
 """
 
 from __future__ import annotations
@@ -49,7 +49,6 @@ _FORTINET_NOTICE = re.compile(rb"FG-IR-[0-9]{2}-[0-9]{1,4}(?![0-9])", re.IGNOREC
 _NVD_MAKERS = {"citrix", "ivanti", "pulse secure", "mobileiron", "f5"}
 # Their products that we do not read. Any other name is asked about.
 _NVD_OTHERS = re.compile(r"content collaboration|session recording|sharefile|storefront|workspace app|^sd-wan|guardrails|cloud services? appliance|endpoint manager \(epm\)|sentry|virtual traffic manager", re.IGNORECASE)
-_NVD_SYSTEMS = ("netscaler", "ivanti-connect-secure", "ivanti-policy-secure", "ivanti-epmm", "bigip")
 ONCE_A_DAY = timedelta(hours=20)
 
 
@@ -316,8 +315,10 @@ def network_rows(ctx: Context) -> list[Source]:
             reader.take(record)
         boxes.merge(reader, boxes.typed())
         merged = network.merge(shelf, reader, [cisco.FEED, paloalto.FEED, fortinet.FEED, sonicwall.FEED])
-        silent = {f"CVE-{cve}" for cve, (maker, product) in attacked.items() if maker in _NVD_MAKERS and not _NVD_OTHERS.search(product) and not any((said := reader.said[i].get(cve)) and (said.ranges or said.listed) for i in _NVD_SYSTEMS)}
-        asked.append(_fetch(ctx, "nvd", lambda online: [online.fill(PUBLISHERS["nvd"], nvd.wanted(silent, ctx.now.strftime("%Y-%m")), readable=_READABLE["nvd"])]))
+        # Every one, and not only those that nobody else gives a version: a record can name Connect Secure and say nothing about
+        # Policy Secure. The merge takes from the NVD only what no other source has.
+        listed = {f"CVE-{cve}" for cve, (maker, product) in attacked.items() if maker in _NVD_MAKERS and not _NVD_OTHERS.search(product)}
+        asked.append(_fetch(ctx, "nvd", lambda online: [online.fill(PUBLISHERS["nvd"], nvd.wanted(listed, ctx.now.strftime("%Y-%m")), readable=_READABLE["nvd"])]))
         merged += network.merge(shelf, reader, [nvd.FEED, f5.FEED])
         said, times = network.told(shelf, merged)
         boxes.merge(reader, boxes.typed(), last=True)

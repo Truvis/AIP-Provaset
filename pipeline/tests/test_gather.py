@@ -16,7 +16,7 @@ import msrcsite
 import pytest
 from conftest import fake_provaset
 from feedsite import KEV, Site
-from test_advisories import branch, csaf, flaw
+from test_advisories import branch, csaf, flaw, nvd_answer
 from test_bundle_prepared import DEV, documents
 
 from provaforge.advisories import f5, sonicwall
@@ -102,6 +102,7 @@ def site(monkeypatch):
     for name, spec in lists.LISTS.items():
         monkeypatch.setitem(lists.LISTS, name, replace(spec, least=1))
     msrcsite.make_small(monkeypatch)
+    monkeypatch.setattr(steps.readers, "LEAST_KEV", 1)
     kev = json.loads((Path(__file__).parent / "fixtures" / "feeds" / "kev.json").read_bytes())
     pages = {
         **listsite.pages(), **msrcsite.site_pages(),
@@ -272,6 +273,25 @@ def test_one_run_makes_everything_and_the_next_one_asks_only_for_what_is_new(tmp
     again = [str(request.url) for request in site.log[asked:]]
     assert XE not in again and ARCHIVE_URL not in again and not [url for url in again if "/cvrf/v3.0/cvrf/" in url], again
     assert rows_of(tmp_path) == made
+
+
+def test_the_nvd_fills_the_second_system_of_a_record(tmp_path, site):
+    """The record gives versions of Connect Secure and says nothing about Policy Secure, which has the same flaw. Found when the
+    first whole run lacked two flaws that a list made by hand had."""
+    cve = "2099-5000"
+    kev = json.loads(site.bodies[KEV])
+    kev["vulnerabilities"] += [{**kev["vulnerabilities"][0], "cveID": f"CVE-{cve}", "vendorProject": "Ivanti", "product": "Connect Secure and Policy Secure"},
+                               {**kev["vulnerabilities"][0], "cveID": "CVE-2099-5001", "vendorProject": "Ivanti", "product": "Sentry"}]
+    site.put(KEV, json.dumps({**kev, "count": len(kev["vulnerabilities"])}).encode())
+    said = nvd_answer(("a:ivanti:connect_secure:9.0:r3:*:*:*:*:*:*", {}), ("a:ivanti:policy_secure:9.0:r3:*:*:*:*:*:*", {}))
+    said["vulnerabilities"][0]["cve"]["id"] = f"CVE-{cve}"
+    site.put(steps.nvd.API_URL.format(cve=f"CVE-{cve}"), json.dumps(said).encode())
+    site.put(ARCHIVE_URL, archive({**RECORDS, cve: record(cve, "ivanti", "Connect Secure", [{"version": "9.1R1", "status": "affected"}])}))
+    assert go(tmp_path, site, NETWORK)["nvd"]["status"] == "new"
+    made = rows_of(tmp_path)
+    assert "9.0R3" in made["ivanti-policy-secure-all"][("ivanti-policy-secure", cve)]["listed"]
+    assert "9.0R3" not in json.dumps(made["ivanti-connect-secure-all"][("ivanti-connect-secure", cve)])  # its own maker speaks
+    assert not [r for r in site.log if "CVE-2099-5001" in str(r.url)]  # no row is about that product
 
 
 def test_only_one_kind(tmp_path, site):
