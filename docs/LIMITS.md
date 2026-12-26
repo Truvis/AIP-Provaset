@@ -256,7 +256,12 @@ A version row holds for the builds of its release. `docs/SPEC.md` section 5.2 sa
 
 The scanner looks for the programs of a closed table (`internal/collect/programtable.go`) and for the libraries that rows speak about (`internal/collect/libraries.go`). Everything else on a disk stays unseen, and the report does not name what it did not look for.
 
-**The rows have to be in the content.** `scripts/get-version-data.sh`, which the owner's console uses, makes only those about the packages of distributions. The rows about programs, libraries, Windows and devices are made by the commands in `pipeline/README.md`. Without them nobody looks for a program, and no report says that something is missing.
+**The rows have to be in the content.** `scripts/get-version-data.sh` makes all four kinds since 2026-12-26: packages of Linux distributions, programs and libraries, Windows and Microsoft, network devices and virtualisation. When a content lacks a kind as a whole, the report of every machine that needs it says so (`not_compared`, and a sentence), and the page about the content has a line for it. What this does not tell:
+
+- **A part of a kind.** When Cisco never answered, there are rows about Cisco's systems from the CVE List alone. They are right and say "unknown" more often. The run names Cisco, and the report of a device does not.
+- **A record that changes without a line in the log of the CVE List.** The nightly run reads what the log names. The whole list is read once a month, and finds the rest then.
+- **The newest release of BIG-IP.** F5 has no list of its releases that a program can read. The eight pages are named in `pipeline/provaforge/advisories/f5.py`, and somebody has to add the next one. Until then a repair in it is not known, and the finding stays.
+- **What stands in no record.** The typed lines (`device_typed.yaml`, `windows_programs.yaml`, `programs/table.yaml`, `libraries.yaml`) come with the program and not with the data. They get new lines with an update of Provaset.
 
 **What it does not find**
 

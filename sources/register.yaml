@@ -47,8 +47,8 @@ sources:
     trap: Read text ranges ("< 1.2.3", 34,380 uncovered records) and single versions (62,081) too, not only the fields lessThan
     update: every 7 minutes
     fetch:
-      how: One record per CVE from the CVE service, the log of changes from GitHub. The whole list is one archive, once a
-        day at most
+      how: The whole list is one archive, once a month. After that the log of changes from GitHub, and each record that it
+        names. Single records also from the CVE service
       from:
       - https://cveawg.mitre.org/api/cve/*
       - https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/*
