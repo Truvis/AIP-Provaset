@@ -29,6 +29,7 @@ from ..cvelist.write import check_directory
 from ..lists.build import HEALTH, HOTPATCHES, MSRC, Sources
 from ..util import PipelineError, parse_json, rfc3339, utc_now, write_json
 from . import builds, health, products, rows
+from .steps import step
 
 SUMMARY = "summary.json"
 
@@ -63,7 +64,7 @@ def make(sources: Sources, archive: Path, out: Path) -> dict[str, Any]:
     products.take_records({p.id: p for p in found}, kept, notes)
 
     time = sources.times[MSRC]
-    summary = {"feed_times": sources.times, "windows": rows.write(out, windows, time), "products": products.write(out, found, time), "notes": notes.as_list()}
+    summary = {"feed_times": sources.times, "windows": rows.write(out, windows, time), "products": products.write(out, found, time, {f.id for f in flaws if step(f)}), "notes": notes.as_list()}
     write_json(out / SUMMARY, summary)
     return summary
 

@@ -29,7 +29,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Any, Callable, Iterable, Iterator
+from typing import Any, Callable, Collection, Iterable, Iterator
 
 from ..bundles import files
 from ..bundles.model import FIXED, UNDETERMINED, UNFIXED, FeedError, Notes
@@ -103,6 +103,7 @@ class Product:
     branches: list[Branch]
     feeds: tuple[str, ...]
     alone: bool = False  # a branch says nothing about another one, as for .NET
+    lines: bool = False  # the id of a branch is the beginning of its versions, "16.0.20625". Any other version is of no branch
     scheme: str = "numbers"
     margin: int = MARGIN_DAYS
     said: dict[str, Said] = field(default_factory=dict)
@@ -119,7 +120,9 @@ class Product:
                     self._by_kb[kb].append((branch, build))
 
     def branch_of(self, number: Version) -> Branch | None:
-        """The last branch that begins at or below the version."""
+        """The branch of a version. A line that no table has is no branch: the next lower one would call it repaired."""
+        if self.lines:
+            return next((b for b in self.branches if number[: b.id.count(".") + 1] == tuple(map(int, b.id.split(".")))), None)
         found = None
         for branch in self.branches:
             if branch.builds[0].version <= number:
@@ -172,7 +175,7 @@ def exchange(text: str) -> list[Product]:
             branch.builds.append(Release(number, tables.day(row["release date"]), (kb.group(1),) if kb else ()))
     tables.expect("Exchange builds", sum(len(b.builds) for b in found.values()), LEAST["exchange"])
     names = {0: "Exchange Server 2013", 1: "Exchange Server 2016", 2: "Exchange Server 2019 and Subscription Edition"}
-    return [Product(f"exchange-15.{minor}", names[minor], [b for key, b in found.items() if key[1] == minor], (BUILDS_FEED,)) for minor in sorted(names)]
+    return [Product(f"exchange-15.{minor}", names[minor], [b for key, b in found.items() if key[1] == minor], (BUILDS_FEED,), lines=True) for minor in sorted(names)]
 
 
 _SQL = {13: "2016", 14: "2017", 15: "2019", 16: "2022", 17: "2025", 12: "2014"}
@@ -449,7 +452,7 @@ def office(fixes: str, builds: str, flaws: Iterable[Flaw], notes: Notes) -> list
     for day, found in fixes_of.items():
         for line, build in found.items():  # another channel can have a build of that day with a lower number
             found[line] = max(build, min((b for b, d in lines[line].items() if d == day), default=build))
-    apps = Product(APPS, "Microsoft 365 Apps", [Branch(f"16.0.{line}", f"Version with build {line}", [Release(b, d) for b, d in found.items()]) for line, found in lines.items()], (OFFICE_FEED,))
+    apps = Product(APPS, "Microsoft 365 Apps", [Branch(f"16.0.{line}", f"Version with build {line}", [Release(b, d) for b, d in found.items()]) for line, found in lines.items()], (OFFICE_FEED,), lines=True)
     volumes = {k: Product(k, name, [Branch("all", name, [Release(b, d) for b, d in before[k].items()])], (OFFICE_FEED,)) for k, name in _LINES.items() if before[k]}
     where: dict[str, str] = {}  # the last day that names a flaw
     for item in days:
@@ -578,7 +581,7 @@ def by_version(flaws: Iterable[Flaw], notes: Notes) -> list[Product]:
     for key, found in sorted(said.items()):
         name = _DEFENDER[key][0] if key in _DEFENDER else "Visual Studio"
         starts = {branch: _DEFENDER[key][2] if key in _DEFENDER else (*map(int, branch.split(".")), 0) for known in found.values() for branch in known}
-        product = Product(key, name, [Branch(b, name if b == "all" else f"{name} {b}", [Release(start, "")]) for b, start in starts.items()], (), alone=True)
+        product = Product(key, name, [Branch(b, name if b == "all" else f"{name} {b}", [Release(start, "")]) for b, start in starts.items()], (), alone=True, lines=key not in _DEFENDER)
         product.said = {cve: Said(fixed=dict(known)) for cve, known in found.items() if known}
         out.append(product)
     return out
@@ -595,7 +598,7 @@ def dotnet(channels: dict[str, Any], flaws: Iterable[Flaw], notes: Notes) -> lis
     The release files of the makers say which release repairs a flaw. The documents say for which system: a flaw that
     they give to Windows only is no flaw of a Linux machine.
     """
-    runtime = Product("dotnet-runtime", ".NET runtime", [], (DOTNET_FEED,), alone=True)
+    runtime = Product("dotnet-runtime", ".NET runtime", [], (DOTNET_FEED,), alone=True, lines=True)
     fixed: dict[tuple[str, str], tuple[Version, str]] = {}
     branches = []
     for channel, document in channels.items():
@@ -694,10 +697,11 @@ def framework(flaws: Iterable[Flaw], notes: Notes) -> Product:
 # --- files -------------------------------------------------------------------------------
 
 
-def lines(product: Product) -> Iterator[dict[str, Any]]:
-    """One line for each branch, with the version that it begins at.
+def lines(product: Product, steps: Collection[str] = ()) -> Iterator[dict[str, Any]]:
+    """One line for each branch. "line" is the beginning of all its versions. Where that is not enough, "from" is its first
+    version, and it ends where the next one begins.
 
-    With the scheme "kb" the line has the KB numbers of the branch in their order, and a flaw names the first one with the
+    "step" names the flaws that the update alone does not end (steps.py). With the scheme "kb" the line has the KB numbers of the branch in their order, and a flaw names the first one with the
     repair. "only" names the operating systems of a flaw that not all of them have.
     """
     rows = product.rows()
@@ -706,7 +710,7 @@ def lines(product: Product) -> Iterator[dict[str, Any]]:
         if not said:
             continue
         by_kb = product.scheme == "kb"
-        line: dict[str, Any] = {"package": branch.id, "updates": [b.kbs[0] for b in branch.builds]} if by_kb else {"package": branch.id, "name": branch.name, "from": written(branch.builds[0].version)}
+        line: dict[str, Any] = {"package": branch.id, "updates": [b.kbs[0] for b in branch.builds]} if by_kb else {"package": branch.id, "name": branch.name, **({"line": branch.id} if product.lines else {"from": written(branch.builds[0].version)})}
         by_version: dict[str, dict[Version, list[str]]] = defaultdict(lambda: defaultdict(list))
         for cve in sorted(said):
             if said[cve][0] in (FIXED, SINCE):
@@ -716,6 +720,8 @@ def lines(product: Product) -> Iterator[dict[str, Any]]:
         for status in (UNFIXED, UNDETERMINED):
             if found := [cve for cve in sorted(said) if said[cve][0] == status]:
                 line[status] = found
+        if found := [cve for cve in sorted(said) if cve in steps and said[cve][0] in (FIXED, SINCE)]:
+            line["step"] = found
         only: dict[str, list[str]] = defaultdict(list)
         for cve in sorted(said):
             if cve in product.only:
@@ -725,11 +731,11 @@ def lines(product: Product) -> Iterator[dict[str, Any]]:
         yield line
 
 
-def write(directory: Path, products: list[Product], feed_time: str) -> dict[str, Any]:
+def write(directory: Path, products: list[Product], feed_time: str, steps: Collection[str]) -> dict[str, Any]:
     directory = check_directory(directory)
     summary: dict[str, Any] = {}
     for product in products:
-        found = list(lines(product))
+        found = list(lines(product, steps))
         if not found:
             continue
         head = {
@@ -738,5 +744,5 @@ def write(directory: Path, products: list[Product], feed_time: str) -> dict[str,
         }  # fmt: skip
         files.write(directory, f"rows/{product.id}-all.jsonl.gz", b"\n".join([files.dump(head), *map(files.dump, found)]) + b"\n", len(found), head)
         count = {status: sum(sum(map(len, line[status].values())) if isinstance(line[status], dict) else len(line[status]) for line in found if status in line) for status in (FIXED, SINCE, UNFIXED, UNDETERMINED)}
-        summary[product.id] = {"cves": len(product.said), "branches": len(found), **count, "without a build": sum(1 for s in product.said.values() if not s.fixed)}
+        summary[product.id] = {"cves": len(product.said), "branches": len(found), **count, "without a build": sum(1 for s in product.said.values() if not s.fixed), "more than the update is needed": len(product.said.keys() & set(steps))}
     return summary

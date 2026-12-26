@@ -2060,7 +2060,7 @@ sources:
     feeds: [microsoft-server-builds]
     check:
       address: https://learn.microsoft.com/en-us/exchange/new-features/build-numbers-and-release-dates
-      form: text
+      form: html
       has: [Exchange Server build numbers and release dates]
 
   - id: jenkins-update-center
@@ -2186,7 +2186,7 @@ sources:
     feeds: [office-updates]
     check:
       address: https://learn.microsoft.com/en-us/officeupdates/microsoft365-apps-security-updates
-      form: text
+      form: html
       has: [Current Channel, Semi-Annual Enterprise Channel]
 
   - id: winhealth
@@ -2217,8 +2217,8 @@ sources:
     feeds: [windows-release-health]
     check:
       address: https://learn.microsoft.com/en-us/windows/release-health/windows-server-release-info
-      form: text
-      has: [Windows Server hotpatch calendar, Baseline (Restart)]
+      form: html
+      has: [Windows Server release information, Update type]
 
   - id: hotpatch-notes
     name: Release notes for hotpatches

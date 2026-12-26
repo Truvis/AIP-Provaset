@@ -263,6 +263,10 @@ def test_exchange_every_cumulative_update_is_a_branch() -> None:
     assert judge(product, "15.2.2956.4")["2099-0201"] == "unknown"
     # Attacked, and Microsoft names no update.
     assert judge(product, "15.2.2562.57")["2026-145693"] == "unknown"
+    # A version of a line that no table has belongs to no branch. The next lower one would call it repaired.
+    assert product.branch_of((15, 2, 2700, 1)) is None and product.branch_of((15, 2, 1748, 1)).id == "15.2.1748"  # type: ignore[union-attr]
+    first = next(products.lines(product, {"2021-26855", "2099-0201"}))
+    assert first["line"] == "15.2.330" and first["step"] == ["2021-26855"]  # the other one is not repaired there
 
 
 def test_sql_server_has_two_lines() -> None:

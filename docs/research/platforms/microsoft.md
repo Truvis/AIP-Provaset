@@ -27,7 +27,7 @@ Written 2026-12-26. Everything here was measured that day with `pipeline/provafo
 | Build tables of Exchange, SQL Server, SharePoint, Office | Every build with its day | Section 5 |
 | `releases.json` of `dotnet/core` | Flaws per release of .NET | Some repairs came again in a later release |
 
-CSAF files of Microsoft were not connected: they hold the same builds as the monthly documents, one file for each flaw, and leave out what replaces what. Neither was the update history, because release health says the same. It served as a test.
+The CSAF and VEX files of Microsoft were looked at and not connected. For CVE-2026-134145, CVE-2026-50507 and CVE-2021-34527 they hold the same builds and KB numbers as the monthly documents, the mistake of the second one included. They have no predecessor, no restart and no product that is "not affected", they need one request for each flaw, and there is none for a flaw of 2018. The update history was not connected either, because release health says the same. It served as a test.
 
 **Which sources are independent.** The documents and the CVE List come from one database and share their mistakes. Release health is written apart from them. So it decides which number is a build. Test against a fourth publication, the update history: of 1,624 pairs of build and KB number that both have, 1,623 are equal. The other one is a typing mistake there ("KB55134134").
 
@@ -101,7 +101,7 @@ So the witnesses speak first. Only where they leave a flaw open, and none of the
 
 ## 5. Products beyond Windows
 
-`python -m provaforge.microsoft rows` writes one file for each product, `ecosystem` `program`, `release` `all`. A line is a branch with the version that it begins at (`from`). A machine belongs to the last branch that begins at or below its version. New statements: `unfixed` (this branch gets no updates any more, and the record says that all older versions are affected), `since` (repaired from this version on, unknown below), `only` (operating systems of a flaw of .NET).
+`python -m provaforge.microsoft rows` writes one file for each product, `ecosystem` `program`, `release` `all`. A line is a branch. `line` is the beginning of all its versions ("16.0.20625"), and a version that fits no line gets no answer. SQL Server, SharePoint and Office with a volume licence have `from` instead: the branch goes from there to the next one. New statements: `unfixed` (this branch gets no updates any more, and the record says that all older versions are affected), `since` (repaired from this version on, unknown below), `only` (operating systems of a flaw of .NET). `step` is the one of section 4.
 
 | Product | Branch | Flaws |
 | --- | --- | --- |
