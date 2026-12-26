@@ -95,6 +95,10 @@ Each file holds one feed and names its terms, so a feed is taken out by taking i
 
 `platforms.json` has one line per release: `distro` and `release` as in `/etc/os-release`, `end_of_support` and the page of the publisher that says so. Every date was read on that page on 2026-12-25. Releases that ended long ago are listed as well, as far back as a release has an `/etc/os-release`: a host that still runs one hears that its support has ended, and not only that there are no rows for it.
 
+The lines about Windows come from the table of endoflife.date (MIT) of 2026-12-26. 57 of their 64 days were found on Microsoft's own page of the product on the same day. For seven versions of Windows Server that lived shorter, Microsoft's page names no day any more: they point to endoflife.date. A client has a line for Home and Pro (`11-23h2`), one for companies and schools (`11-23h2-enterprise`), and one for long-term servicing where there is such an edition (`10-21h2-ltsc`). `attacked` stands only at releases without rows, because rows judge each flaw and a number beside them would say it twice.
+
+`retired.json` has programs without support, 26 on Windows today: old Office, Acrobat, Flash, Silverlight, Exchange, SharePoint, SQL Server. `matches` are the names that `internal/document/programs.go` gives them. `python -m provaforge.microsoft ended` prints the flaws for `attacked`.
+
 - The date is the last day on which everybody gets security fixes without a contract. For Debian that is the end of LTS and not the end of the work of the security team. For Red Hat, which needs a subscription in any case, it is the end of the Maintenance Support phase.
 - Ubuntu names a month. The table has its last day, so that no host is called unsupported too early.
 - Alpine supports the `main` repository until the date. `community` ends with the next release, half a year later.

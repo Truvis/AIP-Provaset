@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from datetime import timedelta
 
@@ -382,7 +383,10 @@ def test_the_table_of_this_repository():
     ends = {(p["distro"], p["release"]): p["end_of_support"] for p in table}
     assert ends[("debian", "11")] == "2026-08-31" and ends[("alpine", "3.21")] == "2026-11-01" and ends[("rhel", "9")] == "2032-05-31"
     assert all(p["url"].startswith("https://") for p in table)
-    assert [(p["distro"], [int(x) for x in p["release"].split(".")]) for p in table] == sorted((p["distro"], [int(x) for x in p["release"].split(".")]) for p in table)
+    order = [(p["distro"], [(int(x), "") if x.isdigit() else (0, x) for x in re.findall("[0-9]+|[a-z]+", p["release"])]) for p in table]  # 10-1607, 10-1607-enterprise, 10-22h2
+    assert order == sorted(order)
+    # An edition with a longer support has a line of its own, and its day is not the earlier one.
+    assert all(ends[("windows-client", r)] <= day for (d, name), day in ends.items() if d == "windows-client" for r, _, more in [name.partition("-enterprise")] if name != r)
 
 
 def test_the_table_and_the_releases_with_rows_are_compared():
