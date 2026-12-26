@@ -336,6 +336,8 @@ func cause(err error) string {
 		return "not a regular file"
 	case errors.Is(err, fs.ErrPermission):
 		return "permission denied"
+	case errors.Is(err, errTooSlow):
+		return errTooSlow.Error()
 	case errors.Is(err, context.DeadlineExceeded):
 		return "timed out"
 	case errors.Is(err, context.Canceled):

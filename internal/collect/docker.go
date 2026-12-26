@@ -24,6 +24,7 @@ var containerNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
 type dockerTransport struct {
 	docker    string
 	container string
+	limit     timeLimit
 	remoteFS
 }
 
@@ -92,7 +93,11 @@ func (d *dockerTransport) execPrefix() []string {
 }
 
 func (d *dockerTransport) run(ctx context.Context, argv []string, timeout time.Duration, maxOut int64) (*CommandResult, error) {
-	res, err := runLocal(ctx, argv, d.execPrefix(), timeout, maxOut)
+	return d.limit.run(ctx, argv, timeout, maxOut, d.send)
+}
+
+func (d *dockerTransport) send(ctx context.Context, prefix, argv []string, timeout time.Duration, maxOut int64) (*CommandResult, error) {
+	res, err := runLocal(ctx, argv, append(d.execPrefix(), prefix...), timeout, maxOut)
 	if err != nil {
 		return nil, fmt.Errorf("docker %s: %w", d.container, err)
 	}

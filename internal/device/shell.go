@@ -16,6 +16,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"provaset/internal/model"
+	"provaset/internal/onelogin"
 )
 
 // The command line of a device over SSH (docs/PLATFORMS.md sections 3.3 and 3.4).
@@ -109,6 +110,7 @@ func readShell(ctx context.Context, text, scheme string, s shellSystem, o Option
 // login opens the one connection. The host key is compared before the scanner says who it is.
 func login(ctx context.Context, to target, a Access, o Options) (*ssh.Client, error) {
 	var who *IdentityError
+	var once onelogin.Once
 	config := &ssh.ClientConfig{
 		User: to.user, Timeout: connectTime, ClientVersion: "SSH-2.0-provaset",
 		HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
@@ -131,7 +133,7 @@ func login(ctx context.Context, to target, a Access, o Options) (*ssh.Client, er
 		if err != nil {
 			return nil, errors.New("the stored key cannot be used for SSH")
 		}
-		config.Auth = []ssh.AuthMethod{ssh.PublicKeys(signer)}
+		config.Auth = []ssh.AuthMethod{ssh.PublicKeys(once.Signers(signer)...)}
 	}
 	conn, err := o.dial(ctx, "tcp", to.hostPort())
 	if err != nil {
@@ -146,7 +148,8 @@ func login(ctx context.Context, to target, a Access, o Options) (*ssh.Client, er
 		return nil, who
 	case err != nil:
 		conn.Close()
-		if strings.Contains(err.Error(), "unable to authenticate") {
+		// A device that took the key and wants more is one that does not let the scanner in.
+		if strings.Contains(err.Error(), "unable to authenticate") || errors.Is(err, onelogin.ErrTwice) {
 			return nil, fmt.Errorf("%w. It is not tried again in this scan", ErrRefused)
 		}
 		return nil, errors.New("the SSH connection failed: " + clean(err.Error(), 200))

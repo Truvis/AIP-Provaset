@@ -35,12 +35,14 @@ type Device struct {
 	ForeverPager bool          // the pager comes again and again
 	Greeting     string        // this in the place of a prompt
 	Slow         bool          // it takes the connection and says nothing
+	Half         bool          // it takes every right signature and says that it wants one more
 
 	signer ssh.Signer
 	l      net.Listener
 	mu     sync.Mutex
 	typed  []byte
 	logins int
+	signed int
 }
 
 // Start listens on an address, "127.0.0.1:0" for a free port of this machine.
@@ -80,6 +82,13 @@ func (d *Device) Typed() (string, int) {
 	return string(d.typed), d.logins
 }
 
+// Signed returns how many right signatures it got from a login that it never finished.
+func (d *Device) Signed() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.signed
+}
+
 func (d *Device) serve(conn net.Conn) {
 	defer conn.Close()
 	if d.Slow {
@@ -95,6 +104,16 @@ func (d *Device) serve(conn net.Conn) {
 		}
 		return nil, nil
 	}}
+	if d.Half {
+		var again ssh.ServerAuthCallbacks
+		again.PublicKeyCallback = config.PublicKeyCallback
+		config.VerifiedPublicKeyCallback = func(ssh.ConnMetadata, ssh.PublicKey, *ssh.Permissions, string) (*ssh.Permissions, error) {
+			d.mu.Lock()
+			d.signed++
+			d.mu.Unlock()
+			return nil, &ssh.PartialSuccessError{Next: again}
+		}
+	}
 	config.AddHostKey(d.signer)
 	_, channels, requests, err := ssh.NewServerConn(conn, config)
 	if err != nil {

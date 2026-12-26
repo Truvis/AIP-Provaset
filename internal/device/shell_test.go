@@ -206,6 +206,16 @@ func TestNoLoginWithoutAnApprovedHostKey(t *testing.T) {
 			t.Errorf("%v, %d logins", err, logins)
 		}
 	})
+	// "Partial success, go on with a key": without a limit it gets 63 signatures in one scan.
+	t.Run("a device that wants the login again and again", func(t *testing.T) {
+		for _, way := range []string{"gaia", "vyos"} {
+			d := good()
+			d.Half = true
+			if _, _, err := readShellOf(t, way, d); !errors.Is(err, ErrRefused) || d.Signed() != 1 {
+				t.Errorf("%s: %v, %d signatures", way, err, d.Signed())
+			}
+		}
+	})
 	t.Run("no key", func(t *testing.T) {
 		d := good()
 		_, _, err := readShellOf(t, "gaia", d, func(a *Access) { a.Key = nil })

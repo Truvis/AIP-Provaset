@@ -64,6 +64,9 @@ type testSSHServer struct {
 	authorized ssh.PublicKey // nil accepts any client
 	// silent accepts the session and never answers an exec request.
 	silent bool
+	// asRoot refuses signals and lets a command go on when its session is closed, as OpenSSH
+	// does for root.
+	asRoot bool
 
 	mu    sync.Mutex
 	execs []string
@@ -114,7 +117,7 @@ func (s *testSSHServer) session(ch ssh.Channel, requests <-chan *ssh.Request) {
 	var cmd *exec.Cmd
 	finished := make(chan struct{})
 	kill := func() {
-		if cmd != nil && cmd.Process != nil {
+		if cmd != nil && cmd.Process != nil && !s.asRoot {
 			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 		}
 	}
@@ -626,7 +629,8 @@ func TestSSHRun(t *testing.T) {
 		t.Errorf("stdout = %q, exit %d", res.Stdout, res.ExitCode)
 	}
 	cmds := srv.commands()
-	if len(cmds) != 1 || !strings.HasPrefix(cmds[0], "'env' 'LC_ALL=C' 'LANG=C' 'TZ=UTC' 'PATH="+commandPath+"' 'printf' '%s' '") {
+	const env = "'env' 'LC_ALL=C' 'LANG=C' 'TZ=UTC' 'PATH=" + commandPath + "' "
+	if len(cmds) != 2 || cmds[0] != env+"'timeout' '-s' 'KILL' '5' 'true'" || !strings.HasPrefix(cmds[1], env+"'timeout' '-s' 'KILL' '10' 'printf' '%s' '") {
 		t.Errorf("command line sent: %q", cmds)
 	}
 
