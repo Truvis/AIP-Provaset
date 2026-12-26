@@ -701,3 +701,20 @@ func TestWhatARefusedFormKeeps(t *testing.T) {
 	v.post("/schedules", url.Values{"name": {""}, "do": {"save"}}).has(t, 400, kept).hasNot(t, lost)
 	v.post("/settings/notifications", url.Values{"kind": {"smtp"}, "port": {"0"}}).has(t, 400, "Give the destination a name.", "Name the mail server.", "The port is a number", "Give at least one address.", "5 fields need a look")
 }
+
+// TestScanOnTheMachine: the line about a scan says what was closed, also when more
+// than that has changed.
+func TestScanOnTheMachine(t *testing.T) {
+	for want, x := range map[string]core.MachineScan{
+		"Checked, no change":                                  {},
+		"Checked, 1 finding opened":                           {Changed: 1, Target: core.ScanTarget{Opened: 1}},
+		"Checked, 59 findings closed, 26 changed":             {Changed: 85, Target: core.ScanTarget{Closed: 59}},
+		"Checked, 2 findings opened, 3 closed, 1,000 changed": {Changed: 1005, Target: core.ScanTarget{Opened: 2, Closed: 3}},
+	} {
+		x.Target.State = core.TargetCompleted
+		var line activityLine
+		if scanHere(&line, x); line.Text != want {
+			t.Errorf("%q, want %q", line.Text, want)
+		}
+	}
+}

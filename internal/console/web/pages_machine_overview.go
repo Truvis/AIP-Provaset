@@ -657,12 +657,17 @@ func scanHere(x *activityLine, y core.MachineScan) (quiet bool) {
 			x.Text = "Checked, no change"
 			return true
 		}
-		if x.Text = "Checked"; y.Changed > 0 {
-			x.Text += ", " + count(y.Changed, "finding", "findings") + " changed"
-			if t.Opened > 0 && t.Opened == y.Changed {
-				x.Text = "Checked, " + count(t.Opened, "finding", "findings") + " opened"
-			} else if t.Closed > 0 && t.Closed == y.Changed {
-				x.Text = "Checked, " + count(t.Closed, "finding", "findings") + " closed"
+		x.Text = "Checked"
+		for _, part := range []struct {
+			n    int
+			what string
+		}{{t.Opened, " opened"}, {t.Closed, " closed"}, {max(y.Changed-t.Opened-t.Closed, 0), " changed"}} {
+			switch {
+			case part.n == 0:
+			case x.Text == "Checked":
+				x.Text += ", " + count(part.n, "finding", "findings") + part.what
+			default:
+				x.Text += ", " + num(part.n) + part.what
 			}
 		}
 		if n := len(t.Lost); n > 0 {
