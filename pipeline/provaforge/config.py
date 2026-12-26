@@ -182,6 +182,9 @@ MAX_REPOSITORY_BYTES = 512 * 1024 * 1024  # 70 MB for Azure/AKS
 MAX_REPOSITORY_UNPACKED_BYTES = 4 * 1024 * 1024 * 1024
 MAX_REPOSITORY_FILE_BYTES = 16 * 1024 * 1024
 MAX_NUMBERS_BYTES = 32 * 1024 * 1024  # 5 MB for the enterprise numbers
+MAX_EXPLOIT_DB_BYTES = 64 * 1024 * 1024  # 11 MB
+MAX_EPSS_UNPACKED_BYTES = 64 * 1024 * 1024  # 11 MB
+MAX_EUVD_PAGES = 60  # 20 pages of 100 flaws
 
 MIN_QUOTE_CHARS = 12
 MAX_QUOTE_CHARS = 2000
@@ -212,6 +215,9 @@ FEED_HOSTS = (
     "endoflife.date",
     "codeload.github.com",
     "www.iana.org",
+    "euvdservices.enisa.europa.eu",
+    "gitlab.com",
+    "epss.empiricalsecurity.com",
 )
 
 # Advisory pages: (host, regular expression the path must match). The order is

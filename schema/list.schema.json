@@ -23,8 +23,10 @@
       "properties": {
         "kind": {"const": "list"},
         "schema_version": {"const": "1.0"},
-        "list": {"enum": ["end-of-support", "attacked", "decisions", "windows-updates", "server-software", "libraries", "malicious-packages", "ports", "enterprise-numbers", "algorithms", "settings-windows", "settings-linux"]},
+        "list": {"enum": ["end-of-support", "attacked", "decisions", "attacked-eu", "exploit-db", "exploit-repositories", "exploit-forecast", "windows-updates", "server-software", "libraries", "malicious-packages", "ports", "enterprise-numbers", "algorithms", "settings-windows", "settings-linux"]},
         "about": {"$ref": "#/$defs/line"},
+        "read_on": {"description": "The day on which the sources were asked. For the lists about attacks: their silence about a flaw means nothing after 14 days.", "$ref": "#/$defs/day"},
+        "version": {"description": "The model or edition of the data. Values of two versions do not compare.", "type": "string", "pattern": "^[!-~]{1,40}$"},
         "sources": {
           "type": "array",
           "minItems": 1,
@@ -44,6 +46,23 @@
             }
           }
         }
+      }
+    },
+    "attacks_header": {
+      "description": "The first line of attacks/<feed>.jsonl.gz, made by \"provaforge lists attacks\" (docs/ATTACK_LISTS.md). The other lines are those of the list.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "schema_version", "feed", "feed_time", "url", "licence", "read_on", "notice"],
+      "properties": {
+        "kind": {"const": "attacks"},
+        "schema_version": {"const": "1.0"},
+        "feed": {"enum": ["eu-kev", "exploit-db", "poc-in-github", "first-epss"]},
+        "feed_time": {"$ref": "#/$defs/time"},
+        "url": {"$ref": "#/$defs/web"},
+        "licence": {"type": "string", "minLength": 1, "maxLength": 200},
+        "read_on": {"description": "The day on which the source was asked. Its silence about a flaw means nothing after 14 days.", "$ref": "#/$defs/day"},
+        "notice": {"description": "What a page has to say beside the data.", "$ref": "#/$defs/line"},
+        "version": {"type": "string", "pattern": "^[!-~]{1,40}$"}
       }
     },
     "end-of-support": {
@@ -112,6 +131,61 @@
         "score": {"type": "number", "minimum": 0, "maximum": 10},
         "vector": {"type": "string", "pattern": "^CVSS:[34]\\.[01]/[A-Za-z0-9:./-]+$"},
         "cwe": {"$ref": "#/$defs/cwes"}
+      }
+    },
+    "attacked-eu": {
+      "description": "A public body or the maker says that attackers use the flaw. A flaw without a line was not named, and nothing follows from that.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "vendor", "product", "added", "by"],
+      "properties": {
+        "id": {"$ref": "#/$defs/cve"},
+        "vendor": {"$ref": "#/$defs/line"},
+        "product": {"$ref": "#/$defs/line"},
+        "added": {"description": "The day on which it was reported to the list. Not the day of the first attack.", "$ref": "#/$defs/day"},
+        "by": {"description": "Who says so: a team of the CSIRTs network, ENISA, or the maker of the product.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._()/-]{0,59}$"}},
+        "use": {"description": "What it is used for, when the list says so. Absent means that nobody said it.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["ransomware", "state"]}},
+        "fixed_since": {"$ref": "#/$defs/day"},
+        "cwe": {"$ref": "#/$defs/cwes"},
+        "euvd": {"type": "string", "pattern": "^EUVD-[0-9]{4}-[1-9][0-9]{0,11}$"},
+        "references": {"type": "array", "minItems": 1, "maxItems": 12, "items": {"$ref": "#/$defs/web"}}
+      }
+    },
+    "exploit-db": {
+      "description": "Entries of Exploit-DB about the flaw. Never a link, a title or a name.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "at", "since", "entries", "kinds", "tried"],
+      "properties": {
+        "id": {"$ref": "#/$defs/cve"},
+        "at": {"const": "www.exploit-db.com"},
+        "since": {"description": "The day of the oldest entry.", "$ref": "#/$defs/day"},
+        "entries": {"type": "integer", "minimum": 1},
+        "kinds": {"description": "dos alone: the code stops a program and gives no access.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["dos", "hardware", "local", "remote", "webapps"]}},
+        "tried": {"description": "true: Exploit-DB has tried at least one of them. false: it does not say so.", "type": "boolean"}
+      }
+    },
+    "exploit-repositories": {
+      "description": "Repositories at GitHub that name the flaw. Nobody has looked into them, so this alone never says that code is public.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "at", "since", "entries"],
+      "properties": {
+        "id": {"$ref": "#/$defs/cve"},
+        "at": {"const": "github.com"},
+        "since": {"description": "The day on which the oldest one was made.", "$ref": "#/$defs/day"},
+        "entries": {"type": "integer", "minimum": 1}
+      }
+    },
+    "exploit-forecast": {
+      "description": "A forecast and no observation. A low one never says that a flaw is not attacked: 52 of the 1,867 flaws on CISA's list had less than one percent on 2026-12-25.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "probability", "percentile"],
+      "properties": {
+        "id": {"$ref": "#/$defs/cve"},
+        "probability": {"type": "number", "minimum": 0, "maximum": 1},
+        "percentile": {"type": "number", "minimum": 0, "maximum": 1}
       }
     },
     "windows-updates": {

@@ -166,6 +166,11 @@ class Register:
         plain = _norm(url)
         return [s for s in self.sources if any(_covers(p, plain) for p in s.addresses) or (s.addresses and plain == _norm(s.data["licence"]["address"]))]
 
+    def is_terms(self, url: str) -> bool:
+        """The page with the terms of a source that is read. It may be on a site that has no feed."""
+        plain = _norm(url)
+        return any(s.addresses and plain == _norm(s.data["licence"]["address"]) for s in self.sources)
+
     def check_page(self, url: str) -> None:
         """Raise NotAllowed when the address belongs to a closed source."""
         closed = self._closed.get(_place(url))

@@ -144,12 +144,19 @@ sources:
         the dump
       read_on: '2026-12-25'
     duties: []
-    brings: EUVD numbers for reports to EU customers. No CVE that the CVE List does not have (0 of 434,406)
+    brings: "3 attacked flaws that neither CISA nor the CSIRTs network lists (2026-12-26). It repeats both lists in full: 1,902 flaws. EUVD numbers for reports to EU customers"
     trap: The help page did not load on 2026-12-25. Version text is flat
     update: daily
     fetch:
-      how: One dump a day
-    state: open
+      how: The flaws that it marks as used, 20 answers of 100 flaws a day, two seconds apart. The dump of numbers is not read
+      from:
+      - https://euvdservices.enisa.europa.eu/api/search
+    state: connected
+    used_by: [list attacked-eu]
+    check:
+      address: https://euvdservices.enisa.europa.eu/api/exploitedvulnerabilities
+      form: json
+      has: ['"exploitedSince"', '"aliases"']
 
   - id: vl
     name: Vulnerability-Lookup dumps
@@ -457,7 +464,7 @@ sources:
     group: Attacked flaws and priorities
     address: https://github.com/nomi-sec/PoC-in-GitHub
     format: JSON index
-    size: not downloaded
+    size: 13,219 CVEs, 7 MB packed
     licence:
       name: CC0-1.0
       address: https://raw.githubusercontent.com/nomi-sec/PoC-in-GitHub/master/LICENSE
@@ -465,12 +472,50 @@ sources:
       remark: index; the repositories behind it have their own terms
       read_on: '2026-12-25'
     duties: []
-    brings: That something calls itself a proof, and since when
-    trap: Many are fake or malware. Never a link in the product
+    brings: "That something calls itself a proof, and since when: 13,207 CVEs, 999 of them on the list of CISA"
+    trap: "Many are fake or malware, and some name a CVE that does not exist. Only the day and the number are kept: never a link, a name or an owner"
     update: hourly
     fetch:
-      how: not used
-    state: open
+      how: One archive a day, 7 MB
+      from:
+      - https://codeload.github.com/nomi-sec/PoC-in-GitHub/tar.gz/refs/heads/master
+    state: connected
+    used_by: [list exploit-repositories]
+    feeds: [poc-in-github]
+    check:
+      address: https://codeload.github.com/nomi-sec/PoC-in-GitHub/tar.gz/refs/heads/master
+      form: gzip
+
+  - id: exploit-db
+    name: Exploit-DB, index of its entries
+    publisher: OffSec
+    group: Attacked flaws and priorities
+    address: https://gitlab.com/exploit-database/exploitdb/-/raw/main/files_exploits.csv
+    format: CSV
+    size: 47,182 entries, 28,160 CVEs, 11 MB
+    licence:
+      name: GPL-2.0
+      address: https://gitlab.com/exploit-database/exploitdb/-/raw/main/LICENSE.md
+      sentence: This General Public License applies to most of the Free Software Foundation's software and to any other program
+        whose authors commit to using it
+      remark: about the collection; the index is a file in it
+      read_on: '2026-12-26'
+    duties: [keep the notice]
+    duty: "Keep the notice. No code, title or author gets into a file of ours: only the day, the kind and the number of entries"
+    brings: "Since when code for a flaw is public, of which kind, and whether somebody has tried it: 28,160 CVEs, 485 of them on the list of CISA"
+    trap: "Kind dos means that a program stops, no more. A third of the entries name no CVE"
+    update: several a week, last 2026-12-21
+    fetch:
+      how: The index only, once a day. Never a file with code
+      from:
+      - https://gitlab.com/exploit-database/exploitdb/-/raw/main/files_exploits.csv
+    state: connected
+    used_by: [list exploit-db]
+    feeds: [exploit-db]
+    check:
+      address: https://gitlab.com/exploit-database/exploitdb/-/raw/main/files_exploits.csv
+      form: text
+      has: ['date_published', 'verified', 'codes']
 
   - id: siberkapan
     name: SiberKapan
@@ -545,10 +590,20 @@ sources:
       read_on: '2026-12-25'
     duties: []
     brings: A forecast for nearly every CVE
+    duty: FIRST asks to name EPSS as the source
+    trap: "A forecast and no observation: 52 of the 1,867 flaws on the list of CISA had less than one percent on 2026-12-25. Scores of two models do not compare"
     update: daily
     fetch:
-      how: one file a day
-    state: open
+      how: One file a day. The address without a day leads to the one of today
+      from:
+      - https://epss.empiricalsecurity.com/epss_scores-current.csv.gz
+      - https://epss.empiricalsecurity.com/epss_scores-20*
+    state: connected
+    used_by: [list exploit-forecast]
+    feeds: [first-epss]
+    check:
+      address: https://epss.empiricalsecurity.com/epss_scores-current.csv.gz
+      form: gzip
 
   - id: ncscnlv
     name: NCSC-NL vulnerability portal
@@ -4377,11 +4432,19 @@ sources:
       read_on: '2026-12-25'
     duties: []
     brings: 32 attacked CVEs that CISA does not list. Kind of use (15 ransomware, 9 state actors), who reported it
-    trap: The dump at EUVD mixes in the CISA list and drops the kind of use. Read this file instead
+    trap: "Two entries name an attacker. Provaset leaves that out: a name comes from a page that a person has read"
     update: several a week, last 2026-12-22
     fetch:
-      how: git, or one file a day
-    state: open
+      how: One file a day
+      from:
+      - https://raw.githubusercontent.com/enisaeu/CNW/main/eukev/eukev.json
+    state: connected
+    used_by: [list attacked-eu]
+    feeds: [eu-kev]
+    check:
+      address: https://raw.githubusercontent.com/enisaeu/CNW/main/eukev/eukev.json
+      form: json
+      has: ['"cveID"', '"exploitationType"', '"dateReported"']
 
   - id: hkcert
     name: HKCERT security bulletins

@@ -31,7 +31,7 @@ from ..bundles.download import Downloads
 from ..bundles.model import FeedError
 from ..sourcecheck import says
 from ..util import PipelineError, info, loud_warning, parse_json, parse_rfc3339, pretty_json, read_json, rfc3339, sha256_hex, utc_now
-from . import attacked, flaws, numbers, settings, support, windows
+from . import attacked, flaws, numbers, settings, signs, support, windows
 from .model import FORMAT, Made
 
 MANIFEST, REPORT = "manifest.json", "report.md"
@@ -49,6 +49,7 @@ class Sources:
     def __init__(self, known: register.Register, downloads: Downloads, now: datetime) -> None:
         self._known, self._downloads, self._now = known, downloads, now
         self.times: dict[str, str] = {}
+        self.asked: list[str] = []  # when the server last said that a file is the current one
 
     def get(self, identifier: str, url: str, max_bytes: int) -> Path:
         """The file at url, which has to be an address of this source in the register."""
@@ -56,6 +57,7 @@ class Sources:
         if source not in self._known.of_url(url):
             raise FeedError(f"{url} is no address of {identifier} in {register.FILE_NAME}")
         stored = self._downloads.get(url, max_bytes)
+        self.asked.append(stored.asked_at or stored.fetched_at)
         self.saw(identifier, stored.time)
         info(f"{identifier}: {url}, {stored.size} bytes, last changed {stored.time}")
         return self._downloads.path(stored)
@@ -85,6 +87,8 @@ class Spec:
     sources: tuple[str, ...]
     least: int
     make: Callable[[Sources, int], Made]
+    # The header says on which day the source was asked. For lists whose silence about a flaw means something only for some days.
+    dated: bool = False
 
 
 def _osv(prefix: str, identifier: str) -> Callable[[Sources, int], Made]:
@@ -92,6 +96,18 @@ def _osv(prefix: str, identifier: str) -> Callable[[Sources, int], Made]:
         return flaws.read([sources.get(identifier, f"{_OSV}{name}/all.zip", config.MAX_OSV_ZIP_BYTES) for name in ECOSYSTEMS], prefix, jobs=jobs)
 
     return make
+
+
+_EUVD = "https://euvdservices.enisa.europa.eu/api/search?exploited=true&size=100&page={page}"
+
+
+def _attacked_eu(s: Sources, jobs: int) -> Made:
+    def page(number: int) -> Path:
+        return s.get("euvd", _EUVD.format(page=number), config.MAX_SMALL_FEED_BYTES)
+
+    listed = s.get("eukev", _RAW + "enisaeu/CNW/main/eukev/eukev.json", config.MAX_SMALL_FEED_BYTES)
+    pages = [first := page(0), *(page(number) for number in range(1, signs.euvd_pages(first, 100)))]
+    return signs.read_eu(listed, pages, attacked.read_kev(s.get("kev", config.KEV_URL, config.MAX_SMALL_FEED_BYTES)).lines)
 
 
 _IANA = "https://www.iana.org/assignments/"
@@ -109,6 +125,21 @@ LISTS: dict[str, Spec] = {
     "decisions": Spec(
         "What CISA adds to a CVE: is it used or shown in public, can an attack run by itself, does it give full control", ("vulnrich",), 200_000,
         lambda s, jobs: attacked.read_decisions(s.get("vulnrich", _LOAD + "cisagov/vulnrichment/zip/refs/heads/develop", config.MAX_VULNRICHMENT_BYTES), jobs=jobs),
+    ),
+    "attacked-eu": Spec(
+        "Flaws that attackers use, according to the CSIRTs network of the EU and ENISA", ("eukev", "euvd"), 120, _attacked_eu, dated=True,
+    ),
+    "exploit-db": Spec(
+        "Since when Exploit-DB has entries about a flaw, how many and of which kind. No link, no title, no author", ("exploit-db",), 20_000,
+        lambda s, jobs: signs.read_exploit_db(s.get("exploit-db", "https://gitlab.com/exploit-database/exploitdb/-/raw/main/files_exploits.csv", config.MAX_EXPLOIT_DB_BYTES)), dated=True,
+    ),
+    "exploit-repositories": Spec(
+        "Since when repositories at GitHub name a flaw, and how many. Nobody has looked into them, and many are empty or harmful", ("pocgh",), 9_000,
+        lambda s, jobs: signs.read_repositories(s.get("pocgh", _LOAD + "nomi-sec/PoC-in-GitHub/tar.gz/refs/heads/master", config.MAX_REPOSITORY_BYTES)), dated=True,
+    ),
+    "exploit-forecast": Spec(
+        "EPSS: the probability that somebody tries to use a flaw in the next 30 days, and the share of flaws with a lower one", ("epssd",), 300_000,
+        lambda s, jobs: signs.read_forecast(s.get("epssd", "https://epss.empiricalsecurity.com/epss_scores-current.csv.gz", config.MAX_NUMBERS_BYTES)), dated=True,
     ),
     "windows-updates": Spec(
         "KB number, kind, day and build of the updates of Windows Server 2016 to 2025", (windows.GUEST, windows.NODES, windows.LOCAL), 300,
@@ -158,7 +189,7 @@ def path_of(name: str) -> str:
 # --- one file -----------------------------------------------------------------------------
 
 
-def header(name: str, spec: Spec, known: register.Register, times: dict[str, str]) -> dict[str, Any]:
+def header(name: str, spec: Spec, known: register.Register, times: dict[str, str], *, read_on: str = "", version: str = "") -> dict[str, Any]:
     """The first line of a list: what it is, and for every source where it is from, how old it is and under which terms."""
     sources = []
     for identifier in spec.sources:
@@ -167,7 +198,8 @@ def header(name: str, spec: Spec, known: register.Register, times: dict[str, str
             "id": identifier, "time": times[identifier], "url": source.data["address"], "licence": source.licence, "licence_url": source.data["licence"]["address"],
             "attribution": source.attribution(), "duties": list(source.data["duties"]), "changed": "Fields were selected and put into another form",
         })
-    return {"kind": "list", "schema_version": FORMAT, "list": name, "about": spec.about, "sources": sources}
+    more = {**({"read_on": read_on} if read_on else {}), **({"version": version} if version else {})}
+    return {"kind": "list", "schema_version": FORMAT, "list": name, "about": spec.about, "sources": sources, **more}
 
 
 def write(directory: Path, name: str, head: dict[str, Any], lines: dict[str, dict[str, Any]]) -> dict[str, Any]:
@@ -262,7 +294,7 @@ def _one(name: str, spec: Spec, staging: Path, before: Path, old: dict[str, Any]
         # What the data says about itself is better than the date of the file.
         sources.times.clear()
         sources.saw(spec.sources[0], made.time)
-    head = header(name, spec, known, sources.times)
+    head = header(name, spec, known, sources.times, read_on=min(sources.asked)[:10] if spec.dated else "", version=made.version)
     if old is not None:
         _, lines = read(before, old)
         for source in old["sources"]:

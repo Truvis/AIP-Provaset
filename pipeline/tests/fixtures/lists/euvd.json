@@ -1,0 +1,145 @@
+{
+ "items": [
+  {
+   "id": "EUVD-2026-162494",
+   "enisaUuid": "e47b3840-133a-3b98-a3f4-2e21e3edf1b4",
+   "description": "Quantum CatDV Server before 10.8.1 allows authenticated users to degrade confidentiality and integri",
+   "datePublished": "Dec 21, 2026, 1:54:01 AM",
+   "dateUpdated": "Dec 24, 2026, 4:55:48 AM",
+   "baseScore": 7.7,
+   "baseScoreVersion": "3.1",
+   "baseScoreVector": "CVSS:3.1/AV:N/AC:H/PR:H/UI:N/S:C/C:H/I:H/A:N",
+   "references": "",
+   "aliases": "GHSA-fcpr-gfpq-jf7q\nCVE-2026-156442\n",
+   "assigner": "mitre",
+   "epss": 0.87,
+   "exploitedSince": "Dec 23, 2026, 12:00:00 AM",
+   "enisaIdProduct": [
+    {
+     "id": "10552525-173f-332f-86e7-956dc50d7a91",
+     "product": {
+      "name": "CatDV",
+      "vendor": {
+       "name": "Quantum"
+      }
+     },
+     "product_version": "0 <10.8.1"
+    }
+   ],
+   "enisaIdVendor": [
+    {
+     "id": "cb8af56d-e025-38fe-b849-d7148f442b49",
+     "vendor": {
+      "name": "Quantum"
+     }
+    }
+   ]
+  },
+  {
+   "id": "EUVD-2026-163445",
+   "enisaUuid": "3e5770be-bc0d-3906-9f8a-8329f7c64edb",
+   "description": "The issue was addressed by restricting folders where SQLite databases are processed during backup. T",
+   "datePublished": "Dec 21, 2026, 8:46:03 PM",
+   "dateUpdated": "Dec 23, 2026, 4:55:14 AM",
+   "baseScore": 7.0,
+   "baseScoreVersion": "3.1",
+   "baseScoreVector": "CVSS:3.1/AV:L/AC:H/PR:N/UI:R/S:U/C:H/I:H/A:H",
+   "references": "",
+   "aliases": "CVE-2026-145459\nGHSA-c7wr-6357-x3m7\n",
+   "assigner": "apple",
+   "epss": 0.57,
+   "exploitedSince": "Dec 22, 2026, 12:00:00 AM",
+   "enisaIdProduct": [
+    {
+     "id": "dd770858-a28a-3f0f-98f1-28a40528a0d4",
+     "product": {
+      "name": "iOS and iPadOS",
+      "vendor": {
+       "name": "Apple"
+      }
+     },
+     "product_version": "0 <27.3.1"
+    }
+   ],
+   "enisaIdVendor": [
+    {
+     "id": "25de9e65-398b-385d-a434-213a297a0fd3",
+     "vendor": {
+      "name": "Apple"
+     }
+    }
+   ]
+  },
+  {
+   "id": "EUVD-2026-141864",
+   "enisaUuid": "a44635cc-69ca-3c14-a3cb-e0d9a524d6ec",
+   "description": "Incorrect Permission Assignment for Critical Resource vulnerability in PingIDM allows an authenticat",
+   "datePublished": "Dec 2, 2026, 8:46:50 PM",
+   "dateUpdated": "Dec 21, 2026, 3:20:23 PM",
+   "baseScore": 9.3,
+   "baseScoreVersion": "4.0",
+   "baseScoreVector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:N",
+   "references": "",
+   "aliases": "GHSA-f9ff-x25v-cjv6\nCVE-2026-80325\n",
+   "assigner": "Ping Identity",
+   "epss": 7.68,
+   "exploitedSince": "Dec 4, 2026, 12:00:00 AM",
+   "enisaIdProduct": [
+    {
+     "id": "1c7b9c3d-f558-31b2-ba2c-0d77f4b7c295",
+     "product": {
+      "name": "PingIDM",
+      "vendor": {
+       "name": "Ping Identity"
+      }
+     },
+     "product_version": "7.4.0 ≤7.4.3"
+    }
+   ],
+   "enisaIdVendor": [
+    {
+     "id": "fee2989f-ed59-3942-be5c-a92369a37e78",
+     "vendor": {
+      "name": "Ping Identity"
+     }
+    }
+   ]
+  },
+  {
+   "id": "EUVD-2026-63693",
+   "enisaUuid": "6869f008-50e6-307d-bd18-cd889ea8b9a1",
+   "description": "Deserialization of untrusted data in Microsoft Entra ID allows an unauthorized attacker to execute c",
+   "datePublished": "Aug 20, 2026, 9:43:12 PM",
+   "dateUpdated": "Dec 15, 2026, 10:58:44 PM",
+   "baseScore": 10.0,
+   "baseScoreVersion": "3.1",
+   "baseScoreVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H/E:U/RL:O/RC:C",
+   "references": "",
+   "aliases": "CVE-2026-69836\nGHSA-v6wh-624g-vvmv\n",
+   "assigner": "microsoft",
+   "epss": 1.84,
+   "exploitedSince": "Aug 21, 2026, 12:00:00 AM",
+   "enisaIdProduct": [
+    {
+     "id": "87e6675b-2477-3dad-a736-d16e6d53d7ad",
+     "product": {
+      "name": "Microsoft Entra",
+      "vendor": {
+       "name": "Microsoft"
+      }
+     },
+     "product_version": "-"
+    }
+   ],
+   "enisaIdVendor": [
+    {
+     "id": "434c1e3b-6884-32e9-afc6-28a522367dfb",
+     "vendor": {
+      "name": "Microsoft"
+     }
+    }
+   ]
+  }
+ ],
+ "total": 4
+}

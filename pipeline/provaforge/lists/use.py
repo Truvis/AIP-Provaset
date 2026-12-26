@@ -20,6 +20,10 @@ PRODUCTS = {
     "opensuse-leap": "opensuse", "rhel": "rhel", "rocky": "rocky-linux", "sles": "sles", "sl-micro": "suse-linux-micro", "ubuntu": "ubuntu",
 }
 
+# Lists with one line per flaw, and those whose lines are programs or libraries with their flawed versions.
+ONE_FLAW = ("attacked", "attacked-eu", "decisions", "exploit-db", "exploit-repositories", "exploit-forecast")
+VERSIONS = ("server-software", "libraries")
+
 
 class Lists:
     """The lists of one directory. A file is read when it is asked for the first time."""
@@ -42,6 +46,11 @@ class Lists:
             self._read[name] = build.read(self.directory, self._entries[name])
         return self._read[name][1]
 
+    def head(self, name: str) -> dict[str, Any]:
+        """The first line of a list."""
+        self.lines(name)
+        return self._read[name][0]
+
     def sources(self, name: str) -> list[dict[str, Any]]:
         return self._entries[name]["sources"]
 
@@ -60,10 +69,10 @@ class Lists:
         """Everything the lists say about one CVE, each part with its source and licence."""
         short = require_cve_id(cve_id).removeprefix("CVE-")
         out: dict[str, Any] = {"id": f"CVE-{short}"}
-        for name in ("attacked", "decisions", "server-software", "libraries"):
+        for name in (*ONE_FLAW, *VERSIONS):
             if not self.has(name):
                 continue
-            said: Any = self._by_cve(name).get(short) if name in ("server-software", "libraries") else self.lines(name).get(short)
+            said: Any = self._by_cve(name).get(short) if name in VERSIONS else self.lines(name).get(short)
             if said:
                 out[name] = {"says": said, "sources": [{k: s[k] for k in ("id", "time", "url", "licence", "attribution")} for s in self.sources(name)]}
         return out
@@ -97,23 +106,24 @@ def covered(content: Path, bundles: Path | None = None) -> set[str]:
 def next_work(lists: Lists, known: Iterable[str], limit: int | None = None) -> list[dict[str, Any]]:
     """The attacked flaws that nothing covers yet, the most urgent first.
 
-    First those that ransomware uses, then those that an attack can use
-    without a person, then those that give full control, then the newest.
-    "versions" names the lists that have flawed versions already.
+    Attacked means that the list of CISA or that of the EU names it. First come
+    those that ransomware uses, then those that an attack can use without a
+    person, then those that give full control, then the newest. "versions"
+    names the lists that have flawed versions already.
     """
     done = set(known)
     decisions = lists.lines("decisions") if lists.has("decisions") else {}
-    with_versions = {name: lists._by_cve(name) for name in ("server-software", "libraries") if lists.has(name)}
+    with_versions = {name: lists._by_cve(name) for name in VERSIONS if lists.has(name)}
+    listed = {name: lists.lines(name) for name in ("attacked", "attacked-eu") if name == "attacked" or lists.has(name)}
     work = []
-    for cve, line in lists.lines("attacked").items():
-        if cve in done:
-            continue
+    for cve in sorted({cve for lines in listed.values() for cve in lines} - done):
         said = decisions.get(cve, {})
+        lines = [lines[cve] for lines in listed.values() if cve in lines]
         work.append({
-            "id": f"CVE-{cve}", "vendor": line["vendor"], "product": line["product"], "added": line["added"], "ransomware": line["ransomware"],
+            "id": f"CVE-{cve}", "vendor": lines[0]["vendor"], "product": lines[0]["product"], "added": min(line["added"] for line in lines),
+            "ransomware": any(line.get("ransomware") or "ransomware" in line.get("use", []) for line in lines), "said_by": [name for name, by in listed.items() if cve in by],
             "automatable": said.get("automatable"), "impact": said.get("impact"), "versions": [name for name, found in with_versions.items() if cve in found],
         })
-    work.sort(key=lambda w: w["id"])
     work.sort(key=lambda w: w["added"], reverse=True)
     work.sort(key=lambda w: (not w["ransomware"], w["automatable"] is not True, w["impact"] != "total"))
     return work[:limit]

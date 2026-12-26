@@ -101,7 +101,7 @@ def check_url(url: str, policy: HostPolicy, purpose: str, *, redirect: bool = Fa
     if any(segment in (".", "..") for segment in re.split(r"[/\\]", decoded)) or (sent.host or "").lower() != host:
         raise FetchError("url", f"{url}: a path with . or .. segments is refused")
     if purpose == PURPOSE_FEED:
-        if not policy.allows_feed(host):
+        if not policy.allows_feed(host) and not register.load().is_terms(url):
             kind, what = ("redirect_host", "redirect to ") if redirect else ("host_not_allowed", "")
             raise FetchError(kind, f"{what}{host} is not a feed host")
         try:

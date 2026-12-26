@@ -2,13 +2,13 @@
 
 <!-- Made from sources/register.yaml by "provaforge sources doc". Do not edit: change the register and run it again. -->
 
-Provaset knows 320 lists, feeds and pages. Every file made from one of them names it, whatever its licence asks for. The licence and the page behind it are information. Questions about them belong to the owner of the product.
+Provaset knows 321 lists, feeds and pages. Every file made from one of them names it, whatever its licence asks for. The licence and the page behind it are information. Questions about them belong to the owner of the product.
 
 | State | Number | Meaning |
 | --- | --- | --- |
 | **used** | 20 | Its data is in the product |
-| **connected** | 16 | A program reads it. What it gives is not in the product yet |
-| **open** | 275 | Nobody has connected it yet |
+| **connected** | 21 | A program reads it. What it gives is not in the product yet |
+| **open** | 271 | Nobody has connected it yet |
 | **not public** | 2 | Closed: a login, a payment or a block stands before it |
 | **written by another scanner maker** | 7 | Closed: nothing that another scanner maker wrote gets into Provaset |
 
@@ -36,8 +36,12 @@ Provaset knows 320 lists, feeds and pages. Every file made from one of them name
 | [Red Hat pages about single flaws](https://access.redhat.com/security/vulnerabilities/) | Red Hat | evidence for single flaws | [none found at the page](https://access.redhat.com/security/data) | A short quote with the address, never the page | with each advisory |
 | [Security advisories of single GitHub projects](https://github.com/) | the projects | evidence for single flaws | [rights stay with the authors](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service) | A short quote with the address, never the page | with each advisory |
 | [Ubuntu pages about single flaws](https://ubuntu.com/security/cves) | Canonical | evidence for single flaws | [none found at the page](https://ubuntu.com/legal/intellectual-property-policy) | A short quote with the address, never the page | with each advisory |
+| [EUVD, European Vulnerability Database](https://euvdservices.enisa.europa.eu/api/dump/cve-euvd-mapping) (connected) | ENISA | the list "attacked-eu" | [own terms](https://www.enisa.europa.eu/about-enisa/legal-notice) | nothing stated | daily |
 | [Vulnrichment (SSVC, CVSS, CWE)](https://github.com/cisagov/vulnrichment) (connected) | CISA, USA | the list "decisions" | [CC0-1.0](https://raw.githubusercontent.com/cisagov/vulnrichment/master/LICENSE) | nothing stated | daily |
 | [Threat Tracking Intel](https://tti.truv.is/) (connected) | TRUV.IS | intel (branch intel) | [cite and link, do not reproduce](https://tti.truv.is/llms.txt) | name the source | daily |
+| [PoC-in-GitHub](https://github.com/nomi-sec/PoC-in-GitHub) (connected) | nomi-sec | the list "exploit-repositories" | [CC0-1.0](https://raw.githubusercontent.com/nomi-sec/PoC-in-GitHub/master/LICENSE) | nothing stated | hourly |
+| [Exploit-DB, index of its entries](https://gitlab.com/exploit-database/exploitdb/-/raw/main/files_exploits.csv) (connected) | OffSec | the list "exploit-db" | [GPL-2.0](https://gitlab.com/exploit-database/exploitdb/-/raw/main/LICENSE.md) | Keep the notice. No code, title or author gets into a file of ours: only the day, the kind and the number of entries | several a week, last 2026-12-21 |
+| [EPSS](https://epss.empiricalsecurity.com/epss_scores-current.csv.gz) (connected) | FIRST | the list "exploit-forecast" | [own terms](https://www.first.org/epss/faq) | FIRST asks to name EPSS as the source | daily |
 | [AKS node image notes for Windows and Linux](https://github.com/Azure/AKS/tree/master/vhd-notes) (connected) | Microsoft, Azure/AKS | the list "windows-updates" | [MIT](https://raw.githubusercontent.com/Azure/AKS/HEAD/LICENSE.MD) | Keep the copyright line and the MIT text | Monthly, last commit 2026-12-18 |
 | [Azure Local security updates and release information](https://raw.githubusercontent.com/MicrosoftDocs/azure-stack-docs/HEAD/azure-local/security-update/security-update.md) (connected) | Microsoft, MicrosoftDocs/azure-stack-docs | the list "windows-updates" | [CC-BY-4.0](https://raw.githubusercontent.com/MicrosoftDocs/azure-stack-docs/HEAD/LICENSE) | Name Microsoft, link the licence, say that we changed it | Monthly, last 2026-12-16 |
 | [endoflife.date API v1](https://endoflife.date/api/v1/products/full) (connected) | endoflife.date contributors | the list "end-of-support" | [MIT](https://raw.githubusercontent.com/endoflife-date/endoflife.date/master/LICENSE) | Keep the copyright line and the MIT text | Several commits a day, last on 2026-12-25 |
@@ -45,6 +49,7 @@ Provaset knows 320 lists, feeds and pages. Every file made from one of them name
 | [Bitnami vulnerability database](https://osv-vulnerabilities.storage.googleapis.com/Bitnami/all.zip) (connected) | Bitnami, Broadcom | the list "server-software" | [Apache-2.0](https://raw.githubusercontent.com/bitnami/vulndb/main/LICENSE.md) | keep the notice, say what was changed | daily |
 | [GitHub Advisory Database](https://github.com/github/advisory-database) (connected) | GitHub | the list "libraries" | [CC-BY-4.0](https://raw.githubusercontent.com/github/advisory-database/main/LICENSE.md) | name the source, link the licence, say what was changed | hourly |
 | [OpenSSF Malicious Packages](https://raw.githubusercontent.com/ossf/malicious-packages/main/README.md) (connected) | OpenSSF | the list "malicious-packages" | [Apache-2.0](https://raw.githubusercontent.com/ossf/malicious-packages/main/LICENSE) | keep the notice, say what was changed | hourly |
+| [EU KEV of the CSIRTs network](https://raw.githubusercontent.com/enisaeu/CNW/main/eukev/eukev.json) (connected) | EU CSIRTs network, ENISA | the list "attacked-eu" | [none found](https://raw.githubusercontent.com/enisaeu/CNW/main/README.md) | nothing stated | several a week, last 2026-12-22 |
 | [ComplianceAsCode content](https://github.com/ComplianceAsCode/content) (connected) | ComplianceAsCode project (Red Hat, SUSE, Canonical, Oracle and others) | the list "settings-linux" | [BSD-3-Clause](https://raw.githubusercontent.com/ComplianceAsCode/content/HEAD/LICENSE) | keep the notice | Daily, last commit 2026-12-18 |
 | [OSConfig security baselines for Windows Server](https://github.com/microsoft/osconfig) (connected) | Microsoft | the list "settings-windows" | [MIT](https://raw.githubusercontent.com/microsoft/osconfig/HEAD/LICENSE) | Keep the copyright line and the MIT text | Twice a year for 2025, last commit 2026-12-02 |
 | [PowerSTIG, processed STIG data](https://github.com/microsoft/PowerSTIG/tree/dev/source/StigData/Processed) (connected) | Microsoft | the list "settings-windows" | [MIT](https://raw.githubusercontent.com/microsoft/PowerSTIG/HEAD/LICENSE) | Keep the copyright line and the MIT text | Quarterly, last commit 2026-06-19 |
@@ -61,7 +66,6 @@ Provaset knows 320 lists, feeds and pages. Every file made from one of them name
 | --- | --- | --- | --- |
 | [Global Security Database, UVI](https://osv-vulnerabilities.storage.googleapis.com/GSD/all.zip) | Cloud Security Alliance | Nothing: 2 CVEs in 27,202 records | [CC0-1.0](https://raw.githubusercontent.com/cloudsecurityalliance/gsd-database/main/LICENSE) |
 | [NVD](https://services.nvd.nist.gov/rest/json/cves/2.0) | NIST, USA | CPE names, and versions where the maker has none. | [NIST data statement](https://www.nist.gov/open/license) |
-| [EUVD, European Vulnerability Database](https://euvdservices.enisa.europa.eu/api/dump/cve-euvd-mapping) | ENISA | EUVD numbers for reports to EU customers. No CVE that the CVE List does not have (0 of 434,406) | [own terms](https://www.enisa.europa.eu/about-enisa/legal-notice) |
 | [Vulnerability-Lookup dumps](https://vulnerability.circl.lu/dumps/) | CIRCL, Luxembourg | One place to see every source in one form, also the Chinese and Russian databases that are hard to reach. "Sightings": where a CVE was mentioned | [none found](https://vulnerability.circl.lu/about) |
 
 ### Attacked flaws and priorities
@@ -76,11 +80,9 @@ Provaset knows 320 lists, feeds and pages. Every file made from one of them name
 | [CVSS-BT](https://raw.githubusercontent.com/t0sche/cvss-bt/main/README.md) | t0sche | CVSS lowered or raised by public exploit code | [MIT](https://raw.githubusercontent.com/t0sche/cvss-bt/main/LICENSE) |
 | [NVD JSON feeds of FKIE](https://github.com/fkie-cad/nvd-json-data-feeds) | Fraunhofer FKIE | The whole NVD without the limit of 5 requests in 30 s, with changes in git | [own terms](https://raw.githubusercontent.com/fkie-cad/nvd-json-data-feeds/main/README.md) |
 | [oss-security mailing list](https://www.openwall.com/lists/oss-security/2026/12/) | Openwall | First public word on many open source flaws | [none found](https://www.openwall.com/lists/oss-security/) |
-| [PoC-in-GitHub](https://github.com/nomi-sec/PoC-in-GitHub) | nomi-sec | That something calls itself a proof, and since when | [CC0-1.0](https://raw.githubusercontent.com/nomi-sec/PoC-in-GitHub/master/LICENSE) |
 | [SiberKapan](https://siberkapan.org/api/v1/kev.json) | SiberKapan, Turkey | Seen at own sensors, with number of attempts | [CC-BY-4.0 according to a directory](https://gcve.eu/dist/references.json) |
 | [trickest/cve](https://raw.githubusercontent.com/trickest/cve/main/README.md) | Trickest | As above | [MIT](https://raw.githubusercontent.com/trickest/cve/main/LICENSE) |
 | [Zero Day Initiative](https://www.zerodayinitiative.com/rss/published/2026/) | Trend Micro | Early: 23 of 160 CVEs were not in the CVE List as published on the day | [none found](https://www.zerodayinitiative.com/) |
-| [EPSS](https://epss.empiricalsecurity.com/epss_scores-current.csv.gz) | FIRST | A forecast for nearly every CVE | [own terms](https://www.first.org/epss/faq) |
 | [NCSC-NL vulnerability portal](https://vulnerabilities.ncsc.nl/csaf/v2/index.txt) | NCSC, Netherlands | One file per CVE that joins CVE List, NVD, OSV, Red Hat, Microsoft, EPSS and others, with the address of each statement, and a score of its own with ... | [CC0-1.0, not for the parts of others](https://www.ncsc.nl/copyright) |
 | [SSVC method](https://certcc.github.io/SSVC/) | CERT/CC and CISA | Decision trees: act, attend, track | [own terms](https://raw.githubusercontent.com/CERTCC/SSVC/main/LICENSE) |
 
@@ -272,7 +274,6 @@ Provaset knows 320 lists, feeds and pages. Every file made from one of them name
 | [Vulnerability Notes](https://kb.cert.org/vuls/api/2026/summary/) | CERT/CC, USA | Answers of many makers to one flaw, each with day and text: 185 statements in the 30 newest notes. The only list with that | [own terms](https://www.sei.cmu.edu/legal/) |
 | [Advisories of the CSIRTs network](https://github.com/enisaeu/CNW) | EU CSIRTs network | Joint advice with links to national centres, 32 CVEs that are not on the CISA list | [none found](https://raw.githubusercontent.com/enisaeu/CNW/main/README.md) |
 | [BSI WID short notices](https://wid.cert-bund.de/.well-known/csaf/white/bsi-wid-white.json) | BSI, Germany | CPE names in 37 of 40 files, and notices before a CVE number exists (4 flaws without one in the sample) | [own terms](https://wid.cert-bund.de/.well-known/csaf/white/2026/wid-sec-w-2026-5540.json) |
-| [EU KEV of the CSIRTs network](https://raw.githubusercontent.com/enisaeu/CNW/main/eukev/eukev.json) | EU CSIRTs network, ENISA | 32 attacked CVEs that CISA does not list. Kind of use (15 ransomware, 9 state actors), who reported it | [none found](https://raw.githubusercontent.com/enisaeu/CNW/main/README.md) |
 | [HKCERT security bulletins](https://www.hkcert.org/getrss/security-bulletin) | HKCERT, Hong Kong | Notices per product, nothing of its own seen in the feed | [Creative Commons, kind not named](https://www.hkcert.org/copyright) |
 | [JPCERT/CC alerts](https://www.jpcert.or.jp/english/rss/jpcert-en.rdf) | JPCERT/CC, Japan | Alerts on flaws that matter in Japan, such as Movable Type | [own terms](https://www.jpcert.or.jp/guide.html) |
 | [JVN iPedia](https://jvndb.jvn.jp/ja/feed/checksum.txt) | IPA and JPCERT/CC, Japan | Japanese makers: product list with names and CPE names (12.6 MB), notices of JVN with numbers of their own | [none found](https://jvndb.jvn.jp/apis/termsofuse.html) |

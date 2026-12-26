@@ -127,10 +127,13 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--limit", type=int, default=50)
     q.add_argument("--ids", action="store_true", help="print the ids only, one per line")
     q.add_argument("--bundles", type=Path, default=None, metavar="DIR", help="count the rows of this output directory of provaforge bundle")
+    a = what.add_parser("attacks", help="write the lists about attacks as attacks/<feed>.jsonl.gz, the form that the console reads (docs/ATTACK_LISTS.md)")
+    a.add_argument("--out", type=Path, default=Path("dist/attack-lists"), help="output directory (default: dist/attack-lists)")
+    a.add_argument("--bundles", type=Path, default=None, metavar="DIR", help="only flaws that a row of this output directory of provaforge bundle or a detection names")
     r = what.add_parser("platforms", help="compare content/platforms.json with the list end-of-support. Changes nothing")
     for one in (*(a for a in what.choices.values() if a is not what.choices["build"]),):
         one.add_argument("--lists", type=Path, default=Path("dist/lists"), metavar="DIR", help="directory made by lists build (default: dist/lists)")
-    for one in (q, r):
+    for one in (q, a, r):
         one.add_argument("--content", type=Path, default=Path("content"))
 
     p = sub.add_parser("bundle", help="make row bundles for every supported release from the bulk feeds, with a change report")
@@ -291,6 +294,12 @@ def _lists_action(args: argparse.Namespace) -> int:
             print("\n".join(item["id"] for item in work))
         else:
             _print(work)
+        return 0
+    if args.what == "attacks":
+        from .lists import attacks
+
+        named = use.covered(args.content, args.bundles) if args.bundles else None
+        _print(attacks.write(lists, args.out, named.__contains__ if named is not None else lambda cve: True))
         return 0
     found = use.compare_platforms(lists, args.content, utc_now().date())
     _print(found)

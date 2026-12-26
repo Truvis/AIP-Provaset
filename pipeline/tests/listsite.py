@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import io
 import json
 import tarfile
@@ -22,6 +23,9 @@ LOCAL = RAW + "MicrosoftDocs/azure-stack-docs/HEAD/azure-local/security-update/s
 NODES = LOAD + "Azure/AKS/tar.gz/refs/heads/master"
 OSCONFIG = LOAD + "microsoft/osconfig/tar.gz/refs/heads/main"
 STIGS = LOAD + "microsoft/PowerSTIG/tar.gz/refs/heads/dev"
+EUKEV, EUVD = RAW + "enisaeu/CNW/main/eukev/eukev.json", "https://euvdservices.enisa.europa.eu/api/search?exploited=true&size=100&page=0"
+EXPLOIT_DB, POC = "https://gitlab.com/exploit-database/exploitdb/-/raw/main/files_exploits.csv", LOAD + "nomi-sec/PoC-in-GitHub/tar.gz/refs/heads/master"
+EPSS = "https://epss.empiricalsecurity.com/epss_scores-current.csv.gz"
 RULES = LOAD + "ComplianceAsCode/content/tar.gz/refs/heads/master"
 
 
@@ -58,6 +62,11 @@ def pages() -> dict[str, bytes]:
         SUPPORT: (LISTS / "endoflife.json").read_bytes(),
         config.KEV_URL: (FEEDS / "kev.json").read_bytes(),
         VULNRICH: zipped({f"vulnrichment-develop/{k}": v for k, v in files_below("vulnrichment").items()} | {"vulnrichment-develop/README.md": b"not read"}),
+        EUKEV: (LISTS / "eukev.json").read_bytes(),
+        EUVD: (LISTS / "euvd.json").read_bytes(),
+        EXPLOIT_DB: (LISTS / "exploit-db.csv").read_bytes(),
+        POC: tarred(files_below("poc") | {"README.md": b"# not read"}),
+        EPSS: gzip.compress((LISTS / "epss.csv").read_bytes(), mtime=0),
         GUEST: (LISTS / "guestos.md").read_bytes(),
         LOCAL: (LISTS / "azurelocal.md").read_bytes(),
         NODES: tarred({f"vhd-notes/AKSWindows/{k}": v for k, v in files_below("nodes").items()} | {"vhd-notes/aks-ubuntu/x.txt": b"not read"}),
