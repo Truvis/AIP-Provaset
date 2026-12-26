@@ -19,6 +19,7 @@ from ...util import read_json
 from .. import contracts, library, packets
 from . import compare, manuals, pages
 from .chain import base_rows, forge_dir, rows_sha256, text_sha256
+from .other_builds import is_second
 
 
 def _why(weight: str, text: str) -> dict[str, str]:
@@ -73,7 +74,7 @@ def _rows(work: Path, cve: str, folder: contracts.ForgeDir, inputs: dict[str, An
     current = base_rows(work, cve)
     if rows_sha256(current) == inputs["rows"]["sha256"]:
         return []
-    old = {r["id"]: r for r in read_json(folder.rows)["rows"] if not r["id"].endswith("-other-build")} if folder.rows.is_file() else {}
+    old = {r["id"]: r for r in read_json(folder.rows)["rows"] if not is_second(r)} if folder.rows.is_file() else {}
     new = {r["id"]: r for r in current["rows"]}
     changed = [f"{name}: {_bound(old.get(name))} is now {_bound(new.get(name))}" for name in [*old, *(n for n in new if n not in old)]
                if _bound(old.get(name)) != _bound(new.get(name))]

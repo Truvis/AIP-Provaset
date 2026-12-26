@@ -182,7 +182,7 @@ def _versions(d: dict[str, Any]) -> list[str]:
         if item["agrees"] != "yes":
             out.append(f"- {item['claim']}: {'**contradicts the rows.**' if item['agrees'] == 'no' else 'cannot be compared.'} {_plain(item['note'] or '')}")
     second = rows.get("second_ranges") or {"made": False, "notes": [], "still_clean": []}
-    out += ["", f"Builds of other releases (rows that end in `-other-build`): {'looked at' if second['made'] else '**not looked at**'}."]
+    out += ["", f"Builds of other releases (rows with `-other-build` in their name): {'looked at' if second['made'] else '**not looked at**'}."]
     out += [f"- {_plain(note)}" for note in second["notes"][:12]]
     if second["still_clean"]:
         out.append(f"- **Still called clean although the fix is missing:** {_plain('; '.join(second['still_clean'][:5]))}")
