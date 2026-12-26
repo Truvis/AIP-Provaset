@@ -1,6 +1,6 @@
 # Questions to publishers
 
-Drafts for the sources with the colour "ask first" that are worth a letter, best first. **None has been sent.** A person sends them, puts name and company in the place of `[...]`, and writes the answer with its date into `sources/register.yaml`. The four letters under B are already drafted in `docs/PLATFORMS.md` section 4.3 (branch `platforms`).
+Drafts for the sources with the colour "ask first" that are worth a letter, best first. **None has been sent.** A person sends them, puts name and company in the place of `[...]`, and writes the answer with its date into `sources/register.yaml`. The four letters under B are already drafted in `docs/PLATFORMS.md` section 4.3.
 
 Why no agent sends them: a letter speaks for the company, and the answer binds it. Do not send customer data along.
 
@@ -9,8 +9,8 @@ Why no agent sends them: a letter speaks for the company, and the answer binds i
 | A1 | CISA | `cisaot`, `cisait` | 940 makers of controllers, building and medical devices: 9,319 CVEs that Provaset does not cover |
 | A2 | CERT@VDE | `certvde` | 31 industrial makers with one answer, 523 documents |
 | A7 | Debian, Freexian | `debian-tracker`, `debian`, `elts` | Settles the rows for Debian that we use in tests today, before a first real release |
-| A8 | SUSE | `suse-oval` | Open flaws of SLES and openSUSE. The branch `platforms` can read them, robots.txt forbids it |
-| A9 | AlmaLinux | `almalinux-errata` | Settles the rows that the branch `platforms` builds |
+| A8 | SUSE | `suse-oval` | Open flaws of SLES and openSUSE. The reader is there, robots.txt forbids the server. Until then a SUSE machine hears only of flaws with an update |
+| A9 | AlmaLinux | `almalinux-errata` | Settles the rows for AlmaLinux that we use in tests today |
 | A16 | Alpine | `alpine-index` | Settles the list of versions that several branches read |
 | A5 | Siemens | `siemens` | 898 documents with canonical ranges |
 | A3 | EU CSIRTs network, ENISA | `eukev`, `cnwadv`, `euvd` | 32 attacked CVEs that CISA does not list, with the kind of use |
@@ -114,10 +114,14 @@ Contact: the public list of the Debian security tracker. For Freexian, the conta
 
 Contact: the security team of SUSE, at the address on `suse.com/support/security`.
 
-> Subject: robots.txt of ftp.suse.com and your OVAL files
+> Subject: May our program read your OVAL files once a day?
 >
-> 1. Your page offers OVAL, CSAF and VEX files for tools, under CC BY 4.0. robots.txt of ftp.suse.com says "Disallow: /" for every program. May a program read the folder `pub/projects/security/oval` once a day?
-> 2. If not, which address should it read? The OSV copies have fixes and no open flaws.
+> Your page about OVAL offers the files for tools, under CC BY 4.0. They lie on ftp.suse.com, and robots.txt there says "User-agent: *, Disallow: /". Our programs respect that, so none of them reads your server.
+>
+> 1. May one program of ours read the folder `pub/projects/security/oval` once a day? It would be nine files, the ones that end with `-affected.xml.bz2`, for SLES 12, 15 and 16, SUSE Linux Micro, SLE Micro 5, openSUSE Leap and Tumbleweed. It asks for one file after the other, sends the date of the last one, and names itself `provaforge` in the User-Agent. Our customers' scanners would never ask your server: they get the facts from us.
+> 2. If this is fine, could robots.txt allow that folder, so that everybody sees it?
+> 3. If not, which address should a program read? We use your records at OSV today. They name updates and no flaw that is still open, so our report has to tell a SUSE customer that open flaws are missing.
+> 4. Is "SUSE LLC, CC BY 4.0" with a link to your page about each CVE the attribution that you want?
 
 ### A9 AlmaLinux
 
