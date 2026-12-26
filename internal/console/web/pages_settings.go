@@ -94,17 +94,21 @@ func (s *Server) contentState(w http.ResponseWriter, r *Request) error {
 		page.Facts = append(page.Facts, Pair{Name: "Read by a person", Text: num(status.Reviewed) + " of " + num(i.DetectionsLoaded)})
 	}
 	for _, b := range i.Bundles {
-		if b.Kind != model.BundleSignals && b.Kind != model.BundleIntel {
+		if b.Kind != model.BundleSignals && b.Kind != model.BundleIntel && b.Kind != model.BundleAttacks {
 			continue
 		}
-		x := Pair{Name: attackListName(b.Feed), Text: longDay(b.FeedTime), Sub: count(b.Records, "entry", "entries")}
+		x := Pair{Name: attackListName(b.Feed), Text: longDay(b.FeedTime)}
 		switch b.Status {
 		case model.BundleMissing:
 			x.Text, x.Sub, x.Late = "Cannot be used", core.Visible(b.Reason, 200), true
 		case model.BundleLastGood:
 			x.Sub, x.Late = "An older copy, because the newer one is bad", true
 		}
-		page.Lists = append(page.Lists, x)
+		// What a technique is and which one goes with a flaw does not get old: these stand among all sources.
+		// The list of CISA comes in two files, for scanners of version 1 too.
+		if f := model.AttackFeed(b.Feed); x.Late || f != model.FeedATTACK && f != model.FeedMapping && f != model.FeedNotes && !slices.Contains(page.Lists, x) {
+			page.Lists = append(page.Lists, x)
+		}
 	}
 	versions, err := content.Versions(ctx, p, core.Page{Limit: 10})
 	if err != nil && !errors.Is(err, core.ErrNotImplemented) {
@@ -141,10 +145,7 @@ func (s *Server) contentState(w http.ResponseWriter, r *Request) error {
 
 // attackListName is the name of a list about attacks for people.
 func attackListName(feed string) string {
-	if name := map[string]string{"cisa-kev": "CISA list", "tti": "TRUV.IS reports"}[feed]; name != "" {
-		return name
-	}
-	return core.Visible(feed, 60)
+	return cmp.Or(feedNames[model.AttackFeed(feed)], core.Visible(feed, 60))
 }
 
 func newVersionRow(v core.ContentVersion) versionRow {

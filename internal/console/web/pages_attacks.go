@@ -74,7 +74,8 @@ func (s *Server) attackData(w http.ResponseWriter, r *Request) error {
 	}
 	for _, c := range x.Counts {
 		look := map[core.Attack][2]string{core.AttackUsed: {"flag-on", "x"}, core.AttackCodePublic: {"code", ""}, core.AttackNoReport: {"eye", ""}, core.AttackNotKnown: {"question", "u"}}[c.Answer]
-		l := Line{Icon: look[0], Tone: look[1], Text: core.AttackLabel(c.Answer), Sub: core.AttackMeaning(c.Answer), End: num(c.Findings), Href: "/findings?" + url.Values{"attacks": {string(c.Answer)}}.Encode()}
+		meaning, _, _ := strings.Cut(core.AttackMeaning(c.Answer), ". ") // the panel says once what an answer does not mean
+		l := Line{Icon: look[0], Tone: look[1], Text: core.AttackLabel(c.Answer), Sub: meaning, End: num(c.Findings), Href: "/findings?" + url.Values{"attacks": {string(c.Answer)}}.Encode()}
 		if c.Findings > 0 {
 			l.Sub += ". " + count(c.Flaws, "flaw", "flaws")
 			if c.Ransomware > 0 {
@@ -104,9 +105,9 @@ func newAttackList(y model.AttackSource, links bool) attackList {
 	if link, ok := core.SafeLink(y.URL); ok && y.Feed != model.FeedNotes {
 		out.Href = link
 	}
-	out.Read = "Data of " + core.DayInWords(y.AsOf)
-	if y.ReadOn != y.AsOf && y.ReadOn != "" {
-		out.Read += ", read on " + core.DayInWords(y.ReadOn)
+	out.Read = core.DayInWords(y.AsOf)
+	if y.ReadOn != "" && y.ReadOn != y.AsOf {
+		out.State.Text = "Read on " + dayOfText(y.ReadOn).Format("2 January")
 	}
 	if y.Version != "" {
 		out.Name += " " + core.Visible(y.Version, 30)

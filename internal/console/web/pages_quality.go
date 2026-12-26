@@ -113,7 +113,16 @@ func (s *Server) quality(w http.ResponseWriter, r *Request) error {
 		x := newVersionRow(v)
 		row := whenRow{When: day(r.Now, v.ActivatedAt), Icon: "detections", Text: "Content " + strconv.FormatInt(v.Version, 10), Sub: "The first version that this console used"}
 		if v.Compared {
-			row.Sub = plural(v.AddedN, "1 detection new", "%s detections new") + ", " + num(v.ChangedN) + " changed. " + x.Did + "."
+			switch {
+			case v.AddedN > 0 && v.ChangedN > 0:
+				row.Sub = plural(v.AddedN, "1 detection new", "%s detections new") + ", " + num(v.ChangedN) + " changed. " + x.Did + "."
+			case v.AddedN > 0:
+				row.Sub = plural(v.AddedN, "1 detection new", "%s detections new") + ". " + x.Did + "."
+			case v.ChangedN > 0:
+				row.Sub = plural(v.ChangedN, "1 detection changed", "%s detections changed") + ". " + x.Did + "."
+			default:
+				row.Sub = x.Did + "."
+			}
 		}
 		if v.Opened > 0 {
 			row.Tone = "u"

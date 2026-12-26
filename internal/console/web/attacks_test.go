@@ -18,7 +18,7 @@ func TestAttackPages(t *testing.T) { openEverywhere(t, map[string][]string{"l.co
 // The lists with their age, what they say about the open findings, and the switch.
 func TestAttackData(t *testing.T) {
 	v := visit(t, demo.Options{}, "l.costa")
-	a := v.get("/settings/attacks").has(t, 200, "CISA, known exploited", "Used in attacks", "1,867 flaws", "TRUV.IS", "Reports with proof of active use", "Data of 23 December 2026, read on 24 December 2026", "Four answers and no fifth.", "It does not say that nobody uses the flaw.", "Exploit code for CVE-2025-26465 is public. 21 machines have it",
+	a := v.get("/settings/attacks").has(t, 200, "CISA, known exploited", "Used in attacks", "1,867 flaws", "TRUV.IS", "Reports with proof of active use", "Read on 24 December", "Four answers and no fifth.", "does not say that nobody uses the flaw.", "Exploit code for CVE-2025-26465 is public. 21 machines have it",
 		"Links to reports of TRUV.IS are shown, and they count as a source. An admin decides that.", "GreyNoise", "Its terms allow internal use only", "The MITRE Corporation (MITRE) hereby grants you")
 	if strings.Contains(a.Body, `action="/settings/attacks"`) {
 		t.Error("a viewer has the switch")

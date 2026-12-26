@@ -676,6 +676,7 @@ func (c *Content) Detection(ctx context.Context, p core.Principal, id string) (c
 		all += n
 	}
 	d := core.DetectionDetail{Row: l.row(e, all), Detection: e.det, Tests: []model.TestResult{}, Severity: model.Severity{Label: e.severity}, References: []model.Reference{}, Platforms: []core.DetectionPlatform{}, First: first, Changed: changed}
+	d.Row.Attacks = c.marker(a).of(e)
 	add := func(row model.Row, x core.DetectionPlatform) {
 		x.Row = row
 		if row.Distro != "" {

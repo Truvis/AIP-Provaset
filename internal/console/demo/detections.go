@@ -406,7 +406,7 @@ func (s content) Detection(ctx context.Context, p core.Principal, id string) (co
 		}
 		out := core.DetectionDetail{Row: rowOf(d), Detection: d, Severity: d.Severity, Summary: d.Summary, References: d.References, SHA256: digestOf(load().detections[id]), Platforms: []core.DetectionPlatform{},
 			First: &core.ContentMark{Version: 29, At: at(2026, 11, 2, 13, 30)}, Changed: &core.ContentMark{Version: 41, At: at(2026, 12, 13, 13, 30)}}
-		out.Row.OpenFindings = len(open)
+		out.Row.OpenFindings, out.Row.Attacks = len(open), w.attackData().AttacksAt(w.now()).Mark(id, true).Answer
 		for _, t := range d.Tests {
 			out.Tests = append(out.Tests, model.TestResult{Name: t.Name, Passed: true, Want: t.Expect})
 		}
@@ -440,7 +440,7 @@ func (s content) Detection(ctx context.Context, p core.Principal, id string) (co
 		out.Summary += Hostile
 		out.References = append(out.References, model.Reference{URL: HostileLink, Kind: Hostile})
 	}
-	out.Row.OpenFindings = len(open)
+	out.Row.OpenFindings, out.Row.Attacks = len(open), w.attackData().AttacksAt(w.now()).Mark(id, true).Answer
 	for _, r := range releases {
 		x := core.DetectionPlatform{Row: model.Row{Distro: r.distro, Release: r.release, Package: f.Packages[0], Source: r.source}, ReadAt: r.read}
 		if !strings.HasPrefix(r.source.Name, "alpine") {
