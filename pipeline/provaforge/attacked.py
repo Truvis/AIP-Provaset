@@ -100,7 +100,8 @@ WAYS = (
         "7-zip", "acrobat", "acrobat-2017", "acrobat-2020", "citrix-storefront", "citrix-workspace-app", "firefox", "firefox-esr", "google-chrome", "microsoft-edge", "notepad-plus-plus", "plex-media-server", "teamviewer", "trueconf-client",
         "veeam-backup-replication", "whatsup-gold", "winrar", "wps-office", "ws-ftp-server",
     ), "internal/document/programs_test.go TestProgramsOfARecordedMachine"),
-    # Programs without support, of which no flaw is named. The retired ones have their id here.
+    # Programs without support: a machine with one gets a line that names no flaw, so none of them counts as found. The names
+    # of old Office, Flash and Silverlight in the list of installed programs are not checked. The retired ones have their id here.
     Way("program", (
         "acrobat-9", "acrobat-10", "acrobat-11", "flash-player", "internet-explorer-10", "office-xp", "office-2003", "office-2007", "office-2010", "office-2013", "office-2016",
         "office-equation-editor", "silverlight",
