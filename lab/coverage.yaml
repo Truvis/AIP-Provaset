@@ -64,7 +64,8 @@ fixtures:
         CVE-2025-26465: {openssh: "1:9.2p1-2+deb12u5"}
         CVE-2025-31115: {xz-utils: "5.4.1-1"}
       undetermined: [CVE-2025-8941]
-      not_affected: [CVE-2026-123158]
+      # Debian 11 had these flaws, and the first versions of Debian 12 had the fixes
+      not_affected: [CVE-2026-123158, CVE-2022-1271, CVE-2022-37434, CVE-2023-4911]
 
   ssh-fixed:
     verdicts:
@@ -81,7 +82,7 @@ fixtures:
         CVE-2025-31115: {xz-utils: "5.4.1-1"}
       undetermined: [CVE-2025-8941]
       # openssl 3.0.13-1~deb12u1 is the version with the fix for CVE-2023-6129
-      not_affected: [CVE-2026-123158, CVE-2023-6129]
+      not_affected: [CVE-2026-123158, CVE-2023-6129, CVE-2022-1271, CVE-2022-37434, CVE-2023-4911]
 
   nginx-vuln-on:
     verdicts: {}
@@ -96,12 +97,14 @@ fixtures:
     other: {PLATFORM-EOL: exposed}
     feed:
       affected:
+        CVE-2016-2781: {coreutils: null}
         # one flaw in two packages: one finding that names both
         CVE-2022-1271: {gzip: "1.10-4+deb11u1", xz-utils: "5.2.5-2.1~deb11u1"}
         CVE-2022-37434: {zlib: "1:1.2.11.dfsg-2+deb11u2"}
         CVE-2022-41741: {nginx: "1.18.0-6.1+deb11u3"}
         CVE-2023-4911: {glibc: "2.31-13+deb11u7"}
         CVE-2024-6119: {openssl: null}
+      undetermined: [CVE-2025-8941]
       not_affected: [CVE-2021-23017]
       known_exploited: [CVE-2023-4911]
       incomplete: ["debian 11 has had no security fixes for everybody since 2026-08-31"]
