@@ -83,7 +83,7 @@ const (
 	TraceCondition = "condition"
 	TraceCompare   = "compare" // one comparison of two versions
 	TraceVerdict   = "verdict"
-	TraceChecks    = "checks" // how many detections were evaluated
+	TraceChecks    = "checks"  // how many detections were evaluated
 	TraceRows      = "rows"    // the version data for the whole machine
 	TracePackage   = "package" // one installed package next to the version data
 	TraceProbe     = "probe"
