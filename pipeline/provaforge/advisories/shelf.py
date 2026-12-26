@@ -67,6 +67,7 @@ class Publisher:
     archive: str = ""  # or one archive, and the part of the path that the documents have
     inside: str = ""
     pause: float = 1.0
+    by_day: bool = False  # the times of the list are those of the server that answers and differ by minutes
     address: Callable[[str], str | None] = lambda url: url  # the document that is wanted for an address of the list, None for one that is not
 
 
@@ -215,7 +216,7 @@ class Shelf:
             for one in found:
                 url = publisher.address(one.url)
                 if url is not None:
-                    out.setdefault(url, Listed(url, one.time))
+                    out.setdefault(url, Listed(url, one.time[:10] if publisher.by_day else one.time))
         return sorted(out.values(), key=lambda one: (one.time, one.url), reverse=True)
 
     def fill(self, publisher: Publisher, wanted: Iterable[Listed], *, limit: int | None = None) -> Filled:

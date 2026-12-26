@@ -4,15 +4,25 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
 from ..bundles.model import FeedError
 from ..cvelist import vmware
 from ..util import PipelineError, utc_now
-from . import fortinet
+from . import cisco, fortinet, sonicwall
 from .publishers import PUBLISHERS
 from .shelf import Listed, Shelf, name_of
+
+
+# Files that hold everything at once. They are asked for once a day.
+_FILES = {"virten": (vmware.VCENTER_URL, vmware.ESXI_URL), "sonicwall": (sonicwall.URL,)}
+
+
+def _name(one: Listed) -> str:
+    """The name of a document without its year and its ending."""
+    return re.sub(r"(?:_cvrf\.xml|\.json)$", "", name_of(one.url).partition("--")[2]).lower()
 
 
 def _fetch(args: argparse.Namespace) -> int:
@@ -26,14 +36,17 @@ def _fetch(args: argparse.Namespace) -> int:
             else:
                 if identifier == "fortinet":
                     wanted = fortinet.wanted(first)
-                elif identifier == "virten":
-                    wanted = [Listed(url, utc_now().date().isoformat()) for url in (vmware.VCENTER_URL, vmware.ESXI_URL)]  # asked once a day
+                elif identifier in _FILES:
+                    wanted = [Listed(url, utc_now().date().isoformat()) for url in _FILES[identifier]]
                 else:
                     wanted = shelf.listed(publisher)
+                    if identifier == "cisco":
+                        there = {_name(one) for one in wanted}
+                        wanted += [Listed(cisco.CVRF_URL.format(name=name), "once") for name in sorted(first - there) if re.fullmatch(r"cisco-sa-[a-z0-9-]+", name)]
                 # The ones that matter most first, for example those about attacked flaws. The rest from new to old.
-                wanted.sort(key=lambda one: name_of(one.url).partition("--")[2].removesuffix(".json").lower() not in first)
+                wanted.sort(key=lambda one: _name(one) not in first)
                 if args.only_first:
-                    wanted = [one for one in wanted if name_of(one.url).partition("--")[2].removesuffix(".json").lower() in first]
+                    wanted = [one for one in wanted if _name(one) in first]
                 done = shelf.fill(publisher, wanted, limit=args.limit)
                 if identifier == "fortinet" and not done.stopped:
                     print(json.dumps({"publisher": "fortinet, CVRF", **vars(done), "missing": len(done.missing)}))

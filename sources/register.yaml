@@ -3744,6 +3744,7 @@ sources:
       how: changes.csv once a day, then only what is new in it, one after the other
       from:
       - https://www.cisco.com/.well-known/csaf/*
+      - https://sec.cloudapps.cisco.com/security/center/contentxml/CiscoSecurityAdvisory/*
     state: connected
     used_by: [rows of network systems]
     feeds: [cisco-csaf]

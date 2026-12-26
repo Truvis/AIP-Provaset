@@ -15,7 +15,7 @@ from ..bundles.model import Notes
 from ..cvelist import devices, vmware
 from ..cvelist.schemes import SCHEMES, compare
 from ..util import parse_json
-from . import cisco, document, fortinet, paloalto
+from . import cisco, cvrf, document, fortinet, paloalto, sonicwall
 from .shelf import Shelf
 
 Said = tuple[devices.System, str, devices.Said]
@@ -37,7 +37,7 @@ def _cisco(shelf: Shelf, reader: devices.Reader, out: Merged) -> Iterator[Said]:
     for url, raw in shelf.documents("cisco"):
         out.documents += 1
         try:
-            yield from cisco.read(document.read(parse_json(raw)))
+            yield from cisco.read(cvrf.read(raw) if url.endswith(".xml") else document.read(parse_json(raw)))
         except ValueError as exc:
             out.unusable.add(str(exc)[:80], url)
 
@@ -58,13 +58,22 @@ def _fortinet(shelf: Shelf, reader: devices.Reader, out: Merged) -> Iterator[Sai
             if url.endswith(".json"):
                 yield from fortinet.from_csaf(document.read(parse_json(raw)), reader)
             else:
-                yield from fortinet.from_notice(fortinet.read_cvrf(raw), reader)
+                yield from fortinet.from_notice(cvrf.read(raw), reader)
         except ValueError as exc:
             out.unusable.add(str(exc)[:80], url)
 
 
-PUBLISHER = {cisco.FEED: "cisco", paloalto.FEED: "panw", fortinet.FEED: "fortinet"}
-_MAKERS = {cisco.FEED: _cisco, paloalto.FEED: _paloalto, fortinet.FEED: _fortinet}
+def _sonicwall(shelf: Shelf, reader: devices.Reader, out: Merged) -> Iterator[Said]:
+    for url, raw in shelf.documents("sonicwall"):
+        out.documents += 1
+        try:
+            yield from sonicwall.read(parse_json(raw), out.unusable)
+        except ValueError as exc:
+            out.unusable.add(str(exc)[:80], url)
+
+
+PUBLISHER = {cisco.FEED: "cisco", paloalto.FEED: "panw", fortinet.FEED: "fortinet", sonicwall.FEED: "sonicwall"}
+_MAKERS = {cisco.FEED: _cisco, paloalto.FEED: _paloalto, fortinet.FEED: _fortinet, sonicwall.FEED: _sonicwall}
 
 
 def _edges(*said: devices.Said) -> list[str]:
@@ -127,7 +136,8 @@ def merge(shelf: Shelf, reader: devices.Reader, feeds: Iterable[str] = tuple(_MA
         for (identifier, cve), said in sorted(whole.items()):
             system = devices.BY_ID[identifier]
             compare_with(reader, system, cve, said, out)
-            out.did[reader.merge(system, cve, said, feed)] += 1
+            # The record on the site of Palo Alto is the same record, and newer: it names repairs for more maintenance releases.
+            out.did[reader.merge(system, cve, said, feed, instead=feed == paloalto.FEED and not said.doubts)] += 1
         done.append(out)
     return done
 

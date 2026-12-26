@@ -8,6 +8,7 @@ from __future__ import annotations
 import gzip
 import io
 import json
+import re
 import tarfile
 from pathlib import Path
 from typing import Any, Callable
@@ -15,11 +16,11 @@ from typing import Any, Callable
 import httpx
 import pytest
 
-from provaforge.advisories import cisco, document, fortinet, network, paloalto, spans
+from provaforge.advisories import cisco, cvrf, document, fortinet, network, paloalto, sonicwall, spans
 from provaforge.advisories.publishers import PUBLISHERS
 from provaforge.advisories.shelf import Listed, Shelf, name_of, read_changes, read_feed
 from provaforge.advisories.spans import ALL, Span
-from provaforge.bundles.model import FeedError
+from provaforge.bundles.model import FeedError, Notes
 from provaforge.cvelist import devices
 from provaforge.cvelist.devices import AFFECTED, GOOD, UNKNOWN, judge
 from provaforge.cvelist.record import from_document
@@ -314,17 +315,19 @@ def test_the_maker_says_what_an_old_record_of_palo_alto_leaves_out() -> None:
     assert paloalto.address("https://security.paloaltonetworks.com/.well-known/csaf/2026/pan-sa-2026-0005.json") is None
 
 
-def cvrf(affected: str, solution: str = "", versions: tuple[str, ...] = (), cves: tuple[str, ...] = (CVE,)) -> bytes:
+def notice(affected: str, solution: str = "", versions: tuple[str, ...] = (), cves: tuple[str, ...] = (CVE,)) -> bytes:
     ids = "".join(f"<ProductID>{v}</ProductID>" for v in versions)
+    tree = "".join(f'<Branch Name="{v.partition("-")[0]}" Type="Product Name"><Branch Name="{v.partition("-")[2]}" Type="Product Version"><FullProductName ProductID="{v}">{v}</FullProductName></Branch></Branch>' for v in versions)
     flaws = "".join(f'<Vulnerability Ordinal="1"><cvrf:CVE>{cve}</cvrf:CVE><ProductStatuses><Status Type="Known Affected">{ids}</Status></ProductStatuses></Vulnerability>' for cve in cves)
     return f"""<?xml version="1.0"?><cvrf:cvrfdoc xmlns:cvrf="x"><cvrf:DocumentTitle>Out-of-bound Write in sslvpnd</cvrf:DocumentTitle>
       <cvrf:DocumentTracking><cvrf:Identification><cvrf:ID>FG-IR-99-015</cvrf:ID></cvrf:Identification><cvrf:CurrentReleaseDate>2099-01-01T00:00:00</cvrf:CurrentReleaseDate></cvrf:DocumentTracking>
-      <cvrf:DocumentNotes><cvrf:Note Title="Affected Products">{affected}</cvrf:Note><cvrf:Note Title="Solutions">{solution}</cvrf:Note></cvrf:DocumentNotes>{flaws}</cvrf:cvrfdoc>""".encode()
+      <cvrf:DocumentNotes><cvrf:Note Title="Affected Products">{affected}</cvrf:Note><cvrf:Note Title="Solutions">{solution}</cvrf:Note></cvrf:DocumentNotes>
+      <ProductTree><Branch Name="Fortinet" Type="Vendor">{tree}</Branch></ProductTree>{flaws}</cvrf:cvrfdoc>""".encode()
 
 
 def from_fortinet(raw: bytes, system: str = "fortios", reader: devices.Reader | None = None) -> dict[str, Any]:
     reader = reader or devices.Reader()
-    for found, cve, said in fortinet.from_notice(fortinet.read_cvrf(raw), reader):
+    for found, cve, said in fortinet.from_notice(cvrf.read(raw), reader):
         reader.merge(found, cve, said, fortinet.FEED)
     return reader.line(devices.BY_ID[system])
 
@@ -332,7 +335,7 @@ def from_fortinet(raw: bytes, system: str = "fortios", reader: devices.Reader | 
 def test_the_sentences_of_an_old_notice() -> None:
     # Letter by letter the note of FG-IR-18-384. The line breaks were lost at the maker.
     affected = "FortiOS 6.0 - 6.0.0 to 6.0.4FortiOS 5.6 - 5.6.3 to 5.6.7FortiOS 5.4 - 5.4.6 to 5.4.12(other branches and versions than above are not impacted)ONLY if the SSL VPN service is enabled."
-    line = from_fortinet(cvrf(affected, "Upgrade to FortiOS 5.4.13, 5.6.8, 6.0.5 or 6.2.0 and above.Workarounds:As a temporary solution"))
+    line = from_fortinet(notice(affected, "Upgrade to FortiOS 5.4.13, 5.6.8, 6.0.5 or 6.2.0 and above.Workarounds:As a temporary solution"))
     assert answers(line, "fortios", "6.0.4", "6.0.5", "5.6.2", "5.6.3", "5.6.7", "5.6.8", "5.4.13", "6.2.0", "6.4.1") == [AFFECTED, GOOD, UNKNOWN, AFFECTED, AFFECTED, GOOD, GOOD, GOOD, UNKNOWN]
 
 
@@ -349,17 +352,17 @@ def test_the_sentences_of_an_old_notice() -> None:
     ("FortiOS 5.2.0 to 6.0.4", "", {"5.2.7": AFFECTED, "6.0.4": AFFECTED, "6.0.5": UNKNOWN, "5.6.1": UNKNOWN}),
 ])  # fmt: skip
 def test_sentences(affected: str, solution: str, want: dict[str, str]) -> None:
-    line = from_fortinet(cvrf(affected, solution))
+    line = from_fortinet(notice(affected, solution))
     assert {version: judge(line, "fortios", version)[SHORT] for version in want} == want
 
 
 def test_a_notice_about_several_flaws_and_products() -> None:
     text = "CVE-2099-0001: FortiOS 6.2.0.CVE-2099-0002: FortiManager 6.2.4 and below"
-    raw = cvrf(text, cves=(CVE, "CVE-2099-0002"))
+    raw = notice(text, cves=(CVE, "CVE-2099-0002"))
     assert from_fortinet(raw)["listed"] == {"6.2.0": [SHORT]}
     assert from_fortinet(raw, "fortimanager")["ranges"] == [{"introduced": "6.2.0", "fixed": "6.2.5", "ids": ["2099-0002"]}]
     # The note does not say which flaw it means.
-    assert from_fortinet(cvrf("FortiOS 6.2.0", cves=(CVE, "CVE-2099-0002"))) == {"package": "fortios"}
+    assert from_fortinet(notice("FortiOS 6.2.0", cves=(CVE, "CVE-2099-0002"))) == {"package": "fortios"}
 
 
 def test_the_newest_version_of_the_day_is_no_repair() -> None:
@@ -368,7 +371,7 @@ def test_the_newest_version_of_the_day_is_no_repair() -> None:
     reader = reader_of(record)
     line = reader.line(devices.BY_ID["fortios"])
     assert answers(line, "fortios", "6.2.12", "6.2.13", "7.0.3", "7.0.4", "7.2.0") == [AFFECTED, UNKNOWN, AFFECTED, UNKNOWN, GOOD]
-    line = from_fortinet(cvrf("FortiOS versions 7.0.3 and below.FortiOS 6.2 all versions", "Upgrade to FortiOS version 7.0.4 or above."), reader=reader)
+    line = from_fortinet(notice("FortiOS versions 7.0.3 and below.FortiOS 6.2 all versions", "Upgrade to FortiOS version 7.0.4 or above."), reader=reader)
     assert answers(line, "fortios", "6.2.12", "6.2.13", "6.2.17", "7.0.3", "7.0.4", "7.2.0") == [AFFECTED, AFFECTED, AFFECTED, AFFECTED, GOOD, GOOD]
 
 
@@ -380,14 +383,71 @@ def test_the_csaf_document_of_fortinet() -> None:
         reader.merge(system, cve, said, fortinet.FEED)
     line = reader.line(devices.BY_ID["fortios"])
     assert answers(line, "fortios", "7.4.2", "7.4.3", "7.2.6", "7.2.7", "7.0.99", "7.6.0") == [AFFECTED, GOOD, AFFECTED, UNKNOWN, AFFECTED, UNKNOWN]
-    where = fortinet.read_cvrf(cvrf("", versions=("FortiOS-7.4.2",))).csaf
+    raw = notice("", versions=("FortiOS-7.4.2",))
+    assert from_fortinet(raw)["listed"] == {"7.4.2": [SHORT]}
+    assert fortinet.csaf_wanted([("x", raw), ("y", notice("", versions=("FortiFone-1.0.0",))), ("z.json", b"{}")]) == [fortinet.csaf_address(cvrf.read(raw))]
+    where = fortinet.csaf_address(cvrf.read(raw))
     assert where == Listed("https://filestore.fortinet.com/fortiguard/psirt/csaf_out-of-bound-write-in-sslvpnd_fg-ir-99-015.json", "2099-01-01T00:00:00")
+
+
+def test_the_older_format_of_cisco() -> None:
+    raw = b"""<cvrf:cvrfdoc xmlns:cvrf="a" xmlns:prod="b" xmlns:vuln="c"><cvrf:DocumentTitle>IKEv1</cvrf:DocumentTitle><cvrf:DocumentTracking><cvrf:Identification><cvrf:ID>cisco-sa-1</cvrf:ID></cvrf:Identification></cvrf:DocumentTracking>
+      <prod:ProductTree><prod:Branch Type="Vendor" Name="Cisco"><prod:Branch Type="Product Name" Name="IOS"><prod:Branch Type="Product Version" Name="12.2SE">
+      <prod:Branch Type="Service Pack" Name="12.2(55)SE3"><prod:FullProductName ProductID="CVRFPID-1">12.2(55)SE3</prod:FullProductName></prod:Branch></prod:Branch></prod:Branch></prod:Branch></prod:ProductTree>
+      <vuln:Vulnerability Ordinal="1"><vuln:CVE>CVE-2099-0001</vuln:CVE><vuln:ProductStatuses><vuln:Status Type="Known Affected"><vuln:ProductID>CVRFPID-1</vuln:ProductID></vuln:Status></vuln:ProductStatuses></vuln:Vulnerability></cvrf:cvrfdoc>"""
+    ((system, cve, said),) = cisco.read(cvrf.read(raw))
+    assert (system.id, cve, said.listed, said.open) == ("ios", SHORT, {"12.2(55)SE3"}, True)
 
 
 def test_xml_that_is_no_notice() -> None:
     for raw in (b"<html/>", b"<!DOCTYPE x [<!ENTITY a 'b'>]><cvrfdoc/>", b"<cvrfdoc>", b"<cvrfdoc/>", b""):
         with pytest.raises(ValueError):
-            fortinet.read_cvrf(raw)
+            cvrf.read(raw)
+
+
+# --- SonicWall --------------------------------------------------------------------------------
+
+
+def number(limit: int) -> str:
+    """0 to limit as the maker writes it: "(?:[0-9]|[1-9]\\d|...)". Here simply every number."""
+    return "(?:" + "|".join(map(str, range(limit + 1))) + ")"
+
+
+def test_a_pattern_and_the_rows_from_it_say_the_same() -> None:
+    gen7 = rf"^(?:(?:7\.0\.0-R\d{{1,4}}|7\.0\.1-R\d{{1,4}})|(?:7\.0\.0-\d+|7\.0\.1-{number(49)}|7\.0\.1-50)|(?:7\.1\.[0-1]-\d+|7\.1\.2-{number(18)}|7\.1\.2-19))$"
+    gen6 = rf"^(?:6\.[0-4]\.\d+\.\d+-\d+n|6\.5\.[0-3]\.\d+-\d+n|6\.5\.4\.(?:[0-9]|1[0-3])-\d+n|6\.5\.4\.14-{number(108)}n|6\.5\.4\.14-109n)$"
+    sma = rf"^(?:12\.4\.[0-2]-\d+|12\.4\.3-{number(279)}|12\.4\.3-00280)$"
+    names = {"SonicOS Gen7 Platform - TZ/NSa/NSsp/NSv": gen7, "SonicOS Gen6 Platform - TZ/NSa/SM/NSv": gen6, "Secure Mobile Access (SMA) 1000 Series": sma}
+    entry = {"advisory_id": "SNWLID-2099-0001", "cve": CVE, "patterns": [{"id": 1, "name": name, "pattern": pattern} for name, pattern in names.items()]}
+    reader, unusable = devices.Reader(), Notes()
+    for system, cve, said in sonicwall.read([entry], unusable):
+        reader.merge(system, cve, said, sonicwall.FEED)
+    assert not unusable
+    versions = [f"7.{a}.{b}-{c}" for a in range(4) for b in range(4) for c in (0, 1, 17, 18, 19, 20, 49, 50, 51, 9000)]
+    versions += [f"6.{a}.{b}.{c}-{d}n" for a in range(6) for b in (0, 3, 4, 5) for c in (0, 13, 14, 15) for d in (0, 108, 109, 110)]
+    line = reader.line(devices.BY_ID["sonicos"])
+    truth = {v: AFFECTED if re.fullmatch(gen7, v) or re.fullmatch(gen6, v) else GOOD for v in versions}
+    assert {v: judge(line, "sonicos", v)[SHORT] for v in versions} == truth
+    # No pattern for the generations 5 and 8, and none for virtual machines of generation 6: nothing is said.
+    assert answers(line, "sonicos", "5.9.2.14-12o", "8.0.1-8017", "6.5.4.4-44v-21-1452") == [UNKNOWN, UNKNOWN, UNKNOWN]
+    assert answers(reader.line(devices.BY_ID["sma1000"]), "sma1000", "12.4.3-00280", "12.4.3-00281", "12.4.2-05352", "12.5.0-02283") == [AFFECTED, GOOD, AFFECTED, GOOD]
+
+
+def test_patterns_that_are_not_used() -> None:
+    def said(pattern: str, cve: str = CVE) -> tuple[int, int]:
+        unusable = Notes()
+        found = list(sonicwall.read([{"advisory_id": "1", "cve": cve, "patterns": [{"name": "SonicOS Gen7 Platform", "pattern": pattern}]}], unusable))
+        return len(found), len(unusable)
+
+    good = r"^(?:7\.0\.0-\d+|7\.0\.1-(?:[0-9]|1\d)|7\.0\.1-20)$"
+    assert said(good) == (1, 0)
+    assert said(good, f"{CVE}, CVE-2099-0002") == (0, 0), "one pattern for two flaws does not say which version has which"
+    for bad in (r"^(?:(?:7+)+)+$", r"^(?!7\.0\.1-\d{1,4}$)7\.0\.1-20$", r"^.*$", "7", r"^(?:7\.0\.1-20$", "^" + "7" * 6000 + "$"):
+        assert said(bad) == (0, 1), bad[:40]
+    # A second part in the same line: 7.0.1-20 is the end of the first one and no repair for what follows.
+    unusable = Notes()
+    ((_, _, found),) = sonicwall.read([{"advisory_id": "1", "cve": CVE, "patterns": [{"name": "SonicOS Gen7 Platform", "pattern": r"^(?:7\.0\.0-\d+|7\.0\.1-(?:[0-9]|1\d)|7\.0\.1-20|7\.0\.1-5\d)$"}]}], unusable)
+    assert ("7.0.0-0", "7.0.1-21") in found.ranges and ("7.0.1-21", "") not in found.repaired
 
 
 # --- both together ---------------------------------------------------------------------------
@@ -400,7 +460,7 @@ def test_the_makers_are_put_beside_the_list(tmp_path: Path) -> None:
         if "cisco" in request.url.host:
             tree = [branch("vendor", "Cisco", branch("product_family", XE, branch("product_version", "17.9", branch("service_pack", "17.9.4", id="1"))))]
             return reply(csaf(tree, flaw(known_affected=["1"])))
-        return reply(cvrf("FortiOS 7.0.2 and below", "Upgrade to FortiOS 7.0.4 or above"))
+        return reply(notice("FortiOS 7.0.2 and below", "Upgrade to FortiOS 7.0.4 or above"))
 
     one = Shelf(home, transport=httpx.MockTransport(answer), sleep=lambda s: None)
     one.fill(PUBLISHERS["cisco"], [Listed("https://www.cisco.com/.well-known/csaf/2099/cisco-sa-x.json")])

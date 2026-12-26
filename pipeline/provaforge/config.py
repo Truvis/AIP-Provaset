@@ -214,6 +214,7 @@ FEED_HOSTS = (
     "www.iana.org",
     # Notices of makers and authorities (advisories/publishers.py)
     "www.cisco.com",
+    "sec.cloudapps.cisco.com",
     "security.paloaltonetworks.com",
     "fortiguard.fortinet.com",
     "filestore.fortinet.com",

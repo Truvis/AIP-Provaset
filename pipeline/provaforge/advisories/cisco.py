@@ -24,11 +24,16 @@ from ..cvelist.schemes import compare, parse
 from .document import AFFECTED, FIXED, Advisory
 
 FEED = "cisco-csaf"
+# The older format, for notices that the CSAF directory lacks (three of 2016 and 2017 are about attacked flaws).
+CVRF_URL = "https://sec.cloudapps.cisco.com/security/center/contentxml/CiscoSecurityAdvisory/{name}/cvrf/{name}_cvrf.xml"
 _SYSTEMS = {name: system for system in BY_ID.values() if "cisco" in system.cnas for name in system.names}
 _HEADINGS = (
-    ("asa", re.compile(r"Cisco (?:Secure Firewall )?(?:Adaptive Security Appliance )?\(?ASA\)? Software Release", re.IGNORECASE)),
-    ("ftd", re.compile(r"Cisco (?:Secure )?(?:Firepower Threat Defense )?\(?FTD\)? Software Release(?: and (?:Cisco )?Secure FMC Software Release)?", re.IGNORECASE)),
-    ("iosxe", re.compile(r"Cisco IOS XE Software Release(?: Train)?", re.IGNORECASE)),
+    (("asa",), re.compile(r"Cisco (?:Secure Firewall )?(?:Adaptive Security Appliance )?\(?ASA\)? Software Release", re.IGNORECASE)),
+    (("ftd", "fmc"), re.compile(r"Cisco Secure FTD Software Release and (?:Cisco )?Secure FMC Software Release", re.IGNORECASE)),
+    (("ftd",), re.compile(r"Cisco (?:Secure )?(?:Firepower Threat Defense )?\(?FTD\)? Software Release", re.IGNORECASE)),
+    (("fmc",), re.compile(r"Cisco (?:Secure )?\(?FMC\)? Software Release", re.IGNORECASE)),
+    (("iosxe",), re.compile(r"Cisco IOS XE Software Release(?: Train)?", re.IGNORECASE)),
+    (("ise",), re.compile(r"Cisco ISE(?: or ISE-PIC)? Release", re.IGNORECASE)),
 )
 _COLUMN = re.compile(r"First Fixed Release(?: for (?:This Vulnerability|These Vulnerabilities))?", re.IGNORECASE)
 _FOR_ONE = re.compile(r"First Fixed Release for (CVE-.*)", re.IGNORECASE)
@@ -36,7 +41,7 @@ _HEAD = re.compile(r"First Fixed|Affected (?:Hot ?Fix )?Releases?|Bug ID|^Availa
 _TRAIN = re.compile(r"([0-9]{1,2}\.[0-9]{1,2}(?:\.[0-9]{1,2})?)(?: and earlier)?(?:\(<sup>.{1,3}</sup>\))?")
 _OLDER = re.compile(r"(?:Prior to|Earlier than) [0-9.]+(?:\(<sup>.{1,3}</sup>\))?", re.IGNORECASE)
 _WORDS = re.compile(r"(?:Hot ?fix|Migrate|Not (?:vulnerable|affected)|None planned)\b.*", re.IGNORECASE)
-_GOOD = re.compile(r"([0-9][0-9.()a-z]*?)(?: \([A-Z][a-z]{2} 20[0-9]{2}\))?(?:\(<sup>.{1,3}</sup>\))?", re.ASCII)
+_GOOD = re.compile(r"([0-9][0-9.()a-z]*?(?: ?(?:Patch |P)[0-9]{1,2})?)(?: \([A-Z][a-z]{2} 20[0-9]{2}\))?(?:\(<sup>.{1,3}</sup>\))?", re.ASCII)
 
 
 def _tables(text: str) -> Iterator[tuple[str, str, list[tuple[str, str]]]]:
@@ -44,8 +49,8 @@ def _tables(text: str) -> Iterator[tuple[str, str, list[tuple[str, str]]]]:
     cells = [cell.strip(" \xa0") for cell in re.split(r"[ \xa0]{2,}", text)]
     for at, cell in enumerate(cells):
         name = cell.splitlines()[-1].strip() if cell.strip() else ""
-        system = next((s for s, heading in _HEADINGS if heading.fullmatch(name)), None)
-        if system is None:
+        systems = next((s for s, heading in _HEADINGS if heading.fullmatch(name)), ())
+        if not systems:
             continue
         width = 1
         while at + width < len(cells) and _HEAD.search(cells[at + width]):
@@ -63,7 +68,8 @@ def _tables(text: str) -> Iterator[tuple[str, str, list[tuple[str, str]]]]:
             if len(known) != len(lines):
                 break  # the text goes on behind the last cell
         for column, about in columns:
-            yield system, about, [(row[0], row[column]) for row in rows]
+            for system in systems:
+                yield system, about, [(row[0], row[column]) for row in rows]
 
 
 def _next(version: str, numbers: int) -> str:
@@ -89,7 +95,7 @@ def repairs(system: System, rows: list[tuple[str, str]]) -> set[tuple[str, str]]
         good: list[str] = []
         for line in re.split(r"[\n,]", cell):  # "9.24.1.27" over "9.24.10.1", and "17.18.4, 17.18.4a"
             found = _GOOD.fullmatch(line.strip())  # a hot fix has a name of its own, and the release behind it counts
-            if found and parse(system.scheme, found.group(1)) is not None and found.group(1).startswith(train + "."):
+            if found and parse(system.scheme, found.group(1)) is not None and re.match(re.escape(train) + r"(?![0-9])", found.group(1)) and found.group(1) != train:
                 good.append(found.group(1))
         good.sort(key=lambda version: parse(system.scheme, version) or ())
         if any(compare(system.scheme, a, b) != -1 for a, b in zip(good, good[1:])):

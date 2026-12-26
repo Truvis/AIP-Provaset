@@ -28,7 +28,7 @@ from typing import Any, Callable
 from ..bundles.model import Notes
 from . import sentences, vmware
 from .record import Record, text
-from .schemes import PRINTABLE, SCHEMES, compare, parse
+from .schemes import PRINTABLE, SCHEMES, compare, first_of_line, parse
 
 
 def _plain(version: str) -> str:
@@ -43,6 +43,18 @@ def _netscaler(version: str) -> str:
     return f"{match.group(1)}{match.group(2) or ''} FIPS" if match and second else version
 
 
+def _bigip_text(version: str) -> str:
+    """ "16.1.x" begins at 16.1.0. "Hotfix-BIGIP-17.5.1.9.0.160.12-ENG" is built on 17.5.1.9, the last affected release."""
+    if hotfix := re.fullmatch(r"Hotfix-BIGIP-([0-9]{2}\.[0-9]{1,2}\.[0-9]{1,2}(?:\.[0-9]{1,2})?)(?:\.[0-9]+)*-ENG(?:\.iso)?", version):
+        return ".".join([*(hotfix.group(1).split(".") + ["0"])[:4], "1"])
+    return re.sub(r"^([0-9]{2}\.[0-9]{1,2})\.x(\*?)$", lambda m: f"{m.group(1)}.*" if m.group(2) else f"{m.group(1)}.0", version)
+
+
+def _eos_text(version: str) -> str:
+    version = re.sub(r"^(?:EOS-|<=|=)", "", version)
+    return version + ".0" if re.fullmatch(r"[0-9]\.[0-9]{1,2}", version) else version
+
+
 @dataclass(frozen=True)
 class System:
     id: str  # os.id, and the name of its scheme when scheme is empty
@@ -50,9 +62,11 @@ class System:
     names: tuple[str, ...]  # product names in the records, lower case
     scheme: str
     clean: Callable[[str], str] = _plain
+    parts: str = ""  # behind the first name, a product name may list these parts of the system
     word: str = ""  # a product name with this word is about the system too, or about a sister of it
     spoken: tuple[str, ...] = ()  # how sentences call it, lower case. Only for makers that write sentences
     end_is_open: bool = False  # the last affected version of a record is only the newest one of its day
+    names_repair: bool = False  # the end of a range is the first good version by the words of the maker, whatever the default says
 
 
 _ADC = ("adc", "gateway", "netscaler adc", "netscaler gateway", "citrix adc", "citrix gateway", "citrix adc and citrix gateway", "citrix gateway, citrix adc",
@@ -69,22 +83,44 @@ def _fortinet(name: str, *more: str) -> System:
     return System(lower, ("fortinet",), (lower, f"fortinet {lower}", *more), "fortios", word=rf"\b{lower}\b(?!-| cloud| paas)", spoken=(lower,), end_is_open=True)
 
 
+# The modules of BIG-IP. A flaw of one of them stands in every BIG-IP of the version and counts where the module is in use.
+_MODULES = r"ltm|aam|afm|analytics|apm|asm|avr|dns|edge gateway|fps|gtm|link controller|pem|psm|websafe|webaccelerator|wom|wam|advanced waf|all modules|and"
+
+
 SYSTEMS = (
     System("fortios", ("fortinet",), ("fortios", "fortinet fortios", "fortigate", "fortinet fortigate"), "fortios", word=r"\bfortios\b(?!-)|\bfortigate\b", spoken=("fortios", "fortigate"), end_is_open=True),
     *map(_fortinet, ("FortiProxy", "FortiWeb", "FortiManager", "FortiAnalyzer", "FortiMail", "FortiSandbox", "FortiVoice", "FortiRecorder", "FortiSwitchManager", "FortiPAM", "FortiADC", "FortiAuthenticator")),
-    System("panos", ("palo_alto",), ("pan-os", "palo alto networks pan-os"), "panos", word=r"\bpan-os\b", spoken=("pan-os", "pan-0s")),
+    System("panos", ("palo_alto",), ("pan-os", "palo alto networks pan-os"), "panos", word=r"\bpan-os\b", spoken=("pan-os", "pan-0s"), names_repair=True),
     System("netscaler", ("citrix", "netscaler"), _ADC, "netscaler", _netscaler, word=r"\badc\b|\bnetscaler\b|citrix gateway|application delivery controller"),
     System("esxi", ("vmware", "broadcom"), ("esxi", "vmware esxi", "esx", "vmware esx"), "vsphere", word=r"\besxi?\b"),
     System("vcenter", ("vmware", "broadcom"), ("vcenter server", "vmware vcenter server", "vcenter", "vmware vcenter"), "vsphere", word=r"\bvcenter\b"),
+    System("junos", ("juniper",), ("junos os",), "junos", word=r"\bjunos os\b(?! evolved)", names_repair=True),
+    System("junos-evo", ("juniper",), ("junos os evolved",), "junos-evo", word=r"\bjunos os evolved\b", names_repair=True),
+    System("bigip", ("f5",), ("big-ip", "f5 big-ip"), "bigip", _bigip_text, parts=_MODULES, word=r"\bbig-ip\b(?! (?:next|edge|apm clients|guided|controller|container|spk|cnf))", names_repair=True),
+    System("eos", ("arista",), ("eos", "arista eos"), "eos", _eos_text, word=r"\beos\b"),
+    System("gaia", ("checkpoint",), ("quantum security gateway", "quantum security gateways", "quantum security management", "multi-domain security management"), "gaia", word=r"\bquantum\b|\bgaia\b|security gateway"),
+    System("sonicos", ("sonicwall",), ("sonicos", "sonicwall sonicos", "sonicosv", "sonicwall sonicosv"), "sonicos", word=r"\bsonicosv?\b"),
+    System("sma100", ("sonicwall",), ("sma100", "sonicwall sma100", "sma 100 series", "sonicwall sra/sma100"), "sma100", word=r"\bsma ?100\b"),
+    System("sma1000", ("sonicwall",), ("sma1000", "sonicwall sma1000"), "sma1000", word=r"\bsma ?1000\b"),
+    System("ivanti-connect-secure", ("ivanti",), ("connect secure",), "ivanti", word=r"\bconnect secure\b"),
+    System("ivanti-policy-secure", ("ivanti",), ("policy secure",), "ivanti", word=r"\bpolicy secure\b"),
+    System("ivanti-epmm", ("ivanti",), ("endpoint manager mobile", "epmm"), "ivanti", word=r"\bendpoint manager mobile\b|\bepmm\b"),
     System("ios", ("cisco",), ("ios", "cisco ios", "cisco ios software"), "ios", word=r"\bios\b(?! x[er]\b)"),
     System("iosxe", ("cisco",), ("cisco ios xe software", "cisco ios xe", "ios xe software", "ios xe"), "iosxe", word=r"\bios[ -]xe\b"),
     System("iosxr", ("cisco",), ("cisco ios xr software", "cisco ios xr", "ios xr software", "ios xr"), "iosxr", word=r"\bios[ -]xr\b"),
     System("nxos", ("cisco",), ("cisco nx-os software", "cisco nx-os", "nx-os software", "nx-os"), "nxos", word=r"\bnx-os\b"),
     System("asa", ("cisco",), _ASA, "asa", word=r"\basa\b|adaptive security appliance"),
     System("ftd", ("cisco",), _FTD, "ftd", word=r"\bftd\b|threat defense"),
+    System("fmc", ("cisco",), ("cisco secure firewall management center (fmc)", "cisco secure firewall management center", "cisco firepower management center", "cisco secure firewall management center (fmc) software"), "fmc", word=r"\bmanagement center\b"),
+    System("ise", ("cisco",), ("cisco identity services engine software", "cisco identity services engine"), "ise", word=r"\bidentity services engine\b"),
+    System("sdwan-manager", ("cisco",), ("cisco catalyst sd-wan manager", "cisco sd-wan vmanage"), "cisco", word=r"\bvmanage\b|sd-wan manager"),
+    System("sdwan-controller", ("cisco",), ("cisco catalyst sd-wan controller", "cisco catalyst sd-wan controller (formerly sd-wan vsmart)", "cisco sd-wan vsmart"), "cisco", word=r"\bvsmart\b|sd-wan controller"),
+    System("cisco-secure-email", ("cisco",), ("cisco secure email", "cisco email security appliance (esa)", "cisco secure email gateway"), "cisco", word=r"\bemail security appliance\b|\bsecure email(?! and)\b"),
+    System("cisco-ucm", ("cisco",), ("cisco unified communications manager",), "cisco", word=r"\bunified communications manager(?! im)\b"),
 )
 BY_ID = {system.id: system for system in SYSTEMS}
 _BY_NAME = {(cna, name): system for system in SYSTEMS for cna in system.cnas for name in system.names}
+_PARTS = {system.id: re.compile(rf"(?:{'|'.join(map(re.escape, system.names))})[ (]*(?:(?:{system.parts})[ ,;&()]*)+") for system in SYSTEMS if system.parts}
 _WORDS = {system.id: re.compile(system.word) for system in SYSTEMS}
 # Every name of a product of these makers that can stand in a sentence beside the one we look for.
 PRODUCTS = {
@@ -94,6 +130,7 @@ PRODUCTS = {
 
 NOT_READ = "a version that the scheme cannot read"
 SEVERAL = "a range over several branches: the versions between them are not known"
+FIXED_ONLY = "the record names good versions only: what stands in another branch is not known"
 CHANGES = "a change of status inside a range that this reader does not know"
 DEFAULT = "the record says that every version it does not name is affected"
 CHARACTERS = "a character that is not printable stands in a version"
@@ -128,22 +165,22 @@ def _chain(ranges: set[tuple[str, str]]) -> set[tuple[str, str]]:
     return {(a, b) for a, b in out if compare("vsphere", a, b) == -1}
 
 
-def _next_release(hotfix: str) -> str:
-    """10.1.10 for 10.1.9-h3: a hotfix repairs its own maintenance release, and the next one needs a repair of its own."""
-    head, _, number = hotfix.partition("-h")[0].rpartition(".")
-    return f"{head}.{int(number) + 1}"
+def _next_release(repair: str) -> str:
+    """10.1.10 for 10.1.9-h3, and 15.1R5 for 15.1R4-S9: a repair of one release says nothing about the next one."""
+    head = re.split(r"-[hS]", repair)[0]
+    return re.sub(r"[0-9]+$", lambda m: str(int(m.group(0)) + 1), head)
 
 
-def _hotfixes(ranges: set[tuple[str, str]]) -> set[tuple[str, str]]:
-    """Some records of Palo Alto have an entry for each repaired version: "10.1.0 below 10.1.9-h3" and "10.1.0 below
-    10.1.10". Read one by one, the second would call 10.1.9-h3 affected."""
+def _hotfixes(scheme: str, ranges: set[tuple[str, str]]) -> set[tuple[str, str]]:
+    """Some records have an entry for each repaired version: "10.1.0 below 10.1.9-h3" and "10.1.0 below 10.1.10". Read
+    one by one, the second would call 10.1.9-h3 affected."""
     out: set[tuple[str, str]] = set()
     behind: dict[str, str] = {}
-    for start, end in sorted(ranges, key=lambda r: (r[0], r[1] == "", parse("panos", r[1]) or ())):
+    for start, end in sorted(ranges, key=lambda r: (r[0], r[1] == "", parse(scheme, r[1]) or ())):
         first = behind.get(start, start)
-        if not end or compare("panos", first, end) == -1:
+        if not end or compare(scheme, first, end) == -1:
             out.add((first, end))
-        if "-h" in end:
+        if SCHEMES[scheme].patch in end:
             behind[start] = _next_release(end)
         else:
             behind.pop(start, None)
@@ -167,7 +204,7 @@ class Reader:
     def take(self, record: Record) -> None:
         for entry in record.affected:
             name = " ".join(text(entry.get("product")).lower().split())
-            system = _BY_NAME.get((record.cna, name))
+            system = _BY_NAME.get((record.cna, name)) or next((BY_ID[i] for i, form in _PARTS.items() if record.cna in BY_ID[i].cnas and form.fullmatch(name)), None)
             if system is not None:
                 self._entry(system, self.said[system.id].setdefault(record.id, Said()), entry)
                 continue
@@ -233,6 +270,72 @@ class Reader:
                 self._between(system, said, first, last)
         return any_
 
+    def _phrases(self, system: System, said: Said, words: str) -> bool:
+        """The sentences of F5 ("15.0.0-15.0.1.3, 14.1.x before 14.1.4") and of Juniper ("13.3 prior to 13.3R4-S11, 13.3R9")."""
+        found: list[tuple[str, str]] = []
+        if system.scheme == "bigip":
+            for part in re.split(r"\s*,\s*(?:and\s+)?|\s+and\s+", re.sub(r"^(?:F5 )?BIG-IP\s+", "", words)):
+                if match := re.fullmatch(r"([0-9.]+)\s*-\s*([0-9.]+)", part):
+                    found.append((match.group(1), self.behind(system, match.group(2))))
+                elif match := re.fullmatch(r"([0-9]{2})(?:\.([0-9]{1,2}))?\.x before ([0-9.]+)", part):
+                    found.append((first_of_line(system.scheme, match.group(3)), match.group(3)))
+                elif match := re.fullmatch(r"(?:all versions of )?([0-9]{2}\.[0-9]{1,2})\.x", part):
+                    found.append((f"{match.group(1)}.0", ""))
+                elif parse(system.scheme, part) is not None:
+                    said.listed.add(part)
+                else:
+                    return False
+        elif match := re.fullmatch(r"([0-9.X]+)(?: versions)? prior to (.+)", words):
+            ends = [end.strip() for end in match.group(2).split(",")]
+            if any(parse(system.scheme, end) is None or compare(system.scheme, match.group(1), end) != -1 for end in ends):
+                return False
+            top = max(ends, key=lambda end: parse(system.scheme, end) or ())
+            found = self.spans(system, match.group(1), top, [{"at": end, "status": "unaffected"} for end in ends])
+        if any(parse(system.scheme, a) is None or (b and parse(system.scheme, b) is None) for a, b in found):
+            return False
+        for a, b in found:
+            if b and compare(system.scheme, a, b) != -1:
+                x, y = parse(system.scheme, a), parse(system.scheme, b)
+                if x is None or y is None or not x[0] < y[0]:
+                    return False
+                said.ranges |= {(a, ""), (first_of_line(system.scheme, b), b)}  # "13.0.0-13.1.1.4": two branches
+                continue
+            said.ranges.add((a, b))
+        return bool(found or said.listed)
+
+    def _older(self, system: System, said: Said, words: str) -> bool:
+        """ "7.0.1-5161 and older versions", "R81.20 with Jumbo Hotfix Take 130 or below", and lists of releases without support.
+
+        "Older" is read inside of the line. Older lines have versions of their own in these records, or no repair at all.
+        """
+        if system.id == "gaia" and re.fullmatch(r"R[0-9.]+(?:(?:, | and |, and )R[0-9.]+)+\.?", words):
+            for release in re.findall(r"R[0-9]{2}(?:\.[0-9]{2})?", words):
+                said.ranges.add((release, ""))
+            return True
+        if system.id == "gaia" and (match := re.fullmatch(r"All releases from (R[0-9.]+) and below", words)) and match.group(1) in _GAIA:
+            said.ranges |= {(release, "") for release in _GAIA[: _GAIA.index(match.group(1)) + 1]}
+            return True
+        match = re.fullmatch(_OLDER[system.scheme].replace("{V}", r"[0-9R][0-9A-Za-z.\-]*?"), words)
+        if match is None:
+            return False
+        version, more = match.group(1), match.group(2)
+        if system.id == "gaia":
+            if parse("gaia", version) is None:
+                return False
+            if more:
+                said.ranges.add((version, self.behind(system, f"{version} {more}")))
+            else:
+                said.ranges.add((version, ""))  # a release without a take: all of it, "R80.40 (EOS)"
+            return True
+        if parse(system.scheme, version) is None:
+            return False
+        if more:
+            said.ranges.add((first_of_line(system.scheme, version), self.behind(system, version)))
+            said.open = True
+        else:
+            said.listed.add(version)
+        return True
+
     def _between(self, system: System, said: Said, first: str, last: str) -> None:
         """Every version from first to last. When they are in two branches, only what both ends say about their own."""
         end = self.behind(system, last)
@@ -257,6 +360,8 @@ class Reader:
     def _entry(self, system: System, said: Said, entry: dict[str, Any]) -> None:
         default = entry.get("defaultStatus")
         if default == "affected":
+            if self._good_only(system, said, entry.get("versions")):
+                return
             said.doubts.add(DEFAULT)
         elif default != "unaffected":
             said.open = True
@@ -264,6 +369,8 @@ class Reader:
             if not isinstance(version, dict):
                 version = {}
             if version.get("status") == "unaffected":
+                if default != "unaffected" and version.get("lessThan") == "*" and parse(system.scheme, text(version.get("version"))) is not None:
+                    said.repaired.add((text(version["version"]), ""))
                 continue  # what is not named as affected is covered by the default
             self.versions[system.id] += 1
             try:
@@ -271,6 +378,28 @@ class Reader:
             except _Unreadable as why:
                 self.unreadable[system.id] += 1
                 said.doubts.add(str(why))
+
+    def _good_only(self, system: System, said: Said, versions: Any) -> bool:
+        """Ivanti names the repaired versions and calls everything else affected: "22.7R2.6 is unaffected".
+
+        So everything before it in its branch is affected. A higher version of the branch holds the repair too. About
+        other branches the record cannot be read letter by letter: it would call every later branch affected.
+        """
+        if system.scheme != "ivanti" or not isinstance(versions, list) or not versions:
+            return False
+        good = [text(v.get("version")) for v in versions if isinstance(v, dict) and v.get("status") == "unaffected" and not v.get("lessThan") and not v.get("lessThanOrEqual")]
+        self.versions[system.id] += len(versions)
+        if len(good) != len(versions) or any(parse(system.scheme, v) is None for v in good):
+            self.unreadable[system.id] += len(versions)
+            said.doubts.add(NOT_READ)
+            return True
+        for version in sorted(good, key=lambda v: parse(system.scheme, v) or ()):
+            first = first_of_line(system.scheme, version)
+            if not any(compare(system.scheme, first, a) == 0 for a, _ in said.ranges):
+                said.ranges.add((first, version))
+        said.repaired |= good_after(system.scheme, set(good))
+        said.doubts.add(FIXED_ONLY)
+        return True
 
     def _version(self, system: System, said: Said, version: dict[str, Any]) -> None:
         start, below, last = (text(version.get(key)) for key in ("version", "lessThan", "lessThanOrEqual"))
@@ -284,8 +413,15 @@ class Reader:
             said.listed.add(start)
             return
         if not below and not last:
+            if system.scheme in _PHRASES and parse(system.scheme, start) is None:
+                if not self._phrases(system, said, start):
+                    raise _Unreadable(NOT_READ)
+                return
             branch = re.fullmatch(r"([0-9]{1,2}\.[0-9]{1,2})(?:\.\*|\.x)", start)
-            if branch and system.scheme in ("fortios", "panos"):
+            if system.scheme in _OLDER:
+                if not self._older(system, said, start):
+                    raise _Unreadable(NOT_READ)
+            elif branch and system.scheme in ("fortios", "panos"):
                 said.ranges.add((branch.group(1) + ".0", ""))
             elif parse(system.scheme, start) is not None:
                 said.listed.add(start)
@@ -297,7 +433,7 @@ class Reader:
         changes = version.get("changes")
         if below == "*" or re.fullmatch(r"[0-9]+\.[0-9]+\.?\*", below):
             first = self._start(system, start, "")
-            if below != "*" and not first.startswith(below.rstrip(".*") + "."):
+            if below != "*" and not re.match(re.escape(below.rstrip(".*")) + r"(?![0-9])", first):
                 raise _Unreadable(SEVERAL)
             if changes and system.scheme == "panos":  # "9.0*", and the repaired version stands in the list
                 said.ranges.update(self.spans(system, first, "", changes))
@@ -315,8 +451,10 @@ class Reader:
             return
         several = [part.strip() for part in below.split(",")]
         if len(several) > 1:  # "12.1.7, 12.1.4-h6": every repaired version of the branch, in no order
-            if system.scheme != "panos" or any(parse(system.scheme, part) is None for part in several):
+            if not SCHEMES[system.scheme].patch or any(parse(system.scheme, part) is None for part in several):
                 raise _Unreadable(NOT_READ)
+            if len({(parse(system.scheme, part) or ((),))[0] for part in several}) > 1:
+                raise _Unreadable(SEVERAL)
             changes = [*(changes or []), *({"at": part, "status": "unaffected"} for part in several)]
             below = max(several, key=lambda part: parse(system.scheme, part) or ())
         end = below or self.behind(system, last)
@@ -328,33 +466,39 @@ class Reader:
         first = self._start(system, start, end)
         for a, b in self.spans(system, first, end, changes):
             said.ranges.add((a, b))
+        if start in ("0", "", "unspecified") and system.scheme in ("junos", "junos-evo"):  # "all versions before 21.2R3-S9"
+            said.ranges.update((older, "") for older in _JUNOS if (parse(system.scheme, older) or ((),))[0] < (parse(system.scheme, end) or ((),))[0])
         if last and not below and system.end_is_open:
             said.unsure.add(end)
+        if system.names_repair:
+            if text(version.get("lessThan")).startswith("Hotfix-"):
+                said.unsure.add(end)  # the version is the same with and without the hotfix, and a later release is not named
+            else:
+                good = {at.strip() for change in changes or [] if change["status"] == "unaffected" for at in text(change.get("at")).split(",")}
+                said.repaired |= good_after(system.scheme, good | (set(several) if below else set()))
 
     def behind(self, system: System, last: str) -> str:
         """The version right behind the last affected one. "Up to and including 7.4.3" is "below 7.4.4"."""
-        if system.scheme == "fortios" and parse("fortios", last):
-            head, _, patch = last.rpartition(".")
-            return f"{head}.{int(patch) + 1}"
-        if system.scheme == "panos" and parse("panos", last):
-            head, _, hotfix = last.partition("-h")
-            return f"{head}-h{int(hotfix or 0) + 1}"
-        if system.scheme == "netscaler" and re.fullmatch(r"(?:[0-9]{1,2}\.[0-9]-)?[0-9]{1,3}\.[0-9]{1,4}", last):
-            head, _, build = last.rpartition(".")  # "73.32" is the last affected build
+        after = SCHEMES[system.scheme].after
+        if system.scheme == "netscaler" and re.fullmatch(r"[0-9]{1,3}\.[0-9]{1,4}", last):
+            head, _, build = last.rpartition(".")  # "73.32", and the branch stands in another field
             return f"{head}.{int(build) + 1}"
-        raise _Unreadable(NOT_READ)
+        if after is None or parse(system.scheme, last) is None:
+            raise _Unreadable(NOT_READ)
+        return after(last)
 
     def _start(self, system: System, start: str, end: str) -> str:
         """The first affected version. 0 and a bare branch stand for the beginning of the branch of the end."""
         key = parse(system.scheme, end) if end else None
-        lowest = {"fortios": "{}.{}.0", "panos": "{}.{}.0", "netscaler": "{}.{}-0.0", "vsphere": "{}.{}.0-00000"}[system.scheme]
         branch = re.fullmatch(r"([0-9]{1,2})\.([0-9]{1,2})(?:\.\*|(?:\.x){1,2})?( FIPS)?", start)
         if system.scheme == "vsphere" and key is not None and re.fullmatch(rf"{key[0][0]}\.x", start):
-            first = lowest.format(*key[0])  # "7.x", below 7.0 U1c
-        elif branch:
-            first = lowest.format(branch.group(1), branch.group(2)) + (branch.group(3) or "")
-        elif start in ("0", "", "unspecified") and key is not None and system.scheme == "netscaler":
-            first = re.sub(r"-[0-9.]+", "-0.0", end)  # every branch starts at 0 in these records
+            first = first_of_line(system.scheme, end)  # "7.x", below 7.0 U1c
+        elif branch and system.scheme in _BRANCHES:
+            first = _BRANCHES[system.scheme].format(branch.group(1), branch.group(2)) + (branch.group(3) or "")
+        elif start in ("0", "", "unspecified") and key is not None and system.scheme in ("netscaler", "junos", "junos-evo", "eos"):
+            first = first_of_line(system.scheme, end)  # every branch starts at 0 in these records
+        elif system.scheme in ("junos", "junos-evo") and key is not None and re.fullmatch(r"[0-9]{2}\.[0-9]", start) and "X" in end:
+            first = first_of_line(system.scheme, end)  # "15.1X49" with the branch written as "15.1"
         else:
             first = start
         if system.scheme == "netscaler" and end.endswith(" FIPS") and not first.endswith(" FIPS"):
@@ -384,6 +528,7 @@ class Reader:
         # Palo Alto writes the lowest repaired version as the end in some records, "below 12.1.4-h10", and the
         # others behind it: 12.1.7-h5 and 12.1.10. What lies between them is affected.
         end = points[-1][0]
+        patch = SCHEMES[system.scheme].patch
         spans: list[tuple[str, str]] = []
         start: str | None = first
         for at, status in points:
@@ -391,24 +536,32 @@ class Reader:
                 start = start or at
                 continue
             if start is None or compare(system.scheme, start, at) != -1:
-                if system.scheme != "panos" or "-h" in at:
+                if not patch or patch in at:
                     continue
                 start = None
                 continue
             spans.append((start, at))
             start = None
-            if system.scheme == "panos" and "-h" in at and at != end:
+            if patch and patch in at and at != end:
                 # The hotfix repairs its own maintenance release. The next one is affected again, until a point of its own.
                 start = _next_release(at)
         return spans
 
-    def merge(self, system: System, cve: str, more: Said, feed: str) -> str:
+    def merge(self, system: System, cve: str, more: Said, feed: str, *, instead: bool = False) -> str:
         """Put in what a notice of the maker says. Returns what it did: "new", "filled", "same" or "kept".
+
+        With instead, the notice is a newer copy of the record and takes its place.
 
         A record of the CVE List that gives every version an answer stays as it is. Otherwise both count: a version that one
         of them calls affected is affected, and the notice can say what the record leaves open.
         """
         old = self.said[system.id].get(cve)
+        if instead and old is not None and (more.ranges or more.listed):
+            if (old.ranges, old.listed, old.open, old.doubts) == (more.ranges, more.listed, more.open, more.doubts):
+                return "same"
+            more.by.add(feed)
+            self.said[system.id][cve] = more
+            return "filled"
         if old is not None and old.clear:
             return "kept"
         if not (more.ranges or more.listed):
@@ -431,7 +584,7 @@ class Reader:
 
     def _settle(self, system: System, cve: str, said: Said) -> tuple[set[tuple[str, str]], set[tuple[str, str]]]:
         """(ranges, repaired) of one CVE in their last form. A repair that another statement contradicts is dropped and noted."""
-        ranges = {"vsphere": _chain, "panos": _hotfixes}.get(system.scheme, set)(said.ranges)
+        ranges = _chain(said.ranges) if system.scheme == "vsphere" else _hotfixes(system.scheme, said.ranges) if SCHEMES[system.scheme].patch else set(said.ranges)
         repaired = set()
         for start, below in said.repaired:
             if not below:
@@ -508,6 +661,21 @@ class Reader:
 # --- what a version means ---------------------------------------------------------------------------
 
 
+# How a record writes the beginning of a branch, and the first version of it.
+_BRANCHES = {"junos": "{}.{}", "junos-evo": "{}.{}", "eos": "{}.{}.0", "fortios": "{}.{}.0", "panos": "{}.{}.0", "netscaler": "{}.{}-0.0", "vsphere": "{}.{}.0-00000", "bigip": "{}.{}.0"}
+# Juniper has had four branches a year since 2017.
+_JUNOS = ("12.3", "13.2", "13.3", "14.1", "14.2", "15.1", "16.1", "16.2", *(f"{year}.{quarter}" for year in range(17, 27) for quarter in range(1, 5)))
+_GAIA = ("R77.30", "R80", "R80.10", "R80.20", "R80.30", "R80.40", "R81", "R81.10", "R81.20", "R82", "R82.10")
+_PHRASES = ("bigip", "junos", "junos-evo")
+# Makers that write "7.0.1-5161 and older versions" and nothing else: (words in front, words behind the last affected version).
+_OLDER = {
+    "sonicos": r"(?:SonicWall )?(?:SonicOSv?|Gen[ 0-9]+)?\s*({V})(?:\s*,?\s*(and (?:earlier|older|below)(?: versions?)?))?\.?",
+    "sma100": r"(?:SMA ?100|SRA|SMA)?\s*(?:Series)?\s*({V})(?:\s*(and (?:earlier|older|below)(?: versions?)?))?\.?",
+    "sma1000": r"(?:SMA ?1000)?\s*({V})(?:\s*\(platform-hotfix\))?(?:\s*(and (?:earlier|older|below)(?: versions?)?))?\.?",
+    "gaia": r"(?:Check Point )?({V})(?: \(EOS\))?(?: with Jumbo Hot[Ff]ix (?:Accumulator )?(Take [0-9]+)(?: (?:or|and) (?:below|lower|earlier))?)?\.?",
+}
+
+
 def _inside(scheme: str, version: str, start: str, below: str) -> bool:
     """Whether a version lies in [start, below) of one line. An open end reaches to the end of the line."""
     return compare(scheme, start, version) in (-1, 0) and (not below or compare(scheme, version, below) == -1)
@@ -533,8 +701,12 @@ def good_after(scheme: str, versions: set[str]) -> set[tuple[str, str]]:
             lines.setdefault(key[0], []).append(version)
     for found in lines.values():
         found.sort(key=lambda version: parse(scheme, version) or ())
-        for version in found if scheme == "panos" else found[-1:]:
-            out.add((version, _next_release(version) if scheme == "panos" and "-h" in version else ""))
+        patch = SCHEMES[scheme].patch
+        # The highest one is good until the end of the line. In Junos that holds for a service release too: "before
+        # 23.4R2-S8" is the whole answer for 23.4. Palo Alto always names the next maintenance release as well.
+        for version in found if patch else found[-1:]:
+            last = version == found[-1] and scheme != "panos"
+            out.add((version, _next_release(version) if patch and patch in version and not last else ""))
     return out
 
 

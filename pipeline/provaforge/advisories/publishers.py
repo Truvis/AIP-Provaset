@@ -21,8 +21,9 @@ PUBLISHERS: dict[str, Publisher] = {
     for p in (
         # Network systems
         Publisher("cisco", ("https://www.cisco.com/.well-known/csaf/changes.csv",)),
-        Publisher("panw", ("https://security.paloaltonetworks.com/.well-known/csaf/changes.csv",), address=paloalto.address),
+        Publisher("panw", ("https://security.paloaltonetworks.com/.well-known/csaf/changes.csv",), address=paloalto.address, by_day=True),
         Publisher("fortinet", ()),  # see fortinet.py: the documents are named by the CVE List
+        Publisher("sonicwall", ()),  # one answer with every notice (sonicwall.py)
         Publisher("virten", ()),  # two files: names and builds of the releases of VMware (cvelist/vmware.py)
         # Industrial and medical
         Publisher("cisaot", (), archive=_GITHUB + "cisagov/CSAF/tar.gz/refs/heads/develop", inside=r"csaf_files/OT/white/[0-9]{4}/[^/]+\.json"),

@@ -111,29 +111,149 @@ def _iosxe(text: str) -> Key | None:
     return _listed(text)
 
 
+def _junos(text: str) -> Key | None:
+    """23.4R2-S8.13: release 2 of the branch 23.4, service release 8. 15.1X49-D100 belongs to the special branch 15.1X49."""
+    match = re.fullmatch(r"([0-9]{2})\.([0-9])(?:R([0-9]{1,2})(?:-S([0-9]{1,2}))?(?:\.([0-9]{1,3}))?)?", text, re.ASCII)
+    if match:
+        major, minor, release, service, build = (int(part or 0) for part in match.groups())
+        return (major, minor), (release, service, build)
+    match = re.fullmatch(r"([0-9]{2})\.([0-9])X([0-9]{1,3})(?:-D([0-9]{1,3})(?:\.([0-9]{1,3}))?)?", text, re.ASCII)
+    if match:
+        major, minor, special, number, build = (int(part or 0) for part in match.groups())
+        return (major, minor, "X", special), (number, build)
+    return None
+
+
+def _junos_evo(text: str) -> Key | None:
+    """23.4R2-S8.11-EVO. The records leave the ending out in the names of branches."""
+    return _junos(text.removesuffix("-EVO"))
+
+
+def _bigip(text: str) -> Key | None:
+    """17.5.1.11: the first two numbers are the branch. An engineering hotfix, 17.5.1.11.0.177.12-EHF, is not read."""
+    match = re.fullmatch(r"([0-9]{2})\.([0-9]{1,2})\.([0-9]{1,2})(?:\.([0-9]{1,3}))?(?:\.([0-9]{1,3}))?", text, re.ASCII)
+    if not match:
+        return None
+    major, minor, *rest = (int(part or 0) for part in match.groups())
+    return (major, minor), tuple(rest)
+
+
+def _eos(text: str) -> Key | None:
+    """4.32.2F and 4.30.9M. The letter says how long the train is cared for. All trains are one line: records name ranges over several."""
+    match = re.fullmatch(r"([0-9])\.([0-9]{1,2})\.([0-9]{1,2})(?:\.([0-9]{1,3}))?[FM]?", text, re.ASCII)
+    return ((), tuple(int(part or 0) for part in match.groups())) if match else None
+
+
+def _gaia(text: str) -> Key | None:
+    """ "R81.20 Take 99": the take of the jumbo hotfix is the repair, and the release stays the same."""
+    match = re.fullmatch(r"R([0-9]{2})(?:\.([0-9]{2}))?(?: Take ([0-9]{1,4}))?", text, re.ASCII)
+    return ((int(match.group(1)), int(match.group(2) or 0)), (int(match.group(3) or 0),)) if match else None
+
+
+def _sonicos(text: str) -> Key | None:
+    """7.0.1-5035, and for the older generations 6.5.4.14-109n, 5.9.2.14-12o and, on virtual machines, 6.5.4.4-44v-21-1452."""
+    match = re.fullmatch(r"([78])\.([0-9])\.([0-9]{1,2})-([0-9]{1,5})", text, re.ASCII)
+    if match:
+        major, minor, release, build = map(int, match.groups())
+        return (major, minor), (release, build)
+    match = re.fullmatch(r"([56])\.([0-9])\.([0-9]{1,2})\.([0-9]{1,2})-([0-9]{1,3})(?:([no])|v-([0-9]{1,2})-([0-9]{1,4}))", text, re.ASCII)
+    if match:
+        major, minor, release, patch, build = (int(part) for part in match.groups()[:5])
+        return (major, minor, match.group(6) or "v"), (release, patch, build, int(match.group(7) or 0), int(match.group(8) or 0))
+    return None
+
+
+def _sma100(text: str) -> Key | None:
+    """10.2.1.13-72sv. 10.2.0 and 10.2.1 get repairs of their own."""
+    match = re.fullmatch(r"([0-9]{1,2})\.([0-9])\.([0-9])\.([0-9]{1,2})(?:-([0-9]{1,3})sv)?", text, re.ASCII)
+    return ((int(match.group(1)), int(match.group(2)), int(match.group(3))), (int(match.group(4)), int(match.group(5) or 0))) if match else None
+
+
+def _sma1000(text: str) -> Key | None:
+    """12.4.3-03245: the repair is a platform hotfix, and only the last number shows it."""
+    match = re.fullmatch(r"([0-9]{2})\.([0-9])\.([0-9])-([0-9]{4,5})", text, re.ASCII)
+    return ((int(match.group(1)), int(match.group(2)), int(match.group(3))), (int(match.group(4)),)) if match else None
+
+
+def _ivanti(text: str) -> Key | None:
+    """22.7R2.14 for the gateways, 25.1.3.0 since 2026, and 12.5.0.1 for the management of phones."""
+    match = re.fullmatch(r"([0-9]{1,2})\.([0-9]{1,2})(?:R|\.)([0-9]{1,2})(?:\.([0-9]{1,3}))?", text, re.ASCII)
+    return ((int(match.group(1)), int(match.group(2))), (int(match.group(3)), int(match.group(4) or 0))) if match else None
+
+
+def _ise(text: str) -> Key | None:
+    """Identity Services Engine: "3.3 Patch 6", "3.1.0 p8" and "3.1P9" are one form. A patch holds every patch before it."""
+    match = re.fullmatch(r"([1-9])\.([0-9])(?:\.0)?(?: ?(?:Patch|P|p) ?([0-9]{1,2}))?", text, re.ASCII)
+    return ((int(match.group(1)), int(match.group(2))), (int(match.group(3) or 0),)) if match else None
+
+
+def _exact(text: str) -> Key | None:
+    """Versions of further Cisco products (20.9.9.1, 14SU1, 15.5.5-014). Only equality with a listed one has a meaning."""
+    match = re.fullmatch(r"[0-9]{1,2}(?:\.[0-9]{1,5}){0,4}[a-z]?(?:[(][0-9]{1,2}[a-z]?[)])?(?:SU[0-9]{1,2}[a-z]?|EFT[0-9]{1,2})?(?:[-_][0-9A-Za-z]{1,8}){0,3}", text, re.ASCII)
+    return ((text,), ()) if match else None
+
+
+def _count(pattern: str) -> Callable[[str], str]:
+    """The version right behind the given one: its last number and one more. pattern finds that number."""
+
+    def after(version: str) -> str:
+        return re.sub(pattern, lambda m: str(int(m.group(0)) + 1).zfill(len(m.group(0))), version, count=1)
+
+    return after
+
+
+def _line(form: str, pattern: str = r"([0-9]+)\.([0-9]+).*") -> Callable[[str], str]:
+    """The first version of the line of the given one."""
+    return lambda version: re.sub(rf"^{pattern}$", form, version, flags=re.DOTALL)
+
+
+_LAST = r"[0-9]+(?=[^0-9]*$)"
+
+
 @dataclass(frozen=True)
 class Scheme:
     name: str
     parse: Callable[[str], Key | None]
     ordered: bool = True  # False: the records name single versions and no ranges
+    first: Callable[[str], str] | None = None  # the first version of the line of a version
+    after: Callable[[str], str] | None = None  # the version right behind one that is the last affected
+    patch: str = ""  # the sign of a repair for one release only: 10.2.5 does not hold what 10.2.4-h16 repaired
 
 
 SCHEMES = {
     s.name: s
     for s in (
         Scheme("winbuild", _winbuild),
-        Scheme("fortios", _fortios),
-        Scheme("panos", _panos),
-        Scheme("netscaler", _netscaler),
-        Scheme("vsphere", _vsphere),
+        Scheme("fortios", _fortios, first=_line(r"\1.\2.0"), after=_count(_LAST)),
+        Scheme("panos", _panos, first=_line(r"\1.\2.0"), after=lambda v: _count(_LAST)(v if "-h" in v else v + "-h0"), patch="-h"),
+        Scheme("netscaler", _netscaler, first=_line(r"\1-0.0\2", r"([0-9.]+)-[0-9.]+( FIPS)?"), after=_count(_LAST)),
+        Scheme("vsphere", _vsphere, first=_line(r"\1.\2.0-00000")),
+        Scheme("junos", _junos, first=_line(r"\1", r"([0-9.]+(?:X[0-9]+)?).*"), patch="-S"),
+        Scheme("junos-evo", _junos_evo, first=_line(r"\1", r"([0-9.]+(?:X[0-9]+)?).*"), patch="-S"),
+        Scheme("bigip", _bigip, first=_line(r"\1.\2.0"), after=lambda v: _count(_LAST)(".".join((v.split(".") + ["0", "0"])[:5]))),
+        Scheme("eos", _eos, first=lambda v: "0.0.0", after=lambda v: ".".join([*(re.sub("[FM]$", "", v).split(".") + ["0"])[:3], str(int((v.rstrip("FM").split(".") + ["0"])[3]) + 1)])),
+        Scheme("gaia", _gaia, first=_line(r"\1", r"(R[0-9.]+).*"), after=lambda v: _count(_LAST)(v if "Take" in v else v + " Take 0")),
+        Scheme("sonicos", _sonicos, first=lambda v: re.sub(r"[0-9]+", "0", v[3:]).join([v[:3], ""]), after=_count(_LAST)),
+        Scheme("sma100", _sma100, first=_line(r"\1.0-0sv", r"([0-9]+\.[0-9]+\.[0-9]+)\..*"), after=_count(_LAST)),
+        Scheme("sma1000", _sma1000, first=_line(r"\1-00000", r"([0-9.]+)-.*"), after=_count(_LAST)),
+        Scheme("ivanti", _ivanti, first=lambda v: re.sub(r"^([0-9]+\.[0-9]+)(R|\.).*$", r"\1\g<2>0", v), after=lambda v: _count(_LAST)(v if len(re.findall("[0-9]+", v)) == 4 else v + ".0")),
         Scheme("ios", _listed, ordered=False),
         Scheme("iosxe", _iosxe, ordered=False),
         Scheme("asa", _asa, ordered=False),
         Scheme("ftd", _ftd, ordered=False),
         Scheme("iosxr", _listed, ordered=False),
         Scheme("nxos", _listed, ordered=False),
+        Scheme("fmc", _ftd, ordered=False),
+        Scheme("ise", _ise, ordered=False),
+        Scheme("cisco", _exact, ordered=False),
     )
 }
+
+
+def first_of_line(scheme: str, version: str) -> str:
+    """The first version of the line that a version belongs to."""
+    maker = SCHEMES[scheme].first
+    return maker(version) if maker else version
 
 
 @lru_cache(maxsize=1 << 16)  # the same few thousand versions stand in hundreds of records

@@ -13,13 +13,11 @@ document has both.
 from __future__ import annotations
 
 import re
-import xml.parsers.expat
-from dataclasses import dataclass, field
 from typing import Iterable, Iterator
 
 from ..cvelist import devices, sentences
 from ..cvelist.schemes import compare, parse
-from . import spans
+from . import cvrf, spans
 from .document import AFFECTED, Advisory
 from .shelf import Listed
 
@@ -39,86 +37,10 @@ def wanted(names: Iterable[str]) -> list[Listed]:
     return [Listed(CVRF_URL.format(number=number)) for number in reversed(numbers(names))]
 
 
-@dataclass
-class Notice:
-    number: str = ""
-    title: str = ""
-    affected: str = ""
-    solution: str = ""
-    changed: str = ""  # day of the last change
-    flaws: list[tuple[str, frozenset[str]]] = field(default_factory=list)  # (CVE, "FortiOS-7.4.2", ...)
-
-    @property
-    def csaf(self) -> Listed | None:
-        """Where the CSAF document should be. 49 of the 50 in the RSS feed of 2026-12-26 stand at the address made like this."""
-        title = re.sub(r"[^a-z0-9]+", "-", self.title.lower()).strip("-")
-        return Listed(CSAF_URL.format(title=title, number=self.number.lower()), self.changed) if title and self.number else None
-
-
-class _Reader:
-    def __init__(self) -> None:
-        self.notice, self.path, self.note = Notice(), [], ""
-        self.cve, self.ids, self.known = "", set(), False
-        self.text: list[str] = []
-        parser = xml.parsers.expat.ParserCreate()
-        parser.buffer_text = True
-        parser.StartElementHandler, parser.EndElementHandler = self.start, self.end
-        parser.CharacterDataHandler, parser.StartDoctypeDeclHandler = self.data, self.doctype
-        self.parser = parser
-
-    def doctype(self, *_: object) -> None:
-        raise ValueError("the file declares a document type")
-
-    def data(self, text: str) -> None:
-        if len(self.text) < 200:
-            self.text.append(text)
-
-    def start(self, name: str, attrs: dict[str, str]) -> None:
-        name = name.rpartition(":")[2]
-        if not self.path and name != "cvrfdoc":
-            raise ValueError("no CVRF document")
-        if len(self.path) > 50:
-            raise ValueError("nested too deeply")
-        self.path.append(name)
-        self.text = []
-        if name == "Note":
-            self.note = attrs.get("Title", "")
-        elif name == "Vulnerability":
-            self.cve, self.ids = "", set()
-        elif name == "Status":
-            self.known = attrs.get("Type") == "Known Affected"
-
-    def end(self, name: str) -> None:
-        name = name.rpartition(":")[2]
-        text, self.text = " ".join("".join(self.text).split()), []
-        self.path.pop()
-        if name == "ID" and self.path[-1:] == ["Identification"]:
-            self.notice.number = text
-        elif name == "DocumentTitle":
-            self.notice.title = text
-        elif name == "CurrentReleaseDate":
-            self.notice.changed = text
-        elif name == "Note" and self.note == _NOTES[0]:
-            self.notice.affected = text
-        elif name == "Note" and self.note == _NOTES[1]:
-            self.notice.solution = text
-        elif name == "CVE":
-            self.cve = text
-        elif name == "ProductID" and self.known:
-            self.ids.add(text)
-        elif name == "Vulnerability" and re.fullmatch(r"CVE-[0-9]{4}-[0-9]{4,}", self.cve):
-            self.notice.flaws.append((self.cve, frozenset(self.ids)))
-
-
-def read_cvrf(raw: bytes) -> Notice:
-    reader = _Reader()
-    try:
-        reader.parser.Parse(raw, True)
-    except xml.parsers.expat.ExpatError as exc:
-        raise ValueError(f"not well-formed XML: {exc}") from None
-    if not _NUMBER.fullmatch(reader.notice.number):
-        raise ValueError("the document has no number of a notice")
-    return reader.notice
+def csaf_address(advisory: Advisory) -> Listed | None:
+    """Where the CSAF document should be. 49 of the 50 in the RSS feed of 2026-12-26 stand at the address made like this."""
+    title = re.sub(r"[^a-z0-9]+", "-", advisory.title.lower()).strip("-")
+    return Listed(CSAF_URL.format(title=title, number=advisory.id.lower()), advisory.released) if title and _NUMBER.fullmatch(advisory.id) else None
 
 
 def csaf_wanted(documents: Iterable[tuple[str, bytes]]) -> list[Listed]:
@@ -129,11 +51,12 @@ def csaf_wanted(documents: Iterable[tuple[str, bytes]]) -> list[Listed]:
         if url.endswith(".json"):
             continue
         try:
-            notice = read_cvrf(raw)
+            advisory = cvrf.read(raw)
         except ValueError:
             continue
-        if notice.csaf and any(one.rpartition("-")[0].lower() in spoken for _, ids in notice.flaws for one in ids):
-            out[notice.number] = notice.csaf
+        address = csaf_address(advisory)
+        if address and any(product.name.lower() in spoken for flaw in advisory.flaws for product in flaw.products(*AFFECTED)):
+            out[advisory.id] = address
     return [out[number] for number in sorted(out, key=lambda n: [int(part) for part in n.split("-")[2:]], reverse=True)]
 
 
@@ -149,30 +72,33 @@ def _systems() -> list[devices.System]:
     return [system for system in devices.SYSTEMS if "fortinet" in system.cnas]
 
 
-def from_notice(notice: Notice, reader: devices.Reader) -> Iterator[tuple[devices.System, str, devices.Said]]:
+def from_notice(advisory: Advisory, reader: devices.Reader) -> Iterator[tuple[devices.System, str, devices.Said]]:
     """What the CVRF document says about the systems that we have."""
-    several = len({cve for cve, _ in notice.flaws}) > 1
-    for cve, ids in notice.flaws:
+    affected, solution = (next((" ".join(text.split()) for title, text in advisory.notes if title == name), "") for name in _NOTES)
+    several = len({flaw.cve for flaw in advisory.flaws}) > 1
+    for flaw in advisory.flaws:
+        if not flaw.cve:
+            continue
+        listed = list(flaw.products(*AFFECTED))
         for system in _systems():
             said = devices.Said(open=True)
-            for one in ids:
-                name, _, version = one.rpartition("-")
-                if name.lower() not in system.spoken:
+            for product in listed:
+                if product.name.lower() not in system.spoken:
                     continue
-                if parse(system.scheme, version) is not None:
-                    said.listed.add(version)
-                    said.unsure.add(reader.behind(system, version))
+                if parse(system.scheme, product.version) is not None:
+                    said.listed.add(product.version)
+                    said.unsure.add(reader.behind(system, product.version))
                 else:
                     said.doubts.add(devices.NOT_READ)
-            text = _about(notice.affected, cve)
-            if not ids and text and not (several and text == notice.affected):
+            text = _about(affected, flaw.cve)
+            if not listed and text and not (several and text == affected):
                 reader.spoken(system, said, _parts(text, system))
-                solution = _about(notice.solution, cve)
-                if not _MORE.search(solution):
-                    good = sentences.good(solution, system.spoken, devices.PRODUCTS["fortinet"])
+                repair = _about(solution, flaw.cve)
+                if not _MORE.search(repair):
+                    good = sentences.good(repair, system.spoken, devices.PRODUCTS["fortinet"])
                     said.repaired |= devices.good_after(system.scheme, {v for v in good if parse(system.scheme, v)})
             if said.listed or said.ranges:
-                yield system, cve.removeprefix("CVE-"), said
+                yield system, flaw.cve.removeprefix("CVE-"), said
 
 
 # "Upgrade to 7.0.6 and above. AND Set the admin-host": the version alone repairs nothing.
