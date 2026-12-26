@@ -23,7 +23,7 @@ from typing import Any
 
 import yaml
 
-from ...util import PipelineError
+from ...util import PipelineError, sha256_hex
 from .attacks import Case
 from .kits import Kit
 from .kits import images as own_images
@@ -32,7 +32,9 @@ from .scanner import REPO, Scanner
 MARKER = "lab-marker"
 CUT = "==forge=="
 VERSION_OF = {"ssh": "%B -V 2>&1", "smbd": "%B -V", "samba": "%B -V", "nginx": "%B -v 2>&1", "sshd": "%B -V 2>&1 || ssh -V 2>&1", "miniserv": "cat /usr/libexec/webmin/version"}  # %B: the program of the kit
+BUSY = "the lab was too slow or too full:"  # not a word about the check
 SHARED = 12  # cases that share a container when they only change the text of the main file
+SCAN = 600  # seconds for one scan. On a quiet machine it takes less than one
 ROOTFS = Path("/var/lib/docker/rootfs/overlayfs")
 
 
@@ -91,6 +93,7 @@ class Lab:
         self.images = images or {}
         self.fixtures = {f["name"]: f for f in yaml.safe_load((REPO / "lab/fixtures/fixtures.yaml").read_text(encoding="utf-8"))["fixtures"]} | own_images()
         self.count, self.lock = 0, threading.Lock()
+        self.kept: Path | None = None  # a directory for finished machines, so that an interruption costs one of them
         self.inside: dict[str, tuple[str, str]] = {}  # image to its packages and the version of its program
         self.waited, self.patience, self.busy = 0.0, patience, False
 
@@ -181,6 +184,9 @@ class Lab:
     def _machine(self, kit: Kit, base: str, cases: list[Case], detections: list[Path], shared: Path) -> list[dict[str, Outcome]]:
         """One container for one case, or for several that only change the text of the main file. Each starts from the safe machine again."""
         started = time.monotonic()
+        known = {id(c): self._kept(kit, base, c, detections) for c in cases}
+        if all(known.values()):
+            return [known[id(c)] for c in cases]  # type: ignore[misc]
         with self.lock:
             self.count += 1
             name = f"{self.name_prefix}-{os.getpid()}-{self.count}"
@@ -203,11 +209,36 @@ class Lab:
                 self._shell(name, "for n in $(seq 1 40); do test -e /run/openrc/started/sshd && break; sleep 0.5; done")
             out = []
             for case in cases:
-                out.append(self._case(name, kit, base, case, detections, shared, started))
+                done = known[id(case)] or self._case(name, kit, base, case, detections, shared, started)
+                self._keep(kit, base, case, detections, done)
+                out.append(done)
                 started = time.monotonic()
             return out
         finally:
             _run(["docker", "rm", "-f", "-v", name])
+
+    def _key(self, kit: Kit, base: str, case: Case, detections: list[Path]) -> Path | None:
+        """The file for a machine: the same shell on the same image, the same checks and the same scanner give the same result."""
+        if self.kept is None:
+            return None
+        parts = [self.image(kit), kit.init, base, case.id, case.make, case.look, case.up, " ".join([*case.docker, *kit.docker]), case.account, " ".join(case.views), case.wants, case.truth or "",
+                 case.program_of, self.scanner.version(), *[f"{p.stem} {_decides(p)}" for p in detections]]
+        return self.kept / f"{sha256_hex(chr(0).join(parts).encode())[:32]}.json"
+
+    def _kept(self, kit: Kit, base: str, case: Case, detections: list[Path]) -> dict[str, Outcome] | None:
+        path = self._key(kit, base, case, detections)
+        if path is None or not path.is_file():
+            return None
+        return {cve: Outcome(case, **entry) for cve, entry in json.loads(path.read_text(encoding="utf-8")).items()}
+
+    def _keep(self, kit: Kit, base: str, case: Case, detections: list[Path], done: dict[str, Outcome]) -> None:
+        """Keeps what the machine said. A machine that was not reached because of the lab itself is tried again next time."""
+        path = self._key(kit, base, case, detections)
+        if path is None or any(o.why_not and o.why_not.startswith(BUSY) for o in done.values()):
+            return
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fields = ("reached", "truth", "proof", "answers", "missing", "marker", "why_not", "refused", "seconds")
+        path.write_text(json.dumps({cve: {f: getattr(o, f) for f in fields} for cve, o in done.items()}), encoding="utf-8")
 
     def _case(self, name: str, kit: Kit, base: str, case: Case, detections: list[Path], shared: Path, started: float) -> dict[str, Outcome]:
         proof: list[dict[str, Any]] = []
@@ -220,7 +251,9 @@ class Lab:
         # own, because a test command may end with "exit".
         steps = [f"umask 022\n{base}\n{case.make}", case.look, _version(kit), case.up]
         script = PRELUDE + "\n" + "\n".join(f"({PRELUDE if n else ''}\n{step}\n)" + (f" > /tmp/forge-made 2>&1\necho \"{CUT} $?\"\nsleep 0.5" if n == 0 else f" 2>/dev/null\necho; echo \"{CUT} $?\"") for n, step in enumerate(steps))
-        done = _run(["docker", "exec", "-i", name, "sh"], stdin=script)
+        done = _run(["docker", "exec", "-i", name, "sh"], stdin=script, timeout=SCAN)
+        if done.returncode == 124 and done.stderr == "timeout":
+            return failed(f"{BUSY} the state was not built in {SCAN} seconds")
         parts = re.split(rf"{CUT} ([0-9]+)\n?", done.stdout)
         if len(parts) < 2 * len(steps) + 1:
             return failed(f"the state could not be made: {done.stderr.strip()[-200:] or 'the shell ended early'}")
@@ -251,7 +284,11 @@ class Lab:
         out = {}
         for path in detections:
             one = Outcome(case, True, truth, proof)
-            facts = {view: self._facts(name, path, view, case.account, shared) for view in case.views}
+            try:
+                facts = {view: self._facts(name, path, view, case.account, shared) for view in case.views}
+            except LabError as exc:  # one scan that did not end costs one case and not the run
+                out[path.stem] = Outcome(case, False, None, proof, why_not=f"{BUSY} {exc}"[:300], seconds=time.monotonic() - started)
+                continue
             for view, (verdict, text) in zip(facts, self._verdicts(path, list(facts.values()))):
                 one.answers[view] = verdict
                 one.missing[view] = sorted({u["path"] for u in facts[view].get("unknown") or []})[:64]
@@ -274,10 +311,10 @@ class Lab:
             root = ROOTFS / full
             if not root.is_dir():
                 raise LabError(f"{root} is not there: this storage driver keeps the file systems elsewhere")
-            done = _run([str(self.scanner.binary), "facts", "--target", f"rootfs:{root}", "--for", str(detection)])
+            done = _run([str(self.scanner.binary), "facts", "--target", f"rootfs:{root}", "--for", str(detection)], timeout=SCAN)
         else:
             user = ["--user", account] if view == "live_user" else []
-            done = _run(["docker", "exec", *user, name, "/lab-scan/provaset", "facts", "--target", "local:", "--for", f"/lab-scan/{detection.name}"])
+            done = _run(["docker", "exec", *user, name, "/lab-scan/provaset", "facts", "--target", "local:", "--for", f"/lab-scan/{detection.name}"], timeout=SCAN)
         try:
             return json.loads(done.stdout)
         except ValueError:
@@ -296,6 +333,12 @@ class Lab:
             except (ValueError, KeyError):
                 raise LabError(f"eval: {done.stderr.strip()[:300]}") from None
         return out
+
+
+def _decides(detection: Path) -> str:
+    """The parts of a check that decide an answer. Its dates and its texts are new in every run."""
+    document = json.loads(detection.read_text(encoding="utf-8"))
+    return sha256_hex(json.dumps([document.get(part) for part in ("requires", "applicability", "exposure", "mitigations")], sort_keys=True).encode())
 
 
 def _version(kit: Kit) -> str:

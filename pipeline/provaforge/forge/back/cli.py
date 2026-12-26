@@ -48,6 +48,8 @@ def _run(args: argparse.Namespace) -> int:
         form = read_json(where.form)
         options = engine.options_of(form, read_json(where.claims) if where.claims.is_file() else None, Published(Path(args.lists) if args.lists else None), lab_of(args, scanner))
         options.dress, options.review = _dress, review.write
+        if options.lab is not None:
+            options.lab.kept = where.root / "lab"
         path = engine.run(Path(args.work), cve, scanner, options=options)
         score = read_json(path)
         print(f"{cve}: {score['decision'].replace('_', ' ')}, {score['tier'] or 'no tier'}. {score['tier_why']}")

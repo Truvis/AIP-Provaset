@@ -14,8 +14,11 @@ from . import holdback, released, replay, run
 
 def _run(args: argparse.Namespace) -> int:
     scanner = scanner_of(args)
+    lab = lab_of(args, scanner)
+    if lab is not None and args.keep:
+        lab.kept = Path(args.keep) / "lab"
     earlier = read_json(Path(args.earlier)) if args.earlier else None
-    document, more = run.run(scanner, lists=Published(Path(args.lists) if args.lists else None), lab=lab_of(args, scanner), front=Path(args.work) if args.work else None, held_back=Path(args.held_back) if args.held_back else None,
+    document, more = run.run(scanner, lists=Published(Path(args.lists) if args.lists else None), lab=lab, front=Path(args.work) if args.work else None, held_back=Path(args.held_back) if args.held_back else None,
                              model=args.model, effort=args.effort, earlier=earlier, only=args.cve or None, work=Path(args.keep) if args.keep else None)
     run.write(Path(args.out), document, more)
     print(run.page(document, more))
