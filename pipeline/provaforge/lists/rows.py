@@ -243,7 +243,7 @@ def _atlassian(record: Record) -> Iterable[tuple[str, dict[str, Any]]]:
                 yield re.sub(r"[^a-z0-9]+", "-", str(entry.get("product")).lower()), {"older": match.group(1)}
 
 
-ENDED = (("7.0.0", "7.0.109"), ("8.0.0-RC1", "8.0.53"), ("8.5.0", "8.5.100"), ("10.0.0-M1", "10.0.27"))  # https://tomcat.apache.org/whichversion.html, read on 2026-12-26
+ENDED = (("6.0.0", "6.0.53"), ("7.0.0", "7.0.109"), ("8.0.0-RC1", "8.0.53"), ("8.5.0", "8.5.100"), ("10.0.0-M1", "10.0.27"))  # https://tomcat.apache.org/whichversion.html, read on 2026-12-26
 RECORDS = {"maker-tomcat": ("apache", _tomcat), "maker-atlassian": ("atlassian", _atlassian)}
 
 

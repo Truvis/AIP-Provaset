@@ -181,13 +181,18 @@ def typed(path: Path = TYPED) -> list[dict[str, Any]]:
 
     for entry in entries:
         where = f"{path.name}, {entry.get('system')} {entry.get('cve')}"
-        if set(entry) - {"system", "cve", "feed", "affected", "good", "unless", "page", "words", "read_on", "seen", "record"} or not {"system", "cve", "feed", "affected", "page", "words", "read_on"} <= set(entry):
+        if set(entry) - {"system", "cve", "feed", "affected", "good", "unless", "page", "words", "read_on", "seen", "record", "listed"} or not {"system", "cve", "feed", "affected", "page", "words", "read_on"} <= set(entry):
             raise FeedError(f"{where}: the members are not the known ones")
         if entry["system"] not in BY_ID or not str(entry["page"]).startswith("https://") or not str(entry["words"]).strip():
             raise FeedError(f"{where}: the system, the page or the words are missing")
-        if entry.get("record", "adds") not in ("adds", "stands", "is wrong"):
+        if entry.get("record", "adds") not in ("adds", "stands", "fills", "is wrong"):
             raise FeedError(f"{where}: {entry['record']!r} says nothing about the record")
+        if entry.get("record") == "fills" and entry.get("good"):
+            raise FeedError(f"{where}: what fills a gap between other sources calls no version good")
         scheme = BY_ID[entry["system"]].scheme
+        for version in entry.get("listed", []):
+            if parse(scheme, version) is None:
+                raise FeedError(f"{where}: {version} is no version")
         for start, end in [*entry["affected"], *entry.get("good", []), *((u["from"], u["below"]) for u in entry.get("unless", []))]:
             if parse(scheme, start) is None or (end and compare(scheme, start, end) != -1):
                 raise FeedError(f"{where}: {start} to {end or 'the end'} is no range")
@@ -195,13 +200,15 @@ def typed(path: Path = TYPED) -> list[dict[str, Any]]:
 
 
 def merge(reader: Any, entries: list[dict[str, Any]], *, last: bool = False) -> None:
-    """Put the typed flaws beside the records. With last, only those that take the place of everything else: a maker has corrected
-    his notice and not the record."""
+    """Put the typed flaws beside the records. With last, behind the notices of the makers, only those that take the place of
+    everything else, because a maker has corrected his notice and not the record, and those that fill a gap which all other
+    sources leave. Whatever stands beside a record before that keeps the NVD out, and its list would be gone."""
     from .devices import BY_ID, Said
 
     for entry in entries:
         wrong = entry.get("record") == "is wrong"
-        if last and not wrong:
+        fills = entry.get("record") == "fills"
+        if last and not wrong and not fills or fills and not last:
             continue
         system = BY_ID[entry["system"]]
         cve = str(entry["cve"]).removeprefix("CVE-")
@@ -213,6 +220,7 @@ def merge(reader: Any, entries: list[dict[str, Any]], *, last: bool = False) -> 
             reader.said[system.id][cve] = Said()
         said = reader.said[system.id].setdefault(cve, Said())
         said.ranges |= {(start, end or "") for start, end in entry["affected"]}
+        said.listed |= {*entry.get("listed", [])}
         said.repaired |= {(start, end or "") for start, end in entry.get("good", [])}
         said.unless |= {(u["patch"], u.get("where", ""), u["from"], u["below"]) for u in entry.get("unless", [])}
         if entry.get("record", "adds") == "adds":

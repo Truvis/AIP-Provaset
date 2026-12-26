@@ -2,11 +2,13 @@
 # and "words" has what stands there. An agent typed them on the day in read_on. No person has confirmed them yet.
 #
 #   affected, good   [first version, first version behind it]. "" as the second one: every later version
+#   listed           single affected versions. Nothing is said about the one behind them, and none is named as the repair
 #   unless           a repair that leaves the version as it was
 #   feed             the name of the source in sources/register.yaml
 #   seen: search     the maker's site refuses programs, and the words were read in the text of a search engine only
 #   record           "adds" (when it is missing): a version that neither the record nor this names is unknown
 #                    "stands": the record is right about the versions that it names, and this one adds branches
+#                    "fills": the record, the notices and the NVD are right, and this adds affected versions that none of them names
 #                    "is wrong": the maker has corrected his notice and not the record. This takes the place of everything else
 #   cves, systems    in the place of cve and system: several of one notice about which it says the same
 #   affected         empty when the notice names the system and no version that a machine shows: the answer is "unknown" then, and not silence
@@ -444,4 +446,69 @@ flaws:
     good: [["6.5.0-17097218", ""], ["6.7.0-17098360", ""], ["7.0.1-17119627", ""]]
     page: https://www.vmware.com/security/advisories/VMSA-2020-0023.html
     words: "The ESXi patches released on October 20, 2020 did not address CVE-2020-3992 completely. The ESXi patches listed in the Response Matrix below are updated versions that contain the complete fix: ESXi70U1a-17119627, ESXi670-202011301-SG, ESXi650-202011401-SG"
+    read_on: 2026-12-26
+
+  # --- Versions below the lowest one that a record names in a form that a program reads. The sentence of the record says "and
+  # below", "and prior" or "22.x", and the NVD has the first good version of each branch where the record has none. They were
+  # unknown until 26 December 2026 and are the pairs that docs/REVIEW.md names one by one.
+  - system: fortios
+    cve: CVE-2020-12812
+    feed: cve-record
+    record: stands
+    affected: [["5.0.0", ""], ["5.2.0", ""], ["5.4.0", ""], ["5.6.0", ""]]
+    page: https://www.cve.org/CVERecord?id=CVE-2020-12812
+    words: "An improper authentication vulnerability in SSL VPN in FortiOS 6.4.0, 6.2.0 to 6.2.3, 6.0.9 and below. The NVD: every version before 6.0.10"
+    read_on: 2026-12-26
+  # What was repaired is a setting that is off, and an update to 6.2.1 keeps it off. So a version from 6.2.1 on stays unknown.
+  - system: fortios
+    cve: CVE-2019-5591
+    feed: cve-record
+    record: stands
+    affected: [["5.0.0", ""], ["5.2.0", ""], ["5.4.0", ""], ["5.6.0", ""], ["6.0.0", ""]]
+    page: https://www.cve.org/CVERecord?id=CVE-2019-5591
+    words: "A Default Configuration vulnerability in FortiOS. FortiOS 6.2.0 and below. The NVD: every version up to 6.2.0"
+    read_on: 2026-12-26
+  - system: ivanti-epmm
+    cves: [CVE-2025-4427, CVE-2025-4428]
+    feed: nvd
+    record: stands
+    affected: [["12.4.0", "12.4.0.2"], ["12.3.0", "12.3.0.2"], ["12.2.0", ""], ["12.1.0", ""], ["12.0.0", ""], ["11.12.0", "11.12.0.5"], ["11.11.0", ""], ["11.10.0", ""], ["11.9.0", ""], ["11.8.0", ""], ["11.7.0", ""], ["11.6.0", ""], ["11.5.0", ""], ["11.4.0", ""], ["11.3.0", ""], ["11.2.0", ""], ["11.1.0", ""], ["11.0.0", ""]]
+    page: https://nvd.nist.gov/vuln/detail/CVE-2025-4427
+    words: "The record: Ivanti Endpoint Manager Mobile 12.5.0.0 and prior. The NVD: up to (excluding) 11.12.0.5, from 12.3.0.0 up to (excluding) 12.3.0.2, from 12.4.0.0 up to (excluding) 12.4.0.2, 12.5.0.0"
+    read_on: 2026-12-26
+  # The record of HackerOne has two versions in its fields. The NVD lists the others one by one and has gaps.
+  - system: ivanti-connect-secure
+    cves: [CVE-2023-46805, CVE-2024-21887]
+    feed: cve-record
+    record: fills
+    affected: []
+    listed: ["22.4R2", "22.5R1", "22.5R2"]
+    page: https://www.cve.org/CVERecord?id=CVE-2024-21887
+    words: "A command injection vulnerability in web components of Ivanti Connect Secure (9.x, 22.x) and Ivanti Policy Secure (9.x, 22.x). The NVD names 22.4R2.1 and 22.5R2.1 of the one and 22.5R1 of the other"
+    read_on: 2026-12-26
+  - system: ivanti-connect-secure
+    cve: CVE-2021-22893
+    feed: cve-record
+    record: fills
+    affected: [["9.0R3", ""]]
+    page: https://www.cve.org/CVERecord?id=CVE-2021-22893
+    words: "Pulse Connect Secure 9.0R3/9.1R1 and higher is vulnerable to an authentication bypass vulnerability. PCS 9.0R3 or above, PCS 9.1R1 and above. The NVD names 9.0R3.3 and 9.0R3.5"
+    read_on: 2026-12-26
+  # The cell of the table names two ways, so the reader of Cisco's tables leaves it alone.
+  - system: ftd
+    cve: CVE-2020-3452
+    feed: cisco-csaf
+    record: fills
+    affected: [["6.5.0", "6.5.0.5"]]
+    unless:
+      - {patch: "Hot Fix 1 for 6.5.0.4", where: "the notice of Cisco has the names of its files. The version stays the same", from: "6.5.0.4", below: "6.5.0.5"}
+    page: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-asaftd-ro-path-KJuQhB86
+    words: "6.5.0: Migrate to 6.6.0.1 or 6.5.0.4 + Hot Fix or 6.5.0.5 (Fall 2020)"
+    read_on: 2026-12-26
+  - system: sma100
+    cve: CVE-2021-20016
+    feed: nvd
+    affected: [["10.0.0.0-0sv", ""], ["10.1.0.0-0sv", ""], ["10.2.0.0-0sv", "10.2.0.5-29sv"]]
+    page: https://nvd.nist.gov/vuln/detail/CVE-2021-20016
+    words: "The record: SMA100 build version 10.x. The NVD: from 10.0.0.0 up to (excluding) 10.2.0.5-d-29sv"
     read_on: 2026-12-26

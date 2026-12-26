@@ -186,7 +186,7 @@ def read_tomcat(paths: Iterable[Path]) -> Made:
             if not release:
                 continue  # the head of the page, and what the project calls no flaw of Tomcat
             # A release that was voted down has the repair, and nobody can install it. The one after it stands in no field.
-            shipped = "not released" not in page[start:start + 200]
+            shipped = not re.search(r"not (?:yet )?released", page[start:start + 200])
             # An entry begins with a paragraph that has its title in bold and its number, and ends with the next one.
             paragraphs = re.findall(r"<p>(.*?)</p>", page[start:end], re.DOTALL)
             heads = [n for n, words in enumerate(paragraphs) if re.match(r"\s*<strong>", words) and _CVE.search(_plain(words))]

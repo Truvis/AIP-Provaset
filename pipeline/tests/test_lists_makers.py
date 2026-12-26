@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 import pytest
 from listsite import MAKERS, files_below, tarred
@@ -53,6 +54,15 @@ def test_tomcat():
     # Without versions there is no statement, and it is counted. Numbers in a text and what is no flaw of Tomcat are not read.
     assert len(made.unusable) == 1 and not {"CVE-2018-8014", "CVE-2019-2684", "CVE-2099-0001", "CVE-2099-0002"} & tomcat.keys()
     assert made.lines["tomcat"]["scheme"] == "tomcat"
+
+
+def test_a_release_of_tomcat_that_never_came_out(tmp_path):
+    # 6.0.50 on the page of Tomcat 6: "not yet released", for good. Nobody can install it.
+    page = (MAKERS / "tomcat-9.html").read_text()
+    head = re.search(r'<h3 id="Fixed_in_Apache_Tomcat_9\.0\.99">\s*<span class="pull-right">([^<]*)</span>', page)
+    (tmp_path / "page.html").write_text(page.replace(head[0], head[0].replace(head[1], "not yet released")))
+    flaw = flaws(makers.read_tomcat([tmp_path / "page.html"]), "tomcat")["CVE-2025-24813"]
+    assert "fixed" not in flaw and flaw["ranges"] == [{"introduced": "9.0.0.M1", "last_affected": "9.0.98"}]
 
 
 @pytest.mark.parametrize("words", ["all versions", "9.0.0.M1 to 8.5.3", "9.0.9 to 9.0.1", "9.0.0.M1 to 9.0.x", "9.0.0.M1 to", "9.0.1 and later", "9.0.0.M1 to 9.0.98, and others", ""])

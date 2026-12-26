@@ -904,6 +904,34 @@ def test_what_the_makers_corrected_and_the_records_did_not() -> None:
     assert judged("sma100", "2024-38475", "10.2.1.13-72sv", "10.2.1.14-75sv", "10.2.0.9-41sv", "10.2.2.2-92sv") == "anau"
 
 
+def test_versions_below_the_lowest_one_that_a_record_names() -> None:
+    """Twelve attacked pairs whose sentence says "and below", "and prior" or "22.x". They were unknown."""
+    reader = devices.Reader()
+    # What the fields of the record, the notice of Cisco and the list of the NVD say. The NVD names no 22.5R1 and no 9.0R3.4.
+    reader.said["fortios"]["2020-12812"] = devices.Said(ranges={("6.0.0", "6.0.10"), ("6.2.0", "6.2.4")}, repaired={("6.0.10", ""), ("6.2.4", "")})
+    reader.said["fortios"]["2019-5591"] = devices.Said(ranges={("6.2.0", "6.2.1")}, open=True)
+    reader.said["ivanti-epmm"]["2025-4427"] = devices.Said(ranges={("12.5.0", "12.5.0.1")}, repaired={("12.5.0.1", "")}, open=True)
+    boxes.merge(reader, boxes.typed())
+    reader.said["ivanti-connect-secure"]["2024-21887"] = devices.Said(listed={"22.4R2.1", "22.5R2.1", "9.1R18"}, open=True)
+    reader.said["ivanti-connect-secure"]["2021-22893"] = devices.Said(listed={"9.0R3.3", "9.0R3.5", "9.1R11.3"}, open=True)
+    reader.said["ftd"]["2020-3452"] = devices.Said(listed={"6.4.0.9", "6.6.0"}, repaired={("6.0.0", "")}, open=True)
+    boxes.merge(reader, boxes.typed(), last=True)
+
+    def judged(system: str, cve: str, *versions: str) -> str:
+        item = reader.line(devices.BY_ID[system])
+        return "".join(devices.judge(item, devices.BY_ID[system].scheme, v)[cve][0] for v in versions)
+
+    assert judged("fortios", "2020-12812", "5.6.8", "6.0.9", "6.0.10", "6.2.4") == "aann"
+    assert judged("fortios", "2019-5591", "5.6.9", "6.0.8", "6.2.0", "6.2.1", "6.4.0") == "aaauu"  # the setting stays off after an update
+    assert judged("ivanti-epmm", "2025-4427", "11.12.0.4", "12.4.0.1", "12.2.0.1", "12.5.0.0", "12.4.0.2", "12.5.0.1") == "aaaaun"
+    assert judged("ivanti-connect-secure", "2024-21887", "22.5R1", "22.5R1.1", "22.5R2.1", "9.1R18", "9.1R18.3") == "auaau"
+    assert judged("ivanti-connect-secure", "2021-22893", "9.0R3.4", "9.0R3.3", "9.1R11.3", "9.1R11.4") == "aaau"
+    assert judged("ftd", "2020-3452", "6.5.0.2", "6.5.0.5", "6.4.0.9", "6.0.1") == "auan"
+    assert judged("sma100", "2021-20016", "10.2.0.3-24sv", "10.2.0.2-20sv", "10.2.0.5-29sv", "9.0.0.10-28sv") == "aauu"
+    listed = {item for l in reader.line(devices.BY_ID["ivanti-connect-secure"])["listed"] for item in [l]}
+    assert "22.5R1" in listed and not any("22.5R1.1" in str(r) for r in reader.line(devices.BY_ID["ivanti-connect-secure"]).get("ranges", []))  # it is no repair that somebody named
+
+
 def test_a_typed_line_says_what_it_means_for_the_record(tmp_path: Any) -> None:
     good = {"system": "netscaler", "cves": ["CVE-2099-0001", "CVE-2099-0002"], "feed": "citrix-bulletins", "affected": [["12.1-0.0", ""]], "page": "https://example.org/", "words": "x", "read_on": "2026-12-26"}
     path = tmp_path / "typed.yaml"
@@ -919,8 +947,11 @@ def test_a_typed_line_says_what_it_means_for_the_record(tmp_path: Any) -> None:
         return said(reader.line(devices.BY_ID["netscaler"]), "netscaler", "12.1-1.1", "13.1-49.14", "13.1-49.15", "14.1-8.50")
 
     assert (result({}), result({"record": "stands"}), result({"record": "is wrong"})) == ("aanu", "aann", "annn")
-    with pytest.raises(FeedError):
-        result({"record": "maybe"})
+    # "fills" comes behind the notices, takes nothing away and calls nothing good.
+    assert result({"record": "fills"}) == "aann" and result({"record": "fills", "affected": [], "listed": ["12.1-1.1"]}) == "aann"
+    for wrong in ({"record": "maybe"}, {"record": "fills", "good": [["12.1-2.1", ""]]}, {"listed": ["twelve"]}):
+        with pytest.raises(FeedError):
+            result(wrong)
 
 
 def test_the_solution_of_fortinet_names_the_repair() -> None:

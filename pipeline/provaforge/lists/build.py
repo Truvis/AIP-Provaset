@@ -246,7 +246,7 @@ LISTS: dict[str, Spec] = {
     ),
     "maker-tomcat": Spec(
         "Flawed and repaired versions of Tomcat, according to the project", ("tomcat",), 1,
-        lambda s, jobs: makers.read_tomcat([s.get("tomcat", f"https://tomcat.apache.org/security-{line}.html", config.MAX_SMALL_FEED_BYTES) for line in (11, 10, 9, 8, 7)]),
+        lambda s, jobs: makers.read_tomcat([s.get("tomcat", f"https://tomcat.apache.org/security-{line}.html", config.MAX_SMALL_FEED_BYTES) for line in (11, 10, 9, 8, 7, 6)]),
     ),
     "maker-httpd": Spec(
         "Flawed and repaired versions of the Apache HTTP Server, according to the project", ("httpd",), 1,
