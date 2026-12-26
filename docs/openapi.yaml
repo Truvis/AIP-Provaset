@@ -4133,6 +4133,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Probe'
+        safe_test:
+          anyOf:
+            - $ref: '#/components/schemas/SafeTest'
+            - type: "null"
         validation:
           $ref: '#/components/schemas/Validation'
         provenance:
@@ -6821,6 +6825,127 @@ components:
         started_at:
           type: string
           format: date-time
+    SafeAlternative:
+      type: object
+      required:
+        - all
+      properties:
+        all:
+          type: array
+          items:
+            $ref: '#/components/schemas/SafeClause'
+        decides:
+          type: string
+    SafeClause:
+      type: object
+      required:
+        - question
+        - field
+        - op
+      properties:
+        question:
+          type: string
+        field:
+          type: string
+        op:
+          type: string
+        values:
+          type: array
+          items:
+            type: string
+        ranges:
+          type: array
+          items:
+            $ref: '#/components/schemas/SafeRange'
+    SafeCondition:
+      type: object
+      required:
+        - any
+        - evidence
+      properties:
+        any:
+          type: array
+          items:
+            $ref: '#/components/schemas/SafeAlternative'
+        evidence:
+          type: array
+          items:
+            $ref: '#/components/schemas/Quote'
+    SafeOffer:
+      type: object
+      required:
+        - version
+        - ciphers
+      properties:
+        version:
+          type: string
+        ciphers:
+          type: string
+    SafeQuestion:
+      type: object
+      required:
+        - id
+        - kind
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+        name:
+          type: string
+        http:
+          anyOf:
+            - $ref: '#/components/schemas/SafeRequest'
+            - type: "null"
+        tls:
+          anyOf:
+            - $ref: '#/components/schemas/SafeOffer'
+            - type: "null"
+    SafeRange:
+      type: object
+      properties:
+        introduced:
+          type: string
+        fixed:
+          type: string
+    SafeRequest:
+      type: object
+      required:
+        - method
+        - path
+      properties:
+        method:
+          type: string
+        path:
+          type: string
+        version_from:
+          type: string
+        version:
+          type: string
+    SafeTest:
+      type: object
+      required:
+        - service
+        - questions
+        - flawed
+        - cannot_tell
+      properties:
+        service:
+          type: string
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/SafeQuestion'
+        flawed:
+          $ref: '#/components/schemas/SafeCondition'
+        repaired:
+          anyOf:
+            - $ref: '#/components/schemas/SafeCondition'
+            - type: "null"
+        cannot_tell:
+          type: array
+          items:
+            type: string
     Scan:
       type: object
       required:
