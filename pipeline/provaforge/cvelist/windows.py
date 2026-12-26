@@ -89,7 +89,9 @@ _OLD = re.compile(
 
 
 # Records from 2017 and 2018 name a part of Windows as the product ("Windows
-# GDI") and its releases in a sentence.
+# GDI") and its releases in a sentence. Later on "1809" is the version of
+# another program, for example of Windows Admin Center.
+_LAST_MENTION = "2019-12"
 _MENTIONS = {
     "windows-server-2016": re.compile(r"windows server 2016|server 2016"),
     "windows-server-2019": re.compile(r"windows server 2019|server 2019"),
@@ -173,7 +175,7 @@ class Reader:
             if name not in _NAMES:
                 if name == "windows 10" or _OLD.fullmatch(name):  # without a version it is the first release of 2015
                     continue
-                named = [] if "defender" in product else [r for r in RELEASES if r.key in _MENTIONS and _MENTIONS[r.key].search(f"{product} {written}")]
+                named = [] if "defender" in product or record.published > _LAST_MENTION else [r for r in RELEASES if r.key in _MENTIONS and _MENTIONS[r.key].search(f"{product} {written}")]
                 for release in named:
                     for package in (FULL, CORE) if release.distro == "windows-server" else (FULL,):
                         for arch in next(iter(release.names.values())):

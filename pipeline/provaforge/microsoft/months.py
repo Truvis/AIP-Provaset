@@ -148,9 +148,11 @@ def reduce(document: Any, unusable: Notes) -> tuple[dict[str, Any], list[Flaw]]:
         tracking = document["DocumentTracking"]
         identifier = tracking["Identification"]["ID"]["Value"]
         month = tracking["InitialReleaseDate"][:7]
-        names = {p["ProductID"]: " ".join(p["Value"].split()) for p in document["ProductTree"]["FullProductName"]}
-        entries = document["Vulnerability"] or []
-    except (KeyError, TypeError) as exc:
+        names = {p["ProductID"]: " ".join(p["Value"].split()) for p in document["ProductTree"].get("FullProductName") or []}
+        entries = document.get("Vulnerability") or []
+        if entries and not names:  # the document of 2017-05-08 holds neither
+            raise KeyError("FullProductName")
+    except (KeyError, TypeError, AttributeError) as exc:
         raise FeedError(f"a monthly document of Microsoft has another structure: {exc}") from None
     names = {k: v for k, v in names.items() if not _LINUX.match(v)}
     flaws = []
