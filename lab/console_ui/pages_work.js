@@ -9,7 +9,7 @@ const submit = async (tab, selector) => { await Promise.all([tab.waitForEvent("l
 const row = (list, text) => async (tab, base) => { await tab.goto(base + list); await submit(tab, `tbody tr:has-text("${text}") th.n a`); };
 /* Answers all questions of a review file, except the last ones. */
 const answer = async (tab, leave = 0, value = "yes") => {
-  const ids = await tab.$$eval(".ask", (l) => l.map((x) => x.id));
+  const ids = await tab.$$eval(".qa", (l) => l.map((x) => x.id));
   for (const id of ids.slice(0, ids.length - leave)) await tab.check(`#${id} input[value=${value}]`);
 };
 const open = (cve) => (tab, base) => tab.goto(`${base}/review/${cve}`);

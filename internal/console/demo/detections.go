@@ -271,7 +271,7 @@ func (w *World) systems() map[string]int {
 	out := map[string]int{}
 	for _, m := range w.machines {
 		if m.Enabled && m.OS != "" {
-			out[strings.TrimSuffix(m.OS, Hostile)]++
+			out[cmp.Or(strings.TrimSuffix(m.OS, Hostile), Hostile)]++
 		}
 	}
 	return out

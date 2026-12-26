@@ -16,6 +16,8 @@ const machine = (name, part = "") => async (tab, base) => {
   const href = await tab.locator("tbody th.n a").first().getAttribute("href");
   await tab.goto(base + href.split("?")[0] + part);
 };
+/* The fingerprint in a text that has more, such as the kind of the key. */
+const printed = (text) => text.match(/SHA256:[A-Za-z0-9+/]{43}/)[0];
 /* A row of a list by a text in it. */
 const row = (list, text) => async (tab, base) => { await tab.goto(base + list); await submit(tab, `tbody tr:has-text("${text}") th.n a`); };
 const link = (at, text) => async (tab, base) => { await tab.goto(base + at); await submit(tab, `main a:has-text("${text}")`); };
@@ -28,7 +30,7 @@ const adding = (step, values = {}) => async (tab, base) => {
   if (step === "key") return;
   await submit(tab, main("I ran the commands"));
   if (step === "identity") return;
-  const shown = (await tab.locator(".prints dd").first().textContent()).trim();
+  const shown = printed(await tab.locator(".prints dd").first().textContent());
   if (step === "differs") { await tab.fill("#line", "256 SHA256:" + "A".repeat(43) + " root@web-05 (ED25519)"); await submit(tab, main("Compare")); return; }
   await tab.fill("#line", `256 ${shown} root@web-05 (ED25519)`);
   await submit(tab, main("Compare"));
@@ -99,7 +101,7 @@ const ADDING = [
   { name: "machine-new", design: "500/machine-new.html", path: "/machines/new" },
   { name: "machine-new-error", design: "500/machine-new-error.html", status: 400, steps: async (tab, base) => { await tab.goto(`${base}/machines/new`); await fill(tab, { addr: "203.0.113.40", port: "70000" }); await submit(tab, main("Continue")); } },
   { name: "machine-new-key", design: "500/machine-new-key.html", steps: adding("key") },
-  { name: "machine-new-key-admin", design: "500/machine-new-key.html", open: ADMIN, steps: async (tab, base) => { await adding("key")(tab, base); await tab.click("details.more-text summary >> nth=0"); } },
+  { name: "machine-new-key-admin", design: "500/machine-new-key.html", open: ADMIN, steps: async (tab, base) => { await adding("key")(tab, base); await tab.click("main details.more summary >> nth=0"); } },
   { name: "machine-new-identity", design: "500/machine-new-identity.html", steps: adding("identity") },
   { name: "machine-new-identity-same", design: "500/machine-new-identity-same.html", steps: adding("same") },
   { name: "machine-new-identity-differs", design: "500/machine-new-identity-differs.html", steps: adding("differs") },
@@ -119,7 +121,7 @@ const ADDING = [
 /* Compares every new host key with what the page itself shows. */
 const comparing = (change = (l) => l) => async (tab, base) => {
   await importing(HEAD + GOOD, (t) => submit(t, main("Add 10 machines")))(tab, base);
-  const lines = await tab.$$eval("#new tbody tr", (rows) => rows.map((r) => `256 ${r.querySelector(".fp").textContent.trim()} ${r.querySelector("b").textContent} (ED25519)`));
+  const lines = await tab.$$eval("#new tbody tr", (rows) => rows.map((r) => `256 ${r.textContent.match(/SHA256:[A-Za-z0-9+/]{43}/)[0]} ${r.querySelector("th .host").textContent.trim()} (ED25519)`));
   await tab.fill("#list", change(lines).join("\n"));
   await submit(tab, main("Compare"));
 };
@@ -143,7 +145,7 @@ const ACCESS = [
   { name: "host-keys-confirm", design: "500/host-keys-confirm.html", steps: async (tab, base) => { await importing(HEAD + GOOD, (t) => submit(t, main("Add 10 machines")))(tab, base); await tab.evaluate(() => document.querySelectorAll("#new input[data-item]").forEach((x) => x.click())); await submit(tab, '.bulk button[value="approve"]'); } },
   { name: "host-keys-approved", design: "500/host-keys-approved.html", steps: async (tab, base) => { await comparing()(tab, base); await submit(tab, '.bulk button[value="approve"]'); } },
   { name: "host-key-changed", design: "500/host-key-changed.html", steps: changed },
-  { name: "host-key-changed-asked", design: "500/host-key-changed-asked.html", steps: async (tab, base) => { await changed(tab, base); const l = await tab.locator(".prints dd").nth(1).textContent(); await tab.fill("#line", l.trim()); await submit(tab, main("Compare")); } },
+  { name: "host-key-changed-asked", design: "500/host-key-changed-asked.html", steps: async (tab, base) => { await changed(tab, base); const l = await tab.locator(".prints dd").nth(1).textContent(); await tab.fill("#line", printed(l)); await submit(tab, main("Compare")); } },
   { name: "host-key-changed-decide", design: "500/host-key-changed-decide.html", open: ADMIN, steps: changed },
   { name: "host-key-changed-viewer", open: VIEWER, steps: changed },
   { name: "host-key-changed-refused", open: ADMIN, status: 400, steps: async (tab, base) => { await changed(tab, base); await submit(tab, main("Trust the new key")); } },

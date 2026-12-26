@@ -234,11 +234,12 @@ type FilterForm struct {
 	WiderText string
 	// Keep are values of the page that the form must not lose, such as the
 	// grouping.
-	Keep      []Hidden
-	Fields    []Field
-	Wider     []Field
-	WiderOpen bool
-	Tokens    []Token
+	Keep   []Hidden
+	Fields []Field
+	// Wider are the fields that are folded away. The tokens say which are set, so
+	// the menu stays closed: open it would lie over the list.
+	Wider  []Field
+	Tokens []Token
 	// Clear is the address without a filter, Save the page that saves it.
 	Clear, Save string
 	// Label is what the field for text is called, "Text" without one. Says is

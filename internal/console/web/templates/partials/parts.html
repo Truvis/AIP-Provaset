@@ -14,7 +14,7 @@
 {{define "dots"}}<ul class="dots">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
 
 {{/* Fingerprints under each other in blocks of four, so that a person can compare them: []Print. */}}
-{{define "prints"}}<dl class="prints">{{range .}}<div class="{{.Tone}}"><dt>{{.Name}}{{with .Sub}}<small>{{.}}</small>{{end}}</dt><dd>{{with .Key.Prefix}}<span class="kind">{{.}}</span>{{end}}{{range .Key.Blocks}}<span>{{.}}</span>{{end}}{{with .Type}}<span class="kind">{{.}}</span>{{end}}</dd></div>{{end}}</dl>{{end}}
+{{define "prints"}}<dl class="prints">{{range .}}<div class="{{.Tone}}"><dt>{{.Name}}{{with .Sub}}<small>{{.}}</small>{{end}}</dt><dd>{{with .Key.Prefix}}<span class="kind">{{.}}</span>{{end}}{{range .Key.Blocks}}<span>{{.}}</span>{{end}}{{with .Type}} <span class="kind">{{.}}</span>{{end}}</dd></div>{{end}}</dl>{{end}}
 
 {{/* The next seven days of a schedule: Week, from the function newWeek. The words stand beside it. "week-days" is the head of its column. */}}
 {{define "week"}}<div class="week7" role="img" aria-label="{{.Label}}">{{range .Days}}<i{{with .}} class="{{.}}"{{end}}></i>{{end}}</div>{{end}}

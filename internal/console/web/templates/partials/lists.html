@@ -1,7 +1,7 @@
 {{/* The filters of a list: FilterForm. A form with GET, so a filter lives in the address. Three or four stand in the row, the others behind
      "More filters". What is set follows as words that can be taken away. */}}
 {{define "filters"}}<form class="fbar" action="{{.Action}}" method="get" role="search" aria-label="{{if .Says}}{{.Says}}{{else}}Filter the list{{end}}"><input type="hidden" name="filter" value="form">{{template "hidden" .Keep}}<label class="sr" for="q">{{if .Label}}{{.Label}}{{else}}Text{{end}}</label><input class="in" id="q" name="q" type="search" value="{{.Text}}" placeholder="{{.Hint}}">
-{{- range .Fields}}{{template "filter" .}}{{end}}{{if .Wider}}<details class="menu"{{if .WiderOpen}} open{{end}}><summary class="btn s">{{template "i-filter"}}{{if .WiderText}}{{.WiderText}}{{else}}More filters{{end}}</summary><div class="pop wide sels">{{range .Wider}}{{template "filter" .}}{{end}}</div></details>{{end}}<button class="btn s" type="submit">Apply</button></form>{{template "tokens" .}}{{end}}
+{{- range .Fields}}{{template "filter" .}}{{end}}{{if .Wider}}<details class="menu"><summary class="btn s">{{template "i-filter"}}{{if .WiderText}}{{.WiderText}}{{else}}More filters{{end}}</summary><div class="pop wide sels">{{range .Wider}}{{template "filter" .}}{{end}}</div></details>{{end}}<button class="btn s" type="submit">Apply</button></form>{{template "tokens" .}}{{end}}
 
 {{define "filter"}}<label for="{{.ID}}">{{.Label}}{{template "field-error" .}}{{template "input" .}}</label>{{end}}
 

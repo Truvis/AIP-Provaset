@@ -388,7 +388,6 @@ func (s *Server) detectionFilters(ctx context.Context, r *Request, f core.Detect
 		}
 		if len(options) > 0 {
 			form.Wider = append(form.Wider, choose(&form, x.name, x.name, x.text, "Any", options, u[x.name]))
-			form.WiderOpen = form.WiderOpen || len(u[x.name]) > 0
 		}
 	}
 	form.keepRest(u, "q", "platform", "conditions", "probe", "severity", "kev", "found", "group", "product", "type", "tag")

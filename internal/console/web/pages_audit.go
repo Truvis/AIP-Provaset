@@ -312,8 +312,7 @@ func (s *Server) auditFilters(q auditQuery, users []core.User) FilterForm {
 		Fields: []Field{form.Field(Field{ID: "who", Label: "Who", Type: "select", Options: who}), form.Field(Field{ID: "area", Label: "Area", Type: "select", Options: areas}),
 			form.Field(Field{ID: "out", Label: "Result", Type: "select", Options: []Option{{Value: "", Text: "Any"}, {Value: "ok", Text: "Done"}, {Value: "denied", Text: "Refused"}, {Value: "failed", Text: "Failed"}}}),
 			form.Field(Field{ID: "when", Label: "Time", Type: "select", Options: slices.Clone(auditTimes)})},
-		Wider:     []Field{form.Field(Field{ID: "since", Label: "From", Type: "date"}), form.Field(Field{ID: "until", Label: "To", Type: "date"}), form.Field(Field{ID: "ip", Label: "Address", Placeholder: "10.10.4.9"})},
-		WiderOpen: q.url.Get("when") == "two" || form.Has("ip")}
+		Wider: []Field{form.Field(Field{ID: "since", Label: "From", Type: "date"}), form.Field(Field{ID: "until", Label: "To", Type: "date"}), form.Field(Field{ID: "ip", Label: "Address", Placeholder: "10.10.4.9"})}}
 	token := func(name, text string) {
 		without := with(q.url, name, "")
 		if name == "when" {

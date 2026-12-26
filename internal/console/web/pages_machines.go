@@ -617,7 +617,6 @@ func (s *Server) machineFilters(ctx context.Context, r *Request, q machineQuery)
 		choose(&form, "versions", "versions", "Version data", "Any", versionWords, u["versions"]),
 		choose(&form, "unsupported", "unsupported", "Release", "Any", []Option{option("false", "Gets security fixes"), option("true", "Gets none any more")}, u["unsupported"]),
 		choose(&form, "added", "added_within", "Added", "Any time", []Option{option("7", "In the last 7 days"), option("30", "In the last 30 days")}, u["added_within"]))
-	form.WiderOpen = len(u["kind"])+len(u["credential"])+len(u["importance"])+len(u["internet"])+len(u["enabled"])+len(u["added_within"])+len(u["versions"])+len(u["unsupported"]) > 0
 	form.Tokens = machineTokens(q, keys)
 	return form, nil
 }

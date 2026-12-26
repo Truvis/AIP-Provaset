@@ -25,7 +25,7 @@ const GATE = [
   { name: "setup-errors", open: "size=setup", status: 400, steps: then(follow("/setup"), send({ token: "", name: "", pw: "a", pw2: "a" })) },
   { name: "login", design: "login.html", open: OUT, path: "/login" },
   { name: "login-error", design: "login-error.html", open: OUT, status: 401, steps: then(follow("/login"), send({ name: "j.hale", pw: "wrong" })) },
-  { name: "login-signed-out", design: "login-out.html", steps: async (tab, base) => { await tab.goto(base + "/account"); await tab.click("details.acct summary, details.only-small summary >> visible=true"); await submit(tab, "button[data-forget]:visible"); } },
+  { name: "login-signed-out", design: "login-out.html", steps: async (tab, base) => { await tab.goto(base + "/account"); await tab.click(".top details:has(button[data-forget]) summary"); await submit(tab, "button[data-forget]:visible"); } },
   { name: "login-ended", design: "login-ended.html", steps: async (tab, base) => { await tab.goto(`${base}/demo/end?next=${encodeURIComponent("/findings?kev=true")}`); } },
   { name: "login-code", design: "login-code.html", open: OUT, steps: then(follow("/login"), send({ name: "j.hale", pw: PASSWORD })) },
   { name: "login-code-error", design: "login-code-error.html", open: OUT, status: 400, steps: then(follow("/login"), send({ name: "j.hale", pw: PASSWORD }), send({ otp: "111111" })) },

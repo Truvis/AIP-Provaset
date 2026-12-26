@@ -833,7 +833,6 @@ func (s *Server) findingFilters(ctx context.Context, r *Request, q findingQuery)
 		choose(&form, "since", "is.since", "First seen", "Any time", []Option{option("7", "In the last 7 days"), option("30", "In the last 30 days"), option("before-30", "Longer ago")}, since),
 		choose(&form, "internet", "internet", "Reachable from the internet", "Any", []Option{option("yes", "Yes"), option("no", "No"), option("unknown", "Not known")}, u["internet"]),
 	}
-	form.WiderOpen = len(u["state"])+len(u["work"])+len(reviewed)+len(u["checked"])+len(since)+len(u["internet"]) > 0
 	form.Tokens = s.findingTokens(ctx, r, q)
 	return form, nil
 }

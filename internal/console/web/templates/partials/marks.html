@@ -16,15 +16,15 @@
 
 {{/* The icon of a verdict alone, beside a sentence that names it. */}}
 {{define "verdict-icon"}}
-{{- if eq . "exposed"}}{{template "i-v-exposed"}}
-{{- else if eq . "exposed_by_version"}}{{template "i-v-byver"}}
-{{- else if eq . "affected_exposure_unknown"}}{{template "i-v-unknown"}}
-{{- else if eq . "affected_not_exposed"}}{{template "i-v-stopped"}}
-{{- else if eq . "potential"}}{{template "i-v-banner"}}
-{{- else if eq . "accepted"}}{{template "i-v-accepted"}}
-{{- else if eq . "false_alarm"}}{{template "i-v-alarm"}}
-{{- else if eq . "resolved"}}{{template "i-v-resolved"}}
-{{- else}}{{template "i-v-noversion"}}{{end}}{{end}}
+{{- if eq . "exposed"}}{{template "i-v-exposed" "v-exposed"}}
+{{- else if eq . "exposed_by_version"}}{{template "i-v-byver" "v-byver"}}
+{{- else if eq . "affected_exposure_unknown"}}{{template "i-v-unknown" "v-unknown"}}
+{{- else if eq . "affected_not_exposed"}}{{template "i-v-stopped" "v-stopped"}}
+{{- else if eq . "potential"}}{{template "i-v-banner" "v-banner"}}
+{{- else if eq . "accepted"}}{{template "i-v-accepted" "v-accepted"}}
+{{- else if eq . "false_alarm"}}{{template "i-v-alarm" "v-alarm"}}
+{{- else if eq . "resolved"}}{{template "i-v-resolved" "v-resolved"}}
+{{- else}}{{template "i-v-noversion" "v-noversion"}}{{end}}{{end}}
 
 {{/* What is known about attacks on a flaw: used, code, none or unknown. Four answers and no fifth. Never "not exploited". */}}
 {{define "attacks"}}{{if eq . "used"}}<span class="att att-used">{{template "i-flag-on"}}Used in attacks</span>{{else if eq . "code"}}<span class="att att-code">{{template "i-code"}}Exploit code public</span>{{else if eq . "none"}}<span class="att att-none">No report found</span>{{else}}<span class="att att-unknown">Not known</span>{{end}}{{end}}

@@ -158,7 +158,7 @@ func (s *Server) choose(w http.ResponseWriter, world *World) {
 
 var chooser = template.Must(template.New("").Parse(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sample data</title><link rel="stylesheet" href="/static/themes.css"><link rel="stylesheet" href="/static/app.css"></head>
-<body><main class="sheet" id="main">
+<body class="flatb"><main class="sheet flat" id="main">
 <header class="ph"><div><h1>Choose an estate</h1><p class="sub">{{.Notice}} Every choice makes a new estate that only you see. It is gone when this program ends.</p></div></header>
 <section class="p"><table class="stack"><thead><tr><th scope="col">Estate</th><th scope="col">Open it as</th></tr></thead><tbody>
 {{range $s := .Sizes}}<tr><th scope="row" class="n"><b>{{.Text}}</b></th><td data-l="As"><div class="names">{{range $.People}}<a href="/demo/open?size={{$s.Size}}&amp;as={{.Size}}">{{.Text}}</a>{{end}}</div></td></tr>{{end}}

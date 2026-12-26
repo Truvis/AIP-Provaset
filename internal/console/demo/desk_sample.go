@@ -92,6 +92,9 @@ func (s savedFilters) SetPins(ctx context.Context, p core.Principal, pins []core
 // the sample.
 func (w *World) addDesk() {
 	w.desk = newDesk()
+	if w.opts.Size == Unclaimed {
+		return // nobody has been here
+	}
 	hale, iyer, nakamura, okafor, costa := w.person("j.hale"), w.person("s.iyer"), w.person("t.nakamura"), w.person("m.okafor"), w.person("l.costa")
 	value, err := json.Marshal(core.OrganisationAppearance{Name: "Oriel", Colour: "#a3161c", UpdatedAt: at(2026, 12, 1, 9, 0), UpdatedBy: okafor})
 	if err != nil {
