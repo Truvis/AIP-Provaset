@@ -394,7 +394,7 @@ func TestWordsOfReports(t *testing.T) {
 		}
 	}
 	at := func(day, hour int) time.Time { return time.Date(2026, 12, day, hour, 0, 0, 0, time.UTC) }
-	for got, want := range map[string]string{fileSize(900): "900 bytes", fileSize(58 << 10): "58 KB", fileSize(1_468_006): "1.4 MB", span(now, at(18, 0), at(25, 0)): "18 to 25 Dec", span(now, time.Date(2026, 9, 28, 0, 0, 0, 0, time.UTC), at(25, 0)): "28 Sep to 25 Dec", contrastText(4.49): "4.4",
+	for got, want := range map[string]string{fileSize(900): "900 bytes", fileSize(58 << 10): "58 KB", fileSize(1_468_006): "1.4 MB", fileSize(31 << 30): "31.0 GB", span(now, at(18, 0), at(25, 0)): "18 to 25 Dec", span(now, time.Date(2026, 9, 28, 0, 0, 0, 0, time.UTC), at(25, 0)): "28 Sep to 25 Dec", contrastText(4.49): "4.4",
 		lengthOf(30 * time.Minute): "30 minutes", lengthOf(8 * time.Hour): "8 hours", lengthOf(30 * 24 * time.Hour): "30 days", browserName("curl/8.5.0"): "curl", andMore([]string{"a", "b", "c"}, 3): "a, b and c"} {
 		if got != want {
 			t.Errorf("%q, want %q", got, want)

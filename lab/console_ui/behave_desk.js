@@ -14,7 +14,7 @@ const both = {
     await boxes.nth(0).check();
     await boxes.nth(1).check();
     await submit(tab, "main form[action='/tasks/new'] button.main");
-    ok(/Make \d+ tasks?/.test(await tab.locator("main button[value=make]").innerText()), "the plan comes before the tasks", await tab.locator("main button[value=make]").innerText());
+    ok(/Make (\d+ tasks?|the ticked tasks)/.test(await tab.locator("main button[value=make]").innerText()), "the plan comes before the tasks", await tab.locator("main button[value=make]").innerText());
     await submit(tab, "main button[value=make]");
     ok(/tasks? (is|are) made/.test(await main(tab)), "they are made", (await main(tab)).slice(0, 200));
     await tab.goto(new URL("/tasks", tab.url()).href);

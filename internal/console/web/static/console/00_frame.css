@@ -28,7 +28,7 @@ mark { background: var(--unk-w); color: inherit; border-radius: 3px; padding: 0 
 .p-h:has(.what) { position: relative; } .p-h .what { position: static; } .p-h .what > .pop { left: 0; right: auto; width: min(300px, 100%); } @media (max-width: 767px) { .p-h .what > .pop { right: 0; width: auto; } }
 
 /* On a phone the menu of the selection bar takes the width of the bar. Without a script the bar is always there, so it stays below the list and covers no row. */
-@media (max-width: 767px) { .bulk .menu { position: static; } .bulk .menu.up2 > .pop { left: 0; right: 0; width: auto; } html:not(.js) .bulk { position: relative; bottom: auto; } }
+@media (max-width: 767px) { .p-h > .end { max-width: 100%; } .p-h > .end > .seg { overflow-x: auto; } .bulk .menu { position: static; } .bulk .menu.up2 > .pop { left: 0; right: 0; width: auto; } html:not(.js) .bulk { position: relative; bottom: auto; } }
 /* What stands under each other on plain pages. */
 :is(.sheet, .fcol) > :is(.fpage, .p, form, .fmain) + :is(.fpage, .note, .fmain), :is(.sheet, .fcol) > :is(.fpage, .note) + :is(.p, form, .fmain) { margin-top: var(--gap); } .p p + form > table, .p-h + form > table, .p > .q + :is(p:not(.q), ol, ul, dl, .cmd, .prints) { margin-top: 8px; }
 /* Two warnings in the head of a phone stand below each other: machines that were not checked, and content that is old. */

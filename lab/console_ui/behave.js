@@ -135,7 +135,7 @@ const tests = {
   async filters({ tab, go, ok, base }) {
     await go({ path: "/findings" });
     await submit(tab, ".facets a:has-text('Used in attacks')");
-    ok(tab.url() === base + "/findings?kev=true", "the address has only what was set", tab.url());
+    ok(tab.url() === base + "/findings?attacks=exploited", "the address has only what was set", tab.url());
     await submit(tab, "a.tok");
     await tab.selectOption("select[name=priority]", "high");
     await submit(tab, ".facets button[type=submit]");

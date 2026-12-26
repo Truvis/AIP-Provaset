@@ -153,8 +153,12 @@ func fileSize(n int64) string {
 	case n < 1<<20:
 		return num((n+512)>>10) + " KB"
 	}
-	tenths := (n*10 + 1<<19) >> 20
-	return num(tenths/10) + "." + num(tenths%10) + " MB"
+	unit, shift := " MB", 20
+	if n >= 1<<30 {
+		unit, shift = " GB", 30
+	}
+	tenths := (n*10 + 1<<(shift-1)) >> shift
+	return num(tenths/10) + "." + num(tenths%10) + unit
 }
 
 // reportCovers says which machines a definition is about.
