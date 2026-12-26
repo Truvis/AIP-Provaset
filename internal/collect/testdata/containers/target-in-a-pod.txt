@@ -1,0 +1,7 @@
+source: https://kubernetes.io/docs/tasks/configure-pod-container/share-process-namespace/ the containers of the pod see each other, https://man7.org/linux/man-pages/man7/cgroup_namespaces.7.html "../ entries for each ancestor level"
+kind: written. The target is one of three containers in a pod
+want: 2 containers run here (containerd), and their software was not checked
+self: 60 | 0::/
+1 0 pause | 1 | 0::/../cri-containerd-{a}.scope
+40 0 sshd | 40 | 0::/
+50 0 nginx | 50 | 0::/../cri-containerd-{b}.scope

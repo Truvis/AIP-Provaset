@@ -561,25 +561,28 @@ func (b *builder) notCheckedTail() string {
 }
 
 // versionTail says that flaws can be missing because the version data does not
-// cover a checked machine, and that an update is no end while the old program
-// runs. "" when there is nothing of both.
+// cover a checked machine or because containers run there, and that an update is
+// no end while the old program runs. "" when there is nothing of it.
 func (b *builder) versionTail() string {
 	m := b.doc.Machines
-	restart := ""
+	rest := ""
 	if m.Restart > 0 {
-		restart = "On " + count(m.Restart, "machine") + " a program runs since before its update or removal, so the old code is still there."
+		rest = "On " + count(m.Restart, "machine") + " a program runs since before its update or removal, so the old code is still there."
 	}
 	if web := core.UndecidedText(m.Undecided); web != "" {
-		restart = strings.TrimSpace(web + " " + restart)
+		rest = strings.TrimSpace(web + " " + rest)
+	}
+	if m.Containers > 0 {
+		rest = strings.TrimSpace("Containers run, or may run, on " + count(m.Containers, "checked machine") + ", and their software was not checked. " + rest)
 	}
 	gaps := m.VersionGaps - m.Undecided
 	if gaps == 0 {
-		return restart
+		return rest
 	}
 	var why []string
 	if m.NoVersionData > 0 {
 		if gaps == 1 {
-			return strings.TrimSpace("There is no version data for the system of 1 checked machine. Flaws can be missing there. " + restart)
+			return strings.TrimSpace("There is no version data for the system of 1 checked machine. Flaws can be missing there. " + rest)
 		}
 		why = append(why, "for "+num(m.NoVersionData)+" there is none")
 	}
@@ -593,7 +596,7 @@ func (b *builder) versionTail() string {
 	if len(why) > 0 {
 		out += ": " + strings.Join(why, ", ")
 	}
-	return strings.TrimSpace(out + ". Flaws can be missing there. " + restart)
+	return strings.TrimSpace(out + ". Flaws can be missing there. " + rest)
 }
 
 func (b *builder) versionTailAfter() string {

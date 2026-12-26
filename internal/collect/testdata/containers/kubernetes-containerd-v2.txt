@@ -1,0 +1,12 @@
+source: https://github.com/kubernetes/kubernetes/blob/master/pkg/kubelet/cm/cgroup_manager_linux.go "/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod1234_abcd_5678_efgh.slice", https://github.com/containerd/containerd/blob/main/internal/cri/server/helpers.go getCgroupsPath (slice:cri-containerd:id), https://kubernetes.io/docs/concepts/architecture/cgroups/
+kind: written. {a} and {c} hold the network of a pod and run "pause"
+want: 5 containers run here (Kubernetes with containerd), and their software was not checked
+self: 9000 | 0::/user.slice/user-1000.slice/session-5.scope
+1 0 systemd | 1 | 0::/init.scope
+700 1 containerd | 700 | 0::/system.slice/containerd.service
+710 1 kubelet | 710 | 0::/system.slice/kubelet.service
+820 800 pause | 820 1 | 0::/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod1234_abcd_5678_efgh.slice/cri-containerd-{a}.scope
+821 800 nginx | 821 1 | 0::/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod1234_abcd_5678_efgh.slice/cri-containerd-{b}.scope
+920 900 pause | 920 1 | 0::/kubepods.slice/kubepods-besteffort.slice/kubepods-besteffort-pod99.slice/cri-containerd-{c}.scope
+921 900 coredns | 921 1 | 0::/kubepods.slice/kubepods-besteffort.slice/kubepods-besteffort-pod99.slice/cri-containerd-{d}.scope
+930 900 envoy | 930 1 | 0::/kubepods.slice/kubepods-pod77.slice/cri-containerd-{e}.scope

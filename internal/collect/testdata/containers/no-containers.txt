@@ -1,0 +1,10 @@
+source: https://docs.docker.com/engine/daemon/start/ (docker.service). Engines run, and no container
+kind: written
+want:
+self: 9000 | 0::/user.slice/user-0.slice/session-5.scope
+1 0 systemd | 1 | 0::/init.scope
+300 1 lxcfs | 300 | 0::/system.slice/lxcfs.service
+700 1 containerd | 700 | 0::/system.slice/containerd.service
+710 1 dockerd | 710 | 0::/system.slice/docker.service
+720 1 crio | 720 | 0::/system.slice/crio.service
+800 1 web | 800 1 | 0::/system.slice/web.service

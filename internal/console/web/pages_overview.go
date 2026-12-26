@@ -394,7 +394,7 @@ func foundIn(m core.MachineMark) string {
 	case m.Versions == core.VersionUnread:
 		return "The packages or the release could not be read, so nothing was compared."
 	case m.Uncovered:
-		return "Nothing is open in what could be compared. The version data does not cover all of it."
+		return "Nothing is open in what could be compared. Not all of it could be checked."
 	}
 	return "Every check ran, and nothing is open."
 }
@@ -419,7 +419,7 @@ func gapWord(s core.VersionState) string {
 	case core.VersionUnread:
 		return "Not compared"
 	}
-	return "Compared in part"
+	return "Checked in part"
 }
 
 func named(who core.Principal, now time.Time, o core.Overview, marks []core.MachineMark) []namedMachine {
@@ -498,7 +498,7 @@ func estate(marks []core.MachineMark) []estateGroup {
 		text, href string
 	}{
 		{core.MachineExposed, "with an exposed finding", "/findings?group=machine&verdict=exposed"}, {core.MachineOther, "with other open findings", "/findings?group=machine"},
-		{core.MachineUncovered, "nothing open, and not everything could be compared", "/machines?findings=none"}, {core.MachineNothing, "checked, nothing open", "/machines"}, {core.MachineNotChecked, notChecked, "/access"},
+		{core.MachineUncovered, "nothing open, and not checked in full", "/machines?findings=none"}, {core.MachineNothing, "checked, nothing open", "/machines"}, {core.MachineNotChecked, notChecked, "/access"},
 	} {
 		list := groups[g.kind]
 		if len(list) == 0 {

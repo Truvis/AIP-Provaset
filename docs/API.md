@@ -374,8 +374,12 @@ type TargetReport struct {
     DetectionsEvaluated int; DetectionsFailed []SkippedDetection
     DetectionsWithoutProbe int       // http targets only. The three add up to the detections loaded
     RowData *RowData                 // what version rows said. Nil for http targets
+    Containers *Containers           // containers that were noticed and not looked into. Nil for rootfs: and http targets
     Incomplete []string              // why the version checks do not cover everything, in sentences
 }
+type Containers struct { Count int; Engines []ContainerEngine; Unknown string }   // Open, Short, Gap, Reason, Text. All work on nil
+type ContainerEngine struct { Name string; Count int }                            // EngineDocker, ... EngineNotKnown: ContainerEngines()
+const RunningContainers              // the entry of RowData.NotChecked that stands for them
 type Summary struct { Targets, TargetsFailed int; Counts Counts }
 type Report struct {
     SchemaVersion, ScannerVersion string; GeneratedAt time.Time; Strict bool
@@ -511,6 +515,7 @@ func RedactTarget(target string) string                         // without the u
 const TargetForms                                               // the accepted forms, for messages
 func Collect(ctx context.Context, t Transport, reqs []model.FactRequest) (*model.Facts, error)
 func Extend(ctx context.Context, t Transport, facts *model.Facts, reqs []model.FactRequest) error
+func Last(ctx context.Context, t Transport, facts *model.Facts, reqs []model.FactRequest) (*model.Containers, error)   // Extend for the last questions, and which containers run
 func ValidateRequest(r model.FactRequest) error                 // implemented: wraps r.Validate()
 
 var ErrOffline, ErrTooLarge, ErrCommandNotFound, ErrUnsupportedTarget
@@ -518,6 +523,7 @@ const DefaultCommandTimeout, DefaultMaxFileBytes, DefaultMaxOutputBytes   // 15 
 ```
 
 - `Run` takes an argv and never a shell string. A non-zero exit is a result, not an error.
+- `Last` ends a scan. It reads the group of each process, for the report alone (SPEC 5.1.1). What it cannot read, or not within a minute, is `Containers.Unknown` and no error. A connection that ends is an error, as at any other command.
 - `ReadFile` over the cap fails with `ErrTooLarge` and returns no partial data.
 - Missing files are reported with `fs.ErrNotExist`, missing permission with `fs.ErrPermission`.
 - `Collect` validates every request before touching the target and fails on the first invalid one. It always collects `os` and `pkg`. Anything it cannot collect goes into `Facts.Unknown` and collection goes on.

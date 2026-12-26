@@ -75,14 +75,14 @@ const machineColumns = `m.id, m.name, m.kind, m.target, m.credential_id, c.name,
 	(SELECT json_group_array(tag) FROM (SELECT tag FROM machine_tags WHERE machine = m.seq ORDER BY tag)),
 	m.enabled, m.notes, m.importance, m.internet, m.owner, m.host_key, m.access_checked_at,
 	m.access_level, m.error_kind, m.facts_json, m.unknown_json, m.lost_json, m.access_since, m.read_until,
-	m.last_scan_at, m.last_good_scan_at, m.last_error, m.os, m.created_by, m.created_at, m.disabled_at, m.removed_at, m.version_state, m.end_of_support, m.old_programs_json`
+	m.last_scan_at, m.last_good_scan_at, m.last_error, m.os, m.created_by, m.created_at, m.disabled_at, m.removed_at, m.version_state, m.end_of_support, m.old_programs_json, m.containers_json`
 
 func (t *tx) scanMachine(row scanner) (core.Machine, error) {
 	var m core.Machine
 	err := row.Scan(&m.ID, &m.Name, &m.Kind, &m.Target, orEmpty{&m.CredentialID}, orEmpty{&m.CredentialName},
 		fromJSON{&m.Tags}, &m.Enabled, &m.Notes, &m.Importance, &m.Internet, &m.Owner, &m.HostKey, at{&m.AccessCheckedAt},
 		&m.Access.Level, &m.Access.ErrorKind, names{&m.Access.Facts}, names{&m.Access.Unknown}, names{&m.Access.Lost}, at{&m.Access.Since}, at{&m.Access.ReadUntil},
-		at{&m.LastScanAt}, at{&m.LastGoodScanAt}, &m.LastError, &m.OS, fromJSON{&m.CreatedBy}, at{&m.CreatedAt}, at{&m.DisabledAt}, at{&m.RemovedAt}, &m.VersionState, &m.EndOfSupport, fromJSON{&m.OldPrograms})
+		at{&m.LastScanAt}, at{&m.LastGoodScanAt}, &m.LastError, &m.OS, fromJSON{&m.CreatedBy}, at{&m.CreatedAt}, at{&m.DisabledAt}, at{&m.RemovedAt}, &m.VersionState, &m.EndOfSupport, fromJSON{&m.OldPrograms}, fromJSON{&m.Containers})
 	m.Outdated = core.Outdated(m.LastGoodScanAt, t.now)
 	return m, err
 }
@@ -220,6 +220,15 @@ func (t *tx) machineConds(f core.MachineFilter) (conds, error) {
 	if f.WaitsForRestart {
 		c.add("m.old_programs_json != ''")
 	}
+	switch f.Containers {
+	case "":
+	case core.ContainersRun:
+		c.add(containersRun)
+	case core.ContainersNotKnown:
+		c.add(containersNotKnown)
+	default:
+		return c, core.Invalidf("containers", "There is no machine filter %q.", core.Visible(string(f.Containers), 40))
+	}
 	if f.Checked != nil {
 		c.add("m.enabled = 1 AND ("+t.trouble()+" = '') = ?", *f.Checked)
 	}
@@ -267,6 +276,13 @@ func (t *tx) machineConds(f core.MachineFilter) (conds, error) {
 	}
 	return c, nil
 }
+
+// A machine with containers, or one of which nobody knows. The column is empty
+// when a scan has found none.
+const (
+	containersRun      = "CASE WHEN m.containers_json = '' THEN 0 ELSE json_extract(m.containers_json, '$.count') > 0 END"
+	containersNotKnown = "CASE WHEN m.containers_json = '' THEN 0 ELSE json_extract(m.containers_json, '$.count') = 0 END"
+)
 
 // trouble is core.TroubleOf in SQL. TestTroubleInTheStore compares the two. The
 // time is part of the query, because the expression stands in many places. It is
@@ -347,9 +363,11 @@ func (t *tx) MachineHealth(ctx context.Context) (core.MachineHealth, error) {
 			count(*) FILTER (WHERE enabled = 1 AND version_state = 'unread'),
 			count(*) FILTER (WHERE enabled = 1 AND version_state != '' AND kind = 'web'),
 			count(*) FILTER (WHERE enabled = 1 AND end_of_support != ''),
-			count(*) FILTER (WHERE enabled = 1 AND old_programs_json != '')
+			count(*) FILTER (WHERE enabled = 1 AND old_programs_json != ''),
+			count(*) FILTER (WHERE enabled = 1 AND `+containersRun+`),
+			count(*) FILTER (WHERE enabled = 1 AND `+containersNotKnown+`)
 		FROM machines m WHERE removed_at = 0`, string(core.HostKeyWaiting), string(core.HostKeyChanged)).
-		Scan(&h.Enabled, &h.Disabled, &h.NeverScanned, &h.LastFailed, &h.HostKeyPending, &h.HostKeyChanged, &h.ReadLess, &h.NotChecked, &h.NoVersionData, &h.PartVersionData, &h.UnreadPackages, &h.UndecidedWeb, &h.Unsupported, &h.WaitForRestart)
+		Scan(&h.Enabled, &h.Disabled, &h.NeverScanned, &h.LastFailed, &h.HostKeyPending, &h.HostKeyChanged, &h.ReadLess, &h.NotChecked, &h.NoVersionData, &h.PartVersionData, &h.UnreadPackages, &h.UndecidedWeb, &h.Unsupported, &h.WaitForRestart, &h.WithContainers, &h.ContainersNotKnown)
 	return h, err
 }
 
@@ -595,12 +613,15 @@ func (t *tx) MarkScanned(ctx context.Context, machineID string, mark core.ScanMa
 	if mark.Error != "" {
 		err = t.change(ctx, "machine", "UPDATE machines SET last_scan_at = ?, last_error = ? WHERE id = ? AND removed_at = 0", ms(mark.At), mark.Error, machineID)
 	} else {
-		var old any = ""
+		var old, containers any = "", ""
 		if len(mark.OldPrograms) > 0 {
 			old = asJSON{mark.OldPrograms}
 		}
-		err = t.change(ctx, "machine", "UPDATE machines SET last_scan_at = ?1, last_good_scan_at = ?1, last_error = '', os = ?2, version_state = ?4, end_of_support = ?5, version_json = ?6, last_good_scan = ?7, old_programs_json = ?8 WHERE id = ?3 AND removed_at = 0",
-			ms(mark.At), mark.OS, machineID, string(mark.Versions.State), mark.Versions.EndOfSupport, asJSON{mark.Versions}, scan, old)
+		if mark.Containers.Open() {
+			containers = asJSON{mark.Containers}
+		}
+		err = t.change(ctx, "machine", "UPDATE machines SET last_scan_at = ?1, last_good_scan_at = ?1, last_error = '', os = ?2, version_state = ?4, end_of_support = ?5, version_json = ?6, last_good_scan = ?7, old_programs_json = ?8, containers_json = ?9 WHERE id = ?3 AND removed_at = 0",
+			ms(mark.At), mark.OS, machineID, string(mark.Versions.State), mark.Versions.EndOfSupport, asJSON{mark.Versions}, scan, old, containers)
 	}
 	if err != nil {
 		return err
@@ -708,7 +729,7 @@ func (t *tx) MachineMarks(ctx context.Context) ([]core.MachineMark, error) {
 	open := core.FindingFilter{States: []core.FindingState{core.FindingOpen}}
 	out, err := all(ctx, t, func(row scanner) (m core.MachineMark, err error) {
 		return m, row.Scan(&m.Machine.ID, &m.Machine.Name, &m.Owner, fromJSON{&m.Tags}, &m.Checked, at{&m.LastGoodScanAt}, &m.Versions, &m.Uncovered)
-	}, `SELECT m.id, m.name, m.owner, (SELECT json_group_array(tag) FROM (SELECT tag FROM machine_tags WHERE machine = m.seq ORDER BY tag)), `+t.trouble()+` = '', m.last_good_scan_at, m.version_state, m.version_state NOT IN ('', 'full') OR m.end_of_support != ''
+	}, `SELECT m.id, m.name, m.owner, (SELECT json_group_array(tag) FROM (SELECT tag FROM machine_tags WHERE machine = m.seq ORDER BY tag)), `+t.trouble()+` = '', m.last_good_scan_at, m.version_state, m.version_state NOT IN ('', 'full') OR m.end_of_support != '' OR m.containers_json != ''
 		FROM machines m WHERE m.enabled = 1 AND m.removed_at = 0 ORDER BY m.name, m.id`)
 	if err != nil || len(out) == 0 {
 		return out, err

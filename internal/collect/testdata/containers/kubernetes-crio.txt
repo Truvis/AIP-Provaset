@@ -1,0 +1,9 @@
+source: https://github.com/cri-o/cri-o/blob/main/internal/config/cgmgr/systemd_linux.go "crio-conmon-%s.scope" and "<expanded-slice>/<prefix>-<containerID>.scope", prefix "crio"
+kind: written
+want: 2 containers run here (Kubernetes with CRI-O), and their software was not checked
+self: 9000 | 0::/user.slice/user-1000.slice/session-5.scope
+1 0 systemd | 1 | 0::/init.scope
+700 1 crio | 700 | 0::/system.slice/crio.service
+810 1 conmon | 810 | 0::/kubepods.slice/kubepods-pod77.slice/crio-conmon-{a}.scope
+820 810 envoy | 820 1 | 0::/kubepods.slice/kubepods-pod77.slice/crio-{a}.scope
+920 910 coredns | 920 1 | 0::/kubepods.slice/kubepods-pod78.slice/crio-{b}.scope/container

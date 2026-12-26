@@ -138,6 +138,13 @@ A finding is closed only when a scan has seen that the flaw is gone. A machine t
 
 **The last scan is old.** After 8 days without a good scan a machine counts as not checked, on every page and in every report. A schedule keeps that from happening.
 
+**Containers.** Provaset checks the machine and not what is inside of its containers. A container has software of its own, so its flaws are in no list here. Where containers run, the page of the machine and the page of the scan say how many, for example "12 containers run here (Docker), and their software was not checked". The overview counts these machines, and **Machines, Containers** lists them. Such a machine never gets the mark of one where nothing is open.
+
+- **A container that is stopped cannot be seen.** Provaset sees what runs at the moment of the scan. No word about containers means that none ran then, and not that the machine has none.
+- "It is not known whether containers run" means that the account may not see the processes of others. Look at the machine.
+- In Kubernetes the number is higher than you expect, because every pod has a small container for its network.
+- **Do not add the account to the group `docker`.** That is the same as giving it root, and Provaset does not use it.
+
 **Version data.** Without it the console knows only the few flaws that were studied one by one. This command adds public lists for Debian, Ubuntu, Red Hat Enterprise Linux and Alpine, with tens of thousands of flaws. It takes 5 to 30 minutes and about 700 MB:
 
 ```sh
@@ -351,6 +358,7 @@ More: `sudo docker logs --tail 50 provaset-console`. For the developers, `script
 ## 17. What is not there yet
 
 - Windows, macOS and network devices. Linux only.
+- What is inside of containers. Their number is there, see section 5.
 - An agent, SSH passwords and sudo on the machines. What the account may not read is reported as unknown.
 - Sign-in with a company account (single sign-on), and connections to ticket systems. A link field, webhooks and the API are there.
 - A second console that takes over when the first one fails, and scanners in other networks.

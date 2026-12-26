@@ -215,12 +215,17 @@ paths:
             type: string
         - name: versions
           in: query
-          description: full, partial or none, how far the version data covers the machine
+          description: 'how far the version data covers the machine: full, partial or none, unread where the packages could not be read, or undecided for a web server that shows no version'
           schema:
             type: string
         - name: unsupported
           in: query
           description: true for machines whose release gets no security fixes any more
+          schema:
+            type: string
+        - name: containers
+          in: query
+          description: running for machines on which containers run whose software was not checked, or unknown where nobody knows whether any run
           schema:
             type: string
         - name: trouble
@@ -3738,6 +3743,30 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Quote'
+    ContainerEngine:
+      type: object
+      required:
+        - name
+        - count
+      properties:
+        name:
+          type: string
+        count:
+          type: integer
+    Containers:
+      type: object
+      required:
+        - count
+        - engines
+      properties:
+        count:
+          type: integer
+        engines:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContainerEngine'
+        unknown:
+          type: string
     ContentInfo:
       type: object
       required:
@@ -5759,6 +5788,10 @@ components:
           anyOf:
             - $ref: '#/components/schemas/VersionCheck'
             - type: "null"
+        containers:
+          anyOf:
+            - $ref: '#/components/schemas/Containers'
+            - type: "null"
         created_by:
           $ref: '#/components/schemas/Actor'
         created_at:
@@ -7127,6 +7160,10 @@ components:
             - type: "null"
         version_state:
           type: string
+        containers:
+          anyOf:
+            - $ref: '#/components/schemas/Containers'
+            - type: "null"
         started_at:
           type: string
           format: date-time

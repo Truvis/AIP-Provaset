@@ -274,9 +274,19 @@ func (t *table) target(tr *model.TargetReport, widths []int) {
 	for _, s := range tr.Incomplete {
 		t.line("  INCOMPLETE: %s", clean(s, tableTextMax))
 	}
-	if d := tr.RowData; d != nil && len(d.NotChecked) > 0 {
-		t.line("  not compared: %s", plural(len(d.NotChecked), "package"))
+	if d := tr.RowData; d != nil {
+		var packages []model.NotChecked
 		for _, n := range d.NotChecked {
+			if n.Package == model.RunningContainers {
+				t.line("  not checked: %s  %s", clean(n.Package, 128), clean(n.Reason, tableTextMax))
+			} else {
+				packages = append(packages, n)
+			}
+		}
+		if len(packages) > 0 {
+			t.line("  not compared: %s", plural(len(packages), "package"))
+		}
+		for _, n := range packages {
 			t.line("    %s  %s", clean(n.Package, 128), clean(n.Reason, tableTextMax))
 		}
 	}

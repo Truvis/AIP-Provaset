@@ -1,0 +1,10 @@
+source: https://github.com/proxmox/pve-container/blob/master/src/PVE/LXC.pm "lxc.cgroup.dir.monitor = lxc.monitor/$vmid", "lxc.cgroup.dir.container = lxc/$vmid", "lxc.cgroup.dir.container.inner = ns"
+kind: written. The group of a virtual machine (qemu.slice) is assumed
+want: 2 containers run here (LXC), and their software was not checked
+self: 9000 | 0::/user.slice/user-0.slice/session-5.scope
+1 0 systemd | 1 | 0::/init.scope
+500 1 kvm | 500 | 0::/qemu.slice/100.scope
+810 1 lxc-start | 810 | 0::/lxc.monitor/101
+820 810 systemd | 820 1 | 0::/lxc/101/ns/init.scope
+830 820 nginx | 830 120 | 0::/lxc/101/ns/system.slice/nginx.service
+920 910 init | 920 1 | 0::/lxc/102/ns

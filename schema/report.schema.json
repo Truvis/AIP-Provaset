@@ -7,7 +7,7 @@
   "additionalProperties": false,
   "required": ["schema_version", "scanner_version", "generated_at", "strict", "content", "targets", "summary"],
   "properties": {
-    "schema_version": {"description": "1.1 added kind, review, exploited and affected to findings, bundles to content, and row_data and incomplete to targets. A report of version 1.0 has none of them.", "enum": ["1.0", "1.1"]},
+    "schema_version": {"description": "1.1 added kind, review, exploited and affected to findings, bundles to content, and row_data, containers and incomplete to targets. A report of version 1.0 has none of them.", "enum": ["1.0", "1.1"]},
     "scanner_version": {"type": "string", "minLength": 1, "maxLength": 64},
     "generated_at": {"$ref": "facts.schema.json#/$defs/timestamp"},
     "strict": {"description": "True when --strict was given or when stale content forced it.", "type": "boolean"},
@@ -23,6 +23,7 @@
           "content": {"properties": {"bundles": false}},
           "targets": {"items": {"properties": {
             "row_data": false,
+            "containers": false,
             "incomplete": false,
             "findings": {"items": {"properties": {"kind": false, "aliases": false, "review": false, "exploited": false, "affected": false}}}
           }}}
@@ -226,7 +227,7 @@
         "cves_not_affected": {"$ref": "#/$defs/count"},
         "cves_without_row": {"description": "CVEs that a row of another release names for an installed package and about which the feed of this release makes no statement. Counted and not listed.", "$ref": "#/$defs/count"},
         "not_checked": {
-          "description": "Installed packages that could not be compared.",
+          "description": "Installed packages that could not be compared. \"running kernel\" and \"running containers\" stand for something that is no package.",
           "type": "array",
           "items": {
             "type": "object",
@@ -238,6 +239,29 @@
             }
           }
         }
+      }
+    },
+    "containers": {
+      "description": "Containers that were noticed on the target, from the groups of the running processes. One that is stopped cannot be seen. The software in them was not checked: with a count above 0 or with unknown, row_data.not_checked and incomplete say so. Absent for targets that do not run, for http targets and in reports of older engines.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["count", "engines"],
+      "properties": {
+        "count": {"$ref": "#/$defs/count"},
+        "engines": {
+          "description": "The engines that the groups name, the most frequent first.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "count"],
+            "properties": {
+              "name": {"enum": ["Docker", "Podman", "containerd", "CRI-O", "Kubernetes", "Kubernetes with containerd", "Kubernetes with CRI-O", "Kubernetes with Docker", "LXC", "systemd-nspawn", "LXC of libvirt", "engine not known"]},
+              "count": {"type": "integer", "minimum": 1}
+            }
+          }
+        },
+        "unknown": {"description": "Why there can be more. With a count of 0 it is not known whether containers run on the target.", "type": "string", "minLength": 1, "maxLength": 500}
       }
     },
     "target": {
@@ -254,6 +278,7 @@
         "findings": {"type": "array", "items": {"$ref": "#/$defs/finding"}},
         "counts": {"description": "Every evaluated detection, every CVE that version rows decided, and the finding about the release. One CVE counts once.", "$ref": "#/$defs/counts"},
         "row_data": {"$ref": "#/$defs/row_data"},
+        "containers": {"$ref": "#/$defs/containers"},
         "incomplete": {"description": "Why the checks do not cover everything on this target. A target with an entry here is never a clean one.", "type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 2000}},
         "detections_evaluated": {"$ref": "#/$defs/count"},
         "detections_failed": {

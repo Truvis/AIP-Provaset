@@ -1,0 +1,9 @@
+source: https://github.com/systemd/systemd/blob/v252/src/machine/machine.c "machine-", escaped, ".scope", https://libvirt.org/cgroups.html "machine-lxc\x2d11111\x2dcontainer1.scope"
+kind: written
+want: 2 containers run here (1 LXC of libvirt, 1 systemd-nspawn), and their software was not checked
+self: 9000 | v1(/user.slice/user-0.slice/session-5.scope)
+1 0 systemd | 1 | v1(/init.scope)
+820 810 systemd | 820 1 | 1:name=systemd:/machine.slice/machine-db.scope/init.scope 9:memory:/machine.slice/machine-db.scope
+830 820 nginx | 830 33 | 1:name=systemd:/machine.slice/machine-db.scope/system.slice/nginx.service 9:memory:/machine.slice/machine-db.scope
+920 910 init | 920 1 | v1(/machine.slice/machine-lxc\x2d11111\x2dcontainer1.scope)
+970 1 qemu-system-x86 | 970 | v1(/machine.slice/machine-qemu\x2d1\x2dvm1.scope/emulator)

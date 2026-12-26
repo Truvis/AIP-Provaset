@@ -384,6 +384,7 @@ func (s *Server) machineAnswer(ctx context.Context, r *Request, page *machinePag
 	if m.Versions != nil {
 		gap = m.Versions.Text()
 	}
+	gap = strings.TrimSpace(gap + " " + core.Visible(m.Containers.Text(), 600))
 	defer func() {
 		if gap != "" {
 			page.Answer = strings.TrimSpace(page.Answer + " " + gap)
