@@ -45,7 +45,7 @@ def make_copy(dst: pathlib.Path) -> None:
             shutil.copy2(REPO / rel, dst / rel)
     for rel in COPY_TREES:
         shutil.copytree(REPO / rel, dst / rel,
-                        ignore=shutil.ignore_patterns("__pycache__", "secrets", "testdata"))
+                        ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache", "secrets", "testdata"))
     for rel, body in STUB_FILES.items():
         path = dst / rel
         path.parent.mkdir(parents=True, exist_ok=True)
