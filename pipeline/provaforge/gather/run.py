@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import fcntl
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -111,12 +112,15 @@ def gather(ctx: Context, kinds: Iterable[str], *, runner: Callable[[Context], An
     running: set[str] = set()
     sources: list[Source] = []
     ctx.work.mkdir(parents=True, exist_ok=True)
-    with open(ctx.work / ".lock", "w", encoding="ascii") as lock, tempfile.TemporaryDirectory(prefix=".run-", dir=ctx.work) as name:
+    with open(ctx.work / ".lock", "w", encoding="ascii") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             raise PipelineError(f"another run works in {ctx.work}") from None
-        work = runner(ctx) if runner else Processes(ctx, Path(name))
+        for left in ctx.work.glob(".run-*"):  # of a run that was cut off
+            shutil.rmtree(left, ignore_errors=True)
+        results = Path(tempfile.mkdtemp(prefix=".run-", dir=ctx.work))
+        work = runner(ctx) if runner else Processes(ctx, results)
         try:
             while waiting or running:
                 ready = [s for s in waiting.values() if not any(a in waiting or a in running for a in s.after)]
@@ -131,6 +135,7 @@ def gather(ctx: Context, kinds: Iterable[str], *, runner: Callable[[Context], An
                     waiting = {i: step for i, step in waiting.items() if i not in _NEED_THE_LIST}
         finally:
             work.stop()
+            shutil.rmtree(results, ignore_errors=True)
     for source in sources:
         if source.status != NEW:
             what = "What was there before stays in use" if source.status == KEPT else "There is nothing older to use"

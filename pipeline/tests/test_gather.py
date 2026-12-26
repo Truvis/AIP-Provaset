@@ -366,6 +366,19 @@ def test_a_process_of_its_own_gives_the_same(tmp_path, site):
     assert rows_of(tmp_path) == before and ctx.work.is_dir()
 
 
+def test_a_run_that_was_cut_off_between_two_names(tmp_path, site):
+    """The old directory has another name already, and the new one is not in its place yet."""
+    before = go(tmp_path, site, NETWORK) and rows_of(tmp_path)
+    home = tmp_path / "work" / "rows"
+    (home / "network").rename(home / ".old-network")
+    (tmp_path / "work" / ".run-x").mkdir()
+    with pytest.raises(FeedError):
+        steps.put(home / "network", lambda directory: (_ for _ in ()).throw(FeedError("no")))
+    assert rows_of(tmp_path) == before
+    go(tmp_path, site, NETWORK)
+    assert rows_of(tmp_path) == before and not list((tmp_path / "work").glob(".run*")) and not list(home.glob(".*"))
+
+
 def test_two_runs_at_once(tmp_path, site):
     import fcntl
 

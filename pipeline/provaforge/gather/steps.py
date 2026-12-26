@@ -112,6 +112,8 @@ def why(exc: BaseException) -> str:
 def put(directory: Path, make: Callable[[Path], Any]) -> Any:
     """Let make() fill a new directory and put that in the place of the old one. When make() fails the old one stays."""
     new, old = directory.with_name(f".new-{directory.name}"), directory.with_name(f".old-{directory.name}")
+    if old.exists() and not directory.exists():
+        old.rename(directory)  # a run was cut off between the two lines at the end
     for left in (new, old):
         shutil.rmtree(left, ignore_errors=True)
     new.parent.mkdir(parents=True, exist_ok=True)
