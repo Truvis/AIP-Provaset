@@ -69,7 +69,7 @@ Each check here was written by code from the known form of its flaw. Then every 
 | CVE-2023-48795 (OpenSSH, RHEL 9) | `setting-combination` | 26 | 25 | 1 | |
 | CVE-2026-42945 (nginx) | `related-directives` | 30 | 28 | 2 | |
 | CVE-2026-9256 (nginx) | `rule-text` | 29 | 27 | 2 | |
-| CVE-2020-1472 (Samba) | `server-role` | 28 | 27 | 1 | |
+| CVE-2020-1472 (Samba) | `server-role` | 29 | 27 | 1 | 1: a scan did not end in two minutes |
 | CVE-2025-10230 (Samba AD) | `server-role` | 29 | 17 | 2 | 10: the run was stopped for the machine's sake |
 
 **217 states, no wrong "not exposed" or "not affected", no wrong alarm.** Three are the known limit that an account without root cannot see an old process. "Cannot exist" means that the program refuses the text, or that the form knows no such thing.
