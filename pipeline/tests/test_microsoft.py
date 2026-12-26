@@ -330,6 +330,18 @@ def test_a_new_installation_belongs_to_a_branch() -> None:
     assert found["sharepoint-2016"].branch_of((16, 0, 4351, 1000)) and found["sharepoint-se"].branch_of((16, 0, 14326, 20450))
 
 
+def test_an_office_that_got_no_update_since_its_installation() -> None:
+    branch = products.Branch("all", "Office 2019", [products.Release((16, 0, 10325, 0), ""), products.Release((16, 0, 10356, 20006), "2020-02-11"), products.Release((16, 0, 10364, 20059), "2020-08-11")])
+    product = products.Product("office-2019", "Office 2019", [branch], ("x",))
+    product.said = {
+        "2018-0001": products.Said("2018-11-13", {"all": (16, 0, 10356, 20006)}),  # repaired in a build that no page names
+        "2020-0001": products.Said("2020-02-11", {"all": (16, 0, 10356, 20006)}), "2020-0002": products.Said("2020-08-11", {"all": (16, 0, 10364, 20059)}),
+    }  # fmt: skip
+    assert judge(product, "16.0.10346.20002") == {"2018-0001": "unknown", "2020-0001": "affected", "2020-0002": "affected"}
+    assert judge(product, "16.0.10363.20015") == {"2018-0001": "repaired", "2020-0001": "repaired", "2020-0002": "affected"}
+    assert set(products._BEGIN) == set(products._LINES) and all(b[2] >= products._BEGIN["office-2019"][2] for b in products._OLD_OFFICE["office-2019"])
+
+
 def test_sql_server_has_two_lines() -> None:
     found = {p.id: p for p in products.sql_server(ms.SQL)}
     assert [b.id for b in found["mssql-2022"].branches] == ["sp0-gdr", "sp0-cu"]

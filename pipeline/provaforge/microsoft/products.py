@@ -148,18 +148,27 @@ class Product:
         for cve, said in self.said.items():
             for branch in self.branches:
                 if branch.id in said.fixed and branch.id not in said.named:
-                    out[branch.id][cve] = (FIXED, written(said.fixed[branch.id]))
+                    out[branch.id][cve] = (_status(branch, said.fixed[branch.id], said.day), written(said.fixed[branch.id]))
                 elif branch.id in said.named or not said.fixed and not said.named:
                     later = branch.since(_later(said.day, 28)) if branch.id in said.named and said.day else None
                     out[branch.id][cve] = (SINCE, written(later.version)) if later else (UNDETERMINED, "")
                 elif not self.alone and said.day:
                     days = [b.day for b in branch.builds if b.day]
                     if days and min(days) > _later(said.day, self.margin):
-                        out[branch.id][cve] = (FIXED, written(next(b.version for b in branch.builds if b.day)))
+                        first = next(b.version for b in branch.builds if b.day)
+                        out[branch.id][cve] = (_status(branch, first, said.day), written(first))
                     else:
                         last = [b.day for b in branch.builds if b.day and b is not _pack(branch)]
                         out[branch.id][cve] = (UNFIXED if last and max(last) < said.day else UNDETERMINED, "")
         return out
+
+
+def _status(branch: Branch, repaired: Version, day: str) -> str:
+    """FIXED, but SINCE where the first build that a page names came out long after the repair and older ones are known to exist:
+    Office 2019 is from September 2018, and the pages of Microsoft begin with February 2020."""
+    first = next((b for b in branch.builds if b.day), None)
+    early = first is not None and not branch.builds[0].day and repaired == first.version and bool(day) and _later(day, 28) < first.day
+    return SINCE if early else FIXED
 
 
 def _later(day: str, days: int) -> str:
@@ -410,6 +419,18 @@ def _unplaced(said: Said, branch: Branch | None, kb: str, flaw: Flaw, notes: Not
 # --- Office ------------------------------------------------------------------------------
 
 _OFFICE_BUILD = re.compile(r"([A-Z][^:]*?): Version ([0-9]{4}) \(Build ([0-9]{5})\.([0-9]{5})\)")
+# The page of the security updates names the builds with a volume licence from August 2020 on only. Older ones stand in
+# https://learn.microsoft.com/en-us/officeupdates/update-history-office-2019, read on 2026-12-26.
+_OLD_OFFICE = {
+    "office-2019": {
+        (16, 0, 10356, 20006): "2020-02-11", (16, 0, 10357, 20081): "2020-03-10", (16, 0, 10358, 20061): "2020-04-14", (16, 0, 10359, 20023): "2020-05-12",
+        (16, 0, 10361, 20002): "2020-06-09", (16, 0, 10363, 20015): "2020-07-14",
+    },
+}  # fmt: skip
+# No page names the first build of these products. Each has one version for its whole life, 1808, 2108 and 2408, and the lowest number of that
+# version stands here: 10325 is the first build of Version 1808 in the page of all builds, the others never change their third number. Without
+# it a computer that got no update since the day of its installation belonged to no branch, and had no flaw.
+_BEGIN = {"office-2019": (16, 0, 10325, 0), "office-ltsc-2021": (16, 0, 14332, 0), "office-ltsc-2024": (16, 0, 17932, 0)}
 _LINES = {"office-ltsc-2024": "Office LTSC 2024", "office-ltsc-2021": "Office LTSC 2021", "office-2019": "Office 2019, volume licence"}
 APPS = "microsoft-365-apps"
 
@@ -470,7 +491,7 @@ def office(fixes: str, builds: str, flaws: Iterable[Flaw], notes: Notes) -> list
     https://learn.microsoft.com/en-us/microsoft-365-apps/updates/overview-update-process-microsoft-365-apps
     """
     days, lines = office_days(fixes), office_builds(builds)
-    before: dict[str, dict[Version, str]] = {k: {} for k in _LINES}
+    before: dict[str, dict[Version, str]] = {k: dict(_OLD_OFFICE.get(k, {})) for k in _LINES}
     for item in days:
         for channel, build in item.builds:
             volume = _volume(channel)
@@ -493,7 +514,7 @@ def office(fixes: str, builds: str, flaws: Iterable[Flaw], notes: Notes) -> list
         for line, build in found.items():  # another channel can have a build of that day with a lower number
             found[line] = max(build, min((b for b, d in lines[line].items() if d == day), default=build))
     apps = Product(APPS, "Microsoft 365 Apps", [Branch(f"16.0.{line}", f"Version with build {line}", [Release(b, d) for b, d in found.items()]) for line, found in lines.items()], (OFFICE_FEED,), lines=True)
-    volumes = {k: Product(k, name, [Branch("all", name, [Release(b, d) for b, d in before[k].items()])], (OFFICE_FEED,)) for k, name in _LINES.items() if before[k]}
+    volumes = {k: Product(k, name, [Branch("all", name, [Release(_BEGIN[k], ""), *(Release(b, d) for b, d in before[k].items())])], (OFFICE_FEED,)) for k, name in _LINES.items() if before[k]}
     where: dict[str, str] = {}  # the last day that names a flaw
     for item in days:
         for cve in item.cves:
