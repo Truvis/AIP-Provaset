@@ -744,7 +744,7 @@ The approved design (`design/` on `console-next`, direction B with the finding p
 
 ```
 nas-1  >  Containers                                   Docker 29.10.2, containerd 2.4.3, runc 1.5.3
-31 containers from 3 images. 30 read today at 14:00, 1 not read.           Stopped ones cannot be seen.
+31 containers from 4 images. 21 read today at 14:00, 10 not read.          Stopped ones cannot be seen.
 
   Full rights over this machine                                                             1
     backup          privileged, the disk of the machine mounted      debian 12      since 3 March     [ What to do ]
@@ -832,3 +832,67 @@ For DETECTION_ENGINE 4. A flaw in a package of an image needs **no new shape**: 
 | **`proc` may not be used for "not exposed"** until stage 35 is merged. The lint refuses it | |
 | States for `container-start` are built with the prefix and limits of the lab, `--privileged` only on the machine of the lab and never on a shared one | |
 | A dossier for a check of the group `policy` quotes the maker's sentence and says for whom the setting is needed on purpose (backup, monitoring, network) | |
+
+## 13. Settings that are checked
+
+Type `policy` of the taxonomy ("a setting differs from what a rule asks for. No CVE is involved"), and `end-of-life`. Written by us from the documents of the makers, never from the list of another scanner or of the CIS (SOURCES: red). **One id for one setting, wherever it is seen:** on the machine from the running process, in the cluster from the pod.
+
+### 13.1 How a container was started
+
+| Id | Open when | Level | Seen with W0 | Seen with W4 | Source |
+| --- | --- | --- | --- | --- | --- |
+| `CONT-PRIVILEGED` | All rights of the host's process 1, no filter of calls, `/sys` writable | high | E1 [M] | `privileged` | CH 8, CI C28 |
+| `CONT-ENGINE-SOCKET` | Socket of an engine, or a directory above it, is mounted. Also read-only | high | E2 [M], that read-only does not help [A] | `hostPath` | CH 8, CI C21 |
+| `CONT-HOST-PATH` | `/`, `/etc`, `/root`, `/var/lib/docker`, `/var/run`, `/proc`, `/boot` of the host, writable. Read-only: medium | high | E3 [M] | `hostPath` | CH 8 |
+| `CONT-CAPABILITIES` | `SYS_ADMIN`, `SYS_MODULE`, `SYS_PTRACE` with the processes of the host, `SYS_RAWIO`, `DAC_READ_SEARCH`, `BPF`: high. `NET_ADMIN` and others beyond the set of the engine: medium | high, medium | E7 [M] | `capabilities.add` | CH 8 |
+| `CONT-HOST-PIDS` | Sees the processes of the host | medium | E5 [M] | `hostPID` | CH 8, CI C28 |
+| `CONT-HOST-NETWORK` | Uses the network of the host | medium | E4 [M] | `hostNetwork` | CH 8, CI C28 |
+| `CONT-HOST-IPC` | Shares memory with the host | medium | E6 [M] | `hostIPC` | CH 8, CI C28 |
+| `CONT-NO-CALL-FILTER` | No filter of system calls | medium | E8 [M] | `seccomp: Unconfined`. "Not set" is unknown, because the node decides | CH 8 |
+| `CONT-NO-PROTECTION` | AppArmor or SELinux is on for the host and off for this container | medium | E10 [A] | `appArmorProfile`, `seLinuxOptions` | CH 8 |
+| `CONT-ROOT-IS-ROOT` | Root inside is root outside | low, one line for a host. **Medium for LXC, LXD, Incus**, where it is not the normal state | E9 [M] | `runAsNonRoot` is not set and the image names no user | CH 8, 9.4 |
+| `CONT-MAY-GAIN-RIGHTS` | `NoNewPrivs` is 0 | low, one line for a host | `status` holds "Value of the no_new_privs bit (since Linux 4.10)" [V https://man7.org/linux/man-pages/man5/proc_pid_status.5.html]. Not measured in a container | `allowPrivilegeEscalation` is not `false` | CI C28 |
+
+- **`CONT-ROOT-IS-ROOT` and `CONT-MAY-GAIN-RIGHTS` alone are the normal state of Docker.** One line for a host or a namespace, folded away, never one for each container. They raise others: with `CONT-HOST-PATH`, `CONT-HOST-NETWORK` or `CONT-HOST-PIDS` the level goes up by one.
+- **K13:** an attacked flaw in a container with a high line above goes to the top of every list, with the sentence "Whoever gets in here has the whole machine".
+- **Some need it on purpose.** The page names the usual reasons (backup, monitoring, network of a cluster) and offers an exception for this place with an end. Containers in `kube-system` and those of a provider are grouped apart as "brought by your provider", and never hidden.
+
+### 13.2 Engine, cluster, end of support
+
+| Id | Open when | Level | From |
+| --- | --- | --- | --- |
+| `ENGINE-OPEN-PORT` | Port of the engine beyond the own machine without a proof of the client. Seen inside (`ss`, `daemon.json`, unit) or outside (one connection, one TLS greeting). **The setting decides and never the version,** because Docker's own pages disagree (CH 8) | critical | W0, ring 3 as `weakness` |
+| `ENGINE-GROUP` | Our own account is in it: high. Others: their number as information, low | high, low | W0 |
+| `ENGINE-ENDED` | The line of versions gets no repairs any more, or the program has no maintainer (rkt, Kaniko, Watchtower: CW 4) | as `platform_eol` | Table `platforms` |
+| `K8S-ENDED` | Version outside of "the most recent three minor releases" [CI C25] | as `platform_eol` | W4 |
+| `K8S-WIDE-ROLE` | `*`, `nodes/proxy`, `escalate`, `bind`, `impersonate`, reading all secrets, for an account of a pod | high | W4 with `roles` switched on |
+| `K8S-TOKEN-MOUNTED` | Key of the cluster lies in the pod although nobody asked for it | low, a hint | W4 |
+| `K8S-IMAGE-BY-TAG` | No digest in the template | low | W4 |
+| `K8S-NAMESPACE-NO-LEVEL` | No label `pod-security.kubernetes.io/enforce` | low | W4 |
+| `K8S-NO-NETWORK-RULE` | No rule names the pod | low | W4 with `networkpolicies` switched on |
+
+**Said as not visible:** settings of the kubelet and whether secrets are encrypted at rest. With a login on the node the first can be read, and "not set" is unknown until we know which of its two defaults applies (CI 9.6).
+
+20 ids. The first seven of 13.1 and the first two of 13.2 come in stage 37, the rest of 13.1 with them where the fact is there. Each has one weak and one good example, and the good one never reports.
+
+## 14. Data and feeds
+
+Colours of `docs/SOURCES.md`. CI 7 has more lines and the reasons.
+
+| For | Source | Colour | State | Stage |
+| --- | --- | --- | --- | --- |
+| Packages in images on Debian, Ubuntu, Alpine, Red Hat | The rows of today | Debian: ask first, **letter A7**. Others green | Work [M] | 26 |
+| Statements of Red Hat about its images as such | CSAF, VEX | green, CC BY 4.0 | Left out and counted today [R] | 46 |
+| Go programs | Go vulnerability database, https://vuln.go.dev/ | green, CC BY 4.0 | New list `lib-go`, ranges, functions. **Not** the public question interface: only bundles that we sign | 38 |
+| Engines: runc, containerd, Docker, CRI-O, Podman, NVIDIA toolkit | Rows of the distributions for their packages. CVE List for packages of the makers and for programs | green | 20 records read by hand (CH 10, CW E148). **The records name lines of versions, and a line that is not named is unknown** (cont-24) | 44 |
+| Server programs in images | Bitnami's list, rows of ATTACKED_FIRST | green | On `sources` and `platforms` | 26 with `files` |
+| End of support of engines, systems and Kubernetes | endoflife.date (MIT), `schedule.yaml` of Kubernetes (CC BY 4.0) | green | First one connected, second a candidate | 37, 28 |
+| Flaws of Kubernetes | CVE List of the maker, its own feed for the text (CC BY 4.0) | green | Candidate | 28 |
+| **Usual bases** | **Made by us:** 40 names, asked once a day with `HEAD`, a new digest is read once. Name, tag, processor, digest, list of layers, day | our own | New bundle of the kind `bases`, `min_engine` goes up | 39 |
+| Snaps | Ubuntu's rows and its index from program package to source package | green, index to be looked at [A] | The table is missing | 45 |
+| Docker Hardened Images, Bitnami, BellSoft | OSV | green | One reader | after 46, on request |
+| Wolfi, Chainguard | their advisories | **no** without a contract | "No data", said by name | question 6 |
+| Lists of contents and statements that a publisher attaches | From the registry of the customer, for his eyes only | his | Shown, never shipped | 46 |
+
+- **Repo-info of Docker's official images** (SOURCES, "known answers") may be used as a test: its lists come from the package managers inside of the image and not from a scanner [V https://raw.githubusercontent.com/docker-library/repo-info/HEAD/scan-local.sh]. The SBOM that lies beside the same images may not (CI 6.3).
+- Fetched by our pipeline and shipped as signed content. A scanner or console asks nobody but the registries and clusters that were entered.
