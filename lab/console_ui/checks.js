@@ -3,7 +3,7 @@
 "use strict";
 
 /* Overflow, cut text, contrast, size of targets, rules of the markup. */
-function inPage() {
+async function inPage() {
   const out = [], D = document.documentElement;
   const over = D.scrollWidth - D.clientWidth;
   if (over > 0) out.push(`OVERFLOW the page is ${over}px too wide`);
@@ -12,13 +12,14 @@ function inPage() {
     .slice(0, 3).map((e) => `${e.tagName}.${e.className}: ${e.textContent.trim().slice(0, 40)}`);
   if (cut.length) out.push("CUT " + cut.join(" | "));
   document.querySelectorAll("details").forEach((d) => { if (!d.classList.contains("menu")) d.open = true; });
-  document.querySelectorAll("details.menu").forEach((d) => {
-    if (!d.offsetWidth || !d.querySelector(".pop")) return;
+  for (const d of document.querySelectorAll("details.menu")) {
+    if (!d.offsetWidth || !d.querySelector(".pop")) continue;
     const was = d.open; d.open = true;
+    if (D.classList.contains("js")) await new Promise((r) => setTimeout(r, 20)); // the script may turn it around
     const r = d.querySelector(".pop").getBoundingClientRect();
     if (r.left < 0 || r.right > D.clientWidth + 0.5) out.push(`MENU "${d.querySelector("summary").textContent.trim()}" opens outside of the window: ${Math.round(r.left)} to ${Math.round(r.right)} of ${D.clientWidth}`);
     d.open = was;
-  });
+  }
 
   const cv = document.createElement("canvas"); cv.width = cv.height = 1;
   const x = cv.getContext("2d", { willReadFrequently: true });

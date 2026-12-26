@@ -79,6 +79,14 @@ P.ready(() => {
     const to = { "[": "prev", "]": "next" }[ev.key], link = to && P.$(`a[rel="${to}"]`);
     if (link) link.click();
   });
+  /* A menu that would leave the window opens to the other side. */
+  document.addEventListener("toggle", (ev) => {
+    const d = ev.target, pop = d.matches("details.menu") && P.$(".pop", d);
+    if (!pop) return;
+    d.classList.remove("flip");
+    const r = pop.getBoundingClientRect();
+    if (d.open && (r.left < 0 || r.right > P.root.clientWidth)) d.classList.add("flip");
+  }, true);
   document.addEventListener("click", (ev) => P.$$("details.menu[open]").forEach((d) => { if (!d.contains(ev.target)) d.open = false; }));
 });
 
