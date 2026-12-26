@@ -33,7 +33,7 @@ func FuzzAnswers(f *testing.F) {
 				return askTLS(w, model.SafeOffer{Version: "tls1.2", Ciphers: "usual"}, "x")
 			},
 		} {
-			w, err := newWire(deaf{r: bytes.NewReader(raw)}, time.Now())
+			w, err := newWire(deaf{r: bytes.NewReader(raw)}, time.Now().Add(Patience))
 			if err != nil {
 				t.Fatal(err)
 			}

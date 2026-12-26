@@ -504,3 +504,13 @@ func TestOnlyTheWayThatDecides(t *testing.T) {
 		}
 	}
 }
+
+// A service that waits for its client is left before its own patience ends.
+func TestListeningEnds(t *testing.T) {
+	s, _ := open(t, "outside:192.0.2.7:61616/openwire", func(r io.Reader, w net.Conn) { rest(r) })
+	began := time.Now()
+	result, _, err := s.Test(t.Context(), greetingTest("openwire", "openwire", model.SafeRange{Fixed: "5.18.3"}))
+	if took := time.Since(began); err != nil || result.Outcome != model.SafeNoAnswer || took > Listening+2*time.Second || took < Listening-time.Second {
+		t.Errorf("%+v after %s, %v", result, took, err)
+	}
+}

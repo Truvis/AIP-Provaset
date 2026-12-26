@@ -18,6 +18,10 @@ const (
 	MaxRead = 64 << 10
 	// Patience is the time for one connection from the first packet to the last.
 	Patience = 10 * time.Second
+	// Listening is the time in which a service that speaks first has to do so. One
+	// that waits for its client holds a place for us as long as we stay. The lab
+	// showed it with Artemis, which writes an error when nobody speaks for ten seconds.
+	Listening = 4 * time.Second
 	// maxListed and maxName bound a list that a service names.
 	maxListed = 200
 	maxName   = 80

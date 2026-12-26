@@ -37,6 +37,7 @@ SUBNET = "10.99.77.0/24"
 LABEL = "provaset.safe-test=1"
 READY_S = 240
 SETTLE_S = 3
+QUIET_TRIES = 40
 MAX_PROGRAM_BYTES = 400 * 1024 * 1024
 
 
@@ -175,6 +176,17 @@ class Machine:
             "connections": sorted(line for line in self.shell("ss -tnH state established 2>/dev/null").splitlines() if re.search(rf":{self.spec['port']}\b", line)),
         }
 
+    def quiet(self) -> dict[str, Any]:
+        """The first look after which nothing moves any more. A program that is still starting writes files of its own."""
+        before = self.look()
+        for _ in range(QUIET_TRIES):
+            time.sleep(SETTLE_S)
+            now = self.look()
+            if now == before:
+                return now
+            before = now
+        raise LabError(f"{self.name} does not come to rest, so nobody can say what a question changes")
+
     def log(self) -> list[str]:
         done = subprocess.run(["docker", "logs", self.name], capture_output=True, text=True, errors="replace", timeout=60)
         return (done.stdout + done.stderr).splitlines()
@@ -241,7 +253,8 @@ def run(cve: str, detection: dict[str, Any], scanner: str, *, programs: Path, on
                 info(f"{cve}: {spec['name']}")
                 with Machine(cve, spec, programs) as machine:
                     good, truth = machine.true_as_built()
-                    before, lines = machine.look(), len(machine.log())
+                    before = machine.quiet()
+                    lines = len(machine.log())
                     began = time.monotonic()
                     target = ask(scanner, content, f"outside:{machine.address()}:{spec['port']}/{spec['service']}")
                     took = time.monotonic() - began

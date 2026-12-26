@@ -307,7 +307,7 @@ func TestWire(t *testing.T) {
 			}
 		}
 	}()
-	w, err := newWire(a, time.Now())
+	w, err := newWire(a, time.Now().Add(Patience))
 	if err != nil {
 		t.Fatal(err)
 	}

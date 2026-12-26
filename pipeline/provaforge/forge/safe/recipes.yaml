@@ -86,6 +86,7 @@ flaws:
   CVE-2023-46604:
     service: openwire
     port: 61616
+    # /etc/default/activemq belongs to Debian's package and would make the program of the project another user.
     own_log: ['^/opt/broker(?:/(?:data|log|instances)\b.*)?$', '^/opt$', '^/var/lib/activemq\b', '^/tmp\b']
     cannot_build:
       flawed-build-switched-off: No setting of the broker closes the flaw while the port is open. Only a repaired version does.
@@ -96,14 +97,14 @@ flaws:
         what: Apache ActiveMQ 5.18.2 from the project
         image: provaset-fr-st-debian-12:lab
         programs: [activemq-5.18.2]
-        run: "mkdir -p /opt && cp -a /programs/activemq-5.18.2/apache-activemq-5.18.2 /opt/broker && exec /opt/broker/bin/activemq console"
+        run: "rm -f /etc/default/activemq; mkdir -p /opt && cp -a /programs/activemq-5.18.2/apache-activemq-5.18.2 /opt/broker && exec /opt/broker/bin/activemq console"
         truth: [{command: "ls /opt/broker/lib/activemq-broker-*.jar", says: 'activemq-broker-5\.18\.2\.jar$'}]
       - name: activemq-5.18.3
         state: repaired-and-else-the-same
         what: Apache ActiveMQ 5.18.3 from the project, set up in the same way
         image: provaset-fr-st-debian-12:lab
         programs: [activemq-5.18.3]
-        run: "mkdir -p /opt && cp -a /programs/activemq-5.18.3/apache-activemq-5.18.3 /opt/broker && exec /opt/broker/bin/activemq console"
+        run: "rm -f /etc/default/activemq; mkdir -p /opt && cp -a /programs/activemq-5.18.3/apache-activemq-5.18.3 /opt/broker && exec /opt/broker/bin/activemq console"
         truth: [{command: "ls /opt/broker/lib/activemq-broker-*.jar", says: 'activemq-broker-5\.18\.3\.jar$'}]
       - name: debian-12-repaired
         state: repaired-without-a-new-version

@@ -23,8 +23,8 @@ type wire struct {
 	sent, read int
 }
 
-func newWire(c net.Conn, now time.Time) (*wire, error) {
-	if err := c.SetDeadline(now.Add(Patience)); err != nil {
+func newWire(c net.Conn, until time.Time) (*wire, error) {
+	if err := c.SetDeadline(until); err != nil {
 		return nil, err
 	}
 	return &wire{Conn: c}, nil

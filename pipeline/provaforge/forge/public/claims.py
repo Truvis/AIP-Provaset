@@ -105,6 +105,14 @@ def sign_problem(sign: dict[str, Any], given: list[dict[str, Any]], cve: str) ->
     return None
 
 
+def _bound(version: str | None) -> str | None:
+    """A first version as the scanner can compare it. "9.0.0.M1" and "11.0.0-M1" become the number, and a milestone itself is then not known."""
+    if not version:
+        return None
+    found = re.fullmatch(r"([0-9]+(?:\.[0-9]+)*)[.-](?:M|RC|alpha|beta|milestone)-?[0-9]*", version, re.IGNORECASE)
+    return found.group(1) if found else version
+
+
 def _question(sign: dict[str, Any]) -> dict[str, Any]:
     """The question of a sign in the form of the detection, without its id."""
     kind, _, name = sign["question"].partition(" ")
@@ -114,8 +122,10 @@ def _question(sign: dict[str, Any]) -> dict[str, Any]:
     if kind == "tls-offer":
         out["tls"] = {"version": sign["tls_version"], "ciphers": sign["tls_ciphers"]}
     if kind == "http-request":
-        page = sign["version_from"] == "page"
-        out["http"] = {"method": sign["method"], "path": sign["path"] or (NO_PAGE if page else "/")}
+        # What a server says about itself stands on the page for a page that is missing, and what it allows is
+        # answered there by the server and not by an application.
+        missing = sign["version_from"] == "page" or sign["method"] == "OPTIONS"
+        out["http"] = {"method": sign["method"], "path": sign["path"] or (NO_PAGE if missing else "/")}
         if sign["test"] == "in_range":
             out["http"] |= {"version_from": sign["version_from"], "version": sign["version_after"].replace(".", r"\.") + "([0-9][0-9A-Za-z.]*)"}
     return out
@@ -125,7 +135,7 @@ def _key(sign: dict[str, Any]) -> tuple[Any, ...]:
     """What a sign compares. The wording and the quote do not count."""
     if sign["question"] == "none":
         return ("none", normalize_ws(sign["statement"]).lower()[:80])
-    return (repr(_question(sign)), sign["field"], sign["test"], tuple(sorted({v.strip() for v in sign["values"]})), sign["from_version"] or None, sign["before_version"] or None)
+    return (repr(_question(sign)), sign["field"], sign["test"], tuple(sorted({v.strip() for v in sign["values"]})), _bound(sign["from_version"]), sign["before_version"] or None)
 
 
 def _ways_of(got: Got, given: list[dict[str, Any]], sources: list[str], rejected: list[dict[str, Any]]) -> list[_Way]:
@@ -216,7 +226,7 @@ def _out(number: int, way: _Way, rank_of_source: dict[str, str]) -> dict[str, An
             questions.append(found)
         clause: dict[str, Any] = {"question": found["id"], "field": sign["field"], "op": sign["test"]}
         if sign["test"] == "in_range":
-            clause["ranges"] = [{k: v for k, v in (("introduced", sign["from_version"]), ("fixed", sign["before_version"])) if v}]
+            clause["ranges"] = [{k: v for k, v in (("introduced", _bound(sign["from_version"])), ("fixed", sign["before_version"])) if v}]
         else:
             clause["values"] = sorted({v.strip() for v in sign["values"]})
         clauses.append(clause)

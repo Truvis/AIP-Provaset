@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"provaset/internal/model"
 )
@@ -311,7 +312,11 @@ func (s *Session) connect(ctx context.Context, q model.SafeQuestion) (answer Ans
 		return nil, noAnswer(err)
 	}
 	defer conn.Close()
-	w, err := newWire(conn, s.opts.Gate.now())
+	patience := Patience
+	if q.Kind == KindGreeting {
+		patience = Listening
+	}
+	w, err := newWire(conn, time.Now().Add(patience))
 	if err != nil {
 		return nil, noAnswer(err)
 	}

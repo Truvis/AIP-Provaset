@@ -24,6 +24,7 @@ In "about" stands the setting, the module, the version or the product it is abou
 A sign is one thing that a client can see from outside and that is different on a flawed and on a repaired service
 - question: the question of the list whose answer shows it. "none" when the list has none. Do not bend a sign to fit a question.
 - field, test, values: what is compared in the answer. has: a list has one of the values. has_not: it has none of them. has_ending: a name in the list ends with one of them. is: the word is one of them. in_range: the version is from from_version on and below before_version.
+- For http-request: path is null unless a document names a page that has to be asked. Code then asks for a page that nobody has. version_after is the text right before the version.
 - shows: "flawed" when this answer belongs to a flawed service, "repaired" when only a repaired one gives it.
 - together: signs that have to be seen together have the same letter. A sign that is enough alone has a letter of its own. Another letter is another way to see it.
 - weight: "decides" when the document says that this answer is the flaw or the repair itself. "fits" when it only goes along with it, such as a version that a service tells. "precondition" when a repaired service gives the same answer, so that it shows only that a feature is on.
