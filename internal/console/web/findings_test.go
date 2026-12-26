@@ -410,7 +410,7 @@ func TestNewestFirst(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
 	path := "/findings/" + findingID("CVE-2024-6387", demo.LongName)
 	a := v.post(path, url.Values{"work": {"reported_fixed"}}).has(t, 200, "The changes are saved.")
-	_, history, _ := strings.Cut(a.text(), "What changed")
+	_, history, _ := strings.Cut(a.text(), "DiscussionShow")
 	inOrder(t, history, "07:40", "Reported fixed", "05:12", "Checked, no change", "24 Dec, 16:20", "First seen, exposed")
 }
 
@@ -572,10 +572,10 @@ func TestASettingThatIsNotThere(t *testing.T) {
 
 // A history names the scan by its schedule, or by who asked for it.
 func TestAScanHasAName(t *testing.T) {
-	anna := core.Actor{Kind: core.KindUser, Name: "anna"}
+	anna := core.Actor{Kind: core.KindUser, Name: "anna", DisplayName: "A. Berg"}
 	for want, of := range map[string]*core.ScanOrigin{
 		"Scan": nil, "Every night": {Trigger: core.TriggerSchedule, By: anna, Schedule: "Every night"}, "Scan of a schedule": {Trigger: core.TriggerSchedule},
-		"Scan by anna": {Trigger: core.TriggerManual, By: anna},
+		"Scan by A. Berg": {Trigger: core.TriggerManual, By: anna},
 	} {
 		if got := scanOfText(of); got != want {
 			t.Errorf("%q, want %q", got, want)
@@ -583,7 +583,7 @@ func TestAScanHasAName(t *testing.T) {
 	}
 	v := visit(t, demo.Options{}, "j.hale")
 	m := regexp.MustCompile(`href="(/findings/[a-z2-7]{26})[?"]`).FindStringSubmatch(v.get("/findings?group=none").Body)
-	v.get(m[1]).has(t, 200, "Checked, no changeNoneNightly scan")
+	v.get(m[1]).has(t, 200, "Nightly scanChecked, no change")
 }
 
 type manyFindingsOfOne struct{ core.Findings }
