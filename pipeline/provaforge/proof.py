@@ -13,6 +13,9 @@ A machine with Windows is a file of the kind that a machine records about itself
 (internal/document), with a build from before the repair. One machine stands for all flaws
 that the next updates repair, so it is up to SPAN updates behind. That shows that the engine
 reads the file and names the flaw. It shows nothing about a real machine with Windows.
+
+A program that no distribution packages lies in the directory where its maker puts it, with
+the file that says its version (programs/machine.py).
 """
 
 from __future__ import annotations
@@ -31,6 +34,8 @@ from typing import TYPE_CHECKING, Any, Iterable, Iterator
 
 from . import versions
 from .bundles import files
+from .cvelist import devices, vectors
+from .programs import machine as programs_of
 from .util import PipelineError, parse_json, read_json, rfc3339, utc_now
 
 if TYPE_CHECKING:
@@ -44,7 +49,7 @@ _VENDOR = {
 }  # fmt: skip
 _SUSE = "SUSE LLC <https://www.suse.com/>"
 REPORTED = {"exposed", "potential", "affected_exposure_unknown", "affected_not_exposed"}
-WINDOWS = "windows"
+WINDOWS, PROGRAM = "windows", "program"
 SPAN = 12  # updates
 ROUNDS = 6
 MACHINES = 20  # for one call of the scanner, which keeps the report of all of them in memory
@@ -247,6 +252,58 @@ def _windows(scanner: Path, content: Path, found: dict[str, list[Statement]], re
                 proven.update((cve, True) for cve in cves if f"CVE-{cve}" in reported)
 
 
+def _versions(line: dict[str, Any], scheme: str) -> dict[str, set[str]]:
+    """version -> the flaws that the line calls affected there: every version that it names, and the one below each."""
+    named = vectors.bounds(line)
+    tried = {programs_of.places(v, scheme) for bound in named for v in (bound, *vectors.beside(bound))}
+    out = {}
+    for version in tried:
+        flaws = {cve for cve, answer in devices.judge(line, scheme, version).items() if answer == devices.AFFECTED}
+        if flaws:
+            out[version] = flaws
+    return out
+
+
+def _programs(scanner: Path, content: Path, found: dict[str, list[Statement]], raws: dict[str, bytes], proven: dict[str, bool]) -> None:
+    """Ask the scanner about programs: machines with one version of each, until every flaw is named or no version is left."""
+    left: dict[str, set[str]] = defaultdict(set)  # program -> flaws
+    lines: dict[str, list[tuple[dict[str, Any], str]]] = defaultdict(list)
+    known = set(programs_of.names())
+    for cve, statements in found.items():
+        for one in statements:
+            name = one.package.partition(" ")[0]
+            if one.ecosystem == PROGRAM and name in known and not proven[cve]:
+                left[name].add(cve)
+    for raw in raws.values():
+        head, *rest = map(parse_json, raw.splitlines())
+        if head.get("ecosystem") == PROGRAM and "name" not in head:
+            for line in rest:
+                if line["package"] in left:
+                    lines[line["package"]].append((line, line.get("scheme", head["scheme"])))
+    plans: dict[str, list[str]] = {}
+    for name, flaws in left.items():
+        plans[name], open_ = [], set(flaws)
+        choices: dict[str, set[str]] = defaultdict(set)
+        for line, scheme in lines[name]:
+            for version, cves in _versions(line, scheme).items():
+                choices[version] |= cves
+        while open_ and choices:
+            version = max(sorted(choices), key=lambda v: len(choices[v] & open_))
+            if not choices[version] & open_:
+                break
+            plans[name].append(version)
+            open_ -= choices[version]
+    machines = [{name: plan[n] for name, plan in plans.items() if n < len(plan)} for n in range(max(map(len, plans.values()), default=0))]
+    for start in range(0, len(machines), MACHINES):
+        some = machines[start : start + MACHINES]
+        with tempfile.TemporaryDirectory(prefix="provaforge-proof-") as directory:
+            roots = [Path(directory) / f"m{n}" for n in range(len(some))]
+            for root, versions_ in zip(roots, some):
+                programs_of.write(root, versions_)
+            for versions_, names in zip(some, _scan(scanner, content, [f"rootfs:{root}" for root in roots], Path(directory) / "report.json")):
+                proven.update((cve, True) for name in versions_ for cve in left[name] if f"CVE-{cve}" in names)
+
+
 def _scan(scanner: Path, content: Path, names: list[str], report: Path, facts: Path | None = None) -> list[set[str]]:
     """For each machine the CVEs that the scanner calls affected."""
     report.parent.mkdir(exist_ok=True)
@@ -278,8 +335,12 @@ def prove(scanner: Path, content: Path, found: dict[str, list[Statement]]) -> di
     wanted = {one.file for statements in found.values() for one in statements}
     bounds: dict[str, dict[tuple[str, str], set[str]]] = {}
     releases: dict[str, Release] = {}
+    makers: dict[str, bytes] = {}
+    about_programs = {one.file for statements in found.values() for one in statements if one.ecosystem == PROGRAM}
     for entry in index.get("bundles") or []:
-        if entry["path"] in wanted and entry["distro"].startswith("windows-"):
+        if entry["path"] in about_programs:
+            makers[entry["path"]] = files.raw_of(Path(content), entry)
+        elif entry["path"] in wanted and entry["distro"].startswith("windows-"):
             releases[entry["path"]] = _updates(files.raw_of(Path(content), entry))
         elif entry["path"] in wanted:
             bounds[entry["path"]] = _bounds(files.raw_of(Path(content), entry))
@@ -307,4 +368,5 @@ def prove(scanner: Path, content: Path, found: dict[str, list[Statement]]) -> di
                 for machine, names in zip(some, _scan(scanner, content, [f"rootfs:{root}" for root in roots], Path(directory) / "report.json")):
                     proven.update((cve, True) for cve in machine.flaws if f"CVE-{cve}" in names)
     _windows(scanner, content, found, releases, proven)
+    _programs(scanner, content, found, makers, proven)
     return proven

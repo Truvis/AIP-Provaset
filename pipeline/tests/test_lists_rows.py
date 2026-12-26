@@ -39,6 +39,13 @@ def test_tomcat_names_ranges_and_the_release_with_the_repair() -> None:
     assert answers("maker-tomcat", flaw, "8.5.100", "9.0.0.M1", "9.0.0", "9.0.97", "9.0.98", "9.0.99", "10.1.30", "11.0.2", "11.0.3", "12.0.0") == "uaaauguagg"
 
 
+def test_a_flaw_of_another_system_is_left_out() -> None:
+    notes = Notes()
+    flaws = [{"id": f"CVE-{cve}", "cve": [cve], "ranges": [{"introduced": "7.0.0", "last_affected": "7.0.79"}]} for cve in ("2017-12615", "2017-12617")]
+    found = rows.programs("maker-tomcat", {"tomcat": {"id": "tomcat", "name": "Apache Tomcat", "scheme": "", "flaws": flaws}}, notes)
+    assert set(found["tomcat"][2]) == {"2017-12617"} and notes.as_list()[0]["examples"] == ["tomcat: CVE-2017-12615"]
+
+
 def test_mozilla_names_only_the_repair() -> None:
     assert answers("maker-mozilla", {"fixed": ["131.0.2"]}, "3.6", "131.0.1", "131.0.2", "132") == "aagg"
     # Two lines were repaired side by side, and nobody says anything about the versions between them.

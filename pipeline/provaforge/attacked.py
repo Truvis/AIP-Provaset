@@ -38,6 +38,7 @@ from .bundles.download import Downloads
 from .bundles.model import CVE_RE, FeedError, short_id
 from .cvelist.devices import SYSTEMS
 from .lists import attacked as kev_list
+from .programs import machine
 from .util import PipelineError, info, parse_json, parse_rfc3339, read_json, sha256_hex, utc_now
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -87,6 +88,8 @@ WAYS = (
     Way("apk", ("alpine",), "internal/rows/host_test.go TestVersionsDecide"),
     # From a file that the machine wrote about itself. No Windows Server was tried yet.
     Way("windows", ("windows-server", "windows-client"), "internal/scan/recorded_test.go TestRecordedWindowsMachines"),
+    # Programs that no distribution packages. The names are those of internal/collect/programtable.go.
+    Way("program", machine.names(), "internal/collect/programs_test.go TestProgramsSideBySide"),
 )
 READABLE = {(way.ecosystem, distro) for way in WAYS for distro in way.distros}
 # Lines that their distribution develops on. Their rows stand in the content, and no host has them.

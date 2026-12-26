@@ -21,6 +21,9 @@ var (
 	makerPlainRE = regexp.MustCompile(`^(?:1:)?([0-9]+(?:\.[0-9]+){1,4})(?:-[0-9](?:\.[0-9])?)?$`)
 )
 
+// java6RE is the version in the manifest of a jar of Java 5 and 6, with its update.
+var java6RE = regexp.MustCompile(`(?m)^Implementation-Version: (1\.[4-6]\.[0-9][_-][0-9]{1,3})\s*$`)
+
 // manageBuildRE is the build in the file buildInfo.xml of ManageEngine.
 var manageBuildRE = regexp.MustCompile(`<BUILD number="([0-9]{4,6})"`)
 
@@ -30,7 +33,7 @@ func exactly(names ...string) *regexp.Regexp {
 
 // javaForm writes "1.8.0_202" as "8.0.202". From Java 9 on the version is written plainly.
 func javaForm(v string) string {
-	m := regexp.MustCompile(`^1\.([1-8])\.([0-9])(?:_([0-9]{1,3}))?$`).FindStringSubmatch(v)
+	m := regexp.MustCompile(`^1\.([1-8])\.([0-9])(?:[_-]([0-9]{1,3}))?$`).FindStringSubmatch(v)
 	if m == nil {
 		return v
 	}
@@ -111,11 +114,18 @@ var programTable = []programEntry{
 	},
 	{
 		// real: JAVA_VERSION in the file release of eclipse-temurin 17 and of the Java 11
-		// in PaperCut. doc: https://openjdk.org/jeps/223 for the forms "1.8.0_74" and "9.0.4"
+		// in PaperCut, and "1.7.0_352" in zulu7.56.0.11-ca-jdk7.0.352 of cdn.azul.com. Java 6 has
+		// no such file: there the manifest of jce.jar says it ("1.6.0-119" in
+		// zulu6.22.0.3-jdk6.0.119). Whether the jce.jar of Oracle names its update was not seen.
+		// doc: https://openjdk.org/jeps/223 for the forms "1.8.0_74" and "9.0.4"
 		name: "java", title: "Java",
 		runs: regexp.MustCompile(`^(?:/\S*/)?java(?:\s|$)`), file: true,
 		usual: []string{"/usr/java/*", "/usr/lib/jvm/*", "/opt/java/*", "/opt/jdk*", "/opt/jre*", "/usr/local/jdk*", "/usr/local/jre*", "/usr/local/java*"},
-		files: []versionFile{{file: "release", version: regexp.MustCompile(`(?m)^JAVA_VERSION="([0-9][0-9._]{0,20})"`), form: javaForm, found: "version-file"}},
+		files: []versionFile{
+			{file: "release", version: regexp.MustCompile(`(?m)^JAVA_VERSION="([0-9][0-9._]{0,20})"`), form: javaForm, found: "version-file"},
+			{file: "jre/lib/jce.jar", member: "META-INF/MANIFEST.MF", version: java6RE, form: javaForm, found: "manifest"},
+			{file: "lib/jce.jar", member: "META-INF/MANIFEST.MF", version: java6RE, form: javaForm, found: "manifest"},
+		},
 	},
 	// --- packages of the maker, and the same programs from an archive ---
 	{

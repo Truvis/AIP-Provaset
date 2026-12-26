@@ -1,0 +1,159 @@
+"""Programs that no distribution packages: what the records and the typed lines say, and what that means for one version."""
+
+from __future__ import annotations
+
+import gzip
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from provaforge.bundles import makers
+from provaforge.cvelist.devices import judge
+from provaforge.cvelist.record import Record
+from provaforge.programs import __main__ as command
+from provaforge.programs import machine, reader, write
+from provaforge.util import PipelineError
+
+ROOT = Path(__file__).resolve().parents[2]
+LETTER = {"affected": "a", "unknown": "u", "not affected": "g"}
+
+
+def table(tmp_path: Path, scheme: str = "early2", **more: Any) -> list[reader.Program]:
+    path = tmp_path / "table.yaml"
+    entry = {"id": "x", "name": "Example", "scheme": scheme, "records": [{"cna": "maker", "product": "example(?: pro)?"}], **more}
+    path.write_text(yaml.safe_dump({"programs": [entry]}))
+    return reader.load(path)
+
+
+def answers(programs: list[reader.Program], versions: list[Any] | None, *asked: str, default: str = "unaffected", product: str = "Example") -> str:
+    """One letter for each version: affected, unknown or good."""
+    found = reader.Reader(programs)
+    if versions is not None:
+        found.take(Record("2099-0001", "maker", "2099-01", [{"product": product, "defaultStatus": default, "versions": versions}]))
+    line = reader.line(programs[0], found.said["x"])
+    return "".join(LETTER[judge(line, programs[0].scheme, v)["2099-0001"]] for v in asked)
+
+
+def one(version: str, **more: str) -> dict[str, str]:
+    return {"version": version, "status": "affected", **more}
+
+
+@pytest.mark.parametrize(
+    "versions, asked, want",
+    [
+        # JetBrains names the repair of each branch in one field. The branch between them is open.
+        ([one("0", lessThan="2026.3, 2026.2.3, 2026.1.7")], ["2025.11", "2026.1.6", "2026.1.7", "2026.2.0", "2026.2.3", "2026.3", "2027.1"], "aagaggg"),
+        ([one("0", lessThan="2026.1.3\n2025.11.7")], ["2025.11.6", "2025.11.7", "2026.1.2", "2026.1.3"], "agag"),
+        # PaperCut writes an entry for each branch, and every one begins at 0.
+        ([one("0", lessThan="23.0.7", changes=[{"at": "23.0.7", "status": "unaffected"}]), one("0", lessThan="22.1.5")], ["21.0", "22.1.4", "22.1.5", "23.0.6", "23.0.7"], "aagag"),
+        # Atlassian: an entry with the beginning, and the next one with the end.
+        ([one("unspecified", lessThan="7.4.17"), one("7.13.0", lessThan="unspecified"), one("unspecified", lessThan="7.13.7")], ["7.4.16", "7.4.17", "7.12.1", "7.13.6", "7.13.7", "7.14.0"], "aguagg"),
+        ([one(">=10.5, <13.6.7"), one(">=13.7 <13.7.7")], ["10.4.9", "13.6.6", "13.6.7", "13.7.0", "13.7.7", "14.0"], "uagagg"),
+        ([one("before 5.6.15 and 6.6.1")], ["5.6.14", "5.6.15", "6.6.0", "6.6.1", "7.0"], "agagg"),
+        ([one("7.x before 7.0.73"), one("8.5.x before 8.5.7")], ["6.0.1", "7.0.72", "7.0.73", "8.5.6", "8.5.7"], "uagag"),
+        ([one("4.0.0-4.2.7")], ["4.0.0", "4.2.7", "4.2.8", "3.9"], "aagu"),
+        ([one("6.5.0 and 6.5.1")], ["6.5.1", "6.5.2", "6.4.0"], "auu"),
+        ([one("= 1.121.0")], ["1.121.0", "1.121.1"], "au"),
+        # A range that ends where it begins is one version, and nothing follows for those below it.
+        ([one("9.1.18", lessThan="9.1.18")], ["9.1.17", "9.1.18", "9.1.19"], "uau"),
+    ],
+)
+def test_the_forms_of_the_records(tmp_path: Path, versions: list[Any], asked: list[str], want: str) -> None:
+    assert answers(table(tmp_path), versions, *asked) == want
+
+
+def test_a_repaired_version_speaks_for_its_own_branch(tmp_path: Path) -> None:
+    """CVE-2023-22518: from 1.0.0 on affected, and five versions "and later" that are not."""
+    versions = [one(">= 1.0.0"), *({"version": f">= {v}", "status": "unaffected"} for v in ("7.19.16", "8.3.4", "8.5.3", "8.6.1"))]
+    assert answers(table(tmp_path), versions, "7.19.15", "7.19.16", "8.0.0", "8.3.3", "8.3.4", "8.4.4", "8.5.2", "8.5.3", "8.6.0", "8.6.1", "9.0") == "agaagaagagg"
+
+
+def test_the_last_affected_version(tmp_path: Path) -> None:
+    versions = [one("5.0.0", lessThanOrEqual="5.0.19")]
+    # Behind it nobody says anything, unless the maker calls every version that he does not name good.
+    assert answers(table(tmp_path), versions, "4.4", "5.0.19", "5.0.20", default="unknown") == "uau"
+    assert answers(table(tmp_path), versions, "4.4", "5.0.19", "5.0.20") == "uag"
+
+
+def test_what_cannot_be_read_is_open(tmp_path: Path) -> None:
+    for version in ("SDK build 7", "next week", ""):
+        assert answers(table(tmp_path), [one(version)], "1.0", "99.0") == "uu"
+    assert answers(table(tmp_path), [one("0", lessThan="1.0"), one("odd")], "0.9", "1.1", "2.0") == "agu"[:2] + "g"
+    assert answers(table(tmp_path), [one("0", lessThan="1.0")], "0.9", "1.0", "3.0", default="affected") == "agg"
+    found = reader.Reader(table(tmp_path))
+    found.take(Record("2099-0001", "somebody", "", [{"product": "Example", "versions": [one("0", lessThan="1.0")]}]))
+    found.take(Record("2099-0002", "maker", "", [{"product": "Example Client", "versions": [one("0", lessThan="1.0")]}]))
+    assert found.said["x"] == {}  # another writer, and another product
+
+
+def test_a_typed_line_goes_before_the_record(tmp_path: Path) -> None:
+    flaws = {"2099-0001": {"affected": [["0", "5.5.8"]], "unless": [{"patch": "P1", "where": "in the log", "from": "5.4.10", "below": "5.4.11"}], "from": ["the record"]}}
+    programs = table(tmp_path, flaws=flaws)
+    assert answers(programs, [one("0", lessThan="1.0")], "0.9", "5.5.7", "5.5.8", "6.0") == "aagg"
+    line = reader.line(programs[0], programs[0].typed)
+    assert line["unless"] == [{"patch": "P1", "where": "in the log", "from": "5.4.10", "below": "5.4.11", "ids": ["2099-0001"]}]
+    assert judge(line, "early2", "5.4.10", ["P1"])["2099-0001"] == "not affected" and judge(line, "early2", "5.4.9", ["P1"])["2099-0001"] == "affected"
+    for wrong in ({"affected": [["2.0", "1.0"]], "from": ["the record"]}, {"affected": [["0", "1.0"]]}, {"affected": [["0", "x"]], "from": ["the record"]}, {"afected": [], "from": ["the record"]}):
+        with pytest.raises(PipelineError):
+            table(tmp_path, flaws={"2099-0001": wrong})
+
+
+def test_two_lines_of_jenkins(tmp_path: Path) -> None:
+    programs = table(tmp_path, "jenkins", flaws={"2099-0001": {"affected": [["1.0", "2.57"], ["1.0.0", "2.46.2"]], "from": ["the record"]}})
+    assert answers(programs, None, "2.46.1", "2.46.2", "2.50", "2.57", "2.440", "2.440.1") == "agaggg"
+
+
+def test_drupal_seven_has_two_numbers(tmp_path: Path) -> None:
+    programs = table(tmp_path, "drupal", flaws={"2099-0001": {"affected": [["7.0", "7.58"], ["8.0", "8.3.9"], ["8.4.0", "8.4.6"]], "from": ["the record"]}})
+    assert answers(programs, None, "6.38", "7.57", "7.58", "7.98", "8.3.8", "8.3.9", "8.4.5", "8.4.6", "8.5.0") == "uaggagagg"
+
+
+# --- the real table ----------------------------------------------------------------------
+
+
+def test_the_real_table() -> None:
+    programs = {p.id: p for p in reader.load()}
+    for program in programs.values():
+        for cve, said in program.typed.items():
+            made = reader.statements(program, said)
+            assert made.ranges or made.versions, cve
+    # Numbers that a wrong answer would hide.
+    def ask(name: str, cve: str, *versions: str) -> str:
+        line = reader.line(programs[name], programs[name].typed)
+        return "".join(LETTER[judge(line, programs[name].scheme, v)[cve]] for v in versions)
+
+    assert ask("papercut", "2023-27350", "7.5", "19.2.7", "20.1.7", "21.2.10", "21.2.11", "22.0.8", "22.0.9", "23.0") == "uagagagg"
+    assert ask("java", "2016-3427", "7.0.99", "7.0.101", "8.0.77", "8.0.91", "11.0.2", "6.0.113") == "agagga"
+    assert ask("simplehelp", "2024-57727", "5.3.9", "5.4.10", "5.5.7", "5.5.8") == "aaag"
+    assert ask("cpanel", "2026-41940", "11.110.0.96", "11.110.0.97", "11.38.0.1") == "agu"
+    assert ask("zimbra", "2022-24682", "8.8.15-P29", "8.8.15-P30", "8.8.15-P31") == "aag"
+    assert ask("nagiosxi", "2021-25296", "5.7.5", "5.8.0", "2026R2.1.1") == "auu"
+
+
+def test_the_scanner_and_the_table_have_the_same_names() -> None:
+    text = (ROOT / "internal/collect/programtable.go").read_text(encoding="utf-8")
+    engine = set(re.findall(r'^\t\tname: "([a-z0-9-]+)"', text, re.M)) | set(re.findall(r'^\tmanageEngine\("([a-z0-9-]+)"', text, re.M))
+    assert set(machine.names()) == engine
+    assert engine - {p.id for p in reader.load()} <= {"tomcat"}  # its rows are the list of its maker
+
+
+def test_a_file_is_written_that_the_bundle_takes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    records = tmp_path / "list.jsonl"
+    document = {
+        "cveMetadata": {"cveId": "CVE-2026-9999", "state": "PUBLISHED", "assignerShortName": "JetBrains", "datePublished": "2026-01-01T00:00:00Z"},
+        "containers": {"cna": {"affected": [{"product": "TeamCity", "defaultStatus": "unaffected", "versions": [one("0", lessThan="2026.1.1")]}]}},
+    }
+    records.write_text(json.dumps(document) + "\n")
+    out = tmp_path / "out"
+    assert command.main(["rows", str(records), str(out), "--feed-time", "2026-12-25T00:00:00Z", "--least", "1"]) == 0
+    path = out / "rows" / f"{write.DISTRO}-all.jsonl.gz"
+    checked = makers.check(f"rows/{path.name}", gzip.decompress(path.read_bytes()))
+    lines = {line["package"]: line for line in checked.lines}
+    assert "2026-9999" in {cve for item in lines["teamcity"]["ranges"] for cve in item["ids"]} and lines["java"]["scheme"] == "dotted1" and "scheme" not in lines["teamcity"]
+    assert makers.collect([out])[1] == []
+    assert "teamcity: 5 flaws, 4 typed" in capsys.readouterr().out
+    assert command.main(["rows", str(records), str(out), "--feed-time", "2026-12-25T00:00:00Z"]) == 2  # one record is no CVE List

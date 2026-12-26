@@ -171,7 +171,7 @@ func (p *programs) read(found []*installation) {
 	owners, ownWhy := p.owners(good)
 	files := []string{}
 	for _, in := range good {
-		if in.file != nil && !in.file.inName && !in.file.ofDir && in.inside() && owners[in.from] == "" {
+		if in.file != nil && !in.file.inName && !in.file.ofDir && in.inside() {
 			files = append(files, in.from)
 		}
 	}
@@ -193,8 +193,6 @@ func (p *programs) read(found []*installation) {
 			part.Why = "no file in its directory says a version"
 		case !in.inside():
 			part.Why = path.Base(in.path) + " is a link that leads out of the directory of the program, and was not read"
-		case owners[in.from] != "":
-			part.Package = owners[in.from]
 		case ownWhy != "" && packaged(in.from):
 			part.Why = "whether it belongs to a package of the distribution is not known: " + ownWhy
 		case in.file.inName, in.file.ofDir:
@@ -216,6 +214,7 @@ func (p *programs) read(found []*installation) {
 		if part.Version == "" && part.Why == "" && part.Package == "" {
 			part.Why = path.Base(in.path) + " holds no version in the form that the engine knows"
 		}
+		part.Package = owners[in.from]
 		if part.Package != "" && p.packageOf(in.e, part.Package) {
 			continue // the package of the maker is in the list
 		}

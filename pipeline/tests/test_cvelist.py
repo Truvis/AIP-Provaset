@@ -234,6 +234,9 @@ SAMPLES = {
     "dotted1": ["115.16.1", "115.9", "128", "128.3.1"],
     "early2": ["9.0.0.M9", "9.0.0.M26", "9.0.0-RC1", "9.0.0", "9.0.98", "10.1.0-M1", "9.3.0-eap01", "9.3.0-alpha", "9.3.0-beta2"],
     "zimbra": ["8.8.15", "8.8.15-P9", "8.8.15-P46", "9.0.0", "10.0.9"],
+    "jenkins": ["2.46", "2.440", "2.57", "2.46.1", "2.46.2", "2.440.1", "1.625.2"],
+    "nagiosxi": ["5.6.6", "5.7.5", "2024R1", "2024R1.0.1", "2024R1.1.2", "2024R2", "2026R2.1.1"],
+    "drupal": ["6.38", "7.0", "7.58", "7.98", "8.3.9", "8.10.0", "10.6.22", "11.0.0-rc1", "11.0.0"],
     "numbers": ["15.2.1748.53", "15.2.986", "15.2.986.5", "16.0.20625.20001"],
 }
 
@@ -255,6 +258,9 @@ def test_how_a_program_is_ordered() -> None:
     assert compare("dotted", "15", "15.0") == 0 and compare("dotted", "3.10", "3.9") == 1
     assert compare("early2", "9.0.0.M27", "9.0.0") == -1 and compare("early2", "9.0.0-RC1", "9.0.0-M27") == 1
     assert compare("zimbra", "9.0.0-P41", "9.0.0") == 1 and compare("zimbra", "9.0.0-P41", "10.0.0") == -1
+    assert compare("jenkins", "2.46.2", "2.50") is None and compare("jenkins", "2.440", "2.57") == 1  # a repair of one line says nothing about the other
+    assert compare("nagiosxi", "5.11.3", "2024R1") == -1 and parse("nagiosxi", "2024R2B1") is None
+    assert compare("drupal", "7.98", "8.0.0") == -1 and compare("drupal", "11.0.0-rc1", "11.0.0") == -1 and parse("drupal", "7.58.1") is None and parse("drupal", "8") is None
     assert parse("early2", "9.0.0-SNAPSHOT") is None and parse("dotted", "v1.2") is None and parse("dotted", "1.2.") is None
 
 

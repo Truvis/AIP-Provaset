@@ -175,7 +175,21 @@ func readPrograms(ctx context.Context, t Transport, facts *model.Facts, want fun
 	p.fromUsual()
 	p.fromWeb()
 	p.look()
-	return p.out, p.unknown, ctx.Err()
+	return p.out, joinReasons(p.unknown), ctx.Err()
+}
+
+// joinReasons puts the reasons about one program together: a path is unknown once.
+func joinReasons(list []model.UnknownFact) []model.UnknownFact {
+	var out []model.UnknownFact
+	for _, u := range list {
+		i := slices.IndexFunc(out, func(o model.UnknownFact) bool { return o.Path == u.Path })
+		if i < 0 {
+			out = append(out, u)
+		} else if len(out[i].Reason)+len(u.Reason) < maxReasonLen {
+			out[i].Reason += "; " + u.Reason
+		}
+	}
+	return out
 }
 
 // unsure notes that a program, or with an empty name all of them, could not be looked for.
@@ -602,7 +616,7 @@ var (
 	webDirs  = []string{"/etc/nginx/conf.d", "/etc/nginx/sites-enabled", "/etc/nginx/http.d", "/etc/apache2/sites-enabled", "/etc/apache2/conf-enabled", "/etc/apache2/conf.d", "/etc/apache2/vhosts.d",
 		"/etc/httpd/conf.d", "/etc/httpd/vhosts.d", "/usr/local/apache2/conf/extra", "/usr/local/nginx/conf/conf.d"}
 	// DocumentRoot and Alias of Apache, root and alias of nginx.
-	webRootRE = regexp.MustCompile(`(?im)^\s*(?:DocumentRoot\s+|(?:Script)?Alias\s+\S+\s+|root\s+|alias\s+)["']?(/[A-Za-z0-9_.@+/-]{1,300})["']?\s*;?`)
+	webRootRE = regexp.MustCompile(`(?im)^[ \t]*(?:DocumentRoot|(?:Script)?Alias[ \t]+\S+|root|alias)[ \t]+["']?(/[A-Za-z0-9_.@+/-]{1,300})["']?[ \t]*(?:;|$)`)
 )
 
 // fromWeb looks for web applications in every directory that a web server serves: in the

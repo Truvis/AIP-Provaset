@@ -52,6 +52,14 @@ TRAIN: dict[str, tuple[str, dict[str, str]]] = {
     "maker-zimbra": ("zimbra", {}),
     "maker-apple": ("dotted1", {}),
 }
+# Flaws that only one operating system has, by the words of the maker. A line about a program cannot say so, and on
+# every other system the finding would be wrong. They are named in the report of the command.
+ELSEWHERE: dict[str, dict[str, str]] = {
+    "maker-tomcat": {  # https://tomcat.apache.org/security-7.html and security-9.html
+        "2017-12615": "a flaw of Tomcat on Windows only",
+        "2019-0232": "a flaw of Tomcat on Windows only",
+    },
+}
 MACOS = "macos"
 NO_NUMBER = "a flaw without a CVE number"
 NOT_READ = "a version that the scheme cannot read"
@@ -184,6 +192,9 @@ def programs(name: str, lines: dict[str, dict[str, Any]], notes: Notes) -> dict[
             if not flaw.get("cve"):
                 notes.add(NO_NUMBER, f"{program}: {flaw['id']}")
             for cve in flaw.get("cve", []):
+                if why := ELSEWHERE.get(name, {}).get(cve):
+                    notes.add(why, f"{program}: CVE-{cve}")
+                    continue
                 said = flaws.setdefault(cve, Said())
                 said.add(flaw, scheme)
                 if said.unread:
