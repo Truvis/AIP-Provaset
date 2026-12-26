@@ -289,6 +289,11 @@ All 16 were reproduced before the fix and none was refuted. All are fixed, one o
 - **The scan asks for the processes** of a program whose package is not there. That uses the list of processes that a scan over SSH reads anyway.
 - **Words that changed:** "All machines were last scanned" is "The last scan of all machines ran", and "since before its update" is "since before its update or removal".
 
+## Console: found while the fixes were checked
+
+- **A form that waits for the password again never went on.** After 10 minutes a protected step asks for the password. The proof was then younger than the request that carried it, by the time that the hash takes, and was refused as one from the future: the page asked again, for ever. The sample services of the other tests have a clock that stands still, so only the run in a browser saw it, when it was slow enough. Fixed in `web/pages_gate.go`, test TestAFormGoesOnAfterTheProof.
+- **The run in a browser looked for "26 December"** in the next runs of a schedule. It works out the days now.
+
 ## Console: what is left
 
 - **A new browser at an address under attack.** While somebody fails with the name of an admin at his own address, the first login in a browser that does not know him waits like the attacker, up to a minute each time.
