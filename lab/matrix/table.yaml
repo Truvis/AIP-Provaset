@@ -538,6 +538,7 @@ services:
         proof: [{run: "docker info --format '{{.Plugins.Authorization}}'", has: "lab-plugin"}]
 
 # ---- rows ------------------------------------------------------------------------------------------------------------
+# packages: when a system splits the service in another way.
 # also: other version numbers of packages that belong to the same build. day: a day on which the archive had this version. source: where the words "affected" and "repaired" come from.
 
 rows:
@@ -549,7 +550,7 @@ rows:
 
   - {id: nginx-d12-old, service: nginx, base: debian-12, version: "1.22.1-9+deb12u6", day: 20260525T000000Z, states: [default, "on", "off", broken], flaws: {CVE-2026-42945: affected, CVE-2026-9256: affected, CVE-2021-23017: repaired, CVE-2022-41741: repaired}, source: "https://security-tracker.debian.org/tracker/source-package/nginx"}
   - {id: nginx-d12-new, service: nginx, base: debian-12, version: "1.22.1-9+deb12u8", day: 20260612T000000Z, states: [default, "on"], flaws: {CVE-2026-42945: repaired, CVE-2026-9256: repaired, CVE-2021-23017: repaired, CVE-2022-41741: repaired}, source: "https://security-tracker.debian.org/tracker/source-package/nginx"}
-  - {id: nginx-d11-old, service: nginx, base: debian-11, version: "1.18.0-6", day: 20210501T000000Z, states: [default, "on", "off", broken], flaws: {CVE-2026-42945: affected, CVE-2026-9256: affected, CVE-2021-23017: affected, CVE-2022-41741: affected}, source: "https://security-tracker.debian.org/tracker/CVE-2021-23017"}
+  - {id: nginx-d11-old, service: nginx, base: debian-11, version: "1.18.0-6", also: ["1.18.0-6+b1"], packages: [nginx, nginx-common, nginx-core], day: 20210501T000000Z, states: [default, "on", "off", broken], flaws: {CVE-2026-42945: affected, CVE-2026-9256: affected, CVE-2021-23017: affected, CVE-2022-41741: affected}, source: "https://security-tracker.debian.org/tracker/CVE-2021-23017"}
 
   - {id: apache-d12-old, service: apache, base: debian-12, version: "2.4.59-1~deb12u1", day: 20240510T000000Z, states: [default, "on", "off", broken], flaws: {CVE-2024-38474: affected, CVE-2024-38475: affected}, source: "https://security-tracker.debian.org/tracker/source-package/apache2"}
   - {id: apache-d12-new, service: apache, base: debian-12, version: "2.4.61-1~deb12u1", day: 20240714T000000Z, states: [default, "on"], flaws: {CVE-2024-38474: repaired, CVE-2024-38475: repaired}, source: "https://security-tracker.debian.org/tracker/source-package/apache2"}

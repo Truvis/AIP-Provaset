@@ -28,7 +28,7 @@ HASH = re.compile(r"^[0-9a-f]{64}$")
 SETTING_FIELDS = {"says", "first", "write", "run", "restart", "ends", "proof", "closes", "unclear"}
 PROOF_FIELDS = {"run", "ask", "has", "hasnt", "exit"}
 SERVICE_FIELDS = {"title", "like", "packages", "with", "unit", "recipe", "memory", "nested", "install", "installed", "writes", "settings"}
-ROW_FIELDS = {"id", "service", "base", "version", "also", "day", "suite", "url", "states", "flaws", "repairs", "source"}
+ROW_FIELDS = {"id", "service", "base", "version", "also", "packages", "day", "suite", "url", "states", "flaws", "repairs", "source"}
 
 
 class TableError(Exception):
@@ -59,7 +59,7 @@ class Build:
 
     @property
     def packages(self) -> list[str]:
-        return list((self.service.get("packages") or {}).get(self.family, []))
+        return list(self.row.get("packages") or (self.service.get("packages") or {}).get(self.family, []))
 
     @property
     def unit(self) -> str:
@@ -68,6 +68,11 @@ class Build:
     @property
     def version(self) -> str:
         return str(self.row["version"])
+
+    @property
+    def versions(self) -> list[str]:
+        """The version of the row, and other numbers that packages of the same build carry."""
+        return [self.version, *(self.row.get("also") or [])]
 
 
 @dataclass

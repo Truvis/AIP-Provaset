@@ -60,7 +60,7 @@ def _debian(build: table.Build, archive: Archive) -> dict[str, tuple[str, str]]:
                 continue
             for entry in lzma.decompress(index.path.read_bytes()).decode(errors="replace").split("\n\n"):
                 fields = dict(re.findall(r"^(Package|Version|Filename|SHA256): (.*)$", entry, re.MULTILINE))
-                if fields.get("Package") in build.packages and fields.get("Version") == build.version:
+                if fields.get("Package") in build.packages and fields.get("Version") in build.versions:
                     out[fields["Package"]] = (fields["Filename"].rsplit("/", 1)[-1], fields["SHA256"])
     return out
 
@@ -80,7 +80,7 @@ def _redhat(build: table.Build, archive: Archive) -> dict[str, tuple[str, str]]:
                     continue
                 version = entry.find(f"{space}version")
                 name = entry.findtext(f"{space}name") or ""
-                if name in build.packages and entry.findtext(f"{space}arch") in ("x86_64", "noarch") and version is not None and f"{version.get('ver')}-{version.get('rel')}" == build.version:
+                if name in build.packages and entry.findtext(f"{space}arch") in ("x86_64", "noarch") and version is not None and f"{version.get('ver')}-{version.get('rel')}" in build.versions:
                     location, checksum = entry.find(f"{space}location"), entry.find(f"{space}checksum")
                     if location is not None and checksum is not None and checksum.get("type") == "sha256":
                         out[name] = (str(location.get("href")).rsplit("/", 1)[-1], str(checksum.text))

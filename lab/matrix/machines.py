@@ -232,9 +232,8 @@ tar --numeric-owner --exclude=./dev/* -C /build -cf /root/build.tar .
             script += f"dnf -y -q --setopt=install_weak_deps=0 --allowerasing install {wanted} {more} >/tmp/lab-out 2>&1 || {{ tail -8 /tmp/lab-out; exit 1; }}\n"
         elif build.packages:
             # Every package that exists in this version is taken in it, whatever else depends on it. "*" takes no version, "/./" does.
-            other = f"Package: *\\nPin: release n={build.row['suite']}\\nPin-Priority: 100\\n\\n" if build.row.get("suite") else ""
-            pins = "\\n".join(f"Package: /./\\nPin: version {one}\\nPin-Priority: 1001\\n" for one in [build.version, *(build.row.get("also") or [])])
-            script += (f"printf '{other}{pins}' > /etc/apt/preferences.d/lab\n"
+            pins = "\\n".join(f"Package: /./\\nPin: version {one}\\nPin-Priority: 1001\\n" for one in build.versions)
+            script += (f"printf '{pins}' > /etc/apt/preferences.d/lab\n"
                        "export DEBIAN_FRONTEND=noninteractive\n"
                        f"apt-get -q -y --allow-downgrades -o Dpkg::Options::=--force-confold install {' '.join(build.packages)} {more} >/tmp/lab-out 2>&1 || {{ tail -8 /tmp/lab-out; exit 1; }}\n")
         elif more:
@@ -322,7 +321,7 @@ tar --numeric-owner --exclude=./dev/* -C /build -cf /root/build.tar .
             query = {"debian": "dpkg-query -W -f '${Version}\\n'", "redhat": "rpm -q --qf '%{VERSION}-%{RELEASE}\\n'"}[build.family]
             for name in build.packages:
                 done = self.incus.shell(own, f"{query} {name}")
-                record("the version of the package", f"{query} {name}", done.stdout, done.stdout.strip() == build.version)
+                record("the version of the package", f"{query} {name}", done.stdout, done.stdout.strip() in build.versions)
         if build.service.get("installed"):
             done = self.incus.shell(own, build.service["installed"])
             record("the version of the program", build.service["installed"], done.stdout, done.stdout.strip() == build.version)

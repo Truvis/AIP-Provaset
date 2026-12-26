@@ -68,6 +68,8 @@ mariadb-d12-old:
   mariadb-server-core_10.11.6-0+deb12u1_amd64.deb: 82c7bd18f11908454a5b6c5076dbd92400b4e426cc483139572e9de16aa78e51
   mariadb-server_10.11.6-0+deb12u1_amd64.deb: 0b189b8dcefe01a845d3cdcf82a03ee7c8c2508f05746b2d5d3e9cb428993056
 nginx-d11-old:
+  nginx-common_1.18.0-6_all.deb: 958a47d74370656da9ac76cf2885f76a83a9a4b7dd6d91ce9d89534fd71e15c6
+  nginx-core_1.18.0-6+b1_amd64.deb: dd06baa9ba757ae36d56998d37684ca761b684ec44ef229b46cc8f32e799d22d
   nginx_1.18.0-6_all.deb: 8067fa158d898bf1da4b90cba864c4aaea7e6412599057af7bec4abdbef9012a
 nginx-d12-new:
   nginx_1.22.1-9+deb12u8_amd64.deb: b475b51b984b70d4c006f0631d5247fd4e814fbf73d3207139a07b107cad6ffe
