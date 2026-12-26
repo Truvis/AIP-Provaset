@@ -282,7 +282,7 @@ func TestWhatAlpineLeavesBehind(t *testing.T) {
 		{name: "a program that the new release does not have", release: "3.23.0", pkgs: map[string]model.PkgFact{"php82": pkg("8.2.28-r1", "php82", "")}, affected: "2099-0001", clean: "2099-0002",
 			notes: map[string]string{"2099-0001": "is a version of Alpine 3.22"}},
 		{name: "the same with versions of two numbers", release: "3.24.1", pkgs: map[string]model.PkgFact{"postgresql15": pkg("15.13-r0", "postgresql15", "")}, affected: "2099-0003"},
-		{name: "a version that the last release never reached", release: "3.23.0", pkgs: map[string]model.PkgFact{"php82": pkg("9.0.1-r0", "php82", "")}, not: "Alpine 3.22 was the last release with it, and this is no version that is known of it"},
+		{name: "a version that the last release never reached", release: "3.23.0", pkgs: map[string]model.PkgFact{"php82": pkg("9.0.1-r0", "php82", "")}, not: "Alpine 3.22 is the last release before it with this program, and this is no version that is known of it"},
 	} {
 		c.distro = "alpine"
 		c.check(t, d)
@@ -292,13 +292,23 @@ func TestWhatAlpineLeavesBehind(t *testing.T) {
 // Programs of a release for which there is no version data at all.
 func TestProgramsOfAReleaseWithoutData(t *testing.T) {
 	d := data(nil, parseRows(t, "debian", "12", `{"package":"a-tool","unfixed":["2099-0002"]}`, `{"package":"openssl","fixed":{"3.0.17-1~deb12u2":["2099-0001"]}}`), parseRows(t, "debian", "13", `{"package":"openssl","unfixed":["2099-0001"]}`),
-		parseRows(t, "ubuntu", "22.04", `{"package":"openssl","unfixed":["2099-0001"]}`, `{"package":"postgresql-16","unfixed":["2099-0003"]}`), parseRows(t, "ubuntu", "24.04", `{"package":"openssl","unfixed":["2099-0001"]}`),
+		parseRows(t, "ubuntu", "22.04", `{"package":"openssl","unfixed":["2099-0001"]}`, `{"package":"postgresql-16","unfixed":["2099-0003"]}`, `{"package":"zabbix","unfixed":["2099-0004"]}`), parseRows(t, "ubuntu", "24.04", `{"package":"openssl","unfixed":["2099-0001"]}`),
+		parseRows(t, "ubuntu", "26.04", `{"package":"openssl","unfixed":["2099-0001"]}`), parseRows(t, "ubuntu", "28.04", `{"package":"openssl","unfixed":["2099-0001"]}`),
 		parseRows(t, "alpine", "3.23", `{"package":"openssl","fixed":{"3.5.4-r0":["2099-0001"]}}`), parseRows(t, "rhel", "8", `{"package":"openssl","unfixed":["2099-0001"]}`))
 	for _, c := range []struct{ name, distro, release, source, version, vendor, not string }{
 		{"by its mark", "debian", "12", "mystery", "2.7.18-8+deb11u1", "", "mystery 2.7.18-8+deb11u1 was built for Debian 11, for which there is no data"},
-		{"by its name", "debian", "12", "python2.7", "2.7.18-8", "", "python2.7 2.7.18-8 is a program that Debian 12 does not have. Debian 11 was the last release with it"},
-		{"by its name, on Ubuntu", "ubuntu", "24.04", "php7.2", "7.2.24-0ubuntu0.18.04.17", "", "php7.2 7.2.24-0ubuntu0.18.04.17 is a program that Ubuntu 24.04 does not have. Ubuntu 18.04 was the last release with it"},
-		{"by its name, on Alpine", "alpine", "3.23.0", "php81", "8.1.22-r0", "", "Alpine 3.19 was the last release with it"},
+		{"by its name", "debian", "12", "python2.7", "2.7.18-8", "", "python2.7 2.7.18-8 is a program that Debian 12 does not have, or not any more. Debian 11 is the last release before it with this program"},
+		{"by its name, on Ubuntu", "ubuntu", "24.04", "php7.2", "7.2.24-0ubuntu0.18.04.17", "", "php7.2 7.2.24-0ubuntu0.18.04.17 is a program that Ubuntu 24.04 does not have, or not any more. Ubuntu 18.04 is the last release before it with this program"},
+		{"by its name, on Alpine", "alpine", "3.23.0", "php81", "8.1.22-r0", "", "Alpine 3.19 is the last release before it with this program"},
+		{"one that is missing in this release and back in a later one", "ubuntu", "24.04", "zabbix", "1:4.0.17+dfsg-1", "", "Ubuntu 22.04 is the last release before it with this program"},
+		{"the same, from a release without data", "ubuntu", "22.04", "radare2", "4.2.1+dfsg-2", "", "Ubuntu 20.04 is the last release before it with this program, and there is no data for that one"},
+		{"the release that has it again", "ubuntu", "26.04", "zabbix", "1:7.0.10+dfsg-2", "", ""},
+		{"a build from before the last release with it, which has no flaw of it", "ubuntu", "24.04", "nvidia-graphics-drivers-340", "340.108-0ubuntu5.20.04.2", "", "That one came out with 340.108-0ubuntu8, and this build is older"},
+		{"the build of that release", "ubuntu", "24.04", "nvidia-graphics-drivers-340", "340.108-0ubuntu8", "", ""},
+		{"one that the release has too, from before it", "ubuntu", "22.04", "cgal", "5.0.2-3", "", "cgal 5.0.2-3 is older than 5.4-1, with which Ubuntu 22.04 came out"},
+		{"the build of the release", "ubuntu", "22.04", "cgal", "5.4-1", "", ""},
+		{"one that went from the archive of the release after it came out", "debian", "12", "guix", "1.4.0-3+deb12u2", "", "is a program that Debian 12 does not have, or not any more. Debian 11 is the last release before it"},
+		{"a release that came out after the list was made", "ubuntu", "28.04", "php7.4", "7.4.3-4ubuntu2.29", "", "Ubuntu 20.04 is the last release before it with this program"},
 		{"one that Debian names for another release only", "debian", "13", "a-tool", "3.0.1-1", "", "a-tool 3.0.1-1 is in no data for Debian 13"},
 		{"of RHEL 7", "rhel", "8.10", "mystery", "1.0-1.el7_9", redHat, "was built for Red Hat Enterprise Linux 7"},
 		{"of another vendor for EL 7", "rhel", "8.10", "agent", "1.0-1.el7", "Example Corp", ""},

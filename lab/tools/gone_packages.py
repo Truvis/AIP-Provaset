@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""The programs that a later release of a distribution does not have any more.
+"""The programs that a release of a distribution does not have and an older one had.
 
 A machine that was upgraded keeps what the new release does not have: python2.7 and
 php7.4 of Debian 11 on Debian 12. No file of the version data names them for the new
 release, so the scanner has nothing to compare and would say nothing. This tool
 writes the list by which it says so, internal/rows/gone.txt: the source packages
-that had a known flaw in some release and that the newest one does not have, with the
-last release that had them.
+that had a known flaw in some release and that a later one with version data does not
+have, with the releases that have them. A program can be missing in one release and be
+back in the next: zabbix is in Ubuntu 22.04 and 26.04 and not in 24.04.
 
     lab/tools/gone_packages.py --bundles DIR --ubuntu FILE --cache DIR
 
@@ -38,18 +39,23 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "internal" / "rows" / "gone.txt"
 sys.path.insert(0, str(ROOT / "pipeline"))
+from provaforge import versions  # noqa: E402
 from provaforge.bundles.files import read_rows  # noqa: E402
 
 # The releases without version data, the older one first.
 DEBIAN = ("10", "11")
 UBUNTU = ("14.04", "16.04", "18.04", "20.04", "22.10", "23.04", "23.10", "24.10", "25.04", "25.10")
 ALPINE = tuple(f"3.{n}" for n in range(12, 22))
+DISTROS = ("alpine", "debian", "ubuntu")
 CODENAMES = {"12": "bookworm", "13": "trixie", "22.04": "jammy", "24.04": "noble", "26.04": "resolute", "26.10": "stonking"}
 AGENT = "provaset-build/1.0"
 MOST = 200 << 20
 
-HEAD = """# Source packages that had a known flaw in some release and that the newest one does not
-# have. The release is the last one that had the package.
+HEAD = """# Source packages with a known flaw in some release that a later release with version data
+# does not have, or of which its data names no flaw. The releases with version data stand
+# behind a "*". Behind a package stand those of them that have it, and the last release
+# before each one that does not. "22.04=3.66" of Ubuntu: 22.04 came out with 3.66, and its
+# version data names no flaw of the package.
 # Made by lab/tools/gone_packages.py.
 """
 
@@ -94,62 +100,97 @@ def alpine(*files: bytes) -> set[str]:
     return {item["pkg"]["name"] for raw in files for item in json.loads(raw)["packages"]}
 
 
-def sources(raw: bytes) -> set[str]:
-    """The source packages in an index of an archive of Debian or Ubuntu (Sources.xz)."""
-    return set(re.findall(r"^Package: (\S+)$", lzma.decompress(raw).decode(), re.M))
-
-
-def origins(raw: bytes) -> set[str]:
-    """The packages of Alpine that the ones in an index were built from (APKINDEX.tar.gz)."""
-    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as archive:
-        return set(re.findall(r"^o:(\S+)$", archive.extractfile("APKINDEX").read().decode(), re.M))
-
-
-def alive(cache: Path, distro: str, release: str) -> set[str]:
-    """What a release has, whether it had a flaw or not."""
-    out: set[str] = set()
-    if distro == "alpine":
-        for repo in ("main", "community"):
-            out |= origins(get(cache, f"https://dl-cdn.alpinelinux.org/alpine/v{release}/{repo}/x86_64/APKINDEX.tar.gz", f"index-{release}-{repo}.tar.gz"))
-    elif distro == "debian":
-        for part in ("main", "contrib", "non-free", "non-free-firmware"):
-            out |= sources(get(cache, f"https://deb.debian.org/debian/dists/{CODENAMES[release]}/{part}/source/Sources.xz", f"sources-{release}-{part}.xz"))
-    else:
-        for pocket in ("", "-updates"):
-            for part in ("main", "restricted", "universe", "multiverse"):
-                out |= sources(get(cache, f"https://archive.ubuntu.com/ubuntu/dists/{CODENAMES[release]}{pocket}/{part}/source/Sources.xz", f"sources-{release}{pocket}-{part}.xz"))
+def entries(text: str, name: str, version: str, scheme: str) -> dict[str, str]:
+    """The packages in an index with the lowest version of each. name and version are the keys of its lines."""
+    out: dict[str, str] = {}
+    for block in text.split("\n\n"):
+        found = dict(re.findall(rf"^({name}|{version}): ?(\S+)$", block, re.M))
+        if name in found and version in found:
+            package, value = found[name], found[version]
+            if package not in out or versions.compare(scheme, value, out[package]) < 0:
+                out[package] = value
     return out
 
 
-def listing(old: dict[tuple[str, str], set[str]], living: dict[tuple[str, str], set[str]], named: dict[str, set[str]]) -> str:
-    """The file: "debian 11 python2.7", for each program with a known flaw that the newest release does not have.
+def sources(raw: bytes) -> dict[str, str]:
+    """The source packages in an index of an archive of Debian or Ubuntu (Sources.xz), with their versions."""
+    return entries(lzma.decompress(raw).decode(), "Package", "Version", versions.DEB)
 
-    old and living are by (distribution, release), the older release first: what had a flaw in a release without version
-    data, and what a release with version data has. named is what the version data names, by distribution.
+
+def origins(raw: bytes) -> dict[str, str]:
+    """The packages of Alpine that the ones in an index were built from (APKINDEX.tar.gz), with their versions."""
+    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as archive:
+        return entries(archive.extractfile("APKINDEX").read().decode(), "o", "V", versions.APK)
+
+
+def alive(cache: Path, distro: str, release: str) -> dict[str, str]:
+    """What a release has, whether it had a flaw or not, for Ubuntu with the version that it came out with."""
+    out: dict[str, str] = {}
+
+    def add(found: dict[str, str]) -> None:
+        for package, version in found.items():
+            out.setdefault(package, version)
+
+    if distro == "alpine":
+        for repo in ("main", "community"):
+            add(origins(get(cache, f"https://dl-cdn.alpinelinux.org/alpine/v{release}/{repo}/x86_64/APKINDEX.tar.gz", f"index-{release}-{repo}.tar.gz")))
+    elif distro == "debian":
+        for part in ("main", "contrib", "non-free", "non-free-firmware"):
+            add(sources(get(cache, f"https://deb.debian.org/debian/dists/{CODENAMES[release]}/{part}/source/Sources.xz", f"sources-{release}-{part}.xz")))
+    else:
+        for pocket in ("", "-updates"):
+            for part in ("main", "restricted", "universe", "multiverse"):
+                add(sources(get(cache, f"https://archive.ubuntu.com/ubuntu/dists/{CODENAMES[release]}{pocket}/{part}/source/Sources.xz", f"sources-{release}{pocket}-{part}.xz")))
+    return out
+
+
+def listing(old: dict[tuple[str, str], set[str]], living: dict[tuple[str, str], dict[str, str]], named: dict[tuple[str, str], set[str]]) -> str:
+    """The file: "ubuntu zabbix 22.04 26.04", for each program with a known flaw that a later release does not have or names no flaw of.
+
+    All three are by (distribution, release): what had a flaw in a release without version data,
+    what a release with version data has, with its version, and what its data names.
     """
-    known = {distro: set(names) for distro, names in named.items()}
-    for (distro, _release), names in old.items():
-        known[distro] |= names
-    last: dict[tuple[str, str], str] = {}
-    newest: dict[str, str] = {}
-    for (distro, release), names in {**old, **living}.items():
-        last.update({(distro, name): release for name in names & known[distro]})
-        newest[distro] = release
-    return HEAD + "".join(f"{distro} {release} {name}\n" for (distro, name), release in sorted(last.items()) if release != newest[distro])
+    out = HEAD
+    for distro in sorted({d for d, _ in living}):
+        releases = sorted({r for source in (old, living) for d, r in source if d == distro}, key=order)
+        out += f"{distro} * {' '.join(r for r in releases if (distro, r) in living)}\n"
+        known = {name for source in (old, named) for (d, _), names in source.items() if d == distro for name in names}
+        for name in sorted(known):
+            has = [r for r in releases if name in living.get((distro, r), old.get((distro, r), ()))]
+            # The last one before each release that does not have it.
+            before = {max(older, key=order) for r in releases if (distro, r) in living and r not in has if (older := [h for h in has if order(h) < order(r)])}
+            shown = []
+            silent = False
+            for r in has:
+                version = living.get((distro, r), {}).get(name, "")
+                # Ubuntu names a program for a release only when it has a flaw there. The archives of the
+                # other two list the newest version in place of the first one.
+                if distro == "ubuntu" and version and name not in named[distro, r]:
+                    shown.append(f"{r}={version}")
+                    silent = silent or r != has[0]
+                elif (distro, r) in living or r in before:
+                    shown.append(r)
+            if before or silent:
+                out += f"{distro} {name} {' '.join(shown)}\n"
+    return out
 
 
-def of_bundles(bundles: Path, cache: Path) -> tuple[dict[tuple[str, str], set[str]], dict[str, set[str]]]:
+def order(release: str) -> list[int]:
+    return [int(n) for n in release.split(".")]
+
+
+def of_bundles(bundles: Path, cache: Path) -> tuple[dict[tuple[str, str], dict[str, str]], dict[tuple[str, str], set[str]]]:
     """What the releases with version data have, and what their files name."""
-    living: dict[tuple[str, str], set[str]] = {}
-    named: dict[str, set[str]] = {"debian": set(), "ubuntu": set(), "alpine": set()}
+    living: dict[tuple[str, str], dict[str, str]] = {}
+    named: dict[tuple[str, str], set[str]] = {}
     for entry in json.loads((bundles / "manifest.json").read_bytes())["bundles"]:
         distro = entry.get("distro")
-        if entry["kind"] == "rows" and distro in named:
+        if entry["kind"] == "rows" and distro in DISTROS:
             names = {package for package, _module in read_rows(bundles, entry).packages}
-            named[distro] |= names
+            named[distro, entry["release"]] = names
             if entry["release"][0].isdigit():
-                living[distro, entry["release"]] = alive(cache, distro, entry["release"]) | names
-    return dict(sorted(living.items(), key=lambda item: [int(n) for n in item[0][1].split(".")])), named
+                living[distro, entry["release"]] = dict.fromkeys(names, "") | alive(cache, distro, entry["release"])
+    return living, named
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -166,7 +207,7 @@ def main(argv: list[str] | None = None) -> int:
         old["alpine", release] = alpine(*(get(args.cache, f"https://secdb.alpinelinux.org/v{release}/{repo}.json", f"alpine-{release}-{repo}.json") for repo in ("main", "community")))
     text = listing(old, *of_bundles(args.bundles, args.cache))
     OUT.write_text(text, encoding="utf-8")
-    print(f"{OUT}: {text.count(chr(10)) - HEAD.count(chr(10))} programs")
+    print(f"{OUT}: {text.count(chr(10)) - HEAD.count(chr(10)) - len(DISTROS)} programs")
     return 0
 
 

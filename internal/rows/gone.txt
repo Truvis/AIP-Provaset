@@ -1,1621 +1,2886 @@
-# Source packages that had a known flaw in some release and that the newest one does not
-# have. The release is the last one that had the package.
+# Source packages with a known flaw in some release that a later release with version data
+# does not have, or of which its data names no flaw. The releases with version data stand
+# behind a "*". Behind a package stand those of them that have it, and the last release
+# before each one that does not. "22.04=3.66" of Ubuntu: 22.04 came out with 3.66, and its
+# version data names no flaw of the package.
 # Made by lab/tools/gone_packages.py.
-alpine 3.15 ansible-base
-alpine 3.12 binutils-avr
-alpine 3.21 botan
-alpine 3.16 ceph
-alpine 3.18 ceph16
-alpine 3.24 chromium-rust
-alpine 3.18 consul
-alpine 3.20 dhcp
-alpine 3.17 dia
-alpine 3.20 dotnet6-build
-alpine 3.20 dotnet6-runtime
-alpine 3.19 dotnet7-build
-alpine 3.19 dotnet7-runtime
-alpine 3.24 dotnet8-runtime
-alpine 3.24 dotnet9-runtime
-alpine 3.20 drupal7
-alpine 3.24 element-web
-alpine 3.21 erlang
-alpine 3.22 erlang26
-alpine 3.22 ffmpeg4
-alpine 3.13 firejail
-alpine 3.19 git-lfs2
-alpine 3.15 gnupg1
-alpine 3.17 gnurl
-alpine 3.16 go-ipfs
-alpine 3.20 gogs
-alpine 3.19 h2o
-alpine 3.20 hylafax
-alpine 3.16 imagemagick6
-alpine 3.21 ldb
-alpine 3.14 libgit2-1.0
-alpine 3.16 libgit2-1.1
-alpine 3.16 libgrss
-alpine 3.23 libsoup
-alpine 3.17 libxfont
-alpine 3.20 mozjs115
-alpine 3.12 mozjs60
-alpine 3.12 mozjs68
-alpine 3.16 mozjs78
-alpine 3.13 networkmanager-elogind
-alpine 3.18 nomad
-alpine 3.18 openjdk13
-alpine 3.18 openjdk15
-alpine 3.18 openjdk16
-alpine 3.19 openjdk19
-alpine 3.19 openjdk20
-alpine 3.18 openjdk7
-alpine 3.20 opensmtpd-extras
-alpine 3.18 openssl1.1-compat
-alpine 3.16 openssl3
-alpine 3.17 p7zip
-alpine 3.15 php7
-alpine 3.15 php7-pecl-imagick
-alpine 3.16 php8
-alpine 3.19 php81
-alpine 3.22 php82
-alpine 3.22 phpldapadmin
-alpine 3.23 poppler-qt5
-alpine 3.14 postgresql
-alpine 3.18 postgresql12
-alpine 3.19 postgresql13
-alpine 3.20 postgresql14
-alpine 3.22 postgresql15
-alpine 3.24 postgresql16
-alpine 3.17 procps
-alpine 3.15 python2
-alpine 3.23 python3-tkinter
-alpine 3.23 qt5-qtimageformats
-alpine 3.23 qt5-qtwebengine
-alpine 3.24 redict
-alpine 3.17 riot-web
-alpine 3.22 rssh
-alpine 3.15 sdl
-alpine 3.23 sphinx
-alpine 3.24 tiledb
-alpine 3.18 vault
-alpine 3.14 vte
-alpine 3.20 webkit2gtk
-alpine 3.17 webkit2gtk-5.0
-alpine 3.23 yubikey-manager-qt
-debian 10 ajaxterm
-debian 11 android-framework-23
-debian 11 android-platform-dalvik
-debian 12 android-platform-frameworks-native
-debian 11 android-platform-system-core
-debian 12 anjuta
-debian 11 anki
-debian 12 apt-xapian-index
-debian 11 asterisk
-debian 12 async-http-client
-debian 11 at-spi2-atk
-debian 12 automake1.11
-debian 10 babiloo
-debian 12 berkeley-abc
-debian 12 bird
-debian 11 cakephp
-debian 12 cargo
-debian 11 ccextractor
-debian 12 cecilia
-debian 12 cfrpki
-debian 10 chm2pdf
-debian 10 citadel
-debian 11 civicrm
-debian 12 ckeditor
-debian 12 ckeditor3
-debian 12 clickhouse
-debian 11 consul
-debian 10 cplay
-debian 11 cryptcat
-debian 12 cryptojs
-debian 12 dante
-debian 12 db4o
-debian 11 debian-lan-config
-debian 12 dgen
-debian 12 dhcpcd5
-debian 12 dhis-server
-debian 11 dhis-tools-dns
-debian 12 directfb
-debian 11 doas
-debian 11 dogtag-pki
-debian 12 dstat
-debian 10 echoping
-debian 12 eclipse-wtp
-debian 11 empathy
-debian 11 enigmail
-debian 12 eterm
-debian 11 evolution-rss
-debian 11 exfat-utils
-debian 11 ez-ipupdate
-debian 11 fam
-debian 11 fava
-debian 11 flexbackup
-debian 12 fltk1.1
-debian 12 freedroidrpg
-debian 12 freeplane
-debian 12 freerdp2
-debian 11 fusiondirectory
-debian 12 galera-3
-debian 12 ganglia
-debian 11 gcc-10
-debian 12 gcc-11
-debian 12 gcc-3.3
-debian 11 gcc-9
-debian 11 geneweb
-debian 11 gfbgraph
-debian 12 ggobi
-debian 11 gif2apng
-debian 10 gimp-dds
-debian 12 gitit
-debian 12 gmanedit
-debian 11 gnome-desktop3
-debian 11 gnome-gmail
-debian 12 gnome-subtitles
-debian 12 gnome-system-log
-debian 11 gnu-smalltalk
-debian 10 golang-1.11
-debian 11 golang-1.15
-debian 12 golang-1.19
-debian 11 golang-github-appc-docker2aci
-debian 11 golang-github-blevesearch-bleve
-debian 12 golang-github-dgrijalva-jwt-go
-debian 11 golang-github-go-macaron-csrf
-debian 11 golang-github-go-macaron-i18n
-debian 12 golang-github-hashicorp-go-getter
-debian 12 golang-github-hashicorp-go-slug
-debian 12 golang-github-russellhaering-goxmldsig
-debian 10 golang-websocket
-debian 11 gpac
-debian 12 gringotts
-debian 12 gtkpod
-debian 11 guacamole-server
-debian 11 guix
-debian 12 h2o
-debian 11 havp
-debian 12 hiki
-debian 12 hoteldruid
-debian 12 hotspot
-debian 10 icinga
-debian 12 in-toto
-debian 12 insighttoolkit4
-debian 12 intel-mediasdk
-debian 12 ipmctl
-debian 12 ippsample
-debian 10 isakmpd
-debian 10 isdnutils
-debian 12 janus
-debian 12 jquery
-debian 12 jss
-debian 10 kde4libs
-debian 12 kf5-messagelib
-debian 10 kfreebsd-10
-debian 10 kismet
-debian 12 kiwi
-debian 10 kopanocore
-debian 12 kore
-debian 11 ksh
-debian 11 latd
-debian 12 lava
-debian 12 lbreakout2
-debian 11 ldb
-debian 10 ldm
-debian 12 ledgersmb
-debian 10 libapache-mod-auth-kerb
-debian 11 libapache-mod-auth-radius
-debian 12 libapache-sessionx-perl
-debian 11 libapache2-mod-auth-openid
-debian 12 libapache2-mod-python
-debian 11 libaws
-debian 12 libbson-xs-perl
-debian 12 libdmx
-debian 12 libelfin
-debian 12 libengine-gost-openssl
-debian 11 libengine-gost-openssl1.1
-debian 12 libgrokj2k
-debian 12 libgrss
-debian 12 libitext1-java
-debian 12 libkf5ksieve
-debian 11 libnfsidmap
-debian 11 libnss-ldap
-debian 11 libpam-ldap
-debian 12 libphp-snoopy
-debian 12 libphp-swiftmailer
-debian 12 libpod
-debian 12 libppd
-debian 12 libprelude
-debian 12 libsdl1.2
-debian 12 libtar
-debian 10 libxmlrpc3-java
-debian 12 libxmltok
-debian 12 libyang2
-debian 11 libzapojit
-debian 12 lief
-debian 10 lilo
-debian 10 linux-5.10
-debian 12 linux-6.12
-debian 12 linux-ftpd
-debian 12 linux-ftpd-ssl
-debian 12 llvm-toolchain-13
-debian 12 llvm-toolchain-14
-debian 12 llvm-toolchain-15
-debian 12 llvm-toolchain-16
-debian 12 logol
-debian 12 lsh-utils
-debian 11 lurker
-debian 10 magpierss
-debian 10 mailman
-debian 11 maradns
-debian 10 mariadb-10.3
-debian 11 mariadb-10.5
-debian 12 mason
-debian 12 mathtex
-debian 12 mcollective
-debian 12 mgt
-debian 11 midori
-debian 12 mime-support
-debian 12 mimetex
-debian 12 mina
-debian 12 minetest
-debian 12 minizip
-debian 12 mitmproxy
-debian 10 mldonkey
-debian 12 mlterm
-debian 10 moin
-debian 11 monkeysphere
-debian 10 mozilla-noscript
-debian 12 murano
-debian 12 murano-dashboard
-debian 12 mydumper
-debian 11 myspell
-debian 10 ndiswrapper
-debian 12 netdata
-debian 12 netkit-rsh
-debian 11 netkit-telnet
-debian 12 netkit-tftp
-debian 10 netqmail
-debian 12 netris
-debian 12 network-manager-fortisslvpn
-debian 10 newsbeuter
-debian 12 nim
-debian 10 node-babel
-debian 11 node-matrix-js-sdk
-debian 11 node-mermaid
-debian 12 node-mongodb
-debian 11 node-node-forge
-debian 12 node-request
-debian 11 ntp
-debian 12 nuget
-debian 12 nusoap
-debian 11 nvidia-graphics-drivers-legacy-390xx
-debian 12 nvidia-graphics-drivers-tesla
-debian 11 nvidia-graphics-drivers-tesla-418
-debian 11 nvidia-graphics-drivers-tesla-450
-debian 11 nvidia-graphics-drivers-tesla-460
-debian 12 nvidia-graphics-drivers-tesla-470
-debian 12 ocrfeeder
-debian 10 ocrodjvu
-debian 12 ocsinventory-server
-debian 11 odoo
-debian 10 offlineimap
-debian 12 open-build-service
-debian 12 opendnssec
-debian 11 openjdk-11
-debian 12 openjdk-17
-debian 12 ormar
-debian 11 otrs2
-debian 12 packer
-debian 12 pads
-debian 12 pam-shield
-debian 12 parcimonie
-debian 12 pcre3
-debian 12 pdfkit
-debian 12 pdftk
-debian 12 pev
-debian 12 phabricator
-debian 11 php-doctrine-bundle
-debian 12 php-dompdf
-debian 12 php-dompdf-svg-lib
-debian 12 php-gettext
-debian 12 php-horde
-debian 12 php-horde-core
-debian 12 php-horde-crypt
-debian 12 php-horde-css-parser
-debian 12 php-horde-data
-debian 12 php-horde-form
-debian 12 php-horde-gollem
-debian 12 php-horde-groupware
-debian 12 php-horde-image
-debian 12 php-horde-imap-client
-debian 12 php-horde-imp
-debian 12 php-horde-ingo
-debian 12 php-horde-kronolith
-debian 12 php-horde-ldap
-debian 12 php-horde-mime-viewer
-debian 12 php-horde-text-filter
-debian 12 php-horde-trean
-debian 12 php-horde-turba
-debian 12 php-horde-util
-debian 12 php-horde-vfs
-debian 12 php-htmlpurifier
-debian 12 php-letodms-core
-debian 12 php-mdb2
-debian 11 php-radius
-debian 12 php-sabredav
-debian 12 php-symfony-polyfill
-debian 11 php-xajax
-debian 10 php7.3
-debian 11 php7.4
-debian 12 php8.2
-debian 10 planet-venus
-debian 10 polipo
-debian 10 postgresql-11
-debian 11 postgresql-13
-debian 12 postgresql-15
-debian 10 postgresql-multicorn
-debian 12 ppc64-diag
-debian 11 prayer
-debian 11 prboom-plus
-debian 12 prewikka
-debian 12 pupnp-1.8
-debian 11 puppet
-debian 10 pyblosxom
-debian 10 pyftpd
-debian 12 pypdf2
-debian 11 pypy
-debian 10 pyro
-debian 11 pysha3
-debian 12 python-aioxmpp
-debian 11 python-defaults
-debian 10 python-dns
-debian 12 python-future
-debian 11 python-html-sanitizer
-debian 11 python-ipaddress
-debian 12 python-jose
-debian 12 python-muranoclient
-debian 10 python-numpy
-debian 11 python-opcua
-debian 12 python-pylxd
-debian 10 python-requestbuilder
-debian 11 python2.7
-debian 12 python3-typed-ast
-debian 12 python3.11
-debian 10 python3.7
-debian 11 python3.9
-debian 10 qt4-x11
-debian 10 quagga
-debian 10 rainloop
-debian 12 recutils
-debian 12 redisearch
-debian 12 renderdoc
-debian 12 request-tracker4
-debian 12 ring
-debian 11 roaraudio
-debian 12 rox
-debian 12 rtv
-debian 12 ruby-actionpack-page-caching
-debian 12 ruby-carrierwave
-debian 12 ruby-devise
-debian 12 ruby-devise-two-factor
-debian 12 ruby-faye
-debian 12 ruby-fugit
-debian 10 ruby-gnome2
-debian 12 ruby-gon
-debian 12 ruby-grape
-debian 12 ruby-icalendar
-debian 12 ruby-image-processing
-debian 12 ruby-omniauth-saml
-debian 12 ruby-protocol-http1
-debian 12 ruby-rails-assets-markdown-it
-debian 12 ruby-saml
-debian 12 ruby-twitter-stream
-debian 12 ruby-view-component
-debian 12 ruby-xmlhash
-debian 10 ruby2.5
-debian 11 ruby2.7
-debian 12 ruby3.1
-debian 11 rust-anymap
-debian 12 rust-failure
-debian 11 rust-lock-api-0.1
-debian 12 rust-protobuf
-debian 12 rust-security-framework-sys
-debian 12 rust-yaml-rust
-debian 11 salt
-debian 12 samizdat
-debian 12 scrollz
-debian 11 sgml2x
-debian 12 simpleproxy
-debian 12 simplesamlphp
-debian 12 sks
-debian 11 sleekxmpp
-debian 12 slic3r
-debian 10 slurm-llnl
-debian 12 smb2www
-debian 12 sniffit
-debian 11 snort
-debian 12 software-properties
-debian 12 sosreport
-debian 10 sqlite
-debian 11 swfmill
-debian 12 syncevolution
-debian 12 synfig
-debian 11 tangerine
-debian 12 telegram-desktop
-debian 10 telepathy-gabble
-debian 12 tiemu
-debian 11 tika
-debian 12 tla
-debian 12 tpp
-debian 12 trafficserver
-debian 11 transifex-client
-debian 12 tt-rss
-debian 12 tuxonice-userui
-debian 12 tweepy
-debian 10 twig
-debian 12 unarr
-debian 12 unoconv
-debian 10 util-vserver
-debian 12 utox
-debian 12 uw-imap
-debian 10 viewvc
-debian 12 vinagre
-debian 12 vino
-debian 10 vnc4
-debian 11 vtk6
-debian 11 vtk7
-debian 12 vtun
-debian 11 webauth
-debian 10 webcit
-debian 11 wesnoth-1.14
-debian 12 whitedune
-debian 10 wicd
-debian 12 wkhtmltopdf
-debian 12 xbindkeys-config
-debian 11 xcal
-debian 10 xcftools
-debian 10 xchat
-debian 12 xemacs21
-debian 12 xemacs21-packages
-debian 11 xfstt
-debian 12 xserver-xorg-video-openchrome
-debian 12 xsp
-debian 12 youtube-dl
-debian 10 zodb
-ubuntu 16.04 389-admin
-ubuntu 18.04 acccheck
-ubuntu 14.04 ack-grep
-ubuntu 22.04 acpi-support
-ubuntu 16.04 ampache
-ubuntu 16.04 android
-ubuntu 24.04 android-platform-frameworks-native
-ubuntu 22.04 android-platform-system-core
-ubuntu 18.04 android-tools
-ubuntu 22.04 anjuta
-ubuntu 24.04 anki
-ubuntu 18.04 aolserver4
-ubuntu 14.04 attic
-ubuntu 16.04 autotrace
-ubuntu 16.04 aws-sdk-for-php
-ubuntu 22.04 axtls
-ubuntu 16.04 ayttm
-ubuntu 20.04 azure-cli
-ubuntu 16.04 babel
-ubuntu 16.04 bareos
-ubuntu 18.04 bcrypt
-ubuntu 22.04 berkeley-abc
-ubuntu 18.04 bfgminer
-ubuntu 22.04 bind9-libs
-ubuntu 24.04 bird
-ubuntu 22.04 bookkeeper
-ubuntu 26.04 boost1.83
-ubuntu 26.04 boost1.88
-ubuntu 24.04 botan
-ubuntu 18.04 botan1.10
-ubuntu 14.04 bozohttpd
-ubuntu 18.04 bro
-ubuntu 22.04 broker
-ubuntu 20.04 bundler
-ubuntu 26.04 burp
-ubuntu 24.04 bzr
-ubuntu 26.04 c-icap
-ubuntu 16.04 cableswig
-ubuntu 22.04 cakephp
-ubuntu 18.04 candid
-ubuntu 22.04 cargo
-ubuntu 24.04 ccextractor
-ubuntu 20.04 centreon-engine
-ubuntu 16.04 ceph-deploy
-ubuntu 22.04 cfrpki
-ubuntu 16.04 cgiemail
-ubuntu 14.04 cgmanager
-ubuntu 22.04 cgminer
-ubuntu 16.04 charybdis
-ubuntu 18.04 check-mk
-ubuntu 24.04 checkpw
-ubuntu 20.04 chef
-ubuntu 20.04 citadel
-ubuntu 22.04 civicrm
-ubuntu 24.04 ckeditor
-ubuntu 24.04 ckeditor3
-ubuntu 24.04 clickhouse
-ubuntu 16.04 cobbler
-ubuntu 22.04 cog
-ubuntu 16.04 collabtive
-ubuntu 22.04 collada2gltf
-ubuntu 16.04 confluence
-ubuntu 18.04 confuse
-ubuntu 16.04 consolekit
-ubuntu 22.04 consul
-ubuntu 16.04 cordova-ubuntu-3.4
-ubuntu 16.04 couchdb
-ubuntu 22.04 cowbell
-ubuntu 18.04 crossroads
-ubuntu 24.04 cryptojs
-ubuntu 14.04 ctdb
-ubuntu 26.04 cufflinks
-ubuntu 16.04 cyrus-imapd-2.4
-ubuntu 20.04 dacs
-ubuntu 24.04 davs2
-ubuntu 22.04 db4o
-ubuntu 22.04 debian-lan-config
-ubuntu 22.04 dhcpcd5
-ubuntu 24.04 directvnc
-ubuntu 22.04 doas
-ubuntu 24.04 docker-compose
-ubuntu 22.04 dogtag-pki
-ubuntu 16.04 dolibarr
-ubuntu 18.04 dompurify.js
-ubuntu 16.04 dotclear
-ubuntu 22.04 dotnet6
-ubuntu 22.04 dotnet7
-ubuntu 24.04 dotnet8
-ubuntu 25.10 dotnet9
-ubuntu 16.04 drupal7
-ubuntu 24.04 dvbcut
-ubuntu 20.04 dwarves-dfsg
-ubuntu 18.04 eclipse
-ubuntu 14.04 eglibc
-ubuntu 22.04 eja
-ubuntu 16.04 eject
-ubuntu 16.04 ekiga
-ubuntu 16.04 elasticsearch
-ubuntu 18.04 elixir
-ubuntu 22.04 elog
-ubuntu 16.04 emacs24
-ubuntu 18.04 emacs25
-ubuntu 26.04 encfs
-ubuntu 22.04 enigmail
-ubuntu 22.04 equinox-bundles
-ubuntu 22.04 evolution-rss
-ubuntu 16.04 exfat-utils
-ubuntu 16.04 extplorer
-ubuntu 14.04 falconpl
-ubuntu 16.04 fedmsg
-ubuntu 16.04 firebird2.5
-ubuntu 20.04 flashplugin-nonfree
-ubuntu 16.04 fleet
-ubuntu 16.04 floodlight
-ubuntu 18.04 flower
-ubuntu 22.04 forked-daapd
-ubuntu 20.04 freelan
-ubuntu 18.04 freerdp
-ubuntu 24.04 freerdp2
-ubuntu 22.04 fusiondirectory
-ubuntu 16.04 fusionforge
-ubuntu 20.04 gadmin-openvpn-client
-ubuntu 20.04 gadmin-openvpn-server
-ubuntu 16.04 galette
-ubuntu 16.04 gamera
-ubuntu 24.04 gbrowse
-ubuntu 24.04 gcc-10
-ubuntu 24.04 gcc-10-cross
-ubuntu 24.04 gcc-10-cross-mipsen
-ubuntu 24.04 gcc-10-cross-ports
-ubuntu 24.04 gcc-11-cross-mipsen
-ubuntu 24.04 gcc-3.3
-ubuntu 16.04 gcc-4.7
-ubuntu 16.04 gcc-4.7-armel-cross
-ubuntu 16.04 gcc-4.7-armhf-cross
-ubuntu 18.04 gcc-4.8
-ubuntu 16.04 gcc-4.8-arm64-cross
-ubuntu 16.04 gcc-4.8-armhf-cross
-ubuntu 16.04 gcc-4.8-powerpc-cross
-ubuntu 16.04 gcc-4.8-ppc64el-cross
-ubuntu 16.04 gcc-4.9
-ubuntu 16.04 gcc-4.9-cross
-ubuntu 18.04 gcc-5
-ubuntu 18.04 gcc-5-cross
-ubuntu 18.04 gcc-5-cross-ports
-ubuntu 18.04 gcc-6
-ubuntu 18.04 gcc-6-cross
-ubuntu 18.04 gcc-6-cross-ports
-ubuntu 20.04 gcc-7
-ubuntu 18.04 gcc-7-cross
-ubuntu 18.04 gcc-7-cross-ports
-ubuntu 20.04 gcc-8
-ubuntu 20.04 gcc-8-cross
-ubuntu 20.04 gcc-8-cross-ports
-ubuntu 24.04 gcc-9
-ubuntu 24.04 gcc-9-cross
-ubuntu 24.04 gcc-9-cross-mipsen
-ubuntu 24.04 gcc-9-cross-ports
-ubuntu 16.04 gcc-arm-linux-androideabi
-ubuntu 16.04 gcc-i686-linux-android
-ubuntu 22.04 gcc-m68hc1x
-ubuntu 22.04 gcc-msp430
-ubuntu 22.04 gcc-xtensa-lx106
-ubuntu 14.04 gccgo-4.9
-ubuntu 16.04 gccgo-6
-ubuntu 16.04 gccxml
-ubuntu 22.04 gfbgraph
-ubuntu 20.04 gif2apng
-ubuntu 18.04 gif2png
-ubuntu 22.04 gimp-dds
-ubuntu 16.04 gitlab
-ubuntu 20.04 gitlab-ci-multi-runner
-ubuntu 16.04 gksu
-ubuntu 24.04 glade
-ubuntu 18.04 glassfish
-ubuntu 24.04 glewlwyd
-ubuntu 16.04 glpi
-ubuntu 16.04 gnash
-ubuntu 18.04 gnome-desktop3
-ubuntu 16.04 gnome-exe-thumbnailer
-ubuntu 22.04 gnome-gmail
-ubuntu 16.04 gnome-orca
-ubuntu 22.04 gnome-photos
-ubuntu 18.04 gnugk
-ubuntu 16.04 gnupg
-ubuntu 16.04 gnuplot5
-ubuntu 14.04 gnutls26
-ubuntu 18.04 golang-1.10
-ubuntu 22.04 golang-1.13
-ubuntu 20.04 golang-1.14
-ubuntu 20.04 golang-1.16
-ubuntu 22.04 golang-1.17
-ubuntu 22.04 golang-1.18
-ubuntu 22.04 golang-1.20
-ubuntu 24.04 golang-1.21
-ubuntu 24.04 golang-1.22
-ubuntu 26.04 golang-1.23
-ubuntu 26.04 golang-1.24
-ubuntu 26.04 golang-1.25
-ubuntu 16.04 golang-1.6
-ubuntu 18.04 golang-1.8
-ubuntu 18.04 golang-1.9
-ubuntu 22.04 golang-code.gitea-git
-ubuntu 22.04 golang-code.gitea-sdk
-ubuntu 24.04 golang-github-apparentlymart-go-openvpn-mgmt
-ubuntu 22.04 golang-github-appc-docker2aci
-ubuntu 22.04 golang-github-blevesearch-bleve
-ubuntu 26.04 golang-github-btcsuite-btcd-btcec
-ubuntu 24.04 golang-github-crewjam-saml
-ubuntu 22.04 golang-github-dgrijalva-jwt-go
-ubuntu 18.04 golang-github-endophage-gotuf
-ubuntu 22.04 golang-github-go-macaron-csrf
-ubuntu 22.04 golang-github-go-macaron-i18n
-ubuntu 24.04 golang-github-golang-protobuf-1-3
-ubuntu 24.04 golang-github-hashicorp-go-getter
-ubuntu 24.04 golang-github-jesseduffield-go-getter
-ubuntu 24.04 golang-github-juju-utils
-ubuntu 22.04 golang-github-labstack-echo.v2
-ubuntu 22.04 golang-github-labstack-echo.v3
-ubuntu 26.04 golang-github-revel-revel
-ubuntu 20.04 golang-github-unknwon-cae
-ubuntu 20.04 golang-golang-x-net-dev
-ubuntu 24.04 golang-gopkg-pg.v5
-ubuntu 22.04 golang-goprotobuf
-ubuntu 16.04 golang-goyaml
-ubuntu 26.04 golang-inet-netstack
-ubuntu 22.04 golang-websocket
-ubuntu 20.04 golang-x-text
-ubuntu 24.04 goldendict
-ubuntu 24.04 gopass
-ubuntu 24.04 gost
-ubuntu 24.04 gpac
-ubuntu 16.04 grafana
-ubuntu 16.04 groovy2
-ubuntu 14.04 gst-plugins-bad0.10
-ubuntu 16.04 gst-plugins-base0.10
-ubuntu 16.04 gst-plugins-good0.10
-ubuntu 14.04 gst-plugins-ugly0.10
-ubuntu 16.04 gstreamer0.10
-ubuntu 18.04 guacamole-client
-ubuntu 24.04 guacamole-server
-ubuntu 16.04 guile-1.8
-ubuntu 16.04 guile-2.0
-ubuntu 24.04 guix
-ubuntu 24.04 h2o
-ubuntu 16.04 ha
-ubuntu 14.04 heirloom-mailx
-ubuntu 18.04 hhvm
-ubuntu 24.04 hoteldruid
-ubuntu 18.04 htmlunit
-ubuntu 22.04 i2p
-ubuntu 18.04 icinga
-ubuntu 26.04 igmpproxy
-ubuntu 22.04 ilmbase
-ubuntu 16.04 insighttoolkit
-ubuntu 22.04 insighttoolkit4
-ubuntu 24.04 intel-mediasdk
-ubuntu 16.04 interchange
-ubuntu 22.04 iotjs
-ubuntu 24.04 ipmctl
-ubuntu 20.04 ippusbxd
-ubuntu 18.04 ipsec-tools
-ubuntu 14.04 ircd-ratbox
-ubuntu 22.04 isakmpd
-ubuntu 26.04 isc-dhcp
-ubuntu 16.04 iscsitarget
-ubuntu 20.04 isso
-ubuntu 18.04 italc
-ubuntu 20.04 its
-ubuntu 16.04 jakarta-taglibs-standard
-ubuntu 16.04 jasper
-ubuntu 18.04 jasperreports
-ubuntu 16.04 jenkins-commons-jelly
-ubuntu 20.04 jenkins-htmlunit-core-js
-ubuntu 14.04 jenkins-winstone
-ubuntu 16.04 jetty
-ubuntu 16.04 jetty8
-ubuntu 22.04 jodd
-ubuntu 18.04 jplayer
-ubuntu 20.04 jquery
-ubuntu 18.04 jquery-jplayer
-ubuntu 22.04 jruby-openssl
-ubuntu 18.04 jssip
-ubuntu 16.04 juju-core
-ubuntu 16.04 juju-core-1
-ubuntu 18.04 kafka
-ubuntu 24.04 kanboard-cli
-ubuntu 18.04 kde-runtime
-ubuntu 14.04 kde-workspace
-ubuntu 18.04 kde4libs
-ubuntu 16.04 kdepim
-ubuntu 18.04 kdepim4
-ubuntu 14.04 kdepimlibs
-ubuntu 16.04 kedpm
-ubuntu 24.04 keepassx
-ubuntu 20.04 keras
-ubuntu 24.04 kf5-messagelib
-ubuntu 22.04 kino
-ubuntu 18.04 koji
-ubuntu 22.04 kopanocore
-ubuntu 18.04 ksh
-ubuntu 24.04 kubernetes
-ubuntu 22.04 kvmtool
-ubuntu 18.04 kvpnc
-ubuntu 14.04 langpack-locales
-ubuntu 18.04 lcgdm
-ubuntu 26.04 ldap-account-manager
-ubuntu 22.04 ldb
-ubuntu 20.04 ldm
-ubuntu 24.04 ledgersmb
-ubuntu 24.04 lektor
-ubuntu 18.04 lepton
-ubuntu 18.04 libapache2-mod-nss
-ubuntu 22.04 libapache2-mod-ruid2
-ubuntu 14.04 libav
-ubuntu 22.04 libaws
-ubuntu 18.04 libbson
-ubuntu 24.04 libbson-xs-perl
-ubuntu 18.04 libc++
-ubuntu 18.04 libcoap
-ubuntu 22.04 libcoap2
-ubuntu 20.04 libcroco
-ubuntu 26.04 libcrypt-dsa-perl
-ubuntu 16.04 libcsoap
-ubuntu 18.04 libcsp
-ubuntu 24.04 libdigidoc
-ubuntu 16.04 libdigidocpp
-ubuntu 24.04 libelfin
-ubuntu 22.04 libengine-gost-openssl1.1
-ubuntu 26.04 libevhtp
-ubuntu 18.04 libexosip2
-ubuntu 14.04 libfile-spec-perl
-ubuntu 16.04 libfpdi-php
-ubuntu 14.04 libgcrypt11
-ubuntu 24.04 libgrss
-ubuntu 14.04 libguac
-ubuntu 26.04 libhtp
-ubuntu 18.04 libical
-ubuntu 16.04 libidn2-0
-ubuntu 24.04 libkf5ksieve
-ubuntu 14.04 libkohana2-php
-ubuntu 18.04 liblas
-ubuntu 16.04 libmp3splt
-ubuntu 24.04 libnet-easytcp-perl
-ubuntu 16.04 libnet-ping-external-perl
-ubuntu 16.04 libnsbmp
-ubuntu 16.04 libpam-sshauth
-ubuntu 22.04 libpam-tacplus
-ubuntu 16.04 libpam4j
-ubuntu 18.04 libperlspeak-perl
-ubuntu 16.04 libpng
-ubuntu 24.04 libpod
-ubuntu 26.04 libquazip
-ubuntu 14.04 librdmacm
-ubuntu 22.04 libsdl1.2
-ubuntu 14.04 libsdp
-ubuntu 14.04 libspring-ldap-java
-ubuntu 14.04 libsys-syslog-perl
-ubuntu 24.04 libtar
-ubuntu 18.04 libupnp
-ubuntu 14.04 libupnp4
-ubuntu 18.04 libv8-3.14
-ubuntu 16.04 libxfont2
-ubuntu 18.04 libxmlrpc3-java
-ubuntu 24.04 libxmltok
-ubuntu 24.04 libyang2
-ubuntu 22.04 libzapojit
-ubuntu 16.04 libzrtpcpp
-ubuntu 22.04 lief
-ubuntu 22.04 lightspeed
-ubuntu 24.04 linphone
-ubuntu 22.04 linux-allwinner-5.19
-ubuntu 18.04 linux-aws-5.0
-ubuntu 20.04 linux-aws-5.11
-ubuntu 20.04 linux-aws-5.13
-ubuntu 20.04 linux-aws-5.15
-ubuntu 22.04 linux-aws-5.19
-ubuntu 18.04 linux-aws-5.3
-ubuntu 18.04 linux-aws-5.4
-ubuntu 20.04 linux-aws-5.8
-ubuntu 24.04 linux-aws-6.14
-ubuntu 24.04 linux-aws-6.17
-ubuntu 22.04 linux-aws-6.2
-ubuntu 22.04 linux-aws-6.5
-ubuntu 22.04 linux-aws-6.8
-ubuntu 24.04 linux-aws-7.0
-ubuntu 20.04 linux-aws-fips
-ubuntu 16.04 linux-aws-hwe
-ubuntu 18.04 linux-azure-4.15
-ubuntu 20.04 linux-azure-5.11
-ubuntu 20.04 linux-azure-5.13
-ubuntu 20.04 linux-azure-5.15
-ubuntu 22.04 linux-azure-5.19
-ubuntu 18.04 linux-azure-5.3
-ubuntu 18.04 linux-azure-5.4
-ubuntu 20.04 linux-azure-5.8
-ubuntu 24.04 linux-azure-6.11
-ubuntu 24.04 linux-azure-6.14
-ubuntu 24.04 linux-azure-6.17
-ubuntu 22.04 linux-azure-6.2
-ubuntu 22.04 linux-azure-6.5
-ubuntu 22.04 linux-azure-6.8
-ubuntu 24.04 linux-azure-7.0
-ubuntu 18.04 linux-azure-edge
-ubuntu 20.04 linux-azure-fde-5.15
-ubuntu 22.04 linux-azure-fde-5.19
-ubuntu 24.04 linux-azure-fde-6.14
-ubuntu 24.04 linux-azure-fde-6.17
-ubuntu 22.04 linux-azure-fde-6.2
-ubuntu 22.04 linux-azure-fde-6.8
-ubuntu 24.04 linux-azure-fde-7.0
-ubuntu 20.04 linux-azure-fips
-ubuntu 24.04 linux-azure-nvidia
-ubuntu 24.04 linux-azure-nvidia-6.14
-ubuntu 20.04 linux-bluefield
-ubuntu 18.04 linux-dell300x
-ubuntu 16.04 linux-euclid
-ubuntu 20.04 linux-fips
-ubuntu 18.04 linux-firmware-raspi2
-ubuntu 16.04 linux-flo
-ubuntu 18.04 linux-gcp-4.15
-ubuntu 20.04 linux-gcp-5.11
-ubuntu 20.04 linux-gcp-5.13
-ubuntu 20.04 linux-gcp-5.15
-ubuntu 22.04 linux-gcp-5.19
-ubuntu 18.04 linux-gcp-5.3
-ubuntu 18.04 linux-gcp-5.4
-ubuntu 20.04 linux-gcp-5.8
-ubuntu 24.04 linux-gcp-6.11
-ubuntu 24.04 linux-gcp-6.14
-ubuntu 24.04 linux-gcp-6.17
-ubuntu 22.04 linux-gcp-6.2
-ubuntu 22.04 linux-gcp-6.5
-ubuntu 22.04 linux-gcp-6.8
-ubuntu 24.04 linux-gcp-7.0
-ubuntu 18.04 linux-gcp-edge
-ubuntu 20.04 linux-gcp-fips
-ubuntu 26.04 linux-gcp-nvidia
-ubuntu 26.04 linux-gke
-ubuntu 18.04 linux-gke-4.15
-ubuntu 18.04 linux-gke-5.0
-ubuntu 20.04 linux-gke-5.15
-ubuntu 18.04 linux-gke-5.3
-ubuntu 18.04 linux-gke-5.4
-ubuntu 24.04 linux-gkeop
-ubuntu 20.04 linux-gkeop-5.15
-ubuntu 18.04 linux-gkeop-5.4
-ubuntu 16.04 linux-goldfish
-ubuntu 14.04 linux-grouper
-ubuntu 18.04 linux-hwe
-ubuntu 20.04 linux-hwe-5.11
-ubuntu 20.04 linux-hwe-5.13
-ubuntu 20.04 linux-hwe-5.15
-ubuntu 22.04 linux-hwe-5.19
-ubuntu 18.04 linux-hwe-5.4
-ubuntu 20.04 linux-hwe-5.8
-ubuntu 24.04 linux-hwe-6.11
-ubuntu 24.04 linux-hwe-6.14
-ubuntu 24.04 linux-hwe-6.17
-ubuntu 22.04 linux-hwe-6.2
-ubuntu 22.04 linux-hwe-6.5
-ubuntu 22.04 linux-hwe-6.8
-ubuntu 24.04 linux-hwe-7.0
-ubuntu 18.04 linux-hwe-edge
-ubuntu 26.04 linux-ibm
-ubuntu 20.04 linux-ibm-5.15
-ubuntu 18.04 linux-ibm-5.4
-ubuntu 22.04 linux-ibm-6.8
-ubuntu 24.04 linux-intel
-ubuntu 20.04 linux-intel-5.13
-ubuntu 22.04 linux-intel-iot-realtime
-ubuntu 22.04 linux-intel-iotg
-ubuntu 20.04 linux-intel-iotg-5.15
-ubuntu 20.04 linux-iot
-ubuntu 16.04 linux-joule
-ubuntu 22.04 linux-kvm
-ubuntu 24.04 linux-lowlatency
-ubuntu 20.04 linux-lowlatency-hwe-5.15
-ubuntu 22.04 linux-lowlatency-hwe-5.19
-ubuntu 24.04 linux-lowlatency-hwe-6.11
-ubuntu 22.04 linux-lowlatency-hwe-6.2
-ubuntu 22.04 linux-lowlatency-hwe-6.5
-ubuntu 22.04 linux-lowlatency-hwe-6.8
-ubuntu 14.04 linux-lts-utopic
-ubuntu 14.04 linux-lts-vivid
-ubuntu 14.04 linux-lts-wily
-ubuntu 14.04 linux-lts-xenial
-ubuntu 14.04 linux-maguro
-ubuntu 16.04 linux-mako
-ubuntu 14.04 linux-manta
-ubuntu 26.04 linux-nvidia
-ubuntu 22.04 linux-nvidia-5.19
-ubuntu 24.04 linux-nvidia-6.11
-ubuntu 24.04 linux-nvidia-6.14
-ubuntu 24.04 linux-nvidia-6.17
-ubuntu 22.04 linux-nvidia-6.2
-ubuntu 22.04 linux-nvidia-6.5
-ubuntu 22.04 linux-nvidia-6.8
-ubuntu 24.04 linux-nvidia-7.0
-ubuntu 26.04 linux-nvidia-bos
-ubuntu 24.04 linux-nvidia-lowlatency
-ubuntu 24.04 linux-nvidia-tegra
-ubuntu 20.04 linux-nvidia-tegra-5.15
-ubuntu 22.04 linux-nvidia-tegra-igx
-ubuntu 18.04 linux-oem
-ubuntu 20.04 linux-oem-5.10
-ubuntu 20.04 linux-oem-5.13
-ubuntu 20.04 linux-oem-5.14
-ubuntu 22.04 linux-oem-5.17
-ubuntu 20.04 linux-oem-5.6
-ubuntu 22.04 linux-oem-6.0
-ubuntu 22.04 linux-oem-6.1
-ubuntu 24.04 linux-oem-6.11
-ubuntu 24.04 linux-oem-6.14
-ubuntu 24.04 linux-oem-6.17
-ubuntu 22.04 linux-oem-6.5
-ubuntu 24.04 linux-oem-6.8
-ubuntu 26.04 linux-oem-7.0
-ubuntu 26.04 linux-oem-7.3
-ubuntu 18.04 linux-oem-osp1
-ubuntu 18.04 linux-oracle-5.0
-ubuntu 20.04 linux-oracle-5.11
-ubuntu 20.04 linux-oracle-5.13
-ubuntu 20.04 linux-oracle-5.15
-ubuntu 18.04 linux-oracle-5.3
-ubuntu 18.04 linux-oracle-5.4
-ubuntu 20.04 linux-oracle-5.8
-ubuntu 24.04 linux-oracle-6.14
-ubuntu 24.04 linux-oracle-6.17
-ubuntu 22.04 linux-oracle-6.5
-ubuntu 22.04 linux-oracle-6.8
-ubuntu 24.04 linux-oracle-7.0
-ubuntu 18.04 linux-raspi-5.4
-ubuntu 24.04 linux-raspi-realtime
-ubuntu 20.04 linux-raspi2
-ubuntu 18.04 linux-raspi2-5.3
-ubuntu 20.04 linux-riscv-5.11
-ubuntu 20.04 linux-riscv-5.15
-ubuntu 22.04 linux-riscv-5.19
-ubuntu 20.04 linux-riscv-5.8
-ubuntu 24.04 linux-riscv-6.14
-ubuntu 24.04 linux-riscv-6.17
-ubuntu 22.04 linux-riscv-6.5
-ubuntu 22.04 linux-riscv-6.8
-ubuntu 24.04 linux-riscv-7.0
-ubuntu 18.04 linux-snapdragon
-ubuntu 22.04 linux-starfive-5.19
-ubuntu 22.04 linux-starfive-6.2
-ubuntu 22.04 linux-starfive-6.5
-ubuntu 26.04 linux-vmware
-ubuntu 24.04 linux-xilinx
-ubuntu 22.04 linux-xilinx-zynqmp
-ubuntu 25.04 litestar
-ubuntu 26.04 llm
-ubuntu 20.04 llvm-toolchain-10
-ubuntu 22.04 llvm-toolchain-11
-ubuntu 22.04 llvm-toolchain-12
-ubuntu 22.04 llvm-toolchain-13
-ubuntu 24.04 llvm-toolchain-14
-ubuntu 24.04 llvm-toolchain-15
-ubuntu 24.04 llvm-toolchain-16
-ubuntu 16.04 llvm-toolchain-3.5
-ubuntu 16.04 llvm-toolchain-3.6
-ubuntu 18.04 llvm-toolchain-3.7
-ubuntu 16.04 llvm-toolchain-3.8
-ubuntu 18.04 llvm-toolchain-3.9
-ubuntu 18.04 llvm-toolchain-4.0
-ubuntu 18.04 llvm-toolchain-5.0
-ubuntu 20.04 llvm-toolchain-6.0
-ubuntu 20.04 llvm-toolchain-7
-ubuntu 20.04 llvm-toolchain-8
-ubuntu 20.04 llvm-toolchain-9
-ubuntu 22.04 loganalyzer
-ubuntu 20.04 lout
-ubuntu 16.04 lshell
-ubuntu 26.04 lsyncd
-ubuntu 20.04 lxd
-ubuntu 26.04 m2crypto
-ubuntu 20.04 maas
-ubuntu 26.04 macopix
-ubuntu 20.04 magpierss
-ubuntu 20.04 mailman
-ubuntu 24.04 maradns
-ubuntu 16.04 mariadb-10.0
-ubuntu 18.04 mariadb-10.1
-ubuntu 20.04 mariadb-10.3
-ubuntu 22.04 mariadb-10.6
-ubuntu 14.04 mariadb-5.5
-ubuntu 16.04 mat
-ubuntu 24.04 mathtex
-ubuntu 24.04 matrix-sydent
-ubuntu 24.04 matrix-synapse
-ubuntu 18.04 maven-indexer
-ubuntu 24.04 mcollective
-ubuntu 16.04 mediatomb
-ubuntu 16.04 mensis
-ubuntu 26.04 metview
-ubuntu 16.04 midgard2-core
-ubuntu 20.04 midori
-ubuntu 22.04 mime-support
-ubuntu 24.04 mina
-ubuntu 24.04 minetest
-ubuntu 16.04 ming
-ubuntu 22.04 minizip
-ubuntu 20.04 mldemos
-ubuntu 20.04 mlocate
-ubuntu 18.04 mock
-ubuntu 22.04 mod-gnutls
-ubuntu 18.04 moin
-ubuntu 20.04 mongo-tools
-ubuntu 20.04 mongodb
-ubuntu 18.04 mono-reference-assemblies
-ubuntu 18.04 moodle
-ubuntu 14.04 movabletype-opensource
-ubuntu 20.04 movim
-ubuntu 22.04 mozillavpn
-ubuntu 24.04 mozjs102
-ubuntu 24.04 mozjs115
-ubuntu 16.04 mozjs24
-ubuntu 18.04 mozjs38
-ubuntu 20.04 mozjs52
-ubuntu 20.04 mozjs68
-ubuntu 22.04 mozjs78
-ubuntu 22.04 mozjs91
-ubuntu 18.04 mp4v2
-ubuntu 16.04 mrxvt
-ubuntu 16.04 msgpack
-ubuntu 20.04 mudlet
-ubuntu 24.04 murano
-ubuntu 24.04 murano-dashboard
-ubuntu 20.04 musescore
-ubuntu 14.04 mysql-5.5
-ubuntu 14.04 mysql-5.6
-ubuntu 18.04 mysql-5.7
-ubuntu 24.04 mysql-8.0
-ubuntu 26.04 mysql-8.4
-ubuntu 18.04 mysql-connector-java
-ubuntu 18.04 mysql-connector-net
-ubuntu 18.04 mysql-workbench
-ubuntu 18.04 nagios3
-ubuntu 16.04 ndoutils
-ubuntu 22.04 nescc
-ubuntu 24.04 netdata
-ubuntu 22.04 netkit-rsh
-ubuntu 22.04 netkit-telnet
-ubuntu 20.04 netqmail
-ubuntu 18.04 netty-3.9
-ubuntu 24.04 network-manager-fortisslvpn
-ubuntu 16.04 newsbeuter
-ubuntu 24.04 newtonsoft-json
-ubuntu 16.04 nikola
-ubuntu 16.04 ninja
-ubuntu 26.04 nip2
-ubuntu 20.04 node-babel
-ubuntu 18.04 node-bowser
-ubuntu 18.04 node-cli
-ubuntu 24.04 node-fstream
-ubuntu 24.04 node-jose
-ubuntu 24.04 node-matrix-js-sdk
-ubuntu 24.04 node-mongodb
-ubuntu 22.04 node-node-forge
-ubuntu 24.04 node-request
-ubuntu 26.04 node-static
-ubuntu 20.04 node-xmlhttprequest-ssl
-ubuntu 20.04 nomad
-ubuntu 16.04 not-yet-commons-ssl
-ubuntu 26.04 notary
-ubuntu 18.04 notebook
-ubuntu 16.04 nova-lxd
-ubuntu 24.04 npgsql
-ubuntu 18.04 nrss
-ubuntu 16.04 ntop
-ubuntu 24.04 ntopng
-ubuntu 22.04 ntp
-ubuntu 26.04 nuitka
-ubuntu 22.04 nusoap
-ubuntu 16.04 nvidia-graphics-drivers-304
-ubuntu 14.04 nvidia-graphics-drivers-304-updates
-ubuntu 14.04 nvidia-graphics-drivers-331
-ubuntu 14.04 nvidia-graphics-drivers-331-updates
-ubuntu 22.04 nvidia-graphics-drivers-340
-ubuntu 18.04 nvidia-graphics-drivers-340-updates
-ubuntu 14.04 nvidia-graphics-drivers-346
-ubuntu 14.04 nvidia-graphics-drivers-346-updates
-ubuntu 18.04 nvidia-graphics-drivers-352
-ubuntu 18.04 nvidia-graphics-drivers-352-updates
-ubuntu 18.04 nvidia-graphics-drivers-361
-ubuntu 18.04 nvidia-graphics-drivers-367
-ubuntu 18.04 nvidia-graphics-drivers-375
-ubuntu 18.04 nvidia-graphics-drivers-384
-ubuntu 22.04 nvidia-graphics-drivers-390
-ubuntu 22.04 nvidia-graphics-drivers-418-server
-ubuntu 22.04 nvidia-graphics-drivers-430
-ubuntu 22.04 nvidia-graphics-drivers-435
-ubuntu 22.04 nvidia-graphics-drivers-440
-ubuntu 22.04 nvidia-graphics-drivers-440-server
-ubuntu 22.04 nvidia-graphics-drivers-450
-ubuntu 22.04 nvidia-graphics-drivers-450-server
-ubuntu 22.04 nvidia-graphics-drivers-455
-ubuntu 22.04 nvidia-graphics-drivers-460
-ubuntu 20.04 nvidia-graphics-drivers-460-server
-ubuntu 24.04 nvidia-graphics-drivers-470
-ubuntu 24.04 nvidia-graphics-drivers-470-server
-ubuntu 18.04 nvidia-graphics-drivers-495
-ubuntu 22.04 nvidia-graphics-drivers-510
-ubuntu 22.04 nvidia-graphics-drivers-510-server
-ubuntu 22.04 nvidia-graphics-drivers-515
-ubuntu 22.04 nvidia-graphics-drivers-515-server
-ubuntu 22.04 nvidia-graphics-drivers-520
-ubuntu 24.04 nvidia-graphics-drivers-525
-ubuntu 24.04 nvidia-graphics-drivers-525-server
-ubuntu 22.04 nvidia-graphics-drivers-530
-ubuntu 24.04 nvidia-graphics-drivers-535
-ubuntu 22.04 nvidia-graphics-drivers-545
-ubuntu 26.04 nvidia-graphics-drivers-550
-ubuntu 26.04 nvidia-graphics-drivers-550-server
-ubuntu 26.04 nvidia-graphics-drivers-560
-ubuntu 24.04 nvidia-graphics-drivers-565-server
-ubuntu 26.04 nvidia-graphics-drivers-575
-ubuntu 24.04 nvidia-graphics-drivers-575-server
-ubuntu 24.04 nvidia-graphics-drivers-590
-ubuntu 24.04 nvidia-graphics-drivers-590-server
-ubuntu 26.04 nvidia-graphics-drivers-595
-ubuntu 26.04 nvidia-graphics-drivers-595-server
-ubuntu 26.04 nvidia-graphics-drivers-610
-ubuntu 20.04 oca-core
-ubuntu 24.04 ocsinventory-server
-ubuntu 26.04 ogre-1.9
-ubuntu 18.04 olsrd
-ubuntu 24.04 omnidb
-ubuntu 26.04 open-build-service
-ubuntu 18.04 open-cobol
-ubuntu 16.04 openam
-ubuntu 24.04 opencollada
-ubuntu 20.04 openjdk-13
-ubuntu 20.04 openjdk-16
-ubuntu 22.04 openjdk-18
-ubuntu 22.04 openjdk-19
-ubuntu 24.10 openjdk-23
-ubuntu 26.04 openjdk-26
-ubuntu 14.04 openjdk-6
-ubuntu 14.04 openjdk-7
-ubuntu 16.04 openjdk-9
-ubuntu 16.04 openjpeg
-ubuntu 18.04 opennebula
-ubuntu 18.04 openrpt
-ubuntu 18.04 opensaml2
-ubuntu 24.04 opensearch
-ubuntu 18.04 opensips
-ubuntu 16.04 openslp-dfsg
-ubuntu 14.04 openssl098
-ubuntu 18.04 openssl1.0
-ubuntu 16.04 openstack
-ubuntu 22.04 openstack-trove
-ubuntu 26.04 opensysusers
-ubuntu 20.04 opentmpfiles
-ubuntu 20.04 ossim
-ubuntu 22.04 otrs2
-ubuntu 16.04 otter
-ubuntu 14.04 owncloud
-ubuntu 16.04 oxide-qt
-ubuntu 16.04 p3scan
-ubuntu 24.04 p7zip
-ubuntu 24.04 p7zip-rar
-ubuntu 22.04 packer
-ubuntu 26.04 pagure
-ubuntu 24.04 pam-pgsql
-ubuntu 22.04 pam-shield
-ubuntu 18.04 pandora
-ubuntu 20.04 paris-traceroute
-ubuntu 24.04 pcre3
-ubuntu 24.04 pdfkit
-ubuntu 16.04 percona-server-5.6
-ubuntu 16.04 percona-xtradb-cluster-5.6
-ubuntu 18.04 percona-xtradb-cluster-5.7
-ubuntu 20.04 perl6
-ubuntu 22.04 pev
-ubuntu 20.04 pgadmin3
-ubuntu 24.04 pgpainless
-ubuntu 24.04 phabricator
-ubuntu 22.04 phamm
-ubuntu 20.04 phantomjs
-ubuntu 18.04 phoronix-test-suite
-ubuntu 26.04 php-doctrine-common
-ubuntu 22.04 php-dompdf
-ubuntu 16.04 php-dropbox
-ubuntu 24.04 php-gettext
-ubuntu 18.04 php-horde
-ubuntu 18.04 php-horde-core
-ubuntu 16.04 php-horde-crypt
-ubuntu 18.04 php-horde-css-parser
-ubuntu 16.04 php-horde-data
-ubuntu 18.04 php-horde-form
-ubuntu 18.04 php-horde-gollem
-ubuntu 18.04 php-horde-groupware
-ubuntu 16.04 php-horde-image
-ubuntu 18.04 php-horde-imap-client
-ubuntu 18.04 php-horde-imp
-ubuntu 14.04 php-horde-ingo
-ubuntu 18.04 php-horde-kronolith
-ubuntu 18.04 php-horde-mime-viewer
-ubuntu 18.04 php-horde-text-filter
-ubuntu 18.04 php-horde-thrift
-ubuntu 18.04 php-horde-trean
-ubuntu 18.04 php-horde-turba
-ubuntu 14.04 php-horde-util
-ubuntu 18.04 php-horde-vfs
-ubuntu 25.10 php-imap
-ubuntu 16.04 php-jwt
-ubuntu 20.04 php-nesbot-carbon
-ubuntu 18.04 php-nette
-ubuntu 16.04 php-openid
-ubuntu 14.04 php-radius
-ubuntu 20.04 php-react-http
-ubuntu 22.04 php-xajax
-ubuntu 16.04 php-zend-db
-ubuntu 14.04 php5
-ubuntu 16.04 php7.0
-ubuntu 18.04 php7.2
-ubuntu 20.04 php7.4
-ubuntu 22.04 php8.1
-ubuntu 24.04 php8.3
-ubuntu 25.10 php8.4
-ubuntu 16.04 phpbb3
-ubuntu 16.04 phpgacl
-ubuntu 20.04 pillow-python2
-ubuntu 24.04 pinpoint
-ubuntu 26.04 pistache
-ubuntu 18.04 pjproject
-ubuntu 18.04 plexus-utils
-ubuntu 20.04 plinth
-ubuntu 18.04 plupload.js
-ubuntu 22.04 pluxml
-ubuntu 18.04 plv8
-ubuntu 14.04 polarssl
-ubuntu 18.04 polipo
-ubuntu 18.04 postbooks
-ubuntu 18.04 postgresql-10
-ubuntu 20.04 postgresql-12
-ubuntu 22.04 postgresql-14
-ubuntu 24.04 postgresql-16
-ubuntu 25.10 postgresql-17
-ubuntu 14.04 postgresql-9.1
-ubuntu 14.04 postgresql-9.3
-ubuntu 16.04 postgresql-9.5
-ubuntu 22.04 pptpd
-ubuntu 22.04 prayer
-ubuntu 22.04 prboom-plus
-ubuntu 24.04 prewikka
-ubuntu 18.04 prey
-ubuntu 22.04 pupnp-1.8
-ubuntu 22.04 puppet
-ubuntu 26.04 pure-ftpd
-ubuntu 24.04 pydrive2
-ubuntu 24.04 pypdf2
-ubuntu 18.04 pyro
-ubuntu 24.04 pyro4
-ubuntu 22.04 pysha3
-ubuntu 18.04 pyside
-ubuntu 24.04 pyside2
-ubuntu 24.04 python-aioxmpp
-ubuntu 20.04 python-azure-storage
-ubuntu 14.04 python-cjson
-ubuntu 16.04 python-colander
-ubuntu 18.04 python-crypto
-ubuntu 24.04 python-future
-ubuntu 24.04 python-html-sanitizer
-ubuntu 24.04 python-jose
-ubuntu 20.04 python-mode
-ubuntu 26.04 python-muranoclient
-ubuntu 20.04 python-numpy
-ubuntu 22.04 python-opcua
-ubuntu 26.04 python-py
-ubuntu 24.04 python-pylxd
-ubuntu 16.04 python-pypdf
-ubuntu 18.04 python-restkit
-ubuntu 14.04 python-scipy
-ubuntu 22.04 python-setuptools
-ubuntu 14.04 python-soappy
-ubuntu 18.04 python-social-auth
-ubuntu 18.04 python-thrift
-ubuntu 20.04 python-tornado4
-ubuntu 22.04 python2.7
-ubuntu 22.04 python3-typed-ast
-ubuntu 22.04 python3.10
-ubuntu 22.04 python3.11
-ubuntu 24.04 python3.12
-ubuntu 25.10 python3.13
-ubuntu 14.04 python3.4
-ubuntu 16.04 python3.5
-ubuntu 18.04 python3.6
-ubuntu 18.04 python3.7
-ubuntu 20.04 python3.8
-ubuntu 20.04 python3.9
-ubuntu 18.04 pywbem
-ubuntu 16.04 qpid-cpp
-ubuntu 16.04 qpid-python
-ubuntu 18.04 qt4-x11
-ubuntu 24.04 qtstyleplugins-src
-ubuntu 24.04 qtwebkit-opensource-src
-ubuntu 18.04 qtwebkit-source
-ubuntu 20.04 quagga
-ubuntu 14.04 rails-4.0
-ubuntu 22.04 rainloop
-ubuntu 16.04 raptor
-ubuntu 14.04 readline6
-ubuntu 16.04 red5
-ubuntu 18.04 redboot-imx
-ubuntu 26.04 redisearch
-ubuntu 20.04 redmine
-ubuntu 18.04 reel
-ubuntu 16.04 reminders-app
-ubuntu 22.04 renderdoc
-ubuntu 26.04 repmgr
-ubuntu 26.04 request-tracker4
-ubuntu 18.04 resiprocate
-ubuntu 18.04 restlet
-ubuntu 16.04 rhn-client-tools
-ubuntu 24.04 rhonabwy
-ubuntu 20.04 ring
-ubuntu 20.04 rkt
-ubuntu 16.04 root-system
-ubuntu 22.04 ros-actionlib
-ubuntu 22.04 ros-dynamic-reconfigure
-ubuntu 22.04 ros-ros-comm
-ubuntu 22.04 ros-rviz
-ubuntu 16.04 roundup
-ubuntu 18.04 rssh
-ubuntu 16.04 rt-authen-externalauth
-ubuntu 24.04 rtl8812au
-ubuntu 22.04 rtpproxy
-ubuntu 24.04 rtv
-ubuntu 14.04 ruby-actionmailer-3.2
-ubuntu 14.04 ruby-actionpack-3.2
-ubuntu 24.04 ruby-actionpack-page-caching
-ubuntu 14.04 ruby-activerecord-3.2
-ubuntu 18.04 ruby-activerecord-session-store
-ubuntu 14.04 ruby-archive-tar-minitar
-ubuntu 24.04 ruby-carrierwave
-ubuntu 24.04 ruby-devise
-ubuntu 24.04 ruby-devise-two-factor
-ubuntu 24.04 ruby-faye
-ubuntu 24.04 ruby-fugit
-ubuntu 24.04 ruby-gon
-ubuntu 24.04 ruby-grape
-ubuntu 24.04 ruby-handlebars-assets
-ubuntu 24.04 ruby-icalendar
-ubuntu 24.04 ruby-image-processing
-ubuntu 24.04 ruby-momentjs-rails
-ubuntu 16.04 ruby-mysql
-ubuntu 20.04 ruby-parser
-ubuntu 14.04 ruby-passenger
-ubuntu 18.04 ruby-rack-contrib
-ubuntu 18.04 ruby-rack-protection
-ubuntu 18.04 ruby-rails-admin
-ubuntu 24.04 ruby-rails-assets-underscore
-ubuntu 24.04 ruby-saml
-ubuntu 18.04 ruby-simple-form
-ubuntu 24.04 ruby-thrift
-ubuntu 24.04 ruby-twitter-stream
-ubuntu 24.04 ruby-xmlhash
-ubuntu 14.04 ruby1.9.1
-ubuntu 14.04 ruby2.0
-ubuntu 16.04 ruby2.3
-ubuntu 18.04 ruby2.5
-ubuntu 20.04 ruby2.7
-ubuntu 22.04 ruby3.0
-ubuntu 24.04 ruby3.2
-ubuntu 24.04 rust-async-tar
-ubuntu 22.04 rust-crossbeam-utils-0.7
-ubuntu 24.04 rust-failure
-ubuntu 24.04 rust-miow
-ubuntu 22.04 rust-ncurses
-ubuntu 20.04 rust-rand-core-0.2
-ubuntu 20.04 rust-rand-core-0.3
-ubuntu 24.04 rust-users
-ubuntu 24.04 rust-yaml-rust
-ubuntu 24.04 rustc
-ubuntu 22.04 rustc-1.62
-ubuntu 24.04 rustc-1.74
-ubuntu 24.04 rustc-1.76
-ubuntu 24.04 rustc-1.77
-ubuntu 24.04 rustc-1.78
-ubuntu 24.04 rustc-1.79
-ubuntu 24.04 rustc-1.80
-ubuntu 24.04 rustc-1.81
-ubuntu 24.04 rustc-1.82
-ubuntu 24.04 rustc-1.83
-ubuntu 24.04 rustc-1.84
-ubuntu 24.04 rustc-1.85
-ubuntu 25.10 rustc-1.88
-ubuntu 24.04 rustc-1.89
-ubuntu 26.04 rustc-1.91
-ubuntu 26.04 rustc-1.92
-ubuntu 26.04 rustc-1.93
-ubuntu 16.04 rxvt
-ubuntu 24.04 sa-exim
-ubuntu 22.04 salt
-ubuntu 16.04 sam2p
-ubuntu 26.04 sblim-sfcb
-ubuntu 18.04 scapy3k
-ubuntu 16.04 schroedinger
-ubuntu 24.04 scram
-ubuntu 22.04 sdb
-ubuntu 18.04 selinux
-ubuntu 16.04 shaarli
-ubuntu 18.04 shibboleth-sp2
-ubuntu 26.04 singularity-container
-ubuntu 24.04 sks
-ubuntu 26.04 slapi-nis
-ubuntu 22.04 sleekxmpp
-ubuntu 24.04 slic3r
-ubuntu 20.04 slurm-llnl
-ubuntu 18.04 smart
-ubuntu 22.04 snapcraft
-ubuntu 24.04 snort
-ubuntu 18.04 socks4-server
-ubuntu 26.04 softether-vpn
-ubuntu 22.04 sopel
-ubuntu 24.04 sosreport
-ubuntu 24.04 sox
-ubuntu 26.04 sphinxbase
-ubuntu 20.04 spotweb
-ubuntu 16.04 sql-ledger
-ubuntu 22.04 sqlite
-ubuntu 18.04 squid3
-ubuntu 16.04 squirrelmail
-ubuntu 26.04 stunnel4
-ubuntu 22.04 subiquity
-ubuntu 16.04 sun-javadb
-ubuntu 16.04 svn-workbench
-ubuntu 16.04 swauth
-ubuntu 24.04 swfmill
-ubuntu 18.04 swftools
-ubuntu 14.04 swift-plugin-s3
-ubuntu 24.04 sylpheed
-ubuntu 18.04 synergy
-ubuntu 20.04 syslinux-legacy
-ubuntu 14.04 systemd-shim
-ubuntu 24.04 talloc
-ubuntu 24.04 tarantool
-ubuntu 24.04 tboot
-ubuntu 22.04 telegraf
-ubuntu 22.04 telegram-desktop
-ubuntu 18.04 tendermint
-ubuntu 18.04 tftpy
-ubuntu 18.04 thrift-compiler
-ubuntu 14.04 tidy
-ubuntu 24.04 tiemu
-ubuntu 20.04 tinymce
-ubuntu 24.04 tla
-ubuntu 18.04 tlslite-ng
-ubuntu 14.04 tomboy
-ubuntu 16.04 tomcat6
-ubuntu 18.04 tomcat7
-ubuntu 18.04 tomcat8
-ubuntu 18.04 tophat
-ubuntu 16.04 torque
-ubuntu 24.04 tracker-miners
-ubuntu 24.04 trafficserver
-ubuntu 16.04 transfig
-ubuntu 22.04 transifex-client
-ubuntu 18.04 tripleo-heat-templates
-ubuntu 16.04 trn
-ubuntu 22.04 trojita
-ubuntu 24.04 tt-rss
-ubuntu 18.04 turbogears2
-ubuntu 22.04 tweepy
-ubuntu 18.04 twig
-ubuntu 18.04 twitter-bootstrap
-ubuntu 16.04 txaws
-ubuntu 14.04 typo3-src
-ubuntu 24.04 u-boot-nezha
-ubuntu 24.04 ublock-origin
-ubuntu 16.04 ubuntu-core-launcher
-ubuntu 16.04 ubuntu-download-manager
-ubuntu 22.04 ubuntu-image
-ubuntu 18.04 ufraw
-ubuntu 26.04 uglifyjs
-ubuntu 22.04 umatrix
-ubuntu 24.04 unarr
-ubuntu 14.04 unity-firefox-extension
-ubuntu 16.04 unity-scope-gdrive
-ubuntu 16.04 unity8
-ubuntu 26.04 unoconv
-ubuntu 26.04 uw-imap
-ubuntu 22.04 vagrant
-ubuntu 18.04 validator.js
-ubuntu 18.04 viewvc
-ubuntu 24.04 vino
-ubuntu 24.04 virtualbox-hwe
-ubuntu 18.04 vnc4
-ubuntu 24.04 vncterm
-ubuntu 24.04 vte
-ubuntu 16.04 vtk
-ubuntu 20.04 vtk6
-ubuntu 22.04 vtk7
-ubuntu 16.04 vxl
-ubuntu 16.04 w3af
-ubuntu 16.04 web2ldap
-ubuntu 16.04 web2py
-ubuntu 20.04 webcit
-ubuntu 16.04 webgui
-ubuntu 18.04 webkitgtk
-ubuntu 14.04 webkitkde
-ubuntu 14.04 websvn
-ubuntu 14.04 wesnoth-1.10
-ubuntu 18.04 wesnoth-1.12
-ubuntu 24.04 whitedune
-ubuntu 16.04 wine-gecko2.21
-ubuntu 24.04 wkhtmltopdf
-ubuntu 18.04 woof
-ubuntu 24.04 wordpress-shibboleth
-ubuntu 22.04 wpewebkit
-ubuntu 22.04 xbindkeys-config
-ubuntu 20.04 xcftools
-ubuntu 16.04 xchat-gnome
-ubuntu 14.04 xhprof
-ubuntu 16.04 xnbd
-ubuntu 16.04 xorg-server-hwe-16.04
-ubuntu 18.04 xorg-server-hwe-18.04
-ubuntu 14.04 xorg-server-lts-utopic
-ubuntu 14.04 xorg-server-lts-xenial
-ubuntu 16.04 xserver-xorg-video-nouveau-hwe-16.04
-ubuntu 18.04 xserver-xorg-video-nouveau-hwe-18.04
-ubuntu 18.04 yaml-cpp0.3
-ubuntu 26.04 yotta
-ubuntu 22.04 youtube-dl
-ubuntu 18.04 yubikey-val
-ubuntu 24.04 yubiserver
-ubuntu 16.04 yui
-ubuntu 18.04 yum
-ubuntu 22.04 z-push
-ubuntu 16.04 zend-framework
-ubuntu 18.04 zope2.13
-ubuntu 24.04 zulucrypt
+alpine * 3.22 3.23 3.24 3.25
+alpine ansible-base 3.15
+alpine binutils-avr 3.12
+alpine botan 3.21
+alpine ceph 3.16
+alpine ceph16 3.18
+alpine chromium-rust 3.24
+alpine consul 3.18
+alpine dhcp 3.20
+alpine dia 3.17
+alpine dotnet6-build 3.20
+alpine dotnet6-runtime 3.20
+alpine dotnet7-build 3.19
+alpine dotnet7-runtime 3.19
+alpine dotnet8-runtime 3.22 3.23 3.24
+alpine dotnet9-runtime 3.22 3.23 3.24
+alpine drupal7 3.20
+alpine element-web 3.22 3.23 3.24
+alpine erlang 3.21
+alpine erlang26 3.22
+alpine ffmpeg4 3.22
+alpine firejail 3.13
+alpine git-lfs2 3.19
+alpine gnupg1 3.15
+alpine gnurl 3.17
+alpine go-ipfs 3.16
+alpine gogs 3.20
+alpine h2o 3.19
+alpine hylafax 3.20
+alpine imagemagick6 3.16
+alpine ldb 3.21
+alpine libgit2-1.0 3.14
+alpine libgit2-1.1 3.16
+alpine libgrss 3.16
+alpine libsoup 3.22 3.23
+alpine libxfont 3.17
+alpine mozjs115 3.20
+alpine mozjs60 3.12
+alpine mozjs68 3.12
+alpine mozjs78 3.16
+alpine networkmanager-elogind 3.13
+alpine nomad 3.18
+alpine openfire 3.20 3.25
+alpine openjdk13 3.18
+alpine openjdk15 3.18
+alpine openjdk16 3.18
+alpine openjdk19 3.19
+alpine openjdk20 3.19
+alpine openjdk7 3.18
+alpine opensmtpd-extras 3.20
+alpine openssl1.1-compat 3.18
+alpine openssl3 3.16
+alpine p7zip 3.17
+alpine php7 3.15
+alpine php7-pecl-imagick 3.15
+alpine php8 3.16
+alpine php81 3.19
+alpine php82 3.22
+alpine phpldapadmin 3.22
+alpine poppler-qt5 3.22 3.23
+alpine postgresql 3.14
+alpine postgresql12 3.18
+alpine postgresql13 3.19
+alpine postgresql14 3.20
+alpine postgresql15 3.22
+alpine postgresql16 3.22 3.23 3.24
+alpine procps 3.17
+alpine python2 3.15
+alpine python3-tkinter 3.22 3.23
+alpine qt5-qtimageformats 3.22 3.23
+alpine qt5-qtwebengine 3.22 3.23
+alpine redict 3.22 3.23 3.24
+alpine riot-web 3.17
+alpine rssh 3.22
+alpine sdl 3.15
+alpine sphinx 3.22 3.23
+alpine tiledb 3.22 3.23 3.24
+alpine vault 3.18
+alpine vte 3.14
+alpine webkit2gtk 3.20
+alpine webkit2gtk-5.0 3.17
+alpine yubikey-manager-qt 3.22 3.23
+debian * 12 13
+debian ajaxterm 10
+debian android-framework-23 11
+debian android-platform-dalvik 11
+debian android-platform-frameworks-native 12
+debian android-platform-system-core 11
+debian anjuta 12
+debian anki 11
+debian apt-xapian-index 12
+debian asterisk 11
+debian async-http-client 12
+debian at-spi2-atk 11
+debian automake1.11 12
+debian babiloo 10
+debian berkeley-abc 12
+debian bird 12
+debian cakephp 11
+debian cargo 12
+debian ccextractor 11
+debian cecilia 12
+debian cfrpki 12
+debian chm2pdf 10
+debian citadel 10
+debian civicrm 11
+debian ckeditor 12
+debian ckeditor3 12
+debian clickhouse 12
+debian condor 10 13
+debian consul 11
+debian cplay 10
+debian cryptcat 11
+debian cryptojs 12
+debian dante 12
+debian db4o 12
+debian debian-lan-config 11
+debian dgen 12
+debian dhcpcd5 12
+debian dhis-server 12
+debian dhis-tools-dns 11
+debian directfb 12
+debian doas 11
+debian dogtag-pki 11
+debian dstat 12
+debian echoping 10
+debian eclipse-wtp 12
+debian empathy 11
+debian enigmail 11
+debian eterm 12
+debian evolution-rss 11
+debian exfat-utils 11
+debian ez-ipupdate 11
+debian fam 11
+debian fava 11
+debian flexbackup 11
+debian fltk1.1 12
+debian freedroidrpg 12
+debian freeplane 12
+debian freerdp2 12
+debian fusiondirectory 11
+debian galera-3 12
+debian ganglia 12
+debian gcc-10 11
+debian gcc-11 12
+debian gcc-3.3 12
+debian gcc-9 11
+debian geneweb 11
+debian gfbgraph 11
+debian ggobi 12
+debian gif2apng 11
+debian gimp-dds 10
+debian gitit 12
+debian gmanedit 12
+debian gnome-desktop3 11
+debian gnome-gmail 11
+debian gnome-subtitles 12
+debian gnome-system-log 12
+debian gnu-smalltalk 11
+debian golang-1.11 10
+debian golang-1.15 11
+debian golang-1.19 12
+debian golang-github-appc-docker2aci 11
+debian golang-github-blevesearch-bleve 11
+debian golang-github-dgrijalva-jwt-go 12
+debian golang-github-go-macaron-csrf 11
+debian golang-github-go-macaron-i18n 11
+debian golang-github-hashicorp-go-getter 12
+debian golang-github-hashicorp-go-slug 12
+debian golang-github-russellhaering-goxmldsig 12
+debian golang-websocket 10
+debian gpac 11
+debian gringotts 12
+debian gtkpod 12
+debian guacamole-server 11
+debian guix 11
+debian h2o 12
+debian havp 11
+debian hiki 12
+debian hoteldruid 12
+debian hotspot 12
+debian icinga 10
+debian in-toto 12
+debian insighttoolkit4 12
+debian intel-mediasdk 12
+debian ipmctl 12
+debian ippsample 12
+debian isakmpd 10
+debian isdnutils 10
+debian janus 12
+debian jquery 12
+debian jss 12
+debian kde4libs 10
+debian kf5-messagelib 12
+debian kfreebsd-10 10
+debian kismet 10
+debian kiwi 12
+debian kopanocore 10
+debian kore 12
+debian ksh 11
+debian latd 11
+debian lava 12
+debian lbreakout2 12
+debian ldb 11
+debian ldm 10
+debian ledgersmb 12
+debian libapache-mod-auth-kerb 10
+debian libapache-mod-auth-radius 11
+debian libapache-sessionx-perl 12
+debian libapache2-mod-auth-openid 11
+debian libapache2-mod-python 12
+debian libapreq2 11 13
+debian libaws 11
+debian libbson-xs-perl 12
+debian libdmx 12
+debian libelfin 12
+debian libengine-gost-openssl 12
+debian libengine-gost-openssl1.1 11
+debian libgrokj2k 12
+debian libgrss 12
+debian libitext1-java 12
+debian libkf5ksieve 12
+debian libnfsidmap 11
+debian libnss-ldap 11
+debian libpam-ldap 11
+debian libpam-ssh 11 13
+debian libphp-snoopy 12
+debian libphp-swiftmailer 12
+debian libpod 12
+debian libppd 12
+debian libprelude 12
+debian libsdl1.2 12
+debian libtar 12
+debian libxmlrpc3-java 10
+debian libxmltok 12
+debian libyang 11 13
+debian libyang2 12
+debian libzapojit 11
+debian lief 12
+debian lilo 10
+debian linux-5.10 10
+debian linux-6.12 12
+debian linux-ftpd 12
+debian linux-ftpd-ssl 12
+debian llvm-toolchain-13 12
+debian llvm-toolchain-14 12
+debian llvm-toolchain-15 12
+debian llvm-toolchain-16 12
+debian log4net 11 13
+debian logol 12
+debian lsh-utils 12
+debian lurker 11
+debian magpierss 10
+debian mailman 10
+debian maradns 11
+debian mariadb-10.3 10
+debian mariadb-10.5 11
+debian mason 12
+debian mathtex 12
+debian mcollective 12
+debian mgt 12
+debian midori 11
+debian mime-support 12
+debian mimetex 12
+debian mina 12
+debian minetest 12
+debian minizip 12
+debian mitmproxy 12
+debian mldonkey 10
+debian mlterm 12
+debian moin 10
+debian monkeysphere 11
+debian mozilla-noscript 10
+debian mtink 11 13
+debian murano 12
+debian murano-dashboard 12
+debian mydumper 12
+debian myspell 11
+debian ndiswrapper 10
+debian netatalk 11 13
+debian netdata 12
+debian netkit-rsh 12
+debian netkit-telnet 11
+debian netkit-tftp 12
+debian netqmail 10
+debian netris 12
+debian network-manager-fortisslvpn 12
+debian newsbeuter 10
+debian nim 12
+debian node-babel 10
+debian node-matrix-js-sdk 11
+debian node-mermaid 11
+debian node-mongodb 12
+debian node-node-forge 11
+debian node-request 12
+debian ntp 11
+debian nuget 12
+debian nusoap 12
+debian nvidia-graphics-drivers-legacy-390xx 11
+debian nvidia-graphics-drivers-tesla 12
+debian nvidia-graphics-drivers-tesla-418 11
+debian nvidia-graphics-drivers-tesla-450 11
+debian nvidia-graphics-drivers-tesla-460 11
+debian nvidia-graphics-drivers-tesla-470 12
+debian ocrfeeder 12
+debian ocrodjvu 10
+debian ocsinventory-server 12
+debian odoo 11
+debian offlineimap 10
+debian open-build-service 12
+debian opendnssec 12
+debian openjdk-11 11
+debian openjdk-17 12
+debian ormar 12
+debian otrs2 11
+debian packer 12
+debian pads 12
+debian pam-shield 12
+debian parcimonie 12
+debian pcre3 12
+debian pdfkit 12
+debian pdftk 12
+debian pev 12
+debian phabricator 12
+debian php-doctrine-bundle 11
+debian php-dompdf 12
+debian php-dompdf-svg-lib 12
+debian php-gettext 12
+debian php-horde 12
+debian php-horde-core 12
+debian php-horde-crypt 12
+debian php-horde-css-parser 12
+debian php-horde-data 12
+debian php-horde-form 12
+debian php-horde-gollem 12
+debian php-horde-groupware 12
+debian php-horde-image 12
+debian php-horde-imap-client 12
+debian php-horde-imp 12
+debian php-horde-ingo 12
+debian php-horde-kronolith 12
+debian php-horde-ldap 12
+debian php-horde-mime-viewer 12
+debian php-horde-text-filter 12
+debian php-horde-trean 12
+debian php-horde-turba 12
+debian php-horde-util 12
+debian php-horde-vfs 12
+debian php-htmlpurifier 12
+debian php-letodms-core 12
+debian php-mdb2 12
+debian php-radius 11
+debian php-sabredav 12
+debian php-symfony-polyfill 12
+debian php-xajax 11
+debian php7.3 10
+debian php7.4 11
+debian php8.2 12
+debian phppgadmin 10 13
+debian plait 11 13
+debian planet-venus 10
+debian polipo 10
+debian postgresql-11 10
+debian postgresql-13 11
+debian postgresql-15 12
+debian postgresql-multicorn 10
+debian pound 11 13
+debian ppc64-diag 12
+debian prayer 11
+debian prboom-plus 11
+debian prewikka 12
+debian pupnp-1.8 12
+debian puppet 11
+debian pyblosxom 10
+debian pyftpd 10
+debian pypdf2 12
+debian pypy 11
+debian pyro 10
+debian pysha3 11
+debian python-aioxmpp 12
+debian python-defaults 11
+debian python-dns 10
+debian python-future 12
+debian python-html-sanitizer 11
+debian python-ipaddress 11
+debian python-jose 12
+debian python-muranoclient 12
+debian python-numpy 10
+debian python-opcua 11
+debian python-pylxd 12
+debian python-requestbuilder 10
+debian python2.7 11
+debian python3-typed-ast 12
+debian python3.11 12
+debian python3.7 10
+debian python3.9 11
+debian qt4-x11 10
+debian quagga 10
+debian rainloop 10
+debian recutils 12
+debian redisearch 12
+debian renderdoc 12
+debian request-tracker4 12
+debian ring 12
+debian roaraudio 11
+debian rox 12
+debian rtv 12
+debian ruby-actionpack-page-caching 12
+debian ruby-carrierwave 12
+debian ruby-devise 12
+debian ruby-devise-two-factor 12
+debian ruby-faye 12
+debian ruby-fugit 12
+debian ruby-gnome2 10
+debian ruby-gon 12
+debian ruby-grape 12
+debian ruby-icalendar 12
+debian ruby-image-processing 12
+debian ruby-omniauth-saml 12
+debian ruby-protocol-http1 12
+debian ruby-rails-assets-markdown-it 12
+debian ruby-saml 12
+debian ruby-twitter-stream 12
+debian ruby-view-component 12
+debian ruby-xmlhash 12
+debian ruby2.5 10
+debian ruby2.7 11
+debian ruby3.1 12
+debian rust-anymap 11
+debian rust-failure 12
+debian rust-lock-api-0.1 11
+debian rust-protobuf 12
+debian rust-security-framework-sys 12
+debian rust-yaml-rust 12
+debian s3ql 10 13
+debian salt 11
+debian samizdat 12
+debian scrollz 12
+debian sgml2x 11
+debian simpleproxy 12
+debian simplesamlphp 12
+debian sks 12
+debian sleekxmpp 11
+debian slic3r 12
+debian slurm-llnl 10
+debian smb2www 12
+debian smb4k 11 13
+debian sniffit 12
+debian snort 11
+debian software-properties 12
+debian sosreport 12
+debian spip 11 13
+debian sqlite 10
+debian squirrel3 11 13
+debian suricata 11 13
+debian swfmill 11
+debian syncevolution 12
+debian synfig 12
+debian tangerine 11
+debian telegram-desktop 12
+debian telepathy-gabble 10
+debian tiemu 12
+debian tika 11
+debian tla 12
+debian tmate-ssh-server 11 13
+debian tntnet 11 13
+debian tpp 12
+debian trafficserver 12
+debian transifex-client 11
+debian tt-rss 12
+debian tuxonice-userui 12
+debian tweepy 12
+debian twig 10
+debian uglifyjs 11 13
+debian unarr 12
+debian unoconv 12
+debian upx-ucl 11 13
+debian util-vserver 10
+debian utox 12
+debian uw-imap 12
+debian v86d 11 13
+debian viewvc 10
+debian vinagre 12
+debian vino 12
+debian vnc4 10
+debian vtk6 11
+debian vtk7 11
+debian vtun 12
+debian webauth 11
+debian webcit 10
+debian wesnoth-1.14 11
+debian whitedune 12
+debian wicd 10
+debian wims 11 13
+debian wkhtmltopdf 12
+debian xbindkeys-config 12
+debian xcal 11
+debian xcftools 10
+debian xchat 10
+debian xemacs21 12
+debian xemacs21-packages 12
+debian xfstt 11
+debian xserver-xorg-video-openchrome 12
+debian xsp 12
+debian youtube-dl 12
+debian zodb 10
+ubuntu * 22.04 24.04 26.04 26.10
+ubuntu 389-admin 16.04
+ubuntu abcm2ps 22.04 24.04=8.14.14-1build2 26.04=8.14.17-3 26.10=8.14.18-1
+ubuntu abseil 22.04 24.04 26.04=20260107.0-4 26.10=20260526.0-2ubuntu2
+ubuntu acccheck 18.04
+ubuntu ack-grep 14.04
+ubuntu acl 22.04 24.04 26.04 26.10=2.4.0-1
+ubuntu acpi-support 22.04=0.144
+ubuntu adequate 22.04=0.15.6 24.04=0.15.9 26.04=0.17.6 26.10=0.17.6
+ubuntu adns 22.04=1.6.0-2 24.04=1.6.0-2.1ubuntu3 26.04=1.6.1-1build1 26.10=1.6.2-3
+ubuntu aegisub 20.04 24.04 26.04 26.10
+ubuntu age 22.04=1.0.0-1 24.04 26.04=1.2.1-1build1 26.10=1.3.1-3
+ubuntu agg 22.04=1:2.6.1-r134+dfsg1-2 24.04=1:2.6.1-r134+dfsg1-2.1build1 26.04=1:2.7.0.r145+dfsg-2.1 26.10=1:2.7.0.r145+dfsg-2.1
+ubuntu aide 22.04 24.04 26.04=0.19.2-3 26.10=0.19.3-1
+ubuntu aiosmtplib 22.04 26.04 26.10
+ubuntu alpine 22.04=2.25+dfsg1-1build1 24.04=2.26+dfsg-1build3 26.04=2.26+dfsg-5 26.10=2.26+dfsg-6build1
+ubuntu amanda 22.04 24.04=1:3.5.1-11.1build6 26.04=1:3.5.4-2.1build1 26.10=1:3.5.4-2.1ubuntu1
+ubuntu amarok 18.04 26.04 26.10
+ubuntu amavisd-new 22.04 24.04 26.04=1:2.13.0-7ubuntu2 26.10=1:2.13.0-7ubuntu2
+ubuntu ampache 16.04
+ubuntu android 16.04
+ubuntu android-framework-23 22.04 24.04 26.04=6.0.1+r72-6ubuntu2 26.10=6.0.1+r72-6ubuntu2
+ubuntu android-platform-art 22.04 24.04 26.04=14.0.0+r15-6 26.10=14.0.0+r15-6
+ubuntu android-platform-external-libunwind 22.04=10.0.0+r36-4 24.04=10.0.0+r36-4 26.04=10.0.0+r36-4.1 26.10=10.0.0+r36-4.1
+ubuntu android-platform-frameworks-base 22.04 24.04 26.04=1:14~beta1-5 26.10=1:14~beta1-5
+ubuntu android-platform-frameworks-native 22.04 24.04
+ubuntu android-platform-system-core 22.04
+ubuntu android-platform-tools 22.04 24.04 26.04=34.0.5-12build1 26.10=34.0.5-12build1
+ubuntu android-tools 18.04
+ubuntu anjuta 22.04
+ubuntu anki 22.04 24.04
+ubuntu anope 22.04 24.04 26.04=2.0.17-1.1 26.10=2.0.17-1.1
+ubuntu aodh 22.04 24.04 26.04 26.10=1:23.0.0-0ubuntu1
+ubuntu aolserver4 18.04
+ubuntu aom 22.04 24.04 26.04 26.10=3.14.1-1
+ubuntu apitrace 20.04 24.04 26.04 26.10
+ubuntu apng2gif 22.04=1.8-4 24.04=1.8-5build2 26.04=1.8-5build3 26.10=1.8-5build3
+ubuntu apprise 24.04 26.04 26.10=1.11.0-1
+ubuntu apr 22.04 24.04 26.04=1.7.6-3 26.10=1.7.6-3
+ubuntu apr-util 22.04 24.04 26.04 26.10=1.6.4-2ubuntu1
+ubuntu apt-cacher 22.04=1.7.25 24.04=1.7.30 26.04=1.7.32 26.10=1.7.34
+ubuntu aptdaemon 22.04=1.1.1+bzr982-0ubuntu39 24.04=1.1.1+bzr982-0ubuntu44 26.04=2.0.2build1 26.10=2.0.2build1
+ubuntu arc 22.04=5.21q-10 24.04=5.21q-12 26.04=5.21q-16 26.10=5.21q-16
+ubuntu archmage 22.04=1:0.4.2.1-2 24.04=1:0.4.2.1-2 26.04=1:0.4.2.1-5 26.10=1:0.4.2.1-5
+ubuntu archvsync 22.04=20180513+nmu1 24.04=20180513+nmu1 26.04=20180513+nmu1build1 26.10=20180513+nmu1build1
+ubuntu ardour 22.04=1:6.9.0+ds0-1build1 24.04=1:8.4.0+ds1-2ubuntu8 26.04=1:9.0.0+ds-1ubuntu1 26.10=1:9.8.0+ds-1
+ubuntu arianna 26.04 26.10=26.08.1-0ubuntu1
+ubuntu armnn 22.04 24.04 25.10 26.10
+ubuntu arpwatch 22.04=2.1a15-8 24.04=2.1a15-8.1build2 26.04=2.1a15-9build1 26.10=2.1a15-11
+ubuntu as31 22.04=2.3.1-9 24.04=2.3.1-10 26.04=2.3.1-12build1 26.10=2.3.1-12build1
+ubuntu asciidoctor 22.04=2.0.16-2 24.04=2.0.20-1 26.04=2.0.26-2ubuntu2 26.10=2.0.26-2ubuntu2
+ubuntu asio 22.04=1:1.18.1-1 24.04=1:1.28.1-0.2 26.04=1:1.30.2-1build1 26.10=1:1.36.0-1
+ubuntu async-upnp-client 26.04 26.10=0.48.0-1
+ubuntu asyncpg 22.04=0.25.0-1build1 24.04=0.29.0-1build1 26.04=0.30.0-1.1build2 26.10=0.30.0-2
+ubuntu at 22.04=3.2.5-1ubuntu1 24.04=3.2.5-2.1ubuntu3 26.04=3.2.5-2.2ubuntu2 26.10=3.2.5-2.2ubuntu2
+ubuntu atftp 22.04=0.7.git20210915-4 24.04=0.8.0-3ubuntu3 26.04=0.8.0-8build1 26.10=0.8.1-2
+ubuntu atop 22.04 24.04 26.04=2.12.1-1 26.10=2.13.0-1
+ubuntu attic 14.04
+ubuntu attr 22.04 24.04 26.04 26.10=1:2.6.0-1
+ubuntu audacity 22.04=2.4.2~dfsg0-5 24.04=3.4.2+dfsg-1build4 26.04=3.7.7+dfsg-1 26.10=3.7.8+dfsg-1
+ubuntu audit 22.04=1:3.0.7-1build1 24.04=1:3.1.2-2.1build1 26.04=1:4.1.2-1build1 26.10=1:4.1.2-1ubuntu1
+ubuntu autofs 22.04=5.1.8-1ubuntu1 24.04=5.1.9-1ubuntu4 26.04=5.1.9-1.2ubuntu4 26.10=5.1.9-1.2ubuntu5
+ubuntu autotrace 16.04
+ubuntu awl 22.04=0.62-1 24.04=0.64-1 26.04=0.64-1.1build1 26.10=0.65-1
+ubuntu aws-sdk-for-php 16.04
+ubuntu awscli 22.04=1.22.34-1 26.04 26.10
+ubuntu awstats 22.04 24.04 26.04 26.10=8.0-5
+ubuntu axel 22.04=2.17.11-1 24.04=2.17.13-1build2 26.04=2.17.14-3 26.10=2.17.14-4build1
+ubuntu axtls 22.04
+ubuntu ayttm 16.04
+ubuntu azure-cli 20.04
+ubuntu babel 16.04
+ubuntu backintime 22.04=1.2.1-3 24.04=1.4.3-1 26.04=1.6.1-1 26.10=1.6.1-1
+ubuntu bacula 22.04=9.6.7-5~22.04.1 24.04=13.0.4-1build3 26.04=15.0.3-5 26.10=15.0.3-5ubuntu1
+ubuntu balsa 22.04=2.6.3-1 24.04=2.6.4-2build5 26.04=2.6.5-3build1 26.10=2.6.5-4
+ubuntu barbican 22.04 24.04=2:18.0.0-0ubuntu1 26.04=2:22.0.0-0ubuntu1 26.10=2:23.0.0-0ubuntu1
+ubuntu bareos 16.04
+ubuntu base-files 22.04=12ubuntu4 24.04=13ubuntu10 26.04=14ubuntu6 26.10=14.2ubuntu2
+ubuntu bash 22.04 24.04=5.2.21-2ubuntu4 26.04=5.3-2ubuntu1 26.10=5.3-3ubuntu1
+ubuntu bchunk 22.04=1.2.2-2 24.04=1.2.2+git20220715+ds-2 26.04=1.2.2+git20220715+ds-4 26.10=1.2.2+git20220715+ds-4
+ubuntu bcron 22.04=0.11-9 24.04=0.11-21 26.04=0.11-23 26.10=0.11-25ubuntu1
+ubuntu bcrypt 18.04
+ubuntu beep 22.04=1.4.9-1build1 24.04=1.4.9-1.1ubuntu2 26.04=1.4.9-1.1ubuntu3 26.10=1.4.9-1.1ubuntu3
+ubuntu beets 22.04 24.04 26.04 26.10=2.13.1-1
+ubuntu berkeley-abc 22.04
+ubuntu bfgminer 18.04
+ubuntu bind9-libs 22.04
+ubuntu bip 22.04=0.9.3-1 24.04=0.9.3-1build2 26.04=0.9.3-1.2 26.10=0.9.3-1.2build1
+ubuntu bird 22.04 24.04
+ubuntu bitlbee 22.04=3.6-1.3 24.04=3.6-1.3build5 26.04=3.6-2 26.10=3.6-4
+ubuntu bleachbit 22.04=4.4.2-1 24.04=4.6.0-3 26.04=5.0.2-1 26.10=6.0.2-1
+ubuntu blktrace 22.04=1.2.0-5 24.04=1.2.0-5ubuntu2 26.04=1.2.0-5ubuntu5 26.10=1.2.0-5ubuntu5
+ubuntu blueman 22.04=2.2.4-1 24.04=2.3.5-3build1 26.04=2.4.4-1build1 26.10=2.4.4-1ubuntu1
+ubuntu bluez-firmware 22.04 24.04=1.2-11ubuntu1 26.04=1.2-11ubuntu2 26.10=1.2-11ubuntu2
+ubuntu boinc 22.04=7.18.1+dfsg-4 24.04=7.24.1+dfsg-4build1 26.04=8.2.9+dfsg-1build1 26.10=8.2.15+dfsg-10
+ubuntu bolt 22.04=0.9.2-1 24.04=0.9.7-1 26.04=0.9.10-1 26.10=0.9.11-1
+ubuntu bookkeeper 22.04
+ubuntu boost1.83 24.04 26.04
+ubuntu boost1.88 26.04
+ubuntu booth 22.04 24.04 26.04=1.2-3ubuntu2 26.10
+ubuntu botan 22.04 24.04 25.10
+ubuntu botan1.10 18.04
+ubuntu bozohttpd 14.04
+ubuntu bro 18.04
+ubuntu broker 22.04
+ubuntu bsd-mailx 22.04=8.1.2-0.20180807cvs-2build2 24.04=8.1.2-0.20220412cvs-1build1 26.04=8.1.2-0.20220412cvs-1.1build1 26.10=8.1.2-0.20220412cvs-1.1build1
+ubuntu bsdmainutils 22.04=12.1.7+nmu3ubuntu2 24.04=12.1.8 26.04=12.1.8build1 26.10=12.1.8build1
+ubuntu bsh 22.04=2.0b4-20 24.04=2.0b4-20 26.04=2.0b4-20build1 26.10=2.0b4-21
+ubuntu bubblewrap 22.04 24.04 26.04 26.10=0.12.0-1
+ubuntu buildstream 22.04 24.04 26.10
+ubuntu bundler 20.04
+ubuntu burp 22.04 24.04=3.1.4-3.1build3 26.04=3.1.4-5
+ubuntu byobu 22.04=5.133-1 24.04=6.11-0ubuntu1 26.04=6.11-0ubuntu3 26.10=7.20-0ubuntu1
+ubuntu bzip3 24.04 26.04=1.5.3-1 26.10=1.5.3-2
+ubuntu bzr 22.04=2.7.0+bzr6622+brz 24.04=2.7.0+bzr6622+brz
+ubuntu bzrtp 22.04=4.4.13-2 24.04=5.2.0-2ubuntu4 26.04=5.3.105-1ubuntu3 26.10=5.3.105-1ubuntu3
+ubuntu c-ares 22.04 24.04 26.04 26.10=1.34.8-1
+ubuntu c-icap 22.04 24.04 26.04
+ubuntu ca-certificates 22.04 24.04=20240203 26.04=20260223 26.10=20260816
+ubuntu cabextract 22.04=1.9-3 24.04=1.11-2 26.04=1.11-2build1 26.10=1.11-2build1
+ubuntu cableswig 16.04
+ubuntu cakephp 22.04
+ubuntu calamares 22.04 24.04=3.3.5-0ubuntu4 26.04=3.3.14-0ubuntu25 26.10=3.3.14-0ubuntu30
+ubuntu candid 18.04
+ubuntu cantata 22.04=2.4.2.ds1-3 24.04=2.5.0.ds1-2build3 26.04=3.4.0.ds1-1 26.10=3.4.0.ds1-1
+ubuntu cargo 22.04
+ubuntu caribou 22.04=0.4.21-7.2 24.04=0.4.21-9build1 26.04=0.4.21-11 26.10=0.4.21-11
+ubuntu catfish 22.04=4.16.3-1 24.04=4.16.4-2 26.04=4.20.0-2 26.10=4.20.0-2
+ubuntu ccextractor 22.04 24.04
+ubuntu ceilometer 22.04=2:18.0.0-0ubuntu1 24.04=2:22.0.0-0ubuntu1 26.04=2:26.0.0-0ubuntu1 26.10=2:27.0.0-0ubuntu1
+ubuntu centreon-engine 20.04
+ubuntu ceph-deploy 16.04
+ubuntu cfengine3 20.04 24.04 26.04 26.10
+ubuntu cfrpki 22.04
+ubuntu cgal 22.04=5.4-1 24.04=5.6-1build3 26.04=6.1.1-2 26.10=6.2-2
+ubuntu cgiemail 16.04
+ubuntu cgit 22.04=1.2.3+git2.25.1-1 24.04=1.2.3+git20221219.50.91f2590+git2.39.1-1 26.04=1.2.3+git20250818.80.3346409+git2.51.0-1build1 26.10=1.3.1+git2.54.0-1
+ubuntu cgmanager 14.04
+ubuntu cgminer 22.04
+ubuntu charybdis 16.04
+ubuntu chasquid 22.04 24.04=1.13-1 26.04=1.16.0-1 26.10=1.18.0-1
+ubuntu check-mk 18.04
+ubuntu checkpw 22.04=1.02-1.1build1 24.04=1.02-3
+ubuntu checkstyle 22.04=8.36.1-1 24.04=8.36.1-1 26.04=8.36.1-1build1 26.10=8.36.1-1build1
+ubuntu chef 20.04
+ubuntu chkrootkit 22.04=0.55-4 24.04=0.58b-1 26.04=0.58b-6build1 26.10=0.59-1
+ubuntu chocolate-doom 22.04=3.0.1+really3.0.0+git1017-1 24.04=3.0.1+really3.0.0+git1548-1build2 26.04=3.1.1-1 26.10=3.1.1-1
+ubuntu chrony 22.04=4.2-2ubuntu2 24.04=4.5-1ubuntu4 26.04=4.8-2ubuntu1 26.10=4.8-4ubuntu2
+ubuntu cinnamon 22.04=5.2.7-4 24.04=6.0.4-4 26.04=6.4.13-2 26.10=6.6.9-2ubuntu1
+ubuntu citadel 20.04
+ubuntu civicrm 22.04
+ubuntu cjose 22.04 24.04 26.04 26.10=0.6.2.8-1
+ubuntu ckeditor 22.04 24.04 25.10
+ubuntu ckeditor3 22.04 24.04
+ubuntu click 22.04=0.5.0-5 24.04=0.5.2-2ubuntu4 26.04=0.5.2-8build1 26.10=0.5.2-13
+ubuntu clickhouse 20.04 24.04
+ubuntu cluster-glue 22.04=1.0.12-20ubuntu3 24.04=1.0.12-22.1ubuntu3 26.04=1.0.12-25ubuntu2 26.10=1.0.12-26ubuntu1
+ubuntu clutter-1.0 22.04=1.26.4+dfsg-4build1 24.04=1.26.4+git2779b932+dfsg-7build3 26.04=1.26.4+git2779b932+dfsg-8 26.10=1.26.4+git2779b932+dfsg-8
+ubuntu cmake 22.04 24.04 26.04=4.2.3-2ubuntu2 26.10=4.3.4-1ubuntu1
+ubuntu cmark-gfm 22.04 24.04 26.04=0.29.0.gfm.13-7 26.10=0.29.0.gfm.13-7.1
+ubuntu cobbler 16.04
+ubuntu cog 22.04
+ubuntu collabtive 16.04
+ubuntu collada2gltf 22.04
+ubuntu collectd 22.04=5.12.0-10ubuntu0.1 24.04=5.12.0-17.1build2 26.04=5.12.0-27ubuntu1 26.10=5.12.0-27ubuntu3
+ubuntu commons-beanutils 22.04 24.04 26.04=1.10.1-1.1 26.10=1.10.1-1.1
+ubuntu commons-email 22.04=1.5-3 24.04=1.5-3 26.04=1.5-3build1 26.10=1.5-3build1
+ubuntu commons-io 22.04 24.04 26.04=2.19.0-1 26.10=2.22.0-1
+ubuntu commons-text 22.04 24.04=1.11.0-1 26.04=1.13.1-2 26.10=1.15.0-1
+ubuntu condor 20.04 24.04 26.04 26.10
+ubuntu confluence 16.04
+ubuntu confuse 18.04
+ubuntu consolekit 16.04
+ubuntu consul 22.04
+ubuntu cookiecutter 22.04 24.04 26.04=2.6.0-2 26.10=2.6.0-2
+ubuntu cordova-ubuntu-3.4 16.04
+ubuntu coreboot 24.04 26.04=25.09+dfsg-1ubuntu1 26.10=25.09+dfsg-1ubuntu1
+ubuntu coreutils 22.04 24.04 26.04 26.10=9.10-1ubuntu2
+ubuntu couchdb 16.04
+ubuntu courier 22.04 26.04 26.10
+ubuntu courier-authlib 22.04=0.71.1-2build1 24.04=0.71.4-1build3 26.04=0.72.6-4 26.10=0.73.1-2ubuntu1
+ubuntu cowbell 22.04=0.2.7.1-7build2
+ubuntu cpdb-libs 22.04 24.04=2.0~b5-1.2build1 26.04=2.0~b7-0ubuntu5 26.10=2.0~b7-0ubuntu5
+ubuntu crawl 22.04=2:0.28.0-1 24.04=2:0.28.0-1.1 26.04=2:0.34.1-1 26.10=2:0.34.1-2
+ubuntu crispy-doom 22.04=5.11.1-1 24.04=6.0-2build2 26.04=7.1-1build1 26.10=7.1-1build1
+ubuntu criu 22.04 26.04 26.10
+ubuntu crmsh 22.04=4.3.1-1ubuntu2 24.04=4.6.0-1ubuntu2 26.04=5.0.0-2ubuntu3 26.10=5.0.0-3.1ubuntu1
+ubuntu cron 22.04=3.0pl1-137ubuntu3 24.04=3.0pl1-184ubuntu2 26.04=3.0pl1-200ubuntu1 26.10=3.0pl1-209ubuntu1
+ubuntu crossroads 18.04
+ubuntu cryptojs 22.04 24.04
+ubuntu csound 22.04=1:6.17.0~dfsg-3ubuntu1 24.04=1:6.18.1+dfsg-1ubuntu4 26.04=1:6.18.1+dfsg-6build2 26.10=1:6.18.1+dfsg-6build2
+ubuntu ctdb 14.04
+ubuntu cufflinks 22.04 24.04 26.04
+ubuntu cups-browsed 24.04 26.04=2.1.1-0ubuntu3 26.10=2.1.1-0ubuntu3
+ubuntu cups-filters 22.04 24.04 26.04=2.0.1-0ubuntu4 26.10=2.0.1-0ubuntu5
+ubuntu cura 22.04 26.04 26.10
+ubuntu cvs 22.04=2:1.12.13+real-28 24.04=2:1.12.13+real-30build1 26.04=2:1.12.13+real-31 26.10=2:1.12.13+real-31
+ubuntu cvsweb 22.04=3:3.0.6-8.1 24.04=3:3.0.6-8.1 26.04=3:3.0.6-9build1 26.10=3:3.0.6-10
+ubuntu cvxopt 22.04=1.2.7+dfsg-2build2 24.04=1.3.0+dfsg-1build6 26.04=1.3.2+dfsg-2build1 26.10=1.3.2+dfsg-2build1
+ubuntu cxxtools 22.04=2.2.1-4 24.04=3.0.0-3build3 26.04=3.0.0-3build4 26.10=3.0.0-3ubuntu2
+ubuntu cyborg 26.04 26.10=17.0.0~rc1-1ubuntu1
+ubuntu cyrus-imapd-2.4 16.04
+ubuntu cython 22.04=0.29.28-1ubuntu3 24.04=3.0.8-1ubuntu3 26.04=3.1.6+dfsg-1ubuntu2 26.10=3.1.6+dfsg-1ubuntu2
+ubuntu dacs 20.04
+ubuntu dante 22.04 24.04 26.04 26.10=1.4.4+dfsg2-1build1
+ubuntu dataquay 22.04=0.9.1-1build1 24.04=0.9.1-2build3 26.04=0.9.5-1 26.10
+ubuntu dav1d 22.04 24.04=1.4.1-1build1 26.04=1.5.3-1 26.10=1.5.4-1
+ubuntu davfs2 22.04=1.6.1-1 24.04=1.7.0-1 26.04=1.7.2-1 26.10=1.7.3-1
+ubuntu davical 22.04=1.1.10-1 24.04=1.1.12-2 26.04=1.1.12-2.3 26.10=1.1.13-2
+ubuntu davs2 22.04 24.04
+ubuntu db4o 22.04
+ubuntu db5.3 22.04=5.3.28+dfsg1-0.8ubuntu3 24.04=5.3.28+dfsg2-7 26.04=5.3.28+dfsg2-10ubuntu1 26.10=5.3.28+dfsg2-11
+ubuntu dbus-broker 22.04 24.04 26.04 26.10=37-5ubuntu5
+ubuntu debian-goodies 22.04 24.04 26.04=0.88.2ubuntu2 26.10=0.88.2ubuntu2
+ubuntu debian-lan-config 22.04=0.28
+ubuntu deepdiff 22.04 24.04 26.04 26.10=9.0.0-1
+ubuntu designate 22.04 24.04 26.04 26.10=1:23.0.0-0ubuntu1
+ubuntu dhcpcd 14.04 24.04 26.04 26.10=1:10.5.2-6
+ubuntu dhcpcd5 22.04=7.1.0-2build1
+ubuntu diaspora-installer 20.04 26.04 26.10
+ubuntu didiwiki 22.04=0.5-13 24.04=0.5-13build1 26.04=3.0.4-1build1 26.10=3.0.5-2
+ubuntu dietlibc 22.04 24.04 26.04=0.34~cvs20160606-19build1 26.10=0.34~cvs20160606-19build1
+ubuntu diffoscope 22.04 24.04 26.04=314 26.10=330
+ubuntu diffutils 22.04 24.04 26.04 26.10=1:3.12-1ubuntu2
+ubuntu dino-im 22.04 24.04=0.4.3-3 26.04=0.5.1-1build2 26.10=0.5.1-1build2
+ubuntu directvnc 22.04 24.04
+ubuntu django-anymail 22.04=8.5-1 24.04=10.2-1 26.04=13.1-1 26.10=15.0-1.1
+ubuntu djoser 22.04 24.04 26.04=2.3.3-1 26.10=2.3.3-1
+ubuntu dmidecode 22.04 24.04=3.5-3build1 26.04=3.6-2build1 26.10=3.7-1ubuntu1
+ubuntu dmitry 22.04 24.04 26.04=1.3a-8 26.10=1.3a-8
+ubuntu doas 22.04
+ubuntu docker-compose 22.04 24.04
+ubuntu doctrine 22.04=2.11.1+dfsg-1ubuntu4 24.04=2.19.0+dfsg-1 26.04=3.6.2+dfsg-2 26.10=3.6.8+dfsg-1
+ubuntu dogtag-pki 22.04
+ubuntu dolibarr 16.04
+ubuntu dom4j 22.04=2.1.3-1 24.04=2.1.4-1 26.04=2.1.4-1build1 26.10=2.1.4-1build1
+ubuntu dompurify.js 18.04
+ubuntu doris 22.04=5.0.3~beta+dfsg-16 24.04=5.0.3~beta+dfsg-17 26.04=5.0.3~beta+dfsg-19build1 26.10=5.0.3~beta+dfsg-19build1
+ubuntu dosbox 22.04=0.74-3-4 24.04=0.74-3-5build2 26.04=0.74-3-5build3 26.10=0.74-3-5build3
+ubuntu dosfstools 22.04=4.2-1build3 24.04=4.2-1.1build1 26.04=4.2-1.2build1 26.10=4.2-1.2build1
+ubuntu dotclear 16.04
+ubuntu dotnet6 22.04
+ubuntu dotnet7 22.04
+ubuntu dotnet8 22.04 24.04 25.10
+ubuntu dotnet9 25.10
+ubuntu dovecot 22.04 24.04 26.04 26.10=1:2.4.4+dfsg1-2ubuntu5
+ubuntu dracut 22.04 24.04 26.04 26.10=112-7
+ubuntu drupal7 16.04
+ubuntu duc 22.04 24.04 26.04 26.10=1.4.6-1
+ubuntu duck 22.04=0.13.3 24.04=0.14.2 26.04=0.14.4build1 26.10=0.14.4build1
+ubuntu duplicity 22.04=0.8.21-1build1 24.04=2.1.4-3ubuntu2 26.04=3.0.6.3-2build1 26.10=3.1.0-2
+ubuntu dvbcut 22.04 24.04 25.10
+ubuntu dwarfutils 22.04 24.04 26.04=1:0.11.1-1build1 26.10=1:0.11.1-1build1
+ubuntu dwarves-dfsg 20.04
+ubuntu e17 22.04 24.04=0.26.0-2build2 26.04=0.27.1-1build1 26.10=0.27.1-2
+ubuntu e2fsprogs 22.04 24.04=1.47.0-2.4~exp1ubuntu4 26.04=1.47.2-3ubuntu4 26.10=1.47.4-1
+ubuntu e2guardian 22.04=5.3.5-3 24.04=5.3.5-6ubuntu3 26.04=5.5.9-2 26.10=5.5.9-2ubuntu1
+ubuntu easy-rsa 22.04 24.04 26.04=3.2.5-1 26.10=3.2.6-1
+ubuntu ecdsautils 22.04 24.04=0.4.1-3 26.04=0.4.2-3 26.10=0.4.2-3
+ubuntu eclipse 18.04
+ubuntu ecryptfs-utils 22.04=111-5ubuntu1 24.04=111-6ubuntu3 26.04=111-8build2 26.10=111-8build2
+ubuntu editorconfig-core 22.04 24.04 26.04 26.10=0.12.10+~0.17.1-3ubuntu0.1
+ubuntu eglibc 14.04
+ubuntu eja 22.04
+ubuntu eject 16.04
+ubuntu ekiga 16.04
+ubuntu elasticsearch 16.04
+ubuntu elfutils 22.04 24.04 26.04=0.194-4 26.10=0.196-1
+ubuntu elinks 22.04=0.13.2-1build3 24.04=0.16.1.1-4.1ubuntu3 26.04=0.19.1-1 26.10=0.19.1-2.1build1
+ubuntu elixir 18.04
+ubuntu elog 22.04
+ubuntu emacs24 16.04
+ubuntu emacs25 18.04
+ubuntu encfs 22.04=1.9.5-1build5 24.04=1.9.5-2ubuntu3 26.04=1.9.5-3build1
+ubuntu enchant 20.04 26.10
+ubuntu engrampa 22.04 24.04=1.26.2-4 26.04=1.28.2-1 26.10=1.28.2-1
+ubuntu enigmail 22.04
+ubuntu epubcheck 22.04=4.2.6-1 24.04=4.2.6-2 26.04=4.2.6-2build1 26.10=4.2.6-2build1
+ubuntu equinox-bundles 22.04
+ubuntu errands 24.04 26.04=46.2.10-1 26.10=46.2.10-1
+ubuntu espeak-ng 22.04 24.04=1.51+dfsg-12build1 26.04=1.52.0+dfsg-5build1 26.10=1.52.0+dfsg-5build1
+ubuntu eterm 22.04=0.9.6-6.1 24.04=0.9.6-7.1ubuntu1 26.04=0.9.6-7.3 26.10=0.9.6-7.3
+ubuntu evolution-rss 22.04
+ubuntu exempi 22.04 24.04=2.6.5-1build1 26.04=2.6.6-2build1 26.10=2.6.6-3
+ubuntu exfat-utils 16.04
+ubuntu exfatprogs 22.04 24.04=1.2.2-1build1 26.04=1.3.2-1 26.10=1.4.3-1
+ubuntu exo 22.04 24.04=4.18.0-1build4 26.04=4.20.0-1build1 26.10=4.20.0-1build1
+ubuntu extplorer 16.04
+ubuntu exuberant-ctags 22.04 24.04=1:5.9~svn20110310-19build1 26.04=1:5.9~svn20110310-20 26.10=1:5.9~svn20110310-20
+ubuntu eyed3 22.04=0.8.10-4 24.04=0.9.7-1 26.04=0.9.7-2build1 26.10=0.9.9-1
+ubuntu faac 22.04=1.30-1 24.04=1.30-1 26.04=1.31.1+dfsg-1build1 26.10=2.0-1
+ubuntu fabric 22.04=2.6.0-1 24.04=2.6.0-1 26.04=3.2.2-1 26.10=3.2.3-2
+ubuntu facter 22.04=3.14.12-1.1build2 24.04=4.3.0-2 26.04=4.10.0-1build1 26.10
+ubuntu falconpl 14.04
+ubuntu fast-cpp-csv-parser 22.04=0.0+git20160525~9bf299c-2 24.04=0.0+git20160525~9bf299c-2 26.04=0.0+git20160525~9bf299c-2build1 26.10=0.0+git20160525~9bf299c-3
+ubuntu fastd 22.04 24.04 26.04=23-2build1 26.10=23-2build2
+ubuntu fastnetmon 20.04 24.04 26.04 26.10
+ubuntu fava 22.04 26.04 26.10
+ubuntu fdupes 22.04 24.04=1:2.3.0-1build1 26.04=1:2.4.0-1 26.10=1:2.4.0-1
+ubuntu fedmsg 16.04
+ubuntu feh 22.04=3.6.3-1 24.04=3.10.1-1build3 26.04=3.11.2-2 26.10=3.12.2-1
+ubuntu fence-agents 22.04=4.7.1-1ubuntu8 24.04=4.12.1-2~exp1ubuntu4 26.04=4.17.0-1ubuntu1 26.10=4.17.0-1ubuntu2
+ubuntu festival 22.04=1:2.5.0-8 24.04=1:2.5.0-10 26.04=1:2.5.0-13 26.10=1:2.5.0-13
+ubuntu fex 22.04=20160919-2 24.04=20160919-2 26.04=20160919-2 26.10=20200429-1
+ubuntu fig2dev 22.04 24.04 26.04=1:3.2.9a-5 26.10=1:3.2.9a-5
+ubuntu file 22.04 24.04=1:5.45-3build1 26.04=1:5.46-5build2 26.10=1:5.47-4
+ubuntu file-roller 22.04 24.04 26.04 26.10=44.7-1
+ubuntu firebird2.5 16.04
+ubuntu firefox 22.04 24.04=1:1snap1-0ubuntu5 26.04=1:1snap1-0ubuntu8 26.10=1:1snap1-0ubuntu11
+ubuntu firejail 22.04 24.04=0.9.72-2ubuntu3 26.04=0.9.72-2ubuntu5 26.10=0.9.80-1
+ubuntu firewalld 22.04 24.04 26.04 26.10=2.5.2-1
+ubuntu fis-gtm 22.04 24.04=7.0-005-1build2 26.04=7.0-005-2.1 26.10=7.2-000-2ubuntu1
+ubuntu flameshot 22.04 24.04 26.04 26.10=14.0.0-4
+ubuntu flashplugin-nonfree 20.04
+ubuntu flask 22.04 24.04 26.04=3.1.3-1ubuntu1 26.10=3.1.3-4ubuntu1
+ubuntu flask-caching 22.04=1.10.1-1 24.04=2.1.0-1 26.04=2.3.1-1 26.10=2.4.1-1
+ubuntu flask-security 22.04 24.04 26.04=5.7.1-1 26.10=5.7.1-1
+ubuntu fleet 16.04
+ubuntu flightcrew 22.04=0.9.3+dfsg-1build7 24.04=0.9.3+dfsg-2.1build3 26.04=0.9.3+dfsg-4 26.10=0.9.3+dfsg-4
+ubuntu flightgear 22.04 24.04 26.04=1:2024.1.4+dfsg-2 26.10=1:2024.1.5+dfsg-1
+ubuntu flite 22.04=2.2-3 24.04=2.2-6build3 26.04=2.2-7build1 26.10=2.2-7build1
+ubuntu floodlight 16.04
+ubuntu flower 18.04
+ubuntu fmtlib 22.04=8.1.1+ds1-2 24.04=9.1.0+ds1-2 26.04=10.1.1+ds1-4build1 26.10=10.1.1+ds1-4build1
+ubuntu fontconfig 22.04=2.13.1-4.2ubuntu5 24.04=2.15.0-1.1ubuntu2 26.04=2.17.1-3ubuntu1 26.10=2.17.1-5ubuntu1
+ubuntu fonttools 22.04 24.04 26.04 26.10=4.62.1-7
+ubuntu foomatic-filters 22.04=4.0.17-13 24.04=4.0.17-16 26.04=4.0.17-17 26.10=4.0.17-17
+ubuntu foomuuri 24.04 26.04=0.31-1 26.10=0.33-1
+ubuntu forked-daapd 22.04=26.4+dfsg1-2
+ubuntu fpdf2 24.04 26.04 26.10=2.8.8-1
+ubuntu freecad 22.04 26.10=1.1.3+dfsg-3build1
+ubuntu freecol 22.04=0.11.6+dfsg2-3 24.04=1.1.0-1 26.04=1.2.0-1build1 26.10=1.2.0-1build1
+ubuntu freedink-dfarc 22.04=3.14-4 24.04=3.14-5build3 26.04=3.14-9 26.10=3.14-9
+ubuntu freeipmi 22.04 24.04 26.04 26.10=1.6.18-1ubuntu1
+ubuntu freelan 20.04
+ubuntu freeplane 22.04=1.7.10-1 24.04=1.7.10-1 26.04=1.7.10-2build1 26.10=1.7.10-2build1
+ubuntu freerdp 18.04
+ubuntu freerdp2 22.04 24.04 25.04
+ubuntu freetds 22.04=1.3.6-1 24.04=1.3.17+ds-2build3 26.04=1.5.5+ds-1 26.10=1.5.5+ds-1
+ubuntu freetype 22.04 24.04 26.04 26.10=2.14.3+dfsg-2ubuntu1
+ubuntu freexl 22.04=1.0.6-1 24.04=2.0.0-1build2 26.04=2.0.0-1build3 26.10=2.0.0-1build3
+ubuntu fribidi 22.04 24.04=1.0.13-3build1 26.04=1.0.16-5 26.10=1.0.16-5
+ubuntu fscrypt 22.04=0.3.3-1 24.04=0.3.3-1 26.04=0.3.5-1syncable1build1 26.10=0.3.5-1syncable1build1
+ubuntu fuse 22.04=2.9.9-5ubuntu3 24.04=2.9.9-8.1build1 26.04=2.9.9-9build1 26.10=2.9.9-9build1
+ubuntu fuse3 22.04=3.10.5-1build1 24.04=3.14.0-5build1 26.04=3.18.2-1 26.10=3.18.3-1
+ubuntu fuseiso 22.04=20070708-3.2build1 24.04=20070708-3.2build3 26.04=20070708-8build1 26.10=20260614-1
+ubuntu fusiondirectory 22.04
+ubuntu fusionforge 16.04
+ubuntu fwknop 22.04=2.6.10-13build1 24.04=2.6.10-20.2build3 26.04=2.6.11-2build3 26.10=2.6.11-4
+ubuntu fwupd 22.04 24.04=1.9.16-1 26.04=2.1.1-1ubuntu3 26.10=2.1.6-3ubuntu2
+ubuntu g810-led 22.04 24.04=0.4.3-2build1 26.04=0.4.3-3build1 26.10=0.4.3-3build1
+ubuntu gadmin-openvpn-client 20.04
+ubuntu gadmin-openvpn-server 20.04
+ubuntu gajim 22.04 24.04=1.8.4-3 26.04=2.4.3-1 26.10=2.6.0-2
+ubuntu galera-4 22.04 24.04=26.4.16-2build4 26.04=26.4.25-2 26.10=26.4.27-1
+ubuntu galette 16.04
+ubuntu gamera 16.04
+ubuntu gammapy 20.04 26.04 26.10
+ubuntu ganeti 22.04=3.0.2-1ubuntu1 26.04=3.1.0~rc2-4build1 26.10=3.1.0~rc2-5ubuntu3
+ubuntu ganglia 22.04=3.7.2-6 24.04=3.7.2-7 26.10
+ubuntu gawk 22.04 24.04 26.04 26.10=1:5.3.2-1ubuntu2
+ubuntu gbrowse 22.04=2.56+dfsg-10build1 24.04=2.56+dfsg-12build3
+ubuntu gcab 22.04=1.4-3build2 24.04=1.6-1build2 26.04=1.6-2 26.10=1.6-4
+ubuntu gcc-10 22.04 24.04
+ubuntu gcc-10-cross 22.04 24.04
+ubuntu gcc-10-cross-mipsen 22.04 24.04
+ubuntu gcc-10-cross-ports 22.04 24.04
+ubuntu gcc-11-cross-mipsen 24.04
+ubuntu gcc-3.3 22.04 24.04
+ubuntu gcc-4.7 16.04
+ubuntu gcc-4.7-armel-cross 16.04
+ubuntu gcc-4.7-armhf-cross 16.04
+ubuntu gcc-4.8 18.04
+ubuntu gcc-4.8-arm64-cross 16.04
+ubuntu gcc-4.8-armhf-cross 16.04
+ubuntu gcc-4.8-powerpc-cross 16.04
+ubuntu gcc-4.8-ppc64el-cross 16.04
+ubuntu gcc-4.9 16.04
+ubuntu gcc-4.9-cross 16.04
+ubuntu gcc-5 18.04
+ubuntu gcc-5-cross 18.04
+ubuntu gcc-5-cross-ports 18.04
+ubuntu gcc-6 18.04
+ubuntu gcc-6-cross 18.04
+ubuntu gcc-6-cross-ports 18.04
+ubuntu gcc-7 20.04
+ubuntu gcc-7-cross 18.04
+ubuntu gcc-7-cross-ports 18.04
+ubuntu gcc-8 20.04
+ubuntu gcc-8-cross 20.04
+ubuntu gcc-8-cross-ports 20.04
+ubuntu gcc-9 22.04 24.04
+ubuntu gcc-9-cross 22.04 24.04
+ubuntu gcc-9-cross-mipsen 22.04 24.04
+ubuntu gcc-9-cross-ports 22.04 24.04
+ubuntu gcc-arm-linux-androideabi 16.04
+ubuntu gcc-defaults 22.04 24.04=1.214ubuntu1 26.04=1.230ubuntu1 26.10
+ubuntu gcc-i686-linux-android 16.04
+ubuntu gcc-m68hc1x 22.04
+ubuntu gcc-msp430 22.04
+ubuntu gcc-xtensa-lx106 22.04
+ubuntu gccgo-4.9 14.04
+ubuntu gccgo-6 16.04
+ubuntu gccxml 16.04
+ubuntu gce-compute-image-packages 22.04=20211028.00-0ubuntu1 24.04=20230808.00-0ubuntu2 26.04=20260116.00-0ubuntu1 26.10=20260819.00-0ubuntu1
+ubuntu gdisk 22.04=1.0.8-4build1 24.04=1.0.10-1build1 26.04=1.0.10-2build1 26.10=1.0.10-3
+ubuntu gdk-pixbuf 22.04 24.04 26.04=2.44.5+dfsg-4ubuntu1 26.10=2.44.8+dfsg-1
+ubuntu gdnsd 20.04 24.04=3.8.2-1build2 26.04=3.8.3-2.1 26.10=3.8.3-2.1build1
+ubuntu geographiclib 22.04 24.04 26.04=2.7-1 26.10=2.7-1
+ubuntu geomview 22.04=1.9.5-3build1 24.04=1.9.5-4.1build2 26.04=1.9.5-6build1 26.10=1.9.5-6build1
+ubuntu geos 22.04=3.10.2-1 24.04=3.12.1-3build1 26.04 26.10
+ubuntu gettext 22.04=0.21-4ubuntu4 24.04=0.21-14ubuntu2 26.04=0.23.2-1 26.10=1.0-3
+ubuntu gettext.js 22.04 24.04 26.04=0.7.0-4build1 26.10=0.7.0-4build1
+ubuntu gfbgraph 22.04
+ubuntu gif2apng 20.04
+ubuntu gif2png 18.04
+ubuntu giflib 22.04 24.04 26.04 26.10=6.1.3-1
+ubuntu gimp-dds 22.04
+ubuntu git-extras 22.04=6.1.0-1 24.04=7.1.0-1 26.04=7.4.0-1 26.10=7.5.0-1
+ubuntu git-hub 22.04=2.1.3-1 24.04=2.1.3-1 26.04=2.1.3-1build1 26.10=2.1.3-2
+ubuntu gitlab 16.04
+ubuntu gitlab-ci-multi-runner 20.04
+ubuntu gksu 16.04
+ubuntu glade 22.04=3.38.2-7 24.04=3.40.0-5build2
+ubuntu glassfish 18.04
+ubuntu glewlwyd 22.04 24.04 25.10
+ubuntu glpi 16.04
+ubuntu glusterfs 22.04 24.04=11.1-4build3 26.04=11.2-2 26.10=11.2-5
+ubuntu gmic 22.04 24.04=2.9.4-4build11 26.04=2.9.4-4.2 26.10=2.9.4-4.2build1
+ubuntu gmp 22.04=2:6.2.1+dfsg-3ubuntu1 24.04=2:6.3.0+dfsg-2ubuntu6 26.04=2:6.3.0+dfsg-5ubuntu2 26.10=2:6.3.0+dfsg-5ubuntu2
+ubuntu gnash 16.04
+ubuntu gnome-autoar 22.04=0.4.3-1 24.04=0.4.4-2build4 26.04=0.4.5-5 26.10=0.4.5-5
+ubuntu gnome-bluetooth 22.04=3.34.5-8 24.04=3.34.5-13build3 26.04=47.1-5 26.10=47.2-1
+ubuntu gnome-control-center 22.04 24.04 26.04=1:50.0-0ubuntu6 26.10=1:51.0-1ubuntu1
+ubuntu gnome-desktop3 18.04
+ubuntu gnome-exe-thumbnailer 16.04
+ubuntu gnome-gmail 22.04
+ubuntu gnome-keyring 22.04=40.0-3ubuntu2 24.04=46.1-2build1 26.04=50.0-1 26.10=51.1-1
+ubuntu gnome-maps 22.04 24.04 26.04=49.3-1 26.10=51~beta-1
+ubuntu gnome-orca 16.04
+ubuntu gnome-photos 22.04=42.0-1
+ubuntu gnome-settings-daemon 22.04=42.1-1ubuntu2 24.04=46.0-1ubuntu1 26.04=50.0-1ubuntu1 26.10=51.0-1ubuntu1
+ubuntu gnome-shell 22.04 24.04 26.04 26.10=51.0-2ubuntu3
+ubuntu gnome-shell-extension-gsconnect 22.04 24.04 26.04=71-1ubuntu1 26.10=73-1
+ubuntu gnuchess 22.04 24.04 26.04=6.2.9-0.1build1 26.10=6.2.9-0.1build1
+ubuntu gnucobol 22.04=5 24.04=5 26.04=5build1 26.10=5build1
+ubuntu gnugk 18.04
+ubuntu gnulib 22.04=20210822~d383792-1 24.04=20240117+stable-1 26.04=20260109-1~exp1 26.10=20260704-2
+ubuntu gnupg 16.04
+ubuntu gnuplot 22.04 24.04 26.04 26.10=6.0.2+dfsg1-2ubuntu2
+ubuntu gnuplot5 16.04
+ubuntu gnustep-base 22.04=1.28.0-4build1 24.04=1.29.0-7ubuntu4 26.04=1.31.1-4ubuntu2 26.10=1.31.1-4ubuntu2
+ubuntu gnutls26 14.04
+ubuntu gobby 22.04=0.6.0-1 24.04=0.6.0-2build2 26.04=0.6.0-3build1 26.10=0.6.0-4
+ubuntu godot 22.04 24.04 25.10 26.10
+ubuntu golang-1.10 18.04
+ubuntu golang-1.13 22.04
+ubuntu golang-1.14 20.04
+ubuntu golang-1.16 20.04
+ubuntu golang-1.17 22.04
+ubuntu golang-1.18 22.04
+ubuntu golang-1.20 22.04
+ubuntu golang-1.21 22.04 24.04
+ubuntu golang-1.22 22.04 24.04
+ubuntu golang-1.23 22.04 24.04 26.04
+ubuntu golang-1.24 22.04 24.04 26.04
+ubuntu golang-1.25 22.04 24.04 26.04
+ubuntu golang-1.6 16.04
+ubuntu golang-1.8 18.04
+ubuntu golang-1.9 18.04
+ubuntu golang-code.gitea-git 22.04
+ubuntu golang-code.gitea-sdk 22.04
+ubuntu golang-github-antchfx-xmlquery 22.04=1.3.3-1 24.04=1.3.3-1 26.04=1.5.0-1 26.10=1.5.1-1
+ubuntu golang-github-apparentlymart-go-openvpn-mgmt 22.04 24.04
+ubuntu golang-github-appc-docker2aci 22.04
+ubuntu golang-github-aws-aws-sdk-go 22.04=1.41.14-1ubuntu1 24.04=1.49.0-2 26.04=1.49.0-2 26.10=1.49.0-2
+ubuntu golang-github-blevesearch-bleve 22.04
+ubuntu golang-github-boltdb-bolt 22.04=1.3.1-7 24.04=1.3.1-7 26.04=1.3.1-7.1 26.10=1.3.1-7.1
+ubuntu golang-github-btcsuite-btcd-btcec 22.04 24.04 26.04
+ubuntu golang-github-btcsuite-btcd-chaincfg-chainhash 22.04=0.0+git20161209.0.7a4cc89-1.1 24.04=0.0+git20161209.0.7a4cc89-1.1 26.04=0.0+git20250820.0.e8097a1-1 26.10=0.0+git20250820.0.e8097a1-1
+ubuntu golang-github-coreos-bbolt 22.04=1.3.5-1 24.04=1.3.8-1 26.04=1.4.2-1 26.10=1.4.3-1
+ubuntu golang-github-crewjam-saml 22.04 24.04
+ubuntu golang-github-dgrijalva-jwt-go 22.04=3.2.0-3
+ubuntu golang-github-disintegration-imaging 22.04=1.6.2-1 24.04=1.6.2-2 26.04=1.6.2-3 26.10=1.6.2-4
+ubuntu golang-github-docker-docker-credential-helpers 22.04=0.6.4+ds1-1 24.04=0.6.4+ds1-1build4 26.04=0.6.4+ds1-1build5 26.10=0.9.6+ds1-2
+ubuntu golang-github-endophage-gotuf 18.04
+ubuntu golang-github-gin-contrib-cors 22.04 24.04 26.04=1.7.6-1 26.10=1.7.6-1
+ubuntu golang-github-go-ldap-ldap 22.04=3.4.1-1 24.04=3.4.6-1 26.04=3.4.9-1 26.10=3.4.13-2
+ubuntu golang-github-go-macaron-csrf 22.04
+ubuntu golang-github-go-macaron-i18n 22.04
+ubuntu golang-github-gogits-go-gogs-client 22.04=0.0~git20160830.0.d8aff57-2 24.04=0.0~git20160830.0.d8aff57-2 26.04=0.0~git20210131.1d7215c-1 26.10=0.0~git20210131.1d7215c-1
+ubuntu golang-github-golang-protobuf-1-3 24.04 25.10
+ubuntu golang-github-google-nftables 24.04 26.04=0.2.0-3 26.10=0.2.0-3
+ubuntu golang-github-gorilla-handlers 22.04=1.4.2-1 24.04=1.5.2-1 26.04=1.5.2-1 26.10=1.5.2-2
+ubuntu golang-github-hashicorp-go-getter 22.04 24.04 25.10
+ubuntu golang-github-jesseduffield-go-getter 22.04 24.04
+ubuntu golang-github-juju-utils 22.04 24.04 25.10
+ubuntu golang-github-labstack-echo.v2 22.04
+ubuntu golang-github-labstack-echo.v3 22.04
+ubuntu golang-github-microcosm-cc-bluemonday 22.04 24.04=1.0.26-1 26.04=1.0.27-1 26.10=1.0.27-1
+ubuntu golang-github-miekg-dns 22.04=1.1.43-1 24.04=1.1.58-1 26.04=1.1.72-1 26.10=1.1.72-1
+ubuntu golang-github-minio-minio-go 22.04=6.0.53-1 24.04=6.0.53-1 26.04=6.0.53-1 26.10=6.0.53-1
+ubuntu golang-github-minio-minio-go-v7 22.04=7.0.5-3 24.04=7.0.67-1 26.04=7.0.97-1 26.10=7.0.100-1
+ubuntu golang-github-nats-io-nkeys 22.04 24.04=0.4.6-1 26.04=0.4.12-1 26.10=0.4.16-1
+ubuntu golang-github-pires-go-proxyproto 22.04 24.04=0.7.0-1 26.04=0.7.0-1 26.10=0.11.0-1
+ubuntu golang-github-proglottis-gpgme 22.04=0.1.1-1 24.04=0.1.1-2 26.04=0.1.5-1 26.10=0.1.5-1
+ubuntu golang-github-prometheus-common 22.04 24.04 26.04 26.10=0.69.0-1
+ubuntu golang-github-prometheus-exporter-toolkit 22.04 24.04=0.11.0-2 26.04=0.15.0-1 26.10=0.17.1-1
+ubuntu golang-github-revel-revel 22.04 24.04 26.04
+ubuntu golang-github-seccomp-libseccomp-golang 22.04=0.9.1-2 24.04=0.10.0-3 26.04=0.10.0-4 26.10=0.11.1-1
+ubuntu golang-github-unknwon-cae 20.04
+ubuntu golang-github-vbatts-tar-split 22.04=0.11.1-2 24.04=0.11.2+ds1-1build1 26.04=0.11.6-1build1 26.10=0.12.3-1
+ubuntu golang-glog 22.04 24.04 26.04=1.2.4-1 26.10=1.2.4-1
+ubuntu golang-gogoprotobuf 22.04 24.04=1.3.2-3build1 26.04=1.3.2-3build2 26.10=1.3.2-3build2
+ubuntu golang-golang-x-net-dev 20.04
+ubuntu golang-golang-x-vuln 24.04=1.0.1-1 26.04=1.1.4-3 26.10=1.6.0-1
+ubuntu golang-gopkg-pg.v5 22.04 24.04 25.10
+ubuntu golang-gopkg-yaml.v3 22.04 24.04=3.0.1-3 26.04=3.0.4-2 26.10=3.0.4-3
+ubuntu golang-goprotobuf 22.04
+ubuntu golang-goyaml 16.04
+ubuntu golang-inet-netstack 22.04 24.04 26.04
+ubuntu golang-logrus 22.04 24.04 26.04 26.10=1.9.3-2
+ubuntu golang-v2ray-core 22.04 24.04=4.34.0+ds-4 26.04=4.34.0+ds-6 26.10=4.34.0+ds-6
+ubuntu golang-websocket 22.04
+ubuntu golang-x-text 20.04
+ubuntu goldendict 22.04 24.04
+ubuntu google-perftools 22.04=2.9.1-0ubuntu3 24.04=2.15-3build1 26.04=2.18.1-1 26.10=2.18.1-1
+ubuntu gopass 22.04 24.04
+ubuntu gost 22.04 24.04 25.10
+ubuntu gpac 22.04 24.04
+ubuntu gparted 22.04=1.3.1-1ubuntu1 24.04=1.5.0-1build4 26.04=1.8.0-1 26.10=1.8.0-1
+ubuntu gpp 22.04=2.27-1 24.04=2.28-1 26.04=2.28-2build1 26.10=2.28-2build1
+ubuntu gpsd 22.04 24.04 26.04 26.10=3.27.5-3
+ubuntu grafana 16.04
+ubuntu graphite-web 22.04 24.04=1.1.10-5 26.04=1.1.10-10 26.10=1.2.1~pre2-1
+ubuntu graphite2 22.04 24.04 26.04 26.10=1.3.15-2
+ubuntu grep 22.04=3.7-1build1 24.04=3.11-4build1 26.04=3.12-1 26.10=3.12-1
+ubuntu grilo 22.04 24.04=0.3.16-1build3 26.04=0.3.19-2 26.10=0.3.19-2
+ubuntu groff 22.04=1.22.4-8build1 24.04=1.23.0-3build2 26.04=1.23.0-10 26.10=1.24.1-1
+ubuntu gromacs 22.04=2021.4-2 24.04=2023.3-1ubuntu3 26.04=2025.4-1 26.10=2026.4-1ubuntu1
+ubuntu groovy2 16.04
+ubuntu gross 22.04 24.04 26.04=1.0.4-1 26.10=1.0.4-2
+ubuntu grub2 22.04=2.06-2ubuntu7 24.04=2.12-1ubuntu7 26.04=2.14-2ubuntu2 26.10=2.14-2ubuntu3
+ubuntu grunt 22.04 24.04=1.6.1-1 26.04=1.6.1-2 26.10=1.6.3-1
+ubuntu gst-plugins-bad0.10 14.04
+ubuntu gst-plugins-base0.10 16.04
+ubuntu gst-plugins-good0.10 16.04
+ubuntu gst-plugins-ugly0.10 14.04
+ubuntu gstreamer0.10 16.04
+ubuntu gthumb 22.04=3:3.12.0-2 24.04=3:3.12.6-1 26.04=3:3.12.10-1 26.10=3:3.12.10-1build1
+ubuntu gtk+2.0 22.04 24.04 26.04=2.24.33-10 26.10=2.24.33-10
+ubuntu gtk+3.0 22.04 24.04 26.04=3.24.52-0ubuntu1 26.10=3.24.52-0ubuntu1
+ubuntu guacamole-client 18.04
+ubuntu guacamole-server 22.04 24.04
+ubuntu guile-1.8 16.04
+ubuntu guile-2.0 16.04
+ubuntu guix 22.04 24.04
+ubuntu gummi 22.04=0.8.1-1build1 24.04=0.8.3+really0.8.3-1build3 26.04=0.8.3+really0.8.3-6 26.10=0.8.3+really0.8.3-6
+ubuntu gupnp 22.04=1.4.3-1 24.04=1.6.6-1build3 26.04=1.6.9-4 26.10=1.6.10-1
+ubuntu gvfs 22.04 24.04 26.04 26.10=1.62.0-3
+ubuntu gzip 22.04 24.04 26.04 26.10=1.14-1~exp2ubuntu3
+ubuntu h2database 22.04 24.04=2.2.220-1 26.04=2.2.220-1build1 26.10=2.2.220-1build1
+ubuntu h2o 22.04 24.04
+ubuntu ha 16.04
+ubuntu harfbuzz 22.04 24.04 26.04 26.10=12.3.2-2
+ubuntu haskell-aeson 22.04 24.04=2.1.2.1-5 26.04=2.2.3.0-4 26.10=2.2.3.0-4
+ubuntu haskell-xml-conduit 22.04 24.04=1.9.1.3-1 26.04=1.10.1.0-2 26.10=1.10.1.0-2
+ubuntu haveged 22.04 24.04 26.04 26.10=1.9.26-1
+ubuntu hawtjni 22.04=1.17-1 24.04=1.18-1 26.04=1.18-1build1 26.10=1.18-1build1
+ubuntu hcxtools 22.04=6.2.5-2 24.04=6.2.7-2build3 26.04 26.10
+ubuntu heirloom-mailx 14.04
+ubuntu hesiod 22.04=3.2.1-3.1build1 24.04=3.2.1-4build1 26.04=3.2.1-5build1 26.10=3.2.1-5build1
+ubuntu hexchat 22.04=2.16.0-4build1 24.04=2.16.2-1build2 26.04=2.16.2-1build6 26.10=2.16.2-1ubuntu1
+ubuntu hhvm 18.04
+ubuntu hoteldruid 22.04 24.04 25.10
+ubuntu hotspot 22.04 24.04 26.10
+ubuntu hsqldb 22.04 24.04=2.7.2-1 26.04=2.7.4-1build1 26.10=2.7.4-1build1
+ubuntu html5lib 22.04=1.1-3 24.04=1.1-6 26.04=1.2-3 26.10=1.2-5
+ubuntu htmldoc 22.04 24.04 26.04=1.9.23-1 26.10=1.9.23-1
+ubuntu htmlunit 18.04
+ubuntu htop 22.04=3.0.5-7build2 24.04=3.3.0-4build1 26.04=3.4.1-5build2 26.10=3.5.3-1
+ubuntu http-parser 22.04 24.04=2.9.4-6build1 26.04=2.9.4-6build2 26.10=2.9.4-6build2
+ubuntu hugin 20.04 24.04 26.04 26.10
+ubuntu hunspell 22.04=1.7.0-4build1 24.04=1.7.2+really1.7.2-10build3 26.04=1.7.2+really1.7.2-11 26.10=1.7.3+really1.7.3-5
+ubuntu hwloc 22.04 24.04=2.10.0-1build1 26.04=2.13.0-2 26.10=2.14.0-2
+ubuntu i2p 22.04
+ubuntu ibus 22.04=1.5.26-4 24.04=1.5.29-2 26.04=1.5.34~rc2-1 26.10=1.5.34-1ubuntu3
+ubuntu icinga 18.04
+ubuntu icinga-php-library 22.04 24.04 26.04=0.18.1-1 26.10=1.0.0-1
+ubuntu icingadb-web 24.04 26.04 26.10=1.4.0-1
+ubuntu icoutils 22.04=0.32.3-4 24.04=0.32.3-4build2 26.04=0.32.3-6build1 26.10=0.32.3-6build1
+ubuntu id3lib3.8.3 22.04 24.04 26.04 26.10=3.8.3-24
+ubuntu igmpproxy 22.04 24.04 26.04
+ubuntu igraph 22.04=0.9.6+ds-2ubuntu1 24.04=0.10.10+ds-1.1build2 26.04=1.0.1+ds-3 26.10=1.0.1+ds-3
+ubuntu ikiwiki 22.04=3.20200202.3-1 24.04=3.20200202.3-1 26.04=3.20260201-3 26.10=3.20260201-3
+ubuntu ikiwiki-hosting 22.04=0.20180719-2 24.04=0.20220716-2 26.04=0.20220717-2build1 26.10=0.20220717-2build1
+ubuntu ilmbase 22.04
+ubuntu imapfilter 22.04=1:2.7.5-1build1 24.04=1:2.8.2+1-0.2build2 26.04=1:2.8.3-1 26.10=1:2.8.3-1ubuntu1
+ubuntu indent 22.04 24.04=2.2.13-4build1 26.04=2.2.13-8 26.10=2.2.13-8
+ubuntu indicator-datetime 22.04=15.10+21.04.20210304-0ubuntu1 24.04=15.10+21.04.20210304-0ubuntu6 26.04=15.10+21.04.20210304-0ubuntu6 26.10=15.10+21.04.20210304-0ubuntu6
+ubuntu ini4j 22.04=0.5.4-1 24.04=0.5.4-1 26.04=0.5.4-1build1 26.10=0.5.4-1build1
+ubuntu iniparser 22.04 24.04 26.04=4.2.6-1build1 26.10=4.2.6-1build1
+ubuntu insighttoolkit 16.04
+ubuntu insighttoolkit4 22.04
+ubuntu inspircd 22.04=3.12.0-1build1 24.04=3.17.0-1build2 26.04=4.7.0+ds1-2build2 26.10=4.7.0+ds1-2build3
+ubuntu intel-mediasdk 22.04 24.04
+ubuntu interchange 16.04
+ubuntu invesalius 20.04 26.04 26.10
+ubuntu iotjs 22.04
+ubuntu ipmctl 22.04 24.04 25.10
+ubuntu ipmitool 22.04=1.8.18-11ubuntu2 24.04 26.04=1.8.19-10ubuntu1 26.10
+ubuntu ippusbxd 20.04
+ubuntu iproute2 22.04=5.15.0-1ubuntu2 24.04=6.1.0-1ubuntu6 26.04=6.19.0-1ubuntu1 26.10=7.2.0-1ubuntu1
+ubuntu ipsec-tools 18.04
+ubuntu iptables 22.04=1.8.7-1ubuntu5 24.04=1.8.10-3ubuntu2 26.04=1.8.11-2ubuntu3 26.10=1.8.11-2ubuntu3
+ubuntu iputils 22.04 24.04 26.04=3:20250605-1ubuntu1 26.10=3:20250605-1ubuntu1
+ubuntu ircd-ratbox 14.04
+ubuntu ircii 22.04=20210328-2build1 24.04=20210328-2build3 26.04=20240918-1.1 26.10=20240918-1.1build1
+ubuntu ironic-inspector 22.04=1:10.11.0-0ubuntu1 24.04=1:12.1.0-0ubuntu1 26.04=1:12.5.0-0ubuntu1 26.10=1:12.5.0-0ubuntu1
+ubuntu irssi 22.04=1.2.3-1ubuntu4 24.04=1.4.5-1ubuntu5 26.04=1.4.5-1ubuntu7 26.10=1.4.5-1ubuntu9
+ubuntu isakmpd 22.04
+ubuntu isc-dhcp 22.04 24.04 26.04
+ubuntu isc-kea 22.04 24.04 26.04=3.0.3-1 26.10=3.0.4-2ubuntu1
+ubuntu iscsitarget 16.04
+ubuntu isso 20.04
+ubuntu italc 18.04
+ubuntu its 20.04
+ubuntu iucode-tool 22.04=2.3.1-1build1 24.04=2.3.1-3build1 26.04=2.3.1-3build2 26.10=2.3.1-3build2
+ubuntu jabberd2 22.04=2.7.0-2ubuntu4 24.04=2.7.0-4.1ubuntu5 26.04=2.7.0-8ubuntu3 26.10=2.7.0-8ubuntu4
+ubuntu jabref 22.04=3.8.2+ds-16 24.04=3.8.2+ds-17 26.04=3.8.2+ds-18 26.10=3.8.2+ds-18
+ubuntu jackd2 22.04=1.9.20~dfsg-1 24.04=1.9.21~dfsg-3ubuntu3 26.04=1.9.22~dfsg-5build1 26.10=1.9.22~dfsg-6
+ubuntu jackson-dataformat-xml 22.04=2.13.0-2 24.04=2.14.0-1 26.04=2.14.0-1build1 26.10=2.14.0-1build1
+ubuntu jakarta-taglibs-standard 16.04
+ubuntu janino 22.04=2.7.0-2.1 24.04=2.7.0-2.1 26.04=3.1.12+dfsg-1build1 26.10=3.1.12+dfsg-1build1
+ubuntu jansson 22.04=2.13.1-1.1build3 24.04=2.14-2build2 26.04=2.14-2build4 26.10=2.15.1-1
+ubuntu jaraco.context 24.04=4.3.0-1 26.04=6.0.1-2 26.10=6.0.1-2
+ubuntu jasper 16.04
+ubuntu jasperreports 18.04
+ubuntu jasypt 22.04=1.9.3-1 24.04=1.9.3-1 26.04=1.9.3-1build1 26.10=1.9.3-1build1
+ubuntu jbig2dec 22.04 24.04 26.04 26.10=0.20-1ubuntu1
+ubuntu jbigkit 22.04 24.04=2.1-6.1ubuntu2 26.04=2.1-6.1ubuntu3 26.10=2.1-6.1ubuntu3
+ubuntu jekyll 22.04=3.9.0+dfsg-4 24.04=4.3.2+dfsg-1 26.04=4.4.1+dfsg-2 26.10=4.4.1+dfsg-5
+ubuntu jenkins-commons-jelly 16.04
+ubuntu jenkins-htmlunit-core-js 20.04
+ubuntu jenkins-winstone 14.04
+ubuntu jetty 16.04
+ubuntu jetty8 16.04
+ubuntu jinja2 22.04 24.04 26.04=3.1.6-1build1 26.10=3.1.6-3
+ubuntu joblib 22.04 24.04=1.3.2-1 26.04=1.5.2-1 26.10=1.5.2-1
+ubuntu jodd 22.04
+ubuntu jplayer 18.04
+ubuntu jquery 20.04
+ubuntu jquery-jplayer 18.04
+ubuntu jqueryui 22.04 24.04=1.13.2+dfsg-1 26.04=1.13.2+dfsg-1build1 26.10=1.14.2+dfsg-1
+ubuntu jruby 20.04 24.04 26.04 26.10
+ubuntu jruby-openssl 22.04
+ubuntu json-c 22.04 24.04=0.17-1build1 26.04=0.18+ds-3 26.10=0.19+ds-1
+ubuntu jsonpickle 22.04 24.04 26.04=4.0.2+dfsg-2 26.10=4.0.2+dfsg-3
+ubuntu jssip 18.04
+ubuntu juju-core 16.04
+ubuntu juju-core-1 16.04
+ubuntu junit4 22.04=4.13.2-1 24.04=4.13.2-4 26.04=4.13.2-5ubuntu1 26.10=4.13.2-6
+ubuntu kafka 18.04
+ubuntu kanboard-cli 22.04 24.04
+ubuntu karchive 22.04=5.92.0-0ubuntu1 24.04=5.115.0-0ubuntu5 26.04=5.116.0-1ubuntu1 26.10=5.116.0-1ubuntu1
+ubuntu kauth 22.04=5.92.0-0ubuntu1 24.04=5.115.0-0ubuntu5 26.04=5.116.0-1ubuntu1 26.10=5.116.0-1ubuntu1
+ubuntu kconfig 22.04=5.92.0-0ubuntu1 24.04=5.115.0-0ubuntu5 26.04=5.116.0-2 26.10=5.116.0-2
+ubuntu kde-cli-tools 22.04=4:5.24.4-0ubuntu1 24.04=4:5.27.11-0ubuntu2 26.04=4:6.6.4-0ubuntu1 26.10=4:6.7.5-0ubuntu1
+ubuntu kde-runtime 18.04
+ubuntu kde-workspace 14.04
+ubuntu kde4libs 18.04
+ubuntu kdenlive 22.04 24.04 26.04 26.10=4:26.08.1-0ubuntu1
+ubuntu kdepim 16.04
+ubuntu kdepim-runtime 22.04=4:21.12.3-0ubuntu1 24.04=4:23.08.5-0ubuntu3 26.04=4:25.12.3-0ubuntu1 26.10
+ubuntu kdepim4 18.04
+ubuntu kdepimlibs 14.04
+ubuntu kdeplasma-addons 22.04=4:5.24.4-0ubuntu1 24.04=4:5.27.11-0ubuntu3 26.04=4:6.6.4-0ubuntu1 26.10=4:6.7.5-0ubuntu1
+ubuntu kedpm 16.04
+ubuntu keepalived 22.04 24.04 26.04=1:2.3.4-1 26.10=1:2.3.4-1build2
+ubuntu keepassx 22.04=2.0.3+git20190121.1682ab9-2.2 24.04=2.0.3+keepassxc1
+ubuntu keras 20.04
+ubuntu kf5-messagelib 22.04 24.04
+ubuntu kf6-kcoreaddons 26.04 26.10=6.29.0-0ubuntu1
+ubuntu kgb 22.04=1.0b4+ds-14build1 24.04=1.0b4+ds-14build1 26.04=1.0b5-1 26.10=1.0b5-1
+ubuntu kildclient 22.04=3.2.0-2build5 24.04=3.2.1-1build4 26.04=3.2.3-1 26.10=3.2.3-1build1
+ubuntu kimageformats 22.04=5.92.0-0ubuntu1 24.04=5.115.0-0ubuntu7 26.04=5.116.0-1ubuntu1 26.10=5.116.0-1ubuntu3
+ubuntu kinit 22.04=5.92.0-0ubuntu1 24.04=5.115.0-0ubuntu6 26.04=5.116.0-1ubuntu1 26.10=5.116.0-1ubuntu1
+ubuntu kino 22.04
+ubuntu kio 22.04=5.92.0-0ubuntu1 24.04=5.115.0-0ubuntu6 26.04=5.116.0-2 26.10=5.116.0-2
+ubuntu kissfft 22.04 24.04 26.04 26.10=131.1.0-4.1
+ubuntu kissplice 22.04=2.5.5+dfsg-1 24.04=2.6.2-2 26.04=2.6.7-2 26.10=2.6.7-2
+ubuntu kiwi 18.04 24.04 26.04 26.10
+ubuntu kmail 22.04=4:21.12.3-0ubuntu1 24.04=4:23.08.5-0ubuntu5 26.04=4:25.12.3-0ubuntu1 26.10=4:26.08.1-0ubuntu1
+ubuntu kmailtransport 22.04=21.12.3-0ubuntu1 24.04=23.08.5-0ubuntu3 26.04=25.12.3-0ubuntu1 26.10=26.08.1-0ubuntu1
+ubuntu koji 18.04
+ubuntu konsole 22.04 24.04 26.04=4:25.12.3-0ubuntu1 26.10=4:26.08.1-0ubuntu1
+ubuntu konversation 22.04=21.12.3-0ubuntu1 24.04=23.08.5-0ubuntu4 26.04=25.12.3-0ubuntu1 26.10=26.08.1-0ubuntu1
+ubuntu kopanocore 22.04
+ubuntu kpmcore 22.04=21.12.3-0ubuntu1 24.04=23.08.5-0ubuntu3 26.04=25.12.3-0ubuntu1 26.10=26.08.1-0ubuntu2
+ubuntu ksh 18.04
+ubuntu ksmtp 22.04=21.12.3-0ubuntu1 24.04=23.08.5-0ubuntu3 26.04=25.12.3-0ubuntu1 26.10=26.08.1-0ubuntu1
+ubuntu kubernetes 22.04=1.0 24.04=1.0 24.10
+ubuntu kvmtool 22.04
+ubuntu kvpnc 18.04
+ubuntu kwallet-pam 22.04=4:5.24.4-0ubuntu1 24.04=4:5.27.11-0ubuntu2 26.04=4:6.6.4-0ubuntu1 26.10=4:6.7.5-0ubuntu1
+ubuntu lambdaisland-uri-clojure 22.04 24.04 26.04=1.13.95-2ubuntu1 26.10
+ubuntu lame 22.04=3.100-3build2 24.04=3.100-6build1 26.04=3.101~svn6525+dfsg-2 26.10=4.0-1
+ubuntu langpack-locales 14.04
+ubuntu lapack 22.04=3.10.0-2ubuntu1 24.04=3.12.0-3build1 26.04=3.12.1-7ubuntu1 26.10=3.12.1-8ubuntu1
+ubuntu lasso 22.04 24.04 26.04=2.9.0-3build1 26.10=2.9.0-5build2
+ubuntu latex2rtf 22.04=2.3.18a-3 24.04=2.3.18a-5 26.04=2.3.18a-5build1 26.10=2.3.18a-5build1
+ubuntu lcgdm 18.04
+ubuntu lcms2 22.04 24.04 26.04 26.10=2.19.1-1
+ubuntu ldap-account-manager 22.04 24.04 26.04
+ubuntu ldb 22.04
+ubuntu ldm 20.04
+ubuntu ledger 22.04=3.2.1-8build3 24.04=3.3.2-1build4 26.04=3.4.0-1build2 26.10=3.4.1-3
+ubuntu ledgersmb 22.04 24.04
+ubuntu lektor 22.04 24.04 25.10
+ubuntu lepton 18.04
+ubuntu lft 22.04=3.91-1 24.04=3.91-1build2 26.04=3.93-2 26.10=3.99-1
+ubuntu lftp 22.04=4.9.2-1build1 24.04=4.9.2-2ubuntu1 26.04=4.9.3-1.1ubuntu2 26.10=4.9.3-3
+ubuntu lib3ds 22.04=1.3.0-10 24.04=1.3.0-10build1 26.04=1.3.0-10ubuntu1 26.10=1.3.0-11
+ubuntu lib3mf 22.04=1.8.1+ds-4 24.04=1.8.1+ds-4.1build2 26.04=1.8.1+ds-6 26.10=1.8.1+ds-7
+ubuntu libapache-mod-jk 22.04 24.04 26.04=1:1.2.50-1 26.10=1:1.2.50-1
+ubuntu libapache-session-ldap-perl 22.04=0.5-1 24.04=0.5-1 26.04=0.5-1 26.10=0.5-1
+ubuntu libapache2-mod-nss 18.04
+ubuntu libapache2-mod-ruid2 22.04=0.9.8-3
+ubuntu libapreq2 22.04 24.04=2.17-5build2 26.04=2.17-8 26.10=2.17-9build1
+ubuntu libarchive-zip-perl 22.04=1.68-1 24.04=1.68-1 26.04=1.68-1 26.10=1.68-1
+ubuntu libav 14.04
+ubuntu libaws 22.04
+ubuntu libbpf 22.04 24.04 26.04=1.6.3-1ubuntu1 26.10=1.6.3-1ubuntu1
+ubuntu libbsd 22.04=0.11.5-1 24.04=0.12.1-1build1 26.04=0.12.2-2build2 26.10=0.12.2-3
+ubuntu libbson 18.04
+ubuntu libbson-xs-perl 22.04 24.04
+ubuntu libc++ 18.04
+ubuntu libcacard 22.04=1:2.8.0-3build2 24.04=1:2.8.0-3build4 26.04=1:2.8.1-2 26.10=1:2.8.1-2
+ubuntu libcap2 22.04 24.04 26.04=1:2.75-10ubuntu2 26.10=1:2.78-1ubuntu1
+ubuntu libcapture-tiny-perl 22.04=0.48-1 24.04=0.48-2 26.04=0.50-1 26.10=0.50-1
+ubuntu libcatalyst-authentication-credential-http-perl 22.04 24.04 26.04=1.019-1 26.10=1.019-1
+ubuntu libcgi-application-perl 22.04=4.61+~1.21+~1.00+~1.01-1 24.04=4.61+~1.21+~1.00+~1.01-1 26.04=4.61+~1.21+~1.00+~1.01-1 26.10=4.61+~1.21+~1.00+~1.01-1
+ubuntu libcgi-simple-perl 22.04 24.04 26.04 26.10=1.282-1
+ubuntu libcgroup 22.04=2.0-2 24.04=2.0.2-2build1 26.04=3.1.0-2build1 26.10=3.2.0-1
+ubuntu libclamunrar 22.04 24.04=1.0.4-0ubuntu4 26.04=1.3.1-1build2 26.10=1.4.4-1
+ubuntu libcoap 18.04
+ubuntu libcoap2 22.04
+ubuntu libcommons-collections3-java 22.04=3.2.2-2 24.04=3.2.2-3 26.04=3.2.2-3 26.10=3.2.2-3
+ubuntu libcommons-jxpath-java 22.04=1.3-10 24.04=1.3-10 26.04=1.3-11 26.10=1.3-11
+ubuntu libcommons-lang-java 22.04 24.04 26.04=2.6-12 26.10=2.6-12
+ubuntu libcommons-lang3-java 22.04 24.04 26.04=3.17.0-2 26.10=3.20.0-1
+ubuntu libcommons-net-java 22.04 24.04=3.9.0-1 26.04=3.9.0-1 26.10=3.9.0-1
+ubuntu libcompress-raw-zlib-perl 22.04=2.101-1build1 24.04=2.209-1build2 26.04=2.218-1 26.10=2.222-1build1
+ubuntu libconfig-inifiles-perl 22.04 24.04 26.04 26.10=3.002000-1
+ubuntu libconfig-model-perl 22.04=2.149-1 24.04=2.153-3 26.04=2.159-1 26.10=2.166-1
+ubuntu libcroco 20.04
+ubuntu libcrypt-dsa-perl 22.04 24.04 26.04
+ubuntu libcrypt-openssl-pkcs12-perl 20.04 24.04 26.04 26.10
+ubuntu libcrypt-random-source-perl 22.04=0.14-1 24.04=0.14-2 26.04=0.14-3 26.10=0.14-3
+ubuntu libcrypt-urandom-perl 22.04=0.36-1.1 24.04=0.40-1 26.04=0.55-1 26.10=0.55-1build1
+ubuntu libcsoap 16.04
+ubuntu libcsp 18.04
+ubuntu libcue 22.04 24.04 26.04=2.2.1-4.2 26.10=2.2.1-4.2
+ubuntu libdata-validate-ip-perl 22.04=0.30-1 24.04=0.31-1 26.04=0.31-1 26.10=0.31-1
+ubuntu libdate-manip-perl 22.04 24.04 26.04 26.10=6.99-2
+ubuntu libdbd-firebird-perl 22.04=1.34-1build1 24.04=1.34-1build5 26.04=1.39-2 26.10=1.39-2build1
+ubuntu libdbd-mysql-perl 22.04=4.050-5 24.04=4.052-1ubuntu3 26.04=4.053-1ubuntu1 26.10=4.055-1ubuntu4
+ubuntu libdbd-pg-perl 22.04=3.15.1-1 24.04=3.18.0-1build3 26.04=3.18.0-4 26.10=3.20.2-1build1
+ubuntu libde265 22.04 24.04 26.04 26.10=1.1.3-1
+ubuntu libdigidoc 20.04 24.04
+ubuntu libdigidocpp 16.04
+ubuntu libdnf 22.04 24.04=0.69.0-2.3build3 26.04=0.75.0-1build1 26.10=0.75.0-1build1
+ubuntu libebml 22.04 24.04=1.4.5-1 26.04=1.4.5-2 26.10=1.4.7-2
+ubuntu libelfin 22.04 24.04
+ubuntu libemail-address-list-perl 22.04=0.06-1 24.04=0.06-2 26.04=0.06-2 26.10=0.07-1
+ubuntu libemail-address-perl 22.04=1.912-1 24.04=1.913-1 26.04=1.913-1 26.10=1.913-1
+ubuntu libemf 22.04=1.0.13-3 24.04=1.0.13-7build1 26.04=1.0.13-8build1 26.10=1.0.14-2
+ubuntu libengine-gost-openssl1.1 22.04
+ubuntu libevent 22.04 24.04 26.04 26.10=2.1.13-stable-1build1
+ubuntu libevhtp 22.04=1.2.18-1build1 24.04=1.2.18-2.1build4 26.04=1.2.18-2.1build5
+ubuntu libevt 22.04=20200926-1build1 24.04=20200926-1.1build1 26.04=20200926-2build1 26.10=20240421-1
+ubuntu libevtx 22.04=20181227-2build1 24.04=20181227-2.1build1 26.04=20240504-1ubuntu2 26.10=20240504-1ubuntu2
+ubuntu libexif 22.04 24.04 26.04 26.10=0.6.26-1
+ubuntu libexosip2 18.04
+ubuntu libfcgi 22.04 24.04 26.04=2.4.5-0.1build2 26.10=2.4.5-0.1build2
+ubuntu libfcgi-perl 22.04=0.82+ds-1build1 24.04=0.82+ds-3build2 26.04=0.82+ds-3build3 26.10=0.82+ds-3build4
+ubuntu libffi 22.04=3.4.2-4 24.04=3.4.6-1build1 26.04=3.5.2-4 26.10=3.8.0-2
+ubuntu libfile-find-rule-perl 22.04 24.04 26.04=0.35-1build1 26.10=0.35-1build1
+ubuntu libfile-spec-perl 14.04
+ubuntu libfpdi-php 16.04
+ubuntu libfsntfs 22.04=20200921-2build1 24.04=20200921-2.1build1 26.04=20240501-1ubuntu2 26.10=20240501-1ubuntu2
+ubuntu libgc 22.04=1:8.0.6-1.1build1 24.04=1:8.2.6-1build1 26.04=1:8.2.12-1 26.10=1:8.2.12-1
+ubuntu libgcrypt11 14.04
+ubuntu libgcrypt20 22.04 24.04 26.04 26.10=1.12.2-1ubuntu2
+ubuntu libgd-perl 22.04 24.04 26.04 26.10=2.84-3build1
+ubuntu libgepub 22.04 24.04 26.04=0.7.3-2build1 26.10=0.7.3-3
+ubuntu libgetdata 22.04=0.11.0-3ubuntu1 24.04=0.11.0-13 26.04=0.11.0-17build1 26.10=0.11.0-17build2
+ubuntu libgitlab-api-v4-perl 22.04 24.04=0.27-1 26.04=0.27-1 26.10=0.27-1
+ubuntu libglvnd 22.04=1.4.0-1 24.04=1.7.0-1build1 26.04=1.7.0-3 26.10=1.7.0-3
+ubuntu libgrss 22.04 24.04
+ubuntu libguac 14.04
+ubuntu libgwenhywfar 22.04=5.9.0-1 24.04=5.10.2-2.1build4 26.04=5.14.1-2 26.10=5.14.1-3build1
+ubuntu libhibernate3-java 22.04=3.6.10.Final-11 24.04=3.6.10.Final-12 26.04=3.6.10.Final-12 26.10=3.6.10.Final-12
+ubuntu libhtml-gumbo-perl 22.04 24.04 26.04=0.18-5 26.10=0.20-1build1
+ubuntu libhtml-parser-perl 22.04 24.04 26.04 26.10=3.83-2build1
+ubuntu libhtml-scrubber-perl 22.04=0.19-1 24.04=0.19-2 26.04=0.19-2 26.10=0.19-2
+ubuntu libhtml-stripscripts-perl 22.04 24.04=1.06-4 26.04=1.06-5 26.10=1.06-5
+ubuntu libhtmlcleaner-java 22.04 24.04=2.29+dfsg-1 26.04=2.29+dfsg-1 26.10=2.29+dfsg-1
+ubuntu libhtp 22.04 24.04 26.04
+ubuntu libhttp-daemon-perl 22.04 24.04 26.04 26.10=6.17-1
+ubuntu libhttp-date-perl 22.04 24.04 26.04 26.10=6.08-1
+ubuntu libiberty 22.04 24.04 26.04=20260327-1 26.10
+ubuntu libical 18.04
+ubuntu libice 22.04=2:1.0.10-1build2 24.04=2:1.0.10-1build3 26.04=2:1.1.1-1build1 26.10=2:1.1.1-1build1
+ubuntu libidn 22.04 24.04 26.04 26.10=1.44-1
+ubuntu libidn2 22.04=2.3.2-2build1 24.04=2.3.7-2build1 26.04=2.3.8-4build1 26.10=2.3.8-5
+ubuntu libidn2-0 16.04
+ubuntu libimage-info-perl 22.04=1.42-1 24.04=1.44-2 26.04=1.45-1 26.10=1.45-1
+ubuntu libinfinity 22.04=0.7.2-1 24.04=0.7.2-2.1build2 26.04=0.7.2-5 26.10=0.7.2-5
+ubuntu libinput 22.04 24.04 26.04 26.10=1.31.3-1ubuntu1
+ubuntu libiptables-parse-perl 22.04=1.6-2 24.04=1.6-3 26.04=1.6-3 26.10=1.6-3
+ubuntu libjbcrypt-java 22.04=0.4-3 24.04=0.4-3 26.04=0.4-3 26.10=0.4-3
+ubuntu libjdom1-java 22.04=1.1.3-2.1 24.04=1.1.3-3 26.04=1.1.3-3 26.10=1.1.3-3
+ubuntu libjdom2-java 22.04=2.0.6-2.1 24.04=2.0.6.1-1 26.04=2.0.6.1-1 26.10=2.0.6.1-1
+ubuntu libjfreechart-java 22.04=1.0.19-3 24.04=1.0.19-3 26.04=1.5.5-1 26.10=1.5.5-1
+ubuntu libjgraphx-java 22.04=2.1.0.7-2 24.04=2.1.0.7-3 26.04=2.1.0.7-6 26.10=2.1.0.7-6
+ubuntu libjs-jquery-file-upload 22.04=9.25.0-2 24.04=10.32.0-1 26.04=10.32.0-1 26.10=10.32.0-1
+ubuntu libkf5ksieve 22.04 24.04=4:23.08.5-0ubuntu3
+ubuntu libkohana2-php 14.04
+ubuntu libksba 22.04 24.04=1.6.6-1build1 26.04=1.6.7-2build1 26.10=1.8.0-3
+ubuntu liblas 18.04
+ubuntu liblist-someutils-xs-perl 22.04 24.04 26.04 26.10=0.59-1build1
+ubuntu liblivemedia 20.04 26.10
+ubuntu liblnk 22.04=20181227-1.1build2 24.04=20181227-1.2build1 26.04=20240423-1build1 26.10=20240423-1build1
+ubuntu liblouis 22.04 24.04=3.29.0-1build1 26.04=3.36.0-1 26.10=3.38.0-1
+ubuntu liblwp-protocol-https-perl 22.04=6.10-1 24.04=6.13-1 26.04=6.14-1 26.10=6.15-1
+ubuntu libmad 22.04=0.15.1b-10ubuntu1 24.04=0.15.1b-10.2ubuntu1 26.04=0.16.4-2ubuntu1 26.10=0.16.4-3
+ubuntu libmarc-xml-perl 22.04=1.0.5-2 24.04=1.0.5-2 26.04=1.0.5-2 26.10=1.0.5-2
+ubuntu libmatroska 22.04=1.6.3-2 24.04=1.7.1-1build1 26.04=1.7.1-2 26.10=1.7.2-1
+ubuntu libmaxminddb 22.04=1.5.2-1build2 24.04=1.9.1-1build1 26.04=1.12.2-1build2 26.10=1.13.3-1
+ubuntu libmicrodns 18.04 26.04=0.2.0-1build1 26.10=0.2.0-1build1
+ubuntu libmms 22.04=0.6.4-3 24.04=0.6.4-3build1 26.04=0.6.4-3build2 26.10=0.6.4-3build2
+ubuntu libmodule-scandeps-perl 22.04 24.04 26.04=1.37-1 26.10=1.37-1
+ubuntu libmodule-signature-perl 22.04=0.88-1 24.04=0.88-3 26.04=0.93-1 26.10=0.96-1
+ubuntu libmojo-jwt-perl 22.04 24.04 26.04 26.10=1.02-1
+ubuntu libmp3-info-perl 22.04=1.26-1 24.04=1.26-1 26.04=1.26-1 26.10=1.26-1
+ubuntu libmp3splt 16.04
+ubuntu libmtp 22.04=1.1.19-1build1 24.04=1.1.21-3.1build1 26.04=1.1.22-1ubuntu1 26.10=1.1.23-1
+ubuntu libmwaw 22.04=0.3.21-1build1 24.04=0.3.22-1build1 26.04=0.3.22-2 26.10=0.3.23-1
+ubuntu libmysofa 22.04 24.04=1.3.2+dfsg-2ubuntu2 26.04=1.3.3+dfsg-1ubuntu2 26.10=1.3.5+dfsg-1ubuntu1
+ubuntu libndp 22.04 24.04 26.04=1.9-1build1 26.10=1.9-1build1
+ubuntu libnet-cidr-lite-perl 22.04 24.04 26.04 26.10=0.24-1
+ubuntu libnet-cidr-perl 22.04 24.04 26.04=0.27-1build1 26.10=0.27-1build1
+ubuntu libnet-easytcp-perl 22.04 24.04
+ubuntu libnet-netmask-perl 22.04=2.0001-1 24.04=2.0002-2 26.04=2.0003-1build1 26.10=2.0003-1build1
+ubuntu libnet-ping-external-perl 16.04
+ubuntu libnids 22.04=1.25-1 24.04=1.26-2.1build2 26.04=1.26-3build1 26.10=1.26-3build1
+ubuntu libnl3 22.04=3.5.0-0.1 24.04=3.7.0-0.3build1 26.04=3.12.0-2 26.10=3.12.0-2
+ubuntu libnsbmp 16.04
+ubuntu libntlm 22.04=1.6-4 24.04=1.7-1build1 26.04=1.8-6 26.10=1.8-6
+ubuntu libofx 22.04=1:0.10.3-1 24.04=1:0.10.9-1.1build2 26.04=1:0.10.9-1.1build3 26.10=1:0.10.9-1.1build3
+ubuntu libonig 22.04=6.9.7.1-2build1 24.04=6.9.9-1build1 26.04=6.9.10-1build1 26.10=6.9.10-1build1
+ubuntu libopenmpt 22.04=0.6.1-1 24.04=0.7.3-1.1build3 26.04=0.8.4-1 26.10=0.8.7-1
+ubuntu libosinfo 22.04=1.8.0-1 24.04=1.11.0-2build3 26.04=1.12.0-3build1 26.10=1.12.0-3build1
+ubuntu libotr 22.04=4.1.1-4ubuntu1 24.04=4.1.1-5.1build1 26.04=4.1.1-6.1 26.10=4.1.1-7
+ubuntu libpam-radius-auth 22.04 24.04 26.04=3.0.0-1build1 26.10=3.0.0-2
+ubuntu libpam-sshauth 16.04
+ubuntu libpam-tacplus 22.04
+ubuntu libpam4j 16.04
+ubuntu libperlspeak-perl 18.04
+ubuntu libpgf 22.04=6.14.12-3.2build1 24.04=7.21.7+ds-2 26.04=7.21.7+ds-3 26.10=7.21.7+ds-3
+ubuntu libpgobject-util-dbadmin-perl 22.04=1.6.1-1 24.04=1.6.1-1 26.04=1.6.2-1 26.10=1.6.2-1
+ubuntu libphp-phpmailer 22.04 24.04=6.8.1-1 26.04=6.9.3-1 26.10=7.1.1-1
+ubuntu libphp-snoopy 22.04=2.0.0-3 24.04=2.0.0-3 26.04=2.0.0-3build1 26.10=2.0.0-3build1
+ubuntu libphp-swiftmailer 22.04=6.3.0-1ubuntu1 24.04=6.3.0-4 26.04=6.3.0-8 26.10=6.3.0-8
+ubuntu libplack-middleware-session-perl 22.04 24.04 26.04=0.36-1 26.10=0.36-1
+ubuntu libplist 22.04=2.2.0-6build2 24.04=2.3.0-1~exp2build2 26.04=2.7.0+git20250820-1build1 26.10=2.7.0+git20250820-1build1
+ubuntu libpng 16.04
+ubuntu libpng1.6 22.04 24.04 26.04 26.10=1.6.59-1
+ubuntu libpod 22.04 24.04
+ubuntu libposix-2008-perl 22.04 24.04 26.04=0.26-1 26.10=0.28-1build1
+ubuntu libproc-daemon-perl 22.04=0.23-1 24.04=0.23-2 26.04=0.23-2 26.10=0.23-2
+ubuntu libproc-processtable-perl 22.04=0.634-1build1 24.04=0.636-1build3 26.04=0.637-1 26.10=0.637-1build1
+ubuntu libqb 22.04 24.04=2.0.8-1ubuntu2 26.04=2.0.9-1ubuntu1 26.10=2.0.9-1ubuntu1
+ubuntu libquartz2-java 22.04=2.3.2-3 24.04=2.3.2-4 26.04=2.3.2-4 26.10=2.3.2-4
+ubuntu libquazip 22.04=0.9.1-2 24.04=0.9.1-3.1build2 26.04=0.9.1-6
+ubuntu librabbitmq 22.04 24.04 26.04 26.10=0.17.0-1build1
+ubuntu librdmacm 14.04
+ubuntu librsvg 22.04 24.04 26.04 26.10=2.62.1+dfsg-1ubuntu1
+ubuntu librsync 22.04=2.3.2-1ubuntu1 24.04=2.3.4-1.1ubuntu2 26.04=2.3.4-1.1ubuntu3 26.10=2.3.4-1.1ubuntu3
+ubuntu libsamplerate 22.04=0.2.2-1build1 24.04=0.2.2-4build1 26.04=0.2.2-4build2 26.10=0.2.2-4build2
+ubuntu libsass 22.04 24.04 26.04=3.6.6-0ubuntu3 26.10=3.6.6-0ubuntu3
+ubuntu libsdl1.2 22.04
+ubuntu libsdl2 22.04 24.04=2.30.0+dfsg-1build3 26.04=2.32.10+dfsg-6 26.10=2.32.10+dfsg-8
+ubuntu libsdp 14.04
+ubuntu libseccomp 22.04=2.5.3-2ubuntu2 24.04=2.5.5-1ubuntu3 26.04=2.6.0-2ubuntu5 26.10=2.6.1-1ubuntu1
+ubuntu libsepol 22.04=3.3-1build1 24.04=3.5-2build1 26.04=3.9-2 26.10=3.11-1
+ubuntu libsereal-decoder-perl 22.04 24.04 26.04 26.10=5.006+ds-1build1
+ubuntu libsereal-encoder-perl 22.04=4.023+ds-1 24.04=5.004+ds-1build3 26.04=5.004+ds-1build4 26.10=5.006+ds-1build1
+ubuntu libslf4j-java 22.04=1.7.32-1 24.04=1.7.32-1 26.04=1.7.32-2 26.10=1.7.32-2
+ubuntu libsoap-lite-perl 22.04=1.27-1 24.04=1.27-3 26.04=1.27-3 26.10=1.27-3
+ubuntu libsodium 22.04 24.04 26.04=1.0.18-2 26.10=1.0.22-2
+ubuntu libspiro 22.04=1:20200505-2 24.04=1:20221101-1build1 26.04=1:20240903-1build1 26.10=1:20240903-1build1
+ubuntu libspreadsheet-parseexcel-perl 22.04 24.04=0.6600-1 26.04=0.6600-1 26.10=0.6600-1
+ubuntu libspreadsheet-parsexlsx-perl 22.04 24.04=0.31-1 26.04=0.36-1 26.10=0.37-1
+ubuntu libspring-ldap-java 14.04
+ubuntu libssh 22.04 24.04 26.04 26.10=0.12.2-1
+ubuntu libssh2 22.04 24.04 26.04 26.10=1.11.1-6
+ubuntu libstaroffice 22.04=0.0.7-1 24.04=0.0.7-1build1 26.04=0.0.7-1build2 26.10=0.0.8-1
+ubuntu libsub-handlesvia-perl 22.04 24.04 26.04=0.052000-1 26.10=0.052000-1
+ubuntu libsvm 22.04=3.24+ds-6 24.04=3.24+ds-6ubuntu2 26.04=3.24+ds-6.1 26.10=3.24+ds-6.1
+ubuntu libsys-syslog-perl 14.04
+ubuntu libtar 22.04 24.04
+ubuntu libtasn1-6 22.04 24.04 26.04=4.21.0-2 26.10=4.21.0-2
+ubuntu libtheora 22.04=1.1.1+dfsg.1-15ubuntu4 24.04=1.1.1+dfsg.1-16.1build3 26.04=1.2.0+dfsg-6 26.10=1.2.0+dfsg-6
+ubuntu libtk-img 22.04 24.04 26.04=1:2.1.0+dfsg1-1 26.10=1:2.1.1+dfsg1-2
+ubuntu libtomcrypt 22.04=1.18.2-5 24.04=1.18.2+dfsg-7build1 26.04=1.18.2+dfsg-7build2 26.10=1.18.2+dfsg-7build2
+ubuntu libtorrent-rasterbar 22.04=2.0.5-5 24.04=2.0.10-1.1build2 26.04=2.0.12-1 26.10=2.0.14-2
+ubuntu libtoxcore 22.04 24.04=0.2.18-1build3 26.04=0.2.22-1 26.10=0.2.22-1build1
+ubuntu libu2f-host 22.04=1.1.10-3build2 24.04=1.1.10-3build3 26.04=1.1.10-5 26.10=1.1.10-5
+ubuntu libuev 22.04 24.04=2.4.1-1build1 26.04=2.4.1-1build2 26.10=2.4.1-1build2
+ubuntu libui-dialog-perl 22.04=1.21-0.1 24.04=1.21-0.1 26.04=1.21-1 26.10=1.21-1
+ubuntu libupnp 18.04
+ubuntu libupnp4 14.04
+ubuntu libusb 22.04=2:0.1.12-32build3 24.04=2:0.1.12-35build1 26.04=2:0.1.12-35build2 26.10=2:0.1.12-35build2
+ubuntu libusbmuxd 22.04=2.0.2-3build2 24.04=2.0.2-4build3 26.04=2.1.1-1 26.10=2.1.1-1
+ubuntu libuser 22.04=1:0.63~dfsg-4build1 24.04=1:0.64~dfsg-2build2 26.04 26.10
+ubuntu libusrsctp 22.04=0.9.5.0-2 24.04=0.9.5.0-2build1 26.04=0.9.5.0-2build2 26.10=0.9.5.0-3
+ubuntu libuv1 22.04 24.04=1.48.0-1.1build1 26.04=1.51.0-2ubuntu1 26.10=1.52.1-4
+ubuntu libv8-3.14 18.04
+ubuntu libva 22.04 24.04 26.04 26.10=2.24.1-2
+ubuntu libvdpau 22.04=1.4-3build2 24.04=1.5-2build1 26.04=1.5-4 26.10=1.5-4
+ubuntu libvisio 22.04 24.04 26.04 26.10=0.1.11-1
+ubuntu libvorbisidec 22.04=1.2.1+git20180316-7 24.04=1.2.1+git20180316-7build1 26.04=1.2.1+git20180316-8build1 26.10=1.2.1+git20180316-8build1
+ubuntu libvpx 22.04 24.04 26.04 26.10=1.16.0-3
+ubuntu libwebp 22.04 24.04=1.3.2-0.4build3 26.04=1.5.0-0.1build1 26.10=1.6.0-0.1
+ubuntu libwmf 22.04=0.2.12-5ubuntu1 24.04=0.2.13-1.1build3 26.04=0.2.14-1 26.10=0.2.14-1
+ubuntu libwpd 22.04=0.10.3-2build1 24.04=0.10.3-2build2 26.04=0.10.3-2build3 26.10=0.10.3-4
+ubuntu libwww-form-urlencoded-xs-perl 22.04 24.04=0.28-1build3 26.04=0.28-1build4 26.10=0.28-1build5
+ubuntu libwww-oauth-perl 22.04 24.04 26.04=1.003-1 26.10=1.003-1
+ubuntu libwww-perl 22.04 24.04 26.04 26.10=6.83-1
+ubuntu libxcursor 22.04=1:1.2.0-2build4 24.04=1:1.2.1-1build1 26.04=1:1.2.3-1build1 26.10=1:1.2.3-1build1
+ubuntu libxdmcp 22.04=1:1.1.3-0ubuntu5 24.04=1:1.1.3-0ubuntu6 26.04=1:1.1.5-2 26.10=1:1.1.5-2
+ubuntu libxfixes 22.04=1:6.0.0-1 24.04=1:6.0.0-2build1 26.04=1:6.0.0-2build2 26.10=1:6.0.0-2build2
+ubuntu libxfont2 16.04
+ubuntu libxkbcommon 22.04=1.4.0-1 24.04=1.6.0-1build1 26.04=1.13.1-1 26.10=1.13.1-1
+ubuntu libxml-twig-perl 22.04=1:3.52-1 24.04=1:3.52-2 26.04=1:3.54-1build1 26.10=1:3.54-1build1
+ubuntu libxmlrpc3-java 18.04
+ubuntu libxmltok 22.04 24.04
+ubuntu libxmpcore-java 22.04 24.04 26.04 26.10=5.1.3-1build1
+ubuntu libxpm 22.04 24.04 26.04 26.10=1:3.5.19-1ubuntu1
+ubuntu libxrandr 22.04=2:1.5.2-1build1 24.04=2:1.5.2-2build1 26.04=2:1.5.4-1build1 26.10=2:1.5.4-1build1
+ubuntu libxs-parse-keyword-perl 22.04=0.21-1build1 24.04=0.39-1build3 26.04 26.10
+ubuntu libxv 22.04 24.04=2:1.0.11-1.1build1 26.04=2:1.0.13-1 26.10=2:1.0.13-1
+ubuntu libxvmc 22.04=2:1.0.12-2build2 24.04=2:1.0.12-2build3 26.04=2:1.0.12-2build4 26.10=2:1.0.12-2build4
+ubuntu libyaml-syck-perl 22.04 24.04 26.04 26.10=1.47-1build1
+ubuntu libyang 22.04 26.04 26.10
+ubuntu libyang2 22.04 24.04
+ubuntu libzapojit 22.04
+ubuntu libzen 22.04=0.4.39-1 24.04=0.4.41-2.1build1 26.04=0.4.41-4 26.10=0.4.41-4
+ubuntu libzip 22.04=1.7.3-1ubuntu2 24.04=1.7.3-1.1ubuntu2 26.04=1.11.4-2 26.10=1.11.4-2build1
+ubuntu libzrtpcpp 16.04
+ubuntu lief 22.04
+ubuntu liferea 22.04 24.04=1.15.4-1ubuntu2 26.04=1.16.7+ds-1build1 26.10=1.16.14+ds-1
+ubuntu lightdm 22.04=1.30.0-0ubuntu5 24.04=1.30.0-0ubuntu14 26.04 26.10
+ubuntu lightdm-gtk-greeter 22.04=2.0.8-2ubuntu1 24.04=2.0.9-0ubuntu3 26.04=2.0.9-0ubuntu3.1 26.10=2.0.9-0ubuntu3.1
+ubuntu lightspeed 22.04
+ubuntu lilypond 22.04=2.22.1-2 24.04=2.24.3-1build3 26.04=2.24.4-6 26.10=2.24.4-6
+ubuntu limnoria 22.04=2022.3.17-1 24.04=2023.11.18-1 26.04=2026.1.16-1 26.10=2026.5.8-1
+ubuntu links2 22.04=2.25-1build1 24.04=2.29-1build6 26.04=2.29-2build1 26.10=2.29-2ubuntu1
+ubuntu linphone 22.04 24.04
+ubuntu lintian 22.04=2.114.0ubuntu1 24.04=2.117.0ubuntu1 26.04=2.129.0ubuntu2 26.10=2.139.0ubuntu2
+ubuntu linux-allwinner-5.19 22.04
+ubuntu linux-aws-5.0 18.04
+ubuntu linux-aws-5.11 20.04
+ubuntu linux-aws-5.13 20.04
+ubuntu linux-aws-5.15 20.04
+ubuntu linux-aws-5.19 22.04
+ubuntu linux-aws-5.3 18.04
+ubuntu linux-aws-5.4 18.04
+ubuntu linux-aws-5.8 20.04
+ubuntu linux-aws-6.14 24.04
+ubuntu linux-aws-6.17 24.04
+ubuntu linux-aws-6.2 22.04
+ubuntu linux-aws-6.5 22.04
+ubuntu linux-aws-6.8 22.04
+ubuntu linux-aws-7.0 24.04
+ubuntu linux-aws-fips 20.04
+ubuntu linux-aws-hwe 16.04
+ubuntu linux-azure-4.15 18.04
+ubuntu linux-azure-5.11 20.04
+ubuntu linux-azure-5.13 20.04
+ubuntu linux-azure-5.15 20.04
+ubuntu linux-azure-5.19 22.04
+ubuntu linux-azure-5.3 18.04
+ubuntu linux-azure-5.4 18.04
+ubuntu linux-azure-5.8 20.04
+ubuntu linux-azure-6.11 24.04
+ubuntu linux-azure-6.14 24.04
+ubuntu linux-azure-6.17 24.04
+ubuntu linux-azure-6.2 22.04
+ubuntu linux-azure-6.5 22.04
+ubuntu linux-azure-6.8 22.04
+ubuntu linux-azure-7.0 24.04
+ubuntu linux-azure-edge 18.04
+ubuntu linux-azure-fde-5.15 20.04
+ubuntu linux-azure-fde-5.19 22.04
+ubuntu linux-azure-fde-6.14 24.04
+ubuntu linux-azure-fde-6.17 24.04
+ubuntu linux-azure-fde-6.2 22.04
+ubuntu linux-azure-fde-6.8 22.04
+ubuntu linux-azure-fde-7.0 24.04
+ubuntu linux-azure-fips 20.04
+ubuntu linux-azure-nvidia 24.04
+ubuntu linux-azure-nvidia-6.14 24.04
+ubuntu linux-bluefield 20.04
+ubuntu linux-dell300x 18.04
+ubuntu linux-euclid 16.04
+ubuntu linux-fips 20.04
+ubuntu linux-firmware-raspi2 18.04
+ubuntu linux-flo 16.04
+ubuntu linux-gcp-4.15 18.04
+ubuntu linux-gcp-5.11 20.04
+ubuntu linux-gcp-5.13 20.04
+ubuntu linux-gcp-5.15 20.04
+ubuntu linux-gcp-5.19 22.04
+ubuntu linux-gcp-5.3 18.04
+ubuntu linux-gcp-5.4 18.04
+ubuntu linux-gcp-5.8 20.04
+ubuntu linux-gcp-6.11 24.04
+ubuntu linux-gcp-6.14 24.04
+ubuntu linux-gcp-6.17 24.04
+ubuntu linux-gcp-6.2 22.04
+ubuntu linux-gcp-6.5 22.04
+ubuntu linux-gcp-6.8 22.04
+ubuntu linux-gcp-7.0 24.04
+ubuntu linux-gcp-edge 18.04
+ubuntu linux-gcp-fips 20.04
+ubuntu linux-gcp-nvidia 26.04
+ubuntu linux-gke 22.04 24.04 26.04
+ubuntu linux-gke-4.15 18.04
+ubuntu linux-gke-5.0 18.04
+ubuntu linux-gke-5.15 20.04
+ubuntu linux-gke-5.3 18.04
+ubuntu linux-gke-5.4 18.04
+ubuntu linux-gkeop 22.04 24.04
+ubuntu linux-gkeop-5.15 20.04
+ubuntu linux-gkeop-5.4 18.04
+ubuntu linux-goldfish 16.04
+ubuntu linux-grouper 14.04
+ubuntu linux-hwe 18.04
+ubuntu linux-hwe-5.11 20.04
+ubuntu linux-hwe-5.13 20.04
+ubuntu linux-hwe-5.15 20.04
+ubuntu linux-hwe-5.19 22.04
+ubuntu linux-hwe-5.4 18.04
+ubuntu linux-hwe-5.8 20.04
+ubuntu linux-hwe-6.11 24.04
+ubuntu linux-hwe-6.14 24.04
+ubuntu linux-hwe-6.17 24.04
+ubuntu linux-hwe-6.2 22.04
+ubuntu linux-hwe-6.5 22.04
+ubuntu linux-hwe-6.8 22.04
+ubuntu linux-hwe-7.0 24.04
+ubuntu linux-hwe-edge 18.04
+ubuntu linux-ibm 22.04 24.04 26.04
+ubuntu linux-ibm-5.15 20.04
+ubuntu linux-ibm-5.4 18.04
+ubuntu linux-ibm-6.8 22.04
+ubuntu linux-intel 24.04
+ubuntu linux-intel-5.13 20.04
+ubuntu linux-intel-iot-realtime 22.04
+ubuntu linux-intel-iotg 22.04
+ubuntu linux-intel-iotg-5.15 20.04
+ubuntu linux-iot 20.04
+ubuntu linux-joule 16.04
+ubuntu linux-kvm 22.04
+ubuntu linux-lowlatency 22.04 24.04
+ubuntu linux-lowlatency-hwe-5.15 20.04
+ubuntu linux-lowlatency-hwe-5.19 22.04
+ubuntu linux-lowlatency-hwe-6.11 24.04
+ubuntu linux-lowlatency-hwe-6.2 22.04
+ubuntu linux-lowlatency-hwe-6.5 22.04
+ubuntu linux-lowlatency-hwe-6.8 22.04
+ubuntu linux-lts-utopic 14.04
+ubuntu linux-lts-vivid 14.04
+ubuntu linux-lts-wily 14.04
+ubuntu linux-lts-xenial 14.04
+ubuntu linux-maguro 14.04
+ubuntu linux-mako 16.04
+ubuntu linux-manta 14.04
+ubuntu linux-nvidia 22.04 24.04 26.04
+ubuntu linux-nvidia-5.19 22.04
+ubuntu linux-nvidia-6.11 24.04
+ubuntu linux-nvidia-6.14 24.04
+ubuntu linux-nvidia-6.17 24.04
+ubuntu linux-nvidia-6.2 22.04
+ubuntu linux-nvidia-6.5 22.04
+ubuntu linux-nvidia-6.8 22.04
+ubuntu linux-nvidia-7.0 24.04
+ubuntu linux-nvidia-bos 26.04
+ubuntu linux-nvidia-lowlatency 24.04
+ubuntu linux-nvidia-tegra 22.04 24.04
+ubuntu linux-nvidia-tegra-5.15 20.04
+ubuntu linux-nvidia-tegra-igx 22.04
+ubuntu linux-oem 18.04
+ubuntu linux-oem-5.10 20.04
+ubuntu linux-oem-5.13 20.04
+ubuntu linux-oem-5.14 20.04
+ubuntu linux-oem-5.17 22.04
+ubuntu linux-oem-5.6 20.04
+ubuntu linux-oem-6.0 22.04
+ubuntu linux-oem-6.1 22.04
+ubuntu linux-oem-6.11 24.04
+ubuntu linux-oem-6.14 24.04
+ubuntu linux-oem-6.17 24.04
+ubuntu linux-oem-6.5 22.04
+ubuntu linux-oem-6.8 24.04
+ubuntu linux-oem-7.0 26.04
+ubuntu linux-oem-7.3 26.04
+ubuntu linux-oem-osp1 18.04
+ubuntu linux-oracle-5.0 18.04
+ubuntu linux-oracle-5.11 20.04
+ubuntu linux-oracle-5.13 20.04
+ubuntu linux-oracle-5.15 20.04
+ubuntu linux-oracle-5.3 18.04
+ubuntu linux-oracle-5.4 18.04
+ubuntu linux-oracle-5.8 20.04
+ubuntu linux-oracle-6.14 24.04
+ubuntu linux-oracle-6.17 24.04
+ubuntu linux-oracle-6.5 22.04
+ubuntu linux-oracle-6.8 22.04
+ubuntu linux-oracle-7.0 24.04
+ubuntu linux-raspi-5.4 18.04
+ubuntu linux-raspi-realtime 24.04
+ubuntu linux-raspi2 20.04
+ubuntu linux-raspi2-5.3 18.04
+ubuntu linux-riscv-5.11 20.04
+ubuntu linux-riscv-5.15 20.04
+ubuntu linux-riscv-5.19 22.04
+ubuntu linux-riscv-5.8 20.04
+ubuntu linux-riscv-6.14 24.04
+ubuntu linux-riscv-6.17 24.04
+ubuntu linux-riscv-6.5 22.04
+ubuntu linux-riscv-6.8 22.04
+ubuntu linux-riscv-7.0 24.04
+ubuntu linux-snapdragon 18.04
+ubuntu linux-starfive-5.19 22.04
+ubuntu linux-starfive-6.2 22.04
+ubuntu linux-starfive-6.5 22.04
+ubuntu linux-vmware 24.04 26.04
+ubuntu linux-xilinx 24.04
+ubuntu linux-xilinx-zynqmp 22.04
+ubuntu litestar 25.04
+ubuntu lldpad 22.04=1.1-1 24.04=1.1+git20221028.aa18720-2 26.04=1.1.1-1build2 26.10=1.1.1-1build2
+ubuntu llm 26.04
+ubuntu llvm-toolchain-10 20.04
+ubuntu llvm-toolchain-11 22.04
+ubuntu llvm-toolchain-12 22.04
+ubuntu llvm-toolchain-13 22.04
+ubuntu llvm-toolchain-14 22.04 24.04 25.10
+ubuntu llvm-toolchain-15 22.04 24.04
+ubuntu llvm-toolchain-16 24.04
+ubuntu llvm-toolchain-17 24.04 26.04=1:17.0.6-23ubuntu7 26.10
+ubuntu llvm-toolchain-18 20.04 24.04 26.04 26.10
+ubuntu llvm-toolchain-3.5 16.04
+ubuntu llvm-toolchain-3.6 16.04
+ubuntu llvm-toolchain-3.7 18.04
+ubuntu llvm-toolchain-3.8 16.04
+ubuntu llvm-toolchain-3.9 18.04
+ubuntu llvm-toolchain-4.0 18.04
+ubuntu llvm-toolchain-5.0 18.04
+ubuntu llvm-toolchain-6.0 20.04
+ubuntu llvm-toolchain-7 20.04
+ubuntu llvm-toolchain-8 20.04
+ubuntu llvm-toolchain-9 20.04
+ubuntu localepurge 22.04=0.7.3.10 24.04=0.7.3.10 26.04=0.7.3.11build1 26.10=0.7.3.11build1
+ubuntu loganalyzer 22.04
+ubuntu logcheck 22.04=1.3.23 24.04=1.4.3 26.04=1.4.7build1 26.10=1.4.7build1
+ubuntu logrotate 22.04 24.04=3.21.0-2build1 26.04=3.22.0-1build1 26.10=3.22.0-1build1
+ubuntu lomiri-download-manager 22.04 24.04 26.04 26.10=0.3.3-1
+ubuntu lout 20.04
+ubuntu lshell 16.04
+ubuntu lsyncd 22.04=2.2.3-1 24.04=2.2.3-1 26.04=2.2.3-1build1
+ubuntu lua-bitop 22.04 24.04 26.04=1.0.3-2 26.10
+ubuntu lua5.2 22.04=5.2.4-2 24.04=5.2.4-3build2 26.04=5.2.4-4 26.10=5.2.4-4
+ubuntu lua5.3 22.04=5.3.6-1build1 24.04=5.3.6-2build2 26.04=5.3.6-3 26.10=5.3.6-4
+ubuntu lua5.4 22.04 24.04=5.4.6-3build2 26.04=5.4.8-1build1 26.10=5.4.9-1
+ubuntu luanti 26.04 26.10=5.15.2+dfsg-2build1
+ubuntu lxd 20.04
+ubuntu lxdm 22.04=0.5.3-4 24.04=0.5.3-5build2 26.04=0.5.3-7 26.10=0.5.3-7
+ubuntu lxml 22.04 24.04 26.04 26.10=6.1.3-1
+ubuntu lxterminal 22.04=0.4.0-2 24.04=0.4.0-2build2 26.04=0.4.1-1 26.10=0.4.1-1
+ubuntu lynis 22.04=3.0.7-1 24.04=3.0.9-1 26.04=3.1.6-1 26.10=3.1.6-1
+ubuntu lynx 22.04=2.9.0dev.10-1 24.04=2.9.0rel.0-2build2 26.04=2.9.2-2 26.10=2.9.3-2
+ubuntu lz4 22.04=1.9.3-2build2 24.04=1.9.4-1build1 26.04=1.10.0-8 26.10=1.10.0-10
+ubuntu lzo2 22.04=2.10-2build3 24.04=2.10-2build4 26.04=2.10-3build2 26.10=2.10-3build2
+ubuntu m2crypto 22.04 24.04 26.04
+ubuntu maas 20.04
+ubuntu macopix 22.04=3.4.0+dfsg.1-3build1 24.04=3.4.0+dfsg.1-3build3 26.04=3.4.0+dfsg.1-4build1
+ubuntu mactelnet 22.04=0.4.4-4 24.04=0.4.4-4build1 26.04=0.6.3-2build1 26.10=0.6.3-2build2
+ubuntu magics++ 22.04=4.10.1-1 24.04=4.15.3-1build2 26.04=4.16.0+really4.16.0-2 26.10=4.16.3-2
+ubuntu magpierss 20.04
+ubuntu maildrop 22.04=2.9.3-2build2 26.04=3.2.1-2 26.10=4.0.4-1
+ubuntu mailman 20.04
+ubuntu mailman3 20.04 24.04=3.3.8-3.1 26.04=3.3.10-0ubuntu3 26.10=3.3.10-0ubuntu3
+ubuntu malcontent 22.04=0.10.4-1 24.04=0.11.1-1build4 26.04 26.10
+ubuntu man-db 22.04=2.10.2-1 24.04=2.12.0-4build2 26.04=2.13.1-1build1 26.10=2.13.1-1build1
+ubuntu manila-ui 22.04=1:7.0.0-0ubuntu1 24.04=1:11.0.0-0ubuntu1 26.04=1:15.0.0-0ubuntu1 26.10=1:16.0.0-0ubuntu1
+ubuntu manuskript 22.04=0.12.0-1 24.04=0.16.1-1 26.04=0.16.1-2build1 26.10=0.17.0-1.1
+ubuntu mapproxy 22.04=1.14.0-1 24.04=2.0.2+dfsg-1 26.04=6.0.1+dfsg-2 26.10=7.0.0+dfsg-1
+ubuntu maradns 22.04 24.04
+ubuntu mariadb-10.0 16.04
+ubuntu mariadb-10.1 18.04
+ubuntu mariadb-10.3 20.04
+ubuntu mariadb-10.6 22.04
+ubuntu mariadb-5.5 14.04
+ubuntu markdown-it-py 22.04 24.04=3.0.0-2 26.04=3.0.0-3build1 26.10=4.2.0-3
+ubuntu mat 16.04
+ubuntu mat2 22.04 24.04=0.13.4-2.1 26.04=0.14.0-1ubuntu1 26.10=0.14.0-1ubuntu1
+ubuntu mate-screensaver 22.04=1.26.1-1 24.04=1.26.2-1build2 26.04=1.26.2-1build3 26.10=1.28.1-1
+ubuntu mathjax 22.04 24.04=2.7.9+dfsg-1 26.04=2.7.9+dfsg-1build1 26.10=2.7.9+dfsg-1build1
+ubuntu mathtex 22.04 24.04
+ubuntu matplotlib 22.04=3.5.1-2build1 24.04=3.6.3-1ubuntu5 26.04=3.10.7+dfsg1-2build1 26.10=3.10.9+dfsg1-1
+ubuntu matrix-sydent 22.04 24.04
+ubuntu matrix-synapse 22.04 24.04
+ubuntu maven 22.04 24.04=3.8.7-2 26.04=3.9.12-1 26.10=3.9.12-1
+ubuntu maven-indexer 18.04
+ubuntu maven-shared-utils 22.04 24.04=3.3.4-1 26.04=3.4.2-1build1 26.10=3.4.2-1build1
+ubuntu mawk 22.04=1.3.4.20200120-3 24.04=1.3.4.20240123-1build1 26.04=1.3.4.20260129-1 26.10=1.3.4.20260302-1
+ubuntu mc 22.04 24.04=3:4.8.30-1build2 26.04=3:4.8.33-1.1build1 26.10=3:4.8.33-1.1build1
+ubuntu mcabber 22.04=1.1.2-2 24.04=1.1.2-2build2 26.04=1.1.2-2.1build2 26.10=1.1.2-2.1build2
+ubuntu mcollective 22.04 24.04
+ubuntu mcpp 22.04 24.04 26.04=2.7.2-5.3build1 26.10=2.7.2-5.3build1
+ubuntu mcrypt 22.04=2.6.8-6 24.04=2.6.8-7 26.04=2.6.8-9build1 26.10=2.6.8-9build1
+ubuntu md4c 22.04=0.4.8-1 24.04=0.4.8-1build1 26.04=0.5.2-2build1 26.10=0.5.3-1
+ubuntu mdadm 22.04 24.04=4.3-1ubuntu2 26.04=4.5-5ubuntu1 26.10=4.6-3ubuntu1
+ubuntu mediatomb 16.04
+ubuntu mednafen 22.04=1.29.0+dfsg-1 24.04=1.29.0+dfsg-1build3 26.04=1.32.1+dfsg-2build2 26.10=1.32.1+dfsg-3
+ubuntu mensis 16.04
+ubuntu menu-cache 22.04=1.1.0-1.1 24.04=1.1.0-1.1build3 26.04=1.1.1-1build1 26.10=1.1.1-1build1
+ubuntu mercurial 22.04 24.04 26.04=7.2-3build1 26.10=7.2.4-1ubuntu1
+ubuntu mesa 22.04 24.04 26.04=26.0.3-1ubuntu1 26.10=26.2.4-1ubuntu1
+ubuntu meshtastic 26.04=2.7.7-1 26.10=2.7.11-1
+ubuntu metview 22.04=5.14.1-1 24.04=5.21.2-1build3 26.04=5.25.0-1
+ubuntu mgetty 22.04=1.2.1-1.1 24.04=1.2.1-1.2 26.04=1.2.1-5 26.10=1.2.1-8
+ubuntu midgard2-core 16.04
+ubuntu midori 20.04
+ubuntu milkytracker 22.04 24.04=1.04.00.20230830+dfsg-1build2 26.04=1.06+dfsg-2 26.10=1.06+dfsg-2
+ubuntu miller 22.04=6.0.0-1 24.04=6.11.0-1 26.04=6.16.0-1 26.10=6.18.1-1
+ubuntu mime-support 22.04=3.66
+ubuntu mina 22.04 24.04
+ubuntu minetest 22.04 24.04
+ubuntu ming 16.04
+ubuntu minicom 22.04=2.8-2 24.04=2.9-4 26.04=2.10-1ubuntu1 26.10=2.11.1-2
+ubuntu minissdpd 22.04=1.5.20211105-1 24.04=1.6.0-2 26.04=1.6.0-3build1 26.10=1.6.0-3build1
+ubuntu minizinc 22.04=2.5.3+dfsg1-1 24.04=2.8.2+dfsg1-1build2 26.04=2.9.3+dfsg1-1 26.10=2.9.7+dfsg1-1
+ubuntu minizip 22.04=1.1-8build1
+ubuntu mldemos 20.04
+ubuntu mlocate 20.04
+ubuntu mock 18.04
+ubuntu mod-gnutls 22.04
+ubuntu mod-wsgi 22.04 24.04=5.0.0-1build2 26.04=5.0.2-1build2 26.10=5.0.2-1build2
+ubuntu moin 18.04
+ubuntu mongo-tools 20.04
+ubuntu mongodb 20.04
+ubuntu monitorix 22.04=3.14.0-1 24.04=3.15.0-1 26.04=3.16.0-1build1 26.10=3.16.0-1build1
+ubuntu mono-reference-assemblies 18.04
+ubuntu monopd 22.04=0.10.2-6 24.04=0.10.2-6 26.04=0.10.4-1build1 26.10=0.10.4-2
+ubuntu moodle 18.04
+ubuntu most 22.04=5.0.0a-4 24.04=5.2.0-1 26.04=5.2.0-1.1build1 26.10=5.2.0-1.1build1
+ubuntu movabletype-opensource 14.04
+ubuntu movim 20.04
+ubuntu mozillavpn 22.04
+ubuntu mozjs102 22.04 24.04
+ubuntu mozjs115 24.04 25.04
+ubuntu mozjs24 16.04
+ubuntu mozjs38 18.04
+ubuntu mozjs52 20.04
+ubuntu mozjs68 20.04
+ubuntu mozjs78 22.04
+ubuntu mozjs91 22.04
+ubuntu mp4v2 18.04
+ubuntu mpack 22.04=1.6-18 24.04=1.6-18 26.04=1.6-19build1 26.10=1.6-19build1
+ubuntu mpfr4 22.04=4.1.0-3build3 24.04=4.2.1-1build1 26.04=4.2.2-3 26.10=4.2.2-3
+ubuntu mpg123 22.04 24.04 26.04=1.33.3-2 26.10=1.33.7-1
+ubuntu mpmath 22.04=1.2.1-2 24.04=1.2.1-3 26.04=1.3.0-2 26.10=1.4.1-3
+ubuntu mpop 22.04=1.4.16-2 24.04=1.4.18-1build2 26.04=1.4.21-1build1 26.10=1.4.22-1
+ubuntu mqtt-client 22.04=1.16-1 24.04=1.16-1 26.04=1.16-1build1 26.10=1.16-1build1
+ubuntu mrxvt 16.04
+ubuntu msgpack 16.04
+ubuntu msgpuck 22.04 24.04 26.04=2.0-1 26.10=2.0-1
+ubuntu msmtp 22.04=1.8.16-1 24.04=1.8.24-1build2 26.04=1.8.32-1 26.10=1.8.33-1
+ubuntu mudlet 20.04
+ubuntu multimon-ng 22.04 24.04=1.3.0+dfsg-1 26.04=1.3.1+dfsg-1.1build1 26.10=1.3.1+dfsg-1.1build1
+ubuntu multipart 26.04 26.10=2.0.0-1
+ubuntu mumble 22.04 24.04 26.04 26.10=1.5.857-2
+ubuntu munge 22.04 24.04 26.04=0.5.16-1.1 26.10=0.5.16-1.1
+ubuntu murano 22.04 24.04
+ubuntu murano-dashboard 22.04=1:13.0.0-0ubuntu1 24.04=1:16.0.0-0ubuntu1
+ubuntu musescore 20.04
+ubuntu mustache.js 22.04=2.3.2-2 24.04=3.0.1-1 26.04=3.0.1-2 26.10=3.2.0-2
+ubuntu mutter 22.04=42.0-3ubuntu2 24.04=46.0-1ubuntu9 26.04 26.10=51.0-1ubuntu3
+ubuntu mvel 22.04=2.4.4-1 24.04=2.4.4-2 26.04=2.5.2-1 26.10=2.5.2-1
+ubuntu mydumper 22.04 24.04 26.04=0.10.1-2ubuntu1 26.10=0.10.1-2ubuntu1
+ubuntu myrepos 22.04=1.20180726 24.04=1.20180726 26.04=1.20180726build1 26.10=1.20180726build1
+ubuntu mysql-5.5 14.04
+ubuntu mysql-5.6 14.04
+ubuntu mysql-5.7 18.04
+ubuntu mysql-8.0 22.04 24.04
+ubuntu mysql-8.4 26.04
+ubuntu mysql-connector-java 18.04
+ubuntu mysql-connector-net 18.04
+ubuntu mysql-workbench 18.04
+ubuntu nagios-nrpe 22.04=4.0.3-1ubuntu2 24.04=4.1.0-1ubuntu3 26.04=4.1.3-1ubuntu2 26.10=4.1.3-1ubuntu3
+ubuntu nagios3 18.04
+ubuntu nagstamon 22.04=3.8.0-1 24.04=3.14.0+ds1-1 26.04=3.16.2+ds1-3 26.10=3.18.2+ds1-1
+ubuntu nano 22.04 24.04 26.04 26.10=9.2-1
+ubuntu nbd 22.04 24.04=1:3.26.1-1build1 26.04=1:3.26.1-6.1ubuntu2 26.10=1:3.27.1-3ubuntu1
+ubuntu ncmpc 22.04=0.46-1 24.04=0.49-1build2 26.04=0.52-1build1 26.10=0.52-1build1
+ubuntu ncurses 22.04 24.04 26.04=6.6+20251231-1 26.10=6.6+20260608-2
+ubuntu ndoutils 16.04
+ubuntu nescc 22.04
+ubuntu net-tools 22.04 24.04 26.04=2.10-2ubuntu1 26.10=2.10-2ubuntu1
+ubuntu netdata 22.04 24.04 24.10
+ubuntu netkit-rsh 22.04
+ubuntu netkit-telnet 22.04
+ubuntu netplan.io 22.04 24.04 26.04=1.2-1ubuntu5 26.10=1.2.2-3
+ubuntu netqmail 20.04
+ubuntu nettle 22.04=3.7.3-1build2 24.04=3.9.1-2.2build1 26.04=3.10.2-1 26.10=3.10.2-1
+ubuntu netty-3.9 18.04
+ubuntu network-manager-applet 22.04=1.24.0-1ubuntu3 24.04=1.34.0-1ubuntu3 26.04=1.36.0-4ubuntu1 26.10=1.36.0-4ubuntu1
+ubuntu network-manager-fortisslvpn 22.04 24.04
+ubuntu network-manager-openconnect 22.04 24.04 26.04=1.2.10-4.1 26.10=1.2.10-4.1
+ubuntu network-manager-openvpn 22.04 24.04 26.04=1.12.5-1 26.10=1.12.5-1ubuntu1
+ubuntu network-manager-pptp 22.04 24.04 26.04=1.2.12-6 26.10=1.2.12-7
+ubuntu network-manager-ssh 22.04=1.2.11-1 24.04=1.2.11-1.1build2 26.04=1.4.4-1 26.10=1.4.5-1
+ubuntu network-manager-strongswan 22.04 24.04 26.04=1.6.4-1 26.10=1.6.4-1
+ubuntu networkd-dispatcher 22.04 24.04=2.2.4-1 26.04=2.2.4-1.1ubuntu1 26.10=2.2.4-1.1ubuntu2
+ubuntu neuron 22.04 24.04=8.2.2-6build2 26.04=8.2.6-3build1 26.10=8.2.6-3build1
+ubuntu newlib 22.04 24.04 26.04=4.6.0.20260123-1 26.10=4.6.0.20260123-2
+ubuntu newsbeuter 16.04
+ubuntu newtonsoft-json 22.04 24.04
+ubuntu nghttp2 22.04 24.04 26.04 26.10=1.70.0-1
+ubuntu ngircd 22.04=26.1-1 24.04=26.1-2build1 26.04=27-2build1 26.10=28-1
+ubuntu nikola 16.04
+ubuntu nikto 22.04=1:2.1.5-3.1 24.04=1:2.1.5-3.1 26.04=1:2.1.5-3.1build1 26.10=1:2.1.5-3.1build1
+ubuntu nim 20.04 24.04 26.04 26.10
+ubuntu ninja 16.04
+ubuntu ninja-build 22.04=1.10.1-1 24.04=1.11.1-2 26.04=1.13.2-1 26.10=1.13.2-1
+ubuntu nip2 22.04=8.7.1-2build1 24.04=8.9.1-1build3 26.04=8.9.1-2build1
+ubuntu nncp 22.04 24.04 26.04=8.12.1-2 26.10=8.12.1-4
+ubuntu nodau 22.04 24.04=0.3.14-1build2 26.04=0.3.14-1build3 26.10=0.3.14-1build4
+ubuntu node-ansi-up 22.04 24.04=5.1.0+dfsg-2 26.04=5.1.0+dfsg-3 26.10=5.1.0+dfsg-4
+ubuntu node-async 22.04=0.8.0-5 24.04=0.8.0-6 26.04=3.2.6+dfsg-3 26.10=3.2.6+dfsg-3
+ubuntu node-babel 20.04
+ubuntu node-bl 22.04=5.0.0-1 24.04=5.1.0-1 26.04=5.1.0-1 26.10=5.1.0-4
+ubuntu node-bowser 18.04
+ubuntu node-browserify-sign 22.04 24.04=4.2.2-1 26.04=4.2.5-1 26.10=4.2.6-1
+ubuntu node-browserslist 22.04 24.04 26.04 26.10=4.28.7+~cs8.16.65-1
+ubuntu node-cached-path-relative 22.04=1.1.0+~1.0.0-1 24.04=1.1.0+~1.0.0-3 26.04=1.1.0+~1.0.2-1 26.10=1.1.0+~1.0.2-1
+ubuntu node-chart.js 22.04=3.7.1+~0.1.9-1 24.04=3.9.1+~cs3.1.2-3 26.04=3.9.1+~cs3.1.2-3 26.10=3.9.1+~cs3.1.2-3
+ubuntu node-cipher-base 22.04 24.04 26.04=1.0.6+~1.0.3-1 26.10=1.0.7+~1.0.3-1
+ubuntu node-cli 18.04
+ubuntu node-connect 22.04 24.04=3.7.0+~3.4.35-1 26.04=3.7.0+~3.4.38-1 26.10=3.7.0+~3.4.38-1
+ubuntu node-cookie 22.04 24.04 26.04=0.7.1+~0.6.0-1 26.10=0.7.2+~0.6.0-1
+ubuntu node-cookie-signature 22.04=1.1.0+~1.0.3-1 24.04=1.2.1+~1.1.2-1build2 26.04=1.2.2+~1.1.2-1 26.10=1.2.2+~1.1.2-1
+ubuntu node-css-what 22.04=5.1.0-2 24.04=6.1.0-5 26.04=6.1.0-5 26.10=6.2.2-3
+ubuntu node-debug 22.04=4.3.2+~cs4.1.7-1 24.04=4.3.4+~cs4.1.7-1 26.04=4.4.3+~4.1.13-1 26.10=4.4.3+~4.1.13-1
+ubuntu node-deep-extend 22.04=0.6.0-2 24.04=0.6.0-4 26.04=0.6.0-4 26.10=0.6.0-4
+ubuntu node-dot-prop 22.04=7.2.0-2 24.04=7.2.0-3 26.04=7.2.0-3 26.10=7.2.0-3
+ubuntu node-ejs 22.04 24.04 26.04=3.1.10+~3.1.5-2 26.10=3.1.10+~3.1.5-2
+ubuntu node-eventsource 22.04 24.04=2.0.2+~1.1.10-1 26.04=2.0.2+~1.1.10-2 26.10=2.0.2+~1.1.10-2
+ubuntu node-extend 22.04=3.0.2+~3.0.1-1 24.04=3.0.2+~3.0.1-3 26.04=3.0.2+~3.0.4-1 26.10=3.0.2+~3.0.4-4
+ubuntu node-fresh 22.04=0.5.2+~0.5.0-1 24.04=0.5.2+~0.5.0-2 26.04=2.0.0+~0.5.3-1 26.10=2.0.0+~0.5.3-1
+ubuntu node-fstream 22.04=1.0.12-5 24.04=1.0.12-7
+ubuntu node-getobject 22.04=1.0.2-2 24.04=1.1.1-1 26.04=1.1.1-2 26.10=1.1.1-2
+ubuntu node-glob-parent 22.04=6.0.2+~5.1.1-1 24.04=6.0.2+~5.1.1-2 26.04=6.0.2+~5.1.3-1 26.10=6.0.2+~5.1.3-1
+ubuntu node-growl 22.04=1.10.5-4 24.04=1.10.5-4 26.04=1.10.5-4 26.10=1.10.5-4
+ubuntu node-hawk 22.04 24.04=9.0.1-1 26.04=9.0.2-1 26.10=9.0.2-1
+ubuntu node-hosted-git-info 22.04=4.0.2-1 24.04=6.1.1-2 26.04=9.0.2-1build1 26.10=9.0.2-3
+ubuntu node-ini 22.04=2.0.1-1 24.04=3.0.1-2 26.04=3.0.1-2 26.10=3.0.1-5
+ubuntu node-jose 22.04 24.04 25.10
+ubuntu node-jquery 22.04=3.6.0+dfsg+~3.5.13-1 24.04=3.6.1+dfsg+~3.5.14-1 26.04=3.7.1+dfsg+~3.5.33-1build1 26.10=3.7.1+dfsg+~3.5.33-1build1
+ubuntu node-json-schema 22.04=0.4.0+~7.0.9-1 24.04=0.4.0+~7.0.11-1 26.04=0.4.0+~7.0.15-1 26.10=0.4.0+~7.0.15-1
+ubuntu node-json5 22.04 24.04=2.2.3+dfsg-1build1 26.04=2.2.3+dfsg-3 26.10=2.2.3+dfsg-8
+ubuntu node-kind-of 22.04=6.0.3+dfsg-2 24.04=6.0.3+dfsg-2 26.04=6.0.3+dfsg-2 26.10=6.0.3+dfsg-2
+ubuntu node-knockout 22.04=3.5.1-2 24.04=3.5.1+ds-1 26.04=3.5.2+ds-1 26.10=3.5.3+ds-1
+ubuntu node-log4js 22.04=6.4.1+~cs8.3.5-1 24.04=6.9.1+~cs8.4.19-1 26.04=6.9.1+~cs8.4.19-1 26.10=6.9.1+~cs8.4.19-4
+ubuntu node-macaddress 22.04=0.5.2-1 24.04=0.5.3-2 26.04=0.5.4-1 26.10=0.5.4-1
+ubuntu node-matrix-js-sdk 22.04 24.04
+ubuntu node-merge 22.04 24.04=2.1.1+ds-4 26.04=2.1.1+ds-5 26.10=2.1.1+ds-6
+ubuntu node-mermaid 22.04 26.10
+ubuntu node-mime 22.04=3.0.0+dfsg+~cs3.96.1-1 24.04=3.0.0+dfsg+~cs6.97.2-1 26.04=4.1.0+dfsg+~cs8.97.10-6build5 26.10=4.1.0+dfsg+~cs8.97.10-7
+ubuntu node-mixin-deep 22.04=2.0.1-3 24.04=2.0.1-3 26.04=2.0.1-3 26.10
+ubuntu node-mocha 22.04=9.2.1+ds1+~cs28.3.8-1 24.04=10.4.0+ds1+~cs33.1.8-1 26.04=11.7.5+ds1+~cs36.3.14-2 26.10=11.8.0+ds1+~cs36.4.12-2
+ubuntu node-mongodb 22.04 24.04 25.10
+ubuntu node-mqtt-packet 22.04=7.1.1-1 24.04=9.0.0-1 26.04=9.0.2-1 26.10=9.0.2-1
+ubuntu node-mysql 22.04=2.18.1+~2.3.2-1 24.04=2.18.1+~2.3.2-2 26.04=2.18.1+~2.3.3-1 26.10=2.18.1+~2.3.3-1
+ubuntu node-negotiator 22.04=0.6.2+~0.6.1-1 24.04=0.6.3+~0.6.1-1 26.04=0.6.3+~0.6.1-1 26.10=0.6.4+~0.6.4-1
+ubuntu node-node-forge 22.04
+ubuntu node-nth-check 22.04=2.0.1-1 24.04=2.1.1-3 26.04=2.1.1-5 26.10=2.1.1-6
+ubuntu node-object-path 22.04=0.11.8+~0.11.1-1 24.04=0.11.8+~0.11.1-2 26.04=0.11.8+~0.11.4-1 26.10=0.11.8+~0.11.4-1
+ubuntu node-path-to-regexp 22.04 24.04 26.04=8.4.0-1 26.10=8.4.2-1
+ubuntu node-pathval 22.04=1.1.1-2 24.04=1.1.1+~1.1.0-1 26.04=1.1.1+~1.1.0-1 26.10=1.1.1+~1.1.0-1
+ubuntu node-redis 22.04 24.04=4.5.1+~1.1.2-2 26.04=4.6.14+~1.1.2-2 26.10=4.6.14+~1.1.2-5
+ubuntu node-request 22.04 24.04
+ubuntu node-send 22.04 24.04 26.04=1.2.1+~cs2.4.1-1 26.10=1.2.1+~cs2.4.1-1
+ubuntu node-serve-index 22.04=1.9.1-6 24.04=1.9.1-6 26.04=1.9.1+~1.9.4-2 26.10=1.9.1+~1.9.4-2
+ubuntu node-sha.js 22.04 24.04 26.04=2.4.12+~3.0.5-1 26.10=2.4.12+~3.0.5-1
+ubuntu node-shelljs 22.04=0.8.5+~cs0.8.10-1 24.04=0.8.5+~cs0.8.10-2 26.04=0.8.5+~cs0.8.10-6 26.10=0.8.5+~cs0.8.10-6
+ubuntu node-sprintf-js 22.04=1.1.2+ds1+~1.1.2-1 24.04=1.1.2+ds1+~1.1.2-1 26.04=1.1.3+ds1+~1.1.4-2 26.10=1.1.3+ds1+~1.1.4-2
+ubuntu node-sqlite3 22.04 24.04=5.1.5+ds1-1build1 26.04=5.1.5+ds1-1build4 26.10=6.0.1+ds1-1build1
+ubuntu node-sshpk 22.04=1.16.1+dfsg1-1 24.04=1.17.0+dfsg-2 26.04=1.17.0+dfsg-2 26.10=1.17.0+dfsg-2
+ubuntu node-ssri 22.04 24.04=9.0.1-2 26.04=9.0.1-3 26.10=9.0.1-6
+ubuntu node-static 22.04 24.04 26.04
+ubuntu node-static-eval 22.04=2.1.0-2 24.04=2.1.0-3 26.04=2.1.1-1 26.10=2.1.1-4
+ubuntu node-stringstream 22.04=1.0.0-2 24.04=1.0.0-2 26.04=1.0.0-2 26.10=1.0.0-2
+ubuntu node-superagent 22.04=7.1.1-1 24.04=8.0.5-1 26.04=10.3.0-1 26.10=10.3.0-1
+ubuntu node-thenify 22.04=3.3.1-2 24.04=3.3.1-3 26.04=3.3.1-4 26.10=3.3.1-4
+ubuntu node-tmp 22.04 24.04 26.04 26.10=0.2.7+dfsg+~0.2.6-1
+ubuntu node-tough-cookie 22.04 24.04=4.1.3+~4.0.2-2 26.04=4.1.4+~4.0.5-2 26.10=4.1.4+~4.0.5-2
+ubuntu node-trim-newlines 22.04=3.0.0+~3.0.0-1 24.04=3.0.0+~3.0.0-1 26.04=3.0.0+~3.0.0-1 26.10=3.0.0+~3.0.0-1
+ubuntu node-url-parse 22.04=1.5.9+~1.4.8-1 24.04=1.5.10+~1.4.8-3 26.04=1.5.10+~1.4.11-1 26.10=1.5.10+~1.4.11-1
+ubuntu node-xmlhttprequest 22.04=1.8.0-4 24.04=1.8.0-4 26.04=3.1.0-1 26.10=3.1.0-1
+ubuntu node-xmlhttprequest-ssl 20.04
+ubuntu node-y18n 22.04 24.04=5.0.8+~5.0.0-3 26.04=5.0.8+~5.0.0-4 26.10=5.0.8+~5.0.0-5
+ubuntu node-yaml 22.04 24.04 26.04 26.10=2.8.3+~cs0.4.0-3
+ubuntu node-yargs-parser 22.04=21.0.0+~20.2.1-3 24.04=21.1.1+~21.0.0-4 26.04=21.1.1+~21.0.0-4 26.10=21.1.1+~21.0.0-5
+ubuntu nomad 20.04
+ubuntu not-yet-commons-ssl 16.04
+ubuntu notary 22.04=0.7.0+ds1-1 24.04=0.7.0+ds1-2build1 26.04=0.7.0+git20240416.9d2b3b3+ds1-4
+ubuntu notebook 18.04
+ubuntu nova-lxd 16.04
+ubuntu novnc 22.04=1:1.0.0-5 24.04=1:1.3.0-2 26.04=1:1.6.0-2 26.10=1:1.6.0-2
+ubuntu npgsql 22.04 24.04
+ubuntu nrss 18.04
+ubuntu nspr 22.04=2:4.32-3build1 24.04=2:4.35-1.1build1 26.04=2:4.38.2-1ubuntu1 26.10=2:4.39-1ubuntu1
+ubuntu nss 22.04 24.04 26.04 26.10=2:3.127-1
+ubuntu nss-pam-ldapd 22.04=0.9.12-2 24.04=0.9.12-4build1 26.04=0.9.13-2ubuntu2 26.10=0.9.13-2ubuntu2
+ubuntu ntop 16.04
+ubuntu ntopng 22.04 24.04 25.10
+ubuntu ntp 22.04
+ubuntu nuitka 22.04 24.04 26.04
+ubuntu numpy 22.04 24.04=1:1.26.4+ds-6ubuntu1 26.04=1:2.3.5+ds-3ubuntu1 26.10=1:2.4.6+ds-4ubuntu1
+ubuntu nusoap 22.04
+ubuntu nvi 22.04=1.81.6-17 24.04=1.81.6-21 26.04=1.81.6-24 26.10=1.81.6-24
+ubuntu nvidia-graphics-drivers-304 16.04
+ubuntu nvidia-graphics-drivers-304-updates 14.04
+ubuntu nvidia-graphics-drivers-331 14.04
+ubuntu nvidia-graphics-drivers-331-updates 14.04
+ubuntu nvidia-graphics-drivers-340 22.04=340.108-0ubuntu8
+ubuntu nvidia-graphics-drivers-340-updates 18.04
+ubuntu nvidia-graphics-drivers-346 14.04
+ubuntu nvidia-graphics-drivers-346-updates 14.04
+ubuntu nvidia-graphics-drivers-352 18.04
+ubuntu nvidia-graphics-drivers-352-updates 18.04
+ubuntu nvidia-graphics-drivers-361 18.04
+ubuntu nvidia-graphics-drivers-367 18.04
+ubuntu nvidia-graphics-drivers-375 18.04
+ubuntu nvidia-graphics-drivers-384 18.04
+ubuntu nvidia-graphics-drivers-390 22.04
+ubuntu nvidia-graphics-drivers-418-server 22.04
+ubuntu nvidia-graphics-drivers-430 22.04
+ubuntu nvidia-graphics-drivers-435 22.04=435.21-0ubuntu8
+ubuntu nvidia-graphics-drivers-440 22.04
+ubuntu nvidia-graphics-drivers-440-server 22.04=440.95.01-0ubuntu2
+ubuntu nvidia-graphics-drivers-450 22.04
+ubuntu nvidia-graphics-drivers-450-server 22.04
+ubuntu nvidia-graphics-drivers-455 22.04
+ubuntu nvidia-graphics-drivers-460 22.04
+ubuntu nvidia-graphics-drivers-460-server 20.04
+ubuntu nvidia-graphics-drivers-470 22.04 24.04
+ubuntu nvidia-graphics-drivers-470-server 22.04 24.04
+ubuntu nvidia-graphics-drivers-495 18.04
+ubuntu nvidia-graphics-drivers-510 22.04
+ubuntu nvidia-graphics-drivers-510-server 22.04
+ubuntu nvidia-graphics-drivers-515 22.04
+ubuntu nvidia-graphics-drivers-515-server 22.04
+ubuntu nvidia-graphics-drivers-520 22.04
+ubuntu nvidia-graphics-drivers-525 22.04 24.04
+ubuntu nvidia-graphics-drivers-525-server 22.04 24.04
+ubuntu nvidia-graphics-drivers-530 22.04
+ubuntu nvidia-graphics-drivers-535 22.04 24.04
+ubuntu nvidia-graphics-drivers-535-server 22.04 24.04 26.04 26.10=535.261.03-0ubuntu2
+ubuntu nvidia-graphics-drivers-545 22.04
+ubuntu nvidia-graphics-drivers-550 22.04 24.04 26.04
+ubuntu nvidia-graphics-drivers-550-server 22.04 24.04 26.04
+ubuntu nvidia-graphics-drivers-560 26.04
+ubuntu nvidia-graphics-drivers-565-server 22.04 24.04
+ubuntu nvidia-graphics-drivers-575 22.04 24.04 26.04
+ubuntu nvidia-graphics-drivers-575-server 22.04 24.04
+ubuntu nvidia-graphics-drivers-590 22.04 24.04 25.10
+ubuntu nvidia-graphics-drivers-590-server 22.04 24.04 25.10
+ubuntu nvidia-graphics-drivers-595 22.04 24.04 26.04
+ubuntu nvidia-graphics-drivers-595-server 22.04 24.04 26.04
+ubuntu nvidia-graphics-drivers-610 22.04 24.04 26.04
+ubuntu oar 22.04=2.5.9-1 24.04=2.5.10-1 26.04=2.6.1-1build1 26.10=2.6.1-1.1
+ubuntu obs-build 22.04=20210120-1 24.04=20210120-4 26.04=20210120-4build1 26.10=20210120-4build1
+ubuntu oca-core 20.04
+ubuntu ocsinventory-server 22.04 24.04 25.10
+ubuntu oddjob 22.04=0.34.6-1 24.04=0.34.7-2 26.04=0.34.7-2.1build2 26.10=0.34.7-2.1build2
+ubuntu ogmrip 22.04 26.04 26.10
+ubuntu ogre-1.9 22.04 24.04 26.04
+ubuntu ohcount 22.04=4.0.0-1 24.04=4.0.0-4build2 26.04=4.0.0-5 26.10=4.0.0-5
+ubuntu olsrd 18.04
+ubuntu omnidb 22.04 24.04 25.10
+ubuntu onionshare 22.04 24.04 26.04 26.10=2.6.4-1
+ubuntu opam 22.04 24.04 26.04 26.10=2.5.2-1
+ubuntu open-build-service 18.04 24.04 26.04
+ubuntu open-cobol 18.04
+ubuntu open-isns 22.04 24.04 26.04 26.10=0.103-2
+ubuntu openafs 22.04 24.04 26.04=1.8.14-1ubuntu2 26.10=1.8.16.1-1
+ubuntu openam 16.04
+ubuntu openblas 22.04=0.3.20+ds-1 24.04=0.3.26+ds-1 26.04=0.3.32+ds-5 26.10=0.3.33+ds-3
+ubuntu opencc 22.04 24.04 26.04=1.1.9+ds1-4build1 26.10=1.4.1+ds1-7ubuntu1
+ubuntu opencollada 22.04 24.04
+ubuntu openconnect 22.04 24.04 26.04=9.12-3.3 26.10=9.21-5
+ubuntu openfoam 22.04 24.04 25.10 26.10
+ubuntu openfortivpn 22.04 24.04 26.04=1.24.0-2 26.10=1.24.1-1build1
+ubuntu openh264 22.04 24.04 26.04=2.6.0+dfsg-2build1 26.10=2.6.0+dfsg-2build1
+ubuntu openipmi 22.04 24.04 26.04=2.0.37-1build1 26.10=2.0.37-1ubuntu3
+ubuntu openjdk-13 20.04
+ubuntu openjdk-16 20.04
+ubuntu openjdk-18 22.04
+ubuntu openjdk-19 22.04
+ubuntu openjdk-23 24.10
+ubuntu openjdk-26 26.04
+ubuntu openjdk-6 14.04
+ubuntu openjdk-7 14.04
+ubuntu openjdk-9 16.04
+ubuntu openjpa 22.04=2.4.2-6 24.04=2.4.2-9 26.04=2.4.2-9build1 26.10=2.4.2-9build1
+ubuntu openjpeg 16.04
+ubuntu openldap 22.04 24.04=2.6.7+dfsg-1~exp1ubuntu8 26.04=2.6.10+dfsg-1ubuntu5 26.10=2.6.13+dfsg-1ubuntu3
+ubuntu opennebula 18.04
+ubuntu openocd 22.04=0.11.0-1 24.04=0.12.0-1build2 26.04=0.12.0-3build3 26.10=0.12.0-3build3
+ubuntu openpyxl 22.04=3.0.9-1 24.04=3.1.2+dfsg-6 26.04=3.1.5+dfsg-3 26.10=3.1.5+dfsg-4
+ubuntu openrazer 22.04 24.04 26.04=3.11.0+dfsg-1 26.10=3.12.4+dfsg-1
+ubuntu openrefine-butterfly 22.04 24.04 26.04=1.2.6-1build1 26.10=1.2.6-1build1
+ubuntu openrpt 18.04
+ubuntu opensaml2 18.04
+ubuntu opensbi 22.04 24.04=1.4-1 26.04=1.8.1-1 26.10=1.8.1-1
+ubuntu opensearch 24.04
+ubuntu opensips 18.04
+ubuntu openslp-dfsg 16.04
+ubuntu openssl098 14.04
+ubuntu openssl1.0 18.04
+ubuntu openstack 16.04
+ubuntu openstack-trove 22.04
+ubuntu opensysusers 22.04 24.04 26.04
+ubuntu opentmpfiles 20.04
+ubuntu openttd 22.04=12.1-2build1 24.04=13.4-1build3 26.04=15.1-1 26.10=15.1-1
+ubuntu optipng 22.04 24.04=0.7.8+ds-1build2 26.04=7.9.1+ds-2build1 26.10=7.9.1+ds-2build1
+ubuntu opusfile 22.04 24.04=0.12-4build3 26.04=0.12-4build4 26.10=0.12-4build5
+ubuntu oras 26.04 26.10=1.3.3-1
+ubuntu orc 22.04 24.04 26.04=1:0.4.42-2 26.10=1:0.4.44-1
+ubuntu org-mode 22.04 24.04 26.04=9.7.36+dfsg-1 26.10=9.8.9+dfsg-1
+ubuntu ossim 20.04
+ubuntu otrs2 22.04
+ubuntu otter 16.04
+ubuntu owncloud 14.04
+ubuntu owslib 22.04 24.04=0.29.3-1 26.04=0.35.0-1 26.10=0.36.0-1
+ubuntu oxide-qt 16.04
+ubuntu p11-kit 22.04 24.04 26.04 26.10=0.26.5-1
+ubuntu p3scan 16.04
+ubuntu p7zip 22.04 24.04 25.10
+ubuntu p7zip-rar 22.04=16.02-3build1 24.04=16.02+transitional.1
+ubuntu packer 22.04
+ubuntu pacparser 22.04 24.04=1.4.3-1build1 26.04=1.5.0-1build1 26.10=1.5.1-1
+ubuntu pagure 22.04 24.04 26.04
+ubuntu pam 22.04 24.04 26.04 26.10=1.7.0-5ubuntu4
+ubuntu pam-p11 22.04=0.3.1-1ubuntu2 24.04=0.3.1-2ubuntu3 26.04=0.6.1-1 26.10=0.6.1-1build1
+ubuntu pam-pgsql 22.04=0.7.3.2-1 24.04=0.7.3.2-1build1
+ubuntu pam-python 22.04=1.0.9-2 24.04=1.1.0~git20220701.1d4e111-0.4ubuntu3 26.04=1.1.0~git20220701.1d4e111-2build1 26.10=1.1.0~git20220701.1d4e111-2build1
+ubuntu pam-shield 22.04=0.9.6-1.3build2
+ubuntu pam-u2f 22.04 24.04 26.04=1.4.0-3build1 26.10=1.4.0-3build2
+ubuntu pandora 18.04
+ubuntu papers 26.04 26.10=51.0-0ubuntu1
+ubuntu parallel 22.04=20210822+ds-2 24.04=20231122+ds-1 26.04=20240222+ds-3 26.10=20240222+ds-4
+ubuntu paraview 22.04=5.10.0~rc1-1build3 24.04=5.11.2+dfsg-6build5 26.04 26.10
+ubuntu paris-traceroute 20.04
+ubuntu parso 22.04=0.8.1-1 24.04=0.8.3-1 26.04=0.8.5-1 26.10=0.8.7-1
+ubuntu partclone 22.04=0.3.17+dfsg-1build2 24.04=0.3.27+repack-2build2 26.04=0.3.45-1 26.10=0.3.47-1build1
+ubuntu parted 22.04 24.04 26.04 26.10=3.8-2
+ubuntu pasdoc 22.04=0.16.0-2 24.04=0.16.0-2 26.04=0.16.0-2build1 26.10=1.0.4-1
+ubuntu passenger 22.04 24.04=6.0.17+ds-1ubuntu5 26.04 26.10
+ubuntu passportjs 22.04 24.04=0.6.0+~1.0.0-2 26.04=0.6.0+~1.0.0-2build1 26.10=0.6.0+~1.0.0-2build1
+ubuntu patchelf 22.04 24.04=0.18.0-1.1build1 26.04=0.18.0-1.4build1 26.10=0.18.0-1.4build1
+ubuntu pcmanfm 22.04=1.3.2-1 24.04=1.3.2-4build2 26.04=1.4.0-1build1 26.10=1.4.0-1build1
+ubuntu pcre3 22.04 24.04 25.10
+ubuntu pcsc-lite 22.04=1.9.5-3 24.04=2.0.3-1build1 26.04=2.4.1-1 26.10=2.5.1-1
+ubuntu pdfcrack 22.04=0.19-2 24.04=0.20-1 26.04=0.21-1build1 26.10=0.21-1build1
+ubuntu pdfio 26.04 26.10=1.6.5+dfsg-1
+ubuntu pdfkit 22.04 24.04
+ubuntu pdftk-java 22.04 24.04=3.3.3-2 26.04=3.3.3-2build1 26.10=3.3.3-2build1
+ubuntu percona-server-5.6 16.04
+ubuntu percona-toolkit 22.04=3.2.1-1 24.04=3.2.1-1 26.04=3.7.1-2 26.10=3.7.1-4
+ubuntu percona-xtrabackup 18.04 24.04=8.0.35-30-0ubuntu5 26.04=8.4.0-5-0ubuntu1 26.10=9.7.1~rc1-0ubuntu2
+ubuntu percona-xtradb-cluster-5.6 16.04
+ubuntu percona-xtradb-cluster-5.7 18.04
+ubuntu perl6 20.04
+ubuntu perltidy 22.04=20210717-1 24.04=20230309-2 26.04=20250105-1build1 26.10=20250105-1build1
+ubuntu pev 22.04
+ubuntu pg-partman 22.04 24.04 26.04 26.10=5.5.0-1
+ubuntu pgadmin3 20.04
+ubuntu pgagent 22.04 24.04 26.04=4.2.3-5 26.10=4.2.3-5
+ubuntu pgpainless 24.04
+ubuntu pgpdump 22.04=0.34-1 24.04=0.36-1 26.04=0.36-1.1build1 26.10=0.36-1.1build1
+ubuntu pgpool2 22.04 24.04 26.04=4.7.0-1 26.10=4.7.2-1build1
+ubuntu phabricator 22.04=0~git20200925-1 24.04=0~git20220903-2
+ubuntu phamm 22.04
+ubuntu phantomjs 20.04
+ubuntu phoronix-test-suite 18.04
+ubuntu php-cas 22.04 24.04=1.6.0-1 26.04=1.6.0-1build1 26.10=1.6.0-1build1
+ubuntu php-crypt-gpg 22.04 24.04=1.6.8-1 26.04=1.6.11-3 26.10=2.0.0-2
+ubuntu php-doctrine-annotations 22.04=1.13.2-1 24.04=2.0.1-2 26.04=2.0.2-3 26.10=2.0.2-3
+ubuntu php-doctrine-cache 22.04=2.1.1-3ubuntu1 24.04=2.2.0-2ubuntu1 26.04=2.2.0-6 26.10=2.2.0-6
+ubuntu php-doctrine-common 22.04=3.2.2-1 24.04=3.4.3-1 26.04=3.5.0-2
+ubuntu php-doctrine-dbal 22.04=3.3.2+dfsg-1ubuntu1 24.04=3.8.2+dfsg-1ubuntu1 26.04=4.4.1+dfsg-2 26.10=4.4.4+dfsg-1
+ubuntu php-dompdf 22.04
+ubuntu php-dropbox 16.04
+ubuntu php-font-lib 22.04=0.3.1+dfsg-3.1 24.04=0.5.4+dfsg-3 26.04=1.0.2-1 26.10
+ubuntu php-gettext 22.04=1.0.12-5 24.04=1.0.12-6
+ubuntu php-horde 18.04
+ubuntu php-horde-core 18.04
+ubuntu php-horde-crypt 16.04
+ubuntu php-horde-css-parser 18.04
+ubuntu php-horde-data 16.04
+ubuntu php-horde-form 18.04
+ubuntu php-horde-gollem 18.04
+ubuntu php-horde-groupware 18.04
+ubuntu php-horde-image 16.04
+ubuntu php-horde-imap-client 18.04
+ubuntu php-horde-imp 18.04
+ubuntu php-horde-ingo 14.04
+ubuntu php-horde-kronolith 18.04
+ubuntu php-horde-mime-viewer 18.04
+ubuntu php-horde-text-filter 18.04
+ubuntu php-horde-thrift 18.04
+ubuntu php-horde-trean 18.04
+ubuntu php-horde-turba 18.04
+ubuntu php-horde-util 14.04
+ubuntu php-horde-vfs 18.04
+ubuntu php-imagick 22.04=3.6.0-4ubuntu1 24.04=3.7.0-4ubuntu3 26.04=3.8.0-3ubuntu1 26.10=3.8.0-3ubuntu1
+ubuntu php-imap 14.04 25.10
+ubuntu php-jwt 16.04
+ubuntu php-mail 22.04=1.4.1-1ubuntu2 24.04=1.4.1-1.1 26.04=2.0.0-0.1 26.10=2.0.0-0.1
+ubuntu php-mockery 22.04=1.5.0-1 24.04=1.6.7-1 26.04=1.6.12-5 26.10=1.6.15-1
+ubuntu php-nesbot-carbon 20.04
+ubuntu php-nette 18.04
+ubuntu php-nyholm-psr7 22.04 24.04=1.8.1-1 26.04=1.8.2-2 26.10=1.8.2-2
+ubuntu php-openid 16.04
+ubuntu php-pecl-http 22.04=4.2.1+php8-2ubuntu2 24.04=4.2.3-3.1ubuntu8 26.04=4.2.6-3.1ubuntu1 26.10=4.2.6-3.1ubuntu2
+ubuntu php-radius 14.04
+ubuntu php-react-http 20.04
+ubuntu php-xajax 22.04
+ubuntu php-zend-db 16.04
+ubuntu php5 14.04
+ubuntu php7.0 16.04
+ubuntu php7.2 18.04
+ubuntu php7.4 20.04
+ubuntu php8.1 22.04
+ubuntu php8.3 24.04
+ubuntu php8.4 25.10
+ubuntu phpbb3 16.04
+ubuntu phpgacl 16.04
+ubuntu phpliteadmin 22.04=1.9.8.2-2 24.04=1.9.8.2-2 26.04=1.9.8.2-2build1 26.10=1.9.8.2-2build1
+ubuntu picocom 22.04=3.1-2 24.04=3.1-4 26.04=3.1-4build1 26.10=2024-07-0.1
+ubuntu pidgin-otr 22.04=4.0.2-3 24.04=4.0.2-3build1 26.04=4.0.2-6build1 26.10=4.0.2-6build1
+ubuntu pigz 22.04=2.6-1 24.04=2.8-1 26.04=2.8-1build1 26.10=2.8-2ubuntu2
+ubuntu pillow-python2 20.04
+ubuntu pinpoint 22.04 24.04 25.10
+ubuntu pistache 24.04 26.04
+ubuntu pitivi 22.04=2021.05-2 24.04=2023.03-1build3 26.04=2023.03-5 26.10=2023.03-6
+ubuntu pjproject 18.04
+ubuntu pkgconf 22.04 24.04=1.8.1-2build1 26.04=2.5.1-4 26.10=2.5.1-4
+ubuntu pktstat 22.04=1.8.5-7ubuntu1 24.04=1.8.5-8build2 26.04=1.8.5-11 26.10=1.8.5-11
+ubuntu plasma-discover 22.04=5.24.4-0ubuntu1 24.04=5.27.11-0ubuntu2 26.04=6.6.4-0ubuntu1 26.10=6.7.5-0ubuntu1
+ubuntu plexus-utils 18.04
+ubuntu plib 22.04=1.8.5-13 24.04=1.8.5-14.1build1 26.04=1.8.5-15 26.10=1.8.5-15
+ubuntu plinth 20.04
+ubuntu plupload.js 18.04
+ubuntu pluxml 22.04
+ubuntu plv8 18.04
+ubuntu ply 22.04 24.04 26.04=3.11-10 26.10=3.11-11
+ubuntu pmix 22.04 24.04=5.0.1-4.1build1 26.04=6.0.0+really5.0.9-3build1 26.10=6.1.1~rc2-4
+ubuntu pngcheck 22.04=3.0.2-2 24.04=3.0.3-3 26.04=4.0.1-1 26.10=4.0.1-1
+ubuntu pngcrush 22.04=1.8.13-0.1 24.04=1.8.13-1build2 26.04=1.8.13-4 26.10=1.8.13-5
+ubuntu pngquant 22.04=2.13.1-1 24.04=2.18.0-1build2 26.04=2.18.0-1build3 26.10=2.18.0-1build3
+ubuntu polarssl 14.04
+ubuntu polipo 18.04
+ubuntu postbooks 18.04
+ubuntu postfix 22.04 24.04 26.04 26.10=3.11.7-1ubuntu2
+ubuntu postgresql-10 18.04
+ubuntu postgresql-12 20.04
+ubuntu postgresql-14 22.04
+ubuntu postgresql-16 24.04
+ubuntu postgresql-17 25.10
+ubuntu postgresql-9.1 14.04
+ubuntu postgresql-9.3 14.04
+ubuntu postgresql-9.5 16.04
+ubuntu postgresql-common 22.04=238 24.04=257build1 26.04=290ubuntu1 26.10=293ubuntu1
+ubuntu postsrsd 22.04 24.04 26.04 26.10=2.0.11-1
+ubuntu potrace 22.04=1.16-2 24.04=1.16-2build1 26.04=1.16-2build2 26.10=1.16-2build2
+ubuntu pound 22.04 26.04 26.10
+ubuntu powerline-gitstatus 22.04 24.04=1.3.2-1 26.04=1.3.3-1build1 26.10=1.3.3-1build1
+ubuntu powerpc-utils 22.04=1.3.9-1ubuntu1 24.04=1.3.12-0ubuntu2 26.04=1.3.13-2build1 26.10=1.3.13-2build1
+ubuntu pptp-linux 22.04 24.04 26.04=1.10.0-2build1 26.10=1.10.0-2build1
+ubuntu pptpd 22.04
+ubuntu prayer 22.04
+ubuntu prboom-plus 22.04=2:2.6.2-1
+ubuntu prewikka 22.04=5.2.0-2 24.04=5.2.0-2
+ubuntu prey 18.04
+ubuntu privoxy 22.04=3.0.33-1build1 24.04=3.0.34-3ubuntu2 26.04=4.1.0-1 26.10=4.2.0-1ubuntu1
+ubuntu procmail 22.04=3.22-26build2 24.04=3.24-1ubuntu2 26.04=3.24-1ubuntu5 26.10=3.24-1ubuntu6
+ubuntu procps 22.04 24.04=2:4.0.4-4ubuntu3 26.04=2:4.0.4-9ubuntu1 26.10=2:4.0.6-3ubuntu1
+ubuntu profanity 22.04=0.11.1-1build1 24.04=0.14.0-1build5 26.04=0.15.1-1build2 26.10=0.18.2-1
+ubuntu prometheus-alertmanager 22.04 24.04=0.26.0+ds-1 26.04=0.28.1+ds-3 26.10=0.33.1-4
+ubuntu prometheus-blackbox-exporter 22.04=0.19.0-1 24.04=0.24.0-2 26.04=0.26.0-2 26.10=0.26.0-2
+ubuntu prosody-modules 22.04=0.0~hg20210130.dd3bfe8f182e+dfsg-2 24.04=0.0~hg20240124.b109773ce6fe+dfsg-1 26.04=0.0~hg20250402.f315edc39f3d+dfsg-2 26.10=0.0~hg20260723.0971c99bfbc9+dfsg-1
+ubuntu protobuf-c 22.04 24.04=1.4.1-1ubuntu4 26.04=1.5.1-1ubuntu2 26.10=1.5.1-1ubuntu2
+ubuntu provd 24.04 26.04=0.1.5 26.10=0.1.5
+ubuntu psensor 22.04=1.1.5-1.3ubuntu2 24.04=1.1.5-1.4ubuntu2 26.04=1.2.1-3build1 26.10=1.2.1-4
+ubuntu pulseaudio 22.04=1:15.99.1+dfsg1-1ubuntu1 24.04=1:16.1+dfsg1-2ubuntu10 26.04=1:17.0+dfsg1-2ubuntu4 26.10=1:17.0+dfsg1-2ubuntu6
+ubuntu pupnp-1.8 22.04
+ubuntu puppet 22.04
+ubuntu puppet-module-puppetlabs-stdlib 22.04=5.0.0-1 24.04=9.4.1-1 26.04=9.4.1-1build1 26.10=9.4.1-1build1
+ubuntu puppet-module-swift 22.04=19.4.0-2 24.04=23.0.0-2 26.04=27.0.0-1 26.10=28.0.0-1
+ubuntu pure-ftpd 22.04 24.04 26.04
+ubuntu puredata 22.04 24.04=0.54.1+ds-4build3 26.04=0.56.2+ds-1 26.10=0.56.5+ds-2
+ubuntu pycode-browser 22.04=1:1.03-1 24.04=1:1.03-2 26.04=1:1.03-3 26.10=1:1.03-3
+ubuntu pycryptodome 22.04 24.04=3.20.0+dfsg-1 26.04=3.20.0+dfsg-3build1 26.10=3.20.0+dfsg-3build1
+ubuntu pycsw 22.04=2.6.1+dfsg-2 24.04=2.6.1+dfsg-2 26.04=2.6.2+dfsg-3 26.10=2.6.2+dfsg-4
+ubuntu pydantic-settings 26.04 26.10=2.15.0-1
+ubuntu pydrive2 24.04 25.10
+ubuntu pyfribidi 22.04=0.12.0+repack-7build5 24.04=0.12.0+repack-10build2 26.04=0.12.0+repack-12build3 26.10=0.12.0+repack-12build3
+ubuntu pykerberos 22.04=1.1.14-3.1build5 24.04=1.1.14-3.1build9 26.04=1.1.14-3.1build13 26.10=1.1.14-3.1build13
+ubuntu pymatgen 22.04 26.04=2025.10.7+dfsg1-1ubuntu2 26.10=2026.5.4+dfsg1-1
+ubuntu pyopenssl 22.04 24.04 26.04=25.3.0-1ubuntu1 26.10=26.4.0-1
+ubuntu pypdf2 22.04 24.04
+ubuntu pyro 18.04
+ubuntu pyro4 22.04 24.04
+ubuntu pysha3 22.04
+ubuntu pyside 18.04
+ubuntu pyside2 22.04 24.04 25.10
+ubuntu python-aioxmpp 22.04=0.13.1-1 24.04=0.13.3-1
+ubuntu python-apt 22.04 24.04 26.04=3.1.0ubuntu1 26.10=3.1.0ubuntu2
+ubuntu python-azure 22.04 24.04=20230705+git-1 26.04=20260303+git-1 26.10=20260602+git-1
+ubuntu python-azure-storage 20.04
+ubuntu python-babel 22.04=2.8.0+dfsg.1-7 24.04=2.10.3-3build1 26.04=2.17.0-2 26.10=2.17.0-2
+ubuntu python-bcrypt 22.04=3.2.0-1build1 24.04=3.2.2-1build1 26.04=5.0.0-3build1 26.10=5.0.0-6
+ubuntu python-bottle 22.04 24.04=0.12.25-1 26.04=0.13.2-1.1 26.10=0.13.4-0.1
+ubuntu python-cjson 14.04
+ubuntu python-click 22.04=8.0.3-1 24.04=8.1.6-2 26.04=8.2.0+0.really.8.1.8-1build1 26.10=8.3.3-2
+ubuntu python-cogent 22.04 26.10
+ubuntu python-colander 16.04
+ubuntu python-crypto 18.04
+ubuntu python-cryptography 22.04 24.04 26.04 26.10=49.0.0-2ubuntu1
+ubuntu python-dbusmock 22.04=0.27.5-1 24.04=0.31.1-1 26.04=0.38.1-1 26.10=0.38.1-1
+ubuntu python-django-channels 22.04=3.0.4-1 24.04=4.0.0-3 26.04=4.3.2-1 26.10=4.3.2-2
+ubuntu python-eventlet 22.04 24.04 26.04 26.10=0.40.4-4
+ubuntu python-fedora 22.04=1.1.1-1 24.04=1.1.1-1 26.04=1.1.1-5 26.10=1.1.1-6
+ubuntu python-flask-cors 22.04 24.04 26.04=6.0.1-1 26.10=6.0.5-1
+ubuntu python-flask-httpauth 22.04 24.04 26.04 26.10=4.8.1-1.1
+ubuntu python-future 22.04 24.04=0.18.2-6ubuntu2
+ubuntu python-geopandas 22.04 24.04 26.04=1.1.2-1 26.10=1.1.4-1
+ubuntu python-gevent 22.04 24.04=24.2.1-0.1ubuntu2 26.04=24.11.1-1build3 26.10=25.9.1-2
+ubuntu python-gnupg 22.04=0.4.8-1 24.04=0.5.2-1 26.04=0.5.4-1 26.10=0.5.6-1
+ubuntu python-h11 22.04=0.13.0-1 24.04 26.04=0.14.0-1.1 26.10=0.16.0-2
+ubuntu python-html-sanitizer 22.04 24.04
+ubuntu python-httplib2 22.04 24.04 26.04 26.10=0.32.0-1
+ubuntu python-idna 22.04 24.04 26.04 26.10=3.18-1
+ubuntu python-internetarchive 22.04 24.04 26.04=5.7.2-1 26.10=5.11.0-1
+ubuntu python-jose 22.04 24.04
+ubuntu python-kafka 22.04 24.04=2.0.2-5 26.04 26.10
+ubuntu python-keycloak 24.04 25.10 26.10
+ubuntu python-keystoneclient 22.04=1:4.4.0-0ubuntu1 24.04=1:5.4.0-0ubuntu1 26.04=1:5.8.0-4 26.10=1:6.0.0-0ubuntu1
+ubuntu python-ldap 22.04 24.04 26.04=3.4.5-1ubuntu1 26.10=3.4.5-1ubuntu1
+ubuntu python-matrix-nio 22.04 24.04=0.24.0-1 26.04=0.25.2-2 26.10
+ubuntu python-mechanize 22.04=1:0.4.7-1 24.04=1:0.4.9+ds-2 26.04=1:0.4.10+ds-7 26.10=1:0.4.10+ds1-1
+ubuntu python-mistral-lib 22.04=2.5.0-0ubuntu1 24.04=2.10.0-0ubuntu1 26.04=3.5.1-3 26.10=3.6.0-0ubuntu1
+ubuntu python-mkdocs 22.04=1.1.2+dfsg-2ubuntu1 24.04=1.5.3+dfsg-1 26.04=1.6.1+dfsg1-2 26.10=1.6.1+dfsg1-5
+ubuntu python-mode 20.04
+ubuntu python-multidict 22.04=5.1.0-1build2 24.04=6.0.4-1.1build1 26.04 26.10
+ubuntu python-muranoclient 22.04=2.4.1-0ubuntu1 24.04=2.8.0-0ubuntu1 26.04=2.8.0-0ubuntu1
+ubuntu python-nbxmpp 22.04=2.0.4-1 24.04=4.5.4-1 26.04=7.0.0-1 26.10=7.4.0-1
+ubuntu python-numpy 20.04
+ubuntu python-opcua 22.04
+ubuntu python-openstackclient 22.04 24.04=6.6.0-0ubuntu2 26.04=9.0.0-3 26.10=10.3.0-0ubuntu1
+ubuntu python-os-brick 22.04 24.04=6.7.0-0ubuntu1 26.04=7.0.0-1 26.10=7.1.1-0ubuntu1
+ubuntu python-os-vif 22.04=2.7.1-0ubuntu1 24.04=3.5.0-0ubuntu1 26.04=4.3.0-0ubuntu1 26.10=5.2.1-0ubuntu1
+ubuntu python-oslo.messaging 22.04 24.04 26.04 26.10=18.3.0-0ubuntu1
+ubuntu python-oslo.middleware 22.04=4.5.0-0ubuntu1 24.04=6.1.0-0ubuntu1 26.04=8.0.0-2 26.10=8.2.0-0ubuntu1
+ubuntu python-oslo.privsep 22.04 24.04=3.3.0-0ubuntu1 26.04=3.10.1-1 26.10=3.12.0-0ubuntu1
+ubuntu python-oslo.utils 22.04=4.12.2-0ubuntu1 24.04=7.1.0-0ubuntu1 26.04=10.0.0-2 26.10=10.2.0-0ubuntu2
+ubuntu python-parsl 24.04 26.04=2026.02.09+ds-1 26.10=2026.07.27+ds-2
+ubuntu python-psutil 22.04=5.9.0-1build1 24.04=5.9.8-2build2 26.04=7.1.0-1ubuntu1 26.10=7.1.0-1ubuntu1
+ubuntu python-py 22.04=1.10.0-1 24.04=1.11.0-2 26.04=1.11.0-6
+ubuntu python-pycadf 22.04=3.1.1-2 24.04=3.1.1-3 26.04=4.0.1-2 26.10=4.0.1-2
+ubuntu python-pyftpdlib 22.04=1.5.4-2build1 24.04=1.5.9-1 26.04=2.1.0-1 26.10=2.2.0-1
+ubuntu python-pylxd 22.04 24.04=2.2.10-3
+ubuntu python-pymysql 22.04 24.04 26.04=1.1.1-2ubuntu1 26.10=1.1.2-2ubuntu1
+ubuntu python-pyo 22.04=1.0.4-1build1 24.04=1.0.5-5build2 26.04=1.0.6-3build3 26.10=1.0.6-3build3
+ubuntu python-pypdf 16.04
+ubuntu python-pyrdfa 22.04 24.04=3.6.2+ds-1 26.04=3.6.5+ds-1 26.10=3.6.5+ds-1
+ubuntu python-pythonjsonlogger 22.04=2.0.1-2 24.04=2.0.1-4 26.04=3.3.0-1 26.10
+ubuntu python-rencode 22.04 24.04=1.0.6-2build5 26.04=1.0.6-2.1build1 26.10=1.0.6-2.1build1
+ubuntu python-restkit 18.04
+ubuntu python-rply 22.04=0.7.7-2 24.04=0.7.7-3 26.04=0.7.8-3 26.10=0.7.8-4
+ubuntu python-rsa 22.04 24.04=4.9-2 26.04=4.9-2build1 26.10=4.9-3
+ubuntu python-rtslib-fb 22.04=2.1.74-0ubuntu4 24.04=2.1.74-0ubuntu5 26.04=2.1.74-0ubuntu6 26.10=2.1.74-0ubuntu6
+ubuntu python-scciclient 22.04 24.04=0.15.0-0ubuntu2 26.04=0.15.0-0ubuntu2 26.10=0.15.0-0ubuntu2
+ubuntu python-scipy 14.04
+ubuntu python-setuptools 22.04
+ubuntu python-soappy 14.04
+ubuntu python-social-auth 18.04
+ubuntu python-sql 22.04 24.04 26.04=1.6.0-1 26.10=1.8.0-1
+ubuntu python-swiftclient 22.04=1:3.13.1-0ubuntu1 24.04=1:4.5.0-0ubuntu1 26.04=1:4.10.0-1 26.10=1:4.11.0-0ubuntu1
+ubuntu python-thrift 18.04
+ubuntu python-tornado4 20.04
+ubuntu python-treq 22.04=22.2.0-0.1 24.04=22.2.0-0.1 26.04=25.5.0-1 26.10=26.7.0-2
+ubuntu python-urllib3 22.04 24.04 26.04 26.10=2.8.0-1
+ubuntu python-xmltodict 22.04 24.04 26.04 26.10=1.0.3-1.1
+ubuntu python-zeroconf 22.04 24.04 26.04 26.10=0.150.0-1
+ubuntu python-zipp 22.04 24.04 26.04=3.23.0-1build1 26.10=3.23.0-1build1
+ubuntu python2.7 22.04
+ubuntu python3-typed-ast 22.04=1.4.3-1build1
+ubuntu python3.10 22.04
+ubuntu python3.11 22.04
+ubuntu python3.12 24.04 24.10
+ubuntu python3.13 25.10
+ubuntu python3.4 14.04
+ubuntu python3.5 16.04
+ubuntu python3.6 18.04
+ubuntu python3.7 18.04
+ubuntu python3.8 20.04
+ubuntu python3.9 20.04
+ubuntu pytorch 22.04 26.04 26.10
+ubuntu pytorch-vision 22.04 26.10
+ubuntu pywbem 18.04
+ubuntu pywps 22.04=4.5.1-1 24.04=4.6.0-1 26.04=4.7.0-1 26.10=4.7.0-1
+ubuntu pyxdg 22.04=0.27-2 24.04=0.28-2 26.04=0.28-3 26.10=0.28-4
+ubuntu qpid-cpp 16.04
+ubuntu qpid-python 16.04
+ubuntu qt4-x11 18.04
+ubuntu qt6-connectivity 22.04 24.04 26.04=6.10.2-1 26.10=6.11.2-1
+ubuntu qtconnectivity-opensource-src 22.04 24.04 26.04=5.15.18-1 26.10=5.15.19-2
+ubuntu qtdeclarative-opensource-src 22.04 24.04 26.04=5.15.18+dfsg-2 26.10=5.15.19+dfsg-2
+ubuntu qtdeclarative-opensource-src-gles 22.04 24.04 26.04=5.15.18+dfsg-1 26.10
+ubuntu qtmir 16.04 24.04 26.04 26.10
+ubuntu qtpass 22.04=1.3.2-3 24.04=1.4.0-1build3 26.04=1.4.0-3ubuntu2 26.10=1.4.0-3ubuntu2
+ubuntu qtstyleplugins-src 22.04 24.04
+ubuntu qtwebkit-opensource-src 22.04 24.04
+ubuntu qtwebkit-source 18.04
+ubuntu quagga 20.04
+ubuntu quart 22.04=0.14.1-1 24.04 26.04=0.20.0-5 26.10=0.20.0-5
+ubuntu quicktun 22.04 24.04 26.04=2.2.6-3 26.10=2.2.6-3build1
+ubuntu qutebrowser 22.04=2.5.0-1 24.04=2.5.4-2ubuntu1 26.04=3.7.0-1 26.10=3.7.0-1
+ubuntu r-cran-gh 22.04 24.04 26.04 26.10=1.6.1-1
+ubuntu radare2 20.04 24.04 26.04 26.10
+ubuntu rails-4.0 14.04
+ubuntu rainloop 22.04
+ubuntu rake 22.04=13.0.6-2 24.04=13.0.6-3 26.04=13.3.1-1 26.10=13.4.2-1
+ubuntu raptor 16.04
+ubuntu rar 22.04 24.04 26.04=2:7.20-1 26.10=2:7.23-1
+ubuntu rc 22.04=1.7.4+97.gceb59bb-4 24.04=1.7.4+97.gceb59bb-5build2 26.04=1.7.4+97.gceb59bb-7 26.10=1.7.4+97.gceb59bb-7
+ubuntu re 22.04=0.1-7build1 24.04=0.1-7build1 26.04=0.1-7.1 26.10=0.1-7.1
+ubuntu readline6 14.04
+ubuntu rear 22.04 24.04=2.7+dfsg-1.1 26.04=2.9+dfsg-3 26.10=2.9+dfsg-3
+ubuntu recon-ng 22.04=5.1.2-1 26.04=5.1.2-2 26.10=5.1.2-2
+ubuntu red5 16.04
+ubuntu redboot-imx 18.04
+ubuntu redisearch 22.04 24.04 26.04
+ubuntu redmine 20.04
+ubuntu reel 18.04
+ubuntu remctl 22.04=3.17-1build7 24.04=3.18-1.1build2 26.04=3.18-5build2 26.10=3.18-5build3
+ubuntu remind 22.04=03.04.01-1 24.04=04.03.01-1build1 26.04=06.02.04-1 26.10=06.02.10-1
+ubuntu reminders-app 16.04
+ubuntu renderdoc 22.04
+ubuntu repmgr 22.04 24.04 26.04
+ubuntu reportbug 22.04=11.4.1ubuntu1 24.04=13.0.1ubuntu1 26.04=13.2.0ubuntu1 26.10=13.2.0+nmu1ubuntu2
+ubuntu request-tracker4 22.04 24.04 26.04
+ubuntu requests 22.04 24.04 26.04 26.10=2.34.2-1ubuntu1
+ubuntu requirejs 22.04 24.04 26.04=2.3.8+ds+~2.1.37-1 26.10=2.3.8+ds+~2.1.37-1
+ubuntu resiprocate 18.04
+ubuntu restlet 18.04
+ubuntu revelation 22.04=0.5.4-3 24.04=0.5.5-1 26.04=0.5.6-1 26.10=0.5.6-1
+ubuntu rhn-client-tools 16.04
+ubuntu rhonabwy 22.04 24.04 25.10
+ubuntu ring 20.04
+ubuntu riseup-vpn 24.04 26.04=0.25.8+ds3-3ubuntu1 26.10=0.25.8+ds3-6build1
+ubuntu rkt 20.04
+ubuntu rmysql 22.04=0.10.23-1 24.04=0.10.27-1 26.04=0.11.1-1build1 26.10=0.11.3-2
+ubuntu rocksndiamonds 22.04=4.3.1.1+dfsg-1 24.04=4.3.8.1+dfsg-1 26.04=4.4.1.3+dfsg-1 26.10=4.4.1.3+dfsg-2
+ubuntu root-system 16.04
+ubuntu rope 22.04=0.22.0-1 24.04=1.12.0-1 26.04=1.14.0-1 26.10=1.14.0-1
+ubuntu ros-actionlib 22.04=1.13.2-10
+ubuntu ros-dynamic-reconfigure 22.04
+ubuntu ros-ros-comm 22.04
+ubuntu ros-rviz 22.04
+ubuntu roundup 16.04
+ubuntu rrdtool 22.04 24.04 26.04 26.10=1.9.0-2.1ubuntu1
+ubuntu rspamd 22.04=2.7-1build2 24.04=3.8.1-1ubuntu3 26.04=3.8.1-1.2ubuntu3 26.10=4.0.1-1ubuntu2
+ubuntu rssh 18.04
+ubuntu rt-authen-externalauth 16.04
+ubuntu rtl8812au 22.04 24.04
+ubuntu rtpengine 24.04 26.04=13.5.1.4-1 26.10=26.0.1.21-1
+ubuntu rtpproxy 22.04
+ubuntu rtv 22.04 24.04
+ubuntu rubocop 22.04=0.89.1+dfsg-3 24.04=1.39.0+dfsg-1 26.04=1.39.0+dfsg-1build1 26.10=1.88.2+dfsg-1
+ubuntu ruby-actionmailer-3.2 14.04
+ubuntu ruby-actionpack-3.2 14.04
+ubuntu ruby-actionpack-page-caching 22.04=1.2.4-1 24.04=1.2.4-1
+ubuntu ruby-activerecord-3.2 14.04
+ubuntu ruby-activerecord-session-store 18.04
+ubuntu ruby-archive-tar-minitar 14.04
+ubuntu ruby-asciidoctor-include-ext 22.04 24.04=0.4.0+gh-1 26.04=0.4.0+gh-1 26.10=0.4.0+gh-2
+ubuntu ruby-attr-encrypted 22.04=3.1.0-4 24.04=3.1.0-4 26.04=4.1.0-1ubuntu1 26.10=4.2.0-1
+ubuntu ruby-carrierwave 22.04 24.04
+ubuntu ruby-commonmarker 22.04 24.04=0.23.10-1build2 26.04=0.23.10-1build3 26.10=2.8.3-2
+ubuntu ruby-crack 22.04=0.4.4-2 24.04=0.4.4-4 26.04=0.4.4-4 26.10=1.0.1-1
+ubuntu ruby-devise 22.04 24.04
+ubuntu ruby-devise-two-factor 22.04 24.04=4.0.2-1
+ubuntu ruby-doorkeeper-openid-connect 22.04 24.04 26.04 26.10=1.10.5-1
+ubuntu ruby-encryptor 22.04=3.0.0-2 24.04=3.0.0-2 26.04=3.0.0-2build1 26.10=3.0.0-3
+ubuntu ruby-extlib 22.04=0.9.16-2 24.04=0.9.16-2 26.04=0.9.16-2 26.10=0.9.16-3
+ubuntu ruby-faye 22.04 24.04
+ubuntu ruby-foreman 22.04=0.85.0-2 24.04=0.87.2-4 26.04=0.90.0-1 26.10=0.90.0-1
+ubuntu ruby-fugit 22.04 24.04
+ubuntu ruby-geocoder 22.04=1.5.1-3 24.04=1.5.1-3 26.04=1.8.6-1 26.10=1.8.6-1
+ubuntu ruby-git 22.04 24.04=1.13.1-1 26.04=1.13.1-1 26.10=4.4.0-1
+ubuntu ruby-gon 22.04=6.4.0-2 24.04=6.4.0-2
+ubuntu ruby-grape 22.04=1.5.2-2 24.04=2.0.0-3
+ubuntu ruby-graphql 22.04 24.04 26.04=2.5.19-1 26.10=2.6.6-1
+ubuntu ruby-haml 22.04=5.2.2-1 24.04=6.1.2-1build2 26.04=7.2.0-1 26.10=7.2.2-1
+ubuntu ruby-handlebars-assets 22.04=2:0.23.8+dfsg-4 24.04=2:0.23.9+dfsg-1
+ubuntu ruby-http 22.04=4.4.1-5 24.04=4.4.1-5 26.04=4.4.1-6 26.10=6.0.4-1
+ubuntu ruby-httparty 22.04 24.04 26.04=0.24.2-2 26.10=0.24.2-2
+ubuntu ruby-i18n 22.04=1.8.11-1 24.04=1.14.1-1 26.04=1.14.8-1 26.10=1.15.2-1
+ubuntu ruby-icalendar 22.04 24.04
+ubuntu ruby-image-processing 22.04 24.04=1.10.3-3
+ubuntu ruby-jquery-rails 22.04=4.3.5-4 24.04=4.3.5-4 26.04=4.6.1-1 26.10=4.6.1-1
+ubuntu ruby-kramdown 22.04=2.3.1-4 24.04=2.4.0-2 26.04=2.5.2-1 26.10=2.5.2-1
+ubuntu ruby-mail 22.04=2.7.1+dfsg1-1.1 24.04=2.8.1+dfsg1-2 26.04=2.8.1+dfsg1-2ubuntu1 26.10=2.9.1-1
+ubuntu ruby-mini-magick 22.04=4.11.0-1 24.04=4.11.0-1 26.04=5.3.1-1 26.10=5.3.2-1
+ubuntu ruby-minitar 22.04=0.9-1 24.04=0.9-1 26.04=1.1.0-1 26.10=1.1.0-1
+ubuntu ruby-mixlib-archive 22.04=0.4.1-1 24.04=0.4.1-1 26.04=0.4.1-2 26.10=1.3.5-1
+ubuntu ruby-momentjs-rails 22.04 24.04
+ubuntu ruby-mysql 16.04
+ubuntu ruby-oauth2 22.04 24.04 26.04 26.10=2.0.25-1
+ubuntu ruby-openid 22.04=2.9.2debian-2 24.04=2.9.2debian-2 26.04=2.9.2debian-4 26.10=2.9.2debian-5
+ubuntu ruby-ox 22.04=2.11.0-2build2 24.04=2.14.17-1build2 26.04=2.14.23-1 26.10=2.14.28-1
+ubuntu ruby-parser 20.04
+ubuntu ruby-passenger 14.04
+ubuntu ruby-psych 18.04 24.04=5.0.2-2build2 26.04=5.3.1-1 26.10=5.4.0-1
+ubuntu ruby-rack-contrib 18.04
+ubuntu ruby-rack-cors 22.04=1.1.1-1 24.04=2.0.1-2 26.04=3.0.0-1 26.10=3.0.0-1
+ubuntu ruby-rack-protection 18.04
+ubuntu ruby-rack-session 26.04 26.10=2.1.2-2
+ubuntu ruby-rails-admin 18.04
+ubuntu ruby-rails-assets-underscore 22.04 24.04
+ubuntu ruby-redcloth 22.04 24.04=4.3.3-1build2 26.04=4.3.4-1 26.10=4.3.4-2
+ubuntu ruby-redis-store 22.04=1.9.0-1 24.04=1.9.0-2 26.04=1.11.0-1 26.10=1.11.0-2
+ubuntu ruby-rest-client 22.04=2.1.0-1 24.04=2.1.0-3 26.04=2.1.0-4 26.10=2.1.0-4
+ubuntu ruby-rmagick 22.04 24.04=5.3.0-2build4 26.04=6.0.1-3 26.10=6.0.1-3
+ubuntu ruby-saml 22.04 24.04
+ubuntu ruby-sanitize 22.04 24.04=6.0.2-2 26.04=7.0.0-1 26.10=7.0.0-1
+ubuntu ruby-sidekiq 22.04 24.04=6.5.12+dfsg-1 26.04=7.3.2+dfsg-1 26.10=8.1.6+dfsg-1
+ubuntu ruby-simple-form 18.04
+ubuntu ruby-sinatra 22.04 24.04 26.04 26.10=4.2.1-5
+ubuntu ruby-sprockets 22.04=3.7.2-2 24.04=3.7.2-4 26.04=4.2.1-3ubuntu1 26.10=4.3.0-1
+ubuntu ruby-thrift 22.04 24.04
+ubuntu ruby-twitter-stream 22.04 24.04
+ubuntu ruby-tzinfo 22.04=2.0.4-3 24.04=2.0.6-1 26.04=2.0.6-1 26.10=2.0.6-2
+ubuntu ruby-view-component 24.04 26.10
+ubuntu ruby-webrick 22.04 24.04 26.04 26.10=1.9.2-2
+ubuntu ruby-will-paginate 22.04=3.3.0-1 24.04=3.3.1-1 26.04=3.3.1-1 26.10=4.0.1-1
+ubuntu ruby-xmlhash 22.04 24.04
+ubuntu ruby-yajl 22.04 24.04=1.4.3-1build4 26.04=1.4.3-1build5 26.10=1.4.3-2
+ubuntu ruby-zip 22.04 24.04 26.04 26.10=3.4.1+dfsg-1
+ubuntu ruby1.9.1 14.04
+ubuntu ruby2.0 14.04
+ubuntu ruby2.3 16.04
+ubuntu ruby2.5 18.04
+ubuntu ruby2.7 20.04
+ubuntu ruby3.0 22.04
+ubuntu ruby3.2 24.04
+ubuntu rubygems 22.04 24.04=3.4.20-1 26.04 26.10=4.0.18-1
+ubuntu rush 22.04=1.8+dfsg-1.1 24.04=2.3-1 26.04=2.4-1build1 26.10=2.4-1build1
+ubuntu rust-arrayref 22.04 24.04=0.3.7-1 26.04 26.10=0.3.9-2
+ubuntu rust-async-tar 24.04 25.10
+ubuntu rust-bumpalo 22.04=3.7.0-3 24.04=3.14.0-1 26.04=3.16.0-1 26.10=3.16.0-1
+ubuntu rust-bytes 22.04 24.04 26.04 26.10=1.11.1-1
+ubuntu rust-cargo 22.04 24.04 26.04=0.91.0-1ubuntu1 26.10=0.91.0-5
+ubuntu rust-cargo-c 24.04 26.04=0.10.16-1ubuntu1 26.10=0.10.16+ds1-0ubuntu4
+ubuntu rust-crossbeam-channel 22.04 24.04 26.04=0.5.15-1 26.10=0.5.16-1
+ubuntu rust-crossbeam-deque 22.04 24.04=0.8.5-1 26.04=0.8.6-1 26.10=0.8.7-1
+ubuntu rust-crossbeam-utils 22.04 24.04=0.8.19-1 26.04=0.8.21-1 26.10=0.8.22-1
+ubuntu rust-crossbeam-utils-0.7 22.04
+ubuntu rust-failure 22.04 24.04
+ubuntu rust-gix-path 24.04 26.04=0.10.21-1 26.10=0.12.4-1
+ubuntu rust-http 20.04 24.04 26.04 26.10
+ubuntu rust-hyper 20.04 24.04 26.04 26.10
+ubuntu rust-libflate 22.04=0.1.25-1 24.04=0.1.25-1 26.04=2.1.0-1 26.10=2.1.0-1
+ubuntu rust-miow 22.04 24.04=0.3.7-1
+ubuntu rust-ncurses 22.04
+ubuntu rust-net2 22.04 24.04=0.2.37-1 26.04=0.2.39-3 26.10=0.2.39-3
+ubuntu rust-rand-core-0.2 20.04
+ubuntu rust-rand-core-0.3 20.04
+ubuntu rust-regex 22.04 24.04=1.10.2-2build2 26.04=1.12.2-1 26.10=1.13.1-1
+ubuntu rust-ripgrep 22.04 24.04=14.1.0-1 26.04=15.1.0-1ubuntu1 26.10=15.2.0-1
+ubuntu rust-rustls-webpki 24.04 26.04 26.10=0.103.13+ds-1
+ubuntu rust-sized-chunks 22.04=0.6.5-2 24.04=0.6.5-2 26.04=0.6.5-2build1 26.10=0.6.5-2build1
+ubuntu rust-socket2 22.04 24.04=0.5.5-1 26.04=0.5.10-1 26.10=0.6.4-1
+ubuntu rust-spytrap-adb 26.04=0.3.5-4 26.10=0.3.5-5
+ubuntu rust-sudo-rs 24.04 26.04=0.2.13-0ubuntu1 26.10=0.2.14-1ubuntu4
+ubuntu rust-users 22.04 24.04
+ubuntu rust-webbrowser 22.04 24.04=0.8.10-1 26.04=1.0.5-1 26.10=1.0.5-1
+ubuntu rust-xcb 22.04 24.04=1.2.2-1 26.04=1.6.0-2 26.10=1.6.0-2
+ubuntu rust-yaml-rust 22.04 24.04
+ubuntu rustc 22.04 24.04
+ubuntu rustc-1.62 22.04
+ubuntu rustc-1.74 24.04
+ubuntu rustc-1.76 22.04 24.04
+ubuntu rustc-1.77 22.04 24.04
+ubuntu rustc-1.78 22.04 24.04
+ubuntu rustc-1.79 22.04 24.04
+ubuntu rustc-1.80 22.04 24.04
+ubuntu rustc-1.81 22.04 24.04
+ubuntu rustc-1.82 22.04 24.04
+ubuntu rustc-1.83 22.04 24.04
+ubuntu rustc-1.84 22.04 24.04
+ubuntu rustc-1.85 22.04 24.04 25.10
+ubuntu rustc-1.88 25.10
+ubuntu rustc-1.89 22.04 24.04
+ubuntu rustc-1.91 22.04 24.04 26.04
+ubuntu rustc-1.92 26.04
+ubuntu rustc-1.93 26.04
+ubuntu rxvt 16.04
+ubuntu rzip 22.04=2.1-4.1 24.04=2.1-4.1 26.04=2.1-5build1 26.10=2.1-5build1
+ubuntu s-nail 22.04=14.9.23-1build1 24.04=14.9.24-2build2 26.04=14.9.25-1 26.10=14.9.25-3
+ubuntu s3d 22.04=0.2.2.1-3build1 24.04=0.2.2.1-6build3 26.04=0.2.2.1-7build3 26.10=0.2.3-1
+ubuntu s3ql 20.04 26.04=5.2.3+dfsg-2build1 26.10=5.2.3+dfsg-2build1
+ubuntu sa-exim 22.04=4.2.1-20build1 24.04=4.2.1-20build2
+ubuntu salt 22.04
+ubuntu sam2p 16.04
+ubuntu sane-backends 22.04=1.1.1-5 24.04=1.2.1-7build4 26.04=1.4.0-1ubuntu1 26.10=1.4.0-1ubuntu2
+ubuntu sanlock 22.04=3.8.4-1build2 24.04=3.8.5-2build3 26.04=4.2.0-1build1 26.10=5.1.0-1
+ubuntu sarg 22.04=2.4.0-1ubuntu4 24.04=2.4.0-3 26.04=2.4.0-4build1 26.10=2.4.0-4build1
+ubuntu sblim-sfcb 22.04 24.04 26.04
+ubuntu scala 22.04=2.11.12-5 24.04=2.11.12-5 26.04=2.11.12-6build1 26.10=2.11.12-6build1
+ubuntu scapy3k 18.04
+ubuntu schroedinger 16.04
+ubuntu schroot 22.04 24.04=1.6.13-3build2 26.04=1.6.13-8 26.10=1.6.13-8
+ubuntu scikit-learn 22.04 24.04 26.04=1.7.2+dfsg-4build1 26.10=1.9.0+dfsg-1
+ubuntu scipy 22.04 24.04=1.11.4-6build1 26.04=1.16.3-4build1 26.10=1.17.1-5ubuntu1
+ubuntu scram 22.04 24.04
+ubuntu screen-resolution-extra 22.04=0.18.2 24.04=0.18.3 26.04=0.18.5build1 26.10=0.18.5build1
+ubuntu scrollz 22.04=2.2.3-2 24.04=2.2.3-2ubuntu1 26.04=2.2.3-2ubuntu1 26.10=2.2.3-2ubuntu1
+ubuntu sdb 22.04
+ubuntu sdcc 22.04=4.0.0+dfsg-2 24.04=4.2.0+dfsg-1 26.04=4.5.0+dfsg-4 26.10=4.5.0+dfsg-4
+ubuntu sddm 22.04=0.19.0-2ubuntu2 24.04=0.20.0-2ubuntu4 26.04=0.21.0+git20250502.4fe234b-2ubuntu3 26.10=0.21.0+git20251101.dfa5315-1ubuntu2
+ubuntu seahorse 22.04=41.0-2 24.04=43.0-3build2 26.04=47.0.1-3build1 26.10=47.0.1-4
+ubuntu sed 22.04 24.04 26.04 26.10=4.9-3
+ubuntu selinux 18.04
+ubuntu selinux-python 22.04 24.04 26.04=3.9-2 26.10=3.11-2
+ubuntu sendmail 22.04 24.04=8.18.1-2 26.04=8.18.2-1 26.10=8.18.2-2build1
+ubuntu sensible-utils 22.04=0.0.17 24.04=0.0.22 26.04=0.0.26build1 26.10=0.0.26build1
+ubuntu serf 22.04=1.3.9-10ubuntu2 24.04=1.3.10-1build2 26.04=1.3.10-3ubuntu2 26.10=1.3.10-4
+ubuntu sgt-puzzles 22.04 24.04=20230410.71cf891-2build2 26.04=20230410.71cf891-2build3 26.10=20250730.a7c7826-1
+ubuntu shaarli 16.04
+ubuntu sharutils 22.04=1:4.15.2-5build1 24.04=1:4.15.2-9 26.04=1:4.15.2-13 26.10=1:4.15.2-13
+ubuntu shellinabox 22.04=2.21build1 24.04=2.21build3 26.04=2.21+really2.21-1 26.10=2.21+really2.21-2build1
+ubuntu sherlock 24.04 26.04 26.10=0.16.0-3
+ubuntu shibboleth-sp 22.04 24.04 26.04=3.5.2+dfsg-1 26.10=3.5.2+dfsg-1
+ubuntu shibboleth-sp2 18.04
+ubuntu shotwell 22.04=0.30.14-1ubuntu5 24.04=0.32.6-1ubuntu1 26.04=0.32.13-2ubuntu1 26.10=0.32.15-1.1ubuntu2
+ubuntu shutter 22.04=0.99.2-4 24.04=0.99.2-4 26.04=0.99.6-2build1 26.10=0.99.6-2build1
+ubuntu sieve-connect 22.04=0.90-1.1 24.04=0.90-1.1 26.04=0.90-1.1build1 26.10=0.90-1.2
+ubuntu sigil 22.04=1.9.2+dfsg-1 24.04=2.0.1+dfsg1-1build4 26.04=2.4.2+dfsg-1build1 26.10=2.4.2+dfsg-1build1
+ubuntu signing-party 22.04=2.11-1 24.04=2.11-1build1 26.04=2.12-1build1 26.10=2.12-1build1
+ubuntu simple-xml 22.04=2.7.1-3 24.04=2.7.1-4 26.04=2.7.1-4build1 26.10=2.7.1-4build1
+ubuntu simplestreams 22.04=0.1.0-48-gb936edd4-0ubuntu1 24.04=0.1.0-67-g8497b634-0ubuntu1 26.04=0.1.0-67-g8497b634-0ubuntu2 26.10=0.1.0-67-g8497b634-0ubuntu2
+ubuntu singularity 22.04=1.0.0-1 24.04=1.0.0-1 26.04=1.0.0+git20241231-3build1 26.10=1.0.0+git20241231-3build1
+ubuntu singularity-container 18.04 24.04 26.04
+ubuntu sitecopy 22.04 26.04 26.10
+ubuntu sks 22.04=1.1.6+git20210302.c3ba6d5a-4 24.04=1.1.6+git20210302.c3ba6d5a-4build2
+ubuntu slapi-nis 22.04 24.04 26.04
+ubuntu sleekxmpp 22.04=1.3.3-6
+ubuntu slic3r 22.04 24.04 25.10
+ubuntu slim 22.04=1.3.6-5.3build1 24.04=1.3.6-5.3build3 26.04=1.4.1-3 26.10=1.4.1-4
+ubuntu slirp4netns 22.04=1.0.1-2 24.04=1.2.1-1build2 26.04=1.3.3-1 26.10=1.3.3-1
+ubuntu slixmpp 22.04 24.04=1.8.5-1build1 26.04=1.13.0-1 26.10=1.17.0-2
+ubuntu slurm 22.04=0.4.3-2build4 24.04=0.4.4-1 26.04=0.4.4-1build1 26.10=0.4.4-1build1
+ubuntu slurm-llnl 20.04
+ubuntu smart 18.04
+ubuntu snac2 24.04 26.04 26.10=2.94-1
+ubuntu snack 22.04=2.2.10.20090623-dfsg-10 24.04=2.2.10.20090624+dfsg-1build3 26.04=2.2.10.20090624+dfsg-4 26.10=2.2.10.20090624+dfsg-4
+ubuntu snakeyaml 22.04 24.04 26.04=2.5+ds-1 26.10=2.5+ds-1
+ubuntu snapcast 22.04 24.04 26.04=0.34.0-2 26.10=0.34.0-2build1
+ubuntu snapcraft 22.04=3.0ubuntu2
+ubuntu sniffit 22.04=0.5-2 24.04=0.5-3ubuntu1 26.04=0.7-1build1 26.10=0.7-1build1
+ubuntu snmptt 22.04=1.5~beta2-1 24.04=1.5-1 26.04=1.5-2build1 26.10=1.5-3
+ubuntu snort 22.04 24.04=2.9.20-0+deb11u1ubuntu1
+ubuntu snowflake 22.04 24.04=2.5.1-1build1 26.04=2.10.1-1 26.10=2.10.1-1
+ubuntu socat 22.04 24.04 26.04 26.10=1.8.1.3-2build1
+ubuntu socks4-server 18.04
+ubuntu softether-vpn 22.04 24.04 26.04=5.01.9674+git20200806+8181039+dfsg3-1
+ubuntu software-properties 22.04=0.99.22 24.04=0.99.48 26.04=0.120 26.10=0.123
+ubuntu sogo 22.04 26.04 26.10
+ubuntu sopel 22.04
+ubuntu sosreport 22.04 24.04
+ubuntu soundtouch 22.04=2.3.1+ds1-1 24.04=2.3.2+ds1-1build1 26.04=2.4.0+ds-1build1 26.10=2.4.1+ds-1
+ubuntu sox 22.04 24.04 25.10
+ubuntu spdlog 22.04 24.04 26.04=1:1.15.3+ds-1build1 26.10=1:1.15.3+ds-1build1
+ubuntu sphinxbase 22.04 24.04 26.04
+ubuntu spice-vdagent 22.04 24.04 26.04 26.10=0.23.0-4
+ubuntu spotweb 20.04
+ubuntu sql-ledger 16.04
+ubuntu sqlalchemy 22.04=1.4.31+ds1-1build1 24.04=1.4.50+ds1-1build1 26.04=2.0.45+ds1-1build1 26.10=2.0.48+ds1-1
+ubuntu sqlite 22.04
+ubuntu squid3 18.04
+ubuntu squidguard 22.04=1.6.0-2build1 24.04=1.6.0-6 26.04=1.6.0-6 26.10=1.6.0-6
+ubuntu squirrel3 22.04 26.04 26.10
+ubuntu squirrelmail 16.04
+ubuntu srt 22.04 24.04 26.04 26.10=1.5.6-1build1
+ubuntu sshuttle 22.04 24.04 26.04=1.3.2-1 26.10=1.3.2-1
+ubuntu storebackup 22.04=3.2.1-2 24.04=3.2.1-2 26.04=3.5.2-1 26.10=3.5.2-2
+ubuntu stunnel4 22.04=3:5.63-1build1 24.04=3:5.72-1build2 26.04=3:5.77-1
+ubuntu subiquity 22.04
+ubuntu subversion 22.04 24.04 26.04=1.14.5-6build1 26.10=1.14.5-6build2
+ubuntu suckless-tools 22.04=46-1 24.04=47-1 26.04=49-1 26.10=49-1
+ubuntu sun-javadb 16.04
+ubuntu sup-mail 22.04=1.0-6 24.04=1.1-1 26.04=1.3-1build1 26.10=1.4-2
+ubuntu super 22.04=3.30.3-2 24.04=3.30.3-2 26.04=3.30.3-2.2 26.10=3.30.3-2.2
+ubuntu supervisor 22.04=4.2.1-1ubuntu1 24.04=4.2.5-1 26.04=4.3.0-1 26.10=4.3.0-2
+ubuntu suricata-update 22.04 24.04 26.04 26.10=1.3.8-1
+ubuntu svgpp 22.04 24.04=1.3.0+dfsg1-6 26.04=1.3.1+dfsg1-2 26.10=1.3.1+dfsg1-2
+ubuntu svgsalamander 22.04=1.1.1+dfsg-3 24.04=1.1.4-1 26.04=1.1.4-1build1 26.10=1.1.4-1build1
+ubuntu svn-workbench 16.04
+ubuntu swauth 16.04
+ubuntu swaylock 22.04 24.04=1.7.2-1build2 26.04=1.8.4-1 26.10=1.8.6-1
+ubuntu swfmill 22.04 24.04
+ubuntu swftools 18.04
+ubuntu swift 22.04 24.04 26.04 26.10=2.38.2-0ubuntu1
+ubuntu swift-plugin-s3 14.04
+ubuntu sylpheed 22.04 24.04 25.10
+ubuntu sympa 22.04 24.04 26.04=6.2.76~dfsg-1build1 26.10=6.2.76~dfsg-1.1
+ubuntu synergy 18.04
+ubuntu syslinux 22.04 24.04 26.04=3:6.04~git20190206.bf6db5b4+dfsg1-3.2ubuntu1 26.10=3:6.04~git20190206.bf6db5b4+dfsg1-3.2ubuntu1
+ubuntu syslinux-legacy 20.04
+ubuntu sysstat 22.04 24.04=12.6.1-2 26.04=12.7.7-0ubuntu2 26.10=12.7.7-0ubuntu2
+ubuntu systemd-shim 14.04
+ubuntu t-coffee 22.04=13.41.0.28bdc39+dfsg-4 24.04=13.45.0.4846264+really13.41.0.28bdc39+dfsg-1 26.04=13.45.0.4846264+really13.41.0.28bdc39+dfsg-1build1 26.10=13.45.0.4846264+really13.41.0.28bdc39+dfsg-1build1
+ubuntu taglib 22.04 24.04 26.04=2.2.1-3 26.10=2.3.2-3
+ubuntu talloc 22.04 24.04
+ubuntu tang 22.04 24.04=14-2ubuntu1 26.04=15-3ubuntu1 26.10=15-3ubuntu2
+ubuntu tarantool 22.04 24.04 25.10
+ubuntu tardiff 22.04=0.1-6 24.04=0.1-7 26.04=0.1-7build1 26.10=0.1-7build1
+ubuntu targetcli-fb 22.04=1:2.1.53-1ubuntu3 24.04=1:2.1.53-1ubuntu3 26.04=1:3.0.1-0.1build1 26.10=1:3.0.2-2
+ubuntu tboot 22.04=1.10.2+dfsg.0-1ubuntu1 24.04=1.10.5-4
+ubuntu tcpdump 22.04=4.99.1-3build2 24.04=4.99.4-3ubuntu4 26.04=4.99.6-1 26.10=4.99.6-2build1
+ubuntu tcptrack 22.04=1.4.3-1 24.04=1.4.3-1build2 26.04=1.4.3-2build1 26.10=1.4.3-3
+ubuntu telegraf 22.04
+ubuntu telegram-desktop 22.04
+ubuntu tendermint 18.04
+ubuntu tenshi 22.04=0.13-7 24.04=0.13-7 26.04=0.13-8build1 26.10=0.13-9ubuntu1
+ubuntu terminology 22.04 24.04=1.13.0-2build2 26.04=1.14.0-1 26.10=1.14.0-1
+ubuntu texmacs 14.04 26.04=1:2.1.4+ds-3 26.10=1:2.1.4+ds-3
+ubuntu tftpy 18.04
+ubuntu threeten-extra 22.04=1.5.0-1 24.04=1.5.0-1 26.04=1.6.0-1 26.10=1.6.0-1
+ubuntu thrift-compiler 18.04
+ubuntu thumbor 26.04 26.10=7.8.0-1
+ubuntu tidy 14.04
+ubuntu tiemu 22.04 24.04
+ubuntu tin 22.04=1:2.6.2~20220129-1 24.04=1:2.6.4~20240224-1build2 26.04=1:2.6.6~20260126-1 26.10=1:2.6.6~20260712-1build1
+ubuntu tinc 22.04 24.04 26.04=1.0.36-2.1build1 26.10=1.0.36-2.1build2
+ubuntu tintin++ 22.04=2.02.03-1 24.04=2.02.20-1build2 26.04=2.02.20-1build3 26.10=2.02.20-1build3
+ubuntu tinygltf 22.04 24.04=2.8.20+dfsg-1build2 26.04=2.9.7+dfsg-1 26.10=2.9.7+dfsg-1
+ubuntu tinymce 20.04
+ubuntu tinyxml 22.04 24.04=2.6.2-6.1 26.04=2.6.2-7build1 26.10=2.6.2-7build1
+ubuntu tinyxml2 22.04 24.04 26.04=11.0.0+dfsg-1build1 26.10=11.0.0+dfsg-1build1
+ubuntu tkabber 22.04=1.1.2+20191012-1 24.04=1.1.2+20191012-1 26.04=1.1.2+20250723-1 26.10=1.1.2+20260724-1
+ubuntu tla 22.04 24.04 25.10
+ubuntu tlp 22.04=1.5.0-1ubuntu3 24.04=1.6.1-1ubuntu1 26.04=1.8.0-1ubuntu2 26.10=1.10.2-2
+ubuntu tlslite-ng 18.04
+ubuntu tmpreaper 22.04=1.6.14+nmu2 24.04=1.6.17+nmu1build1 26.04=1.6.18 26.10=1.6.18ubuntu1
+ubuntu tmux 22.04 24.04=3.4-1build1 26.04 26.10=3.7b-1
+ubuntu tntnet 22.04=2.2.1-4build2 24.04=3.0-3.1build1 26.04=3.0-4build1 26.10=3.0-4build1
+ubuntu tomb 22.04=2.9+dfsg1-1 24.04=2.9+dfsg1-2 26.04=2.13+dfsg-1 26.10=2.13+dfsg-1
+ubuntu tomboy 14.04
+ubuntu tomcat6 16.04
+ubuntu tomcat7 18.04
+ubuntu tomcat8 18.04
+ubuntu tophat 18.04
+ubuntu torbrowser-launcher 22.04=0.3.3-6ubuntu1 24.04=0.3.7-1build2 26.04=0.3.9-1build1 26.10=0.3.9-2
+ubuntu torque 16.04
+ubuntu tpm2-tss 22.04 24.04 26.04=4.1.3-6 26.10=4.1.3-7ubuntu1
+ubuntu tpp 22.04=1.3.1-8 24.04=1.3.1-8 26.04=1.3.1-8.1 26.10=1.3.1-8.1
+ubuntu tqdm 22.04 24.04 26.04=4.67.3-1build1 26.10=4.70.0-1
+ubuntu traceroute 22.04 24.04=1:2.1.5-1 26.04=1:2.1.6-1build1 26.10=1:2.1.6-1build1
+ubuntu tracker-miners 22.04 24.04 25.10
+ubuntu trafficserver 22.04 24.04 25.10
+ubuntu transfig 16.04
+ubuntu transifex-client 22.04
+ubuntu tre 22.04=0.8.0-6 24.04=0.8.0-7 26.04=0.9.0-1build1 26.10=0.9.0-2
+ubuntu tripleo-heat-templates 18.04
+ubuntu trn 16.04
+ubuntu trojita 22.04
+ubuntu trousers 22.04=0.3.15-0.2 24.04=0.3.15-0.3build2 26.04=0.3.15-1 26.10=0.3.15-1ubuntu2
+ubuntu trove 22.04=2.1.0-3 24.04=2.1.0-3 26.04=2.1.0-4 26.10=2.1.0-4
+ubuntu tryton-proteus 22.04 24.04=6.0.8-1 26.04=7.0.3-1 26.10=7.0.3-1
+ubuntu tryton-sao 24.04 26.04=7.0.42+ds1-1 26.10=7.0.53+ds1-1
+ubuntu tryton-server 22.04 24.04 26.04=7.0.43-1 26.10=7.0.53-1
+ubuntu tt-rss 22.04 24.04
+ubuntu tulip 22.04 26.04 26.10
+ubuntu turbogears2 18.04
+ubuntu tweepy 22.04=4.5.0-1
+ubuntu twig 18.04
+ubuntu twitter-bootstrap 18.04
+ubuntu twitter-bootstrap3 22.04 24.04 26.04=3.4.1+dfsg-6 26.10=3.4.1+dfsg-7
+ubuntu txaws 16.04
+ubuntu typo3-src 14.04
+ubuntu u-boot-nezha 22.04 24.04
+ubuntu ublock-origin 22.04 24.04
+ubuntu ubuntu-advantage-desktop-daemon 22.04 24.04 26.04=1.13build1 26.10=1.13build1
+ubuntu ubuntu-advantage-tools 22.04 24.04 26.04 26.10=38ubuntu0
+ubuntu ubuntu-core-launcher 16.04
+ubuntu ubuntu-download-manager 16.04
+ubuntu ubuntu-image 22.04=2.2+22.04ubuntu2
+ubuntu udfclient 22.04=0.8.11-2 24.04=0.8.11-2 26.04=0.8.21-1build1 26.10=0.8.21-1build1
+ubuntu ufraw 18.04
+ubuntu uglifyjs 22.04=2.8.29-8 24.04=2.8.29-8 26.04=2.8.29-9
+ubuntu ugrep 22.04 24.04 26.04 26.10=7.8.2+dfsg-2
+ubuntu ulfius 22.04 24.04=2.7.15-2.2build1 26.04=2.7.15-2.2build1 26.10=2.7.15-2.2build1
+ubuntu umatrix 22.04
+ubuntu umlet 22.04 26.04 26.10=15.1+ds-2
+ubuntu umoci 22.04 24.04=0.4.7+ds-4 26.04=0.4.7+ds-4 26.10=0.6.0+ds-1
+ubuntu unace 22.04=1.2b-20 24.04=1.2b-23 26.04=1.2b-26 26.10=1.2b-27
+ubuntu unadf 22.04=0.7.11a-5 24.04=0.7.11a-6 26.04=0.7.11a-7build1 26.10=0.7.11a-7build1
+ubuntu unarr 22.04 24.04
+ubuntu unattended-upgrades 22.04=2.8ubuntu1 24.04=2.9.1+nmu4ubuntu1 26.04=2.12ubuntu9 26.10=2.12ubuntu9
+ubuntu underscore 22.04=1.13.2~dfsg-2 24.04=1.13.4~dfsg+~1.11.4-3 26.04=1.13.8~dfsg+~1.13.0-1 26.10=1.13.8~dfsg+~1.13.0-1
+ubuntu unearth 24.04 26.04 26.10=0.18.3-1
+ubuntu unity-firefox-extension 14.04
+ubuntu unity-scope-gdrive 16.04
+ubuntu unity-settings-daemon 22.04=15.04.1+21.10.20220207-0ubuntu1 24.04=15.04.1+21.10.20220802-0ubuntu5 26.04=15.04.1+21.10.20220802-0ubuntu6 26.10=26.10.2ubuntu
+ubuntu unity8 16.04
+ubuntu unixodbc 22.04 24.04 26.04=2.3.14-1 26.10=2.3.14-2
+ubuntu unoconv 22.04=0.7-2ubuntu1 24.04=0.7-2ubuntu1 26.04=0.7-2ubuntu2
+ubuntu unzip 22.04 24.04 26.04=6.0-29ubuntu1 26.10=6.0-31ubuntu1
+ubuntu usb-creator 22.04=0.3.13 24.04=0.3.17 26.04=0.4.1build1 26.10=0.4.1build1
+ubuntu usbguard 22.04=1.1.1+ds-3 24.04=1.1.2+ds-6build2 26.04=1.1.4+ds-2 26.10=1.1.4+ds-4
+ubuntu usbmuxd 22.04 24.04 26.04 26.10=1.1.1-7
+ubuntu usbview 22.04 24.04=3.1-1build2 26.04=3.1-3 26.10=3.1-3
+ubuntu uw-imap 22.04=8:2007f~dfsg-7build1 24.04=8:2007f~dfsg-7build3 26.04=8:2007f~dfsg-7.1
+ubuntu uwsgi 22.04=2.0.20-4 24.04=2.0.24-2ubuntu10 26.04=2.0.31-2 26.10=2.0.31-6build1
+ubuntu vagrant 22.04
+ubuntu valgrind 22.04=1:3.18.1-1ubuntu2 24.04=1:3.22.0-0ubuntu3 26.04=1:3.26.0-0ubuntu1 26.10=1:3.27.1-0.2ubuntu2
+ubuntu validator.js 18.04
+ubuntu vcftools 22.04=0.1.16-3 24.04=0.1.16-3 26.04=0.1.17-1 26.10=0.1.17-1
+ubuntu velocity-tools 22.04=2.0-8 24.04=2.0-9 26.04=2.0-9build1 26.10=2.0-9build1
+ubuntu vice 22.04=3.6.1+dfsg-2 24.04=3.7.1+dfsg1-2build3 26.04=3.9+dfsg-1build1 26.10=3.9+dfsg-1build2
+ubuntu viewvc 18.04
+ubuntu vigor 22.04=0.016-29 24.04=0.016-32build1 26.04=0.016-34build1 26.10=0.016-34build1
+ubuntu vim-syntastic 22.04=3.10.0-2 24.04=3.10.0-3 26.04=3.10.0-3build1 26.10=3.10.0-3build1
+ubuntu vino 22.04 24.04 25.10
+ubuntu virt-manager 22.04 24.04=1:4.1.0-3 26.04=1:5.1.0-1 26.10=1:5.1.0-2
+ubuntu virtualbox-guest-additions-iso 22.04 24.04=7.0.16-1 26.04=7.2.6-1 26.10=7.2.20-1
+ubuntu virtualbox-hwe 22.04 24.04
+ubuntu vnc4 18.04
+ubuntu vncterm 22.04 24.04
+ubuntu vpnc 22.04 24.04 26.04=0.5.3+git20241220-2build1 26.10=0.5.3+git20260629-1
+ubuntu vte 22.04=1:0.28.2-6build3 24.04=1:0.28.2-6.1build2
+ubuntu vte2.91 22.04 24.04 26.04=0.84.0-2 26.10=0.84.1-1
+ubuntu vtk 16.04
+ubuntu vtk6 20.04
+ubuntu vtk7 22.04
+ubuntu vxl 16.04
+ubuntu w3af 16.04
+ubuntu w3m 22.04 24.04 26.04=0.5.3+git20230121-2.3 26.10=0.5.3+git20230121-2.3build1
+ubuntu waitress 22.04 24.04 26.04=3.0.2-2 26.10=3.0.2-2
+ubuntu walinuxagent 22.04=2.2.46-0ubuntu5 24.04=2.9.1.1-0ubuntu3 26.04=2.15.0.1-0ubuntu2 26.10=2.15.0.1-0ubuntu2
+ubuntu watcher 22.04 24.04 26.04 26.10=2:17.0.0-0ubuntu2
+ubuntu wavpack 22.04 24.04=5.6.0-1build1 26.04=5.9.0-1 26.10
+ubuntu wayland 22.04 24.04=1.22.0-2.1build1 26.04=1.24.0-2 26.10=1.26.0-1
+ubuntu web2ldap 16.04
+ubuntu web2py 16.04
+ubuntu webcit 20.04
+ubuntu webfs 22.04=1.21+ds1-12 24.04=1.21+ds1-12build3 26.04=1.21+ds1-17 26.10=1.21+ds1-18
+ubuntu webgui 16.04
+ubuntu webkitgtk 18.04
+ubuntu webkitkde 14.04
+ubuntu websvn 14.04
+ubuntu wesnoth-1.10 14.04
+ubuntu wesnoth-1.12 18.04
+ubuntu wheel 22.04 24.04 26.04=0.46.3-2 26.10=0.47.0-1
+ubuntu whitedune 22.04=0.30.10-2.2build1 24.04=0.30.10-2.2ubuntu1
+ubuntu whohas 22.04=0.29.1-1.1 24.04=0.29.1-1.1 26.04=0.29.1+git20220714.5feb1a4-1build1 26.10=0.29.1+git20220714.5feb1a4-1.1
+ubuntu whoopsie 22.04=0.2.77 24.04=0.2.77build3 26.04=0.2.82ubuntu 26.10=0.2.82ubuntu
+ubuntu wine-gecko2.21 16.04
+ubuntu wireplumber 22.04 24.04=0.4.17-1ubuntu4 26.04=0.5.13-1ubuntu1 26.10=0.5.17-1ubuntu1
+ubuntu wkhtmltopdf 22.04 24.04
+ubuntu woof 18.04
+ubuntu wordpress-shibboleth 22.04=1.8-1.1 24.04=1.8-1.1
+ubuntu wpewebkit 22.04
+ubuntu wsl-pro-service 22.04 24.04 26.04 26.10=0.1.19ubuntu3
+ubuntu wxwidgets3.2 24.04 26.04=3.2.9+dfsg-1 26.10=3.2.11+dfsg1-1
+ubuntu x265 22.04=3.5-2 24.04=3.5-2build1 26.04=4.1-4 26.10=4.2-3
+ubuntu xapian-core 22.04 24.04 26.04 26.10=1.4.32-1
+ubuntu xawtv 22.04=3.107-1.1 24.04=3.107-2build3 26.04=3.107-4build1 26.10=3.107-4build1
+ubuntu xbindkeys-config 22.04
+ubuntu xbuffy 22.04=3.3.bl.3.dfsg-10build1 24.04=3.3.bl.3.dfsg-10build3 26.04=3.3.bl.3.dfsg-12 26.10=3.3.bl.3.dfsg-12
+ubuntu xcftools 20.04
+ubuntu xchat-gnome 16.04
+ubuntu xdelta3 22.04=3.0.11-dfsg-1.2 24.04=3.0.11-dfsg-1.2 26.04=3.0.11-dfsg-1.2build1 26.10=3.0.11-dfsg-1.2build1
+ubuntu xdg-dbus-proxy 22.04 24.04 26.04 26.10=0.1.9-1
+ubuntu xdmf 22.04=3.0+git20190531-10build1 24.04=3.0+git20190531-13.1build3 26.04=3.0+git20190531-14build1 26.10=3.0+git20190531-15
+ubuntu xerial-sqlite-jdbc 22.04 24.04 26.04=3.50.3.0+dfsg-2 26.10=3.53.2.1+dfsg-1
+ubuntu xfce4-settings 22.04 24.04=4.18.4-0ubuntu3 26.04=4.20.1-1ubuntu2 26.10=4.20.1-1ubuntu2
+ubuntu xfig 22.04=1:3.2.8b-1 24.04=1:3.2.9-2build3 26.04=1:3.2.9a-5 26.10=1:3.2.9a-5
+ubuntu xfpt 22.04 24.04 26.04=1.00-3build1 26.10=1.00-3build1
+ubuntu xhprof 14.04
+ubuntu xinetd 22.04=1:2.3.15.3-1 24.04=1:2.3.15.4-3build1 26.04=1:2.3.15.4-6build1 26.10=1:2.3.15.4-6build1
+ubuntu xiphos 22.04 24.04 26.04 26.10=4.4.0+dfsg1-1
+ubuntu xml-light 22.04=2.4-1build4 24.04=2.5-2build1 26.04=2.5-2build6 26.10=2.5-2build7
+ubuntu xmlbeans 22.04=3.0.2-1 24.04=4.0.0-2 26.04=4.0.0-2build1 26.10=4.0.0-2build1
+ubuntu xmlrpc-epi 22.04=0.54.2-1.2 24.04=0.54.2-2.1build1 26.04=0.54.2-3build1 26.10=0.54.2-3build1
+ubuntu xmlsec1 22.04=1.2.33-1build2 24.04=1.2.39-5build2 26.04=1.3.9-1 26.10=1.3.12-1
+ubuntu xmltooling 22.04 24.04=3.2.4-2.1build3 26.04=3.3.0-3 26.10=3.3.0-3ubuntu2
+ubuntu xmonad-contrib 22.04=0.16-1build1 24.04=0.17.1-2build1 26.04=0.18.1-1ubuntu4 26.10=0.18.1-1ubuntu4
+ubuntu xnbd 16.04
+ubuntu xorg 22.04=1:7.7+23ubuntu2 24.04=1:7.7+23ubuntu3 26.04=1:7.7+26ubuntu1 26.10=1:7.7+26ubuntu2
+ubuntu xorg-server-hwe-16.04 16.04
+ubuntu xorg-server-hwe-18.04 18.04
+ubuntu xorg-server-lts-utopic 14.04
+ubuntu xorg-server-lts-xenial 14.04
+ubuntu xserver-xorg-video-nouveau-hwe-16.04 16.04
+ubuntu xserver-xorg-video-nouveau-hwe-18.04 18.04
+ubuntu xterm 22.04 24.04=390-1ubuntu3 26.04=407-1ubuntu1 26.10=411-1ubuntu1
+ubuntu xtrlock 22.04=2.15+build1 24.04=2.15+build1 26.04=2.18 26.10=2.18
+ubuntu xwpe 22.04=1.5.30a-3 24.04=1.5.30a-4build1 26.04=1.5.30a-4build1 26.10=1.6.6-1
+ubuntu xymon 22.04=4.3.30-1build2 24.04=4.3.30-2build3 26.04=4.3.30-5 26.10=4.3.30-6
+ubuntu xz-utils 22.04 24.04 26.04=5.8.3-1 26.10=5.8.3-1
+ubuntu yadifa 22.04=2.4.2-1build1 24.04=2.6.5-1build2 26.04=3.0.6-1 26.10=3.0.9-1build1
+ubuntu yadm 22.04=3.1.1-1 24.04=3.2.2-1 26.04=3.5.0-1build1 26.10=3.5.0-1build1
+ubuntu yajl 22.04 24.04=2.1.0-5build1 26.04=2.1.0-5.1 26.10=2.1.0-7
+ubuntu yaml-cpp0.3 18.04
+ubuntu yelp 22.04 24.04 26.04 26.10=49.2-1
+ubuntu yodl 22.04=4.03.02-2 24.04=4.03.03-1 26.04=4.05.02-1 26.10=4.05.02-1
+ubuntu yotta 22.04 24.04 26.04
+ubuntu youtube-dl 22.04
+ubuntu yubico-pam 22.04=2.26-1.1build1 24.04=2.26-1.1build2 26.04=2.27-3 26.10=2.27-3
+ubuntu yubico-piv-tool 22.04=2.2.0-1ubuntu1 24.04=2.2.0-1.1build2 26.04=2.7.2-1 26.10=2.7.3-2
+ubuntu yubikey-val 18.04
+ubuntu yubiserver 22.04=0.6-3.1 24.04=0.6-3.2build2
+ubuntu yui 16.04
+ubuntu yum 18.04
+ubuntu z-push 22.04
+ubuntu z3 22.04 24.04=4.8.12-3.1build1 26.04 26.10=4.13.3-1.1
+ubuntu zabbix 22.04 26.04 26.10
+ubuntu zed 22.04=3.1.0-1build3 24.04=3.2.3-1build1 26.04=3.2.3-2build4 26.10=3.2.3-2build5
+ubuntu zend-framework 16.04
+ubuntu zeromq3 22.04=4.3.4-2 24.04=4.3.5-1build2 26.04=4.3.5-1build3 26.10=4.3.5-1build4
+ubuntu zfs-linux 22.04 24.04 26.04 26.10=2.4.4-1ubuntu4
+ubuntu zim 22.04=0.74.3-1 24.04=0.75.2-1 26.04=0.76.3-2 26.10=0.76.3-3
+ubuntu zip 22.04 24.04 26.04 26.10=3.0-16ubuntu1
+ubuntu zipios++ 22.04=0.1.5.9+cvs.2007.04.28-11build1 24.04=0.1.5.9+cvs.2007.04.28-11build2 26.04=0.1.7-3 26.10=0.1.7-3
+ubuntu ziproxy 22.04=3.3.2-2 24.04=3.3.2-7build2 26.04=3.3.2-8 26.10=3.3.2-8
+ubuntu zope2.13 18.04
+ubuntu zsh 22.04=5.8.1-1 24.04=5.9-6ubuntu2 26.04=5.9-8ubuntu3 26.10=5.9-8ubuntu3
+ubuntu zulucrypt 22.04 24.04 25.10
+ubuntu zutils 22.04=1.11-1 24.04=1.13-1ubuntu1 26.04=1.16-1 26.10=1.16-1
+ubuntu zutty 22.04 24.04=0.14.8.20231210+dfsg1-1 26.04=0.16.6.20260114+dfsg1-1 26.10=0.16.6.20260114+dfsg1-1

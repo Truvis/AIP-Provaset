@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import lzma
 from pathlib import Path
 
 import pytest
@@ -184,20 +185,43 @@ def tool():
 
 
 def test_the_list_of_programs_that_went(tool):
-    old = {("debian", "10"): {"python2.7", "php7.3", "openssl"}, ("debian", "11"): {"python2.7", "php7.4", "openssl"}, ("ubuntu", "20.04"): {"php7.4"}}
-    living = {("debian", "12"): {"openssl", "python3.11", "harmless"}, ("debian", "13"): {"openssl", "python3.13"}, ("ubuntu", "22.04"): {"php8.1"}, ("ubuntu", "24.04"): {"php7.4"}}
-    text = tool.listing(old, living, {"debian": {"openssl", "python3.11", "python3.13"}, "ubuntu": {"php8.1"}})
-    # harmless never had a known flaw, and php7.4 came back.
-    assert text == tool.HEAD + "debian 10 php7.3\ndebian 11 php7.4\ndebian 11 python2.7\ndebian 12 python3.11\nubuntu 22.04 php8.1\n"
+    old = {("debian", "10"): {"python2.7", "php7.3", "openssl"}, ("debian", "11"): {"python2.7", "php7.4", "openssl"}, ("ubuntu", "20.04"): {"php7.4", "radare2", "zabbix"}, ("ubuntu", "25.10"): {"zabbix"}}
+    living = {
+        ("debian", "12"): dict.fromkeys(["openssl", "python3.11", "harmless"], "1-1"),
+        ("debian", "13"): dict.fromkeys(["openssl", "python3.13"], "1-1"),
+        ("ubuntu", "22.04"): {"php8.1": "8.1.2-1", "zabbix": "1:5.0.17-1", "driver": "340-1", "kept": "1-1", "new": "1-1"},
+        ("ubuntu", "24.04"): {"php7.4": "7.4-1", "radare2": "5.5-1", "kept": "2-1", "new": "1-1"},
+        ("ubuntu", "26.04"): {"php7.4": "7.4-1", "radare2": "5.5-1", "zabbix": "1:7.0-1", "kept": "3-1", "new": "1-1"},
+    }
+    named = {("debian", "12"): {"openssl", "python3.11"}, ("debian", "13"): {"openssl", "python3.13"}, ("ubuntu", "22.04"): {"php8.1", "zabbix", "kept", "new"}, ("ubuntu", "24.04"): {"radare2", "new"}, ("ubuntu", "26.04"): {"driver", "new"}}
+    text = tool.listing(old, living, named)
+    # harmless never had a known flaw. php7.4, radare2 and zabbix came back, and the release between has an entry.
+    # Nothing tells a kept build of kept from the one of the release but the version that it came out with.
+    assert text == tool.HEAD + "".join(
+        line + "\n"
+        for line in (
+            "debian * 12 13", "debian php7.3 10", "debian php7.4 11", "debian python2.7 11", "debian python3.11 12",
+            "ubuntu * 22.04 24.04 26.04", "ubuntu driver 22.04=340-1", "ubuntu kept 22.04 24.04=2-1 26.04=3-1", "ubuntu php7.4 20.04 24.04=7.4-1 26.04=7.4-1", "ubuntu php8.1 22.04", "ubuntu radare2 20.04 24.04 26.04=5.5-1", "ubuntu zabbix 22.04 26.04=1:7.0-1",
+        )
+    )  # fmt: skip
+
+
+def test_an_index_of_an_archive(tool):
+    index = "Package: a\nPackage-List:\n a deb x optional\nVersion: 1.10-1\n\nPackage: a\nVersion: 1.9-1\n\nPackage: b\nFormat: 1.0\nVersion: 2:1-1\n"
+    assert tool.sources(lzma.compress(index.encode())) == {"a": "1.9-1", "b": "2:1-1"}
 
 
 def test_the_list_in_the_scanner(tool):
-    listed = [line.split() for line in tool.OUT.read_text(encoding="utf-8").splitlines() if not line.startswith("#")]
-    assert tool.OUT.read_text(encoding="utf-8").startswith(tool.HEAD) and [(d, n) for d, _, n in listed] == sorted({(d, n) for d, _, n in listed})
-    last = {(d, n): r for d, r, n in listed}
-    assert (last["debian", "python2.7"], last["ubuntu", "php7.4"], last["alpine", "openssl1.1-compat"]) == ("11", "20.04", "3.18")
-    # What every release has is not in it, with or without a flaw.
-    assert not {("ubuntu", "postgresql-common"), ("debian", "openssl"), ("alpine", "busybox")} & set(last)
-    newest = {"debian": config.BUNDLE_RELEASES["debian"], "ubuntu": config.BUNDLE_RELEASES["ubuntu"], "alpine": config.BUNDLE_RELEASES["alpine"]}
-    for distro, release, _ in listed:
-        assert versions.compare(versions.DEB, release, max(newest[distro], key=lambda r: [int(n) for n in r.split(".")])) < 0
+    text = tool.OUT.read_text(encoding="utf-8")
+    listed = [line.split() for line in text.splitlines() if not line.startswith("#")]
+    assert text.startswith(tool.HEAD) and [(d, n) for d, n, *_ in listed] == sorted({(d, n) for d, n, *_ in listed})
+    has = {(d, n): [r.partition("=")[0] for r in releases] for d, n, *releases in listed}
+    # Whoever changes the releases with version data makes the list again.
+    for distro in tool.DISTROS:
+        assert has.pop((distro, "*")) == sorted((r for r in config.BUNDLE_RELEASES[distro] if r[0].isdigit()), key=tool.order)
+    assert (has["debian", "python2.7"], has["ubuntu", "php7.4"], has["alpine", "openssl1.1-compat"]) == (["11"], ["20.04"], ["3.18"])
+    # One that a release does not have and the next one has again.
+    assert "24.04" not in has["ubuntu", "zabbix"] and {"22.04", "26.04"} < set(has["ubuntu", "zabbix"])
+    # What every release has is not in it, unless the data of Ubuntu names no flaw there.
+    assert not {("ubuntu", "openssl"), ("debian", "openssl"), ("alpine", "busybox")} & set(has)
+    assert set(config.BUNDLE_RELEASES["ubuntu"]) <= set(has["ubuntu", "postgresql-common"])

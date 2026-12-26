@@ -10,32 +10,79 @@ import (
 	"provaset/internal/origin"
 )
 
-// The programs with a known flaw that the newest release of a distribution does not
-// have, with the last one that had them, such as python2.7 of Debian 11.
-// lab/tools/gone_packages.py makes the list.
+// The programs with a known flaw that a release of a distribution does not have and an
+// older one had, such as python2.7 on Debian 12, and those of which the data of Ubuntu
+// names no flaw for a release. The file says how to read it, and
+// lab/tools/gone_packages.py makes it.
 //
 //go:embed gone.txt
 var goneText string
 
-// leftFrom returns the last release of a distribution that had a program, by
-// "debian python2.7".
-var leftFrom = sync.OnceValue(func() map[string]string {
-	out := map[string]string{}
+// had is one release that has a program.
+type had struct {
+	release string
+	// first is the version that the release came out with, when its version data names
+	// no flaw of the program. "" when it does, or when nobody told.
+	first string
+}
+
+// programs returns the releases that have a program, by "debian python2.7", and those
+// of which every program is known by "debian *", the older one first.
+var programs = sync.OnceValue(func() map[string][]had {
+	out := map[string][]had{}
 	for line := range strings.Lines(goneText) {
-		if f := strings.Fields(line); len(f) == 3 {
-			out[f[0]+" "+f[2]] = f[1]
+		if f := strings.Fields(line); len(f) > 2 && f[0] != "#" {
+			for _, r := range f[2:] {
+				release, first, _ := strings.Cut(r, "=")
+				out[f[0]+" "+f[1]] = append(out[f[0]+" "+f[1]], had{release, first})
+			}
 		}
 	}
 	return out
 })
 
+// lastWith returns what is known about a program and the release of a host. here is the
+// entry of that release when it has the program. Otherwise before is the last release
+// before it that does, when there is one. A release that came out after the list was
+// made is taken for the newest one in it.
+func lastWith(distro, name, version string) (here, before had) {
+	all, list := programs()[distro+" *"], programs()[distro+" "+name]
+	if len(all) == 0 {
+		return here, before
+	}
+	is := func(h had) bool { return model.ReleaseMatches(h.release, version) }
+	if newest := all[len(all)-1]; !slices.ContainsFunc(all, is) {
+		if !origin.Later(version, newest.release) {
+			return here, before
+		}
+		is = func(h had) bool { return h.release == newest.release }
+	}
+	if i := slices.IndexFunc(list, is); i >= 0 {
+		return list[i], before
+	}
+	for _, h := range slices.Backward(list) {
+		if origin.Later(version, h.release) {
+			return here, h
+		}
+	}
+	return here, before
+}
+
+// predates reports whether a build is older than the version that a release came out
+// with, so that nothing which is said about that release holds for it.
+func (h *host) predates(b binary, r had) bool {
+	older, err := less(h.eco.Scheme(), b.version, r.first)
+	return r.first != "" && err == nil && older
+}
+
 // leftBehind says that nobody knows the flaws of a package that an older release
 // left on the machine. No file of the version data names it for the release of the
 // host, and without a word it would look like a program without a known flaw.
 //
-// One of these shows it: the version names a release without version data, the last
-// release that had the program came before that of the host, or Debian names the
-// program for another release only. Debian's tracker names a package for every
+// One of these shows it: the version names a release without version data, the build is
+// older than the version that the release of the host came out with, that release does
+// not have the program and an older one had it, or Debian names it for another release
+// only. Debian's tracker names a package for every
 // release that has it. The other distributions name one for a release only when it
 // had a flaw there, so their silence means nothing.
 func (h *host) leftBehind(p *installed) {
@@ -47,18 +94,26 @@ func (h *host) leftBehind(p *installed) {
 	for _, b := range p.binaries {
 		what := p.name + " " + b.installed() + " "
 		from := origin.BuiltFor(id, h.build(p, b))
-		switch last := leftFrom()[id+" "+p.name]; {
+		switch own, last := lastWith(id, p.name, version); {
 		case from != "" && origin.Later(version, from) && len(h.d.tablesFor(&model.OSFact{ID: id, VersionID: from})) == 0:
 			h.notChecked(p.name, what+"was built for "+origin.Title(id, from)+", for which there is no data, and was kept. Its flaws are not known")
-		case last != "" && origin.Later(version, last):
+		case h.predates(b, own):
+			h.notChecked(p.name, what+"is older than "+own.first+", with which "+here+" came out, so it is from somewhere else, and there is no data about it. Its flaws are not known")
+		case last.release != "":
 			why := ", and there is no data for that one"
-			if tables := h.d.tablesFor(&model.OSFact{ID: id, VersionID: last}); len(tables) > 0 {
-				if id != "debian" && !named(tables, p.name) {
-					continue // no known flaw there, and nothing is said about it there
-				}
+			if tables := h.d.tablesFor(&model.OSFact{ID: id, VersionID: last.release}); len(tables) > 0 {
 				why = ", and this is no version that is known of it"
+				if id != "debian" && !named(tables, p.name) {
+					// No known flaw there, and nothing is said about it there. That does not
+					// hold for a build from before that release.
+					if !h.predates(b, last) {
+						continue
+					}
+					why = ". That one came out with " + last.first + ", and this build is older"
+				}
 			}
-			h.notChecked(p.name, what+"is a program that "+here+" does not have. "+origin.Title(id, last)+" was the last release with it"+why+". Its flaws are not known")
+			// The archive of a release loses programs too: guix was in Debian 12.
+			h.notChecked(p.name, what+"is a program that "+here+" does not have, or not any more. "+origin.Title(id, last.release)+" is the last release before it with this program"+why+". Its flaws are not known")
 		case id == "debian" && h.d.Complete(h.facts.OS) && named(h.d.tablesOf(id), p.name):
 			h.notChecked(p.name, what+"is in no data for "+here+", as every package of that release is, and it is no version that is known of another one. Its flaws are not known")
 		default:
