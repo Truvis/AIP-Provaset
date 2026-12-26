@@ -1292,6 +1292,9 @@ func (s *Server) scanVersions(ctx context.Context, r *Request, page *scanPage, t
 				continue
 			}
 			f, there := known[key]
+			if !there { // the list has the most urgent findings only, and this one may be over
+				f.Priority, f.KEV, f.Origin = x.Priority, x.KnownExploited(), core.NewDetectionResult(x.ID, &x, "", false).Origin
+			}
 			f.DetectionID, f.Title, f.Verdict, f.InstalledVersion, f.FixedVersion, f.Package = x.ID, x.Title, x.Verdict, x.InstalledVersion, x.FixedVersion, x.Package
 			row := scanVersion{Finding: f, Before: x.InstalledVersion, Now: x.InstalledVersion, Fixed: newVersions(x.InstalledVersion, x.FixedVersion), weight: core.Urgency(f.Shown(), f.Priority, f.KEV)}
 			if there {

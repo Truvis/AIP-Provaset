@@ -2,7 +2,9 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -151,5 +153,47 @@ func TestFirstScanOfAnOldMachine(t *testing.T) {
 	rows := regexp.MustCompile(`<(?:a|span) class="cve"[^>]*>(CVE-[0-9-]+)</`).FindAllStringSubmatch(table, -1)
 	if len(rows) < comparedRows || len(rows) > 2*comparedRows || rows[0][1] != "CVE-2024-6387" {
 		t.Errorf("the table has %d rows and begins with %v", len(rows), rows[:min(3, len(rows))])
+	}
+}
+
+// unchangedScan changed nothing on a machine with more open findings than one page of
+// their list has.
+type unchangedScan struct {
+	core.Scans
+	report []model.Finding
+}
+
+type noFindings struct{ core.Findings }
+
+func (unchangedScan) Changes(context.Context, core.Principal, string, []core.EventKind, core.Page) (core.ScanChanges, error) {
+	return core.ScanChanges{Counts: map[core.EventKind]int{}, List: core.List[core.FindingChangeRow]{Items: []core.FindingChangeRow{}}}, nil
+}
+
+func (m unchangedScan) Report(_ context.Context, _ core.Principal, _ string, to io.Writer) error {
+	return json.NewEncoder(to).Encode(model.Report{Targets: []model.TargetReport{{Findings: m.report}}})
+}
+
+func (noFindings) List(context.Context, core.Principal, core.FindingFilter, core.FindingSort, core.Order, core.Page) (core.List[core.Finding], error) {
+	return core.List[core.Finding]{Items: []core.Finding{}}, nil
+}
+
+// TestVersionsOfAnUnchangedMachine: a flaw that only the version data names is
+// exposed by version in the table of the scan too, also when the list of findings
+// had no room for it.
+func TestVersionsOfAnUnchangedMachine(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.Usual, Pace: time.Millisecond}, "j.hale")
+	run := v.post("/scans", url.Values{"what": {"names"}, "names": {"web-01"}})
+	time.Sleep(20 * time.Millisecond)
+	s := &v.s.opts.Services
+	flaw := func(id string, kind model.FindingKind) model.Finding {
+		return model.Finding{ID: id, Kind: kind, Title: "A flaw", Verdict: model.VerdictExposed, Priority: model.LevelMedium, Package: "openssl", InstalledVersion: "3.0.1"}
+	}
+	s.Scans = unchangedScan{s.Scans, []model.Finding{flaw("CVE-2023-0001", model.FindingRows), flaw("CVE-2023-0002", model.FindingDetection)}}
+	s.Findings = noFindings{s.Findings}
+	a := v.get(run.Path).has(t, 200, "Before and now")
+	_, table, _ := strings.Cut(a.Body, "Before and now")
+	first, second := strings.Index(table, "CVE-2023-0002"), strings.Index(table, "CVE-2023-0001")
+	if first < 0 || second < first || strings.Contains(table[first:second], "xposed by version") || !strings.Contains(table[second:], "xposed by version") {
+		t.Errorf("the table:\n%s", table)
 	}
 }
