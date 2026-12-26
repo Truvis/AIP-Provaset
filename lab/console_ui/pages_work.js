@@ -83,36 +83,36 @@ const SEARCH = [
 ];
 
 const DETECTIONS = [
-  { name: "detections", design: "500/detections.html", open: "size=500&as=j.hale", path: "/detections" },
+  { name: "detections", design: "500/detections.html", least: 80, open: "size=500&as=j.hale", path: "/detections" },
   { name: "detections-41", path: "/detections" },
   { name: "detections-none", open: "size=none&as=j.hale", path: "/detections" },
-  { name: "detections-list", design: "500/detections-list.html", open: "size=500&as=j.hale", path: "/detections?origin=feed" },
+  { name: "detections-list", design: "500/detections-list.html", least: 60, open: "size=500&as=j.hale", path: "/detections?origin=feed" },
   { name: "detections-search", design: "500/detections-list.html", open: "size=500&as=j.hale", path: "/detections?q=expat" },
-  { name: "detections-empty", design: "500/detections-none.html", open: "size=500&as=j.hale", path: "/detections?q=CVE-2026-990012" },
+  { name: "detections-empty", design: "500/detections-none.html", least: 80, open: "size=500&as=j.hale", path: "/detections?q=CVE-2026-990012" },
   { name: "detections-nothing", path: "/detections?q=nothing-has-this-name" },
   { name: "detections-hostile", open: H, path: "/detections" },
-  { name: "detection", design: "41/detection-cve-2024-6387.html", path: "/detections/CVE-2024-6387" },
-  { name: "detection-version-only", design: "500/detection-version.html", open: "size=500&as=j.hale", path: "/detections/CVE-2026-115506" },
+  { name: "detection", design: "41/detection-cve-2024-6387.html", least: 85, path: "/detections/CVE-2024-6387" },
+  { name: "detection-version-only", design: "500/detection-version.html", least: 85, open: "size=500&as=j.hale", path: "/detections/CVE-2026-115506" },
   { name: "detection-web", path: "/detections/CVE-2021-23017" },
   { name: "detection-hostile", open: H, path: "/detections/CVE-2024-6387" },
 ];
 
 const REVIEW = [
-  { name: "review", design: "41/review.html", open: R, path: "/review" },
-  { name: "review-empty", design: "500/review-none.html", open: "size=3&as=r.lindqvist", path: "/review" },
+  { name: "review", design: "41/review.html", least: 75, open: R, path: "/review" },
+  { name: "review-empty", design: "500/review-none.html", least: 90, open: "size=3&as=r.lindqvist", path: "/review" },
   { name: "review-hostile", open: R + "&hostile=1", path: "/review" },
   { name: "review-forbidden", open: "size=41&as=j.hale", path: "/review", status: 403 },
-  { name: "review-item", design: "500/review-item.html", open: R, steps: open("CVE-2024-6387") },
+  { name: "review-item", design: "500/review-item.html", least: 80, open: R, steps: open("CVE-2024-6387") },
   { name: "review-item-not-ready", open: R, steps: open("CVE-2025-4598") },
   { name: "review-item-rejected", open: R, steps: open("CVE-2024-48990") },
   { name: "review-item-hostile", open: R + "&hostile=1", steps: open("CVE-2024-6387") },
   { name: "review-item-tried", open: R, steps: async (tab, base) => { await open("CVE-2024-6387")(tab, base); await submit(tab, "button[value=evaluate]"); } },
-  { name: "review-item-open", design: "500/review-item-open.html", open: R, status: 400, steps: async (tab, base) => {
+  { name: "review-item-open", design: "500/review-item-open.html", least: 85, open: R, status: 400, steps: async (tab, base) => {
     await open("CVE-2024-6387")(tab, base);
     await answer(tab, 3);
     await submit(tab, "button[value=approve]");
   } },
-  { name: "review-item-changed", design: "500/review-item-changed.html", open: R, status: 409, steps: async (tab, base) => {
+  { name: "review-item-changed", design: "500/review-item-changed.html", least: 80, open: R, status: 409, steps: async (tab, base) => {
     await open("CVE-2024-6387")(tab, base);
     await answer(tab);
     const other = await tab.context().newPage();
@@ -120,12 +120,12 @@ const REVIEW = [
     await other.close();
     await submit(tab, "button[value=approve]");
   } },
-  { name: "review-approved", design: "500/review-approved.html", open: R, steps: async (tab, base) => {
+  { name: "review-approved", design: "500/review-approved.html", least: 75, open: R, steps: async (tab, base) => {
     await open("CVE-2024-6387")(tab, base);
     await answer(tab);
     await submit(tab, "button[value=approve]");
   } },
-  { name: "review-rejected", design: "500/review-approved.html", open: R, steps: async (tab, base) => {
+  { name: "review-rejected", design: "500/review-approved.html", least: 75, open: R, steps: async (tab, base) => {
     await open("CVE-2024-6387")(tab, base);
     await tab.fill("[name=comment]", "The second mitigation is missing. The vendor names a drop-in file for the service.");
     await submit(tab, "button[value=reject]");
