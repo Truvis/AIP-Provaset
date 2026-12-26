@@ -24,6 +24,16 @@ It gets a line of its own, which the scanner asks for the packages that have
 none.
 
 Several updates can name one CVE for one package. The highest version stands.
+
+SLES 16 and Leap 16. Both get the same builds of SUSE: of the statements that
+the two have in common, 95% (16.0) and 99.9% (16.1) name one version to the
+last digit. SUSE Linux Micro 6.2 has 90% in common with Leap 16.0. Most of the
+rest differs in the counter of a rebuild, and some of it because one of the two
+got a newer update first. The records of the two come out separately, and in December 2026 those of SLES lacked every
+kernel update of 16.1, and updates of the kernel, curl, glibc and libxml2 for
+16.0 that its repository had. So what only Leap names is written for SLES and
+SUSE Linux Micro 6.2 too, as long as SUSE has built it: packages of the
+community, "bp160", do not come from SUSE.
 """
 
 from __future__ import annotations
@@ -36,7 +46,7 @@ from typing import Any, Iterable
 from .. import versions
 from ..feeds import BINARY, valid_package
 from ..feeds.suse_oval import FIXED
-from .model import FeedData, ReleaseRows, Statement
+from .model import FIXED as FIXED_ROW, FeedData, ReleaseRows, Statement
 from .rebuilds import cves_of, events, records
 from .suse import BASE, IMAGE, MORE, PAID, PART, Host, merge
 
@@ -45,6 +55,13 @@ LICENCE = "CC-BY-4.0, attribution: SUSE LLC"
 
 # About a quarter of the records in December 2026.
 LEAST_RECORDS = {"SUSE": 6_700, "openSUSE": 4_100}
+
+# Which release of Leap gets the same builds.
+SIBLINGS = {
+    ("sles", "16.0"): "16.0", ("sles_sap", "16.0"): "16.0", ("sl-micro", "6.2"): "16.0",
+    ("sles", "16.1"): "16.1", ("sles_sap", "16.1"): "16.1",
+}
+_BUILT_BY_SUSE = re.compile(r"-160[0-9]00\.")
 
 _MODULE = "suse linux enterprise module for "
 _APART = ("suse linux enterprise module for package hub ", "suse package hub ", "suse real time module ", "suse linux enterprise workstation extension ",
@@ -137,6 +154,31 @@ def read_suse_osv(path: Path, archive: str, hosts: Iterable[tuple[str, str]], *,
                     rows.add(name, cve, shared.setdefault(statement, statement))
     data.check(f"suse {archive}", LEAST_RECORDS[archive] if least is None else least)
     return data
+
+
+def siblings(hosts: Iterable[tuple[str, str]]) -> list[tuple[str, str]]:
+    """The releases of Leap whose statements fill() needs for these hosts."""
+    return [("opensuse-leap", release) for release in sorted({SIBLINGS[host] for host in hosts if host in SIBLINGS})]
+
+
+def fill(data: FeedData, leap: FeedData) -> None:
+    """Add what only the records of Leap name to the rows of the releases that get the same builds."""
+    by_release = {rows.release: rows for rows in leap.rows}
+    for rows in data.rows:
+        other = by_release.get(SIBLINGS.get((rows.distro, rows.release), ""))
+        if other is None:
+            continue
+        added = 0
+        for (package, _), cves in other.packages.items():
+            known = rows.packages.get((package, ""), {})
+            for cve, statement in cves.items():
+                if cve not in known and statement[0] == FIXED_ROW and _BUILT_BY_SUSE.search(statement[1]):
+                    rows.add(package, cve, statement)
+                    added += 1
+        for cve, text in leap.meta.items():
+            data.meta.setdefault(cve, text)
+        if added:
+            data.notes.add("release that also has what only the records of Leap name", f"{rows.distro} {rows.release}: {added} rows")
 
 
 def _packages(data: FeedData, identifier: str, affected: dict[str, Any], source: object) -> list[tuple[str, str]]:

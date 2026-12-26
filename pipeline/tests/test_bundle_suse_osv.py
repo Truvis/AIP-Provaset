@@ -5,12 +5,14 @@ from __future__ import annotations
 import json
 
 import pytest
+from feedsite import Site
 from test_bundle_more_linux import B, archive, reasons, said
 
 from provaforge import config
-from provaforge.bundles import suse, suse_osv
-from provaforge.bundles.build import FIXES_ONLY, HEADERS, SUSE
+from provaforge.bundles import files, suse, suse_osv
+from provaforge.bundles.build import FIXES_ONLY, HEADERS, SUSE, build
 from provaforge.bundles.model import FeedError
+from provaforge.util import PipelineError, parse_rfc3339
 
 BASE7, WEB7 = "SUSE:Linux Enterprise Module for Basesystem 15 SP7", "SUSE:Linux Enterprise Module for Web and Scripting 15 SP7"
 
@@ -85,6 +87,56 @@ def test_what_stands_apart_counts_when_the_server_says_nothing(tmp_path):
     data = read(tmp_path, update("SUSE-SU-2026:1-1", ["CVE-2026-1111"], (BASE7, "vim", "9-150700.1", {"vim": "9-150700.1"}), (hub, "vim", "10-bp157.1", {"vim": "10-bp157.1", "chromium": "1-bp157.1"})))
     assert said(data, "sles", "15.7", B + "vim") == {"2026-1111": ("fixed", "9-150700.1")}
     assert said(data, "sles", "15.7", B + "chromium") == {"2026-1111": ("fixed", "1-bp157.1")}
+
+
+def test_sles_16_gets_what_only_the_records_of_leap_name(tmp_path):
+    server, leap = "SUSE:Linux Enterprise Server 16.0", "openSUSE:Leap 16.0"
+    hosts = (("sles", "16.0"), ("sles", "15.7"))
+    data = read(tmp_path, update("SUSE-SU-2026:1-1", ["CVE-2026-1111"], (server, "curl", "8.14-160000.3.1", {"curl": "8.14-160000.3.1"}), (BASE7, "curl", "8-1", {"curl": "8-1"}), details="- CVE-2026-1111: the words of SLES"), hosts=hosts)
+    assert suse_osv.siblings(hosts) == [("opensuse-leap", "16.0")] and suse_osv.siblings((("sles", "15.7"),)) == []
+    more = read(tmp_path, update("openSUSE-SU-2026:1-1", ["CVE-2026-1111", "CVE-2026-2222"], (leap, "curl", "8.22-160000.1.1", {"curl": "8.22-160000.1.1", "kernel-default": "6.12-160000.42.1"}),
+                                 (leap, "redis", "8-bp160.1.1", {"redis": "8-bp160.1.1"}), details="- CVE-2026-1111: the words of Leap\n- CVE-2026-2222: use after free in curl"), hosts=(("opensuse-leap", "16.0"),), name="openSUSE")
+    suse_osv.fill(data, more)
+    # What the records of SLES say stands, and redis is built by the community.
+    assert said(data, "sles", "16.0", B + "curl") == {"2026-1111": ("fixed", "8.14-160000.3.1"), "2026-2222": ("fixed", "8.22-160000.1.1")}
+    assert said(data, "sles", "16.0", B + "kernel-default") == {"2026-1111": ("fixed", "6.12-160000.42.1"), "2026-2222": ("fixed", "6.12-160000.42.1")}
+    assert said(data, "sles", "16.0", B + "redis") == {} and said(data, "sles", "15.7", B + "curl") == {"2026-1111": ("fixed", "8-1")}
+    assert data.meta["2026-1111"]["title"] == "The words of SLES" and data.meta["2026-2222"]["title"] == "Use after free in curl"
+    assert reasons(data.notes) == {"release that also has what only the records of Leap name": 1}
+
+
+def test_the_step_that_writes_the_files(tmp_path, monkeypatch):
+    """Only the two archives are asked for. The files are never complete. Without the archive of openSUSE those of SLES 16 stay as they are."""
+    monkeypatch.setattr(suse_osv, "LEAST_RECORDS", {"SUSE": 1, "openSUSE": 1})
+    server, leap = "SUSE:Linux Enterprise Server 16.0", "openSUSE:Leap 16.0"
+    (tmp_path / "zip").mkdir()
+
+    def packed(*records):
+        return archive(tmp_path / "zip", *records).read_bytes()
+
+    first, second = (config.SUSE_OSV_URL.format(archive=name) for name in ("SUSE", "openSUSE"))
+    site = Site({
+        first: packed(update("SUSE-SU-2026:1-1", ["CVE-2026-1111"], (server, "curl", "8-160000.1.1", {"curl": "8-160000.1.1"}))),
+        second: packed(update("openSUSE-SU-2026:1-1", ["CVE-2026-2222"], (leap, "curl", "8-160000.2.1", {"curl": "8-160000.2.1"}))),
+    })
+    releases = {"sles": ("16.0",), "opensuse-leap": ("16.0",)}
+    (tmp_path / "content").mkdir()
+
+    def run(out):
+        build(tmp_path / out, downloads=site.downloads(tmp_path / f"feeds-{out}"), content=tmp_path / "content", only=(SUSE,), releases=releases, meta_from=("suse",), now=parse_rfc3339("2026-12-26T00:00:00Z"))
+        manifest = json.loads((tmp_path / out / "manifest.json").read_text())
+        return {e["path"]: e for e in manifest["bundles"] if e["kind"] == "rows"}
+
+    entries = run("one")
+    assert {str(r.url) for r in site.log} == {first, second}
+    assert set(entries) == {"rows/sles-16.0.jsonl.gz", "rows/opensuse-leap-16.0.jsonl.gz"} and not any(e["complete"] for e in entries.values())
+    assert {e["feed"] for e in entries.values()} == {"suse-osv"}
+    rows = files.read_rows(tmp_path / "one", entries["rows/sles-16.0.jsonl.gz"])
+    assert rows.packages[(B + "curl", "")] == {"2026-1111": ("fixed", "8-160000.1.1"), "2026-2222": ("fixed", "8-160000.2.1")}
+
+    site.status[second] = 404
+    with pytest.raises(PipelineError, match="no feed could be read"):  # and not SLES 16 with holes
+        run("two")
 
 
 def test_updates_for_subscribers(tmp_path):

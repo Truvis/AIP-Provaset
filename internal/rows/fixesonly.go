@@ -55,9 +55,9 @@ func (h *host) withOlderPacks(p *installed, b binary, here part) (out part, ok b
 		return part{}, false
 	}
 	title := func(release string) string { return origin.Title(h.facts.OS.ID, release) }
-	what, missing := "names no service pack", "this flaw"
-	if home != "" {
-		what = "was built for " + title(home)
+	what, missing := "was built for "+title(home), "this flaw"
+	if home == "" {
+		what, out.unplaced = "names no service pack", true
 	}
 	if len(here.lines) == 0 {
 		missing = "the package"
@@ -99,7 +99,10 @@ func (h *host) dropSilent() {
 			if x.kernel || x.comp == nil {
 				continue
 			}
-			for _, line := range x.lines {
+			for i, line := range x.lines {
+				if x.unplaced && i >= x.added {
+					break
+				}
 				for _, id := range line.all {
 					of(x.source).answered[id] = true
 				}

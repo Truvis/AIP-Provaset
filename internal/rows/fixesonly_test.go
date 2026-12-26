@@ -59,6 +59,12 @@ func TestAnOlderServicePackWithoutOpenFlaws(t *testing.T) {
 		expect(t, host(map[string]model.PkgFact{"zlib1": pkg(version, "zlib", "")}), want, clean, "")
 	}
 
+	// The builds of SLES 16.1 before it came out were "160099": above the fix of 16.0 in number, and without it.
+	r = data(nil, parseUpdates(t, "sles", "16.0", `{"package":"curl","package_kind":"binary","fixed":{"8.14-160000.5.1":["2099-0001"]}}`),
+		parseUpdates(t, "sles", "16.1", `{"package":"bash","package_kind":"binary","fixed":{"5-160100.1.1":["2099-0002"]}}`)).
+		Host(suseFacts("sles", "16.1", map[string]model.PkgFact{"curl": pkg("8.14-160099.1.2", "curl", "")}))
+	expect(t, r, "", "", "")
+
 	// One of SP7 on SP5 is judged by SP7, and never cleared by the numbers of SP5.
 	r = d.Host(suseFacts("sles", "15.5", map[string]model.PkgFact{"libopenssl3": pkg("3.2.3-150700.5.5.1", "openssl-3", "")}))
 	unknown(t, r, "CVE-2099-0001", "CVE-2099-0002")

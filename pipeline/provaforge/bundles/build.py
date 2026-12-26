@@ -57,6 +57,7 @@ HEADERS: dict[str, dict[str, str]] = {
 }
 # Feeds that name only flaws with an update. A CVE without a row can be open on the host, so their files are never complete.
 FIXES_ONLY = {SUSE}
+LEAP = "openSUSE"  # the archive that has Leap
 SUBSCRIPTIONS = {UBUNTU: "Ubuntu Pro", SUSE: "SUSE long-term support (LTSS)"}
 _VEX_ARCHIVE = r"csaf_vex_[0-9]{4}-[0-9]{2}-[0-9]{2}\.tar\.zst"
 
@@ -342,7 +343,13 @@ class Builder:
 
             def read(state: FeedState, archive: str = archive, hosts: list[tuple[str, str]] = hosts) -> FeedData:
                 stored = self._get(state, config.SUSE_OSV_URL.format(archive=archive), config.MAX_OSV_ARCHIVE_BYTES)
-                return suse_osv.read_suse_osv(self.downloads.path(stored), archive, hosts)
+                data = suse_osv.read_suse_osv(self.downloads.path(stored), archive, hosts)
+                # SLES 16 needs the records of Leap 16 too. When they cannot be had, the old files are better than rows with holes.
+                if leap := suse_osv.siblings(hosts):
+                    other = self.downloads.get(config.SUSE_OSV_URL.format(archive=LEAP), config.MAX_OSV_ARCHIVE_BYTES)
+                    state.files.append({"url": other.url, "size": other.size, "sha256": other.sha256})
+                    suse_osv.fill(data, suse_osv.read_suse_osv(self.downloads.path(other), LEAP, leap))
+                return data
 
             if hosts:
                 self._rows_feed(SUSE, read, archive, lambda entry, hosts=hosts: (entry["distro"], entry["release"]) in hosts)  # type: ignore[misc]

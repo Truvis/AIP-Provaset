@@ -505,6 +505,9 @@ func (h *host) decidePart(x *looked) {
 				unsure = true
 				continue
 			}
+			if !affected && p.unplaced && i >= p.added {
+				continue
+			}
 			var x *hit
 			if affected {
 				if evidence[bin.name] == nil {

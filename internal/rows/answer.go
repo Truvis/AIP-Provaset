@@ -284,7 +284,7 @@ func (r *HostResult) settledBy(x *looked, id ID) *model.Finding {
 		}
 	}
 	for i, line := range x.lines {
-		if _, has := slices.BinarySearch(line.all, id); !has || x.comp == nil {
+		if _, has := slices.BinarySearch(line.all, id); !has || x.comp == nil || x.unplaced && i >= x.added {
 			continue
 		}
 		for j := range line.groups {

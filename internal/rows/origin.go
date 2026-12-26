@@ -27,6 +27,10 @@ type part struct {
 	// others were added for a build of an older service pack. why is about these
 	// then. See fixesonly.go.
 	added int
+	// unplaced is true when the build names no service pack. The added lines can
+	// call it affected, because it is older than a fix. They cannot clear it: nobody
+	// knows whether it comes after that fix.
+	unplaced bool
 	// own are lines about the binary package itself. What they name, the lines
 	// about its source do not decide. See binaryfirst.go.
 	own []*packageLine
