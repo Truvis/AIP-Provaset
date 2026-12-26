@@ -32,6 +32,14 @@ _SCANNER_FROM_ENV = os.environ.get("PROVAFORGE_TEST_PROVASET_BIN", "").strip() o
 
 
 @pytest.fixture(autouse=True)
+def small_lists(monkeypatch):
+    """The lists of the tests have a few rows. How large the real ones are would close the gate of each first batch."""
+    from provaforge.bundles import sizes
+
+    monkeypatch.setattr(sizes, "table", dict)
+
+
+@pytest.fixture(autouse=True)
 def isolated(monkeypatch):
     """No network, no credentials, default settings, schemas from this repository."""
 

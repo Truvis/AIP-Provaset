@@ -269,10 +269,14 @@ def _version_data(args: argparse.Namespace) -> int:
         if args.in_use is not None:
             raise PipelineError("--in-use belongs to --bundles. For an offered batch the data in use comes from the remote")
         with tempfile.TemporaryDirectory(prefix="provaforge-approve-") as scratch:
-            batch, in_use = deliver.fetch_offer(repo, args.content, args.base or default_branch(repo.path, repo.remote), Path(scratch))
-            result = approve(batch, args.content, in_use, show=args.show, report_at=Path(args.content) / "approvals")
-        if result["approved"] and not args.show:
-            print(f"\nNow give it to the release:\n  git add {result['folder']}\n  git commit -m \"content: approve version data\"\n  git push {repo.remote} HEAD:{deliver.OFFER}\nThen merge the pull request.")
+            base = args.base or default_branch(repo.path, repo.remote)
+            batch, in_use, version = deliver.fetch_offer(repo, args.content, base, Path(scratch))
+            result = approve(batch, args.content, in_use, version=version, show=args.show, report_at=Path(args.content) / "approvals", found=lambda folder: deliver.where_from(repo, base, folder))
+        if result["approved"] and not args.show and not result.get("merged"):
+            print(
+                f"\nNow give it to the release:\n  git add {Path(result['folder']).as_posix()}\n  git commit -m \"content: approve version data\"\n  git push {repo.remote} HEAD:{deliver.OFFER}\n  git switch {base}\n"
+                "Then look at the pull request. It is from this repository and not from a fork, and it has two files, both under content/approvals. Approve it there and merge it."
+            )
         return 0 if result["approved"] or args.show else 1
     if args.command == "offer":
         if args.check:

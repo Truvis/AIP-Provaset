@@ -14,7 +14,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from feedsite import DEBIAN, FEEDS, KEV, LATEST, NEW, OLD, REDHAT, RELEASES, UBUNTU, Site, load, pages, redhat_files, tar, ubuntu_files
 
 from provaforge import cli, config, schemas
-from provaforge.approval import record
+from provaforge.approval import record, version_in_use
 from provaforge.bundles import files, report, summary
 from provaforge.bundles.build import MANIFEST, REPORT, build
 from provaforge.bundles.model import FeedError, ReleaseRows
@@ -56,7 +56,7 @@ def run(tmp_path, site):
 
 def sign(run, tmp_path, name="Jane Example", accepted=()):
     """Release what lies in out, after a person has read the report."""
-    record(run.content, (run.out / REPORT).read_bytes(), name, NOW.date(), list(accepted))
+    record(run.content, (run.out / REPORT).read_bytes(), name, NOW.date(), list(accepted), version_in_use(run.content))
     return release(run.content, key=DEV, bundles=run.out, provaset_bin=str(fake_provaset(tmp_path / "scanner")), now=NOW)
 
 
@@ -417,7 +417,7 @@ def compare(tmp_path, *, rows=None, meta=None, kev=None, accept=(), size=3000):
     in_use = [_entry(old, "debian", before, first), _meta(old, titles, first), _kev(old, listed, first)]
     entries = [_entry(new, "debian", after, second), _meta(new, [meta(n, t) if meta else t for n, t in enumerate(titles)], second),
                _kev(new, [i for i in (kev(n, i) if kev else i for n, i in enumerate(listed)) if i], second)]
-    manifest = {"format": 2, "made_on": "2026-12-22", "previous": {"content_version": 1, "index_sha256": "0" * 64, "bundles": in_use}, "accepted_moves": list(accept), "feeds": [], "bundles": entries}
+    manifest = {"format": 3, "made_on": "2026-12-22", "previous": {"content_version": 1, "index_sha256": "0" * 64, "bundles": in_use}, "accepted_moves": list(accept), "feeds": [], "bundles": entries}
     text, stops = report.make(manifest, new, old)
     return text.decode(), stops
 
@@ -430,31 +430,141 @@ def details(text):
 def test_the_gate_closes_when_every_open_row_gets_a_fix(tmp_path):
     """Every host has a later version than 0.0.1-1, so all these findings would end."""
     text, stops = compare(tmp_path, rows=lambda n, was: was if n < 10 else ("fixed", "0.0.1-1"))
-    assert len(stops) == 2 and all(s.startswith("rows/debian-12.jsonl.gz: 2990 of 3000 entries") for s in stops) and "**STOPPED.**" in text
+    assert stops == [
+        "rows/debian-12.jsonl.gz: 2990 of 3000 entries were removed or changed, 99.7%",
+        "rows/debian-12.jsonl.gz: 1495 times: a flaw is called fixed in a version that the package already had",
+        "rows/debian-12.jsonl.gz: 1495 times in packages of the kernel: a flaw is called fixed in a version that the package already had"] and "**STOPPED.**" in text
     assert "- `rows/debian-12.jsonl.gz` openssl, fixed in 0.0.1-1, had 3.0-9: CVE-2099-0011, CVE-2099-0013" in text
 
 
-def test_a_hundredth_of_fixes_in_older_versions_closes_the_gate(tmp_path):
-    text, stops = compare(tmp_path, rows=lambda n, was: ("fixed", "2.0-1") if 100 <= n < 131 else was)
-    assert stops == ["rows/debian-12.jsonl.gz: 31 of 3000 entries: got a fix in a version older than one the package already had"]
-    assert "CVE-2099-0101" in text and details(text).count("had 3.0-9") == 2
-    text, stops = compare(tmp_path / "accepted", rows=lambda n, was: ("fixed", "2.0-1") if 100 <= n < 131 else was, accept=["rows/debian-12.jsonl.gz"])
-    assert stops == [] and "Accepted" in text
-    for name, version, count in (("few", "2.0-1", 30), ("same", "3.0-9", 200), ("new", "3.0-10", 200)):  # listed, and no reason to stop
-        text, stops = compare(tmp_path / name, rows=lambda n, was, version=version, count=count: ("fixed", version) if 100 <= n < 100 + count else was)
-        assert stops == [] and ("had 3.0-9" in text) == (name == "few")
+def of(package, count, statement, start=100):
+    """rows() for compare(): the first rows of one of the two packages from start on say something else."""
+    want = 1 if package == "linux" else 0
+    return lambda n, was: statement if start <= n < start + 2 * count and n % 2 == want else was
 
 
-def test_the_first_fix_of_a_package_is_listed(tmp_path):
-    def rows(n, was):
-        return ("fixed", "0.0.1-1") if n in (50, 52) else ("unfixed", "")
+KNOWN = "a flaw is called fixed in a version that the package already had"
 
-    old, new = ReleaseRows("debian", "12"), ReleaseRows("debian", "12")
-    for n in range(100):
-        old.add("tool", _cve(n), ("unfixed", ""))
-        new.add("tool", _cve(n), rows(n, None))
-    change = report.Change("rows/debian-12.jsonl.gz", "deb", old, new)
-    assert change.first_fix == {("tool", "", "0.0.1-1"): 2} and change.older_fix == []
+
+@pytest.mark.parametrize("version, known", [("2.0-1", True), ("3.0-9", True), ("0", True), ("3.0-10", False)])
+def test_fixes_in_a_version_that_the_package_had_close_the_gate(tmp_path, version, known):
+    """Machines that are up to date have 3.0-9. A fix in this version, or in an older one, ends the finding on every one of them."""
+    text, stops = compare(tmp_path / "over", rows=of("openssl", 21, ("fixed", version)))
+    assert stops == ([f"rows/debian-12.jsonl.gz: 21 times: {KNOWN}"] if known else [])
+    assert (f"openssl, fixed in {version}, had 3.0-9: CVE-2099-0101" in text) is known
+    assert ("| New fixes in a version that the package already had | 21 |" in text) is known
+    assert ("21 rows got a fix in a version that is newer than every one that the package had." in text) is not known
+    text, stops = compare(tmp_path / "accepted", rows=of("openssl", 21, ("fixed", version)), accept=["rows/debian-12.jsonl.gz"])
+    assert stops == [] and ("Accepted" in text) is known
+    # A few late corrections are listed, and no reason to stop.
+    text, stops = compare(tmp_path / "few", rows=of("openssl", 20, ("fixed", version)))
+    assert stops == [] and (f"openssl, fixed in {version}, had 3.0-9: CVE-2099-0101" in text) is known
+
+
+@pytest.mark.parametrize("statement, what, words", [
+    (("not_affected", ""), 'a row says "not affected" and said "affected" before', 'Rows that now say "not affected"'),
+    (("undetermined", ""), 'a row says "nobody knows" and said "affected" before', 'Rows that say "nobody knows" and said "affected" before'),
+    (("range", "1.0-1 "), "a row is about some versions only, and was about all before", "Rows that are now about some versions only"),
+])
+def test_each_kind_of_change_has_a_limit_of_its_own(tmp_path, statement, what, words):
+    text, stops = compare(tmp_path / "over", rows=of("openssl", 21, statement))
+    assert stops == [f"rows/debian-12.jsonl.gz: 21 times: {what}"] and f"| {words} | 21 |" in text
+    assert compare(tmp_path / "few", rows=of("openssl", 20, statement))[1] == []
+    # A flaw of the kernel stands in thirty packages, so there the limit is a share of the release.
+    assert compare(tmp_path / "kernel", rows=of("linux", 30, statement))[1] == []
+    assert compare(tmp_path / "kernels", rows=of("linux", 31, statement))[1] == [f"rows/debian-12.jsonl.gz: 31 times in packages of the kernel: {what}"]
+
+
+def between(old, new, path="rows/debian-12.jsonl.gz", ecosystem="deb", **majors):
+    return report.Change(path, ecosystem, old, new, **majors)
+
+
+def rows_of(release, distro="debian", published=(), how="latest", **packages):
+    """ReleaseRows from {package: {n: statement}}, "_" for "-" in a name."""
+    rows = ReleaseRows(distro, release)
+    for package, cves in packages.items():
+        for n, statement in cves.items():
+            rows.add(package.replace("_", "-"), _cve(n), statement)
+    rows.published, rows.how = {name: list(listed) for name, listed in published}, how if published else ""
+    return rows
+
+
+UNFIXED_, CLEAN = ("unfixed", ""), ("not_affected", "")
+
+
+def test_the_first_fix_of_a_package_is_compared_with_what_the_release_has_published():
+    """The archive had 1.0-2 before anybody named a fix. "Fixed in 1.0-2" ends the finding on every machine that is up to date."""
+    old = rows_of("12", published=[("tool", ["1.0-1", "1.0-2"])], tool={1: UNFIXED_, 2: UNFIXED_, 3: UNFIXED_}, other={4: UNFIXED_})
+    new = rows_of("12", published=[("tool", ["1.0-2", "1.0-3"])], tool={1: ("fixed", "1.0-2"), 2: ("fixed", "1.0-3"), 3: ("fixed", "0")}, other={4: ("fixed", "0")})
+    change = between(old, new)
+    assert change.known_fix == [("tool", "", _cve(1), "1.0-2", "1.0-2"), ("tool", "", _cve(3), "0", "1.0-2")] and change.new_fixes == 1
+    assert change.first_fix == [("other", "", _cve(4), "0")]  # nobody told a version of it, so the page names it as that
+    # In sid the archive is ahead of the list of flaws every day.
+    change = between(rows_of("sid", published=[("tool", ["1.0-2"])], tool={1: UNFIXED_, 9: ("fixed", "1.0-1")}), rows_of("sid", published=[("tool", ["1.0-2"])], tool={1: ("fixed", "1.0-2"), 9: ("fixed", "1.0-1")}), path="rows/debian-sid.jsonl.gz")
+    assert change.known_fix == [] and change.new_fixes == 1
+
+
+def test_first_fixes_are_listed_and_close_the_gate(tmp_path):
+    def rows(n, was, count):
+        return ("fixed", "0.0.1-1") if n < count else ("unfixed", "")
+
+    for count, stopped in ((20, False), (21, True)):
+        old, new = tmp_path / f"old{count}", tmp_path / f"new{count}"
+        before, after = rows_of("12", tool={n: UNFIXED_ for n in range(300)}), rows_of("12", tool={n: rows(n, None, count) for n in range(300)})
+        manifest = {"format": 3, "made_on": "2026-12-22", "previous": {"content_version": 1, "index_sha256": "0" * 64, "bundles": [_entry(old, "debian", before, "2026-12-20T00:00:00Z")]},
+                    "accepted_moves": [], "feeds": [], "bundles": [_entry(new, "debian", after, "2026-12-21T00:00:00Z")]}
+        text, stops = report.make(manifest, new, old)
+        assert stops == ([f"rows/debian-12.jsonl.gz: {count} times: a package got its first fix, and none of its versions was known"] if stopped else [])
+        assert f"| First fixes of a package, with nothing to compare | {count} |".encode() in text and b"- `rows/debian-12.jsonl.gz` tool, fixed in 0.0.1-1: CVE-2099-0001, CVE-2099-0002" in text
+
+
+def test_an_answer_that_nobody_had_can_end_a_finding(tmp_path):
+    """The scanner says "nobody knows" for an undetermined row. When it says "not affected" afterwards, that is gone."""
+    old, new = rows_of("12", tool={n: ("undetermined", "") for n in range(3)}), rows_of("12", tool={0: CLEAN, 1: UNFIXED_, 2: ("fixed", "1.0-1")})
+    change = between(old, new)
+    assert change.counts == {report.DECIDED: 3} and change.was_open == [("tool", "", _cve(0))] and [f[2] for f in change.first_fix] == [_cve(2)]
+
+
+def test_lists_of_versions_that_are_gone_are_named(tmp_path):
+    old = rows_of("12", published=[("tool", ["1.0-1"]), ("other", ["2.0-1"]), ("third", ["3.0-1"])], tool={1: UNFIXED_}, other={2: UNFIXED_}, third={3: UNFIXED_})
+    new = rows_of("12", published=[("tool", ["1.0-1"])], tool={1: UNFIXED_}, other={2: UNFIXED_})
+    assert between(old, new).lost_lists == ["other"]  # third has no row any more, and that is said elsewhere
+    plain = rows_of("12", tool={1: UNFIXED_}, other={2: UNFIXED_}, third={3: UNFIXED_})
+    moves = report._kinds("rows/debian-12.jsonl.gz", [between(old, plain)], [], 3, [])
+    assert [m.what for m in moves] == ["the lists of published versions have another form, latest before and none now"]
+
+
+# --- the minor releases of Red Hat ---------------------------------------------------------------------------
+
+
+def minor(old, new, old_major, new_major=None):
+    return between(old, new, "rows/rhel-9.6.jsonl.gz", "rpm", major=new_major or old_major, old_major=old_major)
+
+
+def test_a_minor_release_that_takes_back_what_the_major_one_says():
+    """The scanner asks the minor release first. A new row "not affected" there silences the row of the major release."""
+    major = rows_of("9", "rhel", openssl={1: UNFIXED_, 2: ("fixed", "1:3.0.7-27.el9"), 3: CLEAN})
+    change = minor(rows_of("9.6", "rhel", openssl={9: ("fixed", "1:3.0.7-18.el9_6")}), rows_of("9.6", "rhel", openssl={1: CLEAN, 2: CLEAN, 3: CLEAN, 9: ("fixed", "1:3.0.7-18.el9_6")}), major)
+    assert [(cve, told, tells) for _, _, cve, told, tells in change.against_major] == [(_cve(1), UNFIXED_, CLEAN), (_cve(2), ("fixed", "1:3.0.7-27.el9"), CLEAN)]
+    assert change.counts == {report.ADDED: 3, report.LOWERED: 2} and change.flaws == {_cve(1), _cve(2)}
+    (move,) = report._kinds("rows/rhel-9.jsonl.gz", [change], report._suspects(change, "https://example.org/{id}"), 1000, [])
+    assert move.what == "2 rows of a minor release say less than the ones of its major release" and "never said" in move.why
+
+
+def test_a_fix_for_a_minor_release_is_compared_with_what_this_release_had():
+    """Red Hat mends an older minor release in a version of its own, below the one of the major release. That is ordinary, and a version that 9.6 had already is not."""
+    major = rows_of("9", "rhel", openssl={1: ("fixed", "1:3.0.7-29.el9_8"), 2: ("fixed", "1:3.0.7-29.el9_8"), 3: UNFIXED_}, curl={4: ("fixed", "0:8.1-9.el9_8")})
+    had = {9: ("fixed", "1:3.0.7-18.el9_6")}
+    change = minor(rows_of("9.6", "rhel", openssl=had), rows_of("9.6", "rhel", openssl={**had, 1: ("fixed", "1:3.0.7-18.el9_6.1"), 2: ("fixed", "1:3.0.7-18.el9_6"), 3: ("fixed", "1:3.0.7-17.el9_6")}, curl={4: ("fixed", "0:8.1-2.el9_6")}), major)
+    assert change.new_fixes == 1 and [(cve, had) for _, _, cve, _, had in change.known_fix] == [(_cve(2), "1:3.0.7-18.el9_6"), (_cve(3), "1:3.0.7-18.el9_6")]
+    assert change.first_fix == [("curl", "", _cve(4), "0:8.1-2.el9_6")] and change.against_major == [] and change.lowered == []
+
+
+def test_a_row_that_leaves_a_minor_release_uncovers_the_major_one():
+    old = rows_of("9.6", "rhel", openssl={1: ("fixed", "1:3.0.7-18.el9_6"), 2: ("fixed", "1:3.0.7-18.el9_6"), 3: ("fixed", "1:3.0.7-18.el9_6")})
+    major = rows_of("9", "rhel", openssl={1: CLEAN, 2: ("fixed", "1:3.0.7-29.el9_8")})
+    change = minor(old, rows_of("9.6", "rhel"), major)
+    assert [(cve, tells) for _, _, cve, _, tells in change.lowered] == [(_cve(1), CLEAN)] and [r[2] for r in change.removed] == [_cve(3)]
 
 
 def test_lower_severities_are_listed_and_close_the_gate(tmp_path):

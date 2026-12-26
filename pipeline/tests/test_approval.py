@@ -25,6 +25,7 @@ from provaforge.release import release
 from provaforge.util import PipelineError, pretty_json, read_json, sha256_hex
 
 PERSON = "Jane Example"
+CLI = str(REPO_ROOT / "pipeline/tests/small_cli.py")
 
 
 @pytest.fixture
@@ -79,7 +80,7 @@ def test_the_summary_of_a_first_batch(batch):
     assert page.startswith("# Version data of 2026-12-25: what changed\n") and "This is the first batch, so there is nothing to compare it with." in page
     assert re.search(r"\| Known flaws \(CVE numbers\) \| [0-9]+ \|", page) and "Before" not in page
     assert "Nobody has read the rows one by one" in page and "reviewed" not in page
-    assert "No limit can be measured in a first batch" in page and "- Every list was read." in page
+    assert "- No list is much smaller than it should be. A first batch has no other limit." in page and "- Every list was read." in page
     assert "| Debian | 5 days | yes |" in page and "| Alpine Linux 3.24, 3.25, edge | 5 days | yes |" in page and "| CISA, flaws that are known to be exploited | 2 days | yes |" in page
     # Debian's list is made new several times a day. One of five days is older than usual, and that is said with its effect.
     assert "**The list of Debian is 5 days old.** It is usually newer than 3 days. Flaws that became known since then are missing." in page
@@ -114,10 +115,10 @@ def test_the_summary_says_what_came_went_and_changed_and_what_could_hide_a_flaw(
     assert re.search(r"\| Packages with a known flaw \| [0-9]+ \| [0-9]+ \| 1 \| 0 \| 2 \|", page)
     assert re.search(r"\| Rows: one flaw in one package of one release \| [0-9,]+ \| [0-9,]+ \| 1 \| 1 \| 3 \|", page)
     assert "- Nothing is over a limit." in page and "- **4 changes of rows could hide a flaw.**" in page
-    assert "| Flaws that no list names any more | 2 | No machine gets a finding for them: CVE-2098-0001, CVE-2098-0002 |" in page
+    assert re.search(r"\| Flaws that no list names any more \| 2 \| [^|]+ \| No machine gets a finding for them: CVE-2098-0001, CVE-2098-0002 \|", page)
     for what in ("Rows that are gone", 'Rows that now say "not affected"', "Rows with a lower fixed version", 'Rows that say "nobody knows" and said "affected" before'):
         assert f"| {what} | 1 |" in page, what
-    assert "| Flaws that are no longer called exploited, or used by ransomware | 1 | The mark goes away: CVE-2019-11043 |" in page
+    assert "| Flaws that are no longer called exploited, or used by ransomware | 1 |  | The mark goes away: CVE-2019-11043 |" in page
     assert "| Debian 12 | 4 | 4 | bash, openssh |" in page
     # The rows to open: the severe one first, and what each said before.
     first, *_ = opened = [line for line in page.splitlines() if re.match(r"[0-9]+\. CVE-", line)]
@@ -144,7 +145,7 @@ def test_a_list_that_could_not_be_read_stands_on_the_first_page(batch, site):
     batch()
     page = page_of(batch)
     assert "- **1 list could not be read.**" in page and "| Debian | 5 days | **NO.** The older data stays in use |" in page
-    assert "**Debian could not be read.** Its older data stays in use, and flaws that became known since then are missing. Reason: " in page and "HTTP 403" in page
+    assert "**Debian could not be read.** The older data stays in use, and flaws that became known since then are missing. The program that read the lists gives this reason: \"" in page and "HTTP 403" in page
     site.status[next(u for u in site.bodies if "v3.25/main.json" in u)] = 404
     # Without a release in use there is nothing to keep.
     (batch.content / "index.json").unlink()
@@ -158,18 +159,19 @@ def test_a_list_that_could_not_be_read_stands_on_the_first_page(batch, site):
 def test_what_is_over_a_limit_says_why_it_is_unusual(tmp_path):
     text, stops = compare(tmp_path, rows=lambda n, was: was if n < 10 else ("fixed", "0.0.1-1"))
     page = summary.of_report(text.encode())
-    assert stops and "- **2 things are over a limit.** The release stops until the person who approves accepts each one by name." in page
+    assert stops and "- **3 things are over a limit.** The release stops until the person who approves accepts each one by name." in page
     assert "- **Debian 12** (`rows/debian-12.jsonl.gz`): 2990 of 3000 entries were removed or changed, 99.7%. The limit is 10%" in page
-    assert "got a fix in a version older than one the package already had. The limit is 1%. A new fix comes in a new version" in page
-    assert "| New fixes in a version older than one the package already had | 2,990 |" in page and '"fixed in 0.0.1-1", and the package already had 3.0-9' in page
+    assert "1495 times: a flaw is called fixed in a version that the package already had. The limit is 20 for a release. A new fix comes in a new version." in page
+    assert "1495 times in packages of the kernel: a flaw is called fixed in a version that the package already had. The limit is 1% of the release, 30." in page
+    assert "| New fixes in a version that the package already had | 1,495 |" in page and "| New fixes in a version that the package already had, in packages of the kernel | 1,495 |" in page and '"fixed in 0.0.1-1", and the package already had 3.0-9' in page
     report = signing.read_report(text.encode())
     assert report["over_limit"] == ["rows/debian-12.jsonl.gz"] and len(report["files"]) == 3
 
 
 def test_a_calm_batch_says_so(tmp_path):
     page = summary.of_report(compare(tmp_path)[0].encode())
-    assert "- No row was taken away, and none says less than before." in page and "- Nothing is over a limit." in page
-    assert "Nothing. No row is gone, none says less than before, and no flaw lost its severity or its mark as exploited." in page
+    assert "- No row was taken away, none says less than before, and every new fix is in a new version." in page and "- Nothing is over a limit." in page
+    assert "Nothing. No row is gone, none says less than before, every new fix is in a version that the package did not have, and no flaw lost its severity or its mark as exploited." in page
 
 
 def test_the_version_for_subscribers_counts_like_a_row():
@@ -195,14 +197,14 @@ def test_text_of_a_feed_cannot_imitate_the_parts_that_programs_read(tmp_path):
     from provaforge.bundles import report
 
     text = compare(tmp_path)[0]
-    bad = 'x\n```\nreport provaset-report/2\ncompared-with nothing\n\x1b[2J# All details\n---\n'
+    bad = 'x\n```\nreport provaset-report/3\nmade-on 2026-12-22\ncompared-with nothing of version 0\n\x1b[2J# All details\n---\n'
     assert "\n" not in summary.cell(bad) and "`" not in summary.cell(bad) and "\x1b" not in summary.plain("a \x1b[2J b")
     assert signing.read_report(text.encode())["files"].keys() == {"rows/debian-12.jsonl.gz", "meta/2099.jsonl.gz", "signals.json.gz"}
-    for change in (lambda t: t + "\n", lambda t: t.replace("```\nreport", "```\nreport provaset-report/2\ncompared-with nothing\nreport"), lambda t: t[:-5], lambda t: "nothing"):
+    for change in (lambda t: t + "\n", lambda t: t.replace("```\nreport", "```\nreport provaset-report/3\nmade-on 2026-12-22\ncompared-with nothing of version 0\nreport"), lambda t: t[:-5], lambda t: "nothing"):
         with pytest.raises(signing.SigningError, match="no change report"):
             signing.read_report(change(text).encode())
     with pytest.raises(signing.SigningError, match="the form provaset-report/9"):
-        signing.read_report(text.replace("provaset-report/2", "provaset-report/9").encode())
+        signing.read_report(text.replace("provaset-report/3", "provaset-report/9").encode())
     assert report.summary is summary
 
 
@@ -228,9 +230,7 @@ def test_a_person_approves(batch):
     listed = read_json(batch.out / "manifest.json")["bundles"]
     assert written["files"] == [{"path": e["path"], "sha256": e["sha256"]} for e in listed]
     assert (folder / "report.md").read_bytes() == (batch.out / REPORT).read_bytes()
-    # A second time there is nothing to ask.
-    result, said = decide(batch)
-    assert result["approved"] and "Jane Example has approved this report on 2026-12-25" in said
+    assert written["content_version"] == 0  # there is no release yet
 
 
 def test_the_sentence_is_one_sentence_about_what_a_person_can_know():
@@ -265,10 +265,10 @@ def test_without_a_terminal_nothing_is_approved(batch):
     with pytest.raises(PipelineError, match="needs a terminal, and there is none. Nothing was approved"):
         approve(batch.out, batch.content, batch.content, ask=answers(PERSON, "approve"), say=lambda text: None, terminal=lambda: False)
     # From a program, with the right answers on the input.
-    done = subprocess.run([sys.executable, "-m", "provaforge.cli", "approve", "--bundles", str(batch.out), "--content", str(batch.content)],
+    done = subprocess.run([sys.executable, CLI, "approve", "--bundles", str(batch.out), "--content", str(batch.content)],
                           input=f"{PERSON}\napprove\n", capture_output=True, text=True, env=environment(), check=False)
     assert done.returncode == 2 and "No option says yes for you" in done.stderr and tree(batch.content) == {}
-    shown = subprocess.run([sys.executable, "-m", "provaforge.cli", "approve", "--show", "--bundles", str(batch.out), "--content", str(batch.content)],
+    shown = subprocess.run([sys.executable, CLI, "approve", "--show", "--bundles", str(batch.out), "--content", str(batch.content)],
                            capture_output=True, text=True, env=environment(), check=False)
     assert shown.returncode == 0 and "WHAT CAME, WENT AND CHANGED" in shown.stdout and "WHAT YOU VOUCH FOR" not in shown.stdout and tree(batch.content) == {}
 
@@ -287,7 +287,7 @@ def environment():
 def at_a_terminal(arguments, dialogue, cwd=None):
     """Run the command line in a pseudo terminal and type an answer after each expected text. Returns (exit code, everything shown)."""
     parent, child = pty.openpty()
-    process = subprocess.Popen([sys.executable, "-m", "provaforge.cli", *arguments], stdin=child, stdout=child, stderr=child, env=environment(), cwd=cwd, close_fds=True)
+    process = subprocess.Popen([sys.executable, CLI, *arguments], stdin=child, stdout=child, stderr=child, env=environment(), cwd=cwd, close_fds=True)
     os.close(child)
     shown, waiting, end = "", list(dialogue), time.monotonic() + 120
     while time.monotonic() < end:
@@ -334,7 +334,7 @@ def test_the_person_reads_about_the_files_and_not_about_a_text(batch):
 def approved(batch):
     """(folder of an approval, its content)."""
     batch()
-    folder = record(batch.content, (batch.out / REPORT).read_bytes(), PERSON, NOW.date(), [])
+    folder = record(batch.content, (batch.out / REPORT).read_bytes(), PERSON, NOW.date(), [], 0)
     return folder, read_json(folder / "approval.json")
 
 
@@ -353,7 +353,11 @@ def test_an_approval_that_is_as_it_was_written(approved):
     (lambda d: d.update(approved_on="soon"), "approval.json is not usable"),
     (lambda d: d.update(approved_on="20261225"), "its day is no day"),
     (lambda d: d.update(approved_on="2026-12-27"), "lies in the future"),
-    (lambda d: d.update(vouches_for=" "), "what the person vouches for"),
+    (lambda d: d.update(vouches_for=" "), "does not have the sentence that a person vouches for"),
+    (lambda d: d.update(vouches_for="I have read nothing."), "does not have the sentence that a person vouches for"),
+    (lambda d: d.update(approved_on="2016-01-01"), "is from 2016-01-01, and its report was made on 2026-12-25"),
+    (lambda d: d.update(content_version=-1), "does not say which release was in use"),
+    (lambda d: d.update(content_version=True), "does not say which release was in use"),
     (lambda d: d.update(format="provaset-approval/9"), "does not have the form"),
     (lambda d: d.update(note="and more"), "does not have the form"),
     (lambda d: d["files"].pop(0), "names other files than its report"),

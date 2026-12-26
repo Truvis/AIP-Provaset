@@ -1,0 +1,74 @@
+{
+  "note": "Rows and packages of each list on one day. pipeline/provaforge/bundles/sizes.py says how to make it again.",
+  "counted_on": "2026-12-26",
+  "lists": {
+    "rows/alpine-3.22.jsonl.gz": {
+      "entries": 10129,
+      "packages": 714
+    },
+    "rows/alpine-3.23.jsonl.gz": {
+      "entries": 11449,
+      "packages": 746
+    },
+    "rows/alpine-3.24.jsonl.gz": {
+      "entries": 11419,
+      "packages": 783
+    },
+    "rows/alpine-3.25.jsonl.gz": {
+      "entries": 11765,
+      "packages": 828
+    },
+    "rows/alpine-edge.jsonl.gz": {
+      "entries": 11819,
+      "packages": 834
+    },
+    "rows/debian-12.jsonl.gz": {
+      "entries": 81270,
+      "packages": 3785
+    },
+    "rows/debian-13.jsonl.gz": {
+      "entries": 75632,
+      "packages": 3780
+    },
+    "rows/debian-sid.jsonl.gz": {
+      "entries": 82915,
+      "packages": 3946
+    },
+    "rows/rhel-10.jsonl.gz": {
+      "entries": 38150,
+      "packages": 703
+    },
+    "rows/rhel-8.jsonl.gz": {
+      "entries": 126971,
+      "packages": 2020
+    },
+    "rows/rhel-9.jsonl.gz": {
+      "entries": 91898,
+      "packages": 1044
+    },
+    "rows/ubuntu-22.04.jsonl.gz": {
+      "entries": 1104783,
+      "packages": 2936
+    },
+    "rows/ubuntu-24.04.jsonl.gz": {
+      "entries": 714075,
+      "packages": 2802
+    },
+    "rows/ubuntu-26.04.jsonl.gz": {
+      "entries": 167566,
+      "packages": 2615
+    },
+    "rows/ubuntu-26.10.jsonl.gz": {
+      "entries": 53068,
+      "packages": 2498
+    },
+    "meta": {
+      "entries": 73042,
+      "packages": 0
+    },
+    "signals.json.gz": {
+      "entries": 1867,
+      "packages": 0
+    }
+  }
+}

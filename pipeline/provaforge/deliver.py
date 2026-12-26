@@ -21,6 +21,7 @@ all files have arrived, and only when nobody else has moved it in between.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -30,10 +31,12 @@ from pathlib import Path
 from typing import Any
 
 from . import schemas, signing
+from .approval import Found, version_in_use
 from .approval import in_use as bundles_of
 from .assemble import find_provaset
 from .bundles import summary
 from .bundles.build import MANIFEST
+from .bundles.manifest import OFFER_DAYS
 from .publish import pick_remote
 from .release import check_index, read_batch
 from .util import PipelineError, child_env, info, loud_warning, parse_json, parse_rfc3339, sha256_hex, utc_now, write_bytes_atomic
@@ -87,6 +90,12 @@ class Repo:
         """A file of a commit, None when it is not there. Nothing is written to the working copy."""
         found = self.git("cat-file", "blob", f"{commit}:{path}", check=False) if commit else None
         return found.stdout if found is not None and found.returncode == 0 else None
+
+    def last_change(self, commit: str, path: str) -> str:
+        """Who committed the last change of a file in the history of a commit, and when. "" when there is none."""
+        found = self.git("log", "-1", "--format=%an <%ae> on %cd", "--date=format:%Y-%m-%d at %H:%M", commit, "--", path, check=False) if commit else None
+        text = found.stdout.decode(errors="replace").strip() if found is not None and found.returncode == 0 else ""
+        return "".join(ch if ch.isprintable() else "?" for ch in text)
 
     def names(self, commit: str, folder: str) -> list[str]:
         listed = self.git("ls-tree", "-r", "-z", "--name-only", commit, "--", folder).stdout if commit else b""
@@ -155,6 +164,15 @@ def take_in_use(repo: Repo, content: Path, into: Path | None = None) -> int:
     return len(missing)
 
 
+def _has_batch(repo: Repo, commit: str, approval: dict[str, Any]) -> bool:
+    """Whether version-data/next still holds the files that a person has approved."""
+    text = repo.read(commit, signing.REPORT_FILE)
+    return (
+        text is not None and sha256_hex(text) == approval["report_sha256"] and repo.read(commit, MANIFEST) is not None
+        and all((raw := repo.read(commit, path)) is not None and sha256_hex(raw) == digest for path, digest in approval["files"].items())
+    )
+
+
 def _batch_of(repo: Repo, commit: str, text: bytes, out: Path) -> None:
     """Write the offered batch to a folder. Only the files that its report names, each with the sha256 that the report gives."""
     try:
@@ -184,7 +202,7 @@ def collect(repo: Repo, content: Path, out: Path, now: datetime | None = None) -
     """
     content, out = Path(content), Path(out)
     fetched = take_in_use(repo, content)
-    in_use = bundles_of(content)
+    in_use, version = bundles_of(content), version_in_use(content)
     commit = repo.get(NEXT)
     text = repo.read(commit, signing.REPORT_FILE)
     approval = None
@@ -192,7 +210,7 @@ def collect(repo: Repo, content: Path, out: Path, now: datetime | None = None) -
         approval = signing.find_approval(content, sha256_hex(text), now) if text else None
     except signing.SigningError as exc:
         raise PipelineError(str(exc)) from None
-    left = signing.waiting(content, in_use, now)
+    left = signing.waiting(content, in_use, version, now)
     result: dict[str, Any] = {"files_in_use_fetched": fetched, "batch": None, "approved_by": None}
     if approval and text and any(a["report_sha256"] == approval["report_sha256"] for a in left):
         _batch_of(repo, commit, text, out)
@@ -202,16 +220,27 @@ def collect(repo: Repo, content: Path, out: Path, now: datetime | None = None) -
             f"{left[-1]['approved_by']} approved version data on {left[-1]['approved_on']}, and its files are not on the branch {NEXT} any more. "
             "Start the workflow version-data, and have the new report approved. A release without new version data is possible: start content-release by hand with skip_version_data"
         )
-    if approval and approval["files"] != {entry["path"]: entry["sha256"] for entry in in_use}:
-        loud_warning(f"the approval of {approval['approved_by']} from {approval['approved_on']} compares with other version data than the one in use. It is not taken")
+    if approval and any(a["report_sha256"] == approval["report_sha256"] for a in signing.passed_by(content, in_use, version, now)):
+        loud_warning(
+            f"the version data that {approval['approved_by']} approved on {approval['approved_on']}, while content version {approval['content_version']} was in use, is NOT in this release. "
+            f"Version {version} is in use now, and an approval holds for the next release only. Start the workflow version-data, and have the new report approved"
+        )
     return result
 
 
 def offer_state(repo: Repo, content: Path, now: datetime | None = None) -> str:
-    """"" when a new batch may be offered, else the reason why not. A person's work is never overwritten."""
-    left = signing.waiting(content, bundles_of(content), now)
+    """"" when a new batch may be offered, else the reason why not.
+
+    A person's work is never overwritten. It can be lost all the same, when
+    somebody deletes the branch with the files or when another release comes
+    first. Then there is nothing to wait for, and a new batch is the way out.
+    """
+    left = signing.waiting(content, bundles_of(content), version_in_use(content), now)
     if left:
-        return f"{left[-1]['approved_by']} approved version data on {left[-1]['approved_on']}, and its release is not merged yet. Nothing new is offered until then"
+        commit = repo.get(NEXT)
+        if any(_has_batch(repo, commit, approval) for approval in left):
+            return f"{left[-1]['approved_by']} approved version data on {left[-1]['approved_on']}, and its release is not merged yet. Nothing new is offered until then"
+        loud_warning(f"the files of the version data that {left[-1]['approved_by']} approved on {left[-1]['approved_on']} are not on the branch {NEXT} any more. A new batch may be offered, and it needs a new approval")
     index = Path(content) / signing.INDEX_FILE
     if index.is_file() and bundles_of(content) and repo.read(repo.get(LIVE), f"{ROOT}/{signing.INDEX_FILE}") != index.read_bytes():
         # The files of that release may be on version-data/next only, which an offer replaces.
@@ -220,7 +249,8 @@ def offer_state(repo: Repo, content: Path, now: datetime | None = None) -> str:
     here = Path(content) / signing.APPROVALS_DIR
     for name in repo.names(commit, f"{ROOT}/{signing.APPROVALS_DIR}"):
         folder, _, file = name.rpartition("/")
-        if file == signing.APPROVAL_FILE and not (here / folder.rpartition("/")[2] / file).is_file():
+        # One that was merged and is gone was taken back by a person. It waits for nothing.
+        if file == signing.APPROVAL_FILE and not (here / folder.rpartition("/")[2] / file).is_file() and not repo.last_change("HEAD", name):
             return f"the offer on the branch {OFFER} has an approval that is not merged yet. Merge the pull request, or close it and delete the branch. Nothing new is offered until then"
     return ""
 
@@ -231,14 +261,33 @@ APPROVE = """
 One person is enough. Approve only what you would defend to a customer.
 
 1. Read this page, and open the rows that it names.
-2. Get the branch `{offer}`, for example with `git fetch origin` and `git switch {offer}`.
-3. Run `make approve-version-data` in a terminal. It checks that this page belongs to the files, shows it again and asks for your name.
-4. Commit and push the file that it writes. The command shows how.
-5. Merge this pull request. That starts the release.
+2. Get the branch: `git fetch origin`, then `git switch -C {offer} origin/{offer}`.
+3. Run `make approve-version-data` in a terminal, or `provaforge approve --content content` without make. It checks that this page belongs to the files, shows it again and asks for your name.
+4. Commit and push the file that it writes. The command shows how. Then go back with `git switch {base}`.
+5. Look at "Files changed" here. There are two files, both under `content/approvals/`, and `approval.json` has your name. The branch is `{offer}` of this repository and not of a fork. Anything else: do not merge.
+6. Press "Review changes", "Approve", and merge this pull request. That starts the release.
 
 To refuse, close this pull request. The data in use stays, and the next run offers newer data.
 Merged without an approval, this pull request releases nothing.
 """
+
+
+def _moved(repo: Repo, commit: str, content: Path) -> str:
+    """Why this checkout is not the default branch of now, "" when it is.
+
+    A run starts from a checkout and takes many minutes. When a person approves
+    and merges meanwhile, this checkout does not know it, and the branch that
+    would tell may be deleted already.
+    """
+    index = Path(content) / signing.INDEX_FILE
+    if repo.read(commit, f"{ROOT}/{signing.INDEX_FILE}") != (index.read_bytes() if index.is_file() else None):
+        return "another release was merged since this run began"
+    here = Path(content) / signing.APPROVALS_DIR
+    for name in repo.names(commit, f"{ROOT}/{signing.APPROVALS_DIR}"):
+        folder, _, file = name.rpartition("/")
+        if file == signing.APPROVAL_FILE and not (here / folder.rpartition("/")[2] / file).is_file():
+            return "an approval was merged since this run began"
+    return ""
 
 
 def offer(
@@ -252,17 +301,19 @@ def offer(
     content, bundles = Path(content), Path(bundles)
     # Looked at first: an approval that is pushed from now on moves the branch, and then nothing is pushed over it.
     before = {branch: repo.tip(branch) for branch in (NEXT, OFFER)}
+    parent = repo.get(base, alone=False)
+    if not parent:
+        raise PipelineError(f"{repo.remote} has no branch {base}")
+    if why := _moved(repo, parent, content):
+        return {"offered": False, "why": f"{why}. The next run offers what fits to it"}
     if why := offer_state(repo, content, now):
         return {"offered": False, "why": why}
     take_in_use(repo, content)
     in_use = bundles_of(content)
-    manifest, text, _ = read_batch(bundles, content, in_use)
+    manifest, text, _ = read_batch(bundles, content, in_use, today=(now or utc_now()).date(), oldest=OFFER_DAYS, same_release=True)
     if {e["path"]: e["sha256"] for e in manifest["bundles"]} == {e["path"]: e["sha256"] for e in in_use}:
         return {"offered": False, "why": "the files are the ones in use. There is nothing new"}
     digest = sha256_hex(text)
-    parent = repo.get(base, alone=False)
-    if not parent:
-        raise PipelineError(f"{repo.remote} has no branch {base}")
     day = manifest["made_on"]
     files = {e["path"]: (bundles / e["path"]).read_bytes() for e in manifest["bundles"]}
     files |= {MANIFEST: (bundles / MANIFEST).read_bytes(), signing.REPORT_FILE: text}
@@ -275,7 +326,7 @@ def offer(
     body = summary.of_report(text)
     if len(body) > MAX_BODY:
         body = body[:MAX_BODY] + f"\n\nThis text was cut. The whole of it is in {report}.\n"
-    body += APPROVE.format(offer=OFFER)
+    body += APPROVE.format(offer=OFFER, base=base)
     result: dict[str, Any] = {"offered": True, "report_sha256": digest, "report": report, "body": body, "pull_request": None, "notes": []}
     if pull_request:
         _pull_request(repo, base, f"Version data of {day}: approve or refuse", body, result)
@@ -292,12 +343,18 @@ def _pull_request(repo: Repo, base: str, title: str, body: str, result: dict[str
     def run(*args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run([str(gh), "pr", *args], cwd=str(repo.path), capture_output=True, text=True, check=False, env=child_env())
 
+    # Anybody can open a pull request from a branch with this name in a fork. Only ours gets our title and our text.
+    found = run("list", "--head", OFFER, "--base", base, "--state", "open", "--limit", "1000", "--json", "number,isCrossRepository,headRefName")
+    try:
+        mine = [pull["number"] for pull in json.loads(found.stdout or "[]") if pull["isCrossRepository"] is False and pull["headRefName"] == OFFER]
+    except (ValueError, KeyError, TypeError):
+        mine, found.returncode = [], found.returncode or 1
+    if found.returncode != 0:
+        raise PipelineError(f"the batch is offered on {OFFER}, and the open pull requests could not be read: {(found.stderr or found.stdout).strip()[-300:]}")
     with tempfile.TemporaryDirectory(prefix="provaforge-offer-") as scratch:
         text = Path(scratch) / "body.md"
         text.write_text(body, encoding="utf-8")
-        found = run("list", "--head", OFFER, "--base", base, "--state", "open", "--json", "number", "--jq", ".[0].number")
-        number = found.stdout.strip()
-        done = run("edit", number, "--title", title, "--body-file", str(text)) if number.isdigit() else run("create", "--base", base, "--head", OFFER, "--title", title, "--body-file", str(text))
+        done = run("edit", str(mine[0]), "--title", title, "--body-file", str(text)) if mine else run("create", "--base", base, "--head", OFFER, "--title", title, "--body-file", str(text))
     if done.returncode != 0:
         raise PipelineError(f"the batch is offered on {OFFER}, and the pull request could not be made: {(done.stderr or done.stdout).strip()[-300:]}")
     result["pull_request"] = (done.stdout.strip().splitlines() or ["made"])[-1]
@@ -306,31 +363,54 @@ def _pull_request(repo: Repo, base: str, title: str, body: str, result: dict[str
 # --- the person's step, with what is offered on the remote --------------------------------------------
 
 
-def fetch_offer(repo: Repo, content: Path, base: str, into: Path) -> tuple[Path, Path]:
-    """(folder of the offered batch, folder of the data in use), after checking that this checkout is the one of the offer."""
-    commit = repo.get(NEXT)
+def _same_text(raw: bytes) -> bytes:
+    return raw.replace(b"\r\n", b"\n")
+
+
+def fetch_offer(repo: Repo, content: Path, base: str, into: Path) -> tuple[Path, Path, int]:
+    """(folder of the offered batch, folder of the data in use, content version in use), after checking that this checkout is the one of the offer.
+
+    What the checkout says is read from its commit and not from its files: git
+    changes the line ends of files when it is set up that way, as on many
+    Windows machines.
+    """
+    commit, here = repo.get(NEXT), repo.git("rev-parse", "HEAD").stdout.decode().strip()
     text = repo.read(commit, signing.REPORT_FILE)
     if text is None:
         raise PipelineError(f"no batch is offered: {repo.remote} has no branch {NEXT}. The workflow version-data makes one")
-    folder = signing.approval_dir(content, sha256_hex(text))
-    report = folder / signing.REPORT_FILE
-    if not report.is_file() or report.read_bytes() != text:
+    report = f"{ROOT}/{signing.APPROVALS_DIR}/{sha256_hex(text)[:16]}/{signing.REPORT_FILE}"
+    there = repo.read(here, report)
+    if there != text:
+        if there is not None and _same_text(there) == _same_text(text):
+            raise PipelineError(f"{report} is the report of the offered batch with other line ends. Somebody committed it that way. Start the workflow version-data again")
         raise PipelineError(
             f"this checkout does not hold the report of the offered batch, {report}. Get the branch of the pull request first: "
-            f"git fetch {repo.remote} {OFFER}, then git switch {OFFER}, then git reset --hard {repo.remote}/{OFFER} when you had an older offer"
+            f"git fetch {repo.remote}, then git switch -C {OFFER} {repo.remote}/{OFFER}"
         )
-    now_released = repo.read(repo.get(base, alone=False), f"{ROOT}/{signing.INDEX_FILE}")
-    index = parse_json(now_released) if now_released else {}
-    if signing.set_digest(index.get("bundles", [])) != signing.set_digest(bundles_of(content)):
-        raise PipelineError(f"{base} has another release by now than the one that this offer was compared with. Start the workflow version-data again")
+    released = repo.read(repo.get(base, alone=False), f"{ROOT}/{signing.INDEX_FILE}")
+    index = parse_json(released) if released else {}
     batch, in_use = Path(into) / "batch", Path(into) / "in-use"
-    _batch_of(repo, commit, text, batch)
-    for name in (signing.INDEX_FILE, signing.SIGNATURE_FILE):
-        if (Path(content) / name).is_file():
-            write_bytes_atomic(in_use / name, (Path(content) / name).read_bytes())
     in_use.mkdir(parents=True, exist_ok=True)
-    take_in_use(repo, content, in_use)
-    return batch, in_use
+    for name in (signing.INDEX_FILE, signing.SIGNATURE_FILE):
+        if (raw := repo.read(here, f"{ROOT}/{name}")) is not None:
+            write_bytes_atomic(in_use / name, raw)
+    if signing.set_digest(index.get("bundles", [])) != signing.set_digest(bundles_of(in_use)):
+        raise PipelineError(f"{base} has another release by now than the one that this offer was compared with. Start the workflow version-data again")
+    _batch_of(repo, commit, text, batch)
+    take_in_use(repo, in_use)
+    return batch, in_use, int(index.get("content_version", 0))
+
+
+def where_from(repo: Repo, base: str, folder: Path) -> Found:
+    """Where an approval in this checkout comes from: merged already, or who has committed it on the branch of the offer."""
+    path = f"{ROOT}/{signing.APPROVALS_DIR}/{folder.name}/{signing.APPROVAL_FILE}"
+    here = repo.git("rev-parse", "HEAD").stdout.decode().strip()
+    if (raw := repo.read(repo.get(base, alone=False), path)) is not None and _same_text((folder / signing.APPROVAL_FILE).read_bytes()) == _same_text(raw):
+        return Found(True, "")
+    who = repo.last_change(here, path)
+    if who and _same_text(repo.read(here, path) or b"") == _same_text((folder / signing.APPROVAL_FILE).read_bytes()):
+        return Found(False, f"It was committed by {who}, and it is not merged")
+    return Found(False, "It lies in this folder and is not committed")
 
 
 # --- delivery -------------------------------------------------------------------------------------------
@@ -434,6 +514,8 @@ def _pull_once(binary: str, base: Path, trust: Path, state: Path) -> None:
         active = parse_json(status.stdout)["active"]
         wrong = [f"{s['id']}: {s['reason']}" for s in active.get("skipped") or []]
         wrong += [f"{b['path']}: {b.get('reason') or b['status']}" for b in active.get("bundles") or [] if b["status"] != "current"]
+        # A line that it cannot use costs the rows in it, and the file is called current all the same.
+        wrong += [f"{b['path']}, line {line['line']}: {line['reason']}" for b in active.get("bundles") or [] for line in b.get("skipped") or []]
     except (ValueError, KeyError, TypeError) as exc:
         raise PipelineError(f"nothing was delivered. The scanner did not say what it has loaded: {type(exc).__name__}") from None
     if wrong:

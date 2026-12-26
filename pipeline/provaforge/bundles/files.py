@@ -152,6 +152,26 @@ def format_of(directory: Path, entry: dict[str, Any]) -> str:
     return str(parse_json(raw if entry["kind"] == "signals" else raw.partition(b"\n")[0]).get("schema_version"))
 
 
+def head(directory: Path, entry: dict[str, Any]) -> dict[str, Any]:
+    """The first line of a rows or meta file, and what a signals file says besides its list."""
+    document = parse_json(raw if entry["kind"] == "signals" else raw.partition(b"\n")[0]) if (raw := _raw_of(directory, entry)) else None
+    if not isinstance(document, dict):
+        raise FeedError(f"{entry['path']} has no head")
+    return {key: value for key, value in document.items() if key != "kev"}
+
+
+def _as_written(entry: dict[str, Any], raw: bytes, again: bytes) -> None:
+    """What was read, written once more, has to be the same bytes.
+
+    A line can say more than what was read from it: a name that stands twice, a number in another form. This program
+    takes one of two values, and the scanner refuses the line. Its rows would be gone there, and no report would tell.
+    """
+    if raw != again:
+        lines, others = raw.split(b"\n"), again.split(b"\n")
+        number = next((n for n, (a, b) in enumerate(zip(lines, others), 1) if a != b), min(len(lines), len(others)))
+        raise FeedError(f"{entry['path']}, line {number}: it is not written the way that this program writes it, so the scanner could read something else in it")
+
+
 def _lines(raw: bytes, entry: dict[str, Any]) -> list[bytes]:
     lines = raw.split(b"\n")
     if lines.pop() != b"" or len(lines) != entry["records"] + 1:
@@ -167,9 +187,13 @@ def _ascending(values: list[Any]) -> bool:
     return all(a < b for a, b in zip(values, values[1:]))
 
 
-def read_rows(directory: Path, entry: dict[str, Any]) -> ReleaseRows:
-    """Read a rows file and check everything the scanner checks, so that no line is skipped there."""
-    lines = _lines(_raw_of(directory, entry), entry)
+def read_rows(directory: Path, entry: dict[str, Any], *, exact: bool = False) -> ReleaseRows:
+    """Read a rows file and check everything the scanner checks, so that no line is skipped there.
+
+    exact wants every byte to be the one that this program writes. That is for files that come from another job.
+    """
+    whole = _raw_of(directory, entry)
+    lines = _lines(whole, entry)
     header = parse_json(lines[0])
     ecosystem = header.get("ecosystem")
     if ecosystem not in (versions.DEB, versions.RPM, versions.APK) or header.get("package_kind") != "source":
@@ -226,13 +250,17 @@ def read_rows(directory: Path, entry: dict[str, Any]) -> ReleaseRows:
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
             raise FeedError(f"{entry['path']}, line {number}: {exc}") from None
         rows.packages[key] = cves
+    if exact:
+        _as_written(entry, whole, rows_raw(rows, header)[0])
     return rows
 
 
-def read_meta(directory: Path, entry: dict[str, Any]) -> dict[str, dict[str, Any]]:
+def read_meta(directory: Path, entry: dict[str, Any], *, exact: bool = False) -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
     last = ""
-    for number, raw in enumerate(_lines(_raw_of(directory, entry), entry)[1:], 2):
+    whole = _raw_of(directory, entry)
+    lines = _lines(whole, entry)
+    for number, raw in enumerate(lines[1:], 2):
         try:
             line = parse_json(raw)
             identifier = line["id"]
@@ -242,12 +270,15 @@ def read_meta(directory: Path, entry: dict[str, Any]) -> dict[str, dict[str, Any
             raise FeedError(f"{entry['path']}, line {number}: {exc}") from None
         out[identifier] = line
         last = identifier
+    if exact:
+        _as_written(entry, whole, meta_raw(list(out.values()), parse_json(lines[0]))[0])
     return out
 
 
-def read_signals(directory: Path, entry: dict[str, Any]) -> dict[str, dict[str, Any]]:
+def read_signals(directory: Path, entry: dict[str, Any], *, exact: bool = False) -> dict[str, dict[str, Any]]:
+    whole = _raw_of(directory, entry)
     try:
-        document = parse_json(_raw_of(directory, entry))
+        document = parse_json(whole)
         listed = {item["id"]: item for item in document["kev"]}
         if len(listed) != entry["records"] or len(document["kev"]) != entry["records"] or not _ascending([i["id"] for i in document["kev"]]):
             raise ValueError("the entries are not in order or their number is wrong")
@@ -255,4 +286,6 @@ def read_signals(directory: Path, entry: dict[str, Any]) -> dict[str, dict[str, 
             raise ValueError("the header is not the one of its entry")
     except (ValueError, KeyError, TypeError) as exc:
         raise FeedError(f"{entry['path']}: {exc}") from None
+    if exact:
+        _as_written(entry, whole, dump(document) + b"\n")
     return listed

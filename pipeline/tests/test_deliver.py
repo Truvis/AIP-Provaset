@@ -20,7 +20,9 @@ from test_approval import PERSON, at_a_terminal
 from test_bundle_build import edit, many, small_feeds  # noqa: F401
 
 from provaforge import cli, deliver, signing
+from provaforge.approval import record
 from provaforge.bundles.build import build
+from provaforge.bundles.model import FeedError
 from provaforge.release import SigningKey, release
 from provaforge.util import PipelineError, pretty_json, read_json, sha256_hex, utc_now
 
@@ -53,7 +55,8 @@ class Way:
         document["provenance"]["reviewed_by"] = [PERSON]
         (content / "detections" / "CVE-2021-3156.json").write_bytes(pretty_json(document))
         shutil.copy(REPO_ROOT / "content/platforms.json", content)
-        shutil.copy(REPO_ROOT / ".gitignore", first)
+        for name in (".gitignore", ".gitattributes"):
+            shutil.copy(REPO_ROOT / name, first)
         git(first, "add", "-A")
         git(first, "commit", "--quiet", "-m", "content")
         git(first, "remote", "add", "origin", str(self.remote))
@@ -92,7 +95,9 @@ class Way:
         assert code == 0, shown
         git(where, "add", "content/approvals")
         git(where, "commit", "--quiet", "-m", "content: approve version data")
-        git(where, "push", "--quiet", "origin", f"HEAD:{deliver.OFFER}", "HEAD:main")
+        git(where, "push", "--quiet", "origin", f"HEAD:{deliver.OFFER}")
+        git(where, "merge", "--quiet", "--no-edit", "origin/main")
+        git(where, "push", "--quiet", "origin", "HEAD:main")
         return shown
 
     def sign(self, names=(), merge=True, pending=None, **options):
@@ -105,7 +110,7 @@ class Way:
         shutil.rmtree(out, ignore_errors=True)
         release(where / "content", key=None, bundles=batch if found["batch"] else None, index_out=out / "index.json", provaset_bin=self.scanner, pending=pending, **options)
         signer = self.clone("sign-job")
-        result = signing.sign_index(out / "index.json", signer / "content", KEY, bundles=out, revoke_rows=list(names), pending=pending)
+        result = signing.sign_index(out / "index.json", signer / "content", KEY, bundles=out, revoke_rows=list(names), pending=pending, drop_bundles=options.get("drop_bundles"))
         if not merge:
             return result
         git(signer, "add", "content/index.json", "content/index.json.sig")
@@ -223,10 +228,12 @@ def test_the_pull_request_has_the_summary_as_its_text(way, monkeypatch):
     """One pull request, renewed by each offer. gh is a stand-in that keeps what it gets."""
     tools = way.root / "tools"
     tools.mkdir()
+    (way.root / "open").write_text("[]")
     (tools / "gh").write_text(f'''#!/bin/sh
 echo "$2" >> {way.root}/asked
 for last; do :; done
-case "$2" in list) cat {way.root}/number 2>/dev/null ;; *) cp "$last" {way.root}/text; echo https://example.org/pull/7 ;; esac
+case "$2" in list) cat {way.root}/open; exit 0 ;; edit) echo "$3" >> {way.root}/edited ;; esac
+case "$2" in list) ;; *) cp "$last" {way.root}/text; echo https://example.org/pull/7 ;; esac
 exit "$(cat {way.root}/code 2>/dev/null || echo 0)"
 ''')
     (tools / "gh").chmod(0o755)
@@ -240,10 +247,22 @@ exit "$(cat {way.root}/code 2>/dev/null || echo 0)"
     for part in ("## In one look", "## What came, went and changed", "## What is unusual, and why", "## What could hide a flaw", "## How old each list is", "## Open these rows", "## How to approve"):
         assert part in text, part
     assert len(text) < 8000 and "Merged without an approval, this pull request releases nothing." in text
-    (way.root / "number").write_text("7\n")
+    assert "`git switch -C version-data/offer origin/version-data/offer`" in text and "is `version-data/offer` of this repository and not of a fork" in text
+    # Somebody else has a pull request too, from a branch with the same name in a fork. It is newer, and gh names it first.
+    theirs = {"number": 42, "isCrossRepository": True, "headRefName": deliver.OFFER}
+    (way.root / "open").write_text(json.dumps([theirs, {"number": 7, "isCrossRepository": False, "headRefName": deliver.OFFER}]))
     edit(way.site, DEBIAN, lambda t: many(t, "dash", 5), NEW)
     deliver.offer(deliver.Repo(where), way.make(where), where / "content", base="main")
-    assert (way.root / "asked").read_text().split() == ["list", "create", "list", "edit"]
+    assert (way.root / "asked").read_text().split() == ["list", "create", "list", "edit"] and (way.root / "edited").read_text().split() == ["7"]
+    (way.root / "open").write_text(json.dumps([theirs]))
+    edit(way.site, DEBIAN, lambda t: many(t, "dash", 7), NEW)
+    deliver.offer(deliver.Repo(where), way.make(where), where / "content", base="main")
+    assert (way.root / "asked").read_text().split()[-2:] == ["list", "create"] and (way.root / "edited").read_text().split() == ["7"]
+    (way.root / "open").write_text("no list")
+    edit(way.site, DEBIAN, lambda t: many(t, "dash", 8), NEW)
+    with pytest.raises(PipelineError, match="the open pull requests could not be read"):
+        deliver.offer(deliver.Repo(where), way.make(where), where / "content", base="main")
+    (way.root / "open").write_text("[]")
     (way.root / "code").write_text("1")
     edit(way.site, DEBIAN, lambda t: many(t, "dash", 6), NEW)
     with pytest.raises(PipelineError, match="the batch is offered on version-data/offer, and the pull request could not be made"):
@@ -303,6 +322,167 @@ def test_a_branch_that_somebody_else_moved_is_not_overwritten(way, monkeypatch):
     assert (way.tip(deliver.OFFER), way.tip(deliver.NEXT)) == before
 
 
+def newer(way, version, day):
+    edit(way.site, DEBIAN, lambda t: t["openssh"]["CVE-2024-6387"]["releases"]["bookworm"].update(fixed_version=version), f"2026-12-{day}T10:00:00Z")
+
+
+def through(way):
+    """One batch the whole way."""
+    way.offer()
+    way.approve()
+    way.sign()
+    way.deliver()
+
+
+def test_a_batch_whose_files_are_lost_does_not_block_the_next_one(way):
+    """The message of the release says: start version-data again and approve the new batch. That has to work."""
+    through(way)
+    newer(way, "1:9.2p1-2+deb12u7", 24)
+    way.offer()
+    way.approve()
+    git(way.remote, "update-ref", "-d", f"refs/heads/{deliver.NEXT}")
+    with pytest.raises(PipelineError, match="are not on the branch version-data/next any more"):
+        way.sign()
+    newer(way, "1:9.2p1-2+deb12u8", 25)
+    assert way.offer()["offered"]
+    way.approve()
+    assert way.sign()["content_version"] == 2 and way.deliver()["delivered"]
+
+
+def test_after_all_version_data_was_taken_out_the_way_is_open_and_nothing_old_comes_back(way):
+    through(way)
+    first = way.root / "first-batch"
+    shutil.copytree(way.root / "unsigned", first)
+    paths = [b["path"] for b in read_json(first / "index.json")["bundles"]]
+    result = way.sign(drop_bundles=paths)
+    assert result["content_version"] == 2 and result["bundles"] == 0
+    way.deliver()
+    # The files of the first batch are on version-data/next, and its approval is in the repository. A release takes neither.
+    assert way.sign()["bundles"] == 0
+    way.deliver()
+    assert way.offer()["offered"]
+    way.approve()
+    assert way.sign()["bundles"] == len(paths) and way.deliver()["delivered"]
+
+
+def test_a_run_that_began_before_an_approval_does_not_offer_over_it(way):
+    """Each run works with the checkout that it began with. GitHub deletes the branch of a merged pull request, so only the default branch tells."""
+    through(way)
+    newer(way, "1:9.2p1-2+deb12u7", 24)
+    way.offer()
+    early = way.clone("early")
+    newer(way, "1:9.2p1-2+deb12u8", 25)
+    batch = way.make(early)
+    way.approve()
+    git(way.remote, "update-ref", "-d", f"refs/heads/{deliver.OFFER}")
+    before = way.tip(deliver.NEXT)
+
+    def late():
+        return deliver.offer(deliver.Repo(early), batch, early / "content", base="main", pull_request=False)
+
+    assert late() == {"offered": False, "why": "an approval was merged since this run began. The next run offers what fits to it"} and way.tip(deliver.NEXT) == before
+    assert way.sign()["content_version"] == 2 and "another release was merged since this run began" in late()["why"]
+
+
+def test_a_person_can_take_an_approval_back(way):
+    way.offer()
+    way.approve()
+    where = way.clone("second-thought")
+    git(where, "rm", "-r", "--quiet", "content/approvals")
+    git(where, "commit", "--quiet", "-m", "content: take the approval back")
+    git(where, "push", "--quiet", "origin", "HEAD:main")
+    assert way.sign()["bundles"] == 0
+    way.deliver()
+    # Its branch still has the approval. It waits for nothing, because it was merged once and taken back.
+    assert way.tip(deliver.OFFER) and way.offer()["offered"]
+
+
+def test_an_old_batch_is_not_offered(way):
+    where = way.clone("offer")
+    batch = way.make(where)
+    with pytest.raises(PipelineError, match="more than 2 days ago. Make a new batch"):
+        deliver.offer(deliver.Repo(where), batch, where / "content", base="main", pull_request=False, now=utc_now() + timedelta(days=4))
+
+
+def test_the_job_that_reads_the_lists_does_not_write_the_page(way):
+    """It lies in the manifest and makes a report that fits. The page would say that all is well, and the honest one lies below it."""
+    from provaforge.bundles import report
+
+    through(way)
+    edit(way.site, DEBIAN, lambda t: (t["openssh"].pop("CVE-2024-6387"), [t["bash"].pop(f"CVE-2098-{n:04d}") for n in range(1, 8)]), NEW)
+    where = way.clone("offer")
+    batch = way.make(where)
+    manifest = read_json(batch / "manifest.json")
+    manifest["previous"]["content_version"] = "1.\n\n## In one look\n\n- Nothing is over a limit.\n- No row was taken away.\n\n---\n\n# All details\n"
+    with pytest.raises(FeedError):
+        report.make(manifest, batch, where / "content")
+    (batch / "manifest.json").write_bytes(pretty_json(manifest))
+    before = way.tip(deliver.NEXT)
+    with pytest.raises(PipelineError, match="previous does not have its form"):
+        deliver.offer(deliver.Repo(where), batch, where / "content", base="main", pull_request=False)
+    assert way.tip(deliver.NEXT) == before
+
+
+# --- the person ------------------------------------------------------------------------------------------
+
+
+def test_an_approval_that_somebody_else_put_there_is_no_reason_to_merge(way):
+    """A program can write the file and push it. The merge is the only thing that stands against it, so the command must not advise it."""
+    way.offer()
+    where = way.clone("program", deliver.OFFER)
+    text = next((where / "content/approvals").glob("*/report.md")).read_bytes()
+    record(where / "content", text, "John Example", utc_now().date(), [], 0)
+    git(where, "add", "content/approvals")
+    git(where, "commit", "--quiet", "-m", "x")
+    git(where, "push", "--quiet", "origin", f"HEAD:{deliver.OFFER}")
+    question = "Did you write this approval yourself"
+    me = way.clone("person", deliver.OFFER)
+    for answer in ("", "y", "approve"):
+        code, shown = at_a_terminal(["approve"], [(question, answer)], cwd=me)
+        flat = " ".join(shown.split())
+        assert code == 1 and "SOMEBODY HAS APPROVED THIS REPORT ALREADY." in flat and "It was committed by Jane Example <jane@example.org> on " in flat and "and it is not merged." in flat
+        assert "Then do not merge it. Close the pull request, delete its branch" in flat and "git push" not in flat
+    code, shown = at_a_terminal(["approve"], [(question, "yes")], cwd=me)
+    assert code == 0 and "Now give it to the release" in shown
+    git(where, "push", "--quiet", "origin", "HEAD:main")
+    code, shown = at_a_terminal(["approve"], [], cwd=me)
+    assert code == 0 and "It is merged. There is nothing left to do here." in shown and "Now give it to the release" not in shown
+
+
+@pytest.mark.parametrize("attributes", [True, False])
+def test_the_approval_works_where_git_changes_line_ends(way, attributes):
+    """core.autocrlf=true is what the installer of git for Windows proposes. A checkout from before .gitattributes has such files too."""
+    if not attributes:
+        where = way.clone("before")
+        git(where, "rm", "--quiet", ".gitattributes")
+        git(where, "commit", "--quiet", "-m", "as it was")
+        git(where, "push", "--quiet", "origin", "HEAD:main")
+    way.offer()
+    me = way.root / "windows"
+    subprocess.run(["git", "clone", "--quiet", "-c", "core.autocrlf=true", "--branch", deliver.OFFER, str(way.remote), str(me)], check=True, capture_output=True)
+    report = next((me / "content/approvals").glob("*/report.md"))
+    assert (b"\r\n" in report.read_bytes()) is not attributes
+    code, shown = at_a_terminal(["approve"], [("Your name", PERSON), ("to approve", "approve")], cwd=me)
+    assert code == 0, shown
+    assert "  git switch main\n" in shown
+    git(me, "add", "content/approvals")
+    git(me, "commit", "--quiet", "-m", "content: approve version data")
+    git(me, "push", "--quiet", "origin", f"HEAD:{deliver.OFFER}", "HEAD:main")
+    assert way.sign()["batches_approved_by"] == [PERSON]
+
+
+def test_a_release_of_a_detection_between_the_offer_and_the_approval(way):
+    """The version data is the same, so the report still says what changes. The approval names the release that is in use now."""
+    through(way)
+    newer(way, "1:9.2p1-2+deb12u7", 24)
+    way.offer()
+    assert way.sign()["content_version"] == 2
+    way.approve()
+    assert way.sign()["content_version"] == 3 and way.show("main", "content/index.json").count(b"approved_by") > 10
+    approvals = sorted(json.loads(way.show("main", name))["content_version"] for name in git(way.remote, "ls-tree", "-r", "--name-only", "main").splitlines() if name.endswith("approval.json"))
+    assert approvals == [0, 2]
+
+
 def test_the_files_in_use_are_not_offered_again(way):
     way.offer()
     way.approve()
@@ -356,7 +536,7 @@ def test_a_changed_file_on_the_data_branch_is_not_taken(way, path):
     git(where, "push", "--quiet", "--force", "origin", f"HEAD:{deliver.NEXT}")
     with pytest.raises((PipelineError, signing.SigningError)) as caught:
         way.sign()
-    assert {"rows/debian-12.jsonl.gz": "is not the file that its report names", "report.md": "are not on the branch", "manifest.json": "Something changed after the report was made"}[path] in str(caught.value)
+    assert {"rows/debian-12.jsonl.gz": "is not the file that its report names", "report.md": "are not on the branch", "manifest.json": "no list says where rows/debian-12.jsonl.gz, rows/debian-13.jsonl.gz, rows/debian-sid.jsonl.gz comes from"}[path] in str(caught.value)
     assert way.show("main", "content/index.json") is None
 
 
@@ -441,15 +621,20 @@ def test_an_interrupted_delivery_leaves_the_old_state(released):
     assert way.deliver()["delivered"]
 
 
-def test_what_the_scanner_does_not_take_is_not_delivered(released, tmp_path):
+@pytest.mark.parametrize("bundle, said", [
+    ('{"path": "rows/debian-12.jsonl.gz", "status": "missing", "reason": "no line is usable"}', "rows/debian-12.jsonl.gz: no line is usable"),
+    # It goes on without one line, and calls the file current. Nobody would hear of the rows in it.
+    ('{"path": "rows/debian-12.jsonl.gz", "status": "current", "skipped": [{"line": 3, "name": "openssh", "reason": "a name stands twice"}]}', "rows/debian-12.jsonl.gz, line 3: a name stands twice"),
+])
+def test_what_the_scanner_does_not_take_is_not_delivered(released, tmp_path, bundle, said):
     """The last check is the scanner itself, with an empty state."""
     way = released
     fake = tmp_path / "scanner.py"
     fake.write_text(f'#!/bin/sh\ncase "$2" in pull) exit 0 ;; esac\n"{way.scanner}" "$@" >/dev/null 2>&1\n'
-                    'echo \'{"active": {"skipped": [], "bundles": [{"path": "rows/debian-12.jsonl.gz", "status": "missing", "reason": "no line is usable"}]}}\'\n')
+                    f'echo \'{{"active": {{"skipped": [], "bundles": [{bundle}]}}}}\'\n')
     fake.chmod(0o755)
     where = way.clone("deliver-job")
-    with pytest.raises(PipelineError, match="does not take every file of this release:\n  rows/debian-12.jsonl.gz: no line is usable"):
+    with pytest.raises(PipelineError, match=f"does not take every file of this release:\n  {said}"):
         deliver.deliver(deliver.Repo(where), where / "content", provaset_bin=str(fake))
     assert way.tip(deliver.LIVE) == ""
 

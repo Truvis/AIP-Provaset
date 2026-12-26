@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -41,8 +41,9 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from . import config, platforms, schemas, signing, taxonomy, versions
 from .assemble import find_provaset, run_provaset
 from .bundles import files as bundle_files
+from .bundles import manifest as bundle_manifest
 from .bundles import report as bundle_report
-from .bundles.build import MANIFEST, MANIFEST_FORMAT, REPORT
+from .bundles.build import MANIFEST, REPORT
 from .bundles.model import FIXED, SUBSCRIPTION, UNFIXED, FeedError
 from .feeds import BINARY
 from .signing import (
@@ -69,24 +70,21 @@ from .util import (
     write_bytes_atomic,
 )
 
-DEFAULT_EXPIRES_DAYS = 14
-DEFAULT_MIN_ENGINE = "0.1.0"
-# The first engine that reads an index of schema version 1.1.
-MIN_ENGINE_11 = "0.2.0"
-# The first engine that knows labels, rows files of version 1.1, the vendor of a
-# package and an index of version 1.2. It takes a revoked detection back without
-# the rows of the feeds.
-MIN_ENGINE_12 = "0.3.0"
-# The first engine that reads rows files of version 1.2.
-MIN_ENGINE_BOTH = "0.4.0"
+DEFAULT_EXPIRES_DAYS = signing.VALID_DAYS
+# The step that signs knows these four and takes no other: a new one is added in signing.py.
+#   DEFAULT_MIN_ENGINE  the first engine of all
+#   MIN_ENGINE_11       the first one that reads an index of schema version 1.1
+#   MIN_ENGINE_12       the first one that knows labels, rows files of version 1.1, the vendor of a package and an index
+#                       of version 1.2. It takes a revoked detection back without the rows of the feeds
+#   MIN_ENGINE_BOTH     the first one that reads rows files of version 1.2
+DEFAULT_MIN_ENGINE, MIN_ENGINE_11, MIN_ENGINE_12, MIN_ENGINE_BOTH = signing.ENGINES
 # What a detection can ask for that engine 0.2.0 knows. Any other word needs 0.3.0.
 _OLD_FACTS = frozenset("unit listeners sshd nginx kv file sysctl proc product kernel kmod ini directives httpd xmlconf php jsonconf yamlconf".split())
 _OLD_FORMATS = frozenset("space equals samba grafana airflow redis postfix squid tomcat-server tomcat-web imagemagick activemq docker mongod".split())
 MAX_SIGNATURE_BYTES = 16 * 1024
-# One release an hour for a hundred years stays below this. A higher number in
-# an earlier index is a mistake or an attack: scanners never accept a lower
-# one again, so signing its successor would end all updates.
-MAX_PLAUSIBLE_VERSION = 1_000_000
+# A higher number in an earlier index is a mistake or an attack: scanners never
+# accept a lower one again, so signing its successor would end all updates.
+MAX_PLAUSIBLE_VERSION = signing.MAX_PLAUSIBLE_VERSION
 
 
 # --- keys -----------------------------------------------------------------------
@@ -284,41 +282,49 @@ def _row_key(row: dict[str, str]) -> tuple[str, ...]:
     return tuple(row.get(key, "") for key in ("id", "distro", "release", "package", "module"))
 
 
-def read_batch(directory: Path, in_use: Path, bundles_in_use: list[dict[str, Any]]) -> tuple[dict[str, Any], bytes, list[str]]:
+def read_batch(
+    directory: Path, in_use: Path, bundles_in_use: list[dict[str, Any]], *, today: date, oldest: int | None = None, same_release: bool = False,
+) -> tuple[dict[str, Any], bytes, list[str]]:
     """(manifest, change report, reasons why the gate is closed) of a directory made by "provaforge bundle".
 
     The report is made again from the files and has to be the same to the byte,
     and it has to compare with bundles_in_use, whose files are in in_use. So
     whoever reads it, reads about exactly these files. Used by the person's step,
     by the offer and by the release.
+
+    The job that made the directory ran on what others wrote. Everything in its
+    manifest that gets into the report is checked first (bundles/manifest.py).
+    oldest is how many days old the batch may be. same_release wants the index in
+    in_use to be the very one that the batch was compared with, and not only one
+    with the same version data.
     """
     directory = Path(directory)
     try:
         manifest = read_json(directory / MANIFEST)
         text = (directory / REPORT).read_bytes()
-        if manifest["format"] != MANIFEST_FORMAT:
-            raise ValueError(f"format {manifest['format']!r} is not known")
-        entries = manifest["bundles"]
-        compared_with = manifest["previous"]
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+        bundle_manifest.check_form(manifest)
+    except (OSError, ValueError) as exc:
         raise PipelineError(f"{directory} was not made by provaforge bundle: {type(exc).__name__}: {exc}") from None
+    entries, compared_with = manifest["bundles"], manifest["previous"]
     if (compared_with or {"bundles": []})["bundles"] != bundles_in_use:
         raise PipelineError(f"the change report compares with other version data than the one in {in_use}. Run provaforge bundle again, and read and approve the new report")
     for entry in entries:
         errors = schemas.schema_errors(schemas.INDEX_REF + "#/$defs/bundle", entry)
         if errors or entry["path"] != bundle_path(entry):
             raise PipelineError(f"{directory / MANIFEST}: a bundle entry is not valid: {errors[0] if errors else entry['path']}")
+    index = Path(in_use) / INDEX_FILE
+    raw = index.read_bytes() if index.is_file() else None
     try:
+        if wrong := bundle_manifest.problems(manifest, directory, raw, today=today, oldest=oldest, same_release=same_release):
+            raise PipelineError(f"{directory / MANIFEST} is not what provaforge bundle writes: " + "; ".join(wrong[:5]))
         again, stops = bundle_report.make(manifest, directory, in_use if compared_with else None)
         for entry in entries:
-            if entry["kind"] == "meta":
-                bundle_files.read_meta(directory, entry)
-            elif entry["kind"] == "signals":
-                bundle_files.read_signals(directory, entry)
+            if entry["kind"] != "rows":  # the report does not open one that did not change
+                bundle_files.head(directory, entry)
     except FeedError as exc:
         raise PipelineError(f"the bundles in {directory} cannot be used: {exc}") from None
     if again != text:
-        raise PipelineError(f"the files in {directory} are not the ones that {REPORT} describes. Something changed after the report was made. Run provaforge bundle again")
+        raise PipelineError(f"the files in {directory} are not the ones that {REPORT} describes. Something changed after the report was made, a file or this program itself. Run provaforge bundle again")
     return manifest, text, stops
 
 
@@ -331,14 +337,14 @@ def _take_bundles(directory: Path, content: Path, previous: dict[str, Any], *, u
     unapproved is for a lab: when nobody has approved the report, the index
     names nobody. Every other check is the same, the gate included.
     """
-    manifest, text, stops = read_batch(directory, content, previous["bundles"])
+    manifest, text, stops = read_batch(directory, content, previous["bundles"], today=now.date())
     digest = sha256_hex(text)
     try:
         approval = signing.find_approval(content, digest, now)
     except signing.SigningError as exc:
         raise PipelineError(str(exc)) from None
     if approval is None and not unapproved:
-        others = [f"{a['approved_by']} on {a['approved_on']}" for a in signing.waiting(content, previous["bundles"], now)]
+        others = [f"{a['approved_by']} on {a['approved_on']}" for a in signing.waiting(content, previous["bundles"], previous["content_version"], now)]
         raise PipelineError(
             f"nobody has approved the change report of {directory}: there is no {signing.approval_dir(content, digest) / signing.APPROVAL_FILE}. "
             "One person reads the report and runs provaforge approve, and the file that it writes is merged."
@@ -548,8 +554,8 @@ def release(
     if pending is not None:
         waiting = _previous(Path(pending), trusted, accept_unverified_previous)
         pending_version, pending_revoked = waiting["content_version"], waiting["revoked"]
-        earlier_indexes.append(waiting)
         if pending_version > previous_version:
+            earlier_indexes.append(waiting)
             kept = [i for i in pending_revoked if i not in revoked]
             if kept:
                 info(f"release: {', '.join(kept)} is revoked by the pending index and stays revoked")
@@ -599,10 +605,13 @@ def release(
     else:
         listed = [e for e in in_use if e["path"] not in (drop_bundles or [])]
         _check_in_place(content, listed)
-        if left := signing.waiting(content, in_use, moment):
-            loud_warning(f"release: the version data that {left[-1]['approved_by']} approved on {left[-1]['approved_on']} is NOT in this release. Name its directory with --bundles.")
+        if left := signing.waiting(content, in_use, previous["content_version"], moment):
+            loud_warning(
+                f"release: the version data that {left[-1]['approved_by']} approved on {left[-1]['approved_on']} is NOT in this release. Name its directory with --bundles. "
+                "After this release it needs a new approval, because an approval holds for the next release only."
+            )
     # What the signing step will refuse is refused here already, with the same words.
-    unapproved = signing.batch_problems(listed, in_use, content, required=not (development and allow_unreviewed), dropped=drop_bundles, now=moment)
+    unapproved = signing.batch_problems(listed, in_use, content, version=previous["content_version"], required=not (development and allow_unreviewed), dropped=drop_bundles, now=moment)
     if unapproved:
         raise PipelineError("release refused, nothing was written. The version data is not what a person approved:\n  " + "\n  ".join(dict.fromkeys(unapproved)))
     if listed:
@@ -616,6 +625,9 @@ def release(
     ahead = [f"{e['path']} ({e['feed_time']})" for e in listed if parse_rfc3339(e["feed_time"]) > moment]
     if ahead:
         raise PipelineError(f"the data of {', '.join(ahead)} is from the future. Scanners refuse such a bundle, and one that did not would refuse every correct file after it. Look at the clock of this machine and at the feed")
+
+    if (made := previous.get("generated_at")) and parse_rfc3339(made) > moment:
+        raise PipelineError(f"the release in use was made at {made}, and the clock of this machine says {rfc3339(moment)}. An index is never older than the one before it. Set the clock right")
 
     outdated = _outdated(content, entries, Path(bundles) if bundles is not None else content, listed, set(taken_back))
     if outdated:

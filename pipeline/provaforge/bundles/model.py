@@ -105,8 +105,10 @@ class Notes:
     examples: dict[str, list[str]] = field(default_factory=dict)
 
     KEEP = 5
+    LONGEST = 300  # characters of a reason. Some quote the feed
 
     def add(self, reason: str, example: str) -> None:
+        reason = reason[: self.LONGEST]
         self.counts[reason] += 1
         known = self.examples.setdefault(reason, [])
         if len(known) < self.KEEP:

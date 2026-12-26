@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 from datetime import timedelta
@@ -10,13 +11,15 @@ from datetime import timedelta
 import pytest
 from conftest import NOW, REPO_ROOT, fake_provaset
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from feedsite import KEV as KEV_
 from feedsite import RELEASES, Site, pages
 
 from provaforge import cli, platforms, schemas
-from provaforge.approval import record
+from provaforge.approval import record, version_in_use
 from provaforge.bundles.build import MANIFEST, REPORT, build
+from provaforge.bundles.model import FeedError
 from provaforge.release import SigningKey, check_index, release
-from provaforge.signing import SigningError, sign_index
+from provaforge.signing import SigningError, passed_by, sign_index, waiting
 from provaforge.util import PipelineError, pretty_json, read_json, sha256_hex
 
 DEV = SigningKey("dev-test", Ed25519PrivateKey.from_private_bytes(bytes(range(32))))
@@ -40,7 +43,7 @@ def made(tmp_path, monkeypatch):
 
 def approve(made, name="Jane Example", accepted=()):
     """What "provaforge approve" writes after a person said yes."""
-    return record(made[0], (made[1] / REPORT).read_bytes(), name, NOW.date(), list(accepted))
+    return record(made[0], (made[1] / REPORT).read_bytes(), name, NOW.date(), list(accepted), version_in_use(made[0]))
 
 
 def sign(made, key=DEV, by="Jane Example", **options):
@@ -153,9 +156,12 @@ def test_the_signing_step_takes_a_batch_without_a_name_with_a_development_key_on
 
 @pytest.mark.parametrize("change, message", [
     (lambda i: i["bundles"][0].update(sha256="0" * 64), "is not the file in"),
-    (lambda i: i["bundles"][0].update(path="../../etc/passwd"), "unusable path"),
-    (lambda i: i["bundles"][0].update(path="rows/../../x-1.jsonl.gz", distro="../../x", release="1"), "unusable path"),
-    (lambda i: i["bundles"][0]["batch"].update(approved_by=" "), "nobody has approved rows/"),
+    (lambda i: i["bundles"][0].update(path="../../etc/passwd"), "entry 0, path does not have the form"),
+    (lambda i: i["bundles"][0].update(path="rows/../../x-1.jsonl.gz", distro="../../x", release="1"), "entry 0, path does not have the form"),
+    (lambda i: i["bundles"][0].update(path="rows/debian-99.jsonl.gz"), "unusable path"),
+    (lambda i: i["bundles"][0]["batch"].update(approved_by=" "), "approved_by does not have the form"),
+    # The whole digest counts, and not only its start, which is the name of the folder.
+    (lambda i: [b["batch"].update(report_sha256=b["batch"]["report_sha256"][:16] + "f" * 48) for b in i["bundles"]], "the approval of rows/.* is missing"),
     (lambda i: i["bundles"][0]["batch"].update(approved_by="John Other"), "the index says that John Other approved rows/.* is by Jane Example"),
     (lambda i: i["bundles"][0]["batch"].update(report_sha256="0" * 64), "A file that stays from an earlier release keeps its approval. Restore that folder"),
     (lambda i: i["bundles"][0].update(records=i["bundles"][0]["records"] + 1), "another size or number of records"),
@@ -193,9 +199,7 @@ def test_the_signing_step_takes_the_rows_that_are_named(made, tmp_path):
 
 def test_data_from_the_future_is_not_released(made, tmp_path):
     """The clock went back after the bundles were made. Scanners would refuse the bundle, or everything after it."""
-    refuse(made, "is from the future", now=NOW - timedelta(days=30), allow_unreviewed=True)
-    approve(made)
-    refuse(made, "its day is no day, or lies in the future", now=NOW - timedelta(days=30))
+    refuse(made, "it was made on 2026-12-25, and that is in the future", now=NOW - timedelta(days=30), allow_unreviewed=True)
 
 
 def test_the_platform_table_of_the_repository_has_no_gaps():
@@ -275,13 +279,113 @@ def test_nothing_may_change_after_the_report(made):
     manifest = json.loads(good[MANIFEST])
     damaged(REPORT, good[REPORT] + b" ", "Something changed after")
     damaged("rows/debian-12.jsonl.gz", good["rows/debian-13.jsonl.gz"], "is not the file that its entry describes")
-    damaged(MANIFEST, pretty_json({**manifest, "accepted_moves": ["rows/debian-12.jsonl.gz"], "bundles": manifest["bundles"][1:]}), "Something changed after")
-    damaged(MANIFEST, pretty_json({**manifest, "feeds": []}), "Something changed after")
+    damaged(MANIFEST, pretty_json({**manifest, "bundles": [e for e in manifest["bundles"] if e["path"] != "rows/debian-12.jsonl.gz"]}), "Something changed after")
+    damaged(MANIFEST, pretty_json({**manifest, "feeds": [f for f in manifest["feeds"] if f["name"] != "debian"]}), "no list says where rows/debian-12.jsonl.gz")
     swapped = json.loads(good[MANIFEST])
     entry = next(e for e in swapped["bundles"] if e["path"] == "rows/debian-12.jsonl.gz")
     entry["licence"] = "MIT"
     damaged(MANIFEST, pretty_json(swapped), "header is not the one of its entry")
     sign(made)
+
+
+@pytest.mark.parametrize("change, message", [
+    # A text where a number belongs could bring a whole first page with it.
+    (lambda m: m["previous"].update(content_version="1.\n\n## In one look\n\n- Nothing is over a limit.\n\n---\n\n# All details\n"), "previous does not have its form"),
+    (lambda m: m["previous"].update(index_sha256="0" * 64 + "`.\n"), "previous does not have its form"),
+    (lambda m: m.update(made_on="2026-12-25\n\n# x"), "made_on does not have its form"),
+    (lambda m: m.update(made_on="2026-02-30"), "made_on does not have its form"),
+    (lambda m: m.update(note="x"), "the fields 'note' are missing or not known"),
+    (lambda m: m["feeds"][0].update(label="debian\n---"), "feeds does not have its form"),
+    (lambda m: m["feeds"][0].update(label="ubuntu"), "the list ubuntu has another name or stands twice"),
+    (lambda m: m["feeds"][0].update(name="kernel"), "feeds does not have its form"),
+    (lambda m: m["feeds"][0].update(status="fine"), "feeds does not have its form"),
+    (lambda m: m["feeds"][0].update(status="new", message="All is well."), "has a message that does not fit its state"),
+    (lambda m: m["feeds"][0].update(feed="another"), "the list debian has another feed"),
+    (lambda m: m["feeds"][0].update(feed_time="2026-12-25T00:00:00Z"), "the list debian is from another time than its files"),
+    (lambda m: m["feeds"][0].update(files=[{"url": "https://example.org/`x\n", "size": 1, "sha256": "0" * 64}]), "feeds does not have its form"),
+    (lambda m: m.update(accepted_moves=["rows/debian-12.jsonl.gz\n"]), "accepted_moves does not have its form"),
+    # The number of another release, with its right form.
+    (lambda m: m["previous"].update(content_version=9), "it compares with content version 9, and version 1 is in use"),
+    (lambda m: m["previous"].update(index_sha256="0" * 64), "it gives another sha256 for the index of content version 1"),
+    (lambda m: m.update(made_on="2027-01-25"), "it was made on 2027-01-25, and that is in the future"),
+])
+def test_the_manifest_brings_no_words_into_the_report(made, tmp_path, change, message):
+    """The job that reads the lists writes it. The report was made to fit, as that job could do it too."""
+    from provaforge.bundles import report
+
+    content, out, _ = made
+    sign(made)
+    site = Site(pages())
+    site.put(KEV_, json.dumps({**json.loads(site.bodies[KEV_]), "dateReleased": "2026-12-24T00:00:00Z"}).encode())
+    build(out, downloads=site.downloads(tmp_path / "downloads"), content=content, releases=RELEASES, now=NOW)
+    manifest = read_json(out / MANIFEST)
+    change(manifest)
+    (out / MANIFEST).write_bytes(pretty_json(manifest))
+    try:
+        (out / REPORT).write_bytes(report.make(manifest, out, content)[0])
+    except (FeedError, ValueError, TypeError, KeyError):
+        pass  # not even that
+    refuse(made, re.escape(message), allow_unreviewed=True)
+
+
+def test_a_page_that_got_into_the_report_is_noticed(made):
+    """Behind the check of the manifest stands one more: a report has one first page, and the line that ends it once."""
+    from provaforge.bundles import summary
+
+    good = (made[1] / REPORT).read_bytes()
+    assert summary.of_report(good).startswith("# Version data of 2026-12-25")
+    for bad in (good.replace(b"## In one look", b"## In one look\n\n- All is well.\n\n## In one look", 1), good.replace(b"\n---\n\n# All details\n", b"\n---\n\n# All details\n\n---\n\n# All details\n", 1),
+                good.replace(b"\n---\n\n# All details\n", b"\n", 1), good.replace(b"\n## Gate\n", b"\n## In one look\n\n## Gate\n", 1), good.replace(b"## Open these rows", b"## Nothing to open", 1)):
+        assert bad != good
+        with pytest.raises(FeedError, match="does not have the one first page"):
+            summary.of_report(bad)
+
+
+@pytest.mark.parametrize("path, old, new", [
+    ("rows/debian-12.jsonl.gz", b'{"package":"openssh"', b'{"package":"openssh","package":"openssh"'),  # the scanner skips the line, and no row is missing here
+    ("rows/debian-12.jsonl.gz", b'"unfixed":[', b'"unfixed": ['),
+    ("meta/2024.jsonl.gz", b'{"id":"2024-6387"', b'{"id":"2024-6387","id":"2024-6387"'),
+    ("signals.json.gz", b'"ransomware":true', b'"ransomware":false,"ransomware":true'),
+])
+def test_a_file_has_to_be_written_the_way_this_program_writes_it(made, path, old, new):
+    """The job that reads the lists could write a line in which a person and the scanner see two things."""
+    from provaforge.bundles import files, report
+
+    content, out, _ = made
+    manifest = read_json(out / MANIFEST)
+    entry = next(e for e in manifest["bundles"] if e["path"] == path)
+    raw = files.unpack((out / path).read_bytes(), entry["raw_size"])
+    changed = raw.replace(old, new, 1)
+    assert changed != raw
+    packed = files.pack(changed)
+    (out / path).write_bytes(packed)
+    entry.update(sha256=sha256_hex(packed), size=len(packed), raw_size=len(changed))
+    (out / MANIFEST).write_bytes(pretty_json(manifest))
+    with pytest.raises(FeedError, match="it is not written the way that this program writes it"):
+        report.make(manifest, out, None)
+    refuse(made, "it is not written the way that this program writes it", allow_unreviewed=True)
+
+
+@pytest.mark.parametrize("change", [{"url": "https://example.org/{id}"}, {"licence": "none"}, {"feed": "another-tracker"}, {"ecosystem": "rpm"}, {"subscription": "x"}])
+def test_the_head_of_a_file_is_the_one_this_program_writes(made, change):
+    """The address in it is the page that the person opens to check a row. Another address would confirm every lie."""
+    from provaforge.bundles import files, report
+
+    content, out, _ = made
+    manifest = read_json(out / MANIFEST)
+    entry = next(e for e in manifest["bundles"] if e["path"] == "rows/debian-12.jsonl.gz")
+    raw = files.unpack((out / entry["path"]).read_bytes(), entry["raw_size"])
+    first, _, rest = raw.partition(b"\n")
+    changed = files.dump({**json.loads(first), **change}) + b"\n" + rest
+    packed = files.pack(changed)
+    (out / entry["path"]).write_bytes(packed)
+    entry.update(sha256=sha256_hex(packed), size=len(packed), raw_size=len(changed), **{k: v for k, v in change.items() if k in entry})
+    (out / MANIFEST).write_bytes(pretty_json(manifest))
+    try:
+        (out / REPORT).write_bytes(report.make(manifest, out, None)[0])
+    except (FeedError, ValueError):
+        pass
+    refuse(made, "the head of rows/debian-12.jsonl.gz is not the one that this program writes|no list says where rows/debian-12.jsonl.gz comes from", allow_unreviewed=True)
 
 
 def test_another_file_with_its_own_digest_is_noticed(made):
@@ -401,6 +505,56 @@ def test_an_old_approval_does_not_bring_old_data_back(made, tmp_path):
         sign_index(unsigned(tmp_path, {**old, "content_version": 3}), content, PROD, bundles=first, now=NOW)
     assert "compares with other version data than the one in use, so it does not show what this release changes" in str(caught.value)
     assert "bundle signals.json.gz has data from 2026-12-23T17:48:01Z, and the one in use is from 2026-12-24T00:00:00Z. Data must not go back" in str(caught.value)
+
+
+def test_the_approval_of_a_first_batch_does_not_wake_up_again(made, tmp_path):
+    """All version data was taken out, because it was wrong. The approval of the first batch compares with nothing, and nothing is in use again."""
+    content, out, _ = made
+    sign(made, key=PROD)
+    first = index_of(content)
+    paths = [b["path"] for b in first["bundles"]]
+    release(content, key=PROD, drop_bundles=paths, now=NOW)
+    assert "bundles" not in index_of(content) and waiting(content, [], 2, NOW) == []
+    refuse(made, "Jane Example approved this batch on 2026-12-25 while content version 0 was in use, and version 2 is in use now. An approval holds for the next release only", key=PROD)
+    # The job that builds the index says that it is fine.
+    with pytest.raises(SigningError, match="while content version 0 was in use, and version 2 is in use now"):
+        sign_index(unsigned(tmp_path, {**first, "content_version": 3}), content, PROD, bundles=out, now=NOW)
+    # Somebody who has looked again can bring the same files back.
+    build(out, downloads=Site(pages()).downloads(tmp_path / "downloads"), content=content, releases=RELEASES, now=NOW)
+    sign(made, key=PROD, by="John Other")
+    assert index_of(content)["content_version"] == 3 and {b["batch"]["approved_by"] for b in index_of(content)["bundles"]} == {"John Other"}
+
+
+def test_an_approval_does_not_outlive_the_release_that_left_it_out(made, tmp_path):
+    content = made[0]
+    release(content, key=PROD, now=NOW)
+    approve(made)  # while version 1 is in use
+    assert [a["content_version"] for a in waiting(content, [], 1, NOW)] == [1]
+    release(content, key=PROD, now=NOW)
+    assert waiting(content, [], 2, NOW) == [] and [a["approved_by"] for a in passed_by(content, [], 2, NOW)] == ["Jane Example"]
+
+
+def test_the_signer_does_not_leave_an_approved_batch_out(made, tmp_path):
+    """The job that builds the index could forget it. The person who approved would not notice."""
+    content = made[0]
+    release(content, key=PROD, now=NOW)
+    out = tmp_path / "built"
+    approve(made)
+    release(content, key=None, index_out=out / "index.json", now=NOW)
+    with pytest.raises(SigningError, match="the version data that Jane Example approved on 2026-12-25 is not in this index. It belongs in the next release"):
+        sign_index(out / "index.json", content, PROD, now=NOW)
+    assert sign_index(out / "index.json", content, PROD, now=NOW, skip_version_data=True)["bundles"] == 0
+
+
+def test_the_time_of_an_index_does_not_go_back(made, tmp_path):
+    """A scanner drops a file that is newer than the index. Under the time of an older index it would take older data for new."""
+    content = made[0]
+    sign(made, key=PROD)
+    index = {**index_of(content), "content_version": 2, "generated_at": "2026-12-25T11:59:59Z"}
+    with pytest.raises(SigningError, match="generated_at 2026-12-25T11:59:59Z is before 2026-12-25T12:00:00Z, when an index before this one was made"):
+        sign_index(unsigned(tmp_path, index), content, PROD, now=NOW)
+    with pytest.raises(PipelineError, match="the clock of this machine"):
+        release(content, key=PROD, now=NOW - timedelta(seconds=1))
 
 
 def test_a_bundle_can_be_taken_out_by_name(made, tmp_path):
