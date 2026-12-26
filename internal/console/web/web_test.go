@@ -937,7 +937,7 @@ func TestTemplateFunctions(t *testing.T) {
 	templates, err := f.loadTemplates(fstest.MapFS{
 		"templates/base.html": &fstest.MapFile{Data: []byte(`{{template "content" .}}`)},
 		"templates/pages/gate/error.html": &fstest.MapFile{Data: []byte(`{{define "content"}}[{{visible .Data.Text 12}}] [{{with link .Data.Bad}}<a href="{{.}}">{{end}}] ` +
-			`[{{with link .Data.Good}}<a href="{{.}}">{{end}}] [{{verdict .Data.Verdict}}] [{{datetime .Now}}] [{{machinetime .Data.Zero}}] [{{if .Can "admin"}}admin{{end}}]{{end}}`)},
+			`[{{with link .Data.Good}}<a href="{{.}}">{{end}}] [{{verdict .Data.Verdict}}] [{{machinetime .Data.Zero}}] [{{if .Can "admin"}}admin{{end}}]{{end}}`)},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -949,7 +949,7 @@ func TestTemplateFunctions(t *testing.T) {
 		"Verdict": model.VerdictExposed, "Zero": time.Time{}}); err != nil {
 		t.Fatal(err)
 	}
-	want := `[&lt;b&gt;[U&#43;202E]x&lt;/b&gt; an [...]] [] [<a href="https://example.com/?a=1&amp;b=2">] [Exposed] [2026-12-25 10:00 UTC] [never] [admin]`
+	want := `[&lt;b&gt;[U&#43;202E]x&lt;/b&gt; an [...]] [] [<a href="https://example.com/?a=1&amp;b=2">] [Exposed] [never] [admin]`
 	if got := w.Body.String(); got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}

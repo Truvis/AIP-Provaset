@@ -44,7 +44,7 @@ var releases = []core.Fix{
 	{Kind: core.FixUpdate, Ecosystem: model.EcosystemAPK, Distro: "alpine", Release: "3.20"},
 }
 
-func detectionID(n int) string { return fmt.Sprintf("CVE-%d-%05d", 2019+n%8, n) }
+func detectionID(n int) string { return fmt.Sprintf("CVE-%d-%d", 2019+n%8, 10000+n) }
 
 // madeFinding is detection n on a machine, as a scan would report it.
 func madeFinding(machine, n int) *model.Finding {

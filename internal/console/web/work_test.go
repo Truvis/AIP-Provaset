@@ -309,10 +309,10 @@ func TestActivityPages(t *testing.T) { openForAll(t, activityPages(), nil) }
 
 func TestActivityPage(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
-	a := v.get("/activity").has(t, 200, "84 events in 14 days. A scan that changes a hundred findings is one of them.", "Problems with scans grew in the last three days", "12 to 25 December, one square is one day", "TodayFriday, 25 December", "YesterdayThursday, 24 December", "Nightly scan: 35 checked, 6 not", "6 not checked",
+	a := v.get("/activity").has(t, 200, "87 events in 14 days. A scan that changes a hundred findings is one of them.", "Problems with scans grew in the last three days", "12 to 25 December, one square is one day", "TodayFriday, 25 December", "YesterdayThursday, 24 December", "Nightly scan: 35 checked, 6 not", "6 not checked",
 		"It does not say that it is complete: the audit log does.", "Earlier events", "Access and host keys4", "The numbers")
-	if n := strings.Count(a.Body, `<i class="h`) + strings.Count(a.Body, `<i class="" data-tip`) + strings.Count(a.Body, `<i class=" bad`); n != 6*14 {
-		t.Errorf("%d squares, want 14 for each of 6 kinds", n)
+	if n := strings.Count(a.Body, `<i class="h`) + strings.Count(a.Body, `<i class="" data-tip`) + strings.Count(a.Body, `<i class=" bad`); n != 7*14 {
+		t.Errorf("%d squares, want 14 for each of 7 kinds", n)
 	}
 	next := strings.ReplaceAll(a.href(t, "/activity?cursor="), "&#43;", "+")
 	v.get(next).has(t, 200, "Latest events").hasNot(t, "TodayFriday")

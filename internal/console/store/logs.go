@@ -109,6 +109,21 @@ func logList(f core.LogFilter, now time.Time) paged[core.RunLog] {
 
 func (t *tx) RunLogs(ctx context.Context, f core.LogFilter, page core.Page) (core.List[core.RunLog], error) {
 	p := logList(f, t.now)
+	if f.Detection != "" {
+		// The newest runs of a detection that stands in many of them are found on the
+		// way through the list. Of one with few runs these are looked up.
+		const many = 500
+		var some int
+		if err := t.db.QueryRowContext(ctx, "SELECT count(*) FROM (SELECT 1 FROM run_detections WHERE detection = ? LIMIT ?)", f.Detection, many).Scan(&some); err != nil {
+			return core.List[core.RunLog]{}, err
+		}
+		if some == many {
+			rest := f
+			rest.Detection = ""
+			p.where = logConds(rest, t.now)
+			p.where.add("EXISTS (SELECT 1 FROM run_detections d WHERE d.detection = ? AND d.run = r.seq AND d.state >= ?)", f.Detection, detectionState(false, f.NoResult))
+		}
+	}
 	if f.Query != "" {
 		like := contains(f.Query)
 		p.where.add(`(r.object_name LIKE ? ESCAPE '\' OR m.name LIKE ? ESCAPE '\')`, like, like)
@@ -226,7 +241,7 @@ func (t *tx) LogNumbers(ctx context.Context, f core.LogFilter, by string, most i
 	from, key, name, problems, slowest := logTables, "", "''", "sum(r.problems + r.unclear > 0)", "max(r.took_ms)"
 	switch by {
 	case "":
-		key = "''"
+		key = "r.kind" // the index of the numbers begins with it. They are added up below
 	case "kind", "result", "cause":
 		key = "r." + by
 	case "machine":
@@ -239,10 +254,21 @@ func (t *tx) LogNumbers(ctx context.Context, f core.LogFilter, by string, most i
 	default:
 		return nil, fmt.Errorf("logs have no value %q", by)
 	}
-	return all(ctx, t, func(row scanner) (n core.LogNumber, err error) {
+	if by == "" {
+		most = 1000
+	}
+	list, err := all(ctx, t, func(row scanner) (n core.LogNumber, err error) {
 		return n, row.Scan(&n.Key, &n.Name, &n.Runs, &n.Problems, &n.SlowestMS)
 	},
 		"SELECT "+key+" AS k, "+name+", count(*) AS n, "+problems+" AS bad, "+slowest+" FROM "+from+c.where()+" GROUP BY k ORDER BY bad DESC, n DESC, k LIMIT ?", append(c.args, most)...)
+	if by != "" || len(list) == 0 {
+		return list, err
+	}
+	var sum core.LogNumber
+	for _, n := range list {
+		sum.Runs, sum.Problems, sum.SlowestMS = sum.Runs+n.Runs, sum.Problems+n.Problems, max(sum.SlowestMS, n.SlowestMS)
+	}
+	return []core.LogNumber{sum}, err
 }
 
 func (t *tx) LogFacets(ctx context.Context, f core.LogFilter) ([]core.LogFacet, error) {

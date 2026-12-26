@@ -131,7 +131,7 @@ func limit(f *core.LogFilter, may rights) (empty bool) {
 }
 
 // maxOpened is how many logs one search opens. The page then says that it goes on.
-const maxOpened = 1500
+const maxOpened = 800
 
 func (s *Service) List(ctx context.Context, p core.Principal, f core.LogFilter, page core.Page) (core.LogPage, error) {
 	out := core.LogPage{List: core.List[core.RunLog]{Items: []core.RunLog{}}, Kinds: map[core.LogKind]int{}, Results: map[core.LogResult]int{}, Causes: map[string]int{}, Detections: []core.LogDetection{}}
@@ -272,14 +272,25 @@ func (s *Service) Groups(ctx context.Context, p core.Principal, f core.LogFilter
 			if n.Problems > 0 {
 				one.Problems = true
 			}
-			runs, err := r.RunLogs(ctx, one, core.Page{Limit: first})
-			if err != nil {
-				return out, err
+			// What was not read at all comes before what has a line to look at.
+			parts := [][]core.LogResult{f.Results}
+			if n.Problems > 0 && len(f.Results) == 0 && out.By != core.LogsByDetection {
+				parts = [][]core.LogResult{{core.LogFailed}, slices.DeleteFunc(core.LogResults(), func(x core.LogResult) bool { return x == core.LogFailed })}
 			}
-			for i := range runs.Items {
-				s.shown(&runs.Items[i])
+			for _, part := range parts {
+				if len(g.First) == first {
+					break
+				}
+				one.Results = part
+				runs, err := r.RunLogs(ctx, one, core.Page{Limit: first - len(g.First)})
+				if err != nil {
+					return out, err
+				}
+				for i := range runs.Items {
+					s.shown(&runs.Items[i])
+				}
+				g.First = append(g.First, runs.Items...)
 			}
-			g.First = append(g.First, runs.Items...)
 			out.Groups = append(out.Groups, g)
 		}
 		return out, nil

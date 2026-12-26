@@ -354,7 +354,7 @@ func (b *startBuilder) groups(most int) (out []startGroup, rest int) {
 		p := places[core.FoldKey(g.By, x.Key)]
 		o := startGroup{Name: groupName(g.By, x.Key), Href: b.list("/findings", "group", string(g.By), "open", x.Key) + "#" + groupID(g.By, x.Key), Machines: x.Machines, Late: x.Late, Exposed: x.Exposed, Used: x.Used, NotChecked: x.NotChecked, Open: x.Findings,
 			Nobody: g.By == core.ByOwner && x.Key == "", Owned: address("/machines", queryOf(p.Query))}
-		bar := boardBar(p)
+		bar := stateBar("", p.Counts)
 		o.Bar = &bar
 		if g.By == core.ByOwner {
 			o.Ask, o.Asks = x.Key, x.Key != "" && b.s.sends(b.r.Principal, "/requests")
@@ -385,13 +385,6 @@ func (b *startBuilder) groups(most int) (out []startGroup, rest int) {
 }
 
 func queryOf(s string) url.Values { q, _ := url.ParseQuery(s); return q }
-
-// boardBar divides the machines of a group by their worst state.
-func boardBar(g core.BoardGroup) Stack {
-	c := g.Counts
-	return newStack("", "Machines", 0, Slice{Kind: "x", N: c[core.BoardExposedUsed] + c[core.BoardExposed]}, Slice{Kind: "v", N: c[core.BoardVersionUsed] + c[core.BoardVersion]}, Slice{Kind: "u", N: c[core.BoardUndecided]},
-		Slice{Kind: "s", N: c[core.BoardNotExposed]}, Slice{Kind: "o", N: c[core.BoardNothing] + c[core.BoardUncovered]}, Slice{Kind: "n", N: c[core.BoardNotChecked]})
-}
 
 // startKept says how many findings were closed before their date.
 type startKept struct {
@@ -921,7 +914,7 @@ type boardGroup struct {
 	Why        []Numbered
 }
 
-var boardMarks = map[core.BoardState][2]string{core.BoardExposedUsed: {"xa", "Exposed, used in attacks"}, core.BoardExposed: {"x", "Exposed"}, core.BoardVersionUsed: {"va", "Old version, attackers use the flaw"}, core.BoardVersion: {"v", "By version"}, core.BoardUndecided: {"u", "Not decided"}, core.BoardNotExposed: {"s", "Not exposed"}, core.BoardUncovered: {"o", "Compared in part, nothing open"}, core.BoardNothing: {"o", "Nothing open"}, core.BoardNotChecked: {"n", "Not checked"}}
+var boardMarks = map[core.BoardState][2]string{core.BoardExposedUsed: {"xa", "Exposed, used in attacks"}, core.BoardExposed: {"x", "Exposed"}, core.BoardVersionUsed: {"va", "Old version, attackers use the flaw"}, core.BoardVersion: {"v", "By version"}, core.BoardUndecided: {"u", "Not decided"}, core.BoardNotExposed: {"s", "Not exposed"}, core.BoardUncovered: {"u", "Nothing open, compared in part"}, core.BoardNothing: {"o", "Nothing open"}, core.BoardNotChecked: {"n", "Not checked"}}
 
 func (b *startBuilder) board() *startBoard {
 	d, f := b.blocks[core.BlockBoard].Board, b.blocks[core.BlockFigures].Figures
@@ -963,7 +956,7 @@ func (b *startBuilder) board() *startBoard {
 			o.Href = address("/findings", queryOf(b.narrow(g.FindingQuery)))
 		}
 		if d.Bars {
-			bar := boardBar(g)
+			bar := stateBar("", g.Counts)
 			o.Bar = &bar
 		}
 		for _, m := range g.Marks {

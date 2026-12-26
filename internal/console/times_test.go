@@ -65,6 +65,34 @@ func TestTimesOfThePages(t *testing.T) {
 	if only := os.Getenv("PROVASET_PAGE_ONLY"); only != "" { // to look at one page, with -cpuprofile
 		pages = strings.Split(only, " ")
 	}
+	task := text(c.want("/api/v1/tasks"), "items.0.id")
+	measure(t, c, pages, func() { c.call("POST", "/api/v1/comments", map[string]any{"on": "task", "id": task, "text": "x"}, 201) }, strings.NewReplacer("/api/v1", "API ", fix, "{key}", finding, "{id}", machine, "{id}"))
+}
+
+// TestTimesOfTheLogs does the same for the pages of the logs, with the database that
+// TestTimes of the package logs makes: 500 machines and the logs of 30 nights.
+//
+//	PROVASET_LOG_TIMES=/path/to/logs.db go test ./internal/console -run TestTimesOfTheLogs -v -timeout 30m
+func TestTimesOfTheLogs(t *testing.T) {
+	from := os.Getenv("PROVASET_LOG_TIMES")
+	if from == "" {
+		t.Skip("set PROVASET_LOG_TIMES to the file that TestTimes of the logs has made")
+	}
+	c := onCopyOf(t, from)
+	log := text(c.want("/api/v1/logs?days=92"), "items.0.id")
+	machine := text(c.want("/api/v1/machines"), "items.0.id")
+	pages := []string{"/logs?days=92", "/logs?days=92&group=detection", "/logs?days=92&group=cause", "/logs?days=92&group=machine", "/logs?days=92&group=none", "/logs?days=92&group=none&q=no-such-text", "/logs/" + log, "/machines/" + machine + "/findings"}
+	if only := os.Getenv("PROVASET_PAGE_ONLY"); only != "" {
+		pages = strings.Split(only, " ")
+	}
+	measure(t, c, pages, func() {
+		c.call("PATCH", "/api/v1/machines/"+machine, map[string]any{"owner": fmt.Sprint(time.Now().UnixNano() % 1000)}, 200)
+	}, strings.NewReplacer(log, "{id}", machine, "{id}"))
+}
+
+// measure opens each page many times and prints how long that takes. write changes
+// something.
+func measure(t *testing.T, c *client, pages []string, write func(), names *strings.Replacer) {
 	const rounds, fresh = 20, 5
 	open := func(path string) {
 		if a := c.send("GET", path, "", nil); a.status != 200 {
@@ -88,7 +116,6 @@ func TestTimesOfThePages(t *testing.T) {
 	}
 	var table strings.Builder
 	fmt.Fprintf(&table, "%-66s %8s %8s %8s %8s\n", "page", "first", "cpu", "50%", "95%")
-	task := text(c.want("/api/v1/tasks"), "items.0.id")
 	for _, p := range pages {
 		open(p)
 		// The test compares an answer with its description once. That is no work
@@ -99,7 +126,7 @@ func TestTimesOfThePages(t *testing.T) {
 		// column is the page right after that.
 		var first time.Duration
 		for range fresh {
-			c.call("POST", "/api/v1/comments", map[string]any{"on": "task", "id": task, "text": "x"}, 201)
+			write()
 			before := used()
 			open(p)
 			first += used() - before
@@ -114,7 +141,7 @@ func TestTimesOfThePages(t *testing.T) {
 		each := (used() - cpu) / rounds
 		c.tracker.schemas = described
 		slices.Sort(took)
-		name := strings.NewReplacer("/api/v1", "API ", fix, "{key}", finding, "{id}", machine, "{id}").Replace(p)
+		name := names.Replace(p)
 		fmt.Fprintf(&table, "%-66s %8s %8s %8s %8s\n", name, (first / fresh).Round(time.Millisecond), each.Round(time.Millisecond), took[rounds/2].Round(time.Millisecond), took[rounds*95/100].Round(time.Millisecond))
 		limit := 300 * time.Millisecond
 		if strings.HasPrefix(p, "/reports/new") {
