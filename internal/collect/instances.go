@@ -1010,7 +1010,10 @@ func (d *discovery) argsOf(s *server, p *procEntry) ([]string, string) {
 		if len(p.argv) == 0 {
 			return nil, "the process has no command line"
 		}
-		if p.titled() && strings.Contains(title, " ") {
+		// A title that was cut can have a rest of the old text behind it: sshd
+		// started with "env -i" shows "sshd: /usr/sbin/sshd -f /etc/lon\0f\0". A path
+		// with a blank in it is a name and no title.
+		if strings.Contains(title, " ") && (p.titled() || s.title != nil && !strings.HasPrefix(title, "/")) {
 			return nil, "the process has written over its command line"
 		}
 		return p.argv[1:], ""

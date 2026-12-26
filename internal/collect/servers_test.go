@@ -41,6 +41,9 @@ func TestCatalogueOfServers(t *testing.T) {
 		{program: "sshd", proc: proc("/usr/sbin/sshd", "/usr/sbin/sshd", "-Def", "/etc/ssh/mgmt"), want: "/usr/sbin/sshd -D -e -f /etc/ssh/mgmt | /etc/ssh/mgmt"},
 		{program: "sshd", proc: proc("/usr/sbin/sshd", "/usr/sbin/sshd", "-D", "-o", "Banner="+marker), want: "/usr/sbin/sshd -D -o <redacted> | /etc/ssh/sshd_config"},
 		{program: "sshd", proc: proc("/usr/sbin/sshd", "/usr/sbin/sshd", "-Y"), want: "/usr/sbin/sshd | ?args | ?config"},
+		// Started with "env -i" and a long name of the file: the title is cut, and a byte of the old text stands behind it.
+		{program: "sshd", proc: proc("/usr/sbin/sshd", "sshd: /usr/sbin/sshd -f /etc/ssh/lon", "f"), want: "/usr/sbin/sshd | ?args | ?config"},
+		{program: "sshd", proc: proc("/usr/sbin/sshd", "sshd: /usr/sbin/sshd -f /etc/ssh/lon"), want: "/usr/sbin/sshd | ?args | ?config"},
 		{program: "nginx", proc: proc("/usr/sbin/nginx", "/usr/sbin/nginx", "-qc", "alt.conf"), want: "/usr/sbin/nginx -q -c alt.conf | /usr/share/nginx/alt.conf"},
 		{program: "nginx", proc: proc("/usr/sbin/nginx", "nginx", "-s", "reload"), want: "-"},
 		{program: "nginx", proc: proc("/usr/local/sbin/nginx-copy", "/usr/local/sbin/nginx-copy"), want: "/usr/local/sbin/nginx-copy | /etc/nginx/nginx.conf"},
