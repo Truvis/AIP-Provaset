@@ -1,6 +1,6 @@
 # Trying Provaset on your own Windows PC
 
-This page is for the owner of the project. It takes about 20 minutes (our estimate), costs nothing, and gives two small files. **Do it before you [rent a server](WINDOWS_RENTED.md).** It needs no account and no card, and the part of the script about programs has never run on a real Windows: a mistake in it shows here first.
+This page is for the owner of the project. It takes about 20 minutes (our estimate), costs nothing, and gives two small files. **Do it before you [rent a server](WINDOWS_RENTED.md).** It needs no account and no card, and mistakes in the script show here first: its first run on a Windows 11 found one.
 
 **Use only your own PC.** Not one of an employer, a customer or somebody else, and not one with a Windows for schools or for evaluation.
 

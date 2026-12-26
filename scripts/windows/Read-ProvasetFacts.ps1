@@ -17,11 +17,11 @@ Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
-# region PROVASET READER 1.2
+# region PROVASET READER 1.3
 # This part stands word for word in Read-ProvasetFacts.ps1 and in Record-Provaset.ps1.
 # It only reads. It holds the complete list of what is read: nothing else can be asked for.
 
-$PvsReaderVersion = '1.2'
+$PvsReaderVersion = '1.3'
 
 # Keys below HKEY_LOCAL_MACHINE. Never asked for: product keys, the registered owner, names of people.
 $PvsNt = 'SOFTWARE\Microsoft\Windows NT\CurrentVersion'
@@ -967,8 +967,10 @@ function Read-PvsVisualStudio {
         return New-PvsAnswer 'ok' @($versions | Where-Object { $_ -match $PvsProgramVersion } | Sort-Object -Unique)
     }
     catch {
-        if (Test-PvsNothingFound $_) { return New-PvsAnswer 'missing' }
-        return New-PvsFailure $_
+        # Without Visual Studio the place itself is not there: WBEM_E_INVALID_NAMESPACE, seen on a real Windows 11
+        $a = New-PvsFailure $_
+        if ($a.state -eq 'failed' -and ((Test-PvsNothingFound $_) -or $a['why'] -match '\.0x8004100e$')) { return New-PvsAnswer 'missing' }
+        return $a
     }
 }
 

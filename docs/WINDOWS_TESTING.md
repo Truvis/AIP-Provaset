@@ -245,7 +245,7 @@ One "bad" is enough: then a stolen key could do more than read, this way is give
 
 ## 8. W6: does it find the programs?
 
-**Why.** Provaset looks for about 70 programs that criminals often attack, for example 7-Zip, WinRAR and Office. It has never done that on a real Windows. Until this test has run, it never says that such a program is fine. About one hour, on the rented server or the virtual machine, **never on your own PC**. Do it after W5, and take a snapshot first.
+**Why.** Provaset looks for about 70 programs that criminals often attack, for example 7-Zip, WinRAR and Office. On a real Windows 11 the questions work, but nobody has compared the answers with the programs that are there. Until this test has run, it never says that such a program is fine. About one hour, on the rented server or the virtual machine, **never on your own PC**. Do it after W5, and take a snapshot first.
 
 1. **Install these free programs**, all with "Next", in the older version that the table names. Old versions are the point: Provaset has to say that they are old. Get them only from the page in the table.
 

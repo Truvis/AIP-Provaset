@@ -120,7 +120,7 @@ function Get-CimInstance {
     }
     elseif ($ClassName -eq 'MSFT_VSInstance' -and $Namespace -eq 'root/cimv2/vs') {
         if ("$Property" -ne 'Version') { throw "the script asks for $Property" }
-        if ($null -eq $Machine['visual_studio']) { $PSCmdlet.WriteError((New-CimError 'HRESULT 0x8004100e' 'ObjectNotFound')); return }
+        if ($null -eq $Machine['visual_studio']) { $PSCmdlet.WriteError((New-CimError 'HRESULT 0x8004100e' 'MetadataError')); return }
         foreach ($v in $Machine.visual_studio) { [pscustomobject]@{ Version = $v; InstallLocation = 'PVS-MARKER-7431' } }
     }
     else { throw "the script asks for $ClassName" }
