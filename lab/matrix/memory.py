@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from incus import PATIENCE
+from incus import MARK, PATIENCE
 from machines import NET, Maker, log
 from run import FIRST, KEEP_FREE, available_mb
 
@@ -28,10 +28,12 @@ def measure(maker: Maker, base: str, counts: list[int]) -> list[dict[str, Any]]:
                 break
             name = f"memory-{number + 1}"
             maker.incus.delete(name)
-            maker.incus.copy(f"{source}/ready", name, {"user.provaset-matrix": "memory"})
+            maker.incus.copy(f"{source}/ready", name, {MARK: "memory"})
             names.append(name)
             maker.incus.push(name, "/etc/lab-address", f"{NET}.{FIRST + number}\n")
             maker._start(name)
+            if len(names) == 1:
+                maker.sealed(name, f"{NET}.{FIRST}")
             if len(names) in counts:
                 time.sleep(20 * PATIENCE)  # what was only needed for the start goes away
                 now, group = _meminfo(), [maker.incus.memory(n) for n in names]

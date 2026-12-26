@@ -21,6 +21,7 @@ import fcntl
 import fnmatch
 import json
 import os
+import signal
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -32,7 +33,7 @@ import page
 import table
 from archive import PORT, Archive, ArchiveError
 from incus import Incus, IncusError
-from machines import REPO, Maker, NotReached, log
+from machines import REPO, Maker, NotReached, NotSealed, log
 from run import AROUND, KEEP_FREE, SCANNER, Run, available_mb, groups, scan_key
 
 WORK = Path(os.environ.get("PROVASET_MATRIX_DIR") or REPO / "lab/.out/matrix")
@@ -102,8 +103,18 @@ def _alone(work: Path) -> Iterator[None]:
 
 
 def _maker(args: argparse.Namespace, whole: table.Table, archive: Archive) -> Maker:
+    """Only for somebody who holds the port of the archive: that is what keeps two labs on one machine apart, also with two work directories."""
     key = scan_key(args.work)
-    return Maker(Incus(os.environ.get("PROVASET_MATRIX_INCUS", "incus")), archive, whole.data, " ".join(key.with_suffix(".pub").read_text(encoding="utf-8").split()[:2]))
+    maker = Maker(Incus(os.environ.get("PROVASET_MATRIX_INCUS", "incus")), archive, whole.data, " ".join(key.with_suffix(".pub").read_text(encoding="utf-8").split()[:2]))
+    maker.sweep()
+    return maker
+
+
+def _ended(*_: object) -> None:
+    """An ordinary "kill" and a closed terminal end the lab like Ctrl-C: it takes its containers away first. The next signal does not disturb that."""
+    for number in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        signal.signal(number, signal.SIG_IGN)
+    raise KeyboardInterrupt
 
 
 def _run(args: argparse.Namespace) -> int:
@@ -150,12 +161,14 @@ def _memory(args: argparse.Namespace) -> int:
 
 
 def _remove(args: argparse.Namespace) -> int:
-    incus = Incus(os.environ.get("PROVASET_MATRIX_INCUS", "incus"))
-    with _alone(args.work):
+    incus, whole = Incus(os.environ.get("PROVASET_MATRIX_INCUS", "incus")), _load()
+    with _alone(args.work), Archive(args.work / "archive", whole.data["hosts"], port=PORT):  # nobody else works with these containers
         for name in sorted(incus.names()):
             if args.systems or not name.startswith("base-"):
                 log(f"removing {name}")
                 incus.delete(name)
+        for base in whole.data["bases"]:  # one that was read in when somebody stopped the lab
+            incus.delete_image(f"base-{base.replace('.', '-')}-image")
     return 0
 
 
@@ -192,14 +205,19 @@ def main(argv: list[str] | None = None) -> int:
     mem.add_argument("--system", default="debian-12")
     add("remove", _remove, "take every container away").add_argument("--systems", action="store_true", help="also the systems that others are made from")
     args = parser.parse_args(argv)
+    before = {signal.SIGINT: signal.getsignal(signal.SIGINT), **{number: signal.signal(number, _ended) for number in (signal.SIGTERM, signal.SIGHUP)}}
     try:
         return int(args.func(args))
-    except (table.TableError, NotReached, IncusError, ArchiveError) as exc:
+    except (table.TableError, NotReached, NotSealed, IncusError, ArchiveError) as exc:
         print(f"STOPPED: {exc}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:
-        print("Interrupted. The same command goes on. \"remove\" takes the containers away.", file=sys.stderr)
+        with contextlib.suppress(OSError):
+            print("Interrupted. Its machines are gone. The same command goes on, and \"remove\" takes the rest away.", file=sys.stderr)
         return 2
+    finally:
+        for number, old in before.items():
+            signal.signal(number, old)
 
 
 if __name__ == "__main__":

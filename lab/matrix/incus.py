@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 PROJECT = "provaset-matrix"
+MARK = "user.provaset-matrix"
 PATIENCE = float(os.environ.get("PROVASET_MATRIX_PATIENCE", "1"))  # a slow machine needs longer times
 
 
@@ -46,10 +47,20 @@ class Incus:
 
     # ---- what is there -------------------------------------------------------
 
+    def _all(self) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = json.loads(self.run(*self._in("list"), "--format", "json").stdout)
+        return out
+
     def names(self) -> dict[str, str]:
         """Every container of the lab with its state in small letters."""
-        done = self.run(*self._in("list"), "--format", "json")
-        return {entry["name"]: entry["status"].lower() for entry in json.loads(done.stdout)}
+        return {entry["name"]: entry["status"].lower() for entry in self._all()}
+
+    def marks(self) -> dict[str, str]:
+        """What the lab has written on each container: base, build, machine, kept, memory, worker."""
+        return {entry["name"]: str((entry.get("config") or {}).get(MARK) or "") for entry in self._all()}
+
+    def mark(self, name: str, word: str) -> None:
+        self.run(*self._in("config", "set"), name, f"{MARK}={word}")
 
     def has_snapshot(self, name: str, snapshot: str) -> bool:
         if name not in self.names():

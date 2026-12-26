@@ -75,6 +75,7 @@ class Run:
         self.budget = budget if budget is not None else available_mb() - KEEP_FREE - jobs * SCANNER
         self.views = {name: VIEWS[name] for name in views or VIEWS}
         self.results: dict[str, Any] = {}
+        self.scans: set[subprocess.Popen[str]] = set()
 
     def go(self, machines: list[table.Machine]) -> dict[str, Any]:
         self.out.mkdir(parents=True, exist_ok=True)
@@ -118,16 +119,25 @@ class Run:
                     self._put(machine, {"state": "not reached", "why": str(exc)[:800]})
                     self.incus.delete(name_of(machine))
                     continue
+                if not ready:
+                    self.maker.sealed(name_of(machine), address)
                 log(f"  {machine.id}: ready after {time.monotonic() - started:.0f} s")
                 ready.append((machine, address, proof))
             with ThreadPoolExecutor(self.jobs) as pool:
-                for machine, entry in pool.map(lambda one: (one[0], self._answer(*one)), ready):
-                    self._put(machine, entry)
+                try:
+                    for machine, entry in pool.map(lambda one: (one[0], self._answer(*one)), ready):
+                        self._put(machine, entry)
+                except BaseException:
+                    pool.shutdown(wait=False, cancel_futures=True)  # who stops the lab waits for no scan
+                    for scan in list(self.scans):
+                        scan.kill()
+                    raise
         finally:
             for machine in group:
                 entry = self.results["machines"].get(machine.id) or {}
                 wrong = any(a["verdict"] == judge.DANGEROUS for view in (entry.get("views") or {}).values() for a in view.get("answers") or [])
                 if self.keep_wrong and wrong:
+                    self.incus.mark(name_of(machine), "kept")
                     self.incus.stop(name_of(machine))
                     log(f"  {machine.id} is kept, stopped, with the snapshot \"proven\"")
                 else:
@@ -169,14 +179,19 @@ class Run:
         argv = [str(self.scanner), "scan", "--target", target, "--ssh-key", str(self.key), "--known-hosts", str(known), "--content", str(self.content.directory), "--format", "json", "--output", str(path)]
         if not (self.content.directory / "index.json").is_file():
             argv.append("--allow-unsigned")
-        try:
-            done = subprocess.run(argv, capture_output=True, text=True, errors="replace", timeout=600 * PATIENCE, check=False)
-        except subprocess.TimeoutExpired:
-            return None, "the scan did not end"
+        with subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors="replace") as scan:
+            self.scans.add(scan)
+            try:
+                _, said = scan.communicate(timeout=600 * PATIENCE)
+            except subprocess.TimeoutExpired:
+                scan.kill()
+                return None, "the scan did not end"
+            finally:
+                self.scans.discard(scan)
         try:
             report: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            return None, f"no report, exit status {done.returncode}: {done.stderr.strip()[-300:]}"
+            return None, f"no report, exit status {scan.returncode}: {said.strip()[-300:]}"
         return report, None
 
     def _pulse(self, machine: table.Machine) -> str:

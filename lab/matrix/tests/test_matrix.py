@@ -19,9 +19,11 @@ import io
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import urllib.error
 from pathlib import Path
@@ -242,6 +244,7 @@ class TheArchive(unittest.TestCase):
         one, opener = self.make(status(503), OSError("cut off"), b"text")
         self.assertEqual(one.fetch("https://a.example/x").size, 4)
         self.assertEqual(len(opener.asked), 3)
+        self.assertEqual([p.name for p in self.directory.glob("*.part")], [])
         two, opener = self.make(status(404))
         with self.assertRaises(FileNotFoundError):
             two.fetch("https://a.example/y")
@@ -273,10 +276,12 @@ class TheArchive(unittest.TestCase):
             self.assertEqual(ask("CONNECT", "a.example:443")[0], 501)
 
 
+REAL_WAY_TO = machines.way_to
 OK_SYSTEM = [
     [r"dpkg-query.* openssh", "1:9.2p1-2+deb12u2\n", 0], [r"systemctl show", "ActiveState=active\nMainPID=7\nNRestarts=0\n", 0], [r"systemctl is-active", "active\n", 0],
     [r"cat /etc/ssh/ssh_host_\*_key\.pub", "ssh-ed25519 AAAAKEY root@x\n", 0], [r"sshd -T", "logingracetime\t120\n", 0, "default"], [r"sshd -T", "logingracetime\t0\n", 0, "off"],
     [r"sshd -t", "Bad configuration option: NoSuchWord", 255], [r"ssh -G", "verifyhostkeydns true\n", 0],
+    [r"/dev/tcp/10\.77\.1\.1/22", "port 22 status 124\nport 9 status 124\n", 0],
 ]
 
 
@@ -293,7 +298,8 @@ class ARun(unittest.TestCase):
                   "--off": {"CVE-2024-6387": "affected_not_exposed", "CVE-2025-26465": "affected_not_exposed"}, "--broken": {"CVE-2024-6387": "affected_exposure_unknown", "CVE-2025-26465": "affected_not_exposed"}})
         for patch in (mock.patch.dict(os.environ, {"FAKE_INCUS": str(self.state), "FAKE_ANSWERS": str(self.answers), "PROVASET_MATRIX_INCUS": str(HERE / "fake-incus")}),
                       mock.patch.object(machines.Maker, "_debootstrap", lambda _, __, where: self.empty(where)), mock.patch.object(machines.Maker, "_same_files", lambda *_: None),
-                      mock.patch.object(machines.time, "sleep"), mock.patch.object(main, "PORT", 0)):
+                      mock.patch.object(machines.time, "sleep"), mock.patch.object(main, "PORT", 0), mock.patch.object(machines, "way_to", lambda _: "10.77.1.1"),
+                      mock.patch.dict(os.environ, {"TMPDIR": str(self.tmp)}), mock.patch.object(tempfile, "tempdir", None)):
             patch.start()
             self.addCleanup(patch.stop)
 
@@ -486,6 +492,86 @@ class ARun(unittest.TestCase):
         self.assertEqual({e["state"] for e in results["machines"].values()}, {"not reached"})
         self.assertEqual(sum(w[0] == "copy" and w[4] == "build-openssh-d12-old" for w in self.incus()["log"]), 1)
         self.assertEqual(set(self.incus()["machines"]), {"base-debian-12"})
+
+    # ---- does anything get out, and what does a stop in the middle leave ------------
+
+    def scanned(self) -> int:
+        path = Path(f"{self.answers}.log")
+        return len(path.read_text().splitlines()) if path.is_file() else 0
+
+    def test_nothing_is_scanned_when_a_container_gets_an_answer_from_this_machine(self) -> None:
+        """ "systemctl restart nftables" on Ubuntu throws every table away, also the one of the lab."""
+        for said in ("port 22 status 1\nport 9 status 1\n", "port 22 status 0\nport 9 status 124\n", ""):
+            self.set_state([[r"/dev/tcp/10\.77\.1\.1/22", said, 0], *OK_SYSTEM])
+            code, text = self.lab("run", "--only", "openssh-d12-old", "--scanner", str(HERE / "fake-scanner"), "--memory", "500")
+            self.assertEqual((code, self.scanned()), (2, 0), text)
+            self.assertIn("firewall does not hold", text)
+            self.assertEqual({n for n, m in self.incus()["machines"].items() if m["status"] == "Running"}, set())
+
+    def test_no_scan_goes_to_a_network_that_is_not_the_one_of_the_lab(self) -> None:
+        """The addresses of the lab can be somebody else's when its bridge is gone: then they lead to the owner's network."""
+        with mock.patch.object(machines, "way_to", lambda _: "192.168.1.20"):
+            code, text = self.lab("run", "--only", "openssh-d12-old", "--scanner", str(HERE / "fake-scanner"), "--memory", "500")
+        self.assertEqual((code, self.scanned()), (2, 0), text)
+        self.assertIn("from 192.168.1.20", text)
+
+    def test_the_way_to_an_address_is_read(self) -> None:
+        self.assertEqual(REAL_WAY_TO("127.0.0.1"), "127.0.0.1")
+        self.assertNotEqual(REAL_WAY_TO("10.77.1.11"), "10.77.1.1", "this machine has no lab, and the test above would mean nothing")
+
+    def test_the_seal_is_tried_again_for_each_group(self) -> None:
+        self.go("--at-once", "2")
+        tried = [script for m in self.incus()["machines"].values() for script, _ in m.get("scripts", []) if "/dev/tcp/" in script]
+        self.assertEqual(tried, [], "its machines are gone")
+        starts = [w[-1] for w in self.incus()["log"] if w[0] == "start" and "--" in w[-1]]
+        self.assertEqual(len(starts), 4)
+        with mock.patch.object(machines.Maker, "sealed") as sealed:
+            self.go("--at-once", "2", "--out", str(self.tmp / "work/again"))
+        self.assertEqual(sealed.call_count, 2)
+
+    def test_what_a_killed_run_left_is_taken_away_first(self) -> None:
+        """After "kill -9" or a power cut nobody could clean up. Old machines would have the addresses of new ones."""
+        self.go("--keep-builds")
+        state = self.incus()
+        one = {"status": "Running", "config": {"user.provaset-matrix": "machine"}, "files": {}, "snapshots": {"proven": {}}, "devices": {}}
+        state["machines"] |= {"nginx-d12-old--on": one, "base-worker": one | {"config": {"user.provaset-matrix": "worker"}}, "redis-d12-old--off": one | {"config": {"user.provaset-matrix": "kept"}},
+                              "build-half": one | {"config": {"user.provaset-matrix": "build"}, "snapshots": {}, "devices": {"archive": {}}}, "bind-d12-old--off": one | {"status": "Stopped"}}
+        self.state.write_text(json.dumps(state))
+        half = self.tmp / "provaset-matrix-abc"
+        (half / "root/etc").mkdir(parents=True)
+        with mock.patch.object(machines, "as_root", lambda argv, **_: subprocess.run(argv, check=False)):
+            code, text, _ = self.go("--keep-builds")
+        self.assertEqual(code, 0, text)
+        left = {n: m["status"] for n, m in self.incus()["machines"].items()}
+        self.assertEqual(left, {"base-debian-12": "Stopped", "build-openssh-d12-old": "Stopped", "redis-d12-old--off": "Stopped", "bind-d12-old--off": "Stopped"})
+        self.assertFalse(half.exists())
+
+    def test_a_signal_ends_the_lab_and_its_machines(self) -> None:
+        """The terminal was closed, or somebody has typed "kill", while the first system was made, and while machines were scanned."""
+        for number, place in ((signal.SIGHUP, "_keep"), (signal.SIGTERM, "_pulse")):
+            self.set_state(OK_SYSTEM)
+
+            def hit(*_: object, number: int = number) -> None:
+                os.kill(os.getpid(), number)
+                time.sleep(0.2)
+
+            where = machines.Maker if place == "_keep" else run.Run
+            with mock.patch.object(where, place, hit):
+                code, text = self.lab("run", "--only", "openssh-d12-old", "--scanner", str(HERE / "fake-scanner"), "--memory", "500")
+            self.assertEqual(code, 2, text)
+            self.assertIn("Interrupted", text)
+            running = {n for n, m in self.incus()["machines"].items() if m["status"] == "Running" or "--" in n}
+            self.assertEqual(running, set(), place)
+            self.assertEqual(signal.getsignal(number), signal.SIG_DFL)
+
+    def test_two_labs_with_two_directories_do_not_take_machines_from_each_other(self) -> None:
+        self.go("--keep-builds")
+        with archive.Archive(self.tmp / "other", ["a.example"], port=0) as other, mock.patch.object(main, "PORT", other.port):
+            for words in (("run", "--only", "openssh-d12-old", "--scanner", str(HERE / "fake-scanner")), ("remove", "--systems")):
+                code, text = self.lab(*words)
+                self.assertEqual(code, 2)
+                self.assertIn("in use", text)
+        self.assertIn("base-debian-12", self.incus()["machines"])
 
     def test_two_runs_do_not_go_at_the_same_time(self) -> None:
         with main._alone(self.tmp / "work"):

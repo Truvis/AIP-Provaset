@@ -120,7 +120,8 @@ class Archive:
                 problem = str(exc)[:200]
             else:
                 part.replace(path)
-                note.write_text(json.dumps({"url": url, "sha256": digest.hexdigest(), "size": size, "changed": changed}) + "\n", encoding="utf-8")
+                part.write_text(json.dumps({"url": url, "sha256": digest.hexdigest(), "size": size, "changed": changed}) + "\n", encoding="utf-8")
+                part.replace(note)  # half a note would stop every later run
                 return
             finally:
                 part.unlink(missing_ok=True)

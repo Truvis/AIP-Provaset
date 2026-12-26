@@ -15,10 +15,12 @@ test command, the package database and systemd.
 
 from __future__ import annotations
 
+import contextlib
 import io
 import os
 import re
 import shlex
+import socket
 import subprocess
 import tarfile
 import tempfile
@@ -29,11 +31,13 @@ from typing import Any
 
 import table
 from archive import Archive, ArchiveError
-from incus import PATIENCE, Incus, IncusError
+from incus import MARK, PATIENCE, Incus, IncusError
 
 REPO = Path(__file__).resolve().parents[2]
 ACCOUNT = REPO / "scripts/prepare-target.sh"
 NET = "10.77.1"
+BRIDGE = "pvmx0"  # of setup-host.sh
+TEMPORARY = "provaset-matrix-"
 COMMON = {
     "debian": "systemd systemd-sysv dbus openssh-server iproute2 procps ca-certificates kmod",
     "redhat": "systemd dbus openssh-server openssh-clients iproute procps-ng passwd kmod tar",
@@ -68,8 +72,23 @@ class NotReached(Exception):
     """A machine is not in the state it should be in. Then nothing is judged."""
 
 
+class NotSealed(Exception):
+    """A container could reach something, or the lab machine would reach something else. Then nothing goes on."""
+
+
 def log(text: str) -> None:
-    print(f"[matrix {time.strftime('%H:%M:%S')}] {text}", flush=True)
+    with contextlib.suppress(OSError):  # the terminal can be gone, and what is left to do is to clean up
+        print(f"[matrix {time.strftime('%H:%M:%S')}] {text}", flush=True)
+
+
+def way_to(address: str) -> str:
+    """The address of our own from which this machine would reach another one. Nothing is sent: a datagram socket only asks the table of routes."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as asked:
+        try:
+            asked.connect((address, 9))
+        except OSError:
+            return "nowhere"
+        return str(asked.getsockname()[0])
 
 
 def as_root(argv: list[str], *, stdin: bytes | None = None, env: dict[str, str] | None = None, timeout: float = 1800) -> subprocess.CompletedProcess[bytes]:
@@ -95,13 +114,20 @@ class Maker:
         base = self.data["bases"][name]
         log(f"{base['title']}: making the system, once")
         self.incus.delete(own)
+        try:
+            return self._base(own, base)
+        except BaseException:  # also when somebody stops the lab: half a system would go on running, with the way to the archive open
+            self.incus.delete(own)
+            raise
+
+    def _base(self, own: str, base: dict[str, Any]) -> str:
         image = f"{own}-image"
         self.incus.delete_image(image)
-        with tempfile.TemporaryDirectory(prefix="provaset-matrix-") as tmp:
+        with tempfile.TemporaryDirectory(prefix=TEMPORARY) as tmp:
             root = getattr(self, f"_{base['make']['way']}")(base, Path(tmp))
             self.incus.import_image(_metadata(Path(tmp), base["title"]), root, image)
         bare = base["make"]["way"] == "rootfs"
-        self.incus.create(image, own, {"user.provaset-matrix": "base", "boot.autostart": "false", **({"raw.lxc": BARE} if bare else {})})
+        self.incus.create(image, own, {MARK: "base", "boot.autostart": "false", **({"raw.lxc": BARE} if bare else {})})
         self.incus.delete_image(image)
         if bare:  # it has no systemd yet, so the first start is without one
             self.incus.start(own)
@@ -159,7 +185,7 @@ rm -f /root/prepare-target.sh
         inside, worker = self.base(make["inside"]), "base-worker"
         key = self.archive.fetch(make["key_url"], make["key_sha256"])
         self.incus.delete(worker)
-        self.incus.copy(f"{inside}/ready", worker, {"user.provaset-matrix": "worker"})
+        self.incus.copy(f"{inside}/ready", worker, {MARK: "worker"})
         try:
             self._start(worker)
             self.incus.push_file(worker, key.path, make["key"])
@@ -214,6 +240,9 @@ tar --numeric-owner --exclude=./dev/* -C /build -cf /root/build.tar .
             self.failed[build.id] = f"{build.service['title']} {build.version} could not be installed: {exc}"
             self.incus.delete(f"build-{build.id.replace('.', '-')}")
             raise NotReached(self.failed[build.id]) from exc
+        except BaseException:  # stopped by somebody
+            self.incus.delete(f"build-{build.id.replace('.', '-')}")
+            raise
 
     def _build(self, build: table.Build) -> str:
         own = f"build-{build.id.replace('.', '-')}"
@@ -222,7 +251,7 @@ tar --numeric-owner --exclude=./dev/* -C /build -cf /root/build.tar .
         base = self.base(build.base_id)
         log(f"{build.id}: installing {build.service['title']} {build.version}")
         self.incus.delete(own)
-        self.incus.copy(f"{base}/ready", own, {"user.provaset-matrix": "build", **({"security.nesting": "true"} if build.service.get("nested") else {})})
+        self.incus.copy(f"{base}/ready", own, {MARK: "build", **({"security.nesting": "true"} if build.service.get("nested") else {})})
         self._start(own)
         self.archive.forget()
         more = " ".join(build.service.get("with") or [])
@@ -272,7 +301,7 @@ tar --numeric-owner --exclude=./dev/* -C /build -cf /root/build.tar .
         build, own, setting = machine.build, name_of(machine), machine.setting
         self.incus.delete(own)
         self.incus.copy(f"{self.build(build)}/installed", own, {
-            "user.provaset-matrix": "machine", **self.limits(machine.memory),
+            MARK: "machine", **self.limits(machine.memory),
             **({"security.nesting": "true"} if build.service.get("nested") else {})})
         self.incus.push(own, "/etc/lab-address", address + "\n")
         self._start(own)
@@ -349,6 +378,36 @@ tar --numeric-owner --exclude=./dev/* -C /build -cf /root/build.tar .
             matched = re.search(proof["has"], shown, re.MULTILINE) if proof.get("has") else None
             record("the program's own test", command, matched.group(0) if fine and matched else shown, fine)
         return out
+
+    # ---- nothing gets out ------------------------------------------------------
+
+    def sweep(self) -> None:
+        """What a run left behind that was ended in the middle: containers that go on running, and half a system on the disk.
+
+        Without it an old machine would still have the address of a new one. A machine that was kept for a person stays, stopped."""
+        states, marks = self.incus.names(), self.incus.marks()
+        for name in sorted(n for n, state in states.items() if state != "stopped"):
+            if marks[name] == "kept":
+                log(f"{name} was kept and runs. It is stopped, because its address is needed")
+                self.incus.stop(name)
+            else:
+                log(f"{name} is left from a run that was ended. It is removed")
+                self.incus.delete(name)
+        for left in Path(tempfile.gettempdir()).glob(f"{TEMPORARY}*"):
+            if left.is_dir() and not left.is_symlink():
+                as_root(["rm", "-rf", "--one-file-system", str(left)])
+
+    def sealed(self, own: str, address: str) -> None:
+        """Tries from inside, as an attacker would, with a route that nobody gave it. Asked for each group, because rules of a
+        firewall can go away while the lab runs: "systemctl restart nftables" on Ubuntu throws all of them away."""
+        own_side = way_to(address)
+        if own_side != f"{NET}.1":
+            raise NotSealed(f"this machine would reach {address} from {own_side} and not from {NET}.1, the bridge of the lab. A scan would go to a machine of another network. Is the bridge {BRIDGE} there? setup-host.sh makes it")
+        # The firewall throws away what comes, so there is no answer at all. A refusal is an answer, and then the rules are gone.
+        script = "\n".join([f"ip route add default via {NET}.1", *(f"timeout 3 bash -c 'exec 3<>/dev/tcp/{NET}.1/{port}' 2>/dev/null; echo port {port} status $?" for port in (22, 9)), "ip route del default", ""])
+        said = dict(re.findall(r"^port (\d+) status (\d+)$", self.incus.shell(own, script).stdout, re.MULTILINE))
+        if said != {"22": "124", "9": "124"}:
+            raise NotSealed(f"a container got an answer from this machine ({said or 'the test did not run'}), so its firewall does not hold. Nothing was scanned. Next: sudo systemctl restart provaset-matrix-firewall.service, and the same command again")
 
     # ---- helpers ---------------------------------------------------------------
 

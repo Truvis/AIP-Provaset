@@ -31,6 +31,7 @@ WITH_VALUE = {
     "file push": {"--mode", "--uid", "--gid", "--project"},
     "file pull": {"--project"},
     "config unset": {"--project"},
+    "config set": {"--project"},
     "config device add": {"--project"},
     "config device remove": {"--project"},
 }
@@ -81,7 +82,7 @@ def main() -> None:
 
     out, code = "", 0
     if command == "list":
-        out = json.dumps([{"name": n, "status": m["status"]} for n, m in machines.items()])
+        out = json.dumps([{"name": n, "status": m["status"], "config": m["config"]} for n, m in machines.items()])
     elif command == "query":
         found = re.fullmatch(r"/1\.0/instances/([^/]+)/(snapshots|state)\?project=provaset-matrix", plain[0]) or fail("unknown path")
         one = machine(found.group(1))
@@ -126,6 +127,9 @@ def main() -> None:
     elif command == "file pull":
         name, _, path = plain[0].partition("/")
         Path(plain[1]).write_text(machine(name)["files"].get("/" + path, ""))
+    elif command == "config set":
+        key, _, value = plain[1].partition("=")
+        machine(plain[0])["config"][key] = value
     elif command == "config unset":
         machine(plain[0])["config"].pop(plain[1], None)
     elif command == "config device add":
