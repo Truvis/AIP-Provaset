@@ -210,3 +210,14 @@ flaws:
     page: https://www.cve.org/CVERecord?id=CVE-2026-111357
     words: "Ivanti Connect Secure 22.8R2.4 mishandles the manner in which the dsinvoked broker trusts DSCache configuration data. The record names this one version and no repaired one"
     read_on: 2026-12-26
+
+  # --- ESXi. The record has the names of the patches. Their builds are those of the list of releases that all rows
+  # about ESXi use (source virten in sources/register.yaml): 15160138, 15177306 and 15169789, all of 2019-12-05.
+  - system: esxi
+    cve: CVE-2019-5544
+    feed: cve-record
+    affected: [["6.0.0-00000", "6.0.0-15169789"], ["6.5.0-00000", "6.5.0-15177306"], ["6.7.0-00000", "6.7.0-15160138"]]
+    good: [["6.0.0-15169789", ""], ["6.5.0-15177306", ""], ["6.7.0-15160138", ""]]
+    page: https://www.cve.org/CVERecord?id=CVE-2019-5544
+    words: "ESXi 6.7 prior to patch release ESXi670-201912001, ESXi 6.5 prior to patch release ESXi650-201912001, ESXi 6.0 prior to patch release ESXi600-201912001"
+    read_on: 2026-12-26
