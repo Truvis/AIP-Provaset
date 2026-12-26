@@ -75,8 +75,8 @@ def unknown(directory: Path, asked: list[tuple[str | None, str]], get: Any) -> l
     out = []
     for program, setting in asked:
         bare = names.bare(names.setting(setting) or setting)
-        if program not in _file()["names_all"] or not re.fullmatch(r"[A-Za-z0-9_. :-]{1,80}", bare):
-            continue
+        if program not in _file()["names_all"] or not re.fullmatch(r"[A-Za-z0-9_. -]{1,80}", bare):
+            continue  # fruit:metadata belongs to a module of Samba with a manual of its own
         key = f"{program} {bare}"
         if key not in known:
             known[key] = {"manual": None, "named": None}

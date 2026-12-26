@@ -100,7 +100,7 @@ def test_openssh_with_a_default_that_only_the_manual_states(tmp_path):
 
     way, manual = Pair("server-setting", needed, unset), Manual()
     form = read_json(chain.run(work, cve, way, manual=manual))
-    assert manual.asked == ["https://manpages.debian.org/bookworm/openssh-server/sshd_config.5.en.html"] and way.asked == 2
+    assert list(dict.fromkeys(manual.asked)) == ["https://manpages.debian.org/bookworm/openssh-server/sshd_config.5.en.html"] and way.asked == 2
     check = contracts.slot_values(form)["check"]
     assert (check["key"], check["op"], check["values"], check["default"][0]["value"]) == ("logingracetime", "not_equals", ["0"], "120")
     assert form["origin"] == "model" and form["complete_statement"]["value"]

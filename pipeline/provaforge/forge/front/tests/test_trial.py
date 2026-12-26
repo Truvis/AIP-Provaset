@@ -3,7 +3,7 @@
 import pytest
 
 from provaforge.forge import contracts
-from provaforge.forge.front import compare, fill, names, pages
+from provaforge.forge.front import chain, compare, fill, manuals, names, pages
 
 from .material import NOW, both, claim, page, reading
 
@@ -181,3 +181,67 @@ def test_a_setting_that_a_share_can_have():
     section = slots(form)["section"]
     assert section["first"]["key"] == "*/vfs objects" and [c["key"] for c in section["with"]] == ["*/fruit:metadata", "*/fruit:resource"] and section["all"] is False
     assert not form["complete_statement"]["value"]
+
+
+# --- the manual: a setting that somebody invented, and a condition that is told in words
+
+
+class Web:
+    """Pages of a manual by their address. Everything else is not there."""
+
+    def __init__(self, pages_):
+        self.pages, self.asked = pages_, []
+
+    def get(self, url, *, max_bytes, purpose):
+        from provaforge.fetch import FetchError, FetchResult
+
+        self.asked.append(url)
+        if url not in self.pages:
+            raise FetchError("status", "not there", status=404)
+        body = self.pages[url].encode()
+        return FetchResult(url=url, final_url=url, status=200, content_type="text/plain", body=body, fetched_at=NOW, sha256="a" * 64)
+
+
+SMB_CONF = "https://manpages.debian.org/bookworm/samba-common-bin/smb.conf.5.en.html"
+
+
+def test_a_setting_that_the_manual_does_not_know(tmp_path):
+    """The invented setting of the trial: both readers and the third one took it from the page, and nothing noticed."""
+    web = Web({SMB_CONF: "nt pipe support (G)\nBoolean parameter controlling whether smbd will allow clients to connect to pipes. Default: nt pipe support = yes"})
+    asked = [("smbd", "global/nt pipe support"), ("smbd", "global/restrict module path"), ("tomcat", "readonly"), ("smbd", "fruit:metadata")]
+    assert manuals.unknown(tmp_path, asked, web) == [{"setting": "global/restrict module path", "manual": SMB_CONF}]
+    assert manuals.unknown(tmp_path, asked, Web({})) == [{"setting": "global/restrict module path", "manual": SMB_CONF}] and len(web.asked) == 2  # kept, and asked once each
+    assert manuals.unknown(tmp_path / "other", asked, Web({})) == []  # a manual that does not answer accuses nobody
+    text = "Samba is open only when restrict module path is no. By default restrict module path is no. Samba is not vulnerable with restrict module path = yes."
+    said = [claim("precondition", "Samba is open only when restrict module path is no.", setting="restrict module path", test="is_off", program="smbd", completeness="complete"),
+            claim("default", "By default restrict module path is no.", setting="restrict module path", values=["no"], program="smbd")]
+    given = [page("https://example.org/a", text.replace("open", "vulnerable"))]
+    said[0]["quote"] = said[0]["quote"].replace("open", "vulnerable")
+    claims = compare.settle(compare.compare(CVE, given, both(CVE, given, reading(*said), reading(*said)), made_at=NOW), given, [])
+    assert fill.fill(claims, [row(package="samba")], made_at=NOW)["complete_statement"]["value"]
+    form = fill.fill(claims | {"unknown_settings": [{"setting": "restrict module path", "manual": SMB_CONF}]}, [row(package="samba")], made_at=NOW)
+    assert not form["complete_statement"]["value"] and any("may be invented" in line for line in form["needs_person"])
+
+
+def test_the_page_of_a_module_for_a_directive_that_no_page_names(tmp_path):
+    """nginx CVE-2026-27654: "uses DAV module MOVE or COPY methods". The directive dav_methods stood on no page."""
+    address = "https://nginx.org/en/docs/http/ngx_http_dav_module.html"
+    web = Web({address: "Module ngx_http_dav_module\nSyntax: dav_methods off | method ...;\nDefault: dav_methods off;"})
+    said = claim("precondition", "uses DAV module MOVE or COPY methods", program="nginx", module="ngx_http_dav_module", test="contains", values=["MOVE", "COPY"])
+    given = [page("https://example.org/a", "nginx is open when it uses DAV module MOVE or COPY methods.")]
+    claims = compare.compare(CVE, given, both(CVE, given, reading(said, shape="related-directives"), reading(said, shape="related-directives")), made_at=NOW)
+    assert chain._without_name(claims) == ("nginx", "ngx_http_dav_module")
+    assert manuals.of_module(tmp_path, "nginx", "ngx_http_dav_module", web) and "dav_methods" in manuals.load(tmp_path)[0]["text"] and manuals.tried(tmp_path, "ngx_http_dav_module")
+    assert not manuals.of_module(tmp_path / "b", "nginx", "ngx_http_other_module", web)
+
+
+@pytest.mark.parametrize("said,shape,order", [
+    ({"program": "tomcat", "setting": "readonly", "test": "is_off"}, "file-setting", "wo-tomcat-instances"),
+    ({"program": "dockerd", "setting": "authorization-plugins", "test": "is_set"}, "custom", "wo-dockerd-instances"),
+    ({"program": "exim", "setting": "auth_advertise_hosts", "test": "is_set"}, "package-only", "wo-exim-config"),
+])
+def test_what_the_scanner_cannot_read_becomes_a_work_order(said, shape, order):
+    """Cause 16: the list of what the scanner lacks stayed empty."""
+    text = f"It is open with {said['setting']} there."
+    _, form, _ = run(text, reading(claim("precondition", text, **said), shape=shape))
+    assert form["shape"]["id"] == "package-only" and [o["work_order"] for o in form["open"]] == [order]
