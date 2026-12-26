@@ -10,7 +10,7 @@ One block of text, pasted into the shell of your Proxmox web page, builds three 
 | `provaset-old-debian` | Debian 12 from February 2024, with known flaws, and it stays like that | 1 core, 768 MB, 10 GB | Only the lab, 10.77.0.11 |
 | `provaset-rocky` | Rocky Linux 9 | 1 core, 1.5 GB, 15 GB | Only the lab, 10.77.0.12 |
 
-The disks are thin: together they take about 5 GB at first, and more only when they fill up. The two targets may give memory back to the server when it is short of it.
+The disks are thin: together they take about 5 GB at first, and more only when they fill up. Each machine gives a part of its memory back when the server is short of it.
 
 ## Why this is safe for the server and your network
 
@@ -101,7 +101,8 @@ Send back the last two lines. `sudo` without a password means that the key can d
 Nobody who worked on this has a Proxmox server. This was tried in December 2026:
 
 - `scripts/tests/test_proxmox.py` runs the scripts against stand-ins that refuse every option and value that the manual pages of Proxmox VE 8.3 do not allow. It covers the refusals, a stop in the middle, and the removal.
-- The same scripts with the real programs of Proxmox VE 8.3.4 in a container, with the real three systems: bridge, disks, first settings, first start, snapshots, the way on after a stop, and the removal. The processors were emulated, because the container has none for virtual machines.
+- The same scripts with the real programs of Proxmox VE 8.3.4 in a container, with the real three systems: the bridge, the disks, the first settings, the first start of each machine, the snapshots, the way on after a stop, and the removal. The processors were emulated, because the container has none for virtual machines. Afterwards the disks of both targets were read: one account, one key, no password, and the old Debian still has its old SSH server and no updates by itself.
+- `lab-internet` with three separate networks: closed, open for the internet only, closed again.
 - The paste, into the bash of Debian 12, in both ways in which a terminal can paste.
 
-Not tried: a server with real processors for virtual machines, LVM-thin and ZFS storage, VLANs, a cluster, Proxmox VE 9, and the paste in the web page itself.
+Not tried: a server with real processors for virtual machines, the last step with all three machines running (only with stand-ins), LVM-thin and ZFS storage, VLANs, a cluster, Proxmox VE 9, and the paste in the web page itself.
