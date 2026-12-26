@@ -190,4 +190,6 @@ Base images are pulled by the daemon and not by the build, so the daemon needs t
 
 `console_e2e/` runs the web console from the outside against two of these machines: `make console-e2e`. [Its README](console_e2e/README.md) lists what each step proves.
 
+`console_browser/` works with the real image, real machines and real version data in Chromium, the way a person does: `make console-browser`. [Its README](console_browser/README.md) has the steps.
+
 `console_kit/` runs the scripts that install, start, back up, restore and update the console on a fresh Ubuntu 24.04 and a fresh Debian 12, each a container with systemd and Docker Engine inside: `make console-kit`. It builds the images from the checkout, as `scripts/install.sh` does for a person. `lab/console_kit/run.sh --help` has the options.

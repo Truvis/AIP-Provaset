@@ -574,6 +574,9 @@ func (b *builder) versionTail() string {
 	}
 	var why []string
 	if m.NoVersionData > 0 {
+		if m.VersionGaps == 1 {
+			return strings.TrimSpace("There is no version data for the system of 1 checked machine. Flaws can be missing there. " + restart)
+		}
 		why = append(why, "for "+num(m.NoVersionData)+" there is none")
 	}
 	if m.Unsupported > 0 {
@@ -615,7 +618,7 @@ func (b *builder) executiveAnswer() []Block {
 	}
 	version := ""
 	if f.ByVersion > 0 {
-		version = count(f.ByVersion, "finding") + " more " + is(f.ByVersion, "is", "are") + " exposed by version alone: no setting was looked at."
+		version = num(f.ByVersion) + " more " + is(f.ByVersion, "finding is", "findings are") + " exposed by version alone: no setting was looked at."
 	}
 	filter := ""
 	if b.filtered() {

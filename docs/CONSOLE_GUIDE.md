@@ -55,7 +55,7 @@ After a restart of the machine the console starts by itself. `scripts/stop-conso
 
 ## 2. The first sign-in
 
-The first page asks for the setup token. Type it and choose a user name, the name that reports show, and a password of at least 12 characters. You are now the first administrator. The token has no use any more.
+The first page asks for the setup token. Type it and choose a user name and a password of at least 12 characters. You are now the first administrator. Reports call you "Administrator" until you change that under **Settings, Users**, your name, **Name in reports**. The token has no use any more.
 
 When you closed the terminal too early, `scripts/start-console.sh` shows the token again, as long as there is no user.
 
@@ -67,9 +67,9 @@ To require codes from everybody who may change something, set `require_totp: tru
 
 ## 4. The first machine
 
-**Settings, SSH keys, Make a key.** One key for all machines is enough to begin with. The console keeps the private half encrypted and never shows it.
+One SSH key for all machines is enough to begin with. The console makes it with the first machine, keeps the private half encrypted and never shows it. Later ones are made under **Settings, SSH keys**.
 
-**Machines, Add.** Five steps, and you can stop after each one. The machine waits in the list.
+**Machines, Add a machine.** Five steps, and you can stop after each one. The machine waits in the list.
 
 1. The address of the machine and a name.
 2. The key.
@@ -106,7 +106,7 @@ scripts/get-version-data.sh
 
 ## 6. Many machines at once
 
-**Machines, Import a list** takes a CSV file with the columns `name,address,port,user,credential,tags,owner`. Only `address` is needed. You see every line and its problems before anything is stored. The host keys then wait under **Access, Host keys**. Paste what your machines print, and the console finds the pairs.
+**Machines, Import a list** takes a CSV file with the columns `name,address,port,user,credential,tags,owner`. Only `address` is needed. You see every line and its problems before anything is stored. Every machine needs the account and the key, too: **Settings, SSH keys**, your key, **Show the commands that put it on a machine**. They are the same for all machines. The host keys then wait under **Access, Host keys**. Paste what your machines print, and the console finds the pairs.
 
 **Discovery** searches a network for machines. It is off until you name the networks: `scripts/start-console.sh --find-in "192.168.1.0/24"`.
 
@@ -129,7 +129,7 @@ Give machines **tags**, for example `web` or `berlin`. Schedules and reports use
 scripts/start-console.sh --mail-networks "192.168.1.25"
 ```
 
-Then **Settings, Notifications, Add a mail server** (or a webhook), choose what it is told, and press **Send a test message**.
+Then **Settings, Notifications, Add a mail server** (or a webhook), choose what it is told, and press **Send a test message**. The certificate of the server has to come from a public authority. One of your own company is refused, and there is no setting for it yet.
 
 ## 8. Users and roles
 

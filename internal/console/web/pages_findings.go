@@ -148,8 +148,8 @@ func columnsOf(group string, panel bool) (names, low []string) {
 		return []string{"verdict", "priority", "fixed", "owner", "due"}, nil
 	case group == byNothing:
 		return []string{"machine", "verdict", "priority", "exploited", "owner", "due"}, []string{"owner"}
-	case group == byUpdate:
-		return []string{"machine", "verdict", "priority", "fixed", "owner", "due"}, []string{"owner"}
+	case group == byUpdate: // the head of the group has the version
+		return []string{"machine", "verdict", "priority", "owner", "due"}, []string{"owner"}
 	}
 	return []string{"verdict", "priority", "installed", "fixed", "owner", "due"}, []string{"installed"}
 }
@@ -567,7 +567,23 @@ func (v *findingView) groups(ctx context.Context, page core.Page) (out []finding
 		if err != nil {
 			return nil, "", err
 		}
+		// What stands under an exception is in the list and does not count as
+		// exposed, here as everywhere.
+		excepted, only := map[string]core.FixGroup{}, f
+		if only.States = slices.DeleteFunc(slices.Clone(f.States), func(s core.FindingState) bool { return s != core.FindingAccepted && s != core.FindingFalseAlarm }); len(only.States) > 0 && len(list.Items) > 0 {
+			under, err := everything(ctx, func(ctx context.Context, page core.Page) (core.List[core.FixGroup], error) {
+				return findings.Fixes(ctx, p, only, page)
+			}, core.MaxSelection)
+			if err != nil {
+				return nil, "", err
+			}
+			for _, g := range under {
+				excepted[g.Key] = g
+			}
+		}
 		for _, g := range list.Items {
+			under := excepted[g.Key]
+			g.Exposed, g.ByVersion = g.Exposed-under.Exposed, g.ByVersion-under.ByVersion
 			x := findingGroup{ID: "f-" + g.Key, Key: "fix:" + g.Key, Fix: &g, System: core.FixSystem(g.Fix), KEV: g.KEV, N: g.Findings, Machines: g.Machines, Href: "/fixes/" + g.Key, MoreHref: "/fixes/" + g.Key}
 			if g.Exposed > 0 {
 				x.Parts = append(x.Parts, part{g.Exposed, "exposed", true})
@@ -575,8 +591,11 @@ func (v *findingView) groups(ctx context.Context, page core.Page) (out []finding
 			if g.ByVersion > 0 {
 				x.Parts = append(x.Parts, part{g.ByVersion, "by version", false})
 			}
-			if n := g.Findings - g.Exposed - g.ByVersion; n > 0 {
+			if n := g.Findings - g.Exposed - g.ByVersion - under.Findings; n > 0 {
 				x.Parts = append(x.Parts, part{n, "other", false})
+			}
+			if under.Findings > 0 {
+				x.Parts = append(x.Parts, part{under.Findings, "under an exception", false})
 			}
 			out = append(out, x)
 		}

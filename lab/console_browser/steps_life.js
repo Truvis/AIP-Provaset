@@ -112,10 +112,10 @@ const steps = {
     await admin.press("Trust the new key");
     await password(admin, state);
     await admin.view("host-key-started-new");
-    await admin.go(`/findings/${state.longFinding}`);
+    await admin.go("/findings/closed?why=machine_removed");
     text = await admin.text();
-    ok(/machine removed|Machine removed/.test(text) && !/fixed version is installed/.test(text), "the finding of the old machine ended, and not as fixed", text.slice(0, 700));
-    await admin.view("finding-machine-replaced");
+    ok(new RegExp(`${LONG}\\s+${CVE} and \\d+ more\\s+The machine was taken off the list`).test(text), "the findings of the old machine ended, and not as fixed", text.slice(-700));
+    await admin.view("closed-machine-replaced");
     await admin.go(`/machines?q=${LONG}`);
     ok(await admin.tab.locator("tbody a.main").count() === 1, "one machine has the name now", await admin.tab.locator("tbody a.main").count());
     state.long = last(await admin.tab.locator("tbody a.main").first().getAttribute("href"));
@@ -127,7 +127,7 @@ const steps = {
 
 /* A page that asks for the password once more goes on after it. */
 async function password(p, state) {
-  if (!await p.tab.locator("main input[type=password]").count() || !/password/i.test(await p.text("main h1, main .lede"))) return false;
+  if (!p.tab.url().endsWith("/reauth") && !(p.answer.status() === 403 && await p.tab.locator("main input[type=password]").count())) return false;
   await p.view("password-again");
   await p.tab.locator("main input[type=password]").first().fill(state.passwords[p.name]);
   await p.click("main .btn-main");

@@ -266,13 +266,16 @@ networks:
   }
 }
 
+/* What Chromium says when it drops a request, because another container has
+   changed the network of this machine. */
+const DROPPED = /ERR_NETWORK_CHANGED|ERR_ABORTED|ERR_NETWORK_IO|interrupted by another navigation/;
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 async function until(what, seconds, test) {
   for (const end = Date.now() + seconds * 1000; ;) {
-    if (await test()) return;
+    if (await Promise.resolve(test()).catch((e) => { if (!DROPPED.test(e.message)) throw e; })) return;
     if (Date.now() > end) throw new Error(`waited ${seconds} s in vain for ${what}`);
     await sleep(500);
   }
 }
 
-module.exports = { Lab, ROOT, NAME, NET, MAIL, CHAT, MAIL_PORT, HOOK_PORT, docker, run, must, sleep, until, crypto, http };
+module.exports = { Lab, ROOT, NAME, NET, MAIL, CHAT, MAIL_PORT, HOOK_PORT, docker, run, must, sleep, until, DROPPED, crypto, http };

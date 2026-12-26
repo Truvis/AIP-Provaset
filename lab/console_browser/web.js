@@ -3,8 +3,15 @@
 "use strict";
 const crypto = require("crypto"), fs = require("fs"), path = require("path");
 const { inPage } = require("../console_ui/checks.js");
+const { DROPPED, sleep } = require("./lab.js");
 
 const SIZES = { wide: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } };
+
+/* The pictures that --shots keeps, in the order of the work. Every other one
+   stays in views/ of the lab. */
+const PICTURES = ["one-time-code", "add-a-machine-commands", "host-key-compared", "access-check", "scan-running", "overview", "finding-exposed", "fix", "finding-resolved", "findings", "findings-panel", "fixes",
+  "machines", "finding-machine-off", "access-machine-off", "host-key-changed", "import-preview", "host-keys-compared", "scan-result", "search-cve", "report-form", "report-html", "overview-dark", "phone-overview"];
+const kept = (dir, name) => path.join(dir, `${String(PICTURES.indexOf(name) + 1).padStart(2, "0")}-${name}.png`);
 
 /* What a page must never have, beside the rules of lab/console_ui/checks.js:
    a place where a value is missing, and words that come from an empty value. */
@@ -41,7 +48,7 @@ class Web {
 
   /* A person. The session lives in a file, so that the next run goes on with it. */
   async person(name, options = {}) {
-    if (this.people[name] && !options.fresh) return this.people[name];
+    if (this.people[name] && !options.aside) return this.people[name];
     const file = this.lab.file("sessions", name + ".json");
     const context = await this.browser.newContext({
       viewport: SIZES[options.size || "wide"], deviceScaleFactor: 2, locale: "en-GB", timezoneId: "Europe/Berlin", acceptDownloads: true,
@@ -77,14 +84,22 @@ class Person {
   /* Opens an address, or clicks what leads to one, and looks at the page. */
   async go(to, options) {
     for (let i = 0; ; i++) { // Chromium drops a request when a container changes the network
-      try { this.answer = await this.tab.goto(this.base + to, { waitUntil: "load" }); break; } catch (e) { if (i === 3 || !/ERR_NETWORK|ERR_ABORTED|interrupted/.test(e.message)) throw e; }
+      try { this.answer = await this.tab.goto(this.base + to, { waitUntil: "load" }); break; } catch (e) { if (i === 8 || !DROPPED.test(e.message)) throw e; await sleep(400); }
     }
     return this.look(options);
   }
   async click(selector, options) {
     const what = this.tab.locator(selector).locator("visible=true").first();
-    const [answer] = await Promise.all([this.tab.waitForNavigation({ waitUntil: "load" }), what.click()]);
-    this.answer = answer;
+    await what.waitFor();
+    try {
+      [this.answer] = await Promise.all([this.tab.waitForNavigation({ waitUntil: "load" }), what.click()]);
+    } catch (e) {
+      // Another container has changed the network of this machine, and Chromium
+      // dropped the request. A person would press "Reload".
+      if (!DROPPED.test(e.message)) throw e;
+      await sleep(400);
+      this.answer = await this.tab.reload({ waitUntil: "load" });
+    }
     return this.look(options);
   }
   press(text, options) { return this.click(`main button:has-text("${text}"), main input[type=submit][value="${text}"]`, options); }
@@ -109,9 +124,10 @@ class Person {
   /* A picture to keep, with two pixels for one. */
   async shot(name, options = {}) {
     await this.view(name);
-    if (!this.web.lab.options.shots) return;
-    fs.mkdirSync(this.web.lab.options.shots, { recursive: true });
-    await this.tab.screenshot({ path: path.join(this.web.lab.options.shots, name + ".png"), fullPage: !!options.full, scale: "device" });
+    const dir = this.web.lab.options.shots;
+    if (!dir || !PICTURES.includes(name)) return;
+    fs.mkdirSync(dir, { recursive: true });
+    await this.tab.screenshot({ path: kept(dir, name), fullPage: !!options.full, scale: "device" });
   }
 
   /* The text of a block with a Copy button, by way of the clipboard. */
@@ -124,6 +140,17 @@ class Person {
     const to = this.web.lab.file("downloads", file.suggestedFilename());
     await file.saveAs(to);
     return to;
+  }
+  /* A file behind a link, by way of the page, so that the browser checks the
+     certificate and sends the session. */
+  async file(href) {
+    const r = await this.tab.evaluate(async (at) => {
+      const res = await fetch(at, { credentials: "same-origin" }), bytes = new Uint8Array(await res.arrayBuffer());
+      let text = "";
+      for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768));
+      return { status: res.status, name: /filename="?([^";]+)/.exec(res.headers.get("content-disposition") || "")?.[1], data: btoa(text) };
+    }, href);
+    return { ...r, data: Buffer.from(r.data, "base64") };
   }
   close() { return this.context.close(); }
 }
@@ -147,4 +174,4 @@ function totp(uri, at = Date.now()) {
   return String((h.readUInt32BE(o) & 0x7fffffff) % 10 ** Number(q.get("digits") || 6)).padStart(Number(q.get("digits") || 6), "0");
 }
 
-module.exports = { Web, SIZES, readCode, totp };
+module.exports = { Web, SIZES, readCode, totp, kept };

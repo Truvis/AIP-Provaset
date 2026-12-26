@@ -189,7 +189,7 @@ func TestEveryRoute(t *testing.T) {
 	if s := c.want("/api/v1/scans/" + scanID); text(s, "state") != "completed" || at(s, "opened") != float64(all) || at(s, "scope.tags.0") != "web" {
 		t.Errorf("the scan: %v", s)
 	}
-	c.page("/scans/"+scanID, "Completed, all 3 machines were checked", fmt.Sprint(all, " are new"), "Read in part")
+	c.page("/scans/"+scanID, "Completed, all 3 machines were checked", fmt.Sprint(all, " findings are new."), "Read in part")
 	c.page("/scans?state=completed", "Tag web", fmt.Sprintf("3 of 3 %d 0", all))
 	c.want("/api/v1/scans/" + scanID + "/targets?state=completed")
 	c.want("/api/v1/scans/" + scanID + "/changes?kind=opened")
@@ -345,7 +345,7 @@ func TestEveryRoute(t *testing.T) {
 
 	// Machines, one and many.
 	c.page("/machines?tag=web&sort=last_scan", "3 machines 3 checked today")
-	c.page("/machines", "5 machines 3 checked today", "Login failed Never", "Host key waits Never")
+	c.page("/machines", "5 machines 3 checked today", "Login failed Never", "No connection Never")
 	debian := "/machines/" + mounts["debian12"]
 	c.page(debian+"/scans", "Last 2 scans", "CVE-2024-6387 is closed and 1 more")
 	edit := c.page(debian + "/edit")
