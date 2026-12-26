@@ -421,6 +421,28 @@ class ARun(unittest.TestCase):
                 one.run(*words)
 
 
+class WhatNeedsAMachine(unittest.TestCase):
+    def setUp(self) -> None:
+        self.data = table.yaml.safe_load((table.HERE / "machines.yaml").read_text(encoding="utf-8"))
+        known = table.yaml.safe_load((table.RECIPES.parents[1] / "known_flaws.yaml").read_text(encoding="utf-8"))["flaws"]
+        self.known = {f["cve"]: f for f in known}
+
+    def test_no_kernel_flaw_is_forgotten(self) -> None:
+        here = {cve for subject in self.data["subjects"].values() for cve in subject["flaws"]}
+        self.assertLessEqual({cve for cve, f in self.known.items() if f["shape"] == "kernel-module" or f.get("wanted") in ("kernel-module", "kernel-setting")}, here)
+        self.assertEqual(here - set(self.known), set(), "each of them is a flaw of our set")
+        in_containers = {cve for m in table.load().machines for cve in m.truths}
+        self.assertEqual(set(self.data["subjects"]["another-kernel"]["flaws"]) & in_containers, set())
+
+    def test_every_subject_has_a_machine_and_every_flaw_a_kernel(self) -> None:
+        self.assertEqual({s for m in self.data["machines"] for s in m["subjects"]}, set(self.data["subjects"]))
+        on_a_kernel = {cve for m in self.data["machines"] for k in m["kernels"] for cve in k.get("affected", [])}
+        self.assertEqual(set(self.data["subjects"]["another-kernel"]["flaws"]) - on_a_kernel, {"CVE-2019-11477", "CVE-2023-0386"}, "the notes say why")
+        for machine in self.data["machines"]:
+            for kernel in machine["kernels"]:
+                self.assertFalse(set(kernel.get("affected", [])) & set(kernel.get("repaired", [])), machine["name"])
+
+
 class Groups(unittest.TestCase):
     def test_no_group_is_larger_than_the_memory(self) -> None:
         whole = table.load().machines

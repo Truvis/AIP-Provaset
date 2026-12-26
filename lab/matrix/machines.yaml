@@ -1,0 +1,89 @@
+# What a container cannot show, the flaws of our set that this concerns, and the few machines for them.
+# Read by a person and by the tests (every kernel flaw of known_flaws.yaml has to be here). Nothing builds these machines
+# yet: lab/matrix makes containers only. Checked on 2026-12-26: the kernels below are in the archives named here.
+#
+# A container has the kernel of the lab machine. "uname -r" in it, the loaded modules, /proc/sys of the kernel, SELinux and
+# the boot are those of the lab machine. So a finding about the kernel inside of a container says nothing about the flaw.
+version: 1
+
+subjects:
+  another-kernel:
+    why: All containers share one kernel, that of the lab machine. The package of another kernel can be installed in a container, and it never runs.
+    flaws:
+      CVE-2019-11477: {part: the kernel, today: rows only}
+      CVE-2021-22555: {part: the kernel, today: rows only}
+      CVE-2022-0185: {part: the kernel, today: rows only}
+      CVE-2023-0386: {part: the kernel, today: rows only}
+      CVE-2024-1086: {part: the kernel, today: rows only}
+      CVE-2025-39682: {part: the kernel, today: a condition on the module tls}
+      CVE-2026-31431: {part: the kernel, today: a condition on the module algif_aead}
+      CVE-2026-46300: {part: the kernel, today: "a condition on the modules esp4, esp6 and rxrpc"}
+      CVE-2026-53362: {part: the kernel, today: rows only}
+  kernel-modules:
+    why: Which modules are loaded, built in or blocked is one state for the lab machine and all of its containers.
+    flaws:
+      CVE-2025-39682: {part: "tls loaded, there and not loaded, blocked by an install line"}
+      CVE-2026-31431: {part: "algif_aead loaded before the block came, blocked by the update of kmod (Ubuntu), built in (RHEL)"}
+      CVE-2026-46300: {part: "esp4, esp6 and rxrpc, each blocked and not"}
+      CVE-2024-1086: {part: "nf_tables blocked, a state that hardly any machine is in"}
+      CVE-2023-0386: {part: "overlay blocked, as above"}
+  live-values:
+    why: kernel.core_pattern and fs.suid_dumpable have one value for the lab machine and all of its containers.
+    flaws:
+      CVE-2025-4598: {part: "what holds now, and what the files of sysctl.d will set at the next start. A container shows the package and the files"}
+  selinux:
+    why: A container has no SELinux policy of its own. Ubuntu runs AppArmor, and a Rocky Linux container on it says that SELinux is off.
+    flaws:
+      CVE-2017-7494: {part: "Red Hat says that its default policy blocks the attack. An old Samba on CentOS 7 would be needed. The check does not look at SELinux, so nothing depends on it"}
+    also: Whether the account of the scan can read everything it asks for while SELinux is in force. That concerns every check on Red Hat systems and is the main reason for this machine.
+  secure-boot:
+    why: The boot belongs to the machine.
+    flaws: {}
+    also: No flaw of our set needs it today. With Secure Boot the kernel closes some files even for root ("lockdown") and refuses modules without a signature. A fact that cannot be read has to become "unknown", and only such a machine shows that.
+  live-patches:
+    why: A live patch belongs to the running kernel.
+    flaws: {}
+    also: It concerns every kernel flaw above. The scanner does not see live patches, so it calls a machine affected that is not. That is the careful side and a known limit (dossier of CVE-2019-11477).
+
+machines:
+  - name: kernel-debian
+    like: provaset-old-debian of scripts/proxmox/create-lab.sh, which exists
+    system: Debian 12.5 of 2024
+    memory_mb: 768
+    kernels:
+      - {version: 6.1.66-1, from: "snapshot.debian.org/archive/debian/20240120T000000Z", affected: [CVE-2024-1086, CVE-2025-39682, CVE-2026-31431, CVE-2026-46300, CVE-2026-53362]}
+      - {version: 6.1.76-1, from: the image itself, affected: [CVE-2025-39682, CVE-2026-31431, CVE-2026-46300, CVE-2026-53362], repaired: [CVE-2024-1086]}
+      - {version: 6.1.194-1, from: "snapshot.debian.org/archive/debian-security/20261215T000000Z", repaired: [CVE-2024-1086, CVE-2025-39682, CVE-2026-31431, CVE-2026-46300, CVE-2026-53362]}
+    states: [each kernel running, the newest installed and an older one running, tls loaded, algif_aead blocked and not loaded, algif_aead loaded before the block, "esp4, esp6 and rxrpc blocked", systemd-coredump with fs.suid_dumpable 2 and 0, a value in sysctl.d that is not in force yet]
+    subjects: [another-kernel, kernel-modules, live-values]
+  - name: kernel-ubuntu
+    system: Ubuntu 20.04, cloud image, no updates
+    memory_mb: 1024
+    kernels:
+      - {version: 5.4.0-26.30, from: "snapshot.ubuntu.com/ubuntu/20230401T000000Z", affected: [CVE-2021-22555, CVE-2022-0185, CVE-2024-1086, CVE-2026-31431, CVE-2026-46300]}
+      - {version: 5.4.0-99.112, from: "snapshot.ubuntu.com/ubuntu/20250601T000000Z", affected: [CVE-2024-1086, CVE-2026-31431, CVE-2026-46300], repaired: [CVE-2021-22555, CVE-2022-0185]}
+    states: [each kernel running, a live patch loaded]
+    subjects: [another-kernel, live-patches]
+    note: >
+      Canonical gives its live patches to accounts only. For the scanner it is enough that some live patch is there: the
+      source of Linux has one as a teaching example that changes the text of /proc/cmdline and closes nothing. CVE-2019-11477 needs
+      Ubuntu 18.04 with kernel 4.15. Its check would say nothing beyond the version rows, so no machine is planned for it.
+  - name: selinux-rocky
+    like: provaset-rocky of scripts/proxmox/create-lab.sh, which exists
+    system: Rocky Linux 9, SELinux in force
+    memory_mb: 1536
+    kernels:
+      - {version: 5.14.0-362.24.1.el9_3, from: "dl.rockylinux.org/vault/rocky/9.3/BaseOS", affected: [CVE-2024-1086, CVE-2025-39682, CVE-2026-31431, CVE-2026-46300], repaired: [CVE-2023-0386]}
+      - {version: "5.14.0-687.66.1.el9_8", from: "dl.rockylinux.org/vault/rocky/9.8/BaseOS", repaired: [CVE-2023-0386, CVE-2024-1086, CVE-2025-39682, CVE-2026-31431, CVE-2026-46300]}
+    states: [SELinux enforcing, permissive and disabled, each kernel running, the scan account confined to staff_u]
+    subjects: [selinux, another-kernel, kernel-modules]
+    note: The content has no rows for Rocky Linux yet. CVE-2023-0386 on Red Hat systems needs kernel-core before 5.14.0-162.23.1, which the vault of Rocky Linux 9.1 does not have any more.
+  - name: secure-boot-ubuntu
+    system: Ubuntu 24.04 with UEFI and Secure Boot
+    memory_mb: 1024
+    kernels:
+      - {version: 6.8.0-31.31, from: "snapshot.ubuntu.com/ubuntu/20240501T000000Z", affected: [CVE-2025-39682, CVE-2026-31431, CVE-2026-46300, CVE-2026-53362]}
+    states: [Secure Boot on, Secure Boot off]
+    subjects: [secure-boot, another-kernel]
+    proxmox: "qm create NUMBER --machine q35 --bios ovmf --efidisk0 STORAGE:0,efitype=4m,pre-enrolled-keys=1"
+rule: One of them runs at a time, so 1.5 GB of memory are enough for all. Each kernel is a snapshot. Two of the four exist already.
