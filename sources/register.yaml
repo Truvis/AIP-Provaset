@@ -3925,8 +3925,16 @@ sources:
     trap: Prose
     update: rare
     fetch:
-      how: one page a week
-    state: open
+      how: one page a week, read by a person or an agent and typed
+      from:
+      - https://mikrotik.com/supportsec
+    state: connected
+    used_by: [rows of network systems]
+    feeds: [mikrotik-supportsec]
+    check:
+      address: https://mikrotik.com/supportsec
+      form: html
+      has: ['CVE-', 'RouterOS']
 
   - id: ruckus
     name: RUCKUS bulletins
@@ -3962,11 +3970,19 @@ sources:
       read_on: '2026-12-25'
     duties: []
     brings: 21 of its 126 CVEs are on the CISA list
-    trap: HTML
+    trap: "HTML. On 2026-12-26 the site gave a program no answer, and the words of two notices were read in the text of a search"
     update: a few a month
     fetch:
-      how: RSS once a day
-    state: open
+      how: by hand, because the site gives a program no answer
+      from:
+      - https://www.sophos.com/en-us/security-advisories
+    state: connected
+    used_by: [rows of network systems]
+    feeds: [sophos-advisories]
+    check:
+      address: https://www.sophos.com/en-us/security-advisories
+      form: html
+      has: ['sophos-sa-']
 
   - id: supermicro
     name: Supermicro security center
@@ -4528,8 +4544,16 @@ sources:
     trap: Few entries. Good as a cross-check, not as a feed
     update: 2 to 3 a month
     fetch:
-      how: RSS once a day
-    state: open
+      how: by a person or an agent, and typed
+      from:
+      - https://cert.europa.eu/publications/security-advisories/
+    state: connected
+    used_by: [rows of network systems]
+    feeds: [cert-eu]
+    check:
+      address: https://cert.europa.eu/publications/security-advisories/2026-001/markdown
+      form: text
+      has: ['CVE-2026-1281', 'CC-BY 4.0']
 
   - id: certfr
     name: CERT-FR avis and alertes

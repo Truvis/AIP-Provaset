@@ -21,7 +21,7 @@ from pathlib import Path
 
 from ..bundles.model import MAX_UNUSABLE_SHARE, FeedError
 from ..util import PipelineError, parse_rfc3339, rfc3339
-from . import devices, vmware, windows, write
+from . import boxes, devices, vmware, windows, write
 from .record import Read, records
 
 
@@ -83,6 +83,7 @@ def _rows(args: argparse.Namespace) -> int:
         raise FeedError(f"only {seen.files} records, at least {args.least} are expected: the archive is cut off or has another structure")
     if len(seen.unusable) > seen.files * MAX_UNUSABLE_SHARE:
         raise FeedError(f"{len(seen.unusable)} of {seen.files} records do not have the known form")
+    boxes.merge(dev, boxes.typed())
     summary, times = write.write_windows(args.directory, win.result(), feed_time), {}
     if shelf:
         summary["makers"] = {}
