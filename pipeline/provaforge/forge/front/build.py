@@ -81,9 +81,11 @@ def row_tests(detection: dict[str, Any], room: int) -> list[dict[str, Any]]:
     no room for all of them, the lower side of every bound goes first: a bound
     that is too low hides a flaw.
     """
-    from ..back.machine import kernel_package, package, right_below, source_of
+    from ..back.machine import MADE_AT, kernel_package, package, right_below, source_of
 
     pattern = next((t["facts"] for t in detection["tests"] if t["expect"]["verdict"] == "exposed"), None)
+    if pattern is None and detection["exposure"] is None:
+        pattern = {"target": {"id": "forge", "transport": "ssh", "collected_at": MADE_AT}, "unknown": []}  # only the version decides
     if pattern is None:
         return []
     first, second = [], []
@@ -142,6 +144,9 @@ def build(work: Path, cve: str, scanner: Any, *, scope: Scope | None = None, now
     bad = maker.settle_tests(detection, scanner, path) + scanner.lint(path) + schemas.schema_errors(schemas.DETECTION_REF, read_json(path))
     fallback = maker.fall_back(read_json(path), form)
     fallback["requires"] = with_products(fallback["requires"], rows)
+    if not fallback["tests"]:
+        # No state of the condition can be written down, for example because nobody named a safe value. The rows can still be shown.
+        fallback["tests"] = row_tests(fallback, MAX_TESTS)
     write_json(plain, fallback)
     bad_rows = scanner.lint(plain)
     inputs = read_json(folder.inputs)

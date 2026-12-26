@@ -14,6 +14,7 @@ from typing import Any
 from ...util import PipelineError
 from ...versions import VersionError, below, compare
 from .. import library
+from ..upstream import of_source
 from . import material
 from .material import ECOSYSTEM, MaterialError, Settings
 
@@ -192,7 +193,7 @@ def carriers_of(base: Base, form: dict[str, Any] | None) -> list[str]:
     names = binaries(base.row)
     wanted = [c["package"] for c in (form or {}).get("carriers") or [] if c["manager"] == base.manager]
     if base.row["package_kind"] == "source" and not base.row.get("binaries") and wanted:
-        return wanted  # the row takes every package of the source, and only the form knows which one has the flaw
+        return of_source(wanted, base.row["package"])  # the row takes every package of the source, and only the form knows which one has the flaw
     return [n for n in names if n in wanted] or names
 
 
@@ -394,7 +395,6 @@ class Maker:
         state, where, file = make.get("instance", "enabled_and_running"), make.get("where", "main"), make.get("file", "readable")
         means = self._means(main, version)
         opened = self.lines("vulnerable")[0] if keys else {}
-        closed = self._safe_or_nothing() if keys else {}
         if where in ("include", "drop_in", "environment", "command_line") and make.get("setting", "vulnerable") == "vulnerable":
             main = opened  # the reader follows these places, so the settings in effect are the open ones
         first = _entry(program, program, main if keys else None)
@@ -412,6 +412,7 @@ class Maker:
         elif state == "disabled_and_running":
             first["enabled"] = False
         elif state in ("second_is_vulnerable", "second_is_safe", "other_name", "on_demand"):
+            closed = self._safe_or_nothing() if keys else {}  # asked only here: a form without a known safe value still has its other states
             outer, inner = (opened, closed) if state == "second_is_safe" else (closed, opened)
             if keys:
                 first["settings"] = outer

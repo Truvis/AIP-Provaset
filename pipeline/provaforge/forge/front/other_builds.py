@@ -41,6 +41,7 @@ from typing import Any
 
 from ... import versions
 from ...util import write_json
+from .. import library, upstream
 from .published import Builds, Lists
 
 DISTROS = ("debian", "ubuntu")
@@ -82,8 +83,9 @@ def without_backport(version: str) -> str:
 class _Distro:
     """The rows and the published builds of one distribution."""
 
-    def __init__(self, name: str, rows: list[dict[str, Any]], builds: dict[Key, set[str]], line: str | None) -> None:
+    def __init__(self, name: str, rows: list[dict[str, Any]], builds: dict[Key, set[str]], line: str | None, more: list[dict[str, Any]] = ()) -> None:  # type: ignore[assignment]
         self.name, self.builds = name, builds
+        self.more = list(more)  # the rows of other source packages with the flaw. Their releases can hold a build of this one too
         self.rows = [r for r in rows if r["ecosystem"] == "deb" and r["distro"] == name]
         self.line = self._line(line)
 
@@ -110,7 +112,7 @@ def second_ranges(rows: list[dict[str, Any]], published: Lists, *, packages: lis
     packages    the binary packages that carry the flaw. Without them those of the rows
     source_of   source package of a row that names a binary one
     sources     more source packages by distribution, such as an older name of the same software
-    line        by distribution the fixed version of the line it develops on, from the tracker
+    line        by distribution, or by "distribution/source package", the fixed version of the line it develops on
     scanner     has ask(path of a detection, facts documents) -> verdicts
     """
     out = Found()
@@ -120,17 +122,30 @@ def second_ranges(rows: list[dict[str, Any]], published: Lists, *, packages: lis
         mine = [r for r in plain if r["ecosystem"] == "deb" and r["distro"] == distro]
         if not mine:
             continue
-        names = list(dict.fromkeys([*(source_of.get(r["package"], r["package"]) for r in mine), *(sources or {}).get(distro, [])]))
-        builds: dict[Key, set[str]] = {}
-        for name in names:
-            found = published.builds(distro, name)
-            if not found:
-                out.notes.append(f"No list of published versions for {name} in {distro}.")
-            for home, version in found:
-                if versions.usable(versions.DEB, version):
-                    builds.setdefault((name, version), set()).add(home)
-        if builds:
-            _for_distro(_Distro(distro, plain, builds, line.get(distro) or (line.get("debian") if distro == "ubuntu" else None)), plain, packages, source_of, scanner, out)
+        names = list(dict.fromkeys(source_of.get(r["package"], r["package"]) for r in mine))
+        if any(library.is_kernel("deb", name) for name in names):
+            # The scanner knows the series of every release and asks the rows of the release that has it (docs/SPEC.md section 5).
+            out.notes.append(f"{distro}: the flaw is in the kernel. No list of published versions was asked, because the scanner tells builds of other releases by their series.")
+            continue
+        older = [n for n in (sources or {}).get(distro, []) if n not in names]
+        # Each source package is a line of its own: tomcat9 says nothing about tomcat10. Only an older name of the same software joins the first.
+        groups = [[*names, *older]] if older or len(names) == 1 else [[name] for name in names]
+        for group in groups:
+            builds: dict[Key, set[str]] = {}
+            for name in group:
+                found = published.builds(distro, name)
+                if not found:
+                    out.notes.append(f"No list of published versions for {name} in {distro}.")
+                for home, version in found:
+                    if versions.usable(versions.DEB, version):
+                        builds.setdefault((name, version), set()).add(home)
+            own = [r for r in mine if source_of.get(r["package"], r["package"]) in group]
+            known = [v for v in (line.get(f"{distro}/{group[0]}"), line.get(f"debian/{group[0]}")) if v]
+            if not known and len(groups) == 1:
+                known = [v for v in (line.get(distro), line.get("debian") if distro == "ubuntu" else None) if v]
+            if builds:
+                _for_distro(_Distro(distro, own, builds, known[0] if known else None, more=[r for r in mine if r not in own]), plain,
+                            upstream.of_source(packages, group[0]) if packages and len(groups) > 1 else packages, source_of, scanner, out)
     return out
 
 
@@ -184,7 +199,7 @@ def _for_distro(d: _Distro, rows: list[dict[str, Any]], packages: list[str] | No
     sources = list(dict.fromkeys(name for name, _ in d.builds))
     before = {source: _never_had(d, source, source_of) for source in sources}
     lacking = {key: homes for key, homes in d.builds.items() if lacks_the_fix(d, key[0], key[1], homes, source_of, before[key[0]])}
-    releases = list(dict.fromkeys(r["release"] for r in d.rows))
+    releases = list(dict.fromkeys(r["release"] for r in [*d.rows, *d.more]))
     carriers = _carriers(d, packages)
     pairs = [(release, key) for release in releases for key, homes in lacking.items() if release not in homes]
     wrong = _called_clean(d, rows, pairs, carriers, source_of, scanner)
@@ -252,7 +267,7 @@ def _range(d: _Distro, release: str, wrong: list[Key], before: dict[str, str | N
     """The rows for one release: from the lowest build that is called clean to the version from which on all are fixed."""
     low = _lowest([without_backport(version) for _, version in wrong])
     top = _highest([without_backport(version) for _, version in wrong])
-    main = next(r for r in d.rows if r["release"] == release)
+    main = next((r for r in d.rows if r["release"] == release), d.rows[0])
     for source in {source for source, _ in wrong}:
         # Whatever came after the last build of the releases that never had the flaw may have it, also when no list shows it.
         if before[source]:
@@ -283,7 +298,7 @@ def _range(d: _Distro, release: str, wrong: list[Key], before: dict[str, str | N
         for number, (start, end) in enumerate(parts, start=1):
             until = next((r for r in d.rows if r["fixed"] == end), None) or main
             rows.append({
-                "id": _id(d.name, release, package, len(carriers), number), "ecosystem": "deb", "distro": d.name, "release": release, "package": package,
+                "id": _id(d.name, release, package, len(carriers) + len(d.more), number), "ecosystem": "deb", "distro": d.name, "release": release, "package": package,
                 "package_kind": "binary", "introduced": start, "fixed": end, "status": "fixed" if end else "unfixed", "source": copy.deepcopy(until["source"]),
             })
     out.notes.append(f"{d.name} {release}: {len(wrong)} published builds without the fix were called clean, from {_lowest([v for _, v in wrong])} to {_highest([v for _, v in wrong])}. "

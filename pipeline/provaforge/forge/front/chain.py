@@ -153,16 +153,17 @@ def _rows(folder: ForgeDir, evidence: Any, rows: dict[str, Any], form: dict[str,
 
 
 def development_line(evidence: Any) -> dict[str, str]:
-    """The fixed version of Debian unstable, from the tracker. Every later build of Debian has it, and Ubuntu takes its packages from there."""
+    """The fixed version of Debian unstable, from the tracker, as "debian/SOURCE" and as "debian" when all sources have the same.
+    Every later build of Debian has it, and Ubuntu takes its packages from there."""
     from ...feeds import debian
 
-    found = []
+    found: dict[str, str] = {}
     for item in evidence.items("debian_tracker"):
-        for entry in (evidence.data(item) or {}).values():
+        for name, entry in (evidence.data(item) or {}).items():
             decision = debian.decide((entry.get("releases") or {}).get("sid"))
             if isinstance(decision, tuple) and decision[0] == "fixed" and decision[1]:
-                found.append(decision[1])
-    return {"debian": found[0]} if len(set(found)) == 1 else {}
+                found[name] = decision[1]
+    return ({"debian": next(iter(found.values()))} if len(set(found.values())) == 1 else {}) | {f"debian/{name}": version for name, version in found.items()}
 
 
 def _inputs(cve: str, given: list[dict[str, Any]], claims: dict[str, Any], form: dict[str, Any], rows: dict[str, Any], found: dict[str, Any], stamp: str) -> dict[str, Any]:

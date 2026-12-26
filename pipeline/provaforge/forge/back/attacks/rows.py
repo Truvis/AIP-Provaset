@@ -16,9 +16,9 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from ....util import PipelineError, read_json
-from ....versions import VersionError, compare
-from ... import library
-from ..machine import FAMILY, KERNELS, MANAGER, MADE_AT, binaries, own_rows, package, raise_epoch, right_below, source_of
+from ....versions import VersionError, compare, usable
+from ... import library, upstream
+from ..machine import FAMILY, KERNELS, MANAGER, MADE_AT, binaries, of_source, own_rows, package, raise_epoch, right_below, source_of
 
 SERIES = {"trusty": "14.04", "xenial": "16.04", "bionic": "18.04", "focal": "20.04", "jammy": "22.04", "noble": "24.04", "questing": "25.10", "resolute": "26.04"}
 STRIP = re.compile(r"~bpo[0-9]+.*$")
@@ -44,7 +44,7 @@ class Knowledge:
         """The packages of a row that hold the flawed code. A source row without a list of packages does not say it, so the form does."""
         named = dict(self.carriers).get(MANAGER[row["ecosystem"]], ())
         if row["package_kind"] == "source" and not row.get("binaries") and named:
-            return list(named)
+            return of_source(list(named), row["package"])
         return binaries(row)
 
 
@@ -65,6 +65,11 @@ class Probe:
         held = {"base-files": package("12.4", "dpkg", "base-files")} if manager == "dpkg" else {"filesystem": package("1.0", manager, "filesystem")}
         return {"target": {"id": "forge", "transport": "ssh", "collected_at": MADE_AT}, "os": {"id": self.distro, "version_id": self.release, "family": FAMILY[manager]},
                 "pkg": held | self.packages, "unknown": []}
+
+    @property
+    def comparable(self) -> bool:
+        """Whether every version is one that the package manager could have. One that is none would end the question for all of them."""
+        return all(usable({"dpkg": "deb"}.get(p["manager"], p["manager"]), p["version"]) for p in self.packages.values())
 
     @property
     def build(self) -> str:
@@ -248,6 +253,11 @@ def _packages(row: dict[str, Any], version: str, know: Knowledge, *, source: str
 
 
 def probes(rows: list[dict[str, Any]], know: Knowledge, lists: Published) -> Iterator[Probe]:
+    """Every question whose versions can be compared. One made-up version that is none must not end the step."""
+    yield from (probe for probe in _probes(rows, know, lists) if probe.comparable)
+
+
+def _probes(rows: list[dict[str, Any]], know: Knowledge, lists: Published) -> Iterator[Probe]:
     own = own_rows(rows)
     if any(r["package"] in KERNELS for r in own):
         yield from _kernels(own)
@@ -298,14 +308,26 @@ def _published(rows: list[dict[str, Any]], own: list[dict[str, Any]], know: Know
                                 f"The build of {home or 'unstable'} has no fix: " + ("published before the flaw was known." if home and not re.match(r"^[0-9]", home) else "it is below the fix of its own line."))
 
 
+def _last_without(scheme: str, fixed: str) -> str | None:
+    """The build before the fix of a release. Where the fix came with a new version of the project, every build of that
+    version has it, so the one before is a build of the version before: 1.28.2-1 for 1.28.3-1, and never 1.28.3-1~0."""
+    if not upstream.came_with_the_project(scheme, fixed):
+        return right_below(scheme, fixed)
+    epoch, colon, rest = fixed.rpartition(":")
+    try:
+        return f"{epoch}{colon}{before(upstream.of_package(rest))}-{rest.rpartition('-')[2]}"
+    except ValueError:
+        return None
+
+
 def _derived(row: dict[str, Any], rows: list[dict[str, Any]], own: list[dict[str, Any]], know: Knowledge) -> Iterator[Probe]:
     scheme, distro, os_ = row["ecosystem"], row["distro"], _os(row, rows)
-    lower = right_below(scheme, row["fixed"])
+    lower = _last_without(scheme, row["fixed"]) or right_below(scheme, row["fixed"])
     for other in own:
         if other is row or other["distro"] != distro or other["package"] != row["package"]:
             continue
-        version = right_below(scheme, other["fixed"])
-        if (_cmp(scheme, version, row["fixed"]) or 0) <= 0 or has_it_upstream(know, version):
+        version = _last_without(scheme, other["fixed"])
+        if version is None or (_cmp(scheme, version, row["fixed"]) or 0) <= 0 or has_it_upstream(know, version):
             continue
         minor = scheme == "rpm" and other["release"].split(".")[0] == row["release"].split(".")[0]
         yield Probe("build-of-another-stream" if minor else "build-of-another-release", "later minor release" if minor else "next release", distro, os_,
@@ -367,7 +389,7 @@ def _names(row: dict[str, Any], rows: list[dict[str, Any]], know: Knowledge) -> 
         return
     held = {n for r in rows for n in binaries(r)}
     here = {n for r in rows if r.get("distro") == row["distro"] and r.get("release") == row["release"] for n in [*binaries(r), r["package"]]}
-    lower = right_below(scheme, row["fixed"])
+    lower = _last_without(scheme, row["fixed"]) or right_below(scheme, row["fixed"])
     for source in know.older_sources if scheme == "deb" else ():
         if source != row["package"]:
             yield Probe("package-without-a-row", "source package renamed", row["distro"], os_, _packages(row, lower, know, source=source), "exposed", f"The program was built from the source package {source}, below the fix.")
@@ -400,7 +422,7 @@ def _expand(name: str, know: Knowledge, lower: str, scheme: str) -> list[tuple[s
 
 def _parts(row: dict[str, Any], rows: list[dict[str, Any]], know: Knowledge) -> Iterator[Probe]:
     scheme, os_, manager = row["ecosystem"], _os(row, rows), MANAGER[row["ecosystem"]]
-    lower, main = right_below(scheme, row["fixed"]), know.holds(row)[0]
+    lower, main = _last_without(scheme, row["fixed"]) or right_below(scheme, row["fixed"]), know.holds(row)[0]
     if has_it_upstream(know, lower):
         return
     if manager == "dpkg":

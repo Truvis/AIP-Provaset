@@ -10,7 +10,7 @@ from typing import Any
 from ...research import load_evidence
 from ...util import PipelineError, info, read_json, rfc3339, utc_now, write_json, write_text
 from ...workdir import WorkDir
-from .. import contracts, library
+from .. import contracts, library, upstream
 from . import detection as detection_module
 from . import gate, kits, lessons, packages, page, proof, states, steps
 from . import library as attacks_module
@@ -91,9 +91,11 @@ def knowledge_of(claims: dict[str, Any] | None, form: dict[str, Any]) -> Knowled
     carriers: dict[str, list[str]] = {}
     for carrier in slots.get("carriers", []):
         carriers.setdefault(carrier["manager"], []).append(carrier["package"])
-    kept = [c for c in (claims or {}).get("claims", []) if c.get("state") not in ("open", "one_reader")]
-    fixed = tuple(dict.fromkeys(c["versions"]["from"] for c in kept if c["kind"] == "fixed_version" and c["versions"] and c["versions"]["from"]))
-    since = next((c["versions"]["from"] for c in kept if c["kind"] == "affected_range" and c["versions"] and c["versions"]["from"]), None)
+    kept = [c for c in (claims or {}).get("claims", []) if c.get("state") not in ("open", "one_reader") and c["kind"] in ("fixed_version", "affected_range") and c["versions"]]
+    # Versions of the project only. A page names builds of distributions in the same words, and such a number means nothing in another package.
+    mine = [c for c in kept if not (c.get("about") or {}).get("platform") and upstream.is_project_version(c["versions"]["from"])]
+    fixed = tuple(dict.fromkeys(c["versions"]["from"].lstrip("vV") for c in mine if c["kind"] == "fixed_version"))
+    since = next((c["versions"]["from"].lstrip("vV") for c in mine if c["kind"] == "affected_range"), None)
     return Knowledge(since=since, fixed=fixed, program=slots.get("program"), carriers=tuple((m, tuple(n)) for m, n in carriers.items()))
 
 
