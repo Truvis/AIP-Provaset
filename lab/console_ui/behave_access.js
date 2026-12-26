@@ -1,7 +1,7 @@
 // What the pages about machines, access, keys, discovery, scans and schedules
 // do. behave.js runs them, tests with JavaScript and plain without.
 "use strict";
-const { machine, row, adding, importing, comparing, startAll, HEAD, GOOD, BAD, main } = require("./pages_access.js");
+const { machine, row, adding, importing, comparing, startAll, printed, HEAD, GOOD, BAD, main } = require("./pages_access.js");
 
 const submit = async (tab, selector) => { await Promise.all([tab.waitForEvent("load"), tab.click(selector)]); };
 const text = (tab) => tab.locator("main").innerText();
@@ -22,14 +22,14 @@ const both = {
     await adding("identity")(tab, base);
     await submit(tab, "a:has-text('Finish later')");
     await submit(tab, "main a:has-text('db-replica-03')");
-    await submit(tab, ".head-bar .btn.main");
+    await submit(tab, ".ph .btn.main");
     ok((await text(tab)).includes("Compare it with the machine"), "it goes on at the third step", (await text(tab)).slice(0, 300));
   },
   async "machines: import and compare a list"({ tab, go, ok, base }) {
     await go({ path: "/machines" });
     await importing(HEAD + GOOD + BAD, (t) => submit(t, main("Add 10 machines and leave 5 lines out")))(tab, base);
     ok((await text(tab)).includes("10 machines were added."), "the good lines are stored", (await text(tab)).slice(0, 200));
-    const lines = await tab.$$eval("#new tbody tr", (rows) => rows.map((r) => `256 ${r.querySelector(".fp").textContent.trim()} ${r.querySelector("b").textContent} (ED25519)`));
+    const lines = await tab.$$eval("#new tbody tr", (rows) => rows.map((r) => `256 ${r.textContent.match(/SHA256:[A-Za-z0-9+/]{43}/)[0]} ${r.querySelector("th .host").textContent.trim()} (ED25519)`));
     await tab.fill("#list", lines.join("\n"));
     await submit(tab, main("Compare"));
     ok((await text(tab)).includes(`${lines.length} of ${lines.length} host keys are the same`), "every key is the same", (await text(tab)).slice(0, 200));
@@ -39,7 +39,7 @@ const both = {
   async "host key: an operator compares and cannot decide"({ tab, go, ok, base }) {
     await go({ path: "/machines" });
     await machine("legacy-billing-02", "/host-key")(tab, base);
-    const shown = (await tab.locator(".fps .fp").nth(1).textContent()).trim();
+    const shown = printed(await tab.locator(".prints dd").nth(1).textContent());
     await tab.fill("#line", shown);
     await submit(tab, main("Compare and tell the admins"));
     ok((await text(tab)).includes("Your comparison is stored."), "the operator has compared");
@@ -48,7 +48,7 @@ const both = {
   async "scan: start, look, cancel"({ tab, go, ok, base }) {
     await go({ open: "size=41&as=j.hale&pace=10m", path: "/scans" });
     await startAll(tab, base);
-    ok((await text(tab)).includes("of 41 machines are done."), "it runs", (await text(tab)).slice(0, 200));
+    ok((await text(tab)).includes("of 41 machines are done"), "it runs", (await text(tab)).slice(0, 200));
     await submit(tab, main("Cancel the scan"));
     ok((await text(tab)).includes("Cancelled by j.hale"), "it is cancelled", (await text(tab)).slice(0, 200));
   },
@@ -72,7 +72,7 @@ const both = {
     ok((await text(tab)).includes("37 machines of the last scan were not checked.") || (await text(tab)).includes("41 machines of the last scan were not checked."), "the page of the scan says what is left", (await text(tab)).slice(0, 400));
     ok(await tab.locator(".stopped").count() === 0, "the bar is gone");
     await submit(tab, main("Scan the "));
-    ok((await text(tab)).includes("machines are done."), "one button scans the rest", (await text(tab)).slice(0, 200));
+    ok((await text(tab)).includes("machines are done"), "one button scans the rest", (await text(tab)).slice(0, 200));
   },
   async "schedule: every problem at once, then saved"({ tab, go, ok }) {
     await go({ path: "/schedules/new" });
@@ -95,7 +95,7 @@ const both = {
     for (let i = 0; i < 6; i++) await tab.reload();
     ok((await text(tab)).includes("new machines on 192.168.8.0/24"), "it has found some", (await text(tab)).slice(0, 200));
     await submit(tab, '.bulk button[value="add"]');
-    await submit(tab, "main .foot-acts .btn.main");
+    await submit(tab, "main .go .btn.main");
     ok((await text(tab)).includes("machines were added."), "they are in the list", (await text(tab)).slice(0, 200));
   },
 };
@@ -113,7 +113,7 @@ const tests = {
     await both.first().check();
     ok(await both.nth(1).isChecked(), "its other row is ticked too");
     ok((await count(tab)).startsWith("1 machine selected"), "it counts once", await count(tab));
-    await tab.locator("tbody input[data-group]").nth(1).check();
+    await tab.locator("input[data-all]").nth(1).check();
     ok(/^\d+ machines selected/.test(await count(tab)), "a group is selected", await count(tab));
   },
   async "scan: the page moves on its own"({ tab, go, ok, base }) {
@@ -157,7 +157,7 @@ const tests = {
   async "machine: commands are copied whole"({ tab, go, ok, base }) {
     await go({ path: "/machines" });
     await adding("key")(tab, base);
-    const block = tab.locator(".todo .cmd").first();
+    const block = tab.locator("main li .cmd").first();
     await block.locator("[data-copy]").click();
     const copied = await tab.evaluate(() => navigator.clipboard.readText()), shown = await block.locator("code").textContent();
     ok(copied.trim() === shown.trim() && /^sudo (useradd|groupadd)/.test(copied), "the clipboard has the command", copied.slice(0, 120));

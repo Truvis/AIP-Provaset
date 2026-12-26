@@ -34,7 +34,7 @@ const tests = {
   },
   async "closed groups"({ tab, go, ok, base }) {
     await go({ open: "size=500&as=j.hale", path: "/findings" });
-    const group = tab.locator("details.grp:not([open])").first();
+    const group = tab.locator("#" + await tab.locator("details.grp:not([open])").first().getAttribute("id"));
     await group.locator("summary").click();
     const closed = group.locator("input[data-item]"), n = Number(await closed.getAttribute("data-n"));
     await closed.check();

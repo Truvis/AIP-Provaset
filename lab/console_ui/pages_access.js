@@ -240,4 +240,4 @@ const SCHEDULES = [
   { name: "schedule-off", steps: row("/schedules", "Build machines") },
 ];
 
-module.exports = { ACCESS: [...MACHINES, ...ADDING, ...ACCESS, ...KEYS, ...DISCOVERY, ...SCANS, ...STOP, ...SCHEDULES], machine, row, link, adding, importing, comparing, startAll, HEAD, GOOD, BAD, main };
+module.exports = { ACCESS: [...MACHINES, ...ADDING, ...ACCESS, ...KEYS, ...DISCOVERY, ...SCANS, ...STOP, ...SCHEDULES], machine, row, link, adding, importing, comparing, startAll, printed, HEAD, GOOD, BAD, main };

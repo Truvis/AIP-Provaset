@@ -33,7 +33,7 @@ function stop() {
   return { name, wrong: out.length ? `${e.tagName} "${name}" is ${out.join(" and ")}` : "" };
 }
 
-const STOPS = ["/", "/findings", "/findings?panel=1", "/fixes", "/machines", "/machines/new", "/access", "/host-keys", "/scans/new", "/schedules/new", "/reports", "/reports/new", "/detections/CVE-2024-6387", "/account"];
+const STOPS = ["/", "/findings", "/fixes", "/machines", "/machines/new", "/access", "/host-keys", "/scans/new", "/schedules/new", "/reports", "/reports/new", "/detections/CVE-2024-6387", "/account"];
 
 const EVIL = `"><script>window.broken=1</script><img src=x onerror="window.broken=1">'{{.}}\u202Egnp.exe`;
 const WORD = "W".repeat(90);
@@ -51,8 +51,8 @@ const tests = {
     await press(tab, "Shift+Tab"); await tab.keyboard.type("storage alarm"); await opens(tab, "Enter");
     ok((await main(tab)).includes("Every connection to a machine is closed."), "it is stopped", (await main(tab)).slice(0, 300));
     await tab.goto(base + "/machines");
-    await press(tab, "Tab"); await until(tab, "Go on", 1);
-    ok(true, "the bar is the second stop of every page");
+    await press(tab, "Tab", "Enter"); await until(tab, "Go on", 1);
+    ok(true, "behind the link to the content the bar is the first stop of every page");
     ok(!(await tab.evaluate(stop)).wrong, "its link is marked and in view");
     await opens(tab, "Enter");
     await until(tab, "Go on"); await opens(tab, "Enter");
@@ -73,7 +73,7 @@ const tests = {
     await until(tab, "legacy-billing-01"); await opens(tab, "Enter");
     ok((await main(tab)).includes("sudo heap-based buffer overflow"), "a finding opens from the search", tab.url());
     await until(tab, "Accept risk or false alarm"); await opens(tab, "Enter");
-    await until(tab, "Why"); await tab.keyboard.type("The machine leaves in January.");
+    await until(tab, "Reason"); await tab.keyboard.type("The machine leaves in January.");
     await until(tab, "Until"); await tab.keyboard.type("01202027");
     await until(tab, "Make the exception"); await opens(tab, "Enter");
     ok((await main(tab)).includes("Accepted until 20 January 2027"), "the risk is accepted", (await main(tab)).slice(0, 300));

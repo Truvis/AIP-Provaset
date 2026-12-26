@@ -66,7 +66,8 @@ func (x icons) fill(page []byte) []byte {
 	}
 	var b bytes.Buffer
 	b.Grow(len(page) + 8<<10)
-	b.Write(page[:i])
+	at := i + len(noIcons) - len("</g>") // the group stays: the script adds to it what comes later
+	b.Write(page[:at])
 	seen := map[string]bool{}
 	for _, m := range usedIcon.FindAllSubmatch(page, -1) {
 		if name := string(m[1]); !seen[name] {
@@ -74,6 +75,6 @@ func (x icons) fill(page []byte) []byte {
 			b.Write(x[name])
 		}
 	}
-	b.Write(page[i+len(noIcons):])
+	b.Write(page[at:])
 	return b.Bytes()
 }

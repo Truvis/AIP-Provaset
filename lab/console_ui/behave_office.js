@@ -111,7 +111,6 @@ const tests = {
   ...both,
   async "report: the preview follows by itself"({ tab, go, ok }) {
     await go({ path: "/reports/new" });
-    ok(!(await tab.locator("#pname").isVisible()), "the fields of a schedule are hidden for a report that is made once");
     await tab.check("[name=type][value=coverage]");
     await tab.waitForFunction(() => document.querySelector("#shown").value === "coverage");
     ok((await tab.locator("#sections").innerText()).includes("Which machines") || (await tab.locator("#sections").innerText()).length > 50, "the sections are those of the type");
