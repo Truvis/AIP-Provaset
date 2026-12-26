@@ -105,6 +105,7 @@ const steps = {
     await checkAgain(admin, `/machines/${state.long}`);
     await admin.go(`/machines/${state.long}/host-key`);
     await admin.press("Trust the new key");
+    await password(admin, state); // on a slow machine the last one is older than ten minutes
     ok(admin.answer.status() === 400, "nobody compared this one, so the decision needs a reason", admin.answer.status());
     await admin.view("host-key-refused");
     await admin.tab.check("main input[name=what][value=new]");
