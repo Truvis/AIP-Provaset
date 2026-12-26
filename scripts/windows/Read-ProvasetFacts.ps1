@@ -325,7 +325,7 @@ function Read-PvsAgentRestart {
 
 function Read-PvsRollups {
     # The monthly updates that the store of Windows knows: version, number of the state, time. Microsoft does
-    # not describe these keys. Nothing is decided from them. They are a second witness for test W5.
+    # not describe these keys. The newest one can only make the answer more careful. A witness for test W5.
     $key = $null
     try {
         $key = Open-PvsKey -Path "$PvsCbs\Packages"

@@ -355,7 +355,7 @@ function Read-PvsAgentRestart {
 
 function Read-PvsRollups {
     # The monthly updates that the store of Windows knows: version, number of the state, time. Microsoft does
-    # not describe these keys. Nothing is decided from them. They are a second witness for test W5.
+    # not describe these keys. The newest one can only make the answer more careful. A witness for test W5.
     $key = $null
     try {
         $key = Open-PvsKey -Path "$PvsCbs\Packages"
@@ -907,13 +907,17 @@ function Get-PvsRestart {
 }
 
 function Test-PvsNothingNew {
-    # Whether the store of Windows was read and names no monthly update above the build that runs.
+    # Whether the store of Windows was read and names no monthly update that came after the last start. The
+    # kernel can carry a number that is a little lower than its own update, so a higher number alone is not enough.
     param([System.Collections.IDictionary]$Answers)
     if ($Answers['update.rollups'].state -ne 'ok' -or $Answers['update.started_build'].state -ne 'ok') { return $false }
     $runs = [version]$Answers['update.started_build'].value # 10.0.20348.587
+    $since = if ($Answers.Contains('update.started_at') -and $Answers['update.started_at'].state -eq 'ok') { $Answers['update.started_at'].value } else { '' }
     foreach ($entry in $Answers['update.rollups'].value) {
         $has = [version]$entry.version # 20348.6016.1.8
-        if ($has.Major -eq $runs.Build -and $has.Minor -gt $runs.Revision) { return $false }
+        # Both times have one form, so the later one is the greater text.
+        $old = $since -and $entry.Contains('at') -and $entry.at -clt $since
+        if ($has.Major -eq $runs.Build -and $has.Minor -gt $runs.Revision -and -not $old) { return $false }
     }
     return $true
 }
