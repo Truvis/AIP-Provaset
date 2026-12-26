@@ -4,7 +4,7 @@ Contract, version 1.5, 2026-12-26. The product owner calls this the most importa
 
 **Its task:** turn public information about a flaw into a check that is true, proven and small, for as many flaws as possible, and know when it must not say anything.
 
-**State.** Built: the shared base (section 3), the front half and the back half (section 8), and the benchmark. The way goes from the pages of a flaw to a form, a check, its proof on machines, its attacks and a tier. **No model has read anything yet.** Every reading so far was written by hand to try the code, so nobody knows how well a reader does this work. What the back half showed is in `docs/research/back-half.md`, what is missing in section 9.
+**State.** Built: the shared base (section 3), the front half and the back half (section 8), and the benchmark. The way goes from the pages of a flaw to a form, a check, its proof on machines, its attacks and a tier. **The first blind trial is done** (`docs/research/engine-trial-1.md`): two readers did well on 16 flaws, the attack step crashed for 9 of them, and no condition was accepted. Its causes are not repaired yet. What the back half showed is in `docs/research/back-half.md`, what is missing in section 9.
 
 ## 1. What exists, and what the first checks taught
 
@@ -377,7 +377,7 @@ orders.merge(...) -> dict                             # work orders with the num
 **In the front half:**
 
 - The six ways to a wrong "not exposed" of version 1.3, and most of the limits on sentences next to them, were found by reading the code and trying one sentence after the other, after the 112 tests of the front half had passed. There will be more of them. A second person who tries to get a "not exposed" out of false pages is worth more here than more tests by the author.
-- No reader has worked with it. The API and the batch were tried with the provider's SDK over a transport in memory, never over a network.
+- Readers have worked with it once, by hand-off, in the first blind trial. The API and the batch were tried with the provider's SDK over a transport in memory, never over a network.
 - `related-directives` takes two directives anywhere in one configuration, because no claim can say how they have to stand to each other. `section` is never filled, for the same reason. A pattern comes from a reader and is tried only on lines that the pages show.
 - `always` (versions in which the setting does not help) is not asked. The page for a person says so.
 - How common a piece of software is comes from a file that somebody writes (`--weights`). Without it the order of the queue is known attacks, then the number of the CVE.
@@ -392,7 +392,7 @@ orders.merge(...) -> dict                             # work orders with the num
 - The date rule for rows knows Debian and Ubuntu only.
 - "Truth" is the program's own test command. Where that reads the file in another way than the program that serves, the truth is wrong too. It happened once (`testparm` and `samba`).
 
-**In this contract:** nobody but its author has read it. The rules for the readers have been tried on nobody. The classes were sorted by one agent. Names of packages at other builders in `programs.yaml` come from the dossiers and are not complete.
+**In this contract:** nobody but its author has read it. The rules for the readers have been tried on two readers, once. The classes were sorted by one agent. Names of packages at other builders in `programs.yaml` come from the dossiers and are not complete.
 
 ## 10. Order
 

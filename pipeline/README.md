@@ -318,7 +318,7 @@ python -m provaforge.forge queue                            # every flaw with it
 
 `--other-builds` reads the versions that Debian and Ubuntu published from snapshot.debian.org and api.launchpad.net and adds ranges for builds of other releases. `--manuals` fetches the manual of the program when no page says what holds without a setting. With `--offline` both use the cache of the work directory only.
 
-No model has read anything this way yet. The tests use readings that were written by hand.
+Two readers have worked this way once, by hand-off (`docs/research/engine-trial-1.md`). The tests use readings that were written by hand.
 
 ### Proof, attack and score
 
