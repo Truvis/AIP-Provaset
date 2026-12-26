@@ -465,7 +465,10 @@ func (f *Flaw) answer(x *CVEMachine, m CVEMachineRow, active int64, compare mode
 		// the machine. Which one is in the log.
 		say(model.AnswerNotRun, "A detection failed on this machine in the last scan")
 		return
-	case len(there) == 0 && (len(here) > 0 || len(distro) > 0 && platformOf(f.Covered, m.Platform)):
+	case len(there) == 0 && len(here) > 0:
+		// Somebody has to speak for this release. What other releases of the distribution
+		// call the package does not say what it is called here: python3.11 is not there,
+		// and python3.12 may have the flaw.
 		x.Package = strings.Join(names[:min(len(names), 3)], ", ")
 		say(model.AnswerNotInstalled, "The package is not on the machine")
 		return

@@ -318,9 +318,11 @@ func (w *World) cveRows(ids, sources []string) []core.CVEMachineRow {
 		if m.Kind != core.AccessWeb && !m.LastGoodScanAt.IsZero() {
 			r.Platform, r.Versions = major(m.OS), core.VersionFull
 		}
-		for name, p := range m.packages {
-			if slices.Contains(sources, name) || slices.Contains(sources, p[1]) {
-				r.Installed = append(r.Installed, core.InstalledPackage{Name: name, Version: p[0], Source: p[1]})
+		if r.Platform != "" { // what the last scan has read: see logs.go
+			for name, p := range w.factsOf(m).Pkg {
+				if slices.Contains(sources, name) || slices.Contains(sources, p.Source) {
+					r.Installed = append(r.Installed, core.InstalledPackage{Name: name, Version: p.Version, Source: p.Source})
+				}
 			}
 		}
 		slices.SortFunc(r.Installed, func(a, b core.InstalledPackage) int { return strings.Compare(a.Name, b.Name) })

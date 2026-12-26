@@ -62,8 +62,9 @@ var (
 const batchName = "R. Lindqvist"
 
 // expatFixes are the fixed versions of one flaw on every release, so that one
-// page of the version data is complete.
-var expatFixes = map[string]string{"debian 12": "2.5.0-1+deb12u6", "debian 13": "", "ubuntu 22.04": "2.4.7-1ubuntu0.10", "ubuntu 24.04": "2.6.1-2ubuntu0.7", "ubuntu 26.04": "2.7.4-1ubuntu0.3", "rhel 8": "2.5.0-10.el8_10",
+// page of the version data is complete. The release without a fix is one that no
+// machine of the sample runs.
+var expatFixes = map[string]string{"debian 12": "2.5.0-1+deb12u6", "debian 13": "2.8.3-1~deb13u1", "ubuntu 22.04": "2.4.7-1ubuntu0.10", "ubuntu 24.04": "2.6.1-2ubuntu0.7", "ubuntu 26.04": "", "rhel 8": "2.5.0-10.el8_10",
 	"rhel 9": "2.5.0-9.el9_9.8", "rhel 10": "2.7.3-2.el10_3.8", "alpine 3.22": "2.10.0-r0", "alpine 3.23": "2.10.0-r0", "alpine 3.24": "2.10.0-r0", "alpine 3.25": "2.10.0-r0"}
 
 // flaws are the rows of the version data, by id and in the order of the ids,

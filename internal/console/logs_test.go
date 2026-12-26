@@ -147,6 +147,25 @@ func logsAndWhy(t *testing.T, c *client, scanID, sshID string, mounts map[string
 		}
 	}
 
+	// The page of a CVE answers from what is stored, and this service from the facts. The
+	// quick one may know less, and never more.
+	for _, id := range []string{"CVE-2024-6387", "CVE-2023-4911", "CVE-2025-26465", "CVE-2021-3156", "CVE-2024-47176", "CVE-2099-0001", "CVE-2099-0002", "CVE-2099-0004", "CVE-2099-0005", "CVE-2099-31337"} {
+		exact := map[string]any{}
+		for _, x := range at(c.want("/api/v1/why?limit=200&cve="+id), "items").([]any) {
+			exact[text(x, "machine.id")] = x
+		}
+		a := c.send("GET", "/api/v1/cves/"+id+"/machines?limit=200", "", nil)
+		if a.status == 404 {
+			continue // nothing in the content names it
+		}
+		for _, x := range at(a.data, "items").([]any) {
+			quick, sure := text(x, "mark"), text(exact[text(x, "machine.id")], "mark")
+			if quick != sure && quick != "not_known" || sure == "has" && quick != "has" {
+				t.Errorf("%s on %s is %s (%s) on the page of the CVE and %s for the scanner: %.400s", id, text(x, "machine.name"), quick, text(x, "answer"), sure, text(exact[text(x, "machine.id")], "sentence"))
+			}
+		}
+	}
+
 	// The levels.
 	if s := c.want("/api/v1/logs/settings"); text(s, "level") != "normal" {
 		t.Errorf("the levels: %v", s)

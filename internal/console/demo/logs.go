@@ -45,26 +45,30 @@ var sampleSet = sync.OnceValue(func() *contents.Set {
 		set.Detections = append(set.Detections, s.detections[id])
 	}
 	type key struct{ distro, release string }
-	lines := map[key]map[string]map[string][]string{} // package, version that fixes it, numbers
-	for _, g := range s.more.Feed {
-		distro, release := platform(g.OS)
-		k := key{distro, release}
-		if lines[k] == nil {
-			lines[k] = map[string]map[string][]string{}
+	lines := map[key]map[string]map[string][]string{} // package, version that fixes it or "", numbers
+	by, _ := flaws()
+	for _, f := range by {
+		if strings.HasPrefix(f.ID, "CVE-1999-") {
+			continue // the entries that only make the list long
 		}
-		if lines[k][g.Package] == nil {
-			lines[k][g.Package] = map[string][]string{}
-		}
-		for _, x := range g.Flaws {
+		for system, fixed := range f.fixed {
+			distro, release, _ := strings.Cut(system, " ")
+			k, name := key{distro, release}, f.Packages[0]
+			if lines[k] == nil {
+				lines[k] = map[string]map[string][]string{}
+			}
+			if lines[k][name] == nil {
+				lines[k][name] = map[string][]string{}
+			}
 			for n := range copies {
-				id := strings.TrimPrefix(x.ID, "CVE-")
+				id := strings.TrimPrefix(f.ID, "CVE-")
 				if n > 0 {
 					if id[5] == '0' {
 						break // the copy of CVE-2026-0989 has no form of a CVE
 					}
 					id = fmt.Sprintf("%s%02d", id, n)
 				}
-				lines[k][g.Package][x.Fixed] = append(lines[k][g.Package][x.Fixed], id)
+				lines[k][name][fixed] = append(lines[k][name][fixed], id)
 			}
 		}
 	}
@@ -77,6 +81,8 @@ var sampleSet = sync.OnceValue(func() *contents.Set {
 			feed = "ubuntu-osv"
 		case "rhel":
 			eco, feed = model.EcosystemRPM, "redhat-security-data-api"
+		case "alpine":
+			eco, feed = model.EcosystemAPK, "alpine-secdb"
 		}
 		e := model.Bundle{Kind: model.BundleRows, Distro: k.distro, Release: k.release, Complete: &complete, Records: len(packages), Feed: feed, FeedTime: signed, URL: "https://www.cve.org/CVERecord?id={id}", Licence: "sample"}
 		e.Path = model.BundlePath(e)
@@ -88,7 +94,15 @@ var sampleSet = sync.OnceValue(func() *contents.Set {
 				slices.Sort(ids)
 				packages[name][fixed] = slices.Compact(ids)
 			}
-			_ = enc.Encode(map[string]any{"package": name, "fixed": packages[name]})
+			line := map[string]any{"package": name}
+			if open := packages[name][""]; open != nil {
+				line["unfixed"] = open
+				delete(packages[name], "")
+			}
+			if len(packages[name]) > 0 {
+				line["fixed"] = packages[name]
+			}
+			_ = enc.Encode(line)
 		}
 		f, err := rows.Parse(e, []byte(text.String()))
 		if err != nil || len(f.Skipped) > 0 {
@@ -130,7 +144,7 @@ func systemOf(m *machine) *model.OSFact {
 // what the sample says.
 func (w *World) factsOf(m *machine) *model.Facts {
 	f := &model.Facts{OS: systemOf(m), Pkg: map[string]model.PkgFact{}, Unit: map[string]model.UnitFact{}, SSHD: map[string]string{"logingracetime": "120", "permitrootlogin": "prohibit-password", "port": "22", "x11forwarding": "no", "maxauthtries": "6", "allowusers": "provaset deploy"},
-		KV: map[string]map[string][]string{"/etc/ssh/ssh_config": {}}, Proc: map[string]model.ProcFact{"sshd": {Running: true}}, Listeners: []model.Listener{{Proto: "tcp", Address: "0.0.0.0", Port: 22, Process: "sshd"}}}
+		KV: map[string]map[string][]string{"/etc/ssh/ssh_config": {}}, Proc: map[string]model.ProcFact{"sshd": {Running: true}}, Listeners: []model.Listener{{Proto: "tcp", Address: "0.0.0.0", Port: 22, Process: "sshd"}}, Product: map[string]model.ProductFact{}}
 	eco, manager := model.EcosystemDeb, model.ManagerDpkg
 	switch f.OS.Family {
 	case "rhel":

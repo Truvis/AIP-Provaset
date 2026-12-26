@@ -58,6 +58,54 @@ func TestLogsAgreeWithTheFindings(t *testing.T) {
 	}
 }
 
+// TestQuickAnswersKnowNoMore holds the page of a CVE, which answers from what is
+// stored, against the answers from the facts. The quick one may know less, and never
+// more.
+func TestQuickAnswersKnowNoMore(t *testing.T) {
+	for _, opts := range []Options{{}, {Size: Large}} {
+		w := New(opts)
+		s, ctx := Services(w), context.Background()
+		ids := slices.Clone(load().ids)
+		for _, g := range load().more.Feed[:6] {
+			ids = append(ids, g.Flaws[0].ID)
+		}
+		differ := 0
+		for _, id := range ids {
+			exact := map[string]core.MachineWhy{}
+			for page := (core.Page{Limit: 200}); ; {
+				o, err := s.Logs.WhyAll(ctx, boss, id, core.WhyFilter{}, page)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, x := range o.Items {
+					exact[x.Machine.ID] = x
+				}
+				if page.Cursor = o.Next; page.Cursor == "" {
+					break
+				}
+			}
+			for page := (core.Page{Limit: 200}); ; {
+				list, err := s.Attacks.Machines(ctx, boss, id, core.CVEMachineFilter{}, page)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, x := range list.Items {
+					sure := exact[x.Machine.ID]
+					if x.Mark == sure.Mark || x.Mark == model.MarkUnknown && sure.Mark != model.MarkHas {
+						continue
+					}
+					if differ++; differ < 12 {
+						t.Errorf("%+v: %s on %s (%s): %s (%s) from the store, %s (%s) from the facts: %s", opts.Size, id, x.Machine.Name, x.OS, x.Mark, x.Answer, sure.Mark, sure.Answer, sure.Sentence)
+					}
+				}
+				if page.Cursor = list.Next; page.Cursor == "" {
+					break
+				}
+			}
+		}
+	}
+}
+
 // TestLogsOfTheSample goes through every service of the logs with each estate.
 func TestLogsOfTheSample(t *testing.T) {
 	for _, opts := range []Options{{}, {Size: Empty}, {Size: Large}, {Hostile: true}} {
