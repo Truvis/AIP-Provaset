@@ -14,30 +14,36 @@ import (
 // accessPage is the data of pages/access.html: machines that cannot be read or
 // are read less well than before, by cause.
 type accessPage struct {
-	Title, Lead string
-	Operator    bool
-	Waiting     bool // the button "Host keys" leads to a list with something in it
-	Check       int  // how many machines the button checks again
-	All         bool // it checks every machine
-	Causes      []accessCause
-	Less        *accessLess
-	Never       []neverRead
-	Fine        bool
-	None        bool
+	Lead     string
+	Operator bool
+	Check    int // how many machines the button checks again
+	Causes   []accessCause
+	Less     *accessLess
+	Never    []neverRead
+	Fine     bool // nothing is to repair, and the button checks every machine
+	None     bool // no machine is in the list
+	Empty    Empty
+	// Side is set when something stands beside the causes.
+	Side bool
+
+	Total, Read, AsBefore, ReadLess, Bad int
+	Bar                                  Stack
 }
 
 // accessCause is one cause with its machines.
 type accessCause struct {
 	ID, Head, Text string
+	Icon           Mark
 	Sources        []string
 	N              int
 	Rows           []accessRow
-	MoreHref       string
-	// Select is set when enough machines are in the group for a bar.
-	Select  bool
-	All     string // the filter that stands for the whole group
-	Setup   []keyAgain
-	Approve bool
+	SinceHead      string
+	Href           string // the list of all of them, where each action has its place
+	More           int
+	All            string // the filter that stands for the whole group
+	Do             Segment
+	Setup          []keyAgain
+	Look           *Command
 }
 
 // keyAgain are the commands that install a key again.
@@ -52,19 +58,26 @@ type accessRow struct {
 	ID, Name string
 	Host     Host
 	System   string
-	Say      string
+	Say      string // what happened, in a group with more than one cause
+	Since    string
 	LastGood LastGood
 	Kept     string
 	Owner    string
 	Next     Segment
 	// For machines that are read less well.
-	Lost       []string
+	Lost       []lostPart
 	Detections []string
 	Until      string
 }
 
+// lostPart is something that a machine no longer shows.
+type lostPart struct {
+	Name, Text string
+	Mono       bool
+}
+
 type accessLess struct {
-	N        int
+	N, More  int
 	Rows     []accessRow
 	MoreHref string
 	Remedies []LostFact
@@ -75,7 +88,7 @@ type neverRead struct {
 	Detections []string
 	Machines   int
 	Href       string
-	Systems    string
+	Systems    []Pair
 	Commands   []Command
 	Text       string
 }
@@ -91,18 +104,19 @@ const (
 // have the same remedy are one group.
 var causes = []struct {
 	id, head, text string
+	icon           string
 	troubles       []core.Trouble
 }{
-	{"host_key_changed", "Host key changed", "Another identity than the approved one. Provaset stopped before the login. After a new installation this is normal, without one it is not.", []core.Trouble{core.TroubleKeyChanged}},
-	{"login", "Login failed", "The machine answered, but it did not accept the key.", []core.Trouble{core.TroubleLogin}},
-	{"no_answer", "No connection", "The machine is off or moved, a firewall is in between, or sshd does not run.", []core.Trouble{core.TroubleNoAnswer, core.TroubleRefused}},
-	{"timeout", "Not finished in time", "The login worked, and the machine was too slow to be read to the end.", []core.Trouble{core.TroubleTimeout}},
-	{"platform", "System cannot be read", "Provaset knows how to read Linux systems with dpkg, rpm or apk. This is something else.", []core.Trouble{core.TroublePlatform}},
-	{"no_facts", "Nothing could be read", "The login worked, and no command gave an answer. The account needs a shell.", []core.Trouble{core.TroubleNoFacts}},
-	{"other", "Another problem", "The scan ended with an error that has no name here.", []core.Trouble{core.TroubleOther}},
-	{"host_key_waits", "Host key waits", "New machines. A person has to compare their keys first.", []core.Trouble{core.TroubleKeyWaits}},
-	{"not_set_up", "Not set up", "Added, but the public key is not on the machine yet.", []core.Trouble{core.TroubleNotSetUp}},
-	{"never_scanned", "Never scanned", "Set up, and no scan has looked at them yet.", []core.Trouble{core.TroubleNeverScanned}},
+	{"host_key_changed", "Host key changed", "Another identity than the approved one. Provaset stopped before the login. After a new installation this is normal, without one it is not.", "key", []core.Trouble{core.TroubleKeyChanged}},
+	{"login", "Login failed", "The machine answered, but it did not accept the key.", "key", []core.Trouble{core.TroubleLogin}},
+	{"no_answer", "No connection", "The machine is off or moved, a firewall is in between, or sshd does not run.", "no-read", []core.Trouble{core.TroubleNoAnswer, core.TroubleRefused}},
+	{"timeout", "Not finished in time", "The login worked, and the machine was too slow to be read to the end.", "clock", []core.Trouble{core.TroubleTimeout}},
+	{"platform", "System cannot be read", "Provaset knows how to read Linux systems with dpkg, rpm or apk. This is something else.", "machines", []core.Trouble{core.TroublePlatform}},
+	{"no_facts", "Nothing could be read", "The login worked, and no command gave an answer. The account needs a shell.", "question", []core.Trouble{core.TroubleNoFacts}},
+	{"other", "Another problem", "The scan ended with an error that has no name here.", "alert", []core.Trouble{core.TroubleOther}},
+	{"host_key_waits", "Host key waits", "New machines. A person has to compare their keys first.", "key", []core.Trouble{core.TroubleKeyWaits}},
+	{"not_set_up", "Not set up", "Added, but the public key is not on the machine yet.", "fixes", []core.Trouble{core.TroubleNotSetUp}},
+	{"never_scanned", "Never scanned", "Set up, and no scan has looked at them yet.", "wait", []core.Trouble{core.TroubleNeverScanned}},
 }
 
 func (s *Server) accessShow(w http.ResponseWriter, r *Request) error {
@@ -123,7 +137,8 @@ func (s *Server) accessShow(w http.ResponseWriter, r *Request) error {
 			bad += c.Machines
 		}
 	}
-	page := accessPage{Title: "Access", Operator: p.Roles.Has(core.RoleOperator), Check: bad + overview.ReadLess, Waiting: n[core.TroubleKeyChanged]+n[core.TroubleKeyWaits] > 0}
+	page := accessPage{Operator: p.Roles.Has(core.RoleOperator), Check: bad + overview.ReadLess, Total: total, Read: total - bad, ReadLess: overview.ReadLess, AsBefore: max(0, total-bad-overview.ReadLess), Bad: bad}
+	page.Bar = newStack("", "Machines", 0, Slice{"d", page.AsBefore, "Read as before"}, Slice{"u", page.ReadLess, "Read less well"}, Slice{"n", page.Bad, "Not checked"})
 	limits, err := services.Machines.Limits(ctx, p)
 	if err != nil {
 		return err
@@ -136,9 +151,11 @@ func (s *Server) accessShow(w http.ResponseWriter, r *Request) error {
 		if sum == 0 {
 			continue
 		}
-		x := accessCause{ID: c.id, Head: c.head, Text: c.text, N: sum, Approve: c.id == "host_key_waits", Select: page.Operator && sum > 1 && c.id != "not_set_up"}
+		x := accessCause{ID: c.id, Head: c.head, Text: c.text, Icon: Mark{Icon: c.icon}, N: sum, SinceHead: "Failed since"}
 		if c.id == "no_answer" {
 			x.Sources = limits.Sources
+			look := newCommand("sudo ss -lntp | grep sshd")
+			x.Look = &look
 		}
 		if err := s.accessRows(ctx, r, &x, c.troubles); err != nil {
 			return err
@@ -146,6 +163,23 @@ func (s *Server) accessShow(w http.ResponseWriter, r *Request) error {
 		if c.id == "login" && page.Operator {
 			if err := s.keysAgain(ctx, r, &x); err != nil {
 				return err
+			}
+		}
+		switch again := plural(sum, "Check it again", "Check these again"); c.id {
+		case "host_key_changed":
+			x.Do = Segment{Text: plural(sum, "Compare the two keys", "Compare the keys"), Href: "/host-keys"}
+			if sum == 1 && len(x.Rows) == 1 {
+				x.Do.Href = machineHref(x.Rows[0].ID) + "/host-key"
+			}
+		case "host_key_waits":
+			x.SinceHead, x.Do = "Seen since", Segment{Text: plural(sum, "Approve the host key", "Approve the host keys"), Href: "/host-keys"}
+		case "not_set_up", "never_scanned":
+			if x.SinceHead = "Added"; c.id == "never_scanned" && page.Operator {
+				x.Do.Text = again
+			}
+		default:
+			if page.Operator {
+				x.Do.Text = again
 			}
 		}
 		page.Causes = append(page.Causes, x)
@@ -157,40 +191,35 @@ func (s *Server) accessShow(w http.ResponseWriter, r *Request) error {
 	}
 	for _, g := range overview.Unreadable {
 		x := neverRead{Name: sourceName(g.Fact), Detections: g.Detections, Machines: g.Machines, Href: "/machines?access=reduced"}
-		var systems []string
 		for i, c := range g.Systems {
 			if i < 6 {
-				systems = append(systems, core.Visible(c.OS, 40)+" "+num(c.Machines))
+				x.Systems = append(x.Systems, Pair{Name: core.Visible(c.OS, 40), Text: num(c.Machines)})
 			}
 		}
-		x.Systems = strings.Join(systems, ", ")
-		x.Commands, x.Text = openAgain(core.DefaultSSHUser, g.Fact)
+		if page.Operator {
+			x.Commands, x.Text = openAgain(core.DefaultSSHUser, g.Fact)
+		}
 		page.Never = append(page.Never, x)
 	}
 	switch {
 	case total == 0:
-		page.None, page.Title = true, "No machine is in the list yet."
+		page.None = true
+		page.Empty = Empty{Icon: "key", Head: "There is nothing to log in to", Text: "This page lists the machines that cannot be read, sorted by what a person has to do about it."}
+		if page.Operator {
+			page.Empty.Actions = []Button{{Text: "Add a machine", Href: "/machines/new", Icon: "plus", Main: true}}
+		}
 	case bad == 0 && overview.ReadLess == 0:
-		page.Fine, page.All, page.Check = true, true, total
-		page.Title = plural(total, "The machine could be read.", "All %s machines could be read.")
-		page.Lead = "Nothing was lost since the scan before. Every scan compares this."
+		page.Fine = true
+		page.Lead = plural(total, "The machine could be read.", "All %s machines could be read.") + " Nothing was lost since the scan before."
+		page.Empty = Empty{Icon: "check", Head: "Nothing to repair", Text: "Every scan compares this. A machine that is read less well appears here, with its cause and the way to repair it.", Actions: []Button{{Text: "Host keys", Href: "/host-keys"}}}
+	case bad == 0:
+		page.Lead = "All " + num(total) + " machines were checked, and " + plural(overview.ReadLess, "1 was", "%s were") + " read less well than before."
+	case overview.ReadLess == 0:
+		page.Lead = plural(bad, "1 machine was", "%s machines were") + " not checked."
 	default:
-		today := " in their last scan."
-		if state, err := services.Dashboard.State(ctx, p); err != nil {
-			return err
-		} else if !state.LastScanAt.IsZero() && days(r.Now, state.LastScanAt) == 0 {
-			today = " today."
-		}
-		page.Lead = num(total-bad) + " of " + count(total, "machine was", "machines were") + " checked" + today
-		if bad > 0 && overview.ReadLess > 0 {
-			page.Lead += " " + num(bad) + " " + map[bool]string{true: "was", false: "were"}[bad == 1] + " not, and " + plural(overview.ReadLess, "1 was", "%s were") + " read less well than before."
-		} else if bad > 0 {
-			page.Lead += " " + plural(bad, "1 was", "%s were") + " not."
-		} else {
-			page.Lead += " " + plural(overview.ReadLess, "1 was", "%s were") + " read less well than before."
-		}
-		page.Lead += " Their findings stay open until a good scan."
+		page.Lead = plural(bad, "1 machine was", "%s machines were") + " not checked, and " + plural(overview.ReadLess, "1 was", "%s were") + " read less well than before."
 	}
+	page.Side = !page.None && (!page.Fine || len(page.Never) > 0)
 	return s.Render(w, r, http.StatusOK, "access", "Access", page)
 }
 
@@ -229,7 +258,20 @@ func (s *Server) accessRows(ctx context.Context, r *Request, x *accessCause, tro
 	for _, m := range list {
 		issue, _ := m.Issue(seen[m.ID])
 		g := open[m.ID]
-		row := accessRow{ID: m.ID, Name: core.Visible(m.Name, 0), Host: newHost(m.Name, machineHref(m.ID)), System: systemOf(m), LastGood: newLastGood(r.Now, m), Owner: m.Owner, Say: shortTrouble(r, m, issue)}
+		row := accessRow{ID: m.ID, Name: core.Visible(m.Name, 0), Host: newHost(m.Name, machineHref(m.ID)), System: systemOf(m), LastGood: newLastGood(r.Now, m), Owner: m.Owner}
+		since := issue.Since
+		if issue.Trouble == core.TroubleNotSetUp || issue.Trouble == core.TroubleNeverScanned {
+			since = m.CreatedAt
+		}
+		if !since.IsZero() {
+			row.Since = day(r.Now, since)
+		}
+		if x.ID == "no_answer" || x.ID == "other" {
+			row.Say = shortTrouble(r, m, issue)
+		}
+		if !m.LastGoodScanAt.IsZero() {
+			row.Kept = "None"
+		}
 		if g.Findings > 0 {
 			row.Kept = num(g.Findings)
 			if e := newMachineRow(r.Now, m, g).Exposed; e > 0 {
@@ -239,17 +281,12 @@ func (s *Server) accessRows(ctx context.Context, r *Request, x *accessCause, tro
 		row.Next = nextFor(r.Principal, issue)
 		x.Rows = append(x.Rows, row)
 	}
-	if x.N > len(list) {
-		// Two kinds of trouble have one filter only when the cause has a name
-		// of its own.
-		switch {
-		case x.ID == "no_answer":
-			x.MoreHref = "/machines?enabled=true&error=unreachable"
-		default:
-			x.MoreHref = "/machines?enabled=true&trouble=" + string(troubles[0])
-		}
-		x.All = strings.TrimPrefix(x.MoreHref, "/machines?")
+	// Two kinds of trouble have one filter only when the cause has a name of its
+	// own.
+	if x.All = "enabled=true&trouble=" + string(troubles[0]); x.ID == "no_answer" {
+		x.All = "enabled=true&error=unreachable"
 	}
+	x.Href, x.More = "/machines?"+x.All, x.N-len(list)
 	return nil
 }
 
@@ -328,7 +365,7 @@ func (s *Server) readLess(ctx context.Context, r *Request, overview core.AccessO
 	limit := fewOfCause
 	if x.N > fewOfCause {
 		limit = rowsOfCause
-		x.MoreHref = "/machines?read_less=true"
+		x.MoreHref, x.More = "/machines?read_less=true", x.N-limit
 	}
 	enabled := true
 	list, err := s.opts.Services.Machines.List(ctx, r.Principal, core.MachineFilter{ReadLess: true, Enabled: &enabled}, core.SortMachineName, core.Ascending, core.Page{Limit: limit})
@@ -354,7 +391,11 @@ func (s *Server) readLess(ctx context.Context, r *Request, overview core.AccessO
 		row := accessRow{ID: m.ID, Name: core.Visible(m.Name, 0), Host: newHost(m.Name, machineHref(m.ID)), System: systemOf(m), Owner: m.Owner, Next: Segment{Text: "See what it costs", Href: machineHref(m.ID) + "/access"}, Until: day(r.Now, m.Access.ReadUntil)}
 		for i, fact := range m.Access.Lost {
 			if i < 3 {
-				row.Lost = append(row.Lost, sourceName(fact))
+				part := lostPart{Name: sourceName(fact)}
+				if from, mono := sourceFrom(fact, ""); mono {
+					part.Text, part.Mono = from, true
+				}
+				row.Lost = append(row.Lost, part)
 			}
 			for _, d := range needed[fact] {
 				if !contains(row.Detections, d) && len(row.Detections) < 3 {

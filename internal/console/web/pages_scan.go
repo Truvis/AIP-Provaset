@@ -1533,16 +1533,30 @@ func (s *Server) accessRun(w http.ResponseWriter, r *Request, x core.Scan) error
 			row.Now = Mark{Text: "Not checked", Icon: "close"}
 			row.Say = map[core.TargetState]string{core.TargetCancelled: "The check was stopped", core.TargetInterrupted: "The console was stopped"}[t.State]
 		}
-		if page.Rows = append(page.Rows, row); len(page.Rows) > core.MaxPageSize {
-			page.Rows = page.Rows[:core.MaxPageSize]
-			page.More++
+		page.Rows = append(page.Rows, row)
+	}
+	// What can be read stands first, then what still needs work, then what
+	// has no answer yet.
+	order := []string{"check", "no-read"}
+	place := func(m Mark) int {
+		if i := slices.Index(order, m.Icon); i >= 0 {
+			return i
+		} else if m.Text == "Being checked" {
+			return 3
+		} else if m.Text == "Waiting" {
+			return 4
 		}
+		return 2
+	}
+	slices.SortStableFunc(page.Rows, func(a, b accessRunRow) int { return place(a.Now) - place(b.Now) })
+	if n := len(page.Rows) - core.MaxPageSize; n > 0 {
+		page.Rows, page.More = page.Rows[:core.MaxPageSize], n
 	}
 	page.NGood = len(page.Good)
 	total := len(targets)
 	switch {
 	case page.Running || page.Live:
-		page.Title, page.Lead = "Checking the access of "+count(total, "machine", "machines"), "One login per machine, nothing is scanned."
+		page.Title, page.Lead = "Checking the access of "+count(total, "machine", "machines"), "One login for each machine, nothing is scanned."
 		page.Work = &Work{ID: "state", Running: page.Running, Done: done, Total: total, Label: "Machines checked", Reload: "/scans/" + x.ID, StopText: "Stop",
 			Lead: num(done) + " of " + num(total) + plural(total, " is done.", " are done."), Text: plural(again, "1 can be read again.", "%s can be read again.") + " Started " + x.CreatedAt.UTC().Format("15:04") + " UTC."}
 		if again == 0 {

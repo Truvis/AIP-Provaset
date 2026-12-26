@@ -340,7 +340,7 @@ func TestChangedHostKey(t *testing.T) {
 	id := strings.TrimSuffix(strings.TrimPrefix(compare, "/host-keys/"), "/compare")
 	k := pendingKey(t, v, m)
 	v.post(compare, url.Values{"line": {"no fingerprint"}}).has(t, 400, "Nothing was compared.")
-	v.post(compare, url.Values{"line": {k.Fingerprint}}).has(t, 200, "The machine shows the new key too.", "Your comparison is stored.")
+	v.post(compare, url.Values{"line": {k.Fingerprint}}).has(t, 200, "The machine shows the new key too", "Your comparison is stored.")
 	v.post("/host-keys/"+id+"/approve-changed", url.Values{"what": {"keep"}, "fingerprint": {k.Fingerprint}}).has(t, 403)
 	// Nor as a first key, one by one or many at once.
 	for _, form := range []url.Values{{"fingerprint": {k.Fingerprint}, "by": {"hand"}}} {
@@ -352,7 +352,7 @@ func TestChangedHostKey(t *testing.T) {
 		t.Error("an operator approved a changed key with the bar")
 	}
 	v.as("m.okafor")
-	v.get(machineHref(m)+"/host-key").has(t, 200, "j.hale compared the keys", "What happened to the machine?", "Keep its history.", "Start a new one and retire the old one.")
+	v.get(machineHref(m)+"/host-key").has(t, 200, "Trust the new host key of legacy-billing-02?", "J. Hale compared the keys", "What happened to the machine?", "Keep its history", "Start a new one and retire the old one")
 	v.post("/host-keys/"+id+"/approve-changed", url.Values{"what": {"keep"}, "fingerprint": {"SHA256:" + strings.Repeat("C", 43)}}).hasNot(t, "is trusted")
 	v.post("/host-keys/"+id+"/approve-changed", url.Values{"what": {"keep"}, "fingerprint": {k.Fingerprint}}).has(t, 200, "The new host key is trusted.", "The history was kept.")
 	v.get("/host-keys").has(t, 200).hasNot(t, "legacy-billing-02")
@@ -407,13 +407,13 @@ func TestHostKeysAtOnce(t *testing.T) {
 
 func TestAccessCheck(t *testing.T) {
 	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
-	v.get("/access").has(t, 200, "Host key changed", "Login failed", "No connection", "Read less well than before", "The console connects from 10.5.0.8.", "Commands that install the key")
-	run := v.post("/access/check", url.Values{"which": {"trouble"}}).has(t, 200, "Checking the access of", "One login per machine, nothing is scanned.", "Before")
+	v.get("/access").has(t, 200, "6 machines were not checked, and 2 were read less well than before.", "Host key changed: 1 machine", "Login failed: 1 machine", "No connection: 2 machines", "Read less well than before: 2 machines", "The console connects from 10.5.0.8.", "Commands that install the key", "What the last scan saw", "Jump to a cause", "Never readable")
+	run := v.post("/access/check", url.Values{"which": {"trouble"}}).has(t, 200, "Checking the access of", "One login for each machine, nothing is scanned.", "So far", "Before")
 	v.checkPage(run)
 	v.post("/access/check", url.Values{}).has(t, 200, "Nothing is selected.")
 	v.post("/access/acknowledge", url.Values{"machine": {machineOf("print-gw-01")}}).has(t, 200, "Noted. This machine no longer counts as read less well.")
 	v.as("l.costa")
-	v.get("/access").has(t, 200).hasNot(t, "Commands that install", "Check access again")
+	v.get("/access").has(t, 200).hasNot(t, "Commands that install", "Check these", "Check it again")
 	v.post("/access/check", url.Values{"which": {"all"}}).has(t, 403)
 }
 

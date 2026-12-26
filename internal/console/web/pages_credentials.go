@@ -99,7 +99,7 @@ func (s *Server) credentialShow(w http.ResponseWriter, r *Request) error {
 		return s.credentialPage(w, r, http.StatusOK, c, nil)
 	}
 	page := credentialReadyPage{Credential: c, Line: publicLine(c)}
-	page.How = map[bool]string{true: "made", false: "imported"}[c.Generated] + " " + clock(r.Now, c.CreatedAt) + " by " + core.Visible(c.CreatedBy.Name, 60) + "."
+	page.How = map[bool]string{true: "made", false: "imported"}[c.Generated] + " " + clock(r.Now, c.CreatedAt) + " by " + core.Visible(c.CreatedBy.Public(), 60) + "."
 	if page.Setup, err = newKeySetup(core.DefaultSSHUser, c); err != nil {
 		return err
 	}
@@ -111,7 +111,7 @@ const machinesOfKey = 10
 
 func (s *Server) credentialPage(w http.ResponseWriter, r *Request, status int, c core.Credential, refused *core.Error) error {
 	page := credentialPage{Credential: c, Admin: r.Principal.Roles.Has(core.RoleAdmin), Line: publicLine(c), File: "/home/" + core.DefaultSSHUser + "/.ssh/authorized_keys"}
-	page.Lead = map[bool]string{true: "Made on this server", false: "Imported"}[c.Generated] + " on " + longDay(c.CreatedAt) + " by " + core.Visible(c.CreatedBy.Name, 60) + ". " + plural(c.Machines, "1 machine uses it.", "%s machines use it.")
+	page.Lead = map[bool]string{true: "Made on this server", false: "Imported"}[c.Generated] + " on " + longDay(c.CreatedAt) + " by " + core.Visible(c.CreatedBy.Public(), 60) + ". " + plural(c.Machines, "1 machine uses it.", "%s machines use it.")
 	if setup, err := newKeySetup(core.DefaultSSHUser, c); err == nil {
 		page.Setup = setup
 	}

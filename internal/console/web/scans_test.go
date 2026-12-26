@@ -76,7 +76,7 @@ func TestScanResult(t *testing.T) {
 
 func TestSchedules(t *testing.T) {
 	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
-	v.get("/schedules").has(t, 200, "4 of 5 are on.", "Every day at 06:00", "Monday to Friday at 12:00", "On day 1 at 23:00", "Every 8 hours from 00:00", "not started in time")
+	v.get("/schedules").has(t, 200, "4 of 5 are on.", "Every day at 06:00", "Monday to Friday at 12:00", "On day 1 at 23:00", "Every 8 hours from 00:00", "Switched off", "not started in time", "Give the schedule more time", "A run that was missed", "Two at the same time")
 	bad := url.Values{"name": {"Web"}, "what": {"tag"}, "tag": {"web"}, "cadence": {"weekly"}, "time": {"12:00"}, "until": {"11:30"}, "zone": {"Europe/Berln"}, "on": {"1"}}
 	a := v.post("/schedules", bad).has(t, 400, "The schedule was not created.", "3 fields need a look", "Choose at least one day.", "This is 30 minutes before the start.", "Did you mean Europe/Berlin?", "They cannot be worked out until the 3 marked fields are right.")
 	v.checkPage(a)
@@ -92,7 +92,7 @@ func TestSchedules(t *testing.T) {
 		want string
 	}{
 		{good("do", "preview"), "Saturday, 26 December, 06:00"},
-		{good("do", "preview"), "From 28 March 2027 the run starts at 04:00 UTC, because the clocks in Berlin change that night."},
+		{good("do", "preview"), "From 28 March 2027 it starts at 04:00 UTC, because the clocks in Berlin change that night."},
 		{good("do", "preview", "cadence", "weekly", "day", "mon"), "Monday, 28 December, 06:00"},
 		{good("do", "preview", "cadence", "monthly", "mday", "last"), "Thursday, 31 December, 06:00"},
 		{good("do", "preview", "cadence", "weekday", "week", "first", "wday", "sun"), "Sunday, 3 January 2027, 06:00"},
@@ -106,7 +106,7 @@ func TestSchedules(t *testing.T) {
 	v.get("/schedules").has(t, 200, "4 of 5 are on.")
 	v.post("/schedules", good("name", `<i>Test</i>`)).has(t, 200, "The schedule <i>Test</i> is saved.", "Its first run is tomorrow at 05:00 UTC.")
 	id := demo.ID("schedule", "Nightly scan")
-	v.get("/schedules/"+id).has(t, 200, "The next run is tomorrow, 26 December, at 06:00 in Berlin.", "That is 05:00 UTC. It scans all 41 machines.", "Last runs")
+	v.get("/schedules/"+id).has(t, 200, "The next run is tomorrow at 06:00 in Berlin, which is 05:00 UTC. It scans all 41 machines.", "Its last runs", "Delete it")
 	v.post("/schedules/"+id, url.Values{"do": {"off"}}).has(t, 200, "The schedule Nightly scan is off.", "This schedule is off.")
 	v.post("/schedules/"+id, url.Values{"do": {"on"}}).has(t, 200, "The schedule Nightly scan is on.")
 	v.post("/schedules/"+id+"/run", nil).has(t, 200, "All machines, 25 December", "being checked now")

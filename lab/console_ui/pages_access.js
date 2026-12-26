@@ -75,7 +75,7 @@ const MACHINES = [
   { name: "machines-filter-save", path: "/machines/save-filter?tag=web" },
   { name: "machine", design: "41/machine-payments-ledger-reconciliation-worker-03.html", steps: machine(LONG) },
   { name: "machine-findings", design: "41/machine-payments-ledger-reconciliation-worker-03-findings.html", steps: machine(LONG, "/findings") },
-  { name: "machine-findings-selected", design: "41/machine-payments-ledger-reconciliation-worker-03-findings.html", steps: async (tab, base) => { await machine(LONG, "/findings")(tab, base); await tab.check("input[data-item] >> nth=0"); await tab.evaluate(() => scrollTo(0, document.body.scrollHeight)); } },
+  { name: "machine-findings-selected", design: "41/machine-payments-ledger-reconciliation-worker-03-findings.html", steps: async (tab, base) => { await machine(LONG, "/findings")(tab, base); if (await tab.locator("input[data-item] >> nth=0").isVisible()) await tab.check("input[data-item] >> nth=0"); await tab.evaluate(() => scrollTo(0, document.body.scrollHeight)); } },
   { name: "machine-activity", design: "41/machine-payments-ledger-reconciliation-worker-03-activity.html", steps: machine(LONG, "/activity") },
   { name: "machine-activity-people", steps: machine(LONG, "/activity?kind=person") },
   { name: "machine-access", design: "41/machine-payments-ledger-reconciliation-worker-03-access.html", steps: machine(LONG, "/access") },
@@ -145,7 +145,7 @@ const changed = machine("legacy-billing-02", "/host-key");
 
 const ACCESS = [
   { name: "access", design: "41/access.html", path: "/access" },
-  { name: "access-500", design: "41/access.html", open: MANY, path: "/access" },
+  { name: "access-500", design: "500/access.html", open: MANY, path: "/access" },
   { name: "access-all-read", design: "500/access-all-read.html", open: "size=41&as=j.hale&allread=1", path: "/access" },
   { name: "access-none", open: NONE, path: "/access" },
   { name: "access-viewer", open: VIEWER, path: "/access" },
@@ -247,12 +247,12 @@ const SCHEDULES = [
     await tab.fill("#name", "Web and edge, in the week"); await tab.check("input[name=what][value=tag]");
     await tab.check("input[name=tag][value=web]"); await tab.check("input[name=tag][value=edge]");
     await tab.check("input[name=cadence][value=weekly]"); for (const d of ["mon", "tue", "wed", "thu", "fri"]) await tab.check(`input[name=day][value=${d}]`);
-    await fill(tab, { time: "12:00", zone: "Europe/Berlin" }); await submit(tab, main("Work out the next runs again"));
+    await fill(tab, { time: "12:00", zone: "Europe/Berlin" }); await submit(tab, main("Work out the next runs"));
   } },
   { name: "schedules-saved", design: "41/schedules.html", steps: async (tab, base) => { await row("/schedules", "Web and edge, weekdays")(tab, base); await submit(tab, main("Save the schedule")); } },
   { name: "schedule-error", design: "500/schedule-error.html", status: 400, path: "/schedules/new", steps: async (tab) => {
     await tab.fill("#name", "Web and edge, weekdays"); await tab.check("input[name=what][value=tag]"); await tab.check("input[name=tag][value=web]"); await tab.check("input[name=cadence][value=weekly]");
-    await fill(tab, { time: "12:00", until: "11:30", zone: "Europe/Berln" }); await submit(tab, main("Create the schedule"));
+    await fill(tab, { time: "12:00", until: "11:30", zone: "Europe/Berln" }); await submit(tab, main("Save the schedule"));
   } },
   { name: "schedule", design: "500/schedule.html", steps: row("/schedules", "Nightly scan") },
   { name: "schedule-monthly", design: "500/schedule.html", steps: row("/schedules", "Legacy, once a month") },

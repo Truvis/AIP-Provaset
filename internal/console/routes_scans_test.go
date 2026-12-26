@@ -64,7 +64,7 @@ func (w *tour) schedules() {
 	plan := c.page("/schedules/new")
 	plan.submit("/schedules", url.Values{"what": {"tag"}, "cadence": {"weekly"}, "time": {"25:99"}, "zone": {"Moon/Crater"}, "do": {"save"}}, 400, "").has("4 fields need a look: Tags , Days , Start at and Time zone")
 	weekly := url.Values{"name": {"Nightly"}, "what": {"tag"}, "tag": {"web"}, "cadence": {"weekly"}, "day": {"mon", "thu"}, "time": {"02:30"}, "zone": {"Europe/Berlin"}, "until": {"06:00"}, "do": {"preview"}}
-	plan.submit("/schedules", weekly, 200, "").has("The next runs Local time UTC").submit("/schedules", url.Values{"do": {"save"}}, 303, "/schedules").follow("The schedule Nightly is saved")
+	plan.submit("/schedules", weekly, 200, "").has("The next runs In Berlin UTC").submit("/schedules", url.Values{"do": {"save"}}, 303, "/schedules").follow("The schedule Nightly is saved")
 	schedule := text(c.want("/api/v1/schedules"), "items.0.id")
 	nightly := c.page("/schedules/"+schedule, "It scans 2 machines")
 	nightly.submit("/schedules/"+schedule, url.Values{"until": {"05:00"}, "do": {"save"}}, 303, ".*")

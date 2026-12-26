@@ -37,12 +37,14 @@ type hostKeysPage struct {
 	Changed     []hostKeyRow
 	New         []hostKeyRow
 	NNew        int
+	NChanged    int
+	None        bool // nothing waits for a decision
+	Empty       Empty
 	Silent      []core.Machine // no key was seen yet
 	NSilent     int
 	List        Field
 	Example     Command
 	Print       Command
-	CompareUp   bool // the form to compare many stands first
 	Operator    bool
 	Admin       bool
 	Pager       Pager
@@ -65,6 +67,12 @@ func newHostKeyRow(now time.Time, k core.HostKey) hostKeyRow {
 		}
 	}
 	return row
+}
+
+// Both are the key that was shown and the one in the list of a person, block
+// below block.
+func (x hostKeyRow) Both() []Print {
+	return []Print{{Name: "Shown to Provaset", Key: x.Shown, Tone: "u"}, {Name: "In your list", Key: *x.Printed, Tone: "u"}}
 }
 
 func (s *Server) hostKeyList(w http.ResponseWriter, r *Request) error {
@@ -123,7 +131,7 @@ func (s *Server) hostKeysForm(w http.ResponseWriter, r *Request, status int, for
 	}
 	page.Pager = newPager(r, len(waiting.Items), waiting.Next, "")
 	form.Name("list", "text", "the list")
-	page.List = form.Field(Field{ID: "list", Label: "Fingerprints from your machines", Type: "area", Rows: 4, InputClass: "mono", Plain: true, Hint: "Lines of ssh-keygen -l, or a known_hosts file. One line for each machine."})
+	page.List = form.Field(Field{ID: "list", Label: "Fingerprints from your machines", Type: "area", Rows: 4, InputClass: "mono", Plain: true, Hint: "Lines of ssh-keygen -l, or a known_hosts file. One line for each machine"})
 	var names []string
 	for i, x := range page.New {
 		if i < 3 && hostNameForm(x.HostKey.Machine.Name) {
@@ -134,8 +142,14 @@ func (s *Server) hostKeysForm(w http.ResponseWriter, r *Request, status int, for
 		names = []string{"web-05", "web-06", "web-07"}
 	}
 	page.Example = newCommand("for m in " + strings.Join(names, " ") + "; do\n  ssh \"$m\" ssh-keygen -l -f /etc/ssh/ssh_host_ed25519_key.pub\ndone")
-	page.CompareUp = len(page.New) > 3
 	changed := n[core.TroubleKeyChanged]
+	page.NChanged = max(changed, len(page.Changed))
+	if page.None = len(page.New) == 0 && len(page.Changed) == 0 && len(page.Silent) == 0; page.None {
+		page.Empty = Empty{Icon: "key", Head: "No host key waits for a decision", Text: "A new machine appears here as soon as Provaset has fetched its key. A machine that shows another key than before appears here too."}
+		if page.Operator {
+			page.Empty.Actions = []Button{{Text: "Add a machine", Href: "/machines/new", Icon: "plus", Main: true}}
+		}
+	}
 	switch {
 	case len(page.New) == 0 && len(page.Changed) == 0:
 	case changed > 0 && page.NNew > 0:
@@ -280,9 +294,13 @@ type keysApprovedPage struct {
 	N        int
 	Machines []string // ids
 	Open     []stillOpen
+	More     bool // the list of the host keys has more of them
 }
 
 func (keysApprovedPage) Place() string { return "/host-keys" }
+
+// openAfterApproval is how many machines without an approved key are named.
+const openAfterApproval = 20
 
 type stillOpen struct {
 	Host Host
@@ -368,12 +386,15 @@ func (s *Server) hostKeysApprove(w http.ResponseWriter, r *Request) error {
 	if page.Open, err = s.stillOpen(ctx, r); err != nil {
 		return err
 	}
+	if len(page.Open) > openAfterApproval {
+		page.Open, page.More = page.Open[:openAfterApproval], true
+	}
 	return s.Render(w, r, http.StatusOK, "host-keys-approved", "Host keys approved", page)
 }
 
 func (s *Server) confirmKeys(w http.ResponseWriter, r *Request, status int, form *Form, chosen []core.HostKey, seen []core.SeenKey) error {
 	form.Name("why", "reason", "the reason")
-	page := keysConfirmPage{Form: form, N: len(chosen), Reason: form.Field(Field{ID: "why", Label: "Why is no comparison needed?", Type: "area", Rows: 2, MaxLength: core.MaxReason, Required: true, Hint: "It stands in the audit log next to your name."})}
+	page := keysConfirmPage{Form: form, N: len(chosen), Reason: form.Field(Field{ID: "why", Label: "Why is no comparison needed?", Type: "area", Rows: 3, MaxLength: core.MaxReason, Required: true, Hint: "It stands in the audit log next to your name"})}
 	for i, k := range chosen {
 		row := newHostKeyRow(r.Now, k)
 		row.Value = seen[i].ID + "/" + seen[i].Fingerprint
@@ -582,6 +603,7 @@ type changedKeyPage struct {
 	// Asked is the page after a comparison.
 	Asked  bool
 	Title  string
+	Sub    string
 	Result []Print
 }
 
@@ -635,34 +657,48 @@ func (s *Server) changedKeyForm(w http.ResponseWriter, r *Request, status int, m
 		Admin: p.Roles.Has(core.RoleAdmin), Operator: p.Roles.Has(core.RoleOperator)}
 	page.Facts = strings.TrimPrefix(core.Visible(m.OS, 60)+" at ", " at ") + core.Visible(m.Address(), 120) + ", " + map[bool]string{true: "no owner", false: "owner " + core.Visible(m.Owner, 60)}[m.Owner == ""] + "."
 	if trusted != nil {
-		page.Two = append(page.Two, Print{Name: "Trusted key", Sub: "approved on " + sinceDay(now, trusted.DecidedAt) + " by " + core.Visible(trusted.DecidedBy.Name, 60) + ", last seen on " + sinceDay(now, cmp.Or(m.LastGoodScanAt, trusted.LastSeenAt)), Key: fingerprintBlocks(trusted.Fingerprint)})
+		page.Two = append(page.Two, Print{Name: "Trusted key", Sub: "approved on " + sinceDay(now, trusted.DecidedAt) + " by " + core.Visible(trusted.DecidedBy.Public(), 60) + ", last seen on " + sinceDay(now, cmp.Or(m.LastGoodScanAt, trusted.LastSeenAt)), Key: fingerprintBlocks(trusted.Fingerprint)})
 	}
-	page.Two = append(page.Two, Print{Name: "Key shown now", Sub: "first seen on " + sinceDay(now, shown.FirstSeenAt) + ", " + shown.FirstSeenAt.UTC().Format("15:04") + " UTC, and on every scan since", Key: fingerprintBlocks(shown.Fingerprint)})
+	page.Two = append(page.Two, Print{Name: "Key shown now", Sub: "since " + sinceDay(now, shown.FirstSeenAt) + ", " + shown.FirstSeenAt.UTC().Format("15:04") + " UTC, on every scan", Key: fingerprintBlocks(shown.Fingerprint), Tone: "u"})
 	page.Note = "Every scan since then has stopped before the login."
+	page.Title, page.Sub = core.Visible(m.Name, 100)+" shows another host key", "Provaset did not log in. That happens after a new installation. It also happens when another machine answers in its place."
 	if g.Findings > 0 && !m.LastGoodScanAt.IsZero() {
 		page.Note += " " + plural(g.Findings, "The finding of ", "The %s findings of ") + sinceDay(now, m.LastGoodScanAt) + plural(g.Findings, " stays open", " stay open") + ", " + num(g.Verdicts[model.VerdictExposed]) + " of them exposed."
 	}
 	form.Name("line", "text", "the line")
 	form.Name("why", "reason", "the reason")
-	page.Line = form.Field(Field{ID: "line", Label: "The line that the machine printed", Type: "area", Rows: 2, InputClass: "mono", Plain: true, Hint: "The whole line or only the part after SHA256. Provaset compares it with both keys."})
+	page.Line = form.Field(Field{ID: "line", Label: "The line that the machine printed", Type: "area", Rows: 2, InputClass: "mono", Plain: true, Hint: "The whole line or only the part after SHA256. Provaset compares it with both keys"})
 	if c := shown.Compared; c != nil {
-		who := core.Visible(c.By.Name, 60) + " compared the keys " + moment(now, c.At) + " UTC."
+		who := core.Visible(c.By.Public(), 60) + " compared the keys " + moment(now, c.At) + " UTC."
+		said, tone := "", "u"
+		if c.Match {
+			tone = "d"
+		}
 		old := trusted != nil && c.Fingerprint == trusted.Fingerprint
 		switch {
 		case c.Match:
-			page.Compared, page.Title = &Flash{Lead: who, Text: "The machine itself printed the new key."}, "The machine shows the new key too."
+			page.Compared, said = &Flash{Lead: who, Text: "The machine itself printed the new key."}, "The machine shows the new key too"
 		case old:
-			page.Compared, page.Title = &Flash{Stop: true, Lead: who, Text: "The machine itself printed the old key. Something else answers at its address."}, "The machine still has the old key."
+			page.Compared, said = &Flash{Stop: true, Lead: who, Text: "The machine itself printed the old key. Something else answers at its address."}, "The machine still has the old key"
 		default:
-			page.Compared, page.Title = &Flash{Stop: true, Lead: who, Text: "The machine itself printed a third key, which is neither of the two."}, "The machine printed a third key."
+			page.Compared, said = &Flash{Stop: true, Lead: who, Text: "The machine itself printed a third key, which is neither of the two."}, "The machine printed a third key"
 		}
-		page.Result = []Print{{Name: "Printed by the machine", Sub: "pasted by " + map[bool]string{true: "you", false: core.Visible(c.By.Name, 60)}[c.By.ID == p.UserID] + ", " + moment(now, c.At) + " UTC", Key: fingerprintBlocks(cmp.Or(c.Fingerprint, "SHA256:"))},
-			{Name: "Key shown to Provaset", Sub: map[bool]string{true: "the same", false: "another one"}[c.Match], Key: fingerprintBlocks(shown.Fingerprint)}}
-		page.Asked = r.URL.Query().Get("asked") != "" && !page.Admin
+		page.Result = []Print{{Name: "Printed by the machine", Sub: "pasted by " + map[bool]string{true: "you", false: core.Visible(c.By.Public(), 60)}[c.By.ID == p.UserID] + ", " + moment(now, c.At) + " UTC", Key: fingerprintBlocks(cmp.Or(c.Fingerprint, "SHA256:")), Tone: tone},
+			{Name: "Shown to Provaset", Sub: map[bool]string{true: "the same", false: "another one"}[c.Match], Key: fingerprintBlocks(shown.Fingerprint), Tone: tone}}
+		switch page.Asked = r.URL.Query().Get("asked") != "" && !page.Admin; {
+		case page.Asked && c.Match:
+			page.Title, page.Sub = said, "Your comparison is stored. An admin now decides whether Provaset trusts it."
+		case page.Asked:
+			page.Title, page.Sub = said, "Your comparison is stored. Do not trust the new key before somebody knows what answers there."
+		case c.Match && page.Admin:
+			page.Title, page.Sub = "Trust the new host key of "+core.Visible(m.Name, 100)+"?", who+" "+page.Compared.Text
+		case c.Match:
+			page.Sub = who + " " + page.Compared.Text + " An admin decides what follows."
+		}
 	}
 	if page.Admin {
-		page.Keep = form.Choice("what", "keep", "It is the same machine, installed again or with a new key", "Keep its history.", true)
-		page.New = form.Choice("what", "new", "It is another machine at the same address", "Start a new one and retire the old one.", false)
+		page.Keep = form.Choice("what", "keep", "It is the same machine, installed again or with a new key", "Keep its history", true)
+		page.New = form.Choice("what", "new", "It is another machine at the same address", "Start a new one and retire the old one", false)
 		if shown.Compared == nil || !shown.Compared.Match {
 			hint := "Nobody has compared the keys. Compare them above, or say why you trust this one. It stands in the audit log."
 			if shown.Compared != nil {

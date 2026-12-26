@@ -88,7 +88,7 @@ const tests = {
     ok(await tab.locator("details.menu[open]").count() === 0 && await tab.evaluate(() => document.activeElement.matches("details.menu summary")), "Escape closes it and the focus is where it was");
     await until(tab, "Select CVE-2021-3156 on legacy-billing-01"); await press(tab, "Space");
     ok((await tab.locator("[data-count]").innerText()) === "1 finding on 1 machine selected", "Space selects a row", await tab.locator("[data-count]").innerText());
-    await until(tab, "Set owner"); await opens(tab, "Enter");
+    await until(tab, "Change"); await opens(tab, "Enter");
     await until(tab, "Owner"); await tab.keyboard.type("Night shift");
     await opens(tab, "Enter");
     ok((await main(tab)).includes("1 finding belongs to Night shift now."), "the change is made", (await main(tab)).slice(0, 200));
@@ -135,7 +135,7 @@ const tests = {
     await tab.goto(base + "/settings/tokens"); await tab.fill("#name", "a" + EVIL.slice(0, 80)); await send("Make the token"); await looks("the name of a token");
     await tab.goto(base + "/reports/new"); await tab.fill("#title", EVIL); await Promise.all([tab.waitForEvent("load"), tab.click(".go .btn.main")]); await looks("the title of a report");
     await tab.goto(base + "/reports"); await looks("the list of reports");
-    await tab.goto(base + "/schedules/new"); await tab.fill("#name", EVIL); await tab.fill("#zone", EVIL); await send("Create the schedule"); await looks("a schedule that is refused");
+    await tab.goto(base + "/schedules/new"); await tab.fill("#name", EVIL); await tab.fill("#zone", EVIL); await send("Save the schedule"); await looks("a schedule that is refused");
     await tab.goto(base + "/settings/audit"); await looks("the audit log with all of it");
   },
 };

@@ -105,7 +105,7 @@ func (w *tour) oneAndManyMachines() {
 	c.page("/machines/selection?tag=web", "What should happen to 3 machines?").submit("/machines/change", url.Values{"do": {"again"}}, 303, "/machines")
 	eventually(t, "a scan of a selection", w.idle)
 	edge := "/machines/" + mounts["alpine319"]
-	c.page("/access", "1 was read less well than before", "Settings of the ssh server CVE-2024-6387")
+	c.page("/access", "1 was read less well than before", "Read less well than before: 1 machine", "CVE-2024-6387")
 	today := time.Now().UTC().Format("2 Jan")
 	c.page(edge+"/access", "Lost since the last good scan", "could be read on "+today+" and cannot be read since "+today).
 		submit("/access/acknowledge", nil, 303, edge+"/access").follow("What cannot be read stays unknown, and unknown is never shown as good")
@@ -140,7 +140,7 @@ func (w *tour) changedHostKey() {
 	eventually(t, "the refused login", w.ended(started.id()))
 	c.page("/scans/"+started.id(), "The machine still needs work", "db-replica-03 Host key changed")
 	c.page("/machines/"+sshID, "The host key changed. The login was refused")
-	c.page("/access", "Host key changed 1", "Provaset stopped before the login")
+	c.page("/access", "Host key changed: 1 machine", "Provaset stopped before the login")
 	c.page("/", "db-replica-03 Not checked The host key changed")
 	c.page("/host-keys", "1 changed key waits for a decision")
 	changed := c.page("/machines/"+sshID+"/host-key", "db-replica-03 shows another host key")

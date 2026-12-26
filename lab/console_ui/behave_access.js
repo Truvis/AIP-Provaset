@@ -79,13 +79,13 @@ const both = {
     await tab.fill("#name", "Weekend");
     await tab.check("input[name=cadence][value=weekly]");
     await tab.fill("#until", "01:00"); await tab.fill("#zone", "Europe/Berln");
-    await submit(tab, main("Create the schedule"));
+    await submit(tab, main("Save the schedule"));
     ok((await text(tab)).includes("3 fields need a look"), "three problems", (await text(tab)).slice(0, 300));
     ok(await tab.inputValue("#name") === "Weekend", "what was typed is still there");
     await tab.check("input[name=day][value=sat]"); await tab.fill("#until", ""); await tab.fill("#zone", "Europe/Berlin");
-    await submit(tab, main("Work out the next runs again"));
+    await submit(tab, main("Work out the next runs"));
     ok((await text(tab)).includes("Saturday, 26 December, 02:00"), "the next runs are shown");
-    await submit(tab, main("Create the schedule"));
+    await submit(tab, main("Save the schedule"));
     ok((await text(tab)).includes("The schedule Weekend is saved."), "it is saved", (await text(tab)).slice(0, 200));
   },
   async "discovery: search and add"({ tab, go, ok }) {

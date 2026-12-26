@@ -19,6 +19,8 @@ type schedulesPage struct {
 	Days  []string // the heads of the drawing
 	Rows  []scheduleRow
 	Notes []sentenceWith
+	More  string // how many notes have no room
+	Empty Empty
 }
 
 type scheduleRow struct {
@@ -34,6 +36,9 @@ type scheduleRow struct {
 	LastDay string
 	LastRef string
 }
+
+// scheduleNotes is how many schedules with a problem are named above the table.
+const scheduleNotes = 3
 
 // weekdayShort is "Mon".
 func weekdayShort(d time.Weekday) string { return d.String()[:3] }
@@ -148,14 +153,16 @@ func (s *Server) scheduleList(w http.ResponseWriter, r *Request) error {
 	}
 	var page schedulesPage
 	if len(list) == 0 {
+		page.Empty = Empty{Icon: "calendar", Head: "Nothing is scanned by itself", Text: "Without a schedule the findings get older until somebody starts a scan. Once a night is right for most machines. The content with new detections comes once a day too.",
+			Actions: []Button{{Text: "Scan every night", Href: "/schedules/new", Icon: "calendar", Main: true}, {Text: "Scan once now", Href: "/scans/new"}}}
 		return s.Render(w, r, http.StatusOK, "schedules", "Schedules", page)
 	}
 	for i := range 7 {
-		page.Days = append(page.Days, weekdayShort(r.Now.UTC().AddDate(0, 0, i).Weekday()))
+		page.Days = append(page.Days, weekdayShort(r.Now.UTC().AddDate(0, 0, i).Weekday())[:2])
 	}
 	on, whole := 0, ""
 	for _, x := range list {
-		row := scheduleRow{Schedule: x, When: whenText(x.Cadence), Where: cityOf(x.Cadence.Zone)}
+		row := scheduleRow{Schedule: x, When: whenText(x.Cadence), Where: cityOf(x.Cadence.Zone), Week: newWeek(r.Now, nil)}
 		if row.What, row.N, err = s.scheduleWhat(ctx, r, x); err != nil {
 			return err
 		}
@@ -167,18 +174,29 @@ func (s *Server) scheduleList(w http.ResponseWriter, r *Request) error {
 			zone := zoneOf(x.Cadence)
 			row.Week = newWeek(r.Now.In(zone), runsOf(x.Cadence, r.Now, 7*24, r.Now.AddDate(0, 0, 7)))
 			if row.Next = "Not planned"; !x.NextRunAt.IsZero() {
-				row.Next = day(r.Now, x.NextRunAt) + ", " + x.NextRunAt.UTC().Format("15:04")
+				on := day(r.Now, x.NextRunAt)
+				switch days(r.Now.UTC(), x.NextRunAt.UTC()) {
+				case 0:
+					on = "Today"
+				case 1:
+					on = "Tomorrow"
+				}
+				row.Next = on + ", " + x.NextRunAt.UTC().Format("15:04")
 			}
 			if x.All && whole == "" {
 				whole = core.Visible(x.Name, 80) + " has " + plural(row.N, "the one machine in it.", "all %s machines in it.")
 			}
 		} else if !x.ChangedAt.IsZero() {
-			row.Off = "since " + sinceDay(r.Now, x.ChangedAt) + ", by " + core.Visible(x.ChangedBy.Name, 60)
+			row.Off = "since " + sinceDay(r.Now, x.ChangedAt) + " by " + core.Visible(x.ChangedBy.Public(), 60)
 		}
 		if err := s.lastRun(ctx, r, &page, &row); err != nil {
 			return err
 		}
 		page.Rows = append(page.Rows, row)
+	}
+	if n := len(page.Notes) - scheduleNotes; n > 0 {
+		page.Notes = page.Notes[:scheduleNotes]
+		page.More = plural(n, "1 more schedule", "%s more schedules") + " did not come to all of its machines. The table marks each one."
 	}
 	page.Lead = num(on) + " of " + num(len(list)) + plural(on, " is on.", " are on.")
 	if on == len(list) {
@@ -236,12 +254,10 @@ type schedulePage struct {
 	*core.Schedule
 	ID, Heading string
 	Bar         Bar
-	Facts       []Pair
 	Lead, Text  string
 	On          bool
 	Form        *Form
 	Action      string
-	Button      string
 
 	Name     Field
 	What     [3]Choice // all, tag, names
@@ -258,9 +274,10 @@ type schedulePage struct {
 	Time     Field
 	Until    Field
 	Zone     Field
-	Strict   bool
-	Enabled  bool
+	Strict   Choice
+	Enabled  Choice
 
+	City  string
 	Runs  []plannedRun
 	Ends  bool // the last start is on the day after
 	Clock string
@@ -637,10 +654,12 @@ func (s *Server) scheduleSave(w http.ResponseWriter, r *Request, form *Form, old
 
 func (s *Server) scheduleForm(w http.ResponseWriter, r *Request, status int, form *Form, x *core.Schedule) error {
 	ctx, now := r.Context(), r.Now
-	page := &schedulePage{Schedule: x, Heading: "New schedule", Form: form, Action: "/schedules", Button: "Create the schedule", Strict: form.Is("strict", "1"), Enabled: form.Is("on", "1")}
+	page := &schedulePage{Schedule: x, Heading: "New schedule", Form: form, Action: "/schedules",
+		Strict:  Choice{Name: "strict", Value: "1", Many: true, On: form.Is("strict", "1"), Head: "Never lower a priority", Text: "Every finding keeps the full priority, also where a person approved a lower one"},
+		Enabled: Choice{Name: "on", Value: "1", Many: true, On: form.Is("on", "1"), Head: "The schedule is on"}}
 	title := "New schedule"
 	if x != nil {
-		page.ID, page.Heading, page.Action, page.Button, page.On = x.ID, core.Visible(x.Name, 80), "/schedules/"+x.ID, "Save the schedule", x.Enabled
+		page.ID, page.Heading, page.Action, page.On = x.ID, core.Visible(x.Name, 80), "/schedules/"+x.ID, x.Enabled
 		title = page.Heading
 		if err := s.scheduleHead(ctx, r, page); err != nil {
 			return err
@@ -659,8 +678,8 @@ func (s *Server) scheduleForm(w http.ResponseWriter, r *Request, status int, for
 	form.Name("time", "time", "Start at")
 	form.Name("until", "latest_start", "Start no machine after")
 	form.Name("zone", "zone", "Time zone")
-	page.Name = form.Field(Field{ID: "name", Label: "Name", MaxLength: core.MaxMachineName, Hint: "It stands in the list of scans and in messages."})
-	page.What = [3]Choice{form.Choice("what", "all", "All machines", "Also those that are added later.", true), form.Choice("what", "tag", "Machines with a tag", "A machine belongs to it as soon as it gets the tag.", false), form.Choice("what", "names", "Chosen machines", "The list stays as it is until you change it.", false)}
+	page.Name = form.Field(Field{ID: "name", Label: "Name", MaxLength: core.MaxMachineName, InputClass: "mid2", Hint: "It stands in the list of scans and in messages"})
+	page.What = [3]Choice{form.Choice("what", "all", "All machines", "Also those that are added later", true), form.Choice("what", "tag", "Machines with a tag", "A machine belongs to it as soon as it gets the tag", false), form.Choice("what", "names", "Chosen machines", "The list stays as it is until you change it", false)}
 	page.How = [5]Choice{form.Choice("cadence", "daily", "Every day", "", true), form.Choice("cadence", "weekly", "On some days of the week", "", false), form.Choice("cadence", "monthly", "Once a month", "", false),
 		form.Choice("cadence", "weekday", "On a weekday of the month", "", false), form.Choice("cadence", "hours", "Every few hours", "", false)}
 	if x != nil && x.Cadence.Kind == core.CadenceQuarterly {
@@ -676,7 +695,7 @@ func (s *Server) scheduleForm(w http.ResponseWriter, r *Request, status int, for
 		}
 	}
 	page.TagError, page.DayError, page.Days = form.Error("tags-err"), form.Error("days-err"), weekdays(form)
-	page.Names = form.Field(Field{ID: "names", Label: "Machines", Type: "area", Rows: 4, Plain: true, Hint: "One name or address per line."})
+	page.Names = form.Field(Field{ID: "names", Label: "Machines", Type: "area", Rows: 4, Plain: true, Hint: "One name or address for each line"})
 	var monthDays, weeks, weekday []Option
 	for d := 1; d <= 28; d++ {
 		monthDays = append(monthDays, Option{Value: itoa(d), Text: itoa(d)})
@@ -689,13 +708,13 @@ func (s *Server) scheduleForm(w http.ResponseWriter, r *Request, status int, for
 		weekday = append(weekday, Option{Value: strings.ToLower(weekdayShort(d)), Text: d.String()})
 	}
 	form.Set("hours", "8")
-	page.MonthDay = form.Field(Field{ID: "mday", Label: "Day of the month", Type: "select", InputClass: "short", Options: append(monthDays, Option{Value: "last", Text: "Last day"}), Hint: "Days 29 to 31 are missing in some months. Take the last day in their place."})
+	page.MonthDay = form.Field(Field{ID: "mday", Label: "Day of the month", Type: "select", InputClass: "short", Options: append(monthDays, Option{Value: "last", Text: "Last day"}), Hint: "Days 29 to 31 are missing in some months. Take the last day in their place"})
 	page.Week = form.Field(Field{ID: "week", Label: "Which one", Type: "select", Options: weeks})
 	page.Weekday = form.Field(Field{ID: "wday", Label: "Weekday", Type: "select", Options: weekday})
-	page.Hours = form.Field(Field{ID: "hours", Label: "Hours between two runs", Type: "number", Min: "1", Max: "23", InputClass: "short", Hint: "From 1 to 23. They count from midnight, and the minutes of the time below count."})
-	page.Time = form.Field(Field{ID: "time", Label: "Start at", InputMode: "numeric", MaxLength: 5, Placeholder: "00:00", Autocomplete: "off", Required: true, Hint: "24 hours"})
-	page.Until = form.Field(Field{ID: "until", Label: "Start no machine after", InputMode: "numeric", MaxLength: 5, Placeholder: "00:00", Autocomplete: "off", Hint: "Leave it empty for no limit."})
-	page.Zone = form.Field(zoneField("zone", "Time zone", "City of the zone, or UTC."))
+	page.Hours = form.Field(Field{ID: "hours", Label: "Hours between two runs", Type: "number", Min: "1", Max: "23", InputClass: "short", Hint: "From 1 to 23. They count from midnight, and the minutes of the time below count"})
+	page.Time = form.Field(Field{ID: "time", Label: "Start at", InputMode: "numeric", MaxLength: 5, Placeholder: "00:00", InputClass: "mono short", Autocomplete: "off", Required: true, Hint: "24 hours"})
+	page.Until = form.Field(Field{ID: "until", Label: "Start no machine after", InputMode: "numeric", MaxLength: 5, Placeholder: "00:00", InputClass: "mono short", Autocomplete: "off", Hint: "Empty for no limit"})
+	page.Zone = form.Field(zoneField("zone", "Time zone", "City of the zone, or UTC"))
 
 	// The next runs are those of the form and not of what is stored.
 	in, err := s.scheduleInput(ctx, r, form, x)
@@ -718,6 +737,7 @@ func (s *Server) scheduleForm(w http.ResponseWriter, r *Request, status int, for
 // them in UTC.
 func (p *schedulePage) nextRuns(now time.Time, in core.ScheduleInput) {
 	zone := zoneOf(in.Cadence)
+	p.City = cityOf(in.Cadence.Zone)
 	runs := runsOf(in.Cadence, now, 5, time.Time{})
 	if len(runs) == 0 {
 		return
@@ -755,7 +775,7 @@ func (p *schedulePage) nextRuns(now time.Time, in core.ScheduleInput) {
 		return
 	}
 	city, local := cityOf(c.Zone), change.In(zone)
-	p.Clock = "From " + after.In(zone).Format("2 January 2006") + " the run starts at " + after.UTC().Format("15:04") + " UTC, because the clocks in " + city + " change "
+	p.Clock = "From " + after.In(zone).Format("2 January 2006") + " it starts at " + after.UTC().Format("15:04") + " UTC, because the clocks in " + city + " change "
 	if after.In(zone).YearDay() == local.YearDay() {
 		p.Clock += "that night. No run is left out or done twice."
 	} else {
@@ -769,7 +789,7 @@ func (s *Server) scheduleHead(ctx context.Context, r *Request, page *schedulePag
 	if err != nil {
 		return err
 	}
-	page.Bar = Bar{Back: "/schedules", BackText: "Schedules", What: "schedule"}
+	page.Bar = Bar{Back: "/schedules", BackText: "Schedules", Here: core.Visible(x.Name, 60), What: "schedule"}
 	if i := slices.IndexFunc(list, func(y core.Schedule) bool { return y.ID == x.ID }); i >= 0 {
 		page.Bar.Position = num(i+1) + " of " + num(len(list))
 		if i > 0 {
@@ -779,9 +799,9 @@ func (s *Server) scheduleHead(ctx context.Context, r *Request, page *schedulePag
 			page.Bar.Next = "/schedules/" + list[i+1].ID
 		}
 	}
-	page.Facts = []Pair{{Text: "Made by " + core.Visible(x.CreatedBy.Name, 60) + " on " + longDay(x.CreatedAt)}}
+	by := " Made by " + core.Visible(x.CreatedBy.Public(), 60) + " on " + longDay(x.CreatedAt) + "."
 	if !x.ChangedAt.IsZero() {
-		page.Facts = append(page.Facts, Pair{Text: "Changed by " + core.Visible(x.ChangedBy.Name, 60) + " on " + sinceDay(now, x.ChangedAt)})
+		by = " Changed by " + core.Visible(x.ChangedBy.Public(), 60) + " on " + sinceDay(now, x.ChangedAt) + "."
 	}
 	_, n, err := s.scheduleWhat(ctx, r, x)
 	if err != nil {
@@ -794,30 +814,27 @@ func (s *Server) scheduleHead(ctx context.Context, r *Request, page *schedulePag
 		page.Lead, page.Text = "No next run is planned.", "Save the schedule again to plan it."
 	default:
 		t := x.NextRunAt.In(zone)
-		at := " at " + t.Format("15:04") + " in " + cityOf(x.Cadence.Zone) + "."
-		if cityOf(x.Cadence.Zone) == "UTC" {
-			at = " at " + t.Format("15:04") + " UTC."
-		}
 		layout := "Monday, 2 January"
 		if t.Year() != now.In(zone).Year() {
 			layout += " 2006"
 		}
+		on := "on " + t.Format(layout)
 		switch days(now.In(zone), t) {
 		case 0:
-			page.Lead = "The next run is today, " + t.Format("2 January") + "," + at
-		case 1, -1:
-			page.Lead = "The next run is tomorrow, " + t.Format("2 January") + "," + at
-		default:
-			page.Lead = "The next run is on " + t.Format(layout) + "," + at
+			on = "today"
+		case 1:
+			on = "tomorrow"
 		}
-		if cityOf(x.Cadence.Zone) != "UTC" {
-			page.Text = "That is " + x.NextRunAt.UTC().Format("15:04") + " UTC. "
+		at := " at " + t.Format("15:04") + " in " + cityOf(x.Cadence.Zone) + ", which is " + x.NextRunAt.UTC().Format("15:04") + " UTC."
+		if cityOf(x.Cadence.Zone) == "UTC" {
+			at = " at " + t.Format("15:04") + " UTC."
 		}
-		page.Text += "It scans " + count(n, "machine", "machines") + "."
+		page.Lead, page.Text = "The next run is "+on+at, "It scans "+count(n, "machine", "machines")+"."
 		if x.All {
-			page.Text = strings.Replace(page.Text, "It scans "+count(n, "machine", "machines"), "It scans "+plural(n, "the one machine", "all %s machines"), 1)
+			page.Text = "It scans " + plural(n, "the one machine", "all %s machines") + "."
 		}
 	}
+	page.Text += by
 	past, err := s.opts.Services.Scans.List(ctx, r.Principal, core.ScanFilter{ScheduleID: x.ID, Kind: core.KindScan}, core.Page{Limit: 5})
 	if err != nil {
 		return err
