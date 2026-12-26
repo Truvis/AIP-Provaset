@@ -1,0 +1,134 @@
+# The matrix lab
+
+Old and new versions of real services run on small Linux systems, the scanner logs in to each of them, and every answer is compared with what is true. What is true is written down before anything starts.
+
+**Is a container enough, or does it have to be a virtual machine?** A container is enough for everything that is not the kernel. The systems here are *system containers* (Incus): each has systemd, an SSH server, an address and an account for the scanner, and looks to the scanner like a server. Dozens fit where two virtual machines would. Another kernel, its modules, SELinux in force, Secure Boot and live patches need machines of their own, see [What a container cannot show](#what-a-container-cannot-show).
+
+| File | What it is |
+| --- | --- |
+| `table.yaml` | The matrix: 41 rows (service, version, system), 85 machines (row and setting), 29 flaws, and what is true for each |
+| `files.lock.yaml` | SHA-256 of every package under test |
+| `machines.yaml` | What needs a virtual machine, the flaws, and the four machines |
+| `setup-host.sh` | Prepares the lab machine once. `--dry-run` shows it, `--undo` takes it back |
+| `__main__.py` and the files next to it | Makes, starts, proves, snapshots, scans, compares and removes |
+| `tests/` | Tests with stand-ins for Incus and the scanner. No container, no network, no root |
+
+## Set it up
+
+You need a virtual machine with Ubuntu 24.04, 4 processors, 3 to 4 GB of memory and 40 GB of disk or more. On a Proxmox server `docs/PROXMOX_LAB.md` makes it: the machine `provaset-lab`. Log in to it over SSH. After that nothing needs Proxmox.
+
+In the directory of the project, on that machine:
+
+```sh
+sudo bash lab/matrix/setup-host.sh --dry-run
+sudo bash lab/matrix/setup-host.sh
+```
+
+Log out and in again, so that your account may use Incus. The scanner is one file. When `scripts/install.sh` has built the image, take it from there:
+
+```sh
+mkdir -p bin && docker create --name take-scanner provaset:dev && docker cp take-scanner:/usr/local/bin/provaset bin/provaset && docker rm take-scanner
+```
+
+## Run it
+
+```sh
+python3 lab/matrix check
+python3 lab/matrix run --only openssh-d12-old
+python3 lab/matrix run
+```
+
+The second line tries four machines. The first time it also makes the system Debian 12, which takes some minutes. The third line does everything. When it is interrupted, the same line goes on.
+
+| Command | Does |
+| --- | --- |
+| `plan` | Shows the groups and their memory, and changes nothing |
+| `run --only openssh debian-12 '*--broken'` | Only these: a row, a service, a system, or a pattern for machines |
+| `run --content DIR` | Another content directory, for example with version rows. Normal is `content/` of this tree |
+| `run --keep-wrong` | Keeps a machine, stopped, when an answer hides a flaw. `incus start --project provaset-matrix NAME` brings it back, and the snapshot `proven` is its state before the scan |
+| `run --memory 1500 --at-once 6` | Smaller groups |
+| `memory` | Measures 10, 20 and 40 machines at rest |
+| `remove`, `remove --systems` | Takes all containers away, and with the option the systems too |
+| `lock` | Writes the checksums of new rows |
+
+Exit status of `run`: 0 good, 1 an answer hides a flaw or a scan changed something on a machine, 2 the lab could not work, 3 some machines could not be tested.
+
+## Read the result
+
+`lab/.out/matrix/last/page.html` is the page for a person, `results.json` next to it the same as data, with the proof of each state. `expectations.json` holds what is true, written before the first machine started.
+
+| Word | Means |
+| --- | --- |
+| **WRONG, hides a flaw** | The scanner calls a machine safe that is open, or an affected build "not affected". The worst answer. It stands first |
+| wrong, but on the careful side | It reports a flaw that the setting closes or the build does not have. A check that looks only at the version does that on purpose |
+| says that it does not know | Honest, and a place to get better |
+| no check for this flaw yet | Nothing in the content knows this flaw. Silence proves nothing |
+| right | |
+| Not tested | The machine did not come into its state, so nothing was judged |
+| Reported and not foreseen | A flaw that the table does not name for this machine. Somebody has to look whether it is true |
+
+"True" is one of four words. *Open*: the build has the flaw and nothing closes it. *Closed*: the build has it, and the vendor says that this setting closes it. *Repaired*. *Nobody can say*: the vendor's words do not decide, so only "safe" would be a wrong answer.
+
+## What is in the matrix
+
+| Service | Versions | Settings |
+| --- | --- | --- |
+| OpenSSH | Debian 12 (old, new), Ubuntu 24.04, Rocky Linux 9.3, AlmaLinux 9.3 | default, on, off, broken |
+| nginx | Debian 12 (old, new), Debian 11 | default, on, off, broken |
+| Apache httpd | Debian 12 (old, new), Debian 11 as a proxy, Debian 11 with 2.4.49 | default, on, off, broken |
+| Samba | Ubuntu 20.04, Debian 12 | default, on, off, broken |
+| PHP-FPM | Debian 10 behind nginx, Debian 12 (old, new) | default, on |
+| PostgreSQL, MariaDB | Debian 12 (old, new) | default, broken |
+| Redis | Debian 12 (old, new) | default, off, broken |
+| Tomcat | Debian 12 (old, new), and the archive of the project without a package | default, on, broken |
+| BIND | Debian 12 (old, new) | default, off, broken |
+| Exim, Postfix, CUPS | Debian 12 (old, new) | default, on or off |
+| Squid | Debian 12 | default, off, broken |
+| sudo, glibc | Debian 12, Ubuntu 20.04, Ubuntu 22.04 | default, on |
+| Docker Engine | Debian 12 | default, on |
+
+*On* opens the flaw, *off* closes it. *Broken* is the state that people forget: somebody writes the safe setting with a mistake in the file, the service refuses the file, and **the old process goes on with the old setting**. The file looks safe and the machine is not.
+
+Alpine is not in here. It has no systemd, and its cases stay in the Docker lab (`lab/README.md`).
+
+## Add a row
+
+1. Write the row into `table.yaml`: the version, a day on which the archive had it, `affected` or `repaired` for each flaw, and the page that says so. For another setting write what it closes and why, in the words of the vendor. **Never take it from an answer of the scanner.**
+2. `python3 lab/matrix lock` asks the archive of that day and writes the checksums. It says so when the archive does not have this version.
+3. `python3 lab/matrix check`, then `run --only` the new row.
+
+A setting needs a `proof`: a command of the program itself that shows the state (`sshd -T`, `nginx -T`, `squid -k parse`). For programs that the detection engine knows, `ask` takes the test from `pipeline/provaforge/forge/back/recipes.yaml`. **It never sends a request that triggers a flaw.** Without a proof the table is refused, and when a proof fails, the machine is "not tested".
+
+Where old versions come from: `snapshot.debian.org` and `snapshot.ubuntu.com` (every version since 2005 and since March 2023, by day), the vaults of Rocky Linux and AlmaLinux, `archive.apache.org`. A version of Ubuntu that no pocket had on any day since March 2023 is only at Launchpad, which the lab does not ask yet.
+
+## Why this is safe
+
+- **No way out.** The containers hang on a bridge without a network card (`pvmx0`, 10.77.1.0/24), without NAT, routing, DHCP and names, and have no default route. A firewall table of its own drops everything from there to another network and every connection that a container opens to the lab machine. Containers do not reach each other. It is not the lab network 10.77.0.0/24 of the second network card: nobody but the lab machine has to reach these services, so nobody else can.
+- **Tried from inside, as root,** with a default route added, forwarding and NAT switched on outside: no connection to the lab machine, to its other address, to another container, to the network outside or to the internet.
+- **Installing without a network.** While a service is installed, one port inside of the container leads to a small proxy on the lab machine (`archive.py`). It asks only the hosts that `table.yaml` names, over HTTPS, and keeps each file with its SHA-256. The port is gone before a machine is started for a test.
+- **Signed and compared.** apt and dnf check the signature of the distribution, and the lab compares the packages under test with `files.lock.yaml`.
+- **Nothing else is touched.** Everything lies in the project `provaset-matrix` of Incus, and every command names it.
+- **The scan is watched.** After each scan the lab looks whether the service still runs as the same process and whether anything changed in `/etc`, `/usr`, `/opt`, `/home`, `/root`, `/boot`, `/srv` and `/var/www`. If so, the run fails.
+- The containers are not privileged. Docker Engine in a container needs nesting, and only that row has it.
+- No exploit, no test that triggers a flaw, no password. The scanner logs in with a key of the lab that opens nothing else.
+
+When the harmless tests of the detection engine exist, they belong in here: switched on for these machines only, as a third way to ask next to the scan account and the administrator.
+
+MEMORY
+
+## What a container cannot show
+
+`machines.yaml` has the details, the kernels and where they come from.
+
+| Subject | Flaws of our set |
+| --- | --- |
+| Another kernel | CVE-2019-11477, CVE-2021-22555, CVE-2022-0185, CVE-2023-0386, CVE-2024-1086, CVE-2025-39682, CVE-2026-31431, CVE-2026-46300, CVE-2026-53362 |
+| Modules of the kernel: loaded, blocked, built in | CVE-2025-39682, CVE-2026-31431, CVE-2026-46300 (and CVE-2024-1086, CVE-2023-0386 in a rare state) |
+| Values that the whole machine shares (`kernel.core_pattern`, `fs.suid_dumpable`) | CVE-2025-4598: a container shows the package and the files, not the value in force |
+| SELinux in force | CVE-2017-7494 names it as a protection. More important: whether the scan can read everything with it |
+| Secure Boot | None today. Some files are closed then, also for root, and have to become "unknown" |
+| Live patches | None of its own. The scanner does not see them and calls such a machine affected, which is the careful side |
+
+Four machines are enough, one at a time, with 0.8 to 1.5 GB of memory: Debian 12 with three kernels, Ubuntu 20.04 with two, Rocky Linux 9 with SELinux, Ubuntu 24.04 with Secure Boot. The first and the third are made by `docs/PROXMOX_LAB.md` already. No code builds the other two yet.
+
+TRIED

@@ -183,6 +183,7 @@ tar --numeric-owner --exclude=./dev/* -C /build -cf /root/build.tar .
         text = "\n".join(lines)
         return (f"rm -f /etc/apt/sources.list.d/*\ncat > /etc/apt/sources.list <<'END'\n{text}\nEND\n"
                 f"printf 'Acquire::http::Proxy \"http://127.0.0.1:{self.archive.port}\";\\nAcquire::Check-Valid-Until \"false\";\\nAcquire::Retries \"3\";\\nAcquire::Languages \"none\";\\nAPT::Install-Recommends \"false\";\\n' > /etc/apt/apt.conf.d/99lab\n"
+                "printf '#!/bin/sh\\nexit 101\\n' > /usr/sbin/policy-rc.d; chmod 0755 /usr/sbin/policy-rc.d\n"
                 "apt-get -q update >/tmp/lab-out 2>&1 || { tail -5 /tmp/lab-out; exit 1; }\n")
 
     def _install_common(self, family: str) -> str:
@@ -229,6 +230,7 @@ tar --numeric-owner --exclude=./dev/* -C /build -cf /root/build.tar .
         self._with_archive(own, script, timeout=2400)
         if build.row.get("url"):
             self.incus.push_file(own, self.archive.fetch(build.row["url"], self.locked(build).get(Path(build.row["url"]).name)).path, "/root/project-file")
+        # During the installation nothing is started: a service that cannot start yet would end it. Each machine starts it.
         if build.service.get("install"):
             self.incus.shell(own, "set -e\n" + build.service["install"], timeout=600, check=True)
         self._same_files(build)
@@ -358,7 +360,7 @@ systemctl list-jobs --no-pager | head; exit 1"""
 
     def _keep(self, name: str, snapshot: str) -> None:
         """Takes the traces of the archive away and stores the stopped container."""
-        self.incus.shell(name, """rm -f /etc/apt/apt.conf.d/99lab /etc/apt/preferences.d/lab
+        self.incus.shell(name, """rm -f /etc/apt/apt.conf.d/99lab /etc/apt/preferences.d/lab /usr/sbin/policy-rc.d
 rm -rf /var/lib/apt/lists/* /var/cache/apt/*.bin /var/cache/apt/archives/*.deb /var/cache/dnf /var/log/journal/*
 sync""")
         self.incus.stop(name)

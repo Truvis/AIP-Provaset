@@ -103,6 +103,7 @@ services:
     title: nginx
     packages: {debian: [nginx]}
     unit: {debian: nginx.service}
+    install: &no-ipv6 "[ -e /proc/net/if_inet6 ] || sed -i '/listen \\[::\\]/d' /etc/nginx/sites-available/default"  # only for a kernel without IPv6
     recipe: nginx-systemd
     memory: 35
     settings:
@@ -237,6 +238,7 @@ services:
     title: PHP-FPM behind nginx
     packages: {debian: [php7.3-fpm, php7.3-cli, php7.3-common, php7.3-json, php7.3-opcache, php7.3-readline]}
     with: [nginx]
+    install: *no-ipv6
     unit: {debian: php7.3-fpm.service}
     memory: 45
     settings:
