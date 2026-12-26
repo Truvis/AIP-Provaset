@@ -7,11 +7,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from ...research import load_evidence
 from ...util import PipelineError, info, read_json, rfc3339, utc_now, write_json, write_text
+from ...workdir import WorkDir
 from .. import contracts, library
 from . import detection as detection_module
-from . import gate, lessons, page, proof, states, steps
+from . import gate, kits, lessons, page, proof, states, steps
 from . import library as attacks_module
+from .attacks import rows as rows_module
 from .attacks.rows import Knowledge, Published
 from .kits import Kit
 from .scanner import Scanner
@@ -28,22 +31,44 @@ class Options:
     versions: dict[str, str] = field(default_factory=dict)
     meta: dict[str, Any] = field(default_factory=dict)
     rows_checked: str | None = None  # "" when the rows were compared with their feeds today and match
+    dress: Any = None  # front.build.dress: title, severity, quotes and sources from the evidence
+    review: Any = None  # front.review.write: its page has the quotes with their addresses. Without claims page.py writes one
+
+
+def forge_dir(work: Path, cve: str) -> contracts.ForgeDir:
+    return contracts.ForgeDir(WorkDir(Path(work)).cve(cve).root / "forge")
+
+
+def options_of(form: dict[str, Any], claims: dict[str, Any] | None, lists: Published, lab: Any = None) -> Options:
+    """What a run can use for a form that nobody has seen before: the kits of its program, and what its claims say about versions."""
+    out = Options(know=knowledge_of(claims, form), lists=lists, lab=lab)
+    if lab is not None:
+        out.kits = kits.for_form(form)
+    return out
 
 
 def run(work: Path, cve: str, scanner: Scanner, lab: Any = None, options: Options | None = None) -> Path:
-    root = Path(work) / cve
-    where = contracts.ForgeDir(root / "forge")
+    where = forge_dir(work, cve)
     form = contracts.require("form", read_json(where.form))
     claims = read_json(where.claims) if where.claims.is_file() else None
     if claims is not None:
         found = contracts.form_problems(form, claims)
         if found:
             raise PipelineError(f"{cve}: the form goes back to the front half: {'; '.join(found[:3])}")
-    document = read_json(root / "rows.json")
-    rows = document["rows"] if isinstance(document, dict) else document
-    options = options or Options(know=knowledge_of(claims, form))
+    document = read_json(where.rows if where.rows.is_file() else WorkDir(Path(work)).cve(cve).rows)
+    options = options or options_of(form, claims, Published(None), lab)
     options.lab = options.lab or lab
-    run_documents(form, rows, claims, scanner, where, options)
+    if options.dress and claims is not None:
+        evidence, dress = load_evidence(Path(work), cve), options.dress
+        options.dress = lambda check: dress(check, evidence, claims, form)
+    else:
+        options.dress = None
+    if options.rows_checked is None and claims is not None:
+        # The rows were made from the feeds by code. What the pages say about versions is compared with them.
+        options.rows_checked = "; ".join(r["note"] for r in claims.get("rows_check", []) if r["agrees"] == "no")
+    run_documents(form, document["rows"], claims, scanner, where, options)
+    if options.review and claims is not None:
+        options.review(Path(work), cve)
     return where.score
 
 
@@ -74,6 +99,8 @@ def run_documents(form: dict[str, Any], rows: list[dict[str, Any]], claims: dict
     wrong: list[str] = []
     for flat in (False, True):
         check = detection_module.make_detection(form, table, rows, claims=claims, meta=options.meta, flat=flat)
+        if options.dress:
+            check = options.dress(check)
         wrong = detection_module.settle_tests(check, scanner, path) if check["tests"] else []
         if check["tests"] and check["exposure"] is not None and not wrong:
             steps.strengthen(path, scanner, form, detection_module.pool(form, table, rows))
@@ -109,6 +136,9 @@ def run_documents(form: dict[str, Any], rows: list[dict[str, Any]], claims: dict
 
     # 5. the gate
     documents = {"form": form, "states": table, "detection": check, "proof": shown, "attacks": tried, "rows": rows, "claims": claims}
+    early = rows_module.too_early(rows, options.know, options.lists)
+    if early:
+        options.rows_checked = "; ".join(early)[:300]
     score = gate.decide(documents, lint=lint, mutations=changed, elsewhere=silent, rows_checked=options.rows_checked, made_at=made_at, lab_seconds=lab_seconds)
     documents["score"] = score
     write_json(where.score, score)

@@ -24,7 +24,7 @@ GROUPS: dict[str, Callable[..., Iterable[Case]]] = {
     "safe-by-another-way": place.safe_by_another_way, "invisible-characters": text.spelling, "path-and-pattern-spelling": text.includes,
     "word-boundary": text.word_boundaries, "file-of-the-process-not-read": text.file_of_the_process, "file-not-there": text.file_not_there,
     "meaning-depends-on-version": text.old_syntax, "value-the-program-ignores": text.not_taken_while_running, "text-changed-after-start": moment.text_changed_after_start,
-    "old-process": moment.old_process, "less-sight": moment.less_sight,
+    "included file changed": moment.included_file_changed, "secret-in-the-report": moment.secrets, "old-process": moment.old_process, "less-sight": moment.less_sight,
 }
 NEEDS_VERSIONS = ("second-program", "old-process")
 
@@ -191,9 +191,12 @@ def _by_version(detection: Path, probes: list[rows_module.Probe], scanner: Scann
     held: dict[tuple[str, str], dict[str, Any]] = {}
     for probe, answer in zip(probes, rows_module.ask(scanner, detection, probes)):
         wanted = ["exposed", "affected_exposure_unknown", "version_unknown"] if probe.truth == "exposed" else ["not_applicable", "not_affected"]
-        outcome = judge(probe.truth, answer, wanted, limit=False)
+        silent = probe.klass == "package-without-a-row" and answer == "not_applicable"
+        outcome = judge(probe.truth, answer, wanted, limit=silent)
         case = {"id": f"{probe.klass}/{probe.step.replace(' ', '-')}/{probe.distro}-{probe.release}/{len(out)}"[:200], "step": probe.step, "build": probe.build[:2000], "truth": probe.truth,
                 "truth_by": probe.why[:500], "runs": [{"view": "live_root", "by": "facts", "answer": answer}], "outcome": outcome, "_count": 1}
+        if silent:
+            case["limit"] = f"No row names the package {next(iter(probe.packages))}, so the report says nothing about it."
         if outcome in ("wrong_safe", "wrong_alarm"):
             out.append(case)
         elif (probe.step, answer) in held:

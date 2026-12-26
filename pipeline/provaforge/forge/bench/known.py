@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -62,3 +64,15 @@ def kits(cve: str) -> list[Kit]:
 def versions(cve: str) -> dict[str, str]:
     """The fixed version of the release on which the kits run, from the feeds, for machines whose package entry is changed by hand."""
     return dict(flaws()[cve].get("versions") or {})
+
+
+@contextmanager
+def instead(other: dict[str, dict[str, Any]]) -> Iterator[None]:
+    """For the held-back part: the functions of this module speak about other flaws for a while."""
+    global flaws
+    normal = flaws
+    flaws = lambda: other  # type: ignore[assignment]  # noqa: E731
+    try:
+        yield
+    finally:
+        flaws = normal

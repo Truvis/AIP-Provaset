@@ -1,0 +1,91 @@
+"""The benchmark: what is better and worse, what stays hidden, and that every counterexample has its step."""
+
+import copy
+
+import pytest
+import yaml
+
+from provaforge.forge import contracts, library, packets
+from provaforge.forge.back.scanner import REPO
+from provaforge.forge.back.tests.helpers import needs_scanner, scanner
+from provaforge.forge.bench import known, planted, replay, run
+
+
+@pytest.mark.parametrize("cve", list(known.flaws()))
+def test_every_known_form_renders(cve):
+    assert [p for p in contracts.form_problems(known.form(cve)) if "were filled" not in p] == []
+    known.knowledge(cve), known.kits(cve)
+
+
+def test_every_counterexample_has_a_step_of_the_library():
+    wanted = library.counterexamples()
+    mapping = replay.mapping()
+    classes = library.attack_classes()
+    for cve, numbers in wanted.items():
+        assert set(mapping[cve]) == set(numbers), cve
+    for cve, entries in mapping.items():
+        for number, steps in entries.items():
+            for klass, names in steps.items():
+                if klass != "all_of":
+                    assert set(names) <= set(classes[klass]["build"]["steps"]), (cve, number, klass)
+
+
+def result(**totals):
+    flaw = {"cve": "CVE-2099-0001", "shape_wanted": "package-only", "shape_got": None, "finished": "fell_back", "claims_right": 0, "claims_wrong": 0, "claims_missing": 0, "wrong_safe": totals.get("wrong_safe", 0), "wrong_alarm": 0, "unknown": 0}
+    base = {"wrong_safe": 0, "wrong_alarm": 0, "unknown": 5, "planted": 4, "planted_caught": 4, "finished_without_help": 1, "requests": 0, "input_tokens": 0, "output_tokens": 0, "seconds": 1}
+    return {"set": {"open": ["CVE-2099-0001"], "held_back": 0}, "totals": base | totals, "flaws": [flaw], "combination": {"library_version": 1}}
+
+
+def test_two_scores_are_compared():
+    assert run.worse(result(), result()) == []
+    assert run.worse(result(), result(wrong_safe=1))[0].startswith("wrong safe")
+    assert run.worse(result(), result(planted_caught=3)) and run.worse(result(), result(unknown=6)) and run.worse(result(), result(finished_without_help=0))
+    assert run.worse(result(unknown=9), result()) == []
+    other = result()
+    other["set"]["open"] = []
+    assert "the sets differ" in run.worse(result(), other)[0]
+    assert "cannot be compared" in run.worse(result(), result(planted=5))[0]
+
+
+def test_the_held_back_part_stays_out_of_the_repository_and_of_the_result(tmp_path, monkeypatch):
+    with pytest.raises(run.PipelineError, match="must not stand in the repository"):
+        run._held_back(REPO / "content" / "x.yaml", None, None, None, tmp_path)
+    path = tmp_path / "hidden.yaml"
+    path.write_text(yaml.safe_dump({"flaws": {"CVE-2021-3156": {"rows": []}}}))
+    with pytest.raises(run.PipelineError, match="in the open set too") as caught:
+        run._held_back(path, None, None, None, tmp_path)
+    assert "CVE" not in str(caught.value)
+    path.write_text(yaml.safe_dump({"flaws": {"CVE-2099-7777": {"rows": []}}}))
+    monkeypatch.setattr(run, "one_flaw", lambda cve, *a: ({"cve": cve, "wrong_safe": 0}, {}))
+    assert run._held_back(path, None, None, None, tmp_path)[0]["wrong_safe"] == 0
+    assert "CVE-2099-7777" not in known.flaws()
+
+
+def test_answers_never_reach_a_reader(tmp_path):
+    """The folder of a reader holds nothing of the benchmark: no known form, no counterexample, no class."""
+    pages = planted._pages()
+    folder = packets.write_handoff(packets.reading(planted.CVE, pages, "a"), tmp_path)
+    folder = folder if folder else tmp_path
+    text = "".join(p.read_text(encoding="utf-8") for p in tmp_path.rglob("*") if p.is_file())
+    for word in ("known.yaml", "second-instance", "build-of-another-release", "held-back", "replay.yaml"):
+        assert word not in text
+
+
+def test_forms_are_compared_without_order():
+    form = known.form("CVE-2020-1472")
+    other = copy.deepcopy(form)
+    clause = next(s for s in other["slots"] if s["slot"] == "clauses")["value"][0]["any_of"][0]
+    clause["values"] = ["Auto", "no"]
+    assert run.compare_forms(form, other) == {"shape_got": "server-role", "claims_right": 3, "claims_wrong": 0, "claims_missing": 0}
+    clause["values"] = ["no"]
+    assert run.compare_forms(form, other)["claims_wrong"] == 1
+    assert run.compare_forms(form, None)["shape_got"] is None
+
+
+@needs_scanner
+def test_planted_errors_are_noticed(tmp_path):
+    counts, detail = planted.run(planted.Tools(scanner(), work=tmp_path))
+    missed = [d["how"] for d in detail if d["placed"] and not d["caught_by"]]
+    # Nobody can see from inside that a feed ends too early. It stands here so that an improvement is noticed.
+    assert missed == ["a row ends too early, and no page names the right version"]
+    assert {c["error"] for c in counts} == set(contracts.schema("benchmark")["properties"]["planted"]["items"]["properties"]["error"]["enum"])

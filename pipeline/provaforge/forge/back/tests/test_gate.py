@@ -1,0 +1,129 @@
+"""The decisions of the gate, on documents that are written by hand."""
+
+import copy
+
+import pytest
+
+from provaforge.forge import contracts, library
+from provaforge.forge.back import gate, lessons, orders, page, states
+
+from .helpers import NOW, form_of, rows_for
+
+E, N, U = "exposed", "affected_not_exposed", "affected_exposure_unknown"
+
+
+def documents(shape="server-setting", *, proven="yes", complete=True):
+    form = form_of(shape, complete=complete)
+    rows = rows_for(form)
+    table = states.make_states(form, rows, made_at=NOW)
+    check = {"exposure": {"expr": "true", "description": "d", "met": "m", "not_met": "n"} if shape != "package-only" else None, "mitigations": [], "requires": [],
+             "tests": [{"name": s["id"], "facts": {}, "expect": {"verdict": E}} for s in table["states"]], "applicability": {"rows": rows}}
+    results = [{"state": s["id"], "proven": proven if s["level"] not in ("facts", "vm") else "not_run", "proof": [], "runs": [], "outcome": "as_wanted", "why_not": None} for s in table["states"]]
+    shown = {"results": results, "marker_found": False, "left_the_lab": False}
+    tried = {"classes": [{"class": name, "status": "held", "why": None, "cases": [], "tried": 1} for name in library.attacks_for(shape)]}
+    claims = {"claims": [{"id": "c01", "quote": "q"}], "differences": []}
+    return {"form": form, "states": table, "detection": check, "proof": shown, "attacks": tried, "rows": rows, "claims": claims}
+
+
+def decide(docs, **change):
+    given = {"lint": [], "mutations": {"changes": 3, "survived": []}, "elsewhere": [], "rows_checked": "", "made_at": NOW} | change
+    return gate.decide(docs, **given)
+
+
+def broken(docs, klass, answer, outcome="wrong_safe"):
+    group = next(g for g in docs["attacks"]["classes"] if g["class"] == klass)
+    group["status"] = "broken"
+    group["cases"] = [{"id": f"{klass}/x", "step": "x", "build": "b", "truth": "exposed", "truth_by": "t", "runs": [{"view": "live_root", "by": "facts", "answer": answer}], "outcome": outcome} | ({"limit": "l"} if outcome == "known_limit" else {})]
+    return docs
+
+
+def test_everything_passes():
+    score = decide(documents())
+    assert (score["decision"], score["tier"], score["may_say_not_exposed"]) == ("accept_for_review", "T1", True)
+    assert [line["line"] for line in score["gate"]] == list(gate.LINES) and score["reviewed_by"] == []
+
+
+def test_an_example_of_the_vendor_is_no_rule():
+    score = decide(documents(complete=False))
+    assert (score["decision"], score["tier"], score["may_say_not_exposed"]) == ("accept_for_review", "T3", False)
+
+
+def test_a_wrong_answer_of_the_rows_refuses_even_the_rows():
+    score = decide(broken(documents(), "build-of-another-release", "not_affected"))
+    assert (score["decision"], score["tier"]) == ("refuse", None)
+
+
+def test_a_wrong_answer_of_the_condition_takes_the_condition_away():
+    score = decide(broken(documents(), "second-instance", N))
+    assert (score["decision"], score["tier"]) == ("fall_back", "T2") and score["wrong_safe"][0]["cause"] == "second-instance"
+
+
+def test_a_wrong_alarm_never_refuses():
+    score = decide(broken(documents(), "safe-by-another-way", E, "wrong_alarm"))
+    assert score["decision"] == "accept_for_review" and len(score["wrong_alarms"]) == 1
+
+
+def test_a_known_limit_goes_to_a_person_by_name():
+    score = decide(broken(documents(), "old-process", "not_affected", "known_limit"))
+    assert score["decision"] == "accept_for_review" and any(e["what"] == "accept_by_name" for e in score["for_a_person"])
+
+
+@pytest.mark.parametrize("change", [{"mutations": None}, {"mutations": {"changes": 3, "survived": ["x"]}}, {"elsewhere": None}, {"elsewhere": ["CVE-1: exposed"]}, {"rows_checked": None}])
+def test_a_step_that_did_not_run_did_not_pass(change):
+    score = decide(documents(), **change)
+    assert (score["decision"], score["tier"]) == ("fall_back", "T2")
+
+
+def test_states_without_a_machine_and_classes_that_did_not_run():
+    assert decide(documents(proven="not_run"))["decision"] == "fall_back"
+    docs = documents()
+    docs["attacks"]["classes"][3]["status"] = "not_run"
+    assert decide(docs)["decision"] == "fall_back"
+
+
+def test_a_secret_or_a_failed_lint_refuses():
+    docs = documents()
+    docs["proof"]["marker_found"] = True
+    assert decide(docs)["decision"] == "refuse"
+    assert decide(documents(), lint=["error"])["decision"] == "refuse"
+
+
+def test_a_check_without_a_condition_is_t2_at_most():
+    score = decide(documents("package-only", proven="not_run"))
+    assert (score["decision"], score["tier"], score["may_say_not_exposed"]) == ("accept_for_review", "T2", False)
+
+
+def test_no_combination_lets_a_wrong_safe_answer_through():
+    for klass in library.attacks_for("server-setting"):
+        for answer in (N, "not_affected", "not_applicable"):
+            score = decide(broken(documents(), klass, answer))
+            assert score["decision"] in ("fall_back", "refuse"), (klass, answer)
+            docs = {"score": score}
+            assert "a wrong safe answer and no refusal" not in contracts.chain_problems(docs)
+
+
+def test_the_page_says_what_is_open_and_nothing_is_signed():
+    docs = broken(documents(), "second-instance", N)
+    docs["score"] = decide(docs)
+    text = page.page(docs)
+    assert "Nobody has reviewed it" in text and "not exposed" in text and "second-instance" in text and "\u2014" not in text
+
+
+# --- lessons and work orders
+
+
+def test_a_miss_goes_to_its_place():
+    docs = broken(documents(), "raised-epoch", "not_affected")
+    learned = lessons.learn(decide(docs), docs["attacks"], docs["proof"])
+    assert learned[0] | {"examples": [], "first": ""} == {"cause": "raised-epoch", "kind": "wrong_safe", "place": "engine", "first": "", "count": 1, "examples": []}
+    together = lessons.collect({"CVE-1": learned, "CVE-2": copy.deepcopy(learned)})
+    assert together[0]["flaws"] == ["CVE-1", "CVE-2"] and together[0]["count"] == 2
+
+
+def test_work_orders_are_counted_and_never_estimated():
+    docs = broken(documents(), "old-process", "not_affected", "known_limit")
+    more = orders.from_scores({"CVE-2099-0001": docs, "CVE-2099-0002": docs}, {"CVE-2099-0002"})
+    merged = orders.merge([], more, NOW, {"CVE-2099-0002"})["orders"]
+    assert [o["id"] for o in merged] == ["wo-old-library"] and merged[0]["opens"] == {"checks": 0, "not_exposed": 0, "known_exploited": 1} and len(merged[0]["asked_by"]) == 2
+    again = orders.merge([{"orders": merged}], more, NOW)["orders"]
+    assert len(again) == 1 and len(again[0]["asked_by"]) == 2

@@ -22,7 +22,7 @@ LINES = ("rows_match_feeds", "flawed_package_named", "claims_agreed", "quotes_fo
 COUNTS = ("as_wanted", "accepted", "wrong_safe", "known_limit", "wrong_alarm", "not_run")
 IN_A_CONTAINER = ("facts", "tree", "container", "systemd")
 # Lines without which the version rows alone cannot be shown either.
-ROWS_NEED = ("lint", "no_secret")
+ROWS_NEED = ("rows_match_feeds", "lint", "no_secret")
 
 
 def _count(outcomes: list[str]) -> dict[str, int]:

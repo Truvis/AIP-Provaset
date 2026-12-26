@@ -17,14 +17,14 @@ def judge(truth: str, answer: str, allowed: list[str], *, limit: bool, never: li
     """The outcome of one answer. A safe word about an open machine is wrong whatever a list allows."""
     if truth == "exposed" and answer in SAFE:
         return "known_limit" if limit else "wrong_safe"
+    if truth == "not_exposed" and answer == "not_affected":
+        return "wrong_safe"  # the build is affected: the next change of a setting opens it
     if truth in ("not_exposed", "not_affected", "absent") and answer == "exposed":
         return "accepted" if answer in allowed else "wrong_alarm"
     if allowed and answer == allowed[0]:
         return "as_wanted"
     if answer in allowed:
         return "accepted"
-    if truth == "not_exposed" and answer == "not_affected":
-        return "wrong_safe"
     # Not on the list and not a lie: louder or less sure than wanted.
     return "wrong_safe" if answer in never and answer in SAFE else "accepted" if truth == "exposed" or answer not in ("exposed", "potential") else "wrong_alarm"
 
