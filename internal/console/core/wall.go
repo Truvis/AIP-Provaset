@@ -81,6 +81,19 @@ type WallScreen struct {
 	Events  *ActivityBlock `json:"events,omitempty"`
 }
 
+// sinceTheFirstScan leaves out the days on which nobody had looked yet. A line that goes
+// from 29 zeros to 1 would say that everything got worse.
+func (t *TrendBlock) sinceTheFirstScan() *TrendBlock {
+	if t == nil {
+		return nil
+	}
+	out := *t
+	for len(out.Days) > 0 && out.Days[0].Checked == 0 {
+		out.Days = out.Days[1:]
+	}
+	return &out
+}
+
 // Walls manages the screens. All methods but Screen need admin, and Create a
 // fresh proof of identity, like a token. internal/console/core implements it.
 //
@@ -252,14 +265,17 @@ func (s *WallService) Screen(ctx context.Context, key string, c Client) (WallScr
 		return WallScreen{}, err
 	}
 	out := WallScreen{Name: w.Name, At: now, Settings: w.Settings, State: page.State}
+	limited := w.Settings.Tag != "" || w.Settings.Owner != ""
 	for _, b := range page.Blocks {
 		switch b.ID {
 		case BlockFigures:
-			out.Figures = b.Figures
+			if out.Figures = b.Figures; limited { // a scan of others is no scan of these
+				out.State.LastScanAt = b.Figures.LastReadAt
+			}
 		case BlockBoard:
 			out.Board = b.Board
 		case BlockTrend:
-			out.Trend = b.Trend
+			out.Trend = b.Trend.sinceTheFirstScan()
 		case BlockInstall:
 			out.Install = b.Install
 		case BlockActivity:

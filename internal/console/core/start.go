@@ -201,19 +201,51 @@ type AnswerCase string
 const (
 	AnswerNoMachine  AnswerCase = "no_machine"  // nothing is known yet
 	AnswerNotScanned AnswerCase = "not_scanned" // machines, and no good scan of any
-	AnswerAttacked   AnswerCase = "attacked"    // attackers use a flaw that is open here
+	// AnswerNotCurrent: every machine was read once, and none of them now. Nothing is
+	// open by what was read then, and nobody knows what is open today.
+	AnswerNotCurrent AnswerCase = "not_current"
+	AnswerAttacked   AnswerCase = "attacked" // attackers use a flaw that is open here
 	AnswerExposed    AnswerCase = "exposed"
 	AnswerByVersion  AnswerCase = "by_version"
-	AnswerUndecided  AnswerCase = "undecided"
+	// AnswerEnded: no flaw is open, and something here gets no security fixes any more.
+	AnswerEnded     AnswerCase = "ended"
+	AnswerUndecided AnswerCase = "undecided"
 	// AnswerGaps: nothing is open where we looked, and we did not look
 	// everywhere. It is never green.
 	AnswerGaps  AnswerCase = "gaps"
 	AnswerClean AnswerCase = "clean"
 )
 
+// Extent is how much there is of something open. Findings counts every flaw on every
+// machine, Flaws different flaws, and Machines each machine once, also a paused one. A
+// sentence about flaws needs Flaws: 77 findings can be five flaws.
+type Extent struct {
+	Findings int `json:"findings"`
+	Flaws    int `json:"flaws"`
+	Machines int `json:"machines"`
+}
+
+// Extents are the parts of what is open, each counted in the three ways.
+type Extents struct {
+	// Proven is exposed: the conditions of the flaw were read. ProvenOthers are those of
+	// it that no source calls used in attacks. "Nothing is proven" is true only when
+	// Proven is empty.
+	Proven       Extent `json:"proven"`
+	ProvenOthers Extent `json:"proven_others"`
+	Versions     Extent `json:"versions"` // exposed by version alone
+	Overdue      Extent `json:"overdue"`
+	// Ended is what gets no security fixes any more: a release, a program, a model. It is
+	// no flaw with a number, and Proven does not have it. Flaws is how many different ones.
+	Ended Extent `json:"ended"`
+	// Missing is why the lists about attacks say nothing today, "" when they do. A zero of
+	// "used in attacks" means "not known" then.
+	Missing string `json:"attacks_missing,omitempty"`
+}
+
 // AnswerBlock is one sentence and how much was not checked.
 type AnswerBlock struct {
 	Case AnswerCase `json:"case"`
+	Extents
 	// UsedFlaws is how many different flaws attackers use, UsedMachines the
 	// machines that have one of them: UsedProven of them proven to be exposed,
 	// UsedVersion by version alone. UsedUndecided have one, and nobody can say
@@ -256,8 +288,10 @@ type Figure struct {
 	Known     bool `json:"known"`
 }
 
-// FiguresBlock are the four figures.
+// FiguresBlock are the four figures. Exposed has what is without support too, as the
+// scanner calls it: Extents tells the two apart.
 type FiguresBlock struct {
+	Extents
 	Exposed         Figure `json:"exposed"`
 	ExposedMachines int    `json:"exposed_machines"`
 	ByVersion       int    `json:"by_version"`
@@ -279,8 +313,13 @@ type FiguresBlock struct {
 	NotChecked Figure `json:"not_checked"`
 	Machines   int    `json:"machines"`
 	// Paused are machines that nobody scans. ExposedMachines, UsedMachines and
-	// UsedProven count them, Machines and NotChecked do not.
+	// UsedProven count them, Machines and NotChecked do not. "Every machine was checked"
+	// needs a machine, NotChecked 0 and Paused 0.
 	Paused int `json:"paused"`
+	// LastReadAt is the newest good scan of a machine of the page, OldestReadAt the
+	// oldest one, zero when a machine was never read. Paused ones are in neither.
+	LastReadAt   time.Time `json:"last_read_at,omitzero"`
+	OldestReadAt time.Time `json:"oldest_read_at,omitzero"`
 }
 
 // AttackedFlaw is a flaw that attackers use and that is open here.
@@ -304,9 +343,11 @@ type AttackedFlaw struct {
 	Ransomware bool        `json:"ransomware,omitempty"`
 	DueAt      time.Time   `json:"due_at,omitzero"`
 	// FixKey is the update that ends it on the first machine. Task is an open
-	// task for one of its findings.
+	// task for one of its findings, InTask on how many of Machines an open task takes
+	// care of it. A task for 2 of 48 machines is not the task for all.
 	FixKey string   `json:"fix,omitempty"`
 	Task   *TaskRef `json:"task,omitempty"`
+	InTask int      `json:"machines_in_task"`
 	// Reports are the links of the organisation for the flaw and its product.
 	Reports []Linked `json:"reports"`
 }
@@ -318,7 +359,7 @@ type AttacksBlock struct {
 	// Findings and Machines are of all of them.
 	Findings int `json:"findings"`
 	Machines int `json:"machines"`
-	// Unassigned counts flaws of Flaws without a task.
+	// Unassigned counts flaws of Flaws that no task has on some machine.
 	Unassigned int `json:"unassigned"`
 	// Sentence says it for somebody who reads nothing else, by the fixed rules of
 	// docs/research/intel.md 6.1. Ransomware counts the flaws that ransomware is
@@ -337,16 +378,34 @@ type InstallRow struct {
 	CommandNote string  `json:"command_note,omitempty"`
 	Kernel      bool    `json:"kernel,omitempty"`
 	Due         DueSpan `json:"due"`
-	// Task is an open task for the update.
-	Task *TaskRef `json:"task,omitempty"`
+	// Task is an open task for the update, the one with the most machines of the page.
+	// InTask is how many of Machines an open task has, Waiting those of them that were
+	// reported as installed and wait for a scan. The others have nobody.
+	Task    *TaskRef `json:"task,omitempty"`
+	InTask  int      `json:"machines_in_task"`
+	Waiting int      `json:"machines_waiting"`
+	// Whole is true when Task has every machine of the row and none beside the page. Only
+	// then is a button for the task a button for the row.
+	Whole bool `json:"whole_task"`
 }
 
-// InstallBlock are the updates by urgency.
+// InstallBlock are the updates by urgency. Rows has the first of them: a sentence about
+// all updates needs the totals.
 type InstallBlock struct {
 	Rows  []InstallRow `json:"rows"`
 	Total int          `json:"total"`
-	// UsedTotal is how many updates end a flaw that attackers use.
+	// UsedTotal is how many updates end a flaw that attackers use, UsedAlone those of them
+	// that no open task has on some machine. LateTotal have a finding past its date.
 	UsedTotal int `json:"used_total"`
+	UsedAlone int `json:"used_without_task"`
+	LateTotal int `json:"late_total"`
+	// Machines, NotChecked and Paused are those of the page. No row means nothing when
+	// nobody has looked.
+	Machines   int `json:"machines"`
+	NotChecked int `json:"not_checked"`
+	Paused     int `json:"paused"`
+	// Missing is that of Extents: UsedTotal is then no zero.
+	Missing string `json:"attacks_missing,omitempty"`
 	// NoUpdate is how many findings no update ends.
 	NoUpdate int `json:"no_update"`
 }
@@ -393,10 +452,15 @@ type OnTimeCell struct {
 	Open      int `json:"open"`
 	Late      int `json:"late"`
 	MonthLate int `json:"month_late"`
-	// Met and Missed were closed in the period, before their date or after it.
+	// Met and Missed were closed in the period, before their date or after it. Passed are
+	// open, and their date was in the period: these dates were not kept either.
 	Met    int `json:"met"`
 	Missed int `json:"missed"`
+	Passed int `json:"passed"`
 }
+
+// Dates is how many dates the period had to keep: kept, closed too late, or still open.
+func (c OnTimeCell) Dates() int { return c.Met + c.Missed + c.Passed }
 
 // OnTimeBlock says whether the dates are kept.
 type OnTimeBlock struct {
@@ -412,17 +476,21 @@ type OnTimeBlock struct {
 	Sum   OnTimeCell   `json:"sum"`
 	// Exposed is the same for exposed findings alone.
 	Exposed OnTimeCell `json:"exposed"`
-	// Share is the part of the findings closed in the period that were closed
-	// before their date, in percent. -1 without any.
+	// Share is the part of the dates of the period that were kept, in percent. A date that
+	// is over and not kept counts, also when the finding is still open. -1 without any.
 	Share int `json:"share"`
 }
 
 // DecisionsBlock is what waits for a person.
 type DecisionsBlock struct {
-	// Ending are accepted risks and false alarms that end within 30 days, the
-	// first ones first. InForce is how many accepted risks there are.
-	Ending  []Exception `json:"ending"`
-	InForce int         `json:"in_force"`
+	// Ending are accepted risks and false alarms that end within 30 days, the first ones
+	// first and not all. EndingRisks and EndingAlarms count all of them. InForce is how
+	// many accepted risks there are. All of it is about the machines of the page: a risk
+	// that was accepted for a tag or for every machine is there too.
+	Ending       []Exception `json:"ending"`
+	EndingRisks  int         `json:"ending_risks"`
+	EndingAlarms int         `json:"ending_false_alarms"`
+	InForce      int         `json:"in_force"`
 	// HostKeys, NotSetUp and NoOwner count machines, NoOwnerFindings the open
 	// findings on those without an owner.
 	HostKeys        int `json:"host_keys"`
@@ -617,11 +685,25 @@ func QuarterDays(name string) (from, end time.Time, ok bool) {
 	return from, from.AddDate(0, 3, 0), true
 }
 
+// TaskPlace is a machine of an open task. Left is true when the update or the setting of
+// the task is still missing there.
+type TaskPlace struct {
+	TaskID    string
+	MachineID string
+	Left      bool
+}
+
 // StartReader has the queries that only the start pages need.
 type StartReader interface {
+	// TaskPlaces lists the machines of some open tasks, or of all of them for nil.
+	TaskPlaces(ctx context.Context, taskIDs []string) ([]TaskPlace, error)
+	// FirstDue is the earliest date of the findings that a filter leaves, for each of
+	// some detections. One without a date is missing.
+	FirstDue(ctx context.Context, f FindingFilter, detectionIDs []string) (map[string]time.Time, error)
 	// OnTime counts the findings with a date by importance and priority, and
 	// those closed from then on and before the second time, zero for no end: all of
-	// them, and the exposed ones among them.
+	// them, and the exposed ones among them. Passed are the open ones whose date was in
+	// that time.
 	OnTime(ctx context.Context, f FindingFilter, closedSince, closedBefore time.Time) (all, exposed []OnTimeCell, err error)
 	// UsedAtEnd counts the machines that had something exposed that attackers used, as
 	// it was known at the end of a day. A risk that was accepted then is not in it.

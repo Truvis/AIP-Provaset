@@ -17,15 +17,15 @@ func (t *tx) OnTime(ctx context.Context, f core.FindingFilter, closedSince, clos
 	type row struct {
 		key
 		exposed bool
-		n       [3]int
+		n       [4]int
 	}
 	// read adds rows to the cells of all findings and to those of the exposed
 	// ones, in the order in which they come.
 	cells := [2]map[key]*core.OnTimeCell{{}, {}}
 	order := [2][]key{}
-	read := func(set func(c *core.OnTimeCell, n [3]int), numbers, from string, args []any) error {
+	read := func(set func(c *core.OnTimeCell, n [4]int), numbers, from string, args []any) error {
 		list, err := all(ctx, t, func(s scanner) (r row, err error) {
-			return r, s.Scan(&r.importance, &r.rank, &r.exposed, &r.n[0], &r.n[1], &r.n[2])
+			return r, s.Scan(&r.importance, &r.rank, &r.exposed, &r.n[0], &r.n[1], &r.n[2], &r.n[3])
 		}, "SELECT m.importance, "+rankOfFacet+", "+exposedFacet+", "+numbers+" FROM "+from+" JOIN machines m ON m.seq = f.machine GROUP BY 1, 2, 3 ORDER BY 2 DESC, 1", args...)
 		for _, r := range list {
 			for i, takes := range []bool{true, r.exposed} {
@@ -48,9 +48,13 @@ func (t *tx) OnTime(ctx context.Context, f core.FindingFilter, closedSince, clos
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := read(func(c *core.OnTimeCell, n [3]int) {
-		c.Open, c.Late, c.MonthLate = c.Open+n[0], c.Late+n[1], c.MonthLate+n[2]
-	}, "count(*), count(*) FILTER (WHERE f.due_at <= ?), count(*) FILTER (WHERE f.due_at <= ?)", from, append([]any{ms(t.now), ms(t.now.AddDate(0, 0, -30))}, args...)); err != nil {
+	end := t.now // of the period, as far as it is over
+	if !closedBefore.IsZero() && closedBefore.Before(end) {
+		end = closedBefore.Add(-time.Millisecond)
+	}
+	if err := read(func(c *core.OnTimeCell, n [4]int) {
+		c.Open, c.Late, c.MonthLate, c.Passed = c.Open+n[0], c.Late+n[1], c.MonthLate+n[2], c.Passed+n[3]
+	}, "count(*), count(*) FILTER (WHERE f.due_at <= ?), count(*) FILTER (WHERE f.due_at <= ?), count(*) FILTER (WHERE f.due_at >= ? AND f.due_at <= ?)", from, append([]any{ms(t.now), ms(t.now.AddDate(0, 0, -30)), ms(closedSince), ms(end)}, args...)); err != nil {
 		return nil, nil, err
 	}
 	closed := f
@@ -58,8 +62,8 @@ func (t *tx) OnTime(ctx context.Context, f core.FindingFilter, closedSince, clos
 	if from, args, err = t.findingRows(ctx, closed, "f.machine, f.facet, f.due_at, f.closed_at", " AND f.due_at > 0", ""); err != nil {
 		return nil, nil, err
 	}
-	if err := read(func(c *core.OnTimeCell, n [3]int) { c.Met, c.Missed = c.Met+n[0], c.Missed+n[1] },
-		"count(*) FILTER (WHERE f.closed_at <= f.due_at), count(*) FILTER (WHERE f.closed_at > f.due_at), 0", from, args); err != nil {
+	if err := read(func(c *core.OnTimeCell, n [4]int) { c.Met, c.Missed = c.Met+n[0], c.Missed+n[1] },
+		"count(*) FILTER (WHERE f.closed_at <= f.due_at), count(*) FILTER (WHERE f.closed_at > f.due_at), 0, 0", from, args); err != nil {
 		return nil, nil, err
 	}
 	out := [2][]core.OnTimeCell{{}, {}}
@@ -69,6 +73,42 @@ func (t *tx) OnTime(ctx context.Context, f core.FindingFilter, closedSince, clos
 		}
 	}
 	return out[0], out[1], nil
+}
+
+// FirstDue goes over all findings of the flaws: the first five of them, in the order of
+// a list, need not have the earliest date.
+func (t *tx) FirstDue(ctx context.Context, f core.FindingFilter, detectionIDs []string) (map[string]time.Time, error) {
+	f.DetectionID, f.Detections = "", notNil(detectionIDs)
+	out := map[string]time.Time{}
+	if len(detectionIDs) == 0 {
+		return out, nil
+	}
+	from, args, err := t.findingRows(ctx, f, "f.detection, f.due_at", " AND f.due_at > 0", "")
+	if err != nil {
+		return nil, err
+	}
+	type first struct {
+		id  string
+		due time.Time
+	}
+	list, err := all(ctx, t, func(s scanner) (x first, err error) { return x, s.Scan(&x.id, at{&x.due}) },
+		"SELECT d.id, min(f.due_at) FROM "+from+" JOIN detections d ON d.seq = f.detection GROUP BY d.id", args...)
+	for _, x := range list {
+		out[x.id] = x.due
+	}
+	return out, err
+}
+
+func (t *tx) TaskPlaces(ctx context.Context, taskIDs []string) ([]core.TaskPlace, error) {
+	var c conds
+	c.add("t.ended_at = 0")
+	if taskIDs != nil {
+		c.add("t.id IN (SELECT value FROM json_each(?))", asJSON{taskIDs})
+	}
+	return all(ctx, t, func(s scanner) (p core.TaskPlace, err error) { return p, s.Scan(&p.TaskID, &p.MachineID, &p.Left) },
+		`SELECT t.id, m.id, CASE t.kind WHEN 'update' THEN EXISTS (SELECT 1 FROM open_by_machine_fix o WHERE o.machine = m.seq AND o.fix = t.fix AND o.facet % 3 = 0)
+			ELSE EXISTS (SELECT 1 FROM findings f WHERE f.machine = m.seq AND f.detection = t.detection AND f.state = 'open' AND f.facet % 3 = 0) END
+		FROM tasks t JOIN task_machines tm ON tm.task = t.seq JOIN machines m ON m.seq = tm.machine AND m.removed_at = 0`+c.where()+` ORDER BY t.seq, m.seq`, c.args...)
 }
 
 // UsedAtEnd reads the periods in which a finding stayed as it was. One that a feed

@@ -1161,6 +1161,8 @@ type StartWriter interface {
 }
 
 type StartReader interface {
+	TaskPlaces(ctx context.Context, taskIDs []string) ([]TaskPlace, error)
+	FirstDue(ctx context.Context, f FindingFilter, detectionIDs []string) (map[string]time.Time, error)
 	OnTime(ctx context.Context, f FindingFilter, closedSince, closedBefore time.Time) (all, exposed []OnTimeCell, err error)
 	UsedAtEnd(ctx context.Context, scope Scope, day Day) (int, error)
 	LateSince(ctx context.Context, scope Scope, from Day) (day Day, n int, ok bool, err error)

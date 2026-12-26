@@ -102,6 +102,9 @@ type GroupNumbers struct {
 	// higher.
 	Machines   int `json:"machines"`
 	NotChecked int `json:"not_checked"`
+	// Paused are machines of the group that nobody scans now, for a group that is a set of
+	// machines. Machines and NotChecked do not have them, and the findings have theirs.
+	Paused int `json:"paused"`
 	// Verdicts divide Findings, for the bar.
 	Verdicts map[model.Verdict]int `json:"verdicts"`
 	// Accepted and FalseAlarms are under an exception. They are here only when
@@ -202,6 +205,7 @@ type GroupSize struct {
 	Key, Sub             string
 	Name                 string // of the machine or the detection behind the innermost key
 	Machines, NotChecked int
+	Paused               int
 }
 
 // Groups shows findings in groups and machines as a board. It needs viewer.
@@ -358,7 +362,7 @@ func groupsOf(by GroupBy, base FindingFilter, cells []GroupCell, sizes []GroupSi
 		}
 	}
 	for _, s := range sizes { // a machine that was not checked, in a group without a finding
-		if k := sizeKey(s); !skip(k) && s.NotChecked > 0 {
+		if k := sizeKey(s); !skip(k) && s.NotChecked+s.Paused > 0 {
 			at(k)
 		}
 	}
@@ -420,7 +424,7 @@ func addSizes(by GroupBy, groups []Group, sizes []GroupSize, key func(GroupSize)
 	for _, s := range sizes {
 		if i, known := place[FoldKey(by, key(s))]; known {
 			g := &groups[i]
-			g.Machines, g.NotChecked = g.Machines+s.Machines, g.NotChecked+s.NotChecked
+			g.Machines, g.NotChecked, g.Paused = g.Machines+s.Machines, g.NotChecked+s.NotChecked, g.Paused+s.Paused
 			if s.Name != "" {
 				g.Name = s.Name
 			}
@@ -433,9 +437,17 @@ func addSizes(by GroupBy, groups []Group, sizes []GroupSize, key func(GroupSize)
 type Board struct {
 	By     GroupBy      `json:"by"`
 	Groups []BoardGroup `json:"groups"`
-	// Counts are the machines of each state together.
+	// Counts are the machines of each state together. Machines are those that are scanned,
+	// Paused the others: these have a mark of their own.
 	Counts   map[BoardState]int `json:"counts"`
 	Machines int                `json:"machines"`
+	Paused   int                `json:"paused"`
+	// ReadToday counts machines whose last good scan is of today, LastReadAt is the newest
+	// good scan of any of them. NotCheckedWhy divides those that were not checked by the
+	// reason: only some of them "could not be read".
+	ReadToday     int             `json:"read_today"`
+	LastReadAt    time.Time       `json:"last_read_at,omitzero"`
+	NotCheckedWhy map[Trouble]int `json:"not_checked_why"`
 	// Bars is true when there are more than MaxMarks machines: the groups then
 	// have numbers and no marks.
 	Bars bool `json:"bars"`
@@ -457,10 +469,18 @@ type BoardGroup struct {
 	// Exposed, Used and NotChecked are the machines behind the line below the
 	// group: with an exposed finding, with a flaw that attackers use, and
 	// without a good last scan.
-	Exposed    int         `json:"exposed"`
-	Used       int         `json:"used"`
-	NotChecked int         `json:"not_checked"`
-	Marks      []BoardMark `json:"marks,omitempty"`
+	Exposed    int `json:"exposed"`
+	Used       int `json:"used"`
+	NotChecked int `json:"not_checked"`
+	// Undecided are checked machines with a flaw of which nobody can say whether it is
+	// open to attack, Uncovered checked ones of which not everything could be checked, and
+	// Paused those that nobody scans. "All checked" needs all four to be 0. Ended are
+	// machines with something that gets no fixes any more.
+	Undecided int         `json:"undecided"`
+	Uncovered int         `json:"uncovered"`
+	Paused    int         `json:"paused"`
+	Ended     int         `json:"ended"`
+	Marks     []BoardMark `json:"marks,omitempty"`
 }
 
 // BoardState is the worst state of a machine.
@@ -471,16 +491,18 @@ const (
 	BoardExposed     BoardState = "exposed"
 	BoardVersionUsed BoardState = "version_used" // by version alone, and attackers use the flaw
 	BoardVersion     BoardState = "by_version"
+	BoardEnded       BoardState = "ended"       // no flaw is proven, and something gets no fixes any more
 	BoardUndecided   BoardState = "undecided"   // affected, and the exposure is not known
 	BoardNotExposed  BoardState = "not_exposed" // the flaw is there, and a setting keeps it off
 	BoardUncovered   BoardState = "uncovered"   // nothing is open, and not everything could be checked
 	BoardNothing     BoardState = "nothing"
 	BoardNotChecked  BoardState = "not_checked"
+	BoardPaused      BoardState = "paused" // nobody scans it now
 )
 
 // BoardStates returns every state in the order of the marks.
 func BoardStates() []BoardState {
-	return []BoardState{BoardExposedUsed, BoardExposed, BoardVersionUsed, BoardVersion, BoardUndecided, BoardNotExposed, BoardUncovered, BoardNothing, BoardNotChecked}
+	return []BoardState{BoardExposedUsed, BoardExposed, BoardVersionUsed, BoardVersion, BoardEnded, BoardUndecided, BoardNotExposed, BoardUncovered, BoardNothing, BoardNotChecked, BoardPaused}
 }
 
 // BoardMark is one machine.
@@ -488,8 +510,8 @@ type BoardMark struct {
 	ID    string     `json:"id"`
 	Name  string     `json:"name"`
 	State BoardState `json:"state"`
-	// Before is true for a machine that is not checked and was exposed at its
-	// last good scan.
+	// Before is true for a machine that is not checked, or paused, and was exposed at
+	// its last good scan.
 	Before bool `json:"before,omitempty"`
 }
 
@@ -499,7 +521,12 @@ type BoardMachine struct {
 	Machine   MachineRef
 	Owner, OS string
 	Tags      []string
-	Checked   bool
+	// Checked is true without a Trouble, which is why there is no answer for today.
+	Checked bool
+	Trouble Trouble
+	// Paused is true when nobody scans it. ReadAt is its last good scan.
+	Paused bool
+	ReadAt time.Time
 	// Uncovered is true when the version data does not cover all of the machine, when its
 	// release gets no fixes any more, or when containers run there, or may run, into which
 	// no scan has looked.
@@ -510,12 +537,15 @@ type BoardMachine struct {
 	// Read is true when a scan has looked inside once, however long ago.
 	Read bool
 
-	ExposedUsed, Exposed, VersionUsed, Version, Undecided, NotExposed int
+	// Exposed does not have what gets no fixes any more: that is Ended.
+	ExposedUsed, Exposed, VersionUsed, Version, Undecided, NotExposed, Ended int
 }
 
 // State is the worst state of the machine.
 func (m BoardMachine) State() BoardState {
 	switch {
+	case m.Paused:
+		return BoardPaused
 	case !m.Checked:
 		return BoardNotChecked
 	case m.ExposedUsed > 0:
@@ -526,6 +556,8 @@ func (m BoardMachine) State() BoardState {
 		return BoardVersionUsed
 	case m.Version > 0:
 		return BoardVersion
+	case m.Ended > 0:
+		return BoardEnded
 	case m.Undecided > 0:
 		return BoardUndecided
 	case m.NotExposed > 0:
@@ -566,13 +598,28 @@ func (m BoardMachine) groups(by GroupBy) []string {
 	return out
 }
 
-// NewBoard makes the board of some machines.
-func NewBoard(by GroupBy, machines []BoardMachine) Board {
-	b := Board{By: by, Groups: []BoardGroup{}, Counts: map[BoardState]int{}, Machines: len(machines), Bars: len(machines) > MaxMarks}
+// NewBoard makes the board of some machines. The paused ones among them have marks of
+// their own, and a group of paused machines alone is there too.
+func NewBoard(by GroupBy, machines []BoardMachine, now time.Time) Board {
+	b := Board{By: by, Groups: []BoardGroup{}, Counts: map[BoardState]int{}, Bars: len(machines) > MaxMarks, NotCheckedWhy: map[Trouble]int{}}
 	place := map[string]int{}
 	for _, m := range machines {
 		state := m.State()
 		b.Counts[state]++
+		switch {
+		case m.Paused:
+			b.Paused++
+		default:
+			if b.Machines++; m.Trouble != TroubleNone {
+				b.NotCheckedWhy[m.Trouble]++
+			}
+			if !m.ReadAt.IsZero() && DayOf(m.ReadAt) == DayOf(now) {
+				b.ReadToday++
+			}
+			if m.ReadAt.After(b.LastReadAt) {
+				b.LastReadAt = m.ReadAt
+			}
+		}
 		for _, k := range m.groups(by) {
 			i, ok := place[FoldKey(by, k)]
 			if !ok {
@@ -581,19 +628,31 @@ func NewBoard(by GroupBy, machines []BoardMachine) Board {
 				b.Groups = append(b.Groups, BoardGroup{Key: k, Name: k, Query: boardQuery(by, k), FindingQuery: groupQuery(by, k), Counts: map[BoardState]int{}})
 			}
 			g := &b.Groups[i]
-			g.Machines++
 			g.Counts[state]++
+			switch {
+			case m.Paused:
+				g.Paused++
+			case !m.Checked:
+				g.Machines, g.NotChecked = g.Machines+1, g.NotChecked+1
+			default:
+				if g.Machines++; m.Uncovered {
+					g.Uncovered++
+				}
+				if m.Undecided > 0 {
+					g.Undecided++
+				}
+			}
+			if m.Ended > 0 {
+				g.Ended++
+			}
 			if m.ExposedUsed+m.Exposed > 0 {
 				g.Exposed++
 			}
 			if m.ExposedUsed+m.VersionUsed > 0 {
 				g.Used++
 			}
-			if !m.Checked {
-				g.NotChecked++
-			}
 			if !b.Bars {
-				g.Marks = append(g.Marks, BoardMark{ID: m.Machine.ID, Name: m.Machine.Name, State: state, Before: !m.Checked && m.ExposedUsed+m.Exposed > 0})
+				g.Marks = append(g.Marks, BoardMark{ID: m.Machine.ID, Name: m.Machine.Name, State: state, Before: (m.Paused || !m.Checked) && m.ExposedUsed+m.Exposed > 0})
 			}
 		}
 	}

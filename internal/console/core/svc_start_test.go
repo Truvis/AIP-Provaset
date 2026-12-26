@@ -241,7 +241,7 @@ func TestTheAnswerIsNeverTooGood(t *testing.T) {
 	answer(core.AnswerGaps)
 	b.content.status.Info.Stale = false
 	b.wait(9 * 24 * time.Hour) // the last scan is old
-	answer(core.AnswerGaps)
+	answer(core.AnswerNotCurrent)
 	b.scanned(m, "x")
 	answer(core.AnswerClean)
 	b.owned("b", "") // one that nobody has looked at

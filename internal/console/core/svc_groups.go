@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"slices"
+	"time"
 
 	"provaset/internal/model"
 )
@@ -11,10 +12,13 @@ import (
 type GroupService struct {
 	UnimplementedGroups
 	store Store
+	now   func() time.Time
 }
 
-// NewGroupService makes the service.
-func NewGroupService(store Store) *GroupService { return &GroupService{store: store} }
+// NewGroupService makes the service. now may be nil.
+func NewGroupService(store Store, now func() time.Time) *GroupService {
+	return &GroupService{store: store, now: clock(now)}
+}
 
 func (s *GroupService) Findings(ctx context.Context, p Principal, q GroupQuery, page Page) (GroupedFindings, error) {
 	if err := p.Require(RoleViewer); err != nil {
@@ -92,7 +96,7 @@ func groupFindings(ctx context.Context, r Reader, q GroupQuery, page Page) (out 
 		return out, err
 	}
 	for _, s := range whole {
-		out.All.Machines, out.All.NotChecked = out.All.Machines+s.Machines, out.All.NotChecked+s.NotChecked
+		out.All.Machines, out.All.NotChecked, out.All.Paused = out.All.Machines+s.Machines, out.All.NotChecked+s.NotChecked, out.All.Paused+s.Paused
 	}
 	list, err := cutPage(groups, page, func(g Group) string { return "k" + g.Key })
 	if err != nil {
@@ -285,6 +289,10 @@ func (s *GroupService) Board(ctx context.Context, p Principal, q BoardQuery) (Bo
 	}
 	return query(ctx, s.store, func(ctx context.Context, r Reader) (Board, error) {
 		machines, err := r.BoardMachines(ctx, q.Tag, q.Owner, false)
-		return NewBoard(q.By, machines), err
+		if err != nil {
+			return Board{}, err
+		}
+		paused, err := r.BoardMachines(ctx, q.Tag, q.Owner, true)
+		return NewBoard(q.By, append(machines, paused...), s.now()), err
 	})
 }

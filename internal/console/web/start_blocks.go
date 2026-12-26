@@ -38,7 +38,7 @@ func pausedText(n int, more bool) string {
 }
 
 func (b *startBuilder) lead() *startLead {
-	a, f := b.blocks[core.BlockAnswer].Answer, b.blocks[core.BlockFigures].Figures
+	a := b.blocks[core.BlockAnswer].Answer
 	all := a.Machines + a.Paused // the findings of a paused machine are in the numbers
 	x := &startLead{Few: all < 100}
 	of := " of " + count(all, "machine", "machines") + "."
@@ -61,18 +61,21 @@ func (b *startBuilder) lead() *startLead {
 		case a.UsedProven > 0:
 			say = append(say, sentence(word(a.UsedProven))+" of these machines "+isAre(a.UsedProven)+" proven open to attack, "+word(a.UsedVersion)+plural(a.UsedVersion, " runs", " run")+" an old version.")
 		case a.UsedVersion > 0:
-			say = append(say, "They run old versions. Nothing is proven open to attack.")
+			say = append(say, "They run old versions. "+plural(a.UsedFlaws, "It is not proven open to attack.", "None of them is proven open to attack."))
+		}
+		if o := a.ProvenOthers; o.Findings > 0 {
+			say = append(say, count(o.Flaws, "other flaw is", "other flaws are")+" proven open to attack, on "+count(o.Machines, "machine", "machines")+".")
 		}
 		if a.UsedUndecided > 0 && known > 0 {
 			say = append(say, "On "+num(a.UsedUndecided)+" more nobody can tell yet.")
 		}
 	case core.AnswerExposed:
-		red = f.ExposedMachines
-		x.Strong, x.After, x.Red = sentence(word(f.Exposed.Now))+plural(f.Exposed.Now, " open flaw", " open flaws"), plural(f.Exposed.Now, "is", "are")+" proven open to attack, on "+num(f.ExposedMachines)+of, true
-		if gap := b.listsMissing(); gap != "" {
-			say = append(say, "Whether attackers use "+plural(f.Exposed.Now, "it", "one of them")+" is not known: "+gap+".")
+		red = a.Proven.Machines
+		x.Strong, x.After, x.Red = sentence(word(a.Proven.Flaws))+plural(a.Proven.Flaws, " open flaw", " open flaws"), plural(a.Proven.Flaws, "is", "are")+" proven open to attack, on "+num(a.Proven.Machines)+of, true
+		if gap := missingText(a.Missing); gap != "" {
+			say = append(say, "Whether attackers use "+plural(a.Proven.Flaws, "it", "one of them")+" is not known: "+gap+".")
 		} else {
-			say = append(say, "No source that was read says that attackers use "+plural(f.Exposed.Now, "it", "one of them")+". The sources do not know everything.")
+			say = append(say, "No source that was read says that attackers use "+plural(a.Proven.Flaws, "it", "one of them")+". The sources do not know everything.")
 		}
 		if a.UsedUndecided > 0 {
 			say = append(say, "On "+count(a.UsedUndecided, "machine", "machines")+" nobody can tell yet about "+plural(a.UsedFlaws, "a flaw", word(a.UsedFlaws)+" flaws")+" that attackers use.")
@@ -80,7 +83,14 @@ func (b *startBuilder) lead() *startLead {
 	case core.AnswerByVersion:
 		both = 0
 		x.Before = "Nothing is proven open to attack, and old versions are installed."
-		say = append(say, count(f.ByVersion, "flaw comes", "flaws come")+" from the version alone. Nobody has looked whether "+plural(f.ByVersion, "it", "they")+" can be reached.")
+		say = append(say, count(a.Versions.Flaws, "flaw comes", "flaws come")+" from the version alone, on "+count(a.Versions.Machines, "machine", "machines")+". Nobody has looked whether "+plural(a.Versions.Flaws, "it", "they")+" can be reached.")
+	case core.AnswerEnded:
+		both = 0
+		x.Before = "Nothing is proven open to attack."
+	case core.AnswerNotCurrent:
+		both = 0
+		x.Before = plural(a.Machines, "The machine was not checked", "No machine was checked") + " for more than " + count(core.FreshDays, "day", "days") + ", or the last scan did not get in."
+		say = append(say, "Nobody knows what is open there now.")
 	case core.AnswerUndecided:
 		both = 0
 		x.Before = "Nothing is proven open to attack, and for some flaws nobody can tell."
@@ -103,7 +113,10 @@ func (b *startBuilder) lead() *startLead {
 			say = append(say, "All of them were checked, with current data.")
 		}
 	}
-	if a.NotChecked > 0 && a.Case != core.AnswerNotScanned {
+	if e := a.Ended; e.Findings > 0 {
+		say = append(say, count(e.Machines, "machine has", "machines have")+" something that gets no security fixes any more.")
+	}
+	if a.NotChecked > 0 && a.Case != core.AnswerNotScanned && a.Case != core.AnswerNotCurrent {
 		say = append(say, sentence(word(a.NotChecked))+" of "+count(a.Machines, "machine", "machines")+plural(a.NotChecked, " was", " were")+" not checked, so the numbers may be higher.")
 	}
 	if a.Paused > 0 {
@@ -124,8 +137,10 @@ func (b *startBuilder) lead() *startLead {
 	} else if a.ContentFiles > 0 {
 		say = append(say, plural(a.ContentFiles, "1 file of the detection content is not in use as it was signed", "%s files of the detection content are not in use as they were signed")+", so flaws can be missing here.")
 	}
-	if gap := b.listsMissing(); gap != "" && a.Case == core.AnswerAttacked {
+	if gap := missingText(a.Missing); gap != "" && a.Case == core.AnswerAttacked {
 		say = append(say, "Attackers can use more of them: "+gap+".")
+	} else if gap != "" && (a.Case == core.AnswerByVersion || a.Case == core.AnswerUndecided) {
+		say = append(say, "Whether attackers use one of them is not known: "+gap+".")
 	}
 	if a.Case == core.AnswerAttacked {
 		say = append(say, "This says what attackers use elsewhere. It does not say that you were attacked.")
@@ -157,7 +172,12 @@ func (b *startBuilder) listsMissing() string {
 	if x == nil {
 		return ""
 	}
-	switch x.Missing {
+	return missingText(x.Missing)
+}
+
+// missingText puts the reason why the lists give no answer into words.
+func missingText(missing string) string {
+	switch missing {
 	case "":
 		return ""
 	case model.AttackOldData:
@@ -220,6 +240,8 @@ func (b *startBuilder) figures(first string) []startFigure {
 	case f.UsedMachines == 0 && f.Used.Now > 0: // nobody can tell, which is no zero
 		used.Sub = plural(f.Used.Now, "1 finding is not decided", "%s findings are not decided")
 		used.Href = list("kev", "true")
+	case f.UsedMachines == 0 && f.Missing != "": // and neither is this one
+		used.N, used.Of, used.Sub = "?", "not known", sentence(missingText(f.Missing))
 	case f.UsedMachines == 0:
 	case f.UsedProven == f.UsedMachines:
 		used.Sub = "All proven"
@@ -242,6 +264,9 @@ func (b *startBuilder) figures(first string) []startFigure {
 		exposed.Text, late.Text = "Open to attack, proven", "Later than we promised"
 	}
 	no := startFigure{Icon: "no-read", Text: "Not checked", N: num(f.NotChecked.Now), Of: "of " + count(f.Machines, "machine", "machines"), Sub: since(f.NotChecked), Href: b.list("/machines", "checked", "false")}
+	if f.Paused > 0 {
+		no.Sub = both(num(f.Paused)+" more paused", no.Sub)
+	}
 	if first == "late" {
 		return []startFigure{late, exposed, used, no}
 	}
@@ -389,7 +414,7 @@ func (b *startBuilder) groups(most int) (out []startGroup, rest int) {
 		if len(out) == most {
 			break
 		}
-		if x.Findings == 0 && x.NotChecked == 0 {
+		if x.Findings == 0 && x.NotChecked+x.Paused == 0 {
 			continue
 		}
 		p := places[core.FoldKey(g.By, x.Key)]
@@ -416,14 +441,19 @@ func groupSays(x core.GroupNumbers, p core.BoardGroup, nobody bool) string {
 	}
 	if p.Exposed > 0 {
 		say = append(say, count(p.Exposed, "machine is", "machines are")+" open to attack.")
-	} else if x.Exposed > 0 {
-		say = append(say, count(x.Exposed, "flaw is", "flaws are")+" proven open to attack, on "+plural(x.Exposed, "a machine", "machines")+" of others.")
+	} else if n := x.Exposed - p.Ended; n > 0 && p.Paused > 0 && p.Machines == 0 {
+		say = append(say, count(n, "finding is", "findings are")+" proven open to attack.")
+	} else if n > 0 {
+		say = append(say, count(n, "finding is", "findings are")+" proven open to attack, on "+plural(n, "a machine", "machines")+" of others.")
 	}
 	if x.Late > 0 {
-		say = append(say, count(x.Late, "flaw is", "flaws are")+" later than we promised.")
+		say = append(say, count(x.Late, "finding is", "findings are")+" later than we promised.")
 	}
 	if len(say) == 0 && x.Findings > 0 {
-		say = append(say, count(x.Findings, "flaw is", "flaws are")+" open, and nothing is proven.")
+		say = append(say, count(x.Findings, "finding is", "findings are")+" open, and nothing is proven.")
+	}
+	if p.Paused > 0 {
+		say = append(say, pausedText(p.Paused, false))
 	}
 	if x.NotChecked > 0 && len(say) < 3 {
 		say = append(say, count(x.NotChecked, "machine was", "machines were")+" not checked.")
@@ -440,7 +470,7 @@ func queryOf(s string) url.Values { q, _ := url.ParseQuery(s); return q }
 type startKept struct {
 	Off         bool
 	Met, All    int
-	Late, Open  int // exposed findings that are open now
+	Late, Open  int // open findings that have a date
 	Rows        []keptRow
 	Importances []string
 	Since       string
@@ -479,7 +509,7 @@ func ratingName(l model.Level) string {
 
 func (b *startBuilder) kept() error {
 	o := b.blocks[core.BlockOnTime].OnTime
-	x := &startKept{Off: o.Off, Met: o.Sum.Met, All: o.Sum.Met + o.Sum.Missed, Late: o.Exposed.Late, Open: b.blocks[core.BlockFigures].Figures.Exposed.Now, Importances: []string{"Important machines", "Normal", "Less important"}, Since: o.Since.Time().Format("2 January")}
+	x := &startKept{Off: o.Off, Met: o.Sum.Met, All: o.Sum.Dates(), Late: o.Sum.Late, Open: o.Sum.Open, Importances: []string{"Important machines", "Normal", "Less important"}, Since: o.Since.Time().Format("2 January")}
 	rules := map[model.Level]string{}
 	if !o.Off {
 		policy, err := b.s.opts.Services.Targets.Current(b.ctx, b.r.Principal)
@@ -506,7 +536,7 @@ func (b *startBuilder) kept() error {
 			cell := keptCell{Name: x.Importances[i]}
 			for _, c := range o.Cells {
 				if c.Priority == p && c.Importance == imp {
-					cell.Met, cell.All = cell.Met+c.Met, cell.All+c.Met+c.Missed
+					cell.Met, cell.All = cell.Met+c.Met, cell.All+c.Dates()
 					open.Open, open.Late, open.MonthLate = open.Open+c.Open, open.Late+c.Late, open.MonthLate+c.MonthLate
 				}
 			}
@@ -581,7 +611,7 @@ func newStartTrend(points []core.TrendPoint, apart int) *startTrend {
 		more = "Less open than on "
 	}
 	x.Head = more + first.Day.Time().Format("2 January") + ": " + num(first.Total()) + " then, " + num(last.Total()) + " now"
-	x.Line = newLine("h-m", "Flaws open to attack, from "+num(first.Total())+" to "+num(last.Total())+" in "+count(n-1, "week", "weeks"), exposed, top, axis, tips, nil)
+	x.Line = newLine("h-m", "Findings open to attack, from "+num(first.Total())+" to "+num(last.Total())+" in "+count(n-1, "week", "weeks"), exposed, top, axis, tips, nil)
 	x.Low = newColumns("h-s", "Machines not checked, from "+num(unchecked[0])+" to "+num(unchecked[n-1]), "u", unchecked, low, axis, lowTips, num(unchecked[n-1]))
 	return x
 }
@@ -606,7 +636,9 @@ func (b *startBuilder) decisions(all bool) *startDecisions {
 		x.Head = "No risk is carried on purpose"
 		if d.InForce > 0 {
 			x.Head = sentence(word(d.InForce)) + plural(d.InForce, " risk is", " risks are") + " carried on purpose"
-			x.None = plural(d.InForce, "It does not end", "None of them ends") + " in the next 30 days."
+			if x.None = plural(d.InForce, "It does not end", "None of them ends") + " in the next 30 days."; d.EndingRisks > 0 {
+				x.None = plural(d.EndingRisks, "One of them ends", sentence(word(d.EndingRisks))+" of them end") + " in the next 30 days."
+			}
 		}
 	}
 	button := func(text, href string) *Button {
@@ -778,7 +810,9 @@ type startUpdate struct {
 func (b *startBuilder) urgent() *startUrgent {
 	in := b.blocks[core.BlockInstall].Install
 	x := &startUrgent{Head: "No update closes a flaw that attackers use"}
-	alone := 0
+	if gap := missingText(in.Missing); gap != "" {
+		x.Head = "Whether attackers use a flaw here is not known: " + gap
+	}
 	for _, u := range in.Rows {
 		if !u.KEV {
 			continue
@@ -791,20 +825,19 @@ func (b *startBuilder) urgent() *startUrgent {
 			row.Sub += "Nothing is proven"
 		}
 		if u.Task != nil {
-			row.Who = core.Visible(b.tasks[u.Task.ID].Assignee.Label(), 80)
-		}
-		if row.Who == "" {
-			alone++
+			if row.Who = core.Visible(b.tasks[u.Task.ID].Assignee.Label(), 80); row.Who != "" && u.InTask < u.Machines {
+				row.Who += ", for " + num(u.InTask) + " of " + num(u.Machines)
+			}
 		}
 		x.Rows = append(x.Rows, row)
 	}
 	slices.SortStableFunc(x.Rows, func(a, c startUpdate) int {
 		return cmp.Compare(min(len(a.Who), 1), min(len(c.Who), 1)) // nobody first
 	})
-	if n := len(x.Rows); n > 0 {
-		x.Head = "Every urgent update has somebody"
+	if n, alone := in.UsedTotal, in.UsedAlone; n > 0 { // of all, and not of the rows
+		x.Head = "Every urgent update has a task for all of its machines"
 		if alone > 0 {
-			x.Head = sentence(word(alone)) + " of " + count(n, "urgent update has", "urgent updates "+plural(alone, "has", "have")) + " nobody"
+			x.Head = sentence(word(alone)) + " of " + count(n, "urgent update has", "urgent updates "+plural(alone, "has", "have")) + " a machine that no task has"
 		}
 	}
 	return x
@@ -919,8 +952,20 @@ func (b *startBuilder) blind() error {
 		out.Machines = f.Machines
 	}
 	out.Head = "Every machine was checked"
-	if x.Total > 0 {
+	paused := 0
+	if f := b.blocks[core.BlockFigures].Figures; f != nil {
+		paused = f.Paused
+	}
+	switch {
+	case x.Total > 0:
 		out.Head = core.SomeMachines(x.Total, out.Machines) + " not checked"
+	case out.Machines == 0 && paused == 0:
+		out.Head = "There is no machine"
+	case out.Machines == 0:
+		out.Head = pausedText(paused, false)
+	}
+	if paused > 0 && out.Machines > 0 {
+		out.Head += ". " + strings.TrimSuffix(pausedText(paused, true), ".")
 	}
 	top := 0
 	groups := slices.Clone(x.Groups)
@@ -988,7 +1033,7 @@ type boardGroup struct {
 	Why        []Numbered
 }
 
-var boardMarks = map[core.BoardState][2]string{core.BoardExposedUsed: {"xa", "Exposed, used in attacks"}, core.BoardExposed: {"x", "Exposed"}, core.BoardVersionUsed: {"va", "Old version, attackers use the flaw"}, core.BoardVersion: {"v", "By version"}, core.BoardUndecided: {"u", "Not decided"}, core.BoardNotExposed: {"s", "Not exposed"}, core.BoardUncovered: {"u", "Nothing open, checked in part"}, core.BoardNothing: {"o", "Nothing open"}, core.BoardNotChecked: {"n", "Not checked"}}
+var boardMarks = map[core.BoardState][2]string{core.BoardExposedUsed: {"xa", "Exposed, used in attacks"}, core.BoardExposed: {"x", "Exposed"}, core.BoardVersionUsed: {"va", "Old version, attackers use the flaw"}, core.BoardVersion: {"v", "By version"}, core.BoardEnded: {"v", "Gets no fixes any more"}, core.BoardPaused: {"n", "Paused"}, core.BoardUndecided: {"u", "Not decided"}, core.BoardNotExposed: {"s", "Not exposed"}, core.BoardUncovered: {"u", "Nothing open, checked in part"}, core.BoardNothing: {"o", "Nothing open"}, core.BoardNotChecked: {"n", "Not checked"}}
 
 func (b *startBuilder) board() *startBoard {
 	d, f := b.blocks[core.BlockBoard].Board, b.blocks[core.BlockFigures].Figures
@@ -1044,7 +1089,7 @@ func (b *startBuilder) board() *startBoard {
 			}
 			o.Marks = append(o.Marks, t)
 		}
-		for _, n := range []Numbered{{g.Exposed, "exposed"}, {g.Used, "used in attacks"}, {g.NotChecked, "not checked"}} {
+		for _, n := range []Numbered{{g.Exposed, "exposed"}, {g.Used, "used in attacks"}, {g.Undecided, "not decided"}, {g.Uncovered, "checked in part"}, {g.NotChecked, "not checked"}, {g.Paused, "paused"}} {
 			if n.N > 0 {
 				o.Why = append(o.Why, n)
 			}
@@ -1135,6 +1180,8 @@ func inboxText(i core.InboxItem) string {
 		return "Still there: " + name
 	case core.InboxDone:
 		return "Proven by a scan: " + name
+	case core.InboxEnded:
+		return "Ended without a proof: " + name
 	case core.InboxAsked:
 		return by + " asks about " + name
 	case core.InboxAnswered:

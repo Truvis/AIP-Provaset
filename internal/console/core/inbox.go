@@ -14,6 +14,7 @@ const (
 	InboxComment   InboxKind = "comment"   // a comment on what you watch
 	InboxNotFixed  InboxKind = "not_fixed" // a scan still found what was reported as done
 	InboxDone      InboxKind = "done"      // a scan has proven a task
+	InboxEnded     InboxKind = "ended"     // nothing of a task is left, and no scan has proven it
 	InboxChanged   InboxKind = "changed"   // a scan changed what you watch
 	InboxAsked     InboxKind = "asked"     // somebody asks for a date or an owner
 	InboxAnswered  InboxKind = "answered"  // somebody answered you
@@ -23,7 +24,7 @@ const (
 
 // InboxKinds returns every kind.
 func InboxKinds() []InboxKind {
-	return []InboxKind{InboxAssigned, InboxMentioned, InboxComment, InboxNotFixed, InboxDone, InboxChanged, InboxAsked, InboxAnswered, InboxCancelled, InboxAttacks}
+	return []InboxKind{InboxAssigned, InboxMentioned, InboxComment, InboxNotFixed, InboxDone, InboxEnded, InboxChanged, InboxAsked, InboxAnswered, InboxCancelled, InboxAttacks}
 }
 
 // InboxItem is one thing that a person should know.

@@ -69,7 +69,7 @@ func desks(s services, all *core.Services, now func() time.Time) {
 	all.Tasks, all.Teams = tasks, core.NewTeamService(store, now)
 	all.Comments, all.Inbox = core.NewCommentService(store, quiet{}, now), core.NewInboxService(store, now)
 	all.Requests = core.NewRequestService(store, tasks, all.Machines, quiet{}, now)
-	all.Groups = core.NewGroupService(store)
+	all.Groups = core.NewGroupService(store, now)
 	activity := core.NewActivityService(store, now)
 	all.Activity, all.Appearances, all.OwnReports = activity, core.NewAppearanceService(store, now), core.NewOwnReportService(store, now)
 	all.Start = startPages{core.NewStartService(store, all.Content, all.Dashboard, activity, all.Appearances, now), all}

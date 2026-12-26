@@ -8917,6 +8917,11 @@ components:
       type: object
       required:
         - case
+        - proven
+        - proven_others
+        - versions
+        - overdue
+        - ended
         - used_flaws
         - used_machines
         - used_proven
@@ -8944,6 +8949,18 @@ components:
             - undecided
             - gaps
             - clean
+        proven:
+          $ref: '#/components/schemas/Extent'
+        proven_others:
+          $ref: '#/components/schemas/Extent'
+        versions:
+          $ref: '#/components/schemas/Extent'
+        overdue:
+          $ref: '#/components/schemas/Extent'
+        ended:
+          $ref: '#/components/schemas/Extent'
+        attacks_missing:
+          type: string
         used_flaws:
           type: integer
         used_machines:
@@ -9662,6 +9679,7 @@ components:
         - owners
         - no_owner
         - attacks
+        - machines_in_task
         - reports
       properties:
         detection_id:
@@ -9699,6 +9717,8 @@ components:
           anyOf:
             - $ref: '#/components/schemas/TaskRef'
             - type: "null"
+        machines_in_task:
+          type: integer
         reports:
           type: array
           items:
@@ -9908,6 +9928,9 @@ components:
         - groups
         - counts
         - machines
+        - paused
+        - read_today
+        - not_checked_why
         - bars
       properties:
         by:
@@ -9934,6 +9957,17 @@ components:
             type: integer
         machines:
           type: integer
+        paused:
+          type: integer
+        read_today:
+          type: integer
+        last_read_at:
+          type: string
+          format: date-time
+        not_checked_why:
+          type: object
+          additionalProperties:
+            type: integer
         bars:
           type: boolean
     BoardGroup:
@@ -9947,6 +9981,10 @@ components:
         - exposed
         - used
         - not_checked
+        - undecided
+        - uncovered
+        - paused
+        - ended
       properties:
         key:
           type: string
@@ -9967,6 +10005,14 @@ components:
         used:
           type: integer
         not_checked:
+          type: integer
+        undecided:
+          type: integer
+        uncovered:
+          type: integer
+        paused:
+          type: integer
+        ended:
           type: integer
         marks:
           type: array
@@ -9990,11 +10036,13 @@ components:
             - exposed
             - version_used
             - by_version
+            - ended
             - undecided
             - not_exposed
             - uncovered
             - nothing
             - not_checked
+            - paused
         before:
           type: boolean
     BundleBody:
@@ -11374,6 +11422,8 @@ components:
       type: object
       required:
         - ending
+        - ending_risks
+        - ending_false_alarms
         - in_force
         - host_keys
         - not_set_up
@@ -11385,6 +11435,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Exception'
+        ending_risks:
+          type: integer
+        ending_false_alarms:
+          type: integer
         in_force:
           type: integer
         host_keys:
@@ -12401,6 +12455,19 @@ components:
           type: string
         expires_at:
           type: string
+    Extent:
+      type: object
+      required:
+        - findings
+        - flaws
+        - machines
+      properties:
+        findings:
+          type: integer
+        flaws:
+          type: integer
+        machines:
+          type: integer
     FactGroup:
       type: object
       required:
@@ -12733,6 +12800,11 @@ components:
     FiguresBlock:
       type: object
       required:
+        - proven
+        - proven_others
+        - versions
+        - overdue
+        - ended
         - exposed
         - exposed_machines
         - by_version
@@ -12748,6 +12820,18 @@ components:
         - machines
         - paused
       properties:
+        proven:
+          $ref: '#/components/schemas/Extent'
+        proven_others:
+          $ref: '#/components/schemas/Extent'
+        versions:
+          $ref: '#/components/schemas/Extent'
+        overdue:
+          $ref: '#/components/schemas/Extent'
+        ended:
+          $ref: '#/components/schemas/Extent'
+        attacks_missing:
+          type: string
         exposed:
           $ref: '#/components/schemas/Figure'
         exposed_machines:
@@ -12776,6 +12860,12 @@ components:
           type: integer
         paused:
           type: integer
+        last_read_at:
+          type: string
+          format: date-time
+        oldest_read_at:
+          type: string
+          format: date-time
     FileFact:
       type: object
       required:
@@ -13456,6 +13546,7 @@ components:
         - late
         - machines
         - not_checked
+        - paused
         - verdicts
         - open
       properties:
@@ -13478,6 +13569,8 @@ components:
         machines:
           type: integer
         not_checked:
+          type: integer
+        paused:
           type: integer
         verdicts:
           type: object
@@ -13523,6 +13616,7 @@ components:
         - late
         - machines
         - not_checked
+        - paused
         - verdicts
       properties:
         findings:
@@ -13538,6 +13632,8 @@ components:
         machines:
           type: integer
         not_checked:
+          type: integer
+        paused:
           type: integer
         verdicts:
           type: object
@@ -13690,6 +13786,7 @@ components:
             - comment
             - not_fixed
             - done
+            - ended
             - changed
             - asked
             - answered
@@ -13726,6 +13823,11 @@ components:
         - rows
         - total
         - used_total
+        - used_without_task
+        - late_total
+        - machines
+        - not_checked
+        - paused
         - no_update
       properties:
         rows:
@@ -13736,6 +13838,18 @@ components:
           type: integer
         used_total:
           type: integer
+        used_without_task:
+          type: integer
+        late_total:
+          type: integer
+        machines:
+          type: integer
+        not_checked:
+          type: integer
+        paused:
+          type: integer
+        attacks_missing:
+          type: string
         no_update:
           type: integer
     InstallRow:
@@ -13752,6 +13866,9 @@ components:
         - attacks
         - priority
         - due
+        - machines_in_task
+        - machines_waiting
+        - whole_task
       properties:
         key:
           type: string
@@ -13850,6 +13967,12 @@ components:
           anyOf:
             - $ref: '#/components/schemas/TaskRef'
             - type: "null"
+        machines_in_task:
+          type: integer
+        machines_waiting:
+          type: integer
+        whole_task:
+          type: boolean
     Instance:
       type: object
       required:
@@ -15531,6 +15654,7 @@ components:
         - month_late
         - met
         - missed
+        - passed
       properties:
         importance:
           type: string
@@ -15556,6 +15680,8 @@ components:
         met:
           type: integer
         missed:
+          type: integer
+        passed:
           type: integer
     OrganisationAppearance:
       type: object

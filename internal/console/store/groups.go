@@ -400,7 +400,7 @@ func (f facet) cell(n, late, rank int) core.GroupCell {
 // machineScope are the enabled machines that a filter of findings names.
 func (t *tx) machineScope(f core.FindingFilter) conds {
 	var c conds
-	c.add("m.enabled = 1 AND m.removed_at = 0")
+	c.add("m.removed_at = 0")
 	if len(f.Machines) > 0 {
 		c.add("m.id IN (SELECT value FROM json_each(?))", asJSON{f.Machines})
 	}
@@ -420,13 +420,19 @@ func (t *tx) machineScope(f core.FindingFilter) conds {
 // notChecked is true for a machine without a current answer.
 func (t *tx) notChecked() string { return "(" + t.trouble() + ") != ''" }
 
+// The machines of a group: those that are scanned, those of them without a current
+// answer, and those that nobody scans.
+func (t *tx) sizeColumns() string {
+	return "count(*) FILTER (WHERE m.enabled = 1) AS machines, count(*) FILTER (WHERE m.enabled = 1 AND " + t.notChecked() + ") AS bad, count(*) FILTER (WHERE m.enabled = 0) AS off"
+}
+
 func (t *tx) GroupSizes(ctx context.Context, f core.FindingFilter, by, then core.GroupBy) ([]core.GroupSize, error) {
 	return keep(t, "sizes", f, by, then, func() ([]core.GroupSize, error) { return t.groupSizes(ctx, f, by, then) })
 }
 
 func (t *tx) groupSizes(ctx context.Context, f core.FindingFilter, by, then core.GroupBy) ([]core.GroupSize, error) {
 	scan := func(row scanner) (s core.GroupSize, err error) {
-		err = row.Scan(&s.Key, &s.Sub, &s.Name, &s.Machines, &s.NotChecked)
+		err = row.Scan(&s.Key, &s.Sub, &s.Name, &s.Machines, &s.NotChecked, &s.Paused)
 		s.Key, s.Sub = fixKeyOf(by, s.Key), fixKeyOf(then, s.Sub)
 		return s, err
 	}
@@ -436,7 +442,7 @@ func (t *tx) groupSizes(ctx context.Context, f core.FindingFilter, by, then core
 		ofMachine := func(text string) string {
 			return strings.ReplaceAll(strings.ReplaceAll(text, joinMachines, ""), "f.machine", "m.seq")
 		}
-		return all(ctx, t, scan, show(l, one, "SELECT "+ofMachine(l.key)+" AS k, '' AS s, count(*) AS machines, count(*) FILTER (WHERE "+t.notChecked()+") AS bad FROM machines m"+ofMachine(joinsOf(l))+scope.where()+" GROUP BY 1", "q.machines, q.bad", true), scope.args...)
+		return all(ctx, t, scan, show(l, one, "SELECT "+ofMachine(l.key)+" AS k, '' AS s, "+t.sizeColumns()+" FROM machines m"+ofMachine(joinsOf(l))+scope.where()+" GROUP BY 1", "q.machines, q.bad, q.off", true), scope.args...)
 	}
 	main, owned, err := t.sources(ctx, f, by, then)
 	if err != nil {
@@ -455,7 +461,7 @@ func (t *tx) groupSizes(ctx context.Context, f core.FindingFilter, by, then core
 		if err := t.db.QueryRowContext(ctx, "SELECT count(DISTINCT f.machine) FROM "+main.from, main.args...).Scan(&s.Machines); err != nil {
 			return nil, err
 		}
-		return []core.GroupSize{s}, t.db.QueryRowContext(ctx, "SELECT count(*) FILTER (WHERE "+t.notChecked()+") FROM machines m"+scope.where(), scope.args...).Scan(&s.NotChecked)
+		return []core.GroupSize{s}, t.db.QueryRowContext(ctx, "SELECT bad, off FROM (SELECT "+t.sizeColumns()+" FROM machines m"+scope.where()+")", scope.args...).Scan(&s.NotChecked, &s.Paused)
 	}
 	// The number of a machine is in every row that the numbers tables give for a
 	// group of machines only when it was asked for.
@@ -468,8 +474,8 @@ func (t *tx) groupSizes(ctx context.Context, f core.FindingFilter, by, then core
 		return list, err
 	}
 	a, b := t.levels(by, then, main.owned)
-	return all(ctx, t, scan, show(a, b, "SELECT k, s, count(*) AS machines, count(*) FILTER (WHERE machine IN (SELECT m.seq FROM machines m WHERE "+t.notChecked()+")) AS bad FROM (SELECT "+a.key+" AS k, "+b.key+" AS s, f.machine AS machine FROM "+
-		main.from+joinsOf(a, b)+" GROUP BY 1, 2, 3) GROUP BY 1, 2", "q.machines, q.bad", true), main.args...)
+	return all(ctx, t, scan, show(a, b, "SELECT k, s, count(*) AS machines, count(*) FILTER (WHERE machine IN (SELECT m.seq FROM machines m WHERE m.enabled = 1 AND "+t.notChecked()+")) AS bad, count(*) FILTER (WHERE machine IN (SELECT seq FROM machines WHERE enabled = 0)) AS off FROM (SELECT "+a.key+" AS k, "+b.key+" AS s, f.machine AS machine FROM "+
+		main.from+joinsOf(a, b)+" GROUP BY 1, 2, 3) GROUP BY 1, 2", "q.machines, q.bad, q.off", true), main.args...)
 }
 
 // withFindings are the machines with a finding of a filter.
@@ -537,6 +543,11 @@ func (t *tx) BoardMachines(ctx context.Context, tag, owner string, paused bool) 
 	if err != nil {
 		return nil, err
 	}
+	// What gets no fixes any more is "exposed" too, and it is no flaw with a number.
+	ended, _, err := t.openNumbers(ctx, core.FindingFilter{States: []core.FindingState{core.FindingOpen}, FixKinds: []core.FixKind{core.FixRelease}, Verdicts: []model.Verdict{model.VerdictExposed}}, byMachine)
+	if err != nil {
+		return nil, err
+	}
 	var where conds
 	where.add("m.enabled = ? AND m.removed_at = 0", !paused)
 	if tag != "" {
@@ -549,11 +560,14 @@ func (t *tx) BoardMachines(ctx context.Context, tag, owner string, paused bool) 
 	used, not := kevOfFacet+" = 1", kevOfFacet+" = 0"
 	safe := facetVerdictNumber(model.VerdictAffectedNotExposed)
 	return all(ctx, t, func(row scanner) (m core.BoardMachine, err error) {
-		return m, row.Scan(&m.Machine.ID, &m.Machine.Name, &m.Owner, &m.OS, names{&m.Tags}, &m.Checked, &m.Read, &m.Uncovered, &m.OldCode, &m.ReadLess, &m.ExposedUsed, &m.Exposed, &m.VersionUsed, &m.Version, &m.Undecided, &m.NotExposed)
-	}, `SELECT m.id, m.name, m.owner, m.os, (SELECT json_group_array(tag ORDER BY tag) FROM machine_tags WHERE machine = m.seq), NOT (`+t.notChecked()+`), m.last_good_scan_at > 0, `+uncovered+`, m.old_programs_json != '', m.access_level = 'reduced' AND m.lost_json != '[]',
-			coalesce(n.a, 0), coalesce(n.b, 0), coalesce(n.c, 0), coalesce(n.d, 0), coalesce(n.e, 0), coalesce(n.g, 0)
+		err = row.Scan(&m.Machine.ID, &m.Machine.Name, &m.Owner, &m.OS, names{&m.Tags}, &m.Trouble, at{&m.ReadAt}, &m.Uncovered, &m.OldCode, &m.ReadLess, &m.ExposedUsed, &m.Exposed, &m.VersionUsed, &m.Version, &m.Undecided, &m.NotExposed, &m.Ended)
+		m.Checked, m.Read, m.Paused, m.Exposed = m.Trouble == core.TroubleNone, !m.ReadAt.IsZero(), paused, m.Exposed-m.Ended
+		return m, err
+	}, `SELECT m.id, m.name, m.owner, m.os, (SELECT json_group_array(tag ORDER BY tag) FROM machine_tags WHERE machine = m.seq), `+t.trouble()+`, m.last_good_scan_at, `+uncovered+`, m.old_programs_json != '', m.access_level = 'reduced' AND m.lost_json != '[]',
+			coalesce(n.a, 0), coalesce(n.b, 0), coalesce(n.c, 0), coalesce(n.d, 0), coalesce(n.e, 0), coalesce(n.g, 0), coalesce(e.n, 0)
 		FROM machines m LEFT JOIN (SELECT f.machine, `+sum(exposedFacet+" AND "+used)+` AS a, `+sum(exposedFacet+" AND "+not)+` AS b, `+sum(versionFacet+" AND "+used)+` AS c, `+sum(versionFacet+" AND "+not)+` AS d,
-				`+sum("f.facet < 288 AND f.facet / 72 != "+safe)+` AS e, `+sum("f.facet / 72 = "+safe)+` AS g FROM `+n.from+` GROUP BY f.machine) n ON n.machine = m.seq`+where.where()+` ORDER BY m.name, m.id`, append(slices.Clone(n.args), where.args...)...)
+				`+sum("f.facet < 288 AND f.facet / 72 != "+safe)+` AS e, `+sum("f.facet / 72 = "+safe)+` AS g FROM `+n.from+` GROUP BY f.machine) n ON n.machine = m.seq
+			LEFT JOIN (SELECT f.machine, sum(f.n) AS n FROM `+ended.from+` GROUP BY f.machine) e ON e.machine = m.seq`+where.where()+` ORDER BY m.name, m.id`, slices.Concat(n.args, ended.args, where.args)...)
 }
 
 // facetVerdictNumber is the place of a verdict in a facet, as text.

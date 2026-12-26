@@ -218,11 +218,11 @@ func endTask(ctx context.Context, tx Tx, n Notifier, t Task, scanID string, now 
 	if err := tx.AddTaskEvents(ctx, []TaskEvent{{TaskID: t.ID, At: now, Kind: TaskEnded, ScanID: scanID, From: string(was), To: string(t.State), N: t.Proven, Reason: t.EndReason}}); err != nil {
 		return err
 	}
-	notice := Notice{Kind: NoticeTaskDone, At: now, Subject: "Proven by a scan: " + t.Title, Path: "/tasks/" + t.ID}
+	kind, notice := InboxDone, Notice{Kind: NoticeTaskDone, At: now, Subject: "Proven by a scan: " + t.Title, Path: "/tasks/" + t.ID}
 	if t.State == TaskGone {
-		notice.Subject = "Ended without a proof: " + t.Title
+		kind, notice.Subject = InboxEnded, "Ended without a proof: "+t.Title
 	}
-	return tellTask(ctx, tx, n, t, InboxItem{At: now, Kind: InboxDone, On: On{OnTask, t.ID}, N: t.Proven, ScanID: scanID}, true, notice)
+	return tellTask(ctx, tx, n, t, InboxItem{At: now, Kind: kind, On: On{OnTask, t.ID}, N: t.Proven, ScanID: scanID}, true, notice)
 }
 
 // tellWatchers makes one entry for each watched thing and scan, whatever the

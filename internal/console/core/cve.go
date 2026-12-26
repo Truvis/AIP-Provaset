@@ -259,11 +259,11 @@ type CVEPage struct {
 	// NotRead are those of Unknown that nobody has read for today: never, not for
 	// more than FreshDays, paused, or because the last scan did not get in. Paused are
 	// those of Machines that nobody scans now, HavePaused those of them that have it.
-	NotRead    int `json:"not_read"`
-	Paused     int `json:"paused"`
-	HavePaused int `json:"have_paused"`
-	Late    int        `json:"late"`
-	Groups  []CVEGroup `json:"groups"`
+	NotRead    int        `json:"not_read"`
+	Paused     int        `json:"paused"`
+	HavePaused int        `json:"have_paused"`
+	Late       int        `json:"late"`
+	Groups     []CVEGroup `json:"groups"`
 
 	// Fixed is what each release says, those with machines that need it first.
 	Fixed []FlawStatement `json:"fixed"`

@@ -31,7 +31,7 @@ func TestStartManagement(t *testing.T) {
 	v := visit(t, demo.Options{}, "m.okafor")
 	page := v.get("/?view=management").has(t, 200, "Friday, 25 December 2026", "Attackers use two of our open flaws. We have them on 4 of 41 machines.", "All of them are proven open to attack.", "On 3 more nobody can tell yet.",
 		"Six of 41 machines were not checked, so the numbers may be higher.", "It does not say that you were attacked.", "Open to attack 4", "Others not checked 5", "16 findings on 14 machines", "+3 since 26 November", "Who needs help first",
-		"No owner", "Nobody is responsible for them.", "Name an owner", "We kept 13 of 19 promises in 90 days", "More open than on 27 November: 13 then, 16 now", "Two risks are carried on purpose", "The next one comes on 28 December")
+		"No owner", "Nobody is responsible for them.", "Name an owner", "We kept 13 of 26 promises in 90 days", "More open than on 27 November: 13 then, 16 now", "Two risks are carried on purpose", "The next one comes on 28 December")
 	// All four figures say what they were.
 	page.has(t, 200, "All proven, 3 more not decided. +1 since 26 November")
 	if n := strings.Count(page.text(), " since 26 November"); n != 4 {
@@ -50,7 +50,7 @@ func TestStartManagement(t *testing.T) {
 
 func TestStartProgramme(t *testing.T) {
 	v := visit(t, demo.Options{Size: demo.Large}, "j.hale")
-	v.get("/?view=programme").has(t, 200, "23 exposed findings are late. Six of them for more than 30 days.", "489 more are late by version alone.", "8 tasks are open, 6 are late", "Exposed, no task", "exposed findings have no task yet. Show them", "Two of 4 urgent updates have nobody", "git on 14 machines", "No task yet",
+	v.get("/?view=programme").has(t, 200, "23 exposed findings are late. Six of them for more than 30 days.", "489 more are late by version alone.", "8 tasks are open, 6 are late", "Exposed, no task", "exposed findings have no task yet. Show them", "One of 4 urgent updates has a machine that no task has", "git on 14 machines", "No task yet",
 		"In 7 days 48 became 54", "On 18 December 48 findings were exposed, today 54.", "Where late work collects", "Waits for a decision", "18 machines without an owner", "38 of 500 machines were not checked", "The key is not accepted", "Install the key again")
 }
 
@@ -116,16 +116,19 @@ func TestStartLead(t *testing.T) {
 		key  string
 	}{
 		{"nobody can tell", core.AnswerBlock{Case: core.AnswerAttacked, UsedFlaws: 1, UsedMachines: 2, UsedUndecided: 2, UsedNotChecked: 1, Machines: 5, NotChecked: 2}, core.FiguresBlock{}, "Attackers use one flaw that we may have. Nobody can tell yet on 2 of 5 machines.", false, "Two of 5 machines were not checked", "u2 t2 n1"},
-		{"by version", core.AnswerBlock{Case: core.AnswerAttacked, UsedFlaws: 2, UsedMachines: 3, UsedVersion: 3, Machines: 5}, core.FiguresBlock{}, "Attackers use two of our open flaws. We have them on 3 of 5 machines.", false, "They run old versions. Nothing is proven open to attack.", "va3 t2"},
-		{"exposed", core.AnswerBlock{Case: core.AnswerExposed, Machines: 5, NotChecked: 2, ExposedNotChecked: 1}, core.FiguresBlock{Exposed: core.Figure{Now: 4}, ExposedMachines: 2}, "Four open flaws are proven open to attack, on 2 of 5 machines.", true, "No source that was read says that attackers use one of them.", "x2 t2 n1"},
-		{"exposed, and nobody can tell", core.AnswerBlock{Case: core.AnswerExposed, Machines: 5, UsedFlaws: 1, UsedMachines: 1, UsedUndecided: 1}, core.FiguresBlock{Exposed: core.Figure{Now: 4}, ExposedMachines: 2}, "Four open flaws are proven open to attack, on 2 of 5 machines.", true, "On 1 machine nobody can tell yet about a flaw that attackers use.", "x2 t3"},
-		{"only versions", core.AnswerBlock{Case: core.AnswerByVersion, Machines: 5, Uncovered: 1}, core.FiguresBlock{ByVersion: 1}, "Nothing is proven open to attack, and old versions are installed.", false, "1 flaw comes from the version alone. Nobody has looked whether it can be reached. On 1 machine not everything could be checked.", "t5"},
+		{"by version", core.AnswerBlock{Case: core.AnswerAttacked, UsedFlaws: 2, UsedMachines: 3, UsedVersion: 3, Machines: 5}, core.FiguresBlock{}, "Attackers use two of our open flaws. We have them on 3 of 5 machines.", false, "They run old versions. None of them is proven open to attack.", "va3 t2"},
+		{"by version, and another one is proven", core.AnswerBlock{Case: core.AnswerAttacked, UsedFlaws: 1, UsedMachines: 3, UsedVersion: 3, Machines: 5, Extents: core.Extents{Proven: core.Extent{Findings: 16, Flaws: 4, Machines: 4}, ProvenOthers: core.Extent{Findings: 16, Flaws: 4, Machines: 4}}}, core.FiguresBlock{}, "Attackers use one of our open flaws. We have it on 3 of 5 machines.", false, "They run old versions. It is not proven open to attack. 4 other flaws are proven open to attack, on 4 machines.", "va3 t2"},
+		{"exposed", core.AnswerBlock{Extents: core.Extents{Proven: core.Extent{Findings: 6, Flaws: 4, Machines: 2}}, Case: core.AnswerExposed, Machines: 5, NotChecked: 2, ExposedNotChecked: 1}, core.FiguresBlock{Exposed: core.Figure{Now: 4}, ExposedMachines: 2}, "Four open flaws are proven open to attack, on 2 of 5 machines.", true, "No source that was read says that attackers use one of them.", "x2 t2 n1"},
+		{"exposed, and nobody can tell", core.AnswerBlock{Extents: core.Extents{Proven: core.Extent{Findings: 4, Flaws: 4, Machines: 2}}, Case: core.AnswerExposed, Machines: 5, UsedFlaws: 1, UsedMachines: 1, UsedUndecided: 1}, core.FiguresBlock{Exposed: core.Figure{Now: 4}, ExposedMachines: 2}, "Four open flaws are proven open to attack, on 2 of 5 machines.", true, "On 1 machine nobody can tell yet about a flaw that attackers use.", "x2 t3"},
+		{"only versions", core.AnswerBlock{Extents: core.Extents{Versions: core.Extent{Findings: 2, Flaws: 1, Machines: 2}}, Case: core.AnswerByVersion, Machines: 5, Uncovered: 1}, core.FiguresBlock{ByVersion: 1}, "Nothing is proven open to attack, and old versions are installed.", false, "1 flaw comes from the version alone, on 2 machines. Nobody has looked whether it can be reached. On 1 machine not everything could be checked.", "t5"},
 		{"checked in part", core.AnswerBlock{Case: core.AnswerGaps, Machines: 5, Uncovered: 2, OldCode: 1, ReadLess: 1, ContentFiles: 1}, core.FiguresBlock{}, "Nothing is open where we looked.", false, "On 2 machines not everything could be checked. On 1 machine a program runs since before its update, with the old code. On 1 machine less could be read than before. 1 file of the detection content is not in use as it was signed, so flaws can be missing here.", "t5"},
 		{"gaps", core.AnswerBlock{Case: core.AnswerGaps, Machines: 5, NotChecked: 5, ContentStale: true}, core.FiguresBlock{}, "Nothing is open where we looked.", false, "Five of 5 machines were not checked, so the numbers may be higher. The detection content is old", "n5"},
 		{"never scanned", core.AnswerBlock{Case: core.AnswerNotScanned, Machines: 1, NotChecked: 1}, core.FiguresBlock{}, "No machine has been checked yet.", false, "So nothing is known about it. That is no good news.", "n1"},
-		{"one is paused", core.AnswerBlock{Case: core.AnswerExposed, Machines: 1, Paused: 1, ExposedNotChecked: 1}, core.FiguresBlock{Exposed: core.Figure{Now: 1}, ExposedMachines: 1, Paused: 1}, "One open flaw is proven open to attack, on 1 of 2 machines.", true, "1 machine is paused and was not checked.", "x1 t1"},
+		{"one is paused", core.AnswerBlock{Extents: core.Extents{Proven: core.Extent{Findings: 1, Flaws: 1, Machines: 1}}, Case: core.AnswerExposed, Machines: 1, Paused: 1, ExposedNotChecked: 1}, core.FiguresBlock{Exposed: core.Figure{Now: 1}, ExposedMachines: 1, Paused: 1}, "One open flaw is proven open to attack, on 1 of 2 machines.", true, "1 machine is paused and was not checked.", "x1 t1"},
 		{"all are paused", core.AnswerBlock{Case: core.AnswerNoMachine, Paused: 2}, core.FiguresBlock{}, "No machine is switched on for checks.", false, "2 machines are paused and were not checked.", ""},
 		{"clean and paused", core.AnswerBlock{Case: core.AnswerClean, Machines: 4, Paused: 1}, core.FiguresBlock{}, "Nothing is open on 4 machines.", false, "All of them were checked, with current data. 1 more machine is paused and was not checked.", "t4 n1"},
+		{"nobody has looked for days", core.AnswerBlock{Case: core.AnswerNotCurrent, Machines: 5, NotChecked: 5}, core.FiguresBlock{}, "No machine was checked for more than 8 days, or the last scan did not get in.", false, "Nobody knows what is open there now.", "n5"},
+		{"a release without fixes", core.AnswerBlock{Case: core.AnswerEnded, Machines: 5, Extents: core.Extents{Ended: core.Extent{Findings: 1, Flaws: 1, Machines: 1}}}, core.FiguresBlock{}, "Nothing is proven open to attack.", false, "1 machine has something that gets no security fixes any more.", "t5"},
 		{"all checked", core.AnswerBlock{Case: core.AnswerClean, Machines: 5}, core.FiguresBlock{}, "Nothing is open on 5 machines.", false, "All of them were checked, with current data.", "t5"},
 	} {
 		got := lead(x.a, x.f)
@@ -234,12 +237,13 @@ func TestGroupSays(t *testing.T) {
 		p      core.BoardGroup
 		nobody bool
 	}{
-		"3 flaws are proven open to attack, on machines of others.":                    {core.GroupNumbers{Findings: 3, Exposed: 3}, core.BoardGroup{}, false},
-		"1 flaw is proven open to attack, on a machine of others.":                     {core.GroupNumbers{Findings: 4, Exposed: 1}, core.BoardGroup{}, false},
-		"3 flaws are open, and nothing is proven.":                                     {core.GroupNumbers{Findings: 3, ByVersion: 3}, core.BoardGroup{}, false},
-		"1 machine is open to attack. 2 machines were not checked.":                    {core.GroupNumbers{Findings: 9, Exposed: 2, NotChecked: 2}, core.BoardGroup{Exposed: 1}, false},
-		"1 machine was not checked. Nobody is responsible for it.":                     {core.GroupNumbers{NotChecked: 1, Machines: 1}, core.BoardGroup{}, true},
-		"2 machines have a flaw that attackers use. 1 flaw is later than we promised.": {core.GroupNumbers{Findings: 5, Late: 1}, core.BoardGroup{Used: 2}, false},
+		"3 findings are proven open to attack, on machines of others.":                      {core.GroupNumbers{Findings: 3, Exposed: 3}, core.BoardGroup{}, false},
+		"1 finding is proven open to attack, on a machine of others.":                       {core.GroupNumbers{Findings: 4, Exposed: 1}, core.BoardGroup{}, false},
+		"3 findings are open, and nothing is proven.":                                       {core.GroupNumbers{Findings: 3, ByVersion: 3}, core.BoardGroup{}, false},
+		"1 machine is open to attack. 2 machines were not checked.":                         {core.GroupNumbers{Findings: 9, Exposed: 2, NotChecked: 2}, core.BoardGroup{Exposed: 1}, false},
+		"1 machine was not checked. Nobody is responsible for it.":                          {core.GroupNumbers{NotChecked: 1, Machines: 1}, core.BoardGroup{}, true},
+		"2 machines have a flaw that attackers use. 1 finding is later than we promised.":   {core.GroupNumbers{Findings: 5, Late: 1}, core.BoardGroup{Used: 2}, false},
+		"4 findings are proven open to attack. 6 machines are paused and were not checked.": {core.GroupNumbers{Findings: 4, Exposed: 4, Paused: 6}, core.BoardGroup{Paused: 6}, false},
 	} {
 		if got := groupSays(x.n, x.p, x.nobody); got != want {
 			t.Errorf("%q, want %q", got, want)

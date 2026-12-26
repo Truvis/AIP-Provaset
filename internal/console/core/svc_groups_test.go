@@ -87,7 +87,7 @@ func groupBench(t *testing.T) *office {
 // It is the promise of the page: a number leads to its findings.
 func TestGroupsAddUp(t *testing.T) {
 	o := groupBench(t)
-	groups := core.NewGroupService(o.store)
+	groups := core.NewGroupService(o.store, nil)
 	now := o.now()
 	list := func(q url.Values) []core.Finding {
 		t.Helper()
@@ -215,7 +215,7 @@ func TestGroupsAddUp(t *testing.T) {
 
 func TestGroupRules(t *testing.T) {
 	o := groupBench(t)
-	groups := core.NewGroupService(o.store)
+	groups := core.NewGroupService(o.store, nil)
 	for name, q := range map[string]core.GroupQuery{
 		"group":  {By: "x"},
 		"then":   {By: core.ByOwner, Then: core.ByOwner},
@@ -297,7 +297,7 @@ func TestGroupRules(t *testing.T) {
 		}
 	}
 	many := make([]core.BoardMachine, core.MaxMarks+1)
-	if b := core.NewBoard(core.ByOwner, many); !b.Bars || b.Groups[0].Marks != nil || b.Groups[0].Counts[core.BoardNotChecked] != len(many) {
+	if b := core.NewBoard(core.ByOwner, many, time.Now()); !b.Bars || b.Groups[0].Marks != nil || b.Groups[0].Counts[core.BoardNotChecked] != len(many) {
 		t.Error("a board with too many machines has marks")
 	}
 }

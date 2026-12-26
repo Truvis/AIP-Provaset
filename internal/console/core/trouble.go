@@ -19,7 +19,8 @@ const (
 	TroubleKeyChanged Trouble = "host_key_changed"
 	// TroubleKeyWaits: nobody approved the host key yet.
 	TroubleKeyWaits Trouble = "host_key_waits"
-	// TroubleNotSetUp: added, and the public key is not on the machine yet.
+	// TroubleNotSetUp: added, and the public key is not on the machine yet. Only a
+	// machine with a login has one.
 	TroubleNotSetUp Trouble = "not_set_up"
 	// TroubleNeverScanned: set up, and no scan has looked at it yet.
 	TroubleNeverScanned Trouble = "never_scanned"
@@ -58,8 +59,8 @@ func TroubleOf(m Machine) Trouble {
 		switch step := m.NextStep(); {
 		case step == StepHostKey && (m.HostKey != HostKeyNone || m.Access.Level != AccessNone || m.Access.ErrorKind != ErrorUnreachable && m.Access.ErrorKind != ErrorTimeout):
 			return TroubleKeyWaits // without an answer there is no key to approve
-		case step == StepCredential, step == StepCheck && m.LastError == "" && m.Access.Level != AccessNone:
-			return TroubleNotSetUp
+		case step == StepCredential, m.Kind == AccessSSH && step == StepCheck && m.LastError == "" && m.Access.Level != AccessNone:
+			return TroubleNotSetUp // a disk and a web address have no key
 		}
 		if m.Access.Level != AccessNone && (m.LastError == "" || m.Access.Level != AccessUnknown) {
 			return TroubleNeverScanned // or repaired since the scan that failed

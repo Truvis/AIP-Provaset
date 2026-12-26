@@ -125,7 +125,7 @@ func placed(m *machine, q core.FindingFilter) bool {
 			return slices.ContainsFunc(orNone(of), func(b string) bool { return strings.EqualFold(a, b) })
 		})
 	}
-	return m.Enabled && (len(q.Machines) == 0 || slices.Contains(q.Machines, m.ID)) && (len(q.Tags) == 0 || in(q.Tags, m.Tags)) && in(q.WithTags, m.Tags) && in(q.Units, unitsOf(m)) &&
+	return (len(q.Machines) == 0 || slices.Contains(q.Machines, m.ID)) && (len(q.Tags) == 0 || in(q.Tags, m.Tags)) && in(q.WithTags, m.Tags) && in(q.Units, unitsOf(m)) &&
 		(len(q.Systems) == 0 || slices.Contains(q.Systems, m.OS)) && (len(q.Importances) == 0 || slices.Contains(q.Importances, m.Importance)) && (q.Internet == "" || q.Internet == m.Internet) &&
 		(len(q.Owners) == 0 && !q.NoOwner || q.NoOwner && m.Owner == "" || m.Owner != "" && in(q.Owners, []string{m.Owner}))
 }
@@ -133,7 +133,8 @@ func placed(m *machine, q core.FindingFilter) bool {
 func (t *deskTx) GroupSizes(ctx context.Context, q core.FindingFilter, by, then core.GroupBy) ([]core.GroupSize, error) {
 	w, done := t.open(ctx)
 	defer done()
-	bad := func(m *machine) int { _, is := m.Issue(m.waiting); return btoi(is) }
+	bad := func(m *machine) int { _, is := m.Issue(m.waiting); return btoi(is && m.Enabled) }
+	ofMachines := then == core.ByNothing && slices.Contains([]core.GroupBy{core.ByOwner, core.ByUnit, core.ByTag, core.ByMachine, core.BySystem}, by)
 	type pair struct{ key, sub string }
 	place := map[pair]int{}
 	seen := map[pair]map[*machine]bool{}
@@ -146,11 +147,14 @@ func (t *deskTx) GroupSizes(ctx context.Context, q core.FindingFilter, by, then 
 		}
 		if !seen[p][m] {
 			seen[p][m] = true
-			out[i].Machines++
+			if !m.Enabled {
+				out[i].Paused++
+			}
+			out[i].Machines += btoi(m.Enabled || !ofMachines)
 			out[i].NotChecked += bad(m)
 		}
 	}
-	if then == core.ByNothing && slices.Contains([]core.GroupBy{core.ByOwner, core.ByUnit, core.ByTag, core.ByMachine, core.BySystem}, by) {
+	if ofMachines {
 		for _, m := range w.machines { // a machine without a finding counts too
 			if !placed(m, q) {
 				continue
@@ -179,10 +183,10 @@ func (t *deskTx) GroupSizes(ctx context.Context, q core.FindingFilter, by, then 
 		if len(out) == 0 {
 			out = []core.GroupSize{{}}
 		}
-		out[0].NotChecked = 0
+		out[0].NotChecked, out[0].Paused = 0, 0
 		for _, m := range w.machines {
 			if placed(m, q) {
-				out[0].NotChecked += bad(m)
+				out[0].NotChecked, out[0].Paused = out[0].NotChecked+bad(m), out[0].Paused+btoi(!m.Enabled)
 			}
 		}
 	}
@@ -211,8 +215,11 @@ func (t *deskTx) BoardMachines(ctx context.Context, tag, owner string, paused bo
 	var out []core.BoardMachine
 	for _, m := range w.machines {
 		if m.Enabled != paused && (tag == "" || hasTag(m, tag)) && (owner == "" || strings.EqualFold(m.Owner, owner)) {
-			_, bad := m.Issue(m.waiting)
-			rows[m.ID] = &core.BoardMachine{Machine: m.Ref(), Owner: m.Owner, OS: m.OS, Tags: m.Tags, Checked: !bad, Read: !m.LastGoodScanAt.IsZero(), Uncovered: m.VersionState.Open() || m.EndOfSupport != "" || m.Containers.Open(), OldCode: len(m.OldPrograms) > 0, ReadLess: m.Access.Level == core.AccessReduced && len(m.Access.Lost) > 0}
+			trouble := core.TroubleNone
+			if x, bad := m.Issue(m.waiting); bad {
+				trouble = x.Trouble
+			}
+			rows[m.ID] = &core.BoardMachine{Machine: m.Ref(), Owner: m.Owner, OS: m.OS, Tags: m.Tags, Checked: trouble == core.TroubleNone, Trouble: trouble, Paused: paused, ReadAt: m.LastGoodScanAt, Read: !m.LastGoodScanAt.IsZero(), Uncovered: m.VersionState.Open() || m.EndOfSupport != "" || m.Containers.Open(), OldCode: len(m.OldPrograms) > 0, ReadLess: m.Access.Level == core.AccessReduced && len(m.Access.Lost) > 0}
 		}
 	}
 	for _, f := range w.findings {
@@ -221,6 +228,8 @@ func (t *deskTx) BoardMachines(ctx context.Context, tag, owner string, paused bo
 			continue
 		}
 		switch {
+		case f.Shown() == model.VerdictExposed && f.Fix.Kind == core.FixRelease:
+			r.Ended++
 		case f.Shown() == model.VerdictExposed && f.KEV:
 			r.ExposedUsed++
 		case f.Shown() == model.VerdictExposed:
@@ -351,6 +360,43 @@ func (t *deskTx) ActivityRows(ctx context.Context, q core.ActivityQuery) (core.A
 
 // ---------- the start pages ----------
 
+func (t *deskTx) FirstDue(ctx context.Context, q core.FindingFilter, ids []string) (map[string]time.Time, error) {
+	w, done := t.open(ctx)
+	defer done()
+	q.Detections = ids
+	list, err := w.matching(q)
+	out := map[string]time.Time{}
+	for _, f := range list {
+		if old, known := out[f.DetectionID]; !f.DueAt.IsZero() && slices.Contains(ids, f.DetectionID) && (!known || f.DueAt.Before(old)) {
+			out[f.DetectionID] = f.DueAt
+		}
+	}
+	return out, err
+}
+
+func (t *deskTx) TaskPlaces(ctx context.Context, taskIDs []string) ([]core.TaskPlace, error) {
+	open, err := t.OpenTasks(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	var out []core.TaskPlace
+	for _, x := range open {
+		if taskIDs != nil && !slices.Contains(taskIDs, x.ID) {
+			continue
+		}
+		rows, err := t.TaskMachines(ctx, x.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range rows {
+			if !m.Removed {
+				out = append(out, core.TaskPlace{TaskID: x.ID, MachineID: m.Machine.ID, Left: m.State == core.MachineLeft})
+			}
+		}
+	}
+	return out, nil
+}
+
 func (t *deskTx) OnTime(ctx context.Context, q core.FindingFilter, since, before time.Time) (all, exposed []core.OnTimeCell, err error) {
 	if all, err = t.onTime(ctx, q, since, before); err == nil {
 		q.Verdicts = []model.Verdict{model.VerdictExposed}
@@ -388,6 +434,7 @@ func (t *deskTx) onTime(ctx context.Context, q core.FindingFilter, since, before
 		c.Open++
 		c.Late += btoi(!f.DueAt.After(now))
 		c.MonthLate += btoi(!f.DueAt.After(now.AddDate(0, 0, -30)))
+		c.Passed += btoi(!f.DueAt.After(now) && !f.DueAt.Before(since) && (before.IsZero() || f.DueAt.Before(before)))
 	}
 	q.States, q.ClosedSince, q.ClosedBefore = []core.FindingState{core.FindingResolved}, since, before
 	closed, err := w.matching(q)

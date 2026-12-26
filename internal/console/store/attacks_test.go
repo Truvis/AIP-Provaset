@@ -111,8 +111,8 @@ func TestCVEMachines(t *testing.T) {
 		return out
 	}
 	got := rows("openssl")
-	if len(got) != 3 || got["off-01"].Machine.ID != "" {
-		t.Fatalf("a machine that is switched off is in no number: %v", got)
+	if len(got) != 4 || !got["off-01"].Paused || got["web-01"].Paused {
+		t.Fatalf("a machine that is paused is there and has a mark: %v", got)
 	}
 	if r := got["web-01"]; r.Platform != "debian 12" || r.Finding == nil || r.Finding.ID != f.ID || len(r.Installed) != 2 || r.Installed[0].Source != "openssl" || len(r.NotCompared) != 1 || r.NotCompared[0].Reason != "from elsewhere" || r.Trouble != core.TroubleNone {
 		t.Errorf("%+v", r)

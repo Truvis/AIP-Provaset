@@ -310,6 +310,8 @@ func (s *Server) newsOf(r *Request, x core.InboxItem, mine map[string]string) ne
 		row.Text = "It was reported as installed, and is back in To do. " + plural(max(1, x.N), "1 machine is left", "%s machines are left")
 	case core.InboxDone:
 		row.Icon, row.Tone, row.Before, row.Text = "v-resolved", "d", "Proven by a scan:", "The task is done"
+	case core.InboxEnded:
+		row.Icon, row.Before, row.Text = "close", "Ended without a proof:", "Nothing is left to do, and no scan has proven it on every machine"
 	case core.InboxChanged:
 		row.Icon, row.Before, row.Text = "scans", "A scan changed", "You watch it"
 		if x.N > 0 {

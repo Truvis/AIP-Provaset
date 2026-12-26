@@ -71,10 +71,10 @@ type Discovery struct {
 	// New is how many of them were not in the inventory at that time.
 	New int `json:"new"`
 	// LeftOutByPerson is how many of LeftOut somebody has left out of the searches.
-	LeftOutByPerson int `json:"left_out_by_person"`
-	CreatedAt  time.Time `json:"created_at"`
-	StartedAt  time.Time `json:"started_at,omitzero"`
-	FinishedAt time.Time `json:"finished_at,omitzero"`
+	LeftOutByPerson int       `json:"left_out_by_person"`
+	CreatedAt       time.Time `json:"created_at"`
+	StartedAt       time.Time `json:"started_at,omitzero"`
+	FinishedAt      time.Time `json:"finished_at,omitzero"`
 	DiscoveryDetails
 }
 

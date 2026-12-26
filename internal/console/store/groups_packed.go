@@ -223,9 +223,9 @@ func (t *tx) packedSizes(ctx context.Context, s source, by, then core.GroupBy) (
 	if with = strings.TrimSuffix(with, " ") + ", "; len(args) == 0 {
 		with = "WITH "
 	}
-	type row struct{ k, machines, bad int }
-	rows, err := all(ctx, t, func(r scanner) (x row, err error) { return x, r.Scan(&x.k, &x.machines, &x.bad) },
-		with+"bad AS MATERIALIZED (SELECT m.seq FROM machines m WHERE "+t.notChecked()+") SELECT s >> "+strconv.Itoa(low)+" AS k, count(*), sum((s & "+strconv.Itoa(1<<low-1)+") IN bad) FROM (SELECT DISTINCT ((("+
+	type row struct{ k, machines, bad, off int }
+	rows, err := all(ctx, t, func(r scanner) (x row, err error) { return x, r.Scan(&x.k, &x.machines, &x.bad, &x.off) },
+		with+"bad AS MATERIALIZED (SELECT m.seq FROM machines m WHERE m.enabled = 1 AND "+t.notChecked()+"), off AS MATERIALIZED (SELECT seq FROM machines WHERE enabled = 0) SELECT s >> "+strconv.Itoa(low)+" AS k, count(*), sum((s & "+strconv.Itoa(1<<low-1)+") IN bad), sum((s & "+strconv.Itoa(1<<low-1)+") IN off) FROM (SELECT DISTINCT ((("+
 			a.number+" << "+strconv.Itoa(middle)+") + "+b.number+") << "+strconv.Itoa(low)+") + f.machine AS s FROM "+s.from+joins+") GROUP BY k", append(args, s.args...)...)
 	if err != nil {
 		return nil, false, err
@@ -256,7 +256,7 @@ func (t *tx) packedSizes(ctx context.Context, s source, by, then core.GroupBy) (
 	out := make([]core.GroupSize, len(rows))
 	for i, x := range rows {
 		k, s := split(x.k)
-		out[i] = core.GroupSize{Key: keys[k], Sub: subs[s], Name: titles[s], Machines: x.machines, NotChecked: x.bad}
+		out[i] = core.GroupSize{Key: keys[k], Sub: subs[s], Name: titles[s], Machines: x.machines, NotChecked: x.bad, Paused: x.off}
 		if then == core.ByNothing {
 			out[i].Name = titles[k]
 		}

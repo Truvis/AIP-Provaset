@@ -20,14 +20,14 @@ func boardClass(m core.BoardMark) string {
 	if m.Before {
 		return "nx"
 	}
-	return map[core.BoardState]string{core.BoardExposedUsed: "xa", core.BoardExposed: "x", core.BoardVersionUsed: "va", core.BoardVersion: "v", core.BoardUndecided: "u", core.BoardNotExposed: "s",
+	return map[core.BoardState]string{core.BoardExposedUsed: "xa", core.BoardExposed: "x", core.BoardVersionUsed: "va", core.BoardVersion: "v", core.BoardUndecided: "u", core.BoardNotExposed: "s", core.BoardEnded: "v", core.BoardPaused: "n",
 		core.BoardUncovered: "u", core.BoardNothing: "o", core.BoardNotChecked: "n"}[m.State]
 }
 
 // stateBar is the bar of some machines by their worst state.
 func stateBar(class string, n map[core.BoardState]int) Stack {
-	return newStack(class, "Machines", 0, Slice{"x", n[core.BoardExposedUsed] + n[core.BoardExposed], ""}, Slice{"v", n[core.BoardVersionUsed] + n[core.BoardVersion], ""}, Slice{"u", n[core.BoardUndecided], ""},
-		Slice{"u", n[core.BoardUncovered], "Checked in part"}, Slice{"s", n[core.BoardNotExposed], ""}, Slice{"o", n[core.BoardNothing], ""}, Slice{"n", n[core.BoardNotChecked], ""})
+	return newStack(class, "Machines", 0, Slice{"x", n[core.BoardExposedUsed] + n[core.BoardExposed], ""}, Slice{"v", n[core.BoardVersionUsed] + n[core.BoardVersion], ""}, Slice{"v", n[core.BoardEnded], "Gets no fixes any more"}, Slice{"u", n[core.BoardUndecided], ""},
+		Slice{"u", n[core.BoardUncovered], "Checked in part"}, Slice{"s", n[core.BoardNotExposed], ""}, Slice{"o", n[core.BoardNothing], ""}, Slice{"n", n[core.BoardNotChecked], ""}, Slice{"n", n[core.BoardPaused], "Paused"})
 }
 
 // stateKey is the key below it. before is how many of the machines that were not
@@ -43,6 +43,7 @@ func stateKey(n map[core.BoardState]int, before int) []TickKey {
 		{Class: "x", Text: "Exposed", N: n[core.BoardExposed], Href: "/machines?checked=true&findings=exposed"},
 		{Class: "va", Text: "Old version, attackers use the flaw", N: n[core.BoardVersionUsed], Href: "/findings?group=machine&kev=true&verdict=exposed_by_version"},
 		{Class: "v", Text: "By version", N: n[core.BoardVersion], Href: "/machines?checked=true&findings=by_version"},
+		{Class: "v", Text: "Gets no fixes any more", N: n[core.BoardEnded], Href: "/findings?group=machine&fix_kind=release"},
 		{Class: "u", Text: "Not decided", N: n[core.BoardUndecided], Href: "/machines?checked=true&findings=other"},
 		{Class: "s", Text: "Not exposed", N: n[core.BoardNotExposed], Href: "/machines?checked=true&findings=other"},
 		{Class: "u", Text: "Nothing open, checked in part", N: n[core.BoardUncovered]},
@@ -118,14 +119,14 @@ func machinesSub(now time.Time, all core.MachineCount, enabled core.Board, last 
 	case no == 0:
 		words = append(words, "All "+num(checked)+" were checked "+when+".")
 	default:
-		words = append(words, num(checked)+" of "+num(enabled.Machines)+" were checked "+when+".")
+		words = append(words, num(checked)+" of "+num(enabled.Machines)+" were checked in the last "+count(core.FreshDays, "day", "days")+", "+num(enabled.ReadToday)+" of them today.")
 	}
 	second := cmp.Or(plural(all.Exposed, "1 has something exposed", "%s have something exposed"), "")
 	if all.Exposed == 0 {
 		second = "Nothing is exposed where we looked"
 	}
 	if no > 0 {
-		second += ", " + num(no) + " could not be read"
+		second += ", " + num(no) + " were not checked"
 	}
 	words = append(words, second+".")
 	if paused := all.Machines - enabled.Machines; paused > 0 {

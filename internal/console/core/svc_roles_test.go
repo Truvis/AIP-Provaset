@@ -23,7 +23,7 @@ func TestRolesOfTheWork(t *testing.T) {
 	looks := core.NewAppearanceService(o.store, o.now)
 	activity := core.NewActivityService(o.store, o.now)
 	start := core.NewStartService(o.store, o.content, core.NewDashboardService(o.store, o.content, nil, o.now), activity, looks, o.now)
-	services := core.Services{Appearances: looks, Teams: o.teams, Tasks: o.tasks, Comments: o.comments, Inbox: o.inbox, Requests: o.requests, Groups: core.NewGroupService(o.store), Activity: activity, Start: start,
+	services := core.Services{Appearances: looks, Teams: o.teams, Tasks: o.tasks, Comments: o.comments, Inbox: o.inbox, Requests: o.requests, Groups: core.NewGroupService(o.store, nil), Activity: activity, Start: start,
 		Walls: core.NewWallService(o.store, start, looks, o.now), OwnReports: core.NewOwnReportService(o.store, o.now), SavedFilters: core.NewFilterService(o.store, o.now),
 		Attacks: core.NewAttackService(o.store, noAttacks{}, nil, o.now)}
 	const viewer, contributor, operator, admin, open, system = core.RoleViewer, core.RoleContributor, core.RoleOperator, core.RoleAdmin, core.Role("no session"), core.Role("the console")
