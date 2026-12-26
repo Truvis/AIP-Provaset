@@ -26,13 +26,16 @@ func TestCompareContents(t *testing.T) {
 		before, now *MachineContents
 		want        string
 	}{
-		"nothing":                  {one(true, "6.1", "ext4", ssh, redis), one(true, "6.1", "ext4", redis, ssh), ""},
-		"a program came":           {one(true, "6.1", "ext4", ssh), one(true, "6.1", "ext4 vsock", ssh, redis, waits), "port added tcp 127.0.0.1:6379 redis-server|program added redis-server 7.0|kernel_part added vsock "},
-		"a program went":           {one(true, "6.1", "ext4", ssh, redis), one(true, "6.1", "ext4", newer), "port removed tcp 127.0.0.1:6379 |program removed redis-server |program changed sshd 9.3"},
-		"nobody saw all before":    {one(false, "6.1", "", ssh), one(true, "6.1", "", ssh, model.RunningProgram{Name: "cron", Processes: 1}), ""},
-		"nobody sees all now":      {one(true, "6.1", "", ssh, model.RunningProgram{Name: "cron", Processes: 1}), one(false, "6.1", "", ssh), ""},
-		"another kernel, no parts": {one(true, "6.1", "ext4"), one(true, "6.2", "xfs"), "kernel changed kernel 6.2"},
-		"the first scan":           {nil, one(true, "6.1", ""), ""},
+		"nothing":               {one(true, "6.1", "ext4", ssh, redis), one(true, "6.1", "ext4", redis, ssh), ""},
+		"a program came":        {one(true, "6.1", "ext4", ssh), one(true, "6.1", "ext4 vsock", ssh, redis, waits), "port added tcp 127.0.0.1:6379 redis-server|program added redis-server 7.0|kernel_part added vsock "},
+		"a program went":        {one(true, "6.1", "ext4", ssh, redis), one(true, "6.1", "ext4", newer), "port removed tcp 127.0.0.1:6379 |program removed redis-server |program changed sshd 9.3"},
+		"nobody saw all before": {one(false, "6.1", "", ssh), one(true, "6.1", "", ssh, model.RunningProgram{Name: "cron", Processes: 1}), ""},
+		"nobody sees all now":   {one(true, "6.1", "", ssh, model.RunningProgram{Name: "cron", Processes: 1}), one(false, "6.1", "", ssh), ""},
+		"somebody logged in": {one(true, "6.1", "", model.RunningProgram{Name: "sshd", Processes: 1, Unit: "ssh.service"}),
+			one(true, "6.1", "", model.RunningProgram{Name: "sshd", Processes: 1, Unit: "ssh.service"}, model.RunningProgram{Name: "bash", Processes: 1}), ""},
+		"an account that sees names alone": {one(false, "6.1", "", ssh), one(false, "6.1", "", ssh, model.RunningProgram{Name: "cron", Processes: 1}), "program added cron "},
+		"another kernel, no parts":         {one(true, "6.1", "ext4"), one(true, "6.2", "xfs"), "kernel changed kernel 6.2"},
+		"the first scan":                   {nil, one(true, "6.1", ""), ""},
 	} {
 		var got []string
 		if c := CompareContents(x.before, x.now); c != nil {

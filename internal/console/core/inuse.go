@@ -160,8 +160,7 @@ const (
 )
 
 // CompareContents says what changed between two scans. What one of them could not see is no
-// change: a program is gone only when the new scan saw all programs, and new only when the
-// old one did.
+// change: the programs of two scans are compared only when both saw equally much of them.
 func CompareContents(before, now *MachineContents) *ContentsChanges {
 	if before == nil || now == nil || before.Inventory == nil || now.Inventory == nil {
 		return nil
@@ -197,28 +196,32 @@ func CompareContents(before, now *MachineContents) *ContentsChanges {
 		}
 	}
 
-	// A program that waits to be started is not one that runs.
+	// A program that waits to be started is not one that runs. Where systemd starts the
+	// services, what has no service is a person at work, or something that ends in a moment.
+	// Elsewhere the session of a login is left out, which every scan over SSH has.
 	type program struct{ name, account string }
+	units := slices.ContainsFunc(slices.Concat(a.Programs, b.Programs), func(p model.RunningProgram) bool { return p.Unit != "" })
 	runs := func(i *model.Inventory) map[program]string {
 		m := map[program]string{}
 		for _, p := range i.Programs {
-			if p.Processes > 0 {
+			if p.Processes > 0 && (p.Unit != "" || !units && p.Name != "sshd-session") {
 				m[program{p.Name, p.Account}] = p.Version
 			}
 		}
 		return m
 	}
 	old, new := runs(a), runs(b)
+	alike := a.Complete && b.Complete || !a.Complete && !b.Complete && len(a.Programs) > 0 && len(b.Programs) > 0
 	for p, version := range new {
 		switch was, known := old[p]; {
-		case !known && a.Complete:
+		case !known && alike:
 			add(ContentsChange{Kind: ContentsProgram, Step: ContentsCame, Name: p.name, To: version, Account: p.account})
 		case known && was != version && was != "" && version != "":
 			add(ContentsChange{Kind: ContentsProgram, Step: ContentsVersion, Name: p.name, From: was, To: version, Account: p.account})
 		}
 	}
 	for p, version := range old {
-		if _, known := new[p]; !known && b.Complete {
+		if _, known := new[p]; !known && alike {
 			add(ContentsChange{Kind: ContentsProgram, Step: ContentsWent, Name: p.name, From: version, Account: p.account})
 		}
 	}
