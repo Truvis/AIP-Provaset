@@ -90,6 +90,7 @@ class Outcome:
     marker: bool = False
     why_not: str | None = None
     refused: bool = False  # the program does not take the text of this case
+    harmless: bool = False  # the program takes it and is not open with it
     seconds: float = 0.0
 
 
@@ -255,15 +256,15 @@ class Lab:
         if path is None or any(o.why_not and o.why_not.startswith(BUSY) for o in done.values()):
             return
         path.parent.mkdir(parents=True, exist_ok=True)
-        fields = ("reached", "truth", "proof", "answers", "missing", "marker", "why_not", "refused", "seconds")
+        fields = ("reached", "truth", "proof", "answers", "missing", "marker", "why_not", "refused", "harmless", "seconds")
         path.write_text(json.dumps({cve: {f: getattr(o, f) for f in fields} for cve, o in done.items()}), encoding="utf-8")
 
     def _case(self, name: str, kit: Kit, base: str, case: Case, detections: list[Path], shared: Path, started: float) -> dict[str, Outcome]:
         proof: list[dict[str, Any]] = []
 
-        def failed(why: str, *, refused: bool = False) -> dict[str, Outcome]:
+        def failed(why: str, *, refused: bool = False, harmless: bool = False) -> dict[str, Outcome]:
             seconds = time.monotonic() - started
-            return {p.stem: Outcome(case, False, None, proof, why_not=why[:300], refused=refused, seconds=seconds) for p in detections}
+            return {p.stem: Outcome(case, False, None, proof, why_not=why[:300], refused=refused, harmless=harmless, seconds=seconds) for p in detections}
 
         steps = [f"umask 022\n{base}\n{case.make}", case.look, _version(kit), case.up]
         script = one_script(steps)
@@ -289,7 +290,7 @@ class Lab:
         proof.append({"command": case.look[:480], "output": _clean(shown)[:1500], "as_wanted": means == case.wants or not case.wants and means != "unknown"})
         proof.append({"command": case.up[:480], "output": f"status {alive}", "as_wanted": alive == 0})
         if case.wants and means != case.wants:
-            return failed(f"the program's own test calls this machine {means}, so the case proves nothing")
+            return failed(f"the program's own test calls this machine {means}, so the case proves nothing", harmless=case.wants == "open" and means == "safe")
         if not case.wants and means == "unknown":
             return failed("the program's own test does not say what holds")
         if alive:

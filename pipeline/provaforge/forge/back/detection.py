@@ -243,6 +243,7 @@ def _pool_of(maker: Maker, states: dict[str, Any]) -> list[dict[str, Any]]:
                 variants.append((f"{key} {line['value']}"[:100], {k: [] for k in maker.material.keys} | {key: [line]}))
         variants.append((f"only {key}", {k: (v if k == key else []) for k, v in opened.items()}))
         variants.append((f"{key} in another block", opened | {key: [p | {"block": 7, "blocks": [7]} for p in opened[key]]}))
+    variants += _alternatives(maker.material)
     for version in sorted(versions):
         for name, settings in variants:
             for view in ("live_root", "offline"):
@@ -251,6 +252,31 @@ def _pool_of(maker: Maker, states: dict[str, Any]) -> list[dict[str, Any]]:
                 except NotPossible:
                     continue
                 put(f"{name}, version {version}, {view.replace('_', ' ')}"[:200], built, by_meaning[built.means])
+    return out
+
+
+def _alternatives(m: Any) -> list[tuple[str, dict[str, Any]]]:
+    """Machines on which one of several alternatives stands alone: open, closed or not there, while the others are closed or not there."""
+    from .material import MaterialError, safe_value
+
+    def lines(part: dict[str, Any], word: str) -> list[Any]:
+        if word == "open":
+            return [m.open_part(part)]
+        return [(part["key"], safe_value(part, m.words), None)] if word == "closed" and "match" not in part else []
+
+    out = []
+    for number, clause in enumerate(m.clauses):
+        if len(clause) < 2:
+            continue
+        rest = [line for n, line in enumerate(m.open_lines()) if n != number]
+        for chosen, part in enumerate(clause):
+            for word in ("open", "closed", "missing"):
+                for others in ("closed", "missing"):
+                    try:
+                        some = [line for n, other in enumerate(clause) for line in lines(other, word if n == chosen else others)]
+                    except MaterialError:
+                        continue
+                    out.append((f"{part['key']} (way {chosen + 1}) {word}, the other ways {others}", m.settings([*rest, *some])))
     return out
 
 

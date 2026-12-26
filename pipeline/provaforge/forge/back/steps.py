@@ -17,6 +17,7 @@ from .. import templates
 from .machine import slots_of
 from .proof import SAFE
 from .scanner import REPO, Scanner, ScannerError
+from .states import may_say_not_exposed
 
 
 def _mutate() -> Any:
@@ -33,8 +34,13 @@ def form_changes(form: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
     The expression of a shape is written once and tested with its shape. What
     differs from flaw to flaw is the form, so that is what gets changed: a name,
     a value, an operator, a version, a part that is missing.
+
+    A check that may never say "not exposed" answers a safe value and an unknown
+    one alike. Taking a safe value away from its form changes nothing then, and
+    is left out.
     """
     slots = slots_of(form)
+    may = may_say_not_exposed(form)
     out: list[tuple[str, dict[str, Any]]] = []
 
     def put(text: str, path: tuple[Any, ...], value: Any) -> None:
@@ -56,14 +62,15 @@ def form_changes(form: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
                      "contains": "contains_not", "contains_not": "contains", "matches": None}[node["op"]]
             if other:
                 put(f"{name}: {node['op']} to {other}", (*path, "op"), other)
-            for kind in ("values", "safe_values"):
+            for kind in ("values", "safe_values") if may else ("values",):
                 for n, value in enumerate(node[kind]):
                     if len(node[kind]) > 1 or kind == "safe_values":
                         put(f"{name}: without the {kind[:-1].replace('_', ' ')} {value}", (*path, kind, n), DROP)
                     elif node["op"] != "matches":
                         put(f"{name}: another {kind[:-1]} than {value}", (*path, kind, n), value + "x")
             for n, band in enumerate(node["default"]):
-                put(f"{name}: default {band['value']} not known", (*path, "default", n, "value"), None)
+                if may or band["value"] is None or templates.value_means(node, band["value"]) != "false":
+                    put(f"{name}: default {band['value']} not known", (*path, "default", n, "value"), None)
                 for edge in ("from", "before"):
                     if band[edge]:
                         put(f"{name}: default {edge} {band[edge]} moved", (*path, "default", n, edge), band[edge] + ".1")

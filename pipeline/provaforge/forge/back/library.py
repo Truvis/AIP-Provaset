@@ -151,7 +151,7 @@ def attack(detection: Path, form: dict[str, Any], rows: list[dict[str, Any]], sc
             cases_.append({"id": f"{name}/state/{state['state']}", "step": STEP_OF[name], "build": state.get("fixture") or state["state"], "truth": state["truth"], "truth_by": "The state was built and proven (proof.json).",
                            "runs": state["runs"], "outcome": state["outcome"] if state["outcome"] in ("wrong_safe", "wrong_alarm", "accepted", "as_wanted") else "accepted"})
         built = bool(reached) or bool(state and state["proven"] == "yes")
-        refused = bool(by_machine.get(name)) and all(r.refused for r in by_machine[name]) or bool(state and state.get("cannot_exist"))
+        refused = bool(by_machine.get(name)) and all(r.refused or r.harmless for r in by_machine[name]) or bool(state and state.get("cannot_exist"))
         entry["tried"] = sum(c.pop("_count", 1) for c in cases_)
         bad = [c for c in cases_ if c["outcome"] in ("wrong_safe", "known_limit", "wrong_alarm")]
         entry["cases"] = bad[:500] + [c for c in cases_ if c not in bad][:SHOWN]
@@ -161,7 +161,7 @@ def attack(detection: Path, form: dict[str, Any], rows: list[dict[str, Any]], sc
         elif built or by in ("versions", "facts") and cases_:
             entry["status"] = "held"
         elif refused:
-            entry |= {"status": "does_not_apply", "why": "The program refuses every text of this class, so it never runs with one."}
+            entry |= {"status": "does_not_apply", "why": "Every text of this class was tried. The program refuses it or is not open with it."}
         elif kits and _no_such_thing(name, kits):
             entry |= {"status": "does_not_apply", "why": _no_such_thing(name, kits)}
         elif not cases_ and _does_not_apply(name, form, document, know):
@@ -204,6 +204,10 @@ def _does_not_apply(name: str, form: dict[str, Any], detection: dict[str, Any], 
         return "The flaw is not in the kernel."
     if name == "meaning-depends-on-version" and not any(len(p.get("default", [])) > 1 for clause in (of_form(form["shape"]["id"], slots) or Material([])).clauses for p in clause):
         return "The form knows one default for all versions."
+    if name == "several-ranges" and len(know.fixed) < 2:
+        return "The claims know one repaired branch."
+    if name == "fix-is-a-setting" and form["shape"]["id"] != "fix-by-setting":
+        return "The form does not say that the update leaves the fix switched off. The shape fix-by-setting is for that."
     if name == "several-ranges" and len([c for c in slots.get("carriers", [])]) and not any(r.get("introduced") for r in detection["applicability"]["rows"]):
         return "No row has a second range."
     if name == "inherited-setting" and not (of_form(form["shape"]["id"], slots) or Material([])).together:

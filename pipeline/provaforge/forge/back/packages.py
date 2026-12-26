@@ -163,7 +163,8 @@ def machines(kit: Kit, state: str, rows: list[dict[str, Any]], carriers: list[st
                 truth_by="The package manager and the missing program file.")))
     elif kit.runs:
         swapped = f"cat {{0}} > {kit.binary}.forge && chmod 755 {kit.binary}.forge && mv {kit.binary}.forge {kit.binary}\n"
-        started = kit.by_hand + "\nsleep 1\ntouch /tmp/forge-started\nsleep 1.1\n"
+        started = kit.by_hand + "\nsleep 1\ntouch /tmp/forge-started\nsleep 3.5\n"
+        # More than the two seconds that the scanner lets pass between a start and a change (a known limit of its own).
         # The start is older than the program file: so says the kernel, or for a script the time of the change.
         old = f"ls -l /proc/[0-9]*/exe 2>/dev/null | grep -q '{kit.binary} (deleted)' || {{ pgrep -f '{kit.process}' >/dev/null && find {kit.binary} -newercm /tmp/forge-started 2>/dev/null | grep -q .; }}"
         said = {"truth": "exposed", "truth_by": "The process started before the program file was replaced, so the old code runs.", "views": ("live_root", "live_user"), "holds": fixed, "up": old}
@@ -173,7 +174,7 @@ def machines(kit: Kit, state: str, rows: list[dict[str, Any]], carriers: list[st
                 out.append((still(kit, image), "The program of the affected build was started from the place of the fixed one, which was then put back.", Case(
                     "state", state, f"The fixed package of {image} is installed, and {kit.program} runs from before the update", make, sources + of_source, program_of=kit.image, **said)))
         if kit.manager in DATABASE and own:
-            make = opened + kit.go("running") + "sleep 1\ntouch /tmp/forge-started\nsleep 1.1\n" + f"cp {kit.binary} /tmp/forge-good\n" + swapped.format("/tmp/forge-good") + _entry(kit, names, source, own[0]["fixed"])
+            make = opened + kit.go("running") + "sleep 1\ntouch /tmp/forge-started\nsleep 3.5\n" + f"cp {kit.binary} /tmp/forge-good\n" + swapped.format("/tmp/forge-good") + _entry(kit, names, source, own[0]["fixed"])
             out.append((kit, "The entry of the package names the fixed version, and the program file is a copy of the old one.", Case(
                 "state", state, f"{kit.program} runs from before the update to {own[0]['fixed']}", make, sources + of_source, **said)))
     return out

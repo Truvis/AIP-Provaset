@@ -10,7 +10,7 @@ from provaforge.forge.back.attacks import facts, rows
 from provaforge.forge.back.machine import package
 from provaforge.forge.bench import known
 
-from .helpers import row
+from .helpers import needs_scanner, row, scanner
 
 
 def every_kit():
@@ -157,3 +157,21 @@ def test_a_later_build_of_a_repaired_branch_is_no_case():
     one = row("3.20", "1.20.1-r0", package="nginx", distro="alpine", ecosystem="apk")
     asked = lambda *fixed: [next(iter(p.packages.values()))["version"] for p in rows.probes([one], rows.Knowledge(fixed=fixed), rows.Published(None)) if p.klass == "build-of-another-stream"]  # noqa: E731
     assert asked("1.20.1", "1.21.0") == [] and asked("1.21.0") == ["1.20.9-r0"]
+
+
+@needs_scanner
+@pytest.mark.parametrize("cve", ["CVE-2023-48795", "CVE-2026-42945", "CVE-2025-26465", "CVE-2020-1472"])
+def test_every_change_of_a_form_is_noticed(cve, tmp_path):
+    """Also those of the alternatives of a condition, and of a check that never says "not exposed"."""
+    import json
+
+    from provaforge.forge.back import detection, states, steps
+    from provaforge.forge.back.scanner import REPO
+
+    form, some = known.form(cve), json.loads((REPO / "content/detections" / f"{cve}.json").read_text())["applicability"]["rows"]
+    table = states.make_states(form, some, made_at="2026-12-25T00:00:00Z")
+    path = tmp_path / f"{cve}.json"
+    assert detection.settle_tests(detection.make_detection(form, table, some), scanner(), path) == []
+    steps.strengthen(path, scanner(), form, detection.pool(form, table, some))
+    result = steps.mutations(path, scanner(), form)
+    assert result["changes"] and result["survived"] == []
