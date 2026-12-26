@@ -83,7 +83,7 @@ type Options struct {
 }
 
 // ways is the table.
-var ways = []Way{vsphereWay, snmpWay}
+var ways = []Way{vsphereWay, snmpWay, webWay("api+epmm"), webWay("api+fmc")}
 
 const second = time.Second
 

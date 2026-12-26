@@ -102,7 +102,7 @@ func ReadAccess(path string, warn io.Writer) (func(target string) (Access, error
 		}
 		if !a.Password.Empty() {
 			for _, other := range passwords {
-				if subtle.ConstantTimeCompare(other.value, a.Password.value) == 1 {
+				if subtle.ConstantTimeCompare(other.bytes(), a.Password.bytes()) == 1 {
 					return nil, fmt.Errorf("%s, device %d: another device has the same password. Whoever takes over one of them could log in to the other. Give each device a password of its own", path, i+1)
 				}
 			}

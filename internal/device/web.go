@@ -135,7 +135,7 @@ func (w *web) password() (credential, error) {
 	if w.access.Password.Empty() {
 		return nil, errors.New("no password is stored for this device")
 	}
-	return func(r *http.Request) { r.SetBasicAuth(w.to.user, string(w.access.Password.value)) }, nil
+	return func(r *http.Request) { r.SetBasicAuth(w.to.user, string(w.access.Password.bytes())) }, nil
 }
 
 // needApproval is for the ways that log in. Without an approved certificate it looks at

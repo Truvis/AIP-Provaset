@@ -74,13 +74,13 @@ func readSNMP(ctx context.Context, text string, o Options) (*model.Facts, error)
 	if access.AuthSecret.Empty() || access.PrivacySecret.Empty() {
 		return nil, errors.New("the two secrets of the SNMPv3 user are not stored for this device")
 	}
-	if err := c.Login(snmp.User{Name: to.user, Auth: access.Auth, Privacy: access.Privacy, AuthSecret: access.AuthSecret.value, PrivacySecret: access.PrivacySecret.value}); err != nil {
+	if err := c.Login(snmp.User{Name: to.user, Auth: access.Auth, Privacy: access.Privacy, AuthSecret: access.AuthSecret.bytes(), PrivacySecret: access.PrivacySecret.bytes()}); err != nil {
 		return nil, err
 	}
 	r, err := askSNMP(ctx, c)
 	if err != nil {
 		if errors.Is(err, snmp.ErrRefused) {
-			return nil, fmt.Errorf("%w: %w", ErrRefused, err)
+			return nil, fmt.Errorf("%w: %s. It is not tried again in this scan", ErrRefused, strings.TrimPrefix(err.Error(), snmp.ErrRefused.Error()+": "))
 		}
 		return nil, err
 	}

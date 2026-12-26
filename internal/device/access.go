@@ -49,16 +49,27 @@ func (a *Access) certified() bool { return len(a.Keys) > 0 || a.Authority != nil
 
 // Secret is a password. No way of printing shows it: it stands in no log, no error
 // text and no document, also when somebody prints the structure that holds it.
-type Secret struct{ value []byte }
+//
+// The value lies behind a pointer, because the verb %p prints the fields of a structure
+// without asking its methods.
+type Secret struct{ held *[]byte }
 
 // NewSecret takes a copy of the value.
-func NewSecret(value []byte) Secret { return Secret{slices.Clone(value)} }
+func NewSecret(value []byte) Secret {
+	held := slices.Clone(value)
+	return Secret{&held}
+}
 
 // Empty reports whether there is none.
-func (s Secret) Empty() bool { return len(s.value) == 0 }
+func (s Secret) Empty() bool { return len(s.bytes()) == 0 }
 
-// Len is its length, for a warning about a short one.
-func (s Secret) Len() int { return len(s.value) }
+// bytes is the value, for the one place that sends it.
+func (s Secret) bytes() []byte {
+	if s.held == nil {
+		return nil
+	}
+	return *s.held
+}
 
 const secretText = "<secret>"
 

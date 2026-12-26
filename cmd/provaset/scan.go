@@ -33,6 +33,10 @@ devices:
 // deviceTargets are the forms of package device. Each one is a way of asking a system for
 // its version, and nothing else.
 const deviceTargets = `  api+vsphere://host[:port] a vCenter Server or an ESXi host, without a login
+  snmp://user@host[:port]   a firewall, a gateway, a switch or a storage system, over SNMPv3
+                            with a checksum and with encryption
+  api+epmm://user@host[:port], api+fmc://user@host[:port]
+                            Ivanti EPMM and Cisco Firewall Management Center, with a password
 `
 
 const sshUsage = `ssh targets:

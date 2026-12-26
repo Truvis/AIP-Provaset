@@ -31,3 +31,27 @@ devices:
   # target. A renewed certificate then needs no new approval.
   - target: api+vsphere://esx1.example.internal
     certificate_authority: company-ca.pem
+
+  # Firewalls, gateways, switches and storage systems over SNMPv3. docs/DEVICES.md says for
+  # each maker how to make the user. It needs a checksum and encryption, and may only read.
+  #
+  #   engine_id            the name of the device in SNMPv3. The scanner prints it when it is
+  #                        not approved yet
+  #   auth                 sha256 (default), sha224, sha384, sha512, or sha1 for a device that
+  #                        offers nothing newer
+  #   privacy              aes128 (default)
+  #   auth_secret_file,    two different secrets of 32 random characters. A device that lies
+  #   privacy_secret_file  can try to guess a short one at home
+  - target: snmp://provaset@fw1.example.internal
+    engine_id: 80:00:30:44:04:66:77:31
+    auth: sha256
+    auth_secret_file: fw1-auth
+    privacy_secret_file: fw1-privacy
+
+  # Ivanti Endpoint Manager Mobile (api+epmm) and Cisco Secure Firewall Management Center
+  # (api+fmc) offer nothing but a password. It is sent once per scan, and only to the
+  # approved certificate. Each device needs a password of its own, at least 24 characters.
+  - target: api+epmm://provaset@mdm.example.internal
+    certificate: sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+    password_file: mdm-password
+  # - target: api+fmc://provaset@fmc.example.internal
