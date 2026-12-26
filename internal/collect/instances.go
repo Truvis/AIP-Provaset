@@ -1246,7 +1246,7 @@ func (d *discovery) instance(s *server, sp *startPoint, keys []string) model.Ins
 	}
 	switch {
 	case len(sp.procs) > 0 && sp.procs[0].exe != "":
-		out.Replaced = model.Bool(slices.ContainsFunc(sp.procs, d.replaced))
+		out.Replaced = model.Bool(slices.ContainsFunc(sp.procs, func(p *procEntry) bool { return d.replaced(p) || d.newerScript(s, p) }))
 	case len(sp.procs) > 0 && sp.exe != "" && slices.ContainsFunc(sp.procs, func(p *procEntry) bool { return d.newer(sp.exe, p) }):
 		out.Replaced = yes()
 	case len(sp.procs) > 0 && sp.exe != "" && d.gone(sp.exe):
@@ -1357,6 +1357,18 @@ func (d *discovery) newer(file string, p *procEntry) bool {
 func (d *discovery) gone(file string) bool {
 	found, _, err := d.c.exists(d.ctx, file)
 	return err == nil && !found
+}
+
+// newerScript reports whether the script that an interpreter runs was changed
+// after the process has started. An update of Webmin replaces miniserv.pl, and
+// the program file of the process, perl, stays what it was.
+func (d *discovery) newerScript(s *server, p *procEntry) bool {
+	for _, arg := range p.argv {
+		if s.isScript(arg) && strings.HasPrefix(arg, "/") {
+			return d.newer(arg, p)
+		}
+	}
+	return false
 }
 
 // replaced reports whether the program file of a process is gone or another
