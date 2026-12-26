@@ -59,6 +59,9 @@ func (c *collector) collectKernel(ctx context.Context, r model.FactRequest) erro
 	id, err := c.identifyKernel(ctx, release)
 	if err != nil {
 		reason := why(err)
+		if absent := absentKernel(""); errors.As(err, &absent) && c.hasModulesOf(ctx, release) {
+			reason = kernels.ByHand
+		}
 		c.unknown(model.UnknownKernelPackage, reason)
 		c.unknown(model.UnknownKernelVersion, reason)
 		c.unknown(model.UnknownKernelNewer, reason)
@@ -82,6 +85,21 @@ func (c *collector) collectKernel(ctx context.Context, r model.FactRequest) erro
 	}
 	c.facts.Kernel = fact
 	return nil
+}
+
+// hasModulesOf reports whether the modules of the running kernel are here. That
+// tells a machine whose kernel came without a package from a container, which has
+// none and runs the kernel of its host.
+func (c *collector) hasModulesOf(ctx context.Context, release string) bool {
+	if strings.Contains(release, "/") || strings.HasPrefix(release, ".") {
+		return false
+	}
+	for _, dir := range []string{"/lib/modules/", "/usr/lib/modules/"} {
+		if found, isDir, err := c.exists(ctx, dir+release); err == nil && found && isDir {
+			return true
+		}
+	}
+	return false
 }
 
 // livePatches returns the names of the patches that are loaded into the running
@@ -118,9 +136,14 @@ type kernelID struct {
 // for.
 var errKernelPackage = errors.New("the running kernel cannot be matched to an installed package")
 
-func noKernelPackage(release string) error {
+func noKernelPackage(release string) error { return absentKernel(release) }
+
+// absentKernel is the running release that no installed package has.
+type absentKernel string
+
+func (r absentKernel) Error() string {
 	// Shorter than the 200 characters that a reason of a fact has.
-	return fmt.Errorf("no installed package has the running release %s: a container runs the kernel of its host, and the package can have been removed", printable(release, 60))
+	return "no installed package has the running release " + printable(string(r), 60) + ": a container runs the kernel of its host, and the package can have been removed"
 }
 
 // identifyKernel finds the installed package of the running kernel.
@@ -238,6 +261,7 @@ func rpmKernel(release string, out []byte) (*kernelID, error) {
 	base, variant, _ := strings.Cut(release, "+")
 	type image struct{ name, kind, version, source, vendor string }
 	var images []image
+	var flavoured []model.KernelImage
 	var match *image
 	better := func(a, b *image) bool { // a is the better match
 		if (a.kind == variant) != (b.kind == variant) {
@@ -254,19 +278,29 @@ func rpmKernel(release string, out []byte) (*kernelID, error) {
 			return nil, fmt.Errorf("rpm printed a line with %d fields, expected 8: %w", len(f), errKernelPackage)
 		}
 		m := rpmImageRE.FindStringSubmatch(f[0])
-		if m == nil {
+		if m == nil && !kernels.IsFlavoured(f[0]) {
 			continue
 		}
-		img := image{name: f[0], kind: strings.ReplaceAll(m[1], "-", "+"), version: f[2] + "-" + f[3], source: f[0], vendor: cmp.Or(vendorText(f[7]), model.NoVendor)}
+		img := image{name: f[0], version: f[2] + "-" + f[3], source: f[0], vendor: cmp.Or(vendorText(f[7]), model.NoVendor)}
 		if source, _, ok := splitSourceRPM(f[5]); ok {
 			img.source = source
 		}
+		if kernels.IsFlavoured(f[0]) {
+			flavoured = append(flavoured, model.KernelImage{Package: img.name, Version: img.version, Source: img.source, Vendor: img.vendor})
+		}
+		if m == nil {
+			continue
+		}
+		img.kind = strings.ReplaceAll(m[1], "-", "+")
 		images = append(images, img)
-		if img.version+"."+f[4] == base && (variant == "" || img.kind == variant) && (match == nil || better(&img, match)) {
+		if (img.version+"."+f[4] == base || img.version == base) && (variant == "" || img.kind == variant) && (match == nil || better(&img, match)) {
 			match = &img
 		}
 	}
-	if match == nil || !validPkgToken(match.version) {
+	if match == nil {
+		return flavouredKernel(release, flavoured)
+	}
+	if !validPkgToken(match.version) {
 		return nil, noKernelPackage(release)
 	}
 	id := &kernelID{name: match.name, version: match.version}

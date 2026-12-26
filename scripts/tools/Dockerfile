@@ -26,6 +26,7 @@ FROM ${PYTHON_IMAGE}
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONPATH=/opt/provaset/pipeline \
     PROVAFORGE_SCHEMA_DIR=/opt/provaset/schema \
+    PROVAFORGE_REGISTER=/opt/provaset/sources/register.yaml \
     PROVASET_BIN=/usr/local/bin/provaset
 
 # Every package is pinned by version and hash.
@@ -37,10 +38,12 @@ RUN --mount=type=secret,id=build_ca \
 
 COPY pipeline/provaforge/ /opt/provaset/pipeline/provaforge/
 COPY schema/ /opt/provaset/schema/
+# The register of sources: no address that it does not name is asked.
+COPY sources/register.yaml /opt/provaset/sources/register.yaml
 COPY scripts/tools/show_report.py scripts/tools/show_batch.py /opt/provaset/
 COPY --from=scanner /usr/local/bin/provaset /usr/local/bin/provaset
 
-RUN python3 -m provaforge.cli --version && provaset version
+RUN python3 -m provaforge.cli --version && python3 -c 'from provaforge import register; register.load()' && provaset version
 
 WORKDIR /tmp
 USER 65532:65532

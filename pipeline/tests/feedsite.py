@@ -8,6 +8,7 @@ import io
 import json
 import tarfile
 import zipfile
+from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
@@ -182,4 +183,6 @@ class Site:
         return stream(200, headers, body)
 
     def downloads(self, directory: Path, **options) -> Downloads:
+        # The day of the tests, not of the machine: "from the future" stopped the lists from the afternoon of that day on.
+        options.setdefault("clock", lambda: datetime(2026, 12, 26, 12, 0, 0, tzinfo=timezone.utc))
         return Downloads(directory, transport=httpx.MockTransport(self.answer), sleep=lambda seconds: None, **options)

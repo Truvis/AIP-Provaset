@@ -140,7 +140,7 @@ func TestDockerTransport(t *testing.T) {
 	}
 	calls := dockerCalls(t, docker)
 	last := calls[len(calls)-1]
-	want := []string{"exec", "-e", "LC_ALL=C", "-e", "LANG=C", "-e", "TZ=UTC", "-e", "PATH=" + commandPath, "running-1", "printf", "%s", nasty}
+	want := []string{"exec", "-e", "LC_ALL=C", "-e", "LANG=C", "-e", "TZ=UTC", "-e", "PATH=" + commandPath, "running-1", "timeout", "-s", "KILL", "10", "printf", "%s", nasty}
 	if strings.Join(last, "\x00") != strings.Join(want, "\x00") {
 		t.Errorf("docker argv:\n got %q\nwant %q", last, want)
 	}

@@ -191,13 +191,13 @@ func onlyAgrees(t *testing.T, d *Data, r *HostResult) {
 	}
 	ids := map[ID]bool{}
 	for _, x := range d.tables {
-		for _, lines := range x.File.packages {
+		x.File.each(func(lines []*packageLine) {
 			for _, line := range lines {
 				for _, id := range line.all {
 					ids[id] = true
 				}
 			}
-		}
+		})
 	}
 	for id := range ids {
 		named := d.Named(id.String(), r.facts.OS)
@@ -272,7 +272,7 @@ func agree(t *testing.T, d *Data, r *HostResult) {
 	for source := range packages {
 		ids := map[ID]bool{}
 		for _, t := range d.tablesOf(r.facts.OS.ID) {
-			for _, line := range t.File.packages[source] {
+			for _, line := range t.at(lineKey(source, false)) {
 				for _, id := range line.all {
 					ids[id] = true
 				}

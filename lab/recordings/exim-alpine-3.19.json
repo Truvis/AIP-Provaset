@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "name": "exim-alpine-3.19",
+  "date": "2026-12-25",
+  "by": "lab",
+  "source": {
+    "image": "alpine@sha256:c5b1261d6d3e43071626931fc004f70149baeba2c8ec672bd4f27761f8e1ad6b",
+    "package": "exim 4.97.1-r0",
+    "setting": "as shipped"
+  },
+  "truth": {
+    "kind": "server",
+    "maker": "Alpine Linux",
+    "product": "Alpine Linux",
+    "version": "3.19",
+    "programs": [
+      {
+        "port": 25,
+        "product": "Exim",
+        "version": "4.97.1",
+        "package_version": "4.97.1-r0"
+      }
+    ]
+  },
+  "exchanges": [
+    {
+      "question": "listen",
+      "port": 25,
+      "bytes": "MjIwIDE5ODU0NjYzOGIyMyBFU01UUCBFeGltIDQuOTcuMSBGcmksIDI1IERlYyAyMDI2IDIwOjMzOjIxICswMDAwDQo="
+    }
+  ]
+}

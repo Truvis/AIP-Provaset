@@ -27,6 +27,10 @@ type ContentStatus struct {
 	// skipped in it.
 	Rows  *RowsStatus  `json:"rows,omitempty"`
 	Feeds []FeedStatus `json:"feeds"`
+	// Kinds says for each of the four kinds of version data what the content holds, also
+	// for one that it lacks. Listed is how many flaws CISA's list of attacked flaws has.
+	Kinds  []model.DataKindState `json:"kinds"`
+	Listed int                   `json:"listed"`
 	// Catalogue is true when the content brought the lists that detections are
 	// sorted by. Without it nothing can be filtered by product group, and the
 	// products of version data are not known.

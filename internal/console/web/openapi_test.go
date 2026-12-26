@@ -139,6 +139,7 @@ func init() {
 	enum(core.FindingStates())
 	enum(append(core.ShownVerdicts(), model.VerdictNotAffected, model.VerdictNotApplicable))
 	enum(model.Levels())
+	enum(model.DataKinds())
 	enum(core.WorkStates())
 	enum(core.ExceptionKinds())
 	enum(core.ExceptionScopes())

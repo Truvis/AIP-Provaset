@@ -424,6 +424,11 @@ func (UnimplementedDiscoveries) Networks(context.Context, Principal) (_ []string
 	return
 }
 
+func (UnimplementedDiscoveries) NamedNetworks(context.Context, Principal) (_ []SearchNetwork, err error) {
+	err = NotImplemented("Discoveries.NamedNetworks")
+	return
+}
+
 func (UnimplementedDiscoveries) List(context.Context, Principal, Page) (_ List[Discovery], err error) {
 	err = NotImplemented("Discoveries.List")
 	return
@@ -461,6 +466,11 @@ func (UnimplementedDiscoveries) TakeBack(context.Context, Principal, string) (er
 
 func (UnimplementedDiscoveries) LeftOut(context.Context, Principal) (_ []LeftOutAddress, err error) {
 	err = NotImplemented("Discoveries.LeftOut")
+	return
+}
+
+func (UnimplementedDiscoveries) Record(context.Context, Principal, string, io.Writer) (err error) {
+	err = NotImplemented("Discoveries.Record")
 	return
 }
 

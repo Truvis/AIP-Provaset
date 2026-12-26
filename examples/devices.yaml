@@ -1,0 +1,76 @@
+# Which devices the scanner may ask, and how it knows them.
+#
+#   provaset scan --devices devices.yaml --target api+vsphere://vcenter.example.internal ...
+#   provaset run, with "devices_file: /secrets/devices/devices.yaml"
+#
+# Two rules:
+#
+#   1. A person approves the identity of each device. Start without one: the scanner looks
+#      at the device, sends no secret, and says which identity it shows. Compare that on the
+#      device itself, and only then write it here.
+#   2. No secret stands in this file. Each one is a file of its own that only the scanner
+#      can read (chmod 600). A path without a slash at the front begins at this directory.
+#
+# Unknown keys are an error.
+
+version: 1
+
+devices:
+  # VMware vCenter Server and ESXi: no login. The certificate alone decides whether the
+  # answer counts in full.
+  #
+  # certificate is "sha256/" and the base64 text of the digest of the public key. To see it
+  # on the machine that runs the scanner, through a way that you trust:
+  #   openssl x509 -in cert.pem -noout -pubkey | openssl pkey -pubin -outform der \
+  #     | openssl dgst -sha256 -binary | base64
+  # Two keys may be listed while a certificate is being renewed.
+  - target: api+vsphere://vcenter.example.internal
+    certificate: sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+
+  # The other form: the certificate is issued by your own authority for the name in the
+  # target. A renewed certificate then needs no new approval.
+  - target: api+vsphere://esx1.example.internal
+    certificate_authority: company-ca.pem
+
+  # Firewalls, gateways, switches and storage systems over SNMPv3. docs/DEVICES.md says for
+  # each maker how to make the user. It needs a checksum and encryption, and may only read.
+  #
+  #   engine_id            the name of the device in SNMPv3. The scanner prints it when it is
+  #                        not approved yet
+  #   auth                 sha256 (default), sha224, sha384, sha512, or sha1 for a device that
+  #                        offers nothing newer
+  #   privacy              aes128 (default)
+  #   auth_secret_file,    two different secrets of 32 random characters. A device that lies
+  #   privacy_secret_file  can try to guess a short one at home
+  - target: snmp://provaset@fw1.example.internal
+    engine_id: 80:00:30:44:04:66:77:31
+    auth: sha256
+    auth_secret_file: fw1-auth
+    privacy_secret_file: fw1-privacy
+
+  # Ivanti Endpoint Manager Mobile (api+epmm) and Cisco Secure Firewall Management Center
+  # (api+fmc) offer nothing but a password. It is sent once per scan, and only to the
+  # approved certificate. Each device needs a password of its own, at least 24 characters.
+  - target: api+epmm://provaset@mdm.example.internal
+    certificate: sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+    password_file: mdm-password
+  # - target: api+fmc://provaset@fmc.example.internal
+
+  # The command line, for a device that tells its version nowhere else: with a key and never
+  # with a password, and only when the host key is the approved one. "ssh-keygen -lf" on the
+  # device prints it. The scanner types one or two commands that show the version, and
+  # nothing else.
+  #
+  #   ssh+gaia://      Check Point, and the only way that tells the Take of the Jumbo Hotfix
+  #   ssh+ise://       Cisco Identity Services Engine
+  #   ssh+sdwan-manager://, ssh+sdwan-controller://   Cisco Catalyst SD-WAN
+  #   ssh+vyos://      VyOS
+  #   ssh+fortinet://, ssh+panos://, ssh+junos://, ssh+cisco://, ssh+netscaler://
+  #                    for a device without SNMPv3. SNMPv3 is the better way: its account
+  #                    can read and do nothing else
+  - target: ssh+gaia://provaset@gw1.example.internal
+    host_key: SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+    key_file: devices.key
+
+  # upnp://router.example.internal needs no entry. A home router, a camera or a storage box
+  # tells its model to everybody, and the report says when its maker has given that up.

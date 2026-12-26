@@ -19,6 +19,18 @@ This is version 2 of the console. Everything that stands under 0.4.0 below holds
 - **Discovery** leaves addresses out from now on. **An import** reads the importance and the internet. **The account and the port** of a machine can be changed.
 - **Colours,** light and dark, for each person and for the organisation, and a screen for the wall.
 
+### Windows, devices and programs
+
+- **`scripts/get-version-data.sh` gets every kind of version data**: programs and libraries, Windows and the products of Microsoft, network devices and virtualisation, beside the packages of Linux distributions. The first run takes one to two hours, so start it in the evening. `--for "linux"` gets what it got before. Machines will show findings about programs that no distribution has packaged, such as Tomcat or Jenkins from an archive.
+- **What is missing says so.** When the content has no data of a kind, the report and the page of each machine that needs it say so, and the machine does not count as fully checked. After the update, and before the next run of the script, that is every Linux machine: nobody has looked for programs outside of packages there.
+- **A list that changed too much is held back alone.** Before, the whole run was.
+- **`scripts/scan-recorded.sh`** judges a Windows machine from a recorded file (`docs/WINDOWS_TESTING.md` section 0).
+- **Everything of 0.4.0 is in it**, with the same words. A machine that was upgraded from Debian 9, 10 or 11 gets answers about the packages and the kernel that it kept, from the data of Extended LTS. Version 0.4.0 called them "not checked".
+- **openSUSE Leap and SLES after an upgrade:** the kernel that still runs is judged by the data of its own release. The number of findings can fall by thousands until the restart.
+- **RHEL on an older minor release:** a few more flaws are "version unknown", where Red Hat says "never affected" for the whole release and has a repair for a later minor one.
+- **The title of a finding about a device without support** is the same for every model, "This device gets no security fixes any more". The model stands in the finding.
+- **A scan sends more short commands** to a machine: 79 in place of 63 to a small one.
+
 ### What changes for you after this update
 
 - **Two people on one page.** This holds for tasks, teams, messages, own reports, the look, brands, templates and planned reports too. You keep what you changed, and what others changed stays. When both changed the same, nothing is saved and the page asks. A template, a planned report and the end of an exception are asked about as a whole.
@@ -28,13 +40,13 @@ This is version 2 of the console. Everything that stands under 0.4.0 below holds
 
 ### Before you update
 
-- **Update the scanner before the content.** An index with links to threat reports or with lists about attacks has the format 1.3 and needs engine 0.5.0. An engine 0.4.0 says "the index needs engine 0.5.0, this is 0.4.0" and keeps the content that it has, which gets old. Content for 0.4.0 goes on working here.
-- **The database of version 1** is brought to the new version at the first start. Machines, findings, exceptions, reports, plans, users and keys stay. From then on version 1 refuses it, so the way back is the backup that `scripts/update-console.sh` makes.
+- **Update the scanner before the content.** An index with links to threat reports or with lists about attacks has the format 1.3, one with version rows about devices, Windows, programs and libraries the format 1.4, and both need engine 0.5.0. An engine 0.4.0 says "the index needs engine 0.5.0, this is 0.4.0" and keeps the content that it has, which gets old. Content for 0.4.0 goes on working here.
+- **The database of version 1** is brought to the new version at the first start (migrations 2 to 6 and 10, 7 to 9 are free). Machines, findings, exceptions, reports, plans, users and keys stay. From then on version 1 refuses it, so the way back is the backup that `scripts/update-console.sh` makes.
 - **A database from a development build** of before version 1 is refused, as by 0.4.0.
 
 ### For programs that read the reports and the API
 
-- `threat_reports` and `attacks` of a finding, and bundles of the kinds `intel` and `attacks` in a report of the version 1.2.
+- `threat_reports` and `attacks` of a finding, and bundles of the kinds `intel` and `attacks` in a report of the version 1.2. `unless`, `not_compared`, `device` and `parts` came with 1.3.
 - `uncovered`, `old_code`, `read_less` and `content_files` of the answer on a start page say what was checked in part. 0 everywhere is what "clean" needs.
 - `clock` of the state and of a report says that the clock of the server does not fit what is stored. `later` of the activity counts the events that are still to come.
 - `subscription` in the answer of "why": only the customers of that subscription get the fix.
@@ -74,6 +86,8 @@ You can attach the machine to Ubuntu Pro and update it, move to a newer release,
 - **The finding about a release without support** has the same title for every system, "This release gets no security fixes for everybody any more". The day is in the finding.
 
 **The file for support** (`scripts/collect-results.sh`) has no values of settings any more. A file that you made with an earlier version can hold passwords from the settings of nginx or sshd. Delete it where you do not need it.
+
+**`prepare-target.sh --user NAME`** names the account in the line that takes everything back. Before, the name was missing. When you used that line, look whether the account is still on the machine: `sudo sh prepare-target.sh --undo --user NAME` removes it.
 
 ### Before you update
 

@@ -1,6 +1,7 @@
 package rows
 
 import (
+	"bytes"
 	"maps"
 	"slices"
 	"strings"
@@ -29,6 +30,11 @@ type Naming struct {
 	Lost string
 	// TakenBack is true when the content has withdrawn what it said.
 	TakenBack bool
+	// Programs are the programs and libraries outside of packages, and Systems the systems
+	// of devices, that the content has a statement about, each list sorted.
+	Programs, Systems []string
+	// Windows is true when the rows of the Windows release have a statement.
+	Windows bool
 }
 
 // Named looks one CVE up for the release of a host. It goes through every
@@ -41,6 +47,7 @@ func (d *Data) Named(id string, os *model.OSFact) Naming {
 		return n
 	}
 	n.TakenBack = d.revoked[c]
+	d.others.naming(&n, c, os)
 	if lost := d.missingFor(os); len(lost) > 0 {
 		n.Lost = "the version data " + lost[0].Entry.Path + " cannot be used: " + lost[0].Reason
 	}
@@ -58,7 +65,7 @@ func (d *Data) Named(id string, os *model.OSFact) Naming {
 			into = here
 		}
 		found := false
-		for _, lines := range t.File.packages {
+		t.File.about(c, func(lines []*packageLine) {
 			for _, line := range lines {
 				if _, has := slices.BinarySearch(line.all, c); has {
 					found = true
@@ -67,7 +74,7 @@ func (d *Data) Named(id string, os *model.OSFact) Naming {
 					}
 				}
 			}
-		}
+		})
 		if found && !slices.Contains(own, t) {
 			n.Others = append(n.Others, strings.TrimSpace(t.File.Entry.Distro+" "+t.File.Entry.Release))
 		}
@@ -76,6 +83,36 @@ func (d *Data) Named(id string, os *model.OSFact) Naming {
 	slices.Sort(n.Others)
 	n.Others = slices.Compact(n.Others)
 	return n
+}
+
+// naming adds what the files of format 1.3 say. What the index takes back is left out.
+func (o *others) naming(n *Naming, id ID, os *model.OSFact) {
+	seen := map[*Maker]bool{}
+	of := func(m *Maker) (names []string) {
+		if seen[m] || m.back.ids[id] {
+			return nil
+		}
+		seen[m] = true
+		e := m.File.Entry
+		return slices.DeleteFunc(m.file.Naming(id), func(name string) bool { return m.back.rows[rowKey{e.Distro, e.Release, name, "", id}] })
+	}
+	for _, m := range o.systems {
+		n.Systems = append(n.Systems, of(m)...)
+	}
+	for _, files := range o.parts {
+		for _, m := range files {
+			n.Programs = append(n.Programs, of(m)...)
+		}
+	}
+	slices.Sort(n.Systems)
+	slices.Sort(n.Programs)
+	n.Systems, n.Programs = slices.Compact(n.Systems), slices.Compact(n.Programs)
+	if l := o.windows[os.ID+" "+os.VersionID]; l != nil && !n.TakenBack {
+		kept, text := l.File.other.windows, []byte(`"`+strings.TrimPrefix(id.String(), "CVE-")+`"`)
+		for i := 0; i < kept.Len() && !n.Windows; i++ {
+			n.Windows = bytes.Contains(kept.Open(i), text)
+		}
+	}
 }
 
 // Open reports whether an installed package that could not be compared can have

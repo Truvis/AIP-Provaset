@@ -19,6 +19,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"provaset/internal/console/discover"
 	"provaset/internal/content"
 	"provaset/internal/scan"
 )
@@ -103,9 +104,9 @@ type NetworkConfig struct {
 	// internet must not open that address for scans. Empty switches
 	// notifications off. Denied wins here too.
 	Notification []netip.Prefix
-	// Discovery lists networks that may be searched. Empty switches discovery
-	// off.
-	Discovery []netip.Prefix
+	// Discovery lists networks that may be searched, and those that are never
+	// touched. Empty switches discovery off.
+	Discovery []discover.Network
 }
 
 // Mount is a directory that rootfs machines can use. A user picks it by name
@@ -193,10 +194,10 @@ type file struct {
 		MachineTimeout duration `yaml:"machine_timeout"`
 	} `yaml:"scan"`
 	Network struct {
-		Allowed      []string `yaml:"allowed_networks"`
-		Denied       []string `yaml:"denied_networks"`
-		Notification []string `yaml:"notification_networks"`
-		Discovery    []string `yaml:"discovery_networks"`
+		Allowed      []string        `yaml:"allowed_networks"`
+		Denied       []string        `yaml:"denied_networks"`
+		Notification []string        `yaml:"notification_networks"`
+		Discovery    []searchNetwork `yaml:"discovery_networks"`
 	} `yaml:"network"`
 	Mounts []struct {
 		Name string `yaml:"name"`
@@ -439,16 +440,11 @@ func (c *checker) network(f *file) NetworkConfig {
 		Allowed:      c.prefixes("network.allowed_networks", f.Network.Allowed),
 		Denied:       c.prefixes("network.denied_networks", f.Network.Denied),
 		Notification: c.prefixes("network.notification_networks", f.Network.Notification),
-		Discovery:    c.prefixes("network.discovery_networks", f.Network.Discovery),
 	}
 	if len(f.Network.Allowed) == 0 {
 		c.problem("network.allowed_networks needs at least one network: the console connects to machines in these networks only")
 	}
-	for _, d := range out.Discovery {
-		if !covered(d, out.Allowed) {
-			c.problem("network.discovery_networks: %s is not inside one of network.allowed_networks", d)
-		}
-	}
+	out.Discovery = c.searchNetworks(f.Network.Discovery, out.Allowed)
 	return out
 }
 

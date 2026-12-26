@@ -637,7 +637,14 @@ func TestCodesAreSlowedDown(t *testing.T) {
 		for w.time.Sub(begin) < tc.time {
 			in, err := w.Auth.Login(ctx, "m.okafor", goodPassword, tc.from)
 			check(t, err)
-			_, err = w.Auth.LoginCode(ctx, in.Principal, "000000", tc.from)
+			// About once in a thousand runs of this test 000000 is a right code.
+			guess := "000000"
+			for steps := int64(-2); steps <= 2; steps++ {
+				if w.code(secret, steps) == guess {
+					guess = "111111"
+				}
+			}
+			_, err = w.Auth.LoginCode(ctx, in.Principal, guess, tc.from)
 			wait := time.Second
 			if core.AsError(err).Code != core.CodeTooMany {
 				tries++

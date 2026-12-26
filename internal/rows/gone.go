@@ -142,5 +142,5 @@ func (h *host) leftBehind(p *installed) {
 
 // named reports whether one of the files says anything about a package.
 func named(tables []*table, name string) bool {
-	return slices.ContainsFunc(tables, func(t *table) bool { return t.skipped[name] != "" || len(t.File.packages[name]) > 0 })
+	return slices.ContainsFunc(tables, func(t *table) bool { return t.skipped[name] != "" || len(t.at(name)) > 0 })
 }

@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "name": "openssh-ubuntu-24.04-hidden",
+  "date": "2026-12-25",
+  "by": "lab",
+  "source": {
+    "image": "ubuntu@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09",
+    "package": "openssh-server 1:9.6p1-3ubuntu13.20",
+    "setting": "version switched off"
+  },
+  "truth": {
+    "kind": "server",
+    "maker": "Canonical",
+    "product": "Ubuntu",
+    "version": "24.04",
+    "programs": [
+      {
+        "port": 22,
+        "product": "OpenSSH",
+        "version": "9.6p1",
+        "package_version": "1:9.6p1-3ubuntu13.20"
+      }
+    ]
+  },
+  "exchanges": [
+    {
+      "question": "listen",
+      "port": 22,
+      "bytes": "U1NILTIuMC1PcGVuU1NIXzkuNnAxDQo="
+    }
+  ]
+}

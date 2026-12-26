@@ -264,7 +264,7 @@ func TestAttackRecord(t *testing.T) {
 // An id that is withdrawn takes everything along that was said about it.
 func TestWithdrawnTakesTheAttacksAlong(t *testing.T) {
 	d := attackData(t, "2026-12-25")
-	d.revoke(&model.Index{Withdrawn: []model.Withdrawn{{ID: "CVE-2023-4911", Reason: "rejected"}}})
+	d.revoke(backOf(&model.Index{Withdrawn: []model.Withdrawn{{ID: "CVE-2023-4911", Reason: "rejected"}}}))
 	if r := d.Attack("CVE-2023-4911", attackNow, false); r.Answer != model.AttackNotKnown || len(r.Statements)+len(r.Named)+len(r.Hints)+len(r.Code) != 0 {
 		t.Errorf("%+v", r)
 	}

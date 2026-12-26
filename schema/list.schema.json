@@ -1,0 +1,533 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://provaset.example/schema/list.schema.json",
+  "title": "Lists of public facts",
+  "description": "lists/<name>.jsonl.gz, made by \"provaforge lists build\". The first line is a header, every other line has an id, and the lines are in the order of their ids. This file describes single lines: header, and one definition per list with the name of the list.",
+  "anyOf": [{"$ref": "#/$defs/header"}],
+  "$defs": {
+    "line": {"type": "string", "minLength": 1, "maxLength": 1000, "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u2069\\ufeff]+$"},
+    "day": {"type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"},
+    "time": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},
+    "web": {"type": "string", "maxLength": 600, "pattern": "^https://[^\\s\"'<>\\\\]+$"},
+    "cve": {"description": "Without \"CVE-\", as in a bundle.", "type": "string", "pattern": "^[0-9]{4}-([0-9]{4}|[1-9][0-9]{4,11})$"},
+    "cves": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/cve"}},
+    "cwes": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^CWE-[1-9][0-9]{0,5}$"}},
+    "version": {"type": "string", "pattern": "^[!-~]{1,120}$"},
+    "versions": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/version"}},
+    "severity": {"enum": ["critical", "high", "medium", "low", "info"]},
+    "source_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,39}$"},
+    "header": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "schema_version", "list", "about", "sources"],
+      "properties": {
+        "kind": {"const": "list"},
+        "schema_version": {"const": "1.0"},
+        "list": {"enum": ["end-of-support", "attacked", "decisions", "attacked-eu", "exploit-db", "exploit-repositories", "exploit-forecast", "windows-updates", "microsoft-flaws", "server-software", "maker-atlassian", "maker-tomcat", "maker-httpd", "maker-postgresql", "maker-curl", "maker-mozilla", "maker-zimbra", "maker-jenkins", "maker-apple", "oracle-patches", "known-keys", "libraries", "malicious-packages", "industrial", "ports", "enterprise-numbers", "card-makers", "algorithms", "settings-windows", "settings-linux"]},
+        "about": {"$ref": "#/$defs/line"},
+        "read_on": {"description": "The day on which the sources were asked. For the lists about attacks: their silence about a flaw means nothing after 14 days.", "$ref": "#/$defs/day"},
+        "version": {"description": "The model or edition of the data. Values of two versions do not compare.", "type": "string", "pattern": "^[!-~]{1,40}$"},
+        "sources": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "time", "url", "licence", "licence_url", "attribution", "duties", "changed"],
+            "properties": {
+              "id": {"description": "The id in sources/register.yaml.", "$ref": "#/$defs/source_id"},
+              "time": {"description": "How old the data is.", "$ref": "#/$defs/time"},
+              "url": {"$ref": "#/$defs/web"},
+              "licence": {"$ref": "#/$defs/line"},
+              "licence_url": {"$ref": "#/$defs/web"},
+              "attribution": {"description": "The words to show beside the data.", "$ref": "#/$defs/line"},
+              "duties": {"type": "array", "items": {"$ref": "#/$defs/line"}},
+              "changed": {"description": "What was done to the data.", "$ref": "#/$defs/line"}
+            }
+          }
+        }
+      }
+    },
+    "kb": {"type": "string", "pattern": "^[0-9]{6,7}$"},
+    "attacks_header": {
+      "description": "The first line of attacks/<feed>.jsonl.gz, made by \"provaforge lists attacks\" (docs/ATTACK_LISTS.md). The other lines are those of the list.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "schema_version", "feed", "feed_time", "url", "licence", "read_on", "notice"],
+      "properties": {
+        "kind": {"const": "attacks"},
+        "schema_version": {"const": "1.0"},
+        "feed": {"enum": ["eu-kev", "exploit-db", "poc-in-github", "first-epss"]},
+        "feed_time": {"$ref": "#/$defs/time"},
+        "url": {"$ref": "#/$defs/web"},
+        "licence": {"type": "string", "minLength": 1, "maxLength": 200},
+        "read_on": {"description": "The day on which the source was asked. Its silence about a flaw means nothing after 14 days.", "$ref": "#/$defs/day"},
+        "notice": {"description": "What a page has to say beside the data.", "$ref": "#/$defs/line"},
+        "version": {"type": "string", "pattern": "^[!-~]{1,40}$"}
+      }
+    },
+    "end-of-support": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "releases"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._+-]{0,79}$"},
+        "label": {"$ref": "#/$defs/line"},
+        "category": {"$ref": "#/$defs/line"},
+        "cpe": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^cpe:2\\.3:[aoh]:[!-~]+$"}},
+        "purl": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^pkg:[!-~]+$"}},
+        "url": {"$ref": "#/$defs/web"},
+        "policy": {"description": "The page of the maker.", "$ref": "#/$defs/web"},
+        "releases": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "ended"],
+            "properties": {
+              "name": {"$ref": "#/$defs/version"},
+              "released": {"$ref": "#/$defs/day"},
+              "end": {"description": "Last day of free security fixes.", "$ref": "#/$defs/day"},
+              "ended": {"description": "What the source said on the day of the header. Use end when it is there.", "type": "boolean"},
+              "active_until": {"$ref": "#/$defs/day"},
+              "paid_until": {"description": "Fixes for customers with a contract.", "$ref": "#/$defs/day"},
+              "lts": {"const": true},
+              "latest": {"$ref": "#/$defs/version"},
+              "latest_on": {"$ref": "#/$defs/day"}
+            }
+          }
+        }
+      }
+    },
+    "attacked": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "vendor", "product", "name", "added", "ransomware"],
+      "properties": {
+        "id": {"$ref": "#/$defs/cve"},
+        "vendor": {"$ref": "#/$defs/line"},
+        "product": {"$ref": "#/$defs/line"},
+        "name": {"$ref": "#/$defs/line"},
+        "added": {"$ref": "#/$defs/day"},
+        "due": {"$ref": "#/$defs/day"},
+        "ransomware": {"type": "boolean"},
+        "about": {"$ref": "#/$defs/line"},
+        "action": {"description": "What CISA asks authorities to do.", "$ref": "#/$defs/line"},
+        "cwe": {"$ref": "#/$defs/cwes"},
+        "references": {"type": "array", "minItems": 1, "maxItems": 12, "items": {"$ref": "#/$defs/web"}}
+      }
+    },
+    "decisions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "minProperties": 2,
+      "properties": {
+        "id": {"$ref": "#/$defs/cve"},
+        "exploitation": {"enum": ["none", "poc", "active"]},
+        "automatable": {"type": "boolean"},
+        "impact": {"enum": ["partial", "total"]},
+        "on": {"$ref": "#/$defs/day"},
+        "score": {"type": "number", "minimum": 0, "maximum": 10},
+        "vector": {"type": "string", "pattern": "^CVSS:[34]\\.[01]/[A-Za-z0-9:./-]+$"},
+        "cwe": {"$ref": "#/$defs/cwes"}
+      }
+    },
+    "attacked-eu": {
+      "description": "A public body or the maker says that attackers use the flaw. A flaw without a line was not named, and nothing follows from that.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "vendor", "product", "added", "by"],
+      "properties": {
+        "id": {"$ref": "#/$defs/cve"},
+        "vendor": {"$ref": "#/$defs/line"},
+        "product": {"$ref": "#/$defs/line"},
+        "added": {"description": "The day on which it was reported to the list. Not the day of the first attack.", "$ref": "#/$defs/day"},
+        "by": {"description": "Who says so: a team of the CSIRTs network, ENISA, or the maker of the product.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._()/-]{0,59}$"}},
+        "use": {"description": "What it is used for, when the list says so. Absent means that nobody said it.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["ransomware", "state"]}},
+        "fixed_since": {"$ref": "#/$defs/day"},
+        "cwe": {"$ref": "#/$defs/cwes"},
+        "euvd": {"type": "string", "pattern": "^EUVD-[0-9]{4}-[1-9][0-9]{0,11}$"},
+        "references": {"type": "array", "minItems": 1, "maxItems": 12, "items": {"$ref": "#/$defs/web"}}
+      }
+    },
+    "exploit-db": {
+      "description": "Entries of Exploit-DB about the flaw. Never a link, a title or a name.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "at", "since", "entries", "kinds", "tried"],
+      "properties": {
+        "id": {"$ref": "#/$defs/cve"},
+        "at": {"const": "www.exploit-db.com"},
+        "since": {"description": "The day of the oldest entry.", "$ref": "#/$defs/day"},
+        "entries": {"type": "integer", "minimum": 1},
+        "kinds": {"description": "dos alone: the code stops a program and gives no access.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["dos", "hardware", "local", "remote", "webapps"]}},
+        "tried": {"description": "true: Exploit-DB has tried at least one of them. false: it does not say so.", "type": "boolean"}
+      }
+    },
+    "exploit-repositories": {
+      "description": "Repositories at GitHub that name the flaw. Nobody has looked into them, so this alone never says that code is public.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "at", "since", "entries"],
+      "properties": {
+        "id": {"$ref": "#/$defs/cve"},
+        "at": {"const": "github.com"},
+        "since": {"description": "The day on which the oldest one was made.", "$ref": "#/$defs/day"},
+        "entries": {"type": "integer", "minimum": 1}
+      }
+    },
+    "exploit-forecast": {
+      "description": "A forecast and no observation. A low one never says that a flaw is not attacked: 52 of the 1,867 flaws on CISA's list had less than one percent on 2026-12-25.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "probability", "percentile"],
+      "properties": {
+        "id": {"$ref": "#/$defs/cve"},
+        "probability": {"type": "number", "minimum": 0, "maximum": 1},
+        "percentile": {"type": "number", "minimum": 0, "maximum": 1}
+      }
+    },
+    "windows-updates": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "url", "systems"],
+      "properties": {
+        "id": {"description": "KB number without \"KB\".", "$ref": "#/$defs/kb"},
+        "kind": {
+          "description": "The first five but hotpatch are cumulative. The last three are no update of the whole system, and no build shows them.",
+          "enum": ["first", "monthly", "preview", "out-of-band", "hotpatch", "beside a hotpatch", "servicing stack", "package"]
+        },
+        "url": {"$ref": "#/$defs/web"},
+        "released": {"$ref": "#/$defs/day"},
+        "restart": {"enum": ["yes", "no", "maybe"]},
+        "replaces": {"description": "KB numbers of the updates that this one replaces.", "type": "array", "minItems": 1, "items": {"$ref": "#/$defs/kb"}},
+        "systems": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["release"],
+            "properties": {
+              "release": {"description": "As the rows files name it.", "type": "string", "pattern": "^windows-(server|client)-[0-9a-z-]{2,12}$"},
+              "build": {"type": "string", "pattern": "^[0-9]{5}\\.[0-9]{1,6}$"},
+              "month": {"type": "string", "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])$"},
+              "baseline": {"description": "The update that a machine with this hotpatch has in full.", "type": "string", "pattern": "^[0-9]{5}\\.[0-9]{1,6}$"},
+              "installed_by_all": {"description": "Machines with hotpatches install this one in full too.", "const": true}
+            }
+          }
+        }
+      }
+    },
+    "microsoft-flaws": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title"],
+      "properties": {
+        "id": {"$ref": "#/$defs/cve"},
+        "title": {"$ref": "#/$defs/line"},
+        "part": {"description": "Microsoft's name for the part of the product.", "$ref": "#/$defs/line"},
+        "writer": {"description": "Who wrote the record.", "$ref": "#/$defs/line"},
+        "published": {"$ref": "#/$defs/day"},
+        "changed": {"$ref": "#/$defs/day"},
+        "exploited": {"description": "What Microsoft says. It says no for many flaws that CISA lists as attacked.", "type": "boolean"},
+        "disclosed": {"type": "boolean"},
+        "expected": {"$ref": "#/$defs/line"},
+        "step": {"description": "The words that say that the update alone is not enough.", "$ref": "#/$defs/line"},
+        "no_update": {"description": "Products that are called affected and have no update.", "type": "array", "minItems": 1, "items": {"$ref": "#/$defs/line"}},
+        "mitigations": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/line"}},
+        "workarounds": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/line"}}
+      }
+    },
+    "range": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["introduced"],
+      "properties": {"introduced": {"$ref": "#/$defs/version"}, "fixed": {"$ref": "#/$defs/version"}, "last_affected": {"$ref": "#/$defs/version"}},
+      "not": {"required": ["fixed", "last_affected"]}
+    },
+    "ranges": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/range"}},
+    "flaw": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "anyOf": [{"required": ["ranges"]}, {"required": ["versions"]}],
+      "properties": {
+        "id": {"type": "string", "pattern": "^(BIT|GHSA)-[A-Za-z0-9._:+-]+$"},
+        "cve": {"$ref": "#/$defs/cves"},
+        "severity": {"$ref": "#/$defs/severity"},
+        "ranges": {"$ref": "#/$defs/ranges"},
+        "versions": {"$ref": "#/$defs/versions"}
+      }
+    },
+    "flaws_of_a_package": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "flaws"],
+      "properties": {
+        "id": {"description": "The name of a program, or ecosystem/name of a library.", "type": "string", "pattern": "^[ -~]{1,300}$"},
+        "flaws": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/flaw"}}
+      }
+    },
+    "maker": {
+      "description": "A program, and what its maker says about its versions. A version that no statement names is unknown.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "scheme", "flaws"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z0-9][A-Za-z0-9._/-]{0,140}$"},
+        "name": {"$ref": "#/$defs/line"},
+        "scheme": {
+          "description": "How versions are compared. dotted: numbers between dots. tomcat: M, RC, alpha and beta come before the release. zimbra: -P41 is patch 41 and comes after the release. jenkins: two numbers are a weekly release, three a long term one, and the two are never compared.",
+          "enum": ["dotted", "tomcat", "zimbra", "jenkins"]
+        },
+        "flaws": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id"],
+            "anyOf": [{"required": ["ranges"]}, {"required": ["versions"]}, {"required": ["fixed"]}],
+            "properties": {
+              "id": {"description": "The number of the CVE, or that of the maker.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._()/-]{0,120}$"},
+              "cve": {"$ref": "#/$defs/cves"},
+              "severity": {"$ref": "#/$defs/severity"},
+              "ranges": {"description": "Every version in it is affected.", "$ref": "#/$defs/ranges"},
+              "versions": {"description": "These versions are affected.", "$ref": "#/$defs/versions"},
+              "fixed": {"description": "The first repaired versions, one for each line of versions.", "$ref": "#/$defs/versions"},
+              "on": {"$ref": "#/$defs/day"},
+              "url": {"$ref": "#/$defs/web"},
+              "complete": {"description": "The maker looks at every version: one outside of the ranges does not have the flaw. Without this word it is unknown.", "const": true}
+            }
+          }
+        }
+      }
+    },
+    "server-software": {"$ref": "#/$defs/flaws_of_a_package"},
+    "libraries": {"$ref": "#/$defs/flaws_of_a_package"},
+    "malicious-packages": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "notices"],
+      "oneOf": [{"required": ["every_version"]}, {"anyOf": [{"required": ["versions"]}, {"required": ["ranges"]}]}],
+      "properties": {
+        "id": {"description": "ecosystem/name. The name may imitate another one with letters of other alphabets.", "type": "string", "minLength": 3, "maxLength": 300},
+        "notices": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^MAL-[0-9]{4}-[0-9A-Za-z]+$"}},
+        "every_version": {"const": true},
+        "versions": {"$ref": "#/$defs/versions"},
+        "ranges": {"$ref": "#/$defs/ranges"}
+      }
+    },
+    "industrial": {
+      "description": "One line per product. The versions are written as the maker writes them, without the V in front.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "vendor", "product", "flaws"],
+      "properties": {
+        "id": {"description": "Maker and product in lower case, with \" / \" between them.", "$ref": "#/$defs/line"},
+        "vendor": {"$ref": "#/$defs/line"},
+        "product": {"$ref": "#/$defs/line"},
+        "models": {"description": "Order numbers.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/line"}},
+        "flaws": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["cve", "notice", "by"],
+            "anyOf": [{"required": ["affected"]}, {"required": ["conditions"]}],
+            "properties": {
+              "cve": {"$ref": "#/$defs/cves"},
+              "affected": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "minProperties": 1,
+                  "properties": {
+                    "all": {"const": true},
+                    "only": {"$ref": "#/$defs/line"},
+                    "from": {"$ref": "#/$defs/line"},
+                    "after": {"$ref": "#/$defs/line"},
+                    "below": {"description": "The first repaired version.", "$ref": "#/$defs/line"},
+                    "to": {"description": "The last affected version.", "$ref": "#/$defs/line"}
+                  }
+                }
+              },
+              "conditions": {"description": "Words of the notice that are no version. Then the answer is unknown.", "type": "array", "minItems": 1, "items": {"$ref": "#/$defs/line"}},
+              "repair": {"type": "array", "minItems": 1, "items": {"enum": ["update", "none planned", "none yet"]}},
+              "notice": {"$ref": "#/$defs/line"},
+              "url": {"$ref": "#/$defs/web"},
+              "changed": {"$ref": "#/$defs/day"},
+              "by": {"description": "The source that is believed: the maker where it speaks, else CISA.", "$ref": "#/$defs/source_id"}
+            }
+          }
+        }
+      }
+    },
+    "ports": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "names"],
+      "properties": {
+        "id": {"description": "443/tcp, or _ipp._tcp for a name without a port.", "type": "string", "pattern": "^([0-9]{1,5}/(tcp|udp|sctp|dccp)|_[a-z0-9_.+*/-]+\\._(tcp|udp|sctp|dccp))$"},
+        "names": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[!-~]{1,64}$"}},
+        "about": {"$ref": "#/$defs/line"}
+      }
+    },
+    "enterprise-numbers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name"],
+      "properties": {"id": {"type": "string", "pattern": "^(0|[1-9][0-9]{0,7})$"}, "name": {"$ref": "#/$defs/line"}}
+    },
+    "card-makers": {
+      "description": "The longest beginning of an address that is in the list counts. An address whose second digit is 2, 6, A or E was made up by the machine itself and has no maker.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "names"],
+      "properties": {
+        "id": {"description": "The first 6, 7 or 9 digits of the address.", "type": "string", "pattern": "^([0-9A-F]{6}|[0-9A-F]{7}|[0-9A-F]{9})$"},
+        "names": {"description": "Two old blocks have several owners.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/line"}}
+      }
+    },
+    "known-keys": {
+      "description": "A machine that shows this public key can be imitated by everybody. A key that is not in the list is unknown and not good. No line says where the private half is.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "in"],
+      "properties": {
+        "id": {"description": "The first 15 bytes of SHA-256 over one number of the key without leading zeros, big-endian. RSA: the modulus. ECDSA: x. DSA and DH: y. Ed25519: its 32 bytes. This is not the usual hash over the whole public key.", "type": "string", "pattern": "^[0-9a-f]{30}$"},
+        "in": {"description": "Where the key was found: the software of a device, a system image that many load, a published package, a program that installs it, an example in a document or a test. \"guessable\" is a key that somebody can find by trying.", "enum": ["device", "system image", "package", "program", "example", "guessable"]},
+        "names": {
+          "description": "Products that have the key. Others can have it too: makers buy the same software.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "minProperties": 1,
+            "properties": {"maker": {"description": "As the source writes it. For a package its collection, such as \"debian\".", "$ref": "#/$defs/line"}, "product": {"description": "A model, or the name of the file with the software.", "$ref": "#/$defs/line"}}
+          }
+        },
+        "cve": {"$ref": "#/$defs/cves"}
+      }
+    },
+    "oracle-patches": {
+      "description": "The page of an advisory is https://www.oracle.com/security-alerts/<name>.html. Oracle names some flaws again in a later update, for the same product too. A product is only known to be repaired from the LATEST update on that names it. The updates are cumulative for most products.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "advisories"],
+      "properties": {
+        "id": {"$ref": "#/$defs/cve"},
+        "advisories": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "products"],
+            "properties": {
+              "name": {"type": "string", "pattern": "^[a-z0-9-]{4,60}$"},
+              "month": {"description": "Absent for an alert about a single flaw.", "type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"},
+              "products": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/line"}}
+            }
+          }
+        }
+      }
+    },
+    "algorithms": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^(tls-cipher|tls-group|tls-signature|ssh-kex|ssh-cipher|ssh-mac|ssh-key)/[!-~]{1,80}$"},
+        "code": {"description": "The number on the wire.", "type": "string", "pattern": "^[!-~]{1,80}$"},
+        "judged": {"enum": ["recommended", "not judged", "discouraged", "forbidden"]},
+        "said": {"description": "The word in the registry.", "$ref": "#/$defs/line"}
+      }
+    },
+    "want": {
+      "description": "null stands for a setting that is not there.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 2,
+      "properties": {
+        "one_of": {"$ref": "#/$defs/values"},
+        "none_of": {"$ref": "#/$defs/values"},
+        "from": {"type": "integer"},
+        "to": {"type": "integer"},
+        "exactly": {"$ref": "#/$defs/values"},
+        "at_most": {"$ref": "#/$defs/values"},
+        "at_least": {"$ref": "#/$defs/values"}
+      }
+    },
+    "values": {"type": "array", "items": {"type": ["string", "integer", "boolean", "null"]}},
+    "names": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Z0-9][A-Za-z0-9()-]{1,40}$"}},
+    "settings-windows": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "system", "kind", "where", "title", "asks"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "maxLength": 700},
+        "system": {"enum": ["windows-server-2016", "windows-server-2019", "windows-server-2022", "windows-server-2025"]},
+        "kind": {"enum": ["registry", "audit-policy", "user-right", "account-policy", "security-policy"]},
+        "where": {
+          "oneOf": [
+            {"type": "object", "additionalProperties": false, "required": ["key", "value"], "properties": {"key": {"type": "string", "pattern": "^HK(LM|CU|U)\\\\"}, "value": {"$ref": "#/$defs/line"}}},
+            {"type": "object", "additionalProperties": false, "required": ["policy"], "properties": {"policy": {"$ref": "#/$defs/line"}}}
+          ]
+        },
+        "type": {"$ref": "#/$defs/line"},
+        "title": {"$ref": "#/$defs/line"},
+        "topic": {"$ref": "#/$defs/line"},
+        "severity": {"$ref": "#/$defs/severity"},
+        "why": {"$ref": "#/$defs/line"},
+        "risk": {"description": "What can break when the setting is changed.", "$ref": "#/$defs/line"},
+        "nist": {"$ref": "#/$defs/names"},
+        "stig": {"$ref": "#/$defs/names"},
+        "asks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["source", "want", "roles"],
+            "properties": {
+              "source": {"$ref": "#/$defs/source_id"},
+              "want": {"$ref": "#/$defs/want"},
+              "roles": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["dc", "member", "workgroup"]}},
+              "rule": {"type": "string", "pattern": "^V-[0-9]{4,7}$"},
+              "edition": {"$ref": "#/$defs/line"}
+            }
+          }
+        },
+        "differs": {"description": "The sources ask for values that have nothing in common. A person decides.", "const": true}
+      }
+    },
+    "settings-linux": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "system", "kind", "where", "title", "severity"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^linux/[a-z0-9_]+$"},
+        "system": {"const": "linux"},
+        "kind": {"description": "The template of the project, for example sysctl or sshd_lineinfile.", "type": "string", "pattern": "^[a-z0-9_]+$"},
+        "where": {"description": "The values of the template.", "type": "object"},
+        "title": {"$ref": "#/$defs/line"},
+        "severity": {"$ref": "#/$defs/severity"},
+        "why": {"$ref": "#/$defs/line"},
+        "stig": {"$ref": "#/$defs/names"},
+        "nist": {"$ref": "#/$defs/names"},
+        "url": {"$ref": "#/$defs/web"}
+      }
+    }
+  }
+}

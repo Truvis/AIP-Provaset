@@ -28,7 +28,8 @@ var (
 )
 
 const (
-	// maxLate is how many questions in a row may pass their time limit.
+	// maxLate is how many questions in a row may get no answer at all in their time. A
+	// command that the target has ended because it took too long is an answer (timelimit.go).
 	maxLate = 2
 	// lostWait is how long a command that ended in an odd way waits for the news
 	// that the connection has ended too. Both come within microseconds, and a

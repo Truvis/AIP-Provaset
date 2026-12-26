@@ -62,15 +62,15 @@ func (r *HostResult) TraceCVE(log *model.Tracer, id string) {
 	r.trace(log, model.TraceNormal, &c)
 }
 
-// others are the CVEs of a package that its own lines did not decide: the rows of the
+// otherHits are the CVEs of a package that its own lines did not decide: the rows of the
 // release that a kept build is from did, or an earlier fix for subscribers, or nobody
 // can say. A comparison with the own line would say something else than the scan.
-type others map[*installed]map[ID]*hit
+type otherHits map[*installed]map[ID]*hit
 
-func (r *HostResult) notOwn(only *ID) others {
+func (r *HostResult) notOwn(only *ID) otherHits {
 	own := map[*installed][]*packageLine{}
 	r.each(func(x *looked) { own[x.installed] = append(own[x.installed], x.lines...) })
-	out := others{}
+	out := otherHits{}
 	for i, list := range []map[ID][]*hit{r.affected, r.undecided, r.elsewhere} {
 		for id, hits := range list {
 			if only != nil && id != *only {
@@ -187,7 +187,7 @@ func (r *HostResult) trace(log *model.Tracer, level model.TraceLevel, only *ID) 
 		}
 		// The first line that names a CVE decides about it, as in decidePart.
 		before := map[ID]bool{}
-		for _, line := range x.before {
+		for _, line := range slices.Concat(x.before, x.own) {
 			for _, id := range line.all {
 				before[id] = true
 			}
@@ -227,6 +227,8 @@ func (r *HostResult) trace(log *model.Tracer, level model.TraceLevel, only *ID) 
 							e.Basis = model.TraceSubscription
 						}
 						sign(&e, x.comp.scheme, b, g)
+					case x.unplaced && i >= x.added:
+						continue // the lines of another service pack cannot clear a build
 					default:
 						e.Result = string(model.ApplicabilityNotAffected)
 						if b == nil {

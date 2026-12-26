@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"provaset/internal/console/core"
+	"provaset/internal/console/discover"
 	"provaset/internal/content"
 )
 
@@ -115,7 +116,7 @@ func TestStopAgainstEverything(t *testing.T) {
 	cfg.Content.Source = filepath.Join(dir, "content")
 	signSample(t, cfg.Content.Source, private, 1)
 	here := netip.MustParsePrefix("127.92.1.0/24")
-	cfg.Network.Allowed, cfg.Network.Discovery = []netip.Prefix{here}, []netip.Prefix{here}
+	cfg.Network.Allowed, cfg.Network.Discovery = []netip.Prefix{here}, discover.Careful(here)
 	cfg.Scan.MachinesAtOnce = 6
 	r := runWithin(t, cfg, nil, patient)
 	ctx, s := context.Background(), r.parts.services

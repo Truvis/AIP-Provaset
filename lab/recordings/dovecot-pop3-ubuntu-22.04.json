@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "name": "dovecot-pop3-ubuntu-22.04",
+  "date": "2026-12-25",
+  "by": "lab",
+  "source": {
+    "image": "ubuntu@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f",
+    "package": "dovecot-core 1:2.3.16+dfsg1-3ubuntu2.9",
+    "setting": "as shipped"
+  },
+  "truth": {
+    "kind": "server",
+    "maker": "Canonical",
+    "product": "Ubuntu",
+    "version": "22.04",
+    "programs": [
+      {
+        "port": 110,
+        "product": "Dovecot",
+        "version": "2.3.16",
+        "package_version": "1:2.3.16+dfsg1-3ubuntu2.9"
+      }
+    ]
+  },
+  "exchanges": [
+    {
+      "question": "listen",
+      "port": 110,
+      "bytes": "K09LIERvdmVjb3QgKFVidW50dSkgcmVhZHkuDQo="
+    }
+  ]
+}

@@ -327,7 +327,7 @@ still_good
 
 say "One byte of a detection changed, so that the vulnerable openssh would pass as fixed. The index is intact. A new scanner skips that detection and says so."
 variant bad-detection
-t 0 1 tools flip "$WORK/www/bad-detection/detections/CVE-2024-6387.json" '"fixed": "1:9.2p1-2+deb12u3"' '"fixed": "1:9.2p1-2+deb12u2"'
+t 0 1 tools flip "$WORK/www/bad-detection/detections/CVE-2024-6387.json" '"fixed": "1:9.2p1-2+deb12u3"' '"fixed": "1:9.2p1-2+deb12u2"' --after '"id": "debian-12"'
 t 0 8 pull --source "$BASE/bad-detection" --trust "$WORK/trust" --state "$WORK/state-new"
 says "6 loaded, 1 skipped"
 t 0 6 provaset scan --target "rootfs:$WORK/rootfs" --state "$WORK/state-new" --output "$WORK/skipped.json"

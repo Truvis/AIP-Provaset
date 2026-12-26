@@ -457,3 +457,20 @@ func TestProblemsOfFeeds(t *testing.T) {
 		t.Errorf("without the file of the major release: %d, %q", len(got), got)
 	}
 }
+
+// The files about systems, programs and Windows never say what is open. That is told once
+// for the source, and does not stand for each of fifty files.
+func TestProblemsOfTheFeedsAboutMakers(t *testing.T) {
+	no := false
+	var list []model.BundleInfo
+	for _, x := range [][2]string{{"fortios", "all"}, {"panos", "all"}, {"windows-server", "2022"}, {"windows-client", "11-24h2"}, {"exchange-15.2", "all"}} {
+		list = append(list, model.BundleInfo{Path: "rows/" + x[0] + "-" + x[1] + ".jsonl.gz", Kind: model.BundleRows, Feed: "cve-list", Distro: x[0], Release: x[1], Status: model.BundleCurrent, Complete: &no})
+	}
+	got := feedsOf(list)
+	if len(got) != 1 || len(got[0].Problems) != 1 || !strings.Contains(got[0].Problems[0], "which flaws have no repair yet") {
+		t.Fatalf("%+v", got)
+	}
+	if want := []string{"fortios", "panos", "windows-server 2022", "windows-client 11-24h2", "exchange-15.2"}; !slices.Equal(got[0].Platforms, want) {
+		t.Errorf("%q", got[0].Platforms)
+	}
+}

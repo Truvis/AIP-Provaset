@@ -154,13 +154,13 @@ def seed_http_cache(cache_dir: Path) -> int:
     return count
 
 
-def _build_engine_tool(directory: Path) -> str:
+def _build(directory: Path, package: str) -> str:
     go = shutil.which("go")
     if go is None:
         pytest.skip("needs a scanner: set PROVAFORGE_TEST_PROVASET_BIN, or install Go")
-    binary = directory / "enginecheck"
+    binary = directory / package.rpartition("/")[2]
     built = subprocess.run(
-        [go, "build", "-o", str(binary), "./pipeline/tests/testdata/enginecheck"],
+        [go, "build", "-o", str(binary), package],
         cwd=REPO_ROOT, env={**os.environ, "GOPROXY": "off", "CGO_ENABLED": "0"}, capture_output=True, text=True, check=False,
     )
     if built.returncode != 0 and "GOPROXY=off" in built.stderr:
@@ -172,7 +172,13 @@ def _build_engine_tool(directory: Path) -> str:
 @pytest.fixture(scope="session")
 def engine_tool(tmp_path_factory) -> str:
     """The program in testdata/enginecheck, built from this checkout: the engine packages behind a small command line."""
-    return _build_engine_tool(tmp_path_factory.mktemp("engine-tool"))
+    return _build(tmp_path_factory.mktemp("engine-tool"), "./pipeline/tests/testdata/enginecheck")
+
+
+@pytest.fixture(scope="session")
+def scanner(tmp_path_factory) -> str:
+    """The scanner of this checkout, for the tests that let it judge a machine."""
+    return _build(tmp_path_factory.mktemp("scanner"), "./cmd/provaset")
 
 
 @pytest.fixture(scope="session")

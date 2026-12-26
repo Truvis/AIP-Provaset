@@ -16,6 +16,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"provaset/internal/makers"
 	"provaset/internal/model"
 )
 
@@ -74,13 +75,15 @@ type File struct {
 	subscription string
 	both         bool                      // the format is bothVersion
 	published    string                    // publishedAll, publishedLatest or ""
-	packages     map[string][]*packageLine // by lineKey, the line without a module first
+	packages     map[string][]*packageLine // by lineKey, the line without a module first. Nil when the lines are in shelf
+	shelf        *shelved                  // the lines of a file that was put on a shelf (need.go). Read both with table.at, File.each and File.about
 	meta         map[ID]Meta
 	kev          map[ID]KEV
 	threats      map[ID][]model.ThreatReport
 	publisher    string // of links to threat reports
 	attacks      *attackFile
 	notes        map[ID]*note
+	other        *other // of a file that is not about packages (makers.go)
 }
 
 // packageLine is what one feed says about one package, or about the package
@@ -172,6 +175,12 @@ func Parse(entry model.Bundle, raw []byte) (*File, error) {
 		return nil, errors.New("the last line does not end with a line feed")
 	}
 	head, rest, _ := bytes.Cut(raw, []byte{'\n'})
+	if format, ecosystem := peek(head); entry.Kind == model.BundleRows && format == makers.FormatVersion {
+		if err := f.parseOther(ecosystem, raw); err != nil {
+			return nil, err
+		}
+		return f, nil
+	}
 	parseHeader := f.parseHeader
 	if entry.Kind == model.BundleAttacks {
 		parseHeader = f.parseAttackHeader
@@ -279,7 +288,7 @@ func (f *File) parseHeader(line []byte) error {
 func (f *File) checkHeader(h header) error {
 	e := f.Entry
 	version := formatVersion
-	if e.Kind == model.BundleRows && (h.SchemaVersion == rowsVersion || h.SchemaVersion == bothVersion) {
+	if e.Kind == model.BundleRows && (h.SchemaVersion == rowsVersion || h.SchemaVersion == bothVersion || f.other != nil) {
 		version = h.SchemaVersion
 	}
 	for _, c := range []struct{ name, got, want string }{
@@ -328,18 +337,8 @@ func (f *File) parseRows(data []byte) error {
 				pl.name = ""
 			}
 		} else {
-			pl, err = p.parse(line)
-			if err == nil && pl.binary && f.packageKind != model.PackageSource {
-				err = errors.New("package_kind stands in the header, and the line repeats it")
-			}
-			if err == nil && f.published == "" && pl.published != nil {
-				err = errors.New("published needs published in the header")
-			}
-			if err == nil && pl.subscribers != nil && (f.subscription == "" || !f.both) {
-				err = fmt.Errorf("subscribers needs a subscription in the header, in a file of version %s", bothVersion)
-			}
-			if err == nil && f.subscription == "" && slices.ContainsFunc(pl.groups, func(g group) bool { return g.kind == groupSubscription }) {
-				err = errors.New("fixed_subscription needs a subscription in the header")
+			if pl, err = p.parse(line); err == nil {
+				err = f.fits(pl)
 			}
 		}
 		if pl.name != "" {
@@ -362,6 +361,21 @@ func (f *File) parseRows(data []byte) error {
 		}
 		return nil
 	})
+}
+
+// fits reports what a line says that the header of its file does not allow.
+func (f *File) fits(pl *packageLine) error {
+	switch {
+	case pl.binary && f.packageKind != model.PackageSource:
+		return errors.New("package_kind stands in the header, and the line repeats it")
+	case f.published == "" && pl.published != nil:
+		return errors.New("published needs published in the header")
+	case pl.subscribers != nil && (f.subscription == "" || !f.both):
+		return fmt.Errorf("subscribers needs a subscription in the header, in a file of version %s", bothVersion)
+	case f.subscription == "" && slices.ContainsFunc(pl.groups, func(g group) bool { return g.kind == groupSubscription }):
+		return errors.New("fixed_subscription needs a subscription in the header")
+	}
+	return nil
 }
 
 // compareBool puts false before true.
@@ -391,6 +405,7 @@ func describe(l *packageLine) string {
 type lineParser struct {
 	scheme  string
 	checked map[string]error
+	trusted bool // the line was checked before: its versions are not tested again
 	dec     *jsontext.Decoder
 	ids     []ID // memory for the ids of many lines
 }
@@ -776,6 +791,9 @@ func (p *lineParser) complete(out *packageLine) error {
 
 // version checks the form of a version and runs its boundary tests.
 func (p *lineParser) version(v string) error {
+	if p.trusted {
+		return nil
+	}
 	err, done := p.checked[v]
 	if done {
 		return err

@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "name": "lighttpd-debian-13-hidden",
+  "date": "2026-12-25",
+  "by": "lab",
+  "source": {
+    "image": "debian@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c",
+    "package": "lighttpd 1.4.79-2",
+    "setting": "version switched off"
+  },
+  "truth": {
+    "kind": "server",
+    "maker": "Debian",
+    "product": "Debian",
+    "version": "13",
+    "programs": [
+      {
+        "port": 8081,
+        "product": "lighttpd",
+        "version": "1.4.79",
+        "package_version": "1.4.79-2"
+      }
+    ]
+  },
+  "exchanges": [
+    {
+      "question": "web",
+      "port": 8081,
+      "bytes": "SFRUUC8xLjEgNDAzIEZvcmJpZGRlbg0KQ29udGVudC1UeXBlOiB0ZXh0L2h0bWwNCkNvbnRlbnQtTGVuZ3RoOiAxNTgNCkNvbm5lY3Rpb246IGNsb3NlDQpEYXRlOiBGcmksIDI1IERlYyAyMDI2IDIwOjUzOjUwIEdNVA0KDQo8IURPQ1RZUEUgaHRtbD4KPGh0bWwgbGFuZz0iZW4iPgogPGhlYWQ+CiAgPG1ldGEgY2hhcnNldD0iVVRGLTgiIC8+CiAgPHRpdGxlPjQwMyBGb3JiaWRkZW48L3RpdGxlPgogPC9oZWFkPgogPGJvZHk+CiAgPGgxPjQwMyBGb3JiaWRkZW48L2gxPgogPC9ib2R5Pgo8L2h0bWw+Cg=="
+    }
+  ]
+}

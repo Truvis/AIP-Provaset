@@ -12,6 +12,8 @@ Read `docs/LIMITS.md` as well. Provaset is a prototype: it knows few flaws, and 
 
 ## 1. Which machine to create
 
+You have a Proxmox VE server? `docs/PROXMOX_LAB.md` builds the three machines of this section with one block of text. Then go on with step 2.2.
+
 ### 1.1 How many
 
 One machine is enough to begin: the scanner runs on it, and its test targets are containers on the same machine. That covers sections 2 to 4.
@@ -124,11 +126,12 @@ Every script explains itself with `--help`. None needs to be started with `sudo`
 | `scripts/scan-ssh.sh` | Scans another Linux machine over SSH |
 | `scripts/scan-web.sh` | Looks at a web server from outside |
 | `scripts/scan-image.sh` | Scans a container image, or a mounted disk with `--directory` |
+| `scripts/scan-recorded.sh` | Judges a Windows machine from a file that was recorded on it (`docs/WINDOWS_TESTING.md` section 0) |
 | `scripts/prepare-target.sh` | Runs on the machine to be scanned: makes the account for the scan. `--undo` removes it |
 | `scripts/start-test-targets.sh` | Starts small vulnerable machines to try the scanner on, reachable from this machine only |
 | `scripts/stop-test-targets.sh` | Removes them again |
 | `scripts/collect-results.sh` | Packs reports and messages into one file to send back, without keys |
-| `scripts/get-version-data.sh` | Makes version data from public lists on this machine: tens of thousands of flaws, for tests only. Once a day is right |
+| `scripts/get-version-data.sh` | Makes version data from public lists on this machine, for tests only: packages of Linux distributions, programs and libraries, Windows and Microsoft, network devices and virtualisation. The first run takes one to two hours. Once a day is right |
 | `scripts/start-console.sh` | Starts the web console, makes it the first time, and shows how to open it. `--dry-run` only shows it |
 | `scripts/stop-console.sh` | Stops the web console |
 | `scripts/backup-console.sh` | Makes a backup of the console while it runs |
@@ -219,6 +222,9 @@ Do this with `docs/CONSOLE_GUIDE.md` next to you. The words in **bold** are butt
 
 - [ ] **4.32** `scripts/get-version-data.sh --for debian` ends after a minute or two, says `this data is for tests`, and names Debian 12 and 13. **Get new content now** under Settings, Detection content, then **Check again**: about 280 findings more on the old target, marked as **Exposed by version**, in a few updates on the page **Fixes**.
 - [ ] **4.33 Without the internet.** Disconnect the adapter with the way to the internet and start the script again. It says `the older data stays in use`, exit code 1, and the findings stay.
+- [ ] **4.33a A kind that is missing.** After 4.32 alone the page **Settings, Detection content** has four lines under **Version data**: three of them say **Nothing**. The page of the old target says that the content has no version data about programs and libraries that no distribution packages.
+- [ ] **4.33b Everything.** `scripts/get-version-data.sh` in the evening: the first run takes one to two hours. At its end `WHAT IS IN THE DATA NOW` has files for all four kinds. **Get new content now**, and the four lines of the page have numbers. Stop the script once in the middle with Ctrl-C and start it again: it does not begin anew.
+- [ ] **4.33c A recorded Windows.** `docs/WINDOWS_TESTING.md` section 0.
 
 **When something goes wrong**
 
@@ -230,6 +236,17 @@ Do this with `docs/CONSOLE_GUIDE.md` next to you. The words in **bold** are butt
 - [ ] **4.39 A new master key.** `scripts/change-master-key.sh`, then a scan. It works without any change on the machines.
 - [ ] **4.40 Restart.** `sudo reboot`. After a minute the console answers again without a command from you.
 - [ ] **4.41 Stopped stays stopped.** `scripts/stop-console.sh`, `sudo reboot`. The console does not run. `scripts/start-console.sh` starts it with everything in it.
+
+## 4b. Test plan for the search for devices
+
+The pages for this come later. Until then the answers are read through the API, with a token of an operator (**Settings**, **API tokens**): `curl -sk -H "Authorization: Bearer TOKEN" https://localhost:8443/api/v1/...`.
+
+- [ ] **4b.1 The network.** In the configuration write the network of your test machines with a name: `discovery_networks: [{name: Lab, network: 192.168.56.0/24}]`, and start the console again. `/api/v1/discovery-networks` shows it with the profile `careful`.
+- [ ] **4b.2 The search.** Before it: write down which machines are on, and one address that nobody has. Start with `-X POST -H "Content-Type: application/json" -d '{"name": "Lab"}' .../api/v1/discoveries`. After at most two minutes `.../discoveries/ID` says `completed`.
+- [ ] **4b.3 What it found.** `.../discoveries/ID/hosts` has every machine that is on and not the free address. A Debian or Ubuntu machine has `product` and `version` with the SSH greeting as `source`. Whatever has `"known": false` shows in `answers` what it said.
+- [ ] **4b.4 What it sent.** `.../discoveries/ID/record` has one line for each contact.
+- [ ] **4b.5 The stop.** Start again and post to `.../discoveries/ID/cancel` after ten seconds. The state is `cancelled` within five seconds.
+- [ ] **4b.6 Lists only.** Set `profile: lists-only` and start the console again. A search answers with an error that says that nothing is ever sent there, and a scan of a machine in it fails with the same words.
 
 ## 5. Test plan, part two: real machines
 
@@ -262,7 +279,7 @@ No line in this section has been tried on a virtual machine or on hardware. Line
 
 - [ ] **5.2.1** `getenforce` on B says `Enforcing`. `prepare-target.sh` ends with `Done`, and the login of the scan works. When it is refused, that is the most likely fault in this list: send the output of `sudo ausearch -m avc -ts recent`.
 - [ ] **5.2.2** The scan names Rocky Linux and a plausible number of packages. `rpm -qa | wc -l` on B shows the real one.
-- [ ] **5.2.3** The flaws of OpenSSH are `Version unknown`. This build has entries for Red Hat Enterprise Linux and none for Rocky Linux. It must not say that the machine is not affected.
+- [ ] **5.2.3** With content that has the version data of Rocky Linux: run `sudo dnf updateinfo list --security --with-cve | grep -o "CVE-[0-9-]*" | sort -u | wc -l` on B. The scan shows as many flaws with an update, or a few more. It must never show fewer. After `sudo dnf -y update` and a restart both show none. Without that data the flaws of OpenSSH are `Version unknown`.
 
 ### 5.3 What containers could never show
 
@@ -340,6 +357,8 @@ Then delete the directories `provaset` and `provaset-data` in your home director
 
 The scripts were run on 25 December 2026 in fresh Debian 12 and Ubuntu 24.04 containers with systemd, sudo, a real SSH server and Docker Engine 29.10.2 inside, on x86-64. A container is close to a machine and is none: see section 5.3.
 
+On 26 December 2026 the program of version 0.4.0 was tried again. Three containers were made from the files of the cloud images of Ubuntu 24.04, of Debian 12.5 from February 2024 and of Rocky Linux 9.9. Provaset ran on the first one. The other two were in a network of their own without a way out.
+
 | Tested there | Not tested |
 | --- | --- |
 | The installation with a second run, `--dry-run`, and refusals | A real virtual machine, hardware, or an ARM processor |
@@ -348,6 +367,9 @@ The scripts were run on 25 December 2026 in fresh Debian 12 and Ubuntu 24.04 con
 | Another machine on the network cannot reach the test targets | A desktop system, other versions of Debian and Ubuntu, Docker without root |
 | An account with sudo with and without a password, an account in the group `docker`, and root | `--directory` with the disk of a virtual machine. Only plain directories were tried |
 | An installation through a proxy that inspects TLS | The direct way to the internet, without a proxy |
-| The console with its scripts, as `lab/console_kit` plays it: installation, first sign-in, a machine with a finding, version data for Debian, backup, loss and restore, an update that works and one that does not, another master key, the port opened and closed, a wrong key, a port in use, a full disk, a lost password, a restart. With `curl` in the place of a browser | Lines 4.21 to 4.41 by a person with a browser. The way through SSH from another computer. More than one machine at a time in the kit |
+| Lines 4.1 to 4.20 again on 26 December 2026, on Ubuntu 24.04 | The same on Debian 12 with this version |
+| Three machines together, on 26 December 2026: installation, all version data, and the console over the line with `ssh -L` in a real browser on another computer. Both targets added as the pages say, scanned, CVE-2024-6387 repaired and closed. The whole Debian updated and started again. Three reports, a backup, loss and restore, `update-console.sh` with the same version. The same way to the first report a second time without a browser and without a terminal | The three as virtual machines. The containers ran on the kernel of their host, and the two targets were made to name the kernel of their own system. A person at the browser: a program pressed the buttons. An update from an older version |
+| The installation with 3 GB of memory and no swap space. The programs that build took 1.4 GB, and 1.9 GB while the console ran. `get-version-data.sh` took 1.5 GB. With 1.7 GB, no swap space and the console running, building did not end within 7 minutes | Swap space. The machine had none |
+| The console with its scripts, as `lab/console_kit` plays it: installation, first sign-in, a machine with a finding, version data for Debian, backup, loss and restore, an update that works and one that does not, another master key, the port opened and closed, a wrong key, a port in use, a full disk, a lost password, a restart. With `curl` in the place of a browser. On 26 December 2026 again with this version, on both systems, each in one go and with version data | Lines 4.21 to 4.41 by a person with a browser. The way through SSH from another computer. More than one machine at a time in the kit |
 
 `make console-kit` plays the scripts of the console on both systems. `make check-scripts` repeats a part of this without Docker, and `make check-packaging` reads the scripts for things that they must never do.

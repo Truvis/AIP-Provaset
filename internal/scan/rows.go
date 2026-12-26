@@ -1,12 +1,14 @@
 package scan
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"slices"
 	"strings"
 	"time"
 
+	"provaset/internal/collect"
 	"provaset/internal/kernels"
 	"provaset/internal/model"
 	"provaset/internal/rows"
@@ -19,7 +21,7 @@ func (s *scanner) kernelMatters(facts *model.Facts) bool {
 	if facts.OS == nil || facts.Kernel != nil || !kernels.Installed(facts.Pkg) {
 		return false
 	}
-	if s.data.Covers(facts.OS) {
+	if s.data.On(facts, s.started).Covers(facts.OS) {
 		return true
 	}
 	for _, det := range s.dets {
@@ -30,6 +32,26 @@ func (s *scanner) kernelMatters(facts *model.Facts) bool {
 		}
 	}
 	return false
+}
+
+// strayKernel asks a machine without any kernel package which kernel it runs. By its
+// packages it looks like a container, and the report would not say a word about a
+// kernel that somebody has built. What a container says is thrown away: it has none.
+func (s *scanner) strayKernel(ctx context.Context, t collect.Transport, facts *model.Facts) error {
+	if facts.OS == nil || facts.Pkg == nil || facts.Kernel != nil || kernels.Installed(facts.Pkg) || !t.Live() || t.Kind() == model.TransportDocker || !s.data.Covers(facts.OS) {
+		return nil
+	}
+	one := model.Facts{Target: facts.Target, OS: facts.OS, Pkg: facts.Pkg}
+	if err := collect.Extend(ctx, t, &one, []model.FactRequest{{Fact: model.FactKernel}}); err != nil {
+		return err
+	}
+	if kernels.Stray(&one) {
+		facts.Kernel = one.Kernel
+		for _, u := range one.Unknown {
+			facts.AddUnknown(u.Path, u.Reason)
+		}
+	}
+	return nil
 }
 
 // results brings the answers of single detections and of the feed data for
@@ -49,6 +71,8 @@ type results struct {
 	through  map[string]string
 	findings []model.Finding
 	counts   model.Counts
+	// parts is what rows of makers say about programs outside of packages. Nil without any.
+	parts *judged
 	// without corrects the number of CVEs without a row: a detection may
 	// know one the feeds do not mention, or decide one they leave open.
 	without int
@@ -174,8 +198,9 @@ func (r *results) follow(found answers, earlier []Earlier, skipped map[string]st
 		case !known:
 			place[f.ID] = len(found)
 			found = append(found, Result{DetectionID: f.ID, Finding: f})
-		case found[at].Finding == nil:
-			// The detection failed here, and the rows have an answer.
+		case found[at].Finding == nil || r.parts != nil && r.parts.findings[f.ID] != nil:
+			// The detection failed here, and the rows have an answer. Or a program beside
+			// the packages has the flaw, whatever the detection says about a package.
 			found[at] = Result{DetectionID: f.ID, Finding: f}
 		}
 	}
@@ -205,6 +230,9 @@ func (r *results) follow(found answers, earlier []Earlier, skipped map[string]st
 // detection has a result for.
 func (r *results) became(e Earlier) Result {
 	out := Result{DetectionID: e.ID}
+	if r.parts != nil && r.parts.aboutPart(nil, e) {
+		return r.parts.became(r.facts, e)
+	}
 	// A detection that answers for the CVE under one of its aliases has the
 	// answer for its packages. The CVE has no second one.
 	through, except := r.through[e.ID], map[string]bool(nil)
@@ -216,20 +244,7 @@ func (r *results) became(e Earlier) Result {
 		}
 	}
 	if e.ID == model.PlatformEOLID {
-		os := r.facts.OS
-		_, listed := r.data.Support(os)
-		switch same := os != nil && e.Distro == os.ID && model.ReleaseMatches(e.Release, os.VersionID); {
-		case os == nil:
-			out.Reason = "the distribution could not be read"
-		case same && !listed:
-			out.Gone, out.Reason = true, "the content no longer says how long this release is supported"
-		default:
-			// The machine runs another release now, or support goes on.
-			out.Finding = &model.Finding{ID: e.ID, Title: e.ID, Kind: model.FindingPlatform, Verdict: model.VerdictNotAffected, Basis: model.BasisPlatformEOL,
-				Confidence: model.ConfidenceLocal, Severity: model.Severity{Label: model.LevelHigh}, Priority: model.LevelHigh, Tier: model.TierT2}
-			out.Finding.Normalize()
-		}
-		return out
+		return stillSupported(r.data, r.facts.OS, e)
 	}
 	a := r.data.Answer(r.rows, rows.Question{ID: e.ID, Packages: e.Packages, Distro: e.Distro, Release: e.Release, Feed: e.Feed, Except: except})
 	switch a.Outcome {
@@ -370,9 +385,35 @@ func (r *results) finish(tr *model.TargetReport, now time.Time) {
 	tr.Incomplete = r.rows.Incomplete
 	if f := r.data.PlatformFinding(r.facts, now); f != nil {
 		r.add(f)
-		since, _, _ := strings.Cut(f.Notes[0], ". ")
-		tr.Incomplete = append(tr.Incomplete, since+": later flaws are not in the feeds")
+		later := ": later flaws are not in the feeds"
+		if r.data.Extended(r.facts.OS) {
+			later = ": repairs of later flaws are not in its repositories"
+		}
+		tr.Incomplete = append(tr.Incomplete, rows.FirstSentence(f)+later)
 	}
 	slices.SortStableFunc(r.findings, func(a, b model.Finding) int { return strings.Compare(a.ID, b.ID) })
 	tr.Findings, tr.Counts = r.findings, r.counts
+}
+
+// stillSupported decides an earlier finding about a release without support.
+func stillSupported(data *rows.Data, os *model.OSFact, e Earlier) Result {
+	out := Result{DetectionID: e.ID}
+	_, listed := data.Support(os)
+	switch same := os != nil && e.Distro == os.ID && model.ReleaseMatches(e.Release, os.VersionID); {
+	case os == nil || os.VersionID == "" && e.Distro != os.ID:
+		out.Reason = "the distribution could not be read"
+	case same && !listed:
+		out.Gone, out.Reason = true, "the content no longer says how long this release is supported"
+	default:
+		// The machine runs another release now, or support goes on.
+		out.Finding = supported(e.ID, model.BasisPlatformEOL)
+	}
+	return out
+}
+
+func supported(id string, basis model.Basis) *model.Finding {
+	f := &model.Finding{ID: id, Title: id, Kind: model.FindingPlatform, Verdict: model.VerdictNotAffected, Basis: basis,
+		Confidence: model.ConfidenceLocal, Severity: model.Severity{Label: model.LevelHigh}, Priority: model.LevelHigh, Tier: model.TierT2}
+	f.Normalize()
+	return f
 }

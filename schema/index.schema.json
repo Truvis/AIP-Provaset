@@ -7,7 +7,7 @@
   "additionalProperties": false,
   "required": ["schema_version", "content_version", "generated_at", "expires_at", "min_engine", "entries", "revoked"],
   "properties": {
-    "schema_version": {"description": "1.1 adds bundles, revoked_rows and platforms, 1.2 adds withdrawn, 1.3 adds bundles of the kinds intel and attacks. An index of a lower version has none of what a higher one adds.", "enum": ["1.0", "1.1", "1.2", "1.3"]},
+    "schema_version": {"description": "1.1 adds bundles, revoked_rows and platforms, 1.2 adds withdrawn, 1.3 adds bundles of the kinds intel and attacks, 1.4 adds rows about systems and programs that are no packages, retired, and attacked in platforms. An index of a lower version has none of what a higher one adds.", "enum": ["1.0", "1.1", "1.2", "1.3", "1.4"]},
     "content_version": {
       "description": "Monotonic. A lower value than the last accepted one is a rollback.",
       "type": "integer",
@@ -62,6 +62,12 @@
       "type": "array",
       "maxItems": 1000,
       "items": {"$ref": "#/$defs/platform"}
+    },
+    "retired": {
+      "description": "Models of devices and programs that get no security fixes any more (SPEC section 7.2).",
+      "type": "array",
+      "maxItems": 20000,
+      "items": {"$ref": "#/$defs/retired"}
     }
   },
   "allOf": [
@@ -76,6 +82,10 @@
     {
       "if": {"required": ["schema_version"], "properties": {"schema_version": {"enum": ["1.1", "1.2"]}}},
       "then": {"properties": {"bundles": {"items": {"properties": {"kind": {"enum": ["rows", "meta", "signals"]}}}}}}
+    },
+    {
+      "if": {"required": ["schema_version"], "properties": {"schema_version": {"enum": ["1.0", "1.1", "1.2", "1.3"]}}},
+      "then": {"properties": {"retired": false, "platforms": {"items": {"properties": {"attacked": false}}}}}
     }
   ],
   "$defs": {
@@ -101,7 +111,7 @@
       }
     },
     "date": {"description": "A calendar day.", "type": "string", "format": "date", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"},
-    "distro": {"description": "os-release ID.", "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,31}$"},
+    "distro": {"description": "os-release ID, or the name of a system, a program or a maker in rows about something else than packages.", "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,31}$"},
     "release": {"description": "Major version, or exact VERSION_ID for Ubuntu and Alpine, or a minor version for rows of one minor release.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$"},
     "feed": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"},
     "module": {"description": "A Red Hat module stream, name:stream.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9+._-]{0,63}:[A-Za-z0-9][A-Za-z0-9+._-]{0,63}$"},
@@ -119,7 +129,7 @@
         "records": {"description": "Lines after the header line, kev entries, or links.", "type": "integer", "minimum": 1, "maximum": 10000000},
         "distro": {"$ref": "#/$defs/distro"},
         "release": {"$ref": "#/$defs/release"},
-        "complete": {"description": "The feed was read in full for this release: no row means that the feed makes no statement.", "type": "boolean"},
+        "complete": {"description": "The feed was read in full for this release and names open flaws too: no row means that the feed makes no statement. False for a feed that names only updates.", "type": "boolean"},
         "year": {"description": "CVE year of a meta file.", "type": "string", "pattern": "^[0-9]{4}$"},
         "feed": {"$ref": "#/$defs/feed"},
         "feed_time": {"$ref": "facts.schema.json#/$defs/timestamp"},
@@ -171,7 +181,7 @@
         "id": {"$ref": "#/$defs/cve_id"},
         "distro": {"$ref": "#/$defs/distro"},
         "release": {"$ref": "#/$defs/release"},
-        "package": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9+._-]{0,127}$"},
+        "package": {"description": "Of a library with the signs that its ecosystem allows in a name.", "type": "string", "pattern": "^[A-Za-z0-9@][A-Za-z0-9+._@:/-]{0,199}$"},
         "module": {"$ref": "#/$defs/module"}
       }
     },
@@ -184,7 +194,23 @@
         "distro": {"$ref": "#/$defs/distro"},
         "release": {"$ref": "#/$defs/release"},
         "end_of_support": {"description": "The last day on which security fixes are published for everybody without a contract.", "$ref": "#/$defs/date"},
-        "url": {"$ref": "detection.schema.json#/$defs/url"}
+        "url": {"$ref": "detection.schema.json#/$defs/url"},
+        "attacked": {"description": "Flaws on the list of CISA that name this release. A finding gives their number: nobody has judged them.", "$ref": "bundle.schema.json#/$defs/cves"}
+      }
+    },
+    "retired": {
+      "description": "A finding about it names no flaw.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "name", "matches", "url"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z0-9]{1,20}(-[a-z0-9]{1,20}){0,2}$"},
+        "kind": {"enum": ["model", "program"]},
+        "name": {"description": "As a person reads it.", "type": "string", "maxLength": 100, "$ref": "facts.schema.json#/$defs/text"},
+        "matches": {"description": "What the fact says, compared in full and without regard to case: the model that a device names, or the name of a program in parts.", "type": "array", "minItems": 1, "maxItems": 200, "uniqueItems": true, "items": {"$ref": "facts.schema.json#/$defs/text"}},
+        "end_of_support": {"description": "The last day with security fixes. Absent when the source says that it is over and names no day.", "$ref": "#/$defs/date"},
+        "url": {"description": "The page that says so.", "$ref": "detection.schema.json#/$defs/url"},
+        "attacked": {"description": "Flaws on the list of CISA that name it.", "$ref": "bundle.schema.json#/$defs/cves"}
       }
     },
     "key_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},

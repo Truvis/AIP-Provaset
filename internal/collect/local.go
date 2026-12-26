@@ -137,7 +137,7 @@ func runLocal(ctx context.Context, argv, prefix []string, timeout time.Duration,
 		}
 		res.ExitCode = exit.ExitCode()
 		if res.ExitCode < 0 {
-			return nil, fmt.Errorf("%s: ended by a signal", argv[0])
+			return nil, fmt.Errorf("%s: %w", argv[0], errKilled)
 		}
 	}
 	return res, nil

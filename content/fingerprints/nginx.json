@@ -1,0 +1,55 @@
+{
+  "schema_version": "1.0",
+  "id": "nginx",
+  "name": "nginx",
+  "maker": "F5",
+  "review": {
+    "state": "unreviewed"
+  },
+  "rules": [
+    {
+      "id": "nginx-ubuntu",
+      "service": "http",
+      "match": {
+        "server": "^nginx/(?P<version>[0-9]+\\.[0-9]+\\.[0-9]+) \\(Ubuntu\\)$"
+      },
+      "program": {
+        "version": "${version}"
+      },
+      "device": {
+        "kind": "server",
+        "maker": "Canonical",
+        "product": "Ubuntu",
+        "grade": "said"
+      },
+      "recordings": [
+        "nginx-ubuntu-24.04"
+      ]
+    },
+    {
+      "id": "nginx-version",
+      "service": "http",
+      "match": {
+        "server": "^nginx/(?P<version>[0-9]+\\.[0-9]+\\.[0-9]+)$"
+      },
+      "program": {
+        "version": "${version}"
+      },
+      "recordings": [
+        "nginx-alpine-3.21",
+        "nginx-debian-12"
+      ]
+    },
+    {
+      "id": "nginx",
+      "service": "http",
+      "match": {
+        "server": "^nginx$"
+      },
+      "program": {},
+      "recordings": [
+        "nginx-debian-12-hidden"
+      ]
+    }
+  ]
+}

@@ -219,7 +219,8 @@ func VersionCheckOf(tr *model.TargetReport, bundles []model.BundleInfo) VersionC
 		}
 	}
 	for i := range tr.Findings {
-		if f := &tr.Findings[i]; f.Kind == model.FindingPlatform {
+		// A program or a model without support has a finding of the same kind and says nothing about the system.
+		if f := &tr.Findings[i]; f.ID == model.PlatformEOLID {
 			v.EndOfSupport = endOfSupport(f)
 		}
 	}

@@ -867,9 +867,24 @@ func feedsOf(bundles []model.BundleInfo) []core.FeedStatus {
 		}
 		if b.Kind == model.BundleRows {
 			if !origin.Developing(b.Release) { // no machine runs the line that a distribution develops on
-				f.Platforms = append(f.Platforms, strings.TrimSpace(b.Distro+" "+b.Release))
+				release := b.Release
+				if release == model.ReleaseAll {
+					release = "" // one file has every version of a program or a system
+				}
+				f.Platforms = append(f.Platforms, strings.TrimSpace(b.Distro+" "+release))
 			}
-			if !readInFull(bundles, b) {
+			// What holds for every file of a feed is said once, and not for each of a hundred files.
+			once := func(text string) {
+				if !slices.Contains(f.Problems, text) {
+					problem(text)
+				}
+			}
+			switch {
+			case rows.FixesOnly(b.Feed):
+				once("it names only flaws that an update repairs. A machine can have flaws without an update, and no list here has them")
+			case b.Release == model.ReleaseAll || strings.HasPrefix(b.Distro, "windows-"):
+				once("it does not say which flaws have no repair yet. A machine can have flaws that no list here has")
+			case !readInFull(bundles, b):
 				problem(b.Path + ": the feed was not read in full, so a flaw without a row can still affect a machine")
 			}
 		}

@@ -40,7 +40,7 @@ func reportsAndMessages(t *testing.T, c *client, machine, schedule string) {
 	id := a.id()
 	a.follow("Findings of web-01, in detail")
 	ready(id)
-	c.page("/reports/"+id, "1 finding is exposed on 1 of 1 machine", "2 pages, A4", "Nobody got this report from Provaset")
+	c.page("/reports/"+id, "1 finding is exposed on 1 of 1 machine", "3 pages, A4", "Nobody got this report from Provaset")
 	for format, begins := range map[string]string{"pdf": "%PDF-", "html": "<!doctype html>", "csv": "report_id,", "xlsx": "PK", "json": "{"} {
 		a := c.send("GET", "/reports/"+id+"/files/"+format, "", nil)
 		if a.status != 200 || !strings.HasPrefix(strings.ToLower(string(a.body)), strings.ToLower(begins)) || a.header.Get("Provaset-SHA256") != fmt.Sprintf("%x", sha256.Sum256(a.body)) ||

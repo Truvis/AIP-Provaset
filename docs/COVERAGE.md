@@ -13,7 +13,7 @@ As proposed in A5: `content/rows/<distro>-<release>.jsonl.gz`, one file per feed
 
 1. Index schema 1.1. An index without `bundles` stays valid. An engine that is too old refuses the new index through `min_engine`.
 2. Hash and size are checked on the compressed bytes before anything is unpacked. Unpacking stops at `raw_size`, which is at most 64 MB.
-3. A bad line skips one package and names it. A bad file keeps the last good copy of that file and marks the platform. A platform without row data is said in every report and never looks like a clean host.
+3. A bad line skips one package and names it. A bad file keeps the last good copy of that file and marks the platform. A platform without version data is said in every report and never looks like a clean host.
 4. `feed_time` of a bundle must not go backwards. The rollback rule of the index is unchanged.
 5. The engine derives the two boundary tests from each distinct version and runs them when it activates a set.
 6. `revoked` takes back our own detection, and the rows with the same id count again. `withdrawn` (index 1.2) covers ids in bundles too and needs a reason in `content/withdrawn.yaml`. `revoked_rows` takes back one row.

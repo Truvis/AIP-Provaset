@@ -85,10 +85,20 @@ def flip(args) -> int:
     data, old, new = path.read_bytes(), args.old.encode(), args.new.encode()
     if len(old) != len(new) or sum(a != b for a, b in zip(old, new)) != 1:
         raise DemoError("OLD and NEW must differ in exactly one byte")
-    if data.count(old) != 1:
+    # The same version can stand in rows of several releases. --after names the row.
+    begin = 0
+    if args.after:
+        mark = args.after.encode()
+        if data.count(mark) != 1:
+            raise DemoError(f"{path.name}: found {data.count(mark)} occurrences of {args.after!r}, want 1")
+        begin = data.index(mark)
+    elif data.count(old) != 1:
         raise DemoError(f"{path.name}: found {data.count(old)} occurrences of {args.old!r}, want 1")
-    path.write_bytes(data.replace(old, new))
-    print(f"{path.name}, byte {data.index(old) + [a != b for a, b in zip(old, new)].index(True)}: {args.old} became {args.new}")
+    at = data.find(old, begin)
+    if at < 0:
+        raise DemoError(f"{path.name}: {args.old!r} does not stand after {args.after!r}")
+    path.write_bytes(data[:at] + new + data[at + len(old):])
+    print(f"{path.name}, byte {at + [a != b for a, b in zip(old, new)].index(True)}: {args.old} became {args.new}")
     return 0
 
 
@@ -328,7 +338,7 @@ def main(argv=None) -> int:
         return s
 
     command("serve", serve, "dir", "--cert", "--key", "--port-file")
-    command("flip", flip, "file", "old", "new")
+    command("flip", flip, "file", "old", "new").add_argument("--after", default="", help="text that stands once in the file. The first OLD behind it is changed")
     s = command("resign", resign, "content", "key_file")
     s.add_argument("--age-days", type=int, default=30)
     s.add_argument("--expired-days", type=int, default=16)

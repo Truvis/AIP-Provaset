@@ -113,7 +113,7 @@ const openFlags = os.O_RDONLY | syscall.O_NONBLOCK
 
 // fileInfoOf converts an os file description.
 func fileInfoOf(fi fs.FileInfo) FileInfo {
-	return FileInfo{Size: fi.Size(), Mode: fi.Mode() & modeMask, IsDir: fi.IsDir()}
+	return FileInfo{Size: fi.Size(), Mode: fi.Mode() & modeMask, IsDir: fi.IsDir(), Special: !fi.IsDir() && !fi.Mode().IsRegular()}
 }
 
 // dirEntriesOf converts and sorts a directory listing.

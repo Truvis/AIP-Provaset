@@ -10,18 +10,25 @@ import (
 	"fmt"
 	"io/fs"
 	"regexp"
+	"slices"
 	"strconv"
 	"time"
 
 	"provaset/internal/brand"
 )
 
-// The migrations are numbered from 1 without a gap. A released one is never
-// edited: its digest is stored with the database, and a database that was made
-// with other bytes is refused.
+// The migrations are numbered from 1. A number is missing only when it was given out
+// for work that is not here yet (givenOut). A released migration is never edited: its
+// digest is stored with the database, and a database that was made with other bytes is
+// refused.
 //
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
+
+// givenOut are the numbers that may be missing: 2 to 6 belong to the logs, the reports,
+// the attacks and the services of the console, and 7 to 9 are left between them and the
+// devices. A file with one of them needs no change here.
+var givenOut = map[int]bool{2: true, 3: true, 4: true, 5: true, 6: true, 7: true, 8: true, 9: true}
 
 // applicationID marks the file as a database of this program (SQLite header
 // field "application_id"). It says "PVST".
@@ -63,8 +70,15 @@ func migrations(files fs.FS) ([]migration, error) {
 			return nil, err
 		}
 		version, _ := strconv.Atoi(m[1])
-		if version != len(out)+1 {
-			return nil, fmt.Errorf("migration %s: want number %04d. Two migrations must not share a number, and none may be missing", e.Name(), len(out)+1)
+		next := 1
+		if len(out) > 0 {
+			next = out[len(out)-1].version + 1
+		}
+		for next < version && givenOut[next] {
+			next++
+		}
+		if version != next {
+			return nil, fmt.Errorf("migration %s: want number %04d. Two migrations must not share a number, and none may be missing", e.Name(), next)
 		}
 		sum := sha256.Sum256(data)
 		out = append(out, migration{version, m[2], string(data), hex.EncodeToString(sum[:])})
@@ -149,20 +163,26 @@ func (s *Store) migrate(ctx context.Context, known []migration) error {
 		return err
 	}
 	newest := known[len(known)-1].version
+	missing := slices.Clone(known)
 	for _, a := range applied {
 		if a.version > newest {
 			return fmt.Errorf("%w. It has schema %d (%s) and %s knows up to %d. Start the newer version, or restore a backup from before the upgrade",
 				ErrNewer, a.version, a.name, brand.Full(), newest)
 		}
-		if k := known[a.version-1]; k.sha256 != a.sha256 {
+		i := slices.IndexFunc(missing, func(m migration) bool { return m.version == a.version })
+		if i < 0 || missing[i].sha256 != a.sha256 {
 			return fmt.Errorf("%w. Schema %d (%s) has other contents there than here. This happens between development builds. Use the build that made it, or start with a new database",
 				ErrChanged, a.version, a.name)
 		}
+		missing = slices.Delete(missing, i, i+1)
 	}
-	if s.was = len(applied); len(applied) == len(known) {
+	if n := len(applied); n > 0 {
+		s.was = applied[n-1].version
+	}
+	if len(missing) == 0 {
 		return nil
 	}
-	for _, m := range known[len(applied):] {
+	for _, m := range missing {
 		if _, err := t.ExecContext(ctx, m.sql); err != nil {
 			return fmt.Errorf("schema %d (%s): %w", m.version, m.name, err)
 		}
@@ -188,9 +208,6 @@ func appliedMigrations(ctx context.Context, t *sql.Tx) ([]migration, error) {
 		var m migration
 		if err := rows.Scan(&m.version, &m.name, &m.sha256); err != nil {
 			return nil, err
-		}
-		if m.version != len(out)+1 {
-			return nil, fmt.Errorf("the list of applied migrations has a gap before %d. The file is damaged", m.version)
 		}
 		out = append(out, m)
 	}

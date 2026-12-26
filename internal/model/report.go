@@ -60,6 +60,9 @@ type Finding struct {
 	// above. Empty for verdicts that are not Affected and for products that
 	// were not installed from a package.
 	Affected []AffectedPackage `json:"affected,omitempty"`
+	// Unless names repairs that leave the version as it was, when nobody could look
+	// whether one of them is in place: "affected, unless patch X is in place".
+	Unless []Unless `json:"unless,omitempty"`
 	// Evidence lists the facts the verdict rests on: canonical-style paths
 	// and parsed values. Never raw file content.
 	Evidence []FactValue `json:"evidence"`
@@ -130,7 +133,7 @@ type FindingKind string
 const (
 	FindingDetection FindingKind = "detection" // a single detection file
 	FindingRows      FindingKind = "rows"      // version rows from a feed
-	FindingPlatform  FindingKind = "platform"  // the table of releases without support
+	FindingPlatform  FindingKind = "platform"  // the tables of what gets no security fixes any more
 )
 
 // PlatformEOLID is the id of the finding for a release that gets no security
@@ -139,6 +142,16 @@ const PlatformEOLID = "PLATFORM-EOL"
 
 // PlatformEOLTitle is its title. The first note names the system and the day.
 const PlatformEOLTitle = "This release gets no security fixes for everybody any more"
+
+// ModelEOLID is the id of the finding for a device whose model gets none, and
+// ProgramEOLID the beginning of the id for a program: "PROGRAM-EOL-flash-player".
+const (
+	ModelEOLID   = "MODEL-EOL"
+	ProgramEOLID = "PROGRAM-EOL"
+)
+
+// ModelEOLTitle is the title for every model. The first note names the one that it is about.
+const ModelEOLTitle = "This device gets no security fixes any more"
 
 // AffectedPackage is one package that has to be updated for a finding to go
 // away.
@@ -160,6 +173,12 @@ type AffectedPackage struct {
 	// Subscription names the paid service that publishes the fixed version.
 	// Empty when everybody gets it.
 	Subscription string `json:"subscription,omitempty"`
+	// Place is where a program or a library lies that no package manager installed.
+	Place string `json:"place,omitempty"`
+	// NewerBranch is true when nobody names a repaired version for the branch of the
+	// installed one. FixedVersion is then the first one of a newer branch, and what that
+	// branch repaired later is not in it.
+	NewerBranch bool `json:"newer_branch,omitempty"`
 	// InstalledIsHigher is true when the installed version sorts above
 	// FixedVersion and does not have the fix all the same: that one is for
 	// subscribers, and the installed one came out for everybody. Whoever compares
@@ -304,6 +323,14 @@ func (c *Counts) Add(v Verdict) {
 	}
 }
 
+// Take takes one result with verdict v back, when another answer about the same flaw
+// stands in its place.
+func (c *Counts) Take(v Verdict) {
+	if p := c.field(v); p != nil && *p > 0 {
+		*p--
+	}
+}
+
 // Get returns the count for verdict v.
 func (c Counts) Get(v Verdict) int {
 	if p := c.field(v); p != nil {
@@ -437,8 +464,11 @@ type RowData struct {
 // FactsSummary is the short view of a target's facts that a report carries
 // instead of the whole facts document.
 type FactsSummary struct {
-	OS       *OSFact `json:"os,omitempty"`
-	Packages int     `json:"packages"`
+	OS       *OSFact     `json:"os,omitempty"`
+	Device   *DeviceFact `json:"device,omitempty"`
+	Packages int         `json:"packages"`
+	// Parts is the number of programs and libraries outside of packages.
+	Parts int `json:"parts,omitempty"`
 	// Facts lists the fact groups that were collected.
 	Facts []string `json:"facts"`
 	// Unknown is the number of facts that could not be collected.
@@ -453,7 +483,9 @@ func Summarize(f *Facts) *FactsSummary {
 	}
 	s := &FactsSummary{
 		OS:       f.OS,
+		Device:   f.Device,
 		Packages: len(f.Pkg),
+		Parts:    len(f.Parts),
 		Facts:    f.Groups(),
 		Unknown:  len(f.UnknownPaths()),
 	}
@@ -501,6 +533,9 @@ type TargetReport struct {
 	// containers that were not looked into, a web server that does not say which
 	// version it runs. A target with an entry here is never a clean one.
 	Incomplete []string `json:"incomplete,omitempty"`
+	// NotCompared lists the kinds of version data that say something about such a
+	// machine and that the content does not have. Incomplete says it in a sentence.
+	NotCompared []DataKind `json:"not_compared,omitempty"`
 	// DetectionsEvaluated is the number of detections that produced a
 	// result on this target.
 	DetectionsEvaluated int `json:"detections_evaluated"`
@@ -522,10 +557,12 @@ type Summary struct {
 
 // ReportSchemaVersion is the schema_version of the reports this engine
 // writes. Version 1.1 added kind, review, exploited and affected to findings,
-// bundles to the content block, and row_data, containers and incomplete to
-// targets. Version 1.2 added threat_reports to findings. A report of a lower
-// version has none of what a higher one added and is still valid.
-const ReportSchemaVersion = "1.2"
+// bundles to the content block, and row_data, containers and incomplete to targets.
+// Version 1.2 added threat_reports to findings. Version 1.3 added unless to findings,
+// place to affected packages, not_compared to targets, and device and parts to the
+// summary of the facts. A report of a lower version has none of what a higher one
+// added and is still valid.
+const ReportSchemaVersion = "1.3"
 
 // reportSchema10 is the first version, without kinds.
 const reportSchema10 = "1.0"

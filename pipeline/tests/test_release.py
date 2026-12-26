@@ -243,7 +243,10 @@ def test_the_scanner_lints_every_detection_before_signing(content, tmp_path, cap
     release(content, key=PROD, provaset_bin=str(good), require_provaset=True)
     calls = (tmp_path / "good" / "calls.log").read_text().splitlines()
     assert calls == [f"{verb} {content / 'detections' / (i + '.json')}" for i in ("CVE-2024-47176", "CVE-2024-6387") for verb in ("lint", "test")]
-    assert capsys.readouterr().err == ""
+    # The sources and their terms are one list, and nothing in it is a warning, not even for the key of customers.
+    said = capsys.readouterr().err
+    assert "WARNING" not in said and said.count("the sources of this release and their terms") == 1
+    assert "\n  Debian security team, Debian security tracker, https://security-tracker.debian.org/tracker/. Licence: none found" in said
     before = tree(content)
     with pytest.raises(PipelineError, match="CVE-2024-47176: provaset lint or test failed"):
         release(content, key=PROD, provaset_bin=str(fake_provaset(tmp_path / "bad", lint_exit=1)))

@@ -1,10 +1,12 @@
 package scan
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -78,11 +80,16 @@ func (e *Explainer) ParseID(text string) (string, error) {
 	if e.byID[id] != nil {
 		return id, nil
 	}
-	if _, ok := rows.ParseCVE(id); ok || id == model.PlatformEOLID {
+	if _, ok := rows.ParseCVE(id); ok || id == model.PlatformEOLID || id == model.ModelEOLID {
 		return id, nil
+	}
+	if name, ok := strings.CutPrefix(id, model.ProgramEOLID+"-"); ok && programName.MatchString(name) { // its name is in lower case
+		return model.ProgramEOLID + "-" + strings.ToLower(name), nil
 	}
 	return "", ErrNoSuchID
 }
+
+var programName = regexp.MustCompile(`^[A-Z0-9][A-Z0-9._-]{0,63}$`)
 
 // namedFor remembers what the version data says about a CVE for a release.
 func (e *Explainer) namedFor(id string, os *model.OSFact) rows.Naming {
@@ -127,10 +134,11 @@ func (e *Explainer) Explain(ctx context.Context, facts *model.Facts, id string) 
 	if facts.OS != nil {
 		x.System = strings.TrimSpace(facts.OS.ID + " " + facts.OS.VersionID)
 	}
+	linux := !facts.IsWindows() && !facts.IsDevice()
 	for _, need := range []struct {
 		path    string
 		missing bool
-	}{{model.UnknownOS, facts.OS == nil}, {model.UnknownPkg, facts.Pkg == nil}} {
+	}{{model.UnknownOS, facts.OS == nil}, {model.UnknownPkg, facts.Pkg == nil && linux}} {
 		if need.missing {
 			x.Missing = append(x.Missing, need.path)
 			if x.Reason == "" {
@@ -150,8 +158,14 @@ func (e *Explainer) Explain(ctx context.Context, facts *model.Facts, id string) 
 		e.platform(&x, facts)
 		return x, nil
 	}
-	err = e.decide(ctx, &x, facts, id)
-	return x, err
+	ended := id == model.ModelEOLID || strings.HasPrefix(id, model.ProgramEOLID+"-")
+	if linux && !ended {
+		if err = e.decide(ctx, &x, facts, id); err != nil {
+			return x, err
+		}
+	}
+	e.outside(ctx, &x, facts, id, linux && !ended)
+	return x, ctx.Err()
 }
 
 // platform answers whether the release still gets security fixes.
@@ -187,8 +201,100 @@ func (s *steps) tracer() *model.Tracer {
 	})
 }
 
+// dataFor returns the version data for one machine, as a scan takes it: some
+// distributions are judged by the advisories that the machine itself has.
+func (e *Explainer) dataFor(facts *model.Facts, id string) (*rows.Data, rows.Naming) {
+	data := e.set.Rows.On(facts, time.Now())
+	if data != e.set.Rows {
+		return data, data.Named(id, facts.OS)
+	}
+	return data, e.namedFor(id, facts.OS)
+}
+
+// outside answers from the rows about something else than packages: programs and
+// libraries that no package manager installed, the system of a device, and Windows. The
+// answer that the packages gave stands in x when packaged is true. The more urgent one
+// counts, as in a scan (results.join).
+func (e *Explainer) outside(ctx context.Context, x *model.Explanation, facts *model.Facts, id string, packaged bool) {
+	data, named := e.dataFor(facts, id)
+	ended := id == model.ModelEOLID || strings.HasPrefix(id, model.ProgramEOLID+"-")
+	if packaged && len(named.Programs) == 0 {
+		return
+	}
+	j := newJudged(&scanner{data: data, started: time.Now(), eval: e.eval})
+	switch {
+	case packaged || ended && !facts.IsDevice():
+	case facts.IsWindows():
+		if named.Windows {
+			j.windows(facts)
+		}
+	default:
+		if j.retired(facts); slices.Contains(named.Systems, facts.OS.ID) {
+			j.system(facts)
+		}
+	}
+	// Hundreds of programs on each of hundreds of machines have nothing to do with it.
+	some := *facts
+	some.Parts = slices.DeleteFunc(slices.Clone(facts.Parts), func(p model.Part) bool { return !ended && !slices.Contains(named.Programs, p.Name) })
+	if j.parts(ctx, &some); ctx.Err() != nil {
+		return
+	}
+	fresh := model.Explanation{ID: x.ID, System: x.System, Steps: x.Steps, Others: named.Others}
+	if f := j.findings[id]; f != nil {
+		if had := x.Finding; had != nil && x.Answer.Mark() != model.MarkHasNot {
+			both := *had
+			f = joined(&both, f)
+		}
+		*x = fresh
+		e.fromFinding(x, facts, f)
+		return
+	}
+	if packaged && !slices.Contains([]model.WhyAnswer{model.AnswerNotInstalled, model.AnswerNoStatement, model.AnswerNoData}, x.Answer) {
+		return // a package has decided, or could not be compared
+	}
+	why := "" // as in judged.became: whatever could not be looked at can be another installation
+	for _, name := range append(slices.Clone(named.Programs), "") {
+		why = cmp.Or(why, j.openPart[name])
+	}
+	there := slices.IndexFunc(some.Parts, func(p model.Part) bool { return p.Version != "" && p.Package == "" })
+	fresh.Packages = slices.Concat(named.Programs, named.Systems)
+	switch {
+	case ended:
+		fresh.Answer, fresh.Reason = model.AnswerNoStatement, "The last scan has found nothing on this machine that the content calls out of support under this name"
+	case j.goodSystem[id]:
+		fresh.Answer, fresh.Package, fresh.Installed, fresh.Reason = model.AnswerNotAffected, facts.OS.ID, cmp.Or(facts.OS.Build, facts.OS.VersionID), saysGood
+	case j.goodPart[id] && there >= 0 && why == "":
+		p := some.Parts[there]
+		fresh.Answer, fresh.Package, fresh.Installed, fresh.Reason = model.AnswerNotAffected, p.Name, p.Version, saysGood
+	case j.openSystem != "":
+		fresh.Answer, fresh.Reason = model.AnswerNotCompared, capitalOf(model.WithoutQuotes(j.openSystem))
+	case len(named.Programs) == 0 && packaged:
+		return
+	case len(named.Programs) == 0:
+		fresh.Answer = model.AnswerNoData
+		if len(named.Systems) > 0 || len(named.Here)+len(named.Distro)+len(named.Others) > 0 {
+			fresh.Answer, fresh.Reason = model.AnswerNoStatement, "The content names it for other systems"
+		}
+	default:
+		names := someOf(named.Programs)
+		switch {
+		case why != "":
+			fresh.Answer, fresh.Reason = model.AnswerNotCompared, capitalOf(model.WithoutQuotes(why))
+		case facts.Parts == nil:
+			fresh.Answer, fresh.Reason = model.AnswerNoStatement, "The version data names "+names+", and no scan of this machine has looked for programs outside of packages"
+		case packaged && x.Answer == model.AnswerNotInstalled:
+			return // neither a package nor a program
+		default:
+			fresh.Answer, fresh.Reason = model.AnswerNoStatement, "The version data names "+names+", and the last scan has not found that outside of the packages"
+		}
+	}
+	*x = fresh
+}
+
+const saysGood = "By its version it is repaired, or it never had the flaw"
+
 func (e *Explainer) decide(ctx context.Context, x *model.Explanation, facts *model.Facts, id string) error {
-	named := e.namedFor(id, facts.OS)
+	data, named := e.dataFor(facts, id)
 	dets := e.byCVE[id]
 	if own := e.byID[id]; own != nil && len(dets) == 0 {
 		dets = []*model.Detection{own} // its id is no CVE
@@ -203,10 +309,12 @@ func (e *Explainer) decide(ctx context.Context, x *model.Explanation, facts *mod
 	}
 	log := &steps{}
 	opts := e.eval
-	opts.Trace = log.tracer()
+	if opts.Trace = log.tracer(); opts.Feeds != nil {
+		opts.Feeds = data.For(facts.OS)
+	}
 	// The packages that no statement is about change nothing, and there are
 	// hundreds of them on each of hundreds of machines.
-	r := newResults(e.set.Rows, rows.Only(facts, about))
+	r := newResults(data, rows.Only(facts, about))
 	r.facts = facts
 
 	var own *model.Finding
@@ -384,7 +492,7 @@ func (e *Explainer) silent(x *model.Explanation, facts *model.Facts, r *results,
 		x.Answer, x.Reason = model.AnswerNotCompared, model.WithoutQuotes(why)
 		return
 	}
-	there := installed(facts, packages)
+	there := thereOf(facts, packages)
 	switch {
 	case named.TakenBack && f == nil:
 		x.Answer, x.Reason = model.AnswerNoData, "The content has taken back what it said about this CVE"
@@ -414,9 +522,9 @@ func (e *Explainer) silent(x *model.Explanation, facts *model.Facts, r *results,
 	}
 }
 
-// installed returns those of some packages that are there, by the name of the
+// thereOf returns those of some packages that are there, by the name of the
 // binary or of the source package.
-func installed(facts *model.Facts, names []string) []string {
+func thereOf(facts *model.Facts, names []string) []string {
 	have := make(map[string]bool, 2*len(facts.Pkg))
 	for bin, p := range facts.Pkg {
 		source, _ := kernels.Alias(p.EffectiveSource(bin), "")

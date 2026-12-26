@@ -52,6 +52,8 @@ func whereIs(v any) string {
 		return "/api/v1/scans/" + v.ID
 	case core.Schedule:
 		return "/api/v1/schedules/" + v.ID
+	case core.Discovery:
+		return "/api/v1/discoveries/" + v.ID
 	case ReportsMade:
 		if len(v.Reports) == 1 {
 			return "/api/v1/reports/" + v.Reports[0].ID

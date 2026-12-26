@@ -48,7 +48,9 @@ sys.path.insert(0, str(ROOT / "pipeline"))
 from provaforge import versions  # noqa: E402
 from provaforge.bundles.files import read_rows  # noqa: E402
 
-# The releases without version data, the older one first.
+# The releases whose own distribution has stopped to look at them, the older one first. The content can have rows about
+# some of them all the same (Extended LTS for Debian, 20.04 of Ubuntu). They are no releases that an upgrade leads to, their
+# indexes are gone from the archives, and the scanner sees by itself whether rows are there.
 DEBIAN = ("10", "11")
 UBUNTU = ("14.04", "16.04", "18.04", "20.04", "22.10", "23.04", "23.10", "24.10", "25.04", "25.10")
 ALPINE = tuple(f"3.{n}" for n in range(12, 22))
@@ -206,7 +208,7 @@ def of_bundles(bundles: Path, cache: Path) -> tuple[dict[tuple[str, str], dict[s
     named: dict[tuple[str, str], set[str]] = {}
     for entry in json.loads((bundles / "manifest.json").read_bytes())["bundles"]:
         distro = entry.get("distro")
-        if entry["kind"] == "rows" and distro in DISTROS:
+        if entry["kind"] == "rows" and distro in DISTROS and (distro == "alpine" or entry["release"] in CODENAMES or not entry["release"][0].isdigit()):
             names = {package for package, _module in read_rows(bundles, entry).packages}
             named[distro, entry["release"]] = names
             if entry["release"][0].isdigit():

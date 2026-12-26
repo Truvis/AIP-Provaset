@@ -125,7 +125,7 @@ func (r remoteFS) Stat(ctx context.Context, p string) (FileInfo, error) {
 	if err != nil {
 		return FileInfo{}, err
 	}
-	return FileInfo{Size: size, Mode: fileModeOf(raw), IsDir: raw&sIFMT == sIFDIR}, nil
+	return FileInfo{Size: size, Mode: fileModeOf(raw), IsDir: raw&sIFMT == sIFDIR, Special: raw&sIFMT != sIFDIR && raw&sIFMT != sIFREG}, nil
 }
 
 // ReadFile checks the type and size with stat, then reads at most

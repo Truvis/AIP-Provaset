@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "name": "mariadb-ubuntu-22.04",
+  "date": "2026-12-25",
+  "by": "lab",
+  "source": {
+    "image": "ubuntu@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f",
+    "package": "mariadb-server-core-10.6 1:10.6.23-0ubuntu0.22.04.1",
+    "setting": "as shipped"
+  },
+  "truth": {
+    "kind": "server",
+    "maker": "Canonical",
+    "product": "Ubuntu",
+    "version": "22.04",
+    "programs": [
+      {
+        "port": 3306,
+        "product": "MariaDB",
+        "version": "10.6.23",
+        "package_version": "1:10.6.23-0ubuntu0.22.04.1"
+      }
+    ]
+  },
+  "exchanges": [
+    {
+      "question": "listen",
+      "port": 3306,
+      "bytes": "agAAAAo1LjUuNS0xMC42LjIzLU1hcmlhREItMHVidW50dTAuMjIuMDQuMQAEAAAAYz5JNWo7JkkA/vctAgD/gRUAAAAAAAAdAAAAfmJOQTtDfnRKU0IyAG15c3FsX25hdGl2ZV9wYXNzd29yZAA="
+    }
+  ]
+}

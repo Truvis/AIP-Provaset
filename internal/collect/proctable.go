@@ -134,21 +134,23 @@ func (c *collector) identify(ctx context.Context, paths []string) map[string]fil
 // exists answer from memory.
 func (c *collector) look(ctx context.Context, paths []string) {
 	r, ok := c.t.(interface {
-		lookMany(ctx context.Context, paths []string) (map[string]FileInfo, []string)
+		lookAt(ctx context.Context, paths []string) (there map[string]FileInfo, missing, denied []string)
 	})
 	if !ok {
 		return
 	}
 	var ask []string
+	twice := make(map[string]bool, len(paths))
 	for _, p := range paths {
-		if _, known := c.memo.stats[p]; !known && p == cleanAbs(p) && remembers(p) && !slices.Contains(ask, p) {
+		if _, known := c.memo.stats[p]; !known && !twice[p] && p == cleanAbs(p) && remembers(p) {
+			twice[p] = true
 			ask = append(ask, p)
 		}
 	}
 	if len(ask) == 0 {
 		return
 	}
-	there, missing := r.lookMany(ctx, ask)
+	there, missing, denied := r.lookAt(ctx, ask)
 	if c.memo.stats == nil {
 		c.memo.stats = map[string]answer[FileInfo]{}
 	}
@@ -158,13 +160,21 @@ func (c *collector) look(ctx context.Context, paths []string) {
 	for _, p := range missing {
 		c.memo.stats[p] = answer[FileInfo]{err: &fs.PathError{Op: "stat", Path: p, Err: fs.ErrNotExist}}
 	}
+	for _, p := range denied {
+		c.memo.stats[p] = answer[FileInfo]{err: &fs.PathError{Op: "stat", Path: p, Err: fs.ErrPermission}}
+	}
 }
 
 // lookMany returns what stat says about paths, and those that are not there. A
 // path without a clear answer is in neither.
 func (r remoteFS) lookMany(ctx context.Context, paths []string) (map[string]FileInfo, []string) {
-	there := map[string]FileInfo{}
-	var missing []string
+	there, missing, _ := r.lookAt(ctx, paths)
+	return there, missing
+}
+
+// lookAt is lookMany and also returns the paths in a directory that the account may not enter.
+func (r remoteFS) lookAt(ctx context.Context, paths []string) (there map[string]FileInfo, missing, denied []string) {
+	there = map[string]FileInfo{}
 	for len(paths) > 0 && ctx.Err() == nil {
 		batch := paths[:min(len(paths), bulkSize)]
 		paths = paths[len(batch):]
@@ -180,17 +190,22 @@ func (r remoteFS) lookMany(ctx context.Context, paths []string) (map[string]File
 			size, err1 := strconv.ParseInt(f[0], 10, 64)
 			mode, err2 := strconv.ParseUint(f[1], 16, 32)
 			if err1 == nil && err2 == nil {
-				there[f[2]] = FileInfo{Size: size, Mode: fileModeOf(uint32(mode)), IsDir: uint32(mode)&sIFMT == sIFDIR}
+				there[f[2]] = FileInfo{Size: size, Mode: fileModeOf(uint32(mode)), IsDir: uint32(mode)&sIFMT == sIFDIR, Special: uint32(mode)&sIFMT != sIFDIR && uint32(mode)&sIFMT != sIFREG}
 			}
 		}
 		for _, line := range strings.Split(string(res.Stderr), "\n") {
 			if m := notThereRE.FindStringSubmatch(line); m != nil && slices.Contains(batch, m[1]) {
 				missing = append(missing, m[1])
+			} else if m := deniedRE.FindStringSubmatch(line); m != nil && slices.Contains(batch, m[1]) {
+				denied = append(denied, m[1])
 			}
 		}
 	}
-	return there, missing
+	return there, missing, denied
 }
+
+// deniedRE matches what the two say about a path that this account cannot look at.
+var deniedRE = regexp.MustCompile(`^stat: (?:cannot statx?|can't stat) '([^']*)': Permission denied$`)
 
 // notThereRE matches what stat of coreutils and of BusyBox say about a path
 // that is not there.
@@ -668,6 +683,9 @@ func (r remoteFS) openFiles(ctx context.Context, pid string) ([]string, error) {
 		if _, target, ok := strings.Cut(line, "' -> '"); ok {
 			out = append(out, strings.TrimSuffix(target, "'"))
 		}
+	}
+	if len(out) == 0 && res.ExitCode != 0 {
+		return nil, toolError("readdir", "/proc/"+pid+"/fd", res)
 	}
 	return out, nil
 }

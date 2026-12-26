@@ -39,6 +39,26 @@ type contentPage struct {
 	MaxAge string
 	// Files names the files that are not in use as they were signed, and why.
 	Files []contentFile
+	// Kinds has a line for each kind of version data, also for one that is missing.
+	Kinds []kindRow
+}
+
+// kindRow is one kind of version data. From is empty for one that the content does not have.
+type kindRow struct{ Name, Files, From, Attacked string }
+
+func newKindRow(now time.Time, k model.DataKindState, listed int) kindRow {
+	row := kindRow{Name: sentence(k.Words)}
+	if k.Files == 0 {
+		return row
+	}
+	row.Files, row.From = count(k.Files, "file", "files")+", "+num(k.Statements)+" statements", day(now, k.Newest)
+	if oldest := day(now, k.Oldest); oldest != row.From {
+		row.From += ", the oldest file " + oldest
+	}
+	if listed > 0 {
+		row.Attacked = num(k.Attacked) + " of " + num(listed)
+	}
+	return row
 }
 
 // contentFile is a file of the content that this console could not use, or uses in an
@@ -100,7 +120,12 @@ func (s *Server) contentState(w http.ResponseWriter, r *Request) error {
 		page.Facts = []Pair{{Name: "Version", Text: strconv.FormatInt(i.ContentVersion, 10)}, {Name: "Made", Text: i.GeneratedAt.UTC().Format("2 January, 15:04") + " UTC", Sub: age(r.Now, i.GeneratedAt) + " ago"},
 			until, {Name: "In use since", Text: status.PulledAt.UTC().Format("2 January, 15:04") + " UTC"}, {Name: "Detections", Text: num(i.DetectionsLoaded) + " loaded, " + skipped, Href: "/detections"}}
 		if v := status.Rows; v != nil {
-			page.Facts = append(page.Facts, Pair{Name: "Version data", Text: count(v.Platforms, "release", "releases"), Sub: "Batch review by " + core.Visible(cmp.Or(v.ApprovedBy, "nobody"), 60)})
+			page.Facts = append(page.Facts, Pair{Name: "Version data", Text: count(v.Platforms, "platform", "platforms"), Sub: "Batch review by " + core.Visible(cmp.Or(v.ApprovedBy, "nobody"), 60)})
+		}
+	}
+	if status.Active {
+		for _, k := range status.Kinds {
+			page.Kinds = append(page.Kinds, newKindRow(r.Now, k, status.Listed))
 		}
 		page.Facts = append(page.Facts, Pair{Name: "Read by a person", Text: num(status.Reviewed) + " of " + num(i.DetectionsLoaded)})
 	}

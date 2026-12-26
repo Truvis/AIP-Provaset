@@ -47,12 +47,25 @@ func traceResults(log *model.Tracer, begin time.Time, tr *model.TargetReport, r 
 	if log == nil {
 		return
 	}
-	traceChecks(log, begin, tr)
 	if r.rows == nil || r.data == nil {
+		traceChecks(log, begin, tr)
 		return
 	}
 	r.rows.Trace(log)
-	e := model.TraceEvent{Stage: model.StageDecide, Event: model.TraceRows, Result: model.TraceOK, Packages: tr.RowData.Packages, Compared: r.rows.Comparisons(),
+	traceNumbers(log, begin, tr, r.rows.Comparisons())
+}
+
+// traceNumbers writes how many detections had an answer, and what the version data said
+// in numbers.
+func traceNumbers(log *model.Tracer, begin time.Time, tr *model.TargetReport, compared int) {
+	if log == nil {
+		return
+	}
+	traceChecks(log, begin, tr)
+	if tr.RowData == nil {
+		return
+	}
+	e := model.TraceEvent{Stage: model.StageDecide, Event: model.TraceRows, Result: model.TraceOK, Packages: tr.RowData.Packages, Compared: compared,
 		Affected: tr.RowData.CVEsAffected, Undetermined: tr.RowData.CVEsUndetermined, NotAffected: tr.RowData.CVEsNotAffected, NoRow: tr.RowData.CVEsWithoutRow}
 	for _, n := range tr.RowData.NotChecked {
 		e.NotCompared = append(e.NotCompared, n.Package)

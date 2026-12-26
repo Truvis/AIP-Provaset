@@ -79,7 +79,8 @@ func (c *Console) wire(ctx context.Context) (parts, error) {
 	// 2. core: both Dialers. They have the same rules and different networks.
 	// A stop of the time before the start holds: it closes the dialer for
 	// machines before anything can use it.
-	dialer := core.NewDialer(core.NetworkPolicy{Allowed: c.cfg.Network.Allowed, Denied: c.cfg.Network.Denied})
+	quiet := discover.ListsOnly(c.cfg.Network.Discovery) // nothing of the console ever connects there
+	dialer := core.NewDialer(core.NetworkPolicy{Allowed: c.cfg.Network.Allowed, Denied: c.cfg.Network.Denied, ListsOnly: quiet})
 	p.dialer = dialer
 	if err := c.store.View(ctx, func(r core.Reader) error {
 		stop, err := core.StoredStop(ctx, r)
@@ -91,7 +92,7 @@ func (c *Console) wire(ctx context.Context) (parts, error) {
 	}); err != nil {
 		return p, fmt.Errorf("the stop of everything could not be read: %w", err)
 	}
-	p.noticeDialer = core.NewDialer(core.NetworkPolicy{Allowed: c.cfg.Network.Notification, Denied: c.cfg.Network.Denied, Setting: "network.notification_networks"})
+	p.noticeDialer = core.NewDialer(core.NetworkPolicy{Allowed: c.cfg.Network.Notification, Denied: c.cfg.Network.Denied, ListsOnly: quiet, Setting: "network.notification_networks"})
 
 	// 3. notify: Notifier, Destinations and the worker that sends, from the
 	// store, the vault and noticeDialer. The worker is the first in the list, so
@@ -197,9 +198,10 @@ func (c *Console) wire(ctx context.Context) (parts, error) {
 	p.services.Reports = reports
 	p.workers = append(p.workers, reports.Worker())
 
-	// 9. discover: Discoveries and its worker, from the store, the dialer and
-	// cfg.Network.Discovery. Then the scans know everything that a stop ends.
-	search := discover.New(discover.Options{Store: c.store, Dialer: p.dialer, Gate: dialer.Gate(), Networks: c.cfg.Network.Discovery, Now: c.opts.Now, Log: c.log})
+	// 9. discover: Discoveries and its worker, from the store, the dialer,
+	// cfg.Network.Discovery and the recognition rules of the content. Then the scans
+	// know everything that a stop ends.
+	search := discover.New(discover.Options{Store: c.store, Dialer: p.dialer, Gate: dialer.Gate(), Networks: c.cfg.Network.Discovery, Rules: set.DeviceRules, Keep: c.cfg.Retention.Audit, Now: c.opts.Now, Log: c.log})
 	p.services.Discoveries = search
 	p.workers = append(p.workers, search.Worker())
 	scans.SetStop(core.StopOptions{Gate: dialer.Gate(), EndSearch: search.End, Log: c.log})

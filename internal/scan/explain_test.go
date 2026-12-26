@@ -25,11 +25,12 @@ func agrees(t *testing.T, set *content.Set, facts *model.Facts, strict bool) (lo
 	if facts.OS == nil || facts.Pkg == nil {
 		return 0
 	}
+	data := set.Rows.On(facts, time.Now())
 	opts := eval.Options{Strict: strict}
 	if set.Rows.HasRows() {
-		opts.Feeds = set.Rows
+		opts.Feeds = data.For(facts.OS)
 	}
-	r := newResults(set.Rows, facts)
+	r := newResults(data, facts)
 	var found answers
 	nowhere := map[string]bool{} // by a detection that speaks for this release and found nothing
 	for _, det := range set.Detections {
@@ -46,7 +47,11 @@ func agrees(t *testing.T, set *content.Set, facts *model.Facts, strict bool) (lo
 		found = append(found, Result{DetectionID: det.ID})
 		r.answer(det, f, eval.Decides(det, facts, opts))
 	}
-	r.finish(&model.TargetReport{}, time.Now())
+	tr := &model.TargetReport{}
+	r.finish(tr, time.Now())
+	j := newJudged(&scanner{data: data, started: time.Now()})
+	j.parts(context.Background(), facts)
+	r.join(j, tr)
 	e := NewExplainer(set, strict)
 	var ids []string
 	for _, det := range set.Detections {
@@ -55,11 +60,26 @@ func agrees(t *testing.T, set *content.Set, facts *model.Facts, strict bool) (lo
 	for _, c := range set.Rows.Listing().CVEs {
 		ids = append(ids, c.ID.String())
 	}
+	for _, f := range tr.Findings {
+		ids = append(ids, f.ID)
+	}
+	for id := range j.goodPart {
+		ids = append(ids, id)
+	}
 	slices.Sort(ids)
 	var earlier []Earlier
 	for _, id := range slices.Compact(ids) {
-		named := set.Rows.Named(id, facts.OS)
-		earlier = append(earlier, Earlier{ID: id, Feed: true, Distro: facts.OS.ID, Release: facts.OS.VersionID, Packages: slices.Concat(named.Here, named.Distro)})
+		named := data.Named(id, facts.OS)
+		x := Earlier{ID: id, Feed: true, Distro: facts.OS.ID, Release: facts.OS.VersionID, Packages: slices.Concat(named.Here, named.Distro)}
+		if len(x.Packages) == 0 && len(named.Programs) > 0 { // the finding before was about a program
+			x.Packages, x.Release = named.Programs[:1], model.ReleaseAll
+			for _, p := range facts.Parts {
+				if files := data.About(p.Kind, p.Name); p.Name == named.Programs[0] && len(files) > 0 {
+					x.Distro = files[0].File.Entry.Distro
+				}
+			}
+		}
+		earlier = append(earlier, x)
 	}
 	skipped := map[string]string{}
 	for _, s := range set.Skipped {

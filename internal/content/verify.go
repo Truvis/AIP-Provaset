@@ -305,7 +305,7 @@ func checkIndex(idx *model.Index) error {
 // not contradict itself.
 func checkBundles(idx *model.Index) error {
 	if len(idx.Withdrawn) > 0 {
-		if idx.SchemaVersion != model.IndexSchema12 && idx.SchemaVersion != model.IndexSchema13 {
+		if idx.SchemaVersion == model.IndexSchema10 || idx.SchemaVersion == model.IndexSchema11 {
 			return fmt.Errorf("%w: withdrawn needs schema_version %s", ErrInvalidIndex, model.IndexSchema12)
 		}
 		gone := map[string]bool{}
@@ -328,6 +328,8 @@ func checkBundles(idx *model.Index) error {
 		least = model.IndexMinEngine12
 	case model.IndexSchema13:
 		least = model.IndexMinEngine13
+	case model.IndexSchema14:
+		least = model.IndexMinEngine14
 	}
 	if cmp, err := model.CompareEngineVersions(idx.MinEngine, least); err != nil || cmp < 0 {
 		return fmt.Errorf("%w: min_engine %s: an index of version %s needs %s or later", ErrInvalidIndex, clip(idx.MinEngine, 40), clip(idx.SchemaVersion, 10), least)
@@ -348,7 +350,7 @@ func checkBundles(idx *model.Index) error {
 		if b.Size < 1 || b.Size > model.MaxBundleBytes || b.RawSize < 1 || b.RawSize > model.MaxBundleRawBytes {
 			return fmt.Errorf("%w: bundle %d: size %d or raw_size %d is outside its cap", ErrInvalidIndex, i, b.Size, b.RawSize)
 		}
-		if (b.Kind == model.BundleIntel || b.Kind == model.BundleAttacks) && idx.SchemaVersion != model.IndexSchema13 {
+		if (b.Kind == model.BundleIntel || b.Kind == model.BundleAttacks) && idx.SchemaVersion != model.IndexSchema13 && idx.SchemaVersion != model.IndexSchema14 {
 			return fmt.Errorf("%w: bundle %d: links to threat reports and data about attacks need schema_version %s", ErrInvalidIndex, i, model.IndexSchema13)
 		}
 		if b.Kind == model.BundleIntel {
@@ -373,6 +375,35 @@ func checkBundles(idx *model.Index) error {
 		platforms[key] = true
 		if _, err := time.Parse(time.DateOnly, p.EndOfSupport); err != nil {
 			return fmt.Errorf("%w: platform %d: end_of_support %q is not a day", ErrInvalidIndex, i, clip(p.EndOfSupport, 40))
+		}
+		if p.Attacked != nil && idx.SchemaVersion != model.IndexSchema14 {
+			return fmt.Errorf("%w: platform %d: attacked needs schema_version %s", ErrInvalidIndex, i, model.IndexSchema14)
+		}
+	}
+	return checkRetired(idx)
+}
+
+// checkRetired holds the rules for the table of models and programs without support. Two
+// entries for one model would contradict each other.
+func checkRetired(idx *model.Index) error {
+	if len(idx.Retired) > 0 && idx.SchemaVersion != model.IndexSchema14 {
+		return fmt.Errorf("%w: retired needs schema_version %s", ErrInvalidIndex, model.IndexSchema14)
+	}
+	seen := map[string]bool{}
+	for i, r := range idx.Retired {
+		if seen[r.ID] {
+			return fmt.Errorf("%w: retired %d: %s is listed twice", ErrInvalidIndex, i, clip(r.ID, 80))
+		}
+		seen[r.ID] = true
+		for _, m := range r.Matches {
+			key := string(r.Kind) + "\x00" + strings.ToLower(m)
+			if seen[key] {
+				return fmt.Errorf("%w: retired %d: %s is matched twice", ErrInvalidIndex, i, clip(m, 80))
+			}
+			seen[key] = true
+		}
+		if _, err := time.Parse(time.DateOnly, r.EndOfSupport); err != nil && r.EndOfSupport != "" {
+			return fmt.Errorf("%w: retired %d: end_of_support %q is not a day", ErrInvalidIndex, i, clip(r.EndOfSupport, 40))
 		}
 	}
 	return nil

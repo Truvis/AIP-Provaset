@@ -396,7 +396,7 @@ func headOf(now time.Time, f core.Finding, x *core.Exception) (head, answer stri
 		head, answer = "Potential, by banner only", "The version in the banner is affected. A banner is not proof."
 	}
 	if f.Fix.Kind == core.FixRelease {
-		answer = "The public support of this release has ended. New flaws in it get no fix for everybody, and the version data does not name all of them."
+		answer = core.WordsOfEnded(f.DetectionID).Answer
 	}
 	if x != nil && f.Status != core.FindingOpen {
 		still := strings.ToLower(head[:1]) + head[1:]
@@ -435,7 +435,7 @@ func (s *Server) fixOf(ctx context.Context, r *Request, page *findingPage) error
 	}
 	if f.FixedVersion == "" || f.Fix.Kind != core.FixUpdate {
 		page.FixLead = map[core.FixKind]string{core.FixNone: "The vendor has no fixed version yet.", core.FixSetting: "The vendor has no fixed version yet. A setting ends the exposure.", core.FixSubscription: core.WordsOfPaid(f.Fix).Where,
-			core.FixRelease: "This release gets no security fixes for everybody any more."}[f.Fix.Kind]
+			core.FixRelease: core.WordsOfEnded(f.DetectionID).Lead}[f.Fix.Kind]
 		unknown := core.WordsOfUnknown(f.Fix)
 		page.FixLead = cmp.Or(page.FixLead, unknown.Lead)
 		page.FixText = []FixSentence{{Before: unknown.Do}}
@@ -450,15 +450,15 @@ func (s *Server) fixOf(ctx context.Context, r *Request, page *findingPage) error
 		case core.FixSubscription:
 			page.FixText = []FixSentence{{Before: core.WordsOfPaid(f.Fix).Do}}
 		case core.FixRelease:
-			page.FixText = []FixSentence{{Before: "Move to a release that still gets them, or accept the risk with a reason and an end date."}}
+			page.FixText = []FixSentence{{Before: core.WordsOfEnded(f.DetectionID).Do}}
 			if of := f.Fix.Service(); of != "" {
 				page.FixText = []FixSentence{{Before: "Subscribers of " + of + " still get fixes for it. Attach the machine there if it is not, move to a release that still gets fixes for everybody, or accept the risk with a reason and an end date."}}
 			}
 		}
 		return nil
 	}
-	row := d.Result.MatchedRow
-	page.FixLead = "Install " + core.Visible(row.Package, 100)
+	// Not the row that decided: a program outside of packages, Windows and a device have none.
+	page.FixLead = "Install " + core.Visible(f.Fix.Package, 100)
 	page.FixVersion = Version{Same: core.Visible(f.FixedVersion, 120)}
 	c, note := core.UpdateOf(f.Fix, d.Installed)
 	if c != "" {
@@ -467,6 +467,9 @@ func (s *Server) fixOf(ctx context.Context, r *Request, page *findingPage) error
 	}
 	if note != "" {
 		page.FixText = append(page.FixText, FixSentence{Before: note})
+	}
+	if row := d.Result.MatchedRow; row != nil && row.Source.Name == "debian-elts" {
+		page.FixText = append(page.FixText, FixSentence{Before: "This is a version of Extended LTS (Freexian). When it came out after the support of " + core.FixSystem(f.Fix) + " had ended, only the repository of Freexian has it, and an update from Debian does not bring it."})
 	}
 	group, err := s.opts.Services.Findings.Fix(ctx, r.Principal, f.Fix.Key())
 	if errors.Is(err, core.ErrNotFound) {

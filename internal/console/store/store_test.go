@@ -89,8 +89,8 @@ func TestReopenKeepsData(t *testing.T) {
 	got := get(t, s, func(r core.Reader) (core.Machine, error) { return r.Machine(ctx, m.ID) })
 	same(t, "machine", got, m)
 	var n int
-	if err := s.read.QueryRow("SELECT count(*) FROM schema_migrations").Scan(&n); err != nil || n != SchemaVersion() {
-		t.Errorf("%d migrations are recorded (%v), want %d", n, err, SchemaVersion())
+	if err := s.read.QueryRow("SELECT max(version) FROM schema_migrations").Scan(&n); err != nil || n != SchemaVersion() {
+		t.Errorf("the schema is %d (%v), want %d", n, err, SchemaVersion())
 	}
 }
 
@@ -181,7 +181,11 @@ func TestMigrationNumbers(t *testing.T) {
 	if got, err := migrations(mk("0001_a.sql", "0002_b.sql")); err != nil || len(got) != 2 || got[1].name != "b" {
 		t.Errorf("got %v %v", got, err)
 	}
-	for _, bad := range []fs.FS{mk(), mk("0002_a.sql"), mk("0001_a.sql", "0001_b.sql"), mk("0001_a.sql", "0003_b.sql"), mk("1_a.sql"), mk("0001_a.txt")} {
+	// 2 to 9 were given out for work that is not here yet, and 11 was not.
+	if got, err := migrations(mk("0001_a.sql", "0003_b.sql", "0010_c.sql")); err != nil || len(got) != 3 || got[2].version != 10 {
+		t.Errorf("got %v %v", got, err)
+	}
+	for _, bad := range []fs.FS{mk(), mk("0002_a.sql"), mk("0001_a.sql", "0001_b.sql"), mk("0001_a.sql", "0011_b.sql"), mk("0001_a.sql", "0010_b.sql", "0012_c.sql"), mk("1_a.sql"), mk("0001_a.txt")} {
 		if got, err := migrations(bad); err == nil {
 			t.Errorf("accepted %v", got)
 		}
@@ -212,6 +216,35 @@ func TestFailedMigrationLeavesNothing(t *testing.T) {
 	}
 	if err := s.migrate(ctx, []migration{{1, "good", "CREATE TABLE a (x)", "1"}, {2, "fixed", "CREATE TABLE b (x)", "2"}}); err != nil {
 		t.Errorf("a second start with a new migration: %v", err)
+	}
+}
+
+// TestMigrationsThatComeLater: two pieces of work have numbers of their own. A database
+// that has the second one gets the first one too, and one with a schema that this program
+// does not have is refused.
+func TestMigrationsThatComeLater(t *testing.T) {
+	db, err := sql.Open("sqlite", dsn(filepath.Join(t.TempDir(), "x.db"), "immediate"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	s := &Store{path: "x.db", now: time.Now, write: db}
+	first, logs, devices := migration{1, "initial", "CREATE TABLE a (x)", "1"}, migration{2, "logs", "CREATE TABLE b (x)", "2"}, migration{10, "devices", "CREATE TABLE c (x)", "10"}
+	for _, known := range [][]migration{{first}, {first, devices}, {first, logs, devices}, {first, logs, devices}} {
+		if err := s.migrate(ctx, known); err != nil {
+			t.Fatalf("%d migrations: %v", len(known), err)
+		}
+	}
+	var n int
+	if err := db.QueryRow("SELECT count(*) FROM schema_migrations").Scan(&n); err != nil || n != 3 {
+		t.Errorf("%d are applied, %v", n, err)
+	}
+	if err := s.migrate(ctx, []migration{first, devices}); !errors.Is(err, ErrChanged) || !strings.Contains(err.Error(), "Schema 2 (logs)") {
+		t.Errorf("a program without one of them: %v", err)
+	}
+	if err := s.migrate(ctx, []migration{first, logs}); !errors.Is(err, ErrNewer) {
+		t.Errorf("an older program: %v", err)
 	}
 }
 
@@ -651,7 +684,7 @@ func TestUpgradeFromVersionOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if from, to, ok := s.Brought(); from != 1 || to != len(known) || !ok {
+	if from, to, ok := s.Brought(); from != 1 || to != SchemaVersion() || !ok {
 		t.Errorf("brought from %d to %d, %v", from, to, ok)
 	}
 	var name, query string

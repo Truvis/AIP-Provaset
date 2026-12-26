@@ -77,6 +77,9 @@ type FileInfo struct {
 	Size  int64
 	Mode  fs.FileMode // permission bits plus setuid, setgid and sticky
 	IsDir bool
+	// Special is true for what is neither a plain file nor a directory: a pipe, a device.
+	// Reading one can wait for ever.
+	Special bool
 }
 
 // DirEntry is one name in a directory listing.

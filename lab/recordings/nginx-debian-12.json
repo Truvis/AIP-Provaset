@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "name": "nginx-debian-12",
+  "date": "2026-12-25",
+  "by": "lab",
+  "source": {
+    "image": "debian@sha256:b67460dbc208490b4a9bc304fbf64bdbba683ac535343686e2fe5639eeffd9e6",
+    "package": "nginx-light 1.22.1-9+deb12u12",
+    "setting": "as shipped"
+  },
+  "truth": {
+    "kind": "server",
+    "maker": "Debian",
+    "product": "Debian",
+    "version": "12",
+    "programs": [
+      {
+        "port": 80,
+        "product": "nginx",
+        "version": "1.22.1",
+        "package_version": "1.22.1-9+deb12u12"
+      }
+    ]
+  },
+  "exchanges": [
+    {
+      "question": "web",
+      "port": 80,
+      "bytes": "SFRUUC8xLjEgNDAzIEZvcmJpZGRlbg0KU2VydmVyOiBuZ2lueC8xLjIyLjENCkRhdGU6IEZyaSwgMjUgRGVjIDIwMjYgMjA6MjY6NTMgR01UDQpDb250ZW50LVR5cGU6IHRleHQvaHRtbA0KQ29udGVudC1MZW5ndGg6IDE1Mw0KQ29ubmVjdGlvbjogY2xvc2UNCg0KPGh0bWw+DQo8aGVhZD48dGl0bGU+NDAzIEZvcmJpZGRlbjwvdGl0bGU+PC9oZWFkPg0KPGJvZHk+DQo8Y2VudGVyPjxoMT40MDMgRm9yYmlkZGVuPC9oMT48L2NlbnRlcj4NCjxocj48Y2VudGVyPm5naW54LzEuMjIuMTwvY2VudGVyPg0KPC9ib2R5Pg0KPC9odG1sPg0K"
+    }
+  ]
+}

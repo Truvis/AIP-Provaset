@@ -24,6 +24,17 @@ type part struct {
 	// why says why the rows of another release than that of the host come
 	// first. Empty for builds of the release.
 	why string
+	// added is the number of lines in front that are those of the host, when the
+	// others were added for a build of an older service pack. why is about these
+	// then. See fixesonly.go.
+	added int
+	// unplaced is true when the build names no service pack. The added lines can
+	// call it affected, because it is older than a fix. They cannot clear it: nobody
+	// knows whether it comes after that fix.
+	unplaced bool
+	// own are lines about the binary package itself. What they name, the lines
+	// about its source do not decide. See binaryfirst.go.
+	own []*packageLine
 	// kept is the older minor release of Red Hat that the builds are from, when its
 	// lines stand behind those of the host.
 	kept string
@@ -66,7 +77,7 @@ func (h *host) everywhere(p *installed) *world {
 	w := &world{}
 	var releases []origin.Release
 	for _, t := range h.d.tablesOf(h.facts.OS.ID) {
-		for _, line := range t.File.packages[key] {
+		for _, line := range t.at(key) {
 			if len(line.published) > 0 {
 				releases = append(releases, history(t, line))
 			}
@@ -101,9 +112,15 @@ func (h *host) parts(p *installed) []part {
 	var out []part
 	var rest []binary
 	for _, b := range p.binaries {
+		if x, ok := h.withOlderPacks(p, b, here); ok {
+			out = append(out, x)
+			continue
+		}
 		o := h.home(p, b, lines, files)
-		if o.Home == "" && len(lines) == 0 && h.eco != model.EcosystemRPM {
-			o = h.newcomer(p, b)
+		if o.Home == "" && len(lines) == 0 {
+			if x := h.newcomer(p, b); x.Home != "" {
+				o = x // else what is known stays: Red Hat's rows can name it for an older minor release
+			}
 		}
 		b.foreign = o.Kind == origin.Foreign
 		if kept := o.Kept(); o.Home == "" && kept != "" && h.eco == model.EcosystemRPM {
@@ -123,7 +140,7 @@ func (h *host) parts(p *installed) []part {
 			rest = append(rest, b)
 			continue
 		}
-		if i := slices.IndexFunc(out, func(x part) bool { return x.from[0] == o.Home }); i >= 0 {
+		if i := slices.IndexFunc(out, func(x part) bool { return x.from[0] == o.Home && x.added == 0 }); i >= 0 {
 			out[i].binaries = append(out[i].binaries, b.unported(h.eco))
 			continue
 		}
@@ -262,6 +279,9 @@ func (h *host) newcomer(p *installed, b binary) origin.Origin {
 		return origin.Origin{}
 	}
 	w, build := h.world(p), h.build(p, b)
+	if h.eco == model.EcosystemRPM {
+		return h.leftByPack(p, w, build)
+	}
 	for _, r := range w.Releases {
 		if !origin.Developing(r.Name) && !model.ReleaseMatches(r.Name, h.facts.OS.VersionID) && origin.Had(r, b.version) {
 			return origin.Origin{Home: r.Name, Why: "is a version of " + origin.Title(h.facts.OS.ID, r.Name) + ", and the feed does not name the package for " + origin.Title(h.facts.OS.ID, h.facts.OS.VersionID)}
@@ -343,6 +363,11 @@ func (h *host) doubt(p part, i int, g *group, said map[ID]bool) {
 		}
 		w, build := h.world(p.installed), h.build(p.installed, *b)
 		if w.Holds(build, here, h.seenFrom(p, i, *b, w, build)) {
+			for _, id := range h.repairedLater(p, i, g, build) {
+				if !said[id] {
+					h.judge(p, i, g, id, *b, c, w, build)
+				}
+			}
 			continue
 		}
 		for _, id := range g.ids {
@@ -351,6 +376,35 @@ func (h *host) doubt(p part, i int, g *group, said map[ID]bool) {
 			}
 		}
 	}
+}
+
+// repairedLater returns the CVEs of a statement "not affected" about RHEL for which a
+// minor release got a repair that came out after the one that the build is from. Judge
+// looks at them. On the newest minor release there is nothing to ask.
+func (h *host) repairedLater(p part, i int, g *group, build origin.Package) (out []ID) {
+	if g.kind != groupNotAffected || h.facts.OS.ID != "rhel" {
+		return nil
+	}
+	var ids map[ID]bool
+	for _, s := range h.everywhere(p.installed).lines {
+		if s.line == p.lines[i] || !origin.FromBefore(build, s.file.Entry.Release) {
+			continue
+		}
+		if ids == nil {
+			ids = make(map[ID]bool, len(g.ids))
+			for _, id := range g.ids {
+				ids[id] = true
+			}
+		}
+		for _, x := range s.line.groups {
+			for _, id := range x.ids {
+				if x.fixed != "" && ids[id] {
+					out, ids[id] = append(out, id), false
+				}
+			}
+		}
+	}
+	return out
 }
 
 // seenFrom is the origin of a build, seen from the release of a line. It is the
@@ -400,11 +454,11 @@ func (h *host) elsewhereSays(p part, i int, g *group, id ID, b binary, a origin.
 			// The row of the host says "not affected" for the wrong reason, or
 			// "affected". Whoever asks later is shown the one that decided.
 			s := by[a.By]
-			x := &hit{file: s.file, pkg: p.installed, line: s.line, g: s.line.clean(id, others[a.By].Bound), bin: b, note: strings.TrimPrefix(why, ". ")}
+			x := &hit{file: s.file, pkg: s.about(p.installed), line: s.line, g: s.line.clean(id, others[a.By].Bound), bin: b, note: strings.TrimPrefix(why, ". ")}
 			h.r.elsewhere[id] = append(h.r.elsewhere[id], x)
 		}
 	case origin.Affected:
-		x := &hit{file: by[a.By].file, pkg: p.installed, line: by[a.By].line, g: by[a.By].g, bin: b, evidence: evidence, note: why}
+		x := &hit{file: by[a.By].file, pkg: by[a.By].about(p.installed), line: by[a.By].line, g: by[a.By].g, bin: b, evidence: evidence, note: why}
 		if p.kernel {
 			x.waits = kernels.Note(h.facts, b.name, p.images)
 			if h.after != nil && h.after.isClean(id) {
@@ -413,7 +467,7 @@ func (h *host) elsewhereSays(p part, i int, g *group, id ID, b binary, a origin.
 		}
 		h.r.affected[id] = append(h.r.affected[id], x)
 	case origin.Undetermined:
-		if p.kernel {
+		if p.kernel && !a.One {
 			// A kernel has thousands of rows. One line says it for all of them.
 			h.notChecked(b.name, why)
 			h.r.open[id] = true
@@ -429,6 +483,15 @@ type statement struct {
 	file *table
 	line *packageLine
 	g    *group
+	pkg  *installed // the binary package that the line is about, nil when it is the one that is asked for
+}
+
+// about is the package that a finding names as the one of the line.
+func (s statement) about(p *installed) *installed {
+	if s.pkg != nil {
+		return s.pkg
+	}
+	return p
 }
 
 // elsewhere returns what the rows of all other releases say about one CVE and
@@ -440,10 +503,10 @@ func (h *host) elsewhere(p part, i int, id ID, c *comparison) (others []origin.C
 	for _, l := range h.everywhere(p.installed).lines {
 		if l.line != p.lines[i] && len(l.line.groupsOf(id)) > 0 {
 			one, g := claim(l.file, l.line, id, c)
-			others, by = append(others, one), append(by, statement{l.file, l.line, g})
+			others, by = append(others, one), append(by, statement{file: l.file, line: l.line, g: g})
 		}
 	}
-	return others, by
+	return h.ownElsewhere(p, i, id, c.list[0], others, by)
 }
 
 // fromElsewhere reports whether a build was made for another release than the
@@ -509,7 +572,7 @@ func single(t *table, b binary) *comparison {
 func (d *Data) Known(distro, source string) []origin.Release {
 	var out []origin.Release
 	for _, t := range d.tablesOf(distro) {
-		for _, line := range t.File.packages[lineKey(source, false)] {
+		for _, line := range t.at(lineKey(source, false)) {
 			if len(line.published) > 0 {
 				out = append(out, history(t, line))
 			}
@@ -527,7 +590,7 @@ func (d *Data) Claims(id, distro string, p origin.Package, module string) []orig
 	}
 	var out []origin.Claim
 	for _, t := range d.tablesOf(distro) {
-		for _, line := range t.File.packages[lineKey(p.Source, false)] {
+		for _, line := range t.at(lineKey(p.Source, false)) {
 			if line.module != module {
 				continue
 			}

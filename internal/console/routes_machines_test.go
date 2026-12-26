@@ -199,4 +199,15 @@ func (w *tour) discovery() {
 	started = c.page("/discovery").submit("/discovery", url.Values{"net": {"127.91.0.0/24"}, "other": {"1"}, "port": {}}, 303, "/discovery/"+anID)
 	started.follow().submit("/discovery/"+started.id()+"/cancel", nil, 303, "/discovery/"+started.id())
 	c.page("/discovery", e.port+" 2 1")
+	if n := at(c.want("/api/v1/discovery-networks"), "items.0.profile"); n != "careful" {
+		t.Errorf("the profile of a network without one: %v", n)
+	}
+	c.want("/api/v1/discoveries")
+	c.want("/api/v1/discoveries/" + search + "/hosts")
+	if a := c.send("GET", "/api/v1/discoveries/"+search+"/record", "", nil); a.status != 200 || !strings.Contains(string(a.body), `"what":"connect"`) {
+		t.Errorf("the record of a search: %d %.300s", a.status, a.body)
+	}
+	search = text(c.call("POST", "/api/v1/discoveries", map[string]any{"network": "127.91.0.0/24"}, 201), "id")
+	c.call("POST", "/api/v1/discoveries/"+search+"/cancel", nil, 200)
+	eventually(t, "the end of the stopped search", func() bool { return text(c.want("/api/v1/discoveries/"+search), "stop") == "person" })
 }

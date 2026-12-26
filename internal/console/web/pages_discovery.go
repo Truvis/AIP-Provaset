@@ -107,7 +107,7 @@ func (s *Server) discoveryForm(w http.ResponseWriter, r *Request, status int, fo
 	if err != nil {
 		return err
 	}
-	page := discoveryPage{Form: form, Takes: "A /24 with one port takes " + roughly(core.DiscoveryTime(254, 1)) + ", a /20 " + roughly(core.DiscoveryTime(4094, 1)) + ". Each port more adds as much. The rate is limited."}
+	page := discoveryPage{Form: form, Takes: "A /24 with one port takes " + roughly(core.DiscoveryTime(254, 1)) + ", a /20 " + roughly(core.DiscoveryTime(4094, 1)) + ". Each port more adds a third of that. The rate is limited."}
 	chosen := form.Get("net")
 	if !contains(networks, chosen) {
 		chosen = networks[0]
@@ -296,8 +296,8 @@ func (s *Server) discoveryRun(w http.ResponseWriter, r *Request) error {
 		row.Host = newHost(h.Machine.Name, machineHref(h.Machine.ID))
 		page.Known = append(page.Known, row)
 	}
-	if d.LeftOut > 0 {
-		page.NotTried = plural(d.LeftOut, "1 address was not tried, because somebody has left it out.", "%s addresses were not tried, because somebody has left them out.")
+	if d.LeftOutByPerson > 0 {
+		page.NotTried = plural(d.LeftOutByPerson, "1 address was not tried, because somebody has left it out.", "%s addresses were not tried, because somebody has left them out.")
 	}
 	fresh, known, out := len(page.Fresh), len(page.Known), len(page.Out)
 	ports := plural(len(d.Ports), "port ", "ports ") + portList(d.Ports, true)

@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0",
+  "id": "dovecot",
+  "name": "Dovecot",
+  "maker": "Dovecot Community",
+  "review": {
+    "state": "unreviewed"
+  },
+  "rules": [
+    {
+      "id": "dovecot-pop3",
+      "service": "pop3",
+      "match": {
+        "line": "^\\+OK (\\[[A-Z ]{1,60}\\] )?Dovecot( \\([A-Za-z]{1,20}\\))? ready\\.$"
+      },
+      "program": {},
+      "recordings": [
+        "dovecot-pop3-alpine-3.19"
+      ]
+    },
+    {
+      "id": "dovecot-imap",
+      "service": "imap",
+      "match": {
+        "line": "^\\* OK \\[CAPABILITY [^\\]]{1,250}\\] Dovecot( \\([A-Za-z]{1,20}\\))? ready\\.$"
+      },
+      "program": {},
+      "recordings": [
+        "dovecot-imap-alpine-3.19"
+      ]
+    }
+  ]
+}

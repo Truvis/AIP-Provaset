@@ -268,4 +268,8 @@ func TestContentPage(t *testing.T) {
 	v.as("l.costa")
 	v.get("/settings/content").has(t, 200, "Detection content").hasNot(t, "Get new content now")
 	v.post("/settings/content/pull", nil).has(t, 403)
+
+	// A line for each kind of version data, and the one that the content does not have is the clearest of them.
+	v = visit(t, demo.Options{Size: demo.Large}, "j.hale")
+	v.get("/settings/content").has(t, 200, "What is missing here is compared on no machine", "Windows and the products of Microsoft", "46 files, 331,770 statements", "402 of 1,867", "Network devices and virtualisation", "Nothing")
 }

@@ -81,7 +81,9 @@ type Remedy struct {
 // feeds are the names of the sources of version rows.
 var feeds = map[string]string{"debian-security-tracker": "Debian security tracker", "ubuntu-osv": "Ubuntu security notices", "ubuntu-cve-tracker": "Ubuntu CVE tracker",
 	"redhat-security-data-api": "Red Hat security data", "redhat-csaf-vex": "Red Hat security data", "alpine-secdb": "Alpine secdb", "nginx.org": "nginx.org", "nginx-security-advisory": "nginx security advisories",
-	"cisa-kev": "CISA list of exploited flaws", "cve-list": "CVE list"}
+	"cisa-kev": "CISA list of exploited flaws", "cve-list": "CVE list",
+	"almalinux-errata": "AlmaLinux errata", "rocky-updateinfo": "Rocky Linux advisories", "azurelinux-osv": "Azure Linux security data", "suse-oval": "SUSE security data", "suse-osv": "SUSE security updates",
+	"amazon-alas": "Amazon Linux advisories", "debian-elts": "Extended LTS of Debian (Freexian)", "advisories-of-the-machine": "Package manager of the machine"}
 
 // rowSystem names the release that a row is about. On a machine that was upgraded that
 // can be an older one than its own, for a package that was kept.
@@ -354,7 +356,8 @@ func newChain(in chainInput) []ChainLink {
 	end := ChainLink{Name: "Verdict", End: true, Verdict: shownOpen(f), Weight: weightOf(f, r)}
 	if r.Kind == model.FindingPlatform { // about the release: no package, no version, no setting
 		rows, _ := readings(base, nil, eco)
-		first := ChainLink{Name: "Release", State: "Out of support.", Text: "It gets no security fixes for everybody any more.", Tone: "live", Reads: rows}
+		words := core.WordsOfEnded(r.ID)
+		first := ChainLink{Name: words.Name, State: "Out of support.", Text: words.Text, Tone: "live", Reads: rows}
 		if len(r.Notes) > 0 {
 			first.Says = core.Visible(r.Notes[0], 500)
 		}

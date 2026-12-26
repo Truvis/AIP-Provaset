@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"provaset/internal/content"
+	"provaset/internal/device"
 	"provaset/internal/model"
 	"provaset/internal/scan"
 )
@@ -44,6 +45,38 @@ type service struct {
 
 	// set is what rounds scan with. Nil until content was pulled once.
 	set *content.Set
+
+	// devices is devices_file. logins holds the devices that did not accept their login:
+	// nobody uses it again until a person has looked.
+	devices func(target string) (device.Access, error)
+	logins  *logins
+}
+
+// allowed is scan.Options.Devices.
+func (s *service) allowed(target string) (device.Access, error) {
+	if s.devices == nil {
+		return device.Access{}, nil
+	}
+	a, err := s.devices(target)
+	if err == nil {
+		err = s.logins.check(target, a)
+	}
+	if err != nil {
+		return device.Access{}, err
+	}
+	return a, nil
+}
+
+func (s *service) deviceRefused(target string) {
+	var a device.Access
+	if s.devices != nil {
+		a, _ = s.devices(target)
+	}
+	if err := s.logins.refused(target, a, s.now()); err != nil {
+		s.log.printf("the device %s refused its login. That could not be written into %s, so a restart of the service would send it again: %v", target, s.logins.path, err)
+		return
+	}
+	s.log.printf("the device %s refused its login. It is not asked again until the secret has changed or somebody runs \"provaset logins --forget\"", target)
 }
 
 func (a *app) service(ctx context.Context, args []string) (int, error) {
@@ -76,12 +109,18 @@ func (a *app) service(ctx context.Context, args []string) (int, error) {
 	if _, err := content.LoadTrust(cfg.Content.TrustDir); err != nil {
 		return 0, fmt.Errorf("configuration %s: content.trust_dir: %v", *file, err)
 	}
-	newService(cfg, a.stderr, a.now).run(ctx)
+	devices, err := a.devices(cfg.DevicesFile)
+	if err != nil {
+		return 0, fmt.Errorf("configuration %s: devices_file: %w", *file, err)
+	}
+	s := newService(cfg, a.stderr, a.now)
+	s.devices = devices
+	s.run(ctx)
 	return model.ExitOK, nil
 }
 
 func newService(cfg *config, stderr io.Writer, now func() time.Time) *service {
-	s := &service{cfg: cfg, log: &logger{w: stderr, now: now}, now: now, wait: sleep, jitter: randomUpTo}
+	s := &service{cfg: cfg, logins: newLogins(cfg.Content.StateDir), log: &logger{w: stderr, now: now}, now: now, wait: sleep, jitter: randomUpTo}
 	c := &cfg.Content
 	s.pull = func(ctx context.Context) (*content.Set, error) {
 		return content.Pull(ctx, pullOptions(c.Source, c.TrustDir, c.StateDir, time.Duration(c.MaxContentAge), now))
@@ -91,6 +130,7 @@ func newService(cfg *config, stderr io.Writer, now func() time.Time) *service {
 	}
 	opts := scan.Options{Strict: cfg.Scan.Strict, NoThreatReports: !cfg.Scan.ThreatReports, Warn: s.log, Now: now,
 		Started: func(target string) { s.log.printf("scanning %s", target) }}
+	opts.Devices, opts.DeviceRefused = s.allowed, s.deviceRefused
 	opts.Open.SSHKeyFile = cfg.SSH.KeyFile
 	opts.Open.SSHKnownHostsFile = cfg.SSH.KnownHostsFile
 	s.scan = func(ctx context.Context, set *content.Set) (*model.Report, error) {

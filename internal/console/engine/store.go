@@ -259,7 +259,7 @@ func (e *Engine) findings(ctx context.Context, tx core.Tx, r *run, s *core.Scan,
 	result := core.MachineResult{State: core.TargetCompleted, Results: out.results, Report: &out.report, Files: r.content.filesOf(&out.report), Inventory: out.inventory}
 	changes := core.ApplyScan(m, current, result, core.ScanStamp{
 		ScanID: s.ID, At: now, ReadAt: t.StartedAt, ContentVersion: r.content.version, Strict: out.strict,
-		Content: r.content.entry, Compare: vercmp.Compare, Previous: previous, Policy: policy, Used: marker.used,
+		Content: r.content.entry, Compare: vercmp.OfUpdates, Previous: previous, Policy: policy, Used: marker.used,
 	}, core.NewID)
 	if err := tx.SaveFindings(ctx, changes, self.Actor()); err != nil {
 		return nil, err

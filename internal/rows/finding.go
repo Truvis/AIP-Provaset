@@ -17,7 +17,13 @@ const (
 	reviewBatch  = "feed data, batch review by "
 )
 
+// Review returns the text of Finding.Review for findings that rest on a file.
+func Review(b model.Bundle) string { return review(b) }
+
 func review(b model.Bundle) string {
+	if b.Feed == machineFeed {
+		return reviewMachine
+	}
 	if b.Batch == nil || strings.TrimSpace(b.Batch.ApprovedBy) == "" {
 		return reviewNobody
 	}
@@ -308,6 +314,16 @@ func (d *Data) Mark(f *model.Finding, id string) {
 	}
 }
 
+// FirstSentence is the start of the notes of a finding about something without support. It
+// names what has none, since when, and the title does not: an id has one title everywhere.
+func FirstSentence(f *model.Finding) string {
+	if len(f.Notes) == 0 {
+		return f.Title
+	}
+	first, _, _ := strings.Cut(f.Notes[0], ". ")
+	return strings.TrimSuffix(first, ".")
+}
+
 // PlatformFinding returns the finding for a release that gets no security fixes for
 // everybody any more, or nil. Several distributions go on with fixes for customers. The
 // table does not know them, but for Ubuntu Pro, whose builds carry a mark.
@@ -315,6 +331,13 @@ func (d *Data) PlatformFinding(facts *model.Facts, now time.Time) *model.Finding
 	p, ok := d.Support(facts.OS)
 	if !ok || !Ended(p, now) {
 		return nil
+	}
+	later := "Flaws found after that day get no fix for everybody and are often not in the feeds, so the CVE results of this target are incomplete."
+	switch {
+	case d.Extended(facts.OS):
+		later = "Flaws found after that day are in the version data as far as somebody still looks at the package. Their repairs are not in the repositories of the distribution."
+	case facts.IsWindows():
+		later = "Microsoft publishes no repairs for this release any more, or only for customers who pay for them. Flaws found after that day are often not in the feeds, so the CVE results of this target are incomplete."
 	}
 	f := &model.Finding{
 		ID: model.PlatformEOLID, Kind: model.FindingPlatform,
@@ -327,12 +350,13 @@ func (d *Data) PlatformFinding(facts *model.Facts, now time.Time) *model.Finding
 			{Path: "os.id", Value: facts.OS.ID}, {Path: "os.version_id", Value: facts.OS.VersionID},
 		},
 		Notes: []string{
-			platform(facts.OS) + " has had no security fixes for everybody since " + p.EndOfSupport + ". Flaws found after that day" +
-				" get no fix for everybody and are often not in the feeds, so the CVE results of this target are incomplete.",
+			// Whoever reads the day takes it from the first sentence (console/core/versiondata.go).
+			platform(facts.OS) + " has had no security fixes for everybody since " + p.EndOfSupport + ". " + later,
 		},
 		References: []model.Reference{{URL: p.URL, Kind: model.RefVendor}},
 		Origin:     &model.RowOrigin{Row: &model.Row{Distro: p.Distro, Release: p.Release}},
 	}
+	f.Notes = append(f.Notes, attackedNote(p.Attacked)...)
 	if facts.OS.ID == "ubuntu" {
 		f.Notes = append(f.Notes, "Subscribers of Ubuntu Pro still get fixes for it.")
 		var paid []string

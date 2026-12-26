@@ -121,6 +121,13 @@ func EndOf(f *model.Finding, setting bool) (fix Fix, pkg, installed, fixed strin
 	}
 	pkg, installed, fixed = f.Package, f.InstalledVersion, f.FixedVersion
 	row := f.MatchedRow
+	if row == nil && len(f.Affected) > 0 && f.Origin != nil && f.Origin.Row != nil {
+		// Rows about programs and libraries outside of packages, Windows and devices name
+		// the repaired version in the finding: their files have another form than a Row.
+		own := *f.Origin.Row
+		own.Fixed = fixed
+		row = &own
+	}
 	if row == nil {
 		fix.Kind = FixUnknown
 		if f.Origin != nil && f.Origin.Row != nil {
@@ -169,6 +176,28 @@ func EndOf(f *model.Finding, setting bool) (fix Fix, pkg, installed, fixed strin
 	return fix, pkg, installed, fixed
 }
 
+// EndedWords are the texts about something that gets no security fixes any more: what
+// it is called in the chain of checks, what is so there, the verdict in one sentence,
+// and what stands where the update would.
+type EndedWords struct{ Name, Text, Answer, Lead, Do string }
+
+// WordsOfEnded returns them for a finding of the kind FixRelease. id tells a release from
+// a model of a device and from a program.
+func WordsOfEnded(id string) EndedWords {
+	if id == model.PlatformEOLID || id == "" {
+		return EndedWords{"Release", "It gets no security fixes for everybody any more.",
+			"The public support of this release has ended. New flaws in it get no fix for everybody, and the version data does not name all of them.",
+			"This release gets no security fixes for everybody any more.", "Move to a release that still gets them, or accept the risk with a reason and an end date."}
+	}
+	what := "program"
+	if id == model.ModelEOLID {
+		what = "device"
+	}
+	return EndedWords{"Support", "Its maker publishes no repairs any more.",
+		"The support of this " + what + " has ended. New flaws in it get no fix, and the version data does not name all of them.",
+		"This " + what + " gets no security fixes any more.", "Replace it, remove it, or accept the risk with a reason and an end date."}
+}
+
 // kindOfNote reads from the first note of a finding with an unknown version what
 // would end it. The scanner has sentences for that and no words. These are the
 // ones that are about something else than the installed build, and a test holds
@@ -190,6 +219,8 @@ func kindOfNote(note string) FixKind {
 		return FixNewer
 	case strings.HasPrefix(note, "a live patch with the fix is installed "):
 		return FixLivePatch
+	case strings.Contains(note, "the data of Provaset "), strings.Contains(note, ": the maker names no repaired version for this branch"):
+		return FixUnknown // a program, a system or a device: its build is no stranger, the data is silent (internal/makers)
 	}
 	return FixBuild
 }
@@ -226,6 +257,9 @@ func WordsOfUnknown(f Fix) UnknownWords {
 			"The vendor names a fix for subscribers of an older version. The installed one is newer and comes from the archive for everybody. Newer version data can settle it. There is nothing to install because of this finding."}
 	case f.Kind == FixLivePatch:
 		return UnknownWords{"Patched while it runs, perhaps.", "A live patch with the fix is installed.", "Look whether the live patch is loaded.", "On the machine, \"kpatch list\" says which patches are loaded. The next kernel with the fix and a restart end this finding for good."}
+	case f.Kind == FixUnknown && f.Package != "" && f.Release == model.ReleaseAll:
+		return UnknownWords{"Not in the data.", "The data has no statement about this version.", "Nothing is known about this version.",
+			"Makers often say nothing about an older branch. Move to a version that the maker still looks after, ask him, or accept the risk with a reason and an end date."}
 	case f.Kind == FixUnknown && f.Package != "":
 		return UnknownWords{"Not decided.", "The vendor names the flaw and has no answer yet.", "The vendor has not decided yet.", "Ask the vendor, or accept the risk with a reason and an end date."}
 	}
@@ -539,8 +573,13 @@ func Highest(eco model.Ecosystem, versions []string, compare model.CompareFunc) 
 // FixSystem names the system of a fix for people: "Debian 12". It is "" for a
 // product that no distribution ships.
 func FixSystem(f Fix) string {
-	names := map[string]string{"debian": "Debian", "ubuntu": "Ubuntu", "rhel": "RHEL", "rocky": "Rocky Linux", "almalinux": "AlmaLinux", "alpine": "Alpine", "centos": "CentOS", "ol": "Oracle Linux", "amzn": "Amazon Linux"}
+	names := map[string]string{"debian": "Debian", "ubuntu": "Ubuntu", "rhel": "RHEL", "rocky": "Rocky Linux", "almalinux": "AlmaLinux", "almalinux-kitten": "AlmaLinux Kitten", "alpine": "Alpine", "centos": "CentOS", "ol": "Oracle Linux", "amzn": "Amazon Linux",
+		"fedora": "Fedora", "sles": "SLES", "sles_sap": "SLES for SAP", "sled": "SLED", "sl-micro": "SL Micro", "sle-micro": "SLE Micro", "opensuse-leap": "openSUSE Leap", "opensuse-tumbleweed": "openSUSE Tumbleweed",
+		"azurelinux": "Azure Linux", "mariner": "Azure Linux"}
 	name, ok := names[f.Distro]
+	if f.Release == model.ReleaseAll {
+		return name
+	}
 	if !ok {
 		name = Visible(f.Distro, 40)
 	}
@@ -609,7 +648,14 @@ func UpdateCommand(eco model.Ecosystem, distro, release string, packages []strin
 	case model.EcosystemDeb:
 		return "sudo apt-get update && sudo apt-get install --only-upgrade " + names
 	case model.EcosystemRPM:
-		if major == "7" {
+		switch {
+		case distro == "sl-micro" || distro == "sle-micro":
+			return "sudo transactional-update pkg update " + names
+		case distro == "sles" || distro == "sles_sap" || distro == "sled" || strings.HasPrefix(distro, "opensuse"):
+			return "sudo zypper update " + names
+		case distro == "azurelinux" || distro == "mariner":
+			return "sudo tdnf update " + names
+		case major == "7" || distro == "amzn" && major == "2":
 			return "sudo yum update " + names
 		}
 		return "sudo dnf upgrade " + names

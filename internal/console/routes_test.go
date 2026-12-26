@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"provaset/internal/console/discover"
 	"provaset/internal/content"
 )
 
@@ -54,7 +55,7 @@ func newEstate(t *testing.T) *estateOf {
 	must(os.CopyFS(cfg.ReviewDir, os.DirFS("../../content/detections")))
 	here := netip.MustParsePrefix("127.91.0.0/24")
 	cfg.Network.Allowed = append(cfg.Network.Allowed, here)
-	cfg.Network.Discovery = []netip.Prefix{netip.MustParsePrefix("127.91.0.8/29"), here}
+	cfg.Network.Discovery = discover.Careful(netip.MustParsePrefix("127.91.0.8/29"), here)
 	cfg.Network.Notification = []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}
 	target := sshServer(t, "127.91.0.10:0")
 	sshServer(t, "127.91.0.11:"+target.port)

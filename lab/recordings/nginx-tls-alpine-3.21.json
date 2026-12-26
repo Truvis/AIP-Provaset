@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.0",
+  "name": "nginx-tls-alpine-3.21",
+  "date": "2026-12-25",
+  "by": "lab",
+  "source": {
+    "image": "alpine@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab",
+    "package": "nginx 1.26.3-r6",
+    "setting": "as shipped"
+  },
+  "truth": {
+    "kind": "server",
+    "maker": "Alpine Linux",
+    "product": "Alpine Linux",
+    "version": "3.21",
+    "programs": [
+      {
+        "port": 443,
+        "product": "nginx",
+        "version": "1.26.3",
+        "package_version": "1.26.3-r6"
+      }
+    ]
+  },
+  "exchanges": [
+    {
+      "question": "web-tls",
+      "port": 443,
+      "bytes": "SFRUUC8xLjEgNDAzIEZvcmJpZGRlbg0KU2VydmVyOiBuZ2lueC8xLjI2LjMNCkRhdGU6IEZyaSwgMjUgRGVjIDIwMjYgMjA6Mjk6MjMgR01UDQpDb250ZW50LVR5cGU6IHRleHQvaHRtbA0KQ29udGVudC1MZW5ndGg6IDE1Mw0KQ29ubmVjdGlvbjogY2xvc2UNCg0KPGh0bWw+DQo8aGVhZD48dGl0bGU+NDAzIEZvcmJpZGRlbjwvdGl0bGU+PC9oZWFkPg0KPGJvZHk+DQo8Y2VudGVyPjxoMT40MDMgRm9yYmlkZGVuPC9oMT48L2NlbnRlcj4NCjxocj48Y2VudGVyPm5naW54LzEuMjYuMzwvY2VudGVyPg0KPC9ib2R5Pg0KPC9odG1sPg0K",
+      "certificate": "MIIDQzCCAiugAwIBAgIUYb9Iqptt9rnNynGHSoSeeqvLwYAwDQYJKoZIhvcNAQELBQAwMTEQMA4GA1UECgwHRXhhbXBsZTEdMBsGA1UEAwwUbGFiLmV4YW1wbGUuaW50ZXJuYWwwHhcNMjYxMjI1MjAyOTA5WhcNMjcwMTI0MjAyOTA5WjAxMRAwDgYDVQQKDAdFeGFtcGxlMR0wGwYDVQQDDBRsYWIuZXhhbXBsZS5pbnRlcm5hbDCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBALpdOPbo+lEfVbey8mitumGqxahzV0PZEfTXxoo9jLvCXJeRh83m53ISTEA7jl8ygqwc1unXk73tjqekxO1EdApadjlZd2rEzpVd5JusFxGBGGQd52pCeXlMdWcIK7smzSUw2V/Pc574Js5PzizeD3mWpyhSOHiigy5UileRq5nJZRV1n/75MTYaOeNNwZLpiIhuDpU7+2AtxPSKeU9k57dxybwe8LHIjccd1/nY2VF0eKRnuZTlV6jAxGFmJClQR16kSfp+pdGDYBBDXmV57LnE0Qz1n11ZQpAqmmhRNa8Pf9AZmixvpWNapZOneMi0tqGoacURT3/go+mRnMrr8/sCAwEAAaNTMFEwHQYDVR0OBBYEFH7iQnzd7B9cAsMLR1v6w0u7DMdbMB8GA1UdIwQYMBaAFH7iQnzd7B9cAsMLR1v6w0u7DMdbMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQADggEBADZqm6e397kc9kNoH7Y8/4L33CRq2g13pFHuapyJyRY1lkXkvHZ2DP8x1BYFQQfLlzJM7v+uDqt/oYoaUYPaAV4M4AiIWwqqERjDuLHtoQJlAuBQXD8OES4UOJS/kqDbaF9YgFCPr9aLgob5NuM5UNeZ8HlXSRLl6rpBjV3G94nf7mGDUnuCqDajLLNnWER3pYOsSkrB/6flbI+rCs20Wt5E5m3/6sZ2a8C6QSI8W7FrSNtWhGfbJREbpC88M5TEPWrmTmYiWjrpHmlR1pjDZqE6HL6vWeLW9uurHZBXGvJCninBBAsCP+GATUEI19Pk5sRQUJwq8lZfgqlLDxYVH6M=",
+      "tls_version": "1.3"
+    }
+  ]
+}

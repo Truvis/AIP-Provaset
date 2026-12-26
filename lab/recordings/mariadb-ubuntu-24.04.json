@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "name": "mariadb-ubuntu-24.04",
+  "date": "2026-12-25",
+  "by": "lab",
+  "source": {
+    "image": "ubuntu@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09",
+    "package": "mariadb-server-core 1:10.11.14-0ubuntu0.24.04.1",
+    "setting": "as shipped"
+  },
+  "truth": {
+    "kind": "server",
+    "maker": "Canonical",
+    "product": "Ubuntu",
+    "version": "24.04",
+    "programs": [
+      {
+        "port": 3306,
+        "product": "MariaDB",
+        "version": "10.11.14",
+        "package_version": "1:10.11.14-0ubuntu0.24.04.1"
+      }
+    ]
+  },
+  "exchanges": [
+    {
+      "question": "listen",
+      "port": 3306,
+      "bytes": "awAAAAo1LjUuNS0xMC4xMS4xNC1NYXJpYURCLTB1YnVudHUwLjI0LjA0LjEABAAAAFUrdS8ndDVLAP73LQIA/4EVAAAAAAAAHQAAAFlfUFEpdDI5aCFpbQBteXNxbF9uYXRpdmVfcGFzc3dvcmQA"
+    }
+  ]
+}

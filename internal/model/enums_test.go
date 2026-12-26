@@ -3,6 +3,7 @@ package model_test
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -71,7 +72,7 @@ func TestEnumsMatchSchemas(t *testing.T) {
 		{"basis", schema.Detection, "/$defs/basis/enum", strs(
 			model.BasisVersion, model.BasisNoRow, model.BasisUnconditional, model.BasisConditionMet,
 			model.BasisPreconditionFalse, model.BasisMitigationApplied, model.BasisExposureUnknown,
-			model.BasisNotInstalled, model.BasisRemoteBanner, model.BasisPlatformEOL, model.BasisUndetermined)},
+			model.BasisNotInstalled, model.BasisRemoteBanner, model.BasisPlatformEOL, model.BasisUndetermined, model.BasisRetired)},
 		{"level", schema.Detection, "/$defs/level/enum", strs(model.Levels()...)},
 		{"tier", schema.Detection, "/$defs/tier/enum", strs(model.TierT1, model.TierT2, model.TierT3, model.TierDraft)},
 		{"released tier", schema.Detection, "/$defs/released_tier/enum", strs(model.TierT1, model.TierT2, model.TierT3)},
@@ -91,14 +92,29 @@ func TestEnumsMatchSchemas(t *testing.T) {
 		{"kv format", schema.Facts, "/$defs/fact_request/properties/format/enum", allFormats()},
 		{"product", schema.Facts, "/$defs/product_name/enum", model.KnownProducts()},
 		{"facts transport", schema.Facts, "/$defs/target/properties/transport/enum", []string{
-			model.TransportLocal, model.TransportRootfs, model.TransportSSH, model.TransportDocker}},
+			model.TransportLocal, model.TransportRootfs, model.TransportSSH, model.TransportDocker, model.TransportFacts, model.TransportSNMP, model.TransportAPI}},
 		{"package manager", schema.Facts, "/$defs/pkg/properties/manager/enum", []string{
 			model.ManagerDpkg, model.ManagerRPM, model.ManagerAPK}},
 		{"report transport", schema.Report, "/$defs/target/properties/transport/enum", []string{
-			model.TransportLocal, model.TransportRootfs, model.TransportSSH, model.TransportDocker, model.TransportHTTP}},
+			model.TransportLocal, model.TransportRootfs, model.TransportSSH, model.TransportDocker, model.TransportFacts, model.TransportSNMP, model.TransportAPI, model.TransportHTTP}},
 		{"confidence", schema.Report, "/$defs/finding/properties/confidence/enum", strs(
-			model.ConfidenceLocal, model.ConfidenceRemoteBanner)},
-		{"fact group", schema.Report, "/$defs/facts_summary/properties/facts/items/enum", model.FactNames()},
+			model.ConfidenceLocal, model.ConfidenceRemoteBanner, model.ConfidenceVendorAPI, model.ConfidenceRemoteBuild, model.ConfidenceLibraryOnDisk)},
+		{"fact group", schema.Report, "/$defs/facts_summary/properties/facts/items/enum", slices.Concat(model.FactNames(), model.WindowsFactNames(), model.MoreFactNames())},
+		{"kind of a device", schema.Facts, "/$defs/device/properties/kind/enum", model.DeviceKinds()},
+		{"way of asking a device", schema.Facts, "/$defs/device/properties/read/enum", model.DeviceReads()},
+		{"kind of a part", schema.Facts, "/$defs/part/properties/kind/enum", strs(model.PartKinds()...)},
+		{"how a part was found", schema.Facts, "/$defs/part/properties/found/enum", model.PartFounds()},
+		{"kind of a retired thing", schema.Index, "/$defs/retired/properties/kind/enum", strs(model.RetiredModel, model.RetiredProgram)},
+		{"ecosystem of an affected package", schema.Report, "/$defs/affected_package/properties/ecosystem/enum", strs(
+			model.EcosystemDeb, model.EcosystemRPM, model.EcosystemAPK, model.EcosystemWindows, model.EcosystemDevice, model.EcosystemProgram, model.EcosystemLib)},
+		{"ecosystem of a maker", schema.Bundle, "/$defs/maker_header/properties/ecosystem/enum", strs(
+			model.EcosystemDevice, model.EcosystemProgram, model.EcosystemLib)},
+		{"index version", schema.Index, "/properties/schema_version/enum", []string{
+			model.IndexSchema10, model.IndexSchema11, model.IndexSchema12, model.IndexSchema13, model.IndexSchema14}},
+		{"registry setting", schema.Facts, "/properties/winreg/propertyNames/enum", model.WinRegNames()},
+		{"windows service", schema.Facts, "/properties/winsvc/propertyNames/enum", model.WinSvcNames()},
+		{"windows role", schema.Facts, "/properties/winrole/propertyNames/enum", model.WinRoleNames()},
+		{"service start", schema.Facts, "/$defs/winsvc/properties/start/enum", model.WinStarts()},
 		{"counts", schema.Report, "/$defs/counts/required", strs(model.Verdicts()...)},
 		{"finding kind", schema.Report, "/$defs/finding/properties/kind/enum", strs(
 			model.FindingDetection, model.FindingRows, model.FindingPlatform)},
@@ -135,16 +151,16 @@ func TestFactNamesMatchFactsSchema(t *testing.T) {
 	var groups []string
 	for k := range doc.Properties {
 		// No detection can ask for snaps. They are only a reason in the report.
-		if k != "target" && k != "unknown" && k != "snaps" {
+		if k != "target" && k != "unknown" && k != "not_applicable" && k != "snaps" && !slices.Contains(model.WindowsFactNames(), k) && !slices.Contains(model.MoreFactNames(), k) {
 			groups = append(groups, k)
 		}
 	}
 	if !sameSet(groups, model.FactNames()) {
 		t.Errorf("facts schema groups %v, FactNames() %v", groups, model.FactNames())
 	}
-	want := append([]string{model.FactOS, model.FactPkg}, model.RequestableFacts()...)
+	want := append([]string{model.FactOS, model.FactPkg, model.FactAdvisories}, model.RequestableFacts()...)
 	if !sameSet(want, model.FactNames()) {
-		t.Errorf("FactNames() must be os, pkg and the requestable facts")
+		t.Errorf("FactNames() must be os, pkg, advisories and the requestable facts")
 	}
 }
 

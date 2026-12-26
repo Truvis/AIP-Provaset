@@ -116,7 +116,7 @@ mkdir -p "$TEMP_DIR/content/keys"
 cp -- "$DATA_DIR/signing/$key_name.public.json" "$TEMP_DIR/content/keys/$key_name.json"
 find "$PROJECT_DIR/content/detections" -type f -name '*.json' -exec cp -- {} "$TEMP_DIR/content/detections/" \;
 # Lists that belong to the detections: until when releases get fixes, for example.
-for file in platforms.json taxonomy.yaml withdrawn.yaml; do
+for file in platforms.json retired.json taxonomy.yaml withdrawn.yaml; do
     [ ! -f "$PROJECT_DIR/content/$file" ] || cp -- "$PROJECT_DIR/content/$file" "$TEMP_DIR/content/$file"
 done
 # Links to published threat reports that prove the exploitation of a CVE, and our

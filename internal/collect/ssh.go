@@ -20,6 +20,7 @@ import (
 	"golang.org/x/crypto/ssh/knownhosts"
 
 	"provaset/internal/model"
+	"provaset/internal/onelogin"
 )
 
 // PassphraseEnv names the environment variable that holds the passphrase of
@@ -252,14 +253,17 @@ func knownHostKeyAlgorithms(check ssh.HostKeyCallback, hostPort string) []string
 // sshAuth returns the authentication method: the signer of the caller, else
 // the key file when one is named, else the agent. The returned closer
 // releases the agent connection.
+//
+// Whatever the server answers, a login is sent once (package onelogin).
 func sshAuth(opts OpenOptions) (ssh.AuthMethod, io.Closer, error) {
+	once := &onelogin.Once{}
 	if opts.SSHSigner != nil {
 		signer, err := ssh.NewSignerFromSigner(opts.SSHSigner)
 		if err != nil {
 			// The library's message names the type of the key and no part of it.
 			return nil, nil, fmt.Errorf("ssh key: %w", err)
 		}
-		return ssh.PublicKeys(signer), nil, nil
+		return ssh.PublicKeys(once.Signers(signer)...), nil, nil
 	}
 	if opts.SSHKeyFile != "" {
 		fi, err := os.Stat(opts.SSHKeyFile)
@@ -289,7 +293,7 @@ func sshAuth(opts OpenOptions) (ssh.AuthMethod, io.Closer, error) {
 			// The library's message never contains key material.
 			return nil, nil, fmt.Errorf("ssh key file %s: %w", opts.SSHKeyFile, err)
 		}
-		return ssh.PublicKeys(signer), nil, nil
+		return ssh.PublicKeys(once.Signers(signer)...), nil, nil
 	}
 	sock := os.Getenv("SSH_AUTH_SOCK")
 	if sock == "" {
@@ -299,7 +303,10 @@ func sshAuth(opts OpenOptions) (ssh.AuthMethod, io.Closer, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("ssh agent: %w", err)
 	}
-	return ssh.PublicKeysCallback(agent.NewClient(conn).Signers), conn, nil
+	return ssh.PublicKeysCallback(func() ([]ssh.Signer, error) {
+		list, err := agent.NewClient(conn).Signers()
+		return once.Signers(list...), err
+	}), conn, nil
 }
 
 // sshClientConfig builds the client configuration for one target.
@@ -335,6 +342,7 @@ type sshTransport struct {
 	id     string
 	client *ssh.Client
 	closer io.Closer
+	limit  timeLimit
 	remoteFS
 	closeOnce sync.Once
 	closeErr  error
@@ -417,7 +425,7 @@ func connectSSH(conn net.Conn, t sshTarget, cfg *ssh.ClientConfig) (*sshTranspor
 		return nil, fmt.Errorf("ssh %s: %w", t.id(), err)
 	}
 	_ = conn.SetDeadline(time.Time{})
-	tr := &sshTransport{id: t.id(), client: ssh.NewClient(cc, chans, reqs), line: line}
+	tr := &sshTransport{id: t.id(), client: ssh.NewClient(cc, chans, reqs), line: line, limit: timeLimit{patient: true}}
 	tr.remoteFS = remoteFS{run: tr.run}
 	go func() { // SSH can end before TCP does: a message that says so, or a damaged one
 		_ = tr.client.Wait()
@@ -451,10 +459,11 @@ func (s *sshTransport) runCapped(ctx context.Context, argv []string, maxOut int6
 // run is the one way in which a command goes to the machine. What keeps the
 // machine from harm and the scan from a wrong picture belongs here.
 func (s *sshTransport) run(ctx context.Context, argv []string, timeout time.Duration, maxOut int64) (*CommandResult, error) {
-	if err := ctxErr(ctx); err != nil {
-		return nil, err
-	}
-	line, err := shellCommand(argv)
+	return s.limit.run(ctx, argv, timeout, maxOut, s.send)
+}
+
+func (s *sshTransport) send(ctx context.Context, prefix, argv []string, timeout time.Duration, maxOut int64) (*CommandResult, error) {
+	line, err := shellCommand(argv, prefix...)
 	if err != nil {
 		return nil, err
 	}
@@ -475,9 +484,6 @@ func (s *sshTransport) run(ctx context.Context, argv []string, timeout time.Dura
 	return res, nil
 }
 
-// longestAnswer is the hard end of a command that may take its time.
-const longestAnswer = 10 * time.Minute
-
 // ask sends one exec request. The command line was built by shellCommand
 // from a validated argv, every word single-quoted. Output is capped and the
 // command is killed when the cap or the timeout is reached.
@@ -487,10 +493,7 @@ const longestAnswer = 10 * time.Minute
 // takes longer than any time limit for a question. Its timeout counts from the
 // last byte that came, and longestAnswer ends it in any case.
 func (s *sshTransport) ask(ctx context.Context, argv []string, line string, timeout time.Duration, maxOut int64) (*CommandResult, error) {
-	if timeout <= 0 {
-		timeout = DefaultCommandTimeout
-	}
-	long := maxOut > DefaultMaxOutputBytes
+	long := isLong(maxOut)
 	runCtx, end := context.WithCancelCause(ctx)
 	defer end(nil)
 	late := func(after time.Duration, what string) *time.Timer {
@@ -558,7 +561,7 @@ func (s *sshTransport) ask(ctx context.Context, argv []string, line string, time
 	case waitErr == nil:
 	case errors.As(waitErr, &exitErr):
 		if exitErr.Signal() != "" {
-			return nil, fmt.Errorf("ssh %s: %s: ended by signal %s", s.id, argv[0], printable(exitErr.Signal(), 16))
+			return nil, fmt.Errorf("ssh %s: %s: signal %s: %w", s.id, argv[0], printable(exitErr.Signal(), 16), errKilled)
 		}
 		res.ExitCode = exitErr.ExitStatus()
 	case errors.As(waitErr, &missing):

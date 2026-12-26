@@ -334,10 +334,11 @@ def _bundle_problems(index: dict[str, Any], content: Path, key_id: str) -> list[
             problems.append(f"bundle {entry['path']} has data from {entry['feed_time']}, after the index was made")
         if not str((entry.get("batch") or {}).get("approved_by", "")).strip() or not (entry.get("batch") or {}).get("report_sha256"):
             problems.append(f"bundle {entry['path']} names nobody who approved the batch")
-    table = content / "platforms.json"
-    committed = json.loads(table.read_bytes())["platforms"] if table.is_file() else []
-    if index.get("platforms", []) != committed:
-        problems.append(f"the platform table is not the one in {table}")
+    for key, what in (("platforms", "the platform table"), ("retired", "the table of what gets no security fixes any more")):
+        table = content / f"{key}.json"
+        committed = json.loads(table.read_bytes())[key] if table.is_file() else []
+        if index.get(key, []) != committed:
+            problems.append(f"{what} is not the one in {table}")
     return problems
 
 

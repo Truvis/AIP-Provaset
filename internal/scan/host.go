@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"provaset/internal/collect"
+	"provaset/internal/device"
+	"provaset/internal/document"
 	"provaset/internal/eval"
 	"provaset/internal/model"
 )
@@ -47,16 +49,16 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 		s.opts.OnFacts(tr.Target, facts)
 	}
 	begin := clock(log)
-	results := newResults(s.data, facts)
-	opts := s.eval
-	opts.Trace = log
+	results := newResults(s.data.On(facts, s.started), facts)
+	options := s.evalFor(facts)
+	options.Trace = log
 	var took map[string]time.Duration
 	if s.opts.OnTimes != nil {
 		took = make(map[string]time.Duration, len(s.dets))
 	}
 	for _, det := range s.dets {
 		began, from := clock(log), time.Now()
-		finding, err := evaluate(ctx, det, facts, opts)
+		finding, err := evaluate(ctx, det, facts, options)
 		if took != nil {
 			took[det.ID] = time.Since(from)
 		}
@@ -68,9 +70,15 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 		}
 		tr.DetectionsEvaluated++
 		*found = append(*found, Result{DetectionID: det.ID}) // finish knows the answer
-		results.answer(det, finding, eval.Decides(det, facts, s.eval))
+		results.answer(det, finding, eval.Decides(det, facts, options))
 	}
 	results.finish(tr, s.started)
+	j := newJudged(s)
+	if j.parts(ctx, facts); ctx.Err() != nil {
+		*tr = model.TargetReport{Target: tr.Target, Transport: tr.Transport, ID: tr.ID, Error: "comparing what was found: " + ctx.Err().Error()}
+		return
+	}
+	results.join(j, tr)
 	beside(tr, containers)
 	traceResults(log, begin, tr, results)
 	if took != nil {
@@ -178,8 +186,11 @@ func (s *scanner) guard(ctx context.Context, t collect.Transport, collect func()
 // in steps:
 //
 //  1. os and pkg, which every detection needs;
-//  2. the kernel fact, when a kernel is installed and rows name one: which
-//     of the installed kernels runs decides about its versions;
+//  2. the advisories that the package manager of the target keeps, on
+//     distributions whose advisories are not part of the content, and the
+//     kernel fact, when a kernel is installed and rows name one: which of the
+//     installed kernels runs decides about its versions. Then the programs and
+//     libraries outside of packages, of the kinds that rows speak about;
 //  3. the products of detections whose rows cannot be decided without them;
 //  4. the remaining requests of detections whose rows say "affected", and the
 //     programs of those whose package is not there. When one of these runs, its
@@ -196,16 +207,28 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport, log *model.T
 	if err != nil {
 		return nil, nil, err
 	}
+	if !s.data.Covers(facts.OS) {
+		if err := collect.Advisories(ctx, t, facts); err != nil {
+			return nil, nil, err
+		}
+	}
 	if s.kernelMatters(facts) {
 		if err := collect.Extend(ctx, t, facts, []model.FactRequest{{Fact: model.FactKernel}}); err != nil {
 			return nil, nil, err
 		}
 	}
+	if err := s.strayKernel(ctx, t, facts); err != nil {
+		return nil, nil, err
+	}
+	if err := collect.Parts(ctx, t, facts, s.data.HasParts, s.wantsPart); err != nil {
+		return nil, nil, err
+	}
+	options := s.evalFor(facts)
 	asked := map[string]bool{}
 	who := askers{}
 	var products []model.FactRequest
 	for _, det := range s.dets {
-		for _, r := range eval.Need(det, facts, s.eval) {
+		for _, r := range eval.Need(det, facts, options) {
 			who.add(log, r, det.ID)
 			if r.Fact == model.FactProduct && !asked[r.ID()] {
 				asked[r.ID()] = true
@@ -225,7 +248,7 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport, log *model.T
 		var rest []model.FactRequest
 		aside, wanted := map[string]bool{}, map[string]bool{}
 		for _, det := range s.dets {
-			for _, r := range eval.Need(det, facts, s.eval) {
+			for _, r := range eval.Need(det, facts, options) {
 				who.add(log, r, det.ID)
 				if !asked[r.ID()] && !served[r] {
 					rest = append(rest, r)
@@ -282,6 +305,15 @@ func (s *scanner) also(ctx context.Context, t collect.Transport, facts *model.Fa
 	return nil
 }
 
+// wantsPart reports whether the content says anything about a program or a library.
+func (s *scanner) wantsPart(kind model.PartKind, name string) bool {
+	if len(s.data.About(kind, name)) > 0 {
+		return true
+	}
+	_, listed := s.data.Retired(model.RetiredProgram, name, s.started)
+	return listed && !kind.Library()
+}
+
 // union removes repeated requests and keeps the order of first use. Two kv
 // requests for one path with different formats are both kept, although they
 // share an ID: the collector must see the conflict to report the path as
@@ -310,8 +342,15 @@ func Facts(ctx context.Context, target string, dets []*model.Detection, opts Opt
 		return nil, fmt.Errorf("%w: no facts can be collected from an http or https target, it is for probes only", ErrTarget)
 	}
 	s := newScanner(dets, opts)
+	if document.Understands(target) {
+		_, facts, err := s.readRecorded(target)
+		return facts, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, s.opts.TargetTimeout)
 	defer cancel()
+	if device.Understands(target) {
+		return s.readDevice(ctx, target)
+	}
 	log := s.trace(target)
 	t, err := s.open(ctx, target, log)
 	if err != nil {

@@ -1,0 +1,38 @@
+<registry xmlns="http://www.iana.org/assignments" id="ssh-parameters">
+  <updated>2026-12-24</updated>
+  <registry id="ssh-parameters-16">
+    <record>
+      <value>diffie-hellman-group1-sha1</value>
+      <implement>SHOULD NOT</implement>
+    </record>
+    <record>
+      <value>rsa1024-sha1</value>
+      <implement>MUST NOT</implement>
+    </record>
+    <record>
+      <value>curve25519-sha256</value>
+      <implement>SHOULD</implement>
+    </record>
+  </registry>
+  <registry id="ssh-parameters-17">
+    <record>
+      <value>3des-cbc</value>
+    </record>
+    <record>
+      <value>aes128-ctr</value>
+    </record>
+  </registry>
+  <registry id="ssh-parameters-18">
+    <record>
+      <value>hmac-sha2-256</value>
+    </record>
+  </registry>
+  <registry id="ssh-parameters-19">
+    <record>
+      <value>ssh-rsa</value>
+    </record>
+    <record>
+      <value>ssh-ed25519</value>
+    </record>
+  </registry>
+</registry>

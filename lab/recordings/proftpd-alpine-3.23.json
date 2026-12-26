@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "name": "proftpd-alpine-3.23",
+  "date": "2026-12-25",
+  "by": "lab",
+  "source": {
+    "image": "alpine@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2",
+    "package": "proftpd 1.3.9g-r0",
+    "setting": "as shipped"
+  },
+  "truth": {
+    "kind": "server",
+    "maker": "Alpine Linux",
+    "product": "Alpine Linux",
+    "version": "3.23",
+    "programs": [
+      {
+        "port": 2121,
+        "product": "ProFTPD",
+        "version": "1.3.9g",
+        "package_version": "1.3.9g-r0"
+      }
+    ]
+  },
+  "exchanges": [
+    {
+      "question": "listen",
+      "port": 2121,
+      "bytes": "MjIwIFByb0ZUUEQgU2VydmVyIChQcm9GVFBEIERlZmF1bHQgSW5zdGFsbGF0aW9uKSBbMTcyLjMwLjc3LjJdDQo="
+    }
+  ]
+}
