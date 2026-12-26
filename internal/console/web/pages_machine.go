@@ -250,8 +250,10 @@ func (s *Server) machineHead(r *Request, part string) (*machinePage, error) {
 	}
 	page.head(now)
 	page.CanLogin = page.Operator && m.Kind == core.AccessSSH && m.Enabled && len(running.Items) == 0 && m.HostKey == core.HostKeyApproved && m.CredentialID != ""
-	page.CanCheck = page.Operator && m.Enabled && len(running.Items) == 0 && (page.Trouble == core.TroubleNone || page.Trouble == core.TroubleNeverScanned)
-	if issue, ok := issueOf(m); ok && page.Operator && page.Trouble != core.TroubleNeverScanned && len(running.Items) == 0 {
+	// Nothing is wrong with the way in: a scan is what comes next.
+	ready := page.Trouble == core.TroubleNone || page.Trouble == core.TroubleNeverScanned || page.Trouble == core.TroubleOutdated
+	page.CanCheck = page.Operator && m.Enabled && len(running.Items) == 0 && ready
+	if issue, ok := issueOf(m); ok && page.Operator && !ready && len(running.Items) == 0 {
 		page.Next = Segment{Text: core.NextStepLabel(issue.Trouble), Href: nextStepHref(issue)}
 		switch issue.Trouble {
 		case core.TroubleKeyWaits:
@@ -619,7 +621,7 @@ func (s *Server) machineAccess(r *Request, page *machinePage) (*machineAccess, e
 		out.Cannot = points("close", "Files that only root may read. They are listed by name when a detection needs them", "Software inside containers that run on the machine",
 			"Libraries of programming languages, and programs that were built by hand outside the usual directories", "A server that was started with another settings file than the default one")
 	}
-	if page.Trouble != core.TroubleNone && page.Trouble != core.TroubleNeverScanned {
+	if page.Trouble != core.TroubleNone && page.Trouble != core.TroubleNeverScanned && page.Trouble != core.TroubleOutdated {
 		if out.Repair, err = s.repairOf(ctx, r, page); err != nil {
 			return nil, err
 		}

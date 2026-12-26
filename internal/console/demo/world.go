@@ -167,6 +167,9 @@ func (s services) open(ctx context.Context) (*World, func()) {
 	}
 	w.mu.Lock()
 	w.goOn()
+	for _, m := range w.machineAt {
+		m.Outdated = core.Outdated(m.LastGoodScanAt, w.now())
+	}
 	return w, w.mu.Unlock
 }
 

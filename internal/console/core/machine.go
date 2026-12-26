@@ -65,6 +65,9 @@ type Machine struct {
 	LastScanAt     time.Time `json:"last_scan_at,omitzero"`
 	LastGoodScanAt time.Time `json:"last_good_scan_at,omitzero"`
 	LastError      string    `json:"last_error,omitempty"`
+	// Outdated is true when the last good scan is more than FreshDays ago. The
+	// machine then counts as not checked. The store sets it from its clock.
+	Outdated bool `json:"outdated,omitempty"`
 	// OS is what the last good scan found, for example "Debian GNU/Linux 12".
 	OS string `json:"os,omitempty"`
 	// VersionState says how far the version data covers the machine, after

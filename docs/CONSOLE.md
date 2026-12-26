@@ -181,6 +181,8 @@ The list of evaluated detections must come from the engine and not be guessed fr
 
 **A machine without version data is never clean.** For a system that the content has no rows for, only single detections are checked. The same goes for packages that could not be compared, and for a release that gets no security fixes any more. Such a machine counts as checked, and the dashboard, the list of machines, its page and every report say what is missing.
 
+**A machine counts as checked for 8 days.** The last scan of it has to be good and at most 8 days old (`core.FreshDays`). This one rule holds for the overview, the lists, the access page, the filters, the chart and every report. An older answer is shown with its day and as "Not checked since", and the next step is a scan. Whoever scans less often than once a week sees this between two scans, and that is meant so.
+
 **A web server that hides its version is never clean.** Nothing was decided about it. Its state is "Not decided" on the overview, in the list of machines, on its page and on the page of the scan, and the reports count it apart. The same holds for a machine whose list of packages or release could not be read: the pages say so and do not blame the content.
 
 **An update that waits for a restart is not the end.** The package on the disk has the fix, and the program that runs does not. A finding is resolved by the package. Where the scanner sees a program or a kernel that runs since before its update, the overview, the list of machines, the machine and the closed findings on it say so, and the overview is not green. The scanner looks only at programs that a detection asks for, so the page of a closed finding always says what a restart is for.

@@ -263,7 +263,7 @@ func clean(ctx context.Context, r Reader, o Overview, now time.Time) (bool, erro
 	if err != nil || len(oldest.Items) == 0 {
 		return false, err
 	}
-	return now.Sub(oldest.Items[0].LastGoodScanAt) <= FreshDays*24*time.Hour, nil
+	return !Outdated(oldest.Items[0].LastGoodScanAt, now), nil
 }
 
 func (s *DashboardService) Trend(ctx context.Context, p Principal, f SpanFilter, from, to Day) ([]TrendPoint, error) {
