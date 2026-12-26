@@ -573,6 +573,17 @@ func entriesOf(dirs []string, text string) map[string][]DirEntry {
 	return out
 }
 
+// refused notes a directory of a program that nobody could look into. A target without the
+// commands refuses every directory for one reason, and that is one sentence and not one for
+// each program.
+func (p *programs) refused(name, dir string, err error) {
+	if errors.Is(err, ErrCommandNotFound) {
+		p.unsure("", "the target has no command that lists a directory, so the directories of programs were not looked at")
+		return
+	}
+	p.unsure(name, "%s: %s", hideHome(dir), cause(err))
+}
+
 // --- usual directories ---------------------------------------------------------------------
 
 func (p *programs) fromUsual() {
@@ -615,7 +626,7 @@ func (p *programs) fromUsual() {
 			}
 			parent := path.Dir(dir)
 			if err := denied[parent]; err != nil {
-				p.unsure(e.name, "%s", reasonAt(parent, err))
+				p.refused(e.name, parent, err)
 			}
 			for _, entry := range tree[parent] {
 				if ok, _ := path.Match(path.Base(dir), entry.Name); ok && (entry.IsDir || entry.IsSymlink) {

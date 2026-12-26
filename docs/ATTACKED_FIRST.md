@@ -21,7 +21,7 @@ CISA, the cyber security agency of the United States, keeps a public list of fla
 | Programs on Windows, and one setting | 93 | 39 |
 | **Together** | **1,058** | **246** |
 
-**The machines and devices in this count are made by the test.** No real Windows Server, no real program on Windows and no real device was asked yet. So on Windows nothing is called "not affected". Of the programs on Linux 22 were tried as they come from their makers (`docs/LIMITS.md` 7.4b), of the devices only VyOS and simulators (`docs/DEVICES.md`).
+**The machines and devices in this count are made by the test.** No real Windows Server, no real program on Windows and no real device was asked yet. So on Windows nothing is called "not affected". Of the programs and libraries on Linux 22 were tried as they come from their makers (`docs/LIMITS.md` 7.4b), of the devices only VyOS and simulators (`docs/DEVICES.md`).
 
 **140 more are seen and not judged.** An old Windows, an old Office, Flash, or a router whose maker has given it up gets one line that says so, and the line names no flaw. For 82 more, 22 of them used by ransomware groups, the version data is in the scanner and nothing reads the version yet, or nobody knows whether it is read right: 49 are about programs on Windows (test W6), 27 about macOS, four about devices, and two about a server that runs on Windows only.
 
@@ -44,10 +44,10 @@ CISA, the cyber security agency of the United States, keeps a public list of fla
 
 ### 1.2 What the number does not say
 
-- **It counts flaws and not customers.** A Flash flaw of 2012 counts as much as this month's flaw in the Windows web server. The builders' table therefore has a column with the flaws that CISA added in 2026: 383, and today we find 49 of them.
+- **It counts flaws and not customers.** A Flash flaw of 2012 counts as much as this month's flaw in the Windows web server. The builders' table therefore has a column with the flaws that CISA added in 2026: 383. We find 243 of them, and it was 49 on 2025-12-25.
 - **The list grows,** by 45 a month since September. Who stands still falls back. The command in section 6 names each new flaw that nobody has looked at.
-- **"Can find" holds for the places that the check knows.** 115 of today's 253 are flaws of browsers that we see only in the packages of Linux. A Chrome on Windows with the same flaw is not seen before steps 14 and 28.
-- "Today" is the scanner with the test data of 2026-12-25. A signed release for customers does not exist yet.
+- **"Can find" holds for the places that the check knows.** One place is enough for the count. A flaw of Grafana is found in the package of a distribution, and not in a Grafana that somebody has unpacked on his own. Section 4.6 names more.
+- The table below 1.1 is the plan of 2025-12-25, with the numbers of that day. What came of it stands in 4.6. A signed release for customers does not exist yet.
 - No finding never means "safe".
 
 ### 1.3 Which ones we never will find, and why

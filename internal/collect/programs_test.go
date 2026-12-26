@@ -266,6 +266,20 @@ func TestProgramsThatCannotBeSeen(t *testing.T) {
 	})
 }
 
+// An image without ls and stat refuses every directory, and that is one reason.
+func TestATargetWithoutCommands(t *testing.T) {
+	p := newPrograms(t.Context(), newRooted(t, host(nil), nil), &model.Facts{}, model.PartProgram)
+	for _, dir := range []string{"/opt", "/usr/local", "/srv/x"} {
+		p.refused("tomcat", dir, fmt.Errorf("stat: %w", ErrCommandNotFound))
+		p.refused("webmin", dir, fmt.Errorf("stat: %w", ErrCommandNotFound))
+	}
+	p.refused("webmin", "/opt", os.ErrPermission)
+	want := []model.UnknownFact{{Path: "parts.program", Reason: "the target has no command that lists a directory, so the directories of programs were not looked at"}, {Path: "parts.program.webmin", Reason: "/opt: permission denied"}}
+	if got := joinReasons(p.unknown); !slices.Equal(got, want) {
+		t.Errorf("%+v", got)
+	}
+}
+
 func TestProgramFilesThatLie(t *testing.T) {
 	pom := fmt.Sprintf(confluencePom, "8.5.3")
 	files := host(map[string]string{
