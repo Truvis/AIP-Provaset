@@ -66,6 +66,7 @@ bases:
 
 # ---- services --------------------------------------------------------------------------------------------------------
 # packages  by family. The version of a row holds for all of them. "with" are more packages, in the version of the system
+# writes    pattern of places outside of /var that the service itself writes to
 # unit      what has to run. memory: MB of one machine with it at rest (README.md, section "Memory")
 # recipe    an entry of pipeline/provaforge/forge/back/recipes.yaml. "ask" in a proof runs the program's own test from there
 # settings  write: files. run: shell. restart: false leaves the old process running (then "broken" is real)
@@ -355,6 +356,7 @@ services:
       mkdir -p /opt/tomcat && tar -xzf /root/project-file -C /opt/tomcat --strip-components=1 && chown -R tomcat:tomcat /opt/tomcat
       printf '[Unit]\nDescription=Tomcat of the project\nAfter=network.target\n[Service]\nUser=tomcat\nEnvironment=CATALINA_PID=/opt/tomcat/temp/tomcat.pid\nType=forking\nPIDFile=/opt/tomcat/temp/tomcat.pid\nExecStart=/opt/tomcat/bin/startup.sh\nExecStop=/opt/tomcat/bin/shutdown.sh\n[Install]\nWantedBy=multi-user.target\n' > /etc/systemd/system/lab-tomcat.service
       systemctl daemon-reload && systemctl enable -q lab-tomcat.service
+    writes: "^/opt/tomcat/(logs|work|temp)(/|$)"
     installed: "/opt/tomcat/bin/version.sh | sed -n 's|^Server version: *Apache Tomcat/||p'"
     settings:
       default:
@@ -488,6 +490,7 @@ services:
   docker:
     title: Docker Engine in a container of its own
     packages: {debian: [docker.io]}
+    with: [python3]
     unit: {debian: docker.service}
     nested: true
     memory: 130
@@ -497,12 +500,45 @@ services:
         proof: [{run: "docker version --format '{{.Server.Version}}'", has: "^20[.]10"}]
         closes: {CVE-2024-41110: "The vendor: who does not use authorization plugins is not affected"}
       "on":
-        says: an authorization plugin is named
-        write: {/etc/docker/daemon.json: "{\"authorization-plugins\": [\"lab-plugin\"]}\n"}
-        proof: [{run: "docker version 2>&1", has: "lab-plugin"}]
+        says: an authorization plugin decides about every request. It is one of the lab and allows everything
+        write:
+          /etc/docker/daemon.json: "{\"authorization-plugins\": [\"lab-plugin\"]}\n"
+          /etc/docker/plugins/lab-plugin.spec: "unix:///run/lab-plugin.sock\n"
+          /etc/systemd/system/lab-plugin.service: "[Unit]\nBefore=docker.service\n[Service]\nType=notify\nExecStart=/usr/bin/python3 /opt/lab-plugin.py\n[Install]\nWantedBy=multi-user.target\n"
+          /opt/lab-plugin.py: |
+            """An authorization plugin of the lab: it allows everything. Docker does not start without a plugin that answers."""
+            import http.server, json, os, socket, socketserver
+
+            class Plugin(http.server.BaseHTTPRequestHandler):
+                def do_POST(self):
+                    self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                    body = json.dumps({"Implements": ["authz"]} if self.path == "/Plugin.Activate" else {"Allow": True}).encode()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/vnd.docker.plugins.v1.1+json")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+
+                def log_message(self, *_):
+                    pass
+
+                def address_string(self):
+                    return "docker"
+
+            class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+                daemon_threads = True
+
+            if os.path.exists("/run/lab-plugin.sock"):
+                os.unlink("/run/lab-plugin.sock")
+            server = Server("/run/lab-plugin.sock", Plugin)
+            with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as ready:
+                ready.sendto(b"READY=1", os.environ["NOTIFY_SOCKET"])
+            server.serve_forever()
+        run: systemctl daemon-reload && systemctl enable -q --now lab-plugin.service
+        proof: [{run: "docker info --format '{{.Plugins.Authorization}}'", has: "lab-plugin"}]
 
 # ---- rows ------------------------------------------------------------------------------------------------------------
-# day: a day on which the archive had this version. source: where the words "affected" and "repaired" come from.
+# also: other version numbers of packages that belong to the same build. day: a day on which the archive had this version. source: where the words "affected" and "repaired" come from.
 
 rows:
   - {id: openssh-d12-old, service: openssh, base: debian-12, version: "1:9.2p1-2+deb12u2", day: 20240115T000000Z, states: [default, "on", "off", broken], flaws: {CVE-2024-6387: affected, CVE-2025-26465: affected, CVE-2023-48795: repaired}, source: "https://security-tracker.debian.org/tracker/source-package/openssh"}
@@ -522,7 +558,7 @@ rows:
   - {id: apache-d11-paths, service: apache-paths, base: debian-11, version: "2.4.49-1", suite: sid, day: 20210920T000000Z, states: [default, "on"], flaws: {CVE-2021-41773: affected, CVE-2021-42013: affected}, source: "https://httpd.apache.org/security/vulnerabilities_24.html"}
 
   - {id: samba-u20-old, service: samba, base: ubuntu-20.04, version: "2:4.11.6+dfsg-0ubuntu1", day: 20230401T000000Z, states: [default, "on", "off", broken], flaws: {CVE-2020-1472: affected}, source: "https://ubuntu.com/security/notices/USN-4510-1"}
-  - {id: samba-d12-old, service: samba, base: debian-12, version: "2:4.17.12+dfsg-0+deb12u2", day: 20250910T000000Z, states: [default], flaws: {CVE-2020-1472: repaired, CVE-2025-10230: affected}, source: "https://security-tracker.debian.org/tracker/CVE-2025-10230"}
+  - {id: samba-d12-old, service: samba, base: debian-12, version: "2:4.17.12+dfsg-0+deb12u2", also: ["2:2.6.2+samba4.17.12+dfsg-0+deb12u2"], day: 20250910T000000Z, states: [default], flaws: {CVE-2020-1472: repaired, CVE-2025-10230: affected}, source: "https://security-tracker.debian.org/tracker/CVE-2025-10230"}
 
   - {id: php-d10-old, service: php, base: debian-10, version: "7.3.9-1~deb10u1", day: 20190924T000000Z, states: [default, "on"], flaws: {CVE-2019-11043: affected}, source: "https://www.debian.org/security/2019/dsa-4552"}
   - {id: php-d12-old, service: php-8.2, base: debian-12, version: "8.2.26-1~deb12u1", day: 20241210T000000Z, states: [default], flaws: {CVE-2025-1861: affected}, source: "https://security-tracker.debian.org/tracker/CVE-2025-1861"}

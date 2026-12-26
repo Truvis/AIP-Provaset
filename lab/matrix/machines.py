@@ -233,7 +233,8 @@ tar --numeric-owner --exclude=./dev/* -C /build -cf /root/build.tar .
         elif build.packages:
             # Every package that exists in this version is taken in it, whatever else depends on it. "*" takes no version, "/./" does.
             other = f"Package: *\\nPin: release n={build.row['suite']}\\nPin-Priority: 100\\n\\n" if build.row.get("suite") else ""
-            script += (f"printf '{other}Package: /./\\nPin: version {build.version}\\nPin-Priority: 1001\\n' > /etc/apt/preferences.d/lab\n"
+            pins = "\\n".join(f"Package: /./\\nPin: version {one}\\nPin-Priority: 1001\\n" for one in [build.version, *(build.row.get("also") or [])])
+            script += (f"printf '{other}{pins}' > /etc/apt/preferences.d/lab\n"
                        "export DEBIAN_FRONTEND=noninteractive\n"
                        f"apt-get -q -y --allow-downgrades -o Dpkg::Options::=--force-confold install {' '.join(build.packages)} {more} >/tmp/lab-out 2>&1 || {{ tail -8 /tmp/lab-out; exit 1; }}\n")
         elif more:

@@ -185,7 +185,9 @@ class Run:
         out, after = [], self._pulse(machine)
         if before != after:
             out.append(f"the service was {' '.join(before.split())} and is {' '.join(after.split())}")
-        changed = self.incus.shell(name_of(machine), f"for d in {HOLY}; do [ ! -d $d ] || find $d -xdev -newer {MARK} -print; done | head -20").stdout.split()
+        changed = self.incus.shell(name_of(machine), f"for d in {HOLY}; do [ ! -d $d ] || find $d -xdev -newer {MARK} -print; done | head -200").stdout.split()
+        own = machine.build.service.get("writes")
+        changed = [path for path in changed if not (own and re.search(own, path))][:20]
         if changed:
             out.append(f"changed while the scan ran: {' '.join(changed)}")
         return out

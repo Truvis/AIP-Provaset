@@ -27,8 +27,8 @@ DAY = re.compile(r"^20\d{6}T\d{6}Z$")
 HASH = re.compile(r"^[0-9a-f]{64}$")
 SETTING_FIELDS = {"says", "first", "write", "run", "restart", "ends", "proof", "closes", "unclear"}
 PROOF_FIELDS = {"run", "ask", "has", "hasnt", "exit"}
-SERVICE_FIELDS = {"title", "like", "packages", "with", "unit", "recipe", "memory", "nested", "install", "installed", "settings"}
-ROW_FIELDS = {"id", "service", "base", "version", "day", "suite", "url", "states", "flaws", "repairs", "source"}
+SERVICE_FIELDS = {"title", "like", "packages", "with", "unit", "recipe", "memory", "nested", "install", "installed", "writes", "settings"}
+ROW_FIELDS = {"id", "service", "base", "version", "also", "day", "suite", "url", "states", "flaws", "repairs", "source"}
 
 
 class TableError(Exception):

@@ -405,6 +405,13 @@ class ARun(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(results["machines"]["openssh-d12-old--on"]["harm"], ["changed while the scan ran: /etc/passwd"])
 
+    def test_a_service_may_write_its_own_files(self) -> None:
+        self.set_state([[r"-newer", "/opt/own/log\n/etc/passwd\n", 0, "--on"], [r"-newer", "/opt/own/log\n", 0, "--off"], *OK_SYSTEM])
+        real = table.service_of
+        with mock.patch.object(table, "service_of", lambda data, name: {**real(data, name), "writes": "^/opt/own/"}):
+            _, _, results = self.go()
+        self.assertEqual({k.split("--")[1]: e["harm"] for k, e in results["machines"].items() if e["harm"]}, {"on": ["changed while the scan ran: /etc/passwd"]})
+
     def test_a_machine_that_falls_over_is_a_result(self) -> None:
         real = run.Run._pulse
 
