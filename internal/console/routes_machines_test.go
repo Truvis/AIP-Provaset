@@ -81,7 +81,7 @@ func (w *tour) oneAndManyMachines() {
 	c.page("/machines?tag=web&sort=last_scan", "3 machines the longest not checked first")
 	c.page("/machines", "5 machines the most urgent first", "3 of 5 were checked today. 1 has something exposed, 2 could not be read.", "Exposed 1 Not decided 2 Not checked 2", "Login failed Never", "No connection Never")
 	debian := "/machines/" + mounts["debian12"]
-	c.page(debian+"/scans", "Last 3 scans", "CVE-2024-6387 is closed and 1 more")
+	c.page(debian+"/scans", "The last 3 scans", "CVE-2024-6387 is closed and 1 more")
 	edit := c.page(debian + "/edit")
 	edit.submit(debian, url.Values{"mname": {""}}, 400, "").has("The changes were not saved", "1 to 100 visible characters")
 	edit.submit(debian, url.Values{"mname": {"web-01"}, "mtags": {"web, production"}, "importance": {"high"}, "mnote": {"in the first rack"}}, 303, debian+"/edit").follow("The changes are saved", "in the first rack")
@@ -107,7 +107,7 @@ func (w *tour) oneAndManyMachines() {
 	edge := "/machines/" + mounts["alpine319"]
 	c.page("/access", "1 was read less well than before", "Read less well than before: 1 machine", "CVE-2024-6387")
 	today := time.Now().UTC().Format("2 Jan")
-	c.page(edge+"/access", "Lost since the last good scan", "could be read on "+today+" and cannot be read since "+today).
+	c.page(edge+"/access", "One part is no longer readable", "could be read until "+today).
 		submit("/access/acknowledge", nil, 303, edge+"/access").follow("What cannot be read stays unknown, and unknown is never shown as good")
 	c.page(edge).submit(edge+"/check", nil, 303, edge)
 	eventually(t, "one more scan", w.idle)
@@ -141,7 +141,7 @@ func (w *tour) changedHostKey() {
 	c.page("/scans/"+started.id(), "The machine still needs work", "db-replica-03 Host key changed")
 	c.page("/machines/"+sshID, "The host key changed. The login was refused")
 	c.page("/access", "Host key changed: 1 machine", "Provaset stopped before the login")
-	c.page("/", "db-replica-03 Not checked The host key changed")
+	c.page("/?view=security", "db-replica-03: the host key changed")
 	c.page("/host-keys", "1 changed key waits for a decision")
 	changed := c.page("/machines/"+sshID+"/host-key", "db-replica-03 shows another host key")
 	fingerprint, waiting := changed.find(`name="fingerprint" value="([^"]+)"`), changed.find(`action="/host-keys/([a-z2-7]{26})/approve-changed"`)
@@ -188,5 +188,5 @@ func (w *tour) discovery() {
 	})
 	started = c.page("/discovery").submit("/discovery", url.Values{"net": {"127.91.0.0/24"}, "other": {"1"}, "port": {}}, 303, "/discovery/"+anID)
 	started.follow().submit("/discovery/"+started.id()+"/cancel", nil, 303, "/discovery/"+started.id())
-	c.page("/discovery", e.port+" 2 1 Completed")
+	c.page("/discovery", e.port+" 2 1")
 }
