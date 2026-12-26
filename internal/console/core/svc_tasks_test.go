@@ -127,6 +127,12 @@ func TestATaskFromStartToProof(t *testing.T) {
 	if len(plan.Tasks) != 2 || plan.Tasks[0].Task.Assignee.Label() != "Payments" || plan.Tasks[1].Task.Assignee.Label() != "Payments" || plan.Tasks[0].Task.Findings+plan.Tasks[1].Task.Findings != 6 {
 		t.Fatalf("the plan by owner: %+v", plan)
 	}
+	// Whoever chooses one finding gets a task that ends both of the machine, and
+	// the plan says so.
+	one := core.NewTasks{Selection: core.FindingSelection{IDs: []string{ask(o.bench, func(r core.Reader) (map[string]core.Finding, error) { return r.FindingsOfMachine(bg, a.ID) })["CVE-2"].ID}}}
+	if plan, err = o.tasks.Plan(bg, operator, one); err != nil || len(plan.Tasks) != 1 || plan.Tasks[0].Task.Findings != 2 || plan.Tasks[0].Task.Exposed != 2 || plan.Tasks[0].Task.Machines != 1 {
+		t.Fatalf("the plan for one finding: %+v, %v", plan, err)
+	}
 
 	o.wait(time.Hour)
 	task := o.make(core.NewTasks{Assignee: core.AssigneeInput{TeamID: o.payments.ID}})

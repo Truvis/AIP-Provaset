@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"io"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -284,6 +285,11 @@ func plan(ctx context.Context, r Reader, in NewTasks) (out TaskPlan, byTask [][]
 		return out, nil, err
 	}
 	out.Closed = closed
+	if !in.Setting {
+		if pairs, err = wholeUpdates(ctx, r, pairs); err != nil {
+			return out, nil, err
+		}
+	}
 	type key struct{ what, owner string }
 	place := map[key]int{}
 	for _, x := range pairs {
@@ -339,6 +345,34 @@ func plan(ctx context.Context, r Reader, in NewTasks) (out TaskPlan, byTask [][]
 		t.Place()
 	}
 	return out, byTask, nil
+}
+
+// wholeUpdates counts everything that an update ends on a machine. Somebody can
+// choose one finding of a package, and its task has all of them: their number,
+// their earliest date, and whether attackers use one.
+func wholeUpdates(ctx context.Context, r Reader, pairs []TaskPair) ([]TaskPair, error) {
+	type place struct{ fix, machine string }
+	fixes, machines, chosen := map[string]bool{}, map[string]bool{}, map[place]int{}
+	for i, x := range pairs {
+		if (x.Fix.Kind == FixUpdate || x.Fix.Kind == FixSubscription) && !x.InTask {
+			fixes[x.Fix.Key()], machines[x.Machine.ID], chosen[place{StoredFix(x.Fix), x.Machine.ID}] = true, true, i
+		}
+	}
+	if len(chosen) == 0 {
+		return pairs, nil
+	}
+	f := FindingFilter{States: []FindingState{FindingOpen}, Fixes: slices.Sorted(maps.Keys(fixes)), Machines: slices.Sorted(maps.Keys(machines))}
+	all, _, err := r.TaskPairs(ctx, FindingSelection{Filter: &f}, false)
+	if err != nil {
+		return nil, err
+	}
+	pairs = slices.Clone(pairs)
+	for _, x := range all {
+		if i, ok := chosen[place{StoredFix(x.Fix), x.Machine.ID}]; ok {
+			pairs[i] = x
+		}
+	}
+	return pairs, nil
 }
 
 func (s *TaskService) Plan(ctx context.Context, p Principal, in NewTasks) (TaskPlan, error) {
