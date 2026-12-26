@@ -1,0 +1,20 @@
+## mfsa2024-51.yml
+announced: October 9, 2024
+impact: critical
+fixed_in:
+- Firefox 131.0.2
+- Firefox ESR 128.3.1
+- Firefox ESR 115.16.1
+title: A title
+advisories:
+  CVE-2024-9680:
+    title: Use-after-free in Animation timeline
+    impact: critical
+    reporter: Some Person
+    description: |
+      Words.
+    bugs:
+      - url: 1923344
+  MFSA-TMP-2024-0001:
+    title: No number yet
+    impact: low

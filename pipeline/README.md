@@ -194,6 +194,7 @@ provaforge bundle --out dist/bundles --content dist/content --downloads work/fee
 | Feed | File | Read as |
 | --- | --- | --- |
 | Debian security tracker | `tracker/data/json`, 105 MB | JSON, whole |
+| Extended LTS of Debian 9, 10 and 11 | `extended-lts/tracker/data/json`, 162 MB, once a day at most | stream, one package at a time |
 | Ubuntu | `osv/osv-all.tar.xz`, 76 MB, 16 GB unpacked | stream, one record at a time |
 | Red Hat | `csaf_vex_<day>.tar.zst`, 493 MB, 28 GB unpacked, named by `archive_latest.txt` and checked against its `.sha256` | stream, one document at a time |
 | Alpine secdb | `main.json` and `community.json` per release | JSON, whole |
@@ -201,6 +202,7 @@ provaforge bundle --out dist/bundles --content dist/content --downloads work/fee
 | Rocky Linux | `updateinfo.xml.gz` of 8 to 12 repositories per release, named by `repomd.xml` and checked against its sha256 | stream |
 | Azure Linux | `Azure Linux/all.zip` of OSV, 22 MB | one record at a time |
 | SUSE and openSUSE | nine OVAL files, `<product>-affected.xml.bz2`, 6 to 30 MB, up to 1.2 GB unpacked. Then `SUSE/all.zip` and `openSUSE/all.zip` of OSV, 54 and 25 MB. Each once a day at most | stream, then one record at a time |
+| Amazon Linux 2023 | `updateinfo.xml.gz` of its repository, 2.7 MB, in the directory that `mirror.list` names, checked against its sha256 | stream |
 | CISA KEV | `known_exploited_vulnerabilities.json` | JSON, whole |
 
 Sizes are of December 2026. What the readers decide, and where that needed care:
@@ -213,6 +215,9 @@ Sizes are of December 2026. What the readers decide, and where that needed care:
 - **AlmaLinux and Rocky Linux.** Every package of an advisory gets every CVE of it, and the highest version stands, as in `dnf`. The epoch of a source is that of its packages when they agree. `mod_ssl` and `httpd` do not, and then the rows are about the packages. A module build whose stream nobody names is left out and counted.
 - **Azure Linux.** A flaw is open when its last affected version is the newest one that any record names for the package. Otherwise it is undetermined.
 - **SUSE.** The OVAL files are the first source: they name open flaws too, except the one of Tumbleweed, whose file is therefore not complete (`suse-oval-updates`). The records of updates at OSV fill what the files lack, and `report.md` counts what they added. When both name a fixed version, the higher one stands. SLES 16 and SL Micro 6.2 also get what only the records of Leap 16 name. When one of the two sources cannot be read, the old rows stay. Without old rows the other one stands alone: the file is then not complete, and from the records alone it has the feed name `suse-osv` and no open flaws. Products, modules, updates for subscribers, kernels and packages: see the texts at the top of `suse.py` and `suse_osv.py` in `provaforge/bundles`.
+
+- **Debian after its end.** What the tracker of Extended LTS calls open and end-of-life is undetermined: nobody has looked at it. In December 2026 that were 85,980 entries of three releases.
+- **Amazon Linux.** Every line is about a binary package. The file is never complete, because the list names a flaw only when its update is out. Amazon Linux 2 is left out: `amazon.py` in `provaforge/bundles` says why.
 
 So is an entry of any other feed that cannot be read: a host must not look clean because a publisher mistyped a version. Everything of this kind, and all that was left out, is counted in `report.md`, with examples.
 
@@ -248,13 +253,20 @@ provaforge sources doc                   # writes docs/SOURCES.md; --check only 
 
 ## Lists
 
-`provaforge lists build` (or `make content-lists`) makes 14 files from 22 sources. `schema/list.schema.json` describes every line.
+`provaforge lists build` (or `make content-lists`) makes 30 files from 41 sources. `schema/list.schema.json` describes every line.
 
 | List | Lines in December 2026 | From | Good for |
 | --- | --- | --- | --- |
 | `end-of-support` | 490 products | endoflife.date | "no more fixes since", newest version |
 | `attacked` | 1,867 | CISA KEV | maker, product, what to do: the fields that the signals bundle leaves out |
 | `decisions` | 245,452 | CISA Vulnrichment | is it used or shown in public, can an attack run by itself, a score where the maker gave none |
+| `attacked-eu` | 182 | EU KEV, EUVD, CIRCL | flaws that authorities in Europe call attacked. 40 of them are not on CISA's list |
+| `exploit-db`, `exploit-repositories` | 28,160 and 13,207 | Exploit-DB, PoC-in-GitHub | since when something about a flaw is public, and how much. Never a link, a title or an author |
+| `exploit-forecast` | 434,330 | EPSS | a forecast, never "not attacked" |
+| `maker-*`, nine files | 811 programs | Atlassian, Tomcat, httpd, PostgreSQL, curl, Mozilla, Zimbra, Jenkins, Apple | flawed and repaired versions, according to the maker. What it does not name is unknown |
+| `oracle-patches` | 14,578 flaws | Oracle | the patch update that repairs a flaw. Oracle keeps the version when it repairs, so no list of versions can say it. All 29 attacked flaws of Oracle since 2016 are in it |
+| `known-keys` | 28,473 keys | badkeys, House of Keys | SSH host keys and certificates that are the same in every copy of a device, an image or a program, so that everybody has the private half. No line says where that is |
+| `card-makers` | 54,253 | IEEE | the maker behind a MAC address |
 | `windows-updates` | 970 | Microsoft: release health, hotpatch notes, monthly documents | kind, day, build, baseline, restart and predecessor of every update of Windows 10, 11 and Server 2016 to 2025 |
 | `microsoft-flaws` | 21,991 | Microsoft's monthly documents | attacked or not, what is needed beside the update, mitigations and workarounds in Microsoft's words |
 | `server-software` | 247 programs | Bitnami | flawed versions of programs that no distribution packages |
@@ -275,13 +287,15 @@ Rules that hold for all of them:
 
 ```sh
 provaforge lists about CVE-2021-44228           # what the lists say, each part with source and licence
+provaforge lists key host.pub cert.pem          # is the private half of this key published?
+provaforge lists attacks --bundles dist/bundles # the lists about attacks in the form that the console reads (docs/ATTACK_LISTS.md)
 provaforge lists next --bundles dist/bundles    # attacked flaws that nothing covers yet, the most urgent first (--ids for the ids)
 provaforge lists platforms                      # where content/platforms.json and end-of-support do not agree
 provaforge lists device "6ES7515-2AM02-0AB0" "V2.9.4"      # flaws of a controller in the version that its operator names
 provaforge research --id CVE-2024-6387 --lists dist/lists   # puts the same facts beside the evidence, for the reviewer and not for the model
 ```
 
-The first run fetches about 850 MB, most of it for `decisions` (445 MB) and the zip of npm (226 MB). A run over files that are there takes about two minutes. `industrial` keeps every notice on disk (about 35 MB): the first run asks for 1,900 documents one after the other, a second each, and later runs only for what is new.
+The first run fetches about 1 GB, most of it for `decisions` (445 MB), the zip of npm (226 MB) and `known-keys` (110 MB, asked for once a month), and Microsoft's 132 monthly documents, 1.5 GB on the wire of which 2.5 MB stay. A run over files that are there takes about two minutes. `industrial` keeps every notice on disk (about 35 MB): the first run asks for 1,900 documents one after the other, a second each, and later runs only for what is new.
 
 ## The review gate
 

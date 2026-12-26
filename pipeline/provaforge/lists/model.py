@@ -28,6 +28,7 @@ class Made:
     unusable: Notes = field(default_factory=Notes)  # those that did not have the known form
     notes: Notes = field(default_factory=Notes)  # what was left out on purpose
     time: str | None = None  # when the data says that it was made, if it does
+    version: str = ""  # which edition or model the data is of, when its values are only comparable within one
 
     def add(self, line: dict[str, Any]) -> None:
         identifier = line["id"]

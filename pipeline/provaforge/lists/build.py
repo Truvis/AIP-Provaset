@@ -20,7 +20,7 @@ import json
 import shutil
 import tempfile
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
@@ -34,7 +34,7 @@ from ..bundles.model import FeedError, Notes
 from ..microsoft import health, months
 from ..sourcecheck import says
 from ..util import PipelineError, host_of, info, loud_warning, parse_json, parse_rfc3339, pretty_json, read_json, rfc3339, sha256_hex, utc_now
-from . import attacked, flaws, industrial, numbers, settings, support, windows
+from . import attacked, flaws, industrial, keys, makers, numbers, oracle, settings, signs, support, windows
 from .model import FORMAT, Made
 
 MANIFEST, REPORT = "manifest.json", "report.md"
@@ -52,13 +52,15 @@ class Sources:
     def __init__(self, known: register.Register, downloads: Downloads, now: datetime) -> None:
         self._known, self._downloads, self._now = known, downloads, now
         self.times: dict[str, str] = {}
+        self.asked: list[str] = []  # when the server last said that a file is the current one
 
-    def get(self, identifier: str, url: str, max_bytes: int) -> Path:
-        """The file at url, which has to be an address of this source in the register."""
+    def get(self, identifier: str, url: str, max_bytes: int, *, every: timedelta | None = None) -> Path:
+        """The file at url, which has to be an address of this source in the register. every: how long the server is not asked again."""
         source = self._known.get(identifier)
         if source not in self._known.of_url(url):
             raise FeedError(f"{url} is no address of {identifier} in {register.FILE_NAME}")
-        stored = self._downloads.get(url, max_bytes)
+        stored = self._downloads.get(url, max_bytes, every=every)
+        self.asked.append(stored.asked_at or stored.fetched_at)
         self.saw(identifier, stored.time)
         info(f"{identifier}: {url}, {stored.size} bytes, last changed {stored.time}")
         return self._downloads.path(stored)
@@ -106,6 +108,10 @@ class Sources:
         self.saw(identifier, shelf.time(identifier) or rfc3339(self._now))
         return shelf.documents(identifier)
 
+    def only_edition(self, url: str, below: str) -> None:
+        """Delete the files of older editions, of a source that gives every edition a directory of its own."""
+        self._downloads.drop_same_name(url, below)
+
     def saw(self, identifier: str, time: str) -> None:
         given = parse_rfc3339(time)
         if given > self._now + CLOCK_SKEW:
@@ -133,6 +139,8 @@ class Spec:
     sources: tuple[str, ...]
     least: int
     make: Callable[[Sources, int], Made]
+    # The header says on which day the source was asked. For lists whose silence about a flaw means something only for some days.
+    dated: bool = False
 
 
 def _osv(prefix: str, identifier: str) -> Callable[[Sources, int], Made]:
@@ -151,6 +159,36 @@ def _windows(sources: Sources) -> Made:
     return windows.read_updates(health.read_all(pages, notes), notes.beside, sources.microsoft())
 
 
+_EUVD = "https://euvdservices.enisa.europa.eu/api/search?exploited=true&size=100&page={page}"
+
+_CIRCL = f"https://vulnerability.circl.lu/api/kev/?vulnerability_lookup_origin={signs.CIRCL}&per_page=1000"
+
+
+def _attacked_eu(s: Sources, jobs: int) -> Made:
+    def page(number: int) -> Path:
+        return s.get("euvd", _EUVD.format(page=number), config.MAX_SMALL_FEED_BYTES)
+
+    listed = s.get("eukev", _RAW + "enisaeu/CNW/main/eukev/eukev.json", config.MAX_SMALL_FEED_BYTES)
+    pages = [first := page(0), *(page(number) for number in range(1, signs.euvd_pages(first, 100)))]
+    own = s.get("circlkev", _CIRCL, config.MAX_SMALL_FEED_BYTES)
+    return signs.read_eu(listed, pages, attacked.read_kev(s.get("kev", config.KEV_URL, config.MAX_SMALL_FEED_BYTES)).lines, own)
+
+
+_MONTH = timedelta(days=30)  # what changes little, or is large
+_BADKEYS = "https://update.badkeys.info/v0/"
+
+
+def _known_keys(s: Sources, jobs: int) -> Made:
+    index = s.get("badkeys", _BADKEYS + "badkeysdata.json", config.MAX_SMALL_FEED_BYTES, every=_MONTH)
+    now = keys.edition(index)
+    hashes, names = (s.get("badkeys", now[key], config.MAX_BADKEYS_BYTES, every=_MONTH) for key in ("blocklist_url", "lookup_url"))
+    s.only_edition(now["blocklist_url"], _BADKEYS)
+    s.saw("houseofkeys", keys.HOUSE_OF_KEYS_TIME)
+    return keys.read_known_keys(index, hashes, names)
+
+
+_ORACLE = "https://www.oracle.com/security-alerts/public-vuln-to-advisory-mapping"
+_IEEE = "https://standards-oui.ieee.org/"
 _IANA = "https://www.iana.org/assignments/"
 _RAW, _LOAD = "https://raw.githubusercontent.com/", "https://codeload.github.com/"
 
@@ -167,6 +205,21 @@ LISTS: dict[str, Spec] = {
         "What CISA adds to a CVE: is it used or shown in public, can an attack run by itself, does it give full control", ("vulnrich",), 200_000,
         lambda s, jobs: attacked.read_decisions(s.get("vulnrich", _LOAD + "cisagov/vulnrichment/zip/refs/heads/develop", config.MAX_VULNRICHMENT_BYTES), jobs=jobs),
     ),
+    "attacked-eu": Spec(
+        "Flaws that attackers use, according to the CSIRTs network of the EU, ENISA and CIRCL", ("eukev", "euvd", "circlkev"), 120, _attacked_eu, dated=True,
+    ),
+    "exploit-db": Spec(
+        "Since when Exploit-DB has entries about a flaw, how many and of which kind. No link, no title, no author", ("exploit-db",), 20_000,
+        lambda s, jobs: signs.read_exploit_db(s.get("exploit-db", "https://gitlab.com/exploit-database/exploitdb/-/raw/main/files_exploits.csv", config.MAX_EXPLOIT_DB_BYTES)), dated=True,
+    ),
+    "exploit-repositories": Spec(
+        "Since when repositories at GitHub name a flaw, and how many. Nobody has looked into them, and many are empty or harmful", ("pocgh",), 9_000,
+        lambda s, jobs: signs.read_repositories(s.get("pocgh", _LOAD + "nomi-sec/PoC-in-GitHub/tar.gz/refs/heads/master", config.MAX_REPOSITORY_BYTES)), dated=True,
+    ),
+    "exploit-forecast": Spec(
+        "EPSS: the probability that somebody tries to use a flaw in the next 30 days, and the share of flaws with a lower one", ("epssd",), 300_000,
+        lambda s, jobs: signs.read_forecast(s.get("epssd", "https://epss.empiricalsecurity.com/epss_scores-current.csv.gz", config.MAX_NUMBERS_BYTES)), dated=True,
+    ),
     "windows-updates": Spec(
         "Every update of Windows 10, 11 and Server 2016 to 2025: kind, day, build, what it replaces, restart", (HEALTH, HOTPATCHES, MSRC), 850,
         lambda s, jobs: _windows(s),
@@ -178,6 +231,49 @@ LISTS: dict[str, Spec] = {
     "server-software": Spec(
         "Flawed versions of server programs by the version of the project, for what no distribution packages", ("bitnami",), 200,
         lambda s, jobs: flaws.read([s.get("bitnami", _OSV + "Bitnami/all.zip", config.MAX_OSV_ZIP_BYTES)], flaws.BITNAMI, jobs=jobs),
+    ),
+    "maker-atlassian": Spec(
+        "Every version of Confluence, Jira, Bitbucket and the others of Atlassian with its flaws since 2023, according to Atlassian", ("atlassian",), 12,
+        lambda s, jobs: makers.read_atlassian(s.get("atlassian", "https://api.atlassian.com/vuln-transparency/v1/products", config.MAX_NUMBERS_BYTES)),
+    ),
+    "maker-tomcat": Spec(
+        "Flawed and repaired versions of Tomcat, according to the project", ("tomcat",), 1,
+        lambda s, jobs: makers.read_tomcat([s.get("tomcat", f"https://tomcat.apache.org/security-{line}.html", config.MAX_SMALL_FEED_BYTES) for line in (11, 10, 9, 8, 7)]),
+    ),
+    "maker-httpd": Spec(
+        "Flawed and repaired versions of the Apache HTTP Server, according to the project", ("httpd",), 1,
+        lambda s, jobs: makers.read_httpd([s.get("httpd", f"https://httpd.apache.org/security/vulnerabilities_{line}.html", config.MAX_SMALL_FEED_BYTES) for line in (24, 22)]),
+    ),
+    "maker-postgresql": Spec(
+        "Flawed and repaired versions of PostgreSQL, according to the project", ("postgres",), 2,
+        lambda s, jobs: makers.read_postgresql(s.get("postgres", "https://www.postgresql.org/support/security/", config.MAX_SMALL_FEED_BYTES)),
+    ),
+    "maker-curl": Spec(
+        "Flawed and repaired versions of curl and libcurl, according to the project, for every version", ("curl",), 2,
+        lambda s, jobs: makers.read_curl(s.get("curl", "https://curl.se/docs/vuln.json", config.MAX_SMALL_FEED_BYTES)),
+    ),
+    "maker-mozilla": Spec(
+        "The releases of Firefox, Firefox ESR, Thunderbird and others that repair a flaw, according to Mozilla", ("mozilla",), 5,
+        lambda s, jobs: makers.read_mozilla(s.get("mozilla", _LOAD + "mozilla/foundation-security-advisories/tar.gz/HEAD", config.MAX_REPOSITORY_BYTES)),
+    ),
+    "maker-zimbra": Spec(
+        "The releases and patches of Zimbra that repair a flaw, according to its maker", ("zimbra",), 1,
+        lambda s, jobs: makers.read_zimbra(s.get("zimbra", "https://wiki.zimbra.com/wiki/Zimbra_Security_Advisories", config.MAX_SMALL_FEED_BYTES)),
+    ),
+    "maker-jenkins": Spec(
+        "Flawed versions of Jenkins and its plugins, according to the project", ("jenkins-update-center",), 500,
+        lambda s, jobs: makers.read_jenkins(s.get("jenkins-update-center", "https://updates.jenkins.io/current/update-center.actual.json", config.MAX_NUMBERS_BYTES)),
+    ),
+    "maker-apple": Spec(
+        "The release of each line of macOS that repairs a flaw, from the pages of Apple as SOFA reads them", ("sofa",), 4,
+        lambda s, jobs: makers.read_apple(s.get("sofa", "https://sofafeed.macadmins.io/v2/macos_data_feed.json", config.MAX_NUMBERS_BYTES)),
+    ),
+    "oracle-patches": Spec(
+        "The patch updates of Oracle that repair a flaw, and the products in each of them", ("oracle-map",), 12_000,
+        lambda s, jobs: oracle.read_patches([s.get("oracle-map", f"{_ORACLE}{part}.html", config.MAX_NUMBERS_BYTES) for part in ("", "-archive")]),
+    ),
+    "known-keys": Spec(
+        "Public keys whose private half is published, because every copy of a device, a system image or a program has the same", ("badkeys", "houseofkeys"), 20_000, _known_keys,
     ),
     "libraries": Spec("Flawed versions of packages that applications bring along", ("ghsa",), 12_000, _osv(flaws.GITHUB, "ghsa")),
     "malicious-packages": Spec("Packages that are malware themselves", ("mal",), 200_000, _osv(flaws.MALWARE, "mal")),
@@ -192,6 +288,10 @@ LISTS: dict[str, Spec] = {
     "enterprise-numbers": Spec(
         "The organisation behind a number in SNMP", ("iana-pen",), 60_000,
         lambda s, jobs: numbers.read_enterprises(s.get("iana-pen", _IANA + "enterprise-numbers/enterprise-numbers", config.MAX_NUMBERS_BYTES)),
+    ),
+    "card-makers": Spec(
+        "The organisation behind the first digits of a MAC address", ("ieee-oui",), 40_000,
+        lambda s, jobs: numbers.read_card_makers([s.get("ieee-oui", f"{_IEEE}{name}.csv", config.MAX_NUMBERS_BYTES, every=_MONTH) for name in ("oui/oui", "oui28/mam", "oui36/oui36")]),
     ),
     "algorithms": Spec(
         "Methods of TLS and SSH and what the IETF says about them", ("iana-tls", "iana-ssh"), 400,
@@ -216,10 +316,15 @@ def path_of(name: str) -> str:
     return f"lists/{name}.jsonl.gz"
 
 
+def definition(name: str) -> str:
+    """The definition of a line in list.schema.json. The lists of the makers share one."""
+    return "maker" if name.startswith("maker-") else name
+
+
 # --- one file -----------------------------------------------------------------------------
 
 
-def header(name: str, spec: Spec, known: register.Register, times: dict[str, str]) -> dict[str, Any]:
+def header(name: str, spec: Spec, known: register.Register, times: dict[str, str], *, read_on: str = "", version: str = "") -> dict[str, Any]:
     """The first line of a list: what it is, and for every source where it is from, how old it is and under which terms."""
     sources = []
     for identifier in spec.sources:
@@ -228,14 +333,15 @@ def header(name: str, spec: Spec, known: register.Register, times: dict[str, str
             "id": identifier, "time": times[identifier], "url": source.data["address"], "licence": source.licence, "licence_url": source.data["licence"]["address"],
             "attribution": source.attribution(), "duties": list(source.data["duties"]), "changed": "Fields were selected and put into another form",
         })
-    return {"kind": "list", "schema_version": FORMAT, "list": name, "about": spec.about, "sources": sources}
+    more = {**({"read_on": read_on} if read_on else {}), **({"version": version} if version else {})}
+    return {"kind": "list", "schema_version": FORMAT, "list": name, "about": spec.about, "sources": sources, **more}
 
 
 def write(directory: Path, name: str, head: dict[str, Any], lines: dict[str, dict[str, Any]]) -> dict[str, Any]:
     """Write one list. Returns its entry in the manifest."""
     ordered = [lines[key] for key in sorted(lines)]
     step = max(1, len(ordered) // FULL_CHECK)
-    for document, ref in [(head, "#/$defs/header"), *((line, f"#/$defs/{name}") for line in ordered[::step])]:
+    for document, ref in [(head, "#/$defs/header"), *((line, f"#/$defs/{definition(name)}") for line in ordered[::step])]:
         errors = schemas.schema_errors(schemas.LIST_REF + ref, document)
         if errors:
             raise FeedError(f"{name}: a line does not have the agreed form: {json.dumps(document, ensure_ascii=False)[:160]}: {errors[0]}")
@@ -323,7 +429,7 @@ def _one(name: str, spec: Spec, staging: Path, before: Path, old: dict[str, Any]
         # What the data says about itself is better than the date of the file.
         sources.times.clear()
         sources.saw(spec.sources[0], made.time)
-    head = header(name, spec, known, sources.times)
+    head = header(name, spec, known, sources.times, read_on=min(sources.asked)[:10] if spec.dated else "", version=made.version)
     if old is not None:
         _, lines = read(before, old)
         for source in old["sources"]:

@@ -67,6 +67,10 @@ ROCKY_REPOS = {
     "10": ("10/BaseOS/x86_64", "10/AppStream/x86_64", "10/CRB/x86_64", "10/NFV/x86_64", "10/RT/x86_64", "10/BaseOS/aarch64", "10/AppStream/aarch64", "10/CRB/aarch64"),
 }
 AZURELINUX_OSV_URL = "https://osv-vulnerabilities.storage.googleapis.com/Azure%20Linux/all.zip"
+# The tracker of Extended LTS, in the form of the one of Debian. It is made anew every hour and has 162 MB.
+ELTS_TRACKER_DATA_URL = "https://deb.freexian.com/extended-lts/tracker/data/json"
+# Amazon Linux 2023: the address of the newest edition of the repository, one line of text.
+AMAZON_MIRRORS_URL = "https://cdn.amazonlinux.com/al{release}/core/mirrors/latest/x86_64/mirror.list"
 # SUSE's OVAL files, the ones that also name flaws without an update. SUSE makes them anew once a day.
 # This table says which file has which releases. SLES for SAP and SLED stand in the file of the server.
 SUSE_OVAL_URL = "https://ftp.suse.com/pub/projects/security/oval/{file}-affected.xml.bz2"
@@ -114,12 +118,15 @@ BUNDLE_RELEASES: dict[str, tuple[str, ...]] = {
     "opensuse-leap": ("15.6", "16.0", "16.1"),
     # A distribution without releases. Its file is for every one of its snapshots.
     "opensuse-tumbleweed": ("all",),
+    "amzn": ("2023",),
+    # Debian after its end of support, from the tracker of Freexian. The two files above are from Debian itself.
+    "elts": ("9", "10", "11"),
 }
 # Releases that get rows although the support for everybody has ended. SUSE goes on for customers with a contract
 # and says in the same feed what these get. The feeds of the two others still hold what was fixed until the end.
 ROWS_AFTER_THE_END = {
     ("sles", "12.5"), ("sles", "15.5"), ("sles", "15.6"), ("sles_sap", "12.5"), ("sles_sap", "15.5"), ("sles_sap", "15.6"),
-    ("mariner", "2"), ("opensuse-leap", "15.6"),
+    ("mariner", "2"), ("opensuse-leap", "15.6"), ("debian", "9"), ("debian", "10"), ("debian", "11"),
 }
 # No page of the maker was found that names a last day (looked at on 2026-12-25). A guess would be worse than a gap.
 NO_END_STATED = {("azurelinux", "3")}
@@ -182,6 +189,11 @@ MAX_REPOSITORY_BYTES = 512 * 1024 * 1024  # 70 MB for Azure/AKS
 MAX_REPOSITORY_UNPACKED_BYTES = 4 * 1024 * 1024 * 1024
 MAX_REPOSITORY_FILE_BYTES = 16 * 1024 * 1024
 MAX_NUMBERS_BYTES = 32 * 1024 * 1024  # 5 MB for the enterprise numbers
+MAX_EXPLOIT_DB_BYTES = 64 * 1024 * 1024  # 11 MB
+MAX_BADKEYS_BYTES = 256 * 1024 * 1024  # 57 MB
+MAX_BADKEYS_UNPACKED_BYTES = 1024 * 1024 * 1024  # 200 MB
+MAX_EPSS_UNPACKED_BYTES = 64 * 1024 * 1024  # 11 MB
+MAX_EUVD_PAGES = 60  # 20 pages of 100 flaws
 
 MIN_QUOTE_CHARS = 12
 MAX_QUOTE_CHARS = 2000
@@ -209,6 +221,11 @@ FEED_HOSTS = (
     "dl.rockylinux.org",
     "osv-vulnerabilities.storage.googleapis.com",
     "ftp.suse.com",
+    "cdn.amazonlinux.com",
+    "deb.freexian.com",
+    "update.badkeys.info",
+    "standards-oui.ieee.org",
+    "www.oracle.com",
     "endoflife.date",
     "codeload.github.com",
     "www.iana.org",
@@ -232,6 +249,21 @@ FEED_HOSTS = (
         "auma", "balluff", "beckhoff", "bender", "certvde", "codesys", "festo", "frauscher", "helmholz", "hima", "ifm", "janitza", "jumo", "kuka", "lenze", "mbconnectline",
         "metz-connect", "miele", "murrelektronik", "pepperl-fuchs", "phoenixcontact", "pilz", "sauter", "sma", "swarco", "trumpf", "turck", "vega", "wago", "weidmueller", "welotec",
     )),
+    "euvdservices.enisa.europa.eu",
+    "vulnerability.circl.lu",
+    "gitlab.com",
+    "epss.empiricalsecurity.com",
+    "api.atlassian.com",
+    "tomcat.apache.org",
+    "httpd.apache.org",
+    "www.postgresql.org",
+    "curl.se",
+    "wiki.zimbra.com",
+    "updates.jenkins.io",
+    "mirrors.updates.jenkins.io",
+    "eastamerica.cloudflare.jenkins.io",
+    "westeurope.cloudflare.jenkins.io",
+    "sofafeed.macadmins.io",
 )
 
 # Advisory pages: (host, regular expression the path must match). The order is

@@ -199,6 +199,24 @@ class Downloads:
             (self.directory / old).unlink()
         return gone
 
+    def drop_same_name(self, current: str, below: str) -> list[str]:
+        """Delete older editions of a file whose directory has a new name every time, and what was read beside them.
+
+        current is an address of the edition that stays. below is the start of the address that all editions share, up to the name of the directory. The notes beside the
+        files name their addresses. A file directly below that start belongs to no edition.
+        """
+        gone = []
+        keep = below + current.removeprefix(below).partition("/")[0]
+        for note in sorted(self.directory.glob("*.json")):
+            try:
+                known = Stored(**json.loads(note.read_text(encoding="utf-8")))
+            except (OSError, ValueError, TypeError):
+                continue
+            if known.url.startswith(below) and "/" in known.url[len(below):] and not known.url.startswith(f"{keep}/") and note.name == f"{known.file}.json":
+                self.forget(known)
+                gone.append(known.file)
+        return gone
+
     def _request(self, url: str, max_bytes: int, known: Stored | None, accept: str) -> Stored:
         part = self.directory / f"{self.file_name(url)}.part"
         note = self.directory / f"{self.file_name(url)}.part.json"

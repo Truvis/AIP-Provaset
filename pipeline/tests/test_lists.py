@@ -35,7 +35,7 @@ def small(monkeypatch):
     """The excerpts are far below the sizes that the real sources have."""
     monkeypatch.setattr(readers, "LEAST_KEV", 1)
     msrcsite.make_small(monkeypatch)
-    monkeypatch.setattr(build, "LISTS", {n: build.Spec(s.about, s.sources, 1, s.make) for n, s in build.LISTS.items()})
+    monkeypatch.setattr(build, "LISTS", {n: build.Spec(s.about, s.sources, 1, s.make, s.dated) for n, s in build.LISTS.items()})
 
 
 @pytest.fixture
@@ -379,7 +379,7 @@ def test_every_list_with_its_sources_and_licences(tmp_path):
         head, lines = build.read(tmp_path / "out", entry)
         assert schemas.schema_errors(schemas.LIST_REF + "#/$defs/header", head) == []
         for line in lines.values():
-            assert schemas.schema_errors(schemas.LIST_REF + f"#/$defs/{name}", line) == [], (name, line)
+            assert schemas.schema_errors(schemas.LIST_REF + f"#/$defs/{build.definition(name)}", line) == [], (name, line)
         for source in head["sources"]:
             entry_of = known.get(source["id"])
             assert source["licence"] == entry_of.licence and entry_of.data["publisher"] in source["attribution"]
@@ -506,7 +506,7 @@ def test_what_the_lists_say_about_a_flaw(tmp_path):
 def test_the_order_of_work(tmp_path):
     made_all(tmp_path)
     lists = use.Lists(tmp_path / "out")
-    listed = lists.lines("attacked")
+    listed = lists.lines("attacked").keys() | lists.lines("attacked-eu").keys()
     every = use.next_work(lists, [])
     assert {w["id"] for w in every} == {f"CVE-{c}" for c in listed}
     assert [w["ransomware"] for w in every] == sorted((w["ransomware"] for w in every), reverse=True)
@@ -537,9 +537,10 @@ def test_the_lists_beside_the_evidence(tmp_path):
     more = research(tmp_path / "b", "CVE-2024-6387", fetcher=fetcher, scope=scope, now=NOW, lists=tmp_path / "out")
     added = more["items"][len(plain["items"]):]
     # The items before keep their numbers, and nothing new is a text for the model.
-    assert more["items"][: len(plain["items"])] == plain["items"] and [i["kind"] for i in added] == ["list"] and not [i for i in added if "text_file" in i]
+    assert more["items"][: len(plain["items"])] == plain["items"] and [i["kind"] for i in added] == ["list", "list"] and not [i for i in added if "text_file" in i]
     data = read_json(next((tmp_path / "b").rglob(added[0]["data_file"])))
     assert data["list"] == "decisions" and data["says"]["exploitation"] == "poc"
+    assert read_json(next((tmp_path / "b").rglob(added[1]["data_file"])))["list"] == "exploit-forecast"
 
 
 def test_the_commands(tmp_path, monkeypatch, capsys):

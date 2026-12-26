@@ -126,21 +126,26 @@ def build_parser() -> argparse.ArgumentParser:
     q = what.add_parser("device", help="flaws of a controller, a building or a medical device in a version that the operator names. Asks nothing of the machine")
     q.add_argument("name", help="words of the product name, or an order number")
     q.add_argument("version", help="for example V7.1 SP2")
+    q = what.add_parser("key", help="is the private half of a public key published? Reads a certificate, a public key in PEM or a line of an SSH host key")
+    q.add_argument("file", nargs="+", type=Path, metavar="FILE")
     q = what.add_parser("next", help="attacked flaws that no detection and no row covers, the most urgent first")
     q.add_argument("--limit", type=int, default=50)
     q.add_argument("--ids", action="store_true", help="print the ids only, one per line")
     q.add_argument("--bundles", type=Path, default=None, metavar="DIR", help="count the rows of this output directory of provaforge bundle")
+    a = what.add_parser("attacks", help="write the lists about attacks as attacks/<feed>.jsonl.gz, the form that the console reads (docs/ATTACK_LISTS.md)")
+    a.add_argument("--out", type=Path, default=Path("dist/attack-lists"), help="output directory (default: dist/attack-lists)")
+    a.add_argument("--bundles", type=Path, default=None, metavar="DIR", help="only flaws that a row of this output directory of provaforge bundle or a detection names")
     r = what.add_parser("platforms", help="compare content/platforms.json with the list end-of-support. Changes nothing")
     for one in (*(a for a in what.choices.values() if a is not what.choices["build"]),):
         one.add_argument("--lists", type=Path, default=Path("dist/lists"), metavar="DIR", help="directory made by lists build (default: dist/lists)")
-    for one in (q, r):
+    for one in (q, a, r):
         one.add_argument("--content", type=Path, default=Path("content"))
 
     p = sub.add_parser("bundle", help="make row bundles for every supported release from the bulk feeds, with a change report")
     p.add_argument("--out", type=Path, default=Path("dist/bundles"), help="output directory, replaced as a whole (default: dist/bundles)")
     p.add_argument("--content", type=Path, default=Path("content"), help="directory of the release in use, to compare with and to keep bundles from (default: content)")
     p.add_argument("--downloads", type=Path, default=Path("work/feeds"), help="directory of the downloaded feed files (default: work/feeds)")
-    p.add_argument("--only", action="append", default=[], metavar="FEED", help="read this feed only and keep the bundles of the others: debian, ubuntu, redhat, alpine, almalinux, rocky, azurelinux, suse or kev, repeatable")
+    p.add_argument("--only", action="append", default=[], metavar="FEED", help="read this feed only and keep the bundles of the others: debian, ubuntu, redhat, alpine, almalinux, rocky, azurelinux, suse, amazon, elts or kev, repeatable")
     p.add_argument("--meta-from", default="redhat,debian,suse", metavar="FEEDS", help="feeds that titles and severities come from, the first one goes first; ubuntu is possible and makes the files share-alike (default: redhat,debian,suse)")
     p.add_argument("--accept-move", action="append", default=[], metavar="GROUP", help="a group that may move by more than 10%%, for example rows/debian-12 or meta, repeatable; the report names it")
     p.add_argument("--jobs", type=int, default=2, help="processes that parse the archives (default: 2)")
@@ -292,12 +297,24 @@ def _lists_action(args: argparse.Namespace) -> int:
         found = use.device(lists, args.name, args.version)
         _print(found)
         return 0 if found["products"] else 1
+    if args.what == "key":
+        try:
+            _print([{"file": str(path), **lists.key(path.read_bytes())} for path in args.file])
+        except ValueError as exc:
+            raise PipelineError(str(exc)) from None
+        return 0
     if args.what == "next":
         work = use.next_work(lists, use.covered(args.content, args.bundles), max(args.limit, 0))
         if args.ids:
             print("\n".join(item["id"] for item in work))
         else:
             _print(work)
+        return 0
+    if args.what == "attacks":
+        from .lists import attacks
+
+        named = use.covered(args.content, args.bundles) if args.bundles else None
+        _print(attacks.write(lists, args.out, named.__contains__ if named is not None else lambda cve: True))
         return 0
     found = use.compare_platforms(lists, args.content, utc_now().date())
     _print(found)

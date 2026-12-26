@@ -164,6 +164,9 @@ func (d *Data) Host(facts *model.Facts) *HostResult {
 		if t.nameless > 0 {
 			r.Incomplete = append(r.Incomplete, fmt.Sprintf("%d line(s) of %s could not be read and do not name their package", t.nameless, e.Path))
 		}
+		if text := ExtendedText(e.Feed, origin.Title(os.ID, os.VersionID)); text != "" {
+			r.Incomplete = append(r.Incomplete, text)
+		}
 	}
 	if slices.ContainsFunc(tables, (*table).fixesOnly) {
 		r.Incomplete = append(r.Incomplete, FixesOnlyText(origin.Title(os.ID, os.VersionID)))

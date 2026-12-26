@@ -10,6 +10,23 @@ Cut by `tests/fixtures/tools/cut_lists.py` on 2026-12-25 from the files that `pr
 | `osv/*/GHSA-*` | GitHub | CC-BY-4.0 | `ghsa` |
 | `osv/*/MAL-*` | OpenSSF | Apache-2.0 | `mal` |
 | `ports.csv`, `enterprise-numbers.txt`, `tls.xml`, `ssh.xml` | IANA | CC0-1.0 | `iana-ports`, `iana-pen`, `iana-tls`, `iana-ssh` |
+| `eukev.json` | EU CSIRTs network, ENISA | none found | `eukev` |
+| `euvd.json` | ENISA | own terms | `euvd` |
+| `circl.json` | CIRCL, Luxembourg | CC0-1.0 | `circlkev` |
+| `exploit-db.csv` | OffSec | GPL-2.0 | `exploit-db` |
+| `poc/` | nomi-sec | CC0-1.0 | `pocgh` |
+| `epss.csv` | FIRST | own terms | `epssd` |
+| `makers/atlassian.json` | Atlassian | own terms | `atlassian` |
+| `makers/tomcat-*.html` | Apache Software Foundation | none found | `tomcat` |
+| `makers/httpd-*.html` | Apache Software Foundation | terms of the software only | `httpd` |
+| `makers/postgresql.html` | PostgreSQL | terms of the software only | `postgres` |
+| `makers/curl.json` | curl | MIT according to OSV only | `curl` |
+| `makers/mozilla/` | Mozilla | MPL-2.0 | `mozilla` |
+| `makers/zimbra.html` | Synacor | none found | `zimbra` |
+| `makers/jenkins.json` | Jenkins project | MIT for the program only | `jenkins-update-center` |
+| `makers/apple.json` | Mac Admins Open Source | Apache-2.0 for the project only | `sofa` |
+| `oui.csv`, `mam.csv`, `oui36.csv` (addresses invented) | IEEE | none found | `ieee-oui` |
+| `makers/oracle.html`, `makers/oracle-archive.html` | Oracle | none found | `oracle-map` |
 | `osconfig/` | Microsoft | MIT | `osconfig-windows` |
 | `powerstig/` | Microsoft | MIT | `powerstig` |
 | `complianceascode/` | ComplianceAsCode project | BSD-3-Clause | `complianceascode` |

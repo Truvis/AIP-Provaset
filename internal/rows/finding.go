@@ -306,6 +306,10 @@ func (d *Data) PlatformFinding(facts *model.Facts, now time.Time) *model.Finding
 	if !ok || !Ended(p, now) {
 		return nil
 	}
+	later := "Flaws found after " + p.EndOfSupport + " stay open and are often not in the feeds, so the CVE results of this target are incomplete."
+	if d.Extended(facts.OS) {
+		later = "Flaws found after " + p.EndOfSupport + " are in the version data as far as somebody still looks at the package. Their repairs are not in the repositories of the distribution."
+	}
 	f := &model.Finding{
 		ID: model.PlatformEOLID, Kind: model.FindingPlatform,
 		Title:   platform(facts.OS) + " has had no security fixes since " + p.EndOfSupport,
@@ -316,8 +320,7 @@ func (d *Data) PlatformFinding(facts *model.Facts, now time.Time) *model.Finding
 			{Path: "os.id", Value: facts.OS.ID}, {Path: "os.version_id", Value: facts.OS.VersionID},
 		},
 		Notes: []string{
-			"No fixes are published for this release any more. Flaws found after " + p.EndOfSupport +
-				" stay open and are often not in the feeds, so the CVE results of this target are incomplete.",
+			"No fixes are published for this release any more. " + later,
 		},
 		References: []model.Reference{{URL: p.URL, Kind: model.RefVendor}},
 		Origin:     &model.RowOrigin{Row: &model.Row{Distro: p.Distro, Release: p.Release}},

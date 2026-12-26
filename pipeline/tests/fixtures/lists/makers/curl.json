@@ -1,0 +1,406 @@
+[
+ {
+  "schema_version": "1.5.0",
+  "id": "CURL-CVE-2026-8925",
+  "aliases": [
+   "CVE-2026-8925"
+  ],
+  "summary": "SASL double-free",
+  "modified": "2026-10-24T23:17:46.00Z",
+  "database_specific": {
+   "package": "curl",
+   "affects": "both",
+   "URL": "https://curl.se/docs/CVE-2026-8925.json",
+   "www": "https://curl.se/docs/CVE-2026-8925.html",
+   "issue": "https://hackerone.com/reports/3735193",
+   "CWE": {
+    "id": "CWE-415",
+    "desc": "Double Free"
+   },
+   "last_affected": "8.20.0",
+   "severity": "Medium"
+  },
+  "published": "2026-06-24T08:00:00.00Z",
+  "affected": [
+   {
+    "ranges": [
+     {
+      "type": "SEMVER",
+      "events": [
+       {
+        "introduced": "8.15.0"
+       },
+       {
+        "fixed": "8.16.1"
+       },
+       {
+        "introduced": "8.17.0"
+       },
+       {
+        "fixed": "8.20.1"
+       },
+       {
+        "introduced": "8.21.0"
+       },
+       {
+        "fixed": "8.21.0"
+       }
+      ]
+     },
+     {
+      "type": "GIT",
+      "repo": "https://github.com/curl/curl.git",
+      "events": [
+       {
+        "introduced": "0"
+       }
+      ]
+     }
+    ],
+    "versions": [
+     "8.20.0",
+     "8.19.0",
+     "8.18.0",
+     "8.17.0",
+     "8.16.0",
+     "8.15.0"
+    ]
+   }
+  ],
+  "credits": [
+   {
+    "name": "Some Person",
+    "type": "FINDER"
+   }
+  ],
+  "details": "Words."
+ },
+ {
+  "schema_version": "1.5.0",
+  "id": "CURL-CVE-2023-38545",
+  "aliases": [
+   "CVE-2023-38545"
+  ],
+  "summary": "SOCKS5 heap buffer overflow",
+  "modified": "2026-10-24T23:17:46.00Z",
+  "database_specific": {
+   "package": "curl",
+   "affects": "both",
+   "URL": "https://curl.se/docs/CVE-2023-38545.json",
+   "www": "https://curl.se/docs/CVE-2023-38545.html",
+   "issue": "https://hackerone.com/reports/2187833",
+   "CWE": {
+    "id": "CWE-122",
+    "desc": "Heap-based Buffer Overflow"
+   },
+   "award": {
+    "amount": "4660",
+    "currency": "USD"
+   },
+   "last_affected": "8.3.0",
+   "severity": "High"
+  },
+  "published": "2023-10-11T08:00:00.00Z",
+  "affected": [
+   {
+    "ranges": [
+     {
+      "type": "SEMVER",
+      "events": [
+       {
+        "introduced": "7.69.0"
+       },
+       {
+        "fixed": "8.4.0"
+       }
+      ]
+     },
+     {
+      "type": "GIT",
+      "repo": "https://github.com/curl/curl.git",
+      "events": [
+       {
+        "introduced": "0"
+       }
+      ]
+     }
+    ],
+    "versions": [
+     "8.3.0",
+     "8.2.1",
+     "8.2.0",
+     "8.1.2",
+     "8.1.1",
+     "8.1.0",
+     "8.0.1",
+     "8.0.0",
+     "7.88.1",
+     "7.88.0",
+     "7.87.0",
+     "7.86.0",
+     "7.85.0",
+     "7.84.0",
+     "7.83.1",
+     "7.83.0",
+     "7.82.0",
+     "7.81.0",
+     "7.80.0",
+     "7.79.1",
+     "7.79.0",
+     "7.78.0",
+     "7.77.0",
+     "7.76.1",
+     "7.76.0",
+     "7.75.0",
+     "7.74.0",
+     "7.73.0",
+     "7.72.0",
+     "7.71.1",
+     "7.71.0",
+     "7.70.0",
+     "7.69.1",
+     "7.69.0"
+    ]
+   }
+  ],
+  "credits": [
+   {
+    "name": "Some Person",
+    "type": "FINDER"
+   }
+  ],
+  "details": "Words."
+ },
+ {
+  "schema_version": "1.5.0",
+  "id": "CURL-CVE-2022-27778",
+  "aliases": [
+   "CVE-2022-27778"
+  ],
+  "summary": "curl removes wrong file on error",
+  "modified": "2026-10-24T23:17:46.00Z",
+  "database_specific": {
+   "package": "curl",
+   "affects": "tool",
+   "URL": "https://curl.se/docs/CVE-2022-27778.json",
+   "www": "https://curl.se/docs/CVE-2022-27778.html",
+   "issue": "https://hackerone.com/reports/1553598",
+   "CWE": {
+    "id": "CWE-706",
+    "desc": "Use of Incorrectly-Resolved Name or Reference"
+   },
+   "award": {
+    "amount": "2400",
+    "currency": "USD"
+   },
+   "last_affected": "7.83.0",
+   "severity": "Medium"
+  },
+  "published": "2022-05-11T08:00:00.00Z",
+  "affected": [
+   {
+    "ranges": [
+     {
+      "type": "SEMVER",
+      "events": [
+       {
+        "introduced": "7.83.0"
+       },
+       {
+        "fixed": "7.83.1"
+       }
+      ]
+     },
+     {
+      "type": "GIT",
+      "repo": "https://github.com/curl/curl.git",
+      "events": [
+       {
+        "introduced": "0"
+       }
+      ]
+     }
+    ],
+    "versions": [
+     "7.83.0"
+    ]
+   }
+  ],
+  "credits": [
+   {
+    "name": "Some Person",
+    "type": "FINDER"
+   }
+  ],
+  "details": "Words."
+ },
+ {
+  "schema_version": "1.5.0",
+  "id": "CURL-CVE-2019-5443",
+  "aliases": [
+   "CVE-2019-5443"
+  ],
+  "summary": "Windows OpenSSL engine code injection",
+  "modified": "2026-10-24T23:17:46.00Z",
+  "database_specific": {
+   "package": "curl",
+   "affects": "both",
+   "URL": "https://curl.se/docs/CVE-2019-5443.json",
+   "www": "https://curl.se/docs/CVE-2019-5443.html",
+   "issue": "https://hackerone.com/reports/608577",
+   "CWE": {
+    "id": "CWE-94",
+    "desc": "Improper Control of Generation of Code ('Code Injection')"
+   },
+   "award": {
+    "amount": "200",
+    "currency": "USD"
+   },
+   "last_affected": "7.65.1",
+   "severity": "High"
+  },
+  "published": "2019-06-24T08:00:00.00Z",
+  "affected": [
+   {
+    "ranges": [
+     {
+      "type": "SEMVER",
+      "events": [
+       {
+        "introduced": "7.44.0"
+       },
+       {
+        "fixed": "7.66.0"
+       }
+      ]
+     },
+     {
+      "type": "GIT",
+      "repo": "https://github.com/curl/curl.git",
+      "events": [
+       {
+        "introduced": "0"
+       }
+      ]
+     }
+    ],
+    "versions": [
+     "7.65.1",
+     "7.65.0",
+     "7.64.1",
+     "7.64.0",
+     "7.63.0",
+     "7.62.0",
+     "7.61.1",
+     "7.61.0",
+     "7.60.0",
+     "7.59.0",
+     "7.58.0",
+     "7.57.0",
+     "7.56.1",
+     "7.56.0",
+     "7.55.1",
+     "7.55.0",
+     "7.54.1",
+     "7.54.0",
+     "7.53.1",
+     "7.53.0",
+     "7.52.1",
+     "7.52.0",
+     "7.51.0",
+     "7.50.3",
+     "7.50.2",
+     "7.50.1",
+     "7.50.0",
+     "7.49.1",
+     "7.49.0",
+     "7.48.0",
+     "7.47.1",
+     "7.47.0",
+     "7.46.0",
+     "7.45.0",
+     "7.44.0"
+    ]
+   }
+  ],
+  "credits": [
+   {
+    "name": "Some Person",
+    "type": "FINDER"
+   }
+  ],
+  "details": "Words."
+ },
+ {
+  "schema_version": "1.5.0",
+  "id": "CURL-CVE-2019-5481",
+  "aliases": [
+   "CVE-2019-5481"
+  ],
+  "summary": "FTP-KRB double free",
+  "modified": "2026-10-24T23:17:46.00Z",
+  "database_specific": {
+   "package": "curl",
+   "affects": "both",
+   "URL": "https://curl.se/docs/CVE-2019-5481.json",
+   "www": "https://curl.se/docs/CVE-2019-5481.html",
+   "issue": "https://hackerone.com/reports/686823",
+   "CWE": {
+    "id": "CWE-415",
+    "desc": "Double Free"
+   },
+   "award": {
+    "amount": "200",
+    "currency": "USD"
+   },
+   "last_affected": "7.65.3",
+   "severity": "Medium"
+  },
+  "published": "2019-09-11T08:00:00.00Z",
+  "affected": [
+   {
+    "ranges": [
+     {
+      "type": "SEMVER",
+      "events": [
+       {
+        "introduced": "7.52.0"
+       },
+       {
+        "fixed": "7.66.0"
+       }
+      ]
+     }
+    ],
+    "versions": [
+     "7.65.3",
+     "7.65.2",
+     "7.65.1",
+     "7.65.0",
+     "7.64.1",
+     "7.64.0",
+     "7.63.0",
+     "7.62.0",
+     "7.61.1",
+     "7.61.0",
+     "7.60.0",
+     "7.59.0",
+     "7.58.0",
+     "7.57.0",
+     "7.56.1",
+     "7.56.0",
+     "7.55.1",
+     "7.55.0",
+     "7.54.1",
+     "7.54.0",
+     "7.53.1",
+     "7.53.0",
+     "7.52.1",
+     "7.52.0"
+    ]
+   }
+  ],
+  "credits": [],
+  "details": "Words."
+ }
+]
