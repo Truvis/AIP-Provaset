@@ -22,7 +22,7 @@ from typing import Any
 
 from ... import schemas
 from .. import contracts, library, templates, upstream
-from . import compare, names, pages
+from . import compare, names, pages, vendor_rows
 
 RULES = "1.4"  # raised when the same claims would fill another form. Every form of an older version is then opened again
 MANAGER = {"deb": "dpkg", "rpm": "rpm", "apk": "apk"}
@@ -58,6 +58,8 @@ def with_settings(program: str | None) -> bool:
 def carriers(rows: list[dict[str, Any]], program: str | None, hints: dict[str, Any] | None = None) -> tuple[list[dict[str, Any]], list[str]]:
     """The packages that hold the flawed code, and what a person should know about them."""
     known = library.programs().get(program or "", {}).get("packages", {})
+    apart = {(r["ecosystem"], r["package"]) for r in rows if vendor_rows.is_vendor(r)}  # they have numbers and rows of their own
+    known = {ecosystem: [n for n in names_ if (ecosystem, n) not in apart] for ecosystem, names_ in known.items()}
     binaries = (hints or {}).get("binaries", {})
     out: dict[tuple[str, str], set[str | None]] = {}
     for row in rows:

@@ -18,7 +18,7 @@ from ...workdir import WorkDir
 from .. import contracts, packets
 from ..contracts import ForgeDir
 from ..packets import Answer, Packet, Reader
-from . import compare, fill, manuals, names, orders, other_builds, pages, readers
+from . import compare, fill, manuals, names, orders, other_builds, pages, readers, vendor_rows
 from .compare import Got
 
 
@@ -105,8 +105,9 @@ def run(work: Path, cve: str, reader: Reader, *, published: Any = None, scanner:
         keep(folder.claims, compare.settle(claims, given, []))
         raise
     claims = keep(folder.claims, compare.settle(claims, given, answers, decisions(folder, claims)))
-    form = keep(folder.form, fill.fill(claims, rows["rows"], made_at=stamp, hints=rows.get("hints")))
-    found = _rows(folder, evidence, rows, form, published, scanner)
+    maker, said = of_the_maker(evidence, cve)
+    form = keep(folder.form, fill.fill(claims, vendor_rows.add(rows["rows"], maker), made_at=stamp, hints=rows.get("hints")))
+    found = _rows(folder, evidence, rows, form, published, scanner, maker, said)
     keep(folder.inputs, _inputs(cve, given, claims, form, rows, found, stamp))
     keep(folder.orders, orders.orders([form], made_at=stamp, exploited={cve} if evidence.summary.get("kev") else set()))
     from . import review
@@ -137,18 +138,23 @@ def _without_default(claims: dict[str, Any]) -> tuple[str | None, str | None]:
     return None, None
 
 
-def _rows(folder: ForgeDir, evidence: Any, rows: dict[str, Any], form: dict[str, Any], published: Any, scanner: Any) -> dict[str, Any]:
-    """forge/rows.json: the rows of the flaw with second ranges, and where they came from."""
+def _rows(folder: ForgeDir, evidence: Any, rows: dict[str, Any], form: dict[str, Any], published: Any, scanner: Any,
+          maker: list[dict[str, Any]] = (), said: list[str] = ()) -> dict[str, Any]:  # type: ignore[assignment]
+    """forge/rows.json: the rows of the flaw with second ranges and those for the packages of the maker, and where they came from."""
     document = {**rows, "second_ranges": {"made": False, "notes": ["Nobody asked for the lists of published versions, so builds of other releases were not looked at."], "sources": [], "still_clean": []}}
     if published is not None:
         slots = contracts.slot_values(form)
-        packages = [c["package"] for c in slots["carriers"] if c["manager"] == "dpkg"]
+        of_maker = {r["package"] for r in maker}
+        packages = [c["package"] for c in slots["carriers"] if c["manager"] == "dpkg" and c["package"] not in of_maker]
         found = other_builds.second_ranges(rows["rows"], published, packages=packages or None, line=development_line(evidence), scanner=scanner)
         document["rows"] = other_builds.add(rows["rows"], found)
         notes = list(found.notes)
         if scanner is None:
             notes.append("No scanner was asked, so only releases that never had the flaw were looked at.")
         document["second_ranges"] = {"made": True, "notes": notes, "sources": published.sources, "still_clean": found.still_clean}
+    if maker or said:
+        document["rows"] = vendor_rows.add(document["rows"], list(maker))
+        document["second_ranges"]["notes"] = [*document["second_ranges"]["notes"], *said]
     write_json(folder.rows, document)
     return document
 
@@ -165,6 +171,14 @@ def development_line(evidence: Any) -> dict[str, str]:
             if isinstance(decision, tuple) and decision[0] == "fixed" and decision[1]:
                 found[name] = decision[1]
     return ({"debian": next(iter(found.values()))} if len(set(found.values())) == 1 else {}) | {f"debian/{name}": version for name, version in found.items()}
+
+
+def of_the_maker(evidence: Any, cve: str) -> tuple[list[dict[str, Any]], list[str]]:
+    """Rows for the packages that the maker of the program builds, from the ranges of the CVE record."""
+    from ...feeds.cve import parse_cve_record
+
+    item = next(iter(evidence.items("cve_record")), None)
+    return vendor_rows.rows_for(parse_cve_record(evidence.data(item)), cve) if item else ([], [])
 
 
 def _inputs(cve: str, given: list[dict[str, Any]], claims: dict[str, Any], form: dict[str, Any], rows: dict[str, Any], found: dict[str, Any], stamp: str) -> dict[str, Any]:
