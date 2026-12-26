@@ -23,8 +23,15 @@ def answers(name: str, flaw: dict[str, Any], *versions: str, program: str = "x")
 
 def test_atlassian_names_every_version() -> None:
     flaw = {"versions": ["8.4.0", "8.4.2", "8.5.0", "8.5.1"], "fixed": ["8.4.3", "8.5.2", "8.6.0"]}
-    # What the interface does not name in between is unknown: it can name only the last flawed version of a line.
-    assert answers("maker-atlassian", flaw, "7.19.1", "8.3.9", "8.4.1", "8.4.2", "8.4.3", "8.4.9", "8.5.1", "8.5.2", "8.6.0", "9.2.1") == "uuuaggaggg"
+    # 8.4.1 lies between a version with the flaw and the first repaired one of its line.
+    assert answers("maker-atlassian", flaw, "7.19.1", "8.3.9", "8.4.1", "8.4.2", "8.4.3", "8.4.9", "8.5.1", "8.5.2", "8.6.0", "9.2.1") == "uuaaggaggg"
+
+
+def test_atlassian_names_the_first_or_the_last_version_of_a_line() -> None:
+    first = {"versions": ["2.7.0", "7.19.0", "8.4.0", "8.5.0", "8.7.1"], "fixed": ["7.19.18", "8.5.5", "8.7.2", "8.8.0"]}  # as for CVE-2024-21678
+    assert answers("maker-atlassian", first, "7.18.0", "7.19.17", "7.19.18", "8.4.0", "8.4.5", "8.5.3", "8.5.5", "8.6.0", "8.7.1", "8.7.2") == "uagauaguag"
+    # Of CVE-2026-21589 the interface names only the last one, and what lies below it stays unknown.
+    assert answers("maker-atlassian", {"versions": ["9.2.17"], "fixed": ["9.2.19"]}, "9.2.16", "9.2.17", "9.2.18", "9.2.19") == "uaag"
 
 
 def test_a_repair_of_an_old_line_says_nothing_about_newer_ones() -> None:

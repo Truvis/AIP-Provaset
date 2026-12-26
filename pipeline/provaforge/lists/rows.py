@@ -10,7 +10,8 @@ What a maker says, and what it means:
 
     ranges      affected. The last affected version of a range is not the first good one:
                 what lies between it and the next repair is unknown.
-    versions    affected, one by one.
+    versions    affected, one by one. Atlassian often names only the first affected version of a branch beside the
+                repaired one: what lies between the two is affected too. Below the first one nobody says anything.
     fixed       the first repaired version of a branch. It is good up to the end of its
                 branch. The highest one is good for every later version too, unless a
                 version above it is called affected.
@@ -130,6 +131,12 @@ def statements(scheme: str, said: Said) -> tuple[list[tuple[str, str]], set[str]
                 start = "0"
             if start and compare(scheme, start, version) == -1:
                 ranges.append((start, version))
+    if SCHEMES[scheme].train:
+        first: dict[str, str] = {}  # the first repaired version behind a listed one of its branch -> the lowest of those
+        for version in sorted(said.versions, key=order):
+            if end := next((f for f in fixed if compare(scheme, version, f) == -1 and _own_line(scheme, f) == _own_line(scheme, version)), ""):
+                first.setdefault(end, version)
+        ranges += [(start, end) for end, start in first.items()]
     affected = [*said.versions, *(end or start for start, end in ranges)]
     good = []
     for version in sorted(repairs, key=order):

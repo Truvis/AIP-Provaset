@@ -24,10 +24,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable
 
-import yaml
-
 from ..bundles.model import FeedError
-from ..util import parse_json
+from ..util import parse_json, read_yaml
 from .schemes import compare
 
 FEED = "vmware-releases"
@@ -94,7 +92,7 @@ def _entries(raw: bytes, key: str, least: int) -> list[dict[str, Any]]:
 
 
 def typed(path: Path = TYPED) -> Iterable[tuple[str, str, str, int]]:
-    for entry in yaml.safe_load(path.read_text(encoding="utf-8"))["vcenter"]:
+    for entry in read_yaml(path)["vcenter"]:
         match = _NAME.fullmatch(entry["name"])
         if match is None or not entry["page"].startswith("https://"):
             raise FeedError(f"{path.name}: {entry['name']!r} is no name of a release, or has no page")

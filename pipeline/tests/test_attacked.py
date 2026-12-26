@@ -492,3 +492,18 @@ def test_the_scanner_names_the_flaws_of_windows(world, scanner, capsys):
     world.key = SigningKey("dev-test", Ed25519PrivateKey.from_private_bytes(bytes(range(32))))
     world.main("--prove", scanner)
     assert "reported by the scanner itself: 4 of 4 found flaws" in capsys.readouterr().out
+
+
+def test_the_scanner_names_the_flaws_of_programs_on_their_own_system(world, scanner, capsys):
+    """Chrome stands in the rows about Linux and in those about Windows, with a flaw that only the one or the other has."""
+    newer(world)
+    flaws = {"2099-0001": "Google Chrome", "2099-0002": "Google Chrome", "2099-0003": "TeamCity", "2099-0004": "WinRAR", "2099-0005": "Apache Struts"}
+    for short, product in flaws.items():
+        world.flaw(short, vendor="Maker", product=product)
+    line = lambda name, title, end, cve: {"package": name, "name": title, "ranges": [{"introduced": "0", "fixed": end, "ids": [cve]}], "repaired": [{"from": end, "ids": [cve]}]}  # noqa: E731
+    world.rows("programs", "all", line("google-chrome", "Google Chrome", "134.0.6998.177", "2099-0001"), line("teamcity", "TeamCity", "2023.11.4", "2099-0003"), ecosystem="program", scheme="dotted", **MAKERS)
+    world.rows("windows-programs", "all", line("google-chrome", "Google Chrome", "134.0.6998.177", "2099-0002"), line("winrar", "WinRAR", "7.13", "2099-0004"), ecosystem="program", scheme="dotted", **MAKERS)
+    world.rows("maven", "all", line("org.apache.struts:struts2-core", "Apache Struts", "2.5.33", "2099-0005"), ecosystem="lib", scheme="early2", **MAKERS)
+    world.key = SigningKey("dev-test", Ed25519PrivateKey.from_private_bytes(bytes(range(32))))
+    world.main("--prove", scanner)
+    assert "reported by the scanner itself: 5 of 5 found flaws" in capsys.readouterr().out

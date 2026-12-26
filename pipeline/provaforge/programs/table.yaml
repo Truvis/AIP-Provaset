@@ -25,13 +25,12 @@ programs:
     records:
       - {cna: atlassian, product: "confluence(?: server| data center| server and data center)?"}
     left_out:  # the scanner reads Linux
+      2022-26138: "An app of Atlassian and an account that it made. The version of Confluence says nothing about it"
       2019-20406: only on Windows or macOS, by the words of the record
       2021-43940: only on Windows or macOS, by the words of the record
       2024-21703: only on Windows or macOS, by the words of the record
     flaws:
       2019-3396: {affected: [["0", 6.6.12], [6.7.0, 6.12.3], [6.13.0, 6.13.3], [6.14.0, 6.14.2]], from: ["the record"]}
-    left_out:
-      2022-26138: "An app of Atlassian and an account that it made. The version of Confluence says nothing about it"
 
   - id: teamcity
     name: JetBrains TeamCity

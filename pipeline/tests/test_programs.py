@@ -217,3 +217,26 @@ def test_a_file_is_written_that_the_bundle_takes(tmp_path: Path, capsys: pytest.
     assert (head["ecosystem"], head["distro"]) == ("lib", "maven") and "ghsa" in [m["feed"] for m in head["more"]]
     assert "teamcity: 5 flaws, 4 typed" in capsys.readouterr().out
     assert command.main(["rows", str(records), str(out), "--feed-time", "2026-12-25T00:00:00Z"]) == 2  # one record is no CVE List
+
+
+def test_two_editions_in_one_record_are_read_together() -> None:
+    """Atlassian writes an entry for Confluence Data Center and one for Confluence Server, which ended with 8.5. Alone, the
+    second one has ">= 8.6.0" without a repair (CVE-2024-21672), and every newer Confluence would be called affected."""
+    point = lambda version, status: {"version": f">= {version}", "status": status}  # noqa: E731
+    server = [point("7.19.0", "affected"), point("8.5.0", "affected"), point("8.6.0", "affected"), point("7.19.18", "unaffected"), point("8.5.5", "unaffected")]
+    program = next(p for p in reader.load() if p.id == "confluence-data-center")
+    for entries in ([[*server, point("8.7.2", "unaffected")], server], [server, [*server, point("8.7.2", "unaffected")]]):
+        found = reader.Reader([program])
+        found.take(Record("2099-0001", "atlassian", "2099-01", [{"product": f"Confluence {n}", "vendor": "Atlassian", "versions": e} for n, e in zip(("Data Center", "Server"), entries)]))
+        line = reader.line(program, {"2099-0001": found.said["confluence-data-center"]["2099-0001"]})
+        assert [LETTER[judge(line, program.scheme, v)["2099-0001"]] for v in ("7.19.17", "7.19.18", "8.5.4", "8.5.5", "8.7.1", "8.7.2", "10.2.2")] == list("agagagg")
+
+
+def test_a_key_that_stands_twice_is_an_error(tmp_path: Path) -> None:
+    """YAML takes the second one and says nothing. A second "left_out" once hid that three flaws are on Windows only."""
+    path = tmp_path / "table.yaml"
+    path.write_text("programs:\n  - id: x\n    name: X\n    scheme: early2\n    left_out: {2099-0001: only on Windows}\n    left_out: {2099-0002: another program}\n")
+    with pytest.raises(PipelineError, match="table.yaml, line 6: left_out stands twice in one entry"):
+        reader.load(path)
+    confluence = next(p for p in reader.load() if p.id == "confluence-data-center")
+    assert {"2022-26138", "2024-21703"} <= set(confluence.left_out)

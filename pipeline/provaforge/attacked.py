@@ -41,7 +41,7 @@ from .cvelist.devices import SYSTEMS
 from .lists import attacked as kev_list
 from .programs import machine
 from .programs.write import DISTRO as LINUX_PROGRAMS
-from .util import PipelineError, info, parse_json, parse_rfc3339, read_json, sha256_hex, utc_now
+from .util import PipelineError, info, parse_json, parse_rfc3339, read_json, read_yaml, sha256_hex, utc_now
 
 ROOT = Path(__file__).resolve().parents[2]
 PLAN, NAMES = ROOT / "docs" / "research" / "attacked", ROOT / "content" / "attacked.yaml"
@@ -414,7 +414,7 @@ class Names:
 
 def read_names(path: Path) -> Names:
     try:
-        document = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+        document = read_yaml(path) or {}
         out = Names()
         if not isinstance(document, dict) or set(document) - {"same_program", "other_program", "never"}:
             raise ValueError("only same_program, other_program and never are known")

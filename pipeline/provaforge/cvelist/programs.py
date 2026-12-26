@@ -35,7 +35,7 @@ import yaml
 
 from ..bundles import files
 from ..bundles.model import CVE_RE, Notes
-from ..util import PipelineError, write_json
+from ..util import PipelineError, read_yaml, write_json
 from .record import Record, text
 from .schemes import SCHEMES, compare, parse
 from .write import FEED, FORMAT, LICENCE, SUMMARY, URL, check_directory
@@ -104,7 +104,7 @@ def load(path: Path = TABLE) -> tuple[Program, ...]:
     """The table, checked. A typing mistake stops here and not at a customer."""
     out: list[Program] = []
     try:
-        for entry in yaml.safe_load(Path(path).read_text(encoding="utf-8")):
+        for entry in read_yaml(path):
             if set(entry) - _TYPED or not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,40}", entry["id"]):
                 raise ValueError(f"{entry.get('id')}: a member or the id is not known")
             program = Program(entry["id"], entry["name"], entry.get("scheme", SCHEME), tuple(entry.get("products") or ()), tuple(entry.get("spoken") or ()),

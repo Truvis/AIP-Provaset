@@ -21,9 +21,8 @@ from functools import cmp_to_key
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import yaml
-
 from ..bundles.model import FeedError
+from ..util import read_yaml
 from .schemes import branch, compare, parse
 
 if TYPE_CHECKING:
@@ -174,7 +173,7 @@ def system_behind(scheme: str, last: str) -> str:
 
 def typed(path: Path = TYPED) -> list[dict[str, Any]]:
     """What was typed from the pages of the makers, checked."""
-    entries = yaml.safe_load(path.read_text(encoding="utf-8"))["flaws"]
+    entries = read_yaml(path)["flaws"]
     from .devices import BY_ID
 
     for entry in entries:

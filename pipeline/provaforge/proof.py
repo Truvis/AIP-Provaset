@@ -279,16 +279,18 @@ def _versions(name: str, line: dict[str, Any], scheme: str) -> dict[str, set[str
 
 def _programs(scanner: Path, content: Path, found: dict[str, list[Statement]], raws: dict[str, bytes], proven: dict[str, bool]) -> None:
     """Ask the scanner about programs on Linux: machines with one version of each, until every flaw is named or no version is left."""
+    from .attacked import ONLY_ON, on  # here, because attacked.py imports this file for its option
+
     left: dict[str, set[str]] = defaultdict(set)  # program -> flaws
     lines: dict[str, list[tuple[dict[str, Any], str]]] = defaultdict(list)
     for cve, statements in found.items():
         for one in statements:
             name = programs_of.key(one.ecosystem == LIBRARY and one.where.partition(" ")[0] or "", one.package.partition(" ")[0])
-            if (one.ecosystem == LIBRARY or one.ecosystem == PROGRAM and attacked.on(one.where, one.package, "linux")) and not proven[cve]:
+            if (one.ecosystem == LIBRARY or one.ecosystem == PROGRAM and on(one.where, one.package, "linux")) and not proven[cve]:
                 left[name].add(cve)
     for raw in raws.values():
         head, *rest = map(parse_json, raw.splitlines())
-        if head.get("ecosystem") in (PROGRAM, LIBRARY) and "name" not in head and attacked.ONLY_ON.get(head["distro"], "linux") == "linux":
+        if head.get("ecosystem") in (PROGRAM, LIBRARY) and "name" not in head and ONLY_ON.get(head["distro"], "linux") == "linux":
             for line in rest:
                 name = programs_of.key(head["distro"] if head["ecosystem"] == LIBRARY else "", line["package"])
                 if name in left:
@@ -323,9 +325,11 @@ _NO_ROWS = ("windows-server 2012-r2", "windows-x64", "6.3.9600.17031")
 
 def _windows_programs(scanner: Path, content: Path, found: dict[str, list[Statement]], raw: dict[str, bytes], proven: dict[str, bool]) -> None:
     """Ask the scanner about the flaws of programs on Windows, one program and version on each machine."""
+    from .attacked import on
+
     queues = {}
     for cve, statements in found.items():
-        own = [s for s in statements if s.ecosystem == PROGRAM and s.readable and s.file in raw and attacked.on(s.where, s.package, "windows")]
+        own = [s for s in statements if s.ecosystem == PROGRAM and s.readable and s.file in raw and on(s.where, s.package, "windows")]
         many = {(s.file, s.package.partition(" ")[0]) for s in own}
         queues[cve] = iter([m for file, name in sorted(many) for m in proof_programs.machines(raw[file], cve, name)])
     lines: dict[str, str] = {}  # release -> build line, of the rows about Windows

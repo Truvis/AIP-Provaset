@@ -9,12 +9,10 @@ from functools import cmp_to_key
 from pathlib import Path
 from typing import Any, Iterable
 
-import yaml
-
 from ..bundles.model import CVE_RE, Notes
 from ..cvelist.record import Record, text
 from ..cvelist.schemes import SCHEMES, branch, compare, parse
-from ..util import PipelineError
+from ..util import PipelineError, read_yaml
 
 TABLE = Path(__file__).with_name("table.yaml")
 LIBRARIES = Path(__file__).with_name("libraries.yaml")
@@ -74,7 +72,7 @@ def _pairs(scheme: str, where: str, items: Iterable[Any]) -> set[tuple[str, str]
 
 def load(path: Path = TABLE) -> list[Program]:
     """The table, checked: a typed line needs its source and versions that the scheme reads."""
-    document = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    document = read_yaml(path)
     out: list[Program] = []
     for entry in document["programs"]:
         where, scheme = f"{Path(path).name}: {entry.get('id')}", entry.get("scheme", "")
@@ -129,14 +127,18 @@ class Reader:
             if program.systems and (named := program.systems.search(record.words)) and not re.search("Linux|Desktop|desktop", named.group(1)):
                 self.notes[program.id].add("only on other systems, by its own words", f"CVE-{record.id}")
                 continue
+            points: list[tuple[str, str]] = []
             for entry in record.affected:
                 name, vendor = (" ".join(text(entry.get(key)).split()) for key in ("product", "vendor"))
                 if any(cna == record.cna and form.fullmatch(name) and house.fullmatch(vendor) for cna, form, house in program.records):
                     said = self.said[program.id].setdefault(record.id, Said())
                     self.read[program.id] += 1
-                    self._entry(program, said, entry)
-                    for doubt in said.doubts:
-                        self.notes[program.id].add(doubt, f"CVE-{record.id}")
+                    points += self._entry(program, said, entry)
+            if made := self.said[program.id].get(record.id):
+                if points:
+                    self._points(program, made, points)
+                for doubt in sorted(made.doubts):
+                    self.notes[program.id].add(doubt, f"CVE-{record.id}")
 
     def _clean(self, program: Program, version: str) -> str:
         version = re.sub(r"(?<=[0-9])\.$|(?<=[0-9])\.x$", "", version.strip())  # "8.6.6." and "8.6.x"
@@ -144,15 +146,18 @@ class Reader:
             version = form.sub(to, version)
         return version
 
-    def _entry(self, program: Program, said: Said, entry: dict[str, Any]) -> None:
+    def _entry(self, program: Program, said: Said, entry: dict[str, Any]) -> list[tuple[str, str]]:
+        """Read one entry, and return its points: ">= 8.3.3" and what holds from there. Those of all entries are read
+        together. Atlassian writes one entry for Confluence Data Center and one for Confluence Server, which ended with 8.5:
+        alone, the second one has ">= 8.6.0 affected" without a repair."""
         versions = entry.get("versions")
         if not isinstance(versions, list) or not versions or not all(isinstance(v, dict) for v in versions):
             said.doubts.add(FORM)
-            return
+            return []
         said.closed = entry.get("defaultStatus") == "unaffected"
         if entry.get("defaultStatus") == "affected":
             said.doubts.add("the record says that every version it does not name is affected")
-        points: list[tuple[str, str]] = []  # ">= 8.3.3" and what holds from there
+        points: list[tuple[str, str]] = []
         ends: dict[str, list[str]] = defaultdict(list)  # start -> first repaired versions. Several with one start are those of several branches
         begun = ""  # the first half of "from 6.7.0" and "below 6.12.3", which Atlassian writes as two entries
         for item in versions:
@@ -196,8 +201,7 @@ class Reader:
             self._range(program, said, begun, "")
         for start, several in ends.items():
             self._ends(program, said, start, sorted(set(several)))
-        if points:
-            self._points(program, said, points)
+        return points
 
     def _start(self, program: Program, start: str) -> str | None:
         if start.lower() in START:
@@ -246,6 +250,8 @@ class Reader:
         if any(parse(scheme, v) is None for v, _ in points):
             said.doubts.add(NOT_READ)
             return
+        affected = {v for v, status in points if status == "affected"}
+        points = [(v, status) for v, status in dict.fromkeys(points) if status == "affected" or v not in affected]  # two editions can disagree
         points.sort(key=lambda p: _order(scheme)(p[0]))
         start = ""
         for n, (version, status) in enumerate(points):
