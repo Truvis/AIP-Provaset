@@ -112,6 +112,10 @@ func TestLibrariesThatCannotBeSeen(t *testing.T) {
 			t.Errorf("%q", unknown)
 		}
 	}
+	// An ordinary account does not see the directory of a process of others.
+	_, unknown = partsOf(t, newRooted(t, host(nil), ps("next-server (v15.2.2)", "node server.js", "java -jar start.jar", "java -Dcatalina.base=/srv/none x", "python app.py", "/srv/v/bin/python app.py")), libraryKinds)
+	sameLines(t, "no directory", unknown, "parts.maven: this account is not told the working directory of processes (1), so their libraries were not looked for", "parts.npm: this account is not told the working directory of processes (2), so their libraries were not looked for",
+		"parts.pypi: this account is not told the working directory of processes (1), so their libraries were not looked for")
 	_, unknown = partsOf(t, newRooted(t, host(nil), map[string]string{"ps -e -ww": "  77 sshd: scan\n"}), []model.PartKind{model.PartNPM})
 	sameLines(t, "own processes only", unknown, "parts.npm: this account cannot see the processes of others, so the libraries of what they run can be missing")
 }

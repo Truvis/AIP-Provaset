@@ -76,6 +76,14 @@ var libraryRunsRE = map[model.PartKind]*regexp.Regexp{
 	model.PartNPM: regexp.MustCompile(`^(?:/\S*/)?(?:node|nodejs|bun)(?:\s|$)|node_modules/|^next-server`),
 }
 
+// namesItsPlaceRE matches a command line that leads to the libraries without the working
+// directory of the process.
+var namesItsPlaceRE = map[model.PartKind]*regexp.Regexp{
+	model.PartMaven: regexp.MustCompile(`[\s:=]/\S+\.[jw]ar(?:[\s:]|$)|\s-D(?:catalina|jetty|jboss|karaf|carbon)\S*(?:home|base)\S*=/`),
+	model.PartPyPI:  regexp.MustCompile(`(?:^|\s)/\S+/bin/\S+`),
+	model.PartNPM:   regexp.MustCompile(`^\S+(?:\s.*)?\s/\S+`),
+}
+
 // processesOf reads the processes of a kind that run on the target itself.
 func (l *libraries) processesOf(kind model.PartKind) {
 	if !l.c.live {
@@ -108,6 +116,15 @@ func (l *libraries) processesOf(kind model.PartKind) {
 		l.lines[pid] = all[pid]
 	}
 	l.links = links
+	lost := 0
+	for pid, line := range l.lines {
+		if links[pid+"/cwd"] == "" && !namesItsPlaceRE[kind].MatchString(line) {
+			lost++
+		}
+	}
+	if lost > 0 {
+		l.unsure("", "this account is not told the working directory of processes (%d), so their libraries were not looked for", lost)
+	}
 	if elsewhere > 0 {
 		l.unsure("", "%d processes run in containers of this machine, and their libraries are inside of them: scan the containers as targets of their own", elsewhere)
 	}
