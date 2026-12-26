@@ -30,7 +30,7 @@ func (w *tour) firstScan() {
 	if s := c.want("/api/v1/scans/" + scanID); text(s, "state") != "completed" || at(s, "opened") != float64(all) || at(s, "scope.tags.0") != "web" {
 		t.Errorf("the scan: %v", s)
 	}
-	c.page("/scans/"+scanID, "Completed, all 3 machines were checked", fmt.Sprint(all, " findings are new."), "Read in part")
+	c.page("/scans/"+scanID, "All 3 machines were checked", fmt.Sprint(all, " findings are new"), "read in part")
 	c.page("/scans?state=completed", "Tag web", fmt.Sprintf("3 of 3 %d 0", all))
 	c.want("/api/v1/scans/" + scanID + "/targets?state=completed")
 	c.want("/api/v1/scans/" + scanID + "/changes?kind=opened")
@@ -80,7 +80,7 @@ func (w *tour) schedules() {
 	if a := c.send("DELETE", "/api/v1/schedules/"+other, "", nil); a.status != 204 {
 		t.Errorf("deleting a schedule: %d", a.status)
 	}
-	c.page("/machines/"+mounts["debian12"]+"/scans", "Nightly", "Takes the machine because of the tag web")
+	c.page("/machines/"+mounts["debian12"]+"/scans", "Nightly", "Why this one It has the tag web")
 	big := text(c.call("POST", "/api/v1/scans", map[string]any{"all": true}, 201), "id")
 	c.page("/scans/" + big)
 	c.send("POST", "/scans/"+big+"/cancel", "application/x-www-form-urlencoded", nil)

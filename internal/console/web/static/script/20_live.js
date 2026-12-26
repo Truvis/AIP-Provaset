@@ -21,7 +21,9 @@ P.ready(() => {
   };
   const rows = (targets) => {
     const keep = new Set();
-    targets.filter((t) => t.state === "running").forEach((t) => {
+    // A machine that has a row keeps it until it is done, so that the table does not jump. Others come while there is room.
+    const most = Number(body.dataset.most) || targets.length, has = new Set(P.$$("tr[data-target]", body).map((r) => r.dataset.target));
+    targets.filter((t) => t.state === "running").sort((a, b) => has.has(b.id) - has.has(a.id)).slice(0, most).forEach((t) => {
       let tr = P.$$("tr[data-target]", body).find((r) => r.dataset.target === t.id);
       if (!tr) {
         tr = row.content.firstElementChild.cloneNode(true);

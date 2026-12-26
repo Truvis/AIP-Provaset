@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -20,10 +21,14 @@ const (
 	scanTargets = 2000
 	// checkedOnPage and missedOnPage are how many machines a list of the page
 	// shows. The rest stands on a page of its own.
-	checkedOnPage = 50
-	missedOnPage  = 100
-	lastChecked   = 6
-	nextWaiting   = 24
+	missedOnPage = 12
+	lastChecked  = 4
+	nextWaiting  = 12
+	// runningOnPage is how many machines that are being checked have a row of
+	// their own, failedOnPage how many that could not be.
+	runningOnPage = 6
+	failedOnPage  = 6
+	slowest       = 5
 )
 
 // scanPage is the data of pages/scan.html, for a scan that runs and for one
@@ -32,8 +37,9 @@ type scanPage struct {
 	core.Scan
 	Name     scanName
 	When     string
+	Head     string // the title when it is not the name of the scan
+	Sub      string
 	Bar      Bar
-	Facts    []Pair
 	Operator bool
 	// Running is the page of a scan that runs. Ended is set for the last
 	// answer to such a page.
@@ -42,20 +48,29 @@ type scanPage struct {
 	Progress core.ScanProgress
 	Before   string // how long the last scan like it took
 	Steps    []runningRow
+	AtOnce   int // rows of the table of what runs
 
-	Icon   Mark // in front of the answer
-	Lead   string
-	Text   string
-	More   []sentenceWith
-	Ticks  []Tick
-	Key    []TickKey
-	Todo   []sentenceWith
-	Change []changeRow
-	About  []Pair
-	Links  []Segment
+	// Tone and Icon are those of the answer about a scan of one machine, and of
+	// one that did not start.
+	Tone  string
+	Icon  Mark
+	Lead  string
+	Text  string
+	More  []sentenceWith
+	Ticks []Tick
+	// TicksHead is what the picture shows.
+	TicksHead string
+	Key       []TickKey
+	Todo      []sentenceWith
+	News      []Line // what it changed
+	Than      string // what it is compared with
+	About     []Pair
+	JSON      string // the full result as a file
+	Slow      []slowRow
+	Usual     string
 
 	Failed     []failedRow
-	Groups     []failedGroup
+	Causes     []Segment // the causes with their numbers
 	NFailed    int
 	Progressed Stack // how far a running scan is
 	Parts      []partRow
@@ -64,6 +79,7 @@ type scanPage struct {
 	NChecked   int
 	Versions   bool // a column for what is exposed by version
 	Changed    bool // a column for changes
+	Logs       bool // a column for the log
 	Missed     []string
 	NMissed    int
 	Late       bool // the machines were left over at the end of the window
@@ -102,27 +118,27 @@ type runningRow struct {
 type failedRow struct {
 	ID, Name string
 	Host     Host
+	Owner    string
+	Log      string
 	Cause    string
 	Say, Raw string
 	LastGood string
 	Next     Segment
 }
 
-type failedGroup struct {
-	N        int
-	Cause    string
-	Say      string
-	Machines []Segment
-	More     int
-	Next     Segment
+type partRow struct {
+	Name, Sub string
+	Mono      bool
+	N         int
+	On        string   // the first machines
+	Asked     []string // detections
+	Next      Segment
 }
 
-type partRow struct {
-	Name     string
-	Machines []Segment
-	More     int
-	Asked    []string // detections
-	Next     Segment
+// slowRow is a machine that took longer than most.
+type slowRow struct {
+	Host Host
+	Took string
 }
 
 type checkedRow struct {
@@ -134,21 +150,7 @@ type checkedRow struct {
 	Changed   string
 	NotRead   string
 	Took      string
-}
-
-type changeRow struct {
-	Kind  string
-	N     int
-	Which []changeWhich
-	Text  string
-}
-
-// changeWhich is one update, or one detection, with its machines.
-type changeWhich struct {
-	Package  string // "" when no update was the cause
-	Machines []Segment
-	Codes    []Segment
-	More     int
+	Log       string
 }
 
 type scanVersion struct {
@@ -225,7 +227,13 @@ func (s *Server) scanShow(w http.ResponseWriter, r *Request) error {
 	}
 	page := &scanPage{Scan: x, Name: nameOfScan(x), Operator: p.Roles.Has(core.RoleOperator), Running: !x.State.Ended()}
 	page.When = sinceDay(r.Now, scanStart(x)) + ", " + scanStart(x).UTC().Format("15:04") + " UTC"
-	page.Bar = Bar{Back: q.href(), BackText: "Scans", What: "scan"}
+	page.Bar = Bar{Back: q.href(), BackText: "Scans", What: "scan", Here: page.Name.listed(x).Text}
+	if x.Machines == 1 && page.Name.Host != nil {
+		page.Bar.Here = "One machine"
+	}
+	if word := map[core.ScanState]string{core.ScanFailed: "Failed", core.ScanInterrupted: "Interrupted", core.ScanCancelled: "Cancelled"}[x.State]; word != "" {
+		page.Bar.Here = word
+	}
 	n, err := scans.Neighbours(ctx, p, id, q.filter)
 	if err != nil {
 		return err
@@ -239,23 +247,22 @@ func (s *Server) scanShow(w http.ResponseWriter, r *Request) error {
 	if n.Next != "" {
 		page.Bar.Next = q.one(n.Next)
 	}
-	schedule := ""
-	if names, _, err := s.scheduleNames(ctx, r); err != nil {
+	names, _, err := s.scheduleNames(ctx, r)
+	if err != nil {
 		return err
-	} else if schedule = names[x.ScheduleID]; x.Trigger == core.TriggerSchedule {
-		fact := Pair{Text: startedBy(x, schedule)}
-		if schedule != "" {
-			fact.Href = "/schedules/" + x.ScheduleID
-		} else {
-			fact.Text = "Started by a schedule"
-		}
-		page.Facts = append(page.Facts, fact)
-	} else if x.Trigger == core.TriggerAPI {
-		page.Facts = append(page.Facts, Pair{Text: "Started by the API token " + core.Visible(x.RequestedBy.Name, 60)})
-	} else {
-		page.Facts = append(page.Facts, Pair{Text: "Started by " + core.Visible(x.RequestedBy.Name, 60)})
+	}
+	schedule := names[x.ScheduleID]
+	page.Sub = "Started by " + startedBy(x, "")
+	switch {
+	case x.Trigger == core.TriggerSchedule && schedule != "":
+		page.Head, page.Sub = core.Visible(schedule, 80)+", "+page.When, "Started by a schedule"
+	case x.Trigger == core.TriggerSchedule:
+		page.Sub = "Started by a schedule"
+	case x.Trigger == core.TriggerAPI:
+		page.Sub = "Started by the API token " + startedBy(x, "")
 	}
 	if page.Running || live(r) {
+		page.Bar.Here = "Running"
 		if err := s.scanRunning(ctx, r, page); err != nil {
 			return err
 		}
@@ -315,11 +322,11 @@ func (s *Server) scanRunning(ctx context.Context, r *Request, page *scanPage) er
 	if err != nil {
 		return err
 	}
-	if x.ContentVersion > 0 {
-		page.Facts = append(page.Facts, Pair{Text: "Detection content " + num(x.ContentVersion)})
+	if page.Sub += "."; x.ContentVersion > 0 {
+		page.Sub += " Content " + num(x.ContentVersion) + "."
 	}
 	if limits.AtOnce > 0 && x.Machines > 1 {
-		page.Facts = append(page.Facts, Pair{Text: count(limits.AtOnce, "machine", "machines") + " at the same time"})
+		page.Sub += " " + count(limits.AtOnce, "machine", "machines") + " at the same time."
 	}
 	last, err := s.lastWhole(ctx, r, time.Time{})
 	if err != nil {
@@ -328,25 +335,26 @@ func (s *Server) scanRunning(ctx context.Context, r *Request, page *scanPage) er
 	versions := last != nil && last.ByVersion > 0
 	if x.Scope.All {
 		if last != nil && last.ID != x.ID && last.FinishedAt.After(last.StartedAt) {
-			page.Before = "The last scan of all machines took " + longDuration(last.FinishedAt.Sub(last.StartedAt)) + "."
+			page.Before = " The last scan of all machines took " + longDuration(last.FinishedAt.Sub(last.StartedAt)) + "."
 		}
 	}
 	if !x.StartedAt.IsZero() && r.Now.Sub(x.StartedAt) >= time.Second {
-		page.Before = strings.TrimSpace(page.Before + " This one has run for " + longDuration(r.Now.Sub(x.StartedAt)) + ".")
+		page.Before = "It has run for " + longDuration(r.Now.Sub(x.StartedAt)) + "." + page.Before
 	}
-	page.Before = strings.TrimSpace(page.Before + " You can leave this page, the scan goes on.")
+	page.Before = strings.TrimSpace(page.Before + " You can leave this page, the scan goes on")
+	page.AtOnce = runningOnPage
 	var targets []core.ScanTarget
 	if x.Machines <= scanTargets {
 		if targets, err = s.targetsOf(ctx, r, x.ID, scanTargets); err != nil {
 			return err
 		}
 	}
-	page.Ticks = scanStrip(progress, targets, "wait")
-	page.Progressed = newStack("", "Progress", 0, Slice{"d", progress.Done, "Done"}, Slice{"t", progress.Total - progress.Done, "To do"})
-	page.Key = []TickKey{{Class: "x", Text: "Exposed", N: progress.Counts.Exposed, Live: "exposed"}, {Class: "u", Text: "Other open findings", N: progress.Counts.Other, Live: "other"}, {Class: "o", Text: "Nothing open", N: progress.Counts.None, Live: "none"},
-		{Class: "n", Text: "Could not be checked", N: progress.Failed, Live: "failed"}, {Class: "i", Text: "Being checked", N: progress.Counts.Running, Live: "running"}, {Class: "t", Text: "Waiting", N: progress.Counts.Waiting, Live: "waiting"}}
+	page.Ticks = scanStrip(progress, targets, "t")
+	page.Progressed = progressBar(progress)
+	page.Key = []TickKey{{Class: "x", Text: "Exposed", N: progress.Counts.Exposed, Live: "exposed"}, {Class: "u", Text: "Not decided", N: progress.Counts.Other, Live: "other"}, {Class: "o", Text: "Nothing open", N: progress.Counts.None, Live: "none"},
+		{Class: "n", Text: "Not checked", N: progress.Failed, Live: "failed"}, {Class: "i", Text: "Being checked", N: progress.Counts.Running, Live: "running"}, {Class: "t", Text: "Waiting", N: progress.Counts.Waiting, Live: "waiting"}}
 	if progress.Counts.ByVersion > 0 || versions {
-		page.Key = slices.Insert(page.Key, 1, TickKey{Class: "v", Text: "Exposed by version only", N: progress.Counts.ByVersion, Live: "byversion"})
+		page.Key = slices.Insert(page.Key, 1, TickKey{Class: "v", Text: "By version", N: progress.Counts.ByVersion, Live: "byversion"})
 	}
 	for i := range page.Key {
 		page.Key[i].Counted = true
@@ -355,7 +363,7 @@ func (s *Server) scanRunning(ctx context.Context, r *Request, page *scanPage) er
 	for _, t := range targets {
 		systems[t.Machine.ID] = core.Visible(t.OS, 60)
 	}
-	for _, t := range progress.Targets {
+	for _, t := range progress.Targets[:min(len(progress.Targets), runningOnPage)] {
 		row := runningRow{TargetProgress: t, Host: newHost(t.Name, machineHref(t.ID)), OS: systems[t.ID]}
 		page.Steps = append(page.Steps, row)
 	}
@@ -363,9 +371,10 @@ func (s *Server) scanRunning(ctx context.Context, r *Request, page *scanPage) er
 	if err != nil {
 		return err
 	}
-	if err := s.scanFailures(ctx, r, page, failed); err != nil {
+	if err := s.scanFailures(ctx, r, page, failed, nil); err != nil {
 		return err
 	}
+	page.Logs = s.mayOpen(p, logPattern)
 	done, err := s.targetsOf(ctx, r, x.ID, scanTargets, core.TargetCompleted)
 	if err != nil {
 		return err
@@ -417,7 +426,7 @@ func (s *Server) elsewhereNow(ctx context.Context, r *Request, id string, waitin
 
 func (p *scanPage) checked(list []core.ScanTarget) {
 	for _, t := range list {
-		row := checkedRow{Host: newHost(t.Machine.Name, ""), OS: core.Visible(t.OS, 60), Exposed: t.Counts.Exposed - t.ByVersion, Other: otherOpen(t), ByVersion: t.ByVersion, Took: duration(t.FinishedAt.Sub(t.StartedAt))}
+		row := checkedRow{Host: newHost(t.Machine.Name, ""), OS: core.Visible(t.OS, 60), Exposed: t.Counts.Exposed - t.ByVersion, Other: otherOpen(t), ByVersion: t.ByVersion, Took: duration(t.FinishedAt.Sub(t.StartedAt)), Log: logHref(t)}
 		if t.Machine.ID != "" {
 			row.Host.Href = machineHref(t.Machine.ID)
 		}
@@ -469,9 +478,10 @@ func nextFor(p core.Principal, x core.MachineIssue) Segment {
 	return out
 }
 
-// scanFailures lists the machines that could not be checked: one by one, or by
-// cause when they are many.
-func (s *Server) scanFailures(ctx context.Context, r *Request, page *scanPage, failed []core.ScanTarget) error {
+// scanFailures lists the machines that could not be checked, and how many there
+// are of each cause. Those that were exposed at their last good scan come first,
+// when the caller knows them.
+func (s *Server) scanFailures(ctx context.Context, r *Request, page *scanPage, failed []core.ScanTarget, exposed map[string]int) error {
 	page.NFailed = len(failed)
 	if len(failed) == 0 {
 		return nil
@@ -487,10 +497,6 @@ func (s *Server) scanFailures(ctx context.Context, r *Request, page *scanPage, f
 	for _, m := range list {
 		now[m.ID] = m
 	}
-	order := map[core.Trouble]int{}
-	for i, t := range core.Troubles() {
-		order[t] = i
-	}
 	type one struct {
 		t     core.ScanTarget
 		m     core.Machine
@@ -498,6 +504,7 @@ func (s *Server) scanFailures(ctx context.Context, r *Request, page *scanPage, f
 		issue core.MachineIssue
 	}
 	var all []one
+	causes := map[core.Trouble]int{}
 	for _, t := range failed {
 		x := one{t: t}
 		if x.m, x.known = now[t.Machine.ID]; !x.known && t.Machine.ID != "" && len(failed) <= core.MaxIssues {
@@ -508,52 +515,54 @@ func (s *Server) scanFailures(ctx context.Context, r *Request, page *scanPage, f
 			}
 		}
 		x.issue = issueOfTarget(t, x.m, x.known)
+		causes[x.issue.Trouble]++
 		all = append(all, x)
 	}
+	before := func(x one) int { return min(exposed[x.t.Machine.ID], 1) }
 	slices.SortStableFunc(all, func(a, b one) int {
-		return cmp.Or(order[a.issue.Trouble]-order[b.issue.Trouble], strings.Compare(strings.ToLower(a.t.Machine.Name), strings.ToLower(b.t.Machine.Name)))
+		return cmp.Or(before(b)-before(a), strings.Compare(strings.ToLower(a.t.Machine.Name), strings.ToLower(b.t.Machine.Name)))
 	})
-	if len(all) <= core.MaxIssues {
-		for _, x := range all {
-			row := failedRow{ID: x.t.Machine.ID, Name: core.Visible(x.t.Machine.Name, 100), Host: newHost(x.t.Machine.Name, ""), Cause: core.TroubleLabel(x.issue.Trouble), Say: whatHappened(r.Now, x.issue), Raw: core.Visible(x.t.Error, 200), LastGood: "Never"}
-			if x.known {
-				row.Host.Href, row.Next = machineHref(x.m.ID), nextFor(r.Principal, x.issue)
-				if core.TroubleOf(x.m) == core.TroubleNone && !page.Running {
-					row.Next = Segment{Text: "Nothing, it was read since"}
-				}
-				if !x.m.LastGoodScanAt.IsZero() {
-					row.LastGood = day(r.Now, x.m.LastGoodScanAt)
-				}
-			} else if x.m.LastGoodScanAt.IsZero() {
-				row.LastGood = ""
+	for _, t := range core.Troubles() {
+		if n := causes[t]; n > 0 {
+			to := "/access#" + string(t)
+			if t == core.TroubleKeyWaits || t == core.TroubleKeyChanged {
+				to = "/host-keys"
 			}
-			page.Failed = append(page.Failed, row)
+			// Two causes can have one name for people: no answer, and refused.
+			name := strings.ToLower(core.TroubleLabel(t))
+			if i := slices.IndexFunc(page.Causes, func(s Segment) bool { return strings.HasSuffix(s.Text, " "+name) }); i >= 0 {
+				before, _, _ := strings.Cut(page.Causes[i].Text, " ")
+				page.Causes[i].Text = num(number(strings.ReplaceAll(before, ",", ""), 0, scanTargets)+n) + " " + name
+				continue
+			}
+			page.Causes = append(page.Causes, Segment{Text: num(n) + " " + name, Href: to})
 		}
-		return nil
 	}
-	for _, x := range all {
-		n := len(page.Groups)
-		cause := strings.ToLower(core.TroubleLabel(x.issue.Trouble))
-		if n == 0 || page.Groups[n-1].Cause != cause {
-			x.issue.Since = time.Time{}
-			page.Groups = append(page.Groups, failedGroup{Cause: cause, Say: whatHappened(r.Now, x.issue), Next: Segment{Text: core.NextStepLabel(x.issue.Trouble), Href: "/access#" + string(x.issue.Trouble)}})
-			if x.issue.Trouble == core.TroubleKeyWaits || x.issue.Trouble == core.TroubleKeyChanged {
-				page.Groups[n].Next.Href = "/host-keys"
-			}
-			n++
+	logs := s.mayOpen(r.Principal, logPattern)
+	for _, x := range all[:min(len(all), failedOnPage)] {
+		row := newFailedRow(r, x.t, x.issue)
+		if logs {
+			row.Log = logHref(x.t)
 		}
-		g := &page.Groups[n-1]
-		if g.N++; len(g.Machines) < 3 {
-			m := Segment{Text: core.Visible(shortName(x.t.Machine.Name), 80)}
-			if x.t.Machine.ID != "" {
-				m.Href = machineHref(x.t.Machine.ID)
+		row.LastGood = "Never"
+		if x.known {
+			row.Owner, row.Host.Href, row.Next = cmp.Or(core.Visible(x.m.Owner, 60), "No owner"), machineHref(x.m.ID), nextFor(r.Principal, x.issue)
+			if core.TroubleOf(x.m) == core.TroubleNone && !page.Running {
+				row.Next = Segment{Text: "Nothing, it was read since"}
 			}
-			g.Machines = append(g.Machines, m)
-		} else {
-			g.More++
+			if !x.m.LastGoodScanAt.IsZero() {
+				row.LastGood = day(r.Now, x.m.LastGoodScanAt)
+			}
+		} else if x.m.LastGoodScanAt.IsZero() {
+			row.LastGood = ""
 		}
+		page.Failed = append(page.Failed, row)
 	}
 	return nil
+}
+
+func newFailedRow(r *Request, t core.ScanTarget, issue core.MachineIssue) failedRow {
+	return failedRow{ID: t.Machine.ID, Name: core.Visible(t.Machine.Name, 100), Host: newHost(t.Machine.Name, ""), Cause: core.TroubleLabel(issue.Trouble), Say: whatHappened(r.Now, issue), Raw: core.Visible(t.Error, 200)}
 }
 
 // scanResult is the page of a scan that has ended.
@@ -564,6 +573,9 @@ func (s *Server) scanResult(ctx context.Context, r *Request, page *scanPage, sch
 		return err
 	}
 	page.Progress = progress
+	// A scan that was ended in the middle has marks for those that it did not come
+	// to. They stay in their order, so that one sees how far it was.
+	cut := x.State == core.ScanCancelled || x.State == core.ScanInterrupted
 	var failed, done, missed []core.ScanTarget
 	if x.Machines <= scanTargets {
 		all, err := s.targetsOf(ctx, r, x.ID, scanTargets)
@@ -583,7 +595,7 @@ func (s *Server) scanResult(ctx context.Context, r *Request, page *scanPage, sch
 		if len(all) == 1 {
 			page.One = all[0].Machine.ID
 		}
-		page.Ticks = scanStrip(progress, all, map[bool]string{true: "wait", false: "n"}[x.State == core.ScanCancelled])
+		page.Ticks = scanStrip(progress, all, map[bool]string{true: "t", false: "n"}[cut])
 	} else {
 		if failed, err = s.targetsOf(ctx, r, x.ID, scanTargets, core.TargetFailed); err != nil {
 			return err
@@ -597,33 +609,53 @@ func (s *Server) scanResult(ctx context.Context, r *Request, page *scanPage, sch
 		page.Ticks = scanStrip(progress, nil, "n")
 	}
 	// Where nothing changes any more the worst stands first.
-	order := []string{"x", "v", "u", "o", "n", "t"}
-	slices.SortStableFunc(page.Ticks, func(a, b Tick) int { return slices.Index(order, a.Class) - slices.Index(order, b.Class) })
+	if order := []string{"x", "v", "u", "o", "n", "t"}; !cut {
+		slices.SortStableFunc(page.Ticks, func(a, b Tick) int { return slices.Index(order, a.Class) - slices.Index(order, b.Class) })
+	}
 	checked := progress.Done - progress.Failed
 	page.Again, page.NChecked = progress.Failed, checked
 	page.NMissed = max(0, progress.Failed-len(failed))
-	for _, k := range []TickKey{{Class: "x", Text: "Exposed", N: progress.Counts.Exposed}, {Class: "v", Text: "Exposed by version only", N: progress.Counts.ByVersion}, {Class: "u", Text: "Other open findings", N: progress.Counts.Other}, {Class: "o", Text: "Nothing open", N: progress.Counts.None}} {
-		if k.Counted = true; k.N > 0 || k.Class != "v" {
+	for _, k := range []TickKey{{Class: "x", Text: "Exposed", N: progress.Counts.Exposed}, {Class: "v", Text: "By version", N: progress.Counts.ByVersion}, {Class: "u", Text: "Not decided", N: progress.Counts.Other}, {Class: "o", Text: "Nothing open", N: progress.Counts.None}} {
+		if k.Counted = true; k.N > 0 {
 			page.Key = append(page.Key, k)
 		}
 	}
-	if progress.Failed > 0 {
-		key := TickKey{Class: "n", Text: "Not checked", N: progress.Failed, Counted: true}
-		if x.State == core.ScanCancelled && len(failed) == 0 {
-			key.Class, key.Text = "t", "Not checked by this scan"
-		}
-		page.Key = append(page.Key, key)
+	page.TicksHead = "What it found, one mark for each machine"
+	unread := progress.Failed
+	if cut {
+		page.TicksHead = plural(checked, "1 was checked, ", "%s were checked, ") + plural(progress.Failed, "1 was not", "%s were not")
+		unread = len(failed)
 	}
-	if err := s.scanFailures(ctx, r, page, failed); err != nil {
+	if unread > 0 {
+		page.Key = append(page.Key, TickKey{Class: "n", Text: "Not checked", N: unread, Counted: true})
+	}
+	if n := progress.Failed - unread; n > 0 {
+		page.Key = append(page.Key, TickKey{Class: "t", Text: "Not checked by this scan", N: n, Counted: true})
+	}
+	var ids []core.Machine
+	for _, t := range failed {
+		if t.Machine.ID != "" {
+			ids = append(ids, core.Machine{ID: t.Machine.ID})
+		}
+	}
+	numbers, err := s.numbersOn(ctx, r, ids)
+	if err != nil {
 		return err
 	}
-	if len(done) > 0 && x.Scope.Machine == "" || x.Machines > 1 {
-		slices.SortStableFunc(done, func(a, b core.ScanTarget) int {
-			return strings.Compare(strings.ToLower(a.Machine.Name), strings.ToLower(b.Machine.Name))
-		})
-		page.Changed = x.State == core.ScanCompleted || x.State == core.ScanCompletedWithErrors
-		page.checked(done[:min(checkedOnPage, len(done))])
+	exposed := map[string]int{}
+	for id, n := range numbers {
+		exposed[id] = n.Exposed
 	}
+	if err := s.scanFailures(ctx, r, page, failed, exposed); err != nil {
+		return err
+	}
+	page.Logs = s.mayOpen(p, logPattern)
+	if !cut {
+		page.slowest(done)
+	}
+	slices.SortStableFunc(done, func(a, b core.ScanTarget) int {
+		return strings.Compare(strings.ToLower(a.Machine.Name), strings.ToLower(b.Machine.Name))
+	})
 	for _, t := range missed {
 		page.Late = page.Late || t.State == core.TargetSkipped
 		if len(page.Missed) < missedOnPage {
@@ -634,16 +666,39 @@ func (s *Server) scanResult(ctx context.Context, r *Request, page *scanPage, sch
 	if err := s.scanParts(ctx, r, page, done); err != nil {
 		return err
 	}
-	if err := s.scanAnswer(ctx, r, page, failed, done, missed); err != nil {
+	if err := s.scanAbout(ctx, r, page, schedule, done); err != nil {
 		return err
 	}
-	if err := s.scanAbout(ctx, r, page, schedule, done); err != nil {
+	if err := s.scanAnswer(ctx, r, page, failed, done, missed); err != nil {
 		return err
 	}
 	if x.Machines == 1 && len(done) == 1 {
 		return s.scanVersions(ctx, r, page, done[0])
 	}
 	return nil
+}
+
+// slowest are the machines that took longest, and the time that is usual.
+func (p *scanPage) slowest(done []core.ScanTarget) {
+	took := func(t core.ScanTarget) time.Duration {
+		if t.StartedAt.IsZero() || t.FinishedAt.IsZero() {
+			return 0
+		}
+		return t.FinishedAt.Sub(t.StartedAt)
+	}
+	list := slices.DeleteFunc(slices.Clone(done), func(t core.ScanTarget) bool { return took(t) <= 0 })
+	if len(list) <= slowest {
+		return
+	}
+	slices.SortStableFunc(list, func(a, b core.ScanTarget) int { return cmp.Compare(took(b), took(a)) })
+	for _, t := range list[:slowest] {
+		row := slowRow{Host: newHost(t.Machine.Name, ""), Took: duration(took(t))}
+		if t.Machine.ID != "" {
+			row.Host.Href = machineHref(t.Machine.ID)
+		}
+		p.Slow = append(p.Slow, row)
+	}
+	p.Usual = "Half of the machines took " + longDuration(max(took(list[len(list)/2]), time.Second)) + " or less."
 }
 
 // scanParts lists what some machines did not show.
@@ -675,8 +730,14 @@ func (s *Server) scanParts(ctx context.Context, r *Request, page *scanPage, done
 		if i == 10 {
 			break
 		}
-		list := machines[fact]
-		row := partRow{Name: sourceName(fact), Machines: list[:min(8, len(list))], More: max(0, len(list)-8), Next: Segment{Text: "Give read access", Href: "/access"}}
+		var names []string
+		for _, m := range machines[fact] {
+			names = append(names, m.Text)
+		}
+		row := partRow{Name: sourceName(fact), N: len(names), On: someNames(names, 3), Next: Segment{Text: "Make it readable", Href: "/access#reduced"}}
+		if from, mono := sourceFrom(fact, ""); mono {
+			row.Name, row.Sub, row.Mono = from, row.Name, true
+		}
 		for _, g := range append(slices.Clone(overview.Groups), overview.Unreadable...) {
 			if g.Fact == fact && len(row.Asked) == 0 {
 				row.Asked = g.Detections[:min(3, len(g.Detections))]
@@ -724,7 +785,7 @@ func (s *Server) kept(ctx context.Context, r *Request, list []core.ScanTarget) (
 func (s *Server) scanAnswer(ctx context.Context, r *Request, page *scanPage, failed, done, missed []core.ScanTarget) error {
 	x, p := page.Scan, r.Principal
 	total, checked, no := x.Machines, page.NChecked, page.Again
-	page.Icon = Mark{Icon: "check"}
+	page.Icon, page.Tone = Mark{Icon: "check"}, "a"
 	before := num(checked) + " of " + count(total, "machine was", "machines were") + " checked before that, and " + plural(checked, "its result counts.", "their results count.")
 	if checked == 0 {
 		before = "No machine was checked before that."
@@ -732,15 +793,15 @@ func (s *Server) scanAnswer(ctx context.Context, r *Request, page *scanPage, fai
 	switch x.State {
 	case core.ScanCompleted, core.ScanCompletedWithErrors:
 		if no > 0 {
-			page.Icon = Mark{Icon: "no-read", Class: "late"}
-			page.Lead = "Completed, " + num(no) + " of " + count(total, "machine was", "machines were") + " not checked."
+			page.Icon, page.Tone = Mark{Icon: "no-read"}, "u"
+			page.Lead = num(no) + " of " + count(total, "machine was", "machines were") + " not checked"
 		} else {
-			page.Lead = "Completed, " + plural(total, "the machine was checked.", "all %s machines were checked.")
+			page.Lead = plural(total, "Checked", "All %s machines were checked")
 		}
 	case core.ScanFailed:
-		page.Icon = Mark{Icon: "alert", Class: "late"}
-		if page.Lead = "Failed, no machine was checked."; total == 1 {
-			page.Lead = "Failed, the machine was not checked."
+		page.Icon, page.Tone = Mark{Icon: "alert"}, "u"
+		if page.Lead = "Failed, no machine was checked"; total == 1 {
+			page.Lead = "Failed, the machine was not checked"
 		}
 		if x.Error != "" {
 			if page.Text = core.Visible(sentence(x.Error), 400); total == 1 && len(failed) == 1 {
@@ -755,22 +816,25 @@ func (s *Server) scanAnswer(ctx context.Context, r *Request, page *scanPage, fai
 			page.Text = "Every finding stays as it was."
 		}
 	case core.ScanInterrupted:
-		page.Icon = Mark{Icon: "alert", Class: "late"}
-		page.Lead, page.Text = "Interrupted, the console stopped during the scan.", before
+		page.Icon, page.Tone = Mark{Icon: "alert"}, "u"
+		page.Lead, page.Text = "The console stopped during the scan.", before
 		if no > 0 {
 			page.More = append(page.More, sentenceWith{Text: plural(no, "The other one was not touched.", "The other %s were not touched.") + " A scan is never continued on its own after a restart, because nobody would notice that a part of it is older."})
 		}
 	case core.ScanCancelled:
-		page.Icon = Mark{Icon: "close"}
+		page.Icon, page.Tone = Mark{Icon: "alert"}, "u"
 		page.Lead, page.Text = "Cancelled", before
 		if x.EndedBy.Name != "" {
-			page.Lead += " by " + core.Visible(x.EndedBy.Name, 60)
+			page.Lead += " by " + core.Visible(x.EndedBy.Public(), 60)
 		}
 		if d := x.FinishedAt.Sub(x.StartedAt); !x.StartedAt.IsZero() && d > 0 {
 			page.Lead += " after " + longDuration(d)
 		}
 		page.Lead += "."
+		page.Sub += ", " + lowerFirst(page.Lead)
+		page.Sub = strings.TrimSuffix(page.Sub, ".")
 	}
+	page.Sub += "."
 
 	changes, err := s.opts.Services.Scans.Changes(ctx, p, x.ID, []core.EventKind{core.EventResolved, core.EventOpened, core.EventReopened, core.EventChanged, core.EventRetired}, core.Page{Limit: 200})
 	if err != nil {
@@ -790,9 +854,9 @@ func (s *Server) scanAnswer(ctx context.Context, r *Request, page *scanPage, fai
 		case total == 1 && sum == 0 && len(done) == 1:
 			t := done[0]
 			open := t.Counts.Exposed + otherOpen(t)
-			page.Text = "Nothing changed: " + plural(open, "its finding is still open.", "its %s findings are still open.")
+			page.Lead, page.Text = "Checked, and nothing changed", plural(open, "Its finding is still open.", "Its %s findings are still open.")
 			if open == 0 {
-				page.Text = "Nothing is open on it, as before."
+				page.Lead, page.Text = "Checked, and nothing changed", "Nothing is open on it, as before."
 			}
 		case sum == 0:
 			page.Text = "Nothing changed."
@@ -831,8 +895,33 @@ func (s *Server) scanAnswer(ctx context.Context, r *Request, page *scanPage, fai
 			}
 			page.More = append(page.More, sentenceWith{Text: plural(len(missed), "One was", "%s were") + " not started, because the window of the schedule was over" + at + "."})
 		}
+		if total == 1 && len(done) == 1 {
+			switch t := done[0]; {
+			case t.Counts.Exposed-t.ByVersion > 0:
+				page.Icon, page.Tone = Mark{Icon: "v-exposed"}, "x"
+			case t.Counts.Exposed+otherOpen(t) > 0:
+				page.Icon, page.Tone = Mark{Icon: "check"}, ""
+			}
+			if d := x.FinishedAt.Sub(x.StartedAt); !x.StartedAt.IsZero() && d > 0 {
+				page.Sub += " It took " + longDuration(d) + "."
+			}
+		}
 		if total > 1 {
-			page.changes(changes, n, never, some)
+			if page.Sub = num(checked) + " of " + num(total) + " machines were checked"; no == 0 {
+				page.Sub = "All " + num(total) + " machines were checked"
+			}
+			if d := x.FinishedAt.Sub(x.StartedAt); !x.StartedAt.IsZero() && d > 0 {
+				page.Sub += " in " + longDuration(d)
+			}
+			if page.Sub += "."; no > 0 {
+				page.Sub += " " + plural(no, "1 was not", "%s were not")
+				if page.Sub += ", and " + lowerFirst(plural(no, "its findings stay as they are.", "their findings stay as they are.")); n == 0 {
+					page.Sub = strings.Replace(page.Sub, "findings stay as they are.", "findings did not change.", 1)
+				}
+			}
+			if err := s.scanNews(ctx, r, page, changes, done, never, some, n); err != nil {
+				return err
+			}
 		}
 	}
 	later, err := s.lastWhole(ctx, r, x.CreatedAt)
@@ -847,7 +936,7 @@ func (s *Server) scanAnswer(ctx context.Context, r *Request, page *scanPage, fai
 			}
 		}
 		if x.State == core.ScanCancelled && no > 0 {
-			text := "Nothing changed on " + plural(no, "it, and none of its findings was closed.", "them, and none of their findings was closed.")
+			text := "Nothing changed on " + plural(no, "the other one, and none of its findings was closed.", "the other %s, and none of their findings was closed.")
 			if text = strings.TrimSpace(text); checked == 0 {
 				text = "Nothing changed, and no finding was closed."
 			}
@@ -855,9 +944,6 @@ func (s *Server) scanAnswer(ctx context.Context, r *Request, page *scanPage, fai
 				text += " " + plural(len(cut), "1 was", "%s were") + " being read when the scan ended: " + someNames(cut, 6) + ". What had been read was thrown away."
 			}
 			page.More = append(page.More, sentenceWith{Text: text})
-			if checked > 0 {
-				page.More[len(page.More)-1].Head = plural(no, "The other machine", "The other %s machines")
-			}
 		}
 		page.Later = later != nil
 		if later != nil && no > 0 {
@@ -907,71 +993,131 @@ func (s *Server) scanTodo(ctx context.Context, r *Request, page *scanPage, each 
 	return nil
 }
 
-// changes is the table "What this scan changed".
-func (p *scanPage) changes(c core.ScanChanges, kept int, never, some []string) {
-	for _, k := range []struct {
-		kind core.EventKind
-		text string
-	}{{core.EventResolved, "Closed"}, {core.EventOpened, "New"}, {core.EventReopened, "Came back"}, {core.EventChanged, "Changed"}, {core.EventRetired, "No longer checked"}} {
-		n := c.Counts[k.kind]
-		if n == 0 && k.kind == core.EventRetired {
+// scanNews are the lines "What it changed".
+func (s *Server) scanNews(ctx context.Context, r *Request, page *scanPage, c core.ScanChanges, done []core.ScanTarget, never, some []string, kept int) error {
+	x := page.Scan
+	opened, closed := "/findings?"+url.Values{"opened_in": {x.ID}}.Encode(), "/findings/closed?"+url.Values{"closed_in": {x.ID}}.Encode()
+	add := func(icon, tone, text, sub, href string) {
+		page.News = append(page.News, Line{Icon: icon, Tone: tone, Text: text, Sub: sub, Href: href})
+	}
+	if n := c.Counts[core.EventReopened]; n > 0 {
+		add("v-exposed", "x", plural(n, "1 finding came back", "%s findings came back"), whichChanged(c, core.EventReopened), opened)
+	}
+	if n := c.Counts[core.EventOpened]; n > 0 {
+		icon, tone, text := "v-byver", "", plural(n, "1 finding is new", "%s findings are new")
+		if x.NewExposed > 0 {
+			icon, tone = "v-exposed", "x"
+			if text += ", " + num(x.NewExposed) + " exposed"; n == 1 {
+				text = "1 finding is new and exposed"
+			}
+		}
+		add(icon, tone, text, whichChanged(c, core.EventOpened), opened)
+	}
+	if n := c.Counts[core.EventResolved]; n > 0 {
+		add("v-resolved", "d", plural(n, "1 finding closed", "%s findings closed"), whichChanged(c, core.EventResolved), closed)
+	}
+	if n := c.Counts[core.EventChanged]; n > 0 {
+		add("activity", "", plural(n, "1 finding changed", "%s findings changed"), whichChanged(c, core.EventChanged)+". Another version, verdict or priority. "+plural(n, "It stays open", "They stay open"), "")
+	}
+	if n := c.Counts[core.EventRetired]; n > 0 {
+		add("detections", "", plural(n, "1 finding is no longer checked", "%s findings are no longer checked"), whichChanged(c, core.EventRetired), "")
+	}
+	if len(page.News) == 0 {
+		add("check", "", "No finding changed", "Every machine that was checked is as it was at its last good scan", "")
+	}
+	if page.Again > 0 {
+		text, sub := count(page.Again, "machine was", "machines were")+" not checked", ""
+		if x.Scope.All {
+			before, err := s.wholeBefore(ctx, r, x)
+			if err != nil {
+				return err
+			}
+			if before != nil {
+				last := before.MachinesFailed + before.MachinesSkipped
+				if sub = num(last) + " in the scan before"; page.Again > last {
+					text = plural(page.Again-last, "1 more machine was", "%s more machines were") + " not checked"
+				}
+			}
+		}
+		if len(some) > 0 {
+			keep := plural(kept, "1 finding is kept", "%s findings are kept") + " on " + someNames(some, 2)
+			sub = strings.TrimPrefix(sub+". "+keep, ". ")
+		} else if len(never) > 0 && sub == "" {
+			sub = "They have no open finding"
+		}
+		add("no-read", "u", text, sub, "#not-checked")
+	}
+	most := core.ScanTarget{}
+	for _, t := range done {
+		if t.Evaluated+t.Failed+t.WithoutProbe > most.Evaluated+most.Failed+most.WithoutProbe {
+			most = t
+		}
+	}
+	if n, skipped := most.Evaluated+most.Failed+most.WithoutProbe, most.Failed+most.WithoutProbe; n > 0 && skipped == 0 {
+		add("detections", "", "No detection was skipped", count(n, "detection", "detections")+" of content "+num(x.ContentVersion), "")
+	} else if n > 0 {
+		add("detections", "u", count(skipped, "detection was", "detections were")+" skipped", num(n)+" are in content "+num(x.ContentVersion), "")
+	}
+	page.Than = "Every machine is compared with its last good scan before this one."
+	return nil
+}
+
+// whichChanged names the first changes of one kind: "openssl on web-01 and 3
+// more, CVE-2024-6387 on db-01".
+func whichChanged(c core.ScanChanges, kind core.EventKind) string {
+	type part struct {
+		what string
+		on   []string
+	}
+	var parts []*part
+	shown := 0
+	for _, x := range c.List.Items {
+		if x.Event.Kind != kind {
 			continue
 		}
-		row := changeRow{Kind: k.text, N: n}
-		shown := 0
-		for _, x := range c.List.Items {
-			if x.Event.Kind != k.kind {
+		what := core.Visible(x.Finding.DetectionID, 60)
+		if kind == core.EventResolved && x.Event.Cause == core.CauseMachine && x.Finding.Package != "" {
+			what = core.Visible(x.Finding.Package, 80) + " updated"
+		} else if x.Finding.Package != "" {
+			what += " in " + core.Visible(x.Finding.Package, 80)
+		}
+		i := slices.IndexFunc(parts, func(p *part) bool { return p.what == what })
+		if i < 0 {
+			if len(parts) == 2 {
 				continue
 			}
-			pkg := ""
-			if k.kind == core.EventResolved && x.Event.Cause == core.CauseMachine {
-				pkg = core.Visible(x.Finding.Package, 80)
-			}
-			key := cmp.Or(pkg, core.Visible(x.Finding.DetectionID, 60))
-			i := slices.IndexFunc(row.Which, func(w changeWhich) bool {
-				return pkg != "" && w.Package == pkg || pkg == "" && w.Package == "" && len(w.Codes) > 0 && w.Codes[0].Text == key
-			})
-			if i < 0 {
-				if len(row.Which) == 3 {
-					continue
-				}
-				i = len(row.Which)
-				row.Which = append(row.Which, changeWhich{Package: pkg})
-			}
-			shown++
-			w := &row.Which[i]
-			code := Segment{Text: core.Visible(x.Finding.DetectionID, 60), Href: "/findings/" + x.Finding.ID}
-			if len(w.Codes) < 5 && !slices.ContainsFunc(w.Codes, func(s Segment) bool { return s.Text == code.Text }) {
-				w.Codes = append(w.Codes, code)
-			}
-			m := Segment{Text: core.Visible(shortName(x.Finding.Machine.Name), 60), Href: machineHref(x.Finding.Machine.ID)}
-			if slices.ContainsFunc(w.Machines, func(s Segment) bool { return s.Href == m.Href }) {
-				continue
-			}
-			if len(w.Machines) < 3 {
-				w.Machines = append(w.Machines, m)
-			} else {
-				w.More++
-			}
+			i = len(parts)
+			parts = append(parts, &part{what: what})
 		}
-		if shown < n && len(row.Which) > 0 {
-			row.Text = "And " + num(n-shown) + " more."
+		shown++
+		if name := core.Visible(shortName(x.Finding.Machine.Name), 60); !slices.Contains(parts[i].on, name) {
+			parts[i].on = append(parts[i].on, name)
 		}
-		if n > 0 && k.kind == core.EventChanged {
-			row.Text = strings.TrimSpace(row.Text + " Another version, verdict or priority. " + plural(n, "It stays open.", "They stay open."))
-		}
-		p.Change = append(p.Change, row)
 	}
-	if p.Again > 0 {
-		row := changeRow{Kind: "Not checked, kept", N: kept}
-		if len(some) > 0 {
-			row.Text = "On " + someNames(some, 3) + "."
-			if len(never) > 0 {
-				row.Text += " " + plural(len(never), "The other machine has", "The other %s machines have") + " no open finding."
-			}
-		}
-		p.Change = append(p.Change, row)
+	var words []string
+	for _, p := range parts {
+		words = append(words, p.what+" on "+someNames(p.on, 2))
 	}
+	out := strings.Join(words, ", ")
+	if more := c.Counts[kind] - shown; more > 0 && out != "" {
+		out += ", and " + num(more) + " more"
+	}
+	return out
+}
+
+// wholeBefore is the scan of all machines before another one.
+func (s *Server) wholeBefore(ctx context.Context, r *Request, x core.Scan) (*core.Scan, error) {
+	f := core.ScanFilter{Kind: core.KindScan, States: []core.ScanState{core.ScanCompleted, core.ScanCompletedWithErrors}}
+	list, err := s.opts.Services.Scans.List(ctx, r.Principal, f, core.Page{Limit: core.MaxPageSize})
+	if err != nil {
+		return nil, err
+	}
+	for i, y := range list.Items {
+		if y.Scope.All && y.CreatedAt.Before(x.CreatedAt) {
+			return &list.Items[i], nil
+		}
+	}
+	return nil, nil
 }
 
 func (s *Server) scanAbout(ctx context.Context, r *Request, page *scanPage, schedule string, done []core.ScanTarget) error {
@@ -982,11 +1128,11 @@ func (s *Server) scanAbout(ctx context.Context, r *Request, page *scanPage, sche
 		}
 		return sinceDay(r.Now, t) + ", " + t.UTC().Format("15:04") + " UTC"
 	}
-	by := Pair{Name: "Started by", Text: core.Visible(x.RequestedBy.Name, 60)}
+	by := Pair{Name: "Started by", Text: startedBy(x, "")}
 	switch x.Trigger {
 	case core.TriggerSchedule:
 		if by.Text = "A schedule"; schedule != "" {
-			by.Text, by.Sub, by.SubHref = "Schedule", core.Visible(schedule, 80), "/schedules/"+x.ScheduleID
+			by.Text, by.Href = core.Visible(schedule, 80), "/schedules/"+x.ScheduleID
 		}
 	case core.TriggerAPI:
 		by.Text, by.Sub = "API token", by.Text
@@ -997,40 +1143,30 @@ func (s *Server) scanAbout(ctx context.Context, r *Request, page *scanPage, sche
 		switch {
 		case x.State == core.ScanCancelled:
 			if ended.Name = "Cancelled"; x.EndedBy.Name != "" {
-				ended.Sub = "by " + core.Visible(x.EndedBy.Name, 60)
+				ended.Sub = "By " + core.Visible(x.EndedBy.Public(), 60)
 			}
 		case x.State == core.ScanInterrupted:
 			ended.Name = "Stopped"
 		case x.StartedAt.IsZero() || !end.After(x.StartedAt):
-			ended.Text = "at once"
+			ended.Text = "At once"
 		case !x.StartBefore.IsZero():
-			ended.Sub = "the last start allowed was " + x.StartBefore.UTC().Format("15:04")
+			ended.Sub = "The last start allowed was " + x.StartBefore.UTC().Format("15:04")
 		}
 		page.About = append(page.About, ended)
 		if d := end.Sub(x.StartedAt); !x.StartedAt.IsZero() && d >= time.Second && x.State != core.ScanCancelled && x.State != core.ScanInterrupted {
 			page.About = append(page.About, Pair{Name: "Took", Text: longDuration(d)})
-			if x.Machines > 1 {
-				page.Facts = append(page.Facts, Pair{Text: scanStart(x).UTC().Format("15:04") + " to " + end.UTC().Format("15:04") + " UTC"})
-			} else {
-				page.Facts = append(page.Facts, Pair{Text: "Took " + longDuration(d)})
-			}
-		} else if x.State == core.ScanCancelled && !x.StartedAt.IsZero() {
-			page.Facts = append(page.Facts, Pair{Text: scanStart(x).UTC().Format("15:04") + " to " + end.UTC().Format("15:04") + " UTC"})
 		}
 	}
 	if x.ContentVersion > 0 {
 		content := Pair{Name: "Content", Text: num(x.ContentVersion)}
-		if x.State != core.ScanFailed {
-			page.Facts = append(page.Facts, Pair{Text: "Detection content " + num(x.ContentVersion)})
-		}
 		status, err := s.opts.Services.Content.Status(ctx, r.Principal)
 		if err != nil {
 			return err
 		}
 		if status.Active && status.Info.ContentVersion == x.ContentVersion {
-			content.Sub = "signed " + sinceDay(r.Now, status.Info.GeneratedAt) + ", valid until " + sinceDay(r.Now, status.Info.ExpiresAt)
+			content.Sub = "Signed " + sinceDay(r.Now, status.Info.GeneratedAt) + ", valid until " + sinceDay(r.Now, status.Info.ExpiresAt)
 			if status.Info.ExpiresAt.Year() == status.Info.GeneratedAt.Year()+1 {
-				content.Sub = "signed " + sinceDay(r.Now, status.Info.GeneratedAt) + ", valid until " + status.Info.ExpiresAt.UTC().Format("2 January")
+				content.Sub = "Signed " + sinceDay(r.Now, status.Info.GeneratedAt) + ", valid until " + status.Info.ExpiresAt.UTC().Format("2 January")
 			}
 		}
 		page.About = append(page.About, content)
@@ -1046,10 +1182,10 @@ func (s *Server) scanAbout(ctx context.Context, r *Request, page *scanPage, sche
 			}
 			page.About = append(page.About, d)
 		}
-		mode := Pair{Name: "Priority", Text: "Lowered where approved"}
+		mode := Pair{Name: "Priority", Text: "Lowered where a person approved that"}
 		if x.Strict {
 			if mode.Text = "Never lowered"; x.ContentStale {
-				mode.Sub = "because the content was out of date"
+				mode.Sub = "Because the content was out of date"
 			}
 		}
 		page.About = append(page.About, mode)
@@ -1065,7 +1201,7 @@ func (s *Server) scanAbout(ctx context.Context, r *Request, page *scanPage, sche
 		page.About = append(page.About, Pair{Name: "Machines", Text: num(x.Machines) + ", none contacted"})
 	}
 	if x.HasReport {
-		page.Links = append(page.Links, Segment{Text: "Full report as JSON", Href: "/scans/" + x.ID + "/report"})
+		page.JSON = "/scans/" + x.ID + "/report"
 	}
 	return nil
 }
@@ -1184,46 +1320,112 @@ func (l *limited) Write(p []byte) (int, error) {
 type scanMachinesPage struct {
 	ID      string
 	Name    scanName
-	When    string
 	Title   string
 	What    string
+	Lists   Segments
 	Checked *scanPage
 	Failed  []failedRow
+	Logs    bool
 	Names   []Host
+	Rest    string
 	Pager   Pager
 }
 
 func (scanMachinesPage) Place() string { return "/scans" }
 
 func (s *Server) scanMachines(w http.ResponseWriter, r *Request, x core.Scan, show string) error {
-	states, ok := map[string][]core.TargetState{"checked": {core.TargetCompleted}, "failed": {core.TargetFailed}, "waiting": {core.TargetQueued}, "missed": missedStates}[show]
+	states, ok := map[string][]core.TargetState{"checked": {core.TargetCompleted}, "part": {core.TargetCompleted}, "failed": {core.TargetFailed}, "waiting": {core.TargetQueued}, "missed": missedStates}[show]
 	if !ok {
 		return core.Invalidf("show", "A scan has no list %q.", core.Visible(show, 40))
 	}
 	ctx := r.Context()
-	list, err := s.opts.Services.Scans.Targets(ctx, r.Principal, x.ID, states, core.Page{Cursor: r.URL.Query().Get("cursor"), Limit: 100})
+	progress, err := s.opts.Services.Scans.Progress(ctx, r.Principal, x.ID)
 	if err != nil {
 		return err
 	}
-	page := scanMachinesPage{ID: x.ID, Name: nameOfScan(x), When: sinceDay(r.Now, scanStart(x)) + ", " + scanStart(x).UTC().Format("15:04") + " UTC", Pager: newPager(r, len(list.Items), list.Next, "")}
+	page := scanMachinesPage{ID: x.ID, Name: nameOfScan(x), Logs: s.mayOpen(r.Principal, logPattern)}
+	names, _, err := s.scheduleNames(ctx, r)
+	if err != nil {
+		return err
+	}
+	when := sinceDay(r.Now, scanStart(x)) + ", " + scanStart(x).UTC().Format("15:04") + " UTC"
+	by := "By the scan of " + when
+	if name := names[x.ScheduleID]; name != "" {
+		by = "By " + core.Visible(name, 80) + ", " + when
+	}
+
+	// The machines that were read in part are not a state of their own, so they
+	// are looked for among all that were checked.
+	var part []core.ScanTarget
+	if progress.Done > progress.Failed && x.Machines <= scanTargets {
+		done, err := s.targetsOf(ctx, r, x.ID, scanTargets, core.TargetCompleted)
+		if err != nil {
+			return err
+		}
+		for _, t := range done {
+			if len(t.Unknown) > 0 && !strings.HasPrefix(t.Target, "http") {
+				part = append(part, t)
+			}
+		}
+	}
+	var list core.List[core.ScanTarget]
+	if show == "part" {
+		if list.Items = part[:min(len(part), core.MaxPageSize)]; len(part) > len(list.Items) {
+			page.Rest = num(len(part)-len(list.Items)) + " more are not shown here."
+		}
+		page.Pager = Pager{From: min(1, len(part)), To: len(list.Items), Of: count(len(part), "machine", "machines")}
+	} else {
+		if list, err = s.opts.Services.Scans.Targets(ctx, r.Principal, x.ID, states, core.Page{Cursor: r.URL.Query().Get("cursor"), Limit: scansOnPage}); err != nil {
+			return err
+		}
+	}
+	checked, missed := progress.Done-progress.Failed, 0
+	if x.State.Ended() { // those that the scan did not come to count as not checked
+		left, err := s.targetsOf(ctx, r, x.ID, scanTargets, missedStates...)
+		if err != nil {
+			return err
+		}
+		missed = min(len(left), progress.Failed)
+	}
+	failed, n := progress.Failed-missed, map[string]int{}
+	n["checked"], n["failed"], n["part"], n["missed"], n["waiting"] = checked, failed, len(part), missed, progress.Counts.Waiting
+	page.Lists = Segments{Label: "Which machines", Small: true}
+	for _, l := range []struct{ show, text, icon string }{{"checked", "Checked", "check"}, {"failed", "Not checked", "no-read"}, {"missed", "Not reached", "alert"}, {"part", "Read in part", "eye"}, {"waiting", "Waiting", "wait"}} {
+		if n[l.show] > 0 || l.show == show {
+			page.Lists.Items = append(page.Lists.Items, Segment{Text: l.text + " " + num(n[l.show]), Icon: l.icon, Href: "/scans/" + x.ID + "?show=" + l.show, Current: l.show == show})
+		}
+	}
+	if show != "part" {
+		page.Pager = newPager(r, len(list.Items), list.Next, count(n[show], "machine", "machines"))
+	}
+	are := func(many string) string { return plural(n[show], "1 machine was", "%s machines were") + many }
+	page.What = by + "."
 	switch show {
-	case "checked":
-		page.Title, page.Checked = "Checked machines", &scanPage{Scan: x, Changed: x.State.Ended()}
+	case "checked", "part":
+		page.Title, page.Checked = are(" checked"), &scanPage{Scan: x, Changed: x.State.Ended(), Logs: page.Logs}
+		if show == "part" {
+			page.Title = are(" read in part")
+			page.What += " What was not read is unknown, and unknown never counts as good."
+		}
 		page.Checked.checked(list.Items)
 	case "failed":
-		page.Title, page.What = "Machines that could not be checked", "Their findings stay as they were."
+		page.Title = are(" not checked")
+		page.What += " Their findings stay as they were."
 		for _, t := range list.Items {
 			issue := issueOfTarget(t, core.Machine{}, false)
-			row := failedRow{ID: t.Machine.ID, Name: core.Visible(t.Machine.Name, 100), Host: newHost(t.Machine.Name, ""), Cause: core.TroubleLabel(issue.Trouble), Say: whatHappened(r.Now, issue), Raw: core.Visible(t.Error, 200)}
+			row := newFailedRow(r, t, issue)
 			if t.Machine.ID != "" {
 				row.Host.Href = machineHref(t.Machine.ID)
 				row.Next = nextFor(r.Principal, issue)
 			}
+			if page.Logs {
+				row.Log = logHref(t)
+			}
 			page.Failed = append(page.Failed, row)
 		}
 	default:
-		if page.Title, page.What = "Waiting machines", "By name. The one whose last try is longest ago comes first."; show == "missed" {
-			page.Title, page.What = "Machines that the scan did not come to", "None of their findings was closed."
+		if page.Title, page.What = plural(n[show], "1 machine waits", "%s machines wait"), "By name. The one whose last try is longest ago comes first."; show == "missed" {
+			page.Title, page.What = are(" not reached"), by+". None of their findings was closed."
 		}
 		for _, t := range list.Items {
 			href := ""

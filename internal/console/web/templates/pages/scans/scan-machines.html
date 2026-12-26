@@ -1,5 +1,6 @@
 {{define "content"}}{{template "flash" .Flash}}{{with .Data}}
-<header class="ph"><div><nav class="crumb" aria-label="Position"><a href="/scans/{{.ID}}">Back to the scan</a></nav><h1>{{.Title}}</h1><p class="sub">{{template "scan-title" .}}. {{.What}}</p></div></header>
-{{- if .Checked}}{{if .Checked.Checked}}{{template "scan-checked" .Checked}}{{else}}<p class="q">None.</p>{{end}}{{else if .Failed}}{{template "failed-rows" .Failed}}{{else if .Names}}<ul class="names">{{range .Names}}<li>{{if .Href}}<a href="{{.Href}}">{{template "host-plain" .}}</a>{{else}}{{template "host-plain" .}}{{end}}</li>{{end}}</ul>{{else}}<p class="q">None.</p>{{end}}
-{{- if or .Pager.Next .Pager.First}}{{template "pager" .Pager}}{{end}}
+<header class="ph"><div><nav class="crumb" aria-label="Position"><a href="/scans">Scans</a>{{template "i-next"}}<a href="/scans/{{.ID}}">{{template "scan-name" .Name}}</a>{{template "i-next"}}<span>Machines</span></nav><h1>{{.Title}}</h1><p class="sub">{{.What}}</p></div></header>
+<div class="gbar">{{template "seg" .Lists}}</div><section class="p">
+{{- if .Checked}}{{if .Checked.Checked}}{{template "scan-checked" .Checked}}{{else}}<p class="q">None.</p>{{end}}{{else if .Failed}}{{template "failed-rows" (list .Failed .Logs)}}{{else if .Names}}<ul class="names">{{range .Names}}<li>{{if .Href}}<a class="tag" href="{{.Href}}">{{template "host-plain" .}}</a>{{else}}<span class="tag">{{template "host-plain" .}}</span>{{end}}</li>{{end}}</ul>{{else}}<p class="q">None.</p>{{end}}
+{{- with .Rest}}<p class="q sm gap3">{{.}}</p>{{end}}{{template "pager" .Pager}}</section>
 {{end}}{{end}}

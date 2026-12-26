@@ -31,7 +31,7 @@ func TestStopPages(t *testing.T) {
 
 	v.as("j.hale")
 	v.get("/stop").has(t, 200, "Stop everything", "No scan runs or waits now.", "What was not read closes nothing", "A scan outside of this console").hasNot(t, "Go on")
-	run := v.post("/scans", url.Values{"what": {"all"}}).has(t, 200, "Being checked now")
+	run := v.post("/scans", url.Values{"what": {"all"}}).has(t, 200, "being checked now")
 	find := url.Values{"net": {"192.168.8.0/24"}, "port": {"22"}}
 	v.post("/discovery", find).has(t, 200, "Looking for machines")
 	a := v.get("/stop").has(t, 200, "1 scan: 4 machines are being read now, and 37 wait.", "1 search of a network.")
@@ -52,7 +52,7 @@ func TestStopPages(t *testing.T) {
 	if !strings.Contains(a.text(), bar) || strings.Contains(a.Body, "<b>alarm") {
 		t.Errorf("the page of the stop: %.600s", a.text())
 	}
-	v.get(run.Path).has(t, 200, "Cancelled by j.hale")
+	v.get(run.Path).has(t, 200, "cancelled by J. Hale")
 	v.get(search.Path).has(t, 200, "The search was stopped.")
 
 	// Everybody sees it on every page, and only an operator the way on.
@@ -76,14 +76,14 @@ func TestStopPages(t *testing.T) {
 	v.post("/stop", url.Values{"reason": {"again"}}).has(t, 200, "Everything was stopped before.", "storage <b>alarm</b>")
 
 	// The end: nothing starts by itself, and the page has the button for the rest.
-	a = v.post("/stop/lift", nil).has(t, 200, "Goes on since ", "of the last scan were not checked. Nothing has started by that.", "Cancelled by j.hale", "Scan the ")
+	a = v.post("/stop/lift", nil).has(t, 200, "Goes on since ", "of the last scan were not checked. Nothing has started by that.", "cancelled by J. Hale", "Scan the ")
 	if a.Path != run.Path || !strings.Contains(a.Body, `name="what" value="failed"`) || strings.Contains(a.text(), bar) {
 		t.Errorf("after the end: %s %.400s", a.Path, a.text())
 	}
 	v.checkPage(a)
-	v.get("/scans?state=running").has(t, 200, "No scan matches the filter.")
+	v.get("/scans?state=running").has(t, 200, "No scan matches the filter")
 	id := strings.TrimPrefix(run.Path, "/scans/")
-	v.post("/scans", url.Values{"what": {"failed"}, "scan": {id}}).has(t, 200, "Being checked now")
+	v.post("/scans", url.Values{"what": {"failed"}, "scan": {id}}).has(t, 200, "being checked now")
 	v.post("/stop/lift", nil).has(t, 200, "Nothing is stopped.", "Somebody has lifted the stop before you.", "Stop everything")
 
 	v.as("m.okafor")

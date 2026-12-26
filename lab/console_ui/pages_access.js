@@ -203,21 +203,24 @@ const DISCOVERY = [
 const startAll = async (tab, base) => { await tab.goto(`${base}/scans/new`); await submit(tab, main("Start the scan")); };
 const SCANS = [
   { name: "scans", design: "41/scans.html", path: "/scans" },
+  { name: "scans-running", design: "41/scans.html", open: SLOW, steps: async (tab, base) => { await startAll(tab, base); await tab.goto(`${base}/scans`); } },
   { name: "scans-empty", design: "500/scans-none.html", open: "size=none&as=j.hale", path: "/scans" },
   { name: "scans-nothing", path: "/scans?q=nothing-has-this-name" },
   { name: "scans-viewer", open: VIEWER, path: "/scans?state=failed&state=interrupted" },
-  { name: "scan-new", design: "41/scan-new.html", path: "/scans/new" },
+  { name: "scan-new", design: "41/scan-new.html", least: 70, path: "/scans/new" },
   { name: "scan-new-refused", status: 400, path: "/scans/new", steps: async (tab) => { await tab.check("input[value=names]"); await tab.fill("#names", "web-01\nnobody-knows-it"); await submit(tab, main("Start the scan")); } },
   { name: "scan-running", design: "41/scan-running.html", open: "size=41&as=j.hale&pace=400ms", steps: async (tab, base) => { await startAll(tab, base); await tab.waitForTimeout(2300); await tab.reload(); } },
   { name: "scan-running-500", design: "500/scan-running.html", open: "size=500&as=j.hale&pace=400ms", steps: async (tab, base) => { await startAll(tab, base); await tab.waitForTimeout(2300); await tab.reload(); } },
   { name: "scan-errors", design: "41/scan-done.html", steps: row("/scans?state=completed_with_errors", "25 Dec, 05:00") },
-  { name: "scan-errors-500", open: MANY, steps: row("/scans?state=completed_with_errors", "25 Dec, 05:00") },
-  { name: "scan-completed", design: "41/scan-done.html", steps: row("/scans", "24 Dec, 16:20") },
+  { name: "scan-errors-500", design: "500/scan-done.html", open: MANY, steps: row("/scans?state=completed_with_errors", "25 Dec, 05:00") },
+  { name: "scan-completed", design: "500/scan-one.html", steps: row("/scans", "24 Dec, 16:20") },
   { name: "scan-failed", design: "500/scan-failed.html", steps: row("/scans?state=failed", "16 Dec") },
   { name: "scan-interrupted", design: "500/scan-interrupted.html", steps: row("/scans?state=interrupted", "20 Dec") },
   { name: "scan-cancelled", design: "500/scan-cancelled.html", steps: row("/scans?state=cancelled", "24 Dec") },
   { name: "scan-late", steps: row("/scans", "23 Dec, 18:00") },
   { name: "scan-checked", steps: async (tab, base) => { await row("/scans", "24 Dec, 05:00")(tab, base); await tab.goto(tab.url().split("?")[0] + "?show=checked"); } },
+  { name: "scan-not-checked", steps: async (tab, base) => { await row("/scans", "24 Dec, 05:00")(tab, base); await tab.goto(tab.url().split("?")[0] + "?show=failed"); } },
+  { name: "scan-in-part", steps: async (tab, base) => { await row("/scans", "24 Dec, 05:00")(tab, base); await tab.goto(tab.url().split("?")[0] + "?show=part"); } },
   { name: "scan-hostile", open: HOSTILE, steps: row("/scans", "25 Dec, 05:00") },
 ];
 

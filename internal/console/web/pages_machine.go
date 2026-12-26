@@ -760,6 +760,8 @@ func startedBy(x core.Scan, schedule string) string {
 		return core.Visible(schedule, 80)
 	case x.Trigger == core.TriggerSchedule:
 		return "A schedule"
+	case x.Trigger == core.TriggerAPI:
+		return core.Visible(x.RequestedBy.Name, 60)
 	}
 	return core.Visible(x.RequestedBy.Public(), 60)
 }

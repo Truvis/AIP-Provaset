@@ -12,9 +12,9 @@
 
 {{define "machine-cell"}}{{$row := index . 0}}{{$cell := index . 1}}{{$c := $cell.Name}}<td{{if or (eq $c "open") (eq $c "exposed") (eq $c "late")}} class="r{{if $cell.Low}} lo{{end}}"{{else if eq $c "checked"}} class="nw"{{else if $cell.Low}} class="lo"{{end}} data-l="{{$cell.Label}}">
 {{- if eq $c "findings"}}{{if $row.Worst}}<span class="flagged">{{template "verdict" $row.Worst}}{{if $row.Used}} {{template "used-flag"}}{{end}}</span>{{with $row.Gap}}<small>{{.}}</small>{{end}}{{else if $row.Gap}}<span class="q">{{$row.Gap}}</span>{{else if $row.LastGoodScanAt.IsZero}}<span class="late">Never checked</span>{{else}}<span class="q">Nothing open</span>{{end}}
-{{- else if eq $c "exposed"}}{{if not $row.LastGoodScanAt.IsZero}}{{template "strong" $row.Exposed}}{{end}}
-{{- else if eq $c "late"}}{{if not $row.LastGoodScanAt.IsZero}}{{template "zero" $row.Late}}{{end}}
-{{- else if eq $c "open"}}{{if $row.Open}}<a href="{{$row.OpenHref}}">{{num $row.Open}}</a>{{else if not $row.LastGoodScanAt.IsZero}}<span class="zero">0</span>{{end}}
+{{- else if eq $c "exposed"}}{{if $row.LastGoodScanAt.IsZero}}{{template "not-known"}}{{else}}{{template "strong" $row.Exposed}}{{end}}
+{{- else if eq $c "late"}}{{if $row.LastGoodScanAt.IsZero}}{{template "not-known"}}{{else}}{{template "zero" $row.Late}}{{end}}
+{{- else if eq $c "open"}}{{if $row.Open}}<a href="{{$row.OpenHref}}">{{num $row.Open}}</a>{{else if $row.LastGoodScanAt.IsZero}}{{template "not-known"}}{{else}}<span class="zero">0</span>{{end}}
 {{- else if eq $c "access"}}{{if eq $row.State.Kind "attend"}}<span class="late"><a href="/machines/{{$row.ID}}/access">{{$row.State.Text}}</a></span>{{else}}{{template "access-mark" $row.State}}{{end}}
 {{- else if eq $c "checked"}}{{template "last-good" $row.LastGood}}
 {{- else if eq $c "owner"}}{{template "owner" $row.Owner}}
@@ -28,6 +28,9 @@
 
 {{/* A flag beside a verdict: attackers use one of the flaws behind it. */}}
 {{define "used-flag"}}<svg class="i red" role="img" aria-label="Attackers use one of the flaws"><use href="#i-flag-on"/></svg>{{end}}
+
+{{/* A number that nobody knows, because nobody has looked. Never a zero, and never an empty cell. */}}
+{{define "not-known"}}<span class="q">Not known</span>{{end}}
 
 {{define "tags"}}{{if .}}<span class="names">{{range .}}<span class="tag">{{visible . 40}}</span>{{end}}</span>{{else}}{{template "none"}}{{end}}{{end}}
 
@@ -55,23 +58,22 @@
 {{/* What a scan is called: scanName. */}}
 {{define "scan-name"}}{{if .Host}}{{template "host-text" .Host}}{{else}}{{.Text}}{{end}}{{end}}
 
-{{define "scan-title"}}{{if .Name.Host}}{{template "host-text" .Name.Host}}{{else}}{{.Name.Text}}{{end}}, {{.When}}{{end}}
+{{define "scan-title"}}{{if .Head}}{{.Head}}{{else}}{{if .Name.Host}}{{template "host-text" .Name.Host}}{{else}}{{.Name.Text}}{{end}}, {{.When}}{{end}}{{end}}
 
 {{/* A sentence with a bold start and a link behind it: sentenceWith. */}}
-{{define "sentence-with"}}{{with .Lead}}<b>{{.}}</b>{{end}}{{if and .Lead .Text}} {{end}}{{.Text}}{{if .Href}}{{if .Text}} {{end}}<a href="{{.Href}}">{{.Link}}</a>{{.Tail}}{{end}}{{end}}
+{{define "sentence-with"}}{{with .Lead}}<b>{{.}}</b>{{end}}{{if and .Lead .Text}} {{end}}{{.Text}}{{if .Href}}{{if or .Lead .Text}} {{end}}<a href="{{.Href}}">{{.Link}}</a>{{.Tail}}{{end}}{{end}}
 
-{{/* The machines that a scan could not check, one by one or by cause: *scanPage. */}}
-{{define "scan-failed"}}{{if .Groups}}<table class="stack"><thead><tr><th scope="col">Cause</th><th scope="col">What happened</th><th scope="col">Machines</th><th scope="col">Next step</th></tr></thead><tbody>
-{{$id := .ID}}{{range .Groups}}<tr><th scope="row" class="n"><b>{{num .N}}</b> {{.Cause}}</th><td data-l="What happened">{{.Say}}</td><td data-l="Machines">{{range $i, $m := .Machines}}{{if $i}}, {{end}}{{if $m.Href}}<a href="{{$m.Href}}">{{$m.Text}}</a>{{else}}{{$m.Text}}{{end}}{{end}}{{if .More}} and <a href="/scans/{{$id}}?show=failed">{{num .More}} more</a>{{end}}</td><td data-l="Next step"><a href="{{.Next.Href}}">{{.Next.Text}}</a></td></tr>
-{{end}}</tbody></table>{{else}}{{template "failed-rows" .Failed}}{{end}}{{end}}
-
-{{define "failed-rows"}}<table class="stack"><thead><tr><th scope="col">Machine</th><th scope="col">Cause</th><th scope="col">What happened</th><th scope="col">Last good scan</th><th scope="col">Next step</th></tr></thead><tbody>
-{{range .}}<tr{{if .ID}} data-target="{{.ID}}"{{end}}><th scope="row" class="n">{{template "host" .Host}}</th><td data-l="Cause">{{.Cause}}</td><td data-l="What happened">{{.Say}}{{with .Raw}}<small class="mono">{{.}}</small>{{end}}</td><td data-l="Last good scan">{{if .LastGood}}{{.LastGood}}{{else}}{{template "none"}}{{end}}</td><td data-l="Next step">{{if .Next.Href}}<a href="{{.Next.Href}}">{{.Next.Text}}</a>{{else if .Next.Text}}<span class="q">{{.Next.Text}}</span>{{else}}{{template "none"}}{{end}}</td></tr>
+{{/* Machines that a scan could not check: []failedRow, and whether their logs have a page. */}}
+{{define "failed-rows"}}{{$logs := index . 1}}<table class="stack"><thead><tr><th scope="col">Machine</th><th scope="col">Cause</th><th scope="col">What happened</th><th scope="col" class="nw">Last good scan</th><th scope="col">Next step</th>{{if $logs}}<th scope="col">Log</th>{{end}}</tr></thead><tbody>
+{{range index . 0}}<tr{{if .ID}} data-target="{{.ID}}"{{end}}><th scope="row" class="n">{{template "host" .Host}}{{with .Owner}}<small>{{.}}</small>{{end}}</th><td data-l="Cause"><span class="late">{{.Cause}}</span></td><td data-l="What happened"><span class="q">{{.Say}}</span>{{with .Raw}}<small class="mono">{{.}}</small>{{end}}</td><td class="nw" data-l="Last good scan">{{if .LastGood}}{{.LastGood}}{{else}}{{template "not-known"}}{{end}}</td><td data-l="Next step">{{if .Next.Href}}<a href="{{.Next.Href}}">{{.Next.Text}}</a>{{else if .Next.Text}}<span class="q">{{.Next.Text}}</span>{{else}}{{template "none"}}{{end}}</td>{{if $logs}}<td data-l="Log">{{with .Log}}<a href="{{.}}">Log</a>{{end}}</td>{{end}}</tr>
 {{end}}</tbody></table>{{end}}
 
+{{/* The first of them on the page of a scan, and the rest by cause: *scanPage. */}}
+{{define "scan-failed"}}{{template "failed-rows" (list .Failed .Logs)}}{{if gt .NFailed (len .Failed)}}<div class="in-f"><a href="/scans/{{.ID}}?show=failed">All {{num .NFailed}} of them</a><span class="q">By cause: {{range $i, $c := .Causes}}{{if $i}}, {{end}}<a href="{{$c.Href}}">{{$c.Text}}</a>{{end}}</span></div>{{end}}{{end}}
+
 {{/* The machines that a scan has checked: *scanPage. */}}
-{{define "scan-checked"}}{{$changed := .Changed}}{{$versions := .Versions}}<table class="stack"><thead><tr><th scope="col">Machine</th><th scope="col" class="r">Exposed</th><th scope="col" class="r">Other open</th>{{if $versions}}<th scope="col" class="r">By version</th>{{end}}{{if $changed}}<th scope="col">Changed</th>{{end}}<th scope="col">Not read</th><th scope="col" class="r">Took</th></tr></thead><tbody>
-{{range .Checked}}<tr><th scope="row" class="n">{{template "host" .Host}}<small>{{.OS}}</small></th><td class="r" data-l="Exposed">{{template "strong" .Exposed}}</td><td class="r" data-l="Other open">{{template "zero" .Other}}</td>{{if $versions}}<td class="r" data-l="By version">{{template "zero" .ByVersion}}</td>{{end}}{{if $changed}}<td data-l="Changed">{{if .Changed}}{{.Changed}}{{else}}{{template "none"}}{{end}}</td>{{end}}<td data-l="Not read">{{if .NotRead}}<span class="late">{{.NotRead}}</span>{{else}}{{template "none"}}{{end}}</td><td class="r" data-l="Took">{{if .Took}}{{.Took}}{{else}}{{template "none"}}{{end}}</td></tr>
+{{define "scan-checked"}}{{$changed := .Changed}}{{$versions := .Versions}}{{$logs := .Logs}}<table class="stack"><thead><tr><th scope="col">Machine</th><th scope="col" class="r">Exposed</th><th scope="col" class="r">Other open</th>{{if $versions}}<th scope="col" class="r">By version</th>{{end}}{{if $changed}}<th scope="col">Changed</th>{{end}}<th scope="col">Not read</th><th scope="col" class="r nw">Took</th>{{if $logs}}<th scope="col">Log</th>{{end}}</tr></thead><tbody>
+{{range .Checked}}<tr><th scope="row" class="n">{{template "host" .Host}}<small>{{.OS}}</small></th><td class="r" data-l="Exposed">{{template "strong" .Exposed}}</td><td class="r" data-l="Other open">{{template "zero" .Other}}</td>{{if $versions}}<td class="r" data-l="By version">{{template "zero" .ByVersion}}</td>{{end}}{{if $changed}}<td data-l="Changed">{{if .Changed}}{{.Changed}}{{else}}<span class="q">No change</span>{{end}}</td>{{end}}<td data-l="Not read">{{if .NotRead}}<span class="late">{{.NotRead}}</span>{{else}}{{template "none"}}{{end}}</td><td class="r nw" data-l="Took">{{if .Took}}{{.Took}}{{else}}{{template "not-known"}}{{end}}</td>{{if $logs}}<td data-l="Log"><a href="{{.Log}}">Log</a></td>{{end}}</tr>
 {{end}}</tbody></table>{{end}}
 
 {{/* The line of facts below the name of a machine or a scan: []Pair. */}}

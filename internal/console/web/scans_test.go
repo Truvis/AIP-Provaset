@@ -23,7 +23,7 @@ func TestScans(t *testing.T) {
 	v.post("/scans", url.Values{"what": {"tag"}}).has(t, 400, "The scan was not started.", "Choose at least one tag.")
 	v.post("/scans", url.Values{"what": {"names"}, "names": {"web-01\n<script>alert(1)</script>\nnobody"}}).has(t, 400, "These are not in the list of machines: <script>alert(1)</script> and nobody.", "the machines")
 	v.post("/scans", url.Values{"what": {"tag"}, "tag": {"no-such-tag"}}).has(t, 400, "There is no machine to scan.")
-	run := v.post("/scans", url.Values{"what": {"names"}, "names": {"web-01\r\n10.20.1.12\r\nweb-01\r\n"}}).has(t, 200, "2 machines, 25 December", "Being checked now", "Cancel the scan")
+	run := v.post("/scans", url.Values{"what": {"names"}, "names": {"web-01\r\n10.20.1.12\r\nweb-01\r\n"}}).has(t, 200, "2 machines, 25 December", "being checked now", "Cancel the scan")
 	if !strings.Contains(run.Body, `data-progress="/api/v1`+run.Path+`/progress"`) {
 		t.Error("the page does not say where its progress is")
 	}
@@ -32,10 +32,46 @@ func TestScans(t *testing.T) {
 	if p.Total != 2 || len(p.Marks) != 2 {
 		t.Errorf("progress %+v", p)
 	}
-	v.post(run.Path+"/cancel", nil).has(t, 200, "Cancelled by j.hale", "Scan the 2 now")
+	v.post(run.Path+"/cancel", nil).has(t, 200, "cancelled by J. Hale", "Scan the 2 now")
+	v.post("/scans", url.Values{"what": {"owner"}, "sowner": {"Web"}}).has(t, 400, "Choose an owner.")
+	v.post("/scans", url.Values{"what": {"owner"}, "sowner": {"=Nobody has this"}}).has(t, 400, "This owner has no machine that is scanned.")
+	v.post("/scans", url.Values{"what": {"owner"}, "sowner": {"=Payments"}}).has(t, 200, "3 machines, 25 December")
+	v.get("/scans").has(t, 200, "3 machines: 0 of 3 are done", "Started by J. Hale.", "the newest first", "More filters")
 	v.as("l.costa")
-	v.get(run.Path).has(t, 200, "Cancelled by j.hale").hasNot(t, "Scan the 2 now")
+	v.get(run.Path).has(t, 200, "cancelled by J. Hale").hasNot(t, "Scan the 2 now")
 	v.post("/scans", url.Values{"what": {"all"}}).has(t, 403)
+}
+
+// TestScanResult: what a scan found and changed, and the machines of each kind.
+func TestScanResult(t *testing.T) {
+	v := visit(t, demo.Options{Size: demo.Large}, "j.hale")
+	list, err := v.s.opts.Services.Scans.List(t.Context(), v.who, core.ScanFilter{Kind: core.KindScan}, core.Page{Limit: core.MaxPageSize})
+	if err != nil {
+		t.Fatal(err)
+	}
+	of := func(state core.ScanState) string {
+		for _, x := range list.Items {
+			if x.State == state && x.Machines > 1 {
+				return "/scans/" + x.ID
+			}
+		}
+		t.Fatalf("no scan is %s", state)
+		return ""
+	}
+	at := of(core.ScanCompletedWithErrors)
+	page := v.get(at).has(t, 200, "Nightly scan, 25 December, 05:00 UTC", "462 of 500 machines were checked in 12 minutes. 38 were not, and their findings stay as they are.", "What it found, one mark for each machine", "Exposed 47", "Not checked 38",
+		"What it changed", "38 machines were not checked", "38 in the scan before", "This scan", "The slowest five", "Half of the machines took ", "All 38 of them", "By cause: ", "The 462 machines that were checked", "17 machines were read in part", "Make it readable")
+	v.checkPage(page)
+	if n := strings.Count(page.Body, "data-target="); n != failedOnPage {
+		t.Errorf("%d machines that were not checked have a row", n)
+	}
+	v.checkPage(v.get(at+"?show=checked").has(t, 200, "462 machines were checked", "By Nightly scan, 25 December, 05:00 UTC.", "Not checked 38", "Read in part 17", "1 to 25 of 462 machines"))
+	v.checkPage(v.get(at+"?show=failed").has(t, 200, "38 machines were not checked", "Their findings stay as they were."))
+	v.checkPage(v.get(at+"?show=part").has(t, 200, "17 machines were read in part", "unknown never counts as good", "1 to 17 of 17 machines"))
+	v.get(at+"?show=nothing").has(t, 400)
+	v.get(of(core.ScanCancelled)).has(t, 200, "cancelled by M. Okafor after 4 minutes.", "Nothing changed on the other 489, and none of their findings was closed.", "11 were checked, 489 were not", "Not checked by this scan 488", "Scan the other 489", "has looked at all machines since")
+	v.get(of(core.ScanInterrupted)).has(t, 200, "Interrupted", "A scan is never continued on its own after a restart", "Not checked by this scan")
+	v.get(of(core.ScanFailed)).has(t, 200, "Failed, no machine was checked", "Nothing was changed, and every finding stayed as it was.", "What to do", "Find out why no content came before. Detection content")
 }
 
 func TestSchedules(t *testing.T) {
@@ -73,7 +109,7 @@ func TestSchedules(t *testing.T) {
 	v.get("/schedules/"+id).has(t, 200, "The next run is tomorrow, 26 December, at 06:00 in Berlin.", "That is 05:00 UTC. It scans all 41 machines.", "Last runs")
 	v.post("/schedules/"+id, url.Values{"do": {"off"}}).has(t, 200, "The schedule Nightly scan is off.", "This schedule is off.")
 	v.post("/schedules/"+id, url.Values{"do": {"on"}}).has(t, 200, "The schedule Nightly scan is on.")
-	v.post("/schedules/"+id+"/run", nil).has(t, 200, "All machines, 25 December", "Being checked now")
+	v.post("/schedules/"+id+"/run", nil).has(t, 200, "All machines, 25 December", "being checked now")
 	v.post("/schedules/"+id+"/delete", nil).has(t, 200, "The schedule Nightly scan is deleted.")
 	v.get("/schedules/"+id).has(t, 404)
 	v.as("l.costa")
@@ -112,7 +148,7 @@ func TestFirstScanOfAnOldMachine(t *testing.T) {
 	a := v.get(run.Path).has(t, 200, "351 findings are new.", "These are the most urgent ones.", "All open findings of this machine")
 	v.checkPage(a)
 	_, table, _ := strings.Cut(a.Body, "Before and now")
-	rows := regexp.MustCompile(`<small class="mono">(CVE-[0-9-]+)</small>`).FindAllStringSubmatch(table, -1)
+	rows := regexp.MustCompile(`<(?:a|span) class="cve"[^>]*>(CVE-[0-9-]+)</`).FindAllStringSubmatch(table, -1)
 	if len(rows) < comparedRows || len(rows) > 2*comparedRows || rows[0][1] != "CVE-2024-6387" {
 		t.Errorf("the table has %d rows and begins with %v", len(rows), rows[:min(3, len(rows))])
 	}

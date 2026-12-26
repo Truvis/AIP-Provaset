@@ -57,8 +57,15 @@ func (n scanName) listed(x core.Scan) scanName {
 
 // resultOf is the state of a scan in a list, with what became of its window.
 func resultOf(x core.Scan) Mark {
-	if x.MachinesSkipped > 0 && x.State == core.ScanCompletedWithErrors {
-		return Mark{Text: num(x.MachinesSkipped) + " not started in time", Icon: "clock", Kind: "attend"}
+	switch {
+	case x.MachinesSkipped > 0 && x.State == core.ScanCompletedWithErrors:
+		return Mark{Text: num(x.MachinesSkipped) + " not started in time", Icon: "alert", Kind: "attend"}
+	case x.State == core.ScanCompleted:
+		return Mark{Text: "Checked", Icon: "check", Kind: "good"}
+	case x.State == core.ScanRunning || x.State == core.ScanQueued:
+		return Mark{Text: core.ScanStateLabel(x.State), Icon: "wait"}
+	case x.State == core.ScanCancelled:
+		return Mark{Text: "Cancelled", Icon: "alert", Kind: "attend"}
 	}
 	return scanMark(x.State, x.MachinesFailed+x.MachinesSkipped)
 }
@@ -106,6 +113,9 @@ type scanRow struct {
 // scansPage is the data of pages/scans.html.
 type scansPage struct {
 	Lead     string
+	Now      []runningScan
+	More     int // that run or wait besides
+	Live     bool
 	Operator bool
 	Filters  FilterForm
 	Total    int
@@ -117,7 +127,13 @@ type scansPage struct {
 	Kept     string
 }
 
-var scanResults = []Option{{Value: "active", Text: "Running or waiting"}, {Value: "completed", Text: "Completed"}, {Value: "partly", Text: "Not all checked"}, {Value: "failed", Text: "Failed or interrupted"}, {Value: "cancelled", Text: "Cancelled"}}
+// runningScan is a scan that runs, above the list.
+type runningScan struct {
+	Lead, Text, Href string
+	Bar              Stack
+}
+
+var scanResults = []Option{{Value: "active", Text: "Running or waiting"}, {Value: "completed", Text: "Checked"}, {Value: "partly", Text: "Not all checked"}, {Value: "failed", Text: "Failed or interrupted"}, {Value: "cancelled", Text: "Cancelled"}}
 
 var scanResultStates = map[string][]core.ScanState{
 	"active":    {core.ScanQueued, core.ScanRunning},
@@ -193,6 +209,9 @@ func (s *Server) scanList(w http.ResponseWriter, r *Request) error {
 	if err := s.scansLead(ctx, r, &page, schedules); err != nil {
 		return err
 	}
+	if err := s.scansNow(ctx, r, &page, names); err != nil {
+		return err
+	}
 	for _, x := range list.Items {
 		row, err := s.scanRow(ctx, r, q, x, names[x.ScheduleID])
 		if err != nil {
@@ -204,7 +223,7 @@ func (s *Server) scanList(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	if len(page.Rows) == 0 {
-		page.Empty = &Empty{Head: "No scan matches the filter.", Text: "Take a filter off, or look for a part of the name of a machine.", Actions: []Button{{Href: "/scans", Text: "All scans"}}}
+		page.Empty = &Empty{Icon: "search", Head: "No scan matches the filter", Text: "Take a filter off, or look for a part of the name of a machine.", Actions: []Button{{Href: "/scans", Text: "All scans"}}}
 	}
 	page.Export = Export{What: count(page.Total, "scan", "scans")}
 	encoded := core.EncodeScanFilter(q.filter)
@@ -216,12 +235,61 @@ func (s *Server) scanList(w http.ResponseWriter, r *Request) error {
 	return s.Render(w, r, http.StatusOK, "scans", "Scans", page)
 }
 
+// scansShown is how many running scans stand above the list.
+const scansShown = 3
+
+// scansNow are the scans that run or wait, with how far they are.
+func (s *Server) scansNow(ctx context.Context, r *Request, page *scansPage, names map[string]string) error {
+	scans := s.opts.Services.Scans
+	active := core.ScanFilter{Kind: core.KindScan, States: []core.ScanState{core.ScanQueued, core.ScanRunning}}
+	list, err := scans.List(ctx, r.Principal, active, core.Page{Limit: scansShown})
+	if err != nil || len(list.Items) == 0 {
+		return err
+	}
+	all, err := scans.Count(ctx, r.Principal, active)
+	if err != nil {
+		return err
+	}
+	page.Live, page.More = true, max(0, all-len(list.Items))
+	last, err := s.lastWhole(ctx, r, time.Time{})
+	if err != nil {
+		return err
+	}
+	for _, x := range list.Items {
+		p, err := scans.Progress(ctx, r.Principal, x.ID)
+		if err != nil {
+			return err
+		}
+		n, name := runningScan{Href: "/scans/" + x.ID, Text: "Started by " + startedBy(x, names[x.ScheduleID]) + ".", Bar: progressBar(p)}, nameOfScan(x).listed(x)
+		what := name.Text
+		if name.Host != nil {
+			what = shortName(x.Scope.Machine)
+		}
+		n.Lead = what + ": " + num(p.Done) + " of " + num(p.Total) + plural(p.Total, " is done", " are done")
+		if x.State == core.ScanQueued {
+			n.Lead = what + ": waits for its turn"
+		}
+		if x.Scope.All && last != nil && last.FinishedAt.After(last.StartedAt) {
+			n.Text += " The last one took " + longDuration(last.FinishedAt.Sub(last.StartedAt))
+			if !x.StartedAt.IsZero() && r.Now.Sub(x.StartedAt) >= time.Second {
+				n.Text += ", this one has run for " + longDuration(r.Now.Sub(x.StartedAt))
+			}
+		}
+		page.Now = append(page.Now, n)
+	}
+	return nil
+}
+
+func progressBar(p core.ScanProgress) Stack {
+	return newStack("", "Progress", 0, Slice{"d", p.Done, "Done"}, Slice{"t", p.Total - p.Done, "To do"})
+}
+
 // reportsKept says how long the report of a scan is there.
 func (s *Server) reportsKept() string {
 	if s.opts.ScanReportDays <= 0 {
-		return "The list of scans stays, and so does the full report of a scan."
+		return "The list of scans stays, and so does the full result of a scan."
 	}
-	text := "The list of scans stays. The full report of a scan is kept for " + count(s.opts.ScanReportDays, "day", "days")
+	text := "The list of scans stays. The full result of a scan is kept for " + count(s.opts.ScanReportDays, "day", "days")
 	if s.opts.ScanReportDays >= 366 {
 		text += ", so a yearly audit finds its start"
 	}
@@ -314,7 +382,7 @@ func (s *Server) scanRow(ctx context.Context, r *Request, q scanQuery, x core.Sc
 
 func (s *Server) scanFilters(ctx context.Context, r *Request, q scanQuery, schedules []core.Schedule) (FilterForm, error) {
 	f, u := q.filter, q.url
-	form := FilterForm{Action: "/scans", Text: f.Query, Label: "Machine", Hint: "Name or address", Clear: "/scans"}
+	form := FilterForm{Action: "/scans", Text: f.Query, Label: "Machine", Hint: "Machine", Clear: "/scans"}
 	result := ""
 	for name, states := range scanResultStates {
 		if slices.Equal(slices.Sorted(slices.Values(states)), slices.Sorted(slices.Values(f.States))) {
@@ -341,12 +409,10 @@ func (s *Server) scanFilters(ctx context.Context, r *Request, q scanQuery, sched
 	if since == "" && !f.Since.IsZero() {
 		form.Keep = append(form.Keep, Hidden{"since", u.Get("since")})
 	}
-	for _, name := range []string{"machine", "kind"} {
-		if v := u.Get(name); v != "" {
-			form.Keep = append(form.Keep, Hidden{name, v})
-		}
+	if v := u.Get("machine"); v != "" {
+		form.Keep = append(form.Keep, Hidden{"machine", v})
 	}
-	form.Fields = []Field{choose(&form, "state", "is.state", "Result", "Any", scanResults, set(result)), choose(&form, "by", "trigger", "Started by", "Anyone", scanTriggers, set(string(f.Trigger)))}
+	form.Fields = []Field{choose(&form, "state", "is.state", "Result", "Any", scanResults, set(result)), choose(&form, "by", "trigger", "Started by", "Anyone", scanTriggers, set(string(f.Trigger))), choose(&form, "since", "is.since", "Since", "Any time", scanSince, set(since))}
 	name := "A schedule that is gone"
 	if len(schedules) > 0 {
 		var options []Option
@@ -356,11 +422,11 @@ func (s *Server) scanFilters(ctx context.Context, r *Request, q scanQuery, sched
 				name = core.Visible(x.Name, 60)
 			}
 		}
-		form.Fields = append(form.Fields, choose(&form, "schedule", "schedule", "Schedule", "Any", options, set(f.ScheduleID)))
+		form.Wider = append(form.Wider, choose(&form, "schedule", "schedule", "Schedule", "Any", options, set(f.ScheduleID)))
 	} else if f.ScheduleID != "" {
 		form.Keep, name = append(form.Keep, Hidden{"schedule", f.ScheduleID}), "One schedule"
 	}
-	form.Fields = append(form.Fields, choose(&form, "since", "is.since", "Since", "Any time", scanSince, set(since)))
+	form.Wider = append(form.Wider, choose(&form, "kind", "kind", "Kind", "Scans", []Option{{Value: string(core.KindAccess), Text: "Access checks"}}, u["kind"]))
 
 	add := func(text string, name string) {
 		form.Tokens = append(form.Tokens, Token{Text: text, Href: q.href(name, "")})
@@ -429,7 +495,7 @@ func (s *Server) noScans(ctx context.Context, r *Request) (*Empty, error) {
 		}
 	}
 	operator, wait := r.Principal.Roles.Has(core.RoleOperator), total-ready
-	out := &Empty{Head: "No scan has run yet."}
+	out := &Empty{Icon: "scans", Head: "No scan has run yet"}
 	about := "A scan needs about a minute for a machine and changes nothing on it."
 	if total == 0 {
 		out.Text = "No machine is in the list yet. " + about
@@ -449,7 +515,7 @@ func (s *Server) noScans(ctx context.Context, r *Request) (*Empty, error) {
 	}
 	out.Text += about
 	if ready > 0 && operator {
-		out.Actions = append(out.Actions, Button{Href: "/scans/new", Text: plural(ready, "Scan the machine that is ready", "Scan the %s machines that are ready"), Main: true})
+		out.Actions = append(out.Actions, Button{Href: "/scans/new", Text: plural(ready, "Scan the machine that is ready", "Scan the %s machines that are ready"), Icon: "scans", Main: true})
 	}
 	if wait > 0 {
 		out.Actions = append(out.Actions, Button{Href: "/access", Text: "See what " + map[bool]string{true: "the other " + num(wait) + plural(wait, " needs", " need"), false: plural(wait, "it needs", "they need")}[ready > 0]})
@@ -479,12 +545,15 @@ type newScanPage struct {
 	All    Choice
 	Tagged Choice
 	Tags   []tagBox
+	Owned  *Choice
+	Owner  Field
 	Failed *Choice
 	Scan   string // whose machines were not checked
 	Named  Choice
 	Names  Field
-	Strict bool
-	AtOnce int
+	Strict Choice
+	// Happens says what a scan does and what not.
+	Happens []string
 }
 
 func (newScanPage) Place() string { return "/scans" }
@@ -536,24 +605,39 @@ func (s *Server) scanNewForm(w http.ResponseWriter, r *Request, status int, form
 	if err != nil {
 		return err
 	}
-	page := newScanPage{Form: form, Strict: form.Is("strict", "1"), AtOnce: max(1, limits.AtOnce)}
-	took := "None of them was scanned as a whole yet."
+	page := newScanPage{Form: form, Strict: Choice{Name: "strict", Value: "1", Many: true, On: form.Is("strict", "1"), Head: "Never lower a priority",
+		Text: "A finding that is not exposed can get a lower priority when a person approved that for the detection. With this set, every finding keeps the full priority. It is always set when the content is out of date"}}
+	page.Happens = []string{"The scan starts at once, also outside the hours of a schedule.", count(max(1, limits.AtOnce), "machine is", "machines are") + " checked at the same time. Results appear machine by machine.",
+		"A machine that is in another scan waits until that one is done with it.", "A machine that cannot be checked keeps its findings."}
+	took := "They were never scanned all together yet"
 	if last != nil && last.FinishedAt.After(last.StartedAt) {
-		took = "The last scan of all of them took " + longDuration(last.FinishedAt.Sub(last.StartedAt)) + "."
+		took = "The last scan of all of them took " + longDuration(last.FinishedAt.Sub(last.StartedAt))
 	}
 	n := oneCount(counts).Machines
 	page.All = form.Choice("what", "all", plural(n, "The one machine", "All %s machines"), took, true)
-	page.Tagged = form.Choice("what", "tag", "Machines with a tag", "A machine with two of the tags is scanned once.", false)
+	page.Tagged = form.Choice("what", "tag", "Machines with a tag", "A machine with two of the tags is scanned once", false)
 	if page.Tags, err = s.tagBoxes(ctx, r, form); err != nil {
 		return err
 	}
+	owners, err := services.Machines.Count(ctx, p, core.MachineFilter{Enabled: &enabled}, core.GroupOwner)
+	if err != nil {
+		return err
+	}
+	owner := Field{ID: "sowner", Label: "Owner", Type: "select"}
+	for _, o := range owners {
+		owner.Options = append(owner.Options, Option{Value: "=" + o.Key, Text: cmp.Or(core.Visible(o.Key, 60), "No owner") + ", " + count(o.Machines, "machine", "machines")})
+	}
+	if len(owners) > 1 {
+		c := form.Choice("what", "owner", "Machines of an owner", "", false)
+		page.Owned, page.Owner = &c, form.Field(owner)
+	}
 	if last != nil {
 		if missed := last.MachinesFailed + last.MachinesSkipped; missed > 0 {
-			c := form.Choice("what", "failed", plural(missed, "The machine that was not checked last time", "The %s machines that were not checked last time"), "", false)
+			c := form.Choice("what", "failed", plural(missed, "The machine that was not checked last time", "The %s machines that were not checked last time"), "Repair the access first, or they fail again", false)
 			page.Failed, page.Scan = &c, last.ID
 		}
 	}
-	page.Named = form.Choice("what", "names", "Machines that I name", "One name or address per line.", false)
+	page.Named = form.Choice("what", "names", "Machines that I name", "One name or address for each line", false)
 	if form.Get("what") == "names" {
 		form.Name("names", "machine_ids", "the machines")
 	}
@@ -622,6 +706,32 @@ func (s *Server) machinesNamed(ctx context.Context, r *Request, text string) ([]
 	return out, nil
 }
 
+// machinesOwned are the machines of an owner that are scanned at all. The value
+// has "=" in front, so that nobody has a value too.
+func (s *Server) machinesOwned(ctx context.Context, r *Request, value string) ([]string, error) {
+	owner, ok := strings.CutPrefix(value, "=")
+	if !ok {
+		return nil, core.Invalidf("what", "Choose an owner.")
+	}
+	enabled := true
+	list, err := everything(ctx, func(ctx context.Context, page core.Page) (core.List[core.Machine], error) {
+		return s.opts.Services.Machines.List(ctx, r.Principal, core.MachineFilter{Owner: owner, NoOwner: owner == "", Enabled: &enabled}, core.SortMachineName, core.Ascending, page)
+	}, core.MaxSelection+1)
+	switch {
+	case err != nil:
+		return nil, err
+	case len(list) == 0:
+		return nil, core.Invalidf("what", "This owner has no machine that is scanned.")
+	case len(list) > core.MaxSelection:
+		return nil, core.Invalidf("what", "One scan takes at most %d machines of an owner. Scan a tag, or all machines.", core.MaxSelection)
+	}
+	var ids []string
+	for _, m := range list {
+		ids = append(ids, m.ID)
+	}
+	return ids, nil
+}
+
 func (s *Server) scanCreate(w http.ResponseWriter, r *Request) error {
 	form, err := FormOf(r)
 	if err != nil {
@@ -636,6 +746,8 @@ func (s *Server) scanCreate(w http.ResponseWriter, r *Request) error {
 		if in.Tags = slices.DeleteFunc(slices.Clone(form.Values["tag"]), func(t string) bool { return strings.TrimSpace(t) == "" }); len(in.Tags) == 0 {
 			err = core.Invalidf("tags", "Choose at least one tag.")
 		}
+	case "owner":
+		in.MachineIDs, err = s.machinesOwned(r.Context(), r, form.Values.Get("sowner"))
 	case "failed":
 		if in.NotCheckedBy = form.Get("scan"); !core.ValidID(in.NotCheckedBy) {
 			return core.NotFoundf("There is no such scan, or no longer.")

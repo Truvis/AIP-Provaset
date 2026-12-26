@@ -24,5 +24,8 @@ mark { background: var(--unk-w); color: inherit; border-radius: 3px; padding: 0 
 .fbar select { width: auto; max-width: 190px; min-height: 30px; padding-block: 2px; } .sels select { width: 170px; }
 .sample + .frame .rail { height: calc(100vh - 24px); }
 
+/* The small question mark of a panel opens over the panel, so that it stays in a small window. */
+@media (max-width: 767px) { .p-h:has(.what) { position: relative; } .p-h .what { position: static; } .p-h .what > .pop { left: 0; right: 0; width: auto; } }
+
 /* What stands under each other on plain pages. */
 :is(.sheet, .fcol) > :is(.fpage, .p, form, .fmain) + :is(.fpage, .note, .fmain), :is(.sheet, .fcol) > :is(.fpage, .note) + :is(.p, form, .fmain) { margin-top: var(--gap); } .p p + form > table, .p-h + form > table, .p > .q + :is(p:not(.q), ol, ul, dl, .cmd, .facts2, .prints) { margin-top: 8px; }
