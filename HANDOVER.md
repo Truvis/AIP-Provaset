@@ -59,7 +59,7 @@ git worktree add ../provaset-simple simple      # the same for in-use, applies, 
 
 - Go 1.27, Python 3.11 to 3.13, Docker, Node with Playwright for the browser checks. The commands stand in the Makefile and in docs/.
 - The rows with version data are not in the repository: `scripts/get-version-data.sh` makes them (4 to 8 minutes for Linux). The kernel records: `git clone --depth 1 https://git.kernel.org/pub/scm/linux/security/vulns.git` (700 MB).
-- `design-a/src` is the generator of the sample pages. Two large data files are left out (`facts/sub.jsonl`, `trixie.json`): the finished pages in `site/` do not need them.
+- `design-a/src` is the generator of the sample pages, with its public data (`facts/sub.jsonl` from the CVE List, `trixie.json` from Debian). Two package lists that it fetched are left out. The finished pages in `site/` need none of it.
 - `tools/kernel-parts-in-use.py` is the first calculation of which kernel flaws lie in loaded parts. The product's own version is on `in-use`.
 - GitHub's own checks run now, because the repository is public. They have shellcheck 0.9.0 (`pip install shellcheck-py==0.9.0.6` gives the same) and an ssh server on port 22 of the machine that runs the tests. Merge only what is green there.
 - With few processors: long test runs in parts and one after the other. `tools/guard.sh` keeps room on a small disk.
