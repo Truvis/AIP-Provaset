@@ -120,6 +120,24 @@
     "advisories": {"$ref": "#/$defs/advisories"},
     "running": {"$ref": "#/$defs/running"},
     "kernel_parts": {"$ref": "#/$defs/kernel_parts"},
+    "readings": {
+      "description": "The answers to what the conditions of flaws ask (SPEC section 4), by the name of the question. Never a line of a file, a password or the name of a person.",
+      "type": "object",
+      "maxProperties": 5000,
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "properties": {
+          "values": {"type": "array", "maxItems": 100, "items": {"type": "string", "maxLength": 1000}},
+          "shown": {"description": "The same for a person.", "type": "string", "maxLength": 300},
+          "unread": {"description": "Why nothing could be read.", "type": "string", "maxLength": 300}
+        },
+        "if": {"required": ["values"]},
+        "then": {"properties": {"unread": false}},
+        "else": {"required": ["unread"]}
+      }
+    },
     "device": {"$ref": "#/$defs/device"},
     "parts": {
       "description": "Programs and libraries that no package manager of the system installed, or that lie inside of an application. A program that nobody could look for is in unknown and is not missing here without a word.",

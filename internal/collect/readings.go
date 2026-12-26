@@ -820,9 +820,47 @@ func sshdReading(facts *model.Facts, key string) model.Reading {
 	return model.Reading{Values: out, Shown: strings.Join(shown, ", ")}
 }
 
-// libraries finds out who uses a library: the packages that need it, and the programs outside
-// of packages in the places for them.
+// sonames are the names by which a program asks for the library of a package.
+var sonames = map[string]string{
+	"libxml2": "libxml2.so", "libx11-6": "libX11.so", "libexpat1": "libexpat", "libcurl4t64": "libcurl.so", "libcurl3t64-gnutls": "libcurl-gnutls.so", "libtirpc3t64": "libtirpc.so",
+	"libgnutls30t64": "libgnutls.so", "libssl3t64": "libssl.so",
+}
+
+// ownPlaces are where programs stand that no package brought.
+var ownPlaces = []string{"/usr/local", "/opt", "/srv", "/home", "/root"}
+
+// outside searches the programs outside of packages for the names of libraries. The answer
+// has the names that were found and never a file. whole is false when a folder could not be
+// read or the time was over.
+func (r *reader) outside(names []string) (found map[string]bool, whole bool) {
+	argv := append(append([]string{"find", "-H"}, ownPlaces...), "-xdev", "-type", "f", "(", "-perm", "-0100", "-o", "-name", "*.so*", ")", "-size", "+1k", "-exec", "grep", "-hoF", "-m", "1")
+	for _, n := range names {
+		argv = append(argv, "-e", n)
+	}
+	res, err := r.c.run(r.ctx, append(argv, "--", "{}", "+")...)
+	if err != nil || strings.Contains(string(res.Stderr), "ermission denied") {
+		return nil, false
+	}
+	found = map[string]bool{}
+	for line := range strings.SplitSeq(string(res.Stdout), "\n") {
+		found[strings.TrimSpace(line)] = true
+	}
+	return found, true
+}
+
+// libraries finds out who uses a library: the packages that need it, the programs outside of
+// packages, and what runs with it.
 func (r *reader) libraries() {
+	var names []string
+	for _, a := range r.by[applies.FactLibraryUsers] {
+		if _, there := r.facts.Pkg[a.Name]; there && sonames[a.Name] != "" && !slices.Contains(names, sonames[a.Name]) {
+			names = append(names, sonames[a.Name])
+		}
+	}
+	found, whole := map[string]bool{}, true
+	if len(names) > 0 {
+		found, whole = r.outside(names)
+	}
 	for _, a := range r.by[applies.FactLibraryUsers] {
 		if r.facts.Pkg == nil {
 			r.set(a, model.NotRead("The list of packages could not be read."))
@@ -843,6 +881,10 @@ func (r *reader) libraries() {
 				users = append(users, name)
 			}
 		}
+		if found[sonames[a.Name]] {
+			users = append(users, "a program outside of the packages")
+		}
+		blind = blind || !whole || sonames[a.Name] == ""
 		if r.running != nil {
 			for _, u := range r.running.Packages {
 				if u.Package != a.Name {

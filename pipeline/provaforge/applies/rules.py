@@ -1,0 +1,124 @@
+"""The rules for a file about what flaws take: the ones of the scanner (internal/applies), and what a reader has to keep."""
+
+from __future__ import annotations
+
+import datetime as dt
+import re
+from collections.abc import Iterable
+from typing import Any
+
+from .. import schemas
+
+KINDS = ("condition", "flaws")
+# What a condition of each shape can ask. The same table is in internal/applies/parse.go, and a test holds them together.
+SHAPES: dict[str, tuple[str, ...]] = {
+    "kernel-setting": ("sysctl", "lsm", "file_mode", "rights"),
+    "kernel-part": ("kernel_config",),
+    "kernel-module": ("kmod", "kernel_service"),
+    "package-part": ("pkg_any",),
+    "build-part": ("build",),
+    "service-used": ("applets", "kernel_service", "net_setup"),
+    "server-setting": ("instances", "settings"),
+    "library-used": ("library_users",),
+    "mount": ("mounts", "disk_options", "settings"),
+    "device": ("devices", "kmod", "net_setup", "virt"),
+    "accounts": ("accounts", "rights"),
+    "boot": ("boot",),
+    "person": (),
+    "not-read-yet": (),
+}
+# Facts that are true for a moment only, or that somebody can change without rights. A proof has to say what happens then.
+_BY_ACCOUNT = re.compile(r"\b(account|root|device)\b", re.IGNORECASE)
+
+
+def errors(lines: list[dict[str, Any]]) -> list[str]:
+    """What makes the scanner refuse the file: a header, the conditions in the order of their ids, and the flaws."""
+    out: list[str] = []
+    if not lines:
+        return ["the file is empty"]
+    head, body = lines[0], lines[1:]
+    out += [f"line 1: {e}" for e in schemas.schema_errors(schemas.BUNDLE_REF + "#/$defs/applies_header", head)]
+    if out:
+        return out
+    n = head["conditions"]
+    conditions: dict[str, dict[str, Any]] = {}
+    last = ""
+    for number, line in enumerate(body[:n], 2):
+        found = schemas.schema_errors(schemas.BUNDLE_REF + "#/$defs/applies_condition", line)
+        out += [f"line {number}: {line.get('condition', '?')}: {e}" for e in found]
+        if found:
+            continue
+        name = line["condition"]
+        if name <= last:
+            out.append(f"line {number}: {name} does not stand in its order")
+        last = name
+        conditions[name] = line
+        out += [f"line {number}: {name}: {e}" for e in _condition(line)]
+    used: set[str] = set()
+    seen: set[tuple[str, str]] = set()
+    for number, line in enumerate(body[n:], 2 + n):
+        found = schemas.schema_errors(schemas.BUNDLE_REF + "#/$defs/applies_flaws", line)
+        out += [f"line {number}: {e}" for e in found]
+        if found:
+            continue
+        for names in line["all"]:
+            many = [names] if isinstance(names, str) else names
+            for name in many:
+                used.add(name)
+                if name not in conditions:
+                    out.append(f"line {number}: there is no condition {name}")
+                elif len(many) > 1 and "fact" not in conditions[name]:
+                    out.append(f"line {number}: {name} has no fact and cannot be one of several")
+        for cve in line["ids"]:
+            if (line["package"], cve) in seen:
+                out.append(f"line {number}: {cve} stands twice for {line['package']}")
+            seen.add((line["package"], cve))
+    if len(body) <= n:
+        out.append("the file names no flaw")
+    out += [f"no flaw takes the condition {name}" for name in sorted(set(conditions) - used)]
+    return out
+
+
+def _condition(c: dict[str, Any]) -> Iterable[str]:
+    facts = SHAPES[c["shape"]]
+    if not facts:
+        return
+    if c["fact"]["fact"] not in facts:
+        yield f"the shape {c['shape']} does not ask the fact {c['fact']['fact']}"
+    both = [v for v in c["open"] if _matches(c["shut"], v)] + [v for v in c["shut"] if _matches(c["open"], v)]
+    if both:
+        yield f"the value {both[0]!r} lets in and shuts out"
+
+
+def _matches(values: list[str], value: str) -> bool:
+    for want in values:
+        if want == value:
+            return True
+        if want[:1] in "<>" and len(want) > 1 and re.fullmatch(r"-?[0-9]+", value):
+            if int(value) > int(want[1:]) if want[0] == ">" else int(value) < int(want[1:]):
+                return True
+    return False
+
+
+def warnings(lines: list[dict[str, Any]], today: dt.date | None = None) -> list[str]:
+    """What a person should look at. A file with warnings can be released."""
+    head, body = lines[0], lines[1:]
+    n = head["conditions"]
+    conditions = {c["condition"]: c for c in body[:n]}
+    out = []
+    counts: dict[str, int] = {}
+    for line in body[n:]:
+        for names in line["all"]:
+            for name in [names] if isinstance(names, str) else names:
+                counts[name] = counts.get(name, 0) + len(line["ids"])
+    for name, c in conditions.items():
+        proven = c.get("proven")
+        if proven and not c["checked_by"]:
+            out.append(f"{name} is proven, and nobody but its reader has looked at it")
+        if proven and c["fact"]["fact"] in ("kmod", "kernel_service") and not _BY_ACCOUNT.search(" ".join(proven["states"])):
+            out.append(f"{name}: the proof does not say whether an account or a device can load the part")
+        if c["shape"] not in ("person", "not-read-yet") and not proven and counts.get(name, 0) >= 10:
+            out.append(f"{name} stands behind {counts[name]} flaws and is not proven: they stay \"Only if\"")
+        if proven and today and (today - dt.date.fromisoformat(proven["on"])).days > 400:
+            out.append(f"{name}: the proof is from {proven['on']}")
+    return out
