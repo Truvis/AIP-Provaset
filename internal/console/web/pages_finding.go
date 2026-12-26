@@ -273,7 +273,7 @@ func (s *Server) findingBar(ctx context.Context, r *Request, page *findingPage, 
 // answerOf is the verdict in one sentence.
 func answerOf(f core.Finding) string {
 	if f.Fix.Kind == core.FixRelease {
-		return "The public support of this release has ended. New flaws in it get no fix for everybody, and the version data does not name all of them."
+		return core.WordsOfEnded(f.DetectionID).Answer
 	}
 	switch f.Shown() {
 	case model.VerdictExposed:
@@ -313,7 +313,7 @@ func (s *Server) fixOf(ctx context.Context, r *Request, page *findingPage) error
 	}
 	if f.FixedVersion == "" || f.Fix.Kind != core.FixUpdate {
 		page.FixLead = map[core.FixKind]string{core.FixNone: "The vendor has no fixed version yet.", core.FixSetting: "The vendor has no fixed version yet. A setting ends the exposure.", core.FixSubscription: core.WordsOfPaid(f.Fix).Where,
-			core.FixRelease: "This release gets no security fixes for everybody any more."}[f.Fix.Kind]
+			core.FixRelease: core.WordsOfEnded(f.DetectionID).Lead}[f.Fix.Kind]
 		unknown := core.WordsOfUnknown(f.Fix)
 		page.FixLead = cmp.Or(page.FixLead, unknown.Lead)
 		page.FixText = []FixSentence{{Before: unknown.Do}}
@@ -328,15 +328,15 @@ func (s *Server) fixOf(ctx context.Context, r *Request, page *findingPage) error
 		case core.FixSubscription:
 			page.FixText = []FixSentence{{Before: core.WordsOfPaid(f.Fix).Do}}
 		case core.FixRelease:
-			page.FixText = []FixSentence{{Before: "Move to a release that still gets them, or accept the risk with a reason and an end date."}}
+			page.FixText = []FixSentence{{Before: core.WordsOfEnded(f.DetectionID).Do}}
 			if of := f.Fix.Service(); of != "" {
 				page.FixText = []FixSentence{{Before: "Subscribers of " + of + " still get fixes for it. Attach the machine there if it is not, move to a release that still gets fixes for everybody, or accept the risk with a reason and an end date."}}
 			}
 		}
 		return nil
 	}
-	row := d.Result.MatchedRow
-	page.FixLead = "Install " + core.Visible(row.Package, 100)
+	// Not the row that decided: a program outside of packages, Windows and a device have none.
+	page.FixLead = "Install " + core.Visible(f.Fix.Package, 100)
 	page.FixVersion = Version{Same: core.Visible(f.FixedVersion, 120)}
 	c, note := core.UpdateOf(f.Fix, d.Installed)
 	if c != "" {
