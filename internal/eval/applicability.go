@@ -654,7 +654,10 @@ func (a *applicability) productRow(row *model.Row, rows []model.Row) error {
 			}
 			d.evidence = append(osEvidence(a.facts), shipped.evidence(row)...)
 			if d.state == model.ApplicabilityAffected && !foreign {
-				return nil // the distribution can have fixed it without a new version
+				// The distribution can have fixed it without a new version. Nobody
+				// knows, so another range of the product must not settle it.
+				a.doubted[row.Package] = true
+				return nil
 			}
 			d.product, d.pkg, d.installed = row.Package, shipped.name, shipped.fact.Version
 			if d.state == model.ApplicabilityAffected {
