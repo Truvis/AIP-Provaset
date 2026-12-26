@@ -1,5 +1,14 @@
 # What changes from version to version
 
+## Content and pipeline, 26 December 2026
+
+**New version data can be released.** One person's look at the summary of its changes is enough. Until now only a development key signed version data. `docs/RUNBOOK.md` section 3.6 has the steps.
+
+- **For scanners that pull from GitHub:** the address ends in `/content-live/content` and no longer in `/main/content`. The default branch does not hold the files of version data. A scanner with the old address still gets the detections, and says for every system that there is no version data.
+- **For people who release:** `provaforge release` has no `--batch-approved-by` and no `--batch-report` any more, and `make content-release-dev` no `APPROVED_BY` and no `BATCH_REPORT`. A person approves with `make approve-batch` in a lab and with `make approve-version-data` for a release. `make content-release-dev BATCH=dist/bundles` takes a batch.
+- **For a lab with version data that was signed with a name before:** the approval file is missing there, so the next release is refused. Run `make clean` and start again, or make the bundles again and approve them.
+- **Nothing changes for `scripts/get-version-data.sh`.** Its data is still for tests, and reports still say "no one approved the batch".
+
 ## Engine 0.4.0, 26 December 2026
 
 ### What changes for you after this update

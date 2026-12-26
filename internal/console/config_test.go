@@ -346,7 +346,7 @@ func TestEnvironment(t *testing.T) {
 		{"data directory is a file", func(c *Config) { c.DataDir = at("console.yaml") }, "is not a directory"},
 		{"no trusted key", func(c *Config) { c.Content.TrustDir = mkdir(0o755, "empty") }, "content.trust_dir"},
 		{"no trust directory", func(c *Config) { c.Content.TrustDir = at("none") }, "content.trust_dir"},
-		{"placeholder", func(c *Config) { c.Content.Source = "https://raw.githubusercontent.com/OWNER/REPO/main/content" }, "still has the placeholder"},
+		{"placeholder", func(c *Config) { c.Content.Source = "https://raw.githubusercontent.com/OWNER/REPO/content-live/content" }, "still has the placeholder"},
 		{"no certificate", func(c *Config) { c.Server.CertFile, c.Server.KeyFile = at("c.pem"), at("k.pem") }, "server.tls"},
 		{"no review directory", func(c *Config) { c.ReviewDir = at("none") }, "review.dir"},
 	} {

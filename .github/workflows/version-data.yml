@@ -6,7 +6,7 @@
 # The pull request has the summary of the changes as its text and adds one file,
 # the change report. NOTHING HERE APPROVES ANYTHING. A person reads the summary
 # and runs "make approve-version-data" in a terminal (docs/RUNBOOK.md section
-# 3.5). Merged without that, the pull request releases nothing.
+# 3.6). Merged without that, the pull request releases nothing.
 #
 # The work is split so that no job holds more than it needs:
 #   read    reads the public lists, about 700 MB. No secret, no login, and a token

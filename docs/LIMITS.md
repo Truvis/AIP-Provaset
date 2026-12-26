@@ -194,7 +194,7 @@ A version row holds for the builds of its release. `docs/SPEC.md` section 5.2 sa
 ### 7.5 What version rows from feeds cannot tell
 
 - **They say "affected" and never "reachable".** A finding from a row has no condition, so it is `exposed` at the severity of the CVE. That is the reason to write detections.
-- **Nobody reviews single rows.** A person approves the batch on a change report, or nobody does. Every such finding says which.
+- **Nobody reviews single rows.** One person approves the batch on a summary of its changes, or nobody does, which only a development key signs. Every such finding says which. A wrong row that looks ordinary goes through: the summary shows what changed, and ten rows are opened by hand.
 - **"No fix" is most of the list on an updated host.** On Debian and Ubuntu the feeds list CVEs that nobody will fix soon. They count as `exposed`, so `provaset scan` exits with 1 on nearly every host once bundles are loaded. Gate on the counts, on `affected[].fixed_version` or on `kev`, not on the exit code alone.
 - **Only the releases in the bundles.** There is no version data for Rocky Linux, AlmaLinux, Oracle Linux, SUSE, Amazon Linux or Fedora, and RHEL rows are not used for the rebuilds. The report of such a host says so in `incomplete`.
 - **A complete feed can still leave something out.** Absence of a row can mean "not affected", "not looked at" or "not listed". The report gives the number of CVEs that other releases have rows for (`cves_without_row`) and not their names. The number compares source packages by name, so it misses packages that distributions call differently.

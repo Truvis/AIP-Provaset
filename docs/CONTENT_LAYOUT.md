@@ -13,7 +13,8 @@ Marks: **[R1]** (`docs/research/content-layout-others.md`) and **[R2]** (`docs/r
 | Own checks | one JSON file per check in `content/detections/` | entry in the signed index, entry in the catalogue | source yes, built files no |
 | Labels | `content/taxonomy.yaml`, and the `taxonomy` field of each check | product groups in lists and pages | yes |
 | What was taken back | `content/withdrawn.yaml` | `revoked` in the index, a note in the catalogue | yes |
-| Version rows, titles, "known exploited" | the public feeds | packed files per feed and release (`docs/COVERAGE.md` section 1) | **never** |
+| Version rows, titles, "known exploited" | the public feeds | packed files per feed and release (`docs/COVERAGE.md` section 1) | **never in the history.** They pass through two branches with one commit each (section 6) |
+| Who approved version data | `content/approvals/<id>/`: the change report and one person's approval | the name in the index and in the reports | yes |
 | End of support of each release | `content/platforms.json` (branch `coverage`) | copied into the index | yes |
 | The big searchable list | none, it is an output | built by the console on the customer's machine | never |
 | The list of our checks for customers | none, it is an output | `catalogue.json` and `coverage.md`, by `provaforge catalogue` | never |
@@ -117,10 +118,9 @@ A breaker must not see the research before writing its own attacks (`docs/COVERA
 
 **Bundles are release files, not git files.** Thirty days of packed bundles let a repository grow from 5.0 to 133.4 MB, and as text a single day is a comparison of up to 48.6 MB that nobody can read [R2]. This decision has to stand before the first daily run, because history cannot be removed later without rewriting it.
 
-**One release is one directory** with the index, its signature, the checks, the bundles and the catalogue. It is built in `dist/`, and then:
+**One release is one directory** with the index, its signature, the checks and the bundles. Since 26 December 2026 it lies on the branch `content-live`, which has one commit and no history: each release replaces it, so nothing grows. The scanner needs no change, since it already reads any https address or a directory. `docs/RUNBOOK.md` section 3.8 has the reasons and what remains. The files of a GitHub release were looked at too: GitHub changes names with a slash, such as `rows/debian-12.jsonl.gz`, and their address leads to another host, which the scanner refuses [R1, R2].
 
-1. packed into one archive and attached to a GitHub release that cannot be changed afterwards. That is the record. One archive avoids two limits: a release holds at most 1,000 files, and GitHub changes file names with special characters such as the slash in `rows/debian-12.jsonl.gz` [R1, R2].
-2. unpacked on the web host that scanners pull from. The scanner needs no change, since it already reads any https address or a directory. **Which host that is, is open** (section 12). A private GitHub repository cannot serve customers without a key to our sources, and raw downloads from GitHub are limited without a published number [R1].
+**Which host customers pull from, is open** (section 12). A private GitHub repository cannot serve customers without a key to our sources, and raw downloads from GitHub are limited without a published number [R1]. Any web server that shows the folder `content` of the branch will do. One archive per release, kept where nobody can change it, would be a record of what was released. It does not exist yet, and neither does the catalogue on `content-live`.
 
 **An own content repository: not now.** Format, engine, lab and content still change together, and in one repository that is one commit with one test run. It becomes right when people write content who must not see the code, or when customers get to read the sources. The layout above can be moved out as it is. [D]
 
@@ -266,7 +266,7 @@ Each step can be merged by itself, and no team has to stop.
 | What | Why |
 | --- | --- |
 | text conflicts: none | tried against the committed state of `coverage`, `console`, `det-1a`, `det-1b`, `det-1c` and `vm-kit` on 2026-12-25 (`coverage` at ba81d08, `console` at fa67b8f), and against the open files of `coverage`. The result with `coverage` passes schema check, lint and the affected tests [M] |
-| `pipeline/provaforge/contentlist.py`, reader of bundles | a small copy, because `bundles/files.py` exists on `coverage` only. Use that one after the merge, and take the bundles from the signed index |
+| `pipeline/provaforge/contentlist.py`, reader of bundles | a small copy, because `bundles/files.py` existed on `coverage` only. With an index it takes the bundles from there, since 26 December 2026 |
 | `pipeline/provaforge/assemble.py` | should propose labels for new checks. `taxonomy.suggest` does that already for the warning |
 | `content/README.md` | its table of the seven checks is replaced by the coverage list |
 | `docs/COVERAGE.md` sections 1 and 4 | `content/rows/` is a path inside a release and not in git. Dossiers move with step 5 |
@@ -286,12 +286,11 @@ Each step can be merged by itself, and no team has to stop.
 
 1. **Where do scanners pull from?** A web host with directories is needed before the first customer. It costs money and carries a name.
 2. **May a public coverage list show checks that no person has reviewed?** The list says "reviewed: no". Today that is all of them.
-3. **Is a batch review of feed data enough for a real release?** Already open in `docs/COVERAGE.md` section 1. Until then the catalogue counts feed data only under a development key.
-4. **The terms of the feeds.** Some are share-alike, and one states no licence. A lawyer should look at it before the first sale.
+3. **The terms of the feeds.** Some are share-alike, and one states no licence. A lawyer should look at it before the first sale.
 
 ## 13. Not verified
 
-- Nothing was published to GitHub, and no release was made of an archive. The limits come from its documentation.
+- Nothing was published to GitHub, and no release was made of an archive. The limits come from its documentation. The way over `content-live` was tried against a plain git repository and a web server on one machine.
 - The times are from a machine with a load of 20 to 30. Compare them with each other only.
 - The catalogue was measured up to 10,000 entries, made from copies of the seven checks. The cap at 38,000 is calculated.
 - Nothing exists yet for Windows, network devices and web checks. One policy check was tried with the lint only.
