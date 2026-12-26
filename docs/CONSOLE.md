@@ -81,7 +81,7 @@ Times are UTC. Ids are random (128 bits, URL-safe), never sequential. Tables, wi
 - `reports`: the frozen data of a report as one compressed JSON document with its sha256, definition, period, requested by, state, content version, created, expires, keep. `report_files`: one rendered file per format with size, rows and sha256. `report_templates` and `brands`. `report_plans`: template or definition, formats, period, cadence or "after schedule X", recipients.
 - `discoveries` and `discovered_hosts`: network, ports, state, address, name, open ports, already known machine.
 - `destinations`: kind `smtp` or `webhook`, address, events, secret encrypted by the vault. `deliveries`: destination, event, state, attempts, last error.
-- `audit`: time, principal, address, action, object, outcome, details without secrets. Rows are never updated. They are deleted only when their retention time (default 400 days) is over.
+- `audit`: time, principal, address, action, object, outcome, details without secrets. Rows are never updated. They are deleted only when their retention time (default 400 days) is over, and never before the clock of the server has run evenly for three days.
 - `settings`, `schema_migrations`.
 
 Migrations are numbered, run in a transaction at start and are never edited after release. A database from a newer version is refused with a clear message.
