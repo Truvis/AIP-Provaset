@@ -25,12 +25,16 @@ from . import names
 
 
 @lru_cache(maxsize=1)
+def _file() -> dict[str, Any]:
+    return yaml.safe_load((Path(__file__).resolve().parent / "manuals.yaml").read_text(encoding="utf-8"))
+
+
 def table() -> dict[str, list[str]]:
-    return yaml.safe_load((Path(__file__).resolve().parent / "manuals.yaml").read_text(encoding="utf-8"))["manuals"]
+    return _file()["manuals"]
 
 
 def hosts() -> tuple[str, ...]:
-    return tuple(sorted({host_of(url.replace("{setting}", "x")) for urls in table().values() for url in urls}))
+    return tuple(sorted({host_of(url.replace("{setting}", "x").replace("{module}", "x")) for part in ("manuals", "modules") for urls in _file()[part].values() for url in urls}))
 
 
 def fetcher(cache: Path, *, offline: bool = False) -> HttpFetcher:
@@ -50,15 +54,63 @@ def tried(directory: Path, setting: str) -> bool:
     return index.is_file() and setting in read_json(index)["asked"]
 
 
-def fetch(directory: Path, program: str | None, setting: str, get: Any) -> bool:
-    """Fetches the manual for one setting, once. True when a page that names the setting came back."""
+def of_module(directory: Path, program: str | None, module: str, get: Any) -> bool:
+    """Fetches the page of a module, once, for the names of its directives. True when there is one."""
+    word = re.sub(r"[^a-z0-9_]", "", module.lower())
+    if program == "httpd" and word.endswith("_module"):
+        word = f"mod_{word.removesuffix('_module')}"
+    urls = [url.replace("{module}", word) for url in _file()["modules"].get(program or "", [])]
+    return bool(word) and fetch(directory, program, module, get, urls=urls, named=word)
+
+
+def unknown(directory: Path, asked: list[tuple[str | None, str]], get: Any) -> list[dict[str, str]]:
+    """The settings of claims that the manual of their program does not name: [{setting, manual}]. asked: (program, setting).
+
+    Two readers write down what a page says, and a page can invent a setting. Only a
+    manual that names every setting can say so, and only of its own version, so
+    this takes "not exposed" away and leaves the rest to a person.
+    """
+    path = directory / "names.json"
+    known = read_json(path) if path.is_file() else {}
+    out = []
+    for program, setting in asked:
+        bare = names.bare(names.setting(setting) or setting)
+        if program not in _file()["names_all"] or not re.fullmatch(r"[A-Za-z0-9_. :-]{1,80}", bare):
+            continue
+        key = f"{program} {bare}"
+        if key not in known:
+            known[key] = {"manual": None, "named": None}
+            for url in table()[program]:
+                address = url.replace("{setting}", bare.replace(" ", ""))
+                try:
+                    got = get.get(address, max_bytes=config.MAX_ADVISORY_BYTES, purpose=PURPOSE_ADVISORY)
+                except FetchError as exc:
+                    if getattr(exc, "status", None) == 404 and "{setting}" in url:
+                        known[key] = {"manual": address, "named": False}
+                    continue
+                whole = re.sub(r"\s+", " ", body_to_text(got.body, got.content_type)).lower()
+                known[key] = {"manual": got.final_url, "named": bool(re.search(rf"(?<![a-z0-9_]){re.escape(bare)}(?![a-z0-9_])", whole))}
+                break
+        if known[key]["named"] is False:
+            out.append({"setting": setting, "manual": known[key]["manual"]})
+    if known:
+        write_json(path, known)
+    return out
+
+
+def fetch(directory: Path, program: str | None, setting: str, get: Any, *, urls: list[str] | None = None, named: str | None = None) -> bool:
+    """Fetches the manual for one setting, once. True when a page that names the setting came back. urls, named: other
+    pages, and the word that they have to hold (of_module)."""
     index = directory / "index.json"
     known = read_json(index) if index.is_file() else {"asked": {}, "pages": []}
     bare = names.bare(names.setting(setting) or setting)
     found, notes = False, []
     if not re.fullmatch(r"[A-Za-z0-9_. -]{1,80}", bare):
         notes.append("the name of the setting cannot stand in an address")
-    for url in table().get(program or "", []) if not notes else []:
+    if named:
+        bare = named
+    pages_ = table().get(program or "", []) if urls is None else urls
+    for url in pages_ if not notes else []:
         address = url.replace("{setting}", bare.replace(" ", ""))
         try:
             got = get.get(address, max_bytes=config.MAX_ADVISORY_BYTES, purpose=PURPOSE_ADVISORY)
@@ -76,7 +128,7 @@ def fetch(directory: Path, program: str | None, setting: str, get: Any) -> bool:
         known["pages"].append({"id": name, "kind": "manual", "url": got.final_url, "file": f"{name}.txt", "total_chars": len(whole), "sha256": got.sha256, "fetched_at": got.fetched_at})
         found = True
         break
-    if program not in table():
+    if not pages_:
         notes.append(f"no manual is known for {program}")
     known["asked"][setting] = notes
     write_json(index, known)

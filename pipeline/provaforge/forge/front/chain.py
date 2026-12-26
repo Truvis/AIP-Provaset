@@ -80,12 +80,13 @@ def rows_sha256(document: dict[str, Any]) -> str:
     return sha256_hex(canonical_json(document["rows"]))
 
 
-def run(work: Path, cve: str, reader: Reader, *, published: Any = None, scanner: Any = None, manual: Any = None, record: Path | None = None, now: datetime | None = None) -> Path:
+def run(work: Path, cve: str, reader: Reader, *, published: Any = None, scanner: Any = None, manual: Any = None, names_from: Any = None, record: Path | None = None, now: datetime | None = None) -> Path:
     """Reads, compares, asks what is open, and fills the form. Returns the path of form.json, or raises Waiting.
 
     published   the lists of published versions (published.Online or published.Files) for the second ranges
     scanner     asked which builds the rows call clean. Without it only releases that never had the flaw get a range
-    manual      a fetcher for the manual of a program, for a default that no page states
+    manual      a fetcher for the manual of a program, for a default that no page states or a directive that no page names. It makes new readings
+    names_from  a fetcher for the manual of a program, to look up whether it knows the settings of the claims. It makes none
     record      a directory that keeps every answer for replay
     """
     folder, stamp = forge_dir(work, cve), rfc3339(now or utc_now())
@@ -97,6 +98,11 @@ def run(work: Path, cve: str, reader: Reader, *, published: Any = None, scanner:
     rows = base_rows(work, cve)
 
     claims, given = _read(cve, given, folder, ask, rows["rows"], pages.unread(evidence), manual, stamp)
+    if names_from or manual:
+        asked = [(names.program(c["about"]["program"]), c["setting"]) for c in claims["claims"] if c["kind"] in ("precondition", "safe_when", "mitigation") and c["setting"]]
+        nowhere = manuals.unknown(folder.root / "manuals", list(dict.fromkeys(asked)), names_from or manual)
+        if nowhere:
+            claims["unknown_settings"] = nowhere[:32]
     open_questions = compare.questions(claims, given)
     try:
         answers = ask(cve, open_questions, compare.optional(claims)) if open_questions else []
@@ -123,9 +129,23 @@ def _read(cve: str, given: list[dict[str, Any]], folder: ForgeDir, ask: _Asked, 
         everything = [*given, *manuals.load(directory)]
         got = ask(cve, [packets.reading(cve, everything, label) for label in packets.READERS])
         claims = compare.compare(cve, everything, got, made_at=stamp, unread=unread, rows=rows)
-        program, setting = _without_default(claims)
-        if manual is None or setting is None or manuals.tried(directory, setting) or not manuals.fetch(directory, program, setting, manual):
+        if manual is None:
             return claims, everything
+        program, setting = _without_default(claims)
+        if setting is not None and not manuals.tried(directory, setting) and manuals.fetch(directory, program, setting, manual):
+            continue
+        program, module = _without_name(claims)
+        if module is not None and not manuals.tried(directory, module) and manuals.of_module(directory, program, module, manual):
+            continue
+        return claims, everything
+
+
+def _without_name(claims: dict[str, Any]) -> tuple[str | None, str | None]:
+    """A module about which a page says in words what has to be configured, without the name of a directive."""
+    for claim in claims["claims"]:
+        if claim["kind"] == "precondition" and not claim["setting"] and claim["about"]["module"] and claim["test"] and claim["values"]:
+            return names.program(claim["about"]["program"]), claim["about"]["module"]
+    return None, None
 
 
 def _without_default(claims: dict[str, Any]) -> tuple[str | None, str | None]:

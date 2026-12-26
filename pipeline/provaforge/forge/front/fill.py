@@ -183,7 +183,7 @@ def _request_problem(slot: str, program: str | None, file: dict[str, Any] | None
     else:
         request, fine = {"fact": "instances", "name": program, "keys": [key]}, True
     if not fine or schemas.schema_errors(schemas.FACT_REQUEST_REF, request):
-        raise _Open(slot, f"{key!r} is no name that the scanner can ask {program or file['fact']} for")  # type: ignore[index]
+        raise _Open(slot, f"{key!r} is no name that the scanner can ask {program or file['fact']} for", order_for(program))  # type: ignore[index]
 
 
 def _opens(check: dict[str, Any], value: str) -> bool:
@@ -965,7 +965,8 @@ def _kernel_setting(f: _Filler) -> None:
 
 
 def _custom(f: _Filler) -> None:
-    raise _Open("expression", "Both readers say that none of the shapes can hold the condition. A person writes this check")
+    program, _ = _program(f.claims, "precondition", "flawed_part", "mitigation", "affected_range")
+    raise _Open("expression", "Both readers say that none of the shapes can hold the condition. A person writes this check", None if with_settings(program) else order_for(program))
 
 
 BUILDERS = {
@@ -974,6 +975,17 @@ BUILDERS = {
     "listening-service": _service_used, "program-module": _program_module, "kernel-module": _kernel_module, "kernel-setting": _kernel_setting,
     "custom": _custom, "outside-answer": _custom,
 }
+
+
+def _named_and_not_readable(document: dict[str, Any]) -> list[dict[str, Any]]:
+    """Conditions that a page names although both readers choose the version alone, as far as the scanner could not read them.
+    The work order counts such a flaw: with the fact, the condition would be worth a second look."""
+    for claim in document["claims"]:
+        program = names.program(claim["about"]["program"])
+        if claim["kind"] in ("precondition", "mitigation", "safe_when") and claim["test"] and (claim["setting"] or claim["about"]["module"] or claim["about"]["role"]) and program and not with_settings(program):
+            if not (library.programs().get(program) or {}).get("reader"):
+                return [{"slot": "condition", "why": compare._line(f"{claim['id']} names a condition of {program} ({claim['setting'] or claim['statement']}), and the scanner cannot read its configuration."), "work_order": order_for(program)}]
+    return []
 
 
 def update_leaves_it_open(document: dict[str, Any]) -> tuple[str | None, list[str]]:
@@ -1033,6 +1045,8 @@ def fill(document: dict[str, Any], rows: list[dict[str, Any]], *, made_at: str, 
         except _Open as missing:
             opened.append({"slot": missing.slot, "why": missing.why, "work_order": missing.order})
         lines = [f"The readers chose {wanted}. The check falls back to the version."]
+    if not opened:
+        opened += _named_and_not_readable(document)
     filler = _Filler(document, rows, hints)
     filler.lines = lines
     program, used = _program(filler.claims, "flawed_part", "precondition", "affected_range", "fixed_version")
