@@ -84,9 +84,23 @@ const maxGreeting = 16 << 10
 // greeted is a connection that looks at the first line of the server on its way in.
 type greeted struct {
 	net.Conn
+	// look says why nothing must be sent to a server with this line. Nil is the rule
+	// for Unix systems.
+	look func(line string) error
 	seen []byte
 	done bool
 	err  error
+}
+
+func unixOnly(line string) error {
+	what, more := stranger(line), ""
+	switch what {
+	case "":
+		return nil
+	case "a Windows machine":
+		more = ". Windows has a way of its own, ssh+windows://"
+	}
+	return fmt.Errorf("the server says %q, which is the greeting of %s. A target with ssh:// is a Unix system, so nothing was asked and no key was offered%s: %w", printable(line, 80), what, more, ErrNotUnix)
 }
 
 func (g *greeted) Read(p []byte) (int, error) {
@@ -106,8 +120,11 @@ func (g *greeted) Read(p []byte) (int, error) {
 		g.seen = rest
 		if text := strings.TrimRight(string(line), "\r"); strings.HasPrefix(text, "SSH-") {
 			g.done, g.seen = true, nil
-			if what := stranger(text); what != "" {
-				g.err = fmt.Errorf("the server says %q, which is the greeting of %s. A target with ssh:// is a Unix system, so nothing was asked and no key was offered: %w", printable(text, 80), what, ErrNotUnix)
+			look := g.look
+			if look == nil {
+				look = unixOnly
+			}
+			if g.err = look(text); g.err != nil {
 				return 0, g.err
 			}
 			break

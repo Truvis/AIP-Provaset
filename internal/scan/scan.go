@@ -127,7 +127,7 @@ type Options struct {
 	// there are none, and such a target fails.
 	FactsDir string
 	// FactsMaxAge is how old a recorded document may be. Zero means
-	// document.MaxAge.
+	// document.MaxAge, and document.MaxAgeOverSSH for one that a machine sends itself.
 	FactsMaxAge time.Duration
 	// ProbeInsecureTLS switches certificate verification off for https
 	// targets. For labs only. One warning is written to Warn.
@@ -394,9 +394,12 @@ func (s *scanner) target(ctx context.Context, target string) (tr model.TargetRep
 	case model.TransportFacts:
 		s.recorded(tctx, &tr, &found)
 	default:
-		if device.Understands(target) {
+		switch {
+		case collect.UnderstandsWindows(target):
+			s.windowsMachine(tctx, &tr, &found)
+		case device.Understands(target):
 			s.device(tctx, &tr, &found)
-		} else {
+		default:
 			s.host(tctx, &tr, &found)
 		}
 	}
@@ -431,7 +434,7 @@ func (l *lockedWriter) Write(p []byte) (int, error) {
 }
 
 // CheckTarget checks the form of a target of any kind without touching it:
-// local:, rootfs:/path, ssh://user@host[:port], docker:<container>, facts:<name>,
+// local:, rootfs:/path, ssh://user@host[:port], ssh+windows://user@host[:port], docker:<container>, facts:<name>,
 // http://host[:port] and https://host[:port], and those of package device. The error wraps ErrTarget and
 // never repeats credentials that were typed into a target by mistake.
 func CheckTarget(target string) error {
@@ -449,6 +452,8 @@ func CheckTarget(target string) error {
 		err = collect.CheckTarget(target)
 	case document.Understands(target):
 		_, err = document.Name(target)
+	case collect.UnderstandsWindows(target):
+		err = collect.CheckWindowsTarget(target)
 	case device.Understands(target):
 		err = device.CheckTarget(target)
 	default:
@@ -456,7 +461,7 @@ func CheckTarget(target string) error {
 		if forms := device.Forms(); len(forms) > 0 {
 			more = ", or a device: " + strings.Join(forms, ", ")
 		}
-		err = fmt.Errorf("target %q: expected local:, rootfs:/path, ssh://user@host[:port], docker:<container>, facts:<name>, http://host[:port] or https://host[:port]%s",
+		err = fmt.Errorf("target %q: expected local:, rootfs:/path, ssh://user@host[:port], ssh+windows://user@host[:port], docker:<container>, facts:<name>, http://host[:port] or https://host[:port]%s",
 			collect.RedactTarget(target), more)
 	}
 	if err != nil {
@@ -485,7 +490,7 @@ func transportOf(target string) string {
 		return model.TransportHTTP
 	case strings.HasPrefix(target, "rootfs:"):
 		return model.TransportRootfs
-	case strings.HasPrefix(target, "ssh://"):
+	case NeedsHostKey(target):
 		return model.TransportSSH
 	case strings.HasPrefix(target, "docker:"):
 		return model.TransportDocker
