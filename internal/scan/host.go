@@ -43,8 +43,9 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 		s.opts.OnFacts(tr.Target, facts)
 	}
 	results := newResults(s.data.On(facts, s.started), facts)
+	options := s.evalFor(facts)
 	for _, det := range s.dets {
-		finding, err := evaluate(ctx, det, facts, s.eval)
+		finding, err := evaluate(ctx, det, facts, options)
 		if err != nil {
 			tr.DetectionsFailed = append(tr.DetectionsFailed, failed(det, err.Error()))
 			found.missing(det, err.Error())
@@ -52,7 +53,7 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 		}
 		tr.DetectionsEvaluated++
 		*found = append(*found, Result{DetectionID: det.ID}) // finish knows the answer
-		results.answer(det, finding, eval.Decides(det, facts, s.eval))
+		results.answer(det, finding, eval.Decides(det, facts, options))
 	}
 	results.finish(tr, s.started)
 	if s.opts.OnResult != nil {
@@ -173,10 +174,11 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport) (*model.Fact
 	if err := s.strayKernel(ctx, t, facts); err != nil {
 		return nil, err
 	}
+	options := s.evalFor(facts)
 	asked := map[string]bool{}
 	var products []model.FactRequest
 	for _, det := range s.dets {
-		for _, r := range eval.Need(det, facts, s.eval) {
+		for _, r := range eval.Need(det, facts, options) {
 			if r.Fact == model.FactProduct && !asked[r.ID()] {
 				asked[r.ID()] = true
 				products = append(products, r)
@@ -190,7 +192,7 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport) (*model.Fact
 	}
 	var rest []model.FactRequest
 	for _, det := range s.dets {
-		for _, r := range eval.Need(det, facts, s.eval) {
+		for _, r := range eval.Need(det, facts, options) {
 			if !asked[r.ID()] {
 				rest = append(rest, r)
 			}

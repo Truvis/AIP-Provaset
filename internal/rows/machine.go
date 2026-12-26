@@ -67,6 +67,17 @@ func (d *Data) On(facts *model.Facts, now time.Time) *Data {
 	}
 	out.byDistro[facts.OS.ID] = append(slices.Clone(out.byDistro[facts.OS.ID]), t)
 	sortReleases(out.byDistro[facts.OS.ID])
+	own := map[string]struct{}{}
+	maps.Copy(own, out.binaries[facts.OS.ID])
+	for _, lines := range file.packages {
+		if lines[0].binary {
+			own[lines[0].name] = struct{}{}
+		}
+	}
+	if out.binaries = maps.Clone(out.binaries); out.binaries == nil {
+		out.binaries = map[string]map[string]struct{}{}
+	}
+	out.binaries[facts.OS.ID] = own
 	return &out
 }
 

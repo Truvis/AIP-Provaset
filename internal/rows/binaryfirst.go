@@ -30,7 +30,7 @@ func (h *host) splitOwn(p part) []part {
 	for _, b := range p.binaries {
 		var own []*packageLine
 		for _, t := range p.files {
-			for _, line := range t.File.packages[lineKey(b.name, true)] {
+			for _, line := range t.at(lineKey(b.name, true)) {
 				if line.module == p.module {
 					own = append(own, line)
 				}
@@ -60,7 +60,7 @@ func (h *host) splitOwn(p part) []part {
 // hasLineHere reports whether a file of the release has a line about a binary
 // package.
 func (h *host) hasLineHere(name string) bool {
-	return slices.ContainsFunc(h.tables, func(t *table) bool { return len(t.File.packages[lineKey(name, true)]) > 0 })
+	return slices.ContainsFunc(h.tables, func(t *table) bool { return len(t.at(lineKey(name, true))) > 0 })
 }
 
 // decidedByOwn reports whether a line about the binary package itself has the CVE.
@@ -105,7 +105,7 @@ func (h *host) ownElsewhere(p part, i int, id ID, b binary, others []origin.Clai
 		if t == p.files[i] {
 			continue
 		}
-		for _, line := range t.File.packages[lineKey(b.name, true)] {
+		for _, line := range t.at(lineKey(b.name, true)) {
 			if line.module != p.module || len(line.groupsOf(id)) == 0 {
 				continue
 			}

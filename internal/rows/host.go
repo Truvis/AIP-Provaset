@@ -125,6 +125,9 @@ var moduleBuild = regexp.MustCompile(`\.module[+_]`)
 // facts must hold os and pkg, or list them as unknown. The kernel fact is
 // used when it is there.
 func (d *Data) Host(facts *model.Facts) *HostResult {
+	if facts.OS != nil {
+		d = d.For(facts.OS)
+	}
 	r := &HostResult{affected: map[ID][]*hit{}, undecided: map[ID][]*hit{}, clean: map[ID]bool{}, open: map[ID]bool{}, withoutRow: map[ID]bool{}, answered: map[string][]*packageLine{},
 		looked: map[string][]*looked{}, uncompared: map[string]string{}, present: map[string]bool{}, elsewhere: map[ID][]*hit{}, facts: facts, data: d}
 	os := facts.OS
@@ -229,7 +232,7 @@ func (h *host) relevant(name string) bool {
 		return true
 	}
 	for _, t := range h.tables {
-		if _, bad := t.skipped[name]; bad || len(t.File.packages[name]) > 0 {
+		if _, bad := t.skipped[name]; bad || len(t.at(name)) > 0 {
 			return true
 		}
 	}
@@ -396,7 +399,7 @@ func (h *host) linesFor(p *installed, release string) (lines []*packageLine, fil
 		tables = h.d.tablesFor(&model.OSFact{ID: h.facts.OS.ID, VersionID: release})
 	}
 	for _, t := range tables {
-		for _, line := range t.File.packages[lineKey(p.name, p.binary)] {
+		for _, line := range t.at(lineKey(p.name, p.binary)) {
 			if line.module == p.module {
 				lines, files = append(lines, line), append(files, t)
 			}
@@ -414,7 +417,8 @@ func (h *host) skipped(name string) bool {
 // hasBinaryLine reports whether a file of any release has a line about a binary
 // package.
 func (h *host) hasBinaryLine(name string) bool {
-	return slices.ContainsFunc(h.d.tablesOf(h.facts.OS.ID), func(t *table) bool { return len(t.File.packages[lineKey(name, true)]) > 0 })
+	_, ok := h.d.binaries[h.facts.OS.ID][name]
+	return ok
 }
 
 // nameInFiles notes a binary package whose line was not usable. The line of

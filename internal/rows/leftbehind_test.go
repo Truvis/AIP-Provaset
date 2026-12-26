@@ -56,11 +56,7 @@ func unknown(t *testing.T, r *HostResult, ids ...string) {
 
 func parseRPM(t *testing.T, distro, release string, lines ...string) *File {
 	t.Helper()
-	f, err := Parse(rowsEntry(distro, release, len(lines)), []byte(strings.Replace(rowsText(distro, release, lines...), `"ecosystem":"deb"`, `"ecosystem":"rpm"`, 1)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return f
+	return parseText(t, rowsEntry(distro, release, len(lines)), strings.Replace(rowsText(distro, release, lines...), `"ecosystem":"deb"`, `"ecosystem":"rpm"`, 1))
 }
 
 // SLE Micro 5.5 is made of packages of SP5, and they name SP5.

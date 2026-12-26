@@ -254,6 +254,16 @@ type scanner struct {
 	skipped map[string]string
 }
 
+// evalFor returns the options for the detections on one target. The rows of its
+// distribution stay read as long as somebody holds them.
+func (s *scanner) evalFor(facts *model.Facts) eval.Options {
+	o := s.eval
+	if o.Feeds != nil {
+		o.Feeds = s.data.For(facts.OS)
+	}
+	return o
+}
+
 func newScanner(dets []*model.Detection, opts Options) *scanner {
 	if opts.Concurrency <= 0 {
 		opts.Concurrency = DefaultConcurrency

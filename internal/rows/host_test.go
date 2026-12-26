@@ -346,10 +346,7 @@ func TestMinorReleaseRows(t *testing.T) {
 	minor := rowsEntry("rhel", "9.2", 1)
 	no := false
 	minor.Complete = &no
-	f, err := Parse(minor, []byte(rowsText("rhel", "9.2", `{"package":"openssl","fixed":{"1:3.0.7-18.el9_2":["2099-0001"]},"not_affected":["2099-0003"]}`)))
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := parseText(t, minor, rowsText("rhel", "9.2", `{"package":"openssl","fixed":{"1:3.0.7-18.el9_2":["2099-0001"]},"not_affected":["2099-0003"]}`))
 	d := data(nil, parseRows(t, "rhel", "9", `{"package":"openssl","fixed":{"1:3.0.7-27.el9":["2099-0001","2099-0002","2099-0003"]}}`), f)
 	host := func(release, version string) *HostResult {
 		return d.Host(hostFacts("rhel", release, map[string]model.PkgFact{"openssl-libs": pkg(version, "openssl", "")}))
@@ -388,6 +385,7 @@ func TestWithoutRow(t *testing.T) {
 	}
 	no := false
 	ubu.Entry.Complete = &no
+	d = data(nil, deb, ubu)
 	r = d.Host(hostFacts("ubuntu", "24.04", map[string]model.PkgFact{"openssl": pkg("3-1", "openssl", "")}))
 	if len(r.Incomplete) != 1 {
 		t.Fatalf("incomplete %q", r.Incomplete)

@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -48,20 +50,51 @@ func rowsText(distro, release string, lines ...string) string {
 
 func parseRows(t testing.TB, distro, release string, lines ...string) *File {
 	t.Helper()
-	f, err := Parse(rowsEntry(distro, release, len(lines)), []byte(rowsText(distro, release, lines...)))
+	return parseText(t, rowsEntry(distro, release, len(lines)), rowsText(distro, release, lines...))
+}
+
+// parseText reads a file and remembers its text, for the second run on a shelf.
+func parseText(t testing.TB, e model.Bundle, text string) *File {
+	t.Helper()
+	f, err := Parse(e, []byte(text))
 	if err != nil {
-		t.Fatalf("%s %s: %v", distro, release, err)
+		t.Fatalf("%s %s: %v", e.Distro, e.Release, err)
 	}
+	texts.Store(f, text)
 	return f
+}
+
+// Every test of this package runs twice: with the lines of the files in memory, and with
+// the files on a shelf, as the scanner has them. The answers have to be the same.
+var (
+	onShelf bool
+	texts   sync.Map // *File to its text
+)
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if code == 0 {
+		onShelf = true
+		if code = m.Run(); code != 0 {
+			fmt.Println("the tests passed with the files in memory and failed with the files on a shelf")
+		}
+	}
+	os.Exit(code)
 }
 
 // data puts files together as current copies.
 func data(idx *model.Index, files ...*File) *Data {
 	var l []Loaded
+	shelf := NewShelf(idx)
 	for _, f := range files {
+		if text, known := texts.Load(f); onShelf && known {
+			// A file belongs to one shelf, and some tests use one twice.
+			f, _ = Parse(f.Entry, []byte(text.(string)))
+			shelf.Put(f, []byte(text.(string)))
+		}
 		l = append(l, Loaded{Entry: f.Entry, File: f, Status: model.BundleCurrent})
 	}
-	return New(l, idx)
+	return NewFrom(shelf, l, idx)
 }
 
 func hostFacts(distro, version string, pkgs map[string]model.PkgFact) *model.Facts {
@@ -162,6 +195,7 @@ func example(t testing.TB) (*model.Index, *Data) {
 		t.Fatal(err)
 	}
 	var loaded []Loaded
+	shelf := NewShelf(&idx)
 	for _, b := range idx.Bundles {
 		packed, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(b.Path)))
 		if err != nil {
@@ -178,7 +212,10 @@ func example(t testing.TB) (*model.Index, *Data) {
 		if len(f.Skipped) > 0 {
 			t.Fatalf("%s: skipped %+v", b.Path, f.Skipped)
 		}
+		if onShelf {
+			shelf.Put(f, text)
+		}
 		loaded = append(loaded, Loaded{Entry: b, File: f, Status: model.BundleCurrent})
 	}
-	return &idx, New(loaded, &idx)
+	return &idx, NewFrom(shelf, loaded, &idx)
 }

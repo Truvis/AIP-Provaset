@@ -70,7 +70,8 @@ type File struct {
 	packageKind  model.PackageKind
 	subscription string
 	published    string                    // publishedAll, publishedLatest or ""
-	packages     map[string][]*packageLine // by lineKey, the line without a module first
+	packages     map[string][]*packageLine // by lineKey, the line without a module first. Nil when the lines are in shelf
+	shelf        *blocks                   // the lines of a file that was put on a shelf (need.go). Read both with table.at, File.each and File.about
 	meta         map[ID]Meta
 	kev          map[ID]KEV
 }
@@ -305,15 +306,8 @@ func (f *File) parseRows(data []byte) error {
 				pl.name = ""
 			}
 		} else {
-			pl, err = p.parse(line)
-			if err == nil && pl.binary && f.packageKind != model.PackageSource {
-				err = errors.New("package_kind stands in the header, and the line repeats it")
-			}
-			if err == nil && f.published == "" && pl.published != nil {
-				err = errors.New("published needs published in the header")
-			}
-			if err == nil && f.subscription == "" && slices.ContainsFunc(pl.groups, func(g group) bool { return g.kind == groupSubscription }) {
-				err = errors.New("fixed_subscription needs a subscription in the header")
+			if pl, err = p.parse(line); err == nil {
+				err = f.fits(pl)
 			}
 		}
 		if pl.name != "" {
@@ -336,6 +330,19 @@ func (f *File) parseRows(data []byte) error {
 		}
 		return nil
 	})
+}
+
+// fits reports what a line says that the header of its file does not allow.
+func (f *File) fits(pl *packageLine) error {
+	switch {
+	case pl.binary && f.packageKind != model.PackageSource:
+		return errors.New("package_kind stands in the header, and the line repeats it")
+	case f.published == "" && pl.published != nil:
+		return errors.New("published needs published in the header")
+	case f.subscription == "" && slices.ContainsFunc(pl.groups, func(g group) bool { return g.kind == groupSubscription }):
+		return errors.New("fixed_subscription needs a subscription in the header")
+	}
+	return nil
 }
 
 // compareBool puts false before true.
@@ -365,6 +372,7 @@ func describe(l *packageLine) string {
 type lineParser struct {
 	scheme  string
 	checked map[string]error
+	trusted bool // the line was checked before: its versions are not tested again
 	dec     *jsontext.Decoder
 	ids     []ID // memory for the ids of many lines
 }
@@ -716,6 +724,9 @@ func (p *lineParser) complete(out *packageLine) error {
 
 // version checks the form of a version and runs its boundary tests.
 func (p *lineParser) version(v string) error {
+	if p.trusted {
+		return nil
+	}
 	err, done := p.checked[v]
 	if done {
 		return err

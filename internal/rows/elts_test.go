@@ -16,10 +16,7 @@ func TestDebianAfterItsEnd(t *testing.T) {
 	}
 	e := rowsEntry("debian", "11", len(lines))
 	e.Feed = "debian-elts"
-	elts, err := Parse(e, []byte(strings.Replace(rowsText("debian", "11", lines...), `"test-feed"`, `"debian-elts"`, 1)))
-	if err != nil {
-		t.Fatal(err)
-	}
+	elts := parseText(t, e, strings.Replace(rowsText("debian", "11", lines...), `"test-feed"`, `"debian-elts"`, 1))
 	d := data(nil, elts, parseRows(t, "debian", "12", `{"package":"apache2","fixed":{"2.4.72-1~deb12u1":["2099-0001"]},"not_affected":["2099-0002"]}`))
 	host := func(release string, pkgs map[string]model.PkgFact) *HostResult {
 		return d.Host(hostFacts("debian", release, pkgs))

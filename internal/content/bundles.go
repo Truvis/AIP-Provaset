@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"runtime"
+	"runtime/debug"
 	"slices"
 	"sync"
 	"time"
@@ -54,6 +55,8 @@ type bundleLoader struct {
 	records []bundleRecord
 	// unpack is false when only the digests are to be checked.
 	unpack bool
+	// shelf takes the rows of every file that is used.
+	shelf *rows.Shelf
 }
 
 // bundleResult is what a content set has in bundles.
@@ -76,10 +79,10 @@ func checkPacked(b model.Bundle, packed []byte) error {
 	return nil
 }
 
-// openBundle turns packed bytes into a parsed file. An error is why the file
-// is a bad one (SPEC section 7.1, rules 1 and 2). A panic in the parser is
-// contained, so one hostile file cannot take the scanner down.
-func openBundle(b model.Bundle, packed []byte) (f *rows.File, err error) {
+// openBundle turns packed bytes into a checked file, whose rows go on the shelf. An error
+// is why the file is a bad one (SPEC section 7.1, rules 1 and 2). A panic in the
+// parser is contained, so one hostile file cannot take the scanner down.
+func openBundle(b model.Bundle, packed []byte, shelf *rows.Shelf) (f *rows.File, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			f, err = nil, fmt.Errorf("the parser panicked: %v", r)
@@ -92,7 +95,11 @@ func openBundle(b model.Bundle, packed []byte) (f *rows.File, err error) {
 	if err != nil {
 		return nil, err
 	}
-	return rows.Parse(b, raw)
+	if f, err = rows.Parse(b, raw); err != nil {
+		return nil, err
+	}
+	shelf.Put(f, raw)
+	return f, nil
 }
 
 // one bundle while it is being loaded.
@@ -112,7 +119,9 @@ func (l *bundleLoader) load(ctx context.Context) (*bundleResult, error) {
 	list := make([]bundleWork, len(l.idx.Bundles))
 	// Parsing takes longer than reading, and the files do not depend on each
 	// other.
-	slots := make(chan struct{}, min(4, runtime.GOMAXPROCS(0)))
+	defer sparing()()
+	slots := newReaders()
+	l.shelf = rows.NewShelf(l.idx)
 	var wg sync.WaitGroup
 	defer wg.Wait()
 	for i, b := range l.idx.Bundles {
@@ -131,9 +140,9 @@ func (l *bundleLoader) load(ctx context.Context) (*bundleResult, error) {
 			}
 			w.err = errors.New(fetchFailure(w.err, model.MaxBundleBytes))
 		}
-		slots <- struct{}{}
+		slots.take(b.RawSize)
 		wg.Go(func() {
-			defer func() { <-slots }()
+			defer slots.give(b.RawSize)
 			l.open(w)
 		})
 	}
@@ -159,9 +168,75 @@ func (l *bundleLoader) load(ctx context.Context) (*bundleResult, error) {
 		loaded = append(loaded, rows.Loaded{Entry: w.want, File: w.file, Status: r.Status, Reason: r.Reason})
 	}
 	if len(loaded) > 0 || len(l.idx.Platforms) > 0 {
-		out.data = rows.New(loaded, l.idx)
+		out.data = rows.NewFrom(l.shelf, loaded, l.idx)
 	}
 	return out, nil
+}
+
+// While content is loaded, one file after the other becomes garbage. The usual setting lets
+// the process grow to twice of what it needs before that is collected, so it is
+// collected earlier for this time. Several sets can be loaded at once.
+var loading struct {
+	sync.Mutex
+	n, usual int
+}
+
+const percentWhileLoading = 40
+
+// sparing begins that and returns the function that ends it.
+func sparing() func() {
+	loading.Lock()
+	defer loading.Unlock()
+	if loading.n++; loading.n == 1 {
+		loading.usual = debug.SetGCPercent(percentWhileLoading)
+		if loading.usual >= 0 && loading.usual < percentWhileLoading {
+			debug.SetGCPercent(loading.usual) // somebody asked for less
+		}
+	}
+	return func() {
+		loading.Lock()
+		defer loading.Unlock()
+		if loading.n--; loading.n == 0 {
+			debug.SetGCPercent(loading.usual)
+			debug.FreeOSMemory() // a service goes on for weeks after this
+		}
+	}
+}
+
+// readers lets files be read side by side, as many as fit: unpacked, a file takes
+// some four times its size in memory until it is on the shelf.
+type readers struct {
+	mu   sync.Mutex
+	free *sync.Cond
+	n    int
+	text int64
+}
+
+const (
+	maxReaders     = 4
+	maxReadingText = 12 << 20
+)
+
+func newReaders() *readers {
+	r := &readers{}
+	r.free = sync.NewCond(&r.mu)
+	return r
+}
+
+func (r *readers) take(size int64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for r.n > 0 && (r.n >= min(maxReaders, runtime.GOMAXPROCS(0)) || r.text+size > maxReadingText) {
+		r.free.Wait()
+	}
+	r.n, r.text = r.n+1, r.text+size
+}
+
+func (r *readers) give(size int64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.n, r.text = r.n-1, r.text-size
+	r.free.Broadcast()
 }
 
 // open checks and parses one bundle and falls back to the last good copy.
@@ -194,7 +269,7 @@ func (l *bundleLoader) open(w *bundleWork) {
 		}
 	}
 	if w.err == nil {
-		if w.file, w.err = openBundle(w.want, w.packed); w.err == nil {
+		if w.file, w.err = openBundle(w.want, w.packed, l.shelf); w.err == nil {
 			w.use, w.usable, w.packed = w.want, w.packed, nil
 			return
 		}
@@ -205,7 +280,7 @@ func (l *bundleLoader) open(w *bundleWork) {
 		if err != nil {
 			continue
 		}
-		if f, err := openBundle(h.entry, packed); err == nil {
+		if f, err := openBundle(h.entry, packed, l.shelf); err == nil {
 			w.use, w.usable, w.file = h.entry, packed, f
 			return
 		}
@@ -220,7 +295,9 @@ func (l *bundleLoader) loadStored() (*bundleResult, error) {
 	}
 	loaded := make([]rows.Loaded, len(l.records))
 	errs := make([]error, len(l.records))
-	slots := make(chan struct{}, min(4, runtime.GOMAXPROCS(0)))
+	defer sparing()()
+	slots := newReaders()
+	l.shelf = rows.NewShelf(l.idx)
 	var wg sync.WaitGroup
 	for i, r := range l.records {
 		want := l.idx.Bundles[i]
@@ -233,8 +310,8 @@ func (l *bundleLoader) loadStored() (*bundleResult, error) {
 			continue
 		}
 		wg.Go(func() {
-			slots <- struct{}{}
-			defer func() { <-slots }()
+			slots.take(r.Entry.RawSize)
+			defer slots.give(r.Entry.RawSize)
 			packed, err := l.read(r.Entry)
 			if err == nil {
 				err = checkPacked(r.Entry, packed)
@@ -246,7 +323,7 @@ func (l *bundleLoader) loadStored() (*bundleResult, error) {
 			if !l.unpack {
 				return
 			}
-			f, err := openBundle(r.Entry, packed)
+			f, err := openBundle(r.Entry, packed, l.shelf)
 			if err != nil {
 				// The bytes are the ones that were stored. An engine with
 				// stricter rules than the one that stored them ends here.
@@ -261,7 +338,7 @@ func (l *bundleLoader) loadStored() (*bundleResult, error) {
 		return nil, err
 	}
 	if l.unpack && (len(loaded) > 0 || len(l.idx.Platforms) > 0) {
-		out.data = rows.New(loaded, l.idx)
+		out.data = rows.NewFrom(l.shelf, loaded, l.idx)
 	}
 	return out, nil
 }

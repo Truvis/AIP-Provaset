@@ -396,7 +396,7 @@ func (d *Data) Statements(id string) []Statement {
 	}
 	var out []Statement
 	for _, t := range d.releases() {
-		for _, lines := range t.File.packages {
+		t.File.about(c, func(lines []*packageLine) {
 			for _, line := range lines {
 				if _, has := slices.BinarySearch(line.all, c); !has {
 					continue
@@ -417,7 +417,7 @@ func (d *Data) Statements(id string) []Statement {
 					out = append(out, s)
 				}
 			}
-		}
+		})
 	}
 	slices.SortStableFunc(out, func(a, b Statement) int {
 		return cmp.Or(strings.Compare(a.Row.Distro, b.Row.Distro), strings.Compare(a.Row.Release, b.Row.Release), strings.Compare(a.Row.Package, b.Row.Package),

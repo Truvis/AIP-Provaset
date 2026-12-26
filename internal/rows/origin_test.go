@@ -14,10 +14,7 @@ import (
 func published(t testing.TB, distro, release, how string, lines ...string) *File {
 	t.Helper()
 	text := strings.Replace(rowsText(distro, release, lines...), `"schema_version":"1.0"`, `"schema_version":"1.1","published":"`+how+`"`, 1)
-	f, err := Parse(rowsEntry(distro, release, len(lines)), []byte(text))
-	if err != nil {
-		t.Fatalf("%s %s: %v", distro, release, err)
-	}
+	f := parseText(t, rowsEntry(distro, release, len(lines)), text)
 	if len(f.Skipped) > 0 {
 		t.Fatalf("%s %s: skipped %+v", distro, release, f.Skipped)
 	}

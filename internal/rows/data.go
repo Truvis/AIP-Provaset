@@ -1,15 +1,12 @@
 package rows
 
 import (
-	"cmp"
 	"fmt"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
 	"provaset/internal/model"
-	"provaset/internal/origin"
 )
 
 // Loaded is one bundle of the index with the copy that is used for it.
@@ -36,6 +33,8 @@ type Data struct {
 	// known lists, per source package, every CVE that some release has an
 	// affected row for.
 	known map[string][]ID
+	// binaries are the binary packages that a file of a distribution has a line about.
+	binaries map[string]map[string]struct{}
 	// revoked are the CVEs that the index takes back, and rowsBack the single
 	// rows.
 	revoked  map[ID]bool
@@ -58,13 +57,18 @@ type table struct {
 	// nameless how many lines did not even name one.
 	skipped  map[string]string
 	nameless int
+	// asked is set in the data for one machine (Data.For).
+	asked *asked
 }
 
 // New puts the files of one content set together and takes out the ids and the
 // single rows that the index withdraws. A revoked detection takes nothing out:
 // the rows speak again in its place. The files must not be used in another Data afterwards.
-func New(loaded []Loaded, idx *model.Index) *Data {
-	d := &Data{loaded: loaded, meta: map[string]meta{}, known: map[string][]ID{}, byDistro: map[string][]*table{}}
+func New(loaded []Loaded, idx *model.Index) *Data { return NewFrom(NewShelf(idx), loaded, idx) }
+
+// NewFrom is New for files of which some were put on a shelf before.
+func NewFrom(shelf *Shelf, loaded []Loaded, idx *model.Index) *Data {
+	d := &Data{loaded: loaded, meta: map[string]meta{}, known: shelf.known, binaries: shelf.binaries, byDistro: map[string][]*table{}}
 	if idx != nil {
 		d.platforms = idx.Platforms
 	}
@@ -84,20 +88,19 @@ func New(loaded []Loaded, idx *model.Index) *Data {
 				}
 			}
 			d.tables = append(d.tables, t)
+			for _, lines := range l.File.packages {
+				if lines[0].binary {
+					shelf.binary(l.File.Entry.Distro, []string{lines[0].name})
+				}
+			}
 		case model.BundleMeta:
 			d.meta[l.File.Entry.Year] = meta{file: l.File, url: l.File.Entry.URL}
 		case model.BundleSignals:
 			d.kev = l.File.kev
 		}
 	}
-	if idx != nil {
-		d.revoke(idx)
-	}
-	slices.SortStableFunc(d.tables, func(a, b *table) int {
-		return cmp.Or(strings.Compare(a.File.Entry.Distro, b.File.Entry.Distro),
-			-cmp.Compare(len(a.File.Entry.Release), len(b.File.Entry.Release)),
-			strings.Compare(a.File.Entry.Release, b.File.Entry.Release))
-	})
+	d.revoke(shelf.back)
+	slices.SortStableFunc(d.tables, byPlace)
 	for _, t := range d.tables {
 		d.byDistro[t.File.Entry.Distro] = append(d.byDistro[t.File.Entry.Distro], t)
 	}
@@ -105,7 +108,7 @@ func New(loaded []Loaded, idx *model.Index) *Data {
 		sortReleases(list)
 	}
 	d.index()
-	d.named = sync.OnceValue(d.names)
+	d.named = sync.OnceValue(func() map[ID]struct{} { return d.names(shelf.named) })
 	return d
 }
 
@@ -114,62 +117,25 @@ type rowKey struct {
 	id                            ID
 }
 
-// revoke removes the ids and the single rows that the index takes back.
-func (d *Data) revoke(idx *model.Index) {
-	ids := map[ID]bool{}
-	for _, w := range idx.Withdrawn {
-		if id, ok := ParseCVE(w.ID); ok {
-			ids[id] = true
-		}
-	}
-	keys := map[rowKey]bool{}
-	d.revoked, d.rowsBack = ids, keys
-	names := map[string]bool{}
-	for _, r := range idx.RevokedRows {
-		if id, ok := ParseCVE(r.ID); ok {
-			keys[rowKey{r.Distro, r.Release, r.Package, r.Module, id}] = true
-			names[r.Package] = true
-		}
-	}
-	if len(ids) == 0 && len(keys) == 0 {
-		return
-	}
-	for id := range ids {
+// revoke removes the ids and the single rows that the index takes back. For the
+// files on the shelf that was done when they were put there.
+func (d *Data) revoke(back takenBack) {
+	d.revoked, d.rowsBack = back.ids, back.rows
+	for id := range back.ids {
 		delete(d.kev, id)
 	}
 	var wg sync.WaitGroup
 	for _, t := range d.tables {
-		wg.Go(func() {
-			f := t.File
-			for _, lines := range f.packages {
-				name := lines[0].name // a row is taken back for a source and a binary package alike
-				byRow := names[name]
-				if len(ids) == 0 && !byRow {
-					continue
-				}
-				for _, line := range lines {
-					gone := func(id ID) bool {
-						return ids[id] || byRow && keys[rowKey{f.Entry.Distro, f.Entry.Release, name, line.module, id}]
-					}
-					if !slices.ContainsFunc(line.all, gone) {
-						continue
-					}
-					line.all = slices.DeleteFunc(line.all, gone)
-					for i := range line.groups {
-						n := len(line.groups[i].ids)
-						line.groups[i].ids = slices.DeleteFunc(line.groups[i].ids, gone)
-						f.Rows -= n - len(line.groups[i].ids)
-					}
-				}
-			}
-		})
+		if t.File.shelf == nil {
+			wg.Go(func() { back.from(t.File) })
+		}
 	}
 	wg.Wait()
 }
 
-// names collects every CVE that a file has a statement about.
-func (d *Data) names() map[ID]struct{} {
-	out := map[ID]struct{}{}
+// names adds every CVE that a file has a statement about to those of the files on
+// the shelf.
+func (d *Data) names(out map[ID]struct{}) map[ID]struct{} {
 	for _, t := range d.tables {
 		for _, lines := range t.File.packages {
 			for _, line := range lines {
@@ -194,21 +160,19 @@ func (d *Data) stillNames(id ID) bool {
 	})
 }
 
-// index builds known. A release whose feed has no row for a CVE of an
-// installed package makes no statement about it, and the report gives the
-// number of those CVEs.
+// index completes known with the files that are not on the shelf. A release whose
+// feed has no row for a CVE of an installed package makes no statement about it,
+// and the report gives the number of those CVEs.
 func (d *Data) index() {
 	parts := map[string][][]ID{}
 	for _, t := range d.tables {
-		if t.File.packageKind != model.PackageSource || origin.Developing(t.File.Entry.Release) {
+		if !t.File.tellsKnown() {
 			continue
 		}
 		for name, lines := range t.File.packages {
 			for _, line := range lines {
-				for _, g := range line.groups {
-					if g.kind != groupNotAffected && g.kind != groupUndetermined && len(g.ids) > 0 {
-						parts[name] = append(parts[name], g.ids)
-					}
+				if ids := line.affected(); len(ids) > 0 {
+					parts[name] = append(parts[name], ids)
 				}
 			}
 		}
@@ -235,7 +199,7 @@ func (d *Data) index() {
 	close(next)
 	wg.Wait()
 	for i, name := range names {
-		d.known[name] = results[i]
+		d.known[name] = union(d.known[name], results[i])
 	}
 }
 

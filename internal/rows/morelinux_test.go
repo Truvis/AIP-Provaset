@@ -25,11 +25,7 @@ func parseFeed(t testing.TB, feed string, complete bool, distro, release string,
 	e := rowsEntry(distro, release, len(lines))
 	e.Feed, e.Complete = feed, &complete
 	text := strings.Replace(strings.Replace(rowsText(distro, release, lines...), `"test-feed"`, `"`+feed+`"`, 1), `"ecosystem":"deb"`, `"ecosystem":"rpm"`, 1)
-	f, err := Parse(e, []byte(text))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return f
+	return parseText(t, e, text)
 }
 
 func suseFacts(distro, version string, pkgs map[string]model.PkgFact) *model.Facts {

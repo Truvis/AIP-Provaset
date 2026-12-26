@@ -69,7 +69,7 @@ func (h *host) everywhere(p *installed) *world {
 	w := &world{}
 	var releases []origin.Release
 	for _, t := range h.d.tablesOf(h.facts.OS.ID) {
-		for _, line := range t.File.packages[key] {
+		for _, line := range t.at(key) {
 			if len(line.published) > 0 {
 				releases = append(releases, history(t, line))
 			}
@@ -440,7 +440,7 @@ func single(t *table, b binary) *comparison {
 func (d *Data) Known(distro, source string) []origin.Release {
 	var out []origin.Release
 	for _, t := range d.tablesOf(distro) {
-		for _, line := range t.File.packages[lineKey(source, false)] {
+		for _, line := range t.at(lineKey(source, false)) {
 			if len(line.published) > 0 {
 				out = append(out, history(t, line))
 			}
@@ -458,7 +458,7 @@ func (d *Data) Claims(id, distro string, p origin.Package, module string) []orig
 	}
 	var out []origin.Claim
 	for _, t := range d.tablesOf(distro) {
-		for _, line := range t.File.packages[lineKey(p.Source, false)] {
+		for _, line := range t.at(lineKey(p.Source, false)) {
 			if line.module != module {
 				continue
 			}
