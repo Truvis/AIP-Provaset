@@ -5,8 +5,10 @@
 # Without this file nothing is asked. A device is asked only when all of this holds:
 #   - a policy switches ask.safe_tests on for its network or for a tag
 #   - its level of care is normal. Built in is careful, so a policy has to say it
-#   - it is no controller and no medical device, and has none of the tags careful,
-#     industrial and medical
+#   - its kind is none that is never asked: controller, medical, printer, camera, phone,
+#     power, management board, domain controller, network device, firewall
+#   - none of its tags has one of the words careful, fragile, industrial, medical, scada, plc
+# A device that stands in no list has no mark. Do not switch on a network that nobody has looked at.
 # Of two answers the one at the narrower place counts (organisation, network, kind,
 # tag, device), and of two at one place the safer one.
 format: provaset-control/1
