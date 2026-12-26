@@ -99,7 +99,7 @@ scripts/install.sh --dry-run
 scripts/install.sh
 ```
 
-It asks four questions: small programs, Docker, the images, and the scanner in the background. It downloads 300 to 400 MB. In the tests it took 5 to 11 minutes on a very busy machine with 4 processors. When it is interrupted, start it again: what is done stays done.
+It asks four questions: small programs, Docker, the images, and the scanner in the background. It downloads 300 to 400 MB. In the tests it took 4 to 11 minutes on a busy machine with 4 processors. When it is interrupted, start it again: what is done stays done.
 
 **Step 2.5. The first scan**, of the machine itself:
 
