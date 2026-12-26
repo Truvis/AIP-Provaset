@@ -217,6 +217,19 @@ It ends with status 1 when a source has to be looked at. The report names each o
 | `shut` | The site refuses programs or asks for a login. Do not look for a way around it. When it stays so, set the state to `not public` with a `reason` |
 | `failed` | No answer today. Run it again tomorrow |
 
+Every week, and after every release: how many of the flaws that CISA calls attacked do we find?
+
+```sh
+cd pipeline && python -m provaforge.attacked --content DIR --before last.json --prove ../bin/provaset
+```
+
+| It says | What to do |
+| --- | --- |
+| `lost since the last run` | A flaw that was found is not any more. Look at the file that had it before anything is released |
+| `without a line in the plan` | CISA added it. Give it a step in one of the files in `docs/research/attacked` |
+| `look at this pair` | Is the package the program that CISA means? Write the answer into `content/attacked.yaml`, with the reason |
+| `not reported` | The files name the flaw and the scanner does not. Its report about such a machine says why, for example that it refused a file |
+
 After a change of the register run `make sources-doc`. `make content-lists` makes the lists in `dist/lists`, and `report.md` there says what is new (`pipeline/README.md`, section "Lists").
 
 ## 4. Rotating a key
