@@ -205,3 +205,24 @@ func TestDatesOfWhatNobodyHasRated(t *testing.T) {
 		t.Errorf("%d of %d in the rows, %d of %d in the head, %d open: %+v", met, all, x.Met, x.All, open, x.Rows)
 	}
 }
+
+// TestGroupSays: whoever has only the findings and not the machines is told as well
+// what is proven.
+func TestGroupSays(t *testing.T) {
+	for want, x := range map[string]struct {
+		n      core.GroupNumbers
+		p      core.BoardGroup
+		nobody bool
+	}{
+		"3 flaws are proven open to attack, on machines of others.":                    {core.GroupNumbers{Findings: 3, Exposed: 3}, core.BoardGroup{}, false},
+		"1 flaw is proven open to attack, on a machine of others.":                     {core.GroupNumbers{Findings: 4, Exposed: 1}, core.BoardGroup{}, false},
+		"3 flaws are open, and nothing is proven.":                                     {core.GroupNumbers{Findings: 3, ByVersion: 3}, core.BoardGroup{}, false},
+		"1 machine is open to attack. 2 machines were not checked.":                    {core.GroupNumbers{Findings: 9, Exposed: 2, NotChecked: 2}, core.BoardGroup{Exposed: 1}, false},
+		"1 machine was not checked. Nobody is responsible for it.":                     {core.GroupNumbers{NotChecked: 1, Machines: 1}, core.BoardGroup{}, true},
+		"2 machines have a flaw that attackers use. 1 flaw is later than we promised.": {core.GroupNumbers{Findings: 5, Late: 1}, core.BoardGroup{Used: 2}, false},
+	} {
+		if got := groupSays(x.n, x.p, x.nobody); got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+}

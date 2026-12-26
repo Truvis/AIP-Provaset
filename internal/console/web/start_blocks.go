@@ -382,29 +382,38 @@ func (b *startBuilder) groups(most int) (out []startGroup, rest int) {
 		if g.By == core.ByOwner {
 			o.Ask, o.Asks = x.Key, x.Key != "" && b.s.sends(b.r.Principal, "/requests")
 		}
-		var say []string
-		if p.Used > 0 {
-			say = append(say, count(p.Used, "machine has", "machines have")+" a flaw that attackers use.")
-		}
-		if p.Exposed > 0 {
-			say = append(say, count(p.Exposed, "machine is", "machines are")+" open to attack.")
-		}
-		if x.Late > 0 {
-			say = append(say, count(x.Late, "flaw is", "flaws are")+" later than we promised.")
-		}
-		if len(say) == 0 && x.Findings > 0 {
-			say = append(say, count(x.Findings, "flaw is", "flaws are")+" open, and nothing is proven.")
-		}
-		if x.NotChecked > 0 && len(say) < 3 {
-			say = append(say, count(x.NotChecked, "machine was", "machines were")+" not checked.")
-		}
-		if o.Nobody {
-			say = append(say, "Nobody is responsible for "+plural(x.Machines, "it", "them")+".")
-		}
-		o.Say = strings.Join(say, " ")
+		o.Say = groupSays(x.GroupNumbers, p, o.Nobody)
 		out = append(out, o)
 	}
 	return out, max(0, g.Total-len(out))
+}
+
+// groupSays writes what needs help in one group. A person can give single findings
+// to somebody who has none of the machines, so what is proven is counted twice: by
+// machine, and by finding when the board has none.
+func groupSays(x core.GroupNumbers, p core.BoardGroup, nobody bool) string {
+	var say []string
+	if p.Used > 0 {
+		say = append(say, count(p.Used, "machine has", "machines have")+" a flaw that attackers use.")
+	}
+	if p.Exposed > 0 {
+		say = append(say, count(p.Exposed, "machine is", "machines are")+" open to attack.")
+	} else if x.Exposed > 0 {
+		say = append(say, count(x.Exposed, "flaw is", "flaws are")+" proven open to attack, on "+plural(x.Exposed, "a machine", "machines")+" of others.")
+	}
+	if x.Late > 0 {
+		say = append(say, count(x.Late, "flaw is", "flaws are")+" later than we promised.")
+	}
+	if len(say) == 0 && x.Findings > 0 {
+		say = append(say, count(x.Findings, "flaw is", "flaws are")+" open, and nothing is proven.")
+	}
+	if x.NotChecked > 0 && len(say) < 3 {
+		say = append(say, count(x.NotChecked, "machine was", "machines were")+" not checked.")
+	}
+	if nobody {
+		say = append(say, "Nobody is responsible for "+plural(x.Machines, "it", "them")+".")
+	}
+	return strings.Join(say, " ")
 }
 
 func queryOf(s string) url.Values { q, _ := url.ParseQuery(s); return q }
