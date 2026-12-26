@@ -244,6 +244,9 @@ func TestFindingPage(t *testing.T) {
 	path := "/findings/" + findingID("CVE-2023-4911", demo.LongName)
 	v.get(path).has(t, 200, "Exposed, and attackers use this flaw", "ExposedEvery link holds", "Install glibc 2.36-9+deb12u3 or later", "Programs that run keep the old code until they start again", "Used in attacks.", "Known exploited. Ransomware use: not known to CISA.", "Entry", "First seen here",
 		"Loader review, payments cluster", "TLP:AMBER", "1 more for the machine", "T. Nakamura", "Install glibc on 1 machine", "In progress, 0 of 1 proven", "14 days, by the rule Known exploited", "The batch jobs of payments run as one.", "It does not say that you were attacked.")
+	if to := v.get(path).has(t, 200, "Make a threat brief"); !strings.Contains(to.Body, `action="/cve/CVE-2023-4911/brief"`) {
+		t.Error("the button for a threat brief leads elsewhere")
+	}
 	unread := "/findings/" + findingID("CVE-2024-47176", "print-gw-01")
 	v.get(unread).has(t, 200, "Affected, exposure unknown", "For a clear answer first, make one file readable", "sudo setfacl -m u:provaset:r /etc/cups/cups-browsed.conf", "Exploit code is public. No report of attacks was found in 3 sources", "An undecided finding has no date", "1 other machine needs the same update", "Make a task")
 	v.get("/findings/"+findingID("CVE-2021-3156", "legacy-erp-01")).has(t, 200, "Risk accepted until 31 January 2027", "J. Hale accepted it on 23 December 2026: The vendor replaces this machine on 31 January.", "The verdict stays: exposed.", "Extend or end it").hasNot(t, "I installed it")
@@ -257,7 +260,7 @@ func TestFindingPage(t *testing.T) {
 	v.post(unread, url.Values{"move": {"done"}}).has(t, 400)
 	v.post("/comments", url.Values{"on": {"finding"}, "id": {strings.TrimPrefix(unread, "/findings/")}, "text": {"I look at it tomorrow."}, "next": {unread}}).has(t, 200, "The comment is written.", "I look at it tomorrow.")
 	v.as("l.costa")
-	v.get(unread).has(t, 200, "I look at it tomorrow.", "To do").hasNot(t, "I installed it", "Move to", "Make a task", "Write a comment")
+	v.get(unread).has(t, 200, "I look at it tomorrow.", "To do").hasNot(t, "I installed it", "Move to", "Make a task", "Write a comment", "Make a threat brief")
 	v.post(unread, url.Values{"move": {"in_progress"}}).has(t, 403)
 }
 

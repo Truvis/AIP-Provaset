@@ -256,6 +256,9 @@ func (s *Server) findingData(ctx context.Context, r *Request, id string, q findi
 	if page.Reports, err = s.flawReports(ctx, r, to, f.Work.TicketURL); err != nil {
 		return nil, err
 	}
+	if core.IsCVE(f.DetectionID) && s.sends(r.Principal, "/cve/{id}/brief") {
+		page.Reports.Brief = "/cve/" + f.DetectionID + "/brief"
+	}
 	var changes []TalkEntry
 	for _, x := range historyOf(now, page, events.Items, r.URL.Query().Get("cursor") == "") {
 		e := TalkEntry{At: x.At, Icon: x.Icon, Tone: x.Tone, Who: lowerScan(x.By), What: x.What, Sub: x.Detail, Href: x.Href}
