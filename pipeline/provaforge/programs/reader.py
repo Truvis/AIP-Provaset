@@ -380,13 +380,14 @@ def statements(program: Program, said: Said) -> Statements:
     if good is None:
         good = set()
         repairs = {b for _, b in said.ranges if b} | said.fixed
-        newest = max(repairs, key=_order(scheme)) if repairs else ""
         for version in repairs:
             # Where the maker calls a later version of the branch affected again, this one is no repair.
             if any(_in(scheme, version, a, b) for a, b in ranges) or version in said.versions:
                 continue
             above = [a for a, _ in ranges if compare(scheme, version, a) == -1] + [v for v in said.versions if compare(scheme, version, v) == -1]
-            if version == newest and not above:
+            # The newest repair counts for everything behind it. A program with two lines has one in each: Jenkins 2.154 of the
+            # weekly releases and 2.138.4 of the long term ones, and neither stands in front of the other.
+            if not above and not any(compare(scheme, version, other) == -1 for other in repairs):
                 good.add((version, ""))
                 continue
             ends = [e for e in (next_branch(scheme, version), *above) if e and compare(scheme, version, e) == -1]

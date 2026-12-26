@@ -107,6 +107,18 @@ def test_two_lines_of_jenkins(tmp_path: Path) -> None:
     assert answers(programs, None, "2.46.1", "2.46.2", "2.50", "2.57", "2.440", "2.440.1") == "agaggg"
 
 
+def test_the_repairs_of_both_lines_of_jenkins_are_kept() -> None:
+    """Neither line stands in front of the other, so no order of a set may decide which one is the newest."""
+    program = next(p for p in reader.load() if p.id == "jenkins")
+    for repairs in ([("1.0", "2.154"), ("1.0.0", "2.138.4")], [("1.0.0", "2.138.4"), ("1.0", "2.154")]):
+        said = reader.Said()
+        for span in repairs:
+            said.ranges.add(span)
+        assert set(reader.statements(program, said).good) == {("2.154", ""), ("2.138.4", "")}
+    line = reader.line(program, {"2099-0001": said})
+    assert [LETTER[judge(line, "jenkins", v)["2099-0001"]] for v in ("2.153", "2.154", "2.138.3", "2.138.4", "2.150.1")] == list("agagg")
+
+
 def test_drupal_seven_has_two_numbers(tmp_path: Path) -> None:
     programs = table(tmp_path, "drupal", flaws={"2099-0001": {"affected": [["7.0", "7.58"], ["8.0", "8.3.9"], ["8.4.0", "8.4.6"]], "from": ["the record"]}})
     assert answers(programs, None, "6.38", "7.57", "7.58", "7.98", "8.3.8", "8.3.9", "8.4.5", "8.4.6", "8.5.0") == "uaggagagg"

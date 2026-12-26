@@ -276,7 +276,7 @@ func (j *judged) parts(facts *model.Facts) {
 	}
 	heldFor := map[string]string{} // what the report has said already about a program that was found
 	unproven := map[string]int{}   // programs of Windows whose place nobody has seen on a real machine
-	var silent []string          // programs whose rows name no flaw without a repair
+	var silent []string            // programs whose rows name no flaw without a repair
 	for _, p := range facts.Parts {
 		if p.Package != "" {
 			continue // the rows of the distribution decide about its files
