@@ -101,7 +101,7 @@ function Get-Answer {
     return , $v
 }
 function Get-CimInstance {
-    [CmdletBinding()] param([string]$ClassName, [string]$Namespace, [string[]]$Property, [uint32]$OperationTimeoutSec)
+    [CmdletBinding()] param([string]$ClassName, [string]$Namespace, [string]$Filter, [string[]]$Property, [uint32]$OperationTimeoutSec)
     # Only what was asked for is filled in, and the key of the class, which holds the name of the computer.
     if ($OperationTimeoutSec -lt 1) { throw 'the script asks without a limit of time' }
     if ($ClassName -eq 'Win32_QuickFixEngineering') {
@@ -122,6 +122,11 @@ function Get-CimInstance {
         if ("$Property" -ne 'Version') { throw "the script asks for $Property" }
         if ($null -eq $Machine['visual_studio']) { $PSCmdlet.WriteError((New-CimError 'HRESULT 0x8004100e' 'MetadataError')); return }
         foreach ($v in $Machine.visual_studio) { [pscustomobject]@{ Version = $v; InstallLocation = 'PVS-MARKER-7431' } }
+    }
+    elseif ($ClassName -eq 'Win32_UserAccount') {
+        if ("$Property" -ne 'SID Description' -or $Filter -ne "LocalAccount=TRUE AND Name='provaset'") { throw "the script asks for $Property, $Filter" }
+        $account = Get-Answer 'scan_account' $PSCmdlet
+        if ($account) { [pscustomobject]@{ SID = $account.sid; Description = $account.about; Name = 'provaset'; Domain = $env:COMPUTERNAME; FullName = 'PVS-MARKER-7431' } }
     }
     else { throw "the script asks for $ClassName" }
 }

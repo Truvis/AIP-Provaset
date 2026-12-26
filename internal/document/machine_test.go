@@ -32,10 +32,10 @@ func TestTheOneDocumentOfAnAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !sent.Equal(sentAt) || d.Through != ThroughSSH || d.Account != "system" || !slices.Equal(d.HostKeys, []string{aKey}) || len(d.Answers) < 50 {
-		t.Errorf("%s %+v", sent, d)
+	if !sent.Clock.Equal(sentAt) || sent.Failed != "" || d.Through != ThroughSSH || d.Account != "system" || !slices.Equal(d.HostKeys, []string{aKey}) || len(d.Answers) < 50 {
+		t.Errorf("%+v %+v", sent, d)
 	}
-	if why := d.Doubt(aKey, sent, sentAt.Add(time.Minute), MaxAgeOverSSH); why != "" {
+	if why := d.Doubt(aKey, sent.Clock, sentAt.Add(time.Minute), 0); why != "" {
 		t.Error(why)
 	}
 	if d.Tampering() != "" || len(d.Gaps()) != 0 {
@@ -65,8 +65,11 @@ func TestAnswersThatAreNoDocument(t *testing.T) {
 		"the program was not asked":        {"-----PROVASET REFUSED-----\r\n", 3, ErrBadAnswer, "did not get the question"},
 		"no facts yet":                     {"-----PROVASET FAILED NoFacts-----\r\n", 2, ErrNoDocument, "written nothing yet"},
 		"no right to read":                 {"-----PROVASET FAILED NotAllowed-----\r\n", 2, ErrNoDocument, "may not read"},
+		"facts that others may change":     {"-----PROVASET FAILED Writable-----\r\n", 2, ErrBadAnswer, "somebody who is no administrator may change the file with the facts"},
 		"another error":                    {"-----PROVASET FAILED OutOfMemoryException-----\r\n", 2, ErrNoDocument, "the error OutOfMemoryException"},
 		"a set-up of a test":               {"-----BEGIN PROVASET FACTS-----\r\n{}\r\n-----END PROVASET FACTS-----\r\n", 0, ErrBadAnswer, "from another version"},
+		"a set-up of the first version":    {strings.Replace(strings.Replace(good, "FACTS 2", "FACTS 1", 1), "Z ok-----", "Z-----", 1), 0, ErrBadAnswer, "from another version"},
+		"a word of nobody's list":          {strings.Replace(good, "Z ok-----", "Z erika.mustermann-----", 1), 0, ErrBadAnswer, "from another version"},
 		"a stored answer":                  {windowstest.Send(other, "{}", sentAt), 0, ErrBadAnswer, "another question"},
 		"the last line of another":         {strings.Replace(good, "END PROVASET FACTS "+once, "END PROVASET FACTS "+other[6:], 1), 0, ErrBadAnswer, "last line was made for another"},
 		"two documents":                    {good + good, 0, ErrBadAnswer, "more than one document"},
@@ -75,7 +78,7 @@ func TestAnswersThatAreNoDocument(t *testing.T) {
 		"a text in front":                  {"Welcome erika.mustermann\r\n" + good, 0, ErrBadAnswer, "in front of the document"},
 		"a text behind":                    {good + "bye\r\n", 0, ErrBadAnswer, "behind the document"},
 		"an error behind":                  {good, 1, ErrBadAnswer, "ended with an error"},
-		"a time that does not exist":       {strings.Replace(good, "2026-12-26T12:00:00Z-----", "2026-13-26T12:00:00Z-----", 1), 0, ErrBadAnswer, "no time that exists"},
+		"a time that does not exist":       {strings.Replace(good, "2026-12-26T12:00:00Z ok-----", "2026-13-26T12:00:00Z ok-----", 1), 0, ErrBadAnswer, "no time that exists"},
 		"a letter changed in the document": {strings.Replace(good, `"os.ubr"`, `"os.erika.mustermann"`, 1), 0, ErrBadAnswer, "does not ask"},
 		"too large":                        {strings.Repeat("x", MaxAnswer+1), 0, ErrBadAnswer, "larger than 16 MB"},
 	} {
@@ -107,17 +110,54 @@ func TestADocumentOfAnotherTimeOrMachine(t *testing.T) {
 		"of a machine whose clock is years behind":      {sentAt.AddDate(-2, 0, 0), sentAt.AddDate(-2, 0, 0), sentAt, nil, aKey, "days old"},
 		"of a machine whose clock is far in front":      {sentAt.AddDate(0, 0, 3), sentAt.AddDate(0, 0, 3), sentAt, nil, aKey, "in the future"},
 		"25 hours old, on a machine that was asleep":    {sentAt.Add(-25 * time.Hour), sentAt, sentAt, nil, aKey, ""},
+		"10 hours old, on a server":                     {sentAt.Add(-10 * time.Hour), sentAt, sentAt, onServer, aKey, "10 hours old"},
+		"10 hours old, on nobody knows what":            {sentAt.Add(-10 * time.Hour), sentAt, sentAt, func(_, a map[string]any) { a["os.installation"] = map[string]any{"state": "missing"} }, aKey, "10 hours old"},
+		"8 hours old, on a server":                      {sentAt.Add(-8 * time.Hour), sentAt, sentAt, onServer, aKey, ""},
 	} {
 		d, sent, err := Unwrap([]byte(windowstest.Send(word, played(t, c.written, c.change), c.sent)), 0, once)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if why := d.Doubt(c.key, sent, c.now, MaxAgeOverSSH); (why == "") != (c.want == "") || !strings.Contains(why, c.want) {
+		if why := d.Doubt(c.key, sent.Clock, c.now, 0); (why == "") != (c.want == "") || !strings.Contains(why, c.want) {
 			t.Errorf("%s: %q", name, why)
 		}
 	}
+	// A person can allow more.
+	d, sent, err := Unwrap([]byte(windowstest.Send(word, played(t, sentAt.Add(-10*time.Hour), onServer), sentAt)), 0, once)
+	if err != nil || d.Doubt(aKey, sent.Clock, sentAt, 20*time.Hour) != "" {
+		t.Error(err)
+	}
 	if Clock(sentAt, sentAt.Add(5*time.Minute)) != "" || !strings.Contains(Clock(sentAt.Add(3*time.Hour), sentAt), "3h0m0s") {
 		t.Error("the clock")
+	}
+}
+
+func onServer(_, answers map[string]any) {
+	answers["os.installation"] = map[string]any{"state": "ok", "value": "Server Core"}
+}
+
+// A machine that can no longer read itself gives its last good document. The report says it, and never
+// that new facts come every four hours.
+func TestWhatTheMachineSaysAboutItsLastReading(t *testing.T) {
+	word, once := Word()
+	for name, c := range map[string]struct {
+		age  time.Duration
+		last string
+		want string
+		not  string
+	}{
+		"all is well":             {3 * time.Hour, "ok", "writes new ones every four hours", "could not"},
+		"the last reading failed": {3 * time.Hour, "ManagementException", "could not read itself the last time (ManagementException)", "writes new ones"},
+		"since yesterday":         {25 * time.Hour, "OutOfMemoryException", "could not read itself the last time (OutOfMemoryException)", "writes new ones"},
+		"a night in sleep":        {10 * time.Hour, "ok", "more than one reading is missing", "writes new ones"},
+	} {
+		d, sent, err := Unwrap([]byte(windowstest.SendAfter(word, played(t, sentAt.Add(-c.age), nil), sentAt, c.last)), 0, once)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if said := d.Told(sent); !strings.Contains(said, c.want) || strings.Contains(said, c.not) || !strings.Contains(said, "the machine wrote its facts on 2026-12-2") {
+			t.Errorf("%s: %s", name, said)
+		}
 	}
 }
 

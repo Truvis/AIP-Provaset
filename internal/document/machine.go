@@ -16,9 +16,10 @@ import (
 // On the machine a task of Windows writes the document, and the one program that the
 // scan account may start prints it. The scanner sends one word with 128 bits that it
 // made up for this one question. The program puts them into the two lines around the
-// document, with the clock of the machine:
+// document, with the clock of the machine and one word about the last reading: "ok", or the
+// kind of the error when the task could not read the machine the last time:
 //
-//	-----BEGIN PROVASET FACTS 1 <the bits> 2026-12-26T18:00:00Z-----
+//	-----BEGIN PROVASET FACTS 2 <the bits> 2026-12-26T18:00:00Z ok-----
 //	{ ... }
 //	-----END PROVASET FACTS <the bits>-----
 //
@@ -39,8 +40,13 @@ const (
 	// MaxAnswer is how much a machine may send: a document and the two lines.
 	MaxAnswer = MaxBytes + 4<<10
 	// MaxAgeOverSSH is how old the document may be. The task writes one every four
-	// hours and after each start, so an older one means that it no longer runs.
+	// hours and after each start, so an older one means that it no longer runs. A
+	// computer of a person sleeps at night, a server does not: for it the limit is
+	// MaxAgeOfServer.
 	MaxAgeOverSSH = 26 * time.Hour
+	// MaxAgeOfServer is two readings, and the time that they may take. A document of a
+	// computer that is older gets a sentence in the report.
+	MaxAgeOfServer = 9 * time.Hour
 
 	wordStart = "facts-"
 	markBegin = "-----BEGIN PROVASET FACTS"
@@ -64,7 +70,7 @@ var (
 const lookAtSetup = `On the machine, "Prepare-ProvasetTarget.ps1 -Check" says what is wrong`
 
 var (
-	beginRE   = regexp.MustCompile(`^-----BEGIN PROVASET FACTS 1 ([0-9a-f]{32}) ([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z)-----$`)
+	beginRE   = regexp.MustCompile(`^-----BEGIN PROVASET FACTS 2 ([0-9a-f]{32}) ([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z) (ok|[A-Z][A-Za-z0-9]{0,59})-----$`)
 	endRE     = regexp.MustCompile(`^-----END PROVASET FACTS ([0-9a-f]{32})-----$`)
 	failedRE  = regexp.MustCompile(`^-----PROVASET FAILED ([A-Za-z][A-Za-z0-9.]{0,60})-----$`)
 	hostKeyRE = regexp.MustCompile(`^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)) [A-Za-z0-9+/]{20,}={0,2}$`)
@@ -80,12 +86,21 @@ func Word() (word, once string) {
 	return wordStart + once, once
 }
 
+// Sent is what the two lines around a document say.
+type Sent struct {
+	// Clock is the clock of the machine when it answered.
+	Clock time.Time
+	// Failed is the kind of the error when the machine could not read itself the last time,
+	// and "" when it could. The document is from before that.
+	Failed string
+}
+
 // Unwrap takes the one document out of an answer. status is the exit status of the
-// program. sent is the clock of the machine when it answered. No error repeats a word of the
-// machine: nobody knows what stands there.
-func Unwrap(out []byte, status int, once string) (d *Document, sent time.Time, err error) {
-	bad := func(kind error, format string, args ...any) (*Document, time.Time, error) {
-		return nil, time.Time{}, fmt.Errorf("%w: "+format, append([]any{kind}, args...)...)
+// program. No error repeats a word of the machine that has not one of the closed forms:
+// nobody knows what stands there.
+func Unwrap(out []byte, status int, once string) (d *Document, sent Sent, err error) {
+	bad := func(kind error, format string, args ...any) (*Document, Sent, error) {
+		return nil, Sent{}, fmt.Errorf("%w: "+format, append([]any{kind}, args...)...)
 	}
 	if len(out) > MaxAnswer {
 		return bad(ErrBadAnswer, "it is larger than %d MB", MaxBytes>>20)
@@ -108,6 +123,8 @@ func Unwrap(out []byte, status int, once string) (d *Document, sent time.Time, e
 		switch why := string(m[1]); why {
 		case "NoFacts":
 			return bad(ErrNoDocument, "its task has written nothing yet. The first time takes some minutes. If it stays like this: %s", lookAtSetup)
+		case "Writable":
+			return bad(ErrBadAnswer, "on the machine, somebody who is no administrator may change the file with the facts. Run Prepare-ProvasetTarget.ps1 again there")
 		case "NotAllowed":
 			return bad(ErrNoDocument, "the account of the scanner may not read the file. %s", lookAtSetup)
 		case "TooLarge":
@@ -142,11 +159,14 @@ func Unwrap(out []byte, status int, once string) (d *Document, sent time.Time, e
 	case status != 0:
 		return bad(ErrBadAnswer, "the program on the machine ended with an error behind the document")
 	}
-	if sent, err = time.Parse(time.RFC3339, string(begin[2])); err != nil {
+	if sent.Clock, err = time.Parse(time.RFC3339, string(begin[2])); err != nil {
 		return bad(ErrBadAnswer, "the clock of the machine shows no time that exists")
 	}
+	if word := string(begin[3]); word != "ok" {
+		sent.Failed = word
+	}
 	if d, err = Parse(rest[:last]); err != nil {
-		return nil, time.Time{}, fmt.Errorf("%w: %w", ErrBadAnswer, err)
+		return nil, Sent{}, fmt.Errorf("%w: %w", ErrBadAnswer, err)
 	}
 	// The document was written by the task, and it came over SSH. That is what counts for
 	// every rule, and not the way that the reader saw.
@@ -170,14 +190,20 @@ func linesWith(text []byte, start string) (at []int) {
 }
 
 // Doubt returns why the document of a machine says nothing about this machine today, or "".
-// hostKey is the key that the machine proved to have in this session, sent is the time that Unwrap
-// returned, now is the clock of the scanner.
+// hostKey is the key that the machine proved to have in this session, sent is the clock that Unwrap
+// returned, now is the clock of the scanner. most is how old it may be, 0 for the usual limit.
 //
 // The age is counted with the clock of the machine, which wrote both times. So a clock that
 // is wrong makes no old document fresh.
 func (d *Document) Doubt(hostKey string, sent, now time.Time, most time.Duration) string {
 	const again = `Start the task "Facts" in the folder "Provaset" of the Task Scheduler, or restart the machine`
 	age := sent.Sub(d.CollectedAt)
+	if most <= 0 {
+		most = MaxAgeOverSSH
+		if d.server() {
+			most = MaxAgeOfServer
+		}
+	}
 	switch {
 	case d.Account == "standard":
 		return "not checked: an ordinary account has written the facts, and not the task of Windows. " + lookAtSetup
@@ -191,6 +217,27 @@ func (d *Document) Doubt(hostKey string, sent, now time.Time, most time.Duration
 		return fmt.Sprintf("not checked: the facts are from %s, %d hours old. The machine writes new ones every four hours, so its task no longer does its work. %s", stamp(d.CollectedAt), int(age/time.Hour), lookAtSetup)
 	}
 	return d.Stale(now, max(most, MaxAge))
+}
+
+// server reports whether the document is one of a Windows Server. A document that does not
+// say it is taken for one: then the shorter limit counts.
+func (d *Document) server() bool {
+	kind := ""
+	reader{d: d}.get("os.installation", &kind)
+	return kind != "Client"
+}
+
+// Told says in one sentence when the machine wrote the document and what that leaves open.
+func (d *Document) Told(sent Sent) string {
+	const open = ". What changed since then is not in this report"
+	wrote := "the machine wrote its facts on " + stamp(d.CollectedAt)
+	switch {
+	case sent.Failed != "":
+		return wrote + ", and it could not read itself the last time (" + sent.Failed + "). It gives old facts until that works again" + open + ". " + lookAtSetup
+	case sent.Clock.Sub(d.CollectedAt) >= MaxAgeOfServer:
+		return wrote + ". It should write new ones every four hours, so more than one reading is missing. After a night in sleep that is normal" + open + ". " + lookAtSetup
+	}
+	return wrote + ", and writes new ones every four hours and after a restart" + open
 }
 
 // maxBefore is how far a document may be in front of the clock that wrote it: the clock was

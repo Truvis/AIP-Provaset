@@ -207,7 +207,7 @@ func Document(file string, at time.Time, keys []string, change func(doc, answers
 	}
 	delete(doc, "test")
 	delete(doc, "replaced")
-	doc["recorder"] = map[string]any{"name": "read-provasetfacts", "version": "1.3"}
+	doc["recorder"] = map[string]any{"name": "read-provasetfacts", "version": "1.4"}
 	doc["account"], doc["collected_at"], doc["host_keys"] = "system", at.UTC().Format(time.RFC3339), keys
 	answers := doc["answers"].(map[string]any)
 	ok := func(v bool) map[string]any { return map[string]any{"state": "ok", "value": v} }
@@ -226,7 +226,12 @@ func Document(file string, at time.Time, keys []string, change func(doc, answers
 
 // Send is what Send-ProvasetFacts.ps1 prints for a question.
 func Send(asked, document string, clock time.Time) string {
+	return SendAfter(asked, document, clock, "ok")
+}
+
+// SendAfter is the same with the word about the last reading: "ok" or the kind of an error.
+func SendAfter(asked, document string, clock time.Time, last string) string {
 	once := strings.TrimPrefix(asked, "facts-")
-	text := fmt.Sprintf("-----BEGIN PROVASET FACTS 1 %s %s-----\n%s\n-----END PROVASET FACTS %s-----\n", once, clock.UTC().Format(time.RFC3339), document, once)
+	text := fmt.Sprintf("-----BEGIN PROVASET FACTS 2 %s %s %s-----\n%s\n-----END PROVASET FACTS %s-----\n", once, clock.UTC().Format(time.RFC3339), last, document, once)
 	return strings.ReplaceAll(text, "\n", "\r\n")
 }

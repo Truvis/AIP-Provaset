@@ -5,7 +5,10 @@ Prepares this Windows machine so that Provaset can read it over the network, che
 .DESCRIPTION
 Start it as administrator, in Windows PowerShell (not PowerShell 7):
 
-  powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Prepare-ProvasetTarget.ps1 -Key 'ssh-ed25519 AAAA...' -From 192.168.56.10
+  powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File 'C:\Program Files\ProvasetSetup\Prepare-ProvasetTarget.ps1' -Key 'ssh-ed25519 AAAA...' -From 192.168.56.10
+
+The file has to lie where only administrators can change it, because Windows starts it with all rights, and starts
+it again for -Check and -Undo. In a folder below C:\ every account of the machine could change it.
 
 It shows what it is going to do and asks. After that:
 
@@ -24,7 +27,8 @@ An SSH server that is in use here keeps its settings. The new lines stand in one
 the account "provaset" alone, and they are tried out before they count.
 
   -Key TEXT      the public key of the scanner. The console shows it. It is no secret
-  -From ADDRESS  the address of the scanner, or its network, such as 192.168.56.0/24. More than one: with commas
+  -From ADDRESS  the address of the scanner, or its network, such as 192.168.56.0/24. More than one:
+                 with commas, in single quotation marks
   -Check         changes nothing, and says what is right and what is not
   -Undo          takes everything back, and says what stays
   -WhatIf        shows what would be done, and does nothing
@@ -45,6 +49,8 @@ param(
     [switch]$Yes
 )
 
+# Commands come from Windows itself. A folder for modules that somebody else may change would give him the rights of this window
+$env:PSModulePath = "$PSHOME\Modules"
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -64,6 +70,16 @@ $PvtDenials = 'SeDenyInteractiveLogonRight', 'SeDenyRemoteInteractiveLogonRight'
 $PvtBegin = '# BEGIN PROVASET: only for the scan account. Prepare-ProvasetTarget.ps1 -Undo takes these lines out'
 $PvtBreak = ', and the line break in front of them'
 $PvtEnd = '# END PROVASET'
+$PvtAdminKeys = 'administrators_authorized_keys'
+$PvtSshAdvice = 'Look into that folder. If nobody needs what is in it, delete the whole folder and start this script again.'
+# What a file is called while it is new, and while it is set aside until its successor has proved itself
+$PvtNew = '.provaset-new'
+$PvtOld = '.provaset-old'
+# The files that the task makes. Nothing else belongs into its folder
+$PvtFacts = 'facts.json', 'facts.new', 'facts.error'
+# Rights of a new folder. The second one is that of the SSH server itself: wmain_sshd.c of github.com/PowerShell/openssh-portable
+$PvtAdminsOnly = 'O:BAG:BAD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)'
+$PvtOthersRead = 'O:BAG:BAD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;AU)'
 
 # region PROVASET PROGRAMS
 # The three programs that this script writes to the machine, word for word as in their own files.
@@ -76,20 +92,41 @@ scanner can do here.
 
 .DESCRIPTION
 The SSH server of Windows starts this program for the account "provaset", whatever that account asks for
-(ForceCommand in sshd_config). It takes no parameters. It reads one file and writes nothing.
+(ForceCommand in sshd_config). It takes no parameters. It reads two files and writes nothing.
 
 From outside it takes one word, the question of the scanner: "facts-" and 32 signs. It compares the word
 with this form and prints the 32 signs around the document, so that the scanner knows that the answer was
 made for its question. Nothing else is done with the word. Without it the program prints that it refuses.
+
+Before it reads the facts it looks who may change them. When that is somebody who is no administrator, it
+prints this and no facts. When the last reading of the machine failed, it says so in its first line.
 
 This has never run on a real Windows machine: it was tested behind a real SSH server on Linux.
 #>
 [CmdletBinding()]
 param()
 
+# Commands come from Windows itself, whatever other folders this machine names
+$env:PSModulePath = "$PSHOME\Modules"
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+
+function Get-PvoRights { param($Stream) return $Stream.GetAccessControl() }
+
+function Test-PvoOthers {
+    # Whether somebody who is no administrator may change the open file. The same rule as in Read-ProvasetFacts.ps1
+    param($Stream)
+    $acl = Get-PvoRights $Stream
+    $trusted = @('S-1-5-18', 'S-1-5-32-544', 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464', 'S-1-3-0')
+    $sid = [System.Security.Principal.SecurityIdentifier]
+    if ($acl.GetOwner($sid).Value -notin $trusted) { return $true }
+    $write = 0x2 -bor 0x4 -bor 0x40 -bor 0x10000 -bor 0x40000 -bor 0x80000 -bor 0x10000000 -bor 0x40000000
+    foreach ($rule in $acl.GetAccessRules($true, $true, $sid)) {
+        if ([string]$rule.AccessControlType -eq 'Allow' -and $rule.IdentityReference.Value -notin $trusted -and (([int]$rule.FileSystemRights) -band $write) -ne 0) { return $true }
+    }
+    return $false
+}
 
 $once = ''
 if ([string]$env:SSH_ORIGINAL_COMMAND -cmatch '\Afacts-([0-9a-f]{32})\z') { $once = $Matches[1] }
@@ -97,18 +134,30 @@ if (-not $once) {
     [Console]::Out.Write("-----PROVASET REFUSED-----`n")
     exit 3
 }
-$why = 'TooLarge'
+$folder = [Environment]::GetFolderPath([Environment+SpecialFolder]::CommonApplicationData) + '\Provaset'
+# The task leaves this file with one word when it could not read the machine the last time.
+$last = 'ok'
 try {
-    $file = [Environment]::GetFolderPath([Environment+SpecialFolder]::CommonApplicationData) + '\Provaset\facts.json'
+    if ([System.IO.File]::Exists("$folder\facts.error")) {
+        $last = 'Unknown'
+        $word = [System.IO.File]::ReadAllText("$folder\facts.error", [System.Text.Encoding]::ASCII)
+        if ($word -cmatch '\A[A-Z][A-Za-z0-9]{0,59}\z') { $last = $word }
+    }
+}
+catch { $last = 'Unknown' }
+$text = ''
+$why = 'Writable'
+try {
     # The task may put a new file in its place while this one is read.
     $share = [System.IO.FileShare]'ReadWrite, Delete'
-    $stream = [System.IO.File]::Open($file, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, $share)
+    $stream = [System.IO.File]::Open("$folder\facts.json", [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, $share)
     try {
-        if ($stream.Length -le 16MB) {
-            $text = (New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::ASCII)).ReadToEnd()
-            $clock = [datetime]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", [System.Globalization.CultureInfo]::InvariantCulture)
-            [Console]::Out.Write("-----BEGIN PROVASET FACTS 1 $once $clock-----`n$text`n-----END PROVASET FACTS $once-----`n")
-            $why = ''
+        if (-not (Test-PvoOthers $stream)) {
+            $why = 'TooLarge'
+            if ($stream.Length -le 16MB) {
+                $text = (New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::ASCII)).ReadToEnd()
+                $why = ''
+            }
         }
     }
     finally { $stream.Close() }
@@ -127,6 +176,10 @@ if ($why) {
     [Console]::Out.Write("-----PROVASET FAILED $why-----`n")
     exit 2
 }
+$clock = [datetime]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", [System.Globalization.CultureInfo]::InvariantCulture)
+[Console]::Out.Write("-----BEGIN PROVASET FACTS 2 $once $clock $last-----`n")
+[Console]::Out.Write($text)
+[Console]::Out.Write("`n-----END PROVASET FACTS $once-----`n")
 exit 0
 '@
 
@@ -141,14 +194,16 @@ after each start of the machine. It takes no parameters and no input, and it ope
 Read-ProvasetFacts.ps1 beside it, which only reads, and writes facts.json in C:\ProgramData\Provaset. There
 only administrators and Windows itself may write, and the account of the scanner may only read.
 
-When the reading fails, the old file stays and gets too old, and the scanner says so. The file facts.error
-then holds one word, the kind of the error.
+When the reading fails, the old file stays, and the file facts.error holds one word, the kind of the error.
+The scanner gets this word with the old facts and says it in its report.
 
 This has never run on a real Windows machine: it was tested with written answers on Linux.
 #>
 [CmdletBinding()]
 param()
 
+# Commands come from Windows itself. A folder for modules that somebody else may change would give him full rights here
+$env:PSModulePath = "$PSHOME\Modules"
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -162,7 +217,11 @@ try {
     $lines = @(& "$PSScriptRoot\Read-ProvasetFacts.ps1")
     $last = $lines.Count - 1
     if ($last -ge 2 -and [string]$lines[0] -ceq '-----BEGIN PROVASET FACTS-----' -and [string]$lines[$last] -ceq '-----END PROVASET FACTS-----') {
-        [System.IO.File]::WriteAllText($new, [string]::Join("`n", $lines[1..($last - 1)]), [System.Text.Encoding]::ASCII)
+        $bytes = [System.Text.Encoding]::ASCII.GetBytes([string]::Join("`n", $lines[1..($last - 1)]))
+        # Always a new file, never one that lies there already with rights of its own
+        [System.IO.File]::Delete($new)
+        $stream = New-Object System.IO.FileStream($new, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+        try { $stream.Write($bytes, 0, $bytes.Length); $stream.Flush($true) } finally { $stream.Close() }
         # In one step, so that nobody reads half of a document
         if ([System.IO.File]::Exists($file)) { [System.IO.File]::Replace($new, $file, [NullString]::Value) }
         else { [System.IO.File]::Move($new, $file) }
@@ -196,15 +255,17 @@ machine: it was tested with written answers on Linux.
 [CmdletBinding()]
 param()
 
+# Commands come from Windows itself. A folder for modules that somebody else may change would give him full rights here
+$env:PSModulePath = "$PSHOME\Modules"
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
-# region PROVASET READER 1.3
+# region PROVASET READER 1.4
 # This part stands word for word in Read-ProvasetFacts.ps1 and in Record-Provaset.ps1.
 # It only reads. It holds the complete list of what is read: nothing else can be asked for.
 
-$PvsReaderVersion = '1.3'
+$PvsReaderVersion = '1.4'
 
 # Keys below HKEY_LOCAL_MACHINE. Never asked for: product keys, the registered owner, names of people.
 $PvsNt = 'SOFTWARE\Microsoft\Windows NT\CurrentVersion'
@@ -863,25 +924,30 @@ function Read-PvsTask {
 }
 
 function Read-PvsGuard {
-    # Whether somebody who is no administrator may change a file or a folder.
-    param([string]$Path)
-    try {
-        $acl = Get-Acl -LiteralPath $Path -ErrorAction Stop
-        # SYSTEM, Administrators, TrustedInstaller, and the place holder for the owner
-        $trusted = @('S-1-5-18', 'S-1-5-32-544', 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464', 'S-1-3-0')
-        $sid = [System.Security.Principal.SecurityIdentifier]
-        if ($acl.GetOwner($sid).Value -notin $trusted) { return New-PvsAnswer 'ok' $true }
-        # write, append, delete below, delete, change rights, take ownership, everything, write in general
-        $write = 0x2 -bor 0x4 -bor 0x40 -bor 0x10000 -bor 0x40000 -bor 0x80000 -bor 0x10000000 -bor 0x40000000
-        foreach ($rule in $acl.GetAccessRules($true, $true, $sid)) {
-            if ([string]$rule.AccessControlType -eq 'Allow' -and $rule.IdentityReference.Value -notin $trusted -and (([int]$rule.FileSystemRights) -band $write) -ne 0) { return New-PvsAnswer 'ok' $true }
+    # Whether somebody who is no administrator may change one of these files and folders. When the first one is not there,
+    # there is nothing to say. Each of the others is looked at when it is there: a file can have rights of its own.
+    param([string[]]$Path)
+    # SYSTEM, Administrators, TrustedInstaller, and the place holder for the owner
+    $trusted = @('S-1-5-18', 'S-1-5-32-544', 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464', 'S-1-3-0')
+    $sid = [System.Security.Principal.SecurityIdentifier]
+    # write, append, delete below, delete, change rights, take ownership, everything, write in general
+    $write = 0x2 -bor 0x4 -bor 0x40 -bor 0x10000 -bor 0x40000 -bor 0x80000 -bor 0x10000000 -bor 0x40000000
+    $unread = $null
+    foreach ($p in $Path) {
+        try {
+            $acl = Get-Acl -LiteralPath $p -ErrorAction Stop
+            if ($acl.GetOwner($sid).Value -notin $trusted) { return New-PvsAnswer 'ok' $true }
+            foreach ($rule in $acl.GetAccessRules($true, $true, $sid)) {
+                if ([string]$rule.AccessControlType -eq 'Allow' -and $rule.IdentityReference.Value -notin $trusted -and (([int]$rule.FileSystemRights) -band $write) -ne 0) { return New-PvsAnswer 'ok' $true }
+            }
         }
-        return New-PvsAnswer 'ok' $false
+        catch {
+            if ($_.Exception -isnot [System.Management.Automation.ItemNotFoundException]) { $unread = New-PvsFailure $_ }
+            elseif ($p -eq $Path[0]) { return New-PvsAnswer 'missing' }
+        }
     }
-    catch {
-        if ($_.Exception -is [System.Management.Automation.ItemNotFoundException]) { return New-PvsAnswer 'missing' }
-        return New-PvsFailure $_
-    }
+    if ($null -ne $unread) { return $unread }
+    return New-PvsAnswer 'ok' $false
 }
 
 # --- programs beside Windows itself ---------------------------------------------------
@@ -961,6 +1027,16 @@ function Read-PvsUninstall {
     finally { if ($null -ne $key) { $key.Close() } }
 }
 
+function Get-PvsScanAccount {
+    # The number of the account that Prepare-ProvasetTarget.ps1 made, known by its description, or ''. The number stays in memory
+    try {
+        $u = @(Get-CimInstance -ClassName Win32_UserAccount -Filter "LocalAccount=TRUE AND Name='provaset'" -Property SID, Description -OperationTimeoutSec $PvsPatience -ErrorAction Stop)
+        if ($u.Count -eq 1 -and [string]$u[0].Description -ceq 'Provaset scan account, made by its set-up') { return [string]$u[0].SID }
+    }
+    catch { return '' }
+    return ''
+}
+
 function Read-PvsUserPrograms {
     # Programs that somebody installed for himself. Windows shows the lists of the people who are signed in, and an
     # ordinary account sees only its own. The others are counted. No number of an account leaves this function.
@@ -988,7 +1064,10 @@ function Read-PvsUserPrograms {
         }
         $known = Open-PvsKey -Path "$PvsNt\ProfileList"
         if ($null -eq $known) { return New-PvsAnswer 'failed' $null 'NoProfileList' }
-        $away = @($known.GetSubKeyNames() | Where-Object { $_ -match $people -and $here -notcontains $_ }).Count
+        $gone = @($known.GetSubKeyNames() | Where-Object { $_ -match $people -and $here -notcontains $_ })
+        # The scan account gets an entry here at its first login. It is no person, and it can install nothing
+        if ($gone.Count -gt 0) { $ours = Get-PvsScanAccount; $gone = @($gone | Where-Object { $_ -ne $ours }) }
+        $away = $gone.Count
         return New-PvsAnswer 'ok' ([ordered]@{ programs = $list.ToArray(); unread = $unread; away = $away })
     }
     catch { return New-PvsFailure $_ }
@@ -1318,10 +1397,11 @@ function Get-PvsAnswers {
     Read-PvsSshServer -Answers $a
     Read-PvsTask -Answers $a -Account $Account
     $data = Get-PvsPlace 'data'
-    $a['guard.program_writable_by_others'] = Read-PvsGuard -Path ((Get-PvsPlace 'programs') + '\Provaset')
-    $a['guard.facts_writable_by_others'] = Read-PvsGuard -Path "$data\Provaset\facts.json"
-    $a['guard.ssh_config_writable_by_others'] = Read-PvsGuard -Path "$data\ssh\sshd_config"
-    $a['guard.ssh_key_writable_by_others'] = Read-PvsGuard -Path "$data\ssh\provaset_authorized_keys"
+    $own = (Get-PvsPlace 'programs') + '\Provaset'
+    $a['guard.program_writable_by_others'] = Read-PvsGuard -Path $own, "$own\Save-ProvasetFacts.ps1", "$own\Read-ProvasetFacts.ps1", "$own\Send-ProvasetFacts.ps1"
+    $a['guard.facts_writable_by_others'] = Read-PvsGuard -Path "$data\Provaset", "$data\Provaset\facts.json", "$data\Provaset\facts.new", "$data\Provaset\facts.error"
+    $a['guard.ssh_config_writable_by_others'] = Read-PvsGuard -Path "$data\ssh\sshd_config", "$data\ssh"
+    $a['guard.ssh_key_writable_by_others'] = Read-PvsGuard -Path "$data\ssh\provaset_authorized_keys", "$data\ssh"
     & $Tell 'programs that are often attacked, and their versions'
     Read-PvsPrograms -Answers $a
     # At the very end, because these two wake the update service of Windows. What they start cannot
@@ -1449,10 +1529,12 @@ catch {
 
 function Get-PvtPlace {
     param([string]$Name)
-    $programs = [Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFiles) + '\Provaset'
+    $files = [Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFiles)
+    $programs = "$files\Provaset"
     $data = [Environment]::GetFolderPath([Environment+SpecialFolder]::CommonApplicationData)
     switch ($Name) {
         'system' { return [Environment]::SystemDirectory }
+        'setup' { return "$files\ProvasetSetup" }
         'programs' { return $programs }
         'notes' { return "$programs\before.json" }
         'copy' { return "$programs\sshd_config.before" }
@@ -1469,9 +1551,11 @@ function Test-PvtAdministrator {
 }
 
 function Get-PvtShell {
-    # What this script itself runs in: the language mode, 32 bit on 64 bit, and the edition
-    return @([string]$ExecutionContext.SessionState.LanguageMode, ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess), $PSVersionTable.PSVersion.Major)
+    # What this script itself runs in: the language mode, 32 bit on 64 bit, the edition, and whether the window came in over SSH
+    return @([string]$ExecutionContext.SessionState.LanguageMode, ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess), $PSVersionTable.PSVersion.Major, [bool]$env:SSH_CONNECTION)
 }
+
+function Get-PvtMyself { return [string]$PSCommandPath }
 
 function Invoke-PvtProgram {
     # Starts one of four programs of Windows and waits. What it writes as an error text is no error of this script.
@@ -1488,10 +1572,28 @@ function Get-PvtBytes {
     return , [System.IO.File]::ReadAllBytes($Path)
 }
 
-function Set-PvtBytes {
-    # Writes into the file that is there, so that its rights stay
+function Write-PvtFile {
+    # Writes a file that is not there yet, down to the disk. A file with this name that is there is an error.
     param([string]$Path, [byte[]]$Bytes)
-    [System.IO.File]::WriteAllBytes($Path, $Bytes)
+    $stream = New-Object System.IO.FileStream($Path, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+    try { $stream.Write($Bytes, 0, $Bytes.Length); $stream.Flush($true) } finally { $stream.Close() }
+}
+
+function Move-PvtFile {
+    # Gives a file the name of another one, in one step of the file system. The other one gets the name $Old, and its rights
+    # go to the new one: learn.microsoft.com, ReplaceFileW. With a name for the old one it is never lost there.
+    param([string]$From, [string]$To, [string]$Old)
+    if ([System.IO.File]::Exists($To)) { [System.IO.File]::Replace($From, $To, $Old) } else { [System.IO.File]::Move($From, $To) }
+}
+
+function Test-PvtLink { param([string]$Path) return ([System.IO.File]::GetAttributes($Path) -band [System.IO.FileAttributes]::ReparsePoint) -ne 0 }
+
+function Get-PvtLocal { return @(Get-NetIPAddress -AddressState Preferred -ErrorAction SilentlyContinue | ForEach-Object { ([string]$_.IPAddress).Split('%')[0] }) }
+
+function Get-PvtSid {
+    # The number of an account. Its name is another one in other languages.
+    param([string]$Name)
+    try { return (New-Object System.Security.Principal.NTAccount($Name)).Translate([System.Security.Principal.SecurityIdentifier]).Value } catch { return '' }
 }
 
 function Test-PvtFolder { param([string]$Path) return [System.IO.Directory]::Exists($Path) }
@@ -1504,11 +1606,12 @@ function Get-PvtNames {
 }
 
 function New-PvtFolder {
-    # A folder that only administrators and Windows itself may open, from its first moment on. It inherits nothing.
-    param([string]$Path)
-    $rights = New-Object System.Security.AccessControl.DirectorySecurity
-    $rights.SetSecurityDescriptorSddlForm('O:BAG:BAD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)')
-    [void][System.IO.Directory]::CreateDirectory($Path, $rights)
+    # A folder with these rights from its first moment on. It inherits nothing. When the folder is there already, nothing
+    # happens and nothing is said, so the caller has to look at it.
+    param([string]$Path, [string]$Rights)
+    $security = New-Object System.Security.AccessControl.DirectorySecurity
+    $security.SetSecurityDescriptorSddlForm($Rights)
+    [void][System.IO.Directory]::CreateDirectory($Path, $security)
 }
 
 function Remove-PvtFile { param([string]$Path) if ([System.IO.File]::Exists($Path)) { [System.IO.File]::Delete($Path) } }
@@ -1547,6 +1650,16 @@ function Get-PvtSetting {
     return $value
 }
 
+function Test-PvtTaskFolder {
+    # learn.microsoft.com, TaskService.GetFolder: an error when it is not there
+    try {
+        $service = New-Object -ComObject 'Schedule.Service'
+        $service.Connect()
+        return $null -ne $service.GetFolder('\' + $PvtTaskFolder.Trim('\'))
+    }
+    catch { return $false }
+}
+
 function Remove-PvtTaskFolder {
     # learn.microsoft.com, TaskFolder.DeleteFolder. There is no command of PowerShell for it.
     $service = New-Object -ComObject 'Schedule.Service'
@@ -1564,6 +1677,103 @@ function Stop-Pvt {
     # Ends the script with a sentence for a person
     param([string]$Text)
     throw (New-Object System.InvalidOperationException($Text))
+}
+
+# --- files --------------------------------------------------------------------------------
+
+function Set-PvtBytes {
+    # Writes a file: first a whole new one beside it, then the swap. So after a full disk or a power failure the old one or the
+    # new one is there, and never half of one. With -Keep the old one stays beside it until the caller removes it.
+    param([string]$Path, [byte[]]$Bytes, [switch]$Keep)
+    try {
+        Remove-PvtFile "$Path$PvtNew"
+        Write-PvtFile -Path "$Path$PvtNew" -Bytes $Bytes
+        # What an administrator makes belongs to the administrators. On a machine where it belongs to him alone, this puts it right.
+        if (Test-PvtOthers "$Path$PvtNew") {
+            $tool = (Get-PvtPlace 'system') + '\icacls.exe'
+            [void](Invoke-PvtProgram -Program $tool -Arguments "$Path$PvtNew", '/setowner', "*$PvtAdministrators")
+        }
+        Move-PvtFile -From "$Path$PvtNew" -To $Path -Old "$Path$PvtOld"
+    }
+    catch {
+        $why = $_
+        # Clean up as far as it goes. The first error is the one that counts.
+        try { if ($null -eq (Get-PvtBytes $Path)) { Restore-PvtFile $Path }; Remove-PvtFile "$Path$PvtNew" } catch { $script:PvtSecond = $_ }
+        throw $why
+    }
+    if (-not $Keep) { Remove-PvtFile "$Path$PvtOld" }
+}
+
+function Restore-PvtFile {
+    # Puts back the old file that a swap has set aside. It needs no room on the disk.
+    param([string]$Path)
+    if ($null -eq (Get-PvtBytes "$Path$PvtOld")) { return }
+    Move-PvtFile -From "$Path$PvtOld" -To $Path -Old "$Path$PvtNew"
+    Remove-PvtFile "$Path$PvtNew"
+}
+
+function Test-PvtEmpty {
+    # A file that is missing, empty, or full of zeros: what a power failure can leave
+    param([byte[]]$Bytes)
+    if ($null -eq $Bytes) { return $true }
+    foreach ($b in $Bytes) { if ($b -ne 0) { return $false } }
+    return $true
+}
+
+function Get-PvtBrought {
+    # The settings that Windows brings. They lie beside the server, which copies them when it starts without a file of its
+    # own: wmain_sshd.c of github.com/PowerShell/openssh-portable
+    param($Service)
+    if ($null -eq $Service) { return $null }
+    return , (Get-PvtBytes ($Service.Program.Substring(0, $Service.Program.LastIndexOf('\')) + '\sshd_config_default'))
+}
+
+function Repair-PvtConfig {
+    # Ends what a run before this one began and did not finish. The old settings that lie aside come back when the file is
+    # damaged, or when the server has started without it and made a new one.
+    param($Service)
+    $config = Get-PvtPlace 'config'
+    $now = Get-PvtBytes $config
+    if ($null -ne (Get-PvtBytes "$config$PvtOld") -and ((Test-PvtEmpty $now) -or (Test-PvtSame $now (Get-PvtBrought $Service)))) {
+        Restore-PvtFile $config
+        # The server may run with the settings that it made itself
+        if ($null -ne $Service -and $Service.Running) { Restart-Service -Name sshd -Force -ErrorAction Stop; [void](Wait-PvtService) }
+    }
+    Remove-PvtFile "$config$PvtNew"
+    Remove-PvtFile "$config$PvtOld"
+}
+
+function Get-PvtStranger {
+    # Why nobody can rely on a folder, or '': it is a link, or somebody who is no administrator may change it or something in it.
+    # $Only names what is looked at in it, everything without it.
+    param([string]$Path, [string[]]$Only)
+    $look = @($Path)
+    if (-not (Test-PvtLink $Path)) { $look += @(Get-PvtNames $Path | Where-Object { -not $Only -or $Only -contains $_ } | ForEach-Object { "$Path\$_" }) }
+    foreach ($p in $look) {
+        if (Test-PvtLink $p) { return "$p is a link to another place." }
+        if (Test-PvtOthers $p) { return "Somebody who is no administrator may change $p." }
+    }
+    return ''
+}
+
+function Assert-PvtNew {
+    # A folder that was made a moment ago is empty and belongs to the administrators. Otherwise somebody else was faster.
+    param([string]$Path)
+    if (@(Get-PvtNames $Path).Count -gt 0 -or (Get-PvtStranger $Path)) { Stop-Pvt "Somebody else made the folder $Path in this moment, or uses it. Look into it, remove it if nobody needs it, and start again." }
+}
+
+function Set-PvtData {
+    # The folder with the facts. One that somebody else could have touched goes, with the files of the task in it.
+    $data = Get-PvtPlace 'data'
+    if (Test-PvtFolder $data) {
+        if (-not (Get-PvtStranger $data) -and @(Get-PvtNames $data | Where-Object { $PvtFacts -notcontains $_ }).Count -eq 0) { return }
+        Stop-PvtTask
+        if (Test-PvtLink $data) { Stop-Pvt "$data is a link to another place, and this script did not make it. Look at it, and remove it if nobody needs it." }
+        foreach ($n in $PvtFacts) { Remove-PvtFile "$data\$n" }
+        if (-not (Remove-PvtFolder $data)) { Stop-Pvt "There is something in $data that this script did not put there. Look into it, and remove it if nobody needs it." }
+    }
+    New-PvtFolder -Path $data -Rights $PvtAdminsOnly
+    Assert-PvtNew $data
 }
 
 # --- what is there ------------------------------------------------------------------------
@@ -1602,18 +1812,54 @@ function Get-PvtRule {
     return [string]$r[0].Enabled # True or False
 }
 
+function Get-PvtWall {
+    # What a person should know about the firewall itself, one sentence each. Only read. learn.microsoft.com, Set-NetFirewallProfile
+    try { $all = @(Get-NetFirewallProfile -PolicyStore ActiveStore -ErrorAction Stop) } catch { return 'Nobody knows whether the firewall is on: Windows did not say it.' }
+    $off = @($all | Where-Object { [string]$_.Enabled -eq 'False' } | ForEach-Object { [string]$_.Name })
+    if ($off.Count -gt 0) { "The firewall is OFF for networks of the kind: $([string]::Join(', ', $off)). There every computer reaches the port of the SSH server. Only the key of the scanner opens it." }
+    $shut = @($all | Where-Object { [string]$_.AllowInboundRules -eq 'False' } | ForEach-Object { [string]$_.Name })
+    if ($shut.Count -gt 0) { "The firewall lets nobody in, whatever its rules say, for networks of the kind: $([string]::Join(', ', $shut)). The scanner does not reach the machine there." }
+    $deaf = @($all | Where-Object { [string]$_.AllowLocalFirewallRules -eq 'False' } | ForEach-Object { [string]$_.Name })
+    if ($deaf.Count -gt 0) { "A policy ignores the rules that are made on this machine, for networks of the kind: $([string]::Join(', ', $deaf)). The scanner may not reach the machine there." }
+}
+
 function Get-PvtTaskState {
     $t = @(Get-ScheduledTask -TaskPath $PvtTaskFolder -TaskName $PvtTask -ErrorAction SilentlyContinue)
     if ($t.Count -eq 0) { return $null }
     $info = Get-ScheduledTaskInfo -TaskPath $PvtTaskFolder -TaskName $PvtTask -ErrorAction Stop
-    return @{ System = ([string]$t[0].Principal.UserId -in $PvtSystem, 'SYSTEM'); Running = ([string]$t[0].State -eq 'Running'); Last = [long]$info.LastTaskResult }
+    $who = [string]$t[0].Principal.UserId
+    return @{ System = ($who -in $PvtSystem, 'SYSTEM' -or (Get-PvtSid $who) -eq $PvtSystem); Running = ([string]$t[0].State -eq 'Running'); Last = [long]$info.LastTaskResult }
+}
+
+function Stop-PvtTask {
+    if ($null -ne (Get-PvtTaskState)) { Stop-ScheduledTask -TaskPath $PvtTaskFolder -TaskName $PvtTask -ErrorAction SilentlyContinue }
 }
 
 function Get-PvtNotes {
-    # What this script wrote down before it changed the machine for the first time
-    $bytes = Get-PvtBytes (Get-PvtPlace 'notes')
+    # What this script wrote down before it changed the machine for the first time. Notes that cannot be used, or that somebody
+    # else could have written, are none, and $script:PvtNotesWhy says why.
+    $script:PvtNotesWhy = ''
+    $path = Get-PvtPlace 'notes'
+    $bytes = Get-PvtBytes $path
+    if ($null -eq $bytes) { $path += $PvtOld; $bytes = Get-PvtBytes $path }
     if ($null -eq $bytes) { return $null }
-    return [System.Text.Encoding]::ASCII.GetString($bytes) | ConvertFrom-Json
+    $open = $true
+    try { $open = (Test-PvtOthers (Get-PvtPlace 'programs')) -or (Test-PvtOthers $path) } catch { $open = $true }
+    if ($open) { $script:PvtNotesWhy = "somebody who is no administrator may change them ($path)"; return $null }
+    try { $notes = [System.Text.Encoding]::ASCII.GetString($bytes) | ConvertFrom-Json } catch { $notes = $null }
+    if (-not (Test-PvtNotes $notes)) { $script:PvtNotesWhy = "they are damaged ($path)"; return $null }
+    return $notes
+}
+
+function Test-PvtNotes {
+    # Whether each entry is there and has its form
+    param($Notes)
+    if ($Notes -isnot [System.Management.Automation.PSCustomObject]) { return $false }
+    $have = @{}
+    foreach ($p in $Notes.PSObject.Properties) { $have[$p.Name] = $p.Value }
+    foreach ($n in 'form', 'service', 'running', 'wide_rule', 'only_us', 'closed', 'undo', 'ssh_folder', 'ssh_names', 'config', 'account') { if (-not $have.ContainsKey($n)) { return $false } }
+    foreach ($n in 'running', 'only_us', 'closed', 'ssh_folder', 'config') { if ($have[$n] -isnot [bool]) { return $false } }
+    return $have['service'] -cin 'none', 'Auto', 'Manual', 'Disabled' -and $have['wide_rule'] -cin 'none', 'True', 'False' -and $have['undo'] -cin '', 'alone', 'changed', 'others' -and $have['account'] -cmatch '\A(S-1-5-21-[0-9-]{5,80})?\z'
 }
 
 function Save-PvtNotes {
@@ -1657,6 +1903,7 @@ function ConvertTo-PvtAddresses {
     param([string]$Text)
     $out = @()
     foreach ($entry in @($Text -split '[,\s]+' | Where-Object { $_ })) {
+        if ($entry -ceq 'ADDRESS-OF-THE-SCANNER') { Stop-Pvt 'The end of the line still says ADDRESS-OF-THE-SCANNER. Put the address of the scanner there, such as 192.168.56.10. On the scanner the command hostname -I shows it.' }
         $part = $entry.Split('/')
         $address = $null
         $good = $part.Count -le 2 -and ($part[0] -match '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' -or $part[0] -match '^[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*$') -and [System.Net.IPAddress]::TryParse($part[0], [ref]$address)
@@ -1682,10 +1929,44 @@ function ConvertTo-PvtAddresses {
     return , $out
 }
 
+function Get-PvtEnds {
+    # The addresses for which the settings are tried: the address itself, or the first and the last one of a network
+    param([string]$Entry)
+    $part = $Entry.Split('/')
+    if ($part.Count -eq 1) { return $Entry }
+    $first = [System.Net.IPAddress]::Parse($part[0]).GetAddressBytes()
+    $last = [System.Net.IPAddress]::Parse($part[0]).GetAddressBytes()
+    $length = [int]$part[1]
+    for ($i = 0; $i -lt $last.Length; $i++) {
+        $keep = [Math]::Max(0, [Math]::Min(8, $length - 8 * $i))
+        $last[$i] = $last[$i] -bor ([int][Math]::Pow(2, 8 - $keep) - 1)
+    }
+    # The first and the last number of a network belong to nobody, except in one of two addresses
+    if ($length -lt $last.Length * 8 - 1) { $first[$first.Length - 1] += 1; $last[$last.Length - 1] -= 1 }
+    (New-Object System.Net.IPAddress(, $first)).ToString()
+    (New-Object System.Net.IPAddress(, $last)).ToString()
+}
+
+function Get-PvtTries {
+    # The connections for which the settings are asked: from each of these addresses to each address of this machine
+    param([string[]]$Addresses, [int]$Port)
+    $here = @(Get-PvtLocal | Where-Object { $_ -and $_ -notmatch '^127\.' -and $_ -ne '::1' })
+    foreach ($entry in $Addresses) {
+        foreach ($from in @(Get-PvtEnds $entry)) {
+            $six = $from.Contains(':')
+            $to = @($here | Where-Object { $_.Contains(':') -eq $six })
+            if ($to.Count -eq 0) { $to = @($(if ($six) { '::1' } else { '127.0.0.1' })) }
+            foreach ($t in $to) { , @($from, $t, $Port) }
+        }
+    }
+}
+
 # --- the settings of the SSH server -------------------------------------------------------
 
 # Every byte stays as it is, whatever letters the file has.
 $PvtLatin = [System.Text.Encoding]::GetEncoding(28591)
+# A name that no variable has. In the block it takes the place of a list for everybody
+$PvtNoVariable = 'PROVASET_NONE'
 
 function Get-PvtCommand {
     # What the SSH server starts for the account. There is no space in the name of the program and no % in the line, so that
@@ -1711,7 +1992,7 @@ function Add-PvtBlock {
     # Puts the block in front of the first "Match", because of several blocks that fit the first one counts
     # (man.openbsd.org, sshd_config). Without another "Match" it stands at the end and closes itself, so that a line
     # that somebody adds behind it later is not taken for one about this account.
-    param([string]$Text, [bool]$OnlyUs)
+    param([string]$Text, [bool]$KeepOut)
     $line = "`n"
     if ($Text.Contains("`r`n") -or -not $Text) { $line = "`r`n" }
     $next = [regex]::Match($Text, '(?mi)^[ \t]*Match[ \t]')
@@ -1721,16 +2002,22 @@ function Add-PvtBlock {
     $front = ''
     if ($at -gt 0 -and $Text[$at - 1] -ne "`n") { $front = $line; $begin += $PvtBreak }
     $block = @($begin)
-    if ($OnlyUs) { $block += '# The SSH server was not in use here. So nobody else gets in. Take the next line out when others are to use it.', "AllowUsers $PvtUser" }
+    if ($KeepOut) { $block += '# The SSH server was not in use here. So nobody else gets in. Take the next line out when others are to use it.', "AllowUsers $PvtUser" }
     $block += @(
         "Match User $PvtUser"
         '    AuthorizedKeysFile __PROGRAMDATA__/ssh/provaset_authorized_keys'
+        '    AuthorizedKeysCommand none'
+        '    TrustedUserCAKeys none'
         '    PubkeyAuthentication yes'
         '    AuthenticationMethods publickey'
         '    PasswordAuthentication no'
         '    PermitTTY no'
         '    DisableForwarding yes'
         '    AllowTcpForwarding no'
+        "    AcceptEnv $PvtNoVariable"
+        '    MaxSessions 1'
+        '    ClientAliveInterval 30'
+        '    ClientAliveCountMax 4'
         "    AllowUsers $PvtUser"
         "    ForceCommand $(Get-PvtCommand)"
     )
@@ -1740,11 +2027,26 @@ function Add-PvtBlock {
 }
 
 function Read-PvtSettings {
-    # What counts for one person, as the SSH server itself reads a file. sshd prints one word and its value on a line.
-    param([string]$Sshd, [string]$File, [string]$User)
-    $r = Invoke-PvtProgram -Program $Sshd -Arguments '-T', '-f', $File, '-C', "user=$User,host=localhost,addr=127.0.0.1,laddr=127.0.0.1,lport=22"
+    # What counts for one person and one connection, as the SSH server itself reads a file. sshd prints one word and its value
+    # on a line. $Try is the address that he comes from, the one that he comes to, and the port.
+    param([string]$Sshd, [string]$File, [string]$User, [object[]]$Try = @('127.0.0.1', '127.0.0.1', 22))
+    $r = Invoke-PvtProgram -Program $Sshd -Arguments '-T', '-f', $File, '-C', "user=$User,host=$($Try[0]),addr=$($Try[0]),laddr=$($Try[1]),lport=$($Try[2])"
     if ($r.Code -ne 0) { Stop-Pvt ("The SSH server does not accept its settings. Its words: " + [string]::Join(' ', @($r.Lines | Select-Object -Last 3))) }
     return , @($r.Lines | Where-Object { $_ -match '^[A-Za-z0-9]+ ' } | ForEach-Object { $w = $_.Split(' ', 2); $w[0].ToLowerInvariant() + ' ' + $w[1] })
+}
+
+function Find-PvtFaults {
+    # What is wrong with a file of settings for the scan account, for each connection that the scanner can make. A line of the
+    # file can count for certain addresses only (Match Address).
+    param([string]$Sshd, [string]$File, [string[]]$Addresses, [string]$UsersGroup, [switch]$Before)
+    $port = Get-PvtPort -Sshd $Sshd -File $File
+    $found = [ordered]@{}
+    foreach ($try in @(Get-PvtTries -Addresses $Addresses -Port $port)) {
+        foreach ($f in @(Find-PvtFault -Settings (Read-PvtSettings -Sshd $Sshd -File $File -User $PvtUser -Try $try) -UsersGroup $UsersGroup -Before:$Before)) {
+            if (-not $found.Contains($f)) { $found[$f] = $try[0] }
+        }
+    }
+    foreach ($f in $found.Keys) { "$f (Asked for a login from $($found[$f]).)" }
 }
 
 function Find-PvtFault {
@@ -1753,15 +2055,17 @@ function Find-PvtFault {
     param([string[]]$Settings, [string]$UsersGroup, [switch]$Before)
     $have = @{}
     foreach ($s in $Settings) { $w = $s.Split(' ', 2); if (-not $have.ContainsKey($w[0])) { $have[$w[0]] = @() }; $have[$w[0]] += $w[1] }
-    $want = [ordered]@{ forcecommand = (Get-PvtCommand); permittty = 'no'; disableforwarding = 'yes'; allowtcpforwarding = 'no'; authenticationmethods = 'publickey'; passwordauthentication = 'no'; pubkeyauthentication = 'yes' }
+    $want = [ordered]@{ forcecommand = (Get-PvtCommand); permittty = 'no'; disableforwarding = 'yes'; allowtcpforwarding = 'no'; authenticationmethods = 'publickey'; passwordauthentication = 'no'; pubkeyauthentication = 'yes'; maxsessions = '1' }
     foreach ($k in $want.Keys) {
         if ($Before) { continue }
         if (-not $have.ContainsKey($k) -or $have[$k][0] -cne $want[$k]) { "$k is not '$($want[$k])' for the scan account. Another line of the file comes first." }
     }
-    if (-not $Before -and (-not $have.ContainsKey('authorizedkeysfile') -or $have['authorizedkeysfile'][0] -notmatch 'provaset_authorized_keys$')) { 'The scan account does not use its own list of keys. Another line of the file comes first.' }
-    if ($have.ContainsKey('chrootdirectory') -and $have['chrootdirectory'][0] -ne 'none') { 'ChrootDirectory is set for everybody. With it the program of the scan account does not start.' }
+    if (-not $Before -and (-not $have.ContainsKey('authorizedkeysfile') -or $have['authorizedkeysfile'][0] -notmatch '^\S+provaset_authorized_keys$')) { 'The scan account does not use its own list of keys alone. Another line of the file comes first.' }
+    # Two other ways to let a key in. The block switches both off
+    foreach ($k in 'trustedusercakeys', 'authorizedkeyscommand') { if (-not $Before -and $have.ContainsKey($k) -and $have[$k][0] -ne 'none') { "$k is set for the scan account, so other keys than the one of the scanner can log in. Another line of the file comes first." } }
+    if ($have.ContainsKey('chrootdirectory') -and $have['chrootdirectory'][0] -ne 'none') { 'ChrootDirectory is set for the scan account. With it the program of the scan account does not start.' }
     # A variable from outside could make PowerShell load a foreign program
-    if ($have.ContainsKey('acceptenv')) { 'AcceptEnv is set. The scan account could then send variables. Take that line out, or put it into a Match block for the people who need it.' }
+    if ($have.ContainsKey('acceptenv') -and @($have['acceptenv'] | Where-Object { $_ -cne $PvtNoVariable }).Count -gt 0) { 'AcceptEnv is set. The scan account could then send variables. Take that line out, or put it into a Match block for the people who need it, by their names or their group.' }
     if ($have.ContainsKey('denyusers')) {
         foreach ($p in $have['denyusers']) { if ($PvtUser -like $p.Split('@')[0]) { 'DenyUsers keeps the scan account out.' } }
     }
@@ -1889,7 +2193,8 @@ function Get-PvtTaskText {
 
 function Grant-PvtRights {
     # Only administrators and Windows itself may change what is there. The scan account may read, when it is named.
-    # The numbers are the same in every language. learn.microsoft.com, icacls
+    # The numbers are the same in every language. icacls takes out what was inherited and leaves a right that somebody gave
+    # by name (learn.microsoft.com, icacls), so afterwards the rights are looked at.
     param([string]$Path, [string]$Reader, [switch]$Folder)
     $deep = ''
     if ($Folder) { $deep = '(OI)(CI)' }
@@ -1899,7 +2204,8 @@ function Grant-PvtRights {
     $r = Invoke-PvtProgram -Program $tool -Arguments $rights
     if ($r.Code -eq 0) { $r = Invoke-PvtProgram -Program $tool -Arguments $Path, '/setowner', "*$PvtAdministrators" }
     if ($r.Code -ne 0) { Stop-Pvt "The rights of $Path could not be set (icacls ended with $($r.Code))." }
-    if (Test-PvtOthers $Path) { Stop-Pvt "Somebody who is no administrator may still change $Path." }
+    $wrong = if ($Folder) { Get-PvtStranger $Path } elseif (Test-PvtOthers $Path) { "Somebody who is no administrator may still change $Path." } else { '' }
+    if ($wrong) { Stop-Pvt $wrong }
 }
 
 function Get-PvtPrograms { return [ordered]@{ 'Read-ProvasetFacts.ps1' = $PvtReadFacts; 'Save-ProvasetFacts.ps1' = $PvtSaveFacts; 'Send-ProvasetFacts.ps1' = $PvtSendFacts } }
@@ -1929,16 +2235,25 @@ function Get-PvtRefusal {
     if ($shell[1]) { return 'This is the 32 bit PowerShell on a 64 bit Windows. Start "Windows PowerShell" without "(x86)" in its name.' }
     if ($shell[2] -gt 5) { return 'This is PowerShell 7. Start "Windows PowerShell", with the program powershell.exe. The programs of Provaset are for that one.' }
     if (-not (Test-PvtAdministrator)) { return 'This window has no administrator rights. Click Start, type powershell, choose "Run as administrator".' }
+    if ($shell[3] -and -not $Check) { return 'This window came in over SSH. The script restarts the SSH server, and that can end this window in the middle. Sign in at the screen or over remote desktop, and start it there.' }
+    $me = Get-PvtMyself
+    $open = $true
+    try { $open = -not $me -or (Test-PvtOthers $me) -or (Test-PvtOthers $me.Substring(0, $me.LastIndexOf('\'))) } catch { $open = $true }
+    if ($open) {
+        $setup = Get-PvtPlace 'setup'
+        return "This file does not lie where only administrators can change it: $me. Windows starts it with all rights, so somebody else could get them. Copy it to $setup and start it there. Copy, and do not move it: a file that is moved keeps its old rights. These two lines do it:`n  mkdir '$setup' -Force`n  Copy-Item '$me' '$setup'`nIf it says the same again, the copy belongs to one person. Then type this too:`n  icacls.exe '$setup' /setowner '*$PvtAdministrators' /T"
+    }
     $policy = [string](Get-ExecutionPolicy -Scope MachinePolicy)
     if ($policy -in 'AllSigned', 'Restricted') { return "A policy of your company allows only signed scripts, or none ($policy). The scripts of Provaset are not signed yet. Nothing was changed." }
     $os = Get-CimInstance -ClassName Win32_OperatingSystem -Property BuildNumber, ProductType -ErrorAction Stop
+    $script:PvtServer = [int]$os.ProductType -ne 1
     if ([int]$os.ProductType -eq 2) { return 'This is a domain controller. It has no accounts of its own: the scan account would be one of the whole domain. This script does not do that.' }
     if ([int]$os.BuildNumber -lt 17763) { return "Windows brings an SSH server since Windows Server 2019 and Windows 10 version 1809. This one is older (build $($os.BuildNumber))." }
     return $null
 }
 
 function Get-PvtTraces {
-    # Parts of an earlier set-up whose notes are gone
+    # Parts of an earlier set-up, for a machine whose notes are gone
     $found = @()
     $account = Get-PvtAccount
     if ($null -ne $account -and $account.Ours) { $found += 'the account' }
@@ -1949,14 +2264,47 @@ function Get-PvtTraces {
     return $found
 }
 
+function Get-PvtSetUp {
+    # Signs that somebody has set up an SSH server that is switched off, one sentence each
+    param($Service)
+    $config = Get-PvtBytes (Get-PvtPlace 'config')
+    if ($null -ne $config -and -not (Test-PvtSame $config (Get-PvtBrought $Service))) { "the settings are not those that Windows brings ($(Get-PvtPlace 'config'))" }
+    if (@(Get-PvtNames (Get-PvtPlace 'ssh')) -contains $PvtAdminKeys) { "there is a list of keys of administrators ($(Get-PvtPlace 'ssh')\$PvtAdminKeys)" }
+}
+
+function Test-PvtKeepsOut {
+    # Whether the block still has the line that lets nobody but the scan account log in
+    $config = Get-PvtBytes (Get-PvtPlace 'config')
+    if (Test-PvtEmpty $config) { return $false }
+    return (Split-PvtSettings ($PvtLatin.GetString($config)))[1] -match "(?m)^AllowUsers $PvtUser\r?$"
+}
+
+function Get-PvtOpened {
+    # Signs that somebody has changed the SSH server that this script made ready for the scanner alone, one sentence each
+    param($Notes)
+    $config = Get-PvtBytes (Get-PvtPlace 'config')
+    if (-not (Test-PvtEmpty $config)) {
+        $part = Split-PvtSettings ($PvtLatin.GetString($config))
+        if ($part[1] -and -not (Test-PvtKeepsOut)) { "the line 'AllowUsers $PvtUser' was taken out of its settings" }
+        $copy = Get-PvtBytes (Get-PvtPlace 'copy')
+        if ($null -ne $copy -and -not (Test-PvtSame $copy ($PvtLatin.GetBytes($part[0] + $part[2])))) { "its settings were changed since the set-up ($(Get-PvtPlace 'config'))" }
+    }
+    if ($Notes.closed -and (Get-PvtRule $PvtWideRule) -eq 'True') { "the rule '$PvtWideRule' of the firewall was switched on again" }
+    if (@(Get-PvtNames (Get-PvtPlace 'ssh')) -contains $PvtAdminKeys -and @([string]$Notes.ssh_names -split '\|') -notcontains $PvtAdminKeys) { "there is a new list of keys of administrators ($(Get-PvtPlace 'ssh')\$PvtAdminKeys)" }
+}
+
 function Get-PvtState {
     # What there is to know before the first change
-    $s = @{ Notes = (Get-PvtNotes); Account = (Get-PvtAccount); Service = (Get-PvtService); Wide = (Get-PvtRule $PvtWideRule); Capability = 'none' }
+    $s = @{ Notes = (Get-PvtNotes); Account = (Get-PvtAccount); Service = (Get-PvtService); Wide = (Get-PvtRule $PvtWideRule); Capability = 'none'; SetUp = @(); Opened = @() }
     $c = @(Get-WindowsCapability -Online -Name $PvtCapability -ErrorAction SilentlyContinue)
     if ($c.Count -gt 0) { $s.Capability = [string]$c[0].State }
-    # Whether somebody else uses the SSH server. After the first run the notes know it.
+    # Whether somebody else uses the SSH server. Later runs look again, because somebody may have opened it since then.
     $s.InUse = $null -ne $s.Service -and ($s.Service.Running -or $s.Service.Start -eq 'Auto')
-    if ($null -ne $s.Notes) { $s.InUse = -not $s.Notes.only_us }
+    if ($null -ne $s.Notes) {
+        $s.InUse = -not $s.Notes.only_us
+        if (-not $s.InUse -and $null -ne $s.Service) { $s.Opened = @(Get-PvtOpened $s.Notes); $s.InUse = $s.Opened.Count -gt 0 }
+    }
+    elseif (-not $s.InUse -and $null -ne $s.Service) { $s.SetUp = @(Get-PvtSetUp $s.Service) }
     return $s
 }
 
@@ -1964,14 +2312,35 @@ function Assert-PvtFree {
     # Everything that has a name of ours has to be ours, or nothing is changed.
     param($State)
     if ($null -ne $State.Account -and -not $State.Account.Ours) { Stop-Pvt "There is an account '$PvtUser' already, and this script did not make it. Nothing was changed. If nobody needs it, remove it and start again." }
-    if ($null -ne $State.Notes) { return }
-    $traces = @(Get-PvtTraces)
-    if ($traces.Count -gt 0) { Stop-Pvt ('Parts of an earlier set-up are there and its notes are gone: ' + [string]::Join(', ', $traces) + '. Start this script with -Undo first.') }
+    if ($null -eq $State.Notes) {
+        if ($script:PvtNotesWhy) { Stop-Pvt "The notes of an earlier set-up cannot be used: $script:PvtNotesWhy. Nothing was changed. Start this script with -Undo first, and then again." }
+        $traces = @(Get-PvtTraces)
+        if ($traces.Count -gt 0) { Stop-Pvt ('Parts of an earlier set-up are there and its notes are gone: ' + [string]::Join(', ', $traces) + '. Start this script with -Undo first.') }
+        if ($State.SetUp.Count -gt 0) { Stop-Pvt "There is an SSH server that is switched off, and somebody has set it up: $([string]::Join(', and ', $State.SetUp)). This script does not guess who needs it. Nothing was changed. If it may run all the time, type: Set-Service sshd -StartupType Automatic ; Start-Service sshd . Then start this script again, and it leaves the server as it is for the others. If nobody needs it, remove it in Settings, System, Optional features, and delete the folder $(Get-PvtPlace 'ssh')." }
+    }
     foreach ($p in 'programs', 'data') {
         $path = Get-PvtPlace $p
+        if (-not (Test-PvtFolder $path)) { continue }
+        if (Test-PvtLink $path) { Stop-Pvt "$path is a link to another place, and this script did not make it. Nothing was changed. Look at it, and remove it if nobody needs it." }
+        $names = @(Get-PvtNames $path)
+        if ($null -ne $State.Notes) {
+            # Our own folders. In the one with the facts nothing else may lie, and what others could have changed is made new
+            if ($p -eq 'data') { $names = @($names | Where-Object { $PvtFacts -notcontains $_ }) } else { $names = @() }
+            if ($names.Count -gt 0) { Stop-Pvt "There is something in $path that this script did not put there. Nothing was changed. Look into it, and remove it if nobody needs it." }
+        }
         # An empty one that only administrators can change does no harm, for example what is left of a set-up that was stopped
-        if ((Test-PvtFolder $path) -and (@(Get-PvtNames $path).Count -gt 0 -or (Test-PvtOthers $path))) { Stop-Pvt "There is a folder $path already, and this script did not make it. Nothing was changed. Look into it, and remove it if nobody needs it." }
+        elseif (@($names | Where-Object { $_ -ne "before.json$PvtNew" }).Count -gt 0 -or (Test-PvtOthers $path)) { Stop-Pvt "There is a folder $path already, and this script did not make it. Nothing was changed. Look into it, and remove it if nobody needs it." }
     }
+}
+
+function Get-PvtSshStranger {
+    # Why nobody can rely on the folder of the SSH server, or ''. Who can write there decides who may log in. Before the server
+    # has ever run, everything in it counts, also host keys that somebody has put there.
+    $ssh = Get-PvtPlace 'ssh'
+    if (-not (Test-PvtFolder $ssh)) { return '' }
+    $only = @()
+    if (Test-PvtStarted) { $only = @('sshd_config') }
+    return Get-PvtStranger -Path $ssh -Only $only
 }
 
 function Get-PvtPlan {
@@ -1980,10 +2349,16 @@ function Get-PvtPlan {
         'Install the SSH server of Windows ("OpenSSH Server", an optional feature). Windows fetches it from Windows Update.'
         '     That takes 1 to 20 minutes. Windows Update or a policy can refuse it, and then nothing else is changed.'
     }
+    elseif ($State.Opened.Count -gt 0) {
+        'Leave the SSH server as it is for everybody else. Somebody has changed it since the first set-up:'
+        foreach ($o in $State.Opened) { "     $o." }
+        if (Test-PvtKeepsOut) { '     Nobody but the scan account can log in over SSH now, and that stays so.' }
+    }
     elseif ($State.InUse) { 'Leave the SSH server as it is. It is in use here: everybody who can log in now can log in afterwards.' }
-    else { 'Start the SSH server of Windows, which nobody else uses here, and let it start with Windows.' }
+    else { 'Start the SSH server of Windows and let it start with Windows. As far as this script can see, nobody else uses it here.' }
     if (-not $State.InUse) { "Close port 22 for everybody but the scanner (the rule '$PvtWideRule' of the firewall is switched off), and let nobody but the scan account log in over SSH." }
     "Open the port of the SSH server in the firewall for: $([string]::Join(', ', $Addresses))"
+    foreach ($w in @(Get-PvtWall)) { "     PLEASE NOTE: $w" }
     "Make the account '$PvtUser' with a random password that nobody sees. No group, no sign-in at the screen, no remote desktop."
     "Store the public key of the scanner in $(Get-PvtPlace 'keys'). It works from the addresses above only."
     "Add one marked block to $(Get-PvtPlace 'config') for this account alone: only the key, one program, no terminal, no forwarding. Restart the SSH server. Sessions that are open can end."
@@ -2018,16 +2393,19 @@ function Install-PvtServer {
     catch { Stop-Pvt ('Windows did not install its SSH server. Often it is Windows Update that cannot be reached, or a policy of your company that points to another source. Windows says: ' + $_.Exception.Message) }
     # It can fail without a word: learn.microsoft.com, Add-WindowsCapability
     $script:PvtWaits = $again
-    if ($again) { Stop-Pvt 'Windows has to restart before its SSH server can run. Restart, and start this script again.' }
+    if ($again) { Stop-Pvt 'Windows has to restart before its SSH server can run. Nothing is broken. Restart Windows, and start this script again with the same line.' }
     if ($null -eq (Get-PvtService)) { Stop-Pvt 'Windows did not install its SSH server and does not say why. Look into Settings, System, Optional features. A policy of your company can be the reason.' }
 }
 
 function Set-PvtServer {
     # The one step that touches something that others may use. The new settings are tried in a file of their own, and
     # the old ones come back when the server does not start with them.
-    param([string]$UsersGroup)
+    param([string]$UsersGroup, [string[]]$Addresses, [bool]$InUse, [bool]$KeepOut)
     $service = Get-PvtService
     $config = Get-PvtPlace 'config'
+    # Windows may have needed 20 minutes to install the server. So this is looked at again, right before the server reads it.
+    $why = Get-PvtSshStranger
+    if ($why) { Stop-Pvt "$why There the SSH server keeps its settings, so it was not started. $PvtSshAdvice" }
     # First this: Windows does not start a service that is disabled.
     if ($service.Start -ne 'Auto') { Set-Service -Name sshd -StartupType Automatic -ErrorAction Stop }
     if (-not (Test-PvtStarted)) {
@@ -2043,39 +2421,43 @@ function Set-PvtServer {
     $text = $PvtLatin.GetString($old)
     $part = Split-PvtSettings $text
     $clean = $part[0] + $part[2]
-    $notes = Get-PvtNotes
-    $new = $PvtLatin.GetBytes((Add-PvtBlock -Text $clean -OnlyUs ([bool]$notes.only_us)))
+    $new = $PvtLatin.GetBytes((Add-PvtBlock -Text $clean -KeepOut $KeepOut))
     $trial = (Get-PvtPlace 'programs') + '\sshd_config.new'
     Set-PvtBytes -Path $trial -Bytes $new
     try {
-        $faults = @(Find-PvtFault -Settings (Read-PvtSettings -Sshd $service.Program -File $trial -User $PvtUser) -UsersGroup $UsersGroup)
+        $faults = @(Find-PvtFaults -Sshd $service.Program -File $trial -Addresses $Addresses -UsersGroup $UsersGroup)
         if ($faults.Count -gt 0) { Stop-Pvt ('The settings of the SSH server do not go together with the scan account. They stay as they are. ' + [string]::Join(' ', $faults)) }
-        if (-not $notes.only_us) {
-            # For everybody else nothing may change
+        if ($InUse) {
+            # For everybody else nothing may change, from here and from the scanner
+            $port = Get-PvtPort -Sshd $service.Program -File $trial
             foreach ($who in (Get-PvtMe), 'somebody-else') {
-                $was = Read-PvtSettings -Sshd $service.Program -File $config -User $who
-                $will = Read-PvtSettings -Sshd $service.Program -File $trial -User $who
-                if ([string]::Join("`n", $was) -cne [string]::Join("`n", $will)) { Stop-Pvt 'With the new block something would change for other people who use the SSH server. The settings stay as they are.' }
+                foreach ($try in @('127.0.0.1', '127.0.0.1', $port), @(Get-PvtTries -Addresses $Addresses[0] -Port $port)[0]) {
+                    $was = Read-PvtSettings -Sshd $service.Program -File $config -User $who -Try $try
+                    $will = Read-PvtSettings -Sshd $service.Program -File $trial -User $who -Try $try
+                    if ([string]::Join("`n", $was) -cne [string]::Join("`n", $will)) { Stop-Pvt 'With the new block something would change for other people who use the SSH server. The settings stay as they are.' }
+                }
             }
         }
     }
     finally { Remove-PvtFile $trial }
-    if (-not (Test-PvtSame $old $new)) {
-        Step-Pvt 'Writing the block for the scan account and restarting the SSH server'
-        Set-PvtBytes -Path $config -Bytes $new
-    }
     $good = $false
     try {
+        if (-not (Test-PvtSame $old $new)) {
+            Step-Pvt 'Writing the block for the scan account and restarting the SSH server'
+            Set-PvtBytes -Path $config -Bytes $new -Keep
+        }
         Restart-Service -Name sshd -Force -ErrorAction Stop
         $good = Wait-PvtService
     }
     finally {
         if (-not $good) {
-            Set-PvtBytes -Path $config -Bytes $old
+            # The old file itself lies beside the new one. Its way back needs no room on the disk.
+            Restore-PvtFile $config
             Start-Service -Name sshd -ErrorAction SilentlyContinue
         }
     }
     if (-not $good) { Stop-Pvt 'The SSH server did not start with the new block. Its old settings are back.' }
+    Remove-PvtFile "$config$PvtOld"
 }
 
 function Get-PvtMe { return [string]$env:USERNAME }
@@ -2086,10 +2468,9 @@ function Test-PvtStarted {
 }
 
 function Get-PvtPort {
-    # The port of the SSH server, 22 when its settings are not there yet
-    param($Service)
-    if ($null -eq $Service -or -not (Test-PvtStarted)) { return 22 }
-    $ports = @(Get-PvtValue -Settings (Read-PvtSettings -Sshd $Service.Program -File (Get-PvtPlace 'config') -User $PvtUser) -Name 'port')
+    # The port of the SSH server, as its settings say
+    param([string]$Sshd, [string]$File)
+    $ports = @(Get-PvtValue -Settings (Read-PvtSettings -Sshd $Sshd -File $File -User $PvtUser) -Name 'port')
     if ($ports.Count -eq 0) { return 22 }
     return [int]$ports[0]
 }
@@ -2100,53 +2481,74 @@ function Install-Pvt {
     $state = Get-PvtState
     Assert-PvtFree $state
     $group = Get-PvtUsersGroup
+    $why = Get-PvtSshStranger
+    if ($why) { Stop-Pvt "$why There the SSH server keeps its settings. Nothing was changed. $PvtSshAdvice" }
     if ($null -ne $state.Service) {
         if ($state.Service.More) { Stop-Pvt "The service of the SSH server starts with options of its own ($($state.Service.More)). This script leaves such a machine alone." }
         $shell = Get-PvtSetting -Path 'SOFTWARE\OpenSSH' -Name 'DefaultShell'
         if ($shell -and $shell -notmatch '\\(cmd|powershell|pwsh)\.exe$') { Stop-Pvt "The SSH server starts everything in the shell $shell. The program of the scan account may not start there. This script leaves such a machine alone." }
         if (Test-PvtStarted) {
-            $faults = @(Find-PvtFault -Before -Settings (Read-PvtSettings -Sshd $state.Service.Program -File (Get-PvtPlace 'config') -User $PvtUser) -UsersGroup $group)
+            $faults = @(Find-PvtFaults -Before -Sshd $state.Service.Program -File (Get-PvtPlace 'config') -Addresses $addresses -UsersGroup $group)
             if ($faults.Count -gt 0) { Stop-Pvt ('The settings of the SSH server do not go together with the scan account. ' + [string]::Join(' ', $faults)) }
         }
         if ((Get-PvtSetting -Path 'SOFTWARE\OpenSSH' -Name 'DefaultShellCommandOption')) { Stop-Pvt 'The SSH server has an option of its own for its shell (DefaultShellCommandOption). This script leaves such a machine alone.' }
     }
     elseif (@(Get-NetTCPConnection -LocalPort 22 -State Listen -ErrorAction SilentlyContinue).Count -gt 0) { Stop-Pvt 'Another program listens on port 22, perhaps an SSH server of another maker. This script leaves such a machine alone.' }
     elseif ($state.Capability -eq 'none') { Stop-Pvt "Windows does not know the optional feature 'OpenSSH Server' ($PvtCapability). Nothing was changed." }
-    # Who can write there decides who may log in. The rights in the sentence are those that the server gives the folder itself:
-    # wmain_sshd.c of github.com/PowerShell/openssh-portable.
-    $ssh = Get-PvtPlace 'ssh'
-    if ((Test-PvtFolder $ssh) -and (Test-PvtOthers $ssh)) { Stop-Pvt "Somebody who is no administrator may change the folder $ssh, where the SSH server keeps its settings. Nothing was changed. If nobody uses that folder, this line puts it right: icacls.exe $ssh /setowner ""*S-1-5-32-544"" ; icacls.exe $ssh /inheritance:r /grant:r ""*S-1-5-18:(OI)(CI)F"" ""*S-1-5-32-544:(OI)(CI)F"" ""*S-1-5-11:(OI)(CI)RX""" }
     if (-not (Confirm-Pvt -Title "This prepares the machine for the scanner of Provaset. It will:" -Plan (Get-PvtPlan $state $addresses) -Question 'Do all of this?')) { return }
 
     $programs = Get-PvtPlace 'programs'
+    $ssh = Get-PvtPlace 'ssh'
+    # The server is for the scanner alone when nobody else uses it, now and not only at the first run. When somebody has
+    # changed it since then, all of that stays, also the line that keeps others out when it is still there.
+    $onlyUs = -not $state.InUse
+    $keepOut = $onlyUs -or ($state.Opened.Count -gt 0 -and (Test-PvtKeepsOut))
     if ($null -eq $state.Notes) {
         Step-Pvt 'Writing down how the machine is now'
-        if (-not (Test-PvtFolder $programs)) { New-PvtFolder $programs }
-        if (@(Get-PvtNames $programs).Count -gt 0 -or (Test-PvtOthers $programs)) { Stop-Pvt "Somebody else uses $programs." }
+        if (-not (Test-PvtFolder $programs)) { New-PvtFolder -Path $programs -Rights $PvtAdminsOnly }
+        Remove-PvtFile ((Get-PvtPlace 'notes') + $PvtNew) # half of the notes, when the power failed at this very step
+        Assert-PvtNew $programs
         $start = 'none'; $running = $false
         if ($null -ne $state.Service) { $start = $state.Service.Start; $running = $state.Service.Running }
-        Save-PvtNotes ([ordered]@{ form = 1; service = $start; running = $running; wide_rule = $state.Wide; only_us = (-not $state.InUse)
-                ssh_folder = (Test-PvtFolder (Get-PvtPlace 'ssh')); ssh_names = [string]::Join('|', @(Get-PvtNames (Get-PvtPlace 'ssh'))); config = ($null -ne (Get-PvtBytes (Get-PvtPlace 'config'))); account = '' })
+        Save-PvtNotes ([ordered]@{ form = 1; service = $start; running = $running; wide_rule = $state.Wide; only_us = $onlyUs; closed = $false; undo = ''
+                ssh_folder = (Test-PvtFolder $ssh); ssh_names = [string]::Join('|', @(Get-PvtNames $ssh)); config = ($null -ne (Get-PvtBytes (Get-PvtPlace 'config'))); account = '' })
     }
     $notes = Get-PvtNotes
+    if ($null -eq $notes) { Stop-Pvt "The notes that were just written cannot be read again: $script:PvtNotesWhy." }
+    if ($notes.undo) { $notes.undo = ''; Save-PvtNotes $notes }
+
+    # Everybody may make a folder in C:\ProgramData. So these two are made now, before Windows fetches anything: in the
+    # minutes after that nobody can put his own in their place.
+    Step-Pvt 'Making the folders that only administrators can change'
+    Set-PvtData
+    if (-not (Test-PvtFolder $ssh)) { New-PvtFolder -Path $ssh -Rights $PvtOthersRead; Assert-PvtNew $ssh }
+    $why = Get-PvtSshStranger
+    if ($why) { Stop-Pvt "$why There the SSH server keeps its settings. $PvtSshAdvice" }
+    Repair-PvtConfig $state.Service
 
     if ($null -eq $state.Service) {
         try { Install-PvtServer }
         catch {
-            # Nothing else has happened yet. So the notes go too, unless the server comes with the next restart of Windows.
+            # Nothing else has happened yet. So this goes too, unless the server comes with the next restart of Windows.
             if ($null -eq $state.Notes -and -not $script:PvtWaits -and $null -eq (Get-PvtService)) {
-                Remove-PvtFile (Get-PvtPlace 'notes')
-                if (Remove-PvtFolder $programs) { $script:PvtStep = '' }
+                $clean = $notes.ssh_folder -or (Remove-PvtFolder $ssh)
+                $clean = (Remove-PvtFolder (Get-PvtPlace 'data')) -and $clean
+                if ($clean) {
+                    Remove-PvtFile (Get-PvtPlace 'notes')
+                    if (Remove-PvtFolder $programs) { $script:PvtStep = '' }
+                }
             }
             throw
         }
     }
 
-    if ($notes.only_us) {
+    if ($onlyUs) {
         Step-Pvt 'Closing port 22 for everybody but the scanner'
         if ((Get-PvtRule $PvtWideRule) -eq 'True') { Disable-NetFirewallRule -Name $PvtWideRule -ErrorAction Stop }
+        if (-not $notes.closed) { $notes.closed = $true; Save-PvtNotes $notes }
     }
-    $port = Get-PvtPort (Get-PvtService)
+    $port = 22
+    if (Test-PvtStarted) { $port = Get-PvtPort -Sshd (Get-PvtService).Program -File (Get-PvtPlace 'config') }
     if ((Get-PvtRule $PvtRule) -ne 'none') { Remove-NetFirewallRule -Name $PvtRule -ErrorAction Stop }
     [void](New-NetFirewallRule -Name $PvtRule -DisplayName 'Provaset: SSH from the scanner' -Description 'Made by Prepare-ProvasetTarget.ps1, which removes it with -Undo' -Enabled True -Direction Inbound -Action Allow -Protocol TCP -LocalPort $port -RemoteAddress $addresses -Profile Any -ErrorAction Stop)
 
@@ -2158,8 +2560,7 @@ function Install-Pvt {
         finally { $password.Dispose() }
         $account = Get-PvtAccount
     }
-    $notes.account = $account.Sid
-    Save-PvtNotes $notes
+    if ([string]$notes.account -cne $account.Sid) { $notes.account = $account.Sid; Save-PvtNotes $notes }
     if (-not $account.Enabled) { Stop-Pvt "The account '$PvtUser' is switched off. Somebody did that, so this script does not switch it on. -Undo removes it." }
     if ($group) {
         $id = @(Get-LocalGroup -ErrorAction Stop | Where-Object { $_.Name -eq $group })[0].SID
@@ -2169,27 +2570,28 @@ function Install-Pvt {
     if (-not $script:PvtDeniedWell) { Write-Pvt '  Windows did not take the ban on signing in at the screen. Nobody knows the password, so nobody can do it all the same.' }
 
     Step-Pvt "Writing the programs to $programs"
-    # First the rights of the folder: a file gets them when it is made.
+    # First the rights of the folder: a file gets them when it is made. One that is there goes, so that none keeps rights of its own.
+    foreach ($n in (Get-PvtPrograms).Keys) { Remove-PvtFile "$programs\$n" }
     Grant-PvtRights -Path $programs -Reader $account.Sid -Folder
     foreach ($n in (Get-PvtPrograms).Keys) { Set-PvtBytes -Path "$programs\$n" -Bytes (ConvertTo-PvtProgram (Get-PvtPrograms)[$n]) }
+    $why = Get-PvtStranger $programs
+    if ($why) { Stop-Pvt $why }
 
     Step-Pvt 'Storing the public key of the scanner'
     $keys = Get-PvtPlace 'keys'
-    if (-not (Test-PvtFolder (Get-PvtPlace 'ssh'))) { Set-PvtServer -UsersGroup $group }
+    Remove-PvtFile $keys
     Set-PvtBytes -Path $keys -Bytes ([System.Text.Encoding]::ASCII.GetBytes('restrict,from="' + [string]::Join(',', $addresses) + '" ' + $line + " provaset-scanner`n"))
     Grant-PvtRights -Path $keys
-    Set-PvtServer -UsersGroup $group
+    Set-PvtServer -UsersGroup $group -Addresses $addresses -InUse $state.InUse -KeepOut $keepOut
 
     Step-Pvt "Making the task '$PvtTaskFolder$PvtTask'"
     $data = Get-PvtPlace 'data'
-    if (-not (Test-PvtFolder $data)) {
-        New-PvtFolder $data
-        if (@(Get-PvtNames $data).Count -gt 0 -or (Test-PvtOthers $data)) { Stop-Pvt "Somebody else uses $data." }
-    }
+    Stop-PvtTask
+    Set-PvtData
     Grant-PvtRights -Path $data -Reader $account.Sid -Folder
     [void](Register-ScheduledTask -TaskPath $PvtTaskFolder -TaskName $PvtTask -Xml (Get-PvtTaskText) -Force -ErrorAction Stop)
     Step-Pvt 'Reading the facts for the first time. This takes a minute, sometimes five'
-    foreach ($n in 'facts.json', 'facts.error') { Remove-PvtFile "$data\$n" }
+    foreach ($n in $PvtFacts) { Remove-PvtFile "$data\$n" }
     Start-ScheduledTask -TaskPath $PvtTaskFolder -TaskName $PvtTask -ErrorAction Stop
     for ($i = 0; $i -lt 150 -and $null -eq (Get-PvtBytes "$data\facts.json") -and $null -eq (Get-PvtBytes "$data\facts.error"); $i++) { Start-PvtPause 2 }
 
@@ -2198,9 +2600,9 @@ function Install-Pvt {
     if (Test-Pvt) {
         Write-Pvt
         Write-Pvt 'Done. The scanner can read this machine now. Add it there as a Windows machine, and compare the host key above.'
-        Write-Pvt 'To take everything back: start this script with -Undo. So keep the file, or get it again from the console.'
+        Write-Pvt 'To take everything back: start this script with -Undo. So keep the file where it is, or get it again from the console.'
     }
-    else { $script:PvtCode = 2; Write-Pvt; Write-Pvt 'Not everything is right: see the lines with BAD. -Undo takes everything back.' }
+    else { $script:PvtCode = 2; Write-Pvt; Write-Pvt 'Not everything is right: see the lines with BAD. The scanner may not be able to read this machine. -Undo takes everything back.' }
 }
 
 # --- check --------------------------------------------------------------------------------
@@ -2225,23 +2627,35 @@ function Test-Pvt {
         elseif (@($PvtDenials | Where-Object { $denied[$_] -notcontains "*$($account.Sid)" -and $denied[$_] -notcontains $PvtUser }).Count -eq 0) { Write-Pvt '  ok   It may not sign in at the screen or over remote desktop' }
         else { Write-Pvt '  ?    Windows does not forbid it to sign in at the screen. A policy of your company may set this list itself. Nobody knows its password' }
     }
-    if ($null -ne $service) {
-        $faults = @('The settings of the SSH server cannot be read')
-        try { $faults = @(Find-PvtFault -Settings (Read-PvtSettings -Sshd $service.Program -File (Get-PvtPlace 'config') -User $PvtUser) -UsersGroup (Get-PvtUsersGroup)) } catch { $faults = @($_.Exception.Message) }
-        Write-PvtPoint ($faults.Count -eq 0) 'The SSH server gives it one program, and no terminal, no forwarding, no password' ([string]::Join(' ', $faults))
-    }
     $bytes = Get-PvtBytes (Get-PvtPlace 'keys')
     $keyLines = @(); if ($null -ne $bytes) { $keyLines = @([System.Text.Encoding]::ASCII.GetString($bytes) -split '\r?\n' | Where-Object { $_ -and -not $_.StartsWith('#') }) }
-    $fromText = ''; if ($keyLines.Count -eq 1 -and $keyLines[0] -match '^restrict,from="([^"]+)" ') { $fromText = $Matches[1] }
+    $fromText = ''; if ($keyLines.Count -eq 1 -and $keyLines[0] -match '^restrict,from="([0-9A-Fa-f:.,/]+)" ') { $fromText = $Matches[1] }
+    if ($null -ne $service) {
+        # For the addresses of the scanner, as the list of keys names them. When it is damaged, for this machine itself
+        $addresses = @('127.0.0.1'); if ($fromText) { $addresses = @($fromText.Split(',')) }
+        $faults = @('The settings of the SSH server cannot be read')
+        try { $faults = @(Find-PvtFaults -Sshd $service.Program -File (Get-PvtPlace 'config') -Addresses $addresses -UsersGroup (Get-PvtUsersGroup)) } catch { $faults = @($_.Exception.Message) }
+        $tried = [string]::Join(', ', @($addresses | ForEach-Object { Get-PvtEnds $_ }))
+        Write-PvtPoint ($faults.Count -eq 0) "The SSH server gives it one program, and no terminal, no forwarding, no password (asked for logins from $tried)" ([string]::Join(' ', $faults))
+    }
     Write-PvtPoint ($fromText -ne '') "One key may log in, from $fromText" 'The list of keys of the account is missing or was changed'
     Write-PvtPoint ((Get-PvtRule $PvtRule) -eq 'True') 'The firewall lets the scanner in' 'The rule of the firewall for the scanner is missing or switched off'
-    foreach ($p in @($programs, 'the programs'), @((Get-PvtPlace 'config'), 'the settings of the SSH server'), @((Get-PvtPlace 'keys'), 'the list of keys'), @($data, 'the file with the facts')) {
-        $open = $true
-        try { $open = Test-PvtOthers $p[0] } catch { $open = $true }
-        Write-PvtPoint (-not $open) "Only administrators may change $($p[1])" "Somebody who is no administrator may change $($p[1]), or it is missing: $($p[0])"
+    foreach ($w in @(Get-PvtWall)) { Write-Pvt "  ?    $w" }
+    # Each folder and each file in it: a file can have rights of its own
+    foreach ($p in @('programs', 'the programs'), @('ssh', 'the settings of the SSH server'), @('keys', 'the list of keys'), @('data', 'the file with the facts')) {
+        $place = Get-PvtPlace $p[0]
+        $why = ''
+        try {
+            if ($p[0] -eq 'ssh') { $why = Get-PvtSshStranger; if (-not $why -and $null -eq (Get-PvtBytes (Get-PvtPlace 'config'))) { $why = 'They are missing.' } }
+            elseif ($p[0] -eq 'keys') { if (Test-PvtOthers $place) { $why = "Somebody who is no administrator may change $place." } }
+            else { $why = Get-PvtStranger $place }
+        }
+        catch { $why = "It is missing, or its rights cannot be read: $place." }
+        Write-PvtPoint (-not $why) "Only administrators may change $($p[1])" "Not only administrators may change $($p[1]): $why"
     }
     $changed = @((Get-PvtPrograms).Keys | Where-Object { -not (Test-PvtSame (Get-PvtBytes "$programs\$_") (ConvertTo-PvtProgram (Get-PvtPrograms)[$_])) })
     Write-PvtPoint ($changed.Count -eq 0) 'The three programs are those of this script' ('These programs are missing, or from another version: ' + [string]::Join(', ', $changed) + '. Start this script again with -Key and -From')
+    if ($null -eq (Get-PvtNotes)) { $why = 'they are gone'; if ($script:PvtNotesWhy) { $why = $script:PvtNotesWhy }; Write-PvtPoint $false '' "The notes about the machine before the set-up cannot be used: $why. -Undo still works, and says what it cannot know" }
     $task = Get-PvtTaskState
     Write-PvtPoint ($null -ne $task -and $task.System) 'The task is there and runs as SYSTEM' 'The task is missing, or does not run as SYSTEM'
     $facts = Get-PvtBytes "$data\facts.json"
@@ -2252,7 +2666,15 @@ function Test-Pvt {
     if ($null -ne $failure) { $why = 'the reading failed with the word ' + [System.Text.Encoding]::ASCII.GetString($failure) }
     elseif ($null -ne $task -and -not $task.Running -and $task.Last -notin 0, 267009, 267011) { $why = "the task ended with the number $($task.Last)" } # it runs, it has not run yet: learn.microsoft.com, Task Scheduler Error and Success Constants
     if ($null -eq $when) { Write-PvtPoint $false '' "There are no facts: $why" }
-    else { Write-PvtPoint (([datetime]::UtcNow - $when).TotalHours -lt 26) "The facts are from $($when.ToLocalTime())" "The facts are from $($when.ToLocalTime()), which is too old: $why" }
+    else {
+        # The same limits as in the scanner: internal/document/machine.go
+        $most = 26; if ($script:PvtServer) { $most = 9 }
+        $age = ([datetime]::UtcNow - $when).TotalHours
+        if ($age -ge $most) { Write-PvtPoint $false '' "The facts are from $($when.ToLocalTime()), which is too old: $why" }
+        elseif ($null -ne $failure) { Write-PvtPoint $false '' "The facts are from $($when.ToLocalTime()), and since then this machine could not be read again: $why" }
+        elseif ($age -ge 9) { Write-Pvt "  ?    The facts are from $($when.ToLocalTime()). More than one reading is missing. After a night in sleep that is normal, and a new one should come within four hours" }
+        else { Write-PvtPoint $true "The facts are from $($when.ToLocalTime())" '' }
+    }
     if ($null -ne $service) {
         Write-Pvt
         Write-Pvt '  The host key of this machine. Compare it with the one that the scanner shows:'
@@ -2267,54 +2689,130 @@ function Test-Pvt {
 
 # --- undo ---------------------------------------------------------------------------------
 
+function Set-PvtOldServer {
+    # Takes the block out of the settings of the SSH server and starts it again. Returns what has to be said at the end.
+    param($Service, $Notes)
+    $config = Get-PvtPlace 'config'
+    $copy = Get-PvtBytes (Get-PvtPlace 'copy')
+    # Without a file from before there is nothing to compare with
+    if ($null -ne $Notes -and -not $Notes.config) { $copy = $null }
+    $old = Get-PvtBytes $config
+    $new = $null
+    if (Test-PvtEmpty $old) { if ($null -ne $copy) { $new = $copy; $old = $null } }
+    else {
+        $part = Split-PvtSettings ($PvtLatin.GetString($old))
+        $clean = $PvtLatin.GetBytes($part[0] + $part[2])
+        if ($part[1]) { $new = $clean }
+        if ($null -ne $copy -and -not (Test-PvtSame $copy $clean)) {
+            if ($part[1]) { "changes in $config that somebody made after the set-up" }
+            else {
+                # Nobody knows what happened to the file. So the old one is kept beside it.
+                Set-PvtBytes -Path "$config.before-provaset" -Bytes $copy
+                "the settings of the SSH server from before the set-up, in the file $config.before-provaset. The file $config is another one now and has no block of Provaset. Compare the two"
+            }
+        }
+    }
+    if ($null -eq $new) { return }
+    Set-PvtBytes -Path $config -Bytes $new -Keep
+    $good = $true
+    if ($null -ne $Service -and $Service.Running) {
+        $good = $false
+        try { Restart-Service -Name sshd -Force -ErrorAction Stop; $good = Wait-PvtService }
+        finally { if (-not $good) { Restore-PvtFile $config; Start-Service -Name sshd -ErrorAction SilentlyContinue } }
+    }
+    if (-not $good) { Stop-Pvt "The SSH server does not start without the block of Provaset. It is back in $config. Look at that file by hand." }
+    Remove-PvtFile "$config$PvtOld"
+}
+
 function Uninstall-Pvt {
     $notes = Get-PvtNotes
+    $lost = $script:PvtNotesWhy
     $account = Get-PvtAccount
     $traces = @(Get-PvtTraces)
-    $folders = @('data', 'programs' | Where-Object { (Test-PvtFolder (Get-PvtPlace $_)) -and @(Get-PvtNames (Get-PvtPlace $_)).Count -eq 0 })
-    if ($null -eq $notes -and $traces.Count -eq 0 -and $folders.Count -eq 0) { Write-Pvt 'Nothing of Provaset is set up here. Nothing to do.'; return }
-    $fresh = $null -ne $notes -and $notes.service -eq 'none'
+    $folders = @('data', 'programs' | Where-Object { (Test-PvtFolder (Get-PvtPlace $_)) -and @(Get-PvtNames (Get-PvtPlace $_) | Where-Object { $_ -ne "before.json$PvtNew" }).Count -eq 0 })
+    if ($null -eq $notes -and -not $lost -and $traces.Count -eq 0 -and $folders.Count -eq 0) { Write-Pvt 'Nothing of Provaset is set up here. Nothing to do.'; return }
+    $stays = @()
+    $service = $null
+    try { $service = Get-PvtService } catch { $stays += 'the SSH server of another maker, which this script does not touch' }
+    $ssh = Get-PvtPlace 'ssh'
+    $config = Get-PvtPlace 'config'
+
+    # $alone: this script made the server ready for the scanner alone. Without notes a line of the block says so.
+    # $now: what became of it. 'others': somebody has opened it. 'changed': somebody has changed it, and nobody else can log in.
+    # That is found out once, and the notes keep it for a second try.
+    $alone = $false; $now = 'alone'; $opened = @()
+    if ($null -ne $notes) {
+        $alone = $notes.only_us
+        if ($notes.undo) { $now = [string]$notes.undo }
+        elseif ($alone -and $null -ne $service) {
+            $opened = @(Get-PvtOpened $notes)
+            if ($opened.Count -gt 0) { $now = $(if (Test-PvtKeepsOut) { 'changed' } else { 'others' }) }
+        }
+    }
+    else {
+        $bytes = Get-PvtBytes $config
+        if ($null -ne $bytes) { $alone = $PvtLatin.GetString($bytes) -match "(?m)^AllowUsers $PvtUser\r?$" -and $PvtLatin.GetString($bytes).Contains('# BEGIN PROVASET') }
+    }
+    $fresh = $alone -and $now -eq 'alone' -and $null -ne $notes -and $notes.service -eq 'none'
     $plan = @(
         "Remove the task, the programs, the facts, the key, the rule of the firewall, and the block in the settings of the SSH server"
         "Remove the account '$PvtUser' and its folder below C:\Users"
     )
-    if ($fresh) { $plan += 'Remove the SSH server of Windows, its settings and its host keys, because this script installed it' }
-    elseif ($null -ne $notes -and $notes.only_us) { $plan += "Put the SSH server back to how it was: start type $($notes.service), running: $($notes.running)" }
+    if ($fresh) { $plan += 'Remove the SSH server of Windows, its settings and its host keys, because this script installed it and nobody else uses it, as far as it can see' }
+    elseif ($now -ne 'alone') {
+        if ($now -eq 'others') { $plan += 'Leave the SSH server running, although this script made it ready for the scanner alone, because others can use it now:' }
+        else { $plan += 'Switch the SSH server off and leave it here with its settings, because somebody has changed it since the set-up:' }
+        foreach ($o in $opened) { $plan += "     $o." }
+        if ($now -eq 'others') { $plan += '     Restart it once. Sessions that are open can end.' }
+        else { $plan += '     Until now nobody but the scan account could log in. It stays off, so that this does not open it for everybody.' }
+    }
+    elseif ($alone -and $null -ne $notes) { $plan += "Put the SSH server back to how it was: start type $($notes.service), running: $($notes.running)" }
+    elseif ($alone) { $plan += 'Stop the SSH server and let it no longer start with Windows. It was ready for the scanner alone' }
     else { $plan += 'Restart the SSH server. Sessions that are open can end' }
+    if ($null -eq $notes) {
+        $why = 'they are gone'; if ($lost) { $why = $lost }
+        $plan += "     PLEASE NOTE: the notes about how this machine was before cannot be used: $why. So this script takes back only what has its name."
+    }
     if (-not (Confirm-Pvt -Title 'This takes back what this script did. It will:' -Plan $plan -Question 'Do all of this?')) { return }
-    $stays = @()
+    if ($null -ne $notes -and $notes.undo -eq '') {
+        # Only for a second try. A full disk does not stop -Undo here.
+        $notes.undo = $now; $notes.closed = $false
+        try { Save-PvtNotes $notes } catch { Write-Pvt '  The notes could not be changed. That does no harm.' }
+    }
 
     Step-Pvt 'Removing the task'
     if ($null -ne (Get-PvtTaskState)) {
-        Stop-ScheduledTask -TaskPath $PvtTaskFolder -TaskName $PvtTask -ErrorAction SilentlyContinue
+        Stop-PvtTask
         Unregister-ScheduledTask -TaskPath $PvtTaskFolder -TaskName $PvtTask -Confirm:$false -ErrorAction Stop
-        try { Remove-PvtTaskFolder } catch { $stays += 'the empty folder "Provaset" in the Task Scheduler' }
     }
+    if (Test-PvtTaskFolder) { try { Remove-PvtTaskFolder } catch { $stays += 'the empty folder "Provaset" in the Task Scheduler' } }
 
     Step-Pvt 'Taking the scan account out of the SSH server'
-    $config = Get-PvtPlace 'config'
-    $service = Get-PvtService
-    $old = Get-PvtBytes $config
-    if ($null -ne $old -and -not $fresh) {
-        $part = Split-PvtSettings ($PvtLatin.GetString($old))
-        if ($part[1]) {
-            $new = $PvtLatin.GetBytes($part[0] + $part[2])
-            Set-PvtBytes -Path $config -Bytes $new
-            $good = $true
-            if ($null -ne $service -and $service.Running) {
-                $good = $false
-                try { Restart-Service -Name sshd -Force -ErrorAction Stop; $good = Wait-PvtService }
-                finally { if (-not $good) { Set-PvtBytes -Path $config -Bytes $old; Start-Service -Name sshd -ErrorAction SilentlyContinue } }
-            }
-            if (-not $good) { Stop-Pvt "The SSH server does not start without the block of Provaset. It is back in $config. Look at that file by hand." }
-            $copy = Get-PvtBytes (Get-PvtPlace 'copy')
-            if ($null -ne $copy -and $notes.config -and -not (Test-PvtSame $copy $new)) { $stays += "changes in $config that somebody made after the set-up" }
-        }
+    $copyStays = $false
+    if (Test-PvtFolder $ssh) {
+        Repair-PvtConfig $service
+        if (-not $fresh) { $stays += @(Set-PvtOldServer -Service $service -Notes $notes) }
+        foreach ($n in $PvtNew, $PvtOld, '') { Remove-PvtFile ((Get-PvtPlace 'keys') + $n) }
     }
-    Remove-PvtFile (Get-PvtPlace 'keys')
+    elseif ($null -ne $notes -and $notes.config -and $null -ne (Get-PvtBytes (Get-PvtPlace 'copy'))) {
+        $copyStays = $true
+        $stays += "the settings of the SSH server from before the set-up, in the file $(Get-PvtPlace 'copy'). Its folder $ssh is gone"
+    }
     if ((Get-PvtRule $PvtRule) -ne 'none') { Remove-NetFirewallRule -Name $PvtRule -ErrorAction Stop }
 
-    if ($null -ne $notes -and $notes.only_us) {
+    if ($now -eq 'others') { $stays += 'the SSH server, its settings, its host keys and its rule of the firewall, because others can use it now. If nobody does: Settings, System, Optional features' }
+    elseif ($alone -and ($null -eq $notes -or $now -eq 'changed')) {
+        Step-Pvt 'Switching the SSH server off'
+        if ($null -ne $service) {
+            if ($service.Running) { Stop-Service -Name sshd -Force -ErrorAction Stop }
+            $type = 'Manual'; if ($null -ne $notes -and $notes.service -eq 'Disabled') { $type = 'Disabled' }
+            if ($service.Start -eq 'Auto') { Set-Service -Name sshd -StartupType $type -ErrorAction Stop }
+        }
+        $why = 'Nobody knows any more whether it was there before'; if ($now -eq 'changed') { $why = 'Somebody has changed it since the set-up' }
+        $stays += "the SSH server of Windows, switched off, with its settings in $ssh. $why. If nobody needs it: Settings, System, Optional features"
+        if ((Get-PvtRule $PvtWideRule) -eq 'False') { $stays += "the rule '$PvtWideRule' of the firewall, switched off" }
+    }
+    elseif ($alone) {
         Step-Pvt 'Putting the SSH server back to how it was'
         if (-not $notes.running -and $null -ne $service -and $service.Running) { Stop-Service -Name sshd -Force -ErrorAction Stop }
         if ($fresh) {
@@ -2329,7 +2827,6 @@ function Uninstall-Pvt {
             if ($type -and $null -ne $service) { Set-Service -Name sshd -StartupType $type -ErrorAction Stop }
             if ($notes.wide_rule -eq 'True' -and (Get-PvtRule $PvtWideRule) -eq 'False') { Enable-NetFirewallRule -Name $PvtWideRule -ErrorAction Stop }
         }
-        $ssh = Get-PvtPlace 'ssh'
         if (-not $notes.config) { Remove-PvtFile $config }
         # What the server made at its first start, and nothing that was there before
         $had = @([string]$notes.ssh_names -split '\|')
@@ -2352,14 +2849,19 @@ function Uninstall-Pvt {
     Step-Pvt 'Removing the files'
     Clear-PvtRights
     # The notes go last: until then -Undo can be started again.
-    $files = [ordered]@{ data = @('facts.json', 'facts.new', 'facts.error'); programs = @((Get-PvtPrograms).Keys) + 'sshd_config.new', 'sshd_config.before', 'before.json' }
+    $files = [ordered]@{ data = $PvtFacts; programs = @((Get-PvtPrograms).Keys) + 'sshd_config.new', 'sshd_config.before', 'before.json' }
     foreach ($p in $files.Keys) {
         $path = Get-PvtPlace $p
-        foreach ($n in $files[$p]) { Remove-PvtFile "$path\$n" }
-        if (-not (Remove-PvtFolder $path)) { $stays += "the folder $path, because it holds something that this script does not know" }
+        if (-not (Test-PvtFolder $path)) { continue }
+        if (Test-PvtLink $path) { $stays += "$path, a link to another place that this script did not make"; continue }
+        foreach ($n in $files[$p]) {
+            if ($n -eq 'sshd_config.before' -and $copyStays) { continue }
+            foreach ($end in $PvtNew, $PvtOld, '') { Remove-PvtFile "$path\$n$end" }
+        }
+        if (-not (Remove-PvtFolder $path)) { $stays += "the folder $path, because it holds something that this script does not know or keeps for you" }
     }
     $stays += 'lines in the event log of Windows, which nobody should remove'
-    if ($null -eq $notes) { $stays += 'the SSH server as it is now. The notes about how it was are gone' }
+    if ($null -eq $notes -and -not $alone) { $stays += 'the SSH server as it is now. The notes about how it was are gone' }
     Write-Pvt
     Write-Pvt 'Done. The scanner can no longer log in here. What stays:'
     foreach ($s in $stays) { Write-Pvt "  - $s" }
@@ -2370,6 +2872,8 @@ function Uninstall-Pvt {
 $script:PvtCode = 0
 $script:PvtStep = ''
 $script:PvtWaits = $false
+$script:PvtServer = $false
+$script:PvtNotesWhy = ''
 $script:PvtSure = [bool]$Yes
 $script:PvtMay = $PSCmdlet.ShouldProcess('this machine', 'prepare it for the scanner of Provaset')
 try {
@@ -2378,7 +2882,7 @@ try {
     $reason = Get-PvtRefusal
     if ($reason) { Stop-Pvt $reason }
     if ($Check) {
-        if ($null -eq (Get-PvtNotes) -and @(Get-PvtTraces).Count -eq 0) { Write-Pvt 'Nothing of Provaset is set up here.'; $script:PvtCode = 3 }
+        if ($null -eq (Get-PvtNotes) -and -not $script:PvtNotesWhy -and @(Get-PvtTraces).Count -eq 0) { Write-Pvt 'Nothing of Provaset is set up here.'; $script:PvtCode = 3 }
         elseif (Test-Pvt) { Write-Pvt; Write-Pvt 'Everything is right.' }
         else { Write-Pvt; Write-Pvt "$script:PvtBad of these points are wrong."; $script:PvtCode = 3 }
     }
@@ -2392,7 +2896,8 @@ catch {
     Write-Pvt
     if ($script:PvtStep) { Write-Pvt "STOPPED at this step: $script:PvtStep" } else { Write-Pvt 'STOPPED. Nothing was changed.' }
     Write-Pvt "Reason: $($_.Exception.Message)"
-    if ($script:PvtStep -and -not $Undo) { Write-Pvt 'What was done until here can be taken back: start this script with -Undo.' }
+    if ($script:PvtWaits) { Write-Pvt 'Only when you want to give up: -Undo takes back what was done until here.' }
+    elseif ($script:PvtStep -and -not $Undo) { Write-Pvt 'What was done until here can be taken back: start this script with -Undo.' }
     if ($script:PvtStep -and $Undo) { Write-Pvt 'Start this script with -Undo once more when the reason is gone.' }
     $script:PvtCode = 2
 }

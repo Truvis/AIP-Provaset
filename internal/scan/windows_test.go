@@ -123,7 +123,8 @@ func TestAWindowsMachineThatWasNotRead(t *testing.T) {
 		"an open guard": {nil, func(_, a map[string]any) {
 			a["guard.program_writable_by_others"] = map[string]any{"state": "ok", "value": true}
 		}, "somebody who is no administrator may change"},
-		"an old one": {nil, func(d, _ map[string]any) { d["collected_at"] = "2026-12-20T10:00:00Z" }, "134 hours old"},
+		"a server whose task stands still": {nil, func(d, _ map[string]any) { d["collected_at"] = "2026-12-25T14:00:00Z" }, "10 hours old"},
+		"an old one":                       {nil, func(d, _ map[string]any) { d["collected_at"] = "2026-12-20T10:00:00Z" }, "134 hours old"},
 		"a copied one": {nil, func(d, _ map[string]any) {
 			d["host_keys"] = []string{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAnotherMachine"}
 		}, "other host keys"},
@@ -166,6 +167,17 @@ func TestWhatAWindowsMachineLacksIsSaid(t *testing.T) {
 	tr := scanWindows(t, target, windowsRows(t), opts)
 	said := strings.Join(tr.Incomplete, "\n")
 	if tr.Error != "" || !strings.Contains(said, "no ban on terminals") || !strings.Contains(said, "nobody knows whether only administrators may change the list of keys") {
+		t.Errorf("%q\n%s", tr.Error, said)
+	}
+	// The task has failed since yesterday. The old facts of a Windows 11 count, and the report says so.
+	gives(t, m, "windows-11-26h2-standard", func(d, _ map[string]any) { d["collected_at"] = "2026-12-25T00:00:00Z" })
+	good := m.Answer
+	m.Answer = func(asked string) (string, string, int) {
+		out, text, status := good(asked)
+		return strings.Replace(out, "Z ok-----", "Z ManagementException-----", 1), text, status
+	}
+	tr = scanWindows(t, target, windowsRows(t), opts)
+	if said = strings.Join(tr.Incomplete, "\n"); tr.Error != "" || !strings.Contains(said, "could not read itself the last time (ManagementException)") || strings.Contains(said, "writes new ones") {
 		t.Errorf("%q\n%s", tr.Error, said)
 	}
 	// A longer age than usual is a choice of the person who scans.

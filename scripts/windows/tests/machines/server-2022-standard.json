@@ -189,7 +189,28 @@
     ]
    ]
   },
-  "C:\\ProgramData\\ssh\\provaset_authorized_keys": "refused"
+  "C:\\ProgramData\\ssh\\provaset_authorized_keys": "refused",
+  "C:\\ProgramData\\Provaset": "refused",
+  "C:\\ProgramData\\ssh": {
+   "owner": "S-1-5-32-544",
+   "rules": [
+    [
+     "Allow",
+     "S-1-5-18",
+     2032127
+    ],
+    [
+     "Allow",
+     "S-1-5-32-544",
+     2032127
+    ],
+    [
+     "Allow",
+     "S-1-5-11",
+     1179817
+    ]
+   ]
+  }
  },
  "shell": [
   "5.1.20348.2110",

@@ -5,8 +5,15 @@
 # The commands take the parameters that Microsoft documents and no others, so a wrong name is found here. The settings of
 # the SSH server are read by a real sshd of OpenSSH. What none of this shows: that Windows does what is played here.
 
+# Each change is also a moment at which the power can fail: with $global:Shots the machine is kept as it stands then.
+# $global:Full is the change from which on the disk is full. $global:During runs while Windows fetches the SSH server, and
+# $global:Thinking while the person reads the list.
+foreach ($n in 'Full', 'Shots', 'During', 'Thinking') { if (-not (Test-Path "Variable:global:$n")) { Set-Variable -Scope Global -Name $n -Value $null } }
+
+function Add-Shot { param([string]$What) if ($null -ne $global:Shots) { [void]$global:Shots.Add(@($What, (ConvertTo-Json -Depth 9 $global:M))) } }
 function Use-Change {
     param([string]$What)
+    Add-Shot $What
     $global:M.changes++
     [void]$global:Log.Add($What)
     if ($global:M.changes -eq $global:FailAt) { throw [System.InvalidOperationException]::new("planned failure of: $What") }
@@ -15,34 +22,73 @@ function Stop-NotFound { param($Cmdlet, [string]$Text) $Cmdlet.WriteError([Syste
 
 function Get-PvtPlace {
     param([string]$Name)
-    return @{ system = 'C:\Windows\system32'; programs = 'C:\Program Files\Provaset'; notes = 'C:\Program Files\Provaset\before.json'; copy = 'C:\Program Files\Provaset\sshd_config.before'
+    return @{ system = 'C:\Windows\system32'; setup = 'C:\Program Files\ProvasetSetup'; programs = 'C:\Program Files\Provaset'; notes = 'C:\Program Files\Provaset\before.json'; copy = 'C:\Program Files\Provaset\sshd_config.before'
         data = 'C:\ProgramData\Provaset'; ssh = 'C:\ProgramData\ssh'; config = 'C:\ProgramData\ssh\sshd_config'; keys = 'C:\ProgramData\ssh\provaset_authorized_keys' }[$Name]
 }
 function Test-PvtAdministrator { return $global:M.admin }
 function Get-PvtShell { return @($global:M.shell) }
+function Get-PvtMyself { return $global:M.myself }
+function Get-PvtLocal { return @($global:M.local) }
+function Get-PvtSid { param([string]$Name) return [string]@{ 'SYSTEM' = 'S-1-5-18'; "Syst$([char]0xE8)me" = 'S-1-5-18'; 'erika.mustermann' = 'S-1-5-21-1111111111-2222222222-3333333333-1001' }[$Name] }
 function Get-PvtMe { return $global:M.me }
 function Start-PvtPause { param([int]$Seconds) $global:Waited += $Seconds }
-function Read-Host { param([string]$Prompt) if ($null -eq $global:Answer) { throw 'nobody is here' } return $global:Answer }
+function Read-Host { param([string]$Prompt) if ($global:Thinking) { & $global:Thinking }; if ($null -eq $global:Answer) { throw 'nobody is here' } return $global:Answer }
 
 # --- files -------------------------------------------------------------------------------
-$AdminsOnly = @{ owner = 'S-1-5-32-544'; rules = @(@('Allow', 'S-1-5-18', 2032127), @('Allow', 'S-1-5-32-544', 2032127)) }
-function Copy-Acl { param($From) return @{ owner = $From.owner; rules = @($From.rules | ForEach-Object { , @($_[0], $_[1], $_[2]) }) } }
+# Rights as Windows has them: a file or a folder has an owner and rules of its own, and takes over the rules of the folder
+# above it unless it is protected. So a file with rules of its own keeps them, whatever happens to its folder.
+function New-Acl { param([bool]$Protected, [object[]]$Rules = @(), [string]$Owner = 'S-1-5-32-544') return @{ owner = $Owner; protected = $Protected; rules = @($Rules) } }
+$Admins = @(@('Allow', 'S-1-5-18', 2032127), @('Allow', 'S-1-5-32-544', 2032127))
 function Get-Above { param([string]$Path) return $Path.Substring(0, $Path.LastIndexOf('\')) }
+function Get-Rights {
+    # What counts for a file: its own rules and those from above
+    param([string]$Path)
+    $acl = $global:M.acl[$Path]
+    foreach ($r in $acl.rules) { , $r }
+    if (-not $acl.protected -and $Path.Contains('\')) { Get-Rights (Get-Above $Path) }
+}
 function Get-PvtBytes { param([string]$Path) if (-not $global:M.files.ContainsKey($Path)) { return $null } return , [Convert]::FromBase64String($global:M.files[$Path]) }
-function Set-PvtBytes {
+function Write-PvtFile {
+    # A failure, a full disk or the end of the power leaves half of the file
     param([string]$Path, [byte[]]$Bytes)
+    if (-not $global:M.folders.ContainsKey((Get-Above $Path))) { throw [System.IO.DirectoryNotFoundException]::new($Path) }
+    if ($global:M.files.ContainsKey($Path)) { throw [System.IO.IOException]::new("The file '$Path' already exists.") }
+    $half = [byte[]]::new([int][Math]::Floor($Bytes.Length / 2)); [Array]::Copy($Bytes, $half, $half.Length)
+    $global:M.files[$Path] = [Convert]::ToBase64String($half); $global:M.acl[$Path] = New-Acl $false @() $global:M.maker
     Use-Change "write $Path"
-    $above = Get-Above $Path
-    if (-not $global:M.folders.ContainsKey($above)) { throw [System.IO.DirectoryNotFoundException]::new($Path) }
-    if (-not $global:M.files.ContainsKey($Path)) { $global:M.acl[$Path] = Copy-Acl $global:M.acl[$above] }
+    if ($global:Full -and $global:M.changes -ge $global:Full) { throw [System.IO.IOException]::new('There is not enough space on the disk.') }
     $global:M.files[$Path] = [Convert]::ToBase64String($Bytes)
 }
+function Move-PvtFile {
+    # learn.microsoft.com, ReplaceFileW: the rules of the replaced file stay. It has two steps, and the power can fail between them.
+    param([string]$From, [string]$To, [string]$Old)
+    if (-not $global:M.files.ContainsKey($From)) { throw [System.IO.FileNotFoundException]::new($From) }
+    Use-Change "swap $To"
+    if ($global:M.files.ContainsKey($To)) {
+        $rights = $global:M.acl[$To]
+        $global:M.files[$Old] = $global:M.files[$To]; $global:M.acl[$Old] = $rights
+        $global:M.files.Remove($To); $global:M.acl.Remove($To)
+        Add-Shot "in the middle of: swap $To"
+        $global:M.acl[$To] = New-Acl $rights.protected $rights.rules $global:M.acl[$From].owner
+    }
+    else { $global:M.acl[$To] = $global:M.acl[$From] }
+    $global:M.files[$To] = $global:M.files[$From]; $global:M.files.Remove($From); $global:M.acl.Remove($From)
+}
+function Test-PvtLink { param([string]$Path) if (-not $global:M.acl.ContainsKey($Path)) { throw [System.IO.FileNotFoundException]::new($Path) }; return $global:M.links -contains $Path }
 function Test-PvtFolder { param([string]$Path) return $global:M.folders.ContainsKey($Path) }
 function Get-PvtNames {
     param([string]$Path)
     return @(@($global:M.files.Keys) + @($global:M.folders.Keys) | Where-Object { $_.StartsWith("$Path\") -and -not $_.Substring($Path.Length + 1).Contains('\') } | ForEach-Object { $_.Substring($Path.Length + 1) } | Sort-Object)
 }
-function New-PvtFolder { param([string]$Path) Use-Change "make the folder $Path"; $global:M.folders[$Path] = $true; $global:M.acl[$Path] = Copy-Acl $AdminsOnly }
+function New-PvtFolder {
+    # .NET says nothing when the folder is there already, and does not touch it
+    param([string]$Path, [string]$Rights)
+    if ($Rights -cnotmatch '^O:BAG:BAD:PAI\(A;OICI;FA;;;SY\)\(A;OICI;FA;;;BA\)(\(A;OICI;0x1200a9;;;AU\))?$') { throw "other rights than expected: $Rights" }
+    $rules = $Admins; if ($Matches[1]) { $rules = $Admins + , @('Allow', 'S-1-5-11', 1179817) }
+    Use-Change "make the folder $Path"
+    if ($global:M.folders.ContainsKey($Path)) { return }
+    $global:M.folders[$Path] = $true; $global:M.acl[$Path] = New-Acl $true $rules
+}
 function Remove-PvtFile { param([string]$Path) if ($global:M.files.ContainsKey($Path)) { Use-Change "delete $Path"; $global:M.files.Remove($Path); $global:M.acl.Remove($Path) } }
 function Remove-PvtFolder {
     param([string]$Path)
@@ -53,9 +99,9 @@ function Remove-PvtFolder {
 function Get-Acl {
     [CmdletBinding()] param([string]$LiteralPath)
     if (-not $global:M.acl.ContainsKey($LiteralPath)) { throw [System.Management.Automation.ItemNotFoundException]::new($LiteralPath) }
-    $acl = [pscustomobject]@{ Data = $global:M.acl[$LiteralPath] }
-    $acl | Add-Member ScriptMethod GetOwner { param($Kind) [pscustomobject]@{ Value = $this.Data.owner } }
-    $acl | Add-Member ScriptMethod GetAccessRules { param($Explicit, $Inherited, $Kind) foreach ($r in $this.Data.rules) { [pscustomobject]@{ AccessControlType = $r[0]; IdentityReference = [pscustomobject]@{ Value = $r[1] }; FileSystemRights = [int]$r[2] } } }
+    $acl = [pscustomobject]@{ Owned = $global:M.acl[$LiteralPath].owner; Rules = @(Get-Rights $LiteralPath) }
+    $acl | Add-Member ScriptMethod GetOwner { param($Kind) [pscustomobject]@{ Value = $this.Owned } }
+    $acl | Add-Member ScriptMethod GetAccessRules { param($Explicit, $Inherited, $Kind) foreach ($r in $this.Rules) { [pscustomobject]@{ AccessControlType = $r[0]; IdentityReference = [pscustomobject]@{ Value = $r[1] }; FileSystemRights = [int]$r[2] } } }
     return $acl
 }
 
@@ -84,14 +130,16 @@ function Invoke-PvtProgram {
             $acl = $global:M.acl[$path]
             if ($Arguments[1] -eq '/setowner') { $acl.owner = $Arguments[2].TrimStart('*'); return @{ Code = 0; Lines = @() } }
             if ("$($Arguments[1..2])" -ne '/inheritance:r /grant:r') { throw "icacls: $Arguments" }
+            # What was taken over goes. A rule that somebody gave the file by name stays, unless this line names the same one.
+            $acl.protected = $true
             $rules = @()
             foreach ($a in $Arguments[3..($Arguments.Count - 1)]) {
                 if ($a -cnotmatch '^\*(S-1-[0-9-]+):(\(OI\)\(CI\))?(F|RX)$') { throw "icacls does not know this: $a" }
                 if ([bool]$Matches[2] -ne $global:M.folders.ContainsKey($path)) { throw "icacls: inheritance is for folders: $a" }
                 $rules += , @('Allow', $Matches[1], @{ F = 2032127; RX = 1179817 }[$Matches[3]])
             }
-            $acl.rules = $rules
-            if ($global:M.folders.ContainsKey($path)) { foreach ($n in @($global:M.files.Keys | Where-Object { $_.StartsWith("$path\") })) { $global:M.acl[$n].rules = $rules } }
+            $named = @($rules | ForEach-Object { $_[1] })
+            $acl.rules = @(@($acl.rules | Where-Object { $_[1] -notin $named }) + $rules)
             return @{ Code = 0; Lines = @() }
         }
         '^C:\\Windows\\system32\\secedit\.exe$' {
@@ -102,14 +150,14 @@ function Invoke-PvtProgram {
                 $text = "[Unicode]`r`nUnicode=yes`r`n[Privilege Rights]`r`n"
                 foreach ($r in ($global:M.rights.Keys | Sort-Object)) { if (@($global:M.rights[$r]).Count) { $text += "$r = $([string]::Join(',', @($global:M.rights[$r])))`r`n" } }
                 $global:M.files[$cfg] = [Convert]::ToBase64String([byte[]]([Text.Encoding]::Unicode.GetPreamble() + [Text.Encoding]::Unicode.GetBytes("$text[Version]`r`nsignature=`"`$CHICAGO`$`"`r`nRevision=1`r`n")))
-                $global:M.acl[$cfg] = Copy-Acl $AdminsOnly
+                $global:M.acl[$cfg] = New-Acl $false
                 return @{ Code = 0; Lines = @() }
             }
             if ($Arguments[0] -ne '/configure' -or $Arguments -notcontains '/db') { throw "secedit: $Arguments" }
             Use-Change 'user rights'
             $text = [Text.Encoding]::Unicode.GetString((Get-PvtBytes $cfg)).TrimStart([char]0xFEFF)
             if (-not $text.StartsWith("[Unicode]`r`nUnicode=yes") -or $text -notmatch '(?m)^signature="\$CHICAGO\$"\r$') { throw 'secedit: this is no template' }
-            foreach ($n in 'rights.sdb', 'rights.jfm', 'rights.log') { $global:M.files["C:\Program Files\Provaset\$n"] = ''; $global:M.acl["C:\Program Files\Provaset\$n"] = Copy-Acl $AdminsOnly }
+            foreach ($n in 'rights.sdb', 'rights.jfm', 'rights.log') { $global:M.files["C:\Program Files\Provaset\$n"] = ''; $global:M.acl["C:\Program Files\Provaset\$n"] = New-Acl $false }
             if ($global:M.secedit -eq 'deaf') { return @{ Code = 0; Lines = @() } }
             foreach ($line in ($text.Substring($text.IndexOf('[Privilege Rights]')) -split "`r`n" | Select-Object -Skip 1 | Where-Object { $_ })) {
                 $w = $line -split ' = ', 2
@@ -123,7 +171,7 @@ function Invoke-PvtProgram {
 
 # --- services and the SSH server -------------------------------------------------------------
 $DefaultConfig = "# settings of the server`r`nAuthorizedKeysFile`t.ssh/authorized_keys`r`nSubsystem`tsftp`tsftp-server.exe`r`n`r`nMatch Group administrators`r`n       AuthorizedKeysFile __PROGRAMDATA__/ssh/administrators_authorized_keys`r`n"
-function Set-Played { param([string]$Path, [byte[]]$Bytes) $global:M.files[$Path] = [Convert]::ToBase64String($Bytes); if (-not $global:M.acl.ContainsKey($Path)) { $global:M.acl[$Path] = Copy-Acl $AdminsOnly } }
+function Set-Played { param([string]$Path, [byte[]]$Bytes) $global:M.files[$Path] = [Convert]::ToBase64String($Bytes); if (-not $global:M.acl.ContainsKey($Path)) { $global:M.acl[$Path] = New-Acl $false } }
 function Get-CimInstance {
     [CmdletBinding()] param([string]$ClassName, [string]$Filter, [string[]]$Property)
     if ($ClassName -eq 'Win32_Service' -and $Filter -eq "Name='sshd'") {
@@ -138,8 +186,8 @@ function Remove-CimInstance { [CmdletBinding()] param([Parameter(ValueFromPipeli
 function Start-Played {
     # What the server does when Windows starts it: wmain_sshd.c of github.com/PowerShell/openssh-portable
     $ssh = 'C:\ProgramData\ssh'
-    foreach ($f in $ssh, "$ssh\logs") { if (-not $global:M.folders.ContainsKey($f)) { $global:M.folders[$f] = $true; $global:M.acl[$f] = Copy-Acl $AdminsOnly } }
-    if (-not $global:M.files.ContainsKey("$ssh\sshd_config")) { Set-Played "$ssh\sshd_config" ([Text.Encoding]::ASCII.GetBytes($DefaultConfig)) }
+    foreach ($f in $ssh, "$ssh\logs") { if (-not $global:M.folders.ContainsKey($f)) { $global:M.folders[$f] = $true; $global:M.acl[$f] = New-Acl $true $(if ($f -eq $ssh) { $Admins + , @('Allow', 'S-1-5-11', 1179817) } else { $Admins }) } }
+    if (-not $global:M.files.ContainsKey("$ssh\sshd_config")) { Set-Played "$ssh\sshd_config" (Get-PvtBytes 'C:\Windows\System32\OpenSSH\sshd_config_default') }
     if (-not $global:M.files.ContainsKey("$ssh\ssh_host_ed25519_key")) {
         Set-Played "$ssh\ssh_host_ed25519_key" ([byte[]]@(1))
         Set-Played "$ssh\ssh_host_ed25519_key.pub" ([Text.Encoding]::ASCII.GetBytes("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPlayedPlayedPlayedPlayedPlayedPlayedPlay SYSTEM@PVS-HOST-77`n"))
@@ -159,19 +207,27 @@ function Add-WindowsCapability {
     Use-Change 'install the server'
     if ($global:M.source -eq 'silent') { return [pscustomobject]@{ Online = $true; RestartNeeded = $false } }
     if ($global:M.source -eq 'refused') { throw 'Add-WindowsCapability failed. Error code = 0x800f0954' }
-    if ($global:M.source -eq 'restart') { return [pscustomobject]@{ Online = $true; RestartNeeded = $true } }
+    if ($global:M.source -eq 'restart') { if ($global:During) { & $global:During }; return [pscustomobject]@{ Online = $true; RestartNeeded = $true } }
     $global:M.capability = 'Installed'
     $global:M.service = @{ path = 'C:\Windows\System32\OpenSSH\sshd.exe'; start = 'Manual'; state = 'Stopped' }
     $global:M.rules['OpenSSH-Server-In-TCP'] = @{ enabled = 'True'; port = 22; from = @('Any') }
+    Set-Played 'C:\Windows\System32\OpenSSH\sshd_config_default' ([Text.Encoding]::ASCII.GetBytes($DefaultConfig))
+    if ($global:During) { & $global:During }
     return [pscustomobject]@{ Online = $true; RestartNeeded = $false }
 }
-function Remove-WindowsCapability { [CmdletBinding()] param([switch]$Online, [string]$Name) if (-not $Online -or $Name -ne 'OpenSSH.Server~~~~0.0.1.0') { throw $Name }; Use-Change 'remove the server'; $global:M.capability = 'NotPresent'; $global:M.service = $null; [pscustomobject]@{ RestartNeeded = $false } }
+function Remove-WindowsCapability { [CmdletBinding()] param([switch]$Online, [string]$Name) if (-not $Online -or $Name -ne 'OpenSSH.Server~~~~0.0.1.0') { throw $Name }; Use-Change 'remove the server'; $global:M.capability = 'NotPresent'; $global:M.service = $null; foreach ($n in 'files', 'acl') { $global:M[$n].Remove('C:\Windows\System32\OpenSSH\sshd_config_default') }; [pscustomobject]@{ RestartNeeded = $false } }
 function Get-NetTCPConnection { [CmdletBinding()] param([int]$LocalPort, [string]$State) if ($global:M.other_server) { [pscustomobject]@{ LocalPort = $LocalPort } } }
 function Get-ExecutionPolicy { [CmdletBinding()] param([string]$Scope) if ($Scope -ne 'MachinePolicy') { throw $Scope }; return $global:M.policy }
 function Get-PvtSetting { param([string]$Path, [string]$Name) return [string]$global:M.registry["$Path\$Name"] }
 
 # --- the firewall ------------------------------------------------------------------------------
 function Get-NetFirewallRule { [CmdletBinding()] param([string]$Name) $r = $global:M.rules[$Name]; if ($r) { [pscustomobject]@{ Name = $Name; Enabled = $r.enabled } } else { Stop-NotFound $PSCmdlet $Name } }
+function Get-NetFirewallProfile {
+    [CmdletBinding()] param([string]$PolicyStore)
+    if ($PolicyStore -ne 'ActiveStore') { throw $PolicyStore }
+    if ($global:M.wall -eq 'silent') { throw 'no answer' }
+    foreach ($n in 'Domain', 'Private', 'Public') { [pscustomobject]@{ Name = $n; Enabled = $(if ($global:M.wall -eq "off $n") { 'False' } else { 'True' }); AllowInboundRules = $(if ($global:M.wall -eq "shut $n") { 'False' } else { 'NotConfigured' }); AllowLocalFirewallRules = $(if ($global:M.wall -eq "deaf $n") { 'False' } else { 'NotConfigured' }) } }
+}
 function New-NetFirewallRule {
     [CmdletBinding()] param([string]$Name, [string]$DisplayName, [string]$Description, [ValidateSet('True', 'False')][string]$Enabled, [ValidateSet('Inbound', 'Outbound')][string]$Direction, [ValidateSet('Allow', 'Block')][string]$Action, [string]$Protocol, [string[]]$LocalPort, [string[]]$RemoteAddress, [string]$Profile)
     if ($Direction -ne 'Inbound' -or $Action -ne 'Allow' -or $Protocol -ne 'TCP') { throw 'another rule' }
@@ -196,11 +252,12 @@ function Get-LocalGroupMember { [CmdletBinding()] param([string]$SID) foreach ($
 function Add-LocalGroupMember { [CmdletBinding()] param([string]$SID, [string[]]$Member) Use-Change 'add to the group'; foreach ($g in $global:M.groups.Values) { if ($g.sid -eq $SID) { $g.members += $global:M.users[$Member[0]].sid } } }
 
 # --- the task -------------------------------------------------------------------------------------
-function Get-ScheduledTask { [CmdletBinding()] param([string]$TaskPath, [string]$TaskName) $t = $global:M.tasks["$TaskPath$TaskName"]; if ($t) { [pscustomobject]@{ State = 'Ready'; Principal = [pscustomobject]@{ UserId = ([xml]$t.xml).Task.Principals.Principal.UserId } } } else { Stop-NotFound $PSCmdlet $TaskName } }
+function Get-ScheduledTask { [CmdletBinding()] param([string]$TaskPath, [string]$TaskName) $t = $global:M.tasks["$TaskPath$TaskName"]; if ($t) { [pscustomobject]@{ State = 'Ready'; Principal = [pscustomobject]@{ UserId = $(if ($t['shown']) { $t.shown } else { ([xml]$t.xml).Task.Principals.Principal.UserId }) } } } else { Stop-NotFound $PSCmdlet $TaskName } }
 function Get-ScheduledTaskInfo { [CmdletBinding()] param([string]$TaskPath, [string]$TaskName) [pscustomobject]@{ LastTaskResult = [uint32]$global:M.tasks["$TaskPath$TaskName"].last } }
 function Register-ScheduledTask { [CmdletBinding()] param([string]$TaskPath, [string]$TaskName, [string]$Xml, [switch]$Force) Use-Change 'register the task'; [void]([xml]$Xml); $global:M.tasks["$TaskPath$TaskName"] = @{ xml = $Xml; last = 267011 }; $global:M.taskfolder = $true; [pscustomobject]@{ TaskName = $TaskName } }
 function Unregister-ScheduledTask { [CmdletBinding(SupportsShouldProcess)] param([string]$TaskPath, [string]$TaskName) if (-not $PSBoundParameters.ContainsKey('Confirm')) { throw 'it would ask' }; Use-Change 'remove the task'; $global:M.tasks.Remove("$TaskPath$TaskName") }
 function Stop-ScheduledTask { [CmdletBinding()] param([string]$TaskPath, [string]$TaskName) }
+function Test-PvtTaskFolder { return $global:M.taskfolder }
 function Remove-PvtTaskFolder { Use-Change 'remove the folder of the task'; $global:M.taskfolder = $false }
 function Start-ScheduledTask {
     [CmdletBinding()] param([string]$TaskPath, [string]$TaskName)
@@ -208,7 +265,10 @@ function Start-ScheduledTask {
     $data = 'C:\ProgramData\Provaset'
     if ($global:M.reading -eq 'fails') { Set-Played "$data\facts.error" ([Text.Encoding]::ASCII.GetBytes('ManagementException')); $global:M.tasks["$TaskPath$TaskName"].last = 2; return }
     if ($global:M.reading -eq 'hangs') { $global:M.tasks["$TaskPath$TaskName"].last = 267009; return }
+    # As Save-ProvasetFacts.ps1 does it: a new file, which takes over the rules of a facts.json that is there
+    $keep = $global:M.acl["$data\facts.json"]
+    foreach ($n in 'files', 'acl') { $global:M[$n].Remove("$data\facts.new"); $global:M[$n].Remove("$data\facts.json") }
     Set-Played "$data\facts.json" ([Text.Encoding]::ASCII.GetBytes("{`n `"collected_at`": `"$([datetime]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"))`"`n}"))
-    $global:M.acl["$data\facts.json"] = Copy-Acl $global:M.acl[$data]
+    if ($keep) { $global:M.acl["$data\facts.json"] = $keep }
     $global:M.tasks["$TaskPath$TaskName"].last = 0
 }
