@@ -57,7 +57,7 @@ func TestManyVersionsOfAProgram(t *testing.T) {
 	if got := answersOf(tr); got != "" || tr.Counts.NotAffected != 1 { // the package of Debian
 		t.Errorf("%s, %+v", got, tr.Counts)
 	}
-	if said := strings.Join(tr.Incomplete, "\n"); !strings.Contains(said, "there are 150 versions of it, and only the 100 lowest ones were compared") {
+	if said := strings.Join(tr.Incomplete, "\n"); !strings.Contains(said, "there are 150 versions of it, and only the 100 lowest ones were compared") || strings.Count(said, "\n") > 5 {
 		t.Errorf("%s", said)
 	}
 	parts = append(parts, programAt("8.5.0", "/srv/old"))

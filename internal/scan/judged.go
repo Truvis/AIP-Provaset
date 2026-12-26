@@ -452,6 +452,7 @@ func (j *judged) parts(ctx context.Context, facts *model.Facts) {
 			if !slices.Contains(heldOf[hold], p.Name) {
 				heldOf[hold] = append(heldOf[hold], p.Name)
 			}
+		case heldFor[p.Name] == hold: // said about another version of it
 		case unsure[p.Name] != "":
 			why := fmt.Sprintf("by its version it has the repairs of %d CVEs. They are not called \"not affected\": %s", held, hold)
 			j.say("%s: %s", title, why)
