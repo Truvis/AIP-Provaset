@@ -331,7 +331,7 @@ All 16 were reproduced before the fix and none was refuted. All are fixed, one o
 ## Console: found while the fixes were checked
 
 - **A form that waits for the password again never went on.** After 10 minutes a protected step asks for the password. The proof was then younger than the request that carried it, by the time that the hash takes, and was refused as one from the future: the page asked again, for ever. The sample services of the other tests have a clock that stands still, so only the run in a browser saw it, when it was slow enough. Fixed in `web/pages_gate.go`, test TestAFormGoesOnAfterTheProof.
-- **The run in a browser looked for "26 December"** in the next runs of a schedule. It works out the days now.
+- **The run in a browser looked for "26 December"** in the next runs of a schedule. It works out the days now. Its step about host keys took for granted that ten minutes had not passed since the sign-in, and gives the password again when the console asks for it.
 
 ## Console: what is left
 
@@ -340,4 +340,5 @@ All 16 were reproduced before the fix and none was refuted. All are fixed, one o
 - **`hidepid`.** Where `/proc` is hidden from the account, nobody sees that a removed server goes on, and the finding closes.
 - **Kernels of smaller flavours** (`linux-ibm`, `linux-gke`, `linux-nvidia`) get a sentence and no command when no package brings new ones. `dnf upgrade` of a kernel was not run.
 - **xz-utils 5.4.1-0.2 on a machine that calls itself Debian 13** is still listed for CVE-2024-3094, because no list of versions has it.
+- **The first page of the detections after new content.** The first request makes the list of all entries, 74,503 with the version data of today: 2.5 seconds on a machine under heavy load, more when the content is still being read. In two runs in a browser on such a machine the page that asked first, once the detections and once the search, was stopped after its 10 seconds and answered 503. The next request had the list. This was so before the fixes and was not changed.
 - **Not looked at:** the findings that the reviewers called clean were not checked again.
