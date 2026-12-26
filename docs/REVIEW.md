@@ -256,6 +256,8 @@ All versions of Debian 12 on a host that says it is 13, before both repairs and 
 
 **What was not found.** No build of a distribution became `not_affected` that its own release calls affected, for Red Hat's product and module builds, backports and builds of other vendors neither. With the bundles from before the table the new engine gives no wrong answer that the old one did not give, and the old engine reads the new bundles.
 
+**How it was checked.** All Go tests, all pipeline tests, those of the scripts, the schemas, the packaging and the lint of the detections. The new rules were broken in 24 ways. The tests noticed 19 at first, and tests were added for three. The last two change no answer, because another rule gives the same. The real scanner read two file systems with signed content of these bundles: a Debian 13 with a kernel and python3.11 of Debian 12, and an Ubuntu 22.04 with redis, tomcat9 and containerd for everybody. No real machine was scanned, and no person has reviewed the changes.
+
 ## Engine: what the fixes cost
 
 Measured with the feeds of the attack:
