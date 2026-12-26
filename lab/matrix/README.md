@@ -114,7 +114,25 @@ Where old versions come from: `snapshot.debian.org` and `snapshot.ubuntu.com` (e
 
 When the harmless tests of the detection engine exist, they belong in here: switched on for these machines only, as a third way to ask next to the scan account and the administrator.
 
-MEMORY
+## Memory
+
+Measured on 2026-12-26 with Incus 6.0.0 of Ubuntu 24.04: copies of Debian 12 with systemd, journald, logind and an SSH server, at rest. Memory of all programs and of the kernel for them, Incus included, without files in the cache.
+
+| Machines at rest | Memory together |
+| --- | --- |
+| 0 | 0.2 GB, the daemon of Incus |
+| 12 | 0.5 GB |
+| 21 | 0.7 GB |
+| 40 | 1.2 GB |
+
+- **About 24 MB for each machine.** Half of it is not the machine: Incus runs a supervisor of 13 MB for each container. The system itself holds about 7 MB of its own and shares its libraries with nobody, because each copy has its own files on btrfs. Those pages can be thrown away, so on a full machine it gets slower before it gets short.
+- **The service decides.** A machine with PostgreSQL holds 31 MB, one with Tomcat or MariaDB more than 100. The number `memory` of a service in `table.yaml` is what the lab plans with, plus 20 MB for Incus and the kernel.
+- **A scan needs memory too**, on the lab machine: 150 MB are kept for each, and 900 MB for the lab machine itself.
+- So with **3 to 4 GB: ten machines at a time**, which is what the lab does. Forty small ones fit into 4 GB at rest and leave nothing for scans or for Tomcat. More machines at a time make the run hardly faster, because scans and installations wait for the processors.
+- Each container has a limit of three times its number, so one that goes wild stops itself and not the lab machine. That needs control groups of version 2, which Ubuntu 24.04 has.
+- On disk a system takes 100 to 200 MB, compressed. Copies cost only what differs. The packages that were fetched stay in `lab/.out/matrix/archive`.
+
+`python3 lab/matrix memory` measures it again on your machine.
 
 ## What a container cannot show
 

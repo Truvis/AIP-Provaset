@@ -89,6 +89,12 @@ class Incus:
         if self.run(*self._in("stop"), name, "--timeout", "60", check=False, timeout=120).returncode:
             self.run(*self._in("stop"), name, "--force", check=False)
 
+    def switch_off(self, name: str) -> None:
+        self.run(*self._in("stop"), name, "--force")
+
+    def unset(self, name: str, key: str) -> None:
+        self.run(*self._in("config", "unset"), name, key)
+
     def delete(self, name: str) -> None:
         self.run(*self._in("delete"), "--force", name, check=False)
 

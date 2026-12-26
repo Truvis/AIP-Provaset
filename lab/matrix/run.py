@@ -26,6 +26,7 @@ from machines import NET, Maker, NotReached, host_keys, log, name_of
 
 KEEP_FREE = 900  # MB that stay free for the lab machine itself, its scanner and the disk cache
 SCANNER = 150  # MB of one scan
+AROUND = 20  # MB that a machine costs outside of itself: the supervisor of Incus (13 measured) and the kernel (about 5)
 FIRST, LAST = 11, 250  # last number of an address
 VIEWS = {"user": "provaset", "root": "root"}
 MARK = "/run/lab-mark"
@@ -52,11 +53,12 @@ def groups(machines: list[table.Machine], budget: int, most: int) -> list[list[t
     out: list[list[table.Machine]] = []
     used = 0
     for one in machines:
-        if not out or used + one.memory > budget or len(out[-1]) >= most:
+        cost = one.memory + AROUND
+        if not out or used + cost > budget or len(out[-1]) >= most:
             out.append([])
             used = 0
         out[-1].append(one)
-        used += one.memory
+        used += cost
     return out
 
 

@@ -61,6 +61,9 @@ QUIET = ("apt-daily.timer apt-daily-upgrade.timer dnf-makecache.timer systemd-re
 OLDER = 6
 
 
+BARE = "lxc.init.cmd = /usr/bin/tail -f /dev/null"
+
+
 class NotReached(Exception):
     """A machine is not in the state it should be in. Then nothing is judged."""
 
@@ -97,10 +100,18 @@ class Maker:
         with tempfile.TemporaryDirectory(prefix="provaset-matrix-") as tmp:
             root = getattr(self, f"_{base['make']['way']}")(base, Path(tmp))
             self.incus.import_image(_metadata(Path(tmp), base["title"]), root, image)
-        self.incus.create(image, own, {"user.provaset-matrix": "base", "boot.autostart": "false"})
+        bare = base["make"]["way"] == "rootfs"
+        self.incus.create(image, own, {"user.provaset-matrix": "base", "boot.autostart": "false", **({"raw.lxc": BARE} if bare else {})})
         self.incus.delete_image(image)
-        self._start(own)
+        if bare:  # it has no systemd yet, so the first start is without one
+            self.incus.start(own)
+        else:
+            self._start(own)
         self._with_archive(own, self._sources(base, base.get("day")) + self._install_common(base["family"]))
+        if bare:
+            self.incus.switch_off(own)
+            self.incus.unset(own, "raw.lxc")
+            self._start(own)
         self.incus.push(own, "/etc/systemd/system/lab-address.service", ADDRESS_UNIT)
         self.incus.push_file(own, ACCOUNT, "/root/prepare-target.sh", "0755")
         unit = {"debian": "ssh", "redhat": "sshd"}[base["family"]]

@@ -407,6 +407,15 @@ class ARun(unittest.TestCase):
         self.assertEqual({e["known"] for e in seen if e["name"].endswith("default")}, {"10.77.1.11 ssh-ed25519 AAAAKEY\n"})
         self.assertEqual(len({e["target"] for e in seen}), 8)
 
+    def test_a_system_without_systemd_gets_it_first(self) -> None:
+        self.set_state([[r"rpm -q", "8.7p1-34.el9\n", 0], *OK_SYSTEM])
+        with mock.patch.object(machines.Maker, "_rootfs", lambda _, __, where: self.empty(where)):
+            self.lab("run", "--only", "openssh-r9-old", "--scanner", str(HERE / "fake-scanner"), "--memory", "500")
+        log = [" ".join(w) for w in self.incus()["log"] if "base-rocky-9-3" in w]
+        steps = [line.split()[0] + (" bare" if "raw.lxc" in line else "") for line in log if line.split()[0] in ("create", "start", "stop") or "raw.lxc" in line or "snapshot create" in line]
+        self.assertEqual(steps[:5], ["create bare", "start", "stop", "config bare", "start"])
+        self.assertNotIn("raw.lxc", self.incus()["machines"]["base-rocky-9-3"]["config"])
+
     def test_limits_are_set_where_the_machine_can(self) -> None:
         for controllers, wanted in (([], None), (["cpu", "memory", "pids"], "160MiB")):
             with mock.patch.object(machines, "_controllers", lambda c=controllers: c):
@@ -474,7 +483,7 @@ class Groups(unittest.TestCase):
             self.assertEqual([m.id for g in made for m in g], [m.id for m in whole])
             for group in made:
                 self.assertLessEqual(len(group), most)
-                self.assertTrue(len(group) == 1 or sum(m.memory for m in group) <= budget)
+                self.assertTrue(len(group) == 1 or sum(m.memory + run.AROUND for m in group) <= budget)
 
 
 class ThePage(unittest.TestCase):
