@@ -35,16 +35,23 @@ One counterexample was a lesson about truth. In W7 `testparm` says that WINS is 
 
 ## 2. What it found that nobody had found
 
-All of these are wrong "not affected" answers of the present engine. Each is repaired and has a test.
+All of these were wrong "not affected" or "not exposed" answers of the present engine. Each is repaired and has a test that fails without the repair. They are on `forge`, and on the branch `forge-repairs-2` on top of `console-final`.
 
 | Found by | Fault | Commit |
 | --- | --- | --- |
 | versions | An rpm with a raised epoch counted as a later version when a row ends at the version of the software: squid 8:5.5 against 7:7.2 | `ac78d1f` |
 | versions, against the released checks | The same on CentOS for a package of any named builder: webmin 1:1.920-1 against 1.930 | `8124a6b` |
 | a state in the lab | After an update of Webmin the old `miniserv.pl` runs on, and the scan said "not affected". The program file of the process is perl, which the update leaves alone | `5c6ba67` |
+| the table of states of CVE-2026-9256 | Two branches of a project are two rows. nginx 1.22.1 on Debian 12, in a package that nobody can place, is in the range of one. That one was dropped as doubtful, and the row of the other branch answered "not affected" | `2a61751` |
+| an attack on the new check of CVE-2025-62168 | A comment in `squid.conf` that ends in a backslash was joined with the next line, so `email_err_data on` behind it was not seen. Squid skips comments and empty lines first | `612d9fc` |
+| the same | A copy of a program under another name was compared by reading both files whole, with room for 4 MB. Squid has 7.5, so a scan of the machine itself or of an image missed it. A scan over SSH was not affected | `612d9fc` |
 
 And in the engine that makes checks:
 
 - The gate looked at the first view only. A "not exposed" as root hid a "not affected" of another account, and the check fell back in place of being refused.
+- The library asked about builds of others only with the name of a builder. The fourth fault above was therefore found by the table of states and not by the library. It asks both ways now, and then finds it with the old scanner 12 times.
+- No code asked about module streams, although the contract had the class. It does now.
+- For a new flaw the lab took every image with the right program. One with a fixed build would have looked like a wrong safe answer. The lab reads the packages of an image first.
 - The form of CVE-2024-47176 said that cups-browsed listens when nothing is set. The lab showed that 1.28.17-3 of Debian 12 does not. The released check says "unknown" there, so no wrong answer went out.
 - A row of Debian that ends too early was seen by nobody. The day on which the build was published shows it now (`dates`). All 19 checks pass: none of their dated fixes is older than the day of disclosure.
+- Facts for a row that names a source package had a package with the name of the source. That gave five false alarms about CVE-2025-26465 before it was repaired.
