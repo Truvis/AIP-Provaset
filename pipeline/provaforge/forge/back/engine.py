@@ -128,7 +128,7 @@ def run_documents(form: dict[str, Any], rows: list[dict[str, Any]], claims: dict
                 lab_seconds += time.monotonic() - begun
         from .prove_states import on_machines
 
-        results = on_machines(options.lab, options.kits, table, results, path)
+        results = on_machines(options.lab, options.kits, table, results, path, rows, _carriers(form))
     marker = any(r.marker for m in machines for _, r in m["results"])
     shown = proof.document(form, table, check, results, scanner.version(), made_at, marker_found=marker)
     write_json(where.proof, shown)
@@ -156,6 +156,12 @@ def run_documents(form: dict[str, Any], rows: list[dict[str, Any]], claims: dict
     if not options.quiet:
         info(f"{cve}: {score['decision']}, {score['tier'] or 'no tier'}, {time.monotonic() - started:.0f} s")
     return documents
+
+
+def _carriers(form: dict[str, Any]) -> list[str]:
+    from .machine import slots_of
+
+    return [c["package"] for c in slots_of(form).get("carriers") or []]
 
 
 def entry_is_free(form: dict[str, Any]) -> bool:

@@ -128,7 +128,7 @@ flaws:
         - any_of: [{key: global/wins support, op: is_on, values: [], safe_values: [], default: [{from: null, before: null, value: "no"}]}]
       carriers: [{package: samba, manager: dpkg, epoch: "2"}, {package: samba-ad-dc, manager: dpkg, epoch: "2"}, {package: samba-dc, manager: rpm, epoch: "0"}]
     know: {since: "4.0", fixed: [4.23.2, 4.22.5, 4.21.9], disclosed: "2025-10-15", program: samba}
-    lab: [samba-dc-systemd, samba-dc-upstart]
+    lab: [samba-dc-systemd, samba-dc-upstart, samba-dc-running]
   CVE-2024-48990:
     tier: T2
     shape: package-only

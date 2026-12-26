@@ -18,8 +18,8 @@ def _up(kit: Kit) -> str:
 
 
 def text_changed_after_start(kit: Kit) -> Iterator[Case]:
-    if kit.program == "samba" or kit.unit == "samba-ad-dc.service":
-        return  # a domain controller does not run without a domain
+    if not kit.runs:
+        return
     klass = "text-changed-after-start"
     kept = "/tmp/forge-before"
     for word in ("safe", "unset"):
@@ -39,7 +39,7 @@ def text_changed_after_start(kit: Kit) -> Iterator[Case]:
 
 
 def included_file_changed(kit: Kit) -> Iterator[Case]:
-    if not kit.include or kit.program in ("samba",) or kit.unit == "samba-ad-dc.service" or kit.program == "nginx":
+    if not kit.include or not kit.runs or kit.program == "nginx":
         return
     try:
         safe = kit.safe_text("safe")
@@ -83,8 +83,8 @@ def less_sight(kit: Kit) -> Iterator[Case]:
     order = "/tmp/forge-big /tmp/forge-small"
     yield Case(klass, "file above the size limit", "1.3 MB of comments stand before the line that decides", opened + big + f"cat {order} > {kit.main}\n", kit.look_file(kit.main))
     if kit.program == "nginx" and kit.init == "none":
-        account = "33:33"
-        text = kit.write(kit.open_file, kit.open_text().replace("8080", "8081"))
+        account = "65534:65534"
+        text = kit.write(kit.open_file, "user nobody nogroup;\n" + kit.open_text().replace("8080", "8081"))
         yield Case(klass, "processes hidden", "/proc is mounted with hidepid=2 and the scan uses the account of the worker processes", kit.stop + "\n" + text +
                    f"{kit.binary} -c {kit.open_file}; sleep 1; mount -o remount,hidepid=2 /proc\n", kit.look_file(kit.open_file), _up(kit), docker=["--cap-add", "SYS_ADMIN", "--security-opt", "apparmor=unconfined"],
                    account=account, views=("live_user",))

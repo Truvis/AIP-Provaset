@@ -16,7 +16,7 @@ from typing import Any
 import yaml
 
 from . import formats
-from .material import Material, MaterialError, Settings
+from .material import ECOSYSTEM, Material, MaterialError, Settings
 
 HERE = Path(__file__).resolve().parent
 
@@ -76,7 +76,20 @@ class Kit:
     process: str = ""  # pattern for pgrep -f
     docker: list[str] = field(default_factory=list)
     adds: list[str] = field(default_factory=list)  # classes for which this kit is needed next to the plain one
+    runs: bool = True  # the packaged service runs in this container. False for a domain controller without a domain
     others: dict[str, str] = field(default_factory=dict)  # what only this program has, by name
+    release: str = "debian 12"  # distribution and release of the image, as the rows name them
+    fixed: list[str] = field(default_factory=list)  # fixtures of the same release with a fixed build. The rows say which one fits
+    fixed_prepare: str = ""  # shell that takes affected packages away which such a fixture kept
+    by_hand: str = ""  # shell that starts the program with its main file where no init system runs
+
+    @property
+    def manager(self) -> str:
+        return {"rhel": "rpm", "alpine": "apk"}.get(self.release.split(" ")[0], "dpkg")
+
+    @property
+    def scheme(self) -> str:
+        return ECOSYSTEM[self.manager]
 
     # text
 
@@ -160,7 +173,6 @@ def kit(name: str, material: Material) -> Kit:
     entry = dict(recipes()[name])
     prefer = entry.pop("prefer", {})
     material.prefer = {k: v for k, v in prefer.items() if k in material.keys}
-    entry.pop("release", None)
     return Kit(name=name, material=material, **entry)
 
 

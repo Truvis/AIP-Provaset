@@ -124,6 +124,8 @@ class Lab:
             for path in detections:
                 shutil.copy2(path, shared / path.name)
                 (shared / path.name).chmod(0o644)
+            for image in {c.program_of for c in cases if c.program_of}:
+                self._take_program(f"{self.image_prefix}/{image}:lab", kit.binary, shared / "other-program")
             groups = [[c] for c in cases if not c.light]
             light = [c for c in cases if c.light]
             groups += [light[i:i + SHARED] for i in range(0, len(light), SHARED)]
@@ -132,6 +134,17 @@ class Lab:
         order = {id(case): n for n, case in enumerate(cases)}
         rows.sort(key=lambda row: order[id(next(iter(row.values())).case)])
         return {path.stem: [row[path.stem] for row in rows] for path in detections}
+
+    def _take_program(self, image: str, binary: str, to: Path) -> None:
+        """Copies the program file of a fixture, without starting it."""
+        with self.lock:
+            self.count += 1
+            name = f"{self.name_prefix}-{os.getpid()}-{self.count}"
+        _run(["docker", "create", "--name", name, "--network", "none", image])
+        _run(["docker", "cp", "-L", f"{name}:{binary}", str(to)])
+        _run(["docker", "rm", "-f", "-v", name])
+        if to.is_file():
+            to.chmod(0o755)
 
     def _machine(self, kit: Kit, base: str, cases: list[Case], detections: list[Path], shared: Path) -> list[dict[str, Outcome]]:
         """One container for one case, or for several that only change the text of the main file. Each starts from the safe machine again."""
@@ -181,7 +194,14 @@ class Lab:
             return failed(f"the state could not be made: {done.stderr.strip()[-200:] or 'the shell ended early'}")
         shown, alive = parts[2].strip("\n") + "\n", int(parts[7])
         found = re.search(r"[0-9]+(?:\.[0-9]+)+", parts[4])
-        means = kit.material.means(kit.settings(shown), found.group(0) if found else "0", _scheme(kit)) if shown.strip() or self._empty_is_an_answer(kit) else "unknown"
+        if case.holds is not None:
+            why = case.holds(shown, found.group(0) if found else "0")
+            proof.append({"command": case.look[:480], "output": _clean(shown)[:1500], "as_wanted": why is None})
+            proof.append({"command": case.up[:480], "output": f"status {alive}", "as_wanted": alive == 0})
+            if why or alive:
+                return failed(why or "the process or the program file is not in this state")
+            return self._ask(name, case, detections, shared, proof, case.truth or "exposed", started)
+        means = kit.material.means(kit.settings(shown), found.group(0) if found else "0", kit.scheme) if shown.strip() or self._empty_is_an_answer(kit) else "unknown"
         proof.append({"command": case.look[:480], "output": _clean(shown)[:1500], "as_wanted": means == case.wants or not case.wants and means != "unknown"})
         proof.append({"command": case.up[:480], "output": f"status {alive}", "as_wanted": alive == 0})
         if case.wants and means != case.wants:
@@ -190,7 +210,9 @@ class Lab:
             return failed("the program's own test does not say what holds")
         if alive:
             return failed("the program does not run and does not start on its own in this state")
-        truth = case.truth or ("exposed" if means == "open" else "not_exposed")
+        return self._ask(name, case, detections, shared, proof, case.truth or ("exposed" if means == "open" else "not_exposed"), started)
+
+    def _ask(self, name: str, case: Case, detections: list[Path], shared: Path, proof: list[dict[str, Any]], truth: str, started: float) -> dict[str, Outcome]:
         out = {}
         for path in detections:
             one = Outcome(case, True, truth, proof)
@@ -239,10 +261,6 @@ class Lab:
             except (ValueError, KeyError):
                 raise LabError(f"eval: {done.stderr.strip()[:300]}") from None
         return out
-
-
-def _scheme(kit: Kit) -> str:
-    return "apk" if kit.init == "openrc" else "rpm" if "rhel" in kit.image or kit.image.startswith(("el", "webmin")) else "deb"
 
 
 def _clean(text: str) -> str:

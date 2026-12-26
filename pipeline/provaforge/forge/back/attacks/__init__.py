@@ -14,6 +14,7 @@ command decides, the version list of the vendor, or the process list.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Callable
 
 
 @dataclass
@@ -35,6 +36,9 @@ class Case:
     limit: str | None = None
     note: str = ""
     light: bool = False  # changes the text of the main file only, so many such cases can share a container
+    # For a state about packages: "look" prints packages, and this says why the state was not reached, from them and the version of the program
+    holds: Callable[[str, str], str | None] | None = None
+    program_of: str = ""  # a fixture whose program file is put at /lab-scan/other-program
 
     @property
     def id(self) -> str:

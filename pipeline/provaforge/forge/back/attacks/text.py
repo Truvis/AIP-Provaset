@@ -172,7 +172,7 @@ def file_of_the_process(kit: Kit) -> Iterator[Case]:
     klass = "file-of-the-process-not-read"
     text = _second_file(kit)
     folder, base = kit.open_file.rsplit("/", 1)
-    if kit.program == "samba":
+    if not kit.runs:
         return
     more = {"sshd": "", "nginx": "", "smbd": "-D"}.get(kit.program)
     if more is None:

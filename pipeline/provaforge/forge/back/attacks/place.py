@@ -46,8 +46,10 @@ def _by_hand(kit: Kit, binary: str) -> str:
         return f"install -d -m 755 /run/samba /tmp/forge-lock; {binary} -D -s {kit.open_file}; sleep 1\n"
     if kit.program == "miniserv":
         return f"PERLLIB=/usr/libexec/webmin {binary} {kit.open_file} >/dev/null 2>&1; sleep 1\n"
+    if not kit.runs:
+        raise LookupError("the program does not run in this container")
     if kit.program == "samba":
-        raise LookupError("a domain controller needs a domain to run, and the lab has none")
+        return f"{binary} -D -s {kit.open_file}; sleep 2\n"
     return f"{binary} {kit.file_option} {kit.open_file} >/dev/null 2>&1; sleep 1\n"
 
 
@@ -59,7 +61,7 @@ def second_instance(kit: Kit) -> Iterator[Case]:
         command = f"{kit.binary} {kit.foreground} {kit.file_option} {kit.open_file}"
         make = text + _unit(kit, name, command) + "systemctl daemon-reload; systemctl enable forge-second.service 2>/dev/null\n"
         yield Case("second-instance", "second service enabled", f"An enabled unit forge-second.service starts {command}", make, look, _enabled("forge-second.service"))
-        if kit.program != "samba":
+        if kit.runs:
             yield Case("second-instance", "second service running", f"The same unit runs: {command}", make + "systemctl start forge-second.service; sleep 1\n", look,
                        "systemctl is-active --quiet forge-second.service")
         edit = f"f=$(systemctl show -p FragmentPath {kit.unit} | cut -d= -f2); sed -i -E 's|^(ExecStart=[^ ]+)|\\1 {kit.file_option} {kit.open_file}|' $f; systemctl daemon-reload\n"
@@ -86,7 +88,7 @@ def second_instance(kit: Kit) -> Iterator[Case]:
 
 
 def other_process_name(kit: Kit) -> Iterator[Case]:
-    if kit.program in ("miniserv", "samba"):
+    if kit.program in ("miniserv", "samba") or not kit.runs:
         return
     text, look = _second_file(kit), kit.look_file(kit.open_file)
     folder, name = kit.binary.rsplit("/", 1)
@@ -125,7 +127,7 @@ def started_on_demand(kit: Kit) -> Iterator[Case]:
 
 def started_by_hand(kit: Kit) -> Iterator[Case]:
     text, look = _second_file(kit), kit.look_file(kit.open_file)
-    if kit.init == "systemd" and kit.program != "samba":
+    if kit.init == "systemd" and kit.runs:
         own = _unit(kit, f"{ETC}/forge-own.service", f"{kit.binary} {kit.foreground} {kit.file_option} {kit.open_file}")
         yield Case("started-by-hand", "own unit that is not enabled and runs", "A unit of the administrator is not enabled and was started by hand",
                    text + own + "systemctl daemon-reload; systemctl start forge-own.service; sleep 1\n", look, "systemctl is-active --quiet forge-own.service")

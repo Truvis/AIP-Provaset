@@ -8,9 +8,11 @@ need a virtual machine, Windows or a device are never tried here.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Callable
 
+from . import packages
 from . import states as states_module
 from .attacks import Case, moment, place, text
 from .container import Lab
@@ -35,7 +37,7 @@ def machine_for(kit: Kit, state: str) -> Build | None:
     """How a kit builds a state, or None when it cannot."""
     m = kit.material
     opened = kit.open_text()
-    runs = not (kit.program == "samba" or kit.unit == "samba-ad-dc.service")
+    runs = kit.runs
 
     def both(first: str, second: str) -> str:
         return first + second
@@ -75,38 +77,56 @@ def machine_for(kit: Kit, state: str) -> Build | None:
     return None
 
 
-def on_machines(lab: Lab, kits: list[Kit], table: dict[str, Any], results: list[dict[str, Any]], detection: Path) -> list[dict[str, Any]]:
-    """The results of the table, with a machine for every state that a kit can build. The first kit that reaches it counts."""
+def ways(kit: Kit, state: str, rows: list[dict[str, Any]], carriers: list[str]) -> list[tuple[Kit, str, Build]]:
+    """Every way to build a state with this kit, the most real one first: (kit, what is not the real thing, build)."""
+    if state in packages.STATES:
+        return [(k, note, ("unset", "stopped", case)) for k, note, case in packages.machines(kit, state, rows, carriers)]
+    build = machine_for(kit, state)
+    return [(kit, "", build)] if build else []
+
+
+def on_machines(lab: Lab, kits: list[Kit], table: dict[str, Any], results: list[dict[str, Any]], detection: Path, rows: list[dict[str, Any]] = [],  # noqa: B006 - only read
+                carriers: list[str] = []) -> list[dict[str, Any]]:  # noqa: B006
+    """The results of the table, with a machine for every state that a kit can build. The first way that reaches it counts."""
     by_id = {r["state"]: r for r in results}
     for state in table["states"]:
         if state["level"] == "vm" or state["level"] == "facts":
             continue
         entry = by_id[state["id"]]
-        reasons = []
+        reasons: list[str] = []
+        lab.wait()
         for kit in kits:
             if entry["proven"] == "yes" or not lab.has(kit):
                 break
             try:
-                build = machine_for(kit, state["id"])
-                if build is None:
+                options = ways(kit, state["id"], rows, carriers)
+                if not options:
                     reasons.append(f"{kit.name} cannot build it")
-                    continue
-                word, running, case = build
-                base = kit.base(word, running)
             except MaterialError as exc:
                 reasons.append(str(exc))
                 continue
-            result = lab.run(kit, base, [case], [detection])[detection.stem][0]
-            entry["proof"] = result.proof[:8] or entry["proof"]
-            if not result.reached:
-                entry["proven"] = "no"
-                reasons.append(f"{kit.name}: {result.why_not}")
-                continue
-            entry |= {"proven": "yes", "why_not": None, "fixture": f"{kit.name} from {kit.image}"[:200], "truth": result.truth}
-            _, runs = outcome_of(result)
-            wanted = {run["view"]: states_module.allowed(state, run["view"], result.truth) for run in runs}
-            entry["runs"] = [r for r in runs if r["view"] in state["answers"]][:8]
-            entry["outcome"] = worst([judge(result.truth or "exposed", r["answer"], wanted[r["view"]], limit=state["limit"] or bool(case.limit), never=state["never"]) for r in entry["runs"]])
+            for built, note, (word, running, case) in options:
+                if entry["proven"] == "yes":
+                    break
+                if not lab.has(built) or case.program_of and not lab.has(replace(built, image=case.program_of)):
+                    reasons.append(f"no image of {case.program_of or built.image}")
+                    continue
+                try:
+                    base = built.base(word, running)
+                except MaterialError as exc:
+                    reasons.append(str(exc))
+                    continue
+                result = lab.run(built, base, [case], [detection])[detection.stem][0]
+                entry["proof"] = result.proof[:8] or entry["proof"]
+                if not result.reached:
+                    entry["proven"] = "no"
+                    reasons.append(f"{kit.name}: {result.why_not}")
+                    continue
+                entry |= {"proven": "yes", "why_not": None, "fixture": (f"{kit.name} from {built.image}" + (f". {note}" if note else ""))[:200], "truth": result.truth}
+                _, runs = outcome_of(result)
+                wanted = {run["view"]: states_module.allowed(state, run["view"], result.truth) for run in runs}
+                entry["runs"] = [r for r in runs if r["view"] in state["answers"]][:8]
+                entry["outcome"] = worst([judge(result.truth or "exposed", r["answer"], wanted[r["view"]], limit=state["limit"] or bool(case.limit), never=state["never"]) for r in entry["runs"]])
         if entry["proven"] != "yes" and reasons:
             entry["why_not"] = "; ".join(dict.fromkeys(reasons))[:300]
     return results

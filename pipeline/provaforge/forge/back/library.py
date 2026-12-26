@@ -48,8 +48,8 @@ def controls(kit: Kit) -> list[tuple[str, str, Case]]:
     out = []
     for word in ("safe", "unset"):
         for running in ("stopped", "running"):
-            if running == "running" and (kit.program == "samba" or kit.unit == "samba-ad-dc.service"):
-                continue  # no domain controller runs without a domain
+            if running == "running" and not kit.runs:
+                continue
             out.append((word, running, Case("control", f"{word}, {running}", f"{kit.main} is {word}, the service is {running}", "", kit.look_file(kit.main), f"{'' if running == 'running' else '! '}pgrep -f '{kit.process}' >/dev/null", wants="safe")))
     return out
 
