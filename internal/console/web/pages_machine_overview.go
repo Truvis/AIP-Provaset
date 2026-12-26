@@ -561,7 +561,7 @@ func (s *Server) machineTasks(ctx context.Context, r *Request, page *machinePage
 			break
 		}
 		who := core.Visible(t.Assignee.Label(), 80)
-		out.Tasks = append(out.Tasks, Line{Icon: "work", Text: strings.ReplaceAll(core.Visible(t.Title, 200), core.Visible(page.Name, 200), shortName(page.Name)), Href: "/tasks/" + t.ID, Sub: core.TaskStateLabel(t.State) + ", " + cmp.Or(who, "nobody yet"), End: num(t.Proven) + " of " + num(t.Machines)})
+		out.Tasks = append(out.Tasks, Line{Icon: "work", Text: strings.TrimSuffix(core.Visible(t.Title, 200), " on "+core.Visible(page.Name, 200)), Href: "/tasks/" + t.ID, Sub: core.TaskStateLabel(t.State) + ", " + cmp.Or(who, "nobody yet"), End: num(t.Proven) + " of " + num(t.Machines)})
 	}
 	return nil
 }
