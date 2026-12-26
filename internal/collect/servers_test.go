@@ -1,8 +1,11 @@
 package collect
 
 import (
+	"context"
 	"fmt"
+	"io"
 	"maps"
+	"os"
 	"strings"
 	"testing"
 )
@@ -116,5 +119,50 @@ func TestTitleArguments(t *testing.T) {
 		if got := strings.Join(s.titleArgs(text), "|"); got != want {
 			t.Errorf("%q: %s, want %s", text, got, want)
 		}
+	}
+}
+
+// A build of somebody's own under another name is known by a text that only
+// this program has, and a copy of the packaged one by its content. The texts
+// were read from Squid 5.7, and from Samba 4.1, 4.7 and 4.17.
+func TestBuildUnderAnotherName(t *testing.T) {
+	const own = "/opt/web/bin/front"
+	for program, text := range map[string]string{"squid": "Squid Cache: Version %s\n", "smbd": "smbd version %s started.\n", "nmbd": "nmbd version %s started.\n"} {
+		for what, files := range map[string]map[string]string{
+			"build": {own: programBytes(text)},
+			"copy":  {own: programBytes(program), "/usr/sbin/" + program: programBytes(program)},
+		} {
+			p := fakeProc{pid: 10, ppid: 1, comm: "front", exe: own, argv: []string{own}}
+			found := collectOK(t, fakeHost(t, withProcs(debianHost(files), p), booted("")), instReq(program)).Instances[program]
+			if len(found) != 1 || found[0].Exe != own {
+				t.Errorf("%s of %s: %+v", what, program, found)
+			}
+		}
+	}
+}
+
+// opening is a transport that reads a part of a file, as those for this machine
+// and for an unpacked image do.
+type opening struct{ *fakeTransport }
+
+func (o opening) openFile(_ context.Context, p string) (io.ReadCloser, int64, error) {
+	f, err := os.Open(o.dir + p)
+	if err != nil {
+		return nil, 0, err
+	}
+	fi, err := f.Stat()
+	return f, fi.Size(), err
+}
+
+// Squid has 7.5 MB. A copy was compared by reading both files whole, with room
+// for 4 MB, and so it was no copy.
+func TestCopyOfALargeProgram(t *testing.T) {
+	const own = "/opt/web/bin/front"
+	large := strings.Repeat("\x7fELF a large program ", 5<<20/20)
+	files := debianHost(map[string]string{own: large, "/usr/sbin/squid": large, "/etc/squid/other.conf": "email_err_data on\n"})
+	p := fakeProc{pid: 10, ppid: 1, comm: "front", exe: own, argv: []string{own, "-f", "/etc/squid/other.conf"}}
+	found := collectOK(t, opening{fakeHost(t, withProcs(files, p), booted(""))}, instReq("squid")).Instances["squid"]
+	if len(found) != 1 || found[0].Exe != own {
+		t.Errorf("%+v", found)
 	}
 }
