@@ -89,6 +89,10 @@ const (
 	Accounts     = "accounts"
 	Used         = "used"
 	NotUsed      = "not used"
+	// NoExtent and OuterJournal are two more options of ext4 that the engine makes itself: a disk
+	// without extents, and one whose journal is on another disk.
+	NoExtent     = "no_extent"
+	OuterJournal = "journal_dev"
 	// NoServer is the value of a setting of a server that does not run and does not start.
 	NoServer = "no server"
 )

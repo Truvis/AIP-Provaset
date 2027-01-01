@@ -252,7 +252,7 @@ func (p *ReportPacker) Add(position int, tr model.TargetReport) error {
 
 // AppliesKey is the same for two equal answers.
 func AppliesKey(a *model.Applies) string {
-	return string(a.Answer) + "\n" + a.Why + "\n" + PackTakes(a.Takes)
+	return string(a.Answer) + "\n" + a.Why + "\n" + a.Needs + "\n" + PackTakes(a.Takes)
 }
 
 // PackTakes writes the ids of conditions in one line: a space between two that are both

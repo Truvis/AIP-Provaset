@@ -71,6 +71,9 @@ type Applies struct {
 	// Takes are the conditions, by their id in TargetReport.Conditions. All of them have to be
 	// there. In an entry with several names one of them is enough.
 	Takes [][]string `json:"takes,omitempty"`
+	// Needs says in one sentence what somebody needs to use this flaw, as its reader wrote it
+	// down. It is about the flaw and not about the machine, and "" when nobody has read it.
+	Needs string `json:"needs,omitempty"`
 }
 
 // AnswerOf returns the answer, AnswerNotChecked for nil.

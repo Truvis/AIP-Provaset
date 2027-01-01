@@ -137,7 +137,9 @@ func (j *Judge) Of(f *model.Finding) *model.Applies {
 	}
 	for _, a := range f.Affected {
 		if l, ok := j.file.Of(source(a), f.ID); ok && a.Place == "" {
-			take(j.answer(j.ofLine(f, l, a)))
+			answer := j.answer(j.ofLine(f, l, a))
+			answer.Needs = l.Needs
+			take(answer)
 		}
 	}
 	if best == nil {
@@ -391,8 +393,8 @@ func (j *Judge) ofUse(u *model.Use, rest bool) []item {
 		}
 		out = append(out, item{names: []string{who.ID}, word: WordOnlyIf})
 	case model.UseOnDisk:
-		if c.State = model.ConditionNotThere; u.How == model.HowNotLoaded {
-			c.Asks = "This kernel uses the part"
+		if c.State, c.Asks = model.ConditionNotThere, "Somebody starts it"; u.How == model.HowNotLoaded {
+			c.Asks = "A device or root has " + cmp.Or(u.Part, "the part") + " loaded"
 		}
 	case model.UseBlocked:
 		// It was tried in the lab: modprobe does what "install" and the start line say, and the
@@ -463,7 +465,8 @@ func (j *Judge) answer(items []item) *model.Applies {
 		}
 		out.Why = j.why(c)
 	} else if _, c := first(func(s model.ConditionState, _ bool) bool { return s == model.ConditionNotThere }); c != nil {
-		out.Answer, out.Why = model.AnswerOnlyIf, j.why(c)
+		// What would have to be so stands behind "Only if", and not what is so.
+		out.Answer, out.Why = model.AnswerOnlyIf, short(lower(model.PlainRead(c.Asks)), maxWhy)
 	} else if _, c := first(func(s model.ConditionState, _ bool) bool { return s == model.ConditionNotRead }); c != nil {
 		out.Answer, out.Why = model.AnswerNotChecked, j.why(c)
 	} else if _, c := first(func(s model.ConditionState, _ bool) bool { return s == model.ConditionPerson }); c != nil {
@@ -542,7 +545,7 @@ func (j *Judge) why(c *model.ConditionRead) string {
 
 func lower(s string) string {
 	word, _, _ := strings.Cut(s, " ")
-	if word == "" || strings.ToUpper(word) == word && len(word) > 1 { // QEMU, GRUB
+	if word == "" || len(word) > 1 && strings.ToLower(word[1:]) != word[1:] || word == "Linux" || word == "Windows" { // QEMU, IPv6
 		return s
 	}
 	return strings.ToLower(s[:1]) + s[1:]

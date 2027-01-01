@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -156,6 +157,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--downloads", type=Path, default=Path("work/feeds"), help="directory of the downloaded feed files (default: work/feeds)")
     p.add_argument("--prepared", type=Path, action="append", default=[], metavar="DIR", help="take the files about Windows, systems, programs and libraries from this directory of python -m provaforge.cvelist, python -m provaforge.microsoft or provaforge lists rows, repeatable. Without it the ones in use stay")
     p.add_argument("--with-kernel-parts", action="store_true", help="take the file about the parts of the kernel that comes with the pipeline, unless a directory of --prepared has a newer one")
+    p.add_argument("--with-applies", action="store_true", help="take the files about what flaws take that come with the pipeline, unless a directory of --prepared has the one of a release")
     p.add_argument("--gathered", type=Path, default=None, metavar="DIR", help="the work directory of provaforge gather: take every file that it has made, and say in the report which maker did not answer")
     p.add_argument("--hold-back", action="store_true", help="for a run that nobody watches: a list that moved too much keeps its files in use, and the others go on. Without it the gate stops the batch as a whole")
     p.add_argument("--only", action="append", default=[], metavar="FEED", help="read this feed only and keep the bundles of the others: debian, ubuntu, redhat, alpine, almalinux, rocky, azurelinux, suse, amazon, elts, kev, or prepared for none but the directories of --prepared, repeatable")
@@ -271,6 +273,22 @@ def _shipped_kernel_parts(args: argparse.Namespace, prepared: list[Path]) -> lis
     if not args.with_kernel_parts or any((d / "kernel.jsonl.gz").is_file() for d in prepared):
         return []
     return [Path(__file__).parent / "data" / "kernel"]
+
+
+def _shipped_applies(args: argparse.Namespace, prepared: list[Path], into: Path) -> list[Path]:
+    """A directory with the files about what flaws take that come with the pipeline, packed."""
+    if not args.with_applies:
+        return []
+    from .applies import write as applies
+    from .bundles.model import FeedError
+
+    there = {p.name for d in prepared for p in (d / "applies").glob("*.jsonl.gz")}
+    sources = [p for p in sorted(applies.DATA.glob("*.jsonl")) if p.name + ".gz" not in there]
+    try:
+        applies.write(sources, into)
+    except FeedError as exc:
+        raise PipelineError(f"a file that comes with the pipeline cannot be used: {exc}") from None
+    return [into] if sources else []
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -418,10 +436,12 @@ def _dispatch(args: argparse.Namespace) -> int:
             prepared, sources = [*prepared, *steps.directories_of(args.gathered)], (run.read(args.gathered) or {"sources": []})["sources"]
         downloads = Downloads(args.downloads, offline=args.offline, pause_seconds=1)
         try:
-            summary = build(
-                args.out, downloads=downloads, content=args.content, only=tuple(f for f in args.only if f != "prepared") if args.only else FEEDS, prepared=prepared + _shipped_kernel_parts(args, prepared), sources=sources, hold_back=args.hold_back,
-                meta_from=tuple(name for name in args.meta_from.split(",") if name), accept_moves=args.accept_move, jobs=max(args.jobs, 1),
-            )
+            with tempfile.TemporaryDirectory(prefix="provaforge-applies-") as packed:
+                shipped = _shipped_kernel_parts(args, prepared) + _shipped_applies(args, prepared, Path(packed))
+                summary = build(
+                    args.out, downloads=downloads, content=args.content, only=tuple(f for f in args.only if f != "prepared") if args.only else FEEDS, prepared=prepared + shipped, sources=sources, hold_back=args.hold_back,
+                    meta_from=tuple(name for name in args.meta_from.split(",") if name), accept_moves=args.accept_move, jobs=max(args.jobs, 1),
+                )
         finally:
             downloads.close()
         _print(summary)

@@ -46,7 +46,7 @@ func (r *reader) answers() {
 		switch {
 		case k == nil || k.Settings == nil || !k.SameBuild:
 			r.set(a, model.NotRead("The settings of this kernel could not be read."))
-		case k.Settings[a.Name] != 0:
+		case k.Settings[a.Name] == 'y' || k.Settings[a.Name] == 'm':
 			r.set(a, model.ReadValue(string(k.Settings[a.Name]), ""))
 		default:
 			r.set(a, model.ReadValue(model.ReadNotSet, ""))

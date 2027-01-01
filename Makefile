@@ -271,7 +271,7 @@ content-release: build
 # Takes what "make content-gather" has made as well: run that first.
 content-bundle:
 	@mkdir -p $(DEV_CONTENT); if [ ! -f $(DEV_CONTENT)/platforms.json ]; then cp content/platforms.json $(DEV_CONTENT)/platforms.json; fi
-	$(PROVAFORGE) bundle --out "$(BUNDLES)" --content $(DEV_CONTENT) --downloads "$(FEEDS_DIR)" $(if $(wildcard $(GATHER)/rows),--gathered "$(GATHER)",) --with-kernel-parts $(BUNDLE_ARGS)
+	$(PROVAFORGE) bundle --out "$(BUNDLES)" --content $(DEV_CONTENT) --downloads "$(FEEDS_DIR)" $(if $(wildcard $(GATHER)/rows),--gathered "$(GATHER)",) --with-kernel-parts --with-applies $(BUNDLE_ARGS)
 
 .PHONY: content-gather
 

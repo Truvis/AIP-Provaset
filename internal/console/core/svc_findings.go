@@ -31,6 +31,13 @@ type ActiveContent interface {
 	Asking(fact string) []string
 }
 
+// FlawReader is an ActiveContent that knows what somebody needs to use a flaw. The store does
+// not keep it: it is the same on every machine.
+type FlawReader interface {
+	// Needs returns "" when nobody has read the flaw for the release.
+	Needs(distro, release, source, id string) string
+}
+
 // FindingService implements Findings.
 type FindingService struct {
 	UnimplementedFindings
@@ -202,6 +209,9 @@ func (s *FindingService) Get(ctx context.Context, p Principal, id string) (Findi
 	})
 	if err == nil && s.content != nil {
 		d.Detection = s.content.ActiveDetection(d.Finding.DetectionID)
+		if r, ok := s.content.(FlawReader); ok && d.Finding.Applies != nil {
+			d.Finding.Applies.Needs = r.Needs(d.Finding.Fix.Distro, d.Finding.Fix.Release, d.Finding.Fix.Package, d.Finding.DetectionID)
+		}
 	}
 	if err == nil {
 		d.Chain = ChainOf(d.Result, d.Detection, system)

@@ -26,6 +26,7 @@ from typing import Any
 
 from .. import versions
 from ..feeds import split_kind
+from ..applies import write as applies
 from ..kernelparts import write as kernelparts
 from ..util import sha256_hex
 from . import files, makers
@@ -272,6 +273,32 @@ def _package(package: str, module: str) -> str:
     return ("binary package " if is_binary else "") + name + (f" ({module})" if module else "")
 
 
+def _applies(entries: list[dict[str, Any]], in_use: list[dict[str, Any]], directory: Path, previous: Path | None) -> list[str]:
+    """What the files about what flaws take say now. A condition that is proven now can call a flaw Protected or Not in use."""
+    listed = [e for e in entries if e["kind"] == "applies"]
+    if not listed:
+        return []
+    old = {e["path"]: e for e in in_use if e["kind"] == "applies"}
+    lines = ["", "## What flaws take", "", "These files put flaws in an order and never say that a machine does not have one. Look at every condition that is proven now and was not before: without it a flaw is called Protected or Not in use."]
+    for entry in listed:
+        now = applies.read(files.raw_of(directory, entry), entry["path"])
+        then = applies.read(files.raw_of(previous, old[entry["path"]]), entry["path"]) if entry["path"] in old and previous else None
+        lines += ["", f"### {entry['path']}", "", f"{len(now)} flaws, {len(now.conditions)} conditions, {len(now.proven())} of them proven." + ("" if then else " There is no earlier file.")]
+        before = then.proven() if then else set()
+        for what, names in (("proven now", now.proven() - before), ("not proven any more", before - now.proven())):
+            if names:
+                lines.append(f"- {what}: " + ", ".join(sorted(names)))
+        if then:
+            other = sorted(name for name in now.conditions.keys() & then.conditions.keys() if {k: v for k, v in now.conditions[name].items() if k != "proven"} != {k: v for k, v in then.conditions[name].items() if k != "proven"})
+            moved = sorted(f"CVE-{cve} ({pkg})" for (pkg, cve) in now.takes.keys() & then.takes.keys() if now.takes[pkg, cve] != then.takes[pkg, cve])
+            gone = sorted(f"CVE-{cve} ({pkg})" for (pkg, cve) in then.takes.keys() - now.takes.keys())
+            lines.append(f"- {len(now.takes.keys() - then.takes.keys())} flaws are new")
+            for what, names_ in (("conditions that changed", other), ("flaws that take something else", moved), ("flaws that are gone", gone)):
+                if names_:
+                    lines.append(f"- {what}: " + ", ".join(names_[:50]) + (f" and {len(names_) - 50} more" if len(names_) > 50 else ""))
+    return lines
+
+
 def _kernel(entries: list[dict[str, Any]], in_use: list[dict[str, Any]], directory: Path, previous: Path | None) -> list[str]:
     """What the file about the parts of the kernel says now, and which flaws it puts somewhere else."""
     new, old = (next((e for e in listed if e["kind"] == "kernel"), None) for listed in (entries, in_use))
@@ -389,8 +416,8 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
 
     for listed, size in ((in_use, old_size), (entries, new_size)):
         for entry in listed:
-            # The file about the parts of the kernel adds and removes no finding. Builder.kernel holds back one that shrinks.
-            if entry["kind"] not in ("rows", "kernel"):
+            # These two add and remove no finding. Builder.kernel and Builder.applies hold back one that shrinks.
+            if entry["kind"] not in ("rows", "kernel", "applies"):
                 size[group_of(entry["path"])] += entry["records"]
     suspicious += _suspicious("meta", len(titles.faded), old_size["meta"], "less severe than before", accept)
     suspicious += _suspicious(files.SIGNALS_PATH, churn[files.SIGNALS_PATH], old_size[files.SIGNALS_PATH], "no longer listed as exploited, or no longer as used by ransomware", accept)
@@ -506,6 +533,7 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
         lines.append(f"- {what}: " + (", ".join(f"CVE-{c}" for c in cves) or "none"))
 
     lines += _kernel(entries, in_use, directory, previous)
+    lines += _applies(entries, in_use, directory, previous)
 
     lines += ["", f"## {len(drawn)} rows drawn by lot", "", "Open each page and compare. The digests of the files below are the seed of the draw, so it can be repeated.", ""]
     lines += ["| File | Package | CVE | The row says | Source page |", "| --- | --- | --- | --- | --- |"]

@@ -1,0 +1,79 @@
+"""applies/<distro>-<release>.jsonl.gz: checking the readable form, and reading the bundle back."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+from ..bundles import files
+from ..bundles.model import FeedError
+from ..util import parse_json
+from . import rules
+
+DATA = Path(__file__).parent.parent / "data" / "applies"
+
+
+def path_of(distro: str, release: str) -> str:
+    return f"applies/{distro}-{release}.jsonl.gz"
+
+
+@dataclass(frozen=True)
+class Contents:
+    """The file, read back."""
+
+    header: dict[str, Any]
+    conditions: dict[str, dict[str, Any]]
+    takes: dict[tuple[str, str], str]  # (package, CVE without its first four letters) to what it takes, as text
+
+    def __len__(self) -> int:
+        return len(self.takes)
+
+    @property
+    def path(self) -> str:
+        return path_of(self.header["distro"], self.header["release"])
+
+    def proven(self) -> set[str]:
+        return {name for name, c in self.conditions.items() if c["proven"]}
+
+
+def read(raw: bytes, origin: str) -> Contents:
+    """The file with every check that the scanner makes too."""
+    try:
+        if not raw.endswith(b"\n"):
+            raise ValueError("it is cut off")
+        lines = [parse_json(line) for line in raw.removesuffix(b"\n").split(b"\n")]
+        found = rules.errors(lines)
+        if found:
+            raise ValueError("; ".join(found[:3]) + (f" and {len(found) - 3} more" if len(found) > 3 else ""))
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise FeedError(f"{origin} does not say what flaws take: {exc}") from None
+    n = lines[0]["conditions"]
+    takes = {(line["package"], cve): json.dumps([line["versions"], line["all"], bool(line["checked_by"])]) for line in lines[1 + n :] for cve in line["ids"]}
+    return Contents(lines[0], {c["condition"]: c for c in lines[1 : 1 + n]}, takes)
+
+
+def check(path: Path, today: date | None = None) -> tuple[Contents, list[str]]:
+    """The readable form, and what a person should look at in it."""
+    raw = path.read_bytes()
+    contents = read(raw, str(path))
+    if path.stem != f"{contents.header['distro']}-{contents.header['release']}":
+        raise FeedError(f"{path} says that it is about {contents.header['distro']} {contents.header['release']}")
+    return contents, rules.warnings([parse_json(line) for line in raw.splitlines()], today)
+
+
+def write(sources: list[Path], out: Path, time: str | None = None) -> list[dict[str, Any]]:
+    """Pack some files into a directory for --prepared, and return their entries for an index."""
+    entries = []
+    for source in sources:
+        contents, _ = check(source)
+        raw = source.read_bytes()
+        if time:
+            head, rest = raw.split(b"\n", 1)
+            raw = files.dump({**parse_json(head), "feed_time": time}) + b"\n" + rest
+            contents = read(raw, str(source))
+        h = contents.header
+        entries.append(files.write(out, contents.path, raw, raw.count(b"\n") - 1, h, distro=h["distro"], release=h["release"]))
+    return entries

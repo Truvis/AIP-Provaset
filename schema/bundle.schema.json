@@ -338,6 +338,7 @@
         "fact": {"description": "Absent for the shapes person and not-read-yet.", "$ref": "#/$defs/applies_fact"},
         "open": {"description": "Values that let the flaw in. An entry like >3 stands for every number above 3.", "type": "array", "minItems": 1, "items": {"$ref": "#/$defs/applies_text"}},
         "shut": {"description": "Values that shut it out. A value in neither list counts as not read.", "type": "array", "minItems": 1, "items": {"$ref": "#/$defs/applies_text"}},
+        "loose": {"description": "Values that shut it out at the moment alone, because somebody who is not the administrator can change them. The condition is not there then, and never proven.", "type": "array", "minItems": 1, "items": {"$ref": "#/$defs/applies_text"}},
         "asks": {"description": "The condition as a statement.", "$ref": "#/$defs/applies_text"},
         "shown": {"description": "What was read. {value} stands for the value.", "$ref": "#/$defs/applies_text"},
         "true": {"$ref": "#/$defs/applies_text"},
@@ -384,8 +385,8 @@
         "approved_by": {"description": "A person, or null for nobody. An agent never stands here.", "oneOf": [{"type": "null"}, {"$ref": "index.schema.json#/$defs/person"}]}
       },
       "if": {"properties": {"shape": {"enum": ["person", "not-read-yet"]}}},
-      "then": {"properties": {"word": {"const": "only_if"}, "proven": {"type": "null"}, "fact": false, "open": false, "shut": false, "shown": false, "keep": false}},
-      "else": {"required": ["fact", "open", "shut", "shown"]}
+      "then": {"properties": {"word": {"const": "only_if"}, "proven": {"type": "null"}, "fact": false, "open": false, "shut": false, "loose": false, "shown": false, "keep": false}},
+      "else": {"required": ["fact", "open", "shown"], "anyOf": [{"required": ["shut"]}, {"required": ["loose"]}]}
     },
     "applies_id": {"type": "string", "pattern": "^[a-z0-9-]{3,60}$"},
     "applies_flaws": {
@@ -395,7 +396,7 @@
       "required": ["package", "versions", "ids", "all", "read_by", "checked_by"],
       "properties": {
         "package": {"type": "string", "minLength": 1, "maxLength": 200},
-        "versions": {"description": "Source versions for which this was read. For another one the conditions of the shape build-part count as not read.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 256}},
+        "versions": {"description": "Source versions for which this was read. Another one gets the answer of a flaw that nobody has read.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 256}},
         "ids": {"$ref": "#/$defs/cves"},
         "all": {
           "description": "Every condition that has to be there. A list inside means one of these.",
@@ -406,7 +407,8 @@
         },
         "read_by": {"minItems": 1, "$ref": "#/$defs/applies_who"},
         "checked_by": {"$ref": "#/$defs/applies_who"},
-        "note": {"$ref": "#/$defs/applies_long"}
+        "needs": {"description": "What somebody needs to use the flaws, for the page of each.", "$ref": "#/$defs/applies_long"},
+        "note": {"description": "For those who keep the file.", "$ref": "#/$defs/applies_long"}
       }
     },
     "kernel_header": {

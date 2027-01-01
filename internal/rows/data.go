@@ -8,6 +8,7 @@ import (
 
 	"provaset/internal/applies"
 	"provaset/internal/kernelparts"
+	"provaset/internal/kernels"
 	"provaset/internal/model"
 )
 
@@ -263,6 +264,16 @@ func (d *Data) Applies(os *model.OSFact) *applies.File {
 		}
 	}
 	return nil
+}
+
+// Needs says what somebody needs to use a flaw of a package, as its reader wrote it down for
+// a release. "" when nobody has read it.
+func (d *Data) Needs(distro, release, source, id string) string {
+	source, _ = kernels.Alias(source, "")
+	if l, ok := d.Applies(&model.OSFact{ID: distro, VersionID: release}).Of(source, id); ok {
+		return l.Needs
+	}
+	return ""
 }
 
 // maxNamedLines is how many skipped lines a report names per file.

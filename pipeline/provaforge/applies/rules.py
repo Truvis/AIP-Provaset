@@ -27,6 +27,22 @@ SHAPES: dict[str, tuple[str, ...]] = {
     "person": (),
     "not-read-yet": (),
 }
+TAKES: dict[str, set[str]] = {
+    **{f: set() for f in ("kernel_part", "build", "accounts", "virt")},
+    **{f: {"name"} for f in ("kernel_config", "kmod", "kernel_service", "devices", "boot", "net_setup", "settings", "file_mode", "lsm", "library_users")},
+    **{f: {"names"} for f in ("mounts", "pkg_any", "rights", "disk_options", "applets")},
+    "sysctl": {"key"}, "instances": {"name", "key"},
+}
+WORDS: dict[str, tuple[str, ...]] = {
+    "kernel_service": ("ksmbd", "nfsd", "target", "nvmet", "rds", "rtrs"),
+    "devices": ("wifi", "bluetooth", "usb-gadget", "wpan", "sound", "gpio", "gpu", "cxl", "power-supply", "tpm", "thermal", "watchdog", "rdma", "nvme", "nvme-tcp",
+                "persistent-memory", "kvm", "raid", "usb-host", "video"),
+    "boot": ("network", "encrypted-disk", "password", "hfsplus", "secure-boot"),
+    "net_setup": ("ipsec", "card-that-decrypts", "vrf", "load-balancer"),
+    "settings": ("resolver-no-aaaa", "locale-yi", "pam-userdb", "pam-namespace", "pam-access", "krb5-name-rules", "openvt-key", "user-mounts-idmap", "user-binds", "vim-haredoc",
+                 "guest-agent-adds-keys", "huge-pages", "foreign-architecture", "busybox-setuid", "cd-for-users"),
+    "file_mode": ("tracing",), "lsm": ("selinux", "apparmor"), "instances": ("sshd",),
+}
 # Facts that are true for a moment only, or that somebody can change without rights. A proof has to say what happens then.
 _BY_ACCOUNT = re.compile(r"\b(account|root|device)\b", re.IGNORECASE)
 
@@ -85,9 +101,23 @@ def _condition(c: dict[str, Any]) -> Iterable[str]:
         return
     if c["fact"]["fact"] not in facts:
         yield f"the shape {c['shape']} does not ask the fact {c['fact']['fact']}"
-    both = [v for v in c["open"] if _matches(c["shut"], v)] + [v for v in c["shut"] if _matches(c["open"], v)]
-    if both:
-        yield f"the value {both[0]!r} lets in and shuts out"
+    yield from (f"the fact {c['fact']['fact']} {why}" for why in _fact(c["fact"]))
+    lists = [c["open"], c.get("shut", []), c.get("loose", [])]
+    for i, mine in enumerate(lists):
+        for other in lists[:i] + lists[i + 1 :]:
+            yield from (f"the value {v!r} stands in two lists" for v in mine if _matches(other, v))
+    if c["proven"] and not c.get("shut"):
+        yield "it is proven, and no value shuts it for good"
+
+
+def _fact(fact: dict[str, Any]) -> Iterable[str]:
+    """Which parameters a question takes, and that the word is one that the scanner knows (facts.go has the same lists)."""
+    has = {k for k in ("name", "names", "key") if k in fact}
+    want = TAKES[fact["fact"]]
+    if has != want:
+        yield f"takes {', '.join(sorted(want)) or 'nothing'} and has {', '.join(sorted(has)) or 'nothing'}"
+    elif fact["fact"] in WORDS and fact["name"] not in WORDS[fact["fact"]]:
+        yield f"does not know {fact['name']!r}"
 
 
 def _matches(values: list[str], value: str) -> bool:
@@ -102,10 +132,11 @@ def _matches(values: list[str], value: str) -> bool:
 
 def warnings(lines: list[dict[str, Any]], today: dt.date | None = None) -> list[str]:
     """What a person should look at. A file with warnings can be released."""
+    out = []
+    # A flaw with one reader is never Protected or Not in use, whatever its conditions say. The scanner sees to it.
     head, body = lines[0], lines[1:]
     n = head["conditions"]
     conditions = {c["condition"]: c for c in body[:n]}
-    out = []
     counts: dict[str, int] = {}
     for line in body[n:]:
         for names in line["all"]:
@@ -117,7 +148,7 @@ def warnings(lines: list[dict[str, Any]], today: dt.date | None = None) -> list[
             out.append(f"{name} is proven, and nobody but its reader has looked at it")
         if proven and c["fact"]["fact"] in ("kmod", "kernel_service") and not _BY_ACCOUNT.search(" ".join(proven["states"])):
             out.append(f"{name}: the proof does not say whether an account or a device can load the part")
-        if c["shape"] not in ("person", "not-read-yet") and not proven and counts.get(name, 0) >= 10:
+        if c["shape"] not in ("person", "not-read-yet") and not proven and c.get("shut") and counts.get(name, 0) >= 10:
             out.append(f"{name} stands behind {counts[name]} flaws and is not proven: they stay \"Only if\"")
         if proven and today and (today - dt.date.fromisoformat(proven["on"])).days > 400:
             out.append(f"{name}: the proof is from {proven['on']}")

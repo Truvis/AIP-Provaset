@@ -151,7 +151,9 @@ type Flaws struct {
 	All       Takes    `json:"all"`
 	ReadBy    []string `json:"read_by"`
 	CheckedBy []string `json:"checked_by"`
-	Note      string   `json:"note"`
+	// Needs says what somebody needs to use the flaws, and Note is for those who keep the file.
+	Needs string `json:"needs"`
+	Note  string `json:"note"`
 }
 
 // Takes are the conditions of a flaw. In the file an entry is a name or a list of names.
@@ -422,9 +424,11 @@ func (f *File) flaws(text []byte, used map[string]bool) error {
 	if err := readers(l.ReadBy, l.CheckedBy); err != nil {
 		return err
 	}
-	if l.Note != "" {
-		if err := plain(l.Note, maxQuote); err != nil {
-			return err
+	for _, s := range []string{l.Needs, l.Note} {
+		if s != "" {
+			if err := plain(s, maxQuote); err != nil {
+				return err
+			}
 		}
 	}
 	for _, names := range l.All {

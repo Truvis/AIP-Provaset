@@ -40,10 +40,10 @@ const (
 )
 
 // Every account has these asked for: a socket of a family or protocol, and a program of
-// another form. partsByAll are asked for by their own names, by a socket of AF_ALG or of RDS.
+// another form. partsByAll are asked for by their own names, by a socket of AF_ALG.
 var (
 	askedByAll = []string{"net-pf-", "can-proto-", "bt-proto-", "binfmt-"}
-	partsByAll = []string{"algif_", "rds_"}
+	partsByAll = []string{"algif_"}
 )
 
 // askedInNamespace are asked for with rights that an account has in a user namespace of its own:
@@ -87,6 +87,14 @@ func (k *Machine) canLoad(part string) sure {
 				k.opens(x.Part)
 			}
 		}
+		// A socket of RDS asks for the ways to send, and some distributions load RDS for nobody.
+		if k.there("rds") {
+			for part := range k.OnDisk {
+				if strings.HasPrefix(part, "rds_") {
+					k.opens(part)
+				}
+			}
+		}
 		// The algorithms are reached through a socket of AF_ALG, or with the rights above.
 		if k.there("af_alg") {
 			for _, x := range a.Names {
@@ -115,7 +123,7 @@ func (k *Machine) opens(part string) {
 
 // there reports whether an account gets at a part: it is in the kernel, loaded, or can be.
 func (k *Machine) there(part string) bool {
-	return k.Loaded[part] || k.BuiltIn[part] || k.Settings["CRYPTO_USER_API"] == 'y' || k.Asks.open[part]
+	return k.Loaded[part] || k.BuiltIn[part] || part == "af_alg" && k.Settings["CRYPTO_USER_API"] == 'y' || k.Asks.open[part]
 }
 
 func (a *Asks) asked(name string) bool {

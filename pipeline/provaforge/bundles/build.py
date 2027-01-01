@@ -27,6 +27,7 @@ from .. import config, platforms, schemas, versions
 from ..cvelist import texts
 from ..feeds import alpine, debian, redhat_vex, suse_oval, updateinfo
 from ..gather.kinds import KINDS, kind_of
+from ..applies import write as applies
 from ..kernelparts import write as kernelparts
 from ..util import PipelineError, info, loud_warning, parse_json, parse_rfc3339, pretty_json, rfc3339, sha256_hex, utc_now, warn
 from . import amazon, elts, files, makers, meta, published, readers, rebuilds, report, suse, suse_osv
@@ -664,6 +665,52 @@ class Builder:
             raw, records = files.meta_raw(by_year[year], header)
             self._write(f"meta/{year}.jsonl.gz", raw, records, header)
 
+    def applies(self, directories: list[Path]) -> None:
+        """What the flaws of a release take, from a directory of python -m provaforge.applies write.
+
+        A wrong one can call a machine protected that is not. So an older or a much shorter file does not replace the one
+        in use, and the change report names every condition that is proven now and was not before.
+        """
+        old = {e["path"]: e for e in (self.previous.bundles if self.previous else []) if e["kind"] == "applies"}
+        found: dict[str, Path] = {}
+        for directory in directories:
+            for path in sorted((Path(directory) / "applies").glob("*.jsonl.gz")):
+                name = f"applies/{path.name}"
+                if name in found:
+                    raise FeedError(f"{found[name]} and {path} are about the same release. One of the two has to go")
+                found[name] = path
+        for name in sorted(found.keys() | old.keys()):
+            state = FeedState("applies", f"what the flaws take, {name}", "")
+            self.states.append(state)
+            why = "no directory has it"
+            if name in found:
+                raw = files.unpack_file(found[name])
+                new = applies.read(raw, str(found[name]))
+                if new.path != name:
+                    raise FeedError(f"{found[name]} says that it is {new.path}")
+                if parse_rfc3339(new.header["feed_time"]) > self.now + CLOCK_SKEW:
+                    raise PipelineError(f"{found[name]} says that it is from {new.header['feed_time']}, and that is in the future")
+                was = applies.read(files.raw_of(self.previous.directory, old[name]), name) if name in old else None  # type: ignore[union-attr]
+                if was is not None and parse_rfc3339(new.header["feed_time"]) < parse_rfc3339(was.header["feed_time"]):
+                    why = f"the new file is from {new.header['feed_time']}, and the one in use from {was.header['feed_time']}"
+                elif was is not None and len(new) < len(was) * (1 - report.MAX_MOVE) and name not in self.accepted:
+                    why = f"it would shrink from {len(was)} to {len(new)} flaws. When that is right, name it with --accept-move {name}"
+                else:
+                    state.feed, state.feed_time = new.header["feed"], new.header["feed_time"]
+                    self._write(name, raw, raw.count(b"\n") - 1, new.header)
+                    continue
+            entry = old[name]
+            (self.staging / name).parent.mkdir(exist_ok=True)
+            shutil.copyfile(self.previous.directory / name, self.staging / name)  # type: ignore[union-attr]
+            self.raw_total += entry["raw_size"]
+            self.entries.append(dict(entry))
+            state.status, state.feed, state.feed_time, state.message = "kept", entry["feed"], entry["feed_time"], f"{name}: {why}"
+            (loud_warning if name in found else info)(f"bundle: {name} stays as it is: {why}.")
+
+
+def _has_applies(directory: Path) -> bool:
+    return any((Path(directory) / "applies").glob("*.jsonl.gz"))
+
 
 def _wanted(feed: str, releases: dict[str, tuple[str, ...]]) -> bool:
     """Is there a release that gets rows from this feed?"""
@@ -672,7 +719,7 @@ def _wanted(feed: str, releases: dict[str, tuple[str, ...]]) -> bool:
 
 def _place(entry: dict[str, Any]) -> tuple[int, str]:
     """The order of the files in the manifest and in the index."""
-    return ("rows", "meta", "signals", "kernel").index(entry["kind"]), entry["path"]
+    return ("rows", "meta", "signals", "kernel", "applies").index(entry["kind"]), entry["path"]
 
 
 def _hold_back(manifest: dict[str, Any], stops: list[str], staging: Path, previous: Previous | None) -> None:
@@ -748,8 +795,10 @@ def build(
                 builder.keep(state, f"{feed}: not asked for in this run", asked=False)
         try:
             with_kernel = [Path(d) for d in prepared or [] if (Path(d) / kernelparts.PATH).is_file()]
-            builder.prepared([Path(d) for d in prepared or [] if Path(d) not in with_kernel or (Path(d) / "rows").is_dir()], sources or [])
+            with_applies = [Path(d) for d in prepared or [] if _has_applies(Path(d))]
+            builder.prepared([Path(d) for d in prepared or [] if Path(d) not in with_kernel + with_applies or (Path(d) / "rows").is_dir()], sources or [])
             builder.kernel(with_kernel)
+            builder.applies(with_applies)
         except FeedError as exc:
             raise PipelineError(f"--prepared: {exc}. Nothing was written") from None
         builder.titles()

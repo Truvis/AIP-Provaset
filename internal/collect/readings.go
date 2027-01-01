@@ -606,7 +606,8 @@ func (r *reader) loadable(k *kernelparts.Machine, ignore bool) map[string]bool {
 			asked[x.Part] = true
 		}
 	}
-	return r.opened(k, func(part string) bool { return asked[part] || k.ByName(part) })
+	rds := k.Loaded["rds"] || k.BuiltIn["rds"] || asked["rds"]
+	return r.opened(k, func(part string) bool { return asked[part] || k.ByName(part) || rds && strings.HasPrefix(part, "rds_") })
 }
 
 // opened are the parts on the disk that a rule names, with all that are loaded with them.
@@ -678,12 +679,15 @@ func (r *reader) disks() {
 			for line := range strings.SplitSeq(string(res.Stdout), "\n") {
 				if features, ok := strings.CutPrefix(line, "Filesystem features:"); ok {
 					found = true
-					for _, f := range strings.Fields(features) {
+					list := strings.Fields(features)
+					for _, f := range list {
 						set[f] = true
 					}
+					// A disk that was made as ext3 has no extents, and its files take another way.
+					set[applies.NoExtent] = set[applies.NoExtent] || !slices.Contains(list, "extent") && !slices.Contains(list, "extents")
 				}
 				if strings.HasPrefix(line, "Journal device:") {
-					set["journal_dev"] = true
+					set[applies.OuterJournal] = true
 				}
 			}
 		}
