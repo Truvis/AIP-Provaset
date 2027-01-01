@@ -26,7 +26,7 @@ func (b *builder) partFix() Section {
 	for i, s := range r.Steps {
 		c := cell(plain(vis(s.Text, 300)))
 		if s.Command != "" {
-			c.Lines = append(c.Lines, Line{Spans: text(Span{Text: vis(s.Command, 2000), Style: Mono | Loose}), Small: true, Code: true})
+			c.Lines = append(c.Lines, Line{Spans: text(Span{Text: vis(s.Command, 2000), Style: Mono}), Small: true, Code: true})
 		}
 		t.Rows = append(t.Rows, Row{Cells: []Cell{cell(strong(num(i + 1))), c}})
 	}
@@ -37,7 +37,7 @@ func (b *builder) partFix() Section {
 			where += " in " + vis(s.File, 120)
 		}
 		c := cell(strong(where))
-		c.Lines = append(c.Lines, Line{Spans: text(Span{Text: vis(s.Setting, 300), Style: Mono | Loose}), Small: true, Code: true})
+		c.Lines = append(c.Lines, Line{Spans: text(Span{Text: vis(s.Setting, 300), Style: Mono}), Small: true, Code: true})
 		if s.SideEffect != "" {
 			c = c.and(quiet(vis(s.SideEffect, 300)))
 		}
@@ -103,7 +103,7 @@ func (b *builder) partHosts() Section {
 			also = cell(plain("Keep "), Span{Text: vis(keep, 200), Style: Mono}, plain(" until the update is in."))
 		}
 		if command != "" {
-			also.Lines = append(also.Lines, Line{Spans: text(strong("Let the scanner read it"))}, Line{Spans: text(Span{Text: vis(command, 500), Style: Mono | Loose}), Small: true, Code: true})
+			also.Lines = append(also.Lines, Line{Spans: text(strong("Let the scanner read it"))}, Line{Spans: text(Span{Text: vis(command, 500), Style: Mono}), Small: true, Code: true})
 		}
 		if len(also.Lines) > 0 {
 			t.Rows = append(t.Rows, Row{Cells: []Cell{also, {}}})

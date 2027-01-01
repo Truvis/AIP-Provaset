@@ -174,6 +174,13 @@ func newCollector(ctx context.Context, r core.Reader, in input, now time.Time) (
 	}
 	if c.doc.Handling == "" {
 		c.doc.Handling = DefaultHandling
+		if c.def.Type.Counted() {
+			settings, err := readSettings(ctx, r)
+			if err != nil {
+				return nil, err
+			}
+			c.doc.Handling = settings.MarkText()
+		}
 	}
 	return c, nil
 }

@@ -222,9 +222,9 @@ func WorkSheets(d *frozen.Document) ([]Sheet, error) {
 			})
 		case core.PartSoftware:
 			if x := w.Software; x != nil && x.Known {
-				add(true, "Software", []string{"Package", "Version", "In use"}, len(x.Packages), func(i int) []any {
+				add(true, "Software", []string{"Package", "Version", "Source", "A program of it runs"}, len(x.Packages), func(i int) []any {
 					p := x.Packages[i]
-					return []any{p.Name, p.Version, yes(p.Used)}
+					return []any{p.Name, p.Version, p.Source, yes(p.Used)}
 				})
 			}
 		case core.PartServices:
@@ -246,10 +246,10 @@ func WorkSheets(d *frozen.Document) ([]Sheet, error) {
 					rows = append(rows, at{i, k})
 				}
 			}
-			add(true, "Fixes", []string{"Severity", "What was fixed", "Machine", "Version that the scan read", "How", "CVEs", "Fixed", "Machines still open"}, len(rows), func(i int) []any {
+			add(true, "Fixes", []string{"Severity", "What was fixed", "System", "Machine", "Version that the scan read", "How", "CVEs", "Fixed", "Machines still open"}, len(rows), func(i int) []any {
 				x := w.Fixed[rows[i].thing]
 				on := x.On[rows[i].machine]
-				return []any{rating(x.Severity), x.Title, on.Machine.Name, on.Version, core.ResolutionLabel(on.Resolution), on.CVEs, on.At, x.Left}
+				return []any{rating(x.Severity), x.Title, x.System, on.Machine.Name, on.Version, core.ResolutionLabel(on.Resolution), on.CVEs, on.At, x.Left}
 			})
 		case core.PartBack:
 			if len(w.Back) > 0 {

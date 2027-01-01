@@ -381,6 +381,12 @@ var domainForm = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-
 // Check reports every problem of the settings.
 func (s ReportSettings) Check() error {
 	var p Problems
+	if !slices.Contains([]string{"", StampInternal, StampConfidential, StampNone}, s.Mark) {
+		p.Addf("mark", "The mark is %s, %s or %s.", StampInternal, StampConfidential, StampNone)
+	}
+	if !slices.Contains([]int{0, 365, 730, KeepForEver}, s.KeepDays) {
+		p.Addf("keep_days", "Reports stay for 365 or 730 days, or for ever.")
+	}
 	if len(s.AttachmentDomains) > 100 {
 		p.Addf("attachment_domains", "Name at most 100 domains.")
 	}

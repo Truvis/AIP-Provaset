@@ -515,6 +515,32 @@ type ReportSettings struct {
 	// AttachmentDomains are the mail domains that can get a report as an
 	// attachment. Empty means none.
 	AttachmentDomains []string `json:"attachment_domains"`
+	// Mark stands at the foot of every page of a report that has no mark of its own:
+	// StampInternal, StampConfidential or StampNone. "" means the first.
+	Mark string `json:"mark,omitempty"`
+	// KeepDays is how long a report stays that nobody keeps: 365, 730, or KeepForEver. 0 means
+	// what the configuration of the console says.
+	KeepDays int `json:"keep_days,omitempty"`
+}
+
+// Marks of a report.
+const (
+	StampInternal     = "Internal"
+	StampConfidential = "Confidential"
+	StampNone         = "None"
+	// KeepForEver is a hundred years.
+	KeepForEver = 36_500
+)
+
+// MarkText is the mark as it stands on a page, "" for none.
+func (s ReportSettings) MarkText() string {
+	switch s.Mark {
+	case "":
+		return StampInternal
+	case StampNone:
+		return ""
+	}
+	return s.Mark
 }
 
 // SettingReports is the key of ReportSettings in the settings.

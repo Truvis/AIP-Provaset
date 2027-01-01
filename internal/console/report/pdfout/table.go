@@ -40,8 +40,11 @@ func (w *writer) table(t *page.Table, width float64) []piece {
 			p.keep = true
 			long := r
 			first := r.Cells[0]
-			spans := append([]page.Span{}, first.Lines[0].Spans...)
-			long.Cells = []page.Cell{{Lines: []page.Line{{Spans: append(spans, page.Span{Text: "  continued", Style: page.Quiet})}}}}
+			spans, more := append([]page.Span{}, first.Lines[0].Spans...), "  continued"
+			if w.plain { // the number behind the name is that of the whole
+				spans, more = spans[:max(len(spans)-1, 1)], ", continued"
+			}
+			long.Cells = []page.Cell{{Lines: []page.Line{{Spans: append(spans, page.Span{Text: more, Style: page.Quiet})}}}}
 			again := w.row(t, long, widths, at, width)
 			group = &again
 		} else if r.Kind == page.Sum {

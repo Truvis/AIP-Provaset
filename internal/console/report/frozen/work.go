@@ -1,6 +1,7 @@
 package frozen
 
 import (
+	"slices"
 	"time"
 
 	"provaset/internal/console/core"
@@ -134,11 +135,12 @@ type WorkSoftware struct {
 	Services core.MachineServices `json:"services"`
 }
 
-// WorkPackage is an installed package. Used is true when something runs from it.
+// WorkPackage is an installed package. Used is true when a program of its source runs.
 type WorkPackage struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
-	Used    bool   `json:"in_use"`
+	Source  string `json:"source,omitempty"`
+	Used    bool   `json:"program_runs"`
 }
 
 // WorkThing is the vulnerability that a report is about.
@@ -155,3 +157,22 @@ func (w *Work) Filtered() bool {
 
 // Of is the number of machines that are switched on.
 func (w *Work) Of() int { return w.Scanned + w.NotScanned + w.NotCompared }
+
+// VersionOf is the installed version of the package that brings a program, "" when several
+// packages can be it and have different ones.
+func (s *WorkSoftware) VersionOf(p core.MachineProgram) string {
+	version := ""
+	for _, x := range s.Packages {
+		if x.Name != p.Package && !slices.Contains(p.Names, x.Name) && (x.Source == "" || x.Source != p.Package) {
+			continue
+		}
+		if x.Name == p.Package {
+			return x.Version
+		}
+		if version != "" && version != x.Version {
+			return ""
+		}
+		version = x.Version
+	}
+	return version
+}

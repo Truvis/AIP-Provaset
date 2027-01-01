@@ -357,6 +357,8 @@ type Data struct {
 	Unit   string
 	Names  []string // of the places on the axis
 	Series []Series
+	// Stacked says that the series are parts of one number.
+	Stacked bool
 }
 
 // Series is one kind of number, one for each name.

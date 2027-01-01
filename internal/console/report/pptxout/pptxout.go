@@ -188,7 +188,11 @@ func (d *deck) opening() {
 	c.box("About this report", 548, 60, 368, 24, style{size: 15, bold: true, colour: d.accent}, text(name))
 	var facts []page.Fact
 	for _, x := range d.front.Short {
-		facts = append(facts, page.Fact{Name: x.Name, Text: append([]page.Span{{Text: x.Value + ". ", Style: page.Strong}}, x.Text...)})
+		value := page.Span{Text: x.Value, Style: page.Strong}
+		if len(x.Text) > 0 {
+			value.Text += ". "
+		}
+		facts = append(facts, page.Fact{Name: x.Name, Text: append([]page.Span{value}, x.Text...)})
 	}
 	facts = append(facts, d.front.Left...)
 	size, ok = factSize(facts, 92, 276, 400)

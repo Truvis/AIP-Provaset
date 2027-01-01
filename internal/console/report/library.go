@@ -3,6 +3,7 @@ package report
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -433,7 +434,7 @@ func (s *Service) SaveSettings(ctx context.Context, p core.Principal, in core.Re
 			return err
 		}
 		e := p.Entry(now, actionSettings, core.Object{Kind: "setting", ID: core.SettingReports, Name: "Report settings"})
-		e.Details = map[string]string{"attachment_domains": strings.Join(list, ", ")}
+		e.Details = map[string]string{"attachment_domains": strings.Join(list, ", "), "mark": in.MarkText(), "keep_days": fmt.Sprint(in.KeepDays)}
 		return tx.AddAudit(ctx, e)
 	})
 }

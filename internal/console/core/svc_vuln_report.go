@@ -424,9 +424,11 @@ func (s *VulnService) Decided(ctx context.Context, r Reader, machines []string) 
 // VulnProof is a thing of which scans have closed something, with each machine on which
 // nothing is left to do.
 type VulnProof struct {
-	Key      string      `json:"key"`
-	Kind     VulnKind    `json:"kind"`
-	Title    string      `json:"title"`
+	Key   string   `json:"key"`
+	Kind  VulnKind `json:"kind"`
+	Title string   `json:"title"`
+	// System is the release that the fix is for: "debian 12".
+	System   string      `json:"system,omitempty"`
 	Severity model.Level `json:"severity"`
 	Attacked bool        `json:"used_in_attacks"`
 	CVEs     int         `json:"cves"`
@@ -467,7 +469,7 @@ func (s *VulnService) Proven(ctx context.Context, r Reader, machines []string, f
 		if err != nil {
 			return nil, err
 		}
-		x := VulnProof{Key: fix.Key(), Kind: c.Fix.Work(), Severity: model.LevelUnknown}
+		x := VulnProof{Key: fix.Key(), Kind: c.Fix.Work(), System: FixSystem(fix), Severity: model.LevelUnknown}
 		for _, y := range on {
 			if !y.At.Before(to) || machines != nil && !inside[y.Machine.ID] {
 				continue
@@ -508,8 +510,8 @@ func VulnsOnMachines(ctx context.Context, r Reader, ids []string) (map[string]Ma
 	return vulnsOnMachines(ctx, r, ids)
 }
 
-// Weeks is the trend of the dashboard: one point for each week and one for today. It is empty
-// before there are two weeks.
+// Weeks is the past of the trend of the dashboard: one point for each week before this one. It
+// is empty before there are two weeks.
 func (s *VulnService) Weeks(ctx context.Context) ([]VulnWeek, error) { return s.past(ctx, s.now()) }
 
 // FlawsFor lists the CVEs of a thing for a report, the most urgent first, with the version

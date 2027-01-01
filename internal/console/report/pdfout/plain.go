@@ -45,7 +45,7 @@ func (w *writer) plainPages(ctx context.Context, p *page.Page, accent string) (*
 	w.paper.left, w.paper.right, w.paper.top, w.paper.bottom, w.paper.running = 17*mm, 17*mm, 14*mm, 18*mm, plainHead
 	c := &composer{ctx: ctx, paper: w.paper, accent: accent}
 	c.newSheet()
-	c.y = w.paper.top + plainHead
+	c.y = w.paper.top + plainHead + .5*rem
 	width := w.paper.content()
 	if err := w.sender(c, p, width); err != nil {
 		return nil, err
@@ -77,8 +77,9 @@ func (w *writer) plainPages(ctx context.Context, p *page.Page, accent string) (*
 			return nil, err
 		}
 	}
-	end := section{pieces: []piece{w.textPiece(p.Source, w.small, width)}}
-	return c, c.place(end)
+	// The last paragraph alone on a page looks like a mistake, so it may come closer to the foot.
+	c.bottom += 1.6 * rem
+	return c, c.place(section{pieces: []piece{w.textPiece(p.Source, w.small, width)}})
 }
 
 // sender draws who sends the report: a logo, or the name of a brand. Without a brand the name

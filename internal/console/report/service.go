@@ -223,9 +223,17 @@ func (s *Service) queue(ctx context.Context, tx core.Tx, p core.Principal, def c
 			return nil, core.Invalidf("per_owner", "The scope has %d owners. One run makes at most %d reports.", len(owners), maxPerOwner)
 		}
 	}
+	settings, err := readSettings(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	keep := s.retention
+	if settings.KeepDays > 0 {
+		keep = time.Duration(settings.KeepDays) * 24 * time.Hour
+	}
 	var out []core.Report
 	for _, o := range owners {
-		r := core.Report{ID: core.NewID(), Definition: def, Owner: o, PlanID: planID, RequestedBy: p.Actor(), Trigger: trigger, State: core.ReportQueued, Files: []core.ReportFile{}, CreatedAt: now, ExpiresAt: now.Add(s.retention)}
+		r := core.Report{ID: core.NewID(), Definition: def, Owner: o, PlanID: planID, RequestedBy: p.Actor(), Trigger: trigger, State: core.ReportQueued, Files: []core.ReportFile{}, CreatedAt: now, ExpiresAt: now.Add(keep)}
 		if err := tx.InsertReport(ctx, r); err != nil {
 			return nil, err
 		}

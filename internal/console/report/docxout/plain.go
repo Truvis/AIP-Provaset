@@ -112,9 +112,13 @@ func number(n int) string {
 	return s
 }
 
-// badge is a word on the colour of a severity.
+// badgeWide is the width of the field of a severity, in points.
+const badgeWide = 58
+
+// badge is a word on a field in the colour of a severity.
 func (w *writer) badge(b page.Badge) {
-	w.raw(`<w:p><w:pPr><w:pStyle w:val="TableText"/></w:pPr><w:r><w:rPr><w:b/><w:bCs/><w:color w:val="`, hex(page.InkOn(b.Fill)), `"/><w:sz w:val="17"/><w:szCs w:val="17"/><w:shd w:val="clear" w:color="auto" w:fill="`, hex(page.FillColour(b.Fill)), `"/></w:rPr><w:t xml:space="preserve">`, "\u00a0", ooxml.Text(strings.ReplaceAll(b.Text, " ", "\u00a0")), "\u00a0", `</w:t></w:r></w:p>`)
+	w.raw(`<w:p><w:pPr><w:pStyle w:val="TableText"/><w:shd w:val="clear" w:color="auto" w:fill="`, hex(page.FillColour(b.Fill)), `"/><w:spacing w:before="10" w:after="0" w:line="276" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/><w:bCs/><w:color w:val="`, hex(page.InkOn(b.Fill)), `"/><w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr><w:t xml:space="preserve">`,
+		ooxml.Text(strings.ReplaceAll(b.Text, " ", "\u00a0")), `</w:t></w:r></w:p>`)
 }
 
 // plainStyles are the styles of this look where they differ from the others.
@@ -144,7 +148,7 @@ func plainStyles(accent string) string {
 	set("TableSmall", `<w:spacing w:after="0" w:line="259" w:lineRule="auto"/>`, colour(ink)+size(19))
 	set("TableHead", `<w:keepNext/><w:spacing w:after="0" w:line="252" w:lineRule="auto"/>`, colour(ink2)+size(18))
 	set("Remark", `<w:spacing w:before="160" w:after="100"/>`, colour(ink2)+size(19))
-	s = strings.Replace(s, `</w:styles>`, `<w:style w:type="paragraph" w:customStyle="1" w:styleId="Command"><w:name w:val="Command"/><w:basedOn w:val="Normal"/><w:uiPriority w:val="1"/><w:qFormat/><w:pPr><w:shd w:val="clear" w:color="auto" w:fill="`+hex(page.ColourPlainWell)+`"/><w:spacing w:before="50" w:after="80" w:line="264" w:lineRule="auto"/><w:ind w:left="60" w:right="60"/></w:pPr><w:rPr><w:noProof/>`+size(18)+`</w:rPr></w:style></w:styles>`, 1)
+	s = strings.Replace(s, `</w:styles>`, `<w:style w:type="paragraph" w:customStyle="1" w:styleId="GroupName"><w:name w:val="Group"/><w:basedOn w:val="TableText"/><w:uiPriority w:val="1"/><w:qFormat/><w:pPr><w:keepNext/></w:pPr><w:rPr>`+size(24)+`</w:rPr></w:style><w:style w:type="paragraph" w:customStyle="1" w:styleId="Command"><w:name w:val="Command"/><w:basedOn w:val="Normal"/><w:uiPriority w:val="1"/><w:qFormat/><w:pPr><w:shd w:val="clear" w:color="auto" w:fill="`+hex(page.ColourPlainWell)+`"/><w:spacing w:before="50" w:after="80" w:line="264" w:lineRule="auto"/><w:ind w:left="60" w:right="60"/></w:pPr><w:rPr><w:noProof/>`+size(18)+`</w:rPr></w:style></w:styles>`, 1)
 	return strings.NewReplacer(`w:color="`+hex(page.ColourRule)+`"`, `w:color="`+rule+`"`, `w:color="`+hex(page.ColourControl)+`"`, `w:color="`+rule+`"`, `<w:color w:val="`+hex(page.ColourInk2)+`"/>`, colour(ink2), `<w:color w:val="`+hex(page.ColourInk)+`"/>`, colour(ink),
 		`<w:top w:w="50" w:type="dxa"/>`, `<w:top w:w="90" w:type="dxa"/>`, `<w:bottom w:w="50" w:type="dxa"/>`, `<w:bottom w:w="90" w:type="dxa"/>`).Replace(s)
 }

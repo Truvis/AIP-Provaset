@@ -120,7 +120,9 @@ func (c *collector) work() (err error) {
 	}
 	w.Short = c.quick > 0 && c.def.Type != core.ReportManagement && (len(got.Rows) < got.Total || len(w.Waits) > 0 && len(w.Waits) < got.WaitsTotal)
 	if c.has(core.PartTrend) && c.def.Scope.All() && c.report.Owner == "" && !w.Filtered() {
-		w.Weeks = c.pastWeeks
+		if len(c.pastWeeks) > 0 { // the last point is now, and has the numbers of the report
+			w.Weeks = append(slices.Clone(c.pastWeeks), core.VulnWeek{Day: core.DayOf(c.now), Severities: w.Numbers.Severities})
+		}
 	}
 	for _, part := range []struct {
 		need bool
@@ -384,7 +386,7 @@ func (c *collector) workSoftware(w *frozen.Work, _ *core.VulnService, _ []string
 	}
 	if inv != nil {
 		for _, p := range inv.Packages {
-			out.Packages = append(out.Packages, frozen.WorkPackage{Name: p.Name, Version: p.Version, Used: used[p.Name] || p.Source != "" && used[p.Source]})
+			out.Packages = append(out.Packages, frozen.WorkPackage{Name: p.Name, Version: p.Version, Source: p.Source, Used: used[p.Name] || p.Source != "" && used[p.Source]})
 		}
 	}
 	w.Software = out

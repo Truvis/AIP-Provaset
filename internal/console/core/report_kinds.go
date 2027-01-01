@@ -85,7 +85,7 @@ var reportContents = map[ReportType][]ReportSection{
 		{PartOpen, "Vulnerabilities"}, {PartCVEs, "CVEs"}, {PartMachines, "Machines"}, {PartFixed, "Fixed in 90 days"}, {PartAccepted, "Accepted risks"}, {PartWaiting, "Waiting for the maker"},
 	},
 	ReportThing: {{PartSteps, "The fix"}, {PartApplies, "Does it apply here"}, {PartCVEs, "CVEs"}},
-	ReportFlaw:  {{PartMachines, "Machines"}, {PartSteps, "What to do"}, {PartAttacks, "Attacks"}, {PartLinks, "Threat reports"}},
+	ReportFlaw:  {{PartSteps, "What to do"}, {PartMachines, "Machines"}, {PartAttacks, "Attacks"}, {PartLinks, "Threat reports"}},
 }
 
 var reportExtra = map[ReportType][]string{

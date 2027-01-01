@@ -53,6 +53,13 @@ func (b *builder) plainPage() *Page {
 		p.Sections = append(p.Sections, s)
 	}
 	p.Source = b.source2()
+	p.Short = []Short{{Name: "Machines", Value: num(d.Work.Scanned) + " of " + num(len(d.MachineList)) + " scanned"}, {Name: "State of", Value: b.longDay(d.AsOf), Text: text(plain(strings.TrimPrefix(p.State, p.Date+", ")))}}
+	if c := d.Content; c.Known {
+		p.Short = append(p.Short, Short{Name: "Content", Value: num64(c.Version), Text: text(plain("of " + b.longDay(c.GeneratedAt)))})
+	}
+	if d.Made.By != "" {
+		p.Short = append(p.Short, Short{Name: "Made by", Value: vis(d.Made.By, 100)})
+	}
 	for _, s := range p.Sections {
 		p.Outline = append(p.Outline, Outlined{s.Key, s.Name, s.Rows, s.Total})
 	}
@@ -228,9 +235,24 @@ func (b *builder) headline() (string, []Span) {
 			add(num(n.Late) + " " + is(n.Late, "is", "are") + " late.")
 		}
 	}
+	if w := n.Waiting; w > 0 && n.ToFix == 0 {
+		add(b.waitingWords(w))
+	}
 	add(b.trendWords())
 	add(b.scannedWords())
+	if w := d.Work.Containers; w > 0 && n.ToFix == 0 { // "nothing" is no answer for what runs in them
+		add("Containers on " + count(w, "machine") + " were not scanned.")
+	}
 	return done(says)
+}
+
+// waitingWords is "8 packages wait for an update from Debian."
+func (b *builder) waitingWords(n int) string {
+	out := is(n, "1 package waits for an update", num(n)+" packages wait for an update")
+	if from := b.doc.Work.WaitsFor; from != "" {
+		out += " from " + from
+	}
+	return out + "."
 }
 
 // attacksMissing says that nobody knows what attackers use, "" when somebody does.
@@ -291,6 +313,9 @@ func (b *builder) trendWords() string {
 		return ""
 	}
 	then, now := w[0].Severities.Total(), w[len(w)-1].Severities.Total()
+	if then+now == 0 {
+		return ""
+	}
 	when := count(len(w)-1, "week") + " ago"
 	switch {
 	case then == now:
@@ -342,11 +367,14 @@ func (b *builder) personWords() string {
 func (b *builder) workHead() (string, []Span) {
 	w := b.doc.Work
 	n := w.Numbers
-	people, free, soon := 0, 0, 0
+	people, teams, free, soon := 0, 0, 0, 0
 	for _, x := range w.People {
-		if x.Assignee.Nobody() {
+		switch {
+		case x.Assignee.Nobody():
 			free = x.Things
-		} else {
+		case x.Assignee.Team != nil:
+			teams++
+		default:
 			people++
 		}
 	}
@@ -364,10 +392,17 @@ func (b *builder) workHead() (string, []Span) {
 		says += is(n.ToFix, " that nobody has", " that nobody has")
 	case w.Person != "":
 		says += " for " + vis(w.Person, 80)
-	case people == 0:
+	case people+teams == 0:
 		says += ", and nobody has " + is(n.ToFix, "it", "them")
 	default:
-		says += " for " + is(people, "1 person", num(people)+" people")
+		var who []string
+		if people > 0 {
+			who = append(who, is(people, "1 person", num(people)+" people"))
+		}
+		if teams > 0 {
+			who = append(who, count(teams, "team"))
+		}
+		says += " for " + list(who)
 	}
 	var more []string
 	if f := b.filterWords(); f != "" {
@@ -385,7 +420,7 @@ func (b *builder) workHead() (string, []Span) {
 			}
 		}
 		more = append(more, late+".")
-		if free > 0 && people > 0 && w.Person == "" {
+		if free > 0 && people+teams > 0 && w.Person == "" {
 			more = append(more, "Nobody has "+num(free)+" yet.")
 		}
 	}
@@ -648,11 +683,11 @@ func (b *builder) dueCell(r core.VulnRow) Cell {
 // what is the title of a row with what to do below it.
 func (b *builder) what(r core.VulnRow, where bool) Cell {
 	c := cell(strong(vis(r.Title, 200)))
-	do := vis(r.Do, 200)
-	if where {
-		do += " on " + b.places(r, 3)
+	if do := vis(r.Do, 200); where {
+		c = c.and(append(text(quiet(do+" on ")), b.placeSpans(r, 3)...)...)
+	} else {
+		c = c.and(quiet(do))
 	}
-	c = c.and(quiet(do))
 	var also []Span
 	if r.Attacked {
 		also = append(also, Span{Text: "Used in attacks", Mark: MarkAttacked, Style: Strong})
@@ -677,6 +712,43 @@ func (b *builder) what(r core.VulnRow, where bool) Cell {
 		c = c.and(also...)
 	}
 	return c
+}
+
+// placeSpans is places with names that stay on one line, unless they are long.
+func (b *builder) placeSpans(r core.VulnRow, most int) (out []Span) {
+	return keepNames(b.places(r, most))
+}
+
+// keepNames holds every name of a list together. One that is too long for that may be broken
+// behind a dot.
+func keepNames(s string) (out []Span) {
+	for i, w := range strings.Split(s, " ") {
+		if i > 0 {
+			out = append(out, quiet(" "))
+		}
+		style := Quiet | Whole
+		if len([]rune(w)) > 30 {
+			style = Quiet | Loose
+		}
+		out = append(out, Span{Text: w, Style: style})
+	}
+	return out
+}
+
+// personCell is a name that stays on one line when it is short.
+func personCell(name string) Cell {
+	s := Span{Text: vis(name, 60)}
+	if len([]rune(s.Text)) < 16 {
+		s.Style = Whole
+	}
+	return cell(s)
+}
+
+func ownerCell(name string) Cell {
+	if name == "" {
+		return cell(Span{Text: "No owner", Style: Quiet | Whole})
+	}
+	return personCell(name)
 }
 
 func upperOnce(s string, yes bool) string {
@@ -713,7 +785,7 @@ func levelsOf(c core.SeverityCounts) Levels {
 
 func (b *builder) partTrend() Section {
 	weeks := b.doc.Work.Weeks
-	if len(weeks) < 2 {
+	if len(weeks) < 2 || !slices.ContainsFunc(weeks, func(w core.VulnWeek) bool { return w.Severities.Total() > 0 }) {
 		return Section{}
 	}
 	levels := []model.Level{model.LevelCritical, model.LevelHigh, model.LevelMedium, model.LevelLow, model.LevelInfo, model.LevelUnknown}
@@ -722,7 +794,7 @@ func (b *builder) partTrend() Section {
 		most = max(most, w.Severities.Total())
 	}
 	top := float64(most) * 1.16 // room for the number above the highest column
-	plot := Plot{Limit: -1, Data: &Data{Unit: "Vulnerabilities"}}
+	plot := Plot{Limit: -1, Data: &Data{Unit: "Vulnerabilities", Stacked: true}}
 	c := &Chart{}
 	for _, l := range levels {
 		if l == model.LevelUnknown && !slices.ContainsFunc(weeks, func(w core.VulnWeek) bool { return w.Severities.NotRated > 0 }) {
@@ -952,7 +1024,7 @@ func (b *builder) partMissed() Section {
 		slices.SortStableFunc(order, func(a, b string) int { return len(names[b]) - len(names[a]) })
 		for _, why := range order {
 			l := names[why]
-			t.Rows = append(t.Rows, Row{Cells: []Cell{cell(strong(why)), cell(quiet(namesOf(l, len(l), 4))), cell(strong(num(len(l))))}})
+			t.Rows = append(t.Rows, Row{Cells: []Cell{cell(strong(why)), cell(keepNames(namesOf(l, len(l), 4))...), cell(strong(num(len(l))))}})
 		}
 	}
 	out.Blocks = append([]Block{t}, out.Blocks...)
@@ -1013,7 +1085,7 @@ func (b *builder) partRisk() Section {
 		if x.State != frozen.WorkScanned {
 			name = name.and(attend("Read last " + b.day(m.LastGood)))
 		}
-		t.Rows = append(t.Rows, Row{Cells: append([]Cell{name, cell(owner(m.Owner))}, numberCells(x.Severities)...)})
+		t.Rows = append(t.Rows, Row{Cells: append([]Cell{name, ownerCell(m.Owner)}, numberCells(x.Severities)...)})
 	}
 	return Section{Blocks: []Block{t}}
 }
@@ -1053,9 +1125,15 @@ func (b *builder) partDates() Section {
 	if w.NoDates {
 		return Section{Blocks: []Block{say("No due dates are set.")}}
 	}
+	if !slices.ContainsFunc(w.Quarters, func(q frozen.WorkQuarter) bool { return q.Dates() > 0 }) {
+		return Section{Blocks: []Block{say("No due date has come yet.")}}
+	}
 	t := &Table{Name: "Due dates kept, by quarter", Cols: []Col{{Head: "Quarter", Fit: true}, {Head: "Kept", Silent: true, Share: 1}, {Head: "Kept", Right: true, Fit: true}, {Head: "Closed late", Right: true, Fit: true}, {Head: "Still open", Right: true, Fit: true}, {Head: "Share", Right: true, Fit: true}}}
-	for _, q := range w.Quarters {
+	for i, q := range w.Quarters {
 		n := q.Dates()
+		if i > 0 && !slices.ContainsFunc(w.Quarters[i:], func(q frozen.WorkQuarter) bool { return q.Dates() > 0 }) {
+			break // nobody had set a date yet
+		}
 		name := cell(Span{Text: b.quarterWords(q), Style: Strong | Whole})
 		if n == 0 {
 			t.Rows = append(t.Rows, Row{Cells: []Cell{name, cell(quiet("No due date")), number(0), number(0), number(0), {}}})
@@ -1087,7 +1165,7 @@ func (b *builder) partAccepted() Section {
 		if x.Open {
 			state += ", in part"
 		}
-		what = what.and(quiet(state + " on " + b.places(x.VulnRow, 3)))
+		what = what.and(append(text(quiet(state+" on ")), b.placeSpans(x.VulnRow, 3)...)...)
 		until := cell(quiet("No end"))
 		if !x.Until.IsZero() {
 			until = cell(Span{Text: b.day(x.Until), Style: Whole})
@@ -1120,7 +1198,7 @@ func stepLines(c Cell, steps []core.VulnDo) Cell {
 	for i, s := range steps {
 		c.Lines = append(c.Lines, Line{Spans: text(plain(num(i+1) + ". " + vis(s.Text, 300))), Small: true})
 		if s.Command != "" {
-			c.Lines = append(c.Lines, Line{Spans: text(Span{Text: vis(s.Command, 2000), Style: Mono | Loose}), Small: true, Code: true})
+			c.Lines = append(c.Lines, Line{Spans: text(Span{Text: vis(s.Command, 2000), Style: Mono}), Small: true, Code: true})
 		}
 	}
 	return c
@@ -1181,7 +1259,7 @@ func (b *builder) partOpen() Section {
 	for _, r := range w.Rows[:shown] {
 		who := cell(quiet("Nobody"))
 		if name := r.Care.Assignee.Label(); name != "" {
-			who = words(vis(name, 60))
+			who = personCell(name)
 		}
 		t.Rows = append(t.Rows, Row{Cells: []Cell{badge(r.Severity), b.what(r, !one).withCVEs(r), answerCell(r.Answer, r.Why), who, b.dueCell(r)}})
 	}
@@ -1205,11 +1283,7 @@ func (b *builder) partWaiting() Section {
 	if w.WaitsTotal == 0 {
 		return Section{Blocks: []Block{say("Nothing waits for its maker.")}}
 	}
-	from := ""
-	if w.WaitsFor != "" {
-		from = " from " + w.WaitsFor
-	}
-	s := Section{Name: is(w.WaitsTotal, "1 package waits for an update", num(w.WaitsTotal)+" packages wait for an update") + from}
+	s := Section{Name: strings.TrimSuffix(b.waitingWords(w.WaitsTotal), ".")}
 	t := &Table{Name: "Waiting for the maker", Cols: []Col{{Head: "Severity", Silent: true, Fit: true}, {Head: "Package", Share: 1}, {Head: "Does it apply", Share: .6}, {Head: "CVEs", Right: true, Fit: true}, {Head: "Since", Right: true, Fit: true}}}
 	shown := min(len(w.Waits), b.left)
 	b.count(shown, w.WaitsTotal)
@@ -1217,7 +1291,7 @@ func (b *builder) partWaiting() Section {
 	for _, r := range w.Waits[:shown] {
 		name := cell(strong(vis(r.Title, 200)))
 		if !one {
-			name = name.and(quiet("On " + b.places(r, 3)))
+			name = name.and(append(text(quiet("On ")), b.placeSpans(r, 3)...)...)
 		}
 		if r.Attacked {
 			name = name.and(Span{Text: "Used in attacks", Mark: MarkAttacked, Style: Strong})
@@ -1236,23 +1310,24 @@ func (b *builder) partSoftware() Section {
 	if !x.Known {
 		return Section{Blocks: []Block{say("What is installed could not be read.")}}
 	}
-	t := &Table{Name: "Software in use", Cols: []Col{{Head: "Software", Share: 1}, {Head: "Version", Share: 1}}}
-	n := 0
-	for _, p := range x.Packages {
-		if p.Used {
-			n++
-			if b.left > 0 {
-				b.left--
-				t.Rows = append(t.Rows, Row{Cells: []Cell{cell(strong(vis(p.Name, 120))), cell(Span{Text: vis(p.Version, 120), Style: Mono | Loose})}})
-			}
-		}
-	}
 	rest := Para{Look: Small, Spans: text(quiet(count(len(x.Packages), "package") + " " + is(len(x.Packages), "is", "are") + " installed. The Excel file has all of them."))}
-	if n == 0 {
-		return Section{Blocks: []Block{say("No program is known to run from an installed package."), rest}}
+	t := &Table{Name: "Software in use", Cols: []Col{{Head: "Program", Share: .8}, {Head: "Package", Share: .8}, {Head: "Version", Share: 1}, {Head: "Service", Share: .8}}}
+	for _, p := range x.Services.Programs {
+		if p.Running == nil || !*p.Running {
+			continue
+		}
+		name, pkg := cell(strong(vis(p.Name, 100))), cell(quiet("Not known"))
+		if p.Old {
+			name = name.and(attend("The old version still runs"))
+		}
+		if p.Package != "" {
+			pkg = words(vis(p.Package, 100))
+		}
+		t.Rows = append(t.Rows, Row{Cells: []Cell{name, pkg, cell(Span{Text: vis(x.VersionOf(p), 100), Style: Mono | Loose}), cell(quiet(vis(p.Unit, 80)))}})
 	}
-	b.count(len(t.Rows), n)
-	b.left += len(t.Rows) // they were taken one by one
+	if len(t.Rows) == 0 {
+		return Section{Blocks: []Block{say("No program is known to run."), rest}}
+	}
 	return Section{Blocks: []Block{t, rest}}
 }
 
@@ -1296,7 +1371,7 @@ func (b *builder) partFixed() Section {
 	for _, x := range w.Fixed[:shown] {
 		what := cell(strong(vis(x.Title, 200)))
 		if x.Kind != core.VulnSetting && x.CVEs > 0 {
-			what = what.and(quiet(count(x.CVEs, "CVE")))
+			what = what.and(quiet(strings.TrimPrefix(x.System+", "+count(x.CVEs, "CVE"), ", ")))
 		}
 		if x.Left > 0 {
 			what = what.and(attend("Still open on " + count(x.Left, "machine")))
@@ -1347,22 +1422,39 @@ const mostFlaws = 300
 
 func (b *builder) partCVEs() Section {
 	w := b.doc.Work
-	n := 0
-	for _, r := range w.Rows {
-		n += r.CVEs.Total()
-	}
-	for _, r := range w.Waits {
-		n += r.CVEs.Total()
-	}
-	n = max(n, len(w.CVEs))
-	if n == 0 {
+	if len(w.CVEs) == 0 {
 		return Section{}
 	}
 	one := b.doc.Type == core.ReportThing
+	// The same CVE in the same package of several systems is one row: these are different
+	// machines, so their numbers add up.
+	type key struct{ id, pkg string }
+	at := map[key]int{}
+	ids := map[string]bool{}
+	var rows []frozen.WorkCVE
+	for _, x := range w.CVEs {
+		ids[x.ID] = true
+		k := key{x.ID, x.Thing}
+		i, known := at[k]
+		if !known {
+			at[k] = len(rows)
+			rows = append(rows, x)
+			continue
+		}
+		y := &rows[i]
+		y.Machines += x.Machines
+		y.Attacked = y.Attacked || x.Attacked
+		if x.Answer.Place() < y.Answer.Place() {
+			y.Answer, y.Why = x.Answer, x.Why
+		}
+		if x.Severity.Rank() > y.Severity.Rank() {
+			y.Severity = x.Severity
+		}
+	}
 	t := &Table{Name: "CVEs", Cols: []Col{{Head: "CVE", Fit: true}, {Head: "What it is", Share: 1}, {Head: "Severity", Fit: true}, {Head: "Does it apply", Share: .5}, {Head: "Machines", Right: true, Fit: true}}}
-	shown := min(len(w.CVEs), b.left, mostFlaws)
-	b.count(shown, n)
-	for _, x := range w.CVEs[:shown] {
+	shown := min(len(rows), b.left, mostFlaws)
+	b.count(shown, len(rows))
+	for _, x := range rows[:shown] {
 		title := vis(strings.TrimSpace(strings.TrimPrefix(x.Title, x.ID)), 160)
 		if title == "" {
 			title = "No description"
@@ -1376,7 +1468,11 @@ func (b *builder) partCVEs() Section {
 		}
 		t.Rows = append(t.Rows, Row{Cells: []Cell{cell(Span{Text: vis(x.ID, 60), Style: Mono | Whole}), what, badge(x.Severity), answerCell(x.Answer, x.Why), number(x.Machines)}})
 	}
-	return Section{Name: count(n, "CVE"), Blocks: append([]Block{t}, b.more(shown, n)...)}
+	s := Section{Name: count(len(ids), "CVE"), Blocks: append([]Block{t}, b.more(shown, len(rows))...)}
+	if w.Short { // a preview has not read all of them
+		s.Name = ""
+	}
+	return s
 }
 
 func (b *builder) partMachines() Section {
@@ -1539,6 +1635,9 @@ func (p *Page) Classic() *Page {
 		out.Sections = append(out.Sections, s)
 	}
 	out.Sections = append(out.Sections, Section{Key: core.SectionLimits, Name: "Where it comes from", Blocks: []Block{Para{Look: Limit, Spans: p.Source}}})
+	if out.Title == out.Subtitle {
+		out.Subtitle = ""
+	}
 	return &out
 }
 

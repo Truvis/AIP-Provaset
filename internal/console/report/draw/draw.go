@@ -464,6 +464,9 @@ func Chart(c *page.Chart, width float64) *Picture {
 		if i > 0 {
 			y += 11
 		}
+		if plot.Caption == "" {
+			y -= 14
+		}
 		end := p.text(Bold, plot.Caption, 0, y+9, 8.6, page.ColourInk)
 		if plot.Sub != "" {
 			if end+Width(Regular, "  "+plot.Sub, 8.6) > width { // below, when there is no room beside it
@@ -520,8 +523,10 @@ func Chart(c *page.Chart, width float64) *Picture {
 		}
 		for _, d := range plot.Dots {
 			x, at := px+d.X*plotWidth, top+height*(1-d.Y)
-			p.disc(x, at, 3.5, page.ColourPaper)
-			p.disc(x, at, 2.4, page.FillColour(d.Fill))
+			if d.Fill != "" {
+				p.disc(x, at, 3.5, page.ColourPaper)
+				p.disc(x, at, 2.4, page.FillColour(d.Fill))
+			}
 			if d.Text == "" {
 				continue
 			}

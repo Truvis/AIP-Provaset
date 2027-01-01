@@ -217,7 +217,7 @@ func (w writer) table(t *page.Table) {
 	visible := false
 	head := make([][]cellLine, len(cols))
 	for k, i := range cols {
-		if c := t.Cols[i]; !c.Silent && c.Head != "" {
+		if c := t.Cols[i]; c.Head != "" && len(t.Cols) > 3 {
 			visible = true
 			for _, l := range wrap(strings.ReplaceAll(c.Head, "\n", " "), widths[k]) {
 				head[k] = append(head[k], cellLine{text: l})
@@ -243,7 +243,7 @@ func (w writer) table(t *page.Table) {
 			if n > 0 {
 				w.line("")
 			}
-			w.text(page.CellText(r.Cells[0], " "), 0)
+			w.text(strings.ReplaceAll(page.CellText(r.Cells[0], " "), "   ", ", "), 0)
 			w.line(strings.Repeat("-", wide))
 			continue
 		}
@@ -289,7 +289,7 @@ func linesOf(c page.Cell, width int) (out []cellLine) {
 func columnWidths(t *page.Table, cols []int) []int {
 	most, least := make([]int, len(cols)), make([]int, len(cols))
 	for k, i := range cols {
-		if c := t.Cols[i]; !c.Silent {
+		if c := t.Cols[i]; len(t.Cols) > 3 {
 			for _, word := range strings.Fields(c.Head) {
 				least[k] = max(least[k], letters(word))
 			}

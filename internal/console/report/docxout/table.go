@@ -2,7 +2,6 @@ package docxout
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"provaset/internal/console/report/draw"
@@ -75,7 +74,11 @@ func (w *writer) table(t *page.Table) error {
 			for _, c := range r.Cells[:1] {
 				for _, l := range c.Lines {
 					// The name of a group stays with its first row.
-					w.raw(`<w:p><w:pPr><w:pStyle w:val="TableText"/><w:keepNext/></w:pPr>`)
+					style := "TableText"
+					if w.plain {
+						style = "GroupName"
+					}
+					w.raw(`<w:p><w:pPr><w:pStyle w:val="`, style, `"/><w:keepNext/></w:pPr>`)
 					w.spans(strongFirst(l.Spans))
 					w.raw(`</w:p>`)
 				}
@@ -218,7 +221,13 @@ func faceOf(s page.Style) draw.Face {
 // hyphen, and a hyphen that Word does not break would hide the id from every
 // search.
 func ownLines(spans []page.Span, size, width float64) []page.Span {
-	if !slices.ContainsFunc(spans, func(s page.Span) bool { return s.Style.Has(page.Whole) && strings.Contains(s.Text, "-") }) {
+	n := 0
+	for _, s := range spans {
+		if s.Style.Has(page.Whole) && strings.Contains(s.Text, "-") {
+			n++
+		}
+	}
+	if n != 1 { // with several names nobody knows where Word breaks the line
 		return spans
 	}
 	out := make([]page.Span, 0, len(spans)+1)
@@ -321,8 +330,7 @@ func columnWidths(t *page.Table, total int, scale float64) []int {
 				least[i], most[i] = max(least[i], 9), max(most[i], 9)
 			}
 			if c.Badge.Text != "" {
-				wide := draw.Width(draw.Bold, c.Badge.Text, 9) + 8
-				least[i], most[i] = max(least[i], wide), max(most[i], wide)
+				least[i], most[i] = max(least[i], badgeWide), max(most[i], badgeWide)
 			}
 			for _, l := range c.Lines {
 				if l.Code {
