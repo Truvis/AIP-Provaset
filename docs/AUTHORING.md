@@ -725,7 +725,45 @@ For the reviewer of a detection pull request. Tick every line or reject.
 - [ ] `provaset lint` passes with no error, and you have read the warnings.
 - [ ] Your name is in `provenance.reviewed_by`.
 
-## 9. Rules that say what a device is
+## 9. Conditions: what a flaw takes
+
+`pipeline/provaforge/data/applies/<distro>-<release>.jsonl` says for each flaw of a release what it takes, so that a scan can answer "Does it apply here?" (SPEC sections 5.6 and 7.4). A wrong "Protected" is the worst mistake in this whole product: somebody leaves a door open and believes that it is shut. So every rule here works against it.
+
+**Read the flaw in the source, not in its description.**
+
+1. Find the change that repairs it, in the tree of exactly this version. Look for every way into the code that it touches, not for the one in the text. BPF is a good example: a repair in the code that frees a program is reached by the filters of every socket, which need no right at all, although the text speaks of BPF.
+2. Ask who can take each way: somebody from outside, every account, an account with a right, only root, or a person who does something.
+3. Write down one condition for each thing that **has** to be there. Two ways are a list inside of the list: `["bpf-for-accounts", "bpf-right-given"]` means one of them is enough. A way that you are not sure about belongs in, because it can only make the answer more careful.
+4. Nobody knows? Then the flaw takes a `not-read-yet` and is "Not checked". That is a good answer.
+
+**Write the condition.**
+
+- Take one that is there already. The same thing has one name, and the name is that of the door of a real test.
+- `asks` is the condition as a statement that is true when the door is open: "Accounts may load BPF programs".
+- `open` and `shut` are all values that the setting can have. A value that stands in neither is "Not checked", which is what you want for one that you did not think of.
+- `loose` is for a value that shuts the door, but that somebody other than an administrator can change: a server that does not run now and that every account can start, a driver that comes with a plug.
+- The setting of a kernel in `names` must be one that exists. A name with a mistake reads as "not set" and would protect everybody. So look it up in the `Kconfig` files of exactly this version, and write into `proven` where it stands.
+- Ask for what runs, never for what a file says will run.
+
+**Prove it.** Until somebody has, the best answer is "Only if".
+
+- On the real package, in a machine that you started yourself: the harmless action that the flaw would need (open the socket, load an empty program, mount an empty disk), never an attack.
+- Once with the door open, when it has to work. Once with it shut, when it has to be refused. And a control that shows that the action works at all: a test that always says "refused" proves nothing.
+- Try to get around it: in a container, in a space of users of one's own, with a file in another directory, with an option on the command line.
+- Or show it by code: the setting of exactly this build, the list of files of a package.
+- Write it into `proven`: `how` (`lab` or `code`), `where`, `on`, and the `states` with what came back. A proof that fails stays out.
+- `approved_by` is for a person. No program fills it in.
+
+```bash
+cd pipeline
+python -m provaforge.applies check provaforge/data/applies/debian-13.jsonl
+python -m provaforge.applies carry --package linux --from 6.12.122-1 --to 6.12.123-1 --old DIR --new DIR --names FILES.json provaforge/data/applies/debian-13.jsonl
+python -m provaforge.applies write --out DIR provaforge/data/applies/debian-13.jsonl
+```
+
+`carry` adds the new version to the flaws whose files are the same in both sources, byte for byte, and names the others. They have to be read again.
+
+## 10. Rules that say what a device is
 
 A search of a network reads the greeting of each device. What a greeting means stands in `content/fingerprints/<product>.json`, one file per product. A rule names nothing that is sent: the questions are a closed table in `internal/outside/greet`.
 

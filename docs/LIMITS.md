@@ -357,6 +357,21 @@ Firewalls, gateways, switches, storage systems, VMware and other appliances. `do
 - **Files that something uses for a moment** (a command in a pipe, a script that ends in a second) are not there when the scan looks. The times of access show them, where the machine keeps them.
 - **The list of programs has at most 500 entries**, and at most 4,000 different files are looked up. More is said in `not_known`.
 
+### 7.4f What "Does it apply here?" cannot tell
+
+`docs/SPEC.md` section 5.6 has the rules. The answer orders the work and closes nothing.
+
+- **Only Debian 13 has been read**, for the packages of one server with its tools: 1,178 open flaws in the versions of December 2026. On every other system, and for every other package, the answer comes from what is in use alone. It is "Not checked" or "Only if" then, and for a part of the kernel that is not there "Not in use".
+- **An update makes a read flaw unread.** A new build of the kernel has most of its flaws still open, and the answers do not go along. `python -m provaforge.applies carry` takes over those whose files are the same in both sources. The others have to be read again.
+- **The answer is that of the moment of the scan.** Somebody who changes a setting a minute later is not seen before the next scan. The history of a machine then says from what to what.
+- **It is about an attacker with an ordinary account, or one from outside.** Who is root already can undo every setting. A flaw that lets root do more than root should is "Only if" or "Not checked".
+- **An ordinary account as scan account sees less.** What containers have mounted, how another sshd was started, the superblock of a disk, the rights of `/sys/kernel/tracing` and who started what are closed to it. Each of these is "Not checked" then. The scanner does not use `sudo`, so an account that could use it sees no more.
+- **What a container has for itself** is looked at from the machine: its mounts, its network, its capabilities. A device that was given to a virtual machine is not seen.
+- **A device that comes and goes** counts as not here while it is not here. Where it can come through a plug on the outside, such as USB, the answer is "Only if" and not "Not in use".
+- **Rights on a device file are read as owner, group, mode and the access list.** What `udev` or a login gives to somebody who sits at the machine is read only where a session is open.
+- **A condition says what has to be there, not that an attack works.** "Yes" means that nothing stands in the way that the reader of the flaw knew of.
+- **Readers make mistakes.** The reading of Debian 13 had 17 flaws with a wrong condition, found when they were checked a second time against the source. So a flaw with one reader never becomes "Protected" or "Not in use", and neither does a condition that nobody has tried.
+
 ### 7.5 What version rows from feeds cannot tell
 
 - **An update that brings a repair switched off counts as the repair.** The feeds name the version, and nobody reads the setting. Known case: Postfix and CVE-2023-51764 (SMTP smuggling) on Debian 12. The fixed version has `smtpd_forbid_bare_newline`, and before Postfix 3.9 it is off by default (<https://www.postfix.org/smtp-smuggling.html>). A server with all updates is still open to the attack until somebody sets it, and the report says nothing about it. Look at a mail server by hand: `postconf smtpd_forbid_bare_newline`. A detection that reads the setting is planned.

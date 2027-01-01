@@ -218,7 +218,8 @@ Rules:
 - **`parts`** lists programs and libraries that no package manager installed. Each has a `kind` (`program`, `windows-program`, `maven`, `pypi`, `npm`, `composer`), the `name` that rows use, a `version` or in `why` the reason that there is none, the `place`, how it was `found`, and where it is known `instance` (the branch or the installation, as the rows name it), `open` (a running process has the file open), `package` (the package that the file belongs to: then the rows of the distribution decide, and the part is not looked at) and `patches`. A kind that nobody looked for is not named in the list, and what could not be looked at is `parts.<kind>` or `parts.<kind>.<name>` in `unknown`. The readers are the table in `internal/collect/parts.go`. They are asked only about kinds and names that the loaded rows speak about. On Linux `internal/collect/programs.go` reads the programs of the closed table in `programtable.go`, and `libraries.go` the libraries. Both follow processes, units, usual directories and the web server, and search nothing else. A name of a jar without its group gets it from a closed list (`mavenGroups`). They run `ps`, `stat`, `find`, `head`, `tail`, `readlink`, `dpkg-query -S`, `rpm -qf` and `apk info -W`, and no program that they find. Each command of a live target runs behind `timeout` where the target has that, so that it ends there too when the scanner stops waiting.
 - **`running`** is what runs on a live target when the scan looks: `programs` with `name`, `with` (the interpreter), `package`, `version`, `place` (the file of a program that no package brought), `account`, `processes`, `since`, `unit`, `starts` (it does not run and starts on its own: `starts`, `on_demand` or `scheduled`), `ports` and `old` (it runs from before an update), then `packages` with how each installed package is used, `ports` of which nobody knows the program, `interpreters`, `complete` and `not_known`. It is read after every verdict stands, in one look of at most 150 seconds and a third of the time that is left: some forty commands, whatever the number of processes. No command line, no argument and no variable of a process is read into it. The directory of a person is written as `~` with the name of the file alone, and the instance of a service (`name@instance.service`) is left out. What the scan reads to prove that something does not run (jobs, files of packages, times of access, section 5.4) is used for `in_use` and not kept.
 - **`kernel_parts`** is what a target says about the parts of the kernel that runs: `release`, `of_host` (in a container it is the kernel of the machine around it), `loaded`, the numbers `built_in`, `on_disk` and `blocked`, `loading_off`, `tree` and `proven` (section 7.3), `not_known`. The sources are `/proc/modules`, `/proc/sys/kernel/modules_disabled`, `modules.builtin` and the first column of `modules.dep` below `/lib/modules`, `/boot/config-<release>` and `modprobe.d`. They are read only when the kernel has open flaws.
-- No detection can ask for `running` or `kernel_parts`, no verdict rests on them, and what is missing in them is no entry in `unknown`.
+- **`readings`** are the answers to what the conditions of flaws ask (section 5.6), by the name of the question: `sysctl:kernel.unprivileged_bpf_disabled`, `devices:wifi`, `instances:sshd#permittunnel`. Each has `values`, or `unread` with the reason in words, and `shown` where a person needs more than the value. A question is one of a closed list and can never name a command or a file. What can hold a password or a name stays on the machine: the lines of `/etc/passwd`, `/etc/fstab`, PAM and GRUB are read by a small awk program there, which gives back numbers, types of file systems, names of options, and words from its own list.
+- No detection can ask for `running`, `kernel_parts` or `readings`, no verdict rests on them, and what is missing in them is no entry in `unknown`.
 - Expressions are type-checked against this catalogue at lint time. The CEL environment has no I/O and an enforced cost limit, and the conditions of one detection get at most 10 seconds on one target. Extra helpers: `listening(proto, port)`, `nginx_has(name)`, `kmod_usable(name)`, `setting(list, default)`, `setting_on(list, default)`, `vercmp(scheme, a, b)` returning -1, 0 or 1, and the three helpers of `instances`.
 
 ## 5. Verdicts
@@ -358,19 +359,19 @@ A rows file of version 1.3 (section 7.1) is about Windows, a system, programs or
 
 Each finding about something installed has `in_use`: what the machine does with the thing that the flaw is in, at the moment of the scan. It has `state`, `how` somebody knows, and `part`: the part of the kernel, or the program.
 
-| State | Meaning | Counts now |
+| State | Meaning | Answer, when nobody has read the flaw (section 5.6) |
 | --- | --- | --- |
-| `in_use` | A part of the kernel is loaded or built in. A program or library of the package runs, or the machine starts it without a person: a service, a job of cron or of a timer, a connection that systemd or inetd waits for, a login | yes |
-| `not_known` | What remains when nothing is proven | yes |
-| `can_start` | Nothing uses it now, and every ordinary account can start it with the rights of another one (setuid, setgid, capabilities, D-Bus), or have the kernel load it | yes |
-| `on_disk` | It did not run and was not loaded when the scan looked, and that is proven | when attackers use the flaw |
-| `blocked` | It is on the disk, and `modprobe` is told not to load it, or the kernel loads nothing more until its next start | no |
-| `not_installed` | This kernel was built with the part, and the package that brings it is not installed | no |
-| `not_built` | This build of the kernel does not have the part or the file | no |
+| `in_use` | A part of the kernel is loaded or built in. A program or library of the package runs, or the machine starts it without a person: a service, a job of cron or of a timer, a connection that systemd or inetd waits for, a login | Not checked |
+| `not_known` | What remains when nothing is proven | Not checked |
+| `can_start` | Nothing uses it now, and every ordinary account can start it with the rights of another one (setuid, setgid, capabilities, D-Bus), or have the kernel load it | Not checked, as soon as somebody here is not root |
+| `on_disk` | It did not run and was not loaded when the scan looked, and that is proven | Only if |
+| `blocked` | It is on the disk, and `modprobe` is told not to load it, or the kernel loads nothing more until its next start | Protected, where the build rules are proven |
+| `not_installed` | This kernel was built with the part, and the package that brings it is not installed | Not in use |
+| `not_built` | This build of the kernel does not have the part or the file | Not in use |
 
 - **None of these says "not affected".** The verdict, the priority, the counts and the number of what an update has to end are the same with and without this section. It changes the order and the words.
-- **The answer that puts a flaw behind others needs a proof. "Not known" is what remains.** One doubt is enough, and it counts for everything that it could concern.
-- **`can_start` is a state of its own**, for three reasons. "In use" stays true word for word: it runs, it is loaded, or the machine starts it itself. A person has to do something first, which is what "Only if" means to the owner, and a number of its own keeps that apart. And it counts like `in_use`, so nothing of it stands behind anything. The words say who: "Every account can have it loaded: sctp".
+- **The state that makes a flaw less urgent needs a proof. "Not known" is what remains.** One doubt is enough, and it counts for everything that it could concern.
+- **`can_start` is a state of its own**, because "in use" has to stay true word for word: it runs, it is loaded, or the machine starts it itself. The words say who: "Every account can have it loaded: sctp". What it means for a flaw says section 5.6.
 - In several packages or parts the most urgent answer counts, in the order of the table.
 - In a container the kernel is that of the machine around it. The scan says so and lists no flaw of it. A flaw of a device or of Windows itself is in something that runs. Of the programs of such a system nobody knows.
 
@@ -398,12 +399,55 @@ What a program needs that waits for connections is `needed` also when its times 
 
 `to_fix` of a target is what somebody does about its findings, one entry for each update, setting or restart, and one for each package without a repair. `kind` is `update`, `restart` (the repaired kernel is installed and waits), `setting` (a detection names a setting that ends the flaw), `subscription`, `newer_branch`, `release`, `other`, or `none`: no update yet from the maker. A finding that nobody can decide (`version_unknown`) is in no entry, because there is nothing to do for it, and one that needs the updates of two packages is in both.
 
-- `flaws` is the number of flaws that the entry ends, `use` how many are in each state, `attacked` and `attacked_use` the same for those used in attacks, `attacked_ids` names at most 20 of them. `first` are the five to look at first.
-- **A flaw counts now** when it is `in_use`, `not_known` or `can_start`, or when attackers use it and it is `on_disk`.
-- **`severity` is the highest one among the flaws that count now**, and among all when none does. `highest` is the highest one of all. A flaw that is attacked and that nobody has rated is `critical`. `in_use_now` says whether one counts now.
-- **The order**: what is only possible stands last. Then entries with something that counts now, before all others. Among them those with an attacked flaw that counts, then by `severity`, then what can be done before what waits for the maker, then by the number that counts now, then by the number of flaws.
+- `flaws` is the number of flaws that the entry ends. `applies` says how many of them have which answer of section 5.6, `answer` is the most urgent one, and `why` the reason of an entry with one flaw. `use` says how many are in which state of section 5.4. `attacked`, `attacked_applies` and `attacked_use` are the same for the flaws used in attacks, and `attacked_ids` names at most 20 of them. `first` are the five to look at first.
+- **A flaw counts** when its answer is `yes`, `not_checked` or `only_if`. `counts` says whether one of the entry does.
+- **`severity` is the highest one among the flaws that count**, and among all when none does, without a deduction. `highest` is the highest one of all. A flaw that is attacked and that nobody has rated is `critical`.
+- **The order**: what is only possible stands last. Then entries with a flaw that counts, before all others. Among them those with an attacked flaw that counts, then by `severity`, then by `answer`, then what can be done before what waits for the maker, then by the number that counts, then by the number of flaws.
+- `shut_by` names steps that shut flaws out before an update is there: `do` ("kernel.unprivileged_userns_clone=0"), the `condition` behind it, and how many flaws with the answer `yes` would not apply any more. A step that leaves another way open counts nothing. At most ten.
 - `how` and `part` are those of the most urgent flaw of the entry. `places` are the directories of something that no package brought, and each of them has to be updated.
 - `programs` use the package now, and `reach` is from where the widest of them can be reached: `all_addresses`, `some_addresses`, `this_machine`, `no_port` or `not_known`. No firewall is looked at. `restart` says what has to start again after the update: the `machine` or the `programs`.
+
+### 5.6 Does it apply here?
+
+The version of a package says that a flaw is there. Whether somebody can get at it is decided by more: how the program was built, a setting, a device, an account, a person who opens something strange. Each of these is a **condition**. The content says which conditions a flaw takes (section 7.4), the machine is asked for them (section 4, `readings`), and both together give one of five answers in `applies` of a finding. The first line that fits counts:
+
+| | Answer |
+| --- | --- |
+| A condition is not there, and that is proven | `protected` (a setting stands in the way), or `not_in_use` (nothing uses it) |
+| A condition is not there, and nobody has proven that it protects | `only_if` |
+| A condition could not be read, or nobody has read the flaw | `not_checked` |
+| Somebody has to do something that no machine can show | `only_if` |
+| Every condition is there | `yes` |
+
+`why` is one short reason. Behind `only_if` it is what would have to be so: "somebody opens a strange archive". `takes` lists the conditions by their ids in `conditions` of the target. All of them have to be there, and in an entry with several ids one is enough. `needs` is one sentence of the reader about the flaw.
+
+- **No answer closes a flaw, hides it, lowers its rating or changes its verdict. Only the repaired version ends it.** The answer changes the order and the words, and which flaws make the severity of an entry (section 5.5).
+- **`protected` and `not_in_use` need three things**: the value was read on this machine in this scan, the condition is `proven`, and the flaw was read by one and checked by another. One is missing, and the answer is `only_if` or `not_checked`.
+- **What shuts a flaw out must be something that only an administrator or another device inside of the machine can undo.** A value that somebody else can change stands in the list `loose` of its condition. The condition is not there then, and never proven: the web server of busybox does not run now, and every account can start it. A driver for USB is not loaded, and who passes by can plug something in.
+- **One rule for accounts.** Who attacks does himself whatever an ordinary account can do: start a program with more rights, have the kernel load a part, make a network of its own. That is no open question, and nobody else has to act. So "somebody here is not root" is a condition that the machine shows, and it is there when there is an account with a shell, a container, or a program without root. `only_if` stands for what somebody else has to do. The rule is the same for a condition and for the state `can_start` of section 5.4.
+- **A flaw holds for the versions that were read.** In another build of the package the answer is the one of a flaw that nobody has read, until somebody has read it again or code has shown that every file of its repair is the same (`python -m provaforge.applies carry`).
+- **A flaw that nobody has read** gets its answer from section 5.4 alone. What is proven for exactly this build of the kernel counts for read flaws too: a part that is not built, not installed or blocked.
+- **A value that is in no list counts as not read.** So does a list that was cut off, and a file that this account may not open. An ordinary account gets `not_checked` more often than root: it does not see what containers have mounted or how another sshd was started.
+- **A door that a real test went through is open**, also against a setting that says otherwise (`applies.Judge.Open`). The name of the door is the name of the condition. There is no way from a test to `protected` or `not_in_use`.
+
+`conditions` of a target has each of them once: `asks` is the condition as a statement, `state` is `there`, `not_there`, `not_read` or `person`, `read` what was read, `means` what follows, `proven`, `shut_by` how to shut it, `keep` what has to stay as it is, and `flaws` how many findings take it.
+
+**What the engine asks.** The list of facts is closed (`internal/applies/facts.go`).
+
+| Fact | What it reads | What it does not let pass |
+| --- | --- | --- |
+| `sysctl` | The value in `/proc/sys`, which is the one that runs | A file in `/etc/sysctl.d` is never read: it says nothing about now |
+| `kernel_config` | The settings of the build that runs | The file of another build of the same name |
+| `kernel_part` | The part of the kernel that the flaw is in, for each of its files | Rules of another kernel, names that an account can ask for, devices of a group with members, a plug on the outside |
+| `kmod` | The same for one part by its name | `blacklist` takes names away and stops nothing else |
+| `kernel_service` | Whether the part of ksmbd, nfsd, the iSCSI or the NVMe server is loaded | |
+| `devices` | The classes below `/sys`, `/dev`, `/proc/asound`, `/proc/mdstat` | A radio that a container got is gone from the list. Its driver is still loaded, and then nobody knows |
+| `mounts`, `disk_options` | What is mounted for any process, `/etc/fstab`, and the superblock of each ext4 disk | A disk that only a container sees, a line with `user`, an automount, udisks2, an option that the superblock sets and the list of mounts leaves out |
+| `accounts`, `rights` | Accounts with a shell, containers, and who has a capability on the machine | Capabilities in a file. Those in a space of users of its own are none |
+| `instances` | A setting of every sshd, with its Match blocks and the options of its start | A file that was changed after the start |
+| `file_mode`, `lsm`, `virt`, `boot`, `net_setup`, `settings`, `applets`, `pkg_any`, `build`, `library_users` | One thing each, see the comments in `facts.go` | |
+
+**Proven** is a condition when somebody has tried it on the real thing: the harmless action that the flaw would need, once with the door open and once with it shut, and a control that shows that the action works at all. Or when code shows it, such as the settings of the build or the list of files of a package. `proven` says how, where, when, and which states were tried. Nobody but a person fills in `approved_by`.
 
 ## 6. Probes (remote, unauthenticated)
 
@@ -499,6 +543,8 @@ A bundle is a file of facts from one public feed, made by code and without a mod
 | `rows` | `rows/<distro>-<release>.jsonl.gz` | which versions of which packages of one release have which CVE. One file per release, from one feed |
 | `meta` | `meta/<year>.jsonl.gz` | title, severity and references per CVE of one CVE year |
 | `signals` | `signals.json.gz` | the CISA KEV catalogue: date added, due date, ransomware flag |
+| `kernel` | `kernel.jsonl.gz` | in which part of the kernel each flaw is (section 7.3) |
+| `applies` | `applies/<distro>-<release>.jsonl.gz` | what the flaws of a release take (section 7.4) |
 
 **Index entry** (`$defs/bundle` in `schema/index.schema.json`):
 
@@ -508,7 +554,7 @@ A bundle is a file of facts from one public feed, made by code and without a mod
 | `sha256`, `size` | Of the compressed file |
 | `raw_size` | Exact number of bytes after unpacking, at most 64 MB |
 | `records` | `rows` and `meta`: number of lines after the header line. `signals`: number of `kev` entries |
-| `distro`, `release` | `rows` only. The os-release `ID`, and a release as in section 3: `12`, `22.04`, `3.22`, `9`, for rows of one minor release `9.4`, `all` for every release (openSUSE Tumbleweed), or `sid` and `edge` for the line that Debian and Alpine develop on |
+| `distro`, `release` | `rows` and `applies` only. The os-release `ID`, and a release as in section 3: `12`, `22.04`, `3.22`, `9`, for rows of one minor release `9.4`, `all` for every release (openSUSE Tumbleweed), or `sid` and `edge` for the line that Debian and Alpine develop on |
 | `complete` | `rows` only. `true` means that the feed was read in full for this release: a CVE without a row is one the feed makes no statement about. Always `false` for a feed that names only updates (`suse-osv` alone, `suse-oval-updates`, `amazon-alas`, `almalinux-errata`, `rocky-updateinfo`, `alpine-secdb`) and for a file of version 1.2 |
 | `year` | `meta` only |
 | `feed`, `feed_time`, `url`, `licence` | Where the data comes from, how old it is, where it can be checked and under which terms. In `url` the text `{id}` stands for the CVE id |
@@ -620,6 +666,24 @@ A bundle is a file of facts from one public feed, made by code and without a mod
 - A **place** lists flaws and the numbers of their rules, `else` other numbers for some trees. No rule at all means that the files never become a part of a kernel. A flaw without a line is one of which nobody knows the place.
 - `checked` are real builds that a tree was held against: how many parts the build has, how many of them the rules `named`, and how many they `denied`, which are parts that are there although the rules and the settings of the build say no. Only a check that passed stands here: at least 200 parts, 97 of 100 named, and at most 5 of 1,000 denied. A tree is `proven` for the distributions and releases in this list.
 
+### 7.4 What flaws take
+
+`applies/<distro>-<release>.jsonl.gz` says for the flaws of one release what each of them takes (section 5.6). `pipeline/provaforge/data/applies/` has the same files in their readable form, and docs/AUTHORING.md says how to write them. It obeys the rules of section 7.1 for size, digest, time and the last good copy. One bad line makes the whole file a bad one: a condition that is gone would change the answer of many flaws. Without the file every flaw gets its answer from section 5.4.
+
+```jsonl
+{"kind":"applies","schema_version":"1.0","distro":"debian","release":"13","feed":"provaset-readers","feed_time":"2027-01-01T20:00:00Z","url":"https://security-tracker.debian.org/tracker/","licence":"LicenseRef-Provaset","conditions":2}
+{"condition":"bpf-for-accounts","shape":"kernel-setting","fact":{"fact":"sysctl","key":"kernel.unprivileged_bpf_disabled"},"open":["0"],"shut":["1","2"],"asks":"Accounts may load BPF programs","shown":"`kernel.unprivileged_bpf_disabled {value}`","true":"Every account can load BPF programs.","false":"Only root can load BPF programs.","unread":"`kernel.unprivileged_bpf_disabled` could not be read.","word":"protected","keep":"Keep `kernel.unprivileged_bpf_disabled {value}`.","sources":[{"url":"https://example.com/","says":"...","seen":"2026-12-26"}],"read_by":["reader"],"checked_by":["checker"],"proven":null,"approved_by":null}
+{"condition":"strange-archive","shape":"person","asks":"Somebody unpacks a strange archive","true":"...","false":"...","unread":"The machine cannot show it.","word":"only_if","sources":[{"url":"https://example.com/","says":"..."}],"read_by":["reader"],"checked_by":[],"proven":null,"approved_by":null}
+{"package":"linux","versions":["6.12.122-1"],"ids":["2099-0001","2099-0002"],"all":["bpf-for-accounts"],"read_by":["reader"],"checked_by":["checker"]}
+{"package":"tar","versions":["1.35+dfsg-3.1"],"ids":["2099-0003"],"all":["strange-archive"],"needs":"Somebody has to unpack an archive of the attacker.","read_by":["reader"],"checked_by":["checker"]}
+```
+
+- The **header** says how many conditions follow. They stand in the order of their ids, and behind them the flaws. Every condition is taken by at least one flaw.
+- A **condition** has a `shape` that decides which facts it can ask (`SHAPES` in `provaforge/applies/rules.py`). `open` are the values that let a flaw in, `shut` those that shut it out, `loose` those that shut it out for the moment alone. `>3` and `<3` stand for numbers. No value stands in two lists. `word` is what the answer is called when it is proven and not there. The shapes `person` and `not-read-yet` have no fact and no proof.
+- The name of a condition is the name of the door of a real test, so it stays as it is.
+- A **line of flaws** names the source package, the `versions` that were read, the `ids`, and in `all` every condition that has to be there. A list inside of `all` means "one of these".
+- `read_by` and `checked_by` say what somebody is, "reader" or "checker", and never a name.
+
 ## 8. Scanner CLI
 
 ```
@@ -654,7 +718,7 @@ From one target the scanner reads `os` and `pkg` first, then the products that a
 | 2 | Usage or runtime error. `scan`: no exposed or potential finding, and at least one target could not be scanned. `content status`: no active set |
 | 3 | Content verification failure |
 
-`--format table` begins each target with the things to fix (section 5.5), not with the numbers of CVEs: one line for each with what to install, the severity, how many flaws it ends, how many of them are in use, whether attackers use one, and which programs use it. For a report of before version 1.4 it shows findings from version rows grouped by the update that ends them, one line per source package with the one version that ends them all (both versions when they cannot be compared). Where the installed branch gets no repairs any more, the line names the newer branch. Groups with an attacked flaw stand first, then those without a severity, and what is only possible has a group of its own. There are separate groups for fixes that need a subscription and for packages without a fix. CVEs that nobody can decide stand below them by package, with the reason. `--all` lists every CVE under its update. The JSON report always has every finding.
+`--format table` begins each target with the things to fix (section 5.5), not with the numbers of CVEs: one line for each with what to install, the severity, the answer whether it applies here ("Yes, 106 of 778"), whether attackers use a flaw of it, and what uses it. Below an entry stand the steps that shut flaws out before the update is there. With `--all` it lists the conditions too, with what was read. For a report of before version 1.4 it shows findings from version rows grouped by the update that ends them, one line per source package with the one version that ends them all (both versions when they cannot be compared). Where the installed branch gets no repairs any more, the line names the newer branch. Groups with an attacked flaw stand first, then those without a severity, and what is only possible has a group of its own. There are separate groups for fixes that need a subscription and for packages without a fix. CVEs that nobody can decide stand below them by package, with the reason. `--all` lists every CVE under its update. The JSON report always has every finding.
 
 `provaset content status` prints the active set and the last known good set as JSON and exits 0 when a set is active. `provaset run` exits 0 when it is stopped by SIGINT or SIGTERM and 2 when it cannot start.
 
@@ -670,7 +734,7 @@ Validated by `schema/report.schema.json`: scanner version, content version and a
 
 `reviewed` is true when the detection's `provenance.reviewed_by` names somebody. The table marks every other finding with `NO` in its REVIEWED column and says at the top how many there are. Findings from version rows are counted apart, with who approved the batch.
 
-Schema version 1.1 of the report added: `kind`, `review`, `exploited` and `affected` (each with the `ecosystem` that says how its versions compare) to findings, `content.bundles` (every bundle with feed, age, licence, status and skipped lines), and `row_data`, `containers` and `incomplete` to targets. `counts` covers the detections, the CVEs that version rows decided and the finding about the release, and one CVE counts once. Reports of version 1.0 stay valid and readable. `not_compared` of a target (version 1.3) lists the kinds of version data that say something about such a machine and that the content does not have at all: `linux`, `programs`, `windows` or `network`. A Linux machine needs the first two, a Windows machine `windows` and `programs`, a device `network`. `incomplete` says it in a sentence, so such a target is never a clean one. Version 1.4 added `in_use` to findings (section 5.4), and `to_fix` (section 5.5) and `inventory` to targets. `inventory` is the list for the page of a machine: `programs`, `ports`, `kernel`, and every installed package with version, architecture, source, maker (as the package says it, so not for Debian, Ubuntu and Alpine) and how it is used. `aliases` of a finding lists the other CVEs that its detection answers for.
+Schema version 1.1 of the report added: `kind`, `review`, `exploited` and `affected` (each with the `ecosystem` that says how its versions compare) to findings, `content.bundles` (every bundle with feed, age, licence, status and skipped lines), and `row_data`, `containers` and `incomplete` to targets. `counts` covers the detections, the CVEs that version rows decided and the finding about the release, and one CVE counts once. Reports of version 1.0 stay valid and readable. `not_compared` of a target (version 1.3) lists the kinds of version data that say something about such a machine and that the content does not have at all: `linux`, `programs`, `windows` or `network`. A Linux machine needs the first two, a Windows machine `windows` and `programs`, a device `network`. `incomplete` says it in a sentence, so such a target is never a clean one. Version 1.4 added `in_use` to findings (section 5.4), and `to_fix` (section 5.5) and `inventory` to targets. Version 1.5 added `applies` to findings and `conditions` to targets (section 5.6), and the severity and the order of `to_fix` follow the answers. `inventory` is the list for the page of a machine: `programs`, `ports`, `kernel`, and every installed package with version, architecture, source, maker (as the package says it, so not for Debian, Ubuntu and Alpine) and how it is used. `aliases` of a finding lists the other CVEs that its detection answers for.
 
 ### 8.3 `provaset run`
 
