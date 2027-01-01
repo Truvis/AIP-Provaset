@@ -1,7 +1,0 @@
-GET    /discovery                                    operator
-POST   /discovery                                    operator
-GET    /discovery/{id}                               operator
-POST   /discovery/{id}/cancel                        operator
-POST   /discovery/take-back                          operator
-POST   /discovery/{id}/leave-out                     operator
-POST   /discovery/{id}/add                           operator

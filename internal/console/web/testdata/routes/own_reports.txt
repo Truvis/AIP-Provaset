@@ -1,9 +1,0 @@
-GET    /own-reports                                  viewer
-POST   /own-reports                                  operator
-GET    /own-reports/new                              operator
-POST   /own-reports/selection                        operator
-GET    /own-reports/import                           operator
-POST   /own-reports/import                           operator body=5242880
-GET    /own-reports/{id}                             operator
-POST   /own-reports/{id}                             operator
-POST   /own-reports/{id}/delete                      operator

@@ -167,11 +167,15 @@ func dueWord(now, t time.Time) string {
 func readVulnQuery(r *Request) (f core.VulnFilter, q url.Values, err error) {
 	q = url.Values{}
 	for name, values := range r.URL.Query() {
-		if slices.Contains([]string{"sev", "ans", "kind", "who", "st", "more", "machine", "owner", "tag", "q", "waits"}, name) {
-			for _, v := range values {
-				if v = strings.TrimSpace(v); v != "" && !slices.Contains(q[name], v) {
-					q.Add(name, v)
-				}
+		if name == "page" {
+			continue
+		}
+		if !slices.Contains([]string{"sev", "ans", "kind", "who", "st", "more", "machine", "owner", "tag", "q"}, name) {
+			return f, q, core.Invalidf(name, "There is no filter with the name %q.", core.Visible(name, 40))
+		}
+		for _, v := range values {
+			if v = strings.TrimSpace(v); v != "" && !slices.Contains(q[name], v) {
+				q.Add(name, v)
 			}
 		}
 	}
@@ -277,7 +281,7 @@ func (s *Server) vulnList(w http.ResponseWriter, r *Request) error {
 		for _, v := range list.Waits {
 			waits.Rows = append(waits.Rows, newVulnRow(r.Now, v))
 		}
-		waits.Words = waitWords(list.Waits, list.WaitsTotal)
+		waits.Words = waitWords(list.WaitsTotal, list.WaitsFor)
 		if list.WaitsTotal > len(list.Waits) {
 			waits.All = here.with("kind", string(core.VulnWaits))
 		}
@@ -287,24 +291,12 @@ func (s *Server) vulnList(w http.ResponseWriter, r *Request) error {
 }
 
 // waitWords names the maker when it is one for all: "packages wait for an update from Debian".
-func waitWords(list []core.Vulnerability, n int) string {
-	words, maker := "packages wait for an update", ""
-	if n == 1 {
-		words = "package waits for an update"
+func waitWords(n int, maker string) string {
+	words := plural(n, "package waits for an update", "packages wait for an update")
+	if maker != "" {
+		words += " from " + maker
 	}
-	for i, v := range list {
-		m := core.MakerOf(v.Fix)
-		if i == 0 {
-			maker = m
-		}
-		if m != maker || v.Fix.Distro == "" {
-			return words
-		}
-	}
-	if n > len(list) || maker == "" {
-		return words
-	}
-	return words + " from " + maker
+	return words
 }
 
 // notScanned names what the numbers of a page do not have from today.
@@ -416,7 +408,34 @@ func (s *Server) firstDays(ctx context.Context, r *Request, state core.DataState
 		e.Text = sentence(e.Text) + "."
 		return e, nil, nil
 	}
-	return &Empty{Icon: "check", Head: "Nothing to fix", Text: "All " + count(state.Machines, "machine was", "machines were") + " scanned."}, nil, nil
+	e := &Empty{Icon: "check", Head: "Nothing to fix", Text: "All " + num(state.Machines) + " machines were scanned."}
+	if state.Machines == 1 {
+		e.Text = "The machine was scanned."
+	}
+	containers, err := s.containersAnywhere(ctx, r)
+	if containers != "" { // nobody has looked into them, so this is no tick
+		e.Icon, e.Text = "box", e.Text+" "+containers+"."
+	}
+	return e, nil, err
+}
+
+// containersAnywhere says on how many machines containers run, or may run. No scan looks into
+// them, and a page that says that nothing is there has to say that.
+func (s *Server) containersAnywhere(ctx context.Context, r *Request) (string, error) {
+	n := 0
+	for _, f := range []core.ContainerFilter{core.ContainersRun, core.ContainersNotKnown} {
+		list, err := s.opts.Services.Machines.Count(ctx, r.Principal, core.MachineFilter{Enabled: new(true), Containers: f}, core.GroupNothing)
+		if err != nil {
+			return "", err
+		}
+		for _, x := range list {
+			n += x.Machines
+		}
+	}
+	if n == 0 {
+		return "", nil
+	}
+	return "Containers on " + count(n, "machine", "machines") + " were not scanned", nil
 }
 
 // firstScan is the scan that runs when there is no result to show yet, nil without one.

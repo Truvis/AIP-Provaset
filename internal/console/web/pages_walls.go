@@ -350,7 +350,7 @@ func (s *Server) wallShow(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	return s.wallRender(w, r, http.StatusOK, newWallPage(x, x.At), Look{Appearance: x.Look.Shown, Stylesheet: x.Look.Stylesheet})
+	return s.wallRender(w, r, http.StatusOK, newWallPage(x, x.At), Look{Appearance: x.Look.Shown, Accent: accents[x.Look.Shown.Palette][0], Stylesheet: x.Look.Stylesheet})
 }
 
 // wallOver is a screen without a key that works. It has no old number: they

@@ -1372,6 +1372,164 @@ paths:
           $ref: '#/components/responses/NotFound'
         "429":
           $ref: '#/components/responses/TooMany'
+  /api/v1/vulnerabilities:
+    get:
+      operationId: getVulnerabilities
+      summary: What has to be fixed, one row for each update or setting, in the order of the page Vulnerabilities
+      tags:
+        - vulnerabilities
+      x-role: viewer
+      parameters:
+        - name: sev
+          in: query
+          description: critical, high, medium, low, info or unknown. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: ans
+          in: query
+          description: 'whether it applies here: yes, not_checked, only_if, protected or not_in_use. Repeat it for several'
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: kind
+          in: query
+          description: update, setting, or waits for what has no update yet. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: who
+          in: query
+          description: the id of a person or a team, me or nobody. Repeat it for several
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: st
+          in: query
+          description: open, progress, accepted, false_alarm or fixed. Repeat it for several. Without it open and progress count
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: more
+          in: query
+          description: attacked or late. Repeat it for both
+          schema:
+            type: array
+            items:
+              type: string
+          explode: true
+        - name: machine
+          in: query
+          description: the id of a machine
+          schema:
+            type: string
+        - name: owner
+          in: query
+          description: an owner of machines
+          schema:
+            type: string
+        - name: tag
+          in: query
+          description: a tag of machines
+          schema:
+            type: string
+        - name: q
+          in: query
+          description: a part of the name, the package or a CVE number
+          schema:
+            type: string
+        - name: page
+          in: query
+          description: a page of 25, from 1
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VulnList'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+  /api/v1/vulnerabilities/{key}:
+    get:
+      operationId: getVulnerabilitiesKey
+      summary: One of them, with its machines, what was read on each, and its CVEs
+      tags:
+        - vulnerabilities
+      x-role: viewer
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: sev
+          in: query
+          description: as in the list, for the CVEs
+          schema:
+            type: string
+        - name: ans
+          in: query
+          description: as in the list, for the CVEs, or all. Without it the CVEs with the most urgent answer are listed
+          schema:
+            type: string
+        - name: more
+          in: query
+          description: attacked, for the CVEs
+          schema:
+            type: string
+        - name: in
+          in: query
+          description: a part of the number or the title of a CVE
+          schema:
+            type: string
+        - name: page
+          in: query
+          description: a page of ten CVEs, from 1
+          schema:
+            type: string
+        - name: machines
+          in: query
+          description: a page of ten machines, from 1
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VulnDetail'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
   /api/v1/findings:
     get:
       operationId: getFindings
@@ -8998,6 +9156,25 @@ components:
           type: string
         text:
           type: string
+    AnswerCounts:
+      type: object
+      required:
+        - "yes"
+        - not_checked
+        - only_if
+        - protected
+        - not_in_use
+      properties:
+        "yes":
+          type: integer
+        not_checked:
+          type: integer
+        only_if:
+          type: integer
+        protected:
+          type: integer
+        not_in_use:
+          type: integer
     Appearance:
       type: object
       properties:
@@ -9118,6 +9295,39 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Row'
+    Applies:
+      type: object
+      required:
+        - answer
+      properties:
+        answer:
+          type: string
+        why:
+          type: string
+        conditions:
+          type: array
+          items:
+            $ref: '#/components/schemas/AppliesCondition'
+    AppliesCondition:
+      type: object
+      required:
+        - state
+        - needs
+      properties:
+        state:
+          type: string
+        needs:
+          type: string
+        read:
+          type: string
+        word:
+          type: string
+        proven:
+          type: boolean
+        keep:
+          type: string
+        command:
+          type: string
     Assignable:
       type: object
       required:
@@ -10258,6 +10468,10 @@ components:
           type: string
           format: date-time
         finding_id:
+          type: string
+        applies:
+          type: string
+        vulnerability:
           type: string
         due_at:
           type: string
@@ -16294,6 +16508,24 @@ components:
           type: integer
         end:
           type: integer
+    PortHit:
+      type: object
+      required:
+        - port
+        - proto
+        - machines
+        - first
+      properties:
+        port:
+          type: integer
+        proto:
+          type: string
+        program:
+          type: string
+        machines:
+          type: integer
+        first:
+          $ref: '#/components/schemas/MachineRef'
     Probe:
       type: object
       required:
@@ -16395,6 +16627,19 @@ components:
       properties:
         version:
           type: string
+    ProgramHit:
+      type: object
+      required:
+        - name
+        - machines
+        - first
+      properties:
+        name:
+          type: string
+        machines:
+          type: integer
+        first:
+          $ref: '#/components/schemas/MachineRef'
     ProgressCounts:
       type: object
       required:
@@ -17258,6 +17503,9 @@ components:
           type: string
         text:
           type: string
+        until:
+          type: string
+          format: date-time
         by:
           $ref: '#/components/schemas/Actor'
         at:
@@ -18180,6 +18428,8 @@ components:
         - machines
         - detections
         - packages
+        - programs
+        - ports
         - more
       properties:
         machines:
@@ -18194,6 +18444,14 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PackageHit'
+        programs:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProgramHit'
+        ports:
+          type: array
+          items:
+            $ref: '#/components/schemas/PortHit'
         more:
           type: boolean
     SecureBootFact:
@@ -18259,6 +18517,28 @@ components:
             - type: "null"
         vector:
           type: string
+    SeverityCounts:
+      type: object
+      required:
+        - critical
+        - high
+        - medium
+        - low
+        - info
+        - not_rated
+      properties:
+        critical:
+          type: integer
+        high:
+          type: integer
+        medium:
+          type: integer
+        low:
+          type: integer
+        info:
+          type: integer
+        not_rated:
+          type: integer
     SkippedDetection:
       type: object
       required:
@@ -19637,6 +19917,638 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PinnedView'
+    VulnCare:
+      type: object
+      required:
+        - assignee
+        - machines_in_task
+      properties:
+        assignee:
+          $ref: '#/components/schemas/Assignee'
+        others:
+          type: integer
+        machines_in_task:
+          type: integer
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskRef'
+    VulnDetail:
+      type: object
+      required:
+        - key
+        - kind
+        - fix
+        - name
+        - title
+        - do
+        - severity
+        - used_in_attacks
+        - applies
+        - applies_counts
+        - machines
+        - internet
+        - paused
+        - not_checked
+        - status
+        - care
+        - parts
+        - hosts
+        - hosts_page
+        - host_answers
+        - done_total
+        - cves
+        - events
+        - reports
+        - may_work
+        - may_accept
+      properties:
+        key:
+          type: string
+        kind:
+          type: string
+        fix:
+          $ref: '#/components/schemas/Fix'
+        name:
+          type: string
+        title:
+          type: string
+        do:
+          type: string
+        flaw:
+          type: string
+        flaw_id:
+          type: string
+        fixed_version:
+          type: string
+        versions:
+          type: array
+          items:
+            type: string
+        severity:
+          type: string
+          enum:
+            - critical
+            - high
+            - medium
+            - low
+            - info
+            - unknown
+        used_in_attacks:
+          type: boolean
+        applies:
+          type: string
+        applies_counts:
+          $ref: '#/components/schemas/AnswerCounts'
+        machines:
+          type: integer
+        machine_names:
+          type: array
+          items:
+            $ref: '#/components/schemas/MachineRef'
+        internet:
+          type: boolean
+        paused:
+          type: integer
+        not_checked:
+          type: integer
+        due_at:
+          type: string
+          format: date-time
+        first_seen_at:
+          type: string
+          format: date-time
+        status:
+          type: string
+        care:
+          $ref: '#/components/schemas/VulnCare'
+        until:
+          type: string
+          format: date-time
+        fixed_at:
+          type: string
+          format: date-time
+        waiting:
+          type: integer
+        parts:
+          type: array
+          items:
+            $ref: '#/components/schemas/VulnPart'
+        hosts:
+          type: array
+          items:
+            $ref: '#/components/schemas/VulnMachine'
+        hosts_page:
+          type: integer
+        host_answers:
+          $ref: '#/components/schemas/AnswerCounts'
+        done:
+          type: array
+          items:
+            $ref: '#/components/schemas/VulnDone'
+        done_total:
+          type: integer
+        cves:
+          $ref: '#/components/schemas/VulnFlaws'
+        installed:
+          type: array
+          items:
+            type: string
+        restart:
+          anyOf:
+            - $ref: '#/components/schemas/Restart'
+            - type: "null"
+        setting:
+          anyOf:
+            - $ref: '#/components/schemas/VulnSettingHelp'
+            - type: "null"
+        attacked_ids:
+          type: array
+          items:
+            type: string
+        summary:
+          type: string
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/VulnEvent'
+        reports:
+          $ref: '#/components/schemas/LinkedReports'
+        reason:
+          type: string
+        accepted_by:
+          $ref: '#/components/schemas/Actor'
+        asked:
+          anyOf:
+            - $ref: '#/components/schemas/Request'
+            - type: "null"
+        scan:
+          anyOf:
+            - $ref: '#/components/schemas/VulnScan'
+            - type: "null"
+        may_work:
+          type: boolean
+        may_accept:
+          type: boolean
+        rule_due_at:
+          type: string
+          format: date-time
+    VulnDone:
+      type: object
+      required:
+        - machine
+        - at
+        - resolution
+        - cves
+      properties:
+        machine:
+          $ref: '#/components/schemas/MachineRef'
+        at:
+          type: string
+          format: date-time
+        version:
+          type: string
+        resolution:
+          type: string
+        cves:
+          type: integer
+    VulnEvent:
+      type: object
+      required:
+        - at
+        - kind
+      properties:
+        at:
+          type: string
+          format: date-time
+        kind:
+          type: string
+        by:
+          $ref: '#/components/schemas/Actor'
+        text:
+          type: string
+        comment_id:
+          type: string
+        may_remove:
+          type: boolean
+        removed:
+          type: boolean
+        until:
+          type: string
+          format: date-time
+        false_alarm:
+          type: boolean
+        trigger:
+          type: string
+          enum:
+            - manual
+            - schedule
+            - api
+        first:
+          type: boolean
+        task:
+          anyOf:
+            - $ref: '#/components/schemas/TaskEvent'
+            - type: "null"
+    VulnFlaw:
+      type: object
+      required:
+        - id
+        - title
+        - severity
+        - used_in_attacks
+        - applies
+        - machines
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        severity:
+          type: string
+          enum:
+            - critical
+            - high
+            - medium
+            - low
+            - info
+            - unknown
+        used_in_attacks:
+          type: boolean
+        applies:
+          type: string
+        why:
+          type: string
+        machines:
+          type: integer
+        fixed_version:
+          type: string
+    VulnFlaws:
+      type: object
+      required:
+        - items
+        - page
+        - total
+        - severities
+        - shown
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/VulnFlaw'
+        page:
+          type: integer
+        total:
+          type: integer
+        severities:
+          $ref: '#/components/schemas/SeverityCounts'
+        shown:
+          type: array
+          items:
+            type: string
+    VulnList:
+      type: object
+      required:
+        - items
+        - page
+        - total
+        - waits
+        - waits_total
+        - waits_apply
+        - severities
+        - numbers
+        - people
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Vulnerability'
+        page:
+          type: integer
+        total:
+          type: integer
+        waits:
+          type: array
+          items:
+            $ref: '#/components/schemas/Vulnerability'
+        waits_total:
+          type: integer
+        waits_apply:
+          type: integer
+        waits_for:
+          type: string
+        waits_only:
+          type: boolean
+        severities:
+          $ref: '#/components/schemas/SeverityCounts'
+        numbers:
+          $ref: '#/components/schemas/VulnNumbers'
+        people:
+          type: array
+          items:
+            $ref: '#/components/schemas/Assignee'
+        attacks_missing:
+          type: string
+    VulnMachine:
+      type: object
+      required:
+        - machine
+        - cves
+        - applies
+        - flaw
+        - finding_id
+        - part
+      properties:
+        machine:
+          $ref: '#/components/schemas/MachineRef'
+        os:
+          type: string
+        owner:
+          type: string
+        kind:
+          type: string
+          enum:
+            - ssh
+            - web
+            - rootfs
+        installed_version:
+          type: string
+        cves:
+          type: integer
+        applies:
+          $ref: '#/components/schemas/Applies'
+        flaw:
+          type: string
+        finding_id:
+          type: string
+        others:
+          type: array
+          items:
+            $ref: '#/components/schemas/VulnOther'
+        part:
+          type: string
+          enum:
+            - update
+            - setting
+            - subscription
+            - restart
+            - stop
+            - release
+            - no_fix
+            - other_build
+            - newer_version
+            - live_patch
+            - unread
+            - disputed
+            - unknown
+        read_at:
+          type: string
+          format: date-time
+        trouble:
+          type: string
+        paused:
+          type: boolean
+        scan_id:
+          type: string
+    VulnNotRead:
+      type: object
+      required:
+        - machine
+        - kind
+      properties:
+        machine:
+          $ref: '#/components/schemas/MachineRef'
+        kind:
+          type: string
+          enum:
+            - unreachable
+            - host_key
+            - login
+            - timeout
+            - platform
+            - no_facts
+            - other
+    VulnNumbers:
+      type: object
+      required:
+        - to_fix
+        - severities
+        - waiting
+        - waiting_severities
+        - accepted
+        - used_in_attacks
+        - late
+      properties:
+        to_fix:
+          type: integer
+        severities:
+          $ref: '#/components/schemas/SeverityCounts'
+        waiting:
+          type: integer
+        waiting_severities:
+          $ref: '#/components/schemas/SeverityCounts'
+        accepted:
+          type: integer
+        used_in_attacks:
+          type: integer
+        late:
+          type: integer
+    VulnOther:
+      type: object
+      required:
+        - applies
+        - "n"
+      properties:
+        applies:
+          type: string
+        id:
+          type: string
+        "n":
+          type: integer
+        why:
+          type: string
+        keep:
+          type: string
+    VulnPart:
+      type: object
+      required:
+        - kind
+        - cves
+        - applied
+        - machines
+      properties:
+        kind:
+          type: string
+          enum:
+            - update
+            - setting
+            - subscription
+            - restart
+            - stop
+            - release
+            - no_fix
+            - other_build
+            - newer_version
+            - live_patch
+            - unread
+            - disputed
+            - unknown
+        cves:
+          type: integer
+        applied:
+          type: integer
+        machines:
+          type: integer
+    VulnScan:
+      type: object
+      required:
+        - id
+        - state
+        - at
+        - percent
+        - "on"
+        - still
+        - gone
+        - not_read
+      properties:
+        id:
+          type: string
+        state:
+          type: string
+          enum:
+            - queued
+            - running
+            - completed
+            - completed_with_errors
+            - failed
+            - cancelled
+            - interrupted
+        at:
+          type: string
+          format: date-time
+        percent:
+          type: integer
+        phase:
+          type: string
+        "on":
+          type: array
+          items:
+            $ref: '#/components/schemas/MachineRef'
+        still:
+          type: array
+          items:
+            $ref: '#/components/schemas/VulnMachine'
+        gone:
+          type: array
+          items:
+            $ref: '#/components/schemas/VulnDone'
+        not_read:
+          type: array
+          items:
+            $ref: '#/components/schemas/VulnNotRead'
+    VulnSettingHelp:
+      type: object
+      required:
+        - flaw
+        - setting
+      properties:
+        flaw:
+          type: string
+        setting:
+          type: string
+        file:
+          type: string
+        text:
+          type: string
+        side_effect:
+          type: string
+    Vulnerability:
+      type: object
+      required:
+        - key
+        - kind
+        - fix
+        - name
+        - title
+        - do
+        - severity
+        - used_in_attacks
+        - applies
+        - applies_counts
+        - machines
+        - internet
+        - paused
+        - not_checked
+        - status
+        - care
+      properties:
+        key:
+          type: string
+        kind:
+          type: string
+        fix:
+          $ref: '#/components/schemas/Fix'
+        name:
+          type: string
+        title:
+          type: string
+        do:
+          type: string
+        flaw:
+          type: string
+        flaw_id:
+          type: string
+        fixed_version:
+          type: string
+        versions:
+          type: array
+          items:
+            type: string
+        severity:
+          type: string
+          enum:
+            - critical
+            - high
+            - medium
+            - low
+            - info
+            - unknown
+        used_in_attacks:
+          type: boolean
+        applies:
+          type: string
+        applies_counts:
+          $ref: '#/components/schemas/AnswerCounts'
+        machines:
+          type: integer
+        machine_names:
+          type: array
+          items:
+            $ref: '#/components/schemas/MachineRef'
+        internet:
+          type: boolean
+        paused:
+          type: integer
+        not_checked:
+          type: integer
+        due_at:
+          type: string
+          format: date-time
+        first_seen_at:
+          type: string
+          format: date-time
+        status:
+          type: string
+        care:
+          $ref: '#/components/schemas/VulnCare'
+        until:
+          type: string
+          format: date-time
+        fixed_at:
+          type: string
+          format: date-time
+        waiting:
+          type: integer
     Watch:
       type: object
       required:

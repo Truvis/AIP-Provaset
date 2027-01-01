@@ -27,6 +27,9 @@ func (s *Server) vulnSave(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	if form.Get("form") == "ask" {
+		if !d.MayAccept {
+			return core.Forbiddenf("Your account does not have the role for this.")
+		}
 		return s.vulnDecide(w, r, form, d)
 	}
 	if !d.MayWork {
@@ -91,6 +94,23 @@ func (s *Server) vulnSave(w http.ResponseWriter, r *Request) error {
 		said.Lead = "Open again"
 	}
 	return s.Done(w, r, to, said)
+}
+
+// vulnAsk sends the question whether a risk can be accepted to those who may decide.
+func (s *Server) vulnAsk(w http.ResponseWriter, r *Request) error {
+	form, err := FormOf(r)
+	if err != nil {
+		return err
+	}
+	d, err := s.opts.Services.Vulnerabilities.Get(r.Context(), r.Principal, r.PathValue("key"), core.FlawFilter{}, "")
+	if err != nil {
+		return err
+	}
+	if d.MayAccept { // nobody asks themselves
+		return core.Conflictf("You can accept the risk yourself.")
+	}
+	form.Set("form", "ask")
+	return s.vulnDecide(w, r, form, d)
 }
 
 // vulnDecide accepts a risk, calls it a false alarm, or asks somebody who may.

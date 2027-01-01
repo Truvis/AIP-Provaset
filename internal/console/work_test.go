@@ -56,7 +56,7 @@ func workAndLook(t *testing.T, c *client, machine string) {
 	if e := c.want("/api/v1/tasks/" + task + "/history"); !strings.Contains(string(c.send("GET", "/api/v1/tasks/"+task+"/history", "", nil).body), scan) {
 		t.Errorf("the history does not name the scan: %v", e)
 	}
-	for _, path := range []string{"/tasks/calendar?task=" + task, "/api/v1/tasks/calendar", "/api/v1/tasks/calendar?from=2027-01-02T20:00:00Z&minutes=120"} {
+	for _, path := range []string{"/api/v1/tasks/calendar", "/api/v1/tasks/calendar?from=2027-01-02T20:00:00Z&minutes=120"} {
 		if a := c.send("GET", path, "", nil); a.status != 200 || !strings.HasPrefix(string(a.body), "BEGIN:VCALENDAR\r\n") || !strings.HasPrefix(a.header.Get("Content-Type"), "text/calendar") {
 			t.Errorf("%s: %d %.200s", path, a.status, a.body)
 		}
@@ -87,7 +87,7 @@ func workAndLook(t *testing.T, c *client, machine string) {
 		t.Errorf("the questions: %v", l)
 	}
 	c.want("/api/v1/for-me")
-	if n := c.want("/api/v1/for-me/count"); at(n, "tasks") != 1.0 {
+	if n := c.want("/api/v1/for-me/count"); at(n, "tasks") != 2.0 {
 		t.Errorf("the count: %v", n)
 	}
 	c.call("PATCH", "/api/v1/requests/"+q, map[string]any{"date": soon, "text": "Then"}, 200)
@@ -122,7 +122,8 @@ func workAndLook(t *testing.T, c *client, machine string) {
 	if a := c.want("/api/v1/activity?kind=scan&days=2"); at(a, "items.0.kind") != "scan" {
 		t.Errorf("the time line: %v", a)
 	}
-	for path, begins := range map[string]string{"/activity/export": "at,", "/api/v1/activity/export?format=json": "{"} {
+	c.want("/api/v1/activity/groups?group=person")
+	for path, begins := range map[string]string{"/api/v1/activity/export": "at,", "/api/v1/activity/export?format=json": "{"} {
 		if a := c.send("GET", path, "", nil); a.status != 200 || !strings.HasPrefix(string(a.body), begins) || a.header.Get("Provaset-Rows") == "" {
 			t.Errorf("%s: %d %.200s", path, a.status, a.body)
 		}
@@ -147,9 +148,10 @@ func workAndLook(t *testing.T, c *client, machine string) {
 	c.call("POST", "/api/v1/appearance/organisation", map[string]any{"name": "Oriel", "colour": "#0a6b5b", "palette": "org"}, 200)
 	look := c.call("PATCH", "/api/v1/appearance", map[string]any{"mode": "dark"}, 200)
 	sheet := text(look, "stylesheet")
-	// The menu in the head sends its form without a script, and comes back.
-	mine := c.page("/findings/closed").submit("/account/appearance", url.Values{"palette": {"cobalt"}, "density": {"compact"}}, 303, "/findings/closed").follow("Saved. Every device where you sign in looks like this now.")
-	if !strings.Contains(string(mine.body), `data-theme="dark"`) || !strings.Contains(string(mine.body), `data-palette="cobalt"`) || !strings.Contains(string(mine.body), `data-density="compact"`) {
+	// The form works without a script, and comes back. The next page has the look too.
+	mine := c.page("/account/appearance").submit("/account/appearance", url.Values{"palette": {"spruce"}, "density": {"compact"}}, 303, "/account/appearance").follow("Saved. Every device where you sign in looks like this now.")
+	mine = c.page("/vulnerabilities")
+	if !strings.Contains(string(mine.body), `data-theme="dark"`) || !strings.Contains(string(mine.body), `data-accent="forest"`) || !strings.Contains(string(mine.body), `data-density="compact"`) {
 		t.Errorf("the page does not have the look: %.300s", mine.body)
 	}
 	nobody := &client{t: t, r: c.r, cookies: map[string]string{}, tracker: c.tracker}

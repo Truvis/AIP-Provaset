@@ -105,6 +105,8 @@ type ThemeValues struct {
 	names []string
 	light map[string]string
 	dark  map[string]string
+	// pressed is the colour of what can be pressed, for the accent of the console.
+	pressed oklch
 }
 
 // themeNames are the custom properties that a theme sets, in the order of the
@@ -117,7 +119,7 @@ func ThemeNames() []string { return slices.Clone(themeNames) }
 // makeTheme makes the colours from the tone of the paper, the frame in light
 // and dark, and the accent.
 func makeTheme(paperC, paperH float64, rail, railDark oklch, accentC, accentH float64) ThemeValues {
-	t := ThemeValues{names: themeNames}
+	t := ThemeValues{names: themeNames, pressed: oklch{C: accentC, H: accentH}}
 	for _, dark := range []bool{false, true} {
 		v, pc := map[string]string{}, paperC
 		frame := rail
@@ -246,6 +248,41 @@ func OrganisationTheme(colour string) (ThemeValues, ColourCheck) {
 // the stylesheet of the organisation stands.
 const PaletteOrganisation Palette = "org"
 
+// The surfaces of console.css: --ground, --card and --well.
+var (
+	surfacesLight = []string{"#f1f4f8", "#ffffff", "#f6f8fb"}
+	surfacesDark  = []string{"#0a0f17", "#121925", "#0e141e"}
+)
+
+// accentRule is the accent of the new pages, beside those that console.css has: what can be
+// pressed, the words of a link, a tint below them, and two steps for bars.
+func (t ThemeValues) accentRule(p Palette) string {
+	c, h := t.pressed.C, t.pressed.H
+	light, dark := surfacesLight, surfacesDark
+	bright := 1.0
+	for bright > 0 && Contrast("#ffffff", oklch{bright, c * .8, h}.hex()) < 4.8 {
+		bright -= .005
+	}
+	usual := solveOn(6.4, light, c, h, false)
+	pairs := []struct{ name, light, dark string }{
+		{"accent", usual, oklch{bright, c * .8, h}.hex()},
+		{"accent-h", oklch{toOKLCH(usual).L - .07, c, h}.hex(), oklch{bright + .05, c * .8, h}.hex()},
+		{"accent-t", usual, solveOn(7, dark, c*.6, h, true)},
+		{"tint", oklch{.957, min(.016, c*.12), h}.hex(), oklch{.26, min(.035, c*.3), h}.hex()},
+		{"tint2", oklch{.89, min(.045, c*.3), h}.hex(), oklch{.38, min(.07, c*.5), h}.hex()},
+		{"u0", usual, oklch{.69, min(.11, c*.8), h}.hex()},
+		{"u1", oklch{.68, min(.09, c*.6), h}.hex(), oklch{.49, min(.08, c*.6), h}.hex()},
+		{"u2", oklch{.86, min(.05, c*.35), h}.hex(), oklch{.36, min(.05, c*.4), h}.hex()},
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "html:root[data-accent=%q] {\n", string(p))
+	for _, x := range pairs {
+		fmt.Fprintf(&b, "  --%s: light-dark(%s, %s);\n", x.name, x.light, x.dark)
+	}
+	b.WriteString("}\n")
+	return b.String()
+}
+
 // Stylesheet is the theme as a file of its own. It has nothing but colours
 // that this package has made, so nothing that somebody typed gets into it.
 func (t ThemeValues) Stylesheet(p Palette) string {
@@ -254,7 +291,7 @@ func (t ThemeValues) Stylesheet(p Palette) string {
 	for _, n := range t.names {
 		fmt.Fprintf(&b, "  --%s: light-dark(%s, %s);\n", n, t.light[n], t.dark[n])
 	}
-	b.WriteString("}\n")
+	b.WriteString("}\n" + t.accentRule(p))
 	return b.String()
 }
 

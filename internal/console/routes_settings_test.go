@@ -25,7 +25,7 @@ func (w *tour) firstStart() {
 	account.Set("token", setupToken(e.r))
 	account.Set("pw2", firstPassword)
 	setup.submit("/setup", account, 303, "/")
-	c.page("/", "Nothing is known yet", "Add the first machine")
+	c.page("/", "Add your first machine").hasNot("Nothing to fix", "0 to fix")
 	eventually(t, "the first pull of the content", func() bool { return at(c.want("/api/v1/content"), "active") == true })
 }
 
@@ -234,7 +234,7 @@ func settingsAndPeople(t *testing.T, c *client) {
 
 // teams: one is made, changed and deleted.
 func teams(c *client) {
-	c.page("/settings", "1 person, 1 admin", "1 team with members", "Nobody gets a message", "Content 1")
+	c.page("/settings", "Discovery", "Users and teams", "Audit log")
 	c.page("/settings/teams", "Platform")
 	fresh := c.page("/settings/teams/new", "Name and members")
 	fresh.submit("/settings/teams", url.Values{"tname": {" "}}, 400, "").has("No team was added")

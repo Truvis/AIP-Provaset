@@ -28,12 +28,12 @@ type cvePage struct {
 	Watching      bool
 	Groups        []cveGroup
 	Fix           *Button
-	Report        string
 	Nothing       *Empty
 	One           bool // the list of one group, with its pages
 	Back          string
 	Foot          Pager
 	AttackMissing string
+	Containers    string // on machines that no scan looks into
 }
 
 type cveGroup struct {
@@ -86,7 +86,6 @@ func (s *Server) cvePage(w http.ResponseWriter, r *Request) error {
 	if page.Summary == id {
 		page.Summary = ""
 	}
-	page.Report = address("/reports", url.Values{"type": {"cve"}, "cve": {id}})
 	if page.Watching, err = services.Inbox.Watching(ctx, p, core.On{Kind: core.OnCVE, ID: id}); err != nil {
 		return err
 	}
@@ -106,6 +105,9 @@ func (s *Server) cvePage(w http.ResponseWriter, r *Request) error {
 		page.Nothing = &Empty{Icon: "machines", Head: "No machine yet"}
 	default:
 		page.Head = cveHead(x)
+		if page.Containers, err = s.containersAnywhere(ctx, r); err != nil {
+			return err
+		}
 		for _, g := range cveGroups {
 			if show != "" && show != g.show {
 				continue

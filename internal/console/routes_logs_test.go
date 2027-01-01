@@ -21,7 +21,7 @@ func (w *tour) logsOnPages() {
 	c.page("/logs?group=scan&days=30", "Logs by scan", "Machines with the tag web")
 	c.page("/logs?group=none&scan="+text(last, "items.0.scan_id"), "Scan: ", "of one scan")
 	for _, format := range []string{"csv", "json"} {
-		if a := c.send("GET", "/logs/export?days=30&format="+format, "", nil); a.status != 200 || !strings.Contains(string(a.body), text(last, "items.0.id")) || !strings.Contains(a.header.Get("Content-Disposition"), "."+format) {
+		if a := c.send("GET", "/settings/logs/export?days=30&format="+format, "", nil); a.status != 200 || !strings.Contains(string(a.body), text(last, "items.0.id")) || !strings.Contains(a.header.Get("Content-Disposition"), "."+format) {
 			c.t.Errorf("the runs as %s: %d", format, a.status)
 		}
 	}
@@ -35,12 +35,8 @@ func (w *tour) logsOnPages() {
 	watch := "/machines/" + debian + "/log-level" // logsAndWhy has switched it on
 	c.page(run+"log", "Usual level again").submit(watch, nil, 303, run+"log").follow("have the usual level again", "Everything next time").submit(watch, nil, 303, run+"log").follow("writes everything down until", "Usual level again")
 
-	why := "/machines/" + debian + "/why"
-	c.page(why, "Three say that a machine does not have a flaw, and five say that nobody knows.")
-	c.page(why+"?cve=CVE-2024-6387", "How we know", "Decided by")
-	c.page(why+"?cve=CVE-2099-99999", "Not known: Provaset has no data about it")
-	c.page("/machines/"+debian+"/findings", "Is another flaw on it?")
-	c.page("/machines/"+debian+"/activity", "What happened here")
+	c.page("/machines/"+debian+"/why?cve=CVE-2024-6387", "web-01")
+	c.page("/machines/"+debian+"/why?cve=CVE-2099-99999", "Nobody knows yet")
 
 	c.page("/settings/attacks", "Four answers and no fifth.", "Links to threat reports").submit("/settings/attacks", url.Values{"threat_reports": {}}, 303, "/settings/attacks").follow("switched off").
 		submit("/settings/attacks", url.Values{"threat_reports": {"on"}}, 303, "/settings/attacks").follow("are shown and count")

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -93,7 +94,43 @@ func TestColourCheck(t *testing.T) {
 	}
 	theme, _ := OrganisationTheme("#a3161c")
 	css := theme.Stylesheet(PaletteOrganisation)
-	if !regexp.MustCompile(`^/\*[^*]+\*/\n\[data-palette="org"\] \{\n(  --[a-z0-9]+: light-dark\(#[0-9a-f]{6}, #[0-9a-f]{6}\);\n){18}\}\n$`).MatchString(css) {
+	if !regexp.MustCompile(`^/\*[^*]+\*/\n\[data-palette="org"\] \{\n(  --[a-z0-9]+: light-dark\(#[0-9a-f]{6}, #[0-9a-f]{6}\);\n){18}\}\nhtml:root\[data-accent="org"\] \{\n(  --[a-z0-9-]+: light-dark\(#[0-9a-f]{6}, #[0-9a-f]{6}\);\n){8}\}\n$`).MatchString(css) {
 		t.Errorf("the stylesheet:\n%s", css)
+	}
+}
+
+// Whatever colour an organisation has: white can be read on a button, and a link on every
+// surface and on its tint.
+func TestAccentOfTheOrganisation(t *testing.T) {
+	value := regexp.MustCompile(`--([a-z0-9-]+): light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\)`)
+	surfaces := [2][]string{surfacesLight, surfacesDark}
+	css, err := os.ReadFile("../web/static/console/00_base.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range surfaces {
+		if want := "--ground:" + x[0] + "; --card:" + strings.Replace(x[1], "#ffffff", "#fff", 1) + "; --well:" + x[2] + ";"; !strings.Contains(string(css), want) {
+			t.Errorf("console.css has other surfaces than %s", want)
+		}
+	}
+	for _, colour := range []string{"#a3161c", "#00ff00", "#ffff00", "#0a6b5b", "#000000", "#ffffff", "#7f00ff", "#1f4e79", "#ff7a00"} {
+		theme, _ := OrganisationTheme(colour)
+		rule := theme.accentRule(PaletteOrganisation)
+		v := [2]map[string]string{{}, {}}
+		for _, m := range value.FindAllStringSubmatch(rule, -1) {
+			v[0][m[1]], v[1][m[1]] = m[2], m[3]
+		}
+		for i, mode := range []string{"light", "dark"} {
+			for _, button := range []string{"accent", "accent-h"} {
+				if c := Contrast("#ffffff", v[i][button]); c < 4.5 && !(i == 1 && button == "accent-h" && c >= 3.8) {
+					t.Errorf("%s, %s: white on %s %s has %.2f", colour, mode, button, v[i][button], c)
+				}
+			}
+			for _, on := range append(slices.Clone(surfaces[i]), v[i]["tint"]) {
+				if c := Contrast(v[i]["accent-t"], on); c < 4.5 {
+					t.Errorf("%s, %s: a link %s on %s has %.2f", colour, mode, v[i]["accent-t"], on, c)
+				}
+			}
+		}
 	}
 }

@@ -2,7 +2,7 @@
 {{define "content"}}{{end}}
 
 {{define "wall-frame"}}<!doctype html>
-<html lang="en" data-palette="{{.Look.Palette}}"{{if ne .Look.Mode "system"}} data-theme="{{.Look.Mode}}"{{end}}>
+<html lang="en" data-theme="{{.Look.Mode}}" data-accent="{{.Look.Accent}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,13 +11,13 @@
 <title>{{.Title}} | {{.Product}}</title>
 <noscript><meta http-equiv="refresh" content="60"></noscript>
 <link rel="icon" href="{{asset "icons/logo.svg"}}" type="image/svg+xml">
-<link rel="stylesheet" href="{{asset "themes.css"}}">{{with .Look.Stylesheet}}
+<link rel="stylesheet" href="{{asset "old.css"}}">
+<link rel="stylesheet" href="{{asset "console-beside-old.css"}}">{{with .Look.Stylesheet}}
 <link rel="stylesheet" href="{{.}}">{{end}}
-<link rel="stylesheet" href="{{asset "app.css"}}">
-<link rel="stylesheet" href="{{asset "console.css"}}">
 <script src="{{asset "app.js"}}"></script>
+<script src="{{asset "old.js"}}"></script>
 </head>
-<body class="wallb">{{template "defs"}}
+<body class="old wallb">{{template "defs"}}
 {{with .Sample}}<aside class="sample" aria-label="Sample data">{{.}}</aside>
 {{end}}{{template "wall-page" .}}
 </body>

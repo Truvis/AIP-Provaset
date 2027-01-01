@@ -36,7 +36,7 @@ func (w *tour) keysAndMachines() {
 	if fingerprint != ssh.FingerprintSHA256(e.target.key.PublicKey()) {
 		t.Errorf("the page shows %q", fingerprint)
 	}
-	if a = c.send("GET", "/machines/"+sshID+"/host-key", "", nil); a.status != 303 || a.id() != sshID {
+	if a = c.send("GET", "/machines/"+sshID+"/host-key", "", nil); a.status != 301 || a.id() != sshID {
 		t.Errorf("a machine without an approved key: %d to %q", a.status, a.header.Get("Location"))
 	}
 	keys := c.page("/host-keys", "db-replica-03", "1 host key waits for you")
@@ -83,11 +83,19 @@ func (w *tour) oneAndManyMachines() {
 	c.page("/machines?tag=web&sort=last_scan", "3 machines the longest not checked first")
 	c.page("/machines", "5 machines the most urgent first", "3 of 5 were checked in the last 8 days, 3 of them today. 1 has something exposed, 2 were not checked.", "Exposed 1 Not decided 2 Not checked 2", "Login failed Never", "No connection Never")
 	debian := "/machines/" + mounts["debian12"]
-	c.page(debian+"/scans", "The last 3 scans", "CVE-2024-6387 is closed and 1 more")
+	c.page(debian+"/scans", "The last 4 scans", "CVE-2024-6387 is closed and 1 more")
 	edit := c.page(debian + "/edit")
 	edit.submit(debian, url.Values{"mname": {""}}, 400, "").has("The changes were not saved", "1 to 100 visible characters")
 	edit.submit(debian, url.Values{"mname": {"web-01"}, "mtags": {"web, production"}, "importance": {"high"}, "mnote": {"in the first rack"}}, 303, debian+"/edit").follow("The changes are saved", "in the first rack")
+	for _, part := range []string{"/software", "/services"} { // pages of their own that are to come
+		if a := c.send("GET", debian+part, "", nil); a.status != 302 || !strings.HasPrefix(a.header.Get("Location"), debian) {
+			t.Errorf("%s: %d to %q", part, a.status, a.header.Get("Location"))
+		}
+	}
 	c.want("/api/v1" + debian)
+	if a := c.send("POST", "/owners", "application/x-www-form-urlencoded", strings.NewReader("owner="), "Origin", c.r.cfg.Server.PublicURL.String()); a.status != 303 {
+		t.Errorf("no owner: %d", a.status)
+	}
 	c.call("PATCH", "/api/v1"+debian, map[string]any{"owner": "Web"}, 200)
 	c.call("PATCH", "/api/v1/machines", map[string]any{"filter": "tag=web", "add_tags": []string{"linux"}}, 200)
 	c.call("PATCH", "/api/v1/machines", map[string]any{"ids": []string{sshID}, "filter": "", "add_tags": []string{"linux"}}, 400)
@@ -150,7 +158,7 @@ func (w *tour) changedHostKey() {
 	c.page("/scans/"+started.id(), "The machine still needs work", "db-replica-03 Host key changed")
 	c.page("/machines/"+sshID, "The host key changed. The login was refused")
 	c.page("/access", "Host key changed: 1 machine", "Provaset stopped before the login")
-	c.page("/?view=security", "db-replica-03: the host key changed")
+	c.page("/", "db-replica-03", "Its host key has changed")
 	c.page("/host-keys", "1 changed key waits for a decision")
 	changed := c.page("/machines/"+sshID+"/host-key", "db-replica-03 shows another host key")
 	fingerprint, waiting := changed.find(`name="fingerprint" value="([^"]+)"`), changed.find(`action="/host-keys/([a-z2-7]{26})/approve-changed"`)
@@ -193,7 +201,7 @@ func (w *tour) discovery() {
 		submit("/discovery/"+search+"/add", url.Values{"name": {"cache-01"}, "tags": {"cache"}}, 303, "/host-keys").follow("1 machine was added")
 	// The key is fetched in the background. On a busy computer the page can be faster.
 	eventually(t, "the host key of cache-01", func() bool {
-		return strings.Contains(c.send("GET", "/host-keys", "", nil).main(), "cache-01")
+		return strings.Contains(c.send("GET", "/settings/logins/host-keys", "", nil).main(), "cache-01")
 	})
 	c.page("/discovery/"+search).submit("/discovery/"+search+"/leave-out", url.Values{"addr": {"127.91.0.11"}}, 303, "/discovery/"+search).follow("1 address is left out from now on.")
 	c.page("/discovery", "1 address is left out").submit("/discovery/take-back", url.Values{"addr": {"127.91.0.11"}}, 303, "/discovery").follow("127.91.0.11 is searched again.")

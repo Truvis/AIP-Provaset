@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"html"
 	"mime/multipart"
 	"net/url"
 	"regexp"
@@ -30,7 +31,7 @@ func accessPages() []string {
 	return []string{
 		"/machines", "/machines?group=owner", "/machines?group=tag", "/machines?group=unit", "/machines?group=owner&open=g.Web", "/machines?group=os&sort=name", "/machines?group=owner&q=web", "/machines?unsupported=true", "/machines?group=unit&unit=", "/machines?q=web&access=full", "/machines?sort=access", "/machines?q=nothing-has-this-name", "/machines?tag=payments&owner=Web",
 		"/machines?columns=address&columns=key&columns=importance&columns=internet&columns=added&columns=next&columns=tag",
-		machineHref(long) + "/findings", machineHref(long) + "/activity?kind=access",
+		machineHref(long) + "/history",
 		"/machines/new", "/machines/new?like=" + long, "/machines/new?machine=" + long + "&step=key", "/machines/new?machine=" + long + "&step=identity", "/machines/new?machine=" + long + "&step=access", "/machines/new?machine=" + long + "&step=scan", "/machines/new?machine=" + long,
 		"/machines/new?machine=" + waits, "/machines/import", "/machines/selection", "/machines/save-filter?tag=web",
 		"/access", "/host-keys", "/credentials", "/discovery", "/scans", "/scans?state=completed", "/scans?trigger=api", "/scans?q=web", "/scans?q=nothing-has-this-name", "/scans/new", "/scans/new?tag=web", "/stop", "/schedules", "/schedules/new", "/schedules/new?tag=web",
@@ -86,8 +87,8 @@ func TestAccessPages(t *testing.T) {
 					if tc.opts.Hostile && strings.Contains(a.Body, "<script>alert(1)") {
 						t.Errorf("%s has a hostile text that is no text", path)
 					}
-					for _, m := range regexp.MustCompile(`<a\b[^>]*href="([^"#]+)`).FindAllStringSubmatch(a.Body, -1) {
-						to := strings.ReplaceAll(m[1], "&amp;", "&")
+					for _, m := range regexp.MustCompile(`<a\b[^>]*href="([^"]+)`).FindAllStringSubmatch(a.Body, -1) {
+						to, _, _ := strings.Cut(html.UnescapeString(m[1]), "#")
 						if accessArea.MatchString(to) && !seen[to] && !strings.Contains(to, "/export") {
 							todo = append(todo, to)
 							from[to] = path
@@ -257,10 +258,6 @@ func TestMachineParts(t *testing.T) {
 	page := v.get(long).has(t, 200, "Debian 12", "High importance", "Checked today, 05:12 UTC", "are open to attack", "What was read", "exposed, ", "with a flaw that attackers use", "sudo apt-get update && sudo apt-get install --only-upgrade", "Make tasks", "Open findings by update", "of the last ", "for this machine", "Last events", "Checked, no change", "parts read")
 	page.has(t, 200, "Listens1 port22 sshd", "Runs1 program that a detection asks forsshd")
 	v.checkPage(page)
-	v.get(long+"/findings").has(t, 200, "3 open findings in 2 packages", "All commands", "What nobody can say", "Programs built by hand, containers", "Closed here", "Select all 3 of this machine", "Is another flaw on it?")
-	v.get(long+"/activity").has(t, 200, "What happened here", "Discussion", "How it came here", "Checked ", " times, no change")
-	v.get(long+"/activity?kind=person").has(t, 200, "reported as fixed CVE-2024-6387").hasNot(t, "no change")
-	v.get(long+"/activity?kind=nothing").has(t, 400)
 	v.get(long+"/scans").has(t, 200, "Scan by scan", "Took", "Nothing is closed", "Check again now", "It takes all machines")
 	// A machine that nobody has looked into yet, and one that cannot be read.
 	waits := v.get(machineHref(machineOf("kiosk-lobby-01"))).has(t, 200, "Never read", "Never checked", "An empty list says nothing about it.", "What is missing", "It has no SSH key yet")
@@ -273,40 +270,12 @@ func TestMachineParts(t *testing.T) {
 	v.get(machineHref(machineOf("print-gw-01"))+"/access").has(t, 200, "One part is no longer readable", "could be read until 23 Dec", "It is meant to be closed", "7 of 8 parts were read", "Not read, permission denied")
 	v.get(machineHref(machineOf("print-gw-02"))+"/access").has(t, 200, "The key is not accepted", "It has failed since 21 December.", "Use another key", "8 of 8 parts were read, on 20 December 2026", "From the scan of 20 December 2026.")
 	v.get(machineHref(machineOf("db-replica-01"))+"/access").has(t, 200, "One part cannot be read", "was never readable for this account")
-	v.get(machineHref(machineOf("web-03"))+"/findings").has(t, 200, "Nothing is open on this machine", "A flaw that has no detection is not found.")
 	v.post("/machines/"+machineOf("web-03"), url.Values{"mname": {"web-03"}, "importance": {"high"}, "internet": {"yes"}}).has(t, 200, "Its scans are paused.", "Not checked since")
 	v.as("l.costa")
-	if a := v.get(long).has(t, 200, "Watch", "Last events"); strings.Contains(a.Body, long+"/edit") || strings.Contains(a.Body, "/tasks/new") || strings.Contains(a.Body, "/check\"") {
+	if a := v.get(long).has(t, 200, "Last events"); strings.Contains(a.Body, long+"/edit") || strings.Contains(a.Body, "/tasks/new") || strings.Contains(a.Body, "/check\"") {
 		t.Error("a viewer is offered what only an operator may do")
 	}
-	v.get(long+"/activity").has(t, 200, "Discussion").hasNot(t, "Write a comment")
-	// Everybody sees who is told about a machine, and can join them.
-	quiet := machineHref(machineOf("web-03"))
-	v.get(quiet+"/activity").has(t, 200, "Who is told", "Nobody watches this machine", "Watch this machine")
-	v.post("/watches", url.Values{"on": {"machine"}, "id": {machineOf("web-03")}, "next": {quiet + "/activity"}, "watch": {"yes"}}).has(t, 200, "Who is told", "L. Costa", "You watch it.")
 	v.get(long+"/edit").has(t, 403)
-}
-
-// TestMachineWithManyFindings: the page shows the first groups and leads to the
-// rest.
-func TestMachineWithManyFindings(t *testing.T) {
-	v := visit(t, demo.Options{Size: demo.Large}, "j.hale")
-	groups, err := v.s.opts.Services.Findings.ByMachine(t.Context(), v.who, core.FindingFilter{States: listStates()}, core.Page{Limit: core.MaxPageSize})
-	if err != nil {
-		t.Fatal(err)
-	}
-	most := slices.MaxFunc(groups.Items, func(a, b core.MachineGroup) int { return a.Findings - b.Findings })
-	usual := machineGroups
-	defer func() { machineGroups = usual }()
-	machineGroups = 2
-	at := machineHref(most.Machine.ID)
-	list := v.get(at+"/findings").has(t, 200, count(most.Findings, "open finding", "open findings"), "in the list of all findings")
-	if n := strings.Count(list.Body, `<details class="upd"`); n != machineGroups || strings.Count(list.Body, `name="finding"`) > machineGroups*rowsOfGroup {
-		t.Errorf("%d updates and %d findings on one page", n, strings.Count(list.Body, `name="finding"`))
-	}
-	v.checkPage(list)
-	rest := list.href(t, "/findings?group=fix&machine="+most.Machine.ID)
-	v.get(rest).has(t, 200, num(most.Findings))
 }
 
 func TestChangeAndRemoveMachine(t *testing.T) {
@@ -475,9 +444,9 @@ func TestCredentials(t *testing.T) {
 	v.post("/credentials/generate", url.Values{"name": {""}}).has(t, 400, "No key was made.")
 	v.post("/credentials/generate", url.Values{"name": {"fleet"}}).has(t, 400, "No key was made.")
 	made := v.post("/credentials/generate", url.Values{"name": {"fleet-2027"}}).has(t, 200, "The key fleet-2027 is ready", "restrict ssh-ed25519", "It may be seen by anybody.", "Ed25519")
-	id := regexp.MustCompile(`/credentials/(\w{26})`).FindStringSubmatch(made.Path)[1]
+	id := regexp.MustCompile(`/(?:credentials|settings/logins)/(\w{26})`).FindStringSubmatch(made.Path)[1]
 	v.post("/credentials/"+id+"/delete", nil).has(t, 200, "The key fleet-2027 is deleted.")
-	fleet := regexp.MustCompile(`href="(/credentials/\w{26})">fleet</a>`).FindStringSubmatch(v.get("/credentials").Body)[1]
+	fleet := regexp.MustCompile(`href="(/(?:credentials|settings/logins)/\w{26})">fleet</a>`).FindStringSubmatch(v.get("/credentials").Body)[1]
 	v.get(fleet).has(t, 200, "Not possible while").hasNot(t, "Delete the key")
 	v.post(fleet+"/delete", nil).has(t, 409, "The key was not deleted.", "machines still use it, among them")
 	v.as("j.hale")
@@ -502,30 +471,32 @@ func TestDiscovery(t *testing.T) {
 		v.get(run.Path)
 	}
 	v.get(run.Path).has(t, 200, "3 new machines on 192.168.8.0/24", "Add to the list")
-	v.post(run.Path+"/add", url.Values{"addr": {"192.168.8.99"}}).has(t, 400, "The search has not found 192.168.8.99.")
-	v.post(run.Path+"/add", url.Values{}).has(t, 200, "Nothing is selected.")
+	add := strings.TrimPrefix(run.Path, "/settings") + "/add"
+	v.post(add, url.Values{"addr": {"192.168.8.99"}}).has(t, 400, "The search has not found 192.168.8.99.")
+	v.post(add, url.Values{}).has(t, 200, "Nothing is selected.")
 	form := url.Values{"addr": {"192.168.8.40", "192.168.8.77"}}
-	v.post(run.Path+"/add", form).has(t, 200, "Add 2 machines", "Account on the machines")
+	v.post(add, form).has(t, 200, "Add 2 machines", "Account on the machines")
 	form["name"], form["user"], form["do"] = []string{"canary", ""}, []string{"bad user"}, []string{"store"}
-	v.post(run.Path+"/add", form).has(t, 400, "Nothing was stored.", "192.168.8.40: An account name")
+	v.post(add, form).has(t, 400, "Nothing was stored.", "192.168.8.40: An account name")
 	form.Set("user", "provaset")
-	v.post(run.Path+"/add", form).has(t, 200, "2 machines were added.")
-	v.post(run.Path+"/cancel", nil).has(t, 200)
+	v.post(add, form).has(t, 200, "2 machines were added.")
+	v.post(strings.TrimPrefix(run.Path, "/settings")+"/cancel", nil).has(t, 200)
 	// An address that nobody wants there is left out of every later search.
 	run = v.post("/discovery", url.Values{"net": {"10.50.3.0/24"}, "port": {"22"}})
 	for range 5 {
 		v.get(run.Path)
 	}
-	v.post(run.Path+"/leave-out", url.Values{}).has(t, 200, "Nothing is selected.")
-	v.post(run.Path+"/leave-out", url.Values{"addr": {"10.50.3.99"}}).has(t, 400, "has not found 10.50.3.99")
-	v.checkPage(v.post(run.Path+"/leave-out", url.Values{"addr": {"10.50.3.77"}}).has(t, 200, "1 address is left out from now on.", "1 is left out from now on", "No later search tries to connect there."))
+	of := strings.TrimPrefix(run.Path, "/settings")
+	v.post(of+"/leave-out", url.Values{}).has(t, 200, "Nothing is selected.")
+	v.post(of+"/leave-out", url.Values{"addr": {"10.50.3.99"}}).has(t, 400, "has not found 10.50.3.99")
+	v.checkPage(v.post(of+"/leave-out", url.Values{"addr": {"10.50.3.77"}}).has(t, 200, "1 address is left out from now on.", "1 is left out from now on", "No later search tries to connect there."))
 	v.checkPage(v.get("/discovery").has(t, 200, "3 addresses are left out", "10.50.3.77", "A machine that gets one of these addresses later is not found."))
 	v.post("/discovery", url.Values{"net": {"10.50.3.0/24"}, "port": {"22"}})
 	v.post("/discovery/take-back", url.Values{"addr": {"10.50.3.77"}}).has(t, 200, "10.50.3.77 is searched again.", "2 addresses are left out")
 	v.post("/discovery/take-back", url.Values{"addr": {"10.50.3.77"}}).has(t, 200, "This address is not left out.")
 	v.as("l.costa")
 	v.get("/discovery").has(t, 403)
-	v.post(run.Path+"/leave-out", url.Values{"addr": {"10.50.3.40"}}).has(t, 403)
+	v.post(of+"/leave-out", url.Values{"addr": {"10.50.3.40"}}).has(t, 403)
 	visit(t, demo.Options{Size: demo.Small}, "j.hale").get("/discovery").has(t, 200, "Discovery is switched off")
 }
 

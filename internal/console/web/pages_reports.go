@@ -154,6 +154,16 @@ func (s *Server) reportList(w http.ResponseWriter, r *Request) error {
 		return nil
 	}
 	ctx, p, reports, q := r.Context(), r.Principal, s.opts.Services.Reports, r.URL.Query()
+	// The types of design A, which links already name ("All data" has every old export). Until
+	// its page of the reports is built, the nearest type of today opens.
+	if near := map[string]string{"data": "technical", "work": "remediation"}[q.Get("type")]; near != "" {
+		to := "/reports"
+		if s.mayOpen(p, "/reports/new") {
+			to = "/reports/new?type=" + near
+		}
+		SeeOther(w, r, to)
+		return nil
+	}
 	f, err := readReportFilter(q, r.Now)
 	if err != nil {
 		return err

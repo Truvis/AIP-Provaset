@@ -12,15 +12,15 @@ import (
 )
 
 // TestStopPages follows an emergency through the pages: the way in the head,
-// the page that asks for a reason, the bar on every page for everybody, and the
-// end with what is left over.
+// the page that asks for a reason, the band on every page for everybody, and the
+// end with what is left over. TestStopWhileAScanRuns has the button beside the number.
 func TestStopPages(t *testing.T) {
 	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
 	const way = `href="/stop"`
-	// Operators have the way on every page, and nobody else is offered it.
+	// While no scan runs, operators find it with the search. Nobody else is offered it.
 	for name, offered := range map[string]bool{"j.hale": true, "m.okafor": true, "l.costa": false, "r.lindqvist": false} {
 		v.as(name)
-		for _, path := range []string{"/", "/findings", "/account"} {
+		for _, path := range []string{"/search?q=stop"} {
 			if a := v.get(path).has(t, 200); strings.Contains(a.Body, way) != offered {
 				t.Errorf("%s: the way to the stop is offered to %s: %v", path, name, !offered)
 			}
@@ -43,11 +43,11 @@ func TestStopPages(t *testing.T) {
 	// Without a reason nothing is stopped, and the page says so.
 	v.checkPage(v.post("/stop", url.Values{"reason": {"  "}}).has(t, 400, "Nothing was stopped.", "Say in a few words why."))
 	v.post("/stop", url.Values{"reason": {strings.Repeat("x", 201)}}).has(t, 400, "Nothing was stopped.", "at most 200 characters")
-	v.get("/").hasNot(t, "Everything is stopped")
+	v.get("/").hasNot(t, "All scans are stopped")
 
 	search := v.post("/discovery", find).has(t, 200, "Looking for machines") // in the sample each look moves it on
-	const bar = "Everything is stopped since "
-	a = v.post("/stop", url.Values{"reason": {"storage <b>alarm</b>."}}).has(t, 200, "Every connection to a machine is closed.", "by j.hale: storage <b>alarm</b>. No machine is contacted.", "Nothing starts at that moment.", "The next one is ", "of the last scan were not checked.", "Show this scan")
+	const bar = "All scans are stopped"
+	a = v.post("/stop", url.Values{"reason": {"storage <b>alarm</b>."}}).has(t, 200, "Every connection to a machine is closed.", "J. Hale, today, 07:40: storage <b>alarm</b>.", "Nothing starts at that moment.", "The next one is ", "of the last scan were not checked.", "Show this scan")
 	v.checkPage(a)
 	if !strings.Contains(a.text(), bar) || strings.Contains(a.Body, "<b>alarm") {
 		t.Errorf("the page of the stop: %.600s", a.text())
@@ -117,7 +117,7 @@ func TestStopThatIsNotStored(t *testing.T) {
 		t.Error("the second try has no reason")
 	}
 	v.checkPage(a)
-	v.get("/").has(t, 200, "This could not be stored: a restart would lift it.")
+	v.get("/").has(t, 200, "This could not be stored, so a restart would lift it.")
 }
 
 // TestStopWithoutNumbers: when nobody can say what runs, the button is there

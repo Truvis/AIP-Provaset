@@ -7,9 +7,9 @@ func (s *Server) vulnerabilityRoutes() []Route {
 	return []Route{
 		{Method: get, Pattern: "/vulnerabilities", Access: viewer, Handler: s.vulnList},
 		{Method: get, Pattern: "/vulnerabilities/{key}", Access: viewer, Handler: s.vulnShow}, // ?scan= follows a scan, ?ask= opens a form
-		// Status, person and date. The service checks who may change what. Somebody who
-		// may not accept a risk asks with the same form.
-		{Method: post, Pattern: "/vulnerabilities/{key}", Access: viewer, Handler: s.vulnSave},
+		// Status, person and date. The service checks who may change what.
+		{Method: post, Pattern: "/vulnerabilities/{key}", Access: contributor, Handler: s.vulnSave},
+		{Method: post, Pattern: "/vulnerabilities/{key}/ask", Access: viewer, Handler: s.vulnAsk},          // whether the risk can be accepted
 		{Method: post, Pattern: "/vulnerabilities/{key}/check", Access: contributor, Handler: s.vulnCheck}, // a scan of its machines
 		{Method: post, Pattern: "/vulnerabilities/{key}/comments", Access: contributor, Handler: s.vulnComment},
 		{Method: post, Pattern: "/vulnerabilities/{key}/comments/{id}/remove", Access: contributor, Handler: s.vulnCommentRemove},
@@ -27,17 +27,17 @@ func (s *Server) vulnerabilitiesMoved() []Moved {
 	return []Moved{
 		{From: "/findings", Access: viewer, Find: s.findingsMoved},
 		{From: "/findings/closed", Access: viewer, To: "/vulnerabilities?st=fixed"},
-		{From: "/findings/export", Access: viewer, To: "/reports?type=data"},
+		{From: "/findings/export", Access: viewer, Find: s.dataMoved("findings")},
 		{From: "/findings/save-filter", Access: viewer, Find: s.findingsMoved},
 		{From: "/findings/selection", Access: operator, Find: s.findingsMoved},
 		{From: "/findings/{id}", Access: viewer, Find: s.ofFinding},
 		{From: "/fixes", Access: viewer, Find: s.findingsMoved},
-		{From: "/fixes/export", Access: viewer, To: "/reports?type=data"},
+		{From: "/fixes/export", Access: viewer, Find: s.dataMoved("updates")},
 		{From: "/fixes/save-filter", Access: viewer, Find: s.findingsMoved},
 		{From: "/fixes/{key}", Access: viewer, Find: s.fixMoved},
-		{From: "/fixes/{key}/export", Access: viewer, To: "/reports?type=data"},
+		{From: "/fixes/{key}/export", Access: viewer, Find: s.dataMoved("update")},
 		{From: "/exceptions", Access: viewer, To: "/vulnerabilities?st=accepted"},
-		{From: "/exceptions/export", Access: viewer, To: "/reports?type=data"},
+		{From: "/exceptions/export", Access: viewer, Find: s.dataMoved("exceptions")},
 		{From: "/exceptions/new", Access: operator, To: "/vulnerabilities"},
 		{From: "/exceptions/{id}", Access: viewer, Find: s.ofException},
 		{From: "/cve", Access: viewer, Find: s.cveMoved},

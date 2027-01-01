@@ -24,11 +24,10 @@ func (v *visitor) lastLog(name string) string {
 }
 
 func logPages() []string {
-	print := "/machines/" + machineOf("print-gw-01")
 	return []string{
 		"/logs", "/logs?group=detection", "/logs?group=cause", "/logs?group=machine", "/logs?group=scan&days=30", "/logs?group=none", "/logs?group=none&days=30&problems=true", "/logs?days=400", "/logs?kind=content&kind=discovery", "/logs?result=part&owner=Web", "/logs?owner=",
 		"/logs?q=sshd&group=none", "/logs?slower=5", "/logs?on=2026-12-24&group=none", "/logs?machine=" + machineOf("print-gw-01") + "&days=30&group=none", "/logs?detection=CVE-2024-6387", "/logs?cause=login&tag=office", "/logs?level=everything", "/logs?q=nothing-has-this-name",
-		print + "/why", print + "/why?cve=CVE-2024-47176", print + "/why?cve=CVE-2023-4911", print + "/why?cve=CVE-2021-23017", print + "/why?cve=CVE-2026-990012", print + "/why?cve=cve-2024-6387",
+		"/cve/CVE-2024-47176",
 	}
 }
 
@@ -165,7 +164,7 @@ func TestLogLists(t *testing.T) {
 	v.get("/logs?group=cause").has(t, 200, "Logs by cause", "Read less well than before", "Repair the access")
 	v.get("/logs?group=none&kind=ssh&result=failed").has(t, 200, "Kind: Scans over SSH", "Result: Not checked", "runs")
 	// The form drops what is empty, and "no owner" is a value of its own.
-	if a := v.get("/logs?filter=form&q=&days=1&owner=-&slower="); a.Status != 303 || a.Header.Get("Location") != "/logs?owner=" {
+	if a := v.get("/logs?filter=form&q=&days=1&owner=-&slower="); a.Status != 303 || a.Header.Get("Location") != "/settings/logs?owner=" {
 		t.Errorf("the form leads to %d %s", a.Status, a.Header.Get("Location"))
 	}
 	v.get("/logs?owner=").has(t, 200, "Owner: nobody", "legacy-billing-02")
@@ -175,30 +174,6 @@ func TestLogLists(t *testing.T) {
 	v.get("/logs").has(t, 200, "Scans over SSH").hasNot(t, "Searches of networks", "Machine, path, command")
 	// A file has no more than the page of the same person.
 	v.get("/logs/export?format=csv&days=30").hasNot(t, "discovery", "192.168.")
-}
-
-func TestWhyNot(t *testing.T) {
-	v := visit(t, demo.Options{}, "j.hale")
-	why := "/machines/" + machineOf("print-gw-01") + "/why"
-	a := v.get(why).has(t, 200, "Why does print-gw-01 not have a CVE?", "Three say that a machine does not have a flaw, and five say that nobody knows.")
-	if n := strings.Count(a.Body, `class="say3 open"`); n != 5 {
-		t.Errorf("%d of the ten answers say that nobody knows, want 5", n)
-	}
-	if n := strings.Count(a.Body, `class="say3 not"`); n != 3 {
-		t.Errorf("%d of the ten answers say that a machine does not have it, want 3", n)
-	}
-	v.get(why+"?cve=CVE-2023-4911").has(t, 200, "Why does print-gw-01 not have CVE-2023-4911?", "Does not have it: repaired", "Installed is libc6 2.36-9+deb12u10, and the flaw is fixed since 2.36-9+deb12u3.", "Debian security tracker", "Its log", "What was compared")
-	v.get(why+"?cve=CVE-2021-23017").has(t, 200, "Does not have it: not installed", "Not on this machine")
-	// What nobody knows is never green.
-	a = v.get(why+"?cve=CVE-2026-990012").has(t, 200, "Not known: Provaset has no data about it", "That says nothing about this machine.", "Watch it, and you are told when a machine here has it.")
-	if !strings.Contains(a.Body, `class="verdict u"`) {
-		t.Error("an answer that nobody knows has another colour")
-	}
-	v.get(why+"?cve=CVE-2024-47176").has(t, 200, "Does print-gw-01 have CVE-2024-47176?", "Has it", "Whether a setting prevents it is not known", "Not read", "Settings of cups-browsed")
-	v.get("/machines/"+machineOf("print-gw-02")+"/why?cve=CVE-2024-6387").has(t, 200, "Repair the access")
-	v.get(why+"?cve=anything+else").has(t, 400, "Why does print-gw-01 not have a CVE?")
-	v.as("l.costa")
-	v.get(why+"?cve=CVE-2024-47176").has(t, 200, "Has it").hasNot(t, "Support bundle", "Check again", "/etc/cups")
 }
 
 func TestBundlePage(t *testing.T) {

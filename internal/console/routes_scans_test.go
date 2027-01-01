@@ -35,7 +35,7 @@ func (w *tour) firstScan() {
 	c.want("/api/v1/scans/" + scanID + "/targets?state=completed")
 	c.want("/api/v1/scans/" + scanID + "/targets?used=true&slower=1")
 	c.page("/scans/"+scanID+"?show=checked&q=debian", "Text: debian")
-	if a := c.send("GET", "/scans/"+scanID+"/machines/export?format=csv", "", nil); a.status != 200 || strings.Count(string(a.body), "completed") < 3 || !strings.Contains(string(a.body), "exposed_used_in_attacks") {
+	if a := c.send("GET", "/reports/data/scan?format=csv&id="+scanID, "", nil); a.status != 200 || strings.Count(string(a.body), "completed") < 3 || !strings.Contains(string(a.body), "exposed_used_in_attacks") {
 		t.Errorf("the machines of a scan as a file: %d %.300s", a.status, a.body)
 	}
 	c.want("/api/v1/scans/" + scanID + "/changes?kind=opened")
@@ -56,9 +56,9 @@ func (w *tour) emergency() {
 	halt := c.page("/stop", "Stop everything", "No scan runs or waits now.")
 	halt.submit("/stop", url.Values{"reason": {""}}, 400, "").has("Nothing was stopped")
 	halt.submit("/stop", url.Values{"reason": {"storage alarm"}}, 303, "/stop").follow("Every connection to a machine is closed", "The stop has ended no scan")
-	c.page("/findings", "Everything is stopped since", "by anna: storage alarm. No machine is contacted.")
+	c.page("/vulnerabilities", "storage alarm", "All scans are stopped")
 	c.call("POST", "/api/v1/scans", map[string]any{"all": true}, 409)
-	c.page("/stop").submit("/stop/lift", nil, 303, "/scans").follow("Goes on since", "Nothing has started by that").hasNot("Everything is stopped")
+	c.page("/stop").submit("/stop/lift", nil, 303, "/scans").follow("Goes on since", "Nothing has started by that").hasNot("All scans are stopped")
 	c.page("/settings/audit", "Stopped everything", "Lifted the stop of everything")
 }
 

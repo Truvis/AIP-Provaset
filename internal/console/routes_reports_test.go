@@ -79,11 +79,11 @@ func reportsAndMessages(t *testing.T, c *client, machine, schedule string) {
 	brand := made.id()
 	made.follow("The brand Fennmark is saved")
 	c.page("/reports/brands", "There is no template yet", "Fennmark")
-	if a := c.send("GET", "/reports/brands/logo/"+brand, "", nil); a.status != 200 || a.header.Get("Content-Type") != "image/png" {
+	if a := c.send("GET", "/settings/reports/brands/logo/"+brand, "", nil); a.status != 200 || a.header.Get("Content-Type") != "image/png" {
 		t.Errorf("the logo: %d %v", a.status, a.header)
 	}
 	c.page("/reports/brands/"+brand).submit("/reports/brands/"+brand, url.Values{"foot": {"Internal"}, "nologo": {"1"}}, 303, "/reports/brands/"+brand)
-	if a := c.send("GET", "/reports/brands/logo/"+brand, "", nil); a.status != 404 {
+	if a := c.send("GET", "/settings/reports/brands/logo/"+brand, "", nil); a.status != 404 {
 		t.Errorf("a removed logo: %d", a.status)
 	}
 	blank = c.page(c.page("/reports/templates").find(`"(/reports/templates/new\?[^"]*remediation[^"]*)"`), "Remediation plan")

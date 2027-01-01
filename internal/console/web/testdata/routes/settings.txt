@@ -8,7 +8,7 @@ POST   /settings/users/{id}/sessions                 admin
 POST   /settings/users/{id}/reset-password           admin proof
 POST   /settings/users/{id}/reset-totp               admin proof
 POST   /settings/users/{id}/delete                   admin proof
-GET    /settings/tokens                              admin
+GET    /settings/api                                 admin
 POST   /settings/tokens                              admin proof
 POST   /settings/tokens/{id}/revoke                  admin
 GET    /settings/content                             viewer
@@ -27,11 +27,9 @@ POST   /settings/notifications/{id}/resend           admin
 POST   /settings/notifications/{id}/delete           admin
 GET    /settings/audit                               admin or auditor
 GET    /settings/audit/export                        admin or auditor
-GET    /settings/attacks                             viewer
+GET    /settings/content/sources                     viewer
 POST   /settings/attacks                             admin
-GET    /attacks/changes                              viewer
-GET    /settings/log                                 admin
-POST   /settings/log                                 admin
+GET    /settings/content/changes                     viewer
 GET    /settings/about                               admin
 GET    /settings/appearance                          admin
 POST   /settings/appearance                          admin
@@ -42,6 +40,74 @@ POST   /settings/teams                               admin
 GET    /settings/teams/{id}                          admin
 POST   /settings/teams/{id}                          admin
 POST   /settings/teams/{id}/delete                   admin
-GET    /settings/walls                               admin
+GET    /settings/api/screens                         admin
 POST   /settings/walls                               admin proof
 POST   /settings/walls/{id}/revoke                   admin
+GET    /settings/discovery                           operator
+GET    /settings/discovery/{id}                      operator
+POST   /discovery                                    operator
+POST   /discovery/{id}/cancel                        operator
+POST   /discovery/take-back                          operator
+POST   /discovery/{id}/leave-out                     operator
+POST   /discovery/{id}/add                           operator
+GET    /settings/logins                              operator
+GET    /settings/logins/new                          admin
+GET    /settings/logins/import                       admin
+GET    /settings/logins/{id}                         operator
+POST   /credentials/generate                         admin proof
+POST   /credentials/import                           admin proof
+POST   /credentials/{id}/delete                      admin proof
+GET    /settings/logins/refused                      viewer
+GET    /settings/logins/refused/{id}                 viewer
+POST   /access/check                                 operator
+POST   /access/acknowledge                           operator
+POST   /access/ask                                   operator
+GET    /settings/logins/host-keys                    viewer
+GET    /settings/logins/host-keys/{id}               viewer
+POST   /host-keys/approve                            operator
+POST   /host-keys/compare                            operator
+POST   /host-keys/{id}/compare                       operator
+POST   /host-keys/{id}/approve                       operator
+POST   /host-keys/{id}/approve-changed               admin proof
+POST   /host-keys/{id}/reject                        operator
+GET    /settings/content/checks                      viewer
+GET    /settings/content/checks/quality              viewer
+GET    /settings/content/checks/{id}                 viewer
+GET    /settings/content/checks/{id}/runs            viewer
+GET    /detections/quality/export                    viewer
+GET    /settings/content/review                      reviewer
+GET    /settings/content/review/{id}                 reviewer
+POST   /review/{id}/evaluate                         reviewer
+POST   /review/{id}                                  reviewer
+GET    /settings/content/links                       viewer
+GET    /settings/content/links/new                   operator
+GET    /settings/content/links/import                operator
+GET    /settings/content/links/{id}                  operator
+POST   /own-reports                                  operator
+POST   /own-reports/selection                        operator
+POST   /own-reports/import                           operator body=5242880
+POST   /own-reports/{id}                             operator
+POST   /own-reports/{id}/delete                      operator
+GET    /discovery                                    operator
+GET    /discovery/{id}                               operator
+GET    /credentials                                  operator
+GET    /credentials/new                              admin
+GET    /credentials/import                           admin
+GET    /credentials/{id}                             operator
+GET    /access                                       viewer
+GET    /host-keys                                    viewer
+GET    /settings/attacks                             viewer
+GET    /attacks/changes                              viewer
+GET    /detections                                   viewer
+GET    /detections/export                            viewer
+GET    /detections/quality                           viewer
+GET    /detections/{id}                              viewer
+GET    /detections/{id}/runs                         viewer
+GET    /review                                       reviewer
+GET    /review/{id}                                  reviewer
+GET    /own-reports                                  viewer
+GET    /own-reports/new                              operator
+GET    /own-reports/import                           operator
+GET    /own-reports/{id}                             operator
+GET    /settings/tokens                              admin
+GET    /settings/walls                               admin

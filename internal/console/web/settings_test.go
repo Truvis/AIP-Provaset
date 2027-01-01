@@ -289,17 +289,15 @@ func TestOneMessageForOneScan(t *testing.T) {
 	}
 }
 
-// TestSettingsStart: one line for each page, with what it says today, and only
-// for who may open it.
+// TestSettingsStart: the address of the settings is the list of all pages that somebody may open,
+// with the first one beside it.
 func TestSettingsStart(t *testing.T) {
 	v := visit(t, demo.Options{Size: demo.Large}, "m.okafor")
-	v.get("/settings").has(t, 200, "Operations chat does not accept messages since today, 05:13 UTC. Three messages wait. Look at it", "11 people, 2 admins", "7 teams with members, machines and a destination",
-		"14 days when attackers use a flaw, 15 to 180 by priority", "3 destinations, one does not accept messages", "Content 42, 18 hours old")
+	v.get("/settings").has(t, 200, "Discovery", "Logins and keys", "Users and teams", "Detection content", "Due dates", "Notifications", "Audit log")
 	v.as("j.hale")
-	v.get("/settings").has(t, 200, "What you see here depends on your role", "Detection content").hasNot(t, "Operations chat", "API tokens", "Audit log", "Notifications")
+	v.get("/settings").has(t, 200, "Detection content", "Logs").hasNot(t, "Audit log", "Notifications", "Users and teams")
 	v.as("audit-2026")
-	v.get("/settings").has(t, 200, "Audit log").hasNot(t, "API tokens")
-	visit(t, demo.Options{Size: demo.Empty}, "m.okafor").get("/settings").has(t, 200, "No team yet", "No program uses the API", "Nobody gets a message")
+	v.get("/settings").has(t, 200, "Audit log").hasNot(t, "Users and teams")
 }
 
 func TestTeams(t *testing.T) {
@@ -360,13 +358,13 @@ func TestAppearance(t *testing.T) {
 	form.Set("start", "audit")
 	a = v.post("/account/appearance", form)
 	a.has(t, 200, "Saved. Every device where you sign in looks like this now.")
-	if !strings.Contains(a.Body, `data-palette="kiln"`) || !strings.Contains(a.Body, `data-density="compact"`) || !strings.Contains(a.Body, `name="start" value="audit" checked`) {
+	if !strings.Contains(a.Body, `data-accent="petrol"`) || !strings.Contains(a.Body, `data-density="compact"`) || !strings.Contains(a.Body, `name="start" value="audit" checked`) {
 		t.Error("the choice is not on the next page")
 	}
 	form.Set("do", "usual")
 	a = v.post("/account/appearance", form)
 	a.has(t, 200, "Your pages look as the organisation has them now.")
-	if !strings.Contains(a.Body, `<html lang="en" data-palette="harbour"`) || !strings.Contains(a.Body, `name="start" value="" checked`) {
+	if !strings.Contains(a.Body, `data-accent="blue"`) || !strings.Contains(a.Body, `name="start" value="" checked`) {
 		t.Error("the look is not that of the organisation again")
 	}
 	v.post("/account/appearance", url.Values{"palette": {"pink"}}).has(t, 400)

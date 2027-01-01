@@ -31,6 +31,8 @@
 @media (min-width:721px) and (max-width:1000px){.t-v .c-who,.t-v :is(th,td):nth-child(6){display:none}}
 /* the CVEs of a machine with another answer */
 .others{margin-top:10px;border-top:1px solid var(--line)} .hosts .others li,.others li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;padding:11px 0;border:0} .others .ans{min-width:112px} .others a{font:500 13px/1.45 var(--mono)} .others .keep{flex-basis:100%;margin-top:4px}
+/* a name or a version that has no place to break breaks anywhere */
+.conds th,.t2>span,.lead .rw>div,.strip,.sum small,.st .wide a.row,.vers span,.averd span,.acts-l li,.vh h1,.vh p,.closes,.todo b,.result,.ct{overflow-wrap:anywhere} .t2>span{min-width:0}
 /* small words in a cell, and below a step */
 td .of,.per .of{display:block;color:var(--ink2);font-size:12.5px;line-height:1.35} .per .of{margin-top:1px} .step-n{margin-top:7px;color:var(--ink2);font-size:13.5px;line-height:1.45} .of-flaw{margin-bottom:6px;color:var(--ink2);font-size:13.5px}
 .say-not{display:flex;align-items:flex-start;gap:8px;margin-bottom:16px;color:var(--ink);font-weight:550} .say-not svg{flex:none;width:16px;height:16px;margin-top:3px}
@@ -40,5 +42,8 @@ td .of,.per .of{display:block;color:var(--ink2);font-size:12.5px;line-height:1.3
 .ctl .hint{margin-top:5px;color:var(--ink2);font-size:12.5px} .ctl .kv{margin:0}
 /* content of before the design. It brings its own style and the width of the page. */
 .old{min-width:0} .page>.old{max-width:1360px}
+/* a filter that is chosen is a link, which works without a script too */
+.onf a.on{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 8px 0 11px;border-radius:14px;background:var(--tint);color:var(--accent-t);font-size:13px;font-weight:550} .onf a.on:hover{background:var(--tint2);text-decoration:none} .onf a.on svg{width:12px;height:12px;stroke-width:2}
+.fnr{fill:none;stroke:var(--edge);stroke-width:1}
 .chips .chip.nr b{color:var(--ink)}
 @media (max-width:1000px) and (min-width:721px){.side .sample{display:none}}

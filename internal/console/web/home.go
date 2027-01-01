@@ -115,12 +115,12 @@ func (s *Server) home(w http.ResponseWriter, r *Request) error {
 	if page.Five = newScale(n.Severities, "/vulnerabilities?sev="); page.Calm {
 		page.Five = newScale(n.WaitingBy, "/vulnerabilities?sev=")
 		page.Five.Outline = true
-		page.Waits = num(n.Waiting) + " " + waitWords(page.Home.First, n.Waiting)
+		page.Waits = num(n.Waiting) + " " + waitWords(n.Waiting, page.WaitsFor)
 	}
 	if page.AttacksMissing == "" {
 		page.Attacked = num(n.Attacked)
 	}
-	if len(page.Home.Trend) > 1 {
+	if len(page.Home.Trend) > 1 && !page.Calm {
 		page.Trend = newPlot(r.Now, page.Home.Trend)
 		page.TrendSay, page.Since = trendWords(r.Now, page.Home.Trend)
 	}
@@ -175,10 +175,18 @@ func (p *homePage) lead(now time.Time) {
 	l := homeLead{Head: "Fix these first", All: "All " + num(p.Numbers.ToFix), AllHref: "/vulnerabilities"}
 	if p.Calm {
 		total := p.Waiting.Total()
-		l.Head, l.All = count(p.Waiting.Yes, "CVE applies here", "CVEs apply here"), "All "+num(p.Numbers.Waiting)
-		l.Text = "of " + num(total) + " that wait"
-		if x := p.Waiting.NotChecked; x > 0 {
-			l.Text += ", " + num(x) + " not checked"
+		l.All = "All " + num(p.Numbers.Waiting)
+		switch open := p.Waiting.NotChecked; {
+		case p.Waiting.Yes == 0 && open > 0: // nobody reads "0 apply here" when nobody has looked
+			l.Head, l.Text = count(total, "CVE waits for an update", "CVEs wait for an update"), num(open)+" not checked"
+			if open == total {
+				l.Text = "Not checked whether they apply here"
+			}
+		default:
+			l.Head, l.Text = count(p.Waiting.Yes, "CVE applies here", "CVEs apply here"), "of "+num(total)+" that wait"
+			if open > 0 {
+				l.Text += ", " + num(open) + " not checked"
+			}
 		}
 	} else if p.FirstApplied > 0 {
 		l.Text = plural(len(p.Home.First), "One step closes ", sentence(word(len(p.Home.First)))+" steps close ") + plural(p.FirstApplied, "1 CVE that applies here", "%s CVEs that apply here")

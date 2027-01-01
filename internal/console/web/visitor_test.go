@@ -92,7 +92,16 @@ func (v *visitor) send(method, path string, body io.Reader, header map[string]st
 	return answer{res.StatusCode, res.Header, w.Body.String(), path}
 }
 
-func (v *visitor) get(path string) answer { v.t.Helper(); return v.send("GET", path, nil, nil) }
+// get asks for a page. An address of before design A leads to its new place, as in a browser.
+func (v *visitor) get(path string) answer {
+	v.t.Helper()
+	a := v.send("GET", path, nil, nil)
+	if a.Status == http.StatusMovedPermanently || a.Status == http.StatusFound {
+		to, _, _ := strings.Cut(a.Header.Get("Location"), "#")
+		return v.send("GET", to, nil, nil)
+	}
+	return a
+}
 
 // post sends a form and follows the redirect that a form ends with.
 func (v *visitor) post(path string, form url.Values) answer {
@@ -401,4 +410,11 @@ func inOrder(t *testing.T, text string, words ...string) {
 		}
 		at += i + len(w)
 	}
+}
+
+func httptestRequest() *http.Request { return httptest.NewRequest("GET", "/", nil) }
+
+// extendTo gives an exception a later end, with a reason.
+func (v *visitor) extendTo(id, reason string) error {
+	return v.s.opts.Services.Exceptions.Extend(demo.With(context.Background(), v.w), v.who, []string{id}, reason, demo.Now.AddDate(0, 2, 0))
 }

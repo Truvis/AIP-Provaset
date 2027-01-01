@@ -9,32 +9,32 @@ import (
 // The table of DECISIONS 1 of design A. Each state can only make the answer less than "Yes"
 // when something was read, and what was not read says so.
 func TestJudge(t *testing.T) {
-	version := Condition{State: ConditionThere, Needs: "The fix is missing", Read: "1:9.2p1-2"}
-	there := Condition{State: ConditionThere, Needs: "sshd waits for logins", Read: "Port 22"}
-	setting := Condition{State: ConditionNotThere, Proven: true, Word: AnswerProtected, Read: "LoginGraceTime 0"}
-	unused := Condition{State: ConditionNotThere, Proven: true, Word: AnswerNotInUse, Read: "Not running"}
-	claimed := Condition{State: ConditionNotThere, Word: AnswerProtected, Read: "LoginGraceTime 0"}
-	unread := Condition{State: ConditionNotRead, Needs: "Logins with GSSAPI are on", Read: "sshd_config could not be opened"}
-	person := Condition{State: ConditionPerson, Needs: "Somebody unpacks a strange archive"}
+	version := AppliesCondition{State: ConditionThere, Needs: "The fix is missing", Read: "1:9.2p1-2"}
+	there := AppliesCondition{State: ConditionThere, Needs: "sshd waits for logins", Read: "Port 22"}
+	setting := AppliesCondition{State: ConditionNotThere, Proven: true, Word: AnswerProtected, Read: "LoginGraceTime 0"}
+	unused := AppliesCondition{State: ConditionNotThere, Proven: true, Word: AnswerNotInUse, Read: "Not running"}
+	claimed := AppliesCondition{State: ConditionNotThere, Word: AnswerProtected, Read: "LoginGraceTime 0"}
+	unread := AppliesCondition{State: ConditionNotRead, Needs: "Logins with GSSAPI are on", Read: "sshd_config could not be opened"}
+	person := AppliesCondition{State: ConditionPerson, Needs: "Somebody unpacks a strange archive"}
 	for _, tc := range []struct {
 		name string
-		in   []Condition
+		in   []AppliesCondition
 		all  bool
 		want Answer
 		why  string
 	}{
-		{"every condition is there", []Condition{version, there}, false, AnswerYes, "Port 22"},
-		{"only the version is known", []Condition{version}, false, AnswerNotChecked, ""},
+		{"every condition is there", []AppliesCondition{version, there}, false, AnswerYes, "Port 22"},
+		{"only the version is known", []AppliesCondition{version}, false, AnswerNotChecked, ""},
 		{"nothing is known", nil, false, AnswerNotChecked, ""},
-		{"a person has looked, and it takes nothing else", []Condition{version}, true, AnswerYes, ""},
-		{"a proven setting stands in the way", []Condition{version, there, setting}, false, AnswerProtected, "LoginGraceTime 0"},
-		{"proven that nothing uses it", []Condition{version, unused}, false, AnswerNotInUse, "Not running"},
-		{"in the way, and nobody has shown that it protects", []Condition{version, there, claimed}, false, AnswerOnlyIf, "LoginGraceTime 0"},
-		{"a condition was not read", []Condition{version, there, unread}, false, AnswerNotChecked, "sshd_config could not be opened"},
-		{"somebody has to do something", []Condition{version, there, person}, false, AnswerOnlyIf, "Somebody unpacks a strange archive"},
-		{"what is proven decides before what was not read", []Condition{version, unread, setting}, false, AnswerProtected, "LoginGraceTime 0"},
-		{"not read comes before a person", []Condition{version, person, unread}, false, AnswerNotChecked, "sshd_config could not be opened"},
-		{"a proof without a word is none", []Condition{version, {State: ConditionNotThere, Proven: true, Read: "x"}}, false, AnswerOnlyIf, "x"},
+		{"a person has looked, and it takes nothing else", []AppliesCondition{version}, true, AnswerYes, ""},
+		{"a proven setting stands in the way", []AppliesCondition{version, there, setting}, false, AnswerProtected, "LoginGraceTime 0"},
+		{"proven that nothing uses it", []AppliesCondition{version, unused}, false, AnswerNotInUse, "Not running"},
+		{"in the way, and nobody has shown that it protects", []AppliesCondition{version, there, claimed}, false, AnswerOnlyIf, "LoginGraceTime 0"},
+		{"a condition was not read", []AppliesCondition{version, there, unread}, false, AnswerNotChecked, "sshd_config could not be opened"},
+		{"somebody has to do something", []AppliesCondition{version, there, person}, false, AnswerOnlyIf, "Somebody unpacks a strange archive"},
+		{"what is proven decides before what was not read", []AppliesCondition{version, unread, setting}, false, AnswerProtected, "LoginGraceTime 0"},
+		{"not read comes before a person", []AppliesCondition{version, person, unread}, false, AnswerNotChecked, "sshd_config could not be opened"},
+		{"a proof without a word is none", []AppliesCondition{version, {State: ConditionNotThere, Proven: true, Read: "x"}}, false, AnswerOnlyIf, "x"},
 	} {
 		if got := Judge(tc.in, tc.all); got.Answer != tc.want || got.Why != tc.why {
 			t.Errorf("%s: %s %q, want %s %q", tc.name, got.Answer, got.Why, tc.want, tc.why)
@@ -118,5 +118,26 @@ func TestSeverityCounts(t *testing.T) {
 	}
 	if c.Critical != 1 || c.Info != 1 || c.NotRated != 3 || c.Total() != len(model.Levels())+2 {
 		t.Errorf("%+v", c)
+	}
+}
+
+// What was read and what was not, in words. A value that nobody knows is no value.
+func TestReadInWords(t *testing.T) {
+	for want, missing := range map[string][]string{
+		"Could not be read":                                             nil,
+		"/etc/ssh/ssh_config could not be opened":                       {"instances.sshd.complete", "kv./etc/ssh/ssh_config.verifyhostkeydns"},
+		"/etc/ssh/sshd_config could not be opened":                      {"sshd.logingracetime"},
+		"Whether sshd runs, and with which settings, could not be read": {"instances.sshd.complete", "proc.sshd"},
+		"Whether cups-browsed starts by itself could not be read":       {"unit.cups-browsed.service.enabled"},
+		"kernel.unprivileged_bpf_disabled could not be read":            {"sysctl.kernel.unprivileged_bpf_disabled"},
+		"The open ports could not be read":                              {"listening(631, \"udp\")"},
+	} {
+		if got := NotReadText(missing); got != want {
+			t.Errorf("%v: %q, want %q", missing, got, want)
+		}
+	}
+	l := ChainLink{Kind: LinkMitigation, Outcome: ChainOpen, Reads: []ChainRead{{Path: "sshd.logingracetime", Value: "60"}, {Path: "instances.sshd.logingracetime"}}}
+	if text, code := l.ReadText(&model.Detection{Summary: "within LoginGraceTime."}); text != "LoginGraceTime 60" || !code {
+		t.Errorf("a setting: %q %v", text, code)
 	}
 }

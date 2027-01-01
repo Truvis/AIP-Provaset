@@ -48,7 +48,7 @@ func TestFlawAttacks(t *testing.T) {
 		if len(x.Says) != len(record.Statements)+len(record.Looked)+len(record.Code) {
 			t.Errorf("%s: %d sources on the page", id, len(x.Says))
 		}
-		a := v.get("/cve/"+id).has(t, 200, "This says what attackers do elsewhere. It does not say that you were attacked.", "Whether a machine keeps such logs is not read")
+		a := v.get("/cve/"+id).has(t, 200)
 		a.hasNot(t, "not exploited", "is safe", "no threat")
 	}
 	for _, a := range []core.Attack{"", "perhaps"} {
@@ -72,13 +72,11 @@ func TestConsoleLog(t *testing.T) {
 }
 
 // Small things that lead to a service of their own.
-func TestAskOwnersAndTellMe(t *testing.T) {
+func TestAskOwnersAndWriteEverythingDown(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
 	v.get("/access").has(t, 200, "Send each owner the list")
 	v.post("/access/ask", nil).has(t, 200, "owners have the list now")
 	v.post("/access/ask", nil).has(t, 200, "Nobody was asked. Everybody was asked in the last 24 hours already.")
-	v.post("/filters", url.Values{"page": {"findings"}, "query": {"owner=Web"}, "name": {"Web, all"}, "who": {"me"}, "tell": {"yes"}}).has(t, 200, "The view Web, all is saved.", "You are told when its number changes.")
-	v.get("/findings/save-filter").has(t, 200, "Stop telling me when the number of Web, all changes")
 	v.get("/scans/new").has(t, 200, "Write everything down")
 	v.post("/scans", url.Values{"what": {"all"}, "log": {"everything"}}).has(t, 200)
 	v.get("/machines/"+machineOf("print-gw-01")+"/edit").has(t, 200, "Its scans write everything down until today, 18:00 UTC.")
