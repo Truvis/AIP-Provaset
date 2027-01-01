@@ -1,0 +1,140 @@
+package demo
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+	"time"
+
+	"provaset/internal/console/core"
+	"provaset/internal/console/report"
+)
+
+// The reports that count things to fix are made by the real service, from the store of the
+// sample. So a page shows them as they come out, and somebody can look at every kind of file.
+// The older types have a line of text in the place of a file.
+
+// real is the service for the estate of a request.
+func (s reports) real() *report.Service {
+	all := others(s.services)
+	store := deskStore{services: s.services, all: &all}
+	now := func() time.Time { return Now }
+	things := core.NewVulnService(store, quiet{}, vulnContent{content{services: s.services}}, nil, all.Scans, quiet{}, now)
+	return report.New(report.Options{Store: store, Content: content{services: s.services}, Notifier: quiet{}, Vulnerabilities: things, Now: now})
+}
+
+func (s reports) Show(ctx context.Context, p core.Principal, def core.ReportDefinition, format core.ReportFormat) (core.ReportPreview, error) {
+	return s.real().Show(ctx, p, def, format)
+}
+
+// makeFile writes a file of a report of these types. ok is false for an older type.
+func (s reports) makeFile(ctx context.Context, r core.Report, format core.ReportFormat, out io.Writer) (f core.ReportFile, ok bool, err error) {
+	if !r.Definition.Type.Counted() {
+		return f, false, nil
+	}
+	file, _, err := s.real().Render(ctx, r, format)
+	if err != nil {
+		return f, true, err
+	}
+	_, err = io.Copy(out, bytes.NewReader(file.Contents))
+	return file.ReportFile, true, err
+}
+
+// said fills in the answer of a report of these types.
+func (s reports) said(ctx context.Context, r core.Report) core.Report {
+	if r.Definition.Type.Counted() && r.State == core.ReportReady && r.Outline == nil {
+		if _, outline, err := s.real().Render(ctx, r, core.FormatPDF); err == nil {
+			r.Outline = outline
+		}
+	}
+	return r
+}
+
+// nameOfFile is the name of a file as the real service makes it.
+func nameOfFile(d core.ReportDefinition, made time.Time, id string, f core.ReportFormat) string {
+	if !d.Type.Counted() {
+		return fmt.Sprintf("provaset-%s-%s.%s", d.Type, made.Format(time.DateOnly), f)
+	}
+	return strings.ReplaceAll(strings.ToLower(core.ReportTypeLabel(d.Type)), " ", "-") + "-" + made.Format(time.DateOnly) + "-R-" + strings.ToUpper(id[:min(8, len(id))]) + "." + string(f)
+}
+
+// ---------- what the store of the sample says for it ----------
+
+func (t *deskTx) AuditEntries(context.Context, core.AuditFilter, core.Page) (core.List[core.AuditEntry], error) {
+	return core.List[core.AuditEntry]{Items: []core.AuditEntry{}}, nil // the clock of the sample is right
+}
+
+func (t *deskTx) Brand(ctx context.Context, id string) (core.Brand, error) {
+	return reports{services: t.store.services}.Brand(ctx, boss, id)
+}
+
+func (t *deskTx) BrandLogo(ctx context.Context, id string) ([]byte, string, error) {
+	return reports{services: t.store.services}.BrandLogo(ctx, boss, id)
+}
+
+func (t *deskTx) ReportTemplate(ctx context.Context, id string) (core.ReportTemplate, error) {
+	return reports{services: t.store.services}.Template(ctx, boss, id)
+}
+
+func (t *deskTx) ReportPlan(ctx context.Context, id string) (core.ReportPlan, error) {
+	return reports{services: t.store.services}.Plan(ctx, boss, id)
+}
+
+func (t *deskTx) ReportLogo(ctx context.Context, id string) ([]byte, core.ReportLogo, error) {
+	return nil, core.ReportLogo{}, gone("logo")
+}
+
+// Inventory is what the sample knows to be installed, with what runs.
+func (t *deskTx) Inventory(ctx context.Context, id string) (*core.Inventory, error) {
+	w, done := t.open(ctx)
+	defer done()
+	m := w.machineAt[id]
+	if m == nil {
+		return nil, gone("machine")
+	}
+	if m.LastGoodScanAt.IsZero() || m.Kind == core.AccessWeb {
+		return nil, nil
+	}
+	out := &core.Inventory{}
+	seen := map[string]bool{}
+	add := func(name, version, source string) {
+		if seen[name] {
+			return
+		}
+		seen[name] = true
+		x := core.InstalledPackage{Name: name, Version: version}
+		if source != name {
+			x.Source = source
+		}
+		out.Packages = append(out.Packages, x)
+	}
+	for name, p := range m.packages {
+		add(name, p[0], p[1])
+	}
+	for _, f := range w.findings {
+		if f.machine == m && f.Package != "" && f.State == core.FindingOpen {
+			add(f.Package, f.InstalledVersion, f.Fix.Package)
+		}
+	}
+	slices.SortFunc(out.Packages, func(a, b core.InstalledPackage) int { return strings.Compare(a.Name, b.Name) })
+	return out, nil
+}
+
+// FindingChanges are the events of the sample in a time.
+func (t *deskTx) FindingChanges(ctx context.Context, f core.ChangeFilter, _ core.Page) (core.List[core.FindingChangeRow], error) {
+	w, done := t.open(ctx)
+	defer done()
+	out := core.List[core.FindingChangeRow]{Items: []core.FindingChangeRow{}}
+	for _, x := range w.findings {
+		for _, e := range x.events {
+			if slices.Contains(f.Kinds, e.Kind) && !e.At.Before(f.From) && e.At.Before(f.To) {
+				out.Items = append(out.Items, core.FindingChangeRow{Event: e, Finding: x.Finding})
+			}
+		}
+	}
+	slices.SortStableFunc(out.Items, func(a, b core.FindingChangeRow) int { return a.Event.At.Compare(b.Event.At) })
+	return out, nil
+}

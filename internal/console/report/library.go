@@ -358,6 +358,7 @@ func (s *Service) runPlan(ctx context.Context, tx core.Tx, p core.Principal, pla
 		def = t.Definition
 		def.TemplateID = t.ID
 	}
+	def = def.Modern() // a plan of before makes the report of today
 	out, err := s.queue(ctx, tx, p, def, trigger, plan.ID, now)
 	if err != nil {
 		return nil, err

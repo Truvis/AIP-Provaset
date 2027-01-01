@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"io"
+	"strings"
 	"time"
 
 	"provaset/internal/model"
@@ -39,8 +40,10 @@ const (
 	FormatDOCX     ReportFormat = "docx"
 	FormatPPTX     ReportFormat = "pptx"
 	FormatMarkdown ReportFormat = "md"
-	FormatCSV      ReportFormat = "csv"
-	FormatXLSX     ReportFormat = "xlsx"
+	// FormatText is text without any marks, for every editor.
+	FormatText ReportFormat = "txt"
+	FormatCSV  ReportFormat = "csv"
+	FormatXLSX ReportFormat = "xlsx"
 	// FormatJSON is the frozen data itself.
 	FormatJSON ReportFormat = "json"
 	// FormatZIP is the evidence pack.
@@ -60,6 +63,8 @@ func (f ReportFormat) ContentType() string {
 		return "application/vnd.openxmlformats-officedocument.presentationml.presentation"
 	case FormatMarkdown:
 		return "text/markdown; charset=utf-8"
+	case FormatText:
+		return "text/plain; charset=utf-8"
 	case FormatCSV:
 		return "text/csv; charset=utf-8"
 	case FormatXLSX:
@@ -74,12 +79,15 @@ func (f ReportFormat) ContentType() string {
 
 // AllReportFormats returns every format that some report can have.
 func AllReportFormats() []ReportFormat {
-	return []ReportFormat{FormatHTML, FormatPDF, FormatDOCX, FormatPPTX, FormatCSV, FormatXLSX, FormatMarkdown, FormatJSON, FormatZIP}
+	return []ReportFormat{FormatHTML, FormatPDF, FormatDOCX, FormatPPTX, FormatCSV, FormatXLSX, FormatMarkdown, FormatText, FormatJSON, FormatZIP}
 }
 
 // ReportFormats returns the formats that a type can have, the best for
 // reading first (docs/research/reporting.md section 4.4).
 func ReportFormats(t ReportType) []ReportFormat {
+	if t.Counted() {
+		return kindFormats(t)
+	}
 	switch t {
 	case ReportExecutive:
 		return []ReportFormat{FormatPDF, FormatHTML, FormatDOCX, FormatPPTX, FormatMarkdown, FormatJSON}
@@ -152,8 +160,17 @@ type ReportDefinition struct {
 	// WithAccepted lists findings under an accepted risk too, marked as such.
 	// Without it they are only counted.
 	WithAccepted bool `json:"with_accepted,omitempty"`
-	// CVE is the flaw that a threat brief is about. No other type has one.
+	// CVE is the flaw that a threat brief and the report about one CVE are about. No other
+	// type has one.
 	CVE string `json:"cve,omitempty"`
+	// The fields up to here that choose findings are for the types of before. Severities and
+	// Answers choose things to fix, for the types of ReportKinds, and KEVOnly means there that
+	// attackers use one of the CVEs. Person is the id of a user or of a team, or "nobody", for
+	// a work list. Vulnerability is the key that ReportThing is about.
+	Severities    []model.Level `json:"severities,omitempty"`
+	Answers       []Answer      `json:"answers,omitempty"`
+	Person        string        `json:"person,omitempty"`
+	Vulnerability string        `json:"vulnerability,omitempty"`
 	// UpdateOrder is the order of the updates in a remediation plan.
 	UpdateOrder UpdateOrder  `json:"update_order,omitempty"`
 	Period      ReportPeriod `json:"period,omitzero"`
@@ -410,6 +427,15 @@ type SentFilter struct {
 // MaxSent is the most messages that Reports.Sent returns.
 const MaxSent = 500
 
+// ContentType is the type of the file for HTTP and mail. Several lists with commas are one ZIP
+// file, and its name says so.
+func (f ReportFile) ContentType() string {
+	if strings.HasSuffix(f.Name, ".zip") {
+		return FormatZIP.ContentType()
+	}
+	return f.Format.ContentType()
+}
+
 // RenderedFile is a file with its contents. The store fills Size and SHA256.
 type RenderedFile struct {
 	ReportFile
@@ -512,6 +538,10 @@ type Reports interface {
 	// Neither stores anything, and both refuse what Create refuses.
 	Preview(ctx context.Context, p Principal, def ReportDefinition) (ReportOutline, error)
 	Draft(ctx context.Context, p Principal, def ReportDefinition, w io.Writer) error
+	// Show is the report as it would come out in one kind of file: its first pages, sheets or
+	// lines. It is for the types of ReportKinds and the two that begin on a page, and stores
+	// nothing.
+	Show(ctx context.Context, p Principal, def ReportDefinition, format ReportFormat) (ReportPreview, error)
 	// Sent lists messages about reports, the newest first, at most MaxSent. It
 	// needs viewer.
 	Sent(ctx context.Context, p Principal, f SentFilter) ([]ReportDelivery, error)

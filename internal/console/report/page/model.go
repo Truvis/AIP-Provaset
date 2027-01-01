@@ -42,6 +42,12 @@ type Page struct {
 	Dots *Dots
 	// Short are four facts about the data below the head.
 	Short []Short
+	// Plain is the look of design A, for the types of core.ReportKinds: a line with Title and
+	// Date above every page, Says and More below it on the first one, and no cover. Source
+	// stands at the end and says what the report rests on.
+	Plain  bool
+	Date   string
+	Source []Span
 }
 
 // Lead is the name of a section in front of its only sentence.
@@ -136,6 +142,14 @@ const (
 	MarkNoVersion Mark = "noversion"
 	MarkBanner    Mark = "banner"
 	MarkFlag      Mark = "flag"
+	// The five answers to "does it apply here", with the icons of the pages.
+	MarkYes        Mark = "yes"
+	MarkNotChecked Mark = "not_checked"
+	MarkOnlyIf     Mark = "only_if"
+	MarkProtected  Mark = "protected"
+	MarkNotInUse   Mark = "not_in_use"
+	// MarkAttacked says that attackers use it.
+	MarkAttacked Mark = "attacked"
 )
 
 // Span is text of one style. Text is plain: the writer escapes it. All text
@@ -147,10 +161,12 @@ type Span struct {
 	Mark  Mark   // drawn in front of the text
 }
 
-// Line is one line of a cell or of a note. It wraps when it is too long.
+// Line is one line of a cell or of a note. It wraps when it is too long. Code is a command
+// to copy: it stands in a box of its own.
 type Line struct {
 	Spans []Span
 	Small bool
+	Code  bool
 }
 
 // Fact is a name and what it is.
@@ -186,6 +202,16 @@ const (
 
 // Figure is a number with what it counts.
 type Figure struct{ Number, Label string }
+
+// Levels are the severities side by side, each with its number, its colour and its name.
+type Levels []Level
+
+// Level is one of them.
+type Level struct {
+	N    int
+	Name string
+	Fill Fill
+}
 
 // Figures are up to four of them side by side.
 type Figures []Figure
@@ -224,6 +250,13 @@ const (
 	FillNothing Fill = "nothing"
 	// FillLine is a thin line in the middle: there was nothing to check.
 	FillLine Fill = "line"
+	// The five severities and what nobody has rated.
+	FillCritical Fill = "critical"
+	FillHigh     Fill = "high"
+	FillMedium   Fill = "medium"
+	FillLow      Fill = "low"
+	FillInfo     Fill = "info"
+	FillNotRated Fill = "not_rated"
 )
 
 // Key explains the fills of the drawing below it.
@@ -253,8 +286,15 @@ type Bar struct {
 	Now  float64
 }
 
-// Cell is a cell of a table: text, a bar or a square.
+// Badge is a word on a field of a colour: the severity of a row.
+type Badge struct {
+	Text string
+	Fill Fill
+}
+
+// Cell is a cell of a table: text, a badge, a bar or a square.
 type Cell struct {
+	Badge  Badge
 	Lines  []Line
 	Bar    *Bar
 	Square Fill
@@ -303,6 +343,8 @@ type Table struct {
 	Rows []Row
 	// Narrow keeps it from using the whole width. Tight is for a calendar.
 	Narrow, Tight bool
+	// Name is what the table lists, for a reader that is told and sees no heading.
+	Name string
 	// Data are the numbers behind the bars, nil when there are none.
 	Data *Data
 }
@@ -370,7 +412,7 @@ type Column struct {
 	Fill                  Fill
 }
 
-// Dot is a marked point of a line, with its value.
+// Dot is a marked point of a line, with its value. Without a fill it is the value alone.
 type Dot struct {
 	X, Y  float64
 	Fill  Fill
@@ -439,6 +481,7 @@ func (Facts) block()       {}
 func (Answer) block()      {}
 func (Para) block()        {}
 func (Figures) block()     {}
+func (Levels) block()      {}
 func (Asks) block()        {}
 func (Heading) block()     {}
 func (Columns) block()     {}

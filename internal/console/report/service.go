@@ -47,6 +47,9 @@ type Options struct {
 	Store    core.Store
 	Content  core.Content
 	Notifier core.Notifier
+	// Vulnerabilities is the service of the console: it keeps the weeks of the trend. Without
+	// it a report has no trend.
+	Vulnerabilities *core.VulnService
 	// Retention is how long a finished report is kept that nobody marked to be
 	// kept (retention.report_days).
 	Retention time.Duration
@@ -60,6 +63,7 @@ type Service struct {
 	store     core.Store
 	content   core.Content
 	notifier  core.Notifier
+	vulns     *core.VulnService
 	retention time.Duration
 	now       func() time.Time
 	log       *slog.Logger
@@ -73,7 +77,7 @@ type Service struct {
 
 // New makes the service.
 func New(o Options) *Service {
-	s := &Service{store: o.Store, content: o.Content, notifier: o.Notifier, retention: o.Retention, now: o.Now, log: o.Log, wake: make(chan struct{}, 1), compare: vercmp.OfUpdates}
+	s := &Service{store: o.Store, content: o.Content, notifier: o.Notifier, vulns: o.Vulnerabilities, retention: o.Retention, now: o.Now, log: o.Log, wake: make(chan struct{}, 1), compare: vercmp.OfUpdates}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -365,6 +369,9 @@ type renderedFile struct {
 
 // render makes one file from a document. raw is the document as it is stored.
 func (s *Service) render(ctx context.Context, doc *frozen.Document, raw []byte, format core.ReportFormat) (renderedFile, error) {
+	if doc.Work != nil && format != core.FormatJSON {
+		return s.renderWork(ctx, doc, format)
+	}
 	out := renderedFile{}
 	out.RenderedFile = core.RenderedFile{ReportFile: core.ReportFile{Format: format, Name: fileName(doc, format), Renderer: brand.Full(), MadeAt: s.time()}}
 	var b bytes.Buffer
@@ -422,6 +429,9 @@ func (s *Service) render(ctx context.Context, doc *frozen.Document, raw []byte, 
 // fileName is the name for a download. It says what is inside and which report
 // it belongs to, and has no text that people typed.
 func fileName(doc *frozen.Document, format core.ReportFormat) string {
+	if doc.Work != nil {
+		return strings.ReplaceAll(strings.ToLower(core.ReportTypeLabel(doc.Type)), " ", "-") + "-" + doc.AsOf.UTC().Format(time.DateOnly) + "-" + page.Number(doc.ID) + "." + string(format)
+	}
 	what := string(doc.Type)
 	if format == core.FormatCSV && doc.Type != core.ReportCustom {
 		what = strings.TrimSuffix(page.ListFile(doc.Type), ".csv")

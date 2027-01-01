@@ -196,7 +196,7 @@ func (c *Console) wire(ctx context.Context) (parts, error) {
 
 	// 8. report: Reports and its worker, from the store, Content and the
 	// notifier.
-	reports := report.New(report.Options{Store: c.store, Content: explained, Notifier: p.notifier, Retention: c.cfg.Retention.Reports, Now: c.opts.Now, Log: c.log})
+	reports := report.New(report.Options{Store: c.store, Content: explained, Notifier: p.notifier, Vulnerabilities: vulnerabilities, Retention: c.cfg.Retention.Reports, Now: c.opts.Now, Log: c.log})
 	p.services.Reports = reports
 	p.workers = append(p.workers, reports.Worker())
 

@@ -50,7 +50,7 @@ func (s *Service) draft(ctx context.Context, p core.Principal, def core.ReportDe
 	if err := s.store.View(ctx, func(r core.Reader) error { return checkReferences(ctx, r, def) }); err != nil {
 		return nil, err
 	}
-	x, err := s.freeze(ctx, core.Report{ID: core.NewID(), Definition: def, RequestedBy: p.Actor(), Trigger: core.TriggerManual, CreatedAt: now}, now)
+	x, err := s.freeze(ctx, core.Report{ID: core.NewID(), Definition: def, RequestedBy: p.Actor(), Trigger: core.TriggerManual, CreatedAt: now}, now, 0)
 	return x.doc, err
 }
 
@@ -110,6 +110,9 @@ func updatesOf(doc *frozen.Document) (n, closes int) {
 
 // outlineOf says in short what is in a document.
 func outlineOf(doc *frozen.Document) (*core.ReportOutline, error) {
+	if doc.Work != nil {
+		return outlineOfWork(doc)
+	}
 	n, m := doc.Findings, doc.Machines
 	out := &core.ReportOutline{Machines: m.InScope, Checked: m.Checked, Open: n.Open + n.LeftOut, LeftOut: n.LeftOut, Accepted: n.Accepted, Exposed: n.Exposed, KnownExploited: n.ExposedKEV,
 		NotReviewed: n.NotReviewed, FromVersionData: n.FromFeed, ContentAt: doc.Content.GeneratedAt, Sections: []core.ReportPart{}}

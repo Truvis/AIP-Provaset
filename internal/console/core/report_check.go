@@ -65,11 +65,32 @@ var reportSections = map[ReportType][]ReportSection{
 
 // ReportSections returns the sections that a type can have, in their usual
 // order, without the first and the last one of every report.
-func ReportSections(t ReportType) []ReportSection { return slices.Clone(reportSections[t]) }
+func ReportSections(t ReportType) []ReportSection { return slices.Clone(sectionsOfType(t)) }
+
+func sectionsOfType(t ReportType) []ReportSection {
+	if t.Counted() {
+		return reportContents[t]
+	}
+	return reportSections[t]
+}
 
 // ReportTypeLabel is the name of a type for people.
 func ReportTypeLabel(t ReportType) string {
 	switch t {
+	case ReportManagement:
+		return "Management summary"
+	case ReportWork:
+		return "Work list"
+	case ReportMachine:
+		return "One machine"
+	case ReportProof:
+		return "Proof of fixes"
+	case ReportLists:
+		return "All data"
+	case ReportThing:
+		return "One vulnerability"
+	case ReportFlaw:
+		return "One CVE"
 	case ReportExecutive:
 		return "Management report"
 	case ReportTechnical:
@@ -149,6 +170,8 @@ func DefaultPeriod(t ReportType) ReportPeriod {
 	switch t {
 	case ReportExecutive, ReportCustom:
 		return ReportPeriod{Kind: PeriodDays, Days: 30}
+	case ReportProof:
+		return ReportPeriod{Kind: PeriodDays, Days: 30}
 	case ReportChanges:
 		return ReportPeriod{Kind: PeriodDays, Days: 7}
 	case ReportClosed, ReportTargets, ReportAccepted, ReportCoverage, ReportEvidence:
@@ -172,14 +195,19 @@ const (
 func (d ReportDefinition) Check(now time.Time) error {
 	var p Problems
 	if !slices.Contains(AllReportTypes(), d.Type) {
-		return Invalidf("type", "Choose one of the nine kinds of report, a threat brief or a custom one.")
+		return Invalidf("type", "There is no such kind of report.")
+	}
+	if d.Type.Counted() {
+		d.checkKind(&p)
+	} else if len(d.Severities)+len(d.Answers) > 0 || d.Person != "" || d.Vulnerability != "" {
+		p.Addf("severities", "This kind of report counts findings and is filtered by verdict and priority.")
 	}
 	switch {
 	case d.Type == ReportBrief && !IsCVE(d.CVE):
 		p.Addf("cve", "A threat brief is about one flaw. Write its number like CVE-2023-46604.")
 	case d.Type == ReportBrief && (len(d.Verdicts)+len(d.Priorities) > 0 || d.KEVOnly || d.WithAccepted):
 		p.Addf("verdicts", "A threat brief says of every machine whether it has the flaw. It has no filter for findings.")
-	case d.Type != ReportBrief && d.CVE != "":
+	case d.Type != ReportBrief && !d.Type.Counted() && d.CVE != "":
 		p.Addf("cve", "Only a threat brief is about one flaw.")
 	}
 	allowed := ReportFormatsOf(d)
@@ -212,13 +240,13 @@ func (d ReportDefinition) Check(now time.Time) error {
 		if d.Type == ReportCustom {
 			break // said above
 		}
-		if seen[name] || !slices.ContainsFunc(reportSections[d.Type], func(s ReportSection) bool { return s.Name == name }) {
+		if seen[name] || !slices.ContainsFunc(sectionsOfType(d.Type), func(s ReportSection) bool { return s.Name == name }) {
 			p.Addf("sections", "%q is no section of this kind of report, or it is there twice.", Visible(name, 40))
 		}
 		seen[name] = true
 	}
 	for i, name := range d.Columns {
-		if d.Type == ReportCustom {
+		if d.Type == ReportCustom || d.Type.Counted() {
 			break
 		}
 		if !slices.Contains(reportColumns[d.Type], name) || slices.Contains(d.Columns[:i], name) {

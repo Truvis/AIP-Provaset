@@ -926,6 +926,7 @@ type Reports interface {
 	Create(ctx context.Context, p Principal, def ReportDefinition) ([]Report, error)
 	Preview(ctx context.Context, p Principal, def ReportDefinition) (ReportOutline, error)
 	Draft(ctx context.Context, p Principal, def ReportDefinition, w io.Writer) error
+	Show(ctx context.Context, p Principal, def ReportDefinition, format ReportFormat) (ReportPreview, error)
 	Sent(ctx context.Context, p Principal, f SentFilter) ([]ReportDelivery, error)
 	Download(ctx context.Context, p Principal, id string, format ReportFormat, w io.Writer) (ReportFile, error)
 	Keep(ctx context.Context, p Principal, id string, keep bool) error

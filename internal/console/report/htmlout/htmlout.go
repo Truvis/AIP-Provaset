@@ -26,6 +26,14 @@ var styles string
 //go:embed report.html
 var source string
 
+// The look of design A has a style and templates of its own.
+//
+//go:embed plain.css
+var plainStyles string
+
+//go:embed plain.html
+var plainSource string
+
 var accentForm = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
 const (
@@ -37,7 +45,8 @@ var tmpl = template.Must(template.New("report").Funcs(template.FuncMap{
 	"spans": spans, "breaks": breaks, "classes": classes, "logo": logo, "pct": pct, "kind": kind, "shapes": shapes, "marks": page.MarkShapes, "alert": page.AlertShapes, "nodes": page.NodeShapes, "points": points,
 	"wire": wire, "bars": bars, "plots": plots, "heads": heads, "row": row, "ticks": ticks,
 	"poly": poly, "dots": dots, "label": label, "sub": func(a, b float64) float64 { return a - b }, "two": func(list []page.Tick) bool { return len(list) > 0 && strings.Contains(list[0].Text, "\n") },
-}).Parse(source))
+	"titled": strings.TrimSpace, "thousands": thousands, "weeks": weeks, "quiet": silent, "look": cellLook,
+}).Parse(source + plainSource))
 
 // view is the data of the template.
 type view struct {
@@ -55,8 +64,11 @@ func Write(w io.Writer, p *page.Page) error {
 	}
 	var body bytes.Buffer
 	// The text decides which fonts are needed, so it is written first.
-	v := view{Page: p, Front: p.Front()}
-	if err := tmpl.ExecuteTemplate(&body, "body", v); err != nil {
+	v, name, style := view{Page: p}, "plain", plainStyles
+	if !p.Plain {
+		v.Front, name, style = p.Front(), "body", styles
+	}
+	if err := tmpl.ExecuteTemplate(&body, name, v); err != nil {
 		return err
 	}
 	var css strings.Builder
@@ -69,7 +81,7 @@ func Write(w io.Writer, p *page.Page) error {
 		face("Instrument Sans", "instrument-sans-latin-ext", "400 700", latinExtRange)
 		face("Spline Sans Mono", "spline-sans-mono-latin-ext", "300 700", latinExtRange)
 	}
-	css.WriteString(styles)
+	css.WriteString(style)
 	fmt.Fprintf(&css, ":root{--brand:%s}@page{margin:14mm 16mm 15mm;@bottom-right{content:\"Page \" counter(page) \" of \" counter(pages);font:7.2pt sans-serif;color:%s}}", accent, page.ColourInk2)
 	sum := sha256.Sum256([]byte(css.String()))
 	return tmpl.ExecuteTemplate(w, "report", struct {
@@ -157,6 +169,8 @@ func kind(b page.Block) string {
 		return "para"
 	case page.Figures:
 		return "figures"
+	case page.Levels:
+		return "levels"
 	case page.Asks:
 		return "asks"
 	case page.Heading:
@@ -359,6 +373,89 @@ func row(t *page.Table, r page.Row) []rowCell {
 	out := make([]rowCell, len(r.Cells))
 	for i, c := range r.Cells {
 		out[i] = rowCell{Cell: c, Head: i == 0, Class: colClass(t.Cols[min(i, len(t.Cols)-1)])}
+	}
+	return out
+}
+
+func thousands(n int) string {
+	s := fmt.Sprint(n)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
+}
+
+// silent reports whether nothing of the head of a table is for the eye.
+func silent(t *page.Table) bool {
+	for _, c := range t.Cols {
+		if !c.Silent {
+			return false
+		}
+	}
+	return true
+}
+
+// cellLook is the class of a cell in the look of design A.
+func cellLook(t *page.Table, i int, c page.Cell) string {
+	switch x := t.Cols[min(i, len(t.Cols)-1)]; {
+	case x.Right:
+		return "r"
+	case x.Fit:
+		return "fit"
+	}
+	return ""
+}
+
+// The trend as columns of weeks. Places are in percent of the width, so the drawing fits
+// every window.
+type (
+	weekBar  struct{ Class, X, Y, W, H string }
+	weekText struct{ Class, X, Y, Anchor, Text string }
+	weekRow  struct {
+		Day string
+		N   []int
+	}
+	weekView struct {
+		Bars  []weekBar
+		Texts []weekText
+		Names []string
+		Rows  []weekRow
+	}
+)
+
+func weeks(c *page.Chart) (out weekView) {
+	if len(c.Plots) == 0 || c.Plots[0].Data == nil {
+		return out
+	}
+	const ground, room = 190.0, 180.0
+	const wide = .88 // the names of the last column stand at the right
+	px := func(v float64) string { return fmt.Sprintf("%.1f", v) }
+	p := c.Plots[0]
+	for _, x := range p.Columns {
+		out.Bars = append(out.Bars, weekBar{string(x.Fill), pct(x.Left * wide), px(ground - room*x.To), pct((x.Right - x.Left) * wide), px(max(room*(x.To-x.From)-1.5, 1))})
+	}
+	for _, d := range p.Dots {
+		out.Texts = append(out.Texts, weekText{"e", pct(d.X * wide), px(ground - room*d.Y - 7), "middle", d.Text})
+	}
+	for _, e := range p.Ends {
+		out.Texts = append(out.Texts, weekText{"", pct(wide + .01), px(ground - room*e.Y + 4), "start", e.Strong + " " + e.Text})
+	}
+	for i, t := range c.X {
+		x := weekText{"", pct(t.At * wide), "210", "middle", t.Text}
+		if i == 0 {
+			x.X, x.Anchor = "0", "start"
+		}
+		out.Texts = append(out.Texts, x)
+	}
+	for _, s := range p.Data.Series {
+		out.Names = append(out.Names, s.Name)
+	}
+	for i, day := range p.Data.Names {
+		r := weekRow{Day: day}
+		for _, s := range p.Data.Series {
+			r.N = append(r.N, s.Values[i])
+		}
+		out.Rows = append(out.Rows, r)
 	}
 	return out
 }

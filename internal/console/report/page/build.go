@@ -43,6 +43,9 @@ func Build(doc *frozen.Document, most int) (*Page, error) {
 		return nil, err
 	}
 	b := &builder{doc: doc, kind: doc.Type, loc: loc, left: most}
+	if doc.Work != nil {
+		return b.plainPage(), nil
+	}
 	p := &Page{Cover: paragraphs(doc.CoverNote), Title: vis(doc.Title, core.MaxReportTitle), Handling: vis(doc.Handling, 200), Number: Number(doc.ID), Footer: vis(doc.Brand.Footer, 200)}
 	p.Brand = b.brand()
 	p.State = "State of " + doc.AsOf.UTC().Format("2 January 2006, 15:04") + " UTC"

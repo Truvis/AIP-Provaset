@@ -23,7 +23,11 @@ func (w *writer) table(t *page.Table) error {
 	if t.Narrow {
 		total = min(total, 6200)
 	}
-	widths := columnWidths(t, total)
+	scale := 1.0
+	if w.plain {
+		scale = 1.19
+	}
+	widths := columnWidths(t, total, scale)
 	silent := true
 	for _, c := range t.Cols {
 		silent = silent && c.Silent
@@ -63,7 +67,11 @@ func (w *writer) table(t *page.Table) error {
 			if len(widths) > 1 {
 				w.raw(fmt.Sprintf(`<w:gridSpan w:val="%d"/>`, len(widths)))
 			}
-			w.raw(`<w:shd w:val="clear" w:color="auto" w:fill="F1F4F3"/><w:tcMar><w:top w:w="70" w:type="dxa"/><w:left w:w="80" w:type="dxa"/><w:bottom w:w="70" w:type="dxa"/></w:tcMar></w:tcPr>`)
+			if w.plain {
+				w.raw(`<w:tcBorders><w:bottom w:val="single" w:sz="10" w:space="0" w:color="`, hex(page.ColourPlainInk), `"/></w:tcBorders><w:tcMar><w:top w:w="240" w:type="dxa"/><w:bottom w:w="70" w:type="dxa"/></w:tcMar></w:tcPr>`)
+			} else {
+				w.raw(`<w:shd w:val="clear" w:color="auto" w:fill="F1F4F3"/><w:tcMar><w:top w:w="70" w:type="dxa"/><w:left w:w="80" w:type="dxa"/><w:bottom w:w="70" w:type="dxa"/></w:tcMar></w:tcPr>`)
+			}
 			for _, c := range r.Cells[:1] {
 				for _, l := range c.Lines {
 					// The name of a group stays with its first row.
@@ -147,7 +155,11 @@ func (w *writer) cell(t *page.Table, r page.Row, c page.Cell, i, width int) erro
 	}
 	w.raw(margin(t, i), `</w:tcPr>`)
 	at := align(t, i)
+	if c.Badge.Text != "" {
+		w.badge(c.Badge)
+	}
 	switch {
+	case c.Badge.Text != "":
 	case c.Bar != nil:
 		w.raw(`<w:p><w:pPr><w:pStyle w:val="TableText"/></w:pPr>`)
 		if w.pictures < mostPictures {
@@ -170,6 +182,10 @@ func (w *writer) cell(t *page.Table, r page.Row, c page.Cell, i, width int) erro
 		style := "TableText"
 		if l.Small {
 			style = "TableSmall"
+		}
+		if l.Code {
+			w.cellPara("Command", "", l.Spans)
+			continue
 		}
 		spans := l.Spans
 		if r.Kind == page.Sum {
@@ -272,7 +288,10 @@ func measure(spans []page.Span, size float64) (word, all float64) {
 // columnWidths shares the width, in twips. A column that fits its text gets
 // what it needs. The others get at least their longest word, and the rest by
 // their share, but no more than they can use as long as others need it.
-func columnWidths(t *page.Table, total int) []int {
+//
+// scale says how much larger the letters are than textSize.
+func columnWidths(t *page.Table, total int, scale float64) []int {
+	textSize, smallSize := textSize*scale, smallSize*scale
 	n := len(t.Cols)
 	least, most, share := make([]float64, n), make([]float64, n), make([]float64, n)
 	const gap = float64(cellGap) / 20
@@ -301,7 +320,14 @@ func columnWidths(t *page.Table, total int) []int {
 			if c.Square != "" {
 				least[i], most[i] = max(least[i], 9), max(most[i], 9)
 			}
+			if c.Badge.Text != "" {
+				wide := draw.Width(draw.Bold, c.Badge.Text, 9) + 8
+				least[i], most[i] = max(least[i], wide), max(most[i], wide)
+			}
 			for _, l := range c.Lines {
+				if l.Code {
+					continue
+				}
 				key := fmt.Sprint(i, l.Small, page.PlainText(l.Spans))
 				if seen[key] {
 					continue

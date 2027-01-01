@@ -1223,6 +1223,11 @@ func (UnimplementedReports) Draft(context.Context, Principal, ReportDefinition, 
 	return
 }
 
+func (UnimplementedReports) Show(context.Context, Principal, ReportDefinition, ReportFormat) (_ ReportPreview, err error) {
+	err = NotImplemented("Reports.Show")
+	return
+}
+
 func (UnimplementedReports) Sent(context.Context, Principal, SentFilter) (_ []ReportDelivery, err error) {
 	err = NotImplemented("Reports.Sent")
 	return

@@ -36,6 +36,10 @@ type input struct {
 	plan    string // name of the plan
 	content contentState
 	compare model.CompareFunc
+	// pastWeeks is the trend of the dashboard, for the types that count things to fix. quick is set
+	// for a preview: it reads as many rows as it can show.
+	pastWeeks []core.VulnWeek
+	quick     int
 	// maxFindings is MaxFindings outside of tests.
 	maxFindings int
 	// summed is set when there are more findings than that: the ones that are
@@ -193,6 +197,9 @@ func (c *collector) collect() (doc *frozen.Document, err error) {
 	}
 	if c.def.Type == core.ReportEvidence {
 		return c.doc, nil // evidence.go does the rest, row by row
+	}
+	if c.def.Type.Counted() {
+		return c.doc, c.work()
 	}
 	if err := c.readFindings(); err != nil {
 		return nil, err

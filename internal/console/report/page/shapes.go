@@ -39,6 +39,18 @@ func MarkShapes(m Mark) []Shape {
 		return []Shape{{Line: [][2]float64{{3.5, 14}, {3.5, 2.5}, {12, 2.5}, {10, 5.5}, {12, 8.5}, {3.5, 8.5}}, Width: 1.5}}
 	case MarkNoVersion:
 		ring.Dash = [2]float64{2.1, 2.6}
+	case MarkYes:
+		return []Shape{{X: 8, Y: 8, R: 4.8, Filled: true}}
+	case MarkOnlyIf:
+		return []Shape{{X: 8, Y: 8, R: 4.6, Width: 1.5}, {X: 8, Y: 8, R: 4.6, Half: true, Filled: true}}
+	case MarkNotChecked: // a question mark
+		return []Shape{{Line: [][2]float64{{5.4, 6.2}, {5.7, 5}, {6.6, 4.1}, {8, 3.7}, {9.5, 4.1}, {10.4, 5.1}, {10.4, 6.4}, {9.7, 7.5}, {8.5, 8.5}, {8, 9.6}}, Width: 1.6}, {X: 8, Y: 12.4, R: 1, Filled: true}}
+	case MarkProtected: // a shield with a tick
+		return []Shape{{Line: [][2]float64{{8, 1.9}, {13, 3.7}, {13, 7.7}, {12.3, 10.6}, {10.6, 12.7}, {8, 14}, {5.4, 12.7}, {3.7, 10.6}, {3, 7.7}, {3, 3.7}, {8, 1.9}}, Width: 1.4}, {Line: [][2]float64{{5.7, 7.9}, {7.4, 9.6}, {10.4, 6.3}}, Width: 1.4}}
+	case MarkNotInUse:
+		return []Shape{{X: 8, Y: 8, R: 4.6, Width: 1.5}, {Line: [][2]float64{{6, 8}, {10, 8}}, Width: 1.5}}
+	case MarkAttacked: // a target
+		return []Shape{{X: 8, Y: 8, R: 5, Width: 1.5}, {X: 8, Y: 8, R: 1.5, Filled: true}}
 	}
 	return []Shape{ring}
 }
@@ -86,7 +98,8 @@ func NodeShapes(n Node, verdict Mark) []Shape {
 // Sign is the character for a mark, for a format that writes text and does not
 // draw. The word beside it says the same.
 func (m Mark) Sign() string {
-	return map[Mark]string{MarkExposed: "\u25CF", MarkByVersion: "\u25D2", MarkUnknown: "\u25D0", MarkStopped: "\u2296", MarkNoVersion: "\u25CC", MarkBanner: "\u2299", MarkFlag: "\u2691"}[m]
+	return map[Mark]string{MarkExposed: "\u25CF", MarkByVersion: "\u25D2", MarkUnknown: "\u25D0", MarkStopped: "\u2296", MarkNoVersion: "\u25CC", MarkBanner: "\u2299", MarkFlag: "\u2691",
+		MarkYes: "\u25CF", MarkNotChecked: "?", MarkOnlyIf: "\u25D0", MarkProtected: "\u2713", MarkNotInUse: "\u2296", MarkAttacked: "\u25CE"}[m]
 }
 
 // Colour is the colour of a mark.
@@ -96,6 +109,10 @@ func (m Mark) Colour() string {
 		return ColourAct
 	case MarkByVersion:
 		return ColourVersion
+	case MarkYes, MarkAttacked:
+		return ColourInk
+	case MarkProtected:
+		return ColourLink
 	}
 	return ColourInk2
 }
@@ -135,7 +152,25 @@ const (
 	ColourOchre        = "#ac7b06"
 	ColourDone         = "#066a48"
 	ColourPaper        = "#ffffff"
+
+	// The colours of design A, for the reports that look like it. Each severity has its own,
+	// and ink that can be read on it.
+	ColourPlainInk  = "#121b2a"
+	ColourPlainInk2 = "#526077"
+	ColourPlainRule = "#dde4ec"
+	ColourPlainWell = "#f3f6fa"
+	ColourLink      = "#0f479f"
 )
+
+var severityColours = map[Fill][2]string{FillCritical: {"#b3142b", "#ffffff"}, FillHigh: {"#ec7424", "#1c1206"}, FillMedium: {"#f2be3a", "#1c1606"}, FillLow: {"#27a0b5", "#04161a"}, FillInfo: {"#aeb9c6", "#121b2a"}, FillNotRated: {"#d5dce5", "#121b2a"}}
+
+// InkOn is the colour of a word on the field of a severity.
+func InkOn(f Fill) string {
+	if c, ok := severityColours[f]; ok {
+		return c[1]
+	}
+	return ColourPaper
+}
 
 // Mix is a colour with a share of white.
 func Mix(hex string, white float64) string {
@@ -154,6 +189,9 @@ const DotQuiet = .28
 
 // FillColour is the colour of a fill.
 func FillColour(f Fill) string {
+	if c, ok := severityColours[f]; ok {
+		return c[0]
+	}
 	switch f {
 	case FillExposed:
 		return ColourAct
