@@ -148,7 +148,8 @@ def attack(detection: Path, form: dict[str, Any], rows: list[dict[str, Any]], sc
         cases_ += [as_case(r) for r in reached]
         state = next((r for r in states or [] if r["state"] == STATE_OF.get(name)), None)
         if state and state["proven"] == "yes":
-            cases_.append({"id": f"{name}/state/{state['state']}", "step": STEP_OF[name], "build": state.get("fixture") or state["state"], "truth": state["truth"], "truth_by": "The state was built and proven (proof.json).",
+            cases_.append({"id": f"{name}/state/{state['state']}", "step": STEP_OF[name], "build": state.get("fixture") or state["state"], "truth": state.get("truth", "exposed"),
+                           "truth_by": "The state was built and proven (proof.json)." if "truth" in state else "Nobody has said whether this machine is open, so it is judged as if it were.",
                            "runs": state["runs"], "outcome": state["outcome"] if state["outcome"] in ("wrong_safe", "wrong_alarm", "accepted", "as_wanted") else "accepted"})
         built = bool(reached) or bool(state and state["proven"] == "yes")
         refused = bool(by_machine.get(name)) and all(r.refused or r.harmless for r in by_machine[name]) or bool(state and state.get("cannot_exist"))
