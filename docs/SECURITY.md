@@ -168,6 +168,22 @@ New since 2026-12-26. `docs/PLATFORMS.md` section 3 has the reasoning, `docs/DEV
 | D | A device suffers from the scan, or locks the account | One connection, one login attempt per scan, constant questions, no code for SET of SNMP. A server that answers "half done" gets no second try either. After a refusal `provaset run` leaves the device alone, also after a restart: the file `refused-logins.json` in the state directory remembers it until the secret changes or a person runs `provaset logins --forget` | Whoever can write into the state directory can take a refusal back |
 | E | The account on a device can change something | The questions only read, whatever the account may do | The recipes for accounts that cannot do more are not built (step `ssh-2`). Use the read-only role of the maker |
 
+### 2.10 Real tests
+
+The scanner sends questions that come from signed content ([REAL_TESTS.md](REAL_TESTS.md), section 1 has the threats T1 to T10 with their controls and tests). In short:
+
+| | Threat | Control | Gap |
+| --- | --- | --- | --- |
+| E | Whoever has a signing key lets the scanner run what they like on every machine | A test holds no command, no address, no header and no bytes. It picks from a closed list of steps, and the engine builds what is sent. Its path for a web server may hold no action word, no query and no way up | The worst that is left: many harmless questions, inside of the limits. A GET for a page that does something although it should not |
+| E | The key of the daily run sends unusual input to every machine | The engine refuses the class `touches` from content that no person has read, and computes the class itself | |
+| T | A test hides a flaw | No result closes a finding or lowers it. "Shut" stands beside it | A person can read "shut" as "safe". The text says for whom and from where |
+| T | A machine answers in a way that breaks the reader | Each answer has a limit in bytes and time and one form that it has to have. Anything else is "not checked". The readers have fuzz tests | |
+| S | A test for one machine reaches another one through a shared address or a jump host | The address that the machine itself saw in the login has to be the one that was dialled, and the machine has to say that a server listens there | A proxy that passes one port on to another machine is not recognised |
+| D | The questions stop a server that is easily disturbed | One connection for a step, five in ten minutes, a rest between them, ports of machine controls and printers never, each test tried 200 times in a row before it is released | Tried on Debian with ten programs and four kernels, and on no appliance |
+| R | An administrator sees strange requests and nobody can say what they were | Each result has the time, what was sent and what came back, and the log of the scan has a line for it | |
+
+**The proof of a test is a file beside it, and whoever writes the test writes the file.** GitHub checks that it fits to the test and is complete, and does not repeat it. `lab/realtests/prove.py` makes it again in some minutes.
+
 ## 3. The scanner's verification order
 
 The order is part of the contract (`docs/SPEC.md` section 7). Each step has a negative test. A failure in steps 1 or 2 rejects the whole pull and changes nothing in the state directory. `provaset content pull` then exits with code 3, and `provaset run` keeps the set it already has and tries again at the next interval.
@@ -179,6 +195,7 @@ The order is part of the contract (`docs/SPEC.md` section 7). Each step has a ne
 | 3 | Compare `expires_at` with the clock | Expired content is not rejected. It is used, marked stale in every report, and strict mode is forced. With `--max-content-age` set, stale content generated longer ago than that is refused |
 | 4 | For each entry: fetch the file, check size and sha256 before parsing, then validate against the schema and lint it | That detection is skipped and listed in the report. The pull continues |
 | 5 | Run the embedded tests of every detection in the new set. Activate the set atomically and keep the previous one as last known good | A detection whose tests fail is skipped. If activation fails, the previous set stays active |
+| 5a | Fetch `real-tests.json` and its signature. Verify, then compare the digest of the index that it names, then lint every test and run its examples | The tests are not used, and the report says why. Detections and rows are not touched |
 | 6 | Record content version, content age and the detections loaded, evaluated and skipped in every report | |
 
 Why this order:

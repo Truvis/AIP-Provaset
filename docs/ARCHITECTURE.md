@@ -138,6 +138,9 @@ Exit codes: 0 no `exposed` or `potential` finding, 1 at least one, also when ano
 | `internal/device`, `internal/snmp` | Ways of asking a device for its version: vSphere, SNMPv3, two APIs, ten command lines, UPnP. Which identities a person has approved | `model` |
 | `internal/blocks`, `internal/cve` | Lines kept packed in memory, and CVE numbers as small values | Standard library |
 | `internal/probe` | HTTP fingerprint probes and their safe-check lint | `model`, `schema` |
+| `internal/realtest` | The form of a real test, its class, its lint and the rule for its result | `model`, `schema` |
+| `internal/realtest/ask` | The closed list of steps: what is sent, the limits, the readers of the answers | `model`, `realtest` |
+| `internal/policy` | Which function is on for which machine (docs/SCAN_CONTROL.md section 4). Two functions so far | `yaml` |
 | `internal/report` | JSON and table output, exit code | `model`, `schema` |
 | `internal/scan` | Orchestration: wires the packages above | Everything |
 

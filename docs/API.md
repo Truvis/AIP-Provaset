@@ -30,6 +30,8 @@ Every package below is written and tested on its own. Status of the whole, on 25
 | `internal/device` | The ways of asking a device for its version. A table without an entry yet (section 8.2) |
 | `internal/kernels` | Which packages hold a kernel, under which name the feeds know it, which one runs (section 8.1) |
 | `internal/probe` | HTTP fingerprints and their safe-check |
+| `internal/realtest`, `internal/realtest/ask` | Real tests: form, lint and rule, and the steps that are sent (docs/REAL_TESTS.md) |
+| `internal/policy` | The rules for which function is on for which machine |
 | `internal/report` | JSON and table output, exit code of a report |
 | `internal/scan` | Orchestration of a scan (section 11) |
 | `cmd/provaset` | Command line, the `run` loop and its configuration |

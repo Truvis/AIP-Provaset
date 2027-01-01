@@ -12,6 +12,8 @@
 - **RHEL on an older minor release:** a few more flaws are "version unknown", where Red Hat says "never affected" for the whole release and has a repair for a later minor one.
 - **The title of a finding about a device without support** is the same for every model, "This device gets no security fixes any more". The model stands in the finding.
 - **A scan sends more short commands** to a machine: 79 in place of 63 to a small one.
+- **Real tests.** For some flaws the scanner can now try whether the door is open that an attacker needs: whether an account gets a network of its own, whether a Redis answers without a password, whether a web server offers HTTP/2. It asks as any ordinary program does, and attacks nothing. An open door can make "only if" a "yes". A shut one is shown with the finding and changes nothing else. `docs/REAL_TESTS.md` says what is asked and how to switch it off, for all or for one machine. Questions with unusual input are off until you switch them on. Scans send a few more connections and commands: at most 5 and 30 for a machine.
+- **For programs that read the reports:** version 1.6 has `tried` in findings and targets, `content.tests`, and the basis `tried_open`.
 - **The database** gets the migration 10. The numbers 2 to 9 are kept for work that is not in this version yet, and are taken when they come.
 
 ## Scripts, 1 January 2027

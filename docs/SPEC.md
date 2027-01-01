@@ -582,6 +582,14 @@ It answers for the CVE of its id and for no alias, it decides about no package, 
 
 **What this does not hold off.** Whoever has the key can write false alarms and false texts, each marked as not reviewed, and can take back what only the key itself has said.
 
+### 7.6 Real tests
+
+A real test asks a machine whether the door is open that a flaw needs, for example whether an account gets a network of its own. [REAL_TESTS.md](REAL_TESTS.md) is the contract: the closed list of steps, the limits, the classes `asks` and `touches`, what a result may say, the file and its proof. `schema/realtest.schema.json` is the form.
+
+Tests stand in `real-tests.json` beside `index.json`, with a signature of their own, and name the digest of the index they belong to. Nothing in the index names them, so a scanner that does not know them never asks for the file. What is wrong with it costs the tests and nothing else. The same file exists in `added/`, and what comes from there counts as read by nobody.
+
+A test runs only for a finding that the scan has made already. What it finds can make the finding more urgent and never less, and "not checked" is never "shut".
+
 ## 8. Scanner CLI
 
 ```
@@ -591,11 +599,14 @@ provaset content pull   --only-added --source <url-or-path> --trust <dir> --stat
 provaset content status --state <dir>
 provaset lint  <detection.json>...                 # schema, CEL type-check, lint rules, probe safe-check, embedded tests
 provaset test  <detection.json>...                 # run embedded tests only
+provaset lint-test <realtest.json>...              # schema, lint and examples of real tests (section 7.6)
+provaset try   --test <realtest.json> --target <target> [--touch] [--times <n>] [ssh options]   # run one real test, prints result, what was sent and its cost as JSON
 provaset eval  --detection <file> --facts <file>   # one detection against one facts file, prints the finding as JSON
 provaset facts --target <target> [--for <detection.json>...] [--facts-dir <dir>] [--devices <file>] [--without-values] [ssh options]   # dump collected facts as JSON
 provaset scan  --target <target>... (--content <dir> [--trust <dir> | --allow-unsigned] | --state <dir>)
             [--strict] [--max-content-age <duration>] [--format json|table] [--all] [--output <file>]
             [--facts-dir <dir>] [--facts-max-age <duration>] [--devices <file>] [ssh options] [--probe-insecure-tls]
+            [--no-tests] [--rules <file>]          # real tests: none at all, or by the rules in examples/rules.yaml
 provaset run   --config <file>                     # loop: pull on an interval with jitter, scan targets on a schedule, write reports
 provaset logins --config <file> [--forget <target> | --forget-all]   # devices that refused the scanner's login, and which of them to try again
 
@@ -635,9 +646,11 @@ Validated by `schema/report.schema.json`: scanner version, content version and a
 
 Schema version 1.1 of the report added: `kind`, `review`, `exploited` and `affected` (each with the `ecosystem` that says how its versions compare) to findings, `content.bundles` (every bundle with feed, age, licence, status and skipped lines), and `row_data`, `containers` and `incomplete` to targets. `counts` covers the detections, the CVEs that version rows decided and the finding about the release, and one CVE counts once. Reports of version 1.0 stay valid and readable. `not_compared` of a target (version 1.3) lists the kinds of version data that say something about such a machine and that the content does not have at all: `linux`, `programs`, `windows` or `network`. A Linux machine needs the first two, a Windows machine `windows` and `programs`, a device `network`. `incomplete` says it in a sentence, so such a target is never a clean one. `aliases` of a finding lists the other CVEs that its detection answers for.
 
+Version 1.6 added `tried` to findings and targets and `content.tests`, for the real tests of section 7.6, and `automatic` and `content.added` for section 7.5. `tried` of a target has each test with its result, what was sent, what came back, as which account, from where, and a line that a person can type to see the same. `tried` of a finding has the door and the result in short. The basis `tried_open` says that an open door has decided the verdict.
+
 ### 8.3 `provaset run`
 
-The configuration is one YAML file. `examples/provaset.yaml` is the reference and `examples/README.md` lists the keys. Unknown keys, repeated keys and a second YAML document are errors. `version` (always 1), `content.source`, `content.trust_dir`, `content.state_dir`, `content.pull_interval`, `scan.interval`, `report.dir` and `targets` are required. `ssh.known_hosts_file` is required when there is an `ssh://` target. Defaults: `content.added_source` is `added/` in the source, `content.pull_jitter` 0, `content.max_content_age` 0 (never refuse), `scan.jitter` 0, `scan.on_start` true, `scan.strict` false, `report.format` json. Durations use Go syntax and need a unit. No key holds a secret, and none switches a host key, certificate or signature check off.
+The configuration is one YAML file. `examples/provaset.yaml` is the reference and `examples/README.md` lists the keys. Unknown keys, repeated keys and a second YAML document are errors. `version` (always 1), `content.source`, `content.trust_dir`, `content.state_dir`, `content.pull_interval`, `scan.interval`, `report.dir` and `targets` are required. `ssh.known_hosts_file` is required when there is an `ssh://` target. Defaults: `content.added_source` is `added/` in the source, `rules_file` none, `content.pull_jitter` 0, `content.max_content_age` 0 (never refuse), `scan.jitter` 0, `scan.on_start` true, `scan.strict` false, `report.format` json. Durations use Go syntax and need a unit. No key holds a secret, and none switches a host key, certificate or signature check off.
 
 - The first pull happens at the start. Every later pull starts `pull_interval` plus a random 0 to `pull_jitter` after the end of the one before. Scan rounds follow the same rule with `scan.interval` and `scan.jitter`. When both are due, the pull goes first.
 - `provaset run` exits with code 2 at the start when the configuration is wrong, when `report.dir` cannot be written, or when `content.trust_dir` is missing or holds no usable public key.
