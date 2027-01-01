@@ -387,7 +387,7 @@ const netClass = "/sys/class/net"
 // pluggable are the kinds of devices that come as a stick or a card for a plug on the outside,
 // and plugDirs say that the machine has such a plug.
 var (
-	pluggable = map[string]bool{"wifi": true, "bluetooth": true, "wpan": true, "sound": true}
+	pluggable = map[string]bool{"wifi": true, "bluetooth": true, "wpan": true, "sound": true, "gpio": true}
 	plugDirs  = []string{"/sys/bus/usb/devices", "/sys/class/mmc_host", "/sys/class/pcmcia_socket", "/sys/bus/thunderbolt/devices"}
 )
 

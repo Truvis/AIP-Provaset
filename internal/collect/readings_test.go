@@ -562,3 +562,25 @@ func TestReadPartsOfARealKernel(t *testing.T) {
 		}
 	}
 }
+
+// A stick with a few lines to switch makes a /dev/gpiochip, and /dev/kvm comes from the processor.
+func TestReadDeviceFiles(t *testing.T) {
+	gpio, kvm := asking(applies.FactDevices, "gpio"), asking(applies.FactDevices, "kvm")
+	nodes := func(more string) scriptedAnswer {
+		return scriptedAnswer{pattern: `^find /dev -maxdepth 2`, out: "21b6 root 1 3 /dev/null\n" + more}
+	}
+	sys := func(more string) scriptedAnswer {
+		return scriptedAnswer{pattern: `^find -H /sys/`, out: "/sys/class/net/eth0\n" + more}
+	}
+	for _, c := range []struct{ what, nodes, sys, gpio, kvm string }{
+		{"neither", "", "", "none", "none"},
+		{"a plug for a stick", "", "/sys/bus/usb/devices/usb1\n", "waits for a plug", "none"},
+		{"only root can open it", "2180 root fe 0 /dev/gpiochip0\n", "", "root only", "none"},
+		{"a processor for virtual machines", "21b0 kvm a e8 /dev/kvm\n", "", "none", "some"},
+	} {
+		got := readings(t, nil, nil, []scriptedAnswer{status("0"), nodes(c.nodes), sys(c.sys)}, gpio, kvm)
+		if a, b := one(got[gpio.Reading()]), one(got[kvm.Reading()]); a != c.gpio || b != c.kvm {
+			t.Errorf("%s: %s and %s, want %s and %s", c.what, a, b, c.gpio, c.kvm)
+		}
+	}
+}

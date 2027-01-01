@@ -236,7 +236,10 @@ func (r *reader) device(name string) model.Reading {
 		if some {
 			return model.ReadValue(applies.RootOnly, "only root can open it")
 		}
-		return model.ReadValue(model.ReadNone, map[string]string{"kvm": "no `/dev/kvm`", "gpio": "no `/dev/gpiochip`"}[name])
+		if name == "gpio" {
+			return r.noneNow("no `/dev/gpiochip`")
+		}
+		return model.ReadValue(model.ReadNone, "no `/dev/kvm`")
 	}
 	class, ok := classes[name]
 	if !ok || r.names == nil {
