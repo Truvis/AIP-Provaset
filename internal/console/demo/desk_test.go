@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -281,3 +282,36 @@ func nulls(v reflect.Value, path string) (out []string) {
 }
 
 func ptrTo[T any](v T) *T { return &v }
+
+// TestNumbersOfAScreen: a screen on a wall has the numbers of the pages, those of everything or of
+// one owner, and names nothing unless an admin has allowed it.
+func TestNumbersOfAScreen(t *testing.T) {
+	w := New(Options{})
+	s, ctx := Services(w), With(context.Background(), w)
+	admin := core.Principal{Kind: core.KindUser, UserID: ID("user", "m.okafor"), Name: "m.okafor", Roles: core.Roles{core.RoleAdmin}, ProofAt: w.now()}
+	for i, x := range []core.WallSettings{{}, {Names: true}, {Owner: "Web"}, {Owner: "Web", Names: true}, {Tag: "database"}, {Owner: "Nobody has this name"}} {
+		_, key, err := s.Walls.Create(ctx, admin, core.WallInput{Name: "Hall " + strconv.Itoa(i), Settings: x, Days: 30})
+		if err != nil {
+			t.Fatal(err)
+		}
+		screen, err := s.Walls.Screen(ctx, key, core.Client{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		list, err := s.Vulnerabilities.List(ctx, admin, core.VulnFilter{Owner: x.Owner, Tag: x.Tag}, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := screen.ToFix
+		if want := list.Total; n == nil || n.ToFix != want && !list.WaitsOnly || n.Severities.Total() != n.ToFix || n.Attacked > n.ToFix {
+			t.Errorf("%+v: %+v, the list has %d", x, n, want)
+			continue
+		}
+		if names := len(n.First) > 0; names != (x.Names && n.ToFix > 0) {
+			t.Errorf("%+v names what to fix first: %v", x, names)
+		}
+		if weeks := len(n.Weeks) > 0; weeks != (x.Owner == "" && x.Tag == "") {
+			t.Errorf("%+v has weeks: %v", x, weeks)
+		}
+	}
+}

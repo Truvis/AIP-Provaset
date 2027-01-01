@@ -52,12 +52,6 @@
 {{/* The last scans of a machine with their words: *nights. */}}
 {{define "last-scans"}}{{template "nights" .Strip}}<div class="gap3">{{template "key" .Key}}</div>{{end}}
 
-{{/* The public half of a key: any page that has a Credential, Line and File. */}}
-{{define "public-half"}}<section class="p"><header class="p-h">{{template "i-key"}}<h2>Public half</h2></header>{{template "prints" .Prints}}<div class="gap3">{{template "cmd" .Line}}</div><div class="p-f">It may be seen by anybody. This line belongs into <span class="mono">{{.File}}</span>. The word <code>restrict</code> switches off terminals and forwarding.</div></section>{{end}}
-
-{{/* The bar below a list of host keys: the text of the first button, and whether keys can be refused and fetched too. */}}
-{{define "keys-bar"}}<div class="bulk" role="region" aria-label="Actions for the selection" data-noun="key|keys"><span data-count aria-live="polite">With the selected keys</span><div class="acts"><button class="btn s main" type="submit" name="do" value="approve">{{template "i-check"}}{{index . 0}}</button>{{if index . 1}}<button class="btn s" type="submit" name="do" value="refuse">Refuse</button><button class="btn s" type="submit" name="do" value="fetch">{{template "i-again"}}Fetch again</button>{{end}}</div></div>{{end}}
-
 {{/* What a scan is called: scanName. */}}
 {{define "scan-name"}}{{if .Host}}{{template "host-text" .Host}}{{else}}{{.Text}}{{end}}{{end}}
 
