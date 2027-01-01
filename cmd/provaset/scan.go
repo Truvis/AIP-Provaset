@@ -356,6 +356,9 @@ func (a *app) reportWarnings(rep *model.Report) {
 	if x := rep.Content.Added; x != nil && x.Status != model.BundleCurrent {
 		a.warnf("the automatic detections are not those of today: %s", x.Reason)
 	}
+	if x := rep.Content.Added; x != nil && x.Stale {
+		a.warnf("the automatic detections were good until %s. What they find is old, and a wrong one that was taken out since still counts.", x.ExpiresAt.UTC().Format(time.DateOnly))
+	}
 	for _, tr := range rep.Targets {
 		if tr.Error != "" {
 			a.warnf("target %s was not scanned: %s", tr.Target, tr.Error)

@@ -56,6 +56,12 @@ func Pull(ctx context.Context, opts PullOptions) (*Set, error) {
 		ctx = context.Background()
 	}
 	set, err := pull(ctx, opts)
+	if opts.First != nil && set != nil && err == nil {
+		// Trouble with the other part costs the other part, also when it is only slow.
+		early := *set
+		early.setAdded(nil, notLooked(opts.TrustDir))
+		opts.First(&early)
+	}
 	added, info := pullAdded(ctx, opts)
 	if set != nil {
 		set.setAdded(added, info)
@@ -137,7 +143,11 @@ func pull(ctx context.Context, opts PullOptions) (*Set, error) {
 		return nil, fmt.Errorf("content pull from %s: %w", src, err)
 	}
 	if opts.adds {
-		if err := checkAdded(idx, clock()); err != nil {
+		err := checkAdded(idx, clock())
+		if err == nil && opts.more != nil {
+			err = opts.more(idx)
+		}
+		if err != nil {
 			return nil, fmt.Errorf("content pull from %s: %w", src, err)
 		}
 	}
@@ -200,8 +210,12 @@ func pull(ctx context.Context, opts PullOptions) (*Set, error) {
 			return fetch(e.Path, model.MaxDetectionBytes)
 		},
 	}
+	if opts.adds {
+		ld.tooMuch = overAdded(idx)
+	}
 	out, err := ld.load(ctx)
 	if err != nil {
+		memory.saveAll() // the next pull goes on where this one stopped
 		return nil, fmt.Errorf("content pull from %s: %w", src, err)
 	}
 	memory.save()
@@ -312,6 +326,8 @@ type entryLoader struct {
 	// known holds skips recorded when the set was stored. Those entries are
 	// not read again and keep their reason.
 	known map[string]model.SkippedDetection
+	// tooMuch has the entries that are left out because there are too many, with the reason.
+	tooMuch map[string]string
 	// strictIO makes a read, size or digest failure an error for the whole
 	// set instead of a skip. It is set when reading the state directory,
 	// where such a failure means the stored set is damaged.
@@ -345,8 +361,8 @@ func (l *entryLoader) load(ctx context.Context) (*loadResult, error) {
 		})
 	}
 	for _, e := range l.idx.Entries {
-		if err := ctx.Err(); err != nil {
-			return nil, fmt.Errorf("stopped before the content was complete: %w", err)
+		if ctx.Err() != nil {
+			return nil, fmt.Errorf("stopped before the content was complete: %w", context.Cause(ctx))
 		}
 		if why := revoked[e.ID]; why != "" {
 			skip(e, why)
@@ -354,6 +370,10 @@ func (l *entryLoader) load(ctx context.Context) (*loadResult, error) {
 		}
 		if prior, ok := l.known[e.ID]; ok {
 			out.skipped = append(out.skipped, prior)
+			continue
+		}
+		if why := l.tooMuch[e.ID]; why != "" {
+			skip(e, why)
 			continue
 		}
 		raw, err := l.read(e)
@@ -399,6 +419,9 @@ func (l *entryLoader) load(ctx context.Context) (*loadResult, error) {
 		det.Aliases = slices.DeleteFunc(det.Aliases, func(id string) bool { return withdrawn[id] })
 		out.dets = append(out.dets, det)
 		out.raw[e.ID] = raw
+	}
+	if ctx.Err() != nil { // it ended with the last file
+		return nil, fmt.Errorf("stopped before the content was complete: %w", context.Cause(ctx))
 	}
 	return out, nil
 }

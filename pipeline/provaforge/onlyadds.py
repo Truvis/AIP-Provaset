@@ -78,6 +78,8 @@ def claims(document: dict[str, Any]) -> list[str]:
         out.append("it names a person who approved it, or wants to lower a priority")
     if validation.get("tier") not in ("T2", "T3"):
         out.append(f"it has the tier {str(validation.get('tier'))[:10]}")
+    if any(not str(ref.get("url") if isinstance(ref, dict) else ref).startswith("https://") for ref in document.get("references") or []):
+        out.append("it names a page without https")
     if document.get("probes"):
         out.append("it sends requests by itself")
     return out

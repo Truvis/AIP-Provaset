@@ -259,6 +259,9 @@ func (t *table) automatic(a *model.AddedInfo) {
 		return
 	}
 	t.line("  automatic  %s that a program has made and no person has read, generated %s, key %s", plural(a.DetectionsLoaded, "detection"), stamp(a.GeneratedAt), dash(clean(a.KeyID, 64)))
+	if a.Stale {
+		t.line("             WARNING: they were good until %s, and nothing newer came", stamp(a.ExpiresAt))
+	}
 	if a.Status == model.BundleLastGood {
 		t.line("             an older copy is in use: %s", clean(a.Reason, tableTextMax))
 	}

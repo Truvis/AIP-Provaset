@@ -3,9 +3,11 @@ package content
 import (
 	"encoding/json"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 )
 
 // Linting a detection and running its embedded tests takes some milliseconds,
@@ -44,13 +46,17 @@ type checkMemory struct {
 	passed      map[string]bool
 	used        map[string]bool // what this load asked for and passed
 	changed     bool
+	saved       time.Time // when it was last written on the way
 }
+
+// saveEvery is how often a long load writes down what has passed so far.
+const saveEvery = 10 * time.Second
 
 func openChecks(dir, checks string) *checkMemory {
 	if dir == "" || checks == "" {
 		return nil
 	}
-	m := &checkMemory{dir: dir, checks: checks, passed: map[string]bool{}, used: map[string]bool{}}
+	m := &checkMemory{dir: dir, checks: checks, passed: map[string]bool{}, used: map[string]bool{}, saved: time.Now()}
 	f, err := os.Open(filepath.Join(dir, checksFileName))
 	if err != nil {
 		return m
@@ -82,7 +88,22 @@ func (m *checkMemory) has(sum string) bool {
 func (m *checkMemory) pass(sum string) {
 	if m != nil && !m.used[sum] {
 		m.used[sum], m.changed = true, true
+		if time.Since(m.saved) > saveEvery {
+			m.saveAll() // a program that is stopped in the middle does not begin again
+		}
 	}
+}
+
+// saveAll writes what this load has found so far and keeps all that was known before.
+func (m *checkMemory) saveAll() {
+	if m == nil || !m.changed {
+		return
+	}
+	all := *m
+	all.used = maps.Clone(m.passed)
+	maps.Copy(all.used, m.used)
+	all.save()
+	m.saved = time.Now()
 }
 
 // save writes the digests of this load. Those of files that the set does not

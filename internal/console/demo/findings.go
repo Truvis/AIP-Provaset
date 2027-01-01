@@ -117,7 +117,7 @@ func (w *World) pick(q core.FindingFilter, sort core.FindingSort, order core.Ord
 	urgency := map[*finding]int{}
 	if sort == core.SortFindingUrgency {
 		for _, f := range out {
-			urgency[f] = core.Urgency(f.Shown(), f.Priority, f.KEV)
+			urgency[f] = core.Urgency(f.Shown(), f.Priority, f.KEV, f.Reviewed)
 		}
 	}
 	late := func(f *finding) time.Time {
@@ -201,7 +201,7 @@ func grouped(list []core.Finding, key func(core.Finding) string) [][]core.Findin
 	urgency := func(g []core.Finding) int {
 		n := 0
 		for _, f := range g {
-			n = max(n, core.Urgency(f.Shown(), f.Priority, f.KEV))
+			n = max(n, core.Urgency(f.Shown(), f.Priority, f.KEV, f.Reviewed))
 		}
 		return n
 	}
@@ -391,7 +391,7 @@ func (w *World) count(f core.FindingFilter) ([]core.FindingCount, error) {
 		out = append(out, c)
 	}
 	slices.SortFunc(out, func(a, b core.FindingCount) int {
-		return cmp.Or(cmp.Compare(a.Status, b.Status), core.Urgency(b.Verdict, b.Priority, b.KEV)-core.Urgency(a.Verdict, a.Priority, a.KEV), btoi(a.Reviewed)-btoi(b.Reviewed))
+		return cmp.Or(cmp.Compare(a.Status, b.Status), core.Urgency(b.Verdict, b.Priority, b.KEV, b.Reviewed)-core.Urgency(a.Verdict, a.Priority, a.KEV, a.Reviewed), btoi(a.Reviewed)-btoi(b.Reviewed))
 	})
 	return out, err
 }

@@ -78,7 +78,13 @@ func Version() string { return model.EngineVersion }
 // rules of eval, embedded tests included, and the safe-check of probe. It is
 // a content.Validator.
 func Validate(raw []byte) (*model.Detection, []model.Issue) {
-	det, issues := eval.Lint(raw)
+	return ValidateWithin(context.Background(), raw)
+}
+
+// ValidateWithin is Validate with an end. It is for the part of the content that may only
+// add, where a file that takes too long costs itself.
+func ValidateWithin(ctx context.Context, raw []byte) (*model.Detection, []model.Issue) {
+	det, issues := eval.LintWithin(ctx, raw)
 	if det != nil {
 		issues = append(issues, probe.Lint(det)...)
 	}

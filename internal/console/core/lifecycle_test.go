@@ -676,29 +676,34 @@ func TestUrgency(t *testing.T) {
 		v   model.Verdict
 		p   model.Level
 		kev bool
+		// unread: no person has read the detection.
+		unread bool
 	}{
-		{model.VerdictExposed, model.LevelCritical, true},
-		{model.VerdictExposed, model.LevelLow, true},
-		{ExposedByVersion, model.LevelCritical, true},
-		{model.VerdictPotential, model.LevelHigh, true},
-		{model.VerdictAffectedExposureUnknown, model.LevelMedium, true},
-		{model.VerdictExposed, model.LevelCritical, false},
-		{model.VerdictExposed, model.LevelUnknown, false},
-		{ExposedByVersion, model.LevelCritical, false},
-		{model.VerdictPotential, model.LevelCritical, false},
-		{model.VerdictAffectedExposureUnknown, model.LevelCritical, false},
-		{model.VerdictAffectedNotExposed, model.LevelCritical, true},
-		{model.VerdictAffectedNotExposed, model.LevelHigh, false},
-		{model.VerdictVersionUnknown, model.LevelCritical, false},
-		{model.VerdictNotAffected, model.LevelCritical, true},
+		{model.VerdictExposed, model.LevelCritical, true, false},
+		{model.VerdictExposed, model.LevelLow, true, false},
+		{model.VerdictExposed, model.LevelHigh, true, true},
+		{ExposedByVersion, model.LevelCritical, true, false},
+		{model.VerdictPotential, model.LevelHigh, true, false},
+		{model.VerdictAffectedExposureUnknown, model.LevelMedium, true, false},
+		{model.VerdictExposed, model.LevelCritical, false, false},
+		{model.VerdictExposed, model.LevelLow, false, false},
+		{model.VerdictExposed, model.LevelHigh, false, true},
+		{model.VerdictExposed, model.LevelInfo, false, true},
+		{ExposedByVersion, model.LevelCritical, false, false},
+		{model.VerdictPotential, model.LevelCritical, false, false},
+		{model.VerdictAffectedExposureUnknown, model.LevelCritical, false, false},
+		{model.VerdictAffectedNotExposed, model.LevelCritical, true, false},
+		{model.VerdictAffectedNotExposed, model.LevelHigh, false, false},
+		{model.VerdictVersionUnknown, model.LevelCritical, false, false},
+		{model.VerdictNotAffected, model.LevelCritical, true, false},
 	}
 	for i := 1; i < len(order); i++ {
 		a, b := order[i-1], order[i]
-		if ua, ub := Urgency(a.v, a.p, a.kev), Urgency(b.v, b.p, b.kev); ua <= ub {
+		if ua, ub := Urgency(a.v, a.p, a.kev, !a.unread), Urgency(b.v, b.p, b.kev, !b.unread); ua <= ub {
 			t.Errorf("%v has urgency %d and must come before %v with %d", a, ua, b, ub)
 		}
 	}
-	if Urgency("nonsense", model.LevelCritical, true) != 0 {
+	if Urgency("nonsense", model.LevelCritical, true, true) != 0 {
 		t.Error("an unknown verdict must not be urgent")
 	}
 }

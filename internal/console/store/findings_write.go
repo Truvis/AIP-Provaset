@@ -484,7 +484,7 @@ func (t *tx) valuesOfFinding(ctx context.Context, c core.FindingChange, shape in
 		exception = exceptionNumber(f.ExceptionKind)
 	}
 	return []any{
-		string(f.State), string(f.Verdict), string(f.Basis), string(f.Severity), string(f.Priority), max(f.Priority.Rank(), 0), core.Urgency(f.Shown(), f.Priority, f.KEV),
+		string(f.State), string(f.Verdict), string(f.Basis), string(f.Severity), string(f.Priority), max(f.Priority.Rank(), 0), core.Urgency(f.Shown(), f.Priority, f.KEV, f.Reviewed),
 		string(f.Tier), f.Reviewed, f.KEV, pkg, f.InstalledVersion, f.FixedVersion, fix, missingFacts, f.DetectionSHA256,
 		ms(f.OpenedAt), seen, scan, f.NotChecked, f.NotCheckedReason, ms(f.ClosedAt), string(f.Resolution), f.Reopened,
 		ms(f.AcceptedUntil), ms(f.AcceptedSince), null(f.ExceptionID), string(f.Work.State), ms(f.Work.StateAt), f.Work.Owner, f.Work.Note, f.Work.TicketURL,

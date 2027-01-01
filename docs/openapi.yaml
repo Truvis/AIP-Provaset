@@ -3943,6 +3943,14 @@ components:
             - version_unknown
             - not_affected
             - not_applicable
+        references:
+          type: array
+          items:
+            $ref: '#/components/schemas/Reference'
+        says_exploited:
+          type: boolean
+        took_over:
+          type: boolean
     BundleInfo:
       type: object
       required:
@@ -4039,6 +4047,8 @@ components:
           type: array
           items:
             type: string
+        automatic:
+          type: boolean
         lowering:
           type: string
         links:
@@ -5935,6 +5945,8 @@ components:
           anyOf:
             - $ref: '#/components/schemas/ScannerFinding'
             - type: "null"
+        automatic_detection:
+          type: boolean
         chain:
           $ref: '#/components/schemas/Chain'
         exception:
@@ -6225,6 +6237,8 @@ components:
             - low
             - info
             - unknown
+        unread:
+          type: boolean
         due_at:
           type: string
           format: date-time

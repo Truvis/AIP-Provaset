@@ -351,9 +351,13 @@ func automaticFact(now time.Time, a *model.AddedInfo) (p Pair, ok bool) {
 	if a.Status == model.BundleMissing {
 		p = Pair{Name: "Automatic detections", Text: "None"}
 	}
-	if a.Status != model.BundleCurrent {
-		p.Late, p.Sub = true, core.Visible(sentence(a.Reason), 300)
+	if a.Stale || !a.ExpiresAt.IsZero() && now.After(a.ExpiresAt) {
+		p.Late, p.Sub = true, "Good until "+longDay(a.ExpiresAt)+", and nothing newer came. "
 	}
+	if a.Status != model.BundleCurrent {
+		p.Late, p.Sub = true, p.Sub+core.Visible(sentence(a.Reason), 300)
+	}
+	p.Sub = strings.TrimSpace(p.Sub)
 	return p, true
 }
 

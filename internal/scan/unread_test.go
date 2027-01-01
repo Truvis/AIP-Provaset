@@ -235,3 +235,18 @@ func TestWhoSaysThatAFlawIsAttacked(t *testing.T) {
 		}
 	}
 }
+
+// Past its date the added part stays in use, and everybody is told.
+func TestAnOldAddedPartIsSaid(t *testing.T) {
+	info := &model.AddedInfo{Status: model.BundleCurrent, KeyID: "add-1", DetectionsLoaded: 1, GeneratedAt: time.Date(2026, 3, 7, 0, 0, 0, 0, time.UTC), ExpiresAt: time.Date(2026, 3, 21, 0, 0, 0, 0, time.UTC)}
+	for _, stale := range []bool{false, true} {
+		info.Stale = stale
+		var out bytes.Buffer
+		if err := report.WriteTable(&out, &model.Report{Content: model.ContentInfo{Added: info}}); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(out.String(), "WARNING: they were good until 2026-03-21"); got != stale {
+			t.Errorf("stale %v:\n%s", stale, out.String())
+		}
+	}
+}

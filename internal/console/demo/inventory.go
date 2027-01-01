@@ -60,7 +60,7 @@ func (w *World) sorted(f core.MachineFilter, sort core.MachineSort, order core.O
 			worst[m.ID] = -1
 			for _, x := range w.findings {
 				if x.machine == m && x.State == core.FindingOpen && !x.Accepted(w.now()) {
-					worst[m.ID] = max(worst[m.ID], core.Urgency(x.Shown(), x.Priority, x.KEV))
+					worst[m.ID] = max(worst[m.ID], core.Urgency(x.Shown(), x.Priority, x.KEV, x.Reviewed))
 				}
 			}
 		}

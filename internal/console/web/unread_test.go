@@ -108,3 +108,18 @@ func TestWhatNobodyHasReadSaysSo(t *testing.T) {
 	a.has(t, 200, "Named by a check that no person has reviewed.")
 	v.checkPage(a)
 }
+
+func TestAnOldAutomaticPartIsLate(t *testing.T) {
+	a := &model.AddedInfo{Status: model.BundleCurrent, DetectionsLoaded: 3, GeneratedAt: demo.Now.AddDate(0, 0, -20), ExpiresAt: demo.Now.AddDate(0, 0, 1)}
+	if p, ok := automaticFact(demo.Now, a); !ok || p.Late || p.Sub != "" {
+		t.Errorf("%+v", p)
+	}
+	a.ExpiresAt = demo.Now.AddDate(0, 0, -6)
+	if p, _ := automaticFact(demo.Now, a); !p.Late || !strings.HasPrefix(p.Sub, "Good until ") || !strings.HasSuffix(p.Sub, "nothing newer came.") {
+		t.Errorf("%+v", p)
+	}
+	a.Status, a.Reason = model.BundleLastGood, "the source does not answer"
+	if p, _ := automaticFact(demo.Now, a); !strings.HasSuffix(p.Sub, "The source does not answer") {
+		t.Errorf("%+v", p)
+	}
+}

@@ -566,7 +566,7 @@ func loadRecord(statePath string, rec *setRecord, now time.Time, engine string, 
 	if err != nil {
 		return nil, fmt.Errorf("set %s: %w", rec.Dir, err)
 	}
-	ld.memory.save()
+	ld.memory.saveAll() // a pull that was cut off has checked files that this set does not have
 	bl := &bundleLoader{
 		idx: idx, records: rec.Bundles, unpack: unpack,
 		read: func(b model.Bundle) ([]byte, error) { return readRootFile(root, b.Path, model.MaxBundleBytes) },

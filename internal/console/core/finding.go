@@ -241,16 +241,20 @@ func (f Finding) StatusAt(now time.Time) FindingState {
 func (f Finding) Shown() model.Verdict { return ShownVerdict(f.Verdict, f.Origin) }
 
 // Urgency orders open findings: known exploited ones first unless the machine
-// was found not to be exposed, then by shown verdict, then by priority. A
-// higher number is more urgent. The store keeps the value in a column, so a list can
+// was found not to be exposed, then by shown verdict, then those whose detection a person
+// has read (read), then by priority. So nobody can put findings that no person has looked at
+// before the others of the same weight, however many there are. A higher number is more urgent. The store keeps the value in a column, so a list can
 // be sorted without computing it.
-func Urgency(v model.Verdict, priority model.Level, kev bool) int {
+func Urgency(v model.Verdict, priority model.Level, kev, read bool) int {
 	i := slices.Index(byUrgency, v)
 	if i < 0 {
 		return 0
 	}
 	n := (len(byUrgency) - i) * 10
 	n += max(priority.Rank(), 0)
+	if v == model.VerdictExposed && !read {
+		n -= 5 // between this verdict and the next one
+	}
 	if kev && v != model.VerdictAffectedNotExposed {
 		n += 100
 	}

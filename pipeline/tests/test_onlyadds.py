@@ -65,6 +65,7 @@ def test_nothing_else_may_be_touched(path, status):
     ([(PATH, "added", None, changed(authored_by="human")), GOOD[1]], "does not say that a program made it"),
     ([(PATH, "added", None, RAW.replace(b'"tier": "T', b'"tier": "T1", "x": "', 1)), GOOD[1]], "tier T1"),
     ([(PATH, "added", None, RAW.replace(ID.encode(), b"CVE-2026-9257", 1)), GOOD[1]], "about another flaw"),
+    ([(PATH, "added", None, json.dumps({**json.loads(RAW), "references": [{"url": "http://example.org/fix.sh", "kind": "patch"}]}).encode()), GOOD[1]], "a page without https"),
     ([(PATH, "added", None, b'{"id": "x", "id": "y"}'), GOOD[1]], "stands twice"),
     ([(PATH, "added", None, b"../../keys/release.json"), GOOD[1]], "is not JSON"),
     ([(PATH, "renamed", RAW, RAW), GOOD[1]], "it was renamed"),

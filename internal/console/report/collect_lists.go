@@ -72,7 +72,7 @@ func (c *collector) updates() {
 				versions[x.fix][v] = true
 			}
 		}
-		urgency[x.fix] = max(urgency[x.fix], core.Urgency(s.verdict, s.priority, s.kev))
+		urgency[x.fix] = max(urgency[x.fix], core.Urgency(s.verdict, s.priority, s.kev, x.full.Reviewed))
 	}
 	for k, m := range machines {
 		slices.Sort(m.Detections)
@@ -265,7 +265,7 @@ func (c *collector) accepted() error {
 			for _, f := range covered[x.ID] {
 				out.Covers++
 				out.KEV = out.KEV || f.now.kev
-				if u := core.Urgency(f.now.verdict, "", false); u > worst {
+				if u := core.Urgency(f.now.verdict, "", false, true); u > worst {
 					worst, out.Worst = u, f.now.verdict
 				}
 			}

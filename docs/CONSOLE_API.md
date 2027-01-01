@@ -857,6 +857,7 @@ type WaitingReviews interface {
 ```go
 type ActiveContent interface {
 	ActiveDetection(id string) *model.Detection
+	Automatic(id string) bool
 	Asking(fact string) []string
 }
 ```
