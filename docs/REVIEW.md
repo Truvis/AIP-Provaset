@@ -768,7 +768,7 @@ Each repair was taken out of a copy, one at a time, and the tests were run: 31 c
 
 ## Windows over SSH: the first real machines
 
-On 1 January 2027 a model agent ran the set-up on real Windows for the first time: on fresh machines of GitHub Actions, which are deleted afterwards. The branch `win-lab` has the lab (`lab/windows-real/`) and its logs stand on the page of the runs. No person has checked it.
+On 1 January 2027 a model agent ran the set-up on real Windows for the first time: on fresh machines of GitHub Actions, which are deleted afterwards. The branch `win-lab` has the lab (`lab/windows-real/`) and the logs stand on GitHub for 90 days: [the whole lab with the scripts as they are](https://github.com/Truvis/AIP-Provaset/actions/runs/53186813214), [the script killed at each change](https://github.com/Truvis/AIP-Provaset/actions/runs/53184316698), [the first try of all](https://github.com/Truvis/AIP-Provaset/actions/runs/53179238109). No person has checked it.
 
 | Machine | What it is | How it differs from a normal one |
 | --- | --- | --- |
@@ -799,7 +799,7 @@ All three: one administrator who is signed in, hundreds of programs of developer
 - **An ordinary user** of the machine could change, delete, read or rename nothing of 11 files and folders, and could not start, stop or change the task or the service.
 - **People who use SSH there** got in before, after the set-up and after `-Undo`, as an administrator and as an ordinary user. The settings were the same bytes at the end. **An open session stays open** when the script restarts the server.
 - **`-Undo`.** A list of some thousand facts about the machine before and after: accounts, groups, services, rules of the firewall, tasks, rights, files, registry. What differs is the folder above, the registry key `SOFTWARE\OpenSSH`, and what Windows does by itself meanwhile.
-- **Killed at each change.** @CUT@
+- **Killed right before a change,** as when somebody closes the window: 243 times in one run, and `-Undo` brought back the machine from before every time. On Server 2022 each of the 63 changes of the set-up with the installation of the SSH server, and each of the 37 of `-Undo`. On Server 2025 55 changes of the set-up beside a server that others use, 46 of a second set-up, and each of the 29 of `-Undo`. On Windows 11 13 of them, because a round takes five minutes there. A killed program is no power failure: that one was only played.
 - **The names of the groups in German** ("Administratoren", "Benutzer"): the set-up, the scan and `-Undo` work.
 - **The login over the network taken away**, in both ways in which companies do it: the script stops and says it, and `-Undo` takes all back.
 - **The scanner with an address of its own.** On Server 2022 the scanner ran in a container, and its packets came through the firewall of the machine. From the address behind `-From` it reads the machine. From another one it gets no answer at all. When somebody opens the port with another rule, `-Check` names that rule, and the key does not work from there.
