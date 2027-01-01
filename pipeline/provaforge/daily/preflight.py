@@ -46,7 +46,7 @@ def hosts() -> list[str]:
     from ..forge.front.published import HOSTS as LISTS
 
     pages = re.findall(r"https://([a-z0-9.-]+)/", (Path(manuals.__file__).parent / "manuals.yaml").read_text(encoding="utf-8"))
-    lab = ("deb.debian.org", "registry-1.docker.io", "auth.docker.io", "production.cloudflare.docker.com", "pypi.org", "files.pythonhosted.org", "proxy.golang.org", "sum.golang.org")
+    lab = ("deb.debian.org", "registry-1.docker.io", "auth.docker.io", "production.cloudflare.docker.com", "pypi.org", "files.pythonhosted.org", "proxy.golang.org", "sum.golang.org", "storage.googleapis.com")
     return sorted({*FEED_HOSTS, *(host for host, _ in DEFAULT_ADVISORY_RULES), *BUILDS, *LISTS, *pages, *lab, *(url.split("/")[2] for url in HOSTS)})
 
 
