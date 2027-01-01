@@ -92,7 +92,7 @@ type homeRuns struct {
 
 func (s *Server) home(w http.ResponseWriter, r *Request) error {
 	ctx, p, services := r.Context(), r.Principal, s.opts.Services
-	page := &homePage{Today: r.Now.UTC().Format("Monday, 2 January 2006")}
+	page := &homePage{Today: r.Now.Format("Monday, 2 January 2006")}
 	state, err := services.Dashboard.State(ctx, p)
 	if err != nil {
 		return err

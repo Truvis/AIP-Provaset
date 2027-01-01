@@ -1,0 +1,3 @@
+{{define "content"}}{{with .Data}}<a class="back" href="/scans">{{template "i-prev"}}Scans</a>
+<form class="drawer page-form card" id="scan-form" method="post" action="{{.Action}}" novalidate><div class="dh"><h1>{{.Heading}}</h1></div><div class="db">{{template "refused" .Form}}{{template "scan-fields" .}}</div>
+<div class="df">{{with .Sum}}<p data-sum aria-live="polite">{{.}}</p>{{else}}<p data-sum aria-live="polite" hidden></p>{{end}}<button class="btn main when-now" type="submit"{{if .Stopped}} disabled{{end}}>Start the scan</button><button class="btn main when-plan" type="submit">Plan the scan</button></div></form>{{end}}{{end}}

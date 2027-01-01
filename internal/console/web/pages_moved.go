@@ -142,18 +142,3 @@ func (s *Server) toMachine(w http.ResponseWriter, r *Request) error {
 	http.Redirect(w, r.Request, "/machines/"+id, http.StatusFound)
 	return nil
 }
-
-// scanPart reads the last part of an address below a scan.
-func (s *Server) scanPart(w http.ResponseWriter, r *Request) error {
-	if r.PathValue("what") == "report" {
-		return s.scanReport(w, r)
-	}
-	return core.NotFoundf("There is no such page.")
-}
-
-func (s *Server) scanDo(w http.ResponseWriter, r *Request) error {
-	if r.PathValue("what") == "cancel" {
-		return s.scanCancel(w, r)
-	}
-	return core.NotFoundf("There is no such page.")
-}

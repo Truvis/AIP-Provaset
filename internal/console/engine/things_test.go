@@ -94,7 +94,11 @@ func TestStopOfOneMachine(t *testing.T) {
 		b.wait(24 * time.Hour) // the queue takes the one that waited longest
 	}
 	began := make(chan struct{})
-	b.host(ms[0], func(ctx context.Context, _ *content.Set, _ scan.Options) answer { close(began); <-ctx.Done(); return answer{} })
+	b.host(ms[0], func(ctx context.Context, _ *content.Set, _ scan.Options) answer {
+		close(began)
+		<-ctx.Done()
+		return answer{}
+	})
 	s := b.queue(ms...)
 	<-began
 	place := map[string]int{}

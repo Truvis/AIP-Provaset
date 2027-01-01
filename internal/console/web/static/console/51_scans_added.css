@@ -1,0 +1,44 @@
+/* Scans: what the drawings of 50_scans.css do not have. */
+
+/* a name of a machine can be long, and it never pushes the sign beside it out of its tile */
+.tl{list-style:none} .tl b>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .tl>b svg{flex:none} .tl .five5{margin-top:6px} .tl.done{min-height:62px} .tl>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tl progress{position:absolute;left:0;bottom:0;width:100%;height:4px;margin:0;border-radius:0;background:none} .tl progress::-webkit-progress-bar{background:none;border-radius:0} .tl progress::-webkit-progress-value{background:var(--accent-t);border-radius:0} .tl progress::-moz-progress-bar{background:var(--accent-t);border-radius:0}
+.run h1,.run h2{overflow-wrap:anywhere} .run .top>div:first-child{min-width:0} .run .pc{flex:none} .run .under form{margin-left:auto;position:relative;z-index:1} .run .rest{margin-top:12px;font-size:13.5px} .run:has(.tiles){padding-bottom:28px}
+.grid>.grid>p.q{margin:-8px 0 0}
+
+/* the list */
+.t-s .of{margin-top:1px} .miss-run{color:var(--ink);font-weight:550} .miss-run svg{width:14px;height:14px;flex:none} .t-s td{font-variant-numeric:tabular-nums} .t-s .w210{width:226px}
+
+.plain>.foot{padding-inline:0}
+
+/* the steps of a machine */
+.steps4 .d{fill:var(--accent)} .steps4 .w{fill:var(--line)} .steps4 .n{fill:var(--accent);animation:pulse 1.4s ease-in-out infinite} @keyframes pulse{50%{opacity:.35}} svg.steps4{display:block;flex:none;width:142px}
+.why2{display:inline-block;margin-left:10px;color:var(--ink2);font-size:13px;vertical-align:middle;overflow-wrap:anywhere} .do2{display:inline-flex;align-items:center;gap:14px;justify-content:flex-end} .do2 .btn{position:relative;z-index:1}
+.t-sm td{vertical-align:middle} .mi>div{min-width:0} .mi a.row,.mi b{overflow-wrap:anywhere}
+
+/* a scan that is over */
+.nl li{display:flex;align-items:center;gap:14px;padding:13px 0;border-bottom:1px solid var(--line)} .nl li>svg{flex:none;width:18px;height:18px;color:var(--ink)} .nl li>div{flex:1;min-width:0;overflow-wrap:anywhere} .nl b{font-weight:600} .nl .btn{flex:none}
+.sl li>div{min-width:0;overflow-wrap:anywhere} .sl .q{max-width:190px;text-align:right;overflow-wrap:anywhere} .sl .att{margin-left:6px} .under-l{padding-top:12px;font-size:13.5px} .half>section{min-width:0} .half .sl:empty::after{content:none}
+.calm-l{display:flex;align-items:center;gap:9px;font-weight:550} .calm-l svg{width:18px;height:18px;color:var(--accent-t);stroke-width:2}
+.head .acts form{display:inline-flex} #machines>.bar-t{padding:16px 22px 14px} #machines{scroll-margin-top:20px} #machines .search{max-width:280px}
+
+/* the form */
+.if-tag,.if-plan,.two-f.if-rep2,.when-plan{display:none} form:has(input[name=m][value=tag]:checked) .if-tag{display:flex} form:has(input[value=rep]:checked) .if-rep2{display:grid} form:has(input[value=once]:checked) .if-plan,form:has(input[value=rep]:checked) .if-plan{display:block}
+form:has(input[value=once]:checked) .when-plan,form:has(input[value=rep]:checked) .when-plan{display:inline-flex} form:has(input[value=once]:checked) .when-now,form:has(input[value=rep]:checked) .when-now{display:none}
+.cks{flex-wrap:wrap;gap:8px 20px;padding:12px 0} .cks .n{color:var(--ink2)} .does{display:grid;gap:7px;color:var(--ink2);font-size:14px} .does li{display:flex;align-items:flex-start;gap:10px} .does svg{flex:none;width:16px;height:16px;margin-top:3px;color:var(--accent-t);stroke-width:1.8} .does.not svg{color:var(--ink3)}
+.drawer .err{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600} .drawer .err svg{width:14px;height:14px;color:var(--c0)} [data-theme=dark] .drawer .err svg{color:var(--c1)} .drawer .opt small{margin-top:1px}
+.pl{position:relative} .pl>*{min-width:0} .pl b,.pl span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .pl[hidden]{display:none} .plist:focus-visible{outline:2px solid var(--accent-t);outline-offset:2px} .tokens button{display:inline-flex;align-items:center;gap:6px;height:28px;max-width:200px;padding:0 8px 0 11px;border:0;border-radius:14px;background:var(--tint);color:var(--accent-t);font:550 13px/1 var(--font);cursor:pointer} .tokens button>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .tokens svg{flex:none;width:12px;height:12px;stroke-width:2} .tokens p{align-self:center;margin:0;color:var(--ink2);font-size:13px}
+.drawer .dh .pill{margin-left:12px} .plan-kv{margin:0} .ask-go{align-items:center;max-width:560px;margin-bottom:18px} .ask-go .btn{flex:none} .page-form .two-f .fld{align-content:start} .page-form .two-f{align-items:start}
+.page-form .df>p[data-sum]{flex:1 0 100%} dialog.drawer .df .btn{justify-self:start}
+
+/* the log */
+.log-said{display:grid;gap:12px;justify-items:start;max-width:1000px;margin-bottom:20px} .log-said .result{width:100%} .logp>.bar-t{max-width:1000px;padding:0 0 12px} .logp .search{max-width:280px} .logp .foot{max-width:1000px}
+.log li:target>*>summary,.log li:target>div{background:var(--tint)} .log .w{color:var(--ink2)} .log .no .w{font-weight:400} .log code{overflow-wrap:anywhere} .log li>div>span,.log summary>span{min-width:0;overflow-wrap:anywhere} .log summary::after{content:none} .log details>.let{display:grid;gap:8px;color:var(--ink2);font-size:13.5px} .log .let b{color:var(--ink)} .log .no summary>span:not(.q){font-weight:600}
+.steps-l{display:grid;gap:4px} .steps-l li{display:grid;grid-template-columns:16px minmax(0,1fr);gap:9px;align-items:start;min-height:0;padding:3px 0;border:0;font-size:13px} .steps-l svg{width:14px;height:14px;margin-top:3px;color:var(--ink3)} .steps-l code{font-size:12.5px}
+.drawer form.df{flex-direction:row;max-height:none} .sup .raw{white-space:pre;max-width:100%} .sup .more>div{padding-left:0;min-width:0} .sup .form{padding-left:0} .sup details>div{display:grid;grid-template-columns:minmax(0,1fr)} .sup .more>summary .mono{color:var(--ink)}
+
+@media (max-width:720px){
+  .run .under form{flex:1 0 100%;margin:0} .run .under form .btn{width:100%} .nl li{flex-wrap:wrap} .nl li>div{flex:1 1 60%} .do2{width:100%} .st4 .steps4{width:110px} .t-sm td.right:has(.do2){flex:1 0 100%;margin:0} .do2{justify-content:space-between} .do2 form{margin-left:auto}
+  .head .acts form .btn.main{display:inline-flex} .ask-go{flex-wrap:wrap} .sl .att{margin-left:0} .log-said .btn{width:100%} .pl span:not(.mono){font-size:12.5px} .t-s td:nth-child(3){order:-1} .log .w{display:inline}
+}
+@media (max-width:1000px) and (min-width:721px){.t-s .w76,.t-s .w90{width:64px} .tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}

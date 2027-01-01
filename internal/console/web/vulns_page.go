@@ -648,17 +648,19 @@ func faultWords(k core.ErrorKind) string {
 	return lowerFirst(core.ErrorKindLabel(k))
 }
 
-// atTime is a time after a verb: "today, 14:06", "24 December, 05:00".
+// atTime is a time after a verb: "today, 14:06", "24 December, 05:00". It is in the zone of
+// now, which is the one of the reader: see readerNow.
 func atTime(now, t time.Time) string {
+	local := t.In(now.Location())
 	switch {
 	case t.IsZero():
 		return "never"
-	case days(now, t) == 0:
-		return "today, " + t.UTC().Format("15:04")
-	case t.UTC().Year() != now.UTC().Year() && days(now, t) < -200:
-		return t.UTC().Format("2 January 2006, 15:04")
+	case daysFrom(now, t) == 0:
+		return "today, " + local.Format("15:04")
+	case local.Year() != now.Year() && daysFrom(now, t) < -200:
+		return local.Format("2 January 2006, 15:04")
 	}
-	return t.UTC().Format("2 January, 15:04")
+	return local.Format("2 January, 15:04")
 }
 
 // ---------- does it apply ----------

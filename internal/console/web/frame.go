@@ -237,7 +237,7 @@ func (s *Server) running(ctx context.Context, p core.Principal) (*RunningScans, 
 }
 
 func stoppedBand(stop *core.Stop, now time.Time, lift bool) Band {
-	b := Band{Icon: "stop", Lead: "All scans are stopped", Text: core.Visible(stop.By.Public(), 60) + ", " + moment(now, stop.Since) + ": " + core.Visible(stop.Reason, core.MaxStopReason)}
+	b := Band{Icon: "stop", Lead: "All scans are stopped", Text: core.Visible(stop.By.Public(), 60) + ", " + whenIn(now, stop.Since) + ": " + core.Visible(stop.Reason, core.MaxStopReason)}
 	if stop.Unstored {
 		b.Text += ". This could not be stored, so a restart would lift it."
 	}

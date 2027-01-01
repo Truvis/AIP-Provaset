@@ -155,6 +155,7 @@ func (w *World) finishTarget(x *scan, t *core.ScanTarget) {
 		f.LastSeenAt, f.LastScanID = at, x.ID
 	}
 	w.tallyTarget(t, m)
+	t.Things = &core.TargetThings{MachineVulns: w.thingsOn(m)[m.ID], Fixed: min(t.Closed, 1)} // finishScan counts what it changed
 }
 
 // newer is a version behind the fixed one, as a distribution has it later.
@@ -536,6 +537,9 @@ func (s scans) Start(ctx context.Context, p core.Principal, in core.NewScan) (co
 		return core.Scan{}, core.Invalidf("machine_ids", "Name machines and tags, or choose all machines, not both.")
 	case !in.All && in.NotCheckedBy == "" && len(ids)+len(in.Tags) == 0:
 		return core.Scan{}, core.Invalidf("machine_ids", "Name at least one machine or one tag.")
+	}
+	if err := core.CheckPlanCare(in.Care, core.CadenceOnce); err != nil {
+		return core.Scan{}, err
 	}
 	if err := w.halted(); err != nil {
 		return core.Scan{}, err
