@@ -15,6 +15,9 @@ type DataState struct {
 	// have no good last scan.
 	Machines   int `json:"machines"`
 	NotChecked int `json:"not_checked"`
+	// Paused are the others: nobody scans them, and their findings are of their last scan.
+	// "All machines were checked" needs NotChecked 0 and Paused 0.
+	Paused int `json:"paused"`
 	// ReadLess counts machines that were read less well than before.
 	ReadLess int `json:"read_less"`
 	// LastScanAt is the end of the last scan. First is true when it is the

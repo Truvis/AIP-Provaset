@@ -10,6 +10,7 @@
 package frozen
 
 import (
+	"sync"
 	"time"
 
 	"provaset/internal/console/core"
@@ -422,14 +423,34 @@ type Finding struct {
 	NotRun string `json:"not_checked_reason,omitempty"`
 }
 
-// Overdue is the number of whole days that the target date has passed, and
+// Overdue is the number of days of the calendar that the target date has passed, and
 // false when it has not, or when there is none.
-func (f Finding) Overdue(at time.Time) (int, bool) {
-	if f.State != core.FindingOpen || f.DueAt.IsZero() || f.DueAt.After(at) {
+func (f Finding) Overdue(d *Document) (int, bool) {
+	if f.State != core.FindingOpen || f.DueAt.IsZero() || f.DueAt.After(d.AsOf) {
 		return 0, false
 	}
-	return Days(f.DueAt, at), true
+	return d.DaysBetween(f.DueAt, d.AsOf), true
 }
+
+// zones keeps the zones that were read: a list asks for one in every line.
+var zones sync.Map
+
+// Location is the zone of the report.
+func (d *Document) Location() *time.Location {
+	if z, ok := zones.Load(d.Zone); ok {
+		return z.(*time.Location)
+	}
+	z, err := time.LoadLocation(d.Zone)
+	if err != nil {
+		z = time.UTC
+	}
+	zones.Store(d.Zone, z)
+	return z
+}
+
+// DaysBetween counts the days of the calendar between two times, as DaysLeft does: a date
+// has the same distance on a page, in a document and in a list.
+func (d *Document) DaysBetween(from, to time.Time) int { return DaysLeft(from, to, d.Location()) }
 
 // Days is the number of whole days between two moments.
 func Days(from, to time.Time) int {

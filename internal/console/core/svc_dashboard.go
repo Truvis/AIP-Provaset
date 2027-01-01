@@ -68,7 +68,7 @@ func (s *DashboardService) State(ctx context.Context, p Principal) (DataState, e
 		if err != nil {
 			return DataState{}, err
 		}
-		out := DataState{Machines: h.Enabled, NotChecked: h.NotChecked, ReadLess: h.ReadLess}
+		out := DataState{Machines: h.Enabled, Paused: h.Disabled, NotChecked: h.NotChecked, ReadLess: h.ReadLess}
 		scans, err := r.Scans(ctx, ScanFilter{Kind: KindScan, States: slices.DeleteFunc(ScanStates(), func(s ScanState) bool { return !s.Ended() })}, Page{Limit: 20})
 		if err != nil {
 			return out, err

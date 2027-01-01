@@ -508,7 +508,7 @@ func (b *builder) closedList() Section {
 		if met, known := r.Met(); known {
 			due = words("In time")
 			if !met {
-				due = cell(Span{Text: count(max(frozen.Days(r.DueAt, r.ClosedAt), 1), "day") + " late", Style: Attend | Whole})
+				due = cell(Span{Text: count(max(b.doc.DaysBetween(r.DueAt, r.ClosedAt), 1), "day") + " late", Style: Attend | Whole})
 			}
 		}
 		pkg := r.Source

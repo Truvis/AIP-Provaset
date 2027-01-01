@@ -8,7 +8,6 @@ import (
 	"io"
 	"slices"
 	"strings"
-	"time"
 
 	"provaset/internal/brand"
 	"provaset/internal/console/core"
@@ -251,8 +250,8 @@ func machineOf(d *frozen.Document, i int) frozen.Machine { return d.MachineList[
 // PlatformOf is the release of a fix: "debian 12".
 func PlatformOf(f core.Fix) string { return strings.TrimSpace(f.Distro + " " + f.Release) }
 
-func overdue(f frozen.Finding, at time.Time) any {
-	if n, late := f.Overdue(at); late {
+func overdue(d *frozen.Document, f frozen.Finding) any {
+	if n, late := f.Overdue(d); late {
 		return n
 	}
 	return nil
@@ -266,7 +265,7 @@ func findingRow(d *frozen.Document, i int) map[string]any {
 		"machine_id": m.ID, "machine": m.Name, "address": m.Address, "access_kind": string(m.Kind), "tags": strings.Join(m.Tags, ", "), "owner": f.Owner, "importance": string(m.Importance),
 		"detection_id": f.Detection, "title": f.Title, "package": f.Package, "installed_version": f.Installed, "fixed_version": f.Fixed, "verdict": string(f.Verdict), "basis": string(f.Basis),
 		"severity": string(f.Severity), "priority": string(f.Priority), "kev": f.KEV, "state": string(f.State), "first_seen_at": f.FirstSeen, "opened_at": f.OpenedAt, "last_seen_at": f.LastSeen,
-		"days_open": frozen.Days(f.OpenedAt, d.AsOf), "due_at": f.DueAt, "overdue_days": overdue(f, d.AsOf), "not_checked": f.NotRun != "" || m.State != frozen.Checked, "not_checked_reason": first(f.NotRun, m.Reason),
+		"days_open": frozen.Days(f.OpenedAt, d.AsOf), "due_at": f.DueAt, "overdue_days": overdue(d, f), "not_checked": f.NotRun != "" || m.State != frozen.Checked, "not_checked_reason": first(f.NotRun, m.Reason),
 		"resolved_at": nil, "resolution": "", "reopened": f.Reopened, "accepted_until": f.Until, "tier": string(f.Tier), "reviewed": f.Reviewed, "content_version": version, "last_scan_id": f.LastScan,
 		"finding_id": f.ID, "origin": string(f.Origin), "approved_by": f.Approved, "source_package": f.Fix.Package, "platform": PlatformOf(f.Fix), "work_state": string(f.Work),
 	}
@@ -298,7 +297,7 @@ func updateRow(d *frozen.Document, i, k int) map[string]any {
 	}
 	var late any
 	if !x.DueAt.IsZero() && !x.DueAt.After(d.AsOf) {
-		late = frozen.Days(x.DueAt, d.AsOf)
+		late = d.DaysBetween(x.DueAt, d.AsOf)
 	}
 	return map[string]any{
 		"task": i + 1, "kind": string(u.Fix.Kind), "platform": PlatformOf(u.Fix), "source_package": u.Fix.Package, "fixed_version": version, "machine_id": m.ID, "machine": m.Name, "address": m.Address,
@@ -343,12 +342,12 @@ func closedRow(d *frozen.Document, r frozen.ClosedRow) map[string]any {
 func datedRow(d *frozen.Document, f frozen.Finding) map[string]any {
 	m := machineOf(d, f.Machine)
 	result := "open"
-	if _, late := f.Overdue(d.AsOf); late {
+	if _, late := f.Overdue(d); late {
 		result = "late"
 	}
 	return map[string]any{
 		"machine_id": m.ID, "machine": m.Name, "address": m.Address, "owner": f.Owner, "importance": string(m.Importance), "detection_id": f.Detection, "title": f.Title, "package": f.Package, "verdict": string(f.Verdict),
-		"priority": string(f.Priority), "kev": f.KEV, "opened_at": f.OpenedAt, "days_open": frozen.Days(f.OpenedAt, d.AsOf), "due_at": f.DueAt, "due_rule": f.DueRule, "result": result, "overdue_days": overdue(f, d.AsOf),
+		"priority": string(f.Priority), "kev": f.KEV, "opened_at": f.OpenedAt, "days_open": frozen.Days(f.OpenedAt, d.AsOf), "due_at": f.DueAt, "due_rule": f.DueRule, "result": result, "overdue_days": overdue(d, f),
 		"closed_at": nil, "confirmed_by_last_scan": m.State == frozen.Checked && f.NotRun == "", "last_good_scan_at": m.LastGood, "finding_id": f.ID,
 	}
 }
@@ -357,7 +356,7 @@ func datedClosedRow(d *frozen.Document, r frozen.ClosedRow) map[string]any {
 	m := machineOf(d, r.Machine)
 	result, late := "closed_in_time", any(nil)
 	if ok, _ := r.Met(); !ok {
-		result, late = "closed_late", max(frozen.Days(r.DueAt, r.ClosedAt), 1)
+		result, late = "closed_late", max(d.DaysBetween(r.DueAt, r.ClosedAt), 1)
 	}
 	if !Fixed(r) {
 		result, late = "left_without_fix", nil
@@ -373,7 +372,7 @@ func exceptionRow(d *frozen.Document, i int) map[string]any {
 	x := d.Accepted.Exceptions[i]
 	left := any(nil)
 	if x.InForce(d.AsOf) {
-		left = frozen.Days(d.AsOf, x.Until)
+		left = d.DaysBetween(d.AsOf, x.Until)
 	}
 	return map[string]any{
 		"exception_id": x.ID, "kind": string(x.Kind), "scope": string(x.Scope), "machine": x.Machine, "tag": x.Tag, "detection_id": x.Detection, "title": x.Title, "package": x.Package, "reason": x.Reason, "created_by": x.By,

@@ -112,7 +112,7 @@ func TestDecisionsFollowTheRules(t *testing.T) {
 			seen[at+" used"] = true
 			o.used++
 		}
-		if _, late := x.Overdue(doc.AsOf); late {
+		if _, late := x.Overdue(doc); late {
 			o.late++
 		}
 	}

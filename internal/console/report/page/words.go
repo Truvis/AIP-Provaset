@@ -10,7 +10,6 @@ import (
 	"unicode/utf8"
 
 	"provaset/internal/console/core"
-	"provaset/internal/console/report/frozen"
 	"provaset/internal/model"
 )
 
@@ -170,7 +169,7 @@ func (b *builder) periodDays() int {
 }
 
 // daysLeft counts the days of the calendar until a date that a page shows.
-func (b *builder) daysLeft(t time.Time) int { return frozen.DaysLeft(b.doc.AsOf, t, b.loc) }
+func (b *builder) daysLeft(t time.Time) int { return b.doc.DaysBetween(b.doc.AsOf, t) }
 
 // due writes a target date, and that it has passed.
 func (b *builder) due(t time.Time, long bool) []Span {
@@ -180,7 +179,7 @@ func (b *builder) due(t time.Time, long bool) []Span {
 	case t.After(b.doc.AsOf):
 		return text(Span{Text: b.day(t), Style: Whole})
 	}
-	n := frozen.Days(t, b.doc.AsOf)
+	n := b.doc.DaysBetween(t, b.doc.AsOf)
 	switch {
 	case !long:
 		return text(Span{Text: b.day(t) + ", late", Style: Attend | Whole})

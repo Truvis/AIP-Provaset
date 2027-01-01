@@ -8,6 +8,7 @@ import (
 
 	"provaset/internal/console/core"
 	"provaset/internal/console/report/frozen"
+	"provaset/internal/console/report/lists"
 	"provaset/internal/console/report/page"
 	"provaset/internal/model"
 )
@@ -232,5 +233,16 @@ func TestDaysLeft(t *testing.T) {
 		if got := frozen.DaysLeft(now, at, time.UTC); got != want {
 			t.Errorf("%v: %d days, want %d", at, got, want)
 		}
+	}
+	// The lists count in the zone of the report too, and a date that is over as the pages do:
+	// one of 3 November is 53 days late on 26 December, whatever the time of day.
+	doc := &frozen.Document{AsOf: now, Zone: "Europe/Berlin", MachineList: make([]frozen.Machine, 1)}
+	doc.FindingList = []frozen.Finding{{State: core.FindingOpen, DueAt: time.Date(2026, 11, 3, 20, 0, 0, 0, time.UTC)}}
+	if n, late := doc.FindingList[0].Overdue(doc); n != 53 || !late {
+		t.Errorf("%d days late, %v", n, late)
+	}
+	doc.Accepted = &frozen.Accepted{Exceptions: []frozen.Exception{{Until: time.Date(2027, 1, 10, 23, 30, 0, 0, time.UTC)}}} // the 11th in Berlin
+	if rows, _ := lists.Of(doc, "accepted.in_force"); rows.Len != 1 || rows.Row(0)["days_left"] != 16 {
+		t.Errorf("the list of exceptions: %+v", rows)
 	}
 }

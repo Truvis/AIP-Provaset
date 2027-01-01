@@ -40,7 +40,9 @@ func TestWhatNewContentHasProven(t *testing.T) {
 			change("CVE-4", model.VerdictAffectedNotExposed, model.VerdictExposed, core.OriginDetection, core.CauseMachine, 16), // somebody changed a setting
 		}, anna)
 	})
-	list := get(t, s, func(r core.Reader) (core.List[core.ContentVersion], error) { return r.ContentVersions(ctx, core.Page{}) })
+	list := get(t, s, func(r core.Reader) (core.List[core.ContentVersion], error) {
+		return r.ContentVersions(ctx, core.Page{})
+	})
 	got := map[int64]int{}
 	for _, v := range list.Items {
 		got[v.Version] = v.Proven

@@ -96,6 +96,10 @@ func TestPausedMachinesAreNamed(t *testing.T) {
 	if f, board := blocks[core.BlockFigures].Figures, blocks[core.BlockBoard].Board; f.Machines != 1 || f.Paused != 2 || board.Machines != 1 || board.Paused != 2 || board.ReadToday != 1 || !f.LastReadAt.Equal(b.now()) {
 		t.Errorf("all machines: %+v, %+v", f, board)
 	}
+	page, _ := b.page(viewer, core.StartQuery{View: core.StartSecurity})
+	if s := page.State; s.Machines != 1 || s.Paused != 2 {
+		t.Errorf("the state on every page: %+v", s)
+	}
 
 	// The groups of the list say it on both levels.
 	g, err := core.NewGroupService(b.store, b.now).Findings(bg, viewer, core.GroupQuery{By: core.ByOwner, Then: core.ByMachine, Filter: core.FindingFilter{States: []core.FindingState{core.FindingOpen}, Owners: []string{"Museum"}}}, core.Page{})
@@ -172,11 +176,16 @@ func TestNoListsAboutAttacks(t *testing.T) {
 	b := newStart(t, newOffice(t))
 	content := noLists{benchContent: b.content}
 	b.start = core.NewStartService(b.store, content, core.NewDashboardService(b.store, content, nil, b.now), core.NewActivityService(b.store, b.now), b.looks, b.now)
-	b.scanned(b.owned("kiosk", "Kiosk"), "x", ofPackage("CVE-1", "libwebp", model.VerdictExposed, false))
+	m := b.owned("kiosk", "Kiosk")
+	b.scanned(m, "x", ofPackage("CVE-1", "libwebp", model.VerdictExposed, true)) // while the lists were there
+	b.wait(29 * 24 * time.Hour)
+	b.scanned(m, "x", ofPackage("CVE-1", "libwebp", model.VerdictExposed, false))
 	for _, v := range []core.StartView{core.StartManagement, core.StartProgramme, core.StartWork} {
 		_, blocks := b.page(viewer, core.StartQuery{View: v, Owner: "Kiosk", Blocks: []core.BlockID{core.BlockAnswer, core.BlockFigures, core.BlockInstall}})
 		if a, f, i := blocks[core.BlockAnswer].Answer, blocks[core.BlockFigures].Figures, blocks[core.BlockInstall].Install; a.Missing != model.AttackNoData || f.Missing != model.AttackNoData || i.Missing != model.AttackNoData {
 			t.Errorf("%s: a zero without a word: %q %q %q", v, a.Missing, f.Missing, i.Missing)
+		} else if f.UsedThen.Known || !f.Exposed.Known {
+			t.Errorf("%s: one machine less since the lists are gone: %+v", v, f.UsedThen)
 		}
 	}
 }

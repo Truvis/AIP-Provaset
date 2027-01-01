@@ -656,7 +656,8 @@ func (r *run) figures(ctx context.Context, rd Reader) (*FiguresBlock, error) {
 		if f.UsedThen.Before, err = rd.UsedAtEnd(ctx, r.spans().Scope, first.Day); err != nil {
 			return nil, err
 		}
-		f.UsedThen.BeforeDay, f.UsedThen.Known = first.Day, true
+		// Without the lists the number of today is not known, so nothing can have gone down.
+		f.UsedThen.BeforeDay, f.UsedThen.Known = first.Day, f.Missing == ""
 	}
 	f.UsedThen.Now, f.LateThen.Now = f.UsedMachines, f.LateExposed
 	f.LateThen.BeforeDay, f.LateThen.Before, f.LateThen.Known, err = rd.LateSince(ctx, r.spans().Scope, line[0].Day)

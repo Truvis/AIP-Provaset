@@ -138,7 +138,7 @@ func (b *builder) overdue() Section {
 		case f.NotRun != "":
 			sure = cell(attend("An older scan"))
 		}
-		days, _ := f.Overdue(b.doc.AsOf)
+		days, _ := f.Overdue(b.doc)
 		t.Rows = append(t.Rows, Row{Cells: []Cell{cell(b.machine(f.Machine)...), cell(flaw(f.Fix.Package, f.Detection)...), cell(verdict(f.Verdict)), cell(owner(f.Owner)), cell(Span{Text: b.day(f.DueAt), Style: Whole}), cell(attend(num(days))), sure}})
 	}
 	s.Blocks = append(b.cut(n, len(list)), t)

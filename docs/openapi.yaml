@@ -11390,6 +11390,7 @@ components:
       required:
         - machines
         - not_checked
+        - paused
         - read_less
         - first
         - content_version
@@ -11400,6 +11401,8 @@ components:
         machines:
           type: integer
         not_checked:
+          type: integer
+        paused:
           type: integer
         read_less:
           type: integer
