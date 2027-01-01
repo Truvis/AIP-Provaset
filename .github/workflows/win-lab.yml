@@ -10,10 +10,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: win-lab
-  cancel-in-progress: true
-
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -43,29 +39,40 @@ jobs:
           path: given
           retention-days: 3
 
-  first:
+  windows:
+    name: ${{ matrix.part }} ${{ matrix.image }}${{ matrix.clean && ' clean' || '' }}
     needs: build
     runs-on: ${{ matrix.image }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
+        part: [first, attack, inuse]
         image: [windows-2022, windows-2025, windows-11-arm]
+        clean: [false]
+        include:
+          - {part: first, image: windows-2022, clean: true}
+          - {part: first, image: windows-2025, clean: true}
+          - {part: attack, image: windows-2025, clean: true}
     steps:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: given
           path: C:\given
-      - name: The first run
+      - name: Run it
         shell: powershell
+        env:
+          PART: ${{ matrix.part }}
+          CLEAN: ${{ matrix.clean }}
         run: |
           $a = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'amd64' }
           Copy-Item "C:\given\bin\provaset-$a.exe" C:\given\bin\provaset.exe
-          powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\given\lab\first.ps1
+          if ($env:CLEAN -eq 'true') { powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\given\lab\clean.ps1 }
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\given\lab\$env:PART.ps1"
           exit $LASTEXITCODE
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
-          name: first-${{ matrix.image }}
+          name: ${{ matrix.part }}-${{ matrix.image }}-${{ matrix.clean }}
           path: C:\lab
           retention-days: 7
