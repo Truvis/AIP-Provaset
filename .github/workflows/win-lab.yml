@@ -47,9 +47,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [folder]
+        part: [first, attack, inuse, probe, compare, folder]
         image: [windows-2022, windows-2025, windows-11-arm]
         clean: [false]
+        include:
+          - {part: firewall, image: windows-2022, clean: false}
+          - {part: firewall, image: windows-2025, clean: true}
+          - {part: first, image: windows-2022, clean: true}
+          - {part: first, image: windows-2025, clean: true}
+          - {part: first, image: windows-11-arm, clean: true}
     steps:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:

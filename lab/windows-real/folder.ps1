@@ -1,27 +1,18 @@
-# The folder C:\Users\provaset stayed after -Undo. Why, and what takes it away?
+# A folder of the scan account that Windows no longer holds, as after a restart: -Undo takes it away.
 . "$PSScriptRoot\common.ps1"
-$address = Get-OwnAddress
-$key = New-Keys
 function Use-Script { param([string]$More, [string]$Answer = 'yes') Start-Owner "powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File '$Script' $More" $Answer }
-function Show-Profile {
-    param([string]$When)
-    $p = Get-CimInstance Win32_UserProfile -Filter "SID='$sid'"
-    Say "$When`: there: $([bool]$p), loaded: $($p.Loaded), last use: $($p.LastUseTime), hive: $(Test-Path "Registry::HKEY_USERS\$sid"), classes: $(Test-Path "Registry::HKEY_USERS\${sid}_Classes"), processes: $(@(Get-CimInstance Win32_Process | Where-Object { (Invoke-CimMethod $_ -MethodName GetOwnerSid -ErrorAction SilentlyContinue).Sid -eq $sid } | ForEach-Object Name) -join ',')"
-    Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$sid" -ErrorAction SilentlyContinue | Format-List ProfileImagePath, State, RefCount, Flags
-}
-function Remove-It { try { Get-CimInstance Win32_UserProfile -Filter "SID='$sid'" | Remove-CimInstance -ErrorAction Stop; Say 'REMOVED' } catch { Say "NOT REMOVED: $($_.Exception.GetType().Name) $($_.Exception.Message) $('0x{0:X8}' -f $_.Exception.HResult)" } }
-Part 'Set up and log in' {
+Part 'A folder that is left' {
     [void](New-Item -ItemType Directory -Force $S); Copy-Item "$Given\windows\Prepare-ProvasetTarget.ps1" $S
-    Use-Script "-Key '$key' -From $address"; Check ($Code -eq 0) "the set-up ($Code)"
-    $script:sid = (Get-LocalUser provaset).SID.Value
-    Show-Profile 'before the first login'
-    [void](Set-HostKey $address); $r = Read-Machine $address ''; Check ($r.Code -eq 0) "a login: $($r.Err.Trim())"
-    Show-Profile 'right after it'; Remove-It
-    Start-Sleep 30; Show-Profile '30 seconds later'; Remove-It
-    Restart-Service sshd; Start-Sleep 3; Show-Profile 'after a restart of the service'; Remove-It
-    Stop-Service sshd; Start-Sleep 3; Show-Profile 'after a stop of the service'; Remove-It
-    Native 'reg.exe' @('unload', "HKU\${sid}_Classes"); Native 'reg.exe' @('unload', "HKU\$sid"); Show-Profile 'after reg unload'; Remove-It
-    Show-Profile 'at the end'; "folder: $(Test-Path C:\Users\provaset)"
-    Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Microsoft-Windows-User Profiles Service' } -MaxEvents 8 -ErrorAction SilentlyContinue | ForEach-Object { "$($_.TimeCreated.ToString('HH:mm:ss')) $($_.Id) $($_.Message -replace '\s+', ' ')" }
+    $c = New-Person 'provaset'; $d = New-Person 'provaset2'; $sid = (Get-LocalUser provaset).SID.Value
+    foreach ($x in $c, $d) { $p = Start-Process "$env:SystemRoot\System32\cmd.exe" '/c whoami' -Credential $x -LoadUserProfile -WorkingDirectory C:\ -PassThru -Wait }
+    for ($i = 0; $i -lt 30 -and (Get-CimInstance Win32_UserProfile -Filter "SID='$sid'").Loaded; $i++) { Start-Sleep 2 }
+    Get-CimInstance Win32_UserProfile | Where-Object LocalPath -like '*provaset*' | Format-Table LocalPath, Loaded, SID
+    Check (Test-Path C:\Users\provaset) 'the folder is there'
+    Use-Script '-Undo'; Check ("$Said" -match 'Nothing to do' -and (Test-Path C:\Users\provaset)) 'while the account is there, it is the one of somebody and stays'
+    Remove-LocalUser provaset
+    Use-Script '-Undo' 'no'; Check ($Code -eq 1 -and (Test-Path C:\Users\provaset)) 'no is no'
+    Use-Script '-Undo'; Check ($Code -eq 0 -and -not (Test-Path C:\Users\provaset)) "-Undo takes it away ($Code)"
+    Check (Test-Path C:\Users\provaset2) 'the folder of another account with a name like it stays'
 }
-exit 0
+Say "$Bad wrong"
+exit $(if ($Bad) { 1 } else { 0 })

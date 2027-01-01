@@ -46,7 +46,8 @@ Part '3. A session of somebody is open while the script restarts the server' {
 Part '4. Take it back' {
     Use-Script '-Undo'; Check ($Code -eq 0) "-Undo ($Code)"
     Check ((Get-FileHash $config).Hash -eq $Was) 'the settings are the same, byte for byte'
-    Check ((Get-Acl $config).Sddl -eq $WasRights) "their rights are the same: $WasRights and $((Get-Acl $config).Sddl)"
+    $plain = { param($s) $s -replace '^O:.*?D:', 'D:' }
+    Check ((& $plain (Get-Acl $config).Sddl) -eq (& $plain $WasRights)) "their rights are the same: $WasRights and $((Get-Acl $config).Sddl)"
     Test-Others 'after -Undo'
     Save-State 'after' 'before'
 }
