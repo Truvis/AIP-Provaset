@@ -110,8 +110,9 @@ func (t *tx) CountContentEffect(ctx context.Context, version int64, opened, reti
 }
 
 // systemOf is the system of a machine m, as the version data names it, or as
-// the machine calls itself before a scan has compared anything.
-const systemOf = "coalesce(nullif(m.version_json ->> 'platform', ''), m.os)"
+// the machine calls itself before a scan has compared anything. The column is empty for a
+// machine that version 1 has scanned last.
+const systemOf = "coalesce(nullif(nullif(m.version_json, '') ->> 'platform', ''), m.os)"
 
 func (t *tx) Systems(ctx context.Context) ([]core.SystemMachines, error) {
 	return all(ctx, t, func(row scanner) (s core.SystemMachines, err error) { return s, row.Scan(&s.System, &s.Machines) },
