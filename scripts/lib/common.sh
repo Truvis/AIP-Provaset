@@ -17,6 +17,8 @@ PROJECT_DIR=$(CDPATH='' cd -- "$SCRIPTS_DIR/.." && pwd)
 SCRIPT_NAME=$(basename -- "$0")
 SCANNER_IMAGE=${PROVASET_IMAGE:-provaset:dev}
 TOOLS_IMAGE=${PROVASET_TOOLS_IMAGE:-provaset-tools:dev}
+# Where .github/workflows/image.yml puts the two images that GitHub has built.
+READY_IMAGES=ghcr.io/truvis/provaset
 DATA_DIR=${PROVASET_DATA:-${HOME:?the variable HOME is not set}/provaset-data}
 DATA_MARK=.provaset-data
 SERVICE_COMPOSE=$PROJECT_DIR/examples/host-rootfs/docker-compose.yml
@@ -25,6 +27,8 @@ CONTENT_DAYS=14
 # Answers for "ask". A script sets them from --yes and --dry-run.
 ASSUME_YES=no
 DRY_RUN=no
+# --build: do not fetch the ready images.
+BUILD_HERE=no
 
 umask 022
 
@@ -274,8 +278,48 @@ build_image() {
 build_images() {
     version=$(sed -n 's/^const EngineVersion = "\(.*\)"$/\1/p' "$PROJECT_DIR/internal/model/doc.go")
     build_image --build-arg "VERSION=${version:-unknown}" --build-arg "REVISION=$(git -C "$PROJECT_DIR" rev-parse HEAD 2>/dev/null || echo unknown)" \
-        --build-arg "CREATED=$(date -u +%Y-%m-%dT%H:%M:%SZ)" -t "$1" "$PROJECT_DIR"
-    build_image --build-arg "SCANNER_IMAGE=$1" -f "$SCRIPTS_DIR/tools/Dockerfile" -t "$2" "$PROJECT_DIR"
+        --build-arg "CREATED=$(date -u +%Y-%m-%dT%H:%M:%SZ)" --label "io.provaset.source=$(ready_key || echo changed)" -t "$1" "$PROJECT_DIR"
+    build_image --label "io.provaset.source=$(ready_key || echo changed)" --build-arg "SCANNER_IMAGE=$1" -f "$SCRIPTS_DIR/tools/Dockerfile" -t "$2" "$PROJECT_DIR"
+}
+
+# ready_key prints the name of the ready images for this checkout: a checksum of
+# everything that they are built from. Without git, or when one of these files
+# was changed here, there are no ready images, and it fails.
+ready_key() {
+    command -v git >/dev/null 2>&1 || return 1
+    set -- Dockerfile .dockerignore go.mod go.sum cmd internal schema pipeline scripts/tools
+    changed=$(git -C "$PROJECT_DIR" status --porcelain -- "$@" 2>/dev/null) || return 1
+    [ -z "$changed" ] || return 1
+    files=$(git -C "$PROJECT_DIR" ls-tree HEAD -- "$@" 2>/dev/null) || return 1
+    [ "$(printf '%s\n' "$files" | wc -l)" -eq "$#" ] || return 1
+    printf '%s\n' "$files" | sha256sum | cut -c1-40
+}
+
+# fetch_images <scanner> <tools> takes the images that GitHub has built from
+# exactly the source code of this checkout. It fails when there are none.
+fetch_images() {
+    [ "$(uname -m)" = x86_64 ] || return 1
+    key=$(ready_key) || return 1
+    for part in scanner tools; do
+        ready=$READY_IMAGES:$part-$key
+        dk pull -q "$ready" >/dev/null 2>"$TEMP_DIR/pull.log" || return 1
+        [ "$(dk image inspect -f '{{index .Config.Labels "io.provaset.source"}}' "$ready")" = "$key" ] || return 1
+    done
+    dk tag "$READY_IMAGES:scanner-$key" "$1"
+    dk tag "$READY_IMAGES:tools-$key" "$2"
+    dk image rm "$READY_IMAGES:scanner-$key" "$READY_IMAGES:tools-$key" >/dev/null
+}
+
+# get_images <scanner> <tools> fetches both images, or builds them here.
+get_images() {
+    if [ "$BUILD_HERE" = no ]; then
+        say "GitHub has built the images from the same source code. Fetching them, about 100 MB."
+        if fetch_images "$1" "$2"; then return 0; fi
+        say "There are no ready images for this version and this machine, or GitHub did not answer."
+    fi
+    say "Building them here. The first time this downloads about 400 MB and takes 3 to 15 minutes."
+    say "After that only what changed is built."
+    build_images "$1" "$2"
 }
 
 # take_program copies the program itself out of the image, for the scan of
