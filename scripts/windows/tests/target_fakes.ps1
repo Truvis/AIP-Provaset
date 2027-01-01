@@ -118,7 +118,14 @@ function Invoke-PvtProgram {
     param([string]$Program, [string[]]$Arguments)
     foreach ($a in $Arguments) { if ($a.Contains('"') -or $a.EndsWith('\')) { throw "this word would not reach the program whole: $a" } }
     switch -Regex ($Program) {
-        '^C:\\Windows\\System32\\OpenSSH\\sshd\.exe$' { return Invoke-Real -Words $Arguments -Path $Arguments[[Array]::IndexOf($Arguments, '-f') + 1] }
+        '^C:\\Windows\\System32\\OpenSSH\\sshd\.exe$' {
+            # Seen on Windows Server 2022, 2025 and Windows 11: with a "Match Group" the server signs the account in to know its
+            # groups, and it may do that only for SYSTEM, for the person who asks, and for a name that nobody has.
+            $path = $Arguments[[Array]::IndexOf($Arguments, '-f') + 1]
+            $who = ''; if ("$Arguments" -match 'user=([^,]*),') { $who = $Matches[1] }
+            if ($who -ne $global:M.me -and $global:M.users.ContainsKey($who) -and [Text.Encoding]::Latin1.GetString((Get-PvtBytes $path)) -match '(?im)^[ \t]*Match[ \t]+Group') { return @{ Code = 255; Lines = @("ga_init, unable to resolve user $who") } }
+            return Invoke-Real -Words $Arguments -Path $path
+        }
         '^C:\\Windows\\System32\\OpenSSH\\ssh-keygen\.exe$' {
             if ("$($Arguments[0..1])" -ne '-l -f' -or -not $global:M.files.ContainsKey($Arguments[2])) { return @{ Code = 255; Lines = @('no') } }
             return @{ Code = 0; Lines = @('256 SHA256:0123456789abcdefghijABCDEFGHIJ0123456789+/a SYSTEM@PVS-HOST-77 (ED25519)') }
@@ -273,13 +280,30 @@ function Add-LocalGroupMember { [CmdletBinding()] param([string]$SID, [string[]]
 # --- the task -------------------------------------------------------------------------------------
 function Get-ScheduledTask { [CmdletBinding()] param([string]$TaskPath, [string]$TaskName) $t = $global:M.tasks["$TaskPath$TaskName"]; if ($t) { [pscustomobject]@{ State = 'Ready'; Principal = [pscustomobject]@{ UserId = $(if ($t['shown']) { $t.shown } else { ([xml]$t.xml).Task.Principals.Principal.UserId }) } } } else { Stop-NotFound $PSCmdlet $TaskName } }
 function Get-ScheduledTaskInfo { [CmdletBinding()] param([string]$TaskPath, [string]$TaskName) [pscustomobject]@{ LastTaskResult = [uint32]$global:M.tasks["$TaskPath$TaskName"].last } }
-function Register-ScheduledTask { [CmdletBinding()] param([string]$TaskPath, [string]$TaskName, [string]$Xml, [switch]$Force) Use-Change 'register the task'; [void]([xml]$Xml); $global:M.tasks["$TaskPath$TaskName"] = @{ xml = $Xml; last = 267011 }; $global:M.taskfolder = $true; [pscustomobject]@{ TaskName = $TaskName } }
-function Unregister-ScheduledTask { [CmdletBinding(SupportsShouldProcess)] param([string]$TaskPath, [string]$TaskName) if (-not $PSBoundParameters.ContainsKey('Confirm')) { throw 'it would ask' }; Use-Change 'remove the task'; $global:M.tasks.Remove("$TaskPath$TaskName") }
+function Register-ScheduledTask { [CmdletBinding()] param([string]$TaskPath, [string]$TaskName, [string]$Xml, [switch]$Force) Use-Change "register the task $TaskName"; [void]([xml]$Xml); $global:M.tasks["$TaskPath$TaskName"] = @{ xml = $Xml; last = 267011 }; $global:M.taskfolder = $true; [pscustomobject]@{ TaskName = $TaskName } }
+function Unregister-ScheduledTask { [CmdletBinding(SupportsShouldProcess)] param([string]$TaskPath, [string]$TaskName) if (-not $PSBoundParameters.ContainsKey('Confirm')) { throw 'it would ask' }; Use-Change "remove the task $TaskName"; $global:M.tasks.Remove("$TaskPath$TaskName") }
 function Stop-ScheduledTask { [CmdletBinding()] param([string]$TaskPath, [string]$TaskName) }
 function Test-PvtTaskFolder { return $global:M.taskfolder }
-function Remove-PvtTaskFolder { Use-Change 'remove the folder of the task'; $global:M.taskfolder = $false }
+function Remove-PvtTaskFolder { Use-Change 'remove the folder of the task'; if ($global:M.tasks.Count) { throw 'the folder is not empty' }; $global:M.taskfolder = $false }
+function Start-Asking {
+    # The task that asks the SSH server: SYSTEM runs its lines one after the other, in the grammar of cmd.exe
+    param($Task)
+    if ($global:M.asking -eq 'never runs') { return }
+    $task = ([xml]$Task.xml).Task
+    if ($task.Principals.Principal.UserId -ne 'S-1-5-18' -or @($task.Actions.Exec).Count -gt 32) { throw 'another task than expected' }
+    foreach ($e in $task.Actions.Exec) {
+        if ($e.Command -cne 'C:\Windows\system32\cmd.exe') { throw $e.Command }
+        if ($e.Arguments -cmatch '^/d /s /c "echo PROVASET END > "([^"]+)""$') { Set-Played $Matches[1] ([byte[]]@(69)); continue }
+        if ($e.Arguments -cnotmatch '^/d /s /c "\("C:\\Windows\\System32\\OpenSSH\\sshd\.exe" -T -f "([^"]+)" -C ([A-Za-z0-9=,.:]+) && echo PROVASET OK\) > "([^"]+)" 2>&1"$') { throw "another line than expected: $($e.Arguments)" }
+        $file = $Matches[1]; $from = $Matches[2]; $to = $Matches[3]
+        $r = Invoke-Real -Words '-T', '-f', $file, '-C', $from -Path $file
+        if ($global:M.asking -eq 'no login over the network') { $r = @{ Code = 255; Lines = @('ga_init, unable to resolve user provaset') } }
+        Set-Played $to ([Text.Encoding]::Latin1.GetBytes([string]::Join("`r`n", @($r.Lines) + $(if ($r.Code -eq 0) { 'PROVASET OK' })) + "`r`n"))
+    }
+}
 function Start-ScheduledTask {
     [CmdletBinding()] param([string]$TaskPath, [string]$TaskName)
+    if ($TaskName -eq 'Ask') { Start-Asking $global:M.tasks["$TaskPath$TaskName"]; return }
     Use-Change 'start the task'
     $data = 'C:\ProgramData\Provaset'
     if ($global:M.reading -eq 'fails') { Set-Played "$data\facts.error" ([Text.Encoding]::ASCII.GetBytes('ManagementException')); $global:M.tasks["$TaskPath$TaskName"].last = 2; return }
