@@ -146,7 +146,8 @@ func (s *Schedules) tellHeld(ctx context.Context, tx core.Tx, x core.Schedule, n
 	s.log.Warn("a run of a schedule waits for content", "schedule", x.Name, "due", x.NextRunAt)
 	return errors.Join(
 		tx.SetSetting(ctx, core.Setting{Key: settingHeld, Value: value, UpdatedAt: now, UpdatedBy: scheduler.Actor()}),
-		core.Tell(ctx, s.opts.Notifier, tx, core.Notice{Kind: core.NoticeScheduleCut, At: now, Path: "/settings/content",
+		// The kind is the one of a scan that failed: whoever wants to hear of that wants to hear that none runs.
+		core.Tell(ctx, s.opts.Notifier, tx, core.Notice{Kind: core.NoticeScanFailed, At: now, Path: "/settings/content",
 			Subject: core.Visible(x.Name, core.MaxMachineName) + ": the scan waits for detection content", Lines: []string{problem, "It starts by itself when the content is there."}}))
 }
 

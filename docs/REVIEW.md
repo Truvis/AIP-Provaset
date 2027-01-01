@@ -861,6 +861,19 @@ Real Windows machines with the newest programs had up to 17 flaws "version unkno
 
 Programs with several lines at once stay as they were: Zabbix 5.0.19 is repaired and 5.4.8 is not, and the record of CVE-2022-23133 looks like those of the others.
 
+# An overdue schedule after an update
+
+Tried on 1 January 2027 with a database that version 0.4.0 had made and used: 5 machines, 1,044 findings, 27 scans and a schedule that was due. Its content was made and signed by the programs of version 0.4.0 from real lists: 7 detections and 69 files of version data. Each program ran in a container on a copy of the same directory. The machines themselves were not there, so a scan that starts ends with "None of the machines could be checked".
+
+| Started on that directory | Stored content | What happened |
+| --- | --- | --- |
+| Version 0.4.0 | none yet | The scan started 6 seconds before the content came, and failed with "There is no detection content yet". A message about a failed scan went out |
+| The merged program before the repair | none | The same, 5 seconds before the content came. The run of that night was over |
+| The merged program before the repair | there | The scan was queued 9 seconds before the content was loaded, and waited for it |
+| Now | there | Content after 16 seconds, the scan 2 seconds later. No message before |
+| Now | none | Content after 5 seconds, the scan one second later. No message before |
+| Now | none, and the source has none | No scan. One message that the run waits, with the reason. The schedule stays due |
+
 # Review of Windows over SSH
 
 A model agent attacked commit `88e8a435` on 26 December 2026: as a thief of the key, as an ordinary user of the machine, as a machine that lies, as an administrator with bad luck, and as the owner who reads the page. It reported 14 findings: 4 high, 6 medium, 4 low. A second model agent reproduced them, made the repairs and their tests and wrote the table. A third one checked each of the 14 again on 1 January 2027 and found six neighbours of them, which stand below. No person has checked any of it.

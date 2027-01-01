@@ -183,7 +183,7 @@ There are four kinds, and it gets all of them. With `--for "linux windows"` it g
 | `windows` | Windows, Exchange, SQL Server, SharePoint, Office, .NET and others | about 20 minutes | some minutes |
 | `network` | Firewalls, switches and other devices of 45 systems, VMware vCenter and ESXi | an hour | some minutes |
 
-**Start the first run in the evening.** It asks single makers for thousands of documents, one after the other and with a pause. You can stop it: the next run goes on there. It needs 3 GB of memory and 3 GB of free disk, and keeps 2 GB.
+**Start the first run in the evening.** It asks single makers for thousands of documents, one after the other and with a pause. It has two parts: the Linux machines can be scanned after the first one, and the makers are asked in the second. Each minute it says which list it reads or how many notices of a maker are left. You can stop it with Ctrl-C: the next run goes on there. It needs 3 GB of memory and 3 GB of free disk, and keeps about 2 GB.
 
 **What is missing says so.** At its end the script lists what is in the data now. **Settings, Detection content** has a line for each kind, with its age and how many of the attacked flaws on the list of CISA it names. When a kind is missing, the page of every machine that would need it says that the content has no version data about it, and the machine does not count as fully checked.
 
@@ -225,6 +225,8 @@ Give machines **tags**, for example `web` or `berlin`. Schedules and reports use
 ## 7. Schedules, reports, mail
 
 **Scans, Schedules, New schedule.** Choose tags, days and time, and the latest time at which one more machine may be started. **Look at the field "Time zone":** it says `UTC` until you type a city, for example `Europe/Berlin`. Press **Work out the next runs again**, and the page shows the next runs in that zone. The machine whose last try is longest ago comes first, so a window that is too short leaves out others each time.
+
+**A schedule waits for the detection content.** After a start or an update the console loads it first, which takes up to some minutes with all version data. A run that is due starts then. When no content can be got, one message says `the scan waits for detection content` with the reason, and no scan runs and fails in the meantime. When its latest start time is over by then, it is left out, and its schedule says so.
 
 **Reports, New report.** Nine types, from two pages for the management to a ZIP file with every list. A report keeps the numbers of the moment it was made. It comes as a web page, PDF, Word, PowerPoint, Markdown, CSV or XLSX, whatever fits its type. A report can be planned as well.
 
@@ -405,6 +407,14 @@ location / {
 The address can change when Docker makes the network again. The console then refuses the proxy, and you print it once more.
 
 **A proxy on the way to the internet.** Set `HTTPS_PROXY` before you start `install.sh`, `update-console.sh` or `get-version-data.sh`. When it inspects the traffic, name a file with its certificates in `PROVASET_BUILD_CA`. The console itself does not need the internet.
+
+Docker needs to know that certificate too, or it cannot load its base images and says `x509: certificate signed by unknown authority`. On Debian and Ubuntu, with the name of your file in the place of `company.crt`:
+
+```sh
+sudo cp company.crt /usr/local/share/ca-certificates/
+sudo update-ca-certificates
+sudo systemctl restart docker
+```
 
 ## 15. The configuration file
 
