@@ -48,6 +48,16 @@ func Lint(raw []byte) (*Test, []model.Issue) {
 		bad(model.IssueParse, "", "%s", clip(err.Error(), 300))
 		return nil, out
 	}
+	// Before the schema, which would look at every branch of a deep rule in every form.
+	for _, r := range []struct {
+		path string
+		rule Rule
+	}{{"/open_when", t.OpenWhen}, {"/shut_when", t.ShutWhen}} {
+		if r.rule.deeper(maxDepth) {
+			bad(IssueRule, r.path, "the rule is more than %d deep", maxDepth)
+			return &t, out
+		}
+	}
 	if err := schema.Validate(schema.RealTestID, raw); err != nil {
 		bad(model.IssueSchema, "", "%s", clip(err.Error(), 600))
 		return &t, out // what follows relies on the form
@@ -108,10 +118,7 @@ func Lint(raw []byte) (*Test, []model.Issue) {
 		path string
 		rule Rule
 	}{{"/open_when", t.OpenWhen}, {"/shut_when", t.ShutWhen}} {
-		r.rule.walk(r.path, 1, func(path string, depth int, leaf Rule) {
-			if depth > maxDepth {
-				bad(IssueRule, path, "the rule is more than %d deep", maxDepth)
-			}
+		r.rule.walk(r.path, func(path string, leaf Rule) {
 			if leaf.Field == "" {
 				return
 			}
@@ -195,14 +202,19 @@ func stepWord(s Step) string {
 }
 
 // walk calls f for every node of the rule.
-func (r Rule) walk(path string, depth int, f func(path string, depth int, r Rule)) {
-	f(path, depth, r)
+func (r Rule) walk(path string, f func(path string, r Rule)) {
+	f(path, r)
 	for i, x := range r.All {
-		x.walk(fmt.Sprintf("%s/all/%d", path, i), depth+1, f)
+		x.walk(fmt.Sprintf("%s/all/%d", path, i), f)
 	}
 	for i, x := range r.Any {
-		x.walk(fmt.Sprintf("%s/any/%d", path, i), depth+1, f)
+		x.walk(fmt.Sprintf("%s/any/%d", path, i), f)
 	}
+}
+
+// deeper reports whether the rule has more than n levels.
+func (r Rule) deeper(n int) bool {
+	return n == 0 || slices.ContainsFunc(append(slices.Clone(r.All), r.Any...), func(x Rule) bool { return x.deeper(n - 1) })
 }
 
 // positive reports whether the rule can only be true when a word that it names is in an
@@ -243,9 +255,10 @@ var hump = regexp.MustCompile(`([a-z0-9])([A-Z])`)
 
 // pages are the paths that a test may ask for with GET and HEAD although no person has read
 // it. No list of bad words holds off every path that does something, so for a file that
-// nobody has looked at the way round counts: only what stands here. Each one is the page
-// itself, as its maker describes it, and reading it changes nothing. OPTIONS runs nothing of
-// an application, and is free.
+// nobody has looked at the way round counts: only what stands here. Beside the first page these
+// are the pages of docs/research/real-tests.md that show something without a login and without a
+// value. A new one needs a new engine, like a new phrase. OPTIONS runs nothing of an
+// application, and is free.
 var pages = []string{
 	"/", "/robots.txt", "/favicon.ico",
 	"/api/org",                 // Grafana: the organisation of who asks
@@ -254,14 +267,12 @@ var pages = []string{
 	"/axis/services",           // Apache Axis: the list of services
 	"/cpmws/",                  // Check Point: the service for management
 	"/fmi/xml/fmresultset.dtd", // FileMaker: a grammar
-	"/geoserver/web/",          // GeoServer: the first page
 	"/info/",                   // MONAI Label: the list of models
 	"/jsonapi",                 // Drupal: the list of kinds of content
-	"/mcp/",                    // LiteLLM
+	"/mcp/",                    // LiteLLM: the endpoint for tools
 	"/pa",                      // Switchvox
-	"/rps/",                    // AhsayCBS
-	"/surveys/",                // REDCap
-	"/fmi/webd",                // FileMaker: the first page
+	"/rps/",                    // AhsayCBS: the receiver of copies
+	"/surveys/",                // REDCap: the public surveys
 }
 
 // Unlisted returns the first path of a test that only a person can let through, "" when there

@@ -2,7 +2,7 @@
 # setting that shuts the door came with Linux 6.6, so "shut" is Debian 13 with CVE-2026-157692,
 # which has no repair yet.
 logs: ["journalctl --no-pager -o short-iso -b"]
-login: "sshd|systemd|Accepted publickey|pam_unix|session|Session|USER_|CRED_|LOGIN|SERVICE_|CRYPTO_|PROCTITLE|audit: (kauditd|backlog|type=(110|1006|1300|1325|1327|1334))"
+login: "sshd|systemd|Accepted publickey|pam_unix|session|Session|USER_|CRED_|LOGIN|SERVICE_|CRYPTO_|PROCTITLE|audit: (kauditd|backlog|type=(110|1006|1300|1325|1327))"
 states:
   - kind: open
     name: Debian 12 with the kernel of October 2023, as it comes

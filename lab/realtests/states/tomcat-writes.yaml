@@ -40,14 +40,27 @@ states:
     note: A few lines of Perl that answer with PUT in the line Allow, as many programs with an interface for others do. No flaw of Tomcat is found, so a scan does not ask.
     start:
       - |-
-        nohup perl -MIO::Socket::INET -e '$s=IO::Socket::INET->new(LocalPort=>8080,LocalAddr=>"0.0.0.0",Listen=>5,ReuseAddr=>1);while($c=$s->accept){sysread($c,$b,4096);syswrite($c,"HTTP/1.1 200 OK\r\nAllow: GET, HEAD, OPTIONS, PUT\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");close $c}' >/dev/null 2>&1 &
+        nohup perl -MIO::Socket::INET -e '$s=IO::Socket::INET->new(LocalPort=>8080,LocalAddr=>"0.0.0.0",Listen=>5,ReuseAddr=>1);while($c=$s->accept){sysread($c,$b,4096);syswrite($c,"HTTP/1.1 200 OK\r\nAllow: OPTIONS, GET, HEAD, PUT\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");close $c}' >/dev/null 2>&1 &
       - *ssh
     target: "http://{address}:8080"
     software: ["perl -e 'print $^V'"]
     expected: open
     finding: false
+  - kind: other
+    name: Tomcat 8.5.23 from its maker, readonly as it comes
+    note: Up to 8.5.30, 9.0.2 and at least 7.0.84 Tomcat says PUT whatever its setting is, and names GET first. The test takes that for no answer.
+    install:
+      - mkdir -p /usr/share/man/man1 && apt-get update -qq && apt-get install -y -qq --no-install-recommends openjdk-17-jre-headless curl >/dev/null 2>&1
+      - mkdir /opt/t && curl -sSf https://archive.apache.org/dist/tomcat/tomcat-8/v8.5.23/bin/apache-tomcat-8.5.23.tar.gz | tar xz -C /opt/t --strip-components=1
+    start:
+      - JAVA_OPTS='-Xmx128m' /opt/t/bin/catalina.sh start >/dev/null
+      - *ssh
+    wait: 15
+    software: ["/opt/t/bin/version.sh | grep number", "curl -s -D - -o /dev/null -X OPTIONS http://127.0.0.1:8080/ | grep -i ^allow"]
+    expected: not_checked
+    finding: false
 not_proven:
   - "Other programs. Apache 2.4.72 with WebDAV takes files and does not say PUT for the page /, so the same question says shut there. The test is good for Tomcat alone"
-  - Tomcat 9 and 11, and Tomcat on Windows
+  - Tomcat 9, 10.0 and 11, whose source says the same as that of 10.1, and Tomcat on Windows
   - Applications that answer OPTIONS themselves. Without an Allow header the result is "not checked"
   - Whether a file can be put. Nobody tried it, because that would write

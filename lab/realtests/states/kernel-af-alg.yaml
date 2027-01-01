@@ -1,7 +1,7 @@
 # CVE-2025-39964 and CVE-2026-31431 in the kernel of Debian 12: flawed up to 6.1.55-1, repaired
 # in 6.1.158-1 and 6.1.170-1.
 logs: ["journalctl --no-pager -o short-iso -b"]
-login: "sshd|systemd|Accepted publickey|pam_unix|session|Session|USER_|CRED_|LOGIN|SERVICE_|CRYPTO_|PROCTITLE|audit: (kauditd|backlog|type=(110|1006|1300|1325|1327|1334))"
+login: "sshd|systemd|Accepted publickey|pam_unix|session|Session|USER_|CRED_|LOGIN|SERVICE_|CRYPTO_|PROCTITLE|audit: (kauditd|backlog|type=(110|1006|1300|1325|1327))"
 states:
   - kind: open
     name: Debian 12 with the kernel of October 2023, after some program has loaded the part

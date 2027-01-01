@@ -37,6 +37,19 @@ states:
     software: ["dpkg-query -W bind9"]
     expected: shut
     finding: true
+  - kind: shut
+    name: Recursion for another network only, without the zones that Debian brings
+    note: As BIND comes from its maker. Asked for a name that it does not have itself, such as localhost, it would write a line with "denied", which fail2ban waits for.
+    install: *old
+    start:
+      - printf 'options { directory "/var/cache/bind"; recursion yes; allow-recursion { 192.0.2.0/24; }; listen-on { any; }; };\n' > /etc/bind/named.conf
+      - *named
+      - *ssh
+    wait: 3
+    software: ["dpkg-query -W bind9"]
+    expected: shut
+    finding: true
+    row: true
   - kind: repaired
     name: Debian 12 with every update, recursion for everybody
     install:
@@ -64,4 +77,5 @@ states:
     finding: false
 not_proven:
   - A server with several views, of which the one for the scanner is another than that for its users
-  - IPv6, and the name server of Red Hat, which has no zone for localhost in every configuration
+  - IPv6, and the name server of Red Hat
+  - "A server with forward only, or without its empty zones, that looks names up for others alone. It writes one line with denied for the question"

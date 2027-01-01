@@ -9,9 +9,16 @@ can a scanner try the door without an attack, with which step, and why not for t
 
 | | Entries of 200 |
 | --- | --- |
-| A door can be tried with a step that exists today | 47 |
+| A door can be tried with a step that exists today | 34 |
+| A door can be tried, but the engine refuses the question | 13 |
 | A door can be tried, but a phrase or a step is missing | 14 |
 | No harmless test | 139 |
+
+The 13 were counted under "today" at first. Eleven need a path that the scanner never asks for:
+a program (`/core/install.php`, `mt-wizard.cgi`, `Auth.aspx`, two JSP files, the status of CODE
+Server), a value (WFS of GeoServer, twice), a sign that no path may have (`/@vite/client`) or a word
+for an action (`/guardrails/test_custom_code`). Two are SSH of RouterOS, and devices get no test. In
+the table they carry "refused".
 
 Of the 47, 15 only say "the page with the flaw answers from where the scanner stands". That is
 worth something for a page for administrators, and it is a statement about the place and not about
@@ -19,14 +26,18 @@ a setting. The other 32 ask for a function that is on or off.
 
 A test may only go out with a proof on machines that we make. For 27 of the 61 (22 and 5) the
 program is free to download. The others are boxes and paid programs, and without one there is no
-proof, and so no test.
-
-So about one entry in seven can lead to a test that is allowed to go out.
+proof, and so no test. About half of the 22 are among the 13 that the engine refuses, so hardly more
+than one entry in twelve leads to a test that is allowed to go out.
 
 How far this can be trusted: one reader went through the record of each CVE, and the public
 template where there is one. Only the door of CVE-2025-39964 was tried on a real machine. The
 others are a plan and no result. Where the record does not name the door, the entry counts as
 "not named", also if somebody else may know it.
+
+A second reader took 30 of the 200 by lot, 12 with a test and 18 without, and read their records
+again. All 18 have no harmless test. For two of them another reason fits better: CVE-2026-71362 needs no
+login by its record, and that of CVE-2026-97229 does name what is wrong (a regular expression in the settings of a
+build). Of the 12 with a test, 4 were among the 13 above.
 
 ## Why there is no harmless test
 
@@ -110,10 +121,12 @@ Greenbone. Collections of attack code in single repositories were not searched e
 3. A page that answers is a weak door. Say in the test what it says: "answers from here".
 4. Without a free program there is no proof. Boxes of Cisco, Fortinet, Citrix, F5, Ivanti,
    SonicWall, Check Point and Zyxel are out until somebody has one.
+5. A test that no person has read gets the pages of a list in the engine and no other path
+   (REAL_TESTS.md 3.4). For a page that is not on it a person has to read the test.
 
 ## The 200 entries
 
-"Today" and "new phrase" name the door and the step. The reasons of the others are those above.
+"Today", "refused" and "new phrase" name the door and the step. The reasons of the others are those above.
 "Template" says whether the Nuclei collection has one. Dates: added to the list from 27 August to
 31 December 2026.
 
@@ -141,7 +154,7 @@ version of 31 December 2026, and `https://cveawg.mitre.org/api/cve/<CVE>` for ea
 | CVE-2026-156442 | CatDV | no: login |  |  |  |
 | CVE-2026-156441 | CatDV | no: fault |  |  |  |
 | CVE-2026-144980 | Movable Type | no: not named |  |  |  |
-| CVE-2026-125615 | Movable Type | today | mt-wizard.cgi is still there | http GET | yes |
+| CVE-2026-125615 | Movable Type | refused | mt-wizard.cgi is still there | http GET | yes |
 | CVE-2026-145459 | Apple iOS and iPadOS | no: client |  |  |  |
 | CVE-2026-138442 | ServiceNow AI Platform | no: not named |  |  |  |
 | CVE-2026-155117 | MiCollab | no: login |  |  |  |
@@ -167,8 +180,8 @@ version of 31 December 2026, and `https://cveawg.mitre.org/api/cve/<CVE>` for ea
 | CVE-2026-120017 | SAP NetWeaver AS ABAP and ABAP Plat... | no: not named |  |  |  |
 | CVE-2025-54249 | Adobe Experience Manager | today | the token service is not blocked by the dispatcher | http GET | yes |
 | CVE-2025-46337 | ADOdb | no: library |  |  |  |
-| CVE-2025-4576 | Portal and DXP | today | the JSP answers directly | http GET without a value | yes |
-| CVE-2025-4388 | Portal and DXP | today | the JSP answers directly | http GET without a value | yes |
+| CVE-2025-4576 | Portal and DXP | refused | the JSP answers directly | http GET without a value | yes |
+| CVE-2025-4388 | Portal and DXP | refused | the JSP answers directly | http GET without a value | yes |
 | CVE-2025-4123 | Grafana | today | anonymous access is on | http GET /api/org | yes |
 | CVE-2025-29927 | Next.js | no: fault |  |  | yes |
 | CVE-2024-38474 | Apache HTTP Server | no: fault |  |  |  |
@@ -179,9 +192,9 @@ version of 31 December 2026, and `https://cveawg.mitre.org/api/cve/<CVE>` for ea
 | CVE-2022-32793 | Apple Multiple Products | no: client |  |  |  |
 | CVE-2022-26771 | Apple Multiple Products | no: client |  |  |  |
 | CVE-2022-0342 | Zyxel Multiple Firewalls | today | the management page answers from here | http GET | yes |
-| CVE-2026-142119 | Workspace | today | Auth.aspx answers | http GET | yes |
+| CVE-2026-142119 | Workspace | refused | Auth.aspx answers | http GET | yes |
 | CVE-2026-123903 | Broadcom VMware vCenter Server | new phrase | the directory service answers from here | a phrase for LDAP that reads the root entry | yes |
-| CVE-2026-140097 | Vite | today | the development server is open to the network | http GET /@vite/client | yes |
+| CVE-2026-140097 | Vite | refused | the development server is open to the network | http GET /@vite/client | yes |
 | CVE-2026-147577 | Fortinet FortiAnalyzer and FortiManager | today | the management page answers from here | http GET |  |
 | CVE-2026-136858 | TeamCity | no: fault |  |  | yes |
 | CVE-2026-105519 | Microsoft Windows | no: fault |  |  | yes |
@@ -197,9 +210,9 @@ version of 31 December 2026, and `https://cveawg.mitre.org/api/cve/<CVE>` for ea
 | CVE-2026-87887 | Acronis Backup | no: everyone |  |  |  |
 | CVE-2026-61500 | HTTP File Server (HFS) | no: fault |  |  | yes |
 | CVE-2026-125160 | TYPO3 CMS | no: fault |  |  |  |
-| CVE-2026-136716 | Core | today | the installer answers | http GET /core/install.php | yes |
-| CVE-2026-129243 | GeoServer | today | WFS answers without a login | http GET GetCapabilities | yes |
-| CVE-2026-120705 | GeoServer | today | WFS answers without a login | http GET GetCapabilities | yes |
+| CVE-2026-136716 | Core | refused | the installer answers | http GET /core/install.php | yes |
+| CVE-2026-129243 | GeoServer | refused | WFS answers without a login | http GET GetCapabilities | yes |
+| CVE-2026-120705 | GeoServer | refused | WFS answers without a login | http GET GetCapabilities | yes |
 | CVE-2026-133469 | Xen Orchestra | no: fault |  |  | yes |
 | CVE-2026-133324 | MiCollab | no: not named |  |  |  |
 | CVE-2026-133323 | MiCollab | no: not named |  |  |  |
@@ -211,7 +224,7 @@ version of 31 December 2026, and `https://cveawg.mitre.org/api/cve/<CVE>` for ea
 | CVE-2023-25915 | AK-SM 800A Series | no: device |  |  |  |
 | CVE-2023-25914 | AK-SM 800A Series | no: device |  |  | yes |
 | CVE-2026-132224 | Web Experimentation | no: maker |  |  |  |
-| CVE-2026-132165 | Core | today | the installer answers | http GET /core/install.php | yes |
+| CVE-2026-132165 | Core | refused | the installer answers | http GET /core/install.php | yes |
 | CVE-2026-131914 | AntiCsrf | no: library |  |  |  |
 | CVE-2026-134624 | MailAssure | no: login |  |  |  |
 | CVE-2026-133968 | MONAI Label | today | the server answers without a login | http GET /info/ | yes |
@@ -221,7 +234,7 @@ version of 31 December 2026, and `https://cveawg.mitre.org/api/cve/<CVE>` for ea
 | CVE-2025-42884 | SAP NetWeaver | no: not named |  |  |  |
 | CVE-2026-90817 | Research Electronic Data Captur... | today | public surveys are in use | http GET /surveys/ | yes |
 | CVE-2026-90436 | Apache Axis | today | Axis lists its services | http GET /axis/services | yes |
-| CVE-2026-40217 | LiteLLM | today | the path for testing own code is there | http GET, which has to say 405 | yes |
+| CVE-2026-40217 | LiteLLM | refused | the path for testing own code is there | http GET, which has to say 405 | yes |
 | CVE-2024-10441 | DiskStation Manager (DSM) | no: not named |  |  |  |
 | CVE-2026-115731 | Puppet Enterprise | no: login |  |  |  |
 | CVE-2026-123039 | Check Point Multiple Products | new phrase | every account may write to the socket of the service | a question for the rights of a file |  |
@@ -250,7 +263,7 @@ version of 31 December 2026, and `https://cveawg.mitre.org/api/cve/<CVE>` for ea
 | CVE-2026-109619 | PHP | no: library |  |  | yes |
 | CVE-2026-109618 | PHP | no: library |  |  | yes |
 | CVE-2026-114625 | VeloCloud Orchestrator | no: not named |  |  |  |
-| CVE-2026-110447 | Collabora Online CODE Server | today | the app with the built-in server is on | http GET of its status | yes |
+| CVE-2026-110447 | Collabora Online CODE Server | refused | the app with the built-in server is on | http GET of its status | yes |
 | CVE-2026-96656 | Media Server | no: login |  |  | yes |
 | CVE-2026-96655 | Media Server | no: login |  |  | yes |
 | CVE-2026-96654 | Media Server | no: fault |  |  | yes |
@@ -280,7 +293,7 @@ version of 31 December 2026, and `https://cveawg.mitre.org/api/cve/<CVE>` for ea
 | CVE-2026-88772 | Citrix NetScaler | no: not named |  |  |  |
 | CVE-2026-88771 | Citrix NetScaler | no: not named |  |  | yes |
 | CVE-2026-87902 | Core | no: fault |  |  | yes |
-| CVE-2026-67279 | RouterOS | today | SSH answers from here | ssh-hello |  |
+| CVE-2026-67279 | RouterOS | refused | SSH answers from here | ssh-hello |  |
 | CVE-2026-65660 | Microsoft SharePoint | no: login |  |  |  |
 | CVE-2026-71362 | Adobe Commerce and Magento | no: login |  |  | yes |
 | CVE-2026-5430 | Multiple Products | no: fault |  |  | yes |
@@ -300,7 +313,7 @@ version of 31 December 2026, and `https://cveawg.mitre.org/api/cve/<CVE>` for ea
 | CVE-2026-84869 | ScreenConnect | no: client |  |  |  |
 | CVE-2026-42018 | Artifactory | no: fault |  |  | yes |
 | CVE-2026-42016 | Artifactory | no: fault |  |  | yes |
-| CVE-2026-86060 | RouterOS | today | SSH answers from here | ssh-hello |  |
+| CVE-2026-86060 | RouterOS | refused | SSH answers from here | ssh-hello |  |
 | CVE-2026-67277 | RouterOS | new phrase | the server for speed tests answers | a phrase that reads its greeting |  |
 | CVE-2026-87491 | Google Chromium V8 | no: client |  |  |  |
 | CVE-2026-20079 | Cisco Secure Firewall Management Cent... | today | the management page answers from here | http GET | yes |
