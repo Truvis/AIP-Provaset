@@ -216,7 +216,7 @@ On a test machine without a developer, `scripts/get-version-data.sh` does all of
 | Fortinet | The notices that the CVE List points to. No list of them exists | 1,660 documents, 35 minutes | What is new |
 | Palo Alto Networks | `changes.csv` and one record for each notice | 485 documents, 10 minutes | What is new |
 | SonicWall, F5, releases of VMware | Eleven files | A minute | Once a day |
-| NVD | Attacked flaws of five makers for which nobody else names a version, 6.5 seconds each | 5 minutes | Once a month |
+| NVD | The attacked flaws of five makers whose notices no program can read (Citrix, Ivanti, Pulse Secure, MobileIron, F5), 6.5 seconds each. Only what no other source says is taken | 6 minutes | Once a month |
 | Microsoft | 132 monthly documents, the pages of builds | 1.5 GB on the wire, 10 to 15 minutes | What Microsoft changed |
 | Atlassian, Apache, PostgreSQL, curl, Mozilla, Zimbra, Apple | One page or file each | A minute | The same |
 

@@ -16,7 +16,7 @@ import msrcsite
 import pytest
 from conftest import fake_provaset
 from feedsite import KEV, Site
-from test_advisories import branch, csaf, flaw
+from test_advisories import branch, csaf, flaw, nvd_answer
 from test_bundle_prepared import DEV, documents
 
 from provaforge.advisories import f5, sonicwall
@@ -102,6 +102,7 @@ def site(monkeypatch):
     for name, spec in lists.LISTS.items():
         monkeypatch.setitem(lists.LISTS, name, replace(spec, least=1))
     msrcsite.make_small(monkeypatch)
+    monkeypatch.setattr(steps.readers, "LEAST_KEV", 1)
     kev = json.loads((Path(__file__).parent / "fixtures" / "feeds" / "kev.json").read_bytes())
     pages = {
         **listsite.pages(), **msrcsite.site_pages(),
@@ -274,6 +275,25 @@ def test_one_run_makes_everything_and_the_next_one_asks_only_for_what_is_new(tmp
     assert rows_of(tmp_path) == made
 
 
+def test_the_nvd_fills_the_second_system_of_a_record(tmp_path, site):
+    """The record gives versions of Connect Secure and says nothing about Policy Secure, which has the same flaw. Found when the
+    first whole run lacked two flaws that a list made by hand had."""
+    cve = "2099-5000"
+    kev = json.loads(site.bodies[KEV])
+    kev["vulnerabilities"] += [{**kev["vulnerabilities"][0], "cveID": f"CVE-{cve}", "vendorProject": "Ivanti", "product": "Connect Secure and Policy Secure"},
+                               {**kev["vulnerabilities"][0], "cveID": "CVE-2099-5001", "vendorProject": "Ivanti", "product": "Sentry"}]
+    site.put(KEV, json.dumps({**kev, "count": len(kev["vulnerabilities"])}).encode())
+    said = nvd_answer(("a:ivanti:connect_secure:9.0:r3:*:*:*:*:*:*", {}), ("a:ivanti:policy_secure:9.0:r3:*:*:*:*:*:*", {}))
+    said["vulnerabilities"][0]["cve"]["id"] = f"CVE-{cve}"
+    site.put(steps.nvd.API_URL.format(cve=f"CVE-{cve}"), json.dumps(said).encode())
+    site.put(ARCHIVE_URL, archive({**RECORDS, cve: record(cve, "ivanti", "Connect Secure", [{"version": "9.1R1", "status": "affected"}])}))
+    assert go(tmp_path, site, NETWORK)["nvd"]["status"] == "new"
+    made = rows_of(tmp_path)
+    assert "9.0R3" in made["ivanti-policy-secure-all"][("ivanti-policy-secure", cve)]["listed"]
+    assert "9.0R3" not in json.dumps(made["ivanti-connect-secure-all"][("ivanti-connect-secure", cve)])  # its own maker speaks
+    assert not [r for r in site.log if "CVE-2099-5001" in str(r.url)]  # no row is about that product
+
+
 def test_only_one_kind(tmp_path, site):
     said = go(tmp_path, site, NETWORK)
     assert not [i for i in said if i.startswith(("microsoft", "maker"))]
@@ -355,6 +375,28 @@ def test_a_process_that_the_system_ends(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(run.subprocess, "Popen", lambda command, **more: real(["/bin/sh", "-c", "kill -9 $$"], **more))
     (source,) = run.gather(steps.Context(tmp_path / "work", now=NOW), (NETWORK,))["sources"]
     assert source["status"] == "missing" and "because the memory was full" in source["message"]
+
+
+def test_a_disk_without_room_for_a_result(tmp_path, monkeypatch, capsys):
+    """Tried on a full file system: the small file with the result of a step had no room either, so nobody knew the reason."""
+    (tmp_path / "work").mkdir()
+    (tmp_path / "work" / "kev.json").write_text("{}")
+
+    def full(path, value, mode=0o644):
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(steps, "write_json", full)
+    monkeypatch.setattr(run, "perform", lambda step, ctx: [])
+    assert run.main(["attacked", "--work", str(tmp_path / "work"), "--result", str(tmp_path / "result")]) == errno.ENOSPC
+    monkeypatch.setattr(run, "STEPS", {"attacked": steps.STEPS["attacked"]})
+    real = run.subprocess.Popen
+    monkeypatch.setattr(run.subprocess, "Popen", lambda command, **more: real(["/bin/sh", "-c", f"exit {errno.ENOSPC}"], **more))
+    (source,) = run.gather(steps.Context(tmp_path / "work", now=NOW), (NETWORK,))["sources"]
+    assert (source["status"], source["message"]) == ("kept", "the disk is full")
+    monkeypatch.setattr(run, "write_json", full)
+    with pytest.raises(PipelineError, match="could not be written: the disk is full"):
+        run.gather(steps.Context(tmp_path / "work", now=NOW), (NETWORK,))
+    assert not list((tmp_path / "work").glob(".run*"))
 
 
 def test_a_process_of_its_own_gives_the_same(tmp_path, site):

@@ -10,7 +10,7 @@ What is asked for one by one is worked out from the CVE List, and nobody keeps a
                own list of files lacks
     Fortinet   every notice that a record points to. For attacked flaws the page for people as well
     Palo Alto  the records about PAN-OS whose notice has a number of its own
-    NVD        attacked flaws of five makers for which neither the record nor a notice names a version
+    NVD        the attacked flaws of five makers whose notices no program can read
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ from ..cvelist.record import Read, records
 from ..lists import build as lists, rows as lists_rows
 from ..microsoft import __main__ as microsoft
 from ..programs import write as programs
-from ..util import PipelineError, info, parse_json, read_json, utc_now, write_json
+from ..util import PipelineError, info, parse_json, read_json, utc_now, write_bytes_atomic, write_json
 from .cvelist import Store
 from .kinds import NETWORK, PROGRAMS, WINDOWS
 
@@ -49,7 +49,6 @@ _FORTINET_NOTICE = re.compile(rb"FG-IR-[0-9]{2}-[0-9]{1,4}(?![0-9])", re.IGNOREC
 _NVD_MAKERS = {"citrix", "ivanti", "pulse secure", "mobileiron", "f5"}
 # Their products that we do not read. Any other name is asked about.
 _NVD_OTHERS = re.compile(r"content collaboration|session recording|sharefile|storefront|workspace app|^sd-wan|guardrails|cloud services? appliance|endpoint manager \(epm\)|sentry|virtual traffic manager", re.IGNORECASE)
-_NVD_SYSTEMS = ("netscaler", "ivanti-connect-secure", "ivanti-policy-secure", "ivanti-epmm", "bigip")
 ONCE_A_DAY = timedelta(hours=20)
 
 
@@ -316,8 +315,10 @@ def network_rows(ctx: Context) -> list[Source]:
             reader.take(record)
         boxes.merge(reader, boxes.typed())
         merged = network.merge(shelf, reader, [cisco.FEED, paloalto.FEED, fortinet.FEED, sonicwall.FEED])
-        silent = {f"CVE-{cve}" for cve, (maker, product) in attacked.items() if maker in _NVD_MAKERS and not _NVD_OTHERS.search(product) and not any((said := reader.said[i].get(cve)) and (said.ranges or said.listed) for i in _NVD_SYSTEMS)}
-        asked.append(_fetch(ctx, "nvd", lambda online: [online.fill(PUBLISHERS["nvd"], nvd.wanted(silent, ctx.now.strftime("%Y-%m")), readable=_READABLE["nvd"])]))
+        # Every one, and not only those that nobody else gives a version: a record can name Connect Secure and say nothing about
+        # Policy Secure. The merge takes from the NVD only what no other source has.
+        listed = {f"CVE-{cve}" for cve, (maker, product) in attacked.items() if maker in _NVD_MAKERS and not _NVD_OTHERS.search(product)}
+        asked.append(_fetch(ctx, "nvd", lambda online: [online.fill(PUBLISHERS["nvd"], nvd.wanted(listed, ctx.now.strftime("%Y-%m")), readable=_READABLE["nvd"])]))
         merged += network.merge(shelf, reader, [nvd.FEED, f5.FEED])
         said, times = network.told(shelf, merged)
         boxes.merge(reader, boxes.typed(), last=True)
@@ -433,8 +434,7 @@ def attacked_flaws(ctx: Context) -> list[Source]:
     try:
         raw = downloads.path(downloads.get(config.KEV_URL, config.MAX_SMALL_FEED_BYTES))
         readers.read_kev(raw)
-        shutil.copyfile(raw, ctx.work / ".kev.json")
-        (ctx.work / ".kev.json").replace(ctx.work / "kev.json")
+        write_bytes_atomic(ctx.work / "kev.json", raw.read_bytes())
     except WRONG as exc:
         info(f"kev: {why(exc)}. The list from before is used for the order")
     finally:
@@ -451,22 +451,23 @@ class Step:
     kinds: tuple[str, ...]
     name: str  # for a person, when the process dies
     after: tuple[str, ...] = ()
+    keeps: tuple[str, ...] = ()  # what in work/ is there when it has ended well before. Without a name: rows/ and notices/ with its id
 
 
 ALL = (PROGRAMS, WINDOWS, NETWORK)
 STEPS = {step.id: step for step in (
-    Step("attacked", attacked_flaws, (NETWORK,), "the list of attacked flaws"),
-    Step("cve-list", cve_list, ALL, "the CVE List"),
+    Step("attacked", attacked_flaws, (NETWORK,), "the list of attacked flaws", keeps=("kev.json",)),
+    Step("cve-list", cve_list, ALL, "the CVE List", keeps=("cvelist/state.json",)),
     Step("cisco", notices_of_cisco, (NETWORK,), "Cisco", ("cve-list", "attacked")),
     Step("panw", notices_of_paloalto, (NETWORK,), "Palo Alto Networks", ("cve-list",)),
     Step("fortinet", notices_of_fortinet, (NETWORK,), "Fortinet", ("cve-list", "attacked")),
-    Step("files", single_files, (NETWORK,), "SonicWall, F5 and VMware"),
+    Step("files", single_files, (NETWORK,), "SonicWall, F5 and VMware", keeps=("notices/sonicwall", "notices/f5", "notices/virten")),
     Step("network", network_rows, (NETWORK,), "the rows about network systems", ("cisco", "panw", "fortinet", "files")),
     Step("microsoft-windows", microsoft_windows, (WINDOWS,), "Microsoft, about Windows", ("cve-list",)),
     Step("microsoft-products", microsoft_products, (WINDOWS,), "Microsoft, about its products", ("microsoft-windows",)),
     Step("programs", programs_rows, (PROGRAMS,), "the rows about programs and libraries", ("cve-list",)),
     Step("makers", lists_of_makers, (PROGRAMS,), "the lists of the makers of programs", ("cve-list",)),
-    Step("titles", titles, ALL, "titles and severities", ("network", "microsoft-products", "programs", "makers")),
+    Step("titles", titles, ALL, "titles and severities", ("network", "microsoft-products", "programs", "makers"), ("cvelist/state.json",)),
 )}  # fmt: skip
 
 

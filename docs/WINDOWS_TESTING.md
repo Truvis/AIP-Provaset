@@ -68,7 +68,7 @@ You need the scanner machine of `docs/VM_TESTING.md` section 2 (Linux, with `scr
 
 **Compare it by hand, once.** Open Settings, Windows Update, "Update history" on the Windows machine. When every monthly update is installed and no restart waits, the report should have no or few lines about `windows`. When it has many, tell us: that is the mistake that we look for.
 
-**What was tried and what not.** Step 1 was run in full, and step 5 with the recorded files in `internal/document/testdata`: they are written by hand after Microsoft's documents, and one has the form that a real Windows 11 gave. Steps 2 to 4 with `scp` were not tried on a real Windows. The web console has no page for Windows yet.
+**What was tried and what not.** Step 1 was run as a part of a run for everything, and step 5 with the recorded files in `internal/document/testdata`: they are written by hand after Microsoft's documents, and one has the form that a real Windows 11 gave. Steps 2 to 4 with `scp` were not tried on a real Windows. The web console has no page for Windows yet.
 
 ## 1. The first round: W1 and W5
 
@@ -292,7 +292,7 @@ One "bad" is enough: then a stolen key could do more than read, this way is give
   bin/provaset scan --target facts:provaset-facts-W5-before-administrator --facts-dir DIRECTORY --content content --allow-unsigned --format table
   ```
 
-  The report names the Windows and its build and says "there is no version data for Windows Server 2022", because that data is not part of the content yet. A file older than 7 days is "not checked", unless `--facts-max-age` allows more.
+  With a content that has version data about Windows (`make content-gather content-bundle content-release-dev`, `docs/RUNBOOK.md` section 3.4) the report judges it as in section 0. With another one it names the Windows and its build and says "there is no version data for Windows Server 2022". A file older than 7 days is "not checked", unless `--facts-max-age` allows more.
 
 **What nobody has tried**
 
