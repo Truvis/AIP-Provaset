@@ -1,0 +1,71 @@
+# A lab, and never part of a release: the set-up for Windows over SSH on throwaway
+# Windows machines of GitHub Actions. No secret, and the token may only read.
+name: win-lab
+
+on:
+  push:
+    branches:
+      - win-lab
+
+permissions:
+  contents: read
+
+concurrency:
+  group: win-lab
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c # v6.1.0
+        with:
+          go-version-file: go.mod
+      - name: Build, and put together what goes to the Windows machines
+        run: |
+          mkdir -p given/bin given/windows given/docs
+          for a in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=windows GOARCH=$a go build -trimpath -ldflags "-s -w" -o given/bin/provaset-$a.exe ./cmd/provaset
+            CGO_ENABLED=0 GOOS=linux GOARCH=$a go build -trimpath -ldflags "-s -w" -o given/bin/provaset-linux-$a ./cmd/provaset
+          done
+          cp scripts/windows/*.ps1 given/windows/
+          sha256sum scripts/windows/Prepare-ProvasetTarget.ps1 | cut -c1-64 | tr a-f A-F > given/windows/HASH
+          cp docs/WINDOWS_SSH.md given/docs/
+          cp -r content given/content
+          cp -r lab/windows-real given/lab
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: given
+          path: given
+          retention-days: 3
+
+  first:
+    needs: build
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [windows-2022, windows-2025, windows-11-arm]
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: given
+          path: C:\given
+      - name: The first run
+        shell: powershell
+        run: |
+          $a = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'amd64' }
+          Copy-Item "C:\given\bin\provaset-$a.exe" C:\given\bin\provaset.exe
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\given\lab\first.ps1
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: first-${{ matrix.image }}
+          path: C:\lab
+          retention-days: 7

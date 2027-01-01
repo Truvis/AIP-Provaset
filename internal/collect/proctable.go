@@ -12,7 +12,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -541,14 +540,6 @@ func (r remoteFS) identify(ctx context.Context, paths []string) map[string]fileI
 		}
 	}
 	return out
-}
-
-func identityOf(fi fs.FileInfo) fileID {
-	id := fileID{size: fi.Size(), mtime: fi.ModTime().Unix(), dir: fi.IsDir()}
-	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
-		id.dev, id.ino, id.ctime = uint64(st.Dev), st.Ino, st.Ctim.Sec
-	}
-	return id
 }
 
 func (l *localTransport) identify(ctx context.Context, paths []string) map[string]fileID {

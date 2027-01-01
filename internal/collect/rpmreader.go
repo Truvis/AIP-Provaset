@@ -10,9 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
-	"runtime/debug"
 	"strings"
-	"syscall"
 	"time"
 
 	// Pure Go SQLite driver registered as "sqlite". go-rpmdb needs it for
@@ -115,19 +113,6 @@ func rpmReaderMain(file, memory string) {
 		os.Exit(1)
 	}
 	os.Exit(0)
-}
-
-// limitSelf applies the limits of the reader process. A limit that cannot be
-// set is not an error: the parent still stops the process at its deadline.
-func limitSelf(memory uint64) {
-	_ = syscall.Setrlimit(syscall.RLIMIT_DATA, &syscall.Rlimit{Cur: memory, Max: memory})
-	_ = syscall.Setrlimit(syscall.RLIMIT_CORE, &syscall.Rlimit{})
-	cpu := uint64(2 * rpmReadTimeout / time.Second)
-	_ = syscall.Setrlimit(syscall.RLIMIT_CPU, &syscall.Rlimit{Cur: cpu, Max: cpu})
-	// When the machine or the container runs out of memory first, this
-	// process is the one to go and not the scanner.
-	_ = os.WriteFile("/proc/self/oom_score_adj", []byte("1000"), 0o644)
-	debug.SetMemoryLimit(int64(memory / 4 * 3))
 }
 
 // errRPMReader is the reason for every way the reader can end without a
