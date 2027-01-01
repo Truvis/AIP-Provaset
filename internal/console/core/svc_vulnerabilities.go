@@ -645,10 +645,7 @@ func (s *VulnService) homeMachines(ctx context.Context, r Reader, out *Home) err
 		return 1
 	})
 	out.Missing = out.Missing[:min(len(out.Missing), 2)]
-	slices.SortStableFunc(list, func(a, b HomeMachine) int {
-		x, y := a.Severities, b.Severities
-		return cmp.Or(y.Critical-x.Critical, y.High-x.High, b.Attacked-a.Attacked, y.Medium-x.Medium, y.Low-x.Low, y.NotRated-x.NotRated, y.Info-x.Info)
-	})
+	slices.SortStableFunc(list, func(a, b HomeMachine) int { return worseFirst(a.MachineVulns, b.MachineVulns) })
 	out.MachinesTotal = len(list)
 	out.Machines = append(out.Machines, list[:min(len(list), HomeMachines)]...)
 	return nil

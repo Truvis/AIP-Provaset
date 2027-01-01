@@ -117,6 +117,62 @@ func (t *deskTx) MachineStates(ctx context.Context) ([]core.MachineState, error)
 	return out, nil
 }
 
+func (t *deskTx) MachineLines(ctx context.Context, f core.MachineFilter) ([]core.MachineLine, error) {
+	w, done := t.open(ctx)
+	defer done()
+	var out []core.MachineLine
+	for _, m := range w.machines {
+		if !w.matchMachine(m, f) {
+			continue
+		}
+		out = append(out, core.LineOf(m.Machine))
+	}
+	slices.SortFunc(out, func(a, b core.MachineLine) int { return fold(a.Machine.Name, b.Machine.Name) })
+	return out, nil
+}
+
+func (t *deskTx) MachineEvents(ctx context.Context, machineID string) ([]core.MachineEventRow, error) {
+	w, done := t.open(ctx)
+	defer done()
+	type key struct {
+		scan string
+		at   int64
+		fix  core.Fix
+	}
+	rows := map[key]*core.MachineEventRow{}
+	for _, f := range w.findings {
+		if f.Machine.ID != machineID {
+			continue
+		}
+		for _, e := range f.events {
+			opened := e.Kind == core.EventOpened || e.Kind == core.EventReopened
+			if !opened && e.Kind != core.EventResolved && e.Kind != core.EventRetired {
+				continue
+			}
+			k := key{e.ScanID, e.At.UnixMilli(), f.Fix}
+			x := rows[k]
+			if x == nil {
+				x = &core.MachineEventRow{ScanID: e.ScanID, At: e.At, Fix: f.Fix, Flaw: f.Title}
+				rows[k] = x
+			}
+			if opened {
+				x.Opened++
+			} else {
+				x.Closed++
+				x.Updated += btoi(e.Kind == core.EventResolved && (f.Resolution == core.ResolvedFixedVersion || f.Resolution == core.ResolvedRelease))
+			}
+		}
+	}
+	var out []core.MachineEventRow
+	for _, x := range rows {
+		out = append(out, *x)
+	}
+	slices.SortFunc(out, func(a, b core.MachineEventRow) int {
+		return cmp.Or(a.At.Compare(b.At), strings.Compare(a.Fix.Key(), b.Fix.Key()))
+	})
+	return out, nil
+}
+
 func soonest(a, b time.Time) time.Time {
 	if a.IsZero() || !b.IsZero() && b.Before(a) {
 		return b

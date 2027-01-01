@@ -1814,6 +1814,21 @@ func (UnimplementedVulnerabilities) OnMachines(context.Context, Principal, []str
 	return
 }
 
+func (UnimplementedVulnerabilities) Machines(context.Context, Principal, MachineQuery, int) (_ MachinePage, err error) {
+	err = NotImplemented("Vulnerabilities.Machines")
+	return
+}
+
+func (UnimplementedVulnerabilities) OnMachine(context.Context, Principal, string) (_ MachineThings, err error) {
+	err = NotImplemented("Vulnerabilities.OnMachine")
+	return
+}
+
+func (UnimplementedVulnerabilities) HistoryOf(context.Context, Principal, string) (_ []ThingChange, err error) {
+	err = NotImplemented("Vulnerabilities.HistoryOf")
+	return
+}
+
 func (UnimplementedVulnerabilities) Home(context.Context, Principal) (_ Home, err error) {
 	err = NotImplemented("Vulnerabilities.Home")
 	return

@@ -359,6 +359,30 @@ func (t *tx) MachineStates(ctx context.Context) ([]core.MachineState, error) {
 	}, "SELECT m.id, m.name, m.os, m.owner, m.kind, "+t.trouble()+", m.version_state, m.last_good_scan_at FROM machines m WHERE m.removed_at = 0 AND m.enabled = 1 ORDER BY m.name, m.id")
 }
 
+func (t *tx) MachineLines(ctx context.Context, f core.MachineFilter) ([]core.MachineLine, error) {
+	c, err := t.machineConds(f)
+	if err != nil {
+		return nil, err
+	}
+	return all(ctx, t, func(row scanner) (m core.MachineLine, err error) {
+		return m, row.Scan(&m.Machine.ID, &m.Machine.Name, &m.OS, &m.Owner, &m.Kind, &m.Trouble, &m.Versions, at{&m.ReadAt}, &m.Enabled)
+	}, "SELECT m.id, m.name, m.os, m.owner, m.kind, "+t.trouble()+", m.version_state, m.last_good_scan_at, m.enabled FROM machines m"+c.where()+" ORDER BY m.name, m.id", c.args...)
+}
+
+func (t *tx) MachineEvents(ctx context.Context, machineID string) ([]core.MachineEventRow, error) {
+	// The findings of a machine have an index, and so have the events of a finding.
+	return all(ctx, t, func(row scanner) (x core.MachineEventRow, err error) {
+		var fix string
+		err = row.Scan(orEmpty{&x.ScanID}, at{&x.At}, &fix, &x.Opened, &x.Closed, &x.Updated, &x.Flaw)
+		x.Fix, _ = core.FixFromStored(fix)
+		return x, err
+	}, `SELECT (SELECT id FROM scans WHERE seq = g.scan), g.at, (SELECT fix FROM fixes WHERE seq = g.fix), g.opened, g.closed, g.updated, (SELECT title FROM detections WHERE seq = g.detection)
+		FROM (SELECT e.scan AS scan, e.at AS at, f.fix AS fix, sum(e.kind IN ('opened', 'reopened')) AS opened, sum(e.kind IN ('resolved', 'retired')) AS closed,
+				sum(e.kind = 'resolved' AND f.resolution IN ('`+string(core.ResolvedFixedVersion)+`', '`+string(core.ResolvedRelease)+`')) AS updated, max(f.detection) AS detection
+			FROM findings f JOIN finding_events e INDEXED BY finding_events_finding ON e.finding = f.seq
+			WHERE f.machine = (SELECT seq FROM machines WHERE id = ?) AND e.kind IN ('opened', 'reopened', 'resolved', 'retired') GROUP BY e.at, e.scan, f.fix) g ORDER BY g.at`, machineID)
+}
+
 // VulnPlaces returns one for each thing, in their order.
 func (t *tx) VulnPlaces(ctx context.Context, f core.FindingFilter, things []core.Fix) ([]core.VulnPlace, error) {
 	out := make([]core.VulnPlace, len(things))

@@ -1413,6 +1413,9 @@ type Vulnerabilities interface {
 	List(ctx context.Context, p Principal, f VulnFilter, page int) (VulnList, error)
 	Get(ctx context.Context, p Principal, key string, flaws FlawFilter, scanID string) (VulnDetail, error)
 	OnMachines(ctx context.Context, p Principal, ids []string) (map[string]MachineVulns, error)
+	Machines(ctx context.Context, p Principal, q MachineQuery, page int) (MachinePage, error)
+	OnMachine(ctx context.Context, p Principal, machineID string) (MachineThings, error)
+	HistoryOf(ctx context.Context, p Principal, machineID string) ([]ThingChange, error)
 	Home(ctx context.Context, p Principal) (Home, error)
 	Save(ctx context.Context, p Principal, key string, in VulnChange) error
 	CheckAgain(ctx context.Context, p Principal, key string) (Scan, error)
@@ -1433,6 +1436,8 @@ type VulnerabilityReader interface {
 	VulnPlaces(ctx context.Context, f FindingFilter, things []Fix) ([]VulnPlace, error)
 	VulnOnMachines(ctx context.Context, f FindingFilter) ([]VulnOnMachine, error)
 	MachineStates(ctx context.Context) ([]MachineState, error)
+	MachineLines(ctx context.Context, f MachineFilter) ([]MachineLine, error)
+	MachineEvents(ctx context.Context, machineID string) ([]MachineEventRow, error)
 	VulnFlawCounts(ctx context.Context, f FindingFilter, things []Fix) ([]VulnFlawCount, error)
 	VulnFlaws(ctx context.Context, f FindingFilter, thing Fix) ([]VulnFlaw, error)
 	VulnHosts(ctx context.Context, f FindingFilter, thing Fix, limit, from int) ([]VulnMachine, error)

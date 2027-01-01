@@ -1,0 +1,3 @@
+{{define "content"}}{{with .Data}}<a class="back" href="/machines/{{.ID}}">{{template "i-prev"}}{{.Name}}</a><form class="drawer page-form card" method="post" action="/machines/{{.ID}}/delete" novalidate><div class="dh"><h1>Remove {{.Name}}</h1></div><div class="db">{{template "refused" .Form}}<p>{{.Lead}}</p>{{template "fld" .Reason}}
+{{- with .Command}}<section><h3>Take the login off the machine too</h3>{{template "cmd" .}}</section>{{end}}</div>
+<div class="df"><button class="btn main" type="submit">Remove</button><a class="btn" href="/machines/{{.ID}}">Cancel</a></div></form>{{end}}{{end}}
