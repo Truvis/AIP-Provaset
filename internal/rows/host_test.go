@@ -346,10 +346,7 @@ func TestMinorReleaseRows(t *testing.T) {
 	minor := rowsEntry("rhel", "9.2", 1)
 	no := false
 	minor.Complete = &no
-	f, err := Parse(minor, []byte(rowsText("rhel", "9.2", `{"package":"openssl","fixed":{"1:3.0.7-18.el9_2":["2099-0001"]},"not_affected":["2099-0003"]}`)))
-	if err != nil {
-		t.Fatal(err)
-	}
+	f := parseText(t, minor, rowsText("rhel", "9.2", `{"package":"openssl","fixed":{"1:3.0.7-18.el9_2":["2099-0001"]},"not_affected":["2099-0003"]}`))
 	d := data(nil, parseRows(t, "rhel", "9", `{"package":"openssl","fixed":{"1:3.0.7-27.el9":["2099-0001","2099-0002","2099-0003"]}}`), f)
 	host := func(release, version string) *HostResult {
 		return d.Host(hostFacts("rhel", release, map[string]model.PkgFact{"openssl-libs": pkg(version, "openssl", "")}))
@@ -388,6 +385,7 @@ func TestWithoutRow(t *testing.T) {
 	}
 	no := false
 	ubu.Entry.Complete = &no
+	d = data(nil, deb, ubu)
 	r = d.Host(hostFacts("ubuntu", "24.04", map[string]model.PkgFact{"openssl": pkg("3-1", "openssl", "")}))
 	if len(r.Incomplete) != 1 {
 		t.Fatalf("incomplete %q", r.Incomplete)
@@ -420,11 +418,11 @@ func TestIncomplete(t *testing.T) {
 	check("good", hostFacts("debian", "12", openssl))
 	check("a skipped line about an installed package", hostFacts("debian", "13", openssl), "1 line(s) of rows/debian-13.jsonl.gz", "1 installed package(s)")
 	check("a skipped line about something else", hostFacts("debian", "13", map[string]model.PkgFact{"bash": pkg("5", "bash", "")}), "1 line(s)")
-	check("no copy of the file", hostFacts("alpine", "3.22.1", openssl), "rows/alpine-3.22.jsonl.gz is not usable: sha256 mismatch", "no row data for alpine 3.22.1")
+	check("no copy of the file", hostFacts("alpine", "3.22.1", openssl), "rows/alpine-3.22.jsonl.gz is not usable: sha256 mismatch", "no version data for alpine 3.22.1")
 	check("last good copy", hostFacts("ubuntu", "24.04", openssl), "is from 2026-12-23T18:00:00Z, because the newer file was refused: size mismatch")
-	check("a rebuild of RHEL", hostFacts("rocky", "9.4", openssl), "no row data for rocky 9.4: only single detections were checked")
-	check("other release", hostFacts("debian", "11", openssl), "no row data for debian 11")
-	check("rolling release", hostFacts("arch", "", openssl), "no row data for arch:")
+	check("a rebuild of RHEL", hostFacts("rocky", "9.4", openssl), "no version data for rocky 9.4: only single detections were checked")
+	check("other release", hostFacts("debian", "11", openssl), "no version data for debian 11")
+	check("rolling release", hostFacts("arch", "", openssl), "no version data for arch:")
 	noOS := hostFacts("debian", "12", openssl)
 	noOS.OS = nil
 	check("no distribution", noOS, "the distribution is unknown")
@@ -435,7 +433,7 @@ func TestIncomplete(t *testing.T) {
 		t.Errorf("a skipped package: %+v", r.NotChecked)
 	}
 	// Content without any bundle.
-	contains(t, "no bundles", strings.Join(New(nil, nil).Host(hostFacts("debian", "12", openssl)).Incomplete, "\n"), "no row data for debian 12")
+	contains(t, "no bundles", strings.Join(New(nil, nil).Host(hostFacts("debian", "12", openssl)).Incomplete, "\n"), "no version data for debian 12")
 }
 
 // A version that cannot be compared is never "not affected".
@@ -603,9 +601,18 @@ func TestPlatformFinding(t *testing.T) {
 			t.Errorf("%s %s at %s: %v", c.distro, c.version, c.now, f)
 			continue
 		}
-		if f != nil && (f.ID != "PLATFORM-EOL" || f.Basis != "platform_eol" || f.Verdict != model.VerdictExposed || !strings.Contains(f.Title, c.distro+" "+c.version)) {
+		if f != nil && (f.ID != "PLATFORM-EOL" || f.Basis != "platform_eol" || f.Verdict != model.VerdictExposed || f.Title != model.PlatformEOLTitle || !strings.HasPrefix(f.Notes[0], c.distro+" "+c.version+" has had no security fixes for everybody since ")) {
 			t.Errorf("finding %+v", f)
 		}
+	}
+	pro := New(nil, &model.Index{Platforms: []model.PlatformSupport{{Distro: "ubuntu", Release: "20.04", EndOfSupport: "2025-05-31", URL: "https://a.example/"}}})
+	without := pro.PlatformFinding(hostFacts("ubuntu", "20.04", map[string]model.PkgFact{"openssl": pkg("1.1.1f-1ubuntu2.24", "openssl", "")}), at("2026-12-26T00:00:00Z"))
+	with := pro.PlatformFinding(hostFacts("ubuntu", "20.04", map[string]model.PkgFact{"openssl": pkg("1.1.1f-1ubuntu2.24+esm9", "openssl", ""), "sudo": pkg("1.8.31-1ubuntu1.5+esm1", "sudo", "")}), at("2026-12-26T00:00:00Z"))
+	if without == nil || !strings.Contains(strings.Join(without.Notes, "\n"), "Subscribers of Ubuntu Pro still get fixes for it.") || strings.Contains(strings.Join(without.Notes, "\n"), "attached") {
+		t.Errorf("without a subscription: %+v", without)
+	}
+	if with == nil || !strings.Contains(strings.Join(with.Notes, "\n"), "2 installed packages are from the archive for subscribers, for example openssl 1.1.1f-1ubuntu2.24+esm9. So this machine has had such fixes. Is it still attached") {
+		t.Errorf("with a subscription: %+v", with)
 	}
 	if d.PlatformFinding(&model.Facts{}, at("2030-01-01T00:00:00Z")) != nil {
 		t.Error("a finding for an unknown distribution")
@@ -763,7 +770,8 @@ func TestKernelsOfAnotherOrigin(t *testing.T) {
 			`{"package":"linux-6.12","published":["6.12.122-1~deb12u1"],"fixed":{"6.12.90-1~deb12u1":["2099-0001"]},"unfixed":["2099-0004"]}`),
 		published(t, "debian", "13", "latest", `{"package":"linux","published":["6.12.57-1"],"fixed":{"6.12.41-1":["2099-0001"]},"unfixed":["2099-0002"]}`),
 		published(t, "ubuntu", "22.04", "all", `{"package":"linux","published":["5.15.0-25.25","5.15.0-97.107"],"fixed":{"5.15.0-60.66":["2099-0001"]},"unfixed":["2099-0002"]}`),
-		parseRows(t, "rhel", "9", `{"package":"kernel","fixed":{"0:5.14.0-503.11.1.el9_5":["2099-0001"]},"unfixed":["2099-0002"]}`))
+		parseRows(t, "rhel", "9", `{"package":"kernel","fixed":{"0:5.14.0-503.11.1.el9_5":["2099-0001"]},"unfixed":["2099-0002"]}`, `{"package":"kernel-core","package_kind":"binary","fixed":{"0:5.14.0-503.11.1.el9_5":["2099-0003"]}}`),
+		parseRows(t, "rhel", "8", `{"package":"kernel","fixed":{"0:4.18.0-553.el8_10":["2099-0001"]},"unfixed":["2099-0002"]}`))
 	from := func(vendor string, p model.PkgFact) model.PkgFact { p.Vendor = vendor; return p }
 	for _, c := range []struct {
 		name, distro, release, image string
@@ -775,9 +783,12 @@ func TestKernelsOfAnotherOrigin(t *testing.T) {
 		{"a plain kernel of Ubuntu", "ubuntu", "22.04", "linux-image-unsigned-5.15.60-051560-generic", pkg("5.15.60-051560.202208110735", "linux", ""), "", "", "is a plain kernel that Ubuntu builds for tests"},
 		{"the Kmods group", "rhel", "9.6", "kernel-core", from("CentOS Kmods SIG", pkg("0:6.12.20-1.el9", "kernel", "")), "", "", "was built by CentOS Kmods SIG"},
 		{"the same without a vendor", "rhel", "9.6", "kernel-core", pkg("0:6.12.20-1.el9", "kernel", ""), "", "", "is a kernel of the series 6.12"},
-		{"the one of Debian 13 on 12 is judged by its rows", "debian", "12", "linux-image-6.12.38-amd64", pkg("6.12.38-1", "linux-signed-amd64", "6.12.38+1"), "2099-0001 2099-0002", "", "is newer than 6.1.176-1"},
-		{"the second one of Debian 12", "debian", "12", "linux-image-6.12.57+deb12-amd64", pkg("6.12.57-1~deb12u1", "linux-signed-6.12-amd64", "6.12.57+1~deb12u1"), "2099-0001 2099-0004", "", ""},
-		{"and with a fix", "debian", "12", "linux-image-6.12.95+deb12-amd64", pkg("6.12.95-1~deb12u1", "linux-signed-6.12-amd64", "6.12.95+1~deb12u1"), "2099-0004", "2099-0001", ""},
+		{"RHEL 8, whose file has no line about the binary package, as that of RHEL 9 does", "rhel", "8.10", "kernel-core", from("Red Hat, Inc.", pkg("0:4.18.0-553.5.1.el8_10", "kernel", "")), "2099-0002", "2099-0001", ""},
+		{"the one of Debian 13 on 12 is judged by its rows", "debian", "12", "linux-image-6.12.38-amd64", pkg("6.12.38-1", "linux-signed-amd64", "6.12.38+1"), "2099-0001 2099-0002", "", ""},
+		{"the one of Debian 12 on a machine that was upgraded to 13 and still runs it", "debian", "13", "linux-image-6.1.0-23-amd64", pkg("6.1.99-1", "linux-signed-amd64", "6.1.99+1"), "2099-0002", "2099-0001 2099-0003", ""},
+		{"the same without the fix", "debian", "13", "linux-image-6.1.0-9-amd64", pkg("6.1.27-1", "linux-signed-amd64", "6.1.27+1"), "2099-0001 2099-0002", "2099-0003", ""},
+		{"the second one of Debian 12", "debian", "12", "linux-image-6.12.57+deb12-amd64", pkg("6.12.57-1~deb12u1", "linux-signed-6.12-amd64", "6.12.57+1~deb12u1"), "2099-0001 2099-0002 2099-0004", "", ""},
+		{"and with a fix", "debian", "12", "linux-image-6.12.95+deb12-amd64", pkg("6.12.95-1~deb12u1", "linux-signed-6.12-amd64", "6.12.95+1~deb12u1"), "2099-0002 2099-0004", "2099-0001", ""},
 	} {
 		r := d.Host(hostFacts(c.distro, c.release, map[string]model.PkgFact{c.image: c.fact}))
 		if got := strings.Join(shown(r, Affected), " "); got != c.affected {
@@ -792,6 +803,42 @@ func TestKernelsOfAnotherOrigin(t *testing.T) {
 		}
 		if c.why == "" && said != "" || !strings.Contains(said, c.why) || c.affected == "" && len(r.NotChecked) != 1 {
 			t.Errorf("%s: not checked %q", c.name, said)
+		}
+	}
+}
+
+// After an upgrade the old kernel runs until the machine is started again. Its own
+// release says what flaws it has, and that of the machine whether a restart ends
+// them. The number of the new kernel is above every fix of the old one and says
+// nothing.
+func TestRestartAfterAnUpgrade(t *testing.T) {
+	d := data(nil,
+		published(t, "debian", "12", "latest", `{"package":"linux","published":["6.1.176-1","6.1.27-1"],"fixed":{"6.1.90-1":["2099-0001","2099-0002","2099-0003"]},"unfixed":["2099-0004"]}`),
+		published(t, "debian", "13", "latest", `{"package":"linux","published":["6.12.38-1","6.12.57-1"],"fixed":{"6.12.41-1":["2099-0001"],"6.12.90-1":["2099-0002"]},"not_affected":["2099-0004"]}`))
+	image := func(v string) model.PkgFact { return pkg(v, "linux-signed-amd64", strings.Replace(v, "-", "+", 1)) }
+	facts := hostFacts("debian", "13", map[string]model.PkgFact{"linux-image-6.1.0-9-amd64": image("6.1.27-1"), "linux-image-6.12.38+deb13-amd64": image("6.12.38-1"), "linux-image-6.12.57+deb13-amd64": image("6.12.57-1")})
+	const newer, fixed = "a newer kernel is installed and waits for a restart", "a kernel with the fix is installed and waits for a restart: 6.12.57-1"
+	for _, c := range []struct {
+		waits bool
+		more  string // another kernel that is installed
+		want  map[string]string
+	}{
+		{true, "", map[string]string{"2099-0001": fixed, "2099-0002": newer, "2099-0003": newer, "2099-0004": fixed}},
+		// The machine starts this one, and the rows for Debian 13 are about 6.12.
+		{true, "6.16.3-1~bpo13+1", map[string]string{"2099-0001": newer, "2099-0002": newer, "2099-0004": newer}},
+		{false, "", map[string]string{"2099-0001": "linux-image-6.1.0-9-amd64 6.1.27-1 is a kernel of the series 6.1, and Debian 13 has 6.12"}},
+	} {
+		facts.Kernel = &model.KernelFact{Release: "6.1.0-9-amd64", Package: "linux-image-6.1.0-9-amd64", PackageVersion: "6.1.27-1", NewerInstalled: boolean(c.waits)}
+		delete(facts.Pkg, "linux-image-6.16.3+deb13-amd64")
+		if c.more != "" {
+			facts.Pkg["linux-image-6.16.3+deb13-amd64"] = hostFacts("debian", "13", map[string]model.PkgFact{"a": image(c.more)}).Pkg["a"]
+		}
+		r := d.Host(facts)
+		for id, want := range c.want {
+			f := d.Finding(r, "CVE-"+id, nil)
+			if f == nil || f.Verdict != model.VerdictExposed || len(f.Notes) == 0 || f.Notes[0] != want {
+				t.Errorf("CVE-%s, waits %v %s: %+v", id, c.waits, c.more, f)
+			}
 		}
 	}
 }

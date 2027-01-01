@@ -69,7 +69,7 @@ func TestScanWithRows(t *testing.T) {
 	if err := json.Unmarshal([]byte(r.stdout), &rep); err != nil {
 		t.Fatal(err)
 	}
-	if len(rep.Targets[0].Findings) != 3 || len(rep.Content.Bundles) != 6 || rep.SchemaVersion != "1.1" {
+	if len(rep.Targets[0].Findings) != 3 || len(rep.Content.Bundles) != 6 || rep.SchemaVersion != model.ReportSchemaVersion {
 		t.Errorf("%d findings, %d bundles, version %s", len(rep.Targets[0].Findings), len(rep.Content.Bundles), rep.SchemaVersion)
 	}
 	short := provaset(t, "scan", "--target", target, "--content", c.dir, "--trust", c.trust, "--format", "table").want(t, model.ExitFindings, "1 update would end 2 findings", "")
@@ -105,9 +105,9 @@ func TestPullKeepsLastGoodRows(t *testing.T) {
 	provaset(t, "content", "status", "--state", state).want(t, 0, `"status": "last_good"`, "")
 	target := "rootfs:" + opensslRoot(t, "3.0.11-1~deb12u1")
 	r := provaset(t, "scan", "--target", target, "--state", state).want(t, model.ExitFindings, "CVE-2099-0001", "stays in use, the newer file was refused")
-	if !strings.Contains(r.stderr, "incomplete: the row data of debian 12 is from 2026-12-23T18:00:00Z") {
+	if !strings.Contains(r.stderr, "incomplete: the version data of debian 12 is from 2026-12-23T18:00:00Z") {
 		t.Errorf("stderr: %s", r.stderr)
 	}
 	// Without a state directory there is no older copy.
-	provaset(t, "scan", "--target", target, "--content", c.dir, "--trust", c.trust).want(t, model.ExitOK, `"status": "missing"`, "there is no row data for debian 12")
+	provaset(t, "scan", "--target", target, "--content", c.dir, "--trust", c.trust).want(t, model.ExitOK, `"status": "missing"`, "there is no version data for debian 12")
 }

@@ -30,7 +30,7 @@ func (d *discovery) sshdSettings(sp *startPoint, file string, keys []string) (*c
 	if dump := d.sshdDump(sp, file); dump != nil {
 		for _, key := range keys {
 			for _, value := range dump[key] {
-				out.add(key, model.Setting{Value: value})
+				out.add(key, model.Setting{Value: scrubSSHD(key, value)})
 			}
 		}
 	} else {
@@ -67,7 +67,7 @@ func (d *discovery) sshdSettings(sp *startPoint, file string, keys []string) (*c
 				out.setUnknown(key, "it is not set, and the default of this build is not known")
 				continue
 			}
-			out.add(key, model.Setting{Value: value})
+			out.add(key, model.Setting{Value: scrubSSHD(key, value)})
 		}
 	}
 	for _, key := range keys {
@@ -79,7 +79,7 @@ func (d *discovery) sshdSettings(sp *startPoint, file string, keys []string) (*c
 			continue
 		}
 		for i, value := range p.some[key] {
-			out.add(key, model.Setting{Value: value, Context: matchContext, Block: i + 1})
+			out.add(key, model.Setting{Value: scrubSSHD(key, value), Context: matchContext, Block: i + 1})
 		}
 	}
 	return out, nil

@@ -230,4 +230,10 @@ GET    /api/v1/detections/{id}                       viewer
 GET    /api/v1/content                               viewer
 GET    /api/v1/content/versions                      viewer
 POST   /api/v1/content/pull                          operator
+GET    /api/v1/discovery-networks                    operator
+GET    /api/v1/discoveries                           operator
+POST   /api/v1/discoveries                           operator
 GET    /api/v1/discoveries/{id}                      operator live
+POST   /api/v1/discoveries/{id}/cancel               operator
+GET    /api/v1/discoveries/{id}/hosts                operator
+GET    /api/v1/discoveries/{id}/record               operator

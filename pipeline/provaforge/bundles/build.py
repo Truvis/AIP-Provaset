@@ -24,11 +24,13 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .. import config, platforms, schemas, versions
-from ..feeds import alpine, debian, redhat_vex
+from ..cvelist import texts
+from ..feeds import alpine, debian, redhat_vex, suse_oval, updateinfo
+from ..gather.kinds import KINDS, kind_of
 from ..util import PipelineError, info, loud_warning, parse_json, parse_rfc3339, pretty_json, rfc3339, sha256_hex, utc_now, warn
-from . import files, meta, readers, report
+from . import amazon, elts, files, makers, meta, published, readers, rebuilds, report, suse, suse_osv
 from .download import Downloads, Stored
-from .model import NOT_AFFECTED, FeedData, FeedError, Notes, ReleaseRows
+from .model import NOT_AFFECTED, STRANGE, UNFIXED, FeedData, FeedError, Notes, ReleaseRows, strange
 
 MANIFEST = "manifest.json"
 REPORT = "report.md"
@@ -38,7 +40,10 @@ MANIFEST_FORMAT = 1
 CLOCK_SKEW = timedelta(hours=1)
 
 DEBIAN, UBUNTU, REDHAT, ALPINE, KEV = "debian", "ubuntu", "redhat", "alpine", "kev"
-FEEDS = (DEBIAN, UBUNTU, REDHAT, ALPINE, KEV)
+ALMALINUX, ROCKY, AZURELINUX, SUSE, AMAZON, ELTS = "almalinux", "rocky", "azurelinux", "suse", "amazon", "elts"
+FEEDS = (DEBIAN, UBUNTU, REDHAT, ALPINE, ALMALINUX, ROCKY, AZURELINUX, SUSE, AMAZON, ELTS, KEV)
+# The distributions of a feed that has another name than its only one.
+DISTROS = {AZURELINUX: ("mariner", "azurelinux"), SUSE: ("sles", "sles_sap", "sled", "sl-micro", "sle-micro", "opensuse-leap", "opensuse-tumbleweed"), AMAZON: (amazon.AMAZON,)}
 
 # What the header of a file says, per feed. "{id}" stands for the CVE id.
 HEADERS: dict[str, dict[str, str]] = {
@@ -46,9 +51,25 @@ HEADERS: dict[str, dict[str, str]] = {
     UBUNTU: {"feed": "ubuntu-osv", "url": "https://ubuntu.com/security/{id}", "licence": "CC-BY-SA-4.0, attribution: Canonical Ltd.", "ecosystem": versions.DEB},
     REDHAT: {"feed": redhat_vex.SOURCE_NAME, "url": "https://access.redhat.com/security/cve/{id}", "licence": redhat_vex.LICENCE, "ecosystem": versions.RPM},
     ALPINE: {"feed": alpine.SOURCE_NAME, "url": "https://security.alpinelinux.org/vuln/{id}", "licence": "CC-BY-SA-4.0, attribution: Alpine Linux", "ecosystem": versions.APK},
+    ALMALINUX: {"feed": "almalinux-errata", "url": "https://osv.dev/list?ecosystem=AlmaLinux&q={id}", "licence": "unstated at the file. AlmaLinux gives the same data to OSV under MIT", "ecosystem": versions.RPM},
+    ROCKY: {"feed": updateinfo.SOURCE_NAME, "url": "https://apollo.build.resf.org/api/v3/advisories/?cve={id}", "licence": updateinfo.LICENCE, "ecosystem": versions.RPM},
+    AZURELINUX: {"feed": "azurelinux-osv", "url": "https://osv.dev/list?ecosystem=Azure%20Linux&q={id}", "licence": "MIT, attribution: Microsoft Corporation", "ecosystem": versions.RPM},
+    SUSE: {"feed": suse_oval.SOURCE_NAME, "url": "https://www.suse.com/security/cve/{id}/", "licence": f"{suse_oval.LICENCE}. From https://www.suse.com/support/security/oval/, completed with SUSE's records at https://osv.dev", "ecosystem": versions.RPM},
+    AMAZON: {"feed": amazon.SOURCE_NAME, "url": "https://explore.alas.aws.amazon.com/{id}.html", "licence": amazon.LICENCE, "ecosystem": versions.RPM},
+    ELTS: {"feed": elts.SOURCE_NAME, "url": "https://deb.freexian.com/extended-lts/tracker/{id}", "licence": elts.LICENCE, "ecosystem": versions.DEB},
     KEV: {"feed": "cisa-kev", "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog", "licence": "CC0-1.0"},
 }
-SUBSCRIPTIONS = {UBUNTU: "Ubuntu Pro"}
+# What stands in for a feed that cannot be read when there are no older rows of it.
+SECOND = {SUSE: {**HEADERS[SUSE], "feed": suse_osv.SOURCE_NAME, "licence": suse_osv.LICENCE}}
+# The name of a feed in the file of a release about which it names no open flaw at all, only updates.
+# FIXES_ONLY holds these and the other feeds that name only flaws with an update. A CVE without a row can be open on the
+# host, so their files are never complete. internal/rows/fixesonly.go has the same table for the text of a report.
+UPDATES_ONLY = {suse_oval.SOURCE_NAME: suse_oval.UPDATES_ONLY_NAME}
+FIXES_ONLY = {*UPDATES_ONLY.values(), *(head["feed"] for head in SECOND.values()), *(HEADERS[f]["feed"] for f in (AMAZON, ALMALINUX, ROCKY, ALPINE))}
+# SUSE makes its files anew once a day. A second run on one day takes the copy that is there.
+ONCE_A_DAY = timedelta(hours=20)
+LEAP = "openSUSE"  # the archive that has Leap
+SUBSCRIPTIONS = {UBUNTU: "Ubuntu Pro", SUSE: "SUSE long-term support (LTSS)"}
 _VEX_ARCHIVE = r"csaf_vex_[0-9]{4}-[0-9]{2}-[0-9]{2}\.tar\.zst"
 
 
@@ -78,9 +99,9 @@ class Previous:
     def bundles(self) -> list[dict[str, Any]]:
         return self.index.get("bundles") or []
 
-    def of_feed(self, feed: str) -> list[dict[str, Any]]:
+    def of_feed(self, *feeds: str) -> list[dict[str, Any]]:
         """The rows or signals of a feed. The titles name a feed as well, and they are kept on their own."""
-        return [e for e in self.bundles if e["feed"] == feed and e["kind"] != "meta"]
+        return [e for e in self.bundles if e["feed"] in feeds and e["kind"] != "meta"]
 
 
 def load_previous(content: Path) -> Previous | None:
@@ -114,8 +135,11 @@ class Builder:
         self.states: list[FeedState] = []
         self.entries: list[dict[str, Any]] = []
         self.texts: dict[str, dict[str, dict[str, Any]]] = {}
+        self.without_texts: set[str] = set()  # feeds of which a file could not be read
         self.cves: set[str] = set()  # every CVE that can become a finding: some row calls it affected or undetermined
         self.raw_total = 0
+        self.of_makers: set[str] = set()  # those that a file of format 1.3 names
+        self.texts_of_makers: dict[str, dict[str, Any]] = {}
 
     # -- fetching ------------------------------------------------------------------------
 
@@ -130,8 +154,8 @@ class Builder:
             raise FeedError(f"{state.name}: the feed says it is from {time}, and that is in the future")
         return rfc3339(min(given, self.now))
 
-    def _get(self, state: FeedState, url: str, max_bytes: int, sha256: str | None = None) -> Stored:
-        stored = self.downloads.get(url, max_bytes, sha256=sha256)
+    def _get(self, state: FeedState, url: str, max_bytes: int, sha256: str | None = None, every: timedelta | None = None) -> Stored:
+        stored = self.downloads.get(url, max_bytes, sha256=sha256, every=every)
         state.files.append({"url": url, "size": stored.size, "sha256": stored.sha256})
         try:
             state.feed_time = max(state.feed_time or "", self._not_ahead(state, stored.time))
@@ -152,7 +176,7 @@ class Builder:
     def _check_rows(self, state: FeedState, all_rows: list[ReleaseRows]) -> None:
         """Compare with the files in use before anything is written, so that a feed is replaced as a whole or not at all."""
         assert state.feed_time is not None
-        old_entries = {e["path"]: e for e in (self.previous.of_feed(state.feed) if self.previous else [])}
+        old_entries = {e["path"]: e for e in (self.previous.of_feed(state.feed, UPDATES_ONLY.get(state.feed, state.feed)) if self.previous else [])}
         paths = {rows.path for rows in all_rows}
         old_entries = {p: e for p, e in old_entries.items() if p in paths or any(report.group_of(p) == report.group_of(q) for q in paths)}
         if not old_entries:
@@ -170,20 +194,21 @@ class Builder:
             if after[group] < count * (1 - report.MAX_MOVE) and group not in self.accepted:
                 raise FeedError(f"{state.name}: {group} would shrink from {count} to {after[group]} rows. When that is right, name it with --accept-move {group}")
 
-    def _write_rows(self, state: FeedState, all_rows: list[ReleaseRows]) -> None:
-        head = HEADERS[state.name]
+    def _write_rows(self, state: FeedState, all_rows: list[ReleaseRows], whole: bool) -> None:
+        head = HEADERS[state.name] if state.feed == HEADERS[state.name]["feed"] else SECOND[state.name]
         prepared = []
         for rows in all_rows:
+            feed = head["feed"] if rows.counts()[UNFIXED] else UPDATES_ONLY.get(head["feed"], head["feed"])
             header = {
                 "kind": "rows", "schema_version": files.FORMAT, "distro": rows.distro, "release": rows.release, "ecosystem": head["ecosystem"],
-                "package_kind": "source", "feed": head["feed"], "feed_time": state.feed_time, "url": head["url"], "licence": head["licence"],
+                "package_kind": "source", "feed": feed, "feed_time": state.feed_time, "url": head["url"], "licence": head["licence"],
             }
             if state.name in SUBSCRIPTIONS:
                 header["subscription"] = SUBSCRIPTIONS[state.name]
             prepared.append((rows, header, *files.rows_raw(rows, header)))
         for rows, header, raw, records in prepared:
             # A minor release holds only what differs from its major release.
-            complete = not (rows.distro == "rhel" and "." in rows.release)
+            complete = whole and header["feed"] not in FIXES_ONLY and not (rows.distro == "rhel" and "." in rows.release)
             self._write(rows.path, raw, records, header, complete=complete)
             self._count(rows)
 
@@ -191,9 +216,11 @@ class Builder:
         for cves in rows.packages.values():
             self.cves.update(cve for cve, statement in cves.items() if statement[0] != NOT_AFFECTED)
 
-    def keep(self, state: FeedState, reason: str, release: str = "", *, asked: bool = True) -> None:
-        """Copy the bundles in use of a feed that could not be read, or that nobody asked for."""
-        kept = [e for e in (self.previous.of_feed(state.feed) if self.previous else []) if not release or e["release"] == release]
+    def keep(self, state: FeedState, reason: str, only: Callable[[dict[str, Any]], bool] = lambda entry: True, *, asked: bool = True) -> None:
+        """Copy the bundles in use of a feed that could not be read, or that nobody asked for. only chooses among its files."""
+        names = [head["feed"] for head in (HEADERS[state.name], SECOND.get(state.name)) if head]
+        names += [UPDATES_ONLY[name] for name in names if name in UPDATES_ONLY]
+        kept = [e for e in (self.previous.of_feed(*names) if self.previous else []) if only(e)]
         state.status, state.message = ("kept" if kept else "missing"), reason
         state.files, state.left_out = [], []
         state.feed_time = max((e["feed_time"] for e in kept), default=None)
@@ -209,40 +236,71 @@ class Builder:
             shutil.copyfile(source, target)
             self.raw_total += entry["raw_size"]
             self.entries.append(dict(entry))
-        what = "The old bundles stay in use" if kept else "There are no older bundles to keep, so these platforms have no row data"
+        what = "The old bundles stay in use" if kept else "There are no older bundles to keep, so these platforms have no version data"
         (loud_warning if asked else info)(f"bundle: {reason}. {what}.")
 
     # -- the feeds -----------------------------------------------------------------------
 
-    def _rows_feed(self, name: str, read: Callable[[FeedState], FeedData], release: str = "") -> None:
+    def _rows_feed(self, name: str, read: Callable[[FeedState], FeedData], release: str = "", only: Callable[[dict[str, Any]], bool] | None = None) -> None:
+        """Read one feed, or one file of it. release says which one, and only which bundles in use belong to it."""
         state = FeedState(name, f"{name} {release}".strip(), HEADERS[name]["feed"])
         self.states.append(state)
         written, raw_total = len(self.entries), self.raw_total
         try:
-            data = read(state)
+            try:
+                data = read(state)
+            except STRANGE as exc:
+                raise FeedError(f"the feed has another structure than the one that is known: {strange(exc)}") from None
             self._check_rows(state, data.rows)
-            self._write_rows(state, data.rows)
+            self._write_rows(state, data.rows, data.whole)
         except FeedError as exc:
             for entry in self.entries[written:]:  # a later file of the feed was too large
                 (self.staging / entry["path"]).unlink()
             del self.entries[written:]
             self.raw_total = raw_total
-            self.keep(state, str(exc), release)
+            self.keep(state, str(exc), only or (lambda entry: not release or entry["release"] == release))
+            self.without_texts.add(name)
+            self.texts.pop(name, None)
             return
         state.left_out = data.unusable.as_list() + data.notes.as_list()
-        self.texts[name] = data.meta
+        if name not in self.without_texts:
+            self.texts.setdefault(name, {}).update(data.meta)
 
     def debian(self) -> None:
         def read(state: FeedState) -> FeedData:
             stored = self._get(state, config.DEBIAN_TRACKER_DATA_URL, config.MAX_DEBIAN_TRACKER_BYTES)
-            return readers.read_debian(self.downloads.path(stored), (*self.releases[DEBIAN], config.DEVELOPMENT[DEBIAN]))
+            return readers.read_debian(self.downloads.path(stored), (*self.releases[DEBIAN], config.DEVELOPMENT[DEBIAN]), known=published.load(DEBIAN))
 
         self._rows_feed(DEBIAN, read)
+
+    def _ubuntu_vex(self, state: FeedState, cve: str) -> dict[str, Any] | None:
+        """The VEX document of a CVE. Without it the scanner says that nobody knows, so one that is missing stops nothing."""
+        url = config.UBUNTU_VEX_URL.format(year=cve[:4], id=f"CVE-{cve}")
+        try:
+            stored = self.downloads.get(url, config.MAX_VEX_DOCUMENT_BYTES)
+            state.files.append({"url": stored.url, "size": stored.size, "sha256": stored.sha256})
+            document = parse_json(self.downloads.path(stored).read_bytes())
+        except (FeedError, OSError, ValueError) as exc:
+            warn(f"ubuntu: no VEX document for CVE-{cve}: {exc}")
+            return None
+        return document if isinstance(document, dict) else None
+
+    def _rows_in_use(self, state: FeedState) -> dict[str, ReleaseRows]:
+        out = {}
+        for entry in self.previous.of_feed(state.feed) if self.previous else []:
+            try:
+                out[entry["release"]] = files.read_rows(self.previous.directory, entry)  # type: ignore[union-attr]
+            except FeedError as exc:
+                warn(f"ubuntu: {exc}")
+        return out
 
     def ubuntu(self) -> None:
         def read(state: FeedState) -> FeedData:
             stored = self._get(state, config.UBUNTU_OSV_ARCHIVE_URL, config.MAX_UBUNTU_ARCHIVE_BYTES)
-            return readers.read_ubuntu(self.downloads.path(stored), self.releases[UBUNTU], jobs=self.jobs, with_meta=meta.UBUNTU in self.meta_from)
+            return readers.read_ubuntu(
+                self.downloads.path(stored), self.releases[UBUNTU], known=published.load(UBUNTU), jobs=self.jobs, with_meta=meta.UBUNTU in self.meta_from,
+                vex=lambda cve: self._ubuntu_vex(state, cve), before=self._rows_in_use(state),
+            )
 
         self._rows_feed(UBUNTU, read)
 
@@ -283,6 +341,121 @@ class Builder:
 
             self._rows_feed(ALPINE, read, release)
 
+    def almalinux(self) -> None:
+        for release in self.releases.get(ALMALINUX, ()):
+            def read(state: FeedState, release: str = release) -> FeedData:
+                stored = self._get(state, config.ALMALINUX_ERRATA_URL.format(release=release), config.MAX_ALMALINUX_ERRATA_BYTES)
+                return rebuilds.read_almalinux(self.downloads.path(stored), release)
+
+            self._rows_feed(ALMALINUX, read, release)
+
+    def rocky(self) -> None:
+        current: list[Stored] = []
+        for release in self.releases.get(ROCKY, ()):
+            def read(state: FeedState, release: str = release) -> FeedData:
+                paths = []
+                for repo in config.ROCKY_REPOS[release]:
+                    base = config.ROCKY_REPO_URL.format(repo=repo)
+                    try:
+                        where, digest = updateinfo.location(self.downloads.text(base + "repodata/repomd.xml"))
+                    except updateinfo.UpdateinfoError as exc:
+                        raise FeedError(f"rocky {release}: {base}: {exc}") from None
+                    stored = self._get(state, base + where, config.MAX_UPDATEINFO_BYTES, digest)
+                    current.append(stored)
+                    paths.append(self.downloads.path(stored))
+                return rebuilds.read_rocky(paths, release)
+
+            self._rows_feed(ROCKY, read, release)
+        # Every edition has a name of its own. When a release could not be read, its last edition stays.
+        if current and not any(state.name == ROCKY and state.status != "new" for state in self.states):
+            self.downloads.drop_older(current[0], r"[0-9a-f]+-updateinfo\.xml\.gz", keep=current)
+
+    def azurelinux(self) -> None:
+        hosts = [(distro, release) for distro in DISTROS[AZURELINUX] for release in self.releases.get(distro, ())]
+
+        def read(state: FeedState) -> FeedData:
+            stored = self._get(state, config.AZURELINUX_OSV_URL, config.MAX_OSV_ARCHIVE_BYTES)
+            return rebuilds.read_azurelinux(self.downloads.path(stored), hosts)
+
+        if hosts:
+            self._rows_feed(AZURELINUX, read)
+
+    def amazon(self) -> None:
+        for release in self.releases.get(amazon.AMAZON, ()):
+            def read(state: FeedState, release: str = release) -> FeedData:
+                # The list of mirrors names one directory, which has a name of its own for every edition.
+                base = self.downloads.text(config.AMAZON_MIRRORS_URL.format(release=release)).strip()
+                if not re.fullmatch(rf"https://cdn\.amazonlinux\.com/al{release}/core/guids/[0-9a-f]{{64}}/x86_64/", base):
+                    raise FeedError(f"amazon {release}: the list of mirrors names {base[:100]!r}")
+                try:
+                    where, digest = updateinfo.location(self.downloads.text(base + "repodata/repomd.xml"))
+                except updateinfo.UpdateinfoError as exc:
+                    raise FeedError(f"amazon {release}: {base}: {exc}") from None
+                stored = self._get(state, base + where, config.MAX_UPDATEINFO_BYTES, digest)
+                self.downloads.drop_same_name(stored.url, base.rsplit("/guids/", 1)[0] + "/guids/")
+                return amazon.read_amazon(self.downloads.path(stored), release)
+
+            self._rows_feed(AMAZON, read, release)
+
+    def elts(self) -> None:
+        def read(state: FeedState) -> FeedData:
+            stored = self._get(state, config.ELTS_TRACKER_DATA_URL, config.MAX_DEBIAN_TRACKER_BYTES, every=ONCE_A_DAY)
+            return elts.read_elts(self.downloads.path(stored), self.releases[ELTS])
+
+        self._rows_feed(ELTS, read)
+
+    def suse(self) -> None:
+        for file, holds in config.SUSE_OVAL_FILES.items():
+            hosts = [(distro, release) for distro, major in holds for release in self.releases.get(distro, ()) if release == major or release.startswith(major + ".")]
+
+            def mine(entry: dict[str, Any], hosts: list[tuple[str, str]] = hosts) -> bool:
+                return (entry["distro"], entry["release"]) in hosts
+
+            def read(state: FeedState, file: str = file, hosts: list[tuple[str, str]] = hosts, mine: Callable[[dict[str, Any]], bool] = mine) -> FeedData:
+                older = any(map(mine, self.previous.of_feed(state.feed, UPDATES_ONLY[state.feed]))) if self.previous else False
+                try:
+                    stored = self._get(state, config.SUSE_OVAL_URL.format(file=file), config.MAX_SUSE_OVAL_BYTES, every=ONCE_A_DAY)
+                    data = suse.read_suse(self.downloads.path(stored), hosts)
+                except FeedError as exc:
+                    if older:
+                        raise
+                    # A list of the updates is better than nothing. It has a name of its own, and the scanner says what it lacks.
+                    loud_warning(f"bundle: {exc}. These rows of SUSE come from the records of its updates alone and name no flaw without an update")
+                    state.feed, state.feed_time, state.files = suse_osv.SOURCE_NAME, None, []
+                    data, leap = self._updates_of_suse(state, hosts, first=True)
+                    suse_osv.fill(data, leap)
+                    return data
+                try:
+                    updates, leap = self._updates_of_suse(state, hosts)
+                except FeedError as exc:
+                    if older:
+                        raise FeedError(f"suse: {file} was read, and the records of updates were not: {exc}") from None
+                    loud_warning(f"bundle: {exc}. These rows of SUSE come from {file} alone, and updates can be missing")
+                    data.whole = False
+                    return data
+                suse_osv.add_updates(data, updates)
+                suse_osv.fill(data, leap)
+                return data
+
+            if hosts:
+                self._rows_feed(SUSE, read, file, mine)
+
+    def _updates_of_suse(self, state: FeedState, hosts: list[tuple[str, str]], *, first: bool = False) -> tuple[FeedData, FeedData]:
+        """The records of updates for some releases, and those of Leap 16 for the ones among them that get the same builds."""
+
+        def read(archive: str, wanted: list[tuple[str, str]], first: bool) -> FeedData:
+            url = config.SUSE_OSV_URL.format(archive=archive)
+            if first:
+                stored = self._get(state, url, config.MAX_OSV_ARCHIVE_BYTES)
+            else:  # the time of the rows is that of the first source
+                stored = self.downloads.get(url, config.MAX_OSV_ARCHIVE_BYTES, every=ONCE_A_DAY)
+                state.files.append({"url": stored.url, "size": stored.size, "sha256": stored.sha256})
+            return suse_osv.read_suse_osv(self.downloads.path(stored), archive, wanted)
+
+        own = next(archive for archive, distros in config.SUSE_OSV_ARCHIVES.items() if hosts[0][0] in distros)
+        leap = suse_osv.siblings(hosts)
+        return read(own, hosts, first), read(LEAP, leap, False) if leap else FeedData()
+
     def kev(self) -> None:
         state = FeedState(KEV, KEV, HEADERS[KEV]["feed"])
         self.states.append(state)
@@ -305,22 +478,97 @@ class Builder:
             return
         state.left_out = notes.as_list()
 
+    def prepared(self, directories: list[Path], sources: list[dict[str, Any]]) -> None:
+        """The files of format 1.3, from the directories that other programs wrote (makers.py).
+
+        A file that goes back in time or shrinks by more than a tenth does not replace the one in use, and one that
+        no directory has any more stays. sources are what "provaforge gather" says about the makers that it asked. The words
+        of one that never answered are missing in the new file, so a file in use that has them stays as well.
+        """
+        silent = {feed: source["name"] for source in sources if source["status"] == "missing" for feed in source["feeds"]}
+        old: dict[str, dict[str, Any]] = {}
+        for entry in self.previous.bundles if self.previous else []:
+            if entry["kind"] == "rows" and files.format_of(self.previous.directory, entry) == makers.FORMAT:  # type: ignore[union-attr]
+                old[entry["path"]] = entry
+        found, replaced = makers.collect(directories) if directories else ([], [])
+        for text in replaced:
+            info(f"bundle: {text}")
+        states: dict[str, FeedState] = {}
+        kept: dict[str, str] = {path: "not asked for in this run" if not directories else "no directory has it" for path in old}
+        for one, raw in found:
+            head = one.header
+            state = states.setdefault(head["feed"], FeedState(head["feed"], head["feed"], head["feed"]))
+            if parse_rfc3339(head["feed_time"]) > self.now + CLOCK_SKEW:
+                raise PipelineError(f"{one.path} says that it is from {head['feed_time']}, and that is in the future")
+            if one.path in old:
+                was = makers.read(self.previous.directory, old[one.path])  # type: ignore[union-attr]
+                if parse_rfc3339(head["feed_time"]) < parse_rfc3339(was.header["feed_time"]):
+                    kept[one.path] = f"the new file is from {head['feed_time']}, and the one in use from {was.header['feed_time']}"
+                    continue
+                times, before = ({item["feed"]: item["feed_time"] for item in h.get("more", [])} for h in (head, was.header))
+                if lost := sorted({silent[feed] for feed, time in before.items() if feed in silent and times.get(feed, "") < time}):
+                    kept[one.path] = f"the new file lacks what {' and '.join(lost)} says, because that could not be read"
+                    continue
+                if len(one) < len(was) * (1 - report.MAX_MOVE) and one.path not in self.accepted:
+                    kept[one.path] = f"it would shrink from {len(was)} to {len(one)} rows. When that is right, name it with --accept-move {one.path}"
+                    continue
+                del kept[one.path]
+            state.feed_time = max(state.feed_time or "", head["feed_time"])
+            self._write(one.path, raw, len(one.lines), head, complete=False)
+            self.of_makers |= one.cves()
+        for path, why in sorted(kept.items()):
+            entry = old[path]
+            one = makers.read(self.previous.directory, entry)  # type: ignore[union-attr]
+            target = self.staging / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(self.previous.directory / path, target)  # type: ignore[union-attr]
+            self.raw_total += entry["raw_size"]
+            self.entries.append(dict(entry))
+            self.of_makers |= one.cves()
+            state = states.setdefault(entry["feed"], FeedState(entry["feed"], entry["feed"], entry["feed"]))
+            state.status, state.feed_time = "kept", max(state.feed_time or "", entry["feed_time"])
+            state.message = "; ".join(filter(None, (state.message, f"{path}: {why}")))
+            (loud_warning if directories else info)(f"bundle: {path} stays as it is: {why}.")
+        self.cves |= self.of_makers
+        for directory in directories:
+            self.texts_of_makers.update(texts.read(directory))
+        self.states += [states[name] for name in sorted(states)]
+        for source in sources:
+            if source["status"] == "new":
+                continue
+            state = states.get(source["id"])
+            if state is None:
+                state = FeedState(source["id"], source["id"], source["feeds"][0] if source["feeds"] else source["id"], feed_time=source["time"] or None)
+                self.states.append(state)
+            state.status, state.message = source["status"], f"{source['name']}: {source['message']}"
+
     def titles(self) -> None:
         """The meta files. They need every feed they draw from, else the old ones stay."""
+        if not self.meta_from:
+            return  # nobody asked for a release of a feed that has titles
         name = meta.FEEDS[self.meta_from[0]]
         states = {s.name: s for s in self.states}
         failed = [s for s in self.meta_from if s not in self.texts]
         old = [e for e in (self.previous.bundles if self.previous else []) if e["kind"] == "meta"]
+        alone = all(e["feed"] == makers.CVE_LIST for e in old)  # no list of a distribution has given a title yet
         feed_time = states[self.meta_from[0]].feed_time
         why = ""
         if failed:
             why = f"meta: the titles come from {', '.join(self.meta_from)}, and {', '.join(failed)} was not read in this run"
-        elif old and parse_rfc3339(feed_time) < parse_rfc3339(newest := max(e["feed_time"] for e in old)):
+        elif old and not alone and parse_rfc3339(feed_time) < parse_rfc3339(newest := max(e["feed_time"] for e in old)):
             # Another order of --meta-from does this. A scanner refuses a file that goes back.
             why = f"meta: the titles would be from {feed_time} and the ones in use are from {newest}. A feed must not go back"
         if why:
+            if alone and self.texts_of_makers:
+                self._own_titles()
+                return
             state = FeedState("meta", "titles", name, "kept" if old else "missing", why)
             self.states.append(state)
+            if old and self.texts_of_makers:
+                self._add_titles(old)
+                state.message += ". Those of the files from --prepared were added"
+                info(f"bundle: {state.message}")
+                return
             for entry in old:
                 target = self.staging / entry["path"]
                 target.parent.mkdir(parents=True, exist_ok=True)
@@ -329,8 +577,12 @@ class Builder:
                 self.entries.append(dict(entry))
             loud_warning(f"bundle: {why}. " + ("The old titles stay in use." if old else "Findings show the CVE id as their title."))
             return
-        lines = meta.merge(self.cves, [self.texts[s] for s in self.meta_from])
-        licence = "; ".join(meta.LICENCES[s] for s in self.meta_from)
+        own = self.texts_of_makers
+        if self.of_makers and not own and self.previous:
+            # Their texts come with the prepared files. A run without those keeps the texts in use.
+            own = {cve: line for e in old for cve, line in files.read_meta(self.previous.directory, e).items() if cve in self.of_makers}
+        lines = meta.merge(self.cves, [*(self.texts[s] for s in self.meta_from), own])
+        licence = "; ".join([*(meta.LICENCES[s] for s in self.meta_from), *([texts.LICENCE] if own else [])])
         by_year: dict[str, list[dict[str, Any]]] = defaultdict(list)
         for cve, line in lines.items():
             by_year[cve[:4]].append(line)
@@ -347,6 +599,58 @@ class Builder:
         self.states.append(FeedState("meta", "titles", name, "new", "", feed_time, [], notes.as_list()))
 
 
+    def _own_titles(self) -> None:
+        """Titles from the CVE List alone, for a content without rows about distributions."""
+        time = max(s.feed_time for s in self.states if s.feed_time and s.status == "new" and s.name != KEV)
+        by_year: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for cve, line in meta.merge(self.of_makers, [self.texts_of_makers]).items():
+            by_year[cve[:4]].append(line)
+        for year in sorted(by_year):
+            header = {"kind": "meta", "schema_version": files.FORMAT, "year": year, "feed": makers.CVE_LIST, "feed_time": time, "url": meta.URL, "licence": texts.LICENCE}
+            raw, records = files.meta_raw(by_year[year], header)
+            self._write(f"meta/{year}.jsonl.gz", raw, records, header)
+        self.states.append(FeedState("meta", "titles", makers.CVE_LIST, feed_time=time))
+
+    def _add_titles(self, old: list[dict[str, Any]]) -> None:
+        """The meta files in use, with the texts of the prepared files for flaws that have none yet."""
+        assert self.previous is not None
+        lines = {cve: line for e in old for cve, line in files.read_meta(self.previous.directory, e).items()}
+        lines.update(meta.merge(self.of_makers - lines.keys(), [self.texts_of_makers]))
+        by_year: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for cve, line in lines.items():
+            by_year[cve[:4]].append(line)
+        heads = {e["year"]: e for e in old}
+        for year in sorted(by_year):
+            like = heads.get(year, old[0])
+            licence = like["licence"] if texts.LICENCE in like["licence"] else f"{like['licence']}; {texts.LICENCE}"
+            header = {"kind": "meta", "schema_version": files.FORMAT, "year": year, **{k: like[k] for k in ("feed", "feed_time", "url")}, "licence": licence}
+            raw, records = files.meta_raw(by_year[year], header)
+            self._write(f"meta/{year}.jsonl.gz", raw, records, header)
+
+
+def _wanted(feed: str, releases: dict[str, tuple[str, ...]]) -> bool:
+    """Is there a release that gets rows from this feed?"""
+    return any(releases.get(name) for name in (feed, *DISTROS.get(feed, ())))
+
+
+def _hold_back(manifest: dict[str, Any], stops: list[str], staging: Path, previous: Previous | None) -> None:
+    """Put the files in use back in the place of those that moved too much. manifest["held_back"] says which and why.
+
+    A new release of a distribution has no older file. It is left out until somebody accepts it.
+    """
+    groups = {stop.partition(":")[0] for stop in stops}
+    old = {e["path"]: e for e in (previous.bundles if previous else []) if report.group_of(e["path"]) in groups}
+    for entry in manifest["bundles"]:
+        if report.group_of(entry["path"]) in groups:
+            (staging / entry["path"]).unlink()
+    for path, entry in old.items():
+        files.raw_of(previous.directory, entry)  # type: ignore[union-attr]  # a damaged copy is not carried on
+        shutil.copyfile(previous.directory / path, staging / path)  # type: ignore[union-attr]
+    manifest["bundles"] = [e for e in manifest["bundles"] if report.group_of(e["path"]) not in groups] + [dict(e) for e in old.values()]
+    manifest["bundles"].sort(key=lambda e: ({"rows": 0, "meta": 1, "signals": 2}[e["kind"]], e["path"]))
+    manifest["held_back"] = stops
+
+
 def build(
     out: Path,
     *,
@@ -356,6 +660,9 @@ def build(
     releases: dict[str, tuple[str, ...]] | None = None,
     meta_from: tuple[str, ...] = meta.DEFAULT_SOURCES,
     accept_moves: list[str] | None = None,
+    prepared: list[Path] | None = None,
+    sources: list[dict[str, Any]] | None = None,
+    hold_back: bool = False,
     jobs: int = 1,
     now: datetime | None = None,
 ) -> dict[str, Any]:
@@ -363,7 +670,12 @@ def build(
 
     content is the directory of the release in use. Feeds that are not in only
     keep their bundles in use. accept_moves names groups that may move by more
-    than a tenth, for example rows/debian-12.jsonl.gz.
+    than a tenth, for example rows/debian-12.jsonl.gz, and "new" stands for every file
+    that the release in use does not have. prepared names directories with
+    files about Windows, systems, programs and libraries, and sources what
+    became of the makers that "provaforge gather" asked for them. With hold_back a
+    group that moved too much keeps its old files, and the others go on: for a
+    run that nobody watches. Without it the gate stops the batch as a whole.
     """
     out = Path(out)
     if out.exists() and any(out.iterdir()) and not (out / MANIFEST).is_file():
@@ -373,7 +685,7 @@ def build(
         raise PipelineError(f"unknown feed: {', '.join(unknown) or 'none given'}")
     previous = load_previous(content)
     releases = releases or config.BUNDLE_RELEASES
-    accepted = sorted({a if a.endswith(".gz") or a == "meta" else f"{a}.jsonl.gz" for a in accept_moves or []})
+    accepted = sorted({a if a.endswith(".gz") or a in ("meta", report.NEW) else f"{a}.jsonl.gz" for a in accept_moves or []})
     for line in platforms.out_of_step(platforms.load(content), releases, (now or utc_now()).date()):
         warn(line)
 
@@ -381,14 +693,21 @@ def build(
     with tempfile.TemporaryDirectory(prefix=".provaforge-bundle-", dir=out.parent) as name:
         staging = Path(name) / "new"
         staging.mkdir()
-        builder = Builder(staging, downloads, previous, releases=releases, accepted=accepted, meta_from=tuple(meta_from), jobs=jobs, now=now or utc_now())
+        meta_from = tuple(s for s in meta_from if _wanted(s, releases))
+        builder = Builder(staging, downloads, previous, releases=releases, accepted=accepted, meta_from=meta_from, jobs=jobs, now=now or utc_now())
         for feed in FEEDS:
+            if feed != KEV and not _wanted(feed, releases):
+                continue  # no release of it gets rows
             if feed in only:
                 getattr(builder, feed)()
             else:
                 state = FeedState(feed, feed, HEADERS[feed]["feed"])
                 builder.states.append(state)
                 builder.keep(state, f"{feed}: not asked for in this run", asked=False)
+        try:
+            builder.prepared([Path(d) for d in prepared or []], sources or [])
+        except FeedError as exc:
+            raise PipelineError(f"--prepared: {exc}. Nothing was written") from None
         builder.titles()
         if not builder.entries:
             raise PipelineError("no feed could be read and there is nothing to keep. Nothing was written")
@@ -404,6 +723,10 @@ def build(
             "bundles": entries,
         }
         text, stops = report.make(manifest, staging, previous.directory if previous else None)
+        if hold_back and stops:
+            _hold_back(manifest, stops, staging, previous)
+            text, stops = report.make(manifest, staging, previous.directory if previous else None)
+            entries = manifest["bundles"]
         (staging / MANIFEST).write_bytes(pretty_json(manifest))
         (staging / REPORT).write_bytes(text)
         if out.exists():
@@ -416,10 +739,24 @@ def build(
         "report_sha256": sha256_hex(text),
         "gate": "stopped" if stops else "passed",
         "stops": stops,
+        "held_back": manifest.get("held_back", []),
         "feeds": {s.label: s.status + (f": {s.message}" if s.message else "") for s in builder.states},
         "bundles": len(entries),
         "bytes": sum(e["size"] for e in entries),
         "raw_bytes": sum(e["raw_size"] for e in entries),
         "cves": len(builder.cves),
+        "kinds": _kinds(entries),
     }
+
+
+def _kinds(entries: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """What the batch holds of each kind: its files, and from when the oldest and the newest one is."""
+    out: dict[str, dict[str, Any]] = {kind: {"files": [], "oldest": None, "newest": None} for kind in KINDS}
+    for entry in entries:
+        if entry["kind"] == "rows":
+            one = out[kind_of(entry)]
+            one["files"].append(entry["path"])
+            one["oldest"] = min(one["oldest"] or entry["feed_time"], entry["feed_time"])
+            one["newest"] = max(one["newest"] or "", entry["feed_time"])
+    return out
 

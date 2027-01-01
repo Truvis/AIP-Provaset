@@ -36,9 +36,10 @@ from typing import Any
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from . import config, platforms, schemas, signing, taxonomy, versions
+from . import config, platforms, register, retired, schemas, signing, taxonomy, versions
 from .assemble import find_provaset, run_provaset
 from .bundles import files as bundle_files
+from .bundles import makers as bundle_makers
 from .bundles import report as bundle_report
 from .bundles.build import MANIFEST, MANIFEST_FORMAT, REPORT
 from .bundles.model import FIXED, SUBSCRIPTION, UNFIXED, FeedError
@@ -75,6 +76,11 @@ MIN_ENGINE_11 = "0.2.0"
 # package and an index of version 1.2. It takes a revoked detection back without
 # the rows of the feeds.
 MIN_ENGINE_12 = "0.3.0"
+# The first engine that reads rows files of version 1.2.
+MIN_ENGINE_BOTH = "0.4.0"
+# The first engine that reads an index of version 1.4: rows about Windows, systems, programs
+# and libraries, and the table of what gets no security fixes any more.
+MIN_ENGINE_14 = "0.5.0"
 # What a detection can ask for that engine 0.2.0 knows. Any other word needs 0.3.0.
 _OLD_FACTS = frozenset("unit listeners sshd nginx kv file sysctl proc product kernel kmod ini directives httpd xmlconf php jsonconf yamlconf".split())
 _OLD_FORMATS = frozenset("space equals samba grafana airflow redis postfix squid tomcat-server tomcat-web imagemagick activemq docker mongod".split())
@@ -348,7 +354,7 @@ def _outdated(
     and the row of a detection stays as somebody wrote it. The scanner says "version unknown" for the versions
     between the two. Here somebody can still find out which one is right.
     """
-    by_release = {(e["distro"], e["release"]): e for e in listed if e["kind"] == "rows"}
+    by_release = {(e["distro"], e["release"]): e for e in listed if e["kind"] == "rows"}  # no detection has a row about a system of format 1.3
     loaded: dict[tuple[str, str], Any] = {}
     problems = []
     for entry in entries:
@@ -374,6 +380,52 @@ def _outdated(
                     continue
                 problems.append(f"{document['id']}: row {row['id']} says that {row['package']} is fixed in {row['fixed']}, and in {by_release[where]['path']} {cve} {said}")
     return problems
+
+
+def _sources(content: Path, listed: list[dict[str, Any]], bundles: Path | None = None) -> list[str]:
+    """One line for every source whose data this release passes on: who, where, under which licence, and what we owe.
+
+    The terms stop nothing here. Refused is the data of a closed source, which
+    is not public or was written by another scanner maker, and a bundle whose
+    feed no entry names, because nobody could say where its data is from.
+    A row in a detection is a single fact that a person looked at. It may come
+    from a page without an entry.
+    """
+    known = register.load()
+    used: dict[str, register.Source] = {}
+    problems = []
+    for entry in listed:
+        where = bundles or content
+        feeds = [entry["feed"], *bundle_files.COMPLETED_FROM.get(entry["feed"], ())]
+        # The files were checked against their entries before.
+        written = bundle_files.format_of(where, entry) if (where / entry["path"]).is_file() else ""
+        second = bundle_files.PUBLISHED_FROM.get(entry["feed"])
+        if second and written == bundle_files.ROWS_FORMAT:
+            feeds.append(second)
+        if written == bundle_makers.FORMAT:
+            feeds = bundle_makers.feeds_of(bundle_makers.header_of(where, entry))
+        for feed in feeds:
+            try:
+                source = known.of_feed(feed)
+            except register.NotAllowed as exc:
+                problems.append(f"{entry['path']}: {exc}")
+                continue
+            used[source.id] = source
+            if source.closed:
+                problems.append(f"{entry['path']}: {source.why_not()}")
+    directory = content / "detections"
+    for path in sorted(directory.rglob("*.json")) if directory.is_dir() else []:
+        for row in parse_json(path.read_bytes())["applicability"]["rows"]:
+            try:
+                source = known.of_feed(row["source"]["name"])
+            except register.NotAllowed:
+                continue
+            used[source.id] = source
+            if source.closed:
+                problems.append(f"{path.name}: {source.why_not()}")
+    if problems:
+        raise PipelineError("release refused:\n  " + "\n  ".join(sorted(set(problems))))
+    return [f"{source.attribution()}. Owed: {source.owed()}" for _, source in sorted(used.items())]
 
 
 def _check_in_place(content: Path, entries: list[dict[str, Any]]) -> None:
@@ -590,6 +642,7 @@ def release(
             f"an index with row bundles is signed with a development key only: {named}. "
             "Whether a batch review is enough for a real release is an open decision of the product owner (docs/COVERAGE.md section 1)."
         )
+    passed_on = _sources(content, listed, Path(bundles) if bundles is not None else None)
     if listed:
         approvers = sorted({e["batch"]["approved_by"] for e in listed if e.get("batch")})
         loud_warning(
@@ -609,18 +662,18 @@ def release(
             "or take the row of the feed back with --revoke-row:\n  " + "\n  ".join(outdated)
         )
 
-    supported = platforms.load(content)
+    supported, ended = platforms.load(content), retired.load(content)
     extended = bool(listed or taken_back or supported)
     where = Path(bundles) if bundles is not None else content
-    newest = (
-        bool(withdrawn) or any(_needs_new_engine(parse_json((content / e["path"]).read_bytes())) for e in entries)
-        or any(bundle_files.format_of(where, e) != bundle_files.FORMAT for e in listed)
-    )
-    least = MIN_ENGINE_12 if newest else MIN_ENGINE_11 if extended else min_engine
+    formats = {bundle_files.format_of(where, e) for e in listed}
+    newest = bool(withdrawn) or any(_needs_new_engine(parse_json((content / e["path"]).read_bytes())) for e in entries) or bool(formats - {bundle_files.FORMAT})
+    makers = bool(ended) or bundle_makers.FORMAT in formats or any("attacked" in p for p in supported)
+    both = bundle_files.BOTH_FORMAT in formats
+    least = MIN_ENGINE_14 if makers else MIN_ENGINE_BOTH if both else MIN_ENGINE_12 if newest else MIN_ENGINE_11 if extended else min_engine
     if _engine(min_engine) < _engine(least):
         min_engine = least
     index = {
-        "schema_version": "1.2" if withdrawn else "1.1" if extended else "1.0",
+        "schema_version": "1.4" if makers else "1.2" if withdrawn else "1.1" if extended else "1.0",
         "content_version": previous_version + 1,
         "generated_at": rfc3339(moment),
         "expires_at": rfc3339(moment + timedelta(days=expires_days)),
@@ -631,6 +684,7 @@ def release(
         **({"withdrawn": sorted(withdrawn, key=lambda e: e["id"])} if withdrawn else {}),
         **({"revoked_rows": [taken_back[key_] for key_ in sorted(taken_back)]} if taken_back else {}),
         **({"platforms": supported} if supported else {}),
+        **({"retired": ended} if ended else {}),
     }
     errors = schemas.schema_errors(schemas.INDEX_REF, index)
     if errors:
@@ -665,6 +719,7 @@ def release(
         for path in sorted({e["path"] for e in in_use} - {e["path"] for e in listed}):
             (content / path).unlink(missing_ok=True)
 
+    info("release: the sources of this release and their terms:" + "".join(f"\n  {line}" for line in passed_on) if passed_on else "release: no data of a source of the register is in this release")
     return {
         "content_version": index["content_version"],
         "generated_at": index["generated_at"],

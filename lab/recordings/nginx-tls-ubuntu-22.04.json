@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.0",
+  "name": "nginx-tls-ubuntu-22.04",
+  "date": "2026-12-25",
+  "by": "lab",
+  "source": {
+    "image": "ubuntu@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f",
+    "package": "nginx-light 1.18.0-6ubuntu14.25",
+    "setting": "as shipped"
+  },
+  "truth": {
+    "kind": "server",
+    "maker": "Canonical",
+    "product": "Ubuntu",
+    "version": "22.04",
+    "programs": [
+      {
+        "port": 443,
+        "product": "nginx",
+        "version": "1.18.0",
+        "package_version": "1.18.0-6ubuntu14.25"
+      }
+    ]
+  },
+  "exchanges": [
+    {
+      "question": "web-tls",
+      "port": 443,
+      "bytes": "SFRUUC8xLjEgNDAzIEZvcmJpZGRlbg0KU2VydmVyOiBuZ2lueC8xLjE4LjAgKFVidW50dSkNCkRhdGU6IEZyaSwgMjUgRGVjIDIwMjYgMjA6NTg6MzkgR01UDQpDb250ZW50LVR5cGU6IHRleHQvaHRtbA0KQ29udGVudC1MZW5ndGg6IDE2Mg0KQ29ubmVjdGlvbjogY2xvc2UNCg0KPGh0bWw+DQo8aGVhZD48dGl0bGU+NDAzIEZvcmJpZGRlbjwvdGl0bGU+PC9oZWFkPg0KPGJvZHk+DQo8Y2VudGVyPjxoMT40MDMgRm9yYmlkZGVuPC9oMT48L2NlbnRlcj4NCjxocj48Y2VudGVyPm5naW54LzEuMTguMCAoVWJ1bnR1KTwvY2VudGVyPg0KPC9ib2R5Pg0KPC9odG1sPg0K",
+      "certificate": "MIIDQzCCAiugAwIBAgIUY41qpbv5oDPa4cTGmYYd3vhM/UswDQYJKoZIhvcNAQELBQAwMTEQMA4GA1UECgwHRXhhbXBsZTEdMBsGA1UEAwwUbGFiLmV4YW1wbGUuaW50ZXJuYWwwHhcNMjYxMjI1MjA1ODIxWhcNMjcwMTI0MjA1ODIxWjAxMRAwDgYDVQQKDAdFeGFtcGxlMR0wGwYDVQQDDBRsYWIuZXhhbXBsZS5pbnRlcm5hbDCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBAKLhkUFY52+tEQgDaCtL+de/5WHcojRG+V7+hwzKwgdbKqVaVgO6jyn7S89XY2IW5vPQ1qu6yOIQLch94xC52cf1beXLCrbQXCVZH0cOPtuLs7DflXzGOTF05edfXVN0I59GicERJAQCnm3cXwGGD59e15FGEgEnP0d/iKxSItA7tS7c5UzLyun4hbzTm9KIK6dYexdJmvE2xN2nVnxSUwLp48KHu54qHV5L/AlukWTn+leXk6fj1p1pJcOg1CC/KAtC6w3x5dRMxgyTyb4SUpuIuj/vkyI0yDSAndwivxDXLcA299IDRWUkEJWLIusPpEcShS18dZv2674GDTffSKcCAwEAAaNTMFEwHQYDVR0OBBYEFFkOcsX+6gwk1aoF89g9y1+ia9v+MB8GA1UdIwQYMBaAFFkOcsX+6gwk1aoF89g9y1+ia9v+MA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQADggEBAFnIj083BLauvzJQApsIyeIRJ/Gy3v9nq5eHutpYtBUHRv5RmBr+oOmRMKnq+JWRoRGKgyUjdvP5/EPsVEvySI+VV4Ff2BXv6V+TLgku41rd4k7pRVCbeb9akDoJiJwxadD21iDGQRsuy0grYaARX40kgJcDs3kpKguHk1WpS8DPbZChtezYB7ts2Spbv/HCQFCve6tUf28pKq3m27wdYQWHivhsb675rTdnjEV/yqds0zJ/cVaBwffZZLho7/fdVjOkH2PxrVTBvf2R8OZ1kNYyy55rZBFy6MhHOJIdQIK3iz8fpDAd6XUmt9US1PTRXdCt8Yq/ahsV+pWSGXDKwvQ=",
+      "tls_version": "1.3"
+    }
+  ]
+}

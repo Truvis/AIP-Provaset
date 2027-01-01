@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,6 +23,8 @@ type List struct {
 	Len     int
 	// Row returns the cells of a row in the order of Columns.
 	Row func(i int) []any
+
+	values func(i int) map[string]any // every value of a row, by name
 }
 
 // Main is the list of the report's type. ok is false for a type without one.
@@ -69,6 +72,23 @@ func Main(d *frozen.Document) (List, bool) {
 	return l, true
 }
 
+// Unlisted returns what the rows of a document have and no column shows. A test holds
+// it to nothing: a value without a column would be missing in the file without a word.
+func Unlisted(d *frozen.Document) (names []string) {
+	seen := *d
+	seen.Columns = nil
+	l, ok := Main(&seen)
+	for i := 0; ok && i < l.Len; i++ {
+		for name := range l.values(i) {
+			if !slices.Contains(l.Columns, name) && !slices.Contains(names, name) {
+				names = append(names, name)
+			}
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
 // pick makes a list from rows by name. The definition can choose columns.
 func pick(d *frozen.Document, name string, n int, row func(*frozen.Document, int) map[string]any) List {
 	columns := d.Columns
@@ -76,9 +96,13 @@ func pick(d *frozen.Document, name string, n int, row func(*frozen.Document, int
 		columns = core.ReportColumns(d.Type)
 	}
 	number, at := d.ID, d.AsOf
-	return List{Name: name, Columns: columns, Len: n, Row: func(i int) []any {
+	values := func(i int) map[string]any {
 		m := row(d, i)
 		m["report_id"], m["as_of"] = number, at
+		return m
+	}
+	return List{Name: name, Columns: columns, Len: n, values: values, Row: func(i int) []any {
+		m := values(i)
 		out := make([]any, len(columns))
 		for k, c := range columns {
 			v, ok := m[c]
@@ -333,7 +357,7 @@ func coverageRow(d *frozen.Document, i int) map[string]any {
 }
 
 var machineColumns = []string{"machine_id", "machine", "address", "access_kind", "platform", "tags", "owner", "importance", "state", "last_scan_at", "last_good_scan_at", "reason", "access_level", "facts_not_read", "facts_lost",
-	"access_since", "detections_evaluated", "detections_failed", "detections_not_run", "added_at", "open_findings", "version_data", "end_of_support", "version_gap", "waits_for_restart"}
+	"access_since", "detections_evaluated", "detections_failed", "detections_not_run", "added_at", "open_findings", "version_data", "end_of_support", "version_gap", "waits_for_restart", "containers"}
 
 func machineCells(m frozen.Machine) []any {
 	var ran, failed, not any
@@ -341,7 +365,7 @@ func machineCells(m frozen.Machine) []any {
 		ran, failed, not = m.Checks.Evaluated, m.Checks.Failed, m.Checks.NotRun
 	}
 	return []any{m.ID, m.Name, m.Address, string(m.Kind), m.OS, strings.Join(m.Tags, ", "), m.Owner, string(m.Importance), string(m.State), m.LastScan, m.LastGood, m.Reason, string(m.Access), strings.Join(m.Unknown, ", "),
-		strings.Join(m.Lost, ", "), m.Since, ran, failed, not, m.AddedAt, m.Open, string(m.VersionState), m.EndOfSupport, m.VersionGap, m.Restart}
+		strings.Join(m.Lost, ", "), m.Since, ran, failed, not, m.AddedAt, m.Open, string(m.VersionState), m.EndOfSupport, m.VersionGap, m.Restart, m.Containers}
 }
 
 // Readme says what the files of an evidence pack are and what they cannot

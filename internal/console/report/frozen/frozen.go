@@ -177,6 +177,8 @@ type MachineNumbers struct {
 	Restart       int `json:"waiting_for_restart"`
 	NoVersionData int `json:"without_version_data"`
 	Unsupported   int `json:"unsupported"`
+	// Containers counts checked machines with Machine.Containers.
+	Containers int `json:"with_containers"`
 }
 
 // Enabled is the number of machines that should be checked.
@@ -255,6 +257,9 @@ type Machine struct {
 	// Restart says what ran since before its update at the last good scan. A
 	// finding can be closed there and the old code still runs.
 	Restart string `json:"waits_for_restart,omitempty"`
+	// Containers says how many containers ran there at the last good scan, or
+	// that nobody knows. Their software was not checked.
+	Containers string `json:"containers,omitempty"`
 }
 
 // Checks are the detections of the last good scan of a machine.

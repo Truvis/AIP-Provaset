@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "name": "proftpd-debian-13",
+  "date": "2026-12-25",
+  "by": "lab",
+  "source": {
+    "image": "debian@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c",
+    "package": "proftpd-core 1.3.8.c+dfsg-4+deb13u5",
+    "setting": "as shipped"
+  },
+  "truth": {
+    "kind": "server",
+    "maker": "Debian",
+    "product": "Debian",
+    "version": "13",
+    "programs": [
+      {
+        "port": 2121,
+        "product": "ProFTPD",
+        "version": "1.3.8.c",
+        "package_version": "1.3.8.c+dfsg-4+deb13u5"
+      }
+    ]
+  },
+  "exchanges": [
+    {
+      "question": "listen",
+      "port": 2121,
+      "bytes": "MjIwIFByb0ZUUEQgU2VydmVyIChEZWJpYW4pIFsxNzIuMzAuNzcuMl0NCg=="
+    }
+  ]
+}

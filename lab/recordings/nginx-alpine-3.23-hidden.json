@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "name": "nginx-alpine-3.23-hidden",
+  "date": "2026-12-25",
+  "by": "lab",
+  "source": {
+    "image": "alpine@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2",
+    "package": "nginx 1.28.3-r12",
+    "setting": "version switched off"
+  },
+  "truth": {
+    "kind": "server",
+    "maker": "Alpine Linux",
+    "product": "Alpine Linux",
+    "version": "3.23",
+    "programs": [
+      {
+        "port": 80,
+        "product": "nginx",
+        "version": "1.28.3",
+        "package_version": "1.28.3-r12"
+      }
+    ]
+  },
+  "exchanges": [
+    {
+      "question": "web",
+      "port": 80,
+      "bytes": "SFRUUC8xLjEgNDAzIEZvcmJpZGRlbg0KU2VydmVyOiBuZ2lueA0KRGF0ZTogRnJpLCAyNSBEZWMgMjAyNiAyMDozMjowMiBHTVQNCkNvbnRlbnQtVHlwZTogdGV4dC9odG1sDQpDb250ZW50LUxlbmd0aDogMTQ2DQpDb25uZWN0aW9uOiBjbG9zZQ0KDQo8aHRtbD4NCjxoZWFkPjx0aXRsZT40MDMgRm9yYmlkZGVuPC90aXRsZT48L2hlYWQ+DQo8Ym9keT4NCjxjZW50ZXI+PGgxPjQwMyBGb3JiaWRkZW48L2gxPjwvY2VudGVyPg0KPGhyPjxjZW50ZXI+bmdpbng8L2NlbnRlcj4NCjwvYm9keT4NCjwvaHRtbD4NCg=="
+    }
+  ]
+}

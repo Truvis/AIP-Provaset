@@ -1,17 +1,22 @@
-// Package discover finds machines that are not in the list yet
-// (docs/CONSOLE.md section 13).
+// Package discover finds devices that are not in the list yet and says what
+// they are, as far as they tell it (docs/CONSOLE.md section 13,
+// docs/PLATFORMS.md section 3.7).
 //
-// It opens TCP connections to a few ports of each address and closes them
-// again. It sends nothing, logs in nowhere and guesses no operating system.
-// It searches only networks that the configuration names, at most a /20 in one
-// run, and not faster than core.DiscoveryRate connections in a second, so that
-// it does not look like an attack and does not fill the tables of a small
-// firewall. One run is at work at a time.
+// It is the service with the queue, the rights and the store. What is sent to a
+// network is decided by package sweep, what is asked by package greet, and what
+// an answer means by the signed rules of package recognise. Only networks that
+// the configuration names are searched, each with its own profile of care and
+// its own hours, and one search is at work at a time. A network marked "lists
+// only" never gets a packet.
 package discover
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/netip"
@@ -22,6 +27,8 @@ import (
 	"time"
 
 	"provaset/internal/console/core"
+	"provaset/internal/outside/recognise"
+	"provaset/internal/outside/sweep"
 )
 
 // Actions in the audit log.
@@ -43,9 +50,14 @@ type Options struct {
 	// Gate is that of the dialer. Without one nothing is ever stopped.
 	Gate *core.Gate
 	// Networks is network.discovery_networks. Without one the function is off.
-	Networks []netip.Prefix
-	Now      func() time.Time
-	Log      *slog.Logger
+	Networks []Network
+	// Rules returns the rules for recognising devices, nil for none.
+	Rules func() *recognise.Rules
+	// Keep is how long the record of everything that was sent stays. 0 means
+	// for good.
+	Keep time.Duration
+	Now  func() time.Time
+	Log  *slog.Logger
 }
 
 // Service is core.Discoveries and, with Worker, the part that searches.
@@ -54,28 +66,41 @@ type Service struct {
 	store    core.Store
 	dialer   core.Dialer
 	gate     *core.Gate
-	networks []netip.Prefix
+	networks []Network
+	rules    func() *recognise.Rules
+	keep     time.Duration
 	now      func() time.Time
 	log      *slog.Logger
 
 	// Tests replace these.
-	rate    int
-	timeout time.Duration
-	reverse func(ctx context.Context, addr netip.Addr) string
-	forward func(ctx context.Context, host string) []netip.Addr
+	run      func(ctx context.Context, plan sweep.Plan, o sweep.Options) (sweep.Result, error)
+	ping     func() (sweep.Pinger, error)
+	segments func() []netip.Prefix
+	reverse  func(ctx context.Context, addr netip.Addr) string
+	forward  func(ctx context.Context, host string) []netip.Addr
 
 	mu      sync.Mutex
-	waiting []string
+	waiting []waiting
 	running string
 	cancel  context.CancelFunc
 	wake    chan struct{}
+}
+
+// waiting is a run in the queue. from is when the hours of its network begin.
+type waiting struct {
+	id   string
+	from time.Time
 }
 
 var _ core.Discoveries = (*Service)(nil)
 
 // New makes the service. The worker has to run as well.
 func New(o Options) *Service {
-	s := &Service{store: o.Store, dialer: o.Dialer, gate: o.Gate, networks: o.Networks, now: o.Now, log: o.Log, rate: core.DiscoveryRate, timeout: 2 * time.Second, reverse: reverseName, forward: addressesOf, wake: make(chan struct{}, 1)}
+	s := &Service{store: o.Store, dialer: o.Dialer, gate: o.Gate, networks: o.Networks, rules: o.Rules, keep: o.Keep, now: o.Now, log: o.Log,
+		run: sweep.Run, ping: sweep.OpenPing, segments: ownSegments, reverse: reverseName, forward: addressesOf, wake: make(chan struct{}, 1)}
+	if s.rules == nil {
+		s.rules = func() *recognise.Rules { return nil }
+	}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -111,13 +136,18 @@ func addressesOf(ctx context.Context, host string) []netip.Addr {
 	return found
 }
 
+// searchable are the networks that may get packets.
+func (s *Service) searchable() []Network {
+	return slices.DeleteFunc(slices.Clone(s.networks), func(n Network) bool { return n.Profile == sweep.ListsOnly })
+}
+
 func (s *Service) Networks(_ context.Context, p core.Principal) ([]string, error) {
 	if err := p.Require(core.RoleOperator); err != nil {
 		return nil, err
 	}
 	out := []string{}
-	for _, n := range s.networks {
-		out = append(out, n.String())
+	for _, n := range s.searchable() {
+		out = append(out, n.Prefix.String())
 	}
 	return out, nil
 }
@@ -157,23 +187,26 @@ func (s *Service) Start(ctx context.Context, p core.Principal, in core.NewDiscov
 		return core.Discovery{}, &core.Error{Code: core.CodeNotImplemented, Message: "Discovery is switched off. The configuration names no network under network.discovery_networks."}
 	}
 	var problems core.Problems
-	network, err := s.parse(in.Network)
+	of, network, err := s.parse(in)
 	problems.Add(err)
 	ports, err := checkPorts(in.Ports)
 	problems.Add(err)
-	total := 0
-	if err == nil && !problems.Has("network") {
-		for range s.addresses(network) {
-			total++
-		}
-		if total == 0 {
+	d := core.Discovery{ID: core.NewID(), State: core.DiscoveryQueued, RequestedBy: p.Actor(), CreatedAt: s.time(), Ports: ports}
+	if of != nil {
+		d.Network, d.Name, d.Profile = network.String(), of.Name, core.CareProfile(of.Profile)
+		if d.Total, d.LeftOut = s.count(of, network); d.Total == 0 {
 			problems.Addf("network", "The configuration forbids every address of this network. See network.allowed_networks and network.denied_networks.")
+		}
+		plan := sweep.Plan{Profile: of.Profile, Ports: ports, NoFirewall: of.NoFirewall}
+		d.OwnSegment = s.inSegment(network)
+		d.Seconds = int(sweep.Estimate(plan, d.Total, d.OwnSegment).Seconds())
+		if open, change := of.open(d.CreatedAt); !open {
+			d.StartsAt = change.UTC()
 		}
 	}
 	if err := problems.Err(); err != nil {
 		return core.Discovery{}, err
 	}
-	d := core.Discovery{ID: core.NewID(), Network: network.String(), Ports: ports, State: core.DiscoveryQueued, RequestedBy: p.Actor(), Total: total, CreatedAt: s.time()}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -188,12 +221,15 @@ func (s *Service) Start(ctx context.Context, p core.Principal, in core.NewDiscov
 			return err
 		}
 		e := p.Entry(d.CreatedAt, actionStart, object(d))
-		e.Details = map[string]string{"network": d.Network, "ports": portList(ports), "addresses": strconv.Itoa(total)}
+		e.Details = map[string]string{"network": d.Network, "name": d.Name, "profile": string(d.Profile), "ports": portList(ports), "addresses": strconv.Itoa(d.Total)}
+		if len(ports) == 0 {
+			e.Details["ports"] = "those of the profile"
+		}
 		return tx.AddAudit(ctx, e)
 	}); err != nil {
 		return core.Discovery{}, err
 	}
-	s.waiting = append(s.waiting, d.ID)
+	s.waiting = append(s.waiting, waiting{d.ID, d.StartsAt})
 	select {
 	case s.wake <- struct{}{}:
 	default:
@@ -205,12 +241,27 @@ func portList(ports []int) string {
 	return strings.Trim(strings.ReplaceAll(fmt.Sprint(ports), " ", ", "), "[]")
 }
 
-// parse reads the network of a request. A single address is a network of one.
-func (s *Service) parse(text string) (netip.Prefix, error) {
-	bad := func(format string, args ...any) (netip.Prefix, error) {
-		return netip.Prefix{}, core.Invalidf("network", format, args...)
+// inSegment reports whether this machine stands in the network.
+func (s *Service) inSegment(network netip.Prefix) bool {
+	return slices.ContainsFunc(s.segments(), func(o netip.Prefix) bool { return o.Bits() <= network.Bits() && o.Contains(network.Addr()) })
+}
+
+// parse finds the network of a request and the named one that it is a part of.
+// A single address is a network of one.
+func (s *Service) parse(in core.NewDiscovery) (*Network, netip.Prefix, error) {
+	bad := func(format string, args ...any) (*Network, netip.Prefix, error) {
+		return nil, netip.Prefix{}, core.Invalidf("network", format, args...)
 	}
-	text = strings.TrimSpace(text)
+	text := strings.TrimSpace(in.Network)
+	if in.Name != "" {
+		i := slices.IndexFunc(s.networks, func(n Network) bool { return strings.EqualFold(n.Name, in.Name) })
+		if i < 0 {
+			return nil, netip.Prefix{}, core.Invalidf("name", "The configuration has no network with this name.")
+		}
+		if text == "" {
+			text = s.networks[i].Prefix.String()
+		}
+	}
 	network, err := netip.ParsePrefix(text)
 	if err != nil {
 		addr, err := netip.ParseAddr(text)
@@ -223,56 +274,90 @@ func (s *Service) parse(text string) (netip.Prefix, error) {
 		return bad("Write this network as IPv4.")
 	}
 	network = network.Masked()
-	if !slices.ContainsFunc(s.networks, func(n netip.Prefix) bool {
-		return n.Bits() <= network.Bits() && n.Contains(network.Addr())
-	}) {
-		names := make([]string, len(s.networks))
-		for i, n := range s.networks {
-			names[i] = n.String()
-		}
-		return bad("%s is not inside of a network that may be searched: %s.", network, strings.Join(names, ", "))
-	}
-	if free := network.Addr().BitLen() - network.Bits(); free > 12 {
-		return bad("%s is too large. One search covers at most a /%d, which is %d addresses. Name a part of it.", network, network.Addr().BitLen()-12, core.MaxDiscoveryAddresses)
-	}
-	return network, nil
-}
-
-func checkPorts(in []int) ([]int, error) {
-	if len(in) == 0 {
-		for _, p := range core.DiscoveryPorts() {
-			if p.Default {
-				in = append(in, p.Port)
+	of := s.owner(network.Addr())
+	if of != nil && of.Prefix.Bits() > network.Bits() { // a larger one is meant
+		of = nil
+		for i := range s.networks {
+			if n := &s.networks[i]; n.Prefix.Bits() <= network.Bits() && n.Prefix.Contains(network.Addr()) && (of == nil || n.Prefix.Bits() > of.Prefix.Bits()) {
+				of = n
 			}
 		}
 	}
-	ports := slices.Clone(in)
+	switch {
+	case of == nil:
+		var names []string
+		for _, n := range s.searchable() {
+			names = append(names, n.Prefix.String())
+		}
+		return bad("%s is not inside of a network that may be searched: %s.", network, strings.Join(names, ", "))
+	case of.Profile == sweep.ListsOnly:
+		return bad("%s belongs to %s, which is marked \"lists only\". Nothing is ever sent there, and what stands in it is known from lists.", network, of.Name)
+	case in.Name != "" && !strings.EqualFold(of.Name, in.Name):
+		return bad("%s belongs to %s and not to %s.", network, of.Name, core.Visible(in.Name, 60))
+	case network.Addr().Is6() && !network.IsSingleIP():
+		return bad("Networks of IPv6 are not searched, whatever their size: there are too many addresses, and trying them can stop the router. Name one address.")
+	case tooLarge(network):
+		return bad("%s is too large. One search covers at most a /%d, which is %d addresses. Name a part of it.", network, network.Addr().BitLen()-hostBits, core.MaxDiscoveryAddresses)
+	}
+	return of, network, nil
+}
+
+// checkPorts sorts the ports that a person has chosen. None is fine: then the
+// profile decides.
+func checkPorts(in []int) ([]int, error) {
+	ports := append([]int{}, in...) // a list in the API too, when nothing was chosen
 	slices.Sort(ports)
 	ports = slices.Compact(ports)
 	if len(ports) > core.MaxDiscoveryPorts {
 		return nil, core.Invalidf("ports", "One search tries at most %d ports.", core.MaxDiscoveryPorts)
 	}
-	if ports[0] < 1 || ports[len(ports)-1] > 65535 {
+	if len(ports) > 0 && (ports[0] < 1 || ports[len(ports)-1] > 65535) {
 		return nil, core.Invalidf("ports", "A port is a number from 1 to 65535.")
 	}
 	return ports, nil
 }
 
-// addresses goes through the addresses of a network that a machine can have
-// and that the configuration does not forbid. The first and the last one of an
-// IPv4 network are its own address and the one of all.
-func (s *Service) addresses(network netip.Prefix) func(yield func(netip.Addr) bool) {
-	return func(yield func(netip.Addr) bool) {
-		edges := network.Addr().Is4() && network.Bits() < 31
+// addresses goes through the addresses of a network that a machine can have and
+// says whether the search may try them. One that the configuration forbids is
+// left out, and so is one that belongs to a smaller network with a name and
+// rules of its own. The first and the last address of an IPv4 network are its
+// own address and the one of all, and count nowhere. A person who names the lower
+// half of a /24 may not mean two networks, and 10.0.0.127 can be a device then. In
+// the own segment it is known and gets its place. Elsewhere such an address counts
+// as left out, because a ping to all of a network is worse than a gap that is told.
+func (s *Service) addresses(of *Network, network netip.Prefix) func(yield func(netip.Addr, bool) bool) {
+	return func(yield func(netip.Addr, bool) bool) {
+		whole, certain := s.segmentOf(network)
+		part := !certain && network.Bits() > 24 && network.Bits() > of.Prefix.Bits()
 		for addr := network.Addr(); addr.IsValid() && network.Contains(addr); addr = addr.Next() {
-			if edges && (addr == network.Addr() || !network.Contains(addr.Next())) || s.dialer.Allowed(addr) != nil {
+			if edge(whole, addr) {
+				if part && !yield(addr, false) {
+					return
+				}
 				continue
 			}
-			if !yield(addr) {
+			owner := s.owner(addr)
+			if !yield(addr, owner != nil && owner.Prefix == of.Prefix && s.dialer.Allowed(addr) == nil) {
 				return
 			}
 		}
 	}
+}
+
+// edge reports whether an address is the first or the last one of a network.
+func edge(whole netip.Prefix, addr netip.Addr) bool {
+	return whole.Addr().Is4() && whole.Bits() < 31 && (addr == whole.Addr() || !whole.Contains(addr.Next()))
+}
+
+// segmentOf returns the own segment that a network is a part of, or the network
+// itself. Only of a segment it is certain which addresses are no devices.
+func (s *Service) segmentOf(network netip.Prefix) (whole netip.Prefix, certain bool) {
+	for _, o := range s.segments() {
+		if o.Bits() <= network.Bits() && o.Contains(network.Addr()) {
+			return o, true
+		}
+	}
+	return network, false
 }
 
 // Cancel stops a run or takes it out of the queue. What it found so far stays.
@@ -290,10 +375,10 @@ func (s *Service) Cancel(ctx context.Context, p core.Principal, id string) error
 		if d.State.Ended() {
 			return core.Conflictf("This search has ended already.")
 		}
-		if d.State = core.DiscoveryCancelled; s.running == id {
+		if d.State, d.Stop = core.DiscoveryCancelled, core.StopPerson; s.running == id {
 			s.cancel() // the worker writes the state with the last numbers
 		} else {
-			s.waiting = slices.DeleteFunc(s.waiting, func(w string) bool { return w == id })
+			s.waiting = slices.DeleteFunc(s.waiting, func(w waiting) bool { return w.id == id })
 			d.FinishedAt = s.time()
 			if err := tx.UpdateDiscovery(ctx, d); err != nil {
 				return err
@@ -303,12 +388,41 @@ func (s *Service) Cancel(ctx context.Context, p core.Principal, id string) error
 	})
 }
 
+// Record writes the record of a run, part by part.
+func (s *Service) Record(ctx context.Context, p core.Principal, id string, w io.Writer) error {
+	if err := p.Require(core.RoleOperator); err != nil {
+		return err
+	}
+	if _, err := s.Get(ctx, p, id); err != nil {
+		return err
+	}
+	for part := 0; ; part++ {
+		r, err := get(ctx, s, func(r core.Reader) (core.DiscoveryRecord, error) { return r.DiscoveryRecord(ctx, id, part) })
+		if errors.Is(err, core.ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		z, err := gzip.NewReader(bytes.NewReader(r.Packed))
+		if err != nil {
+			return err
+		}
+		if _, err := io.Copy(w, z); err != nil {
+			return err
+		}
+	}
+}
+
 // End is what a stop of everything does to the searches: the one that runs ends
 // now, and those that wait do not start. What was found so far stays.
 func (s *Service) End(ctx context.Context, p core.Principal) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	ended := s.waiting
+	var ended []string
+	for _, w := range s.waiting {
+		ended = append(ended, w.id)
+	}
 	s.waiting = nil
 	if s.running != "" {
 		s.cancel() // the worker writes the state with the last numbers
@@ -328,7 +442,7 @@ func (s *Service) End(ctx context.Context, p core.Principal) error {
 			if d.State.Ended() {
 				continue
 			}
-			d.State = core.DiscoveryCancelled
+			d.State, d.Stop = core.DiscoveryCancelled, core.StopPerson
 			if id != s.running {
 				d.FinishedAt = s.time()
 				if err := tx.UpdateDiscovery(ctx, d); err != nil {

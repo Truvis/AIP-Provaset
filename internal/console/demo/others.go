@@ -45,6 +45,7 @@ func (w *World) addDiscoveries() {
 	for i := len(w.discoveries) - 2; i < len(w.discoveries); i++ {
 		w.fillDiscovery(&w.discoveries[i])
 	}
+	w.addDevices()
 }
 
 // fillDiscovery gives a search as many answers as it has counted: first the
@@ -105,7 +106,7 @@ func (w *World) goOnSearching() {
 		var found []core.DiscoveredHost
 		for i, last := range []string{"40", "77", "11"} {
 			if d.Done >= d.Total*(i+1)/4 {
-				h := core.DiscoveredHost{DiscoveryID: d.ID, Address: prefix + last, OpenPorts: d.Ports[:1], SeenAt: w.now()}
+				h := core.DiscoveredHost{DiscoveryID: d.ID, Address: prefix + last, OpenPorts: firstPort(d.Ports), SeenAt: w.now()}
 				if i == 0 {
 					h.Name = "web-canary-01.example.internal"
 				}
@@ -123,9 +124,16 @@ func (w *World) goOnSearching() {
 			d.New += btoi(h.Machine == nil)
 		}
 		if d.Done == d.Total {
-			d.State, d.FinishedAt = core.DiscoveryCompleted, d.StartedAt.Add(core.DiscoveryTime(d.Total, len(d.Ports)))
+			d.State, d.Step, d.FinishedAt = core.DiscoveryCompleted, "", d.StartedAt.Add(core.DiscoveryTime(d.Total, len(d.Ports)))
 		}
 	}
+}
+
+func firstPort(ports []int) []int {
+	if len(ports) == 0 {
+		return []int{22}
+	}
+	return ports[:1]
 }
 
 func (s discoveries) Get(ctx context.Context, p core.Principal, id string) (core.Discovery, error) {
@@ -145,7 +153,12 @@ func (s discoveries) Hosts(ctx context.Context, p core.Principal, id string, pg 
 	if err := p.Require(core.RoleOperator); err != nil {
 		return core.List[core.DiscoveredHost]{}, err
 	}
-	return page("hosts", w.hosts[id], pg)
+	list, err := page("hosts", w.hosts[id], pg)
+	list.Items = slices.Clone(list.Items)
+	for i, h := range list.Items {
+		list.Items[i] = whole(h)
+	}
+	return list, err
 }
 
 func (s discoveries) Start(ctx context.Context, p core.Principal, in core.NewDiscovery) (core.Discovery, error) {
@@ -156,6 +169,9 @@ func (s discoveries) Start(ctx context.Context, p core.Principal, in core.NewDis
 	}
 	if err := w.halted(); err != nil {
 		return core.Discovery{}, err
+	}
+	if in.Network == "" && strings.EqualFold(in.Name, "Office floor") {
+		in.Network = "10.50.3.0/24"
 	}
 	network, err := netip.ParsePrefix(strings.TrimSpace(in.Network))
 	allowed := err == nil && slices.ContainsFunc([]string{"10.20.0.0/16", "10.50.3.0/24", "192.168.8.0/24"}, func(n string) bool {
@@ -169,8 +185,9 @@ func (s discoveries) Start(ctx context.Context, p core.Principal, in core.NewDis
 		return core.Discovery{}, core.Invalidf("network", "One search covers at most a /20. Name a part of this network.")
 	}
 	d := core.Discovery{ID: core.NewID(), Network: network.Masked().String(), Ports: in.Ports, State: core.DiscoveryRunning, RequestedBy: p.Actor(), Total: max(1, 1<<(32-network.Bits())-2), CreatedAt: w.now(), StartedAt: w.now()}
+	d.DiscoveryDetails = core.DiscoveryDetails{Name: d.Network, Profile: core.CareCareful, Step: core.DiscoveryFinding, Ping: true, Rules: 14, Seconds: int(core.DiscoveryTime(d.Total, len(d.Ports)).Seconds())}
 	if len(d.Ports) == 0 {
-		d.Ports = []int{22}
+		d.Ports = []int{}
 	}
 	w.discoveries = append([]core.Discovery{d}, w.discoveries...)
 	w.record(p, "discovery.start", "discovery", d.ID, d.Network, nil)

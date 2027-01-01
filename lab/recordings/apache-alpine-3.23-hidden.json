@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "name": "apache-alpine-3.23-hidden",
+  "date": "2026-12-25",
+  "by": "lab",
+  "source": {
+    "image": "alpine@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2",
+    "package": "apache2 2.4.72-r0",
+    "setting": "version switched off"
+  },
+  "truth": {
+    "kind": "server",
+    "maker": "Alpine Linux",
+    "product": "Alpine Linux",
+    "version": "3.23",
+    "programs": [
+      {
+        "port": 8080,
+        "product": "Apache HTTP Server",
+        "version": "2.4.72",
+        "package_version": "2.4.72-r0"
+      }
+    ]
+  },
+  "exchanges": [
+    {
+      "question": "web",
+      "port": 8080,
+      "bytes": "SFRUUC8xLjEgMjAwIE9LDQpEYXRlOiBGcmksIDI1IERlYyAyMDI2IDIwOjMyOjAzIEdNVA0KU2VydmVyOiBBcGFjaGUNCkxhc3QtTW9kaWZpZWQ6IEZyaSwgMTEgRGVjIDIwMjYgMDI6MTM6NDcgR01UDQpFVGFnOiAiYmYtNjYyNTIzZGZiOGNjMCINCkFjY2VwdC1SYW5nZXM6IGJ5dGVzDQpDb250ZW50LUxlbmd0aDogMTkxDQpDb25uZWN0aW9uOiBjbG9zZQ0KQ29udGVudC1UeXBlOiB0ZXh0L2h0bWwNCg0KPCFET0NUWVBFIEhUTUwgUFVCTElDICItLy9XM0MvL0RURCBIVE1MIDQuMDEvL0VOIiAiaHR0cDovL3d3dy53My5vcmcvVFIvaHRtbDQvc3RyaWN0LmR0ZCI+CjxodG1sPgo8aGVhZD4KPHRpdGxlPkl0IHdvcmtzISBBcGFjaGUgaHR0cGQ8L3RpdGxlPgo8L2hlYWQ+Cjxib2R5Pgo8cD5JdCB3b3JrcyE8L3A+CjwvYm9keT4KPC9odG1sPgo="
+    }
+  ]
+}

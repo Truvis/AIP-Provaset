@@ -25,6 +25,7 @@ const (
 
 var (
 	updateColumns = []string{"PRIORITY", "PACKAGE", "INSTALLED", "UPDATE TO", "FINDINGS", "KEV"}
+	branchColumns = []string{"PRIORITY", "PACKAGE", "INSTALLED", "FIRST REPAIRED IN", "FINDINGS", "KEV"}
 	openColumns   = []string{"PRIORITY", "PACKAGE", "INSTALLED", "FINDINGS", "KEV"}
 )
 
@@ -59,8 +60,9 @@ type TableOptions struct {
 // thousands of them, and what ends them is an update of a package. They are
 // grouped by it, together with the findings of detections that the same update
 // ends: one line per update, then one per package whose fix needs a
-// subscription, then one per package without a fix. TableOptions.All adds one
-// line per finding.
+// subscription or a newer branch, then one per package without a fix.
+// TableOptions.All adds one line per finding. Findings that are only possible
+// (verdict "potential") follow in the same form.
 //
 // A target whose version checks do not cover everything has INCOMPLETE lines,
 // and the header counts such targets. A bundle of feed data that is not the
@@ -211,22 +213,30 @@ func (t *table) header(r *model.Report) {
 	}
 }
 
-// feeds sums the bundles up in two lines: what there is and how old it is.
+// feeds sums the bundles up: what there is, how old it is, and which kinds of version data are
+// missing.
 func (t *table) feeds(bundles []model.BundleInfo) {
 	releases, rows := 0, 0
 	var oldest time.Time
+	kinds := map[model.DataKind]bool{}
 	for _, b := range bundles {
 		if b.Kind != model.BundleRows || b.Status == model.BundleMissing {
 			continue
 		}
 		releases++
 		rows += b.Rows
+		kinds[model.DataKindOf(b.Distro, b.Feed)] = true
 		if oldest.IsZero() || b.FeedTime.Before(oldest) {
 			oldest = b.FeedTime
 		}
 	}
 	if releases > 0 {
 		t.line("  feed data  %s for %s, the oldest from %s", plural(rows, "version row"), plural(releases, "release"), stamp(oldest))
+	}
+	for _, kind := range model.DataKinds() {
+		if releases > 0 && !kinds[kind] {
+			t.line("  no data    about %s", kind.Words())
+		}
 	}
 }
 
@@ -249,7 +259,16 @@ func (t *table) target(tr *model.TargetReport, widths []int) {
 				system = clean(s.OS.PrettyName, 256) + " (" + system + ")"
 			}
 		}
-		t.line("  system: %s, %s", system, plural(s.Packages, "package"))
+		if d := s.Device; d != nil && d.Model != "" {
+			system += ", model " + clean(d.Model, 128)
+		}
+		if s.Device == nil && !(&model.Facts{OS: s.OS}).IsWindows() {
+			system += ", " + plural(s.Packages, "package")
+		}
+		if s.Parts > 0 {
+			system += fmt.Sprintf(", programs and libraries outside of packages: %d", s.Parts)
+		}
+		t.line("  system: %s", system)
 		facts := "none"
 		if len(s.Facts) > 0 {
 			facts = clean(strings.Join(s.Facts, " "), tableTextMax)
@@ -269,14 +288,24 @@ func (t *table) target(tr *model.TargetReport, widths []int) {
 	}
 	if d := tr.RowData; d != nil && len(d.Files) > 0 {
 		t.line("  feed data: %s, %s compared, CVEs: %d affected, %d undetermined, %d not affected, %d without a row for this release",
-			clean(strings.Join(d.Files, " "), tableTextMax), plural(d.Packages, "source package"), d.CVEsAffected, d.CVEsUndetermined, d.CVEsNotAffected, d.CVEsWithoutRow)
+			clean(strings.Join(d.Files, " "), tableTextMax), compared(tr), d.CVEsAffected, d.CVEsUndetermined, d.CVEsNotAffected, d.CVEsWithoutRow)
 	}
 	for _, s := range tr.Incomplete {
 		t.line("  INCOMPLETE: %s", clean(s, tableTextMax))
 	}
-	if d := tr.RowData; d != nil && len(d.NotChecked) > 0 {
-		t.line("  not compared: %s", plural(len(d.NotChecked), "package"))
+	if d := tr.RowData; d != nil {
+		var packages []model.NotChecked
 		for _, n := range d.NotChecked {
+			if n.Package == model.RunningContainers {
+				t.line("  not checked: %s  %s", clean(n.Package, 128), clean(n.Reason, tableTextMax))
+			} else {
+				packages = append(packages, n)
+			}
+		}
+		if len(packages) > 0 {
+			t.line("  not compared: %s", plural(len(packages), "package"))
+		}
+		for _, n := range packages {
 			t.line("    %s  %s", clean(n.Package, 128), clean(n.Reason, tableTextMax))
 		}
 	}
@@ -316,6 +345,8 @@ func (t *table) target(tr *model.TargetReport, widths []int) {
 			t.blank()
 		}
 		t.updates(Updates(tr.Findings))
+		t.places(tr.Findings)
+		t.patches(tr.Findings)
 		t.undetermined(tr.Findings)
 		if !t.opts.All {
 			t.line("  The table shows one line per update. Use --all, or the JSON report, for every CVE.")
@@ -328,7 +359,16 @@ func (t *table) target(tr *model.TargetReport, widths []int) {
 
 // updates writes the findings grouped by what ends them.
 func (t *table) updates(groups []*Update) {
-	for _, class := range []FixClass{FixUpdate, FixSubscription, FixNone} {
+	sure := slices.DeleteFunc(slices.Clone(groups), func(u *Update) bool { return u.Potential })
+	t.classes(sure)
+	if maybe := groups[len(sure):]; len(maybe) > 0 { // Updates puts them behind the others
+		t.line("  POSSIBLE ONLY, because nobody has approved the identity of what gave the version, or because no running process is known to use the library:")
+		t.classes(maybe)
+	}
+}
+
+func (t *table) classes(groups []*Update) {
+	for _, class := range fixClasses {
 		var list []*Update
 		ids := map[string]bool{}
 		services := map[string]bool{}
@@ -349,6 +389,12 @@ func (t *table) updates(groups []*Update) {
 		switch class {
 		case FixUpdate:
 			t.line("  updates: %s would end %s", plural(len(list), "update"), plural(len(ids), "finding"))
+			if slices.ContainsFunc(list, func(u *Update) bool { return u.Versions > 1 }) {
+				t.line("  Where UPDATE TO is a number of versions, nobody can say which one of them is the highest. Take the newest version of the maker, or --all for the version of each finding.")
+			}
+		case FixBranch:
+			columns = branchColumns
+			t.line("  no repair for the installed branch: %s in %s. Move to a newer branch, and there to its newest version", plural(len(ids), "finding"), plural(len(list), "package"))
 		case FixSubscription:
 			names := make([]string, 0, len(services))
 			for s := range services {
@@ -361,12 +407,16 @@ func (t *table) updates(groups []*Update) {
 			t.line("  no fix published: %s in %s", plural(len(ids), "finding"), plural(len(list), "package"))
 		}
 		rows := [][]string{columns}
+		above := ""
 		for _, u := range list {
 			name := clean(u.Source, 128)
 			if u.Module != "" {
 				name += " (" + clean(u.Module, 129) + ")"
 			}
-			cells := []string{dash(clean(string(u.Priority), 32)), name, dash(clean(u.InstalledVersion, 64)), dash(clean(u.FixedVersion, 64)), fmt.Sprint(len(u.Findings)), fmt.Sprint(u.Exploited)}
+			if u.Above {
+				above = clean(u.Subscription, 64)
+			}
+			cells := []string{dash(clean(string(u.Priority), 32)), name, dash(clean(u.InstalledVersion, 64)), updateTo(u), fmt.Sprint(len(u.Findings)), fmt.Sprint(u.Exploited)}
 			if class == FixNone {
 				cells = append(cells[:3], cells[4:]...)
 			}
@@ -384,21 +434,96 @@ func (t *table) updates(groups []*Update) {
 				t.members(list[i-1])
 			}
 		}
+		if above != "" {
+			t.line("  Where the newest build is named and no version, the installed one is above the first version with the fix. It came out for everybody and does not have it. Its number says nothing.")
+		}
 		t.blank()
 	}
+}
+
+// updateTo names the version that ends a group. Several that cannot be compared are not cut in the
+// middle: the one that is needed could be missing.
+func updateTo(u *Update) string {
+	if u.Above { // the fixed version is below the installed one, and no update leads there
+		return "newest build of " + clean(u.Subscription, 64)
+	}
+	if text := dash(clean(u.FixedVersion, 1<<12)); u.Versions < 2 {
+		return clean(text, 64)
+	} else if width(text) <= 40 {
+		return text
+	}
+	return fmt.Sprintf("%d versions", u.Versions)
+}
+
+// listMost is how many lines a list below the updates has without --all.
+const listMost = 10
+
+// places writes where the programs and libraries are that no package manager installed.
+// Two installations of one version are one line of the updates, and somebody has to find both.
+func (t *table) places(findings []model.Finding) {
+	var list []string
+	for i := range findings {
+		for _, p := range findings[i].Affected {
+			if s := clean(p.Source, 128) + " " + clean(p.InstalledVersion, 64) + " in " + clean(p.Place, tableTextMax); p.Place != "" && !slices.Contains(list, s) {
+				list = append(list, s)
+			}
+		}
+	}
+	sort.Strings(list)
+	t.list("outside of packages", list)
+}
+
+// patches writes the repairs that leave the version as it was, and that nobody could look
+// for. A person who knows that one is in place can set these findings aside.
+func (t *table) patches(findings []model.Finding) {
+	ids := map[string][]string{}
+	for i := range findings {
+		f := &findings[i]
+		for _, u := range f.Unless {
+			key := clean(f.Package, 128) + ": " + clean(u.Patch, 256)
+			if u.Where != "" {
+				key += " (" + clean(u.Where, tableTextMax) + ")"
+			}
+			ids[key] = append(ids[key], clean(f.ID, 64))
+		}
+	}
+	list := make([]string, 0, len(ids))
+	for key, all := range ids {
+		list = append(list, key+" ends "+plural(len(all), "finding"))
+	}
+	sort.Strings(list)
+	t.list("affected, unless one of these patches is in place", list)
+}
+
+func (t *table) list(title string, lines []string) {
+	if len(lines) == 0 {
+		return
+	}
+	t.line("  %s:", title)
+	for i, s := range lines {
+		if i == listMost && !t.opts.All {
+			t.line("    and %d more", len(lines)-i)
+			break
+		}
+		t.line("    %s", s)
+	}
+	t.blank()
 }
 
 // undetermined writes the CVEs about which the feeds give no answer for this
 // target, by package and with the reason. They are neither affected nor clean,
 // so no update ends them.
 func (t *table) undetermined(findings []model.Finding) {
-	ids := map[string][]string{}
+	ids, attacked := map[string][]string{}, map[string][]string{}
 	why := map[string][]string{}
 	n := 0
 	for i := range findings {
 		if f := &findings[i]; f.Kind == model.FindingRows && f.Verdict == model.VerdictVersionUnknown {
 			key := clean(f.Package, 128) + " " + clean(f.InstalledVersion, 64)
 			ids[key] = append(ids[key], clean(f.ID, 64))
+			if f.KEV {
+				attacked[key] = append(attacked[key], clean(f.ID, 64))
+			}
 			if len(f.Notes) > 0 {
 				if s := clean(f.Notes[0], 2*tableTextMax); !slices.Contains(why[key], s) {
 					why[key] = append(why[key], s)
@@ -410,7 +535,7 @@ func (t *table) undetermined(findings []model.Finding) {
 	if n == 0 {
 		return
 	}
-	t.line("  undetermined: %s, and nobody can say whether this target has the flaw", plural(n, "CVE"))
+	t.line("  undetermined: %s, and the data does not say whether this target has the flaw", plural(n, "CVE"))
 	packages := make([]string, 0, len(ids))
 	for p := range ids {
 		packages = append(packages, p)
@@ -418,11 +543,19 @@ func (t *table) undetermined(findings []model.Finding) {
 	sort.Strings(packages)
 	const most = 10
 	for _, p := range packages {
-		list, more := ids[p], ""
+		// Those that somebody attacks are all named: a person has to look at each of them.
+		if list := attacked[p]; len(list) > 0 {
+			slices.Reverse(list)
+			t.line("    %s: ATTACKED (KEV): %s", p, strings.Join(list, ", "))
+		}
+		list, more := slices.DeleteFunc(slices.Clone(ids[p]), func(id string) bool { return slices.Contains(attacked[p], id) }), ""
+		slices.Reverse(list) // the newest first
 		if len(list) > most && !t.opts.All {
 			list, more = list[:most], fmt.Sprintf(" and %d more", len(list)-most)
 		}
-		t.line("    %s: %s%s", p, strings.Join(list, ", "), more)
+		if len(list) > 0 {
+			t.line("    %s: %s%s", p, strings.Join(list, ", "), more)
+		}
 		for _, s := range why[p] {
 			t.line("      %s", s)
 		}
@@ -611,7 +744,7 @@ func sortedFindings(findings []model.Finding) []*model.Finding {
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		a, b := out[i], out[j]
-		if ra, rb := a.Priority.Rank(), b.Priority.Rank(); ra != rb {
+		if ra, rb := urgency(a.Priority, a.KEV), urgency(b.Priority, b.KEV); ra != rb {
 			return ra > rb
 		}
 		if va, vb := rank(a.Verdict), rank(b.Verdict); va != vb {
@@ -663,6 +796,18 @@ func age(seconds *int64) string {
 		return fmt.Sprintf("%dm", m)
 	}
 	return fmt.Sprintf("%ds", s)
+}
+
+// compared says how much of a target the rows were held against.
+func compared(tr *model.TargetReport) string {
+	n := tr.RowData.Packages
+	if s := tr.FactsSummary; s != nil && s.OS != nil && (s.Device != nil || (&model.Facts{OS: s.OS}).IsWindows()) {
+		if n == 1 {
+			return "1 system or program"
+		}
+		return fmt.Sprintf("%d systems and programs", n)
+	}
+	return plural(n, "source package")
 }
 
 func plural(n int, noun string) string {

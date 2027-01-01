@@ -82,6 +82,19 @@ esac
 [ "$1" != run ] || case " $* " in
     *" show_report.py "* | *"/show_report.py "*) cat >/dev/null; echo "(the report in plain words)"; exit 0 ;;
     *"/show_batch.py "*) cat >/dev/null; cat "$FAKE/batch"; exit "$(cat "$FAKE/batch-code")" ;;
+    *" provaforge.cli release "*)
+        [ -e "$FAKE/signs" ] || exit 0
+        target=/content; dir=$(mounted "$*")
+        echo "index of $(ls "$dir/detections")" >"$dir/index.json"; echo signature >"$dir/index.json.sig"; exit 0 ;;
+    *" provaforge.cli catalogue "*)
+        target=/content; dir=$(mounted "$*"); target=/catalogue; out=$(mounted "$*")
+        case $(cat "$FAKE/catalogue") in
+            good) cat "$dir/index.json" "$dir/taxonomy.yaml" >"$out/catalogue.json"; echo signature >"$out/catalogue.json.sig" ;;
+            unsigned) echo list >"$out/catalogue.json" ;;
+            *) echo "a reason of the catalogue" >&2; exit 2 ;;
+        esac
+        exit 0 ;;
+    *" provaforge.cli gather "*) echo "a message about a maker" >&2; exit "$(cat "$FAKE/gather-code")" ;;
     *" provaforge.cli bundle "*)
         target=/new; new=$(mounted "$*")/bundles
         mkdir -p "$new"; echo report >"$new/report.md"; echo '{}' >"$new/manifest.json"
@@ -139,7 +152,7 @@ class Box:
         self.command("sudo", '#!/bin/sh\nprintf "%s\\n" "sudo $*" >>"$FAKE/calls"\n[ "$1" != docker ] || exec "$@"\nexit 0\n')
         (self.fake / "report").write_text(json.dumps(REPORT))
         (self.fake / "messages").write_text("")
-        for name in ("code", "health", "restarts", "bundle-code", "batch-code", "rotate-code"):
+        for name in ("code", "health", "restarts", "gather-code", "bundle-code", "batch-code", "rotate-code"):
             (self.fake / name).write_text("0")
         (self.fake / "image").write_text("layer-one\n")
         (self.fake / "check").write_text("")
@@ -231,7 +244,7 @@ class EveryScript(ScriptTest):
         self.assertEqual(self.box.calls(), [])
 
     def test_nothing_is_written_before_the_installation(self) -> None:
-        arguments = {"restore-console.sh": ["--list"], "reset-admin.sh": ["anna"], "scan-ssh.sh": ["192.0.2.1"], "scan-web.sh": ["http://192.0.2.1"], "scan-image.sh": ["debian:12"], "install.sh": ["--dry-run"]}
+        arguments = {"restore-console.sh": ["--list"], "reset-admin.sh": ["anna"], "scan-ssh.sh": ["192.0.2.1"], "scan-web.sh": ["http://192.0.2.1"], "scan-recorded.sh": ["/etc/hostname"], "scan-image.sh": ["debian:12"], "install.sh": ["--dry-run"]}
         for name in SCRIPTS:
             if name == ON_TARGET:
                 continue
@@ -366,6 +379,61 @@ class Content(ScriptTest):
             self.assertIn(option, signing[0])
         self.assertEqual(list((self.box.data / "content").glob("index.json*")), [])
 
+    def test_the_catalogue_belongs_to_the_list(self) -> None:
+        self.box.installed()
+        content = self.box.data / "content"
+        (self.box.fake / "signs").touch()
+        (self.box.fake / "catalogue").write_text("good")
+        result = self.box.run("update-content.sh")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        # Made from the list that was signed just now, with the words of the project, and next to it.
+        self.assertEqual((content / "catalogue.json").read_text(), (content / "index.json").read_text() + (REPO / "content/taxonomy.yaml").read_text())
+        self.assertEqual((content / "catalogue.json.sig").read_text(), "signature\n")
+        self.assertNotIn("NOTE", result.stdout)
+        steps = [i for i, c in enumerate(self.box.calls()) if "provaforge.cli release" in c or "provaforge.cli catalogue" in c]
+        call = self.box.calls()[steps[1]]
+        for option in ("--network none", "target=/content,readonly", "target=/signing-key.json,readonly", "--index /content", "--cap-drop ALL"):
+            self.assertIn(option, call)
+        self.assertNotIn("--unsigned", call)
+
+        # Without one the content is used all the same, and the one of the list before is gone.
+        for state in ("broken", "unsigned"):
+            (content / "catalogue.json").write_text("of the list before")
+            (content / "catalogue.json.sig").write_text("of the list before")
+            (self.box.fake / "catalogue").write_text(state)
+            result = self.box.run("update-content.sh")
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertIn("The catalogue could not be made", result.stdout)
+            self.assertEqual("a reason of the catalogue" in result.stdout, state == "broken")
+            self.assertEqual(list(content.glob("catalogue.json*")), [])
+            self.assertTrue((content / "index.json").is_file())
+
+
+class Recorded(ScriptTest):
+    def test_one_file_alone_reaches_the_scanner(self) -> None:
+        self.box.installed()
+        (self.box.data / "state/content.json").write_text("{}")
+        file = self.box.home / "provaset-facts-W5-before-administrator.json"
+        file.write_text("{}")
+        (self.box.home / "private-letter.txt").write_text("x")
+        result = self.box.run("scan-recorded.sh", str(file), "--max-age", "30")
+        self.assertIn("(the report in plain words)", result.stdout)
+        call = [c for c in self.box.calls() if " scan --target " in c][-1]
+        self.assertIn("scan --target facts:provaset-facts-W5-before-administrator --facts-dir /facts --facts-max-age 720h", call)
+        self.assertIn("--network none", call)
+        self.assertRegex(call, r"source=\S*/tmp/scan-recorded.sh\.\w+/facts,target=/facts,readonly")
+
+    def test_what_is_no_recording(self) -> None:
+        self.box.installed()
+        (self.box.data / "state/content.json").write_text("{}")
+        self.assertRefused(self.box.run("scan-recorded.sh", "/no/such/file.json"), "There is no file")
+        for name in ("a b.json", "a;id.json", "-x.json"):
+            (self.box.home / name).write_text("{}")
+            self.assertEqual(self.box.run("scan-recorded.sh", str(self.box.home / name)).returncode, 2, name)
+        for age in ("-1", "x", "1;id", ""):
+            self.assertEqual(self.box.run("scan-recorded.sh", "x.json", "--max-age", age).returncode, 2, age)
+        self.assertFalse([c for c in self.box.calls() if " scan --target " in c])
+
 
 class Collect(ScriptTest):
     def test_secrets_stay_out(self) -> None:
@@ -374,6 +442,12 @@ class Collect(ScriptTest):
         (self.box.data / "logs/history.log").write_text(f"a line about {self.box.home}/x\n")
         (self.box.data / "logs/bad.log").write_text("-----BEGIN OPENSSH " + "PRIVATE KEY-----\n")
         (self.box.fake / "console").write_text(f"This console has no user yet. Open /setup and enter this one-time setup token:\n  {SETUP_TOKEN}\nlast line\n")
+        (self.box.data / "content/detections").mkdir(parents=True, exist_ok=True)
+        (self.box.data / "content/detections/CVE-2099-0001.json").write_text("{}")
+        (self.box.data / "bin").mkdir(exist_ok=True)
+        program = self.box.data / "bin/provaset"
+        program.write_text('#!/bin/sh\necho "called with $1 $2 $3 $4 $5"\n')
+        program.chmod(0o755)
         result = self.box.run("collect-results.sh", "--yes", "--note", "it does not work")
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("logs/bad.log is left out", result.stdout)
@@ -385,6 +459,8 @@ class Collect(ScriptTest):
         self.assertIn("reports/20260101T000000Z-a.json", content)
         self.assertIn("it does not work", content["about.txt"])
         self.assertIn("last line", content["logs/console.log"])
+        # The settings of this machine go without their values: any of them can be a secret.
+        self.assertIn("facts --target local: --without-values --for", content["this-machine.facts.json"])
         self.assertNotIn("logs/bad.log", content)
         self.assertFalse([n for n in content if re.search(r"id_ed25519|known_hosts|private\.json|master", n)], sorted(content))
         everything = "\n".join(content.values())
@@ -419,6 +495,14 @@ class PrepareTarget(ScriptTest):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn('with the options restrict,from="192.0.2.10"', result.stdout)
         self.assertFalse(pathlib.Path("/home/provaset-test").exists())
+
+    def test_the_way_back_names_the_account(self) -> None:
+        # Without its name the line would remove the account "provaset" and say that nobody can log in any more.
+        way = "sudo sh prepare-target.sh --undo"
+        for options, line in ((), way), (("--user", "provaset-test"), way + " --user provaset-test"):
+            with self.subTest(options=options):
+                self.assertIn(f"taken back: {line}\n", self.box.run(ON_TARGET, "--dry-run", *options, "--key", PUBLIC_KEY).stdout)
+        self.assertEqual((REPO / "scripts" / ON_TARGET).read_text().count('--undo"'), 1, "every line takes it from one place")
 
     def test_an_account_of_somebody_else_is_never_removed(self) -> None:
         result = self.box.run(ON_TARGET, "--dry-run", "--undo", "--user", "daemon")
@@ -468,7 +552,7 @@ class ShowReport(unittest.TestCase):
         def row(number: int, source: str, fixed: str, **more: object) -> dict:
             return self.finding(id=f"CVE-2099-{number:04}", kind="rows", reviewed=False, affected=[{"source": source, "installed_version": "1.0", "fixed_version": fixed}], **more)
         rows = [row(n, "glibc", "1.1") for n in range(200)] + [row(300, "zlib", "", priority="low"), row(301, "zlib", "1.2", kev=True), row(302, "tar\x1b[2J", "1.2", verdict="version_unknown")]
-        text = show_report.render(self.report(findings=[self.finding(), *rows], row_data={"files": ["rows/debian-12.jsonl.gz"], "packages": 88}, incomplete=["1 installed package(s) could not be compared with the row data"]))
+        text = show_report.render(self.report(findings=[self.finding(), *rows], row_data={"files": ["rows/debian-12.jsonl.gz"], "packages": 88}, incomplete=["1 installed package(s) could not be compared with the version data"]))
         self.assertLess(text.index("1 needs work"), text.index("202 from version data, in 2 packages"))
         self.assertIn("* glibc 1.0: 200 known flaws, highest priority high, update", text)
         self.assertLess(text.index("KNOWN TO BE EXPLOITED: CVE-2099-0301"), text.index("glibc 1.0"))
@@ -505,6 +589,20 @@ class ShowBatch(unittest.TestCase):
         self.assertNotIn("NOT READ", text)
         self.assertNotIn("NOT-READ", text)
 
+    def test_every_system_of_the_pipeline_has_a_line(self) -> None:
+        """A system that the pattern does not match would be missing in what a person reads before saying yes."""
+        sys.path.insert(0, str(REPO / "pipeline"))
+        from provaforge import config
+        names = {"redhat": "rhel", "elts": "debian"}
+        files = [f"{names.get(d, d)}-{r}" for d, releases in config.BUNDLE_RELEASES.items() for r in releases] + ["debian-sid", "alpine-edge"]
+        text = " ".join(show_batch.render({}, self.report(*(f"| `rows/{f}.jsonl.gz` | 0 | 7 | 7 | 0 | 0 | 0 | 0 | 0 | 0 |" for f in files))).split())
+        self.assertEqual(text.count("7 statements about a flaw"), len(files))
+        for want in ("openSUSE Leap 16.0:", "openSUSE Tumbleweed:", "SUSE Linux Enterprise Server for SAP 15.7:", "Rocky Linux 9:", "Azure Linux 2:"):
+            self.assertIn(want, text)
+        self.assertLessEqual({names.get(d, d) for d in config.BUNDLE_RELEASES}, set(show_batch.NAMES))
+        held = show_batch.render({"stops": ["rows/sles_sap-15.7.jsonl.gz: is new"]}, self.report("| `rows/debian-12.jsonl.gz` | 1 | 7 | 7 | 0 | 0 | 0 | 0 | 0 | 0 |"))
+        self.assertIn("HELD-BACK rows/sles_sap-15.7.jsonl.gz", held.splitlines())
+
     def test_a_list_that_failed_and_a_closed_gate(self) -> None:
         summary = {"feeds": {"alpine 3.25": "kept: alpine: the server answered 503\x1b[2J"}, "stops": ["rows/debian-12.jsonl.gz: 30% of the rows went away", "x;rm -rf /: bad"]}
         lines = show_batch.render(summary, self.report("| `rows/debian-12.jsonl.gz` | 100 | 70 | 0 | 30 | 0 | 0 | 0 | 0 | 0 |")).splitlines()
@@ -512,6 +610,29 @@ class ShowBatch(unittest.TestCase):
         self.assertEqual([line for line in lines if line.startswith("HELD-BACK")], ["HELD-BACK rows/debian-12.jsonl.gz"])
         self.assertIn("Alpine 3.25: the older data stays in use", "\n".join(lines))
         self.assertTrue(all(c.isprintable() for line in lines for c in line))
+
+    def test_the_kinds_beside_linux(self) -> None:
+        kinds = {
+            "linux": {"files": ["rows/debian-12.jsonl.gz"], "oldest": "2026-12-26T00:00:00Z", "newest": "2026-12-26T00:00:00Z"},
+            "windows": {"files": ["rows/windows-client-11-24h2.jsonl.gz", "rows/exchange-15.2-all.jsonl.gz"], "oldest": "2026-12-08T00:00:00Z", "newest": "2026-12-25T00:00:00Z"},
+            "programs": {"files": ["rows/maker-tomcat-all.jsonl.gz"], "oldest": "2026-12-15T00:00:00Z", "newest": "2026-12-15T00:00:00Z"}, "network": {"files": [], "oldest": None, "newest": None},
+        }
+        feeds = {"debian": "new", "cisco": "kept: Cisco: https://www.cisco.com/x: the site refuses with HTTP 403", "maker-tomcat": "missing: Apache Tomcat: HTTP 503",
+                 "cve-list": "kept: rows/sdwan-controller-all.jsonl.gz: it would shrink from 8 to 7 rows. When that is right, name it with --accept-move rows/sdwan-controller-all.jsonl.gz"}
+        held = ["rows/debian-12.jsonl.gz: 30% went", "rows/debian-12.jsonl.gz: 25 of 100 entries", "rows/exchange-15.2-all.jsonl.gz: gone"]
+        lines = show_batch.render({"feeds": feeds, "stops": [], "held_back": held, "kinds": kinds}, self.report(*(
+            f"| `rows/{f}.jsonl.gz` | 10 | 12 | 2 | 0 | 0 | 0 | 0 | 0 | 0 |" for f in ("debian-12", "windows-client-11-24h2", "exchange-15.2-all", "maker-tomcat-all")))).splitlines()
+        text = " ".join(" ".join(lines).split())
+        self.assertIn("Windows and the products of Microsoft: 24 statements about a flaw: 4 new", text)
+        self.assertIn("Windows and the products of Microsoft: 2 files, from 2026-12-08 to 2026-12-25", text)
+        self.assertIn("Network devices and virtualisation: NOTHING. Such flaws are not looked for, and every report says so", text)
+        self.assertIn("Cisco: the older data stays in use. Reason: https://www.cisco.com/x: the site refuses with HTTP 403", text)
+        self.assertIn("Apache Tomcat: there is no older data, so nothing is known here. Reason: HTTP 503", text)
+        self.assertEqual([line for line in lines if line.startswith("HELD-BACK")], 
+                         ["HELD-BACK rows/sdwan-controller-all.jsonl.gz", "HELD-BACK rows/debian-12.jsonl.gz", "HELD-BACK rows/exchange-15.2-all.jsonl.gz"])
+        self.assertIn("the CVE List: the older data stays in use. Reason: rows/sdwan-controller-all.jsonl.gz: it would shrink from 8 to 7 rows. That can be right", text)
+        from provaforge.gather import kinds as of_pipeline
+        self.assertEqual({k: v[0].upper() + v[1:] for k, v in of_pipeline.KINDS.items()}, show_batch.KINDS)
 
     def test_a_report_without_numbers_is_an_error(self) -> None:
         with self.assertRaises(ValueError):

@@ -126,11 +126,17 @@ It takes up to 10 seconds. The console then stays off, also after a restart of t
 | **Affected, exposure unknown** | Something that decides it could not be read | Treat it as exposed. The page says what was missing |
 | **Affected, not exposed** | The version has the flaw, and a setting keeps it out of reach | Update when you can |
 | **Version unknown** | Nobody knows whether this version has the flaw. The page says why: no data for the system, a package that somebody else built or that is from another release, two sources that disagree, or an update that is installed while the old program still runs | Treat it as open. For an old program: restart it |
-| **Potential** | A web server says that it has an old version. That may be wrong | Look at the machine |
+| **Potential** | A web server says that it has an old version, or a library lies on the disk and nobody knows whether a program uses it. That may be wrong | Look at the machine |
 
 Begin on the page **Fixes**: it lists updates, and one update often ends many findings. Findings that are known to be exploited come first. After you have updated a machine, press **Check again** on its page. The scan takes some seconds. When a page still shows the state of before, load it again.
 
 A finding is closed only when a scan has seen that the flaw is gone. A machine that is off or refuses the login keeps its findings, and the page **Machines, Access** names it with the next step. Its page then has the button **Check access again**. When the login works again, **Check again** is back. When you live with a risk, use **Accept risk** and write down why. It comes back by itself when the time is over.
+
+**Programs that nobody packaged.** With version data about programs (see "Version data" below) a scan of a Linux machine also looks for 66 programs that people install by hand, among them Confluence, Jenkins, TeamCity, Tomcat, WordPress, Drupal and GitLab, and for 63 libraries inside of applications, among them Log4j, Struts, Spring and Next.js. It looks where programs run, in the usual directories and below the web server, and not on the whole disk. Such a finding names the directory. The console has no command for the update: use the way of the maker. For many of them only the flaws are known that somebody attacks. The page of the machine then says that the version data covers it only in part. A directory that the account may not enter counts there as well: `scripts/scan-ssh.sh` on the same machine names each one.
+
+**"Unless this patch is in place."** Some makers repair a flaw without a new version number. Then the page names the patch and the place where you see it. When it is there, press **Accept risk or false alarm** on the page of the finding and write that down.
+
+**"Gets no security fixes any more."** The release or the program has reached its end. The line names no flaw. New flaws stay open for good, so plan the replacement.
 
 **An update that waits for a restart.** The package has the fix as soon as it is installed. The program has it when it was started again. Where Provaset sees that something runs since before its update, the overview, the list of machines (`Update: Waits for a restart`), the machine and the reports say so. It looks at the programs that a detection is about and at the kernel, and not at every program.
 
@@ -142,11 +148,40 @@ A finding is closed only when a scan has seen that the flaw is gone. A machine t
 
 **The last scan is old.** After 8 days without a good scan a machine counts as not checked, on every page and in every report. A schedule keeps that from happening.
 
-**Version data.** Without it the console knows only the few flaws that were studied one by one. This command adds public lists for Debian, Ubuntu, Red Hat Enterprise Linux and Alpine, with tens of thousands of flaws. It takes 5 to 30 minutes and about 700 MB:
+**Containers.** Provaset checks the machine and not what is inside of its containers. A container has software of its own, so its flaws are in no list here. Where containers run, the page of the machine and the page of the scan say how many, for example "12 containers run here (Docker). This scan did not look into them". The overview counts these machines, and **Machines, Containers** lists them. Such a machine never gets the mark of one where nothing is open.
+
+- **A container that is stopped cannot be seen.** Provaset sees what runs at the moment of the scan. No word about containers on the page of a machine that was checked means that none ran then, and not that the machine has none.
+- When you add a container to the console as a machine of its own, it is checked there. The page of the machine that it runs on does not know that.
+- "It is not known whether containers run" means that the account may not see the processes of others. Look at the machine.
+- In Kubernetes the number is higher than you expect, because every pod has a small container for its network.
+- **Do not add the account to the group `docker`.** That is the same as giving it root, and Provaset does not use it.
+
+**"The fix is only in Ubuntu Pro."** Ubuntu gives some fixes to subscribers of Ubuntu Pro and not to everybody. For personal use on a few machines Ubuntu Pro costs nothing, and Ubuntu says how many on its own page. The installed version can have a higher number than the one with the fix and still not have it, because each of the two archives counts for itself. You can attach the machine to Ubuntu Pro and update it, move to a newer release, remove the program, or accept the risk.
+
+**What an upgrade left behind.** After an upgrade to a newer release the old kernel runs until the machine is started again, and programs that the new release does not have stay installed. The page of the machine names them under "could not be compared". Remove what you do not use. On Debian and Ubuntu `apt autoremove` does most of it.
+
+**Snaps.** Firefox and Chromium come to Ubuntu as snaps. Provaset says that they are there and does not read their version. They update themselves.
+
+**Version data.** Without it the console knows only the few flaws that were studied one by one. This command gets public lists with tens of thousands of flaws, and the version that repairs each one:
 
 ```sh
 scripts/get-version-data.sh
 ```
+
+There are four kinds, and it gets all of them. With `--for "linux windows"` it gets only what you name, and the rest stays as it is.
+
+| Kind | For | First run | Later |
+| --- | --- | --- | --- |
+| `linux` | Packages of Debian, Ubuntu, Red Hat Enterprise Linux, Alpine, AlmaLinux, Rocky Linux, SUSE, openSUSE, Amazon Linux 2023 and Azure Linux | 5 to 30 minutes | the same |
+| `programs` | Programs and libraries that no distribution packages, on Linux and on Windows | about 10 minutes | some minutes |
+| `windows` | Windows, Exchange, SQL Server, SharePoint, Office, .NET and others | about 20 minutes | some minutes |
+| `network` | Firewalls, switches and other devices of 45 systems, VMware vCenter and ESXi | an hour | some minutes |
+
+**Start the first run in the evening.** It asks single makers for thousands of documents, one after the other and with a pause. You can stop it: the next run goes on there. It needs 3 GB of memory and 3 GB of free disk, and keeps 2 GB.
+
+**What is missing says so.** At its end the script lists what is in the data now. **Settings, Detection content** has a line for each kind, with its age and how many of the attacked flaws on the list of CISA it names. When a kind is missing, the page of every machine that would need it says that the content has no version data about it, and the machine does not count as fully checked.
+
+**When a maker does not answer,** changes his page or breaks off, his old data stays in use, and the script names him with the reason. No finding goes away because of it. When a list changes much more than usual, the script holds that one list back and takes the others. Look at the reason and type `scripts/get-version-data.sh --accept`.
 
 **This data is for tests.** A program made it, no person has approved it, and whether it may be used for more is not decided. Every page and report says so.
 
@@ -155,6 +190,11 @@ scripts/get-version-data.sh
 **Machines, Import a list** takes a CSV file with the columns `name,address,port,user,credential,tags,owner`. Only `address` is needed. You see every line and its problems before anything is stored. Every machine needs the account and the key, too: **Settings, SSH keys**, your key, **Show the commands that put it on a machine**. They are the same for all machines. The host keys then wait under **Machines, Access, Host keys**. Paste what your machines print, and the console finds the pairs.
 
 **Discovery** searches a network for machines. It is off until you name the networks: `scripts/start-console.sh --find-in "192.168.1.0/24"`. A search tries port 22 and the ports that you choose. Port 2222 belongs to many SSH servers and to machine controls as well: choose it only for networks without them.
+
+- It pings each address, looks at a few ports of the devices that answer, one after the other with a second between, and reads what they say to everybody. It logs in nowhere and tries no password.
+- **Is there a factory, a building control or a medical device on a network?** Then write that network into the configuration with the profile `lists-only`. Nothing of the console sends a packet there any more, also when somebody adds a machine in it. Some of these devices fail when somebody only knocks.
+- Networks can have names and hours in which they may be searched. The comments in `console.yaml` show how.
+- The console has to stand in the network to see all of it. In Docker it usually stands behind the network of Docker and misses devices that answer neither a ping nor a connection.
 
 Give machines **tags**, for example `web` or `berlin`. Schedules and reports use them.
 
@@ -202,6 +242,8 @@ For the nights type `crontab -e` and add these two lines:
 10 3 * * * $HOME/provaset/scripts/get-version-data.sh >/dev/null
 20 2 * * * $HOME/provaset/scripts/backup-console.sh --keep 14 >/dev/null
 ```
+
+When a part of the data could not be read, the first line prints one sentence. cron sends it by mail when the machine can send mail, and `~/provaset-data/logs/history.log` has a line for each night in any case.
 
 They need an account that may use Docker without typing a password, and on a fresh Ubuntu or Debian yours may not: `scripts/start-console.sh` then says `Docker needs administrator rights here`. You have two choices:
 
@@ -355,7 +397,7 @@ The script checks the file first. When something is wrong it names the line, and
 | `Port 8443 is in use on this machine` | Another program has it. `scripts/start-console.sh --port 9443`, and use the new number in the SSH line and in the browser |
 | `is not the master key of this database` | The file `master.key` is not the one the data was encrypted with. Put your copy back. Do not make a new one |
 | `can be read or changed by others` | `chmod 600 ~/provaset-data/console/master.key` |
-| `The disk of the console is full` | Reading goes on, nothing new is stored, no finding is lost. Delete old backups and reports, or `sudo docker builder prune`. The console goes on by itself |
+| `The disk of the console is full` | Who is signed in goes on reading, and so do programs with a token. Nobody can sign in, nothing new is stored, no finding is lost, and `/healthz` answers 503. Delete old backups and reports, or `sudo docker builder prune`. The console goes on by itself |
 | The browser cannot open the page | Is the window with the `ssh -L` line still open? Does `scripts/start-console.sh` say that the console runs? |
 | The browser shows another fingerprint | Stop. After `--open`, `--close` or a year the console has a new certificate: compare with the one that `scripts/start-console.sh` shows |
 | `Login failed` at a machine | The page of the machine says what to look at. Mostly the two commands of step 3 were not typed there, or the SSH server limits who may log in |
@@ -363,17 +405,22 @@ The script checks the file first. When something is wrong it names the line, and
 | No finding at all | Look at the machine: was it scanned, and does the console have data for its system? Without version data it knows a few flaws only |
 | `Everything is stopped since ...` at the top of every page | A person has stopped everything (section 4a), and nothing is scanned. Ask who it was. An operator presses **Go on** there |
 | `It could not be stored: a restart would lift it` | The stop holds, but the database could not be written. Look at the disk, then press **Try again to store it** on the page **Stop**. Do not restart the console before |
+| `The clock of this server is wrong, or it was` | Set the clock of the server (`timedatectl`). Schedules are planned again by themselves. Scan again: a scan with a time that is still to come does not count. Nothing is deleted for its age before the clock has run evenly for three days |
+| `Somebody else has changed ... since this page was opened` | Two people had the same page open. Nothing was saved. The page shows what is stored now: look at it and save again when you still mean it |
+| **Nothing** in a line under **Settings, Detection content, Version data** | The content has no data of this kind. `scripts/get-version-data.sh` gets it, and names the reason when it cannot |
+| `Files with a problem` under **Settings, Detection content** | The console could not use a file, or uses an older copy. It fetches the file again every hour. When it stays there, run `scripts/update-content.sh` |
 | Content is old | `scripts/update-content.sh`, then **Settings, Detection content, Get new content now** |
 
-More: `sudo docker logs --tail 50 provaset-console`. For the developers, `scripts/collect-results.sh --note "what happened"` packs reports and messages into one file, without keys.
+More: `sudo docker logs --tail 50 provaset-console`. For the developers, `scripts/collect-results.sh --note "what happened"` packs reports and messages into one file, without keys and without the values of settings.
 
 ## 17. What is not there yet
 
-- Windows, macOS and network devices. Linux only.
+- Windows, VMware and network devices. The version data for them is there. The scanner can read them from the command line (`docs/WINDOWS_TESTING.md` section 0, `docs/DEVICES.md`), and the console has no page for them yet. macOS is not read at all.
+- What is inside of containers. Their number is there, see section 5.
 - An agent, SSH passwords and sudo on the machines. What the account may not read is reported as unknown.
 - Sign-in with a company account (single sign-on), and connections to ticket systems. A link field, webhooks and the API are there.
 - A second console that takes over when the first one fails, and scanners in other networks.
-- Data for Rocky Linux, AlmaLinux, SUSE, Fedora and others. A scan reads them and says that it knows nothing about their versions.
+- Data of our own for Amazon Linux 2, Oracle Linux and Fedora. A scan reads what their own package manager knows about missing updates and says so. Flaws without an update are not in it. Other distributions, such as Photon or Arch, are read, and the scan says that it knows nothing about their versions.
 - Version data that a person has approved, and detections that a person has reviewed. Every page says so.
 - Machines that are reached over IPv6 only, and names that stand only in `/etc/hosts` of the machine with the console. Use the address.
 - A look whether a machine is busy. The scanner rests after each command, and it does not wait for a better moment.

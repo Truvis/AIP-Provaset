@@ -230,13 +230,17 @@ func shortOS(os string) string {
 
 // platform names the release of a fix: "Debian 12".
 func platform(f core.Fix) string {
-	name := map[string]string{"debian": "Debian", "ubuntu": "Ubuntu", "rhel": "RHEL", "redhat": "RHEL", "alpine": "Alpine", "rocky": "Rocky Linux", "almalinux": "AlmaLinux", "amzn": "Amazon Linux",
-		"centos": "CentOS", "fedora": "Fedora", "sles": "SLES", "opensuse-leap": "openSUSE Leap", "ol": "Oracle Linux"}[f.Distro]
+	name := map[string]string{"debian": "Debian", "ubuntu": "Ubuntu", "rhel": "RHEL", "redhat": "RHEL", "alpine": "Alpine", "rocky": "Rocky Linux", "almalinux": "AlmaLinux", "almalinux-kitten": "AlmaLinux Kitten", "amzn": "Amazon Linux",
+		"centos": "CentOS", "fedora": "Fedora", "sles": "SLES", "sles_sap": "SLES for SAP", "sled": "SLED", "sl-micro": "SL Micro", "sle-micro": "SLE Micro", "opensuse-leap": "openSUSE Leap",
+		"opensuse-tumbleweed": "openSUSE Tumbleweed", "azurelinux": "Azure Linux", "mariner": "Azure Linux", "ol": "Oracle Linux"}[f.Distro]
 	if name == "" {
 		name = vis(f.Distro, 40)
 	}
 	if name == "" {
 		return ""
+	}
+	if f.Release == model.ReleaseAll {
+		return name // a distribution without releases
 	}
 	return strings.TrimSpace(name + " " + vis(f.Release, 40))
 }

@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "name": "nginx-ubuntu-24.04-hidden",
+  "date": "2026-12-25",
+  "by": "lab",
+  "source": {
+    "image": "ubuntu@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09",
+    "package": "nginx-light 1.24.0-2ubuntu7.23",
+    "setting": "version switched off"
+  },
+  "truth": {
+    "kind": "server",
+    "maker": "Canonical",
+    "product": "Ubuntu",
+    "version": "24.04",
+    "programs": [
+      {
+        "port": 80,
+        "product": "nginx",
+        "version": "1.24.0",
+        "package_version": "1.24.0-2ubuntu7.23"
+      }
+    ]
+  },
+  "exchanges": [
+    {
+      "question": "web",
+      "port": 80,
+      "bytes": "SFRUUC8xLjEgNDAzIEZvcmJpZGRlbg0KU2VydmVyOiBuZ2lueA0KRGF0ZTogRnJpLCAyNSBEZWMgMjAyNiAyMDoyNzo1NSBHTVQNCkNvbnRlbnQtVHlwZTogdGV4dC9odG1sDQpDb250ZW50LUxlbmd0aDogMTQ2DQpDb25uZWN0aW9uOiBjbG9zZQ0KDQo8aHRtbD4NCjxoZWFkPjx0aXRsZT40MDMgRm9yYmlkZGVuPC90aXRsZT48L2hlYWQ+DQo8Ym9keT4NCjxjZW50ZXI+PGgxPjQwMyBGb3JiaWRkZW48L2gxPjwvY2VudGVyPg0KPGhyPjxjZW50ZXI+bmdpbng8L2NlbnRlcj4NCjwvYm9keT4NCjwvaHRtbD4NCg=="
+    }
+  ]
+}

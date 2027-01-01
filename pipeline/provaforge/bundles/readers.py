@@ -23,7 +23,8 @@ from typing import Any, Iterable
 from .. import config, versions
 from ..feeds import alpine, debian, osv, redhat_vex, valid_package
 from ..util import parse_json
-from . import archive
+from . import archive, corrections
+from . import published as known_versions
 from .model import ALL, FIXED, LATEST, NOT_AFFECTED, SUBSCRIPTION, UNDETERMINED, FeedData, FeedError, Notes, ReleaseRows, Statement, short_id
 
 # Fewer entries than this mean that the file is not the feed. Each number is
@@ -51,8 +52,39 @@ def _load(path: Path) -> Any:
 # --- Debian ------------------------------------------------------------------------
 
 
-def read_debian(path: Path, releases: Iterable[str], *, least: int | None = None) -> FeedData:
-    """The security tracker's dump: source package -> CVE id -> entry."""
+def _add_known(data: FeedData, known: known_versions.Table | None) -> None:
+    for rows in data.rows if known is not None else ():
+        if rows.release in known:
+            if added := known_versions.add(rows, known[rows.release]):
+                data.notes.add("versions that the release has published and the feed does not name, added to the lists from the table", f"{rows.distro} {rows.release}: {added}")
+        elif rows.release != config.DEVELOPMENT.get(rows.distro):
+            data.notes.add("the table of published versions does not have the release (lab/tools/release_versions.py)", f"{rows.distro} {rows.release}")
+
+
+def _with_epoch(rows: ReleaseRows, notes: Notes) -> None:
+    """Write the epoch of the release where the tracker has forgotten it.
+
+    mariadb of Debian 13 is 1:11.8.2-1, and the tracker says "fixed in 11.8.6-0+deb13u1". Without its epoch that sorts
+    below every build of the release, and a flawed one would count as fixed. An update that names the release was made for
+    it, so it has the epoch that all versions of the release have. An old fix without a mark can be from before the epoch.
+    """
+    mark = re.compile(rf"[+~]deb{re.escape(rows.release)}u")
+    for (package, _module), cves in rows.packages.items():
+        epochs = {version.partition(":")[0] if ":" in version else "" for version in rows.published.get(package, ())}
+        if len(epochs) != 1 or epochs == {""}:
+            continue
+        (epoch,) = epochs
+        for cve, (status, version) in cves.items():
+            if status == FIXED and ":" not in version and mark.search(version):
+                cves[cve] = (status, f"{epoch}:{version}")
+                notes.add("the fixed version lacked the epoch that every version of the release has", f"{package} CVE-{cve} Debian {rows.release} {version}")
+
+
+def read_debian(path: Path, releases: Iterable[str], *, known: known_versions.Table | None = None, least: int | None = None) -> FeedData:
+    """The security tracker's dump: source package -> CVE id -> entry.
+
+    known holds versions that a release has published and the tracker does not name (published.py).
+    """
     releases = list(releases)
     tracker = _load(path)
     if not isinstance(tracker, dict):
@@ -100,6 +132,9 @@ def read_debian(path: Path, releases: Iterable[str], *, least: int | None = None
                 used = True
             if used and short not in data.meta and isinstance(entry.get("description"), str):
                 data.meta[short] = {"title": entry["description"][:_TITLE_CHARS]}
+    _add_known(data, known)
+    for rows in data.rows:
+        _with_epoch(rows, data.notes)
     data.check("debian", LEAST_DEBIAN if least is None else least)
     return data
 
@@ -107,8 +142,11 @@ def read_debian(path: Path, releases: Iterable[str], *, least: int | None = None
 # --- Ubuntu ------------------------------------------------------------------------
 
 
-def _ubuntu_batch(batch: list[tuple[str, bytes]], releases: tuple[str, ...], with_meta: bool) -> tuple[list[tuple], dict[tuple[str, str], set[str]], dict[str, dict], Notes, Notes, int]:
+def _ubuntu_batch(
+    batch: list[tuple[str, bytes]], releases: tuple[str, ...], with_meta: bool
+) -> tuple[list[tuple], list[tuple[str, str, str, str]], dict[tuple[str, str], set[str]], dict[str, dict], Notes, Notes, int]:
     rows: list[tuple[str, str, str, Statement]] = []
+    subscribers: list[tuple[str, str, str, str]] = []
     published: dict[tuple[str, str], set[str]] = {}
     meta: dict[str, dict[str, object]] = {}
     notes, unusable = Notes(), Notes()
@@ -134,11 +172,12 @@ def _ubuntu_batch(batch: list[tuple[str, bytes]], releases: tuple[str, ...], wit
             unusable.add(reason, f"{identifier} {item}")
         for (release, package), (status, version) in decided.items():
             rows.append((release, package, short, _statement(status, version)))
+        subscribers.extend((release, package, short, version) for (release, package), version in osv.subscribers(record, releases).items() if decided.get((release, package), ("",))[0] == FIXED)
         for key, listed in osv.published(record, releases).items():
             published.setdefault(key, set()).update(listed)
         if decided and with_meta:
             meta[short] = osv.summary(record)
-    return rows, published, meta, notes, unusable, len(batch)
+    return rows, subscribers, published, meta, notes, unusable, len(batch)
 
 
 def _published_ubuntu(rows: ReleaseRows, listed: dict[str, set[str]]) -> None:
@@ -150,18 +189,26 @@ def _published_ubuntu(rows: ReleaseRows, listed: dict[str, set[str]]) -> None:
             rows.published[package] = sorted(known)
 
 
-def read_ubuntu(path: Path, releases: Iterable[str], *, jobs: int = 1, with_meta: bool = False, least: int | None = None) -> FeedData:
-    """Canonical's archive of all its OSV records, one file per CVE under osv/cve/."""
+def read_ubuntu(
+    path: Path, releases: Iterable[str], *, known: known_versions.Table | None = None, jobs: int = 1, with_meta: bool = False, least: int | None = None,
+    vex: corrections.Lookup | None = None, before: dict[str, ReleaseRows] | None = None,
+) -> FeedData:
+    """Canonical's archive of all its OSV records, one file per CVE under osv/cve/.
+
+    known is as in read_debian. vex finds the VEX document of a CVE, and before are the rows in use (corrections.py).
+    """
     releases = tuple(releases)
     data = FeedData(rows=[ReleaseRows("ubuntu", release) for release in releases])
     by_release = {rows.release: rows for rows in data.rows}
     members = archive.members(path, config.MAX_UBUNTU_UNPACKED_BYTES, wanted=lambda name: "/cve/" in name and name.endswith(".json"))
     same: dict[Statement, Statement] = {}
     published: dict[str, dict[str, set[str]]] = {release: {} for release in releases}
-    for rows, listed, meta, notes, unusable, entries in archive.work_on(members, _ubuntu_batch, releases, with_meta, jobs=jobs):
+    for rows, subscribers, listed, meta, notes, unusable, entries in archive.work_on(members, _ubuntu_batch, releases, with_meta, jobs=jobs):
         for release, package, short, statement in rows:
             # One object per version: two million statements share fifty thousand.
             by_release[release].add(package, short, same.setdefault(statement, statement))
+        for release, package, short, version in subscribers:
+            by_release[release].subscribers.setdefault(package, {})[short] = version
         for (release, package), found in listed.items():
             published[release].setdefault(package, set()).update(found)
         data.meta.update(meta)
@@ -171,7 +218,10 @@ def read_ubuntu(path: Path, releases: Iterable[str], *, jobs: int = 1, with_meta
     for rows in data.rows:
         rows.how = ALL
         _published_ubuntu(rows, published[rows.release])
+    _add_known(data, known)
     data.check("ubuntu", LEAST_UBUNTU if least is None else least)
+    for rows in data.rows:
+        corrections.apply(rows, data.notes, vex=vex, before=(before or {}).get(rows.release))
     return data
 
 

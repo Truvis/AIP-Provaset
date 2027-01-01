@@ -584,7 +584,11 @@ func (a *applicability) decidePackage(row *model.Row, matches []installedMatch) 
 			InstalledVersion: lowest.installed(row), FixedVersion: row.Fixed,
 		}}
 		if isKernelRow(row) {
-			if note := kernels.Note(a.facts, lowest.name, len(full), row.Fixed, a.compare); note != "" {
+			note := kernels.Note(a.facts, lowest.name, len(full))
+			if next := a.fixWaits(); next != "" {
+				note = kernels.Waiting(next)
+			}
+			if note != "" {
 				d.notes = append(d.notes, note)
 			}
 			return d, nil
@@ -629,6 +633,27 @@ func (a *applicability) decidePackage(row *model.Row, matches []installedMatch) 
 		}
 	}
 	return d, nil
+}
+
+// fixWaits returns the version of the kernel that starts next, when the rows say
+// that it does not have the flaw.
+func (a *applicability) fixWaits() string {
+	after, next := kernels.AfterRestart(a.facts)
+	if after == nil {
+		return ""
+	}
+	then := newApplicability(&model.Detection{Applicability: model.ApplicabilityRows{Rows: a.rows}}, after, Options{Feeds: a.feeds})
+	then.ids, then.compare = a.ids, a.compare
+	for i := range a.rows {
+		if isKernelRow(&a.rows[i]) && then.packageRow(&a.rows[i]) != nil {
+			return ""
+		}
+	}
+	then.otherKernel(a.rows)
+	if then.result().state != model.ApplicabilityNotAffected {
+		return ""
+	}
+	return next.Version
 }
 
 // productRow decides one product row. rows are all rows of the detection.
@@ -1100,18 +1125,19 @@ func installedFor(row *model.Row, facts *model.Facts) []installedMatch {
 // source is about: the one that runs when that is known, else all of them.
 func kernelsFor(row *model.Row, facts *model.Facts) []installedMatch {
 	running := kernels.Which(facts)
+	build, known := kernels.Running(facts)
 	var out []installedMatch
 	for name, p := range facts.Pkg {
 		source, built := kernels.Alias(p.EffectiveSource(name), p.EffectiveSourceVersion())
+		if known && name == build.Package {
+			p, source, built = build.Fact, build.Source, build.Version
+		}
 		if source != row.Package || !kernels.IsImage(row.Ecosystem, name) || len(row.Binaries) > 0 && !slices.Contains(row.Binaries, name) {
 			continue
 		}
 		if running.Package != "" {
 			if name != running.Package {
 				continue
-			}
-			if running.State == kernels.Known {
-				built = running.Version
 			}
 		}
 		out = append(out, installedMatch{name: name, fact: p, kernel: built})

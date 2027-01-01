@@ -1,0 +1,76 @@
+{
+ "connectionCheckUrl": "https://www.google.com/",
+ "core": {
+  "version": "2.596"
+ },
+ "warnings": [
+  {
+   "id": "core-2_442",
+   "message": "Multiple security vulnerabilities in Jenkins 2.441 and earlier, LTS 2.426.2 and earlier",
+   "name": "core",
+   "type": "core",
+   "url": "https://www.jenkins.io/security/advisory/2024-01-24/",
+   "versions": [
+    {
+     "lastVersion": "2.441",
+     "pattern": "(1[.].*|2[.][0-9]|2[.][0-9][0-9]|2[.][0-3][0-9][0-9]|2[.]4[0-3][0-9]|2[.]44[01])(|[-].*)"
+    },
+    {
+     "lastVersion": "LTS 2.426.2",
+     "pattern": "(1|2[.]107|2[.]32|2[.]426[.][12])(|[.-].+)"
+    }
+   ]
+  },
+  {
+   "id": "core-2_276",
+   "message": "x",
+   "name": "core",
+   "type": "core",
+   "url": "https://www.jenkins.io/security/advisory/2021-01-26/",
+   "versions": [
+    {
+     "lastVersion": "LTS 2.263.2",
+     "pattern": "(2[.]263[.]2)(|[.-].+)"
+    }
+   ]
+  },
+  {
+   "id": "SECURITY-2841",
+   "message": "x",
+   "name": "example-plugin",
+   "type": "plugin",
+   "url": "https://www.jenkins.io/security/advisory/2023-04-12/#SECURITY-2841",
+   "versions": [
+    {
+     "lastVersion": "1.22",
+     "pattern": "(0|1[.][0-9]|1[.]1[0-9]|1[.]2[0-2])(|[.-].+)"
+    }
+   ]
+  },
+  {
+   "id": "SECURITY-1295/1",
+   "message": "x",
+   "name": "other-plugin",
+   "type": "plugin",
+   "url": "https://www.jenkins.io/security/advisory/2019-01-08/",
+   "versions": [
+    {
+     "pattern": ".*"
+    }
+   ]
+  },
+  {
+   "id": "SECURITY-1156",
+   "message": "x",
+   "name": "monitoring",
+   "type": "plugin",
+   "url": "https://www.jenkins.io/security/advisory/2018-09-25/",
+   "versions": [
+    {
+     "lastVersion": "1.74",
+     "pattern": "(1[.]([2-6][0-9]|7[0-3]))(|[-.].*)"
+    }
+   ]
+  }
+ ]
+}

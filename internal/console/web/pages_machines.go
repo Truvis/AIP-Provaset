@@ -359,33 +359,33 @@ func newMachineRow(now time.Time, m core.Machine, g core.MachineGroup) machineRo
 }
 
 // gapOf says in a few words that a list of findings is not complete, and that an
-// empty one says little. "" when the version data covers the machine in full and
-// nothing runs since before its update.
+// empty one says little. "" when the version data covers the machine in full, no
+// containers run there and nothing runs since before its update.
 func gapOf(m core.Machine) string {
-	gap := ""
+	var gaps []string
 	switch {
 	case m.VersionState == core.VersionUndecided:
-		gap = "Shows no version"
+		gaps = append(gaps, "shows no version")
 	case m.VersionState == core.VersionUnread:
-		gap = "Packages not read"
+		gaps = append(gaps, "packages not read")
 	case m.VersionState == core.VersionNone:
-		gap = "No version data"
+		gaps = append(gaps, "no version data")
 	case m.EndOfSupport != "":
-		gap = "Release without support"
+		gaps = append(gaps, "release without support")
 	case m.VersionState == core.VersionPartial:
-		gap = "Compared in part"
+		gaps = append(gaps, "compared in part")
+	}
+	if c := m.Containers; c.Open() {
+		gaps = append(gaps, map[bool]string{true: c.Short() + " not checked", false: c.Short()}[c.Count > 0])
 	}
 	if len(m.OldPrograms) > 0 {
 		waits := "waits for a restart"
 		if !slices.ContainsFunc(m.OldPrograms, func(p core.OldProgram) bool { return !p.Removed }) {
 			waits = "runs a removed program"
 		}
-		if gap != "" {
-			return gap + ", " + waits
-		}
-		return sentence(waits)
+		gaps = append(gaps, waits)
 	}
-	return gap
+	return sentence(strings.Join(gaps, ", "))
 }
 
 // openIn is how many findings of a group no exception covers. The lists show the
@@ -627,9 +627,10 @@ func (s *Server) machineFilters(ctx context.Context, r *Request, q machineQuery)
 		choose(&form, "net", "internet", "Reachable from the internet", "Any", []Option{option("yes", "Yes"), option("no", "No"), option("unknown", "Not known")}, u["internet"]),
 		choose(&form, "enabled", "enabled", "Scans", "Any", []Option{option("true", "On"), option("false", "Paused")}, u["enabled"]),
 		choose(&form, "versions", "versions", "Version data", "Any", versionWords, u["versions"]),
+		choose(&form, "containers", "containers", "Containers", "Any", containerWords, u["containers"]),
 		choose(&form, "unsupported", "unsupported", "Release", "Any", []Option{option("false", "Gets security fixes"), option("true", "Gets none any more")}, u["unsupported"]),
 		choose(&form, "added", "added_within", "Added", "Any time", []Option{option("7", "In the last 7 days"), option("30", "In the last 30 days")}, u["added_within"]))
-	form.WiderOpen = len(u["kind"])+len(u["credential"])+len(u["importance"])+len(u["internet"])+len(u["enabled"])+len(u["added_within"])+len(u["versions"])+len(u["unsupported"]) > 0
+	form.WiderOpen = len(u["kind"])+len(u["credential"])+len(u["importance"])+len(u["internet"])+len(u["enabled"])+len(u["added_within"])+len(u["versions"])+len(u["containers"])+len(u["unsupported"]) > 0
 	form.Tokens = machineTokens(q, keys)
 	return form, nil
 }
@@ -637,6 +638,9 @@ func (s *Server) machineFilters(ctx context.Context, r *Request, q machineQuery)
 // versionWords say how far the version data covers a machine.
 var versionWords = []Option{{Value: string(core.VersionFull), Text: "Covers it"}, {Value: string(core.VersionPartial), Text: "Covers it in part"}, {Value: string(core.VersionNone), Text: "None for its system"},
 	{Value: string(core.VersionUnread), Text: "Packages could not be read"}, {Value: string(core.VersionUndecided), Text: "Web server without a version"}}
+
+// containerWords say what a scan noticed of the containers on a machine.
+var containerWords = []Option{{Value: string(core.ContainersRun), Text: "Some run"}, {Value: string(core.ContainersNotKnown), Text: "Not known"}}
 
 // machineTokens are the filters that are set, in the words of the form.
 func machineTokens(q machineQuery, keys []core.Credential) []Token {
@@ -689,8 +693,11 @@ func machineTokens(q machineQuery, keys []core.Credential) []Token {
 	if f.Versions != "" {
 		add("Version data", word(versionWords, string(f.Versions)), "versions")
 	}
+	if f.Containers != "" {
+		add("Containers", word(containerWords, string(f.Containers)), "containers")
+	}
 	if f.Unsupported != nil {
-		add("Release", map[bool]string{true: "Gets no security fixes any more", false: "Gets security fixes"}[*f.Unsupported], "unsupported")
+		add("Release", map[bool]string{true: "Gets no security fixes for everybody any more", false: "Gets security fixes"}[*f.Unsupported], "unsupported")
 	}
 	if f.WaitsForRestart {
 		add("Update", "Waits for a restart", "restart")

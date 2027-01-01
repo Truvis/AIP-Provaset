@@ -1,7 +1,11 @@
 {"kind":"rows","schema_version":"1.1","distro":"debian","release":"12","ecosystem":"deb","package_kind":"source","feed":"debian-security-tracker","feed_time":"2026-12-25T00:00:00Z","url":"https://security-tracker.debian.org/tracker/{id}","licence":"unstated","published":"latest"}
 {"package":"coreutils","published":["9.1-1"],"unfixed":["2016-2781"]}
+{"package":"glibc","published":["2.36-9+deb12u14","2.36-9+deb12u15"],"fixed":{"2.36-9+deb12u3":["2023-4911"]}}
+{"package":"gzip","published":["1.12-1"],"fixed":{"1.12-1":["2022-1271"]}}
 {"package":"linux","published":["6.1.176-1","6.1.195-1"],"fixed":{"6.1.76-1":["2024-1086"],"6.1.94-1":["2024-38624"]}}
+{"package":"nginx","published":["1.22.1-9+deb12u12","1.22.1-9+deb12u9"],"fixed":{"1.18.0-6.1":["2021-23017"],"1.22.1-1":["2022-41741"]}}
 {"package":"openssh","published":["1:9.2p1-2+deb12u10","1:9.2p1-2+deb12u9"],"fixed":{"1:9.2p1-2+deb12u3":["2024-6387"],"1:9.2p1-2+deb12u5":["2025-26465"]},"not_affected":["2026-123158"]}
 {"package":"openssl","published":["3.0.20-1~deb12u2","3.0.22-1~deb12u2"],"fixed":{"3.0.13-1~deb12u1":["2023-6129"],"3.0.14-1~deb12u2":["2024-6119"]}}
 {"package":"pam","published":["1.5.2-6+deb12u2","1.5.2-6+deb12u3"],"undetermined":["2025-8941"]}
-{"package":"xz-utils","published":["5.4.1-1+deb12u1","5.4.1-1+deb12u2"],"fixed":{"5.4.1-1":["2025-31115"]}}
+{"package":"xz-utils","published":["5.4.1-1+deb12u1","5.4.1-1+deb12u2"],"fixed":{"5.2.5-2.1":["2022-1271"],"5.4.1-1":["2025-31115"]}}
+{"package":"zlib","published":["1:1.2.13.dfsg-1","1:1.2.13.dfsg-1+deb12u1"],"fixed":{"1:1.2.11.dfsg-4.1":["2022-37434"]}}

@@ -27,11 +27,11 @@ Every affected finding is reported at vendor severity. Unknown is never reported
 
 ## What this is not
 
-- **Not Nessus parity.** Version checks cover the packages of Debian 12 and 13, Ubuntu 22.04 to 26.10, RHEL 8 to 10 and Alpine 3.22 to 3.25, and nothing that did not come from their repositories. The single detections are 19. No scanner covers every CVE.
-- **Not for Windows, macOS or network devices.** Linux only: distributions that use dpkg, rpm or apk.
+- **Not Nessus parity.** Version checks cover the packages of the Linux distributions in `docs/LIMITS.md` section 3, 66 server programs and 63 libraries that no distribution packages, and nothing else on a Linux machine. The single detections are 19. No scanner covers every CVE.
+- **Not proven on Windows and on devices.** The scanner reads a file that a Windows machine records about itself (`docs/WINDOWS_TESTING.md`) and asks 40 systems of firewalls, switches, storage and VMware for their version (`docs/DEVICES.md`). Both were tried on written answers and simulators only, and the web console cannot do either yet. macOS is not read at all.
 - **Not an agent that researches at your site.** No model and no research runs in the scanner. It executes signed, declarative content and nothing else.
 - **Not an exploitation tool.** Collection is read-only. Remote checks are non-destructive HTTP fingerprints. There is no exploit code and nothing evasive.
-- **Not production ready.** One signing key, one content origin, unsigned binaries, 19 detections that a model wrote and no person has reviewed, and data sources whose licence terms for commercial use are unresolved. See `docs/LIMITS.md` and `docs/SECURITY.md`.
+- **Not production ready.** One signing key, one content origin, unsigned binaries, and 19 detections that a model wrote and no person has reviewed. See `docs/LIMITS.md` and `docs/SECURITY.md`.
 
 Scan only systems you are authorised to scan.
 
@@ -92,7 +92,7 @@ The table shows what to install and not one line per CVE. From a Debian 12 conta
   no fix published: 130 findings in 25 packages
 ```
 
-`--all` and the JSON report list every CVE. A report says which release has no row data, how old the data is, what could not be compared, and when a release gets no fixes any more. `docs/RUNBOOK.md` section 3.4 says what to look at before you give your name for a batch.
+`--all` and the JSON report list every CVE. A report says which release has no version data, how old the data is, what could not be compared, and when a release gets no fixes any more. `docs/RUNBOOK.md` section 3.4 says what to look at before you give your name for a batch.
 
 ### Run the lab
 
@@ -134,7 +134,7 @@ docker run --rm --network none --read-only --cap-drop ALL \
 
 `--content` checks the signature against the keys inside the directory, which shows that it is intact and not who made it. Add `--trust <dir>`, or pull into a state directory as below, to check it against your own keys.
 
-An offline scan reads packages, files and configuration. It reports runtime facts (listeners, processes, active units, sysctl) as unknown, so some findings come back as `affected_exposure_unknown`. `examples/host-rootfs/` has the same thing as a service.
+An offline scan reads packages, files and configuration. It reports runtime facts (listeners, processes, active units, sysctl) as unknown, so some findings come back as `affected_exposure_unknown`. Which kernel runs is not known either, so the oldest installed one is compared. When containers are stored on the disk, the report says that nobody looked into them. For a machine that runs, a scan over SSH tells more. `examples/host-rootfs/` has the same thing as a service.
 
 ### Scan over SSH
 
@@ -245,10 +245,10 @@ And one rule limits what reviewed content can do: only lab-validated content (ti
 `docs/LIMITS.md` has the full list. The ones that matter most:
 
 - Version checks say that an update is missing and not that the flaw can be reached. Only a handful of detections in `content/detections/` look at the configuration. This is not parity with Nessus or any commercial scanner.
-- Rocky Linux, AlmaLinux, Oracle Linux, SUSE, Amazon Linux and Fedora have no row data. Neither has software from other repositories, from source or from a language package manager.
+- Amazon Linux 2, Oracle Linux and Fedora have no version data of ours. The scanner reads the advisories that their package manager keeps on the machine and says so. The rows of Amazon Linux 2023 know only flaws that have an update. Software from other repositories, from source or from a language package manager has none at all.
 - With version rows nearly every host has findings without a fix, so `provaset scan` exits with 1. Gate automation on the counts.
-- Linux only, with a closed catalogue of facts. A new kind of fact needs an engine release.
-- Version data from the Debian tracker carries no stated licence. Ubuntu and Alpine data are CC BY-SA 4.0. Microsoft data is not used. These terms are unresolved for a commercial product.
+- Linux first, with a closed catalogue of facts. Windows and devices by their version only, and never tried on a real server or appliance. A new kind of fact needs an engine release.
+- Microsoft's own update data is not connected yet. `docs/SOURCES.md` names every source with its licence: Debian's tracker states none, and the rows of Ubuntu and Alpine are share-alike files of their own (CC BY-SA 4.0).
 - AI-authored content must be reviewed by a person before release. None of the 19 detections has been.
 - A third-party package with the same name as a distribution's package can be judged by the wrong row. A detection drafted by the pipeline can call a vulnerable nginx.org build `not_affected` for that reason.
 - No finding is lowered without lab validation and a named approver.
@@ -265,6 +265,7 @@ pipeline/             provaforge, the content pipeline (Python)
 lab/                  Docker fixtures and the end-to-end harness
 scripts/              install, scan and test targets for a person who tries the scanner
 examples/             configurations, compose files, the worked example detection
+sources/              the register of every data source, which the pipeline obeys
 docs/                 contract, architecture, authoring guide, security notes, runbook, limits
 .github/workflows/    ci, content-release, content-propose
 Dockerfile            scanner image: static binary on an empty base, non-root
@@ -283,9 +284,12 @@ Makefile              build, test, lint, release and lab targets
 | `docs/SECURITY.md` | Threats per trust boundary, the verification order, what the prototype lacks |
 | `docs/RUNBOOK.md` | Keys, releases, rotation, revocation, verification failures |
 | `docs/VM_TESTING.md` | From an empty virtual machine to the first scan, and a test plan with expected results |
+| `docs/PROXMOX_LAB.md` | A lab of three virtual machines on a Proxmox VE server, from one block of text to paste |
 | `docs/DEMO.md` | Both loops, start to end, with real output |
 | `docs/LIMITS.md` | What this does not do, and the open licence questions |
 | `docs/API.md` | The Go API between packages |
-| `docs/REVIEW.md` | Findings of the first review, with the decision and the commit for each |
+| `docs/REVIEW.md` | Findings of the reviews and attacks, with what was done about each |
+| `docs/CHANGELOG.md` | What changes for you after an update |
 | `docs/THIRD_PARTY.md` | Third-party code and licences |
+| `docs/SOURCES.md` | Every public list we use or could use: publisher, licence, what we owe, state |
 | `examples/README.md` | Configuration reference and the Docker examples |

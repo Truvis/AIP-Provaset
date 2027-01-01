@@ -7,8 +7,11 @@ provaset scan report
   source     https://content.example/content
   loaded     1 detection, 0 skipped
   feed data  15 version rows for 3 releases, the oldest from 2026-12-20T00:00:00Z
+  no data    about programs and libraries that no distribution packages
+  no data    about Windows and the products of Microsoft
+  no data    about network devices and virtualisation
 
-WARNING: the version checks of 2 of 3 targets are incomplete. The INCOMPLETE lines say why.
+WARNING: the version checks of 3 of 3 targets are incomplete. The INCOMPLETE lines say why.
 WARNING: rows/rhel-9.jsonl.gz could not be used: size mismatch: the file is 18 bytes, the index says 311
 NOTE: 7 findings: feed data, batch review by Jane Example. Nobody has reviewed the single rows.
 NOTE: 3 findings: feed data, no one approved the batch. Nobody has reviewed the single rows.
@@ -19,6 +22,7 @@ target ssh://scan@deb (ssh, id deb)
   detections: 1 evaluated, 0 failed
   feed data: rows/debian-12.jsonl.gz, 5 source packages compared, CVEs: 6 affected, 1 undetermined, 2 not affected, 2 without a row for this release
   INCOMPLETE: it is not known which kernel runs (offline rootfs: no runtime state): the oldest installed one was compared
+  INCOMPLETE: the content has no version data about programs and libraries that no distribution packages. Nothing of that was compared on this machine
   not collected: 1 fact
     kernel  offline rootfs: no runtime state
 
@@ -34,7 +38,7 @@ target ssh://scan@deb (ssh, id deb)
   unknown   linux    6.1.140-1         1         0
   unknown   openssl  3.0.11-1~deb12u1  1         0
 
-  undetermined: 1 CVE, and nobody can say whether this target has the flaw
+  undetermined: 1 CVE, and the data does not say whether this target has the flaw
     nodejs 18.20.4+dfsg-1~deb12u1: CVE-2099-0012
       the feed names debian 12 for this CVE and has no answer about nodejs: it has not decided yet, or its fixed version cannot be read
 
@@ -46,6 +50,7 @@ target ssh://scan@ubu (ssh, id ubu)
   facts: os pkg (collected 2026-12-24T01:00:00Z)
   detections: 1 evaluated, 0 failed
   feed data: rows/ubuntu-22.04.jsonl.gz, 2 source packages compared, CVEs: 3 affected, 0 undetermined, 1 not affected, 2 without a row for this release
+  INCOMPLETE: the content has no version data about programs and libraries that no distribution packages. Nothing of that was compared on this machine
 
   updates: 1 update would end 2 findings
   PRIORITY  PACKAGE  INSTALLED          UPDATE TO          FINDINGS  KEV
@@ -62,13 +67,14 @@ target ssh://scan@old (ssh, id old)
   system: Debian GNU/Linux 11 (bullseye) (debian 11), 1 package
   facts: os pkg (collected 2026-12-24T01:00:00Z)
   detections: 1 evaluated, 0 failed
-  INCOMPLETE: there is no row data for debian 11: only single detections were checked
-  INCOMPLETE: debian 11 has had no security fixes since 2026-08-31: later flaws are not in the feeds
+  INCOMPLETE: there is no version data for debian 11: only single detections were checked
+  INCOMPLETE: debian 11 has had no security fixes for everybody since 2026-08-31: later flaws are not in the feeds
+  INCOMPLETE: the content has no version data about programs and libraries that no distribution packages. Nothing of that was compared on this machine
 
   PRIORITY  ID            VERDICT  BASIS         PACKAGE  INSTALLED  FIXED  TIER  KEV  REVIEWED
   high      PLATFORM-EOL  exposed  platform_eol  -        -          -      T2    no   -
-      title: debian 11 has had no security fixes since 2026-08-31
-      note: No fixes are published for this release any more. Flaws found after 2026-08-31 stay open and are often not in the feeds, so the CVE results of this target are incomplete.
+      title: This release gets no security fixes for everybody any more
+      note: debian 11 has had no security fixes for everybody since 2026-08-31. Flaws found after that day get no fix for everybody and are often not in the feeds, so the CVE results of this target are incomplete.
       evidence: os.id = "debian"
       evidence: os.version_id = "11"
 

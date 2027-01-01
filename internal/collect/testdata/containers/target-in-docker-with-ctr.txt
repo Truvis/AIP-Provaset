@@ -1,0 +1,12 @@
+source: https://github.com/containerd/containerd/blob/main/cmd/ctr/commands/run/run.go, "ctr" names the group after its namespace and what somebody typed. The scan came to a machine that is a container itself
+kind: recorded on 2026-12-26 with containerd 1.7.24 and Docker 26.1.5 of Debian 13 in a container on a host with both versions of control groups
+want: 2 containers run here (1 Docker, 1 containerd). This scan did not look into them
+self: 1300 | 0::/docker/{a} v1(/docker/{a})
+1 0 sleep | 1 | 0::/docker/{a} v1(/docker/{a})
+9 1 sshd | 9 | 0::/docker/{a} v1(/docker/{a})
+10 1 containerd | 10 | 0::/docker/{a} v1(/docker/{a})
+11 1 dockerd | 11 | 0::/docker/{a} v1(/docker/{a})
+117 1 containerd-shim | 117 | 0::/docker/{a} v1(/docker/{a})
+141 117 sleep | 141 1 | 0::/docker/{a} v1(/docker/{a}/docker/{b})
+694 1 containerd-shim | 694 | 0::/docker/{a} v1(/docker/{a})
+717 694 sleep | 717 1 | 0::/docker/{a} v1(/docker/{a}/default/three)

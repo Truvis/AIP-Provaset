@@ -1,0 +1,8 @@
+source: https://docs.podman.io/en/latest/markdown/podman-run.1.html (--network: pasta is the default without root). pasta moves itself into a number space of its own and stays in the group of the podman that started it
+kind: recorded on 2026-12-26 on a machine with Debian 13, systemd 257 and control groups of version 2, Podman 5.4.2 with crun and pasta: numbers and groups. The other processes are written
+want: 1 container runs here (Podman). This scan did not look into it
+self: 9000 | 0::/user.slice/user-0.slice/session-5.scope
+1 0 systemd | 1 | 0::/init.scope
+1424 1 pasta.avx2 | 1424 1 | 0::/user.slice/user-1001.slice/user@1001.service/user.slice/podman-1403.scope
+1426 1000 conmon | 1426 | 0::/user.slice/user-1001.slice/user@1001.service/user.slice/libpod-conmon-{a}.scope
+1429 1426 sleep | 1429 1 | 0::/user.slice/user-1001.slice/user@1001.service/user.slice/libpod-{a}.scope/container

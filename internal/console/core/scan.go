@@ -169,6 +169,9 @@ type ScanTarget struct {
 	Before *AccessBefore `json:"before,omitempty"`
 	// VersionState says how far the version data covered the machine.
 	VersionState VersionState `json:"version_state,omitempty"`
+	// Containers are those that the scan noticed on the machine and did not look
+	// into, as in Machine.
+	Containers *model.Containers `json:"containers,omitempty"`
 	// Alert is the notice that the change of the access is worth, "" when the
 	// machine is read as before.
 	Alert      NoticeKind `json:"-"`
@@ -253,7 +256,7 @@ func (t ScanTarget) Mark() Mark {
 		return MarkExposed
 	case t.ByVersion > 0:
 		return MarkByVersion
-	case c.Potential+c.AffectedExposureUnknown+c.AffectedNotExposed+c.VersionUnknown > 0 || t.VersionState.Open():
+	case c.Potential+c.AffectedExposureUnknown+c.AffectedNotExposed+c.VersionUnknown > 0 || t.VersionState.Open() || t.Containers.Open():
 		return MarkOther
 	}
 	return MarkNone

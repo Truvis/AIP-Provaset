@@ -19,14 +19,14 @@ import (
 	"provaset/internal/spectest"
 )
 
-var update = flag.Bool("update", false, "write schema/testdata/valid/report.rows.json")
+var update = flag.Bool("update", false, "write schema/testdata/valid/report.rows.json and report.makers.json")
 
-// exampleSet loads the bundle example of schema/testdata through the content
+// exampleSet loads one of the two bundle examples of schema/testdata through the content
 // package, signed with a key made here.
-func exampleSet(t *testing.T, edit func(dir string, idx *model.Index)) *content.Set {
+func exampleSet(t *testing.T, name string, edit func(dir string, idx *model.Index)) *content.Set {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "content")
-	src := filepath.Join(spectest.RepoRoot(t), "schema", "testdata", "bundles")
+	src := filepath.Join(spectest.RepoRoot(t), "schema", "testdata", name)
 	if err := os.CopyFS(dir, os.DirFS(src)); err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func exampleSet(t *testing.T, edit func(dir string, idx *model.Index)) *content.
 //
 //	go test ./internal/scan -run TestExampleReport -update
 func TestExampleReport(t *testing.T) {
-	set := exampleSet(t, func(dir string, idx *model.Index) {
+	set := exampleSet(t, "bundles", func(dir string, idx *model.Index) {
 		path := filepath.Join(dir, "rows", "rhel-9.jsonl.gz")
 		if err := os.WriteFile(path, []byte("damaged on the way"), 0o644); err != nil {
 			t.Fatal(err)
@@ -125,12 +125,24 @@ func TestExampleReport(t *testing.T) {
 	for i := range rep.Targets {
 		rep.Targets[i].FactsSummary.CollectedAt = now
 	}
+	compareExample(t, rep, "report.rows.json")
+
+	deb := rep.Targets[0]
+	f := findingOf(deb, "CVE-2099-0002")
+	if f == nil || f.Verdict != model.VerdictExposed || f.Kind != model.FindingRows || !strings.Contains(strings.Join(f.Notes, " "), "affected_not_exposed for demo") {
+		t.Errorf("the CVE of the detection: %+v", f)
+	}
+}
+
+// compareExample holds a report against a fixture below schema/testdata/valid.
+func compareExample(t *testing.T, rep *model.Report, name string) {
+	t.Helper()
 	rep.ScannerVersion = "0.2.0"
 	var got bytes.Buffer
 	if err := report.WriteJSON(&got, rep); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(spectest.RepoRoot(t), "schema", "testdata", "valid", "report.rows.json")
+	path := filepath.Join(spectest.RepoRoot(t), "schema", "testdata", "valid", name)
 	if *update {
 		if err := os.WriteFile(path, got.Bytes(), 0o644); err != nil {
 			t.Fatal(err)
@@ -142,12 +154,37 @@ func TestExampleReport(t *testing.T) {
 		t.Fatal(err)
 	}
 	if equal, diff := spectest.JSONEqual(want, got.Bytes()); !equal {
-		t.Errorf("the report differs from %s: %s", filepath.Base(path), diff)
+		t.Errorf("the report differs from %s: %s", name, diff)
 	}
+}
 
-	deb := rep.Targets[0]
-	f := findingOf(deb, "CVE-2099-0002")
-	if f == nil || f.Verdict != model.VerdictExposed || f.Kind != model.FindingRows || !strings.Contains(strings.Join(f.Notes, " "), "affected_not_exposed for demo") {
-		t.Errorf("the CVE of the detection: %+v", f)
+// A report about everything that is no package of a distribution: a device, a recorded
+// machine with Windows, and a host with programs and libraries beside its packages. The
+// readers are made here, because the ways in are built after this. It is the fixture
+// report.makers.json, regenerated like the one above.
+func TestExampleReportOfMakers(t *testing.T) {
+	set := exampleSet(t, "makers", nil)
+	set.Source = "https://content.example/content"
+	asked(t, appliance(model.DeviceFact{Kind: "management", Vendor: "Ivanti", System: "ivanti-epmm", Version: "12.5.0.1", Model: "ER-1", Read: model.ReadAPI, Approved: true}, "12.5.0.1"))
+	open := true
+	found(t, model.PartProgram, []model.Part{
+		{Kind: model.PartProgram, Name: "example-browser", Version: "131.0.1", Place: "/opt/browser", Found: "file-name"},
+		{Kind: model.PartProgram, Name: "example-browser", Version: "131.0.1", Place: "/home/demo/browser", Found: "file-name"},
+		{Kind: model.PartProgram, Name: "example-server", Version: "9.0.98", Place: "/opt/server", Found: "manifest", Open: &open},
+		{Kind: model.PartProgram, Name: "example-player", Version: "32.0", Place: "/opt/player", Found: "file-name"},
+	})
+	l := &lab{t: t, hosts: map[string]*fakeHost{"ssh://scan@app": hostWith(debian12, [3]string{"demo", "1.0-1", ""})}}
+	now := time.Date(2026, 12, 26, 1, 0, 0, 0, time.UTC)
+	rep, err := Run(context.Background(), set, []string{"test://box1", "facts:server-2025-hotpatch", "ssh://scan@app"}, Options{FactsDir: "../document/testdata", openTransport: l.open, Now: func() time.Time { return now }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkReport(t, rep)
+	for i := range rep.Targets {
+		rep.Targets[i].FactsSummary.CollectedAt = now
+	}
+	compareExample(t, rep, "report.makers.json")
+	if got := answersOf(rep.Targets[2]); got != "2 affected_not_exposed, CVE-2099-0501 exposed, PROGRAM-EOL-example-player exposed" {
+		t.Error(got)
 	}
 }

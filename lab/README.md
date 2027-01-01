@@ -13,7 +13,10 @@ Docker containers in known states, and a harness that scans them and compares ev
 | `e2e.py`, `run.sh` | The harness. `make e2e` calls `run.sh`, which calls `e2e.py` |
 | `selftest.py`, `selftest/fake-provaset` | A test of the harness with a stand-in that prints canned reports |
 | `test_e2e.py` | Unit tests of the harness logic and consistency checks of the files above. No Docker needed |
+| `devices/` | Devices that this machine plays, for `provaforge.attacked --prove --play` (`go build ./lab/devices`), and `real.py`: the ways into devices against real programs in containers. `docs/DEVICES.md` section 4 |
 | `console_ui/` | Browser tests of the console pages with sample data. No Docker needed. It has a README of its own |
+| `tools/release_versions.py` | Makes the table of versions that a release of Debian or Ubuntu has published and no feed names. `docs/RUNBOOK.md` section 3.4 says when. No Docker needed |
+| `tools/gone_packages.py` | Makes `internal/rows/gone.txt`, the programs that a later release does not have. `docs/RUNBOOK.md` section 3.5 says when. No Docker needed |
 | `demo.sh`, `demo_tools.py` | `make demo`: the signed content loop and the pipeline loop from start to end, with every refusal. `docs/DEMO.md` shows a run |
 
 The harness scans containers it starts itself, on a Docker network with no route in or out. It never scans anything else.
@@ -280,6 +283,7 @@ Measured on 25 December 2026 on 4 CPUs, base images present and builds cached, w
 | `make e2e-detections`, 14 fixtures, all modes, 460 checks (470 since the finding about the release is judged) | 49 to 52 s |
 | The same on a machine with other work, load average 20 to 30, 3 jobs | 135 to 283 s |
 | `make e2e-coverage`, 11 fixtures, 655 checks, load average 20 to 30, 3 jobs | 135 s, and 727 s at a load of 40 |
+| All 21 fixtures of the first part (677 checks) and 11 of the second (677) in seven parts, load average 30 to 85, 2 jobs | 28 and 20 minutes |
 | `make demo` | 51 s |
 | `e2e.py --dry-run`, 14 fixtures, 134 checks | 24 s |
 | `selftest.py`, 7 fixtures (now 8), three harness runs | 43 s |
@@ -314,7 +318,7 @@ The harness counts such an answer as `limit` and not as a pass. Only an answer t
 ## Limits
 
 - **Containers share the host's kernel.** A kernel vulnerability, a loaded module or a sysctl default cannot be reproduced here. That needs virtual machines. The `kernel` fixture shows what is on disk, and the live answers of the kernel facts are those of the machine that runs the lab: `coverage.yaml` expects one without `initcall_blacklist` in its boot arguments.
-- **Appliances and Windows are not covered.** Network devices, hypervisors and vendor appliances do not run as containers, and neither does anything on Windows in this lab.
+- **Appliances and Windows are not covered by the fixtures.** `devices/` plays the answers of appliances, which shows that the scanner understands them and nothing about a real one. Network devices, hypervisors and vendor appliances do not run as containers, and neither does anything on Windows in this lab.
 - **A fixture is a minimal install.** Most have no init system, few packages and one service. The lab shows that a detection is right on these states. It says nothing about accuracy on real hosts, and it is not a measurement of false positives.
 - **`exposed` means the precondition holds.** Nothing is exploited, so the lab does not show that a fixture can be attacked.
 - **`docker:` is a lab transport.** The `ssh` mode is the one that resembles use on real hosts, and only six fixtures have it. The `user` mode is `docker exec` with another user id, not a login.

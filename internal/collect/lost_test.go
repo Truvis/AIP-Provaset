@@ -142,6 +142,49 @@ func TestMachineThatGoesSilent(t *testing.T) {
 	})
 }
 
+// TestConnectionThatBreaksWhileProgramsAreSearched: the search for programs and libraries
+// outside of packages asks a lot, and each reader takes an error for a gap. A machine that
+// was cut off, or that says nothing any more, has no list of programs.
+func TestConnectionThatBreaksWhileProgramsAreSearched(t *testing.T) {
+	for name, change := range map[string]func(d *device){
+		"nothing happens": func(*device) {},
+		"it ends":         func(d *device) { d.cutAt = d.sent + 300 },
+		"it is silent":    func(d *device) { d.stallAt = d.sent + 300 },
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				d := busyDevice()
+				tr := d.open(t)
+				facts, err := Collect(t.Context(), tr, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				d.mu.Lock()
+				change(d)
+				d.mu.Unlock()
+				err = Parts(t.Context(), tr, facts, func(model.PartKind) bool { return true }, func(model.PartKind, string) bool { return true })
+				if name == "nothing happens" && err != nil || name != "nothing happens" && !errors.Is(err, ErrConnectionLost) {
+					t.Error(err)
+				}
+			})
+		})
+	}
+}
+
+// TestProcessOfAContainerWithManyGroups: the status of a process names every group of its
+// user before the number space, and the readers of programs have to see it all the same.
+func TestProcessOfAContainerWithManyGroups(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d := busyDevice()
+		inContainer(d, 150, "0::/lxc.payload.web/init.scope", "Name:\tjava\nGroups:\t"+strings.Repeat("1234567890 ", 9000)+"\nNSpid:\t150\t1\n")
+		tr := d.open(t)
+		c := &collector{t: tr, live: true, facts: &model.Facts{}}
+		if got := c.containerProcesses(t.Context(), []string{"150", "1001"}); !got["150"] || got["1001"] {
+			t.Errorf("%v", got)
+		}
+	})
+}
+
 // TestOneCommandGoesWrong: what the server does to a single command costs one
 // fact, and the scan goes on.
 func TestOneCommandGoesWrong(t *testing.T) {
@@ -181,7 +224,7 @@ func TestOneCommandGoesWrong(t *testing.T) {
 	t.Run("a channel that is not opened", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			d := debianDevice(20, 5)
-			d.rejects = 2
+			d.rejects = 3 // the first one asks whether the machine has the command timeout
 			tr := d.open(t)
 			for i := range 3 {
 				if _, err := tr.Stat(t.Context(), "/etc/os-release"); (err != nil) != (i == 1) {
@@ -217,6 +260,36 @@ func TestTimeLimitsInARow(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestSlowCommandsOfAMachineThatAnswers: a machine with the command timeout ends a slow
+// command itself. That is an answer, so the machine is not lost. After three of them
+// nothing more is asked, and what was read counts.
+func TestSlowCommandsOfAMachineThatAnswers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d := debianDevice(3, 2)
+		d.limits = true
+		d.special = func(argv []string, _ ssh.Channel) bool {
+			if argv[len(argv)-1] == "/slow" {
+				d.sleep(time.Minute)
+				return true
+			}
+			return false
+		}
+		tr := d.open(t)
+		for i := range maxSlow {
+			begin := time.Now()
+			if _, err := tr.Stat(t.Context(), "/slow"); !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrConnectionLost) {
+				t.Errorf("command %d: %v", i+1, err)
+			}
+			if took := time.Since(begin); took < DefaultCommandTimeout || took > DefaultCommandTimeout+lateGrace {
+				t.Errorf("command %d ended after %s", i+1, took)
+			}
+		}
+		if _, err := tr.Stat(t.Context(), "/etc/os-release"); !errors.Is(err, errTooSlow) || tr.Lost() != nil {
+			t.Errorf("%v, lost: %v", err, tr.Lost())
+		}
+	})
 }
 
 // TestCancelledIsNotLost: the end of a scan closes the connection as well, and

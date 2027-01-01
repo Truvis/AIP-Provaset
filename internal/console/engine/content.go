@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"maps"
 	"math/rand/v2"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -61,6 +62,8 @@ type Content struct {
 	changed func()
 
 	open openCounts
+	// devices are the rules of the active set for recognising devices.
+	devices atomic.Pointer[deviceRules]
 
 	mu   sync.Mutex
 	last pullRecord
@@ -146,11 +149,15 @@ type activeSet struct {
 	feeds    []core.FeedStatus
 	status   *core.RowsStatus
 	reviewed int
+	// kinds is what there is of each kind of version data, made when it is asked for the
+	// first time.
+	kinds func() []model.DataKindState
 }
 
 func newActiveSet(set *content.Set, since time.Time, catalogue *content.Catalogue) *activeSet {
 	a := &activeSet{set: set, since: since, entries: map[string]core.ContentEntry{}, byID: map[string]*model.Detection{}, bundles: set.Rows.Bundles(), digests: set.Rows.Digests(), catalogue: catalogue}
 	a.feeds, a.status = feedsOf(a.bundles), rowsStatus(a.bundles)
+	a.kinds = sync.OnceValue(set.Rows.Kinds)
 	a.list = sync.OnceValue(func() *searchList { return newSearchList(a) })
 	a.words = sync.OnceValue(func() core.DetectionWords { return makeWords(a.list()) })
 	for _, det := range set.Detections {
@@ -320,6 +327,7 @@ func (c *Content) load(ctx context.Context) {
 	case err == nil:
 		a := c.use(set, c.activatedAt(), c.catalogueOf(set, func() (*content.Catalogue, error) { return c.opts.stored(set) }))
 		c.log.Info("content from an earlier pull is in use", "version", a.version, "detections", len(a.rows))
+		c.useDeviceRules(ctx, a, false)
 		if err := c.record(ctx, nil, a, core.System("content")); err != nil && ctx.Err() == nil {
 			c.log.Error("the content version could not be recorded", "error", err)
 		}
@@ -365,7 +373,7 @@ func (c *Content) pullOnce(ctx context.Context, p core.Principal) error {
 	fetched := func() *content.Catalogue {
 		return c.catalogueOf(set, func() (*content.Catalogue, error) { return c.opts.catalogue(ctx, set) })
 	}
-	if before == nil || set.Index == nil || before.version != set.Index.ContentVersion || before.set.Index.GeneratedAt != set.Index.GeneratedAt {
+	if before == nil || set.Index == nil || before.version != set.Index.ContentVersion || before.set.Index.GeneratedAt != set.Index.GeneratedAt || !before.holds(set) {
 		after = c.use(set, c.activatedAt(), fetched())
 		c.log.Info("new content is in use", "version", after.version, "key", set.KeyID, "detections", len(set.Detections), "skipped", len(set.Skipped))
 		for _, s := range set.Skipped {
@@ -378,7 +386,15 @@ func (c *Content) pullOnce(ctx context.Context, p core.Principal) error {
 			after = before
 		}
 	}
+	c.useDeviceRules(ctx, after, true)
 	return c.finish(ctx, p, pullRecord{At: c.now()}, before, after)
+}
+
+// holds reports whether the set in use has the same files as another one of the same
+// index. A file that failed on the way is an older copy or is missing, and the next pull
+// can bring it.
+func (a *activeSet) holds(set *content.Set) bool {
+	return reflect.DeepEqual(a.bundles, set.Rows.Bundles()) && slices.Equal(a.set.Skipped, set.Skipped) && len(a.set.Detections) == len(set.Detections)
 }
 
 // pullProblem is the error of a pull for people. The errors of package content
@@ -545,7 +561,7 @@ func (c *Content) status() core.ContentStatus {
 	s := core.ContentStatus{LastAttemptAt: c.last.At, LastError: c.last.Error, NextPullAt: c.next}
 	c.mu.Unlock()
 	s.Source, s.PullInterval, s.MaxAge, s.Keys, s.Revoked = c.opts.Source, c.opts.PullInterval, c.opts.MaxAge, c.keys(), []string{}
-	s.Feeds = []core.FeedStatus{}
+	s.Feeds, s.Kinds = []core.FeedStatus{}, []model.DataKindState{}
 	select {
 	case <-c.loaded:
 	default:
@@ -564,6 +580,7 @@ func (c *Content) status() core.ContentStatus {
 	s.Info = a.set.Info(now)
 	s.Info.Stale = a.stale(now)
 	s.Reviewed, s.Rows, s.Feeds, s.Catalogue = a.reviewed, a.status, a.feeds, a.catalogue != nil
+	s.Kinds, s.Listed = a.kinds(), a.set.Rows.Listed()
 	if s.Info.DetectionsSkipped == nil {
 		s.Info.DetectionsSkipped = []model.SkippedDetection{}
 	}

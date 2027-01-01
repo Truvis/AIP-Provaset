@@ -3,7 +3,7 @@
 <div class="f-title"><h1>{{.Heading}}</h1><p class="on-host">{{template "on-host" .Facts}}</p></div><div class="top-box"><p class="answer">{{if .On}}{{template "i-clock"}}{{else}}{{template "i-pause"}}{{end}}<b>{{.Lead}}</b> {{.Text}}</p></div>
 {{- else}}{{template "flash" $flash}}
 <div class="head tight"><div><nav class="crumb" aria-label="Position"><a href="/schedules">Schedules</a></nav><h1>{{.Heading}}</h1>{{if not .Form.Refused}}<p class="lede">Say which machines are scanned, how often, and when the last machine may start.</p>{{end}}</div></div>{{end}}{{template "refused" .Form}}
-<form action="{{.Action}}" method="post" novalidate data-keep="schedule{{with .ID}}-{{.}}{{end}}">
+<form action="{{.Action}}" method="post" novalidate data-keep="schedule{{with .ID}}-{{.}}{{end}}">{{template "seen" .Form}}
 <section class="sec"><header><h2>What</h2></header><div class="sec-body"><div class="confirm">{{template "field" .Name}}<div class="opts" role="radiogroup" aria-label="Machines">
 <div class="opt">{{template "choice" (index .What 0)}}</div>
 <div class="opt">{{template "choice" (index .What 1)}}<div class="in-opt"><fieldset class="inline"{{if .TagError}} aria-describedby="tags-err"{{end}}><legend class="vh">Tags</legend>{{with .TagError}}<span class="err" id="tags-err">{{template "i-alert"}}{{.}}</span>{{end}}{{template "tag-boxes" .Tags}}</fieldset></div></div>

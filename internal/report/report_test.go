@@ -154,7 +154,7 @@ func TestWriteJSONFromCode(t *testing.T) {
 	if !strings.HasSuffix(out, "}\n") || strings.HasSuffix(out, "\n\n") {
 		t.Error("output must end with exactly one newline")
 	}
-	if !strings.Contains(out, "\n  \"schema_version\": \"1.1\"") {
+	if !strings.Contains(out, "\n  \"schema_version\": \"1.3\"") {
 		t.Errorf("output is not indented with two spaces or lacks schema_version:\n%.200s", out)
 	}
 	if !strings.Contains(out, "Synthetic fixture: <banner> & probe") {
@@ -513,7 +513,7 @@ func TestExitCode(t *testing.T) {
 		r := decode(t, in.data)
 		want := model.ExitOK
 		switch in.name {
-		case "report.example", "report.rows", "mixed":
+		case "report.example", "report.rows", "report.rows-1.1", "report.makers", "mixed":
 			want = model.ExitFindings
 		}
 		if got := ExitCode(r); got != want {

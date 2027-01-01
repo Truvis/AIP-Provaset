@@ -295,6 +295,11 @@ func (UnimplementedDiscoveries) Networks(context.Context, Principal) (_ []string
 	return
 }
 
+func (UnimplementedDiscoveries) NamedNetworks(context.Context, Principal) (_ []SearchNetwork, err error) {
+	err = NotImplemented("Discoveries.NamedNetworks")
+	return
+}
+
 func (UnimplementedDiscoveries) List(context.Context, Principal, Page) (_ List[Discovery], err error) {
 	err = NotImplemented("Discoveries.List")
 	return
@@ -317,6 +322,11 @@ func (UnimplementedDiscoveries) Start(context.Context, Principal, NewDiscovery) 
 
 func (UnimplementedDiscoveries) Cancel(context.Context, Principal, string) (err error) {
 	err = NotImplemented("Discoveries.Cancel")
+	return
+}
+
+func (UnimplementedDiscoveries) Record(context.Context, Principal, string, io.Writer) (err error) {
+	err = NotImplemented("Discoveries.Record")
 	return
 }
 

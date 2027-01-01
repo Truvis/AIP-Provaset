@@ -13,7 +13,8 @@
 <a class="skip" href="#main">Skip to the content</a>
 {{with .Sample}}<aside class="sample" aria-label="Sample data">{{.}}</aside>
 {{end}}{{if .Frame}}{{with .Frame.Stop}}<aside class="stopped" aria-label="Everything is stopped">{{template "i-stop"}}<p><b>{{.Sentence $.Now}}.</b> {{if .Unstored}}This could not be stored: a restart would lift it.{{else}}No machine is contacted.{{end}}</p>{{if and ($.Can "operator") (ne $.Page "stop")}}<a class="btn btn-s" href="/stop">Go on</a>{{end}}</aside>
-{{end}}<div class="app">
+{{end}}{{with .Frame.State}}{{with .Clock}}{{if not .Now.IsZero}}<aside class="stopped" aria-label="The clock of this server">{{template "i-clock"}}<p>{{if .Jump}}<b>The clock of this server went on by {{age .Now .Other}} while nothing ran here.</b> The last sign of this console is from {{longday .Other}}, {{clock .Other}} UTC, and now it is {{longday .Now}}, {{clock .Now}} UTC. The console was off, or the clock is wrong. Nothing is deleted for its age before the clock has run evenly for three days.{{else}}<b>The clock of this server is wrong, or it was.</b> It shows {{longday .Now}}, {{clock .Now}} UTC, and something here is from {{longday .Other}}, {{clock .Other}} UTC. A scan whose time is still to come does not count, and nothing is deleted for its age before the clock has run evenly for three days.{{end}}</p></aside>
+{{end}}{{end}}{{end}}<div class="app">
 <header class="side"><div class="side-in">
 <a class="wordmark" href="/">{{.Product}}</a>
 <nav class="nav" aria-label="Main">{{template "nav" .Frame.Nav}}</nav>

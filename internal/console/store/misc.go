@@ -11,12 +11,12 @@ import (
 	"provaset/internal/console/core"
 )
 
-const discoveryColumns = "id, network, ports_json, state, error, requested_by, total, done, found, new_hosts, created_at, started_at, finished_at"
+const discoveryColumns = "id, network, ports_json, state, error, requested_by, total, done, found, new_hosts, created_at, started_at, finished_at, details_json"
 
 func scanDiscovery(row scanner) (core.Discovery, error) {
 	var d core.Discovery
 	return d, row.Scan(&d.ID, &d.Network, fromJSON{&d.Ports}, &d.State, &d.Error, fromJSON{&d.RequestedBy}, &d.Total, &d.Done, &d.Found, &d.New,
-		at{&d.CreatedAt}, at{&d.StartedAt}, at{&d.FinishedAt})
+		at{&d.CreatedAt}, at{&d.StartedAt}, at{&d.FinishedAt}, fromJSON{&d.DiscoveryDetails})
 }
 
 func (t *tx) Discovery(ctx context.Context, id string) (core.Discovery, error) {
@@ -32,13 +32,13 @@ func (t *tx) Discoveries(ctx context.Context, page core.Page) (core.List[core.Di
 
 func (t *tx) DiscoveredHosts(ctx context.Context, discoveryID string, page core.Page) (core.List[core.DiscoveredHost], error) {
 	p := paged[core.DiscoveredHost]{
-		columns: "h.discovery_id, h.address, h.name, h.ports_json, m.id, m.name, h.seen_at",
+		columns: "h.discovery_id, h.address, h.name, h.ports_json, m.id, m.name, h.seen_at, h.device_json",
 		from:    "discovered_hosts h LEFT JOIN machines m ON m.id = h.machine_id AND m.removed_at = 0",
 		name:    "address", keys: []string{"h.address_key"},
 		scan: func(row scanner) (core.DiscoveredHost, error) {
 			var h core.DiscoveredHost
 			var m core.MachineRef
-			err := row.Scan(&h.DiscoveryID, &h.Address, &h.Name, fromJSON{&h.OpenPorts}, orEmpty{&m.ID}, orEmpty{&m.Name}, at{&h.SeenAt})
+			err := row.Scan(&h.DiscoveryID, &h.Address, &h.Name, fromJSON{&h.OpenPorts}, orEmpty{&m.ID}, orEmpty{&m.Name}, at{&h.SeenAt}, fromJSON{&h.DeviceDetails})
 			if m.ID != "" {
 				h.Machine = &m
 			}
@@ -50,9 +50,9 @@ func (t *tx) DiscoveredHosts(ctx context.Context, discoveryID string, page core.
 }
 
 func (t *tx) InsertDiscovery(ctx context.Context, d core.Discovery) error {
-	_, err := t.exec(ctx, "INSERT INTO discoveries ("+discoveryColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+	_, err := t.exec(ctx, "INSERT INTO discoveries ("+discoveryColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 		d.ID, d.Network, asJSON{ports(d.Ports)}, string(d.State), d.Error, actor(d.RequestedBy), d.Total, d.Done, d.Found, d.New,
-		ms(d.CreatedAt), ms(d.StartedAt), ms(d.FinishedAt))
+		ms(d.CreatedAt), ms(d.StartedAt), ms(d.FinishedAt), asJSON{d.DiscoveryDetails})
 	return err
 }
 
@@ -64,8 +64,8 @@ func ports(p []int) []int {
 }
 
 func (t *tx) UpdateDiscovery(ctx context.Context, d core.Discovery) error {
-	return t.change(ctx, "discovery run", "UPDATE discoveries SET state = ?, error = ?, total = ?, done = ?, found = ?, new_hosts = ?, started_at = ?, finished_at = ? WHERE id = ?",
-		string(d.State), d.Error, d.Total, d.Done, d.Found, d.New, ms(d.StartedAt), ms(d.FinishedAt), d.ID)
+	return t.change(ctx, "discovery run", "UPDATE discoveries SET state = ?, error = ?, total = ?, done = ?, found = ?, new_hosts = ?, started_at = ?, finished_at = ?, details_json = ? WHERE id = ?",
+		string(d.State), d.Error, d.Total, d.Done, d.Found, d.New, ms(d.StartedAt), ms(d.FinishedAt), asJSON{d.DiscoveryDetails}, d.ID)
 }
 
 func (t *tx) AddDiscoveredHosts(ctx context.Context, hosts []core.DiscoveredHost) error {
@@ -79,9 +79,9 @@ func (t *tx) AddDiscoveredHosts(ctx context.Context, hosts []core.DiscoveredHost
 		if h.Machine != nil {
 			machine = null(h.Machine.ID)
 		}
-		if _, err := t.exec(ctx, `INSERT INTO discovered_hosts (discovery_id, address_key, address, name, ports_json, machine_id, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT (discovery_id, address_key) DO UPDATE SET name = excluded.name, ports_json = excluded.ports_json, machine_id = excluded.machine_id, seen_at = excluded.seen_at`,
-			h.DiscoveryID, hex.EncodeToString(key[:]), addr.Unmap().String(), h.Name, asJSON{ports(h.OpenPorts)}, machine, ms(h.SeenAt)); err != nil {
+		if _, err := t.exec(ctx, `INSERT INTO discovered_hosts (discovery_id, address_key, address, name, ports_json, machine_id, seen_at, device_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (discovery_id, address_key) DO UPDATE SET name = excluded.name, ports_json = excluded.ports_json, machine_id = excluded.machine_id, seen_at = excluded.seen_at, device_json = excluded.device_json`,
+			h.DiscoveryID, hex.EncodeToString(key[:]), addr.Unmap().String(), h.Name, asJSON{ports(h.OpenPorts)}, machine, ms(h.SeenAt), asJSON{h.DeviceDetails}); err != nil {
 			return err
 		}
 	}

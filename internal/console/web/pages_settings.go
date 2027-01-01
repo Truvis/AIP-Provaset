@@ -32,7 +32,33 @@ type contentPage struct {
 	// the server gets out. Both are nil when the last attempt worked.
 	Problem, Try *Command
 	MaxAge       string
+	// Files names the files that are not in use as they were signed, and why.
+	Files []contentFile
+	// Kinds has a line for each kind of version data, also for one that is missing.
+	Kinds []kindRow
 }
+
+// kindRow is one kind of version data. From is empty for one that the content does not have.
+type kindRow struct{ Name, Files, From, Attacked string }
+
+func newKindRow(now time.Time, k model.DataKindState, listed int) kindRow {
+	row := kindRow{Name: sentence(k.Words)}
+	if k.Files == 0 {
+		return row
+	}
+	row.Files, row.From = count(k.Files, "file", "files")+", "+num(k.Statements)+" statements", day(now, k.Newest)
+	if oldest := day(now, k.Oldest); oldest != row.From {
+		row.From += ", the oldest file " + oldest
+	}
+	if listed > 0 {
+		row.Attacked = num(k.Attacked) + " of " + num(listed)
+	}
+	return row
+}
+
+// contentFile is a file of the content that this console could not use, or uses in an
+// older copy.
+type contentFile struct{ What, Why string }
 
 type versionRow struct {
 	Version                int64
@@ -63,6 +89,9 @@ func interval(d time.Duration) string {
 	return "every " + lengthOf(d)
 }
 
+// maxContentFiles is how many files with a problem the page names.
+const maxContentFiles = 40
+
 func (s *Server) contentState(w http.ResponseWriter, r *Request) error {
 	ctx, p, content := r.Context(), r.Principal, s.opts.Services.Content
 	status, err := content.Status(ctx, p)
@@ -87,8 +116,25 @@ func (s *Server) contentState(w http.ResponseWriter, r *Request) error {
 			until, {Name: "In use since", Text: day(r.Now, status.PulledAt) + ", " + status.PulledAt.UTC().Format("15:04") + " UTC"},
 			{Name: "Detections", Text: num(i.DetectionsLoaded) + " loaded, " + skipped, Href: "/detections"}, {Name: "Read by a person", Text: num(status.Reviewed) + " of " + num(i.DetectionsLoaded)}}
 		if v := status.Rows; v != nil {
-			page.Facts = append(page.Facts, Pair{Name: "Version data", Text: count(v.Platforms, "release", "releases"), Sub: "Batch review by " + core.Visible(cmp.Or(v.ApprovedBy, "nobody"), 60)})
+			page.Facts = append(page.Facts, Pair{Name: "Version data", Text: count(v.Platforms, "platform", "platforms"), Sub: "Batch review by " + core.Visible(cmp.Or(v.ApprovedBy, "nobody"), 60)})
 		}
+	}
+	if status.Active {
+		for _, k := range status.Kinds {
+			page.Kinds = append(page.Kinds, newKindRow(r.Now, k, status.Listed))
+		}
+	}
+	for _, f := range status.Feeds {
+		for _, text := range f.Problems {
+			what, why, _ := strings.Cut(text, " ")
+			page.Files = append(page.Files, contentFile{strings.TrimSuffix(what, ":"), core.Visible(sentence(why), 500)})
+		}
+	}
+	for _, d := range i.DetectionsSkipped {
+		page.Files = append(page.Files, contentFile{core.Visible(d.ID, 60), core.Visible("Was skipped: "+d.Reason, 500)})
+	}
+	if rest := len(page.Files) - maxContentFiles; rest > 0 {
+		page.Files = append(page.Files[:maxContentFiles], contentFile{"And " + num(rest) + " more", "The log of the console names them."})
 	}
 	versions, err := content.Versions(ctx, p, core.Page{Limit: 10})
 	if err != nil && !errors.Is(err, core.ErrNotImplemented) {
@@ -361,6 +407,7 @@ func (s *Server) duePage(w http.ResponseWriter, r *Request, status int, form *Fo
 	if page.Other = other; form == nil {
 		form = NewForm(values)
 	}
+	form.Stored(versionOf(current), dueShared)
 	if page.Form, page.Rows = form, dueRows(form); page.Off && preview == nil && !form.Refused {
 		x, err := targets.Preview(ctx, p, rules, false)
 		if err != nil {
@@ -442,6 +489,12 @@ func policyRows(now time.Time, list []core.TargetPolicy, whole bool) []policyRow
 	return out
 }
 
+func versionOf(p core.TargetPolicy) url.Values {
+	return url.Values{"version": {strconv.FormatInt(p.Version, 10)}}
+}
+
+var dueShared = []Shared{{Key: "version", Words: "the days", Only: true}}
+
 func (s *Server) dueDatesSet(w http.ResponseWriter, r *Request) error {
 	form, err := FormOf(r)
 	if err != nil {
@@ -459,6 +512,13 @@ func (s *Server) dueDatesSet(w http.ResponseWriter, r *Request) error {
 		return s.Done(w, r, "/settings/due-dates", Flash{Lead: "The due dates are switched off.", Text: "Findings have no due date now, so none can be late. The versions stay."})
 	}
 	form.Lead = "Nothing was saved."
+	current, err := targets.Current(ctx, p)
+	if err != nil && !errors.Is(err, core.ErrNotFound) {
+		return err
+	}
+	if !form.Rebase(versionOf(current), dueShared) {
+		return s.duePage(w, r, http.StatusConflict, form, nil)
+	}
 	rules, err := dueForm(form)
 	if err == nil && form.Is("do", "preview") {
 		var x core.TargetPreview

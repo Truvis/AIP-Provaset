@@ -3,7 +3,8 @@
 A file is written as it arrives and never held in memory. A transfer that
 breaks off keeps what it has, and the next request asks for the rest. The
 server is asked with the validators of the last answer, so a file that did
-not change is not sent again.
+not change is not sent again. For a file that its publisher makes anew once a day
+the caller can say so, and a second run on that day asks for nothing.
 
 What this does not do: try again when a site refuses. An answer such as 401,
 403 or 404 ends the attempt with a message, and the old bundles stay.
@@ -15,16 +16,17 @@ import hashlib
 import json
 import re
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field, replace
+from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterable
 
 import httpx
 
 from ..config import HTTP_MAX_REDIRECTS, HTTP_TIMEOUT_SECONDS, USER_AGENT, HostPolicy
 from ..fetch import PURPOSE_FEED, FetchError, check_url, normalise_url
-from ..util import info, rfc3339, sha256_hex, utc_now, write_json
+from ..util import info, parse_rfc3339, rfc3339, sha256_hex, utc_now, write_json
 from .model import FeedError
 
 ATTEMPTS = 4
@@ -42,6 +44,7 @@ class Stored:
     etag: str
     last_modified: str  # as the server wrote it, for the next conditional request
     fetched_at: str
+    asked_at: str = field(default="", compare=False)  # when the server last said that this is the current file
 
     @property
     def time(self) -> str:
@@ -79,11 +82,18 @@ class Downloads:
         offline: bool = False,
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
+        pause_seconds: float = 0,
+        clock: Callable[[], datetime] = utc_now,
     ) -> None:
+        """pause_seconds is waited between two requests to one site. A caller with many small files on one site sets it."""
         self.directory = Path(directory)
+        self._pause = pause_seconds
+        self._last_host = ""
         self._policy = policy or HostPolicy()
         self._offline = offline
         self._sleep = sleep
+        self._clock = clock
+        self._transport = transport
         self._client = httpx.Client(
             timeout=HTTP_TIMEOUT_SECONDS, follow_redirects=False, transport=transport,
             # Without a coding, so that a transfer can be resumed at a byte.
@@ -92,6 +102,10 @@ class Downloads:
 
     def close(self) -> None:
         self._client.close()
+
+    @property
+    def offline(self) -> bool:
+        return self._offline
 
     def path(self, stored: Stored) -> Path:
         return self.directory / stored.file
@@ -117,10 +131,17 @@ class Downloads:
 
     # -- the network -------------------------------------------------------------------
 
-    def get(self, url: str, max_bytes: int, *, sha256: str | None = None) -> Stored:
-        """The current file at url. sha256 is the digest the publisher states, when it states one."""
+    def get(self, url: str, max_bytes: int, *, sha256: str | None = None, every: timedelta | None = None, accept: str = "*/*") -> Stored:
+        """The current file at url.
+
+        sha256 is the digest the publisher states, when it states one. every is
+        how long an answer of the server holds. Before that it is not asked again.
+        accept is for a site that has several forms of a file at one address.
+        """
         url = normalise_url(url)
         known = self._stored(url)
+        if known is not None and every is not None and not self._offline and self._fresh(known, every):
+            return known
         if self._offline:
             if known is None:
                 raise FeedError(f"{url} is not in {self.directory}, and offline mode opens no connection")
@@ -128,7 +149,7 @@ class Downloads:
             self.directory.mkdir(parents=True, exist_ok=True)
             for attempt in range(1, ATTEMPTS + 1):
                 try:
-                    known = self._request(url, max_bytes, known)
+                    known = self._request(url, max_bytes, known, accept)
                     break
                 except FetchError as exc:
                     raise FeedError(str(exc)) from None
@@ -145,6 +166,12 @@ class Downloads:
             raise FeedError(f"{url}: the file has sha256 {known.sha256} and its publisher states {sha256}")
         return known
 
+    def _fresh(self, stored: Stored, every: timedelta) -> bool:
+        try:
+            return timedelta(0) <= self._clock() - parse_rfc3339(stored.asked_at) < every
+        except ValueError:
+            return False  # a note from before asked_at existed
+
     def forget(self, stored: Stored) -> None:
         """Delete a download that cannot be used, so that the next run asks for the whole file and not only for changes."""
         for name in (stored.file, f"{stored.file}.json"):
@@ -157,32 +184,50 @@ class Downloads:
         except UnicodeDecodeError:
             raise FeedError(f"{url} is not text") from None
 
-    def drop_older(self, current: Stored, same_series: str) -> list[str]:
+    def drop_older(self, current: Stored, same_series: str, *, keep: Iterable[Stored] = ()) -> list[str]:
         """Delete the downloads that current replaces, and return their names.
 
         For a file whose name changes with every edition: without this each
         one would stay on disk. same_series is a pattern for the end of the
         URL. Only files that this class made are looked at, by the form of
-        their name.
+        their name. keep are other files of the series that are current too.
         """
         name = re.compile(rf"[0-9a-f]{{12}}-[A-Za-z0-9_-]*{same_series}(?:\.sha256)?(?:\.part)?(?:\.json)?")
-        tail = current.file.partition("-")[2]
-        gone = sorted(p.name for p in self.directory.iterdir() if p.is_file() and name.fullmatch(p.name) and tail not in p.name)
+        tails = {stored.file.partition("-")[2] for stored in (current, *keep)}
+        gone = sorted(p.name for p in self.directory.iterdir() if p.is_file() and name.fullmatch(p.name) and not any(tail in p.name for tail in tails))
         for old in gone:
             (self.directory / old).unlink()
         return gone
 
-    def _request(self, url: str, max_bytes: int, known: Stored | None) -> Stored:
+    def drop_same_name(self, current: str, below: str) -> list[str]:
+        """Delete older editions of a file whose directory has a new name every time, and what was read beside them.
+
+        current is an address of the edition that stays. below is the start of the address that all editions share, up to the name of the directory. The notes beside the
+        files name their addresses. A file directly below that start belongs to no edition.
+        """
+        gone = []
+        keep = below + current.removeprefix(below).partition("/")[0]
+        for note in sorted(self.directory.glob("*.json")):
+            try:
+                known = Stored(**json.loads(note.read_text(encoding="utf-8")))
+            except (OSError, ValueError, TypeError):
+                continue
+            if known.url.startswith(below) and "/" in known.url[len(below):] and not known.url.startswith(f"{keep}/") and note.name == f"{known.file}.json":
+                self.forget(known)
+                gone.append(known.file)
+        return gone
+
+    def _request(self, url: str, max_bytes: int, known: Stored | None, accept: str) -> Stored:
         part = self.directory / f"{self.file_name(url)}.part"
         note = self.directory / f"{self.file_name(url)}.part.json"
-        headers: dict[str, str] = {}
+        headers = {} if accept == "*/*" else {"Accept": accept}
         have = 0
         try:
             begun = json.loads(note.read_text(encoding="utf-8"))
             validator = begun["etag"] if begun["etag"].startswith('"') else begun["last_modified"]
             if part.stat().st_size and validator:
                 have = part.stat().st_size
-                headers = {"Range": f"bytes={have}-", "If-Range": validator}
+                headers.update({"Range": f"bytes={have}-", "If-Range": validator})
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             pass
         if not have and known is not None:
@@ -191,6 +236,10 @@ class Downloads:
             if known.last_modified:
                 headers["If-Modified-Since"] = known.last_modified
 
+        host = httpx.URL(url).host
+        if self._pause and host == self._last_host:
+            self._sleep(self._pause)
+        self._last_host = host
         current = url
         for _hop in range(HTTP_MAX_REDIRECTS + 1):
             check_url(current, self._policy, PURPOSE_FEED, redirect=current != url)
@@ -209,6 +258,8 @@ class Downloads:
     def _answer(self, url: str, response: httpx.Response, have: int, part: Path, note: Path, max_bytes: int, known: Stored | None) -> Stored:
         status, headers = response.status_code, response.headers
         if status == 304 and known is not None and not have:
+            known = replace(known, asked_at=rfc3339(self._clock()))
+            write_json(self.directory / f"{known.file}.json", asdict(known))
             return known
         if status == 416 and have:
             part.unlink(missing_ok=True)
@@ -254,7 +305,7 @@ class Downloads:
             raise _Again(f"{url}: {have} of {total} bytes arrived", 5)
         begun = json.loads(note.read_text(encoding="utf-8"))
         name = self.file_name(url)
-        stored = Stored(url=url, file=name, sha256=_digest(part), size=have, etag=begun["etag"], last_modified=begun["last_modified"], fetched_at=rfc3339(utc_now()))
+        stored = Stored(url=url, file=name, sha256=_digest(part), size=have, etag=begun["etag"], last_modified=begun["last_modified"], fetched_at=rfc3339(self._clock()), asked_at=rfc3339(self._clock()))
         part.replace(self.directory / name)
         write_json(self.directory / f"{name}.json", asdict(stored))
         note.unlink(missing_ok=True)

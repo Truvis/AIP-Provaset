@@ -111,18 +111,24 @@ What a person does is approve a batch. `docs/RUNBOOK.md` section 3.4 has the ste
 
 | Bundles | Feed | Terms |
 | --- | --- | --- |
-| `rows/debian-*` | Debian security tracker | None stated. Unresolved, see `docs/LIMITS.md` section 3 |
+| `rows/debian-*` | Debian security tracker | None stated |
 | `rows/ubuntu-*` | Canonical's OSV archive | CC BY-SA 4.0, share-alike |
 | `rows/rhel-*` | Red Hat CSAF VEX | CC BY 4.0, attribution to Red Hat, Inc. and a link |
 | `rows/alpine-*` | Alpine secdb | CC BY-SA 4.0, share-alike ([license.txt](https://secdb.alpinelinux.org/license.txt)) |
 | `meta/*` | Red Hat VEX, then CVE descriptions from Debian's tracker | CC BY 4.0, CVE Terms of Use |
 | `signals.json.gz` | CISA KEV | CC0 1.0 ([license.txt](https://www.cisa.gov/sites/default/files/licenses/kev/license.txt)) |
 
+The `published` lists of Debian and Ubuntu hold a few hundred version numbers that no feed names (`docs/SPEC.md` section 7.1). They were read from Debian's archive and package tracker, the archive of Ubuntu and Launchpad. These state no terms for the names and version numbers of their packages.
+
 Each file holds one feed and names its terms, so a feed is taken out by taking its files out of the index (`provaforge release --drop-bundle`). The titles are the exception: they draw on two feeds. `provaforge bundle --meta-from redhat` makes them without Debian.
 
 ## The platform table
 
-`platforms.json` has one line per release: `distro` and `release` as in `/etc/os-release`, `end_of_support` and the page of the publisher that says so. Every date was read on that page on 2026-12-25. Releases that ended long ago are listed as well, as far back as a release has an `/etc/os-release`: a host that still runs one hears that its support has ended, and not only that there are no rows for it.
+`platforms.json` has one line per release: `distro` and `release` as in `/etc/os-release`, `end_of_support` and the page of the publisher that says so. Every date about a distribution was read on that page on 2026-12-25. Releases that ended long ago are listed as well, as far back as a release has an `/etc/os-release`: a host that still runs one hears that its support has ended, and not only that there are no rows for it.
+
+The lines about Windows come from the table of endoflife.date (MIT) of 2026-12-26. 57 of their 64 days were found on Microsoft's own page of the product on the same day. For seven versions of Windows Server that lived shorter, Microsoft's page names no day any more: they point to endoflife.date. A client has a line for Home and Pro (`11-23h2`), one for companies and schools (`11-23h2-enterprise`), and one for long-term servicing where there is such an edition (`10-21h2-ltsc`). `attacked` stands only at releases without rows, because rows judge each flaw and a number beside them would say it twice.
+
+`retired.json` has 55 models of devices and 26 programs on Windows without support: old Office, Acrobat, Flash, Silverlight, Exchange, SharePoint, SQL Server. `matches` are the names that `internal/document/programs.go` gives them. `python -m provaforge.microsoft ended` prints the flaws for `attacked`.
 
 - The date is the last day on which everybody gets security fixes without a contract. For Debian that is the end of LTS and not the end of the work of the security team. For Red Hat, which needs a subscription in any case, it is the end of the Maintenance Support phase.
 - Ubuntu names a month. The table has its last day, so that no host is called unsupported too early.
@@ -131,6 +137,10 @@ Each file holds one feed and names its terms, so a feed is taken out by taking i
 - The page of Red Hat fills its table with a script. The dates were read from the data behind it (`access.redhat.com/product-life-cycles/api/v1/products`). The date of RHEL 7 is the one its page names as the start of the extended support.
 - The dates of Ubuntu releases that have ended come from the list of releases in Ubuntu's own documentation, which gives the day for most of them. It names a month for 25.10.
 - RHEL 6 has no `/etc/os-release` of its own. Its line holds for hosts where one was added. Without the file the scanner does not know the distribution, and its report says that.
+
+- **Devices** (ESXi, vCenter, FortiOS, PAN-OS, BIG-IP, NetScaler, IOS XE, Gaia, SMA 100) came on 2026-12-26. `url` is the page where the date was read. Where that is endoflife.date, nobody has compared it with the maker. `docs/DEVICES.md` section 5 says which ones those are.
+
+An entry can have `attacked`: the flaws on CISA's list that name the release, without `CVE-`. The report of a machine with it gives their number and says that nobody has checked them. `retired.json` is the same for what has no release: models of devices and programs that nobody repairs any more (`docs/SPEC.md` section 7.2). `url` is the notice of the maker. Where that is CISA's catalogue, CISA itself says "end-of-life" about this model. An agent typed them on 2026-12-26, and no person has compared them. A model comes in only when the notice names every hardware revision, or none.
 
 When a new release appears, add its line here and its name to `BUNDLE_RELEASES` in `pipeline/provaforge/config.py`. `provaforge bundle` warns when the two do not fit together or when a release with rows has ended.
 

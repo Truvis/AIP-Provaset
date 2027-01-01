@@ -378,12 +378,16 @@ func (s *Server) machineAnswer(ctx context.Context, r *Request, page *machinePag
 		return nil
 	case trouble:
 		page.Lead, page.Answer = "Not checked since "+longDay(m.LastGoodScanAt)+".", say+" "+kept
+		if c := m.Containers; c.Open() {
+			page.Answer += " That scan said about containers: " + core.Visible(c.Text(), 600)
+		}
 		return nil
 	}
 	worst, gap := worstOf(g), m.VersionText()
 	if m.Versions != nil {
 		gap = m.Versions.Text()
 	}
+	gap = strings.TrimSpace(gap + " " + core.Visible(m.Containers.Text(), 600))
 	defer func() {
 		if gap != "" {
 			page.Answer = strings.TrimSpace(page.Answer + " " + gap)
@@ -494,9 +498,12 @@ func (s *Server) machineFindings(r *Request, page *machinePage) (*machineFinding
 		if !x.Closes || x.Name == "" {
 			x.Href, x.Version, x.Name = "", "", core.FixKindLabel(g.Kind)
 			x.Note = core.Visible(g.Fix.Package, 80)
+			if of := g.Service(); g.Kind == core.FixSubscription && of != "" {
+				x.Name = "The fix is only in " + of
+			}
 			if g.Kind == core.FixBuild {
 				x.Name, x.Note = "No fixed version known", "another build than the vendor data is for"
-			} else if slices.Contains([]core.FixKind{core.FixRestart, core.FixStop, core.FixUnread, core.FixDisputed}, g.Kind) {
+			} else if slices.Contains([]core.FixKind{core.FixRestart, core.FixStop, core.FixUnread, core.FixDisputed, core.FixNewer, core.FixLivePatch}, g.Kind) {
 				x.Note = ""
 				if g.Kind == core.FixRestart && g.Kernel() {
 					x.Note = "the new kernel is installed"
@@ -970,6 +977,18 @@ func (s *Server) machineEdit(w http.ResponseWriter, r *Request) error {
 	return s.machineForm(w, r, http.StatusOK, nil)
 }
 
+// machineValues are the settings of a machine as the form has them.
+func machineValues(m core.Machine) url.Values {
+	v := url.Values{"mname": {m.Name}, "mowner": {m.Owner}, "mtags": {strings.Join(m.Tags, ", ")}, "importance": {string(m.Importance)}, "internet": {string(m.Internet)}, "mnote": {m.Notes}, "mkey": {m.CredentialID}}
+	if m.Enabled {
+		v.Set("enabled", "yes")
+	}
+	return v
+}
+
+var machineShared = []Shared{{Key: "mname", Words: "the name"}, {Key: "mowner", Words: "the owner"}, {Key: "mtags", Words: "the tags"}, {Key: "importance", Words: "the importance"},
+	{Key: "internet", Words: "whether the internet reaches it"}, {Key: "mnote", Words: "the note"}, {Key: "mkey", Words: "the key"}, {Key: "enabled", Words: "whether it is scanned", Box: true}}
+
 func (s *Server) machineForm(w http.ResponseWriter, r *Request, status int, form *Form) error {
 	page, err := s.machineHead(r, partSettings)
 	if err != nil {
@@ -977,10 +996,7 @@ func (s *Server) machineForm(w http.ResponseWriter, r *Request, status int, form
 	}
 	ctx, m := r.Context(), page.Machine
 	if form == nil {
-		form = NewForm(url.Values{"mname": {m.Name}, "mowner": {m.Owner}, "mtags": {strings.Join(m.Tags, ", ")}, "importance": {string(m.Importance)}, "internet": {string(m.Internet)}, "mnote": {m.Notes}, "mkey": {m.CredentialID}})
-		if m.Enabled {
-			form.Values.Set("enabled", "yes")
-		}
+		form = NewForm(machineValues(m)).Stored(machineValues(m), machineShared)
 	}
 	x := &machineSettings{Form: form, Enabled: form.Is("enabled", "yes")}
 	form.Name("mname", "name", "the name")
@@ -1035,6 +1051,10 @@ func (s *Server) machineUpdate(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
+	form.Lead = "The changes were not saved."
+	if !form.Rebase(machineValues(m), machineShared) {
+		return s.machineForm(w, r, http.StatusConflict, form)
+	}
 	name, owner, notes, tags, enabled := form.Get("mname"), form.Get("mowner"), strings.TrimSpace(form.Values.Get("mnote")), splitTags(form.Get("mtags")), form.Is("enabled", "yes")
 	in := core.MachineChange{Name: &name, Owner: &owner, Notes: &notes, Tags: &tags, Enabled: &enabled}
 	if v := core.Importance(form.Get("importance")); v != "" {
@@ -1052,7 +1072,6 @@ func (s *Server) machineUpdate(w http.ResponseWriter, r *Request) error {
 			return err
 		}
 	}
-	form.Lead = "The changes were not saved."
 	next, err := services.Machines.Update(ctx, p, id, in)
 	if form.Refuse(err) {
 		return s.machineForm(w, r, http.StatusBadRequest, form)

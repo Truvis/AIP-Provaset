@@ -343,7 +343,7 @@ Parameter rules, checked by the schema, the lint and again by the scanner:
 - A module name is written with `_`, never with `-`: the kernel treats them as the same.
 - `keys` names 1 to 32 settings of at most 100 characters. Only their values are returned.
 
-What a collector returns is limited on purpose. `kv` returns parsed keys and tokens, never the file. `file` returns metadata, never content. Do not request a `kv` file that stores passwords or tokens as values: the tokens can end up as evidence in a report. The collector replaces the value of a key that names a secret by `<redacted>`, and keeps switches such as `off`. A comparison with a redacted value is false whatever the file says, so test only whether the key is set (`"requirepass" in kv[P]`) or how many tokens it has. The lint warns about it. The names are a list in `internal/model/catalog.go`, and a list misses things.
+What a collector returns is limited on purpose. `kv` returns parsed keys and tokens, never the file. `file` returns metadata, never content. Do not request a `kv` file that stores passwords or tokens as values: the tokens can end up as evidence in a report. The collector replaces the value of a key that names a secret by `<redacted>`, and keeps switches such as `off`. A comparison with a redacted value is false whatever the file says, so test only whether the key is set (`"requirepass" in kv[P]`) or how many tokens it has. The lint warns about it. The names are a list in `internal/model/catalog.go`, and a list misses things: a secret with an ordinary name (`token2`, a header called `X-Vault`, the path of a webhook) stays and can be read in the report when a condition compares it. Before you give facts to others, collect them with `--without-values`.
 
 If the fact you need is not in this table, the detection cannot be written yet. A new fact type is an engine change, with its own collector, tests and release. Do not approximate it with a fact that is nearly right.
 
@@ -737,3 +737,29 @@ For the reviewer of a detection pull request. Tick every line or reject.
 - [ ] A change that removes a finding (a deleted row, a status changed to `not_affected`, a new mitigation) has the same evidence as a new condition would need.
 - [ ] `provaset lint` passes with no error, and you have read the warnings.
 - [ ] Your name is in `provenance.reviewed_by`.
+
+## 9. Rules that say what a device is
+
+A search of a network reads the greeting of each device. What a greeting means stands in `content/fingerprints/<product>.json`, one file per product. A rule names nothing that is sent: the questions are a closed table in `internal/outside/greet`.
+
+```json
+{
+  "id": "openssh-debian-deb",
+  "service": "ssh",
+  "match": {"line": "^SSH-2\\.0-OpenSSH_(?P<version>[0-9]+\\.[0-9]+p[0-9]+) Debian-(?P<revision>[0-9][0-9A-Za-z.~]*\\+deb(?P<release>[0-9]{1,2})u[0-9]+)$"},
+  "program": {"version": "${version}", "package": "openssh", "package_version": "${version}-${revision}"},
+  "device": {"kind": "server", "maker": "Debian", "product": "Debian", "version": "${release}", "grade": "derived"},
+  "recordings": ["openssh-debian-12"]
+}
+```
+
+- `service` and the fields of `match` are those of `greet.Fields`. A pattern is RE2, begins with `^`, and every pattern of the rule has to fit. The first rule of a file that fits an answer counts, so the exact ones stand first.
+- `program` is what answers on the port, `device` what the whole thing is. Leave out what the greeting does not say. **No rule is better than a guess.** `grade` is `said` for a word of the device and `derived` for a conclusion.
+- **No rule without a recording.** `make outside-record` starts the real programs of a release in containers and keeps what they say. The truth comes from the package manager there, never from the greeting. `recordings` names those that the rule was written from.
+- `make lint-fingerprints` tries every rule on every recording, also on those of all other products and releases. **One wrong name rejects a rule.** A missing name does not. Three examples of why, all from the first recordings:
+  - ProFTPD on Ubuntu greets with "(Debian)", so its greeting proves no system.
+  - The package `openssh 10.0p1` greets with `10.0p2`. Taken as it is, it looks newer than it is.
+  - MariaDB on Debian 13 leaves `+ds` out of its version, so the greeting does not name the package exactly there, and on Debian 12 it does.
+- Write such a reason into the `note` of the rule.
+- A person reads the rules before a release and sets `"review": {"state": "approved", "by": "Name"}`. `fingerprints pack` refuses a file without that, except for development.
+- Never take a pattern, a list or a hash from another scanner or fingerprint collection, whatever its licence says (`docs/research/platforms/outside.md` section 5).

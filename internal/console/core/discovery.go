@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"io"
 	"time"
 )
 
@@ -27,14 +28,15 @@ const MaxDiscoveryAddresses = 4096
 // MaxDiscoveryPorts is how many ports one run tries on each address.
 const MaxDiscoveryPorts = 10
 
-// DiscoveryRate is how many connections a run tries in one second. Texts about
-// its duration are computed from it with DiscoveryTime.
+// DiscoveryRate is how many contacts a run makes in one second in the profile
+// careful. The profile normal may make more (docs/PLATFORMS.md section 3.7).
 const DiscoveryRate = 20
 
-// DiscoveryTime is how long a run over so many addresses and ports takes,
-// without the last answers.
+// DiscoveryTime is about how long a run over so many addresses and ports takes
+// in the profile careful: two pings for each address, and the ports where a
+// ping gets no answer. Discovery.Seconds and SearchNetwork.Seconds know more.
 func DiscoveryTime(addresses, ports int) time.Duration {
-	return time.Duration(addresses) * time.Duration(ports) * time.Second / DiscoveryRate
+	return time.Duration(addresses) * time.Duration(ports+2) * time.Second / DiscoveryRate
 }
 
 // DiscoveryPort is a port that the page offers.
@@ -44,10 +46,11 @@ type DiscoveryPort struct {
 	Default bool   `json:"default"`
 }
 
-// DiscoveryPorts returns the ports that the page offers. Those with Default
-// are tried when a request names none. Port 2222 is never one of them: machine
-// controls of a factory speak EtherNet/IP there, and some fail when somebody
-// knocks (web-09, docs/SCAN_CONTROL.md section 10.6).
+// DiscoveryPorts returns the ports that the page offers, with a mark on those it
+// suggests. A request without ports gets the list of the profile instead, which
+// is the better choice. Port 2222 is never one of them: machine controls of a
+// factory speak EtherNet/IP there, and some fail when somebody knocks (web-09,
+// docs/SCAN_CONTROL.md section 10.6). It is tried only when a person names it.
 func DiscoveryPorts() []DiscoveryPort {
 	return []DiscoveryPort{{22, "SSH", true}, {2222, "EtherNet/IP or SSH", false}, {80, "HTTP", false}, {443, "HTTPS", false}, {8080, "HTTP, often used", false}, {8443, "HTTPS, often used", false}}
 }
@@ -60,8 +63,8 @@ type Discovery struct {
 	State       DiscoveryState `json:"state"`
 	Error       string         `json:"error,omitempty"`
 	RequestedBy Actor          `json:"requested_by"`
-	// Total and Done count addresses. Found counts the ones that accepted a
-	// connection. An address that denied_networks excludes is not in Total.
+	// Total and Done count addresses. Found counts the ones at which something
+	// answered. LeftOut counts those that are not in Total.
 	Total int `json:"total"`
 	Done  int `json:"done"`
 	Found int `json:"found"`
@@ -70,9 +73,10 @@ type Discovery struct {
 	CreatedAt  time.Time `json:"created_at"`
 	StartedAt  time.Time `json:"started_at,omitzero"`
 	FinishedAt time.Time `json:"finished_at,omitzero"`
+	DiscoveryDetails
 }
 
-// DiscoveredHost is an address that accepted a connection.
+// DiscoveredHost is an address at which something answered.
 type DiscoveredHost struct {
 	DiscoveryID string `json:"discovery_id"`
 	Address     string `json:"address"`
@@ -83,12 +87,18 @@ type DiscoveredHost struct {
 	// Machine is set when the inventory has a machine at the address.
 	Machine *MachineRef `json:"machine,omitempty"`
 	SeenAt  time.Time   `json:"seen_at"`
+	DeviceDetails
 }
 
-// NewDiscovery is a request for a run. No ports means the default list.
+// NewDiscovery is a request for a run.
 type NewDiscovery struct {
-	Network string
-	Ports   []int
+	// Network is a network or an address. Empty with a Name means all of the
+	// named network.
+	Network string `json:"network"`
+	Name    string `json:"name,omitempty"`
+	// Ports are those to try. None means the list of the profile, which looks
+	// for the kind of a device first and is the better choice.
+	Ports []int `json:"ports,omitempty"`
 }
 
 // Discoveries finds machines on allowed networks (CONSOLE.md section 13). All
@@ -98,13 +108,18 @@ type NewDiscovery struct {
 //
 //console:service
 type Discoveries interface {
-	// Networks returns the networks that the configuration allows.
+	// Networks returns the networks that may be searched.
 	Networks(ctx context.Context, p Principal) ([]string, error)
+	// NamedNetworks returns all networks of the configuration with their names
+	// and rules, also those of which only lists are read.
+	NamedNetworks(ctx context.Context, p Principal) ([]SearchNetwork, error)
 	List(ctx context.Context, p Principal, page Page) (List[Discovery], error)
 	Get(ctx context.Context, p Principal, id string) (Discovery, error)
 	Hosts(ctx context.Context, p Principal, id string, page Page) (List[DiscoveredHost], error)
 	Start(ctx context.Context, p Principal, in NewDiscovery) (Discovery, error)
 	Cancel(ctx context.Context, p Principal, id string) error
+	// Record writes everything that a run has sent as lines of JSON.
+	Record(ctx context.Context, p Principal, id string, w io.Writer) error
 }
 
 // DiscoveryReader reads discovery runs.
@@ -113,16 +128,22 @@ type DiscoveryReader interface {
 	// Discoveries lists the newest first.
 	Discoveries(ctx context.Context, page Page) (List[Discovery], error)
 	DiscoveredHosts(ctx context.Context, discoveryID string, page Page) (List[DiscoveredHost], error)
+	// DiscoveryRecord returns a part of the record, counted from 0. The error
+	// matches ErrNotFound behind the last one.
+	DiscoveryRecord(ctx context.Context, discoveryID string, part int) (DiscoveryRecord, error)
 }
 
 // DiscoveryWriter changes discovery runs.
 type DiscoveryWriter interface {
 	InsertDiscovery(ctx context.Context, d Discovery) error
-	// UpdateDiscovery stores State, Error, the counters, StartedAt and
-	// FinishedAt.
+	// UpdateDiscovery stores State, Error, the counters, StartedAt, FinishedAt
+	// and the details.
 	UpdateDiscovery(ctx context.Context, d Discovery) error
 	// AddDiscoveredHosts adds hosts or replaces them by address.
 	AddDiscoveredHosts(ctx context.Context, hosts []DiscoveredHost) error
 	// InterruptDiscoveries marks runs that did not end as interrupted.
 	InterruptDiscoveries(ctx context.Context, at time.Time) (int, error)
+	AddDiscoveryRecord(ctx context.Context, r DiscoveryRecord) error
+	// DeleteDiscoveryRecords deletes the records of runs that ended before.
+	DeleteDiscoveryRecords(ctx context.Context, before time.Time) (int, error)
 }

@@ -40,8 +40,13 @@ func feedSet(t testing.TB, version int64, files map[string][]string, edit ...fun
 		loaded = append(loaded, rows.Loaded{Entry: e, File: f, Status: model.BundleCurrent})
 		s.Index.Bundles = append(s.Index.Bundles, e)
 	}
-	complete := true
+	complete, not := true, false
 	for name, lines := range files {
+		if name == "programs" { // the kind that every Linux machine needs beside its packages
+			load(model.Bundle{Kind: model.BundleRows, Distro: name, Release: "all", Complete: &not},
+				`{"kind":"rows","schema_version":"1.3","distro":"programs","release":"all","ecosystem":"program","package_kind":"binary","scheme":"early2","feed":"test-feed","feed_time":"%s","url":"https://feed.example/{id}","licence":"CC0-1.0"}`, lines)
+			continue
+		}
 		if name == "meta" {
 			load(model.Bundle{Kind: model.BundleMeta, Year: "2099"}, `{"kind":"meta","schema_version":"1.0","year":"2099","feed":"test-feed","feed_time":"%s","url":"https://feed.example/{id}","licence":"CC0-1.0"}`, lines)
 			continue
@@ -53,6 +58,9 @@ func feedSet(t testing.TB, version int64, files map[string][]string, edit ...fun
 	s.Rows = rows.New(loaded, s.Index)
 	return s
 }
+
+// ofPrograms is a line about a program that no machine of the tests has.
+var ofPrograms = []string{`{"package":"example-server","name":"Example Server","ranges":[{"introduced":"1.0","fixed":"1.2","ids":["2099-0900"]}]}`}
 
 // disk is a mounted file system of a Debian machine.
 type disk struct {
@@ -124,7 +132,7 @@ func TestVersionData(t *testing.T) {
 	openssl := `{"package":"openssl","fixed":{"3.0.13-1":["2099-0001","2099-0002"]},"fixed_subscription":{"3.0.14-1":["2099-0003"]},"unfixed":["2099-0004"],"undetermined":["2099-0005"]}`
 	meta := []string{`{"id":"2099-0001","title":"First flaw","severity":"critical","references":[{"url":"https://example.org/1","kind":"advisory"}]}`, `{"id":"2099-0002","title":"Second flaw","severity":"low"}`}
 	b := newBench(t, onDisk)
-	b.set = feedSet(t, 1, map[string][]string{"debian 12": {openssl}, "meta": meta})
+	b.set = feedSet(t, 1, map[string][]string{"debian 12": {openssl}, "meta": meta, "programs": ofPrograms})
 	b.start()
 	m, d := b.disk("web-01")
 	d.write("12", "libssl3 openssl 3.0.11-1", "openssl openssl 3.0.11-1", "vim vim 9.0-1")
@@ -292,7 +300,7 @@ func TestReleaseWithoutSupport(t *testing.T) {
 		x.Platforms = []model.PlatformSupport{{Distro: "debian", Release: "10", EndOfSupport: "2024-06-30", URL: "https://example.org/"}, {Distro: "debian", Release: "12", EndOfSupport: "2028-06-30", URL: "https://example.org/"}}
 	}
 	b := newBench(t, onDisk)
-	b.set = feedSet(t, 1, map[string][]string{"debian 10": {`{"package":"openssl","fixed":{"1.1-1":["2099-0001"]}}`}, "debian 12": {`{"package":"openssl","fixed":{"1.1-1":["2099-0001"]}}`}}, ended)
+	b.set = feedSet(t, 1, map[string][]string{"debian 10": {`{"package":"openssl","fixed":{"1.1-1":["2099-0001"]}}`}, "debian 12": {`{"package":"openssl","fixed":{"1.1-1":["2099-0001"]}}`}, "programs": ofPrograms}, ended)
 	b.start()
 	m, d := b.disk("old")
 	d.write("10", "libssl openssl 1.1-1")
@@ -314,6 +322,24 @@ func TestReleaseWithoutSupport(t *testing.T) {
 	b.says(m, "after the upgrade", "PLATFORM-EOL resolved exposed release supported_release")
 	if machine := b.read(m); machine.EndOfSupport != "" || machine.Versions.Open() {
 		t.Errorf("the machine after the upgrade %+v", machine.Versions)
+	}
+}
+
+// TestAKindThatTheContentLacks: nothing is open, and nobody has looked for programs outside of packages.
+func TestAKindThatTheContentLacks(t *testing.T) {
+	b := newBench(t, onDisk)
+	b.set = feedSet(t, 1, map[string][]string{"debian 12": {`{"package":"openssl","fixed":{"1.1-1":["2099-0001"]}}`}})
+	b.start()
+	m, d := b.disk("clean")
+	d.write("12", "libssl openssl 1.1-1")
+	b.scan(m)
+	machine := b.read(m)
+	if v := machine.Versions; machine.VersionState != core.VersionPartial || len(v.Reasons) != 1 || !strings.Contains(v.Reasons[0], "no version data about programs and libraries") {
+		t.Errorf("a machine is called checked in full: %+v", v)
+	}
+	status := b.content.status()
+	if len(status.Kinds) != 4 || status.Kinds[0].Files != 1 || status.Kinds[1].Files != 0 {
+		t.Errorf("what the content holds: %+v", status.Kinds)
 	}
 }
 
@@ -495,4 +521,53 @@ func TestSearchOverEverything(t *testing.T) {
 	if cover, err = b.content.Coverage(bg, viewer); err != nil || cover.Covered != 0 || len(cover.Without) != 1 || cover.Without[0].System != "debian 13" || cover.Without[0].Machines != 1 {
 		t.Errorf("a system without data: %+v %v", cover.Without, err)
 	}
+}
+
+// A file of version data that fails on the way is used in its older copy. The next pull
+// of the same content brings it, and the console has to take it then.
+func TestAFileThatFailedOnce(t *testing.T) {
+	b := newBench(t, onDisk)
+	b.start()
+	m, d := b.disk("db-01")
+	d.write("12", "libssl3 openssl 3.0.11-1")
+	before := feedSet(t, 11, map[string][]string{"debian 12": {`{"package":"openssl","fixed":{"3.0.9-1":["2099-0001"]}}`}})
+	b.pull(before)
+	whole := feedSet(t, 12, map[string][]string{"debian 12": {`{"package":"openssl","fixed":{"3.0.9-1":["2099-0001"],"3.0.15-1":["2099-0002"]}}`}})
+	older := func(status model.BundleStatus) *content.Set {
+		half := feedSet(t, 12, nil)
+		half.Index = whole.Index
+		x := rows.Loaded{Entry: whole.Index.Bundles[0], Status: status, Reason: "fetch failed: the file was not found at the source"}
+		if status == model.BundleLastGood {
+			old := before.Index.Bundles[0]
+			text := `{"kind":"rows","schema_version":"1.0","distro":"debian","release":"12","ecosystem":"deb","package_kind":"source","feed":"test-feed","feed_time":"` + old.FeedTime.Format(time.RFC3339) +
+				`","url":"https://feed.example/{id}","licence":"CC0-1.0","subscription":"Example Pro"}` + "\n" + `{"package":"openssl","fixed":{"3.0.9-1":["2099-0001"]}}` + "\n"
+			f, err := rows.Parse(old, []byte(text))
+			no(t, err)
+			x.File = f
+		}
+		half.Rows = rows.New([]rows.Loaded{x}, half.Index)
+		return half
+	}
+	for _, status := range []model.BundleStatus{model.BundleLastGood, model.BundleMissing} {
+		b.pull(before)
+		b.pull(older(status))
+		st, err := b.content.Status(bg, operator)
+		no(t, err)
+		if st.Info.ContentVersion != 12 || len(st.Feeds) != 1 || st.Feeds[0].Old+st.Feeds[0].Missing != 1 {
+			t.Fatalf("%s: %+v", status, st.Feeds)
+		}
+		b.scan(m)
+		b.says(m, string(status))
+		b.pull(whole)
+		if st, _ = b.content.Status(bg, operator); st.Feeds[0].Old+st.Feeds[0].Missing != 0 {
+			t.Errorf("%s: after the good pull: %+v", status, st.Feeds)
+		}
+		in := b.content.active.Load()
+		b.pull(whole)
+		if b.content.active.Load() != in {
+			t.Errorf("%s: the same set was taken again", status)
+		}
+	}
+	b.scan(m)
+	b.says(m, "the whole file", "0002 open exposed_by_version update")
 }

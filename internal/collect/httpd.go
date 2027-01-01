@@ -1212,6 +1212,8 @@ func redactHTTPD(name string, args []string) []string {
 				break
 			}
 		}
+	case name == "dbdparams" && len(out) > 0 && !strings.Contains(out[0], "="):
+		from = 0 // host, name, password and more, told apart by their places
 	case name == "authbasicfake":
 		from = 1 // user and password
 	case name == "rewritecond" && len(out) > 1 && comparesSecret(out[0]):

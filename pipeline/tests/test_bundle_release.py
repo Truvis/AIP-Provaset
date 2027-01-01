@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from datetime import timedelta
 
@@ -63,7 +64,7 @@ def test_the_index_names_the_approver_and_the_report(made, capsys):
     content, out, digest = made
     summary = sign(made)
     index = index_of(content)
-    assert (index["schema_version"], index["min_engine"], summary["bundles"]) == ("1.1", "0.3.0", len(index["bundles"]))
+    assert (index["schema_version"], index["min_engine"], summary["bundles"]) == ("1.1", "0.4.0", len(index["bundles"]))
     assert all(b["batch"] == {"approved_by": "Jane Example", "report_sha256": digest} for b in index["bundles"])
     for bundle in index["bundles"]:
         assert sha256_hex((content / bundle["path"]).read_bytes()) == bundle["sha256"]
@@ -382,7 +383,27 @@ def test_the_table_of_this_repository():
     ends = {(p["distro"], p["release"]): p["end_of_support"] for p in table}
     assert ends[("debian", "11")] == "2026-08-31" and ends[("alpine", "3.21")] == "2026-11-01" and ends[("rhel", "9")] == "2032-05-31"
     assert all(p["url"].startswith("https://") for p in table)
-    assert [(p["distro"], [int(x) for x in p["release"].split(".")]) for p in table] == sorted((p["distro"], [int(x) for x in p["release"].split(".")]) for p in table)
+    # "10-1607", "10-1607-enterprise", "10-22h2", and "R81.20" of Gaia
+    order = [(p["distro"], [(int(x), "") if x.isdigit() else (0, x) for x in re.findall("[0-9]+|[a-z]+", p["release"])]) for p in table]
+    assert order == sorted(order)
+    # An edition with a longer support has a line of its own, and its day is not the earlier one.
+    assert all(ends[("windows-client", r)] <= day for (d, name), day in ends.items() if d == "windows-client" for r, _, more in [name.partition("-enterprise")] if name != r)
+    # Devices. The days of 10.2 and 13.1 were read on the pages of the makers.
+    assert ends[("panos", "10.2")] == "2027-03-31" and ends[("netscaler", "13.1")] == "2027-09-15" and ends[("gaia", "R81.10")] == "2026-03-31"
+
+
+def test_the_retired_things_of_this_repository():
+    from provaforge import retired
+
+    table = retired.load(REPO_ROOT / "content")
+    assert [e["id"] for e in table] == sorted({e["id"] for e in table}) and all(e["url"].startswith("https://") for e in table)
+    models, programs = ([e for e in table if e["kind"] == kind] for kind in ("model", "program"))
+    assert len(models) >= 55 and len(programs) >= 26 and len(models) + len(programs) == len(table)
+    by_name = {name: e for e in models for name in e["matches"]}
+    assert by_name["DIR-859"]["end_of_support"] == "2020-12-10" and by_name["DIR-859"]["attacked"] == ["2019-17621", "2024-0769"]
+    assert by_name["DNS-320L"]["attacked"] == ["2024-3272", "2024-3273"]
+    # Only one revision of the hardware is retired, nobody knows how the device writes its name, or the name says too little.
+    assert not {"TL-WR841N", "Archer C7", "DIR-825", "DIR-860L", "NVRmini 2", "C1 Pro"} & set(by_name)
 
 
 def test_the_table_and_the_releases_with_rows_are_compared():

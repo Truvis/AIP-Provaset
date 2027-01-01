@@ -6,6 +6,7 @@ require (
 	github.com/carlos7ags/folio v0.11.1
 	github.com/glebarez/go-sqlite v1.23.0
 	github.com/google/cel-go v0.31.0
+	github.com/klauspost/compress v1.21.0
 	github.com/knqyf263/go-apk-version v0.0.0-20200609155635-041fdbb8563f
 	github.com/knqyf263/go-deb-version v0.0.0-20241115132648-6f4aee6ccd23
 	github.com/knqyf263/go-rpm-version v0.0.0-20260811110310-1815e1f1b790

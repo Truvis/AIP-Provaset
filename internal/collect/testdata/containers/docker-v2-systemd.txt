@@ -1,0 +1,15 @@
+source: https://docs.docker.com/engine/containers/runmetrics/ "/sys/fs/cgroup/system.slice/docker-<longid>.scope/ on cgroup v2, systemd driver"
+kind: written
+want: 2 containers run here (Docker). This scan did not look into them
+self: 9000 | 0::/user.slice/user-1000.slice/session-5.scope
+1 0 systemd | 1 | 0::/init.scope
+2 0 kthreadd | 2 | 0::/
+90 2 kworker/0:1 | 90 | 0::/
+600 1 sshd | 600 | 0::/system.slice/ssh.service
+700 1 containerd | 700 | 0::/system.slice/containerd.service
+710 1 dockerd | 710 | 0::/system.slice/docker.service
+800 1 containerd-shim | 800 | 0::/system.slice/containerd.service
+820 800 nginx | 820 1 | 0::/system.slice/docker-{a}.scope
+821 820 nginx | 821 7 | 0::/system.slice/docker-{a}.scope
+900 1 containerd-shim | 900 | 0::/system.slice/containerd.service
+920 900 postgres | 920 1 | 0::/system.slice/docker-{b}.scope

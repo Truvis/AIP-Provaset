@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -33,6 +34,7 @@ type fakeHost struct {
 	openPanic string
 	hang      chan struct{}
 	offline   bool
+	noProc    bool // it hides its processes
 	// stuck makes every file read wait until the transport is closed. deaf
 	// makes it wait until the test ends.
 	stuck, deaf bool
@@ -144,7 +146,15 @@ func (l *lab) open(target string, _ collect.OpenOptions) (collect.Transport, err
 	case h.openErr != nil:
 		return nil, h.openErr
 	}
-	root := tree(l.t, h.files)
+	files := h.files
+	if !h.offline && !h.noProc && files["proc/self/cgroup"] == "" { // a machine without containers
+		files = maps.Clone(files)
+		if files == nil {
+			files = map[string]string{}
+		}
+		files["proc/self/cgroup"], files["proc/1/cgroup"] = "0::/user.slice\n", "0::/init.scope\n"
+	}
+	root := tree(l.t, files)
 	rootfs, err := collect.Open("rootfs:"+root, collect.OpenOptions{})
 	if err != nil {
 		return nil, err

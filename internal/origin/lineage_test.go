@@ -10,7 +10,6 @@ import (
 
 // Which versions show that a build came after a fix.
 func TestFollows(t *testing.T) {
-	bounds := func(list ...string) func() []string { return func() []string { return list } }
 	haproxy := New("debian", []Release{latest("13", "3.0.11-1+deb13u6"), {Name: "sid", Versions: []string{"3.4.11-1"}, Bounds: bounds("2.8.1-1", "3.0.2-1", "3.2.4-1", "3.2.11-2", "3.4.7-1", "")}})
 	none := World{Distro: "debian"}
 	line := New("debian", []Release{{Name: "sid", Bounds: bounds("2.6.1-1", "2.8.1-1", "3.0.2-1", "1:9.9.9-1", "unknown")}})

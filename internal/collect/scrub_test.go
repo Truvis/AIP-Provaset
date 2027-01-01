@@ -219,3 +219,40 @@ func TestMayHoldPair(t *testing.T) {
 		}
 	}
 }
+
+// What sshd and the files of keys and values hold, and who built a package.
+func TestSecretsInFilesOfKeysAndInSSH(t *testing.T) {
+	const mark = "LEAK-MARK"
+	tr := openTree(t, writeTree(t, map[string]string{
+		"etc/os-release":      "ID=debian\nVERSION_ID=\"13\"\n",
+		"var/lib/dpkg/status": "Package: tool\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1-1\nOrigin: https://u:" + mark + "@repo.example/debian\nDescription: x\n\n",
+		"etc/ssh/sshd_config": "SetEnv API_KEY=" + mark + " PLAIN=\"" + mark + " x\"\nAuthorizedKeysCommand /usr/bin/ak --token " + mark + " -p " + mark + " %u\nCiphers aes256-gcm@openssh.com\n" +
+			"Match User deploy\nForceCommand /usr/bin/deploy --password " + mark + " https://u:" + mark + "@h/\n",
+		"etc/app.conf":      "dsn = user:" + mark + "@tcp(db:3306)/x\nauthz = Bearer " + mark + "\nargs = --token " + mark + "\npass_phrase = " + mark + "\nurl = https://" + mark + "@h.example/a\nplain = a:b, c\n",
+		"etc/apt/auth.conf": "machine repo.example login u password " + mark + "\n",
+	}))
+	facts := collectOK(t, tr, model.FactRequest{Fact: model.FactSSHD}, model.FactRequest{Fact: model.FactInstances, Name: "sshd", Keys: model.Keys("setenv", "forcecommand")},
+		model.FactRequest{Fact: model.FactKV, Path: "/etc/app.conf", Format: model.KVEquals}, model.FactRequest{Fact: model.FactKV, Path: "/etc/apt/auth.conf", Format: model.KVSpace},
+		model.FactRequest{Fact: model.FactKV, Path: "/etc/ssh/sshd_config", Format: model.KVSpace},
+		model.FactRequest{Fact: model.FactHTTPD, Keys: model.Keys("dbdparams")})
+	out, err := json.Marshal(facts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i := strings.Index(string(out), mark); i >= 0 {
+		t.Errorf("a secret is in the facts: %s", out[max(0, i-160):min(len(out), i+40)])
+	}
+	if facts.SSHD["setenv"] != "API_KEY="+Redacted+" PLAIN="+Redacted || facts.SSHD["authorizedkeyscommand"] != "/usr/bin/ak --token "+Redacted+" -p "+Redacted+" %u" || facts.SSHD["ciphers"] != "aes256-gcm@openssh.com" {
+		t.Errorf("sshd %q", facts.SSHD)
+	}
+	app := facts.KV["/etc/app.conf"]
+	if !slices.Equal(app["plain"], []string{"a:b", "c"}) || !slices.Equal(app["url"], []string{"https://h.example/a"}) || !slices.Equal(app["dsn"], []string{Redacted + "@tcp(db:3306)/x"}) {
+		t.Errorf("kv %q", app)
+	}
+	if facts.Pkg["tool"].Vendor != "https://repo.example/debian" {
+		t.Errorf("vendor %q", facts.Pkg["tool"].Vendor)
+	}
+	if got := redactHTTPD("dbdparams", []string{"db,app," + mark + ",x"}); !slices.Equal(got, []string{Redacted}) {
+		t.Errorf("dbdparams %q", got)
+	}
+}

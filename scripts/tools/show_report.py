@@ -92,14 +92,15 @@ def by_update(findings: list[dict]) -> list[tuple[str, str, str, list[dict]]]:
     return sorted(((*key, members) for key, members in groups.items()), key=lambda g: (order.index(g[2]), min(rank(f)[:2] for f in g[3]), -len(g[3]), g[0]))
 
 
-def show_version_data(out: list[str], findings: list[dict]) -> None:
+def show_version_data(out: list[str], findings: list[dict], windows: bool = False) -> None:
     listed = [f for f in findings if f.get("verdict") != "version_unknown"]
     groups = by_update(listed)
     updates = [g for g in groups if g[2] == "update"]
     out.append("")
-    out.append(f"  {len(listed)} from version data, in {len({g[0] for g in groups})} packages")
+    things = len({g[0] for g in groups})
+    out.append(f"  {len(listed)} from version data, in {things} {'program' if windows else 'package'}{'' if things == 1 else 's'}")
     out.append(paragraph("The installed version is on a list of versions with a flaw. Nobody looked at settings, and no person has reviewed "
-                         "these lists. The updates of your system end those that have a fix."))
+                         "these lists. " + ("Updates of Windows and of each program" if windows else "The updates of your system") + " end those that have a fix."))
     texts = {"update": "update", "subscription": "a fix for subscribers only", "none": "no fix yet"}
     for source, installed, fix, members in groups[:MAX_SHOWN]:
         worst = min(members, key=rank)
@@ -110,7 +111,7 @@ def show_version_data(out: list[str], findings: list[dict]) -> None:
     if len(groups) > MAX_SHOWN:
         out.append(f"  ... and {len(groups) - MAX_SHOWN} more lines like these in the full report")
     if updates:
-        out.append(paragraph(f"Installing the updates of the system would end the {len({id(f) for g in updates for f in g[3]})} flaws in the lines with 'update'."))
+        out.append(paragraph(f"Installing the updates{'' if windows else ' of the system'} would end the {len({id(f) for g in updates for f in g[3]})} flaws in the lines with 'update'."))
     if undecided := len(findings) - len(listed):
         out.append(paragraph(f"Not decided by the lists yet, for packages that are installed: {undecided}. Treat them as open."))
 
@@ -126,7 +127,11 @@ def show_target(out: list[str], target: dict) -> None:
     system = facts.get("os") or {}
     if system:
         name = system.get("pretty_name") or f"{system.get('id', '')} {system.get('version_id', '')}"
-        out.append(f"  System: {clean(name)}, {clean(facts.get('packages', 0))} packages")
+        windows = str(system.get("id") or "").startswith("windows")
+        inside = [] if windows else [f"{clean(facts.get('packages', 0))} packages"]
+        if facts.get("parts"):
+            inside.append(f"{clean(facts['parts'])} programs and libraries outside of packages")
+        out.append(paragraph(f"System: {clean(name)}" + "".join(f", {text}" for text in inside)))
     if target.get("transport") == "rootfs":
         out.append(paragraph("Files only: running programs, open ports and active services were not looked at."))
 
@@ -150,7 +155,7 @@ def show_target(out: list[str], target: dict) -> None:
             out.append(f"  ... and {len(members) - MAX_SHOWN} more in the full report")
 
     if from_lists:
-        show_version_data(out, from_lists)
+        show_version_data(out, from_lists, str(system.get("id") or "").startswith("windows"))
 
     counts = target.get("counts") or {}
     failed = target.get("detections_failed") or []

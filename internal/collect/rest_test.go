@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-var ask = []string{"stat", "-L", "-c", "%s %f", "--", "/etc/os-release"}
+var question = []string{"stat", "-L", "-c", "%s %f", "--", "/etc/os-release"}
 
 // TestRestFollowsWork: over 50 commands the machine works during at most 31 % of
 // the time. It is 30 % and a bit, because nothing follows the last command.
@@ -32,7 +32,7 @@ func TestRestFollowsWork(t *testing.T) {
 				tr := d.open(t, func(o *OpenOptions) { o.Rest = c.rest })
 				begin := time.Now()
 				for range 50 {
-					if _, err := tr.Run(t.Context(), ask, 0); err != nil {
+					if _, err := tr.Run(t.Context(), question, 0); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -52,7 +52,7 @@ func TestRestOfAScan(t *testing.T) {
 		tr := d.open(t)
 		begin := time.Now()
 		for range 55 {
-			if _, err := tr.Run(t.Context(), ask, 0); err != nil {
+			if _, err := tr.Run(t.Context(), question, 0); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -77,14 +77,14 @@ func TestRestEnds(t *testing.T) {
 				d := debianDevice(3, 2)
 				d.takes = func([]string) time.Duration { return 5 * time.Second }
 				tr := d.open(t)
-				if _, err := tr.Run(t.Context(), ask, 0); err != nil {
+				if _, err := tr.Run(t.Context(), question, 0); err != nil {
 					t.Fatal(err)
 				}
 				ctx, cancel := context.WithCancel(t.Context())
 				defer cancel()
 				time.AfterFunc(100*time.Millisecond, func() { c.stop(cancel, tr) })
 				begin := time.Now()
-				if _, err := tr.Run(ctx, ask, 0); !errors.Is(err, c.want) {
+				if _, err := tr.Run(ctx, question, 0); !errors.Is(err, c.want) {
 					t.Errorf("%v, want %v", err, c.want)
 				}
 				if took := time.Since(begin); took != 100*time.Millisecond {

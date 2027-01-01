@@ -1,0 +1,8 @@
+source: https://docs.docker.com/engine/containers/runmetrics/ "/sys/fs/cgroup/memory/system.slice/docker-<longid>.scope/ on cgroup v1, systemd driver"
+kind: written, of a system before Linux 4.1 without NSpid
+want: 2 containers run here (Docker). This scan did not look into them
+self: - | v1(/user.slice/user-1000.slice/session-5.scope)
+1 0 systemd | - | v1(/)
+710 1 dockerd | - | v1(/system.slice/docker.service)
+820 800 nginx | - | v1(/system.slice/docker-{a}.scope)
+920 900 postgres | - | v1(/system.slice/docker-{b}.scope)

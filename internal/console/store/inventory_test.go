@@ -24,7 +24,7 @@ func TestTroubleInTheStore(t *testing.T) {
 			for _, key := range []any{nil, credential} {
 				for _, host := range []core.HostKeyStatus{core.HostKeyNone, core.HostKeyWaiting, core.HostKeyApproved, core.HostKeyChanged, core.HostKeyRefused} {
 					for _, checked := range []int64{0, 5} {
-						for _, good := range []int64{0, now.Add(-(core.FreshDays*24*time.Hour + time.Second)).UnixMilli(), now.Add(-core.FreshDays * 24 * time.Hour).UnixMilli()} {
+						for _, good := range []int64{0, now.Add(-(core.FreshDays*24*time.Hour + time.Second)).UnixMilli(), now.Add(-core.FreshDays * 24 * time.Hour).UnixMilli(), now.Add(core.ClockSlack).UnixMilli(), now.Add(core.ClockSlack + time.Second).UnixMilli()} {
 							for _, level := range []core.AccessLevel{core.AccessUnknown, core.AccessNone, core.AccessReduced} {
 								for i, kindOf := range append([]core.ErrorKind{""}, core.ErrorKinds()...) {
 									text := []string{"", "connect: connection refused"}[n/8%2] // with "": an access check has worked since the scan that failed
@@ -259,7 +259,20 @@ func TestMachineMarks(t *testing.T) {
 	if got := marks(); got[0].Kind() != core.MachineExposed || got[1].Kind() != core.MachineNotChecked {
 		t.Errorf("%s %s", got[0].Kind(), got[1].Kind())
 	}
+	// A finding under an exception is not open for a reader, on no page.
+	numbers := func(when string, risks int) {
+		t.Helper()
+		open := get(t, s, func(r core.Reader) (map[string]int, error) { return r.OpenDetections(ctx) })
+		by := get(t, s, func(r core.Reader) (map[string]int, error) { return r.OpenBySystem(ctx, "CVE-4") })
+		hits := get(t, s, func(r core.Reader) (core.SearchResult, error) { return r.Search(ctx, "CVE-4") })
+		of := get(t, s, func(r core.Reader) (core.SearchResult, error) { return r.Search(ctx, "openssh-server") })
+		if open["CVE-4"] != risks || open["CVE-1"] != 1 || by["Debian 12"] != risks || hits.Detections[0].Open != risks || of.Packages[0].Open != 5+risks {
+			t.Errorf("%s: open %v, by system %v, search %+v %+v", when, open, by, hits.Detections, of.Packages)
+		}
+	}
+	numbers("under an exception", 0)
 	clock.t = now.Add(2 * time.Hour) // the exception has run out
+	numbers("after the exception", 1)
 	want[0].Packages = slices.Insert(want[0].Packages, 1, core.PackageMark{Package: "sudo", Verdict: model.VerdictExposed})
 	same(t, "marks after the exception", marks(), want)
 }

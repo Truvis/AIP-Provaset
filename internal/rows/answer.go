@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"provaset/internal/kernels"
@@ -142,6 +144,8 @@ func (d *Data) Answer(r *HostResult, q Question) Answer {
 		return Answer{Outcome: Settled, Finding: settled}
 	case silent == "":
 		return Answer{Outcome: Settled, Finding: gone(q.ID)}
+	case slices.ContainsFunc(tables, (*table).fixesOnly):
+		return notLooked("the feed for " + platform(os) + " names only flaws that an update repairs, and it has no row about " + silent + " for this CVE")
 	case !d.Complete(os):
 		return notLooked("the feed for " + platform(os) + " was not read in full and has no row about " + silent + " for this CVE")
 	case q.Feed && d.stillNames(id):
@@ -246,6 +250,9 @@ func (r *HostResult) settle(id ID, name string) (f *model.Finding, installed boo
 		}
 	}
 	if len(list) > 0 {
+		if f == nil {
+			f = r.settleBinaries(id, name)
+		}
 		if silent && !r.data.Complete(r.facts.OS) {
 			f = nil
 		}
@@ -256,7 +263,7 @@ func (r *HostResult) settle(id ID, name string) (f *model.Finding, installed boo
 	}
 	// It is there and was not looked up. A kernel that is installed next to the
 	// one that runs does no harm. Anything else has no row that fits.
-	if r.isKernel(name) {
+	if r.isKernel(name) || kernels.IsLivePatch(name) {
 		f := gone(id.String())
 		f.Verdict = model.VerdictNotAffected
 		f.Notes = []string{"another kernel runs, or " + name + " is there without a kernel image"}
@@ -270,13 +277,16 @@ func (r *HostResult) settle(id ID, name string) (f *model.Finding, installed boo
 // specific release. When it cannot speak for the build, the row of another
 // release did.
 func (r *HostResult) settledBy(x *looked, id ID) *model.Finding {
+	if x.decidedByOwn(id) {
+		return nil // the line about the binary package answers
+	}
 	for _, h := range r.elsewhere[id] {
 		if h.pkg == x.installed {
 			return h.settled(id)
 		}
 	}
 	for i, line := range x.lines {
-		if _, has := slices.BinarySearch(line.all, id); !has || x.comp == nil {
+		if _, has := slices.BinarySearch(line.all, id); !has || x.comp == nil || x.unplaced && i >= x.added {
 			continue
 		}
 		for j := range line.groups {
@@ -291,7 +301,7 @@ func (r *HostResult) settledBy(x *looked, id ID) *model.Finding {
 				}
 			}
 			h := &hit{file: x.files[i], pkg: x.installed, line: line, g: g, bin: *bin}
-			if x.why != "" {
+			if x.why != "" && i >= x.added {
 				h.note = bin.name + " " + bin.installed() + " " + x.why
 			}
 			return h.settled(id)
@@ -386,34 +396,63 @@ func (d *Data) Statements(id string) []Statement {
 	if d == nil || !ok {
 		return nil
 	}
-	var out []Statement
-	for _, t := range d.releases() {
-		for _, lines := range t.File.packages {
-			for _, line := range lines {
-				if _, has := slices.BinarySearch(line.all, c); !has {
-					continue
-				}
-				for i := range line.groups {
-					g := &line.groups[i]
-					if !slices.Contains(g.ids, c) {
-						continue
-					}
-					h := hit{file: t, pkg: &installed{name: line.name, module: line.module, binary: line.binary}, line: line, g: g}
-					s := Statement{Row: *h.row(c), Undetermined: g.kind == groupUndetermined, FeedTime: t.File.Entry.FeedTime}
-					if g.kind == groupNotAffected {
-						s.Row.Status = model.StatusNotAffected
-					}
-					if g.kind == groupSubscription {
-						s.Subscription = t.File.subscription
-					}
-					out = append(out, s)
-				}
+	// The text of ten million rows is searched for the number, so four files at a time.
+	releases := d.releases()
+	parts := make([][]Statement, len(releases))
+	next := make(chan int)
+	var failed atomic.Value
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			for i := range next {
+				func() {
+					defer func() {
+						if r := recover(); r != nil {
+							failed.Store(fmt.Sprint(r))
+						}
+					}()
+					parts[i] = releases[i].statements(c)
+				}()
 			}
-		}
+		})
 	}
+	for i := range releases {
+		next <- i
+	}
+	close(next)
+	wg.Wait()
+	if r := failed.Load(); r != nil {
+		panic(r) // the caller deals with it. In a goroutine it would end the program
+	}
+	out := slices.Concat(parts...)
 	slices.SortStableFunc(out, func(a, b Statement) int {
 		return cmp.Or(strings.Compare(a.Row.Distro, b.Row.Distro), strings.Compare(a.Row.Release, b.Row.Release), strings.Compare(a.Row.Package, b.Row.Package),
 			strings.Compare(a.Row.Module, b.Row.Module), strings.Compare(a.Row.Fixed, b.Row.Fixed))
+	})
+	return out
+}
+
+// statements returns what one file says about a CVE.
+func (t *table) statements(c ID) []Statement {
+	var out []Statement
+	t.File.about(c, func(lines []*packageLine) {
+		for _, line := range lines {
+			for i := range line.groups {
+				g := &line.groups[i]
+				if !slices.Contains(g.ids, c) {
+					continue
+				}
+				h := hit{file: t, pkg: &installed{name: line.name, module: line.module, binary: line.binary}, line: line, g: g}
+				s := Statement{Row: *h.row(c), Undetermined: g.kind == groupUndetermined, FeedTime: t.File.Entry.FeedTime}
+				if g.kind == groupNotAffected {
+					s.Row.Status = model.StatusNotAffected
+				}
+				if g.kind == groupSubscription {
+					s.Subscription = t.File.subscription
+				}
+				out = append(out, s)
+			}
+		}
 	})
 	return out
 }

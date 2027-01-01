@@ -30,6 +30,8 @@ type Schedules struct {
 	opts ScheduleOptions
 	log  *slog.Logger
 	now  func() time.Time
+	// looked is when the worker looked at the schedules last, by the clock.
+	looked time.Time
 }
 
 var (
@@ -68,7 +70,15 @@ func (s *Schedules) Run(ctx context.Context) error {
 // look starts what is due. One schedule that fails does not hold up the
 // others.
 func (s *Schedules) look(ctx context.Context) error {
-	now := s.now()
+	// Round takes the monotonic reading out. With it two times of one process compare by
+	// what has passed between them, and a clock that was put back does not show.
+	now := s.now().Round(0)
+	if s.looked.IsZero() || now.Before(s.looked) { // a start, or the clock was put back
+		if err := s.planAgain(ctx, now); err != nil {
+			return err
+		}
+	}
+	s.looked = now
 	var due []core.Schedule
 	if err := s.opts.Store.View(ctx, func(r core.Reader) (err error) { due, err = r.DueSchedules(ctx, now); return err }); err != nil {
 		return err
@@ -83,6 +93,42 @@ func (s *Schedules) look(ctx context.Context) error {
 		s.opts.Engine.Wake()
 	}
 	return errors.Join(problems...)
+}
+
+// planAgain gives a new time to every schedule whose next run was planned by a clock
+// that ran ahead.
+func (s *Schedules) planAgain(ctx context.Context, now time.Time) error {
+	return s.opts.Store.Update(ctx, func(tx core.Tx) error {
+		for page := (core.Page{}); ; {
+			list, err := tx.Schedules(ctx, page)
+			if err != nil {
+				return err
+			}
+			for _, x := range list.Items {
+				if !x.Enabled {
+					continue
+				}
+				next, too, err := x.Cadence.TooFar(x.NextRunAt, now)
+				if err != nil || !too {
+					if err != nil {
+						s.log.Error("the next run of a schedule is not known", "schedule", x.Name, "error", err)
+					}
+					continue
+				}
+				s.log.Warn("the clock of the server ran ahead, and a schedule gets a new time", "schedule", x.Name, "planned", x.NextRunAt, "next", next)
+				e := scheduler.Entry(now, core.ActionScheduleClock, core.Object{Kind: "schedule", ID: x.ID, Name: x.Name})
+				e.Details = map[string]string{"planned": x.NextRunAt.UTC().Format(time.RFC3339), "next": next.UTC().Format(time.RFC3339)}
+				x.NextRunAt = next
+				if err := errors.Join(tx.UpdateSchedule(ctx, x), tx.AddAudit(ctx, e)); err != nil {
+					return err
+				}
+			}
+			if list.Next == "" {
+				return nil
+			}
+			page.Cursor = list.Next
+		}
+	})
 }
 
 var scheduler = core.System("scheduler")

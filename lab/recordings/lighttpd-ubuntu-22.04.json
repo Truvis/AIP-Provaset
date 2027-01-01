@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "name": "lighttpd-ubuntu-22.04",
+  "date": "2026-12-25",
+  "by": "lab",
+  "source": {
+    "image": "ubuntu@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f",
+    "package": "lighttpd 1.4.63-1ubuntu3.1",
+    "setting": "as shipped"
+  },
+  "truth": {
+    "kind": "server",
+    "maker": "Canonical",
+    "product": "Ubuntu",
+    "version": "22.04",
+    "programs": [
+      {
+        "port": 8081,
+        "product": "lighttpd",
+        "version": "1.4.63",
+        "package_version": "1.4.63-1ubuntu3.1"
+      }
+    ]
+  },
+  "exchanges": [
+    {
+      "question": "web",
+      "port": 8081,
+      "bytes": "SFRUUC8xLjEgNDAzIEZvcmJpZGRlbg0KQ29udGVudC1UeXBlOiB0ZXh0L2h0bWwNCkNvbnRlbnQtTGVuZ3RoOiAzNDENCkNvbm5lY3Rpb246IGNsb3NlDQpEYXRlOiBGcmksIDI1IERlYyAyMDI2IDIwOjU4OjQwIEdNVA0KU2VydmVyOiBsaWdodHRwZC8xLjQuNjMNCg0KPD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iaXNvLTg4NTktMSI/Pgo8IURPQ1RZUEUgaHRtbCBQVUJMSUMgIi0vL1czQy8vRFREIFhIVE1MIDEuMCBUcmFuc2l0aW9uYWwvL0VOIgogICAgICAgICAiaHR0cDovL3d3dy53My5vcmcvVFIveGh0bWwxL0RURC94aHRtbDEtdHJhbnNpdGlvbmFsLmR0ZCI+CjxodG1sIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5L3hodG1sIiB4bWw6bGFuZz0iZW4iIGxhbmc9ImVuIj4KIDxoZWFkPgogIDx0aXRsZT40MDMgRm9yYmlkZGVuPC90aXRsZT4KIDwvaGVhZD4KIDxib2R5PgogIDxoMT40MDMgRm9yYmlkZGVuPC9oMT4KIDwvYm9keT4KPC9odG1sPgo="
+    }
+  ]
+}

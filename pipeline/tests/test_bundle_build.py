@@ -159,7 +159,7 @@ def test_what_a_release_has_published(run):
     run()
     out = run.out
     head = {path: lines(out, path)[0] for path in ("rows/debian-12.jsonl.gz", "rows/ubuntu-22.04.jsonl.gz", "rows/alpine-3.24.jsonl.gz", "rows/rhel-9.jsonl.gz")}
-    assert [(h["schema_version"], h.get("published")) for h in head.values()] == [("1.1", "latest"), ("1.1", "all"), ("1.1", "latest"), ("1.0", None)]
+    assert [(h["schema_version"], h.get("published")) for h in head.values()] == [("1.1", "latest"), ("1.2", "all"), ("1.1", "latest"), ("1.0", None)]
     openssh = line(out, "rows/debian-12.jsonl.gz", "openssh")
     entry_of = json.loads((FEEDS / "debian-tracker.json").read_text())["openssh"]["CVE-2024-6387"]["releases"]
     assert openssh["published"] == sorted(set(entry_of["bookworm"]["repositories"].values()))
@@ -177,7 +177,8 @@ def test_what_a_release_has_published(run):
     sid = line(out, "rows/debian-sid.jsonl.gz", "openssh")
     assert sid["published"] == sorted(set(entry_of["sid"]["repositories"].values())) and "2024-6387" in sid["fixed"]["1:9.7p1-7"]
     assert "2026-39894" in line(out, "rows/alpine-edge.jsonl.gz", "cacti")["fixed"]["1.2.31-r0"]
-    assert not [e for e in read_json(out / MANIFEST)["bundles"] if e.get("release") in ("sid", "edge") and not e["complete"]]
+    # The tracker of Debian names what is open, and the database of Alpine only what an update repairs.
+    assert {e["release"]: e["complete"] for e in read_json(out / MANIFEST)["bundles"] if e.get("release") in ("sid", "edge")} == {"sid": True, "edge": False}
 
 
 def test_fixes_are_worth_more_than_the_list_of_packages(run, site, capsys):
@@ -553,7 +554,7 @@ def test_a_first_batch_without_one_feed_says_so(run, site, capsys):
     summary = run()
     assert summary["feeds"]["alpine 3.25"].startswith("missing: ") and "rows/alpine-3.24.jsonl.gz" in tree(run.out)
     assert "rows/alpine-3.25.jsonl.gz" not in tree(run.out)
-    assert "these platforms have no row data" in capsys.readouterr().err and "**no data:**" in (run.out / REPORT).read_text()
+    assert "these platforms have no version data" in capsys.readouterr().err and "**no data:**" in (run.out / REPORT).read_text()
 
 
 @pytest.mark.parametrize("damage, reason", [
@@ -734,7 +735,7 @@ def test_the_command(run, site, tmp_path, monkeypatch, capsys):
     from provaforge.bundles import download
 
     monkeypatch.setattr(config, "BUNDLE_RELEASES", RELEASES)
-    monkeypatch.setattr(download, "Downloads", lambda directory, offline: site.downloads(directory, offline=offline))
+    monkeypatch.setattr(download, "Downloads", lambda directory, **options: site.downloads(directory, **options))
     base = ["bundle", "--out", str(run.out), "--content", str(run.content), "--downloads", str(tmp_path / "downloads"), "--jobs", "1"]
     assert cli.main(base) == 0
     printed = json.loads(capsys.readouterr().out)

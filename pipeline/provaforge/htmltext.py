@@ -150,3 +150,48 @@ def body_to_text(body: bytes, content_type: str) -> str:
     if looks_html:
         return html_to_text(decoded)
     return tidy_text(decoded)
+
+
+class _Rows(HTMLParser):
+    """The rows of tables. A table inside of a cell ends the row around it: nobody writes data like that."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.rows: list[list[str]] = []
+        self._row: list[str] | None = None
+        self._cell: list[str] | None = None
+
+    def handle_starttag(self, tag: str, attrs) -> None:
+        if tag == "tr":
+            self._row, self._cell = [], None
+        elif tag == "td" and self._row is not None:
+            self._end()
+            self._cell = []
+        elif tag == "br" and self._cell is not None:
+            self._cell.append(" ")
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "td":
+            self._end()
+        elif tag == "tr" and self._row is not None:
+            self._end()
+            if self._row:
+                self.rows.append(self._row)
+            self._row = None
+
+    def handle_data(self, data: str) -> None:
+        if self._cell is not None:
+            self._cell.append(data)
+
+    def _end(self) -> None:
+        if self._cell is not None and self._row is not None:
+            self._row.append(" ".join("".join(self._cell).split()))
+        self._cell = None
+
+
+def cells(html: str) -> list[list[str]]:
+    """The text of the cells of every row of every table, without the head."""
+    parser = _Rows()
+    parser.feed(html)
+    parser.close()
+    return parser.rows

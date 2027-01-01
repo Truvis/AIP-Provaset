@@ -185,7 +185,7 @@ func (s *Server) findingData(ctx context.Context, r *Request, id string, q findi
 		}
 		page.Work = openWork(now, f, d.Exception)
 	}
-	page.Form = NewForm(url.Values{"work": {string(cmp.Or(f.Work.State, core.WorkNone))}, "owner": {f.Work.Owner}, "due": {isoDate(f.DueAt)}, "ticket": {f.Work.TicketURL}, "note": {f.Work.Note}})
+	page.Form = NewForm(workValues(f)).Stored(workValues(f), workShared)
 	page.fields()
 	page.CanCheck = page.Operator && d.Running == nil && m.Enabled
 	page.CanExcept = page.Operator && f.Status == core.FindingOpen
@@ -272,6 +272,9 @@ func (s *Server) findingBar(ctx context.Context, r *Request, page *findingPage, 
 
 // answerOf is the verdict in one sentence.
 func answerOf(f core.Finding) string {
+	if f.Fix.Kind == core.FixRelease {
+		return core.WordsOfEnded(f.DetectionID).Answer
+	}
 	switch f.Shown() {
 	case model.VerdictExposed:
 		return "This machine has the flaw, the affected part is in use, and nothing on it prevents the attack."
@@ -288,9 +291,9 @@ func answerOf(f core.Finding) string {
 		case f.Fix.Kind == core.FixUnread && f.InstalledVersion == "":
 			return "It is not known whether this is installed, because the list of packages, the release or a version could not be read."
 		case f.Fix.Kind == core.FixUnread:
-			return "The package is installed, and the release of the system or a version could not be read. So nobody can say whether this build has the fix."
+			return "The package is installed, and the release of the system or a version could not be read. So nothing can be said about this build."
 		}
-		return "The package is installed, and nobody can say whether this build has the fix."
+		return "The package is installed, and the data that this program has does not say whether this build has the fix."
 	case model.VerdictPotential:
 		return "The version in the banner is affected. A banner is not proof."
 	}
@@ -309,8 +312,8 @@ func (s *Server) fixOf(ctx context.Context, r *Request, page *findingPage) error
 		return nil
 	}
 	if f.FixedVersion == "" || f.Fix.Kind != core.FixUpdate {
-		page.FixLead = map[core.FixKind]string{core.FixNone: "The vendor has no fixed version yet.", core.FixSetting: "The vendor has no fixed version yet. A setting ends the exposure.", core.FixSubscription: "The fixed version needs a subscription of the vendor.",
-			core.FixRelease: "This release gets no security fixes any more."}[f.Fix.Kind]
+		page.FixLead = map[core.FixKind]string{core.FixNone: "The vendor has no fixed version yet.", core.FixSetting: "The vendor has no fixed version yet. A setting ends the exposure.", core.FixSubscription: core.WordsOfPaid(f.Fix).Where,
+			core.FixRelease: core.WordsOfEnded(f.DetectionID).Lead}[f.Fix.Kind]
 		unknown := core.WordsOfUnknown(f.Fix)
 		page.FixLead = cmp.Or(page.FixLead, unknown.Lead)
 		page.FixText = []FixSentence{{Before: unknown.Do}}
@@ -322,13 +325,18 @@ func (s *Server) fixOf(ctx context.Context, r *Request, page *findingPage) error
 			page.FixText = []FixSentence{{Before: "It is named below under Mitigation. The finding stays open as not exposed until the update is there."}}
 		case core.FixUnread:
 			page.FixText = []FixSentence{{Before: "What could not be read, and how to change that, stands on the page about ", Href: machineHref(m.ID) + "/access", Link: "the access to this machine", After: ". Install nothing because of this finding."}}
+		case core.FixSubscription:
+			page.FixText = []FixSentence{{Before: core.WordsOfPaid(f.Fix).Do}}
 		case core.FixRelease:
-			page.FixText = []FixSentence{{Before: "Move to a release that still gets them, or accept the risk with a reason and an end date."}}
+			page.FixText = []FixSentence{{Before: core.WordsOfEnded(f.DetectionID).Do}}
+			if of := f.Fix.Service(); of != "" {
+				page.FixText = []FixSentence{{Before: "Subscribers of " + of + " still get fixes for it. Attach the machine there if it is not, move to a release that still gets fixes for everybody, or accept the risk with a reason and an end date."}}
+			}
 		}
 		return nil
 	}
-	row := d.Result.MatchedRow
-	page.FixLead = "Install " + core.Visible(row.Package, 100)
+	// Not the row that decided: a program outside of packages, Windows and a device have none.
+	page.FixLead = "Install " + core.Visible(f.Fix.Package, 100)
 	page.FixVersion = Version{Same: core.Visible(f.FixedVersion, 120)}
 	c, note := core.UpdateOf(f.Fix, d.Installed)
 	if c != "" {
@@ -337,6 +345,9 @@ func (s *Server) fixOf(ctx context.Context, r *Request, page *findingPage) error
 	}
 	if note != "" {
 		page.FixText = append(page.FixText, FixSentence{Before: note})
+	}
+	if row := d.Result.MatchedRow; row != nil && row.Source.Name == "debian-elts" {
+		page.FixText = append(page.FixText, FixSentence{Before: "This is a version of Extended LTS (Freexian). When it came out after the support of " + core.FixSystem(f.Fix) + " had ended, only the repository of Freexian has it, and an update from Debian does not bring it."})
 	}
 	group, err := s.opts.Services.Findings.Fix(ctx, r.Principal, f.Fix.Key())
 	if errors.Is(err, core.ErrNotFound) {
@@ -469,6 +480,13 @@ func noteOf(note string) Pair {
 }
 
 // fields are those of the form beside the finding.
+// workValues is the work on a finding as the form has it.
+func workValues(f core.Finding) url.Values {
+	return url.Values{"work": {string(cmp.Or(f.Work.State, core.WorkNone))}, "owner": {f.Work.Owner}, "due": {isoDate(f.DueAt)}, "ticket": {f.Work.TicketURL}, "note": {f.Work.Note}}
+}
+
+var workShared = []Shared{{Key: "work", ID: "ws", Words: "the work"}, {Key: "owner", ID: "wo", Words: "the owner"}, {Key: "due", ID: "wd", Words: "the due date"}, {Key: "ticket", ID: "wt", Words: "the ticket"}, {Key: "note", ID: "wn", Words: "the note"}}
+
 func (p *findingPage) fields() {
 	f := p.Form
 	f.Name("ws", "work", "the work")
@@ -882,6 +900,20 @@ func (s *Server) findingChange(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	f := detail.Finding
+	again := func(status int, err error) error {
+		page, err2 := s.findingData(r.Context(), r, id, q)
+		if err2 != nil {
+			return err2
+		}
+		page.Form = form
+		page.fields()
+		form.Refuse(err)
+		page.fields()
+		return s.renderFinding(w, r, status, page)
+	}
+	if !form.Rebase(workValues(f), workShared) {
+		return again(http.StatusConflict, nil)
+	}
 	var problems core.Problems
 	due := form.DateEnd("due", &problems, "due_at")
 	// Only what differs is a change: a date of the rule that the form shows
@@ -913,15 +945,7 @@ func (s *Server) findingChange(w http.ResponseWriter, r *Request) error {
 		err = problems.Err()
 	}
 	if core.AsError(err) != nil && core.AsError(err).Code == core.CodeInvalid {
-		page, err2 := s.findingData(r.Context(), r, id, q)
-		if err2 != nil {
-			return err2
-		}
-		page.Form = form
-		page.fields()
-		form.Refuse(err)
-		page.fields()
-		return s.renderFinding(w, r, http.StatusBadRequest, page)
+		return again(http.StatusBadRequest, err)
 	}
 	if err != nil {
 		return err

@@ -1,0 +1,7 @@
+{
+"about":"What Ubuntu's own tracker (https://git.launchpad.net/ubuntu-cve-tracker) says about the archive for everybody, where its OSV records name a fix for subscribers only. pipeline/provaforge/bundles/corrections.py reads it. Each entry was looked up by hand, in the tracker and in the source.",
+"corrections":[
+{"release":"22.04","package":"python-pip","cve":"2026-8643","answer":"not_affected","tracker":"jammy_python-pip: not-affected (distlib < 0.3.7 restricts entry point names)","seen":"pip 22.0.2 has distlib 0.3.4, whose ENTRY_RE takes no path separator in a name","checked":"2026-12-26"},
+{"release":"24.04","package":"xrdp","cve":"2023-40184","answer":"not_affected","tracker":"noble_xrdp: not-affected (0.9.24-4)","seen":"NEWS.md of xrdp names the fix for 0.9.23, and 24.04 came out with 0.9.24-4","checked":"2026-12-26"},
+{"release":"24.04","package":"xrdp","cve":"2023-42822","answer":"not_affected","tracker":"noble_xrdp: not-affected (0.9.24-4)","seen":"NEWS.md of xrdp names the fix for 0.9.23.1, and 24.04 came out with 0.9.24-4","checked":"2026-12-26"}
+]}

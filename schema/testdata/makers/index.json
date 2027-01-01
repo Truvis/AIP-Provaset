@@ -1,0 +1,152 @@
+{
+  "schema_version": "1.4",
+  "content_version": 43,
+  "generated_at": "2026-12-24T00:00:00Z",
+  "expires_at": "2027-01-07T00:00:00Z",
+  "min_engine": "0.5.0",
+  "entries": [],
+  "bundles": [
+    {
+      "path": "rows/dotnet-framework-all.jsonl.gz",
+      "kind": "rows",
+      "sha256": "8d74b5a0e988623f24b638f98c63f92f57a2d7bbc8e08419d3af79745f06201e",
+      "size": 299,
+      "raw_size": 405,
+      "records": 1,
+      "distro": "dotnet-framework",
+      "release": "all",
+      "feed": "msrc-cvrf",
+      "feed_time": "2026-12-23T18:00:00Z",
+      "url": "https://www.cve.org/CVERecord?id={id}",
+      "licence": "own terms",
+      "complete": false
+    },
+    {
+      "path": "rows/exchange-15.2-all.jsonl.gz",
+      "kind": "rows",
+      "sha256": "1d134715059f12c267419bfdccaa902fed60ca0c7d33bad9b391130c1fad08d2",
+      "size": 395,
+      "raw_size": 719,
+      "records": 2,
+      "distro": "exchange-15.2",
+      "release": "all",
+      "feed": "msrc-cvrf",
+      "feed_time": "2026-12-23T18:00:00Z",
+      "url": "https://www.cve.org/CVERecord?id={id}",
+      "licence": "own terms",
+      "complete": false
+    },
+    {
+      "path": "rows/ivanti-epmm-all.jsonl.gz",
+      "kind": "rows",
+      "sha256": "6ae0ab5a5aee5df6b445507889c160b9886488c6d454e3073fbb1b034737d571",
+      "size": 511,
+      "raw_size": 977,
+      "records": 1,
+      "distro": "ivanti-epmm",
+      "release": "all",
+      "feed": "cve-list",
+      "feed_time": "2026-12-23T18:00:00Z",
+      "url": "https://www.cve.org/CVERecord?id={id}",
+      "licence": "CVE Terms of Use",
+      "complete": false
+    },
+    {
+      "path": "rows/maker-example-all.jsonl.gz",
+      "kind": "rows",
+      "sha256": "c84b14768e174c066e63e43ebc33bb7fd2afba75bb9848e2a356ee7c1e2c15dc",
+      "size": 339,
+      "raw_size": 589,
+      "records": 2,
+      "distro": "maker-example",
+      "release": "all",
+      "feed": "maker-tomcat",
+      "feed_time": "2026-12-23T18:00:00Z",
+      "url": "https://www.cve.org/CVERecord?id={id}",
+      "licence": "none found",
+      "complete": false
+    },
+    {
+      "path": "rows/maven-all.jsonl.gz",
+      "kind": "rows",
+      "sha256": "2bea14d3048af3842a9f78516082871f33e62315ebb6f57cc485502865531622",
+      "size": 276,
+      "raw_size": 368,
+      "records": 1,
+      "distro": "maven",
+      "release": "all",
+      "feed": "cve-list",
+      "feed_time": "2026-12-23T18:00:00Z",
+      "url": "https://www.cve.org/CVERecord?id={id}",
+      "licence": "CVE Terms of Use",
+      "complete": false
+    },
+    {
+      "path": "rows/windows-server-2025.jsonl.gz",
+      "kind": "rows",
+      "sha256": "2d28102c6beb94990995099be42452862d47fda9076a9340e539de623dab65c4",
+      "size": 441,
+      "raw_size": 957,
+      "records": 2,
+      "distro": "windows-server",
+      "release": "2025",
+      "feed": "msrc-cvrf",
+      "feed_time": "2026-12-23T18:00:00Z",
+      "url": "https://www.cve.org/CVERecord?id={id}",
+      "licence": "own terms",
+      "complete": false
+    }
+  ],
+  "revoked": [],
+  "withdrawn": [
+    {
+      "id": "CVE-2099-0204",
+      "reason": "rejected"
+    }
+  ],
+  "revoked_rows": [
+    {
+      "id": "CVE-2099-0601",
+      "distro": "maven",
+      "release": "all",
+      "package": "org.example:example-core"
+    }
+  ],
+  "platforms": [
+    {
+      "distro": "ivanti-epmm",
+      "release": "11",
+      "end_of_support": "2025-10-31",
+      "url": "https://example.org/end",
+      "attacked": [
+        "2099-0203",
+        "2099-0299"
+      ]
+    }
+  ],
+  "retired": [
+    {
+      "id": "example-router-1",
+      "kind": "model",
+      "name": "Example Router 1",
+      "matches": [
+        "ER-1",
+        "ER-1 rev B"
+      ],
+      "url": "https://example.org/end",
+      "attacked": [
+        "2099-0701"
+      ]
+    },
+    {
+      "id": "example-player",
+      "kind": "program",
+      "name": "Example Player",
+      "matches": [
+        "example-player"
+      ],
+      "end_of_support": "2020-12-31",
+      "url": "https://example.org/end"
+    }
+  ]
+}

@@ -129,6 +129,12 @@ Exit codes: 0 no `exposed` or `potential` finding, 1 at least one, also when ano
 | `internal/eval` | CEL environment, three-valued evaluation, the verdict function, lint rules, embedded test runner | `model`, `schema`, `vercmp` |
 | `internal/collect` | Transports and fact collectors | `model`, `schema` |
 | `internal/content` | Sources, signature and hash checks, rollback, freshness, state | `model`, `schema` |
+| `internal/rows` | The files of the content: reading, lookup, the decision for the packages of one host | `model`, `vercmp`, `origin`, `kernels`, `makers`, `windows`, `blocks`, `cve` |
+| `internal/makers`, `internal/scheme` | Rows about systems, programs and libraries, and the comparison of their versions | `model`, `blocks`, `cve` |
+| `internal/windows`, `internal/document` | The rule for a build of Windows and for three settings, and the file that a machine records about itself, with its programs | `model`, `cve` |
+| `internal/onelogin` | A login with one key and one signature per connection, for SSH targets and devices | none |
+| `internal/device`, `internal/snmp` | Ways of asking a device for its version: vSphere, SNMPv3, two APIs, ten command lines, UPnP. Which identities a person has approved | `model` |
+| `internal/blocks`, `internal/cve` | Lines kept packed in memory, and CVE numbers as small values | Standard library |
 | `internal/probe` | HTTP fingerprint probes and their safe-check lint | `model`, `schema` |
 | `internal/report` | JSON and table output, exit code | `model`, `schema` |
 | `internal/scan` | Orchestration: wires the packages above | Everything |

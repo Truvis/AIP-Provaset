@@ -477,6 +477,16 @@ func TestOldReportsGoUnlessKept(t *testing.T) {
 	b.report(t, one.ID)
 	b.clock = sampleNow.Add(400*day + time.Hour)
 	b.svc.step(ctx)
+	b.report(t, one.ID) // the clock can be wrong: the console has never been seen near this day
+	b.do(t, func(tx core.Tx) error {
+		for at := b.clock.Add(-4 * day); !at.After(b.clock); at = at.Add(12 * time.Hour) {
+			if err := core.NoteClock(ctx, tx, at); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	b.svc.step(ctx)
 	_, err := b.svc.Get(ctx, operator, one.ID)
 	wantCode(t, err, core.CodeNotFound)
 	b.report(t, two.ID)
@@ -526,6 +536,28 @@ func TestPlansRunAtTheirTime(t *testing.T) {
 	plan, _ = b.svc.Plan(ctx, operator, plan.ID)
 	if want := time.Date(2027, 1, 25, 5, 0, 0, 0, time.UTC); !plan.NextRunAt.Equal(want) {
 		t.Errorf("next run %v, want %v", plan.NextRunAt, want)
+	}
+}
+
+// A clock that ran ahead for a moment does not hold the reports up until its day comes.
+func TestPlansAfterAClockThatRanAhead(t *testing.T) {
+	b := newBench(t, estate{machines: 1, days: 2, feed: 1})
+	def := core.ReportDefinition{Type: core.ReportExecutive, Title: "x", Formats: []core.ReportFormat{core.FormatHTML}}
+	plan, err := b.svc.SavePlan(ctx, operator, core.ReportPlan{Name: "Daily", Definition: def, Enabled: true, Cadence: &core.Cadence{Kind: core.CadenceDaily, Hour: 6, Zone: "UTC"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.clock = time.Now() // with what a process measures besides the clock
+	b.svc.step(ctx)
+	if b.svc.looked != b.svc.looked.Round(0) {
+		t.Errorf("the worker does not remember the clock: %v", b.svc.looked)
+	}
+	b.clock = sampleNow.Add(25 * day)
+	b.svc.step(ctx)
+	b.clock = sampleNow.Add(time.Hour)
+	b.svc.step(ctx)
+	if plan, _ = b.svc.Plan(ctx, operator, plan.ID); plan.NextRunAt.After(b.clock.Add(day)) || plan.LastRunAt.After(b.clock) {
+		t.Errorf("on %v the next run is %v, and the last one %v", b.clock, plan.NextRunAt, plan.LastRunAt)
 	}
 }
 

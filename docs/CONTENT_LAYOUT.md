@@ -14,6 +14,7 @@ Marks: **[R1]** (`docs/research/content-layout-others.md`) and **[R2]** (`docs/r
 | Labels | `content/taxonomy.yaml`, and the `taxonomy` field of each check | product groups in lists and pages | yes |
 | What was taken back | `content/withdrawn.yaml` | `revoked` in the index, a note in the catalogue | yes |
 | Version rows, titles, "known exploited" | the public feeds | packed files per feed and release (`docs/COVERAGE.md` section 1) | **never** |
+| Rules that say what a device is | one JSON file per product in `content/fingerprints/`, proven by `lab/recordings/` | `fingerprints.json` with its signature, by `internal/tools/fingerprints pack` | source yes, built files no |
 | End of support of each release | `content/platforms.json` (branch `coverage`) | copied into the index | yes |
 | The big searchable list | none, it is an output | built by the console on the customer's machine | never |
 | The list of our checks for customers | none, it is an output | `catalogue.json` and `coverage.md`, by `provaforge catalogue` | never |
@@ -31,6 +32,8 @@ content/
   taxonomy.yaml                         the closed lists
   withdrawn.yaml                        what was taken back, and why
   platforms.json                        end of support per release
+  retired.json                          models and programs without support, 55 and 26 since 2026-12-26
+  fingerprints/<product>.json           rules that say what a device is
   detections/<year>/<ID>/
       <ID>.json                         the check. Only this file is shipped
       research.md  states.yaml  break.md    its dossier
@@ -39,6 +42,7 @@ content/
 lab/
   fixtures/<name>/                      one directory per fixture, with its own fixture.yaml
   observations/<name>/                  what the scanner saw there
+  recordings/<name>.json                what real servers and devices say, byte by byte. Never shipped
 dist/                                   everything that is built, ignored by git
 ```
 
@@ -139,6 +143,7 @@ A breaker must not see the research before writing its own attacks (`docs/COVERA
 - **The same content gives the same bytes.** There is no clock in it. Python 3.11, 3.12 and 3.13 gave identical files [M]. Anybody can build it again and compare.
 - **It belongs to one index.** With `--index` it holds exactly the checks of that signed index and names its sha256. A console uses it only with that index. That also rules out an old catalogue.
 - Without `--index` it is a list of work in progress, says so on top, and only a `dev-` key signs it.
+- `scripts/update-content.sh` makes it for the content of an installed console, right after the list is signed and without the numbers of the feeds, which the console does not read. When it cannot be made, the content is used without it: no verdict depends on it.
 - An index is never accepted as a catalogue and the other way round, although one key signs both. There is a test for that.
 - Nothing is written while one check contradicts the lists.
 - With the real bundles it counts 74,342 CVEs in the 38 files of the platforms in 1.7 to 1.9 s, four runs [M]. R2 found the same number with a program of its own.

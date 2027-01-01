@@ -75,6 +75,9 @@ type Release struct {
 	// first one in it to the last. A version between them that is missing was
 	// never part of the release.
 	All bool
+	// First is the version that the release came out with. Empty when nobody told.
+	// It is asked for Alpine only, whose Versions have the newest one alone.
+	First string
 	// Bounds returns every fixed version that the rows of the release name for
 	// the package. They are versions that somebody has seen. May be nil.
 	Bounds func() []string
@@ -116,7 +119,8 @@ type Origin struct {
 	Why string
 	// between is true for an Own build of Debian without a mark, when the last
 	// version of the release came with a new upstream version. The build can be
-	// the one that the release came with, or one that was never in it.
+	// the one that the release came with, or one that was never in it. Neither
+	// has a fix whose version names the release.
 	between bool
 	// guess is true for an Own build of which only this is known: it is not
 	// above the version that the release has.
@@ -124,13 +128,25 @@ type Origin struct {
 	// kept is the older release that has published an Own or Open build, when this
 	// one, as far as it is known, has not. "" for every other build.
 	kept string
+	// leftover is true for an Own build of SUSE that names an older service pack.
+	// Unlike kept it says nothing against a fixed version: the numbers of SUSE go up
+	// from one service pack to the next.
+	leftover bool
 	// Vendor is true for a Foreign build whose builder is another one than the
 	// distribution. It mostly is the software as it was published, without the
 	// fixes that a distribution takes back to an older version.
 	Vendor bool
 	// backport is true for a build from the backports archive of the release.
 	backport bool
+	// series is true for a kernel of another upstream series than that of the
+	// release, except a backport and what Debian develops on. The numbers of its
+	// fixes are those of its own release and of no other one.
+	series bool
 }
+
+// OtherSeries reports whether a build is the kernel of another release. Nothing but
+// the rows of that release says anything about it.
+func (o Origin) OtherSeries() bool { return o.series }
 
 // Kept is the older release that has published the build, when the one that it is
 // seen from has not: the machine was upgraded and kept it. "" for every other build.
@@ -173,6 +189,8 @@ type Answer struct {
 	Why string
 	// Vendor is that of the Origin.
 	Vendor bool
+	// One is true when nobody knows about this flaw, although the build is known.
+	One bool
 }
 
 // Judge checks the claim of a release about a build that may not be one of its
@@ -198,10 +216,16 @@ func (w World) Judge(p Package, release string, here Claim, others []Claim) Answ
 	}
 	o := w.Origin(p, release, here.Release)
 	all := append(slices.Clip(others), here)
+	if o.series && !slices.ContainsFunc(others, func(c Claim) bool { return o.Home != "" && model.ReleaseMatches(c.Release.Name, o.Home) }) {
+		return Answer{State: Undetermined, By: -1, Why: p.Name + " " + p.compared() + " " + o.Why}
+	}
+	if a, ok := w.olderSays(p, here, o, others); ok {
+		return a
+	}
 	if here.State == Clean && (w.Holds(p, here, o) || o.Kind == Open && closest(p, here, others) || w.fromUpstream(p, here, all)) {
 		return Answer{State: Clean, By: -1}
 	}
-	if here.State == Clean && here.Bound == "" && o.kept != "" {
+	if here.State == Clean && here.Bound == "" && (o.kept != "" || o.leftover) {
 		i := leftOver(p, here, others)
 		if i < 0 || others[i].State == Clean {
 			return Answer{State: Clean, By: -1}
@@ -214,8 +238,14 @@ func (w World) Judge(p Package, release string, here Claim, others []Claim) Answ
 		}
 	}
 	a := Answer{State: Undetermined, By: -1}
+	withheld, _ := Withheld(p.compared(), here.Bound)
 	if o.Kind != Foreign {
 		a = w.elsewhere(p, o, release, others)
+		if withheld && here.State == Clean && o.Kind != Elsewhere && a.State != Clean {
+			// A newer version of the software for everybody, after a fix for
+			// subscribers. That another release has a higher number says nothing.
+			a = Answer{State: Undetermined, By: -1}
+		}
 	} else if i := slices.IndexFunc(others, func(c Claim) bool { return w.fromUpstream(p, c, all) }); i >= 0 {
 		return Answer{State: Clean, By: i}
 	}
@@ -243,7 +273,7 @@ func (w World) Judge(p Package, release string, here Claim, others []Claim) Answ
 		(w.mainLine(p, here.Release, here.Bound) || slices.ContainsFunc(others, func(c Claim) bool {
 			// Two releases with one fixed version took it from the same line, before
 			// they began. A build that nothing speaks against is from after that.
-			return here.Bound != "" && c.Bound == here.Bound && (o.Kind == Open || w.follows(p, c.Bound)) || c.State == Clean && w.mainLine(p, c.Release, c.Bound)
+			return here.Bound != "" && !esm.MatchString(here.Bound) && c.Bound == here.Bound && (o.Kind == Open || w.follows(p, c.Bound)) || c.State == Clean && w.mainLine(p, c.Release, c.Bound)
 		})) {
 		return Answer{State: Clean, By: -1}
 	}
@@ -349,6 +379,9 @@ func (w World) elsewhere(p Package, o Origin, release string, others []Claim) An
 			}
 		case c.State == Affected:
 			return Answer{State: Affected, By: i}
+		case dev && home != "" && c.Bound == "" && isKernel(p):
+			// The line never had the flaw. The kernel that a release keeps takes the
+			// updates of its own series, and one of these can have brought it.
 		case w.Holds(p, c, from) || w.mainLine(p, c.Release, c.Bound):
 			return Answer{State: Clean, By: i}
 		}
@@ -362,7 +395,9 @@ func (w World) elsewhere(p Package, o Origin, release string, others []Claim) An
 // Developing reports whether a release is no release but the line that the
 // distribution develops on: "sid" of Debian and "edge" of Alpine. Releases have
 // numbers.
-func Developing(name string) bool { return name != "" && (name[0] < '0' || name[0] > '9') }
+func Developing(name string) bool {
+	return name != "" && name != model.ReleaseAll && (name[0] < '0' || name[0] > '9')
+}
 
 func compareBool(a, b bool) int {
 	switch {
@@ -380,17 +415,32 @@ func (w World) Holds(p Package, c Claim, o Origin) bool {
 	if c.Before {
 		return true
 	}
-	if c.Bound == "" {
-		return (o.Kind == Own || o.Kind == Open) && o.kept == ""
+	if c.Bound == "" && p.Ecosystem == model.EcosystemAPK && c.Release.First != "" {
+		return (o.Kind == Own || o.Kind == Open) && !before(p, c.Release)
 	}
+	if c.Bound == "" {
+		return (o.Kind == Own || o.Kind == Open) && o.kept == "" && !o.leftover && (p.Ecosystem != model.EcosystemAPK || !w.hasOlder(c.Release))
+	}
+	if w.Distro == "rhel" && (o.kept != "" || laterMinor(p, c.Bound)) {
+		return false // olderSays has the answer
+	}
+	return w.updateOf(p, c, o)
+}
+
+// updateOf reports whether a build is an update of the fixed version of a claim, or
+// has the fix for another reason that does not depend on who kept it.
+func (w World) updateOf(p Package, c Claim, o Origin) bool {
 	if upstreamOnly(p, c.Bound) {
 		return true
 	}
-	if !w.sameEpoch(p, c.Bound) {
+	if withheld, _ := Withheld(p.compared(), c.Bound); withheld || !w.sameEpoch(p, c.Bound) {
 		return false
 	}
 	if Backport(p.Version) && Backport(c.Bound) && o.backport {
 		return true // both are from the backports archive
+	}
+	if p.Ecosystem == model.EcosystemRPM && !o.Vendor && rpmProduct(p.Version) != "" && rpmProduct(p.Version) == rpmProduct(c.Bound) {
+		return true // both are for one product, and the package has rows of Enterprise Linux as well
 	}
 	if (o.guess || Developing(c.Release.Name)) && !isKernel(p) && !w.madeForRelease(p.Ecosystem, c.Bound) && !w.follows(p, c.Bound) {
 		return false
@@ -400,9 +450,12 @@ func (w World) Holds(p Package, c Claim, o Origin) bool {
 
 // why says why a claim does not hold.
 func (w World) why(p Package, c Claim, o Origin) string {
+	withheld, _ := Withheld(p.compared(), c.Bound)
 	switch {
 	case o.Why != "":
 		return o.Why
+	case withheld:
+		return fmt.Sprintf("does not carry the mark of Ubuntu Pro, and the fixed version of %s, %s, is for its subscribers only", Title(w.Distro, c.Release.Name), c.Bound)
 	case c.Bound != "" && !w.sameEpoch(p, c.Bound):
 		return fmt.Sprintf("has another epoch than %s, the fixed version of %s", c.Bound, Title(w.Distro, c.Release.Name))
 	}
@@ -424,6 +477,27 @@ func upstreamOnly(p Package, bound string) bool {
 	_, have := cutEpoch(software(p.Ecosystem, p.compared()))
 	_, want := cutEpoch(bound)
 	return p.Ecosystem == model.EcosystemRPM && !less(p.Ecosystem.Scheme(), have, want)
+}
+
+// esm matches what Ubuntu adds to the versions that only subscribers of Ubuntu Pro
+// get: mostly +esm1 or ~esm1, and 2.0.1ubuntu0.20.04.2esm2 for python-apt.
+var esm = regexp.MustCompile(`esm[0-9]`)
+
+// ForSubscribers reports whether a version carries the mark of Ubuntu Pro.
+func ForSubscribers(version string) bool {
+	return strings.Contains(version, "esm") && esm.MatchString(version)
+}
+
+// Withheld reports whether a fixed version is one for subscribers of Ubuntu Pro and
+// a build is one that everybody gets. The two archives have lines of their own.
+// redis 5:6.0.16-1ubuntu1.2 came out after 5:6.0.16-1ubuntu1+esm2, sorts above it and
+// has nothing of it. same tells that both are of one version of the software. A
+// later one can have the fix from its makers.
+func Withheld(build, bound string) (withheld, same bool) {
+	if !strings.Contains(bound, "esm") || !esm.MatchString(bound) || esm.MatchString(build) {
+		return false, false
+	}
+	return true, software(model.EcosystemDeb, build) == software(model.EcosystemDeb, bound)
 }
 
 // taken matches the fixed version of an update that brought a new version of the
@@ -492,9 +566,17 @@ func number(s string) int {
 	return n
 }
 
+var titles = map[string]string{
+	"debian": "Debian", "ubuntu": "Ubuntu", "rhel": "Red Hat Enterprise Linux", "alpine": "Alpine",
+	"almalinux": "AlmaLinux", "rocky": "Rocky Linux", "ol": "Oracle Linux", "amzn": "Amazon Linux", "fedora": "Fedora",
+	"azurelinux": "Azure Linux", "mariner": "Azure Linux", "opensuse-leap": "openSUSE Leap", "opensuse-tumbleweed": "openSUSE Tumbleweed",
+	"sles": "SUSE Linux Enterprise Server", "sles_sap": "SUSE Linux Enterprise Server for SAP", "sled": "SUSE Linux Enterprise Desktop",
+	"sl-micro": "SUSE Linux Micro", "sle-micro": "SUSE Linux Enterprise Micro",
+}
+
 // Title is the name of a release for people.
 func Title(distro, release string) string {
-	name := map[string]string{"debian": "Debian", "ubuntu": "Ubuntu", "rhel": "Red Hat Enterprise Linux", "alpine": "Alpine"}[distro]
+	name := titles[distro]
 	if name == "" {
 		name = distro
 	}
@@ -509,13 +591,19 @@ func (w World) Origin(p Package, release string, r Release) Origin {
 	case model.EcosystemDeb:
 		o = w.deb(p, release, r)
 	case model.EcosystemRPM:
-		o = w.rpm(p, release)
+		o = w.rpm(p, release, r)
 	case model.EcosystemAPK:
 		return w.apk(p, r)
 	}
-	if isKernel(p) && (o.Kind == Own || o.Kind == Open) && !slices.Contains(r.Versions, p.Version) {
-		if other, ok := w.otherKernel(p, r); ok {
+	if !isKernel(p) || o.Kind == Foreign || o.backport {
+		return o
+	}
+	if other, ok := w.otherKernel(p, r); ok {
+		if o.Kind != Elsewhere {
 			return other
+		}
+		if o.series = other.series; o.Home == "" {
+			o.Home = other.Home
 		}
 	}
 	return o
@@ -527,7 +615,9 @@ func passes(p Package, r Release, bound string, o Origin) bool {
 	switch p.Ecosystem {
 	case model.EcosystemDeb:
 		// Updates of Debian name the release. A build without the mark that is
-		// above such a fix was not in the release.
+		// above such a fix was not in the release, or it is the first one of it
+		// and the feed has the fix under a wrong number: 9.0.0-3+deb12u1 for
+		// vitrage, which was 9.0.0-3.1 and got the fix in 9.0.0-3.1+deb12u1.
 		return o.between && debMark(bound) == r.Name
 	case model.EcosystemRPM:
 		// The fix of 9.2 in 30.el9_2.3 says nothing about 34.el9, which was
@@ -645,15 +735,21 @@ func plain(v string) string {
 
 func (w World) deb(p Package, release string, r Release) Origin {
 	v := rebuilt.ReplaceAllString(p.Version, "")
+	if p.Vendor != "" && !strings.EqualFold(p.Vendor, w.Distro) {
+		// Somebody else can have built a version that the release has as well.
+		return Origin{Kind: Foreign, Vendor: true, Why: fmt.Sprintf("was built by %s and not by %s", quoted(p.Vendor), Title(w.Distro, ""))}
+	}
 	if slices.Contains(r.Versions, v) || slices.Contains(r.Versions, p.Version) {
-		return Origin{Kind: Own}
+		return Origin{Kind: Own, between: !r.All && debMark(v) == "" && less(model.SchemeDeb, v, newest(model.SchemeDeb, r.Versions)) && v == oldest(model.SchemeDeb, r.Versions)}
 	}
 	if o, ok := w.foreignDeb(p, v); ok {
 		return o
 	}
 	for _, other := range w.Releases {
-		// Without a list of its own versions the release may have it too.
-		if other.Name != r.Name && other.All && len(r.Versions) > 0 && slices.Contains(other.Versions, v) {
+		// Without a list of its own versions the release may have it too. What an
+		// older release of Debian has had is for kept to say.
+		if other.Name != r.Name && len(r.Versions) > 0 && (other.All && slices.Contains(other.Versions, v) ||
+			w.Distro == "debian" && !Developing(other.Name) && Later(other.Name, r.Name) && Had(other, v) && !Had(r, v)) {
 			return Origin{Kind: Elsewhere, Home: other.Name, Why: "was published for " + Title(w.Distro, other.Name) + " and not for " + Title(w.Distro, release)}
 		}
 	}
@@ -692,6 +788,13 @@ func (w World) deb(p Package, release string, r Release) Origin {
 	return Origin{Kind: Elsewhere, Why: "is newer than " + last + ", the last version known to be published for " + Title(w.Distro, release)}
 }
 
+// Had reports whether a release has had a version: it is in the list, or an update
+// of Debian in the list carries on from it. 6.8.2-1+deb12u1 is one of 6.8.2-1.
+// 2.4.68-1~deb12u1 is a build of a version that a newer release has.
+func Had(r Release, v string) bool {
+	return slices.ContainsFunc(r.Versions, func(k string) bool { return k == v || strings.HasPrefix(k, v+"+deb") })
+}
+
 func (w World) mark(v string) string {
 	if w.Distro == "ubuntu" {
 		if m := ubuntuMark.FindAllStringSubmatch(v, -1); len(m) > 0 {
@@ -702,15 +805,25 @@ func (w World) mark(v string) string {
 	return debMark(v)
 }
 
+// BuiltFor returns the release that the version of a package names, in the form in
+// which the distribution itself marks its updates, or "": 11 for 2.7.18-8+deb11u1,
+// 7 for 1.0.2k-26.el7_9 of Red Hat. The mark says little on Ubuntu, whose releases
+// take over versions of the ones before: 22.04 has gitlab-shell
+// 13.19.1-2ubuntu0.20.04.3.
+func BuiltFor(distro string, p Package) string {
+	switch {
+	case distro == "debian" && (p.Vendor == "" || strings.EqualFold(p.Vendor, distro)):
+		return debMark(WithoutBackport(p.Version))
+	case distro == "rhel" && slices.Contains(vendors[distro], p.Vendor):
+		return rpmTag(p.Version).major
+	}
+	return ""
+}
+
 // foreignDeb recognises a build that no release of the distribution has.
 func (w World) foreignDeb(p Package, v string) (Origin, bool) {
 	no := func(format string, args ...any) (Origin, bool) {
 		return Origin{Kind: Foreign, Why: fmt.Sprintf(format, args...)}, true
-	}
-	if p.Vendor != "" && !strings.EqualFold(p.Vendor, w.Distro) {
-		o, _ := no("was built by %s and not by %s", quoted(p.Vendor), Title(w.Distro, ""))
-		o.Vendor = true
-		return o, true
 	}
 	if w.Distro == "ubuntu" && isKernel(p) && kernels.Mainline(v) {
 		o, _ := no("is a plain kernel that Ubuntu builds for tests, without the fixes that it adds to its own")
@@ -718,7 +831,7 @@ func (w World) foreignDeb(p Package, v string) (Origin, bool) {
 		return o, true
 	}
 	if strings.Contains(strings.ToLower(v), "fips") && !w.has(func(k string) bool { return strings.Contains(strings.ToLower(k), "fips") }) {
-		return no("belongs to the fips stream (%s), which has versions and fixes of its own", wordIn(v, "fips"))
+		return no("belongs to the fips stream (%s), which has versions and fixes of its own, and the records of "+Title(w.Distro, "")+" about them are not in this data", wordIn(v, "fips"))
 	}
 	if w.known() && !w.knownEpoch(p) {
 		return no("has the epoch %s, and no version that is known of %s has it", epoch(v), Title(w.Distro, ""))
@@ -766,6 +879,15 @@ func WithoutBackport(v string) string {
 	return v
 }
 
+// PortedTo returns the release of Debian for which the backports archive built a
+// version, 12 for 3.7-3~bpo12+1, or "".
+func PortedTo(v string) string {
+	if !Backport(v) {
+		return ""
+	}
+	return bpoRE.FindStringSubmatch(v)[1]
+}
+
 // Backport reports whether a version comes from the backports archive.
 func Backport(v string) bool {
 	return strings.Contains(v, "~bpo") && bpoRE.MatchString(v) // most versions need no expression
@@ -807,23 +929,14 @@ func sameSeries(p Package, a, b string) bool {
 }
 
 // series is the first two numbers of the upstream version.
-func series(v string) string {
-	_, v = cutEpoch(v)
-	parts := seriesRE.FindStringSubmatch(v)
-	if parts == nil {
-		return ""
-	}
-	return parts[1]
-}
-
-var seriesRE = regexp.MustCompile(`^([0-9]+\.[0-9]+)(?:[^0-9]|$)`)
+func series(v string) string { return kernels.UpstreamSeries(v) }
 
 // --- rpm ---------------------------------------------------------------------
 
 // vendors is what the VENDOR field of a distribution's own packages says. A
 // distribution that is missing here is not checked.
 var vendors = map[string][]string{
-	"rhel": {"Red Hat, Inc."}, "rocky": {"Rocky Enterprise Software Foundation", "Rocky"}, "almalinux": {"AlmaLinux"},
+	"rhel": {"Red Hat, Inc."}, // the others are in rpmFamilies
 }
 
 type tag struct{ major, minor, rest string }
@@ -832,8 +945,11 @@ var (
 	// elTag is the end of the release of a package for Enterprise Linux:
 	// el9, el9_4, el9_4.2, el8.0.1.
 	elTag    = regexp.MustCompile(`[._]el([0-9]{1,2})(?:_([0-9]{1,2}))?((?:\.[0-9]+)*)$`)
-	elModule = regexp.MustCompile(`\.module[+_]el([0-9]{1,2})(?:\.([0-9]{1,2}))?(?:\.[0-9]+)?\+[0-9]+\+[0-9a-f]+(?:\.[0-9]+)*$`)
+	elModule = regexp.MustCompile(`\.module[+_]el([0-9]{1,2})(?:\.([0-9]{1,2}))?(?:\.[0-9]+)?(?:\.z)?\+[0-9]+\+[0-9a-f]+(?:\.[0-9]+)*$`)
 	elAny    = regexp.MustCompile(`el[0-9]{1,2}.*$`)
+	// elProduct is the end of the release of a package for a product on top of
+	// Enterprise Linux: el9fdp, el9fdp.6 for Fast Datapath.
+	elProduct = regexp.MustCompile(`[._]el([0-9]{1,2}[a-z]+)(?:\.[0-9]+)*$`)
 	// group is the mark of a special interest group of CentOS.
 	group = regexp.MustCompile(`\.[a-z0-9]+\+[a-z]+\.el[0-9]`)
 	// product is the mark of a middleware product of Red Hat, such as JBoss Web Server (ep6, ep7) and JBoss Core Services
@@ -860,7 +976,32 @@ func rpmStem(v string) string {
 	return v
 }
 
-func (w World) rpm(p Package, release string) Origin {
+// rpmProduct returns the release and the product that the version of an rpm
+// names, 9fdp for 3.3.0-92.el9fdp. Empty for a package of Enterprise Linux itself.
+func rpmProduct(v string) string {
+	if m := elProduct.FindStringSubmatch(v); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+// ofProduct reports whether every row of a release about a package is about
+// builds for the product that the installed one names. Open vSwitch is in no
+// repository of Enterprise Linux 9 but in that of Fast Datapath, and Red Hat's
+// rows for 9 name el9fdp.
+func ofProduct(p Package, r Release) bool {
+	product := rpmProduct(p.Version)
+	if product == "" || r.Bounds == nil {
+		return false
+	}
+	bounds := r.Bounds()
+	return len(bounds) > 0 && !slices.ContainsFunc(bounds, func(b string) bool { return rpmProduct(b) != product })
+}
+
+func (w World) rpm(p Package, release string, r Release) Origin {
+	if o, ok := w.otherRPM(p, release); ok {
+		return o
+	}
 	want := vendors[w.Distro]
 	known := slices.Contains(want, p.Vendor)
 	if p.Vendor != "" && len(want) > 0 && !known {
@@ -873,6 +1014,8 @@ func (w World) rpm(p Package, release string) Origin {
 	switch {
 	case product.MatchString(p.Version):
 		return Origin{Kind: Foreign, Why: fmt.Sprintf("has %q in its release, which is the mark of another product of Red Hat", product.FindStringSubmatch(p.Version)[1])}
+	case t.major == "" && ofProduct(p, r):
+		return Origin{Kind: Own}
 	case t.major == "" && elAny.MatchString(p.Version):
 		return Origin{Kind: Foreign, Why: fmt.Sprintf("has %q in its release, as no package of %s itself does", elAny.FindString(p.Version), Title(w.Distro, ""))}
 	case t.major == "" && known:

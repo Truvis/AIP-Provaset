@@ -22,7 +22,7 @@ func (t *tx) ContentVersions(ctx context.Context, page core.Page) (core.List[cor
 }
 
 func (t *tx) AddContentVersion(ctx context.Context, v core.ContentVersion) error {
-	_, err := t.exec(ctx, "INSERT INTO content_versions ("+versionColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+	_, err := t.exec(ctx, "INSERT INTO content_versions ("+versionColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET detections = excluded.detections, skipped = excluded.skipped",
 		v.Version, ms(v.ActivatedAt), ms(v.GeneratedAt), ms(v.ExpiresAt), v.KeyID, v.Detections, v.Skipped, v.Compared,
 		asJSON{notNil(v.Added)}, asJSON{notNil(v.Changed)}, asJSON{notNil(v.Removed)}, v.AddedN, v.ChangedN, v.RemovedN, v.Files, v.FilesChanged, asJSON{notNil(v.FilesRemoved)}, v.Opened, v.Retired)
 	return err
@@ -114,12 +114,21 @@ func (t *tx) namedNumbers(ctx context.Context, query string, args ...any) (map[s
 }
 
 func (t *tx) OpenDetections(ctx context.Context) (map[string]int, error) {
-	return t.namedNumbers(ctx, "SELECT d.id, n.n FROM (SELECT detection, sum(n) AS n FROM open_by_detection GROUP BY detection) n JOIN detections d ON d.seq = n.detection")
+	// A finding under an exception is not open for a reader. The table counts it, and
+	// few are covered.
+	return t.namedNumbers(ctx, `SELECT d.id, n.n - coalesce(c.n, 0) FROM (SELECT detection, sum(n) AS n FROM open_by_detection GROUP BY detection) n
+		JOIN detections d ON d.seq = n.detection LEFT JOIN (`+coveredBy("detection")+`) c ON c.of = n.detection WHERE n.n > coalesce(c.n, 0)`, ms(t.now))
+}
+
+// coveredBy counts the open findings under an exception that is in force, by a column of
+// findings.
+func coveredBy(column string) string {
+	return "SELECT " + column + " AS of, count(*) AS n FROM findings INDEXED BY findings_open_covered WHERE state = 'open' AND accepted_until > 0 AND accepted_until > ? GROUP BY " + column
 }
 
 func (t *tx) OpenBySystem(ctx context.Context, detectionID string) (map[string]int, error) {
 	return t.namedNumbers(ctx, "SELECT "+systemOf+` AS system, count(*) FROM findings f INDEXED BY findings_open_detection JOIN machines m ON m.seq = f.machine
-		WHERE f.detection = (SELECT seq FROM detections WHERE id = ?) AND f.state = 'open' GROUP BY system`, detectionID)
+		WHERE f.detection = (SELECT seq FROM detections WHERE id = ?) AND f.state = 'open' AND f.accepted_until <= ? GROUP BY system`, detectionID, ms(t.now))
 }
 
 func (t *tx) MachinesWith(ctx context.Context, f func(string) bool) (int, error) {

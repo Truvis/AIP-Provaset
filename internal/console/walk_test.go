@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"provaset/internal/console/core"
+	"provaset/internal/console/discover"
 	"provaset/internal/content"
 	"provaset/internal/model"
 )
@@ -65,7 +66,7 @@ func walked(t *testing.T, n int) *client {
 	copySamples(t, cfg.ReviewDir)
 	here := netip.MustParsePrefix("127.91.0.0/24")
 	cfg.Network.Allowed = append(cfg.Network.Allowed, here)
-	cfg.Network.Discovery = []netip.Prefix{here}
+	cfg.Network.Discovery = discover.Careful(here)
 	cfg.Network.Notification = []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}
 	systems := []string{"debian12", "rocky9", "alpine319"}
 	status := func(i int) string {

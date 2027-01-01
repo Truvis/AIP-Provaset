@@ -16,6 +16,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"provaset/internal/makers"
 	"provaset/internal/model"
 )
 
@@ -36,6 +37,9 @@ const (
 	// rowsVersion is the format of a rows file that tells which versions a
 	// release has published. Files of formatVersion stay valid.
 	rowsVersion = "1.1"
+	// bothVersion is the format of a rows file with fixes that everybody and
+	// subscribers get in different versions.
+	bothVersion = "1.2"
 	// maxPublished is the most versions of one package. A kernel of Ubuntu has
 	// some 200 after four years.
 	maxPublished = 5000
@@ -69,10 +73,13 @@ type File struct {
 	ecosystem    model.Ecosystem
 	packageKind  model.PackageKind
 	subscription string
+	both         bool                      // the format is bothVersion
 	published    string                    // publishedAll, publishedLatest or ""
-	packages     map[string][]*packageLine // by lineKey, the line without a module first
+	packages     map[string][]*packageLine // by lineKey, the line without a module first. Nil when the lines are in shelf
+	shelf        *shelved                  // the lines of a file that was put on a shelf (need.go). Read both with table.at, File.each and File.about
 	meta         map[ID]Meta
 	kev          map[ID]KEV
+	other        *other // of a file that is not about packages (makers.go)
 }
 
 // packageLine is what one feed says about one package, or about the package
@@ -88,7 +95,10 @@ type packageLine struct {
 	// feed names them. See package origin.
 	published []string
 	groups    []group
-	all       []ID // every id of the line, sorted and without duplicates
+	// subscribers has the version from which on a build for subscribers has the fix of
+	// a CVE that everybody gets in another version. fixed says that one.
+	subscribers map[ID]string
+	all         []ID // every id of the line, sorted and without duplicates
 
 	// byID is made when somebody asks for a single CVE (groupsOf).
 	once sync.Once
@@ -149,6 +159,8 @@ func Parse(entry model.Bundle, raw []byte) (*File, error) {
 		}
 		return f, nil
 	case model.BundleRows, model.BundleMeta:
+	case model.BundleIntel, model.BundleAttacks:
+		return nil, errors.New("this engine does not read links to threat reports and data about attacks")
 	default:
 		return nil, fmt.Errorf("unknown kind %q", entry.Kind)
 	}
@@ -156,6 +168,12 @@ func Parse(entry model.Bundle, raw []byte) (*File, error) {
 		return nil, errors.New("the last line does not end with a line feed")
 	}
 	head, rest, _ := bytes.Cut(raw, []byte{'\n'})
+	if format, ecosystem := peek(head); entry.Kind == model.BundleRows && format == makers.FormatVersion {
+		if err := f.parseOther(ecosystem, raw); err != nil {
+			return nil, err
+		}
+		return f, nil
+	}
 	if err := f.parseHeader(head); err != nil {
 		return nil, fmt.Errorf("header: %w", err)
 	}
@@ -241,12 +259,12 @@ func (f *File) parseHeader(line []byte) error {
 		f.subscription = *h.Subscription
 	}
 	if h.Published != nil {
-		if h.SchemaVersion != rowsVersion || *h.Published != publishedAll && *h.Published != publishedLatest {
-			return fmt.Errorf("published is all or latest, in a file of version %s", rowsVersion)
+		if h.SchemaVersion == formatVersion || *h.Published != publishedAll && *h.Published != publishedLatest {
+			return fmt.Errorf("published is all or latest, in a file of version %s or %s", rowsVersion, bothVersion)
 		}
 		f.published = *h.Published
 	}
-	f.ecosystem, f.packageKind = h.Ecosystem, h.PackageKind
+	f.ecosystem, f.packageKind, f.both = h.Ecosystem, h.PackageKind, h.SchemaVersion == bothVersion
 	return nil
 }
 
@@ -256,8 +274,8 @@ func (f *File) parseHeader(line []byte) error {
 func (f *File) checkHeader(h header) error {
 	e := f.Entry
 	version := formatVersion
-	if e.Kind == model.BundleRows && h.SchemaVersion == rowsVersion {
-		version = rowsVersion
+	if e.Kind == model.BundleRows && (h.SchemaVersion == rowsVersion || h.SchemaVersion == bothVersion || f.other != nil) {
+		version = h.SchemaVersion
 	}
 	for _, c := range []struct{ name, got, want string }{
 		{"kind", string(h.Kind), string(e.Kind)},
@@ -305,15 +323,8 @@ func (f *File) parseRows(data []byte) error {
 				pl.name = ""
 			}
 		} else {
-			pl, err = p.parse(line)
-			if err == nil && pl.binary && f.packageKind != model.PackageSource {
-				err = errors.New("package_kind stands in the header, and the line repeats it")
-			}
-			if err == nil && f.published == "" && pl.published != nil {
-				err = errors.New("published needs published in the header")
-			}
-			if err == nil && f.subscription == "" && slices.ContainsFunc(pl.groups, func(g group) bool { return g.kind == groupSubscription }) {
-				err = errors.New("fixed_subscription needs a subscription in the header")
+			if pl, err = p.parse(line); err == nil {
+				err = f.fits(pl)
 			}
 		}
 		if pl.name != "" {
@@ -336,6 +347,21 @@ func (f *File) parseRows(data []byte) error {
 		}
 		return nil
 	})
+}
+
+// fits reports what a line says that the header of its file does not allow.
+func (f *File) fits(pl *packageLine) error {
+	switch {
+	case pl.binary && f.packageKind != model.PackageSource:
+		return errors.New("package_kind stands in the header, and the line repeats it")
+	case f.published == "" && pl.published != nil:
+		return errors.New("published needs published in the header")
+	case pl.subscribers != nil && (f.subscription == "" || !f.both):
+		return fmt.Errorf("subscribers needs a subscription in the header, in a file of version %s", bothVersion)
+	case f.subscription == "" && slices.ContainsFunc(pl.groups, func(g group) bool { return g.kind == groupSubscription }):
+		return errors.New("fixed_subscription needs a subscription in the header")
+	}
+	return nil
 }
 
 // compareBool puts false before true.
@@ -365,6 +391,7 @@ func describe(l *packageLine) string {
 type lineParser struct {
 	scheme  string
 	checked map[string]error
+	trusted bool // the line was checked before: its versions are not tested again
 	dec     *jsontext.Decoder
 	ids     []ID // memory for the ids of many lines
 }
@@ -453,6 +480,8 @@ func (p *lineParser) object(out *packageLine) error {
 			return p.byVersion(out, groupFixed)
 		case "fixed_subscription":
 			return p.byVersion(out, groupSubscription)
+		case "subscribers":
+			return p.forSubscribers(out)
 		case "unfixed":
 			return p.list(out, group{kind: groupUnfixed})
 		case "not_affected":
@@ -549,6 +578,25 @@ func (p *lineParser) byVersion(out *packageLine, kind groupKind) error {
 		err = errors.New("an empty object where fixed versions are expected")
 	}
 	return err
+}
+
+// forSubscribers reads the versions that brought a fix to subscribers which everybody
+// gets in another one.
+func (p *lineParser) forSubscribers(out *packageLine) error {
+	out.subscribers = map[ID]string{}
+	return p.members(func(version string) error {
+		if err := p.version(version); err != nil {
+			return err
+		}
+		ids, err := p.idList()
+		for _, id := range ids {
+			if _, twice := out.subscribers[id]; twice {
+				return fmt.Errorf("%s stands twice in subscribers", id)
+			}
+			out.subscribers[id] = version
+		}
+		return err
+	})
 }
 
 // versions reads a list of versions in ascending byte order. It must not be
@@ -711,11 +759,27 @@ func (p *lineParser) complete(out *packageLine) error {
 		}
 	}
 	out.all = all
+	n = 0
+	for _, g := range out.groups {
+		if g.kind == groupFixed && out.subscribers != nil {
+			for _, id := range g.ids {
+				if _, has := out.subscribers[id]; has {
+					n++
+				}
+			}
+		}
+	}
+	if n != len(out.subscribers) || out.subscribers != nil && n == 0 {
+		return errors.New("subscribers names a CVE without a fix for everybody, or none")
+	}
 	return nil
 }
 
 // version checks the form of a version and runs its boundary tests.
 func (p *lineParser) version(v string) error {
+	if p.trusted {
+		return nil
+	}
 	err, done := p.checked[v]
 	if done {
 		return err

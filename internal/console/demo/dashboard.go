@@ -38,6 +38,8 @@ func (w *World) health() core.MachineHealth {
 		h.HostKeyChanged += btoi(m.HostKey == core.HostKeyChanged)
 		h.ReadLess += btoi(m.LastError == "" && len(m.Access.Lost) > 0)
 		h.NotChecked += btoi(core.TroubleOf(m.Machine) != core.TroubleNone)
+		h.WithContainers += btoi(core.ContainersRun.Match(m.Containers))
+		h.ContainersNotKnown += btoi(core.ContainersNotKnown.Match(m.Containers))
 	}
 	return h
 }
@@ -472,6 +474,17 @@ func (w *World) contentStatus() core.ContentStatus {
 	}
 	if w.opts.Size == Large {
 		out.Rows = &core.RowsStatus{Platforms: 12, ApprovedBy: "R. Lindqvist", ReadAt: feedsRead}
+		// One kind is missing, so that the page shows how it says that.
+		out.Kinds = []model.DataKindState{
+			{Kind: model.DataLinux, Files: 12, Statements: 61_304, Oldest: feedsRead, Newest: feedsRead, Attacked: 308},
+			{Kind: model.DataPrograms, Files: 14, Statements: 38_912, Oldest: feedsRead, Newest: feedsRead, Attacked: 221},
+			{Kind: model.DataWindows, Files: 46, Statements: 331_770, Oldest: feedsRead, Newest: feedsRead, Attacked: 402},
+			{Kind: model.DataNetwork},
+		}
+		out.Listed = 1867
+		for i := range out.Kinds {
+			out.Kinds[i].Words = out.Kinds[i].Kind.Words()
+		}
 	}
 	if w.opts.Stale {
 		out.Info.GeneratedAt, out.Info.ExpiresAt, out.Info.Stale = at(2026, 12, 15, 13, 30), at(2026, 12, 22, 13, 30), true

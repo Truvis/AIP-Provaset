@@ -1,0 +1,514 @@
+# Flaws of devices whose record names no version, or that somebody else wrote. Each one was read on a page of the maker,
+# and "words" has what stands there. An agent typed them on the day in read_on. No person has confirmed them yet.
+#
+#   affected, good   [first version, first version behind it]. "" as the second one: every later version
+#   listed           single affected versions. Nothing is said about the one behind them, and none is named as the repair
+#   unless           a repair that leaves the version as it was
+#   feed             the name of the source in sources/register.yaml
+#   seen: search     the maker's site refuses programs, and the words were read in the text of a search engine only
+#   record           "adds" (when it is missing): a version that neither the record nor this names is unknown
+#                    "stands": the record is right about the versions that it names, and this one adds branches
+#                    "fills": the record, the notices and the NVD are right, and this adds affected versions that none of them names
+#                    "is wrong": the maker has corrected his notice and not the record. This takes the place of everything else
+#   cves, systems    in the place of cve and system: several of one notice about which it says the same
+#   affected         empty when the notice names the system and no version that a machine shows: the answer is "unknown" then, and not silence
+#
+# The versions have the form of the scheme of the system: "18.5 MR5" of Sophos is 18.5.5. 7.23beta0 of RouterOS is the
+# point before the first build of 7.23.
+flaws:
+  # --- MikroTik RouterOS: https://mikrotik.com/supportsec ---
+  - system: routeros
+    cve: CVE-2018-14847
+    feed: mikrotik-supportsec
+    affected: [["6.29beta0", "6.40.8"], ["6.41beta0", "6.42.1"], ["6.43beta0", "6.43rc4"]]
+    good: [["6.40.8", "6.41beta0"], ["6.42.1", "6.43beta0"], ["6.43rc4", ""]]
+    page: https://mikrotik.com/supportsec/winbox-vulnerability/
+    words: "Affected all bugfix releases from 6.30.1 to 6.40.7, fixed in 6.40.8. Affected all current releases from 6.29 to 6.42, fixed in 6.42.1. Affected all RC releases from 6.29rc1 to 6.43rc3, fixed in 6.43rc4"
+    read_on: 2026-12-26
+  - system: routeros
+    cve: CVE-2018-7445
+    feed: mikrotik-supportsec
+    affected: [["0.0", "6.40.7"], ["6.41beta0", "6.41.3"], ["6.42beta0", "6.42rc27"]]
+    good: [["6.40.7", "6.41beta0"], ["6.41.3", "6.42beta0"], ["6.42rc27", ""]]
+    page: https://download.mikrotik.com/routeros/6.41.3/CHANGELOG
+    words: "6.41.3 and 6.40.7: !) smb - fixed buffer overflow vulnerability, everyone using this feature is urged to upgrade. The record: before versions 6.41.3/6.42rc27"
+    read_on: 2026-12-26
+  - system: routeros
+    cve: CVE-2026-67279
+    feed: mikrotik-supportsec
+    affected: [["6.0", "6.49.21"], ["7.0beta0", "7.23.4"], ["7.24beta0", "7.24.2"], ["7.25beta0", "7.25beta3"]]
+    good: [["6.49.21", "7.0beta0"], ["7.23.4", "7.24beta0"], ["7.24.2", "7.25beta0"], ["7.25beta3", ""]]
+    page: https://mikrotik.com/supportsec/september-2026-vulnerability/
+    words: "SSH. An attacker who can reach the SSH port could run commands on the router without ever logging in. Fixed in 7.24.2, 7.23.4 and 6.49.21. Fix is included in: 7.25 beta 3"
+    read_on: 2026-12-26
+  - system: routeros
+    cve: CVE-2026-86060
+    feed: mikrotik-supportsec
+    affected: [["6.0", "6.49.21"], ["7.0beta0", "7.23.4"], ["7.24beta0", "7.24.2"], ["7.25beta0", "7.25beta3"]]
+    good: [["6.49.21", "7.0beta0"], ["7.23.4", "7.24beta0"], ["7.24.2", "7.25beta0"], ["7.25beta3", ""]]
+    page: https://mikrotik.com/supportsec/september-2026-vulnerability/
+    words: "SSH. A specially crafted username during SSH login could give the session more rights than the user should have. Fixed in 7.24.2, 7.23.4 and 6.49.21"
+    read_on: 2026-12-26
+  - system: routeros
+    cve: CVE-2026-67276
+    feed: mikrotik-supportsec
+    affected: [["6.0", "6.49.21"], ["7.0beta0", "7.23.4"], ["7.24beta0", "7.24.2"], ["7.25beta0", "7.25beta3"]]
+    good: [["6.49.21", "7.0beta0"], ["7.23.4", "7.24beta0"], ["7.24.2", "7.25beta0"], ["7.25beta3", ""]]
+    page: https://mikrotik.com/supportsec/september-2026-vulnerability/
+    words: "SSH. Under specific conditions, SSH public key authentication could be passed without the matching private key. Fixed in 7.24.2, 7.23.4 and 6.49.21"
+    read_on: 2026-12-26
+  - system: routeros
+    cve: CVE-2026-67277
+    feed: mikrotik-supportsec
+    affected: [["6.0", "6.49.21"], ["7.0beta0", "7.23.4"], ["7.24beta0", "7.24.2"], ["7.25beta0", "7.25beta3"]]
+    good: [["6.49.21", "7.0beta0"], ["7.23.4", "7.24beta0"], ["7.24.2", "7.25beta0"], ["7.25beta3", ""]]
+    page: https://mikrotik.com/supportsec/september-2026-vulnerability/
+    words: "Bandwidth test. A crafted request to the bandwidth-test service could crash the router or reveal small amounts of memory contents. Fixed in 7.24.2, 7.23.4 and 6.49.21"
+    read_on: 2026-12-26
+  - system: routeros
+    cve: CVE-2026-67281
+    feed: mikrotik-supportsec
+    affected: [["7.20", "7.23.4"], ["7.24beta0", "7.24.2"], ["7.25beta0", "7.25beta3"]]
+    good: [["6.0", "7.0beta0"], ["7.23.4", "7.24beta0"], ["7.24.2", "7.25beta0"], ["7.25beta3", ""]]
+    page: https://mikrotik.com/supportsec/september-2026-vulnerability/
+    words: "WebFig. Affects RouterOS 7.20 and newer only, RouterOS 6 is not affected. Fixed in 7.24.2 and 7.23.4"
+    read_on: 2026-12-26
+  - system: routeros
+    cve: CVE-2026-67278
+    feed: mikrotik-supportsec
+    affected: [["7.0beta0", "7.23.6"], ["7.24beta0", "7.24.3"]]
+    good: [["6.0", "7.0beta0"], ["7.23.6", "7.24beta0"], ["7.24.3", "7.25beta0"]]
+    page: https://mikrotik.com/supportsec/september-2026-vulnerability/
+    words: "Certificates. Affects RouterOS 7 only. Fixed in 7.24.3 and 7.23.6 (the fix in 7.24.2 / 7.23.4 was incomplete)"
+    read_on: 2026-12-26
+  - system: routeros
+    cve: CVE-2026-98432
+    feed: mikrotik-supportsec
+    affected: [["7.0beta0", "7.24.6"], ["7.25beta0", "7.25.1"], ["7.26beta0", "7.26beta5"]]
+    good: [["6.0", "7.0beta0"], ["7.24.6", "7.25beta0"], ["7.25.1", "7.26beta0"], ["7.26beta5", ""]]
+    page: https://mikrotik.com/supportsec/cve-2026-98432/
+    words: "RouterOS 7 devices that have not been updated. RouterOS 6 is not affected. v7 stable - fixed, since 7.25.1. v7 long-term - fixed, since 7.24.6. v7 development - fixed, since 7.26beta5"
+    read_on: 2026-12-26
+  - system: routeros
+    cve: CVE-2026-88464
+    feed: mikrotik-supportsec
+    affected: [["7.20", "7.23.3"]]
+    good: [["6.0", "7.20beta0"], ["7.23.3", "7.24beta0"], ["7.24", ""]]
+    page: https://mikrotik.com/supportsec/cve-2026-88464/
+    words: "The vulnerable code was introduced in RouterOS 7.20; RouterOS 6 and versions before 7.20 are not affected. Fixed in: 7.24 (stable), 7.23.3 (long-term)"
+    read_on: 2026-12-26
+  - system: routeros
+    cve: CVE-2026-84411
+    feed: mikrotik-supportsec
+    affected: [["0.0", "6.49.23"], ["7.0beta0", "7.23.8"]]
+    good: [["6.49.23", "7.0beta0"], ["7.23.8", "7.24beta0"], ["7.24", ""]]
+    page: https://mikrotik.com/supportsec/cve-2026-84411/
+    words: "RouterOS versions before 7.24 (including RouterOS v6). v7 stable - fixed, since 7.24. v7 long-term - fixed, since 7.23.8. v6 stable / long-term - fixed, since 6.49.23"
+    read_on: 2026-12-26
+  - system: routeros
+    cve: CVE-2026-89020
+    feed: mikrotik-supportsec
+    affected: [["6.0", "6.49.21"], ["7.0beta0", "7.23.4"], ["7.24beta0", "7.24.2"]]
+    good: [["6.49.21", "7.0beta0"], ["7.23.4", "7.24beta0"], ["7.24.2", "7.25beta0"]]
+    page: https://mikrotik.com/supportsec/cve-2026-89020/
+    words: "RouterOS versions 6 and 7 before the fixed releases: 7.24.2 (stable), 7.23.4 (long-term), 6.49.21 (stable / long-term)"
+    read_on: 2026-12-26
+  - system: routeros
+    cve: CVE-2026-89021
+    feed: mikrotik-supportsec
+    affected: [["7.0beta0", "7.24.2"]]
+    good: [["6.0", "7.0beta0"], ["7.24.2", "7.25beta0"]]
+    page: https://mikrotik.com/supportsec/cve-2026-89021/
+    words: "Only devices that use the container feature. RouterOS 6 is not affected. Fixed in RouterOS 7.24.2 (stable) and later releases. Not included in the 7.23.x long-term branch and there is no backport planned"
+    read_on: 2026-12-26
+
+  # --- Sophos Firewall ---
+  - system: sfos
+    cve: CVE-2020-12271
+    feed: sophos-advisories
+    affected: [["17.0.0", "17.5.12"], ["18.0.0", "18.0.1"]]
+    good: [["17.5.12", "17.6.0"]]
+    unless:
+      - {patch: "Hotfix of 25 April 2020", where: "the text HF behind the version, in the web administration or with the command: system diagnostics show version-info", from: "17.0.0", below: "18.0.1"}
+    page: https://community.sophos.com/xg-firewall/b/blog/posts/xg-firewall-17-5-mr12-released
+    words: "The record: SFOS 17.0, 17.1, 17.5, and 18.0 before 2020-04-25. The maker about 17.5 MR12: the hotfix is not required, because the fix is built into that release"
+    read_on: 2026-12-26
+    seen: search
+  - system: sfos
+    cve: CVE-2020-15069
+    feed: cve-record
+    affected: [["17.0.0", "17.5.13"]]
+    unless:
+      - {patch: "HF062020.1", where: "the text HF behind the version, in the web administration or with the command: system diagnostics show version-info", from: "17.0.0", below: "17.5.13"}
+    page: https://www.cve.org/CVERecord?id=CVE-2020-15069
+    words: "The record: 17.x through v17.5 MR12. Hotfix HF062020.1 was published for all firewalls running v17.x"
+    read_on: 2026-12-26
+  - system: sfos
+    cve: CVE-2022-3236
+    feed: sophos-advisories
+    affected: [["0.0.0", "18.5.5"], ["19.0.0", "19.0.2"]]
+    good: [["18.5.5", "18.6.0"], ["19.0.2", ""]]
+    unless:
+      - {patch: "Hotfix of 21 September 2022", where: "the text HF behind the version, in the web administration or with the command: system diagnostics show version-info", from: "17.0.10", below: "19.0.2"}
+    page: https://www.sophos.com/en-us/security-advisories/sophos-sa-20220923-sfos-rce
+    words: "Hotfixes for v19.0 GA, MR1, and MR1-1; v18.5 GA to MR4, and versions of 18.0 and 17.0 MR10. Fix included in v18.5 MR5 (18.5.5), v19.0 MR2 (19.0.2), and v19.5 GA and above"
+    read_on: 2026-12-26
+    seen: search
+
+  # --- Ivanti Endpoint Manager Mobile ---
+  - system: ivanti-epmm
+    cve: CVE-2026-1281
+    feed: cert-eu
+    affected: [["12.7.0.0", "12.7.0.1"], ["12.6.0.0", "12.6.1.1"], ["12.5.0.0", "12.5.1.1"], ["12.4.0", ""], ["12.3.0", ""], ["12.2.0", ""], ["12.1.0", ""], ["12.0.0", ""], ["11.12.0", ""], ["11.11.0", ""], ["11.10.0", ""], ["11.9.0", ""], ["11.8.0", ""], ["11.7.0", ""], ["11.6.0", ""], ["11.5.0", ""], ["11.4.0", ""], ["11.3.0", ""], ["11.2.0", ""], ["11.1.0", ""], ["11.0.0", ""]]
+    unless:
+      - {patch: "RPM 12.x.0", where: "the notice of Ivanti of 29 January 2026 says how. The version stays the same, and an update to another version removes the repair", from: "12.5.0.0", below: "12.5.1.0"}
+      - {patch: "RPM 12.x.0", where: "the notice of Ivanti of 29 January 2026 says how. The version stays the same, and an update to another version removes the repair", from: "12.6.0.0", below: "12.6.1.0"}
+      - {patch: "RPM 12.x.0", where: "the notice of Ivanti of 29 January 2026 says how. The version stays the same, and an update to another version removes the repair", from: "12.7.0.0", below: "12.7.0.1"}
+      - {patch: "RPM 12.x.1", where: "the notice of Ivanti of 29 January 2026 says how. The version stays the same, and an update to another version removes the repair", from: "12.5.1.0", below: "12.5.1.1"}
+      - {patch: "RPM 12.x.1", where: "the notice of Ivanti of 29 January 2026 says how. The version stays the same, and an update to another version removes the repair", from: "12.6.1.0", below: "12.6.1.1"}
+    page: https://cert.europa.eu/publications/security-advisories/2026-001/
+    words: "Affected: 12.5.1.0 and prior, 12.6.1.0 and prior, 12.7.0.0 and prior. Apply the hotfix (i.e. RPM 12.x.0 or RPM 12.x.1). It will not survive a version upgrade. The record: 12.x.0.x RPM and 12.x.1.x RPM are not affected"
+    read_on: 2026-12-26
+
+  - system: ivanti-epmm
+    cve: CVE-2026-1340
+    feed: cert-eu
+    affected: [["12.7.0.0", "12.7.0.1"], ["12.6.0.0", "12.6.1.1"], ["12.5.0.0", "12.5.1.1"], ["12.4.0", ""], ["12.3.0", ""], ["12.2.0", ""], ["12.1.0", ""], ["12.0.0", ""], ["11.12.0", ""], ["11.11.0", ""], ["11.10.0", ""], ["11.9.0", ""], ["11.8.0", ""], ["11.7.0", ""], ["11.6.0", ""], ["11.5.0", ""], ["11.4.0", ""], ["11.3.0", ""], ["11.2.0", ""], ["11.1.0", ""], ["11.0.0", ""]]
+    unless:
+      - {patch: "RPM 12.x.0", where: "the notice of Ivanti of 29 January 2026 says how. The version stays the same, and an update to another version removes the repair", from: "12.5.0.0", below: "12.5.1.0"}
+      - {patch: "RPM 12.x.0", where: "the notice of Ivanti of 29 January 2026 says how. The version stays the same, and an update to another version removes the repair", from: "12.6.0.0", below: "12.6.1.0"}
+      - {patch: "RPM 12.x.0", where: "the notice of Ivanti of 29 January 2026 says how. The version stays the same, and an update to another version removes the repair", from: "12.7.0.0", below: "12.7.0.1"}
+      - {patch: "RPM 12.x.1", where: "the notice of Ivanti of 29 January 2026 says how. The version stays the same, and an update to another version removes the repair", from: "12.5.1.0", below: "12.5.1.1"}
+      - {patch: "RPM 12.x.1", where: "the notice of Ivanti of 29 January 2026 says how. The version stays the same, and an update to another version removes the repair", from: "12.6.1.0", below: "12.6.1.1"}
+    page: https://cert.europa.eu/publications/security-advisories/2026-001/
+    words: "Affected: 12.5.1.0 and prior, 12.6.1.0 and prior, 12.7.0.0 and prior. Apply the hotfix (i.e. RPM 12.x.0 or RPM 12.x.1). It will not survive a version upgrade. The record: 12.x.0.x RPM and 12.x.1.x RPM are not affected"
+    read_on: 2026-12-26
+
+  - system: ivanti-epmm
+    cve: CVE-2023-35082
+    feed: cve-record
+    affected: [["11.10.0", ""], ["11.9.0", ""], ["11.8.0", ""], ["11.7.0", ""], ["11.6.0", ""], ["11.5.0", ""], ["11.4.0", ""], ["11.3.0", ""], ["11.2.0", ""], ["11.1.0", ""], ["11.0.0", ""]]
+    page: https://www.cve.org/CVERecord?id=CVE-2023-35082
+    words: "An authentication bypass vulnerability in Ivanti EPMM 11.10 and older"
+    read_on: 2026-12-26
+
+  # --- NetScaler ---
+  - system: netscaler
+    cve: CVE-2019-19781
+    feed: cisa-alerts
+    affected: [["10.5-0.0", "10.5-70.12"], ["11.1-0.0", "11.1-63.15"], ["12.0-0.0", "12.0-63.13"], ["12.1-0.0", "12.1-55.18"], ["13.0-0.0", "13.0-47.24"]]
+    good: [["10.5-70.12", ""], ["11.1-63.15", ""], ["12.0-63.13", ""], ["12.1-55.18", ""], ["13.0-47.24", ""]]
+    page: https://www.cisa.gov/news-events/cybersecurity-advisories/aa20-020a
+    words: "Citrix NetScaler ADC and NetScaler Gateway version 10.5, all supported builds before 10.5.70.12. 11.1, before 11.1.63.15. 12.0, before 12.0.63.13. 12.1, before 12.1.55.18. 13.0, before 13.0.47.24"
+    read_on: 2026-12-26
+
+  # The record names 12.1 and 13.0 without a version. The bulletin has the builds.
+  - system: netscaler
+    cve: CVE-2022-27518
+    feed: citrix-bulletins
+    record: is wrong
+    affected: [["12.1-0.0", "12.1-65.25"], ["13.0-0.0", "13.0-58.32"], ["12.1-0.0 FIPS", "12.1-55.291 FIPS"]]
+    good: [["12.1-65.25", ""], ["13.0-58.32", ""], ["12.1-55.291 FIPS", ""], ["13.1-0.0", ""]]
+    page: https://support.citrix.com/external/article/CTX474995
+    words: "Citrix ADC and Citrix Gateway 13.0 before 13.0-58.32, 12.1 before 12.1-65.25, 12.1-FIPS before 12.1-55.291, 12.1-NDcPP before 12.1-55.291. Citrix ADC and Citrix Gateway version 13.1 is unaffected"
+    read_on: 2026-12-26
+  # The records name only the branches that still got repairs. The bulletins say of the others: "are vulnerable".
+  - system: netscaler
+    cves: [CVE-2023-3466, CVE-2023-3467, CVE-2023-3519]
+    feed: citrix-bulletins
+    record: stands
+    affected: [["12.1-0.0", ""]]
+    page: https://support.citrix.com/external/article/CTX561482
+    words: "Note: NetScaler ADC and NetScaler Gateway version 12.1 is now End Of Life (EOL) and is vulnerable"
+    read_on: 2026-12-26
+  - system: netscaler
+    cves: [CVE-2023-4966, CVE-2023-4967]
+    feed: citrix-bulletins
+    record: stands
+    affected: [["12.1-0.0", ""]]
+    page: https://support.citrix.com/external/article/CTX579459
+    words: "Note: NetScaler ADC and NetScaler Gateway version 12.1 is now End-of-Life (EOL) and is vulnerable"
+    read_on: 2026-12-26
+  - system: netscaler
+    cves: [CVE-2023-6548, CVE-2023-6549]
+    feed: citrix-bulletins
+    record: stands
+    affected: [["12.1-0.0", ""]]
+    page: https://support.citrix.com/external/article/CTX584986
+    words: "Note: NetScaler ADC and NetScaler Gateway version 12.1 is now End Of Life (EOL) and is vulnerable"
+    read_on: 2026-12-26
+  - system: netscaler
+    cves: [CVE-2024-5491, CVE-2024-5492]
+    feed: citrix-bulletins
+    record: stands
+    affected: [["12.1-0.0", ""]]
+    page: https://support.citrix.com/external/article/CTX677944
+    words: "Note: NetScaler ADC and NetScaler Gateway version 12.1 is now End Of Life (EOL) and is vulnerable"
+    read_on: 2026-12-26
+  - system: netscaler
+    cves: [CVE-2024-8534, CVE-2024-8535]
+    feed: citrix-bulletins
+    record: stands
+    affected: [["12.1-0.0", ""], ["13.0-0.0", ""]]
+    page: https://support.citrix.com/external/article/CTX691608
+    words: "Note: NetScaler ADC and NetScaler Gateway versions 12.1 and 13.0 are now End Of Life (EOL) and are vulnerable"
+    read_on: 2026-12-26
+  - system: netscaler
+    cves: [CVE-2025-5349, CVE-2025-5777]
+    feed: citrix-bulletins
+    record: stands
+    affected: [["12.1-0.0", ""], ["13.0-0.0", ""], ["12.1-0.0 FIPS", "12.1-55.328 FIPS"], ["13.1-0.0 FIPS", "13.1-37.235 FIPS"]]
+    good: [["12.1-55.328 FIPS", ""], ["13.1-37.235 FIPS", ""]]
+    page: https://support.citrix.com/external/article/CTX693420
+    words: "NetScaler ADC 13.1-FIPS and NDcPP BEFORE 13.1-37.235-FIPS and NDcPP. NetScaler ADC 12.1-FIPS BEFORE 12.1-55.328-FIPS. Note: NetScaler ADC and NetScaler Gateway versions 12.1 and 13.0 are now End Of Life (EOL) and are vulnerable"
+    read_on: 2026-12-26
+  - system: netscaler
+    cve: CVE-2025-6543
+    feed: citrix-bulletins
+    record: stands
+    affected: [["12.1-0.0", ""], ["13.0-0.0", ""]]
+    good: [["12.1-0.0 FIPS", ""]]
+    page: https://support.citrix.com/external/article/CTX694788
+    words: "NetScaler ADC 12.1-FIPS is not affected by this vulnerability. Note: NetScaler ADC and NetScaler Gateway versions 12.1 and 13.0 are now End Of Life (EOL) and are vulnerable"
+    read_on: 2026-12-26
+  - system: netscaler
+    cve: CVE-2025-12101
+    feed: citrix-bulletins
+    record: stands
+    affected: [["12.1-0.0", ""], ["13.0-0.0", ""]]
+    page: https://support.citrix.com/external/article/CTX695486
+    words: "Note: NetScaler ADC and NetScaler Gateway versions 12.1 and 13.0 are now End Of Life (EOL) and are vulnerable"
+    read_on: 2026-12-26
+
+  # --- Ivanti Connect Secure ---
+  - system: ivanti-connect-secure
+    cve: CVE-2020-8218
+    feed: cve-record
+    affected: [["9.0R1", ""], ["9.1R1", "9.1R8"]]
+    page: https://www.cve.org/CVERecord?id=CVE-2020-8218
+    words: "A code injection vulnerability exists in Pulse Connect Secure <9.1R8. Fixed in 9.1R8"
+    read_on: 2026-12-26
+  # The NVD lists the affected versions one by one. The sentences of the records have the first good one of each branch.
+  - system: ivanti-connect-secure
+    cve: CVE-2019-11510
+    feed: cve-record
+    affected: [["8.2R1", "8.2R12.1"], ["8.3R1", "8.3R7.1"], ["9.0R1", "9.0R3.4"]]
+    good: [["8.2R12.1", ""], ["8.3R7.1", ""], ["9.0R3.4", ""]]
+    page: https://www.cve.org/CVERecord?id=CVE-2019-11510
+    words: "In Pulse Secure Pulse Connect Secure (PCS) 8.2 before 8.2R12.1, 8.3 before 8.3R7.1, and 9.0 before 9.0R3.4, an unauthenticated remote attacker can send a specially crafted URI to perform an arbitrary file reading vulnerability"
+    read_on: 2026-12-26
+  - system: ivanti-connect-secure
+    cve: CVE-2020-8243
+    feed: cve-record
+    affected: [["9.0R1", ""], ["9.1R1", "9.1R8.2"]]
+    good: [["9.1R8.2", ""]]
+    page: https://www.cve.org/CVERecord?id=CVE-2020-8243
+    words: "A vulnerability in the Pulse Connect Secure < 9.1R8.2 admin web interface could allow an authenticated attacker to upload custom template to perform an arbitrary code execution. Fixed in 9.1R8.2"
+    read_on: 2026-12-26
+  - system: ivanti-connect-secure
+    cve: CVE-2020-8260
+    feed: cve-record
+    affected: [["9.0R1", ""], ["9.1R1", "9.1R9"]]
+    good: [["9.1R9", ""]]
+    page: https://www.cve.org/CVERecord?id=CVE-2020-8260
+    words: "A vulnerability in the Pulse Connect Secure < 9.1R9 admin web interface could allow an authenticated attacker to perform an arbitrary code execution using uncontrolled gzip extraction"
+    read_on: 2026-12-26
+  # The record names the good version and calls everything else affected. Its sentence says "before", so the older branches have it too.
+  - system: ivanti-connect-secure
+    cve: CVE-2025-22457
+    feed: cve-record
+    affected: [["9.0R0", ""], ["9.1R0", ""], ["22.1R0", ""], ["22.2R0", ""], ["22.3R0", ""], ["22.4R0", ""], ["22.5R0", ""], ["22.6R0", ""], ["22.7R0", "22.7R2.6"]]
+    good: [["22.7R2.6", ""]]
+    page: https://www.cve.org/CVERecord?id=CVE-2025-22457
+    words: "A stack-based buffer overflow in Ivanti Connect Secure before version 22.7R2.6 allows a remote unauthenticated attacker to achieve remote code execution. Connect Secure: every version affected, 22.7R2.6 unaffected"
+    read_on: 2026-12-26
+  - system: ivanti-connect-secure
+    cve: CVE-2026-111357
+    feed: cve-record
+    affected: [["22.8R2.4", "22.8R2.5"]]
+    page: https://www.cve.org/CVERecord?id=CVE-2026-111357
+    words: "Ivanti Connect Secure 22.8R2.4 mishandles the manner in which the dsinvoked broker trusts DSCache configuration data. The record names this one version and no repaired one"
+    read_on: 2026-12-26
+
+  # --- FortiOS. The record says "6.0 all versions" and names 6.0.18 as the last affected one. That release came out for this flaw.
+  - system: fortios
+    cve: CVE-2024-21762
+    feed: fortinet-psirt
+    record: is wrong
+    affected: [["6.0.0", "6.0.18"], ["6.2.0", "6.2.16"], ["6.4.0", "6.4.15"], ["7.0.0", "7.0.14"], ["7.2.0", "7.2.7"], ["7.4.0", "7.4.3"]]
+    good: [["6.0.18", ""], ["6.2.16", ""], ["6.4.15", ""], ["7.0.14", ""], ["7.2.7", ""], ["7.4.3", ""]]
+    page: https://docs.fortinet.com/document/fortigate/6.0.18/fortios-release-notes/565064/resolved-issues
+    words: "FortiOS 6.0.18 is no longer vulnerable to the following CVE Reference: CVE-2024-21762. FG-IR-24-015: FortiOS 6.0, 6.0.0 through 6.0.17, Upgrade to 6.0.18 or above"
+    read_on: 2026-12-26
+
+  # --- Cisco. Flaws of a library or a server inside of a system. The notices name the systems and mostly a hot fix that leaves
+  # the version as it was. No record names them, and without these lines nothing would be said at all.
+  - systems: [ise, cisco-ucm, sdwan-manager, ftd]
+    cves: [CVE-2021-44228, CVE-2021-45046]
+    feed: cisco-csaf
+    affected: []
+    page: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-apache-log4j-qRuKNEbd
+    words: "Vulnerable Products: Cisco Firepower Threat Defense (FTD) managed by Firepower Device Manager (FDM), 6.2.3 hotfix. Cisco Identity Services Engine (ISE), 2.4 hotfix. Cisco SD-WAN vManage, 20.3.4.1. Cisco Unified Communications Manager, 11.5(1)SU7 patch"
+    read_on: 2026-12-26
+  - systems: [fmc, ftd]
+    cve: CVE-2021-40438
+    feed: cisco-csaf
+    affected: []
+    page: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-apache-httpd-2.4.49-VWL69sWQ
+    words: "Vulnerable Products: Cisco Firepower Management Center, 7.0.2 (May 2022). Cisco Firepower Threat Defense (FTD) managed by Cisco Firepower Management Center, 6.4.0.14 (May 2022)"
+    read_on: 2026-12-26
+  - systems: [ise, cisco-ucm]
+    cve: CVE-2018-11776
+    feed: cisco-csaf
+    affected: []
+    page: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-20180823-apache-struts
+    words: "Vulnerable Products: Cisco Identity Services Engine (ISE), Patch file available 31-Aug-2018. Cisco Unified Communications Manager, 1151es and 1201es (14-Sep-2018)"
+    read_on: 2026-12-26
+  - systems: [nxos, ftd]
+    cve: CVE-2023-44487
+    feed: cisco-csaf
+    affected: []
+    page: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-http2-reset-d8Kf32vZ
+    words: "Vulnerable Products: Cisco Firepower Threat Defense (FTD) (Streaming Telemetry DIAL-IN mode feature), 7.4.2. Nexus switches in NX-OS mode (NX-API feature), 10.2(7), and (gRPC Agent feature), 10.4(3)"
+    read_on: 2026-12-26
+
+  # --- SonicWall SMA 100. The notice is about six flaws, and its pattern of versions is one for all of them. This one is a
+  # flaw of the Apache httpd inside, whose record names only httpd.
+  - system: sma100
+    cve: CVE-2024-38475
+    feed: sonicwall-psirt
+    affected: [["9.0.0.0-0sv", ""], ["10.0.0.0-0sv", ""], ["10.1.0.0-0sv", ""], ["10.2.0.0-0sv", ""], ["10.2.1.0-0sv", "10.2.1.14-75sv"]]
+    good: [["10.2.1.14-75sv", ""]]
+    page: https://psirt.global.sonicwall.com/vuln-detail/SNWLID-2024-0018
+    words: "SMA 100 Series (SMA 200, 210, 400, 410, 500v): 10.2.1.13-72sv and earlier versions. The pattern of the notice has every version up to 10.2.1.13-72sv and none behind it. SNWLID-2025-0011 names the next release, 10.2.1.14-75sv"
+    read_on: 2026-12-26
+
+  # The record names the last affected versions, and the notice the repaired ones.
+  - system: sma100
+    cve: CVE-2021-20038
+    feed: sonicwall-psirt
+    affected: [["10.2.0.0-0sv", "10.2.0.9-41sv"], ["10.2.1.0-0sv", "10.2.1.3-27sv"]]
+    good: [["10.2.0.9-41sv", ""], ["10.2.1.3-27sv", ""]]
+    page: https://psirt.global.sonicwall.com/vuln-detail/SNWLID-2021-0026
+    words: "Impacted Versions 10.2.0.8-37sv, 10.2.1.1-19sv, 10.2.1.2-24sv and earlier. Fixed Firmware 10.2.0.9-41sv, 10.2.1.3-27sv"
+    read_on: 2026-12-26
+
+  # --- vCenter. The first repair of September 2024 was not complete, and the records still name it. 8.0 U2e has one of its own.
+  - system: vcenter
+    cve: CVE-2024-38812
+    feed: vmware-advisories
+    record: is wrong
+    affected: [["7.0.0-00000", "7.0.3-24322018"], ["8.0.0-00000", "8.0.2-24321653"], ["8.0.3-00000", "8.0.3-24322831"]]
+    good: [["7.0.3-24322018", ""], ["8.0.2-24321653", "8.0.3-00000"], ["8.0.3-24322831", ""]]
+    page: https://techdocs.broadcom.com/us/en/vmware-cis/vsphere/vsphere/8-0/release-notes/vcenter-server-update-and-patch-release-notes/vsphere-vcenter-server-80u3d-release-notes.html
+    words: "vCenter Server 8.0 Update 3d, 21 OCT 2024, ISO Build 24322831. This release contains additional fixes that fully address CVE-2024-38812. The notes of 7.0 Update 3t (24322018) say the same, and those of 8.0 Update 2e (24321653): This release resolves CVE-2024-38812 and CVE-2024-38813"
+    read_on: 2026-12-26
+  - system: vcenter
+    cve: CVE-2024-38813
+    feed: vmware-advisories
+    record: is wrong
+    affected: [["7.0.0-00000", "7.0.3-24201990"], ["8.0.0-00000", "8.0.2-24321653"], ["8.0.3-00000", "8.0.3-24262322"]]
+    good: [["7.0.3-24201990", ""], ["8.0.2-24321653", "8.0.3-00000"], ["8.0.3-24262322", ""]]
+    page: https://techdocs.broadcom.com/us/en/vmware-cis/vsphere/vsphere/8-0/release-notes/vcenter-server-update-and-patch-release-notes/vsphere-vcenter-server-80u2e-release-notes.html
+    words: "VMware vCenter Server 8.0 Update 2e, 21 OCT 2024, ISO Build 24321653. This release resolves CVE-2024-38812 and CVE-2024-38813. The record: 8.0 before 8.0 U3b, 7.0 before 7.0 U3s"
+    read_on: 2026-12-26
+  # Log4j inside of vCenter. The record names only Log4j.
+  - system: vcenter
+    cves: [CVE-2021-44228, CVE-2021-45046]
+    feed: vmware-advisories
+    record: stands
+    affected: [["6.5.0-00000", "6.5.0-19261680"], ["6.7.0-00000", "6.7.0-19299562"], ["7.0.0-00000", "7.0.3-19234570"]]
+    good: [["6.5.0-19261680", ""], ["6.7.0-19299562", ""], ["7.0.3-19234570", ""]]
+    unless:
+      - {patch: "the workaround of KB87081", where: "the notice names it. The version stays the same, so only whoever has run it knows", from: "6.5.0-00000", below: "6.5.0-19261680"}
+      - {patch: "the workaround of KB87081", where: "the notice names it. The version stays the same, so only whoever has run it knows", from: "6.7.0-00000", below: "6.7.0-19299562"}
+      - {patch: "the workaround of KB87081", where: "the notice names it. The version stays the same, so only whoever has run it knows", from: "7.0.0-00000", below: "7.0.3-19234570"}
+    page: https://www.vmware.com/security/advisories/VMSA-2021-0028.html
+    words: "VMware vCenter Server 7.x, CVE-2021-44228, CVE-2021-45046: fixed in 7.0U3c. 6.7.x: 6.7 U3q. 6.5.x: 6.5 U3s. Workaround KB87081"
+    read_on: 2026-12-26
+
+  # --- ESXi. The record has the names of the patches. Their builds are those of the list of releases that all rows
+  # about ESXi use (source virten in sources/register.yaml): 15160138, 15177306 and 15169789, all of 2019-12-05.
+  - system: esxi
+    cve: CVE-2019-5544
+    feed: cve-record
+    affected: [["6.0.0-00000", "6.0.0-15169789"], ["6.5.0-00000", "6.5.0-15177306"], ["6.7.0-00000", "6.7.0-15160138"]]
+    good: [["6.0.0-15169789", ""], ["6.5.0-15177306", ""], ["6.7.0-15160138", ""]]
+    page: https://www.cve.org/CVERecord?id=CVE-2019-5544
+    words: "ESXi 6.7 prior to patch release ESXi670-201912001, ESXi 6.5 prior to patch release ESXi650-201912001, ESXi 6.0 prior to patch release ESXi600-201912001"
+    read_on: 2026-12-26
+  # The patches of October 2020 did not repair this flaw completely. The record still names them.
+  - system: esxi
+    cve: CVE-2020-3992
+    feed: vmware-advisories
+    record: is wrong
+    affected: [["6.5.0-00000", "6.5.0-17097218"], ["6.7.0-00000", "6.7.0-17098360"], ["7.0.0-00000", "7.0.1-17119627"]]
+    good: [["6.5.0-17097218", ""], ["6.7.0-17098360", ""], ["7.0.1-17119627", ""]]
+    page: https://www.vmware.com/security/advisories/VMSA-2020-0023.html
+    words: "The ESXi patches released on October 20, 2020 did not address CVE-2020-3992 completely. The ESXi patches listed in the Response Matrix below are updated versions that contain the complete fix: ESXi70U1a-17119627, ESXi670-202011301-SG, ESXi650-202011401-SG"
+    read_on: 2026-12-26
+
+  # --- Versions below the lowest one that a record names in a form that a program reads. The sentence of the record says "and
+  # below", "and prior" or "22.x", and the NVD has the first good version of each branch where the record has none. They were
+  # unknown until 26 December 2026 and are the pairs that docs/REVIEW.md names one by one.
+  - system: fortios
+    cve: CVE-2020-12812
+    feed: cve-record
+    record: stands
+    affected: [["5.0.0", ""], ["5.2.0", ""], ["5.4.0", ""], ["5.6.0", ""]]
+    page: https://www.cve.org/CVERecord?id=CVE-2020-12812
+    words: "An improper authentication vulnerability in SSL VPN in FortiOS 6.4.0, 6.2.0 to 6.2.3, 6.0.9 and below. The NVD: every version before 6.0.10"
+    read_on: 2026-12-26
+  # What was repaired is a setting that is off, and an update to 6.2.1 keeps it off. So a version from 6.2.1 on stays unknown.
+  - system: fortios
+    cve: CVE-2019-5591
+    feed: cve-record
+    record: stands
+    affected: [["5.0.0", ""], ["5.2.0", ""], ["5.4.0", ""], ["5.6.0", ""], ["6.0.0", ""]]
+    page: https://www.cve.org/CVERecord?id=CVE-2019-5591
+    words: "A Default Configuration vulnerability in FortiOS. FortiOS 6.2.0 and below. The NVD: every version up to 6.2.0"
+    read_on: 2026-12-26
+  - system: ivanti-epmm
+    cves: [CVE-2025-4427, CVE-2025-4428]
+    feed: nvd
+    record: stands
+    affected: [["12.4.0", "12.4.0.2"], ["12.3.0", "12.3.0.2"], ["12.2.0", ""], ["12.1.0", ""], ["12.0.0", ""], ["11.12.0", "11.12.0.5"], ["11.11.0", ""], ["11.10.0", ""], ["11.9.0", ""], ["11.8.0", ""], ["11.7.0", ""], ["11.6.0", ""], ["11.5.0", ""], ["11.4.0", ""], ["11.3.0", ""], ["11.2.0", ""], ["11.1.0", ""], ["11.0.0", ""]]
+    page: https://nvd.nist.gov/vuln/detail/CVE-2025-4427
+    words: "The record: Ivanti Endpoint Manager Mobile 12.5.0.0 and prior. The NVD: up to (excluding) 11.12.0.5, from 12.3.0.0 up to (excluding) 12.3.0.2, from 12.4.0.0 up to (excluding) 12.4.0.2, 12.5.0.0"
+    read_on: 2026-12-26
+  # The record of HackerOne has two versions in its fields. The NVD lists the others one by one and has gaps.
+  - system: ivanti-connect-secure
+    cves: [CVE-2023-46805, CVE-2024-21887]
+    feed: cve-record
+    record: fills
+    affected: []
+    listed: ["22.4R2", "22.5R1", "22.5R2"]
+    page: https://www.cve.org/CVERecord?id=CVE-2024-21887
+    words: "A command injection vulnerability in web components of Ivanti Connect Secure (9.x, 22.x) and Ivanti Policy Secure (9.x, 22.x). The NVD names 22.4R2.1 and 22.5R2.1 of the one and 22.5R1 of the other"
+    read_on: 2026-12-26
+  - system: ivanti-connect-secure
+    cve: CVE-2021-22893
+    feed: cve-record
+    record: fills
+    affected: [["9.0R3", ""]]
+    page: https://www.cve.org/CVERecord?id=CVE-2021-22893
+    words: "Pulse Connect Secure 9.0R3/9.1R1 and higher is vulnerable to an authentication bypass vulnerability. PCS 9.0R3 or above, PCS 9.1R1 and above. The NVD names 9.0R3.3 and 9.0R3.5"
+    read_on: 2026-12-26
+  # The cell of the table names two ways, so the reader of Cisco's tables leaves it alone.
+  - system: ftd
+    cve: CVE-2020-3452
+    feed: cisco-csaf
+    record: fills
+    affected: [["6.5.0", "6.5.0.5"]]
+    unless:
+      - {patch: "Hot Fix 1 for 6.5.0.4", where: "the notice of Cisco has the names of its files. The version stays the same", from: "6.5.0.4", below: "6.5.0.5"}
+    page: https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-asaftd-ro-path-KJuQhB86
+    words: "6.5.0: Migrate to 6.6.0.1 or 6.5.0.4 + Hot Fix or 6.5.0.5 (Fall 2020)"
+    read_on: 2026-12-26
+  - system: sma100
+    cve: CVE-2021-20016
+    feed: nvd
+    affected: [["10.0.0.0-0sv", ""], ["10.1.0.0-0sv", ""], ["10.2.0.0-0sv", "10.2.0.5-29sv"]]
+    page: https://nvd.nist.gov/vuln/detail/CVE-2021-20016
+    words: "The record: SMA100 build version 10.x. The NVD: from 10.0.0.0 up to (excluding) 10.2.0.5-d-29sv"
+    read_on: 2026-12-26

@@ -18,6 +18,8 @@ What it checks:
   scripts      every script in scripts/: mode, first line, "set -eu", help,
                syntax, the switches and habits that no script may have, and
                the helper image. Runs shellcheck when it is installed
+  lab on Proxmox  the same for the scripts in scripts/proxmox/, and no real
+               key in them
   workflows    triggers, least-privilege permissions, pinned actions, where
                each secret may appear, what may run next to the signing key
   locks        the pinned Python packages of the workflows with a secret
@@ -91,6 +93,7 @@ REQUIRED_FILES = [
     "docs/LIMITS.md",
     "docs/VM_TESTING.md",
     "docs/CONSOLE_GUIDE.md",
+    "docs/PROXMOX_LAB.md",
     "examples/README.md",
     "examples/console/docker-compose.yml",
     "examples/console/docker-compose.open.yml",
@@ -104,6 +107,7 @@ REQUIRED_FILES = [
     ".github/workflows/ci.yml",
     ".github/workflows/content-release.yml",
     ".github/workflows/content-propose.yml",
+    ".github/workflows/version-rows.yml",
 ]
 
 DOC_FILES = [
@@ -115,6 +119,7 @@ DOC_FILES = [
     "docs/LIMITS.md",
     "docs/VM_TESTING.md",
     "docs/CONSOLE_GUIDE.md",
+    "docs/PROXMOX_LAB.md",
     "examples/README.md",
 ]
 
@@ -474,7 +479,7 @@ def check_configs() -> None:
 SCRIPT_DIR = "scripts"
 SCRIPT_NAMES = [
     "backup-console.sh", "change-master-key.sh", "check-machine.sh", "collect-results.sh", "get-version-data.sh", "install.sh", "prepare-target.sh",
-    "reset-admin.sh", "restore-console.sh", "scan-image.sh", "scan-ssh.sh", "scan-this-machine.sh", "scan-web.sh",
+    "reset-admin.sh", "restore-console.sh", "scan-image.sh", "scan-recorded.sh", "scan-ssh.sh", "scan-this-machine.sh", "scan-web.sh",
     "start-console.sh", "start-test-targets.sh", "stop-console.sh", "stop-test-targets.sh", "update-console.sh", "update-content.sh",
 ]
 # The guide for the console names these as well.
@@ -495,10 +500,39 @@ SCRIPT_NEVER = [
     (re.compile(r"\beval\b"), "uses eval"),
     (re.compile(r"\brm\s+-[a-z]*r[a-z]*f?\s+(--\s+)?(/|~|\$HOME|\"\$HOME\"|\"?\$DATA_DIR\"?|\"?\$PROJECT_DIR\"?)(\s|$)"), "removes a whole home, data or project directory"),
 ]
+# The lab on a Proxmox VE server. Two of these are pasted into the shell of that
+# server, so each one works alone.
+LAB_DIR = f"{SCRIPT_DIR}/proxmox"
+LAB_SCRIPTS = {"create-lab.sh": "#!/bin/bash", "make-paste.sh": "#!/bin/sh", "remove-lab.sh": "#!/bin/bash"}
+LAB_KEY = re.compile(r"\bssh-(?:ed25519|rsa) AAAA[A-Za-z0-9+/]{8}")
+# The account of the lab has a key and no password, so its sudo cannot ask for one.
+LAB_ALLOWED = {"create-lab.sh": 'sudo: "ALL=(ALL) NOPASSWD:ALL"'}
 # None when it is not installed. The self-test sets it to None for most cases,
 # because one run takes seconds.
 SHELLCHECK = shutil.which("shellcheck")
 SHELLCHECK_ARGS = ["--external-sources", "--source-path=SCRIPTDIR"]
+
+
+def check_lab() -> None:
+    """The scripts that build and remove the lab on a Proxmox VE server."""
+    found = sorted(rel.rsplit("/", 1)[1] for rel in listed_files(LAB_DIR))
+    check(found == sorted(LAB_SCRIPTS), f"{LAB_DIR}: expected {sorted(LAB_SCRIPTS)}, found {found}")
+    page = read("docs/PROXMOX_LAB.md") if exists("docs/PROXMOX_LAB.md") else ""
+    for name in found:
+        rel, text = f"{LAB_DIR}/{name}", read(f"{LAB_DIR}/{name}")
+        check((ROOT / rel).stat().st_mode & 0o111 == 0o111, f"{rel}: is not executable")
+        check(text.startswith(LAB_SCRIPTS.get(name, "#!") + "\n# "), f"{rel}: must start with {LAB_SCRIPTS.get(name)} and a comment that says what it does")
+        check(re.search(r"^set -eu(o pipefail)?$", text, re.M) is not None, f"{rel}: set -eu is missing")
+        check("Exit code" in text and "--dry-run" in text, f"{rel}: the help text must name --dry-run and the exit codes")
+        check(name in page, f"docs/PROXMOX_LAB.md: does not mention {name}")
+        for pattern, what in SCRIPT_NEVER:
+            hits = [line.strip()[:80] for line in re.sub(r"\\\n", " ", text).splitlines() if pattern.search(line) and line.strip() != LAB_ALLOWED.get(name)]
+            check(not hits, f"{rel}: {what}: {hits[:1]}")
+        if SHELLCHECK is not None:
+            proc = subprocess.run([SHELLCHECK, "--format=gcc", str(ROOT / rel)], capture_output=True, text=True, timeout=120)
+            check(proc.returncode == 0, f"{rel}: shellcheck: {proc.stdout.strip()[:400]}")
+        # The key of a real lab stays out of the repository. make-paste.sh puts it into the block.
+        check(LAB_KEY.search(text) is None, f"{rel}: holds a public key")
 
 
 def check_scripts() -> None:
@@ -573,18 +607,20 @@ def check_scripts() -> None:
 # --------------------------------------------------------------------------
 
 # Workflows that hold a secret: a tag can be moved to other code, a commit cannot.
-COMMIT_PINNED = re.compile(r"^actions/[A-Za-z0-9_-]+@[0-9a-f]{40}$")
+COMMIT_PINNED = re.compile(r"^actions/[A-Za-z0-9_-]+(/[a-z]+)?@[0-9a-f]{40}$")
 LOCKED_INSTALL = re.compile(r"^python -m pip install --require-hashes --only-binary :all: --no-deps -r pipeline/requirements(-signing)?\.lock$")
 PINNED = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@(v[0-9]+\.[0-9]+\.[0-9]+|[0-9a-f]{40})$")
 WRITE_SCOPES_ALLOWED = {
     "ci.yml": set(),
     "content-release.yml": {"contents", "pull-requests"},
     "content-propose.yml": {"contents", "pull-requests"},
+    "version-rows.yml": set(),
 }
 SECRETS_ALLOWED = {
     "ci.yml": set(),
     "content-release.yml": {"PROVAFORGE_SIGNING_KEY"},
     "content-propose.yml": {"ANTHROPIC_API_KEY"},
+    "version-rows.yml": set(),
 }
 
 
@@ -696,13 +732,27 @@ def check_workflows() -> None:
                     check(LOCKED_INSTALL.match(line.strip()) is not None,
                           f"{name}: job {job_name}: packages must be installed from a lock file with hashes: {line.strip()}")
 
+    # It fills a cache that another run reads, so it runs on the default branch alone, and only when somebody switched it on.
+    if "version-rows.yml" in docs:
+        doc, text = docs["version-rows.yml"]
+        check(set(triggers(doc)) == {"schedule", "workflow_dispatch"}, "version-rows.yml: triggers must be schedule and workflow_dispatch")
+        for job_name, job in doc["jobs"].items():
+            condition = str(job.get("if", ""))
+            check("vars.PROVAFORGE_VERSION_DATA_ENABLED == 'true'" in condition and "github.event.repository.default_branch" in condition,
+                  f"version-rows.yml: job {job_name} must be off by default and run on the default branch alone")
+        for job_name, _job, step in walk_steps(doc):
+            uses = str(step.get("uses", ""))
+            check(not uses or COMMIT_PINNED.match(uses) is not None, f"version-rows.yml: job {job_name}: {uses} must be pinned by commit")
+            if uses.startswith("actions/checkout@"):
+                check((step.get("with") or {}).get("persist-credentials") is False, "version-rows.yml: checkout must set persist-credentials: false")
+
     if "content-release.yml" in docs:
         doc, text = docs["content-release.yml"]
         on = triggers(doc)
         check(set(on) == {"push", "workflow_dispatch"}, f"content-release.yml: triggers must be push and workflow_dispatch, found {sorted(map(str, on))}")
         push = on.get("push") or {}
-        check(push.get("paths") == ["content/detections/**", "content/platforms.json"],
-              f"content-release.yml: push must be limited to content/detections/** and content/platforms.json, found {push.get('paths')}")
+        check(push.get("paths") == ["content/detections/**", "content/platforms.json", "content/retired.json"],
+              f"content-release.yml: push must be limited to content/detections/**, content/platforms.json and content/retired.json, found {push.get('paths')}")
         check(push.get("branches") == ["main"], f"content-release.yml: push must be limited to the default branch, found {push.get('branches')}")
         check((doc.get("concurrency") or {}).get("cancel-in-progress") is False, "content-release.yml: runs must be serialised")
         jobs = doc.get("jobs") or {}
@@ -779,7 +829,7 @@ def check_workflows() -> None:
 MAKE_TARGETS = [
     "all", "build", "test", "vet", "fmt-check", "schema-check", "lint-content", "pytest",
     "dev-keys", "content-release-dev", "docker", "e2e", "e2e-detections", "e2e-coverage", "demo", "clean",
-    "lint-examples", "check-packaging", "check-scripts", "content-release", "content-release-index", "content-bundle", "lock", "content-draft", "content-publish", "help",
+    "lint-examples", "check-packaging", "check-scripts", "content-release", "content-release-index", "content-bundle", "content-lists", "sources-doc", "sources-check", "lock", "content-draft", "content-publish", "help",
 ]
 
 
@@ -847,8 +897,8 @@ STRIDE_SECTIONS = ["Pipeline inputs", "Model provider", "Signing key", "Content 
                    "Distribution", "Scanner", "Credentials", "Targets"]
 SECURITY_PHRASES = ["The Update Framework", "offline", "threshold", "rotation", "transparency log",
                     "two-person", "before parsing", "Roles"]
-LIMITS_PHRASES = ["Linux only", "Debian", "No licence is stated", "CC BY-SA 4.0", "Ubuntu", "Alpine",
-                  "Microsoft", "Not used yet", "reviewed by a person", "named approver", "lab validation",
+LIMITS_PHRASES = ["No real appliance was asked", "Programs were tried with written answers only", "Debian", "CC BY-SA 4.0", "Ubuntu", "Alpine",
+                  "docs/SOURCES.md", "reviewed by a person", "named approver", "lab validation",
                   "not parity"]
 RUNBOOK_PHRASES = ["Key generation", "First release", "Rotating", "Revoking", "verification fails"]
 README_PHRASES = ["What this is", "What this is not", "Quick start", "make build", "make test", "make e2e",
@@ -1052,6 +1102,7 @@ SECTIONS = [
     ("compose", check_compose),
     ("examples", check_configs),
     ("scripts", check_scripts),
+    ("lab on Proxmox", check_lab),
     ("workflows", check_workflows),
     ("makefile", check_makefile),
     ("worked example", check_worked_example),

@@ -62,13 +62,15 @@ type Service struct {
 	log       *slog.Logger
 	wake      chan struct{}
 	compare   model.CompareFunc
+	// looked is when the worker looked at the plans last, by the clock.
+	looked time.Time
 	// maxFindings is MaxFindings outside of tests.
 	maxFindings int
 }
 
 // New makes the service.
 func New(o Options) *Service {
-	s := &Service{store: o.Store, content: o.Content, notifier: o.Notifier, retention: o.Retention, now: o.Now, log: o.Log, wake: make(chan struct{}, 1), compare: vercmp.Compare}
+	s := &Service{store: o.Store, content: o.Content, notifier: o.Notifier, retention: o.Retention, now: o.Now, log: o.Log, wake: make(chan struct{}, 1), compare: vercmp.OfUpdates}
 	if s.now == nil {
 		s.now = time.Now
 	}

@@ -2,8 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://provaset.example/schema/bundle.schema.json",
   "title": "provaset bundle lines",
-  "description": "The JSON objects inside the bundle files of the content index (SPEC section 7.1): the header line and the package lines of rows/<distro>-<release>.jsonl.gz, the header line and the CVE lines of meta/<year>.jsonl.gz, and signals.json.gz. Order of lines and lists, repeated ids and version syntax per package manager are rules of the engine and are not expressed here.",
-  "anyOf": [{"$ref": "#/$defs/rows_header"}, {"$ref": "#/$defs/rows_line"}, {"$ref": "#/$defs/meta_header"}, {"$ref": "#/$defs/meta_line"}, {"$ref": "#/$defs/signals"}],
+  "description": "The JSON objects inside the bundle files of the content index (SPEC section 7.1): the header line and the package lines of rows/<distro>-<release>.jsonl.gz, the header line and the CVE lines of meta/<year>.jsonl.gz, and signals.json.gz. A rows file of version 1.3 is about something else than packages of a distribution: windows_header with windows_line, maker_header with maker_line or branch_line. Order of lines and lists, repeated ids and version syntax are rules of the engine and are not expressed here.",
+  "anyOf": [{"$ref": "#/$defs/rows_header"}, {"$ref": "#/$defs/rows_line"}, {"$ref": "#/$defs/windows_header"}, {"$ref": "#/$defs/windows_line"}, {"$ref": "#/$defs/maker_header"}, {"$ref": "#/$defs/maker_line"}, {"$ref": "#/$defs/branch_line"}, {"$ref": "#/$defs/meta_header"}, {"$ref": "#/$defs/meta_line"}, {"$ref": "#/$defs/signals"}],
   "$defs": {
     "cve": {"description": "A CVE id without the prefix CVE-.", "type": "string", "pattern": "^[0-9]{4}-([0-9]{4}|[1-9][0-9]{4,11})$"},
     "cves": {"description": "In ascending byte order.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/cve"}},
@@ -22,8 +22,8 @@
       "required": ["kind", "schema_version", "distro", "release", "ecosystem", "package_kind", "feed", "feed_time", "url", "licence"],
       "properties": {
         "kind": {"const": "rows"},
-        "schema_version": {"description": "1.1 for a file whose lines say which versions the release has published.", "enum": ["1.0", "1.1"]},
-        "published": {"description": "What the lists published hold: all versions from the first one in the list to the last, or the latest ones, which are in the archive now.", "enum": ["all", "latest"]},
+        "schema_version": {"description": "1.1 for a file whose lines say which versions the release has published, 1.2 when a line has subscribers as well.", "enum": ["1.0", "1.1", "1.2"]},
+        "published": {"description": "What the lists published hold: all versions from the first one in the list to the last, or the latest ones, which are in the archive now, for Debian with the one that the release came out with.", "enum": ["all", "latest"]},
         "distro": {"$ref": "index.schema.json#/$defs/distro"},
         "release": {"$ref": "index.schema.json#/$defs/release"},
         "ecosystem": {"enum": ["deb", "rpm", "apk"]},
@@ -34,7 +34,7 @@
         "licence": {"type": "string", "minLength": 1, "maxLength": 200},
         "subscription": {"description": "The paid service that fixed_subscription refers to.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._()-]{0,62}[A-Za-z0-9)]$"}
       },
-      "if": {"properties": {"schema_version": {"const": "1.1"}}},
+      "if": {"properties": {"schema_version": {"enum": ["1.1", "1.2"]}}},
       "then": {"required": ["published"]},
       "else": {"properties": {"published": false}}
     },
@@ -47,9 +47,10 @@
         "package": {"$ref": "#/$defs/package"},
         "module": {"$ref": "index.schema.json#/$defs/module"},
         "package_kind": {"description": "Only in a file about source packages: the line is about the binary package with this name, because the feed does not say what it was built from.", "const": "binary"},
-        "published": {"description": "Versions of the source package that the release has published. Only in a file of version 1.1.", "$ref": "#/$defs/versions"},
+        "published": {"description": "Versions of the source package that the release has published. Not in a file of version 1.0.", "$ref": "#/$defs/versions"},
         "fixed": {"$ref": "#/$defs/by_version"},
         "fixed_subscription": {"$ref": "#/$defs/by_version"},
+        "subscribers": {"description": "The version with the fix for subscribers, for ids of fixed: everybody got it in another version. Only in a file of version 1.2.", "$ref": "#/$defs/by_version"},
         "unfixed": {"$ref": "#/$defs/cves"},
         "not_affected": {"$ref": "#/$defs/cves"},
         "undetermined": {"description": "The feed names the package and gives no answer: it has not decided yet, or its fixed version cannot be read.", "$ref": "#/$defs/cves"},
@@ -63,6 +64,184 @@
             "properties": {"introduced": {"$ref": "detection.schema.json#/$defs/version"}, "fixed": {"$ref": "detection.schema.json#/$defs/version"}, "ids": {"$ref": "#/$defs/cves"}}
           }
         }
+      }
+    },
+    "maker_version": {"description": "A version as a maker writes it, or as its scheme does: 13.1-37.293 FIPS.", "type": "string", "pattern": "^[!-~]([ -~]{0,62}[!-~])?$"},
+    "by_maker_version": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {"$ref": "#/$defs/maker_version"},
+      "additionalProperties": {"$ref": "#/$defs/cves"}
+    },
+    "windows_build": {"type": "string", "pattern": "^[0-9]{1,5}(\\.[0-9]{1,5}){2}\\.[0-9]{1,7}$"},
+    "by_build": {"type": "object", "minProperties": 1, "propertyNames": {"$ref": "#/$defs/windows_build"}, "additionalProperties": {"$ref": "#/$defs/cves"}},
+    "by_kb": {"description": "KB number to CVE ids.", "type": "object", "minProperties": 1, "propertyNames": {"pattern": "^[0-9]{6,7}$"}, "additionalProperties": {"$ref": "#/$defs/cves"}},
+    "completed_from": {"description": "The feeds beside the one in feed.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "index.schema.json#/$defs/feed"}},
+    "windows_header": {
+      "description": "Rows about one release of Windows itself.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "schema_version", "distro", "release", "ecosystem", "package_kind", "feed", "feed_time", "url", "licence", "line", "months"],
+      "properties": {
+        "kind": {"const": "rows"},
+        "schema_version": {"const": "1.3"},
+        "distro": {"enum": ["windows-server", "windows-client"]},
+        "release": {"$ref": "index.schema.json#/$defs/release"},
+        "ecosystem": {"const": "windows"},
+        "package_kind": {"const": "binary"},
+        "feed": {"$ref": "index.schema.json#/$defs/feed"},
+        "feed_time": {"$ref": "facts.schema.json#/$defs/timestamp"},
+        "url": {"$ref": "detection.schema.json#/$defs/url"},
+        "licence": {"type": "string", "minLength": 1, "maxLength": 200},
+        "completed_from": {"$ref": "#/$defs/completed_from"},
+        "line": {"description": "The first three numbers of every build of the release.", "type": "string", "pattern": "^[0-9]{1,5}(\\.[0-9]{1,5}){2}$"},
+        "months": {"description": "Monthly build to its month.", "type": "object", "propertyNames": {"$ref": "#/$defs/windows_build"}, "additionalProperties": {"type": "string", "pattern": "^2[0-9]{3}-(0[1-9]|1[0-2])$"}},
+        "updates": {"description": "The number of every cumulative update, ascending.", "type": "array", "items": {"type": "integer", "minimum": 1}},
+        "hotpatches": {"description": "Hotpatch to the last update before it that such a machine has in full.", "type": "object", "propertyNames": {"pattern": "^[0-9]{1,7}$"}, "additionalProperties": {"type": "integer", "minimum": 1}},
+        "days": {"description": "Build of a cumulative update to the day on which it came out. Only when a line has day.", "type": "object", "propertyNames": {"$ref": "#/$defs/windows_build"}, "additionalProperties": {"$ref": "index.schema.json#/$defs/date"}}
+      }
+    },
+    "windows_line": {
+      "description": "One kind of installation on one architecture.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["package"],
+      "anyOf": [{"required": ["fixed"]}, {"required": ["undetermined"]}],
+      "properties": {
+        "package": {"type": "string", "pattern": "^windows(-core)?-(x64|arm64|x86)$"},
+        "fixed": {"$ref": "#/$defs/by_build"},
+        "hotpatch": {"description": "The first hotpatch with a repair, for flaws in fixed.", "$ref": "#/$defs/by_build"},
+        "hotpatch_kb": {"description": "A machine with hotpatches needs this package as well.", "$ref": "#/$defs/by_kb"},
+        "package_kb": {"description": "Every machine needs this package, and no build shows it. For flaws in undetermined.", "$ref": "#/$defs/by_kb"},
+        "step": {"description": "Flaws that the update alone does not end.", "$ref": "#/$defs/cves"},
+        "day": {"description": "The day on which a flaw in undetermined was published. The engine compares it with days.", "type": "object", "minProperties": 1, "propertyNames": {"$ref": "index.schema.json#/$defs/date"}, "additionalProperties": {"$ref": "#/$defs/cves"}},
+        "undetermined": {"$ref": "#/$defs/cves"}
+      }
+    },
+    "maker_header": {
+      "description": "Rows about a system, a program or libraries. A file about one system has one line. One with name is about one program, and each line is a branch of it (branch_line). Any other has a line for each program or library.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "schema_version", "distro", "release", "ecosystem", "package_kind", "scheme", "feed", "feed_time", "url", "licence"],
+      "properties": {
+        "kind": {"const": "rows"},
+        "schema_version": {"const": "1.3"},
+        "distro": {"description": "The system or the program, or the name of the list. For libraries the kind of the parts: maven, npm.", "$ref": "index.schema.json#/$defs/distro"},
+        "release": {"const": "all"},
+        "ecosystem": {"enum": ["device", "program", "lib"]},
+        "package_kind": {"const": "binary"},
+        "scheme": {"$ref": "#/$defs/version_scheme"},
+        "name": {"description": "The program, as a person reads it.", "$ref": "facts.schema.json#/$defs/text"},
+        "feed": {"$ref": "index.schema.json#/$defs/feed"},
+        "feed_time": {"$ref": "facts.schema.json#/$defs/timestamp"},
+        "url": {"$ref": "detection.schema.json#/$defs/url"},
+        "licence": {"type": "string", "minLength": 1, "maxLength": 200},
+        "completed_from": {"$ref": "#/$defs/completed_from"},
+        "more": {
+          "description": "Every further source of the file.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["feed", "feed_time", "url", "licence"],
+            "properties": {
+              "feed": {"$ref": "index.schema.json#/$defs/feed"},
+              "feed_time": {"$ref": "facts.schema.json#/$defs/timestamp"},
+              "url": {"$ref": "detection.schema.json#/$defs/url"},
+              "licence": {"type": "string", "minLength": 1, "maxLength": 200},
+              "attribution": {"type": "string", "minLength": 1, "maxLength": 1000}
+            }
+          }
+        }
+      }
+    },
+    "version_scheme": {"description": "How versions are written and compared. The table is in internal/scheme. A file with a name that the engine does not know is refused as a whole.", "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 32},
+    "unless": {
+      "description": "Repairs that leave the version as it was. The flaw stands, and the finding says: unless this patch is in place.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["patch", "ids"],
+        "properties": {
+          "patch": {"description": "The name by which device.hotfixes or patches of a part shows it.", "$ref": "facts.schema.json#/$defs/text"},
+          "where": {"description": "Where a person can see it.", "$ref": "facts.schema.json#/$defs/text"},
+          "from": {"description": "The first version that the patch is for. Absent: every one.", "$ref": "#/$defs/maker_version"},
+          "below": {"description": "The first version behind those that the patch is for.", "$ref": "#/$defs/maker_version"},
+          "ids": {"$ref": "#/$defs/cves"}
+        }
+      }
+    },
+    "maker_line": {
+      "description": "What is said about one system, program or library. The order in which the statements count is in docs/PLATFORMS.md section 2.4.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["package"],
+      "minProperties": 2,
+      "properties": {
+        "package": {"type": "string", "pattern": "^[A-Za-z0-9@][A-Za-z0-9._@:/+-]{0,199}$"},
+        "name": {"description": "As a person reads it.", "$ref": "facts.schema.json#/$defs/text"},
+        "scheme": {"description": "Where it is not the one of the header.", "$ref": "#/$defs/version_scheme"},
+        "undetermined": {"$ref": "#/$defs/cves"},
+        "ranges": {
+          "description": "Affected from the first version to in front of the second. Without fixed to the end of the line of versions.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["introduced", "ids"],
+            "properties": {"introduced": {"$ref": "#/$defs/maker_version"}, "fixed": {"$ref": "#/$defs/maker_version"}, "ids": {"$ref": "#/$defs/cves"}}
+          }
+        },
+        "listed": {"description": "Single affected versions.", "$ref": "#/$defs/by_maker_version"},
+        "repaired": {
+          "description": "The maker calls these versions good, up to the end of the line of versions or below another one.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["from", "ids"],
+            "properties": {"from": {"$ref": "#/$defs/maker_version"}, "below": {"$ref": "#/$defs/maker_version"}, "ids": {"$ref": "#/$defs/cves"}}
+          }
+        },
+        "unknown": {
+          "description": "From here to the end of the line of versions nobody says anything.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["from", "ids"],
+            "properties": {"from": {"$ref": "#/$defs/maker_version"}, "ids": {"$ref": "#/$defs/cves"}}
+          }
+        },
+        "else_unknown": {"description": "A version that no other statement names is unknown.", "$ref": "#/$defs/cves"},
+        "unless": {"$ref": "#/$defs/unless"}
+      }
+    },
+    "branch_line": {
+      "description": "One branch of the program that the header names. line is the beginning of all its versions. A line with four numbers stands behind the one that it belongs to, and counts for that one version. Where the beginning is not enough, from is its first version, and it ends where the next one begins. With the scheme kb, updates are the KB numbers of the branch in their order.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["package"],
+      "anyOf": [{"required": ["line"]}, {"required": ["from"]}, {"required": ["updates"]}],
+      "properties": {
+        "package": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._/+ -]{0,99}$"},
+        "name": {"$ref": "facts.schema.json#/$defs/text"},
+        "line": {"type": "string", "pattern": "^[0-9]{1,6}(\\.[0-9]{1,6}){1,3}$"},
+        "from": {"$ref": "#/$defs/maker_version"},
+        "updates": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[0-9]{6,7}$"}},
+        "fixed": {"description": "Below it affected, from it on repaired.", "$ref": "#/$defs/by_maker_version"},
+        "since": {"description": "Repaired from this version on, and unknown below it.", "$ref": "#/$defs/by_maker_version"},
+        "unfixed": {"description": "The branch gets no updates any more.", "$ref": "#/$defs/cves"},
+        "undetermined": {"$ref": "#/$defs/cves"},
+        "step": {"description": "Flaws that the update alone does not end.", "$ref": "#/$defs/cves"},
+        "only": {"description": "Names of operating systems to flaws that only they have.", "type": "object", "minProperties": 1, "propertyNames": {"pattern": "^(windows|linux|macos)( (linux|macos))?$"}, "additionalProperties": {"$ref": "#/$defs/cves"}},
+        "unless": {"$ref": "#/$defs/unless"}
       }
     },
     "meta_header": {

@@ -80,7 +80,18 @@ type Remedy struct {
 // feeds are the names of the sources of version rows.
 var feeds = map[string]string{"debian-security-tracker": "Debian security tracker", "ubuntu-osv": "Ubuntu security notices", "ubuntu-cve-tracker": "Ubuntu CVE tracker",
 	"redhat-security-data-api": "Red Hat security data", "redhat-csaf-vex": "Red Hat security data", "alpine-secdb": "Alpine secdb", "nginx.org": "nginx.org", "nginx-security-advisory": "nginx security advisories",
-	"cisa-kev": "CISA list of exploited flaws", "cve-list": "CVE list"}
+	"cisa-kev": "CISA list of exploited flaws", "cve-list": "CVE list",
+	"almalinux-errata": "AlmaLinux errata", "rocky-updateinfo": "Rocky Linux advisories", "azurelinux-osv": "Azure Linux security data", "suse-oval": "SUSE security data", "suse-osv": "SUSE security updates",
+	"amazon-alas": "Amazon Linux advisories", "debian-elts": "Extended LTS of Debian (Freexian)", "advisories-of-the-machine": "Package manager of the machine"}
+
+// rowSystem names the release that a row is about. On a machine that was upgraded that
+// can be an older one than its own, for a package that was kept.
+func rowSystem(row *model.Row, system string) string {
+	if row.Distro == "" {
+		return core.Visible(system, 80)
+	}
+	return core.FixSystem(core.Fix{Distro: row.Distro, Release: row.Release})
+}
 
 func feedName(row *model.Row) string {
 	if row == nil {
@@ -340,6 +351,16 @@ func newChain(in chainInput) []ChainLink {
 		}
 	}
 	end := ChainLink{Name: "Verdict", End: true, Verdict: shownOpen(f), Weight: weightOf(f, r)}
+	if r.Kind == model.FindingPlatform { // about the release: no package, no version, no setting
+		rows, _ := readings(base, nil, eco)
+		words := core.WordsOfEnded(r.ID)
+		first := ChainLink{Name: words.Name, State: "Out of support.", Text: words.Text, Class: "live", Node: "hold", Reads: rows}
+		if len(r.Notes) > 0 {
+			first.Says = core.Visible(r.Notes[0], 500)
+		}
+		end.Class, end.Node, end.Text = "live", "end", "Later flaws in it are often in no feed, so a scan cannot name them."
+		return []ChainLink{first, end}
+	}
 	versions := newVersions(f.InstalledVersion, f.FixedVersion)
 	switch f.Verdict {
 	case model.VerdictVersionUnknown:
@@ -381,7 +402,12 @@ func newChain(in chainInput) []ChainLink {
 			first.State, first.Text = "Affected.", "The vendor names no fixed version yet."
 			first.Pair.Second = ""
 		}
-		first.Feed = &FeedSays{Source: feedName(row), Package: core.Visible(row.Package, 100), System: core.Visible(in.system(), 80), URL: feedLink(row, r.References), Fixed: Version{Same: core.Visible(row.Fixed, 120)}}
+		if f.Fix.Kind == core.FixSubscription {
+			// Compared with this version the installed one can look fixed.
+			paid := core.WordsOfPaid(f.Fix)
+			first.State, first.Text, first.Says, first.Pair.Second = paid.State, paid.Where, paid.Number, "Fixed for subscribers in"
+		}
+		first.Feed = &FeedSays{Source: feedName(row), Package: core.Visible(row.Package, 100), System: rowSystem(row, in.system()), URL: feedLink(row, r.References), Fixed: Version{Same: core.Visible(row.Fixed, 120)}}
 	}
 	if f.Origin == core.OriginFeed {
 		first.Class = "gap-here live-v"
@@ -552,7 +578,7 @@ func closedChain(d core.FindingDetail, system, now string) []ChainLink {
 		if first.Pair != nil {
 			first.Pair.Package = "Package " + core.Visible(packageOf(d), 100) + ", from " + cmp.Or(managers[row.Ecosystem], "the package database")
 		}
-		first.Feed = &FeedSays{Source: feedName(row), Package: core.Visible(row.Package, 100), System: core.Visible(system, 80), URL: feedLink(row, r.References), Fixed: Version{Same: core.Visible(row.Fixed, 120)}}
+		first.Feed = &FeedSays{Source: feedName(row), Package: core.Visible(row.Package, 100), System: rowSystem(row, system), URL: feedLink(row, r.References), Fixed: Version{Same: core.Visible(row.Fixed, 120)}}
 	}
 	return []ChainLink{first,
 		{Name: "Condition and mitigation", State: "Not needed any more.", Text: "The first link answers the question alone.", Class: "after-stop", Node: "blank", Unread: "Without effect on the verdict."},

@@ -26,7 +26,9 @@ type Index struct {
 	MinEngine string       `json:"min_engine"`
 	Entries   []IndexEntry `json:"entries"`
 	// Bundles lists the files with rows, titles and signals from public
-	// feeds (SPEC section 7.1). Schema version 1.1.
+	// feeds (SPEC section 7.1). Schema version 1.1. Links to threat reports
+	// and data about attacks need version 1.3, and rows about systems and programs
+	// that are no packages of a distribution version 1.4.
 	Bundles []Bundle `json:"bundles,omitempty"`
 	// Revoked lists ids of detections that must not be loaded. Rows in bundles
 	// that name the same CVE still count: only our own check is taken back.
@@ -39,6 +41,9 @@ type Index struct {
 	// Platforms says when releases stop getting security fixes (SPEC
 	// section 7.2). Schema version 1.1.
 	Platforms []PlatformSupport `json:"platforms,omitempty"`
+	// Retired says which models of devices and which programs get no security fixes any
+	// more (SPEC section 7.2). Schema version 1.4.
+	Retired []Retired `json:"retired,omitempty"`
 }
 
 // Versions of the index format.
@@ -46,12 +51,22 @@ const (
 	IndexSchema10 = "1.0"
 	IndexSchema11 = "1.1" // adds bundles, revoked_rows and platforms
 	IndexSchema12 = "1.2" // adds withdrawn
+	IndexSchema13 = "1.3" // adds bundles of the kinds intel and attacks
+	// IndexSchema14 adds rows whose release is all, about systems and programs, rows
+	// about Windows, retired, and the attacked flaws of a platform without support.
+	IndexSchema14 = "1.4"
 	// IndexMinEngine11 is the lowest min_engine an index of version 1.1 may
 	// name: the first engine that reads bundles.
 	IndexMinEngine11 = "0.2.0"
 	// IndexMinEngine12 is the same for version 1.2: the first engine that knows
 	// the difference between a check that is taken back and an id.
 	IndexMinEngine12 = "0.3.0"
+	// IndexMinEngine13 is the same for version 1.3: the first engine that reads
+	// links to threat reports and data about attacks.
+	IndexMinEngine13 = "0.5.0"
+	// IndexMinEngine14 is the same for version 1.4: the first engine that reads rows
+	// about something else than packages.
+	IndexMinEngine14 = "0.5.0"
 )
 
 // BundleKind says what a bundle file holds.
@@ -61,6 +76,12 @@ const (
 	BundleRows    BundleKind = "rows"    // version rows of one release from one feed
 	BundleMeta    BundleKind = "meta"    // title, severity and references of the CVEs of one year
 	BundleSignals BundleKind = "signals" // the CISA KEV catalogue
+	// BundleIntel is a file that a person has read: links to threat reports, or
+	// our own claims about attacks. It is not packed (SPEC section 7.3).
+	BundleIntel BundleKind = "intel"
+	// BundleAttacks is what one public list says about attacks (SPEC section
+	// 7.4). The feed says which list, and how its lines are read.
+	BundleAttacks BundleKind = "attacks"
 )
 
 // Bundle describes one bundle file in the index.
@@ -74,7 +95,8 @@ type Bundle struct {
 	Distro  string     `json:"distro,omitempty"`
 	Release string     `json:"release,omitempty"`
 	// Complete is set for rows only. True means that the feed was read in
-	// full: a CVE without a row is one the feed makes no statement about.
+	// full and names open flaws too: a CVE without a row is one the feed makes
+	// no statement about.
 	Complete *bool     `json:"complete,omitempty"`
 	Year     string    `json:"year,omitempty"` // meta only
 	Feed     string    `json:"feed"`
@@ -100,6 +122,10 @@ func BundlePath(b Bundle) string {
 		return "meta/" + b.Year + ".jsonl.gz"
 	case BundleSignals:
 		return "signals.json.gz"
+	case BundleIntel:
+		return "intel/" + b.Feed + ".json"
+	case BundleAttacks:
+		return "attacks/" + b.Feed + ".jsonl.gz"
 	}
 	return ""
 }
@@ -131,7 +157,37 @@ type PlatformSupport struct {
 	// published for everybody without a contract.
 	EndOfSupport string `json:"end_of_support"`
 	URL          string `json:"url"`
+	// Attacked are the flaws on CISA's list that name this release, without CVE-. The
+	// finding gives their number: nobody has judged them. Schema version 1.4.
+	Attacked []string `json:"attacked,omitempty"`
 }
+
+// Retired is a model of a device, or a program, whose maker publishes no security fixes
+// any more. A finding about it names no flaw: nobody has judged one.
+type Retired struct {
+	// ID is a short name of the entry: "flash-player", "d-link-dir-823x".
+	ID   string      `json:"id"`
+	Kind RetiredKind `json:"kind"`
+	Name string      `json:"name"` // as a person reads it: "D-Link DIR-823X"
+	// Matches are the values that a fact has: DeviceFact.Model, or Part.Name. They are
+	// compared in full and without regard to case. Another hardware revision is another
+	// device, so each one stands here.
+	Matches []string `json:"matches"`
+	// EndOfSupport is the last day with security fixes, as YYYY-MM-DD. Empty when the
+	// maker or CISA says that it is over and names no day.
+	EndOfSupport string `json:"end_of_support,omitempty"`
+	URL          string `json:"url"`
+	// Attacked are the flaws on CISA's list that name it, without CVE-.
+	Attacked []string `json:"attacked,omitempty"`
+}
+
+// RetiredKind says what an entry of the table of retired things is about.
+type RetiredKind string
+
+const (
+	RetiredModel   RetiredKind = "model"
+	RetiredProgram RetiredKind = "program"
+)
 
 // IndexEntry describes one detection file.
 type IndexEntry struct {

@@ -1,0 +1,47 @@
+{
+ "schema_version": "1.9.0",
+ "id": "BIT-kibana-2025-68422",
+ "modified": "2026-09-08T08:48:07.395771235Z",
+ "aliases": [
+  "BIT-elk-2025-68422",
+  "CVE-2025-68422"
+ ],
+ "summary": "Kibana Improper Authorization",
+ "affected": [
+  {
+   "package": {
+    "name": "kibana",
+    "ecosystem": "Bitnami",
+    "purl": "pkg:bitnami/kibana"
+   },
+   "ranges": [
+    {
+     "type": "SEMVER",
+     "events": [
+      {
+       "introduced": "0"
+      },
+      {
+       "fixed": "8.19.7"
+      },
+      {
+       "introduced": "9.0.0"
+      },
+      {
+       "fixed": "9.1.7"
+      },
+      {
+       "introduced": "9.2.0"
+      },
+      {
+       "fixed": "9.2.1"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "database_specific": {
+  "severity": "Medium"
+ }
+}

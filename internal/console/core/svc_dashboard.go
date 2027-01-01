@@ -30,7 +30,7 @@ func NewDashboardService(store Store, content Content, reviews WaitingReviews, n
 	return &DashboardService{store: store, content: content, reviews: reviews, now: clock(now)}
 }
 
-// State is asked for by every page. It costs three small queries.
+// State is asked for by every page. It costs five small queries.
 func (s *DashboardService) State(ctx context.Context, p Principal) (DataState, error) {
 	if err := p.Require(RoleViewer); err != nil {
 		return DataState{}, err
@@ -45,10 +45,22 @@ func (s *DashboardService) State(ctx context.Context, p Principal) (DataState, e
 			return DataState{}, err
 		}
 		out := DataState{Machines: h.Enabled, NotChecked: h.NotChecked, ReadLess: h.ReadLess}
-		scans, err := r.Scans(ctx, ScanFilter{Kind: KindScan, States: slices.DeleteFunc(ScanStates(), func(s ScanState) bool { return !s.Ended() })}, Page{Limit: 2})
-		if len(scans.Items) > 0 {
-			out.LastScanAt, out.First = scans.Items[0].FinishedAt, len(scans.Items) == 1
+		scans, err := r.Scans(ctx, ScanFilter{Kind: KindScan, States: slices.DeleteFunc(ScanStates(), func(s ScanState) bool { return !s.Ended() })}, Page{Limit: 20})
+		if err != nil {
+			return out, err
 		}
+		now := s.now()
+		for i, x := range scans.Items {
+			// The scans of a clock that ran ahead stay at the top until their day comes.
+			if i == 0 || InFuture(out.LastScanAt, now) && !InFuture(x.FinishedAt, now) {
+				out.LastScanAt, out.First = x.FinishedAt, len(scans.Items) == 1
+			}
+		}
+		signed := time.Time{}
+		if status.Active {
+			signed = status.Info.GeneratedAt
+		}
+		out.Clock, err = doubtClock(ctx, r, signed, now)
 		return out, err
 	})
 	if err != nil {
@@ -243,13 +255,14 @@ func countFilter(ctx context.Context, r Reader, f SavedFilter) (FindingTotal, er
 // not known counts against it: a machine that was never scanned, whose last
 // scan failed or is old, that is read less well than before or waits for a
 // host key, whose packages were not all compared with version data, a web server
-// that shows no version, a machine whose
-// release gets no fixes any more or on which something runs since before its
-// update, and content that is stale, missing or not complete.
+// that shows no version, a machine whose release gets no fixes any more, on
+// which something runs since before its update or on which containers run or may
+// run, and content that is stale, missing or not complete.
 func clean(ctx context.Context, r Reader, o Overview, now time.Time) (bool, error) {
 	m := o.Machines
 	if m.Enabled == 0 || m.NeverScanned > 0 || m.LastFailed > 0 || m.HostKeyPending > 0 || m.HostKeyChanged > 0 || m.ReadLess > 0 ||
-		m.NoVersionData > 0 || m.PartVersionData > 0 || m.UnreadPackages > 0 || m.UndecidedWeb > 0 || m.Unsupported > 0 || m.WaitForRestart > 0 {
+		m.NoVersionData > 0 || m.PartVersionData > 0 || m.UnreadPackages > 0 || m.UndecidedWeb > 0 || m.Unsupported > 0 || m.WaitForRestart > 0 ||
+		m.WithContainers > 0 || m.ContainersNotKnown > 0 {
 		return false, nil
 	}
 	if !o.Content.Active || o.Content.Info.Stale || o.Content.Refused || len(o.Content.Info.DetectionsSkipped) > 0 {

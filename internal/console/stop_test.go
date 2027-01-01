@@ -29,6 +29,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"provaset/internal/console/core"
+	"provaset/internal/console/discover"
 	"provaset/internal/console/notify"
 	"provaset/internal/content"
 )
@@ -231,7 +232,7 @@ func TestStopOfTheWholeConsole(t *testing.T) {
 	cfg.Content.Source = filepath.Join(dir, "content")
 	signSample(t, cfg.Content.Source, private, 1)
 	here := netip.MustParsePrefix("127.92.0.0/24")
-	cfg.Network.Allowed, cfg.Network.Discovery = []netip.Prefix{here}, []netip.Prefix{here}
+	cfg.Network.Allowed, cfg.Network.Discovery = []netip.Prefix{here}, discover.Careful(here)
 	cfg.Network.Notification = []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}
 	cfg.Scan.MachinesAtOnce = 8
 

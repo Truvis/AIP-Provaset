@@ -8,7 +8,7 @@ This file lists the exported Go API each package provides, the shared types, and
 
 - Go module path `provaset`, Go 1.27. All third-party modules are already in `go.mod` (see `docs/THIRD_PARTY.md`). You should not need `go get`.
 - Exported signatures use only `model` types and standard library types.
-- Packages do not import each other. The exceptions: everything may import `internal/model` and `schema`, `internal/eval` imports `internal/vercmp` and `internal/kernels`, `internal/rows` imports the same two, `internal/content` imports `internal/rows`, `internal/report` imports `internal/vercmp`, and `internal/scan` imports everything. Tests may import anything.
+- Packages do not import each other. The exceptions: everything may import `internal/model` and `schema`, `internal/eval` imports `internal/vercmp` and `internal/kernels`, `internal/rows` imports the same two, `internal/kernels` imports `internal/vercmp`, `internal/collect` imports `internal/kernels`, `internal/content` imports `internal/rows`, `internal/report` imports `internal/vercmp`, and `internal/scan` imports everything. Tests may import anything.
 - Run `go build ./... && go vet ./... && go test ./...` before you hand over.
 
 ## 2. Packages
@@ -24,6 +24,10 @@ Every package below is written and tested on its own. Status of the whole, on 25
 | `internal/collect` | Transports and fact collectors. All four transports are run by the lab, `local:` by its unit tests and by hand only |
 | `internal/content` | Content sources, verification, state |
 | `internal/rows` | Bundles of feed data: reading, lookup, decision for one host (section 8.1) |
+| `internal/makers` | Rows about systems, programs and libraries: reading and the decision for one version (section 8.2) |
+| `internal/scheme` | Comparison of their versions (section 8.2) |
+| `internal/windows`, `internal/document` | Windows: rows, the rule for a build, and the file that a machine records about itself |
+| `internal/device` | The ways of asking a device for its version. A table without an entry yet (section 8.2) |
 | `internal/kernels` | Which packages hold a kernel, under which name the feeds know it, which one runs (section 8.1) |
 | `internal/probe` | HTTP fingerprints and their safe-check |
 | `internal/report` | JSON and table output, exit code of a report |
@@ -97,11 +101,12 @@ Fixtures for your own tests: `schema/testdata/valid/*.json`, `schema/testdata/in
 
 ```go
 const SchemaVersion = "1.0"              // of detections
-const IndexSchema10, IndexSchema11, IndexSchema12 = "1.0", "1.1", "1.2"
-const ReportSchemaVersion = "1.1"
-const EngineVersion = "0.3.0"
+const IndexSchema10, IndexSchema11, IndexSchema12, IndexSchema13, IndexSchema14 = "1.0", "1.1", "1.2", "1.3", "1.4"
+const ReportSchemaVersion = "1.3"        // 1.2 belongs to the pages of the console
+const EngineVersion = "0.5.0"
 const IndexMinEngine11 = "0.2.0"         // lowest min_engine of an index of version 1.1
 const IndexMinEngine12 = "0.3.0"         // and of version 1.2
+const IndexMinEngine13, IndexMinEngine14 = "0.5.0", "0.5.0"
 const MaxIndexBytes, MaxSignatureBytes, MaxDetectionBytes      // 5 MB, 16 KB, 256 KB
 const MaxBundleBytes, MaxBundleRawBytes, MaxBundlesRawBytes    // 32 MB packed, 64 MB unpacked, 512 MB all together
 const ExitOK, ExitFindings, ExitError, ExitContent = 0, 1, 2, 3
@@ -176,7 +181,8 @@ const KVAmbiguous                                                          // th
 type FileFact    struct { Exists bool; Mode string; Size int64 }           // Mode "0644"
 type ProcFact    struct { Running bool }
 type ProductFact struct { Version string }
-type KernelFact  struct { Release, Package, PackageVersion string; NewerInstalled *bool; Args map[string][]string }
+type KernelFact  struct { Release, Package, PackageVersion string; NewerInstalled *bool; Installed []KernelImage; LivePatches []string; Args map[string][]string }
+type KernelImage struct { Package, Version, Vendor string }                // every kernel of an rpm system, which keeps several under one name
 type KmodFact    struct { Loaded, Builtin, Available, Blocked, Blacklisted *bool }   // Field(name) *bool; KmodFields() []string
 type Setting     struct { Value string; Args []string; Context string; Block int; Blocks []int; Redacted bool }
 type Settings    map[string][]Setting                                      // by asked key; empty list = not set, no entry = not asked for
@@ -344,7 +350,7 @@ type Finding struct {
 }
 type FindingKind string              // FindingDetection, FindingRows, FindingPlatform
 const PlatformEOLID = "PLATFORM-EOL"
-type AffectedPackage struct { Source string; Ecosystem Ecosystem; Module, Package, InstalledVersion, FixedVersion, Subscription string }
+type AffectedPackage struct { Source string; Ecosystem Ecosystem; Module, Package, InstalledVersion, FixedVersion, Subscription string; InstalledIsHigher bool }
 type Exploited struct { Added, Due string; Ransomware bool }
 type FactValue struct { Path string; Value any }
 type Counts struct { Exposed, Potential, AffectedExposureUnknown, AffectedNotExposed, VersionUnknown, NotAffected, NotApplicable int }
@@ -374,8 +380,12 @@ type TargetReport struct {
     DetectionsEvaluated int; DetectionsFailed []SkippedDetection
     DetectionsWithoutProbe int       // http targets only. The three add up to the detections loaded
     RowData *RowData                 // what version rows said. Nil for http targets
+    Containers *Containers           // containers that were noticed and not looked into. Nil for rootfs: and http targets
     Incomplete []string              // why the version checks do not cover everything, in sentences
 }
+type Containers struct { Count int; Engines []ContainerEngine; Unknown string }   // Open, Short, Gap, Reason, Text. All work on nil
+type ContainerEngine struct { Name string; Count int }                            // EngineDocker, ... EngineNotKnown: ContainerEngines()
+const RunningContainers              // the entry of RowData.NotChecked that stands for them
 type Summary struct { Targets, TargetsFailed int; Counts Counts }
 type Report struct {
     SchemaVersion, ScannerVersion string; GeneratedAt time.Time; Strict bool
@@ -511,6 +521,7 @@ func RedactTarget(target string) string                         // without the u
 const TargetForms                                               // the accepted forms, for messages
 func Collect(ctx context.Context, t Transport, reqs []model.FactRequest) (*model.Facts, error)
 func Extend(ctx context.Context, t Transport, facts *model.Facts, reqs []model.FactRequest) error
+func Last(ctx context.Context, t Transport, facts *model.Facts, reqs []model.FactRequest) (*model.Containers, error)   // Extend for the last questions, and which containers run
 func ValidateRequest(r model.FactRequest) error                 // implemented: wraps r.Validate()
 
 var ErrOffline, ErrTooLarge, ErrCommandNotFound, ErrUnsupportedTarget
@@ -518,6 +529,7 @@ const DefaultCommandTimeout, DefaultMaxFileBytes, DefaultMaxOutputBytes   // 15 
 ```
 
 - `Run` takes an argv and never a shell string. A non-zero exit is a result, not an error.
+- `Last` ends a scan. It reads the group of each process, for the report alone (SPEC 5.1.1). What it cannot read, or not within a minute, is `Containers.Unknown` and no error. A connection that ends is an error, as at any other command.
 - `ReadFile` over the cap fails with `ErrTooLarge` and returns no partial data.
 - Missing files are reported with `fs.ErrNotExist`, missing permission with `fs.ErrPermission`.
 - `Collect` validates every request before touching the target and fails on the first invalid one. It always collects `os` and `pkg`. Anything it cannot collect goes into `Facts.Unknown` and collection goes on.
@@ -662,8 +674,13 @@ func Which(facts *model.Facts) Current                           // the kernel t
 func Caveat(facts *model.Facts) string                           // for Incomplete: nobody knows which kernel runs
 func ForeignNote(c Current) string                               // why nothing installed speaks for the running kernel
 func BuildNote(c Current) string                                 // why a fix on disk may not be in use
-func Note(facts *model.Facts, name string, images int, fixed string, compare model.CompareFunc) string   // begins with FixedAndWaits when only a restart is missing
+func Note(facts *model.Facts, name string, images int) string    // what a reader has to know about the kernel of a finding
 const FixedAndWaits = "a kernel with the fix is installed and waits for a restart"
+func Waiting(version string) string                              // that sentence with the version
+func Running(facts *model.Facts) (Build, bool)                   // version, source and vendor of the build that runs, which can differ from the package on disk
+func Next(facts *model.Facts) *model.KernelImage                 // what starts next, nil when it is the same
+func AfterRestart(facts *model.Facts) (*model.Facts, *model.KernelImage)   // the facts as they are then, with this kernel alone
+func Rebuilt(source, version string) (string, bool)              // linux-6.12 6.12.122-1~deb12u1 -> 6.12.122-1 of linux
 func ToUpgrade(source string, packages map[string]string) []string    // Debian and Ubuntu: what brings a new kernel, or the kernels themselves
 func Brings(name string) bool                                    // linux-image-amd64, linux-virtual
 func Named(name string) bool                                     // linux-image-6.8.0-31-generic, which has no newer version
@@ -677,6 +694,38 @@ func Missing(distro, release, source, image string, installed []string) string  
 - `except` holds the source packages that single detections decide about (`eval.Decides`). Rows for those are left out.
 - `Host` looks up what is installed. Its cost does not depend on the number of CVEs that are loaded. `Data` is read-only once it is built, so all targets of a scan share it.
 - `go test ./internal/rows -run xxx -bench .` measures loading and one host on invented data of the size of the real feeds. `PROVASET_BENCH_BUNDLES` and `PROVASET_BENCH_FACTS` name a content directory and a facts document to use instead.
+
+### 8.2 Rows about something else than packages
+
+```go
+// scheme: one way of writing versions for each maker
+func Get(name string) (*Scheme, bool)
+func Names() []string
+func (*Scheme) Parse(version string) (Key, bool)                 // false: no version of this scheme
+func Compare(a, b Key) (order int, ok bool)                      // ok is false for versions that are not comparable
+func (*Scheme) Branch(k Key) []Part
+func CompareBranches(a, b []Part) int
+
+// makers: a file about a system, a program or libraries
+func Parse(raw []byte) (*File, error)
+func (*File) Judge(name string, q Question) (said []Said, known bool, err error)
+type Question struct { Version string; Patches []string; System, Branch string; KBs []string }   // nil Patches: nobody looked
+type Said struct { ID cve.ID; Answer Answer; Fixed, Later string; Unless []model.Unless; Why string }
+const Affected, Unknown, Good
+
+// rows: what the scanner asks for
+func (*Data) Windows(os *model.OSFact) (*windows.File, *Loaded)
+func (*Data) System(id string) *Maker                            // "fortios"
+func (*Data) About(kind model.PartKind, name string) []*Maker    // every file that speaks about a program or a library
+func (*Data) HasParts(kind model.PartKind) bool
+func (*Data) Retired(kind model.RetiredKind, value string, now time.Time) (model.Retired, bool)
+
+// device and collect: the tables of the ways in
+type Way struct { Prefix, Transport string; Check func(string) error; Read func(context.Context, string, Options) (*model.Facts, error) }
+type PartReader struct { Kind model.PartKind; Read func(ctx context.Context, t Transport, facts *model.Facts, want func(string) bool) ([]model.Part, []model.UnknownFact, error) }
+```
+
+`internal/scan/judged.go` joins them into the findings of a target. `docs/PLATFORMS.md` section 5.5 says how to add a way in.
 
 ## 9. `internal/probe`
 

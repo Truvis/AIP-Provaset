@@ -65,6 +65,9 @@ type answer struct {
 	err     string // the machine could not be scanned
 	unknown []string
 	results []scan.Result
+	// containers is what the machine shows of them.
+	containers *model.Containers
+	rows       *model.RowData
 }
 
 // testLog shows the log of the engine next to a test that fails.
@@ -147,6 +150,20 @@ func (b *bench) wait(d time.Duration) {
 	b.at = b.at.Add(d)
 }
 
+// evenly tells the console that it has run for four days with a good clock.
+func (b *bench) evenly() {
+	b.t.Helper()
+	now := b.time()
+	b.update(func(tx core.Tx) error {
+		for at := now.Add(-4 * 24 * time.Hour); !at.After(now); at = at.Add(12 * time.Hour) {
+			if err := core.NoteClock(bg, tx, at); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 func (b *bench) source() (*content.Set, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -201,6 +218,7 @@ func (b *bench) run(ctx context.Context, set *content.Set, targets []string, o s
 	}
 	tr := model.TargetReport{Target: target, Transport: model.TransportSSH, Error: a.err}
 	if a.err == "" {
+		tr.Containers, tr.RowData = a.containers, a.rows
 		tr.FactsSummary = &model.FactsSummary{OS: &model.OSFact{ID: "debian", VersionID: "12", PrettyName: "Debian GNU/Linux 12"}, Packages: 1, Facts: []string{"os", "pkg", "sshd"}, CollectedAt: b.time()}
 		for _, u := range a.unknown {
 			tr.Unknown = append(tr.Unknown, model.UnknownFact{Path: u, Reason: "permission denied"})

@@ -27,13 +27,13 @@ func scanScan(row scanner) (core.Scan, error) {
 }
 
 const targetColumns = `t.scan_id, t.position, t.turn, t.machine_id, t.machine_name, t.target, t.state, t.error, t.error_kind, t.access_level, t.facts_json,
-	t.unknown_facts, t.unknown_json, t.lost_json, t.evaluated, t.failed, t.without_probe, t.evaluated_set, t.counts_json, t.by_version, t.new_json, t.opened, t.closed, t.os, t.before_json, t.version_state, t.alert, t.started_at, t.finished_at`
+	t.unknown_facts, t.unknown_json, t.lost_json, t.evaluated, t.failed, t.without_probe, t.evaluated_set, t.counts_json, t.by_version, t.new_json, t.opened, t.closed, t.os, t.before_json, t.version_state, t.containers_json, t.alert, t.started_at, t.finished_at`
 
 func scanTarget(row scanner) (core.ScanTarget, error) {
 	var t core.ScanTarget
 	return t, row.Scan(&t.ScanID, &t.Position, &t.Turn, orEmpty{&t.Machine.ID}, &t.Machine.Name, &t.Target, &t.State, &t.Error,
 		&t.ErrorKind, &t.Access, names{&t.Facts}, &t.UnknownFacts, names{&t.Unknown}, names{&t.Lost}, &t.Evaluated, &t.Failed, &t.WithoutProbe,
-		orEmpty{&t.EvaluatedSet}, fromJSON{&t.Counts}, &t.ByVersion, fromJSON{&t.New}, &t.Opened, &t.Closed, &t.OS, fromJSON{&t.Before}, &t.VersionState, &t.Alert, at{&t.StartedAt}, at{&t.FinishedAt})
+		orEmpty{&t.EvaluatedSet}, fromJSON{&t.Counts}, &t.ByVersion, fromJSON{&t.New}, &t.Opened, &t.Closed, &t.OS, fromJSON{&t.Before}, &t.VersionState, fromJSON{&t.Containers}, &t.Alert, at{&t.StartedAt}, at{&t.FinishedAt})
 }
 
 func (t *tx) Scan(ctx context.Context, id string) (core.Scan, error) {
@@ -172,12 +172,16 @@ func (t *tx) InsertScan(ctx context.Context, s core.Scan, targets []core.ScanTar
 
 // targetValues are the columns of a target that change while it runs.
 const targetValues = `state, mark, error, error_kind, access_level, facts_json, unknown_facts, unknown_json, lost_json, evaluated, failed, without_probe, evaluated_set,
-	counts_json, by_version, new_json, opened, closed, os, before_json, version_state, alert, started_at, finished_at`
-const targetValueCount = 24
+	counts_json, by_version, new_json, opened, closed, os, before_json, version_state, containers_json, alert, started_at, finished_at`
+const targetValueCount = 25
 
 func valuesOf(x core.ScanTarget) []any {
+	var containers any = ""
+	if x.Containers != nil {
+		containers = asJSON{x.Containers}
+	}
 	return []any{string(x.State), string(x.Mark()), x.Error, string(x.ErrorKind), string(x.Access), asJSON{notNil(x.Facts)}, x.UnknownFacts, asJSON{notNil(x.Unknown)}, asJSON{notNil(x.Lost)},
-		x.Evaluated, x.Failed, x.WithoutProbe, null(x.EvaluatedSet), asJSON{x.Counts}, x.ByVersion, asJSON{x.New}, x.Opened, x.Closed, x.OS, asJSON{x.Before}, string(x.VersionState), string(x.Alert), ms(x.StartedAt), ms(x.FinishedAt)}
+		x.Evaluated, x.Failed, x.WithoutProbe, null(x.EvaluatedSet), asJSON{x.Counts}, x.ByVersion, asJSON{x.New}, x.Opened, x.Closed, x.OS, asJSON{x.Before}, string(x.VersionState), containers, string(x.Alert), ms(x.StartedAt), ms(x.FinishedAt)}
 }
 
 func (t *tx) UpdateScan(ctx context.Context, s core.Scan) error {

@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1",
+  "schema_version": "1.3",
   "scanner_version": "0.2.0",
   "generated_at": "2026-12-24T01:00:00Z",
   "strict": false,
@@ -635,7 +635,11 @@
         "not_checked": []
       },
       "incomplete": [
-        "it is not known which kernel runs (offline rootfs: no runtime state): the oldest installed one was compared"
+        "it is not known which kernel runs (offline rootfs: no runtime state): the oldest installed one was compared",
+        "the content has no version data about programs and libraries that no distribution packages. Nothing of that was compared on this machine"
+      ],
+      "not_compared": [
+        "programs"
       ],
       "detections_evaluated": 1,
       "detections_failed": []
@@ -903,6 +907,12 @@
         "cves_without_row": 2,
         "not_checked": []
       },
+      "incomplete": [
+        "the content has no version data about programs and libraries that no distribution packages. Nothing of that was compared on this machine"
+      ],
+      "not_compared": [
+        "programs"
+      ],
       "detections_evaluated": 1,
       "detections_failed": []
     },
@@ -930,7 +940,7 @@
         {
           "id": "PLATFORM-EOL",
           "kind": "platform",
-          "title": "debian 11 has had no security fixes since 2026-08-31",
+          "title": "This release gets no security fixes for everybody any more",
           "verdict": "exposed",
           "basis": "platform_eol",
           "confidence": "local",
@@ -954,7 +964,7 @@
           ],
           "missing_facts": [],
           "notes": [
-            "No fixes are published for this release any more. Flaws found after 2026-08-31 stay open and are often not in the feeds, so the CVE results of this target are incomplete."
+            "debian 11 has had no security fixes for everybody since 2026-08-31. Flaws found after that day get no fix for everybody and are often not in the feeds, so the CVE results of this target are incomplete."
           ],
           "references": [
             {
@@ -983,8 +993,12 @@
         "not_checked": []
       },
       "incomplete": [
-        "there is no row data for debian 11: only single detections were checked",
-        "debian 11 has had no security fixes since 2026-08-31: later flaws are not in the feeds"
+        "there is no version data for debian 11: only single detections were checked",
+        "debian 11 has had no security fixes for everybody since 2026-08-31: later flaws are not in the feeds",
+        "the content has no version data about programs and libraries that no distribution packages. Nothing of that was compared on this machine"
+      ],
+      "not_compared": [
+        "programs"
       ],
       "detections_evaluated": 1,
       "detections_failed": []

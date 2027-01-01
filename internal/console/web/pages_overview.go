@@ -240,6 +240,9 @@ func whatHappened(now time.Time, x core.MachineIssue) string {
 	case core.TroubleNeverScanned:
 		return "It is set up, and no scan has looked at it yet."
 	case core.TroubleOutdated:
+		if core.InFuture(x.LastGoodScanAt, now) {
+			return "The time of the last scan is still to come. The clock of this server was wrong, and nobody knows how old the scan is."
+		}
 		return "The last scan was good and is more than " + itoa(core.FreshDays) + " days ago. No scan has looked at it since."
 	case core.TroubleRepaired:
 		return "The last scan failed. The login works again since then, and no scan has looked at it yet."
@@ -326,7 +329,16 @@ func contentFacts(now time.Time, c core.ContentStatus) []Pair {
 	if k := n - c.Reviewed; k > 0 {
 		reviewed.Sub, reviewed.SubHref = plural(k, "Findings of the other one", "Findings of the other %s"), "/findings?reviewed=false"
 	}
-	return []Pair{{Name: "Version in use", Text: num(c.Info.ContentVersion)}, {Name: "Signed", Text: sinceDay(now, c.Info.GeneratedAt) + ", " + c.Info.GeneratedAt.UTC().Format("15:04") + " UTC"}, valid, {Name: "Detections", Text: loaded}, reviewed}
+	version := Pair{Name: "Version in use", Text: num(c.Info.ContentVersion)}
+	old, missing := 0, 0
+	for _, f := range c.Feeds {
+		old, missing = old+f.Old, missing+f.Missing
+	}
+	if old+missing > 0 {
+		version.Late, version.SubHref = true, "/settings/content#files"
+		version.Sub = plural(old+missing, "1 file of version data is not in use as it was signed", "%s files of version data are not in use as they were signed")
+	}
+	return []Pair{version, {Name: "Signed", Text: sinceDay(now, c.Info.GeneratedAt) + ", " + c.Info.GeneratedAt.UTC().Format("15:04") + " UTC"}, valid, {Name: "Detections", Text: loaded}, reviewed}
 }
 
 // ---------- all machines ----------
@@ -396,7 +408,7 @@ func foundIn(m core.MachineMark) string {
 	case m.Versions == core.VersionUnread:
 		return "The packages or the release could not be read, so nothing was compared."
 	case m.Uncovered:
-		return "Nothing is open in what could be compared. The version data does not cover all of it."
+		return "Nothing is open in what could be compared. Not all of it could be checked."
 	}
 	return "Every check ran, and nothing is open."
 }
@@ -421,7 +433,7 @@ func gapWord(s core.VersionState) string {
 	case core.VersionUnread:
 		return "Not compared"
 	}
-	return "Compared in part"
+	return "Checked in part"
 }
 
 func named(who core.Principal, now time.Time, o core.Overview, marks []core.MachineMark) []namedMachine {
@@ -500,7 +512,7 @@ func estate(marks []core.MachineMark) []estateGroup {
 		text, href string
 	}{
 		{core.MachineExposed, "with an exposed finding", "/findings?group=machine&verdict=exposed"}, {core.MachineOther, "with other open findings", "/findings?group=machine"},
-		{core.MachineUncovered, "nothing open, and not everything could be compared", "/machines?findings=none"}, {core.MachineNothing, "checked, nothing open", "/machines"}, {core.MachineNotChecked, notChecked, "/access"},
+		{core.MachineUncovered, "nothing open, and not checked in full", "/machines?findings=none"}, {core.MachineNothing, "checked, nothing open", "/machines"}, {core.MachineNotChecked, notChecked, "/access"},
 	} {
 		list := groups[g.kind]
 		if len(list) == 0 {

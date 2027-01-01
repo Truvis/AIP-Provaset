@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.0",
+  "name": "nginx-tls-debian-13",
+  "date": "2026-12-25",
+  "by": "lab",
+  "source": {
+    "image": "debian@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c",
+    "package": "nginx-light 1.26.3-3+deb13u12",
+    "setting": "as shipped"
+  },
+  "truth": {
+    "kind": "server",
+    "maker": "Debian",
+    "product": "Debian",
+    "version": "13",
+    "programs": [
+      {
+        "port": 443,
+        "product": "nginx",
+        "version": "1.26.3",
+        "package_version": "1.26.3-3+deb13u12"
+      }
+    ]
+  },
+  "exchanges": [
+    {
+      "question": "web-tls",
+      "port": 443,
+      "bytes": "SFRUUC8xLjEgNDAzIEZvcmJpZGRlbg0KU2VydmVyOiBuZ2lueC8xLjI2LjMNCkRhdGU6IEZyaSwgMjUgRGVjIDIwMjYgMjA6NTM6MjYgR01UDQpDb250ZW50LVR5cGU6IHRleHQvaHRtbA0KQ29udGVudC1MZW5ndGg6IDE1Mw0KQ29ubmVjdGlvbjogY2xvc2UNCg0KPGh0bWw+DQo8aGVhZD48dGl0bGU+NDAzIEZvcmJpZGRlbjwvdGl0bGU+PC9oZWFkPg0KPGJvZHk+DQo8Y2VudGVyPjxoMT40MDMgRm9yYmlkZGVuPC9oMT48L2NlbnRlcj4NCjxocj48Y2VudGVyPm5naW54LzEuMjYuMzwvY2VudGVyPg0KPC9ib2R5Pg0KPC9odG1sPg0K",
+      "certificate": "MIIDQzCCAiugAwIBAgIUdGb5LEwhXP4cjgsPTngbXTeqf50wDQYJKoZIhvcNAQELBQAwMTEQMA4GA1UECgwHRXhhbXBsZTEdMBsGA1UEAwwUbGFiLmV4YW1wbGUuaW50ZXJuYWwwHhcNMjYxMjI1MjA1MzEwWhcNMjcwMTI0MjA1MzEwWjAxMRAwDgYDVQQKDAdFeGFtcGxlMR0wGwYDVQQDDBRsYWIuZXhhbXBsZS5pbnRlcm5hbDCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBAJ8iqlbyUkKGWN7LKomuEjlHEA9STkMgATkKsDlpeo2dJdHDhn36yXJ+Tk5OWvbxWZrKTMuooBbewOaCQnaMRR/OI9MwtUXozAHmkvqJQTZNWDhYgjR+YNXD3E0SL+8Jp/4vkJOhx6JLqqr1Xwo6ErP1zfxve3JL7lCGrQBMXnvTXRsunTOFIYiCLyQRSKgQ+CLsNJ186uib3ftROK3yV3J2SvtqekSy+CPLJz7LhmD/Wsn8Sw02E/odf9vCn40J7sW/lM+SICXr7jvdApHh1iCWfE46YFFurzN7dsifv+ht+kR34vX7Dv6PesqI9m8qOB6jU1oc8HayRMzic134pI0CAwEAAaNTMFEwHQYDVR0OBBYEFNcU7oOyuKnnR4VIK1gK4OHC6DKCMB8GA1UdIwQYMBaAFNcU7oOyuKnnR4VIK1gK4OHC6DKCMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQADggEBAHMPgBHlzmRPMNF0hwwcDlJjRfT8udIt/93KKFUH4c30XJwCN/Cq4HjsTRu6jRHESPGVj0fnvKg0OQCh28WzF4rOoocHnlqeytIyIjDhUFp/3T5H4GvgD2Os8YNDGeyWsusO0T0NDHc+RXTtTKC0bltWkPcMCwdOV/uQ4uDxSfHVXoTl8O7c2o8ytCaDIcawCShvGF+o0q59Kk3zaoZqnEOZl7buWSwqDcwf+XFhD+O4Vep/BTeaB+I1cGQMVozoyHFnqL5FAoPpU6YST00okEqH+Z6TrIVuyNcpsdhlzbCtp0Dns7JtgjmiirlcQNPhH6aqcxP8XVbrUgjgeSQZnKY=",
+      "tls_version": "1.3"
+    }
+  ]
+}

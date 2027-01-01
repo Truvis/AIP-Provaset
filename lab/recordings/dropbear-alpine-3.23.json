@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "name": "dropbear-alpine-3.23",
+  "date": "2026-12-25",
+  "by": "lab",
+  "source": {
+    "image": "alpine@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2",
+    "package": "dropbear 2025.88-r1",
+    "setting": "as shipped"
+  },
+  "truth": {
+    "kind": "server",
+    "maker": "Alpine Linux",
+    "product": "Alpine Linux",
+    "version": "3.23",
+    "programs": [
+      {
+        "port": 2222,
+        "product": "Dropbear",
+        "version": "2025.88",
+        "package_version": "2025.88-r1"
+      }
+    ]
+  },
+  "exchanges": [
+    {
+      "question": "listen",
+      "port": 2222,
+      "bytes": "U1NILTIuMC1kcm9wYmVhcl8yMDI1Ljg4DQoAAAIcBxQudUsthPz8mp3u2mZiMgFcAAABDHNudHJ1cDc2MXgyNTUxOS1zaGE1MTIsc250cnVwNzYxeDI1NTE5LXNoYTUxMkBvcGVuc3NoLmNvbSxtbGtlbTc2OHgyNTUxOS1zaGEyNTYsY3VydmUyNTUxOS1zaGEyNTYsY3VydmUyNTUxOS1zaGEyNTZAbGlic3NoLm9yZyxlY2RoLXNoYTItbmlzdHA1MjEsZWNkaC1zaGEyLW5pc3RwMzg0LGVjZGgtc2hhMi1uaXN0cDI1NixkaWZmaWUtaGVsbG1hbi1ncm91cDE0LXNoYTI1NixrZXhndWVzczJAbWF0dC51Y2MuYXNuLmF1LGtleC1zdHJpY3Qtcy12MDBAb3BlbnNzaC5jb20AAAAsc3NoLWVkMjU1MTksZWNkc2Etc2hhMi1uaXN0cDI1Nixyc2Etc2hhMi0yNTYAAAAzY2hhY2hhMjAtcG9seTEzMDVAb3BlbnNzaC5jb20sYWVzMjU2LWN0cixhZXMxMjgtY3RyAAAAM2NoYWNoYTIwLXBvbHkxMzA1QG9wZW5zc2guY29tLGFlczI1Ni1jdHIsYWVzMTI4LWN0cgAAAA1obWFjLXNoYTItMjU2AAAADWhtYWMtc2hhMi0yNTYAAAAEbm9uZQAAABp6bGliQG9wZW5zc2guY29tLHpsaWIsbm9uZQAAAAAAAAAAAAAAAADmschVa1Ty"
+    }
+  ]
+}

@@ -17,8 +17,9 @@ These are imported by provaset code. `internal/deps/deps.go` blank-imports them 
 | github.com/knqyf263/go-apk-version | v0.0.0-20200609155635-041fdbb8563f | Apache-2.0 | Alpine version comparison (`internal/vercmp`) |
 | github.com/knqyf263/go-rpmdb | v0.1.1 | MIT | Reading the rpm database: bdb, ndb, sqlite (`internal/collect`) |
 | github.com/glebarez/go-sqlite | v1.23.0 | BSD-3-Clause | Pure Go `database/sql` driver named `sqlite`: the database of the console (`internal/console/store`), and needed by go-rpmdb for the sqlite rpm database |
+| github.com/klauspost/compress | v1.21.0 | BSD-3-Clause, only its package `zstd` is used | Unpacking the advisories that Fedora keeps on a machine (`internal/advice`), with limits of memory and size |
 | github.com/santhosh-tekuri/jsonschema/v6 | v6.0.3 | Apache-2.0 | JSON Schema draft 2020-12 validation (`schema`) |
-| golang.org/x/crypto | v0.62.0 | BSD-3-Clause | SSH transport (`internal/collect`), the format of SSH keys (`internal/console/core`), argon2id for passwords (`internal/console/auth`) |
+| golang.org/x/crypto | v0.62.0 | BSD-3-Clause | SSH transport (`internal/collect`), the command line of devices (`internal/device`), the format of SSH keys (`internal/console/core`), argon2id for passwords (`internal/console/auth`) |
 | golang.org/x/text | v0.45.0 | BSD-3-Clause | Message printer for schema error text (`schema`), one form for passwords with accents (`internal/console/auth`) |
 | gopkg.in/yaml.v3 | v3.0.1 | MIT and Apache-2.0 (dual notice in LICENSE, plus NOTICE) | The configuration files of `provaset run` and `provaset console` |
 
@@ -74,6 +75,8 @@ They are part of the program, because a PDF has to carry its fonts and an HTML r
 - **cel-go is pinned to v0.31.0.** From v0.32.0 the module declares its path as `cel.dev/cel-go`, so `github.com/google/cel-go@latest` no longer resolves. v0.31.0 is the newest release that still uses the `github.com/google/cel-go` import path. Moving to `cel.dev/cel-go` later is an import path change and nothing else.
 - **folio writes the PDF files.** It is written in Go alone, so no browser and no C library is needed, it can embed fonts and write PDF/A-2b, and it is under a permissive licence. Its paragraphs, fonts and file format are used. The layout of pages, tables and charts is our own (`internal/console/report/pdfout`). The library is young: it runs behind one function with a time limit, one document at a time, and a panic in it becomes a failed report. Replacing it changes that package and nothing else.
 - **A sqlite driver was added.** go-rpmdb opens the sqlite rpm database (RHEL 9 and later, Fedora) with `sql.Open("sqlite", ...)` and ships no driver. `github.com/glebarez/go-sqlite` is the driver go-rpmdb's own tests use. It is pure Go, so the scanner still builds with `CGO_ENABLED=0`.
+- **SNMPv3 has no library.** gosnmp (BSD-2-Clause) was planned. It can also write, and speaks versions 1 and 2c, which send the password in the clear. `internal/snmp` is about 900 lines that can only read, only with a checksum and with encryption. Its keys are checked with the example of RFC 3414 and against `snmpd` of Net-SNMP.
+- **Programs that only the lab uses** are no part of the product and are not given to anybody: `vcsim` (govmomi, Apache-2.0), Net-SNMP (BSD style), MiniDLNA (GPL-2.0) and the image of VyOS 1.3 (GPL and others, `/usr/share/vyos/EULA` in the image). `lab/devices/real.py` starts them in containers.
 - **Modules in the dependency graph that are not compiled** (test dependencies of dependencies, for example `github.com/stretchr/testify`) are not listed. They are not part of the binary or the image.
 
 ## How to check this list
@@ -90,8 +93,8 @@ A new dependency needs a row here, with the licence read from the module's own L
 
 ## Python
 
-The pipeline records its own dependencies in `pipeline/pyproject.toml`. `zstandard` 0.26.0 (BSD-3-Clause, read from its LICENSE file) unpacks Red Hat's archive of VEX documents. `schema/check.py` is a development tool only. It uses `jsonschema` 4.26.0 and `referencing` 0.37.0, both MIT according to their installed package metadata.
+The pipeline records its own dependencies in `pipeline/pyproject.toml`. `zstandard` 0.26.0 (BSD-3-Clause, read from its LICENSE file) unpacks Red Hat's archive of VEX documents. `schema/check.py` is a development tool only. It uses `jsonschema` 4.26.0, `referencing` 0.37.0 and PyYAML, all MIT according to their installed package metadata.
 
 ## Data sources
 
-Licences and terms of the vulnerability data feeds are not software licences and are not covered here. Each applicability row records its feed and a licence note in `source`, and each bundle file in its header. `content/README.md` lists the terms per bundle.
+Licences and terms of the vulnerability data feeds are not software licences and are not covered here. They stand in `sources/register.yaml`, readable in `docs/SOURCES.md`. Each applicability row records its feed and a licence note in `source`, and each bundle file in its header. `content/README.md` lists the terms per bundle.
