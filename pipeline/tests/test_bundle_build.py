@@ -20,7 +20,7 @@ from provaforge.bundles.build import MANIFEST, REPORT, build
 from provaforge.bundles.model import FeedError, ReleaseRows
 from provaforge.feeds import alpine
 from provaforge.release import SigningKey, release
-from provaforge.util import PipelineError, pretty_json, read_json, sha256_hex
+from provaforge.util import PipelineError, pretty_json, read_json, sha256_hex, utc_now
 
 DEV = SigningKey("dev-test", Ed25519PrivateKey.from_private_bytes(bytes(range(32))))
 ALPINE = config.ALPINE_SECDB_URL

@@ -7,6 +7,9 @@ and the gate closes when a list is more than a tenth below that. Lists grow, so
 the numbers stay good for a floor. Make them again when a system is added:
 
     python -m provaforge.bundles.sizes dist/bundles > pipeline/provaforge/data/list_sizes.json
+
+The files about Windows, devices, programs and libraries are not in it. Their rows
+come from rules that are typed by hand, so they get fewer as well as more.
 """
 
 from __future__ import annotations
@@ -35,17 +38,24 @@ def expected(group: str) -> int | None:
 
 def count(directory: Path) -> dict[str, Any]:
     """The table for the batch in a directory."""
-    from . import files
+    from . import files, makers
     from .report import group_of
 
     manifest = read_json(Path(directory) / "manifest.json")
     lists: dict[str, dict[str, int]] = {}
-    for entry in manifest["bundles"]:
+    named: set[str] = set()  # by a row about a package
+    for entry in sorted(manifest["bundles"], key=lambda e: e["kind"] != "rows"):
+        if entry["kind"] == "rows" and files.format_of(directory, entry) == makers.FORMAT:
+            continue
         known = lists.setdefault(group_of(entry["path"]), {"entries": 0, "packages": 0})
         if entry["kind"] == "rows":
             rows = files.read_rows(directory, entry)
             known["entries"] += len(rows)
             known["packages"] = max(known["packages"], len(rows.packages))
+            named.update(cve for cves in rows.packages.values() for cve in cves)
+        elif entry["kind"] == "meta":
+            # The titles of a batch without the other kinds are no damaged list.
+            known["entries"] += len(named & files.read_meta(directory, entry).keys())
         else:
             known["entries"] += entry["records"]
     return {"note": "Rows and packages of each list on one day. pipeline/provaforge/bundles/sizes.py says how to make it again.", "counted_on": manifest.get("made_on") or max(e["feed_time"] for e in manifest["bundles"])[:10], "lists": lists}

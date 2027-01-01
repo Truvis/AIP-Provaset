@@ -194,11 +194,10 @@ def test_the_expected_sizes_name_every_list_that_is_made():
     """A system that is added needs its numbers, or half of its first list looks like a whole one."""
     from provaforge import config
     from provaforge.bundles import sizes
-    from provaforge.bundles.build import in_files
     from provaforge.util import parse_json
 
     table = parse_json(sizes.TABLE.read_bytes())["lists"]
-    wanted = {f"rows/{in_files(feed)[0]}-{release}.jsonl.gz" for feed, releases in config.BUNDLE_RELEASES.items() for release in releases}
+    wanted = {f"rows/{dict(redhat='rhel', elts='debian').get(feed, feed)}-{release}.jsonl.gz" for feed, releases in config.BUNDLE_RELEASES.items() for release in releases}
     wanted |= {f"rows/{distro}-{release}.jsonl.gz" for distro, release in config.DEVELOPMENT.items()} | {"meta", "signals.json.gz"}
     assert wanted <= table.keys() and all(numbers["entries"] > 1000 for numbers in table.values())
 
