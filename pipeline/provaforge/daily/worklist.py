@@ -5,7 +5,8 @@
     reports          called exploited in the threat reports of the owner
     test             attacked, and its door can be tried without harm (doors.yaml)
     due              put off earlier, and its day or what it needed has come
-    attacked         attacked for longer, and no check says more than the version
+    attacked         attacked for longer, and no check says more than the version. First what the lab can
+                     start, then programs without a recipe, then flaws that no Debian of today ever had
     condition        the next flaw of a condition that decides about many (conditions.yaml)
 
 Flaws that attackers use and that can be built or tested with what is here come first.
@@ -58,6 +59,7 @@ class Candidate:
     packages: dict[str, list[str]] = field(default_factory=dict)  # distribution to source packages
     lab: list[str] = field(default_factory=list)  # programs of these packages that the lab has a recipe for
     door: dict[str, str] = field(default_factory=dict)  # of doors.yaml: what a real test would try, and where the program comes from
+    old: bool = False  # every Debian that the lab starts came out with the repair, so no machine with the flaw can be made from its packages
 
 
 def handled(content: Path, day: date, more: Iterable[dict[str, Any]] = ()) -> set[str]:
@@ -132,14 +134,14 @@ def of_conditions(done: set[str], kernel: bool = True) -> list[Candidate]:
 
 
 def of_doors(done: set[str], have: set[str], *, program: bool) -> list[Candidate]:
-    """Attacked flaws for a real test. program: whether the program can be had for nothing. One whose page the engine knows comes first."""
+    """Attacked flaws for a real test, the newest first. program: whether the program can be had for nothing. Of these the ones whose page the engine knows come first."""
     out = []
     for one in doors.known().values():
         if one["id"] in have or one["id"] in done or ("get" in one) is not program or one["test"] == "phrase" and not doors.phrase_there(one["needs"].removeprefix(PHRASE)):
             continue
         get = f"The program: {one['get']}" if program else "Nobody here has the program. Look whether the maker gives an image or a trial without a login"
         later = "" if one["test"] == "today" else ". The engine asks for this page only after a person has read the test"
-        out.append((one["test"] != "today", Candidate(one["id"], "test", f"Attacked, and a test without harm is possible: {one['door']} ({one['step']}){later}. {get}", door=one)))
+        out.append((program and one["test"] != "today", Candidate(one["id"], "test", f"Attacked, and a test without harm is possible: {one['door']} ({one['step']}){later}. {get}", door=one)))
     return [candidate for _, candidate in sorted(out, key=lambda pair: pair[0])]
 
 
@@ -165,6 +167,26 @@ def by_flaw(tracker: dict[str, Any], wanted: set[str]) -> dict[str, list[str]]:
         for name in flaws.keys() & wanted:
             out.setdefault(name, []).append(package)
     return out
+
+
+def too_old(tracker: dict[str, Any], name: str, packages: list[str]) -> bool:
+    """Whether the repair is older than every Debian that the tracker still has: then no release ever had a build before it. The lab takes a
+    build of the same series only (on_demand.last_without), because another one does not fit into the release. Not known is not too old."""
+    found = [(package, (tracker[package].get(name) or {}).get("releases") or {}) for package in packages if package in tracker]
+    seen = False
+    for _, releases in found:
+        for release in releases.values():
+            fixed, now = str(release.get("fixed_version") or ""), next(iter((release.get("repositories") or {}).values()), "")
+            if release.get("status") != "resolved" or not fixed or fixed == "0" or not now:
+                return False
+            seen = True
+            if _series(fixed) == _series(str(now)) and fixed != now:
+                return False
+    return seen
+
+
+def _series(version: str) -> list[str]:
+    return re.findall(r"[0-9]+", version.rpartition(":")[2])[:2]
 
 
 def of_ubuntu(name: str, ask: Callable[[str], Any]) -> list[str]:
@@ -241,6 +263,7 @@ def make(content: Path, day: date, ask: Callable[[str], Any], *, reports: Iterab
             if found := of_ubuntu(one.id, ask):
                 one.packages = {"ubuntu": found}
         one.lab = recipes_for(one.packages)
+        one.old = too_old(tracker, one.id, one.packages.get("debian", []))
         names = {name for some in one.packages.values() for name in some}
         if again:
             groups[group].append(one)
@@ -256,7 +279,7 @@ def make(content: Path, day: date, ask: Callable[[str], Any], *, reports: Iterab
         elif not one.packages:
             if group != "attacked":  # of the older ones nobody writes a line, because there are more than a thousand
                 by_code[one.id] = (one, {"needs": [PRODUCT], "why": "Neither Debian nor Ubuntu has the program in a package, and no test without harm is known for it. So nothing of it can be built here. The scanner compares its version where it can read one."})
-        elif not one.lab:
+        elif not one.lab or one.old:
             groups["attacked without a recipe"].append(one)
         elif group == "attacked" and one.lab == ["kernel"]:
             groups["attacked kernel"].append(one)
@@ -277,6 +300,7 @@ def make(content: Path, day: date, ask: Callable[[str], Any], *, reports: Iterab
     for one in old:
         sort(one, "attacked")
     groups["attacked kernel"].sort(key=lambda one: one.id in have)
+    groups["attacked without a recipe"].sort(key=lambda one: one.old)
     groups["test"] = of_doors(done, have, program=True)
     groups["test without a program"] = of_doors(done, have, program=False)
     groups["condition of the kernel"], groups["condition"] = of_conditions(done), of_conditions(done, kernel=False)
@@ -353,7 +377,7 @@ def sift(document: dict[str, Any], work: Path, content: Path, run: str) -> tuple
 def text(document: dict[str, Any]) -> str:
     out = [f"Work of {document['day']}. Attacked flaws are new from {document['since']} on."]
     for number, one in enumerate(document["work"], 1):
-        names = ", ".join(f"{d}: {' '.join(p[:4])}" for d, p in one["packages"].items())
+        names = ", ".join(f"{d}: {' '.join(p[:4])}" for d, p in one["packages"].items()) + (", and every Debian here came out with the repair" if one["old"] else "")
         out.append(f"{number}. {one['id']} ({one['source']}). {one['why'].rstrip('.')}. {names + '. ' if names else ''}Lab: {', '.join(one['lab']) or ('a real test' if one['door'] else 'no recipe, look whether a real test is possible')}")
     if document["spare"]:
         out.append(f"Spare, in case that no page names the condition: {', '.join(one['id'] for one in document['spare'])}")
