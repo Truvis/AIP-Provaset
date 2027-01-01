@@ -45,6 +45,26 @@ EOF
 console_port() { port=$(setting PROVASET_CONSOLE_PORT); printf '%s' "${port:-8443}"; }
 console_open() { setting PROVASET_CONSOLE_OPEN_ADDRESS; }
 
+# An open port is bound to one address of this machine. After a restart Docker is
+# often faster than the network, the address is not there yet, and Docker does not
+# try a second time. This setting lets a program wait on an address that comes
+# later. The system reads the file at every start.
+EARLY_FILE=/etc/sysctl.d/60-provaset-console.conf
+EARLY_SETTING='net.ipv4.ip_nonlocal_bind = 1'
+
+# start_after_boot <address> makes an open console come back after a restart of
+# the machine. Without an address it takes the setting back.
+start_after_boot() {
+    if [ -n "$1" ]; then
+        if grep -qxF "$EARLY_SETTING" "$EARLY_FILE" 2>/dev/null; then return 0; fi
+        printf '# Written by scripts/start-console.sh --open: the console starts before the network is ready.\n%s\n' "$EARLY_SETTING" >"$TEMP_DIR/early.conf"
+        as_root install -m 0644 "$TEMP_DIR/early.conf" "$EARLY_FILE" ||
+            say "WARNING. $EARLY_FILE was not written. After a restart of this machine, start the console by hand: scripts/start-console.sh"
+    elif [ -e "$EARLY_FILE" ]; then
+        as_root rm -f -- "$EARLY_FILE" || say "WARNING. $EARLY_FILE is still there. It does no harm."
+    fi
+}
+
 # compose_console runs docker compose for the console.
 compose_console() {
     if [ -n "$(console_open)" ]; then set -- -f "$CONSOLE_COMPOSE/docker-compose.open.yml" "$@"; fi
