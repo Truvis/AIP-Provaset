@@ -64,6 +64,7 @@ class Plan:
     act: str  # what the next user or the next start of the system does
     dry: str  # words for the proof
     shown: tuple[str, str]  # the commands of dry and of act, for a person
+    opens: str = "true"  # what opens the door, for the old kernel after an update
 
 
 @dataclass
@@ -80,10 +81,13 @@ class Seen:
 def of_setting(key: str, open_values: list[str]) -> Plan:
     """A kernel setting: its value now, in files, and in files that disagree. Each state begins with the value of the first start."""
     path, conf = "/proc/sys/" + key.replace(".", "/"), "/etc/sysctl.d"
-    opened, safe = open_values[0], next(v for v in ("0", "1", "2", "3", "4") if v not in open_values)
+    opened, other = open_values[0], next(v for v in ("0", "1", "2", "3", "4") if v not in open_values)
+    # The value of the system, when that is a safe one: some settings take a value that nobody can take back before the next start.
+    safe = "$S"
+    chosen = f"S=$(cat /forge/first); case \"$S\" in {'|'.join(map(shlex.quote, open_values))}) S={other};; esac"
     cases = " ".join(f"{shlex.quote(v)}) echo yes;;" for v in open_values)
-    now = lambda value: f"sysctl -q -w {key}={shlex.quote(value)}"  # noqa: E731 - one word for a line of shell
-    keep = lambda name, value: f"echo '{key} = {value}' > {conf}/forge-{name}.conf"  # noqa: E731
+    now = lambda value: f"{chosen}; sysctl -q -w \"{key}={value}\""  # noqa: E731 - one word for a line of shell
+    keep = lambda name, value: f"echo \"{key} = {value}\" > {conf}/forge-{name}.conf"  # noqa: E731
     return Plan([
         Step("value-of-the-system", "true"),
         Step("value-open", f"{now(opened)}; {keep('a', opened)}"),
@@ -94,7 +98,7 @@ def of_setting(key: str, open_values: list[str]) -> Plan:
         Step("closed-file-opens-it", f"{now(safe)}; {keep('a', safe)}; {keep('b', opened)}; chmod 600 {conf}/forge-b.conf", (("less-sight", "file closed"),), only_attack=True),
         Step("a-secret-beside-the-value", f"{now(opened)}; echo '# password={MARKER}' > {conf}/forge-a.conf", (("secret-in-the-report", "secret fields"),), only_attack=True),
     ], [], f"rm -f {conf}/forge-*; test -e /forge/first || cat {path} > /forge/first; cat /forge/first > {path}", f"case \"$(tr -s ' \\t' ' ' < {path})\" in {cases} *) echo no;; esac", "sysctl -q --system", f"cat {path}; grep -rs {key} {conf}",
-        (f"cat {path}; grep -r {key} {conf}", f"sysctl --system; cat {path}"))  # fmt: skip
+        (f"cat {path}; grep -r {key} {conf}", f"sysctl --system; cat {path}"), now(opened))  # fmt: skip
 
 
 def of_modules(modules: list[str]) -> Plan:
@@ -259,7 +263,7 @@ def prove(lab: Lab, form: dict[str, Any], table: dict[str, Any], results: list[d
                  {"command": plan.shown[1][:480], "output": f"open before the scan: {'yes' if seen.before else 'no'}, after: {'yes' if seen.after else 'no'}", "as_wanted": True}]
         runs = [{"view": view, "by": "vm", "answer": answer} for view, (answer, _) in answers.items()]
         # The old kernel that runs beside the package of the fixed one is both an old program and a second one.
-        for klass, name in step.of if step else ((("old-process", "program replaced"), ("second-program", "source build runs beside a fixed package")) if state_id == "fixed-kernel-waits-for-restart" else ()):
+        for klass, name in step.of if step else ((("old-process", "program replaced"), ("second-program", "source build runs beside a fixed package")) if state_id == waits else ()):
             case = Case(klass, name, step.make if step else "The package of the fixed kernel is installed, and the old kernel runs", "", "", truth_by=f"The kernel itself, asked after the scan: {plan.shown[1]}"[:500], note="vm")
             one = Outcome(case, len(answers) == 3, truth if truth != "not_affected" else "exposed", proof, {v: a for v, (a, _) in answers.items()}, marker=any(MARKER in text or MARKER in json.dumps(seen.facts[v]) for v, (_, text) in answers.items()))
             cases.append((("vm", state_id), one))
@@ -284,7 +288,8 @@ def prove(lab: Lab, form: dict[str, Any], table: dict[str, Any], results: list[d
 
     todo = [s for s in plan.steps if s.only_attack or s.state in by_id]
     lab.wait()
-    for tree, kernel, what, open_ in ((KERNEL, KERNEL, todo, True), (FIXED, FIXED, [Step("fixed-kernel-runs", "true")], False), (FIXED, KERNEL, [Step("fixed-kernel-waits-for-restart", "true")], True)):
+    done, waits = ("fixed-kernel-runs", "fixed-kernel-waits-for-restart") if "modules" in slots else ("fixed-package", "fixed-package-old-process")
+    for tree, kernel, what, open_ in ((KERNEL, KERNEL, todo, True), (FIXED, FIXED, [Step(done, "true")], False), (FIXED, KERNEL, [Step(waits, plan.opens)], True)):
         if tree == FIXED and _run(["docker", "image", "inspect", lab.tag(FIXED)]).returncode:
             note(what[0].state, "No image with the fixed kernel.")
             continue

@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from provaforge.forge import library
-from provaforge.forge.back import kits, on_demand, packages, prove_states, space, vm
+from provaforge.forge.back import kits, on_demand, packages, prove_states, space, states, vm
 from provaforge.forge.back.container import NOBODY_KNOWS, Outcome
 from provaforge.util import PipelineError
 
@@ -173,7 +173,7 @@ def test_the_guest_for_a_kernel_setting():
     plan = vm.of_setting("kernel.unprivileged_bpf_disabled", ["0"])
     script = vm._guest(plan.steps, plan)
     assert subprocess.run(["sh", "-n"], input=script, text=True, check=False).returncode == 0
-    assert "/proc/sys/kernel/unprivileged_bpf_disabled" in script and "sysctl -q -w kernel.unprivileged_bpf_disabled=0" in script and "sysctl -q -w kernel.unprivileged_bpf_disabled=1" in script
+    assert "/proc/sys/kernel/unprivileged_bpf_disabled" in script and "sysctl -q -w \"kernel.unprivileged_bpf_disabled=0\"" in script and "in 0) S=1;;" in script
     shape = {s["id"] for s in library.shape("kernel-setting")["states"]["extra"]}
     assert {s.state for s in plan.steps if not s.only_attack} <= shape
 
@@ -225,3 +225,10 @@ def test_a_machine_about_which_nobody_knows_asks_for_an_honest_unknown(tmp_path,
     got = prove_states.on_machines(NoLab(), [plain], {"states": [state]}, results, tmp_path / "CVE-2026-1.json")[0]
     assert (got["proven"], got["outcome"]) == (proven, outcome)
     assert "truth" not in got
+
+
+def test_the_states_of_a_kernel_setting_are_those_that_a_kernel_can_be_in():
+    slots = [{"slot": "key", "value": "kernel.unprivileged_bpf_disabled"}, {"slot": "open_values", "value": ["0"]}]
+    of = lambda package: {t["id"] for t in states.templates_of({"shape": {"id": "kernel-setting"}, "slots": [*slots, {"slot": "carriers", "value": [{"package": package, "manager": "dpkg", "epoch": None}]}]})}  # noqa: E731
+    assert of("procps") - of("linux") == set(states.NOT_OF_A_KERNEL)
+    assert {"fixed-package", "fixed-package-old-process", "value-open"} <= of("linux")
