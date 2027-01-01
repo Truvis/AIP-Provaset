@@ -108,7 +108,6 @@ REQUIRED_FILES = [
     ".github/workflows/content-release.yml",
     ".github/workflows/content-propose.yml",
     ".github/workflows/content-intel.yml",
-    ".github/workflows/version-rows.yml",
     ".github/workflows/content-deliver.yml",
     ".github/workflows/version-data.yml",
 ]
@@ -621,7 +620,6 @@ WRITE_SCOPES_ALLOWED = {
     "content-release.yml": {"contents", "pull-requests"},
     "content-propose.yml": {"contents", "pull-requests"},
     "content-intel.yml": {"contents", "pull-requests"},
-    "version-rows.yml": set(),
     "content-deliver.yml": {"contents"},
     "version-data.yml": {"contents", "pull-requests"},
 }
@@ -630,7 +628,6 @@ SECRETS_ALLOWED = {
     "content-release.yml": {"PROVAFORGE_SIGNING_KEY"},
     "content-propose.yml": {"ANTHROPIC_API_KEY"},
     "content-intel.yml": set(),
-    "version-rows.yml": set(),
     "content-deliver.yml": set(),
     "version-data.yml": set(),
 }
@@ -804,20 +801,6 @@ def check_workflows() -> None:
                     check(LOCKED_INSTALL.match(line.strip()) is not None,
                           f"{name}: job {job_name}: packages must be installed from a lock file with hashes: {line.strip()}")
 
-    # It fills a cache that another run reads, so it runs on the default branch alone, and only when somebody switched it on.
-    if "version-rows.yml" in docs:
-        doc, text = docs["version-rows.yml"]
-        check(set(triggers(doc)) == {"schedule", "workflow_dispatch"}, "version-rows.yml: triggers must be schedule and workflow_dispatch")
-        for job_name, job in doc["jobs"].items():
-            condition = str(job.get("if", ""))
-            check("vars.PROVAFORGE_VERSION_DATA_ENABLED == 'true'" in condition and "github.event.repository.default_branch" in condition,
-                  f"version-rows.yml: job {job_name} must be off by default and run on the default branch alone")
-        for job_name, _job, step in walk_steps(doc):
-            uses = str(step.get("uses", ""))
-            check(not uses or COMMIT_PINNED.match(uses) is not None, f"version-rows.yml: job {job_name}: {uses} must be pinned by commit")
-            if uses.startswith("actions/checkout@"):
-                check((step.get("with") or {}).get("persist-credentials") is False, "version-rows.yml: checkout must set persist-credentials: false")
-
     if "content-release.yml" in docs:
         doc, text = docs["content-release.yml"]
         on = triggers(doc)
@@ -925,6 +908,13 @@ def check_workflows() -> None:
                   "version-data.yml: the read job must have no secret and no token")
             checkouts = [s for s in reads["steps"] if str(s.get("uses", "")).startswith("actions/checkout@")]
             check(bool(checkouts) and all((s.get("with") or {}).get("persist-credentials") is False for s in checkouts), "version-data.yml: the read job must not keep the token in its checkout")
+            runs = "\n".join(str(s.get("run", "")) for s in reads["steps"])
+            # The same two programs as in scripts/get-version-data.sh, or the two ways give other data.
+            check("provaforge.cli gather --work work/gather" in runs and "provaforge.cli bundle --content content --gathered work/gather" in runs and runs.index("provaforge.cli gather") < runs.index("provaforge.cli bundle"),
+                  "version-data.yml: the makers must be asked before the batch is made, and the batch must take what they said")
+            kept = [s for s in reads["steps"] if str(s.get("uses", "")).startswith("actions/cache")]
+            check([str(s["uses"]).split("@")[0] for s in kept] == ["actions/cache/restore", "actions/cache/save"] and all((s.get("with") or {}).get("path") == "work/gather" for s in kept) and "always()" in str(kept[-1].get("if", "")),
+                  "version-data.yml: what the makers said must be taken from the run before and kept for the next one, also when this one fails")
             check(offers.get("needs") in ("read", ["read"]) and "always()" not in str(offers.get("if", "")), "version-data.yml: offer must depend on read")
             fresh = [s.get("with") or {} for s in offers["steps"] if str(s.get("uses", "")).startswith("actions/checkout@")]
             check(bool(fresh) and all(w.get("ref") == "${{ github.event.repository.default_branch }}" and w.get("fetch-depth") == 0 for w in fresh),

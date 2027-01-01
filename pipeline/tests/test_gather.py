@@ -345,6 +345,24 @@ def test_a_damaged_document_is_fetched_again(tmp_path, site):
     assert rows_of(tmp_path) == before
 
 
+def test_a_run_that_is_stopped_names_what_it_did_not_get_to(tmp_path, site):
+    """On GitHub the time of a run can be over, and the batch is made all the same. It may not take the good words of yesterday."""
+    first = go(tmp_path, site)
+    assert all(source["status"] == "new" for source in first.values())
+
+    class Stopped(run.Here):
+        def wait(self):
+            if self._next[0].id == "cisco":
+                raise KeyboardInterrupt
+            return super().wait()
+
+    with pytest.raises(KeyboardInterrupt):
+        run.gather(context(tmp_path, site, 1), (PROGRAMS, WINDOWS, NETWORK), runner=Stopped)
+    said = {source["id"]: source for source in run.read(tmp_path / "work")["sources"]}
+    assert said["cve-list"]["status"] == "new" and {name for name, source in said.items() if source["status"] != "new"} >= {"cisco", "network"}
+    assert said["cisco"]["status"] == "kept" and "was stopped before this was done" in said["cisco"]["message"]
+
+
 def test_without_the_cve_list_nothing_is_guessed(tmp_path, site):
     site.status[ARCHIVE_URL] = 403
     said = go(tmp_path, site)

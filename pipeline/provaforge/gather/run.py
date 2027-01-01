@@ -116,6 +116,7 @@ def gather(ctx: Context, kinds: Iterable[str], *, runner: Callable[[Context], An
     waiting = {step.id: step for step in chosen(kinds)}
     running: set[str] = set()
     sources: list[Source] = []
+    stopped = False
     try:
         ctx.work.mkdir(parents=True, exist_ok=True)
         lock = open(ctx.work / ".lock", "w", encoding="ascii")
@@ -145,6 +146,11 @@ def gather(ctx: Context, kinds: Iterable[str], *, runner: Callable[[Context], An
                 sources += found
                 if any(s.id == CVE_LIST and s.status == MISSING for s in found):
                     waiting = {i: step for i, step in waiting.items() if i not in _NEED_THE_LIST}
+        except KeyboardInterrupt:
+            # Ctrl-C, or the time of a run on GitHub is over. What was made is good, and the rest is named: nobody may
+            # take the result of the run before for the one of this run.
+            stopped = True
+            sources += [_failed(step, ctx, "the run was stopped before this was done, and the next run goes on there") for step in STEPS.values() if step.id in waiting or step.id in running]
         finally:
             work.stop()
             shutil.rmtree(results, ignore_errors=True)
@@ -157,6 +163,8 @@ def gather(ctx: Context, kinds: Iterable[str], *, runner: Callable[[Context], An
         write_json(ctx.work / GATHERED, result)
     except OSError as exc:  # the file of the last run is still there and says less than is true
         raise PipelineError(f"what became of the sources could not be written: {steps.why(exc)}") from None
+    if stopped:
+        raise KeyboardInterrupt
     return result
 
 
