@@ -1,0 +1,328 @@
+{
+  "schema_version": "1.0",
+  "test": "ssh-compression",
+  "test_version": 1,
+  "test_sha256": "697a8103468b3e794ce424c27ffa29cd930ba017385cb38a473dc191c5717308",
+  "made_on": "2027-01-01",
+  "engine": "provaset 0.5.0, commit d27d5881b3fc",
+  "states": [
+    {
+      "kind": "open",
+      "name": "Debian 12 as it comes",
+      "software": [
+        "openssh-server 1:9.2p1-2+deb12u10"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "open",
+      "got": "open",
+      "finding": true,
+      "answers": {
+        "hello": {
+          "outcome": "answered",
+          "fields": {
+            "ciphers": [
+              "chacha20-poly1305@openssh.com",
+              "aes128-ctr",
+              "aes192-ctr",
+              "aes256-ctr",
+              "aes128-gcm@openssh.com",
+              "aes256-gcm@openssh.com"
+            ],
+            "compression": [
+              "none",
+              "zlib@openssh.com"
+            ],
+            "host_keys": [
+              "rsa-sha2-512",
+              "rsa-sha2-256",
+              "ecdsa-sha2-nistp256",
+              "ssh-ed25519"
+            ],
+            "kex": [
+              "sntrup761x25519-sha512",
+              "sntrup761x25519-sha512@openssh.com",
+              "curve25519-sha256",
+              "curve25519-sha256@libssh.org",
+              "ecdh-sha2-nistp256",
+              "ecdh-sha2-nistp384",
+              "ecdh-sha2-nistp521",
+              "diffie-hellman-group-exchange-sha256",
+              "diffie-hellman-group16-sha512",
+              "diffie-hellman-group18-sha512",
+              "diffie-hellman-group14-sha256",
+              "kex-strict-s-v00@openssh.com"
+            ],
+            "macs": [
+              "umac-64-etm@openssh.com",
+              "umac-128-etm@openssh.com",
+              "hmac-sha2-256-etm@openssh.com",
+              "hmac-sha2-512-etm@openssh.com",
+              "hmac-sha1-etm@openssh.com",
+              "umac-64@openssh.com",
+              "umac-128@openssh.com",
+              "hmac-sha2-256",
+              "hmac-sha2-512",
+              "hmac-sha1"
+            ],
+            "software": [
+              "OpenSSH_9.2p1 Debian-2+deb12u10"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "shut",
+      "name": "Debian 12 with Compression no",
+      "software": [
+        "openssh-server 1:9.2p1-2+deb12u10",
+        "compression no"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "echo 'Compression no' >> /etc/ssh/sshd_config",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "shut",
+      "got": "shut",
+      "finding": true,
+      "answers": {
+        "hello": {
+          "outcome": "answered",
+          "fields": {
+            "ciphers": [
+              "chacha20-poly1305@openssh.com",
+              "aes128-ctr",
+              "aes192-ctr",
+              "aes256-ctr",
+              "aes128-gcm@openssh.com",
+              "aes256-gcm@openssh.com"
+            ],
+            "compression": [
+              "none"
+            ],
+            "host_keys": [
+              "rsa-sha2-512",
+              "rsa-sha2-256",
+              "ecdsa-sha2-nistp256",
+              "ssh-ed25519"
+            ],
+            "kex": [
+              "sntrup761x25519-sha512",
+              "sntrup761x25519-sha512@openssh.com",
+              "curve25519-sha256",
+              "curve25519-sha256@libssh.org",
+              "ecdh-sha2-nistp256",
+              "ecdh-sha2-nistp384",
+              "ecdh-sha2-nistp521",
+              "diffie-hellman-group-exchange-sha256",
+              "diffie-hellman-group16-sha512",
+              "diffie-hellman-group18-sha512",
+              "diffie-hellman-group14-sha256",
+              "kex-strict-s-v00@openssh.com"
+            ],
+            "macs": [
+              "umac-64-etm@openssh.com",
+              "umac-128-etm@openssh.com",
+              "hmac-sha2-256-etm@openssh.com",
+              "hmac-sha2-512-etm@openssh.com",
+              "hmac-sha1-etm@openssh.com",
+              "umac-64@openssh.com",
+              "umac-128@openssh.com",
+              "hmac-sha2-256",
+              "hmac-sha2-512",
+              "hmac-sha1"
+            ],
+            "software": [
+              "OpenSSH_9.2p1 Debian-2+deb12u10"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "other",
+      "name": "Dropbear 2022.83 with compression, and no OpenSSH on the machine",
+      "software": [
+        "dropbear-bin 2022.83-1+deb12u4"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "apt-get update -qq && apt-get install -y -qq --no-install-recommends dropbear-bin >/dev/null 2>&1 && apt-get purge -y -qq openssh-server openssh-client openssh-sftp-server >/dev/null 2>&1",
+        "mkdir -p /etc/dropbear && dropbear -R -E -p 22 2> /var/log/sshd.log"
+      ],
+      "expected": "open",
+      "got": "open",
+      "finding": false,
+      "answers": {
+        "hello": {
+          "outcome": "answered",
+          "fields": {
+            "ciphers": [
+              "chacha20-poly1305@openssh.com",
+              "aes128-ctr",
+              "aes256-ctr"
+            ],
+            "compression": [
+              "zlib@openssh.com",
+              "none"
+            ],
+            "host_keys": [
+              "ssh-ed25519",
+              "ecdsa-sha2-nistp256",
+              "rsa-sha2-256",
+              "ssh-rsa",
+              "ssh-dss"
+            ],
+            "kex": [
+              "curve25519-sha256",
+              "curve25519-sha256@libssh.org",
+              "ecdh-sha2-nistp521",
+              "ecdh-sha2-nistp384",
+              "ecdh-sha2-nistp256",
+              "diffie-hellman-group14-sha256",
+              "diffie-hellman-group14-sha1",
+              "kexguess2@matt.ucc.asn.au",
+              "kex-strict-s-v00@openssh.com"
+            ],
+            "macs": [
+              "hmac-sha1",
+              "hmac-sha2-256"
+            ],
+            "software": [
+              "dropbear_2022.83"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "repaired",
+      "name": "OpenSSH 10.6 from source, and no package of OpenSSH",
+      "software": [
+        "OpenSSH_10.6p1, OpenSSL 3.0.22 25 Aug 2026"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "apt-get update -qq && apt-get install -y -qq --no-install-recommends gcc make libc6-dev zlib1g-dev libssl-dev curl >/dev/null 2>&1 && cd /tmp && curl -sSfO http://ftp.fr.openbsd.org/pub/OpenBSD/OpenSSH/portable/openssh-10.6p1.tar.gz && sha256sum openssh-10.6p1.tar.gz && tar xf openssh-10.6p1.tar.gz && cd openssh-10.6p1 && ./configure --prefix=/opt/ssh --with-privsep-path=/run/sshd >/dev/null && make -s -j2 >/dev/null 2>&1 && make -s install >/dev/null 2>&1 && cd / && rm -rf /tmp/openssh* && apt-get purge -y -qq openssh-server openssh-sftp-server openssh-client gcc make libc6-dev >/dev/null 2>&1 && apt-get autoremove -y -qq >/dev/null 2>&1",
+        "usermod -p '*' scan && (getent passwd sshd >/dev/null || useradd -r -d /run/sshd -s /usr/sbin/nologin sshd) && mkdir -p /run/sshd && /opt/ssh/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "open",
+      "got": "open",
+      "finding": false,
+      "answers": {
+        "hello": {
+          "outcome": "answered",
+          "fields": {
+            "ciphers": [
+              "chacha20-poly1305@openssh.com",
+              "aes128-gcm@openssh.com",
+              "aes256-gcm@openssh.com",
+              "aes128-ctr",
+              "aes192-ctr",
+              "aes256-ctr"
+            ],
+            "compression": [
+              "none",
+              "zlib@openssh.com"
+            ],
+            "host_keys": [
+              "rsa-sha2-512",
+              "rsa-sha2-256",
+              "ecdsa-sha2-nistp256",
+              "ssh-ed25519",
+              "ssh-mldsa44-ed25519"
+            ],
+            "kex": [
+              "mlkem768x25519-sha256",
+              "sntrup761x25519-sha512",
+              "sntrup761x25519-sha512@openssh.com",
+              "curve25519-sha256",
+              "curve25519-sha256@libssh.org",
+              "ecdh-sha2-nistp256",
+              "ecdh-sha2-nistp384",
+              "ecdh-sha2-nistp521",
+              "ext-info-s",
+              "kex-strict-s-v00@openssh.com"
+            ],
+            "macs": [
+              "umac-64-etm@openssh.com",
+              "umac-128-etm@openssh.com",
+              "hmac-sha2-256-etm@openssh.com",
+              "hmac-sha2-512-etm@openssh.com",
+              "hmac-sha1-etm@openssh.com",
+              "umac-64@openssh.com",
+              "umac-128@openssh.com",
+              "hmac-sha2-256",
+              "hmac-sha2-512",
+              "hmac-sha1"
+            ],
+            "software": [
+              "OpenSSH_10.6"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "row": [
+    {
+      "state": "Debian 12 as it comes",
+      "runs": 200,
+      "same": 200,
+      "logs": [
+        "/var/log/sshd.log"
+      ],
+      "lines": [
+        {
+          "text": "ssh_packet_send_debug: send DEBUG: Broken pipe",
+          "count": 200,
+          "from_login": true
+        },
+        {
+          "text": "Accepted publickey for scan from ADDRESS port N sshN: EDN SHAN:KEY",
+          "count": 200,
+          "from_login": true
+        }
+      ],
+      "alarming": 0
+    },
+    {
+      "state": "Debian 12 with Compression no",
+      "runs": 200,
+      "same": 200,
+      "logs": [
+        "/var/log/sshd.log"
+      ],
+      "lines": [
+        {
+          "text": "ssh_packet_send_debug: send DEBUG: Broken pipe",
+          "count": 200,
+          "from_login": true
+        },
+        {
+          "text": "Accepted publickey for scan from ADDRESS port N sshN: EDN SHAN:KEY",
+          "count": 200,
+          "from_login": true
+        }
+      ],
+      "alarming": 0
+    }
+  ],
+  "cost": {
+    "connections": 0,
+    "commands": 0,
+    "sent_bytes": 0,
+    "received_bytes": 0,
+    "median_ms": 0.06,
+    "target_cpu_ms": 29.04,
+    "how": "median of 200 runs. Processor time: that of the whole machine during the row, divided by 200, with one login"
+  },
+  "not_proven": [
+    "Red Hat, SUSE, Ubuntu and Alpine: the offer is read in the same way, and no machine of theirs was asked",
+    "Whether an account can reach the flaw after its login. The offer is what was read"
+  ]
+}

@@ -1,0 +1,195 @@
+{
+  "schema_version": "1.0",
+  "test": "dns-recursion",
+  "test_version": 1,
+  "test_sha256": "a603ac4cc5c0ade1f6059489ec0b37eda3144bc28488424162171042e73b82f4",
+  "made_on": "2027-01-01",
+  "engine": "provaset 0.5.0, commit d27d5881b3fc",
+  "states": [
+    {
+      "kind": "open",
+      "name": "Debian 12, BIND before the repair, recursion for everybody",
+      "software": [
+        "bind9 1:9.18.33-1~deb12u2"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "echo 'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian-security/20250601T000000Z bookworm-security main' > /etc/apt/sources.list && echo 'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/20250601T000000Z bookworm main' >> /etc/apt/sources.list && rm -f /etc/apt/sources.list.d/* && apt-get update -qq && apt-get install -y -qq --no-install-recommends --allow-downgrades bind9 >/dev/null 2>&1",
+        "printf 'options { directory \"/var/cache/bind\"; recursion yes; allow-recursion { any; }; listen-on { any; }; dnssec-validation no; };\\n' > /etc/bind/named.conf.options",
+        "named -u bind -L /var/log/named.log",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "open",
+      "got": "open",
+      "finding": true,
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "code": [
+              "noerror"
+            ],
+            "recursion": [
+              "yes"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "shut",
+      "name": "The same with recursion no",
+      "software": [
+        "bind9 1:9.18.33-1~deb12u2"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "echo 'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian-security/20250601T000000Z bookworm-security main' > /etc/apt/sources.list && echo 'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/20250601T000000Z bookworm main' >> /etc/apt/sources.list && rm -f /etc/apt/sources.list.d/* && apt-get update -qq && apt-get install -y -qq --no-install-recommends --allow-downgrades bind9 >/dev/null 2>&1",
+        "printf 'options { directory \"/var/cache/bind\"; recursion no; listen-on { any; }; };\\n' > /etc/bind/named.conf.options",
+        "named -u bind -L /var/log/named.log",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "shut",
+      "got": "shut",
+      "finding": true,
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "code": [
+              "noerror"
+            ],
+            "recursion": [
+              "no"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "shut",
+      "name": "The same with recursion for another network only",
+      "software": [
+        "bind9 1:9.18.33-1~deb12u2"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "echo 'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian-security/20250601T000000Z bookworm-security main' > /etc/apt/sources.list && echo 'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/20250601T000000Z bookworm main' >> /etc/apt/sources.list && rm -f /etc/apt/sources.list.d/* && apt-get update -qq && apt-get install -y -qq --no-install-recommends --allow-downgrades bind9 >/dev/null 2>&1",
+        "printf 'options { directory \"/var/cache/bind\"; recursion yes; allow-recursion { 192.0.2.0/24; }; listen-on { any; }; };\\n' > /etc/bind/named.conf.options",
+        "named -u bind -L /var/log/named.log",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "shut",
+      "got": "shut",
+      "finding": true,
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "code": [
+              "noerror"
+            ],
+            "recursion": [
+              "no"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "repaired",
+      "name": "Debian 12 with every update, recursion for everybody",
+      "software": [
+        "bind9 1:9.18.49-1~deb12u3"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "apt-get update -qq && apt-get install -y -qq --no-install-recommends bind9 >/dev/null 2>&1",
+        "printf 'options { directory \"/var/cache/bind\"; recursion yes; allow-recursion { any; }; listen-on { any; }; dnssec-validation no; };\\n' > /etc/bind/named.conf.options",
+        "named -u bind -L /var/log/named.log",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "open",
+      "got": "open",
+      "finding": false,
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "code": [
+              "noerror"
+            ],
+            "recursion": [
+              "yes"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "other",
+      "name": "Unbound that looks names up for everybody",
+      "software": [
+        "unbound 1.17.1-2+deb12u4"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "apt-get update -qq && apt-get install -y -qq --no-install-recommends unbound >/dev/null 2>&1",
+        "printf 'server:\\n interface: 0.0.0.0\\n access-control: 0.0.0.0/0 allow\\n' > /etc/unbound/unbound.conf.d/lab.conf && rm -f /etc/unbound/unbound.conf.d/root-auto-trust-anchor-file.conf && unbound",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "open",
+      "got": "open",
+      "finding": false,
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "code": [
+              "noerror"
+            ],
+            "recursion": [
+              "yes"
+            ]
+          }
+        }
+      },
+      "note": "The test names BIND alone. The machine does not tell an ordinary account which program listens, so the question is put when somebody types it, and never in a scan, because no flaw of BIND is found."
+    }
+  ],
+  "row": [
+    {
+      "state": "Debian 12, BIND before the repair, recursion for everybody",
+      "runs": 200,
+      "same": 200,
+      "logs": [
+        "/var/log/named.log"
+      ],
+      "lines": [],
+      "alarming": 0
+    },
+    {
+      "state": "The same with recursion no",
+      "runs": 200,
+      "same": 200,
+      "logs": [
+        "/var/log/named.log"
+      ],
+      "lines": [],
+      "alarming": 0
+    }
+  ],
+  "cost": {
+    "connections": 1,
+    "commands": 0,
+    "sent_bytes": 27,
+    "received_bytes": 43,
+    "median_ms": 42.22,
+    "target_cpu_ms": 13.9,
+    "how": "median of 200 runs. Processor time: that of the whole machine during the row, divided by 200, with one login"
+  },
+  "not_proven": [
+    "A server with several views, of which the one for the scanner is another than that for its users",
+    "IPv6, and the name server of Red Hat, which has no zone for localhost in every configuration"
+  ]
+}
