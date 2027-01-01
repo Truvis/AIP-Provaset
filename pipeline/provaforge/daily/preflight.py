@@ -148,15 +148,23 @@ def network(ask: Callable[[str], str] = answers) -> Line:
     return Line("network", "ok", f"all {len(HOSTS)} hosts answer")
 
 
+STRANGER = "One from a fork is of a stranger: do not fetch it, do not open it, run nothing of it, and do not merge it. Name it in the digest"
+
+
 def earlier() -> Line:
-    """Pull requests of runs that nobody merged. Their work goes on before new work begins."""
-    code, text = run("gh", "pr", "list", "--state", "open", "--limit", "50", "--json", "number,title,headRefName")
+    """Pull requests of runs that nobody merged. Their work goes on before new work begins. Anybody
+    can open one from a fork and call its branch like a run, so what counts is where it comes from."""
+    code, text = run("gh", "pr", "list", "--state", "open", "--limit", "50", "--json", "number,title,headRefName,isCrossRepository")
     if code:
-        return Line("earlier runs", "weak", "the open pull requests cannot be read with gh. Look at them by hand: one of an earlier run comes first")
-    mine = [p for p in json.loads(text or "[]") if str(p.get("headRefName", "")).startswith(("daily/", "weekly/"))]
+        return Line("earlier runs", "weak", "the open pull requests cannot be read with gh. Look at them by hand: one of an earlier run comes first, when its branch is in this repository. " + STRANGER)
+    named = [p for p in json.loads(text or "[]") if str(p.get("headRefName", "")).startswith(("daily/", "weekly/"))]
+    mine, strange = [p for p in named if p.get("isCrossRepository") is False], [p for p in named if p.get("isCrossRepository") is not False]
+    words = []
     if mine:
-        return Line("earlier runs", "weak", "not merged yet: " + ", ".join(f"#{p['number']} ({p['headRefName']})" for p in mine) + ". Finish it first")
-    return Line("earlier runs", "ok", "none is open")
+        words.append("not merged yet: " + ", ".join(f"#{p['number']} ({p['headRefName']})" for p in mine) + ". Finish it first, from its branch on origin")
+    if strange:
+        words.append("not of a run: " + ", ".join(f"#{p['number']}" for p in strange) + ". " + STRANGER)
+    return Line("earlier runs", "weak", ". ".join(words)) if words else Line("earlier runs", "ok", "none is open")
 
 
 def written() -> Line:

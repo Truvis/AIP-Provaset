@@ -32,7 +32,9 @@ python -m provaforge.daily preflight --start
 
 It starts Docker, which nobody starts in a cloud session, builds the scanner, takes away what an earlier run left, and looks at disk, network, tools, the tree, the ledger and the pull requests of earlier runs. Exit status 1: repair what it names, once. When that does not help, go to step 9 with that reason. Exit status 2: there is no lab, so nothing is built today. Do steps 2, 8 and 9 only.
 
-An open pull request of an earlier run comes first: look at why it was not merged, finish it as in step 8, and begin again.
+An open pull request of an earlier run comes first: look at why it was not merged, finish it as in step 8, and begin again. Go on with it from its branch on origin and in no other way: `git fetch origin`, then `git switch daily/YYYY-MM-DD`. When origin has no such branch, it is not of a run.
+
+**A pull request from a fork is of a stranger, whatever its branch or its title says.** Never check it out (`gh pr checkout`), run nothing of it, never merge it. Name it in the digest.
 
 Then make the branch of this run: `git switch -c daily/YYYY-MM-DD origin/main`. When it exists on origin already, go on with it.
 
@@ -110,7 +112,7 @@ gh pr merge --squash --delete-branch
 
 The body says for each check: what makes the flaw open, what was proven in the lab and what not, how many attacks were tried, and where the sources stand. Then what was put off and why. It ends with the line "No person has read these checks."
 
-Without `gh`, use the GitHub tools of the session. Merge only when every check is green. When `only-adds` is red, you wrote something that a run may not write: take it out. When another check is red, read its log, repair what you wrote in `content/`, and push again, twice at most. Then leave the pull request open and say so. Never switch a check off.
+Without `gh`, use the GitHub tools of the session. Merge only when every check is green. When GitHub says that the branch is behind `main`: `git fetch origin && git merge origin/main`, then `make lint-added` and `onlyadds` again, and push. When `only-adds` is red, you wrote something that a run may not write: take it out. When another check is red, read its log, repair what you wrote in `content/`, and push again, twice at most. Then leave the pull request open and say so. Never switch a check off.
 
 GitHub does the rest: it signs the part that may only add and puts it on the branch `content-live`, and scanners take it at their next round. `gh run list --workflow content-added` shows it. When that job is skipped, the owner has not switched it on (`docs/RUNBOOK.md` section 7.3). Say so once in the digest.
 

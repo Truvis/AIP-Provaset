@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import subprocess
@@ -88,7 +89,100 @@ def test_what_does_not_get_through(changes, said):
 
 def test_which_pull_requests_are_meant():
     assert onlyadds.of_the_run("daily/2027-01-02", "x") and onlyadds.of_the_run("weekly/2027-01-03", "x") and onlyadds.of_the_run("work-1", "Checks of 2 January 2027")
+    assert onlyadds.of_the_run("Daily/2027-01-02", "x") and onlyadds.of_the_run("work-1", " checks of 2 January 2027")
     assert not onlyadds.of_the_run("console-pages", "Show what runs on a machine")
+
+
+# --- GitHub ---------------------------------------------------------------------------------------
+
+WORKFLOW = ".github/workflows/x.yml"
+
+
+class Hub:
+    """What GitHub would say about pull request 1 of o/r. Reached as gh, and nothing but 404 means "not there"."""
+
+    def __init__(self, files, blobs, branch="tidy/words", title="Correct two words", author="o", fork=False, reviews=(), fail=(), owner="User", may=()):
+        repo = {"full_name": "o/r", "owner": {"login": "o", "type": owner}}
+        self.answers = {
+            "pulls/1": {"title": title, "user": {"login": author}, "head": {"ref": branch, "sha": "HEAD", "repo": {"full_name": "x/r"} if fork else repo}, "base": {"ref": "main", "sha": "BASE", "repo": repo}},
+            "pulls/1/files": [[{"filename": path, "status": status} for path, status in files]],
+            "pulls/1/reviews": [[{"user": {"login": login}, "state": state, "commit_id": commit} for login, state, commit in reviews]],
+            "compare/BASE...HEAD": {"merge_base_commit": {"sha": "START"}},
+            **{f"collaborators/{login}/permission": {"permission": right} for login, right in may},
+        }
+        self.blobs, self.fail, self.repo = blobs, fail, repo
+
+    def run(self, argv, **_):
+        path = next(a for a in argv if a.startswith("repos/")).split("repos/o/r/", 1)[1]
+        name, _, ref = path.removeprefix("contents/").partition("?ref=")
+        if (name, ref) in self.fail or path.partition("?")[0] in self.fail:
+            return subprocess.CompletedProcess(argv, 1, b"", b"gh: Server Error (HTTP 502)")
+        answer = self.answers.get(path.partition("?")[0])
+        if path.startswith("contents/") and (raw := self.blobs.get((name, ref))) is not None:
+            answer = {"type": "file", "encoding": "base64", "content": base64.b64encode(raw).decode()}
+        if answer is None:
+            return subprocess.CompletedProcess(argv, 1, b'{"message":"Not Found"}', b"gh: Not Found (HTTP 404)")
+        return subprocess.CompletedProcess(argv, 0, json.dumps(answer).encode(), b"")
+
+
+def asked(monkeypatch, capsys, by="o", **case):
+    monkeypatch.setattr(onlyadds.subprocess, "run", Hub(**case).run)
+    try:
+        code = onlyadds.main(["--pull", "1", "--repo", "o/r", "--by", by])
+    except SystemExit as exc:
+        return 1, str(exc)
+    text = capsys.readouterr()
+    return code, text.out + text.err
+
+
+OUTSIDE = {"files": [(WORKFLOW, "added")], "blobs": {(WORKFLOW, "HEAD"): b"on: push"}}
+CHECKS = {"files": [(PATH, "added"), (onlyadds.LEDGER, "modified")], "blobs": {(PATH, "HEAD"): RAW, (onlyadds.LEDGER, "START"): OLD, (onlyadds.LEDGER, "main"): OLD, (onlyadds.LEDGER, "HEAD"): OLD + lines(entry())}}
+
+
+@pytest.mark.parametrize("case, good, said", [
+    ({}, True, "o owns the repository and has opened it"),
+    ({"branch": "daily/2027-01-02"}, False, WORKFLOW), ({"branch": "Daily/2027-01-02"}, False, WORKFLOW), ({"title": "checks of today"}, False, WORKFLOW),
+    ({"author": "a-run"}, False, "needs a person who owns the repository"), ({"author": "a-run", "by": "a-run"}, False, WORKFLOW),
+    ({"by": "a-run"}, False, WORKFLOW),  # the run has pushed to a branch of the owner
+    ({"by": ""}, False, WORKFLOW),
+    ({"author": "github-actions[bot]", "reviews": [("o", "APPROVED", "HEAD")]}, True, "o owns the repository and has approved it"),
+    ({"author": "github-actions[bot]", "reviews": [("o", "APPROVED", "BEFORE")]}, False, WORKFLOW),  # something came after the approval
+    ({"author": "github-actions[bot]", "reviews": [("o", "APPROVED", "HEAD"), ("o", "DISMISSED", "HEAD")]}, False, WORKFLOW),
+    ({"author": "a-run", "reviews": [("a-run", "APPROVED", "HEAD"), ("somebody", "APPROVED", "HEAD")]}, False, WORKFLOW),
+    ({"author": "a-run", "branch": "daily/2027-01-02", "reviews": [("o", "APPROVED", "HEAD")]}, False, WORKFLOW),
+    ({"author": "a-stranger", "fork": True}, False, "it comes from a fork"), ({"author": "a-stranger", "fork": True, "reviews": [("o", "APPROVED", "HEAD")]}, True, "has approved it"),
+    ({"owner": "Organization", "may": [("o", "admin")]}, True, "owns the repository"), ({"owner": "Organization", "author": "a-run", "by": "a-run", "may": [("a-run", "write")]}, False, WORKFLOW),
+    ({"owner": "Organization"}, False, WORKFLOW),
+])  # fmt: skip
+def test_who_may_bring_something_else(monkeypatch, capsys, case, good, said):
+    code, text = asked(monkeypatch, capsys, **{**OUTSIDE, **case})
+    assert (code == 0) is good and said in text, text
+
+
+def test_a_run_with_an_account_of_its_own_brings_its_checks(monkeypatch, capsys):
+    for case in ({}, {"branch": "daily/2027-01-02"}):
+        assert asked(monkeypatch, capsys, author="a-run", by="a-run", **CHECKS, **case) == (0, "onlyadds: 2 files, and all of them only add\n")
+    code, text = asked(monkeypatch, capsys, author="a-stranger", by="a-stranger", branch="daily/2027-01-02", fork=True, **CHECKS)
+    assert code == 1 and "fork" in text
+
+
+TEST = "content/tests/ssh-x.json"
+READ, MINE = (json.dumps({"id": "ssh-x", "class": "asks", "provenance": {"reviewed_by": names}}).encode() for names in (["A Person"], []))
+
+
+@pytest.mark.parametrize("files, blobs, fail, said", [
+    ([(TEST, "modified")], {(TEST, "START"): READ, (TEST, "main"): READ, (TEST, "HEAD"): MINE}, [], "a person has read what is there"),
+    ([(TEST, "modified")], {(TEST, "START"): READ, (TEST, "main"): READ, (TEST, "HEAD"): MINE}, [(TEST, "START")], "GitHub did not answer"),
+    ([(TEST, "modified")], {(TEST, "HEAD"): MINE}, [], "what was there before cannot be read"),
+    ([(TEST, "removed")], {}, [], "what was there before cannot be read"),
+    ([(TEST, "modified")], {(TEST, "START"): MINE, (TEST, "main"): READ, (TEST, "HEAD"): MINE + b" "}, [], "a person has read it meanwhile"),
+    ([(onlyadds.LEDGER, "modified")], {(onlyadds.LEDGER, "START"): OLD, (onlyadds.LEDGER, "HEAD"): lines(entry())}, [], "changed or taken out"),
+    ([(onlyadds.LEDGER, "modified")], {(onlyadds.LEDGER, "START"): OLD, (onlyadds.LEDGER, "HEAD"): lines(entry())}, [(onlyadds.LEDGER, "START")], "GitHub did not answer"),
+    (CHECKS["files"], CHECKS["blobs"], ["pulls/1/files"], "GitHub did not answer"),
+])  # fmt: skip
+def test_an_answer_that_is_none_opens_nothing(monkeypatch, capsys, files, blobs, fail, said):
+    code, text = asked(monkeypatch, capsys, author="a-run", by="a-run", files=files, blobs=blobs, fail=fail)
+    assert code == 1 and said in text, text
 
 
 def test_the_run_asks_itself_before_it_pushes(tmp_path, monkeypatch):
@@ -108,6 +202,23 @@ def test_the_run_asks_itself_before_it_pushes(tmp_path, monkeypatch):
     command = [sys.executable, "-I", "-S", "-c", f"import sys; sys.path.insert(0, {str(REPO_ROOT / 'pipeline')!r}); from provaforge.onlyadds import main; sys.exit(main(['--base', 'main']))"]
     done = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True, check=False)
     assert (done.returncode, done.stdout) == (0, "onlyadds: 2 files, and all of them only add\n"), done.stderr
+    # A person reads a test on main meanwhile, and the run has changed it. Git would merge both.
+    git(tmp_path, "switch", "--quiet", "main")
+    (tmp_path / "content/tests").mkdir()
+    (tmp_path / TEST).write_bytes(MINE)
+    git(tmp_path, "add", "-A")
+    git(tmp_path, "commit", "--quiet", "-m", "a test")
+    git(tmp_path, "switch", "--quiet", "-c", "daily/2027-01-03")
+    (tmp_path / TEST).write_bytes(MINE + b" ")
+    git(tmp_path, "commit", "--quiet", "-am", "another step")
+    assert subprocess.run(command, cwd=tmp_path, capture_output=True, text=True, check=False).returncode == 0
+    git(tmp_path, "switch", "--quiet", "main")
+    (tmp_path / TEST).write_bytes(READ)
+    git(tmp_path, "commit", "--quiet", "-am", "A person has read it")
+    git(tmp_path, "switch", "--quiet", "daily/2027-01-03")
+    done = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True, check=False)
+    assert done.returncode == 1 and f"{TEST}: a person has read it meanwhile" in done.stderr, done.stderr
+    git(tmp_path, "switch", "--quiet", "daily/2027-01-02")
     (tmp_path / "Makefile").write_text("all:\n\ttrue\n")
     (tmp_path / "content/added/detections/link").symlink_to("/etc/passwd")
     git(tmp_path, "add", "-A")
