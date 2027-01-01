@@ -435,12 +435,12 @@ func (s *VulnService) List(ctx context.Context, p Principal, f VulnFilter, page 
 		slices.SortFunc(out.People, func(a, b Assignee) int { return strings.Compare(a.Label(), b.Label()) })
 		texts := map[Fix]bool{}
 		if f.Query != "" {
-			cells, err := r.VulnCells(ctx, FindingFilter{Query: f.Query, States: []FindingState{FindingOpen, FindingAccepted, FindingFalseAlarm}, Machines: base.Machines, Owners: base.Owners, Tags: base.Tags})
+			fixes, err := r.VulnTexts(ctx, strings.TrimSpace(f.Query))
 			if err != nil {
 				return out, err
 			}
-			for _, c := range cells {
-				texts[c.Fix.Thing()] = true
+			for _, x := range fixes {
+				texts[x.Thing()] = true
 			}
 		}
 		var rows, waits []*thing
@@ -540,39 +540,16 @@ func vulnsOnMachines(ctx context.Context, r Reader, ids []string) (map[string]Ma
 	if err != nil {
 		return nil, err
 	}
-	type place struct {
-		machine string
-		thing   Fix
-	}
-	type sum struct {
-		counting, any  int
-		attacked, work bool
-	}
-	sums := map[place]*sum{}
-	for _, x := range rows {
-		at := place{x.MachineID, x.Fix.Thing()}
-		t := sums[at]
-		if t == nil {
-			t = &sum{counting: -1, any: -1}
-			sums[at] = t
-		}
-		t.counting, t.any, t.attacked, t.work = max(t.counting, x.Counting), max(t.any, x.Any), t.attacked || x.Attacked, t.work || !x.Fix.Kind.Waits()
-	}
 	out := map[string]MachineVulns{}
-	for at, t := range sums {
-		m := out[at.machine]
-		if t.work {
-			rank := t.counting
-			if rank < 0 {
-				rank = t.any
-			}
-			if m.Severities.Add(levelAt(rank)); t.attacked {
-				m.Attacked++
-			}
+	for _, x := range rows {
+		m := out[x.MachineID]
+		if x.Waits {
+			m.Waiting += x.N
 		} else {
-			m.Waiting++
+			m.Severities.Put(x.Severity, x.N)
+			m.Attacked += x.Attacked
 		}
-		out[at.machine] = m
+		out[x.MachineID] = m
 	}
 	return out, nil
 }
@@ -1025,7 +1002,7 @@ func (s *VulnService) conditions(ctx context.Context, r Reader, h *VulnMachine, 
 // others fills in the flaws of a machine with another answer than the one that it stands
 // under: each by its name while they are few, and their number when there are many.
 func (s *VulnService) others(ctx context.Context, r Reader, f FindingFilter, t *thing, h *VulnMachine) error {
-	if h.CVEs < 2 {
+	if !h.Mixed {
 		return nil
 	}
 	f.Machines = []string{h.Machine.ID}

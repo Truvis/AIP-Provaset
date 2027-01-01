@@ -1308,7 +1308,11 @@ func (t *tx) FirstFindings(ctx context.Context, f core.FindingFilter, by core.Fi
 	}
 	var first string
 	var args []any
-	if len(parts) == 1 && !parts[0].closed && !parts[0].empty && aboutMachines(f) {
+	some := f
+	if by == core.GroupDetection { // nearly all findings of a flaw belong to a few fixes
+		some.Fixes = nil
+	}
+	if len(parts) == 1 && !parts[0].closed && !parts[0].empty && aboutMachines(some) {
 		// An index has the open findings of each group in this order, so every
 		// group is read until it has enough.
 		var queries []string

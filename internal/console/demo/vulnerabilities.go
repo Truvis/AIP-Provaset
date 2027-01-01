@@ -58,6 +58,22 @@ func (t *deskTx) VulnCells(ctx context.Context, q core.FindingFilter) ([]core.Vu
 	return out, nil
 }
 
+func (t *deskTx) VulnTexts(ctx context.Context, text string) ([]core.Fix, error) {
+	w, done := t.open(ctx)
+	defer done()
+	list, err := w.openOrDecided(core.FindingFilter{})
+	if err != nil {
+		return nil, err
+	}
+	var out []core.Fix
+	for _, f := range list {
+		if (contains(f.DetectionID, text) || contains(f.Title, text) || contains(f.Machine.Name, text)) && !slices.Contains(out, f.Fix) {
+			out = append(out, f.Fix)
+		}
+	}
+	return out, nil
+}
+
 func (t *deskTx) VulnDates(ctx context.Context, q core.FindingFilter) ([]core.VulnPlace, error) {
 	w, done := t.open(ctx)
 	defer done()
@@ -173,24 +189,40 @@ func (t *deskTx) VulnOnMachines(ctx context.Context, q core.FindingFilter) ([]co
 	defer done()
 	list, err := w.matching(q)
 	type place struct {
-		m   *machine
-		fix core.Fix
+		m     *machine
+		thing core.Fix
 	}
-	at := map[place]*core.VulnOnMachine{}
+	type worst struct {
+		counting, any  int
+		attacked, work bool
+	}
+	at := map[place]*worst{}
 	for _, f := range list {
-		p := place{f.machine, f.Fix}
+		p := place{f.machine, f.Fix.Thing()}
 		x := at[p]
 		if x == nil {
-			x = &core.VulnOnMachine{MachineID: f.machine.ID, Fix: f.Fix, Counting: -1, Any: -1}
+			x = &worst{counting: -1, any: -1}
 			at[p] = x
 		}
-		if x.Any, x.Attacked = max(x.Any, f.Severity.Rank()), x.Attacked || f.KEV; f.Answer().Counts() {
-			x.Counting = max(x.Counting, f.Severity.Rank())
+		x.any, x.attacked, x.work = max(x.any, f.Severity.Rank()), x.attacked || f.KEV, x.work || !f.Fix.Kind.Waits()
+		if f.Answer().Counts() {
+			x.counting = max(x.counting, f.Severity.Rank())
 		}
 	}
 	var out []core.VulnOnMachine
-	for _, x := range at {
-		out = append(out, *x)
+	for p, x := range at {
+		one := core.VulnOnMachine{MachineID: p.m.ID, Waits: !x.work, N: 1, Attacked: btoi(x.attacked)}
+		if x.counting < 0 {
+			x.counting = x.any
+		}
+		if x.work {
+			for _, l := range append(model.Levels(), model.LevelUnknown) {
+				if l.Rank() == x.counting {
+					one.Severity = l
+				}
+			}
+		}
+		out = append(out, one)
 	}
 	return out, err
 }
@@ -266,7 +298,7 @@ func (t *deskTx) VulnHosts(ctx context.Context, q core.FindingFilter, thing core
 			return cmp.Or(a.Answer().Place()-b.Answer().Place(), btoi(b.KEV)-btoi(a.KEV), b.Severity.Rank()-a.Severity.Rank(), strings.Compare(b.DetectionID, a.DetectionID))
 		})
 		h := core.VulnMachine{Machine: m.Ref(), OS: m.OS, Owner: m.Owner, Kind: m.Kind, CVEs: len(list), Applies: core.Applies{Answer: best.Answer()}, Flaw: best.DetectionID, FindingID: best.ID,
-			Installed: best.InstalledVersion, ReadAt: m.LastGoodScanAt, Paused: !m.Enabled}
+			Installed: best.InstalledVersion, ReadAt: m.LastGoodScanAt, Paused: !m.Enabled, Mixed: slices.ContainsFunc(list, func(f *finding) bool { return f.Answer() != best.Answer() })}
 		if issue, bad := m.Issue(m.waiting); bad {
 			h.Trouble = issue.Trouble
 		}

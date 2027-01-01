@@ -1292,7 +1292,7 @@ func TestFindingGroups(t *testing.T) {
 	}), map[string]int{"CVE-1": 2, "CVE-3": 1})
 
 	same(t, "search", get(t, s, func(r core.Reader) (core.SearchResult, error) { return r.Search(ctx, "cve-") }), core.SearchResult{
-		Machines: []core.MachineRef{}, Packages: []core.PackageHit{}, Detections: []core.DetectionHit{
+		Machines: []core.MachineRef{}, Packages: []core.PackageHit{}, Programs: []core.ProgramHit{}, Ports: []core.PortHit{}, Detections: []core.DetectionHit{
 			{ID: "CVE-5", Title: "Title of CVE-5"}, {ID: "CVE-4", Title: "Title of CVE-4", Open: 2}, {ID: "CVE-3", Title: "Title of CVE-3", Open: 1},
 			{ID: "CVE-2", Title: "Title of CVE-2", Open: 1}, {ID: "CVE-1", Title: "Title of CVE-1", Open: 2}}})
 	hits := get(t, s, func(r core.Reader) (core.SearchResult, error) { return r.Search(ctx, "SSH") })

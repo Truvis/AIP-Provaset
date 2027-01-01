@@ -1394,6 +1394,7 @@ type Vulnerabilities interface {
 
 type VulnerabilityReader interface {
 	VulnCells(ctx context.Context, f FindingFilter) ([]VulnCell, error)
+	VulnTexts(ctx context.Context, text string) ([]Fix, error)
 	VulnDates(ctx context.Context, f FindingFilter) ([]VulnPlace, error)
 	VulnPlaces(ctx context.Context, f FindingFilter, things []Fix) ([]VulnPlace, error)
 	VulnOnMachines(ctx context.Context, f FindingFilter) ([]VulnOnMachine, error)
