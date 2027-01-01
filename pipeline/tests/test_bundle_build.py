@@ -768,6 +768,23 @@ def test_one_feed_alone(run, site, tmp_path, capsys):
         run(only=("nvd",))
 
 
+def test_titles_that_nobody_asked_for_are_no_failure(run, tmp_path, capsys):
+    """The second part of a first run asks the makers alone. It said that a part of the data is old, and it was half an hour old."""
+    from provaforge.cvelist import texts
+    from test_bundle_prepared import EXAMPLE, documents, put
+
+    run()
+    sign(run, tmp_path)
+    capsys.readouterr()
+    assert run(only=("kev",))["feeds"]["titles"] == "kept: meta: not asked for in this run" and "WARNING" not in capsys.readouterr().err
+    for path in (EXAMPLE / "rows").glob("*.gz"):
+        put(tmp_path / "work", f"rows/{path.name}", documents(path))
+    (tmp_path / "work" / texts.FILE).write_bytes(gzip.compress(b'{"id":"2099-0201","title":"Example of a flaw in a device"}\n', mtime=0))
+    summary = run(only=("kev",), prepared=[tmp_path / "work"])
+    assert summary["feeds"]["titles"] == "kept: meta: not asked for in this run" and "WARNING" not in capsys.readouterr().err
+    assert any(line["id"] == "2099-0201" for line in lines(run.out, "meta/2099.jsonl.gz")[1:])
+
+
 def test_titles_do_not_go_back_when_their_feed_changes(run, site, tmp_path):
     """Debian's data is newer here. Titles dated by Red Hat after that would be refused by every scanner."""
     edit(site, DEBIAN, lambda t: None, "Tue, 22 Dec 2026 10:00:00 GMT")

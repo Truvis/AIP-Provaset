@@ -29,7 +29,7 @@ Every affected finding is reported at vendor severity. Unknown is never reported
 ## What this is not
 
 - **Not Nessus parity.** Version checks cover the packages of the Linux distributions in `docs/LIMITS.md` section 3, 66 server programs and 63 libraries that no distribution packages, and nothing else on a Linux machine. The detections with a condition are a few samples. No scanner covers every CVE.
-- **Not proven on Windows and on devices.** The scanner reads a Windows machine over SSH after one script has set it up (`docs/WINDOWS_SSH.md`), or a file that the machine records about itself (`docs/WINDOWS_TESTING.md`), and asks 40 systems of firewalls, switches, storage and VMware for their version (`docs/DEVICES.md`). All of it was tried on written answers and simulators only. The web console can add Windows machines and no devices yet. macOS is not read at all.
+- **Not proven on Windows and on devices.** The scanner reads a Windows machine over SSH after one script has set it up (`docs/WINDOWS_SSH.md`), or a file that the machine records about itself (`docs/WINDOWS_TESTING.md`), and asks 40 systems of firewalls, switches, storage and VMware for their version (`docs/DEVICES.md`). Windows was tried on fresh machines of GitHub Actions and on none that people use, and the devices on written answers and simulators only (`docs/LIMITS.md` section 2). The web console can add Windows machines and no devices yet. macOS is not read at all.
 - **Not an agent that researches at your site.** No model and no research runs in the scanner. It executes signed, declarative content and nothing else.
 - **Not an exploitation tool.** Collection is read-only. Remote checks are non-destructive HTTP fingerprints. There is no exploit code and nothing evasive.
 - **Not production ready.** One signing key, one content origin, unsigned binaries, and seven sample detections that a model wrote and no person has reviewed. See `docs/LIMITS.md` and `docs/SECURITY.md`.
@@ -38,7 +38,7 @@ Scan only systems you are authorised to scan.
 
 ## Quick start
 
-**To try the scanner on a virtual machine without being a developer**, follow `docs/VM_TESTING.md`. Its scripts in `scripts/` install what is needed, scan this machine, others over SSH, images and web servers, and explain the result in plain words. `scripts/start-console.sh` starts the web console, and `docs/CONSOLE_GUIDE.md` is its guide. The rest of this section is for developers.
+**To try the scanner on a virtual machine without being a developer**, follow `docs/VM_TESTING.md`. Its scripts in `scripts/` install what is needed, scan this machine, others over SSH, images and web servers, and explain the result in plain words. `scripts/get-version-data.sh` gets the version data for everything that the scanner can judge: Linux, Windows, devices, programs and libraries. Run it every night. `scripts/start-console.sh` starts the web console, and `docs/CONSOLE_GUIDE.md` is its guide. The rest of this section is for developers.
 
 You need Go 1.27, Python 3.11 or later, GNU make, and Docker for the image and the lab.
 

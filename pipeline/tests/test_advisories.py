@@ -112,6 +112,23 @@ def shelf(tmp_path: Path, answer: Callable[[httpx.Request], httpx.Response], wai
     return Shelf(tmp_path / "shelf", transport=httpx.MockTransport(answer), sleep=(waits if waits is not None else []).append)
 
 
+def test_a_connection_that_breaks_once_ends_nothing(tmp_path: Path) -> None:
+    """The NVD stayed silent at one of 55 questions, and 24 were left for the next day."""
+    silent = {"2026/1.json": 1, "2026/3.json": 2}
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        name = request.url.path.partition("csaf/")[2]
+        if silent.get(name):
+            silent[name] -= 1
+            raise httpx.ReadTimeout("The read operation timed out")
+        return reply({"name": name})
+
+    waits: list[float] = []
+    done = shelf(tmp_path, answer, waits).fill(MAKER, [Listed(f"{BASE}2026/{n}.json", "1") for n in range(5)])
+    assert (done.new, done.left) == (3, 2) and "3.json: ReadTimeout" in done.stopped, "a site that stays silent twice is left alone"
+    assert waits.count(30) == 2
+
+
 def test_only_what_is_new_is_fetched_and_nothing_twice(tmp_path: Path) -> None:
     asked: list[tuple[str, str]] = []
     listing = {"a": "2026-01-01T00:00:00Z", "b": "2026-02-01T00:00:00Z"}

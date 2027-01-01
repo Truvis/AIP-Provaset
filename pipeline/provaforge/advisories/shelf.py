@@ -44,6 +44,7 @@ MAX_LIST_BYTES = 16 * 1024 * 1024
 MAX_DOCUMENT_BYTES = 32 * 1024 * 1024
 MAX_ARCHIVE_BYTES = 256 * 1024 * 1024
 MAX_WAIT_SECONDS = 120
+BROKEN_WAIT_SECONDS = 30
 SLOW_SECONDS, SLOW_TIMES = 15.0, 4  # so many answers in a row that took so long: the site has enough
 MISSING_TIMES = 10  # so many documents in a row that the list names and the site does not have
 KNOWN = "known.json"
@@ -193,8 +194,11 @@ class Shelf:
     # -- the network ---------------------------------------------------------------
 
     def _ask(self, url: str, limit: int, etag: str = "") -> tuple[int, bytes, str]:
-        """(status, body, etag). Follows redirects inside the policy, waits once when asked to, raises Stopped when the site refuses."""
-        waited = False
+        """(status, body, etag). Follows redirects inside the policy, waits once when asked to, raises Stopped when the site refuses.
+
+        A connection that breaks or stays silent gets one more try after a pause: in an hour of some thousand questions one
+        does, and the run would leave the rest of the list for the next day."""
+        waited = broke = False
         while True:
             current, hops = url, 0
             while True:
@@ -209,7 +213,12 @@ class Shelf:
                 except FetchError as exc:
                     raise FeedError(str(exc)) from None
                 except httpx.HTTPError as exc:
-                    raise Stopped(f"{current}: {type(exc).__name__}: {exc}") from None
+                    if broke:
+                        raise Stopped(f"{current}: {type(exc).__name__}: {exc}") from None
+                    broke = True
+                    self._sleep(BROKEN_WAIT_SECONDS)
+                    current, hops = url, 0
+                    continue
                 break
             if status in REFUSED:
                 raise Stopped(f"{url}: the site refuses with HTTP {status}")

@@ -707,9 +707,11 @@ class Builder:
         old = [e for e in (self.previous.bundles if self.previous else []) if e["kind"] == "meta"]
         alone = all(e["feed"] == makers.CVE_LIST for e in old)  # no list of a distribution has given a title yet
         feed_time = states[self.meta_from[0]].feed_time
-        why = ""
+        why, nobody_asked = "", False
         if failed:
             why = f"meta: the titles come from {', '.join(self.meta_from)}, and {', '.join(failed)} was not read in this run"
+            if nobody_asked := all(states[s].message.endswith("not asked for in this run") for s in failed) and len(failed) == len(self.meta_from):
+                why = "meta: not asked for in this run"  # no list failed, so no person has to hear of it
         elif old and not alone and parse_rfc3339(feed_time) < parse_rfc3339(newest := max(e["feed_time"] for e in old)):
             # Another order of --meta-from does this. A scanner refuses a file that goes back.
             why = f"meta: the titles would be from {feed_time} and the ones in use are from {newest}. A feed must not go back"
@@ -721,8 +723,10 @@ class Builder:
             self.states.append(state)
             if old and self.texts_of_makers:
                 self._add_titles(old)
-                state.message += ". Those of the files from --prepared were added"
-                info(f"bundle: {state.message}")
+                added = "Those of the files from --prepared were added"
+                if not nobody_asked:
+                    state.message += f". {added}"
+                info(f"bundle: {why}. {added}")
                 return
             for entry in old:
                 target = self.staging / entry["path"]
@@ -730,7 +734,7 @@ class Builder:
                 shutil.copyfile(self.previous.directory / entry["path"], target)  # type: ignore[union-attr]
                 self.raw_total += entry["raw_size"]
                 self.entries.append(dict(entry))
-            loud_warning(f"bundle: {why}. " + ("The old titles stay in use." if old else "Findings show the CVE id as their title."))
+            (info if nobody_asked else loud_warning)(f"bundle: {why}. " + ("The old titles stay in use." if old else "Findings show the CVE id as their title."))
             return
         own = self.texts_of_makers
         if self.of_makers and not own and self.previous:
