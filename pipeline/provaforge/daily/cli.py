@@ -189,8 +189,10 @@ def digest(content: Path, entries: list[dict[str, Any]], day: date, work: Path |
     if count >= LONG:
         often = Counter((e.get("needs") or [e["why"].split(". ")[0][:120]])[0] for e in book if e["state"] == "put_off" and e["day"] > since)
         lines.append("What stood in the way most often: " + "; ".join(f"{what} ({n})" for what, n in often.most_common(3)))
-    for state, title in (("built", "Built"), ("tested", "Only a real test"), ("put_off", "Put off"), ("out", "Left out for good")):
-        some = [e for e in last.values() if e["state"] == state]
+    for state, title in (("built", "Built"), ("stays", "Stays, and is looked at again"), ("tested", "Only a real test"), ("put_off", "Put off"), ("out", "Left out for good")):
+        some = [e for e in last.values() if ("stays" if e["state"] == "built" and "again" in e else e["state"]) == state]
+        if not some and state in ("stays", "tested"):
+            continue
         bulk = Counter(e["why"] for e in some)
         lines.append(f"\n{title}: {len(some)}")
         for why, number in bulk.items():

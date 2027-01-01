@@ -292,7 +292,7 @@ def make(content: Path, day: date, ask: Callable[[str], Any], *, reports: Iterab
 
 
 def _places(groups: dict[str, list[Candidate]], most: int) -> tuple[list[Candidate], set[str]]:
-    work: list[Candidate] = []
+    work: list[tuple[int, Candidate]] = []
     taken: set[str] = set()
 
     def take(group: str, limit: int | None) -> None:
@@ -302,7 +302,7 @@ def _places(groups: dict[str, list[Candidate]], most: int) -> tuple[list[Candida
                 return
             if one.id not in taken:
                 taken.add(one.id)
-                work.append(one)
+                work.append((list(PLACES).index(group), one))
                 count += 1
 
     for group, limit in PLACES.items():
@@ -310,7 +310,7 @@ def _places(groups: dict[str, list[Candidate]], most: int) -> tuple[list[Candida
     for group in PLACES:  # places that are left over. Conditions get none of them, or the month belongs to them
         if not group.startswith("condition"):
             take(group, None)
-    return work, taken
+    return [one for _, one in sorted(work, key=lambda pair: pair[0])], taken
 
 
 def put_off(document: dict[str, Any], run: str, content: Path) -> int:
