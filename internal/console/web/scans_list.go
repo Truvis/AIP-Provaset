@@ -295,7 +295,7 @@ func scanTitle(x core.Scan, plan string) (name, sub string) {
 func scanBy(x core.Scan) string {
 	switch x.Trigger {
 	case core.TriggerSchedule:
-		return "planned"
+		return "as planned"
 	case core.TriggerAPI:
 		return "by the API token " + core.Visible(x.RequestedBy.Name, 60)
 	}
@@ -457,11 +457,7 @@ func (s *Server) runCard(ctx context.Context, r *Request, x core.Scan, plan stri
 	}
 	c := runCard{ID: x.ID, Href: "/scans/" + x.ID, Percent: progress.Percent(), Read: progress.Done - progress.Failed, Not: progress.Failed, Left: progress.Total - progress.Done, Few: progress.Total < 6}
 	c.Name, _ = scanTitle(x, plan)
-	c.By = "Started " + scanBy(x)
-	if x.Trigger == core.TriggerSchedule {
-		c.By = "Started as planned"
-	}
-	c.By += ", " + whenIn(r.Now, scanBegan(x))
+	c.By = "Started " + scanBy(x) + ", " + whenIn(r.Now, scanBegan(x))
 	if r.Principal.Roles.Has(core.RoleOperator) {
 		c.Stop = "/scans/" + x.ID + "/stop"
 	}

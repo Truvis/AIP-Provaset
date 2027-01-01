@@ -516,7 +516,7 @@ func (s *Server) firstScan(ctx context.Context, r *Request, state core.DataState
 			on = core.Visible(t.Name, 60)
 		}
 	}
-	out.Text = on + ", started " + moment(r.Now, at)
+	out.Text = on + ", started " + whenIn(r.Now, at)
 	if progress.Total > 1 {
 		out.Text += ", " + num(progress.Done) + " done"
 	}

@@ -10,8 +10,8 @@ const { playwright, startConsole, at, go, areas } = require("./browser.js");
   let bad = 0, n = 0;
   const ok = (good, what) => { n++; if (!good) bad++; console.log((good ? "ok    " : "FAIL  ") + what); };
   /* A browser of its own, at a page of a new estate. page is { path, size, as, open }. */
-  const visit = async (page, { width = 1440, script = true, theme = "light" } = {}) => {
-    const context = await browser.newContext({ viewport: { width, height: 900 }, locale: "en-GB", colorScheme: theme, reducedMotion: "reduce", javaScriptEnabled: script, isMobile: width < 700, hasTouch: width < 700, permissions: script ? ["clipboard-read", "clipboard-write"] : [] });
+  const visit = async (page, { width = 1440, script = true, theme = "light", zone } = {}) => {
+    const context = await browser.newContext({ viewport: { width, height: 900 }, locale: "en-GB", timezoneId: zone, colorScheme: theme, reducedMotion: "reduce", javaScriptEnabled: script, isMobile: width < 700, hasTouch: width < 700, permissions: script ? ["clipboard-read", "clipboard-write"] : [] });
     const tab = await context.newPage();
     tab.on("pageerror", (e) => ok(false, "script error: " + e.message));
     await go(tab, at(server.base, page));

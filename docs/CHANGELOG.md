@@ -19,6 +19,8 @@ This is version 2 of the console. Everything that stands under 0.4.0 below holds
 - **Reports** that you put together yourself, as Word, slides and Markdown too, with a basket, and a short report about one flaw.
 - **Which service has to restart** after an update, when a scan saw it run, and what listens and runs on a machine with the findings of its packages.
 - **What a scan changed:** the machines that could not be read and had something exposed before, filters and an export of the machines of a scan, and for each detection the machines with another answer and how long it took.
+- **Scans on one page:** what runs on top, then plans and what is done. One form scans now, once at a later time, or again and again. It starts with the gentle speed, which rests longer after each command over SSH. One machine can be taken out of a scan that runs. Times are those of the browser.
+- **For scripts that use the API:** a scan and a schedule have `care`, a schedule can have the cadence `once`, a scan has `things` with what is new and fixed, `GET /scans/{id}/news` lists them, and `POST /scans/{id}/targets/{n}/cancel` takes one machine out.
 - **Evidence as a file** for a finding: what was read, the rule, the sources with their digests, the day and the content.
 - **For the audit** a choice of the quarter, with machines and findings month by month. All four figures of the management say what they were 30 days ago. The one about late findings begins with the first day after this update.
 - **Discovery** leaves addresses out from now on. **An import** reads the importance and the internet. **The account and the port** of a machine can be changed.

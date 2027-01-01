@@ -139,7 +139,7 @@ func TestScanList(t *testing.T) {
 
 	// Somebody who reads gets no plan and no button.
 	v.as("l.costa")
-	a = v.get("/scans").has(t, 200, "All machines", "Planned", "0 scanned, 41 to go")
+	a = v.get("/scans").has(t, 200, "All machines", "As planned", "0 scanned, 41 to go")
 	a.hasNot(t, "New scan", "Stop all", "StopAll", "Nightly scan", "Paused")
 	v.checkPage(a)
 }

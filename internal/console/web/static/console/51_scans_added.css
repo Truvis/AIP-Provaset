@@ -7,7 +7,7 @@
 .grid>.grid>p.q{margin:-8px 0 0}
 
 /* the list */
-.t-s .of{margin-top:1px} .miss-run{color:var(--ink);font-weight:550} .miss-run svg{width:14px;height:14px;flex:none} .t-s td{font-variant-numeric:tabular-nums} .t-s .w210{width:226px}
+.t-s .of{margin-top:1px;white-space:nowrap} .miss-run{color:var(--ink);font-weight:550} .miss-run svg{width:14px;height:14px;flex:none} .t-s td{font-variant-numeric:tabular-nums} .t-s .w210{width:226px} .t-s col:nth-child(4){width:132px}
 
 .plain>.foot{padding-inline:0}
 
@@ -39,6 +39,6 @@ form:has(input[value=once]:checked) .when-plan,form:has(input[value=rep]:checked
 
 @media (max-width:720px){
   .run .under form{flex:1 0 100%;margin:0} .run .under form .btn{width:100%} .nl li{flex-wrap:wrap} .nl li>div{flex:1 1 60%} .do2{width:100%} .st4 .steps4{width:110px} .t-sm td.right:has(.do2){flex:1 0 100%;margin:0} .do2{justify-content:space-between} .do2 form{margin-left:auto}
-  .head .acts form .btn.main{display:inline-flex} .ask-go{flex-wrap:wrap} .sl .att{margin-left:0} .log-said .btn{width:100%} .pl span:not(.mono){font-size:12.5px} .t-s td:nth-child(3){order:-1} .log .w{display:inline}
+  .head .acts form .btn.main{display:inline-flex} .ask-go{flex-wrap:wrap} .sl .att{margin-left:0} .log-said .btn{width:100%} .pl span:not(.mono){font-size:12.5px} .t-s td:nth-child(3){order:-1} .t-s td:nth-child(2){flex:1 0 60%} .t-s .of{display:inline;margin:0 0 0 10px} .log .w{display:inline}
 }
 @media (max-width:1000px) and (min-width:721px){.t-s .w76,.t-s .w90{width:64px} .tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}

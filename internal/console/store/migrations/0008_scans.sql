@@ -25,6 +25,6 @@ CREATE TABLE scan_things (
     attacked  INTEGER NOT NULL,
     version   TEXT NOT NULL DEFAULT '',
     cause     TEXT NOT NULL,
-    PRIMARY KEY (scan, gone, thing, machine)
+    PRIMARY KEY (scan, gone, waits, thing, machine)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX scan_things_machine ON scan_things(machine);

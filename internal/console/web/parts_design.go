@@ -371,7 +371,7 @@ type ScanStage struct{ Class, Icon, Text string }
 // stagesOf are the four steps of a scan of one machine. now is the one that it is at, from 1.
 func stagesOf(now int) []ScanStage {
 	var out []ScanStage
-	for i, text := range []string{"Logs in", "Reads software", "Reads settings", "Compares"} {
+	for i, text := range stepWords {
 		s := ScanStage{"", "clock", text}
 		switch {
 		case i+1 < now:

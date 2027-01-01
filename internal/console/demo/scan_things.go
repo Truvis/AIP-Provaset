@@ -183,3 +183,16 @@ func (s scans) CancelMachine(ctx context.Context, p core.Principal, id string, p
 	w.record(p, "scan.cancel", "scan", id, "", map[string]string{"machine": t.Machine.Name})
 	return nil
 }
+
+func (t *deskTx) CountScanTargets(ctx context.Context, scanID string) (map[core.TargetState]int, error) {
+	w, done := t.open(ctx)
+	defer done()
+	x, err := w.scan(scanID)
+	out := map[core.TargetState]int{}
+	if err == nil {
+		for _, at := range x.targets {
+			out[at.State]++
+		}
+	}
+	return out, err
+}

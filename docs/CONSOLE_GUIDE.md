@@ -11,7 +11,7 @@ This guide is for the person who installs and uses it. You copy commands into a 
 - [4a. The first days](#4a-the-first-days)
 - [5. What a finding means](#5-what-a-finding-means)
 - [6. Many machines at once](#6-many-machines-at-once)
-- [7. Schedules, reports, mail](#7-schedules-reports-mail)
+- [7. Plans, reports, mail](#7-plans-reports-mail)
 - [8. Users and roles](#8-users-and-roles)
 - [9. Every day, every month](#9-every-day-every-month)
 - [10. Backup and restore](#10-backup-and-restore)
@@ -97,17 +97,17 @@ A scan is small: one login, some fifty short questions, and a rest after each of
 
 1. **Five machines.** Choose some that you can restart yourself. No firewall, no domain controller, no storage, and nothing in a factory or a hospital.
 2. **Look at them during the first scan,** and ask who works with them whether they noticed anything. The page of the scan says how long each one took and what could not be read.
-3. **Then one plan at night** for up to 50 machines, with a latest time to start (section 7). When the time is too short, the next night begins with the machines that were left over.
+3. **Then one plan at night** for up to 50 machines, with a last start (section 7). When the time is too short, the next night begins with the machines that were left over.
 4. **Then the others,** network by network. Tell the people who look after a network before you search it.
 
-**When something looks wrong, press Stop.** The button stands at the top of every page for operators and admins. Give a reason in a few words and press **Stop everything**.
+**When something looks wrong, press Stop.** While a scan runs, the button stands beside **Scans** on every page for operators and admins. At other times type `stop` into the search. Give a reason, one word is enough, and press **Stop all scans**.
 
 - Within a second no connection to a machine is open, and nothing makes a new one: no scan, no plan, no access check, no search.
 - Everybody who opens the console sees who stopped it, when and why.
 - The stop holds until a person lifts it, also when the console or its machine starts again.
 - Findings stay as they are. What was not read closes nothing.
 - It is a stop of this console. A scan with `scripts/scan-ssh.sh`, or of a second Provaset, knows nothing of it: end that one where it was started.
-- **Go on** lifts it. Nothing starts at that moment. The page of the scan that was cut off has a button that scans the rest, and plans run at their next time.
+- **Go on** lifts it. Nothing starts at that moment. The page of the scan that was cut off has a button that scans the others, and plans run at their next time.
 
 **When the browser does not open,** end the console itself on its machine:
 
@@ -150,7 +150,7 @@ A finding is closed only when a scan has seen that the flaw is gone. A machine t
 
 **What is installed could not be read.** The page of the machine says so, and new findings can appear for programs that are perhaps not there. Repair the access first. Install nothing because of them.
 
-**The last scan is old.** After 8 days without a good scan a machine counts as not checked, on every page and in every report. A schedule keeps that from happening.
+**The last scan is old.** After 8 days without a good scan a machine counts as not checked, on every page and in every report. A plan keeps that from happening.
 
 **Containers.** Provaset checks the machine and not what is inside of its containers. A container has software of its own, so its flaws are in no list here. Where containers run, the page of the machine and the page of the scan say how many, for example "12 containers run here (Docker). This scan did not look into them". The overview counts these machines, and **Machines, Containers** lists them. Such a machine never gets the mark of one where nothing is open.
 
@@ -191,11 +191,11 @@ There are four kinds, and it gets all of them. With `--for "linux windows"` it g
 
 ## 5a. What a scan did, and why a machine does not have a flaw
 
-**The log.** Each scan writes down what it did on each machine, line by line. Open a machine and then **Log**, or **Scans, Logs** for all of them. A line has names, sizes and results, never a password, a key or what stands in a file. Yellow lines say what could not be read, which detection suffers, and mostly the one command that repairs it. A log keeps its details for 30 days and its steps as long as the results of the scan.
+**The log.** Each scan writes down what it did on each machine, line by line. Open a machine and then **Log**, or **Scans, Logs** for all of them. A line has names, sizes and results, never a password, a key or what stands in a file. What could not be read stands open, with the detection that suffers and mostly the one command that repairs it. **Save for support** makes a file for somebody who helps you. The page shows what is in it and names what is not. A log keeps its details for 30 days and its steps as long as the results of the scan.
 
 **Scans, Logs** can group the runs by scan, each with the name of its schedule, and a filter leaves the runs of one scan. The list leaves the console as CSV or JSON.
 
-**What a scan changed.** The page of a scan marks the machines with something exposed that attackers use, and those that could not be checked and had something exposed before. The list of its machines has filters and an export. On **Detections**, the runs of a detection say on which machines the last scan had another answer than the one before, and how long it took. A scan from before this version did not measure that, and its page says so.
+**What a scan changed.** The page of a scan says first which machines it could not read, why, and where that is repaired. Then it lists what is new and what is fixed, in the same things to fix as the page **Vulnerabilities**. A scan that failed closes nothing. On **Detections**, the runs of a detection say on which machines the last scan had another answer than the one before, and how long it took. A scan from before this version did not measure that, and its page says so.
 
 **Evidence as a file.** The page of a finding has a text file with everything behind the answer: what was read, the rule, its sources with their digests, the day, and the version of the content. At its end it names what is not in it, for example what your account may not read.
 
@@ -218,11 +218,13 @@ The account and the port of a machine are fields of its **Settings**. The addres
 - Networks can have names and hours in which they may be searched. The comments in `console.yaml` show how.
 - The console has to stand in the network to see all of it. In Docker it usually stands behind the network of Docker and misses devices that answer neither a ping nor a connection.
 
-Give machines **tags**, for example `web` or `berlin`. Schedules and reports use them.
+Give machines **tags**, for example `web` or `berlin`. Plans and reports use them.
 
-## 7. Schedules, reports, mail
+## 7. Plans, reports, mail
 
-**Scans, Schedules, New schedule.** Choose tags, days and time, and the latest time at which one more machine may be started. **Look at the field "Time zone":** it says `UTC` until you type a city, for example `Europe/Berlin`. Press **Work out the next runs again**, and the page shows the next runs in that zone. The machine whose last try is longest ago comes first, so a window that is too short leaves out others each time.
+**Scans, New scan.** One form scans now, once at a later time, or again and again. Choose the machines: all, some by name, or those with a tag. **How gentle** begins with **Gentle**, which rests the longest after each command on a machine with SSH. Under **More** stand the last start, which is the latest time at which one more machine begins, and the time zone. The machine whose last try is longest ago comes first, so a window that is too short leaves out others each time. A plan stands on top of the list. Open it to change it, to pause it or to delete it.
+
+**Times** are those of your browser. Where the console does not know its zone, for example without JavaScript, they say `UTC`.
 
 **Reports, New report.** Nine types, from two pages for the management to a ZIP file with every list. A report keeps the numbers of the moment it was made. It comes as a web page, PDF, Word, PowerPoint, Markdown, CSV or XLSX, whatever fits its type. A report can be planned as well.
 
@@ -452,5 +454,5 @@ More: `sudo docker logs --tail 50 provaset-console`. For the developers, `script
 - A look whether a machine is busy. The scanner rests after each command, and it does not wait for a better moment.
 - A second try by itself. A machine that did not answer is tried again at the next plan, or when you press **Check again**.
 - Care for machines that share something. Two machines on one host, or both halves of a pair, can be read at the same time. Put them into plans of their own when that matters.
-- A stop or a pause for a part: one network, one tag, one machine. **Stop** is for everything. To leave one machine out, switch it off on its page.
+- A stop for one network or one tag. **Stop all scans** is for everything, and the page of a scan that runs has a **Stop** for each machine. To leave one out for good, switch it off on its page.
 - Anything that repairs a machine. Provaset only reads.
