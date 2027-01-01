@@ -137,6 +137,27 @@ func TestIncompleteLooks(t *testing.T) {
 	}
 }
 
+// A process that ends while the scan looks has no libraries any more. That is no doubt about
+// the others. One that is there and tells nothing is.
+func TestProcessThatEnds(t *testing.T) {
+	maps := scriptedAnswer{pattern: `-name maps -exec awk`, out: "> /proc/1/maps\n> /proc/200/maps\n> /proc/201/maps\n> /proc/500/maps\n"} // 300 is missing
+	there := scriptedAnswer{pattern: `^find -H /proc/300 -maxdepth 0`, out: "/proc/300\n"}
+	zombie := strings.Replace(statLine(300, "python3", 0, 30), ") S ", ") Z ", 1)
+	for what, c := range map[string]struct {
+		answers  []scriptedAnswer
+		complete bool
+	}{
+		"gone at the second look":         {[]scriptedAnswer{maps, {pattern: `^find -H /proc/300 -maxdepth 0`, exit: 1}}, true},
+		"a zombie at the second look":     {[]scriptedAnswer{maps, there, {pattern: `^head .* /proc/300/stat$`, out: "==> /proc/300/stat <==\n" + zombie}}, true},
+		"it tells when it is asked again": {[]scriptedAnswer{maps, there, {pattern: `^head .* /proc/300/stat$`, out: "==> /proc/300/stat <==\n" + statLine(300, "python3", 0, 30)}, {pattern: `^head .* /proc/300/maps$`, out: "==> /proc/300/maps <==\n7f00-7f01 r-xp 0 0 0 /usr/bin/python3.13\n"}}, true},
+		"it is there and tells nothing":   {[]scriptedAnswer{maps, there, {pattern: `^head .* /proc/300/stat$`, out: "==> /proc/300/stat <==\n" + statLine(300, "python3", 0, 30)}}, false},
+	} {
+		if r := Running(context.Background(), before(c.answers...), debianWith("nginx"), nil); r.Complete != c.complete {
+			t.Errorf("%s: complete %v, %q", what, r.Complete, r.NotKnown)
+		}
+	}
+}
+
 // BusyBox leaves the "timeout" of the scanner behind for a moment. It is no program of the
 // machine, and that it is gone at the next look makes nothing unknown.
 func TestOwnCommandsAreLeftOut(t *testing.T) {

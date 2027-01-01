@@ -30,7 +30,7 @@ import (
 
 const (
 	// runningTime bounds the look.
-	runningTime = 90 * time.Second
+	runningTime = 150 * time.Second
 	// maxUsedFiles is how many different files are looked up, and maxShownPrograms how many
 	// programs a report has.
 	maxUsedFiles     = 4000
@@ -92,14 +92,15 @@ func Running(ctx context.Context, t Transport, facts *model.Facts, wanted []stri
 	r.moreUnits()
 	r.anyAccount()
 	r.capabilities()
+	r.ports()
+	r.owners() // what is used is known then, whatever becomes of the rest
 	if len(r.wanted) > 0 {
 		r.web = r.runsOne(webRE)
 		r.packageLists()
 		r.names()
 		r.lastAccess(about)
+		r.owners()
 	}
-	r.ports()
-	r.owners()
 	facts.Depends = r.c.facts.Depends
 	return r.fact()
 }
@@ -150,6 +151,7 @@ type runLook struct {
 	access        map[string]*access
 
 	files  map[string]bool // to look up
+	asked  map[string]bool // those that were
 	owner  map[string]string
 	groups map[string]*model.RunningProgram
 	uses   map[string]*model.PackageUse
@@ -169,6 +171,21 @@ type runs struct {
 	own            []string
 	files          []string
 	ports          []model.OpenPort
+}
+
+// slowTime is for a search over many files. On a disk that turns, and that has not read its
+// directories since the machine started, one takes longer than any other question.
+const slowTime = 45 * time.Second
+
+// slow is collector.run for such a search.
+func (r *runLook) slow(argv ...string) (*CommandResult, error) {
+	if !commands[argv[0]] {
+		return nil, fmt.Errorf("%w: command is not in the collector's list", errInvalidArgv)
+	}
+	if err := validateArgv(argv); err != nil {
+		return nil, err
+	}
+	return r.c.t.Run(r.ctx, argv, slowTime)
 }
 
 func (r *runLook) unknown(format string, args ...any) {
@@ -463,6 +480,19 @@ func (r *runLook) mapped(remote bool, pids []int, names func(string, []int) []st
 		}
 	}
 	seen := map[int]bool{}
+	oneByOne := func(pids []int) {
+		for some := range slices.Chunk(pids, 10) {
+			for file, data := range r.c.readProcs(r.ctx, names("maps", some), maxMapsBytes) {
+				p := r.byPID[pidOf(file)]
+				seen[p.pid] = len(data) > 0 && len(data) < maxMapsBytes
+				for line := range strings.SplitSeq(string(data), "\n") {
+					if at := strings.Index(line, " /"); at >= 0 && usedFileRE.MatchString(line[at+1:]) && !strings.HasPrefix(p.exe, "/snap/") {
+						add(p, line[at+1:])
+					}
+				}
+			}
+		}
+	}
 	text, ok := "", false
 	if remote {
 		text, ok = r.perProcess("maps", "awk", mapsProgram)
@@ -481,17 +511,7 @@ func (r *runLook) mapped(remote bool, pids []int, names func(string, []int) []st
 			}
 		}
 	} else {
-		for i := 0; i < len(pids); i += 10 {
-			for file, data := range r.c.readProcs(r.ctx, names("maps", pids[i:min(len(pids), i+10)]), maxMapsBytes) {
-				p := r.byPID[pidOf(file)]
-				seen[p.pid] = len(data) < maxMapsBytes
-				for line := range strings.SplitSeq(string(data), "\n") {
-					if at := strings.Index(line, " /"); at >= 0 && usedFileRE.MatchString(line[at+1:]) && !strings.HasPrefix(p.exe, "/snap/") {
-						add(p, line[at+1:])
-					}
-				}
-			}
-		}
+		oneByOne(pids)
 	}
 	var unread []int
 	for _, pid := range pids {
@@ -500,7 +520,20 @@ func (r *runLook) mapped(remote bool, pids []int, names func(string, []int) []st
 		}
 	}
 	// What has ended in the meantime was a moment's work, and its program counts all the same.
-	if closed := len(r.still(r.ctx, unread)); closed > 0 {
+	// One that is just ending has given its memory back, and is asked once more.
+	unread = r.still(r.ctx, unread)
+	if len(unread) > 0 && len(unread) <= bulkSize {
+		for _, data := range r.c.readProcs(r.ctx, names("stat", unread), 4096) {
+			p := &procEntry{}
+			if pid, _, _ := strings.Cut(string(data), " "); p.parseStat(string(data), r.boot) && p.zombie {
+				n, _ := strconv.Atoi(pid)
+				seen[n] = true
+			}
+		}
+		oneByOne(slices.DeleteFunc(slices.Clone(unread), func(pid int) bool { return seen[pid] }))
+		unread = r.still(r.ctx, slices.DeleteFunc(unread, func(pid int) bool { return seen[pid] }))
+	}
+	if closed := len(unread); closed > 0 {
 		r.blind = true
 		r.unknown("the libraries of %d of %d programs that run could not be read", closed, len(pids))
 	}
@@ -518,9 +551,9 @@ type sdService struct {
 	active   bool
 	// ran is true when it has run since the machine started: the machine started it, or a person
 	// who can do so again.
-	ran bool
-	how      model.UseHow // HowStarts, HowScheduled, HowOnDemand, or "" for one that a person starts
-	ports    []model.OpenPort
+	ran   bool
+	how   model.UseHow // HowStarts, HowScheduled, HowOnDemand, or "" for one that a person starts
+	ports []model.OpenPort
 }
 
 var (
@@ -659,7 +692,7 @@ var setuidDirs = []string{"/usr/bin", "/usr/sbin", "/usr/libexec", "/usr/lib", "
 
 func (r *runLook) anyAccount() {
 	argv := append([]string{"find", "-H"}, setuidDirs...)
-	res, err := r.c.run(r.ctx, append(argv, "-maxdepth", "4", "-type", "f", "(", "-perm", "-4001", "-o", "-perm", "-2001", ")", "-print")...)
+	res, err := r.slow(append(argv, "-maxdepth", "4", "-type", "f", "(", "-perm", "-4001", "-o", "-perm", "-2001", ")", "-print")...)
 	if err != nil {
 		r.capsHidden = true
 		r.unknown("the programs that every account can start with the rights of another one could not be listed: %s", why(err))
@@ -797,11 +830,22 @@ func (r *runLook) portsWithoutSS() {
 
 // --- packages --------------------------------------------------------------------------------
 
-// owners asks the package manager for the packages of all files.
+// owners asks the package manager for the packages of all files that it was not asked for yet.
 func (r *runLook) owners() {
-	files := sortedKeys(r.files)
+	var files []string
+	for _, f := range sortedKeys(r.files) {
+		if !r.asked[f] {
+			files = append(files, f)
+		}
+	}
 	if len(files) == 0 {
 		return
+	}
+	if r.asked == nil {
+		r.asked = map[string]bool{}
+	}
+	for _, f := range files {
+		r.asked[f] = true
 	}
 	manager := ""
 	for _, f := range r.c.facts.Pkg {
@@ -810,12 +854,12 @@ func (r *runLook) owners() {
 	}
 	if manager == model.ManagerDpkg {
 		if owner, err := r.c.dpkgOwners(r.ctx, files); err == nil {
-			r.owner = owner
+			maps.Copy(r.owner, owner)
 			return
 		}
 	}
 	owner, reason := r.c.owners(r.ctx, files)
-	if r.owner = owner; reason != "" {
+	if maps.Copy(r.owner, owner); reason != "" {
 		r.blind, r.ownersHidden = true, true
 		r.unknown("which package a file belongs to cannot be read: %s", reason)
 	}

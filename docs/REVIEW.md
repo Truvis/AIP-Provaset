@@ -711,3 +711,22 @@ Beside that only words differ, and two images without `ps` and `find` say now th
 **Recorded files of Windows.** Ten recorded machines: no verdict, no version and no file differs. The title of the finding about a release without support does.
 
 **The pairs of the first attacker.** 1,216 answers after the merge: none differs, not even in a sentence. After the data for the 13 pairs, eleven differ, the ones above.
+
+## In use: what an attacker found
+
+The first version said "not in use" when nothing spoke against it. An attacker asked real containers and two virtual machines and found twelve cases, five of them severe, in which that was wrong. None closed or hid a finding. Each put a flaw behind others that were less urgent. The rule is the other way round now (`docs/SPEC.md` section 5.4): "not running when we looked" needs a proof, and "not known" is what remains. Each test fails without its repair.
+
+| Found | Now | Held by |
+| --- | --- | --- |
+| WordPress, RabbitMQ, Glances, SpamAssassin and Django answer the network and were "not in use" | A script is found by the name of its process and by its service. Code of a script language rests only when the times of the last access say so, and pages of a web server not while its configuration leads to them | TestScriptsAndTheirPackages, TestServedPages, TestLastAccess, TestPackages |
+| "Not in this build of the kernel" for code that is in it | A rule from another tree, and a setting that the configuration does not name when the tree is another minor release, prove nothing | TestJudge |
+| With `hidepid` everything was "not in use" and the look "complete" | Process 1 has to be there, every process has to tell its state, and the option of the mount is read | TestIncompleteLooks |
+| Parts of the kernel that every account can have loaded counted like a driver without hardware | `can_start`, `loadable`: they count, and the words say who can | TestCanLoad, TestKernelParts |
+| telnetd behind inetd, git behind a socket with `Accept=yes`, and the libraries that sshd loads at a login | inetd and the templates of sockets are read. What a program needs that waits for connections is "not known" | TestWhatStartsPrograms, TestStartersProgram, TestPackages |
+| PackageKit and realmd (D-Bus) and mtr (capabilities) | `can_start`, `any_account` | TestWhatStartsPrograms |
+| curl that cron runs every five minutes | `in_use`, `scheduled` | TestWhatStartsPrograms, TestStartersProgram |
+| Code in the kernel itself was "on the disk", because a part there has the same name | When all settings are on in the kernel itself, it is built in | TestJudge |
+| Two installations were one entry that named one directory | One entry with every directory | TestTableNamesPlacesAndReasons, TestExampleReportOfMakers |
+| An address in the name of a service, and homes outside of `/home` | The instance of a service is left out. Homes come from `/etc/passwd` and from names like `homes`, and below one only the name of the file is shown | TestPrivateNames |
+| On Alpine the scanner found its own `timeout` and called the look incomplete | It is left out, and a process that is gone at a second look makes nothing unknown | TestOwnCommandsAreLeftOut |
+| "NOT IN USE AT THE MOMENT" above a critical flaw that is open to the network | "NOT RUNNING WHEN WE LOOKED", a column for each state, and a reason for each entry | TestTableNamesPlacesAndReasons |

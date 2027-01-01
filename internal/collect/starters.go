@@ -54,7 +54,7 @@ const namesProgram = `BEGIN{n=split(a" "b" "c" "d" "e" "f,w," ");for(i=1;i<=n;i+
 	// A program of machine code names nothing. Some files of /etc have words without starting
 	// anything, and what is only available there is not enabled. A file that a script names is
 	// followed when it is one itself: others are lists and data.
-	`FNR==1{off=substr($0,2,3)=="ELF"||FILENAME~/^\/etc\/(bash_completion\.d|services|protocols|rpc|ethertypes|mime\.types|magic|apparmor|apparmor\.d|ca-certificates|fonts|selinux|terminfo|shells|motd|issue|issue\.net|passwd|group|subuid|subgid|hosts|skel|dictionaries-common|debconf\.conf|xattr\.conf|locale\.gen|locale\.alias)($|[\/.-])|-available\//` +
+	`FNR==1{off=substr($0,2,3)=="ELF"||FILENAME~/^\/etc\/(bash_completion\.d|services|protocols|rpc|ethertypes|mime\.types|magic|apparmor|apparmor\.d|ca-certificates|fonts|selinux|terminfo|shells|motd|issue|issue\.net|passwd|group|subuid|subgid|hosts|skel|dictionaries-common|debconf\.conf|xattr\.conf|iproute2|ld\.so\.cache|locale\.gen|locale\.alias)($|[\/.-])|-available\//` +
 	`||p&&!/^#!/&&FILENAME!~/\.(sh|bash|inc|pl|pm|py|rb|php|lua|tcl)$/&&FILENAME~/^\/(usr\/(bin|sbin|lib|lib64|libexec|share)|bin|sbin|lib|lib64|var)\//;policy=FILENAME~/polkit-1\/actions/}off||policy&&!/exec\.path/{next}` +
 	`{if(!(FNR==1&&/^#!/)){sub(/^[ \t]*[#;].*/,"");sub(/[ \t]#.*/,"")}if($0=="")next;` +
 	`n=split($0,t,/[^A-Za-z0-9_.+\/-]+/);for(i=1;i<=n;i++){x=t[i];if(x=="")continue;` +
@@ -67,7 +67,7 @@ const (
 	maxScriptBlocks = 600
 	// maxFollowed is how many scripts are followed in one round, and maxRounds how often: a job
 	// runs a script, which runs another one.
-	maxFollowed  = 400
+	maxFollowed  = 3000
 	maxRounds    = 6
 	maxNameBytes = 20_000 // bytes of names in one command
 )
@@ -101,6 +101,7 @@ func (r *runLook) begins(word string, b begin) {
 		files = r.bins[path.Base(word)]
 	}
 	for _, f := range files {
+		f = r.merged(f)
 		if r.begun == nil {
 			r.begun = map[string]begin{}
 		}
@@ -138,6 +139,9 @@ func (r *runLook) programNames() {
 	r.usrMerged = true
 	for _, name := range []string{"sh", "ls", "cat"} {
 		r.usrMerged = r.usrMerged && slices.Contains(r.bins[name], "/bin/"+name) && slices.Contains(r.bins[name], "/usr/bin/"+name)
+	}
+	for name, files := range r.bins { // each file once
+		r.bins[name] = slices.DeleteFunc(files, func(f string) bool { return r.merged(f) != f })
 	}
 }
 
@@ -363,6 +367,7 @@ func (r *runLook) names() {
 				}
 				next = append(next, r.bins[what]...)
 			case "P":
+				what = r.merged(what)
 				if r.sameSource(r.config[file], r.wantedFiles[what]) && !startsPrograms(file) {
 					continue
 				}
@@ -386,7 +391,7 @@ func (r *runLook) names() {
 	for _, s := range r.service {
 		if s.started() {
 			for word := range strings.FieldsFuncSeq(s.words, func(c rune) bool { return strings.ContainsRune(" \t;\"'()|&=", c) }) {
-				if strings.HasPrefix(word, "/") {
+				if word = r.merged(word); strings.HasPrefix(word, "/") {
 					r.paths[word] = cmp.Or(r.paths[word], "a service")
 					next = append(next, word)
 				} else if name := path.Base(word); len(r.bins[name]) > 0 {
@@ -402,7 +407,7 @@ func (r *runLook) names() {
 	for round := 0; ; round++ {
 		var now []string
 		for _, f := range next {
-			if f = path.Clean(f); !followed[f] && validTarget(f) {
+			if f = r.merged(path.Clean(f)); !followed[f] && validTarget(f) {
 				followed[f] = true
 				now = append(now, f)
 			}
@@ -417,7 +422,7 @@ func (r *runLook) names() {
 			break
 		}
 		for len(now) > 0 {
-			n := min(len(now), 40)
+			n := min(len(now), maxArgs-27) // the rest of the command line, with the names in five words
 			look(append(append([]string{"find", "-L"}, now[:n]...), "-maxdepth", "0", "("), true)
 			now = now[n:]
 		}
@@ -474,7 +479,7 @@ func (r *runLook) search(from, words []string) []string {
 		}
 		argv = append(argv, "-type", "f", "-size", "-"+strconv.Itoa(maxScriptBlocks), ")", "-exec", "awk")
 		used := 0
-		for _, v := range []string{"a", "b", "c", "d", "e", "f"} {
+		for _, v := range []string{"a", "b", "c", "d", "e"} {
 			n, size := 0, 0
 			for n < len(words) && size+len(words[n])+1 < maxArgLen-8 && used+size+len(words[n]) < maxNameBytes {
 				size += len(words[n]) + 1
@@ -488,7 +493,7 @@ func (r *runLook) search(from, words []string) []string {
 		if paths {
 			argv = append(argv, "-v", "p=1")
 		}
-		res, err := r.c.run(r.ctx, append(argv, namesProgram, "{}", "+")...)
+		res, err := r.slow(append(argv, namesProgram, "{}", "+")...)
 		secret, failed := false, err != nil
 		if err == nil {
 			secret, failed = complaints(res)

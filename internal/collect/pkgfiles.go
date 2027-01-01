@@ -95,7 +95,7 @@ func (r *runLook) packageLists() {
 			r.lists[pkg] = l
 		}
 		if lines++; file != "" && printable(file, 4096) == file && lines <= maxPackageFiles {
-			l.files = append(l.files, file)
+			l.files = append(l.files, r.merged(file))
 		}
 	}
 	var err error
@@ -175,7 +175,7 @@ func (r *runLook) dpkgFiles(add func(pkg, file string)) error {
 				names = names[n:]
 			}
 		}
-		res, err := r.c.runBig(r.ctx, maxPkgDBBytes, append(argv, filesProgram, "{}", "+")...)
+		res, err := r.slow(append(argv, filesProgram, "{}", "+")...)
 		if err != nil {
 			return err
 		}
@@ -308,8 +308,7 @@ const (
 	// after that day, is not in use either.
 	whileInstalled, sinceInstalled = 60 * 60, 8 * day
 
-	maxRoots     = 45
-	maxTimeLines = 8 << 20
+	maxRoots = 45
 )
 
 // diskFormats are the file systems that keep the time of an access as described above. Of
@@ -344,7 +343,7 @@ func (r *runLook) lastAccess(files map[string][]byte) {
 		told[pkg] = true
 		for _, f := range l.files {
 			dir := path.Dir(f)
-			if dir = r.merged(dir); !mounts.keeps(dir) {
+			if !mounts.keeps(dir) {
 				told[pkg] = false
 			}
 			if slices.Contains(binDirs, dir) || libFileRE.MatchString(dir+"/x.so") {
@@ -357,7 +356,7 @@ func (r *runLook) lastAccess(files map[string][]byte) {
 	// The scan runs this program now, so its time has to say so.
 	proof := ""
 	for _, f := range r.bins["find"] {
-		if f = path.Join(r.merged(path.Dir(f)), "find"); mounts.keeps(path.Dir(f)) {
+		if mounts.keeps(path.Dir(f)) {
 			proof = f
 			flat[path.Dir(f)] = true
 			break
@@ -373,11 +372,12 @@ func (r *runLook) lastAccess(files map[string][]byte) {
 			return
 		}
 		argv := slices.Concat([]string{"find", "-H"}, roots, more, []string{"-type", "f", "-atime", "-" + strconv.FormatInt(days, 10), "-printf", `%A@ %C@ %p\n`})
-		res, err := r.c.runBig(r.ctx, maxTimeLines, argv...)
+		res, err := r.slow(argv...)
 		// A directory that is not there has no file. Everything else that find could not do means that
 		// a file can be missing in its answer.
 		if err != nil {
 			good = false
+			r.unknown("when the files of packages were last used could not be found out: %s", why(err))
 			return
 		}
 		if denied, other := complaints(res); denied || other {
@@ -436,7 +436,6 @@ func (r *runLook) lastAccess(files map[string][]byte) {
 			}
 		}
 		for _, f := range l.files {
-			f = path.Join(r.merged(path.Dir(f)), path.Base(f))
 			note(seen[f])
 			note(compiled[f])
 		}
@@ -464,13 +463,15 @@ func (r *runLook) clock(files map[string][]byte) int64 {
 	return r.boot + int64(seconds)
 }
 
-// merged gives a directory the name that it has on a system where /bin is /usr/bin. The lists
-// of dpkg still have the old one.
-func (r *runLook) merged(dir string) string {
-	if r.usrMerged && (strings.HasPrefix(dir, "/bin") || strings.HasPrefix(dir, "/sbin") || strings.HasPrefix(dir, "/lib")) {
-		return "/usr" + dir
+var beforeMergeRE = regexp.MustCompile(`^/(?:s?bin|lib|lib32|lib64|libx32)(?:/|$)`)
+
+// merged gives a file or a directory the name that it has on a system where /bin is /usr/bin.
+// The lists of dpkg still have the old one.
+func (r *runLook) merged(name string) string {
+	if r.usrMerged && beforeMergeRE.MatchString(name) {
+		return "/usr" + name
 	}
-	return dir
+	return name
 }
 
 // fewer puts directories together until there are at most n.
@@ -531,7 +532,7 @@ func (m mounts) keeps(dir string) bool {
 
 // capabilities finds the programs that have rights of their own without being setuid.
 func (r *runLook) capabilities() {
-	res, err := r.c.run(r.ctx, append([]string{"getcap", "-r"}, setuidDirs...)...)
+	res, err := r.slow(append([]string{"getcap", "-r"}, setuidDirs...)...)
 	if err == nil {
 		for line := range strings.SplitSeq(string(res.Stdout), "\n") {
 			file, _, ok := strings.Cut(strings.Replace(line, " = ", " ", 1), " ")
