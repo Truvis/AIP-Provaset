@@ -250,3 +250,10 @@ def test_without_a_safe_value_the_attack_starts_from_a_machine_on_which_nothing_
     results = [{"state": "safe-then-vulnerable", "proven": "not_run", "proof": [], "runs": [], "outcome": "not_run", "why_not": None}]
     got = prove_states.on_machines(NoLab(), [plain], {"states": [state]}, results, tmp_path / "CVE-2026-1.json")[0]
     assert got["cannot_exist"] and "nobody named a safe value" in got["why_not"]
+
+
+def test_the_machine_is_asked_which_kernel_runs():
+    """Without that fact the old kernel, which an update leaves installed, would speak for the one that runs."""
+    check = {"requires": [{"fact": "kmod", "name": "algif_aead"}]}
+    assert vm.with_the_kernel(check)["requires"] == [{"fact": "kmod", "name": "algif_aead"}, {"fact": "kernel"}] and len(check["requires"]) == 1
+    assert vm.with_the_kernel({"requires": [{"fact": "kernel"}]})["requires"] == [{"fact": "kernel"}]

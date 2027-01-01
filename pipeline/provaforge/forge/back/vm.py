@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from ...util import info
+from ...util import info, read_json
 from ...versions import VersionError, compare
 from . import space
 from . import states as states_module
@@ -159,6 +159,13 @@ mount --bind / /mnt && {scan} rootfs:/mnt 2>/dev/null | say {number}.offline; um
     return "\n".join(out)
 
 
+def with_the_kernel(check: dict[str, Any]) -> dict[str, Any]:
+    """The check as the command "facts" has to see it. A scan asks which kernel runs whenever a check has rows for kernels
+    (internal/scan/rows.go, kernelMatters). "facts" collects only what a check names."""
+    wanted = check.get("requires") or []
+    return check if any(r["fact"] == "kernel" for r in wanted) else check | {"requires": [*wanted, {"fact": "kernel"}]}
+
+
 PACK = r"""
 set -e
 cd /
@@ -192,7 +199,7 @@ class Machines:
             extra = folder / "extra" / "forge"
             extra.mkdir(parents=True)
             shutil.copy2(self.lab.scanner.binary, extra / "provaset")
-            shutil.copy2(self.detection, extra / "check.json")
+            (extra / "check.json").write_text(json.dumps(with_the_kernel(read_json(self.detection))), encoding="utf-8")
             (extra / "init").write_text(_guest(todo, self.plan), encoding="utf-8")
             (extra / "init").chmod(0o755)
             made = subprocess.run(["docker", "run", "--rm", "-i", "--network", "none", "--name", name, "-v", f"{folder}:/out", "-e", f"MODULES={' '.join(self.plan.modules)}", "--entrypoint", "sh", self.lab.tag(tree), "-c",
