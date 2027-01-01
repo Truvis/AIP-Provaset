@@ -905,6 +905,61 @@ paths:
           $ref: '#/components/responses/NotFound'
         "429":
           $ref: '#/components/responses/TooMany'
+  /api/v1/test-rules:
+    get:
+      operationId: getTestRules
+      summary: Where real tests run. Without a rule, tests that only ask a machine run, and those that touch the program with the flaw do not
+      tags:
+        - test-rules
+      x-role: viewer
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestRules'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    post:
+      operationId: postTestRules
+      summary: Put other rules for real tests in the place of all of them. Checking less for good needs the role admin. Switching tests.touch on needs a person with the password and no API token
+      tags:
+        - test-rules
+      x-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TestRulesBody'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestRules'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
   /api/v1/scans/{id}/cancel:
     post:
       operationId: postScansIdCancel
@@ -4120,6 +4175,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/BundleInfo'
+        tests:
+          anyOf:
+            - $ref: '#/components/schemas/TestsInfo'
+            - type: "null"
         added:
           anyOf:
             - $ref: '#/components/schemas/AddedInfo'
@@ -7549,6 +7608,24 @@ components:
         read_at:
           type: string
           format: date-time
+    Rule:
+      type: object
+      required:
+        - at
+        - set
+        - reason
+      properties:
+        at:
+          type: string
+        set:
+          type: object
+          additionalProperties:
+            type: boolean
+        reason:
+          type: string
+        until:
+          type: string
+          format: date-time
     RunningCheck:
       type: object
       required:
@@ -7970,6 +8047,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Unless'
+        tried:
+          type: array
+          items:
+            $ref: '#/components/schemas/TriedDoor'
         automatic:
           anyOf:
             - $ref: '#/components/schemas/Automatic'
@@ -8527,6 +8608,47 @@ components:
             - type: "null"
         message:
           type: string
+    TestRules:
+      type: object
+      required:
+        - policies
+      properties:
+        policies:
+          type: array
+          items:
+            $ref: '#/components/schemas/Rule'
+        updated_at:
+          type: string
+          format: date-time
+        updated_by:
+          $ref: '#/components/schemas/Actor'
+    TestRulesBody:
+      type: object
+      required:
+        - policies
+      properties:
+        policies:
+          type: array
+          items:
+            $ref: '#/components/schemas/Rule'
+    TestsInfo:
+      type: object
+      required:
+        - loaded
+        - added
+      properties:
+        loaded:
+          type: integer
+        added:
+          type: integer
+        skipped:
+          type: array
+          items:
+            $ref: '#/components/schemas/SkippedDetection'
+        problems:
+          type: array
+          items:
+            type: string
     TimeOfDay:
       type: object
       required:
@@ -8589,6 +8711,25 @@ components:
           type: integer
         content_version:
           type: integer
+    TriedDoor:
+      type: object
+      required:
+        - test
+        - door
+        - result
+        - text
+        - reviewed
+      properties:
+        test:
+          type: string
+        door:
+          type: string
+        result:
+          type: string
+        text:
+          type: string
+        reviewed:
+          type: boolean
     TrustedKey:
       type: object
       required:

@@ -247,6 +247,7 @@ func pull(ctx context.Context, opts PullOptions) (*Set, error) {
 			intact = intact && (r.Status == model.BundleMissing || fromActive[r.Entry.Path] || r.Status == model.BundleLastGood && sd.bundleIntact(doc.Active, r.Entry))
 		}
 		if intact {
+			set.pullTests(ctx, src, trusted, sd.path, engine, opts.adds)
 			return set, nil
 		}
 	}
@@ -265,6 +266,8 @@ func pull(ctx context.Context, opts PullOptions) (*Set, error) {
 		fallback.LastKnownGood = true
 		return fallback, fmt.Errorf("%w; content version %d stays active", actErr, fallback.Index.ContentVersion)
 	}
+	// The real tests belong to the set that is active now, so they come last.
+	set.pullTests(ctx, src, trusted, sd.path, engine, opts.adds)
 	return set, nil
 }
 

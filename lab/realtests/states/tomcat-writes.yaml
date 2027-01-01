@@ -1,0 +1,53 @@
+# CVE-2025-24813 in tomcat10 of Debian 12: flawed up to 10.1.34-0+deb12u1, repaired in deb12u2.
+logs: [/var/log/tomcat10/catalina.out, "cat /var/log/tomcat10/localhost_access_log.* 2>/dev/null"]
+states:
+  - kind: open
+    name: Debian 12, Tomcat before the repair, with readonly false
+    install: &old
+      - mkdir -p /usr/share/man/man1 && apt-get update -qq && apt-get install -y -qq --no-install-recommends openjdk-17-jre-headless >/dev/null 2>&1
+      - echo 'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian-security/20250301T000000Z bookworm-security main' > /etc/apt/sources.list && echo 'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/20250301T000000Z bookworm main' >> /etc/apt/sources.list && rm -f /etc/apt/sources.list.d/* && apt-get update -qq && apt-get install -y -qq --no-install-recommends tomcat10 >/dev/null 2>&1 && mkdir -p /var/lib/tomcat10/webapps/ROOT && echo hello > /var/lib/tomcat10/webapps/ROOT/index.html
+    start:
+      - &writes |-
+        sed -i 's#<servlet-class>org.apache.catalina.servlets.DefaultServlet</servlet-class>#&<init-param><param-name>readonly</param-name><param-value>false</param-value></init-param>#' /etc/tomcat10/web.xml
+      - &tomcat mkdir -p /var/log/tomcat10 /tmp/t && CATALINA_HOME=/usr/share/tomcat10 CATALINA_BASE=/var/lib/tomcat10 CATALINA_TMPDIR=/tmp/t CATALINA_PID=/tmp/t.pid JAVA_OPTS='-Xmx128m' /usr/share/tomcat10/bin/catalina.sh start >/dev/null
+      - &ssh /usr/sbin/sshd -E /var/log/sshd.log
+    wait: 12
+    software: ["dpkg-query -W tomcat10"]
+    expected: open
+    finding: true
+    row: true
+  - kind: shut
+    name: The same as it comes, readonly
+    install: *old
+    start: [*tomcat, *ssh]
+    wait: 12
+    software: ["dpkg-query -W tomcat10"]
+    expected: shut
+    finding: true
+    row: true
+  - kind: repaired
+    name: Debian 12 with every update, with readonly false
+    install:
+      - mkdir -p /usr/share/man/man1 && apt-get update -qq && apt-get install -y -qq --no-install-recommends openjdk-17-jre-headless >/dev/null 2>&1
+      - apt-get update -qq && apt-get install -y -qq --no-install-recommends tomcat10 >/dev/null 2>&1 && mkdir -p /var/lib/tomcat10/webapps/ROOT && echo hello > /var/lib/tomcat10/webapps/ROOT/index.html
+    start: [*writes, *tomcat, *ssh]
+    wait: 12
+    software: ["dpkg-query -W tomcat10"]
+    expected: open
+    finding: false
+  - kind: other
+    name: Another program on port 8080 that takes files, and no Tomcat
+    note: A few lines of Perl that answer with PUT in the line Allow, as many programs with an interface for others do. No flaw of Tomcat is found, so a scan does not ask.
+    start:
+      - |-
+        nohup perl -MIO::Socket::INET -e '$s=IO::Socket::INET->new(LocalPort=>8080,LocalAddr=>"0.0.0.0",Listen=>5,ReuseAddr=>1);while($c=$s->accept){sysread($c,$b,4096);syswrite($c,"HTTP/1.1 200 OK\r\nAllow: GET, HEAD, OPTIONS, PUT\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");close $c}' >/dev/null 2>&1 &
+      - *ssh
+    target: "http://{address}:8080"
+    software: ["perl -e 'print $^V'"]
+    expected: open
+    finding: false
+not_proven:
+  - "Other programs. Apache 2.4.72 with WebDAV takes files and does not say PUT for the page /, so the same question says shut there. The test is good for Tomcat alone"
+  - Tomcat 9 and 11, and Tomcat on Windows
+  - Applications that answer OPTIONS themselves. Without an Allow header the result is "not checked"
+  - Whether a file can be put. Nobody tried it, because that would write

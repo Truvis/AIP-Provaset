@@ -1,0 +1,46 @@
+# CVE-2023-5717 in the kernel of Debian 12: flawed up to 6.1.55-1, repaired in 6.1.64-1.
+logs: ["journalctl --no-pager -o short-iso -b"]
+login: "sshd|systemd|Accepted publickey|pam_unix|session|Session|USER_|CRED_|LOGIN|SERVICE_|CRYPTO_|PROCTITLE|audit: (kauditd|backlog|type=(110|1006|1300|1325|1327|1334))"
+states:
+  - kind: open
+    name: Debian 12 with the kernel of October 2023, with kernel.perf_event_paranoid=1
+    vm: debian12-old
+    start: [sysctl -w kernel.perf_event_paranoid=1]
+    software: &sw ["uname -rv", "dpkg-query -W 'linux-image-6*'", "cat /proc/sys/kernel/perf_event_paranoid"]
+    expected: open
+    finding: true
+    row: true
+  - kind: shut
+    name: The same as it comes, with kernel.perf_event_paranoid=3
+    vm: debian12-old
+    start: [sysctl -w kernel.perf_event_paranoid=3]
+    software: *sw
+    expected: shut
+    finding: true
+    row: true
+  - kind: shut
+    name: The same with kernel.perf_event_paranoid=2, as most other systems have it
+    vm: debian12-old
+    start: [sysctl -w kernel.perf_event_paranoid=2]
+    software: *sw
+    expected: shut
+    finding: true
+  - kind: repaired
+    name: Debian 12 with its newest kernel, with kernel.perf_event_paranoid=1
+    vm: debian12-new
+    start: [sysctl -w kernel.perf_event_paranoid=1]
+    software: *sw
+    expected: open
+    finding: false
+  - kind: other
+    name: Debian 13 with a kernel that no package brought, with kernel.perf_event_paranoid=1
+    note: The door is open by the setting. The machine has no package of a kernel any more, as with one that somebody built, so no flaw is found and a scan does not ask.
+    vm: debian13-new
+    start: [sysctl -w kernel.perf_event_paranoid=1, 'rm -f /var/lib/dpkg/info/linux-image-*.prerm /var/lib/dpkg/info/linux-image-*.postrm; dpkg --purge --force-all $(dpkg-query -W -f "${Package} " "linux-image*") 2>&1 | tail -1']
+    software: ["uname -rv", "cat /proc/sys/kernel/perf_event_paranoid"]
+    expected: open
+    finding: false
+not_proven:
+  - "Machines where the scanner cannot say whether the kernel has the flaw, as Debian 13 for a flaw that an older line of kernels got a repair for. The question is put there too"
+  - Red Hat, SUSE and Ubuntu, which have the same setting with other values
+  - A machine with counters of its processor. The guests have none, and the test asks for a clock in software

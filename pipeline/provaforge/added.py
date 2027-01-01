@@ -9,6 +9,8 @@ What goes in:
 - content/added/detections/<CVE>.json, which the daily run writes
   (docs/RUN-PROMPTS.md). A file there that names a reader stops everything: the
   run may not say that a person has read something.
+- content/tests/<name>.json with its proof, when it only asks (realtests.py), as
+  real-tests.json. It belongs to this one index.
 - content/detections/<CVE>.json that no person has read yet. They cannot go into
   the release for which persons stand, and here they are of use. Tier T1 becomes
   T3 and the probes stay out, because this part may have neither.
@@ -36,7 +38,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from . import signing
+from . import realtests, signing
 from .onlyadds import claims
 from .signing import SigningError, SigningKey
 
@@ -149,9 +151,19 @@ def sign(content: Path, out: Path, key: SigningKey, now: datetime | None = None)
     raw = index(parts, now or datetime.now(timezone.utc))
     if problems := signing.form_problems(json.loads(raw), signing._schema("index.schema.json"), signing._schema("index.schema.json")):
         raise SigningError("the index does not have its form: " + "; ".join(problems))
+    tests = realtests.pack(content, raw)
     write(parts, out)
+    for name, data in ((realtests.FILE, tests), (realtests.SIGNATURE, tests and _signature(key, tests))):
+        if data:
+            signing._write(Path(out) / name, data)
+        else:
+            (Path(out) / name).unlink(missing_ok=True)
     signing.write_signed_index(Path(out), raw, signing.signature_document(key, raw))
-    return {"content_version": json.loads(raw)["content_version"], "detections": len(parts), "key_id": key.key_id, "out": str(out)}
+    return {"content_version": json.loads(raw)["content_version"], "detections": len(parts), "tests": len(realtests.names(tests)), "key_id": key.key_id, "out": str(out)}
+
+
+def _signature(key: SigningKey, raw: bytes) -> bytes:
+    return (json.dumps(signing.signature_document(key, raw), indent=2) + "\n").encode("ascii")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -172,8 +184,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "build":
             parts = files(args.content)
+            tests = realtests.load(args.content)
             write(parts, args.part)
-            result: dict[str, Any] = {"detections": len(parts), "out": str(args.part)}
+            result: dict[str, Any] = {"detections": len(parts), "tests": len(tests), "out": str(args.part)}
         elif args.command == "sign":
             result = sign(args.content, args.part, signing.load_signing_key(args.key_file))
         else:

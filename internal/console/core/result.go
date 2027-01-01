@@ -93,7 +93,8 @@ type ShapeKey struct {
 // KeyOfShape returns the key of a result. ok is false when only the shape
 // itself can tell.
 func KeyOfShape(f *model.Finding) (key ShapeKey, ok bool) {
-	if f.Origin == nil || len(f.Evidence) == 0 {
+	// What was tried belongs to single flaws of a package, and the others share its evidence.
+	if f.Origin == nil || len(f.Evidence) == 0 || len(f.Tried) > 0 {
 		return key, false
 	}
 	return ShapeKey{digest: f.Origin.Digest, pkg: f.Package, installed: f.InstalledVersion, review: f.Review, notes: strings.Join(f.Notes, "\n"), verdict: f.Verdict, evidence: &f.Evidence[0]}, true

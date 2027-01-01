@@ -1,0 +1,280 @@
+#!/usr/bin/env python3
+"""Prove a real test on machines that are started for it (docs/REAL_TESTS.md section 8).
+
+  lab/realtests/prove.py --provaset bin/provaset redis-no-login [kernel-bpf ...]
+
+Reads states/<test>.yaml: which machines there are, how each one is made, and what the test
+has to say there. For each state it
+  1. makes the machine: a container from a Dockerfile here, or a virtual machine (vm/),
+  2. asks with "provaset try",
+  3. scans with "provaset scan", with the detections of detections/ and the test, to see
+     whether the flaw is found there and whether the test then runs by itself,
+  4. in the states with "row: true" asks 200 times in a row and reads the logs of the machine
+     before and after.
+The result goes to content/tests/<test>.proof.json. Whatever does not fit is said, and then
+no proof is written. Nothing is asked but what was started here.
+"""
+import argparse, collections, datetime, hashlib, json, os, pathlib, re, shutil, subprocess, sys, tempfile, time
+
+import yaml
+
+HERE = pathlib.Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+PREFIX = "provaset-rt-"
+RUNS = 200
+# What an administrator would take for an attack or a fault. Lines of the login of the scan
+# are named in the file of the states, and count apart.
+ALARM = re.compile(r"error|denied|den(y|ied)|fail|attack|warn|invalid|illegal|refus|exploit|segfault|oops|\bBUG\b|violation|abort|corrupt|malformed|bad |unexpected|terminat|panic|suspicious|not allowed", re.I)
+
+
+def sh(*argv, check=True, text=None, timeout=900):
+    r = subprocess.run(argv, input=text, capture_output=True, text=True, timeout=timeout)
+    if check and r.returncode:
+        raise SystemExit(f"{' '.join(argv)[:300]}\n{r.stdout[-2000:]}\n{r.stderr[-2000:]}")
+    return r
+
+
+class Container:
+    """One machine in a container. Its commands run as root."""
+
+    tags = set()
+
+    def __init__(self, name, state, key):
+        self.name = PREFIX + name
+        sh("docker", "rm", "-f", self.name, check=False)
+        base = state.get("image", "debian12")
+        image = base if ":" in base or "/" in base else self.base(base)
+        self.made = [f"docker: {base}.Dockerfile" if image != base else f"docker: {base}"]
+        install = state.get("install", [])
+        if install:
+            self.made += install
+            # One layer, so that a disk with little room is enough
+            lines = ["FROM " + image, "RUN " + " && ".join("{ " + x + "; }" for x in install)]
+            tag = PREFIX + "s-" + hashlib.sha256("\n".join(lines).encode()).hexdigest()[:12]
+            if sh("docker", "image", "inspect", tag, check=False).returncode:
+                sh("nice", "-n", "15", "docker", "build", "-q", "-t", tag, "-", text="\n".join(lines))
+            Container.tags.add(tag)
+            image = tag
+        sh("docker", "run", "-d", "--name", self.name, *state.get("docker", []), image, "sh", "-c", "sleep 7200")
+        self.run("umask 022; mkdir -p /home/scan/.ssh /run/sshd && cat > /home/scan/.ssh/authorized_keys && chown -R scan /home/scan/.ssh && chmod 700 /home/scan/.ssh", text=key)
+        for x in state.get("start", ["/usr/sbin/sshd -E /var/log/sshd.log"]):
+            self.made.append(x)
+            self.run(x)
+        self.address = sh("docker", "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", self.name).stdout.strip()
+        self.ssh = f"ssh://scan@{self.address}"
+
+    @staticmethod
+    def base(name):
+        tag = PREFIX + name
+        sh("nice", "-n", "15", "docker", "build", "-q", "-t", tag, "-f", str(HERE / f"{name}.Dockerfile"), str(HERE), timeout=1800)
+        return tag
+
+    def run(self, command, text=None, check=True):
+        return sh("docker", "exec", *(["-i"] if text is not None else []), self.name, "sh", "-c", command, text=text, check=check).stdout
+
+    def cpu_us(self):
+        for line in self.run("cat /sys/fs/cgroup/cpu.stat 2>/dev/null || cat /sys/fs/cgroup/cpuacct/cpuacct.usage", check=False).splitlines():
+            if line.startswith("usage_usec"):
+                return int(line.split()[1])
+            if line.isdigit():
+                return int(line) // 1000
+        return None
+
+    def close(self):
+        sh("docker", "rm", "-f", self.name, check=False)
+
+    @staticmethod
+    def forget():
+        """Removes the images that this run made, and keeps the base."""
+        for tag in Container.tags:
+            sh("docker", "rmi", tag, check=False)
+        Container.tags.clear()
+
+
+class Guest:
+    """One virtual machine (vm/start.sh). It is shared by all states with the same kernel."""
+
+    running = {}
+
+    def __init__(self, name, state, key):
+        which = state["vm"]
+        if which not in Guest.running:
+            for other in list(Guest.running):
+                Guest.running.pop(other)
+                sh("docker", "rm", "-f", PREFIX + "vm-" + other, check=False)
+            print("  starting", which, flush=True)
+            out = sh("bash", str(HERE / "vm" / "start.sh"), which, os.environ["RT_KEY"], timeout=1200).stdout
+            Guest.running[which] = out.split()[-1]
+        self.address = Guest.running[which]
+        self.made = [f"lab/realtests/vm/start.sh {which}"]
+        for x in state.get("start", []):
+            self.made.append(x)
+            self.run(x)
+        self.ssh = f"ssh://scan@{self.address}:2222"
+
+    def run(self, command, text=None, check=True):
+        return sh("ssh", "-F", "none", "-i", os.environ["RT_KEY"], "-p", "2222", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR",
+                  f"root@{self.address}", command, text=text, check=check, timeout=900).stdout
+
+    def cpu_us(self):
+        return None
+
+    def close(self):
+        pass
+
+
+def plain(line):
+    """A line of a log without what differs from line to line."""
+    line = re.sub(r"[^\x20-\x7e]+", " ", line).strip()
+    line = re.sub(r"\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b", "UUID", line)
+    line = re.sub(r"\b\d{1,3}(\.\d{1,3}){3}\b", "ADDRESS", line)
+    line = re.sub(r"SHA256:[A-Za-z0-9+/=]+", "SHA256:KEY", line)
+    line = re.sub(r"0x[0-9a-f]+|\b[0-9a-f]{12,}\b", "X", line)
+    return re.sub(r"\d+", "N", line)[:300]
+
+
+def read_logs(machine, logs):
+    lines = []
+    for x in logs:
+        lines += machine.run(x if " " in x else f"cat {x} 2>/dev/null || true", check=False).splitlines()
+    return lines
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("tests", nargs="+")
+    ap.add_argument("--provaset", default=str(ROOT / "bin" / "provaset"))
+    ap.add_argument("--only", help="a part of the name of the states to run. Writes no proof")
+    ap.add_argument("--keep", action="store_true", help="leave the machines")
+    args = ap.parse_args()
+    work = pathlib.Path(tempfile.mkdtemp(prefix="realtests-"))
+    key = work / "key"
+    sh("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "scan", "-f", str(key))
+    os.environ["RT_KEY"] = str(key)
+    failed = []
+    for name in args.tests:
+        try:
+            if not prove(name, args, work, key):
+                failed.append(name)
+        except SystemExit as e:
+            print("  STOPPED", e, flush=True)
+            failed.append(name)
+        finally:
+            if not args.keep:
+                Container.forget()
+                for which in list(Guest.running):
+                    if len(args.tests) == 1 or name == args.tests[-1]:
+                        sh("docker", "rm", "-f", PREFIX + "vm-" + which, check=False)
+    shutil.rmtree(work, ignore_errors=True)
+    if failed:
+        raise SystemExit("not proven: " + ", ".join(failed))
+
+
+def prove(name, args, work, key):
+    spec = yaml.safe_load((HERE / "states" / f"{name}.yaml").read_text())
+    file = ROOT / "content" / "tests" / f"{name}.json"
+    raw = file.read_bytes()
+    test = json.loads(raw)
+    content = work / f"content-{name}"
+    shutil.copytree(HERE / "detections", content / "detections", dirs_exist_ok=True)
+    (content / "tests").mkdir(exist_ok=True)
+    (content / "tests" / file.name).write_bytes(raw)
+    ids = {f["id"] for f in test["flaws"]}
+    ssh = ["--ssh-key", str(key), "--ssh-insecure-host-key"]
+    states, rows, cost, wrong = [], [], None, []
+    print(name, flush=True)
+    for n, state in enumerate(spec["states"]):
+        if args.only and args.only not in state["name"]:
+            continue
+        machine = (Guest if "vm" in state else Container)(f"{name}-{n}", state, key.with_suffix(".pub").read_text())
+        try:
+            for _ in range(60):  # until the login works
+                if sh("ssh", "-F", "none", "-i", str(key), "-p", "2222" if "vm" in state else "22", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "BatchMode=yes",
+                      "-o", "ConnectTimeout=3", f"scan@{machine.address}", "true", check=False).returncode == 0:
+                    break
+                time.sleep(1)
+            time.sleep(state.get("wait", 1))
+            target = state.get("target", "{ssh}").format(ssh=machine.ssh, address=machine.address)
+            software = [" ".join(x.split()) for c in state["software"] for x in machine.run(c, check=False).split("\n") if x.strip()]
+
+            def ask(times):
+                if times > 1 and all(s["step"] == "ssh-hello" for s in test["steps"]):
+                    # The answer is from the login of the scan, so a row is a row of logins.
+                    each = [ask(1) for _ in range(times)]
+                    runs = collections.Counter(next(iter(x["runs"])) for x in each)
+                    return dict(each[-1], runs=dict(runs), median_ms=sorted(x["median_ms"] for x in each)[times // 2])
+                r = sh("nice", "-n", "15", args.provaset, "try", "--test", str(file), "--target", target, "--times", str(times), *(["--touch"] if test["class"] == "touches" else []), *ssh, check=False)
+                if not r.stdout.strip():
+                    raise SystemExit(f"{state['name']}: {r.stderr[-1500:]}")
+                return json.loads(r.stdout)
+
+            one = ask(1)
+            last = one["last"]
+            report = json.loads(sh("nice", "-n", "15", args.provaset, "scan", "--content", str(content), "--allow-unsigned", "--target", machine.ssh, *ssh, check=False).stdout)["targets"][0]
+            if report.get("error"):
+                raise SystemExit(f"{state['name']}: {report['error']}")
+            found = sorted(f["id"] for f in report["findings"] if f["id"] in ids)
+            tried = [t for t in report.get("tried", []) if t["test"] == name]
+            got = {"kind": state["kind"], "name": state["name"], "software": software, "made_with": [" ".join(x.split()) for x in machine.made], "expected": state["expected"], "got": last["result"], "finding": bool(found),
+                   "answers": {s["id"]: {k: v for k, v in (("outcome", x["outcome"]), ("fields", x.get("got")), ("why", x.get("why"))) if v} for s, x in zip(test["steps"], last["exchange"])}
+                   or {test["steps"][0]["id"]: {"outcome": "not-asked", "why": last.get("reason", "")[:300]}}}
+            note = state.get("note")
+            if note:
+                got["note"] = note
+            states.append(got)
+            print(f"  {state['kind']:9} {state['name']}: {last['result']}, flaws found: {', '.join(found) or 'none'}", last.get("reason", ""), flush=True)
+            if last["result"] != state["expected"]:
+                wrong.append(f"{state['name']}: {last['result']} and not {state['expected']} ({last.get('reason')}, {last['exchange']})")
+            if bool(found) != state["finding"]:
+                wrong.append(f"{state['name']}: the scanner finds {found or 'no flaw'}")
+            # A test about a server over ssh:// runs in the scan by itself, and only with a finding.
+            if target == machine.ssh and [t["result"] for t in tried] != ([state["expected"]] if found else []):
+                wrong.append(f"{state['name']}: in the scan the test said {[(t['result'], t.get('reason')) for t in tried]}")
+            if state.get("row"):
+                logs = spec["logs"] + state.get("logs", [])
+                before, cpu = read_logs(machine, logs), machine.cpu_us()
+                many = ask(RUNS)
+                cpu2 = machine.cpu_us()
+                time.sleep(15)  # Tomcat for example writes its access log every ten seconds
+                after = read_logs(machine, logs)
+                new = collections.Counter(after)
+                new.subtract(collections.Counter(before))
+                kinds = collections.Counter()
+                for line, k in new.items():
+                    if k > 0 and line.strip():
+                        kinds[plain(line)] += k
+                login = re.compile(spec.get("login", r"Accepted publickey|ssh_packet_send_debug|session (opened|closed)|Connection (from|closed)|Disconnected from|Received disconnect|Server listening|pam_unix|systemd-logind|systemd\[N\]|New session|Session N|user-runtime|User Manager|Starting Session|Started Session"))
+                lines = [{"text": t, "count": k, **({"from_login": True} if login.search(t) else {})} for t, k in kinds.most_common(40)]
+                alarming = sum(x["count"] for x in lines if ALARM.search(x["text"]) and not x.get("from_login"))
+                same = many["runs"].get(state["expected"], 0)
+                rows.append({"state": state["name"], "runs": RUNS, "same": same, "logs": logs, "lines": lines, "alarming": alarming})
+                print(f"    {same} of {RUNS} the same, {len(lines)} kinds of lines, {alarming} alarming, {many['median_ms']} ms", flush=True)
+                for x in lines:
+                    print("     ", x["count"], x["text"][:200], flush=True)
+                if same != RUNS or alarming:
+                    wrong.append(f"{state['name']}: {same} of {RUNS} the same, {alarming} alarming lines: {[x for x in lines if ALARM.search(x['text'])]}, {many['last'].get('reason')}")
+                if state["kind"] == "open" or cost is None:
+                    cost = {"connections": many["connections"], "commands": many["commands"], "sent_bytes": many["sent_bytes"], "received_bytes": many["received_bytes"], "median_ms": many["median_ms"],
+                            "target_cpu_ms": round((cpu2 - cpu) / RUNS / 1000, 2) if cpu is not None and cpu2 is not None else None,
+                            "how": f"median of {RUNS} runs. Processor time: that of the whole machine during the row, divided by {RUNS}, with one login" if cpu is not None else f"median of {RUNS} runs in an emulated virtual machine, where processor time says nothing"}
+        finally:
+            if not args.keep:
+                machine.close()
+    for x in wrong:
+        print("  WRONG", x)
+    if wrong or args.only:
+        return not wrong
+    if spec.get("cost"):
+        cost["target_cpu_ms"], cost["how"] = spec["cost"]["target_cpu_ms"], spec["cost"]["how"]
+    version = sh(args.provaset, "version").stdout.strip()
+    commit = sh("git", "-C", str(ROOT), "rev-parse", "--short=12", "HEAD").stdout.strip()
+    proof = {"schema_version": "1.0", "test": name, "test_version": test["version"], "test_sha256": hashlib.sha256(raw).hexdigest(), "made_on": datetime.date.today().isoformat(),
+             "engine": f"{version}, commit {commit}", "states": states, "row": rows, "cost": cost, "not_proven": spec["not_proven"]}
+    (ROOT / "content" / "tests" / f"{name}.proof.json").write_text(json.dumps(proof, indent=2, ensure_ascii=False) + "\n")
+    print("  proven")
+    return True
+
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(HERE))
+    main()

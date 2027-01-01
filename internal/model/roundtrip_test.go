@@ -239,6 +239,7 @@ func TestValidFixturesRoundTrip(t *testing.T) {
 			roundTrip[model.Index](t, f.Name, schema.IndexID, f.Data)
 		case "report":
 			roundTrip[model.Report](t, f.Name, schema.ReportID, f.Data)
+		case "realtest": // its type is in package realtest, which has tests of its own
 		default:
 			t.Errorf("%s: no model type for kind %q", f.Name, f.Kind)
 		}

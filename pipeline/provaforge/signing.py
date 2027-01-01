@@ -200,10 +200,10 @@ def _withdrawn_problems(index: dict[str, Any], entries: list[dict[str, str]]) ->
 SCHEMAS = Path(__file__).resolve().parents[2] / "schema"
 ENV_SCHEMA_DIR = "PROVAFORGE_SCHEMA_DIR"
 INDEX_SCHEMA = "index.schema.json"
-_TYPES: dict[str, tuple[type, ...]] = {"object": (dict,), "array": (list,), "string": (str,), "integer": (int,), "number": (int, float), "boolean": (bool,)}
+_TYPES: dict[str, tuple[type, ...]] = {"object": (dict,), "array": (list,), "string": (str,), "integer": (int,), "number": (int, float), "boolean": (bool,), "null": (type(None),)}
 _WORDS = {
     "$schema", "$id", "$defs", "title", "description", "format", "type", "enum", "const", "pattern", "minLength", "maxLength", "minimum", "maximum", "minItems", "maxItems",
-    "uniqueItems", "items", "required", "properties", "additionalProperties", "allOf", "if", "then", "else", "$ref",
+    "uniqueItems", "items", "required", "properties", "additionalProperties", "propertyNames", "minProperties", "maxProperties", "allOf", "if", "then", "else", "$ref",
 }
 
 
@@ -235,9 +235,10 @@ def form_problems(value: Any, schema: Any, document: dict[str, Any], where: str 
         for part in pointer.strip("/").split("/") if pointer else []:
             target = target[part]
         out += form_problems(value, target, other, where)
-    kinds = _TYPES[schema["type"]] if "type" in schema else ()
+    types = [schema["type"]] if isinstance(schema.get("type"), str) else schema.get("type", [])
+    kinds = tuple(kind for name in types for kind in _TYPES[name])
     if kinds and (not isinstance(value, kinds) or isinstance(value, bool) and bool not in kinds):
-        return [*out, f"{where} is no {schema['type']}"]
+        return [*out, f"{where} is no {' or '.join(types)}"]
     if "enum" in schema and not any(value == one and type(value) is type(one) for one in schema["enum"]) or "const" in schema and value != schema["const"]:
         out.append(f"{where} has a value that is not allowed")
     if isinstance(value, str):
@@ -256,6 +257,10 @@ def form_problems(value: Any, schema: Any, document: dict[str, Any], where: str 
             if len(out) > 5:
                 break
     if isinstance(value, dict):
+        if not schema.get("minProperties", 0) <= len(value) <= schema.get("maxProperties", len(value)):
+            out.append(f"{where} has {len(value)} fields")
+        for name in value if "propertyNames" in schema else []:
+            out += form_problems(name, schema["propertyNames"], document, f"{where}, the name {str(name)[:40]!r}")
         known = schema.get("properties", {})
         out += [f"{where} has no {name}" for name in schema.get("required", []) if name not in value]
         for name, item in value.items():
@@ -263,6 +268,8 @@ def form_problems(value: Any, schema: Any, document: dict[str, Any], where: str 
                 out += form_problems(item, known[name], document, f"{where}, {name}")
             elif schema.get("additionalProperties", True) is False:
                 out.append(f"{where} has the unknown field {str(name)[:40]!r}")
+            elif isinstance(schema.get("additionalProperties"), dict):
+                out += form_problems(item, schema["additionalProperties"], document, f"{where}, {str(name)[:40]}")
     for part in schema.get("allOf", []):
         out += form_problems(value, part, document, where)
     if "if" in schema:

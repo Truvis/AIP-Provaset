@@ -115,6 +115,7 @@ var actionLabels = map[Action]string{
 	ActionScanStopAll:          "Stopped everything",
 	ActionScanGoOn:             "Lifted the stop of everything",
 	ActionScanExport:           "Exported scans",
+	ActionTestRules:            "Changed where real tests run",
 	ActionScheduleCreate:       "Added a schedule",
 	ActionScheduleUpdate:       "Changed a schedule",
 	ActionScheduleDelete:       "Deleted a schedule",

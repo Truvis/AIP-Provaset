@@ -621,6 +621,8 @@ func LoadActiveChecked(stateDir string, v Validator, name string) (*Set, error) 
 type checks struct {
 	validate Validator
 	name     string
+	// adds is set for the part that may only add: its real tests count as read by nobody.
+	adds bool
 }
 
 func loadActive(stateDir string, now time.Time) (*Set, error) {
@@ -650,18 +652,21 @@ func loadActiveFor(stateDir string, now time.Time, engine string, c checks) (*Se
 	}
 	set, err := loadRecord(stateDir, doc.Active, now, engine, true, c)
 	if err == nil {
+		set.loadTests(stateDir, engine, c.adds)
 		return set, nil
 	}
 	// A pull may have replaced the active set while it was being read.
 	if again, _, rerr := readState(stateDir); rerr == nil && again.Active != nil && again.Active.Dir != doc.Active.Dir {
 		doc = again
 		if set, err = loadRecord(stateDir, doc.Active, now, engine, true, c); err == nil {
+			set.loadTests(stateDir, engine, c.adds)
 			return set, nil
 		}
 	}
 	if doc.LastKnownGood != nil {
 		if lkg, lerr := loadRecord(stateDir, doc.LastKnownGood, now, engine, true, c); lerr == nil {
 			lkg.LastKnownGood = true
+			lkg.loadTests(stateDir, engine, c.adds) // they belong to one index, mostly not to this one
 			return lkg, nil
 		}
 	}

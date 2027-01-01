@@ -1,0 +1,43 @@
+# CVE-2024-1086 in the kernel of Debian 12: flawed up to 6.1.69-1, repaired in 6.1.76-1.
+logs: ["journalctl --no-pager -o short-iso -b"]
+login: "sshd|systemd|Accepted publickey|pam_unix|session|Session|USER_|CRED_|LOGIN|SERVICE_|CRYPTO_|PROCTITLE|audit: (kauditd|backlog|type=(110|1006|1300|1325|1327|1334))"
+states:
+  - kind: open
+    name: Debian 12 with the kernel of October 2023, as it comes
+    vm: debian12-old
+    software: &sw ["uname -rv", "dpkg-query -W 'linux-image-6*'"]
+    expected: open
+    finding: true
+    row: true
+  - kind: shut
+    name: The same with kernel.unprivileged_userns_clone=0
+    vm: debian12-old
+    start: [sysctl -w kernel.unprivileged_userns_clone=0]
+    software: *sw
+    expected: shut
+    finding: true
+    row: true
+  - kind: shut
+    name: The same with user.max_user_namespaces=0
+    vm: debian12-old
+    start: [sysctl -w kernel.unprivileged_userns_clone=1 user.max_user_namespaces=0]
+    software: *sw
+    expected: shut
+    finding: true
+  - kind: repaired
+    name: Debian 12 with its newest kernel, as it comes
+    vm: debian12-new
+    software: *sw
+    expected: open
+    finding: false
+  - kind: other
+    name: A container whose kernel is that of its host and of nobody that the content knows
+    note: The kernel of this host gives an account a network of its own. The machine has no kernel of Debian, so no flaw is found and a scan does not ask.
+    docker: ["--security-opt", "seccomp=unconfined", "--security-opt", "apparmor=unconfined"]
+    software: ["uname -r"]
+    expected: open
+    finding: false
+not_proven:
+  - "Red Hat and SUSE, where user.max_user_namespaces shuts it"
+  - Ubuntu from 23.10 on with its limit by AppArmor. There the question is not put, because each try leaves a line with DENIED in the log of the kernel
+  - Programs with a profile of AppArmor or SELinux of their own, and containers that may do more than an account

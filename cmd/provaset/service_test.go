@@ -61,7 +61,7 @@ func newClockwork(t *testing.T, edit func(*config)) *clockwork {
 	c := &clockwork{start: time.Date(2026, 12, 24, 1, 0, 0, 0, time.UTC), until: 13 * time.Hour}
 	c.at = c.start
 	c.pulls = []func() (*content.Set, error){func() (*content.Set, error) { return newSet(7, c.start.Add(30*24*time.Hour)), nil }}
-	s := newService(cfg, &c.log, func() time.Time { return c.at })
+	s := newService(cfg, nil, &c.log, func() time.Time { return c.at })
 	s.load = func() (*content.Set, error) { return nil, content.ErrNoContent }
 	s.wait = func(ctx context.Context, d time.Duration) error {
 		if d <= 0 {

@@ -14,6 +14,7 @@ Docker containers in known states, and a harness that scans them and compares ev
 | `selftest.py`, `selftest/fake-provaset` | A test of the harness with a stand-in that prints canned reports |
 | `test_e2e.py` | Unit tests of the harness logic and consistency checks of the files above. No Docker needed |
 | `devices/` | Devices that this machine plays, for `provaforge.attacked --prove --play` (`go build ./lab/devices`), and `real.py`: the ways into devices against real programs in containers. `docs/DEVICES.md` section 4 |
+| `realtests/` | The machines on which the real tests are proven, and the program that writes the proofs. It has a README of its own |
 | `console_ui/` | Browser tests of the console pages with sample data. No Docker needed. It has a README of its own |
 | `tools/release_versions.py` | Makes the table of versions that a release of Debian or Ubuntu has published and no feed names. `docs/RUNBOOK.md` section 3.4 says when. No Docker needed |
 | `tools/gone_packages.py` | Makes `internal/rows/gone.txt`, the programs that a later release does not have. `docs/RUNBOOK.md` section 3.5 says when. No Docker needed |

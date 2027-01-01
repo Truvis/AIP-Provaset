@@ -330,7 +330,7 @@ func pullAdded(ctx context.Context, opts PullOptions) (*Set, *model.AddedInfo) {
 	if errors.Is(err, fs.ErrNotExist) {
 		why = "there is no added part at the source: " + why
 	}
-	old, lerr := loadActiveFor(state, now(), engine, checks{validate: o.Validate, name: o.Checks})
+	old, lerr := loadActiveFor(state, now(), engine, checks{validate: o.Validate, name: o.Checks, adds: true})
 	if lerr != nil {
 		return done(nil, lastPull{Status: model.BundleMissing, Reason: why})
 	}
@@ -404,7 +404,7 @@ func loadAdded(stateDir string, now time.Time, engine string, c checks) (*Set, *
 	if c.name != "" {
 		c.name += " " + OnlyAddDir
 	}
-	c.validate = onlyAdds(c.validate)
+	c.validate, c.adds = onlyAdds(c.validate), true
 	set, err := loadActiveFor(state, now, engine, c)
 	if err != nil {
 		return nil, lastPull{Status: model.BundleMissing, Reason: clip(err.Error(), maxReasonLength)}.info()

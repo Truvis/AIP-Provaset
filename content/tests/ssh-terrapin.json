@@ -1,0 +1,358 @@
+{
+  "schema_version": "1.0",
+  "id": "ssh-terrapin",
+  "version": 1,
+  "title": "Does sshd offer the ciphers of the Terrapin attack without strict key exchange?",
+  "door": "ssh-without-strict-kex",
+  "class": "asks",
+  "at": {
+    "place": "service",
+    "programs": [
+      "sshd"
+    ],
+    "ports": [
+      22
+    ]
+  },
+  "flaws": [
+    {
+      "id": "CVE-2023-48795",
+      "alone": false,
+      "needs": "ChaCha20-Poly1305 or CBC with encrypt-then-MAC, no strict key exchange, and a place between client and server",
+      "source": {
+        "url": "https://www.openssh.com/txt/release-9.6",
+        "quote": "This attack allows a MITM to effect a limited break of the integrity of the early encrypted SSH transport protocol"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "hello",
+      "step": "ssh-hello"
+    }
+  ],
+  "open_when": {
+    "any": [
+      {
+        "all": [
+          {
+            "field": "hello.ciphers",
+            "has": [
+              "chacha20-poly1305@openssh.com"
+            ]
+          },
+          {
+            "field": "hello.kex",
+            "has_none": [
+              "kex-strict-s-v00@openssh.com"
+            ]
+          }
+        ]
+      },
+      {
+        "all": [
+          {
+            "field": "hello.ciphers",
+            "has": [
+              "aes128-cbc",
+              "aes192-cbc",
+              "aes256-cbc",
+              "3des-cbc",
+              "rijndael-cbc@lysator.liu.se"
+            ]
+          },
+          {
+            "field": "hello.macs",
+            "has": [
+              "hmac-sha1-etm@openssh.com",
+              "hmac-sha1-96-etm@openssh.com",
+              "hmac-sha2-256-etm@openssh.com",
+              "hmac-sha2-512-etm@openssh.com",
+              "hmac-md5-etm@openssh.com",
+              "hmac-md5-96-etm@openssh.com",
+              "umac-64-etm@openssh.com",
+              "umac-128-etm@openssh.com",
+              "hmac-ripemd160-etm@openssh.com"
+            ]
+          },
+          {
+            "field": "hello.kex",
+            "has_none": [
+              "kex-strict-s-v00@openssh.com"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "shut_when": {
+    "any": [
+      {
+        "field": "hello.kex",
+        "has": [
+          "kex-strict-s-v00@openssh.com"
+        ]
+      },
+      {
+        "all": [
+          {
+            "field": "hello.ciphers",
+            "has": [
+              "aes128-ctr",
+              "aes192-ctr",
+              "aes256-ctr",
+              "aes128-gcm@openssh.com",
+              "aes256-gcm@openssh.com"
+            ]
+          },
+          {
+            "field": "hello.ciphers",
+            "has_none": [
+              "chacha20-poly1305@openssh.com",
+              "aes128-cbc",
+              "aes192-cbc",
+              "aes256-cbc",
+              "3des-cbc",
+              "rijndael-cbc@lysator.liu.se"
+            ]
+          }
+        ]
+      },
+      {
+        "all": [
+          {
+            "field": "hello.ciphers",
+            "has": [
+              "aes128-ctr",
+              "aes192-ctr",
+              "aes256-ctr",
+              "aes128-gcm@openssh.com",
+              "aes256-gcm@openssh.com"
+            ]
+          },
+          {
+            "field": "hello.ciphers",
+            "has_none": [
+              "chacha20-poly1305@openssh.com"
+            ]
+          },
+          {
+            "field": "hello.macs",
+            "has_none": [
+              "hmac-sha1-etm@openssh.com",
+              "hmac-sha1-96-etm@openssh.com",
+              "hmac-sha2-256-etm@openssh.com",
+              "hmac-sha2-512-etm@openssh.com",
+              "hmac-md5-etm@openssh.com",
+              "hmac-md5-96-etm@openssh.com",
+              "umac-64-etm@openssh.com",
+              "umac-128-etm@openssh.com",
+              "hmac-ripemd160-etm@openssh.com"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "says": {
+    "open": "sshd offers a cipher of the Terrapin attack, and does not offer strict key exchange, which is the repair.",
+    "shut": "In the login of this scan sshd offered strict key exchange, or none of the ciphers that the attack needs.",
+    "shut_by": "Update openssh, or: Ciphers -chacha20-poly1305@openssh.com"
+  },
+  "examples": [
+    {
+      "name": "Debian 12 before the repair",
+      "answers": {
+        "hello": {
+          "outcome": "answered",
+          "fields": {
+            "software": [
+              "OpenSSH_9.2p1 Debian-2+deb12u1"
+            ],
+            "kex": [
+              "curve25519-sha256",
+              "ecdh-sha2-nistp256"
+            ],
+            "ciphers": [
+              "chacha20-poly1305@openssh.com",
+              "aes128-ctr",
+              "aes192-ctr",
+              "aes256-ctr",
+              "aes128-gcm@openssh.com",
+              "aes256-gcm@openssh.com"
+            ],
+            "macs": [
+              "umac-64-etm@openssh.com",
+              "umac-128-etm@openssh.com",
+              "hmac-sha2-256-etm@openssh.com",
+              "hmac-sha2-512-etm@openssh.com",
+              "hmac-sha1-etm@openssh.com",
+              "umac-64@openssh.com",
+              "umac-128@openssh.com",
+              "hmac-sha2-256",
+              "hmac-sha2-512",
+              "hmac-sha1"
+            ],
+            "compression": [
+              "none",
+              "zlib@openssh.com"
+            ]
+          }
+        }
+      },
+      "expect": "open"
+    },
+    {
+      "name": "CBC with encrypt-then-MAC only",
+      "answers": {
+        "hello": {
+          "outcome": "answered",
+          "fields": {
+            "kex": [
+              "curve25519-sha256",
+              "ecdh-sha2-nistp256"
+            ],
+            "ciphers": [
+              "aes256-cbc"
+            ],
+            "macs": [
+              "umac-64-etm@openssh.com",
+              "umac-128-etm@openssh.com",
+              "hmac-sha2-256-etm@openssh.com",
+              "hmac-sha2-512-etm@openssh.com",
+              "hmac-sha1-etm@openssh.com",
+              "umac-64@openssh.com",
+              "umac-128@openssh.com",
+              "hmac-sha2-256",
+              "hmac-sha2-512",
+              "hmac-sha1"
+            ]
+          }
+        }
+      },
+      "expect": "open"
+    },
+    {
+      "name": "Debian 12 with the repair",
+      "answers": {
+        "hello": {
+          "outcome": "answered",
+          "fields": {
+            "software": [
+              "OpenSSH_9.2p1 Debian-2+deb12u3"
+            ],
+            "kex": [
+              "curve25519-sha256",
+              "ecdh-sha2-nistp256",
+              "kex-strict-s-v00@openssh.com"
+            ],
+            "ciphers": [
+              "chacha20-poly1305@openssh.com",
+              "aes128-ctr",
+              "aes192-ctr",
+              "aes256-ctr",
+              "aes128-gcm@openssh.com",
+              "aes256-gcm@openssh.com"
+            ],
+            "macs": [
+              "umac-64-etm@openssh.com",
+              "umac-128-etm@openssh.com",
+              "hmac-sha2-256-etm@openssh.com",
+              "hmac-sha2-512-etm@openssh.com",
+              "hmac-sha1-etm@openssh.com",
+              "umac-64@openssh.com",
+              "umac-128@openssh.com",
+              "hmac-sha2-256",
+              "hmac-sha2-512",
+              "hmac-sha1"
+            ]
+          }
+        }
+      },
+      "expect": "shut"
+    },
+    {
+      "name": "without the repair, AES in counter mode only",
+      "answers": {
+        "hello": {
+          "outcome": "answered",
+          "fields": {
+            "kex": [
+              "curve25519-sha256",
+              "ecdh-sha2-nistp256"
+            ],
+            "ciphers": [
+              "aes128-ctr",
+              "aes192-ctr",
+              "aes256-ctr",
+              "aes128-gcm@openssh.com",
+              "aes256-gcm@openssh.com"
+            ],
+            "macs": [
+              "umac-64-etm@openssh.com",
+              "umac-128-etm@openssh.com",
+              "hmac-sha2-256-etm@openssh.com",
+              "hmac-sha2-512-etm@openssh.com",
+              "hmac-sha1-etm@openssh.com",
+              "umac-64@openssh.com",
+              "umac-128@openssh.com",
+              "hmac-sha2-256",
+              "hmac-sha2-512",
+              "hmac-sha1"
+            ]
+          }
+        }
+      },
+      "expect": "shut"
+    },
+    {
+      "name": "a cipher that nobody has judged",
+      "answers": {
+        "hello": {
+          "outcome": "answered",
+          "fields": {
+            "kex": [
+              "curve25519-sha256",
+              "ecdh-sha2-nistp256"
+            ],
+            "ciphers": [
+              "new-cipher@example.org"
+            ],
+            "macs": [
+              "umac-64-etm@openssh.com",
+              "umac-128-etm@openssh.com",
+              "hmac-sha2-256-etm@openssh.com",
+              "hmac-sha2-512-etm@openssh.com",
+              "hmac-sha1-etm@openssh.com",
+              "umac-64@openssh.com",
+              "umac-128@openssh.com",
+              "hmac-sha2-256",
+              "hmac-sha2-512",
+              "hmac-sha1"
+            ]
+          }
+        }
+      },
+      "expect": "not_checked"
+    },
+    {
+      "name": "the beginning was not understood",
+      "answers": {
+        "hello": {
+          "outcome": "unclear"
+        }
+      },
+      "expect": "not_checked"
+    }
+  ],
+  "provenance": {
+    "authored_by": "ai-assisted",
+    "reviewed_by": [],
+    "sources": [
+      {
+        "url": "https://www.openssh.com/txt/release-9.6",
+        "seen": "2027-01-01"
+      }
+    ]
+  }
+}

@@ -573,6 +573,9 @@ func (e *Engine) scan(ctx context.Context, set *activeSet, j *job, s core.Scan, 
 		return e.noWay(m, err)
 	}
 	opts.Strict, opts.OnStep = s.Strict, j.follow(opts.OnStep)
+	if err := e.realTests(ctx, m, &opts); err != nil {
+		return failed(m.Target, core.ErrorOther, "the rules for real tests could not be read: %v", err)
+	}
 	// What the machine had before is read first: without it a flaw of the
 	// version data that is gone would not be told of.
 	earlier, err := e.earlier(ctx, m.ID)
@@ -820,6 +823,7 @@ func (e *Engine) accessWeb(ctx context.Context, set *activeSet, c *connection, o
 		return r, core.Conflictf("A web address is checked with the detection content, and there is none yet.")
 	}
 	web := core.AccessSource{Fact: "http", Detections: []string{}}
+	opts.NoTests = true                                                  // it asks only whether the address answers
 	opts.OnResult = func(_ string, r scan.Result) { webAnswer(&web, r) } // one target, so one after the other
 	rep, err := e.opts.run(ctx, set.set, []string{m.Target}, opts)
 	if err != nil {

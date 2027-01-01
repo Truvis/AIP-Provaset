@@ -94,6 +94,7 @@ const (
 	BasisPlatformEOL       Basis = "platform_eol"        // exposed: the release gets no security fixes any more
 	BasisUndetermined      Basis = "undetermined"        // version_unknown: the feed names the package and gives no answer
 	BasisRetired           Basis = "retired"             // exposed: the model or the program gets no security fixes any more
+	BasisTriedOpen         Basis = "tried_open"          // exposed: a real test found the one door open that the flaw needs
 )
 
 // Confidence says what kind of observation a finding rests on.

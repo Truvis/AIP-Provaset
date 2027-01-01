@@ -33,7 +33,7 @@ from referencing import Registry, Resource
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 BASE = "https://provaset.example/schema/"
-NAMES = ["detection", "index", "facts", "report", "bundle", "catalogue"]
+NAMES = ["detection", "index", "facts", "report", "bundle", "catalogue", "realtest"]
 # Not part of the scanner, so the Go package does not hold them.
 PIPELINE_NAMES = ["sources", "list", "ledger"]
 # The SPEC examples use two placeholders that cannot satisfy a pattern:

@@ -32,7 +32,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import added, schemas, signing
+from . import added, realtests, schemas, signing
 from .approval import Found, version_in_use
 from .approval import in_use as bundles_of
 from .assemble import find_provaset
@@ -527,6 +527,9 @@ def deliver_added(repo: Repo, content: Path, part: Path, *, provaset_bin: str | 
         if sha256_hex(data) != entry["sha256"]:
             raise PipelineError(f"{part / entry['path']} is not the file that the index names")
         files[entry["path"]] = data
+    for name in (realtests.FILE, realtests.SIGNATURE):  # the scanner below says whether they are signed and belong here
+        if (part / name).is_file():
+            files[name] = (part / name).read_bytes()
     binary = find_provaset(provaset_bin)
     if binary is None:
         raise PipelineError("no scanner binary is named (PROVASET_BIN or --provaset-bin). Nothing is delivered that no scanner has pulled")
@@ -543,9 +546,11 @@ def deliver_added(repo: Repo, content: Path, part: Path, *, provaset_bin: str | 
     before = repo.tip(LIVE)
     live = repo.get(LIVE) if before else ""
     there = _signed_index(repo.read(live, f"{ADDED}{signing.INDEX_FILE}"), repo.read(live, f"{ADDED}{signing.SIGNATURE_FILE}"), keys)
-    result = {"content_version": index["content_version"], "detections": len(index["entries"]), "branch": LIVE}
-    if there and there["entries"] == index["entries"] and parse_rfc3339(there["expires_at"]) - (now or utc_now()) > timedelta(days=added.VALID_DAYS / 2):
-        return {**result, "delivered": False, "why": "the branch has these detections already, and they are valid for more than a week"}
+    result = {"content_version": index["content_version"], "detections": len(index["entries"]), "tests": len(realtests.names(files.get(realtests.FILE))), "branch": LIVE}
+    tests = files.get(realtests.FILE)
+    there_tests = repo.read(live, f"{ADDED}{realtests.FILE}")
+    if there and there["entries"] == index["entries"] and realtests.same(tests, there_tests) and parse_rfc3339(there["expires_at"]) - (now or utc_now()) > timedelta(days=added.VALID_DAYS / 2):
+        return {**result, "delivered": False, "why": "the branch has these detections and tests already, and they are valid for more than a week"}
     if there and there["content_version"] >= index["content_version"]:
         raise PipelineError(f"{LIVE} has version {there['content_version']} of this part, and this is {index['content_version']}. Scanners refuse to go back")
     gone = sorted({e["id"] for e in there["entries"]} - {e["id"] for e in index["entries"]}) if there else []

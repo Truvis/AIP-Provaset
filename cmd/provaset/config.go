@@ -26,6 +26,8 @@ type config struct {
 	Scan    scanConfig    `yaml:"scan"`
 	SSH     sshConfig     `yaml:"ssh"`
 	Report  reportConfig  `yaml:"report"`
+	// RulesFile says where real tests run (package policy).
+	RulesFile string `yaml:"rules_file"`
 	// DevicesFile says which identity of each device a person has approved, and where its
 	// secrets lie (device.ReadAccess).
 	DevicesFile string     `yaml:"devices_file"`

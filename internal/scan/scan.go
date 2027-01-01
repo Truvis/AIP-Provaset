@@ -32,6 +32,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"runtime/debug"
@@ -46,7 +47,10 @@ import (
 	"provaset/internal/document"
 	"provaset/internal/eval"
 	"provaset/internal/model"
+	"provaset/internal/policy"
 	"provaset/internal/probe"
+	"provaset/internal/realtest"
+	"provaset/internal/realtest/ask"
 	"provaset/internal/rows"
 )
 
@@ -172,6 +176,26 @@ type Options struct {
 	// Now is the clock. Nil means time.Now.
 	Now func() time.Time
 
+	// NoTests switches every real test off for this scan (docs/REAL_TESTS.md).
+	NoTests bool
+	// Rules say where real tests run. Nil means the built-in values: tests that ask are on,
+	// and those that touch are off.
+	Rules *policy.Rules
+	// Subject tells what the caller knows about a target for the rules: its tags, its kind
+	// and its address. Nil means nothing but the target itself.
+	Subject func(target string) policy.Subject
+	// Dial opens the connections of real tests to web addresses. Tests about a machine with
+	// ssh:// go through Open.Dial. When HTTPClient is set and Dial is not, no real test asks a
+	// web address: the caller limits where the scanner may connect to, and gave no way.
+	Dial func(ctx context.Context, network, address string) (net.Conn, error)
+	// OnTried, when set, is called for every real test that was meant for a target, also for
+	// one that was not run.
+	OnTried func(target string, t model.Tried)
+
+	// testLedger and testRest replace the shared ledger of connections and the rest between
+	// two of them in tests of this package.
+	testLedger *ask.Ledger
+	testRest   time.Duration
 	// openTransport and runProbes replace collect.Open and probe.Ask in this
 	// package's own tests.
 	openTransport func(target string, opts collect.OpenOptions) (collect.Transport, error)
@@ -185,6 +209,7 @@ type Step int
 const (
 	StepRead  Step = iota + 1 // connected and logged in, the facts are read
 	StepCheck                 // the detections are evaluated
+	StepTry                   // real tests are made
 )
 
 func (s *scanner) step(target string, step Step) {
@@ -249,6 +274,8 @@ type scanner struct {
 	// data is the feed data of the content set. Nil when it has none, which
 	// every report then says.
 	data *rows.Data
+	// tests are the real tests of the content.
+	tests []realtest.Loaded
 	// started is the time of the run. It decides which releases are past
 	// their support.
 	started time.Time
@@ -325,6 +352,7 @@ func Run(ctx context.Context, set *content.Set, targets []string, opts Options) 
 	s := newScanner(set.Detections, opts)
 	started := s.opts.Now()
 	s.data, s.started, s.skipped = set.Rows, started, map[string]string{}
+	s.tests, _ = set.AllTests()
 	for _, x := range set.Skipped {
 		if !takenBack(set.Index, x.ID) {
 			s.skipped[x.ID] = x.Reason

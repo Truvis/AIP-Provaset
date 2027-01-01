@@ -1,0 +1,40 @@
+# CVE-2023-48795. Old packages come from the archive of Debian (snapshot.debian.org).
+logs: [/var/log/sshd.log]
+states:
+  - kind: open
+    name: Debian 12 as it came out
+    install: &old
+      - echo 'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/20231101T000000Z bookworm main' > /etc/apt/sources.list && rm -f /etc/apt/sources.list.d/* && apt-get update -qq && apt-get install -y -qq --allow-downgrades openssh-server=1:9.2p1-2+deb12u1 openssh-client=1:9.2p1-2+deb12u1 openssh-sftp-server=1:9.2p1-2+deb12u1 >/dev/null 2>&1
+    software: ["dpkg-query -W openssh-server"]
+    expected: open
+    finding: true
+    row: true
+  - kind: repaired
+    name: Debian 12 with every update
+    software: ["dpkg-query -W openssh-server"]
+    expected: shut
+    finding: false
+  - kind: shut
+    name: Debian 12 as it came out, without the two kinds of ciphers
+    install: *old
+    start:
+      - echo 'Ciphers aes128-gcm@openssh.com,aes256-gcm@openssh.com,aes256-ctr' >> /etc/ssh/sshd_config
+      - /usr/sbin/sshd -E /var/log/sshd.log
+    software: ["dpkg-query -W openssh-server", "/usr/sbin/sshd -T | grep ^ciphers"]
+    expected: shut
+    finding: true
+    row: true
+  - kind: other
+    name: Dropbear 2022.83 without the repair, on a Debian 12 whose OpenSSH has it
+    note: The offer is open, and it is that of another program. No flaw of openssh is found on the machine, so a scan does not ask.
+    install:
+      - echo 'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/20231101T000000Z bookworm main' > /etc/apt/sources.list.d/old.list && apt-get update -qq && apt-get install -y -qq --no-install-recommends dropbear-bin=2022.83-1 >/dev/null 2>&1
+    start:
+      - mkdir -p /etc/dropbear && dropbear -R -E -p 22 2> /var/log/sshd.log
+    software: ["dpkg-query -W dropbear-bin openssh-server"]
+    expected: open
+    finding: false
+not_proven:
+  - "Red Hat, SUSE, Ubuntu and Alpine: the offer is read in the same way, and no machine of theirs was asked"
+  - An sshd on another port than the one of the login. It is not asked
+  - That nobody can attack a connection that the result calls shut. Other clients can agree to other methods

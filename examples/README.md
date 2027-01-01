@@ -4,6 +4,7 @@
 | --- | --- |
 | `provaset.yaml` | The reference configuration for `provaset run`, with every key explained and one target of each kind |
 | `devices.yaml` | The file for `devices_file` and `provaset scan --devices`: approved identities and places of secrets for firewalls, gateways, storage and VMware |
+| `rules.yaml` | The file for `rules_file` and `provaset scan --rules`: where real tests run and where not |
 | `console.yaml` | The reference configuration for `provaset console`, with every key explained. `provaset console init --dir <dir>` writes it with your paths |
 | `console/` | The web console in one container: `docker-compose.yml`, and `docker-compose.open.yml` for an address that others reach. `scripts/start-console.sh` makes what they need, `docs/CONSOLE_GUIDE.md` explains the use |
 | `host-rootfs/` | Scan the Docker host by mounting its root filesystem read-only at `/host` and using the `rootfs:` target |
@@ -42,6 +43,7 @@ Every compose file for the scanner mounts a content directory at `/content` (`PR
 | `scan.strict` | boolean | Never lower a finding |
 | `ssh.key_file` | path | Private key for every `ssh://` target. Without it the agent at `SSH_AUTH_SOCK` is used |
 | `ssh.known_hosts_file` | path | Host keys the scanner accepts |
+| `rules_file` | path | Where real tests run (`docs/REAL_TESTS.md`), `rules.yaml` in this directory. May be left out |
 | `devices_file` | path | Approved identities and places of secrets of devices, `devices.yaml` in this directory. May be left out |
 | `report.dir` | path | One report file per scan round is written here |
 | `report.format` | `json` or `table` | Report format |

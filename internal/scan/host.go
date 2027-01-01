@@ -77,6 +77,11 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 		*found = results.follow(*found, earlier, s.skipped)
 	}
 	s.add(ctx, t, tr, facts, results, j, found, earlier)
+	if t.Live() {
+		// The end of the time of the target releases a call that waits for the other side.
+		defer context.AfterFunc(ctx, func() { t.Close() })()
+		s.tries(ctx, tr, *found, s.hostPlace(t, tr, facts))
+	}
 }
 
 // beside notes the containers of the target: their software was not checked, or

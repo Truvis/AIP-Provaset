@@ -128,8 +128,8 @@ func pull(args []string) int {
 	}
 	fmt.Printf("content version %d, key %s, %d detections loaded, %d skipped\n",
 		set.Index.ContentVersion, set.KeyID, len(set.Detections), len(set.Skipped))
-	if *alone && len(set.Skipped) > 0 {
-		fmt.Fprintln(os.Stderr, set.Skipped)
+	if t := set.TestsInfo; *alone && len(set.Skipped)+len(t.Skipped)+len(t.Problems) > 0 {
+		fmt.Fprintln(os.Stderr, set.Skipped, t.Skipped, t.Problems)
 		return model.ExitContent
 	}
 	return 0

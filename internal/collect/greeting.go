@@ -87,6 +87,8 @@ type greeted struct {
 	seen []byte
 	done bool
 	err  error
+	// hello keeps the line and the first packet behind it.
+	hello helloTap
 }
 
 func (g *greeted) Read(p []byte) (int, error) {
@@ -95,6 +97,7 @@ func (g *greeted) Read(p []byte) (int, error) {
 	}
 	n, err := g.Conn.Read(p)
 	if g.done || n == 0 {
+		g.hello.more(p[:n])
 		return n, err
 	}
 	g.seen = append(g.seen, p[:n]...)
@@ -106,6 +109,7 @@ func (g *greeted) Read(p []byte) (int, error) {
 		g.seen = rest
 		if text := strings.TrimRight(string(line), "\r"); strings.HasPrefix(text, "SSH-") {
 			g.done, g.seen = true, nil
+			g.hello.begin(text, rest)
 			if what := stranger(text); what != "" {
 				g.err = fmt.Errorf("the server says %q, which is the greeting of %s. A target with ssh:// is a Unix system, so nothing was asked and no key was offered: %w", printable(text, 80), what, ErrNotUnix)
 				return 0, g.err

@@ -58,6 +58,9 @@ type Finding struct {
 	// Unless names repairs that leave the version as it was, when nobody could look
 	// whether one of them is in place: "affected, unless patch X is in place".
 	Unless []Unless `json:"unless,omitempty"`
+	// Tried says what real tests found out about the doors that an attacker needs for this
+	// flaw. The entry of the target has the details. No test closes a finding.
+	Tried []TriedDoor `json:"tried,omitempty"`
 	// Automatic is what a detection says that a program has made and that no person has
 	// read (SPEC section 7.5). It can raise the verdict above and never lower it.
 	Automatic *Automatic `json:"automatic,omitempty"`
@@ -297,6 +300,8 @@ type ContentInfo struct {
 	// Bundles describes every bundle the index lists, with its feed, its age
 	// and what could not be used of it.
 	Bundles []BundleInfo `json:"bundles,omitempty"`
+	// Tests says what became of the real tests of the content. Nil when it has none.
+	Tests *TestsInfo `json:"tests,omitempty"`
 	// Added is the part that a program has made and that may only add. Nil when this
 	// scanner trusts no key for it.
 	Added *AddedInfo `json:"added,omitempty"`
@@ -477,6 +482,9 @@ type TargetReport struct {
 	// NotCompared lists the kinds of version data that say something about such a
 	// machine and that the content does not have. Incomplete says it in a sentence.
 	NotCompared []DataKind `json:"not_compared,omitempty"`
+	// Tried lists the real tests that were meant for this target, those that found an open
+	// door first, and also those that were not run, with the reason.
+	Tried []Tried `json:"tried,omitempty"`
 	// DetectionsEvaluated is the number of detections that produced a
 	// result on this target.
 	DetectionsEvaluated int `json:"detections_evaluated"`
@@ -502,8 +510,8 @@ type Summary struct {
 // Version 1.2 adds links to threat reports, on the branch of the console. Version 1.3 adds
 // unless to findings, place to affected packages, not_compared to targets, and device and
 // parts to the summary of the facts. Versions 1.4 and 1.5 belong to other branches. Version 1.6
-// adds automatic to findings and added to the content block. A report of an earlier version
-// has none of what a later one adds and is still valid.
+// adds tried and automatic to findings, tried to targets, and tests and added to the content
+// block. A report of an earlier version has none of what a later one adds and is still valid.
 const ReportSchemaVersion = "1.6"
 
 // reportSchema10 is the version before that.

@@ -1,0 +1,40 @@
+# CVE-2023-52462 in the kernel of Debian 12: flawed up to 6.1.69-1, repaired in 6.1.76-1.
+logs: ["journalctl --no-pager -o short-iso -b"]
+login: "sshd|systemd|Accepted publickey|pam_unix|session|Session|USER_|CRED_|LOGIN|SERVICE_|CRYPTO_|PROCTITLE|audit: (kauditd|backlog|type=(110|1006|1300|1325|1327|1334))"
+states:
+  - kind: open
+    name: Debian 12 with the kernel of October 2023, with kernel.unprivileged_bpf_disabled=0
+    vm: debian12-old
+    start: [sysctl -w kernel.unprivileged_bpf_disabled=0]
+    software: &sw ["uname -rv", "dpkg-query -W 'linux-image-6*'", "cat /proc/sys/kernel/unprivileged_bpf_disabled"]
+    expected: open
+    finding: true
+    row: true
+  - kind: shut
+    name: The same as it comes, with kernel.unprivileged_bpf_disabled=2
+    vm: debian12-old
+    start: [sysctl -w kernel.unprivileged_bpf_disabled=2]
+    software: *sw
+    expected: shut
+    finding: true
+    row: true
+  - kind: repaired
+    name: Debian 12 with its newest kernel, with kernel.unprivileged_bpf_disabled=0
+    vm: debian12-new
+    start: [sysctl -w kernel.unprivileged_bpf_disabled=0]
+    software: *sw
+    expected: open
+    finding: false
+  - kind: other
+    name: Debian 13 with a kernel that no package brought, with kernel.unprivileged_bpf_disabled=0
+    note: The door is open by the setting. The machine has no package of a kernel any more, as with one that somebody built, so no flaw is found and a scan does not ask.
+    vm: debian13-new
+    start: [sysctl -w kernel.unprivileged_bpf_disabled=0, 'rm -f /var/lib/dpkg/info/linux-image-*.prerm /var/lib/dpkg/info/linux-image-*.postrm; dpkg --purge --force-all $(dpkg-query -W -f "${Package} " "linux-image*") 2>&1 | tail -1']
+    software: ["uname -rv", "cat /proc/sys/kernel/unprivileged_bpf_disabled"]
+    expected: open
+    finding: false
+not_proven:
+  - "Machines where the scanner cannot say whether the kernel has the flaw, as Debian 13 for a flaw that an older line of kernels got a repair for. The question is put there too"
+  - Red Hat, SUSE and Ubuntu, which have the same setting
+  - Programs of BPF of another kind than a socket filter
+  - Classic filters (SO_ATTACH_FILTER, seccomp). The setting does not stop them, and the test says nothing about them

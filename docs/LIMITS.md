@@ -339,6 +339,19 @@ Firewalls, gateways, switches, storage systems, VMware and other appliances. `do
 - **The console says less than the report.** The page of a machine has one sentence, "The version data covers this system only in part" or the number of what could not be compared. Which directory was closed and of which programs only some flaws are known stands in the report of `provaset scan` and in the API (`version_check.reasons` of a machine).
 - **The name of a program is a word for the scanner** (`mssql-2019`, `confluence-data-center`), and only some places of a report write the name that its maker uses.
 
+### 7.4e What real tests cannot tell
+
+`docs/REAL_TESTS.md` section 10 has the whole list.
+
+- **Shut is shut for us.** The result holds for the account of the scan, from the place of the scanner, at that moment. Another account can have more rights, and a neighbour in the same network can reach a port that the scanner cannot. So a shut door never closes a finding and never lowers one.
+- **Open is not "was attacked successfully".** The test tries the door and not the flaw. For a flaw that needs more than this door, the finding keeps its answer.
+- **Only a few flaws have a test.** Twelve tests are there, for 37 flaws. Of the 200 newest entries on the list of attacked flaws, a harmless question is possible for 61, and only 27 of them are about programs that we can get to prove it (`docs/research/real-tests.md`).
+- **Two kinds of sockets are mostly not checked.** When AF_ALG or SCTP is not loaded, asking would load it for good. The scan leaves it alone and says "not checked", although the kernel would open that door for everybody.
+- **Ubuntu from 23.10 on:** the question for namespaces is not put, because each try leaves a line with DENIED in the log of the kernel.
+- **Small images** have neither perl nor python. Questions to the kernel are "not checked" there, except the two that `unshare` answers.
+- **A server on 127.0.0.1** is not asked.
+- **The tests were proven on Debian 12 and 13**, on machines that we made. The proof beside each test names what nobody tried.
+
 ### 7.5 What version rows from feeds cannot tell
 
 - **An update that brings a repair switched off counts as the repair.** The feeds name the version, and nobody reads the setting. Known case: Postfix and CVE-2023-51764 (SMTP smuggling) on Debian 12. The fixed version has `smtpd_forbid_bare_newline`, and before Postfix 3.9 it is off by default (<https://www.postfix.org/smtp-smuggling.html>). A server with all updates is still open to the attack until somebody sets it, and the report says nothing about it. Look at a mail server by hand: `postconf smtpd_forbid_bare_newline`. A detection that reads the setting is planned.
