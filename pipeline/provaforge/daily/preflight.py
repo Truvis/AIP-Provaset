@@ -15,13 +15,17 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import Callable
 
 from .. import ledger
 from ..forge.back import space
+from ..util import PipelineError
+from . import tree as trees
+from .github import GitHub, Unanswered
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = trees.CLONE
 GOOD_DISK = 8.0  # GB. With less the lab works one image at a time
 # One small public address of each host without which no check can be built, and why it is needed.
 HOSTS = {
@@ -33,8 +37,14 @@ HOSTS = {
     "https://ubuntu.com/security/CVE-2021-44228": "the versions of Ubuntu",
     "https://snapshot.debian.org/mr/package/hello/": "the builds before and after a fix",
     "https://deb.debian.org/debian/dists/stable/Release": "the packages for the lab",
-    "https://registry-1.docker.io/v2/": "the plain images for the lab",
 }
+# Hosts of the lab beside those above. Docker Hub gives the layers of an image from hosts of its own and changes them,
+# and recipes with older systems take packages from the archives of Ubuntu.
+LAB = (
+    "deb.debian.org", "archive.debian.org", "registry-1.docker.io", "auth.docker.io", "production.cloudflare.docker.com", "production.cloudfront.docker.com", "archive.ubuntu.com", "security.ubuntu.com",
+    "old-releases.ubuntu.com", "pypi.org", "files.pythonhosted.org", "proxy.golang.org", "sum.golang.org", "storage.googleapis.com",
+)  # fmt: skip
+HUB, IMAGE = "https://registry-1.docker.io/v2/library/hello-world", "application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json"
 AGENT = "provaforge"
 
 
@@ -44,10 +54,10 @@ def hosts() -> list[str]:
     from ..forge.back.on_demand import HOSTS as BUILDS
     from ..forge.front import manuals
     from ..forge.front.published import HOSTS as LISTS
+    from . import doors
 
     pages = re.findall(r"https://([a-z0-9.-]+)/", (Path(manuals.__file__).parent / "manuals.yaml").read_text(encoding="utf-8"))
-    lab = ("deb.debian.org", "registry-1.docker.io", "auth.docker.io", "production.cloudflare.docker.com", "pypi.org", "files.pythonhosted.org", "proxy.golang.org", "sum.golang.org", "storage.googleapis.com")
-    return sorted({*FEED_HOSTS, *(host for host, _ in DEFAULT_ADVISORY_RULES), *BUILDS, *LISTS, *pages, *lab, *(url.split("/")[2] for url in HOSTS)})
+    return sorted({*FEED_HOSTS, *(host for host, _ in DEFAULT_ADVISORY_RULES), *BUILDS, *LISTS, *pages, *LAB, *doors.hosts(), "api.github.com", *(url.split("/")[2] for url in HOSTS)})
 
 
 @dataclass
@@ -114,7 +124,9 @@ def computer() -> Line:
 
 
 def tree() -> Line:
-    if run("git", "fetch", "-q", "origin", "main", timeout=180)[0]:
+    try:
+        trees.fetch()
+    except (PipelineError, subprocess.TimeoutExpired):
         return Line("tree", "missing", "origin cannot be reached, so nothing of this run could be kept")
     dirty = run("git", "status", "--porcelain")[1]
     behind, branch = run("git", "rev-list", "--count", "HEAD..origin/main")[1], run("git", "branch", "--show-current")[1] or "no branch"
@@ -133,12 +145,45 @@ def built(start: bool) -> Line:
     return Line("scanner", "ok", run(str(binary), "version")[1].splitlines()[0][:100])
 
 
+def gate(start: bool) -> Line:
+    """The clean tree from which the run is judged."""
+    try:
+        where = trees.clean(build=start)
+    except PipelineError as exc:
+        return Line("clean tree", "missing", str(exc)[:300])
+    return Line("clean tree", "ok", f"{where.relative_to(trees.CLONE)} is main, with a scanner of its own")
+
+
 def tools() -> Line:
-    absent = [name for name in ("git", "go", "python3") if not shutil.which(name)]
-    weak = [] if shutil.which("gh") else ["gh"]
+    absent = [name for name in ("git", "go", "python3", "gh") if not shutil.which(name)]
     if absent:
         return Line("tools", "missing", f"not installed: {', '.join(absent)}")
-    return Line("tools", "weak" if weak else "ok", "no gh: open and merge the pull request with the GitHub tools of the session" if weak else "git, go, python3 and gh are there")
+    return Line("tools", "ok", "git, go, python3 and gh are there")
+
+
+def images(get: Callable[[str, dict[str, str]], tuple[bytes, str]] | None = None) -> Line:
+    """One small image, as far as a computer gets it: login, list, and a layer, which comes from another host than the front door."""
+    at = "auth.docker.io"
+
+    def fetch(url: str, more: dict[str, str]) -> tuple[bytes, str]:
+        request = urllib.request.Request(url, headers={"User-Agent": AGENT, **{k: v for k, v in more.items() if k != "Authorization"}})
+        request.add_unredirected_header("Authorization", more.get("Authorization", "")) if "Authorization" in more else None
+        with urllib.request.urlopen(request, timeout=30) as reply:  # noqa: S310 - the addresses stand above, and Docker Hub names the last one
+            return reply.read(1 << 20), reply.geturl()
+
+    get = get or fetch
+    try:
+        token = json.loads(get("https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/hello-world:pull", {})[0])["token"]
+        say, at = {"Authorization": f"Bearer {token}", "Accept": IMAGE}, "registry-1.docker.io"
+        found = json.loads(get(f"{HUB}/manifests/latest", say)[0])
+        if "manifests" in found:
+            found = json.loads(get(f"{HUB}/manifests/{found['manifests'][0]['digest']}", say)[0])
+        at = "a host that Docker Hub names for the layers"
+        raw, came = get(f"{HUB}/blobs/{found['layers'][0]['digest']}", say)
+    except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
+        named = f" ({exc.url.split('/')[2]})" if isinstance(exc, urllib.error.HTTPError) and exc.url else ""
+        return Line("images", "missing", f"no image can be loaded: {at}{named} says {str(exc)[:160]}. In the settings of the cloud environment the box for package managers has to be ticked, because Docker Hub changes the host of its layers")
+    return Line("images", "ok" if raw else "missing", f"a layer came from {came.split('/')[2]}")
 
 
 def network(ask: Callable[[str], str] = answers) -> Line:
@@ -148,15 +193,34 @@ def network(ask: Callable[[str], str] = answers) -> Line:
     return Line("network", "ok", f"all {len(HOSTS)} hosts answer")
 
 
-def earlier() -> Line:
-    """Pull requests of runs that nobody merged. Their work goes on before new work begins."""
-    code, text = run("gh", "pr", "list", "--state", "open", "--limit", "50", "--json", "number,title,headRefName")
-    if code:
-        return Line("earlier runs", "weak", "the open pull requests cannot be read with gh. Look at them by hand: one of an earlier run comes first")
-    mine = [p for p in json.loads(text or "[]") if str(p.get("headRefName", "")).startswith(("daily/", "weekly/"))]
-    if mine:
-        return Line("earlier runs", "weak", "not merged yet: " + ", ".join(f"#{p['number']} ({p['headRefName']})" for p in mine) + ". Finish it first")
-    return Line("earlier runs", "ok", "none is open")
+def github(hub: GitHub | None = None) -> list[Line]:
+    """Whether the run can publish today: GitHub answers, and a rule holds main."""
+    try:
+        hub = hub or GitHub(trees.name_of_origin())
+        pulls = hub.open_pulls()
+    except (Unanswered, PipelineError) as exc:
+        refused = getattr(exc, "status", 0) in (401, 403, 404)
+        return [Line("github", "missing" if refused else "weak", f"{exc}. " + ("Nothing of this run could be merged. The session needs this repository among its sources, with the right to write" if refused else "Build, and try to publish at the end. What is pushed is not lost"))]
+    out = [Line("github", "ok", f"its REST way answers. Open requests of runs: {', '.join('#' + str(p['number']) + ' (' + p['head']['ref'] + ')' for p in pulls) or 'none'}")]
+    try:
+        lacks = hub.rule_problems()
+    except Unanswered as exc:
+        return [*out, Line("rule of main", "weak", f"nobody knows whether main is held: {exc}")]
+    return [*out, Line("rule of main", "weak" if lacks else "ok", f"{'; '.join(lacks)}. This run builds and merges nothing. The owner makes the rule once (docs/RUNBOOK.md section 7.3): name it in the digest" if lacks else "a pull request and every named check, for everybody")]
+
+
+def earlier(today: date | None = None) -> Line:
+    """What earlier runs pushed and did not bring into main, whether they opened a pull request or were cut off before it."""
+    today = today or date.today()
+    mine = [one for one in trees.left() if one.branch != trees.branch()]
+    told = lambda some: ", ".join(f"{one.branch} ({len(one.lines)} lines, {sum(line['state'] in ('built', 'tested') for line in one.lines)} made)" for one in some)  # noqa: E731
+    fresh, old = [one for one in mine if not one.waits_for_a_person(today)], [one for one in mine if one.waits_for_a_person(today)]
+    text = []
+    if fresh:
+        text.append(f"not in main yet: {told(fresh)}. Finish the oldest first: git switch {fresh[0].branch}, then publish")
+    if old:
+        text.append(f"older than a week, so a person decides: {told(old)}. Name them in the digest and leave them")
+    return Line("earlier runs", "weak" if mine else "ok", ". ".join(text) or "everything of them is in main")
 
 
 def written() -> Line:
@@ -170,12 +234,12 @@ def written() -> Line:
 
 def look(start: bool, name_prefix: str, image_prefix: str) -> list[Line]:
     first = [tools(), tree(), docker(start)]
-    return [*first, disk(start, name_prefix, image_prefix), computer(), built(start), network(), earlier(), written()]
+    return [*first, disk(start, name_prefix, image_prefix), computer(), built(start), gate(start), network(), images(), *github(), earlier(), written()]
 
 
 def verdict(lines: list[Line]) -> tuple[int, str]:
     if any(line.state == "missing" for line in lines):
         return 1, "This session cannot work yet. Repair what is missing. If you cannot, write the digest with the reason and stop"
     if any(line.what == "docker" and line.state == "weak" for line in lines):
-        return 2, "There is no lab. Build nothing today: put flaws off with the reason, and write the digest"
+        return 2, "There is no lab. Build nothing today and write no line about a flaw, because nobody has looked at one. Bring in what earlier runs left, and write the digest"
     return 0, "This session can work"
