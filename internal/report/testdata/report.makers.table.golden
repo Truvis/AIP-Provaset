@@ -18,9 +18,9 @@ target test://box1 (api, id box1)
   to fix: 2 things, in the order of their urgency
 
   APPLIES, OR CAN APPLY: 2 things
-  SEVERITY  TO DO                                        APPLIES HERE  ATTACKED  USE
-  high      This device gets no security fixes any more  Not checked   -         -
-  unknown   update ivanti-epmm 12.5.0.1 to 12.5.0.9      Yes, 2 of 2   -         Runs now: ivanti-epmm
+  SEVERITY  TO DO                                        APPLIES HERE                      ATTACKED  USE
+  high      This device gets no security fixes any more  Yes: It gets no repairs any more  -         -
+  unknown   update ivanti-epmm 12.5.0.1 to 12.5.0.9      Not checked, 2 of 2               -         Runs now: ivanti-epmm
 
   The checks do not cover everything here. The reasons stand below, behind INCOMPLETE.
   facts: os device (collected 2026-12-26T01:00:00Z)
@@ -54,8 +54,8 @@ target facts:server-2025-hotpatch (facts, id server-2025-hotpatch)
   to fix: 1 thing
 
   APPLIES, OR CAN APPLY: 1 thing
-  SEVERITY  TO DO                                                APPLIES HERE  ATTACKED  USE
-  unknown   update windows 10.0.26100.32313 to 10.0.26100.33822  Yes           -         Runs now: windows
+  SEVERITY  TO DO                                                APPLIES HERE                                ATTACKED  USE
+  unknown   update windows 10.0.26100.32313 to 10.0.26100.33822  Not checked: Nobody has read this flaw yet  -         Runs now: windows
 
   The checks do not cover everything here. The reasons stand below, behind INCOMPLETE.
   facts: os listeners winupdate winreg winsvc winrole secureboot parts (collected 2026-12-26T01:00:00Z)
@@ -82,10 +82,10 @@ target ssh://scan@app (ssh, id app)
   to fix: 3 things, in the order of their urgency
 
   APPLIES, OR CAN APPLY: 3 things
-  SEVERITY  TO DO                                                                                    APPLIES HERE  ATTACKED  USE
-  high      update demo 1.0-1 to 2.0-1                                                               Not checked   -         Not known, this account may not look at everything
-  high      Example Player has had no security fixes since 2020-12-31                                Not checked   -         -
-  unknown   update example-browser 131.0.1 to 131.0.2 in 2 places: /home/demo/browser, /opt/browser  Not checked   -         Not known, this account may not look at everything
+  SEVERITY  TO DO                                                                                    APPLIES HERE                                                     ATTACKED  USE
+  high      Example Player has had no security fixes since 2020-12-31                                Yes: It gets no repairs any more                                 -         -
+  high      update demo 1.0-1 to 2.0-1                                                               Only if: the setting that the check looks at lets the flaw in    -         Not known, this account may not look at everything
+  unknown   update example-browser 131.0.1 to 131.0.2 in 2 places: /home/demo/browser, /opt/browser  Not checked: Not known, this account may not look at everything  -         Not known, this account may not look at everything
 
   The checks do not cover everything here. The reasons stand below, behind INCOMPLETE.
   facts: os pkg kv parts (collected 2026-12-26T01:00:00Z)

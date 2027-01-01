@@ -139,10 +139,10 @@
           "highest": "high",
           "counts": true,
           "flaws": 1,
-          "answer": "not_checked",
+          "answer": "yes",
           "applies": {
-            "yes": 0,
-            "not_checked": 1,
+            "yes": 1,
+            "not_checked": 0,
             "only_if": 0,
             "protected": 0,
             "not_in_use": 0
@@ -156,6 +156,7 @@
             "not_installed": 0,
             "not_built": 0
           },
+          "why": "It gets no repairs any more",
           "attacked": 0,
           "attacked_applies": {
             "yes": 0,
@@ -187,10 +188,10 @@
           "highest": "unknown",
           "counts": true,
           "flaws": 2,
-          "answer": "yes",
+          "answer": "not_checked",
           "applies": {
-            "yes": 2,
-            "not_checked": 0,
+            "yes": 0,
+            "not_checked": 2,
             "only_if": 0,
             "protected": 0,
             "not_in_use": 0
@@ -231,10 +232,27 @@
       ],
       "conditions": [
         {
-          "id": "use-not-told",
-          "shape": "in-use",
-          "asks": "It is used here",
-          "read": "Not known",
+          "id": "check-cve-2099-0203",
+          "shape": "check",
+          "asks": "The machine has the version with the flaw",
+          "read": "The version could not be compared.",
+          "state": "not_read",
+          "proven": false,
+          "flaws": 1
+        },
+        {
+          "id": "check-model-eol",
+          "shape": "check",
+          "asks": "It gets no repairs any more",
+          "state": "there",
+          "proven": false,
+          "flaws": 1
+        },
+        {
+          "id": "not-read-yet",
+          "shape": "not-read-yet",
+          "asks": "What else this flaw takes",
+          "read": "Nobody has read this flaw yet",
           "state": "not_read",
           "proven": false,
           "flaws": 2
@@ -243,7 +261,7 @@
           "id": "use-runs-ivanti-epmm",
           "shape": "in-use",
           "asks": "It is used here",
-          "read": "Runs now",
+          "read": "Runs now: ivanti-epmm",
           "state": "there",
           "proven": false,
           "flaws": 2
@@ -278,11 +296,14 @@
             }
           ],
           "applies": {
-            "answer": "yes",
-            "why": "Runs now",
+            "answer": "not_checked",
+            "why": "Nobody has read this flaw yet",
             "takes": [
               [
                 "use-runs-ivanti-epmm"
+              ],
+              [
+                "not-read-yet"
               ]
             ]
           },
@@ -349,11 +370,14 @@
             }
           ],
           "applies": {
-            "answer": "yes",
-            "why": "Runs now",
+            "answer": "not_checked",
+            "why": "Nobody has read this flaw yet",
             "takes": [
               [
                 "use-runs-ivanti-epmm"
+              ],
+              [
+                "not-read-yet"
               ]
             ]
           },
@@ -418,6 +442,15 @@
           "review": "feed data, no one approved the batch",
           "package": "ivanti-epmm",
           "installed_version": "12.5.0.1",
+          "applies": {
+            "answer": "not_checked",
+            "why": "The version could not be compared",
+            "takes": [
+              [
+                "check-cve-2099-0203"
+              ]
+            ]
+          },
           "evidence": [
             {
               "path": "os.id",
@@ -449,16 +482,7 @@
               "url": "https://www.cve.org/CVERecord?id=CVE-2099-0203",
               "kind": "tracker"
             }
-          ],
-          "applies": {
-            "answer": "not_checked",
-            "why": "Not known",
-            "takes": [
-              [
-                "use-not-told"
-              ]
-            ]
-          }
+          ]
         },
         {
           "id": "MODEL-EOL",
@@ -475,6 +499,15 @@
           "kev": false,
           "reviewed": false,
           "review": "support dates from the signed content",
+          "applies": {
+            "answer": "yes",
+            "why": "It gets no repairs any more",
+            "takes": [
+              [
+                "check-model-eol"
+              ]
+            ]
+          },
           "evidence": [
             {
               "path": "device.model",
@@ -495,16 +528,7 @@
               "url": "https://example.org/end",
               "kind": "vendor"
             }
-          ],
-          "applies": {
-            "answer": "not_checked",
-            "why": "Not known",
-            "takes": [
-              [
-                "use-not-told"
-              ]
-            ]
-          }
+          ]
         }
       ],
       "counts": {
@@ -587,10 +611,10 @@
           "highest": "unknown",
           "counts": true,
           "flaws": 1,
-          "answer": "yes",
+          "answer": "not_checked",
           "applies": {
-            "yes": 1,
-            "not_checked": 0,
+            "yes": 0,
+            "not_checked": 1,
             "only_if": 0,
             "protected": 0,
             "not_in_use": 0
@@ -604,6 +628,7 @@
             "not_installed": 0,
             "not_built": 0
           },
+          "why": "Nobody has read this flaw yet",
           "attacked": 0,
           "attacked_applies": {
             "yes": 0,
@@ -630,10 +655,19 @@
       ],
       "conditions": [
         {
+          "id": "not-read-yet",
+          "shape": "not-read-yet",
+          "asks": "What else this flaw takes",
+          "read": "Nobody has read this flaw yet",
+          "state": "not_read",
+          "proven": false,
+          "flaws": 1
+        },
+        {
           "id": "use-runs-windows",
           "shape": "in-use",
           "asks": "It is used here",
-          "read": "Runs now",
+          "read": "Runs now: windows",
           "state": "there",
           "proven": false,
           "flaws": 1
@@ -668,11 +702,14 @@
             }
           ],
           "applies": {
-            "answer": "yes",
-            "why": "Runs now",
+            "answer": "not_checked",
+            "why": "Nobody has read this flaw yet",
             "takes": [
               [
                 "use-runs-windows"
+              ],
+              [
+                "not-read-yet"
               ]
             ]
           },
@@ -772,20 +809,16 @@
       "unknown": [],
       "to_fix": [
         {
-          "kind": "update",
-          "package": "demo",
-          "installed": "demo",
-          "version": "1.0-1",
-          "fixed_version": "2.0-1",
-          "title": "Synthetic CVE-2099-0002",
+          "kind": "release",
+          "title": "Example Player has had no security fixes since 2020-12-31",
           "severity": "high",
           "highest": "high",
           "counts": true,
           "flaws": 1,
-          "answer": "not_checked",
+          "answer": "yes",
           "applies": {
-            "yes": 0,
-            "not_checked": 1,
+            "yes": 1,
+            "not_checked": 0,
             "only_if": 0,
             "protected": 0,
             "not_in_use": 0
@@ -799,6 +832,57 @@
             "not_installed": 0,
             "not_built": 0
           },
+          "why": "It gets no repairs any more",
+          "attacked": 0,
+          "attacked_applies": {
+            "yes": 0,
+            "not_checked": 0,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
+          "attacked_use": {
+            "in_use": 0,
+            "not_known": 0,
+            "can_start": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "first": [
+            "PROGRAM-EOL-example-player"
+          ]
+        },
+        {
+          "kind": "update",
+          "package": "demo",
+          "installed": "demo",
+          "version": "1.0-1",
+          "fixed_version": "2.0-1",
+          "title": "Synthetic CVE-2099-0002",
+          "severity": "high",
+          "highest": "high",
+          "counts": true,
+          "flaws": 1,
+          "answer": "only_if",
+          "applies": {
+            "yes": 0,
+            "not_checked": 0,
+            "only_if": 1,
+            "protected": 0,
+            "not_in_use": 0
+          },
+          "use": {
+            "in_use": 0,
+            "not_known": 1,
+            "can_start": 0,
+            "on_disk": 0,
+            "blocked": 0,
+            "not_installed": 0,
+            "not_built": 0
+          },
+          "why": "the setting that the check looks at lets the flaw in",
           "attacked": 0,
           "attacked_applies": {
             "yes": 0,
@@ -820,51 +904,6 @@
             "CVE-2099-0002"
           ],
           "how": "not_told"
-        },
-        {
-          "kind": "release",
-          "title": "Example Player has had no security fixes since 2020-12-31",
-          "severity": "high",
-          "highest": "high",
-          "counts": true,
-          "flaws": 1,
-          "answer": "not_checked",
-          "applies": {
-            "yes": 0,
-            "not_checked": 1,
-            "only_if": 0,
-            "protected": 0,
-            "not_in_use": 0
-          },
-          "use": {
-            "in_use": 0,
-            "not_known": 1,
-            "can_start": 0,
-            "on_disk": 0,
-            "blocked": 0,
-            "not_installed": 0,
-            "not_built": 0
-          },
-          "attacked": 0,
-          "attacked_applies": {
-            "yes": 0,
-            "not_checked": 0,
-            "only_if": 0,
-            "protected": 0,
-            "not_in_use": 0
-          },
-          "attacked_use": {
-            "in_use": 0,
-            "not_known": 0,
-            "can_start": 0,
-            "on_disk": 0,
-            "blocked": 0,
-            "not_installed": 0,
-            "not_built": 0
-          },
-          "first": [
-            "PROGRAM-EOL-example-player"
-          ]
         },
         {
           "kind": "update",
@@ -898,6 +937,7 @@
             "not_installed": 0,
             "not_built": 0
           },
+          "why": "Not known, this account may not look at everything",
           "attacked": 0,
           "attacked_applies": {
             "yes": 0,
@@ -923,13 +963,31 @@
       ],
       "conditions": [
         {
+          "id": "check-cve-2099-0002",
+          "shape": "check",
+          "asks": "The setting that the check looks at lets the flaw in",
+          "read": "`os.id debian`, `os.version_id 12`",
+          "state": "not_there",
+          "means": "The settings of this machine shut the flaw out.",
+          "proven": false,
+          "flaws": 1
+        },
+        {
+          "id": "check-program-eol-example-player",
+          "shape": "check",
+          "asks": "It gets no repairs any more",
+          "state": "there",
+          "proven": false,
+          "flaws": 1
+        },
+        {
           "id": "use-not-told",
           "shape": "in-use",
           "asks": "It is used here",
-          "read": "Not known",
+          "read": "Not known, this account may not look at everything",
           "state": "not_read",
           "proven": false,
-          "flaws": 3
+          "flaws": 1
         }
       ],
       "inventory": {
@@ -992,11 +1050,11 @@
             }
           ],
           "applies": {
-            "answer": "not_checked",
-            "why": "Not known",
+            "answer": "only_if",
+            "why": "the setting that the check looks at lets the flaw in",
             "takes": [
               [
-                "use-not-told"
+                "check-cve-2099-0002"
               ]
             ]
           },
@@ -1068,7 +1126,7 @@
           ],
           "applies": {
             "answer": "not_checked",
-            "why": "Not known",
+            "why": "Not known, this account may not look at everything",
             "takes": [
               [
                 "use-not-told"
@@ -1120,6 +1178,15 @@
           "kev": false,
           "reviewed": false,
           "review": "support dates from the signed content",
+          "applies": {
+            "answer": "yes",
+            "why": "It gets no repairs any more",
+            "takes": [
+              [
+                "check-program-eol-example-player"
+              ]
+            ]
+          },
           "evidence": [
             {
               "path": "parts.program.example-player.name",
@@ -1139,16 +1206,7 @@
               "url": "https://example.org/end",
               "kind": "vendor"
             }
-          ],
-          "applies": {
-            "answer": "not_checked",
-            "why": "Not known",
-            "takes": [
-              [
-                "use-not-told"
-              ]
-            ]
-          }
+          ]
         }
       ],
       "counts": {

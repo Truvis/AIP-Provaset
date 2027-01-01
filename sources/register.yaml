@@ -1727,6 +1727,35 @@ sources:
       form: text
       has: [refs/heads/master]
 
+  - id: provaset-readers
+    name: What the flaws take, read by Provaset itself
+    publisher: Provaset
+    group: Systems and distributions
+    address: https://github.com/Truvis/AIP-Provaset/tree/main/pipeline/provaforge/data/applies
+    format: JSON, one line for each condition and for each group of flaws
+    size: 220 KB for Debian 13
+    licence:
+      name: LicenseRef-Provaset
+      address: https://github.com/Truvis/AIP-Provaset/tree/main/pipeline/provaforge/data/applies
+      sentence: Written by Provaset from the sources that each line names
+      read_on: '2027-01-01'
+    duties: []
+    duty: None, it is our own
+    brings: What each flaw of a release takes, so that a scan can say whether it applies on a machine
+    trap: A line holds for the versions that were read, and a condition without a proof says "Only if" at most
+    update: with the content
+    fetch:
+      how: Nothing is fetched. The files come with the pipeline
+      from:
+      - https://raw.githubusercontent.com/Truvis/AIP-Provaset/main/pipeline/provaforge/data/applies/*
+    state: used
+    used_by: [what flaws take]
+    feeds: [provaset-readers]
+    check:
+      address: https://raw.githubusercontent.com/Truvis/AIP-Provaset/main/pipeline/provaforge/data/applies/debian-13.jsonl
+      form: text
+      has: ["\"kind\":\"applies\""]
+
   - id: kernel-sources
     name: Sources of the Linux kernel
     publisher: The Linux Kernel Organization

@@ -32,11 +32,11 @@ import (
 const readingsTime = time.Minute
 
 // Readings asks the machine. running and kernel are what the look at the running programs
-// and at the parts of the kernel has found, nil when nobody could look. Nil is the answer
-// for a target on which nothing runs, and when nothing is asked.
+// and at the parts of the kernel has found, nil when nobody could look. There is no
+// answer for a target on which nothing runs.
 func Readings(ctx context.Context, t Transport, facts *model.Facts, running *model.RunningFact, kernel *kernelparts.Machine, asks []applies.Ask) map[string]model.Reading {
 	if !t.Live() || len(asks) == 0 {
-		return nil
+		return map[string]model.Reading{}
 	}
 	most := readingsTime
 	if end, ok := ctx.Deadline(); ok {
@@ -685,6 +685,12 @@ func (r *reader) disks() {
 					}
 					// A disk that was made as ext3 has no extents, and its files take another way.
 					set[applies.NoExtent] = set[applies.NoExtent] || !slices.Contains(list, "extent") && !slices.Contains(list, "extents")
+				}
+				// The superblock can switch an option on that the list of mounts does not show.
+				if defaults, ok := strings.CutPrefix(line, "Default mount options:"); ok {
+					for _, f := range strings.Fields(defaults) {
+						set[f] = true
+					}
 				}
 				if strings.HasPrefix(line, "Journal device:") {
 					set[applies.OuterJournal] = true

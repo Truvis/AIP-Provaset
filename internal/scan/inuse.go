@@ -2,6 +2,7 @@ package scan
 
 import (
 	"context"
+	"maps"
 	"runtime/debug"
 	"slices"
 
@@ -69,27 +70,37 @@ func (s *scanner) inUse(ctx context.Context, t collect.Transport, facts *model.F
 	return j.Users, nil
 }
 
-// look asks the target.
+// look asks the target. What the conditions ask costs a second or two, and the look at
+// everything that runs can take a minute, so most of them are asked before it: on a slow
+// machine the time ends with that look.
 func (s *scanner) look(ctx context.Context, t collect.Transport, facts *model.Facts, flaws, packages []string, asks []applies.Ask) (out used) {
+	out.kernel, out.parts = s.lookAtKernel(ctx, t, facts, flaws, slices.ContainsFunc(asks, applies.Ask.OfKernel))
+	out.readings = collect.Readings(ctx, t, facts, nil, out.kernel, slices.DeleteFunc(slices.Clone(asks), applies.Ask.OfPrograms))
 	out.running = collect.Running(ctx, t, facts, packages)
 	out.depends = facts.Depends
-	defer func() { out.readings = collect.Readings(ctx, t, facts, out.running, out.kernel, asks) }()
+	rest := slices.DeleteFunc(slices.Clone(asks), func(a applies.Ask) bool { return !a.OfPrograms() })
+	maps.Copy(out.readings, collect.Readings(ctx, t, facts, out.running, out.kernel, rest))
+	return out
+}
+
+// lookAtKernel reads the parts of the kernel, when it has a flaw or a condition asks for them.
+func (s *scanner) lookAtKernel(ctx context.Context, t collect.Transport, facts *model.Facts, flaws []string, asked bool) (*kernelparts.Machine, *model.KernelPartsFact) {
 	parts := s.data.KernelParts()
-	if len(flaws) == 0 || parts == nil && !slices.ContainsFunc(asks, func(a applies.Ask) bool { return a.OfKernel() }) {
+	if len(flaws) == 0 || parts == nil && !asked {
 		if t.Live() {
-			out.parts = collect.KernelOf(ctx, t, facts)
+			return nil, collect.KernelOf(ctx, t, facts)
 		}
-		return out
+		return nil, nil
 	}
 	place, ok := inuse.New(facts, t.Live(), parts, nil).Place()
-	out.kernel, out.parts = collect.KernelParts(ctx, t, facts, func(m *kernelparts.Machine) bool {
+	kernel, out := collect.KernelParts(ctx, t, facts, func(m *kernelparts.Machine) bool {
 		return ok && slices.ContainsFunc(flaws, func(id string) bool { return parts.Missing(id, place, m) })
 	})
-	if out.parts != nil && ok {
-		out.parts.Tree = place.Tree.Name
-		out.parts.Proven = place.Proven && out.kernel.SameBuild && out.kernel.Settings != nil
+	if out != nil && ok {
+		out.Tree = place.Tree.Name
+		out.Proven = place.Proven && kernel.SameBuild && kernel.Settings != nil
 	}
-	return out
+	return kernel, out
 }
 
 // kernelFlaws are the ids of the findings about a kernel.

@@ -221,6 +221,9 @@ func (a Ask) OfKernel() bool {
 	return a.Fact == FactKernelConfig || a.Fact == FactKmod || a.Fact == FactKernelService || a.Fact == FactDevices || a.Fact == FactNetSetup
 }
 
+// OfPrograms reports whether the answer needs the list of the programs that run.
+func (a Ask) OfPrograms() bool { return a.Fact == FactApplets || a.Fact == FactLibraryUsers }
+
 // Facts returns the names of all facts, in the order of the guide.
 func Facts() []string {
 	return []string{FactSysctl, FactKernelConfig, FactKernelPart, FactKmod, FactKernelService, FactDevices, FactMounts, FactPackages, FactBuild, FactAccounts, FactRights, FactInstances, FactBoot,
