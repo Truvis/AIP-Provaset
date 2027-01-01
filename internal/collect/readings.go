@@ -29,7 +29,7 @@ import (
 // then "Not checked".
 
 // readingsTime bounds the round.
-const readingsTime = time.Minute
+const readingsTime = 150 * time.Second
 
 // Readings asks the machine. running and kernel are what the look at the running programs
 // and at the parts of the kernel has found, nil when nobody could look. There is no

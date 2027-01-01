@@ -194,7 +194,7 @@ func (k *Machine) judge(r Rule, at Place) model.Use {
 		// The part is there. When its own settings say that it cannot be, the rules are not
 		// those of this build, and only the lists count.
 		if own != off && piece == off && proven {
-			return use(model.UseNotBuilt, model.HowNoSetting)
+			return model.Use{State: model.UseNotBuilt, How: model.HowNoSetting} // one file of it, so its name would mislead
 		}
 		switch {
 		case k.Loaded[r.Part]:
