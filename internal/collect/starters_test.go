@@ -72,6 +72,13 @@ func TestWhatStartsPrograms(t *testing.T) {
 	if u, ok := uses["never"]; ok {
 		t.Errorf("a service that a person starts, and nobody has: %+v", u)
 	}
+	// A service of a timer or a socket is listed, what has done its work at the start is not.
+	if p := programNamed(t, r, "git-daemon", ""); p.Starts != model.HowOnDemand || p.Unit != "git@.service" {
+		t.Errorf("git-daemon: %+v", p)
+	}
+	if slices.ContainsFunc(r.Programs, func(p model.RunningProgram) bool { return p.Name == "once" || p.Name == "packagekitd" }) {
+		t.Errorf("what nobody waits for is in the list: %+v", r.Programs)
+	}
 	telnet := programNamed(t, r, "telnetd", "")
 	if telnet.Starts != model.HowOnDemand || telnet.Processes != 0 || !slices.Equal(telnet.Ports, []model.OpenPort{{Proto: "tcp", Address: "0.0.0.0", Port: 23}}) {
 		t.Errorf("telnetd: %+v", telnet)
@@ -86,6 +93,14 @@ func TestStartersThatDoNotRun(t *testing.T) {
 	), debianWith("curl"), nil)
 	if uses := usesOf(r); uses["curl"].How != "" || uses["realmd"].How != "" {
 		t.Errorf("%+v", uses)
+	}
+	// Then the files of cron are not searched for names either. They are when it can run unseen.
+	for blind, s := range map[bool]*scripted{false: before(), true: before(scriptedAnswer{pattern: `^find -H /proc/999 -maxdepth 0`, out: "/proc/999\n"})} {
+		Running(context.Background(), s, debianWith("curl"), []string{"curl"})
+		at := slices.IndexFunc(s.calls, func(c string) bool { return strings.HasPrefix(c, "find -L /etc (") })
+		if at < 0 || strings.Contains(s.calls[at], "-name cron* ") == blind {
+			t.Errorf("blind %v: %d", blind, at)
+		}
 	}
 }
 

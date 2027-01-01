@@ -137,6 +137,7 @@ type runLook struct {
 	more        []askUnit
 	web         string            // the web server that runs
 	webHidden   bool              // nobody knows which pages it gives to others
+	noCron      bool              // its files start nothing, because it does not run
 	named       map[string]string // programs that are named by something that starts on its own
 	paths       map[string]string // files that it names by their paths
 	followed    map[string]bool   // those of them that were looked through
@@ -512,8 +513,12 @@ func (r *runLook) mapped(remote bool, pids []int, names func(string, []int) []st
 type sdService struct {
 	exe      string // of ExecStart
 	programs []string
+	id       string
 	words    string // all of its command lines. They stay here
 	active   bool
+	// ran is true when it has run since the machine started: the machine started it, or a person
+	// who can do so again.
+	ran bool
 	how      model.UseHow // HowStarts, HowScheduled, HowOnDemand, or "" for one that a person starts
 	ports    []model.OpenPort
 }
@@ -522,6 +527,8 @@ var (
 	unitProgramRE = regexp.MustCompile(`(?:^|\s)\{ path=(/[^ ]*) ;`)
 	unitListenRE  = regexp.MustCompile(`(?:^|\s)(\S+):([0-9]{1,5}) \((Stream|Datagram)\)`)
 )
+
+func (s *sdService) started() bool { return s.active || s.ran || s.how != "" }
 
 // unitProperties are asked for. A service can run other programs before and after the one that
 // it is about.
@@ -569,7 +576,7 @@ func (r *runLook) readUnits(text string, asked []string) {
 		id, active := u["Id"], u["ActiveState"] == "active" || u["ActiveState"] == "reloading"
 		enabled := strings.HasPrefix(u["UnitFileState"], "enabled")
 		if strings.HasSuffix(id, ".service") {
-			s := &sdService{active: active}
+			s := &sdService{id: id, active: active}
 			for _, key := range []string{"ExecStart", "ExecStartPre", "ExecStartPost", "ExecCondition", "ExecReload", "ExecStop", "ExecStopPost"} {
 				for _, m := range unitProgramRE.FindAllStringSubmatch(u[key], -1) {
 					s.programs = append(s.programs, m[1])
@@ -579,11 +586,11 @@ func (r *runLook) readUnits(text string, asked []string) {
 			if m := unitProgramRE.FindStringSubmatch(u["ExecStart"]); m != nil {
 				s.exe = m[1]
 			}
-			// One that has run since the machine started was started by it, or by a person who can do
-			// so again.
-			if t := u["ExecMainStartTimestampMonotonic"]; enabled || t != "" && t != "0" {
+			if enabled {
 				s.how = model.HowStarts
 			}
+			ran := u["ExecMainStartTimestampMonotonic"]
+			s.ran = ran != "" && ran != "0"
 			if r.service[id] == nil {
 				r.service[id] = s
 			}
@@ -629,7 +636,7 @@ func (r *runLook) readUnits(text string, asked []string) {
 		s.ports = append(s.ports, t.ports...)
 	}
 	for _, name := range sortedKeys(r.service) {
-		if s := r.service[name]; s.active || s.how != "" {
+		if s := r.service[name]; s.started() {
 			for _, program := range s.programs {
 				r.need(program)
 			}
@@ -1016,7 +1023,7 @@ func (r *runLook) fact() *model.RunningFact {
 	}
 	for _, unit := range sortedKeys(r.service) {
 		s := r.service[unit]
-		if !s.active && s.how == "" {
+		if !s.started() || s.id != unit { // another name of a service
 			continue
 		}
 		how, reach := s.how, model.ReachOf(s.ports)
@@ -1052,7 +1059,7 @@ func (r *runLook) fact() *model.RunningFact {
 			if reach = model.ReachOf(b.ports); len(b.ports) == 0 {
 				reach = model.ReachUnknown
 			}
-			if b.by != "systemd" || len(b.ports) > 0 {
+			if b.by != "systemd" { // its services are listed above
 				if g := group(name, "", file, "", ""); g.Processes == 0 && g.Starts == "" {
 					g.Starts, g.Ports = b.how, b.ports
 				}

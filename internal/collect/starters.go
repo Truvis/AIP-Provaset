@@ -184,6 +184,7 @@ func (r *runLook) starters() {
 		}
 	}
 	cron, inetd, bus := r.runsOne(cronRE), r.runsOne(inetdRE), r.runsOne(busRE)
+	r.noCron = cron == "" && r.hidden == 0 && !r.blind
 	for _, line := range lines {
 		f := strings.Fields(line)
 		if len(f) < 2 {
@@ -242,7 +243,7 @@ func (r *runLook) runsOne(re *regexp.Regexp) string {
 		}
 	}
 	for _, s := range r.service {
-		if name := path.Base(s.exe); s.exe != "" && (s.active || s.how != "") && re.MatchString(name) {
+		if name := path.Base(s.exe); s.exe != "" && s.started() && re.MatchString(name) {
 			return printable(name, 64)
 		}
 	}
@@ -336,6 +337,11 @@ func (r *runLook) names() {
 	}
 	if r.service != nil {
 		etc = append(etc, "-o", "-name", "init.d", "-o", "-name", "rc[0-9S].d", "-o", "-path", "/etc/systemd/system") // systemd has said which of them it starts
+	} else if r.hidden == 0 && !r.blind {
+		etc = append(etc, "-o", "-path", "/etc/systemd") // it does not run, and its files start nothing
+	}
+	if r.noCron {
+		etc = append(etc, "-o", "-name", "cron*", "-o", "-name", "anacrontab")
 	}
 	etc = append(etc, ")", "-prune", "-o")
 	followed := map[string]bool{}
@@ -378,7 +384,7 @@ func (r *runLook) names() {
 		r.webLinks()
 	}
 	for _, s := range r.service {
-		if s.active || s.how != "" {
+		if s.started() {
 			for word := range strings.FieldsFuncSeq(s.words, func(c rune) bool { return strings.ContainsRune(" \t;\"'()|&=", c) }) {
 				if strings.HasPrefix(word, "/") {
 					r.paths[word] = cmp.Or(r.paths[word], "a service")
@@ -557,10 +563,19 @@ func (r *runLook) moreUnits() {
 		names = names[n:]
 	}
 	for _, a := range r.more {
-		if s := r.service[a.name]; s != nil {
-			for _, exe := range s.programs {
-				r.begins(exe, a.begin)
+		s := r.service[a.name]
+		if s == nil {
+			continue
+		}
+		if a.by == "systemd" && (s.how == "" || useOrder(a.how) < useOrder(s.how)) {
+			s.how, s.ports = a.how, append(s.ports, a.ports...)
+			for _, program := range s.programs {
+				r.need(program)
 			}
+			continue
+		}
+		for _, exe := range s.programs {
+			r.begins(exe, a.begin)
 		}
 	}
 }
