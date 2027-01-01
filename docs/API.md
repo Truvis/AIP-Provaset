@@ -391,7 +391,7 @@ type TargetReport struct {
 type Use struct { State UseState; How UseHow; Part string }     // StateOf works on nil: UseNotKnown
 type UseState string                 // UseNow, UseNotKnown, UseOnDisk, UseBlocked, UseNotInstalled, UseNotBuilt: UseStates()
 type UseCounts struct { InUse, NotKnown, OnDisk, Blocked, NotInstalled, NotBuilt int }   // Add, Get, Set, Merge, Total, Counting
-func CountsNow(u *Use, attacked bool) bool                      // in use, not known, or attacked and on the disk
+func CountsNow(u *Use, attacked bool) bool                      // in use, not known, can be started by every account, or attacked and on the disk
 type ToFix struct {
     Kind ToFixKind; Possible bool; Package, Module, Installed, Place string; Kernel bool; Version, FixedVersion string; FixedVersions []string
     Subscription string; InstalledIsHigher bool; Title string
@@ -539,7 +539,7 @@ func Collect(ctx context.Context, t Transport, reqs []model.FactRequest) (*model
 func Extend(ctx context.Context, t Transport, facts *model.Facts, reqs []model.FactRequest) error
 func Last(ctx context.Context, t Transport, facts *model.Facts, reqs []model.FactRequest) (*model.Containers, error)   // Extend for the last questions, and which containers run
 func ValidateRequest(r model.FactRequest) error                 // implemented: wraps r.Validate()
-func Running(ctx context.Context, t Transport, facts *model.Facts) *model.RunningFact       // what runs. Nil offline. Never an error: see NotKnown
+func Running(ctx context.Context, t Transport, facts *model.Facts, wanted []string) *model.RunningFact       // what runs, and what is known about the packages in wanted. Nil offline. Never an error: see NotKnown
 func KernelParts(ctx context.Context, t Transport, facts *model.Facts, missing func(*kernelparts.Machine) bool) (*kernelparts.Machine, *model.KernelPartsFact)
 func KernelOf(ctx context.Context, t Transport, facts *model.Facts) *model.KernelPartsFact  // one command, for a kernel without flaws and for a container
 func Lost(t Transport) error                                    // ErrConnectionLost when the connection has ended by itself
@@ -754,11 +754,15 @@ func Parse(entry model.Bundle, raw []byte) (*Map, error)
 func (*Map) TreeFor(distro, source, version string) (Place, bool)      // the build rules for a kernel that runs. ok is false without any
 func (*Map) Judge(id string, at Place, m *Machine) model.Use           // what the machine does with the part that a flaw is in
 func (*Map) Missing(id string, at Place, m *Machine) bool              // a part is looked for that was built and is not on the disk
-type Place struct { Index int; Tree Tree; Proven bool }
+type Place struct { Index int; Tree Tree; Proven, Older bool }         // Older: the tree of another minor release of Red Hat
 type Machine struct {                                                  // what the machine told. Nil maps are "not read"
-    Loaded, BuiltIn, OnDisk, Built map[string]bool; Settings map[string]byte
-    Blocked func(name string) bool; LoadingOff, SameBuild bool
+    Loaded, BuiltIn, OnDisk, Built map[string]bool; Settings map[string]byte   // 'y', 'm', or 'n' for one that the configuration names as off
+    Blocked func(name string) bool; LoadingOff, SameBuild bool; Asks *Asks
 }
+type Asks struct {                                                     // what an ordinary account can have loaded. Nil: not read
+    Names []Ask; Needs map[string][]string; Ignored func(part string) bool; Nodes map[string]bool; Disciplines, Namespaces bool
+}
+type Ask struct{ Name, Part string }                                   // "net-pf-38", "af_alg"
 func (*rows.Data) KernelParts() *kernelparts.Map                       // nil without the file
 
 // inuse: one Judge for one machine
@@ -768,6 +772,10 @@ func (*Judge) Of(f *model.Finding) *model.Use
 func (*Judge) Users(source, binary string) (programs []string, reach model.Reach, old bool)   // for report.ToFix
 func MarkSystems(findings []model.Finding)                             // a target that is one system
 func Inventory(facts *model.Facts) *model.Inventory
+// The Judge reads facts.Running with its fields that stay in the scan (Looks, Named, NamedPackages, Started, JobsHidden,
+// Web, OthersRun) and facts.Depends. collect.Running fills them for the packages that it is given.
+
+func (*model.Use) Words() string                                       // "Cron or a timer starts it: curl"
 
 // report
 type Users func(source, binary string) (programs []string, reach model.Reach, old bool)

@@ -232,12 +232,12 @@ func TestCanLoad(t *testing.T) {
 			{"fs-cifs", "cifs"}, {"nfnetlink-subsys-10", "nf_tables"}, {"snd-seq-client-14", "snd_seq_dummy"}, {"raid5", "raid456"}, {"net-pf-31", "bluetooth"}, {"rtnl-link-vxlan", "vxlan"}},
 			Needs: map[string][]string{"sctp": {"libcrc32c"}, "bluetooth": {"ecdh_generic"}, "vxlan": {"udp_tunnel"}, "raid456": {"async_pq"}}, Nodes: map[string]bool{"null": true, "fuse": true}, Disciplines: true, Namespaces: true}
 	}
-	all := []string{"af_alg", "algif_aead", "sm3_generic", "sctp", "libcrc32c", "fuse", "uhid", "n_gsm", "cifs", "nf_tables", "snd_seq_dummy", "raid456", "async_pq", "bluetooth", "ecdh_generic", "vxlan", "udp_tunnel", "sch_teql", "iwlwifi"}
+	all := []string{"af_alg", "algif_aead", "sm3_generic", "sctp", "libcrc32c", "fuse", "uhid", "n_gsm", "cifs", "nf_tables", "snd_seq_dummy", "raid456", "async_pq", "bluetooth", "ecdh_generic", "vxlan", "udp_tunnel", "sch_teql", "nls_utf8", "iwlwifi"}
 	for what, c := range map[string]struct {
 		change func(*Machine)
 		want   []string
 	}{
-		"as it comes":                   {func(*Machine) {}, []string{"af_alg", "algif_aead", "sm3_generic", "sctp", "libcrc32c", "fuse", "n_gsm", "cifs", "nf_tables", "bluetooth", "ecdh_generic", "vxlan", "udp_tunnel", "sch_teql"}},
+		"as it comes":                   {func(*Machine) {}, []string{"af_alg", "algif_aead", "sm3_generic", "sctp", "libcrc32c", "fuse", "n_gsm", "cifs", "nf_tables", "bluetooth", "ecdh_generic", "vxlan", "udp_tunnel", "sch_teql", "nls_utf8"}},
 		"no namespaces for accounts":    {func(k *Machine) { k.Asks.Namespaces = false }, []string{"af_alg", "algif_aead", "sm3_generic", "sctp", "libcrc32c", "fuse", "n_gsm", "bluetooth", "ecdh_generic"}},
 		"line disciplines are for root": {func(k *Machine) { k.Asks.Namespaces, k.Asks.Disciplines = false, false }, []string{"af_alg", "algif_aead", "sm3_generic", "sctp", "libcrc32c", "fuse", "bluetooth", "ecdh_generic"}},
 		"a blocked part, and those that come with it alone": {func(k *Machine) {

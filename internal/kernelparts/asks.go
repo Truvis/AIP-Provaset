@@ -52,7 +52,7 @@ var askedInNamespace = []string{"fs-", "nft-", "nfnetlink-", "nf-", "nf_", "nfct
 	"xfrm-", "net-l2tp-", "vport-", "team-", "can-gw", "crypto-"}
 
 // partsInNamespace are parts that the kernel asks for by their own name there.
-var partsInNamespace = []string{"sch_", "cls_", "act_", "em_", "xt_", "ipt_", "ip6t_", "arpt_", "ebt_", "iptable_", "ip6table_", "arptable_", "ebtable_", "nft_", "nf_", "ip_vs", "ip_set"}
+var partsInNamespace = []string{"sch_", "cls_", "act_", "em_", "xt_", "ipt_", "ip6t_", "arpt_", "ebt_", "iptable_", "ip6table_", "arptable_", "ebtable_", "nft_", "nf_", "ip_vs", "ip_set", "nls_"}
 
 func begins(name string, with []string) bool {
 	return slices.ContainsFunc(with, func(p string) bool { return strings.HasPrefix(name, p) })
