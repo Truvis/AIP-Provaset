@@ -11,7 +11,6 @@
 package realtest
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -341,15 +340,6 @@ func firstError(issues []model.Issue) string {
 		}
 	}
 	return ""
-}
-
-// Compact is the form in which a test stands in the packed file.
-func Compact(raw []byte) (json.RawMessage, error) {
-	var b bytes.Buffer
-	if err := json.Compact(&b, raw); err != nil {
-		return nil, err
-	}
-	return b.Bytes(), nil
 }
 
 func clip(s string, most int) string {

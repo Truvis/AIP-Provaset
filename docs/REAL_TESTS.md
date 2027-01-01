@@ -37,7 +37,7 @@ What this does not hold off: a thief with the signing key can make every scanner
 3. No setting is changed, no module is loaded for good, no service is stopped or started.
 4. No password is tried, also not an empty or a well-known one. No user name is sent.
 5. No content of users is read: no page, no row, no key, no mail.
-6. Where the door can only be tried by triggering the fault, there is no test. `content/tests/none.yaml` lists such flaws with the reason, so that nobody starts again.
+6. Where the door can only be tried by triggering the fault, there is no test. The ledger (`content/ledger.jsonl`) says so for the flaw, with the reason, so that nobody starts again.
 
 ## 3. The steps
 
@@ -268,7 +268,7 @@ Older scanners refuse an index with a member that they do not know, as a whole. 
 - **Past the expiry of the index no test runs.** Old detections go on, because they only read. A question to a machine needs content that is known to be still wanted.
 - `provaset scan --content <dir>` reads the file from there, by the same rules. With `--allow-unsigned`, for development, it reads the files `tests/*.json`, and all of them count as unread.
 
-`go run ./internal/tools/realtests pack` makes both files from `content/tests/`, after the lint and the check of each proof. `check` looks without writing, and is part of `make lint`.
+**Who makes the two files.** `pipeline/provaforge/realtests.py` packs them from `content/tests/` when GitHub signs the part that may only add (section 9.1), after it has looked at each proof again. `make lint-tests` runs the lint of the scanner and the check of the proofs, and the workflows ask for it. The release for which persons stand does not carry tests yet. Until it does, those that a person has read travel in the added part too, count there as read by nobody, and none of the class `touches` is released at all.
 
 ### 9.1 Keys that may only add
 
@@ -296,7 +296,7 @@ A file in `added/` is checked against the keys of `only-add/` and no others, and
 | Expiry | Past the expiry of the added index none of its tests runs |
 | What its results do | Section 6. An open door can make "only if" and "not checked" a yes, and "not exposed" a "nobody knows". Nothing else |
 
-When a person has read a test of the program, that person puts the name into `reviewed_by` in `content/tests/<id>.json`. From then on `pack` puts it into the first part and no longer into the second.
+When a person has read a test of the program, that person puts the name into `reviewed_by` in `content/tests/<id>.json`. It goes into the first part as soon as that one carries tests.
 
 ## 10. What can be tried where, honestly
 

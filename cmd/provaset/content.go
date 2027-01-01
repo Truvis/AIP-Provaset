@@ -36,7 +36,8 @@ with that part costs that part alone, and the output says it.
   --max-content-age <duration> refuse content that is past its expiry and was generated longer ago than this
   --added-source <url-or-path> where the part that may only add is (default: added/ in the source)
   --only-added                 the source is the part that may only add, and nothing else is pulled.
-                               Exits 3 as well when a detection in it was skipped. For whoever delivers it
+                               Exits 3 as well when a detection or a real test in it was not taken. For
+                               whoever delivers it
 
 status prints the stored sets as JSON. It exits 0 when a set is active and 2
 when none is.
@@ -89,7 +90,7 @@ func (a *app) contentPull(ctx context.Context, args []string) (int, error) {
 			return 0, err
 		}
 		describeSet(a.stdout, set)
-		if len(set.Skipped) > 0 {
+		if t := set.TestsInfo; len(set.Skipped)+len(t.Skipped)+len(t.Problems) > 0 {
 			return model.ExitContent, nil
 		}
 		return model.ExitOK, nil
@@ -123,7 +124,9 @@ func describeSet(w io.Writer, set *content.Set) {
 	for _, s := range set.Skipped {
 		fmt.Fprintf(w, "    skipped %s: %s\n", oneLine(s.ID), oneLine(s.Reason))
 	}
-	describeAdded(w, set.Info(set.Index.GeneratedAt).Added)
+	info := set.Info(set.Index.GeneratedAt)
+	describeAdded(w, info.Added)
+	describeTests(w, info.Tests)
 	bundles := set.Rows.Bundles()
 	if len(bundles) == 0 {
 		return
@@ -161,6 +164,20 @@ func describeAdded(w io.Writer, a *model.AddedInfo) {
 	}
 	for _, s := range a.DetectionsSkipped {
 		fmt.Fprintf(w, "    skipped %s: %s\n", oneLine(s.ID), oneLine(s.Reason))
+	}
+}
+
+// describeTests says what became of the real tests of both parts. Nothing when there are none.
+func describeTests(w io.Writer, t *model.TestsInfo) {
+	if t == nil {
+		return
+	}
+	fmt.Fprintf(w, "  real tests  %d loaded, %d of the part that only adds, %d skipped\n", t.Loaded, t.Added, len(t.Skipped))
+	for _, s := range t.Skipped {
+		fmt.Fprintf(w, "    skipped %s: %s\n", oneLine(s.ID), oneLine(s.Reason))
+	}
+	for _, p := range t.Problems {
+		fmt.Fprintf(w, "    %s\n", oneLine(p))
 	}
 }
 

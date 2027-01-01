@@ -38,7 +38,7 @@ func TestSchemasCompile(t *testing.T) {
 		schema.RowsHeaderRef, schema.RowsLineRef, schema.MetaHeaderRef, schema.MetaLineRef, schema.SignalsRef,
 		schema.SignatureRef, schema.PublicKeyRef, schema.PrivateKeyRef,
 		schema.FactRequestRef, schema.ProbeRef, schema.FindingRef,
-		schema.RealTestSetRef, schema.ProofRef, schema.NoRealTestRef,
+		schema.RealTestSetRef, schema.ProofRef,
 	}
 	for _, ref := range refs {
 		if _, err := schema.Compiled(ref); err != nil {

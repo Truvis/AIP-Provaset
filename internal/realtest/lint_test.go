@@ -236,11 +236,7 @@ func pack(t *testing.T, tests ...string) []byte {
 	t.Helper()
 	s := Set{SchemaVersion: SchemaVersion, Holds: Holds, IndexSHA256: strings.Repeat("a", 64), MinEngine: MinEngine}
 	for _, x := range tests {
-		raw, err := Compact([]byte(x))
-		if err != nil {
-			t.Fatal(err)
-		}
-		s.Tests = append(s.Tests, raw)
+		s.Tests = append(s.Tests, json.RawMessage(x))
 	}
 	data, err := json.Marshal(s)
 	if err != nil {

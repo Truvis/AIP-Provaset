@@ -41,7 +41,6 @@ const (
 	SignalsRef     = BundleID + "#/$defs/signals"
 	RealTestSetRef = RealTestID + "#/$defs/set"
 	ProofRef       = RealTestID + "#/$defs/proof"
-	NoRealTestRef  = RealTestID + "#/$defs/none"
 )
 
 // Detection is schema/detection.schema.json (SPEC section 3 and 6).

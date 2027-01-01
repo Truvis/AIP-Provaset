@@ -2,7 +2,6 @@ package content
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -204,28 +203,4 @@ func (s *Set) AllTests() ([]realtest.Loaded, model.TestsInfo) {
 	}
 	slices.SortStableFunc(tests, func(a, b realtest.Loaded) int { return strings.Compare(a.ID, b.ID) })
 	return tests, info
-}
-
-// PackTests makes the two files of a release. takenBack are names of tests that the part
-// that only adds must not bring, and index has the bytes of the index that they belong to.
-func PackTests(tests [][]byte, takenBack []string, index []byte, key model.PrivateKey) (raw, sig []byte, err error) {
-	file := realtest.Set{SchemaVersion: realtest.SchemaVersion, Holds: realtest.Holds, IndexSHA256: digestOf(index), MinEngine: realtest.MinEngine, Tests: []json.RawMessage{}, TakenBack: takenBack}
-	for _, t := range tests {
-		one, err := realtest.Compact(t)
-		if err != nil {
-			return nil, nil, err
-		}
-		file.Tests = append(file.Tests, one)
-	}
-	if raw, err = json.Marshal(file); err != nil {
-		return nil, nil, err
-	}
-	signature, err := SignIndex(raw, key)
-	if err != nil {
-		return nil, nil, err
-	}
-	if sig, err = json.Marshal(signature); err != nil {
-		return nil, nil, err
-	}
-	return raw, append(sig, '\n'), nil
 }

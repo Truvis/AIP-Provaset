@@ -103,8 +103,8 @@ Greenbone. Collections of attack code in single repositories were not searched e
 
 ## What follows for the one who writes tests
 
-1. Look first at which of the nine reasons fits. Most entries end there, and the file
-   `content/tests/none.yaml` takes them, so that nobody starts again.
+1. Look first at which of the nine reasons fits. Most entries end there, and the ledger
+   (`content/ledger.jsonl`) takes the reason, so that nobody starts again.
 2. The best tests are not about one flaw. AF_ALG, a network of one's own, BPF and perf each stand
    before a dozen flaws of the kernel, and the next flaw finds its test ready.
 3. A page that answers is a weak door. Say in the test what it says: "answers from here".

@@ -33,12 +33,36 @@ func (f *fixture) publishTests(key model.PrivateKey, tests ...[]byte) {
 
 func (f *fixture) publishTestsBack(key model.PrivateKey, takenBack []string, tests ...[]byte) {
 	f.t.Helper()
-	raw, sig, err := PackTests(tests, takenBack, mustRead(f.t, filepath.Join(f.source, IndexFile)), key)
+	raw, sig, err := packTests(tests, takenBack, mustRead(f.t, filepath.Join(f.source, IndexFile)), key)
 	if err != nil {
 		f.t.Fatal(err)
 	}
 	mustWrite(f.t, filepath.Join(f.source, RealTestsFile), raw)
 	mustWrite(f.t, filepath.Join(f.source, RealTestsSignatureFile), sig)
+}
+
+// packTests makes the two files of a release, as pipeline/provaforge/realtests.py does. takenBack are names of tests that the part
+// that only adds must not bring, and index has the bytes of the index that they belong to.
+func packTests(tests [][]byte, takenBack []string, index []byte, key model.PrivateKey) (raw, sig []byte, err error) {
+	file := realtest.Set{SchemaVersion: realtest.SchemaVersion, Holds: realtest.Holds, IndexSHA256: digestOf(index), MinEngine: realtest.MinEngine, Tests: []json.RawMessage{}, TakenBack: takenBack}
+	for _, t := range tests {
+		var one bytes.Buffer
+		if err := json.Compact(&one, t); err != nil {
+			return nil, nil, err
+		}
+		file.Tests = append(file.Tests, one.Bytes())
+	}
+	if raw, err = json.Marshal(file); err != nil {
+		return nil, nil, err
+	}
+	signature, err := SignIndex(raw, key)
+	if err != nil {
+		return nil, nil, err
+	}
+	if sig, err = json.Marshal(signature); err != nil {
+		return nil, nil, err
+	}
+	return raw, append(sig, '\n'), nil
 }
 
 // addTests publishes tests in the part that only adds.
