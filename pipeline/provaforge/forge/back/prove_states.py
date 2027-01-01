@@ -158,7 +158,7 @@ def machine_for(kit: Kit, state: str) -> list[Build]:
         "started-on-demand": lambda: _cases(place.started_on_demand(kit), "socket of another name", "any other listener that starts it"),
         "refused-value-in-a-running-program": lambda: [*_cases(text.not_taken_while_running(kit), "reload of a running program"), _refused(kit, state)],
         "safe-in-file-vulnerable-on-command-line": lambda: [*_cases(place.start_options_elsewhere(kit), "drop-in for the unit", "environment file", "start script of the package"), _with(kit, state)],
-        "odd-spelling": lambda: [replace(c, wants="") for c in text.spelling(kit) if c.klass == "other-name-for-the-same" and "opening-line" in c.note],
+        "odd-spelling": lambda: [replace(c, wants="") for c in text.spelling(kit) if c.klass == "other-name-for-the-same" and ("opening-line" in c.note or formats.style(kit.program) == "tree")],
     }
     if state in from_cases:
         return [(kit.quiet_word(), start, case) for case in from_cases[state]() if case]
@@ -168,9 +168,10 @@ def machine_for(kit: Kit, state: str) -> list[Build]:
     if state == "disabled-and-stopped" and kit.init == "openrc":
         off = kit.write(kit.main, opened) + f"rc-update del {kit.unit} default >/dev/null\n"
         return [("unset", "stopped", Case("state", state, state, off, kit.look_file(kit.main), f"! rc-update show default | grep -qw {kit.unit} && ! pgrep -f '{kit.process}' >/dev/null", wants="open", truth="not_exposed"))]
-    if state == "second-instance-safe" and runs and (kit.second or kit.program == "nginx"):
+    if state == "second-instance-safe" and runs and (kit.second or kit.program == "nginx" or "second-edit" in kit.others):
         own = "pid /run/nginx-forge.pid;\n" if kit.program == "nginx" else kit.second
         safe = kit.write(kit.open_file, own + kit.safe_text("safe").replace("127.0.0.1:8080", "127.0.0.1:8081"))
+        safe += kit.others.get("second-edit", "").replace("%F", kit.open_file) + "\n"
         begin = place._by_hand(kit, kit.binary)
         return [("unset", "stopped", Case("state", state, state, kit.write(kit.main, opened) + kit.go("running") + safe + begin, kit.look_file(kit.main), place._second_runs(kit), wants="open"))]
     return []
