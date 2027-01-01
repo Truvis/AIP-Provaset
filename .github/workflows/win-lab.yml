@@ -47,13 +47,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [first, attack, inuse]
+        part: [first, attack, inuse, probe]
         image: [windows-2022, windows-2025, windows-11-arm]
         clean: [false]
         include:
           - {part: first, image: windows-2022, clean: true}
           - {part: first, image: windows-2025, clean: true}
-          - {part: attack, image: windows-2025, clean: true}
+          - {part: first, image: windows-11-arm, clean: true}
     steps:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:

@@ -15,7 +15,7 @@ Part '1. Somebody uses SSH here' {
     [void](New-Item -ItemType Directory -Force $S); Copy-Item "$Given\windows\Prepare-ProvasetTarget.ps1", "$Lab\Save-MachineState.ps1" $S
     if (-not (Get-Service sshd -ErrorAction SilentlyContinue)) { Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0 | Format-List }
     Set-Service sshd -StartupType Automatic; Start-Service sshd
-    foreach ($u in 'boss', 'worker') { Native 'net.exe' @('user', $u, ('Lab-' + [guid]::NewGuid().ToString('N').Substring(0, 10) + '!A'), '/add') | Out-Null }
+    foreach ($u in 'boss', 'worker') { [void](New-Person $u) }
     Add-LocalGroupMember -SID S-1-5-32-544 -Member boss; Add-LocalGroupMember -SID S-1-5-32-545 -Member worker -ErrorAction SilentlyContinue
     Get-LocalGroup | Where-Object Name -like 'OpenSSH*' | ForEach-Object { Add-LocalGroupMember -SID $_.SID -Member worker }
     # Their keys: for administrators in one list of the machine, for the others in a place of the company

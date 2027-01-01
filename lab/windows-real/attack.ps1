@@ -71,8 +71,7 @@ Part '5. Variables, other keys, passwords, other accounts' {
     $r = Try-Ssh 'provaset@127.0.0.1 whoami' 30; Show $r 3; Check ($r.Code -eq 255) 'the right key from 127.0.0.1, which is not behind -From: refused'
 }
 Part '6. An ordinary user of the machine' {
-    $word = 'Lab-' + [guid]::NewGuid().ToString('N').Substring(0, 12) + '!A'
-    Native 'net.exe' @('user', 'mallory', $word, '/add') | Out-Null
+    $c = New-Person 'mallory'; Add-LocalGroupMember -SID S-1-5-32-545 -Member mallory
     [void](New-Item -ItemType Directory -Force C:\mallory); Native 'icacls.exe' @('C:\mallory', '/grant', 'mallory:(OI)(CI)F') | Out-Null
     Set-Content C:\mallory\try.ps1 @'
 $ErrorActionPreference = 'Continue'
@@ -92,7 +91,6 @@ Try-It 'see the task' { (schtasks /query /tn \Provaset\Facts 2>&1 | Out-String) 
 Try-It 'stop sshd' { Stop-Service sshd -ErrorAction Stop }
 'END'
 '@
-    $c = New-Object pscredential('mallory', (ConvertTo-SecureString $word -AsPlainText -Force))
     $p = Start-Process powershell.exe '-NoProfile -ExecutionPolicy Bypass -File C:\mallory\try.ps1' -Credential $c -WorkingDirectory C:\mallory -PassThru -Wait -RedirectStandardOutput C:\mallory\out.txt -RedirectStandardError C:\mallory\err.txt
     Get-Content C:\mallory\out.txt, C:\mallory\err.txt
     $did = @(Get-Content C:\mallory\out.txt | Where-Object { $_ -match '^DONE ' -and $_ -notmatch 'I am|see the task' })

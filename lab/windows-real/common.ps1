@@ -69,6 +69,14 @@ function Save-State {
     Start-Owner $line | Out-Null
     Copy-Item "$S\state-*.txt", "$S\difference-*.txt", "$S\sshd_config-*.txt" $Out -ErrorAction SilentlyContinue
 }
+function New-Person {
+    # An account of the lab with a password that nobody prints
+    param([string]$Name)
+    $word = 'Lab-' + [guid]::NewGuid().ToString('N') + '!A'
+    $secret = ConvertTo-SecureString $word -AsPlainText -Force
+    [void](New-LocalUser -Name $Name -Password $secret -Description 'for the lab')
+    return New-Object pscredential($Name, $secret)
+}
 function New-Keys {
     # The key of the scanner and one of a stranger. Only their owner may read them, or ssh.exe refuses them.
     foreach ($n in 'key', 'other') {
