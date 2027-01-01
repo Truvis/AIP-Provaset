@@ -927,6 +927,7 @@ type Reports interface {
 	Preview(ctx context.Context, p Principal, def ReportDefinition) (ReportOutline, error)
 	Draft(ctx context.Context, p Principal, def ReportDefinition, w io.Writer) error
 	Show(ctx context.Context, p Principal, def ReportDefinition, format ReportFormat) (ReportPreview, error)
+	ShowMade(ctx context.Context, p Principal, id string) (ReportPreview, error)
 	Sent(ctx context.Context, p Principal, f SentFilter) ([]ReportDelivery, error)
 	Download(ctx context.Context, p Principal, id string, format ReportFormat, w io.Writer) (ReportFile, error)
 	Keep(ctx context.Context, p Principal, id string, keep bool) error
@@ -945,6 +946,7 @@ type Reports interface {
 	Brands(ctx context.Context, p Principal, page Page) (List[Brand], error)
 	Brand(ctx context.Context, p Principal, id string) (Brand, error)
 	BrandLogo(ctx context.Context, p Principal, id string) (data []byte, contentType string, err error)
+	ShowBrand(ctx context.Context, p Principal, in BrandInput) (ReportPreview, error)
 	SaveBrand(ctx context.Context, p Principal, in BrandInput) (Brand, error)
 	DeleteBrand(ctx context.Context, p Principal, id string) error
 	Plans(ctx context.Context, p Principal, page Page) (List[ReportPlan], error)

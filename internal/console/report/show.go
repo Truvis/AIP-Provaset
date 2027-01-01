@@ -100,9 +100,6 @@ func (s *Service) Show(ctx context.Context, p core.Principal, def core.ReportDef
 	if err := p.Require(core.RoleOperator); err != nil {
 		return out, err
 	}
-	if !def.Type.Counted() {
-		return out, core.Invalidf("type", "There is no preview of this kind of report.")
-	}
 	now := s.time()
 	if err := def.Check(now); err != nil {
 		return out, err
@@ -113,16 +110,102 @@ func (s *Service) Show(ctx context.Context, p core.Principal, def core.ReportDef
 	if err := s.store.View(ctx, func(r core.Reader) error { return checkReferences(ctx, r, def) }); err != nil {
 		return out, err
 	}
+	quick := showRows
+	if !def.Type.Counted() {
+		quick = 0
+	}
+	x, err := s.freeze(ctx, core.Report{ID: core.NewID(), Definition: def, RequestedBy: p.Actor(), Trigger: core.TriggerManual, CreatedAt: now}, now, quick)
+	if err != nil {
+		return out, err
+	}
+	return s.picture(ctx, x.doc, format)
+}
+
+// ShowMade shows a report that was made.
+func (s *Service) ShowMade(ctx context.Context, p core.Principal, id string) (core.ReportPreview, error) {
+	var out core.ReportPreview
+	if err := p.Require(core.RoleViewer); err != nil {
+		return out, err
+	}
+	r, err := get(ctx, s, func(rd core.Reader) (core.Report, error) { return rd.Report(ctx, id) })
+	if err != nil {
+		return out, err
+	}
+	if r.State != core.ReportReady {
+		return out, core.Conflictf("This report has no pages yet.")
+	}
+	raw, err := get(ctx, s, func(rd core.Reader) ([]byte, error) { return rd.ReportDocument(ctx, id) })
+	if err != nil {
+		return out, err
+	}
+	doc, err := unmarshal(raw)
+	if err != nil {
+		return out, err
+	}
+	format := core.FormatPDF
+	if only := r.Definition.Formats; r.Definition.Type.Counted() && len(only) > 0 && !slices.Contains(only, core.FormatPDF) {
+		format = only[0]
+	}
+	return s.picture(ctx, doc, format)
+}
+
+// ShowBrand draws the first page of a management summary with a brand that nobody has saved.
+func (s *Service) ShowBrand(ctx context.Context, p core.Principal, in core.BrandInput) (core.ReportPreview, error) {
+	var out core.ReportPreview
+	if err := p.Require(core.RoleOperator); err != nil {
+		return out, err
+	}
+	b, now := in.Brand, s.time()
+	b.Accent = strings.ToLower(strings.TrimSpace(b.Accent))
+	var problems core.Problems
+	if b.Name = strings.TrimSpace(b.Name); b.Name == "" {
+		b.Name = brand.Name // nobody has written it yet
+	}
+	problems.Add(b.Check())
+	logo := in.Logo
+	switch {
+	case len(logo) > 0:
+		data, kind, err := cleanLogo(logo)
+		problems.Add(err)
+		logo, b.LogoType = data, kind
+	case logo == nil && b.ID != "" && b.LogoType != "":
+		if err := s.store.View(ctx, func(r core.Reader) (err error) { logo, b.LogoType, err = r.BrandLogo(ctx, b.ID); return err }); err != nil {
+			return out, err
+		}
+	default:
+		logo, b.LogoType = nil, ""
+	}
+	if err := problems.Err(); err != nil {
+		return out, err
+	}
+	def := core.ReportDefinition{Type: core.ReportManagement, Formats: []core.ReportFormat{core.FormatPDF}, Title: core.ReportTypeLabel(core.ReportManagement), Sections: []string{core.PartTotals, core.PartTrend, core.PartDecide, core.PartFirst}}
 	x, err := s.freeze(ctx, core.Report{ID: core.NewID(), Definition: def, RequestedBy: p.Actor(), Trigger: core.TriggerManual, CreatedAt: now}, now, showRows)
 	if err != nil {
 		return out, err
 	}
-	doc := x.doc
-	drawn, err := page.Build(doc, core.MaxReportRows)
+	x.doc.Brand = frozenBrand(b, logo)
+	out, err = s.picture(ctx, x.doc, core.FormatPDF)
+	if len(out.Sheets) > 1 {
+		out.Sheets = out.Sheets[:1]
+	}
+	return out, err
+}
+
+// picture draws the beginning of a document.
+func (s *Service) picture(ctx context.Context, doc *frozen.Document, format core.ReportFormat) (out core.ReportPreview, err error) {
+	most := core.MaxReportRows
+	if doc.Work == nil {
+		most = 200 // the first pages are enough
+	}
+	drawn, err := page.Build(doc, most)
 	if err != nil {
 		return out, err
 	}
 	out.Says = drawn.Says
+	short := doc.Work != nil && doc.Work.Short
+	if doc.Work == nil {
+		format = core.FormatPDF
+	}
 	switch format {
 	case core.FormatXLSX, core.FormatCSV:
 		sheets, err := sheetsOf(doc, drawn, format)
@@ -132,6 +215,7 @@ func (s *Service) Show(ctx context.Context, p core.Principal, def core.ReportDef
 		for _, l := range sheets {
 			out.Tables = append(out.Tables, previewOfList(l, doc.Work))
 		}
+		return out, nil
 	case core.FormatText:
 		var b bytes.Buffer
 		if err := txtout.Write(&b, drawn); err != nil {
@@ -139,23 +223,23 @@ func (s *Service) Show(ctx context.Context, p core.Principal, def core.ReportDef
 		}
 		lines := strings.Split(strings.ReplaceAll(b.String(), "\r\n", "\n"), "\n")
 		out.Text = strings.Join(lines[:min(len(lines), showLines)], "\n")
-		out.About = len(lines) > showLines || doc.Work.Short
-	default:
-		if out.Sheets, out.Pages, err = pdfout.Sheets(ctx, drawn, pdfout.Options{Letter: doc.PageSize == core.PageLetter, At: doc.AsOf}, showSheets); err != nil {
-			return out, err
-		}
-		if out.About = format != core.FormatPDF; doc.Work.Short {
-			out.About = true
-			out.Pages = guess(out.Pages, drawn, doc.Work)
-		}
-		if doc.Work.Short { // the numbers at the foot would be those of a part
-			for i := range out.Sheets {
-				old := fmt.Sprintf("%d of ", i+1)
-				for k := range out.Sheets[i].Texts {
-					if t := &out.Sheets[i].Texts[k]; strings.HasPrefix(t.Text, old) && t.Y > out.Sheets[i].Height-60 {
-						t.Text = fmt.Sprint(i + 1)
-						t.X, t.W = t.X+t.W*.7, 0
-					}
+		out.About = len(lines) > showLines || short
+		return out, nil
+	}
+	if out.Sheets, out.Pages, err = pdfout.Sheets(ctx, drawn, pdfout.Options{Letter: doc.PageSize == core.PageLetter, At: doc.AsOf}, showSheets); err != nil {
+		return out, err
+	}
+	out.Logo, out.LogoType = drawn.Brand.Logo, drawn.Brand.LogoType
+	out.About = format != core.FormatPDF || doc.Work == nil && drawn.Rows < drawn.TotalRows
+	if short { // the numbers at the foot would be those of a part
+		out.About = true
+		out.Pages = guess(out.Pages, drawn, doc.Work)
+		for i := range out.Sheets {
+			old := fmt.Sprintf("%d of ", i+1)
+			for k := range out.Sheets[i].Texts {
+				if t := &out.Sheets[i].Texts[k]; strings.HasPrefix(t.Text, old) && t.Y > out.Sheets[i].Height-60 {
+					t.Text = fmt.Sprint(i + 1)
+					t.X, t.W = t.X+t.W*.7, 0
 				}
 			}
 		}

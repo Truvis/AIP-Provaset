@@ -1228,6 +1228,11 @@ func (UnimplementedReports) Show(context.Context, Principal, ReportDefinition, R
 	return
 }
 
+func (UnimplementedReports) ShowMade(context.Context, Principal, string) (_ ReportPreview, err error) {
+	err = NotImplemented("Reports.ShowMade")
+	return
+}
+
 func (UnimplementedReports) Sent(context.Context, Principal, SentFilter) (_ []ReportDelivery, err error) {
 	err = NotImplemented("Reports.Sent")
 	return
@@ -1315,6 +1320,11 @@ func (UnimplementedReports) Brand(context.Context, Principal, string) (_ Brand, 
 
 func (UnimplementedReports) BrandLogo(context.Context, Principal, string) (_ []byte, _ string, err error) {
 	err = NotImplemented("Reports.BrandLogo")
+	return
+}
+
+func (UnimplementedReports) ShowBrand(context.Context, Principal, BrandInput) (_ ReportPreview, err error) {
+	err = NotImplemented("Reports.ShowBrand")
 	return
 }
 

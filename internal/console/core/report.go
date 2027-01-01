@@ -291,7 +291,7 @@ type ReportData struct {
 
 // ReportSteps are the steps of the work on a report.
 func ReportSteps() []string {
-	return []string{"Freeze the data", "Read findings, machines and scans", "Write the documents", "Write the lists and the SHA-256"}
+	return []string{"Take the data", "Read machines and scans", "Write the pages", "Write the lists"}
 }
 
 // ReportOutline says in short what is in a report. It comes from the frozen
@@ -565,9 +565,10 @@ type Reports interface {
 	Preview(ctx context.Context, p Principal, def ReportDefinition) (ReportOutline, error)
 	Draft(ctx context.Context, p Principal, def ReportDefinition, w io.Writer) error
 	// Show is the report as it would come out in one kind of file: its first pages, sheets or
-	// lines. It is for the types of ReportKinds and the two that begin on a page, and stores
-	// nothing.
+	// lines. It stores nothing. A type of before shows its pages for every kind of file.
 	Show(ctx context.Context, p Principal, def ReportDefinition, format ReportFormat) (ReportPreview, error)
+	// ShowMade is the same for a report that was made, from its own data. It needs viewer.
+	ShowMade(ctx context.Context, p Principal, id string) (ReportPreview, error)
 	// Sent lists messages about reports, the newest first, at most MaxSent. It
 	// needs viewer.
 	Sent(ctx context.Context, p Principal, f SentFilter) ([]ReportDelivery, error)
@@ -603,6 +604,9 @@ type Reports interface {
 	Brands(ctx context.Context, p Principal, page Page) (List[Brand], error)
 	Brand(ctx context.Context, p Principal, id string) (Brand, error)
 	BrandLogo(ctx context.Context, p Principal, id string) (data []byte, contentType string, err error)
+	// ShowBrand is the first page of a report in a brand as it would be stored. A nil logo means
+	// the stored one.
+	ShowBrand(ctx context.Context, p Principal, in BrandInput) (ReportPreview, error)
 	SaveBrand(ctx context.Context, p Principal, in BrandInput) (Brand, error)
 	DeleteBrand(ctx context.Context, p Principal, id string) error
 

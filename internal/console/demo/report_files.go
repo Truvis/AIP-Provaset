@@ -2,6 +2,7 @@ package demo
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -28,6 +29,23 @@ func (s reports) real() *report.Service {
 
 func (s reports) Show(ctx context.Context, p core.Principal, def core.ReportDefinition, format core.ReportFormat) (core.ReportPreview, error) {
 	return s.real().Show(ctx, p, def, format)
+}
+
+func (s reports) ShowBrand(ctx context.Context, p core.Principal, in core.BrandInput) (core.ReportPreview, error) {
+	return s.real().ShowBrand(ctx, p, in)
+}
+
+// ShowMade draws a report of the sample as it would be now.
+func (s reports) ShowMade(ctx context.Context, p core.Principal, id string) (core.ReportPreview, error) {
+	r, err := s.Get(ctx, p, id)
+	if err != nil || r.State != core.ReportReady {
+		return core.ReportPreview{}, cmp.Or(err, error(core.Conflictf("This report has no pages yet.")))
+	}
+	format := core.FormatPDF
+	if only := r.Definition.Formats; r.Definition.Type.Counted() && len(only) > 0 && !slices.Contains(only, core.FormatPDF) {
+		format = only[0]
+	}
+	return s.real().Show(ctx, boss, r.Definition, format)
 }
 
 // makeFile writes a file of a report of these types. ok is false for an older type.

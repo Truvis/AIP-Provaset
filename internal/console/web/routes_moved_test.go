@@ -40,6 +40,14 @@ var dropped = map[string]string{
 	"POST /activity/save-view":   "GET /settings/audit",
 	"POST /scans/{id}/cancel":    "POST /scans/{id}/{what}",
 	"GET /scans/{id}/report":     "GET /scans/{id}/{what}",
+
+	"POST /reports/basket":              "GET /reports",
+	"POST /reports/builder":             "POST /reports",
+	"POST /reports/selection":           "POST /reports/{id}",
+	"POST /reports/templates/{id}/copy": "POST /reports/templates",
+	"POST /reports/brands":              "POST /settings/reports/brands",
+	"POST /reports/brands/{id}":         "POST /settings/reports/brands/{id}",
+	"POST /reports/brands/{id}/delete":  "POST /settings/reports/brands/{id}/delete",
 }
 
 // TestNoAddressIsLost: every address of before design A is still served, leads to its new

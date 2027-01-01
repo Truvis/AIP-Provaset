@@ -268,6 +268,9 @@ type ReportPreview struct {
 	Text   string       `json:"text,omitempty"`
 	// Says is the answer that the report opens with.
 	Says string `json:"says"`
+	// Logo is the picture of the brand, for the places in Sheet.Images.
+	Logo     []byte `json:"logo,omitempty"`
+	LogoType string `json:"logo_type,omitempty"`
 }
 
 // Sheet is a page as a drawing. Everything is in points, with 0,0 at the upper left.

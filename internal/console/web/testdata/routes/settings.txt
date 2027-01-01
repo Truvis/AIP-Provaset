@@ -15,7 +15,6 @@ GET    /settings/content                             viewer
 POST   /settings/content/pull                        operator
 GET    /settings/due-dates                           admin
 POST   /settings/due-dates                           admin
-GET    /settings/reports                             admin
 POST   /settings/reports                             admin
 GET    /settings/notifications                       admin
 POST   /settings/notifications                       admin

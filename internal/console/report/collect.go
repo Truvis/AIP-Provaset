@@ -166,8 +166,7 @@ func newCollector(ctx context.Context, r core.Reader, in input, now time.Time) (
 	c.doc = &frozen.Document{
 		Format: frozen.Format, Program: brand.Full(), ID: in.report.ID, Type: c.def.Type, Title: c.def.Title, Intro: c.def.Intro, Handling: c.def.Handling,
 		Owner: in.report.Owner, Sections: sectionsOf(c.def), Columns: c.def.Columns, Zone: zone, PageSize: size, AsOf: c.now,
-		Brand: frozen.Brand{Name: in.brand.Name, PreparedFor: in.brand.PreparedFor, PreparedBy: in.brand.PreparedBy, Contact: in.brand.Contact, Footer: in.brand.Footer,
-			Accent: in.brand.Accent, HideProduct: in.brand.HideProduct, LogoType: in.brand.LogoType, Logo: in.logo},
+		Brand:       frozenBrand(in.brand, in.logo),
 		Made:        frozen.Made{Trigger: in.report.Trigger, Plan: in.plan, By: in.report.RequestedBy.Public()},
 		Scope:       frozen.Scope{Tags: c.def.Scope.Tags, Owners: c.def.Scope.Owners, Verdicts: c.def.Verdicts, Priorities: c.def.Priorities, KEVOnly: c.def.KEVOnly},
 		MachineList: []frozen.Machine{}, CoverNote: c.def.CoverNote, Items: c.def.Items,
@@ -1057,3 +1056,8 @@ func notRun(f *core.Finding) string {
 }
 
 func median(values []float64) float64 { return percentile(values, 50) }
+
+// frozenBrand is a brand as a document keeps it.
+func frozenBrand(b core.Brand, logo []byte) frozen.Brand {
+	return frozen.Brand{Name: b.Name, PreparedFor: b.PreparedFor, PreparedBy: b.PreparedBy, Contact: b.Contact, Footer: b.Footer, Accent: b.Accent, HideProduct: b.HideProduct, LogoType: b.LogoType, Logo: logo}
+}

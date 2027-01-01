@@ -27,7 +27,7 @@ func (w *World) addSettings() {
 		w.policies[0].Rules[i].Verdicts = []model.Verdict{model.VerdictExposed}
 	}
 	w.brands = []core.Brand{
-		{ID: ID("brand", "Fennmark"), Name: "Fennmark", PreparedBy: "Operations", Contact: "operations@fennmark.example", Accent: "#0a6b80", Footer: "Confidential: contains open weaknesses of the listed machines", Default: true, LogoType: "image/png", CreatedBy: hale, CreatedAt: begin},
+		{ID: ID("brand", "Fennmark"), Name: "Fennmark", PreparedBy: "Operations", Contact: "operations@fennmark.example", Accent: "#0a6b80", Footer: "Fennmark Operations", Default: true, LogoType: "image/png", CreatedBy: hale, CreatedAt: begin},
 		{ID: ID("brand", "Oriel IT services"), Name: "Oriel IT services", PreparedBy: "Oriel IT services, Security desk", Accent: "#7a3b74", Tag: "office", HideProduct: true, LogoType: "image/png", CreatedBy: hale, CreatedAt: begin},
 	}
 	w.logos = map[string][]byte{ID("brand", "Fennmark"): logo("logo-fennmark.png"), ID("brand", "Oriel IT services"): logo("logo-oriel.png")}
@@ -67,8 +67,8 @@ func (w *World) addSettings() {
 	send(chat, at(2026, 12, 22, 14, 3), core.NoticeDestinationTest, "Test message", sent, 1, "")
 	send(ops, at(2026, 12, 25, 5, 14), core.NoticeNewExposed, "6 machines not checked, 3 new findings", sent, 1, "")
 	send(ops, at(2026, 12, 23, 5, 14), core.NoticeScanFailed, "Nightly scan, 3 machines failed", sent, 2, "")
-	about = reportID("Vulnerability summary for management", "2026-12-25", "")
-	send(board, at(2026, 12, 25, 7, 0), core.NoticeReportReady, "The report Vulnerability summary for management is ready", sent, 1, "")
+	about = reportID("Management summary", "2026-12-25", "")
+	send(board, at(2026, 12, 25, 7, 0), core.NoticeReportReady, "The report Management summary is ready", sent, 1, "")
 	about = reportID("Changes of the week", "2026-12-25", "")
 	send(ops, at(2026, 12, 25, 7, 0), core.NoticeReportReady, "The report Changes of the week is ready", sent, 1, "")
 	for _, o := range fixOwners {

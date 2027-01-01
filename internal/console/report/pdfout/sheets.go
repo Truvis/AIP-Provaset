@@ -45,6 +45,9 @@ func Sheets(ctx context.Context, p *page.Page, opts Options, most int) (out []co
 		if err != nil {
 			return nil, 0, err
 		}
+		for i := range sheet.Texts { // on a screen nothing breaks a line of a drawing
+			sheet.Texts[i].Text = strings.ReplaceAll(sheet.Texts[i].Text, "\u00a0", " ")
+		}
 		sheet.Width, sheet.Height = round2(size.Width), round2(size.Height)
 		out = append(out, sheet)
 	}
