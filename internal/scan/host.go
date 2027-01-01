@@ -69,14 +69,14 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 	}
 	results.join(j, tr)
 	beside(tr, containers)
+	var earlier []Earlier
 	if s.opts.OnResult != nil {
-		var earlier []Earlier
 		if s.opts.Earlier != nil {
 			earlier = s.opts.Earlier(tr.Target)
 		}
 		*found = results.follow(*found, earlier, s.skipped)
 	}
-	s.add(ctx, t, tr, facts, results, j, found)
+	s.add(ctx, t, tr, facts, results, j, found, earlier)
 }
 
 // beside notes the containers of the target: their software was not checked, or

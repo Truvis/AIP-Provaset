@@ -3743,6 +3743,36 @@ components:
           type: string
         display_name:
           type: string
+    AddedInfo:
+      type: object
+      required:
+        - status
+        - detections_loaded
+      properties:
+        status:
+          type: string
+        reason:
+          type: string
+        content_version:
+          type: integer
+        generated_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        stale:
+          type: boolean
+        source:
+          type: string
+        key_id:
+          type: string
+        detections_loaded:
+          type: integer
+        detections_skipped:
+          type: array
+          items:
+            $ref: '#/components/schemas/SkippedDetection'
     AdvisedPackage:
       type: object
       required:
@@ -3825,6 +3855,39 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Row'
+    Automatic:
+      type: object
+      required:
+        - verdict
+        - basis
+        - text
+      properties:
+        verdict:
+          type: string
+          enum:
+            - exposed
+            - exposed_by_version
+            - potential
+            - affected_exposure_unknown
+            - affected_not_exposed
+            - version_unknown
+            - not_affected
+            - not_applicable
+        basis:
+          type: string
+        text:
+          type: string
+        held_back:
+          type: string
+          enum:
+            - exposed
+            - exposed_by_version
+            - potential
+            - affected_exposure_unknown
+            - affected_not_exposed
+            - version_unknown
+            - not_affected
+            - not_applicable
     BundleInfo:
       type: object
       required:
@@ -4057,6 +4120,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/BundleInfo'
+        added:
+          anyOf:
+            - $ref: '#/components/schemas/AddedInfo'
+            - type: "null"
     ContentMark:
       type: object
       required:
@@ -4631,6 +4698,8 @@ components:
         tier:
           type: string
         reviewed:
+          type: boolean
+        automatic:
           type: boolean
         origin:
           type: string
@@ -7901,6 +7970,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Unless'
+        automatic:
+          anyOf:
+            - $ref: '#/components/schemas/Automatic'
+            - type: "null"
         evidence:
           type: array
           items:

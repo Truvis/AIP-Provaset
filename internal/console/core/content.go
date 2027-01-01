@@ -146,6 +146,9 @@ type DetectionRow struct {
 	KEV      bool        `json:"kev"`
 	Tier     model.Tier  `json:"tier"`
 	Reviewed bool        `json:"reviewed"`
+	// Automatic is true for a detection that a program has made and that no person has
+	// read. It can only add.
+	Automatic bool `json:"automatic,omitempty"`
 	// Origin is OriginFeed for a flaw that only the version data has. No person
 	// read such a row on its own. ReviewedBy are the names in a detection,
 	// ApprovedBy is who approved the batch of rows.

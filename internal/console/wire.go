@@ -110,7 +110,7 @@ func (c *Console) wire(ctx context.Context) (parts, error) {
 	// store, the dialer, Credentials, HostKeys, the notifier, cfg.Content and
 	// cfg.Scan. Nothing of it touches the database before the workers start.
 	set := engine.NewContent(engine.ContentOptions{
-		Store: c.store, Notifier: p.notifier, Log: c.log, Now: c.opts.Now, Source: c.cfg.Content.Source, TrustDir: c.cfg.Content.TrustDir, StateDir: c.cfg.Content.StateDir,
+		Store: c.store, Notifier: p.notifier, Log: c.log, Now: c.opts.Now, Source: c.cfg.Content.Source, AddedSource: c.cfg.Content.AddedSource, TrustDir: c.cfg.Content.TrustDir, StateDir: c.cfg.Content.StateDir,
 		PullInterval: c.cfg.Content.PullInterval, PullJitter: c.cfg.Content.PullJitter, MaxAge: c.cfg.Content.MaxContentAge,
 	})
 	var paths []string

@@ -123,7 +123,7 @@ func newService(cfg *config, stderr io.Writer, now func() time.Time) *service {
 	s := &service{cfg: cfg, logins: newLogins(cfg.Content.StateDir), log: &logger{w: stderr, now: now}, now: now, wait: sleep, jitter: randomUpTo}
 	c := &cfg.Content
 	s.pull = func(ctx context.Context) (*content.Set, error) {
-		return content.Pull(ctx, pullOptions(c.Source, c.TrustDir, c.StateDir, time.Duration(c.MaxContentAge), now))
+		return content.Pull(ctx, pullOptions(c.Source, c.AddedSource, c.TrustDir, c.StateDir, time.Duration(c.MaxContentAge), now))
 	}
 	s.load = func() (*content.Set, error) {
 		return content.LoadActiveChecked(c.StateDir, scan.Validate, scan.Checks())

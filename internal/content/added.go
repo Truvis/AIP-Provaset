@@ -340,6 +340,23 @@ func pullAdded(ctx context.Context, opts PullOptions) (*Set, *model.AddedInfo) {
 	return done(old, lastPull{Status: model.BundleLastGood, Reason: why})
 }
 
+// PullAdded pulls the added part alone, from opts.Source, and says why when it is not as
+// it was signed. It is for the program that delivers it: Pull takes it along by itself.
+func PullAdded(ctx context.Context, opts PullOptions) (*Set, error) {
+	if opts.Validate == nil {
+		return nil, errors.New("content.PullAdded: PullOptions.Validate is required")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	opts.adds, opts.Validate = true, onlyAdds(opts.Validate)
+	set, err := pull(ctx, opts)
+	if set != nil {
+		set.setAdded(nil, nil)
+	}
+	return set, err
+}
+
 func keepLastPull(state string, l lastPull) error {
 	data, err := json.Marshal(l)
 	if err != nil {
@@ -351,13 +368,34 @@ func keepLastPull(state string, l lastPull) error {
 	return replaceFile(state, lastPullFile, append(data, '\n'))
 }
 
+// addedState is the part of Status about the added part.
+func addedState(stateDir string, now time.Time) *AddedState {
+	state := filepath.Join(stateDir, AddedDir)
+	last, on := readLastPull(state)
+	if !on {
+		return nil
+	}
+	out := &AddedState{Status: last.Status, Reason: last.Reason}
+	if st, err := status(state, now); err == nil {
+		out.State = st
+	}
+	return out
+}
+
+func readLastPull(state string) (l lastPull, on bool) {
+	data, err := os.ReadFile(filepath.Join(state, lastPullFile))
+	if err != nil || json.Unmarshal(data, &l) != nil {
+		return l, false
+	}
+	return l, l.On
+}
+
 // loadAdded loads the added part from a state directory. Nil, nil means that it is off
 // or was never pulled.
 func loadAdded(stateDir string, now time.Time, engine string, c checks) (*Set, *model.AddedInfo) {
 	state := filepath.Join(stateDir, AddedDir)
-	var last lastPull
-	data, err := os.ReadFile(filepath.Join(state, lastPullFile))
-	if err != nil || json.Unmarshal(data, &last) != nil || !last.On {
+	last, on := readLastPull(state)
+	if !on {
 		return nil, nil
 	}
 	if last.Status == model.BundleMissing {

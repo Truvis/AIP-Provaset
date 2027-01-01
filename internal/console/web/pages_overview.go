@@ -341,6 +341,22 @@ func contentFacts(now time.Time, c core.ContentStatus) []Pair {
 	return []Pair{version, {Name: "Signed", Text: sinceDay(now, c.Info.GeneratedAt) + ", " + c.Info.GeneratedAt.UTC().Format("15:04") + " UTC"}, valid, {Name: "Detections", Text: loaded}, reviewed}
 }
 
+// automaticFact is the line about the part of the content that may only add. ok is false
+// when the console trusts no key for it.
+func automaticFact(now time.Time, a *model.AddedInfo) (p Pair, ok bool) {
+	if a == nil {
+		return p, false
+	}
+	p = Pair{Name: "Automatic detections", Text: num(a.DetectionsLoaded) + ", made " + sinceDay(now, a.GeneratedAt), Href: "/detections"}
+	if a.Status == model.BundleMissing {
+		p = Pair{Name: "Automatic detections", Text: "None"}
+	}
+	if a.Status != model.BundleCurrent {
+		p.Late, p.Sub = true, core.Visible(sentence(a.Reason), 300)
+	}
+	return p, true
+}
+
 // ---------- all machines ----------
 
 // saysOf writes what is open on a machine: "glibc exposed, openssh exposed".

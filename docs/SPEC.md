@@ -586,7 +586,8 @@ It answers for the CVE of its id and for no alias, it decides about no package, 
 
 ```
 provaset version
-provaset content pull   --source <url-or-path> --trust <dir> --state <dir> [--max-content-age <duration>]
+provaset content pull   --source <url-or-path> --trust <dir> --state <dir> [--max-content-age <duration>] [--added-source <url-or-path>]
+provaset content pull   --only-added --source <url-or-path> --trust <dir> --state <dir>   # section 7.5
 provaset content status --state <dir>
 provaset lint  <detection.json>...                 # schema, CEL type-check, lint rules, probe safe-check, embedded tests
 provaset test  <detection.json>...                 # run embedded tests only
@@ -636,7 +637,7 @@ Schema version 1.1 of the report added: `kind`, `review`, `exploited` and `affec
 
 ### 8.3 `provaset run`
 
-The configuration is one YAML file. `examples/provaset.yaml` is the reference and `examples/README.md` lists the keys. Unknown keys, repeated keys and a second YAML document are errors. `version` (always 1), `content.source`, `content.trust_dir`, `content.state_dir`, `content.pull_interval`, `scan.interval`, `report.dir` and `targets` are required. `ssh.known_hosts_file` is required when there is an `ssh://` target. Defaults: `content.pull_jitter` 0, `content.max_content_age` 0 (never refuse), `scan.jitter` 0, `scan.on_start` true, `scan.strict` false, `report.format` json. Durations use Go syntax and need a unit. No key holds a secret, and none switches a host key, certificate or signature check off.
+The configuration is one YAML file. `examples/provaset.yaml` is the reference and `examples/README.md` lists the keys. Unknown keys, repeated keys and a second YAML document are errors. `version` (always 1), `content.source`, `content.trust_dir`, `content.state_dir`, `content.pull_interval`, `scan.interval`, `report.dir` and `targets` are required. `ssh.known_hosts_file` is required when there is an `ssh://` target. Defaults: `content.added_source` is `added/` in the source, `content.pull_jitter` 0, `content.max_content_age` 0 (never refuse), `scan.jitter` 0, `scan.on_start` true, `scan.strict` false, `report.format` json. Durations use Go syntax and need a unit. No key holds a secret, and none switches a host key, certificate or signature check off.
 
 - The first pull happens at the start. Every later pull starts `pull_interval` plus a random 0 to `pull_jitter` after the end of the one before. Scan rounds follow the same rule with `scan.interval` and `scan.jitter`. When both are due, the pull goes first.
 - `provaset run` exits with code 2 at the start when the configuration is wrong, when `report.dir` cannot be written, or when `content.trust_dir` is missing or holds no usable public key.

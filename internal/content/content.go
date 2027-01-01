@@ -399,4 +399,14 @@ type State struct {
 	LastKnownGood *SetStatus `json:"last_known_good,omitempty"`
 	// LastAcceptedVersion is the rollback floor.
 	LastAcceptedVersion int64 `json:"last_accepted_version"`
+	// Added is the part that may only add, with the outcome of its last pull. Nil when it
+	// is off.
+	Added *AddedState `json:"added,omitempty"`
+}
+
+// AddedState is what the state directory holds of the part that may only add.
+type AddedState struct {
+	Status model.BundleStatus `json:"status"`
+	Reason string             `json:"reason,omitempty"`
+	*State
 }

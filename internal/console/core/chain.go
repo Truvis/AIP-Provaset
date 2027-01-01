@@ -60,6 +60,9 @@ type ChainRead struct {
 	Value string `json:"value"`
 }
 
+// AutomaticDetection is what people read about a detection that a program has made.
+const AutomaticDetection = "Made automatically, not reviewed"
+
 // ChainOf puts the result of the scanner and the detection side by side: the
 // installed version against the fixed one, then the condition, then the
 // mitigation. det is nil when the detection left the content.
@@ -95,7 +98,7 @@ func ChainOf(f *model.Finding, det *model.Detection, os string) Chain {
 	var rest []ChainRead
 	for _, e := range f.Evidence {
 		read := ChainRead{Path: e.Path, Value: factText(FactInWords(e.Path, e.Value))}
-		if f.Kind == model.FindingRows || strings.HasPrefix(e.Path, "os.") || strings.HasPrefix(e.Path, "pkg.") || strings.HasPrefix(e.Path, "product.") {
+		if f.Kind == model.FindingRows && f.Automatic == nil || strings.HasPrefix(e.Path, "os.") || strings.HasPrefix(e.Path, "pkg.") || strings.HasPrefix(e.Path, "product.") {
 			version.Reads = append(version.Reads, read)
 		} else {
 			rest = append(rest, read)
@@ -136,6 +139,12 @@ func ChainOf(f *model.Finding, det *model.Detection, os string) Chain {
 	switch f.Kind {
 	case model.FindingRows:
 		condition.Text = "Only the version was compared. Nobody has looked at settings that could prevent the flaw."
+		if x := f.Automatic; x != nil { // a detection that no person has read, beside the version data
+			condition.Text = x.Text + ". (" + AutomaticDetection + ")"
+			if condition.Outcome = ChainUnknown; x.Verdict == model.VerdictExposed {
+				condition.Outcome = ChainHolds
+			}
+		}
 	case model.FindingPlatform:
 		condition.Text = "The distribution publishes no security fixes for this release for everybody any more."
 		if f.ID != model.PlatformEOLID { // a program or a model of a device

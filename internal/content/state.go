@@ -673,7 +673,12 @@ func loadActiveFor(stateDir string, now time.Time, engine string, c checks) (*Se
 // current time. Status reads state.json only and does not check the stored
 // files: LoadActive does that.
 func Status(stateDir string) (*State, error) {
-	return status(stateDir, time.Now())
+	now := time.Now()
+	st, err := status(stateDir, now)
+	if err == nil {
+		st.Added = addedState(stateDir, now)
+	}
+	return st, err
 }
 
 func status(stateDir string, now time.Time) (*State, error) {

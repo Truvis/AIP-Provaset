@@ -346,7 +346,7 @@ func TestWhatBecomesOfAnAddedFinding(t *testing.T) {
 	raw := detection(t, flaw, automatically, withKV(conf, "space"))
 	for _, c := range []struct{ name, version, want string }{
 		{"still there", "1.0-1", "exposed"},
-		{"updated", "2.0-1", "gone: "},
+		{"updated", "2.0-1", "not_affected"},
 	} {
 		h := demoHost()
 		h.files[statusFile] = dpkg([3]string{"demo", c.version, ""})

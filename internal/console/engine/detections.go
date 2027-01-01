@@ -39,15 +39,17 @@ type searchList struct {
 type searchEntry struct {
 	id, title string
 	// det is the detection, nil for a flaw of the version data.
-	det      *model.Detection
-	severity model.Level
-	kev      bool
-	what     int16 // place in types, -1 for none
-	tags     []uint16
-	products []uint16
-	groups   []uint16
-	releases []uint16
-	packages []uint32
+	det *model.Detection
+	// automatic is set for one from the part that may only add.
+	automatic bool
+	severity  model.Level
+	kev       bool
+	what      int16 // place in types, -1 for none
+	tags      []uint16
+	products  []uint16
+	groups    []uint16
+	releases  []uint16
+	packages  []uint32
 	// files are the places in searchList.files whose feed names the flaw.
 	files []uint16
 	// text is what a search looks into, in lower case, next to the names of
@@ -161,7 +163,7 @@ func newSearchList(a *activeSet) *searchList {
 	}
 	owns := map[string]*own{}
 	l.through = map[string]string{}
-	for i, det := range a.set.Detections {
+	for i, det := range a.dets {
 		o := &own{det: det, row: a.rows[i]}
 		if t := det.Taxonomy; t != nil {
 			o.what, o.products, o.tags = t.Type, t.Products, t.Tags
@@ -170,6 +172,9 @@ func newSearchList(a *activeSet) *searchList {
 		}
 		o.moreInText = det.Aliases
 		owns[det.ID] = o
+		if a.automatic[det.ID] {
+			continue // it answers for the CVE of its id alone
+		}
 		for _, id := range det.OtherCVEs() {
 			if l.through[id] == "" {
 				l.through[id] = det.ID
@@ -211,7 +216,7 @@ func newSearchList(a *activeSet) *searchList {
 		return e
 	}
 	study := func(o *own, version *searchEntry) searchEntry {
-		e := searchEntry{id: o.det.ID, title: o.det.Title, det: o.det, severity: o.det.Severity.Label, kev: o.det.KEV, what: -1}
+		e := searchEntry{id: o.det.ID, title: o.det.Title, det: o.det, automatic: a.automatic[o.det.ID], severity: o.det.Severity.Label, kev: o.det.KEV, what: -1}
 		if o.what != "" {
 			e.what = int16(types.places[o.what])
 		}
@@ -285,7 +290,7 @@ func (l *searchList) row(e *searchEntry, open int) core.DetectionRow {
 	}
 	if d := e.det; d != nil {
 		r.Origin, r.Tier, r.ApprovedBy = core.OriginDetection, d.Validation.Tier, ""
-		r.Reviewed, r.ReviewedBy = d.Provenance.Reviewed(), d.Provenance.ReviewedBy
+		r.Reviewed, r.ReviewedBy, r.Automatic = d.Provenance.Reviewed(), d.Provenance.ReviewedBy, e.automatic
 		r.Conditions, r.Probe, r.Mitigations = d.Exposure != nil || len(d.Mitigations) > 0, len(d.Probes) > 0, len(d.Mitigations)
 	}
 	return r
@@ -693,7 +698,7 @@ func (c *Content) Detection(ctx context.Context, p core.Principal, id string) (c
 	for _, s := range a.set.Rows.Statements(id) {
 		named[s.Row.Distro+" "+s.Row.Release] = true
 		// A detection decides about the packages it has rows for.
-		if e.det != nil && slices.ContainsFunc(e.det.Applicability.Rows, func(r model.Row) bool {
+		if e.det != nil && !e.automatic && slices.ContainsFunc(e.det.Applicability.Rows, func(r model.Row) bool {
 			return r.Distro == s.Row.Distro && r.Release == s.Row.Release && r.Package == s.Row.Package
 		}) {
 			continue

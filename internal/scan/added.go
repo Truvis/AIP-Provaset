@@ -40,7 +40,8 @@ type addedSays struct {
 	det     *model.Detection
 	finding *model.Finding // nil when it says nothing that it may say
 	said    model.Automatic
-	failed  string // why it could not be judged
+	over    *model.Finding // set when it says that the flaw is not there or not there any more
+	failed  string         // why it could not be judged
 }
 
 // useAdded prepares the added part of a set for the targets of a run.
@@ -65,7 +66,7 @@ func (s *scanner) useAdded(set *content.Set) {
 
 // add brings in what the added detections say about a target. The report and the results
 // are complete without them, whatever happens here.
-func (s *scanner) add(ctx context.Context, t collect.Transport, tr *model.TargetReport, facts *model.Facts, r *results, j *judged, found *answers) {
+func (s *scanner) add(ctx context.Context, t collect.Transport, tr *model.TargetReport, facts *model.Facts, r *results, j *judged, found *answers, earlier []Earlier) {
 	place := make(map[string]int, len(*found))
 	for i, x := range *found {
 		place[x.DetectionID] = i
@@ -97,6 +98,11 @@ func (s *scanner) add(ctx context.Context, t collect.Transport, tr *model.Target
 				(*found)[k] = Result{DetectionID: id, Reason: "the automatic detection could not be judged: " + x.failed}
 			}
 			continue
+		}
+		if x.over != nil && known && (*found)[k].Gone && !slices.ContainsFunc(earlier, func(e Earlier) bool { return e.ID == id && e.Feed }) {
+			// Nothing else says anything about the flaw here, so the finding was its own
+			// and ends in any case. This says why.
+			(*found)[k] = Result{DetectionID: id, Finding: x.over}
 		}
 		if x.finding == nil || x.finding.Verdict == model.VerdictVersionUnknown && (both || clean[id]) {
 			continue
@@ -177,6 +183,10 @@ func (s *scanner) judgeAdded(ctx context.Context, t collect.Transport, facts *mo
 			out[i].failed = err.Error()
 			continue
 		}
+		if f.Verdict == model.VerdictNotAffected || f.Verdict == model.VerdictNotApplicable {
+			out[i].over = f
+			continue
+		}
 		out[i].finding, out[i].said = held(det, f)
 	}
 	return out
@@ -231,7 +241,8 @@ func held(det *model.Detection, f *model.Finding) (*model.Finding, model.Automat
 	default: // not affected, not installed
 		return nil, said
 	}
-	said.Text = clipText(said.Text, 1000)
+	said.Text = clipText(strings.TrimSuffix(said.Text, "."), 900)
+	f.Notes = append(f.Notes, automaticNote(said))
 	f.Priority, f.Aliases, f.Reviewed, f.Review, f.Automatic = f.Severity.Label, nil, false, model.AutomaticReview, &said
 	if !f.Priority.Valid() {
 		f.Priority = model.LevelUnknown
@@ -251,6 +262,7 @@ func raised(had model.Finding, x addedSays) model.Finding {
 	if more < 0 || more == 0 && f.Basis == model.BasisConditionMet {
 		had.Basis, had.Evidence = f.Basis, append(slices.Clone(had.Evidence), f.Evidence...)
 	}
+	had.Notes = append(slices.Clone(had.Notes), automaticNote(said))
 	had.References = slices.Clone(had.References)
 	for _, ref := range f.References {
 		if !slices.ContainsFunc(had.References, func(r model.Reference) bool { return r.URL == ref.URL }) {
@@ -259,6 +271,11 @@ func raised(had model.Finding, x addedSays) model.Finding {
 	}
 	had.Normalize()
 	return had
+}
+
+// automaticNote is the line for those who read notes and do not know the field.
+func automaticNote(said model.Automatic) string {
+	return "a detection that was made automatically and that no person has read: " + said.Text
 }
 
 // clipText cuts a text at a whole character.
