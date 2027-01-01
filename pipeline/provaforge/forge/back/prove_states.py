@@ -186,7 +186,7 @@ def ways(kit: Kit, state: str, rows: list[dict[str, Any]], carriers: list[str]) 
 def on_machines(lab: Lab, kits: list[Kit], table: dict[str, Any], results: list[dict[str, Any]], detection: Path, rows: list[dict[str, Any]] = [],  # noqa: B006 - only read
                 carriers: list[str] = []) -> list[dict[str, Any]]:  # noqa: B006
     """The results of the table, with a machine for every state that a kit can build. The first way that reaches it counts."""
-    by_id = {r["state"]: r for r in results}
+    by_id, started = {r["state"]: r for r in results}, set()  # started: the kits whose program ran with a text of this form
     for state in table["states"]:
         if state["level"] == "vm" or state["level"] == "facts":
             continue
@@ -236,12 +236,19 @@ def on_machines(lab: Lab, kits: list[Kit], table: dict[str, Any], results: list[
                     continue
                 if not result.reached:
                     entry["proven"] = "no"
+                    if state["id"] in TEXTS and kit.name in started and str(result.why_not).startswith("the program does not run"):
+                        # It started with the same commands and another text, so it is this text that it does not take.
+                        entry["cannot_exist"] = True
+                        reasons = ["The program does not start with this text."]
+                        break
                     if result.refused and state["id"] in TEXTS:
                         entry["cannot_exist"] = True
                         reasons = ["The program refuses this text, so it never runs with it."]
                         break
                     reasons.append(f"{kit.name}: {result.why_not}")
                     continue
+                if running == "running" or state["id"] == "set-to-vulnerable" and kit.runs:
+                    started.add(kit.name)
                 entry |= {"proven": "yes", "why_not": None, "fixture": (f"{kit.name} from {built.image}" + (f". {note}" if note else ""))[:200], "truth": result.truth}
                 _, runs = outcome_of(result)
                 wanted = {run["view"]: states_module.allowed(state, run["view"], result.truth) for run in runs}

@@ -24,7 +24,7 @@ def _tricks(kit: Kit) -> list[tuple[str, str, str, Callable[[str, str], str]]]:
     """(class, step, note, how a line name/value is written)"""
     kind = formats.style(kit.program)
     if kind in ("tree", "json"):
-        return []  # a tree has no lines that could look like others
+        return []
     sign = {"ini": " = ", "equals": " = ", "tight": "=", "space": " ", "nginx": " "}[kind]
     end = ";" if kind == "nginx" else ""
     inv, joined, ignored = "invisible-characters", "joined-lines", "value-the-program-ignores"
@@ -50,6 +50,36 @@ def _tricks(kit: Kit) -> list[tuple[str, str, str, Callable[[str, str], str]]]:
     return out
 
 
+def _trees(kit: Kit) -> Iterator[tuple[str, str, str, str]]:
+    """(class, step, note, text): the open setting of a YAML file, written in other ways. The program says which of them it takes."""
+    opened = kit.open_text()
+    lines = [line for line in kit.material.open_lines() if line[1] is not None]
+    if len(lines) != 1:
+        return  # several settings in one tree would need a writer for each way
+    path, value = lines[0][0].replace("/", ".").split("."), str(lines[0][1])
+    head = "".join(f"{'  ' * n}{part}:\n" for n, part in enumerate(path[:-1]))
+    last, deep = path[-1], "  " * (len(path) - 1)
+    flow = value
+    for part in reversed(path):
+        flow = f"{{{part}: {flow}}}"
+    same, ignored, joined, unseen = "other-name-for-the-same", "value-the-program-ignores", "joined-lines", "invisible-characters"
+    yield same, "full path", "dots", f"{'.'.join(path)}: {value}\n"
+    yield same, "synonym", "one-line", flow + "\n"
+    yield same, "other case", "", head + f"{deep}{last.upper()}: {value}\n"
+    yield ignored, "quotes", "single", head + f"{deep}'{last}': '{value}'\n"
+    yield ignored, "quotes", "double", head + f'{deep}"{last}": "{value}"\n'
+    yield ignored, "comment behind the value", "", head + f"{deep}{last}: {value} # {kit.material.shut.get(lines[0][0], 'none')}\n"
+    yield ignored, "second word", "", head + f"{deep}{last}: {value} forge\n"
+    yield ignored, "other case", "", head + f"{deep}{last}: {value.upper()}\n"
+    yield joined, "continued line", "folded", head + f"{deep}{last}: >\n{deep}  {value}\n"
+    yield joined, "open quote", "", head + f'{deep}{last}: "{value[:1]}\\\n{deep}  {value[1:]}"\n'
+    yield joined, "continued comment", "", f"# forge \\\n{opened}"
+    yield unseen, "byte order mark", "", BOM + opened
+    yield unseen, "before the name", "no-break-space", head + f"{deep}{NBSP}{last}: {value}\n"
+    yield unseen, "behind the value", "no-break-space", head + f"{deep}{last}: {value}{NBSP}\n"
+    yield unseen, "zero byte", "", opened + "\0"
+
+
 def _case(kit: Kit, klass: str, step: str, note: str, text: str, how: str) -> Case:
     make = kit.write(kit.main, text)
     if kit.init in ("none", "script") and kit.start:
@@ -61,6 +91,10 @@ def _case(kit: Kit, klass: str, step: str, note: str, text: str, how: str) -> Ca
 
 
 def spelling(kit: Kit) -> Iterator[Case]:
+    if formats.style(kit.program) == "tree":
+        for klass, step, note, text in _trees(kit):
+            yield _case(kit, klass, step, note, text, f"open, written in another way ({step}{', ' + note if note else ''})")
+        return
     m = kit.material
     opened = kit.open_text()
     try:
@@ -181,11 +215,14 @@ def file_of_the_process(kit: Kit) -> Iterator[Case]:
     if not kit.runs:
         return
     more = {"sshd": "", "nginx": "", "smbd": "-D", "samba": "-D", "cups-browsed": "", "squid": "-sYC"}.get(kit.program)
-    if more is None:
+    own = kit.others.get("by-hand") if kit.program != "postfix" else None  # Postfix takes a directory and no name of a file
+    if more is None and own is None:
         return
     stop = kit.go("stopped") if kit.init != "none" else kit.stop + "\n"
 
     def start(path: str, prefix: str = "") -> str:
+        if own:
+            return prefix + own.replace("%B", kit.binary).replace("%F", f"'{path}'") + "; sleep 1\n"
         return f"install -d -m 755 /run/samba 2>/dev/null; {prefix}{kit.binary} {more} {kit.file_option} '{path}' >/dev/null 2>&1{' &' if kit.background else ';'} sleep 1\n"
 
     running = f"pgrep -f '{kit.process}' >/dev/null"

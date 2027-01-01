@@ -192,6 +192,10 @@ def _no_such_thing(name: str, kits: list[Kit]) -> str | None:
     """Why a class cannot be tried on any machine of these recipes: the program has no such thing."""
     if name == "word-boundary" and all(formats.style(k.program) != "nginx" for k in kits):
         return "In this format the end of the line ends a word and a block, and nothing else does."
+    if name == "path-and-pattern-spelling" and not any(k.include for k in kits):
+        return "The file of the program has no include."
+    if name == "value-the-program-ignores" and not any(k.reload for k in kits) and all(formats.style(k.program) != "tree" for k in kits):
+        return "The program reads its file at the start only."
     if name == "safe-by-another-way" and not any(k.inline for k in kits):
         return "The program takes no single setting on its command line."
     return None
