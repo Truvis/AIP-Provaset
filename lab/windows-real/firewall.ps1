@@ -12,8 +12,9 @@ function From-Container {
 Part '1. Two other machines' {
     if ((Get-Service docker).Status -ne 'Running') { Start-Service docker; Start-Sleep 10 }
     Native 'docker.exe' @('pull', $image) | Select-Object -Last 2
-    $net = (docker network inspect nat | ConvertFrom-Json)[0].IPAM.Config[0].Subnet; "network of the containers: $net"
-    $base = ($net -split '/')[0] -split '\.'; $script:one = "$($base[0]).$($base[1]).$($base[2]).101"; $script:two = "$($base[0]).$($base[1]).$($base[2]).102"
+    $gate = Get-NetIPAddress -AddressFamily IPv4 -InterfaceAlias 'vEthernet (nat)'; "the host in the network of the containers: $($gate.IPAddress)/$($gate.PrefixLength)"
+    Get-NetConnectionProfile | Format-Table InterfaceAlias, NetworkCategory
+    $base = $gate.IPAddress -split '\.'; $script:one = "$($base[0]).$($base[1]).$($base[2]).101"; $script:two = "$($base[0]).$($base[1]).$($base[2]).102"
     $r = From-Container $one 'cmd /c ipconfig'; Show $r 20
     Check ($r.Out -match [regex]::Escape($one)) "a container has the address $one"
 }
