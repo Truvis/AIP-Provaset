@@ -31,15 +31,18 @@ from typing import Any
 
 from .. import config, signing, versions
 from ..feeds import split_kind
+from ..gather.kinds import KINDS, kind_of
 from ..util import sha256_hex
-from . import attacks, files, makers, sizes, summary
+from . import attacks, files, makers, sizes, summary, told
 from .model import FIXED, NOT_AFFECTED, RANGE, SUBSCRIPTION, UNDETERMINED, UNFIXED, ReleaseRows, Statement
 from .summary import (
-    FIRST_FIX, GONE, KNOWN_FIX, LEVELS, LIMITED, LOST_LIST, LOWER, NO_ANSWER, OLDER_LISTED, SAYS_CLEAN, WAS_OPEN, WEAKER,
-    Counted, Move, Suspect, cell, is_kernel, package_name, says,
+    FIRST_FIX, GONE, KERNEL, KNOWN_FIX, LEVELS, LIMITED, LOST_LIST, LOWER, NO_ANSWER, OLDER_LISTED, OTHER, SAYS_CLEAN, WAS_OPEN, WEAKER,
+    Counted, Move, Suspect, cell, package_name, part_of, says, system,
 )
 
 MAX_MOVE = 0.10
+# A first file about Windows, a device or a program. The rules that make it are typed by hand, and a new one can take rows away.
+MAX_LESS = 0.25
 # Changes that are rare in ordinary work and make findings vanish or fade have a
 # limit for each kind and each release: a few rows. Three habits of publishers
 # need more (docs/research/version_data_changes.md has what was counted):
@@ -240,18 +243,23 @@ class Change:
 class MakerChange(Change):
     """The difference between two files of format 1.3: Windows, a system, programs or libraries.
 
-    "lowered" is every change after which some version loses its finding, found with the rule of the scanner. "raised"
-    stands for every other change.
+    "lowered" is every row after which some version is told less than before (told.py), and "raised" every other change
+    but a repair that came out.
     """
 
     def __init__(self, path: str, old: makers.Statements | None, new: makers.Statements | None) -> None:
         super().__init__(path, "", None, None)
         self.old, self.new = len(old) if old else 0, len(new) if new else 0
+        self.less: list[tuple[told.Less, str, str]] = []  # with what the line said and says
+        self.tables = told.tables(old, new) if old and new else []
         before, after = old.said() if old else {}, new.said() if new else {}
+        fixes: Counter[str] = Counter()
+        found = {(one.package, one.cve): one for one in told.less(old, new, fixes=fixes)} if old and new and (self.tables or before != after or old.header != new.header) else {}
+        self.new_fixes = fixes[FIXED]
         for key in sorted(before.keys() | after.keys()):
             package, cve = key
-            was, now = before.get(key), after.get(key)
-            if was == now:
+            was, now, one = before.get(key), after.get(key), found.get(key)
+            if was == now and one is None:
                 continue
             self.flaws.add(cve)
             self.packages.add(package)
@@ -260,11 +268,14 @@ class MakerChange(Change):
             elif now is None:
                 self.counts[REMOVED] += 1
                 self.removed.append((package, "", cve, makers.says(was)))
-            elif makers.weaker(old, new, package, cve, was, now):  # type: ignore[arg-type]
-                self.counts[LOWERED] += 1
-                self.lowered.append((package, "", cve, makers.says(was), makers.says(now)))
+            elif one is not None:
+                self.counts[DECIDED if one.kind == WAS_OPEN else LOWERED] += 1
+                self.less.append((one, makers.says(was), makers.says(now)))
             else:
                 self.counts[DECIDED if set(was) == {UNDETERMINED} else RAISED] += 1
+        # The ordinary news are the repairs that came out. Each one is also a raised row.
+        self.counts[GOT_FIX] = min(self.new_fixes, self.counts[RAISED])
+        self.counts[RAISED] -= self.counts[GOT_FIX]
 
 
 class Titles:
@@ -300,9 +311,10 @@ TOO_MUCH = "The limit is 10%, because less changes in an ordinary week. A list t
 TOO_NEW = "There is no older data for it. That is right when this system was added on purpose"
 TOO_FEW = "Machines with this system get no findings from this data any more. That is right only when it was taken out on purpose"
 TOO_SMALL = "The limit is 10% below the size that the list had when this program was made, and lists only grow. A list that was cut off looks like this"
+TOO_FEW_OTHERS = "The limit is a quarter below the size that the file had when this program was made. A list that was cut off looks like this"
 TOO_MILD = "The limit is 1%. When many flaws get milder at once, a mistake in the list is more likely than a change of mind"
 TOO_QUIET = "The limit is 1%. An entry hardly ever leaves this list, and a flaw without its mark is dealt with later"
-TOO_WEAK = f"The limit is {FEW_SUSPICIOUS} or 1%. A maker corrects a notice now and then, and many at once are more likely a mistake in the list or in its reader"
+OTHER_TABLES = "Every answer of this file rests on these tables. An update that came out adds to them and changes nothing that stood there"
 NOT_MAJOR = (
     "The scanner asks the minor release first, so these findings end on its machines. Red Hat has only ever named fixes for a minor release and never said \"not affected\" there"
 )
@@ -318,20 +330,20 @@ def _suspicious(group: str, count: int, total: int, what: str, why: str, accepte
 DEVELOPMENT = frozenset(f"rows/{distro}-{release}.jsonl.gz" for distro, release in config.DEVELOPMENT.items())
 
 
-def limit(group: str, kind: str, kernel: bool, size: int) -> int:
+def limit(group: str, kind: str, part: str, size: int) -> int:
     """How many rows of a release may change in one suspicious way. size is the number of its rows."""
     distro = group.removeprefix("rows/").rpartition("-")[0]
-    if kernel and (distro != "debian" or group in DEVELOPMENT):
+    if part == KERNEL and (distro != "debian" or group in DEVELOPMENT):
         return max(FEW_SUSPICIOUS, int(size * MAX_SUSPICIOUS))
     if group in DEVELOPMENT and kind == KNOWN_FIX:
         return LIMIT_KNOWN_IN_SID
     return LIMITS.get((distro, kind), FEW_SUSPICIOUS)
 
 
-def _by_kind(suspects: list[Suspect]) -> dict[tuple[str, bool], list[Suspect]]:
-    out: dict[tuple[str, bool], list[Suspect]] = defaultdict(list)
+def _by_kind(suspects: list[Suspect]) -> dict[tuple[str, str], list[Suspect]]:
+    out: dict[tuple[str, str], list[Suspect]] = defaultdict(list)
     for suspect in suspects:
-        out[(suspect.kind, is_kernel(suspect.package))].append(suspect)
+        out[(suspect.kind, part_of(suspect))].append(suspect)
     return out
 
 
@@ -339,7 +351,7 @@ def _kinds(group: str, changes: list[Change], suspects: list[Suspect], size: int
     """Every kind of change that could hide a flaw, against its own limit in one release with its minor releases."""
     out: list[Move] = []
 
-    def over(what: str, why: str, kind: tuple[str, bool] = ("", False)) -> None:
+    def over(what: str, why: str, kind: tuple[str, str] = ("", "")) -> None:
         out.append(Move(group, what, f"{why}.", group in accepted, kind))
 
     if against := sum(len(c.against_major) for c in changes):
@@ -351,13 +363,28 @@ def _kinds(group: str, changes: list[Change], suspects: list[Suspect], size: int
     # of programs. For kernels this is the way of Ubuntu only.
     late = {(c.path, *row) for c in changes for row in c.named_late}
     many_kernels = group.startswith("rows/ubuntu-")
-    for (kind, kernel), found in sorted(_by_kind(suspects).items(), key=lambda item: (list(summary.KINDS).index(item[0][0]), item[0][1])):
-        once = {(s.path, s.package) for s in found if (s.path, s.package, s.module, s.cve) in late} if kind == KNOWN_FIX and (many_kernels or not kernel) else set()
+    for (kind, part), found in sorted(_by_kind(suspects).items(), key=lambda item: (list(summary.KINDS).index(item[0][0]), item[0][1])):
+        once = {(s.path, s.package) for s in found if (s.path, s.package, s.module, s.cve) in late} if kind == KNOWN_FIX and (many_kernels or part != KERNEL) else set()
         counted = len(once) + sum((s.path, s.package, s.module, s.cve) not in late for s in found) if once else len(found)
-        most = limit(group, kind, kernel, size)
+        most = limit(group, kind, part, size)
         if counted > most:
             known = summary.KINDS[kind]
-            over(f"{len(found)} times{' in packages of the kernel' if kernel else ''}: {known.one}", f"The limit is {most} for this release. {known.reason}", (kind, kernel))
+            over(f"{len(found)} times{' in packages of the kernel' if part == KERNEL else ''}: {known.one}", f"The limit is {most} for this release. {known.reason}", (kind, part))
+    return out
+
+
+def _kinds_of_others(path: str, change: MakerChange, suspects: list[Suspect], accepted: list[str]) -> list[Move]:
+    """The same for one file about Windows, a system, programs or libraries.
+
+    Flaws are counted there and not rows: a flaw of Windows stands in up to three rows of a release, and one of Exchange
+    in those of thirty updates. The limit is the same for a large file as for a small one, because nobody corrects more
+    when his list is long, and a tenth of a small file is a limit as well (_gate).
+    """
+    out = [Move(path, f"the tables by which versions are compared are others: {cell('; '.join(change.tables[:3]))}", f"{OTHER_TABLES}.", path in accepted, ("", OTHER))] if change.tables else []
+    for (kind, part), found in sorted(_by_kind(suspects).items(), key=lambda item: list(summary.KINDS).index(item[0][0])):
+        if (flaws := len({s.cve for s in found})) > FEW_SUSPICIOUS:
+            known = summary.KINDS[kind]
+            out.append(Move(path, f"{flaws} flaws: {known.other or known.one}", f"The limit is {FEW_SUSPICIOUS} flaws for one file about Windows, a device or programs. {known.reason}.", path in accepted, (kind, part)))
     return out
 
 
@@ -380,8 +407,8 @@ def _gate(old: Counter[str], new: Counter[str], churn: Counter[str], accepted: l
     for group in sorted(old.keys() | new.keys()):
         if not old[group]:
             expected = sizes.expected(group)
-            if expected and new[group] < expected * (1 - MAX_MOVE):
-                out.append(Move(group, f"{new[group]} entries, and about {expected} are expected", f"{TOO_SMALL}.", group in accepted))
+            if expected and new[group] < expected * (1 - (MAX_LESS if group in others else MAX_MOVE)):
+                out.append(Move(group, f"{new[group]} entries, and about {expected} are expected", f"{TOO_FEW_OTHERS if group in others else TOO_SMALL}.", group in accepted))
             elif not first and group not in others:
                 out.append(Move(group, f"new, {new[group]} entries, nothing to compare with", f"{TOO_NEW}.", group in accepted or NEW in accepted))
             continue
@@ -445,10 +472,14 @@ def _suspects(change: Change, url: str) -> list[Suspect]:
     def page(cve: str) -> str:
         return url.replace("{id}", "CVE-" + cve)
 
+    if isinstance(change, MakerChange):
+        out = [Suspect(GONE, change.path, page(cve), package, "", cve, str(was), "", other=True) for package, _, cve, was in change.removed]
+        return out + [Suspect(one.kind, change.path, page(one.cve), one.package, "", one.cve, was, now, other=True, example=one.version) for one, was, now in change.less]
+
     kinds = {NOT_AFFECTED: SAYS_CLEAN, UNDETERMINED: NO_ANSWER, RANGE: LIMITED}
     where = change.path
     out = [Suspect(GONE, where, page(cve), package, module, cve, says(was), "") for package, module, cve, was in change.removed]
-    out += [Suspect(WEAKER if isinstance(now, str) else kinds.get(now[0], LOWER), where, page(cve), package, module, cve, says(was), says(now)) for package, module, cve, was, now in change.lowered + change.against_major]
+    out += [Suspect(kinds.get(now[0], LOWER), where, page(cve), package, module, cve, says(was), says(now)) for package, module, cve, was, now in change.lowered + change.against_major]
     out += [Suspect(WAS_OPEN, where, page(cve), package, module, cve, says((UNDETERMINED, "")), says((NOT_AFFECTED, ""))) for package, module, cve in change.was_open]
     out += [Suspect(KNOWN_FIX, where, page(cve), package, module, cve, had, f"fixed in {version}") for package, module, cve, version, had in change.known_fix]
     out += [Suspect(FIRST_FIX, where, page(cve), package, module, cve, "", f"fixed in {version}") for package, module, cve, version in change.first_fix]
@@ -483,6 +514,7 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
     packages_of: dict[str, int] = {}
     churn: Counter[str] = Counter()
     weaker: Counter[str] = Counter()
+    others_now: dict[str, dict[str, int]] = defaultdict(dict)
     of_group: dict[str, tuple[list[Change], list[Suspect]]] = {}
     major: ReleaseRows | None = None
     old_major: ReleaseRows | None = None
@@ -508,10 +540,14 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
             distro = (entry or was or {})["distro"]
             count(flaws, before.cves() if before else set(), read.cves() if read else set(), change.flaws)
             count(packages, _lines_of(distro, before), _lines_of(distro, read), {(distro, p) for p in change.packages})
-            counted.suspects += _suspects(change, (entry or was or {})["url"])
+            found = _suspects(change, (entry or was or {})["url"])
+            counted.suspects += found
+            suspicious += _kinds_of_others(path, change, found, manifest["accepted_moves"])
             old_size[path] += change.old
             new_size[path] += change.new
-            churn[path] += sum(change.counts[k] for k in (REMOVED, LOWERED, RAISED, DECIDED))
+            if entry is not None and not in_use:
+                others_now[kind_of(entry)][path] = change.new
+            churn[path] += sum(change.counts[k] for k in (REMOVED, LOWERED, RAISED, GOT_FIX, DECIDED))
             weaker[path] = change.counts[REMOVED] + change.counts[LOWERED]
             if read is not None and entry is not None:
                 drawn += [(entry, row) for row in _draw(read, seed, quotas[path])]
@@ -542,13 +578,14 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
         del old, new
 
     if not in_use:
-        counted.sizes = [(group, new_size[group], number, sizes.expected(group)) for group, number in packages_of.items()]
+        counted.sizes = [(system(group), new_size[group], number, sizes.expected(group)) for group, number in packages_of.items()]
+        for kind, sizes_now in sorted(others_now.items()):
+            known = [sizes.expected(path) for path in sizes_now]
+            counted.sizes.append((f"{KINDS[kind][0].upper()}{KINDS[kind][1:]}, {len(sizes_now)} files", sum(sizes_now.values()), None, sum(n for n in known if n) if all(known) else None))
+        counted.absent = sorted(group for group in sizes.table() if group.startswith("rows/") and group not in new_size)
     accept = manifest["accepted_moves"]
     for group, (its_changes, its_suspects) in sorted(of_group.items()):
         suspicious += _kinds(group, its_changes, its_suspects, old_size[group], accept)
-
-    for group in sorted(weaker):
-        suspicious += _suspicious(group, weaker[group], old_size[group], "a version that had a finding by the old file has none by the new one", TOO_WEAK, accept)
 
     def others(kind: str, read: Any) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
         """The lines of the meta or signals files that are not the same file in both batches."""
@@ -636,7 +673,7 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
     if not moves and not held:
         lines += [
             f"- In no release, nor in the titles or the KEV data, more than {MAX_MOVE:.0%} of the entries came, went or changed.",
-            f"- No kind of change that could hide a flaw is over its limit in a release: {FEW_SUSPICIOUS} rows, more for three habits of Debian and Ubuntu, and {MAX_SUSPICIOUS:.0%} of the release for the kernels of Ubuntu and Red Hat. Each such row is listed below.",
+            f"- No kind of change that could hide a flaw is over its limit in a release: {FEW_SUSPICIOUS} rows, more for three habits of Debian and Ubuntu, and {MAX_SUSPICIOUS:.0%} of the release for the kernels of Ubuntu and Red Hat. For a file about Windows, a device or programs it is {FEW_SUSPICIOUS} flaws. Each such row is listed below.",
             f"- Lower severities and entries that left the KEV data are below {MAX_SUSPICIOUS:.0%} of their list or not more than {FEW_SUSPICIOUS}. They are listed below.",
         ] if in_use else [f"- First batch: no move can be measured. No system has less than {1 - MAX_MOVE:.0%} of the entries that are expected."]
     lines += ["", "## Feeds", "", "| Feed | State | Data from | Files read |", "| --- | --- | --- | --- |"]
@@ -651,8 +688,9 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
         "called not affected or undetermined. *Got a fix*: there was none before. *Reopened*: the fix was taken back, or a",
         "package that was called not affected no longer is. *Decided*: the feed had no answer before. A fix ends the findings of",
         "every host that has its version or a later one, so a wrong one hides a flaw as well as a removed row does.",
-        "In the files about Windows, systems, programs and libraries a row is one CVE in one line. *Lowered* is there every",
-        "change after which some version has no finding any more, and *raised* every other change.",
+        "In the files about Windows, systems, programs and libraries a row is one CVE in one line. The old and the new file are",
+        "asked there about the same versions. *Lowered* is every row by which some version is told less than before, *got a fix*",
+        "one with a repair in a version that is newer than all that were known, and *raised* every other change.",
         "",
         "| File | Before | Now | Added | Removed | Lowered | Raised | Got a fix | Reopened | Decided |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
@@ -674,9 +712,16 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
         for (package, module, statement), cves in sorted(by_package.items()):
             lines.append(f"- `{change.path}` {package_name(package, module)}, {says(statement)}: " + _cves(cves))
     lines += ["", "## Every lowered row", ""]
-    if not any(c.lowered or c.against_major for c in changes):
+    if not any(c.lowered or c.against_major or isinstance(c, MakerChange) and c.less for c in changes):
         lines.append("None.")
     for change in changes:
+        if isinstance(change, MakerChange):
+            alike: dict[tuple[str, str, str, str], list[tuple[str, str]]] = defaultdict(list)
+            for one, was_, now_ in change.less:
+                alike[(one.package, one.kind, was_, now_)].append((one.cve, one.version))
+            for (package, kind, was_, now_), found_ in sorted(alike.items()):
+                lines.append(f"- `{change.path}` {cell(package)}, {summary.KINDS[kind].other or summary.KINDS[kind].one}, for example {cell(found_[0][1])}: was \"{was_}\", now \"{now_}\": " + _cves([cve for cve, _ in found_]))
+            continue
         for listed_rows, told in ((change.lowered, "was"), (change.against_major, "was, by the rows of the major release,")):
             by_step: dict[tuple[str, str, Statement, Statement], list[str]] = defaultdict(list)
             for package, module, cve, old_statement, new_statement in listed_rows:
