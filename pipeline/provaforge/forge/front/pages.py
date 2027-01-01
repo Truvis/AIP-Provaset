@@ -364,10 +364,10 @@ def foreign(text: str) -> bool:
     """Whether one sentence of a passage is in another language than English. A list of versions or a part of a configuration is none."""
     for sentence in re.split(r"(?<=[.!?:\u3002])\s+", text):
         letters = [ch for ch in sentence if ch.isalpha()]
-        if sum(ord(ch) > 0x24F for ch in letters) * 4 > max(len(letters), 1):
+        if (others := sum(ord(ch) > 0x24F for ch in letters)) >= 8 and others * 4 > len(letters):  # a menu of languages and a name are none
             return True
-        words = re.findall(r"[^\W\d_]+", sentence.lower())
-        other, english = sum(word in _OTHERS for word in words), sum(word in _ENGLISH for word in words)
+        words = re.findall(r"(?<!\S)[(\"']?([^\W\d_]+)(?=[\s.,;:!?)\"']|$)", sentence.lower())  # whole words: "es" and "de" stand in every dump of registers
+        other, english = len({word for word in words if word in _OTHERS}), len({word for word in words if word in _ENGLISH})
         if other >= 4 and other > 2 * english:
             return True
     return False
