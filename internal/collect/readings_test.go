@@ -421,6 +421,11 @@ func TestHostileReadings(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		for name, r := range got {
+			if text := r.Text() + r.Unread; len(text) > 400 {
+				t.Errorf("%s has %d bytes of the machine", name, len(text))
+			}
+		}
 		if strings.Contains(string(data), `\u001b`) || strings.Contains(string(data), `\u0000`) {
 			t.Errorf("a control character of the machine: %.300s", data)
 		}

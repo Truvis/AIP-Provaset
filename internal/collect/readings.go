@@ -125,6 +125,9 @@ func (r *reader) wants(fact string, names ...string) bool {
 
 func (r *reader) set(a applies.Ask, value model.Reading) {
 	value.Shown, value.Unread = printable(value.Shown, 100), printable(value.Unread, 100)
+	for i, v := range value.Values {
+		value.Values[i] = printable(v, 100)
+	}
 	r.out[a.Reading()] = value
 }
 
