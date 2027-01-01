@@ -106,10 +106,19 @@ func TestLintRefusesHarm(t *testing.T) {
 		"a restart in other letters":     {good, web("GET", "/admin/ShutDown"), "action"},
 		"a memory dump":                  {good, web("GET", "/actuator/heapdump"), "action"},
 		"a login":                        {good, web("GET", "/login"), "action"},
-		"a first set-up":                 {good, web("GET", "/SetupWizard.aspx/x"), "ending of a program"},
+		"a first set-up":                 {good, web("GET", "/SetupWizard.aspx/x"), "action"},
 		"a program":                      {good, web("GET", "/x/y.php"), "ending of a program"},
 		"a program with a tail":          {good, web("GET", "/x/y.cgi/z"), "action"},
 		"everything of a server by GET":  {good, web("GET", "*"), "OPTIONS"},
+		"a restart in one word":          {good, web("GET", "/rebootSystem"), "action"},
+		"a restart behind a word":        {good, web("GET", "/systemReboot"), "action"},
+		"a restart without a hump":       {good, web("GET", "/restartserver"), "action"},
+		"a deletion in one word":         {good, web("GET", "/api/deleteAll"), "action"},
+		"the end of a session, parted":   {good, web("GET", "/log-out"), "action"},
+		"the end of a session, in words": {good, web("GET", "/logMeOut"), "action"},
+		"the end of all sessions":        {good, web("GET", "/expireSessions"), "action"},
+		"the end of a program":           {good, web("GET", "/quitquitquit"), "action"},
+		"a job":                          {good, web("GET", "/wp-cron"), "action"},
 		"TRACE of a page":                {good, web("TRACE", "/x"), "TRACE"},
 		"a deep path":                    {good, web("GET", "/a/b/c/d/e/f/g"), "six"},
 		// another class, another place
@@ -291,6 +300,45 @@ func TestUnreadTestsOnlyAsk(t *testing.T) {
 	}
 	if x := (Loaded{Test: l}); x.Reviewed() || x.Refused() == "" {
 		t.Error("an unsigned file is taken for a reviewed one")
+	}
+}
+
+// TestUnreadTestsAskForKnownPages: no list of bad words holds off every path that does
+// something, so a file that nobody has read gets a page of the engine's own list or none.
+func TestUnreadTestsAskForKnownPages(t *testing.T) {
+	ask := func(method, path string, reviewed bool) string {
+		s := strings.Replace(good, `"method":"OPTIONS","path":"/"}`, `"method":"`+method+`","path":"`+path+`"}`, 1)
+		if reviewed {
+			s = strings.Replace(s, `"reviewed_by":[]`, `"reviewed_by":["Jane Example"]`, 1)
+		}
+		return s
+	}
+	for _, c := range []struct {
+		name, test string
+		added      bool
+		loaded     int
+	}{
+		{"a known page", ask("GET", "/jsonapi", false), true, 1},
+		{"the first page", ask("HEAD", "/", false), true, 1},
+		{"what the server offers for any path", ask("OPTIONS", "/files/x", false), true, 1},
+		{"a page that nobody knows", ask("GET", "/maintenance/begin", false), true, 0},
+		{"the same with HEAD", ask("HEAD", "/maintenance/begin", false), true, 0},
+		{"the same, and the added file names a person", ask("GET", "/maintenance/begin", true), true, 0},
+		{"the same, read by nobody, with the key that may do everything", ask("GET", "/maintenance/begin", false), false, 0},
+		{"the same, and a person has read it", ask("GET", "/maintenance/begin", true), false, 1},
+	} {
+		_, tests, skipped, err := ParseSet(pack(t, c.test), MinEngine, c.added)
+		if err != nil || len(tests) != c.loaded {
+			t.Errorf("%s: %d loaded, %v %v", c.name, len(tests), skipped, err)
+		}
+		if c.loaded == 0 && (len(skipped) != 1 || !strings.Contains(skipped[0].Reason, "none of the pages")) {
+			t.Errorf("%s: %v", c.name, skipped)
+		}
+	}
+	for _, p := range pages {
+		if why := checkPath("GET", p); why != "" {
+			t.Errorf("%s is on the list and refused: %s", p, why)
+		}
 	}
 }
 

@@ -132,6 +132,27 @@ var ports = map[string][]int{
 
 var webPorts = []int{80, 443, 8080, 8443, 8000, 8888}
 
+// single are the programs that speak one language on every port that they have.
+var single = []string{"sshd", "redis-server", "valkey-server", "mongod", "named", "unbound", "exim4", "exim"}
+
+// MayAsk reports whether a port that no test names can be asked when the machine says that the
+// program listens there.
+func MayAsk(program string, port int) bool {
+	return slices.Contains(single, program) || slices.Contains(ports[program], port)
+}
+
+// accounts are the names under which the packages of a program run it. A program that is not
+// here runs as root at first, like the one that passes a port on to a container.
+var accounts = map[string][]string{
+	"redis-server": {"redis"}, "valkey-server": {"valkey", "redis"}, "mongod": {"mongodb", "mongod"},
+	"java": {"tomcat", "tomcat7", "tomcat8", "tomcat9", "tomcat10", "tomcat11"},
+}
+
+// RunsAs reports whether an account is one that only runs one of these programs.
+func RunsAs(programs []string, account string) bool {
+	return account != "" && slices.ContainsFunc(programs, func(p string) bool { return slices.Contains(accounts[p], account) })
+}
+
 // ClassOf computes the class of a test from its steps. A step that is not on the list
 // counts as touching, which is the class that nobody gets without asking.
 func ClassOf(steps []Step) model.TestClass {

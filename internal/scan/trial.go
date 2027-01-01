@@ -63,7 +63,7 @@ func Try(ctx context.Context, target string, raw []byte, opts Options, touch boo
 	var way func() *place
 	lost := func() error { return nil }
 	if isHTTP(target) {
-		way = func() *place { return s.webPlace(target) }
+		way = func() *place { return s.webPlace(ctx, target) }
 	} else {
 		t, err := s.open(ctx, target)
 		if err != nil {

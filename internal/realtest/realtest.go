@@ -265,8 +265,12 @@ func (l Loaded) Reviewed() bool { return l.Signed && !l.Added && l.Provenance.Re
 // Refused says why the engine never runs this test, "" when it may. It does not look at what
 // the file says about its own class.
 func (l Loaded) Refused() string {
-	if ClassOf(l.Steps) != model.ClassAsks && !l.Reviewed() {
+	switch {
+	case l.Reviewed():
+	case ClassOf(l.Steps) != model.ClassAsks:
 		return "no person has read it, and such a test may only ask: it has unusual input for the program with the flaw"
+	case Unlisted(l.Steps) != "":
+		return "no person has read it, and it asks a web server for " + Unlisted(l.Steps) + ", which is none of the pages that the engine knows as harmless"
 	}
 	return ""
 }

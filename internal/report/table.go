@@ -401,6 +401,9 @@ func (t *table) tried(list []model.Tried) {
 		t.line("    %s  %s (test %s%s)", tryWords[x.Result], clean(text, tableTextMax), clean(x.Test, 64), unread)
 		if x.Result != model.TryNotChecked {
 			t.line("      tried by %s, from %s, at %s", clean(x.As, 200), clean(x.From, 200), clean(x.To, 300))
+			if x.Doubt != "" {
+				t.line("      %s", clean(x.Doubt, 200))
+			}
 		}
 		flaws := x.Flaws
 		more := ""

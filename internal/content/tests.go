@@ -2,6 +2,7 @@ package content
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -20,6 +21,10 @@ const (
 	RealTestsFile          = "real-tests.json"
 	RealTestsSignatureFile = "real-tests.json.sig"
 	testsDirName           = "tests"
+	// takenBackFile keeps the names of the tests that the first part has taken back, in the state
+	// directory. Without it a source that leaves the file with the tests out, or sends a
+	// damaged one, would bring a test back that a person has ended.
+	takenBackFile = "tests-taken-back.json"
 )
 
 // errNoTests: the release has no real tests, which is no fault.
@@ -51,6 +56,51 @@ func (s *Set) addTests(raw []byte, engine string, added bool) error {
 	}
 	s.Tests, s.TestsInfo, s.testsTakenBack = tests, model.TestsInfo{Loaded: len(tests), Skipped: skipped}, file.TakenBack
 	return nil
+}
+
+// takenBack is what the state directory knows about the tests that the first part takes back.
+type takenBack struct {
+	Names []string `json:"names"`
+	// Unsure: the last pull found a file with real tests that it could not use, and nobody knows
+	// whether it takes more of them back.
+	Unsure bool `json:"unsure,omitempty"`
+}
+
+var errUnsure = errors.New("the last pull could not use the real tests of the part that persons have read")
+
+// keepTakenBack writes the list down, and recallTakenBack reads it when the file with the tests
+// is not at hand or not usable.
+func (s *Set) keepTakenBack(stateDir string, unsure bool) error {
+	list := takenBack{Names: s.testsTakenBack, Unsure: unsure}
+	if list.Names == nil {
+		list.Names = []string{}
+	}
+	data, err := json.Marshal(list)
+	if err != nil {
+		return err
+	}
+	return replaceFile(stateDir, takenBackFile, append(data, '\n'))
+}
+
+func (s *Set) recallTakenBack(stateDir string) {
+	root, err := os.OpenRoot(stateDir)
+	if err != nil {
+		return
+	}
+	defer root.Close()
+	raw, err := readRootFile(root, takenBackFile, realtest.MaxSetBytes)
+	if errors.Is(err, fs.ErrNotExist) {
+		return
+	}
+	var list takenBack
+	if err == nil {
+		err = json.Unmarshal(raw, &list)
+	}
+	if err == nil && list.Unsure {
+		err = errUnsure
+	}
+	s.testsTakenBack = list.Names
+	s.noTests(err)
 }
 
 // noTests notes why the real tests are missing. That the content has none is no problem.
@@ -93,12 +143,23 @@ func (s *Set) pullTests(ctx context.Context, src source, keys []model.PublicKey,
 	if err != nil {
 		_ = os.Remove(filepath.Join(statePath, RealTestsFile))
 		_ = os.Remove(filepath.Join(statePath, RealTestsSignatureFile))
+		if !added {
+			s.recallTakenBack(statePath)
+			if kerr := s.keepTakenBack(statePath, !errors.Is(err, errNoTests)); kerr != nil {
+				s.noTests(kerr)
+			}
+			s.TestsInfo.Problems = nil // the cause of this pull is the one to say
+		}
 		s.noTests(err)
 		return
 	}
 	// Two files cannot be replaced at once. A pair that does not fit is refused when it is
 	// read.
-	if err := errors.Join(replaceFile(statePath, RealTestsFile, raw), replaceFile(statePath, RealTestsSignatureFile, sig)); err != nil {
+	err = errors.Join(replaceFile(statePath, RealTestsFile, raw), replaceFile(statePath, RealTestsSignatureFile, sig))
+	if !added {
+		err = errors.Join(err, s.keepTakenBack(statePath, false))
+	}
+	if err != nil {
 		s.noTests(fmt.Errorf("the real tests are used now and could not be kept: %w", err))
 	}
 }
@@ -113,13 +174,15 @@ func (s *Set) loadTests(stateDir, engine string, added bool) {
 	}
 	defer root.Close()
 	raw, err := readRootFile(root, RealTestsFile, realtest.MaxSetBytes)
-	if errors.Is(err, fs.ErrNotExist) {
-		return
-	}
 	if err == nil {
 		err = s.addTests(raw, engine, added)
 	}
-	s.noTests(err)
+	if err != nil && !added {
+		s.recallTakenBack(stateDir)
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		s.noTests(err)
+	}
 }
 
 // dirTests reads the tests of a content directory that is used without a state directory.
@@ -170,8 +233,10 @@ func (s *Set) unsignedTests(src *dirSource) {
 
 // AllTests are the real tests of both parts of the content, and what became of their files.
 // The first part has the last word about the second one: of two tests with one name the one
-// of the first part counts, and a name that it takes back does not run. Past the expiry of
-// the added part none of its tests runs.
+// of the first part counts, also when this engine cannot use it, and a name that it takes back
+// does not run. When the file of the first part is there and cannot be used, nobody knows what
+// it takes back, and no test of the second part runs. Past the expiry of the added part none
+// of its tests runs.
 func (s *Set) AllTests() ([]realtest.Loaded, model.TestsInfo) {
 	tests, info := slices.Clone(s.Tests), s.TestsInfo
 	info.Skipped, info.Problems = slices.Clone(info.Skipped), slices.Clone(info.Problems)
@@ -182,9 +247,14 @@ func (s *Set) AllTests() ([]realtest.Loaded, model.TestsInfo) {
 	for _, t := range s.Tests {
 		own[t.ID] = true
 	}
+	for _, t := range s.TestsInfo.Skipped {
+		own[t.ID] = true
+	}
 	for _, t := range s.Added.Tests {
 		why := ""
 		switch {
+		case len(s.TestsInfo.Problems) > 0:
+			why = "the real tests of the part that persons have read cannot be used, and nobody knows which ones they take back"
 		case slices.Contains(s.testsTakenBack, t.ID):
 			why = "the part that persons have read takes it back"
 		case own[t.ID]:

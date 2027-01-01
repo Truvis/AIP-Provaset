@@ -216,8 +216,50 @@ var actions = regexp.MustCompile(`(?i)(^|[/._-])(` + strings.Join([]string{
 	"login", "logon", "logout", "logoff", "signin", "signout", "password", "passwd", "token", "cgi", "cgi-bin", "cgi-mod", "fcgi-bin", "goform", "hnap1?", "soap", "stok", "setup", "wizard", "init", "factory", "default", "firmware", "flash",
 }, "|") + `)($|[/._-])`)
 
+// stems are words that stand for doing something wherever they are in a path, also inside of a
+// longer word: "/rebootSystem", "/deleteAll", "/log-out". The list above needs a word of its
+// own, because "on", "set" or "add" are a part of many harmless ones.
+var stems = regexp.MustCompile(`reboot|restart|shutdown|poweroff|powercycle|halt|delete|remove|erase|wipe|destroy|purge|truncate|undeploy|uninstall|install|logout|logoff|logmeout|logon|login|signout|signoff|signin|signup|expire|invalidate|revoke|reset|restore|reload|reindex|rebuild|resync|quit|terminate|suspend|upload|upgrade|firmware|factory|execute|command|shell|cron|heapdump|threaddump|snapshot|rotate|drain|quiesce|failover|rollback|migrate|password|passwd|unlock|disable|enable|unsubscribe`)
+
 // program endings of a file that a web server starts.
 var programs = regexp.MustCompile(`(?i)\.(cgi|fcgi|sh|bash|pl|py|rb|exe|dll|bat|cmd|com|ps1|asp|aspx|ashx|asmx|jsp|jspx|do|action|php[0-9]?|phtml|cfm|lua|tcl)($|/)`)
+
+// hump is the place inside of a word where a new one begins: "rebootNow".
+var hump = regexp.MustCompile(`([a-z0-9])([A-Z])`)
+
+// pages are the paths that a test may ask for with GET and HEAD although no person has read
+// it. No list of bad words holds off every path that does something, so for a file that
+// nobody has looked at the way round counts: only what stands here. Each one is the page
+// itself, as its maker describes it, and reading it changes nothing. OPTIONS runs nothing of
+// an application, and is free.
+var pages = []string{
+	"/", "/robots.txt", "/favicon.ico",
+	"/api/org",                 // Grafana: the organisation of who asks
+	"/api/v1/settings",         // Argo CD: the settings for its own page
+	"/app",                     // PaperCut: the page for administrators
+	"/axis/services",           // Apache Axis: the list of services
+	"/cpmws/",                  // Check Point: the service for management
+	"/fmi/xml/fmresultset.dtd", // FileMaker: a grammar
+	"/geoserver/web/",          // GeoServer: the first page
+	"/info/",                   // MONAI Label: the list of models
+	"/jsonapi",                 // Drupal: the list of kinds of content
+	"/mcp/",                    // LiteLLM
+	"/pa",                      // Switchvox
+	"/rps/",                    // AhsayCBS
+	"/surveys/",                // REDCap
+	"/fmi/webd",                // FileMaker: the first page
+}
+
+// Unlisted returns the first path of a test that only a person can let through, "" when there
+// is none.
+func Unlisted(steps []Step) string {
+	for _, s := range steps {
+		if s.Step == StepHTTP && s.Method != "OPTIONS" && !slices.Contains(pages, s.Path) {
+			return s.Path
+		}
+	}
+	return ""
+}
 
 // checkPath says why a path is not asked, "" when it may be.
 func checkPath(method, path string) string {
@@ -247,7 +289,14 @@ func checkPath(method, path string) string {
 	if len(parts) > 6 {
 		return "the path has more than six parts"
 	}
-	if w := actions.FindString(path); w != "" {
+	w := actions.FindString(path)
+	if w == "" {
+		w = actions.FindString(hump.ReplaceAllString(path, "$1-$2"))
+	}
+	if w == "" {
+		w = stems.FindString(strings.ToLower(strings.NewReplacer(".", "", "_", "", "-", "").Replace(path)))
+	}
+	if w != "" {
 		return fmt.Sprintf("%q in the path stands for an action or a door to programs", strings.Trim(w, "/._-"))
 	}
 	if w := programs.FindString(path); w != "" {

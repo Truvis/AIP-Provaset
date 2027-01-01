@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"slices"
 	"strings"
@@ -79,7 +80,11 @@ type Runner struct {
 	connections, commands int
 	last                  time.Time
 	self                  *identity
+	guard                 *string // why nothing is asked on a machine that is watched
 	sent, received        int64
+	// known are the answers that this machine has given already. The same question is put once,
+	// however many tests have it.
+	known map[string]realtest.Answer
 }
 
 // Used is what the questions have cost.
@@ -97,11 +102,21 @@ func (r *Runner) Ask(ctx context.Context, s realtest.Step, spot Spot) (a realtes
 	ctx, cancel := context.WithTimeout(ctx, StepTime)
 	defer cancel()
 	sent = describe(s, spot)
+	s.ID = ""
+	key := fmt.Sprintf("%+v %+v", s, spot)
+	if a, ok := r.known[key]; ok {
+		return copied(a), sent
+	}
 	defer func() {
 		if x := recover(); x != nil {
 			a = realtest.Answer{Outcome: realtest.Unclear, Why: "the answer could not be read"}
 		}
-		a = tidy(a)
+		if a = tidy(a); a.Outcome != realtest.NotAsked && ctx.Err() == nil {
+			if r.known == nil {
+				r.known = map[string]realtest.Answer{}
+			}
+			r.known[key] = copied(a)
+		}
 	}()
 	switch s.Step {
 	case realtest.StepSSHHello:
@@ -129,6 +144,11 @@ var phrases = map[string]func(net.Conn) realtest.Answer{
 	realtest.PhraseMongoHello:  func(c net.Conn) realtest.Answer { return mongoHello(c, false) },
 	realtest.PhraseMongoHelloZ: func(c net.Conn) realtest.Answer { return mongoHello(c, true) },
 	realtest.PhraseSMTPEhlo:    smtpEhlo,
+}
+
+func copied(a realtest.Answer) realtest.Answer {
+	a.Fields = maps.Clone(a.Fields)
+	return a
 }
 
 func held(why string) realtest.Answer {

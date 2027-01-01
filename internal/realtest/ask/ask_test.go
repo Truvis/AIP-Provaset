@@ -8,6 +8,7 @@ import (
 	"crypto/tls"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -292,9 +294,17 @@ func TestDNS(t *testing.T) {
 	for _, c := range []struct {
 		flags           byte
 		recursion, code string
-	}{{0x80, "yes", "noerror"}, {0x00, "no", "noerror"}, {0x05, "no", "refused"}, {0x8f, "yes", "other"}} {
-		a := ask(func(b []byte) []byte { b[2], b[3] = 0x81, c.flags; return b })
-		if a.Outcome != realtest.Answered || a.Fields["recursion"][0] != c.recursion || a.Fields["code"][0] != c.code {
+	}{{0x80, "yes", "noerror"}, {0x00, "no", "noerror"}, {0x05, "no", "refused"}, {0x8f, "yes", "other"},
+		{0x02, "", "servfail"}, {0x01, "", "formerr"}, {0x04, "", "notimp"}} { // an error that says nothing about it
+		a := ask(func(b []byte) []byte {
+			// Nothing that would make the server ask others, and a name that it has itself.
+			if b[2] != 0 || !bytes.Contains(b, []byte("\x03127\x07in-addr\x04arpa\x00\x00\x06\x00\x01")) {
+				t.Errorf("the question is %q", b)
+			}
+			b[2], b[3] = 0x81, c.flags
+			return b
+		})
+		if a.Outcome != realtest.Answered || strings.Join(a.Fields["recursion"], " ") != c.recursion || a.Fields["code"][0] != c.code {
 			t.Errorf("%x: %+v", c.flags, a)
 		}
 	}
@@ -416,9 +426,14 @@ func many(n int) []string {
 
 func TestLimits(t *testing.T) {
 	spot := serve(t, says("+PONG\r\n"))
+	other := func(i int) Spot { // the same question twice is put once, so each one is another
+		x := spot
+		x.Host = fmt.Sprintf("name-%d", i)
+		return x
+	}
 	r := runner()
 	for i := range MaxConnections + 2 {
-		a, _ := r.Ask(t.Context(), tcp(realtest.PhraseRedisPing), spot)
+		a, _ := r.Ask(t.Context(), tcp(realtest.PhraseRedisPing), other(i))
 		if (a.Outcome == realtest.Answered) != (i < MaxConnections) {
 			t.Errorf("connection %d: %+v", i+1, a)
 		}
@@ -430,8 +445,8 @@ func TestLimits(t *testing.T) {
 	for range 4 {
 		r := runner()
 		r.Ledger = l
-		for range 2 {
-			if a, _ := r.Ask(t.Context(), tcp(realtest.PhraseRedisPing), spot); a.Outcome == realtest.Answered {
+		for i := range 2 {
+			if a, _ := r.Ask(t.Context(), tcp(realtest.PhraseRedisPing), other(i)); a.Outcome == realtest.Answered {
 				count++
 			} else if !strings.Contains(a.Why, "ten minutes") {
 				t.Errorf("%+v", a)
@@ -449,10 +464,37 @@ func TestLimits(t *testing.T) {
 	r = runner()
 	r.Rest = 150 * time.Millisecond
 	began := time.Now()
-	r.Ask(t.Context(), tcp(realtest.PhraseRedisPing), spot)
-	r.Ask(t.Context(), tcp(realtest.PhraseRedisPing), spot)
+	r.Ask(t.Context(), tcp(realtest.PhraseRedisPing), other(1))
+	r.Ask(t.Context(), tcp(realtest.PhraseRedisPing), other(2))
 	if took := time.Since(began); took < 150*time.Millisecond {
 		t.Errorf("no rest: %s", took)
+	}
+}
+
+// TestOneQuestionOnce: a hundred tests with the same question make one connection to a machine,
+// and nobody can change the answer that another test got.
+func TestOneQuestionOnce(t *testing.T) {
+	var asked atomic.Int32
+	spot := serve(t, func(c net.Conn) {
+		asked.Add(1)
+		c.Read(make([]byte, 100))
+		io.WriteString(c, "+PONG\r\n")
+	})
+	r := runner()
+	for i := range 100 {
+		s := tcp(realtest.PhraseRedisPing)
+		s.ID = fmt.Sprintf("step%d", i)
+		a, sent := r.Ask(t.Context(), s, spot)
+		if a.Outcome != realtest.Answered || strings.Join(a.Fields["reply"], "") != "pong" || sent == "" {
+			t.Fatalf("question %d: %+v", i, a)
+		}
+		delete(a.Fields, "reply")
+	}
+	if n := asked.Load(); n != 1 || r.Used().Connections != 1 {
+		t.Errorf("%d connections", n)
+	}
+	if a, _ := r.Ask(t.Context(), tcp(realtest.PhraseMongoHello), spot); a.Outcome == realtest.Answered || asked.Load() != 2 {
+		t.Errorf("another question got the answer of the first: %+v", a)
 	}
 }
 
@@ -546,6 +588,9 @@ func TestKernelAnswers(t *testing.T) {
 			if !ok {
 				x, ok = replies[argv[0]]
 			}
+			if !ok && argv[0] == "ls" { // no program that watches the machine
+				x, ok = reply{err: "ls: cannot access '/opt/CrowdStrike': No such file or directory", code: 2}, true
+			}
 			if !ok || x.missing {
 				return nil, ErrNoCommand
 			}
@@ -557,6 +602,8 @@ func TestKernelAnswers(t *testing.T) {
 	ns := realtest.Step{Step: realtest.StepKernelAsk, Question: realtest.QuestionUserNS}
 	bpf := realtest.Step{Step: realtest.StepKernelAsk, Question: realtest.QuestionBPF}
 	sctp := realtest.Step{Step: realtest.StepKernelAsk, Question: realtest.QuestionSocket, Family: "sctp"}
+	// What kmod says on Debian 12 about the two names that the kernel asks for.
+	noName := reply{err: "modprobe: FATAL: Module net-pf-2-proto-132-type-1 not found in directory /lib/modules/6.1.0-13-amd64", code: 1}
 	me := reply{out: status(plain, none)}
 	missing := reply{err: "cat: " + appArmorUserns + ": No such file or directory", code: 1}
 	for _, c := range []struct {
@@ -587,6 +634,11 @@ func TestKernelAnswers(t *testing.T) {
 		{"a part that would be loaded", sctp, map[string]reply{"cat": me, "modprobe": {out: "insmod /lib/modules/6.12/kernel/net/sctp/sctp.ko.xz \n"}, "perl": {out: "taken\n"}}, realtest.NotAsked, "", "perl"},
 		{"a part with a command of its own", sctp, map[string]reply{"cat": me, "modprobe": {out: "install /usr/local/bin/load-sctp\n"}, "perl": {out: "taken\n"}}, realtest.NotAsked, "", "perl"},
 		{"a blocked part", sctp, map[string]reply{"cat": me, "modprobe": {out: "install /bin/false \n"}, "perl": {out: "refused 93\n"}}, realtest.Answered, "refused", ""},
+		{"a part with the second name only", sctp, map[string]reply{"cat": me, "modprobe net-pf-2-proto-132-type-1": noName, "modprobe net-pf-2-proto-132": {out: "insmod /lib/modules/6.1.0-13-amd64/kernel/net/sctp/sctp.ko \n"}, "perl": {out: "taken\n"}}, realtest.NotAsked, "", "perl"},
+		{"a part with the second name only, blocked", sctp, map[string]reply{"cat": me, "modprobe net-pf-2-proto-132-type-1": noName, "modprobe net-pf-2-proto-132": {out: "install /bin/true \n"}, "perl": {out: "refused 93\n"}}, realtest.Answered, "refused", ""},
+		{"a machine that is watched", bpf, map[string]reply{"cat": me, "ls": {out: "/opt/CrowdStrike\n", err: "ls: cannot access '/opt/traps': No such file or directory", code: 2}, "perl": {out: "taken\n"}}, realtest.NotAsked, "", "perl"},
+		{"a machine that is watched, namespaces", ns, map[string]reply{"cat /proc/self/status": me, "cat": missing, "ls": {out: "/etc/falco\n", code: 2}, "unshare": {}}, realtest.NotAsked, "", "unshare"},
+		{"nobody knows whether it is watched", bpf, map[string]reply{"cat": me, "ls": {missing: true}, "perl": {out: "taken\n"}}, realtest.NotAsked, "", "perl"},
 		{"a part that is not built", sctp, map[string]reply{"cat": me, "modprobe": {err: "modprobe: FATAL: Module net-pf-2-proto-132-type-1 not found in directory /lib/modules/6.12", code: 1}, "perl": {out: "refused 93\n"}}, realtest.Answered, "refused", ""},
 		{"modprobe cannot say", sctp, map[string]reply{"cat": me, "modprobe": {err: "modprobe: FATAL: odd", code: 1}, "perl": {out: "taken\n"}}, realtest.NotAsked, "", "perl"},
 		{"without modprobe", sctp, map[string]reply{"cat": me, "perl": {out: "taken\n"}}, realtest.NotAsked, "", "perl"},

@@ -312,6 +312,47 @@ func TestTheKeyThatAddsBringsQuestionsOnly(t *testing.T) {
 			}
 		})
 	}
+	// What was taken back stays so, whatever becomes of the file that says it: a source that
+	// leaves it out or sends a damaged one brings no test back.
+	for name, c := range map[string]struct {
+		publish func(a *adder)
+		want    string
+	}{
+		"the file is left out": {func(a *adder) {
+			os.Remove(filepath.Join(a.source, RealTestsFile))
+			os.Remove(filepath.Join(a.source, RealTestsSignatureFile))
+		}, "not kernel-bpf: the part that persons have read takes it back"},
+		"the file is damaged":              {func(a *adder) { mustWrite(t, filepath.Join(a.source, RealTestsFile), []byte("{}")) }, "not kernel-bpf: the real tests of the part that persons have read cannot be used"},
+		"its signature is left out":        {func(a *adder) { os.Remove(filepath.Join(a.source, RealTestsSignatureFile)) }, "not kernel-bpf: the real tests of the part that persons have read cannot be used"},
+		"signed with the key that adds":    {func(a *adder) { a.publishTests(a.priv) }, "not kernel-bpf: the real tests of the part that persons have read cannot be used"},
+		"a person takes nothing back more": {func(a *adder) { a.publishTests(a.fixture.priv) }, "+kernel-bpf"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := withAdder(t)
+			a.publish(5, own(t, "CVE-2099-0001"))
+			a.add(1, own(t, "CVE-2099-0002"))
+			a.publishTestsBack(a.fixture.priv, []string{"kernel-bpf"})
+			a.addTests(a.priv, nil, kernel)
+			a.mustPull()
+			c.publish(a)
+			for range 2 { // and the next pull does not forget it
+				for way, set := range map[string]*Set{"pull": a.mustPull(), "state": must(loadActive(a.state, a.now))(t)} {
+					if got := all(set); !strings.HasPrefix(got, c.want) {
+						t.Errorf("%s: %s, want %s", way, got, c.want)
+					}
+				}
+			}
+		})
+	}
+	// A test of the first part that this engine cannot use keeps its name all the same.
+	late := withAdder(t)
+	late.publish(5, own(t, "CVE-2099-0001"))
+	late.add(1, own(t, "CVE-2099-0002"))
+	late.publishTests(late.fixture.priv, bytes.Replace(kernel, []byte(`"bpf-program"`), []byte(`"a-later-question"`), 1))
+	late.addTests(late.priv, nil, kernel)
+	if got := all(late.mustPull()); !strings.HasPrefix(got, "not kernel-bpf: ") || !strings.Contains(got, "has a test with this name") {
+		t.Error(got)
+	}
 	// Past its expiry the added part asks nothing any more.
 	a := withAdder(t)
 	a.publish(5, own(t, "CVE-2099-0001"))
