@@ -149,10 +149,10 @@ def _images(args: argparse.Namespace) -> int:
 
 
 def _dates(args: argparse.Namespace) -> int:
-    """One small request for each fixed version of Debian, and the change log of CentOS Stream for each row of a whole release
-    of Red Hat. The answers stay in the directory of the lists."""
+    """Every version that Debian and Ubuntu published of the sources in the rows, one small request for each fixed version of
+    Debian, and the change log of CentOS Stream for each row of a whole release of Red Hat. All of it stays in the directory of the lists."""
     from .. import stream
-    from ..front.published import HOSTS
+    from ..front.published import HOSTS, MAX_PAGES, launchpad_url, snapshot_url
     from ...config import FEED_HOSTS, HostPolicy
     from ...fetch import FetchError, HttpFetcher
     from .attacks.rows import day_file
@@ -160,12 +160,30 @@ def _dates(args: argparse.Namespace) -> int:
 
     lists = Path(args.lists)
     fetcher = HttpFetcher(policy=HostPolicy(feed_hosts=(*FEED_HOSTS, *HOSTS)), cache_dir=lists / "http", offline=False)
-    new = old = missing = 0
+    new = old = missing = lists_new = 0
     wanted = [tuple(text.split("=", 1)) for text in args.version]
     logs = {}
     for document in map(read_json, map(Path, args.rows)):
         logs |= {(r["package"], r["release"]): None for r in (document.get("applicability") or document)["rows"] if stream.has_one(r)}
         wanted += [(r["package"], r["fixed"]) for r in own_rows((document.get("applicability") or document)["rows"]) if r["distro"] == "debian" and r["package_kind"] == "source"]
+        for row in (document.get("applicability") or document)["rows"]:
+            distro, source = row["distro"], row["package"]
+            # Ubuntu has dozens of kernels with thousands of builds each, and the attacks on a kernel do not ask for them.
+            if row["package_kind"] != "source" or distro not in ("debian", "ubuntu") or distro == "ubuntu" and source.startswith("linux"):
+                continue
+            url, page = snapshot_url(source) if distro == "debian" else launchpad_url(source), 0
+            while url and page < MAX_PAGES:
+                target = lists / (f"snapshot-{source}.json" if distro == "debian" else f"launchpad-{source}-{page}.json")
+                if not target.is_file():
+                    try:
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        target.write_bytes(fetcher.get(url, max_bytes=64 << 20, purpose="feed").body)
+                        lists_new += 1
+                    except FetchError as exc:
+                        if exc.status != 404:
+                            raise PipelineError(f"{source}: {exc}") from exc
+                        target.write_text('{"result": [], "entries": []}', encoding="utf-8")
+                url, page = read_json(target).get("next_collection_link") if distro == "ubuntu" else None, page + 1
     for source, version in dict.fromkeys(wanted):
         target = lists / day_file(source, version)
         if target.is_file():
@@ -180,6 +198,7 @@ def _dates(args: argparse.Namespace) -> int:
                 continue
             target.write_bytes(got.body)
             new += 1
+    print(f"{lists_new} lists of published versions fetched")
     print(f"{new} days fetched, {old} were there, {missing} versions are not known to snapshot.debian.org")
     found = none = 0
     for package, major in logs:
@@ -228,7 +247,7 @@ def register(commands: argparse._SubParsersAction) -> None:
     clean.add_argument("--image-prefix", default="provaset-forge-lab")
     clean.add_argument("--name-prefix", default="provaset-forge")
     clean.set_defaults(func=_clean)
-    days = commands.add_parser("dates", help="fetch the day on which Debian published each fixed version, to see a row that ends too early")
+    days = commands.add_parser("dates", help="fetch what back --lists reads: every published version of the sources in the rows, the day of each fixed version of Debian, and the change logs of CentOS Stream")
     days.add_argument("rows", nargs="*", help="rows.json, or a detection")
     days.add_argument("--lists", required=True)
     days.add_argument("--version", action="append", default=[], metavar="SOURCE=VERSION", help="one more build")

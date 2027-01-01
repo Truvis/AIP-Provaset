@@ -368,7 +368,7 @@ orders.merge(...) -> dict                             # work orders with the num
 | `bench hold-back --out FILE` | Draws flaws whose names nobody sees, into a file outside of the repository |
 | `bench replay --detections DIR --scanner BIN` | The proof of the library: the checks of batch 1 before their repair |
 
-`--lists` is the cache of `lab/tools/published_versions.py`. Without it the classes about published versions say that they did not run. `images --build` makes the images that the recipes need, and `dates` fetches the day of each fixed version of Debian and the change logs of CentOS Stream.
+`--lists` is the cache of `lab/tools/published_versions.py`. Without it the classes about published versions say that they did not run. `dates` fetches what is missing there: every published version of the sources in the rows, the day of each fixed version of Debian, and the change logs of CentOS Stream.
 
 **Rules between them**
 

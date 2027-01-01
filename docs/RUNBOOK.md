@@ -536,7 +536,7 @@ python -m provaforge.forge back CVE-2023-51764 --work ../work --lists ../work/li
 | `fall_back` | The version rows stand in `detection/fallback/` and can be used. The reason says what kept the condition back. Mostly it is a program that the lab has no recipe for (`docs/DETECTION_ENGINE.md` section 5) |
 | `refuse` | Not even the rows can be used. The reason names the build or the row. Repair the feed or ask a person |
 
-**The lists have to be complete before `back` runs.** `--other-builds` reads snapshot.debian.org, api.launchpad.net and gitlab.com. `back --lists` reads files. `lab/tools/published_versions.py --cache work/lists` fetches those of Debian and Ubuntu, `dates` the rest.
+**The lists have to be complete before `back` runs.** `--other-builds` reads snapshot.debian.org, api.launchpad.net and gitlab.com. `back --lists` reads files. `dates` fetches them for the rows of one flaw, as above.
 
 **After a change of the rules for readers** old answers are void, and `read` asks again. `--older-rules` takes them all the same, to measure the engine. A check for a release needs answers to the rules of today, and the page says so.
 

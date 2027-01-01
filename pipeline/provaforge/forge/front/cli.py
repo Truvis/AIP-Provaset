@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -30,10 +29,10 @@ WAITING = 3
 
 
 def _scanner(named: str | None):
-    """The scanner that judges the rows, when there is one."""
-    from ..back.scanner import Scanner
+    """The scanner that judges the rows, when there is one: the named one, or what "make build" left in the tree."""
+    from ..back.scanner import Scanner, find_binary
 
-    path = named or os.environ.get(ENV_PROVASET_BIN, "").strip()
+    path = named or find_binary()
     if not path:
         return None
     scanner = Scanner(path)
@@ -43,9 +42,9 @@ def _scanner(named: str | None):
 
 def _version(named: str | None) -> str | None:
     """The scanner as inputs.json names it, to see whether a check was tried with another one."""
-    from ..back.scanner import Scanner
+    from ..back.scanner import Scanner, find_binary
 
-    path = named or os.environ.get(ENV_PROVASET_BIN, "").strip()
+    path = named or find_binary()
     return Scanner(path).version()[:128] if path else None
 
 
