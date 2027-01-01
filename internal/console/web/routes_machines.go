@@ -40,7 +40,7 @@ func (s *Server) machinesMoved() []Moved {
 	return []Moved{
 		{From: "/machines/export", Access: viewer, Find: s.dataMoved("machines")},
 		{From: "/machines/save-filter", Access: viewer, To: "/machines"},
-		{From: "/machines/selection", Access: operator, To: "/machines/change"},
+		{From: "/machines/selection", Access: operator, Find: s.selectionMoved},
 		{From: "/machines/{id}/findings", Access: viewer, To: "/machines/{id}"},
 		{From: "/machines/{id}/scans", Access: viewer, To: "/machines/{id}/history"},
 		{From: "/machines/{id}/activity", Access: viewer, To: "/machines/{id}/history"},

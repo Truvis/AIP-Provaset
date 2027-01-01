@@ -283,7 +283,7 @@ func TestAMessageBehindAnotherOne(t *testing.T) {
 
 func TestOneMessageForOneScan(t *testing.T) {
 	v := visit(t, demo.Options{Pace: 1 << 40}, "j.hale")
-	a := v.post("/machines/"+machineOf("web-03")+"/check", nil).has(t, 200, "This machine is being checked now.")
+	a := v.post("/machines/"+machineOf("web-03")+"/check", nil).has(t, 200, "web-03", "waits for its turn")
 	if n := strings.Count(a.Body, "Open the scan"); n != 1 {
 		t.Errorf("%d buttons lead to the scan", n)
 	}

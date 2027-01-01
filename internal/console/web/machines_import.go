@@ -88,7 +88,8 @@ func withColumns(data []byte) (out []byte, bare bool) {
 			return data, false
 		}
 	}
-	if len(first) == 0 {
+	// A first line that is no machine is one with names that nobody knows: "Host,IP,Team".
+	if _, second, _ := strings.Cut(string(first), ","); !strings.ContainsAny(strings.SplitN(second, ",", 2)[0], ".:") {
 		return data, false
 	}
 	return append([]byte(importColumns), bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))...), true

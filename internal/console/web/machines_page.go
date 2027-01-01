@@ -125,6 +125,8 @@ func (t *machineTop) facts(now time.Time, line core.MachineLine) {
 	switch {
 	case m.LastGoodScanAt.IsZero():
 		scanned = "Never scanned"
+	case core.InFuture(m.LastGoodScanAt, now):
+		scanned = "Nobody knows when it was scanned"
 	case line.Failed() || !m.Enabled:
 		scanned = "Last scanned " + onDay(now, m.LastGoodScanAt)
 	}
@@ -188,7 +190,9 @@ func (t *machineTop) trouble(now time.Time, line core.MachineLine, operator bool
 	m := t.machine
 	older := ""
 	if !m.LastGoodScanAt.IsZero() {
-		older = "What stands here is from " + longOrShort(now, m.LastGoodScanAt) + "."
+		if older = "What stands here is from " + longOrShort(now, m.LastGoodScanAt) + "."; core.InFuture(m.LastGoodScanAt, now) {
+			older = ""
+		}
 	}
 	if !m.Enabled {
 		t.Trouble = &Result{Icon: "clock", Lead: "Nobody scans it: it is paused", Text: older}
@@ -197,6 +201,13 @@ func (t *machineTop) trouble(now time.Time, line core.MachineLine, operator bool
 		}
 	} else if line.Trouble != core.TroubleNone {
 		words := machineTroubles[line.Trouble]
+		if keyDecided(m, line.Trouble) {
+			words = [2]string{"Somebody has decided about its host key since the last scan", ""}
+			older = strings.TrimSpace("The next scan tries the login again. " + older)
+		}
+		if line.Trouble == core.TroubleOutdated && core.InFuture(m.LastGoodScanAt, now) {
+			words[0] = "Nobody knows how old the last scan is. Its time is still to come, so the clock of this server was wrong"
+		}
 		t.Trouble = &Result{Icon: "alert", Lead: words[0], Text: older}
 		if line.Trouble == core.TroubleOther || line.Trouble == core.TroublePlatform {
 			t.Trouble.Text = strings.TrimSpace(core.Visible(m.LastError, 200) + " " + older)
@@ -231,6 +242,12 @@ func (t *machineTop) trouble(now time.Time, line core.MachineLine, operator bool
 	if c := m.Containers; c.Open() && c.Count == 0 {
 		note(c.Text())
 	}
+	note(core.OldProgramsText(m.OldPrograms))
+}
+
+// keyDecided: the last scan stopped at a key that waited, and it does not wait any more.
+func keyDecided(m core.Machine, t core.Trouble) bool {
+	return t == core.TroubleKeyWaits && m.HostKey == core.HostKeyApproved
 }
 
 func (t *machineTop) tabs(current string) {
@@ -313,7 +330,9 @@ func (s *Server) machineShow(w http.ResponseWriter, r *Request) error {
 	waitsOnly := list.WaitsOnly || len(f.Kinds) == 1 && f.Kinds[0] == core.VulnWaits
 	if waitsOnly { // the rows are those that wait, because nothing else is there
 		page.Waits = &vulnWaits{Total: list.Total, Rows: page.Rows, Words: waitWords(list.Total, list.WaitsFor), Open: true}
-		page.Rows = nil
+		if page.Rows = nil; len(q["sev"]) == 0 { // the head has zeros and "2 Waiting", and so has the list
+			page.Filters.Chips = nil
+		}
 	} else if list.WaitsTotal > 0 && page.Foot.Next == "" {
 		page.Waits = &vulnWaits{Total: list.WaitsTotal, Applies: list.WaitsApply, Open: len(list.Items) == 0 || q.Get("waits") != "", Words: waitWords(list.WaitsTotal, list.WaitsFor)}
 		for _, v := range list.Waits {
@@ -340,6 +359,8 @@ func (t *machineTop) nothing() *Empty {
 		e.Head, e.Text = "Nothing could be compared", core.VersionStateLabel(m.VersionState)
 	case t.Trouble != nil:
 		e.Head = "Nothing was open at the last good scan"
+	case len(m.OldPrograms) > 0:
+		e.Icon, e.Head = "restart", "Restart needed"
 	case gap != "":
 		e.Head, e.Text = "Nothing to fix in what was scanned", gap
 	default:

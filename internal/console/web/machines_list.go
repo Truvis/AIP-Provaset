@@ -173,10 +173,17 @@ func machineFilters(here listQuery, list core.MachinePage) Filters {
 		}
 		f.Chips = append(f.Chips, x)
 	}
-	named := func(names []string, none string) (out [][2]string) {
+	named := func(names []string, none string, short func(string) string) (out [][2]string) {
+		n := map[string]int{}
 		for _, name := range names {
-			if name != "" {
-				out = append(out, [2]string{"=" + name, core.Visible(name, 60)})
+			n[short(name)]++
+		}
+		for _, name := range names {
+			if text := short(name); name != "" {
+				if n[text] > 1 { // two of one short name
+					text = name
+				}
+				out = append(out, [2]string{"=" + name, core.Visible(text, 60)})
 			}
 		}
 		if slices.Contains(names, "") {
@@ -184,7 +191,7 @@ func machineFilters(here listQuery, list core.MachinePage) Filters {
 		}
 		return out
 	}
-	f.Groups = []FilterGroup{here.group("System", "sys", named(list.Systems, "Not known")...), here.group("Owner", "who", named(list.Owners, "Nobody")...)}
+	f.Groups = []FilterGroup{here.group("System", "sys", named(list.Systems, "Not known", shortOS)...), here.group("Owner", "who", named(list.Owners, "Nobody", func(name string) string { return name })...)}
 	f.Groups = slices.DeleteFunc(f.Groups, func(g FilterGroup) bool { return len(g.Choices) < 2 && len(here.q[g.Name]) == 0 })
 	f.Tokens = here.tokens(f.Groups)
 	f.N = len(f.Tokens)
@@ -232,8 +239,13 @@ func newMachineLine(now time.Time, m core.MachineRow, operator bool) machineLine
 	case core.StandingNotScanned:
 		// What an older scan has found is still there, and it is not the whole story.
 		x.Pill, x.Old, x.HasNumbers = standingWords[m.Standing], true, m.Severities.Total()+m.Waiting > 0
-		if x.Why = lastWords[m.Trouble]; m.Trouble == core.TroubleOutdated {
+		switch x.Why = lastWords[m.Trouble]; {
+		case m.Trouble == core.TroubleOutdated && core.InFuture(m.LastGoodScanAt, now):
+			x.Why = "Time not known"
+		case m.Trouble == core.TroubleOutdated:
 			x.Why = "Last on " + dueDay(now, m.LastGoodScanAt)
+		case keyDecided(m.Machine, m.Trouble):
+			x.Why = "Key confirmed"
 		}
 	case core.StandingNotCompared:
 		x.Pill, x.Why, x.HasNumbers = standingWords[m.Standing], core.VersionStateLabel(m.VersionState), m.Severities.Total() > 0
@@ -259,11 +271,26 @@ func systemWord(m core.Machine) string {
 	case m.Kind == core.AccessWeb:
 		return "Web address"
 	case m.OS != "":
-		return core.Visible(m.OS, 60)
+		return core.Visible(shortOS(m.OS), 60)
 	case m.Kind == core.AccessRootfs:
 		return "Mounted disk"
 	}
 	return "Not known"
+}
+
+// osNames are the long names that systems give themselves, and the short ones of everybody.
+var osNames = []struct{ long, short string }{{"Debian GNU/Linux ", "Debian "}, {"Alpine Linux v", "Alpine "}, {"Red Hat Enterprise Linux Server ", "RHEL "}, {"Red Hat Enterprise Linux ", "RHEL "}, {"CentOS Linux ", "CentOS "}, {"Rocky Linux ", "Rocky Linux "}, {"AlmaLinux ", "AlmaLinux "}, {"Ubuntu ", "Ubuntu "}}
+
+// shortOS is "Debian 12" for "Debian GNU/Linux 12 (bookworm)". A name that it does not know
+// stays as it is.
+func shortOS(name string) string {
+	for _, x := range osNames {
+		if rest, is := strings.CutPrefix(name, x.long); is {
+			rest, _, _ = strings.Cut(rest, " (")
+			return x.short + strings.TrimSuffix(rest, " LTS")
+		}
+	}
+	return name
 }
 
 // machineGap is why zeros on a machine do not mean that all is well there: one short reason,
@@ -278,6 +305,8 @@ func machineGap(m core.Machine) string {
 		return count(c.Count, "container", "containers") + " not scanned"
 	case c.Open():
 		return "Containers not known"
+	case len(m.OldPrograms) > 0:
+		return "Restart needed"
 	}
 	return ""
 }

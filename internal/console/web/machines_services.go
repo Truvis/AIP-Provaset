@@ -213,8 +213,14 @@ func (s *Server) machineServices(w http.ResponseWriter, r *Request) error {
 		page.Filters.Tokens = here.tokens(page.Filters.Groups)
 		page.Filters.N = len(page.Filters.Tokens)
 	}
-	if len(page.Ports)+len(page.Others) == 0 {
+	switch {
+	case len(page.Ports)+len(page.Others) > 0:
+	case len(q) > 0:
 		page.Nothing = here.path
+	case top.machine.Kind == core.AccessRootfs:
+		page.Start = &Empty{Icon: "info", Head: "Nothing runs on a mounted disk"}
+	default:
+		page.Start = &Empty{Icon: "info", Head: "No program was seen"}
 	}
 	page.restart(inv, things.Kernel == core.FixRestart)
 	if !inv.Complete {

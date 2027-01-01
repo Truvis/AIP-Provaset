@@ -121,7 +121,7 @@ func (s *Server) machineHistory(w http.ResponseWriter, r *Request) error {
 	if scans.Next == "" {
 		from = top.machine.CreatedAt
 	}
-	people, err := s.historyOfPeople(r, top.ID, from, until)
+	people, err := s.historyOfPeople(r, top.ID, top.machine.Name, from, until)
 	if err != nil {
 		return err
 	}
@@ -222,8 +222,15 @@ func (s *Server) historyOfScan(r *Request, x core.MachineScan, things []core.Thi
 	default:
 		head.Sub = strings.Join(said, ", ")
 	}
-	if x.Target.Access == core.AccessReduced {
-		head.Text += " in part"
+	if lost := x.Target.Lost; len(lost) > 0 {
+		var names []string
+		for _, fact := range lost {
+			names = append(names, sourceName(fact))
+		}
+		lines = append(lines, historyLine{at: at, order: 1000 - 1, Icon: "no-read", Text: "Cannot be read any more: " + someNames(names, 3)})
+		if head.Sub == noChange {
+			head.Sub = ""
+		}
 	}
 	slices.SortStableFunc(lines, func(a, b historyLine) int { return b.order - a.order })
 	out := append([]historyLine{head}, folded(lines, historyThings, "vulnerability", "vulnerabilities")...)
@@ -298,7 +305,7 @@ func changesOf(at time.Time, c core.ContentsChanges) []historyLine {
 
 // historyOfPeople is what somebody did to the machine: its access, its key, a decision. The
 // scans are not in it.
-func (s *Server) historyOfPeople(r *Request, id string, from, until time.Time) ([]historyLine, error) {
+func (s *Server) historyOfPeople(r *Request, id, name string, from, until time.Time) ([]historyLine, error) {
 	n := int(until.Sub(from).Hours()/24) + 2
 	f := core.ActivityFilter{MachineID: id, Kinds: []core.ActivityKind{core.ActivityPerson}, Days: min(max(n, 1), core.MaxActivityDays), To: until}
 	list, err := everything(r.Context(), func(ctx context.Context, page core.Page) (core.List[core.ActivityEntry], error) {
@@ -313,7 +320,8 @@ func (s *Server) historyOfPeople(r *Request, id string, from, until time.Time) (
 		if e.At.Before(from) || !e.At.Before(until) {
 			continue
 		}
-		l := historyLine{at: e.At, order: 10, Icon: "user", Text: core.Visible(e.Title, 200), Sub: core.Visible(e.Detail, 200)}
+		// The page is about this machine, so its name does not stand there again.
+		l := historyLine{at: e.At, order: 10, Icon: "user", Text: core.Visible(strings.TrimSuffix(e.Title, ": "+core.Visible(name, 200)), 200), Sub: core.Visible(e.Detail, 200)}
 		if s.mayOpen(r.Principal, e.Path) && e.Path != machineHref(id) {
 			l.Href, l.Link = e.Path, "Open"
 		}

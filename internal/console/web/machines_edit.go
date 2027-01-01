@@ -234,18 +234,52 @@ func machinesOf(values url.Values) (core.MachineSelection, error) {
 // machineNamed is how many names stand above the form.
 const machineNamed = 12
 
-// machineMany is the form for several machines: /machines/change?machine=ID&machine=ID.
+// machineMany is the form for several machines: /machines/change?machine=ID&machine=ID, or
+// all machines of a filter: /machines/change?tag=web.
 func (s *Server) machineMany(w http.ResponseWriter, r *Request) error {
-	return s.machineManyForm(w, r, http.StatusOK, NewForm(r.URL.Query()))
+	q := r.URL.Query()
+	if len(q["machine"])+len(q["query"]) == 0 {
+		f, err := core.ParseMachineFilter(q, core.PageParameters()...)
+		if err != nil {
+			return err
+		}
+		if all := core.EncodeMachineFilter(f); len(all) > 0 {
+			q = url.Values{"query": {all.Encode()}}
+		}
+	}
+	return s.machineManyForm(w, r, http.StatusOK, NewForm(q))
 }
 
-// machineSelection takes the boxes of an old list to the same form.
+// machineSelection takes the boxes of an old list to the same form, and its button for a
+// check of the logins begins that check.
 func (s *Server) machineSelection(w http.ResponseWriter, r *Request) error {
 	form, err := FormOf(r)
 	if err != nil {
 		return err
 	}
+	if form.Get("do") == "access" {
+		sel, err := machinesOf(form.Values)
+		if err != nil {
+			return err
+		}
+		if err := sel.Check(); err != nil {
+			return err
+		}
+		scan, err := s.opts.Services.Machines.CheckAccessMany(r.Context(), r.Principal, sel)
+		if err != nil {
+			return err
+		}
+		return s.Done(w, r, "/scans/"+scan.ID, Flash{Lead: "The login is tried on " + count(scan.Machines, "machine", "machines")})
+	}
 	return s.machineManyForm(w, r, http.StatusOK, NewForm(url.Values{"machine": form.Values["machine"], "query": form.Values["query"]}))
+}
+
+// selectionMoved finds the form for a filter of before. Without one there is nothing to change.
+func (s *Server) selectionMoved(r *Request) (string, error) {
+	if len(r.URL.Query()) == 0 {
+		return "/machines", nil
+	}
+	return address("/machines/change", r.URL.Query()), nil
 }
 
 func (s *Server) machineManyForm(w http.ResponseWriter, r *Request, status int, form *Form) error {
@@ -508,7 +542,9 @@ func (s *Server) machineRemoveForm(w http.ResponseWriter, r *Request, status int
 	if n := on[id].Severities.Total() + on[id].Waiting; n > 0 {
 		page.Lead = plural(n, "Its open vulnerability and its history go", "Its %s open vulnerabilities and its history go") + " too" + s.historyGoes()
 	}
-	page.Lead += " Reports that exist stay."
+	if page.Lead += " Reports that exist stay."; on[id].Severities.Total()+on[id].Waiting > 0 {
+		page.Lead += " Nothing of it counts as fixed."
+	}
 	if m.CredentialID != "" && p.Roles.Has(core.RoleOperator) {
 		c, err := services.Credentials.Get(ctx, p, m.CredentialID)
 		if err != nil && !errors.Is(err, core.ErrNotFound) {

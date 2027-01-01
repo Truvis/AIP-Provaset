@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"time"
 
@@ -36,10 +37,12 @@ func (s *VulnService) OnMachine(ctx context.Context, p Principal, machineID stri
 		return out, err
 	}
 	return query(ctx, s.store, func(ctx context.Context, r Reader) (MachineThings, error) {
-		things, err := s.things(ctx, r, FindingFilter{Machines: []string{machineID}})
+		f := FindingFilter{Machines: []string{machineID}, States: []FindingState{FindingOpen}}
+		things, err := s.things(ctx, r, FindingFilter{Machines: f.Machines})
 		if err != nil {
 			return out, err
 		}
+		of := map[string]Fix{}
 		for fix, t := range things {
 			if t.decided() || fix.Package == "" {
 				continue
@@ -47,11 +50,29 @@ func (s *VulnService) OnMachine(ctx context.Context, p Principal, machineID stri
 			// An update and a setting of one package: what somebody installs comes first, and
 			// then the worse one.
 			if old, known := out.Packages[fix.Package]; !known || old.Kind != VulnUpdate && t.Kind == VulnUpdate || old.Kind == t.Kind && t.Severity.Rank() > old.Severity.Rank() {
-				out.Packages[fix.Package] = PackageThing{Key: t.Key, Kind: t.Kind, Severity: t.Severity, Fix: t.Fix.Kind, CVEs: t.CVEs}
+				out.Packages[fix.Package] = PackageThing{Key: t.Key, Kind: t.Kind, Severity: t.Severity, Fix: t.Fix.Kind}
+				of[fix.Package] = fix
 			}
 			if t.Fix.Kernel() {
 				out.Kernel = t.Fix.Kind
 			}
+		}
+		if len(of) == 0 {
+			return out, nil
+		}
+		packages := slices.Sorted(maps.Keys(of))
+		fixes := make([]Fix, len(packages))
+		for i, name := range packages {
+			fixes[i] = of[name]
+		}
+		counts, err := r.VulnFlawCounts(ctx, f, fixes)
+		if err != nil {
+			return out, err
+		}
+		for _, c := range counts {
+			x := out.Packages[packages[c.Thing]]
+			x.CVEs.Add(c.Answer, c.N)
+			out.Packages[packages[c.Thing]] = x
 		}
 		return out, nil
 	})

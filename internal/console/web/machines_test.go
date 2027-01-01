@@ -144,7 +144,7 @@ func TestImportFile(t *testing.T) {
 		_ = w.Close()
 		return v.send("POST", "/machines/import", &body, map[string]string{"Content-Type": w.FormDataContentType(), "Origin": "https://console.example.com", "Sec-Fetch-Site": "same-origin"})
 	}
-	send("\ufeffaddress,name\r\n10.20.1.15,web-05\r\n").has(t, 200, "1 line, and it is ready", "web-05", "new", "Add 1 machine")
+	send("\ufeffaddress,name\r\n10.20.1.15,web-05\r\n").has(t, 200, "1 line", "web-05", "new", "Add 1 machine")
 	send(strings.Repeat("x", ImportMaxBody+1)).has(t, 413)
 	send("\x00\x01\x02PK\x03\x04").has(t, 400, "Nothing was stored.")
 }

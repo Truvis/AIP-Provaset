@@ -562,6 +562,14 @@ func (p *machinePage) named() string {
 	return p.Machine.Address()
 }
 
+// Address is what the head shows of it, "" when the title says it already.
+func (p *machinePage) Address() string {
+	if p.Machine.Kind == core.AccessWeb {
+		return core.Visible(p.named(), 200)
+	}
+	return core.Visible(p.Machine.Address(), 200)
+}
+
 // notes are what a reader has to know first: the machine was not read, or not
 // as a whole.
 func (p *machinePage) notes(waiting bool) {

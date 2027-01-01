@@ -267,7 +267,7 @@ func wayOut(m core.HomeMachine) (to, do string) {
 		return "/settings/logins/host-keys/" + m.Machine.ID, "Compare"
 	case core.TroubleNotSetUp:
 		return "/machines/new?machine=" + m.Machine.ID, "Finish"
-	case core.TroubleNeverScanned, core.TroubleOutdated, core.TroubleTimeout:
+	case core.TroubleNeverScanned, core.TroubleOutdated, core.TroubleTimeout, core.TroubleRepaired:
 		return "/scans/new", "Scan"
 	}
 	return "/settings/logins/refused/" + m.Machine.ID, "Fix"
@@ -277,7 +277,7 @@ func wayOut(m core.HomeMachine) (to, do string) {
 func troubleWords(t core.Trouble) string {
 	return map[core.Trouble]string{core.TroubleKeyChanged: "Its host key has changed", core.TroubleKeyWaits: "Its host key waits for a yes", core.TroubleNotSetUp: "Not set up yet", core.TroubleNeverScanned: "Waits for its first scan",
 		core.TroubleOutdated: "No scan for days", core.TroubleLogin: "Login refused", core.TroubleNoAnswer: "No answer", core.TroubleRefused: "The port is closed", core.TroubleTimeout: "Not finished in time",
-		core.TroublePlatform: "This system cannot be read", core.TroubleNoFacts: "Logged in and learned nothing", core.TroubleOther: "Another problem"}[t]
+		core.TroublePlatform: "This system cannot be read", core.TroubleNoFacts: "Logged in and learned nothing", core.TroubleRepaired: "The login works again", core.TroubleOther: "Another problem"}[t]
 }
 
 func (p *homePage) machines(s *Server, r *Request) {
