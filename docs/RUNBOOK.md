@@ -567,7 +567,7 @@ Over the interface of a provider (`--way api`, `--way batch`) the same readings 
 1. On your own computer, in a checkout: `scripts/make-signing-keys.sh OWNER/REPO`. It makes the key for releases (section 2.2) and the one that may only add, gives GitHub both private halves, each in an environment of its own, and writes the public halves to `content/keys/` and `content/keys/only-add/`. Without the program `gh` it says what to paste where.
 2. Put the two public halves into the repository with a pull request, and move `~/provaset-keys` to a disk that you keep offline.
 3. Switch it on: `gh variable set PROVAFORGE_ADDED_ENABLED --body true`. From then on `.github/workflows/content-added.yml` signs after each merge, and once a day so that the date does not run out.
-4. On the computer with the console, after `scripts/update-console.sh`: `scripts/take-daily-checks.sh`. A scanner without a console gets the public half in `only-add/` inside its trust directory and pulls as before, because the part lies beside the release. With `--only-added` it takes this part alone.
+4. On the computer with the console, after `scripts/update-console.sh`: `scripts/take-daily-checks.sh`. A scanner without a console gets the public half in `only-add/` inside its trust directory and pulls as before, because the part lies beside the release. Where nobody has released the other part yet, `provaset content pull --only-added --source ADDRESS/content/added` takes this one alone.
 
 | | Key for releases | Key that may only add |
 | --- | --- | --- |
