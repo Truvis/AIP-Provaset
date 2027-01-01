@@ -1,0 +1,23 @@
+{{/* Every part of design A in every state, for who builds a page. Only parts_page_test.go reads this file:
+
+	PROVASET_PARTS=/tmp/parts go test ./internal/console/web -run TestPartsPage
+	python3 -m http.server -d /tmp/parts 8098        and then http://localhost:8098/
+
+The Go that makes each of them stands in partsSample of that test. */}}
+{{define "content"}}{{with .Data}}<header class="head"><div><h1>Parts</h1><p class="sub">Each one in every state. The name above it is that of its template in templates/parts.</p></div></header>
+<div class="grid wide-g">
+<section class="plain" id="p-sev"><div class="ph"><h2>sev</h2></div><p class="tags">{{range .Levels}}{{template "sev" .}} {{end}}</p></section>
+<section class="plain" id="p-answer"><div class="ph"><h2>answer, answer-lg</h2></div><p class="tags">{{range .Answers}}{{template "answer" .}} {{end}}</p><p class="averd">{{range .Answers}}{{template "answer-lg" .}} {{end}}</p></section>
+<section class="plain" id="p-state"><div class="ph"><h2>pill, pill-on, attacked, attacked-since, who</h2></div><p class="tags">{{template "pill" "Accepted"}} {{template "pill-on" "Running"}} {{template "attacked"}} {{template "attacked-since" "2 December 2026"}} {{template "attacked-since" ""}}</p><p class="tags">{{range .Who}}{{template "who" .}} {{end}}</p></section>
+<section class="plain" id="p-scale"><div class="ph"><h2>scale, mid, five</h2></div>{{range .Scales}}<p>{{template "scale" .}}</p>{{end}}{{template "mid" .Mid}}{{range .Fives}}{{template "five" .}}{{end}}</section>
+<section class="plain" id="p-result"><div class="ph"><h2>result</h2></div><div class="grid">{{range .Results}}{{template "result" .}}{{end}}</div></section>
+<section class="plain" id="p-facts"><div class="ph"><h2>facts</h2></div>{{template "facts" .Facts}}</section>
+<section class="plain" id="p-cmd"><div class="ph"><h2>cmd</h2></div>{{range .Commands}}{{template "cmd" .}}{{end}}</section>
+<section class="plain" id="p-form"><div class="ph"><h2>fld, refused, seen</h2></div><form class="drawer page-form card" method="post" action="#"><div class="dh"><h3>A form</h3></div><div class="db">{{template "refused" .Form}}{{template "seen" .Form}}{{range .Fields}}{{template "fld" .}}{{end}}</div><div class="df"><button class="btn main" type="submit">Save</button><a class="btn" href="#p-form">Cancel</a></div></form></section>
+<section class="plain" id="p-conditions"><div class="ph"><h2>conditions, split</h2></div>{{range .Conditions}}{{template "conditions" .}}{{end}}{{template "split" .Split}}</section>
+<section class="card" id="p-list"><div class="ch"><h2>filters, foot, nothing</h2></div>{{template "filters" .Filters}}{{template "foot" .Foot}}{{template "nothing" "#p-list"}}</section>
+<section class="plain" id="p-steps"><div class="ph"><h2>Steps of a card: ol.todo</h2></div><ol class="todo"><li class="done"><b>Run this on log-01</b><span class="sr"> (done)</span></li><li class="now"><b>Restart log-01</b>{{template "cmd" .Reboot}}</li><li><button class="btn main" type="button">{{template "i-again"}}Scan again to check</button></li></ol></section>
+<section class="plain" id="p-empty"><div class="ph"><h2>start, fail, button, first-scan</h2></div>{{template "start" .Start}}{{template "fail" .Fail}}{{template "first-scan" .First}}</section>
+<section class="plain" id="p-fold"><div class="ph"><h2>Rarely needed: details.more, and details.fold below a list</h2></div><details class="more" open><summary>{{template "i-fold"}}Until the update is in</summary><div><p>Set <code>LoginGraceTime 0</code>.</p></div></details><div class="card"><details class="fold"><summary>{{template "i-fold"}}<span><b>50</b> packages wait for an update from Debian</span><span class="q">11 apply here</span></summary><p class="say">Rows.</p></details></div></section>
+<section class="plain" id="p-plot"><div class="ph"><h2>plot</h2></div>{{template "plot" .Plot}}</section>
+</div>{{end}}{{end}}

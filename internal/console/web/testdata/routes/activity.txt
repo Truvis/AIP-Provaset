@@ -1,4 +1,0 @@
-GET    /activity                                     viewer
-GET    /activity/save-view                           viewer
-POST   /activity/save-view                           viewer
-GET    /activity/export                              viewer

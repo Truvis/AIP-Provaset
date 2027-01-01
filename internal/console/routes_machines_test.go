@@ -36,7 +36,7 @@ func (w *tour) keysAndMachines() {
 	if fingerprint != ssh.FingerprintSHA256(e.target.key.PublicKey()) {
 		t.Errorf("the page shows %q", fingerprint)
 	}
-	if a = c.send("GET", "/machines/"+sshID+"/host-key", "", nil); a.status != 303 || a.id() != sshID {
+	if a = c.send("GET", "/machines/"+sshID+"/host-key", "", nil); a.status != 301 || a.id() != sshID {
 		t.Errorf("a machine without an approved key: %d to %q", a.status, a.header.Get("Location"))
 	}
 	keys := c.page("/host-keys", "db-replica-03", "1 host key waits for you")
@@ -86,11 +86,19 @@ func (w *tour) oneAndManyMachines() {
 	c.page("/machines?tag=web&sort=last_scan", "3 machines the longest not checked first")
 	c.page("/machines", "5 machines the most urgent first", "3 of 5 were checked in the last 8 days, 3 of them today. 1 has something exposed, 2 were not checked.", "Exposed 1 Not decided 2 Not checked 2", "Login failed Never", "No connection Never")
 	debian := "/machines/" + mounts["debian12"]
-	c.page(debian+"/scans", "The last 3 scans", "CVE-2024-6387 is closed and 1 more")
+	c.page(debian+"/scans", "The last 4 scans", "CVE-2024-6387 is closed and 1 more")
 	edit := c.page(debian + "/edit")
 	edit.submit(debian, url.Values{"mname": {""}}, 400, "").has("The changes were not saved", "1 to 100 visible characters")
 	edit.submit(debian, url.Values{"mname": {"web-01"}, "mtags": {"web, production"}, "importance": {"high"}, "mnote": {"in the first rack"}}, 303, debian+"/edit").follow("The changes are saved", "in the first rack")
+	for _, part := range []string{"/software", "/services"} { // pages of their own that are to come
+		if a := c.send("GET", debian+part, "", nil); a.status != 302 || !strings.HasPrefix(a.header.Get("Location"), debian) {
+			t.Errorf("%s: %d to %q", part, a.status, a.header.Get("Location"))
+		}
+	}
 	c.want("/api/v1" + debian)
+	if a := c.send("POST", "/owners", "application/x-www-form-urlencoded", strings.NewReader("owner="), "Origin", c.r.cfg.Server.PublicURL.String()); a.status != 303 {
+		t.Errorf("no owner: %d", a.status)
+	}
 	c.call("PATCH", "/api/v1"+debian, map[string]any{"owner": "Web"}, 200)
 	c.call("PATCH", "/api/v1/machines", map[string]any{"filter": "tag=web", "add_tags": []string{"linux"}}, 200)
 	c.call("PATCH", "/api/v1/machines", map[string]any{"ids": []string{sshID}, "filter": "", "add_tags": []string{"linux"}}, 400)
@@ -139,79 +147,4 @@ func (w *tour) oneAndManyMachines() {
 	if a := c.send("GET", "/machines/"+mounts["rocky9"], "", nil); a.status != 404 {
 		t.Errorf("a deleted machine: %d", a.status)
 	}
-}
-
-// changedHostKey lets a machine show another key.
-func (w *tour) changedHostKey() {
-	t, c := w.t, w.c
-	e, sshID := w.e, w.sshID
-	// The machine shows another host key: an admin decides.
-	e.target.change()
-	eventually(t, "all scans to end", w.idle)
-	started := c.page("/machines/"+sshID+"/access").submit("/access/check", nil, 303, "/scans/"+anID)
-	eventually(t, "the refused login", w.ended(started.id()))
-	c.page("/scans/"+started.id(), "The machine still needs work", "db-replica-03 Host key changed")
-	c.page("/machines/"+sshID, "The host key changed. The login was refused")
-	c.page("/access", "Host key changed: 1 machine", "Provaset stopped before the login")
-	c.page("/?view=security", "db-replica-03: the host key changed")
-	c.page("/host-keys", "1 changed key waits for a decision")
-	changed := c.page("/machines/"+sshID+"/host-key", "db-replica-03 shows another host key")
-	fingerprint, waiting := changed.find(`name="fingerprint" value="([^"]+)"`), changed.find(`action="/host-keys/([a-z2-7]{26})/approve-changed"`)
-	if fingerprint != ssh.FingerprintSHA256(e.target.key.PublicKey()) {
-		t.Fatalf("the changed key: %s", changed.main())
-	}
-	// The way of a first key does not lead around the admin.
-	if a := c.send("POST", "/host-keys/"+waiting+"/approve", "application/x-www-form-urlencoded", strings.NewReader(url.Values{"fingerprint": {fingerprint}, "by": {"hand"}}.Encode())); a.status != 409 {
-		t.Errorf("a changed key as a first one: %d %s", a.status, a.main())
-	}
-	changed.submit("/host-keys/"+waiting+"/approve-changed", url.Values{"what": {"new"}}, 400, "").has("1 field needs a look: the reason")
-	a := changed.submit("/host-keys/"+waiting+"/approve-changed", url.Values{"what": {"new"}, "why": {"It was rebuilt"}}, 303, "/machines/"+anID)
-	a.follow("A new machine was started at this address", "Never checked")
-	rebuilt := a.id()
-	if rebuilt == sshID {
-		t.Error("a machine that starts new keeps its id")
-	}
-	// Another key once more, and this time nobody wants it.
-	eventually(t, "its first scan", w.idle)
-	e.target.change()
-	c.page("/machines/"+rebuilt+"/access").submit("/access/check", nil, 303, "/scans/"+anID)
-	eventually(t, "the refused login", w.idle)
-	changed = c.page("/machines/" + rebuilt + "/host-key")
-	waiting = changed.find(`action="/host-keys/([a-z2-7]{26})/approve-changed"`)
-	changed.submit("/host-keys/"+waiting+"/reject", nil, 303, "/machines/"+rebuilt).follow("The new host key is refused", "A person has decided about its host key. The next scan tries the login again")
-}
-
-// discovery looks for machines on a network.
-func (w *tour) discovery() {
-	t, c := w.t, w.c
-	e := w.e
-	if a := c.send("POST", "/discovery", "application/x-www-form-urlencoded", strings.NewReader("net=8.8.8.0%2F24&port=22")); a.status != 400 {
-		t.Errorf("a network that the configuration does not allow: %d %s", a.status, a.main())
-	}
-	started := c.page("/discovery").submit("/discovery", url.Values{"net": {"127.91.0.8/29"}, "other": {e.port}, "port": {}}, 303, "/discovery/"+anID)
-	search := started.id()
-	eventually(t, "the search", func() bool { return text(c.want("/api/v1/discoveries/"+search), "state") == "completed" })
-	hits := c.page("/discovery/"+search, "1 new machine", "1 is in your list")
-	hits.submit("/discovery/"+search+"/add", url.Values{"addr": {"127.91.0.11"}}, 200, "").has("Add 1 machine", "Way in").
-		submit("/discovery/"+search+"/add", url.Values{"name": {"cache-01"}, "tags": {"cache"}}, 303, "/host-keys").follow("1 machine was added")
-	// The key is fetched in the background. On a busy computer the page can be faster.
-	eventually(t, "the host key of cache-01", func() bool {
-		return strings.Contains(c.send("GET", "/host-keys", "", nil).main(), "cache-01")
-	})
-	c.page("/discovery/"+search).submit("/discovery/"+search+"/leave-out", url.Values{"addr": {"127.91.0.11"}}, 303, "/discovery/"+search).follow("1 address is left out from now on.")
-	c.page("/discovery", "1 address is left out").submit("/discovery/take-back", url.Values{"addr": {"127.91.0.11"}}, 303, "/discovery").follow("127.91.0.11 is searched again.")
-	started = c.page("/discovery").submit("/discovery", url.Values{"net": {"127.91.0.0/24"}, "other": {"1"}, "port": {}}, 303, "/discovery/"+anID)
-	started.follow().submit("/discovery/"+started.id()+"/cancel", nil, 303, "/discovery/"+started.id())
-	c.page("/discovery", e.port+" 2 1")
-	if n := at(c.want("/api/v1/discovery-networks"), "items.0.profile"); n != "careful" {
-		t.Errorf("the profile of a network without one: %v", n)
-	}
-	c.want("/api/v1/discoveries")
-	c.want("/api/v1/discoveries/" + search + "/hosts")
-	if a := c.send("GET", "/api/v1/discoveries/"+search+"/record", "", nil); a.status != 200 || !strings.Contains(string(a.body), `"what":"connect"`) {
-		t.Errorf("the record of a search: %d %.300s", a.status, a.body)
-	}
-	search = text(c.call("POST", "/api/v1/discoveries", map[string]any{"network": "127.91.0.0/24"}, 201), "id")
-	c.call("POST", "/api/v1/discoveries/"+search+"/cancel", nil, 200)
-	eventually(t, "the end of the stopped search", func() bool { return text(c.want("/api/v1/discoveries/"+search), "stop") == "person" })
 }

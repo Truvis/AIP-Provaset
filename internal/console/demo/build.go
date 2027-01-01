@@ -42,6 +42,8 @@ func (w *World) build() {
 	switch w.opts.Size {
 	case Small:
 		w.buildSmall(s)
+	case One, Waiting:
+		w.buildOne(w.opts.Size == Waiting)
 	case Usual, Large:
 		for _, m := range s.base.Machines {
 			w.addMachine(m)

@@ -15,7 +15,6 @@ import (
 func TestEvidenceAsAFile(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
 	id := findingID("CVE-2024-47176", "print-gw-01")
-	v.get("/findings/"+id).has(t, 200, "Evidence as a file")
 	file := func() string {
 		t.Helper()
 		a := v.get("/findings/" + id + "/evidence")

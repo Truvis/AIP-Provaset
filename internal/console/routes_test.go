@@ -77,6 +77,7 @@ type tour struct {
 	all, onWeb  int               // what it has found, and on debian12
 	id, alpine  string            // the finding CVE-2024-6387 on debian12 and on alpine319
 	key         string            // the update of openssh
+	page        string            // its page among the vulnerabilities
 	schedule    string
 }
 
@@ -89,6 +90,26 @@ func (w *tour) ended(id string) func() bool {
 
 func (w *tour) idle() bool { // a scan that waits runs next, so the waiting ones come first
 	return at(w.c.want("/api/v1/scans?state=queued"), "items.0") == nil && at(w.c.want("/api/v1/scans?state=running"), "items.0") == nil
+}
+
+// oldAddresses opens every address of before that no other step has opened. Each one leads
+// to a page that is there, or says that the thing is not.
+func (w *tour) oldAddresses(k *tracker) {
+	for name, route := range k.routes {
+		if k.called[name] || route.Method != "GET" || route.Pattern == "/healthz" || strings.HasPrefix(route.Pattern, "/api/") || strings.HasPrefix(route.Pattern, "/static/") {
+			continue
+		}
+		path := strings.NewReplacer("{id}", w.id, "{key}", w.key, "{what}", "log", "{format}", "csv", "{file}", "x.css", "{n}", "0", "{$}", "").Replace(route.Pattern)
+		a := w.c.send("GET", path, "", nil)
+		if a.status != 301 && a.status != 404 {
+			w.t.Errorf("no step opens %s, and it is no address that has moved: %d", name, a.status)
+			delete(k.called, name)
+		} else if to := a.header.Get("Location"); a.status == 301 {
+			if b := w.c.send("GET", strings.Split(to, "#")[0], "", nil); b.status != 200 && b.status != 404 && b.status != 301 && b.status != 302 && b.status != 303 && b.status != 403 {
+				w.t.Errorf("%s leads to %s, which is %d", path, to, b.status)
+			}
+		}
+	}
 }
 
 // TestEveryRoute goes through the console as people and programs use it: every
@@ -108,11 +129,11 @@ func TestEveryRoute(t *testing.T) {
 	w.emergency()
 	w.whatIsNotChecked()
 	w.lists()
-	w.workOnFindings()
+	w.workOnVulnerabilities()
 	workAndLook(t, w.c, w.mounts["debian12"])
 	attacksAndOneFlaw(t, w.c)
 	w.logsOnPages()
-	workOnPages(t, w.c)
+	w.attackDataAndAccess()
 	w.exceptions()
 	w.dueDates()
 	w.repairedMachine()
@@ -123,8 +144,9 @@ func TestEveryRoute(t *testing.T) {
 	reportsAndMessages(t, w.c, w.mounts["debian12"], w.schedule)
 	settingsAndPeople(t, w.c)
 	w.endOfSchedule()
+	w.oldAddresses(k)
 
-	for path, want := range map[string]string{"/static/app.css": "", "/healthz": "ok"} {
+	for path, want := range map[string]string{"/static/console.css": "", "/healthz": "ok"} {
 		if a := w.c.send("GET", path, "", nil); a.status != 200 || len(a.body) == 0 || !strings.HasPrefix(string(a.body), want) {
 			t.Errorf("%s: %d %.100s", path, a.status, a.body)
 		}

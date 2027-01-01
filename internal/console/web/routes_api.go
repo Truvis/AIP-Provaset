@@ -12,6 +12,27 @@ var (
 		"cursor: the value of next of the page before. Empty for the first page",
 		"limit: rows of a page, 1 to 200. The usual number is 50",
 	}
+	vulnParameters = []string{
+		"sev: critical, high, medium, low, info or unknown. Repeat it for several",
+		"ans: whether it applies here: yes, not_checked, only_if, protected or not_in_use. Repeat it for several",
+		"kind: update, setting, or waits for what has no update yet. Repeat it for several",
+		"who: the id of a person or a team, me or nobody. Repeat it for several",
+		"st: open, in_progress, accepted, false_alarm or fixed. Repeat it for several. Without it open and in_progress count",
+		"more: attacked or late. Repeat it for both",
+		"machine: the id of a machine",
+		"owner: an owner of machines",
+		"tag: a tag of machines",
+		"q: a part of the name, the package or a CVE number",
+		"page: a page of 25, from 1",
+	}
+	flawParameters = []string{
+		"sev: as in the list, for the CVEs",
+		"ans: as in the list, for the CVEs, or all. Without it the CVEs with the most urgent answer are listed",
+		"more: attacked, for the CVEs",
+		"in: a part of the number or the title of a CVE",
+		"page: a page of ten CVEs, from 1",
+		"machines: a page of ten machines, from 1",
+	}
 	findingParameters = []string{
 		"state: open, accepted, false_alarm, resolved or retired. Repeat it for several. Without it every state counts",
 		"verdict: a verdict, also exposed_by_version, which exposed leaves out. Repeat it for several",
@@ -217,6 +238,11 @@ func (s *Server) apiRoutes() []Route {
 		{Method: get, Pattern: "/api/v1/fixes", Access: viewer, Handler: s.answer(s.apiFixes),
 			Doc: Doc{Summary: "Findings by the update that ends them, the most urgent first. Without a state only open ones count", Query: parameters(findingParameters, pageParameters), Answer: core.List[core.FixGroup]{}}},
 		{Method: get, Pattern: "/api/v1/fixes/{key}", Access: viewer, Handler: s.answer(s.apiFix), Doc: Doc{Summary: "One update", Answer: core.FixGroup{}}},
+
+		{Method: get, Pattern: "/api/v1/vulnerabilities", Access: viewer, Handler: s.answer(s.apiVulnerabilities),
+			Doc: Doc{Summary: "What has to be fixed, one row for each update or setting, in the order of the page Vulnerabilities", Query: vulnParameters, Answer: core.VulnList{}}},
+		{Method: get, Pattern: "/api/v1/vulnerabilities/{key}", Access: viewer, Handler: s.answer(s.apiVulnerability),
+			Doc: Doc{Summary: "One of them, with its machines, what was read on each, and its CVEs", Query: flawParameters, Answer: core.VulnDetail{}}},
 
 		{Method: get, Pattern: "/api/v1/findings", Access: viewer, Handler: s.answer(s.apiFindings),
 			Doc: Doc{Summary: "List findings", Query: parameters(findingParameters, sortParameters("urgency, priority, due, first_seen, last_seen, closed, detection or machine"), pageParameters), Answer: findings{}}},

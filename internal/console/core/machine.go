@@ -588,6 +588,9 @@ type MachineHealth struct {
 	// NotChecked counts machines without a current answer, for whatever
 	// reason: see TroubleOf.
 	NotChecked int `json:"not_checked"`
+	// NotCompared counts machines with a current answer that says nothing: see
+	// VersionState.Blind.
+	NotCompared int `json:"not_compared"`
 	// NoVersionData counts machines whose system has no version data,
 	// PartVersionData those with something that could not be compared, and
 	// Unsupported those on a release without security fixes. A machine can be

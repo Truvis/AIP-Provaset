@@ -1,5 +1,7 @@
 # Building a page of the console
 
+**This is about the pages before design A.** New pages follow `docs/CONSOLE_API.md` section 6.2. What stands here holds for the pages in `internal/console/web/templates/pages` until each of them is built.
+
 For the people who turn the drawings of this directory into pages of `internal/console/web`. `README.md` says how things look and which words are used, `PAGES.md` which drawing belongs to which address, and `docs/CONSOLE_API.md` section 6 how a handler, a form and a filter work. This file says which part of the code is there for what, how a page is added, and how it is tested and looked at.
 
 The frame, the styles, the themes, the fonts, the icons, the script and the shared parts are those of this directory. Every page of the console stands on them, and each drawing of a page has its page (`PAGES.md`). The first design and its templates are gone. What a page does not show yet, because no service gives it, is in sections 10 and 12 of `PAGES.md`.

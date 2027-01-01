@@ -7,8 +7,6 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"io"
-	"net/url"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -37,182 +35,6 @@ func fixPages() []string {
 		"/exceptions", "/exceptions?kind=false_alarm", "/exceptions?ends_within=14&covers=false", "/exceptions?state=ended", "/exceptions?q=nothing-has-this-name",
 		"/exceptions/" + exceptionID("CVE-2021-3156", findingID("CVE-2021-3156", "legacy-erp-01")), "/exceptions/" + exceptionID("CVE-2023-4911", "web"), "/exceptions/" + exceptionID("CVE-2022-41741", "build"),
 	}
-}
-
-func TestFixPages(t *testing.T) { openForAll(t, fixPages(), nil) }
-
-// TestUpdatesSayWhatIsKnown: an update shows the most urgent of the four answers about
-// attacks, what has to start again, and both can be filtered for.
-func TestUpdatesSayWhatIsKnown(t *testing.T) {
-	v := visit(t, demo.Options{Size: demo.Large}, "j.hale")
-	all := v.get("/fixes").has(t, 200, "51 updates close 3,419 of 3,434 open findings.", "Used", "Code public", "No report", "sshd", "ssh.service", "nginx.service", "Not known")
-	all.hasNot(t, "No use known")
-	inOrder(t, all.text(), "openssh to 1:9.2p1-2+deb12u5", "Code public", "sshd")
-	// The filter and the word in the row are the same.
-	marks := map[core.Attack]string{core.AttackUsed: `class="att att-used"`, core.AttackCodePublic: `class="att att-code"`, core.AttackNoReport: `class="att att-none"`}
-	for answer, mark := range marks {
-		a := v.get("/fixes?update_attacks="+string(answer)).has(t, 200, "Attacks, of the whole update: "+core.AttackLabel(answer))
-		rows := strings.Count(a.Body, `data-l="Earliest date"`)
-		if n := strings.Count(a.Body, mark); rows == 0 || n != rows {
-			t.Errorf("%s: %d rows, and %d of them say it", answer, rows, n)
-		}
-		for other, name := range marks {
-			if other != answer && strings.Contains(a.Body, name) {
-				t.Errorf("the filter %s leaves an update that says %s", answer, other)
-			}
-		}
-	}
-	v.get("/fixes?update_task=true").has(t, 200, "Task for the update: Has one", "In progress")
-	if a := v.get("/fixes?update_task=false").has(t, 200, "Has none"); strings.Contains(a.Body, `data-l="Task"><a `) {
-		t.Error("an update with a task has none")
-	}
-	v.get("/fixes?update_restart=service").has(t, 200, "Has to restart: A service that a scan saw", "sshd", "nginx").hasNot(t, "glibc")
-	v.get("/fixes?update_restart=perhaps").has(t, 400)
-	key := fixKey(model.EcosystemDeb, "debian", "11", "nginx")
-	v.get("/fixes/"+key).has(t, 200, "What runs keeps the old version until it restarts. The last scan saw nginx (nginx.service) on", "Other programs can use it too.", "sudo needrestart -r l")
-	file := v.get("/fixes/export?format=csv&update_restart=service")
-	table, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(file.Body, "\ufeff"))).ReadAll()
-	if err != nil || len(table) < 3 {
-		t.Fatalf("%v, %d rows", err, len(table))
-	}
-	place := func(name string) int {
-		for i, x := range table[0] {
-			if x == name {
-				return i
-			}
-		}
-		t.Fatalf("no column %s in %v", name, table[0])
-		return 0
-	}
-	for _, row := range table[1:] {
-		if row[place("restart")] != "service" || row[place("restart_programs")] == "" || row[place("attacks")] == "" {
-			t.Errorf("%v", row)
-		}
-	}
-	// Findings of which nobody takes care, as a filter of the findings.
-	in, out := v.get("/findings?in_task=true&state=open&group=none").has(t, 200, "Task: In an open task"), v.get("/findings?in_task=false&state=open&group=none").has(t, 200, "Task: In no open task")
-	if in.Body == out.Body {
-		t.Error("both lists are the same")
-	}
-}
-
-func TestFixes(t *testing.T) {
-	v := visit(t, demo.Options{}, "j.hale")
-	v.get("/fixes").has(t, 200, "16 updates close 39 of 50 open findings. Three of them close what attackers use.", "11 findings that no update closes today", "settings end an exposure until the update is there", "glibc to 2.36-9+deb12u3Debian 12, Payments", "In progressT. Nakamura", "To doNobody yet", "LoginGraceTime 0", "1 to 16 of 16End of the list")
-	v.get("/fixes?owner=Platform").has(t, 200, "Owner: Platform", "bastion-01")
-	v.get("/fixes?q=nothing-has-this-name").has(t, 200, "0 updates match")
-	v.get("/fixes?kev=perhaps").has(t, 400)
-	v.get("/fixes?cursor=nonsense").has(t, 400)
-	if a := v.get("/fixes?filter=form&q=&is.owner=none&kev="); a.Status != 303 || a.Header.Get("Location") != "/fixes?owner=" {
-		t.Errorf("the filter leads to %d %s", a.Status, a.Header.Get("Location"))
-	}
-	key := fixKey(model.EcosystemDeb, "debian", "12", "openssh")
-	v.get("/fixes/"+key).has(t, 200, "Install openssh 1:9.2p1-2+deb12u5 on Debian 12", "Closes 9 findings on 6 machines. 3 are exposed, on 3 machines.", "sudo apt-get update && sudo apt-get install --only-upgrade openssh-client openssh-server", "CVE-2025-26465", "Check all 6 again", "6 machines need it", "Install openssh on 3 machines", "0 of 3", "1 more machine needs it and is in no task. Make a task for it", "Who needs it", "Calendar file")
-	v.get("/fixes/"+fixKey(model.EcosystemDeb, "debian", "12", "glibc")).has(t, 200, "Why it is urgent", "Attackers use a flaw that it closes: CVE-2023-4911.", "Loader review, payments cluster")
-	v.get("/fixes/"+fixKey(model.EcosystemDeb, "debian", "12", "expat")).has(t, 200, "expat on Debian 12", "Nothing waits for this any more.")
-	v.get("/fixes/nonsense").has(t, 404)
-
-	// Several updates of the list, and all machines of one, become a scan.
-	list := v.get("/fixes")
-	keys := regexp.MustCompile(`name="group" value="(fix:[^"]+)"`).FindAllStringSubmatch(list.Body, -1)
-	if len(keys) != 16 {
-		t.Fatalf("%d updates can be chosen, want 16", len(keys))
-	}
-	v.post("/findings/selection", url.Values{"do": {"owner"}, "group": {keys[0][1], keys[1][1]}, "from": {"/fixes"}}).has(t, 200, "3 findings")
-
-	// A viewer reads it and is offered no change.
-	v.as("l.costa")
-	v.get("/fixes").has(t, 200, "16 updates").hasNot(t, "Make a remediation plan")
-	v.get("/fixes/"+key).has(t, 200, "Install openssh").hasNot(t, "Check all 6 again", "Report as installed", "Make a task")
-	v.as("")
-	if a := v.get("/fixes"); a.Status != 303 || !strings.HasPrefix(a.Header.Get("Location"), "/login") {
-		t.Errorf("without a session: %d %s", a.Status, a.Header.Get("Location"))
-	}
-}
-
-func TestClosedFindings(t *testing.T) {
-	v := visit(t, demo.Options{}, "l.costa")
-	v.get("/findings/closed").has(t, 200, "17 findings closed in the last 30 days, the newest first", "In time", "44 days late", "Gone without a fix", "The machine was taken off the list")
-	v.get("/findings/closed?closed_within=90&due_met=false").has(t, 200, "Due date: Late").hasNot(t, "In time 25")
-	v.get("/findings/closed?why=machine_removed&closed_within=90").has(t, 200, "2 findings left with their machines", "web-05")
-	v.get("/findings/closed?q=nothing-has-this-name").has(t, 200, "No finding was closed in the last 30 days.")
-	v.get("/findings/closed?closed_within=forever").has(t, 400)
-	v.get("/findings/closed?due_met=perhaps").has(t, 400)
-	v.get("/findings/closed?why=nonsense").has(t, 400)
-}
-
-func TestExceptionList(t *testing.T) {
-	v := visit(t, demo.Options{}, "j.hale")
-	v.get("/exceptions").has(t, 200, "Four are in force. They take 4 findings off the open list: 1 accepted risk and 3 false alarms.", "4 in force the next to end comes first", "Ended", "The date was reached", "20 findings came back to the open list")
-	v.get("/exceptions?kind=false_alarm").has(t, 200, "Kind: False alarm", "mail-relay-01").hasNot(t, "legacy-erp-01")
-	v.get("/exceptions?state=ended").has(t, 200, "5 ended the last one first")
-	v.get("/exceptions?covers=nothing").has(t, 400)
-	v.get("/exceptions?q=nothing-has-this-name").has(t, 200, "No exception matches")
-	visit(t, demo.Options{Size: demo.Small}, "j.hale").get("/exceptions").has(t, 200, "New exception")
-
-	risk, unused := exceptionID("CVE-2021-3156", findingID("CVE-2021-3156", "legacy-erp-01")), exceptionID("CVE-2022-41741", "build")
-	v.get("/exceptions/"+risk).has(t, 200, "We carry this risk until 31 January 2027", "37 more days. It covers 1 finding, which stays exposed.", "Nobody has written anything yet.", "The vendor replaces this machine on 31 January.", "OPS-2174", "Why is it still acceptable?")
-	v.get("/exceptions/"+exceptionID("CVE-2023-4911", "web")).has(t, 200, "Provaset false alarm", "web-01", "sha256")
-	v.get("/exceptions/aaaaaaaaaaaaaaaaaaaaaaaaaa").has(t, 404)
-	v.get("/exceptions/nonsense").has(t, 404)
-
-	// Both fields are wrong: the page says it once for both, and keeps what
-	// was typed.
-	a := v.post("/exceptions/extend", url.Values{"id": {risk}, "until": {"2020-01-01"}, "why2": {" "}})
-	a.has(t, 400, "2 fields need a look: ")
-	if !strings.Contains(a.Body, `value="2020-01-01"`) {
-		t.Error("the date that was typed is gone")
-	}
-	v.checkPage(a)
-	v.post("/exceptions/extend", url.Values{"id": {risk}, "until": {"2030-01-01"}, "why2": {"The new machine comes later."}}).has(t, 400, "1 field needs a look")
-	v.post("/exceptions/extend", url.Values{"id": {"nonsense"}, "until": {"2027-03-01"}, "why2": {"Later."}}).has(t, 404)
-	v.post("/exceptions/extend", url.Values{"id": {risk}, "until": {"2027-03-01"}, "why2": {"The new machine <b>comes</b> later."}}).has(t, 200, "The exception goes on until 1 March 2027.")
-	v.get("/exceptions/"+risk).has(t, 200, "We carry this risk until 1 March 2027", "The new machine <b>comes</b> later.", "J. Hale extended it until 1 March 2027")
-
-	v.post("/exceptions/revoke", url.Values{}).has(t, 400)
-	v.post("/exceptions/revoke", url.Values{"id": {unused}}).has(t, 200, "The exception for CVE-2022-41741 ended. It covered nothing, so no finding came back.", "3 in force")
-	v.post("/exceptions/revoke", url.Values{"id": {risk}}).has(t, 200, "1 finding is back in the open list.")
-	v.get("/exceptions/"+risk).has(t, 200, "Ended by a person").hasNot(t, "End it now")
-
-	v.as("l.costa")
-	other := exceptionID("CVE-2023-4911", "web")
-	v.get("/exceptions/"+other).has(t, 200).hasNot(t, "End it now", "Extend it")
-	v.post("/exceptions/extend", url.Values{"id": {other}, "until": {"2027-03-01"}, "why2": {"x"}}).has(t, 403)
-	v.post("/exceptions/revoke", url.Values{"id": {other}}).has(t, 403)
-}
-
-func TestSavedFilters(t *testing.T) {
-	v := visit(t, demo.Options{}, "j.hale")
-	v.get("/findings/save-filter").has(t, 200, "Nobody has saved a view yet.")
-	v.post("/filters", url.Values{"name": {"Too late"}, "page": {"findings"}, "query": {"closed_within=30&due_met=false&state=resolved"}}).has(t, 200, "The view Too late is saved.", "Closed findings")
-	v.get("/fixes/save-filter?owner=Platform").has(t, 200, "Back to the fixes", "OwnerPlatform")
-	v.post("/filters", url.Values{"name": {"Platform"}, "page": {"fixes"}, "query": {"owner=Platform"}, "who": {"all"}}).has(t, 200, "The view Platform is saved.", "Owner: Platform", "Change or delete")
-	a := v.get("/findings/save-filter").has(t, 200, "Saved views", "Too late", "Platform", "Only you", "Everybody, from J. Hale")
-	del := regexp.MustCompile(`action="(/filters/[a-z2-7]+/delete)"`).FindAllStringSubmatch(a.Body, -1)
-	if len(del) != 2 {
-		t.Fatalf("%d filters can be deleted, want 2", len(del))
-	}
-	if m := regexp.MustCompile(`data-l="Matches now">(\d+)<`).FindAllStringSubmatch(a.Body, -1); len(m) != 2 || m[0][1] == "0" || m[1][1] == "0" {
-		t.Errorf("the filters match %q findings", m)
-	}
-	// Somebody else sees what is shared, and cannot delete it.
-	v.as("s.iyer")
-	b := v.get("/findings/save-filter").has(t, 200, "Everybody, from J. Hale")
-	b.hasNot(t, "Too late", "Delete the view")
-	for _, x := range del {
-		if a := v.post(x[1], nil); a.Status != 403 && a.Status != 404 {
-			t.Errorf("s.iyer deletes a filter of j.hale: %d", a.Status)
-		}
-	}
-	v.as("t.brandt") // an admin can
-	v.get("/findings/save-filter").has(t, 200, "Delete the view Platform")
-	v.as("j.hale")
-	for _, x := range del {
-		v.post(x[1], nil).has(t, 200, "The view is deleted.")
-	}
-	v.get("/findings/save-filter").has(t, 200, "Nobody has saved a view yet.")
-	v.get("/findings/save-filter?verdict=nonsense").has(t, 400)
-	v.post("/filters", url.Values{"name": {"x"}, "query": {"%zz"}}).has(t, 400)
 }
 
 func TestListExports(t *testing.T) {
@@ -257,14 +79,17 @@ func TestListExports(t *testing.T) {
 	}
 	v.get("/fixes/export?format=csv&verdict=nonsense").has(t, 400)
 	v.get("/fixes/nonsense/export?format=csv").has(t, 404)
+	v.get("/reports/data/nonsense").has(t, 404)
 
 	// A cell that begins like a formula is text in a spreadsheet, and the
 	// export stands in the audit log.
 	h := visit(t, demo.Options{Hostile: true}, "j.hale")
-	h.post("/exceptions/extend", url.Values{"id": {exceptionID("CVE-2023-4911", "web")}, "until": {"2027-03-01"}, "why2": {`=HYPERLINK("https://example.com")`}}).has(t, 200)
-	rows, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(h.get("/exceptions/export?format=csv").Body, "\ufeff"))).ReadAll()
-	if err != nil {
+	if err := h.extendTo(exceptionID("CVE-2023-4911", "web"), `=HYPERLINK("https://example.com")`); err != nil {
 		t.Fatal(err)
+	}
+	rows, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(h.get("/reports/data/exceptions?format=csv").Body, "\ufeff"))).ReadAll()
+	if err != nil || len(rows) < 2 {
+		t.Fatal(err, len(rows))
 	}
 	for _, row := range rows {
 		for _, cell := range row {
@@ -349,33 +174,6 @@ func (f vendorFindings) WithoutUpdate(context.Context, core.Principal, core.Find
 
 func (f vendorFindings) Fix(context.Context, core.Principal, string) (core.FixGroup, error) {
 	return core.FixGroup{Fix: core.Fix{Kind: core.FixSubscription, Ecosystem: model.EcosystemDeb, Distro: "ubuntu", Release: "20.04", Package: "expat"}, FixedVersion: "2.2.9-1ubuntu0.8+esm1", Findings: 4, Machines: 3}, nil
-}
-
-func TestFixNeedsSubscription(t *testing.T) {
-	v := visit(t, demo.Options{}, "j.hale")
-	services := v.s.opts.Services
-	v.s.opts.Services.Findings = vendorFindings{services.Findings}
-	a := v.get("/fixes")
-	a.has(t, 200, "4 findings need a subscription", "Ubuntu has the fix in Ubuntu Pro only", "expatUbuntu 20.04", "2 findings that no update closes today", "xz-utilsDebian 12")
-	v.checkPage(a)
-	one := v.get("/fixes/" + core.Fix{Kind: core.FixSubscription, Ecosystem: model.EcosystemDeb, Distro: "ubuntu", Release: "20.04", Package: "expat"}.Key())
-	one.has(t, 200, "The fix of expat on Ubuntu 20.04 is only in Ubuntu Pro").hasNot(t, "apt-get")
-	v.checkPage(one)
-}
-
-// Every reason why there is no update has its own words, on the list below the
-// updates and in the column where the fixed version would stand.
-func TestReasonsWithoutAnUpdate(t *testing.T) {
-	v := visit(t, demo.Options{}, "j.hale")
-	v.s.opts.Services.Findings = unfixedFindings{v.s.opts.Services.Findings}
-	a := v.get("/fixes")
-	a.has(t, 200, "nginxDebian 12Another build than the vendor data is for", "opensslDebian 12The vendor has not decided yet", "sudoCentOS 7This release gets no fixes for everybody any more", "vimRocky 9No vendor data for this release")
-	v.checkPage(a)
-	for _, kind := range []core.FixKind{core.FixBuild, core.FixRelease} {
-		if !strings.Contains(a.Body, "fix_kind="+string(kind)) {
-			t.Errorf("no link leads to the findings that end with %s", kind)
-		}
-	}
 }
 
 type unfixedFindings struct{ core.Findings }

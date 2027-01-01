@@ -163,7 +163,7 @@ func (s *Server) settingsMoved() []Moved {
 		{From: "/settings/attacks", Access: viewer, To: "/settings/content/sources"},
 		{From: "/attacks/changes", Access: viewer, To: "/settings/content/changes"},
 		{From: "/detections", Access: viewer, To: "/settings/content/checks"},
-		{From: "/detections/export", Access: viewer, To: "/reports?type=data"},
+		{From: "/detections/export", Access: viewer, Find: s.dataMoved("checks")},
 		{From: "/detections/quality", Access: viewer, To: "/settings/content/checks/quality"},
 		{From: "/detections/{id}", Access: viewer, To: "/settings/content/checks/{id}"},
 		{From: "/detections/{id}/runs", Access: viewer, To: "/settings/content/checks/{id}/runs"},

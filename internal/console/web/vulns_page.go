@@ -127,6 +127,7 @@ type vulnFlaw struct {
 type vulnAskForm struct {
 	Form          *Form
 	Head, Do      string
+	To            string // where the form goes
 	Status        string
 	Reason, Until Field
 	Cancel        string
@@ -180,7 +181,11 @@ func readFlawQuery(r *Request) (f core.FlawFilter, q url.Values, err error) {
 		}
 	}
 	for _, v := range q["sev"] {
-		f.Severities = append(f.Severities, model.Level(v))
+		l := model.Level(v)
+		if l != model.LevelUnknown && !slices.Contains(rated, l) {
+			return f, q, core.Invalidf("sev", "There is no %q to filter by.", core.Visible(v, 40))
+		}
+		f.Severities = append(f.Severities, l)
 	}
 	for _, v := range q["ans"] {
 		if v == "all" {
@@ -390,7 +395,7 @@ func (p *vulnPage) readAt() (at time.Time) {
 
 func (p *vulnPage) closes() {
 	total := p.CVEs.Total()
-	if p.Kind == core.VulnSetting || p.VulnDetail.Fix.Kind == core.FixRelease || total == 0 {
+	if p.Kind == core.VulnSetting || p.VulnDetail.Fix.Kind == core.FixRelease || p.VulnDetail.Fix.Kind == core.FixUnread || total == 0 { // reading closes nothing
 		return
 	}
 	c := &vulnCloses{}
@@ -499,7 +504,7 @@ func (p *vulnPage) steps() {
 			x.Text = "Restart what still uses the old version"
 			if fix.Ecosystem == model.EcosystemDeb {
 				c := newCommand("sudo needrestart -r l")
-				x.Command = &c
+				x.Command, x.Note = &c, "needrestart comes with sudo apt-get install needrestart"
 			}
 		}
 		if x.Now && !updated { // the first step is done, and the page shows that
@@ -919,14 +924,14 @@ func (p *vulnPage) askForm(now time.Time, status core.VulnStatus, refused *Form)
 	}
 	form.Name("reason", "reason", "the reason")
 	form.Name("until", "expires_at", "the date")
-	a := &vulnAskForm{Form: form, Head: "Accept the risk", Do: "Save", Status: string(status), Cancel: p.Path}
+	a := &vulnAskForm{Form: form, Head: "Accept the risk", Do: "Save", To: p.Path, Status: string(status), Cancel: p.Path}
 	if status == core.VulnFalseAlarm {
 		a.Head = "False alarm"
 	} else {
 		a.Until = form.Field(Field{ID: "until", Label: "Until", Type: "date", Required: true, Min: isoDate(now.AddDate(0, 0, 1)), Max: isoDate(now.AddDate(0, 0, core.MaxExceptionDays))})
 	}
 	if !p.MayAccept {
-		a.Head, a.Do = "Ask to accept the risk", "Send"
+		a.Head, a.Do, a.To = "Ask to accept the risk", "Send", p.Path+"/ask"
 	}
 	a.Reason = form.Field(Field{ID: "reason", Label: "Reason", Type: "area", Rows: 2, Required: true, MaxLength: 1000, Focus: true})
 	return a
@@ -942,6 +947,9 @@ func (p *vulnPage) reports() {
 		y := vulnReport{Title: core.Visible(x.Title, 160), Href: link, Sub: hostOf(link), Away: true}
 		if !x.Day.IsZero() {
 			y.Sub = longDay(x.Day)
+		}
+		if x.Handling != "" { // who may get it
+			y.Sub = strings.TrimPrefix(y.Sub+", "+core.Visible(string(x.Handling), 40), ", ")
 		}
 		p.Reports = append(p.Reports, y)
 	}

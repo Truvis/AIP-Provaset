@@ -55,10 +55,13 @@ type homeScan struct {
 	New, Fixed       int
 	Missing          []homeMissing
 	MissingMore      int
+	Paused           int // machines that nobody scans: their numbers are of their last scan
 }
 
 type homeMissing struct {
-	Name, Href, Why, Fix string
+	Word, Name, Href, Why string
+	// Fix is what somebody can do about it, and Do how it is called. "" for who may not.
+	Fix, Do string
 }
 
 // homeSky is one machine in the picture of the last scan.
@@ -72,7 +75,7 @@ type homeRisk struct {
 	Name, Href, Icon, System, Owner string
 	Scale                           Scale
 	Attacked                        int
-	Missing                         bool
+	Missing                         string
 }
 
 // homeOne are the facts about the only machine.
@@ -115,16 +118,17 @@ func (s *Server) home(w http.ResponseWriter, r *Request) error {
 	if page.Five = newScale(n.Severities, "/vulnerabilities?sev="); page.Calm {
 		page.Five = newScale(n.WaitingBy, "/vulnerabilities?sev=")
 		page.Five.Outline = true
-		page.Waits = num(n.Waiting) + " " + waitWords(page.Home.First, n.Waiting)
+		page.Waits = num(n.Waiting) + " " + waitWords(n.Waiting, page.WaitsFor)
 	}
 	if page.AttacksMissing == "" {
 		page.Attacked = num(n.Attacked)
 	}
-	if len(page.Home.Trend) > 1 {
+	if len(page.Home.Trend) > 1 && !page.Calm {
 		page.Trend = newPlot(r.Now, page.Home.Trend)
 		page.TrendSay, page.Since = trendWords(r.Now, page.Home.Trend)
 	}
-	page.scan(r)
+	page.scan(s, r)
+	page.Scan.Paused = state.Paused
 	page.machines(s, r)
 	page.lead(r.Now)
 	if page.MachinesTotal == 1 && state.Paused == 0 {
@@ -175,10 +179,18 @@ func (p *homePage) lead(now time.Time) {
 	l := homeLead{Head: "Fix these first", All: "All " + num(p.Numbers.ToFix), AllHref: "/vulnerabilities"}
 	if p.Calm {
 		total := p.Waiting.Total()
-		l.Head, l.All = count(p.Waiting.Yes, "CVE applies here", "CVEs apply here"), "All "+num(p.Numbers.Waiting)
-		l.Text = "of " + num(total) + " that wait"
-		if x := p.Waiting.NotChecked; x > 0 {
-			l.Text += ", " + num(x) + " not checked"
+		l.All = "All " + num(p.Numbers.Waiting)
+		switch open := p.Waiting.NotChecked; {
+		case p.Waiting.Yes == 0 && open > 0: // nobody reads "0 apply here" when nobody has looked
+			l.Head, l.Text = count(total, "CVE waits for an update", "CVEs wait for an update"), num(open)+" not checked"
+			if open == total {
+				l.Text = "Not checked whether they apply here"
+			}
+		default:
+			l.Head, l.Text = count(p.Waiting.Yes, "CVE applies here", "CVEs apply here"), "of "+num(total)+" that wait"
+			if open > 0 {
+				l.Text += ", " + num(open) + " not checked"
+			}
 		}
 	} else if p.FirstApplied > 0 {
 		l.Text = plural(len(p.Home.First), "One step closes ", sentence(word(len(p.Home.First)))+" steps close ") + plural(p.FirstApplied, "1 CVE that applies here", "%s CVEs that apply here")
@@ -210,7 +222,7 @@ func lowerToday(s string) string {
 }
 
 // scan is the block about the last scan, with the machines that it did not read.
-func (p *homePage) scan(r *Request) {
+func (p *homePage) scan(s *Server, r *Request) {
 	if x := p.LastScan; x != nil {
 		y := &homeScan{Href: "/scans/" + x.ID, When: sentence(atTime(r.Now, x.At)), New: x.New, Fixed: x.Fixed, Read: num(x.Read) + " of " + count(x.Machines, "machine", "machines")}
 		if x.On != "" {
@@ -227,9 +239,38 @@ func (p *homePage) scan(r *Request) {
 		p.Scan = &homeScan{}
 	}
 	for _, m := range p.Missing {
-		p.Scan.Missing = append(p.Scan.Missing, homeMissing{Name: core.Visible(m.Machine.Name, 60), Href: "/machines/" + m.Machine.ID, Why: troubleWords(m.Trouble), Fix: "/settings/logins/refused/" + m.Machine.ID})
+		x := homeMissing{Word: blindWord(m.MachineState), Name: core.Visible(m.Machine.Name, 60), Href: "/machines/" + m.Machine.ID, Why: core.VersionStateLabel(m.Versions)}
+		if m.Failed() {
+			x.Why = troubleWords(m.Trouble)
+			if x.Fix, x.Do = wayOut(m); !s.mayOpen(r.Principal, x.Fix) {
+				x.Fix = ""
+			}
+		}
+		p.Scan.Missing = append(p.Scan.Missing, x)
 	}
 	p.Scan.MissingMore = p.MissingTotal - len(p.Missing)
+}
+
+// blindWord is the mark of a machine of which nobody knows what is open.
+func blindWord(m core.MachineState) string {
+	if m.Failed() {
+		return "Not scanned"
+	}
+	return "Not compared"
+}
+
+// wayOut is what it takes to get an answer from a machine again. Only a login, a network or a
+// host key has something to repair. For the others the next scan is enough.
+func wayOut(m core.HomeMachine) (to, do string) {
+	switch m.Trouble {
+	case core.TroubleKeyChanged, core.TroubleKeyWaits:
+		return "/settings/logins/host-keys/" + m.Machine.ID, "Compare"
+	case core.TroubleNotSetUp:
+		return "/machines/new?machine=" + m.Machine.ID, "Finish"
+	case core.TroubleNeverScanned, core.TroubleOutdated, core.TroubleTimeout:
+		return "/scans/new", "Scan"
+	}
+	return "/settings/logins/refused/" + m.Machine.ID, "Fix"
 }
 
 // troubleWords is why a machine was not scanned, in a few words.
@@ -244,14 +285,14 @@ func (p *homePage) machines(s *Server, r *Request) {
 		return // with few machines the list above says it all (BUILD 6 of design A)
 	}
 	for _, m := range p.Home.Machines {
-		x := homeSky{Name: core.Visible(m.Machine.Name, 60), Href: "/machines/" + m.Machine.ID, Places: newScale(m.Severities, "").Places, Missing: m.Trouble != core.TroubleNone && m.Trouble != core.TroubleRepaired}
+		x := homeSky{Name: core.Visible(m.Machine.Name, 60), Href: "/machines/" + m.Machine.ID, Places: newScale(m.Severities, "").Places, Missing: m.Blind()}
 		x.Words = x.Name + ": " + strings.ToLower(newScale(m.Severities, "").Words())
 		if x.Missing {
-			x.Words += ", not scanned"
+			x.Words += ", " + strings.ToLower(blindWord(m.MachineState))
 		}
 		p.Sky = append(p.Sky, x)
 		if len(p.Risk) < 5 && m.Severities.Total() > 0 {
-			p.Risk = append(p.Risk, homeRisk{Name: x.Name, Href: x.Href, Icon: machineIcon(m.Kind, m.OS), System: core.Visible(m.OS, 60), Owner: core.Visible(m.Owner, 60), Scale: newScale(m.Severities, ""), Attacked: m.Attacked, Missing: x.Missing})
+			p.Risk = append(p.Risk, homeRisk{Name: x.Name, Href: x.Href, Icon: machineIcon(m.Kind, m.OS), System: core.Visible(m.OS, 60), Owner: core.Visible(m.Owner, 60), Scale: newScale(m.Severities, ""), Attacked: m.Attacked, Missing: map[bool]string{true: blindWord(m.MachineState)}[x.Missing]})
 		}
 	}
 	p.SkyMore = p.MachinesTotal - len(p.Sky)

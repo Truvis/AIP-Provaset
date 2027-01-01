@@ -180,7 +180,7 @@ func body(t testing.TB, resp *http.Response) string {
 // fillPath replaces the wildcards of a pattern.
 func fillPath(pattern string) string {
 	p := strings.ReplaceAll(pattern, "{id}", strings.Repeat("a", 26))
-	p = strings.ReplaceAll(p, "{path...}", "app.css")
+	p = strings.ReplaceAll(p, "{path...}", "console.css")
 	p = strings.ReplaceAll(p, "{key}", core.Fix{Kind: core.FixUpdate, Package: "openssl"}.Key())
 	p = strings.ReplaceAll(p, "{format}", "pdf")
 	return strings.ReplaceAll(p, "{$}", "")
@@ -301,25 +301,30 @@ func TestRolesOfSection5(t *testing.T) {
 	begins := func(pattern string, prefixes ...string) bool {
 		return slices.ContainsFunc(prefixes, func(p string) bool { return pattern == p || strings.HasPrefix(pattern, p+"/") })
 	}
-	for _, r := range newServer(t, nil).Routes() {
+	s := newServer(t, nil).Server
+	moved := slices.Concat(s.dashboardMoved(), s.vulnerabilitiesMoved(), s.machinesMoved(), s.scansMoved(), s.settingsMoved(), s.reportsMoved())
+	for _, r := range s.Routes() {
 		access := r.Access.String()
 		page := strings.TrimPrefix(r.Pattern, "/api/v1")
 		changes := r.Method != get
 		if access == "always" || access == "public" || access == "setup only" || access == "code pending" {
 			continue
 		}
+		if r.Method == get && slices.ContainsFunc(moved, func(m Moved) bool { return m.From == r.Pattern }) {
+			continue // it shows nothing, and leads to a page with a role of its own
+		}
 		// A viewer reads. What is a viewer's own: filters, views and pins, the page
 		// "For me", what they watch, the look of the pages, and a question.
-		if changes && access == "viewer" && !begins(page, "/filters", "/views", "/for-me", "/watches", "/account/appearance", "/activity/save-view") && page != "/requests" && (page != "/appearance" || r.Method != patch) {
+		if changes && access == "viewer" && !begins(page, "/views", "/for-me", "/watches", "/account/appearance", "/cve/{id}/watch", "/vulnerabilities/{key}/ask") && page != "/requests" && (page != "/appearance" || r.Method != patch) {
 			t.Errorf("%s changes something and needs only viewer", r.name())
 		}
 		// Only admin: credentials, users, tokens, changed host keys, mail and
 		// webhook destinations, the audit log, settings.
-		adminOnly := changes && begins(page, "/credentials") || page == "/credentials/new" || page == "/credentials/import" || begins(page, "/settings/users", "/settings/tokens", "/settings/notifications", "/settings/reports", "/settings/due-dates") ||
+		adminOnly := changes && begins(page, "/credentials") || page == "/settings/logins/new" || page == "/settings/logins/import" || begins(page, "/settings/users", "/settings/tokens", "/settings/api", "/settings/notifications", "/settings/due-dates") || page == "/settings/reports" ||
 			changes && begins(page, "/targets", "/teams", "/appearance/organisation") || page == "/host-keys/{id}/approve-changed" ||
-			begins(page, "/settings/teams", "/settings/walls", "/settings/appearance", "/settings/about", "/appearance/colour", "/settings/log", "/console-log") || strings.HasSuffix(page, "/facts/file") || changes && page == "/logs/settings" || changes && page == "/intel-links/settings" ||
+			begins(page, "/settings/teams", "/settings/walls", "/settings/appearance", "/settings/about", "/appearance/colour", "/settings/log", "/settings/logs/console", "/console-log") || strings.HasSuffix(page, "/facts/file") || changes && page == "/logs/settings" || changes && page == "/intel-links/settings" ||
 			changes && (page == "/attacks/settings" || page == "/settings/attacks") ||
-			r.Method == remove && page == "/comments/{id}" || page == "/comments/{id}/remove"
+			r.Method == remove && page == "/comments/{id}"
 		if adminOnly != (access == "admin") {
 			t.Errorf("%s needs %s", r.name(), access)
 		}
@@ -327,17 +332,18 @@ func TestRolesOfSection5(t *testing.T) {
 		if begins(page, "/settings/audit") != (access == "admin or auditor") {
 			t.Errorf("%s needs %s", r.name(), access)
 		}
-		if begins(page, "/review") != (access == "reviewer") {
+		if begins(page, "/review", "/settings/content/review") != (access == "reviewer") {
 			t.Errorf("%s needs %s", r.name(), access)
 		}
 		// A contributor has tasks, comments and answers, and no route that starts a
 		// scan but the check of an own task. The services look at the teams.
-		if own := changes && (begins(page, "/tasks/{id}") && page != "/tasks/{id}/machines" || begins(page, "/comments") && access != "admin" || page == "/requests/{id}"); own != (access == "contributor") {
+		if own := changes && (begins(page, "/tasks/{id}") && page != "/tasks/{id}/machines" || begins(page, "/comments") && access != "admin" || page == "/requests/{id}" ||
+			begins(page, "/vulnerabilities/{key}") && page != "/vulnerabilities/{key}/ask" && page != "/vulnerabilities/{key}/requests/{id}"); own != (access == "contributor") {
 			t.Errorf("%s needs %s", r.name(), access)
 		}
 		// Discovery, schedules and the list of keys are for operators, also
 		// for reading.
-		if begins(page, "/discovery", "/discoveries", "/schedules", "/credentials", "/report-templates", "/report-plans", "/reports/templates", "/reports/brands", "/reports/plans") && access == "viewer" {
+		if (begins(page, "/discovery", "/discoveries", "/schedules", "/credentials", "/report-templates", "/report-plans", "/reports/templates", "/reports/brands", "/reports/plans", "/settings/discovery", "/scans/plans", "/settings/reports") || page == "/settings/logins" || page == "/settings/logins/{id}") && access == "viewer" {
 			t.Errorf("%s is open to viewers", r.name())
 		}
 		// Fresh proof of identity. Taking a right away needs none: it must be
@@ -727,13 +733,13 @@ func TestHandlerErrors(t *testing.T) {
 		shown  string
 		logged string
 	}{
-		"plain error": {func(http.ResponseWriter, *Request) error { return secret }, 500, "Something in the console failed while it read the page. Nothing was changed.", "/data/secret"},
-		"panic":       {func(http.ResponseWriter, *Request) error { panic(secret) }, 500, "Something in the console failed", "panic in a request"},
+		"plain error": {func(http.ResponseWriter, *Request) error { return secret }, 500, "Something went wrong</h1><p>Nothing was changed.", "/data/secret"},
+		"panic":       {func(http.ResponseWriter, *Request) error { panic(secret) }, 500, "Something went wrong", "panic in a request"},
 		"known error": {func(http.ResponseWriter, *Request) error { return core.Conflictf("The name <x> is taken.") }, 409, "The name &lt;x&gt; is taken.", ""},
 		"slow down": {func(http.ResponseWriter, *Request) error {
 			return &core.Error{Code: core.CodeTooMany, Message: "Wait.", RetryAfter: 1500 * time.Millisecond}
 		}, 429, "Wait.", ""},
-		"unknown page": {func(w http.ResponseWriter, r *Request) error { return core.Internal(errors.New("no page")) }, 500, "Something in the console failed", "no page"},
+		"unknown page": {func(w http.ResponseWriter, r *Request) error { return core.Internal(errors.New("no page")) }, 500, "Something went wrong", "no page"},
 	} {
 		f := failing(t, tc.h)
 		resp := f.do(req{path: "/", session: "viewer"})
@@ -741,7 +747,7 @@ func TestHandlerErrors(t *testing.T) {
 		if resp.StatusCode != tc.status || !strings.Contains(text, tc.shown) || strings.Contains(text, "secret") {
 			t.Errorf("%s: %d %s", name, resp.StatusCode, text)
 		}
-		if !strings.Contains(text, resp.Header.Get("X-Request-Id")) {
+		if tc.status == 500 && !strings.Contains(text, "For support: <code>"+resp.Header.Get("X-Request-Id")) {
 			t.Errorf("%s: the page does not name the request", name)
 		}
 		if !strings.Contains(f.log.String(), tc.logged) || !strings.Contains(f.log.String(), resp.Header.Get("X-Request-Id")) {
@@ -856,7 +862,7 @@ func TestReadJSON(t *testing.T) {
 
 func TestStatic(t *testing.T) {
 	f := newServer(t, nil)
-	link, err := f.asset("app.css")
+	link, err := f.asset("console.css")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -864,7 +870,7 @@ func TestStatic(t *testing.T) {
 	if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "text/css; charset=utf-8" || resp.Header.Get("Cache-Control") != "public, max-age=31536000, immutable" {
 		t.Errorf("%s: %d %v", link, resp.StatusCode, resp.Header)
 	}
-	if resp := f.do(req{path: "/static/app.css", header: map[string]string{"If-None-Match": resp.Header.Get("ETag")}}); resp.StatusCode != 304 || resp.Header.Get("Cache-Control") != "no-cache" {
+	if resp := f.do(req{path: "/static/console.css", header: map[string]string{"If-None-Match": resp.Header.Get("ETag")}}); resp.StatusCode != 304 || resp.Header.Get("Cache-Control") != "no-cache" {
 		t.Errorf("without the digest: %d %v", resp.StatusCode, resp.Header)
 	}
 	for _, path := range []string{"/static/", "/static/none.css", "/static/../web.go", "/static/%2e%2e/web.go"} {
@@ -905,16 +911,16 @@ func TestTemplates(t *testing.T) {
 	}
 	frame := `<title>{{.Title}}</title>{{template "content" .}}`
 	page := `{{define "content"}}x{{end}}`
-	if _, err := load(map[string]string{"base.html": frame, "pages/gate/error.html": page, "partials/p.html": `{{define "p"}}{{end}}`}); err != nil {
+	if _, err := load(map[string]string{"frame/console.html": frame, "pages/gate/error.html": page, "partials/p.html": `{{define "p"}}{{end}}`}); err != nil {
 		t.Error(err)
 	}
 	for name, files := range map[string]map[string]string{
 		"no frame":                 {"pages/gate/error.html": page},
-		"no error page":            {"base.html": frame, "pages/gate/x.html": page},
-		"page without its content": {"base.html": frame, "pages/gate/error.html": "x"},
-		"the same name twice":      {"base.html": frame, "pages/gate/error.html": page, "pages/x/error.html": page},
-		"broken page":              {"base.html": frame, "pages/gate/error.html": "{{define \"content\"}}{{end"},
-		"unknown function":         {"base.html": frame, "pages/gate/error.html": `{{define "content"}}{{raw .}}{{end}}`},
+		"no error page":            {"frame/console.html": frame, "pages/gate/x.html": page},
+		"page without its content": {"frame/console.html": frame, "pages/gate/error.html": "x"},
+		"the same name twice":      {"frame/console.html": frame, "pages/gate/error.html": page, "pages/x/error.html": page},
+		"broken page":              {"frame/console.html": frame, "pages/gate/error.html": "{{define \"content\"}}{{end"},
+		"unknown function":         {"frame/console.html": frame, "pages/gate/error.html": `{{define "content"}}{{raw .}}{{end}}`},
 	} {
 		if _, err := load(files); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -934,8 +940,9 @@ func TestTemplates(t *testing.T) {
 func TestTemplateFunctions(t *testing.T) {
 	f := newServer(t, nil)
 	templates, err := f.loadTemplates(fstest.MapFS{
-		"templates/base.html": &fstest.MapFile{Data: []byte(`{{template "content" .}}`)},
-		"templates/pages/gate/error.html": &fstest.MapFile{Data: []byte(`{{define "content"}}[{{visible .Data.Text 12}}] [{{with link .Data.Bad}}<a href="{{.}}">{{end}}] ` +
+		"templates/frame/console.html": &fstest.MapFile{Data: []byte(`{{template "content" .}}`)},
+		"templates/parts/p.html":       &fstest.MapFile{Data: []byte(`{{define "p"}}{{end}}`)},
+		"templates/areas/dashboard/error.html": &fstest.MapFile{Data: []byte(`{{define "content"}}[{{visible .Data.Text 12}}] [{{with link .Data.Bad}}<a href="{{.}}">{{end}}] ` +
 			`[{{with link .Data.Good}}<a href="{{.}}">{{end}}] [{{verdict .Data.Verdict}}] [{{machinetime .Data.Zero}}] [{{if .Can "admin"}}admin{{end}}]{{end}}`)},
 	})
 	if err != nil {

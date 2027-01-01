@@ -45,8 +45,8 @@ func (s *Server) scanRoutes() []Route {
 // scansMoved are the addresses of this area before design A.
 func (s *Server) scansMoved() []Moved {
 	return []Moved{
-		{From: "/scans/export", Access: viewer, To: "/reports?type=data"},
-		{From: "/scans/{id}/machines/export", Access: viewer, To: "/scans/{id}"},
+		{From: "/scans/export", Access: viewer, Find: s.dataMoved("scans")},
+		{From: "/scans/{id}/machines/export", Access: viewer, Find: s.dataMoved("scan")},
 		{From: "/schedules", Access: operator, To: "/scans/plans"},
 		{From: "/schedules/new", Access: operator, To: "/scans/plans/new"},
 		{From: "/schedules/{id}", Access: operator, To: "/scans/plans/{id}"},

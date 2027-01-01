@@ -130,7 +130,8 @@ console-demo:
 
 ## console-ui-test: open every console page in a browser (needs Playwright and PROVASET_AXE, see lab/console_ui/README.md)
 console-ui-test:
-	node lab/console_ui/run.js
+	node lab/console_ui/check.js
+	node lab/console_ui/check.js --no-script --widths 1440,390
 	node lab/console_ui/behave.js
 
 ## schema-check: check the JSON Schemas and their fixtures with Python jsonschema

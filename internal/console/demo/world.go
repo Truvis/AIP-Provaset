@@ -24,10 +24,14 @@ const (
 	Small Size = "3"
 	Usual Size = "41"
 	Large Size = "500"
+	// One is a single server with 1,178 open CVEs in its kernel. Waiting is the same one with
+	// the newest kernel: nothing can be fixed, and packages wait for their maker.
+	One     Size = "1"
+	Waiting Size = "1w"
 )
 
 // Sizes returns every size.
-func Sizes() []Size { return []Size{Unclaimed, Empty, Small, Usual, Large} }
+func Sizes() []Size { return []Size{Unclaimed, Empty, Small, Usual, Large, One, Waiting} }
 
 // Options change an estate, for pages that show something out of the
 // ordinary.

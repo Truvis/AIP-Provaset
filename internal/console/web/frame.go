@@ -22,6 +22,8 @@ type Frame struct {
 	// phone.
 	Pages []NavEntry
 	List  bool
+	// Parts are the pages beside this one, above old content.
+	Parts []NavEntry
 	// Me is true on the pages of the own account.
 	Me bool
 	// Running is set while a scan runs. MayStop is true for who may end everything.
@@ -42,6 +44,9 @@ type NavEntry struct {
 	Current bool
 	// under are the addresses that belong to the entry.
 	under []string
+	// parts are the pages of an entry that has several, as long as they have their old
+	// content. In the design all of an entry is one page: whoever builds it takes them away.
+	parts []NavEntry
 }
 
 // RunningScans is what the navigation says beside "Scans".
@@ -68,15 +73,21 @@ var areas = []NavEntry{
 // addresses are those of forms that are not built anew yet.
 var settings = []NavEntry{
 	{Text: "Discovery", Href: "/settings/discovery", Icon: "net", under: []string{"/discovery"}},
-	{Text: "Logins and keys", Href: "/settings/logins", Icon: "key", under: []string{"/credentials", "/host-keys", "/access"}},
-	{Text: "Users and teams", Href: "/settings/users", Icon: "team", under: []string{"/settings/teams"}},
-	{Text: "Detection content", Href: "/settings/content", Icon: "layers", under: []string{"/review", "/own-reports", "/settings/attacks"}},
+	{Text: "Logins and keys", Href: "/settings/logins", Icon: "key", under: []string{"/credentials", "/host-keys", "/access"},
+		parts: []NavEntry{{Text: "Keys", Href: "/settings/logins"}, {Text: "Host keys", Href: "/settings/logins/host-keys"}, {Text: "What cannot be read", Href: "/settings/logins/refused"}}},
+	{Text: "Users and teams", Href: "/settings/users", Icon: "team", under: []string{"/settings/teams"},
+		parts: []NavEntry{{Text: "Users", Href: "/settings/users"}, {Text: "Teams", Href: "/settings/teams"}}},
+	{Text: "Detection content", Href: "/settings/content", Icon: "layers", under: []string{"/detections", "/review", "/own-reports", "/settings/attacks"},
+		parts: []NavEntry{{Text: "Content", Href: "/settings/content"}, {Text: "Checks", Href: "/settings/content/checks"}, {Text: "Attack data", Href: "/settings/content/sources"}, {Text: "Links to own reports", Href: "/settings/content/links"}, {Text: "Review", Href: "/settings/content/review"}}},
 	{Text: "Due dates", Href: "/settings/due-dates", Icon: "calendar"},
 	{Text: "Notifications", Href: "/settings/notifications", Icon: "inbox"},
-	{Text: "Report brands", Href: "/settings/reports", Icon: "reports", under: []string{"/reports/brands"}},
-	{Text: "API and screens", Href: "/settings/api", Icon: "code", under: []string{"/settings/tokens", "/settings/walls"}},
+	{Text: "Report brands", Href: "/settings/reports", Icon: "reports", under: []string{"/reports/brands"},
+		parts: []NavEntry{{Text: "Brands", Href: "/settings/reports/brands"}, {Text: "Mail", Href: "/settings/reports"}}},
+	{Text: "API and screens", Href: "/settings/api", Icon: "code", under: []string{"/settings/tokens", "/settings/walls"},
+		parts: []NavEntry{{Text: "Tokens", Href: "/settings/api"}, {Text: "Screens", Href: "/settings/api/screens"}}},
 	{Text: "Appearance", Href: "/settings/appearance", Icon: "bright"},
-	{Text: "Logs", Href: "/settings/logs", Icon: "log", under: []string{"/settings/log"}},
+	{Text: "Logs", Href: "/settings/logs", Icon: "log", under: []string{"/logs", "/settings/log"},
+		parts: []NavEntry{{Text: "Scans", Href: "/settings/logs"}, {Text: "Console", Href: "/settings/logs/console"}}},
 	{Text: "Audit log", Href: "/settings/audit", Icon: "audit"},
 	{Text: "About", Href: "/settings/about", Icon: "info"},
 }
@@ -88,12 +99,28 @@ func (s *Server) mayOpen(p core.Principal, address string) bool {
 	if path == "/" {
 		path = "/{$}"
 	}
-	for _, r := range s.routes {
-		if r.Method == get && r.Pattern == path && r.Handler != nil {
-			return r.Access.kind == accessSignedIn || p.Roles.HasAny(r.Access.roles...)
+	// The pattern with the most words of the address: /machines/new before /machines/{id}.
+	var found *Route
+	fits, parts := -1, strings.Split(path, "/")
+	for i, r := range s.routes {
+		pattern := strings.Split(r.Pattern, "/")
+		if r.Method != get || r.Handler == nil || len(pattern) != len(parts) {
+			continue
+		}
+		n := 0
+		for j, x := range pattern {
+			if x == parts[j] {
+				n++
+			} else if !strings.HasPrefix(x, "{") || parts[j] == "" {
+				n = -1
+				break
+			}
+		}
+		if n > fits {
+			found, fits = &s.routes[i], n
 		}
 	}
-	return false
+	return found != nil && (found.Access.kind == accessSignedIn || p.Roles.HasAny(found.Access.roles...))
 }
 
 // under reports whether a page stands below an entry of the navigation.
@@ -177,6 +204,15 @@ func (s *Server) frame(r *Request, place string) *Frame {
 		}
 		if inSettings {
 			f.Pages = pages
+		}
+	}
+	if inSettings && page >= 0 {
+		parts := settings[page].parts
+		open, _ := entryOf(parts, r.URL.Path)
+		for i, e := range parts {
+			if e.Current = i == open; s.mayOpen(r.Principal, e.Href) {
+				f.Parts = append(f.Parts, e)
+			}
 		}
 	}
 	return f

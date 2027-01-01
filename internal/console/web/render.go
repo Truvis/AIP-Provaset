@@ -100,24 +100,14 @@ func (v View) Who() string {
 // link that must not lead to a refusal.
 func (v View) Opens(address string) bool { return v.opens != nil && v.opens(address) }
 
-// ErrorPage is the data of the page "error".
+// ErrorPage is the data of the page "error": what happened in a few words, what follows from
+// it, and where to go on. Support is set when the log has more under the number of the request.
 type ErrorPage struct {
 	Status  int
-	Code    core.Code
-	Message string
-	// Again is the address to try once more, "" when that makes no sense.
-	Again string
-	// Place names what cannot be opened: "the audit log". Need is the role that
-	// it needs, "" when the refusal is not about a role. Admins is the begin of
-	// the sentence about the people who can give it.
-	Place, Need, Admins string
-	// Stopped is set when a person has stopped everything: there is no fault to
-	// look for.
-	Stopped bool
-	// Limit is set when a page took too long: the time after which the console
-	// stopped. Narrow and Instead lead to the same with less to read.
-	Limit           string
-	Narrow, Instead Segment
+	Head    string
+	Lines   []string
+	Actions []Button
+	Support bool
 }
 
 // pageTemplate is a page with everything that it can call.

@@ -51,6 +51,12 @@ func (s VersionState) Valid() bool { return slices.Contains(VersionStates(), s) 
 // a state is never shown as one without problems.
 func (s VersionState) Open() bool { return s != VersionUnused && s != VersionFull }
 
+// Blind reports whether nothing was compared, although the scan was good. Nobody knows what
+// is open on such a machine, as on one that was not scanned.
+func (s VersionState) Blind() bool {
+	return s == VersionNone || s == VersionUnread || s == VersionUndecided
+}
+
 // VersionCheck is what the version data said about a machine as a whole.
 type VersionCheck struct {
 	State VersionState `json:"state"`

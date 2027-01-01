@@ -17,6 +17,10 @@ import (
 	"provaset/internal/model"
 )
 
+func TestScanPages(t *testing.T) {
+	walk(t, []string{"/scans", "/scans?state=completed", "/scans?trigger=api", "/scans?q=web", "/scans?q=nothing-has-this-name", "/scans/new", "/scans/new?tag=web", "/stop", "/scans/plans", "/scans/plans/new", "/scans/plans/new?tag=web"}, `^/(scans|stop)\b`)
+}
+
 func TestScans(t *testing.T) {
 	v := visit(t, demo.Options{Size: demo.Usual}, "j.hale")
 	v.get("/scans").has(t, 200, "The last scan of all machines ran today, 05:00 to 05:12 UTC. It checked ", "newest first", "Export")

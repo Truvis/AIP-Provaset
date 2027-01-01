@@ -489,6 +489,27 @@ func (s *Server) apiFix(r *Request) (any, error) {
 	return s.opts.Services.Findings.Fix(r.Context(), r.Principal, fix.Key())
 }
 
+func (s *Server) apiVulnerabilities(r *Request) (any, error) {
+	f, _, err := readVulnQuery(r)
+	if err != nil {
+		return nil, err
+	}
+	return s.opts.Services.Vulnerabilities.List(r.Context(), r.Principal, f, pageNumber(r.URL.Query()))
+}
+
+func (s *Server) apiVulnerability(r *Request) (any, error) {
+	for name := range r.URL.Query() {
+		if !slices.Contains([]string{"sev", "ans", "more", "in", "page", "machines"}, name) {
+			return nil, core.Invalidf(name, "There is no filter with the name %q.", core.Visible(name, 40))
+		}
+	}
+	f, _, err := readFlawQuery(r)
+	if err != nil {
+		return nil, err
+	}
+	return s.opts.Services.Vulnerabilities.Get(r.Context(), r.Principal, r.PathValue("key"), f, "")
+}
+
 func (s *Server) apiFindings(r *Request) (any, error) {
 	q := r.URL.Query()
 	f, err := core.ParseFindingFilter(q, listParameters...)

@@ -120,6 +120,7 @@ func newConditions(machine string, a core.Applies) Conditions {
 		case x.State == core.ConditionNotThere:
 			row.Class, row.Icon, row.Said = "u", "c-u", "Not there"
 		}
+		row.Read = cmp.Or(row.Read, map[core.ConditionState]string{core.ConditionThere: "Yes", core.ConditionNotThere: "No", core.ConditionNotRead: "Could not be read"}[x.State])
 		if x.State == core.ConditionNotThere {
 			c.Keep = cmp.Or(c.Keep, core.Visible(x.Keep, 200))
 		}

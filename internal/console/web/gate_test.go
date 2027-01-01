@@ -14,61 +14,43 @@ import (
 
 	"provaset/internal/console/core"
 	"provaset/internal/console/demo"
-	"provaset/internal/model"
 	"provaset/internal/qr"
 )
 
-// searchPages are those of the search.
-func searchPages() []string {
-	return []string{
-		"/search", "/search?q=nginx", "/search?q=print-gw", "/search?q=cve-2024-6387", "/search?q=CVE-2026-990012", "/search?q=billing-04", "/search?q=CVE-2026-115506", "/search?q=payments", "/search?q=" + url.QueryEscape(demo.Hostile),
-	}
-}
-
-func TestSearchPages(t *testing.T) { openForAll(t, searchPages(), nil) }
-
+// The search finds machines, things to fix, numbers, programs, ports, reports and settings, and
+// only what the person may open.
 func TestSearch(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
-	v.get("/search?q=cve-2024-6387").has(t, 200, "Yes, CVE-2024-6387 is on your machines. 7 of 41 are exposed.", "6 machines were not checked in the last scan, so there may be more.", "Updates that end it", "Reviewed by A. Moreau.")
-	v.get("/search?q=CVE-2026-990012").has(t, 200, "Provaset has no detection for CVE-2026-990012.", "That says nothing about your machines.").hasNot(t, "No open finding")
-	v.get("/search?q=nginx").has(t, 200, "3 updates, 2 flaws, 10 findings, 2 tasks", "10 findings", "No name, address, owner or tag has nginx in it.")
-	v.get("/search?q=print-gw").has(t, 200, "3 machines for print-gw", "No package, update or flaw has print-gw in its name.")
-	v.get("/search?q=192.168.8.20").has(t, 200, "print-gw-01")
-	v.get("/search?q=billing-04").has(t, 200, "Nothing has billing-04 in its name.", "legacy-billing-01", "Add a machine")
-	v.get("/search?q=").has(t, 200, "Type a part of the name of a machine")
-	v.get("/search?q="+strings.Repeat("x", 201)).has(t, 400)
-	v.as("l.costa")
-	v.get("/search?q=billing-04").has(t, 200).hasNot(t, "Add a machine", "audit log")
-	v.as("m.okafor")
-	v.get("/search?q=billing-04").has(t, 200, "audit log")
-
-	// A CVE that has a detection and no finding.
-	small := visit(t, demo.Options{Size: demo.Small}, "l.costa")
-	a := small.get("/search?q=CVE-2024-47176")
-	a.has(t, 200, "No machine that was read has CVE-2024-47176", "1 machine does not have it, for this reason: ", "For 2 machines nobody can say.")
-}
-
-// An exception does not change a verdict, so "none is known to be exposed" is
-// wrong where the exposed ones are accepted.
-func TestAnswerAboutACVE(t *testing.T) {
-	for want, tt := range map[string]struct {
-		n                 map[model.Verdict]int
-		accepted, covered int
-	}{
-		"Yes, CVE-1 is on your machines. 300 of 500 are exposed.":                        {map[model.Verdict]int{model.VerdictExposed: 300}, 2, 2},
-		"Yes, CVE-1 is on your machines. 1 of 500 is exposed by version.":                {map[model.Verdict]int{core.ExposedByVersion: 1}, 0, 0},
-		"Yes, CVE-1 is on your machines. The one that is exposed is under an exception.": {map[model.Verdict]int{model.VerdictVersionUnknown: 1}, 1, 1},
-		"Yes, CVE-1 is on your machines. All 2 that are exposed are under an exception.": {nil, 3, 2},
-		"CVE-1 was found on your machines, and none of them is known to be exposed.":     {map[model.Verdict]int{model.VerdictAffectedNotExposed: 1}, 1, 0},
-	} {
-		if _, lead, text := cveWords("CVE-1", tt.n, tt.accepted, tt.covered, core.DataState{Machines: 500}); lead != want || tt.accepted > 0 && !strings.Contains(text, "under an exception") {
-			t.Errorf("%q, want %q. Then %q", lead, want, text)
-		}
+	a := v.get("/search?q=cve-2024-6387")
+	if a.Status != 303 || a.Header.Get("Location") != "/cve/CVE-2024-6387" {
+		t.Errorf("a number leads to %d %q", a.Status, a.Header.Get("Location"))
 	}
-	// The numbers are those of all machines, and not of one page.
-	v := visit(t, demo.Options{Size: demo.Large}, "j.hale")
-	v.s.opts.Services.Findings = manyFindingsOfOne{v.s.opts.Services.Findings}
-	v.get("/search?q=CVE-2024-6387").has(t, 200, "433 of 500 are exposed.")
+	v.get("/search?q=CVE-2026-990012").has(t, 303)
+	v.get("/cve/CVE-2026-990012").has(t, 200, "Nobody knows yet").hasNot(t, "No machine has it")
+	v.get("/search?q=nginx").has(t, 200, "Vulnerabilities", "nginx is out of date", "Programs", "on ")
+	v.get("/search?q=openssh").has(t, 200, "More than ", "8+", "CVE-2024-6387", "openssh-server")
+	v.get("/search?q=print-gw").has(t, 200, "Machines 3", "print-gw-01", "Debian 12")
+	v.get("/search?q=192.168.8.20").has(t, 200, "print-gw-01")
+	v.get("/search?q=port+22").has(t, 200, "Ports", "22 tcp", "sshd on ")
+	v.get("/search?q=443/tcp").has(t, 200, "443 tcp", "nginx")
+	v.get("/search?q=stop").has(t, 200, "Stop all scans")
+	v.get("/search?q=nothing-has-this-name").has(t, 200, "0 results", "Nothing has this name.")
+	v.get("/search?q=").has(t, 200, "Search")
+	v.get("/search?q="+strings.Repeat("x", 201)).has(t, 400)
+	// The suggestions are the same in short, in a part of a page that the script takes.
+	part := v.send("GET", "/search/suggest?q=openssh", nil, map[string]string{"Provaset-Live": "1"})
+	part.has(t, 200, "OpenSSH is out of date", "Everything about “openssh”")
+	if strings.Contains(part.Body, "<nav") || !strings.Contains(part.Body, `<symbol id="i-`) {
+		t.Error("the suggestions are a whole page, or have no icons")
+	}
+	v.as("l.costa")
+	v.get("/search?q=stop").has(t, 200).hasNot(t, "Stop all scans")
+	v.get("/search?q=audit").has(t, 200).hasNot(t, "Audit log")
+	v.as("m.okafor")
+	v.get("/search?q=audit").has(t, 200, "Settings", "Audit log")
+	// A number that has a check and no machine with it.
+	small := visit(t, demo.Options{Size: demo.Small}, "l.costa")
+	small.get("/cve/CVE-2024-47176").has(t, 200, "No machine is known to have it, 2 not known")
 }
 
 func TestSetup(t *testing.T) {
@@ -140,7 +122,7 @@ func TestLogin(t *testing.T) {
 	a = v.post("/login/code", code("rec", "wrong"))
 	a.has(t, 400, "Recovery code", "none of the recovery codes that are left").hasNot(t, "Six digits")
 	v.checkPage(a)
-	v.post("/login/code", code("otp", demo.Code)).has(t, 200, "Findings", "Used in attacks")
+	v.post("/login/code", code("otp", demo.Code)).has(t, 200, "Vulnerabilities", "Used in attacks")
 
 	// Signing out, and a session that ends.
 	v.post("/logout", nil).has(t, 200, "You are signed out.")
@@ -238,13 +220,14 @@ func TestProofKeepsTheForm(t *testing.T) {
 
 func TestErrorPages(t *testing.T) {
 	v := visit(t, demo.Options{}, "l.costa")
-	a := v.get("/settings/audit")
-	a.has(t, 403, "403", "Your role cannot open the audit log", "It needs the role admin or auditor. You are signed in as l.costa with the role viewer.", "M. Okafor and T. Brandt are admins. They give roles under Settings, Users.").hasNot(t, "If it happens again")
+	a := v.get("/settings/audit").has(t, 403, "Your role does not allow this", "It needs the role admin or auditor.", "An administrator can change it: M. Okafor and T. Brandt.", "Dashboard")
+	a.hasNot(t, "For support")
 	v.checkPage(a)
-	v.get("/reports/new").has(t, 403, "Your role cannot open the form for a new report", "It needs the role operator.")
-	v.post("/reports/selection", nil).has(t, 403, "Your role cannot do this")
-	v.get("/reports/"+demo.ID("report", "x")).has(t, 404, "There is no page at this address", "Look for it")
-	v.get("/reports?type=x").has(t, 400, "The address or the form cannot be read", "If it happens again")
+	v.get("/reports/new").has(t, 403, "It needs the role operator.")
+	v.post("/reports/selection", nil).has(t, 403, "Your role does not allow this")
+	a = v.get("/reports/"+demo.ID("report", "x")).has(t, 404, "This page is not there", "The address is wrong, or it was deleted.", "Vulnerabilities", "Machines")
+	v.checkPage(a)
+	v.checkPage(v.get("/reports?type=x").has(t, 400, "This cannot be read", "For support: "))
 }
 
 func TestWhatWasRefused(t *testing.T) {
@@ -283,7 +266,7 @@ func TestPageLimit(t *testing.T) {
 		o.PageLimit = 20 * time.Millisecond
 		o.override = func(routes []Route) []Route {
 			for i := range routes {
-				if p := routes[i].Pattern; routes[i].Method == get && (p == "/findings" || p == "/reports") {
+				if p := routes[i].Pattern; routes[i].Method == get && (p == "/vulnerabilities" || p == "/reports") {
 					routes[i].Handler = slow
 				}
 			}
@@ -291,9 +274,9 @@ func TestPageLimit(t *testing.T) {
 		}
 	})
 	for path, want := range map[string][]string{
-		"/findings?q=x":             {"This list takes too long", "A filter that leaves fewer findings helps.", `href="/findings?verdict=exposed"`, `href="/findings?q=x"`},
-		"/findings?verdict=exposed": {"Only known exploited"},
-		"/reports":                  {"This page takes too long", "The console stopped after 0 seconds, so that others can go on working. Nothing was changed.", "Try again"},
+		"/vulnerabilities":     {"This takes too long", "A filter makes it shorter.", "Try again"},
+		"/vulnerabilities?q=x": {"This takes too long", "Nothing was changed.", `href="/vulnerabilities?q=x"`},
+		"/reports":             {"This takes too long", "Nothing was changed.", "Try again"},
 	} {
 		resp := f.do(req{path: path, session: "viewer"})
 		text := body(t, resp)
@@ -343,14 +326,14 @@ func TestNavigationFollowsTheRoutes(t *testing.T) {
 		t.Error("the page is not marked in the navigation")
 	}
 	// A page that does not exist has the navigation too, and the search.
-	v.get("/nothing/here").has(t, 404, "There is no page at this address", "Look for it", "Start")
+	v.get("/nothing/here").has(t, 404, "This page is not there", "Dashboard", "Vulnerabilities")
 	v.as("")
-	v.get("/nothing/here").has(t, 404, "There is no page at this address").hasNot(t, "Detections")
+	v.get("/nothing/here").has(t, 404, "This page is not there").hasNot(t, "Vulnerabilities")
 }
 
 func TestLiveRequestsOfAPage(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
-	path := "/findings/" + findingID("CVE-2024-6387", demo.LongName)
+	path := "/vulnerabilities"
 	auth := &watchAuth{Auth: v.s.opts.Services.Auth}
 	v.s.opts.Services.Auth = auth
 	v.get(path)
@@ -359,7 +342,7 @@ func TestLiveRequestsOfAPage(t *testing.T) {
 		t.Errorf("sessions were extended %v, a request that a page makes on its own must not do that", auth.extended)
 	}
 	// A form with that header is still a form.
-	v.send("POST", path, strings.NewReader("work=none"), map[string]string{"Provaset-Live": "1", "Content-Type": "application/x-www-form-urlencoded", "Sec-Fetch-Site": "same-origin"})
+	v.send("POST", "/account/appearance", strings.NewReader("mode=dark"), map[string]string{"Provaset-Live": "1", "Content-Type": "application/x-www-form-urlencoded", "Sec-Fetch-Site": "same-origin"})
 	if !auth.extended[len(auth.extended)-1] {
 		t.Error("a form with the header of a live request did not extend the session")
 	}

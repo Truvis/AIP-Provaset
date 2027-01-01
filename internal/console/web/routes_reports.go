@@ -14,6 +14,7 @@ const BuilderMaxBody = 3 << 20
 func (s *Server) reportRoutes() []Route {
 	return []Route{
 		{Method: get, Pattern: "/reports", Access: viewer, Handler: s.reportList},
+		{Method: get, Pattern: "/reports/data/{what}", Access: viewer, Handler: s.dataFile}, // each list as a file, ?format=csv
 		{Method: get, Pattern: "/reports/new", Access: operator, Handler: s.reportNew},
 		{Method: post, Pattern: "/reports", Access: operator, Handler: s.reportCreate},
 		// The report as it would look now. The definition is in the query, and

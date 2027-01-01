@@ -38,6 +38,7 @@ func (w *World) health() core.MachineHealth {
 		h.HostKeyChanged += btoi(m.HostKey == core.HostKeyChanged)
 		h.ReadLess += btoi(m.LastError == "" && len(m.Access.Lost) > 0)
 		h.NotChecked += btoi(core.TroubleOf(m.Machine) != core.TroubleNone)
+		h.NotCompared += btoi(m.VersionState.Blind() && core.TroubleOf(m.Machine) == core.TroubleNone)
 		h.NoVersionData += btoi(m.VersionState == core.VersionNone)
 		h.PartVersionData += btoi(m.VersionState == core.VersionPartial)
 		h.Unsupported += btoi(m.EndOfSupport != "")
@@ -121,7 +122,7 @@ func (s dashboard) State(ctx context.Context, p core.Principal) (core.DataState,
 		return core.DataState{}, err
 	}
 	h, c := w.health(), w.contentStatus()
-	out := core.DataState{Machines: h.Enabled, Paused: h.Disabled, NotChecked: len(w.issues()), ReadLess: h.ReadLess, ContentVersion: c.Info.ContentVersion, ContentAt: c.Info.GeneratedAt, ContentStale: c.Info.Stale, Review: true, Clock: w.clockDoubt()}
+	out := core.DataState{Machines: h.Enabled, Paused: h.Disabled, NotChecked: len(w.issues()), NotCompared: h.NotCompared, ReadLess: h.ReadLess, ContentVersion: c.Info.ContentVersion, ContentAt: c.Info.GeneratedAt, ContentStale: c.Info.Stale, Review: true, Clock: w.clockDoubt()}
 	scans := 0
 	for _, m := range w.machines {
 		if m.LastScanAt.After(out.LastScanAt) && !core.InFuture(m.LastScanAt, w.now()) {

@@ -15,7 +15,7 @@ import (
 // the conditions of a flaw on one machine give one of five answers.
 //
 // This file is the one place that makes the answer. Everything that knows a condition
-// fills in a Condition and nothing else: the detections do it in ConditionsOf. What a
+// fills in an AppliesCondition and nothing else: the detections do it in ConditionsOf. What a
 // scan saw in use (branch in-use) and the conditions of the content (branch applies) come
 // as further conditions of the same list. The types have the names and the values that
 // internal/model has on the branch applies, so that they can become aliases of these.
@@ -84,9 +84,9 @@ const (
 	ConditionPerson ConditionState = "person"
 )
 
-// Condition is one thing that a flaw takes, and what the last scan read about it on one
+// AppliesCondition is one thing that a flaw takes, and what the last scan read about it on one
 // machine.
-type Condition struct {
+type AppliesCondition struct {
 	State ConditionState `json:"state"`
 	// Needs is the condition as a statement: "A login has a time limit".
 	Needs string `json:"needs"`
@@ -110,8 +110,8 @@ type Condition struct {
 type Applies struct {
 	Answer Answer `json:"answer"`
 	// Why is one short reason: "LoginGraceTime 0". It is "" when the word says it all.
-	Why        string      `json:"why,omitempty"`
-	Conditions []Condition `json:"conditions,omitempty"`
+	Why        string             `json:"why,omitempty"`
+	Conditions []AppliesCondition `json:"conditions,omitempty"`
 }
 
 // Judge makes the answer out of the conditions. The first line that fits counts:
@@ -125,9 +125,9 @@ type Applies struct {
 //
 // The version is the first condition and never enough on its own. versionIsAll says that
 // a person has looked and that the flaw takes nothing else.
-func Judge(conditions []Condition, versionIsAll bool) Applies {
+func Judge(conditions []AppliesCondition, versionIsAll bool) Applies {
 	out := Applies{Conditions: conditions}
-	decide := func(a Answer, c Condition) Applies {
+	decide := func(a Answer, c AppliesCondition) Applies {
 		out.Answer, out.Why = a, cmp.Or(c.Short, c.Read, c.Needs)
 		return out
 	}
@@ -140,7 +140,7 @@ func Judge(conditions []Condition, versionIsAll bool) Applies {
 		state  ConditionState
 		answer Answer
 	}{{ConditionNotThere, AnswerOnlyIf}, {ConditionNotRead, AnswerNotChecked}} {
-		if i := slices.IndexFunc(conditions, func(c Condition) bool { return c.State == want.state }); i >= 0 {
+		if i := slices.IndexFunc(conditions, func(c AppliesCondition) bool { return c.State == want.state }); i >= 0 {
 			return decide(want.answer, conditions[i])
 		}
 	}
@@ -148,7 +148,7 @@ func Judge(conditions []Condition, versionIsAll bool) Applies {
 		out.Answer = AnswerNotChecked
 		return out
 	}
-	if i := slices.IndexFunc(conditions, func(c Condition) bool { return c.State == ConditionPerson }); i >= 0 {
+	if i := slices.IndexFunc(conditions, func(c AppliesCondition) bool { return c.State == ConditionPerson }); i >= 0 {
 		return decide(AnswerOnlyIf, conditions[i])
 	}
 	out.Answer = AnswerYes
@@ -228,8 +228,8 @@ func wordOf(basis model.Basis) Answer {
 // ConditionsOf are the conditions of a finding, in the order of a page. The first one is
 // always the version. account is the one that the scanner signs in with, for the command
 // that lets it read a file.
-func ConditionsOf(f Finding, r *model.Finding, det *model.Detection, account string) (list []Condition, versionIsAll bool) {
-	version := Condition{State: ConditionThere, Needs: "The fix is missing", Read: f.InstalledVersion, Code: true}
+func ConditionsOf(f Finding, r *model.Finding, det *model.Detection, account string) (list []AppliesCondition, versionIsAll bool) {
+	version := AppliesCondition{State: ConditionThere, Needs: "The fix is missing", Read: f.InstalledVersion, Code: true}
 	proven := ProvenBy(f.Tier, f.Reviewed)
 	switch f.Fix.Kind {
 	case FixNone, FixUnknown:
@@ -242,7 +242,7 @@ func ConditionsOf(f Finding, r *model.Finding, det *model.Detection, account str
 		version.Needs = "It still runs, and its package is gone"
 	case FixRelease:
 		version.Needs, version.Read, version.Code = "It gets no security fixes any more", cmp.Or(f.Package, f.OS), false
-		return []Condition{version}, true
+		return []AppliesCondition{version}, true
 	}
 	switch f.Shown() {
 	case model.VerdictVersionUnknown:
@@ -250,17 +250,17 @@ func ConditionsOf(f Finding, r *model.Finding, det *model.Detection, account str
 		if why := WhyNotCompared(r); why != "" {
 			version.Read, version.Code, version.Short = strings.TrimSuffix(why, "."), false, "The version could not be compared"
 		}
-		return []Condition{version}, false
+		return []AppliesCondition{version}, false
 	case model.VerdictPotential:
 		version.Needs = "The version has the flaw"
-		return []Condition{version, {State: ConditionNotRead, Needs: "The package has no fix of its own", Read: "Only seen from outside"}}, false
+		return []AppliesCondition{version, {State: ConditionNotRead, Needs: "The package has no fix of its own", Read: "Only seen from outside"}}, false
 	}
 	if r == nil || f.Origin == OriginFeed {
-		return []Condition{version}, false
+		return []AppliesCondition{version}, false
 	}
 
 	chain := ChainOf(r, det, f.OS)
-	list = []Condition{version}
+	list = []AppliesCondition{version}
 	for _, l := range chain.Links {
 		if l.Kind == LinkVersion || l.Outcome == ChainNone {
 			continue
@@ -271,7 +271,7 @@ func ConditionsOf(f Finding, r *model.Finding, det *model.Detection, account str
 				l.Outcome = ChainUnknown
 			}
 		}
-		c := Condition{Proven: proven, Needs: l.Needs(), Word: AnswerNotInUse}
+		c := AppliesCondition{Proven: proven, Needs: l.Needs(), Word: AnswerNotInUse}
 		if c.Read, c.Code = l.ReadText(det); l.Kind == LinkMitigation {
 			c.Word = AnswerProtected
 		}
@@ -335,6 +335,9 @@ func (l ChainLink) ReadText(det *model.Detection) (text string, code bool) {
 	var first, rest []read
 	for _, r := range l.Reads {
 		value := strings.TrimSpace(r.Value)
+		if value == "" { // nobody knows what stands there
+			continue
+		}
 		is := value != "false" && value != "not set"
 		x := read{}
 		if x.text, x.code = factSays(r.Path, value, is, det); x.text == "" {
@@ -391,7 +394,7 @@ func factSays(path, value string, is bool, det *model.Detection) (text string, c
 	switch {
 	case !is:
 		return name + " is not set", true
-	case value == "true" || value == "set" || value == "":
+	case value == "true" || value == "set":
 		return name, true
 	}
 	return name + " " + value, true
@@ -424,15 +427,29 @@ func NotReadText(missing []string) string {
 	if len(missing) == 0 {
 		return "Could not be read"
 	}
-	return Visible(factPlace(missing[0]), 120) + " could not be opened"
+	first := max(0, slices.IndexFunc(missing, func(path string) bool { return factFile(path) != "" })) // the one that ReadCommand opens
+	return Visible(notRead(missing[first]), 160)
 }
 
-// factPlace is the file of a fact, or its name.
-func factPlace(path string) string {
+// notRead says in words that one fact could not be read.
+func notRead(path string) string {
 	if file := factFile(path); file != "" {
-		return file
+		return file + " could not be opened"
 	}
-	return factName(path)
+	kind, rest, _ := strings.Cut(path, ".")
+	name, _, _ := strings.Cut(rest, ".")
+	switch {
+	case kind == "instances" && name != "", kind == "proc" && name != "":
+		return "Whether " + name + " runs, and with which settings, could not be read"
+	case kind == "unit" && rest != "":
+		rest = strings.TrimSuffix(strings.TrimSuffix(rest, ".enabled"), ".active")
+		return "Whether " + strings.TrimSuffix(rest, ".service") + " starts by itself could not be read"
+	case strings.HasPrefix(path, "listening"), kind == "ports":
+		return "The open ports could not be read"
+	case kind == "sysctl" && rest != "":
+		return rest + " could not be read"
+	}
+	return factName(path) + " could not be read"
 }
 
 // factFile is the file behind a fact that stands for one: kv./etc/ssh/ssh_config.x.

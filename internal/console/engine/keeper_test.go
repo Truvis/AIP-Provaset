@@ -118,3 +118,20 @@ func TestTheChartKnowsWhenAnExceptionEnds(t *testing.T) {
 	cancel()
 	no(t, <-done)
 }
+
+// What the dashboard shows about the past is computed as soon as the console runs.
+func TestKeeperWarmsTheDashboard(t *testing.T) {
+	b := newBench(t)
+	ctx, stop := context.WithCancel(bg)
+	warm := make(chan struct{}, 1)
+	k := NewKeeper(KeeperOptions{Store: b.store, Exceptions: core.NewExceptionService(b.store, b.notices, b.time), Log: testLog(t), Now: b.time, Warm: func(context.Context) error { warm <- struct{}{}; return nil }})
+	done := make(chan error, 1)
+	go func() { done <- k.Run(ctx) }()
+	select {
+	case <-warm:
+	case <-time.After(time.Minute):
+		t.Error("nobody has computed it")
+	}
+	stop()
+	no(t, <-done)
+}

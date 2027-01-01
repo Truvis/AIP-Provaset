@@ -35,7 +35,7 @@ type vulnListPage struct {
 	// AttacksMissing says why "used in attacks" is not known. Unread are machines of which
 	// nobody knows what is open now.
 	AttacksMissing string
-	Unread         *Pair
+	Unread         []Pair
 }
 
 // vulnWaits is the line at the end, with the rows behind it.
@@ -167,11 +167,15 @@ func dueWord(now, t time.Time) string {
 func readVulnQuery(r *Request) (f core.VulnFilter, q url.Values, err error) {
 	q = url.Values{}
 	for name, values := range r.URL.Query() {
-		if slices.Contains([]string{"sev", "ans", "kind", "who", "st", "more", "machine", "owner", "tag", "q", "waits"}, name) {
-			for _, v := range values {
-				if v = strings.TrimSpace(v); v != "" && !slices.Contains(q[name], v) {
-					q.Add(name, v)
-				}
+		if name == "page" {
+			continue
+		}
+		if !slices.Contains([]string{"sev", "ans", "kind", "who", "st", "more", "machine", "owner", "tag", "q"}, name) {
+			return f, q, core.Invalidf(name, "There is no filter with the name %q.", core.Visible(name, 40))
+		}
+		for _, v := range values {
+			if v = strings.TrimSpace(v); v != "" && !slices.Contains(q[name], v) {
+				q.Add(name, v)
 			}
 		}
 	}
@@ -277,7 +281,7 @@ func (s *Server) vulnList(w http.ResponseWriter, r *Request) error {
 		for _, v := range list.Waits {
 			waits.Rows = append(waits.Rows, newVulnRow(r.Now, v))
 		}
-		waits.Words = waitWords(list.Waits, list.WaitsTotal)
+		waits.Words = waitWords(list.WaitsTotal, list.WaitsFor)
 		if list.WaitsTotal > len(list.Waits) {
 			waits.All = here.with("kind", string(core.VulnWaits))
 		}
@@ -287,32 +291,26 @@ func (s *Server) vulnList(w http.ResponseWriter, r *Request) error {
 }
 
 // waitWords names the maker when it is one for all: "packages wait for an update from Debian".
-func waitWords(list []core.Vulnerability, n int) string {
-	words, maker := "packages wait for an update", ""
-	if n == 1 {
-		words = "package waits for an update"
+func waitWords(n int, maker string) string {
+	words := plural(n, "package waits for an update", "packages wait for an update")
+	if maker != "" {
+		words += " from " + maker
 	}
-	for i, v := range list {
-		m := core.MakerOf(v.Fix)
-		if i == 0 {
-			maker = m
-		}
-		if m != maker || v.Fix.Distro == "" {
-			return words
-		}
-	}
-	if n > len(list) || maker == "" {
-		return words
-	}
-	return words + " from " + maker
+	return words
 }
 
 // notScanned names what the numbers of a page do not have from today.
-func notScanned(state core.DataState) *Pair {
-	if state.NotChecked == 0 {
-		return nil
+func notScanned(state core.DataState) (out []Pair) {
+	if state.NotChecked > 0 {
+		out = append(out, Pair{Text: count(state.NotChecked, "machine was not scanned", "machines were not scanned"), Href: "/settings/logins/refused"})
 	}
-	return &Pair{Text: count(state.NotChecked, "machine was not scanned", "machines were not scanned"), Href: "/settings/logins/refused"}
+	if state.NotCompared > 0 {
+		out = append(out, Pair{Text: count(state.NotCompared, "machine could not be compared", "machines could not be compared"), Href: "/machines"})
+	}
+	if state.Paused > 0 {
+		out = append(out, Pair{Text: count(state.Paused, "machine is paused", "machines are paused"), Href: "/machines?enabled=false"})
+	}
+	return out
 }
 
 func (s *Server) vulnFilters(ctx context.Context, r *Request, here listQuery, list core.VulnList) (Filters, error) {
@@ -403,12 +401,19 @@ func (s *Server) firstDays(ctx context.Context, r *Request, state core.DataState
 			e.Actions = append([]Button{{Href: "/scans/new", Text: "New scan", Icon: "scans", Main: true}}, e.Actions...)
 		}
 		return e, nil, nil
-	case state.NotChecked+state.Paused > 0:
-		n := state.Machines - state.NotChecked
+	case state.NotChecked+state.NotCompared >= state.Machines: // the scans were good and could compare nothing
+		e := &Empty{Icon: "info", Head: "Nothing could be compared", Text: "What is open on " + plural(state.NotCompared, "the machine", "%s machines") + " is not known.", Actions: []Button{{Href: "/machines", Text: "Open the machines", Icon: "machines"}}}
+		return e, nil, nil
+	case state.NotChecked+state.NotCompared+state.Paused > 0:
+		n := state.Machines - state.NotChecked - state.NotCompared
 		e := &Empty{Icon: icon, Head: "Nothing to fix on " + count(n, "machine", "machines")}
 		if state.NotChecked > 0 {
 			e.Text = count(state.NotChecked, "machine was not scanned", "machines were not scanned")
 			e.Actions = []Button{{Href: "/settings/logins/refused", Text: "See why"}}
+		}
+		if state.NotCompared > 0 {
+			e.Text = strings.TrimPrefix(e.Text+", "+count(state.NotCompared, "could not be compared", "could not be compared"), ", ")
+			e.Actions = append(e.Actions, Button{Href: "/machines", Text: "Open the machines", Icon: "machines"})
 		}
 		if state.Paused > 0 {
 			e.Text = strings.TrimPrefix(e.Text+", "+count(state.Paused, "is paused", "are paused"), ", ")
@@ -416,7 +421,76 @@ func (s *Server) firstDays(ctx context.Context, r *Request, state core.DataState
 		e.Text = sentence(e.Text) + "."
 		return e, nil, nil
 	}
-	return &Empty{Icon: "check", Head: "Nothing to fix", Text: "All " + count(state.Machines, "machine was", "machines were") + " scanned."}, nil, nil
+	e := &Empty{Icon: "check", Head: "Nothing to fix", Text: "All " + num(state.Machines) + " machines were scanned."}
+	if state.Machines == 1 {
+		e.Text = "The machine was scanned."
+	}
+	gaps, err := s.gaps(ctx, r)
+	if len(gaps) > 0 { // somebody has looked, and not at everything: this is no tick
+		e.Icon, e.Text = "info", e.Text+" "+strings.Join(gaps, ". ")+"."
+		e.Actions = []Button{{Href: "/machines", Text: "Open the machines", Icon: "machines"}}
+	}
+	return e, nil, err
+}
+
+// gaps are what keeps a console without a finding from saying that all is well, each as a
+// short sentence. None means that every machine was read and compared in full.
+func (s *Server) gaps(ctx context.Context, r *Request) (out []string, err error) {
+	start, err := s.opts.Services.Start.Page(ctx, r.Principal, core.StartQuery{View: core.StartManagement, Blocks: []core.BlockID{core.BlockAnswer}})
+	if err != nil {
+		return nil, err
+	}
+	var a *core.AnswerBlock
+	for _, b := range start.Blocks {
+		a = cmp.Or(a, b.Answer)
+	}
+	if a == nil || a.Case == core.AnswerClean {
+		return nil, nil
+	}
+	containers, err := s.containersAnywhere(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	if containers != "" {
+		out = append(out, containers)
+	}
+	health, err := s.opts.Services.Machines.Health(ctx, r.Principal)
+	if err != nil {
+		return nil, err
+	}
+	on := func(n int) string { return " on " + count(n, "machine", "machines") }
+	if n := health.PartVersionData + health.UndecidedWeb; n > 0 {
+		out = append(out, "Not everything could be compared"+on(n))
+	}
+	if a.OldCode > 0 {
+		out = append(out, "An old version still runs"+on(a.OldCode))
+	}
+	if a.ReadLess > 0 {
+		out = append(out, "Less could be read than before"+on(a.ReadLess))
+	}
+	if len(out) == 0 {
+		out = append(out, "Some of the detection content could not be used")
+	}
+	return out, nil
+}
+
+// containersAnywhere says on how many machines containers run, or may run. No scan looks into
+// them, and a page that says that nothing is there has to say that.
+func (s *Server) containersAnywhere(ctx context.Context, r *Request) (string, error) {
+	n := 0
+	for _, f := range []core.ContainerFilter{core.ContainersRun, core.ContainersNotKnown} {
+		list, err := s.opts.Services.Machines.Count(ctx, r.Principal, core.MachineFilter{Enabled: new(true), Containers: f}, core.GroupNothing)
+		if err != nil {
+			return "", err
+		}
+		for _, x := range list {
+			n += x.Machines
+		}
+	}
+	if n == 0 {
+		return "", nil
+	}
+	return "Containers on " + count(n, "machine", "machines") + " were not scanned", nil
 }
 
 // firstScan is the scan that runs when there is no result to show yet, nil without one.

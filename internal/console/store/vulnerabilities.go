@@ -215,8 +215,8 @@ func (t *tx) VulnDates(ctx context.Context, f core.FindingFilter) ([]core.VulnPl
 
 func (t *tx) MachineStates(ctx context.Context) ([]core.MachineState, error) {
 	return all(ctx, t, func(row scanner) (m core.MachineState, err error) {
-		return m, row.Scan(&m.Machine.ID, &m.Machine.Name, &m.OS, &m.Platform, &m.Owner, &m.Kind, &m.Trouble, at{&m.ReadAt})
-	}, "SELECT m.id, m.name, m.os, m.platform, m.owner, m.kind, "+t.trouble()+", m.last_good_scan_at FROM machines m WHERE m.removed_at = 0 AND m.enabled = 1 ORDER BY m.name, m.id")
+		return m, row.Scan(&m.Machine.ID, &m.Machine.Name, &m.OS, &m.Owner, &m.Kind, &m.Trouble, &m.Versions, at{&m.ReadAt})
+	}, "SELECT m.id, m.name, m.os, m.owner, m.kind, "+t.trouble()+", m.version_state, m.last_good_scan_at FROM machines m WHERE m.removed_at = 0 AND m.enabled = 1 ORDER BY m.name, m.id")
 }
 
 // VulnPlaces returns one for each thing, in their order.
@@ -394,11 +394,11 @@ func (t *tx) VulnHosts(ctx context.Context, f core.FindingFilter, thing core.Fix
 	}
 	list, err := all(ctx, t, func(row scanner) (h host, err error) {
 		var enabled bool
-		err = row.Scan(&h.seq, &h.Machine.ID, &h.Machine.Name, &h.OS, &h.Owner, &h.Kind, &enabled, &h.answer, &h.CVEs, at{&h.ReadAt}, &h.Trouble, orEmpty{&h.ScanID}, orNull{&h.Position})
+		err = row.Scan(&h.seq, &h.Machine.ID, &h.Machine.Name, &h.OS, &h.Owner, &h.Kind, &enabled, &h.answer, &h.CVEs, at{&h.ReadAt}, &h.Trouble, orEmpty{&h.ScanID}, &h.Position)
 		h.Paused, h.Applies.Answer = !enabled, core.AnswerAt(h.answer)
 		return h, err
 	}, withThings+`SELECT m.seq, m.id, m.name, m.os, m.owner, m.kind, m.enabled, e.answer, e.n, m.last_good_scan_at, `+t.trouble()+`, s.id,
-			(SELECT st.position FROM scan_targets st WHERE st.machine_id = m.id AND st.scan_id = s.id LIMIT 1)
+			coalesce((SELECT st.position FROM scan_targets st WHERE st.machine_id = m.id AND st.scan_id = s.id LIMIT 1), 0)
 		FROM (SELECT machine, min(answer) AS answer, sum(n) AS n FROM (`+query+`) GROUP BY machine) e JOIN machines m ON m.seq = e.machine LEFT JOIN scans s ON s.seq = m.last_good_scan
 		ORDER BY e.answer, m.name, m.id LIMIT `+fmt.Sprint(cmp.Or(limit, -1))+" OFFSET "+fmt.Sprint(from), append([]any{asJSON{rows}}, args...)...)
 	if err != nil {
@@ -522,10 +522,10 @@ func (t *tx) VulnDecisions(ctx context.Context, thing core.Fix, limit int) ([]co
 			e.Kind, e.Text = core.VulnNoted, note
 		}
 		return e, err
-	}, withThings+`SELECT e.at, e.kind, e.by_actor, max(e.reason), max(coalesce(json_extract(a.snapshot, '$.false_alarm'), 0)), max(coalesce(json_extract(e.work_json, '$.after.note'), '')) AS note
+	}, withThings+`SELECT e.at, e.kind, e.by_actor, max(e.reason), max(coalesce(json_extract(a.snapshot, '$.false_alarm'), 0)), max(CASE WHEN e.work_json != '' AND coalesce(e.work_json ->> '$.before.note', '') != coalesce(e.work_json ->> '$.after.note', '') THEN e.work_json ->> '$.after.note' ELSE '' END) AS said
 		FROM finding_events e INDEXED BY finding_events_person JOIN findings f ON f.seq = e.finding JOIN things ON things.fix = f.fix LEFT JOIN snapshots a ON a.seq = e.after
 		WHERE e.scan IS NULL AND NOT (e.kind = 'work' AND e.reason = 'task') AND e.kind IN ('accepted', 'acceptance_extended', 'acceptance_ended', 'work')
-		GROUP BY e.at, e.kind, e.by_actor HAVING e.kind != 'work' OR note != '' ORDER BY e.at DESC LIMIT `+fmt.Sprint(limit), asJSON{rows})
+		GROUP BY e.at, e.kind, e.by_actor HAVING e.kind != 'work' OR said != '' ORDER BY e.at DESC LIMIT `+fmt.Sprint(limit), asJSON{rows})
 }
 
 // VulnHistory goes over all spans once. They are grouped by what is alike first: nearly all

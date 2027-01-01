@@ -22,6 +22,8 @@ GET    /api/v1/scans/{id}/report                     viewer
 POST   /api/v1/scans/{id}/cancel                     operator
 GET    /api/v1/fixes                                 viewer
 GET    /api/v1/fixes/{key}                           viewer
+GET    /api/v1/vulnerabilities                       viewer
+GET    /api/v1/vulnerabilities/{key}                 viewer
 GET    /api/v1/findings                              viewer
 GET    /api/v1/findings/counts                       viewer
 GET    /api/v1/findings/export                       viewer

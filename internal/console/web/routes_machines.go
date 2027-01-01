@@ -38,7 +38,7 @@ func (s *Server) machineRoutes() []Route {
 // machinesMoved are the addresses of this area before design A.
 func (s *Server) machinesMoved() []Moved {
 	return []Moved{
-		{From: "/machines/export", Access: viewer, To: "/reports?type=data"},
+		{From: "/machines/export", Access: viewer, Find: s.dataMoved("machines")},
 		{From: "/machines/save-filter", Access: viewer, To: "/machines"},
 		{From: "/machines/selection", Access: operator, To: "/machines/change"},
 		{From: "/machines/{id}/findings", Access: viewer, To: "/machines/{id}"},

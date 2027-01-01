@@ -172,6 +172,33 @@ func TestVulnerabilitiesAgainstTheRule(t *testing.T) {
 		}
 		open := f
 		open.States = []core.FindingState{core.FindingOpen}
+		// What is worst on each machine, by the fix: "Fix these first" of the dashboard is made of it.
+		type on struct {
+			machine string
+			fix     core.Fix
+		}
+		wantOn, gotOn := map[on]core.VulnOnMachine{}, map[on]core.VulnOnMachine{}
+		for _, x := range all {
+			if !keep(x) || isCovered[x.ID] {
+				continue
+			}
+			k := on{x.Machine.ID, x.Fix}
+			v, known := wantOn[k]
+			if !known {
+				v = core.VulnOnMachine{MachineID: k.machine, Fix: k.fix, Counting: -1, Any: -1}
+			}
+			if v.Any = max(v.Any, x.Severity.Rank()); x.Answer().Counts() {
+				v.Counting = max(v.Counting, x.Severity.Rank())
+			}
+			v.Attacked = v.Attacked || x.KEV
+			wantOn[k] = v
+		}
+		for _, v := range get(t, s, func(r core.Reader) ([]core.VulnOnMachine, error) { return r.VulnOnMachines(ctx, open) }) {
+			gotOn[on{v.MachineID, v.Fix}] = v
+		}
+		if !maps.Equal(gotOn, wantOn) {
+			t.Errorf("%s: on the machines\n%v\nwant\n%v", what, gotOn, wantOn)
+		}
 		things := slices.Collect(maps.Keys(flaws))
 		places := get(t, s, func(r core.Reader) ([]core.VulnPlace, error) { return r.VulnPlaces(ctx, open, things) })
 		counts := get(t, s, func(r core.Reader) ([]core.VulnFlawCount, error) { return r.VulnFlawCounts(ctx, open, things) })
@@ -255,5 +282,99 @@ func TestClosedVulnerabilities(t *testing.T) {
 	})
 	if len(list) != 1 || list[0].Machines != 2 || list[0].CVEs != 2 {
 		t.Errorf("closed in all: %+v, want one fix on two machines with two flaws", list)
+	}
+}
+
+// The state of every machine that is scanned: what went wrong with the last scan, and when
+// one was good. A machine that is paused or removed is not among them.
+func TestMachineStates(t *testing.T) {
+	s, _ := newStore(t)
+	for _, name := range []string{"app-01", "app-02", "app-03", "app-04"} {
+		addMachine(t, s, name)
+	}
+	read := now.Add(-time.Hour)
+	for _, x := range []struct {
+		set  string
+		args []any
+	}{
+		{"os = 'Debian 13', owner = 'Web', access_level = 'full', access_checked_at = ?, last_good_scan_at = ?, host_key = 'approved' WHERE name = 'app-01'", []any{ms(read), ms(read)}},
+		{"error_kind = 'login', last_error = 'refused', access_level = 'none', access_checked_at = ?, host_key = 'approved' WHERE name = 'app-02'", []any{ms(read)}},
+		{"enabled = 0 WHERE name = 'app-03'", nil},
+		{"removed_at = ? WHERE name = 'app-04'", []any{ms(read)}},
+	} {
+		if _, err := s.write.Exec("UPDATE machines SET "+x.set, x.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := get(t, s, func(r core.Reader) ([]core.MachineState, error) { return r.MachineStates(ctx) })
+	if len(got) != 2 || got[0].Machine.Name != "app-01" || got[1].Machine.Name != "app-02" {
+		t.Fatalf("the machines are %+v", got)
+	}
+	if g := got[0]; g.OS != "Debian 13" || g.Owner != "Web" || g.Trouble != "" || !g.ReadAt.Equal(read.Truncate(time.Millisecond)) {
+		t.Errorf("a machine that was read: %+v", g)
+	}
+	if g := got[1]; g.Trouble == "" || !g.ReadAt.IsZero() {
+		t.Errorf("a machine that refused the login: %+v", g)
+	}
+}
+
+// What people decided about a vulnerability and wrote about it, the newest first. One thing
+// that somebody did to many findings is one line.
+func TestDecisionsOfAVulnerability(t *testing.T) {
+	s, c := newStore(t)
+	a, b := addMachine(t, s, "app-01"), addMachine(t, s, "app-02")
+	fs := []core.Finding{newFinding(a, "CVE-2099-0001", model.VerdictExposed, model.LevelHigh), newFinding(a, "CVE-2099-0002", model.VerdictExposed, model.LevelHigh), newFinding(b, "CVE-2099-0001", model.VerdictExposed, model.LevelHigh)}
+	other := newFinding(b, "CVE-2099-0003", model.VerdictExposed, model.LevelHigh)
+	other.Fix.Package = "nginx"
+	save(t, s, append(fs, other)...)
+	thing := fs[0].Fix.Thing()
+	look := func() []core.VulnEvent {
+		return get(t, s, func(r core.Reader) ([]core.VulnEvent, error) { return r.VulnDecisions(ctx, thing, 10) })
+	}
+	if got := look(); len(got) != 0 {
+		t.Errorf("nobody has decided anything: %+v", got)
+	}
+	c.t = now.Add(time.Hour)
+	xs := except(t, s, core.ExceptionFalseAlarm, now.AddDate(0, 1, 0), fs...)
+	c.t = now.Add(2 * time.Hour)
+	update(t, s, func(tx core.Tx) error {
+		for _, x := range xs {
+			if err := tx.EndException(ctx, x.ID, core.EndRevoked, anna, c.t); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	c.t = now.Add(3 * time.Hour)
+	note, owner, due := "wait for the window", "Web", now.AddDate(0, 0, 9)
+	update(t, s, func(tx core.Tx) error { // a date is no note
+		_, err := tx.ChangeWork(ctx, core.FindingSelection{IDs: []string{fs[0].ID}}, core.WorkChange{DueAt: &due}, anna, c.t.Add(-time.Minute))
+		return err
+	})
+	update(t, s, func(tx core.Tx) error {
+		_, err := tx.ChangeWork(ctx, core.FindingSelection{IDs: []string{fs[0].ID, fs[1].ID, other.ID}}, core.WorkChange{Note: &note}, anna, c.t)
+		return err
+	})
+	c.t = now.Add(4 * time.Hour)
+	update(t, s, func(tx core.Tx) error { // an owner is no word about the vulnerability
+		_, err := tx.ChangeWork(ctx, core.FindingSelection{IDs: []string{fs[0].ID, fs[2].ID}}, core.WorkChange{Owner: &owner}, anna, c.t)
+		return err
+	})
+	got := look()
+	if len(got) != 3 || got[0].Kind != core.VulnNoted || got[0].Text != note || got[1].Kind != core.VulnOpenedAgain || got[2].Kind != core.VulnAcceptedNow || !got[2].Alarm || got[2].Text != "behind a firewall" || got[2].By.Name != anna.Name {
+		t.Errorf("the decisions: %+v", got)
+	}
+	// Comments on a finding of it, and not those on another one.
+	update(t, s, func(tx core.Tx) error {
+		for i, f := range []core.Finding{fs[2], other} {
+			if err := tx.InsertComment(ctx, core.Comment{ID: core.NewID(), On: core.On{Kind: core.OnFinding, ID: f.ID}, At: c.t, By: anna, Text: fmt.Sprint("comment ", i)}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	comments := get(t, s, func(r core.Reader) ([]core.Comment, error) { return r.VulnComments(ctx, thing, 10) })
+	if len(comments) != 1 || comments[0].Text != "comment 0" {
+		t.Errorf("the comments: %+v", comments)
 	}
 }

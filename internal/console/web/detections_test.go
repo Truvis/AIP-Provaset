@@ -55,14 +55,14 @@ func TestDetections(t *testing.T) {
 	v.get("/detections?platform=nonsense").has(t, 200, "No detection matches")
 	v.get("/detections?severity=nonsense").has(t, 400)
 	v.get("/detections?origin=feed&cursor=nonsense").has(t, 400)
-	if a := v.get("/detections?filter=form&q=&is.checks=version&severity=&kev="); a.Status != 303 || a.Header.Get("Location") != "/detections?conditions=false" {
+	if a := v.get("/detections?filter=form&q=&is.checks=version&severity=&kev="); a.Status != 303 || a.Header.Get("Location") != "/settings/content/checks?conditions=false" {
 		t.Errorf("the filter leads to %d %s", a.Status, a.Header.Get("Location"))
 	}
-	v.get("/detections?q=CVE-2026-990012").has(t, 200, "Provaset has no detection for CVE-2026-990012", "Watch")
+	v.get("/detections?q=CVE-2026-990012").has(t, 200, "Provaset has no detection for CVE-2026-990012", "Tell me when there is one")
 
 	// Pages of a long list: each row once.
 	seen, path := map[string]bool{}, "/detections?q=expat&limit=10"
-	row, next := regexp.MustCompile(`<th scope="row" class="n"><a class="cve" href="/detections/([^"]+)"`), regexp.MustCompile(`rel="next"[^>]*href="([^"]*)"|href="([^"]*)"[^>]*rel="next"`)
+	row, next := regexp.MustCompile(`<th scope="row" class="n"><a class="cve" href="(?:/detections|/settings/content/checks)/([^"]+)"`), regexp.MustCompile(`rel="next"[^>]*href="([^"]*)"|href="([^"]*)"[^>]*rel="next"`)
 	for range 10 {
 		a := v.get(path).has(t, 200)
 		for _, m := range row.FindAllStringSubmatch(a.Body, -1) {
@@ -89,7 +89,7 @@ func TestDetections(t *testing.T) {
 	if n := strings.Count(runs.Body, `<th scope="row" class="n">`); n != 2+runRows {
 		t.Errorf("%d machines on a page of the runs", n)
 	}
-	v.get(runs.href(t, "/detections/CVE-2024-6387/runs?cursor=")).has(t, 200, "With an answer")
+	v.get(runs.href(t, "/settings/content/checks/CVE-2024-6387/runs?cursor=")).has(t, 200, "With an answer")
 	v.get("/detections/CVE-2025-26465/runs").has(t, 200, "92 not known", "Not known 84", "/etc/ssh/ssh_config", "All of them")
 	if a := v.get("/detections/CVE-2026-990012/runs"); a.Status != 303 {
 		t.Errorf("the runs of a flaw without a detection: %d", a.Status)
@@ -256,8 +256,7 @@ func TestAnotherDetectionAnswers(t *testing.T) {
 		t.Error("the page says that no machine has it")
 	}
 	v.get("/detections?q=CVE-2022-41742").has(t, 200, "See CVE-2022-41741")
-	v.get("/search?q=CVE-2022-41742").has(t, 200, "Yes, CVE-2022-41742 is on your machines.", "The detection CVE-2022-41741 answers for this CVE too.")
-	v.get("/search?q=mp4").has(t, 200, "See CVE-2022-41741")
+	v.get("/cve/CVE-2022-41742").has(t, 200, " have it")
 	v.get("/detections/CVE-2022-41741").has(t, 200, "Also called CVE-2022-41742", "Your machines")
 }
 

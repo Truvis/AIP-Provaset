@@ -171,7 +171,8 @@ func (c *Console) wire(ctx context.Context) (parts, error) {
 	p.services.Dashboard = board
 	tasks := core.NewTaskService(c.store, p.engine, p.notifier, brand.Name, c.cfg.Server.PublicURL.String(), c.opts.Now)
 	p.services.Tasks = tasks
-	p.services.Vulnerabilities = core.NewVulnService(c.store, p.engine, set, tasks, scans, p.notifier, c.opts.Now)
+	vulnerabilities := core.NewVulnService(c.store, p.engine, set, tasks, scans, p.notifier, c.opts.Now)
+	p.services.Vulnerabilities = vulnerabilities
 	p.services.Teams = core.NewTeamService(c.store, c.opts.Now)
 	p.services.Comments = core.NewCommentService(c.store, p.notifier, c.opts.Now)
 	p.services.Inbox = core.NewInboxService(c.store, c.opts.Now)
@@ -184,7 +185,7 @@ func (c *Console) wire(ctx context.Context) (parts, error) {
 	p.services.Walls = core.NewWallService(c.store, p.services.Start, p.services.Appearances, c.opts.Now)
 	p.services.OwnReports = core.NewOwnReportService(c.store, c.opts.Now)
 	p.workers = append(p.workers, engine.NewKeeper(engine.KeeperOptions{Store: c.store, Exceptions: p.services.Exceptions, Tasks: tasks, Log: c.log, Now: c.opts.Now,
-		ScanReports: c.cfg.Retention.ScanReports, Audit: c.cfg.Retention.Audit}))
+		ScanReports: c.cfg.Retention.ScanReports, Audit: c.cfg.Retention.Audit, Warm: vulnerabilities.Warm}))
 
 	runs := logs.New(logs.Options{Store: c.store, Engine: p.engine, Sets: set, Lines: c.lines, Steps: c.cfg.Retention.ScanReports, Now: c.opts.Now})
 	p.services.Logs = runs

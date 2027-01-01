@@ -1,7 +1,0 @@
-GET    /schedules                                    operator
-GET    /schedules/new                                operator
-POST   /schedules                                    operator
-GET    /schedules/{id}                               operator
-POST   /schedules/{id}                               operator
-POST   /schedules/{id}/run                           operator
-POST   /schedules/{id}/delete                        operator

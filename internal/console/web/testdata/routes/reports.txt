@@ -1,4 +1,5 @@
 GET    /reports                                      viewer
+GET    /reports/data/{what}                          viewer
 GET    /reports/new                                  operator
 POST   /reports                                      operator
 GET    /reports/draft                                operator
@@ -12,11 +13,11 @@ GET    /reports/templates/new                        operator
 GET    /reports/templates/{id}                       operator
 POST   /reports/templates/{id}                       operator
 POST   /reports/templates/{id}/delete                operator
-GET    /reports/brands                               operator
+GET    /settings/reports/brands                      operator
+GET    /settings/reports/brands/new                  operator
+GET    /settings/reports/brands/{id}                 operator
+GET    /settings/reports/brands/logo/{id}            operator
 POST   /reports/brands                               operator body=1114112
-GET    /reports/brands/new                           operator
-GET    /reports/brands/{id}                          operator
-GET    /reports/brands/logo/{id}                     operator
 POST   /reports/brands/{id}                          operator body=1114112
 POST   /reports/brands/{id}/delete                   operator
 GET    /reports/plans                                operator
@@ -31,3 +32,7 @@ GET    /reports/basket                               operator
 POST   /reports/basket                               operator
 GET    /reports/logos/{id}                           operator
 POST   /reports/templates/{id}/copy                  operator
+GET    /reports/brands                               operator
+GET    /reports/brands/new                           operator
+GET    /reports/brands/{id}                          operator
+GET    /reports/brands/logo/{id}                     operator

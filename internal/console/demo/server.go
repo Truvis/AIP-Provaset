@@ -151,16 +151,16 @@ func (s *Server) choose(w http.ResponseWriter, world *World) {
 	h.Set("Cache-Control", "no-store")
 	chooser.Execute(w, map[string]any{
 		"Notice": Notice, "Here": world != nil && len(world.users) > 0, "Password": Password, "Code": Code, "Token": SetupToken,
-		"Sizes":  []choice{{"41", "41 machines, the usual one"}, {"500", "500 machines with version data"}, {"3", "3 machines on the first day"}, {"none", "no machine yet"}},
+		"Sizes":  []choice{{"41", "41 machines, the usual one"}, {"500", "500 machines with version data"}, {"3", "3 machines on the first day"}, {"1", "one server with 1,178 open CVEs"}, {"1w", "one server on which nothing can be fixed"}, {"none", "no machine yet"}},
 		"People": []choice{{"j.hale", "operator"}, {"m.okafor", "admin"}, {"r.lindqvist", "reviewer"}, {"l.costa", "viewer"}, {"t.nakamura", "contributor"}, {"audit-2026", "auditor"}},
 	})
 }
 
 var chooser = template.Must(template.New("").Parse(`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sample data</title><link rel="stylesheet" href="/static/themes.css"><link rel="stylesheet" href="/static/app.css"></head>
-<body class="flatb"><main class="sheet flat" id="main">
-<header class="ph"><div><h1>Choose an estate</h1><p class="sub">{{.Notice}} Every choice makes a new estate that only you see. It is gone when this program ends.</p></div></header>
-<section class="p"><table class="stack"><thead><tr><th scope="col">Estate</th><th scope="col">Open it as</th></tr></thead><tbody>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sample data</title><link rel="stylesheet" href="/static/console.css"></head>
+<body><main class="page" id="main">
+<header class="head"><div><h1>Choose an estate</h1><p class="sub">{{.Notice}} Every choice makes a new estate that only you see. It is gone when this program ends.</p></div></header>
+<section class="card"><table class="st"><thead><tr><th scope="col">Estate</th><th scope="col">Open it as</th></tr></thead><tbody>
 {{range $s := .Sizes}}<tr><th scope="row" class="n"><b>{{.Text}}</b></th><td data-l="As"><div class="names">{{range $.People}}<a href="/demo/open?size={{$s.Size}}&amp;as={{.Size}}">{{.Text}}</a>{{end}}</div></td></tr>{{end}}
 <tr><th scope="row" class="n"><b>41 machines, old detection content</b></th><td data-l="As"><a href="/demo/open?size=41&amp;stale=1&amp;as=j.hale">operator</a></td></tr>
 <tr><th scope="row" class="n"><b>41 machines, all of them checked</b></th><td data-l="As"><a href="/demo/open?size=41&amp;allread=1&amp;as=j.hale">operator</a></td></tr>

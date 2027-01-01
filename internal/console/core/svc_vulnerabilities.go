@@ -335,7 +335,7 @@ func (s *VulnService) detail(ctx context.Context, r Reader, base FindingFilter, 
 		}
 	}
 	for _, t := range rows {
-		if t.Kind == VulnSetting && t.Status != VulnFixed || t.Fix.Kind == FixRelease && t.Status != VulnFixed {
+		if t.Status != VulnFixed && (t.Kind == VulnSetting || t.Fix.Kind == FixRelease || t.Name == "") {
 			flaws, err := r.VulnFlaws(ctx, base, t.fix)
 			if err != nil {
 				return err
@@ -477,7 +477,7 @@ func (s *VulnService) List(ctx context.Context, p Principal, f VulnFilter, page 
 			slices.SortFunc(rows, order)
 			slices.SortFunc(waits, order)
 		}
-		out.Total, out.WaitsTotal = len(rows), len(waits)
+		out.Total, out.WaitsTotal, out.WaitsFor = len(rows), len(waits), waitsFor(waits)
 		for _, t := range waits {
 			if t.Answer == AnswerYes {
 				out.WaitsApply++
@@ -611,6 +611,7 @@ func (s *VulnService) Home(ctx context.Context, p Principal) (Home, error) {
 			out.FirstApplied += t.Applied()
 		}
 		if calm && len(all) > 0 {
+			out.WaitsFor = waitsFor(all)
 			fixes := make([]Fix, len(all))
 			for i, t := range all {
 				fixes[i] = t.fix
@@ -651,13 +652,22 @@ func (s *VulnService) homeMachines(ctx context.Context, r Reader, out *Home) err
 	var list []HomeMachine
 	for _, m := range states {
 		x := HomeMachine{m, on[m.Machine.ID]}
-		if m.Trouble != TroubleNone && m.Trouble != TroubleRepaired {
-			if out.MissingTotal++; len(out.Missing) < 2 {
-				out.Missing = append(out.Missing, x)
-			}
+		if m.Blind() {
+			out.MissingTotal++
+			out.Missing = append(out.Missing, x)
 		}
 		list = append(list, x)
 	}
+	slices.SortStableFunc(out.Missing, func(a, b HomeMachine) int {
+		switch {
+		case a.Failed() == b.Failed():
+			return 0
+		case a.Failed():
+			return -1
+		}
+		return 1
+	})
+	out.Missing = out.Missing[:min(len(out.Missing), 2)]
 	slices.SortStableFunc(list, func(a, b HomeMachine) int {
 		x, y := a.Severities, b.Severities
 		return cmp.Or(y.Critical-x.Critical, y.High-x.High, b.Attacked-a.Attacked, y.Medium-x.Medium, y.Low-x.Low, y.NotRated-x.NotRated, y.Info-x.Info)
@@ -869,6 +879,11 @@ func (s *VulnService) Get(ctx context.Context, p Principal, key string, flaws Fl
 			restart := RestartOf(t.fix, programs[t.fix.Key()])
 			d.Restart = &restart
 		}
+		if d.Status == VulnFixed {
+			if d.Reports, err = linkedTo(ctx, r, LinkedTo{Products: productsOf(t.fix)}, now); err != nil {
+				return d, err
+			}
+		}
 		done, err := r.VulnClosedOn(ctx, t.fix, now.AddDate(0, 0, -VulnFixedDays))
 		if err != nil {
 			return d, err
@@ -996,7 +1011,7 @@ func (s *VulnService) conditions(ctx context.Context, r Reader, h *VulnMachine, 
 	if det == nil || f.Origin != OriginDetection {
 		return nil
 	}
-	if d.Summary == "" {
+	if d.Summary == "" && !(d.Fix.Kind == FixUnread && d.Fix.Package == "") { // then its flaws are of many programs
 		d.Summary = firstSentences(det.Summary, 260)
 	}
 	for _, x := range det.Mitigations {
@@ -1073,16 +1088,29 @@ func (s *VulnService) others(ctx context.Context, r Reader, f FindingFilter, t *
 	return nil
 }
 
+// productsOf is the package of a fix, as links of the organisation name it.
+func productsOf(fix Fix) []string {
+	if fix.Package == "" {
+		return []string{}
+	}
+	return []string{fix.Package}
+}
+
 func (s *VulnService) flaws(ctx context.Context, r Reader, f FindingFilter, t *thing, q FlawFilter, d *VulnDetail) error {
 	all, err := r.VulnFlaws(ctx, f, t.fix)
 	if err != nil {
 		return err
 	}
 	sortFlaws(all)
+	linked := LinkedTo{Products: productsOf(t.fix)}
 	for _, x := range all {
+		linked.CVEs = append(linked.CVEs, x.ID)
 		if x.Attacked && len(d.AttackedIDs) < 10 {
 			d.AttackedIDs = append(d.AttackedIDs, x.ID)
 		}
+	}
+	if d.Reports, err = linkedTo(ctx, r, linked, s.now()); err != nil {
+		return err
 	}
 	out := &d.Flaws
 	if out.Shown = q.Answers; len(q.Answers) == 0 && !q.All && q.Query == "" {
