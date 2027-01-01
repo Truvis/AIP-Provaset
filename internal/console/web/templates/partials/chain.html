@@ -1,20 +1,23 @@
 {{/* How a verdict was reached: []ChainLink. One component for the page, the panel and a phone. */}}
 {{define "chain"}}<section aria-labelledby="how"><h2 class="vh" id="how">How this verdict was reached</h2><div class="chain-cols" aria-hidden="true"><span>Check</span><span>Read on this machine</span><span>What it rests on</span></div><ol class="chain">{{range .}}{{if .End}}{{template "chain-end" .}}{{else}}{{template "chain-link" .}}{{end}}{{end}}</ol></section>{{end}}
 
-{{define "chain-link"}}<li class="link{{with .Class}} {{.}}{{end}}"><div class="c1"><h3>{{.Name}}</h3><p>{{with .State}}<b>{{.}}</b> {{end}}<span class="state">{{.Text}}</span></p></div><div class="wire">{{template "node" .Node}}</div><div class="c2"><span class="in">Read on this machine</span>
+{{define "chain-link"}}<li class="link{{with .Class}} {{.}}{{end}}"><div class="c1"><h3>{{.Name}}</h3>{{with .Mark}}<p class="attend">{{.}}</p>{{end}}<p>{{with .State}}<b>{{.}}</b> {{end}}<span class="state">{{.Text}}</span></p></div><div class="wire">{{template "node" .Node}}</div><div class="c2"><span class="in">Read on this machine</span>
 {{- with .Pair}}<dl class="vpair"><dt>{{.First}}</dt><dd>{{template "ver" .Installed}}</dd>{{if .Second}}<dt>{{.Second}}</dt><dd>{{template "ver" .Fixed}}</dd>{{end}}</dl>{{with .Package}}<p class="also">{{.}}</p>{{end}}{{end}}
 {{- with .Reads}}<dl class="reads">{{range .}}<div><dt>{{.Path}}</dt> <dd>{{if .Missing}}<span class="miss">not read</span>{{else}}<span class="val">{{.Value}}</span>{{end}}<span class="from">{{.From}}</span></dd></div>{{end}}</dl>{{end}}
 {{- range .Also}}<p class="also">{{.}}</p>{{end}}
 {{- with .Unread}}<p class="quiet">{{.}}</p>{{end}}</div><div class="c3">{{if or .Quote .Feed .Says}}<span class="in">What it rests on</span>{{end}}
 {{- with .Quote}}{{template "said" .}}{{end}}
-{{- with .Feed}}{{if .Fixed.Same}}<p>{{.Source}} names {{template "ver" .Fixed}} as the first fixed version of {{.Package}} for {{.System}}.</p>{{else}}<p>{{.Source}} lists {{.Package}} for {{.System}} as affected, without a fixed version.</p>{{end}}{{with link .URL}}<p class="src"><a href="{{.}}" rel="noreferrer">{{hostof .}}</a></p>{{end}}{{end}}
+{{- with .Feed}}{{if .Fixed.Same}}<p>{{.Source}} names {{template "ver" .Fixed}} as the first fixed version of {{.Package}} for {{.System}}.</p>{{else}}<p>{{.Source}} lists {{.Package}} for {{.System}} as affected, without a fixed version.</p>{{end}}{{if .Plain}}<p class="src">{{visible .URL 200}}</p>{{else}}{{with link .URL}}<p class="src"><a href="{{.}}" rel="noreferrer">{{hostof .}}</a></p>{{end}}{{end}}{{end}}
 {{- with .Says}}<p>{{.}}</p>{{end}}</div>
 {{- with .Remedy}}<div class="c4"><div class="remedy" id="readable"><p><b>{{.Lead}}</b> {{.Text}}</p>{{template "cmd" .Command}}</div></div>{{end}}</li>{{end}}
 
 {{define "chain-end"}}<li class="link end{{with .Class}} {{.}}{{end}}"><div class="c1"><h3>Verdict</h3></div><div class="wire">{{template "node" .Node}}</div><div class="c2"><p class="big-v">{{if eq .Verdict "exposed_by_version"}}Exposed <span class="by">by version</span>{{else if eq .Verdict "potential"}}Potential{{else if eq .Verdict "resolved"}}Resolved{{else}}{{verdict .Verdict}}{{end}}</p><p>{{.Text}}</p>{{if or .Weight .Low}}<p class="verdict-line">{{range $i, $w := .Weight}}<span>{{.Name}} <b>{{.Text}}</b>{{if and $.Low $i}}, {{$.Low}}{{end}}</span>{{else}}<span>{{.Low}}</span>{{end}}</p>{{end}}</div></li>{{end}}
 
 {{/* A sentence of a source, word for word: Said. */}}
-{{define "said"}}<blockquote class="said"><p>{{visible .Text 600}}</p><footer>{{with link .URL}}<a href="{{.}}" rel="noreferrer">{{hostof .}}</a>{{else}}{{hostof .URL}}{{end}}{{with .Extra}}. {{.}}{{end}}</footer></blockquote>{{end}}
+{{define "said"}}<blockquote class="said"><p>{{visible .Text 600}}</p><footer>{{if .Plain}}{{visible .URL 200}}{{else}}{{with link .URL}}<a href="{{.}}" rel="noreferrer">{{hostof .}}</a>{{else}}{{hostof .URL}}{{end}}{{end}}{{with .Extra}}. {{.}}{{end}}</footer></blockquote>{{end}}
+
+{{/* What a detection says that no person has read: unreadCheck. Its links are text, so that nobody follows one by chance. */}}
+{{define "unread"}}<section class="sec" id="unread"><header><h2>What an automatic check says</h2><p class="attend"><b>{{.Mark}}</b></p></header><div class="sec-body">{{with .Says}}<p class="more-text">{{visible . 1000}}</p>{{end}}{{with .Summary}}<p class="more-text">{{visible . 4000}}</p>{{end}}{{with .Links}}<ul class="names">{{range .}}<li><span class="mono">{{visible .URL 300}}</span> <span class="quiet">{{visible .Kind 20}}</span></li>{{end}}</ul>{{end}}{{with .Href}}<p><a href="{{.}}">Open the check</a></p>{{end}}</div></section>{{end}}
 
 {{define "node"}}<svg viewBox="0 0 24 24" aria-hidden="true">
 {{- if eq . "hold"}}<circle class="f" cx="12" cy="12" r="6"/>

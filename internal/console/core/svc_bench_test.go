@@ -232,6 +232,7 @@ type benchContent struct {
 	status core.ContentStatus
 	dets   map[string]*model.Detection
 	asking map[string][]string
+	unread map[string]bool // detections that no person has read
 }
 
 func (c *benchContent) Status(context.Context, core.Principal) (core.ContentStatus, error) {
@@ -239,6 +240,7 @@ func (c *benchContent) Status(context.Context, core.Principal) (core.ContentStat
 }
 func (c *benchContent) Asking(fact string) []string                { return c.asking[fact] }
 func (c *benchContent) ActiveDetection(id string) *model.Detection { return c.dets[id] }
+func (c *benchContent) Automatic(id string) bool                   { return c.unread[id] }
 
 type benchNotifier struct {
 	list []core.Notice

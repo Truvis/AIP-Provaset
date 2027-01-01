@@ -71,3 +71,42 @@ func TestAutomaticDetections(t *testing.T) {
 	b.scan(m)
 	b.says(m, "its detection is gone", ssl, "0100 retired exposed update")
 }
+
+// TestAnAddedDetectionClosesNothingThatAPersonHasFound: the check of a person leaves the
+// content, and the part that may only add calls the same version repaired. That is no fix.
+func TestAnAddedDetectionClosesNothingThatAPersonHasFound(t *testing.T) {
+	const id = "CVE-2099-0100"
+	silent := map[string][]string{"debian 12": {`{"package":"openssl","unfixed":["2099-0001"]}`}, "programs": ofPrograms}
+	first := func(version int64, dets ...*model.Detection) *content.Set {
+		s := feedSet(t, version, silent)
+		for _, d := range dets {
+			s.Detections = append(s.Detections, d)
+			s.Index.Entries = append(s.Index.Entries, model.IndexEntry{ID: d.ID, SHA256: d.Title})
+		}
+		return s
+	}
+	read := automaticCheck(id, "vim", "9.1-1")
+	read.Provenance.ReviewedBy = []string{"Jane Example"}
+	b := newBench(t, onDisk)
+	b.set = withAutomatic(first(1, read), 1)
+	b.start()
+	m, d := b.disk("web-01")
+	d.write("12", "vim vim 9.0-1")
+	b.scan(m)
+	b.says(m, "the check of a person", "0100 open exposed update")
+
+	b.pull(withAutomatic(first(2), 2, automaticCheck(id, "vim", "0.5-1")))
+	b.scan(m)
+	b.says(m, "the added one says that it is repaired", "0100 retired exposed update")
+
+	// The added part calls it open, and later repaired. The finding was never its own alone.
+	b.pull(withAutomatic(first(3, read), 3))
+	b.scan(m)
+	b.says(m, "back again", "0100 open exposed update")
+	b.pull(withAutomatic(first(4), 4, automaticCheck(id, "vim", "9.1-1")))
+	b.scan(m)
+	b.says(m, "only the added one is left", "0100 open exposed update")
+	b.pull(withAutomatic(first(5), 5, automaticCheck(id, "vim", "0.5-1")))
+	b.scan(m)
+	b.says(m, "and changes its mind", "0100 retired exposed update")
+}

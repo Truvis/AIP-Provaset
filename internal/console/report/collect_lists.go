@@ -31,7 +31,7 @@ func (c *collector) updates() {
 		}
 		u := groups[x.fix]
 		if u == nil {
-			u = &frozen.Update{Fix: x.fix}
+			u = &frozen.Update{Fix: x.fix, Unread: true}
 			groups[x.fix], versions[x.fix], owners[x.fix] = u, map[string]bool{}, map[string]int{}
 		}
 		k := key{x.fix, x.machine}
@@ -39,6 +39,9 @@ func (c *collector) updates() {
 		if m == nil {
 			m = &frozen.UpdateMachine{Machine: x.machine, Installed: s.installed}
 			machines[k] = m
+		}
+		if s.verdict == core.ExposedByVersion || x.full.Origin != core.OriginDetection || x.full.Reviewed {
+			u.Unread = false
 		}
 		p, n := c.pair(s), x.weight()
 		p.All, p.Exposed = n*p.All, n*p.Exposed
@@ -122,11 +125,11 @@ func (c *collector) settings() {
 			continue
 		}
 		if by[x.detection] == nil {
-			text := c.settingOf(x.detection)
+			text, automatic := c.settingOf(x.detection)
 			if text == "" {
 				continue
 			}
-			by[x.detection], on[x.detection] = &frozen.Setting{Detection: x.detection, Title: x.title, Text: text}, map[int]bool{}
+			by[x.detection], on[x.detection] = &frozen.Setting{Detection: x.detection, Title: x.title, Text: text, Automatic: automatic}, map[int]bool{}
 		}
 		on[x.detection][x.machine] = true
 		by[x.detection].Update = by[x.detection].Update || x.fix.Kind == core.FixUpdate
@@ -136,7 +139,9 @@ func (c *collector) settings() {
 		c.doc.Settings = append(c.doc.Settings, *s)
 	}
 	slices.SortFunc(c.doc.Settings, func(a, b frozen.Setting) int {
-		return cmp.Or(cmp.Compare(b.Machines, a.Machines), strings.Compare(a.Detection, b.Detection))
+		// Behind all that somebody has read.
+		last := func(s frozen.Setting) int { return map[bool]int{true: 1}[s.Automatic] }
+		return cmp.Or(last(a)-last(b), cmp.Compare(b.Machines, a.Machines), strings.Compare(a.Detection, b.Detection))
 	})
 }
 
@@ -147,14 +152,20 @@ func earlier(a, b time.Time) time.Time {
 	return a
 }
 
-func (c *collector) settingOf(detection string) string {
+// settingOf is what ends the exposure to a flaw, and whether no person has read the
+// detection that says so.
+func (c *collector) settingOf(detection string) (text string, automatic bool) {
 	if c.content.detail == nil {
-		return ""
+		return "", false
 	}
-	if d := c.content.detail(detection); d != nil && len(d.Mitigations) > 0 {
-		return core.SettingOf(d, d.Mitigations[0]).Words()
+	d := c.content.detail(detection)
+	switch {
+	case d == nil || len(d.Mitigations) == 0:
+		return "", false
+	case c.content.automatic != nil && c.content.automatic(detection):
+		return core.UnreadSetting(detection).Words(), true
 	}
-	return ""
+	return core.SettingOf(d, d.Mitigations[0]).Words(), false
 }
 
 // chains reads how the verdicts of the most urgent findings were reached. A

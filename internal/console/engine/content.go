@@ -192,7 +192,8 @@ func newActiveSet(set *content.Set, since time.Time, catalogue *content.Catalogu
 		if set.Added != nil && set.Added.Index != nil {
 			for _, e := range set.Added.Index.Entries {
 				if a.automatic[e.ID] {
-					a.entries[e.ID] = core.ContentEntry{SHA256: e.SHA256, Setting: len(a.byID[e.ID].Mitigations) > 0}
+					// That a setting ends the exposure needs a person who has read it.
+					a.entries[e.ID] = core.ContentEntry{SHA256: e.SHA256}
 				}
 			}
 		}
@@ -276,6 +277,12 @@ func (c *Content) ActiveDetection(id string) *model.Detection {
 		return a.byID[id]
 	}
 	return nil
+}
+
+// Automatic implements core.ActiveContent.
+func (c *Content) Automatic(id string) bool {
+	a := c.active.Load()
+	return a != nil && a.automatic[id]
 }
 
 // Name implements core.Worker.

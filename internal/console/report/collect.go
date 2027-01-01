@@ -48,6 +48,8 @@ type contentState struct {
 	status core.ContentStatus
 	rows   []core.DetectionRow
 	detail func(id string) *model.Detection
+	// automatic reports whether that detection is one that no person has read.
+	automatic func(id string) bool
 }
 
 // collector reads the data of one report from one snapshot of the store.
