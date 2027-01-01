@@ -48,7 +48,33 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {part: cut, kind: setup, slice: 8/67, image: windows-2022, clean: true}
+          - {part: first, kind: all, slice: 1/1, image: windows-2022, clean: false}
+          - {part: first, kind: all, slice: 1/1, image: windows-2025, clean: false}
+          - {part: first, kind: all, slice: 1/1, image: windows-11-arm, clean: false}
+          - {part: attack, kind: all, slice: 1/1, image: windows-2022, clean: false}
+          - {part: attack, kind: all, slice: 1/1, image: windows-2025, clean: false}
+          - {part: attack, kind: all, slice: 1/1, image: windows-11-arm, clean: false}
+          - {part: inuse, kind: all, slice: 1/1, image: windows-2022, clean: false}
+          - {part: inuse, kind: all, slice: 1/1, image: windows-2025, clean: false}
+          - {part: inuse, kind: all, slice: 1/1, image: windows-11-arm, clean: false}
+          - {part: probe, kind: all, slice: 1/1, image: windows-2022, clean: false}
+          - {part: probe, kind: all, slice: 1/1, image: windows-2025, clean: false}
+          - {part: probe, kind: all, slice: 1/1, image: windows-11-arm, clean: false}
+          - {part: compare, kind: all, slice: 1/1, image: windows-2022, clean: false}
+          - {part: compare, kind: all, slice: 1/1, image: windows-2025, clean: false}
+          - {part: compare, kind: all, slice: 1/1, image: windows-11-arm, clean: false}
+          - {part: folder, kind: all, slice: 1/1, image: windows-2022, clean: false}
+          - {part: folder, kind: all, slice: 1/1, image: windows-2025, clean: false}
+          - {part: folder, kind: all, slice: 1/1, image: windows-11-arm, clean: false}
+          - {part: first, kind: all, slice: 1/1, image: windows-2022, clean: true}
+          - {part: first, kind: all, slice: 1/1, image: windows-11-arm, clean: true}
+          - {part: firewall, kind: docker, slice: 1/1, image: windows-2022, clean: false}
+          - {part: install, kind: kill, slice: 1/1, image: windows-2022, clean: true}
+          - {part: cut, kind: setup, slice: 1/2, image: windows-2022, clean: true}
+          - {part: cut, kind: setup, slice: 2/2, image: windows-2022, clean: true}
+          - {part: cut, kind: second, slice: 1/2, image: windows-2025, clean: false}
+          - {part: cut, kind: second, slice: 2/2, image: windows-2025, clean: false}
+          - {part: cut, kind: undo, slice: 1/1, image: windows-2025, clean: false}
     steps:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
