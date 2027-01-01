@@ -1,0 +1,100 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"time"
+
+	"provaset/internal/console/core"
+)
+
+// settingsStart is the list of the settings. In a wide window its first page stands beside it.
+func (s *Server) settingsStart(w http.ResponseWriter, r *Request) error {
+	for _, e := range settings {
+		if !s.mayOpen(r.Principal, e.Href) {
+			continue
+		}
+		for _, x := range s.routes {
+			if x.Method == get && x.Pattern == e.Href {
+				return x.Handler(w, r)
+			}
+		}
+	}
+	return core.Forbiddenf("Your account cannot change any setting.")
+}
+
+// settingMarks marks the entries of the settings that need somebody: a login that is refused,
+// a host key that waits, content that is old, a destination that takes no mail. Nothing here
+// holds the page up: what cannot be read has no mark, and a line in the log.
+func (s *Server) settingMarks(ctx context.Context, r *Request, state *core.DataState, pages []NavEntry) {
+	mark := func(href, text string) {
+		for i := range pages {
+			if pages[i].Href == href {
+				pages[i].Mark = text
+			}
+		}
+	}
+	p, services := r.Principal, s.opts.Services
+	said := func(what string, err error) bool {
+		if err != nil && !errors.Is(err, core.ErrNotImplemented) && r.Context().Err() == nil {
+			s.log.Error(what+" could not be read", "request", r.ID, "error", err)
+		}
+		return err == nil
+	}
+	if s.mayOpen(p, "/settings/logins") {
+		enabled, n := true, map[core.Trouble]int{}
+		counts, err := services.Machines.Count(ctx, p, core.MachineFilter{Enabled: &enabled}, core.GroupTrouble)
+		if said("how many machines refuse the login", err) {
+			for _, c := range counts {
+				n[core.Trouble(c.Key)] = c.Machines
+			}
+			switch {
+			case n[core.TroubleKeyChanged] > 0:
+				mark("/settings/logins", "A host key has changed")
+			case n[core.TroubleKeyWaits] > 0:
+				mark("/settings/logins", plural(n[core.TroubleKeyWaits], "1 host key to confirm", "%s host keys to confirm"))
+			case n[core.TroubleLogin] > 0:
+				mark("/settings/logins", plural(n[core.TroubleLogin], "1 login refused", "%s logins refused"))
+			}
+		}
+	}
+	switch {
+	case state == nil:
+	case state.ContentVersion == 0:
+		mark("/settings/content", "Nothing loaded yet")
+	case state.ContentStale:
+		mark("/settings/content", age(r.Now, state.ContentAt)+" old")
+	}
+	if s.mayOpen(p, "/settings/notifications") {
+		names, since, err := s.failingTargets(r)
+		if said("the destinations", err) && len(names) > 0 {
+			mark("/settings/notifications", "Refused since "+moment(r.Now, since))
+		}
+	}
+}
+
+// failingTargets names the destinations that do not take messages now, and says since when the
+// first of them does not.
+func (s *Server) failingTargets(r *Request) (names []string, since time.Time, err error) {
+	list, err := s.allDestinations(r)
+	if err != nil {
+		return nil, since, err
+	}
+	for _, d := range list {
+		if !d.Enabled {
+			continue
+		}
+		h, err := s.healthNow(r, d)
+		if err != nil {
+			return nil, since, err
+		}
+		if !h.Failing.IsZero() {
+			names = append(names, core.Visible(d.Name, 60))
+			if since.IsZero() || h.Failing.Before(since) {
+				since = h.Failing
+			}
+		}
+	}
+	return names, since, nil
+}

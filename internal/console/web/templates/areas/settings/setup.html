@@ -1,0 +1,3 @@
+{{define "content"}}{{with .Data}}<h1>Set up {{$.Product}}</h1><p>The start script has shown a token. This shows it again:</p>{{template "cmd" (command "scripts/start-console.sh")}}
+{{template "refused" .Form}}<form class="form" action="/setup" method="post" novalidate>{{template "fld" .Fields.token}}{{template "fld" .Fields.name}}{{template "fld" .Fields.pw}}{{template "fld" .Fields.pw2}}<button class="btn main" type="submit">Go on</button></form>{{end}}{{end}}
+{{define "below"}}<div class="gfoot"><details class="more"><summary>{{template "i-fold"}}Started without the script?</summary><div><p>The token stands in the log of the console:</p>{{template "cmd" (command "sudo docker logs provaset-console 2>&1 | grep -A1 \"setup token\"")}}</div></details></div>{{end}}

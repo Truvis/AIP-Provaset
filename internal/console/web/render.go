@@ -172,7 +172,8 @@ func (s *Server) loadTemplates(files fs.FS) (map[string]pageTemplate, error) {
 // so an error in a template becomes an error page and never half a page.
 //
 // A page of somebody who is signed in gets the navigation. Its area follows from its
-// address. Data that has a method Place() string names another one.
+// address. Data that has a method Place() string names another one, Alone() bool leaves the list
+// of the settings away, and Gate() bool puts the page into the frame of before the sign-in.
 func (s *Server) Render(w http.ResponseWriter, r *Request, status int, page, title string, data any) error {
 	t := s.templates[page]
 	if t.Template == nil {
@@ -184,12 +185,14 @@ func (s *Server) Render(w http.ResponseWriter, r *Request, status int, page, tit
 	if r.Method == http.MethodGet {
 		view.Here = r.URL.RequestURI()
 	}
-	if r.Principal.Kind == core.KindUser && r.Principal.Pending == core.PendingNothing && r.Principal.Roles.Has(core.RoleViewer) {
+	gate, _ := data.(interface{ Gate() bool })
+	if r.Principal.Kind == core.KindUser && r.Principal.Pending == core.PendingNothing && r.Principal.Roles.Has(core.RoleViewer) && (gate == nil || !gate.Gate()) {
 		place := r.URL.Path
 		if d, ok := data.(interface{ Place() string }); ok {
 			place = d.Place()
 		}
-		view.Frame = s.frame(r, place)
+		alone, _ := data.(interface{ Alone() bool })
+		view.Frame = s.frame(r, place, alone != nil && alone.Alone())
 	}
 	view.Look = s.look(r)
 	view.Flash = readFlash(w, r)

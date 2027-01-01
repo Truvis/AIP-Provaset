@@ -1,0 +1,33 @@
+{{/* What several pages of the settings, the account and the sign-in need. The comment above each one names what it takes. */}}
+
+{{/* The title of a page of the settings: setHead. On /settings itself the list beside it has the first title. */}}
+{{define "set-h"}}{{if .List}}<h2>{{.Text}}</h2>{{else}}<h1>{{.Text}}</h1>{{end}}{{end}}
+
+{{/* One of several choices: Choice. */}}
+{{define "opt"}}<label class="opt"><input type="{{if .Many}}checkbox{{else}}radio{{end}}" name="{{.Name}}" value="{{.Value}}"{{if .On}} checked{{end}}><span><b>{{.Head}}</b>{{with .Text}}<small>{{.}}</small>{{end}}</span></label>{{end}}
+
+{{/* A box to tick in a row of several: Choice. */}}
+{{define "ck"}}<label class="ck"><input type="checkbox" name="{{.Name}}" value="{{.Value}}"{{if .On}} checked{{end}}>{{.Head}}{{with .Text}} <span class="q">{{.}}</span>{{end}}</label>{{end}}
+
+{{/* A problem above a group of choices: a text. */}}
+{{define "group-err"}}{{with .}}<p class="err">{{template "i-alert"}}{{.}}</p>{{end}}{{end}}
+
+{{/* A step that cannot be taken back asks once more in place: sure. Its button belongs to the form around it. */}}
+{{define "sure"}}<details class="sure"><summary class="btn">{{template "i-trash"}}{{.Button}}</summary><div><p>{{.Text}}</p><button class="btn bad" type="submit" formaction="{{.Action}}" formnovalidate>{{.Does}}</button></div></details>{{end}}
+
+{{/* Below a list that goes on with a cursor: Pager. */}}
+{{define "foot-more"}}{{if .To}}<div class="foot"><span class="count">{{num .From}} to {{num .To}}{{with .Of}} of {{.}}{{end}}</span>{{if or .First .Next}}<span class="go">{{with .First}}<a class="btn small" href="{{.}}">{{template "i-prev"}}To the first</a>{{end}}{{if .Next}}<a class="btn small" rel="next" href="{{.Next}}">Next{{template "i-next"}}</a>{{else}}<span class="btn small off">Next{{template "i-next"}}</span>{{end}}</span>{{end}}</div>{{end}}{{end}}
+
+{{/* A link to a page outside of the console: Segment. */}}
+{{define "away"}}<a href="{{.Href}}" target="_blank" rel="noopener noreferrer">{{.Text}}{{template "i-external"}}<span class="sr"> opens a new window</span></a>{{end}}
+
+{{/* The small pictures of light and dark, the colours and the rows: lookForm. The script shows a choice at once. */}}
+{{define "look-modes"}}<h3 id="look-mode">Light or dark</h3><div class="looks" role="radiogroup" aria-labelledby="look-mode">{{range .Modes}}<label class="look"><input type="radio" name="mode" value="{{.Value}}" data-look="theme"{{if .On}} checked{{end}}><span class="pv {{.Text}}"><span class="a"><i></i><i></i><i></i><i></i></span><span class="b"><i></i><i></i><i></i></span></span><span class="cap">{{.Head}}</span></label>{{end}}</div>{{end}}
+{{define "look-colours"}}<h3 id="look-colour">Colour</h3><div class="sws" role="radiogroup" aria-labelledby="look-colour">{{range .Colours}}<label><input type="radio" name="palette" value="{{.Value}}" data-look="accent" data-shows="{{.Text}}"{{if .On}} checked{{end}}><i class="sw-{{.Text}}"></i>{{.Head}}</label>{{end}}</div>{{end}}
+{{define "look-rows"}}<h3 id="look-rows">Rows</h3><div class="seg" role="radiogroup" aria-labelledby="look-rows">{{range .Rows}}<label><input type="radio" name="density" value="{{.Value}}" data-look="density"{{if .On}} checked{{end}}>{{.Head}}</label>{{end}}</div>{{end}}
+
+{{/* Machines that did not let the console in: []refusedRow. */}}
+{{define "refused-rows"}}<table class="st t-ref"><thead><tr><th scope="col">Machine</th><th scope="col">Login</th><th scope="col">Answer</th><th scope="col">Since</th><th scope="col"><span class="sr">What to do</span></th></tr></thead><tbody>{{range .}}<tr><td class="wide"><b>{{.Name}}</b>{{with .Owner}}<small class="of">{{.}}</small>{{end}}</td><td class="hp">{{if .Login}}{{.Login}}{{else}}<span class="none">None</span>{{end}}</td><td>{{.Answer}}</td><td class="nw">{{.Since}}</td><td class="right"><a class="btn small" href="{{.Href}}">{{template "i-key"}}Fix<span class="sr">: {{.Name}}</span></a></td></tr>{{end}}</tbody></table>{{end}}
+
+{{/* Links to own reports: []linkRow, and whether the person may change them. */}}
+{{define "link-rows"}}{{$may := index . 1}}<table class="st t-link"><thead><tr><th scope="col">Title</th><th scope="col">For</th><th scope="col">Handling</th><th scope="col" class="num">Day</th>{{if $may}}<th scope="col"><span class="sr">What to do</span></th>{{end}}</tr></thead><tbody>{{range index . 0}}<tr><td class="wide"><b>{{if .Href}}{{template "away" (segment .Title .Href)}}{{else}}{{.Title}}{{end}}</b>{{if .Old}} {{template "pill" "Read it again"}}{{end}}<small class="of">{{.Kind}}{{with .Owner}}, {{.}}{{end}}</small></td><td>{{if .ForHref}}<a href="{{.ForHref}}">{{.For}}</a>{{else}}{{.For}}{{end}}</td><td class="nw">{{if .Handling}}{{.Handling}}{{else}}<span class="none">None</span>{{end}}</td><td class="num right nw">{{.Of}}</td>{{if $may}}<td class="right"><a class="btn small" href="{{.Edit}}">Change<span class="sr"> {{.Title}}</span></a></td>{{end}}</tr>{{end}}</tbody></table>{{end}}

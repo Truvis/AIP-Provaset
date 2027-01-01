@@ -19,8 +19,10 @@ func (s *Server) accountRoutes() []Route {
 		{Method: post, Pattern: "/reauth", Access: SignedIn, Handler: s.reauth},
 
 		{Method: get, Pattern: "/account", Access: SignedIn, Handler: s.accountPage},
+		{Method: get, Pattern: "/account/password", Access: SignedIn, Handler: s.passwordShow},
 		{Method: post, Pattern: "/account/password", Access: SignedIn, Handler: s.accountPassword},
 		{Method: post, Pattern: "/account/sessions/end", Access: SignedIn, Handler: s.accountSessionsEnd},
+		{Method: get, Pattern: "/account/totp", Access: SignedIn, Handler: s.totpPage},
 		{Method: post, Pattern: "/account/totp", Access: SignedIn, Handler: s.totpBegin},
 		{Method: post, Pattern: "/account/totp/confirm", Access: SignedIn, Handler: s.totpConfirm},
 		{Method: post, Pattern: "/account/totp/disable", Access: SignedIn, Proof: true, Handler: s.totpDisable},

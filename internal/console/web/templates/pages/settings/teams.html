@@ -1,7 +1,0 @@
-{{define "content"}}{{template "flash" .Flash}}{{with .Data}}
-<header class="ph"><div><h1>Teams</h1><p class="sub">A team has members, the machines that belong to it, and an address for messages.</p></div>{{if not .Empty}}<div class="acts"><a class="btn main" href="/settings/teams/new">{{template "i-plus"}}Add a team</a></div>{{end}}</header>
-{{- with .Nobody}}{{template "note" .}}{{end}}
-{{- if .Empty}}{{template "empty" .Empty}}{{else}}<section class="p"><table class="stack"><thead><tr><th scope="col">Team</th><th scope="col">Members</th><th scope="col">Its machines</th><th scope="col" class="r">Machines</th><th scope="col">Messages go to</th></tr></thead><tbody>
-{{range .Teams}}<tr><th scope="row" class="n"><span class="who">{{template "avatar" (team .Name)}}<a class="host" href="{{.Href}}">{{.Name}}</a></span></th><td data-l="Members">{{if .Members}}{{range $i, $x := .Members}}{{if $i}}, {{end}}{{$x}}{{end}}{{else}}<span class="late">Nobody</span>{{end}}</td><td data-l="Its machines">{{if .Theirs}}{{.Theirs}}{{else}}None by itself{{end}}</td><td class="r" data-l="Machines">{{template "strong" .Machines}}</td><td data-l="Messages go to">{{if .To}}{{.To}}{{else}}<span class="late">No address yet</span>{{end}}</td></tr>
-{{end}}</tbody></table></section>{{end}}
-{{end}}{{end}}

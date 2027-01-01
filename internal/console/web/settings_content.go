@@ -1,0 +1,400 @@
+package web
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"provaset/internal/console/core"
+	"provaset/internal/model"
+)
+
+// Settings, Detection content: which version is loaded, from where, what is in it, who has
+// approved it, and the links to own reports.
+//
+// Content of a new kind gets its line in contentRows, and its checks a word in checkLooks.
+// Until there is any, neither says a word about it.
+
+// contentPage is the data of settings-content.html.
+type contentPage struct {
+	Operator, Active bool
+	// State is "Up to date", or why it is not: Good says which.
+	Version, Made, State string
+	Good                 bool
+	Rows                 []contentRow
+	// Problem is what the last attempt said, Try a command that tells whether the server gets
+	// out.
+	Problem *Result
+	Said    *Command
+	Try     *Command
+	// Reports is the switch for the links to threat reports, Seen the state that the page
+	// shows.
+	Reports, Admin bool
+	Seen           string
+	HasReports     bool
+	Kinds          []kindRow
+	Sources        []sourceRow
+	// Missing says why nobody knows what attackers use.
+	Missing    string
+	Links      []linkRow
+	LinksTotal int
+	Versions   []versionRow
+	// Files names the files that are not in use as they were signed, and why.
+	Files []contentFile
+	Keys  []Pair
+}
+
+// contentRow is one line of the card.
+type contentRow struct {
+	Name, Sub, Value, Href string
+	Bad                    bool
+}
+
+// kindRow is one kind of version data. Holds is empty for one that the content does not have:
+// nothing of it is compared anywhere.
+type kindRow struct{ Name, Holds, From string }
+
+// sourceRow is a publisher whose data is in the content.
+type sourceRow struct {
+	Name, Href, Gives, Read, Note string
+	Bad                           bool
+}
+
+// contentFile is a file of the content that this console could not use, or uses in an older
+// copy.
+type contentFile struct{ What, Why string }
+
+type versionRow struct {
+	Version     int64
+	Since, Did  string
+	New, Change string
+}
+
+func newKindRow(now time.Time, k model.DataKindState) kindRow {
+	row := kindRow{Name: sentence(k.Words)}
+	if k.Files == 0 {
+		return row
+	}
+	row.Holds, row.From = num(k.Statements)+" statements in "+count(k.Files, "file", "files"), dueDay(now, k.Newest)
+	return row
+}
+
+// maxContentFiles is how many files with a problem the page names.
+const maxContentFiles = 40
+
+func (s *Server) contentState(w http.ResponseWriter, r *Request) error {
+	ctx, p, services := r.Context(), r.Principal, s.opts.Services
+	status, err := services.Content.Status(ctx, p)
+	if err != nil {
+		return err
+	}
+	attacks, err := services.Attacks.Overview(ctx, p)
+	if err != nil {
+		return err
+	}
+	now, i := r.Now, status.Info
+	page := contentPage{Operator: p.Roles.Has(core.RoleOperator), Admin: p.Roles.Has(core.RoleAdmin), Active: status.Active, Version: "No content yet", State: "Missing", Reports: attacks.Settings.ThreatReports,
+		Seen: NewForm(nil).Stored(attackValues(attacks.Settings), attackShared).Seen()}
+	if status.Active {
+		page.Version, page.Made = "Version "+strconv.FormatInt(i.ContentVersion, 10), "Published "+moment(now, i.GeneratedAt)
+		switch {
+		case status.Refused:
+			page.State = "Too old, no scan starts"
+		case i.Stale || i.ExpiresAt.Before(now):
+			page.State = sentence(age(now, i.GeneratedAt)) + " old"
+		case status.LastError != "":
+			page.State = "Not updated"
+		default:
+			page.State, page.Good = "Up to date", true
+		}
+		if err := s.contentRows(ctx, r, status, &page); err != nil {
+			return err
+		}
+		for _, k := range status.Kinds {
+			page.Kinds = append(page.Kinds, newKindRow(now, k))
+		}
+	}
+	source := cmp.Or(status.Source, i.Source)
+	page.Rows = append(page.Rows, contentRow{Name: "From", Sub: "Set in the configuration file", Value: core.Visible(source, 300)})
+	if status.LastError != "" {
+		page.Problem = &Result{Tone: "bad", Icon: "alert", Lead: "The last update did not work", Text: "Tried " + moment(now, status.LastAttemptAt)}
+		if strings.HasPrefix(status.LastError, core.ContentTooNew) {
+			page.Problem = &Result{Tone: "bad", Icon: "alert", Lead: "The newest content needs a newer version of Provaset", Text: "Update the console, and it takes the content by itself."}
+		} else if link, ok := core.SafeLink(strings.TrimSuffix(source, "/") + "/index.json"); ok && !strings.ContainsAny(link, "'\"`$\\;|&<>()") {
+			c := newCommand("curl -I " + link)
+			page.Try = &c
+		}
+		if page.Operator {
+			c := newCommand(core.Visible(status.LastError, 2000))
+			page.Said = &c
+		} else {
+			page.Try = nil
+		}
+	}
+	s.contentSources(now, status, attacks, &page)
+	for _, k := range status.Keys {
+		page.Keys = append(page.Keys, Pair{Name: core.Visible(k.ID, 100), Text: core.Visible(k.Fingerprint, 200), Mono: true})
+	}
+	links, err := services.OwnReports.List(ctx, p, core.OwnReportFilter{}, core.Page{Limit: fewRows + 1})
+	if err != nil {
+		return err
+	}
+	for _, x := range links.Items[:min(len(links.Items), fewRows)] {
+		page.Links = append(page.Links, newLinkRow(now, x))
+	}
+	page.LinksTotal = len(links.Items)
+	versions, err := services.Content.Versions(ctx, p, core.Page{Limit: 10})
+	if err != nil && !errors.Is(err, core.ErrNotImplemented) {
+		return err
+	}
+	for _, v := range versions.Items {
+		page.Versions = append(page.Versions, newVersionRow(now, v))
+	}
+	return s.Render(w, r, http.StatusOK, "settings-content", "Detection content", page)
+}
+
+// contentRows are the lines of the card: what is in the content, and who has approved it.
+func (s *Server) contentRows(ctx context.Context, r *Request, status core.ContentStatus, page *contentPage) error {
+	next := sentence(interval(status.PullInterval))
+	if !status.NextPullAt.IsZero() {
+		next += ", next " + moment(r.Now, status.NextPullAt)
+	}
+	counts, err := s.opts.Services.Content.Counts(ctx, r.Principal, core.DetectionFilter{})
+	if err != nil {
+		return err
+	}
+	page.Rows = []contentRow{{Name: "Automatic update", Sub: "In use since " + moment(r.Now, status.PulledAt), Value: next},
+		{Name: "Checks", Sub: "Versions and settings", Value: num(counts.Studied), Href: "/settings/content/checks"}, {Name: "CVEs", Sub: "From the lists of the makers", Value: num(counts.All - counts.Studied), Href: "/settings/content/checks?origin=feed"}}
+	by, files := approvedBy(status)
+	approved := contentRow{Name: "Approved by", Sub: "Version data", Value: cmp.Or(joinWords(by), "Nobody yet")}
+	if len(by) > 0 && files > 0 {
+		approved.Sub += ", " + count(files, "file", "files") + " by nobody yet"
+	}
+	page.Rows = append(page.Rows, approved)
+	read := contentRow{Name: "Read by a person", Sub: "Checks", Value: num(status.Reviewed) + " of " + num(status.Info.DetectionsLoaded), Href: "/settings/content/checks?reviewed=false"}
+	if status.Reviewed == 0 {
+		read.Value = "None yet"
+	} else if status.Reviewed >= status.Info.DetectionsLoaded {
+		read.Href = ""
+	}
+	page.Rows = append(page.Rows, read)
+	gaps, err := s.opts.Services.Machines.WithoutData(ctx, r.Principal)
+	if err != nil && !errors.Is(err, core.ErrNotImplemented) {
+		return err
+	}
+	if n := len(gaps.Packages); n > 0 {
+		page.Rows = append(page.Rows, contentRow{Name: "Packages without data", Sub: "No flaw in them is found, on " + count(gaps.Machines, "machine", "machines"), Value: num(n), Href: "/settings/content/gaps"})
+	}
+	return nil
+}
+
+// approvedBy names who has approved the version data, and how many files nobody has.
+func approvedBy(status core.ContentStatus) (by []string, files int) {
+	for _, f := range status.Feeds {
+		files += f.Unapproved
+		for _, name := range f.ApprovedBy {
+			if name = core.Visible(name, 60); name != "" && !slices.Contains(by, name) {
+				by = append(by, name)
+			}
+		}
+	}
+	if v := status.Rows; len(by) == 0 && v != nil && v.ApprovedBy != "" {
+		by = append(by, core.Visible(v.ApprovedBy, 60))
+	}
+	return by, files
+}
+
+// feedTitle is the name of a feed for people.
+func feedTitle(feed string) string { return sentence(feeds[feed]) }
+
+// attackGives say what a list about attacks is good for.
+var attackGives = map[model.AttackFeed][2]string{
+	model.FeedKEV: {"CISA, known exploited", "Used in attacks"}, model.FeedSSVC: {"CISA, assessments", "Exploit code and use"}, model.FeedTTI: {"TRUV.IS", "Threat reports"}, model.FeedRecords: {"CVE records", "Titles and dates"},
+	model.FeedNotes: {"Notes of Provaset", "Where to look for traces"}, model.FeedMapping: {"Center for Threat-Informed Defense", "Techniques"}, model.FeedATTACK: {"MITRE ATT&CK", "Techniques"},
+}
+
+func attackListName(y model.AttackSource) string {
+	name := cmp.Or(attackGives[y.Feed][0], core.Visible(y.Publisher, 100))
+	if y.Version != "" {
+		name += " " + core.Visible(y.Version, 30)
+	}
+	return name
+}
+
+// contentSources are the publishers, with the day on which each was read, and what is wrong
+// with their files.
+func (s *Server) contentSources(now time.Time, status core.ContentStatus, x core.AttackOverview, page *contentPage) {
+	for _, f := range status.Feeds {
+		row := sourceRow{Name: cmp.Or(feedTitle(f.Feed), core.Visible(f.Feed, 60)), Gives: "Fixed versions", Read: dueDay(now, f.Newest)}
+		row.Href, _ = core.SafeLink(f.URL)
+		switch {
+		case f.Missing > 0:
+			row.Bad, row.Note = true, count(f.Missing, "file cannot be used", "files cannot be used")
+		case f.Old > 0:
+			row.Bad, row.Note = true, count(f.Old, "file is an older copy", "files are older copies")
+		}
+		page.Sources = append(page.Sources, row)
+		for _, text := range f.Problems {
+			what, why, _ := strings.Cut(text, " ")
+			page.Files = append(page.Files, contentFile{core.Visible(strings.TrimSuffix(what, ":"), 200), core.Visible(sentence(why), 500)})
+		}
+	}
+	for _, d := range status.Info.DetectionsSkipped {
+		page.Files = append(page.Files, contentFile{core.Visible(d.ID, 60), core.Visible("Left out: "+d.Reason, 500)})
+	}
+	if rest := len(page.Files) - maxContentFiles; rest > 0 {
+		page.Files = append(page.Files[:maxContentFiles], contentFile{"And " + num(rest) + " more", "The log of the console names them."})
+	}
+	for _, y := range x.Sources {
+		row := sourceRow{Name: attackListName(y), Gives: cmp.Or(attackGives[y.Feed][1], "Attacks"), Read: dueDay(now, dayOfText(cmp.Or(y.ReadOn, y.AsOf)))}
+		if y.Feed != model.FeedNotes {
+			row.Href, _ = core.SafeLink(y.URL)
+		}
+		// Only the silence of a list gets old. What a technique is does not.
+		answers := y.Feed != model.FeedATTACK && y.Feed != model.FeedMapping && y.Feed != model.FeedNotes
+		switch {
+		case y.Status != "" && y.Status != model.BundleCurrent:
+			row.Bad, row.Note = true, cmp.Or(core.Visible(y.Problem, 200), "Not the newest one")
+		case y.Feed == model.FeedTTI && !page.Reports:
+			row.Note = "Switched off"
+		case y.Old && answers:
+			row.Bad, row.Note = true, "Too old to say that there is nothing"
+		}
+		page.HasReports = page.HasReports || y.Feed == model.FeedTTI
+		page.Sources = append(page.Sources, row)
+	}
+	if x.Missing != "" {
+		page.Missing = sentence(core.AttacksMissingText(x.Missing))
+	}
+}
+
+func newVersionRow(now time.Time, v core.ContentVersion) versionRow {
+	x := versionRow{Version: v.Version, Since: sentence(moment(now, v.ActivatedAt))}
+	if v.Compared {
+		x.New, x.Change = num(v.AddedN), num(v.ChangedN)
+	}
+	var did []string
+	if v.Opened > 0 {
+		did = append(did, num(v.Opened)+" found with it")
+	}
+	if v.Proven > 0 {
+		did = append(did, num(v.Proven)+" known before, proven with it")
+	}
+	if v.Retired > 0 {
+		did = append(did, num(v.Retired)+" taken back")
+	}
+	x.Did = sentence(strings.Join(did, ", "))
+	return x
+}
+
+func (s *Server) contentPull(w http.ResponseWriter, r *Request) error {
+	before, err := s.opts.Services.Content.Status(r.Context(), r.Principal)
+	if err != nil {
+		return err
+	}
+	after, err := s.opts.Services.Content.Pull(r.Context(), r.Principal)
+	version := strconv.FormatInt(after.Info.ContentVersion, 10)
+	f := Flash{Lead: "Version " + version + " is loaded", Text: "The next scan uses it."}
+	switch e := core.AsError(err); {
+	case e != nil && (e.Code == core.CodeInternal || e.Code == core.CodeForbidden || e.Code == core.CodeNotImplemented):
+		return err
+	case e != nil: // the reason stands on the page
+		f = Flash{Lead: "The update did not work", Text: e.Message, Stop: true}
+	case after.Info.ContentVersion == before.Info.ContentVersion && before.Active:
+		f = Flash{Lead: "Version " + version + " is the newest"}
+	}
+	return s.Done(w, r, "/settings/content", f)
+}
+
+func attackValues(x core.AttackSettings) url.Values {
+	if x.ThreatReports {
+		return url.Values{"threat_reports": {"on"}}
+	}
+	return url.Values{}
+}
+
+var attackShared = []Shared{{Key: "threat_reports", Words: "whether links are shown", Box: true}}
+
+// threatReportsSet switches the links to reports of TRUV.IS on or off. Without them no page
+// and no new report names one, and the answers are made again from the other lists.
+func (s *Server) threatReportsSet(w http.ResponseWriter, r *Request) error {
+	form, err := FormOf(r)
+	if err != nil {
+		return err
+	}
+	now, err := s.opts.Services.Attacks.Overview(r.Context(), r.Principal)
+	if err != nil {
+		return err
+	}
+	form.Rebase(attackValues(now.Settings), attackShared) // with two answers nobody can want a third one
+	x, err := s.opts.Services.Attacks.SaveSettings(r.Context(), r.Principal, core.AttackSettings{ThreatReports: form.Is("threat_reports", "on")})
+	if err != nil {
+		return err
+	}
+	f := Flash{Lead: "Threat reports are off"}
+	if x.ThreatReports {
+		f.Lead = "Threat reports are on"
+	}
+	return s.Done(w, r, "/settings/content", f)
+}
+
+// changesMoved finds the place of what a list about attacks has changed: the page of the
+// flaw, or the lists.
+func (s *Server) changesMoved(r *Request) (string, error) {
+	if m := cveNumber.FindStringSubmatch(r.URL.Query().Get("cve")); m != nil {
+		return "/cve/" + strings.ToUpper(m[1]), nil
+	}
+	return "/settings/content", nil
+}
+
+// ---------- packages that nothing can be compared with ----------
+
+// gapsPage is the data of settings-gaps.html.
+type gapsPage struct {
+	Rows     []gapRow
+	Total    int
+	Foot     PageOf
+	NotAsked int
+	File     string
+}
+
+type gapRow struct {
+	Package, Why, On string
+	Machines         int
+}
+
+func (gapsPage) Place() string { return "/settings/content" }
+func (gapsPage) Alone() bool   { return true }
+
+func (s *Server) contentGaps(w http.ResponseWriter, r *Request) error {
+	gaps, err := s.opts.Services.Machines.WithoutData(r.Context(), r.Principal)
+	if err != nil {
+		return err
+	}
+	const size = 25
+	at, n := pageNumber(r.URL.Query()), len(gaps.Packages)
+	from := min((at-1)*size, n)
+	page := gapsPage{Total: n, NotAsked: gaps.NotAsked, File: "/reports/data/cannot-read?format=csv&list=packages"}
+	for _, g := range gaps.Packages[from:min(from+size, n)] {
+		var names []string
+		for _, m := range g.First {
+			names = append(names, core.Visible(m.Name, core.MaxMachineName))
+		}
+		x := gapRow{Package: core.Visible(g.Package, 100), Why: core.Visible(g.Reason, 300), On: joinWords(names), Machines: g.Machines}
+		if g.Machines > len(names) {
+			x.On = someNames(names, 2)
+			if rest := g.Machines - min(2, len(names)); len(names) > 0 {
+				x.On = strings.Join(names[:min(2, len(names))], ", ") + " and " + num(rest) + " more"
+			}
+		}
+		page.Rows = append(page.Rows, x)
+	}
+	page.Foot = listQuery{path: "/settings/content/gaps", q: r.URL.Query()}.pageOf(at, size, len(page.Rows), n)
+	return s.Render(w, r, http.StatusOK, "settings-gaps", "Packages without data", page)
+}
