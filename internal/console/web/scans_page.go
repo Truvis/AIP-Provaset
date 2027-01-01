@@ -326,7 +326,12 @@ func (s *Server) scanOver(ctx context.Context, r *Request, page *scanPage, here 
 	if missing > 0 && r.Principal.Roles.Has(core.RoleOperator) && slices.ContainsFunc(targets, func(t core.ScanTarget) bool { return t.State != core.TargetCompleted && t.Machine.ID != "" }) {
 		page.Again = missing
 	}
-	page.Said = s.scanEnd(r, x, read)
+	if page.Said = s.scanEnd(r, x, read); page.Logins { // it finds nothing, so there is nothing to scan again
+		page.Again = 0
+		if x.State == core.ScanFailed {
+			page.Said = nil
+		}
+	}
 	page.missed(s, r, targets)
 	if err := s.scanChanged(ctx, r, page, x, here, read); err != nil {
 		return err
@@ -550,8 +555,8 @@ func (s *Server) scanTable(r *Request, page *scanPage, here listQuery, targets [
 			if x.read(t); page.Logins {
 				x.Pill, x.Good, x.Scale = "Works", true, nil
 			}
-		} else {
-			x.Pill, x.Why = notRead(t), s.whyNot(t)
+		} else if x.Pill, x.Why = notRead(t), s.whyNot(t); page.Logins && t.State == core.TargetFailed {
+			x.Pill = "Does not work"
 		}
 		if page.Logs && (t.State == core.TargetCompleted || t.State == core.TargetFailed) {
 			x.Log = logHref(t)

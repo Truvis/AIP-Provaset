@@ -26,7 +26,7 @@ func (w *tour) changedHostKey() {
 	eventually(t, "all scans to end", w.idle)
 	started := c.page("/machines/"+sshID+"/access").submit("/access/check", nil, 303, "/scans/"+anID)
 	eventually(t, "the refused login", w.ended(started.id()))
-	c.page("/scans/"+started.id(), "The machine still needs work", "db-replica-03 Host key changed")
+	c.page("/scans/"+started.id(), "Login check", "The login does not work", "Its host key has changed")
 	c.page("/machines/"+sshID, "The host key changed. The login was refused")
 	c.page("/access", "Host key changed: 1 machine", "Provaset stopped before the login")
 	c.page("/", "db-replica-03", "Its host key has changed")

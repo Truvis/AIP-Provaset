@@ -9,10 +9,10 @@ import (
 // firstScan starts a scan and looks at its progress and at what it found.
 func (w *tour) firstScan() {
 	t, c := w.t, w.c
-	c.page("/scans/new").submit("/scans", url.Values{"what": {"names"}}, 400, "").has("Name at least one machine")
-	started := c.page("/scans/new").submit("/scans", url.Values{"what": {"tag"}, "tag": {"web"}}, 303, "/scans/"+anID)
+	c.page("/scans/new", "Gentle", "Changes nothing on a machine").submit("/scans", url.Values{"m": {"some"}}, 422, "").has("Choose at least one machine")
+	started := c.page("/scans/new").submit("/scans", url.Values{"m": {"tag"}, "tag": {"web"}}, 303, "/scans/"+anID)
 	scanID := started.id()
-	started.follow("Machines with the tag web")
+	started.follow("Tag web")
 	c.want("/api/v1/scans/" + scanID + "/progress")
 	eventually(t, "the end of the scan", w.ended(scanID))
 	// What the scanner has found is in its report, and every page has to agree
@@ -30,11 +30,28 @@ func (w *tour) firstScan() {
 	if s := c.want("/api/v1/scans/" + scanID); text(s, "state") != "completed" || at(s, "opened") != float64(all) || at(s, "scope.tags.0") != "web" {
 		t.Errorf("the scan: %v", s)
 	}
-	c.page("/scans/"+scanID, "All 3 machines were checked", fmt.Sprint(all, " findings are new"), "read in part")
-	c.page("/scans?state=completed", "Tag web", fmt.Sprintf("3 of 3 %d 0", all))
+	// Counted in things to fix, the page of the scan, the list, the dashboard and the API have
+	// one number.
+	news := c.want("/api/v1/scans/" + scanID + "/news")
+	things := len(at(news, "new").([]any))
+	if s := c.want("/api/v1/scans/" + scanID); things == 0 || at(s, "things.new") != float64(things) || at(s, "things.fixed") != 0.0 || text(s, "care") != "careful" {
+		t.Errorf("%d new things, and the scan: %v", things, s)
+	}
+	c.page("/scans/"+scanID, "3 machines", fmt.Sprint("New ", things), "Fixed 0", text(news, "new.0.title"), "not read")
+	c.page("/scans?st=done", "Tag web", fmt.Sprintf("3 of 3 machines %d new 0 fixed", things))
+	onEach := 0
+	for _, x := range at(c.want("/api/v1/scans/"+scanID+"/targets"), "items").([]any) {
+		onEach += int(at(x, "things.new").(float64))
+		if at(x, "things.severities.critical") == nil || at(x, "things.fixed") != 0.0 {
+			t.Errorf("a machine of the scan: %v", at(x, "things"))
+		}
+	}
+	if onEach < things {
+		t.Errorf("%d new things, and %d on the machines together", things, onEach)
+	}
 	c.want("/api/v1/scans/" + scanID + "/targets?state=completed")
 	c.want("/api/v1/scans/" + scanID + "/targets?used=true&slower=1")
-	c.page("/scans/"+scanID+"?show=checked&q=debian", "Text: debian")
+	c.page("/scans/"+scanID+"?in=web-", "web-01")
 	if a := c.send("GET", "/reports/data/scan?format=csv&id="+scanID, "", nil); a.status != 200 || strings.Count(string(a.body), "completed") < 3 || !strings.Contains(string(a.body), "exposed_used_in_attacks") {
 		t.Errorf("the machines of a scan as a file: %d %.300s", a.status, a.body)
 	}
@@ -53,12 +70,12 @@ func (w *tour) firstScan() {
 func (w *tour) emergency() {
 	c := w.c
 	// An emergency: everything is stopped, seen on every page, and lifted.
-	halt := c.page("/stop", "Stop everything", "No scan runs or waits now.")
-	halt.submit("/stop", url.Values{"reason": {""}}, 400, "").has("Nothing was stopped")
-	halt.submit("/stop", url.Values{"reason": {"storage alarm"}}, 303, "/stop").follow("Every connection to a machine is closed", "The stop has ended no scan")
+	halt := c.page("/stop", "Stop all scans", "No scan runs now")
+	halt.submit("/stop", url.Values{"reason": {""}}, 422, "").has("Nothing was stopped")
+	halt.submit("/stop", url.Values{"reason": {"storage alarm"}}, 303, "/stop").follow("Nothing is connected to a machine any more", "All scans are stopped")
 	c.page("/vulnerabilities", "storage alarm", "All scans are stopped")
 	c.call("POST", "/api/v1/scans", map[string]any{"all": true}, 409)
-	c.page("/stop").submit("/stop/lift", nil, 303, "/scans").follow("Goes on since", "Nothing has started by that").hasNot("All scans are stopped")
+	c.page("/stop").submit("/stop/lift", nil, 303, "/scans").follow("Scans can start again").hasNot("All scans are stopped")
 	c.page("/settings/audit", "Stopped everything", "Lifted the stop of everything")
 }
 
@@ -66,15 +83,27 @@ func (w *tour) emergency() {
 func (w *tour) schedules() {
 	t, c := w.t, w.c
 	mounts := w.mounts
-	plan := c.page("/schedules/new")
-	plan.submit("/schedules", url.Values{"what": {"tag"}, "cadence": {"weekly"}, "time": {"25:99"}, "zone": {"Moon/Crater"}, "do": {"save"}}, 400, "").has("4 fields need a look: Tags , Days , Start at and Time zone")
-	weekly := url.Values{"name": {"Nightly"}, "what": {"tag"}, "tag": {"web"}, "cadence": {"weekly"}, "day": {"mon", "thu"}, "time": {"02:30"}, "zone": {"Europe/Berlin"}, "until": {"06:00"}, "do": {"preview"}}
-	plan.submit("/schedules", weekly, 200, "").has("The next runs In Berlin UTC").submit("/schedules", url.Values{"do": {"save"}}, 303, "/schedules").follow("The schedule Nightly is saved")
+	plan := c.page("/scans/new?s=rep")
+	plan.submit("/scans", url.Values{"s": {"rep"}, "m": {"tag"}, "at": {"25:99"}, "zone": {"Moon/Crater"}}, 422, "").has("Nothing was planned", "Choose at least one tag", "Give a time with 24 hours", "There is no time zone")
+	weekly := url.Values{"m": {"tag"}, "tag": {"web"}, "s": {"rep"}, "often": {"mon"}, "at": {"02:30"}, "zone": {"Europe/Berlin"}, "until": {"06:00"}}
+	plan.submit("/scans", weekly, 303, "/scans").follow("Planned: Monday", "Weekly scan, web")
 	schedule := text(c.want("/api/v1/schedules"), "items.0.id")
-	nightly := c.page("/schedules/"+schedule, "It scans 2 machines")
-	nightly.submit("/schedules/"+schedule, url.Values{"until": {"05:00"}, "do": {"save"}}, 303, ".*")
-	nightly.submit("/schedules/"+schedule+"/run", nil, 303, "/scans/"+anID).follow("Nightly")
-	eventually(t, "the run of the schedule", w.idle)
+	nightly := c.page("/scans/plans/"+schedule, "Weekly scan, web", "Pause", "Delete")
+	nightly.submit("/scans/plans/"+schedule, url.Values{"name": {"Nightly"}, "until": {"05:00"}}, 303, ".*")
+	// One time is a plan too, and it is refused when it has passed.
+	later := c.page("/scans/new?s=once")
+	later.submit("/scans", url.Values{"s": {"once"}, "m": {"all"}, "day": {"2020-01-01"}, "time": {"22:00"}}, 422, "").has("This time has passed")
+	later.submit("/scans", url.Values{"s": {"once"}, "m": {"all"}, "day": {"2199-01-01"}, "time": {"22:00"}, "care": {"thorough"}}, 303, "/scans").follow("Scan on 1 January 2199, 22:00", "Planned")
+	for _, x := range at(c.want("/api/v1/schedules"), "items").([]any) {
+		if text(x, "cadence.kind") == "once" {
+			if text(x, "care") != "thorough" || text(x, "cadence.on") != "2199-01-01" {
+				t.Errorf("a plan for one time: %v", x)
+			}
+			at := "/scans/plans/" + text(x, "id")
+			c.page(at).submit(at, url.Values{"do": {"delete"}}, 200, "").has("Delete Scan on 1 January 2199, 22:00?").submit(at, url.Values{"sure": {"1"}, "do": {"delete"}}, 303, "/scans")
+		}
+	}
+	eventually(t, "the run of the schedule", w.ended(text(c.call("POST", "/api/v1/schedules/"+schedule+"/run", nil, 201), "id")))
 	x2 := c.call("PATCH", "/api/v1/schedules/"+schedule, map[string]any{"cadence": map[string]any{"kind": "daily", "hour": 3, "zone": "UTC"}}, 200)
 	if text(x2, "name") != "Nightly" || at(x2, "cadence.weekdays") != nil || at(x2, "enabled") != true {
 		t.Errorf("a schedule after a change of its cadence: %v", x2)
@@ -87,10 +116,14 @@ func (w *tour) schedules() {
 	}
 	c.page("/machines/"+mounts["debian12"]+"/scans", "Nightly", "Why this one It has the tag web")
 	big := text(c.call("POST", "/api/v1/scans", map[string]any{"all": true}, 201), "id")
-	c.page("/scans/" + big)
-	c.send("POST", "/scans/"+big+"/cancel", "application/x-www-form-urlencoded", nil)
+	c.page("/scans/"+big, "All machines").submit("/scans/"+big+"/stop", nil, 303, "/scans/"+big)
 	eventually(t, "the end of the cancelled scan", w.ended(big))
-	big = text(c.call("POST", "/api/v1/scans", map[string]any{"all": true}, 201), "id")
+	big = text(c.call("POST", "/api/v1/scans", map[string]any{"all": true, "care": "careful"}, 201), "id")
+	// One machine is taken out. It may be done by now.
+	if a := c.send("POST", "/api/v1/scans/"+big+"/targets/2/cancel", "", nil); a.status != 200 && a.status != 409 {
+		t.Errorf("one machine of a scan: %d %.200s", a.status, a.body)
+	}
+	c.send("POST", "/scans/"+big+"/machines/1/stop", "application/x-www-form-urlencoded", nil)
 	c.send("POST", "/api/v1/scans/"+big+"/cancel", "", nil)
 	eventually(t, "the end of the cancelled scan", w.ended(big))
 	w.schedule = schedule
@@ -100,6 +133,7 @@ func (w *tour) schedules() {
 func (w *tour) endOfSchedule() {
 	c := w.c
 	schedule := w.schedule
-	c.page("/schedules/"+schedule).submit("/schedules/"+schedule, url.Values{"do": {"off"}}, 303, "/schedules/"+schedule)
-	c.page("/schedules/"+schedule).submit("/schedules/"+schedule+"/delete", nil, 303, "/schedules")
+	at := "/scans/plans/" + schedule
+	c.page(at).submit(at, url.Values{"do": {"pause"}}, 303, at).follow("Paused").submit(at, url.Values{"do": {"go"}}, 303, at)
+	c.page(at).submit(at, url.Values{"do": {"delete"}}, 200, "").has("Delete Nightly?").submit(at, url.Values{"sure": {"1"}, "do": {"delete"}}, 303, "/scans")
 }
