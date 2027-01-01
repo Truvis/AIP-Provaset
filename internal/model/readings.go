@@ -20,6 +20,9 @@ const (
 	ReadNone = "none"
 	// ReadNotSet is a setting that is not there: of a kernel without it, or in a file.
 	ReadNotSet = "not set"
+	// ReadNotNamed is a setting of a kernel whose name its list of settings does not have. It can
+	// be one that this processor cannot have, or a name with a mistake in it.
+	ReadNotNamed = "not named"
 )
 
 // Values of a part of the kernel (reading "module").

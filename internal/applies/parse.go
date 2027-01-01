@@ -187,6 +187,7 @@ func (t *Takes) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 // File is the file of one release. It is read-only.
 type File struct {
 	Distro, Release string
+	Architectures   []string
 	Conditions      map[string]*Condition
 	lines           []Flaws
 	byID            map[string]map[cve.ID]int32 // package, flaw, line
@@ -197,11 +198,13 @@ type header struct {
 	SchemaVersion string           `json:"schema_version"`
 	Distro        string           `json:"distro"`
 	Release       string           `json:"release"`
-	Feed          string           `json:"feed"`
-	FeedTime      time.Time        `json:"feed_time"`
-	URL           string           `json:"url"`
-	Licence       string           `json:"licence"`
-	Conditions    int              `json:"conditions"`
+	// Architectures are the processors whose builds were read, as the packages name them.
+	Architectures []string  `json:"architectures"`
+	Feed          string    `json:"feed"`
+	FeedTime      time.Time `json:"feed_time"`
+	URL           string    `json:"url"`
+	Licence       string    `json:"licence"`
+	Conditions    int       `json:"conditions"`
 }
 
 var (
@@ -228,13 +231,15 @@ func Parse(entry model.Bundle, raw []byte) (*File, error) {
 		return nil, errors.New("header: distro or release is not that of the index")
 	case h.Feed != entry.Feed || h.URL != entry.URL || h.Licence != entry.Licence || !h.FeedTime.Equal(entry.FeedTime):
 		return nil, errors.New("header: feed, feed_time, url or licence is not that of the index")
+	case len(h.Architectures) == 0 || slices.ContainsFunc(h.Architectures, func(a string) bool { return !roleRE.MatchString(a) || anyArch(a) }):
+		return nil, errors.New("header: architectures has to name the processors whose builds were read")
 	case h.Conditions < 1 || h.Conditions > maxConditions:
 		return nil, fmt.Errorf("header: %d conditions", h.Conditions)
 	}
 	if n := bytes.Count(rest, []byte{'\n'}); n != entry.Records || n <= h.Conditions {
 		return nil, fmt.Errorf("the file has %d lines after the header, the index says %d and %d of them are conditions", n, entry.Records, h.Conditions)
 	}
-	f := &File{Distro: h.Distro, Release: h.Release, Conditions: make(map[string]*Condition, h.Conditions), byID: map[string]map[cve.ID]int32{}}
+	f := &File{Distro: h.Distro, Release: h.Release, Architectures: h.Architectures, Conditions: make(map[string]*Condition, h.Conditions), byID: map[string]map[cve.ID]int32{}}
 	used, last := map[string]bool{}, ""
 	for number := 2; len(rest) > 0; number++ {
 		var text []byte

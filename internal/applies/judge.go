@@ -22,7 +22,9 @@ type Judge struct {
 	parts Parts
 	// running is the build of the kernel that runs, as its rows name it.
 	running string
-	read    map[string]*model.ConditionRead
+	// arch is the processor of most packages, once somebody has asked.
+	arch *string
+	read map[string]*model.ConditionRead
 	// words has what a finding takes from a condition of the file that is not in read: its word
 	// and its short reason.
 	words map[string]*Condition
@@ -200,11 +202,17 @@ type item struct {
 // build, so another version gets the answer of a flaw that nobody has read, until somebody or
 // the pipeline has shown that the line still holds.
 func (j *Judge) ofLine(f *model.Finding, l *Flaws, a model.AffectedPackage) []item {
-	version := j.version(a)
-	if !slices.Contains(l.Versions, version) {
+	version, why := j.version(a), ""
+	switch {
+	case !slices.Contains(l.Versions, version):
+		why = "It was read for another version than this one"
+	case !slices.Contains(j.file.Architectures, j.architecture(a)):
+		why = "It was read for another processor than this one"
+	}
+	if why != "" {
 		out := j.ofUse(f.InUse, false)
 		if len(out) > 0 && (f.InUse.StateOf() == model.UseNow || f.InUse.StateOf() == model.UseCanStart) {
-			out = append(out, j.notRead("another-version", "What else this flaw takes", "It was read for another version than this one"))
+			out = append(out, j.notRead("another-version", "What else this flaw takes", why))
 		}
 		return out
 	}
@@ -314,6 +322,32 @@ func (j *Judge) version(a model.AffectedPackage) string {
 	}
 	return version
 }
+
+// architecture is the processor that a package was built for. One that is the same for all of
+// them counts as built for that of most packages.
+func (j *Judge) architecture(a model.AffectedPackage) string {
+	if p, ok := j.facts.Pkg[a.Package]; ok && !anyArch(p.Arch) {
+		return p.Arch
+	}
+	if j.arch == nil {
+		count := map[string]int{}
+		for _, p := range j.facts.Pkg {
+			if !anyArch(p.Arch) {
+				count[p.Arch]++
+			}
+		}
+		most := ""
+		for _, name := range slices.Sorted(maps.Keys(count)) {
+			if count[name] > count[most] {
+				most = name
+			}
+		}
+		j.arch = &most
+	}
+	return *j.arch
+}
+
+func anyArch(name string) bool { return name == "" || name == "all" || name == "noarch" }
 
 // condition puts a reading and a condition together.
 func (j *Judge) condition(id string, c *Condition, r model.Reading) *model.ConditionRead {

@@ -39,7 +39,7 @@ def flaws(ids, takes, package="linux", versions=("6.12.122-1",), checked=("check
 
 
 def lines(conditions, body, time="2026-12-22T00:00:00Z"):
-    head = {"kind": "applies", "schema_version": "1.0", "distro": "debian", "release": "13", "feed": "provaset-readers", "feed_time": time, "url": "https://example.com/", "licence": "LicenseRef-Test", "conditions": len(conditions)}
+    head = {"kind": "applies", "schema_version": "1.0", "distro": "debian", "release": "13", "architectures": ["amd64"], "feed": "provaset-readers", "feed_time": time, "url": "https://example.com/", "licence": "LicenseRef-Test", "conditions": len(conditions)}
     return [head, *conditions, *body]
 
 
@@ -61,6 +61,7 @@ GOOD = lines([condition("aaa"), condition("bbb", proven=PROOF)], [flaws(["2099-0
     (1, {"shut": ["0"]}, "stands in two lists"),
     (1, {"shut": ["<1"]}, "stands in two lists"),
     (1, {"loose": ["1"]}, "stands in two lists"),
+    (1, {"shape": "kernel-part", "fact": {"fact": "kernel_config", "name": "RUST"}, "shut": ["not set", "not named"]}, "Kconfig"),
     (1, {"condition": "zzz"}, "order"),
     (1, {"proven": {**PROOF, "how": "a guess"}}, "proven"),
     (1, {"read_by": []}, "read_by"),

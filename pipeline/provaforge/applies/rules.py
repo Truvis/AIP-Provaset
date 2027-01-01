@@ -106,6 +106,8 @@ def _condition(c: dict[str, Any]) -> Iterable[str]:
     for i, mine in enumerate(lists):
         for other in lists[:i] + lists[i + 1 :]:
             yield from (f"the value {v!r} stands in two lists" for v in mine if _matches(other, v))
+    if "not named" in c.get("shut", []) and not any("Kconfig" in s["url"] for s in c["sources"]):
+        yield "'not named' can be a name with a mistake in it: a source has to be the Kconfig file where the setting stands"
     if c["proven"] and not c.get("shut"):
         yield "it is proven, and no value shuts it for good"
 

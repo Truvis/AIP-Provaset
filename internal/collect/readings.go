@@ -281,7 +281,7 @@ func (r *reader) small() {
 	}
 	need(r.wants(applies.FactAccounts), "/etc/passwd", "/etc/nsswitch.conf")
 	need(r.wants(applies.FactKmod) || r.wants(applies.FactDevices, "gpio", "kvm", "sound") || r.wants(applies.FactFileMode), "/etc/group")
-	need(r.wants(applies.FactMounts) || r.wants(applies.FactSettings, "user-mounts-idmap", "user-binds", "cd-for-users", "busybox-setuid"), "/etc/fstab", "/etc/fstab.d")
+	need(r.wants(applies.FactMounts) || r.wants(applies.FactDiskOptions) || r.wants(applies.FactSettings, "user-mounts-idmap", "user-binds", "cd-for-users", "busybox-setuid"), "/etc/fstab", "/etc/fstab.d")
 	need(r.wants(applies.FactSettings, "resolver-no-aaaa"), "/etc/resolv.conf", "/etc/environment")
 	need(r.wants(applies.FactSettings, "locale-yi"), "/etc/locale.gen")
 	need(r.wants(applies.FactSettings, "pam-userdb", "pam-namespace", "pam-access"), "/etc/pam.conf", "/etc/pam.d", "/usr/lib/pam.d")
@@ -384,10 +384,20 @@ var classes = map[string]struct {
 const netClass = "/sys/class/net"
 
 // directories lists the classes of devices and the nodes in /dev with two commands.
+// pluggable are the kinds of devices that come as a stick or a card for a plug on the outside,
+// and plugDirs say that the machine has such a plug.
+var (
+	pluggable = map[string]bool{"wifi": true, "bluetooth": true, "wpan": true, "sound": true}
+	plugDirs  = []string{"/sys/bus/usb/devices", "/sys/class/mmc_host", "/sys/class/pcmcia_socket", "/sys/bus/thunderbolt/devices"}
+)
+
 func (r *reader) directories() {
 	var dirs []string
 	for _, a := range r.by[applies.FactDevices] {
 		dirs = append(dirs, classes[a.Name].dirs...)
+		if pluggable[a.Name] {
+			dirs = append(dirs, plugDirs...)
+		}
 	}
 	if len(dirs) > 0 {
 		slices.Sort(dirs)
@@ -606,7 +616,9 @@ func (r *reader) modules() {
 	if k.Asks != nil {
 		loads, listed = r.loadable(k, false), r.loadable(k, true)
 		plugs = r.opened(k, func(part string) bool {
-			return slices.ContainsFunc(k.Buses[part], func(bus string) bool { return slices.Contains(outerBuses, bus) })
+			return slices.ContainsFunc(k.Buses[part], func(bus string) bool {
+				return slices.Contains(outerBuses, bus) || bus == "pci" && k.Loaded["thunderbolt"] // a card in a box with a cable
+			})
 		})
 	}
 	for _, a := range r.by[applies.FactKmod] {
@@ -689,6 +701,11 @@ func (r *reader) disks() {
 		why = "What containers and services have mounted could not be read."
 	case there:
 		why = "udisks2 lets a person mount a disk of its own."
+	default:
+		// A disk that is not mounted now has options that nobody can read.
+		if more := r.mountable([]string{"ext4", "ext3", "ext2"}); !slices.Equal(more.Values, []string{model.ReadNone}) {
+			why = "A disk with ext4 that is not mounted now can be mounted without root."
+		}
 	}
 	for _, m := range r.mounts {
 		if m.kind != "ext4" && m.kind != "ext3" && m.kind != "ext2" {

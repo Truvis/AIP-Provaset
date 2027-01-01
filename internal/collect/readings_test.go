@@ -269,10 +269,11 @@ func TestReadParts(t *testing.T) {
 	}
 }
 
-// A setting of the build is on, or it is not, whatever the file writes for the second one.
+// A setting of the build is on, or the list says that it is not. A name with a mistake in it stands
+// nowhere in the list, and that says nothing.
 func TestReadKernelConfig(t *testing.T) {
 	k := kernelWith(t, modprobeConfig{blacklist: map[string]bool{}})
-	for name, want := range map[string]string{"X86": "y", "SCTP_X": "m", "SCHED_CORE": "not set", "SCHED_CLASS_EXT": "not set"} {
+	for name, want := range map[string]string{"X86": "y", "SCTP_X": "m", "SCHED_CORE": "not set", "SCHED_CLASSEXT": "not named"} {
 		a := asking(applies.FactKernelConfig, name)
 		if v := one(readings(t, nil, k, []scriptedAnswer{status("0")}, a)[a.Reading()]); v != want {
 			t.Errorf("%s: %s, want %s", name, v, want)
@@ -288,13 +289,15 @@ func TestReadKernelConfig(t *testing.T) {
 // A radio that a container got is gone from the list of the machine, and its driver is not.
 func TestReadDevices(t *testing.T) {
 	a := asking(applies.FactDevices, "wifi")
-	list := func(out string) scriptedAnswer { return scriptedAnswer{pattern: `^find -H /sys/class`, out: out} }
+	list := func(out string) scriptedAnswer { return scriptedAnswer{pattern: `^find -H /sys/`, out: out} }
 	for _, c := range []struct {
 		what, out string
 		loaded    string
 		want      string
 	}{
 		{"no card", "/sys/class/net/eth0\n", "", "none"},
+		{"no card, and a plug for a stick", "/sys/class/net/eth0\n/sys/bus/usb/devices/usb1\n", "", "waits for a plug"},
+		{"no card, and a slot for a card", "/sys/class/net/eth0\n/sys/class/mmc_host/mmc0\n", "", "waits for a plug"},
 		{"a card", "/sys/class/net/eth0\n/sys/class/ieee80211/phy0\n", "iwlwifi", "some"},
 		{"a card in a container", "/sys/class/net/eth0\n", "iwlwifi", "?"},
 		{"no /sys", "", "", "?"},
@@ -324,6 +327,7 @@ func TestReadDiskOptions(t *testing.T) {
 	}
 	check := func(what string, answers []scriptedAnswer, want ...string) {
 		t.Helper()
+		answers = append(answers, scriptedAnswer{pattern: `^find -L /etc/fstab`, out: "f ext4 defaults\n> /etc/fstab 0\n"})
 		got := readings(t, nil, nil, append([]scriptedAnswer{status("0")}, answers...), fast, old, journal)
 		for i, a := range []applies.Ask{fast, old, journal} {
 			if v := one(got[a.Reading()]); v != want[i] {
@@ -339,6 +343,7 @@ func TestReadDiskOptions(t *testing.T) {
 	check("with an option of the mount", []scriptedAnswer{mounts("m /dev/vda1 / ext4 rw,data=journal\n"), dump("/dev/vda1", "extent", "")}, "off", "off", "on")
 	check("a disk that cannot be read", []scriptedAnswer{mounts(root + "m /dev/vdb /data ext4 rw\n"), dump("/dev/vda1", "extent", "")}, "?", "?", "?")
 	check("a name of a disk that is none", []scriptedAnswer{mounts("m /dev/../etc/shadow / ext4 rw\n")}, "?", "?", "?")
+	check("a disk that a user can mount", []scriptedAnswer{mounts(root), dump("/dev/vda1", "extent", ""), {pattern: `^find -L /etc/fstab`, out: "f auto noauto,user\n> /etc/fstab 0\n"}}, "?", "?", "?")
 	check("no disk with ext4", []scriptedAnswer{mounts("m /dev/vda1 / xfs rw\n")}, "off", "off", "off")
 }
 

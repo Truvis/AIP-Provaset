@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	head     = `{"kind":"applies","schema_version":"1.0","distro":"debian","release":"13","feed":"readers","feed_time":"2026-12-26T00:00:00Z","url":"https://example.com/","licence":"LicenseRef-Test","conditions":%d}`
+	head     = `{"kind":"applies","schema_version":"1.0","distro":"debian","release":"13","architectures":["amd64"],"feed":"readers","feed_time":"2026-12-26T00:00:00Z","url":"https://example.com/","licence":"LicenseRef-Test","conditions":%d}`
 	sources  = `"sources":[{"url":"https://example.com/a","says":"it is so","seen":"2026-12-26"}],"read_by":["reader"],"checked_by":["checker"]`
 	provenIn = `"proven":{"how":"lab","where":"a virtual machine","on":"2026-12-26","states":["0: in","1: refused"]},"approved_by":null}`
 	notYet   = `"proven":null,"approved_by":null}`
@@ -75,7 +75,7 @@ func testFile(t testing.TB) *File {
 // nobody could read.
 func machine(a, b, c, httpd string) *model.Facts {
 	f := &model.Facts{OS: &model.OSFact{ID: "debian", VersionID: "13"}, Kernel: &model.KernelFact{Release: "6.12.122+deb13-amd64", Package: "linux-image-6.12.122+deb13-amd64", PackageVersion: "6.12.122-1"},
-		Pkg:         map[string]model.PkgFact{"linux-image-6.12.122+deb13-amd64": {Version: "6.12.122-1", Manager: model.ManagerDpkg, Source: "linux-signed-amd64", SourceVersion: "6.12.122+1"}},
+		Pkg:         map[string]model.PkgFact{"linux-image-6.12.122+deb13-amd64": {Version: "6.12.122-1", Manager: model.ManagerDpkg, Arch: "amd64", Source: "linux-signed-amd64", SourceVersion: "6.12.122+1"}},
 		KernelParts: &model.KernelPartsFact{Release: "6.12.122+deb13-amd64", Proven: true}, Readings: map[string]model.Reading{"accounts": model.ReadValue(model.ReadSome, "3 accounts")}}
 	for name, v := range map[string]string{"sysctl:kernel.a": a, "sysctl:kernel.b": b, "sysctl:kernel.c": c, "applets:httpd": httpd} {
 		if v != "" {
@@ -355,4 +355,31 @@ func FuzzParse(f *testing.F) {
 		findings := []model.Finding{finding("CVE-2099-0001", nil)}
 		New(file, machine("1", "0", "", "none"), nil).Mark(findings)
 	})
+}
+
+// What was read from the builds for one processor says nothing about those for another one.
+func TestAnotherProcessorIsNotRead(t *testing.T) {
+	file := testFile(t)
+	for arch, want := range map[string]model.Answer{"amd64": model.AnswerProtected, "arm64": model.AnswerNotChecked, "": model.AnswerNotChecked} {
+		facts := machine("1", "1", "1", "none")
+		for name, p := range facts.Pkg {
+			p.Arch = arch
+			facts.Pkg[name] = p
+		}
+		f := finding("CVE-2099-0001", &model.Use{State: model.UseNow, How: model.HowBuiltIn})
+		if got := New(file, facts, nil).Of(&f); got.Answer != want {
+			t.Errorf("%q: %s (%s), want %s", arch, got.Answer, got.Why, want)
+		}
+	}
+	// A package that is the same for every processor is as good as the rest of the machine.
+	facts := machine("1", "1", "1", "none")
+	facts.Pkg["libc6"] = model.PkgFact{Version: "1", Arch: "amd64"}
+	facts.Pkg["libx"] = model.PkgFact{Version: "1", Arch: "i386"}
+	facts.Pkg["liby"] = model.PkgFact{Version: "1", Arch: "amd64"}
+	j := New(file, facts, nil)
+	for name, want := range map[string]string{"libx": "i386", "docs": "amd64", "liby": "amd64"} {
+		if got := j.architecture(model.AffectedPackage{Package: name}); got != want {
+			t.Errorf("%s: %s, want %s", name, got, want)
+		}
+	}
 }

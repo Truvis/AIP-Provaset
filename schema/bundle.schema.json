@@ -298,7 +298,7 @@
       "description": "First line of applies/<distro>-<release>.jsonl.gz (SPEC section 7.4): what the flaws of a release take. The conditions follow, and behind them the flaws.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["kind", "schema_version", "distro", "release", "feed", "feed_time", "url", "licence", "conditions"],
+      "required": ["kind", "schema_version", "distro", "release", "architectures", "feed", "feed_time", "url", "licence", "conditions"],
       "properties": {
         "kind": {"const": "applies"},
         "schema_version": {"const": "1.0"},
@@ -308,6 +308,7 @@
         "feed_time": {"$ref": "facts.schema.json#/$defs/timestamp"},
         "url": {"$ref": "detection.schema.json#/$defs/url"},
         "licence": {"type": "string", "minLength": 1, "maxLength": 200},
+        "architectures": {"description": "The processors whose builds were read, as the packages name them. On another one every flaw counts as not read.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["amd64", "arm64", "armhf", "armel", "i386", "ppc64el", "riscv64", "s390x", "mips64el", "loong64", "x86_64", "aarch64", "ppc64le"]}},
         "conditions": {"description": "How many of the lines that follow are conditions.", "type": "integer", "minimum": 1, "maximum": 20000}
       }
     },

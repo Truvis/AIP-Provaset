@@ -50,8 +50,12 @@ func (r *reader) answers() {
 			r.set(a, model.NotRead("The settings of this kernel could not be read."))
 		case k.Settings[a.Name] == 'y' || k.Settings[a.Name] == 'm':
 			r.set(a, model.ReadValue(string(k.Settings[a.Name]), ""))
-		default:
+		case k.Settings[a.Name] == 'n':
 			r.set(a, model.ReadValue(model.ReadNotSet, ""))
+		default:
+			// The list of settings leaves out those that this processor cannot have, and every name
+			// with a mistake in it.
+			r.set(a, model.ReadValue(model.ReadNotNamed, ""))
 		}
 	}
 	for _, a := range r.by[applies.FactKernelService] {
@@ -154,12 +158,10 @@ func (r *reader) device(name string) model.Reading {
 	case "sound":
 		text, ok := r.proc[asoundCards]
 		switch {
-		case ok && strings.Contains(string(text), "no soundcards"):
-			return model.ReadValue(model.ReadNone, "no sound card")
-		case ok && len(text) > 0:
+		case ok && len(text) > 0 && !strings.Contains(string(text), "no soundcards"):
 			return model.ReadValue(model.ReadSome, "a sound card")
-		case r.absent(asoundCards):
-			return model.ReadValue(model.ReadNone, "no sound card")
+		case ok && len(text) > 0, r.absent(asoundCards):
+			return r.noneNow("no sound card")
 		}
 		return model.NotRead("The list of sound cards could not be read.")
 	case "raid":
@@ -221,7 +223,24 @@ func (r *reader) device(name string) model.Reading {
 			return model.NotRead("The driver `" + by + "` is loaded, and its device is not in `" + class.dirs[0] + "`.")
 		}
 	}
+	if pluggable[name] {
+		return r.noneNow("none in `" + class.dirs[0] + "`")
+	}
 	return model.ReadValue(model.ReadNone, "none in `"+class.dirs[0]+"`")
+}
+
+// noneNow is the answer for a device that is not there and that comes with a stick too. Where
+// the machine has a plug for it, somebody who passes by can change the answer.
+func (r *reader) noneNow(shown string) model.Reading {
+	if r.names == nil {
+		return model.NotRead("The devices below `/sys` could not be read.")
+	}
+	for _, dir := range plugDirs {
+		if len(r.names[dir]) > 0 {
+			return model.ReadValue(model.ModulePlug, shown+" now, and the machine has a plug for one")
+		}
+	}
+	return model.ReadValue(model.ReadNone, shown)
 }
 
 // cardCores are the parts that every driver of a kind of device needs. Only a driver with a
@@ -248,7 +267,6 @@ func (r *reader) mounted(types []string) model.Reading {
 	if !r.mountsRead {
 		return model.NotRead("The list of mounted disks could not be read.")
 	}
-	automount := false
 	for _, m := range r.mounts {
 		if slices.Contains(types, m.kind) {
 			return model.ReadValue(applies.Mounted, m.kind+" is mounted")
@@ -256,7 +274,6 @@ func (r *reader) mounted(types []string) model.Reading {
 		if m.kind == "fuseblk" && slices.Contains(types, "ntfs") {
 			return model.ReadValue(applies.Mounted, "ntfs is mounted")
 		}
-		automount = automount || m.kind == "autofs" && m.place != "/proc/sys/fs/binfmt_misc"
 	}
 	if _, there := r.facts.Pkg["udisks2"]; there {
 		return model.ReadValue(applies.ByUser, "udisks2 lets a person mount a disk")
@@ -264,6 +281,12 @@ func (r *reader) mounted(types []string) model.Reading {
 	if r.mountsHidden {
 		return model.NotRead("What containers and services have mounted could not be read.")
 	}
+	return r.mountable(types)
+}
+
+// mountable says whether somebody who is not root can have a disk of some types mounted.
+func (r *reader) mountable(types []string) model.Reading {
+	automount := slices.ContainsFunc(r.mounts, func(m diskMount) bool { return m.kind == "autofs" && m.place != "/proc/sys/fs/binfmt_misc" })
 	lines, why := r.says("/etc/fstab", "/etc/fstab.d")
 	if why != "" {
 		return model.NotRead(why)
