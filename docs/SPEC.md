@@ -425,8 +425,9 @@ The version of a package says that a flaw is there. Whether somebody can get at 
 - **`protected` and `not_in_use` need three things**: the value was read on this machine in this scan, the condition is `proven`, and the flaw was read by one and checked by another. One is missing, and the answer is `only_if` or `not_checked`.
 - **What shuts a flaw out must be something that only an administrator or another device inside of the machine can undo.** A value that somebody else can change stands in the list `loose` of its condition. The condition is not there then, and never proven: the web server of busybox does not run now, and every account can start it. A driver for USB is not loaded, and who passes by can plug something in.
 - **One rule for accounts.** Who attacks does himself whatever an ordinary account can do: start a program with more rights, have the kernel load a part, make a network of its own. That is no open question, and nobody else has to act. So "somebody here is not root" is a condition that the machine shows, and it is there when there is an account with a shell, a container, or a program without root. `only_if` stands for what somebody else has to do. The rule is the same for a condition and for the state `can_start` of section 5.4.
-- **A flaw holds for the versions that were read.** In another build of the package the answer is the one of a flaw that nobody has read, until somebody has read it again or code has shown that every file of its repair is the same (`python -m provaforge.applies carry`).
+- **A flaw holds for the versions and the processors that were read.** In another build of the package the answer is the one of a flaw that nobody has read, until somebody has read it again or code has shown that every file of its repair is the same (`python -m provaforge.applies carry`).
 - **A flaw that nobody has read** gets its answer from section 5.4 alone. What is proven for exactly this build of the kernel counts for read flaws too: a part that is not built, not installed or blocked.
+- **Inside of a container "nobody has the right" and "nothing is mounted" are true for the container alone.** So they count as not read, unless the scan has the first space of processes and of users.
 - **A value that is in no list counts as not read.** So does a list that was cut off, and a file that this account may not open. An ordinary account gets `not_checked` more often than root: it does not see what containers have mounted or how another sshd was started.
 - **A door that a real test went through is open**, also against a setting that says otherwise (`applies.Judge.Open`). The name of the door is the name of the condition. There is no way from a test to `protected` or `not_in_use`.
 
@@ -436,14 +437,15 @@ The version of a package says that a flaw is there. Whether somebody can get at 
 
 | Fact | What it reads | What it does not let pass |
 | --- | --- | --- |
-| `sysctl` | The value in `/proc/sys`, which is the one that runs | A file in `/etc/sysctl.d` is never read: it says nothing about now |
-| `kernel_config` | The settings of the build that runs | The file of another build of the same name |
+| `sysctl` | The value in `/proc/sys`, which is the one that runs | A file in `/etc/sysctl.d` is never read: it says nothing about now. A value below `net` is that of one network. As soon as a container or a service has a network of its own, or nobody could look, it shuts nothing. Of `net.ipv6.conf.all` the value of every card is read too |
+| `kernel_config` | The settings of the build that runs: `y`, `m`, `not set`, and `not named` for a name that the list does not have | The file of another build of the same name. A name with a mistake in it is `not named`, and a condition that takes this for shut has to name the `Kconfig` file where the setting stands |
 | `kernel_part` | The part of the kernel that the flaw is in, for each of its files | Rules of another kernel, names that an account can ask for, devices of a group with members, a plug on the outside |
 | `kmod` | The same for one part by its name | `blacklist` takes names away and stops nothing else |
 | `kernel_service` | Whether the part of ksmbd, nfsd, the iSCSI or the NVMe server is loaded | |
-| `devices` | The classes below `/sys`, `/dev`, `/proc/asound`, `/proc/mdstat` | A radio that a container got is gone from the list. Its driver is still loaded, and then nobody knows |
+| `devices` | The classes below `/sys`, `/dev`, `/proc/asound`, `/proc/mdstat` | A radio that a container got is gone from the list. Its driver is still loaded, and then nobody knows. Wi-Fi, Bluetooth, sound and small radios come as a stick too: where the machine has USB or a slot, "none" is `waits for a plug` |
 | `mounts`, `disk_options` | What is mounted for any process, `/etc/fstab`, and the superblock of each ext4 disk | A disk that only a container sees, a line with `user`, an automount, udisks2, an option that the superblock sets and the list of mounts leaves out |
-| `accounts`, `rights` | Accounts with a shell, containers, and who has a capability on the machine | Capabilities in a file. Those in a space of users of its own are none |
+| `accounts`, `rights` | Accounts with a shell, containers, and who has a capability on the machine | Capabilities in a file, and a file system of BPF that hands its right on. In a space of users of its own only the rights on a network count, because the network was made there |
+| `bpf_programs` | The programs of BPF that the kernel lists in `/proc/kallsyms` | Root can load them whatever the setting says, and what accounts do goes through them. Those of systemd are known by their names, any other one makes the answer "not read" |
 | `instances` | A setting of every sshd, with its Match blocks and the options of its start | A file that was changed after the start |
 | `file_mode`, `lsm`, `virt`, `boot`, `net_setup`, `settings`, `applets`, `pkg_any`, `build`, `library_users` | One thing each, see the comments in `facts.go` | |
 

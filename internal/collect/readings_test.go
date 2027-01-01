@@ -423,3 +423,55 @@ func TestHostileReadings(t *testing.T) {
 		}
 	}
 }
+
+// Every sshd counts, with what each Match block and each option of the start says. One that is
+// not understood leaves nothing known.
+func TestReadSSHD(t *testing.T) {
+	set := func(values ...string) model.Settings {
+		out := model.Settings{}
+		for _, v := range values {
+			key, value, _ := strings.Cut(v, "=")
+			value, match := strings.CutSuffix(value, "@match")
+			s := model.Setting{Value: value}
+			if match {
+				s.Context = matchContext
+			}
+			out[key] = append(out[key], s)
+		}
+		return out
+	}
+	server := func(s model.Settings, unknown ...model.UnknownFact) model.Instance {
+		return model.Instance{Start: "systemd", Enabled: model.Bool(true), Running: model.Bool(true), Settings: s, Unknown: unknown}
+	}
+	stopped := server(set("permittunnel=yes", "subsystem=internal-sftp", "forcecommand=none"))
+	stopped.Enabled, stopped.Running = model.Bool(false), model.Bool(false)
+	maybe := stopped
+	maybe.Running = nil
+	shut := server(set("permittunnel=no", "subsystem=sftp /usr/lib/openssh/sftp-server", "forcecommand=none"))
+	for _, c := range []struct {
+		what    string
+		servers []model.Instance
+		unknown []model.UnknownFact
+		tunnel  string
+		sftp    string
+	}{
+		{"shut", []model.Instance{shut}, nil, "no", "not used"},
+		{"a second one with a file of its own", []model.Instance{shut, server(set("permittunnel=ethernet", "subsystem=sftp internal-sftp", "forcecommand=none"))}, nil, "no+ethernet", "not used+used"},
+		{"a Match block for one account", []model.Instance{server(set("permittunnel=no", "permittunnel=yes@match", "subsystem=sftp x", "forcecommand=internal-sftp@match"))}, nil, "no+yes", "used"},
+		{"one that an administrator starts by hand", []model.Instance{shut, stopped}, nil, "no", "not used"},
+		{"one of which nobody knows whether it runs", []model.Instance{shut, maybe}, nil, "no+yes", "not used+used"},
+		{"a file that was changed after the start", []model.Instance{shut, server(set("permittunnel=no"), model.UnknownFact{Path: model.InstanceSettings, Reason: "changed"})}, nil, "?", "?"},
+		{"a start that nobody understands", []model.Instance{shut, server(set("permittunnel=no"), model.UnknownFact{Path: model.InstanceArgs, Reason: "odd"})}, nil, "?", "?"},
+		{"one setting that nobody understands", []model.Instance{server(set("permittunnel=no", "subsystem=x", "forcecommand=none"), model.UnknownFact{Path: model.InstanceSetting("permittunnel"), Reason: "odd"})}, nil, "?", "not used"},
+		{"a list that can have holes", []model.Instance{shut}, []model.UnknownFact{{Path: model.UnknownInstances("sshd") + ".complete", Reason: "no rights"}}, "?", "?"},
+		{"none at all", []model.Instance{}, nil, "no server", "no server"},
+	} {
+		facts := &model.Facts{Instances: map[string][]model.Instance{"sshd": c.servers}, Unknown: c.unknown}
+		if a, b := one(sshdReading(facts, "permittunnel")), one(sshdReading(facts, applies.SSHDInternalSFTP)); a != c.tunnel || b != c.sftp {
+			t.Errorf("%s: %s and %s, want %s and %s", c.what, a, b, c.tunnel, c.sftp)
+		}
+	}
+	if v := one(sshdReading(&model.Facts{}, "permittunnel")); v != "?" {
+		t.Errorf("nobody asked for sshd: %s", v)
+	}
+}

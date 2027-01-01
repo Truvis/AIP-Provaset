@@ -369,6 +369,9 @@ Firewalls, gateways, switches, storage systems, VMware and other appliances. `do
 - **What a container has for itself** is looked at from the machine: its mounts, its network, its capabilities. A device that was given to a virtual machine is not seen.
 - **A device that comes and goes** counts as not here while it is not here. Where it can come through a plug on the outside, such as USB, the answer is "Only if" and not "Not in use".
 - **Rights on a device file are read as owner, group, mode and the access list.** What `udev` or a login gives to somebody who sits at the machine is read only where a session is open.
+- **Who had the door open before keeps it.** A setting that was changed while the machine runs stops what begins after it. A ring of `io_uring`, a program of BPF or a network of its own that an account has made before lives on until its program ends. Only the networks are seen.
+- **A program with the rights of root can give a part of them to everybody**: a network of its own (`firejail`), a mounted disk, a device. Mounts through `fstab`, `udisks2` and automount are looked at, others are not.
+- **Programs of BPF that root has loaded are counted and not read.** The flaws that such a program can touch are "Not checked" then.
 - **A condition says what has to be there, not that an attack works.** "Yes" means that nothing stands in the way that the reader of the flaw knew of.
 - **Readers make mistakes.** The reading of Debian 13 had 17 flaws with a wrong condition, found when they were checked a second time against the source. So a flaw with one reader never becomes "Protected" or "Not in use", and neither does a condition that nobody has tried.
 
