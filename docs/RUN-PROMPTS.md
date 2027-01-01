@@ -91,7 +91,7 @@ Then clean up, and commit: `python -m provaforge.forge clean`.
 **Step 8. Publish**
 
 ```sh
-make lint-added
+make lint-added lint-tests
 (cd pipeline && python -m provaforge.onlyadds --base origin/main)
 git push -u origin HEAD
 gh pr create --title "Checks of YYYY-MM-DD" --body-file $W/body.md

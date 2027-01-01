@@ -348,7 +348,10 @@ orders.merge(...) -> dict                             # work orders with the num
 | --- | --- |
 | `attacks/rows.py`, `facts.py` | Classes that need no container: published and made-up versions on every release with a row, and facts written by code |
 | `attacks/place.py`, `text.py`, `moment.py` | Classes that change one thing on a machine: what starts the program, how the text is written, what is older than the disk |
-| `recipes.yaml`, `kits.py` | How the lab runs a program: 20 recipes for 8 programs on systemd, OpenRC, Upstart and none, each with the program's own test command |
+| `recipes.yaml`, `kits.py` | How the lab runs a program: 25 recipes for 11 programs on systemd, OpenRC, Upstart and none, each with the program's own test command |
+| `on_demand.py` | Images with exactly the builds of one flaw: the last one without the fix and the first one with it, from snapshot.debian.org or the archive of MongoDB, checked by their digests. For Apache, Postfix, MongoDB, Samba on Debian, and the kernel |
+| `vm.py` | The states of a kernel module and of a kernel setting. The kernel of the image runs in an emulator, without help of the processor and without a network, about two minutes for ten states. modprobe and `/proc` say what is true |
+| `space.py` | What the lab may use of the disk. Below 2.5 GB free it makes nothing. The images of a flaw go when its machines were asked, and what a run left that was cut off goes before the next one |
 | `packages.py` | The states about packages. A fixed build is a real one wherever a fixture has it |
 | `container.py` | One container for each machine, no network, removed at once. It waits while the load of the machine is above 12 |
 
@@ -356,7 +359,9 @@ orders.merge(...) -> dict                             # work orders with the num
 
 | Command, after `python -m provaforge.forge` | Does |
 | --- | --- |
-| `back CVE --work DIR --lists DIR --lab` | One flaw from its form to its score |
+| `back CVE --work DIR --lists DIR --lab` | One flaw from its form to its score. It makes the images that it needs and removes them at the end. One run at a time under one prefix |
+| `images --for CVE --work DIR --lists DIR --build` | Only the images of one flaw |
+| `clean [--look] [--cache]` | Takes away what the lab left here. `--cache` empties the build cache of Docker too, only where nobody else uses it |
 | `attack [CVE ...] --lists DIR --lab --out FILE` | The library, mutations and other machines against released checks. Exit status 1: a wrong safe answer |
 | `bench run --lists DIR --lab --keep DIR --held-back FILE --out new.json --earlier old.json` | The benchmark: known set, held-back part, planted errors, one score, and what is worse than before |
 | `bench compare old.json new.json` | Only the comparison |
@@ -418,7 +423,9 @@ orders.merge(...) -> dict                             # work orders with the num
 
 **In the back half:**
 
-- The lab knows eight programs. A form about any other one falls back to its versions, because its states stay unproven. Nothing is built for `service-used`, `listening-service`, `program-module`, `kernel-module`, `kernel-setting` and `outside-answer`: the first two have no setting to test, the others need a module, a kernel or a connection.
+- The lab knows eleven programs and the kernel. A form about any other one falls back to its versions, because its states stay unproven. Nothing is built for `service-used`, `listening-service`, `program-module` and `outside-answer`: the first two have no setting to test, the others need a module of a program or a connection.
+- The kernel in the emulator is the one of Debian's cloud images. It has the modules for networks and ciphers and no drivers, so a flaw in a driver stays unproven. Ubuntu and Red Hat are read by their rows only, no kernel of theirs was started. A module that is built in and one that is blocked on the boot line are tried on facts only.
+- An old build does not always fit into a release that came later. Then the next older release is tried, and when none fits, the states stay unproven.
 - Each program runs on one or a few releases. "Held" means held there.
 - The first full run of the benchmark with a lab is `bench/scores/2026-12-26-with-a-lab.json`. One check went the whole way from the pages of a vendor (`docs/research/back-half.md`). Four conditions of the known set reach T1 with the back half alone, and nobody has read them.
 - A model that looks for new classes (F7) does not exist. A new class is added by hand.
@@ -433,4 +440,4 @@ orders.merge(...) -> dict                             # work orders with the num
 2. Front half and back half at the same time. Then the benchmark.
 3. A blind trial on flaws of batch 2 whose research was done by others and serves as reference. The score is written down as it is.
 4. The causes of the trial repaired, each at its place and with a test, and the same readings judged again (done, `docs/research/engine-trial-2.md`).
-5. Recipes of the lab for MongoDB, Apache, Postfix and kernel modules, then a second blind trial with new readers and other flaws. Only that shows whether version 1.6 holds.
+5. Recipes of the lab for MongoDB, Apache, Postfix and kernel modules (done), then a second blind trial with new readers and other flaws. Only that shows whether version 1.6 holds.

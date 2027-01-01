@@ -124,6 +124,16 @@ Rules that follow, and where they are enforced:
 | `draft` content is never released | `provaforge release` refuses it, and the index schema has no `draft` tier |
 | Every condition carries a verbatim quote and its URL | Schema, lint, and the pipeline's quote check against the evidence bundle |
 
+### 4.1 Checks that no person has read
+
+Since engine 0.5.0 a run without a person can build checks every day and publish them (`docs/RUN-PROMPTS.md`). They come with a key of their own, and the scanner holds them to what adds a finding (`docs/SPEC.md` section 7.5). What that does not change:
+
+- **They can be wrong, and then they make false alarms.** Two readers, a lab and an attacker stand before each one. All of them are the same kind of model, so they can share a mistake. The program's own words in the lab are the only thing that does not come from it.
+- **A flaw of theirs can be missed.** A check that answers "only if" where "yes" is right is no lie and still a loss.
+- **The lab has eleven programs and the kernel of Debian.** What it cannot build is put off, and the ledger (`content/ledger.jsonl`) says so. Of the 218 flaws that CISA added from 15 August to 31 December 2026, 28 are in a package of Debian. Most of the rest are appliances and products for Windows, and no check of this kind can be proven for them here.
+- **A prepared page can steer the run.** It can waste its time or make a check say too much. It cannot close or lower a finding of another check, and it cannot make the scanner send an unusual request. What a run with the account of the owner could do to the repository itself stands in `docs/RUNBOOK.md` section 7.3, and it is not shut completely.
+- **Nobody sees a check before it is out.** The page of each one says "Made automatically, not reviewed". Whoever wants to read them first leaves the signing switched off.
+
 What review cannot be replaced by: the quote check shows that the sentence exists in the source. It does not show that the expression tests the right thing. Only a reviewer who reads the expression against the advisory, or a lab run, can show that.
 
 ## 5. No finding is lowered without lab validation and a named approver

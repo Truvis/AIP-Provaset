@@ -146,6 +146,8 @@ def main():
     ap.add_argument("--provaset", default=str(ROOT / "bin" / "provaset"))
     ap.add_argument("--only", help="a part of the name of the states to run. Writes no proof")
     ap.add_argument("--keep", action="store_true", help="leave the machines")
+    ap.add_argument("--states", type=pathlib.Path, default=HERE / "states", help="the directory with <test>.yaml. A run that may not write here keeps them in its work directory, and the proof has the commands")
+    ap.add_argument("--detection", type=pathlib.Path, action="append", default=[], help="one more detection that the scan uses, for a flaw that is not in detections/")
     args = ap.parse_args()
     work = pathlib.Path(tempfile.mkdtemp(prefix="realtests-"))
     key = work / "key"
@@ -171,12 +173,14 @@ def main():
 
 
 def prove(name, args, work, key):
-    spec = yaml.safe_load((HERE / "states" / f"{name}.yaml").read_text())
+    spec = yaml.safe_load((args.states / f"{name}.yaml").read_text())
     file = ROOT / "content" / "tests" / f"{name}.json"
     raw = file.read_bytes()
     test = json.loads(raw)
     content = work / f"content-{name}"
     shutil.copytree(HERE / "detections", content / "detections", dirs_exist_ok=True)
+    for more in args.detection:
+        shutil.copy2(more, content / "detections" / more.name)
     (content / "tests").mkdir(exist_ok=True)
     (content / "tests" / file.name).write_bytes(raw)
     ids = {f["id"] for f in test["flaws"]}
