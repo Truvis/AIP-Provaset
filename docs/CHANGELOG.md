@@ -58,6 +58,9 @@ This is version 2 of the console. Everything that stands under 0.4.0 below holds
 - `attacks` and `restart` of an update, `attacks` of a task. `GET /api/v1/machines/{id}/services`, `/api/v1/detections/{id}/last-scan` and `/api/v1/findings/{id}/evidence` are new. The machines of a scan have filters, and `used_in_attacks` and `exposed_before` are missing where nobody has measured them.
 - `closed_before` ends a period of closed findings, `in_task` asks for findings in an open task, `scan` for the logs of one scan.
 - A change through the API carries no digests, so the last one wins there.
+- `care` of an update says on how many of the machines of the list an open task takes care of it. `paused` of the state counts the machines that nobody scans: they are not in `machines` and not in `not_checked`. `proven` of a version of the content counts findings that were known before and that it has proven.
+- `attacks_missing` stands beside every number about attacks, in reports too. When it is set, a zero means "not known".
+- The days that are left and the days that a date is over are days of the calendar in the lists of reports, as on the pages. A number can be one higher than before.
 
 ## Content and pipeline, 26 December 2026
 
