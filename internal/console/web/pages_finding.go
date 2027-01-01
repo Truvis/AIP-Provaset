@@ -277,6 +277,9 @@ func answerOf(f core.Finding) string {
 	}
 	switch f.Shown() {
 	case model.VerdictExposed:
+		if f.Basis == model.BasisTriedOpen {
+			return "This machine has the flaw, and a real test found the door open that an attacker needs for it."
+		}
 		return "This machine has the flaw, the affected part is in use, and nothing on it prevents the attack."
 	case core.ExposedByVersion:
 		return "The installed package has the flaw. Nothing else was checked, because this finding comes from version data alone."

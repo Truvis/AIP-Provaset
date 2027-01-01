@@ -1,10 +1,10 @@
 {
   "schema_version": "1.0",
   "test": "dns-recursion",
-  "test_version": 1,
-  "test_sha256": "a603ac4cc5c0ade1f6059489ec0b37eda3144bc28488424162171042e73b82f4",
+  "test_version": 2,
+  "test_sha256": "e61761a61f9a810c86e1b625d701efd8c9986feeb43b7288c9e4b403a32b98b8",
   "made_on": "2027-01-01",
-  "engine": "provaset 0.5.0, commit d27d5881b3fc",
+  "engine": "provaset 0.5.0, commit c552ee272212",
   "states": [
     {
       "kind": "open",
@@ -97,6 +97,37 @@
       }
     },
     {
+      "kind": "shut",
+      "name": "Recursion for another network only, without the zones that Debian brings",
+      "software": [
+        "bind9 1:9.18.33-1~deb12u2"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "echo 'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian-security/20250601T000000Z bookworm-security main' > /etc/apt/sources.list && echo 'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/20250601T000000Z bookworm main' >> /etc/apt/sources.list && rm -f /etc/apt/sources.list.d/* && apt-get update -qq && apt-get install -y -qq --no-install-recommends --allow-downgrades bind9 >/dev/null 2>&1",
+        "printf 'options { directory \"/var/cache/bind\"; recursion yes; allow-recursion { 192.0.2.0/24; }; listen-on { any; }; };\\n' > /etc/bind/named.conf",
+        "named -u bind -L /var/log/named.log",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "shut",
+      "got": "shut",
+      "finding": true,
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "code": [
+              "noerror"
+            ],
+            "recursion": [
+              "no"
+            ]
+          }
+        }
+      },
+      "note": "As BIND comes from its maker. Asked for a name that it does not have itself, such as localhost, it would write a line with \"denied\", which fail2ban waits for."
+    },
+    {
       "kind": "repaired",
       "name": "Debian 12 with every update, recursion for everybody",
       "software": [
@@ -177,19 +208,30 @@
       ],
       "lines": [],
       "alarming": 0
+    },
+    {
+      "state": "Recursion for another network only, without the zones that Debian brings",
+      "runs": 200,
+      "same": 200,
+      "logs": [
+        "/var/log/named.log"
+      ],
+      "lines": [],
+      "alarming": 0
     }
   ],
   "cost": {
     "connections": 1,
     "commands": 0,
-    "sent_bytes": 27,
-    "received_bytes": 43,
-    "median_ms": 42.22,
-    "target_cpu_ms": 13.9,
+    "sent_bytes": 34,
+    "received_bytes": 98,
+    "median_ms": 395.18,
+    "target_cpu_ms": 42.56,
     "how": "median of 200 runs. Processor time: that of the whole machine during the row, divided by 200, with one login"
   },
   "not_proven": [
     "A server with several views, of which the one for the scanner is another than that for its users",
-    "IPv6, and the name server of Red Hat, which has no zone for localhost in every configuration"
+    "IPv6, and the name server of Red Hat",
+    "A server with forward only, or without its empty zones, that looks names up for others alone. It writes one line with denied for the question"
   ]
 }

@@ -1,10 +1,10 @@
 {
   "schema_version": "1.0",
   "test": "redis-no-login",
-  "test_version": 1,
-  "test_sha256": "bb7ce8b7e024c05d5a80c5fdc7594eb3740e35bfb60ad01271b9697581b7932d",
+  "test_version": 2,
+  "test_sha256": "f22c8247e56ba7e4a0fb7a11129e31086adfb41c90048dfbd6875ac4259e2c2d",
   "made_on": "2027-01-01",
-  "engine": "provaset 0.5.0, commit d27d5881b3fc",
+  "engine": "provaset 0.5.0, commit c552ee272212",
   "states": [
     {
       "kind": "open",
@@ -192,8 +192,8 @@
     "commands": 0,
     "sent_bytes": 14,
     "received_bytes": 7,
-    "median_ms": 51.55,
-    "target_cpu_ms": 14.0,
+    "median_ms": 333.98,
+    "target_cpu_ms": 45.96,
     "how": "median of 200 runs. Processor time: that of the whole machine during the row, divided by 200, with one login"
   },
   "not_proven": [

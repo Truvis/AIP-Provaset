@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 	"regexp"
 	"slices"
@@ -369,6 +370,33 @@ func TestChainOfAFixForSubscribers(t *testing.T) {
 	fix.Distro = "example"
 	if w := core.WordsOfPaid(fix); strings.Contains(w.Where+w.Number+w.Do, "Ubuntu") {
 		t.Errorf("another vendor: %+v", w)
+	}
+}
+
+// A door that was tried and found open has decided the verdict. The page says so, and does not say
+// that a setting was met which the machine does not have.
+func TestChainOfAnOpenDoor(t *testing.T) {
+	det := &model.Detection{Exposure: &model.Condition{Description: "sshd takes compression", Met: "Compression is on.", NotMet: "Compression is off.", Expr: "kv.x == true"},
+		Mitigations: []model.Mitigation{{ID: "m", Condition: model.Condition{Description: "a limit", Met: "The limit is set.", NotMet: "No limit is set.", Expr: "kv.y == true"}}}}
+	r := &model.Finding{Verdict: model.VerdictExposed, Basis: model.BasisTriedOpen, MitigationsApplied: []string{"m"}, Evidence: []model.FactValue{{Path: "kv.x", Value: false}},
+		Tried: []model.TriedDoor{{Test: "a", Result: model.TryShut, Text: "Shut for us."}, {Test: "b", Result: model.TryOpen, Text: "sshd offers compression."}}}
+	f := core.Finding{Verdict: r.Verdict, Basis: r.Basis, Severity: model.LevelHigh, Priority: model.LevelHigh}
+	const want = "A real test found the door open. sshd offers compression. The test was made automatically and not reviewed."
+	for _, d := range []*model.Detection{det, nil} {
+		text := fmt.Sprintf("%+v", newChain(chainInput{detail: core.FindingDetail{Finding: f, Result: r, Detection: d}}))
+		if !strings.Contains(text, want) || strings.Contains(text, "Compression is on") || strings.Contains(text, "No limit is set") || d != nil && !strings.Contains(text, core.SetAndOpen) {
+			t.Errorf("the page says %s", text)
+		}
+		links := core.ChainOf(r, d, "").Links
+		if x := links[1]; x.Kind != core.LinkCondition || x.Outcome != core.ChainHolds || x.Short != want {
+			t.Errorf("the report says %+v", x)
+		}
+		if d != nil && (links[2].Short != core.SetAndOpen || links[2].Outcome != core.ChainOpen) {
+			t.Errorf("the report says %+v", links[2])
+		}
+	}
+	if got := answerOf(f); !strings.Contains(got, "a real test found the door open") || strings.Contains(got, "nothing on it prevents") {
+		t.Errorf("the answer is %q", got)
 	}
 }
 
