@@ -25,7 +25,7 @@ function New-Machine {
     # A Windows 11 without an SSH server
     return @{
         admin = $true; shell = @('FullLanguage', $false, 5, $false); me = 'erika.mustermann'; myself = $Script; local = @('192.0.2.50', 'fe80::5', '127.0.0.1', '::1'); wall = 'on'; links = @(); maker = 'S-1-5-32-544'; newer = ''; policy = 'Undefined'; build = '26300'; product = 1
-        service = $null; capability = 'NotPresent'; source = 'ok'; hates_block = $false; late = 0; active = ''; other_server = $false; registry = @{}
+        service = $null; capability = 'NotPresent'; source = 'ok'; hates_block = $false; late = 0; asking = 'ok'; active = ''; other_server = $false; registry = @{}
         # C:\ and C:\ProgramData let everybody make folders, and C:\ gives everybody the right to change what is made there:
         # www.stigviewer.com, V-253274
         files = @{ $Script = '' }
@@ -302,6 +302,18 @@ if (Test-Part 'trouble') {
     $m = Set-Server (New-Machine) $Custom 'Auto' $true; $m.hates_block = 'late'
     $r = Invoke-Script $m $Fine
     Check ($r.Code -eq 2 -and $r.Text -match 'Its old settings are back' -and $m.service.state -eq 'Running' -and $m.active -ceq $config) 'the server starts with the block and ends again: the old settings are back and it runs'
+
+    # A rule of the machine takes the login over the network from local accounts, or nothing may run as a task.
+    foreach ($try in @('no login over the network', "does not let the account 'provaset' sign in over the network"), @('never runs', 'the task that asks it did not run')) {
+        $m = Set-Server (New-Machine) $Custom 'Auto' $true; $before = Get-Picture $m; $m.asking = $try[0]
+        $r = Invoke-Script $m $Fine
+        Check ($r.Code -eq 2 -and $r.Text -match $try[1] -and (Get-Text 'C:\ProgramData\ssh\sshd_config') -ceq $Custom -and $m.tasks.Count -eq 0) "the SSH server is asked as SYSTEM: $($try[0])"
+        [void](Invoke-Script $m @{ Undo = $true; Yes = $true }); $m.asking = 'ok'
+        Check ((Get-Picture $m) -ceq $before) "the same machine: -Undo"
+    }
+    # A second rule for a group of the scan account, which only the login itself can tell
+    $m = New-Machine; [void](Invoke-Script $m $Fine); $r = Invoke-Script $m @{ Check = $true }; $was = Get-Picture $m
+    Check ($r.Code -eq 0 -and $r.Text -notmatch 'unable to resolve') '-Check asks as SYSTEM, because nobody else may ask for another account'
 
     $m = New-Machine; $m.reading = 'fails'
     $r = Invoke-Script $m $Fine

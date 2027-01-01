@@ -29,7 +29,8 @@ the account "provaset" alone, and they are tried out before they count.
   -Key TEXT      the public key of the scanner. The console shows it. It is no secret
   -From ADDRESS  the address of the scanner, or its network, such as 192.168.56.0/24. More than one:
                  with commas, in single quotation marks
-  -Check         changes nothing, and says what is right and what is not
+  -Check         changes nothing, and says what is right and what is not. To ask the SSH server it starts a task
+                 for a moment and removes it
   -Undo          takes everything back, and says what stays
   -WhatIf        shows what would be done, and does nothing
   -Yes           answers the question with yes
@@ -61,6 +62,9 @@ $PvtRule = 'Provaset-SSH-In'
 $PvtWideRule = 'OpenSSH-Server-In-TCP' # learn.microsoft.com, openssh_install_firstuse
 $PvtTask = 'Facts'
 $PvtTaskFolder = '\Provaset\'
+$PvtAskTask = 'Ask' # it asks the SSH server what counts for the scan account, and is gone a moment later
+# A name that no account has. The SSH server looks up the groups of an account that is there, and only Windows itself may do that
+$PvtNobody = 'nobody-has-this-name'
 $PvtCapability = 'OpenSSH.Server~~~~0.0.1.0' # the same page
 $PvtSystem = 'S-1-5-18'
 $PvtAdministrators = 'S-1-5-32-544'
@@ -1737,7 +1741,7 @@ function Repair-PvtConfig {
     if ($null -ne (Get-PvtBytes "$config$PvtOld") -and ((Test-PvtEmpty $now) -or (Test-PvtSame $now (Get-PvtBrought $Service)))) {
         Restore-PvtFile $config
         # The server may run with the settings that it made itself
-        if ($null -ne $Service -and $Service.Running) { Restart-Service -Name sshd -Force -ErrorAction Stop; [void](Wait-PvtService) }
+        if ($null -ne $Service -and $Service.Running) { Restart-Service -Name sshd -Force -ErrorAction Stop -WarningAction SilentlyContinue; [void](Wait-PvtService) }
     }
     Remove-PvtFile "$config$PvtNew"
     Remove-PvtFile "$config$PvtOld"
@@ -2057,23 +2061,109 @@ function Add-PvtBlock {
 }
 
 function Read-PvtSettings {
-    # What counts for one person and one connection, as the SSH server itself reads a file. sshd prints one word and its value
-    # on a line. $Try is the address that he comes from, the one that he comes to, and the port.
+    # What counts for one person and one connection, as the SSH server itself reads a file. $Try is the address that he comes
+    # from, the one that he comes to, and the port. It answers for the person of this window and for a name that nobody has, and
+    # not for another account (Read-PvtAnswers).
     param([string]$Sshd, [string]$File, [string]$User, [object[]]$Try = @('127.0.0.1', '127.0.0.1', 22))
     $r = Invoke-PvtProgram -Program $Sshd -Arguments '-T', '-f', $File, '-C', "user=$User,host=$($Try[0]),addr=$($Try[0]),laddr=$($Try[1]),lport=$($Try[2])"
     if ($r.Code -ne 0) { Stop-Pvt ("The SSH server does not accept its settings. Its words: " + [string]::Join(' ', @($r.Lines | Select-Object -Last 3))) }
-    return , @($r.Lines | Where-Object { $_ -match '^[A-Za-z0-9]+ ' } | ForEach-Object { $w = $_.Split(' ', 2); $w[0].ToLowerInvariant() + ' ' + $w[1] })
+    return , @(ConvertTo-PvtSettings $r.Lines)
+}
+
+# sshd prints one word and its value on a line. Newer versions write some letters of the word large
+function ConvertTo-PvtSettings { param([string[]]$Lines) return @($Lines | Where-Object { $_ -match '^[A-Za-z0-9]+ ' -and $_ -cnotlike 'PROVASET *' } | ForEach-Object { $w = $_.TrimEnd().Split(' ', 2); $w[0].ToLowerInvariant() + ' ' + $w[1] }) }
+
+function Get-PvtAskText {
+    # The task that asks the SSH server: one line for each question, and its answer in a file. Nothing in it comes from outside:
+    # the addresses were read by ConvertTo-PvtAddresses or stand in the list of keys, which only administrators can change.
+    param([string]$Sshd, [string]$File, [object[]]$Tries)
+    $folder = Get-PvtPlace 'programs'
+    $command = (Get-PvtPlace 'system') + '\cmd.exe'
+    $lines = @(for ($i = 0; $i -lt $Tries.Count; $i++) {
+            $t = $Tries[$i]
+            "(`"$Sshd`" -T -f `"$File`" -C user=$PvtUser,host=$($t[0]),addr=$($t[0]),laddr=$($t[1]),lport=$($t[2]) && echo PROVASET OK) > `"$folder\asked-$i.txt`" 2>&1"
+        }) + "echo PROVASET END > `"$folder\asked-end.txt`""
+    $actions = @($lines | ForEach-Object { '<Exec><Command>' + $command + '</Command><Arguments>/d /s /c "' + $_.Replace('&', '&amp;').Replace('<', '&lt;').Replace('>', '&gt;') + '"</Arguments></Exec>' })
+    return @"
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>Asks the SSH server which of its settings count for the scan account of Provaset. Prepare-ProvasetTarget.ps1 made it and removes it at once.</Description>
+  </RegistrationInfo>
+  <Principals>
+    <Principal id="Author">
+      <UserId>$PvtSystem</UserId>
+      <RunLevel>HighestAvailable</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <ExecutionTimeLimit>PT5M</ExecutionTimeLimit>
+  </Settings>
+  <Actions Context="Author">
+    $([string]::Join("`n    ", $actions))
+  </Actions>
+</Task>
+"@
+}
+
+function Clear-PvtAsked {
+    # Takes the task that asks and its answers away, also those of a run that was cut off
+    if (@(Get-ScheduledTask -TaskPath $PvtTaskFolder -TaskName $PvtAskTask -ErrorAction SilentlyContinue).Count -gt 0) {
+        Stop-ScheduledTask -TaskPath $PvtTaskFolder -TaskName $PvtAskTask -ErrorAction SilentlyContinue
+        Unregister-ScheduledTask -TaskPath $PvtTaskFolder -TaskName $PvtAskTask -Confirm:$false -ErrorAction Stop
+    }
+    foreach ($n in @(Get-PvtNames (Get-PvtPlace 'programs') | Where-Object { $_ -like 'asked-*.txt' })) { Remove-PvtFile ((Get-PvtPlace 'programs') + "\$n") }
+}
+
+function Read-PvtAnswers {
+    # What counts for the scan account, for each connection. To say which "Match Group" fits, the SSH server signs the account in
+    # for a moment, and only Windows itself (SYSTEM) may do that for somebody else: get_user_token in win32_usertoken_utils.c of
+    # github.com/PowerShell/openssh-portable. So a task asks, in the same way as the server itself does it at a login.
+    param([string]$Sshd, [string]$File, [object[]]$Tries)
+    $programs = Get-PvtPlace 'programs'
+    if (-not (Test-PvtFolder $programs)) { Stop-Pvt "The SSH server could not be asked, because the folder $programs is missing." }
+    $had = Test-PvtTaskFolder
+    try {
+        for ($n = 0; $n -lt $Tries.Count; $n += 20) { # a task has at most 32 actions: learn.microsoft.com, Task Scheduler Schema
+            $some = @($Tries[$n..([Math]::Min($n + 20, $Tries.Count) - 1)])
+            Clear-PvtAsked
+            [void](Register-ScheduledTask -TaskPath $PvtTaskFolder -TaskName $PvtAskTask -Xml (Get-PvtAskText -Sshd $Sshd -File $File -Tries $some) -Force -ErrorAction Stop)
+            Start-ScheduledTask -TaskPath $PvtTaskFolder -TaskName $PvtAskTask -ErrorAction Stop
+            for ($i = 0; $i -lt 120 -and $null -eq (Get-PvtBytes "$programs\asked-end.txt"); $i++) { Start-PvtPause 1 }
+            for ($i = 0; $i -lt $some.Count; $i++) {
+                $bytes = Get-PvtBytes "$programs\asked-$i.txt"
+                if ($null -eq $bytes) { Stop-Pvt 'The SSH server could not be asked about its settings: the task that asks it did not run. A policy or a protection program can be the reason.' }
+                $lines = @($PvtLatin.GetString($bytes) -split '\r?\n' | Where-Object { $_.Trim() })
+                if ($lines.Count -eq 0 -or $lines[-1].Trim() -cne 'PROVASET OK') {
+                    if ([string]::Join(' ', $lines) -match 'unable to resolve user') { Stop-Pvt "Windows does not let the account '$PvtUser' sign in over the network. Often a rule of the company takes that from accounts of the machine itself (Local Security Policy, User Rights Assignment, 'Access this computer from the network' and 'Deny access to this computer from the network'). The scanner could not log in." }
+                    Stop-Pvt ('The SSH server does not accept its settings. Its words: ' + [string]::Join(' ', @($lines | Select-Object -Last 3)))
+                }
+                , @(ConvertTo-PvtSettings $lines)
+            }
+        }
+    }
+    finally {
+        Clear-PvtAsked
+        if (-not $had -and $null -eq (Get-PvtTaskState) -and (Test-PvtTaskFolder)) { Remove-PvtTaskFolder }
+    }
 }
 
 function Find-PvtFaults {
     # What is wrong with a file of settings for the scan account, for each connection that the scanner can make. A line of the
-    # file can count for certain addresses only (Match Address).
+    # file can count for certain addresses only (Match Address). With -Before nothing is set up yet and nothing may change, so the
+    # question is asked without a task. An account that is there already needs one, so then it is asked for a name that nobody has.
     param([string]$Sshd, [string]$File, [string[]]$Addresses, [string]$UsersGroup, [switch]$Before)
-    $ports = @(Get-PvtPorts -Sshd $Sshd -File $File)
+    $tries = @(Get-PvtTries -Addresses $Addresses -Ports @(Get-PvtPorts -Sshd $Sshd -File $File))
+    if ($Before) {
+        $who = $PvtUser; if ($null -ne (Get-PvtAccount)) { $who = $PvtNobody }
+        $answers = @(foreach ($try in $tries) { , (Read-PvtSettings -Sshd $Sshd -File $File -User $who -Try $try) })
+    }
+    else { $answers = @(Read-PvtAnswers -Sshd $Sshd -File $File -Tries $tries) }
     $found = [ordered]@{}
-    foreach ($try in @(Get-PvtTries -Addresses $Addresses -Ports $ports)) {
-        foreach ($f in @(Find-PvtFault -Settings (Read-PvtSettings -Sshd $Sshd -File $File -User $PvtUser -Try $try) -UsersGroup $UsersGroup -Before:$Before)) {
-            if (-not $found.Contains($f)) { $found[$f] = $try[0] }
+    for ($i = 0; $i -lt $tries.Count; $i++) {
+        foreach ($f in @(Find-PvtFault -Settings $answers[$i] -UsersGroup $UsersGroup -Before:$Before)) {
+            if (-not $found.Contains($f)) { $found[$f] = $tries[$i][0] }
         }
     }
     foreach ($f in $found.Keys) { "$f (Asked for a login from $($found[$f]).)" }
@@ -2456,7 +2546,7 @@ function Set-PvtServer {
     if (-not (Test-PvtStarted)) {
         # At its first start the server writes its settings and makes its host keys. The firewall lets only the scanner in.
         Step-Pvt 'Starting the SSH server for the first time. It makes its host key'
-        Start-Service -Name sshd -ErrorAction Stop
+        Start-Service -Name sshd -ErrorAction Stop -WarningAction SilentlyContinue
         if (-not (Wait-PvtService)) { Stop-Pvt 'The SSH server of Windows does not start. The event log "OpenSSH/Operational" says why.' }
     }
     $group = Join-PvtGroup $Sid
@@ -2476,7 +2566,7 @@ function Set-PvtServer {
         if ($InUse) {
             # For everybody else nothing may change, from here and from the scanner
             $ports = @(Get-PvtPorts -Sshd $service.Program -File $trial)
-            foreach ($who in (Get-PvtMe), 'somebody-else') {
+            foreach ($who in (Get-PvtMe), $PvtNobody) {
                 foreach ($try in @('127.0.0.1', '127.0.0.1', $ports[0]), @(Get-PvtTries -Addresses $Addresses[0] -Ports $ports)[0]) {
                     $was = Read-PvtSettings -Sshd $service.Program -File $config -User $who -Try $try
                     $will = Read-PvtSettings -Sshd $service.Program -File $trial -User $who -Try $try
@@ -2492,14 +2582,14 @@ function Set-PvtServer {
             Step-Pvt 'Writing the block for the scan account and restarting the SSH server'
             Set-PvtBytes -Path $config -Bytes $new -Keep
         }
-        Restart-Service -Name sshd -Force -ErrorAction Stop
+        Restart-Service -Name sshd -Force -ErrorAction Stop -WarningAction SilentlyContinue
         $good = Wait-PvtService
     }
     finally {
         if (-not $good) {
             # The old file itself lies beside the new one. Its way back needs no room on the disk.
             Restore-PvtFile $config
-            Start-Service -Name sshd -ErrorAction SilentlyContinue
+            Start-Service -Name sshd -ErrorAction SilentlyContinue -WarningAction SilentlyContinue
         }
     }
     if (-not $good) { Stop-Pvt 'The SSH server did not start with the new block. Its old settings are back.' }
@@ -2516,7 +2606,7 @@ function Test-PvtStarted {
 function Get-PvtPorts {
     # The ports of the SSH server, as its settings say. The rule of the firewall opens the first one
     param([string]$Sshd, [string]$File)
-    $ports = @(Get-PvtValue -Settings (Read-PvtSettings -Sshd $Sshd -File $File -User $PvtUser) -Name 'port')
+    $ports = @(Get-PvtValue -Settings (Read-PvtSettings -Sshd $Sshd -File $File -User $PvtNobody) -Name 'port')
     if ($ports.Count -eq 0) { return 22 }
     foreach ($p in $ports) { [int]$p }
 }
@@ -2770,8 +2860,8 @@ function Set-PvtOldServer {
     $good = $true
     if ($null -ne $Service -and $Service.Running) {
         $good = $false
-        try { Restart-Service -Name sshd -Force -ErrorAction Stop; $good = Wait-PvtService }
-        finally { if (-not $good) { Restore-PvtFile $config; Start-Service -Name sshd -ErrorAction SilentlyContinue } }
+        try { Restart-Service -Name sshd -Force -ErrorAction Stop -WarningAction SilentlyContinue; $good = Wait-PvtService }
+        finally { if (-not $good) { Restore-PvtFile $config; Start-Service -Name sshd -ErrorAction SilentlyContinue -WarningAction SilentlyContinue } }
     }
     if (-not $good) { Stop-Pvt "The SSH server does not start without the block of Provaset. It is back in $config. Look at that file by hand." }
     Remove-PvtFile "$config$PvtOld"
@@ -2834,6 +2924,7 @@ function Uninstall-Pvt {
     }
 
     Step-Pvt 'Removing the task'
+    Clear-PvtAsked
     if ($null -ne (Get-PvtTaskState)) {
         Stop-PvtTask
         Unregister-ScheduledTask -TaskPath $PvtTaskFolder -TaskName $PvtTask -Confirm:$false -ErrorAction Stop
@@ -2857,7 +2948,7 @@ function Uninstall-Pvt {
     elseif ($alone -and ($null -eq $notes -or $now -eq 'changed')) {
         Step-Pvt 'Switching the SSH server off'
         if ($null -ne $service) {
-            if ($service.Running) { Stop-Service -Name sshd -Force -ErrorAction Stop }
+            if ($service.Running) { Stop-Service -Name sshd -Force -ErrorAction Stop -WarningAction SilentlyContinue }
             $type = 'Manual'; if ($null -ne $notes -and $notes.service -eq 'Disabled') { $type = 'Disabled' }
             if ($service.Start -eq 'Auto') { Set-Service -Name sshd -StartupType $type -ErrorAction Stop }
         }
@@ -2867,7 +2958,7 @@ function Uninstall-Pvt {
     }
     elseif ($alone) {
         Step-Pvt 'Putting the SSH server back to how it was'
-        if (-not $notes.running -and $null -ne $service -and $service.Running) { Stop-Service -Name sshd -Force -ErrorAction Stop }
+        if (-not $notes.running -and $null -ne $service -and $service.Running) { Stop-Service -Name sshd -Force -ErrorAction Stop -WarningAction SilentlyContinue }
         if ($fresh) {
             if ($null -ne $service) {
                 $again = [bool](Remove-WindowsCapability -Online -Name $PvtCapability -ErrorAction Stop).RestartNeeded
@@ -2931,6 +3022,8 @@ $script:PvtServer = $false
 $script:PvtNotesWhy = ''
 $script:PvtSure = [bool]$Yes
 $script:PvtMay = $PSCmdlet.ShouldProcess('this machine', 'prepare it for the scanner of Provaset')
+# From here on $PvtMay decides. With -WhatIf PowerShell would also name 30 harmless things that its own modules do when they load
+$WhatIfPreference = $false
 try {
     if ($Check -and $Undo) { Stop-Pvt '-Check and -Undo do not go together.' }
     if (($Check -or $Undo) -and ($Key -or $From)) { Stop-Pvt '-Key and -From are for the set-up only.' }
