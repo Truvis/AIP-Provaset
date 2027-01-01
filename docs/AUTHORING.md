@@ -741,8 +741,10 @@ For the reviewer of a detection pull request. Tick every line or reject.
 - Take one that is there already. The same thing has one name, and the name is that of the door of a real test.
 - `asks` is the condition as a statement that is true when the door is open: "Accounts may load BPF programs".
 - `open` and `shut` are all values that the setting can have. A value that stands in neither is "Not checked", which is what you want for one that you did not think of.
-- `loose` is for a value that shuts the door, but that somebody other than an administrator can change: a server that does not run now and that every account can start, a driver that comes with a plug.
-- The setting of a kernel in `names` must be one that exists. A name with a mistake reads as "not set" and would protect everybody. So look it up in the `Kconfig` files of exactly this version, and write into `proven` where it stands.
+- `loose` is for a value that shuts the door, but that somebody other than an administrator can change: a server that does not run now and that every account can start, a driver or a device that comes with a plug (`waits for a plug`), a line that an account can write into its own file.
+- Root does things too. A flaw in code that runs for everybody as soon as root has switched it on, such as a program of BPF on each socket, takes a condition for that as well.
+- A setting below `net` belongs to one network, and whoever can make a network of its own goes around it.
+- The setting of a kernel in `names` must be one that exists. A name with a mistake in it reads as `not named`, and so does one that this processor cannot have. Put `not named` into `shut` only when you have found the setting in the `Kconfig` file of exactly this version, and name that file in `sources`. What looks like a setting can be a word of a header: `HAVE_PCI_LEGACY` is one.
 - Ask for what runs, never for what a file says will run.
 
 **Prove it.** Until somebody has, the best answer is "Only if".
