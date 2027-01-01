@@ -598,7 +598,7 @@ kits:
     prepare: &apache-prepare |
       mkdir -p /var/lib/forge /run/apache2 /var/lock/apache2 /etc/apache2/forge.d; rm -f /etc/apache2/sites-enabled/* /etc/apache2/conf-enabled/*
       a2enmod -q rewrite proxy proxy_http proxy_ajp headers dav dav_fs cgi >/dev/null 2>&1
-      printf '%s\n' 'ServerRoot /etc/apache2' 'ServerName lab.invalid' 'DefaultRuntimeDir /run/apache2' 'PidFile /run/apache2/apache2.pid' 'User www-data' 'Group www-data' 'ErrorLog /var/log/apache2/error.log' 'Listen 127.0.0.1:8080' 'IncludeOptional mods-enabled/*.load' '<Directory />' ' Require all denied' '</Directory>' > /var/lib/forge/apache.conf
+      printf '%s\n' 'ServerRoot /etc/apache2' 'ServerName lab.invalid' 'DefaultRuntimeDir /run/apache2' 'PidFile /run/apache2/apache2.pid' 'User www-data' 'Group www-data' 'ErrorLog /var/log/apache2/error.log' 'Listen 127.0.0.1:8080' 'IncludeOptional mods-enabled/*.load' '<IfModule mime_module>' ' TypesConfig /dev/null' '</IfModule>' '<Directory />' ' Require all denied' '</Directory>' > /var/lib/forge/apache.conf
     skeleton: "cat /var/lib/forge/apache.conf"
     start: "/usr/sbin/apache2 -k start"
     stop: "pkill -x apache2 || true; for n in 1 2 3 4 5 6 7 8; do pgrep -x apache2 >/dev/null || break; sleep 0.5; done; rm -f /run/apache2/apache2.pid"
@@ -606,8 +606,8 @@ kits:
     process: "/usr/sbin/apache2"
     include: "Include %F"
     include_dir: /etc/apache2/forge.d
-    # It prints the modules, and every directive in effect after conditions and includes. It prints nothing when it refuses the file.
-    test: &apache-test "/usr/sbin/apache2 -t %A >/dev/null 2>&1 || echo '#refused'; /usr/sbin/apache2 -M %A 2>/dev/null | sed -nE 's/^ (%K) [(](static|shared)[)]$/\\1\\ton/p'; /usr/sbin/apache2 -t -D DUMP_CONFIG %A 2>/dev/null | sed -nE 's/^[[:space:]]*(%K)[[:space:]]+(.*)$/\\1\\t\\2/Ip'"
+    # It prints the modules, and with mod_info every directive in effect after conditions and includes. It prints nothing when it refuses the file.
+    test: &apache-test "/usr/sbin/apache2 -t %A >/dev/null 2>&1 || echo '#refused'; /usr/sbin/apache2 -M %A 2>/dev/null | sed -nE 's/^ (%K) [(](static|shared)[)]$/\\1\\ton/p'; /usr/sbin/apache2 -C 'LoadModule info_module /usr/lib/apache2/modules/mod_info.so' -t -D DUMP_CONFIG %A 2>/dev/null | sed -nE 's/^[[:space:]]*(%K)[[:space:]]+(.*)$/\\1\\t\\2/Ip'"
     # Lines that bring a module into use. Each needs its own words, or the program refuses the file.
     prefer: &apache-prefer
       RewriteRule: "^/lab/(.*)$ /forge/$1"
