@@ -14,7 +14,7 @@ git clone https://github.com/Truvis/AIP-Provaset.git provaset
 cd provaset
 ```
 
-**2. Install it.** This installs Docker when it is missing, and fetches the images that GitHub has built from this source code. It takes 2 to 5 minutes.
+**2. Install it.** This installs Docker when it is missing, and fetches the images that GitHub has built from this source code, about 100 MB. That takes one to three minutes.
 
 ```sh
 scripts/install.sh --yes
