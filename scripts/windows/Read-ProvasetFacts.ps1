@@ -7,8 +7,8 @@ Prints one JSON document between two marker lines. It takes no parameters and no
 is the closed list below. On a machine that Prepare-ProvasetTarget.ps1 has set up, a task of Windows runs
 it through Save-ProvasetFacts.ps1. A person who wants to record a test machine uses Record-Provaset.ps1.
 
-Version 1.1 ran on one real Windows 11. The part about programs is new and has never run on a real Windows
-machine: it was tested with written answers on Linux.
+It has run on a Windows 11 that a person uses, and on throwaway machines with Windows Server 2022, Windows
+Server 2025 and Windows 11. Of about 70 programs that it looks for, only some were there: docs/LIMITS.md.
 #>
 [CmdletBinding()]
 param()

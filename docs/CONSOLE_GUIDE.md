@@ -89,7 +89,7 @@ One SSH key for all machines is enough to begin with. The console makes it with 
 4. **The host key.** The console shows the fingerprint that the machine answered with. Print it on the machine itself and compare: `for f in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -l -f "$f"; done`. This makes sure that nobody stands in between. The console does not log in before you have approved it.
 5. **Try it once.** The page says what could be read and what could not, and what that costs. Then start the first scan.
 
-**A Windows machine** is added in the same five steps, with "Windows, over SSH" in the first one. In the place of the commands of step 3 there is one script to download. [WINDOWS_SSH.md](WINDOWS_SSH.md) shows it step by step. Nobody has tried it on a real Windows yet.
+**A Windows machine** is added in the same five steps, with "Windows, over SSH" in the first one. In the place of the commands of step 3 there is one script to download. [WINDOWS_SSH.md](WINDOWS_SSH.md) shows it step by step. It was tried on throwaway machines with Windows Server 2022, 2025 and Windows 11, and with this console on none.
 
 **Nothing to try it on?** `scripts/start-test-targets.sh ssh-vuln` starts a small machine with an old SSH server, which only this machine reaches. Allow its network with `scripts/start-console.sh --networks "YOUR-NETWORK 172.30.77.0/24"`. Add a machine with the address `172.30.77.11`. In the place of step 3 open **Settings, SSH keys** in a second tab, click your key and copy the line of its public half. Then type on the machine with the console `scripts/start-test-targets.sh --console-key "restrict ssh-ed25519 AAAA..."`, with your line between the quotes. The script prints the fingerprints for step 4.
 

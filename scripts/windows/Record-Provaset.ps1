@@ -13,8 +13,8 @@ Read docs/WINDOWS_TESTING.md first. The script
 Windows itself notes in its logs that a script ran and that the list of updates was asked for, keeps a cache
 file of PowerShell, and may start its update service for a moment. A comparison before and after can find that.
 
-Version 1.2 ran on one real Windows 11, from an ordinary account. Whether it finds each program with its right
-version has not been compared on a real Windows yet: that is test W6. When
+It has run on a Windows 11 that a person uses, and on throwaway machines with Windows Server 2022 and 2025. Whether
+it finds each program with its right version was compared for a few programs only: the rest is test W6. When
 something does not work it says so and writes nothing.
 
 .PARAMETER Test
@@ -1636,7 +1636,7 @@ catch {
         $kind = 'unknown'
         try { $a = New-PvsFailure $_; $kind = $a.state + ' ' + $a['why'] } catch { $kind = 'unknown' }
         Write-Plain ('Reason: an error that nobody expected, ' + $kind + ', in line ' + $_.InvocationInfo.ScriptLineNumber)
-        Write-Plain 'This script has hardly run on a real Windows before, so a mistake in it is likely.'
+        Write-Plain 'This script has run on few real Windows machines, so a mistake in it is possible.'
     }
     Write-Plain 'Please report the line "Reason". It holds no name and no folder.'
     if ($target) { Write-Plain ('Only for you, do not report this line: the file would have been ' + $target) }

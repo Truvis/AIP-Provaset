@@ -85,6 +85,20 @@ function Invoke-Script {
     return $r
 }
 $script:Passwords = @()
+function Invoke-Undo {
+    # -Undo, and once more when it says so: when Windows may still be installing its SSH server, it is started again later.
+    param($Machine, [switch]$Coming)
+    $r = Invoke-Script $Machine @{ Undo = $true; Yes = $true }
+    if ($r.Code -eq 0 -and $r.Text -match 'In 20 minutes start this script with -Undo once more') {
+        $script:Again++
+        $file = 'C:\Program Files\Provaset\before.json'
+        if ($Coming) { $Machine.capability = 'Installed'; $Machine.service = @{ path = 'C:\Windows\System32\OpenSSH\sshd.exe'; start = 'Manual'; state = 'Stopped' }; $Machine.rules['OpenSSH-Server-In-TCP'] = @{ enabled = 'True'; port = 22; from = @('Any') }; $global:M = $Machine; Set-Played 'C:\Windows\System32\OpenSSH\sshd_config_default' ([Text.Encoding]::ASCII.GetBytes($DefaultConfig)) }
+        else { $global:M = $Machine; Set-Played $file ([Text.Encoding]::ASCII.GetBytes(((Get-Text $file) -replace '("installing": *")[0-9]{12}"', '${1}202601010000"'))) }
+        $r = Invoke-Script $Machine @{ Undo = $true; Yes = $true }
+    }
+    return $r
+}
+$script:Again = 0
 function Get-Text { param([string]$Path) $b = Get-PvtBytes $Path; if ($null -eq $b) { return '' }; return [Text.Encoding]::Latin1.GetString($b) }
 function Get-Effective {
     # What the real sshd makes of the settings for somebody
@@ -102,6 +116,8 @@ $Makers = [ordered]@{
     'a server without a Match'         = { Set-Server (New-Machine) "PasswordAuthentication no`r`n" 'Auto' $true }
 }
 function Set-Facts { param([double]$Hours) Set-Played 'C:\ProgramData\Provaset\facts.json' ([Text.Encoding]::ASCII.GetBytes("{ `"collected_at`": `"$([datetime]::UtcNow.AddHours(-$Hours).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"))`" }")) }
+function Start-Again { param([string]$Text) $m = ConvertFrom-Json -AsHashtable $Text; $global:M = $m; $m.changes = 0; $global:FailAt = 0; if ($m.service) { $m.service.state = 'Stopped'; $m.active = ''; if ($m.service.start -eq 'Auto') { Start-Played } }; return $m }
+function Get-Shots { param($Machine, [hashtable]$Words) $global:Shots = New-Object System.Collections.ArrayList; [void](Invoke-Script $Machine $Words); $taken = $global:Shots; $global:Shots = $null; return , $taken }
 function Test-Part { param([string]$Name) return -not $Only -or $Only -eq $Name }
 
 # 1. Set up, check, and take back. Afterwards it is the machine from before.
@@ -176,7 +192,7 @@ if (Test-Part 'failures') {
             $m = Copy-Machine $first
             $r = Invoke-Script $m $Fine -FailAt $n
             $what = $global:Log[$n - 1]
-            if ($r.Code -ne 2 -and $what -notmatch 'user rights|rights\.|sshd_config\.new') { $wrong++; "     change $n ($what) failed and the script says $($r.Code)" }
+            if ($r.Code -ne 2 -and $what -notmatch 'user rights|rights\.|sshd_config\.new|needs a password') { $wrong++; "     change $n ($what) failed and the script says $($r.Code)" }
             if ($name -match 'others use' -and ($m.service.state -ne 'Running' -or $m.rules['OpenSSH-Server-In-TCP'].enabled -ne 'True')) { $wrong++; "     change $n ($what) failed, and the server that others use is gone" }
             $r = Invoke-Script $m @{ Undo = $true; Yes = $true }
             if ($r.Code -ne 0 -or (Get-Picture $m) -cne $before) { $wrong++; "     change $n ($what) failed, and -Undo leaves something: $($r.Code)"; $r.Text; if ($wrong -eq 1) { $before; Get-Picture $m } }
@@ -292,8 +308,18 @@ if (Test-Part 'trouble') {
         Check ($r.Code -eq 2 -and $r.Text -match $try[1] -and -not $m.users.ContainsKey('provaset') -and $m.rules.Count -eq 0) "Windows does not install the server ($($try[0])): nothing else happens"
         $clean = ConvertFrom-Json -AsHashtable (Get-Picture $m); $clean.source = 'ok'
         Check (((Get-Picture $clean) -ceq $before) -eq ($try[0] -ne 'restart') -and ($r.Text -match 'STOPPED. Nothing was changed') -eq ($try[0] -ne 'restart')) "Windows does not install the server ($($try[0])): $(if ($try[0] -eq 'restart') { 'the notes stay until after the restart' } else { 'it is the machine from before' })"
-        [void](Invoke-Script $m @{ Undo = $true; Yes = $true }); $m.source = 'ok'
+        [void](Invoke-Undo $m); $m.source = 'ok'
         Check ((Get-Picture $m) -ceq $before) "Windows does not install the server ($($try[0])): -Undo"
+    }
+    # The window is closed while Windows installs the server, and Windows goes on by itself.
+    foreach ($coming in $true, $false) {
+        $m = New-Machine; $before = Get-Picture $m
+        $moments = Get-Shots $m $Fine; $shot = @($moments | Where-Object { $_[0] -eq 'install the server' })[0]
+        $m = Start-Again $shot[1]; $script:Again = 0
+        $r = Invoke-Undo $m -Coming:$coming
+        Check ($script:Again -eq 1 -and $r.Code -eq 0 -and (Get-Picture $m) -ceq $before) "the script is ended while Windows installs the server, and it $(if ($coming) { 'comes later' } else { 'never comes' }): a second -Undo brings the machine from before back"
+        $m = Start-Again $shot[1]; $r = Invoke-Script $m $Fine; Check ($r.Code -eq 0) 'the same, and a new set-up instead: it goes on'
+        $r = Invoke-Script $m @{ Undo = $true; Yes = $true }; Check ((Get-Picture $m) -ceq $before) 'the same machine: -Undo'
     }
     $m = Set-Server (New-Machine) $Custom 'Auto' $true; $m.hates_block = $true; $config = $m.files['C:\ProgramData\ssh\sshd_config']
     $r = Invoke-Script $m $Fine
@@ -441,8 +467,6 @@ if (Test-Part 'trouble') {
 }
 
 # 5. The power fails at each change, and in the middle of each swap. The machine starts again, and -Undo makes the one from before.
-function Start-Again { param([string]$Text) $m = ConvertFrom-Json -AsHashtable $Text; $global:M = $m; $m.changes = 0; $global:FailAt = 0; if ($m.service) { $m.service.state = 'Stopped'; $m.active = ''; if ($m.service.start -eq 'Auto') { Start-Played } }; return $m }
-function Get-Shots { param($Machine, [hashtable]$Words) $global:Shots = New-Object System.Collections.ArrayList; [void](Invoke-Script $Machine $Words); $taken = $global:Shots; $global:Shots = $null; return , $taken }
 if (Test-Part 'power') {
     foreach ($name in @($Makers.Keys | Select-Object -First $(if ($Long) { 99 } else { 3 }))) {
         foreach ($when in 'the set-up', 'a second set-up', '-Undo') {
@@ -453,7 +477,7 @@ if (Test-Part 'power') {
             $wrong = 0
             foreach ($s in $moments) {
                 $m = Start-Again $s[1]
-                $r = Invoke-Script $m @{ Undo = $true; Yes = $true }
+                $r = Invoke-Undo $m
                 if ($r.Code -ne 0 -or (Get-Picture $m) -cne $before) { $wrong++; "     the power fails at: $($s[0]). -Undo ends with $($r.Code) and leaves something"; if ($wrong -eq 1) { $r.Text; $before; Get-Picture $m } }
             }
             Check ($wrong -eq 0 -and $moments.Count -gt 15) "$name`: the power failed at $($moments.Count) moments of $when, and -Undo brought the machine from before back"
