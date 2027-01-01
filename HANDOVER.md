@@ -32,6 +32,7 @@ Each job is a chain of agents. What had finished is in `results/`, one file for 
 1. **E, first half:** finish the tree `simple`: whole test suites green, every one of the 24 findings of attack-truth and the one of attack-doors repaired where it lies in services and store.
 2. **E, frame:** put `design-a/` into the console as the frame on which four builders work side by side. (a) dashboard, vulnerabilities, one vulnerability, search. (b) machines, one machine with its four tabs, adding a machine (Linux, Windows, device), access. (c) scans, scan log, schedules, reports, report files. (d) settings, sign-in, set-up, users, content, discovery, logs. `BUILD.md` has the parts.
 3. **C and D** beside it: attack and repair `in-use`, finish `applies`. Both give the fields that the pages need (`BUILD.md` section 3).
+   Before the frame and the pages: `design-a/DECISIONS.md`. It settles what the samples leave open (five answers, no lowered severity, where "Stop" stands).
 4. **B and A:** finish the repair of `win-ssh` and the one command.
 5. Merge into `simple`: `in-use`, `applies`, `win-ssh`, `platforms`, `main` (it has the release of version data now). Then the four builders fill their pages.
 6. One agent plays the owner on real machines, repairs, the browser run, an update from version 1 with real data.
