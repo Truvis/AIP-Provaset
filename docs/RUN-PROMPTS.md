@@ -80,6 +80,8 @@ Start one `lab-builder` for each flaw with a form, with three things: the number
 - `fall_back`: the version alone is all that holds, and the scanner has that already. Put it off and name the line of the gate and what is missing.
 - `refuse`: put it off. When a row is wrong, say which.
 
+The builder also makes the real test, when a harmless one is possible. Most flaws have none, for one of the nine reasons in `docs/research/real-tests.md`. The reason goes into the pull request, and into the ledger when the flaw gets no check either, so that nobody starts again.
+
 **Step 6. The attack**
 
 Start one fresh `attacker` for each check that passed, never the agent that built it, with the same three things. When an attempt broke the check, it is put off with that attempt as the reason. Nobody repairs it in the same run: a check that was bent around one attack is a new check and begins at step 4 another day.
