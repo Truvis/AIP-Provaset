@@ -502,7 +502,7 @@ func TestKernelHere(t *testing.T) {
 	if _, err := run(t.Context(), []string{"true"}, 0); err != nil {
 		t.Skip(err)
 	}
-	for _, q := range []string{realtest.QuestionUserNS, realtest.QuestionUserNet, realtest.QuestionBPF, realtest.QuestionPerf, realtest.QuestionIOUring, "sctp", "mptcp"} {
+	for _, q := range []string{realtest.QuestionUserNS, realtest.QuestionUserNet, realtest.QuestionBPF, realtest.QuestionPerf, realtest.QuestionPerfK, realtest.QuestionIOUring, "sctp", "mptcp"} {
 		s := realtest.Step{Step: realtest.StepKernelAsk, Question: q}
 		if q == "sctp" || q == "mptcp" {
 			s.Question, s.Family = realtest.QuestionSocket, q

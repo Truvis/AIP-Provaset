@@ -50,7 +50,7 @@ The list is closed. It stands in `internal/realtest/steps.go`, and the schema ha
 | `http` | the network | `method`, `path` | `status`, `allow`, `dav`, `auth`, `type` |
 | `tcp-ask` | the network | `phrase`: `redis-ping`, `mongodb-hello`, `mongodb-hello-zlib`, `smtp-ehlo` | by phrase, below |
 | `udp-ask` | the network | `question`: `dns-recursion` | by question, below |
-| `kernel-ask` | the machine | `question`: `user-namespace`, `user-network`, `bpf-program`, `perf-own-process`, `io-uring`, `socket` with a `family` | `answer` (`taken`, `refused`), `errno` |
+| `kernel-ask` | the machine | `question`: `user-namespace`, `user-network`, `bpf-program`, `perf-own-process`, `perf-with-kernel`, `io-uring`, `socket` with a `family` | `answer` (`taken`, `refused`), `errno` |
 
 Every answer has an `outcome`:
 
@@ -103,6 +103,7 @@ Runs on the machine through the login of the scan, as its ordinary account. The 
 | `user-network` | the same with `CLONE_NEWNET` | rootless containers |
 | `bpf-program` | `bpf(BPF_PROG_LOAD)`, a socket filter of two instructions: return 0 | systemd, as root |
 | `perf-own-process` | `perf_event_open`, a clock of the own process, switched off | `perf stat` |
+| `perf-with-kernel` | the same, with the time that the process spends in the kernel | `perf stat`, where the setting allows it |
 | `io-uring` | `io_uring_setup` with one place | databases, QEMU |
 | `socket` | `socket()` of one family of a closed list: `sctp`, `tipc`, `alg`, `mptcp` | programs for these networks |
 

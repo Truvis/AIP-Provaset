@@ -50,6 +50,8 @@ func describe(s realtest.Step, spot Spot) string {
 			return "bpf(BPF_PROG_LOAD), a socket filter that returns 0"
 		case realtest.QuestionPerf:
 			return "perf_event_open, a clock of the own process, switched off"
+		case realtest.QuestionPerfK:
+			return "perf_event_open, a clock of the own process with its time in the kernel, switched off"
 		case realtest.QuestionIOUring:
 			return "io_uring_setup with one place"
 		case realtest.QuestionSocket:

@@ -23,12 +23,13 @@ import (
 //
 //   - bpf: BPF_PROG_LOAD, a socket filter of two instructions, r0 = 0 and exit, and 48 bytes
 //     of values, which every kernel with the call knows.
-//   - perf: a clock of the own process, switched off, without the kernel and the hypervisor.
+//   - perf: a clock of the own process, switched off, without the hypervisor, and without the
+//     kernel or with it (97 and 65).
 //   - io_uring: one place, no option.
 const perlAsk = `use POSIX ();my $q=shift;my $n={"x86_64",[321,298],"aarch64",[280,241]}->{(POSIX::uname())[4]};` +
 	`if(!$n){print "processor\n";exit}my $r;$!=0;` +
 	`if($q eq "bpf-program"){my $i=pack("CCsl",0xb7,0,0,0).pack("CCsl",0x95,0,0,0);my $l="GPL\0";my $b=pack("LLPP",1,2,$i,$l);$b.="\0"x(48-length $b);$r=syscall($n->[0],5,$b,48)}` +
-	`elsif($q eq "perf-own-process"){my $a=pack("LLQQQQQLLQ",1,64,1,0,0,0,97,0,0,0);$r=syscall($n->[1],$a,0,-1,-1,0)}` +
+	`elsif($q=~/^perf-/){my $a=pack("LLQQQQQLLQ",1,64,1,0,0,0,$q eq "perf-with-kernel"?65:97,0,0,0);$r=syscall($n->[1],$a,0,-1,-1,0)}` +
 	`elsif($q eq "io-uring"){my $p="\0"x120;$r=syscall(425,1,$p)}` +
 	`else{my %f=("sctp",[2,1,132],"tipc",[30,4,0],"alg",[38,5,0],"mptcp",[2,1,262]);$r=socket(my $s,$f{$q}[0],$f{$q}[1],$f{$q}[2])?0:-1}` +
 	`print $r<0?"refused ".($!+0)."\n":"taken\n"`
@@ -39,7 +40,7 @@ const pythonAsk = `import ctypes as C,os,struct as S,sys;q=sys.argv[1];n={"x86_6
 	`c=C.CDLL(None,use_errno=True).syscall;B=C.create_string_buffer;i=B(S.pack("=BBhiBBhi",0xb7,0,0,0,0x95,0,0,0));l=B(b"GPL");` +
 	`f={"sctp":(2,1,132),"tipc":(30,4,0),"alg":(38,5,0),"mptcp":(2,1,262)};` +
 	`r=0 if not n else c(n[0],5,B(S.pack("=IIQQ",1,2,C.addressof(i),C.addressof(l)).ljust(48,bytes(1)),48),48) if q=="bpf-program" ` +
-	`else c(n[1],B(S.pack("=IIQQQQQIIQ",1,64,1,0,0,0,97,0,0,0),64),0,-1,-1,0) if q=="perf-own-process" ` +
+	`else c(n[1],B(S.pack("=IIQQQQQIIQ",1,64,1,0,0,0,65 if q=="perf-with-kernel" else 97,0,0,0),64),0,-1,-1,0) if q[:5]=="perf-" ` +
 	`else c(425,1,B(120)) if q=="io-uring" else c(n[2],*f[q]);` +
 	`print("processor" if not n else "refused %d"%C.get_errno() if r<0 else "taken")`
 
@@ -138,7 +139,7 @@ func (r *Runner) kernel(ctx context.Context, s realtest.Step) realtest.Answer {
 			return held(why)
 		}
 		return r.call(ctx, s.Family)
-	case realtest.QuestionBPF, realtest.QuestionPerf, realtest.QuestionIOUring:
+	case realtest.QuestionBPF, realtest.QuestionPerf, realtest.QuestionPerfK, realtest.QuestionIOUring:
 		return r.call(ctx, s.Question)
 	}
 	return held("this engine has no such question")

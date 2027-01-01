@@ -34,6 +34,7 @@ const (
 	QuestionUserNet = "user-network"
 	QuestionBPF     = "bpf-program"
 	QuestionPerf    = "perf-own-process"
+	QuestionPerfK   = "perf-with-kernel"
 	QuestionIOUring = "io-uring"
 	QuestionSocket  = "socket"
 )
@@ -105,7 +106,7 @@ func kindOf(s Step) (kind, bool) {
 			fields: map[string][]string{"recursion": {"yes", "no"}, "code": {"noerror", "formerr", "servfail", "nxdomain", "notimp", "refused", "other"}}}, true
 	case StepKernelAsk:
 		switch s.Question {
-		case QuestionUserNS, QuestionUserNet, QuestionBPF, QuestionPerf, QuestionIOUring:
+		case QuestionUserNS, QuestionUserNet, QuestionBPF, QuestionPerf, QuestionPerfK, QuestionIOUring:
 		case QuestionSocket:
 			if !slices.Contains(Families, s.Family) {
 				return kind{}, false

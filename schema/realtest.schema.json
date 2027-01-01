@@ -81,7 +81,7 @@
         {"type": "object", "additionalProperties": false, "required": ["id", "step", "question"], "properties": {"id": {"$ref": "#/$defs/step_id"}, "step": {"const": "udp-ask"},
           "question": {"enum": ["dns-recursion"]}}},
         {"type": "object", "additionalProperties": false, "required": ["id", "step", "question"], "properties": {"id": {"$ref": "#/$defs/step_id"}, "step": {"const": "kernel-ask"},
-          "question": {"enum": ["user-namespace", "user-network", "bpf-program", "perf-own-process", "io-uring", "socket"]},
+          "question": {"enum": ["user-namespace", "user-network", "bpf-program", "perf-own-process", "perf-with-kernel", "io-uring", "socket"]},
           "family": {"enum": ["sctp", "tipc", "alg", "mptcp"]}},
           "if": {"required": ["question"], "properties": {"question": {"const": "socket"}}}, "then": {"required": ["family"]}, "else": {"properties": {"family": false}}}
       ]
