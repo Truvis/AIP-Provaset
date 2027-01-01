@@ -41,6 +41,18 @@ func TestContentPage(t *testing.T) {
 	// A line for each kind of version data, and the one that the content does not have is clear.
 	visit(t, demo.Options{Size: demo.Large}, "j.hale").get(page).has(t, 200, "What is in it", "Windows and the products of Microsoft", "Network devices and virtualisation", "Nothing, so no flaw of these is found")
 
+	// Machines of a system without version data are counted as in the list of the systems.
+	v = visit(t, demo.Options{Size: demo.Large}, "j.hale")
+	c, err := v.s.opts.Services.Content.Coverage(demo.With(t.Context(), v.w), v.who)
+	if err != nil || len(c.Without) == 0 {
+		t.Fatal(err, len(c.Without))
+	}
+	n := 0
+	for _, x := range c.Without {
+		n += x.Machines
+	}
+	v.get(page).has(t, 200, "Machines without dataOnly checks of their own look at these systemsMachines without data: "+num(n))
+
 	// The switch for threat reports is for an admin.
 	v = visit(t, demo.Options{}, "m.okafor")
 	form := formOn(v.get(page), page+"/threat-reports")

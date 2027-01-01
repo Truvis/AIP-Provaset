@@ -198,8 +198,16 @@ func (s *Server) contentRows(ctx context.Context, r *Request, status core.Conten
 	if n := len(gaps.Packages); n > 0 {
 		page.Rows = append(page.Rows, contentRow{Name: "Packages without data", Sub: "No flaw in them is found, on " + count(gaps.Machines, "machine", "machines"), Value: num(n), Href: "/settings/content/gaps"})
 	}
-	if n := gaps.NotAsked; n > 0 { // their packages were compared with nothing at all
-		page.Rows = append(page.Rows, contentRow{Name: "Machines without data", Sub: "No package on them was compared", Value: num(n), Href: "/settings/content/checks#systems"})
+	c, err := s.opts.Services.Content.Coverage(ctx, r.Principal)
+	if err != nil {
+		return err
+	}
+	without := 0
+	for _, x := range c.Without {
+		without += x.Machines
+	}
+	if without > 0 {
+		page.Rows = append(page.Rows, contentRow{Name: "Machines without data", Sub: "Only checks of their own look at these systems", Value: num(without), Href: "/settings/content/checks#systems"})
 	}
 	return nil
 }
