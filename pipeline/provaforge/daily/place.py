@@ -106,6 +106,15 @@ def _without_model(value: Any) -> Any:
     return [_without_model(v) for v in value] if isinstance(value, list) else value
 
 
+def _summary(check: dict[str, Any], shown: dict[str, Any]) -> str:
+    """One line for the ledger and the digest: what the check looks at, and what stands behind it."""
+    exposure = check.get("exposure") or {}
+    said = str(exposure.get("met") or exposure.get("description") or "Only the version decides").strip().rstrip(".")
+    said = " ".join("".join(ch if ch.isprintable() else " " for ch in said).replace("\u2014", "-").split())
+    proven, tried = sum(s["proven"] == "yes" for s in shown["states"]), sum(a["tried"] for a in shown["attacks"].values())
+    return f"{said[:300]}. {proven} states were proven on machines, {tried} attacks of the library and {len(shown['attacker'])} of an attacker held."
+
+
 def place(work: Path, content: Path, cve: str, *, run: str, source: str, scanner: Path, day: date, tests: list[str] | None = None) -> dict[str, Any]:
     """Writes the check, its proof and its line. Raises PipelineError with the reason, and then nothing was written."""
     if (content / "detections" / f"{cve}.json").is_file() and added.has_reader(read_json(content / "detections" / f"{cve}.json")):
@@ -120,7 +129,7 @@ def place(work: Path, content: Path, cve: str, *, run: str, source: str, scanner
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(out)
     done = subprocess.run([str(scanner), "lint", "--only-add", str(target)], capture_output=True, text=True, check=False)
-    line = {"id": cve, "day": day.isoformat(), "run": run, "from": source, "state": "built", "why": str(score["tier_why"])[:400],
+    line = {"id": cve, "day": day.isoformat(), "run": run, "from": source, "state": "built", "why": _summary(json.loads(out), json.loads(kept)),
             "check": {"sha256": hashlib.sha256(out).hexdigest(), "says": "condition" if json.loads(out).get("exposure") else "version", "tests": sorted(tests or [])}}  # fmt: skip
     problems = ([f"the scanner refuses it: {(done.stdout + done.stderr).strip()[-400:]}"] if done.returncode else []) + ledger.problems(line)
     if problems:

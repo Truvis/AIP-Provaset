@@ -163,6 +163,7 @@ def test_a_check_goes_in_with_its_proof_and_its_line(work, content, tmp_path):
     assert "model" not in json.dumps(proof) or '"model"' not in json.dumps(proof).replace('"basis": "model"', "")
     assert len(proof["attacker"]) == 8 and proof["behind"]["claims"]
     assert ledger.against_checks(content) == []
+    assert "of an attacker held" in entry["why"] and not entry["why"].startswith("Every line passes")
     changes = [(str(p.relative_to(content.parent)), "added", None, p.read_bytes()) for p in sorted(content.rglob("*")) if p.is_file()]
     assert onlyadds.judge(changes) == []
 
