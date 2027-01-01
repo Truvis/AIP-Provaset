@@ -90,6 +90,9 @@ type ContentVersion struct {
 	// only this content found, Retired those whose detection it took away.
 	Opened  int `json:"opened"`
 	Retired int `json:"retired"`
+	// Proven counts findings that were open before, by their version or undecided, and that
+	// this content has proven to be exposed. "No new finding" is not "nothing changed".
+	Proven int `json:"proven"`
 }
 
 // MaxVersionNames bounds the names in a ContentVersion.

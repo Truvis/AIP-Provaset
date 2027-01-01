@@ -10991,6 +10991,7 @@ components:
         - files_removed
         - opened
         - retired
+        - proven
       properties:
         version:
           type: integer
@@ -11040,6 +11041,9 @@ components:
         opened:
           type: integer
         retired:
+          type: integer
+        proven:
+          description: findings that were open before, by their version or undecided, and that this content has proven to be exposed
           type: integer
     ContentVersionList:
       type: object

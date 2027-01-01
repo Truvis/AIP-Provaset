@@ -16,9 +16,28 @@ func scanVersion(row scanner) (core.ContentVersion, error) {
 }
 
 func (t *tx) ContentVersions(ctx context.Context, page core.Page) (core.List[core.ContentVersion], error) {
-	return paged[core.ContentVersion]{
+	out, err := paged[core.ContentVersion]{
 		columns: versionColumns, from: "content_versions", name: "version", keys: []string{"version"}, desc: true, scan: scanVersion,
 	}.page(ctx, t, page)
+	if err != nil || len(out.Items) == 0 {
+		return out, err
+	}
+	type proven struct {
+		version int64
+		n       int
+	}
+	first := out.Items[len(out.Items)-1]
+	list, err := all(ctx, t, func(row scanner) (x proven, err error) { return x, row.Scan(&x.version, &x.n) },
+		`SELECT content_version, count(DISTINCT finding) FROM finding_events INDEXED BY finding_events_exposed
+		WHERE exposed_move != 0 AND exposed_move > 0 AND at >= ? AND kind = ? AND cause = ? AND content_version >= ? GROUP BY content_version`, ms(first.ActivatedAt), string(core.EventChanged), string(core.CauseContent), first.Version)
+	for _, x := range list {
+		for i := range out.Items {
+			if out.Items[i].Version == x.version {
+				out.Items[i].Proven = x.n
+			}
+		}
+	}
+	return out, err
 }
 
 func (t *tx) AddContentVersion(ctx context.Context, v core.ContentVersion) error {
