@@ -157,6 +157,10 @@ def affected_terms(record: CveRecord) -> list[str]:
     return terms
 
 
+# Ubuntu writes records with the versions of its own packages. The program itself never has such a version.
+_BUILD = re.compile(r"^[0-9]+:|[0-9]ubuntu[0-9]|[+~]deb[0-9]|\.el[0-9]")
+
+
 def product_rows(
     record: CveRecord, product_matches: dict[str, list[str]], source_url: str
 ) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
@@ -209,6 +213,9 @@ def product_rows(
                 spans = changes
             for first, last in spans:
                 introduced = None if first.lower() in _NO_VERSION else first
+                if build := next((v for v in (last, introduced or "") if _BUILD.search(v)), None):
+                    skipped.append(skip(SOURCE_NAME, label, f"{build!r} is the build of a distribution and no version of the project"))
+                    continue
                 if not valid_version(last) or not last[0].isdigit():
                     skipped.append(skip(SOURCE_NAME, label, f"upper bound {last!r} is not a plain version"))
                     continue
