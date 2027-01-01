@@ -30,12 +30,17 @@ const (
 	ModuleAccounts = "loads by itself"
 	// ModuleDevice: it is not loaded. Only a device or root can have it loaded.
 	ModuleDevice = "waits for a device"
+	// ModulePlug: it is not loaded, and a device that somebody can plug in from outside has it
+	// loaded, such as one for USB.
+	ModulePlug = "waits for a plug"
 	// ModuleBlocked: modprobe runs a command that does nothing in its place, or the kernel
 	// loads nothing more.
 	ModuleBlocked = "blocked"
 	// ModuleBlacklisted: no way is left for an account, because of "blacklist" lines alone.
 	ModuleBlacklisted = "blacklisted"
 	ModuleMissing     = "not on this machine"
+	// ModuleNotBuilt: this build of the kernel does not have it.
+	ModuleNotBuilt = "not in this build"
 )
 
 // Text is the reading as a person reads it.

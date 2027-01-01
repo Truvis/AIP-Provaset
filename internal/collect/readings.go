@@ -52,6 +52,7 @@ func Readings(ctx context.Context, t Transport, facts *model.Facts, running *mod
 		}
 	}
 	r.files()
+	r.views()
 	r.small()
 	r.directories()
 	r.processes()
@@ -84,11 +85,14 @@ type reader struct {
 	// rights are what containers and programs without root can do.
 	rights     []rights
 	rightsRead bool
-	others     int // processes without root
-	mounts     []mount
+	others     int  // processes without root
+	root       bool // the scan looks with the rights of root
+	mounts     []diskMount
 	mountsRead bool
-	users      map[string][]string // of a library
-	usersRead  bool
+	// mountsHidden is true when some processes have a view of the disks that this account may not see.
+	mountsHidden bool
+	users        map[string][]string // of a library
+	usersRead    bool
 }
 
 type node struct {
@@ -101,11 +105,12 @@ type node struct {
 type rights struct {
 	caps      uint64
 	container bool
+	person    bool // the account of a person, and not of a service
 	// full is true when the rights are those of the machine, and not of a space of users.
 	full bool
 }
 
-type mount struct{ device, place, kind, options string }
+type diskMount struct{ device, place, kind, options string }
 
 func (r *reader) wants(fact string, names ...string) bool {
 	return slices.ContainsFunc(r.by[fact], func(a applies.Ask) bool {
@@ -128,7 +133,6 @@ func some(yes bool, shown string) model.Reading {
 // --- files ----------------------------------------------------------------------------------
 
 const (
-	mountsFile    = "/proc/mounts"
 	lsmFile       = "/sys/kernel/security/lsm"
 	efiDir        = "/sys/firmware/efi"
 	secureBoot    = "/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
@@ -147,7 +151,7 @@ const (
 // files reads small files of the kernel in one command. None of them holds anything of a
 // person.
 func (r *reader) files() {
-	var want []string
+	want := []string{ownStatusFile}
 	for _, a := range r.by[applies.FactSysctl] {
 		want = append(want, "/proc/sys/"+strings.ReplaceAll(a.Key, ".", "/"))
 	}
@@ -157,7 +161,6 @@ func (r *reader) files() {
 		}
 	}
 	add(r.wants(applies.FactLSM), lsmFile)
-	add(r.wants(applies.FactMounts) || r.wants(applies.FactDiskOptions) || r.wants(applies.FactFileMode), mountsFile)
 	add(r.wants(applies.FactDevices, "sound"), asoundCards)
 	add(r.wants(applies.FactDevices, "raid"), mdstatFile)
 	add(r.wants(applies.FactSettings, "huge-pages"), meminfoFile, overflowPages)
@@ -166,14 +169,45 @@ func (r *reader) files() {
 	add(r.wants(applies.FactNetSetup, "load-balancer"), ipvsFile)
 	slices.Sort(want)
 	r.proc = r.c.readProcs(r.ctx, slices.Compact(want), maxSmallRead)
-	if text, ok := r.proc[mountsFile]; ok && len(text) < maxSmallRead {
-		r.mountsRead = true
-		for line := range strings.SplitSeq(string(text), "\n") {
-			if f := strings.Fields(line); len(f) >= 4 {
-				r.mounts = append(r.mounts, mount{f[0], f[1], f[2], f[3]})
-			}
+	for line := range strings.SplitSeq(string(r.proc[ownStatusFile]), "\n") {
+		if f := strings.Fields(line); len(f) > 2 && f[0] == "Uid:" {
+			r.root = f[2] == "0"
 		}
 	}
+}
+
+// mountsProgram prints each mounted disk once, over all views that the processes of the
+// machine have: a container and a service can have mounted more than what process 1 sees. Of
+// the file systems of the kernel itself it prints the type alone. "hidden" counts views that
+// this account may not read.
+const mountsProgram = `BEGIN{for(i=1;i<ARGC;i++){n=0;while((r=(getline l<ARGV[i]))>0){n++;split(l,p," ");if(p[3]~/^(overlay|proc|sysfs|tmpfs|devtmpfs|devpts|mqueue|cgroup2?|bpf|securityfs|pstore|debugfs|configfs|fusectl|hugetlbfs|ramfs|nsfs)$/)p[1]=p[2]=p[4]="-";` +
+	`k[p[1] " " p[2] " " p[3] " " p[4]]}close(ARGV[i]);if(r<0)h++}for(j in k)print "m " j;print "end " (h+0);exit}`
+
+// views reads what is mounted, for every process.
+func (r *reader) views() {
+	if !r.wants(applies.FactMounts) && !r.wants(applies.FactDiskOptions) && !r.wants(applies.FactFileMode) {
+		return
+	}
+	res, err := r.c.run(r.ctx, "find", "/proc", "-mindepth", "2", "-maxdepth", "2", "-name", "mounts", "-exec", "awk", mountsProgram, "{}", "+")
+	if err != nil {
+		return
+	}
+	ends := 0
+	for line := range strings.SplitSeq(string(res.Stdout), "\n") {
+		switch f := strings.Fields(line); {
+		case len(f) == 5 && f[0] == "m":
+			if m := (diskMount{f[1], f[2], f[3], f[4]}); !slices.Contains(r.mounts, m) {
+				r.mounts = append(r.mounts, m)
+			}
+		case len(f) == 2 && f[0] == "end":
+			// A process that ended in the middle of it looks like a hidden one. Few of them are no
+			// doubt for root, who sees every process.
+			ends++
+			hidden, _ := strconv.Atoi(f[1])
+			r.mountsHidden = r.mountsHidden || hidden > 0 && !r.root
+		}
+	}
+	r.mountsRead = ends > 0 && len(r.mounts) > 0
 }
 
 // ownFiles are files that people write. They can hold passwords and names, so they are read
@@ -387,11 +421,13 @@ func (r *reader) open(n node) bool {
 // --- processes ------------------------------------------------------------------------------
 
 // rightsProgram prints for each process of a container and for each one without root what it
-// may do: "c" or "p", the rights as the kernel writes them, and 1 when they are those of the
-// machine and not of a space of users. Equal ones are printed once with their number.
+// may do: "c" for a container, "u" for the account of a person and "p" for a service, the
+// rights as the kernel writes them, and 1 when they are those of the machine and not of a
+// space of users. Equal ones are printed once with their number. "first" says that process 1
+// was seen: an account from which /proc hides the others sees none of them.
 const rightsProgram = `BEGIN{for(i=1;i<ARGC;i++){f=ARGV[i];u="";c="";n=0;while((getline l<f)>0){split(l,p," ");if(p[1]=="Uid:")u=p[3];else if(p[1]=="NSpid:")n=split(l,q," ")-1;else if(p[1]=="CapEff:"){c=p[2];break}}close(f);` +
-	`if(c==""||u==""||(u=="0"&&n<2))continue;g=f;sub(/status$/,"uid_map",g);m="";w=0;while((getline l<g)>0){m=l;w++}close(g);split(m,p," ");x=(w==1&&p[1]=="0"&&p[2]=="0"&&p[3]=="4294967295");` +
-	`if(w==0)x=1;k[(n>1?"c":"p") " " c " " x]++}for(j in k)print j " " k[j];print "end";exit}`
+	`if(f=="/proc/1/status"&&c!="")print "first";if(c==""||u==""||(u=="0"&&n<2))continue;g=f;sub(/status$/,"uid_map",g);m="";w=0;while((getline l<g)>0){m=l;w++}close(g);split(m,p," ");x=(w==1&&p[1]=="0"&&p[2]=="0"&&p[3]=="4294967295");` +
+	`if(w==0)x=1;k[(n>1?"c":(u>=1000&&u<60000?"u":"p")) " " c " " x]++}for(j in k)print j " " k[j];print "end";exit}`
 
 func (r *reader) processes() {
 	if !r.wants(applies.FactRights) && !r.wants(applies.FactAccounts) && !r.wants(applies.FactNetSetup) {
@@ -401,10 +437,13 @@ func (r *reader) processes() {
 	if err != nil {
 		return
 	}
+	first, ends := false, false
+	defer func() { r.rightsRead = r.rightsRead && first && ends }()
+	r.rightsRead = true
 	for line := range strings.SplitSeq(string(res.Stdout), "\n") {
 		f := strings.Fields(line)
-		if len(f) == 1 && f[0] == "end" {
-			r.rightsRead = true
+		if len(f) == 1 {
+			first, ends = first || f[0] == "first", ends || f[0] == "end"
 		}
 		if len(f) != 4 {
 			continue
@@ -415,29 +454,47 @@ func (r *reader) processes() {
 			r.rightsRead = false
 			return
 		}
-		if f[0] == "p" {
+		if f[0] != "c" {
 			r.others += n
 		}
-		r.rights = append(r.rights, rights{caps: caps, container: f[0] == "c", full: f[2] == "1"})
+		r.rights = append(r.rights, rights{caps: caps, container: f[0] == "c", person: f[0] == "u", full: f[2] == "1"})
 	}
 }
+
+// fileRights names the rights that programs get from their files, whoever starts them, and
+// what it could not find out. Without the program getcap the scripts of the packages say it:
+// no package of Debian brings a file with such rights, its script gives them.
+func (r *reader) fileRights() (names []string, why string) {
+	take := func(text string) {
+		for line := range strings.SplitSeq(strings.ToLower(text), "\n") {
+			found := capNameRE.FindAllString(line, -1)
+			if strings.HasPrefix(line, "/") && len(found) == 0 && strings.Contains(line, "=") {
+				found = []string{"cap_sys_admin"} // "=ep" stands for all of them
+			}
+			names = append(names, found...)
+		}
+	}
+	if res, err := r.c.run(r.ctx, append([]string{"getcap", "-r"}, setuidDirs...)...); err == nil {
+		take(string(res.Stdout))
+		return names, ""
+	}
+	if r.facts.OS == nil || r.facts.Pkg["dpkg"].Manager != model.ManagerDpkg {
+		return nil, "Which programs have rights of their own could not be read."
+	}
+	res, err := r.c.run(r.ctx, "find", dpkgInfo, "-name", "*.postinst", "-exec", "grep", "-hoE", "setcap .*", "{}", "+")
+	if err != nil || strings.Contains(string(res.Stderr), "ermission denied") {
+		return nil, "Which programs have rights of their own could not be read."
+	}
+	take(string(res.Stdout))
+	return names, ""
+}
+
+var capNameRE = regexp.MustCompile(`cap_[a-z_]+`)
 
 // capabilities are the numbers of the rights that a condition can name.
 var capabilities = map[string]uint{"CAP_NET_ADMIN": 12, "CAP_NET_RAW": 13, "CAP_SYS_MODULE": 16, "CAP_SYS_ADMIN": 21, "CAP_PERFMON": 38, "CAP_BPF": 39, "CAP_SYS_RESOURCE": 24}
 
 // --- parts of the kernel --------------------------------------------------------------------
-
-// aliasProgram reads modules.dep, modules.alias and modules.devname of one kernel and prints
-// for each part of a list by which names it, or a part that needs it, can be asked for. Names
-// of devices on a bus are only counted: there are thousands.
-//
-//	a sctp sctp_diag net-pf-16-proto-4-type-2-132
-//	d bnxt_en 5
-const aliasProgram = `function b(s){sub(/.*\//,"",s);sub(/\.ko.*/,"",s);gsub(/-/,"_",s);return s}BEGIN{n=split(W,p,",");for(i=1;i<=n;i++){w[p[i]]=1;v[p[i]]=p[i]}d=ARGV[1];` +
-	`while((getline l<(d "/modules.dep"))>0){k=index(l,":");if(!k)continue;m=b(substr(l,1,k-1));c=split(substr(l,k+1),q," ");for(j=1;j<=c;j++){x=b(q[j]);if(x in w)v[m]=v[m] " " x}e=1}` +
-	`while((getline l<(d "/modules.alias"))>0){c=split(l,q," ");if(q[1]!="alias")continue;m=q[c];gsub(/-/,"_",m);if(!(m in v))continue;h=split(v[m],y," ");a=q[2];g++;` +
-	`for(j=1;j<=h;j++){if(a~/^[a-z0-9_]+[*]?:/&&a!~/^(devname|ip_set_[a-z]+):/)t[y[j]]++;else if(!((y[j] " " m " " a) in s)){s[y[j] " " m " " a];print "a " y[j] " " m " " a}}}` +
-	`for(i in t)print "d " i " " t[i];print "end " (e+0) " " (g+0);exit}`
 
 // plainAlias is an old name of a driver, "mpt2sas". Only root can have a part loaded by a
 // name that the kernel does not make itself: each request of the kernel has a word in front.
@@ -513,52 +570,69 @@ func (r *reader) modules() {
 	if len(look) == 0 {
 		return
 	}
-	slices.Sort(look)
-	via, whole := map[string][][2]string{}, false
-	res, err := r.c.run(r.ctx, "find", modulesDir+"/"+r.facts.Kernel.Release, "-maxdepth", "0", "-exec", "awk", "-v", "W="+strings.Join(slices.Compact(look), ","), aliasProgram, "{}", ";")
-	if err == nil {
-		for line := range strings.SplitSeq(string(res.Stdout), "\n") {
-			switch f := strings.Fields(line); {
-			case len(f) == 4 && f[0] == "a":
-				via[f[1]] = append(via[f[1]], [2]string{f[2], f[3]})
-			case len(f) == 3 && f[0] == "end":
-				whole = f[1] != "0"
-			}
-		}
+	var loads, listed, plugs map[string]bool
+	if k.Asks != nil {
+		loads, listed = r.loadable(k, false), r.loadable(k, true)
+		plugs = r.opened(k, func(part string) bool {
+			return slices.ContainsFunc(k.Buses[part], func(bus string) bool { return slices.Contains(outerBuses, bus) })
+		})
 	}
 	for _, a := range r.by[applies.FactKmod] {
-		name := moduleName(a.Name)
-		if !slices.Contains(look, name) {
-			continue
-		}
-		if !whole {
+		switch name := moduleName(a.Name); {
+		case !slices.Contains(look, name):
+		case loads == nil:
 			r.set(a, model.NotRead("By whom `"+name+"` can be loaded could not be read."))
-			continue
-		}
-		loads, listed := "", ""
-		for _, v := range via[name] {
-			by, alias := v[0], v[1]
-			if k.Blocked != nil && k.Blocked(by) || !r.way(alias) {
-				continue
-			}
-			// A "blacklist" line takes the names of a part away, and nothing else.
-			if k.Listed != nil && k.Listed(by) {
-				listed = by
-				continue
-			}
-			loads = by
-			break
-		}
-		switch {
-		case loads != "":
+		case loads[name]:
 			r.set(a, model.ReadValue(model.ModuleAccounts, "not loaded, and an account can load it"))
-		case listed != "":
+		case listed[name]:
 			r.set(a, model.ReadValue(model.ModuleBlacklisted, "blacklisted"))
+		case plugs[name]:
+			r.set(a, model.ReadValue(model.ModulePlug, "not loaded, and a device that is plugged in has it loaded"))
 		default:
 			r.set(a, model.ReadValue(model.ModuleDevice, "not loaded"))
 		}
 	}
 }
+
+// loadable are the parts that an ordinary account can have loaded, with those that come with
+// them. It takes more for possible than package kernelparts does, which says "in use" and
+// needs a proof for that. Here the proof is needed for the other answer: every name by which
+// the kernel can ask for a part counts, when it is not known that nobody but root or a device
+// makes it ask for that name. ignore leaves the "blacklist" lines out.
+func (r *reader) loadable(k *kernelparts.Machine, ignore bool) map[string]bool {
+	asked := map[string]bool{}
+	for _, x := range k.Asks.Names {
+		if !asked[x.Part] && r.way(x.Name) && (ignore || k.Listed == nil || !k.Listed(x.Part)) {
+			asked[x.Part] = true
+		}
+	}
+	return r.opened(k, func(part string) bool { return asked[part] || k.ByName(part) })
+}
+
+// opened are the parts on the disk that a rule names, with all that are loaded with them.
+func (r *reader) opened(k *kernelparts.Machine, names func(part string) bool) map[string]bool {
+	out := map[string]bool{}
+	var open func(part string)
+	open = func(part string) {
+		if out[part] || k.Blocked != nil && k.Blocked(part) {
+			return
+		}
+		out[part] = true
+		for _, other := range k.Asks.Needs[part] {
+			open(other)
+		}
+	}
+	for part := range k.OnDisk {
+		if names(part) {
+			open(part)
+		}
+	}
+	return out
+}
+
+// outerBuses are those with a plug on the outside of a machine. A card inside of it is not
+// put in by somebody who passes by.
+var outerBuses = []string{"usb", "hid", "sdio", "mmc", "memstick", "pcmcia", "ieee1394", "tbsvc", "typec", "serio", "input", "scsi", "parport", "greybus", "w1"}
 
 // --- disks, tunnels, servers, libraries ---------------------------------------------------------
 
@@ -575,8 +649,13 @@ func (r *reader) disks() {
 	}
 	set, why := map[string]bool{}, ""
 	seen := map[string]bool{}
-	if !r.mountsRead {
+	switch _, there := r.facts.Pkg["udisks2"]; {
+	case !r.mountsRead:
 		why = "The list of mounted disks could not be read."
+	case r.mountsHidden:
+		why = "What containers and services have mounted could not be read."
+	case there:
+		why = "udisks2 lets a person mount a disk of its own."
 	}
 	for _, m := range r.mounts {
 		if m.kind != "ext4" && m.kind != "ext3" && m.kind != "ext2" {

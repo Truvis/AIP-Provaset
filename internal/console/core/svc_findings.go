@@ -170,7 +170,14 @@ func (s *FindingService) Get(ctx context.Context, p Principal, id string) (Findi
 			return d, err
 		}
 		if d.Result != nil { // the store keeps it beside the finding, because it changes without the rest
-			d.Result.InUse = d.Finding.InUse
+			d.Result.InUse, d.Result.Applies = d.Finding.InUse, d.Finding.Applies
+		}
+		if a := d.Finding.Applies; a != nil && len(a.Takes) > 0 {
+			c, err := r.ContentsOfMachine(ctx, d.Finding.Machine.ID)
+			if err != nil {
+				return d, err
+			}
+			d.Conditions = c.Taken(a)
 		}
 		if d.Finding.ExceptionID != "" && d.Finding.Status != d.Finding.State {
 			x, err := r.Exception(ctx, d.Finding.ExceptionID)

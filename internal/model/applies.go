@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Does a flaw apply on this machine? (docs/SPEC.md section 5.4)
+// Does a flaw apply on this machine? (docs/SPEC.md section 5.6)
 //
 // The version of a package says that a flaw is there. Whether somebody can get at it is
 // decided by more: how the program was built, a setting, a device, an account, a person who
@@ -130,6 +130,12 @@ type ConditionRead struct {
 	Keep   string `json:"keep,omitempty"`
 	// Flaws is how many findings of this machine take it.
 	Flaws int `json:"flaws"`
+}
+
+// Setting reports whether the condition was read and can change on the machine, so that the
+// history can say from what to what.
+func (c ConditionRead) Setting() bool {
+	return (c.State == ConditionThere || c.State == ConditionNotThere) && !slices.Contains([]string{ShapeInUse, ShapeCheck, ShapeNotSorted, ShapePerson}, c.Shape)
 }
 
 // Shapes of conditions that no line of the content has: the engine makes them itself.

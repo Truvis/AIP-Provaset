@@ -1,5 +1,5 @@
 // Package applies says for each flaw whether it applies on one machine (docs/SPEC.md
-// section 5.4).
+// section 5.6).
 //
 // The content brings one signed file for each release, applies/<distro>-<release>.jsonl.gz:
 // the conditions, each written once, and the flaws that take them. Package collect asks the
@@ -64,15 +64,15 @@ const (
 // shapes says which facts a condition of a shape can ask.
 var shapes = map[string][]string{
 	ShapeKernelSetting: {FactSysctl, FactLSM, FactFileMode, FactRights},
-	ShapeKernelPart:    {FactKernelConfig},
-	ShapeKernelModule:  {FactKmod, FactKernelService},
+	ShapeKernelPart:    {FactKernelConfig, FactKernelPart},
+	ShapeKernelModule:  {FactKmod, FactKernelService, FactKernelPart},
 	ShapePackagePart:   {FactPackages},
 	ShapeBuildPart:     {FactBuild},
 	ShapeServiceUsed:   {FactApplets, FactKernelService, FactNetSetup},
 	ShapeServerSetting: {FactInstances, FactSettings},
 	ShapeLibraryUsed:   {FactLibraryUsers},
 	ShapeMount:         {FactMounts, FactDiskOptions, FactSettings},
-	ShapeDevice:        {FactDevices, FactKmod, FactNetSetup, FactVirt},
+	ShapeDevice:        {FactDevices, FactKmod, FactKernelPart, FactNetSetup, FactVirt},
 	ShapeAccounts:      {FactAccounts, FactRights},
 	ShapeBoot:          {FactBoot},
 	ShapePerson:        nil,
@@ -96,7 +96,11 @@ type Condition struct {
 	// neither list counts as "could not be read".
 	Open []string `json:"open"`
 	Shut []string `json:"shut"`
-	Asks string   `json:"asks"`
+	// Loose are the values that shut it out at the moment alone: somebody who is not the
+	// administrator can change them, such as with a device that is plugged in. The condition is
+	// not there then, and never proven.
+	Loose []string `json:"loose"`
+	Asks  string   `json:"asks"`
 	// Shown is what was read, with {value} in it.
 	Shown  string `json:"shown"`
 	True   string `json:"true"`
@@ -138,8 +142,8 @@ type Proof struct {
 // Flaws is a line that says what some flaws of a package take.
 type Flaws struct {
 	Package string `json:"package"`
-	// Versions are the source versions for which this was read. For another one the
-	// conditions of the shape build-part count as not read.
+	// Versions are the source versions for which this was read. Another one gets the answer of
+	// a flaw that nobody has read.
 	Versions []string `json:"versions"`
 	IDs      []string `json:"ids"`
 	// All are the conditions that have to be there. In an entry with several names one of
@@ -323,15 +327,15 @@ func (c *Condition) Check() error {
 	}
 	if len(facts) == 0 {
 		switch {
-		case c.Fact != nil || len(c.Open)+len(c.Shut) > 0 || c.Shown != "" || c.Keep != "":
+		case c.Fact != nil || len(c.Open)+len(c.Shut)+len(c.Loose) > 0 || c.Shown != "" || c.Keep != "":
 			return fmt.Errorf("the shape %s has no fact and no values", c.Shape)
 		case c.Word != WordOnlyIf || c.Proven != nil:
 			return fmt.Errorf("the shape %s can say \"only if\" alone, and has no proof", c.Shape)
 		}
 		return nil
 	}
-	if c.Fact == nil || len(c.Open) == 0 || len(c.Shut) == 0 || c.Shown == "" {
-		return fmt.Errorf("the shape %s needs fact, open, shut and shown", c.Shape)
+	if c.Fact == nil || len(c.Open) == 0 || len(c.Shut)+len(c.Loose) == 0 || c.Shown == "" {
+		return fmt.Errorf("the shape %s needs fact, open, shut or loose, and shown", c.Shape)
 	}
 	if !slices.Contains(facts, c.Fact.Fact) {
 		return fmt.Errorf("the shape %s does not ask the fact %s", c.Shape, clip(c.Fact.Fact))
@@ -339,20 +343,22 @@ func (c *Condition) Check() error {
 	if err := c.Fact.Check(); err != nil {
 		return err
 	}
-	for _, v := range slices.Concat(c.Open, c.Shut) {
+	for _, v := range slices.Concat(c.Open, c.Shut, c.Loose) {
 		if err := plain(v, maxText); err != nil {
 			return fmt.Errorf("a value: %w", err)
 		}
 	}
-	for _, v := range c.Open {
-		if matches(c.Shut, v) {
-			return fmt.Errorf("the value %q lets in and shuts out", clip(v))
+	for i, list := range [][]string{c.Open, c.Shut, c.Loose} {
+		for j, other := range [][]string{c.Open, c.Shut, c.Loose} {
+			for _, v := range list {
+				if i != j && matches(other, v) {
+					return fmt.Errorf("the value %q stands in two lists", clip(v))
+				}
+			}
 		}
 	}
-	for _, v := range c.Shut {
-		if matches(c.Open, v) {
-			return fmt.Errorf("the value %q lets in and shuts out", clip(v))
-		}
+	if c.Proven != nil && len(c.Shut) == 0 {
+		return errors.New("proven: no value shuts it for good")
 	}
 	if p := c.Proven; p != nil {
 		if p.How != "lab" && p.How != "code" {

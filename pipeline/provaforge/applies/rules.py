@@ -13,15 +13,15 @@ KINDS = ("condition", "flaws")
 # What a condition of each shape can ask. The same table is in internal/applies/parse.go, and a test holds them together.
 SHAPES: dict[str, tuple[str, ...]] = {
     "kernel-setting": ("sysctl", "lsm", "file_mode", "rights"),
-    "kernel-part": ("kernel_config",),
-    "kernel-module": ("kmod", "kernel_service"),
+    "kernel-part": ("kernel_config", "kernel_part"),
+    "kernel-module": ("kmod", "kernel_service", "kernel_part"),
     "package-part": ("pkg_any",),
     "build-part": ("build",),
     "service-used": ("applets", "kernel_service", "net_setup"),
     "server-setting": ("instances", "settings"),
     "library-used": ("library_users",),
     "mount": ("mounts", "disk_options", "settings"),
-    "device": ("devices", "kmod", "net_setup", "virt"),
+    "device": ("devices", "kmod", "kernel_part", "net_setup", "virt"),
     "accounts": ("accounts", "rights"),
     "boot": ("boot",),
     "person": (),

@@ -4,12 +4,14 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io/fs"
+	"maps"
 	"path"
 	"slices"
 	"strconv"
 	"strings"
 
 	"provaset/internal/applies"
+	"provaset/internal/kernelparts"
 	"provaset/internal/model"
 )
 
@@ -171,7 +173,33 @@ func (r *reader) device(name string) model.Reading {
 	if n > 0 {
 		return model.ReadValue(model.ReadSome, fmt.Sprintf("%d in `%s`", n, class.dirs[0]))
 	}
+	if core := cardCores[name]; core != nil {
+		// A radio that was given to a container is gone from the list of the machine.
+		if k := r.kernel; k == nil || k.Loaded == nil || k.Asks == nil {
+			return model.NotRead("Whether a driver for such a device is loaded could not be read.")
+		} else if by := r.driverOf(k, core); by != "" {
+			return model.NotRead("The driver `" + by + "` is loaded, and its device is not in `" + class.dirs[0] + "`.")
+		}
+	}
 	return model.ReadValue(model.ReadNone, "none in `"+class.dirs[0]+"`")
+}
+
+// cardCores are the parts that every driver of a kind of device needs. Only a driver with a
+// bus counts: the others are protocols on top.
+var cardCores = map[string][]string{"wifi": {"cfg80211", "mac80211"}, "bluetooth": {"bluetooth"}, "wpan": {"mac802154"}}
+
+// driverOf names a loaded driver that needs one of some parts.
+func (r *reader) driverOf(k *kernelparts.Machine, core []string) string {
+	for _, part := range slices.Sorted(maps.Keys(k.Loaded)) {
+		if slices.Contains(core, part) && part != "mac80211" && part != "mac802154" {
+			continue
+		}
+		needs := k.Asks.Needs[part]
+		if slices.ContainsFunc(needs, func(n string) bool { return slices.Contains(core, n) }) && (len(k.Buses[part]) > 0 || core[0] != "bluetooth") {
+			return part
+		}
+	}
+	return ""
 }
 
 // mounted says whether a file system of some types is there, or can be put there by somebody
@@ -189,6 +217,12 @@ func (r *reader) mounted(types []string) model.Reading {
 			return model.ReadValue(applies.Mounted, "ntfs is mounted")
 		}
 		automount = automount || m.kind == "autofs" && m.place != "/proc/sys/fs/binfmt_misc"
+	}
+	if _, there := r.facts.Pkg["udisks2"]; there {
+		return model.ReadValue(applies.ByUser, "udisks2 lets a person mount a disk")
+	}
+	if r.mountsHidden {
+		return model.NotRead("What containers and services have mounted could not be read.")
 	}
 	lines, why := r.says("/etc/fstab", "/etc/fstab.d")
 	if why != "" {
@@ -268,9 +302,10 @@ func plural(n int, what string) string {
 	return fmt.Sprintf("%d %ss", n, what)
 }
 
-// holds says whether a container, or a program without root, has one of some rights on the
-// machine. Rights in a space of users of its own are none here: root there is not root of the
-// machine.
+// holds says whether a container, a program of a person, or a program that everybody can start
+// has one of some rights on the machine. Rights in a space of users of its own are none here:
+// root there is not root of the machine. A service with such a right is no account of somebody:
+// systemd-networkd has several.
 func (r *reader) holds(names []string) model.Reading {
 	if !r.rightsRead {
 		return model.NotRead("The rights of the programs could not be read.")
@@ -286,16 +321,22 @@ func (r *reader) holds(names []string) model.Reading {
 	container, program := false, false
 	for _, x := range r.rights {
 		if x.full && x.caps&mask != 0 {
-			container, program = container || x.container, program || !x.container
+			container, program = container || x.container, program || x.person
 		}
 	}
+	files, why := r.fileRights()
+	onFile := slices.ContainsFunc(files, func(f string) bool { return slices.Contains(names, strings.ToUpper(f)) })
 	switch {
 	case container:
 		return model.ReadValue(model.ReadSome, "a container has the right")
 	case program:
 		return model.ReadValue(model.ReadSome, "a program without root has the right")
+	case onFile:
+		return model.ReadValue(model.ReadSome, "every account can start a program with the right")
+	case why != "":
+		return model.NotRead(why)
 	}
-	return model.ReadValue(model.ReadNone, "no container and no program without root has it")
+	return model.ReadValue(model.ReadNone, "no container and no account has the right")
 }
 
 func (r *reader) boot(name string) model.Reading {

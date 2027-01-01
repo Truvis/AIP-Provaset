@@ -556,7 +556,7 @@ type InUseReader interface {
 }
 
 type InUseWriter interface {
-	SaveUse(ctx context.Context, machineID string, uses map[string]model.Use) error
+	SaveUse(ctx context.Context, machineID string, uses map[string]SeenUse) error
 	SaveContents(ctx context.Context, machineID string, c *MachineContents) error
 }
 ```

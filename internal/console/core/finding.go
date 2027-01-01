@@ -152,6 +152,10 @@ type Finding struct {
 	// InUse says whether the machine uses what the flaw is in, as the last scan that looked
 	// saw it. Nil means that no scan has told yet, and that counts like not known.
 	InUse *model.Use `json:"in_use,omitempty"`
+	// Applies says whether the flaw applies on the machine, as the last scan that looked found
+	// it: the answer, one short reason, and the conditions by their ids in the contents of the
+	// machine. Nil means that no scan has told yet, and that is "not checked".
+	Applies *model.Applies `json:"applies,omitempty"`
 	// MissingFacts are the facts that keep the verdict open.
 	MissingFacts []string `json:"missing_facts,omitempty"`
 	// DetectionSHA256 is the digest of the detection that LastScanID
@@ -445,6 +449,8 @@ type FindingFilter struct {
 	Platforms []string
 	// Use selects findings by what the machine does with the thing that the flaw is in.
 	Use []model.UseState
+	// Answers selects them by whether the flaw applies on the machine.
+	Answers []model.Answer
 	// Exceptions selects findings by the kind of exception that covers them.
 	Exceptions []ExceptionKind
 	// Query matches a part of the detection id, the title, the package or the
@@ -582,6 +588,9 @@ type FindingDetail struct {
 	// Result is the finding as the scanner reported it: matched row,
 	// evidence, missing facts, notes and references.
 	Result *model.Finding `json:"result"`
+	// Conditions are what the flaw takes, in the order of Finding.Applies, with what the last
+	// good scan read. All of them have to be there. Where several stand together, one is enough.
+	Conditions [][]model.ConditionRead `json:"conditions,omitempty"`
 	// Detection is the active version of the detection, nil when it left the
 	// content. The chain of checks takes its conditions and quotes from it.
 	Detection *model.Detection `json:"-"`

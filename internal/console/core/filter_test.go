@@ -17,7 +17,7 @@ func TestFilterRoundTrip(t *testing.T) {
 		States: []FindingState{FindingOpen, FindingAccepted}, Verdicts: []model.Verdict{model.VerdictExposed}, Priorities: []model.Level{model.LevelHigh, model.LevelLow},
 		Machines: []string{"m1", "m2"}, Tags: []string{"a&b=c", "ü"}, DetectionID: det, KEV: &yes, Reviewed: new(bool), NotChecked: &yes, Owners: []string{"db team"}, NoOwner: true,
 		Work: []WorkState{WorkReportedFixed}, DueBefore: t0, Overdue: true, FixKey: Fix{Kind: FixUpdate, Package: "x"}.Key(), FixKinds: []FixKind{FixNone},
-		Use: []model.UseState{model.UseNow, model.UseNotKnown}, Exceptions: []ExceptionKind{ExceptionFalseAlarm}, Query: "100% _", SeenSince: t0, OpenedSince: t1, ClosedSince: DayOf(t1).Time(),
+		Use: []model.UseState{model.UseNow, model.UseNotKnown}, Answers: []model.Answer{model.AnswerYes, model.AnswerNotInUse}, Exceptions: []ExceptionKind{ExceptionFalseAlarm}, Query: "100% _", SeenSince: t0, OpenedSince: t1, ClosedSince: DayOf(t1).Time(),
 		Origin: OriginFeed, Internet: ReachNo, Checked: &yes, DueWithin: 7, NoDue: true, OpenedWithin: 30, OpenedBefore: 90, ClosedWithin: 3650,
 		Platforms: []string{"debian 12", "rhel 9.4"}, Resolutions: []Resolution{ResolvedPackageGone}, DueMet: new(bool),
 	}

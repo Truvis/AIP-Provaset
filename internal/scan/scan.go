@@ -410,8 +410,17 @@ func (s *scanner) target(ctx context.Context, target string) (tr model.TargetRep
 	}
 	if tr.Error == "" && tr.ToFix == nil {
 		inuse.MarkSystems(tr.Findings)
-		tr.Conditions = applies.New(nil, &model.Facts{}).Mark(tr.Findings)
+		tr.Conditions = applies.New(nil, &model.Facts{}, nil).Mark(tr.Findings)
 		tr.ToFix = report.ToFix(tr.Findings, s.setting, nil, shuts(tr.Conditions))
+		said := map[string]*model.Finding{}
+		for i := range tr.Findings {
+			said[tr.Findings[i].ID] = &tr.Findings[i]
+		}
+		for _, r := range found {
+			if f := r.Finding; f != nil && said[f.ID] != nil {
+				f.InUse, f.Applies = said[f.ID].InUse, said[f.ID].Applies
+			}
+		}
 	}
 	s.lacking(&tr)
 	if tr.Error == "" && s.opts.OnResult != nil {

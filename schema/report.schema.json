@@ -7,7 +7,7 @@
   "additionalProperties": false,
   "required": ["schema_version", "scanner_version", "generated_at", "strict", "content", "targets", "summary"],
   "properties": {
-    "schema_version": {"description": "1.1 added kind, review, exploited and affected to findings, bundles to content, and row_data, containers and incomplete to targets. 1.2 is the one with links to threat reports. 1.3 added unless to findings, place to affected packages, not_compared to targets, and device and parts to the summary of the facts. 1.4 added to_fix and inventory to targets. 1.5 added applies to findings and conditions to targets, and the numbers of to_fix are those of the answers. A report of a lower version has none of what a higher one added.", "enum": ["1.0", "1.1", "1.2", "1.3", "1.4", "1.5"]},
+    "schema_version": {"description": "1.1 added kind, review, exploited and affected to findings, bundles to content, and row_data, containers and incomplete to targets. 1.2 is the one with links to threat reports. 1.3 added unless to findings, place to affected packages, not_compared to targets, and device and parts to the summary of the facts. 1.4 added in_use to findings, and to_fix and inventory to targets. 1.5 added applies to findings and conditions to targets, and the severity and the order of to_fix follow the answers. A report of a lower version has none of what a higher one added.", "enum": ["1.0", "1.1", "1.2", "1.3", "1.4", "1.5"]},
     "scanner_version": {"type": "string", "minLength": 1, "maxLength": 64},
     "generated_at": {"$ref": "facts.schema.json#/$defs/timestamp"},
     "strict": {"description": "True when --strict was given or when stale content forced it.", "type": "boolean"},
@@ -52,11 +52,10 @@
       "then": {"properties": {"targets": {"items": {"properties": {
         "conditions": false,
         "findings": {"items": {"properties": {"applies": false}}},
-        "to_fix": {"items": {"required": ["in_use_now", "use", "attacked_use"], "properties": {"applies": false, "attacked_applies": false, "answer": false, "counts": false, "shut_by": false, "why": false}}}
+        "to_fix": {"items": {"properties": {"applies": false, "attacked_applies": false, "answer": false, "counts": false, "shut_by": false, "why": false}}}
       }}}}},
       "else": {"properties": {"targets": {"items": {"properties": {
-        "findings": {"items": {"properties": {"in_use": false}}},
-        "to_fix": {"items": {"required": ["applies", "attacked_applies", "answer", "counts"], "properties": {"in_use_now": false, "use": false, "attacked_use": false}}}
+        "to_fix": {"items": {"required": ["applies", "attacked_applies", "answer", "counts"]}}
       }}}}}
     }
   ],
@@ -225,7 +224,7 @@
           }
         },
         "in_use": {
-          "description": "Of a report of version 1.4. What the machine does with the thing that the flaw is in. It changes no verdict and no count. Absent when nobody looked, which counts like in_use.",
+          "description": "What the machine does with the thing that the flaw is in. It changes no verdict and no count. Absent when nobody looked. It is one of the conditions behind applies.",
           "type": "object",
           "additionalProperties": false,
           "required": ["state", "how"],
@@ -282,7 +281,6 @@
         "newer_branch": {"description": "True when nobody names a repaired version for the branch of the installed one: fixed_version is then the first one of a newer branch.", "type": "boolean"}
       }
     },
-    "use_state": {"enum": ["in_use", "not_known", "on_disk", "blocked", "not_installed", "not_built"]},
     "answer": {"description": "yes: everything that the flaw takes is there. not_checked: something could not be read, or nobody has read the flaw. only_if: something more has to happen, or what shuts it out is not proven. protected and not_in_use: what shuts it out was read on this machine and is proven.", "enum": ["yes", "not_checked", "only_if", "protected", "not_in_use"]},
     "answer_counts": {
       "description": "How many flaws have which answer.",
@@ -312,13 +310,14 @@
         "flaws": {"description": "How many findings of the machine take it.", "$ref": "#/$defs/count"}
       }
     },
+    "use_state": {"enum": ["in_use", "not_known", "can_start", "on_disk", "blocked", "not_installed", "not_built"]},
     "use_counts": {
-      "description": "Of a report of version 1.4. How many flaws are in each state.",
+      "description": "How many flaws are in each state of use.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["in_use", "not_known", "on_disk", "blocked", "not_installed", "not_built"],
+      "required": ["in_use", "not_known", "can_start", "on_disk", "blocked", "not_installed", "not_built"],
       "properties": {
-        "in_use": {"$ref": "#/$defs/count"}, "not_known": {"$ref": "#/$defs/count"}, "on_disk": {"$ref": "#/$defs/count"},
+        "in_use": {"$ref": "#/$defs/count"}, "not_known": {"$ref": "#/$defs/count"}, "can_start": {"$ref": "#/$defs/count"}, "on_disk": {"$ref": "#/$defs/count"},
         "blocked": {"$ref": "#/$defs/count"}, "not_installed": {"$ref": "#/$defs/count"}, "not_built": {"$ref": "#/$defs/count"}
       }
     },
@@ -326,14 +325,14 @@
       "description": "One thing to fix: an update, a package without one, or a setting (SPEC section 5.5).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["kind", "severity", "highest", "flaws", "attacked", "first"],
+      "required": ["kind", "severity", "highest", "flaws", "use", "attacked", "attacked_use", "first"],
       "properties": {
         "kind": {"enum": ["update", "restart", "setting", "subscription", "newer_branch", "release", "none", "other"]},
         "possible": {"type": "boolean"},
         "package": {"description": "The source package, the program or the system.", "type": "string", "maxLength": 256},
         "module": {"type": "string", "maxLength": 129},
         "installed": {"description": "The installed package that stands for it.", "type": "string", "maxLength": 256},
-        "place": {"type": "string", "maxLength": 4096},
+        "places": {"description": "Where it lies, when no package brought it. Each has to be updated.", "type": "array", "minItems": 1, "maxItems": 50, "items": {"type": "string", "minLength": 1, "maxLength": 4096}},
         "kernel": {"description": "Its flaws are looked up in the parts of the kernel, and an update counts after a restart of the machine.", "type": "boolean"},
         "version": {"type": "string", "maxLength": 256},
         "fixed_version": {"description": "The lowest version that ends every flaw of the entry.", "type": "string", "maxLength": 256},
@@ -359,13 +358,14 @@
           }
         },
         "attacked_applies": {"$ref": "#/$defs/answer_counts"},
-        "in_use_now": {"type": "boolean"},
         "flaws": {"$ref": "#/$defs/count"},
         "use": {"$ref": "#/$defs/use_counts"},
         "attacked": {"$ref": "#/$defs/count"},
         "attacked_use": {"$ref": "#/$defs/use_counts"},
         "attacked_ids": {"type": "array", "maxItems": 20, "items": {"$ref": "detection.schema.json#/$defs/id"}},
         "first": {"type": "array", "maxItems": 5, "items": {"$ref": "detection.schema.json#/$defs/id"}},
+        "how": {"description": "How it is used, or why nobody knows: that of its most urgent flaw. Absent for a kernel, whose flaws are in many parts.", "$ref": "facts.schema.json#/$defs/use_how"},
+        "part": {"type": "string", "maxLength": 200},
         "programs": {"type": "array", "maxItems": 12, "items": {"$ref": "facts.schema.json#/$defs/text"}},
         "reach": {"$ref": "facts.schema.json#/$defs/reach"},
         "restart": {"enum": ["machine", "programs"]}
@@ -393,7 +393,7 @@
               "source": {"type": "string", "maxLength": 256},
               "arch": {"type": "string", "maxLength": 64},
               "maker": {"description": "Who built it, as the package itself says.", "type": "string", "maxLength": 256},
-              "in_use": {"enum": ["runs", "on_demand", "starts", "any_account"]}
+              "in_use": {"enum": ["runs", "on_demand", "starts", "scheduled", "at_login", "any_account"]}
             }
           }
         },

@@ -373,6 +373,7 @@ var commands = map[string]bool{
 	"dpkg-query": true, // which package a file belongs to
 	"apk":        true, // the same
 	"find":       true, // names below a directory. It hands them to stat, and in running.go to cat, awk and grep
+	"getcap":     true, // which programs have rights of their own
 	"tail":       true, // the end of an archive, where the names of its files stand
 	"cut":        true, // the first column of the list of the parts of the kernel
 	"dumpe2fs":   true, // with -h alone: the features of a disk with ext4

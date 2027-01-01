@@ -1021,7 +1021,7 @@ paths:
           explode: true
         - name: use
           in: query
-          description: 'what the machine does with the thing that the flaw is in: in_use, not_known, on_disk, blocked, not_installed, not_built. Repeat it for several'
+          description: 'what the machine does with the thing that the flaw is in: in_use, not_known, can_start, on_disk, blocked, not_installed, not_built. Repeat it for several'
           schema:
             type: array
             items:
@@ -1285,7 +1285,7 @@ paths:
           explode: true
         - name: use
           in: query
-          description: 'what the machine does with the thing that the flaw is in: in_use, not_known, on_disk, blocked, not_installed, not_built. Repeat it for several'
+          description: 'what the machine does with the thing that the flaw is in: in_use, not_known, can_start, on_disk, blocked, not_installed, not_built. Repeat it for several'
           schema:
             type: array
             items:
@@ -1560,7 +1560,7 @@ paths:
           explode: true
         - name: use
           in: query
-          description: 'what the machine does with the thing that the flaw is in: in_use, not_known, on_disk, blocked, not_installed, not_built. Repeat it for several'
+          description: 'what the machine does with the thing that the flaw is in: in_use, not_known, can_start, on_disk, blocked, not_installed, not_built. Repeat it for several'
           schema:
             type: array
             items:
@@ -1794,7 +1794,7 @@ paths:
           explode: true
         - name: use
           in: query
-          description: 'what the machine does with the thing that the flaw is in: in_use, not_known, on_disk, blocked, not_installed, not_built. Repeat it for several'
+          description: 'what the machine does with the thing that the flaw is in: in_use, not_known, can_start, on_disk, blocked, not_installed, not_built. Repeat it for several'
           schema:
             type: array
             items:
@@ -3626,7 +3626,7 @@ paths:
           explode: true
         - name: use
           in: query
-          description: 'what the machine does with the thing that the flaw is in: in_use, not_known, on_disk, blocked, not_installed, not_built. Repeat it for several'
+          description: 'what the machine does with the thing that the flaw is in: in_use, not_known, can_start, on_disk, blocked, not_installed, not_built. Repeat it for several'
           schema:
             type: array
             items:
@@ -3860,7 +3860,7 @@ paths:
           explode: true
         - name: use
           in: query
-          description: 'what the machine does with the thing that the flaw is in: in_use, not_known, on_disk, blocked, not_installed, not_built. Repeat it for several'
+          description: 'what the machine does with the thing that the flaw is in: in_use, not_known, can_start, on_disk, blocked, not_installed, not_built. Repeat it for several'
           schema:
             type: array
             items:
@@ -6843,6 +6843,42 @@ components:
         since:
           type: string
           format: date-time
+        how:
+          type: string
+          enum:
+            - loaded
+            - built_in
+            - runs
+            - on_demand
+            - starts
+            - scheduled
+            - at_login
+            - any_account
+            - loadable
+            - not_loaded
+            - not_running
+            - blocked
+            - loading_off
+            - no_package
+            - no_setting
+            - no_kernel_file
+            - not_told
+            - no_data
+            - no_list
+            - other_build
+            - read
+            - recent
+            - named
+            - needed
+            - others_run
+            - at_start
+            - offline
+        part:
+          type: string
+        places:
+          type: array
+          items:
+            type: string
         programs:
           type: array
           items:
@@ -6982,9 +7018,12 @@ components:
             - loaded
             - built_in
             - runs
-            - starts
             - on_demand
+            - starts
+            - scheduled
+            - at_login
             - any_account
+            - loadable
             - not_loaded
             - not_running
             - blocked
@@ -6997,6 +7036,10 @@ components:
             - no_list
             - other_build
             - read
+            - recent
+            - named
+            - needed
+            - others_run
             - at_start
             - offline
     KernelFact:
@@ -7613,9 +7656,12 @@ components:
             - loaded
             - built_in
             - runs
-            - starts
             - on_demand
+            - starts
+            - scheduled
+            - at_login
             - any_account
+            - loadable
             - not_loaded
             - not_running
             - blocked
@@ -7628,6 +7674,10 @@ components:
             - no_list
             - other_build
             - read
+            - recent
+            - named
+            - needed
+            - others_run
             - at_start
             - offline
         programs:
@@ -7651,6 +7701,42 @@ components:
       properties:
         package:
           type: string
+        how:
+          type: string
+          enum:
+            - loaded
+            - built_in
+            - runs
+            - on_demand
+            - starts
+            - scheduled
+            - at_login
+            - any_account
+            - loadable
+            - not_loaded
+            - not_running
+            - blocked
+            - loading_off
+            - no_package
+            - no_setting
+            - no_kernel_file
+            - not_told
+            - no_data
+            - no_list
+            - other_build
+            - read
+            - recent
+            - named
+            - needed
+            - others_run
+            - at_start
+            - offline
+        part:
+          type: string
+        places:
+          type: array
+          items:
+            type: string
         programs:
           type: array
           items:
@@ -8485,9 +8571,12 @@ components:
             - loaded
             - built_in
             - runs
-            - starts
             - on_demand
+            - starts
+            - scheduled
+            - at_login
             - any_account
+            - loadable
             - not_loaded
             - not_running
             - blocked
@@ -8500,6 +8589,10 @@ components:
             - no_list
             - other_build
             - read
+            - recent
+            - named
+            - needed
+            - others_run
             - at_start
             - offline
         ports:
@@ -9608,6 +9701,7 @@ components:
           enum:
             - in_use
             - not_known
+            - can_start
             - on_disk
             - blocked
             - not_installed
@@ -9618,9 +9712,12 @@ components:
             - loaded
             - built_in
             - runs
-            - starts
             - on_demand
+            - starts
+            - scheduled
+            - at_login
             - any_account
+            - loadable
             - not_loaded
             - not_running
             - blocked
@@ -9633,6 +9730,10 @@ components:
             - no_list
             - other_build
             - read
+            - recent
+            - named
+            - needed
+            - others_run
             - at_start
             - offline
         part:
@@ -9642,6 +9743,7 @@ components:
       required:
         - in_use
         - not_known
+        - can_start
         - on_disk
         - blocked
         - not_installed
@@ -9650,6 +9752,8 @@ components:
         in_use:
           type: integer
         not_known:
+          type: integer
+        can_start:
           type: integer
         on_disk:
           type: integer

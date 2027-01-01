@@ -67,6 +67,8 @@ func sampleUse(r model.Finding) *model.Use {
 			return &model.Use{State: model.UseNow, How: model.HowBuiltIn}
 		case n%7 == 0:
 			return &model.Use{State: model.UseNotBuilt, How: model.HowNoSetting, Part: part}
+		case n%11 == 0:
+			return &model.Use{State: model.UseCanStart, How: model.HowLoadable, Part: part}
 		case n%len(sampleParts) < len(sampleParts)/2:
 			return &model.Use{State: model.UseNow, How: model.HowLoaded, Part: part}
 		}
@@ -84,6 +86,60 @@ func sampleUse(r model.Finding) *model.Use {
 	return &model.Use{State: model.UseNotKnown, How: model.HowNotTold}
 }
 
+// sampleConditions are some of those that flaws of the sample take, with what the machines say.
+var sampleConditions = []model.ConditionRead{
+	{ID: "account-here", Shape: "accounts", Asks: "Somebody here is not root", Read: "3 accounts", State: model.ConditionThere, Means: "An account or a program without root is enough."},
+	{ID: "bpf-for-accounts", Shape: "kernel-setting", Asks: "Accounts may load BPF programs", Read: "`kernel.unprivileged_bpf_disabled 2`", State: model.ConditionNotThere, Means: "Only root can load BPF programs.", Proven: true, Keep: "Keep `kernel.unprivileged_bpf_disabled 2`."},
+	{ID: "own-networks-for-accounts", Shape: "kernel-setting", Asks: "Accounts may make a network of their own", Read: "`kernel.unprivileged_userns_clone 1`", State: model.ConditionThere, Means: "Every account can be administrator of a network of its own.", ShutBy: "kernel.unprivileged_userns_clone=0"},
+	{ID: "part-built", Shape: "kernel-part", Asks: "This kernel has the part", Read: "it is not in this build of the kernel", State: model.ConditionNotThere, Means: "The part is not in this kernel.", Proven: true},
+	{ID: "not-read-yet", Shape: model.ShapeNotSorted, Asks: "What else this flaw takes", Read: "Nobody has read this flaw yet", State: model.ConditionNotRead},
+	{ID: "strange-file", Shape: model.ShapePerson, Asks: "Somebody opens a strange file with it", Read: "The machine cannot show it", State: model.ConditionPerson},
+	{ID: "service-runs", Shape: "service-used", Asks: "The server with the flaw runs", Read: "It runs", State: model.ConditionThere, ShutBy: "stop the server"},
+}
+
+// sampleApplies is whether a flaw of the sample applies, by what the machine does with it.
+func sampleApplies(r model.Finding, u *model.Use) *model.Applies {
+	a := func(answer model.Answer, why string, takes ...string) *model.Applies {
+		out := &model.Applies{Answer: answer, Why: why}
+		for _, id := range takes {
+			out.Takes = append(out.Takes, []string{id})
+		}
+		return out
+	}
+	switch n := numberOf(r.ID); {
+	case u.State == model.UseNotBuilt:
+		return a(model.AnswerNotInUse, "Not built into this kernel", "part-built")
+	case r.Verdict == model.VerdictAffectedNotExposed && n%2 == 0:
+		return a(model.AnswerOnlyIf, "somebody opens a strange file with it", "strange-file")
+	case u.How == model.HowBuiltIn && n%2 == 0:
+		return a(model.AnswerProtected, "unprivileged_bpf_disabled 2", "account-here", "bpf-for-accounts")
+	case u.How == model.HowBuiltIn, u.How == model.HowLoadable:
+		return a(model.AnswerYes, "unprivileged_userns_clone 1", "account-here", "own-networks-for-accounts")
+	case u.State == model.UseNow && r.Verdict == model.VerdictExposed && n%3 != 0:
+		return a(model.AnswerYes, "The server with the flaw runs", "service-runs")
+	}
+	return a(model.AnswerNotChecked, "Nobody has read this flaw yet", "not-read-yet")
+}
+
+// conditionsOf are those that the open findings of a machine take.
+func (w *World) conditionsOf(m *machine) (out []model.ConditionRead) {
+	flaws := map[string]int{}
+	for _, f := range w.findings {
+		if f.machine == m && f.Applies != nil && f.State == core.FindingOpen {
+			for _, names := range f.Applies.Takes {
+				flaws[names[0]]++
+			}
+		}
+	}
+	for _, c := range sampleConditions {
+		if c.Flaws = flaws[c.ID]; c.Flaws > 0 {
+			out = append(out, c)
+		}
+	}
+	slices.SortFunc(out, func(a, b model.ConditionRead) int { return cmp.Compare(a.ID, b.ID) })
+	return out
+}
+
 // contentsOf is what a machine of the sample has. A web address has nothing.
 func (w *World) contentsOf(m *machine) core.MachineContents {
 	if m.LastGoodScanAt.IsZero() || len(m.packages) == 0 {
@@ -95,7 +151,7 @@ func (w *World) contentsOf(m *machine) core.MachineContents {
 	if strings.HasPrefix(m.platform, "rhel") {
 		maker = "Red Hat, Inc."
 	}
-	c := core.MachineContents{Measured: true, At: m.LastGoodScanAt, Inventory: inv}
+	c := core.MachineContents{Measured: true, At: m.LastGoodScanAt, Inventory: inv, Conditions: w.conditionsOf(m)}
 	for name, p := range m.packages {
 		x := model.InventoryPackage{Name: name, Version: p[0], Arch: "amd64", Maker: maker}
 		if p[1] != name {
@@ -104,7 +160,7 @@ func (w *World) contentsOf(m *machine) core.MachineContents {
 		if run, ok := samplePrograms[name]; ok {
 			x.InUse = model.HowRuns
 			inv.Programs = append(inv.Programs, model.RunningProgram{Name: run.name, Package: name, Version: p[0], Account: run.account, Processes: 1 + numberOf(name)%4, Since: start, Unit: run.unit, Ports: run.ports})
-			c.Users = append(c.Users, core.PackageUsers{Package: p[1], Programs: []string{run.name}, Reach: model.ReachOf(run.ports), Restart: model.StartPrograms})
+			c.Users = append(c.Users, core.PackageUsers{Package: p[1], How: model.HowRuns, Part: run.name, Programs: []string{run.name}, Reach: model.ReachOf(run.ports), Restart: model.StartPrograms})
 		} else if strings.HasPrefix(name, "lib") {
 			x.InUse = model.HowRuns
 		}
@@ -190,8 +246,10 @@ func (s inUse) CountToFix(ctx context.Context, p core.Principal, f core.FindingF
 	}
 	for _, x := range found {
 		out.Findings.Add(x.InUse)
+		out.Applies.Add(x.Applies)
 		if x.KEV {
 			out.Attacked.Add(x.InUse)
+			out.AttackedApplies.Add(x.Applies)
 		}
 	}
 	if len(f.Verdicts) == 0 {

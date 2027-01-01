@@ -1,0 +1,129 @@
+package kernelparts
+
+import (
+	"slices"
+	"strings"
+)
+
+// Asks is what makes the kernel load parts by itself. A program opens a socket of a kind that
+// the kernel does not know yet, the kernel runs modprobe with a name such as "net-pf-38", and
+// modules.alias says which part has that name. Most of these requests need no rights at all.
+type Asks struct {
+	// Names are the names under which the kernel asks for parts, as modules.alias and the
+	// configuration of modprobe give them. Those of devices on a bus are not among them.
+	Names []Ask
+	// Needs are the parts that are loaded together with a part.
+	Needs map[string][]string
+	// Ignored reports a part that modprobe leaves out when it was asked for by one of its names
+	// ("blacklist").
+	Ignored func(part string) bool
+	// Nodes are the files of devices that every account may open, without "/dev/".
+	Nodes map[string]bool
+	// Disciplines is false when only root has line disciplines loaded (dev.tty.ldisc_autoload).
+	Disciplines bool
+	// Namespaces is false when an ordinary account cannot make a user namespace. In one of its
+	// own it has the rights that mounting, netfilter and links ask for.
+	Namespaces bool
+
+	open map[string]bool // what an account can have loaded, once it was asked for
+}
+
+// Ask is one name and the part behind it.
+type Ask struct{ Name, Part string }
+
+type sure byte
+
+const (
+	no sure = iota
+	maybe
+	yes
+)
+
+// Every account has these asked for: a socket of a family or protocol, and a program of
+// another form. partsByAll are asked for by their own names, by a socket of AF_ALG or of RDS.
+var (
+	askedByAll = []string{"net-pf-", "can-proto-", "bt-proto-", "binfmt-"}
+	partsByAll = []string{"algif_", "rds_"}
+)
+
+// askedInNamespace are asked for with rights that an account has in a user namespace of its own:
+// file systems, netfilter, kinds of links, the rules of traffic, IPsec.
+var askedInNamespace = []string{"fs-", "nft-", "nfnetlink-", "nf-", "nf_", "nfct-", "ip_set", "ip_conntrack", "ip_nat", "ipt_", "ip6t_", "arpt_", "ebt_", "xt_", "rtnl-", "net-sch-", "net-cls-", "net-act-", "ematch-",
+	"xfrm-", "net-l2tp-", "vport-", "team-", "can-gw", "crypto-"}
+
+// partsInNamespace are parts that the kernel asks for by their own name there.
+var partsInNamespace = []string{"sch_", "cls_", "act_", "em_", "xt_", "ipt_", "ip6t_", "arpt_", "ebt_", "iptable_", "ip6table_", "arptable_", "ebtable_", "nft_", "nf_", "ip_vs", "ip_set", "nls_"}
+
+// ByName reports whether the kernel asks for a part by its own name for an ordinary account,
+// in a user namespace or without one. A "blacklist" line does not stop that.
+func (k *Machine) ByName(part string) bool {
+	return begins(part, partsByAll) || begins(part, partsInNamespace) || slices.Contains(plainRequests, part)
+}
+
+// plainRequests are the other parts that the kernel asks for without a word in front of the
+// name, where the one who makes it ask need not be root of the machine: found by reading every
+// call of request_module in Linux 6.12.122. An ioctl on any socket asks for the first two.
+var plainRequests = []string{"bridge", "8021q", "br_netfilter", "pppoatm", "br2684", "mpoa", "clip", "lec", "nfnetlink_log", "ts_kmp", "ts_bm", "ts_fsm"}
+
+func begins(name string, with []string) bool {
+	return slices.ContainsFunc(with, func(p string) bool { return strings.HasPrefix(name, p) })
+}
+
+// canLoad reports whether an ordinary account can have a part loaded.
+func (k *Machine) canLoad(part string) sure {
+	a := k.Asks
+	if a == nil {
+		return maybe
+	}
+	if a.open == nil {
+		a.open = map[string]bool{}
+		for part := range k.OnDisk {
+			if begins(part, partsByAll) || a.Namespaces && begins(part, partsInNamespace) {
+				k.opens(part)
+			}
+		}
+		for _, x := range a.Names {
+			if a.asked(x.Name) && (a.Ignored == nil || !a.Ignored(x.Part)) {
+				k.opens(x.Part)
+			}
+		}
+		// The algorithms are reached through a socket of AF_ALG, or with the rights above.
+		if k.there("af_alg") {
+			for _, x := range a.Names {
+				if strings.HasPrefix(x.Name, "crypto-") && (a.Ignored == nil || !a.Ignored(x.Part)) {
+					k.opens(x.Part)
+				}
+			}
+		}
+	}
+	if a.open[part] {
+		return yes
+	}
+	return no
+}
+
+// opens notes a part and those that are loaded with it.
+func (k *Machine) opens(part string) {
+	if k.Asks.open[part] || k.Blocked != nil && k.Blocked(part) {
+		return
+	}
+	k.Asks.open[part] = true
+	for _, other := range k.Asks.Needs[part] {
+		k.opens(other)
+	}
+}
+
+// there reports whether an account gets at a part: it is in the kernel, loaded, or can be.
+func (k *Machine) there(part string) bool {
+	return k.Loaded[part] || k.BuiltIn[part] || k.Settings["CRYPTO_USER_API"] == 'y' || k.Asks.open[part]
+}
+
+func (a *Asks) asked(name string) bool {
+	if node, ok := strings.CutPrefix(name, "devname:"); ok {
+		return a.Nodes[node]
+	}
+	if strings.HasPrefix(name, "tty-ldisc-") {
+		return a.Disciplines
+	}
+	return begins(name, askedByAll) || a.Namespaces && begins(name, askedInNamespace)
+}

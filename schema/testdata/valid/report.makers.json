@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.4",
+  "schema_version": "1.5",
   "scanner_version": "0.2.0",
   "generated_at": "2026-12-26T01:00:00Z",
   "strict": false,
@@ -137,20 +137,37 @@
           "title": "This device gets no security fixes any more",
           "severity": "high",
           "highest": "high",
-          "in_use_now": true,
+          "counts": true,
           "flaws": 1,
+          "answer": "not_checked",
+          "applies": {
+            "yes": 0,
+            "not_checked": 1,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "use": {
             "in_use": 0,
             "not_known": 1,
+            "can_start": 0,
             "on_disk": 0,
             "blocked": 0,
             "not_installed": 0,
             "not_built": 0
           },
           "attacked": 0,
+          "attacked_applies": {
+            "yes": 0,
+            "not_checked": 0,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "attacked_use": {
             "in_use": 0,
             "not_known": 0,
+            "can_start": 0,
             "on_disk": 0,
             "blocked": 0,
             "not_installed": 0,
@@ -168,20 +185,37 @@
           "fixed_version": "12.5.0.9",
           "severity": "unknown",
           "highest": "unknown",
-          "in_use_now": true,
+          "counts": true,
           "flaws": 2,
+          "answer": "yes",
+          "applies": {
+            "yes": 2,
+            "not_checked": 0,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "use": {
             "in_use": 2,
             "not_known": 0,
+            "can_start": 0,
             "on_disk": 0,
             "blocked": 0,
             "not_installed": 0,
             "not_built": 0
           },
           "attacked": 0,
+          "attacked_applies": {
+            "yes": 0,
+            "not_checked": 0,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "attacked_use": {
             "in_use": 0,
             "not_known": 0,
+            "can_start": 0,
             "on_disk": 0,
             "blocked": 0,
             "not_installed": 0,
@@ -190,7 +224,29 @@
           "first": [
             "CVE-2099-0201",
             "CVE-2099-0202"
-          ]
+          ],
+          "how": "runs",
+          "part": "ivanti-epmm"
+        }
+      ],
+      "conditions": [
+        {
+          "id": "use-not-told",
+          "shape": "in-use",
+          "asks": "It is used here",
+          "read": "Not known",
+          "state": "not_read",
+          "proven": false,
+          "flaws": 2
+        },
+        {
+          "id": "use-runs-ivanti-epmm",
+          "shape": "in-use",
+          "asks": "It is used here",
+          "read": "Runs now",
+          "state": "there",
+          "proven": false,
+          "flaws": 2
         }
       ],
       "findings": [
@@ -221,6 +277,15 @@
               "fixed_version": "12.5.0.9"
             }
           ],
+          "applies": {
+            "answer": "yes",
+            "why": "Runs now",
+            "takes": [
+              [
+                "use-runs-ivanti-epmm"
+              ]
+            ]
+          },
           "in_use": {
             "state": "in_use",
             "how": "runs",
@@ -283,6 +348,15 @@
               "fixed_version": "12.5.0.9"
             }
           ],
+          "applies": {
+            "answer": "yes",
+            "why": "Runs now",
+            "takes": [
+              [
+                "use-runs-ivanti-epmm"
+              ]
+            ]
+          },
           "in_use": {
             "state": "in_use",
             "how": "runs",
@@ -375,7 +449,16 @@
               "url": "https://www.cve.org/CVERecord?id=CVE-2099-0203",
               "kind": "tracker"
             }
-          ]
+          ],
+          "applies": {
+            "answer": "not_checked",
+            "why": "Not known",
+            "takes": [
+              [
+                "use-not-told"
+              ]
+            ]
+          }
         },
         {
           "id": "MODEL-EOL",
@@ -412,7 +495,16 @@
               "url": "https://example.org/end",
               "kind": "vendor"
             }
-          ]
+          ],
+          "applies": {
+            "answer": "not_checked",
+            "why": "Not known",
+            "takes": [
+              [
+                "use-not-told"
+              ]
+            ]
+          }
         }
       ],
       "counts": {
@@ -493,20 +585,37 @@
           "title": "CVE-2099-0101",
           "severity": "unknown",
           "highest": "unknown",
-          "in_use_now": true,
+          "counts": true,
           "flaws": 1,
+          "answer": "yes",
+          "applies": {
+            "yes": 1,
+            "not_checked": 0,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "use": {
             "in_use": 1,
             "not_known": 0,
+            "can_start": 0,
             "on_disk": 0,
             "blocked": 0,
             "not_installed": 0,
             "not_built": 0
           },
           "attacked": 0,
+          "attacked_applies": {
+            "yes": 0,
+            "not_checked": 0,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "attacked_use": {
             "in_use": 0,
             "not_known": 0,
+            "can_start": 0,
             "on_disk": 0,
             "blocked": 0,
             "not_installed": 0,
@@ -514,7 +623,20 @@
           },
           "first": [
             "CVE-2099-0101"
-          ]
+          ],
+          "how": "runs",
+          "part": "windows"
+        }
+      ],
+      "conditions": [
+        {
+          "id": "use-runs-windows",
+          "shape": "in-use",
+          "asks": "It is used here",
+          "read": "Runs now",
+          "state": "there",
+          "proven": false,
+          "flaws": 1
         }
       ],
       "findings": [
@@ -545,6 +667,15 @@
               "fixed_version": "10.0.26100.33822"
             }
           ],
+          "applies": {
+            "answer": "yes",
+            "why": "Runs now",
+            "takes": [
+              [
+                "use-runs-windows"
+              ]
+            ]
+          },
           "in_use": {
             "state": "in_use",
             "how": "runs",
@@ -649,20 +780,37 @@
           "title": "Synthetic CVE-2099-0002",
           "severity": "high",
           "highest": "high",
-          "in_use_now": true,
+          "counts": true,
           "flaws": 1,
+          "answer": "not_checked",
+          "applies": {
+            "yes": 0,
+            "not_checked": 1,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "use": {
             "in_use": 0,
             "not_known": 1,
+            "can_start": 0,
             "on_disk": 0,
             "blocked": 0,
             "not_installed": 0,
             "not_built": 0
           },
           "attacked": 0,
+          "attacked_applies": {
+            "yes": 0,
+            "not_checked": 0,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "attacked_use": {
             "in_use": 0,
             "not_known": 0,
+            "can_start": 0,
             "on_disk": 0,
             "blocked": 0,
             "not_installed": 0,
@@ -670,27 +818,45 @@
           },
           "first": [
             "CVE-2099-0002"
-          ]
+          ],
+          "how": "not_told"
         },
         {
           "kind": "release",
           "title": "Example Player has had no security fixes since 2020-12-31",
           "severity": "high",
           "highest": "high",
-          "in_use_now": true,
+          "counts": true,
           "flaws": 1,
+          "answer": "not_checked",
+          "applies": {
+            "yes": 0,
+            "not_checked": 1,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "use": {
             "in_use": 0,
             "not_known": 1,
+            "can_start": 0,
             "on_disk": 0,
             "blocked": 0,
             "not_installed": 0,
             "not_built": 0
           },
           "attacked": 0,
+          "attacked_applies": {
+            "yes": 0,
+            "not_checked": 0,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "attacked_use": {
             "in_use": 0,
             "not_known": 0,
+            "can_start": 0,
             "on_disk": 0,
             "blocked": 0,
             "not_installed": 0,
@@ -704,26 +870,46 @@
           "kind": "update",
           "package": "example-browser",
           "installed": "example-browser",
-          "place": "/home/demo/browser",
+          "places": [
+            "/home/demo/browser",
+            "/opt/browser"
+          ],
           "version": "131.0.1",
           "fixed_version": "131.0.2",
           "title": "CVE-2099-0501",
           "severity": "unknown",
           "highest": "unknown",
-          "in_use_now": true,
+          "counts": true,
           "flaws": 1,
+          "answer": "not_checked",
+          "applies": {
+            "yes": 0,
+            "not_checked": 1,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "use": {
             "in_use": 0,
             "not_known": 1,
+            "can_start": 0,
             "on_disk": 0,
             "blocked": 0,
             "not_installed": 0,
             "not_built": 0
           },
           "attacked": 0,
+          "attacked_applies": {
+            "yes": 0,
+            "not_checked": 0,
+            "only_if": 0,
+            "protected": 0,
+            "not_in_use": 0
+          },
           "attacked_use": {
             "in_use": 0,
             "not_known": 0,
+            "can_start": 0,
             "on_disk": 0,
             "blocked": 0,
             "not_installed": 0,
@@ -731,7 +917,19 @@
           },
           "first": [
             "CVE-2099-0501"
-          ]
+          ],
+          "how": "not_told"
+        }
+      ],
+      "conditions": [
+        {
+          "id": "use-not-told",
+          "shape": "in-use",
+          "asks": "It is used here",
+          "read": "Not known",
+          "state": "not_read",
+          "proven": false,
+          "flaws": 3
         }
       ],
       "inventory": {
@@ -745,8 +943,8 @@
           }
         ],
         "not_known": [
+          "this machine hides the processes of others from this account, so it is not known what they use",
           "nothing is told about the processes",
-          "the programs that every account can start with the rights of another one could not be listed: the command is not installed on the target",
           "the open ports cannot be read"
         ]
       },
@@ -793,6 +991,15 @@
               "fixed_version": "2.0-1"
             }
           ],
+          "applies": {
+            "answer": "not_checked",
+            "why": "Not known",
+            "takes": [
+              [
+                "use-not-told"
+              ]
+            ]
+          },
           "in_use": {
             "state": "not_known",
             "how": "not_told"
@@ -859,6 +1066,15 @@
               "place": "/opt/browser"
             }
           ],
+          "applies": {
+            "answer": "not_checked",
+            "why": "Not known",
+            "takes": [
+              [
+                "use-not-told"
+              ]
+            ]
+          },
           "in_use": {
             "state": "not_known",
             "how": "not_told"
@@ -923,7 +1139,16 @@
               "url": "https://example.org/end",
               "kind": "vendor"
             }
-          ]
+          ],
+          "applies": {
+            "answer": "not_checked",
+            "why": "Not known",
+            "takes": [
+              [
+                "use-not-told"
+              ]
+            ]
+          }
         }
       ],
       "counts": {

@@ -107,9 +107,13 @@ udp UNCONN 0 0 10.0.0.5:5353 0.0.0.0:*
 		statLine(300, "backup report", 0, 30) + statLine(400, "mysqld", 0, 40) + statLine(500, "tool", 0, 50)
 	box := strings.Repeat("ab", 32)
 	return []scriptedAnswer{
+		{pattern: `^find -H /usr/local/sbin .* -print$`, out: "/usr/sbin/nginx\n/usr/sbin/sshd\n/usr/sbin/logrotate\n/usr/bin/python3.13\n/usr/bin/sudo\n/usr/bin/find\n/usr/bin/sh\n/bin/sh\n/usr/bin/ls\n/bin/ls\n/usr/bin/cat\n/bin/cat\n"},
+		{pattern: `^head .* /proc/self/mountinfo`, out: "==> /proc/self/mountinfo <==\n22 28 0:20 / /proc rw,nosuid,nodev,noexec,relatime shared:12 - proc proc rw\n28 1 254:1 / / rw,relatime shared:1 - ext4 /dev/vda1 rw,errors=remount-ro\n" +
+			"\n==> /proc/self/status <==\nCapEff:\t000001ffffffffff\n\n==> /proc/uptime <==\n8640000.10 1.0\n"},
 		{pattern: `-name exe -exec stat`, out: links, exit: 1},
 		{pattern: `^head .* /proc/stat$`, out: "==> /proc/stat <==\nbtime 1766700000\n"},
 		{pattern: `-name stat -exec cat`, out: stats},
+		{pattern: `^find -H /proc/999 -maxdepth 0 -print$`, stderr: "find: '/proc/999': No such file or directory\n", exit: 1},
 		{pattern: `-exec stat -c %n %U %u`, out: "/proc/1 root 0\n/proc/200 root 0\n/proc/201 www-data 33\n/proc/300 backup 34\n/proc/400 999 999\n/proc/500 UNKNOWN 1000\n"},
 		{pattern: `-name cgroup -exec awk`, out: "/proc/1/cgroup 0::/init.scope\n/proc/200/cgroup 0::/system.slice/nginx.service\n/proc/201/cgroup 0::/system.slice/nginx.service\n/proc/300/cgroup 0::/system.slice/backup.service\n" +
 			"/proc/400/cgroup 0::/system.slice/docker-" + box + ".scope\n/proc/500/cgroup 0::/user.slice/user-1000.slice/session-3.scope\n"},
@@ -147,7 +151,10 @@ ActiveState=inactive
 UnitFileState=static
 ExecStart={ path=/usr/bin/rescue ; argv[]=x ; ignore_errors=no }
 `},
-		{pattern: `-perm -4001 -print$`, out: "/usr/bin/sudo\n", exit: 1},
+		{pattern: `^find -L /etc/crontab `, stderr: "find: '/etc/anacrontab': No such file or directory\n", exit: 1},
+		{pattern: `^head .* /proc/sys/kernel/core_pattern`, out: "==> /proc/sys/kernel/core_pattern <==\ncore\n\n==> /etc/passwd <==\nroot:x:0:0:root:/root:/usr/bin/sh\njane:x:1000:1000::/home/jane:/usr/sbin/nologin\n"},
+		{pattern: `-perm -4001 .* -print$`, out: "/usr/bin/sudo\n", exit: 1},
+		{pattern: `^getcap -r `},
 		{pattern: `^ss -H -lntup$`, out: ss},
 		{pattern: `^find /var/lib/dpkg/info -name \*\.list -exec grep -HxE -e`, out: `/var/lib/dpkg/info/nginx.list:/usr/sbin/nginx
 /var/lib/dpkg/info/libssl3t64:amd64.list:/usr/lib/x86_64-linux-gnu/libssl.so.3
@@ -183,7 +190,7 @@ func programNamed(t *testing.T, r *model.RunningFact, name, account string) mode
 
 func TestRunning(t *testing.T) {
 	s := newScript(aServer(true)...)
-	r := Running(context.Background(), s, debianWith("nginx", "openssh-server"))
+	r := Running(context.Background(), s, debianWith("nginx", "openssh-server"), nil)
 	if !r.Complete || len(r.NotKnown) != 0 {
 		t.Errorf("complete %v, not known %q", r.Complete, r.NotKnown)
 	}
@@ -199,14 +206,14 @@ func TestRunning(t *testing.T) {
 		t.Errorf("the script: %+v", script)
 	}
 	own := programNamed(t, r, "tool", "1000")
-	if own.Place != "~/bin/tool" || own.Package != "" || !own.Old {
+	if own.Place != "~/tool" || own.Package != "" || !own.Old {
 		t.Errorf("a program of a person: %+v", own)
 	}
 	ssh := programNamed(t, r, "sshd", "")
 	if ssh.Processes != 0 || ssh.Starts != model.HowOnDemand || ssh.Unit != "ssh.service" || !slices.Equal(ssh.Ports, []model.OpenPort{{Proto: "tcp", Address: "::", Port: 22}}) {
 		t.Errorf("sshd behind its socket: %+v", ssh)
 	}
-	if p := programNamed(t, r, "logrotate", ""); p.Starts != model.HowStarts {
+	if p := programNamed(t, r, "logrotate", ""); p.Starts != model.HowScheduled {
 		t.Errorf("a service with a timer: %+v", p)
 	}
 	for _, p := range r.Programs {
@@ -226,7 +233,7 @@ func TestRunning(t *testing.T) {
 		"libc6":          {How: model.HowRuns, Programs: []string{"backup report", "nginx", "systemd"}, Reach: model.ReachAll},
 		"zlib1g":         {How: model.HowRuns, Programs: []string{"tool"}, Reach: model.ReachNone},
 		"openssh-server": {How: model.HowOnDemand, Programs: []string{"sshd"}, Reach: model.ReachAll},
-		"logrotate":      {How: model.HowStarts, Programs: []string{"logrotate"}, Reach: model.ReachNone},
+		"logrotate":      {How: model.HowScheduled, Programs: []string{"logrotate"}, Reach: model.ReachNone},
 		"sudo":           {How: model.HowAnyAccount, Programs: []string{"sudo"}},
 	} {
 		got := uses[name]
@@ -243,7 +250,7 @@ func TestRunning(t *testing.T) {
 			t.Errorf("%q is in what the scan keeps: %s", secret, text)
 		}
 	}
-	if len(s.calls) > 16 {
+	if len(s.calls) > 21 {
 		t.Errorf("%d commands:\n%s", len(s.calls), strings.Join(s.calls, "\n"))
 	}
 }
@@ -251,7 +258,7 @@ func TestRunning(t *testing.T) {
 // An ordinary account sees the names of all processes and the files of its own. What it
 // does not see is not known, and what systemd tells everybody counts.
 func TestRunningWithoutRights(t *testing.T) {
-	r := Running(context.Background(), newScript(aServer(false)...), debianWith("nginx", "openssh-server"))
+	r := Running(context.Background(), newScript(aServer(false)...), debianWith("nginx", "openssh-server"), nil)
 	if r.Complete || !strings.Contains(strings.Join(r.NotKnown, "\n"), "may not look into 3 of 5 programs") {
 		t.Errorf("complete %v, %q", r.Complete, r.NotKnown)
 	}
@@ -276,11 +283,11 @@ func TestRunningWithoutRights(t *testing.T) {
 
 // Where the target has none of the tools, nothing is claimed.
 func TestRunningNothingTold(t *testing.T) {
-	r := Running(context.Background(), newScript(), debianWith("nginx"))
+	r := Running(context.Background(), newScript(), debianWith("nginx"), nil)
 	if r.Complete || len(r.Programs) != 0 || len(r.NotKnown) == 0 {
 		t.Errorf("%+v", r)
 	}
-	if off := Running(context.Background(), &fakeTransport{rootfsTransport: &rootfsTransport{}, live: false}, debianWith()); off != nil {
+	if off := Running(context.Background(), &fakeTransport{rootfsTransport: &rootfsTransport{}, live: false}, debianWith(), nil); off != nil {
 		t.Errorf("nothing runs on a file system: %+v", off)
 	}
 }
@@ -293,7 +300,7 @@ func TestRunningHostileName(t *testing.T) {
 			answers[i].out = statLine(500, "a\n1 (init) S 0", 0, 5) + answers[i].out
 		}
 	}
-	r := Running(context.Background(), newScript(answers...), debianWith("nginx"))
+	r := Running(context.Background(), newScript(answers...), debianWith("nginx"), nil)
 	if p := programNamed(t, r, "nginx", "root"); p.Processes != 1 {
 		t.Errorf("%+v", p)
 	}
@@ -311,15 +318,17 @@ func TestKernelParts(t *testing.T) {
 		config += fmt.Sprintf("CONFIG_X%d=y\n", i)
 	}
 	config += "CONFIG_NF_TABLES=m\n# CONFIG_BCACHE is not set\nCONFIG_NAME=\"m\"\nCONFIG_HZ=250\n"
-	heads := "==> /proc/modules <==\nnf_tables 1 0 - Live 0x0\nsnd-hda 1 0 - Live 0x0\n\n==> /proc/sys/kernel/modules_disabled <==\n0\n\n==> " + dir + "modules.builtin <==\nkernel/fs/ext4/ext4.ko\n\n==> /boot/config-" + rel + " <==\n" + config
+	heads := "==> /proc/modules <==\nnf_tables 1 0 - Live 0x0\nsnd-hda 1 0 - Live 0x0\n\n==> /proc/sys/kernel/modules_disabled <==\n0\n\n==> " + dir + "modules.builtin <==\nkernel/fs/ext4/ext4.ko\n\n" +
+		"==> /proc/sys/dev/tty/ldisc_autoload <==\n0\n\n==> /proc/sys/kernel/unprivileged_userns_clone <==\n0\n\n==> /boot/config-" + rel + " <==\n" + config
 	answers := []scriptedAnswer{
 		{pattern: `^head -v -c [0-9]+ -- /proc/modules /proc/sys`, out: heads, exit: 1},
-		{pattern: `^cut -d : -f 1 -- ` + regexp.QuoteMeta(dir) + `modules\.dep$`, out: "kernel/net/netfilter/nf_tables.ko.xz\nkernel/net/sctp/sctp.ko.xz\nkernel/net/tipc/tipc.ko.xz\nupdates/dkms/foo-bar.ko\n"},
+		{pattern: `^find -H ` + regexp.QuoteMeta(strings.TrimSuffix(dir, "/")) + ` -maxdepth 1 .* -exec awk`, out: "D nf_tables:\nD sctp: libcrc32c udp-tunnel\nD tipc:\nD foo-bar:\nA net-pf-2-proto-132 sctp\nA net-pf-30 tipc\nA net-pf-9 x25\nA devname:fuse fuse\nS softdep sctp pre: crc-t10dif\n"},
+		{pattern: `^find -H /dev -type c`, out: "/dev/null\n/dev/fuse\n/dev/pts/0\n", exit: 1},
 		{pattern: `^stat -L -c %s %f %n -- /etc/modprobe\.d`, out: "4096 41ed /etc/modprobe.d\n", stderr: "stat: cannot statx '/run/modprobe.d': No such file or directory\nstat: cannot statx '/usr/local/lib/modprobe.d': No such file or directory\nstat: cannot statx '/usr/lib/modprobe.d': No such file or directory\nstat: cannot statx '/lib/modprobe.d': No such file or directory\n", exit: 1},
 		{pattern: `^find -H /etc/modprobe\.d `, out: "81a4 /etc/modprobe.d/hard.conf\n"},
 		{pattern: `^readlink -f -- /etc/modprobe\.d/hard\.conf$`, out: "/etc/modprobe.d/hard.conf\n"},
-		{pattern: `^stat -L -c %s %f -- /etc/modprobe\.d/hard\.conf$`, out: "40 81a4\n"},
-		{pattern: `^head -c [0-9]+ -- /etc/modprobe\.d/hard\.conf$`, out: "install sctp /bin/false\nblacklist tipc\n"},
+		{pattern: `^stat -L -c %s %f -- /etc/modprobe\.d/hard\.conf$`, out: "82 81a4\n"},
+		{pattern: `^head -c [0-9]+ -- /etc/modprobe\.d/hard\.conf$`, out: "install sctp /bin/false\nblacklist tipc\nalias net-pf-9 off\nalias net_pf_77 own\n"},
 		{pattern: `^stat -L -c %s %f -- ` + regexp.QuoteMeta(dir) + `modules\.order$`, out: "50 81a4\n"},
 		{pattern: `^head -c [0-9]+ -- ` + regexp.QuoteMeta(dir) + `modules\.order$`, out: "kernel/drivers/extra/extra.ko\nkernel/fs/ntfs3/ntfs3.o\n"},
 	}
@@ -335,11 +344,16 @@ func TestKernelParts(t *testing.T) {
 	if !asked || !m.Loaded["nf_tables"] || !m.Loaded["snd_hda"] || m.Loaded["ext4"] || !m.BuiltIn["ext4"] || !m.OnDisk["sctp"] || !m.OnDisk["foo_bar"] || !m.Built["ntfs3"] || !m.SameBuild {
 		t.Errorf("the lists: %+v", m)
 	}
-	if m.Settings["NF_TABLES"] != 'm' || m.Settings["BCACHE"] != 0 || m.Settings["NAME"] != 0 || m.Settings["HZ"] != 0 || m.Settings["X7"] != 'y' {
+	if m.Settings["NF_TABLES"] != 'm' || m.Settings["BCACHE"] != 'n' || m.Settings["NAME"] != 'n' || m.Settings["HZ"] != 'n' || m.Settings["X7"] != 'y' || m.Settings["GONE"] != 0 {
 		t.Errorf("the settings: %v", m.Settings["NF_TABLES"])
 	}
 	if !m.Blocked("sctp") || m.Blocked("tipc") || m.Blocked("nf_tables") {
 		t.Error("what modprobe does not load")
+	}
+	if a := m.Asks; a == nil || a.Disciplines || a.Namespaces || !a.Nodes["fuse"] || a.Nodes["pts/0"] || !a.Ignored("tipc") || a.Ignored("sctp") || !slices.Equal(a.Needs["sctp"], []string{"libcrc32c", "udp_tunnel", "crc_t10dif"}) {
+		t.Errorf("what an account can have loaded: %+v", a)
+	} else if slices.ContainsFunc(a.Names, func(x kernelparts.Ask) bool { return x.Part == "x25" }) || !slices.Contains(a.Names, kernelparts.Ask{Name: "net_pf_77", Part: "own"}) || !slices.Contains(a.Names, kernelparts.Ask{Name: "net-pf-30", Part: "tipc"}) {
+		t.Errorf("the configuration gives other names: %+v", a.Names)
 	}
 	if fact.Release != rel || !slices.Equal(fact.Loaded, []string{"nf_tables", "snd_hda"}) || fact.OnDisk != 4 || fact.BuiltIn != 1 || fact.Blocked != 1 || len(fact.NotKnown) != 0 {
 		t.Errorf("for the report: %+v", fact)

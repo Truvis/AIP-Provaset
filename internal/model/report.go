@@ -60,8 +60,8 @@ type Finding struct {
 	// Nil in a report of before version 1.5.
 	Applies *Applies `json:"applies,omitempty"`
 	// InUse is what the scan saw of the thing that the flaw is in. It is one of the conditions
-	// behind Applies and not a part of a report.
-	InUse *Use `json:"-"`
+	// behind Applies, and decides nothing alone. Nil when nobody looked.
+	InUse *Use `json:"in_use,omitempty"`
 	// Unless names repairs that leave the version as it was, when nobody could look
 	// whether one of them is in place: "affected, unless patch X is in place".
 	Unless []Unless `json:"unless,omitempty"`
@@ -480,8 +480,9 @@ type Summary struct {
 // Version 1.2 adds links to threat reports, on the branch of the console. Version 1.3 adds
 // unless to findings, place to affected packages, not_compared to targets, and device and
 // parts to the summary of the facts. A report of an earlier version has none of what a later one adds and is
-// still valid. Version 1.4 adds to_fix and inventory to targets. Version 1.5 adds
-// applies to findings, and conditions to targets, and to_fix says how many flaws apply.
+// still valid. Version 1.4 adds in_use to findings, and to_fix and inventory to targets.
+// Version 1.5 adds applies to findings and conditions to targets, and to_fix says how many
+// flaws apply: counts stands in the place of in_use_now.
 const ReportSchemaVersion = "1.5"
 
 // reportSchema10 is the version before that.

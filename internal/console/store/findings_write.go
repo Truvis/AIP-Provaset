@@ -427,9 +427,9 @@ var openNumbers = []struct{ table, columns string }{
 	{"open_fix_versions", "fix, fixed_version, facet, urgency"},
 	{"open_fix_detections", "fix, detection, facet, urgency"},
 	{"open_by_package", "package"},
-	{"open_use", "machine, fix, use, facet, urgency"},
-	{"open_use_by_fix", "fix, use, facet, urgency"},
-	{"open_use_flaws", "fix, detection, use, facet, urgency"},
+	{"open_use", "machine, fix, use, answer, facet, urgency"},
+	{"open_use_by_fix", "fix, use, answer, facet, urgency"},
+	{"open_use_flaws", "fix, detection, use, answer, facet, urgency"},
 }
 
 // addNumbers does for the findings from first to last what the triggers do for

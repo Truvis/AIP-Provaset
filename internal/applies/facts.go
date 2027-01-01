@@ -31,6 +31,7 @@ type Ask struct {
 const (
 	FactSysctl        = "sysctl"         // key: one value of /proc/sys
 	FactKernelConfig  = "kernel_config"  // name: y, m or not set, of the build that runs
+	FactKernelPart    = "kernel_part"    // the part that the flaw is in: model.ModuleLoaded and the others
 	FactKmod          = "kmod"           // name: model.ModuleLoaded and the others
 	FactKernelService = "kernel_service" // name: a server that is a part of the kernel. runs, none
 	FactDevices       = "devices"        // name: a class of devices. some, none
@@ -147,7 +148,7 @@ func (a Ask) Check() error {
 		return cmpErr(has(false, true, false, false), list(optionRE))
 	case FactApplets:
 		return cmpErr(has(false, true, false, false), list(appletRE))
-	case FactBuild, FactAccounts, FactVirt:
+	case FactBuild, FactAccounts, FactVirt, FactKernelPart:
 		return has(false, false, false, false)
 	case FactInstances:
 		if err := has(true, false, true, false); err != nil {
@@ -218,7 +219,7 @@ func (a Ask) OfKernel() bool {
 
 // Facts returns the names of all facts, in the order of the guide.
 func Facts() []string {
-	return []string{FactSysctl, FactKernelConfig, FactKmod, FactKernelService, FactDevices, FactMounts, FactPackages, FactBuild, FactAccounts, FactRights, FactInstances, FactBoot,
+	return []string{FactSysctl, FactKernelConfig, FactKernelPart, FactKmod, FactKernelService, FactDevices, FactMounts, FactPackages, FactBuild, FactAccounts, FactRights, FactInstances, FactBoot,
 		FactVirt, FactDiskOptions, FactNetSetup, FactSettings, FactApplets, FactLibraryUsers, FactLSM, FactFileMode}
 }
 

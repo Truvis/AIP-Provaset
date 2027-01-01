@@ -12,34 +12,59 @@ import (
 	"provaset/internal/model"
 )
 
+// Parts names the parts of the kernel that a flaw is in. ok is false when nobody knows them.
+type Parts func(id string) (names []string, ok bool)
+
 // Judge gives the answers for one machine.
 type Judge struct {
 	file  *File
 	facts *model.Facts
+	parts Parts
 	// running is the build of the kernel that runs, as its rows name it.
 	running string
 	read    map[string]*model.ConditionRead
 	// words has what a finding takes from a condition of the file that is not in read: its word
 	// and its short reason.
 	words map[string]*Condition
+	// open has the conditions that a real test found there, and what it saw.
+	open map[string]string
 }
 
-// New prepares the answers. file is nil when the content says nothing about the release.
-func New(file *File, facts *model.Facts) *Judge {
-	j := &Judge{file: file, facts: facts, read: map[string]*model.ConditionRead{}, words: map[string]*Condition{}}
+// New prepares the answers. file is nil when the content says nothing about the release, and
+// parts can be nil.
+func New(file *File, facts *model.Facts, parts Parts) *Judge {
+	if parts == nil {
+		parts = func(string) ([]string, bool) { return nil, false }
+	}
+	j := &Judge{file: file, facts: facts, parts: parts, read: map[string]*model.ConditionRead{}, words: map[string]*Condition{}, open: map[string]string{}}
 	if b, ok := kernels.Running(facts); ok {
 		j.running = b.Version
 	}
 	return j
 }
 
+// Open says that a real test went through a door of this machine (docs/REAL_TESTS.md). The
+// name of the door is the name of the condition. It is there then, also against a setting
+// that says otherwise, because what was tried counts more than what was read. There is no
+// call for a door that was shut: that holds for one account, one place and one moment, and
+// it proves nothing. It has to come before Mark.
+func (j *Judge) Open(condition, seen string) { j.open[condition] = seen }
+
 // Wants returns the questions for a machine: what the conditions of these findings ask, each
-// once. Those that the package list or the version answers are not among them.
-func Wants(file *File, findings []model.Finding) []Ask {
-	if file == nil {
+// once. Those that the package list or the version answers are not among them. Who can use
+// the machine is always asked when there is a finding: what an account can start rests on it.
+func Wants(file *File, findings []model.Finding, parts Parts) []Ask {
+	if len(findings) == 0 {
 		return nil
 	}
-	seen, out := map[string]bool{}, []Ask(nil)
+	account := Ask{Fact: FactAccounts}
+	seen, out := map[string]bool{account.Reading(): true}, []Ask{account}
+	add := func(a Ask) {
+		if !seen[a.Reading()] {
+			seen[a.Reading()] = true
+			out = append(out, a)
+		}
+	}
 	for i := range findings {
 		f := &findings[i]
 		for _, a := range f.Affected {
@@ -49,12 +74,20 @@ func Wants(file *File, findings []model.Finding) []Ask {
 			}
 			for _, names := range l.All {
 				for _, name := range names {
-					ask := file.Conditions[name].Fact
-					if ask == nil || ask.Fact == FactBuild || ask.Fact == FactPackages || seen[ask.Reading()] {
-						continue
+					switch ask := file.Conditions[name].Fact; {
+					case ask == nil || ask.Fact == FactBuild || ask.Fact == FactPackages:
+					case ask.Fact == FactKernelPart:
+						if parts != nil {
+							names, _ := parts(f.ID)
+							for _, part := range names {
+								if one := (Ask{Fact: FactKmod, Name: part}); one.Check() == nil {
+									add(one)
+								}
+							}
+						}
+					default:
+						add(*ask)
 					}
-					seen[ask.Reading()] = true
-					out = append(out, *ask)
 				}
 			}
 		}
@@ -116,10 +149,14 @@ func (j *Judge) Of(f *model.Finding) *model.Applies {
 // ofFinding answers for a finding that says itself what decided: one of a single detection
 // with a condition, one that nobody can decide, and one that is about the whole machine.
 func (j *Judge) ofFinding(f *model.Finding) *model.Applies {
+	word := WordNotInUse // the part with the flaw is not used
+	if f.Basis == model.BasisMitigationApplied {
+		word = WordProtected // a setting stands in the way
+	}
 	own := func(state model.ConditionState, asks, read, means string, proven bool) *model.Applies {
 		id := "check-" + strings.ToLower(f.ID)
 		j.read[id] = &model.ConditionRead{ID: id, Shape: model.ShapeCheck, Asks: asks, Read: read, State: state, Means: means, Proven: proven}
-		return j.answer([]item{{names: []string{id}, word: WordProtected}})
+		return j.answer([]item{{names: []string{id}, word: word}})
 	}
 	evidence := func() string {
 		var out []string
@@ -148,33 +185,59 @@ func (j *Judge) ofFinding(f *model.Finding) *model.Applies {
 }
 
 // item is one entry of what a flaw takes. word is what the answer is called when it is
-// proven and not there.
+// proven and not there. alone is true when one reader alone says that the flaw takes it.
 type item struct {
 	names []string
 	word  string
+	alone bool
 }
 
 // ofLine reads the conditions of a line for one package.
+//
+// A line holds for the versions that were read. What a flaw takes can change with the next
+// build, so another version gets the answer of a flaw that nobody has read, until somebody or
+// the pipeline has shown that the line still holds.
 func (j *Judge) ofLine(f *model.Finding, l *Flaws, a model.AffectedPackage) []item {
+	version := j.version(a)
+	if !slices.Contains(l.Versions, version) {
+		out := j.ofUse(f.InUse, false)
+		if len(out) > 0 && (f.InUse.StateOf() == model.UseNow || f.InUse.StateOf() == model.UseCanStart) {
+			out = append(out, j.notRead("another-version", "What else this flaw takes", "It was read for another version than this one"))
+		}
+		return out
+	}
 	var out []item
-	// What the build rules of the kernel say about exactly this build is proven for every flaw,
-	// also for one whose line was written for another build.
-	if u := f.InUse; u != nil && (u.State == model.UseNotBuilt || u.State == model.UseNotInstalled) {
+	// What the build rules of the kernel say about exactly this build is proven for every flaw.
+	if u := f.InUse; u != nil && (u.State == model.UseNotBuilt || u.State == model.UseNotInstalled || u.State == model.UseBlocked && j.partsProven()) {
 		out = j.ofUse(u, false)
 	}
-	version := j.version(a)
 	for _, names := range l.All {
-		it := item{}
+		it := item{alone: len(l.CheckedBy) == 0}
 		for _, name := range names {
 			c := j.file.Conditions[name]
 			id := name
-			if c.Fact != nil && c.Fact.Fact == FactBuild {
+			var r model.Reading
+			switch {
+			case c.Fact == nil:
+			case c.Fact.Fact == FactBuild:
 				// One condition can stand for several packages and versions.
-				id = name + "-" + strings.Trim(nameRE.ReplaceAllString(strings.ToLower(l.Package), "-"), "-")
+				id, r = id+"-"+idOf(l.Package), model.ReadValue(BuildRead, version)
+			case c.Fact.Fact == FactKernelPart:
+				var part string
+				if r, part = j.part(f); part != "" {
+					id += "-" + idOf(part)
+				}
+			case c.Fact.Fact == FactPackages:
+				r = installed(j.facts, c.Fact.Names)
+			default:
+				var asked bool
+				if r, asked = j.facts.Readings[c.Fact.Reading()]; !asked {
+					r = model.NotRead(c.Unread)
+				}
 			}
-			now := j.condition(id, c, l, version)
+			now := j.condition(id, c, r)
 			for old := j.read[id]; old != nil && (old.State != now.State || old.Read != now.Read); old = j.read[id] {
-				id += "-2" // the line of another flaw was written for other versions
+				id += "-2"
 				now.ID = id
 			}
 			if j.read[id] == nil {
@@ -186,6 +249,55 @@ func (j *Judge) ofLine(f *model.Finding, l *Flaws, a model.AffectedPackage) []it
 		out = append(out, it)
 	}
 	return out
+}
+
+func idOf(s string) string {
+	return strings.Trim(nameRE.ReplaceAllString(strings.ToLower(s), "-"), "-")
+}
+
+// partsProven reports whether the build rules are those of the kernel that runs.
+func (j *Judge) partsProven() bool { return j.facts.KernelParts != nil && j.facts.KernelParts.Proven }
+
+// part reads the parts of the kernel that a flaw is in, the most urgent one when there are
+// several, and names it. A part that is not loaded shuts a flaw out only when nobody but root
+// or a device can have it loaded, and that is asked for each part of the flaw.
+func (j *Judge) part(f *model.Finding) (r model.Reading, name string) {
+	u := f.InUse
+	if u == nil {
+		return model.NotRead("Nobody knows in which part of the kernel it is."), ""
+	}
+	read := func(value, shown string) (model.Reading, string) { return model.ReadValue(value, shown), u.Part }
+	switch u.State {
+	case model.UseNow:
+		if u.How == model.HowLoaded {
+			return read(model.ModuleLoaded, u.Part+" is loaded")
+		}
+		return read(model.ModuleBuiltIn, "it is in the kernel itself")
+	case model.UseCanStart:
+		return read(model.ModuleAccounts, "every account can have "+u.Part+" loaded")
+	case model.UseNotBuilt:
+		return read(model.ModuleNotBuilt, cmp.Or(u.Part, "it")+" is not in this build of the kernel")
+	case model.UseNotInstalled:
+		return read(model.ModuleMissing, u.Part+" is not on this machine")
+	case model.UseOnDisk, model.UseBlocked:
+		names, ok := j.parts(f.ID)
+		if !ok || len(names) == 0 || !j.partsProven() {
+			return model.NotRead("The build rules at hand are not those of this kernel."), u.Part
+		}
+		// The most urgent one of the parts decides.
+		for _, want := range []string{"", model.ModuleLoaded, model.ModuleBuiltIn, model.ModuleAccounts, model.ModuleBlacklisted, model.ModulePlug, model.ModuleDevice, model.ModuleBlocked, model.ModuleMissing} {
+			for _, part := range names {
+				r := j.facts.Readings[Ask{Fact: FactKmod, Name: part}.Reading()]
+				switch {
+				case want == "" && len(r.Values) != 1:
+					return model.NotRead(cmp.Or(r.Unread, "By whom "+part+" can be loaded could not be read.")), part
+				case want != "" && r.Values[0] == want:
+					return model.ReadValue(want, part+": "+cmp.Or(r.Text(), want)), part
+				}
+			}
+		}
+	}
+	return model.NotRead(u.Words()), u.Part
 }
 
 // version is the installed version of the source that a finding is about.
@@ -201,8 +313,8 @@ func (j *Judge) version(a model.AffectedPackage) string {
 	return version
 }
 
-// condition asks the readings of the machine.
-func (j *Judge) condition(id string, c *Condition, l *Flaws, version string) *model.ConditionRead {
+// condition puts a reading and a condition together.
+func (j *Judge) condition(id string, c *Condition, r model.Reading) *model.ConditionRead {
 	out := &model.ConditionRead{ID: id, Shape: c.Shape, Asks: c.Asks, Proven: c.Proven != nil}
 	switch c.Shape {
 	case ShapePerson:
@@ -213,19 +325,9 @@ func (j *Judge) condition(id string, c *Condition, l *Flaws, version string) *mo
 		out.State, out.Read = model.ConditionNotRead, c.Unread
 		return out
 	}
-	var r model.Reading
-	switch c.Fact.Fact {
-	case FactPackages:
-		r = installed(j.facts, c.Fact.Names)
-	case FactBuild:
-		if r = model.ReadValue(BuildAnother, version); slices.Contains(l.Versions, version) {
-			r = model.ReadValue(BuildRead, version)
-		}
-	default:
-		var asked bool
-		if r, asked = j.facts.Readings[c.Fact.Reading()]; !asked {
-			r = model.NotRead(c.Unread)
-		}
+	if seen, tried := j.open[c.ID]; tried {
+		out.State, out.Read, out.Means, out.ShutBy = model.ConditionThere, strings.ReplaceAll(seen, "`", ""), c.True, c.ShutBy
+		return out
 	}
 	if len(r.Values) == 0 {
 		out.State, out.Read = model.ConditionNotRead, cmp.Or(r.Unread, c.Unread)
@@ -235,8 +337,12 @@ func (j *Judge) condition(id string, c *Condition, l *Flaws, version string) *mo
 	switch {
 	case slices.ContainsFunc(r.Values, func(v string) bool { return matches(c.Open, v) }):
 		out.State, out.Means, out.ShutBy = model.ConditionThere, c.True, c.ShutBy
-	case !slices.ContainsFunc(r.Values, func(v string) bool { return !matches(c.Shut, v) }):
+	case !slices.ContainsFunc(r.Values, func(v string) bool { return !matches(c.Shut, v) && !matches(c.Loose, v) }):
 		out.State, out.Means = model.ConditionNotThere, c.False
+		if slices.ContainsFunc(r.Values, func(v string) bool { return matches(c.Loose, v) }) {
+			out.Proven = false // it holds for the moment only
+			return out
+		}
 		out.Keep = strings.ReplaceAll(c.Keep, "{value}", strings.ReplaceAll(r.Text(), "`", ""))
 	default:
 		out.State = model.ConditionNotRead // a value that nobody has looked at
@@ -244,79 +350,89 @@ func (j *Judge) condition(id string, c *Condition, l *Flaws, version string) *mo
 	return out
 }
 
+// account is the condition of everything that an account does by itself, for content that has
+// none of its own under this name.
+var account = &Condition{ID: "account-here", Shape: ShapeAccounts, Fact: &Ask{Fact: FactAccounts}, Open: []string{model.ReadSome}, Shut: []string{model.ReadNone},
+	Asks: "Somebody here is not root", Shown: "{value}", True: "An account or a program without root is enough.", False: "Only root is here.", Unread: "The accounts could not be read.", Word: WordOnlyIf}
+
 // ofUse makes conditions of what the scan saw of the thing that a flaw is in. It is the only
 // thing that is known about a flaw that nobody has read, so rest says that there is more to
 // know.
+//
+// What every account can start is there, as soon as somebody is there who is not root: the one
+// who attacks does it, and waits for nobody. "Only if" stands for what somebody else has to do,
+// and for what is not there at the moment without a proof that it stays away.
 func (j *Judge) ofUse(u *model.Use, rest bool) []item {
 	if u == nil {
 		u = &model.Use{State: model.UseNotKnown, How: model.HowNotTold}
 	}
-	part := "`" + u.Part + "`"
-	c := &model.ConditionRead{Shape: model.ShapeInUse, State: model.ConditionThere, Asks: "Something here uses it"}
+	c := &model.ConditionRead{Shape: model.ShapeInUse, State: model.ConditionThere, Asks: "It is used here", Read: u.Words()}
 	word, reason := WordOnlyIf, ""
-	switch u.State {
+	var out []item
+	switch u.StateOf() {
 	case model.UseNow:
-		switch u.How {
-		case model.HowLoaded:
-			c.Asks, c.Read = "The part of the kernel is loaded", part+" is loaded"
-		case model.HowBuiltIn:
-			c.Asks, c.Read = "This kernel has the part", "It is in the kernel itself"
-		case model.HowStarts, model.HowOnDemand:
-			c.Read = part + " starts on its own"
-		case model.HowAnyAccount:
-			c.Read = "Every account can start " + part + " with the rights of another one"
-		default:
-			c.Read = part + " runs"
+		if u.How == model.HowLoaded || u.How == model.HowBuiltIn {
+			c.Asks = "This kernel uses the part"
 		}
-		if u.Part == "" && strings.Contains(c.Read, "``") {
-			c.Read = "It runs"
+	case model.UseCanStart:
+		if c.Asks = "An account can start it"; u.How == model.HowLoadable {
+			c.Asks = "An account can have the part of the kernel loaded"
 		}
+		who := account
+		if j.file != nil && j.file.Conditions[account.ID] != nil {
+			who = j.file.Conditions[account.ID]
+		}
+		r, asked := j.facts.Readings[who.Fact.Reading()]
+		if !asked {
+			r = model.NotRead(who.Unread)
+		}
+		if j.read[who.ID] == nil {
+			j.read[who.ID], j.words[who.ID] = j.condition(who.ID, who, r), who
+		}
+		out = append(out, item{names: []string{who.ID}, word: WordOnlyIf})
 	case model.UseOnDisk:
-		c.State, c.Read = model.ConditionNotThere, "Nothing that runs uses it now"
-		if u.How == model.HowNotLoaded {
-			c.Asks, c.Read = "The part of the kernel is loaded", part+" is not loaded now"
+		if c.State = model.ConditionNotThere; u.How == model.HowNotLoaded {
+			c.Asks = "This kernel uses the part"
 		}
 	case model.UseBlocked:
-		c.Asks, c.State, c.Read = "The part of the kernel can be loaded", model.ConditionNotThere, part+" is blocked"
+		// It was tried in the lab: modprobe does what "install" and the start line say, and the
+		// kernel refuses everything when loading is switched off (docs/SPEC.md section 5.6).
+		c.Asks, c.State, c.Proven = "The part of the kernel can be loaded", model.ConditionNotThere, j.partsProven()
+		word = WordProtected
 	case model.UseNotInstalled:
-		c.Asks, c.State, c.Read, c.Proven = "The package with this part of the kernel is installed", model.ConditionNotThere, part+" is not on this machine", true
+		c.Asks, c.State, c.Proven = "The package with this part of the kernel is installed", model.ConditionNotThere, true
 		word, reason = WordNotInUse, "The package with the part is not installed"
 	case model.UseNotBuilt:
-		c.Asks, c.State, c.Read, c.Proven = "This kernel has the part", model.ConditionNotThere, "The settings of this build leave it out", true
+		c.Asks, c.State, c.Proven = "This kernel has the part", model.ConditionNotThere, true
 		word, reason = WordNotInUse, "Not built into this kernel"
 	default:
-		c.State, c.Read = model.ConditionNotRead, notKnown[u.How]
-		c.Read = cmp.Or(c.Read, "Nobody could look")
+		c.State = model.ConditionNotRead
 	}
-	c.ID = strings.Trim("use-"+strings.ReplaceAll(string(u.How), "_", "-")+"-"+nameRE.ReplaceAllString(strings.ToLower(u.Part), "-"), "-")
+	c.ID = strings.Trim("use-"+strings.ReplaceAll(string(u.How), "_", "-")+"-"+idOf(u.Part), "-")
 	if j.read[c.ID] == nil {
 		j.read[c.ID] = c
 	}
 	if reason != "" {
 		j.words[c.ID] = &Condition{Short: reason}
 	}
-	out := []item{{names: []string{c.ID}, word: word}}
+	out = append(out, item{names: []string{c.ID}, word: word})
 	if rest && c.State == model.ConditionThere {
-		if j.read[notReadYet] == nil {
-			j.read[notReadYet] = &model.ConditionRead{ID: notReadYet, Shape: model.ShapeNotSorted, Asks: "What else this flaw takes", Read: "Nobody has read this flaw yet", State: model.ConditionNotRead}
-			j.words[notReadYet] = &Condition{Short: "Nobody has read this flaw yet"}
-		}
-		out = append(out, item{names: []string{notReadYet}, word: WordOnlyIf})
+		out = append(out, j.notRead(model.ShapeNotSorted, "What else this flaw takes", "Nobody has read this flaw yet"))
 	}
 	return out
 }
 
-const notReadYet = "not-read-yet"
+// notRead is a condition that the engine makes itself for what nobody has read.
+func (j *Judge) notRead(id, asks, why string) item {
+	if j.read[id] == nil {
+		j.read[id] = &model.ConditionRead{ID: id, Shape: model.ShapeNotSorted, Asks: asks, Read: why, State: model.ConditionNotRead}
+		j.words[id] = &Condition{Short: why}
+	}
+	return item{names: []string{id}, word: WordOnlyIf}
+}
 
 // nameRE matches what an id of a condition cannot have.
 var nameRE = regexp.MustCompile(`[^a-z0-9]+`)
-
-// notKnown says why nobody knows whether something is in use.
-var notKnown = map[model.UseHow]string{
-	model.HowNotTold: "This account may not look into every program", model.HowNoData: "The content does not say which part of the kernel it is",
-	model.HowNoList: "The machine did not tell which parts of the kernel it has", model.HowOtherBuild: "The kernel that runs is another build than the one on the disk",
-	model.HowRead: "Programs read its files, and nobody sees that", model.HowAtStart: "It is used while the machine starts", model.HowOffline: "Nothing runs on a file system",
-}
 
 // answer puts the conditions of a flaw together. The first line that fits counts:
 //
@@ -334,7 +450,7 @@ func (j *Judge) answer(items []item) *model.Applies {
 	}
 	first := func(want func(model.ConditionState, bool) bool) (item, *model.ConditionRead) {
 		for _, it := range items {
-			if state, proven, c := j.group(it.names); want(state, proven) {
+			if state, proven, c := j.group(it.names); want(state, proven && !it.alone) {
 				return it, c
 			}
 		}

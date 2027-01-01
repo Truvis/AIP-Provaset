@@ -21,12 +21,14 @@ type used struct {
 	kernel  *kernelparts.Machine
 	// readings are the answers to what the conditions of the flaws ask.
 	readings map[string]model.Reading
+	depends  map[string][]string
 }
 
 // inUse finds out what the machine has in use and what the conditions of its flaws ask, writes
-// into the findings whether they apply, and makes the inventory for its page. Nothing of it is needed for a verdict. So a look that takes too long
-// or breaks leaves everything "not known" and the scan good. An error is there only when the
-// connection is lost: nothing of such a scan counts, wherever it broke off.
+// into the findings whether they apply, and makes the inventory for its page. Nothing of it is
+// needed for a verdict. So a look that takes too long or breaks leaves everything "not known"
+// and the scan good. An error is there only when the connection is lost: nothing of such a
+// scan counts, wherever it broke off.
 func (s *scanner) inUse(ctx context.Context, t collect.Transport, facts *model.Facts, tr *model.TargetReport, r *results) (users report.Users, err error) {
 	defer func() {
 		if x := recover(); x != nil {
@@ -34,11 +36,12 @@ func (s *scanner) inUse(ctx context.Context, t collect.Transport, facts *model.F
 			users, err = nil, nil
 		}
 	}()
-	flaws, asks := kernelFlaws(tr.Findings), applies.Wants(s.data.Applies(facts.OS), tr.Findings)
+	parts := inuse.New(facts, t.Live(), s.data.KernelParts(), nil).Parts
+	flaws, packages, asks := kernelFlaws(tr.Findings), flawedPackages(facts, tr.Findings), applies.Wants(s.data.Applies(facts.OS), tr.Findings, parts)
 	got := &used{}
 	_, lost := s.guard(ctx, t, func() (*model.Facts, error) {
 		look := *facts // this can go on after the time is over, and must not write into what others read
-		*got = s.look(ctx, t, &look, flaws, asks)
+		*got = s.look(ctx, t, &look, flaws, packages, asks)
 		return nil, collect.Lost(t)
 	})
 	switch {
@@ -49,9 +52,12 @@ func (s *scanner) inUse(ctx context.Context, t collect.Transport, facts *model.F
 	}
 	facts.Running, facts.KernelParts = got.running, got.parts
 	facts.Readings = got.readings
+	if got.depends != nil {
+		facts.Depends = got.depends
+	}
 	j := inuse.New(facts, t.Live(), s.data.KernelParts(), got.kernel)
 	j.Mark(tr.Findings)
-	judge := applies.New(s.data.Applies(facts.OS), facts)
+	judge := applies.New(s.data.Applies(facts.OS), facts, parts)
 	tr.Conditions = judge.Mark(tr.Findings)
 	for _, said := range r.said {
 		if f := said.Finding; f != nil && f.Verdict.Listed() {
@@ -64,8 +70,9 @@ func (s *scanner) inUse(ctx context.Context, t collect.Transport, facts *model.F
 }
 
 // look asks the target.
-func (s *scanner) look(ctx context.Context, t collect.Transport, facts *model.Facts, flaws []string, asks []applies.Ask) (out used) {
-	out.running = collect.Running(ctx, t, facts)
+func (s *scanner) look(ctx context.Context, t collect.Transport, facts *model.Facts, flaws, packages []string, asks []applies.Ask) (out used) {
+	out.running = collect.Running(ctx, t, facts, packages)
+	out.depends = facts.Depends
 	defer func() { out.readings = collect.Readings(ctx, t, facts, out.running, out.kernel, asks) }()
 	parts := s.data.KernelParts()
 	if len(flaws) == 0 || parts == nil && !slices.ContainsFunc(asks, func(a applies.Ask) bool { return a.OfKernel() }) {
@@ -93,6 +100,30 @@ func kernelFlaws(findings []model.Finding) (out []string) {
 				out = append(out, findings[i].ID)
 				break
 			}
+		}
+	}
+	return out
+}
+
+// flawedPackages are the installed packages of the sources in which flaws were found, without
+// those of the kernel.
+func flawedPackages(facts *model.Facts, findings []model.Finding) (out []string) {
+	sources := map[string]bool{}
+	for i := range findings {
+		f := &findings[i]
+		for _, a := range f.Affected {
+			if !kernels.IsSource(a.Ecosystem, a.Source) {
+				sources[a.Source] = true
+			}
+		}
+		if p, ok := facts.Pkg[f.Package]; ok && len(f.Affected) == 0 {
+			source, _ := kernels.Alias(p.EffectiveSource(f.Package), "")
+			sources[source] = true
+		}
+	}
+	for name, p := range facts.Pkg {
+		if source, _ := kernels.Alias(p.EffectiveSource(name), ""); sources[source] {
+			out = append(out, name)
 		}
 	}
 	return out

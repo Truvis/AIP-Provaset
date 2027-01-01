@@ -223,7 +223,8 @@ func (w *World) addFinding(m *machine, r model.Finding, first time.Time, origin 
 		LastScanID: ID("scan", "nightly 25"), Owner: m.Owner, Work: core.Work{State: core.WorkNone}}
 	if m.Kind != core.AccessWeb {
 		f.InUse = sampleUse(r)
-		r.InUse = f.InUse
+		f.Applies = sampleApplies(r, f.InUse)
+		r.InUse, r.Applies = f.InUse, f.Applies
 	}
 	if d != nil {
 		f.DetectionSHA256 = digestOf(d)

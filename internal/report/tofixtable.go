@@ -14,7 +14,7 @@ import (
 
 const openMost = 40 // entries of one block without --all
 
-var toFixColumns = []string{"SEVERITY", "TO DO", "APPLIES HERE", "ATTACKED", "USED BY"}
+var toFixColumns = []string{"SEVERITY", "TO DO", "APPLIES HERE", "ATTACKED", "USE"}
 
 func (t *table) toFix(tr *model.TargetReport) {
 	var now, later, possible []model.ToFix
@@ -36,11 +36,11 @@ func (t *table) toFix(tr *model.TargetReport) {
 	}
 	t.blank()
 	if len(now) > 0 {
-		t.line("  APPLIES, or can apply: %s", plural(len(now), "thing"))
+		t.line("  APPLIES, OR CAN APPLY: %s", plural(len(now), "thing"))
 		t.toFixRows(now, tr)
 	}
 	if len(later) > 0 {
-		t.line("  DOES NOT APPLY AS THE MACHINE IS SET UP NOW: %s. Only the repaired version ends the flaws", plural(len(later), "thing"))
+		t.line("  PROTECTED, OR NOT IN USE: %s. Only the repaired version ends the flaws", plural(len(later), "thing"))
 		t.toFixRows(later, tr)
 	}
 	if len(possible) > 0 {
@@ -101,7 +101,7 @@ func (t *table) toFixRows(list []model.ToFix, tr *model.TargetReport) {
 		t.line("  and %d more. Use --all, or the JSON report", more)
 	}
 	if slices.ContainsFunc(list, func(x model.ToFix) bool { return x.Highest.Rank() > x.Severity.Rank() }) {
-		t.line("  * a flaw with a higher severity does not apply as the machine is set up now")
+		t.line("  * a flaw with a higher severity is protected or not in use")
 	}
 	if slices.ContainsFunc(list, func(x model.ToFix) bool { return len(x.FixedVersions) > 1 }) {
 		t.line("  Where a number of versions stands, nobody can say which one of them is the highest. Take the newest version of the maker.")
@@ -147,7 +147,7 @@ func toDo(x *model.ToFix) string {
 	}
 	switch x.Kind {
 	case model.ToFixUpdate:
-		return strings.TrimSpace("update " + name + " " + from + " to " + dash(to))
+		return strings.TrimSpace("update "+name+" "+from+" to "+dash(to)) + inPlaces(x)
 	case model.ToFixRestart:
 		return "restart the machine: " + name + " " + dash(to) + " is installed and waits"
 	case model.ToFixSubscription:
@@ -157,18 +157,37 @@ func toDo(x *model.ToFix) string {
 		}
 		return fmt.Sprintf("update %s %s to %s, only with %s", name, from, dash(to), service)
 	case model.ToFixBranch:
-		return fmt.Sprintf("move %s %s to a newer branch, repaired from %s on", name, from, dash(to))
+		return fmt.Sprintf("move %s %s to a newer branch, repaired from %s on", name, from, dash(to)) + inPlaces(x)
 	case model.ToFixSetting:
 		return "change a setting: " + first + " " + clean(x.Title, 80)
 	case model.ToFixRelease:
 		return clean(x.Title, 100)
 	case model.ToFixNone:
-		return strings.TrimSpace("no update yet from the maker: " + name + " " + from)
+		return strings.TrimSpace("no update yet from the maker: "+name+" "+from) + inPlaces(x)
 	}
 	return strings.TrimSpace(first + " " + clean(x.Title, 80))
 }
 
-// usedBy says who uses it and from where it can be reached.
+// inPlaces names the directories of something that no package brought. Each of them has to
+// be updated.
+func inPlaces(x *model.ToFix) string {
+	switch n := len(x.Places); {
+	case n == 0:
+		return ""
+	case n == 1:
+		return " in " + clean(x.Places[0], 80)
+	case n <= 3:
+		var list []string
+		for _, p := range x.Places {
+			list = append(list, clean(p, 80))
+		}
+		return fmt.Sprintf(" in %d places: %s", n, strings.Join(list, ", "))
+	default:
+		return fmt.Sprintf(" in %d places: %s, %s and %d more", n, clean(x.Places[0], 80), clean(x.Places[1], 80), n-2)
+	}
+}
+
+// usedBy says who uses it and from where it can be reached, or why nobody knows.
 func usedBy(x *model.ToFix) string {
 	if x.Kernel {
 		if x.Restart == model.StartMachine && x.Kind != model.ToFixRestart {
@@ -176,8 +195,11 @@ func usedBy(x *model.ToFix) string {
 		}
 		return "the kernel"
 	}
-	if len(x.Programs) == 0 {
-		return "-"
+	if u := (&model.Use{State: x.State(), How: x.How, Part: x.Part}); len(x.Programs) == 0 || u.State != model.UseNow || x.How != model.HowRuns {
+		if x.How == "" {
+			return "-"
+		}
+		return clean(u.Words(), 140) + reachWords(x.Reach)
 	}
 	names := x.Programs
 	if len(names) > 3 {
@@ -187,15 +209,19 @@ func usedBy(x *model.ToFix) string {
 	if n := len(x.Programs) - len(names); n > 0 {
 		out += fmt.Sprintf(" and %d more", n)
 	}
-	switch x.Reach {
+	return out + reachWords(x.Reach)
+}
+
+func reachWords(r model.Reach) string {
+	switch r {
 	case model.ReachAll:
-		out += ". Listens on all addresses"
+		return ". Listens on all addresses"
 	case model.ReachSome:
-		out += ". Listens on some addresses"
+		return ". Listens on some addresses"
 	case model.ReachLocal:
-		out += ". Listens for this machine only"
+		return ". Listens for this machine only"
 	}
-	return out
+	return ""
 }
 
 // answerWords says in one sentence how many flaws have which answer.
