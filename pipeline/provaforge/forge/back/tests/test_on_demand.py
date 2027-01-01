@@ -232,3 +232,21 @@ def test_the_states_of_a_kernel_setting_are_those_that_a_kernel_can_be_in():
     of = lambda package: {t["id"] for t in states.templates_of({"shape": {"id": "kernel-setting"}, "slots": [*slots, {"slot": "carriers", "value": [{"package": package, "manager": "dpkg", "epoch": None}]}]})}  # noqa: E731
     assert of("procps") - of("linux") == set(states.NOT_OF_A_KERNEL)
     assert {"fixed-package", "fixed-package-old-process", "value-open"} <= of("linux")
+
+
+def test_without_a_safe_value_the_attack_starts_from_a_machine_on_which_nothing_was_set(tmp_path):
+    form = {"shape": {"id": "server-setting"}, "slots": [{"slot": "program", "value": "smbd"}, {"slot": "check", "value": {
+        "key": "global/check password script", "op": "contains", "values": ["%u"], "safe_values": [], "default": [{"from": None, "before": None, "value": None}]}}]}
+    plain = kits.for_form(form, {"samba-debian": {"tag": "x", "release": "debian 12", "version": "1"}})[0]
+    assert plain.quiet_word() == "unset"
+    assert "/bin/true '%u'" in plain.open_text()
+    assert [word for word, _, _ in prove_states.machine_for(plain, "safe-in-main-vulnerable-in-include")] == ["unset"]
+
+    class NoLab:
+        def wait(self): ...
+        def has(self, kit): return True  # noqa: E704
+
+    state = {"id": "safe-then-vulnerable", "level": "container", "answers": {"live_root": ["E"]}, "limit": False, "never": []}
+    results = [{"state": "safe-then-vulnerable", "proven": "not_run", "proof": [], "runs": [], "outcome": "not_run", "why_not": None}]
+    got = prove_states.on_machines(NoLab(), [plain], {"states": [state]}, results, tmp_path / "CVE-2026-1.json")[0]
+    assert got["cannot_exist"] and "nobody named a safe value" in got["why_not"]

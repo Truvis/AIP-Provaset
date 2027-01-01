@@ -83,7 +83,7 @@ def run_kit(lab: Lab, kit: Kit, detection: Path, versions: dict[str, str], only:
         return {"spots": [], "results": []}
     lab.wait()
     spots = soft_spots(lab, kit, [detection])[detection.stem]
-    starts = spots[:1] + [s for s in spots[1:] if spots and s[1] != spots[0][1]][:1] or [("unset" if kit.program in ("nginx", "miniserv") else "safe", "stopped")]
+    starts = spots[:1] + [s for s in spots[1:] if spots and s[1] != spots[0][1]][:1] or [(kit.quiet_word(), "stopped")]
     results: list[tuple[tuple[str, str], Outcome]] = []
     for number, start in enumerate(starts):
         wanted = [c for c in cases(kit, versions, only) if (number == 0 or c.klass in PLACES) and (steps is None or (c.klass, c.step) in steps)]

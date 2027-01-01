@@ -117,6 +117,17 @@ class Kit:
     def safe_text(self, word: str) -> str:
         return self.file_text(self.material.safe_lines() if word == "safe" else self.material.unset_lines())
 
+    def quiet_word(self) -> str:
+        """The machine from which a state or an attack is made: one that is shut by a value. Where nobody has named such a value,
+        and where a line cannot stand twice, it is one on which nothing was set."""
+        if self.program in ("nginx", "miniserv"):
+            return "unset"
+        try:
+            self.safe_text("safe")
+        except MaterialError:
+            return "unset"
+        return "safe"
+
     def safe_line(self) -> tuple[str, str]:
         """(setting, value) that closes the flaw. Raises when safe means that a line is missing."""
         lines = [line for line in self.material.safe_lines() if line[1] is not None]

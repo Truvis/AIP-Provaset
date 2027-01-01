@@ -18,7 +18,7 @@ from .attacks import Case, moment, place, text
 from .container import NOBODY_KNOWS, Lab
 from .kits import Kit
 from .library import outcome_of
-from .material import MaterialError, safe_value
+from .material import MaterialError, NoSafeValue, safe_value
 from .proof import SAFE, judge, worst
 
 TEXTS = ("empty-value", "odd-spelling", "safe-then-vulnerable", "vulnerable-then-safe")  # states that a program can refuse
@@ -160,7 +160,7 @@ def machine_for(kit: Kit, state: str) -> list[Build]:
         "odd-spelling": lambda: [replace(c, wants="") for c in text.spelling(kit) if c.klass == "other-name-for-the-same" and "opening-line" in c.note],
     }
     if state in from_cases:
-        return [("unset" if kit.program in ("nginx", "miniserv") else "safe", start, case) for case in from_cases[state]() if case]
+        return [(kit.quiet_word(), start, case) for case in from_cases[state]() if case]
     if state == "disabled-and-stopped" and kit.init == "systemd":
         off = kit.write(kit.main, opened) + f"systemctl disable --now {kit.unit} 2>/dev/null; sleep 1\n"
         return [("unset", "stopped", Case("state", state, state, off, kit.look_file(kit.main), f"! systemctl is-enabled --quiet {kit.unit} && ! pgrep -f '{kit.process}' >/dev/null", wants="open", truth="not_exposed"))]
@@ -205,6 +205,9 @@ def on_machines(lab: Lab, kits: list[Kit], table: dict[str, Any], results: list[
                 options = ways(kit, state["id"], rows, carriers)
                 if not options:
                     reasons.append(f"{kit.name} cannot build it")
+            except NoSafeValue as exc:  # "first safe, then open" is no state when nobody knows what safe is
+                entry |= {"cannot_exist": True, "why_not": f"{exc}, so no machine is known to be in this state"[:300]}
+                break
             except MaterialError as exc:
                 reasons.append(str(exc))
                 continue
