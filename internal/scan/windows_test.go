@@ -95,9 +95,11 @@ func TestOverSSHCountsLikeARecordedFile(t *testing.T) {
 		if over.Transport != model.TransportSSH || !strings.HasPrefix(over.ID, "127.0.0.1") || strings.Contains(over.ID, "provaset") || !slices.Equal(steps, []Step{StepRead, StepCheck}) {
 			t.Errorf("%s: %s %s %v", name, over.Transport, over.ID, steps)
 		}
-		n := len(file.Incomplete) - 1 // the last sentence is about the way
-		if len(over.Incomplete) != n+1 || !slices.Equal(over.Incomplete[:n], file.Incomplete[:n]) || !strings.Contains(over.Incomplete[n], "the machine wrote its facts on 2026-12-25T21:00:00Z") {
-			t.Errorf("%s: %q", name, over.Incomplete)
+		// One sentence is about the way, and it stands in the same place. All the others are the same.
+		way := slices.IndexFunc(over.Incomplete, func(s string) bool { return strings.Contains(s, "the machine wrote its facts on 2026-12-25T21:00:00Z") })
+		if way < 0 || len(over.Incomplete) != len(file.Incomplete) || !strings.Contains(file.Incomplete[way], "recorded") ||
+			!slices.Equal(slices.Delete(slices.Clone(over.Incomplete), way, way+1), slices.Delete(slices.Clone(file.Incomplete), way, way+1)) {
+			t.Errorf("%s: %q\n%q", name, over.Incomplete, file.Incomplete)
 		}
 		if asked, signed := m.Asked(); len(asked) != 1 || !strings.HasPrefix(asked[0], "exec facts-") || signed != 1 {
 			t.Errorf("%s: %q, %d", name, asked, signed)
