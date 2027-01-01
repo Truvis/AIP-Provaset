@@ -17,7 +17,7 @@ A function that sends something to machines because a file says so is itself a t
 
 | # | What goes wrong | What it could do | What holds it |
 | --- | --- | --- | --- |
-| T1 | **A signing key is stolen.** Somebody signs tests of their own | Turn every scanner into a weapon against the machines it may log in to | A test holds no bytes, no command, no script, no address and no port number outside of a list. It picks steps, and for each value of a step a word from a closed list of the engine. The only free value is the path of a web request, in a narrow form (3.4). So the worst that a thief gets is an unfitting question from our own list, asked at a machine that is scanned anyway, within the limits of section 5. The thief can still write a wrong `open_when`: that gives false results, as a wrong detection does today |
+| T1 | **A signing key is stolen.** Somebody signs tests of their own | Turn every scanner into a weapon against the machines it may log in to | A test holds no bytes, no command, no script, no address and no port number outside of a list. It picks steps, and for each value of a step a word from a closed list of the engine. The only free value is the path of a web request, in a narrow form (3.4). So the worst that a thief gets is an unfitting question from our own list, asked at a machine that is scanned anyway, within the limits of section 5. The thief can still write a wrong `open_when`: that gives false results, as a wrong detection does today. The key of the program that writes tests every day can do even less (section 9) |
 | T2 | **The machine that answers is hostile.** | Crash the scanner, fill its memory, hold it, plant text in a report | Each answer has a limit in bytes and time, and is cut into named fields by our own readers, which are fuzzed. Only fields leave the step, never the answer itself. Text is one line of visible characters with at most 200 of them. A hostile machine can lie about its door. "Shut" therefore never closes, hides or lowers anything |
 | T3 | **The test is wrong.** It says "shut" and the door is open | A person trusts it | "Shut" changes nothing but its own line. It names the door, the account, the place and the time. `open_when` and `shut_when` are two rules, and what fits neither or both is "not checked". A release needs a proof from real machines in four states (section 8) |
 | T4 | **The test reaches the wrong machine.** Behind one address stand several machines, or a port belongs to another program | We ask somebody who never agreed, and write the answer on the wrong page | The address is never in the file. A test about a service runs only where the scan has just logged in, on the address of that login, and only when the machine itself names the same address and port for the login as we do (`SSH_CONNECTION`). Behind an address translation nothing is tried. The port has to be one on which the machine says that it listens. When the machine tells the name of the program there, it has to be the right one |
@@ -25,9 +25,10 @@ A function that sends something to machines because a file says so is itself a t
 | T6 | **The question leaves a mark.** | An administrator takes the scan for an attack, or a program locks us out | 200 runs in a row in the lab, with the logs of the target read before and after. A question that leaves a line with "denied" or "error" somewhere has a guard that asks first whether it would (3.6) |
 | T7 | **The question changes something** | A module stays loaded, a setting is different | Nothing is written, no setting is touched. A question that would make the kernel load a part is not asked (3.6). Everything that is made (a namespace, a file number) ends with the process that made it |
 | T8 | **The result tells too much** | A secret in a report | Fields have closed forms. No page, no content of a store, no name of a user is kept. What was sent is a constant without an account or a password in it |
-| T9 | **An old test comes back** | A test that was taken back runs again | The file is bound to one signed index by its digest. With a new index the old file no longer counts |
+| T9 | **An old test comes back** | A test that was taken back runs again | The file is bound to one signed index by its digest. With a new index the old file no longer counts. Past the expiry of that index no test runs at all |
+| T10 | **The program that writes tests is talked into something**, for example by a prepared web page | It publishes a bad test by itself, and nobody looks | What no person has read may only ask (class `asks`), may only add, and never takes an answer away. The scanner holds it to that by the key, and not by what the file says (section 9) |
 
-What this does not hold off: a thief with the signing key can make every scanner say "open" or "shut" as they like. That is the same power that the key has over detections (`docs/SECURITY.md` 2.3), and it is a reason to give tests a key of their own later (section 10).
+What this does not hold off: a thief with the signing key can make every scanner say "open" or "shut" as they like. "Shut" hides nothing, and "open" costs work. That is less than the same key can do with detections (`docs/SECURITY.md` 2.3).
 
 ## 2. What is never done
 
@@ -132,6 +133,7 @@ When a guard holds a question back, the result says it in words, for example "no
 - **The engine computes the class** from the steps and their values. A file that says another one is refused. So nobody can sign a `touches` as `asks`.
 - Both are functions in the sense of `docs/SCAN_CONTROL.md` section 4, resolved by its order: built-in default, organisation, network, kind, tag, device, the narrower place counts, and the safer answer among several at one place. `internal/policy` holds the two and the resolver.
 - `tests.touch: on` for the whole organisation is refused. It needs a network, a tag or a device.
+- **A test that no person has read is never of the class `touches`.** The engine refuses it, whatever the file says and whatever is switched on. "Read" means: signed with a key that may do everything, and a name in `reviewed_by`. What came with a key that may only add counts as unread, also with a name in it.
 - Around it stand the rings that no rule can widen: no test for devices, for recorded files and mounted disks, and none on the ports of controllers and printers.
 - **What is switched off is "not checked, switched off"** in the result, never silence (S16).
 - **Stop** ends a test like everything else: each connection goes through the dialer of the console, each command over the session of the scan.
@@ -167,6 +169,7 @@ When a limit is reached, the tests that are left are "not checked" with that rea
 - The finding carries it in `tried`, and the report puts it first.
 - When the test says for a flaw that this door is all that an attacker needs besides the version (`alone: true`), a finding with the verdict `affected_exposure_unknown` or `affected_not_exposed` becomes `exposed` with the basis `tried_open`, at the severity of the vendor. A setting that was read and an answer that was tried contradict each other then, and the one that was tried counts. The note has the verdict from before.
 - Without `alone` the verdict stays, and the line says what was found.
+- **A test that no person has read** makes `affected_exposure_unknown` `exposed` in the same way. Against an `affected_not_exposed` of another check it does not win: two statements stand against each other, so the finding becomes `affected_exposure_unknown`, at the severity of the vendor, and the note has both. It can bring an answer to Yes, Only if or Not checked, and never to Protected, Not in use or not affected. No test can: there is no way from a result to one of these three.
 - A `potential` and a `version_unknown` stay what they are: a door says nothing about a version.
 - For the five answers of "Does it apply here?" the name of the door is the name of the condition. Open makes the condition "there", also against a setting that says otherwise. Shut leaves the reading as it was.
 
@@ -251,7 +254,7 @@ A finding has `tried` with `test`, `door`, `result` and `text` only, without a t
 
 "Repaired" can have the door open and no finding (the kernel with the patch still lets accounts make namespaces). Then the proof shows that no question is asked there, because no finding is open.
 
-**No agent writes `reviewed_by`.** A person reads test and proof before a release. `pack` refuses a test without a name there, except with `--allow-unreviewed` and a key whose id starts with `dev-`.
+**No agent writes `reviewed_by`.** A test with a name there goes into the release that persons have read. One without goes into the part that is only added (section 9), when its class is `asks`. The proof is the same for both.
 
 ## 9. The way into a scanner
 
@@ -262,9 +265,39 @@ Older scanners refuse an index with a member that they do not know, as a whole. 
 - `min_engine` in the file, and the version of its schema. A scanner that is too old for the file uses none of it and says so.
 - **A scanner that does not know the file never asks for it.** Version 1 (engine 0.4.0) loads the same release as before. Nothing in the index changes.
 - A missing, damaged or wrongly signed file costs the tests and nothing else: detections and rows work as without it, and each report says in `content.tests` what became of the file.
-- `provaset scan --content <dir>` reads the file from there, by the same rules. With `--allow-unsigned`, for development, it reads the files `tests/*.json`.
+- **Past the expiry of the index no test runs.** Old detections go on, because they only read. A question to a machine needs content that is known to be still wanted.
+- `provaset scan --content <dir>` reads the file from there, by the same rules. With `--allow-unsigned`, for development, it reads the files `tests/*.json`, and all of them count as unread.
 
 `internal/tools/realtests pack` makes both files from `content/tests/`, after the lint and the check of each proof.
+
+### 9.1 Keys that may only add
+
+A program writes checks and tests every day and publishes them without a person. What it signs must be able to say more and never less. **The scanner learns what a key may do from its own trust directory, and never from the content.**
+
+| Where | What | Why there |
+| --- | --- | --- |
+| `<trust>/<key>.json` | A key that may do everything, as today | |
+| `<trust>/only-add/<key>.json` | A key that may only add. The same form of file. Its `key_id` begins with `add-` | Version 1 passes over directories in its trust directory, so the same directory serves both. A new member in the file of a key would make version 1 refuse all keys |
+| | A key whose id begins with `add-` outside of `only-add/`, one inside whose id does not, and one that stands in both places: the trust directory is refused | One wrong copy of a file would give the key of a program all rights |
+
+| In the content | Signed with | Holds |
+| --- | --- | --- |
+| `index.json`, `real-tests.json` and the rest | a key that may do everything | What persons have read |
+| `added/index.json`, `added/real-tests.json` with their signatures, `added/detections/` | a key that may only add | What the program has made. A content base of its own, in the form of the first one |
+
+A file in `added/` is checked against the keys of `only-add/` and no others, and one outside of it never against those. So neither part can stand in the place of the other. An engine that does not know `added/` never asks for it. The base has its own version, its own expiry and its own floor against going back, kept in `<state>/added`.
+
+**What the engine takes from `added/`:**
+
+| Subject | Rule | Built |
+| --- | --- | --- |
+| The index | `revoked`, `withdrawn`, `revoked_rows`, `bundles`, `platforms` and `retired` have to be empty or missing. One that has something there is refused as a whole | yes |
+| Tests | Class `asks` only. Each one that is `touches` is refused and named. An id that the first part has as well: the first part counts | yes |
+| Results of these tests | Section 6 | yes |
+| Detections | **Not used yet.** The report says how many there are. To be built, with these rules: (a) an id, or an alias, that a detection of the first part answers for is passed over; (b) `not_affected` and `not_applicable` of such a detection are no answer and close nothing: the rows of the feeds speak, as if it was not there; (c) `affected_not_exposed` becomes `affected_exposure_unknown` with the reason "made automatically, not reviewed"; (d) it decides about no package, so a row of a feed that says "affected" always stays; (e) `may_lower` is refused; (f) it cannot end a finding of an earlier scan | no |
+| How it is shown | `reviewed` is false on each test and each result, whatever `reviewed_by` says. Pages say "Made automatically, not reviewed" | the field |
+
+When a person has read a test of the program, the name goes into `reviewed_by` in `content/tests/<id>.json`. From then on `pack` puts it into the first part and no longer into the second.
 
 ## 10. What can be tried where, honestly
 
@@ -292,4 +325,4 @@ Older scanners refuse an index with a member that they do not know, as a whole. 
 
 1. The engine has a closed list. A door that needs a new phrase needs a new engine, and the writer of tests can only ask for it.
 2. An ordinary account of a scan is often in more groups than others. "Taken" can come from a right that only this account has. The proof has that case as its negative control, and the result names the account as what it is.
-3. One key signs detections and tests.
+3. The key that may do everything signs detections, rows and tests. TUF roles would part them (`docs/SECURITY.md` section 4).
