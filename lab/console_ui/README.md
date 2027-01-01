@@ -21,5 +21,6 @@ Both end with status 1 when something is wrong and 2 when they could not run.
 | `behave/<area>.js` | What the pages of an area do, one line for each promise |
 | `check.js` | What is checked on each page: what sticks out of the window or is cut, inline styles and scripts, two things with one id, icons and places that are not there, a dash as a pause, errors of the script and of the Content Security Policy, requests to other hosts, WCAG 2.2 AA with axe-core (1440 and 390 px) |
 | `browser.js` | Starts the console, finds Playwright and axe-core |
+| `checks.js` | What `lab/console_browser` checks on a page with real machines. Not used here |
 
 What has to be there: Node 22, Playwright with its Chromium (`require("playwright")` or `NODE_PATH`), and axe-core 4. axe-core is not part of the repository (MPL-2.0): `PROVASET_AXE` names a copy of `axe.min.js`.

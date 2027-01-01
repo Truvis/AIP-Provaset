@@ -10,6 +10,11 @@ CREATE INDEX findings_open_fix_opened ON findings(fix, opened_at) WHERE state = 
 CREATE INDEX findings_open_read ON findings(fix, machine, detection, facet, accepted_until, urgency, owner, tier, reviewed, basis, missing_json, severity)
     WHERE state = 'open' AND (facet BETWEEN 72 AND 143 OR facet >= 360);
 
+-- The few exceptions in force with a scope that is wider than one finding. Every finding that
+-- opens looks for one, and since a whole vulnerability can be accepted there are a thousand of
+-- the others for one machine.
+CREATE INDEX exceptions_wide ON exceptions(scope, created_at, id) WHERE ended_at = 0 AND scope != 'finding';
+
 -- What people decided about findings, in the order of time.
 CREATE INDEX finding_events_decided ON finding_events(at, kind, by_actor, finding) WHERE scan IS NULL AND NOT (kind = 'work' AND reason = 'task') AND kind IN ('accepted', 'acceptance_extended', 'acceptance_ended', 'work');
 

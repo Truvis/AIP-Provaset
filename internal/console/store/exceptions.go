@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"provaset/internal/console/core"
@@ -212,7 +213,7 @@ func (t *tx) saveChange(ctx context.Context, c core.FindingChange, by core.Actor
 // coverFindings puts open findings of one machine under the exceptions with a
 // wide scope that fit them.
 func (t *tx) coverFindings(ctx context.Context, machineID string, fs []core.Finding, by core.Actor, when time.Time) error {
-	wide, err := all(ctx, t, scanException, "SELECT "+exceptionColumns+" FROM "+exceptionFrom+
+	wide, err := all(ctx, t, scanException, "SELECT "+exceptionColumns+" FROM "+strings.Replace(exceptionFrom, "exceptions x", "exceptions x INDEXED BY exceptions_wide", 1)+
 		" WHERE x.ended_at = 0 AND x.expires_at > ? AND x.scope != 'finding' ORDER BY x.scope DESC, x.created_at, x.id", ms(when))
 	if err != nil || len(wide) == 0 {
 		return err
