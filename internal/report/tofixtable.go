@@ -14,7 +14,10 @@ import (
 
 const openMost = 40 // entries of one block without --all
 
-var toFixColumns = []string{"SEVERITY", "TO DO", "FLAWS", "IN USE", "NOT KNOWN", "ATTACKED", "USED BY"}
+var toFixColumns = []string{"SEVERITY", "TO DO", "FLAWS", "IN USE", "CAN START", "NOT KNOWN", "NOT RUNNING", "ATTACKED", "USE"}
+
+// toFixStates are the columns with the states of model.UseCounts.
+var toFixStates = []string{"IN USE", "CAN START", "NOT KNOWN", "NOT RUNNING"}
 
 func (t *table) toFix(tr *model.TargetReport) {
 	var now, later, possible []model.ToFix
@@ -36,11 +39,11 @@ func (t *table) toFix(tr *model.TargetReport) {
 	}
 	t.blank()
 	if len(now) > 0 {
-		t.line("  IN USE NOW, or not known: %s", plural(len(now), "thing"))
+		t.line("  IN USE, CAN BE STARTED, or not known: %s", plural(len(now), "thing"))
 		t.toFixRows(now, tr)
 	}
 	if len(later) > 0 {
-		t.line("  NOT IN USE AT THE MOMENT: %s. They have the flaws all the same, and what lies on the disk can be started or loaded later, also by an ordinary account", plural(len(later), "thing"))
+		t.line("  NOT RUNNING WHEN WE LOOKED: %s. They have the flaws all the same. No service, job, connection or login that we found starts them, and a person can", plural(len(later), "thing"))
 		t.toFixRows(later, tr)
 	}
 	if len(possible) > 0 {
@@ -80,13 +83,21 @@ func (t *table) toFixRows(list []model.ToFix, tr *model.TargetReport) {
 		if x.Highest.Rank() > x.Severity.Rank() {
 			severity += "*"
 		}
-		known, unknown := number(x.Use.InUse), number(x.Use.NotKnown)
+		states := []string{number(x.Use.InUse), number(x.Use.CanStart), number(x.Use.NotKnown), number(x.Use.Total() - x.Use.Counting())}
 		if x.Kind == model.ToFixRelease || x.Kind == model.ToFixSetting && x.Package == "" {
-			known, unknown = "-", "-" // it is about the whole machine
+			states = []string{"-", "-", "-", "-"} // it is about the whole machine
 		}
-		rows = append(rows, []string{dash(clean(severity, 32)), toDo(x), fmt.Sprint(x.Flaws), known, unknown, attacked, usedBy(x)})
+		rows = append(rows, slices.Concat([]string{dash(clean(severity, 32)), toDo(x), fmt.Sprint(x.Flaws)}, states, []string{attacked, usedBy(x)}))
 	}
-	widths := make([]int, len(toFixColumns))
+	// A state that no entry of the block has needs no column.
+	for i := len(toFixColumns) - 1; i >= 0; i-- {
+		if empty := func(cells []string) bool { return cells[i] == "-" }; slices.Contains(toFixStates, toFixColumns[i]) && !slices.ContainsFunc(rows[1:], func(cells []string) bool { return !empty(cells) }) {
+			for n := range rows {
+				rows[n] = slices.Delete(slices.Clone(rows[n]), i, i+1)
+			}
+		}
+	}
+	widths := make([]int, len(rows[0]))
 	for _, cells := range rows {
 		for i, c := range cells {
 			widths[i] = max(widths[i], width(c))
@@ -102,7 +113,7 @@ func (t *table) toFixRows(list []model.ToFix, tr *model.TargetReport) {
 		t.line("  and %d more. Use --all, or the JSON report", more)
 	}
 	if slices.ContainsFunc(list, func(x model.ToFix) bool { return x.Highest.Rank() > x.Severity.Rank() }) {
-		t.line("  * a flaw with a higher severity is in something that is not in use")
+		t.line("  * a flaw with a higher severity is in something that did not run")
 	}
 	if slices.ContainsFunc(list, func(x model.ToFix) bool { return len(x.FixedVersions) > 1 }) {
 		t.line("  Where a number of versions stands, nobody can say which one of them is the highest. Take the newest version of the maker.")
@@ -135,7 +146,7 @@ func toDo(x *model.ToFix) string {
 	}
 	switch x.Kind {
 	case model.ToFixUpdate:
-		return strings.TrimSpace("update " + name + " " + from + " to " + dash(to))
+		return strings.TrimSpace("update "+name+" "+from+" to "+dash(to)) + inPlaces(x)
 	case model.ToFixRestart:
 		return "restart the machine: " + name + " " + dash(to) + " is installed and waits"
 	case model.ToFixSubscription:
@@ -151,12 +162,31 @@ func toDo(x *model.ToFix) string {
 	case model.ToFixRelease:
 		return clean(x.Title, 100)
 	case model.ToFixNone:
-		return strings.TrimSpace("no update yet from the maker: " + name + " " + from)
+		return strings.TrimSpace("no update yet from the maker: "+name+" "+from) + inPlaces(x)
 	}
 	return strings.TrimSpace(first + " " + clean(x.Title, 80))
 }
 
-// usedBy says who uses it and from where it can be reached.
+// inPlaces names the directories of something that no package brought. Each of them has to
+// be updated.
+func inPlaces(x *model.ToFix) string {
+	switch n := len(x.Places); {
+	case n == 0:
+		return ""
+	case n == 1:
+		return " in " + clean(x.Places[0], 80)
+	case n <= 3:
+		var list []string
+		for _, p := range x.Places {
+			list = append(list, clean(p, 80))
+		}
+		return fmt.Sprintf(" in %d places: %s", n, strings.Join(list, ", "))
+	default:
+		return fmt.Sprintf(" in %d places: %s, %s and %d more", n, clean(x.Places[0], 80), clean(x.Places[1], 80), n-2)
+	}
+}
+
+// usedBy says who uses it and from where it can be reached, or why nobody knows.
 func usedBy(x *model.ToFix) string {
 	if x.Kernel {
 		if x.Restart == model.StartMachine && x.Kind != model.ToFixRestart {
@@ -164,8 +194,11 @@ func usedBy(x *model.ToFix) string {
 		}
 		return "the kernel"
 	}
-	if len(x.Programs) == 0 {
-		return "-"
+	if u := (&model.Use{State: x.State(), How: x.How, Part: x.Part}); len(x.Programs) == 0 || u.State != model.UseNow || x.How != model.HowRuns {
+		if x.How == "" {
+			return "-"
+		}
+		return clean(u.Words(), 140) + reachWords(x.Reach)
 	}
 	names := x.Programs
 	if len(names) > 3 {
@@ -175,15 +208,19 @@ func usedBy(x *model.ToFix) string {
 	if n := len(x.Programs) - len(names); n > 0 {
 		out += fmt.Sprintf(" and %d more", n)
 	}
-	switch x.Reach {
+	return out + reachWords(x.Reach)
+}
+
+func reachWords(r model.Reach) string {
+	switch r {
 	case model.ReachAll:
-		out += ". Listens on all addresses"
+		return ". Listens on all addresses"
 	case model.ReachSome:
-		out += ". Listens on some addresses"
+		return ". Listens on some addresses"
 	case model.ReachLocal:
-		out += ". Listens for this machine only"
+		return ". Listens for this machine only"
 	}
-	return out
+	return ""
 }
 
 // useWords says in one sentence where the flaws of a kernel are.
@@ -193,7 +230,7 @@ func useWords(c model.UseCounts) string {
 		n    int
 		text string
 	}{
-		{c.InUse, "in parts that are loaded or built in"}, {c.NotKnown, "not known, which counts like in use"}, {c.OnDisk, "in parts on the disk that are not loaded"},
+		{c.InUse, "in parts that are loaded or built in"}, {c.CanStart, "in parts that every account can have loaded"}, {c.NotKnown, "not known, which counts like in use"}, {c.OnDisk, "in parts on the disk that were not loaded"},
 		{c.Blocked, "in parts that this machine does not load"}, {c.NotInstalled, "in parts whose package is not installed"}, {c.NotBuilt, "in parts that this build of the kernel does not have"},
 	} {
 		if x.n > 0 {

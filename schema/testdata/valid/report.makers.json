@@ -142,6 +142,7 @@
           "use": {
             "in_use": 0,
             "not_known": 1,
+            "can_start": 0,
             "on_disk": 0,
             "blocked": 0,
             "not_installed": 0,
@@ -151,6 +152,7 @@
           "attacked_use": {
             "in_use": 0,
             "not_known": 0,
+            "can_start": 0,
             "on_disk": 0,
             "blocked": 0,
             "not_installed": 0,
@@ -173,6 +175,7 @@
           "use": {
             "in_use": 2,
             "not_known": 0,
+            "can_start": 0,
             "on_disk": 0,
             "blocked": 0,
             "not_installed": 0,
@@ -182,6 +185,7 @@
           "attacked_use": {
             "in_use": 0,
             "not_known": 0,
+            "can_start": 0,
             "on_disk": 0,
             "blocked": 0,
             "not_installed": 0,
@@ -190,7 +194,9 @@
           "first": [
             "CVE-2099-0201",
             "CVE-2099-0202"
-          ]
+          ],
+          "how": "runs",
+          "part": "ivanti-epmm"
         }
       ],
       "findings": [
@@ -498,6 +504,7 @@
           "use": {
             "in_use": 1,
             "not_known": 0,
+            "can_start": 0,
             "on_disk": 0,
             "blocked": 0,
             "not_installed": 0,
@@ -507,6 +514,7 @@
           "attacked_use": {
             "in_use": 0,
             "not_known": 0,
+            "can_start": 0,
             "on_disk": 0,
             "blocked": 0,
             "not_installed": 0,
@@ -514,7 +522,9 @@
           },
           "first": [
             "CVE-2099-0101"
-          ]
+          ],
+          "how": "runs",
+          "part": "windows"
         }
       ],
       "findings": [
@@ -654,6 +664,7 @@
           "use": {
             "in_use": 0,
             "not_known": 1,
+            "can_start": 0,
             "on_disk": 0,
             "blocked": 0,
             "not_installed": 0,
@@ -663,6 +674,7 @@
           "attacked_use": {
             "in_use": 0,
             "not_known": 0,
+            "can_start": 0,
             "on_disk": 0,
             "blocked": 0,
             "not_installed": 0,
@@ -670,7 +682,8 @@
           },
           "first": [
             "CVE-2099-0002"
-          ]
+          ],
+          "how": "not_told"
         },
         {
           "kind": "release",
@@ -682,6 +695,7 @@
           "use": {
             "in_use": 0,
             "not_known": 1,
+            "can_start": 0,
             "on_disk": 0,
             "blocked": 0,
             "not_installed": 0,
@@ -691,6 +705,7 @@
           "attacked_use": {
             "in_use": 0,
             "not_known": 0,
+            "can_start": 0,
             "on_disk": 0,
             "blocked": 0,
             "not_installed": 0,
@@ -704,7 +719,10 @@
           "kind": "update",
           "package": "example-browser",
           "installed": "example-browser",
-          "place": "/home/demo/browser",
+          "places": [
+            "/home/demo/browser",
+            "/opt/browser"
+          ],
           "version": "131.0.1",
           "fixed_version": "131.0.2",
           "title": "CVE-2099-0501",
@@ -715,6 +733,7 @@
           "use": {
             "in_use": 0,
             "not_known": 1,
+            "can_start": 0,
             "on_disk": 0,
             "blocked": 0,
             "not_installed": 0,
@@ -724,6 +743,7 @@
           "attacked_use": {
             "in_use": 0,
             "not_known": 0,
+            "can_start": 0,
             "on_disk": 0,
             "blocked": 0,
             "not_installed": 0,
@@ -731,7 +751,8 @@
           },
           "first": [
             "CVE-2099-0501"
-          ]
+          ],
+          "how": "not_told"
         }
       ],
       "inventory": {
@@ -745,8 +766,8 @@
           }
         ],
         "not_known": [
+          "this machine hides the processes of others from this account, so it is not known what they use",
           "nothing is told about the processes",
-          "the programs that every account can start with the rights of another one could not be listed: the command is not installed on the target",
           "the open ports cannot be read"
         ]
       },

@@ -67,6 +67,8 @@ func sampleUse(r model.Finding) *model.Use {
 			return &model.Use{State: model.UseNow, How: model.HowBuiltIn}
 		case n%7 == 0:
 			return &model.Use{State: model.UseNotBuilt, How: model.HowNoSetting, Part: part}
+		case n%11 == 0:
+			return &model.Use{State: model.UseCanStart, How: model.HowLoadable, Part: part}
 		case n%len(sampleParts) < len(sampleParts)/2:
 			return &model.Use{State: model.UseNow, How: model.HowLoaded, Part: part}
 		}
@@ -104,7 +106,7 @@ func (w *World) contentsOf(m *machine) core.MachineContents {
 		if run, ok := samplePrograms[name]; ok {
 			x.InUse = model.HowRuns
 			inv.Programs = append(inv.Programs, model.RunningProgram{Name: run.name, Package: name, Version: p[0], Account: run.account, Processes: 1 + numberOf(name)%4, Since: start, Unit: run.unit, Ports: run.ports})
-			c.Users = append(c.Users, core.PackageUsers{Package: p[1], Programs: []string{run.name}, Reach: model.ReachOf(run.ports), Restart: model.StartPrograms})
+			c.Users = append(c.Users, core.PackageUsers{Package: p[1], How: model.HowRuns, Part: run.name, Programs: []string{run.name}, Reach: model.ReachOf(run.ports), Restart: model.StartPrograms})
 		} else if strings.HasPrefix(name, "lib") {
 			x.InUse = model.HowRuns
 		}

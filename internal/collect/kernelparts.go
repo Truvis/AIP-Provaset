@@ -1,6 +1,7 @@
 package collect
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -15,10 +16,10 @@ import (
 	"provaset/internal/model"
 )
 
-// Which parts the kernel that runs has, which of them are loaded, and with which settings
-// it was built. Every file is one that each account may read. On a kernel of Debian that
-// is 0.7 MB in some nine commands, so it is asked only when the kernel has open
-// flaws.
+// Which parts the kernel that runs has, which of them are loaded, with which settings it was
+// built, and which parts an ordinary account can have loaded. Every file is one that each
+// account may read. On a kernel of Debian that is 0.7 MB in some ten commands, so it is asked
+// only when the kernel has open flaws.
 
 const (
 	modulesDisabledFile = "/proc/sys/kernel/modules_disabled"
@@ -26,9 +27,18 @@ const (
 	// other files of the batch.
 	maxBuildConfig = 2 << 20
 	maxNamedParts  = 2000
+
+	// What decides whether an ordinary account has parts loaded.
+	disciplinesFile   = "/proc/sys/dev/tty/ldisc_autoload"
+	maxNamespacesFile = "/proc/sys/user/max_user_namespaces"
+	namespacesFile    = "/proc/sys/kernel/unprivileged_userns_clone" // Debian and Arch
 )
 
-var buildSettingRE = regexp.MustCompile(`(?m)^CONFIG_([A-Za-z0-9_]+)=([ym])$`)
+var buildSettingRE = regexp.MustCompile(`(?m)^(?:CONFIG_([A-Za-z0-9_]+)=(.*)|# CONFIG_([A-Za-z0-9_]+) is not set)$`)
+
+// partsProgram prints the names of modules.dep without their directories, which are four fifths
+// of 0.7 MB, and those lines of modules.alias that are no device on a bus.
+const partsProgram = `FILENAME~/\.alias$/{if($1=="alias"&&($2!~/:/||$2~/^(devname|ip_set_[a-z]+):/))print "A",$2,$3;next}FILENAME~/\.softdep$/{print "S",$0;next}{gsub(/[^ :]*\//,"");gsub(/\.ko[.a-z0-9]*/,"");print "D",$0}`
 
 // KernelParts reads what a machine says about the parts of the kernel that runs. missing
 // is asked with what is known so far whether a part is looked for that was built and is
@@ -54,7 +64,7 @@ func KernelParts(ctx context.Context, t Transport, facts *model.Facts, missing f
 	dir := modulesDir + "/" + release
 	builtin, order := dir+"/modules.builtin", dir+"/modules.order"
 	configs := []string{"/boot/config-" + release, dir + "/config"}
-	files := c.readProcs(ctx, append([]string{procModulesFile, modulesDisabledFile, builtin}, configs...), maxBuildConfig)
+	files := c.readProcs(ctx, append([]string{procModulesFile, modulesDisabledFile, builtin, disciplinesFile, maxNamespacesFile, namespacesFile}, configs...), maxBuildConfig)
 	whole := func(name string) (string, bool) {
 		data, ok := files[name]
 		return string(data), ok && len(data) < maxBuildConfig
@@ -87,23 +97,36 @@ func KernelParts(ctx context.Context, t Transport, facts *model.Facts, missing f
 			}
 			m.Settings = make(map[string]byte, len(found))
 			for _, x := range found {
-				m.Settings[x[1]] = x[2][0]
+				switch {
+				case x[2] == "y" || x[2] == "m":
+					m.Settings[x[1]] = x[2][0]
+				default:
+					m.Settings[cmp.Or(x[1], x[3])] = 'n'
+				}
 			}
 		}
 	}
 	if m.Settings == nil {
 		unknown("the settings that this kernel was built with cannot be read (%s)", configs[0])
 	}
-	// The first column of the file is the part, the rest are those that it needs. That is
-	// four fifths of 0.7 MB.
-	if res, err := c.run(ctx, "cut", "-d", ":", "-f", "1", "--", dir+"/modules.dep"); err == nil && res.ExitCode == 0 && len(res.Stdout) > 0 {
-		m.OnDisk = moduleSet(string(res.Stdout))
-	} else if data, err := c.t.ReadFile(ctx, dir+"/modules.dep", maxModuleIndex); err == nil {
-		m.OnDisk = moduleSet(string(data))
-	} else {
-		unknown("which parts lie on the disk cannot be read (%s)", reasonAt(dir+"/modules.dep", err))
+	c.partLists(ctx, dir, m)
+	if m.OnDisk == nil {
+		if data, err := c.t.ReadFile(ctx, dir+"/modules.dep", maxModuleIndex); err == nil && len(data) > 0 {
+			m.OnDisk = moduleSet(string(data))
+		} else {
+			unknown("which parts lie on the disk cannot be read (%s)", reasonAt(dir+"/modules.dep", err))
+		}
 	}
 	out.OnDisk = len(m.OnDisk)
+	if m.Asks != nil {
+		value := func(name string) string { return strings.TrimSpace(string(files[name])) }
+		m.Asks.Disciplines = value(disciplinesFile) != "0"
+		m.Asks.Namespaces = value(maxNamespacesFile) != "0" && value(namespacesFile) != "0" && (m.Settings == nil || m.Settings["USER_NS"] == 'y')
+		c.openNodes(ctx, m)
+	}
+	if m.Asks == nil && m.OnDisk != nil {
+		unknown("which parts an ordinary account can have loaded cannot be read (%s)", dir+"/modules.alias")
+	}
 	c.blockedParts(ctx, facts, m, unknown)
 	for name := range m.OnDisk {
 		if !m.Loaded[name] && m.Blocked != nil && m.Blocked(name) {
@@ -118,6 +141,59 @@ func KernelParts(ctx context.Context, t Transport, facts *model.Facts, missing f
 		}
 	}
 	return m, out
+}
+
+// partLists reads which parts lie on the disk, what is loaded with each of them, and the
+// names under which the kernel asks for them.
+func (c *collector) partLists(ctx context.Context, dir string, m *kernelparts.Machine) {
+	res, err := c.run(ctx, "find", "-H", dir, "-maxdepth", "1", "(", "-name", "modules.dep", "-o", "-name", "modules.alias", "-o", "-name", "modules.softdep", ")", "-exec", "awk", partsProgram, "{}", "+")
+	if err != nil || res.ExitCode != 0 {
+		return
+	}
+	asks := &kernelparts.Asks{Needs: map[string][]string{}}
+	disk := map[string]bool{}
+	for line := range strings.SplitSeq(string(res.Stdout), "\n") {
+		f := strings.Fields(moduleName(line))
+		switch {
+		case len(f) >= 2 && f[0] == "D":
+			part := strings.TrimSuffix(f[1], ":")
+			disk[part] = true
+			asks.Needs[part] = append(asks.Needs[part], f[2:]...)
+		case len(f) == 3 && f[0] == "A":
+			asks.Names = append(asks.Names, kernelparts.Ask{Name: strings.Fields(line)[1], Part: f[2]})
+		case len(f) > 3 && f[0] == "S" && f[1] == "softdep":
+			for _, word := range f[3:] {
+				if !strings.HasSuffix(word, ":") {
+					asks.Needs[f[2]] = append(asks.Needs[f[2]], word)
+				}
+			}
+		}
+	}
+	if len(disk) > 0 {
+		m.OnDisk = disk
+	}
+	if len(disk) > 0 && len(asks.Names) > 0 {
+		m.Asks = asks
+	}
+}
+
+// openNodes finds the files of devices that every account may open. Opening one has the part
+// behind it loaded.
+func (c *collector) openNodes(ctx context.Context, m *kernelparts.Machine) {
+	res, err := c.run(ctx, "find", "-H", "/dev", "-type", "c", "(", "-perm", "-0004", "-o", "-perm", "-0002", ")")
+	nodes := map[string]bool{}
+	if err == nil {
+		for line := range strings.SplitSeq(string(res.Stdout), "\n") {
+			if name, ok := strings.CutPrefix(line, "/dev/"); ok && !strings.HasPrefix(name, "pts/") {
+				nodes[name] = true
+			}
+		}
+	}
+	if !nodes["null"] { // every account may open this one, so the answer is none
+		m.Asks = nil
+		return
+	}
+	m.Asks.Nodes = nodes
 }
 
 // KernelOf names the kernel that runs and the parts that are loaded, for a machine whose
@@ -194,6 +270,21 @@ func (c *collector) blockedParts(ctx context.Context, facts *model.Facts, m *ker
 	boot := facts.Kernel.Args["module_blacklist"]
 	m.Blocked = func(part string) bool {
 		return slices.ContainsFunc(boot, func(b string) bool { return moduleName(b) == part }) || config.blocks(part) && other.blocks(part)
+	}
+	if m.Asks != nil {
+		m.Asks.Ignored = func(part string) bool { return config.blacklist[part] && other.blacklist[part] }
+		// A line of the configuration comes before modules.alias, and "off" is no part. Where it is
+		// not known which files modprobe reads, only what holds in both cases takes a name away.
+		names := m.Asks.Names
+		m.Asks.Names = nil
+		for _, x := range names {
+			if !config.renames(x.Name) || !other.renames(x.Name) {
+				m.Asks.Names = append(m.Asks.Names, x)
+			}
+		}
+		for _, x := range slices.Concat(config.alias, other.alias) {
+			m.Asks.Names = append(m.Asks.Names, kernelparts.Ask{Name: x.pattern, Part: moduleName(x.part)})
+		}
 	}
 }
 

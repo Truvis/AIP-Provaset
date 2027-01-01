@@ -2,9 +2,9 @@
 -- there (docs/SPEC.md sections 5.4 and 5.5). The conventions are those of 0001_initial.sql.
 
 -- The state of model.UseStates by its place, the most urgent first: 1 in use, 2 not known,
--- 3 on the disk, 4 blocked, 5 not installed, 6 not built. A finding of before this migration
--- is not known until the next scan.
-ALTER TABLE findings ADD COLUMN use INTEGER NOT NULL DEFAULT 2 CHECK (use BETWEEN 1 AND 6);
+-- 3 every account can start it, 4 on the disk, 5 blocked, 6 not installed, 7 not built. A finding
+-- of before this migration is not known until the next scan.
+ALTER TABLE findings ADD COLUMN use INTEGER NOT NULL DEFAULT 2 CHECK (use BETWEEN 1 AND 7);
 ALTER TABLE findings ADD COLUMN use_how TEXT NOT NULL DEFAULT '';  -- '': no scan has told yet
 ALTER TABLE findings ADD COLUMN use_part TEXT NOT NULL DEFAULT '';
 

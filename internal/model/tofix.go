@@ -33,7 +33,9 @@ type ToFix struct {
 	Package   string `json:"package,omitempty"`
 	Module    string `json:"module,omitempty"`
 	Installed string `json:"installed,omitempty"`
-	Place     string `json:"place,omitempty"` // of something that no package brought
+	// Places are where it lies, for something that no package brought: each of them has to be
+	// updated. At most MaxPlaces are named.
+	Places []string `json:"places,omitempty"`
 	// Kernel is true for a kernel. Its flaws are looked up in its parts, and an update counts
 	// after the machine has started again.
 	Kernel bool `json:"kernel,omitempty"`
@@ -48,8 +50,8 @@ type ToFix struct {
 	InstalledIsHigher bool `json:"installed_is_higher,omitempty"`
 	// Title is that of the finding, for an entry about a single one.
 	Title string `json:"title,omitempty"`
-	// Severity is the highest of the flaws that count: those in use, those of which that is
-	// not known, and the attacked ones whose part lies on the disk. Without any of them it
+	// Severity is the highest of the flaws that count: those in use, those that every account can
+	// start, those of which nobody knows, and the attacked ones on the disk. Without any of them it
 	// is that of the rest, and InUseNow is false. Highest is that of all flaws of the entry.
 	Severity Level `json:"severity"`
 	Highest  Level `json:"highest"`
@@ -65,12 +67,26 @@ type ToFix struct {
 	// First are the most urgent flaws, at most MaxFirstFlaws: attacked ones that count, then
 	// the others that count, then the rest.
 	First []string `json:"first"`
+	// How and Part say how the entry is used, or why nobody knows: those of its most urgent
+	// flaw (Use). A kernel has none, because each of its flaws is in another part.
+	How  UseHow `json:"how,omitempty"`
+	Part string `json:"part,omitempty"`
 	// Programs are those that use it now, and Reach is from where the widest of them can be
 	// reached.
 	Programs []string `json:"programs,omitempty"`
 	Reach    Reach    `json:"reach,omitempty"`
 	// Restart says what has to start again after the update: the machine, or the programs.
 	Restart ToFixStart `json:"restart,omitempty"`
+}
+
+// State is the most urgent state of its flaws.
+func (t *ToFix) State() UseState {
+	for _, s := range UseStates() {
+		if t.Use.Get(s) > 0 {
+			return s
+		}
+	}
+	return UseNotKnown
 }
 
 // ToFixStart is what has to start again before an update counts.
@@ -85,12 +101,14 @@ const (
 const (
 	MaxNamedFlaws = 20
 	MaxFirstFlaws = 5
+	MaxPlaces     = 50
 )
 
 // UseCounts is how many flaws are in each state. The sum is the number of flaws.
 type UseCounts struct {
 	InUse        int `json:"in_use"`
 	NotKnown     int `json:"not_known"`
+	CanStart     int `json:"can_start"`
 	OnDisk       int `json:"on_disk"`
 	Blocked      int `json:"blocked"`
 	NotInstalled int `json:"not_installed"`
@@ -101,6 +119,8 @@ func (c *UseCounts) field(s UseState) *int {
 	switch s {
 	case UseNow:
 		return &c.InUse
+	case UseCanStart:
+		return &c.CanStart
 	case UseOnDisk:
 		return &c.OnDisk
 	case UseBlocked:
@@ -139,7 +159,7 @@ func (c UseCounts) Total() int {
 }
 
 // Counting is the number of flaws that count like one in use.
-func (c UseCounts) Counting() int { return c.InUse + c.NotKnown }
+func (c UseCounts) Counting() int { return c.InUse + c.NotKnown + c.CanStart }
 
 // StateOf returns the state, UseNotKnown for nil.
 func (u *Use) StateOf() UseState {
@@ -149,9 +169,8 @@ func (u *Use) StateOf() UseState {
 	return u.State
 }
 
-// CountsNow reports whether a flaw counts for the severity of its entry: it is in use, or
-// nobody knows, or attackers use it and the part lies on the disk. An account can have a part
-// loaded, and that is how such flaws are used.
+// CountsNow reports whether a flaw counts for the severity of its entry: it is in use, every
+// account can start it, nobody knows, or attackers use it and it lies on the disk.
 func CountsNow(u *Use, attacked bool) bool {
 	s := u.StateOf()
 	return s.Counts() || attacked && s == UseOnDisk

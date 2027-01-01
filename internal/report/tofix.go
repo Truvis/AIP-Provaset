@@ -59,7 +59,9 @@ func ToFix(findings []model.Finding, setting func(id string) bool, users Users) 
 							t.InstalledIsHigher = p.InstalledIsHigher
 						}
 						t.Subscription = cmp.Or(t.Subscription, p.Subscription)
-						t.Place = cmp.Or(t.Place, p.Place)
+						if p.Place != "" && !slices.Contains(t.Places, p.Place) && len(t.Places) < model.MaxPlaces {
+							t.Places = append(t.Places, p.Place)
+						}
 					}
 				}
 			}
@@ -78,7 +80,16 @@ func ToFix(findings []model.Finding, setting func(id string) bool, users Users) 
 			if t.Kernel = kernels.IsSource(eco, u.Source); t.Kernel && (update || kind == model.ToFixRestart) {
 				t.Restart = model.StartMachine
 			}
-			if !t.Kernel && t.Place == "" && users != nil {
+			slices.Sort(t.Places)
+			if !t.Kernel {
+				best := 0
+				for _, f := range list {
+					if r := f.InUse.StateOf().Rank(); f.InUse != nil && r > best {
+						best, t.How, t.Part = r, f.InUse.How, f.InUse.Part
+					}
+				}
+			}
+			if !t.Kernel && len(t.Places) == 0 && users != nil {
 				old := false
 				t.Programs, t.Reach, old = users(u.Source, u.Package)
 				if update && (len(t.Programs) > 0 || old) {

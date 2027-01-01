@@ -18,6 +18,7 @@ type used struct {
 	running *model.RunningFact
 	parts   *model.KernelPartsFact
 	kernel  *kernelparts.Machine
+	depends map[string][]string
 }
 
 // inUse finds out what the machine has in use, writes it into the findings, and makes the
@@ -31,11 +32,11 @@ func (s *scanner) inUse(ctx context.Context, t collect.Transport, facts *model.F
 			users, err = nil, nil
 		}
 	}()
-	flaws := kernelFlaws(tr.Findings)
+	flaws, packages := kernelFlaws(tr.Findings), flawedPackages(facts, tr.Findings)
 	got := &used{}
 	_, lost := s.guard(ctx, t, func() (*model.Facts, error) {
 		look := *facts // this can go on after the time is over, and must not write into what others read
-		*got = s.look(ctx, t, &look, flaws)
+		*got = s.look(ctx, t, &look, flaws, packages)
 		return nil, collect.Lost(t)
 	})
 	switch {
@@ -45,6 +46,9 @@ func (s *scanner) inUse(ctx context.Context, t collect.Transport, facts *model.F
 		return nil, lost
 	}
 	facts.Running, facts.KernelParts = got.running, got.parts
+	if got.depends != nil {
+		facts.Depends = got.depends
+	}
 	j := inuse.New(facts, t.Live(), s.data.KernelParts(), got.kernel)
 	j.Mark(tr.Findings)
 	for _, said := range r.said {
@@ -57,8 +61,9 @@ func (s *scanner) inUse(ctx context.Context, t collect.Transport, facts *model.F
 }
 
 // look asks the target.
-func (s *scanner) look(ctx context.Context, t collect.Transport, facts *model.Facts, flaws []string) (out used) {
-	out.running = collect.Running(ctx, t, facts)
+func (s *scanner) look(ctx context.Context, t collect.Transport, facts *model.Facts, flaws, packages []string) (out used) {
+	out.running = collect.Running(ctx, t, facts, packages)
+	out.depends = facts.Depends
 	parts := s.data.KernelParts()
 	if parts == nil || len(flaws) == 0 {
 		if t.Live() {
@@ -85,6 +90,30 @@ func kernelFlaws(findings []model.Finding) (out []string) {
 				out = append(out, findings[i].ID)
 				break
 			}
+		}
+	}
+	return out
+}
+
+// flawedPackages are the installed packages of the sources in which flaws were found, without
+// those of the kernel.
+func flawedPackages(facts *model.Facts, findings []model.Finding) (out []string) {
+	sources := map[string]bool{}
+	for i := range findings {
+		f := &findings[i]
+		for _, a := range f.Affected {
+			if !kernels.IsSource(a.Ecosystem, a.Source) {
+				sources[a.Source] = true
+			}
+		}
+		if p, ok := facts.Pkg[f.Package]; ok && len(f.Affected) == 0 {
+			source, _ := kernels.Alias(p.EffectiveSource(f.Package), "")
+			sources[source] = true
+		}
+	}
+	for name, p := range facts.Pkg {
+		if source, _ := kernels.Alias(p.EffectiveSource(name), ""); sources[source] {
+			out = append(out, name)
 		}
 	}
 	return out

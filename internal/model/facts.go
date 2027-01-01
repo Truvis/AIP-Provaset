@@ -27,6 +27,10 @@ type Facts struct {
 	// collected. When several instances share a name (multi-arch, several
 	// kernels) the collector keeps the lowest version.
 	Pkg map[string]PkgFact `json:"pkg,omitzero"`
+	// Depends are the names of the packages that each package needs, with every choice. A name
+	// that several packages stand for has these packages. It is no part of a facts document, and
+	// nil when nobody has read it.
+	Depends map[string][]string `json:"-"`
 	// Snaps are the names of the installed snaps that are programs, without what
 	// other snaps need. Their versions are not read, so nothing is compared.
 	Snaps []string `json:"snaps,omitempty"`

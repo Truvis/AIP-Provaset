@@ -472,7 +472,7 @@
         "port": {"type": "integer", "minimum": 0, "maximum": 65535}
       }
     },
-    "use_how": {"description": "How somebody knows whether a thing is in use: internal/model/inuse.go.", "enum": ["loaded", "built_in", "runs", "starts", "on_demand", "any_account", "not_loaded", "not_running", "blocked", "loading_off", "no_package", "no_setting", "no_kernel_file", "not_told", "no_data", "no_list", "other_build", "read", "at_start", "offline"]},
+    "use_how": {"description": "How somebody knows whether a thing is in use: internal/model/inuse.go.", "enum": ["loaded", "built_in", "runs", "on_demand", "starts", "scheduled", "at_login", "any_account", "loadable", "not_loaded", "not_running", "blocked", "loading_off", "no_package", "no_setting", "no_kernel_file", "not_told", "no_data", "no_list", "other_build", "read", "recent", "named", "needed", "others_run", "at_start", "offline"]},
     "reach": {"description": "From where a program can be reached. No firewall is looked at.", "enum": ["all_addresses", "some_addresses", "not_known", "this_machine", "no_port"]},
     "sentences": {"type": "array", "maxItems": 100, "items": {"type": "string", "minLength": 1, "maxLength": 500}},
     "running_program": {
@@ -490,7 +490,7 @@
         "processes": {"description": "0 is one that waits to be started.", "type": "integer", "minimum": 0},
         "since": {"$ref": "#/$defs/timestamp"},
         "unit": {"type": "string", "maxLength": 200},
-        "starts": {"enum": ["starts", "on_demand"]},
+        "starts": {"enum": ["starts", "on_demand", "scheduled"]},
         "ports": {"type": "array", "items": {"$ref": "#/$defs/open_port"}},
         "old": {"description": "It runs from a file, or with a library, of before an update.", "type": "boolean"}
       }
@@ -513,14 +513,14 @@
             "required": ["package", "how"],
             "properties": {
               "package": {"type": "string", "minLength": 1, "maxLength": 256},
-              "how": {"enum": ["runs", "on_demand", "starts", "any_account"]},
+              "how": {"enum": ["runs", "on_demand", "starts", "scheduled", "at_login", "any_account"]},
               "programs": {"type": "array", "maxItems": 12, "items": {"$ref": "#/$defs/text"}},
               "reach": {"$ref": "#/$defs/reach"},
               "old": {"type": "boolean"}
             }
           }
         },
-        "interpreters": {"type": "array", "items": {"enum": ["python", "perl", "ruby", "php", "node", "java"]}},
+        "interpreters": {"type": "array", "items": {"enum": ["python", "perl", "ruby", "php", "node", "java", "erlang"]}},
         "not_known": {"$ref": "#/$defs/sentences"}
       }
     },

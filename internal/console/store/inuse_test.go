@@ -26,7 +26,7 @@ func TestToFixAgainstTheRule(t *testing.T) {
 		machines = append(machines, addMachine(t, s, fmt.Sprintf("m-%d", i), tags...))
 	}
 	packages := []string{"linux", "openssl", "nginx", "expat", "systemd"}
-	hows := map[model.UseState]model.UseHow{model.UseNow: model.HowLoaded, model.UseNotKnown: model.HowNoData, model.UseOnDisk: model.HowNotLoaded, model.UseBlocked: model.HowBlocked,
+	hows := map[model.UseState]model.UseHow{model.UseNow: model.HowLoaded, model.UseNotKnown: model.HowNoData, model.UseCanStart: model.HowLoadable, model.UseOnDisk: model.HowNotLoaded, model.UseBlocked: model.HowBlocked,
 		model.UseNotInstalled: model.HowNoPackage, model.UseNotBuilt: model.HowNoSetting}
 	var all []core.Finding
 	uses := map[string]map[string]model.Use{}
@@ -43,7 +43,7 @@ func TestToFixAgainstTheRule(t *testing.T) {
 			f.OpenedAt = now.Add(-time.Duration(pick(4000)) * time.Hour)
 			f.FirstSeenAt = f.OpenedAt
 			if pick(10) > 0 {
-				u := model.Use{State: model.UseStates()[pick(6)], Part: fmt.Sprintf("part%d", pick(9))}
+				u := model.Use{State: model.UseStates()[pick(7)], Part: fmt.Sprintf("part%d", pick(9))}
 				if f.Fix.Package == "nginx" {
 					u.State = model.UseOnDisk // a group in which nothing is in use
 				}
@@ -122,7 +122,7 @@ func TestToFixAgainstTheRule(t *testing.T) {
 		compare("all", core.FindingFilter{}, func(core.Finding) bool { return true })
 		compare("one machine", core.FindingFilter{Machines: []string{machines[1].ID}}, func(f core.Finding) bool { return f.Machine.ID == machines[1].ID })
 		compare("a tag", core.FindingFilter{Tags: []string{"edge"}}, func(f core.Finding) bool { return f.Machine.ID == machines[0].ID || f.Machine.ID == machines[1].ID })
-		compare("in use", core.FindingFilter{Use: []model.UseState{model.UseNow, model.UseNotKnown}}, func(f core.Finding) bool { return f.InUse.StateOf().Counts() })
+		compare("in use", core.FindingFilter{Use: []model.UseState{model.UseNow, model.UseNotKnown, model.UseCanStart}}, func(f core.Finding) bool { return f.InUse.StateOf().Counts() })
 		yes := true
 		compare("attacked", core.FindingFilter{KEV: &yes}, func(f core.Finding) bool { return f.KEV })
 	}

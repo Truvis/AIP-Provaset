@@ -21,14 +21,14 @@ target ssh://scan@deb (ssh, id deb)
 
   to fix: 6 things, in the order of their urgency
 
-  IN USE NOW, or not known: 6 things
-  SEVERITY  TO DO                                                   FLAWS  IN USE  NOT KNOWN  ATTACKED  USED BY
-  high      update openssl 3.0.11-1~deb12u1 to 3.0.13-1~deb12u1     2      -       2          1         -
-  high      update linux 6.1.140-1 to 6.1.195-1                     1      -       1          1         the kernel. Restart the machine after the update
-  critical  no update yet from the maker: brotli 1.0.9-2            1      -       1          -         -
-  high      update demo 1.0-1 to 2.0-1                              1      -       1          -         -
-  unknown   no update yet from the maker: linux 6.1.140-1           1      -       1          -         the kernel
-  unknown   no update yet from the maker: openssl 3.0.11-1~deb12u1  1      -       1          -         -
+  IN USE, CAN BE STARTED, or not known: 6 things
+  SEVERITY  TO DO                                                   FLAWS  NOT KNOWN  ATTACKED  USE
+  high      update openssl 3.0.11-1~deb12u1 to 3.0.13-1~deb12u1     2      2          1         Not known, nothing runs on a file system
+  high      update linux 6.1.140-1 to 6.1.195-1                     1      1          1         the kernel. Restart the machine after the update
+  critical  no update yet from the maker: brotli 1.0.9-2            1      1          -         Not known, nothing runs on a file system
+  high      update demo 1.0-1 to 2.0-1                              1      1          -         Not known, nothing runs on a file system
+  unknown   no update yet from the maker: linux 6.1.140-1           1      1          -         the kernel
+  unknown   no update yet from the maker: openssl 3.0.11-1~deb12u1  1      1          -         Not known, nothing runs on a file system
 
   linux, 1 flaw: 1 not known, which counts like in use. One update ends all of them
   linux, 1 flaw: 1 not known, which counts like in use. The maker has no update for them yet
@@ -53,10 +53,10 @@ target ssh://scan@ubu (ssh, id ubu)
 
   to fix: 2 things, in the order of their urgency
 
-  IN USE NOW, or not known: 2 things
-  SEVERITY  TO DO                                                                    FLAWS  IN USE  NOT KNOWN  ATTACKED  USED BY
-  high      update openssl 3.0.2-0ubuntu1.10 to 3.0.2-0ubuntu1.15                    2      -       2          1         -
-  critical  update brotli 1.0.9-2build6 to 1.0.9-2build6+esm1, only with Ubuntu Pro  1      -       1          -         -
+  IN USE, CAN BE STARTED, or not known: 2 things
+  SEVERITY  TO DO                                                                    FLAWS  NOT KNOWN  ATTACKED  USE
+  high      update openssl 3.0.2-0ubuntu1.10 to 3.0.2-0ubuntu1.15                    2      2          1         Not known, nothing runs on a file system
+  critical  update brotli 1.0.9-2build6 to 1.0.9-2build6+esm1, only with Ubuntu Pro  1      1          -         Not known, nothing runs on a file system
 
   The checks do not cover everything here. The reasons stand below, behind INCOMPLETE.
   facts: os pkg (collected 2026-12-24T01:00:00Z)
@@ -72,9 +72,9 @@ target ssh://scan@old (ssh, id old)
 
   to fix: 1 thing
 
-  IN USE NOW, or not known: 1 thing
-  SEVERITY  TO DO                                                       FLAWS  IN USE  NOT KNOWN  ATTACKED  USED BY
-  high      This release gets no security fixes for everybody any more  1      -       -          -         -
+  IN USE, CAN BE STARTED, or not known: 1 thing
+  SEVERITY  TO DO                                                       FLAWS  ATTACKED  USE
+  high      This release gets no security fixes for everybody any more  1      -         -
 
   The checks do not cover everything here. The reasons stand below, behind INCOMPLETE.
   facts: os pkg (collected 2026-12-24T01:00:00Z)

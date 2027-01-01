@@ -21,8 +21,13 @@ type Machine struct {
 	Blocked func(part string) bool
 	// LoadingOff is kernel.modules_disabled.
 	LoadingOff bool
-	// Settings are those of the build that are on: 'y' or 'm'.
+	// Settings are those that the configuration of the build names: 'y' or 'm' for one that is
+	// on, 'n' for one that it calls off or that has another value. A setting that it does not
+	// name at all is not in the map.
 	Settings map[string]byte
+	// Asks is what the kernel has loaded by itself when somebody asks for it. Nil when that
+	// could not be read.
+	Asks *Asks
 	// SameBuild is true when the lists and the settings belong to the build that runs, and not
 	// to another one of the same name.
 	SameBuild bool
@@ -37,6 +42,11 @@ type Place struct {
 	// Proven is true when the tree is the one of the kernel, and its rules passed the check
 	// against a real build of this distribution.
 	Proven bool
+	// Older is true when the tree is that of another minor release than the kernel. Red Hat
+	// puts new sources and new settings into a minor release, so a setting that the
+	// configuration does not name can be one that this kernel does not have yet, and the file
+	// is in it under an older rule.
+	Older bool
 }
 
 // families are the distributions that build the kernel of another one from its sources.
@@ -54,7 +64,9 @@ func (m *Map) TreeFor(distro, source, version string) (p Place, ok bool) {
 	}
 	if e := enterpriseRE.FindStringSubmatch(version); e != nil && !strings.Contains(source, "uek") {
 		if i := slices.IndexFunc(m.Trees, func(t Tree) bool { return t.Name == "el"+e[1] }); i >= 0 {
-			return m.at(i, distro), true
+			p := m.at(i, distro)
+			p.Older = minor(version) == "" || minor(version) != minor(p.Tree.Version)
+			return p, true
 		}
 	}
 	major, minor, ok := series(kernels.UpstreamSeries(version))
@@ -83,6 +95,16 @@ func (m *Map) at(i int, distro string) Place {
 	return Place{Index: i, Tree: t, Proven: slices.ContainsFunc(t.Checked, func(c Check) bool { return c.Distro == distro })}
 }
 
+// minor is what the builds of one minor release of Red Hat have in common: 5.14.0-741.
+func minor(version string) string {
+	upstream, build, ok := strings.Cut(version, "-")
+	if !ok {
+		return ""
+	}
+	number, _, _ := strings.Cut(build, ".")
+	return upstream + "-" + number
+}
+
 func series(s string) (major, minor int, ok bool) {
 	a, b, found := strings.Cut(s, ".")
 	if !found {
@@ -105,7 +127,7 @@ func (m *Map) Judge(id string, at Place, machine *Machine) model.Use {
 	}
 	best := model.Use{}
 	for i, r := range rules {
-		if u := machine.judge(r, at.Proven); i == 0 || u.State.Rank() > best.State.Rank() {
+		if u := machine.judge(r, at); i == 0 || u.State.Rank() > best.State.Rank() {
 			best = u
 		}
 	}
@@ -117,35 +139,52 @@ type value byte
 
 const (
 	off     value = iota // one of them is off, whatever the others are
-	unclear              // a condition that nobody could read
+	unclear              // nobody can say
 	asPart               // on, and one of them makes a part
 	on                   // all are on, in the kernel itself
 )
 
-func (k *Machine) value(settings []string, unsure bool) value {
+// architectures are the settings of which exactly one is on. The configuration names no
+// other one, and that is a proof.
+var architectures = []string{"ALPHA", "ARC", "ARM", "ARM64", "CSKY", "HEXAGON", "IA64", "LOONGARCH", "M68K", "MICROBLAZE", "MIPS", "NIOS2", "OPENRISC", "PARISC", "PPC", "RISCV", "S390", "SPARC", "SUPERH", "UML", "X86", "XTENSA"}
+
+func (k *Machine) otherArchitecture(setting string) bool {
+	return k.Settings[setting] != 'y' && slices.Contains(architectures, setting) && slices.ContainsFunc(architectures, func(a string) bool { return k.Settings[a] == 'y' })
+}
+
+// value reads a list of settings. A rule with a condition that nobody could read, or one that
+// was taken from another tree because this one does not have the file under its name of today,
+// never proves that something is off: the same code can depend on other settings here.
+func (k *Machine) value(settings []string, unsure bool, at Place) value {
 	out := on
 	for _, s := range settings {
-		switch k.Settings[s] {
-		case 'y':
-		case 'm':
+		switch v, named := k.Settings[s]; {
+		case v == 'y':
+		case v == 'm':
 			out = min(out, asPart)
+		case k.otherArchitecture(s):
+			return off
+		case unsure || at.Older && !named:
+			out = unclear
 		default:
 			return off
 		}
 	}
-	if unsure {
-		return min(out, unclear)
+	if unsure && out == on {
+		return unclear
 	}
 	return out
 }
 
-func (k *Machine) judge(r Rule, proven bool) model.Use {
+func (k *Machine) judge(r Rule, at Place) model.Use {
 	use := func(s model.UseState, how model.UseHow) model.Use { return model.Use{State: s, How: how, Part: r.Part} }
-	proven = proven && k.SameBuild && k.Settings != nil
+	proven := at.Proven && k.SameBuild && k.Settings != nil
+	lists := k.Loaded != nil && k.BuiltIn != nil && k.OnDisk != nil
 	own, piece := unclear, unclear
 	if k.Settings != nil {
-		own, piece = k.value(r.Needs, r.Unsure), k.value(r.Piece, r.Unsure)
+		own, piece = k.value(r.Needs, r.Unsure, at), k.value(r.Piece, r.Unsure, at)
 	}
+	v := min(own, piece)
 	if r.Part != "" && (k.Loaded[r.Part] || k.BuiltIn[r.Part] || k.OnDisk[r.Part]) {
 		// The part is there. When its own settings say that it cannot be, the rules are not
 		// those of this build, and only the lists count.
@@ -157,15 +196,26 @@ func (k *Machine) judge(r Rule, proven bool) model.Use {
 			return use(model.UseNow, model.HowLoaded)
 		case k.BuiltIn[r.Part]:
 			return use(model.UseNow, model.HowBuiltIn)
-		case k.Loaded == nil || k.BuiltIn == nil:
+		case !lists:
 			return use(model.UseNotKnown, model.HowNoList)
 		case !k.SameBuild:
-			// The lists on the disk are those of the next build. What is loaded is not.
-			return use(model.UseOnDisk, model.HowNotLoaded)
+			// The lists on the disk are those of the next build.
+			return use(model.UseNotKnown, model.HowOtherBuild)
+		case v == on:
+			// arch/x86/kernel/kvm.c is no piece of the part kvm: the one on the disk has the name alone.
+			return use(model.UseNow, model.HowBuiltIn)
+		case v == unclear && !slices.ContainsFunc(r.Needs, func(s string) bool { return k.Settings[s] == 'm' }):
+			return use(model.UseNotKnown, model.HowNoData) // no setting makes it a part here, so the one on the disk can be another one with this name
 		case k.Blocked != nil && k.Blocked(r.Part):
 			return use(model.UseBlocked, model.HowBlocked)
 		case k.LoadingOff:
 			return use(model.UseBlocked, model.HowLoadingOff)
+		}
+		switch k.canLoad(r.Part) {
+		case yes:
+			return use(model.UseCanStart, model.HowLoadable)
+		case maybe:
+			return use(model.UseNotKnown, model.HowNoList)
 		}
 		return use(model.UseOnDisk, model.HowNotLoaded)
 	}
@@ -175,14 +225,14 @@ func (k *Machine) judge(r Rule, proven bool) model.Use {
 	if k.Settings == nil {
 		return use(model.UseNotKnown, model.HowNoList)
 	}
-	switch v := min(own, piece); {
+	switch {
 	case v == on:
 		return use(model.UseNow, model.HowBuiltIn)
-	case v == off && !k.SameBuild:
+	case v != unclear && !k.SameBuild:
 		return use(model.UseNotKnown, model.HowOtherBuild)
-	case v == off && proven && (r.Part == "" || k.Loaded != nil && k.BuiltIn != nil && k.OnDisk != nil):
+	case v == off && proven && (r.Part == "" || lists):
 		return use(model.UseNotBuilt, model.HowNoSetting)
-	case v == asPart && k.Built[r.Part]:
+	case v == asPart && lists && k.Built[r.Part]:
 		return use(model.UseNotInstalled, model.HowNoPackage)
 	case v == asPart:
 		return use(model.UseNotKnown, model.HowNoList) // it has to be somewhere, and it is not there
@@ -195,6 +245,6 @@ func (k *Machine) judge(r Rule, proven bool) model.Use {
 func (m *Map) Missing(id string, at Place, k *Machine) bool {
 	rules, _ := m.Rules(id, at.Index)
 	return k.Settings != nil && slices.ContainsFunc(rules, func(r Rule) bool {
-		return r.Part != "" && !k.Loaded[r.Part] && !k.BuiltIn[r.Part] && !k.OnDisk[r.Part] && min(k.value(r.Needs, r.Unsure), k.value(r.Piece, r.Unsure)) == asPart
+		return r.Part != "" && !k.Loaded[r.Part] && !k.BuiltIn[r.Part] && !k.OnDisk[r.Part] && min(k.value(r.Needs, r.Unsure, at), k.value(r.Piece, r.Unsure, at)) == asPart
 	})
 }

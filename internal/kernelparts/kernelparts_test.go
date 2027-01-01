@@ -30,6 +30,12 @@ var testRules = []string{
 	`{"part":"amdgpu","needs":["DRM_AMDGPU"],"piece":["HSA_AMD_SVM"]}`, // 8
 	`{"part":"cifs","needs":["CIFS"],"unsure":true}`,                   // 9
 	`{"part":"renamed","needs":["OLD_NAME"]}`,                          // 10
+	`{"part":"kvm","needs":["KVM_GUEST"]}`,                             // 11: arch/x86/kernel/kvm.c is in the kernel, and the part kvm is another one
+	`{"part":"memcontrol_v1","needs":["MEMCG_V1"],"unsure":true}`,      // 12: the file is new, and its code was in a file without a setting
+	`{"needs":["BUFFER_HEAD"]}`,                                        // 13: the setting is new in a minor release of Red Hat
+	`{"part":"amdgpu","needs":["DRM_AMDGPU"],"piece":["DRM_FP"]}`,      // 14: the same for a piece
+	`{"needs":["ARM64"]}`,                                              // 15
+	`{"part":"af_alg","needs":["CRYPTO_USER_API"]}`,                    // 16
 }
 
 var testPlaces = []string{
@@ -45,6 +51,12 @@ var testPlaces = []string{
 	`{"ids":["2099-0010","2099-0011"],"rules":[1,5]}`,
 	`{"ids":["2099-0012"],"rules":[9]}`,
 	`{"ids":["2099-0013"],"rules":[10]}`,
+	`{"ids":["2099-0014"],"rules":[11]}`,
+	`{"ids":["2099-0015"],"rules":[12]}`,
+	`{"ids":["2099-0016"],"rules":[13]}`,
+	`{"ids":["2099-0017"],"rules":[14]}`,
+	`{"ids":["2099-0018"],"rules":[15]}`,
+	`{"ids":["2099-0019"],"rules":[16]}`,
 }
 
 func testFile(rules, places []string) []byte {
@@ -123,14 +135,16 @@ func set(names ...string) map[string]bool {
 }
 
 func machine() *Machine {
-	return &Machine{Loaded: set("amdgpu"), BuiltIn: set("ext4"), OnDisk: set("nf_tables", "sctp", "amdgpu", "cifs", "renamed"), SameBuild: true, Blocked: func(p string) bool { return p == "sctp" },
-		Settings: map[string]byte{"NETFILTER": 'y', "NF_TABLES": 'm', "IP_SCTP": 'm', "DRM_AMDGPU": 'm', "DEBUG_FS": 'y', "BPF_SYSCALL": 'y', "CIFS": 'm'}}
+	return &Machine{Loaded: set("amdgpu"), BuiltIn: set("ext4"), OnDisk: set("nf_tables", "sctp", "amdgpu", "cifs", "renamed", "kvm", "af_alg"), SameBuild: true, Blocked: func(p string) bool { return p == "sctp" }, Asks: &Asks{},
+		Settings: map[string]byte{"X86": 'y', "NETFILTER": 'y', "NF_TABLES": 'm', "IP_SCTP": 'm', "DRM_AMDGPU": 'm', "DEBUG_FS": 'y', "BPF_SYSCALL": 'y', "CIFS": 'm', "KVM_GUEST": 'y', "BCACHE": 'n', "HSA_AMD_SVM": 'n', "CRYPTO_USER_API": 'm'}}
 }
 
 func TestJudge(t *testing.T) {
 	m := testMap(t)
 	proven, _ := m.TreeFor("debian", "linux", "6.12.90-2")
 	other, _ := m.TreeFor("ubuntu", "linux", "6.12.0-1.1")
+	redhat, _ := m.TreeFor("rhel", "kernel", "5.14.0-741.20.1.el9_9")
+	older, _ := m.TreeFor("rhel", "kernel", "5.14.0-284.30.1.el9_2")
 	change := func(f func(*Machine)) *Machine {
 		k := machine()
 		f(k)
@@ -158,12 +172,23 @@ func TestJudge(t *testing.T) {
 		{"another build lies on the disk", "0006", proven, change(func(k *Machine) { k.SameBuild = false }), model.Use{State: model.UseNotKnown, How: model.HowOtherBuild, Part: "bcache"}},
 		{"the settings cannot be read", "0006", proven, change(func(k *Machine) { k.Settings = nil }), model.Use{State: model.UseNotKnown, How: model.HowNoList, Part: "bcache"}},
 		{"the list of the parts cannot be read", "0006", proven, change(func(k *Machine) { k.OnDisk = nil }), model.Use{State: model.UseNotKnown, How: model.HowNoData, Part: "bcache"}},
+		{"on the disk, and the lists are those of the next build", "0002", proven, change(func(k *Machine) { k.SameBuild = false }), model.Use{State: model.UseNotKnown, How: model.HowOtherBuild, Part: "nf_tables"}},
+		{"built with it, and nobody could read whether it lies on the disk", "0002", proven, change(func(k *Machine) { k.OnDisk, k.Built = nil, set("nf_tables") }), model.Use{State: model.UseNotKnown, How: model.HowNoList, Part: "nf_tables"}},
+		{"what an account can have loaded could not be read", "0002", proven, change(func(k *Machine) { k.Asks = nil }), model.Use{State: model.UseNotKnown, How: model.HowNoList, Part: "nf_tables"}},
 		{"what is loaded cannot be read", "0002", proven, change(func(k *Machine) { k.Loaded = nil }), model.Use{State: model.UseNotKnown, How: model.HowNoList, Part: "nf_tables"}},
 		{"built in by a setting", "0007", proven, machine(), model.Use{State: model.UseNow, How: model.HowBuiltIn}},
 		{"no file of a kernel", "0008", proven, machine(), model.Use{State: model.UseNotBuilt, How: model.HowNoKernel}},
 		{"in two parts, one of them on the disk", "0010", proven, machine(), model.Use{State: model.UseOnDisk, How: model.HowNotLoaded, Part: "nf_tables"}},
 		{"a rule from another tree leads to the part by its name", "0012", proven, machine(), model.Use{State: model.UseOnDisk, How: model.HowNotLoaded, Part: "cifs"}},
-		{"such a rule proves nothing", "0012", proven, change(func(k *Machine) { k.OnDisk = set("nf_tables"); delete(k.Settings, "CIFS") }), model.Use{State: model.UseNotBuilt, How: model.HowNoSetting, Part: "cifs"}},
+		{"such a rule proves nothing", "0012", proven, change(func(k *Machine) { k.OnDisk = set("nf_tables"); k.Settings["CIFS"] = 'n' }), model.Use{State: model.UseNotKnown, How: model.HowNoData, Part: "cifs"}},
+		{"such a rule without a setting that makes a part", "0012", proven, change(func(k *Machine) { delete(k.Settings, "CIFS") }), model.Use{State: model.UseNotKnown, How: model.HowNoData, Part: "cifs"}},
+		{"in the kernel itself, and a part on the disk has the same name", "0014", proven, machine(), model.Use{State: model.UseNow, How: model.HowBuiltIn, Part: "kvm"}},
+		{"a new file with a new setting, and the code is in this kernel under an old one", "0015", proven, machine(), model.Use{State: model.UseNotKnown, How: model.HowNoData, Part: "memcontrol_v1"}},
+		{"a setting that this minor release does not have", "0016", older, machine(), model.Use{State: model.UseNotKnown, How: model.HowNoData}},
+		{"the same in the minor release of the tree", "0016", redhat, machine(), model.Use{State: model.UseNotBuilt, How: model.HowNoSetting}},
+		{"a setting that the older release names and has off", "0016", older, change(func(k *Machine) { k.Settings["BUFFER_HEAD"] = 'n' }), model.Use{State: model.UseNotBuilt, How: model.HowNoSetting}},
+		{"a new setting for a piece of a loaded part", "0017", older, machine(), model.Use{State: model.UseNow, How: model.HowLoaded, Part: "amdgpu"}},
+		{"another architecture, which no configuration names", "0018", older, machine(), model.Use{State: model.UseNotBuilt, How: model.HowNoSetting}},
 		{"the part is there although its setting is off: the rule is wrong", "0013", proven, machine(), model.Use{State: model.UseOnDisk, How: model.HowNotLoaded, Part: "renamed"}},
 		{"in a package that is not installed", "0002", proven, change(func(k *Machine) { k.OnDisk, k.Built = set("sctp"), set("nf_tables") }), model.Use{State: model.UseNotInstalled, How: model.HowNoPackage, Part: "nf_tables"}},
 		{"it has to be there and is not", "0002", proven, change(func(k *Machine) { k.OnDisk = set("sctp") }), model.Use{State: model.UseNotKnown, How: model.HowNoList, Part: "nf_tables"}},
@@ -184,9 +209,9 @@ func TestUnreadNeverHelps(t *testing.T) {
 	proven, _ := m.TreeFor("debian", "linux", "6.12.90-2")
 	for name, blind := range map[string]func(*Machine){
 		"loaded": func(k *Machine) { k.Loaded = nil }, "built in": func(k *Machine) { k.BuiltIn = nil }, "on the disk": func(k *Machine) { k.OnDisk = nil }, "settings": func(k *Machine) { k.Settings = nil },
-		"blocked": func(k *Machine) { k.Blocked = nil }, "build": func(k *Machine) { k.SameBuild = false },
+		"blocked": func(k *Machine) { k.Blocked = nil }, "build": func(k *Machine) { k.SameBuild = false }, "what it asks for": func(k *Machine) { k.Asks = nil },
 	} {
-		for n := range 13 {
+		for n := range len(testPlaces) + 1 {
 			id := fmt.Sprintf("CVE-2099-%04d", n+1)
 			k := machine()
 			blind(k)
@@ -194,6 +219,57 @@ func TestUnreadNeverHelps(t *testing.T) {
 				t.Errorf("without %s, %s is %s and not %s any more", name, id, without.State, with.State)
 			}
 		}
+	}
+}
+
+// What an ordinary account can have loaded with a socket, a device or a namespace of its own is
+// no part that waits for hardware.
+func TestCanLoad(t *testing.T) {
+	m := testMap(t)
+	proven, _ := m.TreeFor("debian", "linux", "6.12.90-2")
+	asks := func() *Asks {
+		return &Asks{Names: []Ask{{"net-pf-38", "af_alg"}, {"algif-aead", "algif_aead"}, {"crypto-sm3", "sm3_generic"}, {"net-pf-2-proto-132", "sctp"}, {"devname:fuse", "fuse"}, {"devname:uhid", "uhid"}, {"tty-ldisc-21", "n_gsm"},
+			{"fs-cifs", "cifs"}, {"nfnetlink-subsys-10", "nf_tables"}, {"snd-seq-client-14", "snd_seq_dummy"}, {"raid5", "raid456"}, {"net-pf-31", "bluetooth"}, {"rtnl-link-vxlan", "vxlan"}},
+			Needs: map[string][]string{"sctp": {"libcrc32c"}, "bluetooth": {"ecdh_generic"}, "vxlan": {"udp_tunnel"}, "raid456": {"async_pq"}}, Nodes: map[string]bool{"null": true, "fuse": true}, Disciplines: true, Namespaces: true}
+	}
+	all := []string{"af_alg", "algif_aead", "sm3_generic", "sctp", "libcrc32c", "fuse", "uhid", "n_gsm", "cifs", "nf_tables", "snd_seq_dummy", "raid456", "async_pq", "bluetooth", "ecdh_generic", "vxlan", "udp_tunnel", "sch_teql", "iwlwifi"}
+	for what, c := range map[string]struct {
+		change func(*Machine)
+		want   []string
+	}{
+		"as it comes":                   {func(*Machine) {}, []string{"af_alg", "algif_aead", "sm3_generic", "sctp", "libcrc32c", "fuse", "n_gsm", "cifs", "nf_tables", "bluetooth", "ecdh_generic", "vxlan", "udp_tunnel", "sch_teql"}},
+		"no namespaces for accounts":    {func(k *Machine) { k.Asks.Namespaces = false }, []string{"af_alg", "algif_aead", "sm3_generic", "sctp", "libcrc32c", "fuse", "n_gsm", "bluetooth", "ecdh_generic"}},
+		"line disciplines are for root": {func(k *Machine) { k.Asks.Namespaces, k.Asks.Disciplines = false, false }, []string{"af_alg", "algif_aead", "sm3_generic", "sctp", "libcrc32c", "fuse", "bluetooth", "ecdh_generic"}},
+		"a blocked part, and those that come with it alone": {func(k *Machine) {
+			k.Asks.Namespaces = false
+			k.Blocked = func(p string) bool { return p == "sctp" || p == "af_alg" }
+		}, []string{"algif_aead", "fuse", "n_gsm", "bluetooth", "ecdh_generic"}},
+		"a part on the blacklist is left out when it is asked for by another name": {func(k *Machine) {
+			k.Asks.Namespaces = false
+			k.Asks.Ignored = func(p string) bool { return p == "bluetooth" }
+		}, []string{"af_alg", "algif_aead", "sm3_generic", "sctp", "libcrc32c", "fuse", "n_gsm"}},
+	} {
+		k := machine()
+		k.OnDisk, k.Blocked, k.Asks = set(all...), nil, asks()
+		c.change(k)
+		var got []string
+		for _, part := range all {
+			if k.canLoad(part) == yes {
+				got = append(got, part)
+			}
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: %v, want %v", what, got, c.want)
+		}
+	}
+	k := machine()
+	k.OnDisk, k.Asks = set("af_alg"), asks()
+	if got := m.Judge("CVE-2099-0019", proven, k); got != (model.Use{State: model.UseCanStart, How: model.HowLoadable, Part: "af_alg"}) || !got.State.Counts() {
+		t.Errorf("a part that every account can have loaded: %+v", got)
+	}
+	k.LoadingOff = true
+	if got := m.Judge("CVE-2099-0019", proven, k); got.State != model.UseBlocked {
+		t.Errorf("nothing is loaded any more: %+v", got)
 	}
 }
 

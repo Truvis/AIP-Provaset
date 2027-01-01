@@ -21,8 +21,9 @@ import (
 
 // FixUse is what a thing to fix says about use. Findings.ToFix fills it.
 type FixUse struct {
-	// Now is true when something in it counts now: a flaw in something that is in use, one of
-	// which nobody knows, or an attacked one whose part lies on the disk.
+	// Now is true when something in it counts now: a flaw in something that is in use, in
+	// something that every account can start, one of which nobody knows, or an attacked one on
+	// the disk.
 	Now bool `json:"now"`
 	// Severity is the highest one among the flaws that count now, and among all of them when
 	// none does. Highest is the highest one of all.
@@ -40,8 +41,13 @@ type FixUse struct {
 	AttackedIDs []string        `json:"attacked_ids,omitempty"`
 	// Since is when the first of its open findings was found.
 	Since time.Time `json:"since,omitzero"`
+	// How and Part say how the machine uses it, or why nobody knows, as model.Use.Words writes
+	// it. Places are where something lies that no package brought: each has to be updated.
 	// Programs use it now, and Reach is from where the widest of them can be reached. Restart
 	// is what has to start again after the update. They are set for one machine only.
+	How      model.UseHow     `json:"how,omitempty"`
+	Part     string           `json:"part,omitempty"`
+	Places   []string         `json:"places,omitempty"`
 	Programs []string         `json:"programs,omitempty"`
 	Reach    model.Reach      `json:"reach,omitempty"`
 	Restart  model.ToFixStart `json:"restart,omitempty"`
@@ -76,9 +82,12 @@ type MachineContents struct {
 	Users []PackageUsers `json:"users,omitempty"`
 }
 
-// PackageUsers says which programs use what is built from a source package.
+// PackageUsers says how what is built from a source package is used, and by which programs.
 type PackageUsers struct {
 	Package  string           `json:"package"`
+	How      model.UseHow     `json:"how,omitempty"`
+	Part     string           `json:"part,omitempty"`
+	Places   []string         `json:"places,omitempty"`
 	Programs []string         `json:"programs,omitempty"`
 	Reach    model.Reach      `json:"reach,omitempty"`
 	Restart  model.ToFixStart `json:"restart,omitempty"`
@@ -91,8 +100,8 @@ func ContentsOf(tr *model.TargetReport, scanID string, at time.Time) *MachineCon
 	}
 	c := &MachineContents{Measured: true, At: at, ScanID: scanID, Inventory: tr.Inventory}
 	for _, t := range tr.ToFix {
-		u := PackageUsers{t.Package, t.Programs, t.Reach, t.Restart}
-		if t.Package != "" && (len(u.Programs) > 0 || u.Reach != "" || u.Restart != "") && !slices.ContainsFunc(c.Users, func(o PackageUsers) bool { return o.Package == u.Package }) {
+		u := PackageUsers{t.Package, t.How, t.Part, t.Places, t.Programs, t.Reach, t.Restart}
+		if t.Package != "" && (u.How != "" || len(u.Places) > 0 || len(u.Programs) > 0 || u.Reach != "" || u.Restart != "") && !slices.ContainsFunc(c.Users, func(o PackageUsers) bool { return o.Package == u.Package }) {
 			c.Users = append(c.Users, u)
 		}
 	}
@@ -450,7 +459,7 @@ func (s *InUseService) ToFix(ctx context.Context, p Principal, f FindingFilter, 
 			if g := &list.Items[i]; g.InUse != nil {
 				for _, u := range c.Users {
 					if u.Package == g.Package {
-						g.InUse.Programs, g.InUse.Reach, g.InUse.Restart = u.Programs, u.Reach, u.Restart
+						g.InUse.How, g.InUse.Part, g.InUse.Places, g.InUse.Programs, g.InUse.Reach, g.InUse.Restart = u.How, u.Part, u.Places, u.Programs, u.Reach, u.Restart
 					}
 				}
 			}

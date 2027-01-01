@@ -10,18 +10,26 @@ import (
 
 // UseState says what a machine does with the thing that a flaw is in: a part of its
 // kernel, or a program or library of a package. It never says that the machine does not
-// have the flaw. A part that lies on the disk can be loaded later, also by an ordinary
-// account or by a device that somebody plugs in, so the verdict, the priority and the
-// number of what an update has to end stay as they are (SPEC section 5.4).
+// have the flaw: a program on the disk can be started a minute later, and a device that
+// somebody plugs in loads a part of the kernel. So the verdict, the priority and the number
+// of what an update has to end stay as they are (SPEC section 5.4).
+//
+// UseNotKnown is what remains when nothing is proven. UseOnDisk and those after it are
+// answers that need a proof.
 type UseState string
 
 const (
-	// UseNow: loaded, built in, running, or it starts without a person.
+	// UseNow: loaded, built in, running, or the machine starts it without a person: a service,
+	// a job, a connection from outside, a login.
 	UseNow UseState = "in_use"
-	// UseNotKnown: nobody could look, or what was read does not fit together. It counts
-	// like UseNow everywhere.
+	// UseNotKnown: nobody could look at everything that would show a use. It counts like
+	// UseNow everywhere.
 	UseNotKnown UseState = "not_known"
-	// UseOnDisk: it is there, and it is not loaded or does not run at the moment.
+	// UseCanStart: nothing uses it now, and every ordinary account of the machine can start it
+	// with more rights than it has itself, or have the kernel load it. It counts like UseNow.
+	UseCanStart UseState = "can_start"
+	// UseOnDisk: it did not run and was not loaded when the scan looked. Nothing that was found
+	// starts it, and the scan knows for this kind of thing what a use looks like.
 	UseOnDisk UseState = "on_disk"
 	// UseBlocked: it is on the disk, and the settings of the machine keep it from being loaded.
 	UseBlocked UseState = "blocked"
@@ -35,11 +43,13 @@ const (
 
 // UseStates returns every state, the most urgent first.
 func UseStates() []UseState {
-	return []UseState{UseNow, UseNotKnown, UseOnDisk, UseBlocked, UseNotInstalled, UseNotBuilt}
+	return []UseState{UseNow, UseNotKnown, UseCanStart, UseOnDisk, UseBlocked, UseNotInstalled, UseNotBuilt}
 }
 
 // Counts reports whether a flaw in this state is counted like one in use.
-func (s UseState) Counts() bool { return s == UseNow || s == UseNotKnown || s == "" }
+func (s UseState) Counts() bool {
+	return s == UseNow || s == UseNotKnown || s == UseCanStart || s == ""
+}
 
 // Rank is higher for the more urgent state.
 func (s UseState) Rank() int {
@@ -54,12 +64,20 @@ func (s UseState) Rank() int {
 type UseHow string
 
 const (
-	HowLoaded     UseHow = "loaded"      // a part of the kernel that is loaded
-	HowBuiltIn    UseHow = "built_in"    // it is in the kernel itself
-	HowRuns       UseHow = "runs"        // a process runs it, or has it mapped
-	HowStarts     UseHow = "starts"      // a service that starts on its own, and does not run at the moment
-	HowOnDemand   UseHow = "on_demand"   // systemd listens in its place and starts it
-	HowAnyAccount UseHow = "any_account" // every account can start it with the rights of another one
+	// In use.
+	HowLoaded    UseHow = "loaded"    // a part of the kernel that is loaded
+	HowBuiltIn   UseHow = "built_in"  // it is in the kernel itself
+	HowRuns      UseHow = "runs"      // a process runs it, or has it mapped
+	HowOnDemand  UseHow = "on_demand" // it starts for a connection: systemd or inetd listens in its place
+	HowStarts    UseHow = "starts"    // a service that starts on its own, and does not run at the moment
+	HowScheduled UseHow = "scheduled" // cron or a timer starts it
+	HowAtLogin   UseHow = "at_login"  // it starts when somebody logs in
+
+	// Every ordinary account can.
+	HowAnyAccount UseHow = "any_account" // start it with the rights of another account
+	HowLoadable   UseHow = "loadable"    // have the kernel load it
+
+	// It did not run, and it is not loaded.
 	HowNotLoaded  UseHow = "not_loaded"
 	HowNotRunning UseHow = "not_running"
 	HowBlocked    UseHow = "blocked"     // by the configuration of modprobe
@@ -67,19 +85,25 @@ const (
 	HowNoPackage  UseHow = "no_package"
 	HowNoSetting  UseHow = "no_setting"     // the kernel was built without it
 	HowNoKernel   UseHow = "no_kernel_file" // the files never become a part of a kernel
-	HowNotTold    UseHow = "not_told"       // the account may not look into other processes
-	HowNoData     UseHow = "no_data"        // the content does not say which part it is
-	HowNoList     UseHow = "no_list"        // the machine did not tell which parts it has
-	HowOtherBuild UseHow = "other_build"    // the kernel that runs is another build than the one on the disk
-	HowRead       UseHow = "read"           // other programs read its files, and nobody sees that
-	HowAtStart    UseHow = "at_start"       // it is used while the machine starts
-	HowOffline    UseHow = "offline"        // a file system on which nothing runs
+
+	// Nobody knows.
+	HowNotTold    UseHow = "not_told"    // the account may not look into other processes, or not at every job
+	HowNoData     UseHow = "no_data"     // the content does not say which part it is
+	HowNoList     UseHow = "no_list"     // the machine did not tell which parts or which files it has
+	HowOtherBuild UseHow = "other_build" // the kernel that runs is another build than the one on the disk
+	HowRead       UseHow = "read"        // other programs read its files, and nothing shows that
+	HowRecent     UseHow = "recent"      // it does not run, and somebody used or read it in the last weeks
+	HowNamed      UseHow = "named"       // something that starts on its own names it
+	HowNeeded     UseHow = "needed"      // a package that is in use needs it
+	HowUnknownRun UseHow = "others_run"  // programs run of which nobody knows what they start
+	HowAtStart    UseHow = "at_start"    // it is used while the machine starts
+	HowOffline    UseHow = "offline"     // a file system on which nothing runs
 )
 
 // UseHows returns every value.
 func UseHows() []UseHow {
-	return []UseHow{HowLoaded, HowBuiltIn, HowRuns, HowStarts, HowOnDemand, HowAnyAccount, HowNotLoaded, HowNotRunning, HowBlocked, HowLoadingOff, HowNoPackage,
-		HowNoSetting, HowNoKernel, HowNotTold, HowNoData, HowNoList, HowOtherBuild, HowRead, HowAtStart, HowOffline}
+	return []UseHow{HowLoaded, HowBuiltIn, HowRuns, HowOnDemand, HowStarts, HowScheduled, HowAtLogin, HowAnyAccount, HowLoadable, HowNotLoaded, HowNotRunning, HowBlocked, HowLoadingOff, HowNoPackage,
+		HowNoSetting, HowNoKernel, HowNotTold, HowNoData, HowNoList, HowOtherBuild, HowRead, HowRecent, HowNamed, HowNeeded, HowUnknownRun, HowAtStart, HowOffline}
 }
 
 // Use is what is known about one flaw on one machine.
@@ -88,6 +112,35 @@ type Use struct {
 	How   UseHow   `json:"how"`
 	// Part is the part of the kernel, or the program that uses the package.
 	Part string `json:"part,omitempty"`
+}
+
+// Words says it to a person, in a few plain words without a full stop: "Cron or a timer starts
+// it: curl". Nil is nobody knows.
+func (u *Use) Words() string {
+	if u == nil {
+		return "Not known"
+	}
+	s := useWords[u.How]
+	if s == "" {
+		s = map[UseState]string{UseNow: "In use", UseCanStart: "Every account can start it", UseOnDisk: "Not running when we looked", UseBlocked: "Blocked", UseNotInstalled: "Not installed", UseNotBuilt: "Not in this build"}[u.StateOf()]
+	}
+	if s == "" {
+		s = "Not known"
+	}
+	if u.Part != "" {
+		s += ": " + u.Part
+	}
+	return s
+}
+
+var useWords = map[UseHow]string{
+	HowLoaded: "Loaded now", HowBuiltIn: "In the kernel itself", HowRuns: "Runs now", HowOnDemand: "Starts for each connection", HowStarts: "Starts on its own", HowScheduled: "Cron or a timer starts it", HowAtLogin: "Starts when somebody logs in",
+	HowAnyAccount: "Every account can start it with more rights", HowLoadable: "Every account can have it loaded",
+	HowNotLoaded: "Not loaded when we looked", HowNotRunning: "Not running when we looked", HowBlocked: "Modprobe is told not to load it", HowLoadingOff: "Not loaded, and this kernel loads nothing more until its next start",
+	HowNoPackage: "The package that brings it is not installed", HowNoSetting: "Not in this build of the kernel", HowNoKernel: "No part of a kernel",
+	HowNotTold: "Not known, this account may not look at everything", HowNoData: "Not known, nobody says which part it is", HowNoList: "Not known, the machine did not tell what it has", HowOtherBuild: "Not known, another build of the kernel lies on the disk",
+	HowRead: "Not known, programs read its files unseen", HowRecent: "Not known, it does not run and was used or read in the last weeks", HowNamed: "Not known, something that starts on its own names it", HowNeeded: "Not known, something in use needs it",
+	HowUnknownRun: "Not known, nobody knows what this one starts", HowAtStart: "Not known, it is used while the machine starts", HowOffline: "Not known, nothing runs on a file system",
 }
 
 // Reach says from where a program can be reached. No firewall is looked at.
@@ -118,8 +171,22 @@ type RunningFact struct {
 	// Packages are the installed packages that something uses, by the name of the package.
 	Packages []PackageUse `json:"packages"`
 	// Interpreters are the languages whose programs run. They read files of packages, and
-	// nothing shows which ones.
+	// no process shows which ones.
 	Interpreters []string `json:"interpreters,omitempty"`
+	// Looks is what was found about the installed packages in which flaws were found, by their
+	// names. JobsHidden is true when not everything could be read that starts programs. Web is a
+	// web server that runs, and OthersRun a program of which nobody knows what it starts: no
+	// package brought it, or an interpreter runs it. Named are programs by their names that
+	// something names which starts on its own, NamedPackages the packages of these programs, and
+	// Started the files that it names. They stay in the scan, and what follows from them stands
+	// in the findings.
+	Looks         map[string]PackageLook `json:"-"`
+	Named         map[string]string      `json:"-"`
+	NamedPackages map[string]string      `json:"-"`
+	Started       []string               `json:"-"`
+	JobsHidden    bool                   `json:"-"`
+	Web           string                 `json:"-"`
+	OthersRun     string                 `json:"-"`
 	// NotKnown says in sentences what could not be looked at.
 	NotKnown []string `json:"not_known,omitempty"`
 }
@@ -202,6 +269,27 @@ type PackageUse struct {
 	Reach    Reach    `json:"reach,omitempty"` // the widest of these programs
 	// Old is true when a program still has a file of the package from before an update.
 	Old bool `json:"old,omitempty"`
+}
+
+// PackageLook is what a scan knows about an installed package, whether something uses it or not.
+type PackageLook struct {
+	// Read is false when the list of its files could not be read. The others say what it has:
+	// programs, libraries that the loader finds, libraries that a program loads by their names,
+	// code of a script language or a virtual machine, data, and pages of a web server.
+	Read                                          bool
+	Programs, Libraries, Modules, Code, Data, Web bool
+	// Served is true when the configuration of the machine leads to its pages.
+	Served bool
+	// RightsHidden is true when nobody knows whether one of its programs has capabilities.
+	RightsHidden bool
+	// NamedBy is something that starts on its own and names a program of it.
+	NamedBy string
+	// Told is true when the machine keeps the times at which its files were last read. LastUsed
+	// is then the day, and LastFile the file. Both are empty when nobody has touched one for
+	// weeks, or not since it was installed.
+	Told     bool
+	LastUsed time.Time
+	LastFile string
 }
 
 // MaxUsers is the most programs that are named for one package.

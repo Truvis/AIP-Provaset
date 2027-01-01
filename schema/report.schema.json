@@ -259,14 +259,14 @@
         "newer_branch": {"description": "True when nobody names a repaired version for the branch of the installed one: fixed_version is then the first one of a newer branch.", "type": "boolean"}
       }
     },
-    "use_state": {"enum": ["in_use", "not_known", "on_disk", "blocked", "not_installed", "not_built"]},
+    "use_state": {"enum": ["in_use", "not_known", "can_start", "on_disk", "blocked", "not_installed", "not_built"]},
     "use_counts": {
       "description": "How many flaws are in each state.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["in_use", "not_known", "on_disk", "blocked", "not_installed", "not_built"],
+      "required": ["in_use", "not_known", "can_start", "on_disk", "blocked", "not_installed", "not_built"],
       "properties": {
-        "in_use": {"$ref": "#/$defs/count"}, "not_known": {"$ref": "#/$defs/count"}, "on_disk": {"$ref": "#/$defs/count"},
+        "in_use": {"$ref": "#/$defs/count"}, "not_known": {"$ref": "#/$defs/count"}, "can_start": {"$ref": "#/$defs/count"}, "on_disk": {"$ref": "#/$defs/count"},
         "blocked": {"$ref": "#/$defs/count"}, "not_installed": {"$ref": "#/$defs/count"}, "not_built": {"$ref": "#/$defs/count"}
       }
     },
@@ -281,7 +281,7 @@
         "package": {"description": "The source package, the program or the system.", "type": "string", "maxLength": 256},
         "module": {"type": "string", "maxLength": 129},
         "installed": {"description": "The installed package that stands for it.", "type": "string", "maxLength": 256},
-        "place": {"type": "string", "maxLength": 4096},
+        "places": {"description": "Where it lies, when no package brought it. Each has to be updated.", "type": "array", "minItems": 1, "maxItems": 50, "items": {"type": "string", "minLength": 1, "maxLength": 4096}},
         "kernel": {"description": "Its flaws are looked up in the parts of the kernel, and an update counts after a restart of the machine.", "type": "boolean"},
         "version": {"type": "string", "maxLength": 256},
         "fixed_version": {"description": "The lowest version that ends every flaw of the entry.", "type": "string", "maxLength": 256},
@@ -289,7 +289,7 @@
         "subscription": {"type": "string", "maxLength": 64},
         "installed_is_higher": {"description": "The installed build has a higher number than the one with the fix, and not the fix.", "type": "boolean"},
         "title": {"type": "string", "maxLength": 200},
-        "severity": {"description": "The highest severity of the flaws that count: in use, not known, or attacked and on the disk. Without one of these, that of the rest.", "$ref": "detection.schema.json#/$defs/level"},
+        "severity": {"description": "The highest severity of the flaws that count: in use, not known, one that every account can start, or attacked and on the disk. Without one of these, that of the rest.", "$ref": "detection.schema.json#/$defs/level"},
         "highest": {"description": "The highest severity of all flaws of the entry.", "$ref": "detection.schema.json#/$defs/level"},
         "in_use_now": {"type": "boolean"},
         "flaws": {"$ref": "#/$defs/count"},
@@ -298,6 +298,8 @@
         "attacked_use": {"$ref": "#/$defs/use_counts"},
         "attacked_ids": {"type": "array", "maxItems": 20, "items": {"$ref": "detection.schema.json#/$defs/id"}},
         "first": {"type": "array", "maxItems": 5, "items": {"$ref": "detection.schema.json#/$defs/id"}},
+        "how": {"description": "How it is used, or why nobody knows: that of its most urgent flaw. Absent for a kernel, whose flaws are in many parts.", "$ref": "facts.schema.json#/$defs/use_how"},
+        "part": {"type": "string", "maxLength": 200},
         "programs": {"type": "array", "maxItems": 12, "items": {"$ref": "facts.schema.json#/$defs/text"}},
         "reach": {"$ref": "facts.schema.json#/$defs/reach"},
         "restart": {"enum": ["machine", "programs"]}
@@ -325,7 +327,7 @@
               "source": {"type": "string", "maxLength": 256},
               "arch": {"type": "string", "maxLength": 64},
               "maker": {"description": "Who built it, as the package itself says.", "type": "string", "maxLength": 256},
-              "in_use": {"enum": ["runs", "on_demand", "starts", "any_account"]}
+              "in_use": {"enum": ["runs", "on_demand", "starts", "scheduled", "at_login", "any_account"]}
             }
           }
         },

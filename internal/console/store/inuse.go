@@ -38,7 +38,7 @@ func usesOf(states []model.UseState) []int {
 // countsNow is model.CountsNow, and levelNow the rank of the priority of a finding: a flaw
 // that is attacked and that nobody has rated counts as critical, as in a report.
 var (
-	countsNow = fmt.Sprintf("(f.use <= %d OR f.use = %d AND %s)", useNumber(model.UseNotKnown), useNumber(model.UseOnDisk), kevOfFacet)
+	countsNow = fmt.Sprintf("(f.use <= %d OR f.use = %d AND %s)", useNumber(model.UseCanStart), useNumber(model.UseOnDisk), kevOfFacet)
 	levelNow  = fmt.Sprintf("CASE WHEN %s AND %s = 0 THEN %d ELSE %[2]s END", kevOfFacet, rankOfFacet, model.LevelCritical.Rank())
 )
 
@@ -65,7 +65,7 @@ func (t *tx) FixesToDo(ctx context.Context, f core.FindingFilter, page core.Page
 			"max(" + kevOfFacet + " AND " + countsNow + ")",
 			"coalesce(max(" + levelNow + ") FILTER (WHERE " + countsNow + "), max(" + levelNow + "))",
 			"(SELECT fix NOT LIKE '" + string(core.FixNone) + "|%' FROM fixes WHERE seq = f.fix)",
-			fmt.Sprintf("coalesce(sum(f.n) FILTER (WHERE f.use <= %d), 0)", useNumber(model.UseNotKnown)),
+			fmt.Sprintf("coalesce(sum(f.n) FILTER (WHERE f.use <= %d), 0)", useNumber(model.UseCanStart)),
 			"sum(f.n)",
 			"-f.fix",
 		},

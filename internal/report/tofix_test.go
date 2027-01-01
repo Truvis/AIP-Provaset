@@ -95,6 +95,43 @@ func TestToFixKinds(t *testing.T) {
 	}
 }
 
+// Two installations of one program are one entry, and it names both directories: who updates
+// the first one alone is not done. Each entry says in words how it is used or why nobody knows.
+func TestTableNamesPlacesAndReasons(t *testing.T) {
+	twice := flaw("CVE-2099-0021", model.LevelHigh, true, "", "confluence", "8.5.31")
+	twice.Affected[0].Place, twice.Affected[0].Ecosystem = "/opt/b", model.EcosystemProgram
+	twice.Affected = append(twice.Affected, twice.Affected[0], twice.Affected[0])
+	twice.Affected[1].Place = "/opt/a"
+	twice.InUse = &model.Use{State: model.UseOnDisk, How: model.HowNotRunning}
+	with := func(id, source string, u model.Use) model.Finding {
+		f := flaw(id, model.LevelHigh, false, "", source, "2")
+		f.InUse = &u
+		return f
+	}
+	findings := []model.Finding{twice, with("CVE-2099-0022", "curl", model.Use{State: model.UseNow, How: model.HowScheduled, Part: "curl"}), with("CVE-2099-0023", "realmd", model.Use{State: model.UseCanStart, How: model.HowAnyAccount, Part: "realmd"}),
+		with("CVE-2099-0024", "git", model.Use{State: model.UseNotKnown, How: model.HowNamed, Part: "deploy.sh"}), with("CVE-2099-0025", "binutils", model.Use{State: model.UseOnDisk, How: model.HowNotRunning})}
+	list := ToFix(findings, nil, nil)
+	if len(list) != 5 || !slices.Equal(list[0].Places, []string{"/opt/a", "/opt/b"}) || list[0].Flaws != 1 || !list[0].InUseNow {
+		t.Errorf("%d entries, the first is %+v", len(list), list[0])
+	}
+	if order := names(list); order[4] != "update binutils high" {
+		t.Errorf("what every account can start counts, and what rests stands last: %q", order)
+	}
+	var b strings.Builder
+	if err := WriteTable(&b, &model.Report{Targets: []model.TargetReport{{Target: "ssh://a@b", Transport: "ssh", FactsSummary: &model.FactsSummary{Packages: 5}, Findings: findings, ToFix: list}}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"update confluence 1.0-1 to 8.5.31 in 2 places: /opt/a, /opt/b", "Cron or a timer starts it: curl", "Every account can start it with more rights: realmd", "Not known, something that starts on its own names it: deploy.sh",
+		"IN USE, CAN BE STARTED, or not known: 4 things", "NOT RUNNING WHEN WE LOOKED: 1 thing", "Not running when we looked\n"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("%q is missing in\n%s", want, b.String())
+		}
+	}
+	if strings.Contains(strings.ToLower(b.String()), "not in use") {
+		t.Errorf("nobody knows that something is not in use:\n%s", b.String())
+	}
+}
+
 // The first lines about a machine are what there is to do. No CVE stands above them.
 func TestTableBeginsWithWhatToDo(t *testing.T) {
 	findings := []model.Finding{flaw("CVE-2099-0001", model.LevelCritical, true, model.UseNow, "linux", "2.0-1"), flaw("CVE-2099-0002", model.LevelHigh, false, model.UseOnDisk, "linux", "2.0-1")}
@@ -108,7 +145,7 @@ func TestTableBeginsWithWhatToDo(t *testing.T) {
 	if at, cve := strings.Index(text, "update linux 1.0-1 to 2.0-1"), strings.Index(text, "CVE-"); at < 0 || cve >= 0 {
 		t.Errorf("a CVE before what to do, or nothing to do:\n%s", text)
 	}
-	for _, want := range []string{"1, 1 in use", "linux, 2 flaws: 1 in parts that are loaded or built in, 1 in parts on the disk that are not loaded. One update ends all of them", "[::]:80/tcp"} {
+	for _, want := range []string{"1, 1 in use", "linux, 2 flaws: 1 in parts that are loaded or built in, 1 in parts on the disk that were not loaded. One update ends all of them", "[::]:80/tcp"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("%q is missing in\n%s", want, text)
 		}
