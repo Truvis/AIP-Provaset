@@ -17,12 +17,12 @@ A function that sends something to machines because a file says so is itself a t
 
 | # | What goes wrong | What it could do | What holds it |
 | --- | --- | --- | --- |
-| T1 | **A signing key is stolen.** Somebody signs tests of their own | Turn every scanner into a weapon against the machines it may log in to | A test holds no bytes, no command, no script, no address and no port number outside of a list. It picks steps, and for each value of a step a word from a closed list of the engine. The only free value is the path of a web request, in a narrow form (3.4). So the worst that a thief gets is an unfitting question from our own list, asked at a machine that is scanned anyway, within the limits of section 5. The thief can still write a wrong `open_when`: that gives false results, as a wrong detection does today. The key of the program that writes tests every day can do even less (section 9) |
+| T1 | **A signing key is stolen.** Somebody signs tests of their own | Turn every scanner into a weapon against the machines it may log in to | A test holds no bytes, no command, no script, no address and no port number outside of a list. It picks steps, and for each value of a step a word from a closed list of the engine. The only free value is the path of a web request, in a narrow form, and only for a test that a person has read: the others choose from a list (3.4). So the worst that a thief gets is an unfitting question from our own list, asked at a machine that is scanned anyway, within the limits of section 5. The thief can still write a wrong `open_when`: that gives false results, as a wrong detection does today. The key of the program that writes tests every day can do even less (section 9) |
 | T2 | **The machine that answers is hostile.** | Crash the scanner, fill its memory, hold it, plant text in a report | Each answer has a limit in bytes and time, and is cut into named fields by our own readers, which are fuzzed. Only fields leave the step, never the answer itself. Text is one line of visible characters with at most 200 of them. A hostile machine can lie about its door. "Shut" therefore never closes, hides or lowers anything |
 | T3 | **The test is wrong.** It says "shut" and the door is open | A person trusts it | "Shut" changes nothing but its own line. It names the door, the account, the place and the time. `open_when` and `shut_when` are two rules, and what fits neither or both is "not checked". A release needs a proof from real machines in four states (section 8) |
-| T4 | **The test reaches the wrong machine.** Behind one address stand several machines, or a port belongs to another program | We ask somebody who never agreed, and write the answer on the wrong page | The address is never in the file. A test about a service runs only where the scan has just logged in, on the address of that login, and only when the machine itself names the same address and port for the login as we do (`SSH_CONNECTION`). Behind an address translation nothing is tried. The port has to be one on which the machine says that it listens. When the machine tells the name of the program there, it has to be the right one |
+| T4 | **The test reaches the wrong machine.** Behind one address stand several machines, or a port belongs to another program | We ask somebody who never agreed, and write the answer on the wrong page | The address is never in the file. A test about a service runs only where the scan has just logged in, on the address of that login, and only when the machine itself names the same address and port for the login as we do (`SSH_CONNECTION`). Behind an address translation nothing is tried. The port has to be one on which the machine says that it listens. When the machine tells the name of the program there, it has to be the right one. When it does not, the account that owns the port has to be the one of the program, or the result carries a doubt and changes no finding (section 6). The name of a web address is looked up once, and all questions go to the address that came |
 | T5 | **The machine breaks.** Some devices fall over from one unusual packet | An outage | No test for devices (`snmp://`, `api+...`, `ssh+<kind>://`, `upnp://`), none on ports of controllers and printers. One connection at a time, a rest in between, five without a login in ten minutes. What is unusual has its own class and is off |
-| T6 | **The question leaves a mark.** | An administrator takes the scan for an attack, or a program locks us out | 200 runs in a row in the lab, with the logs of the target read before and after. A question that leaves a line with "denied" or "error" somewhere has a guard that asks first whether it would (3.6) |
+| T6 | **The question leaves a mark.** | An administrator or a program that watches the machine takes the scan for an attack, or a program locks us out | 200 runs in a row in the lab, with the logs of the target read before and after. A question that leaves a line with "denied" or "error" somewhere has a guard that asks first whether it would (3.6) |
 | T7 | **The question changes something** | A module stays loaded, a setting is different | Nothing is written, no setting is touched. A question that would make the kernel load a part is not asked (3.6). Everything that is made (a namespace, a file number) ends with the process that made it |
 | T8 | **The result tells too much** | A secret in a report | Fields have closed forms. No page, no content of a store, no name of a user is kept. What was sent is a constant without an account or a password in it |
 | T9 | **An old test comes back** | A test that was taken back runs again | The file is bound to one signed index by its digest. With a new index the old file no longer counts. Past the expiry of that index no test runs at all |
@@ -47,7 +47,7 @@ The list is closed. It stands in `internal/realtest/steps.go`, and the schema ha
 | --- | --- | --- | --- |
 | `ssh-hello` | the network | none | `software`, `kex`, `host_keys`, `ciphers`, `macs`, `compression` |
 | `tls-hello` | the network | `versions` (`1.0` to `1.3`), `alpn` (`h2`, `http/1.1`) | `version`, `cipher`, `alpn`, `alert` |
-| `http` | the network | `method`, `path` | `status`, `allow`, `dav`, `auth`, `type` |
+| `http` | the network | `method`, `path` | `status`, `allow`, `allow_first`, `dav`, `auth`, `type` |
 | `tcp-ask` | the network | `phrase`: `redis-ping`, `mongodb-hello`, `mongodb-hello-zlib`, `smtp-ehlo` | by phrase, below |
 | `udp-ask` | the network | `question`: `dns-recursion` | by question, below |
 | `kernel-ask` | the machine | `question`: `user-namespace`, `user-network`, `bpf-program`, `perf-own-process`, `perf-with-kernel`, `io-uring`, `socket` with a `family` | `answer` (`taken`, `refused`), `errno` |
@@ -80,18 +80,19 @@ Opens TLS and closes it again. Nothing is sent through it. A server that ends it
 | `mongodb-hello` | The first message of every driver (`hello`), with the methods of compression that a driver can offer: zlib, snappy, zstd | `compressors`, `wire_version` | asks |
 | `mongodb-hello-zlib` | The same message, packed with zlib, with the right length in it | `compressors`, `wire_version`, `packed` (`zlib`, `none`) | touches |
 | `smtp-ehlo` | `EHLO provaset.invalid`, then `QUIT` | `extensions`, `auth` | asks |
-| `dns-recursion` | One question for `localhost.`, recursion wished | `recursion` (`yes`, `no`), `code` | asks |
+| `dns-recursion` | One question for the zone `127.in-addr.arpa.`, recursion not wished | `recursion` (`yes`, `no`), `code` | asks |
 
-`localhost.` is answered by every name server on its own, so the question goes nowhere else.
+Every answer of a name server says whether it would ask others on behalf of the one who asks, also an answer to a question that does not want it. So the question goes nowhere else. The zone is one that BIND and Unbound answer for on their own. For another name, `localhost` among them, a BIND that looks names up for its own networks only writes `query (cache) ... denied`, and fail2ban has a rule for that line. `recursion` is missing when the server answers with an error that says nothing about it.
 
 ### 3.4 `http`
 
 One request without a body, over HTTP/1.1. No redirect is followed.
 
 - Methods: `GET`, `HEAD`, `OPTIONS` (class asks), `TRACE`, `PROPFIND` with `Depth: 0` (class touches). No other.
+- **A test that no person has read** asks with `GET` and `HEAD` only for the pages of a list in the engine (`pages` in `internal/realtest/lint.go`): the first page, and pages of some programs that show something without a login. Any other path needs a person who has read the test, because no list of bad words holds off every path that does something. `OPTIONS` runs nothing of an application and may have any path of the form below.
 - Path: `*` for `OPTIONS`, or at most 100 characters of `A-Z a-z 0-9 / . _ -`, beginning with `/`, no `//`, no `.` or `..` as a part, no query, no `%`, no `;`.
-- A path is refused when one of its words is an action or a door to programs: `reboot`, `restart`, `shutdown`, `reset`, `delete`, `stop`, `cgi-bin`, `goform`, `exec` and the others in `internal/realtest/lint.go`, or when it ends like a program (`.cgi`, `.sh`, `.pl`, `.exe`).
-- Only the named fields are kept. The page is thrown away unread, and `auth` has the names of the methods without the realm.
+- A path is refused when one of its words is an action or a door to programs: `reboot`, `restart`, `shutdown`, `reset`, `delete`, `stop`, `cgi-bin`, `goform`, `exec` and the others in `internal/realtest/lint.go`, or when it ends like a program (`.cgi`, `.sh`, `.pl`, `.exe`). The strong ones are found inside of a longer word too: `/rebootSystem`, `/deleteAll`, `/log-out`.
+- Only the named fields are kept. The page is thrown away unread, and `auth` has the names of the methods without the realm. `allow_first` is the first word of `Allow`: Tomcat up to 8.5.30 and 9.0.2 says `PUT` whatever its setting is, and is known by the order.
 
 ### 3.5 `kernel-ask`
 
@@ -107,6 +108,8 @@ Runs on the machine through the login of the scan, as its ordinary account. The 
 | `io-uring` | `io_uring_setup` with one place | databases, QEMU |
 | `socket` | `socket()` of one family of a closed list: `sctp`, `tipc`, `alg`, `mptcp` | programs for these networks |
 
+- **A program of 32 bits on a processor of 64** has other numbers for the same calls. Then nothing is called.
+- **Where the audit trail of the kernel is on**, as on every Red Hat system, `bpf-program` leaves the two lines `BPF prog-id=... op=LOAD` and `op=UNLOAD`, like every start of a service by systemd.
 - **Root is no ordinary account.** A login as root, or one that has any capability, gives `not-asked`. What root may do says nothing about others.
 - A container that may not do it says so for this container, and the result names it as "from inside a container".
 
@@ -117,8 +120,9 @@ A guard is a part of the step and not of the file. It looks before the question 
 | Question | Guard | Why |
 | --- | --- | --- |
 | `user-namespace`, `user-network` | `kernel.apparmor_restrict_unprivileged_userns` is not 1 | Ubuntu from 23.10 on writes `apparmor="DENIED"` into the kernel log for each try |
-| `socket` | The part is built in or loaded already, or `modprobe -n -v net-pf-...` says that it is blocked or missing | The kernel would load the part, and it would stay. An account without rights cannot take that back |
-| all of `kernel-ask` | The account has no rights of root, the processor is one whose numbers of calls we know (x86-64, ARM 64) | |
+| `socket` | The part is built in or loaded already, or `modprobe -n -v` says that it is blocked or missing, for every name under which the kernel asks for it (`net-pf-2-proto-132-type-1` and `net-pf-2-proto-132` for SCTP) | The kernel would load the part, and it would stay. An account without rights cannot take that back |
+| all of `kernel-ask` | None of the directories of known endpoint protections is there (`guards` in `internal/realtest/ask/kernel.go`) | For them an account that starts `unshare`, or that loads a BPF program from a line of Perl, looks like the first step of an attack |
+| all of `kernel-ask` | The account has no rights of root, the processor is one whose numbers of calls we know (x86-64, ARM 64), and perl or python has 64 bits | |
 | all steps over the network | T4 and T5 | |
 
 When a guard holds a question back, the result says it in words, for example "not checked: the kernel would load the part sctp for it and keep it".
@@ -133,6 +137,8 @@ When a guard holds a question back, the result says it in words, for example "no
 - **The engine computes the class** from the steps and their values. A file that says another one is refused. So nobody can sign a `touches` as `asks`.
 - Both are functions in the sense of `docs/SCAN_CONTROL.md` section 4, resolved by its order: built-in default, organisation, network, kind, tag, device, the narrower place counts, and the safer answer among several at one place. `internal/policy` holds the two and the resolver.
 - `tests.touch: on` for the whole organisation is refused. It needs a network, a tag or a device.
+- A tag on which `tests.touch` hangs is set and taken away like the rule itself: by an admin who has just given the password again. Else whoever may write a tag could switch it on without knowing.
+- A rule finds its machine however the name was written (`ssh://scan@host` and `ssh://scan@HOST:22`), and one that switches something off holds for every account there. A rule with an end replaces the others for the same tag, network or device, and for no other one.
 - **A test that no person has read is never of the class `touches`.** The engine refuses it, whatever the file says and whatever is switched on. "Read" means: signed with a key that may do everything, and a name in `reviewed_by`. What came with a key that may only add counts as unread, also with a name in it.
 - Around it stand the rings that no rule can widen: no test for devices, for recorded files and mounted disks, and none on the ports of controllers and printers.
 - **What is switched off is "not checked, switched off"** in the result, never silence (S16).
@@ -145,12 +151,13 @@ When a guard holds a question back, the result says it in words, for example "no
 | One step | 1 connection, 10 s, at most 1 KB sent, 64 KB read. UDP: two packets sent, one answer read |
 | One test | 4 steps, 20 s. A file may ask for less time, never for more |
 | One machine in one scan | 24 tests, 60 s, 5 connections without a login, 30 commands |
-| One address, whoever asks | 5 connections without a login in 10 minutes (`every_level` in SCAN_CONTROL 5.1) |
+| One address, whoever asks and by whatever name | 5 connections without a login in 10 minutes (`every_level` in SCAN_CONTROL 5.1) |
+| The same question | Once for a machine in one scan, however many tests have it |
 | Rest | 2 s between two connections. Between two commands the rest of the scan (SCAN_CONTROL 5.3) |
 | One test file | 64 KB, 200 flaws |
 | All tests of a release | 4 MB, 2,000 tests |
 
-When a limit is reached, the tests that are left are "not checked" with that reason. Tests for flaws that are used in attacks go first, then those that answer for the most findings.
+When a limit is reached, or the connection or the time ends, the tests that are left are "not checked" with that reason. The tests of the first part go first, so that a key that may only add cannot use the limits up. Among them, and then among the others, those for flaws that are used in attacks go first, then those that answer for the most findings.
 
 **When a test runs at all:** only when the scan has an open finding for one of its flaws on this machine. A machine without the flaw gets no question.
 
@@ -169,8 +176,9 @@ When a limit is reached, the tests that are left are "not checked" with that rea
 - The finding carries it in `tried`, and the report puts it first.
 - When the test says for a flaw that this door is all that an attacker needs besides the version (`alone: true`), a finding with the verdict `affected_exposure_unknown` or `affected_not_exposed` becomes `exposed` with the basis `tried_open`, at the severity of the vendor. A setting that was read and an answer that was tried contradict each other then, and the one that was tried counts. The note has the verdict from before.
 - Without `alone` the verdict stays, and the line says what was found.
-- **A test that no person has read** makes `affected_exposure_unknown` `exposed` in the same way. Against an `affected_not_exposed` of another check it does not win: two statements stand against each other, so the finding becomes `affected_exposure_unknown`, at the severity of the vendor, and the note has both. It can bring an answer to Yes, Only if or Not checked, and never to Protected, Not in use or not affected. No test can: there is no way from a result to one of these three.
+- **A test that no person has read** makes `affected_exposure_unknown` `exposed` in the same way. Against an `affected_not_exposed` of another check it does not win: two statements stand against each other, so the finding becomes `affected_exposure_unknown`, at the severity of the vendor, and the note has both. Two such tests are no more than one. It can bring an answer to Yes, Only if or Not checked, and never to Protected, Not in use or not affected. No test can: there is no way from a result to one of these three.
 - A `potential` and a `version_unknown` stay what they are: a door says nothing about a version.
+- **With a doubt nothing changes.** An ordinary account does not see which program has a port. When the port belongs to the account of the program (`redis`, `mongodb`, `tomcat`), that is enough. When it belongs to root or somebody else, a container with the same port can have answered. The result then has `doubt`, "The machine does not say which program has port 6379.", and no verdict changes.
 - For the five answers of "Does it apply here?" the name of the door is the name of the condition. Open makes the condition "there", also against a setting that says otherwise. Shut leaves the reading as it was.
 
 Each result has, once for the machine in `tried` of the report:
@@ -179,12 +187,13 @@ Each result has, once for the machine in `tried` of the report:
 | --- | --- |
 | `test`, `version`, `door`, `class` | `ssh-terrapin`, 1, `ssh-without-strict-kex`, `asks` |
 | `result`, `text` | `open`, "sshd offers ChaCha20 and not the repair (strict key exchange)" |
+| `doubt` | Why another program than the one with the flaw may have answered. Mostly absent |
 | `reason` | For `not_checked`: why, in words |
 | `as` | "nobody: before the login", or "the account of the scan (no rights of root)" |
 | `from`, `to` | "the scanner", "port 22" or "the kernel of this machine" |
 | `at`, `took_ms` | |
 | `exchange` | For each step: what was sent, its outcome and the fields that came back, in short |
-| `repeat` | One line that a person can type to see the same, where there is one |
+| `repeat` | One line that a person can type to see the same, where there is one. Not for a question that was held back |
 | `flaws` | The findings of this machine that it answers for |
 | `reviewed` | Whether a person has read the test |
 
@@ -204,8 +213,8 @@ A finding has `tried` with `test`, `door`, `result` and `text` only, without a t
   "class": "asks",
   "at": {"place": "service", "programs": ["sshd"], "ports": [22]},
   "flaws": [
-    {"id": "CVE-2023-48795", "alone": true,
-     "needs": "ChaCha20-Poly1305, or a CBC cipher with an encrypt-then-MAC, and no strict key exchange",
+    {"id": "CVE-2023-48795", "alone": false,
+     "needs": "ChaCha20-Poly1305, or a CBC cipher with an encrypt-then-MAC, no strict key exchange, and a place between client and server",
      "source": {"url": "https://www.openssh.com/txt/release-9.6", "quote": "..."}}
   ],
   "steps": [{"id": "hello", "step": "ssh-hello"}],
@@ -227,17 +236,19 @@ A finding has `tried` with `test`, `door`, `result` and `text` only, without a t
 | `id` | Small letters, digits and `-`, 3 to 60 characters. The name of the file |
 | `version` | Goes up by one with every change of what is asked or how it is judged. The proof is for one version |
 | `door` | The name of the door. Where `applies/*.jsonl` has a condition for the same thing, the same name |
-| `at` | `{"place": "machine"}` for `kernel-ask`, `{"place": "web"}` for `http` and `tls-hello` at a web address and at web servers, `{"place": "service", "programs": [...], "ports": [...]}` for the others. `programs` are names of a closed list, `ports` at most 4 from the list of usual ones that the engine has for each program. The engine decides where that is (T4) |
-| `flaws` | Each with what the attacker needs and a quote with its address. `alone` only when the quote says that nothing else is needed |
+| `at` | `{"place": "machine"}` for `kernel-ask`, `{"place": "web"}` for `http` and `tls-hello` at a web address and at web servers, `{"place": "service", "programs": [...], "ports": [...]}` for the others. `programs` are names of a closed list, `ports` at most 4 from the list of usual ones that the engine has for each program. The engine decides where that is (T4). A server that speaks one language only (Redis, MongoDB, BIND) is also asked on another port when the machine names the program there. A web server, a proxy or Java is not |
+| `flaws` | Each with what the attacker needs and a quote with its address. `alone` only when the quote says that nothing else is needed. "By default" is a second condition. A flaw that an account behind this door cannot reach at all does not belong here: some flaws of BPF need a right of root on top |
 | `open_when`, `shut_when` | Trees of `all` and `any`, at most 3 deep, with leaves `{"field": "<step>.<field>", "has": [...]}` (one of these words is there) or `has_none` (none of them is there). A leaf over an answer that did not come is unknown, and unknown goes through the tree as in SPEC 4 |
-| `says` | Sentences for people: `open`, `shut`, and in `shut_by` the setting that shuts the door, when there is one. At most 200 characters, one line, no em dash |
+| `says` | Sentences for people: `open`, `shut`, and in `shut_by` the setting that shuts the door, when there is one. At most 200 characters of ASCII, one line. They tell what the door did, to whom and from where. Words such as "safe", "protected", "not affected", "false positive" or "reviewed", and addresses, are refused |
 | `time_s` | Optional, less than 20 |
 | `examples` | Recorded answers with the result that has to follow. At least one for `open`, one for `shut`, one for `not_checked`. They run when the test is loaded, without any machine |
 | `provenance` | As in a detection. Nobody but a person writes into `reviewed_by` |
 
 ### Lint
 
-`provaset lint-test <file>` and the loader use the same rules. A test with one error is not loaded. Errors: everything that the schema refuses, a class that is not the computed one, a field that the step does not have, a step that no rule looks at, a word that the field can never have where the list of words is closed, a path that 3.4 refuses, a step that does not fit to `at`, a program that does not speak the phrase, a port that this program does not usually have, `open_when` or `shut_when` without any word that has to be **there** (absence alone is no proof of anything), a failing example, a missing one, no source.
+`provaset lint-test <file>` and the loader use the same rules. A test with one error is not loaded. Errors: everything that the schema refuses, a class that is not the computed one, a field that the step does not have, a step that no rule looks at, a word that the field can never have where the list of words is closed, a path that 3.4 refuses, a step that does not fit to `at`, a program that does not speak the phrase, a port that this program does not usually have, `open_when` or `shut_when` without any word that has to be **there** (absence alone is no proof of anything), a failing example, a missing one, no source, a sentence that promises what no test can know.
+
+A path outside of the list of 3.4 is no error of the lint. The scanner leaves such a test out as long as no person has read it, and says so.
 
 ## 8. The proof
 
@@ -248,7 +259,7 @@ A finding has `tried` with `test`, `door`, `result` and `text` only, without a t
 | `test_sha256` | Digest of the test file |
 | `states` | At least four, each with the version of the software, the commands that made it, the answers and the result: `open`; `repaired` (the software with the repair); `shut` (the same flawed software, shut by a setting); `other` (the negative control: the door is open for another reason, for example another program with the same offer) |
 | `expected` and `got` | Have to be equal in every state. `finding` says whether the scanner lists the flaw there. In `repaired` and `other` it must not |
-| `row` | 200 runs in a row against `open` and against `shut`: how many gave the same result (all of them), and which lines the logs of the target got meanwhile, with a count. A line that an administrator would take for an attack or a fault ends the proof. Lines of the login itself count as those of the scan |
+| `row` | 200 runs in a row against `open` and against `shut`: how many gave the same result (all of them), and which lines the logs of the target got meanwhile, with a count. A line that an administrator would take for an attack or a fault ends the proof. Lines of the login itself count as those of the scan. The audit trail of the kernel is on in the virtual machines |
 | `cost` | Bytes sent and received, connections, commands, processor time on the target, median time |
 | `not_proven` | In sentences: systems, versions and places that nobody tried |
 
@@ -293,8 +304,8 @@ A file in `added/` is checked against the keys of `only-add/` and no others, and
 | --- | --- |
 | Class | `asks` only. Each one that is `touches` is refused and named |
 | Who has read it | Nobody, whatever `reviewed_by` says. The result has `reviewed: false`, and pages say "Made automatically, not reviewed" |
-| A name that the first part has as well | The first part counts |
-| `taken_back` in the first part | Names of tests that the added part must not bring. So the owner of the first key can end a bad test at once, also when the program makes it again each day. The same member in the added part is refused, with the whole file |
+| A name that the first part has as well | The first part counts, also when this engine cannot use its test |
+| `taken_back` in the first part | Names of tests that the added part must not bring. The scanner keeps them: when the file is missing later, they still count, and while it is there and cannot be used, no test of the added part runs. So the owner of the first key can end a bad test at once, also when the program makes it again each day. No tool writes the list yet ([LIMITS.md](LIMITS.md) 7.4e). The same member in the added part is refused, with the whole file |
 | Expiry | Past the expiry of the added index none of its tests runs |
 | What its results do | Section 6. An open door can make "only if" and "not checked" a yes, and "not exposed" a "nobody knows". Nothing else |
 

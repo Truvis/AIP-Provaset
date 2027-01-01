@@ -498,6 +498,35 @@ func TestOneQuestionOnce(t *testing.T) {
 	}
 }
 
+// TestCommandsHaveALimit: whatever a hundred tests want to know, a machine runs thirty commands.
+func TestCommandsHaveALimit(t *testing.T) {
+	ran := 0
+	r := &Runner{Machine: Machine{Run: func(_ context.Context, argv []string, _ time.Duration) (*Output, error) {
+		ran++
+		if argv[0] == "cat" {
+			return &Output{Stdout: []byte("Uid:\t7\t7\t7\t7\nCapEff:\t0000000000000000\n")}, nil
+		}
+		return nil, ErrNoCommand // so that each question tries every language, and is put again
+	}}}
+	for range 100 {
+		r.guard = new(string)
+		r.Ask(t.Context(), realtest.Step{Step: realtest.StepKernelAsk, Question: realtest.QuestionBPF}, Spot{})
+	}
+	if a, _ := r.Ask(t.Context(), realtest.Step{Step: realtest.StepKernelAsk, Question: realtest.QuestionBPF}, Spot{}); ran != MaxCommands || a.Outcome == realtest.Answered || a.Why == "" {
+		t.Errorf("%d commands, %+v", ran, a)
+	}
+}
+
+// TestAReaderThatFails: an answer that breaks a reader costs this question and not the scan.
+func TestAReaderThatFails(t *testing.T) {
+	old := phrases[realtest.PhraseRedisPing]
+	defer func() { phrases[realtest.PhraseRedisPing] = old }()
+	phrases[realtest.PhraseRedisPing] = func(net.Conn) realtest.Answer { panic("index out of range") }
+	if a, _ := runner().Ask(t.Context(), tcp(realtest.PhraseRedisPing), serve(t, says("x"))); a.Outcome != realtest.Unclear || a.Why == "" {
+		t.Errorf("%+v", a)
+	}
+}
+
 func TestRefusedAndStopped(t *testing.T) {
 	l, _ := net.Listen("tcp", "127.0.0.1:0")
 	closed := Spot{Address: l.Addr().String()}
@@ -668,6 +697,11 @@ func TestCommandsAreConstants(t *testing.T) {
 				t.Errorf("byte %d is no printable ASCII: %q", i, code[i])
 			}
 		}
+	}
+	// On a processor of 64 bits a program of 32 has other numbers for the calls. Tried with the
+	// perl of i386 on x86-64: 298 is fchownat there.
+	if !strings.Contains(perlAsk, `||length(pack("p",""))<8){print "processor\n";exit}`) || !strings.Contains(pythonAsk, `if S.calcsize("P")==8 else 0;`) {
+		t.Error("the programs do not look whether they have 64 bits")
 	}
 	if strings.ContainsAny(perlAsk, "'\n") {
 		t.Error("the line for people puts the program between single quotes")
