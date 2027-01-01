@@ -248,6 +248,13 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport) (*model.Fact
 			break
 		}
 		rest = union(rest)
+		for _, r := range rest {
+			if r.Fact == model.FactInstances {
+				if keys := s.data.Applies(facts.OS).SettingsOf(r.Name); len(keys) > 0 {
+					rest = append(rest, model.FactRequest{Fact: r.Fact, Name: r.Name, Keys: model.Keys(keys...)})
+				}
+			}
+		}
 		if err := collect.Extend(ctx, t, facts, rest); err != nil {
 			return nil, nil, err
 		}

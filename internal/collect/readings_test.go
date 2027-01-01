@@ -477,6 +477,17 @@ func TestReadSSHD(t *testing.T) {
 	if v := one(sshdReading(&model.Facts{}, "permittunnel")); v != "?" {
 		t.Errorf("nobody asked for sshd: %s", v)
 	}
+	// What a detection has read is used again, when it is everything that is asked now.
+	a := applies.Ask{Fact: applies.FactInstances, Name: "sshd", Key: "permittunnel"}
+	facts := debianWith()
+	facts.Instances = map[string][]model.Instance{"sshd": {shut}}
+	if v := one(readings(t, facts, nil, nil, a)[a.Reading()]); v != "no" {
+		t.Errorf("read a moment ago: %s", v)
+	}
+	a.Key = "compression"
+	if v := one(readings(t, facts, nil, nil, a)[a.Reading()]); v != "?" {
+		t.Errorf("another setting than the one that was read: %s", v)
+	}
 }
 
 // On a Debian 13 with the kernel 6.12.122-1 two ordinary accounts asked for everything that the

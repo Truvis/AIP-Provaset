@@ -855,16 +855,17 @@ func (r *reader) instances() {
 	}
 	keys := []string{}
 	for _, a := range list {
-		switch a.Key {
-		case applies.SSHDInternalSFTP:
-			keys = append(keys, "subsystem", "forcecommand")
-		case applies.SSHDMatchNone:
-			keys = append(keys, "authorizedprincipalsfile", "trustedusercakeys", "banner")
-		default:
-			keys = append(keys, a.Key)
-		}
+		keys = append(keys, a.Settings()...)
 	}
 	slices.Sort(keys)
+	// What a detection has asked a moment ago is not asked again: it is every file that starts
+	// something on the machine.
+	if hasSettings(r.facts, "sshd", keys) {
+		for _, a := range list {
+			r.set(a, sshdReading(r.facts, a.Key))
+		}
+		return
+	}
 	req := model.FactRequest{Fact: model.FactInstances, Name: "sshd", Keys: model.Keys(slices.Compact(keys)...)}
 	about := &model.Facts{OS: r.facts.OS, Pkg: r.facts.Pkg}
 	if err := (&collector{t: r.c.t, live: true, facts: about}).serve("reading the settings of sshd", r.ctx, []model.FactRequest{req}); err != nil {
@@ -876,6 +877,18 @@ func (r *reader) instances() {
 	for _, a := range list {
 		r.set(a, sshdReading(about, a.Key))
 	}
+}
+
+// hasSettings reports whether all these settings of a server were asked for before, with an
+// answer or a reason for each instance of it.
+func hasSettings(facts *model.Facts, server string, keys []string) bool {
+	all, listed := facts.Instances[server]
+	return listed && !slices.ContainsFunc(all, func(x model.Instance) bool {
+		return x.NotUnderstood() == "" && x.WhyUnknown(model.InstanceSettings) == "" && slices.ContainsFunc(keys, func(key string) bool {
+			_, ok := x.Settings[key]
+			return !ok && x.WhyUnknown(model.InstanceSetting(key)) == ""
+		})
+	})
 }
 
 // sshdReading is what every sshd of the machine has for a setting.

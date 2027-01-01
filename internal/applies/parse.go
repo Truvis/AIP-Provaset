@@ -482,6 +482,21 @@ func (f *File) Of(pkg, id string) (l *Flaws, ok bool) {
 	return &f.lines[at], true
 }
 
+// SettingsOf are the settings of a server that the conditions of the file ask for, so that
+// they can be read together with those of detections.
+func (f *File) SettingsOf(server string) (out []string) {
+	if f == nil {
+		return nil
+	}
+	for _, c := range f.Conditions {
+		if c.Fact != nil && c.Fact.Name == server {
+			out = append(out, c.Fact.Settings()...)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
 // Len is the number of pairs of a flaw and a package.
 func (f *File) Len() int {
 	n := 0

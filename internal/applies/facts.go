@@ -225,6 +225,19 @@ func (a Ask) OfKernel() bool {
 	return a.Fact == FactKernelConfig || a.Fact == FactKmod || a.Fact == FactKernelService || a.Fact == FactDevices || a.Fact == FactNetSetup
 }
 
+// Settings are the settings of the server that the answer is made of.
+func (a Ask) Settings() []string {
+	switch {
+	case a.Fact != FactInstances:
+		return nil
+	case a.Key == SSHDInternalSFTP:
+		return []string{"subsystem", "forcecommand"}
+	case a.Key == SSHDMatchNone:
+		return []string{"authorizedprincipalsfile", "trustedusercakeys", "banner"}
+	}
+	return []string{a.Key}
+}
+
 // OfPrograms reports whether the answer needs the list of the programs that run.
 func (a Ask) OfPrograms() bool { return a.Fact == FactApplets || a.Fact == FactLibraryUsers }
 
