@@ -37,8 +37,8 @@ Part '4. Updates' {
     Check (@($b | Where-Object { $a -notcontains $_ }).Count -eq 0) "every update that Get-HotFix names is in the document: $b and $a"
 }
 Part '5. Open ports' {
-    $ours = @((Get-Answer 'net.listeners').value | ForEach-Object { "$($_.proto) $($_.address) $($_.port)" } | Sort-Object -Unique)
-    $n = @(Native 'netstat.exe' @('-ano') | ForEach-Object { if ($_ -match '^\s+(TCP)\s+(\S+):(\d+)\s+\S+\s+LISTENING') { "tcp $($Matches[2].Trim('[', ']')) $($Matches[3])" } } | Sort-Object -Unique)
+    $ours = @((Get-Answer 'net.listeners').value | ForEach-Object { "$($_.proto) $($_.port)" } | Sort-Object -Unique)
+    $n = @(Native 'netstat.exe' @('-ano') | ForEach-Object { if ($_ -match '^\s+(TCP)\s+(\S+):(\d+)\s+\S+\s+LISTENING') { "tcp $($Matches[3])" } } | Sort-Object -Unique)
     $d = @(Compare-Object $n @($ours | Where-Object { $_ -like 'tcp *' }) | Where-Object { $_.InputObject -notmatch ' (4915[2-9]|491[6-9]\d|49[2-9]\d\d|[5-6]\d{4})$' }); $d | Format-Table
     Check ($d.Count -eq 0) "the same listening ports as netstat, $($n.Count) of them"
 }

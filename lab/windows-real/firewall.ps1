@@ -10,6 +10,7 @@ function From-Container {
     return Timed 'docker.exe' "run --rm --network nat --ip $Ip -v C:\given\bin:C:\bin -v C:\labwork:C:\k $image $Command" $Seconds
 }
 Part '1. Two other machines' {
+    if ((Get-Service docker).Status -ne 'Running') { Start-Service docker; Start-Sleep 10 }
     Native 'docker.exe' @('pull', $image) | Select-Object -Last 2
     $net = (docker network inspect nat | ConvertFrom-Json)[0].IPAM.Config[0].Subnet; "network of the containers: $net"
     $base = ($net -split '/')[0] -split '\.'; $script:one = "$($base[0]).$($base[1]).$($base[2]).101"; $script:two = "$($base[0]).$($base[1]).$($base[2]).102"
