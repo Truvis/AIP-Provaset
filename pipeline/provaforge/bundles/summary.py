@@ -221,7 +221,8 @@ class Counted:
     suspects: list[Suspect] = field(default_factory=list)
     new_fixes: int = 0  # rows that got a fix in a version above everything that the package had
     days: int = 0  # between the newest data in use and this batch
-    sizes: list[tuple[str, int, int | None, int | None]] = field(default_factory=list)  # of a first batch: name, rows, packages, rows that are expected
+    # Of lists with nothing to compare them with: name, rows, packages, rows that are expected.
+    sizes: list[tuple[str, int, int | None, int | None]] = field(default_factory=list)
     absent: list[str] = field(default_factory=list)  # of a first batch: files that it does not have and that were there when the sizes were counted
     faded: int = 0
     lost_titles: int = 0
@@ -448,6 +449,9 @@ def lines(counted: Counted) -> list[str]:
     else:
         out += ["| | Before | Now | Came | Went | Changed |", "| --- | --- | --- | --- | --- | --- |"]
         out += [f"| {text} | {c.before[key]:,} | {c.now[key]:,} | {c.came[key]:,} | {c.went[key]:,} | {c.changed[key]:,} |" for key, text in names.items()]
+        if c.sizes:
+            out += ["", "**These are new, and there is nothing to compare them with.** Look at their size. A new file takes no finding away, and half of one looks like a whole one, except here:", "",
+                    "| Files | Rows | Expected |", "| --- | --- | --- |", *(f"| {name} | {count:,} | {f'about {expected:,}' if expected else 'not known'} |" for name, count, _, expected in c.sizes)]
         if c.new_fixes:
             out += ["", f"{_many(c.new_fixes, 'row', 'rows')} got a fix in a version that is newer than every one that the package had. That is the ordinary change, and up to {_most(c, NEW_FIXES):,} in {span} are usual. It ends the finding on every machine that has this version or a later one."]
         if c.days > 10:

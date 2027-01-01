@@ -549,7 +549,7 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
             suspicious += _kinds_of_others(path, change, found, manifest["accepted_moves"])
             old_size[path] += change.old
             new_size[path] += change.new
-            if entry is not None and not in_use:
+            if entry is not None and not change.old:
                 others_now[kind_of(entry)][path] = change.new
             churn[path] += sum(change.counts[k] for k in (REMOVED, LOWERED, RAISED, GOT_FIX, DECIDED))
             weaker[path] = change.counts[REMOVED] + change.counts[LOWERED]
@@ -583,9 +583,10 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
 
     if not in_use:
         counted.sizes = [(system(group), new_size[group], number, sizes.expected(group)) for group, number in packages_of.items()]
-        for kind, sizes_now in sorted(others_now.items()):
-            known = [sizes.expected(path) for path in sizes_now]
-            counted.sizes.append((f"{KINDS[kind][0].upper()}{KINDS[kind][1:]}, {len(sizes_now)} files", sum(sizes_now.values()), None, sum(n for n in known if n) if all(known) else None))
+    for kind, sizes_now in sorted(others_now.items()):  # the new ones: nothing can be compared in them
+        known = [sizes.expected(path) for path in sizes_now]
+        counted.sizes.append((f"{KINDS[kind][0].upper()}{KINDS[kind][1:]}, {len(sizes_now)} files", sum(sizes_now.values()), None, sum(n for n in known if n) if all(known) else None))
+    if not in_use:
         counted.absent = sorted(group for group in sizes.table() if group.startswith("rows/") and group not in new_size)
     accept = manifest["accepted_moves"]
     for group, (its_changes, its_suspects) in sorted(of_group.items()):

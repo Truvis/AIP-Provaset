@@ -783,6 +783,9 @@ def test_titles_that_nobody_asked_for_are_no_failure(run, tmp_path, capsys):
     summary = run(only=("kev",), prepared=[tmp_path / "work"])
     assert summary["feeds"]["titles"] == "kept: meta: not asked for in this run" and "WARNING" not in capsys.readouterr().err
     assert any(line["id"] == "2099-0201" for line in lines(run.out, "meta/2099.jsonl.gz")[1:])
+    # Nothing can be compared in files that are new, so the page shows their size, and half of them can be seen.
+    page = (run.out / REPORT).read_text().partition("# All details")[0]
+    assert "**These are new, and there is nothing to compare them with.**" in page and re.search(r"^\| Network devices and virtualisation, [0-9]+ files \| [0-9,]+ \| (about [0-9,]+|not known) \|$", page, re.M), page
 
 
 def test_titles_do_not_go_back_when_their_feed_changes(run, site, tmp_path):
