@@ -76,7 +76,7 @@ func TestWhatNobodyHasReadSaysSo(t *testing.T) {
 		f := list.Items[0]
 		a := v.get("/findings/" + f.ID)
 		a.has(t, 200, core.AutomaticDetection, badWords, "Says the automatic check. Not on the CISA list", "What an automatic check says"+core.AutomaticDetection+"The service is on.")
-		a.hasNot(t, "curl", "A setting ends the exposure", "Nothing was read. A setting may prevent")
+		a.hasNot(t, "curl", "A setting ends the exposure", "Nothing was read. A setting may prevent", "Known exploited")
 		v.checkPage(a)
 		if strings.Contains(a.Body, `href="`+badLink) {
 			t.Errorf("%s: a link of an unread check can be followed", origin)
@@ -95,7 +95,7 @@ func TestWhatNobodyHasReadSaysSo(t *testing.T) {
 		}
 	}
 	a := v.get("/fixes")
-	a.has(t, 200, core.AutomaticDetection+" See the check", "Named by a check that no person has reviewed")
+	a.has(t, 200, "Settings that automatic checks name "+core.AutomaticDetection, "Named by a check that no person has reviewed")
 	v.checkPage(a)
 	if !strings.Contains(a.Body, `href="/detections/CVE-2099-0002"`) {
 		t.Error("no way to the page of the check")
