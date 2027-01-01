@@ -94,6 +94,7 @@ on_demand:
       # Since Debian 12 and 13 these libraries are built with Samba, and each fits to one build only.
       libldb2, python3-ldb, libtalloc2, python3-talloc, libtdb1, python3-tdb, libtevent0t64]
     maybe: [libsmbclient, libsmbclient0, samba-vfs-modules, libldb2, python3-ldb, libtalloc2, python3-talloc, libtdb1, python3-tdb, libtevent0t64]
+    with: procps systemd systemd-sysv dbus
   # The kernel of the cloud images: the same modules for networks and ciphers, without drivers. vm.py starts it.
   kernel-debian:
     programs: [kernel]
@@ -713,3 +714,26 @@ kits:
     prefer: *samba-prefer
     test: *samba-test
     docker: ["--entrypoint", "sleep", "--cap-add", "SYS_PTRACE"]
+
+  smbd-debian-systemd:
+    program: smbd
+    adds: [second-instance, other-process-name, started-on-demand, started-by-hand, start-options-elsewhere, text-changed-after-start, value-the-program-ignores]
+    image: samba-debian
+    init: systemd
+    binary: /usr/sbin/smbd
+    unit: smbd.service
+    main: /etc/samba/smb.conf
+    open_file: /etc/samba/forge-open.conf
+    file_option: "-s"
+    second: "[global]\n\tsmb ports = 4450\n\tpid directory = /tmp/forge-lock\n\tlock directory = /tmp/forge-lock\n\tstate directory = /tmp/forge-lock\n\tcache directory = /tmp/forge-lock\n"
+    variable: SMBDOPTIONS
+    file_variable: SMB_CONF_PATH
+    foreground: "--foreground --no-process-group"
+    prepare: "install -d -m 755 /run/samba /tmp/forge-lock; rm -f /etc/default/samba; systemctl disable --now nmbd.service samba-ad-dc.service 2>/dev/null; systemctl enable smbd.service 2>/dev/null"
+    process: "/usr/sbin/smbd"
+    include: "\tinclude = %F"
+    include_dir: /etc/samba/forge.d
+    prefer: *samba-prefer
+    test: *samba-test
+    docker: ["--privileged", "--tmpfs", "/run", "--tmpfs", "/run/lock", "--entrypoint", "/sbin/init"]
+    others: {environment-file: "echo '%N=%F' >> /etc/default/samba"}

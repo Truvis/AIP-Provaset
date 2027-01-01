@@ -222,7 +222,7 @@ class Lab:
             options.append("--privileged")
         for mount in fixture.get("tmpfs") or []:
             options += ["--tmpfs", mount]
-        command = ["3000"] if "--entrypoint" in kit.docker else []
+        command = ["3000"] if "sleep" in kit.docker else []
         up = _run(["docker", "run", "-d", "--name", name, *options, self.image(kit), *command])
         try:
             if up.returncode:

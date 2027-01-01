@@ -207,5 +207,6 @@ def for_form(form: dict[str, Any], pictures: dict[str, dict[str, Any]] | None = 
                 out.append(one)
     if any(k.image in (pictures or {}) for k in out):
         # The machines with the builds of this flaw say more than older ones. Of those only the ones stay that show something else.
-        out = [k for k in out if k.image in (pictures or {}) or k.adds]
+        covered = {name for k in out if k.image in (pictures or {}) for name in k.adds}
+        out = [k for k in out if k.image in (pictures or {}) or set(k.adds) - covered]
     return sorted(out, key=lambda k: bool(k.adds))
