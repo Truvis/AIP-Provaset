@@ -366,6 +366,7 @@ if (Test-Part 'trouble') {
             @('the facts belong to a person', { param($m) $m.acl['C:\ProgramData\Provaset\facts.json'].owner = $Mallory }, 'Not only administrators may change the file with the facts'),
             @('one program has rules of its own', { param($m) $m.acl['C:\Program Files\Provaset\Save-ProvasetFacts.ps1'].rules = @(, @('Allow', 'S-1-5-32-545', 2)) }, 'Not only administrators may change the programs: .*Save-ProvasetFacts.ps1'),
             @('the settings have rules of their own', { param($m) $m.acl['C:\ProgramData\ssh\sshd_config'].rules = @(, @('Allow', 'S-1-5-11', 2)) }, 'Not only administrators may change the settings of the SSH server'),
+            @('others may read the list of keys', { param($m) $m.acl['C:\ProgramData\ssh\provaset_authorized_keys'].rules += , @('Allow', 'S-1-5-11', 1179817) }, 'Not only administrators may change the list of keys: others may read .*the SSH server can refuse the key'),
             @('the last reading failed', { param($m) Set-Played 'C:\ProgramData\Provaset\facts.error' ([Text.Encoding]::ASCII.GetBytes('OutOfMemoryException')) }, 'since then this machine could not be read again: .*OutOfMemoryException'),
             @('facts from ten hours ago on a server', { param($m) $m.product = 3; Set-Facts 10 }, 'which is too old'),
             @('damaged notes', { param($m) Set-Played 'C:\Program Files\Provaset\before.json' ([byte[]]::new(300)) }, 'The notes .* cannot be used: they are damaged'),
@@ -419,6 +420,19 @@ if (Test-Part 'trouble') {
     $m = New-Machine; $before = Get-Picture $m; [void](Invoke-Script $m $Fine); $global:M = $m; $m.users.Remove('provaset'); Set-Played 'C:\ProgramData\Provaset\mine.txt' ([byte[]]@(65)); $m.profile_in_use = $true; $m.profiles = @('S-1-5-21-1111111111-2222222222-3333333333-1005')
     $r = Invoke-Script $m @{ Undo = $true; Yes = $true }
     Check ($r.Code -eq 0 -and $r.Text -match 'ProgramData\\Provaset, because it holds something' -and $r.Text -match 'below C:\\Users' -and @($m.files.Keys | Where-Object { $_ -ne $Script }).Count -eq 1 -and $m.rights.SeDenyInteractiveLogonRight.Count -eq 2) '-Undo without the account, with a foreign file and a profile in use: the rest goes, and what stays is said'
+    # Windows holds the folder of the account until the next restart. A person of a domain with the same name keeps his.
+    $their = 'S-1-5-21-9-9-9-1005 C:\Users\provaset.EXAMPLECORP'; $mine = 'S-1-5-21-1111111111-2222222222-3333333333-1005 C:\Users\provaset'
+    $m = New-Machine; $m.profiles = @($their, 'S-1-5-21-1111111111-2222222222-3333333333-1001 C:\Users\erika.mustermann', 'S-1-5-21-1111111111-2222222222-3333333333-1002 C:\Users\gone'); $before = Get-Picture $m
+    [void](Invoke-Script $m $Fine); Check ($m.users.provaset['needs_password'] -eq $true) 'Windows notes that the account needs a password'
+    $m.profiles += $mine; $m.profile_in_use = $true
+    $r = Invoke-Script $m @{ Undo = $true; Yes = $true }
+    Check ($r.Code -eq 0 -and $r.Text -match 'the folder C:\\Users\\provaset, .* until the next restart' -and $r.Text -notmatch 'EXAMPLECORP') '-Undo says that Windows holds the folder of the account until a restart'
+    $r = Invoke-Script $m @{ Undo = $true; Yes = $true }; Check ($r.Code -eq 0 -and $r.Text -match 'Windows still holds C:\\Users\\provaset\.') 'the same before the restart'
+    $m.profile_in_use = $false
+    $r = Invoke-Script $m @{ Undo = $true } -Answer 'no'; Check ($r.Code -eq 1 -and $r.Changes -eq 0) 'after the restart: who says no keeps it'
+    $r = Invoke-Script $m @{ Undo = $true; Yes = $true }; Check ($r.Code -eq 0 -and $r.Text -match 'Nothing of Provaset is left' -and (Get-Picture $m) -ceq $before) 'after the restart: a second -Undo takes it away, and nothing else'
+    $m.profiles += $mine.Replace('1005', '1004'); $r = Invoke-Script $m $Fine; Check ($r.Code -eq 0 -and $m.profiles.Count -eq 3) 'a new set-up takes an old folder away'
+
     $m = Set-Server (New-Machine) $Custom 'Auto' $true; $before = Get-Picture $m; [void](Invoke-Script $m $Fine); $global:M = $m; foreach ($n in 'before.json', 'sshd_config.before') { $m.files.Remove("C:\Program Files\Provaset\$n"); $m.acl.Remove("C:\Program Files\Provaset\$n") }
     $r = Invoke-Script $m $Fine
     Check ($r.Code -eq 2 -and $r.Text -match 'its notes are gone' -and $r.Changes -eq 0) 'without its notes the script does not set up again'
