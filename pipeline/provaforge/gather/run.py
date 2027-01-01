@@ -27,7 +27,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-from ..util import PipelineError, info, loud_warning, read_json, rfc3339, utc_now, write_json
+from ..util import NOW, PipelineError, info, loud_warning, now_at, read_json, rfc3339, utc_now, write_json
 from . import steps
 from .kinds import KINDS
 from .steps import CVE_LIST, KEPT, MISSING, NEW, STEPS, Context, Source, Step
@@ -61,10 +61,12 @@ class Processes:
 
     def __init__(self, ctx: Context, results: Path) -> None:
         self._ctx, self._results, self._running = ctx, results, {}
+        self._said = time.monotonic()
 
     def start(self, step: Step) -> None:
         command = [sys.executable, "-m", "provaforge.gather", step.id, "--work", str(self._ctx.work), "--result", str(self._results / f"{step.id}.json"), "--now", rfc3339(self._ctx.now)]
-        self._running[step.id] = subprocess.Popen([*command, *(["--offline"] if self._ctx.offline else []), *(f"--accept-move={name}" for name in self._ctx.accept)], stdin=subprocess.DEVNULL)
+        command += [*(["--offline"] if self._ctx.offline else []), *(f"--accept-move={name}" for name in self._ctx.accept)]
+        self._running[step.id] = subprocess.Popen(command, stdin=subprocess.DEVNULL, env={**os.environ, NOW: str(self._results / f"{step.id}.now")})
 
     def wait(self) -> tuple[str, list[Source]]:
         """(step, its sources) of the next one that ends."""
@@ -73,7 +75,17 @@ class Processes:
                 if (code := process.poll()) is not None:
                     del self._running[name]
                     return name, self._read(STEPS[name], code)
+            if time.monotonic() - self._said > 5:
+                self._said = time.monotonic()
+                now_at("; ".join(f"{STEPS[name].name}{self._at(name)}" for name in self._running))
             time.sleep(0.2)
+
+    def _at(self, name: str) -> str:
+        """Where a step is: ": 1,200 of 2,970, some 25 minutes more". "" when it does not say."""
+        try:
+            return ": " + (self._results / f"{name}.now").read_text(encoding="utf-8").strip()
+        except OSError:
+            return ""
 
     def _read(self, step: Step, code: int) -> list[Source]:
         try:

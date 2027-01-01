@@ -406,6 +406,53 @@ class Content(ScriptTest):
             self.assertIn(option, signing[0])
         self.assertEqual(list((self.box.data / "content").glob("index.json*")), [])
 
+    def version_data(self, *args: str) -> tuple[subprocess.CompletedProcess, list[str]]:
+        """A run of get-version-data.sh, and the calls of the two programs in their order."""
+        before = len(self.box.calls())
+        result = self.box.run("get-version-data.sh", *args)
+        return result, [c.split("provaforge.cli ")[1] for c in self.box.calls()[before:] if "provaforge.cli gather" in c or "provaforge.cli bundle" in c]
+
+    def test_the_first_run_gives_the_linux_machines_first(self) -> None:
+        """Nobody waits two hours for the packages of Linux because Cisco is asked with a pause."""
+        self.box.installed()
+        (self.box.fake / "signs").touch()
+        result, calls = self.version_data()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        linux, makers, rest = calls
+        self.assertTrue(linux.startswith("bundle ") and "--gathered" not in linux and "--only" not in linux, linux)
+        self.assertTrue(makers.startswith("gather ") and all(f"--only {kind}" in makers for kind in ("programs", "windows", "network")), makers)
+        # The second part takes what the makers said and reads no list of a distribution again.
+        self.assertTrue(rest.startswith("bundle ") and "--gathered /work" in rest and "--only kev" in rest and "--only debian" not in rest, rest)
+        self.assertIn("PART ONE IS DONE", result.stdout)
+        self.assertRegex(result.stdout, r"This took [0-9]+ minutes\. The lists take [0-9]+ MB of the disk")
+
+        # From then on one run does all of it.
+        (self.box.data / "version-data/work/rows").mkdir(parents=True)
+        result, calls = self.version_data()
+        self.assertEqual([c.split()[0] for c in calls], ["gather", "bundle"], result.stdout)
+        self.assertNotIn("--only", calls[1])
+        self.assertNotIn("PART ONE", result.stdout)
+
+    def test_the_first_run_stops_when_its_first_part_does(self) -> None:
+        self.box.installed()
+        (self.box.fake / "signs").touch()
+        (self.box.fake / "bundle-code").write_text("2")
+        result, calls = self.version_data()
+        self.assertEqual((result.returncode, len(calls)), (2, 1), result.stdout)
+        self.assertIn("What was in use stays in use", result.stdout)
+
+    def test_a_yes_is_for_both_parts_of_the_first_run(self) -> None:
+        self.box.installed()
+        (self.box.fake / "signs").touch()
+        (self.box.fake / "batch").write_text("HELD-BACK rows/debian-12.jsonl.gz\n")
+        result, _ = self.version_data()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertEqual(set((self.box.data / "version-data/held-back").read_text().split()), {"rows/debian-12.jsonl.gz"})
+        (self.box.data / "version-data/work/rows").mkdir(parents=True)
+        result, calls = self.version_data("--accept")
+        self.assertIn("--accept-move rows/debian-12.jsonl.gz", calls[-1])
+        self.assertNotIn("--only", calls[-1])  # the packages of Linux are in it again
+
     def test_the_catalogue_belongs_to_the_list(self) -> None:
         self.box.installed()
         content = self.box.data / "content"

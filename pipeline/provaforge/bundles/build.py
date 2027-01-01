@@ -27,8 +27,8 @@ from .. import config, platforms, schemas, signing, versions
 from ..cvelist import texts
 from ..feeds import alpine, debian, redhat_vex, suse_oval, updateinfo
 from ..gather.kinds import KINDS, kind_of
-from ..util import PipelineError, info, loud_warning, parse_json, parse_rfc3339, pretty_json, rfc3339, sha256_hex, utc_now, warn
-from . import amazon, attacks, elts, files, makers, meta, published, readers, rebuilds, report, suse, suse_osv
+from ..util import PipelineError, info, loud_warning, now_at, parse_json, parse_rfc3339, pretty_json, rfc3339, sha256_hex, utc_now, warn
+from . import amazon, attacks, elts, files, makers, meta, published, readers, rebuilds, report, summary, suse, suse_osv
 from .download import Downloads, Stored
 from .model import NOT_AFFECTED, STRANGE, UNFIXED, FeedData, FeedError, Notes, ReleaseRows, short_id, strange
 
@@ -868,6 +868,7 @@ def build(
             if feed not in LISTS and not _wanted(feed, releases):
                 continue  # no release of it gets rows
             if feed in only:
+                now_at(f"the list of {summary.LISTS.get(feed, feed)}")
                 getattr(builder, feed)()
             else:
                 state = FeedState(feed, feed, HEADERS[feed]["feed"])
@@ -888,6 +889,7 @@ def build(
             "feeds": [vars(state) for state in builder.states],
             "bundles": entries,
         }
+        now_at("comparing the new data with the one in use")
         text, stops = report.make(manifest, staging, previous.directory if previous else None)
         if hold_back and stops:
             _hold_back(manifest, stops, staging, previous)

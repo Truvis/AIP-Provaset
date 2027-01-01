@@ -28,10 +28,11 @@
 # does a list that changed much more than usual, until you have looked at it.
 #
 # THE FIRST RUN TAKES ONE TO TWO HOURS and downloads about 4 GB: the notices of
-# single makers are asked for one after the other, with a pause. It needs 3 GB of
-# free disk space, and afterwards the lists take 2 GB. You can stop it. The next
-# run goes on where this one stopped. Later runs fetch only what changed and take
-# 10 to 30 minutes.
+# single makers are asked for one after the other, with a pause. The packages of
+# Linux distributions come first, in 5 to 30 minutes, and are in use from then
+# on. It needs 3 GB of free disk space, and afterwards the lists take 1.5 GB. You
+# can stop it with Ctrl-C. The next run goes on where this one stopped. Later
+# runs fetch only what changed and take 10 to 30 minutes.
 #
 #   --for "NAMES"   only these: linux programs windows network, or single
 #                   distributions: debian ubuntu redhat alpine almalinux rocky
@@ -78,6 +79,24 @@ understand
 refuse_sudo
 need_install
 
+# The first run has two parts, so that nobody waits two hours for the Linux machines.
+# The second part does not read the lists of the first one again.
+linux_first=no held_first=''
+if [ "$systems" = all ] && [ -n "$kinds" ] && [ "$accept" = no ] && [ ! -d "$DATA_DIR/version-data/work/rows" ]; then
+    if ! ls "$DATA_DIR"/signing/content/rows/*.jsonl.gz >/dev/null 2>&1; then
+        say "This is the first run. It has two parts: first the packages of Linux distributions, in 5 to 30"
+        say "minutes, and then programs, Windows and network devices, in one to two hours."
+        linux_first=0
+        "$SCRIPTS_DIR/get-version-data.sh" --for linux || linux_first=$?
+        [ "$linux_first" -le 1 ] || exit "$linux_first"
+        held_first=$(cat "$DATA_DIR/version-data/held-back" 2>/dev/null || true)
+        say ""
+        say "PART ONE IS DONE. Linux machines can be scanned now. Part two follows."
+    fi
+    names=$kinds
+    understand
+fi
+
 data=$DATA_DIR/version-data
 held=$data/held-back
 mkdir -p "$data/downloads" "$data/work" "$data/new" "$DATA_DIR/signing/content"
@@ -123,6 +142,7 @@ if [ "$systems" != all ]; then
 fi
 
 step "Read the public lists"
+began=$(date +%s)
 space=524288
 case " $systems " in *" all "* | *" redhat "* | *" ubuntu "* | *" suse "*)
     # What was downloaded before is not fetched again. Red Hat has a new archive every week, and the old one goes after it.
@@ -139,6 +159,7 @@ with_internet() (
         --mount "type=bind,source=$data/work,target=/work" \
         --mount "type=bind,source=$data/new,target=/new" \
         "$TOOLS_IMAGE" python3 -m provaforge.cli "$@"
+    set -- --env PROVAFORGE_NOW=/work/now "$@"
     if [ -n "${PROVASET_BUILD_CA:-}" ]; then
         set -- --mount "type=bind,source=$PROVASET_BUILD_CA,target=/ca.crt,readonly" --env SSL_CERT_FILE=/ca.crt "$@"
     fi
@@ -150,6 +171,7 @@ with_internet() (
 )
 log=$DATA_DIR/logs/version-data.log
 : >"$log"
+rm -f -- "$data/work/now"
 # Somebody who watches should see that it goes on, and at what.
 ticker=
 if [ -t 1 ]; then
@@ -158,7 +180,8 @@ if [ -t 1 ]; then
         minutes=0
         while sleep 60 && kill -0 $$ 2>/dev/null; do
             minutes=$((minutes + 1))
-            printf '\r  at work for %s min. %s\r\n' "$minutes" "$(tail -n 1 -- "$log" | plain | sed 's/^provaforge: //' | cut -c1-70)"
+            at=$(head -n 1 -- "$data/work/now" 2>/dev/null | plain | cut -c1-400)
+            printf '\r  %s min, at work on %s\r\n' "$minutes" "${at:-the downloads}"
         done
     ) &
     ticker=$!
@@ -204,6 +227,10 @@ sed -e '/^HELD-BACK /d' -e '/^NOT-READ$/d' "$TEMP_DIR/shown"
 say ""
 say "The full list, with samples to compare by hand: $data/new/bundles/report.md"
 sed -n 's/^HELD-BACK //p' "$TEMP_DIR/shown" >"$TEMP_DIR/held"
+if [ -n "$held_first" ]; then # a yes is for both parts
+    printf '%s\n' "$held_first" >>"$TEMP_DIR/held"
+    printf '\n' >"$data/names"
+fi
 if [ -s "$TEMP_DIR/held" ]; then
     code=1
     cp -- "$TEMP_DIR/held" "$held"
@@ -217,7 +244,10 @@ fi
 if grep -qx NOT-READ "$TEMP_DIR/shown"; then code=1; fi
 
 "$SCRIPTS_DIR/update-content.sh" --version-data "$data/new/bundles"
+[ "$linux_first" != 1 ] || code=1
 note_run "new version data in use, exit code $code"
+say ""
+say "This took $((($(date +%s) - began + 59) / 60)) minutes. The lists take $(du -sm -- "$data" | cut -f1) MB of the disk, and the next run needs them."
 say ""
 say "REMEMBER: this data is for tests. No person has approved it, and a finding that says \"exposed by"
 say "version\" means only that the installed version is on a list. Look before you act on it."

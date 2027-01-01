@@ -38,7 +38,7 @@ import httpx
 from ..bundles.model import FeedError
 from ..config import HTTP_MAX_REDIRECTS, HTTP_TIMEOUT_SECONDS, USER_AGENT, HostPolicy
 from ..fetch import PURPOSE_FEED, FetchError, read_body, check_url
-from ..util import info, parse_json, rfc3339, sha256_hex, utc_now, write_bytes_atomic, write_json
+from ..util import info, now_at, parse_json, rfc3339, sha256_hex, utc_now, write_bytes_atomic, write_json
 
 MAX_LIST_BYTES = 16 * 1024 * 1024
 MAX_DOCUMENT_BYTES = 32 * 1024 * 1024
@@ -251,6 +251,9 @@ class Shelf:
         home = self.directory / publisher.id
         home.mkdir(parents=True, exist_ok=True)
         slow = gone = 0
+        wanted = list(wanted)
+        missing = sum(known.get(name_of(one.url), {}).get("time") != one.time for one in wanted)
+        began_at = self._stopwatch()
         try:
             for one in wanted:
                 done.listed += 1
@@ -267,6 +270,9 @@ class Shelf:
                     self._sleep(publisher.pause)
                 began = self._stopwatch()
                 done.asked += 1
+                if done.asked % 10 == 1:
+                    left = (began - began_at) / max(done.asked - 1, 1) * (missing - done.asked + 1)
+                    now_at(f"{done.asked - 1:,} of {missing:,}" + (f", some {max(round(left / 60), 1)} minutes more" if done.asked > 20 else ""))
                 try:
                     status, body, etag = self._ask(one.url, MAX_DOCUMENT_BYTES, entry.get("etag", "") if entry.get("sha256") else "")
                 except Stopped as exc:

@@ -25,7 +25,7 @@ from typing import Any, Iterator
 from ..bundles import files
 from ..bundles.download import Downloads
 from ..bundles.model import FeedError, Notes, short_id
-from ..util import info, parse_json, write_bytes_atomic
+from ..util import info, now_at, parse_json, write_bytes_atomic
 
 INDEX_URL = "https://api.msrc.microsoft.com/cvrf/v3.0/updates"
 DOCUMENT_URL = "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/"
@@ -243,7 +243,8 @@ class Store:
         wanted = listed(downloads.path(index).read_bytes())
         stale = [i for i, changed in sorted(wanted.items()) if (self.header(i) or {}).get("listed") != changed]
         done = []
-        for identifier in stale[:limit]:
+        for number, identifier in enumerate(stale[:limit], 1):
+            now_at(f"document {number} of {len(stale[:limit])}")
             stored = downloads.get(DOCUMENT_URL + identifier, MAX_DOCUMENT_BYTES, accept=JSON)
             raw = downloads.path(stored).read_bytes()
             downloads.forget(stored)  # one document at a time lies on the disk
