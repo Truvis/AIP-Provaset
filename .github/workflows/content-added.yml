@@ -27,6 +27,7 @@ on:
     paths:
       - "content/added/**"
       - "content/detections/**"
+      - "content/tests/**"
       - "content/withdrawn.yaml"
       - "content/keys/only-add/**"
   schedule:

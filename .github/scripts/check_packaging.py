@@ -848,6 +848,7 @@ def check_workflows() -> None:
         doc, text = docs["content-added.yml"]
         on = triggers(doc)
         check(set(on) == {"push", "schedule", "workflow_dispatch"} and (on.get("push") or {}).get("branches") == ["main"], "content-added.yml: triggers must be push to main, schedule and workflow_dispatch")
+        check({"content/added/**", "content/tests/**", "content/withdrawn.yaml"} <= set((on.get("push") or {}).get("paths") or []), "content-added.yml: a new check, a new test and a check that is taken back must each start it")
         first = str(doc["jobs"].get("check", {}).get("if", ""))
         check("vars.PROVAFORGE_ADDED_ENABLED == 'true'" in first and "github.event.repository.default_branch" in first, "content-added.yml: job check must be off by default and run on the default branch alone")
         for job_name, job in doc["jobs"].items():
