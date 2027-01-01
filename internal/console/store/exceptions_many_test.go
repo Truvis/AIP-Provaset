@@ -36,7 +36,7 @@ func TestManyExceptions(t *testing.T) {
 	rows := func(s *Store) []string {
 		var out []string
 		for _, q := range []string{"SELECT * FROM exceptions ORDER BY id", "SELECT * FROM exception_findings ORDER BY exception_id, finding", "SELECT exception_id, at, by_actor, reason, from_at, to_at FROM exception_extensions ORDER BY exception_id, at",
-			"SELECT id, state, facet, accepted_until, accepted_since, exception_id, exception, urgency FROM findings ORDER BY id", "SELECT finding, at, kind, cause, by_actor, before, after, reason, exposed_move FROM finding_events ORDER BY finding, at, kind", "SELECT finding, start_at, end_at, accepted, facet, end_reason FROM finding_spans ORDER BY finding, start_at, end_at"} {
+			"SELECT id, state, facet, accepted_until, accepted_since, exception_id, exception, urgency FROM findings ORDER BY id", "SELECT finding, at, kind, cause, by_actor, (SELECT snapshot FROM snapshots WHERE seq = before), (SELECT snapshot FROM snapshots WHERE seq = after), reason, exposed_move FROM finding_events ORDER BY finding, at, kind", "SELECT finding, start_at, end_at, accepted, facet, end_reason FROM finding_spans ORDER BY finding, start_at, end_at"} {
 			r, err := s.write.Query(q)
 			if err != nil {
 				t.Fatal(err)

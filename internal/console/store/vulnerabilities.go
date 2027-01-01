@@ -92,12 +92,8 @@ func (t *tx) rowsOf(ctx context.Context, f core.FindingFilter, columns, and stri
 				return "", nil, err
 			}
 		}
-		index := "findings_open_read"
-		if p.index == "findings_open_covered" { // those under an exception are fewer still
-			index = p.index
-		}
 		p.where.add("(" + rowFacets + ")")
-		queries = append(queries, "SELECT "+columns+" FROM findings f"+indexed(index)+p.where.where()+and)
+		queries = append(queries, "SELECT "+columns+" FROM findings f"+indexed("findings_open_read")+p.where.where()+and)
 		args = append(args, p.where.args...)
 	}
 	return "(" + strings.Join(queries, " UNION ALL ") + ") f", args, nil

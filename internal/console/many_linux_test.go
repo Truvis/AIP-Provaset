@@ -197,6 +197,9 @@ func TestPagesOfManyMachines(t *testing.T) {
 	// A decision about some hundred findings and about all flaws of a kernel, and back again.
 	until := time.Now().UTC().AddDate(0, 0, 30).Format(time.DateOnly)
 	for _, about := range []string{ssh, waits} {
+		if p := c.page(about); strings.Contains(string(p.body), `value="accepted" selected`) { // an earlier run ended in between
+			p.submit(about, url.Values{"status": {"open"}}, 303, about)
+		}
 		for _, x := range []struct {
 			what string
 			form url.Values

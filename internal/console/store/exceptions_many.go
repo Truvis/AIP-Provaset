@@ -80,7 +80,7 @@ func (t *tx) VulnExceptions(ctx context.Context, thing core.Fix) ([]string, erro
 		return nil, err
 	}
 	return all(ctx, t, func(row scanner) (id string, err error) { return id, row.Scan(&id) },
-		"SELECT DISTINCT f.exception_id FROM findings f INDEXED BY findings_open_covered WHERE f.state = 'open' AND f.accepted_until > 0 AND f.accepted_until > ? AND f.fix IN "+fixesIn(rows)+" ORDER BY 1", ms(t.now))
+		"SELECT DISTINCT f.exception_id FROM findings f INDEXED BY findings_open_fix WHERE f.state = 'open' AND f.accepted_until > ? AND f.fix IN "+fixesIn(rows)+" ORDER BY 1", ms(t.now))
 }
 
 func (t *tx) numbersOfFindings(ctx context.Context, ids []string) (map[string]int64, error) {
