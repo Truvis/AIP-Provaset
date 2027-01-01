@@ -139,6 +139,7 @@ func (t *table) header(r *model.Report) {
 	t.line("  loaded     %s, %d skipped", plural(c.DetectionsLoaded, "detection"), len(c.DetectionsSkipped))
 
 	t.feeds(c.Bundles)
+	t.automatic(c.Added)
 
 	failed, incomplete, findings, unreviewed, feed := 0, 0, 0, 0, 0
 	reviews := map[string]int{}
@@ -237,6 +238,21 @@ func (t *table) feeds(bundles []model.BundleInfo) {
 		if releases > 0 && !kinds[kind] {
 			t.line("  no data    about %s", kind.Words())
 		}
+	}
+}
+
+// automatic says what there is of the part that may only add.
+func (t *table) automatic(a *model.AddedInfo) {
+	if a == nil {
+		return
+	}
+	if a.Status == model.BundleMissing {
+		t.line("  automatic  no detections that a program has made: %s", clean(a.Reason, tableTextMax))
+		return
+	}
+	t.line("  automatic  %s that a program has made and no person has read, generated %s, key %s", plural(a.DetectionsLoaded, "detection"), stamp(a.GeneratedAt), dash(clean(a.KeyID, 64)))
+	if a.Status == model.BundleLastGood {
+		t.line("             an older copy is in use: %s", clean(a.Reason, tableTextMax))
 	}
 }
 

@@ -72,6 +72,8 @@ VALID_DAYS = 14
 CLOCK_SKEW = timedelta(hours=1)
 DETECTION_ID_RE = re.compile(r"^[A-Z][A-Z0-9]{1,15}(-[A-Za-z0-9]{1,32}){1,4}$")
 BUNDLE_PATH_RE = re.compile(r"^(?:rows/[a-z0-9][a-z0-9._-]{0,31}-[A-Za-z0-9][A-Za-z0-9._-]{0,31}\.jsonl\.gz|meta/[0-9]{4}\.jsonl\.gz|signals\.json\.gz)$")
+# A key whose id begins like this may only add (added.py). Scanners refuse it for a release.
+ONLY_ADDS = "add-"
 KEY_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 # The engine versions that an index may ask for: the first of all, and each one that brought a new form (release.py). A
@@ -849,6 +851,8 @@ def sign_index(
     """
     content = Path(content)
     moment = now or datetime.now(timezone.utc)
+    if key.key_id.startswith(ONLY_ADDS):
+        raise SigningError(f"{key.key_id} may only add. It signs the part that added.py makes, and never a release")
     index_bytes = Path(index_path).read_bytes()
     if not index_bytes or len(index_bytes) > MAX_INDEX_BYTES:
         raise SigningError(f"{index_path}: an index has 1 to {MAX_INDEX_BYTES} bytes, this file has {len(index_bytes)}")

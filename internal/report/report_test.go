@@ -513,7 +513,7 @@ func TestExitCode(t *testing.T) {
 		r := decode(t, in.data)
 		want := model.ExitOK
 		switch in.name {
-		case "report.example", "report.rows", "report.rows-1.1", "report.makers", "mixed":
+		case "report.example", "report.rows", "report.rows-1.1", "report.makers", "report.added", "mixed":
 			want = model.ExitFindings
 		}
 		if got := ExitCode(r); got != want {

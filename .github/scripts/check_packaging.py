@@ -111,6 +111,8 @@ REQUIRED_FILES = [
     ".github/workflows/content-deliver.yml",
     ".github/workflows/version-data.yml",
     ".github/workflows/image.yml",
+    ".github/workflows/content-added.yml",
+    ".github/workflows/only-adds.yml",
 ]
 
 DOC_FILES = [
@@ -621,6 +623,8 @@ WRITE_SCOPES_ALLOWED = {
     "content-deliver.yml": {"contents"},
     "version-data.yml": {"contents", "pull-requests"},
     "image.yml": {"packages", "id-token", "attestations"},
+    "content-added.yml": {"contents"},
+    "only-adds.yml": set(),
 }
 SECRETS_ALLOWED = {
     "ci.yml": set(),
@@ -630,6 +634,8 @@ SECRETS_ALLOWED = {
     "content-deliver.yml": set(),
     "version-data.yml": set(),
     "image.yml": set(),
+    "content-added.yml": {"PROVAFORGE_ADDING_KEY"},
+    "only-adds.yml": set(),
 }
 # The step of a person: one look at the summary of changes, and a name. Nothing
 # that runs by itself may take it, whatever terminal it pretends to have. There
@@ -723,7 +729,7 @@ def check_workflows() -> None:
             continue
         docs[name] = (doc, text)
         on = triggers(doc)
-        check("pull_request_target" not in on, f"{name}: pull_request_target must not be used")
+        check("pull_request_target" not in on or name == "only-adds.yml", f"{name}: pull_request_target must not be used")
 
         # Permissions: declared at the top, nothing broader than read there,
         # and write scopes only where the workflow is allowed to have them.
@@ -824,6 +830,39 @@ def check_workflows() -> None:
             check(job_name == "publish" or not job.get("permissions"), f"image.yml: job {job_name} may not write")
         check(doc["jobs"].get("publish", {}).get("if") == "github.ref == 'refs/heads/main'", "image.yml: publish must be tied to main")
         check("build_images " in text and "ready_key" in text, "image.yml: must build with the functions of scripts/lib/common.sh")
+
+    # The rule for the run without a person. It has to come from the default branch, and nothing of a pull request may be started there.
+    if "only-adds.yml" in docs:
+        doc, text = docs["only-adds.yml"]
+        check(set(triggers(doc)) == {"pull_request_target"}, "only-adds.yml: the rule must come from the default branch: pull_request_target and nothing else")
+        for job_name, job, step in walk_steps(doc):
+            check(not job.get("if"), f"only-adds.yml: job {job_name} must run for every pull request")
+            uses = str(step.get("uses", ""))
+            if uses:
+                check(uses.startswith("actions/checkout@") and COMMIT_PINNED.match(uses) is not None and step.get("with") == {"persist-credentials": False}, "only-adds.yml: one checkout of the default branch, without a login, and no other action")
+            else:
+                check(str(step.get("run", "")).strip() == 'python3 -m provaforge.onlyadds --pull "$PULL" --repo "$REPO"', "only-adds.yml: the program of the default branch judges, and nothing else runs")
+
+    # Checks that no person has read: signed after a merge, with a key of their own.
+    if "content-added.yml" in docs:
+        doc, text = docs["content-added.yml"]
+        on = triggers(doc)
+        check(set(on) == {"push", "schedule", "workflow_dispatch"} and (on.get("push") or {}).get("branches") == ["main"], "content-added.yml: triggers must be push to main, schedule and workflow_dispatch")
+        first = str(doc["jobs"].get("check", {}).get("if", ""))
+        check("vars.PROVAFORGE_ADDED_ENABLED == 'true'" in first and "github.event.repository.default_branch" in first, "content-added.yml: job check must be off by default and run on the default branch alone")
+        for job_name, job in doc["jobs"].items():
+            check(job_name == "check" or job.get("needs"), f"content-added.yml: job {job_name} must need the job before it")
+            check(job_name == "deliver" or not job.get("permissions"), f"content-added.yml: job {job_name} may not write")
+            check((job.get("environment") == "content-added") == (job_name == "sign"), f"content-added.yml: only job sign may use the environment content-added, found it on {job_name}")
+            check("secrets." not in json.dumps(job) or job_name == "sign", f"content-added.yml: job {job_name} must not see a secret")
+        for job_name, _job, step in walk_steps(doc):
+            uses = str(step.get("uses", ""))
+            check(not uses or COMMIT_PINNED.match(uses) is not None, f"content-added.yml: job {job_name}: {uses} must be pinned by commit")
+            if job_name == "sign":
+                check("setup-go" not in uses and "make " not in str(step.get("run", "")), "content-added.yml: the job with the key must not build or start the scanner")
+            for line in str(step.get("run", "")).splitlines():
+                if "pip install" in line:
+                    check(LOCKED_INSTALL.match(line.strip()) is not None, f"content-added.yml: job {job_name}: packages must be installed from a lock file with hashes: {line.strip()}")
 
     if "content-release.yml" in docs:
         doc, text = docs["content-release.yml"]

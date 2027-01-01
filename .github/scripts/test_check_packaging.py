@@ -73,6 +73,8 @@ EXCLUDED_HOST = "ten" + "able.com"
 RELEASE = ".github/workflows/content-release.yml"
 DELIVER = ".github/workflows/content-deliver.yml"
 VERSION_DATA = ".github/workflows/version-data.yml"
+ADDED = ".github/workflows/content-added.yml"
+RULE = ".github/workflows/only-adds.yml"
 
 # (name, mutation, text that must appear in a failure)
 CASES = [
@@ -380,9 +382,33 @@ CASES = [
     ("release goes on without a file that the scanner refuses",
      lambda r: edit(r, RELEASE, 'select(.status != "current" or .skipped != null)', "select(false)"),
      "that the scanner does not take must stop"),
+    ("the run without a person brings its own rule",
+     lambda r: edit(r, RULE, "  pull_request_target:\n", "  pull_request:\n"),
+     "the rule must come from the default branch"),
+    ("the rule looks at the branch of the pull request",
+     lambda r: edit(r, RULE, "          persist-credentials: false\n", "          persist-credentials: false\n          ref: ${{ github.event.pull_request.head.sha }}\n"),
+     "one checkout of the default branch"),
+    ("the rule starts something else",
+     lambda r: edit(r, RULE, '          python3 -m provaforge.onlyadds', '          make lint-added\n          python3 -m provaforge.onlyadds'),
+     "the program of the default branch judges, and nothing else runs"),
+    ("another workflow uses the trigger of the rule",
+     lambda r: edit(r, ".github/workflows/ci.yml", "  pull_request:\n", "  pull_request_target:\n"),
+     "ci.yml: pull_request_target must not be used"),
+    ("the part that only adds is on by default",
+     lambda r: edit(r, ADDED, "vars.PROVAFORGE_ADDED_ENABLED == 'true'\n      && ", ""),
+     "content-added.yml: job check must be off by default"),
+    ("the part that only adds is signed with the key for releases",
+     lambda r: edit(r, ADDED, "PROVAFORGE_SIGNING_KEY: ${{ secrets.PROVAFORGE_ADDING_KEY }}", "PROVAFORGE_SIGNING_KEY: ${{ secrets.PROVAFORGE_SIGNING_KEY }}"),
+     "content-added.yml: uses secrets it should not"),
+    ("the job with the adding key builds the scanner",
+     lambda r: edit(r, ADDED, "          python -m provaforge.added sign", "          make build\n          python -m provaforge.added sign"),
+     "the job with the key must not build or start the scanner"),
+    ("the adding key is no secret of its environment",
+     lambda r: edit(r, ADDED, "    environment: content-added\n", ""),
+     "only job sign may use the environment content-added"),
     ("release is not started by an approval",
      lambda r: edit(r, RELEASE, '      - "content/approvals/*/approval.json"\n', ""),
-     "content/intel/provaset.json and the approvals, found"),
+     "content/retired.json and the approvals, found"),
     *[(f"a workflow approves: {name}", lambda r, line=line: edit(r, VERSION_DATA, "          python -m provaforge.cli offer --bundles", f"          {line}\n          python -m provaforge.cli offer --bundles"),
        "version-data.yml: job offer approves version data. Only a person does that") for name, line in {
         "the command": "provaforge approve --bundles x",

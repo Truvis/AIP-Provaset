@@ -7,7 +7,9 @@ belong there:
     version-data/next     the files of the batch that is offered. One commit without a parent
     version-data/offer    the default branch plus content/approvals/<id>/report.md: the pull request
     content-live          what scanners pull, complete: index, signature, detections, bundles.
-                          One commit without a parent
+                          One commit without a parent. Its folder content/added is the part that
+                          may only add (added.py). The release and this part are delivered apart,
+                          and each leaves the other as it is
 
 A branch without a history has a new only commit each time, so a clone gets one
 batch and never the sum of all. A scanner reads content-live as the folder that
@@ -26,11 +28,11 @@ import os
 import shutil
 import subprocess
 import tempfile
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import schemas, signing
+from . import added, schemas, signing
 from .approval import Found, version_in_use
 from .approval import in_use as bundles_of
 from .assemble import find_provaset
@@ -43,6 +45,11 @@ from .util import PipelineError, child_env, info, loud_warning, parse_json, pars
 
 NEXT, OFFER, LIVE = "version-data/next", "version-data/offer", "content-live"
 ROOT = "content"  # the folder inside each branch
+ADDED = f"{ROOT}/{added.PART}/"
+NOTE = (
+    "# What scanners pull\n\nA program makes this branch from the default branch. It has no history, and each release replaces it.\n"
+    "Do not change anything here. The signature covers the index, and the index names the digest of each file.\n"
+)
 MAX_BODY = 60_000  # characters. GitHub takes 65,536 in a pull request
 
 
@@ -482,6 +489,7 @@ def deliver(repo: Repo, content: Path, *, provaset_bin: str | None = None, now: 
         raise PipelineError(f"nothing was delivered. {len(lost)} files that the index names are not here, not on {LIVE} and not on {NEXT}, for example {lost[0]}. Scanners keep what they have")
     for path in sorted((content / "keys").glob("*.json")):
         files[f"keys/{path.name}"] = path.read_bytes()
+    files |= _keys_that_add(content)
 
     with tempfile.TemporaryDirectory(prefix="provaforge-live-") as scratch:
         base = Path(scratch) / ROOT
@@ -490,16 +498,65 @@ def deliver(repo: Repo, content: Path, *, provaset_bin: str | None = None, now: 
         _pull_once(binary, base, content / "keys", Path(scratch) / "state")
 
     summary_ = {"content_version": index["content_version"], "files": len(files), "bytes": sum(map(len, files.values())), "branch": LIVE, "expires_at": index["expires_at"]}
-    if all(repo.read(live, f"{ROOT}/{path}") == data for path, data in files.items()) and len(repo.names(live, ROOT)) == len(files):
+    kept = {path: data for path in repo.names(live, ADDED) if (data := repo.read(live, path)) is not None}
+    if all(repo.read(live, f"{ROOT}/{path}") == data for path, data in files.items()) and len(repo.names(live, ROOT)) == len(files) + len(kept):
         return {**summary_, "delivered": False, "why": "the branch holds exactly this already"}
-    note = (
-        "# What scanners pull\n\nA program makes this branch from the default branch. It has no history, and each release replaces it.\n"
-        "Do not change anything here. The signature covers the index, and the index names the digest of each file.\n"
-    )
-    commit = repo.commit({**{f"{ROOT}/{path}": data for path, data in files.items()}, "README.md": note.encode()}, f"content version {index['content_version']}\n")
+    commit = repo.commit({**kept, **{f"{ROOT}/{path}": data for path, data in files.items()}, "README.md": NOTE.encode()}, f"content version {index['content_version']}\n")
     repo.push({LIVE: commit}, {LIVE: before})
     info(f"deliver: {LIVE} has content version {index['content_version']}, {len(files)} files")
     return {**summary_, "delivered": True, "commit": commit}
+
+
+def _keys_that_add(content: Path) -> dict[str, bytes]:
+    return {f"keys/{added.KEYS}/{path.name}": path.read_bytes() for path in sorted((Path(content) / "keys" / added.KEYS).glob("*.json"))}
+
+
+def deliver_added(repo: Repo, content: Path, part: Path, *, provaset_bin: str | None = None, now: datetime | None = None) -> dict[str, Any]:
+    """Put a signed part that may only add beside the release on the branch that scanners pull, and leave the release as it is."""
+    content, part = Path(content), Path(part)
+    keys = added.public_keys(content)
+    raw, signature = ((part / name).read_bytes() if (part / name).is_file() else None for name in (signing.INDEX_FILE, signing.SIGNATURE_FILE))
+    index = _signed_index(raw, signature, keys)
+    if index is None or raw is None or signature is None:
+        raise PipelineError(f"{part / signing.INDEX_FILE} has no signature that verifies against a key in {content / 'keys' / added.KEYS}")
+    if parse_rfc3339(index["expires_at"]) <= (now or utc_now()):
+        raise PipelineError(f"the part has expired on {index['expires_at']}. Sign it again")
+    files = {signing.INDEX_FILE: raw, signing.SIGNATURE_FILE: signature}
+    for entry in index["entries"]:
+        data = (part / entry["path"]).read_bytes() if (part / entry["path"]).is_file() else b""
+        if sha256_hex(data) != entry["sha256"]:
+            raise PipelineError(f"{part / entry['path']} is not the file that the index names")
+        files[entry["path"]] = data
+    binary = find_provaset(provaset_bin)
+    if binary is None:
+        raise PipelineError("no scanner binary is named (PROVASET_BIN or --provaset-bin). Nothing is delivered that no scanner has pulled")
+    with tempfile.TemporaryDirectory(prefix="provaforge-added-") as scratch:
+        for path, data in files.items():
+            write_bytes_atomic(Path(scratch) / added.PART / path, data)
+        env = {**os.environ}
+        env.pop(signing.ENV_SIGNING_KEY, None)
+        command = [binary, "content", "pull", "--only-added", "--source", str(Path(scratch) / added.PART), "--trust", str(content / "keys"), "--state", str(Path(scratch) / "state")]
+        pulled = subprocess.run(command, capture_output=True, text=True, check=False, env=env)
+        if pulled.returncode != 0:
+            raise PipelineError(f"nothing was delivered. The scanner does not take all of it: {(pulled.stderr or pulled.stdout).strip()[-900:]}")
+
+    before = repo.tip(LIVE)
+    live = repo.get(LIVE) if before else ""
+    there = _signed_index(repo.read(live, f"{ADDED}{signing.INDEX_FILE}"), repo.read(live, f"{ADDED}{signing.SIGNATURE_FILE}"), keys)
+    result = {"content_version": index["content_version"], "detections": len(index["entries"]), "branch": LIVE}
+    if there and there["entries"] == index["entries"] and parse_rfc3339(there["expires_at"]) - (now or utc_now()) > timedelta(days=added.VALID_DAYS / 2):
+        return {**result, "delivered": False, "why": "the branch has these detections already, and they are valid for more than a week"}
+    if there and there["content_version"] >= index["content_version"]:
+        raise PipelineError(f"{LIVE} has version {there['content_version']} of this part, and this is {index['content_version']}. Scanners refuse to go back")
+    gone = sorted({e["id"] for e in there["entries"]} - {e["id"] for e in index["entries"]}) if there else []
+    if gone:
+        info(f"deliver: these detections are not in the part any more: {', '.join(gone[:20])}")
+    others = {path: data for path in repo.names(live, ".") if not path.startswith((ADDED, f"{ROOT}/keys/{added.KEYS}/")) and (data := repo.read(live, path)) is not None}
+    commit = repo.commit({"README.md": NOTE.encode(), **others, **{f"{ADDED}{path}": data for path, data in files.items()}, **{f"{ROOT}/{path}": data for path, data in _keys_that_add(content).items()}},
+                         f"automatic detections, version {index['content_version']}\n")  # fmt: skip
+    repo.push({LIVE: commit}, {LIVE: before})
+    info(f"deliver: {LIVE} has {len(index['entries'])} automatic detections, version {index['content_version']}")
+    return {**result, "delivered": True, "gone": gone, "commit": commit}
 
 
 def _pull_once(binary: str, base: Path, trust: Path, state: Path) -> None:

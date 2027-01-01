@@ -145,6 +145,15 @@ else
 	$(BIN) lint $(DETECTIONS)
 endif
 
+.PHONY: lint-added
+ADDED_PART := dist/added
+
+## lint-added: lint the detections that a program has made and the ledger, as they go into the part that may only add
+lint-added: build
+	PYTHONPATH="$(ROOT)pipeline" $(PYTHON) -m provaforge.ledger --content content check
+	PYTHONPATH="$(ROOT)pipeline" $(PYTHON) -m provaforge.added build --content content --part $(ADDED_PART)
+	$(BIN) lint --only-add $(ADDED_PART)/detections/*.json
+
 ## lint-examples: lint the worked example detections in examples/detections
 lint-examples: build
 ifeq ($(strip $(EXAMPLES)),)

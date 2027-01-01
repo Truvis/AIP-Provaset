@@ -109,8 +109,13 @@ func pull(args []string) int {
 	source := flags.String("source", "", "content directory")
 	trust := flags.String("trust", "", "directory of trusted public keys")
 	state := flags.String("state", "", "state directory")
+	alone := flags.Bool("only-added", false, "pull the part that may only add alone")
 	_ = flags.Parse(args) // ExitOnError
-	set, err := content.Pull(context.Background(), content.PullOptions{
+	run := content.Pull
+	if *alone {
+		run = content.PullAdded
+	}
+	set, err := run(context.Background(), content.PullOptions{
 		Source: *source, TrustDir: *trust, StateDir: *state, Validate: validate, SelfTest: eval.RunTests,
 	})
 	if errors.Is(err, content.ErrVerification) {
@@ -123,6 +128,10 @@ func pull(args []string) int {
 	}
 	fmt.Printf("content version %d, key %s, %d detections loaded, %d skipped\n",
 		set.Index.ContentVersion, set.KeyID, len(set.Detections), len(set.Skipped))
+	if *alone && len(set.Skipped) > 0 {
+		fmt.Fprintln(os.Stderr, set.Skipped)
+		return model.ExitContent
+	}
 	return 0
 }
 
