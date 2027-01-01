@@ -1,0 +1,174 @@
+"""python -m provaforge.daily: the steps of the run that are code."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+from collections import Counter
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+from .. import ledger
+from ..util import PipelineError
+from . import place, preflight, worklist
+
+ROOT = preflight.ROOT
+CONTENT = ROOT / "content"
+
+
+def _preflight(args: argparse.Namespace) -> int:
+    lines = preflight.look(args.start, args.name_prefix, args.image_prefix)
+    code, text = preflight.verdict(lines)
+    for line in lines:
+        print(f"{line.state:8} {line.what:13} {line.text}")
+    print(text)
+    return code
+
+
+def _worklist(args: argparse.Namespace) -> int:
+    ledger.read(args.content / "ledger.jsonl")
+    first = []
+    if args.again:
+        for line in json.loads(args.again.read_text(encoding="utf-8")):
+            first.append(worklist.Candidate(line["id"], line["from"], line["why"]))
+    document = worklist.make(args.content, args.day, worklist.online(args.work), reports=args.reports, first=first, most=args.most)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
+    print(worklist.text(document))
+    if args.write:
+        print(f"{worklist.put_off(document, args.run, args.content)} of them were written into the ledger as put off")
+    return 0
+
+
+def _place(args: argparse.Namespace) -> int:
+    line = place.place(args.work, args.content, args.cve, run=args.run, source=args.source, scanner=args.scanner, day=args.day, tests=args.test)
+    print(f"{args.cve}: placed. It says more than the version: {'yes' if line['check']['says'] == 'condition' else 'no'}")
+    return 0
+
+
+def _attacked(args: argparse.Namespace) -> int:
+    """What the attacker needs: which text of the check counts, and whether the file is in order."""
+    raw, _, wrong = place.checked(args.work, args.cve)
+    if raw:
+        import hashlib
+
+        print(f"check_sha256 {hashlib.sha256(raw).hexdigest()}")
+    for text in wrong:
+        print(text)
+    return 1 if wrong else 0
+
+
+def _ask(args: argparse.Namespace) -> int:
+    """The answer of the check about a running container, as root and as an account without rights. It reads files and processes, like every scan."""
+    from ..forge.back.attacks import Case
+    from ..forge.back.container import Lab
+    from ..forge.back.scanner import Scanner
+
+    raw, _, _ = place.checked(args.work, args.cve)
+    if not raw:
+        raise PipelineError(f"{args.cve} has no check that passed the gate")
+    lab, path = Lab(Scanner(args.scanner), jobs=1), args.work / args.cve / "forge" / "detection" / "accepted" / f"{args.cve}.json"
+    for argv in (["exec", args.container, "mkdir", "-p", "/lab-scan"], ["cp", str(args.scanner), f"{args.container}:/lab-scan/provaset"], ["cp", str(path), f"{args.container}:/lab-scan/{path.name}"],
+                 ["exec", args.container, "chmod", "-R", "a+rX", "/lab-scan"]):  # fmt: skip
+        if (done := subprocess.run(["docker", *argv], capture_output=True, text=True, check=False)).returncode:
+            raise PipelineError(done.stderr.strip()[-300:])
+    account = Case("", "", "", "", "").account
+    for view, name in (("live_root", "as root"), ("live_user", "without rights")):
+        facts = lab._facts(args.container, path, view, account, Path("/lab-scan"))
+        (verdict, text), missing = lab._verdicts(path, [facts])[0], [u["path"] for u in facts.get("unknown") or []]
+        notes = json.loads(text).get("notes") or []
+        print(f"{name}: {verdict}" + (f". Not known: {', '.join(missing[:6])}" if missing else "") + (f". {'; '.join(map(str, notes[:2]))[:300]}" if notes else ""))
+    return 0
+
+
+def _changed(args: argparse.Namespace) -> int:
+    found = place.changed(args.work, args.content)
+    reasons: dict[str, str] = {}
+    for cve, weight, why in found:
+        print(f"{cve} {weight}: {why}")
+        if weight == "must":
+            reasons.setdefault(cve, why)
+    if args.out:
+        args.out.write_text(json.dumps([{"id": cve, "from": "changed", "why": why[:400]} for cve, why in reasons.items()], indent=2) + "\n", encoding="utf-8")
+    print(f"{len(reasons)} checks have to be made again")
+    return 0
+
+
+def digest(content: Path, day: date, run: str) -> str:
+    """The text at the end of a run, from the ledger and from nothing that anybody remembers."""
+    entries = [e for e in ledger.read(content / "ledger.jsonl") if e["day"] == day.isoformat() and e["run"] == run]
+    last = {e["id"]: e for e in entries}
+    lines = [f"Run of {day.isoformat()} ({run})"]
+    for state, title in (("built", "Built"), ("put_off", "Put off"), ("out", "Left out for good")):
+        some = [e for e in last.values() if e["state"] == state]
+        bulk = Counter(e["why"] for e in some)
+        lines.append(f"\n{title}: {len(some)}")
+        for why, count in bulk.items():
+            names = [e["id"] for e in some if e["why"] == why]
+            about = f"{', '.join(names[:3])}{f' and {count - 3} more' if count > 3 else ''}"
+            again = {e.get("again") for e in some if e["why"] == why} - {None}
+            lines.append(f"- {about}: {why}" + (f" Again on {min(again)}." if again else ""))
+    return "\n".join(lines)
+
+
+def _digest(args: argparse.Namespace) -> int:
+    print(digest(args.content, args.day, args.run))
+    return 0
+
+
+def parser() -> argparse.ArgumentParser:
+    out = argparse.ArgumentParser(prog="python -m provaforge.daily", description="The steps of the run that builds checks. docs/RUN-PROMPTS.md is the procedure")
+    sub = out.add_subparsers(dest="command", required=True)
+
+    def add(name: str, func: Any, text: str) -> argparse.ArgumentParser:
+        one = sub.add_parser(name, help=text, description=text)
+        one.add_argument("--content", type=Path, default=CONTENT)
+        one.add_argument("--day", type=date.fromisoformat, default=date.today())
+        one.set_defaults(func=func)
+        return one
+
+    one = add("preflight", _preflight, "can this session work? Exit status 0 yes, 1 something is missing, 2 no lab")
+    one.add_argument("--start", action="store_true", help="start Docker, build the scanner, and take away what an earlier run left")
+    one.add_argument("--image-prefix", default="provaset-forge-lab")
+    one.add_argument("--name-prefix", default="provaset-forge")
+    one = add("worklist", _worklist, "what to work on, in order, with the reason")
+    one.add_argument("--run", required=True, choices=("daily", "weekly"))
+    one.add_argument("--reports", type=Path, action="append", default=[], help="a file or a directory with threat reports. Only numbers of flaws are taken")
+    one.add_argument("--again", type=Path, default=None, help="what the step changed has written: older checks come first")
+    one.add_argument("--most", type=int, default=worklist.MOST)
+    one.add_argument("--write", action="store_true", help="put flaws that no package has off in the ledger")
+    one.add_argument("--work", type=Path, default=ROOT / "work", help="its cache is that of the steps research and rows")
+    one.add_argument("--out", type=Path, default=ROOT / "work" / "worklist.json")
+    one = add("attacked", _attacked, "which text of a check the attacker has to attack, and whether attacker.json is in order")
+    one.add_argument("cve")
+    one.add_argument("--work", type=Path, default=ROOT / "work")
+    one = add("ask", _ask, "what the check of a flaw says about a container that runs here")
+    one.add_argument("cve")
+    one.add_argument("container")
+    one.add_argument("--work", type=Path, default=ROOT / "work")
+    one.add_argument("--scanner", type=Path, default=ROOT / "bin" / "provaset")
+    one = add("place", _place, "put a check that passed the gate and the attack into the content, with its proof and its line")
+    one.add_argument("cve")
+    one.add_argument("--work", type=Path, default=ROOT / "work")
+    one.add_argument("--run", required=True, choices=ledger.RUNS)
+    one.add_argument("--from", required=True, choices=sorted(ledger.SOURCES), dest="source")
+    one.add_argument("--test", action="append", default=[], help="the name of a real test in content/tests that belongs to it")
+    one.add_argument("--scanner", type=Path, default=ROOT / "bin" / "provaset")
+    one = add("changed", _changed, "which older checks have to be made again. The pages and rows of today have to be in the work directory")
+    one.add_argument("--work", type=Path, default=ROOT / "work")
+    one.add_argument("--out", type=Path, default=None, help="write them for worklist --again")
+    one = add("digest", _digest, "what the run says at its end, from the ledger")
+    one.add_argument("--run", required=True, choices=ledger.RUNS)
+    return out
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parser().parse_args(argv)
+    try:
+        return args.func(args)
+    except (PipelineError, ledger.LedgerError) as exc:
+        print(f"daily: {exc}", file=sys.stderr)
+        return 1
