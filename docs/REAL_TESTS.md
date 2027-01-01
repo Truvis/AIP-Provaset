@@ -150,7 +150,7 @@ When a guard holds a question back, the result says it in words, for example "no
 | --- | --- |
 | One step | 1 connection, 10 s, at most 1 KB sent, 64 KB read. UDP: two packets sent, one answer read |
 | One test | 4 steps, 20 s. A file may ask for less time, never for more |
-| One machine in one scan | 24 tests, 60 s, 5 connections without a login, 30 commands |
+| One machine in one scan | 24 tests, 60 s, 5 connections without a login, 30 commands, and a few more to see who has a port |
 | One address, whoever asks and by whatever name | 5 connections without a login in 10 minutes (`every_level` in SCAN_CONTROL 5.1) |
 | The same question | Once for a machine in one scan, however many tests have it |
 | Rest | 2 s between two connections. Between two commands the rest of the scan (SCAN_CONTROL 5.3) |

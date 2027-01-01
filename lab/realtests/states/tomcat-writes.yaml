@@ -9,9 +9,9 @@ states:
     start:
       - &writes |-
         sed -i 's#<servlet-class>org.apache.catalina.servlets.DefaultServlet</servlet-class>#&<init-param><param-name>readonly</param-name><param-value>false</param-value></init-param>#' /etc/tomcat10/web.xml
-      - &tomcat mkdir -p /var/log/tomcat10 /tmp/t && CATALINA_HOME=/usr/share/tomcat10 CATALINA_BASE=/var/lib/tomcat10 CATALINA_TMPDIR=/tmp/t CATALINA_PID=/tmp/t.pid JAVA_OPTS='-Xmx128m' /usr/share/tomcat10/bin/catalina.sh start >/dev/null
+      - &tomcat mkdir -p /var/log/tomcat10 /tmp/t && CATALINA_HOME=/usr/share/tomcat10 CATALINA_BASE=/var/lib/tomcat10 CATALINA_TMPDIR=/tmp/t CATALINA_PID=/tmp/t.pid JAVA_OPTS='-Xmx128m' /usr/share/tomcat10/bin/catalina.sh start >/dev/null; for i in $(seq 90); do grep -q 'Server startup' /var/log/tomcat10/catalina.out && break; sleep 1; done
       - &ssh /usr/sbin/sshd -E /var/log/sshd.log
-    wait: 12
+    wait: 5
     software: ["dpkg-query -W tomcat10"]
     expected: open
     finding: true
@@ -20,7 +20,7 @@ states:
     name: The same as it comes, readonly
     install: *old
     start: [*tomcat, *ssh]
-    wait: 12
+    wait: 5
     software: ["dpkg-query -W tomcat10"]
     expected: shut
     finding: true
@@ -31,7 +31,7 @@ states:
       - mkdir -p /usr/share/man/man1 && apt-get update -qq && apt-get install -y -qq --no-install-recommends openjdk-17-jre-headless >/dev/null 2>&1
       - apt-get update -qq && apt-get install -y -qq --no-install-recommends tomcat10 >/dev/null 2>&1 && mkdir -p /var/lib/tomcat10/webapps/ROOT && echo hello > /var/lib/tomcat10/webapps/ROOT/index.html
     start: [*writes, *tomcat, *ssh]
-    wait: 12
+    wait: 5
     software: ["dpkg-query -W tomcat10"]
     expected: open
     finding: false
@@ -53,9 +53,9 @@ states:
       - mkdir -p /usr/share/man/man1 && apt-get update -qq && apt-get install -y -qq --no-install-recommends openjdk-17-jre-headless curl >/dev/null 2>&1
       - mkdir /opt/t && curl -sSf https://archive.apache.org/dist/tomcat/tomcat-8/v8.5.23/bin/apache-tomcat-8.5.23.tar.gz | tar xz -C /opt/t --strip-components=1
     start:
-      - JAVA_OPTS='-Xmx128m' /opt/t/bin/catalina.sh start >/dev/null
+      - JAVA_OPTS='-Xmx128m' /opt/t/bin/catalina.sh start >/dev/null; for i in $(seq 90); do grep -q 'Server startup' /opt/t/logs/catalina.out && break; sleep 1; done
       - *ssh
-    wait: 15
+    wait: 5
     software: ["/opt/t/bin/version.sh | grep number", "curl -s -D - -o /dev/null -X OPTIONS http://127.0.0.1:8080/ | grep -i ^allow"]
     expected: not_checked
     finding: false
