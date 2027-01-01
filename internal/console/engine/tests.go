@@ -2,6 +2,9 @@ package engine
 
 import (
 	"context"
+	"net"
+	"net/netip"
+	"slices"
 
 	"provaset/internal/console/core"
 	"provaset/internal/model"
@@ -18,6 +21,10 @@ func (e *Engine) realTests(ctx context.Context, m core.Machine, opts *scan.Optio
 	}
 	opts.Subject = func(target string) policy.Subject { return policy.Subject{Target: target, Tags: m.Tags} }
 	opts.Dial = e.dial(ctx, &connection{kind: m.Kind}) // what happens to it says nothing about the scan
+	opts.Lookup = func(ctx context.Context, host string) ([]netip.Addr, error) {
+		list, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+		return slices.DeleteFunc(list, func(a netip.Addr) bool { return e.opts.Dialer.Allowed(a) != nil }), err
+	}
 	opts.OnTried = func(_ string, t model.Tried) {
 		e.log.Info("a real test", "machine", m.Name, "test", t.Test, "class", t.Class, "result", t.Result, "to", t.To, "took_ms", t.TookMS, "reason", core.Visible(t.Reason, 300))
 	}

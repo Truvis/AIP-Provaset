@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
@@ -42,6 +43,8 @@ func (h *loginHost) Run(ctx context.Context, argv []string, limit time.Duration)
 	switch {
 	case argv[0] == "cat" && argv[1] == "/proc/self/status":
 		return &collect.CommandResult{Stdout: []byte("Uid:\t" + strings.TrimSpace(strings.Repeat(h.uid+"\t", 4)) + "\nCapEff:\t0000000000000000\nSeccomp:\t0\n")}, nil
+	case argv[0] == "ls" && argv[1] == "-d": // no program watches the machine
+		return &collect.CommandResult{ExitCode: 2}, nil
 	case argv[0] == "perl" && h.kernel == "lost":
 		*h.gone = true
 		return nil, collect.ErrConnectionLost
@@ -343,6 +346,7 @@ func TestService(t *testing.T) {
 		c.Read(make([]byte, 100))
 		io.WriteString(c, "+PONG\r\n")
 	})
+	const passwd = "root:x:0:0:root:/root:/bin/bash\nredis:x:105:112::/var/lib/redis:/usr/sbin/nologin\n"
 	// The server of the test stands on a port of its own, so the way there is bent.
 	bent := func(o *Options) {
 		o.Open.Dial = func(ctx context.Context, network, address string) (net.Conn, error) {
@@ -355,19 +359,30 @@ func TestService(t *testing.T) {
 	ss := func(line string) func(*loginHost) {
 		return func(h *loginHost) { h.h.cmds = map[string]string{"ss -H -lntup": line + "\n"} }
 	}
+	// owned: the machine does not name the program, and the tables of the kernel have its account.
+	owned := func(uid string) func(*loginHost) {
+		return func(h *loginHost) {
+			ss("tcp LISTEN 0 511 0.0.0.0:6379 0.0.0.0:*")(h)
+			h.fakeTransport.Transport = withFiles{h.fakeTransport.Transport, map[string]string{"/etc/passwd": passwd,
+				"/proc/net/tcp": "  sl  local_address rem_address   st\n   0: 00000000:18EB 00000000:0000 0A 00000000:00000000 00:00000000 00000000   " + uid + "        0 23456 1 0 100 0 0 10 0\n"}}
+		}
+	}
 	for name, c := range map[string]struct {
 		edit   func(*loginHost)
 		result model.TryResult
 		want   string
+		sure   bool
 	}{
-		"on every address":          {ss("tcp LISTEN 0 511 0.0.0.0:6379 0.0.0.0:*"), model.TryOpen, ""},
-		"on its own address":        {ss("tcp LISTEN 0 511 10.0.0.5:6379 0.0.0.0:*"), model.TryOpen, ""},
-		"with its name":             {ss(`tcp LISTEN 0 511 *:6379 *:* users:(("redis-server",pid=7,fd=6))`), model.TryOpen, ""},
-		"on this machine only":      {ss("tcp LISTEN 0 511 127.0.0.1:6379 0.0.0.0:*"), model.TryNotChecked, "other addresses only"},
-		"another program":           {ss(`tcp LISTEN 0 511 0.0.0.0:6379 0.0.0.0:* users:(("docker-proxy",pid=7,fd=6))`), model.TryNotChecked, "belongs to another program, docker-proxy"},
-		"nobody listens":            {ss("tcp LISTEN 0 511 0.0.0.0:80 0.0.0.0:*"), model.TryNotChecked, "no server listens on port 6379"},
-		"a translated address":      {func(h *loginHost) { ss("tcp LISTEN 0 511 0.0.0.0:6379 0.0.0.0:*")(h); h.same = false }, model.TryNotChecked, "translates addresses"},
-		"nobody knows what listens": {nil, model.TryNotChecked, "nobody knows on which ports"},
+		"on every address":          {ss("tcp LISTEN 0 511 0.0.0.0:6379 0.0.0.0:*"), model.TryOpen, "", false},
+		"on its own address":        {ss("tcp LISTEN 0 511 10.0.0.5:6379 0.0.0.0:*"), model.TryOpen, "", false},
+		"with its account":          {owned("105"), model.TryOpen, "", true},
+		"a container has the port":  {owned("0"), model.TryOpen, "", false},
+		"with its name":             {ss(`tcp LISTEN 0 511 *:6379 *:* users:(("redis-server",pid=7,fd=6))`), model.TryOpen, "", true},
+		"on this machine only":      {ss("tcp LISTEN 0 511 127.0.0.1:6379 0.0.0.0:*"), model.TryNotChecked, "other addresses only", false},
+		"another program":           {ss(`tcp LISTEN 0 511 0.0.0.0:6379 0.0.0.0:* users:(("docker-proxy",pid=7,fd=6))`), model.TryNotChecked, "belongs to another program, docker-proxy", false},
+		"nobody listens":            {ss("tcp LISTEN 0 511 0.0.0.0:80 0.0.0.0:*"), model.TryNotChecked, "no server listens on port 6379", false},
+		"a translated address":      {func(h *loginHost) { ss("tcp LISTEN 0 511 0.0.0.0:6379 0.0.0.0:*")(h); h.same = false }, model.TryNotChecked, "translates addresses", false},
+		"nobody knows what listens": {nil, model.TryNotChecked, "nobody knows on which ports", false},
 	} {
 		before := asked
 		tr, _, _ := tryHost(t, withRealTests(t, conditional(t), true, redisTest()), "", c.edit, bent)
@@ -380,7 +395,28 @@ func TestService(t *testing.T) {
 		if c.result == model.TryOpen && (tr.Tried[0].To != "10.0.0.5:6379" || tr.Tried[0].From != "the scanner") {
 			t.Errorf("%s: %+v", name, tr.Tried[0])
 		}
+		// An answer of somebody else makes no flaw of this program certain.
+		f := findingOf(tr, "CVE-2099-0001")
+		if want := map[bool]model.Verdict{true: model.VerdictExposed, false: model.VerdictAffectedExposureUnknown}[c.sure]; f.Verdict != want {
+			t.Errorf("%s: the answer became %s, want %s", name, f.Verdict, want)
+		}
+		if c.result == model.TryOpen && (c.sure == (tr.Tried[0].Doubt != "") || c.sure == strings.Contains(f.Tried[0].Text, "does not say which program has port 6379")) {
+			t.Errorf("%s: nobody says who answered: %+v, %+v", name, tr.Tried[0], f.Tried)
+		}
 	}
+}
+
+// withFiles lays a few files over a machine.
+type withFiles struct {
+	collect.Transport
+	files map[string]string
+}
+
+func (w withFiles) ReadFile(ctx context.Context, p string, most int64) ([]byte, error) {
+	if text, ok := w.files[p]; ok {
+		return []byte(text), nil
+	}
+	return w.Transport.ReadFile(ctx, p, most)
 }
 
 // TestPortsOfMachineControls: a program that the machine calls by the right name can listen
@@ -391,16 +427,33 @@ func TestPortsOfMachineControls(t *testing.T) {
 	named := func(port int) []model.Listener {
 		return []model.Listener{{Proto: "tcp", Address: "0.0.0.0", Port: port, Process: "redis-server"}}
 	}
-	if port, why := listener(x, named(7000), at); port != 7000 {
+	if port, _, why := listener(x, named(7000), at); port != 7000 {
 		t.Errorf("another port of the program: %d %q", port, why)
 	}
 	for _, port := range []int{502, 102, 44818, 9100, 515} {
-		if got, why := listener(x, named(port), at); got != 0 || why == "" {
+		if got, _, why := listener(x, named(port), at); got != 0 || why == "" {
 			t.Errorf("port %d: %d %q", port, got, why)
 		}
 	}
+	// A proxy, a web server or Java can speak anything on a port that is none of the web, and
+	// behind a proxy can be a machine that never agreed.
+	web, issues := realtest.Lint(testDoc("web-h2", "asks", map[string]any{"place": "web", "programs": []string{"haproxy", "java", "nginx"}, "ports": []int{443}}, flawsOf("CVE-2099-0001"),
+		map[string]any{"id": "ask", "step": "tls-hello", "alpn": []string{"h2"}}, "ask.alpn", "h2", "http/1.1"))
+	if model.HasErrors(issues) {
+		t.Fatal(issues)
+	}
+	for _, c := range []struct {
+		program string
+		port    int
+		asked   bool
+	}{{"haproxy", 443, true}, {"haproxy", 8443, true}, {"haproxy", 3306, false}, {"nginx", 5432, false}, {"java", 9300, false}, {"java", 8005, false}, {"java", 8443, true}} {
+		got, _, why := listener(web, []model.Listener{{Proto: "tcp", Address: "0.0.0.0", Port: c.port, Process: c.program}}, at)
+		if (got == c.port) != c.asked || (why == "") != c.asked {
+			t.Errorf("%s on port %d: %d %q", c.program, c.port, got, why)
+		}
+	}
 	two := append(named(7000), model.Listener{Proto: "tcp", Address: "::", Port: 6379})
-	if port, _ := listener(x, two, at); port != 6379 {
+	if port, _, _ := listener(x, two, at); port != 6379 {
 		t.Errorf("the usual port goes first, and not %d", port)
 	}
 }
@@ -475,6 +528,155 @@ func TestAttackedFirst(t *testing.T) {
 	}
 	if len(tr.Tried) != maxTries+3 || late != 3 {
 		t.Errorf("%d tests, %d left out", len(tr.Tried), late)
+	}
+}
+
+// TestAddedGoesLast: a machine is asked a limited number of questions. Whoever holds the key that
+// may only add cannot use them up with tests of their own, so that one that a person has read
+// is never put.
+func TestAddedGoesLast(t *testing.T) {
+	set := withRealTests(t, contentSet(t, detection(t, "CVE-2099-0001", withKV("/etc/demo.conf", "space")), detection(t, "CVE-2099-0002", func(d map[string]any) { d["kev"] = true })), true,
+		kernelTest("z-read", true, "CVE-2099-0001"))
+	set.Added = &content.Set{}
+	for i := range maxTries + 5 {
+		x, issues := realtest.Lint(kernelTest(fmt.Sprintf("a-added-%02d", i), true, "CVE-2099-0001", "CVE-2099-0002"))
+		if model.HasErrors(issues) {
+			t.Fatal(issues)
+		}
+		set.Added.Tests = append(set.Added.Tests, realtest.Loaded{Test: x, Added: true, Signed: true})
+	}
+	tr, _, ran := tryHost(t, set, "", nil)
+	for _, x := range tr.Tried {
+		if x.Test == "z-read" && x.Result != model.TryOpen {
+			t.Errorf("the test that a person has read was pushed out: %+v", x)
+		}
+	}
+	// And all of them together have asked the kernel once.
+	if n := strings.Count(strings.Join(ran, " "), "perl"); n != 1 {
+		t.Errorf("the same question was put %d times", n)
+	}
+}
+
+// TestTwoUnreadTests: two statements that nobody has read do not win together against a check
+// that a person has read.
+func TestTwoUnreadTests(t *testing.T) {
+	set := withRealTests(t, conditional(t), false, kernelTest("one", true, "CVE-2099-0001"), kernelTest("two", true, "CVE-2099-0001"))
+	tr, _, _ := tryHost(t, set, "closed", nil)
+	if f := findingOf(tr, "CVE-2099-0001"); f.Verdict != model.VerdictAffectedExposureUnknown || f.Basis != model.BasisExposureUnknown || len(f.MissingFacts) == 0 || tr.Counts.Get(model.VerdictAffectedExposureUnknown) != 1 {
+		t.Errorf("%+v", f)
+	}
+	// One that a person has read does, whatever its place in the row.
+	set = withRealTests(t, set, true, kernelTest("zzz", true, "CVE-2099-0001"))
+	tr, _, _ = tryHost(t, set, "closed", nil)
+	if f := findingOf(tr, "CVE-2099-0001"); f.Verdict != model.VerdictExposed || len(f.MissingFacts) != 0 {
+		t.Errorf("%+v", f)
+	}
+}
+
+// TestNothingIsSilent: whatever ends the questions, each test that was meant for the machine
+// says what became of it.
+func TestNothingIsSilent(t *testing.T) {
+	tests := [][]byte{kernelTest("one", true, "CVE-2099-0001"), kernelTest("two", true, "CVE-2099-0001"), kernelTest("three", true, "CVE-2099-0001")}
+	tr, _, _ := tryHost(t, withRealTests(t, conditional(t), true, tests...), "", func(h *loginHost) { h.kernel = "lost" })
+	if len(tr.Tried) != len(tests) || len(findingOf(tr, "CVE-2099-0001").Tried) != len(tests) {
+		t.Fatalf("%d of %d tests are named: %+v", len(tr.Tried), len(tests), tr.Tried)
+	}
+	for _, x := range tr.Tried {
+		if x.Result != model.TryNotChecked || x.Reason == "" {
+			t.Errorf("%+v", x)
+		}
+	}
+	// Nor when the time of the whole machine ends in the middle of the first one.
+	ctx, cancel := context.WithCancel(t.Context())
+	s := newScanner(nil, Options{})
+	for _, raw := range tests {
+		x, _ := realtest.Lint(raw)
+		s.tests = append(s.tests, realtest.Loaded{Test: x, Signed: true})
+	}
+	over := &model.TargetReport{Target: loginTarget, Findings: []model.Finding{{ID: "CVE-2099-0001", Verdict: model.VerdictAffectedExposureUnknown, Severity: model.Severity{Label: model.LevelHigh}}}}
+	s.tries(ctx, over, nil, &place{runner: &ask.Runner{Machine: ask.Machine{Run: func(ctx context.Context, _ []string, _ time.Duration) (*ask.Output, error) {
+		cancel()
+		return nil, ctx.Err()
+	}}}})
+	if len(over.Tried) != len(tests) || over.Tried[2].Reason != "the time for this machine was over" || over.Findings[0].Verdict != model.VerdictAffectedExposureUnknown {
+		t.Errorf("%+v", over.Tried)
+	}
+	// What a guard held back is no line to type either.
+	tr, _, _ = tryHost(t, withRealTests(t, conditional(t), true, tests[0]), "", func(h *loginHost) { h.uid = "0" })
+	if x := tr.Tried[0]; x.Repeat != "" {
+		t.Errorf("a question that was held back is offered to a person: %q", x.Repeat)
+	}
+}
+
+// TestOneAddressManyNames: a hundred names of one machine do not get a hundred times the
+// connections, and a rule for its network holds for its names.
+func TestOneAddressManyNames(t *testing.T) {
+	asked := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Server", "demo/1.5")
+		if r.Method == "OPTIONS" {
+			asked++
+			w.Header().Set("Allow", "GET, PUT")
+		}
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL)
+	options := testDoc("web-put", "asks", map[string]any{"place": "web", "programs": []string{"nginx"}, "ports": []int{80}}, flawsOf("CVE-2099-0001"),
+		map[string]any{"id": "ask", "step": "http", "method": "OPTIONS", "path": "/"}, "ask.allow", "PUT", "POST")
+	ledger := &ask.Ledger{}
+	scan := func(name string, rules *policy.Rules) model.Tried {
+		set := withRealTests(t, contentSet(t, detection(t, "CVE-2099-0001", withProbe("/"))), true, options)
+		rep := run(t, set, &lab{}, []string{"http://" + name + ":" + u.Port()}, func(o *Options) {
+			o.testLedger, o.testRest, o.Rules = ledger, -1, rules
+			o.HTTPClient = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, n, _ string) (net.Conn, error) {
+				return (&net.Dialer{}).DialContext(ctx, n, u.Host)
+			}}}
+			o.Lookup = func(context.Context, string) ([]netip.Addr, error) {
+				return []netip.Addr{netip.MustParseAddr("2001:db8::1"), netip.MustParseAddr("127.0.0.1")}, nil
+			}
+			o.Dial = (&net.Dialer{}).DialContext
+		})
+		if len(rep.Targets[0].Tried) != 1 {
+			t.Fatalf("%+v", rep.Targets[0])
+		}
+		return rep.Targets[0].Tried[0]
+	}
+	off, err := policy.Parse([]byte("version: provaset-control/1\npolicies:\n  - {at: \"network:127.0.0.0/8\", set: {tests.ask: false}, reason: \"old machines\"}"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if x := scan("name.example", off); x.Result != model.TryNotChecked || !strings.Contains(x.Reason, "old machines") || asked != 0 {
+		t.Errorf("the rule of the network does not hold for a name in it: %+v", x)
+	}
+	for i := range ask.MaxConnections + 5 {
+		x := scan(fmt.Sprintf("name-%d.example", i), nil)
+		if (x.Result == model.TryOpen) != (i < ask.MaxConnections) {
+			t.Errorf("name %d: %+v", i, x)
+		}
+	}
+	if asked != ask.MaxConnections {
+		t.Errorf("one machine with ten names was asked %d times", asked)
+	}
+}
+
+// TestNamesLeadOutside: a name that leads to the scanner itself or to the services of a cloud is
+// not asked.
+func TestNamesLeadOutside(t *testing.T) {
+	for address, want := range map[string]bool{"127.0.0.1": true, "::1": true, "::ffff:127.0.0.1": true, "0.0.0.0": true, "169.254.169.254": true, "fe80::1": true, "fd00:ec2::254": true, "100.100.100.200": true,
+		"10.0.0.5": false, "192.0.2.7": false, "2001:db8::1": false} {
+		if got := inside(netip.MustParseAddr(address)); got != want {
+			t.Errorf("%s: %v", address, got)
+		}
+	}
+	s := newScanner(nil, Options{})
+	if a := s.address(t.Context(), "169.254.169.254"); !a.IsValid() {
+		t.Error("the word of a person does not count")
+	}
+	p := s.webPlace(t.Context(), "http://no-such-name.invalid")
+	x, _ := realtest.Lint(testDoc("web", "asks", map[string]any{"place": "web", "programs": []string{"nginx"}, "ports": []int{80}}, flawsOf("CVE-2099-0001"),
+		map[string]any{"id": "ask", "step": "http", "method": "OPTIONS", "path": "/"}, "ask.allow", "PUT", "POST"))
+	if _, why := p.service(t.Context(), x); !strings.Contains(why, "no address") {
+		t.Errorf("a name without an address: %q", why)
 	}
 }
 

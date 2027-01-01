@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "id": "mongodb-zlib",
-  "version": 1,
+  "version": 2,
   "title": "Does MongoDB take packets that are packed with zlib, before a login?",
   "door": "mongodb-takes-zlib",
   "class": "asks",
@@ -57,7 +57,7 @@
     ]
   },
   "says": {
-    "open": "The server agrees to zlib with everybody who connects, before a login.",
+    "open": "The server agreed to zlib when the scanner offered it, before a login.",
     "shut": "The server did not agree to zlib when the scanner offered it.",
     "shut_by": "net.compression.compressors: snappy,zstd"
   },

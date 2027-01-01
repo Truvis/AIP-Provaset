@@ -250,8 +250,11 @@ def prove(name, args, work, key):
                     if k > 0 and line.strip():
                         kinds[plain(line)] += k
                 login = re.compile(spec.get("login", r"Accepted publickey|ssh_packet_send_debug|session (opened|closed)|Connection (from|closed)|Disconnected from|Received disconnect|Server listening|pam_unix|systemd-logind|systemd\[N\]|New session|Session N|user-runtime|User Manager|Starting Session|Started Session"))
-                lines = [{"text": t, "count": k, **({"from_login": True} if login.search(t) else {})} for t, k in kinds.most_common(40)]
-                alarming = sum(x["count"] for x in lines if ALARM.search(x["text"]) and not x.get("from_login"))
+                lines = [{"text": t, "count": k, **({"from_login": True} if login.search(t) else {})} for t, k in kinds.most_common()]
+                alarms = [x for x in lines if ALARM.search(x["text"]) and not x.get("from_login")]
+                alarming = sum(x["count"] for x in alarms)
+                # What the question itself left comes first, so that the 40 that a proof keeps hide none of it
+                lines = sorted(lines, key=lambda x: (x not in alarms, x.get("from_login", False), -x["count"]))[:40]
                 same = many["runs"].get(state["expected"], 0)
                 rows.append({"state": state["name"], "runs": RUNS, "same": same, "logs": logs, "lines": lines, "alarming": alarming})
                 print(f"    {same} of {RUNS} the same, {len(lines)} kinds of lines, {alarming} alarming, {many['median_ms']} ms", flush=True)

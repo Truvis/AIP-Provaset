@@ -37,6 +37,9 @@ type Tried struct {
 	// shuts the door.
 	Text   string `json:"text,omitempty"`
 	ShutBy string `json:"shut_by,omitempty"`
+	// Doubt is why another program than the one with the flaw may have answered. Then the
+	// result does not change the answer of a finding.
+	Doubt string `json:"doubt,omitempty"`
 	// Reason says why nothing was found out.
 	Reason string `json:"reason,omitempty"`
 	// As, From and To say who asked, from where and what.

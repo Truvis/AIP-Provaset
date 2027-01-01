@@ -19,7 +19,9 @@ import (
 // and Ubuntu (perl-base is essential there), python3 of every Red Hat system.
 
 // perlAsk makes the call in perl. 321, 298: bpf and perf_event_open on x86-64, 280 and 241
-// on ARM 64. io_uring_setup is 425 on both.
+// on ARM 64. io_uring_setup is 425 on both. A program of 32 bits on such a processor, as on
+// many a Raspberry Pi, has other numbers: 298 is then another call altogether. So a pointer
+// has to have 8 bytes, or nothing is called.
 //
 //   - bpf: BPF_PROG_LOAD, a socket filter of two instructions, r0 = 0 and exit, and 48 bytes
 //     of values, which every kernel with the call knows.
@@ -27,7 +29,7 @@ import (
 //     kernel or with it (97 and 65).
 //   - io_uring: one place, no option.
 const perlAsk = `use POSIX ();my $q=shift;my $n={"x86_64",[321,298],"aarch64",[280,241]}->{(POSIX::uname())[4]};` +
-	`if(!$n){print "processor\n";exit}my $r;$!=0;` +
+	`if(!$n||length(pack("p",""))<8){print "processor\n";exit}my $r;$!=0;` +
 	`if($q eq "bpf-program"){my $i=pack("CCsl",0xb7,0,0,0).pack("CCsl",0x95,0,0,0);my $l="GPL\0";my $b=pack("LLPP",1,2,$i,$l);$b.="\0"x(48-length $b);$r=syscall($n->[0],5,$b,48)}` +
 	`elsif($q=~/^perf-/){my $a=pack("LLQQQQQLLQ",1,64,1,0,0,0,$q eq "perf-with-kernel"?65:97,0,0,0);$r=syscall($n->[1],$a,0,-1,-1,0)}` +
 	`elsif($q eq "io-uring"){my $p="\0"x120;$r=syscall(425,1,$p)}` +
@@ -36,7 +38,7 @@ const perlAsk = `use POSIX ();my $q=shift;my $n={"x86_64",[321,298],"aarch64",[2
 
 // pythonAsk is the same in Python, on one line, because no argument of a command may have a
 // line end. 41 and 198 are socket(). The file numbers are closed by the end of the program.
-const pythonAsk = `import ctypes as C,os,struct as S,sys;q=sys.argv[1];n={"x86_64":(321,298,41),"aarch64":(280,241,198)}.get(os.uname().machine);` +
+const pythonAsk = `import ctypes as C,os,struct as S,sys;q=sys.argv[1];n={"x86_64":(321,298,41),"aarch64":(280,241,198)}.get(os.uname().machine) if S.calcsize("P")==8 else 0;` +
 	`c=C.CDLL(None,use_errno=True).syscall;B=C.create_string_buffer;i=B(S.pack("=BBhiBBhi",0xb7,0,0,0,0x95,0,0,0));l=B(b"GPL");` +
 	`f={"sctp":(2,1,132),"tipc":(30,4,0),"alg":(38,5,0),"mptcp":(2,1,262)};` +
 	`r=0 if not n else c(n[0],5,B(S.pack("=IIQQ",1,2,C.addressof(i),C.addressof(l)).ljust(48,bytes(1)),48),48) if q=="bpf-program" ` +
@@ -131,6 +133,9 @@ func (r *Runner) kernel(ctx context.Context, s realtest.Step) realtest.Answer {
 	if id := r.who(ctx); id.why != "" {
 		return held(id.why)
 	}
+	if why := r.watched(ctx); why != "" {
+		return held(why)
+	}
 	switch s.Question {
 	case realtest.QuestionUserNS, realtest.QuestionUserNet:
 		return r.namespace(ctx, s.Question)
@@ -143,6 +148,44 @@ func (r *Runner) kernel(ctx context.Context, s realtest.Step) realtest.Answer {
 		return r.call(ctx, s.Question)
 	}
 	return held("this engine has no such question")
+}
+
+// guards are the places of programs that watch a machine for attacks. For them an ordinary
+// account that starts "unshare", or that loads a BPF program from a line of Perl, looks like
+// the first step of one: "Namespace Manipulation Using Unshare" is a public rule of Elastic,
+// for example. A scan that sets off an alarm is no harmless one, so nothing is asked there.
+var guards = []struct{ path, name string }{
+	{"/opt/CrowdStrike", "CrowdStrike"}, {"/opt/sentinelone", "SentinelOne"}, {"/opt/Elastic/Endpoint", "Elastic Endpoint"},
+	{"/opt/microsoft/mdatp", "Microsoft Defender"}, {"/opt/carbonblack", "Carbon Black"}, {"/var/opt/carbonblack", "Carbon Black"},
+	{"/opt/traps", "Cortex XDR"}, {"/opt/sophos-spl", "Sophos"}, {"/opt/ds_agent", "Trend Micro"}, {"/opt/TrendMicro", "Trend Micro"},
+	{"/opt/McAfee", "Trellix"}, {"/opt/fireeye", "Trellix"}, {"/opt/cisco/amp", "Cisco Secure Endpoint"}, {"/opt/eset", "ESET"},
+	{"/opt/kaspersky", "Kaspersky"}, {"/opt/bitdefender-security-tools", "Bitdefender"}, {"/opt/cybereason", "Cybereason"},
+	{"/opt/FortiEDRCollector", "FortiEDR"}, {"/opt/Symantec", "Symantec"}, {"/etc/falco", "Falco"},
+}
+
+// watched says whether a program that looks for attacks is on the machine. It is asked once.
+func (r *Runner) watched(ctx context.Context) string {
+	if r.guard != nil {
+		return *r.guard
+	}
+	argv := []string{"ls", "-d", "--"}
+	for _, g := range guards {
+		argv = append(argv, g.path)
+	}
+	out, err := r.run(ctx, argv...)
+	if err != nil { // asked again next time
+		return "nobody knows whether a program on the machine would report the question as an attack: " + reason(err)
+	}
+	why := ""
+	for line := range strings.SplitSeq(string(out.Stdout), "\n") {
+		for _, g := range guards {
+			if why == "" && strings.TrimSpace(line) == g.path {
+				why = g.name + " watches this machine, and could report the question as an attack"
+			}
+		}
+	}
+	r.guard = &why
+	return why
 }
 
 // appArmorUserns is the switch of Ubuntu. Where it is on, each new namespace of an ordinary
@@ -188,8 +231,10 @@ func (r *Runner) namespace(ctx context.Context, question string) realtest.Answer
 }
 
 // modules are the names under which the kernel loads the part for a family, from a socket of
-// an ordinary account. One that is a fixed part of the kernel has none.
-var modules = map[string][]string{"sctp": {"net-pf-2-proto-132-type-1"}, "tipc": {"net-pf-30"}, "alg": {"net-pf-38"}, "mptcp": nil}
+// an ordinary account. It asks for all of them, one after the other, until one is there
+// (inet_create in net/ipv4/af_inet.c), and the part sctp has the second name only. One that is
+// a fixed part of the kernel has none.
+var modules = map[string][]string{"sctp": {"net-pf-2-proto-132-type-1", "net-pf-2-proto-132"}, "tipc": {"net-pf-30"}, "alg": {"net-pf-38"}, "mptcp": nil}
 
 // wouldLoad says why a family is not asked for: the kernel would load a part for it, and the
 // part would stay. "modprobe -n -v" goes the way that the kernel goes and does nothing.

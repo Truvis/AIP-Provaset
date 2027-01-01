@@ -117,12 +117,16 @@ func web(ctx context.Context, conn net.Conn, s realtest.Step, spot Spot) realtes
 	}
 	defer resp.Body.Close()
 	_, _ = io.CopyN(io.Discard, resp.Body, MaxRead/2) // thrown away unread
+	allow := listed(resp.Header.Values("Allow"), strings.ToUpper, methodRE)
 	return answered(map[string][]string{
 		"status": {strconv.Itoa(resp.StatusCode)},
-		"allow":  listed(resp.Header.Values("Allow"), strings.ToUpper, methodRE),
-		"dav":    listed(resp.Header.Values("DAV"), strings.ToLower, davRE),
-		"auth":   schemes(resp.Header.Values("WWW-Authenticate")),
-		"type":   listed([]string{first(resp.Header.Get("Content-Type"), ";")}, strings.ToLower, typeRE),
+		"allow":  allow,
+		// The order tells builds of one server apart: Tomcat up to 8.5.30 and 9.0.2 begins with
+		// GET, and lists PUT whatever its settings say.
+		"allow_first": slices.Clone(allow[:min(1, len(allow))]),
+		"dav":         listed(resp.Header.Values("DAV"), strings.ToLower, davRE),
+		"auth":        schemes(resp.Header.Values("WWW-Authenticate")),
+		"type":        listed([]string{first(resp.Header.Get("Content-Type"), ";")}, strings.ToLower, typeRE),
 	})
 }
 

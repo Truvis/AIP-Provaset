@@ -1,10 +1,10 @@
 {
   "schema_version": "1.0",
   "test": "mongodb-zlib",
-  "test_version": 1,
-  "test_sha256": "479f82e3cbe87d4e02f387976a2f976fd3fe06dc1ca58d281d7eb215b07d949b",
+  "test_version": 2,
+  "test_sha256": "06c5e9e3fef60952775d727575d3c58d40f27e16da9438a9e94c7391e0b3cac8",
   "made_on": "2027-01-01",
-  "engine": "provaset 0.5.0, commit d27d5881b3fc",
+  "engine": "provaset 0.5.0, commit c552ee272212",
   "states": [
     {
       "kind": "open",
@@ -175,6 +175,10 @@
         {
           "text": "{\"t\":{\"$date\":\"N-N-NTN:N:N.N+N:N\"},\"s\":\"I\",  \"c\":\"NETWORK\",  \"id\":N,   \"ctx\":\"connN\",\"msg\":\"Connection ended\",\"attr\":{\"remote\":\"ADDRESS:N\",\"isLoadBalanced\":false,\"uuid\":{\"uuid\":{\"$uuid\":\"UUID\"}},\"connectionId\":N,\"connectionCount\":N}}",
           "count": 200
+        },
+        {
+          "text": "{\"t\":{\"$date\":\"N-N-NTN:N:N.N+N:N\"},\"s\":\"I\",  \"c\":\"WTCHKPT\",  \"id\":N,   \"ctx\":\"Checkpointer\",\"msg\":\"WiredTiger message\",\"attr\":{\"message\":{\"ts_sec\":N,\"ts_usec\":N,\"thread\":\"N:X\",\"session_name\":\"WT_SESSION.checkpoint\",\"category\":\"WT_VERB_CHECKPOINT_PROGRESS\",\"category_id\":N,\"verbose_level\":\"DEBUG_N\",\"v",
+          "count": 1
         }
       ],
       "alarming": 0
@@ -194,6 +198,10 @@
         {
           "text": "{\"t\":{\"$date\":\"N-N-NTN:N:N.N+N:N\"},\"s\":\"I\",  \"c\":\"NETWORK\",  \"id\":N,   \"ctx\":\"connN\",\"msg\":\"Connection ended\",\"attr\":{\"remote\":\"ADDRESS:N\",\"isLoadBalanced\":false,\"uuid\":{\"uuid\":{\"$uuid\":\"UUID\"}},\"connectionId\":N,\"connectionCount\":N}}",
           "count": 200
+        },
+        {
+          "text": "{\"t\":{\"$date\":\"N-N-NTN:N:N.N+N:N\"},\"s\":\"I\",  \"c\":\"WTCHKPT\",  \"id\":N,   \"ctx\":\"Checkpointer\",\"msg\":\"WiredTiger message\",\"attr\":{\"message\":{\"ts_sec\":N,\"ts_usec\":N,\"thread\":\"N:X\",\"session_name\":\"WT_SESSION.checkpoint\",\"category\":\"WT_VERB_CHECKPOINT_PROGRESS\",\"category_id\":N,\"verbose_level\":\"DEBUG_N\",\"v",
+          "count": 1
         }
       ],
       "alarming": 0
@@ -204,8 +212,8 @@
     "commands": 0,
     "sent_bytes": 121,
     "received_bytes": 370,
-    "median_ms": 23.98,
-    "target_cpu_ms": 15.9,
+    "median_ms": 151.09,
+    "target_cpu_ms": 45.75,
     "how": "median of 200 runs. Processor time: that of the whole machine during the row, divided by 200, with one login"
   },
   "not_proven": [

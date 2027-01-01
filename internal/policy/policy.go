@@ -12,7 +12,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/netip"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -102,14 +104,61 @@ func (r Rule) place() (place, name string) {
 	return place, name
 }
 
+// key names the place of a rule, also when it was written in another way.
+func (r Rule) key() string {
+	place, name := r.place()
+	switch place {
+	case Device:
+		name = machine(name)
+	case Tag:
+		name = strings.ToLower(name)
+	}
+	return place + ":" + name
+}
+
+// machine is a target without what can be written in more than one way: the usual port, capital
+// letters in the name, and a slash at the end. A rule that spares a machine would otherwise hold
+// for nothing, and nobody would notice.
+func machine(target string) string {
+	u, err := url.Parse(target)
+	if err != nil || u.Host == "" {
+		return target
+	}
+	host, port := strings.ToLower(u.Hostname()), u.Port()
+	if port == "" {
+		port = map[string]string{"ssh": "22", "http": "80", "https": "443"}[strings.ToLower(u.Scheme)]
+	}
+	user := ""
+	if u.User != nil {
+		user = u.User.Username() + "@"
+	}
+	return strings.ToLower(u.Scheme) + "://" + user + net.JoinHostPort(host, port)
+}
+
+// whoever is a target without the account. A rule that switches something off for a machine
+// holds for every account there.
+func whoever(target string) string {
+	m := machine(target)
+	scheme, rest, ok := strings.Cut(m, "://")
+	if i := strings.LastIndex(rest, "@"); ok && i >= 0 {
+		return scheme + "://" + rest[i+1:]
+	}
+	return m
+}
+
+func sameMachine(name string, on bool, s Subject) bool {
+	return machine(name) == machine(s.Target) || !on && whoever(name) == whoever(s.Target)
+}
+
 // Subject is what the caller knows about a machine.
 type Subject struct {
 	Target string
 	// Address is where the machine was reached. An address that is not known counts as one
 	// that every network with an "off" has.
 	Address netip.Addr
-	Kind    string
-	Tags    []string
+	// Kind is empty when nobody knows it. Then every "off" for a kind holds.
+	Kind string
+	Tags []string
 }
 
 // Decision is the answer for one function, with the one who gave it.
@@ -130,26 +179,25 @@ func (r *Rules) Decide(f Function, s Subject, now time.Time) Decision {
 		return out
 	}
 	for _, place := range places {
-		var always, ending []Rule
+		var active []Rule
+		ending := map[string]bool{} // places with a rule that ends
 		for _, x := range r.Policies {
 			at, name := x.place()
 			on, set := x.Set[f]
 			if at != place || !set || !x.Until.IsZero() && !now.Before(x.Until) || !r.fits(at, name, on, s) {
 				continue
 			}
-			if x.Until.IsZero() {
-				always = append(always, x)
-			} else {
-				ending = append(ending, x)
+			active = append(active, x)
+			ending[x.key()] = ending[x.key()] || !x.Until.IsZero()
+		}
+		first := true
+		for _, x := range active {
+			if x.Until.IsZero() && ending[x.key()] {
+				continue // a rule with an end replaces the others of the same place, and of no other tag or network
 			}
-		}
-		if len(ending) > 0 {
-			always = ending // a rule with an end replaces the others of its place
-		}
-		for i, x := range always {
 			// Off is the safe side of both functions, so one "off" wins.
-			if on := x.Set[f]; i == 0 || !on {
-				out = Decision{on, why(x)}
+			if on := x.Set[f]; first || !on {
+				out, first = Decision{on, why(x)}, false
 			}
 		}
 	}
@@ -174,18 +222,29 @@ func (r *Rules) fits(place, name string, on bool, s Subject) bool {
 		}
 		return prefix.Contains(s.Address.Unmap())
 	case Kind:
-		return s.Kind == name
+		if s.Kind == "" {
+			return !on // as with an address that nobody knows
+		}
+		return strings.EqualFold(s.Kind, name)
 	case Tag:
-		return slices.ContainsFunc(s.Tags, func(t string) bool { return strings.EqualFold(t, name) }) || slices.Contains(r.Tags[name], s.Target)
+		if slices.ContainsFunc(s.Tags, func(t string) bool { return strings.EqualFold(t, name) }) {
+			return true
+		}
+		for tag, list := range r.Tags {
+			if strings.EqualFold(tag, name) && slices.ContainsFunc(list, func(t string) bool { return sameMachine(t, on, s) }) {
+				return true
+			}
+		}
+		return false
 	case Device:
-		return s.Target == name
+		return sameMachine(name, on, s)
 	}
 	return false
 }
 
 // Check says what is wrong with the rules. tags is false for a caller that does not know
-// the tags of its machines: a rule about a tag then needs its members in the file, or
-// nobody would notice that it holds for nothing.
+// the tags and kinds of its machines: a rule about a tag then needs its members in the file,
+// and one about a kind is refused, or nobody would notice that it holds for nothing.
 func (r *Rules) Check(tags bool) error {
 	if r.Version != Format {
 		return fmt.Errorf("version has to be %q", Format)
@@ -197,8 +256,12 @@ func (r *Rules) Check(tags bool) error {
 		if err := x.check(); err != nil {
 			return fmt.Errorf("rule %d: %w", i+1, err)
 		}
-		if at, name := x.place(); at == Tag && !tags && len(r.Tags[name]) == 0 {
+		switch at, name := x.place(); {
+		case tags:
+		case at == Tag && len(r.Tags[name]) == 0:
 			return fmt.Errorf("rule %d: nobody says which machines have the tag %q. List them under tags", i+1, name)
+		case at == Kind:
+			return fmt.Errorf("rule %d: nobody here knows the kind of a machine. Use a tag and list its machines under tags", i+1)
 		}
 	}
 	return nil

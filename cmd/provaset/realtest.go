@@ -66,6 +66,9 @@ func (a *app) lintTest(_ context.Context, args []string) (int, error) {
 			}
 		} else {
 			word += ", class " + string(test.Class)
+			if why := (realtest.Loaded{Test: test, Signed: true}).Refused(); why != "" {
+				word += ". No scanner runs it yet: " + why
+			}
 		}
 		fmt.Fprintf(a.stdout, "%s: %s\n", file, word)
 		for _, i := range issues {

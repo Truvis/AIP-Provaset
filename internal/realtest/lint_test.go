@@ -2,10 +2,12 @@ package realtest
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
 	"provaset/internal/model"
+	"provaset/schema"
 )
 
 // good is a complete test about a web server. The tests below change one thing in it.
@@ -106,10 +108,19 @@ func TestLintRefusesHarm(t *testing.T) {
 		"a restart in other letters":     {good, web("GET", "/admin/ShutDown"), "action"},
 		"a memory dump":                  {good, web("GET", "/actuator/heapdump"), "action"},
 		"a login":                        {good, web("GET", "/login"), "action"},
-		"a first set-up":                 {good, web("GET", "/SetupWizard.aspx/x"), "ending of a program"},
+		"a first set-up":                 {good, web("GET", "/SetupWizard.aspx/x"), "action"},
 		"a program":                      {good, web("GET", "/x/y.php"), "ending of a program"},
 		"a program with a tail":          {good, web("GET", "/x/y.cgi/z"), "action"},
 		"everything of a server by GET":  {good, web("GET", "*"), "OPTIONS"},
+		"a restart in one word":          {good, web("GET", "/rebootSystem"), "action"},
+		"a restart behind a word":        {good, web("GET", "/systemReboot"), "action"},
+		"a restart without a hump":       {good, web("GET", "/restartserver"), "action"},
+		"a deletion in one word":         {good, web("GET", "/api/deleteAll"), "action"},
+		"the end of a session, parted":   {good, web("GET", "/log-out"), "action"},
+		"the end of a session, in words": {good, web("GET", "/logMeOut"), "action"},
+		"the end of all sessions":        {good, web("GET", "/expireSessions"), "action"},
+		"the end of a program":           {good, web("GET", "/quitquitquit"), "action"},
+		"a job":                          {good, web("GET", "/wp-cron"), "action"},
 		"TRACE of a page":                {good, web("TRACE", "/x"), "TRACE"},
 		"a deep path":                    {good, web("GET", "/a/b/c/d/e/f/g"), "six"},
 		// another class, another place
@@ -153,6 +164,13 @@ func TestLintRefusesHarm(t *testing.T) {
 		"a member that stands twice":    {good, []string{`"class":"asks"`, `"class":"touches","class":"asks"`}, "duplicate"},
 		"no question mark":              {good, []string{`from everybody?`, `from everybody`}, "question mark"},
 		"a line end in a sentence":      {good, []string{`"The server takes files from everybody."`, `"The server\nowned"`}, "says"},
+		"a word of calm":                {good, []string{`"The server says that it takes no files."`, `"The machine is not affected."`}, "says more than a test can know"},
+		"another one":                   {good, []string{`"The server says that it takes no files."`, `"You are protected here."`}, "says more than a test can know"},
+		"a flaw that is no matter":      {good, []string{`"The server takes files from everybody."`, `"This is a false positive."`}, "says more than a test can know"},
+		"a reader in a sentence":        {good, []string{`"The server takes files from everybody."`, `"Reviewed by Jane Example."`}, "says more than a test can know"},
+		"an address to go to":           {good, []string{`"The server takes files from everybody."`, `"Get the repair at https://example.org/x"`}, "says more than a test can know"},
+		"letters that only look right":  {good, []string{`"The server takes files from everybody."`, `"The sеrver takes files."`}, "says"},
+		"text that runs backwards":      {good, []string{`"The server takes files from everybody."`, `"The server \u061c takes files."`}, "says"},
 		"a result of its own":           {good, []string{`"expect":"open"`, `"expect":"protected"`}, "expect"},
 		"text behind the end":           {good, []string{`{"url":"https://example.org/advisory"}]}}`, `{"url":"https://example.org/advisory"}]}}{}`}, "after"},
 	} {
@@ -291,6 +309,51 @@ func TestUnreadTestsOnlyAsk(t *testing.T) {
 	}
 	if x := (Loaded{Test: l}); x.Reviewed() || x.Refused() == "" {
 		t.Error("an unsigned file is taken for a reviewed one")
+	}
+}
+
+// TestUnreadTestsAskForKnownPages: no list of bad words holds off every path that does
+// something, so a file that nobody has read gets a page of the engine's own list or none.
+func TestUnreadTestsAskForKnownPages(t *testing.T) {
+	ask := func(method, path string, reviewed bool) string {
+		s := strings.Replace(good, `"method":"OPTIONS","path":"/"}`, `"method":"`+method+`","path":"`+path+`"}`, 1)
+		if reviewed {
+			s = strings.Replace(s, `"reviewed_by":[]`, `"reviewed_by":["Jane Example"]`, 1)
+		}
+		return s
+	}
+	for _, c := range []struct {
+		name, test string
+		added      bool
+		loaded     int
+	}{
+		{"a known page", ask("GET", "/jsonapi", false), true, 1},
+		{"the first page", ask("HEAD", "/", false), true, 1},
+		{"what the server offers for any path", ask("OPTIONS", "/files/x", false), true, 1},
+		{"a page that nobody knows", ask("GET", "/maintenance/begin", false), true, 0},
+		{"the same with HEAD", ask("HEAD", "/maintenance/begin", false), true, 0},
+		{"the same, and the added file names a person", ask("GET", "/maintenance/begin", true), true, 0},
+		{"the same, read by nobody, with the key that may do everything", ask("GET", "/maintenance/begin", false), false, 0},
+		{"the same, and a person has read it", ask("GET", "/maintenance/begin", true), false, 1},
+	} {
+		_, tests, skipped, err := ParseSet(pack(t, c.test), MinEngine, c.added)
+		if err != nil || len(tests) != c.loaded {
+			t.Errorf("%s: %d loaded, %v %v", c.name, len(tests), skipped, err)
+		}
+		if c.loaded == 0 && (len(skipped) != 1 || !strings.Contains(skipped[0].Reason, "none of the pages")) {
+			t.Errorf("%s: %v", c.name, skipped)
+		}
+	}
+	var form struct {
+		Defs struct{ Pages struct{ Enum []string } } `json:"$defs"`
+	}
+	if json.Unmarshal(schema.RealTest, &form) != nil || !slices.Equal(form.Defs.Pages.Enum, pages) {
+		t.Errorf("the schema has another list, which the packer goes by: %v", form.Defs.Pages.Enum)
+	}
+	for _, p := range pages {
+		if why := checkPath("GET", p); why != "" {
+			t.Errorf("%s is on the list and refused: %s", p, why)
+		}
 	}
 }
 

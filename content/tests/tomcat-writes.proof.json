@@ -1,10 +1,10 @@
 {
   "schema_version": "1.0",
   "test": "tomcat-writes",
-  "test_version": 1,
-  "test_sha256": "3d023a8cd4abedddb2a824b152e463b3d3b85747cc7514f55f5bac5573c6b755",
+  "test_version": 2,
+  "test_sha256": "f60a07fd9e0583bc025f95dfb95b67940b8cc4039b650da37c840c7a1ebec79e",
   "made_on": "2027-01-01",
-  "engine": "provaset 0.5.0, commit d27d5881b3fc",
+  "engine": "provaset 0.5.0, commit 4fa2b24b2dc0",
   "states": [
     {
       "kind": "open",
@@ -17,7 +17,7 @@
         "mkdir -p /usr/share/man/man1 && apt-get update -qq && apt-get install -y -qq --no-install-recommends openjdk-17-jre-headless >/dev/null 2>&1",
         "echo 'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian-security/20250301T000000Z bookworm-security main' > /etc/apt/sources.list && echo 'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/20250301T000000Z bookworm main' >> /etc/apt/sources.list && rm -f /etc/apt/sources.list.d/* && apt-get update -qq && apt-get install -y -qq --no-install-recommends tomcat10 >/dev/null 2>&1 && mkdir -p /var/lib/tomcat10/webapps/ROOT && echo hello > /var/lib/tomcat10/webapps/ROOT/index.html",
         "sed -i 's#<servlet-class>org.apache.catalina.servlets.DefaultServlet</servlet-class>#&<init-param><param-name>readonly</param-name><param-value>false</param-value></init-param>#' /etc/tomcat10/web.xml",
-        "mkdir -p /var/log/tomcat10 /tmp/t && CATALINA_HOME=/usr/share/tomcat10 CATALINA_BASE=/var/lib/tomcat10 CATALINA_TMPDIR=/tmp/t CATALINA_PID=/tmp/t.pid JAVA_OPTS='-Xmx128m' /usr/share/tomcat10/bin/catalina.sh start >/dev/null",
+        "mkdir -p /var/log/tomcat10 /tmp/t && CATALINA_HOME=/usr/share/tomcat10 CATALINA_BASE=/var/lib/tomcat10 CATALINA_TMPDIR=/tmp/t CATALINA_PID=/tmp/t.pid JAVA_OPTS='-Xmx128m' /usr/share/tomcat10/bin/catalina.sh start >/dev/null; for i in $(seq 90); do grep -q 'Server startup' /var/log/tomcat10/catalina.out && break; sleep 1; done",
         "/usr/sbin/sshd -E /var/log/sshd.log"
       ],
       "expected": "open",
@@ -34,6 +34,9 @@
               "POST",
               "PUT",
               "DELETE"
+            ],
+            "allow_first": [
+              "OPTIONS"
             ],
             "auth": [
               "none"
@@ -61,7 +64,7 @@
         "docker: debian12.Dockerfile",
         "mkdir -p /usr/share/man/man1 && apt-get update -qq && apt-get install -y -qq --no-install-recommends openjdk-17-jre-headless >/dev/null 2>&1",
         "echo 'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian-security/20250301T000000Z bookworm-security main' > /etc/apt/sources.list && echo 'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/20250301T000000Z bookworm main' >> /etc/apt/sources.list && rm -f /etc/apt/sources.list.d/* && apt-get update -qq && apt-get install -y -qq --no-install-recommends tomcat10 >/dev/null 2>&1 && mkdir -p /var/lib/tomcat10/webapps/ROOT && echo hello > /var/lib/tomcat10/webapps/ROOT/index.html",
-        "mkdir -p /var/log/tomcat10 /tmp/t && CATALINA_HOME=/usr/share/tomcat10 CATALINA_BASE=/var/lib/tomcat10 CATALINA_TMPDIR=/tmp/t CATALINA_PID=/tmp/t.pid JAVA_OPTS='-Xmx128m' /usr/share/tomcat10/bin/catalina.sh start >/dev/null",
+        "mkdir -p /var/log/tomcat10 /tmp/t && CATALINA_HOME=/usr/share/tomcat10 CATALINA_BASE=/var/lib/tomcat10 CATALINA_TMPDIR=/tmp/t CATALINA_PID=/tmp/t.pid JAVA_OPTS='-Xmx128m' /usr/share/tomcat10/bin/catalina.sh start >/dev/null; for i in $(seq 90); do grep -q 'Server startup' /var/log/tomcat10/catalina.out && break; sleep 1; done",
         "/usr/sbin/sshd -E /var/log/sshd.log"
       ],
       "expected": "shut",
@@ -76,6 +79,9 @@
               "GET",
               "HEAD",
               "POST"
+            ],
+            "allow_first": [
+              "OPTIONS"
             ],
             "auth": [
               "none"
@@ -104,7 +110,7 @@
         "mkdir -p /usr/share/man/man1 && apt-get update -qq && apt-get install -y -qq --no-install-recommends openjdk-17-jre-headless >/dev/null 2>&1",
         "apt-get update -qq && apt-get install -y -qq --no-install-recommends tomcat10 >/dev/null 2>&1 && mkdir -p /var/lib/tomcat10/webapps/ROOT && echo hello > /var/lib/tomcat10/webapps/ROOT/index.html",
         "sed -i 's#<servlet-class>org.apache.catalina.servlets.DefaultServlet</servlet-class>#&<init-param><param-name>readonly</param-name><param-value>false</param-value></init-param>#' /etc/tomcat10/web.xml",
-        "mkdir -p /var/log/tomcat10 /tmp/t && CATALINA_HOME=/usr/share/tomcat10 CATALINA_BASE=/var/lib/tomcat10 CATALINA_TMPDIR=/tmp/t CATALINA_PID=/tmp/t.pid JAVA_OPTS='-Xmx128m' /usr/share/tomcat10/bin/catalina.sh start >/dev/null",
+        "mkdir -p /var/log/tomcat10 /tmp/t && CATALINA_HOME=/usr/share/tomcat10 CATALINA_BASE=/var/lib/tomcat10 CATALINA_TMPDIR=/tmp/t CATALINA_PID=/tmp/t.pid JAVA_OPTS='-Xmx128m' /usr/share/tomcat10/bin/catalina.sh start >/dev/null; for i in $(seq 90); do grep -q 'Server startup' /var/log/tomcat10/catalina.out && break; sleep 1; done",
         "/usr/sbin/sshd -E /var/log/sshd.log"
       ],
       "expected": "open",
@@ -121,6 +127,9 @@
               "POST",
               "PUT",
               "DELETE"
+            ],
+            "allow_first": [
+              "OPTIONS"
             ],
             "auth": [
               "none"
@@ -146,7 +155,7 @@
       ],
       "made_with": [
         "docker: debian12.Dockerfile",
-        "nohup perl -MIO::Socket::INET -e '$s=IO::Socket::INET->new(LocalPort=>8080,LocalAddr=>\"0.0.0.0\",Listen=>5,ReuseAddr=>1);while($c=$s->accept){sysread($c,$b,4096);syswrite($c,\"HTTP/1.1 200 OK\\r\\nAllow: GET, HEAD, OPTIONS, PUT\\r\\nContent-Length: 0\\r\\nConnection: close\\r\\n\\r\\n\");close $c}' >/dev/null 2>&1 &",
+        "nohup perl -MIO::Socket::INET -e '$s=IO::Socket::INET->new(LocalPort=>8080,LocalAddr=>\"0.0.0.0\",Listen=>5,ReuseAddr=>1);while($c=$s->accept){sysread($c,$b,4096);syswrite($c,\"HTTP/1.1 200 OK\\r\\nAllow: OPTIONS, GET, HEAD, PUT\\r\\nContent-Length: 0\\r\\nConnection: close\\r\\n\\r\\n\");close $c}' >/dev/null 2>&1 &",
         "/usr/sbin/sshd -E /var/log/sshd.log"
       ],
       "expected": "open",
@@ -157,10 +166,13 @@
           "outcome": "answered",
           "fields": {
             "allow": [
+              "OPTIONS",
               "GET",
               "HEAD",
-              "OPTIONS",
               "PUT"
+            ],
+            "allow_first": [
+              "OPTIONS"
             ],
             "auth": [
               "none"
@@ -178,6 +190,55 @@
         }
       },
       "note": "A few lines of Perl that answer with PUT in the line Allow, as many programs with an interface for others do. No flaw of Tomcat is found, so a scan does not ask."
+    },
+    {
+      "kind": "other",
+      "name": "Tomcat 8.5.23, as Debian had it in 2017, readonly as it comes",
+      "software": [
+        "tomcat8 8.5.23-1",
+        "readonly is not set, which means true"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "mkdir -p /usr/share/man/man1 && apt-get update -qq && apt-get install -y -qq --no-install-recommends openjdk-17-jre-headless libecj-java >/dev/null 2>&1",
+        "echo 'deb [trusted=yes check-valid-until=no] http://snapshot.debian.org/archive/debian/20171101T000000Z sid main' > /etc/apt/sources.list && rm -f /etc/apt/sources.list.d/* && apt-get update -qq && apt-get install -y -qq --no-install-recommends tomcat8=8.5.23-1 tomcat8-common=8.5.23-1 libtomcat8-java=8.5.23-1 >/dev/null 2>&1; dpkg-query -W tomcat8",
+        "mkdir -p /var/log/tomcat8 /tmp/t && CATALINA_HOME=/usr/share/tomcat8 CATALINA_BASE=/var/lib/tomcat8 CATALINA_TMPDIR=/tmp/t CATALINA_PID=/tmp/t.pid JAVA_OPTS='-Xmx128m' /usr/share/tomcat8/bin/catalina.sh start >/dev/null; for i in $(seq 90); do grep -q 'Server startup' /var/log/tomcat8/catalina.out && break; sleep 1; done",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "not_checked",
+      "got": "not_checked",
+      "finding": false,
+      "answers": {
+        "options": {
+          "outcome": "answered",
+          "fields": {
+            "allow": [
+              "GET",
+              "HEAD",
+              "POST",
+              "PUT",
+              "DELETE",
+              "OPTIONS"
+            ],
+            "allow_first": [
+              "GET"
+            ],
+            "auth": [
+              "none"
+            ],
+            "dav": [
+              "none"
+            ],
+            "status": [
+              "200"
+            ],
+            "type": [
+              "none"
+            ]
+          }
+        }
+      },
+      "note": "Up to 8.5.30, 9.0.2 and at least 7.0.84 Tomcat says PUT whatever its setting is, and names GET first. The test takes that for no answer."
     }
   ],
   "row": [
@@ -192,7 +253,7 @@
       "lines": [
         {
           "text": "ADDRESS - - [N/Jan/N:N:N:N +N] \"OPTIONS / HTTP/N.N\" N -",
-          "count": 200
+          "count": 201
         }
       ],
       "alarming": 0
@@ -208,7 +269,7 @@
       "lines": [
         {
           "text": "ADDRESS - - [N/Jan/N:N:N:N +N] \"OPTIONS / HTTP/N.N\" N -",
-          "count": 202
+          "count": 201
         }
       ],
       "alarming": 0
@@ -219,13 +280,13 @@
     "commands": 0,
     "sent_bytes": 132,
     "received_bytes": 138,
-    "median_ms": 56.69,
-    "target_cpu_ms": 17.58,
+    "median_ms": 492.32,
+    "target_cpu_ms": 54.31,
     "how": "median of 200 runs. Processor time: that of the whole machine during the row, divided by 200, with one login"
   },
   "not_proven": [
     "Other programs. Apache 2.4.72 with WebDAV takes files and does not say PUT for the page /, so the same question says shut there. The test is good for Tomcat alone",
-    "Tomcat 9 and 11, and Tomcat on Windows",
+    "Tomcat 9, 10.0 and 11, whose source says the same as that of 10.1, and Tomcat on Windows",
     "Applications that answer OPTIONS themselves. Without an Allow header the result is \"not checked\"",
     "Whether a file can be put. Nobody tried it, because that would write"
   ]

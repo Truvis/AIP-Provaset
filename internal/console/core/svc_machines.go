@@ -204,6 +204,9 @@ func (s *MachineService) Create(ctx context.Context, p Principal, in NewMachine)
 		} else if ok {
 			return alreadyThere(old.Kind, old.Name)
 		}
+		if err := mayChangeTags(ctx, tx, p, now, nil, d.machine.Tags); err != nil {
+			return err
+		}
 		if err := tx.InsertMachine(ctx, d.machine); err != nil {
 			return err
 		}
@@ -287,8 +290,12 @@ func (s *MachineService) change(ctx context.Context, tx Tx, p Principal, id stri
 		}
 		e.credential = nil
 	}
+	tags := m.Tags
 	details, err := e.apply(&m)
 	if err != nil || len(details) == 0 {
+		return false, err
+	}
+	if err := mayChangeTags(ctx, tx, p, now, tags, m.Tags); err != nil {
 		return false, err
 	}
 	if id := details["credential"]; id != "" {

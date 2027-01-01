@@ -355,11 +355,18 @@ Firewalls, gateways, switches, storage systems, VMware and other appliances. `do
 
 - **Shut is shut for us.** The result holds for the account of the scan, from the place of the scanner, at that moment. Another account can have more rights, and a neighbour in the same network can reach a port that the scanner cannot. So a shut door never closes a finding and never lowers one.
 - **Open is not "was attacked successfully".** The test tries the door and not the flaw. For a flaw that needs more than this door, the finding keeps its answer.
-- **Only a few flaws have a test.** Twelve tests are there, for 37 flaws. Of the 200 newest entries on the list of attacked flaws, a harmless question is possible for 61, and only 27 of them are about programs that we can get to prove it (`docs/research/real-tests.md`).
+- **Only a few flaws have a test.** Twelve tests are there, for 33 flaws. Of the 200 newest entries on the list of attacked flaws, a harmless question is possible for 48, and for less than half of them we can get the program to prove it (`docs/research/real-tests.md`).
 - **Two kinds of sockets are mostly not checked.** When AF_ALG or SCTP is not loaded, asking would load it for good. The scan leaves it alone and says "not checked", although the kernel would open that door for everybody.
 - **Ubuntu from 23.10 on:** the question for namespaces is not put, because each try leaves a line with DENIED in the log of the kernel.
 - **Small images** have neither perl nor python. Questions to the kernel are "not checked" there, except the two that `unshare` answers.
 - **A server on 127.0.0.1** is not asked.
+- **Programs that watch for attacks.** The list of their directories is from public knowledge and was not tried with the real products. One that is not on it, or that lies elsewhere, can report a question to the kernel. Falco and audit rules that somebody wrote can do so too.
+- **BIND with `forward only` or without its empty zones**, that looks names up for its own networks only, writes one line with "denied" for a question. fail2ban blocks after five by default, and the scanner asks once in a scan.
+- **Who answers on a port is not always known.** A rule of the firewall on the machine, or a proxy in the mode for TCP, can lead a port to another program or another machine. The scanner sees the account that owns the port and no more. A port can also change hands between the look at it and the question.
+- **A web page that does something for a GET.** A test that a person has read may ask for a path that is not on the list of the engine. The words that are refused are a net with holes, so the person has to know the page.
+- **A yes can go away by itself.** When a test found a door open and the next scan cannot ask (a limit, a firewall, a switch), the finding has the answer of the settings again. The report of each scan says what was tried in it.
+- **Redis that answers PING** may still refuse EVAL, which the flaw in Lua needs. So that test never makes the finding a yes by itself.
+- **Nobody can take a test of the daily run back with a tool yet.** The scanner understands the list `taken_back` in the first part. The program that makes the first part does not write one, because that part carries no tests so far. Until then a bad test ends with the next run of the part that adds, or when its key is taken out of the trust directory.
 - **The tests were proven on Debian 12 and 13**, on machines that we made. The proof beside each test names what nobody tried.
 
 ### 7.5 What version rows from feeds cannot tell

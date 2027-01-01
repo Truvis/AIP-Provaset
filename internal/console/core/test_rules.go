@@ -157,6 +157,36 @@ func MayChangeTestRules(p Principal, now time.Time, before, after []policy.Rule)
 	return nil
 }
 
+// mayChangeTags holds the tags of a machine to the same right as the rules that hang on them. A
+// tag that switches unusual input on for a machine, and one that keeps it off, is set and taken
+// away by an admin who has just given the password again. Else whoever may write a tag could
+// switch the tests on without knowing it.
+func mayChangeTags(ctx context.Context, r SettingReader, p Principal, now time.Time, before, after []string) error {
+	rules, err := storedTestRules(ctx, r)
+	if err != nil {
+		return err
+	}
+	has := func(tags []string, name string) bool {
+		return slices.ContainsFunc(tags, func(t string) bool { return strings.EqualFold(t, name) })
+	}
+	for _, x := range rules.Policies {
+		name, isTag := strings.CutPrefix(x.At, policy.Tag+":")
+		on, set := x.Set[policy.TestsTouch]
+		if !isTag || !set || !x.Until.IsZero() && !now.Before(x.Until) || has(before, name) == has(after, name) || has(after, name) != on {
+			continue
+		}
+		what := "The tag " + Visible(name, 100) + " switches tests with unusual input on for its machines. "
+		if !on {
+			what = "The tag " + Visible(name, 100) + " keeps tests with unusual input away from its machines. "
+		}
+		if err := p.Require(RoleAdmin); err != nil {
+			return &Error{Code: CodeForbidden, Field: "tags", Message: what + "Only an admin can change it."}
+		}
+		return p.RequireProof(now)
+	}
+	return nil
+}
+
 func sameRule(a, b policy.Rule) bool {
 	x, _ := json.Marshal(a)
 	y, _ := json.Marshal(b)

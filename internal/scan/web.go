@@ -86,7 +86,7 @@ func (s *scanner) web(ctx context.Context, tr *model.TargetReport, found *answer
 			len(tr.DetectionsFailed), len(tr.DetectionsFailed)+tr.DetectionsEvaluated))
 	}
 	if tr.Error == "" {
-		s.tries(ctx, tr, *found, s.webPlace(tr.Target))
+		s.tries(ctx, tr, *found, s.webPlace(ctx, tr.Target))
 	}
 }
 

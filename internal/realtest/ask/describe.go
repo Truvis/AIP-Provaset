@@ -39,7 +39,7 @@ func describe(s realtest.Step, spot Spot) string {
 			return "EHLO provaset.invalid, QUIT"
 		}
 	case realtest.StepUDPAsk:
-		return "a question for localhost. with the wish for recursion"
+		return "a question for the zone 127.in-addr.arpa, without the wish that the server asks others"
 	case realtest.StepKernelAsk:
 		switch s.Question {
 		case realtest.QuestionUserNS:
@@ -101,7 +101,7 @@ func Repeat(s realtest.Step, spot Spot, target string) string {
 			return "openssl s_client -starttls smtp -connect " + spot.Address + " -name provaset.invalid < /dev/null"
 		}
 	case realtest.StepUDPAsk:
-		return "dig @" + host + " -p " + port + " localhost. A +recurse | grep flags"
+		return "dig @" + host + " -p " + port + " 127.in-addr.arpa. SOA +norecurse | grep flags"
 	case realtest.StepKernelAsk:
 		switch s.Question {
 		case realtest.QuestionUserNS:

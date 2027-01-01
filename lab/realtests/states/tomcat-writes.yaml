@@ -9,9 +9,9 @@ states:
     start:
       - &writes |-
         sed -i 's#<servlet-class>org.apache.catalina.servlets.DefaultServlet</servlet-class>#&<init-param><param-name>readonly</param-name><param-value>false</param-value></init-param>#' /etc/tomcat10/web.xml
-      - &tomcat mkdir -p /var/log/tomcat10 /tmp/t && CATALINA_HOME=/usr/share/tomcat10 CATALINA_BASE=/var/lib/tomcat10 CATALINA_TMPDIR=/tmp/t CATALINA_PID=/tmp/t.pid JAVA_OPTS='-Xmx128m' /usr/share/tomcat10/bin/catalina.sh start >/dev/null
+      - &tomcat mkdir -p /var/log/tomcat10 /tmp/t && CATALINA_HOME=/usr/share/tomcat10 CATALINA_BASE=/var/lib/tomcat10 CATALINA_TMPDIR=/tmp/t CATALINA_PID=/tmp/t.pid JAVA_OPTS='-Xmx128m' /usr/share/tomcat10/bin/catalina.sh start >/dev/null; for i in $(seq 90); do grep -q 'Server startup' /var/log/tomcat10/catalina.out && break; sleep 1; done
       - &ssh /usr/sbin/sshd -E /var/log/sshd.log
-    wait: 12
+    wait: 5
     software: ["dpkg-query -W tomcat10"]
     expected: open
     finding: true
@@ -20,7 +20,7 @@ states:
     name: The same as it comes, readonly
     install: *old
     start: [*tomcat, *ssh]
-    wait: 12
+    wait: 5
     software: ["dpkg-query -W tomcat10"]
     expected: shut
     finding: true
@@ -31,7 +31,7 @@ states:
       - mkdir -p /usr/share/man/man1 && apt-get update -qq && apt-get install -y -qq --no-install-recommends openjdk-17-jre-headless >/dev/null 2>&1
       - apt-get update -qq && apt-get install -y -qq --no-install-recommends tomcat10 >/dev/null 2>&1 && mkdir -p /var/lib/tomcat10/webapps/ROOT && echo hello > /var/lib/tomcat10/webapps/ROOT/index.html
     start: [*writes, *tomcat, *ssh]
-    wait: 12
+    wait: 5
     software: ["dpkg-query -W tomcat10"]
     expected: open
     finding: false
@@ -40,14 +40,27 @@ states:
     note: A few lines of Perl that answer with PUT in the line Allow, as many programs with an interface for others do. No flaw of Tomcat is found, so a scan does not ask.
     start:
       - |-
-        nohup perl -MIO::Socket::INET -e '$s=IO::Socket::INET->new(LocalPort=>8080,LocalAddr=>"0.0.0.0",Listen=>5,ReuseAddr=>1);while($c=$s->accept){sysread($c,$b,4096);syswrite($c,"HTTP/1.1 200 OK\r\nAllow: GET, HEAD, OPTIONS, PUT\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");close $c}' >/dev/null 2>&1 &
+        nohup perl -MIO::Socket::INET -e '$s=IO::Socket::INET->new(LocalPort=>8080,LocalAddr=>"0.0.0.0",Listen=>5,ReuseAddr=>1);while($c=$s->accept){sysread($c,$b,4096);syswrite($c,"HTTP/1.1 200 OK\r\nAllow: OPTIONS, GET, HEAD, PUT\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");close $c}' >/dev/null 2>&1 &
       - *ssh
     target: "http://{address}:8080"
     software: ["perl -e 'print $^V'"]
     expected: open
     finding: false
+  - kind: other
+    name: Tomcat 8.5.23, as Debian had it in 2017, readonly as it comes
+    note: Up to 8.5.30, 9.0.2 and at least 7.0.84 Tomcat says PUT whatever its setting is, and names GET first. The test takes that for no answer.
+    install:
+      - mkdir -p /usr/share/man/man1 && apt-get update -qq && apt-get install -y -qq --no-install-recommends openjdk-17-jre-headless libecj-java >/dev/null 2>&1
+      - echo 'deb [trusted=yes check-valid-until=no] http://snapshot.debian.org/archive/debian/20171101T000000Z sid main' > /etc/apt/sources.list && rm -f /etc/apt/sources.list.d/* && apt-get update -qq && apt-get install -y -qq --no-install-recommends tomcat8=8.5.23-1 tomcat8-common=8.5.23-1 libtomcat8-java=8.5.23-1 >/dev/null 2>&1; dpkg-query -W tomcat8
+    start:
+      - mkdir -p /var/log/tomcat8 /tmp/t && CATALINA_HOME=/usr/share/tomcat8 CATALINA_BASE=/var/lib/tomcat8 CATALINA_TMPDIR=/tmp/t CATALINA_PID=/tmp/t.pid JAVA_OPTS='-Xmx128m' /usr/share/tomcat8/bin/catalina.sh start >/dev/null; for i in $(seq 90); do grep -q 'Server startup' /var/log/tomcat8/catalina.out && break; sleep 1; done
+      - *ssh
+    wait: 5
+    software: ["dpkg-query -W tomcat8", "grep -A2 '<param-name>readonly' /etc/tomcat8/web.xml || echo readonly is not set, which means true"]
+    expected: not_checked
+    finding: false
 not_proven:
   - "Other programs. Apache 2.4.72 with WebDAV takes files and does not say PUT for the page /, so the same question says shut there. The test is good for Tomcat alone"
-  - Tomcat 9 and 11, and Tomcat on Windows
+  - Tomcat 9, 10.0 and 11, whose source says the same as that of 10.1, and Tomcat on Windows
   - Applications that answer OPTIONS themselves. Without an Allow header the result is "not checked"
   - Whether a file can be put. Nobody tried it, because that would write

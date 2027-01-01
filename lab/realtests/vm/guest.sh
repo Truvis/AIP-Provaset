@@ -18,6 +18,9 @@ ExecStart=/bin/sh -c 'ssh-keygen -A; for u in /root /home/scan; do mkdir -p $u/.
 WantedBy=multi-user.target
 U
 systemctl enable rt-key.service >/dev/null 2>&1
+# The journal of Debian switches the audit trail of the kernel off when it starts. Where it is on,
+# as on every Red Hat system, a question to the kernel can leave lines there, so here it is on.
+mkdir -p /etc/systemd/journald.conf.d && printf '[Journal]\nAudit=yes\n' > /etc/systemd/journald.conf.d/audit.conf
 for u in apt-daily.timer apt-daily-upgrade.timer man-db.timer e2scrub_all.timer fstrim.timer systemd-networkd-wait-online.service getty@tty1.service; do systemctl mask $u >/dev/null 2>&1 || true; done
 : > /etc/machine-id
 echo 'LABEL=rtroot / ext4 defaults 0 1' > /etc/fstab

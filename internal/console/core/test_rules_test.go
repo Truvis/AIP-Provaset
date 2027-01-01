@@ -85,3 +85,48 @@ func TestTestRules(t *testing.T) {
 		}
 	}
 }
+
+// TestTagsThatSwitchTestsOn: whoever may write a tag cannot switch unusual input on with it, nor
+// take the tag away that keeps it off.
+func TestTagsThatSwitchTestsOn(t *testing.T) {
+	b := newBench(t)
+	scans, machines := core.NewScanService(b.store, b.engine, b.now), core.NewMachineService(core.MachineOptions{Store: b.store, Engine: b.engine, Now: b.now})
+	fresh := admin
+	fresh.ProofAt = b.now()
+	_, err := scans.SetTestRules(bg, fresh, []policy.Rule{rule("tag:lab", policy.TestsTouch, true, time.Time{}), rule("tag:spared", policy.TestsTouch, false, time.Time{}), rule("tag:old", policy.TestsAsk, false, time.Time{})})
+	no(t, err)
+	tags := func(s ...string) *[]string { return &s }
+	web := b.machine("web-01", "web")
+	for _, c := range []struct {
+		name string
+		p    core.Principal
+		to   *[]string
+		code core.Code
+	}{
+		{"an operator sets the tag", operator, tags("web", "LAB"), core.CodeForbidden},
+		{"an admin without the password", admin, tags("web", "lab"), core.CodeProofRequired},
+		{"an admin with the password", fresh, tags("web", "lab"), ""},
+		{"an operator sets another one", operator, tags("web", "lab", "old"), ""},
+		{"an operator takes it away", operator, tags("web"), ""},
+		{"an operator keeps the tests away", operator, tags("web", "spared"), ""},
+		{"an operator lets them in again", operator, tags("web"), core.CodeForbidden},
+	} {
+		_, err := machines.Update(bg, c.p, web.ID, core.MachineChange{Tags: c.to})
+		if code := codeOf(err); code != c.code {
+			t.Errorf("%s: %v, want %q", c.name, err, c.code)
+		}
+	}
+	if _, err := machines.ChangeMany(bg, operator, core.MachineSelection{IDs: []string{web.ID}}, core.MachineBulkChange{AddTags: []string{"lab"}}); codeOf(err) != core.CodeForbidden {
+		t.Errorf("many at once: %v", err)
+	}
+	if _, err := machines.Create(bg, operator, core.NewMachine{Name: "web-02", Kind: core.AccessWeb, URL: "http://10.1.2.3", Tags: []string{"lab"}}); codeOf(err) != core.CodeForbidden {
+		t.Errorf("a new machine: %v", err)
+	}
+}
+
+func codeOf(err error) core.Code {
+	if err == nil {
+		return ""
+	}
+	return core.AsError(err).Code
+}

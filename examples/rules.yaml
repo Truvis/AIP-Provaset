@@ -16,7 +16,7 @@
 #
 #   organisation
 #   network:10.1.0.0/16
-#   kind:server               only where the caller knows the kind
+#   kind:server               refused for now: nothing here knows the kind of a machine
 #   tag:fragile               its machines stand under "tags"
 #   device:ssh://scan@10.1.2.3
 #

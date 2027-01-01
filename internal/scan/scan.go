@@ -34,6 +34,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"runtime/debug"
 	"slices"
@@ -188,6 +189,9 @@ type Options struct {
 	// ssh:// go through Open.Dial. When HTTPClient is set and Dial is not, no real test asks a
 	// web address: the caller limits where the scanner may connect to, and gave no way.
 	Dial func(ctx context.Context, network, address string) (net.Conn, error)
+	// Lookup finds the addresses of a name for real tests, those alone that the scanner may
+	// connect to. Nil means the resolver of the system.
+	Lookup func(ctx context.Context, host string) ([]netip.Addr, error)
 	// OnTried, when set, is called for every real test that was meant for a target, also for
 	// one that was not run.
 	OnTried func(target string, t model.Tried)
