@@ -332,9 +332,9 @@ def test_the_check_of_the_example_passes_lint_and_its_tests():
     ("/bin/check %U", "unknown"), ("/bin/check %%u", "unknown"), ("/bin/check", "unknown"), ("", "unknown"), ("Disabled", "unknown"),
 ])  # fmt: skip
 def test_a_character_that_is_replaced_stands_anywhere_in_a_command(value, means):
-    assert templates.value_means(check("global/check password script", "contains", ["%u"]), value) == means
+    assert templates.value_means(check("global/check password script", "contains", ["%u"]), value) == (means if means == "true" else templates.UNKNOWN)
 
 
 def test_a_word_of_a_list_is_a_whole_word():
     one = check("x", "contains", ["fruit"])
-    assert [templates.value_means(one, v) for v in ("catia fruit", "fruit,catia", "fruitless")] == ["true", "true", "unknown"]
+    assert [templates.value_means(one, v) for v in ("catia fruit", "fruit,catia", "fruitless")] == ["true", "true", templates.UNKNOWN]
