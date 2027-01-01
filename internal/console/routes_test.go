@@ -646,7 +646,11 @@ func reportsAndMessages(t *testing.T, c *client, machine, schedule string) {
 	c.page("/reports/plans/"+after, "It runs when the scan of the schedule has ended")
 	monthly := c.page("/reports/new?type=executive").submit("/reports", url.Values{"when": {"plan"}, "every": {"month"}, "mday": {"1"}, "time": {"07:00"}, "pname": {"Every month"}, "period": {"month"}, "format": {"html"}}, 303, "/reports/plans/"+anID)
 	to := "/reports/plans/" + monthly.id()
-	monthly.follow("The report Every month is planned", "1 January")
+	next := time.Now().UTC()
+	if next = time.Date(next.Year(), next.Month(), 1, 7, 0, 0, 0, time.UTC); !next.After(time.Now()) {
+		next = next.AddDate(0, 1, 0)
+	}
+	monthly.follow("The report Every month is planned", next.Format("2 January"))
 	c.page("/reports/plans", "2 of 2 are on")
 	c.page(to).submit(to, url.Values{"do": {"off"}}, 303, to)
 	c.page(to, "Switch on").submit(to, url.Values{"do": {"on"}}, 303, to)
