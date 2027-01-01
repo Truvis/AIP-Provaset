@@ -529,6 +529,9 @@ type ExceptionWriter interface {
 	InsertException(ctx context.Context, x Exception) (int, error)
 	ExtendException(ctx context.Context, id string, e ExceptionExtension) error
 	EndException(ctx context.Context, id string, reason EndReason, by Actor, at time.Time) error
+	InsertExceptions(ctx context.Context, xs []Exception) (int, error)
+	ExtendExceptions(ctx context.Context, ids []string, e ExceptionExtension) error
+	EndExceptions(ctx context.Context, ids []string, reason EndReason, by Actor, at time.Time) error
 	EndExpiredExceptions(ctx context.Context, now time.Time, by Actor) (int, error)
 }
 ```
@@ -1394,6 +1397,7 @@ type Vulnerabilities interface {
 
 type VulnerabilityReader interface {
 	VulnCells(ctx context.Context, f FindingFilter) ([]VulnCell, error)
+	VulnExceptions(ctx context.Context, thing Fix) ([]string, error)
 	VulnTexts(ctx context.Context, text string) ([]Fix, error)
 	VulnDates(ctx context.Context, f FindingFilter) ([]VulnPlace, error)
 	VulnPlaces(ctx context.Context, f FindingFilter, things []Fix) ([]VulnPlace, error)

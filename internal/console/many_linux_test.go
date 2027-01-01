@@ -194,19 +194,21 @@ func TestPagesOfManyMachines(t *testing.T) {
 			t.Errorf("%s takes %d ms", path, min(took[len(took)/2], processor).Milliseconds())
 		}
 	}
-	// A decision about a few hundred findings, and back again.
+	// A decision about some hundred findings and about all flaws of a kernel, and back again.
 	until := time.Now().UTC().AddDate(0, 0, 30).Format(time.DateOnly)
-	for _, x := range []struct {
-		what string
-		form url.Values
-	}{{"accepted", url.Values{"form": {"ask"}, "status": {"accepted"}, "reason": {"The window is in January"}, "until": {until}}}, {"opened again", url.Values{"status": {"open"}}}} {
-		begin, before := time.Now(), processorTime()
-		page := c.page(ssh)
-		if x.what == "accepted" {
-			page = c.page(ssh + "?ask=accepted")
+	for _, about := range []string{ssh, waits} {
+		for _, x := range []struct {
+			what string
+			form url.Values
+		}{{"accepted", url.Values{"form": {"ask"}, "status": {"accepted"}, "reason": {"The window is in January"}, "until": {until}}}, {"opened again", url.Values{"status": {"open"}}}} {
+			begin, before := time.Now(), processorTime()
+			page := c.page(about)
+			if x.what == "accepted" {
+				page = c.page(about + "?ask=accepted")
+			}
+			a := page.submit(about, x.form, 303, about)
+			t.Logf("%s on %d machines: %d ms, processor %d ms", x.what, manyMachines/3, time.Since(begin).Milliseconds(), (processorTime() - before).Milliseconds())
+			a.follow()
 		}
-		a := page.submit(ssh, x.form, 303, ssh)
-		t.Logf("%s on %d machines: %d ms, processor %d ms", x.what, manyMachines/3, time.Since(begin).Milliseconds(), (processorTime() - before).Milliseconds())
-		a.follow()
 	}
 }

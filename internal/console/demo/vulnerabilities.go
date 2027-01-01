@@ -528,24 +528,45 @@ func (t *deskTx) EndExpiredExceptions(context.Context, time.Time, core.Actor) (i
 	return 0, nil
 }
 
-func (t *deskTx) InsertException(ctx context.Context, x core.Exception) (int, error) {
+func (t *deskTx) InsertExceptions(ctx context.Context, xs []core.Exception) (int, error) {
 	w, done := t.open(ctx)
 	defer done()
-	f := w.findingAt[x.FindingID]
-	if f == nil {
-		return 0, gone("finding")
+	n := 0
+	for _, x := range xs {
+		f := w.findingAt[x.FindingID]
+		if f == nil || f.ExceptionID != "" {
+			continue
+		}
+		e := &exception{Exception: x}
+		e.DetectionID, e.DetectionSHA256 = f.DetectionID, f.DetectionSHA256
+		e.Machine, e.Exposed, e.MaxPriority = ref(f), f.Verdict.Actionable(), f.Priority
+		w.cover(e, f, w.now())
+		w.exceptions = append(w.exceptions, e)
+		n++
 	}
-	e := &exception{Exception: x}
-	e.Machine, e.Exposed, e.MaxPriority = ref(f), f.Verdict.Actionable(), f.Priority
-	w.cover(e, f, w.now())
-	w.exceptions = append(w.exceptions, e)
-	return 1, nil
+	return n, nil
 }
 
-func (t *deskTx) ExtendException(ctx context.Context, id string, e core.ExceptionExtension) error {
-	return t.store.all.Exceptions.Extend(ctx, boss, []string{id}, e.Reason, e.To)
+func (t *deskTx) VulnExceptions(ctx context.Context, thing core.Fix) ([]string, error) {
+	w, done := t.open(ctx)
+	defer done()
+	lists, err := w.ofThings(core.FindingFilter{States: []core.FindingState{core.FindingAccepted, core.FindingFalseAlarm}}, []core.Fix{thing})
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, f := range lists[0] {
+		if f.ExceptionID != "" && !slices.Contains(out, f.ExceptionID) {
+			out = append(out, f.ExceptionID)
+		}
+	}
+	return out, nil
 }
 
-func (t *deskTx) EndException(ctx context.Context, id string, _ core.EndReason, _ core.Actor, _ time.Time) error {
-	return t.store.all.Exceptions.Revoke(ctx, boss, []string{id})
+func (t *deskTx) ExtendExceptions(ctx context.Context, ids []string, e core.ExceptionExtension) error {
+	return t.store.all.Exceptions.Extend(ctx, boss, ids, e.Reason, e.To)
+}
+
+func (t *deskTx) EndExceptions(ctx context.Context, ids []string, _ core.EndReason, _ core.Actor, _ time.Time) error {
+	return t.store.all.Exceptions.Revoke(ctx, boss, ids)
 }

@@ -1460,38 +1460,25 @@ func (s *VulnService) accept(ctx context.Context, tx Tx, p Principal, t *thing, 
 	}
 	n := 0
 	if t.decided() { // the same decision with another end
-		ids, err := s.exceptionsOf(ctx, tx, t)
+		ids, err := tx.VulnExceptions(ctx, t.fix)
 		if err != nil {
 			return err
 		}
-		for _, id := range ids {
-			x, err := tx.Exception(ctx, id)
-			if err != nil {
-				return err
-			}
-			if err := tx.ExtendException(ctx, id, ExceptionExtension{At: now, By: p.Actor(), Reason: reason, From: x.ExpiresAt, To: until.UTC()}); err != nil {
-				return err
-			}
-			n++
+		if err := tx.ExtendExceptions(ctx, ids, ExceptionExtension{At: now, By: p.Actor(), Reason: reason, To: until.UTC()}); err != nil {
+			return err
 		}
+		n = len(ids)
 	} else {
 		ids, err := tx.SelectedFindings(ctx, FindingSelection{Filter: new(t.fix.Filter(FindingFilter{States: []FindingState{FindingOpen}}))})
 		if err != nil {
 			return err
 		}
-		for _, id := range ids {
-			f, err := tx.Finding(ctx, id)
-			if err != nil {
-				return err
-			}
-			if f.ExceptionID != "" {
-				continue
-			}
-			x := Exception{ID: NewID(), Kind: kind, Scope: ScopeFinding, DetectionID: f.DetectionID, FindingID: f.ID, DetectionSHA256: f.DetectionSHA256, Reason: reason, CreatedBy: p.Actor(), CreatedAt: now, ExpiresAt: until.UTC()}
-			if _, err := tx.InsertException(ctx, x); err != nil {
-				return err
-			}
-			n++
+		xs := make([]Exception, len(ids))
+		for i, id := range ids {
+			xs[i] = Exception{ID: NewID(), Kind: kind, Scope: ScopeFinding, FindingID: id, Reason: reason, CreatedBy: p.Actor(), CreatedAt: now, ExpiresAt: until.UTC()}
+		}
+		if n, err = tx.InsertExceptions(ctx, xs); err != nil {
+			return err
 		}
 	}
 	e := p.Entry(now, ActionVulnAccept, Object{Kind: "vulnerability", ID: t.Key, Name: t.Name})
@@ -1499,36 +1486,13 @@ func (s *VulnService) accept(ctx context.Context, tx Tx, p Principal, t *thing, 
 	return tx.AddAudit(ctx, e)
 }
 
-// exceptionsOf are those in force on the findings of a thing.
-func (s *VulnService) exceptionsOf(ctx context.Context, r Reader, t *thing) ([]string, error) {
-	var ids []string
-	seen := map[string]bool{}
-	for page := (Page{Limit: MaxPageSize}); ; {
-		list, err := r.Findings(ctx, t.fix.Filter(FindingFilter{States: []FindingState{FindingAccepted, FindingFalseAlarm}}), SortFindingUrgency, Descending, page)
-		if err != nil {
-			return nil, err
-		}
-		for _, f := range list.Items {
-			if f.ExceptionID != "" && !seen[f.ExceptionID] {
-				seen[f.ExceptionID] = true
-				ids = append(ids, f.ExceptionID)
-			}
-		}
-		if page.Cursor = list.Next; page.Cursor == "" {
-			return ids, nil
-		}
-	}
-}
-
 func (s *VulnService) reopen(ctx context.Context, tx Tx, p Principal, t *thing, now time.Time) error {
-	ids, err := s.exceptionsOf(ctx, tx, t)
+	ids, err := tx.VulnExceptions(ctx, t.fix)
 	if err != nil {
 		return err
 	}
-	for _, id := range ids {
-		if err := tx.EndException(ctx, id, EndRevoked, p.Actor(), now); err != nil {
-			return err
-		}
+	if err := tx.EndExceptions(ctx, ids, EndRevoked, p.Actor(), now); err != nil {
+		return err
 	}
 	e := p.Entry(now, ActionVulnReopen, Object{Kind: "vulnerability", ID: t.Key, Name: t.Name})
 	e.Details = map[string]string{"exceptions": strconv.Itoa(len(ids))}
