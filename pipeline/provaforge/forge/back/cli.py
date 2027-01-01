@@ -84,6 +84,7 @@ def _pictures(args: argparse.Namespace, cve: str) -> list[str]:
             try:
                 space.need(args.name_prefix, args.image_prefix, cve, on_demand.ROOM)
                 lab.build([name])
+                space.mark(lab.tag(name), cve)
                 made.append(lab.tag(name))
             except PipelineError as exc:
                 info(f"{cve}: no image {name}: {exc}")

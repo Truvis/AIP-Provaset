@@ -62,6 +62,11 @@ def images(image_prefix: str) -> list[dict[str, str]]:
     return out
 
 
+def mark(image: str, cve: str) -> None:
+    """Says on an image of a fixture for which flaw it was made, so that it goes like the others, also when the run is cut off."""
+    subprocess.run(["docker", "build", "-q", "-t", image, "-"], input=f"FROM {image}\nLABEL {LABEL}={cve}\n", capture_output=True, text=True, check=False, timeout=300)
+
+
 def remove(image_prefix: str, cve: str | None = None, keep: tuple[str, ...] = ()) -> int:
     """Takes the images of one flaw away, or of all. Docker refuses one that a container uses, and that is right."""
     gone = 0
