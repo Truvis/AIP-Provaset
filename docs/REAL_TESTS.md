@@ -46,7 +46,7 @@ The list is closed. It stands in `internal/realtest/steps.go`, and the schema ha
 | Step | Asked from | Values | Fields of the answer |
 | --- | --- | --- | --- |
 | `ssh-hello` | the network | none | `software`, `kex`, `host_keys`, `ciphers`, `macs`, `compression` |
-| `tls-hello` | the network | `versions` (`1.0` to `1.3`), `alpn` (`h2`, `http/1.1`) | `version`, `cipher`, `alpn` |
+| `tls-hello` | the network | `versions` (`1.0` to `1.3`), `alpn` (`h2`, `http/1.1`) | `version`, `cipher`, `alpn`, `alert` |
 | `http` | the network | `method`, `path` | `status`, `allow`, `dav`, `auth`, `type` |
 | `tcp-ask` | the network | `phrase`: `redis-ping`, `mongodb-hello`, `mongodb-hello-zlib`, `smtp-ehlo` | by phrase, below |
 | `udp-ask` | the network | `question`: `dns-recursion` | by question, below |
@@ -70,7 +70,7 @@ Reads the list of methods that an SSH server offers in its first packet (RFC 425
 
 ### 3.2 `tls-hello`
 
-Opens TLS and closes it again. Nothing is sent through it. The certificate is not checked, because nothing is trusted to the other side.
+Opens TLS and closes it again. Nothing is sent through it. A server that ends it with a word of the protocol ("protocol version") has answered: the word is in `alert`, and the other fields are missing. The certificate is not checked, because nothing is trusted to the other side.
 
 ### 3.3 `tcp-ask` and `udp-ask`
 
@@ -104,7 +104,7 @@ Runs on the machine through the login of the scan, as its ordinary account. The 
 | `bpf-program` | `bpf(BPF_PROG_LOAD)`, a socket filter of two instructions: return 0 | systemd, as root |
 | `perf-own-process` | `perf_event_open`, a clock of the own process, switched off | `perf stat` |
 | `io-uring` | `io_uring_setup` with one place | databases, QEMU |
-| `socket` | `socket()` of one family of a closed list: `sctp`, `alg`, `tipc`, `rds`, `vsock`, `can`, `mptcp` | programs for these networks |
+| `socket` | `socket()` of one family of a closed list: `sctp`, `tipc`, `alg`, `mptcp` | programs for these networks |
 
 - **Root is no ordinary account.** A login as root, or one that has any capability, gives `not-asked`. What root may do says nothing about others.
 - A container that may not do it says so for this container, and the result names it as "from inside a container".

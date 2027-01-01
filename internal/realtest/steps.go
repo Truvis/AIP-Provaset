@@ -21,21 +21,28 @@ const (
 
 // Phrases of tcp-ask.
 const (
-	PhraseRedisPing     = "redis-ping"
-	PhraseMongoHello    = "mongodb-hello"
-	PhraseMongoHelloZ   = "mongodb-hello-zlib"
-	PhraseSMTPEhlo      = "smtp-ehlo"
-	QuestionDNS         = "dns-recursion"
-	QuestionUserNS      = "user-namespace"
-	QuestionUserNet     = "user-network"
-	QuestionBPF         = "bpf-program"
-	QuestionPerf        = "perf-own-process"
-	QuestionIOUring     = "io-uring"
-	QuestionSocket      = "socket"
-	AnswerTaken         = "taken"   // the kernel did what was asked
-	AnswerRefused       = "refused" // it said no
-	wordNone            = "none"    // the server says nothing about it, or offers none
-	maxStepsOverNetwork = 4
+	PhraseRedisPing   = "redis-ping"
+	PhraseMongoHello  = "mongodb-hello"
+	PhraseMongoHelloZ = "mongodb-hello-zlib"
+	PhraseSMTPEhlo    = "smtp-ehlo"
+)
+
+// Questions of udp-ask and kernel-ask.
+const (
+	QuestionDNS     = "dns-recursion"
+	QuestionUserNS  = "user-namespace"
+	QuestionUserNet = "user-network"
+	QuestionBPF     = "bpf-program"
+	QuestionPerf    = "perf-own-process"
+	QuestionIOUring = "io-uring"
+	QuestionSocket  = "socket"
+)
+
+// Words of answers.
+const (
+	AnswerTaken   = "taken"   // the kernel did what was asked
+	AnswerRefused = "refused" // it said no
+	wordNone      = "none"    // the server says nothing about it, or offers none
 )
 
 // kind is what the engine knows about one step with its values.
@@ -62,7 +69,8 @@ func kindOf(s Step) (kind, bool) {
 			fields: map[string][]string{"software": nil, "kex": nil, "host_keys": nil, "ciphers": nil, "macs": nil, "compression": nil}}, true
 	case StepTLSHello:
 		return kind{place: []string{PlaceWeb}, class: model.ClassAsks,
-			fields: map[string][]string{"version": {"1.0", "1.1", "1.2", "1.3"}, "cipher": nil, "alpn": {"h2", "http/1.1", wordNone}}}, true
+			fields: map[string][]string{"version": {"1.0", "1.1", "1.2", "1.3"}, "cipher": nil, "alpn": {"h2", "http/1.1", wordNone},
+				"alert": {wordNone, "protocol-version", "no-application-protocol", "handshake-failure", "other"}}}, true
 	case StepHTTP:
 		k := kind{place: []string{PlaceWeb}, class: model.ClassAsks, fields: map[string][]string{"status": nil, "allow": nil, "dav": nil, "auth": nil, "type": nil}}
 		switch s.Method {
@@ -111,7 +119,7 @@ func kindOf(s Step) (kind, bool) {
 }
 
 // Families are the kinds of sockets that kernel-ask can ask for.
-var Families = []string{"sctp", "alg", "tipc", "rds", "vsock", "can", "mptcp"}
+var Families = []string{"sctp", "tipc", "alg", "mptcp"}
 
 // ports are the usual ones of each program. A test can name no other, so a file can lead
 // the scanner to no port that the engine does not connect with this program.
