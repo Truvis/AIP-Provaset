@@ -340,8 +340,14 @@ func (t *tx) EndExpiredExceptions(ctx context.Context, now time.Time, by core.Ac
 	if err != nil {
 		return 0, err
 	}
-	for _, d := range rows {
-		if err := t.EndException(ctx, d.id, core.EndExpired, by, d.at); err != nil {
+	// Each at its own time. Those of one decision end together, and there can be thousands.
+	for i := 0; i < len(rows); {
+		var ids []string
+		at := rows[i].at
+		for ; i < len(rows) && rows[i].at.Equal(at); i++ {
+			ids = append(ids, rows[i].id)
+		}
+		if err := t.EndExceptions(ctx, ids, core.EndExpired, by, at); err != nil {
 			return 0, err
 		}
 	}

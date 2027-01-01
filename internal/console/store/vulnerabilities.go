@@ -20,6 +20,8 @@ import (
 // its rating. What is exposed is "Yes" or "Not checked", by what could not be read. Only
 // detections give these, so there are few, and they are read row by row.
 //
+// The three that go over a whole estate are kept until something is written (groups_kept.go).
+//
 // When the scan says what is in use (branch in-use), and when the content has the conditions
 // of a flaw (branch applies), the answer gets a column of its own. Then answerOfFacet and
 // answerOfRow read that one, and nothing else in this file changes.
@@ -193,6 +195,10 @@ func statusOfKind(kind int) core.FindingState {
 }
 
 func (t *tx) VulnCells(ctx context.Context, f core.FindingFilter) ([]core.VulnCell, error) {
+	return keep(t, "things", f, "", "", func() ([]core.VulnCell, error) { return t.vulnCells(ctx, f) })
+}
+
+func (t *tx) vulnCells(ctx context.Context, f core.FindingFilter) ([]core.VulnCell, error) {
 	f = notClosed(f)
 	n, quick, err := t.openNumbers(ctx, f, byFix)
 	if err != nil {
@@ -261,6 +267,10 @@ func (t *tx) VulnTexts(ctx context.Context, text string) ([]core.Fix, error) {
 }
 
 func (t *tx) VulnDates(ctx context.Context, f core.FindingFilter) ([]core.VulnPlace, error) {
+	return keep(t, "dates of things", f, "", "", func() ([]core.VulnPlace, error) { return t.vulnDates(ctx, f) })
+}
+
+func (t *tx) vulnDates(ctx context.Context, f core.FindingFilter) ([]core.VulnPlace, error) {
 	scan := func(row scanner) (p core.VulnPlace, err error) {
 		var fix string
 		err = row.Scan(&fix, at{&p.DueAt}, &p.Internet, at{&p.FirstSeen})
@@ -402,6 +412,10 @@ func first(a, b time.Time) time.Time {
 }
 
 func (t *tx) VulnOnMachines(ctx context.Context, f core.FindingFilter) ([]core.VulnOnMachine, error) {
+	return keep(t, "things on machines", f, "", "", func() ([]core.VulnOnMachine, error) { return t.vulnOnMachines(ctx, f) })
+}
+
+func (t *tx) vulnOnMachines(ctx context.Context, f core.FindingFilter) ([]core.VulnOnMachine, error) {
 	n, quick, err := t.openNumbers(ctx, f, byMachine, byFix)
 	if err != nil {
 		return nil, err

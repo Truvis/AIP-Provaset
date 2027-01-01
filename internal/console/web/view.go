@@ -498,23 +498,3 @@ func newCommand(text string) Command {
 	}
 	return c
 }
-
-// ownersText names the owners of a group in one line: "Platform, 2 more".
-type ownersText struct {
-	First string // "" is nobody
-	Two   string
-	Both  bool
-	More  int
-}
-
-func newOwners(list []core.OwnerCount) ownersText {
-	switch {
-	case len(list) == 0:
-		return ownersText{}
-	case len(list) == 1:
-		return ownersText{First: list[0].Owner}
-	case len(list) == 2 && list[0].Owner != "" && list[1].Owner != "" && len(list[0].Owner+list[1].Owner) < 16:
-		return ownersText{First: list[0].Owner, Two: list[1].Owner, Both: true}
-	}
-	return ownersText{First: list[0].Owner, More: len(list) - 1}
-}
