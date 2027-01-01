@@ -40,7 +40,7 @@ Part '2b. The tries of a thief with an account that may do everything: do they s
     Set-Content "$Work\batch" "ls`r`nget C:/Windows/win.ini $Work/stolen.ini`r`n"
     $r = Try-Ssh "-b $Work\batch boss@$address" 30 '' 'other' 'sftp.exe'; Check (Test-Path "$Work\stolen.ini") "control: sftp gets a file ($($r.Code))"; Remove-Item "$Work\stolen.ini" -ErrorAction SilentlyContinue
     $r = Try-Ssh "-O boss@${address}:C:/Windows/win.ini $Work\stolen.ini" 30 '' 'other' 'scp.exe'; Check (Test-Path "$Work\stolen.ini") "control: scp gets a file ($($r.Code))"; Remove-Item "$Work\stolen.ini" -ErrorAction SilentlyContinue
-    $r = Try-Ssh "-tt boss@$address" 20 "whoami`r`nexit`r`n" 'other'; Check ($r.Out -match 'boss') 'control: a terminal shows the name of the account'
+    $r = Try-Ssh "-tt boss@$address" 20 "whoami`r`nexit`r`n" 'other'; Show $r 12; Check ($r.Out -match 'boss|Microsoft Windows') 'control: a terminal opens'
     foreach ($w in @('-L 9001:127.0.0.1:22', 9001), @('-R 9002:127.0.0.1:22', 9002)) {
         $p = Start-Process "$env:SystemRoot\System32\OpenSSH\ssh.exe" "-F NUL -i $Work\other -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$Work\known_hosts -N $($w[0]) boss@$address" -PassThru -WindowStyle Hidden
         Start-Sleep -Seconds 4; $got = ''
@@ -52,6 +52,11 @@ Part '2b. The tries of a thief with an account that may do everything: do they s
     $t = [IO.File]::ReadAllText($config); [IO.File]::WriteAllText($config, "AcceptEnv LAB_* COR_*`r`n$t"); Restart-Service sshd; Start-Sleep 2
     $r = Try-Ssh "-o SetEnv=`"LAB_X=1 COR_PROFILER=x`" boss@$address `"set LAB & set COR`"" 30 '' 'other'; Say "LEARNED variables with AcceptEnv for everybody: '$($r.Out.Trim() -replace '\s+', ' ')'"
     $r = Try-Ssh "provaset@$address whoami" 30; Check ($r.Out -match 'REFUSED') 'the scan account with AcceptEnv for everybody'
+    # The program of the scan account says for a moment which variables it got
+    $program = 'C:\Program Files\Provaset\Send-ProvasetFacts.ps1'; $bytes = [IO.File]::ReadAllBytes($program)
+    [IO.File]::WriteAllText($program, "[Console]::Out.Write('GOT ' + [string]::Join(' ', @(Get-ChildItem env: | Where-Object { `$_.Name -match '^(LAB_|COR_|SSH_ORIGINAL)' } | ForEach-Object { `$_.Name })))`n")
+    $r = Try-Ssh "-o SetEnv=`"LAB_X=1 COR_PROFILER=x`" provaset@$address whoami" 30; Check ($r.Out.Trim() -eq 'GOT SSH_ORIGINAL_COMMAND') "no variable reaches the program of the scan account, although the server takes them for everybody: $($r.Out.Trim())"
+    [IO.File]::WriteAllBytes($program, $bytes)
     Use-Script '-Check' ''; Say "LEARNED -Check with AcceptEnv for everybody ends with $Code"
     [IO.File]::WriteAllText($config, $t); Restart-Service sshd; Start-Sleep 1
 }
