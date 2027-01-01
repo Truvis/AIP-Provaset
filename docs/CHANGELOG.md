@@ -1,5 +1,10 @@
 # What changes from version to version
 
+## Scripts, 1 January 2027
+
+- **An open console comes back after a restart of the machine.** Before, a console that was opened with `--open` often stayed off: Docker opened the port before the network had given the machine its address, and did not try again. `start-console.sh` now writes `/etc/sysctl.d/60-provaset-console.conf` (`net.ipv4.ip_nonlocal_bind = 1`), and `--close` takes the file away. Was your console opened before this? Run `scripts/start-console.sh` once.
+- **Debian 13** is a tested system for the machine that Provaset runs on.
+
 ## Engine 0.5.0, not released yet
 
 This is version 2 of the console. Everything that stands under 0.4.0 below holds here too.

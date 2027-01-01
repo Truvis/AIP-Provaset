@@ -41,8 +41,8 @@ if [ -r /etc/os-release ]; then
     os_version=$(. /etc/os-release && printf '%s' "${VERSION_ID:-}")
 fi
 case $os_id-$os_version in
-    debian-12 | ubuntu-24.04) ok "$os_id $os_version" ;;
-    debian-1[13] | ubuntu-22.04 | ubuntu-26.04) info "$os_id $os_version should work. These scripts were tested on Debian 12 and Ubuntu 24.04 only" ;;
+    debian-1[23] | ubuntu-24.04) ok "$os_id $os_version" ;;
+    debian-11 | ubuntu-22.04 | ubuntu-26.04) info "$os_id $os_version should work. These scripts were tested on Debian 12, Debian 13 and Ubuntu 24.04 only" ;;
     *) lacks "a supported system. install.sh works on Debian and Ubuntu, this is $os_id $os_version" ;;
 esac
 machine=$(uname -m)
