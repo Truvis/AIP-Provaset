@@ -89,6 +89,14 @@ function New-PvtFolder {
     if ($global:M.folders.ContainsKey($Path)) { return }
     $global:M.folders[$Path] = $true; $global:M.acl[$Path] = New-Acl $true $rules
 }
+function Set-PvtRights {
+    param([string]$Path, [string]$Rights, [switch]$Folder)
+    if ($Rights -cnotmatch '^O:BAG:BAD:PAI((\(A;(OICI)?;(FA|0x1200a9);;;(SY|BA|S-1-5-21-[0-9-]+)\))+)$' -or [bool]$Matches[3] -ne [bool]$Folder -or [bool]$Folder -ne $global:M.folders.ContainsKey($Path)) { throw "other rights than expected: $Rights" }
+    if (-not $global:M.acl.ContainsKey($Path)) { throw [System.IO.FileNotFoundException]::new($Path) }
+    $rules = @([regex]::Matches($Matches[1], 'A;(?:OICI)?;(FA|0x1200a9);;;([^)]+)') | ForEach-Object { , @('Allow', $(switch ($_.Groups[2].Value) { 'SY' { 'S-1-5-18' } 'BA' { 'S-1-5-32-544' } default { $_ } }), @{ FA = 2032127; '0x1200a9' = 1179817 }[$_.Groups[1].Value]) })
+    Use-Change "rights of $Path"
+    $global:M.acl[$Path] = New-Acl $true $rules
+}
 function Remove-PvtFile { param([string]$Path) if ($global:M.files.ContainsKey($Path)) { Use-Change "delete $Path"; $global:M.files.Remove($Path); $global:M.acl.Remove($Path) } }
 function Remove-PvtFolder {
     param([string]$Path)
@@ -138,6 +146,8 @@ function Invoke-PvtProgram {
             if ($Arguments[1] -eq '/setowner') { $acl.owner = $Arguments[2].TrimStart('*'); return @{ Code = 0; Lines = @() } }
             if ("$($Arguments[1..2])" -ne '/inheritance:r /grant:r') { throw "icacls: $Arguments" }
             # What was taken over goes. A rule that somebody gave the file by name stays, unless this line names the same one.
+            # Seen on a real Windows: in a folder that a program has made, what was taken over stays as rules of the file itself.
+            if (-not $acl.protected) { $acl.rules = @(Get-Rights $path) }
             $acl.protected = $true
             $rules = @()
             foreach ($a in $Arguments[3..($Arguments.Count - 1)]) {

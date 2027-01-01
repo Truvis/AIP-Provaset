@@ -1618,6 +1618,22 @@ function New-PvtFolder {
     [void][System.IO.Directory]::CreateDirectory($Path, $security)
 }
 
+function Set-PvtRights {
+    # Gives a file or a folder this owner and this list of rights, and no other. What lies in a folder takes them over.
+    param([string]$Path, [string]$Rights, [switch]$Folder)
+    $parts = [System.Security.AccessControl.AccessControlSections]'Owner, Group, Access'
+    if ($Folder) {
+        $security = New-Object System.Security.AccessControl.DirectorySecurity
+        $security.SetSecurityDescriptorSddlForm($Rights, $parts)
+        [System.IO.Directory]::SetAccessControl($Path, $security)
+    }
+    else {
+        $security = New-Object System.Security.AccessControl.FileSecurity
+        $security.SetSecurityDescriptorSddlForm($Rights, $parts)
+        [System.IO.File]::SetAccessControl($Path, $security)
+    }
+}
+
 function Remove-PvtFile { param([string]$Path) if ([System.IO.File]::Exists($Path)) { [System.IO.File]::Delete($Path) } }
 
 function Remove-PvtFolder {
@@ -2324,18 +2340,16 @@ function Get-PvtTaskText {
 # --- steps ----------------------------------------------------------------------------------
 
 function Grant-PvtRights {
-    # Only administrators and Windows itself may change what is there. The scan account may read, when it is named.
-    # The numbers are the same in every language. icacls takes out what was inherited and leaves a right that somebody gave
-    # by name (learn.microsoft.com, icacls), so afterwards the rights are looked at.
+    # Only administrators and Windows itself may change what is there, and nobody else has any right. The scan account may read,
+    # when it is named. The whole list is set new, and nothing of an older one stays: with icacls /inheritance:r a file kept the
+    # right of everybody to read it, in a folder that a program had made. Seen on Windows Server 2022 on 2027-01-01: the SSH
+    # server then refused the key, and every look at the machine said that all was right.
     param([string]$Path, [string]$Reader, [switch]$Folder)
     $deep = ''
-    if ($Folder) { $deep = '(OI)(CI)' }
-    $rights = @($Path, '/inheritance:r', '/grant:r', "*${PvtSystem}:${deep}F", "*${PvtAdministrators}:${deep}F")
-    if ($Reader) { $rights += "*${Reader}:${deep}RX" }
-    $tool = (Get-PvtPlace 'system') + '\icacls.exe'
-    $r = Invoke-PvtProgram -Program $tool -Arguments $rights
-    if ($r.Code -eq 0) { $r = Invoke-PvtProgram -Program $tool -Arguments $Path, '/setowner', "*$PvtAdministrators" }
-    if ($r.Code -ne 0) { Stop-Pvt "The rights of $Path could not be set (icacls ended with $($r.Code))." }
+    if ($Folder) { $deep = 'OICI' }
+    $rights = "O:BAG:BAD:PAI(A;$deep;FA;;;SY)(A;$deep;FA;;;BA)"
+    if ($Reader) { $rights += "(A;$deep;0x1200a9;;;$Reader)" }
+    Set-PvtRights -Path $Path -Rights $rights -Folder:$Folder
     $wrong = if ($Folder) { Get-PvtStranger $Path } elseif (Test-PvtOthers $Path) { "Somebody who is no administrator may still change $Path." } else { '' }
     if ($wrong) { Stop-Pvt $wrong }
 }
