@@ -14,6 +14,7 @@ change report and its gate.
 from __future__ import annotations
 
 import argparse
+import errno
 import fcntl
 import os
 import shutil
@@ -51,7 +52,7 @@ def perform(step: Step, ctx: Context) -> list[Source]:
 
 
 def _failed(step: Step, ctx: Context, why: str) -> Source:
-    there = any((ctx.work / where / step.id).is_dir() for where in ("rows", "notices"))
+    there = any((ctx.work / where).exists() for where in step.keeps or (f"rows/{step.id}", f"notices/{step.id}"))
     return Source(step.id, step.name, [], KEPT if there else MISSING, why)
 
 
@@ -78,7 +79,11 @@ class Processes:
         try:
             return steps.read_result(self._results / f"{step.id}.json")
         except (OSError, ValueError, TypeError):
-            why = "the system ended it, most likely because the memory was full" if code == -signal.SIGKILL else f"it ended with status {code} and without a result"
+            why = f"it ended with status {code} and without a result"
+            if code == -signal.SIGKILL:
+                why = "the system ended it, most likely because the memory was full"
+            elif code == errno.ENOSPC:
+                why = steps.why(OSError(code, ""))
             return [_failed(step, self._ctx, why)]
 
     def stop(self) -> None:
@@ -111,15 +116,22 @@ def gather(ctx: Context, kinds: Iterable[str], *, runner: Callable[[Context], An
     waiting = {step.id: step for step in chosen(kinds)}
     running: set[str] = set()
     sources: list[Source] = []
-    ctx.work.mkdir(parents=True, exist_ok=True)
-    with open(ctx.work / ".lock", "w", encoding="ascii") as lock:
+    try:
+        ctx.work.mkdir(parents=True, exist_ok=True)
+        lock = open(ctx.work / ".lock", "w", encoding="ascii")
+    except OSError as exc:
+        raise PipelineError(f"{ctx.work} cannot be used: {steps.why(exc)}") from None
+    with lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             raise PipelineError(f"another run works in {ctx.work}") from None
         for left in ctx.work.glob(".run-*"):  # of a run that was cut off
             shutil.rmtree(left, ignore_errors=True)
-        results = Path(tempfile.mkdtemp(prefix=".run-", dir=ctx.work))
+        try:
+            results = Path(tempfile.mkdtemp(prefix=".run-", dir=ctx.work))
+        except OSError as exc:
+            raise PipelineError(f"{ctx.work} cannot be used: {steps.why(exc)}") from None
         work = runner(ctx) if runner else Processes(ctx, results)
         try:
             while waiting or running:
@@ -141,7 +153,10 @@ def gather(ctx: Context, kinds: Iterable[str], *, runner: Callable[[Context], An
             what = "What was there before stays in use" if source.status == KEPT else "There is nothing older to use"
             loud_warning(f"gather: {source.name}: {source.message}. {what}.")
     result = {"format": FORMAT, "made_at": rfc3339(utc_now()), "kinds": kinds, "sources": [asdict(source) for source in sources]}
-    write_json(ctx.work / GATHERED, result)
+    try:
+        write_json(ctx.work / GATHERED, result)
+    except OSError as exc:  # the file of the last run is still there and says less than is true
+        raise PipelineError(f"what became of the sources could not be written: {steps.why(exc)}") from None
     return result
 
 
@@ -177,7 +192,11 @@ def main(argv: list[str] | None = None) -> int:
     signal.signal(signal.SIGINT, lambda *_: os._exit(130))
     ctx = Context(args.work, offline=args.offline, accept=tuple(args.accept_move), **({"now": args.now} if args.now else {}))
     began = time.monotonic()
-    steps.write_result(args.result, perform(STEPS[args.step], ctx))
+    result = perform(STEPS[args.step], ctx)
+    try:
+        steps.write_result(args.result, result)
+    except OSError as exc:  # a full disk takes this small file as well
+        return exc.errno if exc.errno == errno.ENOSPC else 1
     import resource
 
     info(f"{args.step}: {time.monotonic() - began:.0f} s, {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024} MB of memory")

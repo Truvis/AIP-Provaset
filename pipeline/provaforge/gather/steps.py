@@ -37,7 +37,7 @@ from ..cvelist.record import Read, records
 from ..lists import build as lists, rows as lists_rows
 from ..microsoft import __main__ as microsoft
 from ..programs import write as programs
-from ..util import PipelineError, info, parse_json, read_json, utc_now, write_json
+from ..util import PipelineError, info, parse_json, read_json, utc_now, write_bytes_atomic, write_json
 from .cvelist import Store
 from .kinds import NETWORK, PROGRAMS, WINDOWS
 
@@ -434,8 +434,7 @@ def attacked_flaws(ctx: Context) -> list[Source]:
     try:
         raw = downloads.path(downloads.get(config.KEV_URL, config.MAX_SMALL_FEED_BYTES))
         readers.read_kev(raw)
-        shutil.copyfile(raw, ctx.work / ".kev.json")
-        (ctx.work / ".kev.json").replace(ctx.work / "kev.json")
+        write_bytes_atomic(ctx.work / "kev.json", raw.read_bytes())
     except WRONG as exc:
         info(f"kev: {why(exc)}. The list from before is used for the order")
     finally:
@@ -452,22 +451,23 @@ class Step:
     kinds: tuple[str, ...]
     name: str  # for a person, when the process dies
     after: tuple[str, ...] = ()
+    keeps: tuple[str, ...] = ()  # what in work/ is there when it has ended well before. Without a name: rows/ and notices/ with its id
 
 
 ALL = (PROGRAMS, WINDOWS, NETWORK)
 STEPS = {step.id: step for step in (
-    Step("attacked", attacked_flaws, (NETWORK,), "the list of attacked flaws"),
-    Step("cve-list", cve_list, ALL, "the CVE List"),
+    Step("attacked", attacked_flaws, (NETWORK,), "the list of attacked flaws", keeps=("kev.json",)),
+    Step("cve-list", cve_list, ALL, "the CVE List", keeps=("cvelist/state.json",)),
     Step("cisco", notices_of_cisco, (NETWORK,), "Cisco", ("cve-list", "attacked")),
     Step("panw", notices_of_paloalto, (NETWORK,), "Palo Alto Networks", ("cve-list",)),
     Step("fortinet", notices_of_fortinet, (NETWORK,), "Fortinet", ("cve-list", "attacked")),
-    Step("files", single_files, (NETWORK,), "SonicWall, F5 and VMware"),
+    Step("files", single_files, (NETWORK,), "SonicWall, F5 and VMware", keeps=("notices/sonicwall", "notices/f5", "notices/virten")),
     Step("network", network_rows, (NETWORK,), "the rows about network systems", ("cisco", "panw", "fortinet", "files")),
     Step("microsoft-windows", microsoft_windows, (WINDOWS,), "Microsoft, about Windows", ("cve-list",)),
     Step("microsoft-products", microsoft_products, (WINDOWS,), "Microsoft, about its products", ("microsoft-windows",)),
     Step("programs", programs_rows, (PROGRAMS,), "the rows about programs and libraries", ("cve-list",)),
     Step("makers", lists_of_makers, (PROGRAMS,), "the lists of the makers of programs", ("cve-list",)),
-    Step("titles", titles, ALL, "titles and severities", ("network", "microsoft-products", "programs", "makers")),
+    Step("titles", titles, ALL, "titles and severities", ("network", "microsoft-products", "programs", "makers"), ("cvelist/state.json",)),
 )}  # fmt: skip
 
 
