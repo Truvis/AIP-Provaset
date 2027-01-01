@@ -21,6 +21,7 @@ func (s *Server) vulnSave(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
+	s.takeTime(w) // the kernel of many machines has a hundred thousand findings
 	key := r.PathValue("key")
 	d, err := s.opts.Services.Vulnerabilities.Get(r.Context(), r.Principal, key, core.FlawFilter{}, "")
 	if err != nil {
