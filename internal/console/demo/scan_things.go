@@ -156,10 +156,10 @@ func (w *World) countThings(list ...*scan) {
 	}
 }
 
-func (t *deskTx) ScanThings(ctx context.Context, scanID string) ([]core.ScanThing, error) {
+func (t *deskTx) ScanThings(ctx context.Context, scanID string) ([]core.ScanThingGroup, error) {
 	w, done := t.open(ctx)
 	defer done()
-	return slices.Clone(w.changed[scanID]), nil
+	return core.GroupScanThings(w.changed[scanID]), nil
 }
 
 func (s scans) CancelMachine(ctx context.Context, p core.Principal, id string, position int) error {

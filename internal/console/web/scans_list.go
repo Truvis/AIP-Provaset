@@ -413,7 +413,7 @@ func scanWord(x core.Scan) (word string, good bool) {
 // checkedOf is how many machines of a scan were read.
 func (s *Server) checkedOf(ctx context.Context, r *Request, x core.Scan) (int, error) {
 	if x.State == core.ScanCompleted {
-		return x.Machines, nil
+		return x.Machines - x.MachinesSkipped, nil
 	}
 	p, err := s.opts.Services.Scans.Progress(ctx, r.Principal, x.ID)
 	return p.Done - p.Failed, err

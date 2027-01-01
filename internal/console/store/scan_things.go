@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"fmt"
+	"strings"
 
 	"provaset/internal/console/core"
 )
@@ -29,16 +31,48 @@ func (t *tx) SaveScanThings(ctx context.Context, scanID, machineID string, list 
 	return nil
 }
 
-func (t *tx) ScanThings(ctx context.Context, scanID string) ([]core.ScanThing, error) {
-	return all(ctx, t, func(row scanner) (x core.ScanThing, err error) {
-		var fix string
-		var kind core.FixKind
+// ScanThings is core.GroupScanThings in SQL. The first scan of an estate has a row for each
+// thing on each machine, which is too many to read for one page.
+func (t *tx) ScanThings(ctx context.Context, scanID string) ([]core.ScanThingGroup, error) {
+	type place struct {
+		gone, waits bool
+		thing       int64
+	}
+	at := map[place]int{}
+	// The level and the detection are in one number, so that the highest one has both.
+	out, err := all(ctx, t, func(row scanner) (g core.ScanThingGroup, err error) {
+		var p place
+		var fix, kinds string
 		var level int
-		err = row.Scan(&x.Gone, &fix, &kind, &x.Machine.ID, &x.Machine.Name, &x.DetectionID, &x.Title, &level, &x.Attacked, &x.Version, &x.Cause)
-		x.Fix, _ = core.FixFromStored(fix)
-		x.Fix.Kind, x.Severity = kind, levelOfRank(level)
+		err = row.Scan(&p.gone, &p.waits, &p.thing, &fix, &kinds, &g.DetectionID, &g.Title, &g.Machines, &level, &g.Attacked, &g.Version, &g.Cause)
+		at[p] = len(at)
+		g.Fix, _ = core.FixFromStored(fix)
+		for i, k := range strings.Split(kinds, ",") {
+			if i == 0 {
+				g.Fix.Kind = core.FixKind(k)
+			}
+			g.Fix.Kind = core.FirstKind(g.Fix.Kind, core.FixKind(k))
+		}
+		g.Gone, g.Severity = p.gone, levelOfRank(level)
+		return g, err
+	}, `SELECT x.gone, x.waits, x.thing, f.fix, x.kinds, d.id, d.title, x.n, x.level, x.attacked, x.version, x.cause FROM (
+			SELECT gone, waits, thing, group_concat(DISTINCT kind) AS kinds, max((level << 40) + detection) & 0xFFFFFFFFFF AS detection, count(*) AS n, max(level) AS level, max(attacked) AS attacked,
+				CASE WHEN min(version) = max(version) THEN min(version) ELSE '' END AS version, CASE WHEN min(cause) = max(cause) THEN min(cause) ELSE '' END AS cause
+			FROM scan_things WHERE scan = (SELECT seq FROM scans WHERE id = ?) GROUP BY gone, waits, thing) x
+		JOIN fixes f ON f.seq = x.thing JOIN detections d ON d.seq = x.detection ORDER BY x.gone, x.waits, x.thing`, scanID)
+	if err != nil || len(out) == 0 {
+		return out, err
+	}
+	_, err = all(ctx, t, func(row scanner) (x struct{}, err error) {
+		var p place
+		var m core.MachineRef
+		if err = row.Scan(&p.gone, &p.waits, &p.thing, &m.ID, &m.Name); err == nil {
+			g := &out[at[p]]
+			g.Names = append(g.Names, m)
+		}
 		return x, err
-	}, `SELECT x.gone, f.fix, x.kind, m.id, m.name, d.id, d.title, x.level, x.attacked, x.version, x.cause
-		FROM scan_things x JOIN fixes f ON f.seq = x.thing JOIN machines m ON m.seq = x.machine JOIN detections d ON d.seq = x.detection
-		WHERE x.scan = (SELECT seq FROM scans WHERE id = ?) ORDER BY m.name, m.id, x.gone, x.thing`, scanID)
+	}, fmt.Sprintf(`SELECT x.gone, x.waits, x.thing, m.id, m.name FROM (
+			SELECT gone, waits, thing, machine, row_number() OVER (PARTITION BY gone, thing, waits ORDER BY machine) AS place FROM scan_things WHERE scan = (SELECT seq FROM scans WHERE id = ?)) x
+		JOIN machines m ON m.seq = x.machine WHERE x.place <= %d ORDER BY m.name, m.id`, core.MaxFixNames), scanID)
+	return out, err
 }

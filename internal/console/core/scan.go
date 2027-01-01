@@ -107,7 +107,8 @@ type Scan struct {
 	Machines       int        `json:"machines"`
 	MachinesFailed int        `json:"machines_failed"`
 	// StartBefore is the latest time to start another machine. Zero means no
-	// limit. MachinesSkipped is how many were left over then.
+	// limit. MachinesSkipped is how many were left over then, and how many were stopped,
+	// deleted or switched off before their turn in a scan that went on with the others.
 	StartBefore     time.Time `json:"start_before,omitzero"`
 	MachinesSkipped int       `json:"machines_skipped"`
 	// Error says why the whole scan failed, for example without content.
@@ -524,8 +525,8 @@ type ScanReader interface {
 	LastGoodScan(ctx context.Context, machineID string) (*GoodScan, error)
 	// DetectionSet returns a set by the name in ScanTarget.EvaluatedSet.
 	DetectionSet(ctx context.Context, name string) (DetectionSet, error)
-	// ScanThings are all things that a scan has changed, by the name of the machine.
-	ScanThings(ctx context.Context, scanID string) ([]ScanThing, error)
+	// ScanThings are the things that a scan has changed: see GroupScanThings.
+	ScanThings(ctx context.Context, scanID string) ([]ScanThingGroup, error)
 }
 
 // ScanWriter changes scans. The queue is the set of targets in state queued.

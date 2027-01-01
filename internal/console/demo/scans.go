@@ -191,7 +191,7 @@ func (w *World) finishScan(x *scan) {
 			x.FinishedAt = t.FinishedAt
 		}
 	}
-	x.HasReport = true
+	x.HasReport, x.MachinesSkipped = true, stopped
 	w.countThings(x)
 	switch {
 	case stopped == len(x.targets):

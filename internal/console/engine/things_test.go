@@ -47,6 +47,7 @@ func TestThingsOfAScan(t *testing.T) {
 	if s := b.scan(web); *s.Things != (core.ScanCount{}) || s.Closed != 1 {
 		t.Errorf("one of two: %+v, %d closed", s.Things, s.Closed)
 	}
+	b.wait(time.Hour)
 	b.host(web, finds(result("CVE-1", model.VerdictNotAffected), result("CVE-2", model.VerdictNotAffected)))
 	s := b.scan(web)
 	if *s.Things != (core.ScanCount{Fixed: 1}) {

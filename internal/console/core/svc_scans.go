@@ -438,7 +438,7 @@ func (s *ScanService) CancelMachine(ctx context.Context, p Principal, id string,
 	}
 	now := s.now()
 	running := false
-	why := "Stopped by " + p.Actor().Public() + "."
+	why := stoppedBy + p.Actor().Public() + "."
 	err := s.store.Update(ctx, func(tx Tx) error {
 		scan, err := tx.Scan(ctx, id)
 		if err != nil {

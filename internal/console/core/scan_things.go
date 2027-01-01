@@ -46,6 +46,15 @@ func CheckPlanCare(c CareProfile, cadence CadenceKind) error {
 	return checkCare(c)
 }
 
+// stoppedBy begins the reason of a machine that a person has left out of a scan that runs.
+const stoppedBy = "Stopped by "
+
+// LeftOut says that a person has stopped the scan for this machine alone. A machine that was
+// deleted or switched off is not meant to be read, so the scan is complete without it.
+func (t ScanTarget) LeftOut() bool {
+	return t.State == TargetCancelled && strings.HasPrefix(t.Error, stoppedBy)
+}
+
 // ScanThing is a thing to fix that a scan has found on a machine where nothing of it was
 // open before, or of which it has closed the last finding there.
 type ScanThing struct {
@@ -190,6 +199,61 @@ func CountThings(list []ScanThing) (opened, closed int) {
 	return opened, closed
 }
 
+// ScanThingGroup is one thing that a scan has found, or closed, on some machines.
+type ScanThingGroup struct {
+	// Fix has the first kind of fixOrder among the machines. What waits for its maker on a
+	// machine is a group of its own.
+	Fix  Fix
+	Gone bool
+	// Machines is their number, Names are some of them, by name, at most MaxFixNames.
+	Machines int
+	Names    []MachineRef
+	// DetectionID, Title and Severity are those of the worst machine.
+	DetectionID, Title string
+	Severity           model.Level
+	Attacked           bool
+	Version            string // "" when they differ
+	Cause              Cause  // the same
+}
+
+// GroupScanThings puts the rows of a scan together. The store does the same in SQL.
+func GroupScanThings(list []ScanThing) []ScanThingGroup {
+	type key struct {
+		thing       Fix
+		gone, waits bool
+	}
+	at := map[key]int{}
+	var out []ScanThingGroup
+	for _, x := range list {
+		k := key{x.Fix.Thing(), x.Gone, x.Fix.Kind.Waits()}
+		i, known := at[k]
+		if !known {
+			i = len(out)
+			at[k], out = i, append(out, ScanThingGroup{Fix: x.Fix, Gone: x.Gone, DetectionID: x.DetectionID, Title: x.Title, Severity: x.Severity, Version: x.Version, Cause: x.Cause})
+		}
+		g := &out[i]
+		g.Fix.Kind = FirstKind(g.Fix.Kind, x.Fix.Kind)
+		if g.Machines++; len(g.Names) < MaxFixNames {
+			g.Names = append(g.Names, x.Machine)
+		}
+		if x.Severity.Rank() > g.Severity.Rank() {
+			g.DetectionID, g.Title, g.Severity = x.DetectionID, x.Title, x.Severity
+		}
+		if g.Attacked = g.Attacked || x.Attacked; g.Version != x.Version {
+			g.Version = ""
+		}
+		if g.Cause != x.Cause {
+			g.Cause = ""
+		}
+	}
+	return out
+}
+
+// FirstKind is the fix that speaks for a thing that has several, as in the list.
+func FirstKind(kinds ...FixKind) FixKind {
+	return slices.MinFunc(kinds, func(a, b FixKind) int { return slices.Index(fixOrder, a) - slices.Index(fixOrder, b) })
+}
+
 // ScanNews is what a scan has changed, in the things to fix of the list of vulnerabilities.
 type ScanNews struct {
 	// Counted is false for a scan of an older version, which nobody has counted.
@@ -243,93 +307,42 @@ func (s *VulnService) OfScan(ctx context.Context, p Principal, scanID string) (S
 		if err != nil {
 			return out, err
 		}
-		type key struct {
-			thing Fix
-			gone  bool
-		}
-		type group struct {
-			ScanNewsRow
-			fix      Fix
-			gone     bool
-			versions []string
-			causes   []Cause
-			title    string
-			id       string
-			worst    int
-		}
-		found := map[key]*group{}
-		var order []*group
-		waits := map[Fix]bool{}
-		for _, x := range list {
-			thing := x.Fix.Thing()
-			if x.Fix.Kind.Waits() {
-				if !x.Gone {
-					waits[thing] = true
-				}
-				continue
-			}
-			k := key{thing, x.Gone}
-			g := found[k]
-			if g == nil {
-				g = &group{fix: x.Fix, gone: x.Gone, worst: -1}
-				g.Key, g.Names = thing.Key(), []MachineRef{}
-				found[k], order = g, append(order, g)
-			}
-			if slices.Index(fixOrder, x.Fix.Kind) < slices.Index(fixOrder, g.fix.Kind) {
-				g.fix = x.Fix
-			}
-			if x.Severity.Rank() > g.worst {
-				g.worst, g.Severity, g.title, g.id = x.Severity.Rank(), x.Severity, x.Title, x.DetectionID
-			}
-			g.Attacked = g.Attacked || x.Attacked
-			if g.Machines++; len(g.Names) < MaxFixNames {
-				g.Names = append(g.Names, x.Machine)
-			}
-			if x.Version != "" && !slices.Contains(g.versions, x.Version) {
-				g.versions = append(g.versions, x.Version)
-			}
-			if !slices.Contains(g.causes, x.Cause) {
-				g.causes = append(g.causes, x.Cause)
-			}
-		}
 		var things []Fix
-		for _, g := range order {
-			things = append(things, g.fix.Thing())
-		}
+		list = slices.DeleteFunc(list, func(g ScanThingGroup) bool {
+			if g.Fix.Kind.Waits() {
+				out.WaitsNew += map[bool]int{false: 1}[g.Gone]
+				return true
+			}
+			things = append(things, g.Fix.Thing())
+			return false
+		})
 		known, err := s.withPage(ctx, r, things)
 		if err != nil {
 			return out, err
 		}
-		for _, g := range order {
-			v := Vulnerability{Fix: g.fix, Name: ProgramName(g.fix.Package), FlawID: g.id}
-			if g.fix.Kind == FixSetting || v.Name == "" {
-				v.Flaw = g.title
-			}
-			if len(g.versions) == 1 {
-				v.FixedVersion, g.Version = g.versions[0], g.versions[0]
+		slices.SortStableFunc(list, func(a, b ScanThingGroup) int {
+			return cmp.Or(max(b.Severity.Rank(), 0)-max(a.Severity.Rank(), 0), map[bool]int{true: 1}[b.Attacked]-map[bool]int{true: 1}[a.Attacked], b.Machines-a.Machines, strings.Compare(a.Fix.join(), b.Fix.join()))
+		})
+		for _, g := range list {
+			v := Vulnerability{Fix: g.Fix, Name: ProgramName(g.Fix.Package), FlawID: g.DetectionID, FixedVersion: g.Version}
+			if g.Fix.Kind == FixSetting || v.Name == "" {
+				v.Flaw = g.Title
 			}
 			setting := ""
-			if det := s.content.ActiveDetection(g.id); det != nil {
+			if det := s.content.ActiveDetection(g.DetectionID); det != nil {
 				for _, m := range det.Mitigations {
 					setting = cmp.Or(setting, m.Setting)
 				}
 			}
 			v.say(setting)
-			if g.Title, g.Do, g.Kind, g.Known = v.Title, v.Do, g.fix.Work(), known[g.fix.Thing()]; len(g.causes) == 1 {
-				g.Cause = g.causes[0]
-			}
-		}
-		slices.SortStableFunc(order, func(a, b *group) int {
-			return cmp.Or(b.worst-a.worst, map[bool]int{true: 1}[b.Attacked]-map[bool]int{true: 1}[a.Attacked], b.Machines-a.Machines, strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title)), strings.Compare(a.Key, b.Key))
-		})
-		for _, g := range order {
-			if g.gone {
-				out.Fixed = append(out.Fixed, g.ScanNewsRow)
+			slices.SortFunc(g.Names, func(a, b MachineRef) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
+			row := ScanNewsRow{Key: g.Fix.Thing().Key(), Title: v.Title, Do: v.Do, Kind: g.Fix.Work(), Severity: g.Severity, Attacked: g.Attacked, Machines: g.Machines, Names: g.Names, Version: g.Version, Cause: g.Cause, Known: known[g.Fix.Thing()]}
+			if g.Gone {
+				out.Fixed = append(out.Fixed, row)
 			} else {
-				out.New = append(out.New, g.ScanNewsRow)
+				out.New = append(out.New, row)
 			}
 		}
-		out.WaitsNew = len(waits)
 		return out, nil
 	})
 }

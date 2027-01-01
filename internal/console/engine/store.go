@@ -507,6 +507,11 @@ func (e *Engine) closeScan(ctx context.Context, s core.Scan) error {
 		}
 		if !s.State.Ended() {
 			s.State, s.Error = finalState(targets)
+			for _, t := range targets {
+				if t.State == core.TargetCancelled {
+					s.MachinesSkipped++
+				}
+			}
 			s.FinishedAt = now
 			if s.StartedAt.IsZero() {
 				s.StartedAt = now
@@ -546,13 +551,15 @@ func (e *Engine) closeScan(ctx context.Context, s core.Scan) error {
 // finalState follows from the machines. A scan that left machines out is never
 // just "completed": what was not checked is not known.
 func finalState(targets []core.ScanTarget) (core.ScanState, string) {
-	n := map[core.TargetState]int{}
+	n, stopped := map[core.TargetState]int{}, 0
 	for _, t := range targets {
-		n[t.State]++
+		if n[t.State]++; t.LeftOut() {
+			stopped++
+		}
 	}
 	good, bad, left := n[core.TargetCompleted], n[core.TargetFailed], n[core.TargetSkipped]
 	switch {
-	case good > 0 && bad+left+n[core.TargetCancelled] > 0:
+	case good > 0 && bad+left+stopped > 0:
 		return core.ScanCompletedWithErrors, ""
 	case good > 0:
 		return core.ScanCompleted, ""

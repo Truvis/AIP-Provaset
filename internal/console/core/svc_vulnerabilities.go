@@ -669,7 +669,11 @@ func (s *VulnService) homeScan(ctx context.Context, r Reader, things map[Fix]*th
 	}
 	x := list.Items[0]
 	began := cmp.Or(x.StartedAt, x.CreatedAt)
-	h := &HomeScan{ID: x.ID, At: cmp.Or(x.FinishedAt, began), Machines: x.Machines, Read: x.Machines - x.MachinesFailed - x.MachinesSkipped}
+	states, err := r.CountScanTargets(ctx, x.ID)
+	if err != nil {
+		return err
+	}
+	h := &HomeScan{ID: x.ID, At: cmp.Or(x.FinishedAt, began), Machines: x.Machines, Read: states[TargetCompleted]}
 	if x.Machines == 1 {
 		targets, err := r.ScanTargets(ctx, x.ID, nil, Page{Limit: 1})
 		if err != nil {
