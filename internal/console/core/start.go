@@ -199,10 +199,11 @@ type Block struct {
 type AnswerCase string
 
 const (
-	AnswerNoMachine  AnswerCase = "no_machine"  // nothing is known yet
+	// AnswerNoMachine: no machine is scanned. Nothing is known yet, or all are paused.
+	AnswerNoMachine  AnswerCase = "no_machine"
 	AnswerNotScanned AnswerCase = "not_scanned" // machines, and no good scan of any
-	// AnswerNotCurrent: every machine was read once, and none of them now. Nothing is
-	// open by what was read then, and nobody knows what is open today.
+	// AnswerNotCurrent: no machine was read lately, or those with findings are all
+	// paused. Nothing is open by what was read then, and nobody knows what is open today.
 	AnswerNotCurrent AnswerCase = "not_current"
 	AnswerAttacked   AnswerCase = "attacked" // attackers use a flaw that is open here
 	AnswerExposed    AnswerCase = "exposed"

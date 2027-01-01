@@ -544,9 +544,9 @@ func (r *run) answer(ctx context.Context, rd Reader) (*AnswerBlock, error) {
 		a.Case = AnswerUndecided
 	case a.Machines > 0 && !slices.ContainsFunc(machines, func(m BoardMachine) bool { return m.Read }):
 		a.Case = AnswerNotScanned
-	case a.Machines > 0 && a.NotChecked == a.Machines:
+	case a.NotChecked == a.Machines: // or all of them are paused
 		a.Case = AnswerNotCurrent
-	case a.Machines == 0 || a.NotChecked > 0 || a.Uncovered+a.OldCode+a.ReadLess+a.ContentFiles > 0 || a.ContentStale || len(r.status.Info.DetectionsSkipped) > 0 || n.Findings > 0:
+	case a.NotChecked > 0 || a.Uncovered+a.OldCode+a.ReadLess+a.ContentFiles > 0 || a.ContentStale || len(r.status.Info.DetectionsSkipped) > 0 || n.Findings > 0:
 		a.Case = AnswerGaps
 	default:
 		a.Case = AnswerClean

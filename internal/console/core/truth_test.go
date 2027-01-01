@@ -156,6 +156,14 @@ func TestNobodyHasLookedForDays(t *testing.T) {
 	if x := blocks[core.BlockInstall].Install; x.Total != 0 || x.Machines != 1 || x.NotChecked != 1 {
 		t.Errorf("no update is waiting, and nobody can know that: %+v", x)
 	}
+	// The same for a paused machine with a flaw that a setting kept off when it was read.
+	off := b.owned("off", "Cellar")
+	b.scanned(off, "x", benchFinding("CVE-1", model.VerdictAffectedNotExposed, model.LevelHigh))
+	b.pause(off)
+	_, blocks = b.page(viewer, core.StartQuery{View: core.StartManagement, Owner: "Cellar"})
+	if a := blocks[core.BlockAnswer].Answer; a.Case != core.AnswerNotCurrent || a.Machines != 0 || a.Paused != 1 {
+		t.Errorf("one paused machine: %+v", a)
+	}
 	// The oldest machine of all says nothing about an owner whose machines are all fine.
 	_, blocks = b.page(viewer, core.StartQuery{View: core.StartManagement, Owner: "Web"})
 	if a := blocks[core.BlockAnswer].Answer; a.Case != core.AnswerClean {
@@ -279,11 +287,11 @@ func TestAShortListIsNotAll(t *testing.T) {
 		list = append(list, ofPackage("CVE-2"+string(rune('a'+i)), "lib"+string(rune('a'+i)), model.VerdictExposed, false))
 	}
 	for _, name := range []string{"a", "b", "c", "d", "e", "f"} {
-		b.scanned(b.owned(name, "Back"), "x", append(slices.Clone(list), ofPackage("CVE-1", "sudo", model.VerdictExposed, true))...)
+		b.scanned(b.owned(name, "Back"), "x", append(slices.Clone(list), ofPackage("CVE-1", "sudo", model.VerdictExposed, true), ofPackage("CVE-9", "zlib", model.VerdictAffectedExposureUnknown, false))...) // the last has no date
 	}
 	b.wait(6 * 24 * time.Hour)
 	_, blocks := b.page(viewer, core.StartQuery{View: core.StartSecurity, Owner: "Back"})
-	if in := blocks[core.BlockInstall].Install; len(in.Rows) != 8 || in.Total != 13 || in.LateTotal != 13 {
+	if in := blocks[core.BlockInstall].Install; len(in.Rows) != 8 || in.Total != 14 || in.LateTotal != 13 {
 		t.Errorf("%d rows, %d updates, %d late", len(in.Rows), in.Total, in.LateTotal)
 	}
 	if f := blocks[core.BlockAttacks].Attacks.Flaws[0]; !f.DueAt.Equal(want) || want.IsZero() {
