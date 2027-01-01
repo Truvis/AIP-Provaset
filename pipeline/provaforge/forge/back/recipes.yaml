@@ -603,12 +603,20 @@ kits:
     process: "/usr/sbin/apache2"
     include: "Include %F"
     include_dir: /etc/apache2/forge.d
-    # It prints every directive in effect after conditions and includes, and nothing when it refuses the file.
-    test: &apache-test "/usr/sbin/apache2 -t %A >/dev/null 2>&1 || echo '#refused'; /usr/sbin/apache2 -t -D DUMP_CONFIG %A 2>/dev/null | sed -nE 's/^[[:space:]]*(%K)[[:space:]]+(.*)$/\\1\\t\\2/Ip'"
+    # It prints the modules, and every directive in effect after conditions and includes. It prints nothing when it refuses the file.
+    test: &apache-test "/usr/sbin/apache2 -t %A >/dev/null 2>&1 || echo '#refused'; /usr/sbin/apache2 -M %A 2>/dev/null | sed -nE 's/^ (%K) [(](static|shared)[)]$/\\1\\ton/p'; /usr/sbin/apache2 -t -D DUMP_CONFIG %A 2>/dev/null | sed -nE 's/^[[:space:]]*(%K)[[:space:]]+(.*)$/\\1\\t\\2/Ip'"
+    # Lines that bring a module into use. Each needs its own words, or the program refuses the file.
+    prefer: &apache-prefer
+      RewriteRule: "^/lab/(.*)$ /forge/$1"
+      ProxyPass: "/lab/ http://127.0.0.1:9/"
+      ProxyPassMatch: "^/lab/(.*)$ http://127.0.0.1:9/$1"
+      Dav: "On"
     docker: ["--entrypoint", "sleep", "--cap-add", "SYS_PTRACE"]
     others: &apache-others
       second-edit: "sed -i -e 's/^Listen 127.0.0.1:8080/Listen 127.0.0.1:8081/' -e 's|^PidFile .*|PidFile /run/apache2/forge.pid|' %F"
       by-hand: "%B -k start -f %F >/dev/null 2>&1"
+      # For a flaw in a module: the few that every server needs, and none of those that the form names.
+      only-these-modules: "(cd /etc/apache2/mods-enabled && for f in *; do case $f in mpm_*|authz_core.load|mime.load|dir.load|alias.load|env.load) ;; *) rm -f $f;; esac; done; for m in %M; do rm -f ${m%_module}.load; done)"
 
   apache-systemd:
     program: httpd
@@ -628,6 +636,7 @@ kits:
     include: "Include %F"
     include_dir: /etc/apache2/forge.d
     test: *apache-test
+    prefer: *apache-prefer
     docker: ["--privileged", "--tmpfs", "/run", "--tmpfs", "/run/lock", "--entrypoint", "/sbin/init"]
     others:
       <<: *apache-others

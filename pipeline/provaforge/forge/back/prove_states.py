@@ -59,6 +59,16 @@ def _shape_text(kit: Kit, state: str) -> tuple[str, str] | None:
         shut = [(part["key"], safe_value(part, m.words), None) for part in m.clauses[number] if "match" not in part]
         return [*[line for n, line in enumerate(lines) if n != number], *[line for line in shut if line[1] is not None]]
 
+    modules = m.clauses[0][0]["key"].startswith("module/")
+    if modules and state in ("module-loaded", "module-loaded-and-not-used", "module-not-loaded", "packaged-modules", "module-built-in", "load-line-in-a-block-that-does-not-hold", "load-line-twice"):
+        if state == "module-built-in":
+            raise CannotBe("The program of the distribution has this module as a file of its own.")
+        if state == "module-loaded-and-not-used" and len(m.clauses) < 2:
+            raise CannotBe("The form names no line that brings the module into use.")
+        if state == "load-line-in-a-block-that-does-not-hold":
+            return f"<IfDefine ForgeNoSuchWord>\n{kit.open_text()}</IfDefine>\n", "safe"
+        text = {"module-loaded": lines, "module-loaded-and-not-used": lines[:1], "load-line-twice": [lines[0], *lines]}.get(state, [])
+        return kit.file_text(text), {"module-loaded": "open", "module-loaded-and-not-used": "safe", "module-not-loaded": "safe"}.get(state, "")
     if state == "harmless-rule-first":
         return kit.file_text([*m.harmless_lines(), *lines]), "open"
     if state in ("only-the-first", "only-the-first-part", "only-the-second", "only-the-second-part", "other-role-with-vulnerable-settings", "first-handed-down"):
@@ -135,6 +145,7 @@ def machine_for(kit: Kit, state: str) -> list[Build]:
         return [_file(kit, state, special[0], running=runs, wants=special[1])]
     from_cases: dict[str, Callable[[], list[Case | None]]] = {
         "safe-in-main-vulnerable-in-include": lambda: _cases(text.includes(kit), "plain"),
+        "files-closed": lambda: _cases(moment.less_sight(kit), "file closed"),
         "file-closed": lambda: _cases(moment.less_sight(kit), "file closed"),
         "file-too-large": lambda: _cases(moment.less_sight(kit), "file above the size limit"),
         "file-missing": lambda: _cases(text.file_not_there(kit), "file moved by the image"),

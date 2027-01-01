@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from provaforge.forge import library
-from provaforge.forge.back import kits, on_demand, packages, space, vm
+from provaforge.forge.back import kits, on_demand, packages, prove_states, space, vm
 from provaforge.util import PipelineError
 
 
@@ -188,3 +188,18 @@ def test_the_second_file_of_a_program_can_need_other_words():
     for name in ("apache-none", "apache-systemd", "postfix-none", "mongod-none"):
         assert "by-hand" in made[name]["others"], name
     assert Path(on_demand.INSTALL).is_file()
+
+
+def test_a_module_of_apache_is_a_line_of_its_file():
+    form = {"shape": {"id": "program-module"}, "slots": [{"slot": "module_of", "value": "httpd"}, {"slot": "modules", "value": ["rewrite_module"]}, {"slot": "used_with", "value": [{"key": "rewriterule", "match": []}]}]}
+    assert kits.for_form(form) == []  # no image was made
+    plain, systemd = kits.for_form(form, {"apache-debian": {"tag": "x", "release": "debian 12", "version": "2.4.59-1~deb12u1"}})
+    assert plain.open_text() == "LoadModule rewrite_module /usr/lib/apache2/modules/mod_rewrite.so\nrewriterule ^/lab/(.*)$ /forge/$1\n"
+    assert plain.safe_text("safe") == "LoadModule rewrite_module /usr/lib/apache2/modules/mod_rewrite.so\n"
+    assert "for m in rewrite_module" in plain.prepare and systemd.adds
+    on = plain.settings("rewrite_module\ton\nRewriteRule\t^/a$ /b\n")
+    assert plain.material.means(on, "2.4.59", "deb") == "open"
+    assert plain.material.means(plain.settings("rewrite_module\ton\n"), "2.4.59", "deb") == "safe"
+    assert plain.material.means(plain.settings(""), "2.4.59", "deb") == "safe"
+    wanted = {s: [(b[2].step, b[2].wants) for _, _, b in prove_states.ways(plain, s, [], [])] for s in ("module-loaded", "module-loaded-and-not-used", "module-not-loaded", "load-line-twice")}
+    assert wanted == {"module-loaded": [("module-loaded", "open")], "module-loaded-and-not-used": [("module-loaded-and-not-used", "safe")], "module-not-loaded": [("module-not-loaded", "safe")], "load-line-twice": [("load-line-twice", "")]}

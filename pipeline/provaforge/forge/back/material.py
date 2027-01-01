@@ -200,6 +200,8 @@ class Material:
         for example in self.examples:
             if example["open"] and example["key"] == part["key"] and _rule_takes(part, example["args"]):
                 return part["key"], " ".join(example["args"]), example["args"]
+        if (line := self.prefer.get(part["key"])) and _rule_takes(part, line.split(" ")):  # the program takes only so many words
+            return part["key"], line, line.split(" ")
         whole = [m for m in part["match"] if m["argument"] is None]
         args = ["x"] * (1 + max([m["argument"] for m in part["match"] if m["argument"] is not None], default=0))
         for match in part["match"]:
@@ -333,3 +335,11 @@ def of_form(shape_id: str, slots: dict[str, Any]) -> Material | None:
     if "first" in slots:
         return Material([slots["first"], slots["second"]], together=slots["relation"] != "anywhere", **more)
     return None
+
+
+def for_the_lab(shape_id: str, slots: dict[str, Any]) -> Material | None:
+    """What the lab writes into the files of a program. A module of Apache is a setting there: the line that loads it."""
+    if "modules" in slots and slots.get("module_of") == "httpd":
+        loaded = [{"key": f"module/{name}", "op": "is_on", "values": [], "safe_values": ["off"], "default": [{"from": None, "before": None, "value": "off"}]} for name in slots["modules"]]
+        return Material([loaded, *([slots["used_with"]] if slots.get("used_with") else [])], examples=slots.get("examples") or [])
+    return of_form(shape_id, slots)

@@ -240,10 +240,13 @@ class Handoff:
         folder = self.folder(packet)
         known = folder / "packet.json"
         if known.is_file() and read_json(known).get("key") != packet.key():
-            # The pages or the rules have changed since. An answer to the old question answers nothing.
+            # The pages or the rules have changed since. An answer to the old question answers nothing. It goes out of
+            # the folder, because the next reader reads what is in there and must not see it.
+            earlier = folder.parent / f"{folder.name}-earlier"
             for name in ("answer.json", "model.txt"):
                 if (folder / name).is_file():
-                    (folder / name).replace(folder / f"old-{name}")
+                    earlier.mkdir(exist_ok=True)
+                    (folder / name).replace(earlier / name)
         packets.write_handoff(packet, self.home(packet))
         if not (folder / "answer.json").is_file():
             return Answer("waiting", detail=f"no answer in {folder}")

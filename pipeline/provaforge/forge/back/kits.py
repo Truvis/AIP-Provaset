@@ -180,7 +180,7 @@ def kit(name: str, material: Material) -> Kit:
     entry = dict(recipes()[name])
     prefer = entry.pop("prefer", {})
     material.words = tuple(entry.pop("words", material.words))  # type: ignore[assignment]
-    material.prefer = {k: v for k, v in prefer.items() if k in material.keys}
+    material.prefer = {k: v for name, v in prefer.items() for k in material.keys if k.lower() == name.lower()}
     return Kit(name=name, material=material, **entry)
 
 
@@ -188,18 +188,21 @@ def for_form(form: dict[str, Any], pictures: dict[str, dict[str, Any]] | None = 
     """The kits of the program that a form names, plain ones first. Empty when the lab has none: the states then stay unproven.
     pictures are the images that were made for this flaw (on_demand.py). A kit with one of them has the release of the image."""
     from .machine import slots_of
-    from .material import of_form
+    from .material import for_the_lab
 
     slots, shape_id = slots_of(form), form["shape"]["id"]
     out = []
     for name, entry in recipes().items():
-        if entry["program"] == slots.get("program") or entry["main"] in (slots.get("file") or {}).get("paths", []) and not slots.get("program"):
-            made = of_form(shape_id, slots)
+        if entry["program"] == (slots.get("program") or slots.get("module_of")) or entry["main"] in (slots.get("file") or {}).get("paths", []) and not slots.get("program"):
+            made = for_the_lab(shape_id, slots)
             if made is None:
                 continue
             if entry.get("release"):
                 out.append(kit(name, made))
             elif picture := (pictures or {}).get(entry["image"]):
                 ready = f"{entry['image']}-fixed"
-                out.append(replace(kit(name, made), release=picture["release"], fixed=[ready] if ready in (pictures or {}) else []))
+                one = replace(kit(name, made), release=picture["release"], fixed=[ready] if ready in (pictures or {}) else [])
+                if slots.get("modules") and "only-these-modules" in one.others:
+                    one.prepare += one.others["only-these-modules"].replace("%M", " ".join(shlex.quote(m) for m in slots["modules"])) + "\n"
+                out.append(one)
     return sorted(out, key=lambda k: bool(k.adds))

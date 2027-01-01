@@ -176,7 +176,8 @@ def test_nobody_answers_a_question_that_has_changed(packet, tmp_path):
     answer_in(tmp_path / "reading-a", example("reading"))
     changed = packets.reading(CVE, [*squid_pages(), page("https://example.org/new", "A new page.")], "a")
     assert way.ask([changed])[0].status == "waiting"
-    assert (tmp_path / "reading-a" / "old-answer.json").is_file() and "A new page." in (tmp_path / "reading-a" / "documents.md").read_text(encoding="utf-8")
+    assert (tmp_path / "reading-a-earlier" / "answer.json").is_file() and not [p for p in (tmp_path / "reading-a").iterdir() if "answer" in p.name]
+    assert "A new page." in (tmp_path / "reading-a" / "documents.md").read_text(encoding="utf-8")
 
 
 def test_an_answer_without_a_name_is_none(packet, tmp_path):

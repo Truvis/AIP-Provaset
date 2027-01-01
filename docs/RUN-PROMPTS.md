@@ -53,15 +53,22 @@ provaforge research --id CVE-A --id CVE-B --work $W
 provaforge rows --id CVE-A --id CVE-B --work $W
 ```
 
+They can be given for all flaws of the day at once. The first one takes a minute, because it gets the large files.
+
 No rows, or no page that names a condition: put the flaw off or leave it out (step 7) and go on with the others.
 
 **Step 4. Two readings, and a third for what is open**
 
 ```sh
-python -m provaforge.forge read --work $W --id CVE-A --id CVE-B --way handoff --dir $W/readers --apart --other-builds --check-names
+python -m provaforge.forge read --work $W --id CVE-A --way handoff --dir $W/readers --apart --other-builds --manuals
 ```
 
-Exit status 3 means that answers are missing. It made one folder for each reading. Start one fresh `reader` for each, with the absolute path of the folder as the whole order, at most four at a time. Then give the same command again. When it stops with 3 again, a folder `question-...` holds one question on which the two differ: a fresh `reader` answers it, never one that has read this flaw before. Repeat until the exit status is 0. After three rounds of questions for one flaw, put it off.
+Once for each flaw. Exit status 3 means that answers are missing, and the command names the folders. Start one fresh `reader` for each folder, with its absolute path as the whole order, at most four at a time. Then give the same command again. It can stop with 3 again:
+
+- for the same two folders: no page said what holds when the setting is not written, so the manual of the program was added. Both are read again, by fresh readers.
+- for a folder `question-...`: the two differ. A fresh `reader` answers it, never one that has read this flaw before.
+
+Repeat until the exit status is 0. After three rounds of questions for one flaw, put it off. When the command ends with the shape `package-only` and a line that begins with `open:`, the readers found a condition that the engine cannot use. Put the flaw off with that line as the reason: its check would say no more than the version.
 
 **Save before each wave of agents:** `git add content && git commit` with what is ready, and push the branch.
 
