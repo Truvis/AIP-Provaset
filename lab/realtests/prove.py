@@ -20,7 +20,7 @@ import yaml
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-PREFIX = "provaset-rt-"
+PREFIX = os.environ.get("REALTESTS_PREFIX", "provaset-rt-")  # of the containers and images, when several people prove on one machine
 RUNS = 200
 # What an administrator would take for an attack or a fault. Lines of the login of the scan
 # are named in the file of the states, and count apart.
