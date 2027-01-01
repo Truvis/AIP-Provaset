@@ -712,6 +712,9 @@ func (n *counter) add(x *info) {
 	case model.VerdictExposed:
 		f.Exposed += w
 		n.exposedOn[x.machine] = true
+		if core.EndedSupport(x.detection) {
+			f.Ended += w
+		}
 		if s.kev {
 			f.ExposedKEV += w
 		}

@@ -202,7 +202,7 @@ func TestMachineList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	all := v.get("/machines").has(t, 200, "462 of 500 were checked today. 50 have something exposed, 38 could not be read.", "500 machines the most urgent first", "1 to 25 of 500 machines",
+	all := v.get("/machines").has(t, 200, "462 of 500 were checked in the last 8 days, "+num(board.ReadToday)+" of them today. 50 have something exposed, 38 were not checked.", "500 machines the most urgent first", "1 to 25 of 500 machines",
 		"Exposed "+num(board.Counts[core.BoardExposed]), "Not checked, 3 exposed before "+num(board.Counts[core.BoardNotChecked]), "Set owner", "Go on with scans")
 	inOrder(t, all.text(), "payments-ledger-reconciliation-worker-03", "1 to 25")
 	sum := 0

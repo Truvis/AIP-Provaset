@@ -81,7 +81,7 @@ func (w *tour) oneAndManyMachines() {
 	t, c := w.t, w.c
 	e, keyID, sshID, mail, mounts := w.e, w.keyID, w.sshID, w.mail, w.mounts
 	c.page("/machines?tag=web&sort=last_scan", "3 machines the longest not checked first")
-	c.page("/machines", "5 machines the most urgent first", "3 of 5 were checked today. 1 has something exposed, 2 could not be read.", "Exposed 1 Not decided 2 Not checked 2", "Login failed Never", "No connection Never")
+	c.page("/machines", "5 machines the most urgent first", "3 of 5 were checked in the last 8 days, 3 of them today. 1 has something exposed, 2 were not checked.", "Exposed 1 Not decided 2 Not checked 2", "Login failed Never", "No connection Never")
 	debian := "/machines/" + mounts["debian12"]
 	c.page(debian+"/scans", "The last 3 scans", "CVE-2024-6387 is closed and 1 more")
 	edit := c.page(debian + "/edit")

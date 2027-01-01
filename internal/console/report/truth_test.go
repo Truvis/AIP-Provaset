@@ -166,6 +166,65 @@ func TestAReportWithoutTheListsAboutAttacks(t *testing.T) {
 	}
 }
 
+// The same report said "Attackers use two of our open flaws", and nowhere that there may be
+// more of them, because the lists were missing. The part about the report says it in
+// every type.
+func TestEveryReportNamesTheMissingLists(t *testing.T) {
+	b := newBench(t, estate{machines: 20, days: 40})
+	doc := *b.document(t, b.make(t, core.ReportDefinition{Type: core.ReportExecutive}))
+	doc.Content.AttacksMissing, doc.Content.Stale = model.AttackOldData, false
+	numbers := doc.Findings
+	for name, want := range map[string]struct {
+		f    frozen.FindingNumbers
+		says string
+	}{
+		"used":       {frozen.FindingNumbers{Open: 9, Exposed: 2, ExposedKEV: 1, KEV: 3, UsedFlaws: 2, UsedOn: 3, UsedProven: 1}, "Attackers can use more of them: the lists about attacks are too old."},
+		"by version": {frozen.FindingNumbers{Open: 9, ByVersion: 9}, "Whether attackers use one of them is not known: the lists about attacks are too old."},
+		"exposed":    {frozen.FindingNumbers{Open: 9, Exposed: 2}, "Whether attackers use one of them is not known: the lists about attacks are too old."},
+	} {
+		doc.Findings = want.f
+		doc.Findings.ByVerdict = numbers.ByVerdict
+		p, err := page.Build(&doc, core.MaxReportRows)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := allText(t, p)
+		if !strings.Contains(got, want.says) {
+			t.Errorf("%s: %q does not stand there: %.1500s", name, want.says, got)
+		}
+		if !strings.Contains(got, "The lists about attacks are too old, so this report cannot say which flaws attackers use") {
+			t.Errorf("%s: the part about the report does not name the lists", name)
+		}
+	}
+}
+
+// A release without support was "exposed" among the flaws, and the report did not say that
+// it is none.
+func TestWhatGetsNoFixesIsNoFlawInAReport(t *testing.T) {
+	c := &collector{doc: &frozen.Document{MachineList: make([]frozen.Machine, 1)}}
+	count := newCounter(c)
+	for _, id := range []string{model.PlatformEOLID, model.ProgramEOLID + "-php", "CVE-2024-6387"} {
+		for _, v := range []model.Verdict{model.VerdictExposed, model.VerdictVersionUnknown} {
+			count.add(&info{detection: id, now: snap{verdict: v, priority: model.LevelHigh}, full: &core.Finding{}})
+		}
+	}
+	if f := c.doc.Findings; f.Exposed != 3 || f.Ended != 2 || f.Open != 6 {
+		t.Errorf("%+v", f)
+	}
+	b := newBench(t, estate{machines: 20, days: 40})
+	doc := *b.document(t, b.make(t, custom(core.ReportItem{Section: "executive.answer"})))
+	doc.Content.Stale = false
+	for _, x := range []struct {
+		exposed, ended int
+		says           string
+	}{{5, 0, ""}, {1, 1, "It is no flaw: "}, {3, 3, "None of them is a flaw: "}, {5, 2, "Two of them are no flaws: "}, {5, 1, "One of them is no flaw: "}} {
+		doc.Findings = frozen.FindingNumbers{ByVerdict: doc.Findings.ByVerdict, Open: x.exposed, Exposed: x.exposed, ExposedOn: 1, Ended: x.ended}
+		if got := allText(t, buildItem(t, &doc, core.ReportItem{Section: "executive.answer"})); x.says != "" && !strings.Contains(got, x.says) || x.says == "" && strings.Contains(got, "security fixes any more") {
+			t.Errorf("%d of %d: %s", x.ended, x.exposed, got)
+		}
+	}
+}
+
 // One function for the days that are left: the page said 16 and the report 15.
 func TestDaysLeft(t *testing.T) {
 	now := time.Date(2026, 12, 26, 18, 0, 0, 0, time.UTC)

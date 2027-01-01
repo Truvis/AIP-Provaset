@@ -402,6 +402,9 @@ func (b *builder) about() Section {
 	add("Machines", plain(b.machineSentence()))
 	add("Findings", plain(b.findingSentence()))
 	add("Detections", b.contentSentence()...)
+	if missing := core.AttacksMissingText(d.Content.AttacksMissing); missing != "" {
+		add("Attacks", attend(upperFirst(missing)+", so this report cannot say which flaws attackers use"))
+	}
 	add("Not reviewed", plain(b.reviewSentence()))
 	if d.Strict {
 		add("Mode", plain("Strict: every finding has the severity of the vendor, and none was lowered"))
@@ -807,6 +810,24 @@ func (b *builder) executiveAnswer() []Block {
 	if b.doc.Type == core.ReportExecutive && f.UsedOn > 0 {
 		used = "Attackers use " + lowerFirst(fewWords(f.UsedFlaws)) + " of our open flaws. We have " + is(f.UsedFlaws, "it", "them") + " on " + num(f.UsedOn) + " of " + count(m.InScope, "machine") + "."
 	}
+	// What gets no fixes any more has the verdict of a flaw, and is none.
+	ended := ""
+	switch n := f.Ended; {
+	case n == 0:
+	case f.Exposed == 1:
+		ended = "It is no flaw: a system, a program or a device there gets no security fixes any more."
+	case n == f.Exposed:
+		ended = "None of them is a flaw: a system, a program or a device there gets no security fixes any more."
+	default:
+		ended = fewWords(n) + " of them " + is(n, "is no flaw: it says", "are no flaws: they say") + " that a system, a program or a device gets no security fixes any more."
+	}
+	// Without the lists about attacks, or with old ones, silence is no answer.
+	gap := ""
+	if missing := core.AttacksMissingText(b.doc.Content.AttacksMissing); missing != "" && f.Open > 0 {
+		if gap = "Whether attackers use one of them is not known: " + missing + "."; f.KEV > 0 {
+			gap = "Attackers can use more of them: " + missing + "."
+		}
+	}
 	kev := ""
 	switch {
 	case f.Exposed == 0:
@@ -847,19 +868,22 @@ func (b *builder) executiveAnswer() []Block {
 		}
 		out = answer("No machine was checked.", "This report cannot say what is exposed now.", earlier)
 	case b.doc.Content.Stale || !b.doc.Content.Known:
-		out = answer("The detections are out of date, so this answer is not complete.", "By what they know, "+lowerFirst(exposed), kev, version, b.notCheckedTail(), filter)
+		out = answer("The detections are out of date, so this answer is not complete.", "By what they know, "+lowerFirst(exposed), ended, kev, version, b.notCheckedTail(), filter)
 	case used != "":
-		out = answer(used, b.usedLead(), b.notCheckedTail(), filter)
+		out = answer(used, b.usedLead(), gap, b.notCheckedTail(), filter)
 		remark = version // the numbers below say the rest
 	case f.Exposed > 0:
-		out = answer(exposed, kev, version, b.notCheckedTail(), filter)
+		if f.ExposedKEV == 0 {
+			gap = "" // the sentence about the exposed ones says it
+		}
+		out = answer(exposed, ended, kev, version, gap, b.notCheckedTail(), filter)
 	case f.Open > 0:
 		unknown := b.verdictTotal(model.VerdictAffectedExposureUnknown) + b.verdictTotal(model.VerdictVersionUnknown)
 		u := ""
 		if unknown > 0 {
 			u = "For " + num(unknown) + " it is not known whether they are, because a value or the vendor data is missing."
 		}
-		out = answer(count(f.Open, "finding")+" "+is(f.Open, "is", "are")+" open, and none is known to be exposed.", version, u, b.notCheckedTail(), filter)
+		out = answer(count(f.Open, "finding")+" "+is(f.Open, "is", "are")+" open, and none is known to be exposed.", version, gap, u, b.notCheckedTail(), filter)
 	case m.NotChecked() > 0:
 		out = answer("No open findings on the "+count(m.Checked, "machine")+" that "+is(m.Checked, "was", "were")+" checked.", "Nothing is known about "+is(m.NotChecked(), "1 other machine", num(m.NotChecked())+" others")+", because no scan of "+is(m.NotChecked(), "it", "them")+" worked lately.", b.versionTail(), filter)
 	case m.Undecided == m.Checked:
