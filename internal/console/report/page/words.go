@@ -169,10 +169,10 @@ func (b *builder) periodDays() int {
 	return int(z.Sub(a)/(24*time.Hour)) + 1
 }
 
-// due writes a target date, and that it has passed.
 // daysLeft counts the days of the calendar until a date that a page shows.
 func (b *builder) daysLeft(t time.Time) int { return frozen.DaysLeft(b.doc.AsOf, t, b.loc) }
 
+// due writes a target date, and that it has passed.
 func (b *builder) due(t time.Time, long bool) []Span {
 	switch {
 	case t.IsZero():

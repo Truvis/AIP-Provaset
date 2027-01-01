@@ -430,12 +430,12 @@ func addressOf(target string) string {
 	return strings.TrimSuffix(rest, ":22")
 }
 
-// machineState says whether the report can speak about a machine, and why not.
-// The text of an error stays out of reports: it can name an account.
 // noScanYet is the reason of a machine whose access nobody has tried, so nothing says that
 // it is broken.
 const noScanYet = "No scan was started yet."
 
+// machineState says whether the report can speak about a machine, and why not.
+// The text of an error stays out of reports: it can name an account.
 func (c *collector) machineState(m core.Machine) (frozen.MachineState, string) {
 	because := func() string {
 		switch {
