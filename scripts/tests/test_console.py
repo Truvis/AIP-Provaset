@@ -181,12 +181,18 @@ class Start(ConsoleTest):
         self.assertEqual(code, 2, text)
         self.assertIn("ufw does NOT block it", text)
         self.assertEqual(len(self.ups()), 1)
+        # root needs no sudo, and a test writes nothing into the machine.
+        self.box.command("install", '#!/bin/sh\nprintf "%s\\n" "install $*" >>"$FAKE/calls"\n')
         code, text = self.box.answer("y", "start-console.sh", "--open", "192.0.2.7")
         self.assertEqual(code, 0, text)
         self.assertIn("https://192.0.2.7:8443", text)
         self.assertIn("  public_url: https://192.0.2.7:8443\n", self.config())
         self.assertIn('  aliases:\n    - "localhost:8443"\n', self.config())
         self.assertIn("docker-compose.open.yml", self.ups()[-1])
+        # A machine that starts again has no address yet when Docker opens the port.
+        early = "/etc/sysctl.d/60-provaset-console.conf"
+        self.assertIn(early, text)
+        self.assertEqual(len([c for c in self.box.calls() if re.match(r"(sudo )?install -m 0644 ", c) and c.endswith(" " + early)]), 1)
         result = self.box.run("start-console.sh", "--close")
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertNotIn("docker-compose.open.yml", self.ups()[-1])
