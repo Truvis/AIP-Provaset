@@ -110,7 +110,7 @@ func TestEnumsMatchSchemas(t *testing.T) {
 		{"ecosystem of a maker", schema.Bundle, "/$defs/maker_header/properties/ecosystem/enum", strs(
 			model.EcosystemDevice, model.EcosystemProgram, model.EcosystemLib)},
 		{"index version", schema.Index, "/properties/schema_version/enum", []string{
-			model.IndexSchema10, model.IndexSchema11, model.IndexSchema12, model.IndexSchema13, model.IndexSchema14}},
+			model.IndexSchema10, model.IndexSchema11, model.IndexSchema12, model.IndexSchema13, model.IndexSchema14, model.IndexSchema15}},
 		{"registry setting", schema.Facts, "/properties/winreg/propertyNames/enum", model.WinRegNames()},
 		{"windows service", schema.Facts, "/properties/winsvc/propertyNames/enum", model.WinSvcNames()},
 		{"windows role", schema.Facts, "/properties/winrole/propertyNames/enum", model.WinRoleNames()},
@@ -119,14 +119,20 @@ func TestEnumsMatchSchemas(t *testing.T) {
 		{"finding kind", schema.Report, "/$defs/finding/properties/kind/enum", strs(
 			model.FindingDetection, model.FindingRows, model.FindingPlatform)},
 		{"bundle kind in the report", schema.Report, "/$defs/bundle/properties/kind/enum", strs(
-			model.BundleRows, model.BundleMeta, model.BundleSignals, model.BundleIntel, model.BundleAttacks)},
+			model.BundleRows, model.BundleMeta, model.BundleSignals, model.BundleIntel, model.BundleAttacks, model.BundleKernel)},
 		{"bundle kind", schema.Index, "/$defs/bundle/properties/kind/enum", strs(
-			model.BundleRows, model.BundleMeta, model.BundleSignals, model.BundleIntel, model.BundleAttacks)},
+			model.BundleRows, model.BundleMeta, model.BundleSignals, model.BundleIntel, model.BundleAttacks, model.BundleKernel)},
 		{"lists about attacks", schema.Attacks, "/$defs/header/properties/feed/enum", strs(model.PackedAttackFeeds()...)},
 		{"signals of attacks", schema.Attacks, "/$defs/statement/properties/signal/enum", model.AttackSignals()},
 		{"roles of techniques", schema.Attacks, "/$defs/mapping_line/properties/techniques/items/properties/role/enum", model.AttackRoles()},
 		{"kinds of names", schema.Attacks, "/$defs/name/properties/kind/enum", model.AttackNameKinds()},
 		{"verbs of names", schema.Attacks, "/$defs/name/properties/says/enum", model.AttackNameVerbs()},
+		{"state of use", schema.Report, "/$defs/use_state/enum", strs(model.UseStates()...)},
+		{"state of use in the numbers", schema.Report, "/$defs/use_counts/required", strs(model.UseStates()...)},
+		{"how something is in use", schema.Facts, "/$defs/use_how/enum", strs(model.UseHows()...)},
+		{"reach", schema.Facts, "/$defs/reach/enum", strs(model.Reaches()...)},
+		{"kind of a thing to fix", schema.Report, "/$defs/to_fix/properties/kind/enum", strs(model.ToFixKinds()...)},
+		{"what starts again", schema.Report, "/$defs/to_fix/properties/restart/enum", strs(model.StartMachine, model.StartPrograms)},
 		{"bundle status", schema.Report, "/$defs/bundle/properties/status/enum", strs(
 			model.BundleCurrent, model.BundleLastGood, model.BundleMissing)},
 		{"bundle ecosystem", schema.Bundle, "/$defs/rows_header/properties/ecosystem/enum", strs(
@@ -150,8 +156,8 @@ func TestFactNamesMatchFactsSchema(t *testing.T) {
 	}
 	var groups []string
 	for k := range doc.Properties {
-		// No detection can ask for snaps. They are only a reason in the report.
-		if k != "target" && k != "unknown" && k != "not_applicable" && k != "snaps" && !slices.Contains(model.WindowsFactNames(), k) && !slices.Contains(model.MoreFactNames(), k) {
+		// No detection can ask for snaps, for what runs, or for the parts of the kernel.
+		if k != "target" && k != "unknown" && k != "not_applicable" && k != "snaps" && k != "running" && k != "kernel_parts" && !slices.Contains(model.WindowsFactNames(), k) && !slices.Contains(model.MoreFactNames(), k) {
 			groups = append(groups, k)
 		}
 	}

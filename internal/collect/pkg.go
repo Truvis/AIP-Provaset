@@ -191,7 +191,7 @@ func (c *collector) collectDpkg(ctx context.Context) (map[string]model.PkgFact, 
 		return nil, false, err
 	}
 	if haveFile {
-		if err := c.parsePkgFile(ctx, dpkgStatusFile, maxPkgDBBytes, pkgs, parseDpkgStatus); err != nil {
+		if err := c.parsePkgFile(ctx, dpkgStatusFile, maxPkgDBBytes, pkgs, c.dpkg); err != nil {
 			return nil, false, err
 		}
 		found = true
@@ -211,7 +211,7 @@ func (c *collector) collectDpkg(ctx context.Context) (map[string]model.PkgFact, 
 			if e.IsDir || strings.HasSuffix(e.Name, ".md5sums") || strings.HasPrefix(e.Name, ".") {
 				continue
 			}
-			if err := c.parsePkgFile(ctx, dpkgStatusDir+"/"+e.Name, DefaultMaxFileBytes, pkgs, parseDpkgStatus); err != nil {
+			if err := c.parsePkgFile(ctx, dpkgStatusDir+"/"+e.Name, DefaultMaxFileBytes, pkgs, c.dpkg); err != nil {
 				return nil, false, err
 			}
 		}
@@ -230,11 +230,25 @@ var dpkgAbsent = map[string]bool{"not-installed": true, "config-files": true}
 // file is a list of stanzas separated by blank lines, each a list of
 // "Field: value" lines. Continuation lines start with a space or a tab.
 func parseDpkgStatus(r io.Reader, pkgs map[string]model.PkgFact) error {
+	return parseDpkg(r, pkgs, map[string][]string{})
+}
+
+func (c *collector) dpkg(r io.Reader, pkgs map[string]model.PkgFact) error {
+	if c.facts.Depends == nil {
+		c.facts.Depends = map[string][]string{}
+	}
+	return parseDpkg(r, pkgs, c.facts.Depends)
+}
+
+// parseDpkg is parseDpkgStatus, and says in needs which packages each one needs.
+func parseDpkg(r io.Reader, pkgs map[string]model.PkgFact, needs map[string][]string) error {
 	var name, status, version, arch, source, origin string
+	depends, provides := []string{}, []string{}
 	fields, twice := 0, false
 	flush := func() error {
 		defer func() {
 			name, status, version, arch, source, origin, fields, twice = "", "", "", "", "", "", 0, false
+			depends, provides = []string{}, []string{}
 		}()
 		if fields == 0 {
 			return nil
@@ -268,6 +282,10 @@ func parseDpkgStatus(r io.Reader, pkgs map[string]model.PkgFact) error {
 				f.SourceVersion = strings.TrimSpace(rest[1 : len(rest)-1])
 			}
 		}
+		needs[name] = append(needs[name], depends...)
+		for _, other := range provides {
+			needs[other] = append(needs[other], name) // the other name stands for this package
+		}
 		return addPkg(pkgs, name, f)
 	}
 	err := eachPkgLine(r, func(line []byte) error {
@@ -299,6 +317,17 @@ func parseDpkgStatus(r io.Reader, pkgs map[string]model.PkgFact) error {
 			source = value
 		case "Origin":
 			origin = value
+		case "Depends", "Pre-Depends", "Provides":
+			for word := range strings.FieldsFuncSeq(value, func(r rune) bool { return r == ',' || r == '|' }) {
+				if name, _, _ := strings.Cut(strings.TrimSpace(word), " "); name != "" {
+					name, _, _ = strings.Cut(name, ":")
+					if key == "Provides" {
+						provides = append(provides, name)
+					} else {
+						depends = append(depends, name)
+					}
+				}
+			}
 		}
 		return nil
 	})

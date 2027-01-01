@@ -82,6 +82,12 @@ func (w *tour) lists() {
 	c.page("/cve/CVE-2024-6387", "2 machines have it, 3 not known", "web-01", "The machine was never read")
 	c.page("/cve/CVE-2099-99999", "Nobody knows yet").submit("/cve/CVE-2099-99999/watch", nil, 303, "/cve/CVE-2099-99999")
 	c.want("/api/v1/search?q=CVE-2024")
+	todo := c.want("/api/v1/to-fix?machine=" + w.mounts["debian12"])
+	counts := c.want("/api/v1/to-fix/counts?machine=" + w.mounts["debian12"])
+	if n := len(at(todo, "items").([]any)); n == 0 || at(counts, "things") != float64(n) || at(todo, "items.0.in_use.now") != true || text(todo, "items.0.in_use.since") == "" {
+		t.Errorf("the things to fix: %v, %v", todo, counts)
+	}
+	c.want("/api/v1/findings?use=in_use&use=not_known")
 	c.want("/api/v1/trend?tag=web")
 	for path, begins := range map[string]string{"/reports/data/findings?state=open": "finding_id,", "/reports/data/findings?format=json": "{", "/api/v1/findings/export?format=xlsx&columns=machine,verdict": "PK"} {
 		a := c.send("GET", path, "", nil)

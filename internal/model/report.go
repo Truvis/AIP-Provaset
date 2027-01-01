@@ -60,6 +60,10 @@ type Finding struct {
 	// above. Empty for verdicts that are not Affected and for products that
 	// were not installed from a package.
 	Affected []AffectedPackage `json:"affected,omitempty"`
+	// InUse says what the machine does with the thing that the flaw is in. It changes
+	// neither the verdict nor the priority: what is not in use has the flaw all the same.
+	// Nil when nobody looked, and that counts like something in use.
+	InUse *Use `json:"in_use,omitempty"`
 	// Unless names repairs that leave the version as it was, when nobody could look
 	// whether one of them is in place: "affected, unless patch X is in place".
 	Unless []Unless `json:"unless,omitempty"`
@@ -533,6 +537,12 @@ type TargetReport struct {
 	FactsSummary *FactsSummary `json:"facts_summary,omitempty"`
 	// Unknown lists the facts that could not be collected on this target.
 	Unknown []UnknownFact `json:"unknown"`
+	// ToFix is what there is to do, the most urgent first: one entry for each update, for each
+	// package without one, and for each setting. Every finding that somebody can end is in
+	// one of them. See tofix.go.
+	ToFix []ToFix `json:"to_fix,omitempty"`
+	// Inventory is what the machine has and runs. Nil for a target without packages.
+	Inventory *Inventory `json:"inventory,omitempty"`
 	// Findings holds the listed results: every verdict except not_affected
 	// and not_applicable.
 	Findings []Finding `json:"findings"`
@@ -582,9 +592,10 @@ type Summary struct {
 // bundles to the content block, and row_data, containers and incomplete to targets.
 // Version 1.2 added threat_reports to findings. Version 1.3 added unless to findings,
 // place to affected packages, not_compared to targets, and device and parts to the
-// summary of the facts. A report of a lower version has none of what a higher one
-// added and is still valid.
-const ReportSchemaVersion = "1.3"
+// summary of the facts. Version 1.4 added in_use to findings, and to_fix and inventory to
+// targets. A report of a lower version has none of what a higher one added and is still
+// valid.
+const ReportSchemaVersion = "1.4"
 
 // reportSchema10 is the first version, without kinds.
 const reportSchema10 = "1.0"

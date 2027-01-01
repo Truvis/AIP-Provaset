@@ -36,7 +36,7 @@ _MAX_HEADER_BYTES = 64 * 1024
 
 
 class _XzReader(io.RawIOBase):
-    """Unpacks one xz stream with a memory limit, never more than asked for at a time."""
+    """Unpacks an xz file with a memory limit, never more than asked for at a time. A file can hold several streams, one after the other."""
 
     def __init__(self, handle: io.BufferedIOBase) -> None:
         self._handle = handle
@@ -46,15 +46,23 @@ class _XzReader(io.RawIOBase):
         return True
 
     def readinto(self, buffer: Any) -> int:
-        while not self._decoder.eof:
-            data = self._handle.read(_CHUNK) if self._decoder.needs_input else b""
+        waiting = b""
+        while True:
+            if self._decoder.eof:
+                waiting = self._decoder.unused_data.lstrip(b"\0")  # zeros can stand between two streams
+                while not waiting:
+                    waiting = self._handle.read(_CHUNK)
+                    if not waiting:
+                        return 0
+                    waiting = waiting.lstrip(b"\0")
+                self._decoder = lzma.LZMADecompressor(format=lzma.FORMAT_XZ, memlimit=_XZ_MEMORY)
+            data, waiting = waiting or (self._handle.read(_CHUNK) if self._decoder.needs_input else b""), b""
             if self._decoder.needs_input and not data:
                 raise EOFError("the archive ends early")
             out = self._decoder.decompress(data, max_length=len(buffer))
             if out:
                 buffer[: len(out)] = out
                 return len(out)
-        return 0
 
 
 class _Counted(io.RawIOBase):

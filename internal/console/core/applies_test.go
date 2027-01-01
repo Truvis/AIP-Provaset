@@ -49,10 +49,10 @@ func TestAnswerOf(t *testing.T) {
 		for _, tier := range []model.Tier{model.TierT1, model.TierT2, model.TierT3, ""} {
 			for _, reviewed := range []bool{true, false} {
 				for _, basis := range []model.Basis{model.BasisMitigationApplied, model.BasisPreconditionFalse, ""} {
-					if got := AnswerOf(v, ProvenBy(tier, reviewed), basis, false); got == AnswerYes {
+					if got := AnswerOf(v, ProvenBy(tier, reviewed), basis, false, ""); got == AnswerYes {
 						t.Errorf("%s: something was not read, and the answer is Yes", v)
 					}
-					got := AnswerOf(v, ProvenBy(tier, reviewed), basis, true)
+					got := AnswerOf(v, ProvenBy(tier, reviewed), basis, true, "")
 					want := AnswerNotChecked
 					switch {
 					case v == model.VerdictExposed:
@@ -78,6 +78,69 @@ func TestAnswerOf(t *testing.T) {
 	}
 	if AnswerAt(0) != AnswerNotChecked || AnswerAt(6) != AnswerNotChecked || Answer("no").Place() != 2 {
 		t.Error("what nobody knows is not called \"Not checked\"")
+	}
+}
+
+// What a scan saw in use is one more condition, and nothing else. What is not in this build of
+// a kernel is the only thing that it rules out, and that something runs is no "Yes".
+func TestUseIsACondition(t *testing.T) {
+	use := func(s model.UseState, h model.UseHow) *model.Use { return &model.Use{State: s, How: h, Part: "x"} }
+	uses := []*model.Use{nil, use(model.UseNow, model.HowRuns), use(model.UseNow, model.HowLoaded), use(model.UseNotKnown, model.HowNamed), use(model.UseCanStart, model.HowAnyAccount), use(model.UseCanStart, model.HowLoadable),
+		use(model.UseOnDisk, model.HowNotRunning), use(model.UseBlocked, model.HowBlocked), use(model.UseNotInstalled, model.HowNoPackage), use(model.UseNotBuilt, model.HowNoSetting)}
+	byVersion := map[model.UseState]Answer{"": AnswerNotChecked, model.UseNow: AnswerNotChecked, model.UseNotKnown: AnswerNotChecked, model.UseCanStart: AnswerOnlyIf,
+		model.UseOnDisk: AnswerOnlyIf, model.UseBlocked: AnswerNotChecked, model.UseNotInstalled: AnswerNotInUse, model.UseNotBuilt: AnswerNotInUse}
+	for _, v := range append(model.Verdicts(), model.VerdictPotential) {
+		if !v.Listed() {
+			continue
+		}
+		for _, origin := range []Origin{OriginFeed, OriginDetection} {
+			for _, u := range uses {
+				state := model.UseState("")
+				if u != nil {
+					state = u.State
+				}
+				f := Finding{Verdict: v, Origin: origin, InUse: u, Package: "x", Fix: Fix{Kind: FixUpdate, Package: "x"}}
+				if v == model.VerdictAffectedNotExposed {
+					f.Basis = model.BasisPreconditionFalse
+				}
+				got, conditions := f.Answer(), Applies{}
+				if origin == OriginFeed && v != model.VerdictAffectedNotExposed {
+					list, all := ConditionsOf(f, nil, nil, "")
+					if conditions = Judge(list, all); conditions.Answer != got {
+						t.Errorf("%s with %s: the conditions say %s, the list says %s", f.Shown(), state, conditions.Answer, got)
+					}
+				}
+				switch shown := f.Shown(); {
+				case !useAsked(shown):
+					if got != AnswerNotChecked {
+						t.Errorf("%s with %s is %s, and nobody knows whether the version has the flaw", shown, state, got)
+					}
+				case shown == ExposedByVersion || shown == model.VerdictAffectedExposureUnknown:
+					if got != byVersion[state] {
+						t.Errorf("%s with %q is %s, want %s", shown, state, got, byVersion[state])
+					}
+				}
+				if got == AnswerYes && origin == OriginFeed {
+					t.Errorf("%s with %s: a version alone says Yes", f.Shown(), state)
+				}
+			}
+		}
+	}
+	// A detection that has found its own condition there has the answer, whatever runs.
+	for _, x := range []struct {
+		basis model.Basis
+		use   model.UseState
+		want  Answer
+	}{{model.BasisConditionMet, model.UseOnDisk, AnswerYes}, {model.BasisConditionMet, model.UseCanStart, AnswerYes}, {model.BasisConditionMet, model.UseNotBuilt, AnswerNotInUse},
+		{model.BasisUnconditional, model.UseOnDisk, AnswerOnlyIf}, {model.BasisUnconditional, model.UseNow, AnswerYes}, {model.BasisUnconditional, model.UseNotKnown, AnswerYes}, {model.BasisPlatformEOL, "", AnswerYes}} {
+		if got := AnswerOf(model.VerdictExposed, false, x.basis, true, x.use); got != x.want {
+			t.Errorf("exposed, %s, %s: %s, want %s", x.basis, x.use, got, x.want)
+		}
+	}
+	// The reason is the sentence of the scan.
+	list, all := ConditionsOf(Finding{Verdict: model.VerdictExposed, Origin: OriginFeed, InUse: use(model.UseOnDisk, model.HowNotRunning)}, nil, nil, "")
+	if a := Judge(list, all); a.Why != "Not running when we looked: x" || len(a.Conditions) != 2 {
+		t.Errorf("%+v", a)
 	}
 }
 

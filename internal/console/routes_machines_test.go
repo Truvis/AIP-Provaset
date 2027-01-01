@@ -92,6 +92,17 @@ func (w *tour) oneAndManyMachines() {
 			t.Errorf("%s: %d to %q", part, a.status, a.header.Get("Location"))
 		}
 	}
+	has := c.want("/api/v1" + debian + "/contents")
+	if at(has, "measured") != true || text(has, "inventory.packages.0.name") == "" {
+		t.Errorf("what is on the machine: %v", has)
+	}
+	c.want("/api/v1" + debian + "/contents/changes")
+	if a := c.send("GET", "/api/v1"+debian+"/contents/export?list=package", "", nil); a.status != 200 || !strings.HasPrefix(string(a.body), "package,version,") {
+		t.Errorf("the packages as a file: %d %.200s", a.status, a.body)
+	}
+	if a := c.send("GET", "/api/v1"+debian+"/contents/export?list=files", "", nil); a.status != 400 {
+		t.Errorf("a list that is not there: %d %.200s", a.status, a.body)
+	}
 	c.want("/api/v1" + debian)
 	if a := c.send("POST", "/owners", "application/x-www-form-urlencoded", strings.NewReader("owner="), "Origin", c.r.cfg.Server.PublicURL.String()); a.status != 303 {
 		t.Errorf("no owner: %d", a.status)

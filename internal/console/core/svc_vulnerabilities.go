@@ -1129,12 +1129,14 @@ func (s *VulnService) flaws(ctx context.Context, r Reader, f FindingFilter, t *t
 		x := &out.Items[i]
 		for _, one := range found[x.ID] {
 			x.FixedVersion = cmp.Or(x.FixedVersion, one.FixedVersion)
-			if x.Why != "" || one.Answer() != x.Answer || one.Origin != OriginDetection {
+			if x.Why != "" || one.Answer() != x.Answer {
 				continue
 			}
-			result, err := r.FindingResult(ctx, one.ID)
-			if err != nil {
-				return err
+			var result *model.Finding // what only the version data has says no more than its row
+			if one.Origin == OriginDetection {
+				if result, err = r.FindingResult(ctx, one.ID); err != nil {
+					return err
+				}
 			}
 			conditions, alone := ConditionsOf(one, result, s.content.ActiveDetection(one.DetectionID), "")
 			x.Why = Judge(conditions, alone).Why

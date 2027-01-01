@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"provaset/internal/kernelparts"
 	"provaset/internal/model"
 )
 
@@ -38,6 +39,8 @@ type Data struct {
 	threatsOff bool
 	// others are the files about Windows, systems, programs and libraries.
 	others others
+	// kernel says in which part of the kernel a flaw is. Nil when the content does not.
+	kernel *kernelparts.Map
 	// known lists, per source package, every CVE that some release has an
 	// affected row for.
 	known map[string][]ID
@@ -125,6 +128,8 @@ func NewFrom(shelf *Shelf, loaded []Loaded, idx *model.Index) *Data {
 			}
 			l.File.attacks.leaves(l.File.Skipped)
 			d.attacks[l.File.attacks.feed] = l.File.attacks
+		case model.BundleKernel:
+			d.kernel = l.File.kernel
 		}
 	}
 	d.revoke(shelf.back)
@@ -247,6 +252,14 @@ func (d *Data) Bundles() []model.BundleInfo {
 		out = append(out, d.loaded[i].info())
 	}
 	return out
+}
+
+// KernelParts says in which part of the kernel a flaw is. Nil when the content does not.
+func (d *Data) KernelParts() *kernelparts.Map {
+	if d == nil {
+		return nil
+	}
+	return d.kernel
 }
 
 // maxNamedLines is how many skipped lines a report names per file.

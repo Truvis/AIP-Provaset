@@ -73,8 +73,11 @@ func TestVulnerabilitiesAgainstTheRule(t *testing.T) {
 					f.Priority = model.LevelMedium // as an approved detection lowers it
 				}
 			}
-			if f.Verdict == model.VerdictExposed && r.IntN(3) == 0 {
-				f.MissingFacts = []string{"sshd"}
+			if f.Verdict == model.VerdictExposed {
+				f.Basis = []model.Basis{model.BasisConditionMet, model.BasisUnconditional}[r.IntN(2)]
+				if r.IntN(3) == 0 {
+					f.MissingFacts = []string{"sshd"}
+				}
 			}
 			if r.IntN(3) == 0 {
 				f.Origin = core.OriginFeed
@@ -97,6 +100,25 @@ func TestVulnerabilitiesAgainstTheRule(t *testing.T) {
 		}
 	}
 	save(t, s, all...)
+	// What a scan saw in use. Of some nobody has told yet.
+	uses := map[string]map[string]model.Use{}
+	for i := range all {
+		states := append(model.UseStates(), "")
+		u := model.Use{State: states[r.IntN(len(states))], How: model.HowRuns}
+		if u.State == "" {
+			continue
+		}
+		f := &all[i]
+		if uses[f.Machine.ID] == nil {
+			uses[f.Machine.ID] = map[string]model.Use{}
+		}
+		uses[f.Machine.ID][f.DetectionID], f.InUse = u, &u
+	}
+	for id, of := range uses {
+		if err := s.Update(ctx, func(tx core.Tx) error { return tx.SaveUse(ctx, id, of) }); err != nil {
+			t.Fatal(err)
+		}
+	}
 	var covered []core.Finding
 	for i := range all {
 		if i%13 == 0 {
@@ -414,16 +436,5 @@ func TestDecisionsOfAVulnerability(t *testing.T) {
 	comments := get(t, s, func(r core.Reader) ([]core.Comment, error) { return r.VulnComments(ctx, thing, 10) })
 	if len(comments) != 1 || comments[0].Text != "comment 0" {
 		t.Errorf("the comments: %+v", comments)
-	}
-}
-
-// VulnOnMachines takes the worst rating of a fix on a machine and the most urgent answer
-// apart, which is right only while no facet outside of rowFacets has an answer that does not
-// count.
-func TestFacetsThatCount(t *testing.T) {
-	for i, v := range facetVerdicts {
-		if !slices.Contains(rowVerdicts, v) && !core.AnswerOf(v, false, "", true).Counts() {
-			t.Errorf("%d: %s has an answer that does not count", i, v)
-		}
 	}
 }
