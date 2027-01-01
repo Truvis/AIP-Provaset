@@ -20,6 +20,7 @@ import pty
 import re
 import select
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -435,6 +436,8 @@ class Content(ScriptTest):
 
     def test_a_second_part_that_was_stopped_goes_on_alone(self) -> None:
         """Whoever stops it after an hour does not wait half an hour for the Linux lists again."""
+        # A shell cannot trap a signal that was ignored when it began, and a test run that was started with "&" ignores this one.
+        self.addCleanup(signal.signal, signal.SIGINT, signal.signal(signal.SIGINT, signal.default_int_handler))
         self.box.installed()
         (self.box.fake / "signs").touch()
         docker = self.box.bin / "docker"
