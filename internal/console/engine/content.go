@@ -57,6 +57,8 @@ type Content struct {
 	active atomic.Pointer[activeSet]
 	// loaded is closed once the stored content was looked at.
 	loaded chan struct{}
+	// asked is true once the first pull since the start has ended, well or not.
+	asked atomic.Bool
 	// pulling is held for the time of a pull.
 	pulling sync.Mutex
 	// changed wakes who waits for the stored content.
@@ -281,6 +283,9 @@ func (c *Content) Run(ctx context.Context) error {
 	for {
 		// The outcome is on the page of the content and in the log.
 		c.pullOnce(ctx, core.System("content"))
+		if !c.asked.Swap(true) {
+			c.changed() // whoever waited for content knows now whether there is some
+		}
 		wait := c.opts.PullInterval
 		if c.opts.PullJitter > 0 {
 			wait += rand.N(c.opts.PullJitter)
@@ -566,6 +571,28 @@ func (c *Content) refused(a *activeSet, now time.Time) error {
 			int(now.Sub(a.set.Index.GeneratedAt).Hours()/24), int(c.opts.MaxAge.Hours()/24))
 	}
 	return nil
+}
+
+// Ready reports whether a scan can have content now. When it cannot, problem says why. It
+// is empty as long as the first pull since the start goes on: after an update the stored
+// content can be one that this version does not read, and the right one comes a moment
+// later.
+func (c *Content) Ready(now time.Time) (ok bool, problem string) {
+	asked := c.asked.Load() // first: what the pull brought is there when this is true
+	err := c.refused(c.active.Load(), now)
+	if err == nil {
+		return true, ""
+	}
+	if !asked {
+		return false, ""
+	}
+	problem = err.Error()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.last.Error != "" {
+		problem += " " + c.last.Error
+	}
+	return false, problem
 }
 
 // Status implements core.Content.

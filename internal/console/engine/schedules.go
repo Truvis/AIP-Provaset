@@ -2,9 +2,11 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -16,8 +18,11 @@ import (
 
 // ScheduleOptions are the parts of Schedules.
 type ScheduleOptions struct {
-	Store    core.Store
-	Engine   core.Engine
+	Store   core.Store
+	Engine  core.Engine
+	Content interface { // nil: nothing waits for it
+		Ready(now time.Time) (ok bool, problem string)
+	}
 	Notifier core.Notifier // may be nil
 	Log      *slog.Logger  // nil drops the lines
 	Now      func() time.Time
@@ -32,6 +37,8 @@ type Schedules struct {
 	now  func() time.Time
 	// looked is when the worker looked at the schedules last, by the clock.
 	looked time.Time
+	// held has the schedules that are due and wait for content.
+	held map[string]bool
 }
 
 var (
@@ -41,7 +48,7 @@ var (
 
 // NewSchedules makes the service.
 func NewSchedules(opts ScheduleOptions) *Schedules {
-	s := &Schedules{opts: opts, log: logger(opts.Log), now: opts.Now}
+	s := &Schedules{opts: opts, log: logger(opts.Log), now: opts.Now, held: map[string]bool{}}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -84,15 +91,63 @@ func (s *Schedules) look(ctx context.Context) error {
 		return err
 	}
 	var problems []error
+	if s.opts.Content != nil && len(due) > 0 {
+		// Nothing starts by itself without content: the scan would fail, and its run would be over.
+		if ready, problem := s.opts.Content.Ready(now); !ready {
+			for _, x := range due {
+				s.held[x.ID] = true
+				if problem == "" {
+					continue
+				}
+				if err := s.opts.Store.Update(ctx, func(tx core.Tx) error { return s.tellHeld(ctx, tx, x, now, problem) }); err != nil {
+					problems = append(problems, fmt.Errorf("schedule %s: %w", x.ID, err))
+				}
+			}
+			return errors.Join(problems...)
+		}
+	}
 	for _, x := range due {
 		if err := s.opts.Store.Update(ctx, func(tx core.Tx) error { return s.start(ctx, tx, x.ID, now) }); err != nil {
 			problems = append(problems, fmt.Errorf("schedule %s: %w", x.ID, err))
+			continue
 		}
+		delete(s.held, x.ID)
 	}
 	if len(due) > 0 {
 		s.opts.Engine.Wake()
 	}
 	return errors.Join(problems...)
+}
+
+// settingHeld has the run of each schedule about which somebody was told that it waits for
+// content. It is kept, so that a console that starts again and again tells it once.
+const settingHeld = "schedules.held"
+
+// tellHeld says once for a run that it waits for content.
+func (s *Schedules) tellHeld(ctx context.Context, tx core.Tx, x core.Schedule, now time.Time, problem string) error {
+	told := map[string]time.Time{}
+	switch old, err := tx.Setting(ctx, settingHeld); {
+	case err == nil:
+		if err := json.Unmarshal(old.Value, &told); err != nil {
+			told = map[string]time.Time{}
+		}
+	case !errors.Is(err, core.ErrNotFound):
+		return err
+	}
+	if told[x.ID].Equal(x.NextRunAt) {
+		return nil
+	}
+	maps.DeleteFunc(told, func(_ string, at time.Time) bool { return now.Sub(at) > 60*24*time.Hour })
+	told[x.ID] = x.NextRunAt
+	value, err := json.Marshal(told)
+	if err != nil {
+		return err
+	}
+	s.log.Warn("a run of a schedule waits for content", "schedule", x.Name, "due", x.NextRunAt)
+	return errors.Join(
+		tx.SetSetting(ctx, core.Setting{Key: settingHeld, Value: value, UpdatedAt: now, UpdatedBy: scheduler.Actor()}),
+		core.Tell(ctx, s.opts.Notifier, tx, core.Notice{Kind: core.NoticeScheduleCut, At: now, Path: "/settings/content",
+			Subject: core.Visible(x.Name, core.MaxMachineName) + ": the scan waits for detection content", Lines: []string{problem, "It starts by itself when the content is there."}}))
 }
 
 // planAgain gives a new time to every schedule whose next run was planned by a clock
@@ -174,6 +229,9 @@ func (s *Schedules) start(ctx context.Context, tx core.Tx, id string, now time.T
 		}
 		if !in.StartBefore.After(now) {
 			reason := "The console was not running at the time, and the window was over when it came back."
+			if s.held[x.ID] {
+				reason = "There was no detection content at the time, and the window was over when it came."
+			}
 			if err := core.Tell(ctx, s.opts.Notifier, tx, core.Notice{Kind: core.NoticeScheduleCut, At: now, Path: "/schedules/" + x.ID,
 				Subject: core.Visible(x.Name, core.MaxMachineName) + ": no machine was scanned", Lines: []string{reason}}); err != nil {
 				return err

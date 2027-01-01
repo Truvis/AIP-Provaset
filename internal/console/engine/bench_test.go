@@ -113,6 +113,7 @@ func (b *bench) start() (stop func() time.Duration) {
 	b.t.Helper()
 	ctx, cancel := context.WithCancel(bg)
 	b.content.load(ctx)
+	b.content.asked.Store(true)
 	close(b.content.loaded)
 	no(b.t, b.engine.Prepare(ctx))
 	done := make(chan error, 1)

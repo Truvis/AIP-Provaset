@@ -137,7 +137,7 @@ func (c *Console) wire(ctx context.Context) (parts, error) {
 		Store: c.store, Content: set, Dialer: p.dialer, Gate: dialer.Gate(), Credentials: p.services.Credentials, HostKeys: hostKeys, Notifier: p.notifier, Log: c.log, Now: c.opts.Now,
 		MachinesAtOnce: c.cfg.Scan.MachinesAtOnce, MachineTimeout: c.cfg.Scan.MachineTimeout, Strict: c.cfg.Scan.Strict, Mounts: paths,
 	})
-	schedules := engine.NewSchedules(engine.ScheduleOptions{Store: c.store, Engine: scanner, Notifier: p.notifier, Log: c.log, Now: c.opts.Now})
+	schedules := engine.NewSchedules(engine.ScheduleOptions{Store: c.store, Engine: scanner, Content: set, Notifier: p.notifier, Log: c.log, Now: c.opts.Now})
 	p.engine, p.services.Content, p.services.Schedules = scanner, set, schedules
 	p.workers = append(p.workers, scanner, set, schedules)
 

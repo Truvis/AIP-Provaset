@@ -368,6 +368,9 @@ func (e *Engine) next(ctx context.Context) (bool, error) {
 			}
 			s.Strict = s.Strict || e.opts.Strict || s.ContentStale
 			if problem := e.opts.Content.refused(set, now); problem != nil && s.Kind == core.KindScan {
+				if ready, why := e.opts.Content.Ready(now); ready || why == "" {
+					return errContentComes
+				}
 				// No machine is contacted, and nothing on it changes.
 				refused = true
 				s.State, s.Error, s.FinishedAt = core.ScanFailed, problem.Error(), now
@@ -407,6 +410,10 @@ func (e *Engine) next(ctx context.Context) (bool, error) {
 		}
 		return err
 	})
+	if errors.Is(err, errContentComes) {
+		started = false
+		return false, nil // Content calls Wake
+	}
 	if err != nil {
 		started = false
 		return false, err
@@ -448,6 +455,9 @@ func (e *Engine) next(ctx context.Context) (bool, error) {
 	})
 	return true, nil
 }
+
+// errContentComes takes the claim of a machine back: the first pull since the start goes on.
+var errContentComes = errors.New("the content is on its way")
 
 func (e *Engine) take() bool {
 	e.mu.Lock()
