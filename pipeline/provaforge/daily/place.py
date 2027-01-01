@@ -144,25 +144,3 @@ def place(work: Path, content: Path, cve: str, *, run: str, source: str, scanner
     path.write_bytes(kept)
     ledger.add(line, content / "ledger.jsonl")
     return line
-
-
-def changed(work: Path, content: Path, scanner: str | None = None) -> list[tuple[str, str, str]]:
-    """(flaw, must or look, why) for each check of the run behind which something has changed. The new pages and rows have to be in work."""
-    from ..forge.front import reopen
-
-    out = []
-    for path in sorted((content / "added" / "proofs").glob("*.json")):
-        cve, document = path.stem, read_json(path)
-        behind = document.get("behind") or {}
-        folder = work / cve / "forge"
-        if not (work / cve / "rows.json").is_file():
-            out.append((cve, "look", "its pages and rows were not fetched in this run"))
-            continue
-        if set(behind) < {"form", "claims", "inputs"}:
-            out.append((cve, "look", "its proof does not say what it rests on"))
-            continue
-        folder.mkdir(parents=True, exist_ok=True)
-        for name, value in behind.items():
-            (folder / f"{name}.json").write_text(json.dumps(value), encoding="utf-8")
-        out += [(cve, entry["weight"], entry["why"]) for entry in reopen.look(work, cve, scanner=scanner)]
-    return out

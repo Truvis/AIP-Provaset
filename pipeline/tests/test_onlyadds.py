@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import subprocess
@@ -41,14 +42,14 @@ def changed(**provenance):
 
 
 def test_what_a_run_makes_is_let_through():
-    assert onlyadds.judge(GOOD, "daily/2027-01-02", date(2027, 1, 2)) == []
-    files = [(f"content/added/proofs/{ID}.json", "added", None, b"{}"), ("content/tests/ssh-terrapin.json", "added", None, TEST), ("content/tests/ssh-terrapin.proof.json", "added", None, b"{}")]
+    assert onlyadds.judge(GOOD, branch="daily/2027-01-02", today=date(2027, 1, 2)) == []
+    files = [(f"content/added/proofs/{ID}.json", "added", None, b"{}"), ("content/tests/ssh-terrapin.json", "added", None, DOOR), ("content/tests/ssh-terrapin.proof.json", "added", None, b"{}")]
     with_test = entry(check={**entry()["check"], "tests": ["ssh-terrapin"]})
     assert onlyadds.judge([GOOD[0], (onlyadds.LEDGER, "modified", OLD, OLD + lines(with_test)), *files]) == []
     assert "the ledger does not name this test" in onlyadds.judge([*GOOD, *files])[0]
 
 
-TEST = json.dumps({"id": "ssh-terrapin", "class": "asks", "version": 1, "steps": [{"step": "ssh-hello"}], "open_when": {"all": [1]}, "flaws": [{"id": "CVE-2023-48795"}, {"id": "CVE-2023-46445"}], "provenance": {"reviewed_by": []}}).encode()
+DOOR = json.dumps({"id": "ssh-terrapin", "class": "asks", "version": 1, "steps": [{"step": "ssh-hello"}], "open_when": {"all": [1]}, "flaws": [{"id": "CVE-2023-48795"}, {"id": "CVE-2023-46445"}], "provenance": {"reviewed_by": []}}).encode()
 
 
 def alone(raw: bytes, **more):
@@ -57,18 +58,18 @@ def alone(raw: bytes, **more):
 
 
 def test_a_test_alone_has_its_line_too():
-    files = [("content/tests/ssh-terrapin.json", "added", None, TEST), ("content/tests/ssh-terrapin.proof.json", "added", None, b"{}")]
-    assert onlyadds.judge([*files, (onlyadds.LEDGER, "modified", OLD, OLD + lines(alone(TEST)))]) == []
+    files = [("content/tests/ssh-terrapin.json", "added", None, DOOR), ("content/tests/ssh-terrapin.proof.json", "added", None, b"{}")]
+    assert onlyadds.judge([*files, (onlyadds.LEDGER, "modified", OLD, OLD + lines(alone(DOOR)))]) == []
     assert "the ledger does not name this test" in onlyadds.judge([*files, (onlyadds.LEDGER, "modified", OLD, OLD + lines(alone(b"another")))])[0]
 
 
 def more_of(**how):
-    return json.dumps({**json.loads(TEST), "version": 2, **how}).encode()
+    return json.dumps({**json.loads(DOOR), "version": 2, **how}).encode()
 
 
 @pytest.mark.parametrize("now, said", [
-    (more_of(flaws=[*json.loads(TEST)["flaws"], {"id": "CVE-2023-46446"}]), ""),
-    (more_of(flaws=json.loads(TEST)["flaws"][:1]), "takes flaws out of a test"),
+    (more_of(flaws=[*json.loads(DOOR)["flaws"], {"id": "CVE-2023-46446"}]), ""),
+    (more_of(flaws=json.loads(DOOR)["flaws"][:1]), "takes flaws out of a test"),
     (more_of(open_when={"all": [2]}), "changes open_when of a test"),
     (more_of(shut_when={"any": [1]}), "changes shut_when of a test"),
     (more_of(steps=[]), "changes steps of a test"),
@@ -78,7 +79,7 @@ def more_of(**how):
 def test_a_test_that_is_there_only_gains_flaws(now, said, branch):
     """Thirteen tests in one merge, or one test cut from thirteen flaws to one: both take the same away."""
     book = (onlyadds.LEDGER, "modified", OLD, OLD + lines(alone(now or b"")))
-    found = onlyadds.judge([("content/tests/ssh-terrapin.json", "modified" if now else "removed", TEST, now), book], branch)
+    found = onlyadds.judge([("content/tests/ssh-terrapin.json", "modified" if now else "removed", DOOR, now), book], branch=branch)
     assert (found == []) if not said else any(said in text for text in found), found
 
 
@@ -98,17 +99,17 @@ def test_runs_take_out_two_checks_in_two_weeks_and_no_more():
     there = lines(*(entry(id=f"CVE-2026-{n}", day="2026-12-01") for n in range(5001, 5006)))
     book = lambda before, *numbers: (onlyadds.LEDGER, "modified", before, before + lines(*(without(n) for n in numbers)))  # noqa: E731
     day = date(2027, 1, 2)
-    assert onlyadds.judge([*gone(5001, 5002), book(there, 5001, 5002)], "weekly/2027-01-02", day) == []
-    assert "Runs may take out 2" in onlyadds.judge([*gone(5001, 5002, 5003), book(there, 5001, 5002, 5003)], "weekly/2027-01-02", day)[0]
+    assert onlyadds.judge([*gone(5001, 5002), book(there, 5001, 5002)], branch="weekly/2027-01-02", today=day) == []
+    assert "Runs may take out 2" in onlyadds.judge([*gone(5001, 5002, 5003), book(there, 5001, 5002, 5003)], branch="weekly/2027-01-02", today=day)[0]
     # Three requests with two each are not a way around it. Two weeks later the count is a new one.
     after = there + lines(without(5001, day="2026-12-28"), without(5002, day="2026-12-28"))
-    assert "and 2 were in the last 14 days" in onlyadds.judge([*gone(5003), book(after, 5003)], "weekly/2027-01-02", day)[0]
+    assert "and 2 were in the last 14 days" in onlyadds.judge([*gone(5003), book(after, 5003)], branch="weekly/2027-01-02", today=day)[0]
     old = there + lines(without(5001, day="2026-12-10"), without(5002, day="2026-12-10"))
-    assert onlyadds.judge([*gone(5003), book(old, 5003)], "weekly/2027-01-02", day) == []
+    assert onlyadds.judge([*gone(5003), book(old, 5003)], branch="weekly/2027-01-02", today=day) == []
     # And a line with an old day does not hide one.
-    assert "at most 7 back" in onlyadds.judge([*gone(5003), (onlyadds.LEDGER, "modified", there, there + lines(without(5003, day="2026-12-20")))], "weekly/2027-01-02", day)[0]
-    assert "only the weekly run" in onlyadds.judge([*gone(5001), book(there, 5001)], "daily/2027-01-02", day)[0]
-    assert "a proof goes only together with its check" in onlyadds.judge([gone(5001)[1], book(there)], "weekly/2027-01-02", day)[0]
+    assert "at most 7 back" in onlyadds.judge([*gone(5003), (onlyadds.LEDGER, "modified", there, there + lines(without(5003, day="2026-12-20")))], branch="weekly/2027-01-02", today=day)[0]
+    assert "only the weekly run" in onlyadds.judge([*gone(5001), book(there, 5001)], branch="daily/2027-01-02", today=day)[0]
+    assert "a proof goes only together with its check" in onlyadds.judge([gone(5001)[1], book(there)], branch="weekly/2027-01-02", today=day)[0]
 
 
 def test_a_check_that_is_made_again_finds_no_less():
@@ -121,7 +122,7 @@ def test_a_check_that_is_made_again_finds_no_less():
     for now, said, branch in ((document, "", "weekly/x"), (document, "only the weekly run changes a check", "daily/x"), (fewer, f"no longer finds {dropped['distro']} {dropped['release']}", "weekly/x"), (clean, "no longer finds", "weekly/x")):
         raw = json.dumps(now).encode()
         line = entry(run="weekly", **{"from": "changed"}, check={"sha256": hashlib.sha256(raw).hexdigest(), "says": "condition"})
-        found = onlyadds.judge([(PATH, "modified", RAW, raw), (onlyadds.LEDGER, "modified", OLD, OLD + lines(line))], branch)
+        found = onlyadds.judge([(PATH, "modified", RAW, raw), (onlyadds.LEDGER, "modified", OLD, OLD + lines(line))], branch=branch)
         assert (found == []) if not said else any(said in text for text in found), found
 
 
@@ -155,7 +156,7 @@ def test_nothing_else_may_be_touched(path, status):
     ([GOOD[0], (onlyadds.LEDGER, "modified", OLD, OLD.replace(b"2027-02-01", b"2027-03-01") + lines(entry()))], "changed or taken out"),
     ([GOOD[0], (onlyadds.LEDGER, "modified", OLD, OLD + lines(entry(state="done")))], "line 2: state does not have its form"),
     ([(PATH, "removed", RAW, None), GOOD[1]], "was taken out, and the ledger says that it was built"),
-    ([(PATH, "modified", None, RAW), GOOD[1]], "what was there cannot be read"),
+    ([(PATH, "modified", None, RAW), GOOD[1]], "what was there before cannot be read"),
     ([GOOD[0], (onlyadds.LEDGER, "removed", OLD, None)], "it was removed"),
     ([("content/tests/web-trace.json", "added", None, b'{"class": "touches"}')], "only a test of the class asks"),
     ([("content/tests/web-trace.json", "added", None, b'{"class": "asks", "provenance": {"reviewed_by": ["Jane"]}}')], "names a person"),
@@ -169,7 +170,101 @@ def test_what_does_not_get_through(changes, said):
 
 def test_which_pull_requests_are_meant():
     assert onlyadds.of_the_run("daily/2027-01-02", "x") and onlyadds.of_the_run("weekly/2027-01-03", "x") and onlyadds.of_the_run("work-1", "Checks of 2 January 2027")
+    assert onlyadds.of_the_run("Daily/2027-01-02", "x") and onlyadds.of_the_run("work-1", " checks of 2 January 2027")
     assert not onlyadds.of_the_run("console-pages", "Show what runs on a machine")
+
+
+# --- GitHub ---------------------------------------------------------------------------------------
+
+WORKFLOW = ".github/workflows/x.yml"
+
+
+class Hub:
+    """What GitHub would say about pull request 1 of o/r. Reached as gh, and nothing but 404 means "not there"."""
+
+    def __init__(self, files, blobs, branch="tidy/words", title="Correct two words", author="o", fork=False, reviews=(), fail=(), owner="User", may=()):
+        repo = {"full_name": "o/r", "owner": {"login": "o", "type": owner}}
+        self.answers = {
+            "pulls/1": {"title": title, "user": {"login": author}, "head": {"ref": branch, "sha": "HEAD", "repo": {"full_name": "x/r"} if fork else repo}, "base": {"ref": "main", "sha": "BASE", "repo": repo}},
+            "pulls/1/files": [[{"filename": path, "status": status} for path, status in files]],
+            "pulls/1/reviews": [[{"user": {"login": login}, "state": state, "commit_id": commit} for login, state, commit in reviews]],
+            "compare/BASE...HEAD": {"merge_base_commit": {"sha": "START"}},
+            **{f"collaborators/{login}/permission": {"permission": right} for login, right in may},
+        }
+        self.blobs, self.fail, self.repo = blobs, fail, repo
+
+    def run(self, argv, **_):
+        path = next(a for a in argv if a.startswith("repos/")).split("repos/o/r/", 1)[1]
+        name, _, ref = path.removeprefix("contents/").partition("?ref=")
+        if (name, ref) in self.fail or path.partition("?")[0] in self.fail:
+            return subprocess.CompletedProcess(argv, 1, b"", b"gh: Server Error (HTTP 502)")
+        answer = self.answers.get(path.partition("?")[0])
+        if path.startswith("contents/") and (raw := self.blobs.get((name, ref))) is not None:
+            answer = {"type": "file", "encoding": "base64", "content": base64.b64encode(raw).decode()}
+        if answer is None:
+            return subprocess.CompletedProcess(argv, 1, b'{"message":"Not Found"}', b"gh: Not Found (HTTP 404)")
+        return subprocess.CompletedProcess(argv, 0, json.dumps(answer).encode(), b"")
+
+
+def asked(monkeypatch, capsys, by="o", **case):
+    monkeypatch.setattr(onlyadds, "_today", lambda: date(2027, 1, 2))
+    monkeypatch.setattr(onlyadds.subprocess, "run", Hub(**case).run)
+    try:
+        code = onlyadds.main(["--pull", "1", "--repo", "o/r", "--by", by])
+    except SystemExit as exc:
+        return 1, str(exc)
+    text = capsys.readouterr()
+    return code, text.out + text.err
+
+
+OUTSIDE = {"files": [(WORKFLOW, "added")], "blobs": {(WORKFLOW, "HEAD"): b"on: push"}}
+CHECKS = {"files": [(PATH, "added"), (onlyadds.LEDGER, "modified")], "blobs": {(PATH, "HEAD"): RAW, (onlyadds.LEDGER, "START"): OLD, (onlyadds.LEDGER, "main"): OLD, (onlyadds.LEDGER, "HEAD"): OLD + lines(entry())}}
+
+
+@pytest.mark.parametrize("case, good, said", [
+    ({}, True, "o owns the repository and has opened it"),
+    ({"branch": "daily/2027-01-02"}, False, WORKFLOW), ({"branch": "Daily/2027-01-02"}, False, WORKFLOW), ({"title": "checks of today"}, False, WORKFLOW),
+    ({"author": "a-run"}, False, "needs a person who owns the repository"), ({"author": "a-run", "by": "a-run"}, False, WORKFLOW),
+    ({"by": "a-run"}, False, WORKFLOW),  # the run has pushed to a branch of the owner
+    ({"by": ""}, False, WORKFLOW),
+    ({"author": "github-actions[bot]", "reviews": [("o", "APPROVED", "HEAD")]}, True, "o owns the repository and has approved it"),
+    ({"author": "github-actions[bot]", "reviews": [("o", "APPROVED", "BEFORE")]}, False, WORKFLOW),  # something came after the approval
+    ({"author": "github-actions[bot]", "reviews": [("o", "APPROVED", "HEAD"), ("o", "DISMISSED", "HEAD")]}, False, WORKFLOW),
+    ({"author": "a-run", "reviews": [("a-run", "APPROVED", "HEAD"), ("somebody", "APPROVED", "HEAD")]}, False, WORKFLOW),
+    ({"author": "a-run", "branch": "daily/2027-01-02", "reviews": [("o", "APPROVED", "HEAD")]}, False, WORKFLOW),
+    ({"author": "a-stranger", "fork": True}, False, "it comes from a fork"), ({"author": "a-stranger", "fork": True, "reviews": [("o", "APPROVED", "HEAD")]}, True, "has approved it"),
+    ({"owner": "Organization", "may": [("o", "admin")]}, True, "owns the repository"), ({"owner": "Organization", "author": "a-run", "by": "a-run", "may": [("a-run", "write")]}, False, WORKFLOW),
+    ({"owner": "Organization"}, False, WORKFLOW),
+])  # fmt: skip
+def test_who_may_bring_something_else(monkeypatch, capsys, case, good, said):
+    code, text = asked(monkeypatch, capsys, **{**OUTSIDE, **case})
+    assert (code == 0) is good and said in text, text
+
+
+def test_a_run_with_an_account_of_its_own_brings_its_checks(monkeypatch, capsys):
+    for case in ({}, {"branch": "daily/2027-01-02"}):
+        assert asked(monkeypatch, capsys, author="a-run", by="a-run", **CHECKS, **case) == (0, "onlyadds: 2 files, and all of them only add\n")
+    code, text = asked(monkeypatch, capsys, author="a-stranger", by="a-stranger", branch="daily/2027-01-02", fork=True, **CHECKS)
+    assert code == 1 and "fork" in text
+
+
+TEST = "content/tests/ssh-x.json"
+READ, MINE = (json.dumps({"id": "ssh-x", "class": "asks", "provenance": {"reviewed_by": names}}).encode() for names in (["A Person"], []))
+
+
+@pytest.mark.parametrize("files, blobs, fail, said", [
+    ([(TEST, "modified")], {(TEST, "START"): READ, (TEST, "main"): READ, (TEST, "HEAD"): MINE}, [], "a person has read what is there"),
+    ([(TEST, "modified")], {(TEST, "START"): READ, (TEST, "main"): READ, (TEST, "HEAD"): MINE}, [(TEST, "START")], "GitHub did not answer"),
+    ([(TEST, "modified")], {(TEST, "HEAD"): MINE}, [], "what was there before cannot be read"),
+    ([(TEST, "removed")], {}, [], "what was there before cannot be read"),
+    ([(TEST, "modified")], {(TEST, "START"): MINE, (TEST, "main"): READ, (TEST, "HEAD"): MINE + b" "}, [], "a person has read it meanwhile"),
+    ([(onlyadds.LEDGER, "modified")], {(onlyadds.LEDGER, "START"): OLD, (onlyadds.LEDGER, "HEAD"): lines(entry())}, [], "changed or taken out"),
+    ([(onlyadds.LEDGER, "modified")], {(onlyadds.LEDGER, "START"): OLD, (onlyadds.LEDGER, "HEAD"): lines(entry())}, [(onlyadds.LEDGER, "START")], "GitHub did not answer"),
+    (CHECKS["files"], CHECKS["blobs"], ["pulls/1/files"], "GitHub did not answer"),
+])  # fmt: skip
+def test_an_answer_that_is_none_opens_nothing(monkeypatch, capsys, files, blobs, fail, said):
+    code, text = asked(monkeypatch, capsys, author="a-run", by="a-run", files=files, blobs=blobs, fail=fail)
+    assert code == 1 and said in text, text
 
 
 def test_the_run_asks_itself_before_it_pushes(tmp_path, monkeypatch):
@@ -189,6 +284,26 @@ def test_the_run_asks_itself_before_it_pushes(tmp_path, monkeypatch):
     command = [sys.executable, "-I", "-S", "-c", f"import sys; sys.path.insert(0, {str(REPO_ROOT / 'pipeline')!r}); from provaforge.onlyadds import main; sys.exit(main(['--base', 'main']))"]
     done = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True, check=False)
     assert (done.returncode, done.stdout) == (0, "onlyadds: 2 files, and all of them only add\n"), done.stderr
+    # A person reads a test on main meanwhile, and the run has changed it. Git would merge both.
+    git(tmp_path, "switch", "--quiet", "main")
+    (tmp_path / "content/tests").mkdir()
+    (tmp_path / TEST).write_bytes(MINE)
+    git(tmp_path, "add", "-A")
+    git(tmp_path, "commit", "--quiet", "-m", "a test")
+    git(tmp_path, "switch", "--quiet", "-c", "daily/2027-01-03")
+    (tmp_path / TEST).write_bytes(MINE + b" ")
+    line = alone(MINE + b" ", day=date.today().isoformat())
+    line["test"]["name"] = "ssh-x"
+    (tmp_path / "content/ledger.jsonl").write_bytes(OLD + lines(line))
+    git(tmp_path, "commit", "--quiet", "-am", "another step")
+    assert subprocess.run(command, cwd=tmp_path, capture_output=True, text=True, check=False).returncode == 0
+    git(tmp_path, "switch", "--quiet", "main")
+    (tmp_path / TEST).write_bytes(READ)
+    git(tmp_path, "commit", "--quiet", "-am", "A person has read it")
+    git(tmp_path, "switch", "--quiet", "daily/2027-01-03")
+    done = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True, check=False)
+    assert done.returncode == 1 and f"{TEST}: a person has read it meanwhile" in done.stderr, done.stderr
+    git(tmp_path, "switch", "--quiet", "daily/2027-01-02")
     (tmp_path / "Makefile").write_text("all:\n\ttrue\n")
     done = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True, check=False)
     assert done.returncode == 1 and "1 files were changed and are in no commit: Makefile" in done.stderr, "an agent that repairs the gate in the clone is seen before the push"
@@ -212,7 +327,7 @@ LATER = {k: v for k, v in entry(state="put_off", again="2027-02-01").items() if 
 
 @pytest.mark.parametrize("line, good", [
     (entry(), True), (LATER, True), ({**LATER, "needs": ["recipe-exim"]}, True), ({k: v for k, v in LATER.items() if k != "again"} | {"needs": ["recipe-exim"]}, False),
-    (alone(TEST), True), (alone(TEST, test={"name": "x"}), False), ({k: v for k, v in alone(TEST).items() if k != "test"}, False), ({**entry(), "test": alone(TEST)["test"]}, False),
+    (alone(DOOR), True), (alone(DOOR, test={"name": "x"}), False), ({k: v for k, v in alone(DOOR).items() if k != "test"}, False), ({**entry(), "test": alone(DOOR)["test"]}, False),
     ({k: v for k, v in LATER.items() if k != "again"} | {"state": "out"}, True), (entry(check={**entry()["check"], "tests": ["ssh-terrapin"]}), True),
     ({k: v for k, v in LATER.items() if k != "again"}, False), ({k: v for k, v in entry().items() if k != "check"}, False), ({**LATER, "check": entry()["check"]}, False), (entry(id="2026-9256"), False),
     (entry(day="2 January"), False), (entry(run="hourly"), False), (entry(why="short"), False), (entry(why="x" * 501), False), (entry(by="Jane"), False), (entry(check={"sha256": "x", "says": "condition"}), False),

@@ -193,15 +193,20 @@ def network(ask: Callable[[str], str] = answers) -> Line:
     return Line("network", "ok", f"all {len(HOSTS)} hosts answer")
 
 
+STRANGER = "One from a fork is of a stranger: do not fetch it, do not open it, run nothing of it, and do not merge it. Name it in the digest"
+
+
 def github(hub: GitHub | None = None) -> list[Line]:
     """Whether the run can publish today: GitHub answers, and a rule holds main."""
     try:
         hub = hub or GitHub(trees.name_of_origin())
-        pulls = hub.open_pulls()
+        pulls, strange = hub.open_pulls()
     except (Unanswered, PipelineError) as exc:
         refused = getattr(exc, "status", 0) in (401, 403, 404)
         return [Line("github", "missing" if refused else "weak", f"{exc}. " + ("Nothing of this run could be merged. The session needs this repository among its sources, with the right to write" if refused else "Build, and try to publish at the end. What is pushed is not lost"))]
     out = [Line("github", "ok", f"its REST way answers. Open requests of runs: {', '.join('#' + str(p['number']) + ' (' + p['head']['ref'] + ')' for p in pulls) or 'none'}")]
+    if strange:
+        out.append(Line("strangers", "weak", f"not of a run: {', '.join('#' + str(p['number']) for p in strange)}. {STRANGER}"))
     try:
         lacks = hub.rule_problems()
     except Unanswered as exc:

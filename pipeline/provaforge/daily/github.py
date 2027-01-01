@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from typing import Any, Callable
 from urllib.parse import quote
 
-from ..onlyadds import BRANCHES
+from ..onlyadds import BRANCHES, of_the_run
 from ..util import PipelineError
 
 # The checks that have to be green at the very commit that is merged, by the names that GitHub shows.
@@ -111,9 +111,11 @@ class GitHub:
         head, there = pull.get("head") or {}, ((pull.get("head") or {}).get("repo") or {}).get("full_name", "")
         return there.lower() == self.repo.lower() and str(head.get("ref", "")).startswith(BRANCHES) and (pull.get("base") or {}).get("ref") == base
 
-    def open_pulls(self) -> list[dict[str, Any]]:
-        """The open pull requests of runs."""
-        return [pull for pull in self._pages("pulls?state=open") if self.own(pull)]
+    def open_pulls(self) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """(the open pull requests of runs, those that only look like one)"""
+        found = self._pages("pulls?state=open")
+        mine = [pull for pull in found if self.own(pull)]
+        return mine, [pull for pull in found if pull not in mine and of_the_run(str((pull.get("head") or {}).get("ref", "")), str(pull.get("title", "")))]
 
     def pull_of(self, branch: str) -> dict[str, Any] | None:
         owner = self.repo.split("/")[0]

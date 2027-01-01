@@ -42,7 +42,7 @@ def looked_at(clone: Path, scanner: Path, branch: str, today: date) -> list[str]
     before = os.getcwd()
     os.chdir(clone)
     try:
-        out = onlyadds.judge(onlyadds.from_git(tree.MAIN), branch, today)
+        out = onlyadds.judge(*onlyadds.from_git(tree.MAIN), branch=branch, today=today)
     finally:
         os.chdir(before)
     if out:

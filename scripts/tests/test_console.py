@@ -69,6 +69,20 @@ class DailyChecks(ConsoleTest):
         self.assertEqual(self.config(), before)
         self.assertFalse(trusted.exists())
 
+    def test_a_key_that_was_taken_out_is_not_trusted_any_more(self) -> None:
+        """After a theft: the public half goes out of the repository, a new key comes, and the script runs again."""
+        trusted = self.box.data / "trust/only-add"
+        names = lambda: sorted(p.name for p in trusted.iterdir())  # noqa: E731
+        self.assertEqual(self.box.run("take-daily-checks.sh", "--source", self.ADDRESS).returncode, 0)
+        self.assertEqual(names(), ["add-2027-01.json"])
+        (self.box.data / "trust/release-2027-01.json").write_text('{"key_id": "release-2027-01"}\n')
+        self.key.unlink()
+        self.key.with_name("add-2027-02.json").write_text('{"key_id": "add-2027-02"}\n')
+        result = self.box.run("take-daily-checks.sh", "--source", self.ADDRESS)
+        self.assertEqual((result.returncode, names()), (0, ["add-2027-02.json"]), result.stdout)
+        self.assertIn("The key add-2027-01.json is not in this project directory any more", result.stdout)
+        self.assertTrue((self.box.data / "trust/release-2027-01.json").exists())
+
     def test_what_is_refused(self) -> None:
         before = self.config()
         self.assertRefused(self.box.run("take-daily-checks.sh"), "not known where this project directory came from")

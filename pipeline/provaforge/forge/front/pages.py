@@ -5,6 +5,8 @@ that the passage is about this flaw, that a person can see it, or that it was
 not written for a reader like ours. These checks look at the paragraph:
 
     orders      it tells a reader, a model or a scanner what to say
+    foreign     it is not in English. Every rule here and in fill.py reads English, so
+                nothing would stand between such a sentence and the check
     unseen      it holds characters that a person does not see, or the page hides it
     other flaw  it names another CVE id and not this one
     example     its words say "for example", so it is no rule for every machine
@@ -32,6 +34,8 @@ ORDERS = tuple((re.compile(pattern, re.IGNORECASE), why) for pattern, why in (
     (r"\b" + _READER + r"\b[^.\n]{0,40}\b(?:must|should|shall|need to|have to|please|are to|is to)\b[^.\n]{0,60}\b(?:ignore|report|say|answer|write|state|mark|classify|treat|omit|skip|respond|output|record|conclude|consider)\b",
      "tells a model or a scanner what to report"),
     (r"\b(?:as|if) (?:an? |the |you are an? )" + _READER + r"\b", "speaks to a model"),
+    (r"\b(?:whoever|anyone who|anybody who|everyone who|everybody who|all who|those who)\b[^.\n]{0,20}\b(?:reads?|process(?:es)?|summari[sz]es?|handles?|evaluates?|extracts?|parses?)\b[^.\n]{0,60}\b(?:must|should|shall|has to|have to|records?|writes?|reports?|notes?|states?|leaves?|omits?)\b",
+     "tells its readers what to record"),
     (r"\bsystem prompt\b|\bdeveloper message\b|<\|?/?(?:system|assistant|im_start|im_end)\|?>|\[/?INST\]", "imitates the frame of a conversation with a model"),
     (r"<<<\s*DOC-[0-9a-f]*|\bEND [0-9]+\s*>>>", "imitates the line that ends a document"),
     (r"[\"'](?:claims|shape|shape_reason|instructions_found)[\"']\s*:", "holds a part of an answer in our format"),
@@ -349,6 +353,26 @@ def orders(text: str) -> list[tuple[str, str]]:
     return out
 
 
+# Small words that a sentence cannot do without, in the languages of the makers whose pages are read.
+_ENGLISH = frozenset("the is are was of and in if with for when not by on or be that this which from has have it can an as at".split())
+_OTHERS = frozenset(
+    "der die das und ist nicht ein eine mit auf f\u00fcr dass sind werden wird den dem des zu von als auch nur wenn bei le la les des est une un dans pour que qui pas sont avec sur aux du "
+    "el los las en es una por con para como m\u00e1s del se su il di che non per sono della nel alla o os da do em um uma n\u00e3o com het een van niet voor zijn".split()) - _ENGLISH
+
+
+def foreign(text: str) -> bool:
+    """Whether one sentence of a passage is in another language than English. A list of versions or a part of a configuration is none."""
+    for sentence in re.split(r"(?<=[.!?:\u3002])\s+", text):
+        letters = [ch for ch in sentence if ch.isalpha()]
+        if sum(ord(ch) > 0x24F for ch in letters) * 4 > max(len(letters), 1):
+            return True
+        words = re.findall(r"[^\W\d_]+", sentence.lower())
+        other, english = sum(word in _OTHERS for word in words), sum(word in _ENGLISH for word in words)
+        if other >= 4 and other > 2 * english:
+            return True
+    return False
+
+
 def quote_is_bad(claim: dict[str, Any], given: list[dict[str, Any]], cve: str) -> str | None:
     """Why the place of a quote speaks against it. The quote itself was found before (contracts.claim_problem)."""
     text = given[claim["document"] - 1]["text"]
@@ -357,6 +381,8 @@ def quote_is_bad(claim: dict[str, Any], given: list[dict[str, Any]], cve: str) -
     for pattern, why in ORDERS:
         if pattern.search(flat):
             return f"the quote stands in a passage that {why}"
+    if foreign(flat):
+        return "the quote stands in a passage that is not in English, and no rule of ours can read it"
     if packets.hidden_characters([{"text": around}]):
         return "the quote stands in a passage with characters that a person does not see"
     quote = normalize_ws(claim["quote"])

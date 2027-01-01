@@ -167,7 +167,8 @@ def test_a_wrong_answer_is_named_and_stays_where_it_is(packet, tmp_path, damage)
     damage(output)
     answer_in(tmp_path / "reading-a", output)
     (answer,) = way.ask([packet])
-    assert answer.status == "schema_failed" and answer.output is None and (tmp_path / "reading-a" / "answer.json").is_file()
+    assert answer.status == "waiting" and answer.output is None and (tmp_path / "reading-a" / "answer.json").is_file()
+    assert str(tmp_path / "reading-a") in answer.detail and "start a fresh reader" in answer.detail, "the run stops and names it. It went on with one reader before"
 
 
 def test_nobody_answers_a_question_that_has_changed(packet, tmp_path):
@@ -180,11 +181,24 @@ def test_nobody_answers_a_question_that_has_changed(packet, tmp_path):
     assert "A new page." in (tmp_path / "reading-a" / "documents.md").read_text(encoding="utf-8")
 
 
-def test_an_answer_without_a_name_is_none(packet, tmp_path):
+def test_an_answer_cut_short_is_waited_for(packet, tmp_path):
     way = readers.Handoff(tmp_path)
     way.ask([packet])
-    answer_in(tmp_path / "reading-a", example("reading"), model="")
-    assert way.ask([packet])[0].status == "schema_failed"
+    (tmp_path / "reading-a" / "answer.json").write_text(json.dumps(example("reading"))[:200], encoding="utf-8")
+    assert way.ask([packet])[0].status == "waiting"
+
+
+def test_nobody_has_to_name_a_model(packet, tmp_path):
+    """The contract of the repository forbids the name of a model in a file, and a reader who followed it was no reader."""
+    way = readers.Handoff(tmp_path)
+    way.ask([packet])
+    assert "model" not in (tmp_path / "reading-a" / "README.md").read_text(encoding="utf-8")
+    for name in ("", None):
+        answer_in(tmp_path / "reading-a", example("reading"), model=name or "")
+        if name is None:
+            (tmp_path / "reading-a" / "model.txt").unlink()
+        answer = way.ask([packet])[0]
+        assert (answer.status, answer.model) == ("ok", "unnamed")
 
 
 def test_readers_apart_find_nothing_of_each_other(tmp_path):
