@@ -202,6 +202,17 @@ def test_the_expected_sizes_name_every_list_that_is_made():
     assert wanted <= table.keys() and all(numbers["entries"] > 1000 for numbers in table.values())
 
 
+def test_an_old_list_is_named_by_its_part():
+    """One file of SUSE is about a release without support and never changes again. That says nothing about the others."""
+    def feed(name, label, day):
+        return {"name": name, "label": label, "status": "new", "message": "", "feed_time": f"{day}T00:00:00Z", "read": True}
+
+    counted = summary.Counted("2026-12-26", first=False, version=1, feeds=[
+        feed("suse", "suse sles.15", "2026-12-25"), feed("suse", "suse leap.15.6", "2026-06-25"), feed("maker-curl", "maker-curl", "2026-12-09"), feed("maker-httpd", "maker-httpd", "2026-10-01")])
+    unusual = summary._lists(counted)[1]
+    assert [u.partition(" old.")[0] for u in unusual] == ["**The list of SUSE leap.15.6 is 184 days", "**The list of Apache HTTP Server is 86 days"]
+
+
 def test_one_row_of_each_kind_of_change_is_opened():
     """Severity decides about the rest only. Sixty rows with a lower fix of a low severity would never be seen beside two hundred ordinary ones of a high one."""
     def suspect(kind, n, package):

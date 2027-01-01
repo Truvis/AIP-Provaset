@@ -42,6 +42,8 @@ LISTS = {
 # fix, and the two lists of MITRE come out twice a year or less. A judgement from what was seen in December 2026, no
 # measurement.
 USUAL_AGE = {"debian": 3, "ubuntu": 3, "redhat": 10, "alpine": 45, "amazon": 30, "almalinux": 30, "rocky": 30, "kev": 14, "attack": 220, "ctid": 400, "msrc-cvrf": 40, "meta": 10}
+# The list of one maker changes with his next release.
+USUAL_AGE_OF_MAKER = 60
 
 
 @dataclass(frozen=True)
@@ -234,8 +236,12 @@ def _lists(counted: Counted) -> tuple[list[str], list[str], int, int]:
             which = label + ("" if len(states) == 1 else " " + ", ".join(s["label"].partition(" ")[2] for s in read))
             days = "not known" if not ages else _days(ages[-1]) if ages[0] == ages[-1] else f"{max(ages[0], 0)} to {_many(ages[-1], 'day', 'days')}"
             lines.append(f"| {which} | {days} | yes |")
-            if ages and ages[-1] > USUAL_AGE.get(name, 14):
-                unusual.append(f"**The list of {label} is {_many(ages[-1], 'day', 'days')} old.** It is usually newer than {USUAL_AGE.get(name, 14)} days. Flaws that became known since then are missing.")
+            most = USUAL_AGE.get(name, USUAL_AGE_OF_MAKER if name.startswith("maker-") else 14)
+            # Of a list in parts the old one is named: the file of a release without support hides none of the others.
+            old = [s["label"].partition(" ")[2] for s in read if (a := _age(counted.made_on, s["feed_time"])) is not None and a > most]
+            if old:
+                which = label + (f" {', '.join(old)}" if len(states) > 1 else "")
+                unusual.append(f"**The list of {which} is {_many(ages[-1], 'day', 'days')} old.** It is usually newer than {most} days. Flaws that became known since then are missing.")
         for state in states:
             if state["status"] == "new":
                 continue
@@ -292,6 +298,12 @@ def _where(suspects: list[Suspect]) -> list[str]:
     return out
 
 
+def _in(package: str, module: str, path: str) -> str:
+    """The package and its system. A file about a device has the same name for both."""
+    name, where = package_name(package, module), system(path)
+    return name if name == where else f"{name}, {where}"
+
+
 def _sentence(counted: Counted, suspect: Suspect) -> str:
     marks = [m for m in ("known to be exploited" if suspect.cve in counted.exploited else "", counted.severity.get(suspect.cve, "")) if m]
     if suspect.kind == GONE:
@@ -302,7 +314,7 @@ def _sentence(counted: Counted, suspect: Suspect) -> str:
         what = f'"{suspect.now}", the first fix of the package'
     else:
         what = f'said "{suspect.before}", now "{suspect.now}"'
-    return f"CVE-{suspect.cve} in {package_name(suspect.package, suspect.module)}, {system(suspect.path)}{' (' + ', '.join(marks) + ')' if marks else ''}: {what}. {suspect.url}"
+    return f"CVE-{suspect.cve} in {_in(suspect.package, suspect.module, suspect.path)}{' (' + ', '.join(marks) + ')' if marks else ''}: {what}. {suspect.url}"
 
 
 def _to_open(counted: Counted) -> list[str]:
@@ -341,7 +353,7 @@ def _to_open(counted: Counted) -> list[str]:
         for rows in by_system.values():
             if len(rows) > turn and len(out) < OPEN_AT_MOST:
                 path, url, package, module, cve, text = rows[turn]
-                out.append(f"By lot: CVE-{cve} in {package_name(package, module)}, {system(path)}: \"{text}\". {url}")
+                out.append(f"By lot: CVE-{cve} in {_in(package, module, path)}: \"{text}\". {url}")
         turn += 1
     return [f"{number}. {text}" for number, text in enumerate(out, 1)]
 
