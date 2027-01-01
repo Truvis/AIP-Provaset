@@ -30,7 +30,7 @@ def lines(*entries):
 
 
 OLD = lines(entry(id="CVE-2026-0001", state="put_off", check=None, again="2027-02-01"))
-OLD = lines({k: v for k, v in entry(id="CVE-2026-0001", state="put_off", again="2027-02-01").items() if k != "check"})
+OLD = lines(*({k: v for k, v in entry(id=name, state="put_off", again="2027-02-01").items() if k != "check"} for name in ("CVE-2026-0001", "CVE-2026-0002")))
 GOOD = [(PATH, "added", None, RAW), (onlyadds.LEDGER, "modified", OLD, OLD + lines(entry()))]
 
 
@@ -75,7 +75,7 @@ def test_nothing_else_may_be_touched(path, status):
     ([(PATH, "added", None, RAW + b"\n"), GOOD[1]], "the ledger names another check"),
     ([GOOD[0], (onlyadds.LEDGER, "modified", OLD, lines(entry()))], "changed or taken out"),
     ([GOOD[0], (onlyadds.LEDGER, "modified", OLD, OLD.replace(b"2027-02-01", b"2027-03-01") + lines(entry()))], "changed or taken out"),
-    ([GOOD[0], (onlyadds.LEDGER, "modified", OLD, OLD + lines(entry(state="done")))], "line 2: state does not have its form"),
+    ([GOOD[0], (onlyadds.LEDGER, "modified", OLD, OLD + lines(entry(state="done")))], "line 3: state does not have its form"),
     ([(PATH, "removed", RAW, None), GOOD[1]], "was taken out, and the ledger says that it was built"),
     ([GOOD[0], (onlyadds.LEDGER, "removed", OLD, None)], "it was removed"),
     ([("content/tests/web-trace.json", "added", None, b'{"class": "touches"}')], "only a test of the class asks"),

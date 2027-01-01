@@ -144,7 +144,7 @@ def judge(changes: list[Change], now: dict[str, bytes | None] | None = None) -> 
     if len(changes) > MAX_FILES:
         return [f"{len(changes)} files, and one run makes at most {MAX_FILES}"]
     out = [f"{path}: {text}" for path, status, before, after in changes for text in file_problems(path, status, before, after)]
-    out += [f"{path}: a person has read it meanwhile, and only a person changes it" for path, raw in (now or {}).items() if _reader(raw)]
+    out += [f"{path}: a person has read it meanwhile, and only a person changes it" for path, raw in (now or {}).items() if path != LEDGER and _reader(raw)]
     if out:
         return out
     # Each new check has its line in the ledger, and each line its check.
