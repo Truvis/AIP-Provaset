@@ -478,7 +478,7 @@ var nameRE = regexp.MustCompile(`[^a-z0-9]+`)
 //	somebody has to do something       Only if
 //	everything is there                Yes
 func (j *Judge) answer(items []item) *model.Applies {
-	out := &model.Applies{}
+	out := &model.Applies{Checked: !slices.ContainsFunc(items, func(it item) bool { return it.alone })}
 	for _, it := range items {
 		if !slices.ContainsFunc(out.Takes, func(o []string) bool { return slices.Equal(o, it.names) }) {
 			out.Takes = append(out.Takes, it.names)
@@ -594,7 +594,8 @@ func short(s string, most int) string {
 }
 
 // ShutBy lists what shuts flaws of an entry out: the steps of the conditions that are there,
-// with the number of flaws that apply now and would not any more.
+// with the number of flaws that apply now and would be "Protected" afterwards. So the condition
+// has to be proven, and somebody has to have checked what the flaw takes.
 func ShutBy(findings []*model.Finding, conditions []model.ConditionRead) []model.ShutBy {
 	by := map[string]*model.ConditionRead{}
 	for i := range conditions {
@@ -602,7 +603,7 @@ func ShutBy(findings []*model.Finding, conditions []model.ConditionRead) []model
 	}
 	n := map[string]*model.ShutBy{}
 	for _, f := range findings {
-		if f.Applies == nil || f.Applies.Answer != model.AnswerYes {
+		if f.Applies == nil || f.Applies.Answer != model.AnswerYes || !f.Applies.Checked {
 			continue
 		}
 		done := map[string]bool{}
@@ -611,7 +612,7 @@ func ShutBy(findings []*model.Finding, conditions []model.ConditionRead) []model
 			if len(there) != 1 { // another one of several lets it in all the same
 				continue
 			}
-			if c := by[there[0]]; c.ShutBy != "" && !done[c.ShutBy] {
+			if c := by[there[0]]; c.Proven && c.ShutBy != "" && !done[c.ShutBy] {
 				done[c.ShutBy] = true
 				if n[c.ShutBy] == nil {
 					n[c.ShutBy] = &model.ShutBy{Do: c.ShutBy, Condition: c.ID}

@@ -37,9 +37,9 @@ func flaw(id, takes, checked string) string {
 func testLines() (conditions, flaws []string) {
 	sysctl := func(key string) string { return `{"fact":"sysctl","key":"kernel.` + key + `"}` }
 	conditions = []string{
-		condition("a-proven", "kernel-setting", sysctl("a"), `["0"]`, `["1",">5"]`, "protected", `"keep":"Keep `+"`kernel.a {value}`"+`.",`, provenIn),
+		condition("a-proven", "kernel-setting", sysctl("a"), `["0"]`, `["1",">5"]`, "protected", `"keep":"Keep `+"`kernel.a {value}`"+`.","shut_by":"kernel.a=1",`, provenIn),
 		condition("b-not-proven", "kernel-setting", sysctl("b"), `["0"]`, `["1"]`, "protected", `"shut_by":"kernel.b=1",`, notYet),
-		condition("c-proven", "kernel-setting", sysctl("c"), `["0"]`, `["1"]`, "not_in_use", `"short":"Not here at all",`, provenIn),
+		condition("c-proven", "kernel-setting", sysctl("c"), `["0"]`, `["1"]`, "not_in_use", `"short":"Not here at all","shut_by":"kernel.c=1",`, provenIn),
 		condition("d-loose", "service-used", `{"fact":"applets","names":["httpd"]}`, `["runs"]`, `["never"],"loose":["none"]`, "protected", "", provenIn),
 		condition("e-part", "device", `{"fact":"kernel_part"}`, `["loaded","built in","loads by itself"]`, `["waits for a device","blocked","not on this machine","not in this build"],"loose":["waits for a plug"]`, "not_in_use", "", provenIn),
 		person("f-person"),
@@ -108,14 +108,14 @@ func TestJudge(t *testing.T) {
 	}{
 		{"a proven condition that is not there", "0001", "1", "", "", "", now, nil, model.AnswerProtected, "a-proven 1"},
 		{"a number above a bound", "0001", "7", "", "", "", now, nil, model.AnswerProtected, "a-proven 7"},
-		{"it is there", "0001", "0", "", "", "", now, nil, model.AnswerYes, "The door a-proven is open"},
+		{"it is there", "0001", "0", "", "", "", now, nil, model.AnswerYes, "a-proven 0"},
 		{"a value that nobody has looked at", "0001", "3", "", "", "", now, nil, model.AnswerNotChecked, "a-proven 3"},
 		{"nobody could read it", "0001", "", "", "", "", now, nil, model.AnswerNotChecked, "This account may not read it"},
 		{"not there, and nobody has proven it", "0002", "", "1", "", "", now, nil, model.AnswerOnlyIf, "the door b-not-proven is open"},
 		{"a step that shuts it is the reason", "0002", "", "0", "", "", now, nil, model.AnswerYes, "b-not-proven 0"},
 		{"a person has to do something", "0003", "0", "", "", "", now, nil, model.AnswerOnlyIf, "somebody opens a strange file"},
 		{"a proof counts before a person", "0003", "1", "", "", "", now, nil, model.AnswerProtected, "a-proven 1"},
-		{"one of two is enough", "0004", "1", "", "0", "", now, nil, model.AnswerYes, "The door c-proven is open"},
+		{"one of two is enough", "0004", "1", "", "0", "", now, nil, model.AnswerYes, "c-proven 0"},
 		{"both are shut", "0004", "1", "", "1", "", now, nil, model.AnswerProtected, "a-proven 1"},
 		{"one of two could not be read", "0004", "1", "", "", "", now, nil, model.AnswerNotChecked, "This account may not read it"},
 		{"one of two has no proof", "0011", "1", "1", "", "", now, nil, model.AnswerOnlyIf, "the door a-proven is open"},
@@ -244,15 +244,16 @@ func TestWantsAsksOnce(t *testing.T) {
 
 func TestShutBy(t *testing.T) {
 	file := testFile(t)
-	findings := []model.Finding{finding("CVE-2099-0002", nil), finding("CVE-2099-0008", nil), finding("CVE-2099-0011", nil)}
+	findings := []model.Finding{finding("CVE-2099-0001", nil), finding("CVE-2099-0002", nil), finding("CVE-2099-0005", nil), finding("CVE-2099-0008", nil), finding("CVE-2099-0011", nil)}
 	conditions := New(file, machine("0", "0", "0", ""), nil).Mark(findings)
 	var list []*model.Finding
 	for i := range findings {
 		list = append(list, &findings[i])
 	}
 	got := ShutBy(list, conditions)
-	// The third one is open in two ways, so the step would not shut it.
-	if want := []model.ShutBy{{Do: "kernel.b=1", Condition: "b-not-proven", Flaws: 2}}; !slices.Equal(got, want) {
+	// 0002: nobody has proven that the step shuts it. 0005: one reader alone. 0011: open in two
+	// ways, so one step leaves the other one.
+	if want := []model.ShutBy{{Do: "kernel.a=1", Condition: "a-proven", Flaws: 1}, {Do: "kernel.c=1", Condition: "c-proven", Flaws: 1}}; !slices.Equal(got, want) {
 		t.Errorf("%+v, want %+v", got, want)
 	}
 }

@@ -74,6 +74,9 @@ type Applies struct {
 	// Needs says in one sentence what somebody needs to use this flaw, as its reader wrote it
 	// down. It is about the flaw and not about the machine, and "" when nobody has read it.
 	Needs string `json:"needs,omitempty"`
+	// Checked is true when somebody has checked what its reader wrote. It stays in the scan: a
+	// flaw with one reader alone is never shut out, so no step can be said to do so.
+	Checked bool `json:"-"`
 }
 
 // AnswerOf returns the answer, AnswerNotChecked for nil.
