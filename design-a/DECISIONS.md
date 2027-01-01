@@ -29,7 +29,7 @@ The first line that fits counts:
 - The severity of an entry is its worst CVE with the answer Yes, Only if or Not checked. When there is none, it is the worst of all its CVEs, without a deduction.
 - An entry where every CVE is protected or not in use goes to the end of the list. It stays open, stays in the list, and stays in the numbers.
 - Only a scan that reads the repaired version closes something.
-- Order: late, severity, used in attacks, answer (Yes, Not checked, Only if, then the rest), reachable from the internet, due.
+- Order: what is late comes first, and inside of it severity, used in attacks, how many days late, answer. Then the rest: severity, used in attacks, answer (Yes, Not checked, Only if, then the others), reachable from the internet, due.
 
 ## 3. "Stop all scans" is in reach on every page while a scan runs
 
