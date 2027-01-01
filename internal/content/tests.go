@@ -55,6 +55,7 @@ func (s *Set) addTests(raw []byte, engine string, added bool) error {
 		return errors.New("the real tests take one back, and their key may only add")
 	}
 	s.Tests, s.TestsInfo, s.testsTakenBack = tests, model.TestsInfo{Loaded: len(tests), Skipped: skipped}, file.TakenBack
+	s.testsKnown, s.testsUnsure = true, false
 	return nil
 }
 
@@ -106,6 +107,7 @@ func (s *Set) recallTakenBack(stateDir string) {
 // noTests notes why the real tests are missing. That the content has none is no problem.
 func (s *Set) noTests(err error) {
 	if err != nil && !errors.Is(err, errNoTests) {
+		s.testsUnsure = !s.testsKnown
 		s.TestsInfo.Problems = append(s.TestsInfo.Problems, clip(err.Error(), 400))
 	}
 }
@@ -148,7 +150,7 @@ func (s *Set) pullTests(ctx context.Context, src source, keys []model.PublicKey,
 			if kerr := s.keepTakenBack(statePath, !errors.Is(err, errNoTests)); kerr != nil {
 				s.noTests(kerr)
 			}
-			s.TestsInfo.Problems = nil // the cause of this pull is the one to say
+			s.TestsInfo.Problems, s.testsUnsure = nil, false // the cause of this pull is the one to say
 		}
 		s.noTests(err)
 		return
@@ -253,7 +255,7 @@ func (s *Set) AllTests() ([]realtest.Loaded, model.TestsInfo) {
 	for _, t := range s.Added.Tests {
 		why := ""
 		switch {
-		case len(s.TestsInfo.Problems) > 0:
+		case s.testsUnsure:
 			why = "the real tests of the part that persons have read cannot be used, and nobody knows which ones they take back"
 		case slices.Contains(s.testsTakenBack, t.ID):
 			why = "the part that persons have read takes it back"
