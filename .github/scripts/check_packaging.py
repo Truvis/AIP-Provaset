@@ -483,9 +483,9 @@ def check_configs() -> None:
 
 SCRIPT_DIR = "scripts"
 SCRIPT_NAMES = [
-    "backup-console.sh", "change-master-key.sh", "check-machine.sh", "collect-results.sh", "get-version-data.sh", "install.sh", "prepare-target.sh",
+    "backup-console.sh", "change-master-key.sh", "check-machine.sh", "collect-results.sh", "get-version-data.sh", "install.sh", "make-signing-keys.sh", "prepare-target.sh",
     "reset-admin.sh", "restore-console.sh", "scan-image.sh", "scan-recorded.sh", "scan-ssh.sh", "scan-this-machine.sh", "scan-web.sh",
-    "start-console.sh", "start-test-targets.sh", "stop-console.sh", "stop-test-targets.sh", "update-console.sh", "update-content.sh",
+    "start-console.sh", "start-test-targets.sh", "stop-console.sh", "stop-test-targets.sh", "take-daily-checks.sh", "update-console.sh", "update-content.sh",
 ]
 # The guide for the console names these as well.
 CONSOLE_SCRIPTS = [
@@ -561,7 +561,7 @@ def check_scripts() -> None:
         check(f"{SCRIPT_DIR}/{name}" in guide, f"docs/VM_TESTING.md: does not mention {SCRIPT_DIR}/{name}")
         if name in CONSOLE_SCRIPTS and exists("docs/CONSOLE_GUIDE.md"):
             check(f"{SCRIPT_DIR}/{name}" in read("docs/CONSOLE_GUIDE.md"), f"docs/CONSOLE_GUIDE.md: does not mention {SCRIPT_DIR}/{name}")
-        if name != "prepare-target.sh":  # it is copied to another machine alone
+        if name not in ("prepare-target.sh", "make-signing-keys.sh"):  # the first is copied to another machine alone, the second needs no installation
             check('. "$SCRIPTS_DIR/lib/common.sh"' in text, f"{rel}: must use lib/common.sh")
     check("lib/common.sh" not in read(f"{SCRIPT_DIR}/prepare-target.sh"), f"{SCRIPT_DIR}/prepare-target.sh: must work as a single file")
 

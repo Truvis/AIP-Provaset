@@ -90,8 +90,10 @@ on_demand:
     programs: [smbd]
     from: snapshot
     source: samba
-    packages: [samba, samba-common, samba-common-bin, samba-libs, samba-dsdb-modules, samba-vfs-modules, python3-samba, libwbclient0, libsmbclient, libsmbclient0]
-    maybe: [libsmbclient, libsmbclient0, samba-vfs-modules]
+    packages: [samba, samba-common, samba-common-bin, samba-libs, samba-dsdb-modules, samba-vfs-modules, python3-samba, libwbclient0, libsmbclient, libsmbclient0,
+      # Since Debian 12 and 13 these libraries are built with Samba, and each fits to one build only.
+      libldb2, python3-ldb, libtalloc2, python3-talloc, libtdb1, python3-tdb, libtevent0t64]
+    maybe: [libsmbclient, libsmbclient0, samba-vfs-modules, libldb2, python3-ldb, libtalloc2, python3-talloc, libtdb1, python3-tdb, libtevent0t64]
   # The kernel of the cloud images: the same modules for networks and ciphers, without drivers. vm.py starts it.
   kernel-debian:
     programs: [kernel]
