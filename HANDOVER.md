@@ -23,8 +23,8 @@ Each job is a chain of agents. What had finished is in `results/`, one file for 
 | --- | --- | --- | --- |
 | A. One command for all data | `platforms` | Join with version 1 (`results/one-data--one-join-version-1.json`) | The command itself was nearly done: read the last ten commits. Then: try it as an owner on a machine with 3 GB, repair |
 | B. Scan Windows over the network | `win-ssh` (last commit is a WIP) | Built and attacked: 14 findings, 4 high (`results/win-ssh--winssh-attack.json`) | The repair was nearly done: read the commits since the attack and docs/REVIEW.md, check each of the 14, run the Windows tests, write the plan for the first real run (first-run.md) |
-| C. In use, what runs, one entry per fix | `in-use` | Built (`results/in-use--in-use-build.json`) | The attack had only begun. Attack, repair, `for-the-console.md` |
-| D. "Does it apply here?" in the product | `applies` (from `in-use`, last commit is a WIP) | Facts, data form, judge and the five answers are begun | Finish the build, the lab proofs of the 20 largest conditions (scripts in `proofs/`, nothing written yet), attack, repair |
+| C. In use, what runs, one entry per fix | `in-use` 29ed882a | Built, attacked, repaired (`results/in-use--in-use-*.json`). For the pages: `in-use/for-the-console.md` | Merge with `applies` and into `simple` |
+| D. "Does it apply here?" in the product | `applies` (last commit 51b86979 is a WIP; since 1 January 2027 an agent goes on with it on top of the repaired `in-use`) | Facts, data form, judge and the five answers are begun | Finish the build, the lab proofs of the 20 largest conditions (scripts in `proofs/`, nothing written yet), attack, repair |
 | E. Design A in the console | `simple` (from `console-services` with `platforms` merged, last commit is a WIP) | The merge, and part of the 24 false numbers and sentences. The design is complete | Finish the 24 (`results/console-hardening--attack-truth.json`), then the frame, then the pages |
 
 ## 3. The order to go on
