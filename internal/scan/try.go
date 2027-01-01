@@ -75,6 +75,8 @@ func (s *scanner) tries(ctx context.Context, tr *model.TargetReport, found answe
 			t.Reason = "the connection to the machine was lost before"
 		case i >= maxTries:
 			t.Reason = fmt.Sprintf("a scan has at most %d real tests for one machine", maxTries)
+		case ctx.Err() != nil:
+			t.Reason = "the time for this machine was over"
 		case tctx.Err() != nil:
 			t.Reason = fmt.Sprintf("the time for real tests, %s for one machine, was over", tryTime)
 		default:

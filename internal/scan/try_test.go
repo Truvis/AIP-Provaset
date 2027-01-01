@@ -586,6 +586,21 @@ func TestNothingIsSilent(t *testing.T) {
 			t.Errorf("%+v", x)
 		}
 	}
+	// Nor when the time of the whole machine ends in the middle of the first one.
+	ctx, cancel := context.WithCancel(t.Context())
+	s := newScanner(nil, Options{})
+	for _, raw := range tests {
+		x, _ := realtest.Lint(raw)
+		s.tests = append(s.tests, realtest.Loaded{Test: x, Signed: true})
+	}
+	over := &model.TargetReport{Target: loginTarget, Findings: []model.Finding{{ID: "CVE-2099-0001", Verdict: model.VerdictAffectedExposureUnknown, Severity: model.Severity{Label: model.LevelHigh}}}}
+	s.tries(ctx, over, nil, &place{runner: &ask.Runner{Machine: ask.Machine{Run: func(ctx context.Context, _ []string, _ time.Duration) (*ask.Output, error) {
+		cancel()
+		return nil, ctx.Err()
+	}}}})
+	if len(over.Tried) != len(tests) || over.Tried[2].Reason != "the time for this machine was over" || over.Findings[0].Verdict != model.VerdictAffectedExposureUnknown {
+		t.Errorf("%+v", over.Tried)
+	}
 	// What a guard held back is no line to type either.
 	tr, _, _ = tryHost(t, withRealTests(t, conditional(t), true, tests[0]), "", func(h *loginHost) { h.uid = "0" })
 	if x := tr.Tried[0]; x.Repeat != "" {
