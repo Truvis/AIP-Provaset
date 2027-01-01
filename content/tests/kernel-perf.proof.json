@@ -1,0 +1,297 @@
+{
+  "schema_version": "1.0",
+  "test": "kernel-perf",
+  "test_version": 1,
+  "test_sha256": "4a3b0c4b5dce5b205ec69f84fdd6504c214aea5c70717dc1e1459c8d007637db",
+  "made_on": "2027-01-01",
+  "engine": "provaset 0.5.0, commit d27d5881b3fc",
+  "states": [
+    {
+      "kind": "open",
+      "name": "Debian 12 with the kernel of October 2023, with kernel.perf_event_paranoid=1",
+      "software": [
+        "6.1.0-13-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.1.55-1 (2023-09-29)",
+        "linux-image-6.1.0-13-amd64 6.1.55-1",
+        "linux-image-6.1.0-13-amd64-unsigned",
+        "linux-image-6.1.0-61-amd64 6.1.197-1",
+        "linux-image-6.1.0-61-amd64-unsigned",
+        "1"
+      ],
+      "made_with": [
+        "lab/realtests/vm/start.sh debian12-old",
+        "sysctl -w kernel.perf_event_paranoid=1"
+      ],
+      "expected": "open",
+      "got": "open",
+      "finding": true,
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "answer": [
+              "taken"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "shut",
+      "name": "The same as it comes, with kernel.perf_event_paranoid=3",
+      "software": [
+        "6.1.0-13-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.1.55-1 (2023-09-29)",
+        "linux-image-6.1.0-13-amd64 6.1.55-1",
+        "linux-image-6.1.0-13-amd64-unsigned",
+        "linux-image-6.1.0-61-amd64 6.1.197-1",
+        "linux-image-6.1.0-61-amd64-unsigned",
+        "3"
+      ],
+      "made_with": [
+        "lab/realtests/vm/start.sh debian12-old",
+        "sysctl -w kernel.perf_event_paranoid=3"
+      ],
+      "expected": "shut",
+      "got": "shut",
+      "finding": true,
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "answer": [
+              "refused"
+            ],
+            "errno": [
+              "EACCES"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "shut",
+      "name": "The same with kernel.perf_event_paranoid=2, as most other systems have it",
+      "software": [
+        "6.1.0-13-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.1.55-1 (2023-09-29)",
+        "linux-image-6.1.0-13-amd64 6.1.55-1",
+        "linux-image-6.1.0-13-amd64-unsigned",
+        "linux-image-6.1.0-61-amd64 6.1.197-1",
+        "linux-image-6.1.0-61-amd64-unsigned",
+        "2"
+      ],
+      "made_with": [
+        "lab/realtests/vm/start.sh debian12-old",
+        "sysctl -w kernel.perf_event_paranoid=2"
+      ],
+      "expected": "shut",
+      "got": "shut",
+      "finding": true,
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "answer": [
+              "refused"
+            ],
+            "errno": [
+              "EACCES"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "repaired",
+      "name": "Debian 12 with its newest kernel, with kernel.perf_event_paranoid=1",
+      "software": [
+        "6.1.0-61-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.1.197-1 (2026-12-30)",
+        "linux-image-6.1.0-13-amd64 6.1.55-1",
+        "linux-image-6.1.0-13-amd64-unsigned",
+        "linux-image-6.1.0-61-amd64 6.1.197-1",
+        "linux-image-6.1.0-61-amd64-unsigned",
+        "1"
+      ],
+      "made_with": [
+        "lab/realtests/vm/start.sh debian12-new",
+        "sysctl -w kernel.perf_event_paranoid=1"
+      ],
+      "expected": "open",
+      "got": "open",
+      "finding": false,
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "answer": [
+              "taken"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "other",
+      "name": "Debian 13 with a kernel that no package brought, with kernel.perf_event_paranoid=1",
+      "software": [
+        "6.12.124+deb13-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.12.124-1 (2026-12-30)",
+        "1"
+      ],
+      "made_with": [
+        "lab/realtests/vm/start.sh debian13-new",
+        "sysctl -w kernel.perf_event_paranoid=1",
+        "rm -f /var/lib/dpkg/info/linux-image-*.prerm /var/lib/dpkg/info/linux-image-*.postrm; dpkg --purge --force-all $(dpkg-query -W -f \"\\${Package} \" \"linux-image*\") 2>&1 | tail -1"
+      ],
+      "expected": "open",
+      "got": "open",
+      "finding": false,
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "answer": [
+              "taken"
+            ]
+          }
+        }
+      },
+      "note": "The door is open by the setting. The machine has no package of a kernel any more, as with one that somebody built, so no flaw is found and a scan does not ask."
+    }
+  ],
+  "row": [
+    {
+      "state": "Debian 12 with the kernel of October 2023, with kernel.perf_event_paranoid=1",
+      "runs": 200,
+      "same": 200,
+      "logs": [
+        "journalctl --no-pager -o short-iso -b"
+      ],
+      "lines": [
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: pam_env(sshd:session): deprecated reading of user environment enabled",
+          "count": 2,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: pam_env(sshd:session): Unable to open env file: /etc/default/locale: No such file or directory",
+          "count": 2,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: Received disconnect from ADDRESS port N:N: disconnected by user",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: Disconnected from user root ADDRESS port N",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: pam_unix(sshd:session): session closed for user root",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: Accepted publickey for scan from ADDRESS port N sshN: EDN SHAN:KEY",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: pam_unix(sshd:session): session opened for user scan(uid=N) by (uid=N)",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: pam_unix(sshd:session): session closed for user scan",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: Accepted publickey for root from ADDRESS port N sshN: EDN SHAN:KEY",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: pam_unix(sshd:session): session opened for user root(uid=N) by (uid=N)",
+          "count": 1,
+          "from_login": true
+        }
+      ],
+      "alarming": 0
+    },
+    {
+      "state": "The same as it comes, with kernel.perf_event_paranoid=3",
+      "runs": 200,
+      "same": 200,
+      "logs": [
+        "journalctl --no-pager -o short-iso -b"
+      ],
+      "lines": [
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: pam_env(sshd:session): deprecated reading of user environment enabled",
+          "count": 2,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: pam_env(sshd:session): Unable to open env file: /etc/default/locale: No such file or directory",
+          "count": 2,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: Received disconnect from ADDRESS port N:N: disconnected by user",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: Disconnected from user root ADDRESS port N",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: pam_unix(sshd:session): session closed for user root",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: Accepted publickey for scan from ADDRESS port N sshN: EDN SHAN:KEY",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: pam_unix(sshd:session): session opened for user scan(uid=N) by (uid=N)",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: pam_unix(sshd:session): session closed for user scan",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: Accepted publickey for root from ADDRESS port N sshN: EDN SHAN:KEY",
+          "count": 1,
+          "from_login": true
+        },
+        {
+          "text": "N-N-NTN:N:N+N rt-debianN sshd[N]: pam_unix(sshd:session): session opened for user root(uid=N) by (uid=N)",
+          "count": 1,
+          "from_login": true
+        }
+      ],
+      "alarming": 0
+    }
+  ],
+  "cost": {
+    "connections": 0,
+    "commands": 2,
+    "sent_bytes": 722,
+    "received_bytes": 1390,
+    "median_ms": 470.58,
+    "target_cpu_ms": null,
+    "how": "median of 200 runs in an emulated virtual machine, where processor time says nothing"
+  },
+  "not_proven": [
+    "Machines where the scanner cannot say whether the kernel has the flaw, as Debian 13 for a flaw that an older line of kernels got a repair for. The question is put there too",
+    "Red Hat, SUSE and Ubuntu, which have the same setting with other values",
+    "A machine with counters of its processor. The guests have none, and the test asks for a clock in software"
+  ]
+}
