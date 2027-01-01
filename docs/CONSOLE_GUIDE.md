@@ -268,7 +268,7 @@ scripts/update-console.sh
 
 Nothing of yours is in the project directory. Your data is in `~/provaset-data`. When the new version works, delete `provaset-old`.
 
-The script builds the new program, makes a backup, starts it and waits until it works. When it does not, the old program comes back with the data of before, and the script says why. The console is away for less than a minute.
+The script fetches the new program, or builds it when GitHub has none for this version, makes a backup, starts it and waits until it works. When it does not, the old program comes back with the data of before, and the script says why. The console is away for less than a minute.
 
 ## 12. When you are locked out
 

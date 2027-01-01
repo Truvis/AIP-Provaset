@@ -1,6 +1,58 @@
 # Provaset
 
-A vulnerability scanner for Linux hosts that checks more than the installed version. The feeds of the distributions say which installed packages lack which security update, for tens of thousands of CVEs. Where a vendor states a condition, a detection looks further: it says which package versions are affected and, where the vendor states it, which configuration makes the flaw reachable. The scanner reports both, with the evidence it read.
+A vulnerability scanner for your network with a web console. It reads the versions **and** the settings of a machine, and says what to fix first.
+
+## Deploy it
+
+**You need** a machine with Debian 12, Debian 13 or Ubuntu 24.04, 2 processors, 4 GB of memory and 25 GB of free disk. A virtual machine is fine. Log in as a normal user who may use `sudo`.
+
+**1. Get Provaset.**
+
+```sh
+sudo apt-get update && sudo apt-get install -y git
+git clone https://github.com/Truvis/AIP-Provaset.git provaset
+cd provaset
+```
+
+**2. Install it.** This installs Docker when it is missing, and fetches the images that GitHub has built from this source code. It takes 2 to 5 minutes.
+
+```sh
+scripts/install.sh --yes
+```
+
+**3. Get the version data.** It says which version of each package has the fix. About 700 MB the first time, 4 to 9 minutes.
+
+```sh
+scripts/get-version-data.sh
+```
+
+**4. Start the console** for the computers in your network. Read the warning and answer `y`.
+
+```sh
+scripts/start-console.sh --open "$(hostname -I | awk '{print $1}')"
+```
+
+It asks which networks may be scanned, and then shows the address of the console, the fingerprint of its certificate and a **setup token**. Keep a copy of the master key that it names.
+
+**5. Open the address** in your browser, for example `https://192.168.1.20:8443`. The browser warns, because the console made its certificate itself: compare the fingerprint, then go on. Type the setup token and choose a name and a password.
+
+**6. Add the first machine** in the console. It shows one block of commands for that machine, which makes a read-only account for the scanner.
+
+| Afterwards | |
+| --- | --- |
+| Update Provaset | `git pull` and then `scripts/update-console.sh`. It makes a backup first, and goes back when the new version does not start |
+| New version data | `scripts/get-version-data.sh`, best every night |
+| Stop and start | `scripts/stop-console.sh`, `scripts/start-console.sh` |
+| Open it only for yourself | Leave `--open` away in step 4. The script shows the way through SSH |
+| Something does not work | `scripts/check-machine.sh`, and `docs/CONSOLE_GUIDE.md` section 16 |
+
+Never open the console to the internet: it holds the keys to your machines. `docs/CONSOLE_GUIDE.md` is the guide for everything after this.
+
+**Only the image:** `ghcr.io/truvis/provaset:latest` is the scanner with the console, for x86-64. GitHub builds it from the branch `main`, and `gh attestation verify oci://ghcr.io/truvis/provaset:latest --repo Truvis/AIP-Provaset` proves where it comes from. The scripts above are still the way to go, because they also make the keys and sign the content that the scanner needs. On other processors they build the images themselves.
+
+## What it checks
+
+The feeds of the distributions say which installed packages lack which security update, for tens of thousands of CVEs. Where a vendor states a condition, a detection looks further: it says which package versions are affected and, where the vendor states it, which configuration makes the flaw reachable. The scanner reports both, with the evidence it read.
 
 Provaset is the product, `provaset` its scanner and console, `provaforge` the pipeline that drafts detections. This is a prototype: read `docs/LIMITS.md` before relying on any result.
 
@@ -35,9 +87,9 @@ Every affected finding is reported at vendor severity. Unknown is never reported
 
 Scan only systems you are authorised to scan.
 
-## Quick start
+## For developers
 
-**To try the scanner on a virtual machine without being a developer**, follow `docs/VM_TESTING.md`. Its scripts in `scripts/` install what is needed, scan this machine, others over SSH, images and web servers, and explain the result in plain words. `scripts/start-console.sh` starts the web console, and `docs/CONSOLE_GUIDE.md` is its guide. The rest of this section is for developers.
+**To run Provaset, follow "Deploy it" above.** `docs/VM_TESTING.md` goes further: scans of this machine, of others over SSH, of images and web servers without the console, and a list of things to try. This section is for developers.
 
 You need Go 1.27, Python 3.11 or later, GNU make, and Docker for the image and the lab.
 
