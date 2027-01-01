@@ -150,9 +150,12 @@ Bundles age with the content. A release every 14 days with bundles of the same d
 
 ### 3.4 Row bundles, with a development key
 
+There are four kinds of version data. `make content-gather` asks the makers of programs, Microsoft and the makers of network devices (section 3.4a), and `make content-bundle` takes what it has made and adds the packages of Linux distributions. A lab that needs Linux alone leaves the first command out: its content then says about the other three kinds that it has nothing.
+
 `make content-bundle` makes version rows for all supported releases from the feeds of the distributions (`docs/SPEC.md` section 7.1). It needs the network: about 700 MB at the first run, kept in `work/feeds`, and afterwards only what changed. Red Hat's archive has its day in the name, and the older one is deleted when a newer one is complete. A run takes four to nine minutes with two jobs, depending on what else the machine does, 1.2 GB of memory and about 0.5 GB more for each job. It signs nothing.
 
 ```sh
+make content-gather                    # writes work/gather, one to two hours the first time
 make content-bundle                    # writes dist/bundles
 less dist/bundles/report.md            # read it, then:
 sha256sum dist/bundles/report.md
@@ -175,7 +178,7 @@ make content-release-dev APPROVED_BY="Your Name" BATCH_REPORT=<the sha256>
 
 The name goes into the index and into the reports of every scanner. The digest makes sure that exactly the files you read about are signed. After any change to them the release stage refuses, and the report has to be made and read again. A report compares with one release: after another release was signed in between, make a new one.
 
-On a test machine without a developer, `scripts/get-version-data.sh` does all of this with the helper image and the development key of that machine. It shows the numbers of the report in plain words, stops at a closed gate until a person has looked, and signs without the name of an approver, so that reports say "no one approved the batch".
+On a test machine without a developer, `scripts/get-version-data.sh` does all of this with the helper image and the development key of that machine. It shows the numbers of the report in plain words and signs without the name of an approver. A list over a limit of the gate keeps its files in use until a person has looked (`provaforge bundle --hold-back`), and the others go on, so that reports say "no one approved the batch".
 
 **A release key does not sign bundles.** `provaforge release` and `provaforge.signing` refuse it, until the product owner has decided whether the review of a batch is enough (`docs/COVERAGE.md` section 1). So bundles are for your own lab.
 
@@ -192,12 +195,46 @@ On a test machine without a developer, `scripts/get-version-data.sh` does all of
 | "These rows of SUSE come from the records of its updates alone" | The OVAL files on ftp.suse.com could not be read, and there were no older rows | The reports say that flaws without an update are not listed. Run again. The next good run puts the whole rows in place |
 | One row is wrong | | `RELEASE_ARGS="--revoke-row CVE-2024-6387/debian/12/openssh"`, for a module stream with `/php:7.2` at the end. `--unrevoke-row` takes it back |
 | One CVE is wrong everywhere | | An entry with `takes_back: id` in `content/withdrawn.yaml` (section 5). `REVOKE` does not do it: that takes back our own detection only |
+| "105 files about something else than packages are new" stands under *Gate*, and nothing stops | The first run after `make content-gather` | Look at some of the rows drawn by lot. A new file about a program, Windows or a device takes no finding away: a version is affected when one file says so |
+| "the new file lacks what Cisco says" | The notices of Cisco are not on the disk and Cisco does not answer | The file in use stays. Run `make content-gather` again later |
 | "rows/debian-sid" or "rows/alpine-edge" is new and stops the gate | The first run with these files. They hold the development lines and are used to judge packages from newer releases | `--accept-move rows/debian-sid --accept-move rows/alpine-edge`, once |
 | 33 files of AlmaLinux, Rocky Linux, Azure Linux, SUSE, Amazon Linux and Debian 9 to 11 are new and stop the gate | The first run with these systems | Look at the numbers and take them with `--accept`. A release that you do not have costs some time at every start: leave it out in `BUNDLE_RELEASES` (`provaforge/config.py`) |
 | One feed has to go, for example for its licence | | `RELEASE_ARGS="--drop-bundle rows/debian-12.jsonl.gz --drop-bundle rows/debian-13.jsonl.gz"`. For good, take the releases out of `BUNDLE_RELEASES`. The titles need `--meta-from redhat` |
 | Only the KEV data should be new | | `make content-bundle BUNDLE_ARGS="--only kev"` |
 | A release is added to `BUNDLE_RELEASES` | A test of the pipeline fails and the report names the release: the versions it came out with are not known, so machines without updates would get `version_unknown` | For Debian write the name and the day of the release into `lab/tools/release_versions.py`, for Ubuntu the name. Make bundles, run `lab/tools/release_versions.py --bundles dist/bundles --cache work/releases --release debian-14`, commit the table and make the bundles again |
 | A package of Ubuntu's own is `version_unknown`, because it "is newer than" or "names Ubuntu 24.04 as" no known version does | An update for another reason than security, which no record of Ubuntu names. Three to five packages of a release have had one that the scanner could not place by itself | The same tool with `--release ubuntu-24.04` and an empty `--cache`. It takes some minutes. A line "not taken" names a version whose changelog does not show a security fix that came before it. Compare its source with the patch of the fix. When the fix is in it, write what shows it into `CARRIES` in the tool and run it again. When it is not, leave it: the version stays `version_unknown` |
+
+### 3.4a What the makers say: programs, Windows, network devices
+
+`provaforge gather` asks for everything that no list of a distribution has, and makes the rows files from what lies on the disk. It signs nothing and changes no content.
+
+| Source | How it is asked | First run | Later |
+| --- | --- | --- | --- |
+| CVE List | One archive, read while it arrives. 42 MB stay: the records that a reader can use, and a title of every other flaw. After that the log of changes and every record that it names | 600 MB on the wire, 3 to 6 minutes | Some hundred to some thousand records, 1 to 10 minutes. The whole list again once a month |
+| Cisco | `changes.csv` and one document for each notice, a second between two | 2,970 documents, an hour | What is new |
+| Fortinet | The notices that the CVE List points to. No list of them exists | 1,660 documents, 35 minutes | What is new |
+| Palo Alto Networks | `changes.csv` and one record for each notice | 485 documents, 10 minutes | What is new |
+| SonicWall, F5, releases of VMware | Eleven files | A minute | Once a day |
+| NVD | The attacked flaws of five makers whose notices no program can read (Citrix, Ivanti, Pulse Secure, MobileIron, F5), 6.5 seconds each. Only what no other source says is taken | 6 minutes | Once a month |
+| Microsoft | 132 monthly documents, the pages of builds | 1.5 GB on the wire, 10 to 15 minutes | What Microsoft changed |
+| Atlassian, Apache, PostgreSQL, curl, Mozilla, Zimbra, Apple | One page or file each | A minute | The same |
+
+The sources are asked at the same time, each one politely. Every step is a process of its own.
+
+**What happens when something fails**
+
+| It says | What it means | What to do |
+| --- | --- | --- |
+| "the site refuses with HTTP 403" | The maker does not want to be asked now. Nobody tries it in another way | Nothing for some days. When it stays: section 3.6 |
+| "1200 notices are still to come, and the next run goes on there" | The site was slow or broke off | Run it again |
+| "came in a form that is not known ... The copies from before are used" | The maker changed his page. The rows stay as they were | The reader has to follow: `provaforge/advisories`, `provaforge/microsoft`, `provaforge/lists/makers.py` |
+| "The page has another structure" about SharePoint, Exchange, Office | The same, for the files about this product alone | The same |
+| "the disk is full", "the memory was full" | The step ended, and its rows are those of the last run | Make room and run it again |
+| "another run works in ..." | Two runs at once | Wait |
+
+`work/gather/gathered.json` has the state of every source. `provaforge bundle --gathered work/gather` reads it, and the change report names each maker that did not answer. In a hurry: `GATHER_ARGS="--only windows"` asks for one kind, and `--offline` makes the rows again from what is on the disk, for example after a change of a table.
+
+**In the repository** the workflow `version-rows` does this each night. It is off like the others, until the variable `PROVAFORGE_VERSION_DATA_ENABLED` is `true`. It needs no secret, holds a token that can only read, and leaves its work in the cache of the default branch. The run that makes the batch restores the newest cache and adds `--gathered work/gather`.
 
 ### 3.5 End of support of a release
 

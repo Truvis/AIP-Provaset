@@ -10,7 +10,7 @@ from __future__ import annotations
 import copy
 from collections import Counter
 from dataclasses import dataclass, field
-from typing import Iterable, Iterator
+from typing import Any, Iterable, Iterator
 
 from ..bundles.model import STRANGE, Notes, strange
 from ..cvelist import devices, vmware
@@ -181,6 +181,15 @@ def merge(shelf: Shelf, reader: devices.Reader, feeds: Iterable[str] = (*_MAKERS
             out.did[reader.merge(system, cve, said, feed, instead=feed == paloalto.FEED and not said.doubts)] += 1
         done.append(out)
     return done
+
+
+def told(shelf: Shelf, merged: Iterable[Merged]) -> tuple[dict[str, Any], dict[str, str]]:
+    """(what each source did, for the summary of a run; feed -> when it was last asked)."""
+    said, times = {}, {vmware.FEED: shelf.time("virten")}
+    for item in merged:
+        times[item.feed] = shelf.time(PUBLISHER[item.feed])
+        said[item.feed] = {"documents": item.documents, "unusable": item.unusable.as_list(), "did": dict(sorted(item.did.items())), "compared": item.compared, "differ": item.differ.as_list()}
+    return said, times
 
 
 def _both(scheme: str, a: set[tuple[str, str]], b: set[tuple[str, str]]) -> set[tuple[str, str]]:

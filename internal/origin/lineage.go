@@ -387,6 +387,10 @@ func (w World) olderSays(p Package, here Claim, o Origin, others []Claim) (Answe
 		}
 		return Answer{State: Undetermined, By: -1, Why: why + ", and the release that it is from says nothing about it"}, true
 	case model.EcosystemRPM:
+		if i := fixedLater(p, here, others); w.Distro == "rhel" && i >= 0 {
+			return Answer{State: Undetermined, By: -1, One: true, Why: fmt.Sprintf("%s %s is a build from before %s, which got a repair of this flaw in %s. That %s never had the flaw holds for later builds",
+				p.Name, p.compared(), Title(w.Distro, others[i].Release.Name), others[i].Bound, Title(w.Distro, here.Release.Name))}, true
+		}
 		if w.Distro != "rhel" || here.Bound == "" || o.kept == "" && !laterMinor(p, here.Bound) {
 			return Answer{}, false // nobody else keeps minor releases with updates of their own
 		}
@@ -403,6 +407,25 @@ func (w World) olderSays(p Package, here Claim, o Origin, others []Claim) (Answe
 		return Answer{State: Clean, By: -1}, w.updateOf(p, here, o)
 	}
 	return Answer{}, false
+}
+
+// fixedLater returns the claim of a minor release of RHEL that got a repair of a flaw
+// which the main stream "never had", when the build is from an older minor release that
+// says nothing itself. -1 otherwise. Red Hat calls RHEL 8 not affected by CVE-2021-47293
+// and repaired it in the kernel of 8.6, so 8.10 came out with the repair, and a kernel of
+// 8.1 did not.
+func fixedLater(p Package, here Claim, others []Claim) int {
+	if here.Bound != "" || strings.Contains(here.Release.Name, ".") || leftOver(p, here, others) >= 0 {
+		return -1
+	}
+	return slices.IndexFunc(others, func(c Claim) bool { return c.State == Affected && c.Bound != "" && FromBefore(p, c.Release.Name) })
+}
+
+// FromBefore reports whether a build of RHEL names a minor release before this one.
+func FromBefore(p Package, release string) bool {
+	have := rpmTag(p.compared())
+	major, minor, ok := strings.Cut(release, ".")
+	return ok && have.minor != "" && major == have.major && number(minor) > number(have.minor)
 }
 
 // laterMinor reports whether a fixed version is a build of the same software for a later

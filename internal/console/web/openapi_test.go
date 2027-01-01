@@ -140,6 +140,7 @@ func init() {
 	enum(core.MachineSystems())
 	enum(append(core.ShownVerdicts(), model.VerdictNotAffected, model.VerdictNotApplicable))
 	enum(model.Levels())
+	enum(model.DataKinds())
 	enum(core.WorkStates())
 	enum(core.ExceptionKinds())
 	enum(core.ExceptionScopes())

@@ -107,6 +107,7 @@ REQUIRED_FILES = [
     ".github/workflows/ci.yml",
     ".github/workflows/content-release.yml",
     ".github/workflows/content-propose.yml",
+    ".github/workflows/version-rows.yml",
 ]
 
 DOC_FILES = [
@@ -481,7 +482,7 @@ def check_configs() -> None:
 SCRIPT_DIR = "scripts"
 SCRIPT_NAMES = [
     "backup-console.sh", "change-master-key.sh", "check-machine.sh", "collect-results.sh", "get-version-data.sh", "install.sh", "prepare-target.sh",
-    "reset-admin.sh", "restore-console.sh", "scan-image.sh", "scan-ssh.sh", "scan-this-machine.sh", "scan-web.sh",
+    "reset-admin.sh", "restore-console.sh", "scan-image.sh", "scan-recorded.sh", "scan-ssh.sh", "scan-this-machine.sh", "scan-web.sh",
     "start-console.sh", "start-test-targets.sh", "stop-console.sh", "stop-test-targets.sh", "update-console.sh", "update-content.sh",
 ]
 # The guide for the console names these as well.
@@ -609,18 +610,20 @@ def check_scripts() -> None:
 # --------------------------------------------------------------------------
 
 # Workflows that hold a secret: a tag can be moved to other code, a commit cannot.
-COMMIT_PINNED = re.compile(r"^actions/[A-Za-z0-9_-]+@[0-9a-f]{40}$")
+COMMIT_PINNED = re.compile(r"^actions/[A-Za-z0-9_-]+(/[a-z]+)?@[0-9a-f]{40}$")
 LOCKED_INSTALL = re.compile(r"^python -m pip install --require-hashes --only-binary :all: --no-deps -r pipeline/requirements(-signing)?\.lock$")
 PINNED = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@(v[0-9]+\.[0-9]+\.[0-9]+|[0-9a-f]{40})$")
 WRITE_SCOPES_ALLOWED = {
     "ci.yml": set(),
     "content-release.yml": {"contents", "pull-requests"},
     "content-propose.yml": {"contents", "pull-requests"},
+    "version-rows.yml": set(),
 }
 SECRETS_ALLOWED = {
     "ci.yml": set(),
     "content-release.yml": {"PROVAFORGE_SIGNING_KEY"},
     "content-propose.yml": {"ANTHROPIC_API_KEY"},
+    "version-rows.yml": set(),
 }
 
 
@@ -731,6 +734,20 @@ def check_workflows() -> None:
                 if re.search(r"\b(pip|pipx|uv|npm|npx|apt-get)\b.*\binstall\b", line):
                     check(LOCKED_INSTALL.match(line.strip()) is not None,
                           f"{name}: job {job_name}: packages must be installed from a lock file with hashes: {line.strip()}")
+
+    # It fills a cache that another run reads, so it runs on the default branch alone, and only when somebody switched it on.
+    if "version-rows.yml" in docs:
+        doc, text = docs["version-rows.yml"]
+        check(set(triggers(doc)) == {"schedule", "workflow_dispatch"}, "version-rows.yml: triggers must be schedule and workflow_dispatch")
+        for job_name, job in doc["jobs"].items():
+            condition = str(job.get("if", ""))
+            check("vars.PROVAFORGE_VERSION_DATA_ENABLED == 'true'" in condition and "github.event.repository.default_branch" in condition,
+                  f"version-rows.yml: job {job_name} must be off by default and run on the default branch alone")
+        for job_name, _job, step in walk_steps(doc):
+            uses = str(step.get("uses", ""))
+            check(not uses or COMMIT_PINNED.match(uses) is not None, f"version-rows.yml: job {job_name}: {uses} must be pinned by commit")
+            if uses.startswith("actions/checkout@"):
+                check((step.get("with") or {}).get("persist-credentials") is False, "version-rows.yml: checkout must set persist-credentials: false")
 
     if "content-release.yml" in docs:
         doc, text = docs["content-release.yml"]

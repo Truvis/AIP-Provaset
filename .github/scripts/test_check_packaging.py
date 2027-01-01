@@ -31,7 +31,7 @@ COPY_FILES = [
     "Dockerfile", ".dockerignore", "docker-compose.yml", "Makefile", "README.md", ".gitignore",
     "go.mod", "go.sum", "pipeline/pyproject.toml", "pipeline/requirements.lock", "pipeline/requirements-signing.lock",
 ]
-COPY_TREES = ["docs", "examples", "schema", "scripts", ".github"]
+COPY_TREES = ["docs", "examples", "schema", "sources", "scripts", ".github"]
 STUB_FILES = {
     "cmd/provaset/main.go": "package main\n",
     "internal/model/doc.go": 'package model\n\nconst EngineVersion = "0.2.0"\n',
@@ -45,7 +45,7 @@ def make_copy(dst: pathlib.Path) -> None:
             shutil.copy2(REPO / rel, dst / rel)
     for rel in COPY_TREES:
         shutil.copytree(REPO / rel, dst / rel,
-                        ignore=shutil.ignore_patterns("__pycache__", "secrets", "testdata"))
+                        ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache", "secrets", "testdata"))
     for rel, body in STUB_FILES.items():
         path = dst / rel
         path.parent.mkdir(parents=True, exist_ok=True)

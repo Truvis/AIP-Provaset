@@ -26,6 +26,7 @@ from . import files
 from .model import FIXED, UNDETERMINED, FeedError
 
 FORMAT = "1.3"
+CVE_LIST = "cve-list"
 WINDOWS = "windows"
 _LISTS = ("ranges", "repaired", "unknown", "unless")
 _MAX_PROBES = 400  # versions that are tried for one changed flaw

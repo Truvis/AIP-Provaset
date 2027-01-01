@@ -189,6 +189,8 @@ type Answer struct {
 	Why string
 	// Vendor is that of the Origin.
 	Vendor bool
+	// One is true when nobody knows about this flaw, although the build is known.
+	One bool
 }
 
 // Judge checks the claim of a release about a build that may not be one of its

@@ -11,6 +11,65 @@ Part 1 below is the same round in a virtual machine on your own computer. **Do i
 
 Provaset can read a list of facts about a Windows machine and compare it with data about flaws. Nobody has tried that on a real Windows yet. Two questions decide the most: does it read the right answers (test W1), and when does Windows change its build number during an update (test W5)? One round answers both. You get six small text files and send them.
 
+**You want to see a result yourself, and not only send files?** Section 0 goes from the first command to the report.
+
+## 0. One Windows machine, from the first command to the report
+
+You need the scanner machine of `docs/VM_TESTING.md` section 2 (Linux, with `scripts/install.sh` done) and a Windows that you may test on. Nothing is installed on Windows, nothing contacts it, and no password leaves it. Your own work takes about 15 minutes.
+
+1. **On the scanner machine: get the data about Windows.** The first time takes about 20 minutes, most of it for the 132 monthly documents of Microsoft. After that some minutes.
+
+   ```sh
+   scripts/get-version-data.sh --for "windows programs"
+   ```
+
+   Look at the list under `WHAT IS IN THE DATA NOW`. **Windows and the products of Microsoft** must have some 46 files. When it says `NOTHING`, the reason stands below under `NOT READ THIS TIME`, and the report of step 5 would know no flaw of Windows. Without `--for` the script gets everything, and takes one to two hours the first time.
+2. **Bring the script to Windows.** From the Windows machine, in an ordinary PowerShell window. `YOUR-NAME@ADDRESS` is your login on the scanner machine:
+
+   ```powershell
+   mkdir C:\ProvasetTest
+   scp YOUR-NAME@ADDRESS:provaset/scripts/windows/Record-Provaset.ps1 C:\ProvasetTest\
+   Unblock-File C:\ProvasetTest\Record-Provaset.ps1
+   ```
+
+   Without a network between the two take a USB stick or the shared folder of part 1. `scp` is part of Windows 10, 11 and Server 2019 or later.
+3. **Record.** In a window "Run as administrator". As an ordinary user it works too, and the report then has more entries under "not covered". The script shows what it will read and asks, shows what it has read and asks again: type `yes` twice.
+
+   ```powershell
+   powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File C:\ProvasetTest\Record-Provaset.ps1 -Test W1 -Folder C:\ProvasetTest
+   ```
+
+   It ends with `Done` and the name of the file, `provaset-facts-W1-administrator.json`. On your own PC take `-Test W1-own-pc`: the programs are then read and not kept, so the report can say nothing about them. Part 3 says how to look through the file.
+4. **Bring the file back.** It lists the updates of this machine, so it belongs to you and the scanner machine and to nobody else.
+
+   ```powershell
+   scp C:\ProvasetTest\provaset-facts-W1-administrator.json YOUR-NAME@ADDRESS:
+   ```
+5. **On the scanner machine: the report.**
+
+   ```sh
+   scripts/scan-recorded.sh ~/provaset-facts-W1-administrator.json
+   ```
+
+   It prints a short report and names the full one in `~/provaset-data/reports`. Recordings older than 7 days are not judged, because much can have changed. `--max-age 30` allows more.
+
+**How to read it.**
+
+| It says | Meaning |
+| --- | --- |
+| `windows 10.0.26300.7003: 1331 known flaws, highest priority high, update` | Windows itself: so many flaws end with the newest monthly update. `KNOWN TO BE EXPLOITED` names those that are attacked. Begin there |
+| `7-zip 24.08: 19 known flaws ... update` | A program from a list of about 70 is older than the repair |
+| `... no fix yet` | The maker names the flaw and no repair |
+| `Not decided by the lists yet` | Microsoft names the flaw and no build. Nobody knows |
+| `Not covered: by its build ... the machine has the repairs of 6465 CVEs. They are not called "not affected"` | That stays so until test W5 has shown on this release of Windows when the build number changes. Not a flaw |
+| `Not covered: by their versions these programs have the repairs ... nobody has tried on a real machine yet` | The same for programs, until test W6 |
+| `Not covered: the content has no version data about Windows and the products of Microsoft` | Step 1 is missing |
+| `NOT SCANNED`, because the recording is too old | Record again, or `--max-age` |
+
+**Compare it by hand, once.** Open Settings, Windows Update, "Update history" on the Windows machine. When every monthly update is installed and no restart waits, the report should have no or few lines about `windows`. When it has many, tell us: that is the mistake that we look for.
+
+**What was tried and what not.** Step 1 was run as a part of a run for everything, and step 5 with the recorded files in `internal/document/testdata`: they are written by hand after Microsoft's documents, and one has the form that a real Windows 11 gave. Steps 2 to 4 with `scp` were not tried on a real Windows. The web console has no page for Windows yet.
+
 ## 1. The first round: W1 and W5
 
 Your own work is about one hour. With the waiting it takes about half a day (our estimate). After step 5 you send the first two files and wait for our answer, so you can go on another day.
@@ -222,7 +281,7 @@ One "bad" is enough: then a stolen key could do more than read, this way is give
   bin/provaset scan --target facts:provaset-facts-W5-before-administrator --facts-dir DIRECTORY --content content --allow-unsigned --format table
   ```
 
-  The report names the Windows and its build and says "there is no version data for Windows Server 2022", because that data is not part of the content yet. A file older than 7 days is "not checked", unless `--facts-max-age` allows more.
+  With a content that has version data about Windows (`make content-gather content-bundle content-release-dev`, `docs/RUNBOOK.md` section 3.4) the report judges it as in section 0. With another one it names the Windows and its build and says "there is no version data for Windows Server 2022". A file older than 7 days is "not checked", unless `--facts-max-age` allows more.
 
 **What nobody has tried**
 

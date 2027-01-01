@@ -406,12 +406,36 @@ func (s *scanner) target(ctx context.Context, target string) (tr model.TargetRep
 	if tr.Error != "" && tctx.Err() != nil && ctx.Err() == nil {
 		tr.Error = fmt.Sprintf("not finished within %s: %s", s.opts.TargetTimeout, tr.Error)
 	}
+	s.lacking(&tr)
 	if tr.Error == "" && s.opts.OnResult != nil {
 		for _, r := range found {
 			s.opts.OnResult(target, r)
 		}
 	}
 	return tr
+}
+
+// lacking says which kinds of version data the content does not have at all, of those that say
+// something about the machine. Without this nobody could tell a machine without flaws from
+// one about which nobody has asked.
+func (s *scanner) lacking(tr *model.TargetReport) {
+	if tr.Error != "" || tr.FactsSummary == nil || tr.RowData == nil {
+		return
+	}
+	var words []string
+	for _, kind := range model.KindsFor(tr.FactsSummary.OS, tr.FactsSummary.Device) {
+		// The package manager of the machine itself can answer for its packages.
+		if s.data.HasKind(kind) || kind == model.DataLinux && len(tr.RowData.Files) > 0 {
+			continue
+		}
+		tr.NotCompared = append(tr.NotCompared, kind)
+		if kind == model.DataPrograms || kind == model.DataWindows { // about its release or its system a sentence is there already
+			words = append(words, kind.Words())
+		}
+	}
+	if len(words) > 0 {
+		tr.Incomplete = append(slices.Clone(tr.Incomplete), "the content has no version data about "+strings.Join(words, ", and none about ")+". Nothing of that was compared on this machine")
+	}
 }
 
 func (s *scanner) warnf(format string, args ...any) {

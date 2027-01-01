@@ -238,6 +238,32 @@ func TestBuildsOfAnOlderMinorRelease(t *testing.T) {
 	}
 }
 
+// "RHEL 8 never had the flaw" and a repair in 8.6 are two statements of Red Hat about one
+// flaw. A build from before 8.6 is of the time when the flaw was there, or not yet.
+func TestNeverAffectedAndRepairedInAMinorRelease(t *testing.T) {
+	d := data(nil,
+		parseRows(t, "rhel", "8", `{"package":"conmon","not_affected":["2099-0001"]}`, `{"package":"kernel","fixed":{"0:4.18.0-553.el8_10":["2099-0002"]},"not_affected":["2021-47293"]}`),
+		parseRows(t, "rhel", "8.6", `{"package":"conmon","fixed":{"0:2.0.26-4.el8_6":["2099-0001"]}}`, `{"package":"kernel","fixed":{"0:4.18.0-372.111.1.el8_6":["2021-47293"]}}`))
+	why := " is a build from before Red Hat Enterprise Linux 8.6, which got a repair of this flaw in "
+	one := func(source, v string) map[string]model.PkgFact {
+		return map[string]model.PkgFact{source: by(redHat, pkg(v, source, ""))}
+	}
+	kernel := func(v string) map[string]model.PkgFact {
+		return map[string]model.PkgFact{"kernel-core": by(redHat, pkg(v, "kernel", ""))}
+	}
+	for _, c := range []hostCase{
+		{release: "8.5", name: "a release without data of its own", pkgs: one("conmon", "2.0.26-1.el8_5"), unknown: "2099-0001", notes: map[string]string{"2099-0001": "conmon 2.0.26-1.el8_5" + why}},
+		{release: "8.6", name: "the release with the repair", pkgs: one("conmon", "2.0.26-1.el8_6"), affected: "2099-0001"},
+		{release: "8.10", name: "the newest one", pkgs: one("conmon", "2.1.10-1.el8_10"), clean: "2099-0001"},
+		{release: "8.10", name: "kept from before", pkgs: one("conmon", "2.0.26-1.el8_4"), unknown: "2099-0001", notes: map[string]string{"2099-0001": "conmon 2.0.26-1.el8_4" + why}},
+		{release: "8.10", name: "without a minor release in its version", pkgs: one("conmon", "2.1.10-1.el8"), clean: "2099-0001"},
+		{release: "8.6", name: "a kernel from before that still runs", pkgs: kernel("4.18.0-147.0.2.el8_1"), affected: "2099-0002", unknown: "2021-47293", notes: map[string]string{"2021-47293": "kernel-core 4.18.0-147.0.2.el8_1" + why}},
+	} {
+		c.distro = "rhel"
+		c.check(t, d)
+	}
+}
+
 // A flaw that only the rows of the minor release name that a kept build is from.
 func TestFlawsThatOnlyTheOlderMinorReleaseNames(t *testing.T) {
 	d := data(nil,

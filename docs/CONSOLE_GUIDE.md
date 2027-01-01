@@ -134,7 +134,7 @@ Begin on the page **Fixes**: it lists updates, and one update often ends many fi
 
 A finding is closed only when a scan has seen that the flaw is gone. A machine that is off or refuses the login keeps its findings, and the page **Machines, Access** names it with the next step. Its page then has the button **Check access again**. When the login works again, **Check again** is back. When you live with a risk, use **Accept risk** and write down why. It comes back by itself when the time is over.
 
-**Programs that nobody packaged.** This needs version data about programs, and `scripts/get-version-data.sh` below does not make it yet. With the data that it makes, no such program is looked for, and no page says so. With content that has it, a scan of a Linux machine also looks for 66 programs that people install by hand, among them Confluence, Jenkins, TeamCity, Tomcat, WordPress, Drupal and GitLab, and for 63 libraries inside of applications, among them Log4j, Struts, Spring and Next.js. It looks where programs run, in the usual directories and below the web server, and not on the whole disk. Such a finding names the directory. The console has no command for the update: use the way of the maker. For many of them only the flaws are known that somebody attacks. The page of the machine then says that the version data covers it only in part. A directory that the account may not enter counts there as well: `scripts/scan-ssh.sh` on the same machine names each one.
+**Programs that nobody packaged.** With version data about programs (see "Version data" below) a scan of a Linux machine also looks for 66 programs that people install by hand, among them Confluence, Jenkins, TeamCity, Tomcat, WordPress, Drupal and GitLab, and for 63 libraries inside of applications, among them Log4j, Struts, Spring and Next.js. It looks where programs run, in the usual directories and below the web server, and not on the whole disk. Such a finding names the directory. The console has no command for the update: use the way of the maker. For many of them only the flaws are known that somebody attacks. The page of the machine then says that the version data covers it only in part. A directory that the account may not enter counts there as well: `scripts/scan-ssh.sh` on the same machine names each one.
 
 **"Unless this patch is in place."** Some makers repair a flaw without a new version number. Then the page names the patch and the place where you see it. When it is there, press **Accept risk or false alarm** on the page of the finding and write that down.
 
@@ -164,11 +164,26 @@ A finding is closed only when a scan has seen that the flaw is gone. A machine t
 
 **Snaps.** Firefox and Chromium come to Ubuntu as snaps. Provaset says that they are there and does not read their version. They update themselves.
 
-**Version data.** Without it the console knows only the few flaws that were studied one by one. This command adds public lists for Debian, Ubuntu, Red Hat Enterprise Linux and Alpine, with tens of thousands of flaws. It takes 5 to 30 minutes and about 700 MB:
+**Version data.** Without it the console knows only the few flaws that were studied one by one. This command gets public lists with tens of thousands of flaws, and the version that repairs each one:
 
 ```sh
 scripts/get-version-data.sh
 ```
+
+There are four kinds, and it gets all of them. With `--for "linux windows"` it gets only what you name, and the rest stays as it is.
+
+| Kind | For | First run | Later |
+| --- | --- | --- | --- |
+| `linux` | Packages of Debian, Ubuntu, Red Hat Enterprise Linux, Alpine, AlmaLinux, Rocky Linux, SUSE, openSUSE, Amazon Linux 2023 and Azure Linux | 5 to 30 minutes | the same |
+| `programs` | Programs and libraries that no distribution packages, on Linux and on Windows | about 10 minutes | some minutes |
+| `windows` | Windows, Exchange, SQL Server, SharePoint, Office, .NET and others | about 20 minutes | some minutes |
+| `network` | Firewalls, switches and other devices of 45 systems, VMware vCenter and ESXi | an hour | some minutes |
+
+**Start the first run in the evening.** It asks single makers for thousands of documents, one after the other and with a pause. You can stop it: the next run goes on there. It needs 3 GB of memory and 3 GB of free disk, and keeps 2 GB.
+
+**What is missing says so.** At its end the script lists what is in the data now. **Settings, Detection content** has a line for each kind, with its age and how many of the attacked flaws on the list of CISA it names. When a kind is missing, the page of every machine that would need it says that the content has no version data about it, and the machine does not count as fully checked.
+
+**When a maker does not answer,** changes his page or breaks off, his old data stays in use, and the script names him with the reason. No finding goes away because of it. When a list changes much more than usual, the script holds that one list back and takes the others. Look at the reason and type `scripts/get-version-data.sh --accept`.
 
 **This data is for tests.** A program made it, no person has approved it, and whether it may be used for more is not decided. Every page and report says so.
 
@@ -229,6 +244,8 @@ For the nights type `crontab -e` and add these two lines:
 10 3 * * * $HOME/provaset/scripts/get-version-data.sh >/dev/null
 20 2 * * * $HOME/provaset/scripts/backup-console.sh --keep 14 >/dev/null
 ```
+
+When a part of the data could not be read, the first line prints one sentence. cron sends it by mail when the machine can send mail, and `~/provaset-data/logs/history.log` has a line for each night in any case.
 
 They need an account that may use Docker without typing a password, and on a fresh Ubuntu or Debian yours may not: `scripts/start-console.sh` then says `Docker needs administrator rights here`. You have two choices:
 
@@ -392,6 +409,7 @@ The script checks the file first. When something is wrong it names the line, and
 | `It could not be stored: a restart would lift it` | The stop holds, but the database could not be written. Look at the disk, then press **Try again to store it** on the page **Stop**. Do not restart the console before |
 | `The clock of this server is wrong, or it was` | Set the clock of the server (`timedatectl`). Schedules are planned again by themselves. Scan again: a scan with a time that is still to come does not count. Nothing is deleted for its age before the clock has run evenly for three days |
 | `Somebody else has changed ... since this page was opened` | Two people had the same page open. Nothing was saved. The page shows what is stored now: look at it and save again when you still mean it |
+| **Nothing** in a line under **Settings, Detection content, Version data** | The content has no data of this kind. `scripts/get-version-data.sh` gets it, and names the reason when it cannot |
 | `Files with a problem` under **Settings, Detection content** | The console could not use a file, or uses an older copy. It fetches the file again every hour. When it stays there, run `scripts/update-content.sh` |
 | Content is old | `scripts/update-content.sh`, then **Settings, Detection content, Get new content now** |
 
@@ -399,7 +417,7 @@ More: `sudo docker logs --tail 50 provaset-console`. For the developers, `script
 
 ## 17. What is not there yet
 
-- VMware and network devices. The scanner can read them from the command line (`docs/DEVICES.md`), and the console has no page for them yet. The same holds for recorded files of Windows machines. macOS is not read at all.
+- VMware and network devices. The version data for them is there. The scanner can read them from the command line (`docs/DEVICES.md`), and the console has no page for them yet. The same holds for recorded files of Windows machines (`docs/WINDOWS_TESTING.md` section 0). macOS is not read at all.
 - What is inside of containers. Their number is there, see section 5.
 - An agent, SSH passwords and sudo on the machines. What the account may not read is reported as unknown.
 - Sign-in with a company account (single sign-on), and connections to ticket systems. A link field, webhooks and the API are there.

@@ -26,6 +26,7 @@ from typing import Any, Callable
 from .. import config, platforms, schemas, versions
 from ..cvelist import texts
 from ..feeds import alpine, debian, redhat_vex, suse_oval, updateinfo
+from ..gather.kinds import KINDS, kind_of
 from ..util import PipelineError, info, loud_warning, parse_json, parse_rfc3339, pretty_json, rfc3339, sha256_hex, utc_now, warn
 from . import amazon, elts, files, makers, meta, published, readers, rebuilds, report, suse, suse_osv
 from .download import Downloads, Stored
@@ -477,12 +478,14 @@ class Builder:
             return
         state.left_out = notes.as_list()
 
-    def prepared(self, directories: list[Path]) -> None:
+    def prepared(self, directories: list[Path], sources: list[dict[str, Any]]) -> None:
         """The files of format 1.3, from the directories that other programs wrote (makers.py).
 
         A file that goes back in time or shrinks by more than a tenth does not replace the one in use, and one that
-        no directory has any more stays.
+        no directory has any more stays. sources are what "provaforge gather" says about the makers that it asked. The words
+        of one that never answered are missing in the new file, so a file in use that has them stays as well.
         """
+        silent = {feed: source["name"] for source in sources if source["status"] == "missing" for feed in source["feeds"]}
         old: dict[str, dict[str, Any]] = {}
         for entry in self.previous.bundles if self.previous else []:
             if entry["kind"] == "rows" and files.format_of(self.previous.directory, entry) == makers.FORMAT:  # type: ignore[union-attr]
@@ -501,6 +504,10 @@ class Builder:
                 was = makers.read(self.previous.directory, old[one.path])  # type: ignore[union-attr]
                 if parse_rfc3339(head["feed_time"]) < parse_rfc3339(was.header["feed_time"]):
                     kept[one.path] = f"the new file is from {head['feed_time']}, and the one in use from {was.header['feed_time']}"
+                    continue
+                times, before = ({item["feed"]: item["feed_time"] for item in h.get("more", [])} for h in (head, was.header))
+                if lost := sorted({silent[feed] for feed, time in before.items() if feed in silent and times.get(feed, "") < time}):
+                    kept[one.path] = f"the new file lacks what {' and '.join(lost)} says, because that could not be read"
                     continue
                 if len(one) < len(was) * (1 - report.MAX_MOVE) and one.path not in self.accepted:
                     kept[one.path] = f"it would shrink from {len(was)} to {len(one)} rows. When that is right, name it with --accept-move {one.path}"
@@ -526,6 +533,14 @@ class Builder:
         for directory in directories:
             self.texts_of_makers.update(texts.read(directory))
         self.states += [states[name] for name in sorted(states)]
+        for source in sources:
+            if source["status"] == "new":
+                continue
+            state = states.get(source["id"])
+            if state is None:
+                state = FeedState(source["id"], source["id"], source["feeds"][0] if source["feeds"] else source["id"], feed_time=source["time"] or None)
+                self.states.append(state)
+            state.status, state.message = source["status"], f"{source['name']}: {source['message']}"
 
     def titles(self) -> None:
         """The meta files. They need every feed they draw from, else the old ones stay."""
@@ -535,14 +550,18 @@ class Builder:
         states = {s.name: s for s in self.states}
         failed = [s for s in self.meta_from if s not in self.texts]
         old = [e for e in (self.previous.bundles if self.previous else []) if e["kind"] == "meta"]
+        alone = all(e["feed"] == makers.CVE_LIST for e in old)  # no list of a distribution has given a title yet
         feed_time = states[self.meta_from[0]].feed_time
         why = ""
         if failed:
             why = f"meta: the titles come from {', '.join(self.meta_from)}, and {', '.join(failed)} was not read in this run"
-        elif old and parse_rfc3339(feed_time) < parse_rfc3339(newest := max(e["feed_time"] for e in old)):
+        elif old and not alone and parse_rfc3339(feed_time) < parse_rfc3339(newest := max(e["feed_time"] for e in old)):
             # Another order of --meta-from does this. A scanner refuses a file that goes back.
             why = f"meta: the titles would be from {feed_time} and the ones in use are from {newest}. A feed must not go back"
         if why:
+            if alone and self.texts_of_makers:
+                self._own_titles()
+                return
             state = FeedState("meta", "titles", name, "kept" if old else "missing", why)
             self.states.append(state)
             if old and self.texts_of_makers:
@@ -580,6 +599,18 @@ class Builder:
         self.states.append(FeedState("meta", "titles", name, "new", "", feed_time, [], notes.as_list()))
 
 
+    def _own_titles(self) -> None:
+        """Titles from the CVE List alone, for a content without rows about distributions."""
+        time = max(s.feed_time for s in self.states if s.feed_time and s.status == "new" and s.name != KEV)
+        by_year: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for cve, line in meta.merge(self.of_makers, [self.texts_of_makers]).items():
+            by_year[cve[:4]].append(line)
+        for year in sorted(by_year):
+            header = {"kind": "meta", "schema_version": files.FORMAT, "year": year, "feed": makers.CVE_LIST, "feed_time": time, "url": meta.URL, "licence": texts.LICENCE}
+            raw, records = files.meta_raw(by_year[year], header)
+            self._write(f"meta/{year}.jsonl.gz", raw, records, header)
+        self.states.append(FeedState("meta", "titles", makers.CVE_LIST, feed_time=time))
+
     def _add_titles(self, old: list[dict[str, Any]]) -> None:
         """The meta files in use, with the texts of the prepared files for flaws that have none yet."""
         assert self.previous is not None
@@ -602,6 +633,24 @@ def _wanted(feed: str, releases: dict[str, tuple[str, ...]]) -> bool:
     return any(releases.get(name) for name in (feed, *DISTROS.get(feed, ())))
 
 
+def _hold_back(manifest: dict[str, Any], stops: list[str], staging: Path, previous: Previous | None) -> None:
+    """Put the files in use back in the place of those that moved too much. manifest["held_back"] says which and why.
+
+    A new release of a distribution has no older file. It is left out until somebody accepts it.
+    """
+    groups = {stop.partition(":")[0] for stop in stops}
+    old = {e["path"]: e for e in (previous.bundles if previous else []) if report.group_of(e["path"]) in groups}
+    for entry in manifest["bundles"]:
+        if report.group_of(entry["path"]) in groups:
+            (staging / entry["path"]).unlink()
+    for path, entry in old.items():
+        files.raw_of(previous.directory, entry)  # type: ignore[union-attr]  # a damaged copy is not carried on
+        shutil.copyfile(previous.directory / path, staging / path)  # type: ignore[union-attr]
+    manifest["bundles"] = [e for e in manifest["bundles"] if report.group_of(e["path"]) not in groups] + [dict(e) for e in old.values()]
+    manifest["bundles"].sort(key=lambda e: ({"rows": 0, "meta": 1, "signals": 2}[e["kind"]], e["path"]))
+    manifest["held_back"] = stops
+
+
 def build(
     out: Path,
     *,
@@ -612,6 +661,8 @@ def build(
     meta_from: tuple[str, ...] = meta.DEFAULT_SOURCES,
     accept_moves: list[str] | None = None,
     prepared: list[Path] | None = None,
+    sources: list[dict[str, Any]] | None = None,
+    hold_back: bool = False,
     jobs: int = 1,
     now: datetime | None = None,
 ) -> dict[str, Any]:
@@ -621,7 +672,10 @@ def build(
     keep their bundles in use. accept_moves names groups that may move by more
     than a tenth, for example rows/debian-12.jsonl.gz, and "new" stands for every file
     that the release in use does not have. prepared names directories with
-    files about Windows, systems, programs and libraries.
+    files about Windows, systems, programs and libraries, and sources what
+    became of the makers that "provaforge gather" asked for them. With hold_back a
+    group that moved too much keeps its old files, and the others go on: for a
+    run that nobody watches. Without it the gate stops the batch as a whole.
     """
     out = Path(out)
     if out.exists() and any(out.iterdir()) and not (out / MANIFEST).is_file():
@@ -651,7 +705,7 @@ def build(
                 builder.states.append(state)
                 builder.keep(state, f"{feed}: not asked for in this run", asked=False)
         try:
-            builder.prepared([Path(d) for d in prepared or []])
+            builder.prepared([Path(d) for d in prepared or []], sources or [])
         except FeedError as exc:
             raise PipelineError(f"--prepared: {exc}. Nothing was written") from None
         builder.titles()
@@ -669,6 +723,10 @@ def build(
             "bundles": entries,
         }
         text, stops = report.make(manifest, staging, previous.directory if previous else None)
+        if hold_back and stops:
+            _hold_back(manifest, stops, staging, previous)
+            text, stops = report.make(manifest, staging, previous.directory if previous else None)
+            entries = manifest["bundles"]
         (staging / MANIFEST).write_bytes(pretty_json(manifest))
         (staging / REPORT).write_bytes(text)
         if out.exists():
@@ -681,10 +739,24 @@ def build(
         "report_sha256": sha256_hex(text),
         "gate": "stopped" if stops else "passed",
         "stops": stops,
+        "held_back": manifest.get("held_back", []),
         "feeds": {s.label: s.status + (f": {s.message}" if s.message else "") for s in builder.states},
         "bundles": len(entries),
         "bytes": sum(e["size"] for e in entries),
         "raw_bytes": sum(e["raw_size"] for e in entries),
         "cves": len(builder.cves),
+        "kinds": _kinds(entries),
     }
+
+
+def _kinds(entries: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """What the batch holds of each kind: its files, and from when the oldest and the newest one is."""
+    out: dict[str, dict[str, Any]] = {kind: {"files": [], "oldest": None, "newest": None} for kind in KINDS}
+    for entry in entries:
+        if entry["kind"] == "rows":
+            one = out[kind_of(entry)]
+            one["files"].append(entry["path"])
+            one["oldest"] = min(one["oldest"] or entry["feed_time"], entry["feed_time"])
+            one["newest"] = max(one["newest"] or "", entry["feed_time"])
+    return out
 

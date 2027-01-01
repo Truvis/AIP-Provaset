@@ -166,6 +166,7 @@ class Reader:
             for name in program.products:
                 self._products[name].append(program)
         self._spoken = [(p, re.compile(rf"(?:{'|'.join(map(re.escape, p.spoken))})(?: for Windows)?,? ", re.IGNORECASE)) for p in self.programs if p.spoken]
+        self._any_spoken = re.compile("|".join(form.pattern for _, form in self._spoken) or "(?!)", re.IGNORECASE)
 
     def _adobe(self, record: Record) -> None:
         """The lines of Acrobat that the sentence of a record names. Of several versions of a line the highest one counts:
@@ -181,9 +182,19 @@ class Reader:
         if not last:
             self.notes.add(NO_VERSION, f"CVE-{record.id}: acrobat")
 
+    def _is_acrobat(self, record: Record) -> bool:
+        return record.cna == "adobe" and "acrobat" in self.said and any(re.search(r"\b(?:acrobat|reader)\b(?!.*(?:mobile|android|edge|chrome))", text(e.get("product")).lower()) for e in record.affected)
+
+    def wants(self, record: Record) -> bool:
+        """Whether a product of the record or the beginning of its sentence can be one of the programs. A record that this
+        refuses says nothing here, so nobody has to keep it."""
+        return any(" ".join(text(e.get("product")).lower().split()) in self._products for e in record.affected) or bool(self._any_spoken.match(record.words)) or self._is_acrobat(record)
+
     def take(self, record: Record) -> None:
+        if not self.wants(record):
+            return
         met = set()
-        if record.cna == "adobe" and "acrobat" in self.said and any(re.search(r"\b(?:acrobat|reader)\b(?!.*(?:mobile|android|edge|chrome))", text(e.get("product")).lower()) for e in record.affected):
+        if self._is_acrobat(record):
             self._adobe(record)
         for entry in record.affected:
             name = " ".join(text(entry.get("product")).lower().split())

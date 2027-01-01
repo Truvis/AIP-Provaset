@@ -199,6 +199,14 @@ def typed(path: Path = TYPED) -> list[dict[str, Any]]:
     return entries
 
 
+def typed_on(entries: list[dict[str, Any]]) -> dict[str, str]:
+    """Feed -> the last day on which a page of it was read for a typed line."""
+    out: dict[str, str] = {}
+    for entry in entries:
+        out[entry["feed"]] = max(out.get(entry["feed"], ""), f"{entry['read_on']}T00:00:00Z")
+    return out
+
+
 def merge(reader: Any, entries: list[dict[str, Any]], *, last: bool = False) -> None:
     """Put the typed flaws beside the records. With last, behind the notices of the makers, only those that take the place of
     everything else, because a maker has corrected his notice and not the record, and those that fill a gap which all other

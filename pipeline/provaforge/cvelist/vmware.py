@@ -91,6 +91,12 @@ def _entries(raw: bytes, key: str, least: int) -> list[dict[str, Any]]:
         raise FeedError(f"the list {key} has another form: {exc}") from None
 
 
+def releases(url: str, raw: bytes) -> list[dict[str, Any]]:
+    """The releases in one of the two files, by its address. FeedError when it has another form."""
+    name = "vcenter" if url == VCENTER_URL else "esxi"
+    return _entries(raw, f"{name}Releases", LEAST[name])
+
+
 def typed(path: Path = TYPED) -> Iterable[tuple[str, str, str, int]]:
     for entry in read_yaml(path)["vcenter"]:
         match = _NAME.fullmatch(entry["name"])
@@ -101,7 +107,7 @@ def typed(path: Path = TYPED) -> Iterable[tuple[str, str, str, int]]:
 
 def read(vcenter: bytes, esxi: bytes) -> Builds:
     out = Builds()
-    for entry in _entries(vcenter, "vcenterReleases", LEAST["vcenter"]):
+    for entry in releases(VCENTER_URL, vcenter):
         match = _LISTED.fullmatch(" ".join(str(entry.get("fullName")).split()))
         if match is None or not isinstance(entry.get("build"), int) or match.group(0).endswith("6.0 U2m"):
             continue  # VirtualCenter 2.5, lines without a number, and an appliance that was only for moving from Windows
@@ -115,7 +121,7 @@ def read(vcenter: bytes, esxi: bytes) -> Builds:
         if any(compare("vsphere", f"{line}.0-{a}", f"{line}.0-{b}") != -1 for a, b in zip(builds, builds[1:])):
             raise FeedError(f"the builds of vCenter {line} U{update} do not grow with the letters of the releases")
     patches: dict[tuple[str, str], list[tuple[str, int]]] = defaultdict(list)
-    for entry in _entries(esxi, "esxiReleases", LEAST["esxi"]):
+    for entry in releases(ESXI_URL, esxi):
         match = re.fullmatch(r"ESXi([56])([0-9])0-(20[0-9]{4})[0-9]{3}", str(entry.get("patchRelease")))
         if match and isinstance(entry.get("build"), int):
             patches[(f"{match.group(1)}.{match.group(2)}", match.group(3))].append((entry["patchRelease"], entry["build"]))
