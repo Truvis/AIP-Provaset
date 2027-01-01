@@ -43,6 +43,43 @@ class ConsoleTest(base.ScriptTest):
         return [c for c in self.box.calls() if c.startswith("docker compose") and " up " in c]
 
 
+class DailyChecks(ConsoleTest):
+    ADDRESS = "https://raw.githubusercontent.com/an-owner/a-repo/content-live/content/added"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.made()
+        self.key = self.box.project / "content/keys/only-add/add-2027-01.json"
+        self.key.parent.mkdir(exist_ok=True)
+        self.key.write_text('{"key_id": "add-2027-01"}\n')
+        (self.box.fake / "calls").write_text("")
+
+    def test_on_and_off(self) -> None:
+        before = self.config()
+        result = self.box.run("take-daily-checks.sh", "--source", self.ADDRESS)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(self.config(), before.replace("  source: /content\n", f"  source: /content\n  added_source: {self.ADDRESS}\n"))
+        trusted = self.box.data / "trust/only-add/add-2027-01.json"
+        self.assertEqual(trusted.read_text(), self.key.read_text())
+        self.assertFalse((self.box.data / "trust/add-2027-01.json").exists())
+        self.assertTrue([c for c in self.box.calls() if "check-config" in c] and [c for c in self.box.calls() if c.endswith(" restart")])
+        again = self.box.run("take-daily-checks.sh", "--source", self.ADDRESS + "2")
+        self.assertEqual((again.returncode, self.config().count("\n  added_source: ")), (0, 1), again.stdout)
+        self.assertEqual(self.box.run("take-daily-checks.sh", "--off").returncode, 0)
+        self.assertEqual(self.config(), before)
+        self.assertFalse(trusted.exists())
+
+    def test_what_is_refused(self) -> None:
+        before = self.config()
+        self.assertRefused(self.box.run("take-daily-checks.sh"), "not known where this project directory came from")
+        for address in ("http://example.org/added", "https://example.org/a b", "https://example.org/a\n  trust_dir: /tmp"):
+            self.assertRefused(self.box.run("take-daily-checks.sh", "--source", address), "address")
+        self.key.unlink()
+        self.assertRefused(self.box.run("take-daily-checks.sh", "--source", self.ADDRESS), "no key in content/keys/only-add")
+        self.assertEqual(self.config(), before)
+        self.assertEqual(self.box.run("take-daily-checks.sh", "--source", self.ADDRESS, "--dry-run").returncode, 2)
+
+
 class Start(ConsoleTest):
     def test_the_first_start(self) -> None:
         self.assertRefused(self.box.run("start-console.sh"), "nobody can type one here")

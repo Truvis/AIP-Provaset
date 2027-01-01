@@ -533,7 +533,7 @@ python -m provaforge.forge back CVE-2023-51764 --work ../work --lists ../work/li
 | Decision | What to do |
 | --- | --- |
 | `accept_for_review` | The check stands in `detection/accepted/`. Review it with `docs/AUTHORING.md` section 8, then put it into `content/detections` on a branch. A person fills `reviewed_by` |
-| `fall_back` | The version rows stand in `detection/fallback/` and can be used. The reason says what kept the condition back. Mostly it is a program that the lab has no recipe for |
+| `fall_back` | The version rows stand in `detection/fallback/` and can be used. The reason says what kept the condition back. Mostly it is a program that the lab has no recipe for (`docs/DETECTION_ENGINE.md` section 5) |
 | `refuse` | Not even the rows can be used. The reason names the build or the row. Repair the feed or ask a person |
 
 **The lists have to be complete before `back` runs.** `--other-builds` reads snapshot.debian.org, api.launchpad.net and gitlab.com. `back --lists` reads files. `lab/tools/published_versions.py --cache work/lists` fetches those of Debian and Ubuntu, `dates` the rest.
@@ -544,21 +544,47 @@ python -m provaforge.forge back CVE-2023-51764 --work ../work --lists ../work/li
 
 ### 7.2 The detection engine alone, every day
 
-Not set up. The parts exist, and nobody has let them run without a person. What is needed, in this order:
+A session of Claude Code in the cloud does it, started by a scheduled task, with the account of the owner and without a key of a provider. `docs/RUN-PROMPTS.md` is the whole procedure, for the daily run that builds and the weekly one that looks again. Section 4 there has the text of both tasks.
 
-| Needed | Why | State |
+| What works | How |
+| --- | --- |
+| Choosing the work | `python -m provaforge.daily worklist`: new attacked flaws first. What is done or put off stands in `content/ledger.jsonl` with the reason |
+| Two readings that do not know of each other | Two agents with a brief of their own (`.claude/agents/reader.md`), each with one folder |
+| The lab | Docker in the session, started by `python -m provaforge.daily preflight --start`. The builds before and after a fix come from the archives of the distributions, the kernel runs in an emulator |
+| The attack | An agent that did not build the check. `place` takes no check without its file |
+| Publishing | A pull request that the run merges itself when every check is green, and the key of section 7.3 |
+
+Over the interface of a provider (`--way api`, `--way batch`) the same readings are possible. Nobody has done it live: it needs a key, and a limit on money in the console of the provider.
+
+**What must stay as it is:** a reader gets text and a form, and no shell and no network. The run cannot sign. What it makes may add and never take away, and the scanner sees to that, not the run.
+
+### 7.3 The key that may only add
+
+**What it is for.** The run of section 7.2 publishes checks that no person has read. They are signed with a key of their own. A scanner from version 0.5.0 on keeps it apart (`docs/SPEC.md` section 7.5): it takes what adds a finding, turns "not affected" and "not exposed" into "only if", and refuses everything that takes something back. Whoever steals this key, or talks the run into something, can make false alarms and cannot hide a flaw.
+
+**Once, by the owner**
+
+1. On your own computer, in a checkout: `scripts/make-signing-keys.sh OWNER/REPO`. It makes the key for releases (section 2.2) and the one that may only add, gives GitHub both private halves, each in an environment of its own, and writes the public halves to `content/keys/` and `content/keys/only-add/`. Without the program `gh` it says what to paste where.
+2. Put the two public halves into the repository with a pull request, and move `~/provaset-keys` to a disk that you keep offline.
+3. Switch it on: `gh variable set PROVAFORGE_ADDED_ENABLED --body true`. From then on `.github/workflows/content-added.yml` signs after each merge, and once a day so that the date does not run out.
+4. On the computer with the console, after `scripts/update-console.sh`: `scripts/take-daily-checks.sh`. A scanner without a console gets the public half in `only-add/` inside its trust directory and pulls as before, because the part lies beside the release. With `--only-added` it takes this part alone.
+
+| | Key for releases | Key that may only add |
 | --- | --- | --- |
-| **A key of a provider**, in a secret of its own that no other job can read | `--way batch` and `--way api` | The code was tried with the SDK over a transport in memory. No live call was made. The account needs 30-day data retention for Claude Opus 5.6 |
-| **A second blind trial over the API** | The readings so far came from agents in a session. The same rules can give other answers over the API | Not done. About 10 dollars for 20 flaws |
-| **Limits on money** | A queue that repeats an error can spend without end | A monthly limit in the console of the provider, which the engine cannot raise. The engine has no counter of its own for a day, and one has to be built: the number of flaws per run, and a stop when the token counts in `readings/*.json` pass a sum |
-| **A lab machine** with Docker, 4 cores, 16 GB of memory and 60 GB of disk, that does nothing else | Proof and attacks. `back --lab` waits while the load is above 12, so on a shared machine a flaw can take hours | None. It needs no key, no way into the network of a customer, and no signing key |
-| **A timer** | `discover`, `research` and `rows` for new flaws, then `read --way batch` (sends), some hours later the same command (fetches), then the questions, `build`, `back` | The commands exist, the job does not. Exit status 3 means "come back later" |
-| **A place for the results** | Pull requests with the check and `review.md` | `provaforge publish` knows the files of the older way only |
-| **A person, every working day** | Reads the pages, settles differences, fills `reviewed_by`, looks at `queue` and at the work orders | Nobody is named |
+| Name of the key | anything but `add-` at the beginning | begins with `add-` |
+| Secret, environment | `PROVAFORGE_SIGNING_KEY`, `content-release` | `PROVAFORGE_ADDING_KEY`, `content-added` |
+| Public half in the repository | `content/keys/` | `content/keys/only-add/` |
+| On a scanner | the trust directory | `only-add/` in the trust directory |
 
-**What it costs, estimated and not measured.** The packets of the 21 flaws of both trials have about 50,000 characters each, that is about 12,000 tokens, and the answers about 4,000. With the prices of December 2026 (4 dollars for a million tokens in, 20 out) and as much thinking as answer, two readings and the usual one or two questions come to about 0.50 dollars for a flaw, or 0.25 in a batch. Ten flaws a day are then about 75 dollars a month in batches. The largest packet of the trial had twice the size of the average one. Read the real numbers in `readings/*.json` before you raise a limit.
+**Never copy a key `add-...` into the trust directory itself.** Version 0.5.0 refuses the whole directory then. Version 0.4.0 does not know the difference and would give the key every right.
 
-**What must stay as it is:** the model gets text and a form, and no tool, network, shell or key. The job that calls the model has no right to write to the repository, the job that opens the pull request has no key of the provider, and neither can sign. Nothing is released without the name of a person.
+**Stopping it.** `gh variable set PROVAFORGE_ADDED_ENABLED --body false` ends the signing, and after 14 days scanners stop using the last part. One bad check: remove its file in `content/added/detections/` and let the workflow run, or name it in `content/withdrawn.yaml`, which also keeps the run from bringing it back. A stolen key: remove its public half from the repository and from the scanners, and make another one.
+
+**What stands against a run that was talked into something**
+
+- Its pull request may hold checks, proofs, tests that only ask, and new lines of the ledger. `.github/workflows/only-adds.yml` makes every other file red, and it takes its rules from the default branch.
+- **This rule knows the run by the name of its branch or its title.** The run works with the account of the owner, so GitHub cannot tell the two apart, and a run that calls its branch something else is not held by it. What holds then: the signing takes only the two folders and the scanner has the last word about what they say. But such a pull request could change a workflow or the engine. To shut this too, give the scheduled task its own account with the right to write and protect `main` with a review by the owner for everything outside of `content/added/`, `content/tests/` and the ledger, or let the run write into a second repository that holds nothing else.
+- Look at the list of merged pull requests once a week. One that is not called "Checks of ..." and that you do not remember is a question.
 
 ## 8. Operating a scanner
 

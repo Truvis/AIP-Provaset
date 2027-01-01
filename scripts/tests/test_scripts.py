@@ -12,6 +12,7 @@ docs/VM_TESTING.md says how that was tested.
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 import pathlib
@@ -267,6 +268,67 @@ class EveryScript(ScriptTest):
                 self.assertRefused(self.box.run("install.sh", "--yes", PROVASET_DATA=value), text)
                 self.assertRefused(self.box.run("scan-this-machine.sh", PROVASET_DATA=value), text)
         self.assertEqual(self.tree(), ["documents", "documents/letter"])
+
+
+class SigningKeys(ScriptTest):
+    """The keys of the owner: a private half is in one file of the owner and in the secret, and nowhere else."""
+
+    GH = """#!/bin/sh
+printf '%s\\n' "gh $*" >>"$FAKE/calls"
+case "$1 $2" in
+    "auth status") [ ! -e "$FAKE/signed-out" ] ;;
+    "secret set") cat >"$FAKE/secret-$3" ;;
+    "api repos/an-owner/a-repo") echo main ;;
+    "api -X") cat >/dev/null ;;
+esac
+"""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.box.command("gh", self.GH)
+        self.month = time.strftime("%Y-%m", time.gmtime())
+        self.keys = self.box.project / "content/keys"
+
+    def test_two_keys_and_each_in_its_own_place(self) -> None:
+        result = self.box.run("make-signing-keys.sh", "an-owner/a-repo")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        for name, public, secret, place in ((f"release-{self.month}", self.keys, "PROVAFORGE_SIGNING_KEY", "content-release"), (f"add-{self.month}", self.keys / "only-add", "PROVAFORGE_ADDING_KEY", "content-added")):
+            private = self.box.home / "provaset-keys" / f"{name}.private.json"
+            self.assertEqual(stat.S_IMODE(private.stat().st_mode), 0o600)
+            half = json.loads(private.read_text())
+            other = json.loads((public / f"{name}.json").read_text())
+            self.assertEqual((half["key_id"], other["key_id"], len(base64.b64decode(half["private_key"])), len(base64.b64decode(other["public_key"]))), (name, name, 32, 32))
+            self.assertNotIn("private_key", other)
+            self.assertEqual((self.box.fake / f"secret-{secret}").read_text(), private.read_text())
+            self.assertIn(f"gh secret set {secret} --env {place} --repo an-owner/a-repo", self.box.calls())
+            self.assertIn(f"gh api -X POST repos/an-owner/a-repo/environments/{place}/deployment-branch-policies -f name=main", self.box.calls())
+            self.assertNotIn(half["private_key"], result.stdout)
+            self.assertNotIn(half["private_key"], "\n".join(self.box.calls()))
+        self.assertFalse([p for p in (self.box.home / "provaset-keys").iterdir() if p.suffix != ".json"])
+
+    def test_a_second_time_keeps_what_is_there(self) -> None:
+        self.box.run("make-signing-keys.sh", "an-owner/a-repo")
+        before = {p: p.read_text() for p in [*self.keys.rglob(f"*-{self.month}.json"), *(self.box.home / "provaset-keys").iterdir()]}
+        self.assertEqual(len(before), 4)
+        self.assertEqual(self.box.run("make-signing-keys.sh", "an-owner/a-repo").returncode, 0)
+        self.assertEqual({p: p.read_text() for p in before}, before)
+        (self.box.home / "provaset-keys" / f"add-{self.month}.private.json").unlink()
+        self.assertRefused(self.box.run("make-signing-keys.sh", "an-owner/a-repo"), "only one half is here")
+
+    def test_without_github_it_says_what_to_paste(self) -> None:
+        (self.box.fake / "signed-out").write_text("")
+        result = self.box.run("make-signing-keys.sh", "an-owner/a-repo")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("new secret PROVAFORGE_ADDING_KEY", result.stdout)
+        self.assertFalse([c for c in self.box.calls() if "secret" in c])
+        for private in (self.box.home / "provaset-keys").iterdir():
+            self.assertNotIn(json.loads(private.read_text())["private_key"], result.stdout)
+
+    def test_a_name_that_is_none(self) -> None:
+        for names in ((), ("x",), ("a/b/c",), ("a/b;id",), ("/b",), ("a/b", "c/d")):
+            with self.subTest(names=names):
+                self.assertEqual(self.box.run("make-signing-keys.sh", *names).returncode, 2)
+        self.assertEqual(self.tree(), [])
 
 
 class Install(ScriptTest):
