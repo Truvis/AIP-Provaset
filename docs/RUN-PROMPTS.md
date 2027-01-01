@@ -123,7 +123,7 @@ Steps 1, 4 to 9 are those of section 2, with `weekly` in place of `daily`, also 
 **What changed behind a check**
 
 ```sh
-for f in content/added/detections/*.json; do basename "$f" .json; done | xargs -n 10 | while read -r some; do
+ls content/added/detections | sed 's/\.json$//' | xargs -r -n 10 | while read -r some; do
   provaforge research $(printf -- '--id %s ' $some) --work $W --refresh && provaforge rows $(printf -- '--id %s ' $some) --work $W
 done
 python -m provaforge.daily changed --work $W --out $W/again.json
