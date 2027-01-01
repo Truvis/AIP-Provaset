@@ -310,9 +310,11 @@ func (s destinations) Save(ctx context.Context, p core.Principal, in core.Destin
 func (s destinations) Delete(ctx context.Context, p core.Principal, id string) error {
 	w, done := s.open(ctx)
 	defer done()
-	if err := p.Require(core.RoleAdmin); err != nil {
+	i, err := find(w.destinations, "destination", func(d core.Destination) bool { return d.ID == id })
+	if err = cmp.Or(p.Require(core.RoleAdmin), err); err != nil {
 		return err
 	}
+	w.record(p, "destination.delete", "destination", id, w.destinations[i].Name, nil)
 	return drop(&w.destinations, "destination", func(d core.Destination) bool { return d.ID == id })
 }
 
@@ -323,6 +325,7 @@ func (s destinations) Test(ctx context.Context, p core.Principal, id string) (co
 	if err = cmp.Or(p.Require(core.RoleAdmin), err); err != nil {
 		return core.Delivery{}, err
 	}
+	w.record(p, "destination.test", "destination", id, w.destinations[i].Name, nil)
 	return w.test(i), nil
 }
 

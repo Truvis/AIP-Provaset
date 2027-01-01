@@ -324,6 +324,7 @@ var proofWords = map[string][2]string{
 	"POST /settings/logins/new":                   {"You add the login {name}.", "Add the login"},
 	"POST /settings/logins/{id}/delete":           {"You delete a login.", "Delete the login"},
 	"POST /settings/logins/host-keys/{id}/change": {"You accept a new host key.", "Accept the key"},
+	"POST /credentials/generate":                  {"You make the key {name}.", "Make the key"},
 	"POST /account/totp/disable":                  {"You switch your one-time code off.", "Switch it off"},
 	"POST /account/totp/recovery-codes":           {"You make new recovery codes. The old ones stop working.", "Make the codes"},
 }

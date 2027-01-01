@@ -57,7 +57,7 @@ type logPage struct {
 
 func (p logPage) Place() string {
 	if p.Machine == nil {
-		return "/logs"
+		return "/settings/logs"
 	}
 	return "/machines"
 }
@@ -521,7 +521,7 @@ func (s *Server) logRender(w http.ResponseWriter, r *Request, log core.MachineLo
 	}
 	started := longDay(run.StartedAt) + ", " + run.StartedAt.UTC().Format("15:04") + " UTC"
 	if page.Machine == nil {
-		page.Crumb = []Segment{{Text: "Logs", Href: "/logs"}, {Text: core.LogKindTitle(run.Kind), Href: address("/logs", url.Values{"kind": {string(run.Kind)}, "days": {"30"}})}}
+		page.Crumb = []Segment{{Text: "Logs", Href: "/settings/logs"}, {Text: core.LogKindTitle(run.Kind), Href: address("/settings/logs", url.Values{"kind": {string(run.Kind)}, "days": {"30"}})}}
 		page.Head = name
 		switch {
 		case run.Kind == core.LogContent:
@@ -667,12 +667,12 @@ func (s *Server) logBeside(ctx context.Context, r *Request, page *logPage, log c
 		all.Set("kind", string(run.Kind))
 	}
 	if last.Total > len(last.Items) {
-		page.AllRuns = &Segment{Text: "All " + num(last.Total) + " runs", Href: address("/logs", all)}
+		page.AllRuns = &Segment{Text: "All " + num(last.Total) + " runs", Href: address("/settings/logs", all)}
 	}
 	if f.MachineID != "" {
 		for _, k := range core.LogKinds() {
 			if n := last.Kinds[k]; n > 0 {
-				page.Kinds = append(page.Kinds, sideItem{Icon: logKindIcons[k], Text: core.LogKindTitle(k), N: n, Href: address("/logs", with(all, "kind", string(k)))})
+				page.Kinds = append(page.Kinds, sideItem{Icon: logKindIcons[k], Text: core.LogKindTitle(k), N: n, Href: address("/settings/logs", with(all, "kind", string(k)))})
 			}
 		}
 	}

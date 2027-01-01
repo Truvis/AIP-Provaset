@@ -465,6 +465,9 @@ func (s *Server) repairShow(w http.ResponseWriter, r *Request) error {
 		page.steps(t, m, issue.Port, key, limits.Sources)
 		page.Raw = core.Visible(m.LastError, 500)
 	}
+	if page.Answer != "" && !issue.Since.IsZero() {
+		page.Answer += ", since " + lowerDay(dueDay(r.Now, issue.Since))
+	}
 	switch t {
 	case core.TroubleKeyChanged, core.TroubleKeyWaits:
 		page.Answer, page.KeyHref = map[core.Trouble]string{core.TroubleKeyChanged: "It shows another host key", core.TroubleKeyWaits: "Its host key waits for you"}[t], "/settings/logins/host-keys/"+m.ID
@@ -543,6 +546,9 @@ func (p *repairPage) steps(t core.Trouble, m core.Machine, port int, key *core.C
 		p.More = []repairStep{step("Red Hat, Rocky and Alma: label the new files", "sudo restorecon -R /home/"+m.Account()), log}
 		if m.Account() == "root" || m.Account() == "" {
 			p.More = p.More[1:]
+		}
+		if again() != nil {
+			p.More = append(p.More, repairStep{Text: "Another login may fit", Href: machineHref(m.ID) + "/edit", Link: "Choose another login"})
 		}
 	case core.TroubleNoAnswer, core.TroubleRefused:
 		p.Steps = []repairStep{step("Look whether it is on, and still has the address "+core.Visible(m.Address(), 120), ""), step("Look whether its SSH server listens", "sudo ss -lntp | grep sshd")}

@@ -171,7 +171,7 @@ func (s *Server) checksShow(w http.ResponseWriter, r *Request) error {
 			return core.Forbiddenf("Your account does not have the role for this. It needs reviewer.")
 		}
 		if len(page.Waiting) == 0 && page.Off == "" {
-			page.Nothing = "/settings/content/checks"
+			page.Off = "No file waits for a review"
 		}
 		return s.Render(w, r, http.StatusOK, "settings-checks", "Checks", page)
 	}
@@ -697,7 +697,7 @@ func (s *Server) qualityFile(w http.ResponseWriter, r *Request) error {
 		}
 	}
 	switch list := q.Get("list"); list {
-	case "detections":
+	case "", "detections":
 		return exportList(s, w, r, exportFile[qualityRow]{name: "quality", sheet: "Detections", format: format, action: core.ActionContentExport, filter: "quality",
 			columns: []string{"detection", "title", "failed_on", "not_known_on", "false_alarms_30_days", "reviewed_by_a_person", "lab_test"},
 			list: func(ctx context.Context, _ core.Page) (core.List[qualityRow], error) {

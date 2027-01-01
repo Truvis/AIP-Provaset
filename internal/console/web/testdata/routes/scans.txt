@@ -17,11 +17,7 @@ POST   /schedules                                    operator
 POST   /schedules/{id}                               operator
 POST   /schedules/{id}/run                           operator
 POST   /schedules/{id}/delete                        operator
-GET    /settings/logs                                viewer
-GET    /settings/logs/export                         viewer
-GET    /settings/logs/console                        admin
 GET    /settings/logs/{id}                           viewer
-POST   /settings/log                                 admin
 GET    /scans/export                                 viewer
 GET    /scans/{id}/machines/export                   viewer
 GET    /schedules                                    operator
@@ -30,4 +26,3 @@ GET    /schedules/{id}                               operator
 GET    /logs                                         viewer
 GET    /logs/export                                  viewer
 GET    /logs/{id}                                    viewer
-GET    /settings/log                                 admin

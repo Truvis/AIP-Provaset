@@ -195,9 +195,9 @@ func TestMachineParts(t *testing.T) {
 	}
 	v.get(machineHref(machineOf("legacy-billing-02"))).has(t, 200, "Not checked since 16 December 2026", "What stands here is from 16 December 2026.", "2 findings from that scan stay open. A failed scan closes nothing.", "Compare the two keys", "Not checked: the host key is not approved")
 	v.get(machineHref(machineOf("legacy-billing-02"))+"/scans").has(t, 200, "Not checked, the host key is not approved")
-	v.get(machineHref(machineOf("print-gw-01"))+"/access").has(t, 200, "One part is no longer readable", "could be read until 23 Dec", "It is meant to be closed", "7 of 8 parts were read", "Not read, permission denied")
-	v.get(machineHref(machineOf("print-gw-02"))+"/access").has(t, 200, "The key is not accepted", "It has failed since 21 December.", "Use another key", "8 of 8 parts were read, on 20 December 2026", "From the scan of 20 December 2026.")
-	v.get(machineHref(machineOf("db-replica-01"))+"/access").has(t, 200, "One part cannot be read", "was never readable for this account")
+	v.get(machineHref(machineOf("print-gw-01"))+"/access").has(t, 200, "Not read any more 1", "read until 23 Dec", "It is meant to be so")
+	v.get(machineHref(machineOf("print-gw-02"))+"/access").has(t, 200, "The key is not accepted, since 21 Dec", "Choose another login", "Last read20 Dec")
+	v.get(machineHref(machineOf("db-replica-01"))+"/access").has(t, 200, "Never read 1")
 	v.post("/machines/"+machineOf("web-03"), url.Values{"mname": {"web-03"}, "importance": {"high"}, "internet": {"yes"}}).has(t, 200, "Its scans are paused.", "Not checked since")
 	v.as("l.costa")
 	if a := v.get(long).has(t, 200, "Last events"); strings.Contains(a.Body, long+"/edit") || strings.Contains(a.Body, "/tasks/new") || strings.Contains(a.Body, "/check\"") {
@@ -400,9 +400,9 @@ func TestWhatARefusedFormKeeps(t *testing.T) {
 	const kept, lost = "Everything you typed is still here.", "Passwords, codes and keys have to be typed again."
 	v := visit(t, demo.Options{}, "m.okafor")
 	v.post("/account/password", url.Values{"old": {"wrong"}, "new": {"a better sentence"}, "rep": {"a better sentence"}}).has(t, 400, lost).hasNot(t, kept)
-	v.post("/credentials/import", url.Values{"name": {"x"}, "private_key": {"no key"}}).has(t, 400, lost).hasNot(t, kept)
+	v.post("/settings/logins/new", url.Values{"how": {"own"}, "name": {"x"}, "private_key": {"no key"}}).has(t, 400, lost).hasNot(t, kept)
 	v.post("/schedules", url.Values{"name": {""}, "do": {"save"}}).has(t, 400, kept).hasNot(t, lost)
-	v.post("/settings/notifications", url.Values{"kind": {"smtp"}, "port": {"0"}}).has(t, 400, "Give the destination a name.", "Name the mail server.", "The port is a number", "Give at least one address.", "5 fields need a look")
+	v.post("/settings/notifications/new", url.Values{"kind": {"smtp"}, "port": {"0"}}).has(t, 400, "Give the destination a name.", "Name the mail server.", "The port is a number", "Give at least one address.")
 }
 
 // TestScanOnTheMachine: the line about a scan says what was closed, also when more

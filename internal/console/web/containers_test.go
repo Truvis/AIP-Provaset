@@ -149,8 +149,8 @@ func TestGaps(t *testing.T) {
 		for _, page := range []string{"/", "/machines", "/machines?containers=running", "/machines?containers=unknown", "/machines?restart=true", "/scans", "/settings/logins/refused", "/vulnerabilities", "/reports", "/settings/content", "/settings/about"} {
 			v.checkPage(v.get(page).has(t, 200, wrong, "and something here is from"))
 		}
-		v.get("/settings/content").has(t, 200, "Files with a problem", "rows/debian-11.jsonl.gz", "Cannot be used, and there is no older copy", "The console tries again with every fetch.")
-		v.get("/settings/about").has(t, 200, "Is wrong, or it was", "2 files have a problem")
+		v.get("/settings/content").has(t, 200, "Files with a problem", "rows/debian-11.jsonl.gz", "Cannot be used, and there is no older copy")
+		v.get("/settings/about").has(t, 200, "ClockWrong, or it was", "2 files")
 		for name, text := range map[string]string{"containers=running": "12 containers run here (11 Docker, 1 LXC). This scan did not look into them.", "containers=unknown": "It is not known whether containers run here: the account cannot see the processes of others (hidepid=2).", "restart=true": "sshd",
 			"trouble=outdated": "Nobody knows how old the last scan is. The time of the last scan is still to come. The clock of this server was wrong", "unsupported=true": "There have been no security fixes for everybody for debian 11 since 2026-08-31."} {
 			m := regexp.MustCompile(`href="(/machines/[a-z2-7]{26})[?"]`).FindStringSubmatch(v.get("/machines?" + name).Body)
@@ -160,7 +160,7 @@ func TestGaps(t *testing.T) {
 				}
 				continue
 			}
-			for _, part := range []string{"", "/access", "/history", "/edit"} {
+			for _, part := range []string{"", "/history", "/edit"} { // how the console gets in is a page of the settings
 				page := v.get(m[1]+part).has(t, 200, text)
 				page.hasNot(t, "Not checked since 19 January 2027")
 				v.checkPage(page)

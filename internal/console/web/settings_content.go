@@ -264,14 +264,14 @@ func (s *Server) contentSources(now time.Time, status core.ContentStatus, x core
 		switch {
 		case y.Status != "" && y.Status != model.BundleCurrent:
 			row.Bad, row.Note = true, cmp.Or(core.Visible(y.Problem, 200), "Not the newest one")
-		case y.Feed == model.FeedTTI && !page.Reports:
-			row.Note = "Switched off"
 		case y.Old && answers:
 			row.Bad, row.Note = true, "Too old to say that there is nothing"
 		}
 		page.HasReports = page.HasReports || y.Feed == model.FeedTTI
 		page.Sources = append(page.Sources, row)
 	}
+	// Without the reports their source is not among the others, and the switch has to stay.
+	page.HasReports = page.HasReports || !page.Reports && len(x.Sources) > 0
 	if x.Missing != "" {
 		page.Missing = sentence(core.AttacksMissingText(x.Missing))
 	}

@@ -213,7 +213,7 @@ func duePreview(x core.TargetPreview) *Result {
 	if len(parts) > 0 {
 		out.Lead = "Dates: " + joinWords(parts)
 	}
-	out.Text = "Late today: " + num(x.OverdueNow) + ". With these days: " + num(x.OverdueThen) + "."
+	out.Text = "Nothing is saved yet. Late today: " + num(x.OverdueNow) + ". With these days: " + num(x.OverdueThen) + "."
 	return out
 }
 
