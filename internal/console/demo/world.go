@@ -11,6 +11,7 @@ import (
 
 	"provaset/internal/console/core"
 	"provaset/internal/model"
+	"provaset/internal/policy"
 )
 
 // Size names an estate of the sample.
@@ -101,6 +102,7 @@ type World struct {
 	history      sampleHistory
 	setupToken   string
 	stop         *core.Stop // set while everything is stopped
+	testRules    core.TestRules
 }
 
 type machine struct {
@@ -135,7 +137,7 @@ func New(opts Options) *World {
 	if opts.Pace == 0 {
 		opts.Pace = 4 * time.Second
 	}
-	w := &World{opts: opts, findingAt: map[string]*finding{}, machineAt: map[string]*machine{}, sessions: map[string]*session{}, hosts: map[string][]core.DiscoveredHost{}}
+	w := &World{opts: opts, findingAt: map[string]*finding{}, machineAt: map[string]*machine{}, sessions: map[string]*session{}, hosts: map[string][]core.DiscoveredHost{}, testRules: core.TestRules{Policies: []policy.Rule{}}}
 	w.build()
 	if opts.Hostile {
 		w.makeHostile()

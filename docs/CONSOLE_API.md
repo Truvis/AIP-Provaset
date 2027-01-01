@@ -740,6 +740,8 @@ type Scans interface {
 	Stopped(ctx context.Context, p Principal) (*Stop, error)
 	StopAll(ctx context.Context, p Principal, reason string) (Stop, error)
 	GoOn(ctx context.Context, p Principal) (Stop, error)
+	TestRules(ctx context.Context, p Principal) (TestRules, error)
+	SetTestRules(ctx context.Context, p Principal, rules []policy.Rule) (TestRules, error)
 }
 
 type ScanReader interface {

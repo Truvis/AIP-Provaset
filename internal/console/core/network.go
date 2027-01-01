@@ -264,8 +264,10 @@ func (d *CheckedDialer) DialContext(ctx context.Context, network, address string
 }
 
 func (d *CheckedDialer) connect(ctx context.Context, network, address string) (net.Conn, error) {
-	if network != "tcp" && network != "tcp4" && network != "tcp6" {
-		return nil, &Error{Code: CodeForbidden, Message: "The console makes TCP connections only."}
+	// UDP is for the real tests that ask a name server. The same rules hold: the address is
+	// checked before the first packet, and a stop closes the socket.
+	if network != "tcp" && network != "tcp4" && network != "tcp6" && network != "udp" {
+		return nil, &Error{Code: CodeForbidden, Message: "The console makes TCP and UDP connections only."}
 	}
 	host, port, err := net.SplitHostPort(address)
 	if err != nil {

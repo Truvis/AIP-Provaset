@@ -90,6 +90,30 @@ func TestStoredScanReport(t *testing.T) {
 	}
 }
 
+// TestTriedStaysWithItsFlaw: all flaws of a package share one list of evidence, and a real
+// test answers for some of them. The others must not get its answer.
+func TestTriedStaysWithItsFlaw(t *testing.T) {
+	shared := []model.FactValue{{Path: "packages", Value: "linux 1"}}
+	rep := model.Report{ScannerVersion: "1", Targets: []model.TargetReport{{Target: "ssh://a"}}}
+	for i := range 4 {
+		f := model.Finding{Kind: model.FindingRows, ID: fmt.Sprintf("CVE-2024-000%d", i), Title: "x", Verdict: model.VerdictExposed, Package: "linux", Origin: &model.RowOrigin{Digest: "d"}, Evidence: shared,
+			Severity: model.Severity{Label: model.LevelHigh}, Priority: model.LevelHigh, References: []model.Reference{{URL: "https://example.org/x", Kind: "advisory"}}}
+		if i%2 == 1 {
+			f.Tried = []model.TriedDoor{{Test: "kernel-bpf", Door: "bpf-for-accounts", Result: model.TryOpen, Text: "open"}}
+		}
+		rep.Targets[0].Findings = append(rep.Targets[0].Findings, f)
+	}
+	rep.Normalize()
+	rep.Tally()
+	want, err := json.Marshal(&rep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := packed(t, rep); !bytes.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
 // With PROVASET_REPORTS, a report of a real scan or several with a colon
 // between them, the stored form is checked with real data.
 func TestStoredRealReports(t *testing.T) {
