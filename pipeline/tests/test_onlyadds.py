@@ -6,6 +6,7 @@ import hashlib
 import json
 import subprocess
 import sys
+from datetime import date
 
 import pytest
 from conftest import REPO_ROOT, git
@@ -40,9 +41,88 @@ def changed(**provenance):
 
 
 def test_what_a_run_makes_is_let_through():
-    assert onlyadds.judge(GOOD) == []
-    test = json.dumps({"id": "ssh-terrapin", "class": "asks", "provenance": {"reviewed_by": []}}).encode()
-    assert onlyadds.judge([*GOOD, (f"content/added/proofs/{ID}.json", "added", None, b"{}"), ("content/tests/ssh-terrapin.json", "added", None, test), ("content/tests/ssh-terrapin.proof.json", "added", None, b"{}")]) == []
+    assert onlyadds.judge(GOOD, "daily/2027-01-02", date(2027, 1, 2)) == []
+    files = [(f"content/added/proofs/{ID}.json", "added", None, b"{}"), ("content/tests/ssh-terrapin.json", "added", None, TEST), ("content/tests/ssh-terrapin.proof.json", "added", None, b"{}")]
+    with_test = entry(check={**entry()["check"], "tests": ["ssh-terrapin"]})
+    assert onlyadds.judge([GOOD[0], (onlyadds.LEDGER, "modified", OLD, OLD + lines(with_test)), *files]) == []
+    assert "the ledger does not name this test" in onlyadds.judge([*GOOD, *files])[0]
+
+
+TEST = json.dumps({"id": "ssh-terrapin", "class": "asks", "version": 1, "steps": [{"step": "ssh-hello"}], "open_when": {"all": [1]}, "flaws": [{"id": "CVE-2023-48795"}, {"id": "CVE-2023-46445"}], "provenance": {"reviewed_by": []}}).encode()
+
+
+def alone(raw: bytes, **more):
+    line = {k: v for k, v in entry(id="CVE-2023-48795", state="tested", **{"from": "test"}).items() if k != "check"}
+    return line | {"test": {"name": "ssh-terrapin", "sha256": hashlib.sha256(raw).hexdigest()}} | more
+
+
+def test_a_test_alone_has_its_line_too():
+    files = [("content/tests/ssh-terrapin.json", "added", None, TEST), ("content/tests/ssh-terrapin.proof.json", "added", None, b"{}")]
+    assert onlyadds.judge([*files, (onlyadds.LEDGER, "modified", OLD, OLD + lines(alone(TEST)))]) == []
+    assert "the ledger does not name this test" in onlyadds.judge([*files, (onlyadds.LEDGER, "modified", OLD, OLD + lines(alone(b"another")))])[0]
+
+
+def more_of(**how):
+    return json.dumps({**json.loads(TEST), "version": 2, **how}).encode()
+
+
+@pytest.mark.parametrize("now, said", [
+    (more_of(flaws=[*json.loads(TEST)["flaws"], {"id": "CVE-2023-46446"}]), ""),
+    (more_of(flaws=json.loads(TEST)["flaws"][:1]), "takes flaws out of a test"),
+    (more_of(open_when={"all": [2]}), "changes open_when of a test"),
+    (more_of(shut_when={"any": [1]}), "changes shut_when of a test"),
+    (more_of(steps=[]), "changes steps of a test"),
+    (None, "only a person takes out a test"),
+])  # fmt: skip
+@pytest.mark.parametrize("branch", ["daily/2027-01-02", "weekly/2027-01-02"])
+def test_a_test_that_is_there_only_gains_flaws(now, said, branch):
+    """Thirteen tests in one merge, or one test cut from thirteen flaws to one: both take the same away."""
+    book = (onlyadds.LEDGER, "modified", OLD, OLD + lines(alone(now or b"")))
+    found = onlyadds.judge([("content/tests/ssh-terrapin.json", "modified" if now else "removed", TEST, now), book], branch)
+    assert (found == []) if not said else any(said in text for text in found), found
+
+
+def without(number: int, state: str = "out", **more):
+    return {k: v for k, v in entry(id=f"CVE-2026-{number}", state=state, run="weekly", **{"from": "wrong"}).items() if k != "check"} | more
+
+
+def other(number: int) -> bytes:
+    return RAW.replace(ID.encode(), f"CVE-2026-{number}".encode())
+
+
+def gone(*numbers: int):
+    return [(f"content/added/{part}/CVE-2026-{n}.json", "removed", other(n) if part == "detections" else b"{}", None) for n in numbers for part in ("detections", "proofs")]
+
+
+def test_runs_take_out_two_checks_in_two_weeks_and_no_more():
+    there = lines(*(entry(id=f"CVE-2026-{n}", day="2026-12-01") for n in range(5001, 5006)))
+    book = lambda before, *numbers: (onlyadds.LEDGER, "modified", before, before + lines(*(without(n) for n in numbers)))  # noqa: E731
+    day = date(2027, 1, 2)
+    assert onlyadds.judge([*gone(5001, 5002), book(there, 5001, 5002)], "weekly/2027-01-02", day) == []
+    assert "Runs may take out 2" in onlyadds.judge([*gone(5001, 5002, 5003), book(there, 5001, 5002, 5003)], "weekly/2027-01-02", day)[0]
+    # Three requests with two each are not a way around it. Two weeks later the count is a new one.
+    after = there + lines(without(5001, day="2026-12-28"), without(5002, day="2026-12-28"))
+    assert "and 2 were in the last 14 days" in onlyadds.judge([*gone(5003), book(after, 5003)], "weekly/2027-01-02", day)[0]
+    old = there + lines(without(5001, day="2026-12-10"), without(5002, day="2026-12-10"))
+    assert onlyadds.judge([*gone(5003), book(old, 5003)], "weekly/2027-01-02", day) == []
+    # And a line with an old day does not hide one.
+    assert "at most 7 back" in onlyadds.judge([*gone(5003), (onlyadds.LEDGER, "modified", there, there + lines(without(5003, day="2026-12-20")))], "weekly/2027-01-02", day)[0]
+    assert "only the weekly run" in onlyadds.judge([*gone(5001), book(there, 5001)], "daily/2027-01-02", day)[0]
+    assert "a proof goes only together with its check" in onlyadds.judge([gone(5001)[1], book(there)], "weekly/2027-01-02", day)[0]
+
+
+def test_a_check_that_is_made_again_finds_no_less():
+    document = json.loads(RAW)
+    fewer = json.loads(RAW)
+    dropped = fewer["applicability"]["rows"].pop(0)
+    clean = json.loads(RAW)
+    clean["applicability"]["rows"][0] |= {"status": "not_affected"}
+    document["title"] = "Another title"
+    for now, said, branch in ((document, "", "weekly/x"), (document, "only the weekly run changes a check", "daily/x"), (fewer, f"no longer finds {dropped['distro']} {dropped['release']}", "weekly/x"), (clean, "no longer finds", "weekly/x")):
+        raw = json.dumps(now).encode()
+        line = entry(run="weekly", **{"from": "changed"}, check={"sha256": hashlib.sha256(raw).hexdigest(), "says": "condition"})
+        found = onlyadds.judge([(PATH, "modified", RAW, raw), (onlyadds.LEDGER, "modified", OLD, OLD + lines(line))], branch)
+        assert (found == []) if not said else any(said in text for text in found), found
 
 
 @pytest.mark.parametrize("path", [
@@ -55,7 +135,7 @@ def test_what_a_run_makes_is_let_through():
 def test_nothing_else_may_be_touched(path, status):
     """Whoever talks the run into something gets no further than this."""
     found = onlyadds.judge([*GOOD, (path, status, b"{}", b"{}")])
-    assert found and found[0].startswith(path) and "may not touch this file" in found[0]
+    assert found and found[0].startswith(path) and "may not touch this file" in found[0], found
 
 
 @pytest.mark.parametrize("changes, said", [
@@ -75,6 +155,7 @@ def test_nothing_else_may_be_touched(path, status):
     ([GOOD[0], (onlyadds.LEDGER, "modified", OLD, OLD.replace(b"2027-02-01", b"2027-03-01") + lines(entry()))], "changed or taken out"),
     ([GOOD[0], (onlyadds.LEDGER, "modified", OLD, OLD + lines(entry(state="done")))], "line 2: state does not have its form"),
     ([(PATH, "removed", RAW, None), GOOD[1]], "was taken out, and the ledger says that it was built"),
+    ([(PATH, "modified", None, RAW), GOOD[1]], "what was there cannot be read"),
     ([GOOD[0], (onlyadds.LEDGER, "removed", OLD, None)], "it was removed"),
     ([("content/tests/web-trace.json", "added", None, b'{"class": "touches"}')], "only a test of the class asks"),
     ([("content/tests/web-trace.json", "added", None, b'{"class": "asks", "provenance": {"reviewed_by": ["Jane"]}}')], "names a person"),
@@ -102,13 +183,15 @@ def test_the_run_asks_itself_before_it_pushes(tmp_path, monkeypatch):
     git(tmp_path, "commit", "--quiet", "-m", "first")
     git(tmp_path, "switch", "--quiet", "-c", "daily/2027-01-02")
     (tmp_path / PATH).write_bytes(RAW)
-    (tmp_path / "content/ledger.jsonl").write_bytes(OLD + lines(entry()))
+    (tmp_path / "content/ledger.jsonl").write_bytes(OLD + lines(entry(day=date.today().isoformat())))
     git(tmp_path, "add", "-A")
     git(tmp_path, "commit", "--quiet", "-m", "checks")
     command = [sys.executable, "-I", "-S", "-c", f"import sys; sys.path.insert(0, {str(REPO_ROOT / 'pipeline')!r}); from provaforge.onlyadds import main; sys.exit(main(['--base', 'main']))"]
     done = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True, check=False)
     assert (done.returncode, done.stdout) == (0, "onlyadds: 2 files, and all of them only add\n"), done.stderr
     (tmp_path / "Makefile").write_text("all:\n\ttrue\n")
+    done = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True, check=False)
+    assert done.returncode == 1 and "1 files were changed and are in no commit: Makefile" in done.stderr, "an agent that repairs the gate in the clone is seen before the push"
     (tmp_path / "content/added/detections/link").symlink_to("/etc/passwd")
     git(tmp_path, "add", "-A")
     git(tmp_path, "commit", "--quiet", "-m", "more")
@@ -128,7 +211,8 @@ LATER = {k: v for k, v in entry(state="put_off", again="2027-02-01").items() if 
 
 
 @pytest.mark.parametrize("line, good", [
-    (entry(), True), (LATER, True), ({**LATER, "needs": ["recipe-exim"]}, True), ({k: v for k, v in LATER.items() if k != "again"} | {"needs": ["recipe-exim"]}, True),
+    (entry(), True), (LATER, True), ({**LATER, "needs": ["recipe-exim"]}, True), ({k: v for k, v in LATER.items() if k != "again"} | {"needs": ["recipe-exim"]}, False),
+    (alone(TEST), True), (alone(TEST, test={"name": "x"}), False), ({k: v for k, v in alone(TEST).items() if k != "test"}, False), ({**entry(), "test": alone(TEST)["test"]}, False),
     ({k: v for k, v in LATER.items() if k != "again"} | {"state": "out"}, True), (entry(check={**entry()["check"], "tests": ["ssh-terrapin"]}), True),
     ({k: v for k, v in LATER.items() if k != "again"}, False), ({k: v for k, v in entry().items() if k != "check"}, False), ({**LATER, "check": entry()["check"]}, False), (entry(id="2026-9256"), False),
     (entry(day="2 January"), False), (entry(run="hourly"), False), (entry(why="short"), False), (entry(why="x" * 501), False), (entry(by="Jane"), False), (entry(check={"sha256": "x", "says": "condition"}), False),
@@ -156,3 +240,34 @@ def test_the_last_line_counts_and_checks_and_ledger_agree(tmp_path):
 
 def test_the_ledger_of_this_repository():
     assert ledger.against_checks(REPO_ROOT / "content") == []
+
+
+def test_two_branches_that_wrote_at_the_same_time_are_joined_with_main_first():
+    """Both write at the end of one file, so git cannot join them, and the order that it leaves is refused."""
+    start, mine, main = OLD, OLD + lines(entry()), OLD + lines({**LATER, "id": "CVE-2026-0007"})
+    both = ledger.joined(start, main, mine)
+    assert both == main + lines(entry()) and len(ledger.appended(main, both)) == 1
+    assert ledger.joined(start, both, mine) == both, "a branch that is in main already adds nothing"
+    with pytest.raises(ledger.LedgerError, match="the lines of main come first"):
+        ledger.appended(main, mine + lines({**LATER, "id": "CVE-2026-0007"}))
+    with pytest.raises(ledger.LedgerError, match="changed or taken out"):
+        ledger.joined(start, main, lines(entry()))
+
+
+def test_a_broken_line_names_the_file_and_who_may_repair_it():
+    with pytest.raises(ledger.LedgerError, match=r"content/ledger.jsonl, line 2 is not JSON.*repaired by a person"):
+        ledger.parse(OLD + b"{broken\n")
+
+
+def test_how_long_nothing_was_built_and_whether_a_run_came_at_all(tmp_path):
+    book = [entry(day="2026-12-01"), *({**LATER, "day": f"2026-12-{d:02}"} for d in range(2, 12))]
+    assert ledger.since_built(book) == (10, "2026-12-01")
+    assert ledger.since_built([*book, entry(day="2026-12-11", **{"from": "changed"})]) == (10, "2026-12-01"), "an old check that was made again is no new one"
+    assert ledger.since_built(book[1:]) == (10, "") and ledger.since_built([]) == (0, "")
+    assert ledger.alive(book, date(2026, 12, 14), 3) == "" and "since 2026-12-11" in ledger.alive(book, date(2026, 12, 15), 3) and "since the beginning" in ledger.alive([], date(2026, 12, 15), 3)
+    assert ledger.main(["--content", str(tmp_path), "alive"]) == 1
+
+
+def test_what_is_put_off_gets_a_day_by_itself(tmp_path):
+    assert ledger.main(["--content", str(tmp_path), "add", "--id", ID, "--day", "2027-01-02", "--run", "daily", "--from", "kev", "--state", "put_off", "--needs", "a-recipe-for-exim", "--why", "The lab has no recipe for it."]) == 0
+    assert ledger.read(tmp_path / "ledger.jsonl")[0]["again"] == "2027-04-02"
