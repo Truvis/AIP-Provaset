@@ -28,13 +28,15 @@ function Invoke-PvtProgram { if ("$args" -match 'icacls|/configure') { Use-Cut (
 foreach ($n in 'NetSecurity\Disable-NetFirewallRule', 'NetSecurity\Enable-NetFirewallRule', 'NetSecurity\New-NetFirewallRule', 'NetSecurity\Remove-NetFirewallRule',
     'Microsoft.PowerShell.LocalAccounts\New-LocalUser', 'Microsoft.PowerShell.LocalAccounts\Remove-LocalUser', 'Microsoft.PowerShell.LocalAccounts\Add-LocalGroupMember',
     'Microsoft.PowerShell.Management\Set-Service', 'Microsoft.PowerShell.Management\Start-Service', 'Microsoft.PowerShell.Management\Restart-Service', 'Microsoft.PowerShell.Management\Stop-Service',
-    'Dism\Add-WindowsCapability', 'Dism\Remove-WindowsCapability', 'ScheduledTasks\Register-ScheduledTask', 'ScheduledTasks\Unregister-ScheduledTask', 'ScheduledTasks\Start-ScheduledTask', 'ScheduledTasks\Stop-ScheduledTask') {
+    'Dism\Add-WindowsCapability', 'Dism\Remove-WindowsCapability', 'ScheduledTasks\Register-ScheduledTask', 'ScheduledTasks\Start-ScheduledTask', 'ScheduledTasks\Stop-ScheduledTask') {
     $short = $n.Split('\')[1]
     Set-Item "function:script:$short" ([scriptblock]::Create("Use-Cut ""$short `$((`$args -join ' ' -replace '\s+', ' ').PadRight(70).Substring(0, 70))""; $n @args"))
 }
+function Unregister-ScheduledTask { param($TaskPath, $TaskName, [switch]$Confirm, $ErrorAction) Use-Cut "Unregister-ScheduledTask $TaskName"; ScheduledTasks\Unregister-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -Confirm:$false -ErrorAction Stop }
 function Remove-CimInstance { $all = @($input); if ($all.Count) { Use-Cut 'delete the profile'; $all | CimCmdlets\Remove-CimInstance @args } }
 
 '@
+function Get-Plain { param([string]$Path) return (Get-Acl $Path).Sddl -replace 'G:.*?D:', 'D:' } # without the second owner, which Windows does not use
 function Get-Quick {
     # The parts of the machine that the script can touch, as one text
     $l = New-Object System.Collections.Generic.List[string]
@@ -49,8 +51,8 @@ function Get-Quick {
     Get-ChildItem C:\Users -Force | ForEach-Object { $l.Add("home $($_.Name)") }
     foreach ($p in 'C:\ProgramData\ssh', 'C:\ProgramData\Provaset', 'C:\Program Files\Provaset') {
         if (-not (Test-Path $p)) { $l.Add("no $p"); continue }
-        $l.Add("$p $((Get-Acl $p).Sddl)")
-        Get-ChildItem $p -Recurse -Force | Where-Object { $_.Name -notin 'sshd.pid' -and $_.Extension -ne '.log' } | ForEach-Object { $h = ''; if (-not $_.PSIsContainer) { $h = (Get-FileHash $_.FullName).Hash }; $l.Add("$($_.FullName) $h $((Get-Acl $_.FullName).Sddl)") }
+        $l.Add("$p $(Get-Plain $p)")
+        Get-ChildItem $p -Recurse -Force | Where-Object { $_.Name -notin 'sshd.pid' -and $_.Extension -ne '.log' } | ForEach-Object { $h = ''; if (-not $_.PSIsContainer) { $h = (Get-FileHash $_.FullName).Hash }; $l.Add("$($_.FullName) $h $(Get-Plain $_.FullName)") }
     }
     return [string]::Join("`n", @($l | Sort-Object))
 }

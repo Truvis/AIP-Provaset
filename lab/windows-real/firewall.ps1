@@ -7,7 +7,7 @@ $image = if ([Environment]::OSVersion.Version.Build -ge 26100) { 'mcr.microsoft.
 function Use-Script { param([string]$More, [string]$Answer = 'yes') Start-Owner "powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File '$Script' $More" $Answer }
 function From-Container {
     param([string]$Ip, [string]$Command, [int]$Seconds = 150)
-    return Timed 'docker.exe' "run --rm --network nat --ip $Ip -v C:\given\bin:C:\bin -v C:\labwork:C:\k $image $Command" $Seconds
+    return Timed 'docker.exe' "run --rm --network nat --ip $Ip -v C:\given\bin:C:\bin -v C:\labkeys:C:\k $image $Command" $Seconds
 }
 Part '1. Two other machines' {
     if ((Get-Service docker).Status -ne 'Running') { Start-Service docker; Start-Sleep 10 }
@@ -24,6 +24,9 @@ Part '2. Set up for the host alone: the container must not even reach the port' 
     Get-NetFirewallRule -Name OpenSSH-Server-In-TCP -ErrorAction SilentlyContinue | Format-Table Name, Enabled
     Use-Script "-Key '$key' -From $address"; Check ($Code -eq 0) "the set-up ($Code)"
     "host key: $(Set-HostKey $address)"
+    # The account of the container is another one, so it gets a copy that it may read
+    [void](New-Item -ItemType Directory -Force C:\labkeys); [IO.File]::WriteAllText('C:\labkeys\key', [IO.File]::ReadAllText("$Work\key")); [IO.File]::WriteAllText('C:\labkeys\known_hosts', [IO.File]::ReadAllText("$Work\known_hosts"))
+    Native 'icacls.exe' @('C:\labkeys', '/grant', '*S-1-1-0:(OI)(CI)R', '/T') | Select-Object -Last 1
     Get-NetFirewallRule -Name OpenSSH-Server-In-TCP -ErrorAction SilentlyContinue | Format-Table Name, Enabled
     $r = From-Container $one $scan; Show $r 4; Check ($r.Code -ne 0 -and $r.Out -notmatch '"os"') 'from an address that is not behind -From'
     Say "LEARNED from another address: $($r.Err.Trim() -replace '\s+', ' ')"
