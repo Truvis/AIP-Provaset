@@ -1,8 +1,11 @@
 package collect
 
 import (
+	"compress/gzip"
 	"context"
 	"encoding/json"
+	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -473,5 +476,78 @@ func TestReadSSHD(t *testing.T) {
 	}
 	if v := one(sshdReading(&model.Facts{}, "permittunnel")); v != "?" {
 		t.Errorf("nobody asked for sshd: %s", v)
+	}
+}
+
+// On a Debian 13 with the kernel 6.12.122-1 two ordinary accounts asked for everything that the
+// kernel can load by itself: every device file, family of sockets, protocol, file system, kind
+// of link, rule of the firewall, cipher and line, also in a space of their own. Everything that
+// they brought into the kernel has to be known here as something that an account can load, and no
+// driver of a card in the machine may be among the rest.
+func TestReadPartsOfARealKernel(t *testing.T) {
+	file, err := os.Open("testdata/debian13-knocked.txt.gz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	zip, err := gzip.NewReader(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := io.ReadAll(zip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lists, name := map[string][]string{}, ""
+	for line := range strings.SplitSeq(strings.TrimSpace(string(raw)), "\n") {
+		if head, ok := strings.CutPrefix(line, "= "); ok {
+			name = head
+		} else {
+			lists[name] = append(lists[name], line)
+		}
+	}
+	set := func(names []string) map[string]bool {
+		out := map[string]bool{}
+		for _, n := range names {
+			out[moduleName(n)] = true
+		}
+		return out
+	}
+	m := &kernelparts.Machine{Loaded: set(lists["loaded"]), BuiltIn: set(lists["builtin"]), SameBuild: true, Settings: map[string]byte{"CRYPTO_USER_API": 'm'}}
+	script := newScript(scriptedAnswer{pattern: `-name modules.dep`, out: strings.Join(lists["parts"], "\n") + "\n"}, scriptedAnswer{pattern: `^find -H /dev -type c`, out: strings.Join(lists["open"], "\n") + "\n"})
+	c := &collector{t: script, live: true, facts: debianWith()}
+	c.partLists(t.Context(), "/lib/modules/x", m)
+	if m.Asks == nil {
+		t.Fatal("no lists")
+	}
+	c.openNodes(t.Context(), m)
+	var asks []applies.Ask
+	for _, part := range slices.Sorted(maps.Keys(m.OnDisk)) {
+		asks = append(asks, asking(applies.FactKmod, part))
+	}
+	got := readings(t, nil, m, []scriptedAnswer{status("0"), {pattern: `^find /dev -maxdepth 2`, out: strings.Join(lists["nodes"], "\n") + "\n"},
+		{pattern: `^find -L /etc/group`, out: "g audio 1\ng video 1\ng cdrom 1\ng plugdev 1\ng disk 0\ng kvm 0\ng render 0\n> /etc/group 0\n"}}, asks...)
+	came, count := 0, map[string]int{}
+	for _, a := range asks {
+		count[one(got[a.Reading()])]++
+	}
+	for _, part := range lists["came"] {
+		switch v := one(got["kmod:"+part]); v {
+		case model.ModuleLoaded, model.ModuleBuiltIn, model.ModuleAccounts:
+			came++
+		default:
+			t.Errorf("an account had %s loaded, and it is %q here", part, v)
+		}
+	}
+	t.Logf("%d parts came, and of all of them: %v", came, count)
+	for _, part := range []string{"bnxt_en", "mlx5_core", "ice", "nvme", "amdgpu", "i915", "mpt3sas", "megaraid_sas", "qla2xxx", "iwlwifi"} {
+		if v := one(got["kmod:"+part]); v != model.ModuleDevice {
+			t.Errorf("%s waits for a card, and it is %q here", part, v)
+		}
+	}
+	for _, part := range []string{"usb_storage", "mt7921u", "ath9k_htc", "btusb", "snd_usb_audio"} {
+		if v := one(got["kmod:"+part]); v != model.ModulePlug {
+			t.Errorf("%s waits for a plug, and it is %q here", part, v)
+		}
 	}
 }

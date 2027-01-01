@@ -62,8 +62,10 @@ func (k *Machine) ByName(part string) bool {
 
 // plainRequests are the other parts that the kernel asks for without a word in front of the
 // name, where the one who makes it ask need not be root of the machine: found by reading every
-// call of request_module in Linux 6.12.122. An ioctl on any socket asks for the first two.
-var plainRequests = []string{"bridge", "8021q", "br_netfilter", "pppoatm", "br2684", "mpoa", "clip", "lec", "nfnetlink_log", "ts_kmp", "ts_bm", "ts_fsm"}
+// call of request_module in Linux 6.12.122. An ioctl on any socket asks for the first two, and 6lowpan for
+// those of the last line as soon as it is loaded.
+var plainRequests = []string{"bridge", "8021q", "br_netfilter", "pppoatm", "br2684", "mpoa", "clip", "lec", "nfnetlink_log", "ts_kmp", "ts_bm", "ts_fsm",
+	"nhc_dest", "nhc_fragment", "nhc_hop", "nhc_ipv6", "nhc_mobility", "nhc_routing", "nhc_udp"}
 
 func begins(name string, with []string) bool {
 	return slices.ContainsFunc(with, func(p string) bool { return strings.HasPrefix(name, p) })
