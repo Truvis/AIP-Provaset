@@ -38,10 +38,6 @@ func (w *tour) logsOnPages() {
 	c.page("/machines/"+debian+"/why?cve=CVE-2024-6387", "web-01")
 	c.page("/machines/"+debian+"/why?cve=CVE-2099-99999", "Nobody knows yet")
 
-	c.page("/settings/attacks", "Four answers and no fifth.", "Links to threat reports").submit("/settings/attacks", url.Values{"threat_reports": {}}, 303, "/settings/attacks").follow("switched off").
-		submit("/settings/attacks", url.Values{"threat_reports": {"on"}}, 303, "/settings/attacks").follow("are shown and count")
-	c.page("/attacks/changes", "What became known about attacks")
 	c.page("/settings/log", "The last 2,000 lines").submit("/settings/log", url.Values{"level": {"steps"}}, 303, "/settings/log").follow("the level “steps” from now on").
 		submit("/settings/log", url.Values{"level": {"normal"}}, 303, "/settings/log")
-	c.page("/access", "Send each owner the list").submit("/access/ask", nil, 303, "/access")
 }

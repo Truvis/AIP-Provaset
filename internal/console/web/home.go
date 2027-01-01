@@ -60,8 +60,8 @@ type homeScan struct {
 
 type homeMissing struct {
 	Word, Name, Href, Why string
-	// Fix is where a login can be repaired, "" when that is not what it takes.
-	Fix string
+	// Fix is what somebody can do about it, and Do how it is called. "" for who may not.
+	Fix, Do string
 }
 
 // homeSky is one machine in the picture of the last scan.
@@ -127,7 +127,7 @@ func (s *Server) home(w http.ResponseWriter, r *Request) error {
 		page.Trend = newPlot(r.Now, page.Home.Trend)
 		page.TrendSay, page.Since = trendWords(r.Now, page.Home.Trend)
 	}
-	page.scan(r)
+	page.scan(s, r)
 	page.Scan.Paused = state.Paused
 	page.machines(s, r)
 	page.lead(r.Now)
@@ -222,7 +222,7 @@ func lowerToday(s string) string {
 }
 
 // scan is the block about the last scan, with the machines that it did not read.
-func (p *homePage) scan(r *Request) {
+func (p *homePage) scan(s *Server, r *Request) {
 	if x := p.LastScan; x != nil {
 		y := &homeScan{Href: "/scans/" + x.ID, When: sentence(atTime(r.Now, x.At)), New: x.New, Fixed: x.Fixed, Read: num(x.Read) + " of " + count(x.Machines, "machine", "machines")}
 		if x.On != "" {
@@ -241,7 +241,10 @@ func (p *homePage) scan(r *Request) {
 	for _, m := range p.Missing {
 		x := homeMissing{Word: blindWord(m.MachineState), Name: core.Visible(m.Machine.Name, 60), Href: "/machines/" + m.Machine.ID, Why: core.VersionStateLabel(m.Versions)}
 		if m.Failed() {
-			x.Why, x.Fix = troubleWords(m.Trouble), "/settings/logins/refused/"+m.Machine.ID
+			x.Why = troubleWords(m.Trouble)
+			if x.Fix, x.Do = wayOut(m); !s.mayOpen(r.Principal, x.Fix) {
+				x.Fix = ""
+			}
 		}
 		p.Scan.Missing = append(p.Scan.Missing, x)
 	}
@@ -254,6 +257,20 @@ func blindWord(m core.MachineState) string {
 		return "Not scanned"
 	}
 	return "Not compared"
+}
+
+// wayOut is what it takes to get an answer from a machine again. Only a login, a network or a
+// host key has something to repair. For the others the next scan is enough.
+func wayOut(m core.HomeMachine) (to, do string) {
+	switch m.Trouble {
+	case core.TroubleKeyChanged, core.TroubleKeyWaits:
+		return "/settings/logins/host-keys/" + m.Machine.ID, "Compare"
+	case core.TroubleNotSetUp:
+		return "/machines/new?machine=" + m.Machine.ID, "Finish"
+	case core.TroubleNeverScanned, core.TroubleOutdated, core.TroubleTimeout:
+		return "/scans/new", "Scan"
+	}
+	return "/settings/logins/refused/" + m.Machine.ID, "Fix"
 }
 
 // troubleWords is why a machine was not scanned, in a few words.

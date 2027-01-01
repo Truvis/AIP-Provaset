@@ -1477,18 +1477,22 @@ The steps are in the package comment of `internal/console/web`: observe, securit
 
 ### 6.2 Adding a page
 
-`design/BUILDING.md` has the way from a drawing to a page: which files belong to an area, which part is there for what, how a page is tested and looked at. This section has the rules of the code.
+The pages move to design A, area by area. Built are the frame, the dashboard, Vulnerabilities, the page of a CVE, the search and the error pages. The others show their old content inside of the new frame: their templates stand in `templates/pages/` and get `static/old` and `static/old-script`. New ones stand in `templates/areas/` and get `static/console` and `static/script`. No name of one set means anything in the other.
 
-For a new page:
+For a page of the new design:
 
-1. Write the handler in `pages_<area>.go`: `func (s *Server) machineList(w http.ResponseWriter, r *Request) error`.
-2. Set `Handler: s.machineList` in the line of the table.
-3. Write `templates/pages/<area>/<name>.html`. A name is there once in all areas. The template defines `{{define "content"}}` and begins with `{{template "flash" .Flash}}`. The markup and the words are those of the page in `design/`. The components are partials (section 6.5).
-4. End with `s.Render(w, r, http.StatusOK, "<name>", "Title", data)`, or after a change with `s.Done(w, r, "/machines/"+m.ID, Flash{Lead: "The machine is stored."})`.
-5. Add its addresses to the list of its area (`samplePages()` in `findings_test.go`, `accessPages()` in `machines_test.go` and so on), its states to `lab/console_ui/pages_<area>.js`, and a test for each form (section 6.6).
+1. Write the handler in `<area>_<page>.go`: `func (s *Server) machineList(w http.ResponseWriter, r *Request) error`. It reads the services, and turns what they say into a type of its own whose fields are words, numbers and addresses. No template formats a date or chooses a word.
+2. Write `templates/areas/<area>/<name>.html`. A name is there once in all areas. The template defines `{{define "content"}}`, begins with the head and uses the parts (section 6.5).
+3. Set `Handler: s.machineList` in the line of `routes_<area>.go`, and take the old template, its handler and what only they used away.
+4. End with `s.Render(w, r, http.StatusOK, "<name>", "Title", data)`, or after a change with `s.Done(w, r, "/machines/"+m.ID, Flash{Lead: "Saved"})`.
+5. Write a test in `<area>_<page>_test.go` with `visit` (section 6.6), and add the address to `lab/console_ui/pages/<area>.js` and what it does to `lab/console_ui/behave/<area>.js`.
 6. Call the route in a step of `TestEveryRoute` in `internal/console/routes_<area>_test.go`. The test fails for a route that no step calls.
 
-The findings pages are the pattern: `pages_findings.go` for a list, `pages_finding.go` for one thing with a form beside it, `pages_selection.go` for a question before many things change, `pages_exception.go` for a form with several sections, `api.go` for the JSON API.
+`vulns_list.go` is the pattern for a list, `vulns_page.go` for one thing with a form beside it, `vulns_save.go` for its forms, `home.go` for a page of blocks.
+
+An address that somebody can have in a mail, a bookmark or a script stays: put it into `<area>Moved()` in `routes_<area>.go`, with `To` or `Find`. It answers with a 301 to the new place. `TestNoAddressIsLost` has every address that a console ever had.
+
+**Whether a vulnerability applies.** `core/applies.go` is the one place that makes an answer out of facts. `ConditionsOf` turns a finding into conditions, `Judge` decides, and `AnswerOf` is the same rule for the numbers of the store, which has only what stands in a row. Whoever can read more fills in an `AppliesCondition` and changes neither. What nobody has looked at is `not_checked`, and an answer never lowers a severity.
 
 The login page must handle `unauthenticated` from `Auth.Login` itself, because the general handling of that code is a redirect to `/login`.
 
@@ -1517,7 +1521,7 @@ The function that renders the page says what its fields are called with `form.Na
 
 **Messages.** `s.Done` puts a `Flash` into a cookie that lives for 60 seconds and is shown once. `Stop: true` is for "nothing was changed". `Href` and `Link` offer the next step. `Begun: true` is for a message that says no more than that work has begun: a page that shows the work itself leaves it out (`beside`).
 
-**A page of the navigation.** `navigation` and `settings` in `frame.go` have the entries. An entry is there when its page is built and may be opened by the role. The entry of a page follows from its address, the longest one wins. Data with a method `Place() string` names another one, and `elsewhere` has the pages that stand under another entry.
+**A page of the navigation.** `areas` and `settings` in `frame.go` have the entries. There are five areas and no sixth. An entry is there when the role may open its page. The entry of a page follows from its address, the longest one wins. Data with a method `Place() string` names another one. `parts` of an entry are the old pages that belong to it, until one page has all of them.
 
 API handlers live in `api.go`. They return what they send, and `s.answer` writes it. The line of the table has a `Doc` with a summary, the parameters and the Go types of body and answer: `docs/openapi.yaml` is made from it with `go test ./internal/console/web -run TestOpenAPI -update`. `Request` has `Principal`, `Client`, `Now`, `ID`, `Page()`, `PathID()`, `PathFix()` for `{key}` and `PathFormat()` for `{format}`.
 
@@ -1550,7 +1554,7 @@ A new or changed route also changes the file of its area in `testdata/routes`: `
 - Names of verdicts, states and causes come from `verdict`, `status`, `resolution`, `cause`, `work`, `fixkind`, `exception`, `endreason`, `access` and `errorkind`. Reports and mails use the same functions in `core/labels.go`.
 - Static files are addressed with `{{asset "app.css"}}`. Allowed types: css, js, svg, png, ico, woff2, txt.
 
-- `static/app.css`, `static/themes.css`, the fonts and the icons are the files of `design/`, byte for byte (`TestStaticIsTheDesign`). A new class goes into the design first. What only the running console needs stands in `static/console/`, one file for each area, joined to `console.css`. No colour is written there. The script has its parts in `static/script/`, joined to `app.js`.
+- `static/console/` has the style sheets of the design, joined to `console.css` in the order of their names. `00` to `20` belong to everybody, an area has its own, and `90_small.css` comes last. Colours are tokens of `00_base.css`. The script has its parts in `static/script/`, joined to `app.js`.
 - A template uses no class that no style sheet has.* No icon that `icons/all.svg` does not have.
 
 The data of a template is a `View`: `.Data` is what the handler passed, `.Principal`, `.Can "admin"`, `.Opens "/tasks"` (the page is built and the role may open it), `.Role`, `.Flash`, `.Frame` (nil before the sign-in), `.Look`, `.Path`, `.Here` (path and query, for a form that comes back), `.Title`, `.Now`, `.RequestID`, `.Product`, `.Version`.
@@ -1592,18 +1596,16 @@ The services of a page have `Options.PageLimit` (10 seconds) to answer. Then the
 
 ### 6.5 Components
 
-One partial for each component of `design/README.md`, in `templates/partials/`. The comment above a partial names the Go type that it takes. `design/BUILDING.md` section 2 lists all of them with the functions that make their values. The types are in `components.go` (lists), `parts.go`, `charts.go`, `forms.go`, `view.go` and `chain.go`.
+`templates/parts/parts.html` has the parts of the design, each with the Go type that it takes in the comment above it. The types and the functions that make their values are in `parts_design.go` and `forms.go`: severity, answer, state, person, scale, list with filters and pages, facts, command, form, conditions, steps, what folds, an empty place, an error, the chart. `TestPartsPage` renders every part in every state and holds it to the rules of a page:
 
-| File | What is in it |
-| --- | --- |
-| `frame.html` | What stands around a page: `rail`, `top`, `state`, `stopped`, `look`, `pages`, `side`, `tabbar`, and `part`, the page without its frame |
-| `icons.html` | `icon` for a name in a value. `i-<name>` for each symbol of `icons/all.svg` is made at start |
-| `marks.html`, `messages.html`, `forms.html`, `lists.html`, `parts.html`, `charts.html`, `chain.html` | The shared parts |
-| `findings.html`, `machines.html`, `access.html`, `detections.html`, `reports.html`, `settings.html`, `people.html` | What several pages of one area have |
+```
+PROVASET_PARTS=/tmp/parts go test ./internal/console/web -run TestPartsPage
+python3 -m http.server -d /tmp/parts 8098        and then http://localhost:8098/
+```
 
-A page redefines `{{define "above"}}` for a band across the page, such as "The detection content is 9 days old". `TestPartsAreTheDesign` renders the parts and finds the same markup in `design/parts.html`.
+`templates/frame/` has what stands around a page: `side`, `topbar`, `band`, `settings`, `done`. `icon` draws a name in a value, `i-<name>` is made at start for each symbol of `icons/all.svg`.
 
-**The page without its frame.** A request with the header `X-Part: drawer` gets the content of a page alone, with the drawings of its icons. The script puts the parts marked with `data-part` into the drawer beside a list. The checks of the route are the same.
+`templates/partials/` has the parts of the pages with old content. Nobody adds to them.
 
 ### 6.6 Sample data and tests
 
@@ -1612,7 +1614,7 @@ A page redefines `{{define "above"}}` for a band across the page, such as "The d
 ```
 go run ./internal/tools/consoledemo            then open http://localhost:8041/demo
 /demo/open?size=41&as=j.hale&next=/findings    a new estate, signed in, and a page of it
-           size  setup, none, 3, 41, 500
+           size  setup, none, 3, 41, 500, 1 (one server with 1,178 CVEs in its kernel), 1w (the same after the update: nothing can be fixed)
            as    m.okafor, t.brandt (admin), j.hale, s.iyer (operator), r.lindqvist, a.moreau (reviewer), l.costa (viewer), t.nakamura (contributor, team Payments), audit-2026 (auditor), d.park (has to change the password)
            stopped=1 (somebody has stopped everything), stale=1, allread=1, hostile=1, pace=200ms (how long the check of one machine takes), broken=slow or fail (the list of findings gives an error page),
            gaps=1 (what keeps a console from saying that all is well: containers, a release without support, a program with the old code, files of the content with a problem, and a clock that ran ahead),
@@ -1626,18 +1628,20 @@ Every browser gets an estate of its own. The command listens on 127.0.0.1 and ha
 
 Go tests use the same world without a browser. `visit(t, demo.Options{Size: demo.Large}, "j.hale")` in `visitor_test.go` gives a visitor with `get`, `post` (follows the redirect) and `json`. `answer.has(t, 200, "text")` reads the page as a person does. `checkPage` finds inline code, addresses without a route, links and forms that the role of the person may not use, characters that nobody can see (outside of fields), ids that stand twice, and is run on the list of pages of each area in seven estates, two of them with hostile text in every name and value.
 
+`walk` in `visitor_test.go` goes from some pages along every link of their area, in seven estates, two of them with hostile text in every name.
+
 `lab/console_ui` has the tests in the browser. Its README has the options.
 
 ```
-node lab/console_ui/run.js      every page and state at three widths, light and dark: axe-core, overflow, cut text, contrast, size of targets, errors and refused
-                                content in the console, requests to other hosts, and how much of the outline of its drawing is there, for a page that has "least"
-                                --beside DIR makes a picture of each page beside its drawing
-node lab/console_ui/behave.js   selection, drawer, look, keys, check again, sessions that end, the same without JavaScript, and the console with the keyboard alone
+node lab/console_ui/check.js    every page at seven widths, light and dark: what sticks out or is cut, the Content Security Policy, icons, ids, axe-core
+node lab/console_ui/behave.js   what a person does, with a script, without one, with the keyboard and on a phone
 ```
+
+`PROVASET_TIMING_DIR=/some/dir go test ./internal/console -run TestPagesOfManyMachines -v -timeout 1h` times the pages of the real program with 500 machines and 700,000 open findings.
 
 ### 6.7 What app.js reads
 
-`design/README.md` describes the attributes of the drawings, and the console has the same. These have more to them:
+The new pages need few attributes: `data-copy`, `data-auto` (a form that is sent when a field changes), `data-follow` (a part that is asked for again while a scan runs), `data-live-scans`, `data-theme-switch`. The comments of `static/script/00_console.js` say what each does. The table is about the pages with old content (`static/old-script`):
 
 | Attribute | On | Meaning |
 | --- | --- | --- |

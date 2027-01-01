@@ -99,12 +99,28 @@ func (s *Server) mayOpen(p core.Principal, address string) bool {
 	if path == "/" {
 		path = "/{$}"
 	}
-	for _, r := range s.routes {
-		if r.Method == get && r.Pattern == path && r.Handler != nil {
-			return r.Access.kind == accessSignedIn || p.Roles.HasAny(r.Access.roles...)
+	// The pattern with the most words of the address: /machines/new before /machines/{id}.
+	var found *Route
+	fits, parts := -1, strings.Split(path, "/")
+	for i, r := range s.routes {
+		pattern := strings.Split(r.Pattern, "/")
+		if r.Method != get || r.Handler == nil || len(pattern) != len(parts) {
+			continue
+		}
+		n := 0
+		for j, x := range pattern {
+			if x == parts[j] {
+				n++
+			} else if !strings.HasPrefix(x, "{") || parts[j] == "" {
+				n = -1
+				break
+			}
+		}
+		if n > fits {
+			found, fits = &s.routes[i], n
 		}
 	}
-	return false
+	return found != nil && (found.Access.kind == accessSignedIn || p.Roles.HasAny(found.Access.roles...))
 }
 
 // under reports whether a page stands below an entry of the navigation.

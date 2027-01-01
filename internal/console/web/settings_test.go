@@ -552,7 +552,7 @@ func TestAbout(t *testing.T) {
 	v.s.opts.ScanReportDays, v.s.opts.AuditDays, v.s.opts.Health = 200, 400, func(context.Context) error { return errors.New("the disk is gone") }
 	v.get("/settings/about").has(t, 200, "Two things need a look.", "Does not answer", "Audit log400 days", "Logs of scans200 days. The commands 30 days").hasNot(t, "the disk is gone")
 	v.as("j.hale")
-	v.get("/settings/about").has(t, 403, "the page about the console")
+	v.get("/settings/about").has(t, 403, "Your role does not allow this")
 	visit(t, demo.Options{Stale: true}, "m.okafor").get("/settings/about").has(t, 200, "Could not be fetched")
 	visit(t, demo.Options{Stopped: true}, "m.okafor").get("/settings/about").has(t, 200, "Everything is stopped")
 }

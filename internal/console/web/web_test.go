@@ -941,7 +941,7 @@ func TestTemplateFunctions(t *testing.T) {
 	f := newServer(t, nil)
 	templates, err := f.loadTemplates(fstest.MapFS{
 		"templates/frame/console.html": &fstest.MapFile{Data: []byte(`{{template "content" .}}`)},
-		"templates/partials/p.html":    &fstest.MapFile{Data: []byte(`{{define "p"}}{{end}}`)},
+		"templates/parts/p.html":       &fstest.MapFile{Data: []byte(`{{define "p"}}{{end}}`)},
 		"templates/areas/dashboard/error.html": &fstest.MapFile{Data: []byte(`{{define "content"}}[{{visible .Data.Text 12}}] [{{with link .Data.Bad}}<a href="{{.}}">{{end}}] ` +
 			`[{{with link .Data.Good}}<a href="{{.}}">{{end}}] [{{verdict .Data.Verdict}}] [{{machinetime .Data.Zero}}] [{{if .Can "admin"}}admin{{end}}]{{end}}`)},
 	})

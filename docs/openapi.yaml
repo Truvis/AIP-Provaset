@@ -1414,7 +1414,7 @@ paths:
           explode: true
         - name: st
           in: query
-          description: open, progress, accepted, false_alarm or fixed. Repeat it for several. Without it open and progress count
+          description: open, in_progress, accepted, false_alarm or fixed. Repeat it for several. Without it open and in_progress count
           schema:
             type: array
             items:
@@ -11605,6 +11605,7 @@ components:
         - machines
         - not_checked
         - paused
+        - not_compared
         - read_less
         - first
         - content_version
@@ -11617,6 +11618,8 @@ components:
         not_checked:
           type: integer
         paused:
+          type: integer
+        not_compared:
           type: integer
         read_less:
           type: integer

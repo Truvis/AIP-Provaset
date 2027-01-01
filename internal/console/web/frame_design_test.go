@@ -27,7 +27,7 @@ func sideOf(a answer) string {
 func TestFrame(t *testing.T) {
 	v := visit(t, demo.Options{}, "m.okafor")
 	here := regexp.MustCompile(`<a href="([^"]+)" aria-current="page"`)
-	outside := regexp.MustCompile(`(?s)<(?:nav class="tabs parts"|div class="old").*`) // old content has marks of its own
+	outside := regexp.MustCompile(`(?s)<(?:div class="tabs parts"|div class="old").*`) // old content has marks of its own
 	for path, want := range map[string][]string{
 		"/": {"/"}, "/search?q=x": nil, "/machines": {"/machines"}, "/machines/" + machineOf("web-01"): {"/machines"}, "/vulnerabilities": {"/vulnerabilities"}, "/cve/CVE-2024-6387": {"/vulnerabilities"}, "/scans": {"/scans"}, "/stop": {"/scans"}, "/scans/plans": {"/scans"},
 		"/reports": {"/reports"}, "/account": {"/account"}, "/settings/users": {"/settings", "/settings/users"}, "/settings/teams": {"/settings", "/settings/users"}, "/settings/logins/refused": {"/settings", "/settings/logins"}, "/settings/content/checks": {"/settings", "/settings/content"},

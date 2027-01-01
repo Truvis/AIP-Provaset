@@ -123,3 +123,18 @@ func TestTrend(t *testing.T) {
 	small := visit(t, demo.Options{Size: demo.Small}, "j.hale")
 	small.get("/").has(t, 200).hasNot(t, "Trend")
 }
+
+// Line 16 of MUST-HOLD: only a login, a network and a host key have something to repair. The
+// others need a scan.
+func TestWayOutOfATrouble(t *testing.T) {
+	s := newServer(t, nil)
+	admin := core.Principal{Kind: core.KindUser, UserID: "u", Roles: core.Roles{core.RoleAdmin, core.RoleOperator, core.RoleViewer}}
+	for trouble, want := range map[core.Trouble]string{core.TroubleLogin: "Fix", core.TroubleNoAnswer: "Fix", core.TroubleRefused: "Fix", core.TroubleKeyWaits: "Compare", core.TroubleKeyChanged: "Compare", core.TroubleNotSetUp: "Finish",
+		core.TroubleNeverScanned: "Scan", core.TroubleOutdated: "Scan", core.TroubleTimeout: "Scan"} {
+		m := core.HomeMachine{MachineState: core.MachineState{Machine: core.MachineRef{ID: machineOf("web-01")}, Trouble: trouble}}
+		to, do := wayOut(m)
+		if do != want || !s.mayOpen(admin, to) || troubleWords(trouble) == "" {
+			t.Errorf("%s: %q leads to %s, want %q", trouble, do, to, want)
+		}
+	}
+}
