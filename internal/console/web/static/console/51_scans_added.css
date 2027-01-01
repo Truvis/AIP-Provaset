@@ -1,9 +1,9 @@
 /* Scans: what the drawings of 50_scans.css do not have. */
 
 /* a name of a machine can be long, and it never pushes the sign beside it out of its tile */
-.tl{list-style:none} .tl b>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .tl>b svg{flex:none} .tl .five5{margin-top:6px} .tl.done{min-height:62px} .tl>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tl{list-style:none;grid-template-columns:minmax(0,1fr)} .tl b>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .tl>b svg{flex:none} .tl .five5{margin-top:6px} .tl.done{min-height:62px} .tl>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tl progress{position:absolute;left:0;bottom:0;width:100%;height:4px;margin:0;border-radius:0;background:none} .tl progress::-webkit-progress-bar{background:none;border-radius:0} .tl progress::-webkit-progress-value{background:var(--accent-t);border-radius:0} .tl progress::-moz-progress-bar{background:var(--accent-t);border-radius:0}
-.run h1,.run h2{overflow-wrap:anywhere} .run .top>div:first-child{min-width:0} .run .pc{flex:none} .run .under form{margin-left:auto;position:relative;z-index:1} .run .rest{margin-top:12px;font-size:13.5px} .run:has(.tiles){padding-bottom:28px}
+.run h1,.run h2{overflow-wrap:anywhere} .run .top>div:first-child{min-width:0} .run .pc{flex:none} .run .under form{margin-left:auto;position:relative;z-index:1} .run .rest{margin:12px 0 0;font-size:13.5px}
 .grid>.grid>p.q{margin:-8px 0 0}
 
 /* the list */
