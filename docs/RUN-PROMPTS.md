@@ -76,7 +76,7 @@ Repeat until the exit status is 0. After three rounds of questions for one flaw,
 
 Start one `lab-builder` for each flaw with a form, with three things: the number, the path `$W`, the root of the repository. One after the other, because they share the lab. Read `$W/CVE/forge/score.json` yourself. The word of an agent is not the gate.
 
-- `accept_for_review`: go on.
+- `accept_for_review`: go on. First read section 2 of `$W/CVE/forge/review.md`. A line with "so it can call a machine exposed that is not" means that the pages name a condition that the check does not read. `place` refuses such a check, so put the flaw off now, and name that condition.
 - `fall_back`: the version alone is all that holds, and the scanner has that already. Put it off and name the line of the gate and what is missing.
 - `refuse`: put it off. When a row is wrong, say which.
 

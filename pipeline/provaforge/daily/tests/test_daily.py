@@ -11,6 +11,7 @@ import yaml
 from provaforge import ledger, onlyadds
 from provaforge.config import DEBIAN_TRACKER_DATA_URL
 from provaforge.daily import cli, place, preflight, worklist
+from provaforge.forge.front.fill import FALSE_ALARM
 from provaforge.util import PipelineError
 
 DAY = date(2027, 1, 1)
@@ -195,6 +196,15 @@ def test_what_did_not_pass_is_not_placed(work, content, tmp_path, how, why):
     with pytest.raises(PipelineError, match=why):
         put(work, content, tmp_path)
     assert [p for p in content.rglob("*") if p.is_file()] == []
+
+
+def test_a_condition_that_nobody_reads_keeps_a_check_back(work, content, tmp_path):
+    path = work[0] / work[1] / "forge/form.json"
+    form = json.loads(path.read_text())
+    form["needs_person"] = [f"c05 is a condition that this check does not look at, {FALSE_ALARM}: The rule is unsafe."]
+    path.write_text(json.dumps(form))
+    with pytest.raises(PipelineError, match="a condition that it does not read"):
+        put(work, content, tmp_path)
 
 
 def test_without_an_attack_nothing_is_placed(work, content, tmp_path):

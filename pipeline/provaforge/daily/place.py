@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import added, ledger
+from ..forge.front.fill import FALSE_ALARM
 from ..onlyadds import MAX_BYTES, claims
 from ..util import PipelineError, read_json
 
@@ -57,9 +58,12 @@ def checked(work: Path, cve: str) -> tuple[bytes, dict[str, Any], list[str]]:
     if score.get("decision") != "accept_for_review" or not path.is_file():
         return b"", score, [f"the gate says {str(score.get('decision') or 'nothing').replace('_', ' ')}: {str(score.get('tier_why', 'it did not run'))[:200]}"]
     raw = path.read_bytes()
+    form = read_json(folder / "form.json")
+    # A person would weigh this. Here nobody does, and a "yes" for machines that are not open makes every other one worth less.
+    unread = [line for line in form.get("needs_person", []) if FALSE_ALARM in line]
     attacker = work / cve / "attacker.json"
     wrong = attack_problems(read_json(attacker), cve, hashlib.sha256(raw).hexdigest()) if attacker.is_file() else ["no agent has attacked it yet"]
-    return raw, score, wrong
+    return raw, score, [*(f"the pages name a condition that it does not read. {line}" for line in unread), *wrong]
 
 
 def published(raw: bytes) -> bytes:

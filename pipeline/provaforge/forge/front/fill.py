@@ -24,6 +24,9 @@ from ... import schemas
 from .. import contracts, library, packets, templates, upstream
 from . import compare, names, pages, vendor_rows
 
+# Stands in each line for a person about something that the pages name and the check does not read. Where nobody looks, such
+# a check is not published (daily/place.py).
+FALSE_ALARM = "so it can call a machine exposed that is not"
 RULES = "1.4"  # raised when the same claims would fill another form. Every form of an older version is then opened again
 MANAGER = {"deb": "dpkg", "rpm": "rpm", "apk": "apk"}
 SWITCHES = ("is_on", "is_off", "is_set", "is_not_set", "is_not_empty")
@@ -280,7 +283,7 @@ def _held(f: "_Filler", conditions: list[dict[str, Any]], slot: str) -> list[dic
         if claim in held:
             continue
         together = all(f.joined(claim, other) == ("all", True) for other in held if _key(other) != _key(claim))
-        f.lines.append(f"{claim['id']} is a condition that no test can hold ({claim['setting'] or claim['statement']}). The check does not look at it" + (", so it can call a machine exposed that is not." if together else "."))
+        f.lines.append(f"{claim['id']} is a condition that no test can hold ({claim['setting'] or claim['statement']}). The check does not look at it" + (f", {FALSE_ALARM}." if together else "."))
         if not together:
             f.apart = f.apart or f"{claim['id']} cannot be tested, and no agreed claim says that it has to hold together with the others."
     return held
@@ -815,7 +818,7 @@ def _fix_by_setting(f: _Filler) -> None:
     f.lines.append(f"The update alone does not end this flaw: {key} has to be set as well. The rows therefore end " + (f"at {first}, where the safe value is the default" if first else "nowhere") + ", and not at the update of a distribution.")
     more = sorted({_key(c) or "" for c in f.all if c["kind"] in ("mitigation", "safe_when") and c["setting"]} - {key})
     if more:
-        f.lines.append(f"Other settings are named against the flaw as well ({', '.join(more)}). The check does not look at them, so a machine that is safe by them alone is called exposed.")
+        f.lines.append(f"Other settings are named against the flaw as well ({', '.join(more)}). The check does not look at them, {FALSE_ALARM}: one that is safe by them alone.")
     f.needed = [("setting", key)]
     f.carriers(program)
 
@@ -982,7 +985,7 @@ def _not_looked_at(f: "_Filler", form: dict[str, Any]) -> list[str]:
     louder than the documents then, and the person who reviews has to know."""
     used = {name for slot in form["slots"] if slot["slot"] not in ("program", "module_of", "file", "units", "carriers") for name in slot["claims"]}
     flawed = {names.module(c["about"]["module"]) for c in f.claims if c["kind"] == "flawed_part"} - {None}
-    return [compare._line(f"{c['id']} is a condition that this check does not look at, so it can call a machine exposed that is not: {c['statement']}")
+    return [compare._line(f"{c['id']} is a condition that this check does not look at, {FALSE_ALARM}: {c['statement']}")
             for c in f.claims if c["kind"] == "precondition" and not c["setting"] and c["id"] not in used and not (c["test"] is None and names.module(c["about"]["module"]) in flawed)][:4]
 
 
