@@ -368,6 +368,7 @@ func (t *tx) MachineHealth(ctx context.Context) (core.MachineHealth, error) {
 			count(*) FILTER (WHERE enabled = 1 AND host_key = ?),
 			count(*) FILTER (WHERE enabled = 1 AND access_level = 'reduced' AND lost_json != '[]'),
 			count(*) FILTER (WHERE enabled = 1 AND `+t.trouble()+` != ''),
+			count(*) FILTER (WHERE enabled = 1 AND version_state IN ('none', 'unread', 'undecided') AND `+t.trouble()+` = ''),
 			count(*) FILTER (WHERE enabled = 1 AND version_state = 'none'),
 			count(*) FILTER (WHERE enabled = 1 AND version_state = 'partial' AND kind != 'web'),
 			count(*) FILTER (WHERE enabled = 1 AND version_state = 'unread'),
@@ -378,7 +379,7 @@ func (t *tx) MachineHealth(ctx context.Context) (core.MachineHealth, error) {
 			count(*) FILTER (WHERE enabled = 1 AND `+containersNotKnown+`),
 			ifnull(max(last_scan_at) FILTER (WHERE enabled = 1), 0)
 		FROM machines m WHERE removed_at = 0`, string(core.HostKeyWaiting), string(core.HostKeyChanged)).
-		Scan(&h.Enabled, &h.Disabled, &h.NeverScanned, &h.LastFailed, &h.HostKeyPending, &h.HostKeyChanged, &h.ReadLess, &h.NotChecked, &h.NoVersionData, &h.PartVersionData, &h.UnreadPackages, &h.UndecidedWeb, &h.Unsupported, &h.WaitForRestart, &h.WithContainers, &h.ContainersNotKnown, at{&h.NewestScanAt})
+		Scan(&h.Enabled, &h.Disabled, &h.NeverScanned, &h.LastFailed, &h.HostKeyPending, &h.HostKeyChanged, &h.ReadLess, &h.NotChecked, &h.NotCompared, &h.NoVersionData, &h.PartVersionData, &h.UnreadPackages, &h.UndecidedWeb, &h.Unsupported, &h.WaitForRestart, &h.WithContainers, &h.ContainersNotKnown, at{&h.NewestScanAt})
 	return h, err
 }
 

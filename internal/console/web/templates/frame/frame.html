@@ -1,7 +1,7 @@
 {{/* What stands around every page (BUILD 2 of design A). The data of all of it is the View, its Frame has the lists. */}}
 
 {{/* The content of a page. Old content stands in a box of its own, where the old style holds and the new one does not. */}}
-{{define "inside"}}{{if .Old}}<div class="old"{{if eq .Look.Density "compact"}} data-density="compact"{{end}}>{{template "above" .}}{{template "content" .}}</div>{{else}}{{template "content" .}}{{end}}{{end}}
+{{define "inside"}}{{if .Old}}{{if and .Frame (gt (len .Frame.Parts) 1)}}<nav class="tabs parts" aria-label="Pages of this setting">{{range .Frame.Parts}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Text}}</a>{{end}}</nav>{{end}}<div class="old"{{if eq .Look.Density "compact"}} data-density="compact"{{end}}>{{template "above" .}}{{template "content" .}}</div>{{else}}{{template "content" .}}{{end}}{{end}}
 
 {{/* An old page can define "above": a band across the page, before its head. */}}
 {{define "above"}}{{end}}

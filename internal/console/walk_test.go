@@ -287,7 +287,7 @@ func crawl(t *testing.T, c *client, n int) {
 		visited[shape(path)]++
 		visited[route]++
 		a := c.send("GET", path, "", nil)
-		if a.status == 303 {
+		if a.status == 301 || a.status == 302 || a.status == 303 {
 			queue = append(queue, a.header.Get("Location"))
 			continue
 		}
@@ -331,7 +331,9 @@ func crawl(t *testing.T, c *client, n int) {
 	if n > 0 {
 		// What a closed finding was compared with, and under which content.
 		closed := text(c.want("/api/v1/findings?state=resolved"), "items.0.id")
-		c.page("/findings/"+closed, "Resolved", "Content 1 2", "3.0.99-1~deb12u9")
+		if a := c.send("GET", "/findings/"+closed+"/evidence", "", nil); a.status != 200 || !strings.Contains(string(a.body), "3.0.99-1~deb12u9") {
+			t.Errorf("the evidence of a closed finding: %d %.2000s", a.status, a.body)
+		}
 	}
 	if n > 0 {
 		// The pages while a scan runs.

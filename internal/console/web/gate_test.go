@@ -220,13 +220,14 @@ func TestProofKeepsTheForm(t *testing.T) {
 
 func TestErrorPages(t *testing.T) {
 	v := visit(t, demo.Options{}, "l.costa")
-	a := v.get("/settings/audit")
-	a.has(t, 403, "403", "Your role cannot open the audit log", "It needs the role admin or auditor. You are signed in as l.costa with the role viewer.", "M. Okafor and T. Brandt are admins. They give roles under Settings, Users.").hasNot(t, "If it happens again")
+	a := v.get("/settings/audit").has(t, 403, "Your role does not allow this", "It needs the role admin or auditor.", "An administrator can change it: M. Okafor and T. Brandt.", "Dashboard")
+	a.hasNot(t, "For support")
 	v.checkPage(a)
-	v.get("/reports/new").has(t, 403, "Your role cannot open the form for a new report", "It needs the role operator.")
-	v.post("/reports/selection", nil).has(t, 403, "Your role cannot do this")
-	v.get("/reports/"+demo.ID("report", "x")).has(t, 404, "There is no page at this address", "Look for it")
-	v.get("/reports?type=x").has(t, 400, "The address or the form cannot be read", "If it happens again")
+	v.get("/reports/new").has(t, 403, "It needs the role operator.")
+	v.post("/reports/selection", nil).has(t, 403, "Your role does not allow this")
+	a = v.get("/reports/"+demo.ID("report", "x")).has(t, 404, "This page is not there", "The address is wrong, or it was deleted.", "Vulnerabilities", "Machines")
+	v.checkPage(a)
+	v.checkPage(v.get("/reports?type=x").has(t, 400, "This cannot be read", "For support: "))
 }
 
 func TestWhatWasRefused(t *testing.T) {
@@ -265,7 +266,7 @@ func TestPageLimit(t *testing.T) {
 		o.PageLimit = 20 * time.Millisecond
 		o.override = func(routes []Route) []Route {
 			for i := range routes {
-				if p := routes[i].Pattern; routes[i].Method == get && (p == "/findings" || p == "/reports") {
+				if p := routes[i].Pattern; routes[i].Method == get && (p == "/vulnerabilities" || p == "/reports") {
 					routes[i].Handler = slow
 				}
 			}
@@ -273,9 +274,9 @@ func TestPageLimit(t *testing.T) {
 		}
 	})
 	for path, want := range map[string][]string{
-		"/findings?q=x":             {"This list takes too long", "A filter that leaves fewer findings helps.", `href="/findings?verdict=exposed"`, `href="/findings?q=x"`},
-		"/findings?verdict=exposed": {"Only known exploited"},
-		"/reports":                  {"This page takes too long", "The console stopped after 0 seconds, so that others can go on working. Nothing was changed.", "Try again"},
+		"/vulnerabilities":     {"This takes too long", "A filter makes it shorter.", "Try again"},
+		"/vulnerabilities?q=x": {"This takes too long", "Nothing was changed.", `href="/vulnerabilities?q=x"`},
+		"/reports":             {"This takes too long", "Nothing was changed.", "Try again"},
 	} {
 		resp := f.do(req{path: path, session: "viewer"})
 		text := body(t, resp)
@@ -325,9 +326,9 @@ func TestNavigationFollowsTheRoutes(t *testing.T) {
 		t.Error("the page is not marked in the navigation")
 	}
 	// A page that does not exist has the navigation too, and the search.
-	v.get("/nothing/here").has(t, 404, "There is no page at this address", "Look for it", "Start")
+	v.get("/nothing/here").has(t, 404, "This page is not there", "Dashboard", "Vulnerabilities")
 	v.as("")
-	v.get("/nothing/here").has(t, 404, "There is no page at this address").hasNot(t, "Detections")
+	v.get("/nothing/here").has(t, 404, "This page is not there").hasNot(t, "Vulnerabilities")
 }
 
 func TestLiveRequestsOfAPage(t *testing.T) {

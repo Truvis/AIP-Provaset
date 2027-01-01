@@ -27,7 +27,7 @@ func sideOf(a answer) string {
 func TestFrame(t *testing.T) {
 	v := visit(t, demo.Options{}, "m.okafor")
 	here := regexp.MustCompile(`<a href="([^"]+)" aria-current="page"`)
-	outside := regexp.MustCompile(`(?s)<div class="old".*`) // old content has marks of its own
+	outside := regexp.MustCompile(`(?s)<(?:nav class="tabs parts"|div class="old").*`) // old content has marks of its own
 	for path, want := range map[string][]string{
 		"/": {"/"}, "/search?q=x": nil, "/machines": {"/machines"}, "/machines/" + machineOf("web-01"): {"/machines"}, "/vulnerabilities": {"/vulnerabilities"}, "/cve/CVE-2024-6387": {"/vulnerabilities"}, "/scans": {"/scans"}, "/stop": {"/scans"}, "/scans/plans": {"/scans"},
 		"/reports": {"/reports"}, "/account": {"/account"}, "/settings/users": {"/settings", "/settings/users"}, "/settings/teams": {"/settings", "/settings/users"}, "/settings/logins/refused": {"/settings", "/settings/logins"}, "/settings/content/checks": {"/settings", "/settings/content"},
@@ -154,5 +154,30 @@ func TestTwoStyles(t *testing.T) {
 	}
 	if n := strings.Count(css, "{") - strings.Count(css, "}"); n != 0 {
 		t.Errorf("%d braces are open", n)
+	}
+}
+
+// An entry of the settings with several pages leads to each of them, as long as they have
+// their old content: no other page does.
+func TestPartsOfASetting(t *testing.T) {
+	v := visit(t, demo.Options{}, "m.okafor")
+	for _, e := range settings {
+		for _, part := range e.parts {
+			if !v.s.mayOpen(v.who, part.Href) {
+				continue
+			}
+			a := v.get(part.Href).has(t, 200)
+			if !strings.Contains(a.Body, `class="old"`) {
+				continue // it is built: the page itself has the way to what belongs to it
+			}
+			if want := `<a href="` + part.Href + `" aria-current="page">` + part.Text + `</a>`; !strings.Contains(a.Body, want) {
+				t.Errorf("%s does not say where it is: no %s", part.Href, want)
+			}
+			for _, x := range e.parts {
+				if got := strings.Contains(a.Body, `<a href="`+x.Href+`"`); got != v.s.mayOpen(v.who, x.Href) {
+					t.Errorf("%s: a way to %s: %v", part.Href, x.Href, got)
+				}
+			}
+		}
 	}
 }

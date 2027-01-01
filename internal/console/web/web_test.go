@@ -733,13 +733,13 @@ func TestHandlerErrors(t *testing.T) {
 		shown  string
 		logged string
 	}{
-		"plain error": {func(http.ResponseWriter, *Request) error { return secret }, 500, "Something in the console failed while it read the page. Nothing was changed.", "/data/secret"},
-		"panic":       {func(http.ResponseWriter, *Request) error { panic(secret) }, 500, "Something in the console failed", "panic in a request"},
+		"plain error": {func(http.ResponseWriter, *Request) error { return secret }, 500, "Something went wrong</h1><p>Nothing was changed.", "/data/secret"},
+		"panic":       {func(http.ResponseWriter, *Request) error { panic(secret) }, 500, "Something went wrong", "panic in a request"},
 		"known error": {func(http.ResponseWriter, *Request) error { return core.Conflictf("The name <x> is taken.") }, 409, "The name &lt;x&gt; is taken.", ""},
 		"slow down": {func(http.ResponseWriter, *Request) error {
 			return &core.Error{Code: core.CodeTooMany, Message: "Wait.", RetryAfter: 1500 * time.Millisecond}
 		}, 429, "Wait.", ""},
-		"unknown page": {func(w http.ResponseWriter, r *Request) error { return core.Internal(errors.New("no page")) }, 500, "Something in the console failed", "no page"},
+		"unknown page": {func(w http.ResponseWriter, r *Request) error { return core.Internal(errors.New("no page")) }, 500, "Something went wrong", "no page"},
 	} {
 		f := failing(t, tc.h)
 		resp := f.do(req{path: "/", session: "viewer"})
@@ -747,7 +747,7 @@ func TestHandlerErrors(t *testing.T) {
 		if resp.StatusCode != tc.status || !strings.Contains(text, tc.shown) || strings.Contains(text, "secret") {
 			t.Errorf("%s: %d %s", name, resp.StatusCode, text)
 		}
-		if !strings.Contains(text, resp.Header.Get("X-Request-Id")) {
+		if tc.status == 500 && !strings.Contains(text, "For support: <code>"+resp.Header.Get("X-Request-Id")) {
 			t.Errorf("%s: the page does not name the request", name)
 		}
 		if !strings.Contains(f.log.String(), tc.logged) || !strings.Contains(f.log.String(), resp.Header.Get("X-Request-Id")) {
@@ -942,7 +942,7 @@ func TestTemplateFunctions(t *testing.T) {
 	templates, err := f.loadTemplates(fstest.MapFS{
 		"templates/frame/console.html": &fstest.MapFile{Data: []byte(`{{template "content" .}}`)},
 		"templates/partials/p.html":    &fstest.MapFile{Data: []byte(`{{define "p"}}{{end}}`)},
-		"templates/pages/gate/error.html": &fstest.MapFile{Data: []byte(`{{define "content"}}[{{visible .Data.Text 12}}] [{{with link .Data.Bad}}<a href="{{.}}">{{end}}] ` +
+		"templates/areas/dashboard/error.html": &fstest.MapFile{Data: []byte(`{{define "content"}}[{{visible .Data.Text 12}}] [{{with link .Data.Bad}}<a href="{{.}}">{{end}}] ` +
 			`[{{with link .Data.Good}}<a href="{{.}}">{{end}}] [{{verdict .Data.Verdict}}] [{{machinetime .Data.Zero}}] [{{if .Can "admin"}}admin{{end}}]{{end}}`)},
 	})
 	if err != nil {

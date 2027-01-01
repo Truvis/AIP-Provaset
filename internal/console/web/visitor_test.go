@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -417,4 +418,70 @@ func httptestRequest() *http.Request { return httptest.NewRequest("GET", "/", ni
 // extendTo gives an exception a later end, with a reason.
 func (v *visitor) extendTo(id, reason string) error {
 	return v.s.opts.Services.Exceptions.Extend(demo.With(context.Background(), v.w), v.who, []string{id}, reason, demo.Now.AddDate(0, 2, 0))
+}
+
+// walk goes from some pages along every link that stays in their area, in every estate and as
+// people with other rights: each link leads somewhere, and each page keeps the rules. This is
+// the first test of an area.
+func walk(t *testing.T, pages []string, area string) {
+	t.Helper()
+	inside := regexp.MustCompile(area)
+	link := regexp.MustCompile(`<a\b[^>]*href="([^"]+)`)
+	for _, tc := range []struct {
+		opts  demo.Options
+		names []string
+		most  int
+	}{
+		{demo.Options{Size: demo.Empty}, []string{"m.okafor"}, 30},
+		{demo.Options{Size: demo.Small}, []string{"m.okafor", "l.costa"}, 50},
+		{demo.Options{Size: demo.Usual}, []string{"m.okafor", "j.hale", "l.costa"}, 120},
+		{demo.Options{Size: demo.Usual, AllRead: true, Stale: true}, []string{"j.hale"}, 30},
+		{demo.Options{Size: demo.Large}, []string{"j.hale"}, 50},
+		{demo.Options{Size: demo.Usual, Hostile: true}, []string{"m.okafor"}, 120},
+	} {
+		t.Run(fmt.Sprintf("%s hostile=%v allread=%v", tc.opts.Size, tc.opts.Hostile, tc.opts.AllRead), func(t *testing.T) {
+			v := visit(t, tc.opts, tc.names[0])
+			for _, name := range tc.names {
+				v.as(name)
+				todo, seen, from := slices.Clone(pages), map[string]bool{}, map[string]string{}
+				for len(todo) > 0 && len(seen) < tc.most {
+					path := todo[0]
+					if todo = todo[1:]; seen[path] {
+						continue
+					}
+					seen[path] = true
+					a := v.get(path)
+					switch {
+					case a.Status == 200:
+					case a.Status == 303:
+						todo = append(todo, a.Header.Get("Location"))
+						continue
+					case a.Status == 403 && name != "m.okafor" && from[path] == "": // a link to a page that the person may not open is a mistake
+						continue
+					case a.Status == 404 && tc.opts.Size != demo.Usual && strings.Contains(path, machineOf(demo.LongName)), a.Status == 404 && strings.Contains(path, machineOf("kiosk-lobby-01")):
+						continue // not in this estate
+					default:
+						t.Errorf("%s as %s, from %q: status %d\n%.300s", path, name, from[path], a.Status, a.text())
+						continue
+					}
+					if !strings.HasPrefix(a.Header.Get("Content-Type"), "text/html") {
+						continue
+					}
+					v.checkPage(a)
+					if tc.opts.Hostile && strings.Contains(a.Body, "<script>alert(1)") {
+						t.Errorf("%s has a hostile text that is no text", path)
+					}
+					for _, m := range link.FindAllStringSubmatch(a.Body, -1) {
+						if to, _, _ := strings.Cut(html.UnescapeString(m[1]), "#"); inside.MatchString(to) && !seen[to] {
+							todo = append(todo, to)
+							from[to] = path
+						}
+					}
+				}
+				if len(seen) < min(len(pages), 5) {
+					t.Errorf("only %d pages were opened as %s", len(seen), name)
+				}
+			}
+		})
+	}
 }

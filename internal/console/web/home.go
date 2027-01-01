@@ -55,10 +55,13 @@ type homeScan struct {
 	New, Fixed       int
 	Missing          []homeMissing
 	MissingMore      int
+	Paused           int // machines that nobody scans: their numbers are of their last scan
 }
 
 type homeMissing struct {
-	Name, Href, Why, Fix string
+	Word, Name, Href, Why string
+	// Fix is where a login can be repaired, "" when that is not what it takes.
+	Fix string
 }
 
 // homeSky is one machine in the picture of the last scan.
@@ -72,7 +75,7 @@ type homeRisk struct {
 	Name, Href, Icon, System, Owner string
 	Scale                           Scale
 	Attacked                        int
-	Missing                         bool
+	Missing                         string
 }
 
 // homeOne are the facts about the only machine.
@@ -125,6 +128,7 @@ func (s *Server) home(w http.ResponseWriter, r *Request) error {
 		page.TrendSay, page.Since = trendWords(r.Now, page.Home.Trend)
 	}
 	page.scan(r)
+	page.Scan.Paused = state.Paused
 	page.machines(s, r)
 	page.lead(r.Now)
 	if page.MachinesTotal == 1 && state.Paused == 0 {
@@ -235,9 +239,21 @@ func (p *homePage) scan(r *Request) {
 		p.Scan = &homeScan{}
 	}
 	for _, m := range p.Missing {
-		p.Scan.Missing = append(p.Scan.Missing, homeMissing{Name: core.Visible(m.Machine.Name, 60), Href: "/machines/" + m.Machine.ID, Why: troubleWords(m.Trouble), Fix: "/settings/logins/refused/" + m.Machine.ID})
+		x := homeMissing{Word: blindWord(m.MachineState), Name: core.Visible(m.Machine.Name, 60), Href: "/machines/" + m.Machine.ID, Why: core.VersionStateLabel(m.Versions)}
+		if m.Failed() {
+			x.Why, x.Fix = troubleWords(m.Trouble), "/settings/logins/refused/"+m.Machine.ID
+		}
+		p.Scan.Missing = append(p.Scan.Missing, x)
 	}
 	p.Scan.MissingMore = p.MissingTotal - len(p.Missing)
+}
+
+// blindWord is the mark of a machine of which nobody knows what is open.
+func blindWord(m core.MachineState) string {
+	if m.Failed() {
+		return "Not scanned"
+	}
+	return "Not compared"
 }
 
 // troubleWords is why a machine was not scanned, in a few words.
@@ -252,14 +268,14 @@ func (p *homePage) machines(s *Server, r *Request) {
 		return // with few machines the list above says it all (BUILD 6 of design A)
 	}
 	for _, m := range p.Home.Machines {
-		x := homeSky{Name: core.Visible(m.Machine.Name, 60), Href: "/machines/" + m.Machine.ID, Places: newScale(m.Severities, "").Places, Missing: m.Trouble != core.TroubleNone && m.Trouble != core.TroubleRepaired}
+		x := homeSky{Name: core.Visible(m.Machine.Name, 60), Href: "/machines/" + m.Machine.ID, Places: newScale(m.Severities, "").Places, Missing: m.Blind()}
 		x.Words = x.Name + ": " + strings.ToLower(newScale(m.Severities, "").Words())
 		if x.Missing {
-			x.Words += ", not scanned"
+			x.Words += ", " + strings.ToLower(blindWord(m.MachineState))
 		}
 		p.Sky = append(p.Sky, x)
 		if len(p.Risk) < 5 && m.Severities.Total() > 0 {
-			p.Risk = append(p.Risk, homeRisk{Name: x.Name, Href: x.Href, Icon: machineIcon(m.Kind, m.OS), System: core.Visible(m.OS, 60), Owner: core.Visible(m.Owner, 60), Scale: newScale(m.Severities, ""), Attacked: m.Attacked, Missing: x.Missing})
+			p.Risk = append(p.Risk, homeRisk{Name: x.Name, Href: x.Href, Icon: machineIcon(m.Kind, m.OS), System: core.Visible(m.OS, 60), Owner: core.Visible(m.Owner, 60), Scale: newScale(m.Severities, ""), Attacked: m.Attacked, Missing: map[bool]string{true: blindWord(m.MachineState)}[x.Missing]})
 		}
 	}
 	p.SkyMore = p.MachinesTotal - len(p.Sky)

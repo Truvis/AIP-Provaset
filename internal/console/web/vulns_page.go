@@ -395,7 +395,7 @@ func (p *vulnPage) readAt() (at time.Time) {
 
 func (p *vulnPage) closes() {
 	total := p.CVEs.Total()
-	if p.Kind == core.VulnSetting || p.VulnDetail.Fix.Kind == core.FixRelease || total == 0 {
+	if p.Kind == core.VulnSetting || p.VulnDetail.Fix.Kind == core.FixRelease || p.VulnDetail.Fix.Kind == core.FixUnread || total == 0 { // reading closes nothing
 		return
 	}
 	c := &vulnCloses{}
@@ -504,7 +504,7 @@ func (p *vulnPage) steps() {
 			x.Text = "Restart what still uses the old version"
 			if fix.Ecosystem == model.EcosystemDeb {
 				c := newCommand("sudo needrestart -r l")
-				x.Command = &c
+				x.Command, x.Note = &c, "needrestart comes with sudo apt-get install needrestart"
 			}
 		}
 		if x.Now && !updated { // the first step is done, and the page shows that

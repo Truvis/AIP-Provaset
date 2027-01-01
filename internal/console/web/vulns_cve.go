@@ -44,7 +44,7 @@ type cveGroup struct {
 
 type cveRow struct {
 	Name, Href, System, Icon string
-	Answer                   core.Answer // "" without an open finding
+	Answer                   core.Answer // "" for a machine that does not have it
 	Why                      string
 	Code                     string // what was read, before Why
 }
@@ -170,6 +170,9 @@ func cveHead(x core.CVEPage) string {
 // vulnerability does.
 func (s *Server) cveRow(ctx context.Context, r *Request, m core.CVEMachine) (cveRow, error) {
 	row := cveRow{Name: core.Visible(m.Machine.Name, 100), Href: "/machines/" + m.Machine.ID, System: core.Visible(m.OS, 60), Icon: machineIcon(m.Kind, m.OS), Why: core.Visible(m.Reason, 300)}
+	if m.Mark == model.MarkUnknown {
+		row.Answer = core.AnswerNotChecked
+	}
 	if m.FindingID != "" {
 		row.Answer, row.Href = m.Applies, vulnHref(m.Vulnerability)+"#on-"+m.Machine.ID
 		d, err := s.opts.Services.Findings.Get(ctx, r.Principal, m.FindingID)
@@ -178,9 +181,11 @@ func (s *Server) cveRow(ctx context.Context, r *Request, m core.CVEMachine) (cve
 		}
 		conditions, alone := core.ConditionsOf(d.Finding, d.Result, d.Detection, "")
 		if a := core.Judge(conditions, alone); err == nil && a.Answer == m.Applies && a.Why != "" {
-			row.Code, row.Why = core.Visible(a.Why, 200), ""
-			if m.Applies == core.AnswerProtected {
-				row.Why = "stands in the way"
+			row.Why = core.Visible(a.Why, 200)
+			if slices.ContainsFunc(conditions, func(c core.AppliesCondition) bool { return c.Code && c.Read == a.Why }) {
+				if row.Code, row.Why = row.Why, ""; m.Applies == core.AnswerProtected {
+					row.Why = "stands in the way"
+				}
 			}
 		} else if m.Installed != "" {
 			row.Code, row.Why = m.Installed, "has the flaw"

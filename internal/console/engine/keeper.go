@@ -20,6 +20,9 @@ type KeeperOptions struct {
 	// machine for the reports about the past. Audit is how long an entry of
 	// the audit log is kept.
 	ScanReports, Audit time.Duration
+	// Warm computes what the dashboard shows about the past, at the start and once an hour,
+	// so that nobody waits for it. Nil does nothing.
+	Warm func(ctx context.Context) error
 }
 
 // Keeper is the worker that ends exceptions and deletes what is past its
@@ -71,6 +74,11 @@ func (k *Keeper) Run(ctx context.Context) error {
 		if round%int(measureEvery/sweepEvery) == 0 {
 			if err := k.opts.Store.Update(ctx, func(tx core.Tx) error { return tx.MeasureLate(ctx) }); err != nil && ctx.Err() == nil {
 				k.log.Error("how many findings are late could not be written down", "error", err)
+			}
+			if k.opts.Warm != nil {
+				if err := k.opts.Warm(ctx); err != nil && ctx.Err() == nil {
+					k.log.Error("the numbers of the past weeks could not be computed", "error", err)
+				}
 			}
 		}
 		if round%int(purgeEvery/sweepEvery) == 0 {

@@ -652,13 +652,22 @@ func (s *VulnService) homeMachines(ctx context.Context, r Reader, out *Home) err
 	var list []HomeMachine
 	for _, m := range states {
 		x := HomeMachine{m, on[m.Machine.ID]}
-		if m.Trouble != TroubleNone && m.Trouble != TroubleRepaired {
-			if out.MissingTotal++; len(out.Missing) < 2 {
-				out.Missing = append(out.Missing, x)
-			}
+		if m.Blind() {
+			out.MissingTotal++
+			out.Missing = append(out.Missing, x)
 		}
 		list = append(list, x)
 	}
+	slices.SortStableFunc(out.Missing, func(a, b HomeMachine) int {
+		switch {
+		case a.Failed() == b.Failed():
+			return 0
+		case a.Failed():
+			return -1
+		}
+		return 1
+	})
+	out.Missing = out.Missing[:min(len(out.Missing), 2)]
 	slices.SortStableFunc(list, func(a, b HomeMachine) int {
 		x, y := a.Severities, b.Severities
 		return cmp.Or(y.Critical-x.Critical, y.High-x.High, b.Attacked-a.Attacked, y.Medium-x.Medium, y.Low-x.Low, y.NotRated-x.NotRated, y.Info-x.Info)
@@ -1002,7 +1011,7 @@ func (s *VulnService) conditions(ctx context.Context, r Reader, h *VulnMachine, 
 	if det == nil || f.Origin != OriginDetection {
 		return nil
 	}
-	if d.Summary == "" {
+	if d.Summary == "" && !(d.Fix.Kind == FixUnread && d.Fix.Package == "") { // then its flaws are of many programs
 		d.Summary = firstSentences(det.Summary, 260)
 	}
 	for _, x := range det.Mitigations {

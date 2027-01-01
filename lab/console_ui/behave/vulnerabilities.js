@@ -45,7 +45,7 @@ module.exports = async ({ ok, visit }) => {
   await Promise.all([v.tab.waitForNavigation(), v.tab.selectOption("#status", "accepted")]);
   ok(await v.seen("#ask textarea") && !(await v.seen(".tags .pill")), "to accept a risk it asks for a reason first");
   await v.tab.fill("#ask textarea", "The window is on Sunday."); await v.press("#ask .btn.main");
-  ok((await v.text(".tags .pill")) === "Accepted" && /accepted the risk until/.test(await v.text(".acts-l li")), "accepted, with who and until when");
+  ok((await v.text(".tags .pill")) === "Accepted" && /accepted the risk/.test(await v.text(".acts-l li")) && /until \d+ \w+ \d{4}/.test(await v.text(".said")), "accepted, with who and until when");
   await v.to("/"); ok(number(await v.text(".sum .v")) === toFix - 1, "the dashboard follows");
   await v.to(OPENSSH); await Promise.all([v.tab.waitForNavigation(), v.tab.selectOption("#status", "open")]);
   await v.to("/"); ok(number(await v.text(".sum .v")) === toFix, "and back again");
@@ -93,8 +93,8 @@ module.exports = async ({ ok, visit }) => {
       await v.tab.keyboard.press("Tab");
       const s = await v.tab.evaluate(() => {
         const e = document.activeElement; if (!e || e === document.body) return null;
-        const r = e.getBoundingClientRect(), c = getComputedStyle(e), p = e.nextElementSibling && getComputedStyle(e.nextElementSibling);
-        return { name: (e.getAttribute("aria-label") || e.labels?.[0]?.innerText || e.innerText || e.title || e.getAttribute("placeholder") || "").trim().slice(0, 40), tag: e.tagName, out: r.bottom < 0 || r.top > innerHeight, mark: c.outlineStyle !== "none" && parseFloat(c.outlineWidth) > 0 || c.boxShadow !== "none" || !!e.closest("label,.find") || p?.outlineStyle !== "none" };
+        const r = e.getBoundingClientRect(), c = getComputedStyle(e), a = getComputedStyle(e, "::after"), p = e.nextElementSibling && getComputedStyle(e.nextElementSibling);
+        return { name: (e.getAttribute("aria-label") || e.labels?.[0]?.innerText || e.innerText || e.title || e.getAttribute("placeholder") || "").trim().slice(0, 40), tag: e.tagName, out: r.bottom < 0 || r.top > innerHeight, mark: c.outlineStyle !== "none" && parseFloat(c.outlineWidth) > 0 || a.outlineStyle !== "none" && a.content !== "none" || c.boxShadow !== "none" || !!e.closest("label,.find") || p?.outlineStyle !== "none" };
       });
       if (!s) break;
       stops.push(s.name); if (!s.name || s.out || !s.mark) bad ||= JSON.stringify(s);
@@ -112,7 +112,7 @@ module.exports = async ({ ok, visit }) => {
   ok(await v.seen(".ctl .btn[type=submit]") && await v.seen(".conds") && !(await v.seen("[data-copy]")), "no script: a button to save, and the conditions");
   await v.tab.selectOption("#status", "accepted"); await v.press(".ctl form .btn[type=submit]");
   ok(await v.seen("#ask textarea"), "no script: it asks for the reason too");
-  await v.press("#ask .btn.main"); ok(/Write a reason/.test(await v.text("#ask")), "no script: a mistake stands at its field");
+  await v.tab.fill("#ask textarea", "  "); await v.press("#ask .btn.main"); ok(/Write a reason/.test(await v.text("#ask")), "no script: a mistake stands at its field");
   await v.to("/"); ok(await v.seen(".plot rect.f1"), "no script: the chart is drawn");
   await v.tab.fill(".find input", "openssh"); await Promise.all([v.tab.waitForNavigation(), v.tab.keyboard.press("Enter")]);
   ok((await v.texts(".hits li")).length > 5, "no script: the search has its page");

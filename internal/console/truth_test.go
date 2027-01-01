@@ -93,10 +93,10 @@ func TestWebServerThatHidesItsVersion(t *testing.T) {
 		t.Errorf("the machine: %v", m)
 	}
 	const why = "The server shows no version that a detection could compare, so nothing could be decided."
-	c.page("/?view=management", "Nothing is open where we looked.", "On 1 machine not everything could be checked.").hasNot("Nothing is open on")
-	c.page("/?view=security", "1 web address shows no version that every detection could compare, so its flaws are not known.").hasNot("Nothing is open on")
+	for _, page := range []string{"/", "/vulnerabilities"} {
+		c.page(page, "Nothing could be compared", "What is open on the machine is not known.").hasNot("Nothing to fix")
+	}
 	c.page("/machines/"+id, "Not decided.", why, "Nothing could be compared").hasNot("Nothing open").hasNot("found no flaw")
-	c.page("/machines/"+id+"/findings", "An empty list says nothing here", "No detection got an answer from the last scan").hasNot("Nothing is open on this machine")
 	c.page("/machines", "Shows no version")
 	c.page("/machines?versions=undecided", "shop")
 	c.page("/scans/"+scan, "the server shows no version that a detection could compare").hasNot("Everything that was asked for")
@@ -116,7 +116,7 @@ func TestWebServerThatHidesItsVersion(t *testing.T) {
 		t.Errorf("the other machine: %v", m)
 	}
 	c.page("/machines/"+fixed, "Nothing open in what was read")
-	c.page("/machines/"+fixed+"/findings", "Nothing is open on this machine", "The last scan checked 1 detection here")
+	c.page("/", "Nothing to fix on 1 machine", "1 is paused.").hasNot("All 1 machines").hasNot("The machine was scanned.")
 	if r := reportText(t, e, core.ReportExecutive); !strings.Contains(r, "The machine was checked with 1 detection.") {
 		t.Errorf("the executive report: %s", r)
 	}
@@ -147,7 +147,7 @@ func TestScansThatAreTooOld(t *testing.T) {
 	a, _ := mounted(c, e, "debian12")
 	b, _ := mounted(c, e, "rocky9")
 	scanned(t, c, a, b)
-	const lead, looked, never = "/?view=management", "on 1 of 2 machines.", "not checked, so the numbers"
+	const lead, looked, never = "/", "OpenSSH is out of date", "No scan for days"
 	c.page(lead, looked).hasNot(never)
 	today := time.Now().UTC().Format(time.DateOnly)
 	checked := func() string {
@@ -177,8 +177,8 @@ func TestScansThatAreTooOld(t *testing.T) {
 	}
 	back(2 * time.Hour)
 	day := time.Now().Add(-8*24*time.Hour - time.Hour).UTC().Format("2 January 2006")
-	c.page(lead, "Two of 2 machines were not checked, so the numbers may be higher.")
-	c.page("/?view=security", "2 of 2 machines were not checked", "Not scanned lately", "Scan it again")
+	c.page(lead, looked, "Not scanned debian12 "+never, "Not scanned rocky9 "+never)
+	c.page("/vulnerabilities", looked, "2 machines were not scanned")
 	c.page("/machines/"+a, "Not checked since "+day+".", "The last scan was good and is more than 8 days ago. No scan has looked at it since.", "Check again").hasNot("A failed scan closes nothing")
 	c.page("/machines?checked=false", "debian12", "rocky9", "Last scan is old")
 	c.page("/access", "2 machines were not checked.", "Not scanned lately: 2 machines", "Scan these again").hasNot("could be read.")
@@ -228,9 +228,9 @@ func TestPackagesThatCannotBeRead(t *testing.T) {
 	}
 	for _, tt := range []struct {
 		hidden    []string
-		why, lead string
+		why, lead string // lead is the title of what nobody knows to be there
 	}{
-		{[]string{"var/lib/dpkg/status"}, "The list of installed packages could not be read, so nothing was compared with the version data.", "It is not known whether this is installed."},
+		{[]string{"var/lib/dpkg/status"}, "The list of installed packages could not be read, so nothing was compared with the version data.", "Installed software could not be read"},
 		{[]string{"etc/os-release", "usr/lib/os-release"}, "The release of the system could not be read, so nothing was compared with the version data.", ""},
 	} {
 		back := hide(tt.hidden)
@@ -240,8 +240,9 @@ func TestPackagesThatCannotBeRead(t *testing.T) {
 		}
 		c.page("/machines/"+id, tt.why).hasNot("has no version data")
 		c.page("/machines?versions=unread", "debian12", "Packages not read")
+		c.page("/", "Not compared debian12 The packages could not be read")
+		c.page("/vulnerabilities", "1 machine could not be compared")
 		c.page("/machines?versions=none").hasNot("debian12")
-		c.page("/?view=security", "1 machine with a package list or a release that could not be read").hasNot("unknown: ,")
 		if r := reportText(t, e, core.ReportCoverage); !strings.Contains(r, tt.why) || strings.Contains(r, "no version data for") {
 			t.Errorf("%s: the coverage report: %s", tt.hidden, r)
 		}
@@ -252,7 +253,7 @@ func TestPackagesThatCannotBeRead(t *testing.T) {
 			if kind := text(list, "items.0.fix.kind"); kind != "unread" {
 				t.Fatalf("the kind of the finding is %q: %v", kind, list)
 			}
-			c.page("/findings/"+f, tt.lead, "Install nothing because of this finding.", "the access to this machine").hasNot("The package is installed").hasNot("Another build").hasNot("install the package of this release")
+			c.page("/findings/"+f, tt.lead, "Let the scanner read what is installed", "See what could not be read on debian12", "Not checked").hasNot("Closes").hasNot("is out of date").hasNot("Run this on").hasNot("Another build").hasNot("install the package of this release")
 		}
 		if n := at(c.want("/api/v1/findings/counts?machine="+id+"&state=open"), "total"); n.(float64) < before.(float64) {
 			t.Errorf("%s: %v findings are open, %v were", tt.hidden, n, before)
@@ -301,15 +302,16 @@ func TestPausedMachinesAreCounted(t *testing.T) {
 	other, _ := mounted(c, e, "rocky9")
 	scanned(t, c, old, other)
 	scanned(t, c, old, other) // after the first scan the page is another one
-	const lead = "/?view=management"
-	c.page(lead, "on 1 of 2 machines.").hasNot("paused").hasNot("not checked, so")
+	const lead = "/"
+	c.page(lead, "OpenSSH is out of date", "3 to fix").hasNot("aused").hasNot("Not scanned")
 	c.call("PATCH", "/api/v1/machines/"+old, map[string]any{"enabled": false}, 200)
-	c.page(lead, "on 1 of 2 machines.", "1 machine is paused and was not checked.").hasNot("1 of 1 machine").hasNot("not checked, so")
+	c.page(lead, "OpenSSH is out of date", "3 to fix", "Paused 1 machine").hasNot("1 of 1 machine").hasNot("Not scanned")
+	c.page("/vulnerabilities", "1 machine is paused")
 	if r := reportText(t, e, core.ReportExecutive); !strings.Contains(r, "on 1 of 2 machines") {
 		t.Errorf("the report has other numbers: %s", r)
 	}
 	c.call("PATCH", "/api/v1/machines/"+other, map[string]any{"enabled": false}, 200)
-	c.page(lead, "on 1 of 2 machines.", "2 machines are paused and were not checked.").hasNot("No machine is switched on").hasNot("Add the first machine").hasNot("of 0 machines were")
+	c.page(lead, "OpenSSH is out of date", "3 to fix", "Paused 2 machines").hasNot("No machine is switched on").hasNot("Add the first machine").hasNot("of 0 machines were")
 	c.page("/access", "All 2 machines are paused").hasNot("There is nothing to log in to")
 }
 
@@ -385,26 +387,19 @@ func TestNumbersAndDaysOnThePages(t *testing.T) {
 	all()
 	c.page("/scans", "The last scan of all machines ran today", "It checked all 2 machines that there were.")
 
-	// The data for Debian was read three days after that for Red Hat.
-	feed, detection := "", ""
+	detection := ""
 	for _, x := range at(c.want("/api/v1/findings?machine="+id+"&state=open&limit=200"), "items").([]any) {
-		if text(x, "origin") == "feed" {
-			feed = text(x, "id")
-		} else {
+		if text(x, "origin") != "feed" {
 			detection = text(x, "id")
 		}
 	}
-	c.page("/findings/"+feed, "read 23 December 2026, 18:00 UTC").hasNot("read 20 December 2026")
-
 	open := int(at(c.want("/api/v1/findings/counts?machine="+id+"&state=open"), "total").(float64))
 	c.page("/machines/"+id, fmt.Sprint(" of ", open, " findings")).hasNot("under an exception")
-	c.page("/machines/"+id+"/findings", fmt.Sprint(open, " open findings in ")).hasNot("under an exception")
 	c.call("POST", "/api/v1/exceptions", map[string]any{"kind": "accepted_risk", "scope": "finding", "ids": []string{detection}, "reason": "Only the lab can reach it", "expires_at": time.Now().AddDate(0, 0, 30).Format(time.DateOnly)}, 201)
 	if n := int(at(c.want("/api/v1/findings/counts?machine="+id+"&state=open"), "total").(float64)); n != open-1 {
 		t.Fatalf("%d are open, %d were", n, open)
 	}
 	c.page("/machines/"+id, fmt.Sprint(" of ", open-1, " findings"), "1 more is under an exception.")
-	c.page("/machines/"+id+"/findings", fmt.Sprint(open-1, " open findings and 1 under an exception in "))
 	rest := map[string][]string{} // one exception for each flaw
 	for _, x := range at(c.want("/api/v1/findings?machine="+id+"&state=open&limit=200"), "items").([]any) {
 		rest[text(x, "detection_id")] = append(rest[text(x, "detection_id")], text(x, "id"))
@@ -422,7 +417,7 @@ func TestNumbersAndDaysOnThePages(t *testing.T) {
 
 	for _, x := range at(c.want("/api/v1/fixes"), "items").([]any) {
 		if text(x, "package") == "openssl" && text(x, "kind") == "update" {
-			c.page("/fixes/"+text(x, "key"), "sudo needrestart -r l lists them. A plain system does not have that tool: sudo apt-get install needrestart brings it.")
+			c.page("/fixes/"+text(x, "key"), "sudo needrestart -r l", "needrestart comes with sudo apt-get install needrestart")
 		}
 	}
 }

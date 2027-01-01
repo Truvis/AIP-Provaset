@@ -91,7 +91,7 @@ func (t *deskTx) MachineStates(ctx context.Context) ([]core.MachineState, error)
 		if !m.Enabled {
 			continue
 		}
-		x := core.MachineState{Machine: m.Ref(), OS: m.OS, Owner: m.Owner, Kind: m.Kind, ReadAt: m.LastGoodScanAt}
+		x := core.MachineState{Machine: m.Ref(), OS: m.OS, Owner: m.Owner, Kind: m.Kind, ReadAt: m.LastGoodScanAt, Versions: m.VersionState}
 		if issue, bad := m.Issue(m.waiting); bad {
 			x.Trouble = issue.Trouble
 		}

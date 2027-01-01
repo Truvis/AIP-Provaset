@@ -215,8 +215,8 @@ func (t *tx) VulnDates(ctx context.Context, f core.FindingFilter) ([]core.VulnPl
 
 func (t *tx) MachineStates(ctx context.Context) ([]core.MachineState, error) {
 	return all(ctx, t, func(row scanner) (m core.MachineState, err error) {
-		return m, row.Scan(&m.Machine.ID, &m.Machine.Name, &m.OS, &m.Owner, &m.Kind, &m.Trouble, at{&m.ReadAt})
-	}, "SELECT m.id, m.name, m.os, m.owner, m.kind, "+t.trouble()+", m.last_good_scan_at FROM machines m WHERE m.removed_at = 0 AND m.enabled = 1 ORDER BY m.name, m.id")
+		return m, row.Scan(&m.Machine.ID, &m.Machine.Name, &m.OS, &m.Owner, &m.Kind, &m.Trouble, &m.Versions, at{&m.ReadAt})
+	}, "SELECT m.id, m.name, m.os, m.owner, m.kind, "+t.trouble()+", m.version_state, m.last_good_scan_at FROM machines m WHERE m.removed_at = 0 AND m.enabled = 1 ORDER BY m.name, m.id")
 }
 
 // VulnPlaces returns one for each thing, in their order.
