@@ -3,9 +3,15 @@ package collect
 import (
 	"context"
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"provaset/internal/model"
 )
@@ -173,5 +179,45 @@ func TestDpkgDepends(t *testing.T) {
 	}
 	if !slices.Equal(needs["nginx"], []string{"init-system-helpers", "libssl3", "libc6", "libc6-udeb", "python3"}) || !slices.Equal(needs["libssl3"], []string{"libssl3t64"}) {
 		t.Errorf("%v", needs)
+	}
+}
+
+// The condition for find is asked of a real find: a file that was read in the second in which
+// it came, an hour, a day or a year later is found, and one that nobody has read is not.
+func TestFindsFilesThatWereRead(t *testing.T) {
+	out, err := exec.Command("find", "--version").Output()
+	if err != nil || !strings.Contains(string(out), "GNU") {
+		t.Skip("there is no find of GNU")
+	}
+	dir := t.TempDir()
+	want := ""
+	for i, after := range []time.Duration{-time.Hour, -time.Second, 5 * time.Millisecond, time.Hour, 24 * time.Hour, 24*time.Hour + time.Second, 300 * time.Hour} {
+		f := filepath.Join(dir, strconv.Itoa(i))
+		if err := os.WriteFile(f, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		for range 3 { // setting the time of the access changes that of the last change
+			fi, err := os.Stat(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chtimes(f, time.Unix(0, fi.Sys().(*syscall.Stat_t).Ctim.Nano()).Add(after), fi.ModTime()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if after > 0 {
+			want += strconv.Itoa(i)
+		}
+	}
+	r := &runLook{c: &collector{t: newScript(scriptedAnswer{pattern: ".", out: ""}), live: true, facts: debianWith()}, ctx: context.Background(), boot: testBoot, bins: map[string][]string{"find": {"/usr/bin/find"}}, lists: map[string]*packageFiles{"x": {files: []string{"/usr/bin/x"}}}}
+	r.lastAccess(map[string][]byte{uptimeFile: []byte("100 1"), ownMountsFile: []byte("28 1 254:1 / / rw,relatime shared:1 - ext4 /dev/vda1 rw")})
+	argv := r.c.t.(*scripted).calls[0]
+	at := strings.Index(argv, "( -used")
+	args := append([]string{dir, "-type", "f"}, strings.Fields(argv[at:strings.Index(argv, " -printf")])...)
+	got, err := exec.Command("find", append(args, "-printf", "%f\\n")...).Output()
+	names := strings.Fields(string(got))
+	slices.Sort(names)
+	if err != nil || strings.Join(names, "") != want {
+		t.Errorf("%v: %q, want %q", err, names, want)
 	}
 }

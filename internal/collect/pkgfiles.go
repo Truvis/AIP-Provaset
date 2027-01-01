@@ -371,7 +371,9 @@ func (r *runLook) lastAccess(files map[string][]byte) {
 		if len(roots) == 0 || !good {
 			return
 		}
-		argv := slices.Concat([]string{"find", "-H"}, roots, more, []string{"-type", "f", "-atime", "-" + strconv.FormatInt(days, 10), "-printf", `%A@ %C@ %p\n`})
+		// "-used" compares the last access with the last change. The three together are every file
+		// that was read after it came, and on a machine that is a few days old that is a small part.
+		argv := slices.Concat([]string{"find", "-H"}, roots, more, []string{"-type", "f", "-atime", "-" + strconv.FormatInt(days, 10), "(", "-used", "+0", "-o", "-used", "-1", "-o", "-used", "1", ")", "-printf", `%A@ %C@ %p\n`})
 		res, err := r.slow(argv...)
 		// A directory that is not there has no file. Everything else that find could not do means that
 		// a file can be missing in its answer.
