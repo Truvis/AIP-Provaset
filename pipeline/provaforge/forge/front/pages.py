@@ -223,9 +223,17 @@ def names_a_default(quote: str, value: str) -> bool:
     is 120 seconds", "(enabled by default)". Advice to switch something off states none."""
     text = normalize_ws(quote)
     words = templates.ON_WORDS if value.lower() in templates.ON_WORDS else templates.OFF_WORDS if value.lower() in templates.OFF_WORDS else (value,)
-    text = re.sub(r"\b(?:non|not (?:in |by |the |a )?)[ -]?defaults?\b", " ", text, flags=re.IGNORECASE)  # "in non-default configurations with X on" says that X is off
+    text = _NO_DEFAULT.sub(" ", text)
     return bool(re.search(r"\bdefaults?\b|\b(?:if|when) (?:it is |this is )?(?:not|un)[ -]?(?:set|specified|given)\b", text, re.IGNORECASE)
                 and any(re.search(_term(word), text, re.IGNORECASE) for word in words if re.search(r"\w", word)))
+
+
+_NO_DEFAULT = re.compile(r"\b(?:non|not (?:in |by |the |a )?)[ -]?defaults?\b", re.IGNORECASE)  # "in non-default configurations with X on" says that X is off
+
+
+def about_unset(quote: str) -> bool:
+    """Whether a sentence speaks about machines on which nobody wrote the setting: "all without X are vulnerable", "X is on by default"."""
+    return bool(_DEFAULT.search(_NO_DEFAULT.sub(" ", normalize_ws(quote))))
 
 
 _ON = r"(?:enabled?|enabling|enables|on|yes|true|activated?|turned on|switched on)"

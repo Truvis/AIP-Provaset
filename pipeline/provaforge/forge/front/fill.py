@@ -163,7 +163,7 @@ def _band(everything: list[dict[str, Any]], defaults: list[dict[str, Any]], plat
         value = value_of(claim)
         scope = any_reader if value and _opens(check, value) else sure
         entry = (compare._versions(said) if several else scope.limits(said), value, names.platform(claim["about"]["platform"]))
-        if value and _opens(check, value) and not any(pages.names_a_default(source["quote"], value) for source in claim["sources"]):
+        if value and _opens(check, value) and not any(pages.names_a_default(source["quote"], value) or claim["basis"] == "quoted" and pages.about_unset(source["quote"]) for source in claim["sources"]):
             # Advice to switch something off does not say that it is on, and "in non-default configurations with X on" says the
             # opposite. Two readers who conclude the same can be wrong together.
             lines.append(f"{claim['id']} concludes that {key} is {value} when it is not set, and no sentence says so. Such a machine gets an unknown answer. The manual of each version would tell.")

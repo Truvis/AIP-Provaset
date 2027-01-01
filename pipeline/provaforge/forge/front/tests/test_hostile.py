@@ -199,7 +199,10 @@ def test_a_sentence_about_off_says_nothing_about_on():
     pair = reading(said)
     claims = compare.compare(CVE, given, both(CVE, given, pair, pair), made_at=NOW)
     form = fill.fill(claims, ROWS, made_at=NOW)
-    assert claims["claims"][0]["basis"] == "model" and form["origin"] == "model" and not form["complete_statement"]["value"]
+    assert claims["claims"][0]["basis"] == "model" and not form["complete_statement"]["value"]
+    # Both readers turned the sentence round, so somebody who has not read it is asked before it gets into a check.
+    (open_,) = compare.open_differences(claims)
+    assert (open_["field"], open_["claims"], bool(open_["question"])) == ("direction", ["c01"], True) and form["shape"]["id"] == "package-only"
 
 
 # --- a statement about a part of the machines

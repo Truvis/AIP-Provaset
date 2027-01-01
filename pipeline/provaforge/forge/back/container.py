@@ -409,11 +409,20 @@ class Lab:
 
     def _answer(self, one: Outcome, path: Path, seen: dict[str, dict[str, Any]], marker: bool | None) -> bool:
         """Puts the answers of the check about these facts into the outcome. Returns whether the planted secret is in one of them."""
-        for view, (verdict, text) in zip(seen, self._verdicts(path, list(seen.values()))):
+        # The whole answer is needed only where a secret was planted. To ask for the verdicts together starts one program and not three.
+        whole = marker is None and MARKER in one.case.make
+        said = self._verdicts(path, list(seen.values())) if whole or self.records_only else [(verdict, "") for verdict in self._asked(path, list(seen.values()))]
+        for view, (verdict, text) in zip(seen, said):
             one.answers[view] = verdict
             one.missing[view] = sorted({u["path"] for u in seen[view].get("unknown") or []})[:64]
             one.marker |= marker if marker is not None else MARKER in text or MARKER in json.dumps(seen[view].get("instances") or {})
         return one.marker
+
+    def _asked(self, path: Path, documents: list[dict[str, Any]]) -> list[str]:
+        try:
+            return self.scanner.ask(path, documents)
+        except ScannerError as exc:
+            raise LabError(str(exc)) from None
 
     @staticmethod
     def _empty_is_an_answer(kit: Kit) -> bool:

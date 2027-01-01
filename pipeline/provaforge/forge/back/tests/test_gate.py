@@ -18,15 +18,22 @@ def documents(shape="server-setting", *, proven="yes", complete=True):
     table = states.make_states(form, rows, made_at=NOW)
     check = {"exposure": {"expr": "true", "description": "d", "met": "m", "not_met": "n"} if shape != "package-only" else None, "mitigations": [], "requires": [],
              "tests": [{"name": s["id"], "facts": {}, "expect": {"verdict": E}} for s in table["states"]], "applicability": {"rows": rows}}
+    form |= {"not_read": [], "known_limits": []}
+    table["form_sha256"] = contracts.digest(form)
+    truths = {"set-to-safe": ("not_exposed", U), "set-to-vulnerable": ("exposed", E), "fixed-package": ("not_affected", "not_affected")}
     results = [{"state": s["id"], "proven": proven if s["level"] not in ("facts", "vm") else "not_run", "proof": [], "runs": [], "outcome": "as_wanted", "why_not": None} for s in table["states"]]
-    shown = {"results": results, "marker_found": False, "left_the_lab": False}
+    for entry in results:
+        if entry["state"] in truths and proven == "yes":
+            truth, answer = truths[entry["state"]]
+            entry |= {"truth": truth, "runs": [{"view": "live_root", "by": "container", "answer": answer}]}
+    shown = {"results": results, "marker_found": False, "left_the_lab": False, "engine": "provaset 1", "defaults": [{"kit": "k", "release": "debian 12", "program": "safe", "form": "safe", "words": "off"}]}
     tried = {"classes": [{"class": name, "status": "held", "why": None, "cases": [], "tried": 1} for name in library.attacks_for(shape)]}
     claims = {"claims": [], "differences": [{"id": "d01", "matters": True, "settled_by": "third_reading"}, {"id": "d02", "matters": False, "settled_by": "not_needed"}]}
     return {"form": form, "states": table, "detection": check, "proof": shown, "attacks": tried, "rows": rows, "claims": claims}
 
 
 def decide(docs, **change):
-    given = {"lint": [], "mutations": {"changes": 3, "survived": []}, "elsewhere": [], "rows_checked": "", "quotes_checked": "", "made_at": NOW} | change
+    given = {"lint": [], "mutations": {"changes": 3, "survived": []}, "elsewhere": [], "rows_checked": "", "quotes_checked": "", "front_checked": "", "made_at": NOW} | change
     return gate.decide(docs, **given)
 
 
@@ -89,7 +96,8 @@ def test_a_known_limit_goes_to_a_person_by_name():
 
 
 @pytest.mark.parametrize("change", [{"mutations": None}, {"mutations": {"changes": 3, "survived": ["x"]}}, {"elsewhere": None}, {"elsewhere": ["CVE-1: exposed"]}, {"rows_checked": None},
-                                    {"quotes_checked": None}, {"quotes_checked": "c01: its quote is not on page 1"}])
+                                    {"quotes_checked": None}, {"quotes_checked": "c01: its quote is not on page 1"},
+                                    {"front_checked": None}, {"front_checked": "the form is not the one that the claims fill: check"}])
 def test_a_step_that_did_not_run_did_not_pass(change):
     score = decide(documents(), **change)
     assert (score["decision"], score["tier"]) == ("fall_back", "T2")

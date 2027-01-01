@@ -116,7 +116,7 @@ class Said:
             value = " ".join(claim["values"]).strip() or {"is_on": "on", "is_off": "off"}.get(claim["test"] or "")
             if not value or claim["versions"] or claim["about"]["platform"] or claim["basis"] != "quoted":
                 return None
-            if not any(pages.names_a_default(s["quote"], value) for s in claim["sources"]):
+            if not any(pages.about_unset(s["quote"]) for s in claim["sources"]):
                 return None
             found.add(value)
         return found.pop() if len(found) == 1 else None
