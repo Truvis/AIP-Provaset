@@ -9,6 +9,7 @@ GET    /machines/import/template                     operator
 POST   /machines/selection                           operator
 GET    /machines/selection                           operator
 POST   /machines/change                              operator
+GET    /downloads/Prepare-ProvasetTarget.ps1         operator
 GET    /machines/{id}                                viewer
 GET    /machines/{id}/findings                       viewer
 GET    /machines/{id}/access                         viewer

@@ -348,6 +348,13 @@ func Facts(ctx context.Context, target string, dets []*model.Detection, opts Opt
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.opts.TargetTimeout)
 	defer cancel()
+	if collect.UnderstandsWindows(target) {
+		facts, _, err := s.readWindows(ctx, target, s.trace(target))
+		if err != nil {
+			return nil, err
+		}
+		return facts, nil
+	}
 	if device.Understands(target) {
 		return s.readDevice(ctx, target)
 	}

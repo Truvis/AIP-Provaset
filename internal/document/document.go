@@ -21,6 +21,7 @@ import (
 	"io/fs"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -39,6 +40,12 @@ const (
 	formatVersion = "1.0"
 	prefix        = "facts:"
 	extension     = ".json"
+)
+
+// Ways in which the account was signed in.
+const (
+	ThroughConsole = "console"
+	ThroughSSH     = "ssh"
 )
 
 // States of an answer.
@@ -65,7 +72,11 @@ type Document struct {
 	// no part of a test.
 	Test string `json:"test,omitempty"`
 	// Replaced counts names and addresses that the recorder took out.
-	Replaced int               `json:"replaced,omitempty"`
+	Replaced int `json:"replaced,omitempty"`
+	// HostKeys are the public host keys of the SSH server of the machine, as in the
+	// first two words of ssh_host_ed25519_key.pub. They say of which machine the
+	// answers are (machine.go). Only the reader writes them, never the recorder.
+	HostKeys []string          `json:"host_keys,omitempty"`
 	Answers  map[string]Answer `json:"answers"`
 }
 
@@ -166,12 +177,14 @@ func Parse(raw []byte) (*Document, error) {
 		return nil, errors.New("the time of the recording is missing")
 	case d.Account != "administrator" && d.Account != "standard" && d.Account != "system":
 		return nil, fmt.Errorf("the account %.40q is not known", d.Account)
-	case d.Through != "console" && d.Through != "ssh":
+	case d.Through != ThroughConsole && d.Through != ThroughSSH:
 		return nil, fmt.Errorf("the way %.40q is not known", d.Through)
 	case d.Test != "" && !nameRE.MatchString(d.Test):
 		return nil, errors.New("the name of the test is not usable")
 	case d.Replaced < 0 || len(d.Answers) == 0:
 		return nil, errors.New("the file holds no answers")
+	case len(d.HostKeys) > maxHostKeys || slices.ContainsFunc(d.HostKeys, func(k string) bool { return len(k) > maxHostKey || !hostKeyRE.MatchString(k) }):
+		return nil, errors.New("the host keys do not have the form of host keys")
 	}
 	for id, a := range d.Answers {
 		q, ok := questions[id]

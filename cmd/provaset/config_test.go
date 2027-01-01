@@ -118,6 +118,7 @@ func TestConfigErrors(t *testing.T) {
 		{"unknown target", swap("local:", "gopher://x"), "targets[0]: invalid target"},
 		{"repeated target", minimalConfig + "  - \"local:\"\n", "listed twice"},
 		{"ssh without known_hosts", swap("local:", "ssh://scan@host1"), "ssh.known_hosts_file"},
+		{"windows without known_hosts", swap("local:", "ssh+windows://provaset@host1"), "ssh.known_hosts_file"},
 		{"strict is not a boolean", swap("interval: 6h", "interval: 6h\n  strict: maybe"), `line 9: "maybe" must be true or false`},
 	}
 	for _, c := range cases {

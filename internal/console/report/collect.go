@@ -420,7 +420,7 @@ func (c *collector) readMachines() error {
 // addressOf takes the account name out of a target: a report names no account
 // of a machine.
 func addressOf(target string) string {
-	rest, ssh := strings.CutPrefix(target, "ssh://")
+	rest, ssh := core.CutSSH(target)
 	if !ssh {
 		return target
 	}

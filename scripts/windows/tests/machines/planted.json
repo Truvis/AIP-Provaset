@@ -179,6 +179,26 @@
      2
     ]
    ]
+  },
+  "C:\\ProgramData\\Provaset": {
+   "owner": "PVS-MARKER-7431",
+   "rules": [
+    [
+     "Allow",
+     "PVS-MARKER-7431",
+     2
+    ]
+   ]
+  },
+  "C:\\ProgramData\\ssh": {
+   "owner": "PVS-MARKER-7431",
+   "rules": [
+    [
+     "Allow",
+     "PVS-MARKER-7431",
+     2
+    ]
+   ]
   }
  },
  "names": {

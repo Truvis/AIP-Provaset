@@ -89,6 +89,8 @@ One SSH key for all machines is enough to begin with. The console makes it with 
 4. **The host key.** The console shows the fingerprint that the machine answered with. Print it on the machine itself and compare: `for f in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -l -f "$f"; done`. This makes sure that nobody stands in between. The console does not log in before you have approved it.
 5. **Try it once.** The page says what could be read and what could not, and what that costs. Then start the first scan.
 
+**A Windows machine** is added in the same five steps, with "Windows, over SSH" in the first one. In the place of the commands of step 3 there is one script to download. [WINDOWS_SSH.md](WINDOWS_SSH.md) shows it step by step. It was tried on throwaway machines with Windows Server 2022, 2025 and Windows 11, and with this console on none.
+
 **Nothing to try it on?** `scripts/start-test-targets.sh ssh-vuln` starts a small machine with an old SSH server, which only this machine reaches. Allow its network with `scripts/start-console.sh --networks "YOUR-NETWORK 172.30.77.0/24"`. Add a machine with the address `172.30.77.11`. In the place of step 3 open **Machines, SSH keys** in a second tab, click your key and copy the line of its public half. Then type on the machine with the console `scripts/start-test-targets.sh --console-key "restrict ssh-ed25519 AAAA..."`, with your line between the quotes. The script prints the fingerprints for step 4.
 
 ## 4a. The first days
@@ -207,7 +209,7 @@ There are four kinds, and it gets all of them. With `--for "linux windows"` it g
 
 ## 6. Many machines at once
 
-**Machines, Import a list** takes a CSV file with the columns `name,address,port,user,credential,tags,owner,importance,internet`. Only `address` is needed. `importance` is high, normal or low, and `internet` is yes, no or unknown. You see every line and its problems before anything is stored. Every machine needs the account and the key, too: **Machines, SSH keys**, your key, **Show the commands that put it on a machine**. They are the same for all machines. The host keys then wait under **Machines, Host keys**. Paste what your machines print, and the console finds the pairs.
+**Machines, Import a list** takes a CSV file with the columns `name,address,port,user,credential,tags,owner,importance,internet,system`. Only `address` is needed. `importance` is high, normal or low, `internet` is yes, no or unknown, and `system` is linux or windows, where empty means linux. You see every line and its problems before anything is stored. Every machine needs the account and the key, too: **Machines, SSH keys**, your key, **Show the commands that put it on a machine**. They are the same for all machines. The host keys then wait under **Machines, Host keys**. Paste what your machines print, and the console finds the pairs.
 
 **Discovery** searches a network for machines. It is off until you name the networks: `scripts/start-console.sh --find-in "192.168.1.0/24"`. A search tries port 22 and the ports that you choose. Port 2222 belongs to many SSH servers and to machine controls as well: choose it only for networks without them. An address that does not belong into the list, such as a printer, can be **left out from now on**: no later search connects to it. The page lists these addresses, and one press takes an address back.
 
@@ -441,7 +443,7 @@ More: `sudo docker logs --tail 50 provaset-console`. For the developers, `script
 
 ## 17. What is not there yet
 
-- Windows, VMware and network devices. The version data for them is there. The scanner can read them from the command line (`docs/WINDOWS_TESTING.md` section 0, `docs/DEVICES.md`), and the console has no page for them yet. macOS is not read at all.
+- VMware and network devices. The version data for them is there. The scanner can read them from the command line (`docs/DEVICES.md`), and the console has no page for them yet. The same holds for recorded files of Windows machines (`docs/WINDOWS_TESTING.md` section 0). macOS is not read at all.
 - What is inside of containers. Their number is there, see section 5.
 - An agent, SSH passwords and sudo on the machines. What the account may not read is reported as unknown.
 - Sign-in with a company account (single sign-on), and connections to ticket systems. A link field, webhooks and the API are there.

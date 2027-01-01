@@ -653,7 +653,7 @@ func (s *Server) changedKeyForm(w http.ResponseWriter, r *Request, status int, m
 		return err
 	}
 	g := open[m.ID]
-	page := &changedKeyPage{Machine: m, Host: newHost(m.Name, machineHref(m.ID)), Name: shortName(m.Name), Key: *shown, Form: form, Print: printCommand(shown.Type), Findings: g.Findings,
+	page := &changedKeyPage{Machine: m, Host: newHost(m.Name, machineHref(m.ID)), Name: shortName(m.Name), Key: *shown, Form: form, Print: printCommandOf(m, shown.Type), Findings: g.Findings,
 		Admin: p.Roles.Has(core.RoleAdmin), Operator: p.Roles.Has(core.RoleOperator)}
 	page.Facts = strings.TrimPrefix(core.Visible(m.OS, 60)+" at ", " at ") + core.Visible(m.Address(), 120) + ", " + map[bool]string{true: "no owner", false: "owner " + core.Visible(m.Owner, 60)}[m.Owner == ""] + "."
 	if trusted != nil {

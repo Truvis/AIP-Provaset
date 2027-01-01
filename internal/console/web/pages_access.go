@@ -356,15 +356,18 @@ func (s *Server) keysAgain(ctx context.Context, r *Request, x *accessCause) erro
 	if err != nil {
 		return err
 	}
-	n, account := map[string]int{}, map[string]string{}
+	n, like := map[string]int{}, map[string]core.Machine{} // by the key, and by whether it is Windows
 	var order []string
 	for _, m := range list.Items {
 		if m.CredentialID == "" {
 			continue
 		}
-		if n[m.CredentialID]++; n[m.CredentialID] == 1 {
-			order = append(order, m.CredentialID)
-			account[m.CredentialID] = m.Account()
+		id := m.CredentialID
+		if m.Windows() {
+			id += " windows"
+		}
+		if n[id]++; n[id] == 1 {
+			order, like[id] = append(order, id), m
 		}
 	}
 	slices.SortStableFunc(order, func(a, b string) int { return n[b] - n[a] })
@@ -372,14 +375,18 @@ func (s *Server) keysAgain(ctx context.Context, r *Request, x *accessCause) erro
 		if i == 3 {
 			break
 		}
-		c, err := s.opts.Services.Credentials.Get(ctx, r.Principal, id)
+		c, err := s.opts.Services.Credentials.Get(ctx, r.Principal, like[id].CredentialID)
 		if errors.Is(err, core.ErrNotFound) {
 			continue
 		}
 		if err != nil {
 			return err
 		}
-		setup, err := newKeySetup(account[id], c)
+		limits, err := s.opts.Services.Machines.Limits(ctx, r.Principal)
+		if err != nil {
+			return err
+		}
+		setup, err := keySetupOf(like[id], c, limits.Sources)
 		if err != nil {
 			continue
 		}

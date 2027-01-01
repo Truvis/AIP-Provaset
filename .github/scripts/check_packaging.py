@@ -195,7 +195,8 @@ def parse_dockerfile(text: str) -> list[tuple[str, str]]:
 def dockerignore_allows(rel: str, patterns: list[str]) -> bool:
     """Small model of .dockerignore for the allowlist style used here:
     a leading "*" excludes everything and "!name" lines re-include a top
-    level file or directory. Later "**/" patterns exclude by file name."""
+    level file or directory, or one file by its whole path. Later "**/"
+    patterns exclude by file name."""
     top = rel.strip("/").split("/")[0]
     allowed = True
     for pat in patterns:
@@ -205,6 +206,8 @@ def dockerignore_allows(rel: str, patterns: list[str]) -> bool:
         if body == "*":
             allowed = negate
         elif "/" not in body and "*" not in body and body == top:
+            allowed = negate
+        elif "/" in body and "*" not in body and body == rel.strip("/"):
             allowed = negate
     return allowed
 
@@ -273,7 +276,7 @@ def check_dockerfile() -> None:
     patterns = [ln.strip() for ln in read(".dockerignore").splitlines()
                 if ln.strip() and not ln.strip().startswith("#")]
     check(patterns and patterns[0] == "*", ".dockerignore: must start by excluding everything")
-    for forbidden in (".dev-keys", ".git", "content", "work", "bin"):
+    for forbidden in (".dev-keys", ".git", "content", "work", "bin", "scripts"):
         check(not dockerignore_allows(forbidden, patterns), f".dockerignore: {forbidden} must stay out of the build context")
     context_sources: list[str] = []
     for n, a in ins:

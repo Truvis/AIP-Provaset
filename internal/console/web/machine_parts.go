@@ -282,6 +282,8 @@ type KeySetup struct {
 	Existing []Task
 	// Label is what root cannot do without on systems with SELinux.
 	Label string
+	// Windows is set for a Windows machine, and the others but Again are empty then.
+	Windows *WindowsTasks
 }
 
 // SystemTasks are the commands for one kind of system.
@@ -327,6 +329,12 @@ func newKeySetup(account string, c core.Credential) (*KeySetup, error) {
 
 // removeCommands take the account off a machine again.
 func removeCommands(m core.Machine, c core.Credential) []Task {
+	if m.Windows() {
+		if s, err := core.WindowsSetupFor(c, ""); err == nil {
+			return tasksOf([]core.Command{s.Undo})
+		}
+		return nil
+	}
 	s, err := core.NewAccountSetup(m, c)
 	if err != nil || len(s.Systems) == 0 {
 		return nil

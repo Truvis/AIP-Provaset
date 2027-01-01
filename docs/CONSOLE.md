@@ -113,7 +113,7 @@ Each has a test that fails when the control is removed.
 
 **Host keys.** Nothing is trusted on first use without a person. Adding an SSH machine fetches the host key without logging in, shows the SHA256 fingerprint and the command that prints it on the machine itself, and waits for approval. A scan against an unapproved or changed key fails before authentication. A changed key raises a visible alert with the old and the new fingerprint, and needs approval with fresh proof of identity.
 
-**Where the console may connect.** `ssh://`, `http://` and `https://` targets are allowed. `rootfs:` only for paths listed in the configuration, chosen by name. `local:` and `docker:` are refused. Names are resolved by the console, and the address is checked at connection time against `allowed_networks` and `denied_networks`; the checked address is the one that is dialled. Loopback, link-local (cloud metadata services live there), multicast and unspecified addresses, and the metadata services of clouds that lie in private or shared address space, are refused unless the configuration lists them. IPv4-mapped IPv6 forms are normalised first. HTTP redirects are checked the same way.
+**Where the console may connect.** `ssh://`, `ssh+windows://`, `http://` and `https://` targets are allowed. `rootfs:` only for paths listed in the configuration, chosen by name. `local:` and `docker:` are refused. Names are resolved by the console, and the address is checked at connection time against `allowed_networks` and `denied_networks`; the checked address is the one that is dialled. Loopback, link-local (cloud metadata services live there), multicast and unspecified addresses, and the metadata services of clouds that lie in private or shared address space, are refused unless the configuration lists them. IPv4-mapped IPv6 forms are normalised first. HTTP redirects are checked the same way.
 
 **Authorization.** Every route declares the role it needs in one table. A route without a declaration does not start. A test walks the whole table with every role, with no session, with an expired session and with a token.
 
@@ -140,7 +140,7 @@ The last enabled admin cannot be disabled, deleted or lose the role.
 4. **Access check.** One connection that runs the normal read-only collectors and lists in plain words what could be read, what could not and which detections suffer from it. It creates no finding.
 5. **First scan.**
 
-Other ways in: CSV import (`name,address,port,user,credential,tags,owner`, several tags separated by a semicolon; a preview shows every line with its problem before anything is stored, and lines with a problem can be left out; the host keys of imported machines are fetched in the background and wait for approval, which can be done in bulk with every fingerprint visible), a web address (`https://...`, header check only), and a named offline mount (`rootfs:`). Each machine page says how it is reached and what that method cannot see.
+Other ways in: CSV import (`name,address,port,user,credential,tags,owner,system`, several tags separated by a semicolon; a preview shows every line with its problem before anything is stored, and lines with a problem can be left out; the host keys of imported machines are fetched in the background and wait for approval, which can be done in bulk with every fingerprint visible), a web address (`https://...`, header check only), and a named offline mount (`rootfs:`). Each machine page says how it is reached and what that method cannot see.
 
 ## 7. Scans
 

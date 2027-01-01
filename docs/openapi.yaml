@@ -15462,6 +15462,11 @@ components:
           type: integer
         user:
           type: string
+        system:
+          type: string
+          enum:
+            - linux
+            - windows
         url:
           type: string
         mount:
