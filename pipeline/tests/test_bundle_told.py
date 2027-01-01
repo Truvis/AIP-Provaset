@@ -84,6 +84,13 @@ def test_a_long_list_hides_no_version_behind_its_length():
     assert [(one.kind, one.version) for one, _, _ in found.less] == [("no answer", "7.8.99")]
 
 
+def test_one_version_in_the_middle_of_a_range():
+    """The range became a list of its versions, and one is missing."""
+    before = [line(ranges=[open_from("7.4.0", "2099-0001", fixed="7.4.9")])]
+    now = [line(listed={f"7.4.{n}": ["2099-0001"] for n in range(9) if n != 4}, repaired=[{"from": "7.4.9", "ids": ["2099-0001"]}])]
+    assert [(one.kind, one.version) for one, _, _ in change(DEVICE, before, now).less] == [("no answer", "7.4.4")]
+
+
 def test_another_way_to_compare():
     """Under "dotted1" 9.10 can be lower than 9.9. Not one row has changed."""
     rows = [{"package": "x", "ranges": [open_from("9.0", "2099-0001", fixed="9.9")]}]
@@ -190,7 +197,7 @@ def test_every_file_has_a_name_for_a_person():
         assert system(path) not in (path, name) and not system(path).islower(), name
 
 
-def test_twenty_flaws_of_one_file_are_the_limit_however_large_it_is():
+def test_ten_flaws_of_one_file_are_the_limit_however_large_it_is():
     """One hundredth of Chrome's flaws would be sixty."""
     ids = [f"2099-{n:04d}" for n in range(3000)]
     before = [{"package": "google-chrome", "ranges": [open_from("0", *ids, fixed="159.0")]}]
@@ -198,7 +205,7 @@ def test_twenty_flaws_of_one_file_are_the_limit_however_large_it_is():
     def after(n: int) -> report.MakerChange:
         return change(PROGRAMS, before, [{"package": "google-chrome", "ranges": [open_from("0", *ids[:n], fixed="9.0"), open_from("0", *ids[n:], fixed="159.0")]}])
 
-    for n, stops in ((20, 0), (21, 1)):
+    for n, stops in ((10, 0), (11, 1)):
         found = after(n)
         suspects = report._suspects(found, "https://example.com/{id}")
         assert len(suspects) == n and all(s.other and s.kind == "weaker" for s in suspects)

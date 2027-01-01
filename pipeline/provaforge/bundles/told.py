@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Iterable, Iterator
 
 from ..cvelist import devices, vectors
-from ..cvelist.schemes import branch, parse
+from ..cvelist.schemes import SCHEMES, branch, parse
 from ..microsoft import products
 from .model import FIXED, UNDETERMINED
 from .summary import FIRST_FIX, KNOWN_FIX, NO_ANSWER, WAS_OPEN, WEAKER
@@ -112,18 +112,21 @@ def _lines(old: Statements, new: Statements, fixes: Counter[str]) -> Iterator[Le
             continue
         a, b = line.get("scheme", old.header["scheme"]), other.get("scheme", new.header["scheme"])
         newest = _newest(line, a)
+        # Where versions have no order every one of them is a branch of its own, and the lists name them anyway.
+        tops = [*newest.values()] if SCHEMES[a].ordered else []
         for cve in by_line.get(package, []):
             was, now = was_said[(package, cve)], now_said.get((package, cve))
             if now is None or was == now and a == b:
                 continue
             first, second = _line(package, cve, was, line), _line(package, cve, now, other)
-            # A version that both files list as affected is affected in both. Cisco lists thousands, and only the others are asked about.
-            same = was.get("listed", {}).keys() & now.get("listed", {}).keys() if a == b else set()
-            named = [v for v in dict.fromkeys([*vectors.bounds(first), *vectors.bounds(second)]) if v not in same]
-            probes = dict.fromkeys([*(v for bound in named for v in (bound, *vectors.beside(bound))), *newest.values()])
+            # Cisco lists thousands of versions one by one. One that the new file lists is affected there, and nothing is asked about it.
+            one_by_one, still = was.get("listed", {}), now.get("listed", {}) if a == b else {}
             fixed, ordinary = _has_a_fix(was), False
-            for version in probes:
-                x, y = devices.judge(first, a, version).get(cve, devices.UNKNOWN), devices.judge(second, b, version).get(cve, devices.UNKNOWN)
+            for version in _probes(first, second, tops):
+                if version in still:
+                    continue
+                x = devices.AFFECTED if version in one_by_one else devices.judge(first, a, version).get(cve, devices.UNKNOWN)
+                y = devices.GOOD if x == devices.GOOD else devices.judge(second, b, version).get(cve, devices.UNKNOWN)
                 if x == y or x == devices.GOOD or y == devices.AFFECTED:
                     continue
                 top = newest.get(branch(a, version))
@@ -131,10 +134,20 @@ def _lines(old: Statements, new: Statements, fixes: Counter[str]) -> Iterator[Le
                 known = None if top is None or key is None else key[1] <= parse(a, top)[1]  # type: ignore[index, operator]
                 if kind := _kind(x, y, known, fixed):
                     yield Less(kind, package, cve, version)
+                    if kind in (WEAKER, KNOWN_FIX):
+                        break  # nothing worse can come, and a list that changed as a whole has thousands of them
                 elif x == devices.AFFECTED:
                     ordinary = True
             yield from _patches(package, cve, was, now)
             fixes[FIXED] += ordinary
+
+
+def _probes(first: dict[str, Any], second: dict[str, Any], tops: list[str]) -> Iterable[str]:
+    """The versions to ask about: where a range or a span begins and ends, and beside it, what the old file lists, the newest
+    one of each branch, and what lies between the versions that the new file lists, when the old one had them in a range."""
+    spans = [v for line in (first, second) for v in vectors.bounds({key: value for key, value in line.items() if key != "listed"})]
+    between = [v for bound in second.get("listed", {}) for v in vectors.beside(bound)] if "ranges" in first else []
+    return dict.fromkeys([*(v for bound in (*spans, *tops) for v in (bound, *vectors.beside(bound))), *first.get("listed", {}), *between])
 
 
 def _patches(package: str, cve: str, was: Said, now: Said) -> Iterator[Less]:

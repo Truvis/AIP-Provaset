@@ -50,6 +50,8 @@ MAX_LESS = 0.25
 #   Ubuntu has no such words and takes the row away, up to 410 times in a week, and 904 times in a new release
 #   an upload to sid closes flaws under a version that the list knows already
 FEW_SUSPICIOUS = 20
+# The same for the flaws of one file about Windows, a device or programs. In five weeks no file had more than six of a kind.
+FEW_OF_OTHERS = 10
 LIMITS = {("debian", SAYS_CLEAN): 100, ("ubuntu", GONE): 500}
 LIMIT_KNOWN_IN_SID = 200
 # Ubuntu has a hundred packages of the kernel, and one flaw stands in most of
@@ -382,9 +384,9 @@ def _kinds_of_others(path: str, change: MakerChange, suspects: list[Suspect], ac
     """
     out = [Move(path, f"the tables by which versions are compared are others: {cell('; '.join(change.tables[:3]))}", f"{OTHER_TABLES}.", path in accepted, ("", OTHER))] if change.tables else []
     for (kind, part), found in sorted(_by_kind(suspects).items(), key=lambda item: list(summary.KINDS).index(item[0][0])):
-        if (flaws := len({s.cve for s in found})) > FEW_SUSPICIOUS:
+        if (flaws := len({s.cve for s in found})) > FEW_OF_OTHERS:
             known = summary.KINDS[kind]
-            out.append(Move(path, f"{flaws} flaws: {known.other or known.one}", f"The limit is {FEW_SUSPICIOUS} flaws for one file about Windows, a device or programs. {known.reason}.", path in accepted, (kind, part)))
+            out.append(Move(path, f"{flaws} flaws: {known.other or known.one}", f"The limit is {FEW_OF_OTHERS} flaws for one file about Windows, a device or programs. {known.reason}.", path in accepted, (kind, part)))
     return out
 
 
@@ -673,7 +675,7 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
     if not moves and not held:
         lines += [
             f"- In no release, nor in the titles or the KEV data, more than {MAX_MOVE:.0%} of the entries came, went or changed.",
-            f"- No kind of change that could hide a flaw is over its limit in a release: {FEW_SUSPICIOUS} rows, more for three habits of Debian and Ubuntu, and {MAX_SUSPICIOUS:.0%} of the release for the kernels of Ubuntu and Red Hat. For a file about Windows, a device or programs it is {FEW_SUSPICIOUS} flaws. Each such row is listed below.",
+            f"- No kind of change that could hide a flaw is over its limit in a release: {FEW_SUSPICIOUS} rows, more for three habits of Debian and Ubuntu, and {MAX_SUSPICIOUS:.0%} of the release for the kernels of Ubuntu and Red Hat. For a file about Windows, a device or programs it is {FEW_OF_OTHERS} flaws. Each such row is listed below.",
             f"- Lower severities and entries that left the KEV data are below {MAX_SUSPICIOUS:.0%} of their list or not more than {FEW_SUSPICIOUS}. They are listed below.",
         ] if in_use else [f"- First batch: no move can be measured. No system has less than {1 - MAX_MOVE:.0%} of the entries that are expected."]
     lines += ["", "## Feeds", "", "| Feed | State | Data from | Files read |", "| --- | --- | --- | --- |"]
