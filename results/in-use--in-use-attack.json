@@ -1,0 +1,133 @@
+{
+ "machines_again": "The containers and virtual machines were removed. work/machines.sh makes the three containers, vm/build.sh and vm/vm.sh the two virtual machines. In lang, glances ran as /usr/bin/glances -s -B 127.0.0.1: start it so when its service does not. Both scripts were written from the commands that ran and were not run again as a whole.",
+ "overall": "Not ready. The kernel part is good where tree and machine fit (0 wrong by lot of 240 on Debian 13) and the sums and the order of the list are right, but five findings of severity high call something 'not in use' or 'not in this build' that is reachable: a critical WordPress on port 80, RabbitMQ, a user-triggerable kernel flaw that is built in, all libraries under hidepid, and 642 flaws in parts that an ordinary account loads with a few lines. None of it closes or hides a finding or changes a verdict: it puts them behind all others and lowers the severity of the entry. Most repairs are small. The two of the kernel judge were tried and hold.",
+ "tried": {
+  "kernel_by_lot": "699 answers drawn by lot, each held against its patch from git.kernel.org and the symbols of the real kernel packages. Debian 13 (6.12.90-2): 120 in use, 120 on the disk, 120 not built, 20 not known, of CVE-2025 and CVE-2026: 0 of the 240 that do not count were wrong (3 alarms were other functions with the same name). Ubuntu 22.04 and Red Hat 9.2: 160 on the disk, 0 wrong (one patch could not be fetched, 404), and 160 not built, 1 wrong (CVE-2026-72080). In all 380 of the first lot the files of the record are those of the patch.",
+  "kernel_all": "All 21,901 flaws on 4 builds (Debian 12, 13, Ubuntu 22.04, 24.04) against the real Makefiles run with make and the settings of the package. Dangerous direction only through equal names (44 to 47 flaws for each build, of which 6 to 22 open). For files that an older tree does not have: functions against symbols. 30 open flaws of headers alone that are on the disk, and 7 not built, read one by one: nothing wrong.",
+  "kernel_real": "2 virtual machines with real kernels over real SSH. The real scan and the judge alone agree on all 1,644 'not built' of Ubuntu 24.04.",
+  "modprobe": "12 forms of modprobe.d (pattern with *, two lines for one part, comment behind, line break, /usr/local/lib, a file hidden by one of the same name, blacklist, alias off) against the real modprobe: no wrong 'blocked'.",
+  "programs": "5 containers with systemd or services, root and ordinary account, docker: and ssh:. Without rights everything is not known, as promised. Processes that end during the look: 3 scans beside 3 loops, complete each time.",
+  "to_fix": "15 machines (the ten of rep/ten/list, four more scans of containers, one virtual machine with 12,404 findings) recounted from the single findings by an own program (work/recount.py) after the text of SPEC 5.5: flaws, six states, severity, highest, attacked, kind and order: 0 differences in 760 entries.",
+  "cost": "Container with 272 packages: 248 commands, 1.3 MB, 40 s. With 500 Python processes more (40 libraries each): 363 commands, 6.6 MB, 50 s, complete. Nothing to complain about.",
+  "privacy": "Passwords in arguments and in variables: none came out."
+ },
+ "not_tried": [
+  "Livepatch (the document says that it is not looked at)",
+  "ARM machines: the rules were checked with x86 only",
+  "Red Hat 8 and 10, a real machine with a Red Hat kernel, Ubuntu cloud kernels (aws, azure, oem), SUSE and Amazon",
+  "LXC, systemd-nspawn, Podman and Kubernetes on the machine that is scanned, snap and Flatpak",
+  "A machine with two installed kernels, a self-built kernel",
+  "The console: its SQL was read, not attacked. The services were not run",
+  "Windows and devices"
+ ],
+ "findings": [
+  {
+   "title": "Web applications and services written in a script language are 'not in use' while they answer the network",
+   "severity": "high",
+   "reproduce": "Three Debian 13 containers with systemd (img/, img2/, img3/Dockerfile; docker run --privileged --cgroupns host). Put an Apache alias on /usr/share/wordpress, a Django project behind mod_wsgi (stop supervisor, so that no other Python runs). cd /tmp/claude-0/s/972188543131/scratchpad/in-use/attack/work; ./provaset scan --target <target> --content content --trust content/keys --format json --output rep/x.json; python3 show.py rep/x.json with docker:provaset-ix-web, -lang, -more.",
+   "expected": "in_use, or at least not_known. SPEC 5.4: a package whose files an interpreter can read unseen counts like something in use.",
+   "actual": "state on_disk, how not_running, in_use_now false, in the block NOT IN USE AT THE MOMENT: wordpress (critical, place 37 of 59, behind entries of severity unknown), phpmyadmin (4, high), rabbitmq-server (73 flaws, high), glances (23, critical), spamassassin (60, high), python3-django (25, high) and sqlparse (6) under Apache with mod_wsgi, adminer (17), mediawiki (2).",
+   "evidence": "Each was asked over HTTP or TCP at the same moment: /blog/wp-login.php is answered by the PHP files of the package, /blog/readme.html 200, /phpmyadmin/ 200, /shop/ answered by Django, AMQP greeting from port 5672 on all addresses, glances on 61209 and spamd on 783. The report's own list names glances and spamd as running, with the package python3.13-minimal and perl-base. Cause: internal/inuse/inuse.go modulesOf is a list of name patterns (python3-, php-, lib*-perl ...), and collect/running.go looks only for libphp inside other programs, not for libpython (mod_wsgi, uwsgi), libperl or Erlang. In Debian 13, work/apps.py finds some 100 source packages with open flaws that depend on an interpreter and have no such name (a few by chance, such as mariadb), among them cacti, zabbix, dokuwiki, jupyterlab, jupyterhub, ansible, cockpit, suricata.",
+   "suggested_repair": "Decide by facts of the package and not by its name: when a package depends on an interpreter (Depends of dpkg, Requires of rpm) or holds .py/.pl/.php/.rb/.js/.jar/.beam files, and that language runs or is mapped in any program (libpython*, libperl*, libphp*, libruby*, beam.smp), it is not_known. For a process with an interpreter, look up /usr/bin and /usr/sbin/<comm> and give the script's own package in_use. libjs-* and other files below a web server's directories: not_known while a web server runs."
+  },
+  {
+   "title": "'This build of the kernel does not have it' for code that is in the running kernel",
+   "severity": "high",
+   "reproduce": "Real virtual machine: vm/ctx/Dockerfile and vm/vm.sh (Ubuntu 24.04, kernel 6.8.0-41-generic) and vm/ctx13 (Debian 13, 6.12.122-1), scanned over real SSH: ./provaset scan --target ssh://root@IP:2222 --ssh-key k1 --ssh-insecure-host-key --content content --trust content/keys --output rep/vmu24.json; python3 fd.py rep/vmu24.json CVE-2024-45021 CVE-2026-93240 CVE-2026-93099 CVE-2026-72015 CVE-2026-93100",
+   "expected": "in_use (built in), or not_known",
+   "actual": "not_built / no_setting. CVE-2024-45021 'memcg_write_event_control(): fix a user-triggerable oops' (part memcontrol_v1) on Ubuntu 24.04 and 22.04. CVE-2026-93099, -72015, -93100 in resctrl on Debian 13, Debian 12, Ubuntu and Red Hat 9.",
+   "evidence": "On the same machine /proc/kallsyms has memcg_write_event_control, mem_cgroup_soft_limit_reclaim, rdtgroup_mkdir and resctrl_online_cpu, and the configuration has CONFIG_MEMCG=y and CONFIG_X86_CPU_RESCTRL=y. On Debian 13 rdtgroup_kn_put() is in System.map of 6.12.90-2 and of 6.12.122-1, and the flaw is named after this function. Search over all flaws that are open there, functions of the named files against the symbols of the real packages: Debian 13 (6.12.90-2) 3 wrong, Debian 12 (6.1.172) 14, Ubuntu 24.04 (6.8.0-41) 5, Ubuntu 22.04 (5.15.0-72) 32, Red Hat 9.2 (5.14.0-284.30.1) about 40. Others: 11 to 13 of amdgpu (DRM_AMD_DC_FP), 5 of drm_dp_mst, nct6775, migrate_device. Two causes. (a) The pipeline marks a rule from another tree as unsure, because its settings have other names there, but value() in internal/kernelparts/judge.go returns off for the first unknown setting before it looks at unsure. The comment of Rule.Unsure promises the opposite. (b) el9 and el8 are one tree, that of the newest minor release (5.14.0-741), and 'proven' for every older one: on 9.2 the settings BUFFER_HEAD, ACPI_EC, KVM_HYPERV, DRM_CLIENT, NVME_HOST_AUTH do not exist yet, so fs/buffer.c, drivers/acpi/ec.c and arch/x86/kvm/hyperv.c are 'not in this build', the last one also while kvm is loaded (the line own != off && piece == off). Red Hat was asked with the product's package and the real files of the kernel (attackjudge), not with a scan.",
+   "suggested_repair": "(a) In value(): a setting that is not on gives unclear when the rule is unsure. Tried in a clone (work/repair-judge.patch): every wrong answer of this kind is gone, and 145, 58 and 173 flaws of Debian 12, Ubuntu 24.04 and 22.04 move to not_known. (b) Keep the names of all settings of each tree, and ship the tree of each minor release, or call a build proven only when its minor release is the one of the tree. A setting that the configuration of the build does not name at all, neither on nor '# ... is not set', proves nothing when the tree is another minor release. The check of a tree must test files and not only the names of parts: the oracle in work/oracle.py with make does that."
+  },
+  {
+   "title": "With hidepid the scan says that it saw everything, and nearly everything becomes 'not in use'",
+   "severity": "high",
+   "reproduce": "In provaset-ix-web: mount -o remount,hidepid=2 /proc; start one process as the scan account (runuser -u plain -- sleep 3000, in practice a tmux or a job); scan ssh://plain@IP. The same with hidepid=1.",
+   "expected": "complete false, all not_known",
+   "actual": "complete true and no word in not_known. 50 of 59 entries are not in use, among them sqlite3 (48), libxml2 (16) and openssl, which the running Apache and sshd have loaded. Without the own process the answer is right ('nothing is told about the processes').",
+   "evidence": "rep/web-own-hidepid2.json and -hidepid1.json against rep/web.json of the same minute (23 not in use as root, complete). The account sees 1 program, 24 run. collect/running.go counts only programs whose /proc/<n>/exe is unreadable. Those that are not listed (2) or whose stat is unreadable (1) are counted nowhere. docs/LIMITS.md 7.4e says that nothing is put behind by mistake without rights.",
+   "suggested_repair": "Complete only when process 1 is visible and readable, and when every listed process gave its stat. Otherwise blind, with the sentence 'The machine hides its processes from this account'. collect/proc.go already knows the case for detections."
+  },
+  {
+   "title": "Parts of the kernel that every ordinary account can have loaded count as not in use",
+   "severity": "high",
+   "reproduce": "Scan the Ubuntu machine, run work/load.py there as the account plain (no groups, no name spaces), scan again: python3 diffuse.py rep/vmu24.json rep/vmu24b.json",
+   "expected": "A state or a mark that counts now, as a setuid program does (any_account counts as in_use)",
+   "actual": "on_disk / not_loaded, does not count for severity and order, and the same words as for a driver without hardware",
+   "evidence": "One run of 40 lines that only open sockets, line disciplines and device files brought 98 more parts into the kernel (34 to 132), and 642 flaws moved from on_disk to in_use, 41 of them high: bluetooth 220, sctp 74, smc 40, rxrpc 32, CAN 47, nfc, vsock, af_alg, n_gsm, ax25. On Debian 13 with the newest kernel 39 to 127 parts and 24 of 300 flaws. CVE-2026-31431 and CVE-2025-39964 (attacked, af_alg) are among them and count only because they are attacked.",
+   "suggested_repair": "The machine has the list already: modules.alias names net-pf-*, crypto-*, algif-*, tty-ldisc-*, binfmt-*, char-major-* and devname:*. A part on the disk with such a name, or needed by one, that is not blocked: a new how 'any_account' that counts now. Behind user name spaces (fs-, nft-, rtnl-link-) the same when they are open to accounts. One more file of 1 MB, or ship the list for each tree."
+  },
+  {
+   "title": "What a running server starts for a connection is 'not in use': telnetd behind inetd, services with Accept=yes, CGI, the libraries of sshd before the login",
+   "severity": "high",
+   "reproduce": "Same containers. git.socket with Accept=yes and git@.service as git's manual has it. For ssh: a container in which only sshd -D runs, scanned with docker:.",
+   "expected": "in_use or not_known: everybody in the network can start it",
+   "actual": "on_disk: inetutils-telnetd (4) with port 23 open on all addresses and a line in /etc/inetd.conf, git (6) with port 9418 open, perl (11) with /cgi-bin/awstats.pl, krb5 (10), pam and sqlite3 (48) with only sshd running. LIMITS says 'A service that systemd starts on a connection is found'. With Accept=yes it is not.",
+   "evidence": "telnet answered with its options, git ls-remote worked, awstats.pl answered. One open connection to port 22, and /proc/<n>/maps of /usr/lib/openssh/sshd-auth (an account of its own, before any login) has libkrb5, libgssapi, libpam and libsqlite3. The listening sshd has none of them. Cause: running.go looks at mapped files of processes that are there now, at the first ExecStart of units that systemd has loaded, and never at templates or inetd.",
+   "suggested_repair": "For a unit .socket with Accept=yes read the template's ExecStart. Read /etc/inetd.conf and /etc/xinetd.d for program names. For each package in use, the libraries that all of its programs are linked with (or that the package depends on) are not_known and not on_disk. CGI: see the first finding."
+  },
+  {
+   "title": "Programs that every account can start as root through D-Bus, or that have capabilities of their own, are 'not in use'",
+   "severity": "medium",
+   "reproduce": "As an ordinary account (plain, nobody): busctl call org.freedesktop.PackageKit /org/freedesktop/PackageKit org.freedesktop.DBus.Peer Ping; the same for org.freedesktop.realmd; mtr -n -r -c 1 127.0.0.1",
+   "expected": "any_account, as for setuid programs",
+   "actual": "packagekit (1), realmd (4, high) and mtr (1, cap_net_raw) are on_disk / not_running",
+   "evidence": "After the call packagekitd and realmd run as root. collect/running.go anyAccount() asks for -perm -4001 below six directories, two levels deep: no set-group-id programs, no file capabilities, nothing deeper, nothing in /opt or /usr/local. LIMITS names D-Bus as a gap, but the report does not.",
+   "suggested_repair": "Read /usr/share/dbus-1/system-services/*.service and take their SystemdService or Exec as on_demand. Ask for -perm /6001, go three levels deep and add /opt and /usr/local. Capabilities: getcap where it is there, else the sentence that they were not looked at."
+  },
+  {
+   "title": "A job that cron runs every five minutes is 'not in use', and the report does not say that jobs were not looked at",
+   "severity": "medium",
+   "reproduce": "/etc/cron.d/check-site: */5 * * * * root /usr/bin/curl -s http://127.0.0.1/. Scan provaset-ix-more.",
+   "expected": "starts on its own, or not_known",
+   "actual": "curl, 43 flaws, high: not_running. A systemd timer that runs the same is in_use (starts).",
+   "evidence": "rep/more.json. The gap stands in docs/LIMITS.md, not in the report, and 'complete' is true.",
+   "suggested_repair": "Read the names of the programs in /etc/crontab, /etc/cron.d, /etc/cron.* and the crontabs (only the program's path, never the line) and give their packages starts. Where a crontab cannot be read, one sentence in not_known."
+  },
+  {
+   "title": "Code built into the kernel is called 'on the disk, not loaded' because another part has the same name",
+   "severity": "medium",
+   "reproduce": "Ubuntu machine, rep/vmu24.json: 21 flaws with the parts core, pci, amd and dummy. Or: python3 low.py k/<build>.judge oracle-<build>.json open-<build>.json stub-<tree> ../../build/modules",
+   "expected": "in_use / built_in",
+   "actual": "on_disk / not_loaded",
+   "evidence": "arch/x86/kernel/kvm.c (the guest side, in every virtual machine) is taken for the module kvm, drivers/pci/pci.c, arch/x86/events/*/core.c, arch/x86/kernel/cpu/amd.c, drivers/regulator/core.c, block/partitions/core.c for modules with these names. Real build rules run with make and the settings of the packages say built in for all of them. Open flaws with the wrong answer: Debian 13 6 (among them CVE-2026-99178), Debian 12 7, Ubuntu 24.04 22, Ubuntu 22.04 17, Red Hat 9.2 at least 3.",
+   "suggested_repair": "When all settings of the rule are y and the lists are of this build, it is built in, whatever lies on the disk under that name. In work/repair-judge.patch: 0 wrong left on Debian 12, Ubuntu 24.04 and 22.04 in 21,901 flaws each."
+  },
+  {
+   "title": "Two installations of a program in two directories are one entry that names only one of them",
+   "severity": "medium",
+   "reproduce": "Two directories /opt/atlassian/confluence-alt and -neu with the version 8.5.3, scan provaset-ix-lang, rep/two.json",
+   "expected": "Two things to fix, or one entry that names both places",
+   "actual": "One entry 'update confluence-data-center 8.5.3 to 8.5.31' with place /opt/atlassian/confluence-alt. The text line names no place at all.",
+   "evidence": "The finding has both places in affected. The key of a group in internal/report/updates.go has source, module and installed version, and tofix.go takes the first place (cmp.Or). Who updates the named one sees the same entry again after the next scan.",
+   "suggested_repair": "Put the place into the key, or give the entry places (a list), and write it in the line of the text report."
+  },
+  {
+   "title": "Private details in the list of what runs: an address in the name of a service, names of people in homes outside of /home",
+   "severity": "low",
+   "reproduce": "systemctl start 'mailsync@anna.schmidt\\x40muster-gmbh.example.service'; programs in /srv/home/bernd.meier/bin, /data/users/clara.vogt/bin, /mnt/nas/homes/doris and ~/mandat-muster-gmbh; rep/priv.json",
+   "expected": "docs/SECURITY.md: the directory of a person is written as ~",
+   "actual": "unit mailsync@anna.schmidt\\x40muster-gmbh.example.service, place /srv/home/bernd.meier/bin/agent, /data/users/clara.vogt/bin/agent, /mnt/nas/homes/doris/agent, and ~/mandat-muster-gmbh/agent: what stands below the home comes out too.",
+   "evidence": "Passwords in arguments and variables (Geheim456, Geheim789) did not come out. A name that a process gives itself with prctl does. Account names come out by design and are documented.",
+   "suggested_repair": "Write the part of a unit between @ and .service as @... . Take the homes from /etc/passwd (uid 1000 and up) and not from a pattern. Below a home give only the last name."
+  },
+  {
+   "title": "On Alpine the look is never complete, because it counts the scanner's own commands, and lists them as programs of the machine",
+   "severity": "low",
+   "reproduce": "docker run -d --cap-add SYS_PTRACE provaset-lab/alpine:lab sleep 2000, scan it: 4 of 4 times",
+   "expected": "complete true, one program: sleep",
+   "actual": "'the libraries of 2 of 3 programs that run could not be read' (or 4 of 5), everything not_known, and the list has timeout (busybox) as a running program",
+   "evidence": "rep/alp.json. The timeout of BusyBox stays behind for a moment after each command of the scanner. No finding goes the wrong way.",
+   "suggested_repair": "Leave out processes that the scanner started (the parent chain, or timeout with a start after the begin of the scan), and a process that is gone at the second look."
+  },
+  {
+   "title": "Order and words: a critical flaw that is open to the network stands on place 37 of 59, and zero stands under 'IN USE NOW'",
+   "severity": "low",
+   "reproduce": "./provaset scan ... --format table on provaset-ix-web and rep/two.json",
+   "expected": "A person reads 'not running when we looked', not 'not in use'",
+   "actual": "Every wrong answer above goes behind all others, also behind entries of severity unknown, below the heading NOT IN USE AT THE MOMENT. The list says 'in the order of their urgency'. The sentence below the heading ('They have the flaws all the same ...') is good, and nothing in the text says that cron, D-Bus and script languages were not looked at. An attacked flaw on the disk stands under 'IN USE NOW, or not known' with '-' in both columns (Confluence).",
+   "evidence": "rep/web.txt, rep/two.json",
+   "suggested_repair": "Heading 'Not running when we looked', and one line about what was not looked at. Inside that block nothing else. For the console: an entry that is critical or high and does not run now belongs beside the others with a word, not in a block below them. Column 'On the disk' for the attacked ones."
+  }
+ ]
+}
