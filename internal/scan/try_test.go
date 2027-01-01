@@ -644,6 +644,27 @@ func TestOneAddressManyNames(t *testing.T) {
 	}
 }
 
+// TestNamesLeadOutside: a name that leads to the scanner itself or to the services of a cloud is
+// not asked.
+func TestNamesLeadOutside(t *testing.T) {
+	for address, want := range map[string]bool{"127.0.0.1": true, "::1": true, "::ffff:127.0.0.1": true, "0.0.0.0": true, "169.254.169.254": true, "fe80::1": true, "fd00:ec2::254": true, "100.100.100.200": true,
+		"10.0.0.5": false, "192.0.2.7": false, "2001:db8::1": false} {
+		if got := inside(netip.MustParseAddr(address)); got != want {
+			t.Errorf("%s: %v", address, got)
+		}
+	}
+	s := newScanner(nil, Options{})
+	if a := s.address(t.Context(), "169.254.169.254"); !a.IsValid() {
+		t.Error("the word of a person does not count")
+	}
+	p := s.webPlace(t.Context(), "http://no-such-name.invalid")
+	x, _ := realtest.Lint(testDoc("web", "asks", map[string]any{"place": "web", "programs": []string{"nginx"}, "ports": []int{80}}, flawsOf("CVE-2099-0001"),
+		map[string]any{"id": "ask", "step": "http", "method": "OPTIONS", "path": "/"}, "ask.allow", "PUT", "POST"))
+	if _, why := p.service(t.Context(), x); !strings.Contains(why, "no address") {
+		t.Errorf("a name without an address: %q", why)
+	}
+}
+
 // TestTriedInTheTable: a person who reads the table sees what was tried.
 func TestTriedInTheTable(t *testing.T) {
 	set := withRealTests(t, conditional(t), false, kernelTest("kernel-bpf", true, "CVE-2099-0001"))

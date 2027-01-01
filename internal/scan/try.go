@@ -203,9 +203,9 @@ func (s *scanner) try(ctx context.Context, c candidate, p *place, t *model.Tried
 	case c.At.Place == realtest.PlaceMachine:
 		t.As, t.From, t.To = p.runner.Account(), "the machine itself", "the kernel of this machine"
 	case spot.Address == "":
-		t.As, t.To = "nobody: the beginning of the login", "the SSH server of the login"
+		t.As, t.To = "nobody (the beginning of the login)", "the SSH server of the login"
 	default:
-		t.As, t.To = "nobody: without a login", spot.Address
+		t.As, t.To = "nobody (without a login)", spot.Address
 	}
 	for i, x := range c.Steps {
 		// A question that a guard held back is none to type by hand either.
@@ -554,6 +554,26 @@ func (s *scanner) webPlace(ctx context.Context, target string) *place {
 	return p
 }
 
+// clouds are addresses of the services with which a cloud tells a machine its secrets. Others
+// are link-local.
+var clouds = []netip.Addr{netip.MustParseAddr("fd00:ec2::254"), netip.MustParseAddr("fd20:ce::254"), netip.MustParseAddr("100.100.100.200"), netip.MustParseAddr("168.63.129.16")}
+
+// lookupOutside leaves out what a name can lead to and nobody has named: the scanner itself and
+// the services of a cloud around it. Whoever owns the name could change it between the scan and
+// the question. A number in a target is the word of the person who typed it.
+func lookupOutside(ctx context.Context, host string) ([]netip.Addr, error) {
+	list, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+	if h := strings.ToLower(strings.TrimSuffix(host, ".")); h == "localhost" || strings.HasSuffix(h, ".localhost") {
+		return list, err
+	}
+	return slices.DeleteFunc(list, inside), err
+}
+
+func inside(a netip.Addr) bool {
+	a = a.Unmap().WithZone("")
+	return a.IsLoopback() || a.IsUnspecified() || a.IsLinkLocalUnicast() || a.IsMulticast() || slices.Contains(clouds, a)
+}
+
 // address is where a web address leads: one IP address, or none that is valid.
 func (s *scanner) address(ctx context.Context, host string) netip.Addr {
 	if a, err := netip.ParseAddr(host); err == nil {
@@ -564,9 +584,7 @@ func (s *scanner) address(ctx context.Context, host string) netip.Addr {
 	}
 	lookup := s.opts.Lookup
 	if lookup == nil {
-		lookup = func(ctx context.Context, host string) ([]netip.Addr, error) {
-			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
-		}
+		lookup = lookupOutside
 	}
 	ctx, cancel := context.WithTimeout(ctx, ask.ConnectTime)
 	defer cancel()

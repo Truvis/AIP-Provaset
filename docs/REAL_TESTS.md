@@ -189,7 +189,7 @@ Each result has, once for the machine in `tried` of the report:
 | `result`, `text` | `open`, "sshd offers ChaCha20 and not the repair (strict key exchange)" |
 | `doubt` | Why another program than the one with the flaw may have answered. Mostly absent |
 | `reason` | For `not_checked`: why, in words |
-| `as` | "nobody: before the login", or "the account of the scan (no rights of root)" |
+| `as` | "nobody (without a login)", or "the account of the scan (no rights of root)" |
 | `from`, `to` | "the scanner", "port 22" or "the kernel of this machine" |
 | `at`, `took_ms` | |
 | `exchange` | For each step: what was sent, its outcome and the fields that came back, in short |

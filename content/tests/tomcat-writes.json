@@ -2,7 +2,7 @@
   "schema_version": "1.0",
   "id": "tomcat-writes",
   "version": 2,
-  "title": "Does Tomcat say that everybody may put files on it?",
+  "title": "Does Tomcat say that it takes files from others?",
   "door": "tomcat-default-servlet-writes",
   "class": "asks",
   "at": {
@@ -76,7 +76,7 @@
     ]
   },
   "says": {
-    "open": "The server says that it takes files with PUT, without a login.",
+    "open": "The server says to the scanner that it takes files with PUT. Nobody tried to put one.",
     "shut": "The server says to the scanner that it takes no files with PUT at its first page. Other applications on it were not tried.",
     "shut_by": "readonly true for the DefaultServlet in conf/web.xml, which is the default"
   },

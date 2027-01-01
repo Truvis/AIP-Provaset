@@ -56,6 +56,32 @@ def _read(path: Path, most: int) -> tuple[bytes, dict[str, Any]]:
     return raw, document
 
 
+def _holds(rule: dict[str, Any], answers: dict[str, Any]) -> bool | None:
+    """The logic of Rule.holds in internal/realtest/realtest.go. None is "not known"."""
+    for name, stop in (("all", False), ("any", True)):
+        if name in rule:
+            parts = [_holds(x, answers) for x in rule[name]]
+            return stop if stop in parts else None if None in parts else not stop
+    step, _, field = rule["field"].partition(".")
+    answer = answers.get(step, {})
+    words = answer.get("fields", {}).get(field)
+    if answer.get("outcome") != "answered" or words is None:
+        return None
+    return bool(set(rule["has"]) & set(words)) if "has" in rule else not set(rule["has_none"]) & set(words)
+
+
+def judge(test: dict[str, Any], answers: dict[str, Any]) -> str:
+    """What the answers mean for the door, as the scanner says it."""
+    opens, shuts = _holds(test["open_when"], answers), _holds(test["shut_when"], answers)
+    if opens and shuts is not True:
+        return "open"
+    return "shut" if shuts and opens is False else "not_checked"
+
+
+# Lines of a log that an administrator would take for an attack or a fault, as in lab/realtests/prove.py.
+ALARM = re.compile(r"error|denied|den(y|ied)|fail|attack|warn|invalid|illegal|refus|exploit|segfault|oops|\bBUG\b|violation|abort|corrupt|malformed|bad |unexpected|terminat|panic|suspicious|not allowed", re.I)
+
+
 def proof_problems(raw: bytes, test: dict[str, Any], proof: dict[str, Any]) -> list[str]:
     """Why a proof does not stand for a test. raw has the bytes of the test."""
     schema = signing._schema(SCHEMA)
@@ -76,12 +102,16 @@ def proof_problems(raw: bytes, test: dict[str, Any], proof: dict[str, Any]) -> l
     for s in states:
         if s["got"] != s["expected"]:
             out.append(f"{s['name']}: {s['got']} and not {s['expected']}")
+        if (said := judge(test, s["answers"])) != s["got"]:
+            out.append(f"{s['name']}: the answers that stand there mean {said} and not {s['got']}")
         if s["finding"] and s["kind"] in ("repaired", "other"):
             out.append(f"{s['name']}: the scanner finds the flaw there")
     results = {s["name"]: s["got"] for s in states}
     for row in proof["row"]:
         if row["state"] not in results or row["runs"] < RUNS or row["same"] != row["runs"]:
             out.append(f"{row['state']}: {row['same']} of {row['runs']} runs in a row were the same, and {RUNS} have to be")
+        if hidden := [x["text"] for x in row["lines"] if not x.get("from_login") and ALARM.search(x["text"])]:
+            out.append(f"{row['state']}: a line in the logs looks like an attack or a fault: {hidden[0][:100]}")
         if row["alarming"]:
             out.append(f"{row['state']}: {row['alarming']} lines in the logs that look like an attack or a fault")
     for want in ("open", "shut"):

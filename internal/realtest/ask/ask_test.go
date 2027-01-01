@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -159,6 +160,33 @@ func TestMongo(t *testing.T) {
 	}
 }
 
+// TestPackedBomb: an answer of 50 KB that opens to 50 MB is not opened.
+func TestPackedBomb(t *testing.T) {
+	var z bytes.Buffer
+	w := zlib.NewWriter(&z)
+	w.Write(make([]byte, 50<<20))
+	w.Close()
+	var before, after runtime.MemStats
+	for _, size := range []uint32{50 << 20, 1 << 31, 400} {
+		spot := serve(t, func(c net.Conn) {
+			b := make([]byte, 4096)
+			c.Read(b)
+			body := binary.LittleEndian.AppendUint32(nil, opMsg)
+			body = append(binary.LittleEndian.AppendUint32(body, size), zlibMongo)
+			body = append(body, z.Bytes()...)
+			msg := binary.LittleEndian.AppendUint32(nil, uint32(16+len(body)))
+			msg = append(append(msg, 0, 0, 0, 0), b[4:8]...)
+			c.Write(append(binary.LittleEndian.AppendUint32(msg, opCompressed), body...))
+		})
+		runtime.ReadMemStats(&before)
+		a, _ := runner().Ask(t.Context(), tcp(realtest.PhraseMongoHelloZ), spot)
+		runtime.ReadMemStats(&after)
+		if a.Outcome == realtest.Answered || after.TotalAlloc-before.TotalAlloc > 8<<20 {
+			t.Errorf("size %d: %d bytes of memory, %+v", size, after.TotalAlloc-before.TotalAlloc, a)
+		}
+	}
+}
+
 func TestSMTP(t *testing.T) {
 	var heard []string
 	a, _ := runner().Ask(t.Context(), tcp(realtest.PhraseSMTPEhlo), serve(t, func(c net.Conn) {
@@ -213,6 +241,9 @@ func TestWeb(t *testing.T) {
 	}
 	for _, spot := range []Spot{{Address: plain.Listener.Addr().String()}, {Address: secure.Listener.Addr().String(), TLS: true}} {
 		a, _ := runner().Ask(t.Context(), step("OPTIONS", "/x"), spot)
+		if strings.Join(a.Fields["allow_first"], ",") != "GET" {
+			t.Errorf("the first of %v is said to be %v", a.Fields["allow"], a.Fields["allow_first"])
+		}
 		if a.Outcome != realtest.Answered || strings.Join(a.Fields["allow"], ",") != "GET,HEAD,OPTIONS,PUT" || strings.Join(a.Fields["dav"], ",") != "1,2" || a.Fields["type"][0] != "text/html" || a.Fields["auth"][0] != "none" || a.Fields["status"][0] != "200" {
 			t.Errorf("%+v", a)
 		}
@@ -282,6 +313,9 @@ func TestDNS(t *testing.T) {
 					return
 				}
 				l.WriteTo([]byte("x"), from) // somebody else's packet comes first
+				other := bytes.Clone(b[:n])  // and a good answer to another question, which says the opposite
+				other[0], other[2], other[3] = other[0]^1, 0x81, 0x80
+				l.WriteTo(other, from)
 				l.WriteTo(change(bytes.Clone(b[:n])), from)
 			}
 		}()

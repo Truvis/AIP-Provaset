@@ -19,7 +19,8 @@ KERNEL = REPO_ROOT / "schema/testdata/valid/realtest.kernel.json"
 
 
 def state(kind, got, finding, name=None):
-    return {"kind": kind, "name": name or f"a machine, {kind}", "software": ["demo 1.0"], "made_with": ["docker: debian12"], "expected": got, "got": got, "finding": finding, "answers": {"ask": {"outcome": "answered"}}}
+    fields = {"answer": [{"open": "taken", "shut": "refused"}[got]]}
+    return {"kind": kind, "name": name or f"a machine, {kind}", "software": ["demo 1.0"], "made_with": ["docker: debian12"], "expected": got, "got": got, "finding": finding, "answers": {"ask": {"outcome": "answered", "fields": fields}}}
 
 
 def proof_of(raw):
@@ -44,6 +45,18 @@ def test_every_test_of_the_repository_has_its_proof():
     assert len(realtests.load(REPO_ROOT / "content")) >= 8
 
 
+def test_the_judge_says_what_the_scanner_says():
+    """The examples of each test run in the scanner too, with the same results."""
+    seen = 0
+    for path in sorted((REPO_ROOT / "content/tests").glob("*.json")):
+        if not path.name.endswith(".proof.json"):
+            test = read_json(path)
+            for example in test["examples"]:
+                assert realtests.judge(test, example["answers"]) == example["expect"], f"{path.name}: {example['name']}"
+                seen += 1
+    assert seen > 40
+
+
 WRONG = [
     (lambda p: p.update(test_sha256="0" * 64), "another version of the test"),
     (lambda p: p.update(test_version=2), "another version of the test"),
@@ -51,6 +64,9 @@ WRONG = [
     (lambda p: p["states"][3].update(expected="shut", got="shut"), "open on no machine of the kind other"),
     (lambda p: p["states"][0].update(finding=False), "no machine with the flaw on which the door was open"),
     (lambda p: p["states"][2].update(got="open"), "open and not shut"),
+    (lambda p: p["states"][0].update(answers={"ask": {"outcome": "answered"}}), "the answers that stand there mean not_checked and not open"),
+    (lambda p: p["states"][0]["answers"]["ask"]["fields"].update(answer=["refused"]), "the answers that stand there mean shut and not open"),
+    (lambda p: p["row"][0]["lines"].append({"text": "named[N]: query (cache) denied", "count": 200}), "looks like an attack or a fault: named"),
     (lambda p: p["states"][1].update(finding=True), "the scanner finds the flaw there"),
     (lambda p: p["row"][0].update(same=199), "199 of 200"),
     (lambda p: p["row"][0].update(runs=20, same=20), "20 of 20"),

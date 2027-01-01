@@ -278,10 +278,10 @@ Every one can be read by everybody ("Rules here", 4.2) and changed by the role o
 
 | Function | Without a rule | Risk | Where a rule may stand |
 | --- | --- | --- | --- |
-| `tests.ask`, an ordinary request as any program makes it | on | 1 | Everywhere, kinds too |
+| `tests.ask`, an ordinary request as any program makes it | on | 1 | Everywhere. At a kind as soon as something knows the kind of a machine. Until then such a rule is refused |
 | `tests.touch`, unusual and harmless input | off | 3 | To switch it on: a network, a tag or a device. Never the organisation and never a kind |
 
-The places and the order are those of 4.1 and 4.2, without the places that do not exist yet. Of two values at one place "off" counts. A rule that checks less or risks more needs a reason, and one with an end goes back by itself. Until the rules have a page, they are one file for the command line (`examples/rules.yaml`) and `GET` and `POST /api/v1/test-rules` in the console, and every change stands in the audit log. Machine controls, printers and addresses of `lists-only` get neither, whatever a rule says.
+The places and the order are those of 4.1 and 4.2, without the places that do not exist yet. Of two values at one place "off" counts. A tag on which `tests.touch` hangs is a protected one (4.9): an admin sets it and takes it away, with the password. A rule that checks less or risks more needs a reason, and one with an end goes back by itself. Until the rules have a page, they are one file for the command line (`examples/rules.yaml`) and `GET` and `POST /api/v1/test-rules` in the console, and every change stands in the audit log. Machine controls, printers and addresses of `lists-only` get neither, whatever a rule says.
 
 Limits beside those of section 5: 24 tests, 60 seconds and 30 commands for a machine, 5 connections to one address in 10 minutes over all scans, one connection for a step, 64 KB for an answer, 10 seconds for a step, 2 seconds of rest between two connections. The connections count in the same book as `connections_without_login`.
 
