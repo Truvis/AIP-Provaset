@@ -39,7 +39,8 @@ It can be run again, for example with a new key.
 Exit code 0: done, or everything is right. 1: the answer was no. 2: it was refused or it failed. 3: -Check found
 something that is wrong.
 
-This has never run on a real Windows machine: it was tested with a played one on Linux.
+It has run on throwaway machines with Windows Server 2022, Windows Server 2025 and Windows 11, and on none that people
+use: docs/LIMITS.md.
 #>
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
@@ -105,7 +106,7 @@ made for its question. Nothing else is done with the word. Without it the progra
 Before it reads the facts it looks who may change them. When that is somebody who is no administrator, it
 prints this and no facts. When the last reading of the machine failed, it says so in its first line.
 
-This has never run on a real Windows machine: it was tested behind a real SSH server on Linux.
+It has run behind the SSH servers of Windows Server 2022, Windows Server 2025 and Windows 11, on throwaway machines.
 #>
 [CmdletBinding()]
 param()
@@ -201,7 +202,7 @@ only administrators and Windows itself may write, and the account of the scanner
 When the reading fails, the old file stays, and the file facts.error holds one word, the kind of the error.
 The scanner gets this word with the old facts and says it in its report.
 
-This has never run on a real Windows machine: it was tested with written answers on Linux.
+It has run as SYSTEM on Windows Server 2022, Windows Server 2025 and Windows 11, on throwaway machines.
 #>
 [CmdletBinding()]
 param()
@@ -253,8 +254,8 @@ Prints one JSON document between two marker lines. It takes no parameters and no
 is the closed list below. On a machine that Prepare-ProvasetTarget.ps1 has set up, a task of Windows runs
 it through Save-ProvasetFacts.ps1. A person who wants to record a test machine uses Record-Provaset.ps1.
 
-Version 1.1 ran on one real Windows 11. The part about programs is new and has never run on a real Windows
-machine: it was tested with written answers on Linux.
+It has run on a Windows 11 that a person uses, and on throwaway machines with Windows Server 2022, Windows
+Server 2025 and Windows 11. Of about 70 programs that it looks for, only some were there: docs/LIMITS.md.
 #>
 [CmdletBinding()]
 param()
@@ -1908,9 +1909,20 @@ function Test-PvtNotes {
     if ($Notes -isnot [System.Management.Automation.PSCustomObject]) { return $false }
     $have = @{}
     foreach ($p in $Notes.PSObject.Properties) { $have[$p.Name] = $p.Value }
-    foreach ($n in 'form', 'service', 'running', 'wide_rule', 'only_us', 'closed', 'undo', 'ssh_folder', 'ssh_names', 'config', 'account') { if (-not $have.ContainsKey($n)) { return $false } }
+    foreach ($n in 'form', 'service', 'running', 'wide_rule', 'only_us', 'closed', 'undo', 'ssh_folder', 'ssh_names', 'config', 'account', 'installing') { if (-not $have.ContainsKey($n)) { return $false } }
     foreach ($n in 'running', 'only_us', 'closed', 'ssh_folder', 'config') { if ($have[$n] -isnot [bool]) { return $false } }
-    return $have['service'] -cin 'none', 'Auto', 'Manual', 'Disabled' -and $have['wide_rule'] -cin 'none', 'True', 'False' -and $have['undo'] -cin '', 'alone', 'changed', 'others' -and $have['account'] -cmatch '\A(S-1-5-21-[0-9-]{5,80})?\z'
+    return $have['service'] -cin 'none', 'Auto', 'Manual', 'Disabled' -and $have['wide_rule'] -cin 'none', 'True', 'False' -and $have['undo'] -cin '', 'alone', 'changed', 'others' -and $have['account'] -cmatch '\A(S-1-5-21-[0-9-]{5,80})?\z' -and $have['installing'] -cmatch '\A([0-9]{12})?\z'
+}
+
+function Get-PvtMinute { return [datetime]::UtcNow.ToString('yyyyMMddHHmm', [System.Globalization.CultureInfo]::InvariantCulture) }
+
+function Test-PvtInstalling {
+    # Whether Windows may still be installing its SSH server by itself, because this script was ended in the middle. Seen on
+    # Windows Server 2022: -Undo found no server, and it was there 90 seconds later. After an hour nobody waits for it any more.
+    param($Notes)
+    if ($null -eq $Notes -or -not $Notes.installing) { return $false }
+    $began = [datetime]::ParseExact($Notes.installing, 'yyyyMMddHHmm', [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]'AssumeUniversal, AdjustToUniversal')
+    return ([datetime]::UtcNow - $began).TotalMinutes -lt 60
 }
 
 function Save-PvtNotes {
@@ -2679,7 +2691,7 @@ function Install-Pvt {
         $start = 'none'; $running = $false
         if ($null -ne $state.Service) { $start = $state.Service.Start; $running = $state.Service.Running }
         Save-PvtNotes ([ordered]@{ form = 1; service = $start; running = $running; wide_rule = $state.Wide; only_us = $onlyUs; closed = $false; undo = ''
-                ssh_folder = (Test-PvtFolder $ssh); ssh_names = [string]::Join('|', @(Get-PvtNames $ssh)); config = ($null -ne (Get-PvtBytes (Get-PvtPlace 'config'))); account = '' })
+                ssh_folder = (Test-PvtFolder $ssh); ssh_names = [string]::Join('|', @(Get-PvtNames $ssh)); config = ($null -ne (Get-PvtBytes (Get-PvtPlace 'config'))); account = ''; installing = '' })
     }
     $notes = Get-PvtNotes
     if ($null -eq $notes) { Stop-Pvt "The notes that were just written cannot be read again: $script:PvtNotesWhy." }
@@ -2695,6 +2707,9 @@ function Install-Pvt {
     Repair-PvtConfig $state.Service
 
     if ($null -eq $state.Service) {
+        # When this script is ended here, Windows goes on with the installation by itself. So -Undo has to know when it began.
+        $notes.installing = Get-PvtMinute
+        Save-PvtNotes $notes
         try { Install-PvtServer }
         catch {
             # Nothing else has happened yet. So this goes too, unless the server comes with the next restart of Windows.
@@ -2709,6 +2724,7 @@ function Install-Pvt {
             throw
         }
     }
+    if ($notes.installing) { $notes.installing = ''; Save-PvtNotes $notes }
 
     if ($onlyUs) {
         Step-Pvt 'Closing port 22 for everybody but the scanner'
@@ -2989,6 +3005,12 @@ function Uninstall-Pvt {
         $stays += "the settings of the SSH server from before the set-up, in the file $(Get-PvtPlace 'copy'). Its folder $ssh is gone"
     }
     if ((Get-PvtRule $PvtRule) -ne 'none') { Remove-NetFirewallRule -Name $PvtRule -ErrorAction Stop }
+    $coming = $false
+    if ($fresh -and $null -eq $service -and (Test-PvtInstalling $notes)) {
+        Step-Pvt 'Waiting for Windows, which may still be installing its SSH server by itself. At most three minutes'
+        for ($i = 0; $i -lt 36 -and $null -eq $service; $i++) { Start-PvtPause 5; $service = Get-PvtService }
+        $coming = $null -eq $service
+    }
 
     if ($now -eq 'others') { $stays += 'the SSH server, its settings, its host keys and its rule of the firewall, because others can use it now. If nobody does: Settings, System, Optional features' }
     elseif ($alone -and ($null -eq $notes -or $now -eq 'changed')) {
@@ -3047,9 +3069,11 @@ function Uninstall-Pvt {
         if (Test-PvtLink $path) { $stays += "$path, a link to another place that this script did not make"; continue }
         foreach ($n in $files[$p]) {
             if ($n -eq 'sshd_config.before' -and $copyStays) { continue }
+            if ($n -eq 'before.json' -and $coming) { continue }
             foreach ($end in $PvtNew, $PvtOld, '') { Remove-PvtFile "$path\$n$end" }
         }
-        if (-not (Remove-PvtFolder $path)) { $stays += "the folder $path, because it holds something that this script does not know or keeps for you" }
+        if ($coming -and $p -eq 'programs') { $stays += "the notes in $path. Windows may still be installing its SSH server by itself, because this script was ended in the middle. In 20 minutes start this script with -Undo once more: it takes the server away when it has come, and the notes" }
+        elseif (-not (Remove-PvtFolder $path)) { $stays += "the folder $path, because it holds something that this script does not know or keeps for you" }
     }
     $stays += 'lines in the event log of Windows, which nobody should remove'
     if ($null -eq $notes -and -not $alone) { $stays += 'the SSH server as it is now. The notes about how it was are gone' }

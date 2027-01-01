@@ -14,7 +14,7 @@ made for its question. Nothing else is done with the word. Without it the progra
 Before it reads the facts it looks who may change them. When that is somebody who is no administrator, it
 prints this and no facts. When the last reading of the machine failed, it says so in its first line.
 
-This has never run on a real Windows machine: it was tested behind a real SSH server on Linux.
+It has run behind the SSH servers of Windows Server 2022, Windows Server 2025 and Windows 11, on throwaway machines.
 #>
 [CmdletBinding()]
 param()
