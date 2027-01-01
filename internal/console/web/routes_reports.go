@@ -35,12 +35,13 @@ func (s *Server) reportRoutes() []Route {
 		{Method: post, Pattern: "/reports/templates/{id}", Access: operator, Handler: s.templateChange},
 		{Method: post, Pattern: "/reports/templates/{id}/delete", Access: operator, Handler: s.templateDelete},
 
-		// How a report looks.
-		{Method: get, Pattern: "/reports/brands", Access: operator, Handler: s.reportLibrary},
+		// How a report looks: Settings, Report brands. The old forms post to the old
+		// addresses.
+		{Method: get, Pattern: "/settings/reports/brands", Access: operator, Handler: s.reportLibrary},
+		{Method: get, Pattern: "/settings/reports/brands/new", Access: operator, Handler: s.brandNew},
+		{Method: get, Pattern: "/settings/reports/brands/{id}", Access: operator, Handler: s.brandView},
+		{Method: get, Pattern: "/settings/reports/brands/logo/{id}", Access: operator, Handler: s.brandLogo},
 		{Method: post, Pattern: "/reports/brands", Access: operator, MaxBody: LogoMaxBody, Handler: s.brandCreate},
-		{Method: get, Pattern: "/reports/brands/new", Access: operator, Handler: s.brandNew},
-		{Method: get, Pattern: "/reports/brands/{id}", Access: operator, Handler: s.brandView},
-		{Method: get, Pattern: "/reports/brands/logo/{id}", Access: operator, Handler: s.brandLogo},
 		{Method: post, Pattern: "/reports/brands/{id}", Access: operator, MaxBody: LogoMaxBody, Handler: s.brandChange},
 		{Method: post, Pattern: "/reports/brands/{id}/delete", Access: operator, Handler: s.brandDelete},
 
@@ -58,5 +59,15 @@ func (s *Server) reportRoutes() []Route {
 		{Method: get, Pattern: "/reports/builder", Access: operator, Handler: s.builderNew},
 		{Method: post, Pattern: "/reports/builder", Access: operator, MaxBody: BuilderMaxBody, Handler: s.builderSend},
 		{Method: get, Pattern: "/reports/basket", Access: operator, Handler: s.basketShow},
+	}
+}
+
+// reportsMoved are the addresses of this area before design A.
+func (s *Server) reportsMoved() []Moved {
+	return []Moved{
+		{From: "/reports/brands", Access: operator, To: "/settings/reports/brands"},
+		{From: "/reports/brands/new", Access: operator, To: "/settings/reports/brands/new"},
+		{From: "/reports/brands/{id}", Access: operator, To: "/settings/reports/brands/{id}"},
+		{From: "/reports/brands/logo/{id}", Access: operator, To: "/settings/reports/brands/logo/{id}"},
 	}
 }

@@ -18,12 +18,15 @@ import (
 	"provaset/internal/console/core"
 )
 
-// The templates. base.html is the frame of every page: with the navigation
-// for somebody who is signed in, without it before that. It calls the
-// template "content", which each file in pages/<area>/ defines. Files in
-// partials/ define templates that all pages can call, one for each component of
-// design/parts.html. All of them are parsed at start. design/BUILDING.md says
-// which part is for what.
+// The templates (design A). frame/ is what stands around every page: with the
+// navigation for somebody who is signed in, without it before that. It calls the
+// template "content", which each file in areas/<area>/ defines. Files in parts/ define
+// templates that all pages can call, one for each part of the design. All of them are
+// parsed at start. The page of the parts shows each one in every state (parts_page.go).
+//
+// pages/ and partials/ are the pages that are not built in the design yet, with their
+// own parts. They stand in the same frame, inside of <div class="old">. Whoever builds a
+// page deletes its old file, and the last one deletes both directories.
 //
 //go:embed templates
 var templateFiles embed.FS
@@ -49,6 +52,8 @@ type View struct {
 	Here string
 	// Frame is set for a page with the navigation, nil before the sign-in.
 	Frame *Frame
+	// Old is set for content that is not built in the design yet.
+	Old bool
 	// Flash says what the last action did. It is shown once.
 	Flash *Flash
 	// Sample is the notice of a console that shows invented data. "" in a real
@@ -73,6 +78,18 @@ func (v View) Role() string {
 	}
 	return strings.Join(names, " and ")
 }
+
+// RoleWord is the highest role of the person, as people call it.
+func (v View) RoleWord() string {
+	for _, r := range []core.Role{core.RoleAdmin, core.RoleOperator, core.RoleReviewer, core.RoleAuditor, core.RoleContributor, core.RoleViewer} {
+		if slices.Contains(v.Principal.Roles, r) {
+			return roleWords[r]
+		}
+	}
+	return ""
+}
+
+var roleWords = map[core.Role]string{core.RoleAdmin: "Administrator", core.RoleOperator: "Operator", core.RoleReviewer: "Reviewer", core.RoleAuditor: "Auditor", core.RoleContributor: "Contributor", core.RoleViewer: "Viewer"}
 
 // Who is the name of the person for the menu of the account.
 func (v View) Who() string {
@@ -103,91 +120,111 @@ type ErrorPage struct {
 	Narrow, Instead Segment
 }
 
-// loadTemplates parses every page together with the frame and the partials.
-func (s *Server) loadTemplates(files fs.FS) (map[string]*template.Template, error) {
-	base := template.New("base.html").Funcs(s.functions()).Option("missingkey=error")
-	if err := s.icons.define(base); err != nil {
-		return nil, err
-	}
-	shared := []string{"templates/base.html"}
-	partials, err := fs.Glob(files, "templates/partials/*.html")
-	if err != nil {
-		return nil, err
-	}
-	if base, err = base.ParseFS(files, append(shared, partials...)...); err != nil {
-		return nil, err
-	}
-	pages, err := fs.Glob(files, "templates/pages/*/*.html")
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]*template.Template{}
-	for _, file := range pages {
-		clone, err := base.Clone()
+// pageTemplate is a page with everything that it can call.
+type pageTemplate struct {
+	*template.Template
+	old bool
+}
+
+// loadTemplates parses every page together with the frame and the parts. An old page gets
+// the old parts, so that a name can mean one thing there and another one here.
+func (s *Server) loadTemplates(files fs.FS) (map[string]pageTemplate, error) {
+	out := map[string]pageTemplate{}
+	for _, set := range []struct {
+		parts, pages string
+		old          bool
+	}{{"templates/parts/*.html", "templates/areas/*/*.html", false}, {"templates/partials/*.html", "templates/pages/*/*.html", true}} {
+		base := template.New("console.html").Funcs(s.functions()).Funcs(designFunctions()).Option("missingkey=error")
+		if err := s.icons.define(base); err != nil {
+			return nil, err
+		}
+		base, err := base.ParseFS(files, "templates/frame/*.html")
 		if err != nil {
 			return nil, err
 		}
-		page, err := clone.ParseFS(files, file)
+		pages, err := fs.Glob(files, set.pages)
 		if err != nil {
 			return nil, err
 		}
-		if page.Lookup("content") == nil {
-			return nil, fmt.Errorf("%s does not define the template \"content\"", file)
+		if len(pages) == 0 {
+			continue
 		}
-		name := strings.TrimSuffix(path.Base(file), ".html")
-		if out[name] != nil {
-			return nil, fmt.Errorf("%s: another area has a page of this name", file)
+		if base, err = base.ParseFS(files, set.parts); err != nil {
+			return nil, err
 		}
-		out[name] = page
+		for _, file := range pages {
+			clone, err := base.Clone()
+			if err != nil {
+				return nil, err
+			}
+			page, err := clone.ParseFS(files, file)
+			if err != nil {
+				return nil, err
+			}
+			if page.Lookup("content") == nil {
+				return nil, fmt.Errorf("%s does not define the template \"content\"", file)
+			}
+			name := strings.TrimSuffix(path.Base(file), ".html")
+			if out[name].Template != nil {
+				return nil, fmt.Errorf("%s: another area has a page of this name", file)
+			}
+			out[name] = pageTemplate{page, set.old}
+		}
 	}
-	if out["error"] == nil {
+	if out["error"].Template == nil {
 		return nil, errors.New("the page \"error\" is missing")
 	}
 	return out, nil
 }
 
-// Render sends a page. page is the name of a file in templates/pages/<area>
+// Render sends a page. page is the name of a file in templates/areas/<area>
 // without its suffix. The page is made completely before the first byte is sent,
 // so an error in a template becomes an error page and never half a page.
 //
-// A page of somebody who is signed in gets the navigation. The entry of the
-// page follows from its address. Data that has a method Place() string names
-// another one, for example the page of a closed finding "/findings/closed".
-//
-// The script asks for the page of a finding with the header "X-Part: drawer",
-// to show it beside a list. It gets the content without the frame.
+// A page of somebody who is signed in gets the navigation. Its area follows from its
+// address. Data that has a method Place() string names another one.
 func (s *Server) Render(w http.ResponseWriter, r *Request, status int, page, title string, data any) error {
 	t := s.templates[page]
-	if t == nil {
+	if t.Template == nil {
 		return core.Internal(fmt.Errorf("there is no page template %q", page))
 	}
 	view := View{Product: brand.Name, Version: brand.Version, Page: page, Title: title, Path: r.URL.Path, Here: "/",
-		Principal: r.Principal, RequestID: r.ID, Now: r.Now, Data: data, Sample: s.opts.Sample,
+		Principal: r.Principal, RequestID: r.ID, Now: r.Now, Data: data, Sample: s.opts.Sample, Old: t.old,
 		opens: func(address string) bool { return s.mayOpen(r.Principal, address) }}
 	if r.Method == http.MethodGet {
 		view.Here = r.URL.RequestURI()
 	}
-	frame := "base.html"
-	switch signedIn := r.Principal.Kind == core.KindUser && r.Principal.Pending == core.PendingNothing && r.Principal.Roles.Has(core.RoleViewer); {
-	case signedIn && r.Header.Get("X-Part") == "drawer":
-		frame = "part"
-	case signedIn:
+	if r.Principal.Kind == core.KindUser && r.Principal.Pending == core.PendingNothing && r.Principal.Roles.Has(core.RoleViewer) {
 		place := r.URL.Path
 		if d, ok := data.(interface{ Place() string }); ok {
 			place = d.Place()
 		}
 		view.Frame = s.frame(r, place)
-		fallthrough
-	default:
-		view.Look = s.look(r)
-		view.Flash = readFlash(w, r)
 	}
+	view.Look = s.look(r)
+	view.Flash = readFlash(w, r)
 	var b bytes.Buffer
-	if err := t.ExecuteTemplate(&b, frame, view); err != nil {
+	if err := t.ExecuteTemplate(&b, "console.html", view); err != nil {
 		return core.Internal(fmt.Errorf("page %s: %w", page, err))
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
+	_, err := w.Write(s.icons.fill(b.Bytes()))
+	return ignoreWrite(err)
+}
+
+// renderBare sends a part of a page for the script, in a small document of its own with the
+// icons that it uses.
+func (s *Server) renderBare(w http.ResponseWriter, r *Request, page string, data any) error {
+	t := s.templates[page]
+	if t.Template == nil {
+		return core.Internal(fmt.Errorf("there is no page template %q", page))
+	}
+	var b bytes.Buffer
+	if err := t.ExecuteTemplate(&b, "bare", data); err != nil {
+		return core.Internal(fmt.Errorf("page %s: %w", page, err))
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, err := w.Write(s.icons.fill(b.Bytes()))
 	return ignoreWrite(err)
 }

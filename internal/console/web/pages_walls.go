@@ -362,7 +362,7 @@ func (s *Server) wallOver(w http.ResponseWriter, r *Request) error {
 // wallRender writes the page without anything around it.
 func (s *Server) wallRender(w http.ResponseWriter, r *Request, status int, page wallPage, look Look) error {
 	t := s.templates["wall"]
-	if t == nil {
+	if t.Template == nil {
 		return core.Internal(errors.New("there is no page template \"wall\""))
 	}
 	title := "Wall screen"

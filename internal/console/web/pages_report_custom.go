@@ -88,9 +88,16 @@ func (s *Server) basketInput(r *Request, form *Form, kind core.BasketKind) (core
 	in := core.BasketInput{Kind: kind}
 	switch kind {
 	case core.BasketFinding:
-		sel, err := s.chosenFindings(r.Context(), r, form)
-		in.Refs, in.Findings = sel.IDs, sel.Filter
-		return in, err
+		if text := form.Get("query"); text != "" {
+			q, err := url.ParseQuery(text)
+			if err != nil {
+				return in, core.Invalidf("query", "The filter cannot be read.")
+			}
+			f, err := core.ParseFindingFilter(q)
+			in.Findings = &f
+			return in, err
+		}
+		in.Refs = form.Values["finding"]
 	case core.BasketMachine:
 		sel, err := s.chosenMachines(r.Context(), r, form)
 		in.Refs, in.Machines = sel.IDs, sel.Filter

@@ -18,10 +18,8 @@ import (
 // The page of one machine has several parts, each with an address of its own.
 const (
 	partOverview = ""
-	partFindings = "findings"
 	partAccess   = "access"
-	partScans    = "scans"
-	partActivity = "activity"
+	partScans    = "history"
 	partSettings = "edit"
 	partLog      = "log" // it stands below a scan
 )
@@ -52,10 +50,8 @@ type machinePage struct {
 	who         core.Principal
 
 	Overview *machineOverview
-	Findings *machineFindings
 	Access   *machineAccess
 	Scans    *machineScans
-	Activity *machineActivity
 	Settings *machineSettings
 }
 
@@ -396,17 +392,16 @@ func nothingFor(s core.VersionState) string {
 func (p *machinePage) tabs(s *Server, part string, q machineQuery, last []core.MachineScan) {
 	base := machineHref(p.ID)
 	at := func(suffix string) string { return address(base+suffix, q.url) }
-	access := Tab{Text: "Access", Icon: "key", Href: at("/access"), Current: part == partAccess}
+	access := Tab{Text: "Access", Icon: "key", Href: "/settings/logins/refused/" + p.ID, Current: part == partAccess}
 	if state := accessMark(p.Machine); state.Kind == "attend" && p.Trouble != core.TroubleRepaired {
 		access.Attend = state.Text
 	}
 	p.Tabs = Tabs{Label: "Parts of this machine", Items: []Tab{{Text: "Overview", Icon: "start", Href: at(""), Current: part == partOverview},
-		{Text: "Findings", Icon: "findings", Href: at("/findings"), Current: part == partFindings, N: p.Numbers.Findings, Zero: !p.LastGoodScanAt.IsZero()}, access,
-		{Text: "Scans", Icon: "scans", Href: at("/scans"), Current: part == partScans}}}
+		{Text: "Vulnerabilities", Icon: "vuln", Href: "/vulnerabilities?machine=" + p.ID}, access,
+		{Text: "Scans", Icon: "scans", Href: at("/history"), Current: part == partScans}}}
 	if len(last) > 0 && s.mayOpen(p.who, logPattern) {
 		p.Tabs.Items = append(p.Tabs.Items, Tab{Text: "Log", Icon: "log", Href: logHref(last[0].Target), Current: part == partLog})
 	}
-	p.Tabs.Items = append(p.Tabs.Items, Tab{Text: "Activity", Icon: "activity", Href: at("/activity"), Current: part == partActivity})
 	if p.Operator {
 		p.Tabs.Items = append(p.Tabs.Items, Tab{Text: "Settings", Icon: "settings", Href: at("/edit"), Current: part == partSettings})
 	}

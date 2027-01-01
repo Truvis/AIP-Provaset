@@ -525,7 +525,9 @@ func (s *VulnService) OnMachines(ctx context.Context, p Principal, ids []string)
 	if ids != nil && len(ids) == 0 {
 		return map[string]MachineVulns{}, nil
 	}
-	return query(ctx, s.store, func(ctx context.Context, r Reader) (map[string]MachineVulns, error) { return vulnsOnMachines(ctx, r, ids) })
+	return query(ctx, s.store, func(ctx context.Context, r Reader) (map[string]MachineVulns, error) {
+		return vulnsOnMachines(ctx, r, ids)
+	})
 }
 
 func vulnsOnMachines(ctx context.Context, r Reader, ids []string) (map[string]MachineVulns, error) {
@@ -972,7 +974,7 @@ func (s *VulnService) conditions(ctx context.Context, r Reader, h *VulnMachine, 
 		return nil
 	}
 	if d.Summary == "" {
-		d.Summary = Visible(det.Summary, 400)
+		d.Summary = firstSentences(det.Summary, 260)
 	}
 	for _, x := range det.Mitigations {
 		if d.Setting == nil && x.Setting != "" && !slices.Contains(result.MitigationsApplied, x.ID) {
@@ -1698,4 +1700,19 @@ func (s *VulnService) keyOf(ctx context.Context, p Principal, id, what string, f
 		}
 		return VulnKey(f), nil
 	})
+}
+
+// firstSentences are as many whole sentences of a text as fit, and at least one.
+func firstSentences(s string, most int) string {
+	s = Visible(strings.TrimSpace(s), 1000)
+	end := 0
+	for i := 0; i < len(s); i++ {
+		if s[i] == '.' && (i+1 == len(s) || s[i+1] == ' ') && (end == 0 || i < most) {
+			end = i + 1
+		}
+	}
+	if end == 0 {
+		return s
+	}
+	return s[:end]
 }

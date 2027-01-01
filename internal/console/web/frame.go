@@ -11,84 +11,74 @@ import (
 	"provaset/internal/console/core"
 )
 
-// Frame is what stands around the content of a page: the navigation, the state
-// of the data, the stop, and what waits for the person.
+// Frame is what stands around the content of a page (design A): five areas and the
+// settings, the search on top, and a band while something holds for the whole console.
 type Frame struct {
-	// Areas are the entries of the navigation, Settings the one at its end, nil
-	// when the person may open none of it.
+	// Areas are the five entries of the navigation, Settings is the one below them.
 	Areas    []NavEntry
 	Settings *NavEntry
-	// Pages are those of the area that is open, when it has more than one. The
-	// ones of the settings are Groups and stand beside the page.
-	Area   string
-	Pages  []NavEntry
-	Groups []NavGroup
-	// Pins are the views that the person has pinned, at most eight.
-	Pins []core.PinnedView
-	// State is nil when it could not be read. A page without it is better
-	// than no page.
-	State *core.DataState
-	Now   time.Time
-	// Search is the text in the search box.
-	Search string
-	// Stop is set while everything is stopped. Every page says so.
-	Stop *core.Stop
-	// ForMe has what waits for the person, nil while that page is not built.
-	ForMe *core.ForMeCount
-}
-
-// NavEntry is an area of the console, or a page below it.
-type NavEntry struct {
-	Text, Href string
-	// Icon is that of an area, or of a page of the settings.
-	Icon string
-	// Current is set for the entry of the page itself, and for the area that it
-	// belongs to.
-	Current bool
-	Sub     []NavEntry
-	// Also are pages of the area that belong to none of its entries.
-	Also []string
-	// Waiting is a number of things that wait for a person. Attend makes it
-	// amber.
-	Waiting int
-	Attend  bool
-}
-
-// NavGroup is a group of pages of the settings.
-type NavGroup struct {
-	Text  string
+	// Pages are the entries of the settings that the person may open, set on each page
+	// that belongs to them. List is true on /settings itself, which is the list of them on a
+	// phone.
 	Pages []NavEntry
+	List  bool
+	// Me is true on the pages of the own account.
+	Me bool
+	// Running is set while a scan runs. MayStop is true for who may end everything.
+	Running *RunningScans
+	MayStop bool
+	// Bands are what every page says above everything else.
+	Bands []Band
+	// State is nil when it could not be read. A page without it is better than no page.
+	State *core.DataState
+	// Search is the text in the field on top.
+	Search string
 }
 
-// navigation is the whole navigation, in the order of design/README.md section
-// 3. An entry is there when its page is built and the role may open it, so a
-// page that comes later appears by itself.
-var navigation = []NavEntry{
-	{Text: "Start", Href: "/", Icon: "start"},
-	{Text: "Findings", Icon: "findings", Sub: []NavEntry{{Text: "All findings", Href: "/findings"}, {Text: "Exceptions", Href: "/exceptions"}, {Text: "Closed", Href: "/findings/closed"}}},
-	{Text: "Fixes", Href: "/fixes", Icon: "fixes"},
-	{Text: "Machines", Icon: "machines", Sub: []NavEntry{{Text: "All machines", Href: "/machines"}, {Text: "Access", Href: "/access"}, {Text: "Host keys", Href: "/host-keys"}, {Text: "SSH keys", Href: "/credentials"}, {Text: "Discovery", Href: "/discovery"}}},
-	{Text: "Scans", Icon: "scans", Sub: []NavEntry{{Text: "All scans", Href: "/scans"}, {Text: "Schedules", Href: "/schedules"}, {Text: "Logs", Href: "/logs"}}, Also: []string{"/stop"}},
-	{Text: "Work", Icon: "work", Sub: []NavEntry{{Text: "Tasks", Href: "/tasks"}, {Text: "For me", Href: "/for-me"}}},
-	{Text: "Activity", Href: "/activity", Icon: "activity"},
-	{Text: "Reports", Icon: "reports", Sub: []NavEntry{{Text: "All reports", Href: "/reports"}, {Text: "Basket", Href: "/reports/basket"}, {Text: "Planned", Href: "/reports/plans"}, {Text: "Templates and brands", Href: "/reports/templates"}}},
-	{Text: "Detections", Icon: "detections", Sub: []NavEntry{{Text: "Coverage", Href: "/detections"}, {Text: "All flaws", Href: "/detections?q="}, {Text: "Quality", Href: "/detections/quality"}, {Text: "Content", Href: "/settings/content"}, {Text: "Review", Href: "/review"}}},
+// NavEntry is an entry of the navigation or of the settings.
+type NavEntry struct {
+	Text, Href, Icon string
+	// Current is set for the area, or the page of the settings, that is open.
+	Current bool
+	// under are the addresses that belong to the entry.
+	under []string
 }
 
-// settings are the pages of the last entry, in their groups. The same list
-// stands beside each of them.
-var settings = []NavGroup{
-	{"Yours", []NavEntry{{Text: "Account", Href: "/account", Icon: "user"}, {Text: "Appearance", Href: "/account/appearance", Icon: "bright"}}},
-	{"People", []NavEntry{{Text: "Users", Href: "/settings/users", Icon: "user"}, {Text: "Teams", Href: "/settings/teams", Icon: "team"}, {Text: "API tokens", Href: "/settings/tokens", Icon: "code"}}},
-	{"How it works", []NavEntry{{Text: "Due dates", Href: "/settings/due-dates", Icon: "calendar"}, {Text: "Notifications", Href: "/settings/notifications", Icon: "inbox"}, {Text: "Reports and mail", Href: "/settings/reports", Icon: "reports"}, {Text: "Detection content", Href: "/settings/content", Icon: "detections"}}},
-	{"Attacks", []NavEntry{{Text: "Attack data", Href: "/settings/attacks", Icon: "flag"}, {Text: "Own reports", Href: "/own-reports", Icon: "book"}}},
-	{"This console", []NavEntry{{Text: "Look of the organisation", Href: "/settings/appearance", Icon: "unit"}, {Text: "Wall screens", Href: "/settings/walls", Icon: "machines"}, {Text: "Audit log", Href: "/settings/audit", Icon: "audit"}, {Text: "About and health", Href: "/settings/about", Icon: "question"}, {Text: "Log of the console", Href: "/settings/log", Icon: "log"}}},
+// RunningScans is what the navigation says beside "Scans".
+type RunningScans struct{ Percent int }
+
+// Band is one line above every page.
+type Band struct {
+	Icon, Lead, Text string
+	// Link leads to where somebody can do something about it. Action is a form in its place.
+	Href, Link   string
+	Action, Does string
 }
 
-// elsewhere are pages that belong to an entry with another address.
-var elsewhere = map[string]string{
-	"/reports/brands":  "/reports/templates",
-	"/reports/builder": "/reports",
+// areas are the five areas (PLAN 1 of design A). There is no sixth.
+var areas = []NavEntry{
+	{Text: "Dashboard", Href: "/", Icon: "dash"},
+	{Text: "Machines", Href: "/machines", Icon: "machines", under: []string{"/machines", "/owners"}},
+	{Text: "Vulnerabilities", Href: "/vulnerabilities", Icon: "vuln", under: []string{"/vulnerabilities", "/cve", "/findings", "/fixes", "/exceptions", "/tasks"}},
+	{Text: "Scans", Href: "/scans", Icon: "scans", under: []string{"/scans", "/stop", "/schedules"}},
+	{Text: "Reports", Href: "/reports", Icon: "reports", under: []string{"/reports"}},
+}
+
+// settings are the twelve entries of the settings, in the order of the design. The old
+// addresses are those of forms that are not built anew yet.
+var settings = []NavEntry{
+	{Text: "Discovery", Href: "/settings/discovery", Icon: "net", under: []string{"/discovery"}},
+	{Text: "Logins and keys", Href: "/settings/logins", Icon: "key", under: []string{"/credentials", "/host-keys", "/access"}},
+	{Text: "Users and teams", Href: "/settings/users", Icon: "team", under: []string{"/settings/teams"}},
+	{Text: "Detection content", Href: "/settings/content", Icon: "layers", under: []string{"/review", "/own-reports", "/settings/attacks"}},
+	{Text: "Due dates", Href: "/settings/due-dates", Icon: "calendar"},
+	{Text: "Notifications", Href: "/settings/notifications", Icon: "inbox"},
+	{Text: "Report brands", Href: "/settings/reports", Icon: "reports", under: []string{"/reports/brands"}},
+	{Text: "API and screens", Href: "/settings/api", Icon: "code", under: []string{"/settings/tokens", "/settings/walls"}},
+	{Text: "Appearance", Href: "/settings/appearance", Icon: "bright"},
+	{Text: "Logs", Href: "/settings/logs", Icon: "log", under: []string{"/settings/log"}},
+	{Text: "Audit log", Href: "/settings/audit", Icon: "audit"},
+	{Text: "About", Href: "/settings/about", Icon: "info"},
 }
 
 // mayOpen reports whether the page at an address is built and the role may open
@@ -111,41 +101,36 @@ func under(path, entry string) bool {
 	return path == entry || entry != "/" && strings.HasPrefix(path, entry+"/")
 }
 
-// entries are all entries of the navigation, those of the settings last.
-func entries() []NavEntry {
-	var out []NavEntry
-	for _, a := range navigation {
-		out = append(append(out, a), a.Sub...)
-	}
-	for _, g := range settings {
-		out = append(out, g.Pages...)
-	}
-	return out
-}
-
-// entryOf is the entry that a page belongs to: the longest address that fits.
-// The first entry of two with the same address counts.
-func entryOf(place string) NavEntry {
-	for path, entry := range elsewhere {
-		if under(place, path) {
-			place = entry
-		}
-	}
-	var best NavEntry
-	for _, e := range entries() {
-		if e.Href != "" && under(place, e.Href) && len(e.Href) > len(best.Href) {
-			best = e
+// belongs is how well a page fits an entry: the length of the address that it stands below.
+func (e NavEntry) belongs(path string) int {
+	best := 0
+	for _, a := range append([]string{e.Href}, e.under...) {
+		if under(path, a) {
+			best = max(best, len(a))
 		}
 	}
 	return best
 }
 
+// entryOf finds the entry that a page belongs to: -1 for none.
+func entryOf(list []NavEntry, path string) (at, fits int) {
+	at = -1
+	for i, e := range list {
+		if n := e.belongs(path); n > fits {
+			at, fits = i, n
+		}
+	}
+	return at, fits
+}
+
 // frame builds the frame of a page. Nothing in it may break the page or hold it
 // up for long: what cannot be read is left out and written into the log.
 func (s *Server) frame(r *Request, place string) *Frame {
-	f := &Frame{Now: r.Now}
+	f := &Frame{MayStop: r.Principal.Roles.Has(core.RoleOperator), Me: under(place, "/account")}
 	if r.URL.Path == "/search" {
 		f.Search = r.URL.Query().Get("q")
+	} else if id, ok := strings.CutPrefix(r.URL.Path, "/cve/"); ok {
+		f.Search = core.Visible(id, 60)
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
@@ -158,137 +143,93 @@ func (s *Server) frame(r *Request, place string) *Frame {
 	if state, err := s.opts.Services.Dashboard.State(ctx, r.Principal); said("the state of the data", err) {
 		f.State = &state
 	}
-	stop, err := s.opts.Services.Scans.Stopped(ctx, r.Principal)
-	if said("whether everything is stopped", err) {
-		f.Stop = stop
+	if stop, err := s.opts.Services.Scans.Stopped(ctx, r.Principal); said("whether everything is stopped", err) && stop != nil {
+		f.Bands = append(f.Bands, stoppedBand(stop, r.Now, f.MayStop && r.URL.Path != "/stop"))
 	}
-	if pins, err := s.opts.Services.SavedFilters.Pins(ctx, r.Principal); said("the pinned views", err) {
-		f.Pins = slices.DeleteFunc(pins, func(p core.PinnedView) bool { return !s.mayOpen(r.Principal, p.Path) })
+	if f.State != nil {
+		f.Bands = append(f.Bands, stateBands(f.State, r.Now)...)
 	}
-	if s.mayOpen(r.Principal, "/for-me") || s.mayOpen(r.Principal, "/tasks") {
-		if n, err := s.opts.Services.Inbox.Count(ctx, r.Principal); said("the number of things for the person", err) {
-			f.ForMe = &n
-		}
+	running, err := s.running(ctx, r.Principal)
+	if said("the scans that run", err) {
+		f.Running = running
 	}
 
-	here := entryOf(place).Href
-	open := func(e *NavEntry) bool {
-		if !s.mayOpen(r.Principal, e.Href) || e.Href == "/review" && (f.State == nil || !f.State.Review) {
-			return false
-		}
-		switch {
-		case e.Href == "/access" && f.State != nil:
-			e.Waiting, e.Attend = f.State.NotChecked+f.State.ReadLess, true
-		case e.Href == "/review":
-			e.Waiting = f.State.ReviewsWaiting
-		case e.Href == "/tasks" && f.ForMe != nil:
-			e.Waiting = f.ForMe.Tasks
-		}
-		e.Current = e.Href == here
-		return true
-	}
-	current := false
-	for _, a := range navigation {
-		if len(a.Sub) == 0 {
-			if open(&a) {
-				current = current || a.Current
-				f.Areas = append(f.Areas, a)
-			}
-			continue
-		}
-		var sub []NavEntry
-		a.Current = slices.ContainsFunc(a.Also, func(p string) bool { return under(place, p) })
-		for _, e := range a.Sub {
-			if open(&e) {
-				a.Current = a.Current || e.Current
-				sub = append(sub, e)
-			}
-		}
-		if len(sub) == 0 {
-			continue
-		}
-		a.Href, a.Sub = sub[0].Href, nil
-		if a.Text == "Work" {
-			a.Waiting = sub[0].Waiting
-		}
-		if current = current || a.Current; a.Current && len(sub) > 1 {
-			f.Area, f.Pages, a.Sub = a.Text, sub, sub
-		}
-		f.Areas = append(f.Areas, a)
-	}
-
-	var groups []NavGroup
-	inSettings := false
-	for _, g := range settings {
-		var pages []NavEntry
-		for _, e := range g.Pages {
-			if open(&e) {
-				pages, inSettings = append(pages, e), inSettings || e.Current && !current
-			}
-		}
-		if len(pages) > 0 {
-			groups = append(groups, NavGroup{g.Text, pages})
+	area, fits := entryOf(areas, place)
+	page, better := entryOf(settings, place)
+	inSettings := under(place, "/settings") || better > fits
+	for i, a := range areas {
+		if s.mayOpen(r.Principal, a.Href) {
+			a.Current = i == area && !inSettings && !f.Me
+			f.Areas = append(f.Areas, a)
 		}
 	}
-	if len(groups) > 0 {
-		f.Settings = &NavEntry{Text: "Settings", Href: "/settings", Icon: "settings", Current: inSettings || place == "/settings"}
-		if !s.mayOpen(r.Principal, "/settings") {
-			f.Settings.Href = groups[len(groups)-1].Pages[0].Href
-			if len(groups) > 1 {
-				f.Settings.Href = groups[1].Pages[0].Href
-			}
+	var pages []NavEntry
+	for i, e := range settings {
+		if s.mayOpen(r.Principal, e.Href) {
+			e.Current = i == page && inSettings
+			pages = append(pages, e)
+		}
+	}
+	if len(pages) > 0 {
+		f.Settings = &NavEntry{Text: "Settings", Href: "/settings", Icon: "settings", Current: inSettings}
+		if f.List = r.URL.Path == "/settings"; f.List { // a phone shows the list, a wide window its first page beside it
+			pages[0].Current = true
 		}
 		if inSettings {
-			f.Groups = groups
+			f.Pages = pages
 		}
 	}
 	return f
 }
 
-// Title is the entry of the settings that is open.
-func (f *Frame) Title() string {
-	for _, g := range f.Groups {
-		for _, e := range g.Pages {
-			if e.Current {
-				return e.Text
-			}
-		}
+// running adds up the scans that run, as one number. Nil means that none does.
+func (s *Server) running(ctx context.Context, p core.Principal) (*RunningScans, error) {
+	scans := s.opts.Services.Scans
+	list, err := scans.List(ctx, p, core.ScanFilter{Kind: core.KindScan, States: []core.ScanState{core.ScanQueued, core.ScanRunning}}, core.Page{Limit: 5})
+	if err != nil || len(list.Items) == 0 {
+		return nil, err
 	}
-	return ""
+	done, total := 0, 0
+	for _, x := range list.Items {
+		progress, err := scans.Progress(ctx, p, x.ID)
+		if err != nil {
+			return nil, err
+		}
+		done, total = done+progress.Percent()*progress.Total, total+progress.Total
+	}
+	return &RunningScans{Percent: done / max(total, 1)}, nil
 }
 
-// Tabs are the four entries of the bar in a small window, and Rest all others.
-func (f *Frame) Tabs() (out []NavEntry) { return f.bar(true) }
+func stoppedBand(stop *core.Stop, now time.Time, lift bool) Band {
+	b := Band{Icon: "stop", Lead: "All scans are stopped", Text: core.Visible(stop.By.Public(), 60) + ", " + moment(now, stop.Since) + ": " + core.Visible(stop.Reason, core.MaxStopReason)}
+	if stop.Unstored {
+		b.Text += ". This could not be stored, so a restart would lift it."
+	}
+	if lift {
+		b.Href, b.Link = "/stop", "Go on"
+	}
+	return b
+}
 
-// Rest are the entries behind "More".
-func (f *Frame) Rest() []NavEntry {
-	out := f.bar(false)
-	if f.Settings != nil {
-		out = append(out, *f.Settings)
+// stateBands say what makes every number of the console doubtful: content that is old or
+// missing, and a clock that is wrong.
+func stateBands(state *core.DataState, now time.Time) (out []Band) {
+	switch {
+	case state.Machines == 0:
+	case state.ContentVersion == 0:
+		out = append(out, Band{Icon: "alert", Lead: "There is no detection content yet", Text: "No scan starts without it.", Href: "/settings/content", Link: "Get it"})
+	case state.ContentStale:
+		out = append(out, Band{Icon: "alert", Lead: "The detection content is " + age(now, state.ContentAt) + " old", Text: "What became known since then is not found.", Href: "/settings/content", Link: "Get new content"})
+	}
+	if c := state.Clock; !c.Now.IsZero() {
+		b := Band{Icon: "clock", Lead: "The clock of this server is wrong, or it was", Text: "It shows " + longDay(c.Now) + ", " + c.Now.UTC().Format("15:04") + ", and something here is from " + longDay(c.Other) + ", " + c.Other.UTC().Format("15:04") + "."}
+		if c.Jump {
+			b.Lead = "The clock of this server went on by " + age(c.Now, c.Other) + " while nothing ran here"
+			b.Text = "The last sign of this console is from " + longDay(c.Other) + ", " + c.Other.UTC().Format("15:04") + "."
+		}
+		out = append(out, b)
 	}
 	return out
-}
-
-func (f *Frame) bar(tabs bool) []NavEntry {
-	first := []string{"Start", "Findings", "Work", "Machines"}
-	if !slices.ContainsFunc(f.Areas, func(e NavEntry) bool { return e.Text == "Work" }) {
-		first[2] = "Fixes" // as long as there is no page about work
-	}
-	var out []NavEntry
-	for _, e := range f.Areas {
-		if slices.Contains(first, e.Text) == tabs {
-			out = append(out, e)
-		}
-	}
-	if tabs {
-		slices.SortStableFunc(out, func(a, b NavEntry) int { return slices.Index(first, a.Text) - slices.Index(first, b.Text) })
-	}
-	return out
-}
-
-// InRest reports whether the open page stands behind "More".
-func (f *Frame) InRest() bool {
-	return slices.ContainsFunc(f.Rest(), func(e NavEntry) bool { return e.Current })
 }
 
 // ---------- the look ----------
@@ -297,6 +238,8 @@ func (f *Frame) InRest() bool {
 // changes its colour after the first paint (docs/CONSOLE_NEXT.md N2).
 type Look struct {
 	core.Appearance
+	// Accent is the colour of the design that stands for the palette.
+	Accent string
 	// Stylesheet has the colour of the organisation, "" without one. Every page
 	// links to it, because the menu shows that theme too.
 	Stylesheet string
@@ -314,8 +257,9 @@ const LookCookie = "__Host-look"
 
 // look asks for the appearance. Every page has one, also an error page of
 // somebody who is not signed in.
-func (s *Server) look(r *Request) Look {
-	l := Look{Appearance: core.Appearance{Palette: core.PaletteHarbour, Mode: core.ModeSystem, Density: core.DensityComfortable}, Palettes: core.Palettes()[:7]}
+func (s *Server) look(r *Request) (l Look) {
+	defer func() { l.Accent, l.Palettes = accents[l.Palette][0], offered(l.Palettes) }()
+	l = Look{Appearance: core.Appearance{Palette: core.PaletteHarbour, Mode: core.ModeSystem, Density: core.DensityComfortable}, Palettes: core.Palettes()[:7]}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 	state, err := s.opts.Services.Appearances.State(ctx, r.Principal)
@@ -344,17 +288,24 @@ func (s *Server) look(r *Request) Look {
 	return l
 }
 
-// PaletteName is the name of a theme for people.
+// accents are the colours of the design for the themes of before. Cobalt and Mulberry have no
+// place in it and look like the usual one. Nobody has to choose again.
+var accents = map[core.Palette][2]string{
+	core.PaletteHarbour: {"blue", "Blue"}, core.PaletteCobalt: {"blue", "Blue"}, core.PaletteMulberry: {"blue", "Blue"}, core.PaletteKiln: {"petrol", "Petrol"}, core.PaletteSpruce: {"forest", "Forest"},
+	core.PaletteGraphite: {"graphite", "Graphite"}, core.PaletteContrast: {"contrast", "High contrast"}, core.PaletteOrganisation: {"org", "Your organisation"},
+}
+
+// offered are the palettes that somebody can choose: each colour of the design once.
+func offered(list []core.Palette) []core.Palette {
+	return slices.DeleteFunc(slices.Clone(list), func(p core.Palette) bool { return p == core.PaletteCobalt || p == core.PaletteMulberry })
+}
+
+// PaletteName is the name of a colour for people.
 func (l Look) PaletteName(p core.Palette) string {
-	switch {
-	case p == core.PaletteContrast:
-		return "High contrast"
-	case p == core.PaletteOrganisation && l.Name != "":
+	if p == core.PaletteOrganisation && l.Name != "" {
 		return l.Name
-	case p == core.PaletteOrganisation:
-		return "Your organisation"
 	}
-	return sentence(string(p))
+	return accents[p][1]
 }
 
 // lookSave stores what somebody chose in the menu of the head, or on the page of

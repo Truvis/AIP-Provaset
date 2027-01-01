@@ -21,7 +21,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"html/template"
 	"log/slog"
 	"net/http"
 	"net/netip"
@@ -87,7 +86,7 @@ type Server struct {
 	log       *slog.Logger
 	now       func() time.Time
 	hosts     map[string]bool
-	templates map[string]*template.Template
+	templates map[string]pageTemplate
 	static    map[string]staticFile
 	icons     icons
 	routes    []Route

@@ -1,19 +1,70 @@
 package web
 
-// scanRoutes start and show scans. The progress of a running scan comes from
-// the live route of the API. Service: Scans.
+import "provaset/internal/console/core"
+
+// scanRoutes are the area Scans: what runs, what is planned, what is done, the log of
+// each machine, and the stop of everything. Services: Scans, Schedules, Logs.
+//
+// The pages below "old content" still show the old templates in the new frame.
 func (s *Server) scanRoutes() []Route {
 	return []Route{
+		// old content
 		{Method: get, Pattern: "/scans", Access: viewer, Handler: s.scanList},
-		{Method: get, Pattern: "/scans/export", Access: viewer, Handler: s.scanExport},
 		{Method: get, Pattern: "/scans/new", Access: operator, Handler: s.scanNew},
 		{Method: post, Pattern: "/scans", Access: operator, Handler: s.scanCreate},
 		{Method: get, Pattern: "/scans/{id}", Access: viewer, Handler: s.scanShow},
-		{Method: get, Pattern: "/scans/{id}/machines/export", Access: viewer, Handler: s.scanMachineExport},
-		{Method: get, Pattern: "/scans/{id}/report", Access: viewer, Handler: s.scanReport},
-		{Method: post, Pattern: "/scans/{id}/cancel", Access: operator, Handler: s.scanCancel},
+		// "/scans/{id}/report" would meet "/scans/plans/{id}" in the router, so the
+		// last part is read by the handler.
+		{Method: get, Pattern: "/scans/{id}/{what}", Access: viewer, Handler: s.scanPart},
+		{Method: post, Pattern: "/scans/{id}/{what}", Access: operator, Handler: s.scanDo},
+		{Method: get, Pattern: logPattern, Access: viewer, Handler: s.logShow},
+		{Method: get, Pattern: factsPattern, Access: operator, Handler: s.factsShow},
+		{Method: get, Pattern: bundlePattern, Access: operator, Handler: s.bundleShow},
 		{Method: get, Pattern: "/stop", Access: operator, Urgent: true, Handler: s.stopShow},
 		{Method: post, Pattern: "/stop", Access: operator, Urgent: true, Handler: s.stopAll},
 		{Method: post, Pattern: "/stop/lift", Access: operator, Handler: s.stopLift},
+
+		// The list of planned scans is a part of /scans as soon as that is built.
+		{Method: get, Pattern: "/scans/plans", Access: operator, Handler: s.scheduleList},
+		{Method: get, Pattern: "/scans/plans/new", Access: operator, Handler: s.scheduleNew},
+		{Method: get, Pattern: "/scans/plans/{id}", Access: operator, Handler: s.scheduleShow},
+		{Method: post, Pattern: "/schedules", Access: operator, Handler: s.scheduleCreate},
+		{Method: post, Pattern: "/schedules/{id}", Access: operator, Handler: s.scheduleUpdate},
+		{Method: post, Pattern: "/schedules/{id}/run", Access: operator, Handler: s.scheduleRun},
+		{Method: post, Pattern: "/schedules/{id}/delete", Access: operator, Handler: s.scheduleDelete},
+
+		// Settings, Logs.
+		{Method: get, Pattern: "/settings/logs", Access: viewer, Handler: s.logsShow},
+		{Method: get, Pattern: "/settings/logs/export", Access: viewer, Handler: s.logsExport},
+		{Method: get, Pattern: "/settings/logs/console", Access: admin, Handler: s.consoleLog},
+		{Method: get, Pattern: "/settings/logs/{id}", Access: viewer, Handler: s.logOfRun}, // a search or an update of the content
+		{Method: post, Pattern: "/settings/log", Access: admin, Handler: s.logLevelUsual},
 	}
+}
+
+// scansMoved are the addresses of this area before design A.
+func (s *Server) scansMoved() []Moved {
+	return []Moved{
+		{From: "/scans/export", Access: viewer, To: "/reports?type=data"},
+		{From: "/scans/{id}/machines/export", Access: viewer, To: "/scans/{id}"},
+		{From: "/schedules", Access: operator, To: "/scans/plans"},
+		{From: "/schedules/new", Access: operator, To: "/scans/plans/new"},
+		{From: "/schedules/{id}", Access: operator, To: "/scans/plans/{id}"},
+		{From: "/logs", Access: viewer, To: "/settings/logs"},
+		{From: "/logs/export", Access: viewer, To: "/settings/logs/export"},
+		{From: "/logs/{id}", Access: viewer, To: "/settings/logs/{id}"},
+		{From: "/settings/log", Access: admin, To: "/settings/logs/console"},
+	}
+}
+
+const (
+	logPattern    = "/scans/{id}/machines/{n}/log"
+	factsPattern  = "/scans/{id}/machines/{n}/facts"
+	bundlePattern = "/scans/{id}/machines/{n}/bundle"
+)
+
+// logHref is the log of one machine in one scan. n is the place of the machine
+// in the scan, from 0, so the log stays when the machine is removed.
+func logHref(t core.ScanTarget) string {
+	return "/scans/" + t.ScanID + "/machines/" + itoa(t.Position) + "/log"
 }

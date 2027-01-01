@@ -1,0 +1,300 @@
+package web
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"time"
+
+	"provaset/internal/console/core"
+)
+
+// The dashboard: how much there is to fix, what to fix first, where it stands compared with
+// the weeks before, what the last scan brought, and the machines most at risk. All numbers
+// are those of the list: they come from the same service at the same moment.
+
+// homePage is the data of areas/dashboard/dashboard.html.
+type homePage struct {
+	core.Home
+	Today string
+	Start *Empty
+	First *FirstScan
+
+	Five     Scale
+	Attacked string // the number, "" when it is not known
+	Lead     homeLead
+	Trend    *Plot
+	TrendSay string
+	Since    string
+	Scan     *homeScan
+	Sky      []homeSky
+	SkyMore  int
+	Risk     []homeRisk
+	RiskAll  string
+	// Calm is true when nothing can be fixed and packages wait. One is the machine when there
+	// is only one.
+	Calm  bool
+	Waits string
+	One   *homeOne
+}
+
+// homeLead is the block that leads: what to fix first.
+type homeLead struct {
+	Head, Text, All, AllHref string
+	Rows                     []homeRow
+}
+
+type homeRow struct {
+	vulnRow
+	What string // "Update to 6.12.122 on log-01"
+	When string
+}
+
+type homeScan struct {
+	Href, When, Read string
+	New, Fixed       int
+	Missing          []homeMissing
+	MissingMore      int
+}
+
+type homeMissing struct {
+	Name, Href, Why, Fix string
+}
+
+// homeSky is one machine in the picture of the last scan.
+type homeSky struct {
+	Name, Href, Words string
+	Places            []Place
+	Missing           bool
+}
+
+type homeRisk struct {
+	Name, Href, Icon, System, Owner string
+	Scale                           Scale
+	Attacked                        int
+	Missing                         bool
+}
+
+// homeOne are the facts about the only machine.
+type homeOne struct {
+	Name, Href string
+	Facts      []Pair
+	Runs       []homeRuns
+	RunsAll    int
+}
+
+type homeRuns struct {
+	Name, Package, Ports, Reach, ReachIcon string
+}
+
+func (s *Server) home(w http.ResponseWriter, r *Request) error {
+	ctx, p, services := r.Context(), r.Principal, s.opts.Services
+	page := &homePage{Today: r.Now.UTC().Format("Monday, 2 January 2006")}
+	state, err := services.Dashboard.State(ctx, p)
+	if err != nil {
+		return err
+	}
+	if page.Home, err = services.Vulnerabilities.Home(ctx, p); err != nil {
+		return err
+	}
+	n := page.Numbers
+	if n.ToFix+n.Waiting+n.Accepted == 0 {
+		if page.Start, page.First, err = s.firstDays(ctx, r, state, "machines"); err != nil {
+			return err
+		}
+		if page.Start != nil && state.Machines+state.Paused == 0 {
+			page.Start = &Empty{Icon: "machines", Head: "No machine yet"}
+			if p.Roles.Has(core.RoleOperator) {
+				page.Start = &Empty{Icon: "machines", Head: "Add your first machine", Text: "Linux, Windows, a network device or a VMware host. It takes about five minutes.",
+					Actions: []Button{{Href: "/machines/new", Text: "Add a machine", Icon: "plus", Main: true}, {Href: "/settings/discovery", Text: "Look in the network", Icon: "net"}}}
+			}
+		}
+		return s.Render(w, r, http.StatusOK, "dashboard", "Dashboard", page)
+	}
+	page.Calm = n.ToFix == 0
+	if page.Five = newScale(n.Severities, "/vulnerabilities?sev="); page.Calm {
+		page.Five = newScale(n.WaitingBy, "/vulnerabilities?sev=")
+		page.Five.Outline = true
+		page.Waits = num(n.Waiting) + " " + waitWords(page.Home.First, n.Waiting)
+	}
+	if page.AttacksMissing == "" {
+		page.Attacked = num(n.Attacked)
+	}
+	page.lead(r.Now)
+	if len(page.Home.Trend) > 1 {
+		page.Trend = newPlot(r.Now, page.Home.Trend)
+		page.TrendSay, page.Since = trendWords(r.Now, page.Home.Trend)
+	}
+	page.scan(r)
+	page.machines(s, r)
+	if page.MachinesTotal == 1 && state.Paused == 0 {
+		if page.One, err = s.homeOne(ctx, r, page.Machines[0]); err != nil {
+			return err
+		}
+	}
+	return s.Render(w, r, http.StatusOK, "dashboard", "Dashboard", page)
+}
+
+// trendWords compares today with the first week of the picture.
+func trendWords(now time.Time, weeks []core.VulnWeek) (say, since string) {
+	a, b := weeks[0].Severities.Total(), weeks[len(weeks)-1].Severities.Total()
+	switch {
+	case b < a:
+		say = num(a-b) + " fewer than"
+	case b > a:
+		say = num(b-a) + " more than"
+	default:
+		say = "as many as"
+	}
+	return say + " on " + weeks[0].Day.Time().Format("2 January"), count(len(weeks), "week", "weeks")
+}
+
+func (p *homePage) lead(now time.Time) {
+	l := homeLead{Head: "Fix these first", All: "All " + num(p.Numbers.ToFix), AllHref: "/vulnerabilities"}
+	if p.Calm {
+		total := p.Waiting.Total()
+		l.Head, l.All = count(p.Waiting.Yes, "CVE applies here", "CVEs apply here"), "All "+num(p.Numbers.Waiting)
+		l.Text = "of " + num(total) + " that wait"
+		if x := p.Waiting.NotChecked; x > 0 {
+			l.Text += ", " + num(x) + " not checked"
+		}
+	} else if p.FirstApplied > 0 {
+		l.Text = plural(len(p.Home.First), "One step closes ", sentence(word(len(p.Home.First)))+" steps close ") + plural(p.FirstApplied, "1 CVE that applies here", "%s CVEs that apply here")
+	}
+	for _, v := range p.Home.First {
+		x := homeRow{vulnRow: newVulnRow(now, v)}
+		if x.What = v.Do + " on " + x.On; p.Calm {
+			x.What = num(v.CVEs.Total()) + " CVEs"
+			if x.N != "" && x.Of != "" {
+				x.What = x.N + " of " + x.Of + " CVEs apply"
+			}
+			if p.MachinesTotal > 1 {
+				x.What += " on " + x.On
+			}
+		}
+		if x.When = x.Due; x.Due != "" && !x.Late {
+			x.When = "Due " + lowerToday(x.Due)
+		}
+		l.Rows = append(l.Rows, x)
+	}
+	p.Lead = l
+}
+
+func lowerToday(s string) string {
+	if s == "Today" {
+		return "today"
+	}
+	return s
+}
+
+// scan is the block about the last scan, with the machines that it did not read.
+func (p *homePage) scan(r *Request) {
+	if x := p.LastScan; x != nil {
+		y := &homeScan{Href: "/scans/" + x.ID, When: sentence(atTime(r.Now, x.At)), New: x.New, Fixed: x.Fixed, Read: num(x.Read) + " of " + count(x.Machines, "machine", "machines")}
+		if x.On != "" {
+			y.Read = core.Visible(x.On, 60)
+			if x.Read == 0 {
+				y.Read += " was not read"
+			}
+		} else if x.Read == x.Machines {
+			y.Read = "all " + count(x.Machines, "machine", "machines")
+		}
+		p.Scan = y
+	}
+	if p.Scan == nil {
+		p.Scan = &homeScan{}
+	}
+	for _, m := range p.Missing {
+		p.Scan.Missing = append(p.Scan.Missing, homeMissing{Name: core.Visible(m.Machine.Name, 60), Href: "/machines/" + m.Machine.ID, Why: troubleWords(m.Trouble), Fix: "/settings/logins/refused/" + m.Machine.ID})
+	}
+	p.Scan.MissingMore = p.MissingTotal - len(p.Missing)
+}
+
+// troubleWords is why a machine was not scanned, in a few words.
+func troubleWords(t core.Trouble) string {
+	return map[core.Trouble]string{core.TroubleKeyChanged: "Its host key has changed", core.TroubleKeyWaits: "Its host key waits for a yes", core.TroubleNotSetUp: "Not set up yet", core.TroubleNeverScanned: "Waits for its first scan",
+		core.TroubleOutdated: "No scan for days", core.TroubleLogin: "Login refused", core.TroubleNoAnswer: "No answer", core.TroubleRefused: "The port is closed", core.TroubleTimeout: "Not finished in time",
+		core.TroublePlatform: "This system cannot be read", core.TroubleNoFacts: "Logged in and learned nothing", core.TroubleOther: "Another problem"}[t]
+}
+
+func (p *homePage) machines(s *Server, r *Request) {
+	if p.Calm || p.MachinesTotal < 5 {
+		return // with few machines the list above says it all (BUILD 6 of design A)
+	}
+	for _, m := range p.Home.Machines {
+		x := homeSky{Name: core.Visible(m.Machine.Name, 60), Href: "/machines/" + m.Machine.ID, Places: newScale(m.Severities, "").Places, Missing: m.Trouble != core.TroubleNone && m.Trouble != core.TroubleRepaired}
+		x.Words = x.Name + ": " + strings.ToLower(newScale(m.Severities, "").Words())
+		if x.Missing {
+			x.Words += ", not scanned"
+		}
+		p.Sky = append(p.Sky, x)
+		if len(p.Risk) < 5 && m.Severities.Total() > 0 {
+			p.Risk = append(p.Risk, homeRisk{Name: x.Name, Href: x.Href, Icon: machineIcon(m.Kind, m.OS), System: core.Visible(m.OS, 60), Owner: core.Visible(m.Owner, 60), Scale: newScale(m.Severities, ""), Attacked: m.Attacked, Missing: x.Missing})
+		}
+	}
+	p.SkyMore = p.MachinesTotal - len(p.Sky)
+	p.RiskAll = "All " + num(p.MachinesTotal)
+}
+
+// containersHere says whether containers run on a machine. No scan looks into them.
+func containersHere(m core.Machine) string {
+	switch c := m.Containers; {
+	case c == nil:
+		return ""
+	case c.Count > 0:
+		return num(c.Count) + ", not scanned"
+	case c.Unknown != "":
+		return "Not known"
+	}
+	return ""
+}
+
+// homeOne says what the only machine is and what runs on it.
+func (s *Server) homeOne(ctx context.Context, r *Request, m core.HomeMachine) (*homeOne, error) {
+	services, p := s.opts.Services, r.Principal
+	out := &homeOne{Name: core.Visible(m.Machine.Name, 60), Href: "/machines/" + m.Machine.ID}
+	x, err := services.Machines.Get(ctx, p, m.Machine.ID)
+	if err != nil {
+		return nil, err
+	}
+	runs, err := services.Machines.Services(ctx, p, m.Machine.ID)
+	if err != nil {
+		return nil, err
+	}
+	out.Facts = append(out.Facts, Pair{Name: "System", Text: core.Visible(x.OS, 60)})
+	if runs.State == core.PortsRead {
+		out.Facts = append(out.Facts, Pair{Name: "Ports", Text: num(len(runs.Ports)) + " open", Href: out.Href + "/services"})
+	}
+	if c := containersHere(x); c != "" {
+		out.Facts = append(out.Facts, Pair{Name: "Containers", Text: c})
+	}
+	out.Facts = append(out.Facts, Pair{Name: "Read", Text: atTime(r.Now, x.LastGoodScanAt)})
+	ports := map[string][]core.ListeningPort{}
+	for _, l := range runs.Ports {
+		ports[l.Program] = append(ports[l.Program], l)
+	}
+	for _, x := range runs.Programs {
+		if x.Running == nil || !*x.Running {
+			continue
+		}
+		if out.RunsAll++; len(out.Runs) == 6 {
+			continue
+		}
+		y := homeRuns{Name: core.Visible(x.Name, 60), Package: core.Visible(x.Package, 60)}
+		var list []string
+		local := true
+		for _, l := range ports[x.Name] {
+			if n := itoa(l.Port); !contains(list, n) {
+				list = append(list, n)
+			}
+			local = local && l.Local()
+		}
+		if y.Ports = strings.Join(list, ", "); y.Ports != "" {
+			if y.Reach, y.ReachIcon = "The whole network", "net"; local {
+				y.Reach, y.ReachIcon = "Only this machine", "lock"
+			}
+		}
+		out.Runs = append(out.Runs, y)
+	}
+	return out, nil
+}

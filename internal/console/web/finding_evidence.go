@@ -108,7 +108,7 @@ func fileWord(s string) string {
 // evidenceOf makes the file. name is the flaw and the machine.
 func (s *Server) evidenceOf(r *Request, id string) (text, name string, err error) {
 	ctx, p, services := r.Context(), r.Principal, s.opts.Services
-	page, err := s.findingData(ctx, r, id, findingQuery{})
+	page, err := s.findingData(ctx, r, id)
 	if err != nil {
 		return "", "", err
 	}

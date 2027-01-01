@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en" data-theme="{{.Look.Mode}}" data-accent="{{.Look.Accent}}"{{if eq .Look.Density "compact"}} data-density="compact"{{end}}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{.Title}} | {{.Product}}</title>
+<link rel="icon" href="{{asset "icons/logo.svg"}}" type="image/svg+xml">
+{{if .Old}}<link rel="stylesheet" href="{{asset "old.css"}}">
+<link rel="stylesheet" href="{{asset "console-beside-old.css"}}">
+{{else}}<link rel="stylesheet" href="{{asset "console.css"}}">
+{{end}}{{with .Look.Stylesheet}}<link rel="stylesheet" href="{{.}}">
+{{end}}<script src="{{asset "app.js"}}"></script>{{if .Old}}
+<script src="{{asset "old.js"}}"></script>{{end}}
+</head>
+<body{{if .Frame}} data-user="{{.Principal.UserID}}"{{end}}>{{template "defs"}}
+<a class="skip" href="#main">Skip to the content</a>
+{{if .Frame}}{{range .Frame.Bands}}{{template "band" .}}
+{{end}}<div class="frame">{{template "side" .}}
+<div class="col-m">{{template "topbar" .}}
+<main class="page" id="main" tabindex="-1">{{if not .Old}}{{template "done" .Flash}}{{end}}{{if .Frame.Pages}}{{template "settings" .}}{{else}}{{template "inside" .}}{{end}}</main></div></div>
+{{else}}<main class="gate-m" id="main" tabindex="-1"><span class="logo">{{template "logo"}}<span>{{.Product}}</span></span>
+<section class="card gbox">{{if not .Old}}{{template "done" .Flash}}{{end}}{{template "inside" .}}</section>{{with .Sample}}<p class="gfoot">{{.}}</p>{{end}}</main>
+{{end}}</body>
+</html>

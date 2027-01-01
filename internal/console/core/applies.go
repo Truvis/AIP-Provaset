@@ -2,6 +2,7 @@ package core
 
 import (
 	"cmp"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -264,15 +265,15 @@ func ConditionsOf(f Finding, r *model.Finding, det *model.Detection, account str
 		if l.Kind == LinkVersion || l.Outcome == ChainNone {
 			continue
 		}
-		c := Condition{Proven: proven, Needs: l.Needs(), Read: l.ReadText(), Code: len(l.Reads) > 0, Word: AnswerNotInUse}
-		if l.Kind == LinkMitigation {
-			c.Word = AnswerProtected
-		}
 		if l.Kind == LinkMitigation && f.Verdict == model.VerdictExposed { // there can be several of them
 			l.Outcome, l.Missing = ChainOpen, f.MissingFacts
 			if len(f.MissingFacts) > 0 {
 				l.Outcome = ChainUnknown
 			}
+		}
+		c := Condition{Proven: proven, Needs: l.Needs(), Word: AnswerNotInUse}
+		if c.Read, c.Code = l.ReadText(det); l.Kind == LinkMitigation {
+			c.Word = AnswerProtected
 		}
 		switch l.Outcome {
 		case ChainStops:
@@ -315,27 +316,107 @@ func firstSentence(s string) string {
 	if i := strings.Index(s, " ("); i > 20 {
 		s = s[:i]
 	}
+	for _, begin := range []string{"True when ", "True if "} { // a description of the expression
+		if rest, ok := strings.CutPrefix(s, begin); ok && rest != "" {
+			s = strings.ToUpper(rest[:1]) + rest[1:]
+		}
+	}
 	return Visible(strings.TrimSuffix(strings.TrimSpace(s), "."), 160)
 }
 
-// ReadText is what was read for the link, each setting with its value.
-func (l ChainLink) ReadText() string {
-	var out []string
+// ReadText is what was read for the link, at most two things. code is true when they are
+// settings as they stand on the machine. What decided comes first: what is there for a
+// condition that holds, and what is not for one that does not.
+func (l ChainLink) ReadText(det *model.Detection) (text string, code bool) {
+	type read struct {
+		text string
+		code bool
+	}
+	var first, rest []read
 	for _, r := range l.Reads {
-		name := factName(r.Path)
-		switch value := strings.TrimSpace(r.Value); {
-		case value == "false" || value == "not set":
-			out = append(out, name+" not set")
-		case value == "true" || value == "set" || value == "":
-			out = append(out, name)
-		default:
-			out = append(out, name+" "+value)
+		value := strings.TrimSpace(r.Value)
+		is := value != "false" && value != "not set"
+		x := read{}
+		if x.text, x.code = factSays(r.Path, value, is, det); x.text == "" {
+			continue
 		}
-		if len(out) == 2 {
-			break
+		if is == (l.Outcome != ChainStops) || l.Kind == LinkMitigation {
+			first = append(first, x)
+		} else {
+			rest = append(rest, x)
 		}
 	}
-	return Visible(strings.Join(out, ", "), 120)
+	if len(first) == 0 {
+		first = rest
+	}
+	var out []string
+	code = len(first) > 0
+	for _, x := range first[:min(len(first), 2)] {
+		out, code = append(out, x.text), code && x.code
+	}
+	return Visible(strings.Join(out, ", "), 120), code
+}
+
+var portInside = regexp.MustCompile(`\b(\d{1,5})\b`)
+
+// factSays is one fact in words: "sshd runs", "Port 631 is open", "LoginGraceTime 120".
+func factSays(path, value string, is bool, det *model.Detection) (text string, code bool) {
+	say := func(yes, no string) (string, bool) {
+		if is {
+			return yes, false
+		}
+		return no, false
+	}
+	kind, rest, _ := strings.Cut(path, ".")
+	switch {
+	case kind == "unit" && strings.HasSuffix(rest, ".enabled"):
+		name := strings.TrimSuffix(strings.TrimSuffix(rest, ".enabled"), ".service")
+		return say(name+" is set to start", name+" does not start by itself")
+	case kind == "unit" && strings.HasSuffix(rest, ".active"):
+		name := strings.TrimSuffix(strings.TrimSuffix(rest, ".active"), ".service")
+		return say(name+" runs", name+" does not run")
+	case kind == "proc" && strings.HasSuffix(rest, ".running"):
+		name := strings.TrimSuffix(rest, ".running")
+		return say(name+" runs", name+" does not run")
+	case strings.HasPrefix(path, "listening("):
+		if port := portInside.FindString(strings.TrimPrefix(path, "listening(")); port != "" {
+			return say("Port "+port+" is open", "Port "+port+" is not open")
+		}
+	}
+	name := factName(path)
+	if open := strings.Index(path, "("); open > 0 { // a question to a file: nginx_has("mp4")
+		name = strings.Trim(path[open:], `()"\\' `)
+	}
+	name = asWritten(name, det)
+	switch {
+	case !is:
+		return name + " is not set", true
+	case value == "true" || value == "set" || value == "":
+		return name, true
+	}
+	return name + " " + value, true
+}
+
+// asWritten is the name of a setting with the letters that the detection uses for it. The
+// scanner reads all of them in small ones.
+func asWritten(name string, det *model.Detection) string {
+	if det == nil || name == "" {
+		return name
+	}
+	texts := []string{det.Title, det.Summary}
+	for _, m := range det.Mitigations {
+		texts = append([]string{m.Setting, m.Description}, texts...)
+	}
+	if det.Exposure != nil {
+		texts = append(texts, det.Exposure.Description)
+	}
+	word := regexp.MustCompile(`(?i)\b` + regexp.QuoteMeta(name) + `\b`)
+	for _, t := range texts {
+		if x := word.FindString(t); x != "" && x != name {
+			return x
+		}
+	}
+	return name
 }
 
 // NotReadText names the facts that could not be read.
