@@ -94,6 +94,12 @@ for ($n = $slice; $n -le $all; $n += $slices) {
     $where = @($Log)[-1]; $cutCode = $Code
     Start-It $Script @('-Undo'); $first = $Code; $words = $Text
     if ($first) { Start-It $Script @('-Undo') }
+    if ("$words" -match 'In 20 minutes start this script with -Undo once more') {
+        # It cannot know whether Windows goes on with an installation. The lab does not wait for an hour: it makes the notes older.
+        $notes = 'C:\Program Files\Provaset\before.json'; $waited = $true
+        [IO.File]::WriteAllText($notes, ([IO.File]::ReadAllText($notes) -replace '("installing": *")[0-9]{12}"', '${1}202601010000"'))
+        Say "LEARNED -Undo keeps its notes and asks to be started once more, after $('{0:N0}' -f $Took) s"; Start-It $Script @('-Undo')
+    }
     $now = Get-Quick; $good = $now -ceq $Before
     Check ($good -and $first -eq 0) "killed before: $where (exit $cutCode). -Undo ends with $first, and it is the machine from before: $good"
     if (-not $good -or $first) {
