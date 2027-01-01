@@ -764,7 +764,7 @@ Two tests about the pages for Windows failed on `platforms` since section 0 was 
 
 ## Windows over SSH: do the tests see it
 
-@MUT@
+Each repair was taken out of a copy, one at a time, and the tests were run: 31 changes for all findings but number 10, which is about a page, and for the neighbours. One of them no test had seen, the look right before the first start of the server. It has a test now, and all 31 are seen.
 
 ## Windows over SSH: what is left
 
