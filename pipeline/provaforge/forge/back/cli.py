@@ -75,9 +75,10 @@ def _pictures(args: argparse.Namespace, cve: str) -> list[str]:
             on_demand.ready(where, form, Path(args.lists), args.image_prefix, args.name_prefix, make=True)
         except PipelineError as exc:
             info(f"{cve}: no images of its own: {exc}")
-    made = []
-    wanted = dict.fromkeys(n for kit in kits.for_form(form) if kit.name in args.kit or not args.kit for n in [kit.image, *kit.fixed])
+    made, known = [], where.root / "images.json"
+    wanted = dict.fromkeys(n for kit in kits.for_form(form, read_json(known) if known.is_file() else None) if kit.name in args.kit or not args.kit for n in [kit.image, *kit.fixed])
     lab = lab_of(args, None)
+    lab.images |= {name: picture["tag"] for name, picture in (read_json(known) if known.is_file() else {}).items()}
     for name in wanted:
         if not lab.there(name):
             try:

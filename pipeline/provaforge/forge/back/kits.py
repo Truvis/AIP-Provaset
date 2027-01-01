@@ -205,4 +205,7 @@ def for_form(form: dict[str, Any], pictures: dict[str, dict[str, Any]] | None = 
                 if slots.get("modules") and "only-these-modules" in one.others:
                     one.prepare += one.others["only-these-modules"].replace("%M", " ".join(shlex.quote(m) for m in slots["modules"])) + "\n"
                 out.append(one)
+    if any(k.image in (pictures or {}) for k in out):
+        # The machines with the builds of this flaw say more than older ones. Of those only the ones stay that show something else.
+        out = [k for k in out if k.image in (pictures or {}) or k.adds]
     return sorted(out, key=lambda k: bool(k.adds))
