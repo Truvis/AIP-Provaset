@@ -22,7 +22,7 @@ td.ip{font-size:13px} td.last small.of{white-space:nowrap} td.last b{font-weight
 .if-web,.if-disk{display:none} form:has(input[value=web]:checked) .if-web,form:has(input[value=disk]:checked) .if-disk{display:block} form:has(input[value=web]:checked) .if-login,form:has(input[value=disk]:checked) .if-login{display:none}
 .wb>.form+.form{margin-top:14px} .form.pick{grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px} .wb details.more>div>.form+.form{margin-top:14px} .next form{margin:0} .raw{font-size:13px;overflow-wrap:anywhere;color:var(--ink2)} .wb .dots{margin:0;padding-left:18px;display:grid;gap:6px;list-style:disc} .wb table.kv2{width:100%} .wb .kv2 th{width:210px;vertical-align:top;padding-top:20px;text-align:left;white-space:normal}
 .reads .q{overflow-wrap:anywhere}
-.c-prob{width:420px} .c-own2{width:150px} .page-form section .cmd{margin:0} .why2{display:flex;align-items:flex-start;gap:8px} .why2 svg{flex:none;width:16px;height:16px;margin-top:3px} .imp td{vertical-align:top}
+.c-prob{width:420px} .c-own2{width:150px} .page-form .dh h1{min-width:0;overflow-wrap:anywhere} .page-form section .cmd{margin:0} .why2{display:flex;align-items:flex-start;gap:8px} .why2 svg{flex:none;width:16px;height:16px;margin-top:3px} .imp td{vertical-align:top}
 
 @media (max-width:860px){.kinds.k3,.kinds.k5{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:720px){

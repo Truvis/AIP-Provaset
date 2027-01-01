@@ -143,7 +143,6 @@ type addAccess struct {
 	State   string
 	Reads   []addRead
 	Let     []Command // lets the scanner read what it could not
-	Without []string  // what stays closed without a command that is known
 	Problem *addProblem
 	Login   bool
 	// Done is true for a machine that was scanned before: the button is another one.

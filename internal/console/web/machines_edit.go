@@ -38,7 +38,6 @@ type machineEditPage struct {
 
 // machinePair are two short fields beside each other.
 type machinePair struct {
-	Legend string
 	Fields []Field
 }
 
@@ -94,7 +93,7 @@ func (s *Server) machineEditForm(w http.ResponseWriter, r *Request, status int, 
 		if m.CredentialID == "" {
 			options = append([]Option{{Value: "", Text: "None yet"}}, options...)
 		}
-		page.Pairs = append(page.Pairs, machinePair{Legend: "Login", Fields: []Field{form.Field(Field{ID: "mkey", Label: "Login", Type: "select", Options: options}),
+		page.Pairs = append(page.Pairs, machinePair{Fields: []Field{form.Field(Field{ID: "mkey", Label: "Login", Type: "select", Options: options}),
 			form.Field(Field{ID: "muser", Label: "User on the machine", Plain: true, MaxLength: 32, Autocomplete: "off"}), form.Field(Field{ID: "mport", Label: "Port", InputMode: "numeric", MaxLength: 5})}})
 	}
 	page.Pairs = append(page.Pairs, machinePair{Fields: []Field{form.Field(Field{ID: "importance", Label: "Importance", Type: "select", Options: clone(importanceOptions)}), form.Field(Field{ID: "internet", Label: "Reachable from the internet", Type: "select", Options: clone(internetOptions)})}})

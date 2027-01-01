@@ -285,8 +285,6 @@ const (
 	partLog      = "log" // it stands below a scan
 )
 
-func rankOfTone(tone string) int { return slices.Index([]string{"x", "v1", "u", ""}, tone) }
-
 func scanStart(x core.Scan) time.Time { return cmp.Or(x.StartedAt, x.CreatedAt) }
 
 // startedBy names who or what started a scan.
