@@ -76,6 +76,7 @@ make content-release-dev  # copies the detections to dist/content and signs the 
 The samples cover seven CVEs. The version rows cover the rest of what the distributions publish. They are made from the public feeds, which takes about 700 MB of downloads at the first run and four to nine minutes:
 
 ```sh
+make content-gather                                    # programs, Windows and network devices: one to two hours the first time. For Linux packages alone leave it out
 make content-bundle                                    # writes dist/bundles, signs nothing
 make approve-batch                                     # shows what changed on one page and asks for your name. In a lab you can leave it out
 make content-release-dev BATCH=dist/bundles            # signs a copy with the development key

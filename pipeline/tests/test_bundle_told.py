@@ -227,6 +227,10 @@ def test_a_first_batch_names_what_it_lacks(monkeypatch):
 
     assert not gate(760) and "740 entries, and about 1000 are expected" in gate(740)[0].what
     none = {"flaws": 0, "packages": 0, "rows": 1000}
+    # Whoever gets Windows alone has fewer titles, and that is no damaged list.
+    monkeypatch.setattr(sizes, "table", lambda: {windows: {"entries": 1000, "packages": 2}, device: {"entries": 260, "packages": 1}, "meta": {"entries": 900, "packages": 0}})
+    assert not report._gate(Counter(), Counter({windows: 1000, "meta": 300}), Counter(), [], True, {windows}, Counter())
+    assert report._gate(Counter(), Counter({windows: 1000, device: 260, "meta": 300}), Counter(), [], True, {windows, device}, Counter())[0].group == "meta"
     counted = summary.Counted("2027-01-01", first=True, version=None, feeds=[], now=none, sizes=[("Windows and the products of Microsoft, 1 files", 1000, None, 1000)], absent=[device])
     page = "\n".join(summary.lines(counted))
     assert "| Windows and the products of Microsoft, 1 files | 1,000 | about 1,000 |  |" in page

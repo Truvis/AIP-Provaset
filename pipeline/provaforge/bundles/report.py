@@ -409,6 +409,8 @@ def _gate(old: Counter[str], new: Counter[str], churn: Counter[str], accepted: l
     for group in sorted(old.keys() | new.keys()):
         if not old[group]:
             expected = sizes.expected(group)
+            if group == "meta" and any(path.startswith("rows/") and path not in new for path in sizes.table()):
+                expected = None  # the titles are those of the files in the batch, and some of them are not in it
             if expected and new[group] < expected * (1 - (MAX_LESS if group in others else MAX_MOVE)):
                 out.append(Move(group, f"{new[group]} entries, and about {expected} are expected", f"{TOO_FEW_OTHERS if group in others else TOO_SMALL}.", group in accepted))
             elif not first and group not in others:
