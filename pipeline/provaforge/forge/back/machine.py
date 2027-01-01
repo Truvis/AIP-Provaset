@@ -313,9 +313,7 @@ class Maker:
                                    for n, (k, v, a) in enumerate(m.open_lines())]), "sure"
             if word == "refused":
                 return m.settings(m.open_lines()), "refused"
-        except NoSafeValue as exc:
-            raise CannotExist(str(exc)) from None
-        except MaterialError as exc:
+        except MaterialError as exc:  # also when nobody named a safe value: such a machine can exist, and nobody can write it
             raise NotPossible(str(exc)) from None
         return {}, "sure"
 
@@ -344,8 +342,6 @@ class Maker:
                 if "match" not in part and material.safe_value(part, m.words) is not None:
                     out.append((part["key"], material.safe_value(part, m.words), None))
             return m.settings(out)
-        except NoSafeValue as exc:
-            raise CannotExist(str(exc)) from None
         except MaterialError as exc:
             raise NotPossible(str(exc)) from None
 
@@ -373,7 +369,12 @@ class Maker:
         }
         installed = next((pkgs[n]["version"] for n in carriers_of(self.base, self.slots) if n in pkgs), self.base.affected)
         self._products(facts, installed if make.get("package") not in ("removed", "sibling_only") else None)
-        main, sure = (settings, "sure") if settings is not None else self.lines(make.get("setting", "vulnerable"))
+        try:
+            main, sure = (settings, "sure") if settings is not None else self.lines(make.get("setting", "vulnerable"))
+        except NotPossible:
+            if make.get("process") != "older_than_text":
+                raise
+            main, sure = self.lines("not_set")  # the text of today is a quiet one, and where nobody named a safe value that is no line at all
         if self.slots.get("program"):
             means = self._instances(facts, make | {"state": state}, view, main, sure, installed)
         elif self.slots.get("file"):
@@ -475,11 +476,12 @@ class Maker:
         return means
 
     def _safe_or_nothing(self) -> Settings:
+        """The settings of the other half of a machine, the one that does not open the flaw: shut by a value, or not set where nobody named such a value."""
         assert self.material is not None
         try:
             return self.material.settings(self.material.safe_lines())
-        except NoSafeValue as exc:
-            raise CannotExist(str(exc)) from None
+        except NoSafeValue:
+            return self.material.settings(self.material.unset_lines())
         except MaterialError as exc:
             raise NotPossible(str(exc)) from None
 

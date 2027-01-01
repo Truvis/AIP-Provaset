@@ -16,6 +16,8 @@ from .scanner import Scanner
 MAX_TESTS = 64
 VERSION = "forge-1.0"
 
+TOGETHER = "These settings hold together: "  # how shapes/setting-combination.yaml begins
+
 # States that every condition needs a test for come first, because a check holds 64.
 FIRST = ("set-to-vulnerable", "set-to-safe", "not-set", "fixed-package", "second-instance-vulnerable", "disabled-and-stopped", "sibling-package-only")
 
@@ -113,8 +115,12 @@ def make_detection(form: dict[str, Any], states: dict[str, Any], rows: list[dict
     out["requires"] = with_products(rendered.requires, rows)
     if rendered.expr is not None:
         evidence, _ = _links(claims, form, rows)
+        said = rendered.texts["description"] or "The condition of the form."
+        if any(entry["what"] == "joined" for entry in form.get("not_read", [])):
+            # Nobody said that they hold together. The check wants all of them, because that is true in both cases.
+            said = said.replace(TOGETHER, "The pages name these settings and do not say whether one of them is enough. All of them are here: ")
         out["exposure"] = {
-            "expr": rendered.expr, "description": rendered.texts["description"] or "The condition of the form.",
+            "expr": rendered.expr, "description": said,
             **({"met": rendered.texts["met"]} if rendered.texts.get("met") else {}),
             **({"not_met": rendered.texts["not_met"]} if rendered.texts.get("not_met") else {}),
             "origin": form["origin"], "evidence": evidence or [{"quote": "No quote stands behind this form.", "url": rows[0]["source"]["url"]}],

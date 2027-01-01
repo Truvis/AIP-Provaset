@@ -169,6 +169,48 @@
         "$ref": "common.schema.json#/$defs/line"
       },
       "maxItems": 32
+    },
+    "not_read": {
+      "description": "What the readings found and the check does not look at, worked out by code from the claims and the slots. A check with an entry here is not published without a person. condition: one of the pages stands in no slot. joined: nobody says whether two conditions have to hold together. another_way: a machine that is shut by something else is called exposed. open_slot: a slot that nobody could fill.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "what",
+          "claims",
+          "why"
+        ],
+        "properties": {
+          "what": {
+            "enum": [
+              "condition",
+              "joined",
+              "another_way",
+              "open_slot"
+            ]
+          },
+          "claims": {
+            "type": "array",
+            "items": {
+              "$ref": "common.schema.json#/$defs/claim_id"
+            },
+            "maxItems": 16
+          },
+          "why": {
+            "$ref": "common.schema.json#/$defs/line"
+          }
+        }
+      },
+      "maxItems": 32
+    },
+    "known_limits": {
+      "description": "Machines that are not open and that a check of this shape calls exposed, or on which it was never tried. They do not keep a check back. They stand in its line in the ledger.",
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/line"
+      },
+      "maxItems": 16
     }
   },
   "$defs": {

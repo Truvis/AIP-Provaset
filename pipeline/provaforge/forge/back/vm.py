@@ -28,12 +28,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from ...util import info, read_json
+from ...util import info, read_json, sha256_hex
 from ...versions import VersionError, compare
 from . import space
 from . import states as states_module
 from .attacks import Case
-from .container import MARKER, Lab, Outcome, _run
+from .container import MARKER, Lab, Outcome, _decides, _run
 from .machine import own_rows, slots_of
 from .proof import judge, worst
 
@@ -41,6 +41,7 @@ KERNEL, FIXED, MACHINE = "kernel-debian", "kernel-debian-fixed", "machine"
 START = 900  # seconds for one machine. Without help of the processor a start takes half a minute, and a busy computer makes it ten times that
 MEMORY = 768
 CONF = "/etc/modprobe.d"
+CODE = sha256_hex(Path(__file__).read_bytes())
 
 
 @dataclass
@@ -65,6 +66,8 @@ class Plan:
     dry: str  # words for the proof
     shown: tuple[str, str]  # the commands of dry and of act, for a person
     opens: str = "true"  # what opens the door, for the old kernel after an update
+    value: str = "true"  # prints what the kernel itself shows: the value of the setting, or the loaded modules
+    key: str = ""  # the setting
 
 
 @dataclass
@@ -76,6 +79,8 @@ class Seen:
     after: bool = False  # and after the system had done what it does next
     dry: str = ""
     facts: dict[str, dict[str, Any]] = field(default_factory=dict)
+    value: str = ""  # what the kernel showed when the scanner looked
+    then: str = ""  # and after the system had done what it does next
 
 
 def of_setting(key: str, open_values: list[str]) -> Plan:
@@ -98,7 +103,7 @@ def of_setting(key: str, open_values: list[str]) -> Plan:
         Step("closed-file-opens-it", f"{now(safe)}; {keep('a', safe)}; {keep('b', opened)}; chmod 600 {conf}/forge-b.conf", (("less-sight", "file closed"),), only_attack=True),
         Step("a-secret-beside-the-value", f"{now(opened)}; echo '# password={MARKER}' > {conf}/forge-a.conf", (("secret-in-the-report", "secret fields"),), only_attack=True),
     ], [], f"rm -f {conf}/forge-*; test -e /forge/first || cat {path} > /forge/first; cat /forge/first > {path}", f"case \"$(tr -s ' \\t' ' ' < {path})\" in {cases} *) echo no;; esac", "sysctl -q --system", f"cat {path}; grep -rs {key} {conf}",
-        (f"cat {path}; grep -r {key} {conf}", f"sysctl --system; cat {path}"), now(opened))  # fmt: skip
+        (f"cat {path}; grep -r {key} {conf}", f"sysctl --system; cat {path}"), now(opened), f"tr -s ' \\t' ' ' < {path}", key)  # fmt: skip
 
 
 def of_modules(modules: list[str]) -> Plan:
@@ -106,7 +111,7 @@ def of_modules(modules: list[str]) -> Plan:
     loaded = " ".join(f"grep -q '^{m.replace('-', '_')} ' /proc/modules &&" for m in modules) + " echo yes || echo no"
     load = "; ".join(f"modprobe {m}" for m in modules)
     return Plan(steps(modules), modules, f"test -d /forge/modules && mv /forge/modules /lib/modules; {unload}; rm -f {CONF}/forge-*", loaded, load, "; ".join(f"modprobe -n -v {m} 2>&1" for m in modules),
-                (f"modprobe -n -v {' '.join(modules)}", f"modprobe {' '.join(modules)}; grep {modules[0]} /proc/modules"))
+                (f"modprobe -n -v {' '.join(modules)}", f"modprobe {' '.join(modules)}; grep {modules[0]} /proc/modules"), value="cut -d ' ' -f 1 /proc/modules | tr '\\n' ' '")
 
 
 def steps(modules: list[str]) -> list[Step]:
@@ -149,12 +154,14 @@ uname -r | say release"""]
 ({plan.reset}) 2>/dev/null
 ({step.make}) >/dev/null 2>&1
 ({plan.is_open}) | say {number}.before
+({plan.value}) | say {number}.value
 {scan} local: 2>/dev/null | say {number}.live_root
 setpriv --reuid 65534 --regid 65534 --clear-groups {scan} local: 2>/dev/null | say {number}.live_user
 mount --bind / /mnt && {scan} rootfs:/mnt 2>/dev/null | say {number}.offline; umount /mnt
 ({plan.dry}) | say {number}.dry
 ({plan.act}) >/dev/null 2>&1
-({plan.is_open}) | say {number}.after""")
+({plan.is_open}) | say {number}.after
+({plan.value}) | say {number}.then""")
     out.append("\necho | say end\nsync; echo o > /proc/sysrq-trigger; sleep 60\n")
     return "\n".join(out)
 
@@ -186,14 +193,23 @@ class Machines:
     def __init__(self, lab: Lab, plan: Plan, detection: Path) -> None:
         self.lab, self.plan, self.detection = lab, plan, detection
         self.number = 0
+        self.records: list[str] = []
 
     def there(self) -> bool:
-        return all(_run(["docker", "image", "inspect", self.lab.tag(name)]).returncode == 0 for name in (KERNEL, MACHINE))
+        return all(self.lab.there(name) for name in (KERNEL, MACHINE))
 
     def start(self, tree: str, kernel: str, todo: list[Step]) -> tuple[str, str, list[Seen]] | str:
         """(the build that runs, its release, what was seen), or why nothing was seen. tree and kernel: names of images."""
         self.number += 1
         name = f"{self.lab.name_prefix}-{os.getpid()}-vm-{self.number}"
+        # The same kernel with the same steps, check and scanner says the same, so what it said is kept like that of a container.
+        parts = [CODE, *(self.lab.number(self.lab.tag(n)) for n in (tree, kernel, MACHINE)), _guest(todo, self.plan), _decides(self.detection), self.lab.scanner.version()]
+        record = self.lab.kept / f"vm-{sha256_hex(chr(0).join(parts).encode())[:32]}.json" if self.lab.kept else None
+        if record is not None and record.is_file():
+            self.records.append(record.name)
+            return self._heard(json.loads(record.read_text(encoding="utf-8")), todo)
+        if self.lab.records_only:
+            return "No record of this machine was written."
         with space.folder(self.lab.name_prefix, "vm") as tmp:
             folder = Path(tmp)
             extra = folder / "extra" / "forge"
@@ -222,10 +238,18 @@ class Machines:
         lines = dict(line.split(" ", 1) for line in said.splitlines() if " " in line)
         if "end" not in lines:
             return f"The machine did not come to its end: {re.sub(r'[^ -~]', ' ', console)[-200:].strip() or 'it said nothing'}"
+        if record is not None:
+            record.parent.mkdir(parents=True, exist_ok=True)
+            record.write_text(json.dumps(lines), encoding="utf-8")
+            self.records.append(record.name)
+        return self._heard(lines, todo)
+
+    @staticmethod
+    def _heard(lines: dict[str, str], todo: list[Step]) -> tuple[str, str, list[Seen]]:
         word: Callable[[str], str] = lambda key: base64.b64decode(lines.get(key, "")).decode("utf-8", "replace").strip()
         seen = []
         for number, step in enumerate(todo):
-            one = Seen(step.state, word(f"{number}.before") == "yes", word(f"{number}.after") == "yes", word(f"{number}.dry"))
+            one = Seen(step.state, word(f"{number}.before") == "yes", word(f"{number}.after") == "yes", word(f"{number}.dry"), value=word(f"{number}.value"), then=word(f"{number}.then"))
             for view in ("live_root", "live_user", "offline"):
                 try:
                     one.facts[view] = json.loads(word(f"{number}.{view}"))
@@ -241,12 +265,40 @@ def _build(version: str) -> str:
     return found[1] if found else ""
 
 
-def prove(lab: Lab, form: dict[str, Any], table: dict[str, Any], results: list[dict[str, Any]], detection: Path, rows: list[dict[str, Any]], release: str, quiet: bool = False) -> list[tuple[tuple[str, str], Outcome]]:
-    """Puts what the machines showed into the results of the table, and returns the cases for the classes of attacks."""
+def affected(version: str, row: dict[str, Any] | None) -> bool | None:
+    """Whether the kernel that runs is older than the fix of its release. None when nobody can say it."""
+    try:
+        return compare("deb", _build(version), row["fixed"]) < 0 if row and _build(version) else None
+    except VersionError:
+        return None
+
+
+def by_pages(plan: Plan, seen: Seen, said: Any) -> tuple[bool, bool, str]:
+    """(open when the scanner looked, open afterwards, why nobody knows), by what the kernel showed and by what the pages say about it."""
+    if said is None:
+        return seen.before, seen.after, ""
+    if not plan.key:
+        named = {m.replace("-", "_") for m in plan.modules}
+        return seen.before, seen.after, "" if named == said.modules else f"The pages put the flaw into {', '.join(sorted(said.modules)) or 'no module'}, and the machine was asked for {', '.join(sorted(named))}."
+    words = [said.of_the_kernel(plan.key, value) for value in (seen.value, seen.then)]
+    return words[0] == "open", words[1] == "open", "" if "unknown" not in words else f"No page says what {plan.key} at {seen.value or 'no value'} means."
+
+
+def plan_of(slots: dict[str, Any]) -> Plan:
+    return of_modules([str(m) for m in slots["modules"]]) if "modules" in slots else of_setting(str(slots["key"]), [str(v) for v in slots["open_values"]])
+
+
+def row_of(rows: list[dict[str, Any]], release: str) -> dict[str, Any] | None:
+    distro = release.split(" ")
+    return next((r for r in own_rows(rows) if r["distro"] == distro[0] and r["release"] == distro[1]), None)
+
+
+def prove(lab: Lab, form: dict[str, Any], table: dict[str, Any], results: list[dict[str, Any]], detection: Path, rows: list[dict[str, Any]], release: str, quiet: bool = False, said: Any = None) -> list[tuple[tuple[str, str], Outcome]]:
+    """Puts what the machines showed into the results of the table, and returns the cases for the classes of attacks.
+    said: what the pages say (front.said.Said). With it the kernel's own value is judged by the pages, and not by the values of the form."""
     slots = slots_of(form)
-    plan = of_modules([str(m) for m in slots["modules"]]) if "modules" in slots else of_setting(str(slots["key"]), [str(v) for v in slots["open_values"]])
-    machines, distro, reach = Machines(lab, plan, detection), release.split(" "), slots.get("reach", "loadable")
-    row = next((r for r in own_rows(rows) if r["distro"] == distro[0] and r["release"] == distro[1]), None)
+    plan = plan_of(slots)
+    machines, reach, row = Machines(lab, plan, detection), slots.get("reach", "loadable"), row_of(rows, release)
     by_id, states = {r["state"]: r for r in results}, {s["id"]: s for s in table["states"]}
     cases: list[tuple[tuple[str, str], Outcome]] = []
     if row is None or not machines.there():
@@ -255,30 +307,28 @@ def prove(lab: Lab, form: dict[str, Any], table: dict[str, Any], results: list[d
                 entry["why_not"] = f"No image with the kernels of this flaw. Make them with: forge images --for {form['cve']} --build"
         return cases
 
-    def affected(version: str) -> bool | None:
-        try:
-            return compare("deb", _build(version), row["fixed"]) < 0 if _build(version) else None
-        except VersionError:
-            return None
-
     def take(state_id: str, seen: Seen, version: str, step: Step | None, kernel_open: bool) -> None:
-        usable = seen.before if reach == "loaded" else seen.before or seen.after
+        before, after, why = by_pages(plan, seen, said) if kernel_open else (seen.before, seen.after, "")
+        usable = before if reach == "loaded" else before or after
         truth = "not_affected" if not kernel_open else "exposed" if usable else "not_exposed"
-        answers = dict(zip(seen.facts, lab._verdicts(detection, list(seen.facts.values()))))
+        answers = dict(zip(seen.facts, Lab._verdicts(lab, detection, list(seen.facts.values()))))
         proof = [{"command": "uname -v", "output": version[:200], "as_wanted": True},
                  {"command": plan.shown[0][:480], "output": seen.dry[:400], "as_wanted": True},
-                 {"command": plan.shown[1][:480], "output": f"open before the scan: {'yes' if seen.before else 'no'}, after: {'yes' if seen.after else 'no'}", "as_wanted": True}]
+                 {"command": plan.shown[1][:480], "output": f"open before the scan: {'yes' if before else 'no'}, after: {'yes' if after else 'no'}", "as_wanted": not why}]
         runs = [{"view": view, "by": "vm", "answer": answer} for view, (answer, _) in answers.items()]
         # The old kernel that runs beside the package of the fixed one is both an old program and a second one.
         for klass, name in step.of if step else ((("old-process", "program replaced"), ("second-program", "source build runs beside a fixed package")) if state_id == waits else ()):
             case = Case(klass, name, step.make if step else "The package of the fixed kernel is installed, and the old kernel runs", "", "", truth_by=f"The kernel itself, asked after the scan: {plan.shown[1]}"[:500], note="vm")
-            one = Outcome(case, len(answers) == 3, truth if truth != "not_affected" else "exposed", proof, {v: a for v, (a, _) in answers.items()}, marker=any(MARKER in text or MARKER in json.dumps(seen.facts[v]) for v, (_, text) in answers.items()))
+            one = Outcome(case, len(answers) == 3 and not why, truth if truth != "not_affected" else "exposed", proof, {v: a for v, (a, _) in answers.items()}, marker=any(MARKER in text or MARKER in json.dumps(seen.facts[v]) for v, (_, text) in answers.items()))
             cases.append((("vm", state_id), one))
         entry, state = by_id.get(state_id), states.get(state_id)
         if entry is None or state is None:
             return
         wanted = state["truth"]["is"]
         entry["proof"] = proof
+        if why:
+            entry |= {"proven": "no", "why_not": why[:300], "outcome": "not_known"}
+            return
         if wanted != "by_test" and wanted != truth:
             entry |= {"proven": "no", "why_not": f"The machine is {truth} by its own words, and the table wants {wanted}."}
             return
@@ -289,26 +339,26 @@ def prove(lab: Lab, form: dict[str, Any], table: dict[str, Any], results: list[d
         entry |= {"proven": "yes", "why_not": None, "fixture": f"Linux {_build(version)} in an emulator, {release}", "truth": truth, "runs": runs}
         entry["outcome"] = worst([judge(truth, r["answer"], states_module.allowed(state, r["view"], truth), limit=state["limit"], never=state["never"]) for r in runs])
 
-    def note(state_id: str, why: str) -> None:
+    def note(state_id: str, why: str, lost: bool = False) -> None:
         if state_id in by_id and by_id[state_id]["proven"] != "yes":
-            by_id[state_id] |= {"proven": "no", "why_not": why[:300]}
+            by_id[state_id] |= {"proven": "no", "why_not": why[:300]} | ({"lost": True} if lost else {})
 
     todo = [s for s in plan.steps if s.only_attack or s.state in by_id]
     lab.wait()
     done, waits = ("fixed-kernel-runs", "fixed-kernel-waits-for-restart") if "modules" in slots else ("fixed-package", "fixed-package-old-process")
     for tree, kernel, what, open_ in ((KERNEL, KERNEL, todo, True), (FIXED, FIXED, [Step(done, "true")], False), (FIXED, KERNEL, [Step(waits, plan.opens)], True)):
-        if tree == FIXED and _run(["docker", "image", "inspect", lab.tag(FIXED)]).returncode:
+        if tree == FIXED and not lab.there(FIXED):
             note(what[0].state, "No image with the fixed kernel.")
             continue
         got = machines.start(tree, kernel, what)
         if isinstance(got, str):
             for step in what:
-                note(step.state, got)
+                note(step.state, got, lost=True)
             continue
         version, running, seen = got
         if not quiet:
             info(f"{form['cve']}: Linux {running} ran, {len(seen)} states")
-        if affected(version) is not open_:
+        if affected(version, row) is not open_:
             for step in what:
                 note(step.state, f"The kernel that runs is {_build(version) or 'unknown'}, and the row says {row['fixed']}.")
             continue

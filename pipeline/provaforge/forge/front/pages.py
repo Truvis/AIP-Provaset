@@ -223,8 +223,30 @@ def names_a_default(quote: str, value: str) -> bool:
     is 120 seconds", "(enabled by default)". Advice to switch something off states none."""
     text = normalize_ws(quote)
     words = templates.ON_WORDS if value.lower() in templates.ON_WORDS else templates.OFF_WORDS if value.lower() in templates.OFF_WORDS else (value,)
+    text = re.sub(r"\b(?:non|not (?:in |by |the |a )?)[ -]?defaults?\b", " ", text, flags=re.IGNORECASE)  # "in non-default configurations with X on" says that X is off
     return bool(re.search(r"\bdefaults?\b|\b(?:if|when) (?:it is |this is )?(?:not|un)[ -]?(?:set|specified|given)\b", text, re.IGNORECASE)
                 and any(re.search(_term(word), text, re.IGNORECASE) for word in words if re.search(r"\w", word)))
+
+
+_ON = r"(?:enabled?|enabling|enables|on|yes|true|activated?|turned on|switched on)"
+_OFF = r"(?:disabled?|disabling|disables|off|no|false|deactivated?|unset|removed?|turned off|switched off)"
+_TURNED = re.compile(rf"\b(?:(?P<not>not|never|isn't|aren't|without|unless|instead of)\W+(?:\w+\W+){{0,2}}?)?(?:(?P<on>{_ON})|(?P<off>{_OFF}))\b", re.IGNORECASE)
+
+
+def turned_round(quote: str, things: list[str], op: str) -> bool:
+    """Whether the words around a switch say only the opposite of what a claim says about it: "open with X off" beside the
+    quote "where the X setting is enabled". Sentences turn round easily, so this decides nothing. It is a question."""
+    if op not in ("is_on", "is_off"):
+        return False
+    found = set()
+    for sentence in re.split(r"(?<=[.!?;])\s+", normalize_ws(quote)):
+        for thing in things:
+            for at in re.finditer(_term(thing), sentence, re.IGNORECASE):
+                near = sentence[max(0, at.start() - 40):at.start()] + " ~ " + sentence[at.end():at.end() + 60]
+                for word in _TURNED.finditer(near):
+                    on = bool(word.group("on")) != bool(word.group("not"))
+                    found.add("is_on" if on else "is_off")
+    return bool(found) and op not in found
 
 
 def other_defaults(claim: dict[str, Any], given: list[dict[str, Any]]) -> list[dict[str, Any]]:
