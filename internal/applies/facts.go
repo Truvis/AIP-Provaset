@@ -89,6 +89,9 @@ const (
 	Accounts     = "accounts"
 	Used         = "used"
 	NotUsed      = "not used"
+	// AnotherNetwork stands beside a value below net when a container or a service has a network
+	// of its own, which has its own value. It is in no list, so nothing is shut out by the rest.
+	AnotherNetwork = "another network"
 	// NoExtent and OuterJournal are two more options of ext4 that the engine makes itself: a disk
 	// without extents, and one whose journal is on another disk.
 	NoExtent     = "no_extent"

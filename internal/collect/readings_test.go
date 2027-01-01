@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -40,6 +41,7 @@ func readings(t *testing.T, facts *model.Facts, kernel *kernelparts.Machine, ans
 	if facts == nil {
 		facts = debianWith()
 	}
+	answers = append(slices.Clone(answers), wholeMachine, scriptedAnswer{pattern: `-path /proc/\*/ns/net`, out: "4026531840\n4026531840\n"})
 	out := Readings(context.Background(), newScript(answers...), facts, &model.RunningFact{Complete: true}, kernel, asks)
 	for _, a := range asks {
 		if r, ok := out[a.Reading()]; !ok || len(r.Values) == 0 && r.Unread == "" {
@@ -48,6 +50,8 @@ func readings(t *testing.T, facts *model.Facts, kernel *kernelparts.Machine, ans
 	}
 	return out
 }
+
+var wholeMachine = scriptedAnswer{pattern: `^find /proc/self/ns/pid`, out: "4026531836\n4026531837\n"}
 
 func one(r model.Reading) string {
 	if len(r.Values) == 0 {
@@ -108,6 +112,54 @@ func TestReadMounts(t *testing.T) {
 	}
 }
 
+// A setting below net is that of one network. A container with a network of its own begins with
+// the value of the kernel, whatever this one says.
+func TestReadNetworkSettings(t *testing.T) {
+	mptcp, v6 := asking(applies.FactSysctl, "net.mptcp.enabled"), asking(applies.FactSysctl, "net.ipv6.conf.all.disable_ipv6")
+	values := func(uid string) scriptedAnswer {
+		return scriptedAnswer{pattern: `^head `, out: "==> /proc/self/status <==\nUid:\t" + uid + "\t" + uid + "\t" + uid + "\t" + uid + "\n\n==> /proc/sys/net/ipv6/conf/all/disable_ipv6 <==\n1\n\n==> /proc/sys/net/mptcp/enabled <==\n0\n"}
+	}
+	networks := func(out string) scriptedAnswer { return scriptedAnswer{pattern: `-path /proc/\*/ns/net`, out: out} }
+	cards := func(out string) scriptedAnswer { return scriptedAnswer{pattern: `-name disable_ipv6`, out: out} }
+	for _, c := range []struct {
+		what, uid, networks, cards string
+		stat                       scriptedAnswer
+		mptcp, v6                  string
+	}{
+		{"one network", "0", "7\n7\n7\n", "1\n1\n1\n1\n", wholeMachine, "0", "1"},
+		{"a card that was switched on again", "0", "7\n7\n", "1\n1\n1\n0\n", wholeMachine, "0", "0+1"},
+		{"a container with its own network", "0", "7\n8\n", "1\n1\n1\n", wholeMachine, "0+another network", "1+another network"},
+		{"an account that may not look", "1000", "", "1\n1\n1\n", wholeMachine, "0+another network", "1+another network"},
+		{"nobody said which networks there are", "0", "", "1\n1\n1\n", wholeMachine, "0+another network", "1+another network"},
+		{"inside of a container", "0", "7\n", "1\n1\n1\n", scriptedAnswer{pattern: `^find /proc/self/ns/pid`, out: "4026532201\n4026531837\n"}, "0+another network", "1+another network"},
+		{"no list of cards", "0", "7\n", "", wholeMachine, "0", "?"},
+	} {
+		got := readings(t, nil, nil, []scriptedAnswer{values(c.uid), networks(c.networks), cards(c.cards), c.stat}, mptcp, v6)
+		if a, b := one(got[mptcp.Reading()]), one(got[v6.Reading()]); a != c.mptcp || b != c.v6 {
+			t.Errorf("%s: %s and %s, want %s and %s", c.what, a, b, c.mptcp, c.v6)
+		}
+	}
+}
+
+// Inside of a container "nobody has it" is true for the container alone.
+func TestReadInsideAContainer(t *testing.T) {
+	asks := []applies.Ask{asking(applies.FactRights, "CAP_BPF"), asking(applies.FactMounts, "btrfs"), asking(applies.FactDevices, "sound"), asking(applies.FactFileMode, "tracing")}
+	answers := []scriptedAnswer{status("0"), {pattern: `-name status -exec awk`, out: "first\nend\n"}, {pattern: `^getcap`, out: ""}, {pattern: `-name mounts -exec awk`, out: "m /dev/vda1 / ext4 rw\nend 0\n"},
+		{pattern: `^find -L /etc/fstab`, out: "> /etc/fstab 0\n"}}
+	for _, space := range []string{"4026531836\n4026532999\n", "4026532200\n4026531837\n", "", "stat: unknown option\n"} {
+		got := readings(t, nil, nil, append([]scriptedAnswer{{pattern: `^find /proc/self/ns/pid`, out: space}}, answers...), asks...)
+		for _, a := range asks {
+			if v := one(got[a.Reading()]); v != "?" {
+				t.Errorf("%q: %s is %s", space, a.Reading(), v)
+			}
+		}
+	}
+	got := readings(t, nil, nil, answers, asks[:2]...)
+	if a, b := one(got[asks[0].Reading()]), one(got[asks[1].Reading()]); a != "none" || b != "none" {
+		t.Errorf("on the machine itself: %s, %s", a, b)
+	}
+}
+
 // The rights of containers and accounts. Who cannot see process 1 cannot see the others.
 func TestReadRights(t *testing.T) {
 	bpf := asking(applies.FactRights, "CAP_BPF", "CAP_SYS_ADMIN")
@@ -126,9 +178,24 @@ func TestReadRights(t *testing.T) {
 		{"cut off", "first\nc " + docker + " 1 3\n", "", "?"},
 		{"no number", "first\nc zz 1 3\nend\n", "", "?"},
 	} {
-		got := readings(t, nil, nil, []scriptedAnswer{status("0"), {pattern: `-name status -exec awk`, out: c.out}, {pattern: `^getcap`, out: c.caps}}, bpf)
+		got := readings(t, nil, nil, []scriptedAnswer{status("0"), {pattern: `-name status -exec awk`, out: c.out}, {pattern: `^getcap`, out: c.caps}, {pattern: `-name mounts -exec awk`, out: "m /dev/vda1 / ext4 rw\nend 0\n"}}, bpf)
 		if v := one(got[bpf.Reading()]); v != c.want {
 			t.Errorf("%s: %s, want %s", c.what, v, c.want)
+		}
+	}
+	// A network that was made in a space of users belongs to the root of that space.
+	net := asking(applies.FactRights, "CAP_NET_ADMIN", "CAP_SYS_ADMIN")
+	for _, line := range []string{"c " + all + " 0 1", "u " + all + " 0 1"} {
+		got := readings(t, nil, nil, []scriptedAnswer{status("0"), {pattern: `-name status -exec awk`, out: "first\n" + line + "\nend\n"}, {pattern: `^getcap`}}, net)
+		if v := one(got[net.Reading()]); v != "some" {
+			t.Errorf("%s: %s", line, v)
+		}
+	}
+	// A file system of BPF can hand the right to a container.
+	for mounts, want := range map[string]string{"m none /b bpf rw,delegate_cmds=any\nend 0\n": "some", "m - - bpf -\nend 0\n": "none", "m - - bpf -\nend 3\n": "?", "": "?"} {
+		got := readings(t, nil, nil, []scriptedAnswer{status("1000"), {pattern: `-name status -exec awk`, out: "first\nc " + docker + " 0 1\nend\n"}, {pattern: `^getcap`}, {pattern: `-name mounts -exec awk`, out: mounts}}, bpf)
+		if v := one(got[bpf.Reading()]); v != want {
+			t.Errorf("%q: %s, want %s", mounts, v, want)
 		}
 	}
 	got := readings(t, nil, nil, []scriptedAnswer{status("0"), {pattern: `-name status -exec awk`, out: "first\nend\n"}, {pattern: `-name \*\.postinst`, out: "", stderr: "find: Permission denied"}}, bpf)

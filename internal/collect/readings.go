@@ -52,6 +52,7 @@ func Readings(ctx context.Context, t Transport, facts *model.Facts, running *mod
 		}
 	}
 	r.files()
+	r.spaces()
 	r.views()
 	r.small()
 	r.directories()
@@ -91,8 +92,12 @@ type reader struct {
 	mountsRead bool
 	// mountsHidden is true when some processes have a view of the disks that this account may not see.
 	mountsHidden bool
-	users        map[string][]string // of a library
-	usersRead    bool
+	// whole is true when the scan sees the whole machine, and is not inside of a container.
+	whole bool
+	// oneNetwork is true when every process has the network of the scan.
+	oneNetwork bool
+	users      map[string][]string // of a library
+	usersRead  bool
 }
 
 type node struct {
@@ -153,7 +158,7 @@ const (
 func (r *reader) files() {
 	want := []string{ownStatusFile}
 	for _, a := range r.by[applies.FactSysctl] {
-		want = append(want, "/proc/sys/"+strings.ReplaceAll(a.Key, ".", "/"))
+		want = append(want, sysctlFile(a.Key))
 	}
 	add := func(yes bool, files ...string) {
 		if yes {
@@ -176,16 +181,43 @@ func (r *reader) files() {
 	}
 }
 
+func sysctlFile(key string) string { return "/proc/sys/" + strings.ReplaceAll(key, ".", "/") }
+
+// The first space of processes and the first one of users have the same numbers in every
+// kernel (PROC_PID_INIT_INO and PROC_USER_INIT_INO).
+const firstSpaces = "4026531836 4026531837"
+
+// spaces asks whether the scan sees the whole machine. Inside of a container "nobody has the
+// right" and "nothing is mounted" are true for the container alone. Each network has settings
+// of its own too, those below net.
+func (r *reader) spaces() {
+	if res, err := r.c.run(r.ctx, "find", "/proc/self/ns/pid", "/proc/self/ns/user", "-exec", "stat", "-L", "-c", "%i", "{}", "+"); err == nil {
+		r.whole = strings.Join(strings.Fields(string(res.Stdout)), " ") == firstSpaces
+	}
+	net := slices.ContainsFunc(r.by[applies.FactSysctl], func(a applies.Ask) bool { return strings.HasPrefix(a.Key, "net.") })
+	if !r.root || !r.whole || !net && !r.wants(applies.FactNetSetup) {
+		return
+	}
+	res, err := r.c.run(r.ctx, "find", "/proc", "-mindepth", "1", "-maxdepth", "3", "-path", "/proc/[!0-9]*", "-prune", "-o", "-path", "/proc/*/*", "!", "-path", "/proc/*/ns", "!", "-path", "/proc/*/ns/*", "-prune",
+		"-o", "-path", "/proc/*/ns/net", "-exec", "stat", "-L", "-c", "%i", "{}", "+")
+	if err != nil {
+		return
+	}
+	networks := strings.Fields(string(res.Stdout))
+	slices.Sort(networks)
+	r.oneNetwork = len(slices.Compact(networks)) == 1
+}
+
 // mountsProgram prints each mounted disk once, over all views that the processes of the
 // machine have: a container and a service can have mounted more than what process 1 sees. Of
 // the file systems of the kernel itself it prints the type alone. "hidden" counts views that
 // this account may not read.
-const mountsProgram = `BEGIN{for(i=1;i<ARGC;i++){n=0;while((r=(getline l<ARGV[i]))>0){n++;split(l,p," ");if(p[3]~/^(overlay|proc|sysfs|tmpfs|devtmpfs|devpts|mqueue|cgroup2?|bpf|securityfs|pstore|debugfs|configfs|fusectl|hugetlbfs|ramfs|nsfs)$/)p[1]=p[2]=p[4]="-";` +
+const mountsProgram = `BEGIN{for(i=1;i<ARGC;i++){n=0;while((r=(getline l<ARGV[i]))>0){n++;split(l,p," ");if(p[4]!~/delegate_/&&p[3]~/^(overlay|proc|sysfs|tmpfs|devtmpfs|devpts|mqueue|cgroup2?|bpf|securityfs|pstore|debugfs|configfs|fusectl|hugetlbfs|ramfs|nsfs)$/)p[1]=p[2]=p[4]="-";` +
 	`k[p[1] " " p[2] " " p[3] " " p[4]]}close(ARGV[i]);if(r<0)h++}for(j in k)print "m " j;print "end " (h+0);exit}`
 
 // views reads what is mounted, for every process.
 func (r *reader) views() {
-	if !r.wants(applies.FactMounts) && !r.wants(applies.FactDiskOptions) && !r.wants(applies.FactFileMode) {
+	if !r.wants(applies.FactMounts) && !r.wants(applies.FactDiskOptions) && !r.wants(applies.FactFileMode) && !r.wants(applies.FactRights) {
 		return
 	}
 	res, err := r.c.run(r.ctx, "find", "/proc", "-mindepth", "2", "-maxdepth", "2", "-name", "mounts", "-exec", "awk", mountsProgram, "{}", "+")
@@ -751,8 +783,8 @@ func (r *reader) tunnels() {
 				r.set(a, model.ReadValue(model.ReadSome, "IPsec is set up"))
 			case !whole:
 				r.set(a, model.NotRead("Whether IPsec is set up could not be read."))
-			case netAdmin || !r.rightsRead:
-				r.set(a, model.NotRead("A container can set up IPsec of its own, and nobody looked into it."))
+			case netAdmin || !r.rightsRead || !r.oneNetwork:
+				r.set(a, model.NotRead("Another network on the machine can have IPsec of its own, and nobody looked into it."))
 			default:
 				r.set(a, model.ReadValue(model.ReadNone, "no IPsec"))
 			}
@@ -774,6 +806,8 @@ func (r *reader) tunnels() {
 			switch {
 			case other != "":
 				r.set(a, model.NotRead("Whether the driver "+other+" decrypts is not known."))
+			case !r.oneNetwork:
+				r.set(a, model.NotRead("Another network on the machine can have a card of its own, and nobody looked into it."))
 			case len(drivers) == 0:
 				r.set(a, model.ReadValue(model.ReadNone, "no network card"))
 			default:

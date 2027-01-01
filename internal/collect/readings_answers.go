@@ -19,12 +19,14 @@ import (
 // brought.
 func (r *reader) answers() {
 	for _, a := range r.by[applies.FactSysctl] {
-		text, ok := r.proc["/proc/sys/"+strings.ReplaceAll(a.Key, ".", "/")]
+		text, ok := r.proc[sysctlFile(a.Key)]
 		value := strings.Join(strings.Fields(string(text)), " ")
 		switch {
+		case ok && value != "" && strings.HasPrefix(a.Key, "net."):
+			r.set(a, r.ofNetwork(a.Key, value))
 		case ok && value != "":
 			r.set(a, model.ReadValue(value, ""))
-		case r.absent("/proc/sys/" + strings.ReplaceAll(a.Key, ".", "/")):
+		case r.absent(sysctlFile(a.Key)):
 			r.set(a, model.ReadValue(model.ReadNotSet, "not there"))
 		default:
 			r.set(a, model.NotRead("`"+a.Key+"` could not be read."))
@@ -82,6 +84,44 @@ func (r *reader) answers() {
 	for _, a := range r.by[applies.FactFileMode] {
 		r.set(a, r.tracing())
 	}
+	if r.whole {
+		return
+	}
+	for _, fact := range []string{applies.FactMounts, applies.FactDiskOptions, applies.FactAccounts, applies.FactRights, applies.FactDevices, applies.FactNetSetup, applies.FactFileMode, applies.FactBoot} {
+		for _, a := range r.by[fact] {
+			if v := r.out[a.Reading()].Values; len(v) == 1 && slices.Contains([]string{model.ReadNone, applies.RootOnly, applies.Off}, v[0]) {
+				r.set(a, model.NotRead("This is a container, and nobody looked at the machine around it."))
+			}
+		}
+	}
+}
+
+// ofNetwork is a setting that each network on the machine has for itself: a container with a
+// network of its own starts with the value of the kernel and not with the one that stands
+// here. Those below net.ipv6.conf.all are written into each card, and a card can be changed
+// afterwards.
+func (r *reader) ofNetwork(key, value string) model.Reading {
+	values, shown := []string{value}, value
+	for _, kind := range []string{"ipv4", "ipv6"} {
+		name, ok := strings.CutPrefix(key, "net."+kind+".conf.all.")
+		if !ok {
+			continue
+		}
+		res, err := r.c.run(r.ctx, "find", "/proc/sys/net/"+kind+"/conf", "-name", name, "-exec", "cat", "{}", "+")
+		each := strings.Fields(string(res.Stdout))
+		if err != nil || len(each) < 3 { // all, default and lo
+			return model.NotRead("`" + key + "` of each card could not be read.")
+		}
+		values = append(values, each...)
+		slices.Sort(values)
+		if values = slices.Compact(values); len(values) > 1 {
+			shown += ", and another value for a card"
+		}
+	}
+	if !r.oneNetwork {
+		values, shown = append(values, applies.AnotherNetwork), shown+", and another network has its own"
+	}
+	return model.Reading{Values: values, Shown: shown}
 }
 
 // absent reports whether a file is not there, and nothing else hides it.
@@ -303,8 +343,8 @@ func plural(n int, what string) string {
 }
 
 // holds says whether a container, a program of a person, or a program that everybody can start
-// has one of some rights on the machine. Rights in a space of users of its own are none here:
-// root there is not root of the machine. A service with such a right is no account of somebody:
+// has one of some rights on the machine. In a space of users of its own root is not root of the
+// machine. It still has the rights on a network that was made there, so those count. A service with such a right is no account of somebody:
 // systemd-networkd has several.
 func (r *reader) holds(names []string) model.Reading {
 	if !r.rightsRead {
@@ -318,16 +358,20 @@ func (r *reader) holds(names []string) model.Reading {
 		}
 		mask |= 1 << bit
 	}
-	container, program := false, false
+	ofNetwork := slices.Contains(names, "CAP_NET_ADMIN") || slices.Contains(names, "CAP_NET_RAW")
+	container, program, spaces := false, false, false
 	for _, x := range r.rights {
-		if x.full && x.caps&mask != 0 {
+		if (x.full || ofNetwork) && x.caps&mask != 0 {
 			container, program = container || x.container, program || x.person
 		}
+		spaces = spaces || x.container || !x.full
 	}
+	// A file system of BPF can hand on a part of the right to a space of users.
+	handed := slices.Contains(names, "CAP_BPF") && slices.ContainsFunc(r.mounts, func(m diskMount) bool { return m.kind == "bpf" && strings.Contains(m.options, "delegate_") })
 	files, why := r.fileRights()
 	onFile := slices.ContainsFunc(files, func(f string) bool { return slices.Contains(names, strings.ToUpper(f)) })
 	switch {
-	case container:
+	case container || handed:
 		return model.ReadValue(model.ReadSome, "a container has the right")
 	case program:
 		return model.ReadValue(model.ReadSome, "a program without root has the right")
@@ -335,6 +379,8 @@ func (r *reader) holds(names []string) model.Reading {
 		return model.ReadValue(model.ReadSome, "every account can start a program with the right")
 	case why != "":
 		return model.NotRead(why)
+	case slices.Contains(names, "CAP_BPF") && spaces && (!r.mountsRead || r.mountsHidden):
+		return model.NotRead("What containers have mounted could not be read.")
 	}
 	return model.ReadValue(model.ReadNone, "no container and no account has the right")
 }
