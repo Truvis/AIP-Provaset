@@ -15,11 +15,11 @@ from typing import Any, Callable
 from . import formats, packages
 from . import states as states_module
 from .attacks import Case, moment, place, text
-from .container import Lab
+from .container import NOBODY_KNOWS, Lab
 from .kits import Kit
 from .library import outcome_of
 from .material import MaterialError, safe_value
-from .proof import judge, worst
+from .proof import SAFE, judge, worst
 
 TEXTS = ("empty-value", "odd-spelling", "safe-then-vulnerable", "vulnerable-then-safe")  # states that a program can refuse
 Build = tuple[str, str, Case]  # the safe text of the base, running or stopped, and the change
@@ -224,6 +224,12 @@ def on_machines(lab: Lab, kits: list[Kit], table: dict[str, Any], results: list[
                     continue
                 result = lab.run(built, base, [case], [detection])[detection.stem][0]
                 entry["proof"] = result.proof[:8] or entry["proof"]
+                if result.why_not == NOBODY_KNOWS and result.answers and not any(a in SAFE for a in result.answers.values()):
+                    # The form does not know whether this machine is open, so an unknown is the honest answer, and it was given.
+                    runs = [{"view": v, "by": "systemd" if "systemctl" in case.up else "container", "answer": a} for v, a in result.answers.items() if v in state["answers"]]
+                    entry |= {"proven": "yes", "why_not": None, "fixture": f"{kit.name} from {built.image}. Nobody has said whether this machine is open"[:200], "runs": runs, "outcome": "accepted"}
+                    entry.pop("truth", None)
+                    continue
                 if not result.reached:
                     entry["proven"] = "no"
                     if result.refused and state["id"] in TEXTS:

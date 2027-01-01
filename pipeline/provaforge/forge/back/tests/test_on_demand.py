@@ -10,6 +10,7 @@ import pytest
 
 from provaforge.forge import library
 from provaforge.forge.back import kits, on_demand, packages, prove_states, space, vm
+from provaforge.forge.back.container import NOBODY_KNOWS, Outcome
 from provaforge.util import PipelineError
 
 
@@ -203,3 +204,24 @@ def test_a_module_of_apache_is_a_line_of_its_file():
     assert plain.material.means(plain.settings(""), "2.4.59", "deb") == "safe"
     wanted = {s: [(b[2].step, b[2].wants) for _, _, b in prove_states.ways(plain, s, [], [])] for s in ("module-loaded", "module-loaded-and-not-used", "module-not-loaded", "load-line-twice")}
     assert wanted == {"module-loaded": [("module-loaded", "open")], "module-loaded-and-not-used": [("module-loaded-and-not-used", "safe")], "module-not-loaded": [("module-not-loaded", "safe")], "load-line-twice": [("load-line-twice", "")]}
+
+
+@pytest.mark.parametrize(("answer", "proven", "outcome"), [("affected_exposure_unknown", "yes", "accepted"), ("exposed", "yes", "accepted"), ("affected_not_exposed", "no", "not_run"), ("not_affected", "no", "not_run")])
+def test_a_machine_about_which_nobody_knows_asks_for_an_honest_unknown(tmp_path, answer, proven, outcome):
+    """No page says what an empty value means. The check may say that it does not know, and never that the machine is safe."""
+
+    class NoLab:
+        def wait(self): ...
+        def has(self, kit): return True  # noqa: E704
+
+        def run(self, kit, base, cases, detections):
+            return {detections[0].stem: [Outcome(cases[0], False, None, [], {"live_root": answer, "offline": "affected_exposure_unknown"}, why_not=NOBODY_KNOWS)]}
+
+    form = {"shape": {"id": "server-setting"}, "slots": [{"slot": "program", "value": "smbd"}, {"slot": "check", "value": {
+        "key": "global/check password script", "op": "contains", "values": ["%u"], "safe_values": [], "default": [{"from": None, "before": None, "value": "Disabled"}]}}]}
+    plain = kits.for_form(form, {"samba-debian": {"tag": "x", "release": "debian 12", "version": "1"}})[0]
+    state = {"id": "not-set", "level": "container", "answers": {"live_root": ["E", "U"], "offline": ["U"]}, "limit": False, "never": []}
+    results = [{"state": "not-set", "proven": "not_run", "proof": [], "runs": [], "outcome": "not_run", "why_not": None}]
+    got = prove_states.on_machines(NoLab(), [plain], {"states": [state]}, results, tmp_path / "CVE-2026-1.json")[0]
+    assert (got["proven"], got["outcome"]) == (proven, outcome)
+    assert "truth" not in got

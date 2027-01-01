@@ -34,6 +34,7 @@ MARKER = "lab-marker"
 CUT = "==forge=="
 VERSION_OF = {"ssh": "%B -V 2>&1", "smbd": "%B -V", "samba": "%B -V", "nginx": "%B -v 2>&1", "sshd": "%B -V 2>&1 || ssh -V 2>&1", "miniserv": "cat /usr/libexec/webmin/version",
               "httpd": "%B -v", "postfix": "postconf -h mail_version", "mongod": "%B --version"}  # %B: the program of the kit
+NOBODY_KNOWS = "the program's own test does not say what holds"
 BUSY = "the lab was too slow or too full:"  # not a word about the check
 SHARED = 12  # cases that share a container when they only change the text of the main file
 CODE = sha256_hex(Path(__file__).read_bytes())  # a machine that an older lab judged is judged again
@@ -297,10 +298,14 @@ class Lab:
         proof.append({"command": case.up[:480], "output": f"status {alive}", "as_wanted": alive == 0})
         if case.wants and means != case.wants:
             return failed(f"the program's own test calls this machine {means}, so the case proves nothing", harmless=case.wants == "open" and means == "safe")
-        if not case.wants and means == "unknown":
-            return failed("the program's own test does not say what holds")
         if alive:
             return failed("the program does not run and does not start on its own in this state")
+        if not case.wants and means == "unknown":
+            # Nobody has said whether this value opens the flaw. What the check says about such a machine is kept all the same.
+            out = self._ask(name, case, detections, shared, proof, "", started)
+            for one in out.values():
+                one.reached, one.truth, one.why_not = False, None, one.why_not or NOBODY_KNOWS
+            return out
         return self._ask(name, case, detections, shared, proof, case.truth or ("exposed" if means == "open" else "not_exposed"), started)
 
     def _ask(self, name: str, case: Case, detections: list[Path], shared: Path, proof: list[dict[str, Any]], truth: str, started: float) -> dict[str, Outcome]:
