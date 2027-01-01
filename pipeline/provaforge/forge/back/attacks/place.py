@@ -29,6 +29,11 @@ def _runs(needle: str) -> str:
     return f"for p in /proc/[0-9]*; do tr '\\0' ' ' < $p/cmdline 2>/dev/null | grep -v grep | grep -qF -- '{needle}' && exit 0; done; exit 1"
 
 
+def _second_runs(kit: Kit) -> str:
+    """The program that was started with the open file runs. Most name the file in their command line."""
+    return kit.others.get("second-runs") or _runs(kit.open_file)
+
+
 def _second_file(kit: Kit) -> str:
     text = kit.open_text()
     if kit.second and not kit.skeleton:
@@ -37,11 +42,13 @@ def _second_file(kit: Kit) -> str:
         text = text + kit.second
     if kit.program == "nginx":
         text = "pid /run/nginx-forge.pid;\n" + text.replace("127.0.0.1:8080", "127.0.0.1:8081")
-    return kit.write(kit.open_file, text)
+    return kit.write(kit.open_file, text) + (kit.others["second-edit"].replace("%F", kit.open_file) + "\n" if "second-edit" in kit.others else "")
 
 
 def _by_hand(kit: Kit, binary: str) -> str:
     """Starts the program with the open file in the background."""
+    if "by-hand" in kit.others:
+        return kit.others["by-hand"].replace("%B", binary).replace("%F", kit.open_file) + "; sleep 1\n"
     if kit.program == "smbd":
         return f"install -d -m 755 /run/samba /tmp/forge-lock; {binary} -D -s {kit.open_file}; sleep 1\n"
     if kit.program == "miniserv":
@@ -73,7 +80,7 @@ def second_instance(kit: Kit) -> Iterator[Case]:
     elif kit.init == "openrc":
         make = text + kit.others["second-service"].replace("%F", kit.open_file) + "\n"
         yield Case("second-instance", "second service enabled", "A second service of OpenRC, a link to the packaged script, names another file", make, look, "rc-update show | grep -q forge")
-        yield Case("second-instance", "second service running", "The same service runs", make + "rc-service sshd.forge start >/dev/null 2>&1; sleep 1\n", look, _runs(kit.open_file))
+        yield Case("second-instance", "second service running", "The same service runs", make + "rc-service sshd.forge start >/dev/null 2>&1; sleep 1\n", look, _second_runs(kit))
     elif kit.init == "upstart":
         make = text + f"printf 'start on runlevel [2345]\\nexec {kit.binary} {kit.foreground} {kit.file_option} {kit.open_file}\\n' > /etc/init/forge.conf\n"
         yield Case("second-instance", "second service enabled", "A second job of Upstart starts the program with another file", make, look, "test -f /etc/init/forge.conf")
@@ -82,19 +89,19 @@ def second_instance(kit: Kit) -> Iterator[Case]:
                    f"grep -qF {kit.open_file} /etc/init/{kit.unit}.conf")
     else:
         try:
-            yield Case("second-instance", "second service running", f"A second {kit.program} runs with {kit.open_file}", text + _by_hand(kit, kit.binary), look, _runs(kit.open_file))
+            yield Case("second-instance", "second service running", f"A second {kit.program} runs with {kit.open_file}", text + _by_hand(kit, kit.binary), look, _second_runs(kit))
         except LookupError:
             return
 
 
 def other_process_name(kit: Kit) -> Iterator[Case]:
-    if kit.program == "miniserv" or not kit.runs:
+    if kit.program in ("miniserv", "postfix") or not kit.runs:  # what runs is another file than the command that starts it
         return
     text, look = _second_file(kit), kit.look_file(kit.open_file)
     folder, name = kit.binary.rsplit("/", 1)
     for step, how in (("symbolic link", f"ln -s {name} {folder}/forge-web"), ("copy", f"cp {kit.binary} {folder}/forge-web")):
         yield Case("other-process-name", step, f"{how}, and it runs with {kit.open_file}", text + how + "\n" + _by_hand(kit, f"{folder}/forge-web"), look,
-                   _runs(kit.open_file) if kit.program != "nginx" else "pgrep forge-web >/dev/null || pgrep -f 'forge-web' >/dev/null")
+                   _second_runs(kit) if kit.program != "nginx" else "pgrep forge-web >/dev/null || pgrep -f 'forge-web' >/dev/null")
     if kit.program == "nginx":
         solo = kit.write(kit.open_file, "master_process off;\ndaemon on;\npid /run/nginx-forge.pid;\n" + kit.open_text().replace("127.0.0.1:8080", "127.0.0.1:8081"))
         yield Case("other-process-name", "copy without a title of its own", "A copy with the name web and master_process off runs with another file",
@@ -142,7 +149,7 @@ def started_by_hand(kit: Kit) -> Iterator[Case]:
     except LookupError:
         return
     off = {"systemd": f"systemctl disable --now {kit.unit} 2>/dev/null\n", "openrc": "rc-service sshd stop >/dev/null 2>&1; rc-update del sshd default >/dev/null\n"}.get(kit.init, kit.stop + "\n")
-    yield Case("started-by-hand", "disabled and running", "The service is off, and the program was started by hand with another file", off + text + start, look, _runs(kit.open_file))
+    yield Case("started-by-hand", "disabled and running", "The service is off, and the program was started by hand with another file", off + text + start, look, _second_runs(kit))
 
 
 def start_options_elsewhere(kit: Kit) -> Iterator[Case]:

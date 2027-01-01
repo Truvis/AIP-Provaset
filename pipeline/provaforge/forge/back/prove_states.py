@@ -160,7 +160,7 @@ def machine_for(kit: Kit, state: str) -> list[Build]:
         own = "pid /run/nginx-forge.pid;\n" if kit.program == "nginx" else kit.second
         safe = kit.write(kit.open_file, own + kit.safe_text("safe").replace("127.0.0.1:8080", "127.0.0.1:8081"))
         begin = place._by_hand(kit, kit.binary)
-        return [("unset", "stopped", Case("state", state, state, kit.write(kit.main, opened) + kit.go("running") + safe + begin, kit.look_file(kit.main), place._runs(kit.open_file), wants="open"))]
+        return [("unset", "stopped", Case("state", state, state, kit.write(kit.main, opened) + kit.go("running") + safe + begin, kit.look_file(kit.main), place._second_runs(kit), wants="open"))]
     return []
 
 

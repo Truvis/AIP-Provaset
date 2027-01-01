@@ -24,6 +24,7 @@ from typing import Any
 import yaml
 
 from ...util import PipelineError, sha256_hex
+from . import space
 from .attacks import Case
 from .kits import Kit
 from .kits import images as own_images
@@ -31,7 +32,8 @@ from .scanner import REPO, Scanner
 
 MARKER = "lab-marker"
 CUT = "==forge=="
-VERSION_OF = {"ssh": "%B -V 2>&1", "smbd": "%B -V", "samba": "%B -V", "nginx": "%B -v 2>&1", "sshd": "%B -V 2>&1 || ssh -V 2>&1", "miniserv": "cat /usr/libexec/webmin/version"}  # %B: the program of the kit
+VERSION_OF = {"ssh": "%B -V 2>&1", "smbd": "%B -V", "samba": "%B -V", "nginx": "%B -v 2>&1", "sshd": "%B -V 2>&1 || ssh -V 2>&1", "miniserv": "cat /usr/libexec/webmin/version",
+              "httpd": "%B -v", "postfix": "postconf -h mail_version", "mongod": "%B --version"}  # %B: the program of the kit
 BUSY = "the lab was too slow or too full:"  # not a word about the check
 SHARED = 12  # cases that share a container when they only change the text of the main file
 CODE = sha256_hex(Path(__file__).read_bytes())  # a machine that an older lab judged is judged again
@@ -116,14 +118,18 @@ class Lab:
         self.inside: dict[str, tuple[str, str]] = {}  # image to its packages and the version of its program
         self.waited, self.patience, self.busy = 0.0, patience, False
 
+    def tag(self, name: str) -> str:
+        """The image of a fixture, or the one that was made for this flaw (on_demand.py)."""
+        return self.images.get(name) or f"{self.image_prefix}/{name}:lab"
+
     def image(self, kit: Kit) -> str:
-        return self.images.get(kit.image) or f"{self.image_prefix}/{kit.image}:lab"
+        return self.tag(kit.image)
 
     def has(self, kit: Kit) -> bool:
         return _run(["docker", "image", "inspect", self.image(kit)]).returncode == 0
 
     def there(self, name: str) -> bool:
-        return _run(["docker", "image", "inspect", f"{self.image_prefix}/{name}:lab"]).returncode == 0
+        return _run(["docker", "image", "inspect", self.tag(name)]).returncode == 0
 
     def suits(self, kit: Kit, rows: list[dict[str, Any]], carriers: list[str]) -> bool:
         """Whether the image has a build that the rows call affected. It is looked into once."""
@@ -153,7 +159,7 @@ class Lab:
         names = [n for n in names if n not in own]
         if not names:
             return
-        with tempfile.TemporaryDirectory(prefix="provaset-forge-lab-") as out:
+        with space.folder(self.name_prefix, "lab") as out:
             done = subprocess.run(["python3", str(REPO / "lab/e2e.py"), "--dry-run", "--modes", "docker", "--jobs", "1", "--image-prefix", self.image_prefix, "--name-prefix",
                                    f"{self.name_prefix}-lab", "--out", out, "--fixtures", ",".join(names)], capture_output=True, text=True, check=False)
         if done.returncode:
@@ -170,7 +176,7 @@ class Lab:
 
     def run(self, kit: Kit, base: str, cases: list[Case], detections: list[Path]) -> dict[str, list[Outcome]]:
         """detection id to outcomes. base is the shell that makes the safe machine from which every case starts."""
-        with tempfile.TemporaryDirectory(prefix="provaset-forge-scan-") as tmp:
+        with space.folder(self.name_prefix, "scan") as tmp:
             shared = Path(tmp)
             shared.chmod(0o755)
             shutil.copy2(self.scanner.binary, shared / "provaset")
@@ -179,7 +185,7 @@ class Lab:
                 shutil.copy2(path, shared / path.name)
                 (shared / path.name).chmod(0o644)
             for image in {c.program_of for c in cases if c.program_of}:
-                self._take_program(f"{self.image_prefix}/{image}:lab", kit.binary, shared / "other-program")
+                self._take_program(self.tag(image), kit.binary, shared / "other-program")
             groups = [[c] for c in cases if not c.light]
             light = [c for c in cases if c.light]
             groups += [light[i:i + SHARED] for i in range(0, len(light), SHARED)]
@@ -317,7 +323,7 @@ class Lab:
     @staticmethod
     def _empty_is_an_answer(kit: Kit) -> bool:
         # A test that prints nothing has refused the text, except for a program that prints only what is there.
-        return kit.program in ("nginx", "miniserv", "squid")
+        return kit.program in ("nginx", "miniserv", "squid", "httpd", "mongod")
 
     def _shell(self, name: str, script: str) -> subprocess.CompletedProcess[str]:
         return _run(["docker", "exec", "-i", name, "sh"], stdin=PRELUDE + script)

@@ -17,6 +17,7 @@ from . import library as attacks_module
 from .attacks import rows as rows_module
 from .attacks.rows import Knowledge, Published
 from .kits import Kit
+from .machine import rows_of_form
 from .scanner import Scanner
 
 
@@ -26,6 +27,7 @@ class Options:
 
     lab: Any = None  # container.Lab
     kits: list[Kit] = field(default_factory=list)
+    kernel: str | None = None  # the release whose kernels on_demand.py made for this flaw (vm.py)
     know: Knowledge = field(default_factory=Knowledge)
     lists: Published = field(default_factory=lambda: Published(None))
     versions: dict[str, str] = field(default_factory=dict)
@@ -42,11 +44,13 @@ def forge_dir(work: Path, cve: str) -> contracts.ForgeDir:
     return contracts.ForgeDir(WorkDir(Path(work)).cve(cve).root / "forge")
 
 
-def options_of(form: dict[str, Any], claims: dict[str, Any] | None, lists: Published, lab: Any = None) -> Options:
+def options_of(form: dict[str, Any], claims: dict[str, Any] | None, lists: Published, lab: Any = None, pictures: dict[str, Any] | None = None) -> Options:
     """What a run can use for a form that nobody has seen before: the kits of its program, and what its claims say about versions."""
     out = Options(know=knowledge_of(claims, form), lists=lists, lab=lab)
     if lab is not None:
-        out.kits = kits.for_form(form)
+        out.kits = kits.for_form(form, pictures)
+        out.kernel = (pictures or {}).get("kernel-debian", {}).get("release")
+        lab.images |= {name: picture["tag"] for name, picture in (pictures or {}).items()}
     return out
 
 
@@ -134,13 +138,19 @@ def run_documents(form: dict[str, Any], rows: list[dict[str, Any]], claims: dict
     lab_seconds = 0.0
     if options.lab is not None and check["exposure"] is not None:
         begun = time.monotonic()
-        usable = [kit for kit in options.kits if options.lab.has(kit) and options.lab.suits(kit, rows, _carriers(form))]
+        ends = rows_of_form(form, rows)  # where an update leaves the fix switched off, its build is an affected one
+        usable = [kit for kit in options.kits if options.lab.has(kit) and options.lab.suits(kit, ends, _carriers(form))]
         if len(usable) < len(options.kits) and not options.quiet:
             info(f"{cve}: not used, because the image is missing or has no affected build: {', '.join(k.name for k in options.kits if k not in usable)}")
-        machines = [attacks_module.run_kit(options.lab, kit, path, packages.versions(kit, rows, _carriers(form)) | options.versions) for kit in usable]
+        machines = [attacks_module.run_kit(options.lab, kit, path, packages.versions(kit, ends, _carriers(form)) | options.versions) for kit in usable]
         from .prove_states import on_machines
 
-        results = on_machines(options.lab, usable, table, results, path, rows, _carriers(form))
+        results = on_machines(options.lab, usable, table, results, path, ends, _carriers(form))
+        if form["shape"]["id"] == "kernel-module" and options.kernel:
+            from . import vm
+
+            seen = vm.prove(options.lab, form, table, results, path, rows, options.kernel, quiet=options.quiet)
+            machines.append({"spots": [], "results": seen})
         lab_seconds = time.monotonic() - begun
     marker = any(r.marker for m in machines for _, r in m["results"])
     shown = proof.document(form, table, check, results, scanner.version(), made_at, marker_found=marker)

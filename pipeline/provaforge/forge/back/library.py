@@ -216,6 +216,9 @@ def _does_not_apply(name: str, form: dict[str, Any], detection: dict[str, Any], 
     if name == "inherited-setting" and not (of_form(form["shape"]["id"], slots) or Material([])).together:
         return "The parts of the condition need not stand in one block."
     own = own_rows(detection["applicability"]["rows"])
+    kernels = [r for r in own if r["package"].startswith(KERNELS)]
+    if name == "flaw-in-another-package" and form["shape"]["id"].startswith("kernel-") and kernels and all(r["package_kind"] == "source" and not r.get("binaries") for r in kernels):
+        return "A kernel and its modules come from one source, and the rows take every package of it."
     if name == "raised-epoch" and own and all(r["ecosystem"] == "apk" for r in own):
         return "A version of Alpine has no epoch."
     if name == "package-without-a-row" and not know.names and not know.older_sources and not (library.programs().get(know.program or "") or {"names": []})["names"]:

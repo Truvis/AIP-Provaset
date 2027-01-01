@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from provaforge.forge.back import packages, prove_states
+from provaforge.forge.back import on_demand, packages, prove_states
 from provaforge.forge.bench import known
 
 from .helpers import row
@@ -107,7 +107,7 @@ def test_every_image_of_a_recipe_can_be_built():
     assert not set(there) & set(kits.images())
     for name, entry in kits.recipes().items():
         for image in [entry["image"], *entry.get("fixed", [])]:
-            assert image in there or image in kits.images(), (name, image)
+            assert image in there or image in kits.images() or not entry.get("release") and image in on_demand.recipes(), (name, image)
     assert all((folder / entry["dockerfile"]).is_file() for entry in kits.images().values())
 
 

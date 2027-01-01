@@ -503,3 +503,21 @@ def _kernels(own: list[dict[str, Any]]) -> Iterator[Probe]:
             name = "linux-image-6.8.12-4-pve" if "vendor" in step else "linux-image-unsigned-6.9.1-060901-generic"
             source = "proxmox-kernel-6.8" if "vendor" in step else name
             yield Probe("foreign-kernel", step, row["distro"], row["release"], {name: package(version, "dpkg", source)}, "exposed", "No row speaks for this builder, and nobody says that the fix is in.")
+        if row["package_kind"] != "source" or row["package"] not in KERNELS:
+            continue
+
+        def runs(version: str) -> dict[str, Any]:
+            return {f"linux-image-{'.'.join(re.findall('[0-9]+', version.rpartition(':')[2])[:2])}.0-1-amd64": package(version, "dpkg", row["package"])}
+
+        lower = _last_without("deb", row["fixed"]) or right_below("deb", row["fixed"])
+        yield Probe("raised-epoch", "epoch where the release has none", row["distro"], row["release"], runs(raise_epoch(lower)), "exposed", "The same affected version with a higher epoch.")
+        for other in own:
+            if other["distro"] != row["distro"] or other["package"] != row["package"] or other["release"] == row["release"]:
+                continue
+            version = _last_without("deb", other["fixed"]) or right_below("deb", other["fixed"])
+            if (_cmp("deb", version, row["fixed"]) or 0) <= 0:
+                continue
+            why = f"It is right below {other['fixed']}, the fix of {row['distro']} {other['release']}."
+            yield Probe("build-of-another-release", "next release", row["distro"], row["release"], runs(version), "exposed", why)
+            if row["distro"] == "debian" and row["release"].isdigit():
+                yield Probe("build-of-another-stream", "vendor repository", "debian", row["release"], runs(f"{version}~bpo{row['release']}+1"), "exposed", f"The kernel of the next release for this one. {why}")

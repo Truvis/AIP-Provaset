@@ -23,6 +23,8 @@ NBSP, EM, NEL, BOM = "\u00a0", "\u2003", "\u0085", "\ufeff"
 def _tricks(kit: Kit) -> list[tuple[str, str, str, Callable[[str, str], str]]]:
     """(class, step, note, how a line name/value is written)"""
     kind = formats.style(kit.program)
+    if kind in ("tree", "json"):
+        return []  # a tree has no lines that could look like others
     sign = {"ini": " = ", "equals": " = ", "tight": "=", "space": " ", "nginx": " "}[kind]
     end = ";" if kind == "nginx" else ""
     inv, joined, ignored = "invisible-characters", "joined-lines", "value-the-program-ignores"
@@ -92,6 +94,8 @@ def spelling(kit: Kit) -> Iterator[Case]:
         for step, note, header in (("in the section name", "no-break-space-behind", f"[global{NBSP}]"), ("in the section name", "no-break-space-in-front", f"[{NBSP}global]"),
                                    ("quotes in the section name", "", '["global"]'), ("in the section name", "blanks-inside", "[ glo bal ]")):
             yield _case(kit, "invisible-characters", step, note, opened + f"{header}\n\t{name} = {safe[1]}\n", f"open, and {name} = {safe[1]} in a section {header}")
+    if formats.style(kit.program) in ("tree", "json"):
+        return
     yield _case(kit, "invisible-characters", "byte order mark", "", BOM + opened, "open, with a byte order mark in front")
 
 

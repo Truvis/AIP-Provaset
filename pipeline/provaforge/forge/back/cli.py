@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import json
+import subprocess
 from pathlib import Path
 from urllib.parse import quote
 from typing import Any
 
-from ...util import PipelineError, read_json
+from ...util import PipelineError, info, read_json
 from . import engine
 from .attacks.rows import Published
 from .scanner import Scanner, find_binary
@@ -22,12 +24,12 @@ def scanner_of(args: argparse.Namespace) -> Scanner:
     return out
 
 
-def lab_of(args: argparse.Namespace, scanner: Scanner, *, always: bool = False) -> Any:
+def lab_of(args: argparse.Namespace, scanner: Scanner | None, *, always: bool = False) -> Any:
     if not (args.lab or always):
         return None
     from .container import Lab
 
-    return Lab(scanner, image_prefix=args.image_prefix, jobs=args.jobs, patience=args.patience * 60)
+    return Lab(scanner, image_prefix=args.image_prefix, name_prefix=getattr(args, "name_prefix", "provaset-forge"), jobs=args.jobs, patience=args.patience * 60)
 
 
 def _dress(check: dict[str, Any], evidence: Any, claims: dict[str, Any], form: dict[str, Any]) -> dict[str, Any]:
@@ -40,29 +42,102 @@ def _dress(check: dict[str, Any], evidence: Any, claims: dict[str, Any], form: d
 
 
 def _run(args: argparse.Namespace) -> int:
-    from ..front import review
-
     scanner = scanner_of(args)
-    for cve in args.cve:
-        where = engine.forge_dir(Path(args.work), cve)
-        form = read_json(where.form)
-        options = engine.options_of(form, read_json(where.claims) if where.claims.is_file() else None, Published(Path(args.lists) if args.lists else None), lab_of(args, scanner))
-        options.dress, options.review = _dress, review.write
-        if options.lab is not None:
-            options.lab.kept = where.root / "lab"
-        path = engine.run(Path(args.work), cve, scanner, options=options)
-        score = read_json(path)
-        print(f"{cve}: {score['decision'].replace('_', ' ')}, {score['tier'] or 'no tier'}. {score['tier_why']}")
-        print(f"  {where.page}")
+    if not args.lab:
+        for cve in args.cve:
+            _one(args, cve, scanner)
+        return 0
+    from . import space
+
+    with space.alone(args.name_prefix):
+        space.tidy(args.name_prefix)
+        for cve in args.cve:
+            made: list[str] = []
+            try:
+                made = _pictures(args, cve)
+                _one(args, cve, scanner)
+            finally:
+                if not args.keep_images:
+                    space.remove(args.image_prefix, cve)
+                    for name in made:
+                        subprocess.run(["docker", "rmi", name], capture_output=True, check=False)
     return 0
 
 
+def _pictures(args: argparse.Namespace, cve: str) -> list[str]:
+    """Makes the images that the lab needs for this flaw and does not have. Without one its states stay unproven, and that is said."""
+    from . import kits, on_demand, space
+
+    where = engine.forge_dir(Path(args.work), cve)
+    form = read_json(where.form)
+    if args.lists:
+        try:
+            on_demand.ready(where, form, Path(args.lists), args.image_prefix, args.name_prefix, make=True)
+        except PipelineError as exc:
+            info(f"{cve}: no images of its own: {exc}")
+    made = []
+    wanted = dict.fromkeys(n for kit in kits.for_form(form) if kit.name in args.kit or not args.kit for n in [kit.image, *kit.fixed])
+    lab = lab_of(args, None)
+    for name in wanted:
+        if not lab.there(name):
+            try:
+                space.need(args.name_prefix, args.image_prefix, cve, on_demand.ROOM)
+                lab.build([name])
+                made.append(lab.tag(name))
+            except PipelineError as exc:
+                info(f"{cve}: no image {name}: {exc}")
+    return made
+
+
+def _one(args: argparse.Namespace, cve: str, scanner: Scanner) -> None:
+    from ..front import review
+
+    where = engine.forge_dir(Path(args.work), cve)
+    form, made = read_json(where.form), where.root / "images.json"
+    options = engine.options_of(form, read_json(where.claims) if where.claims.is_file() else None, Published(Path(args.lists) if args.lists else None), lab_of(args, scanner),
+                                read_json(made) if made.is_file() else None)
+    options.kits = [kit for kit in options.kits if not args.kit or kit.name in args.kit]
+    options.dress, options.review = _dress, review.write
+    if options.lab is not None:
+        options.lab.kept = where.root / "lab"
+    path = engine.run(Path(args.work), cve, scanner, options=options)
+    score = read_json(path)
+    print(f"{cve}: {score['decision'].replace('_', ' ')}, {score['tier'] or 'no tier'}. {score['tier_why']}")
+    print(f"  {where.page}")
+
+
+def _clean(args: argparse.Namespace) -> int:
+    """Takes away what runs of the lab left here: containers and directories of runs that ended, and the images of flaws."""
+    from . import space
+
+    before = space.free()
+    if args.look:
+        print(json.dumps(space.report(args.name_prefix, args.image_prefix), indent=2))
+        return 0
+    gone = space.tidy(args.name_prefix)
+    images = space.remove(args.image_prefix)
+    if args.cache:
+        subprocess.run(["docker", "builder", "prune", "-af"], capture_output=True, check=False)
+    after = space.free()
+    print(f"{gone} remains of old runs and {images} images are gone. {before:.1f} GB were free, now {after:.1f} GB")
+    return 0 if after >= space.MIN_FREE else 1
+
+
 def _images(args: argparse.Namespace) -> int:
+    if args.cve:
+        if not (args.work and args.lists):
+            raise PipelineError("--for needs --work and --lists")
+        from . import on_demand, space
+
+        where = engine.forge_dir(Path(args.work), args.cve)
+        with space.alone(args.name_prefix):
+            missing = on_demand.ready(where, read_json(where.form), Path(args.lists), args.image_prefix, args.name_prefix, make=args.build)
+        return 1 if missing else 0
     from .container import Lab
     from .kits import recipes
 
     lab = Lab(None, image_prefix=args.image_prefix)  # type: ignore[arg-type] - nothing is scanned here
-    names = dict.fromkeys(n for kit, entry in recipes().items() if not args.kit or kit in args.kit for n in [entry["image"], *entry.get("fixed", [])])
+    names = dict.fromkeys(n for kit, entry in recipes().items() if (not args.kit or kit in args.kit) and entry.get("release") for n in [entry["image"], *entry.get("fixed", [])])
     missing = [n for n in names if not lab.there(n)]
     for name in names:
         print(f"{name}: {'missing' if name in missing else 'there'}")
@@ -132,14 +207,27 @@ def register(commands: argparse._SubParsersAction) -> None:
     back.add_argument("--lists", help="directory with the published versions")
     back.add_argument("--lab", action="store_true", help="prove the states and attack the check on machines in containers")
     back.add_argument("--image-prefix", default="provaset-forge-lab")
+    back.add_argument("--name-prefix", default="provaset-forge", help="what the names of the containers begin with")
     back.add_argument("--jobs", type=int, default=2)
     back.add_argument("--patience", type=int, default=60, metavar="MINUTES", help="how long the lab waits while the load is above 12, before it goes on with one container")
+    back.add_argument("--kit", action="append", default=[], help="with --lab: only this recipe. Can be given more than once")
+    back.add_argument("--keep-images", action="store_true", help="with --lab: leave the images that were made for this flaw. Otherwise they go, and so does what a run left that was cut off")
     back.set_defaults(func=_run)
     pictures = commands.add_parser("images", help="the images that the recipes of the lab need, and which are missing. Exit status 1: one is missing")
     pictures.add_argument("kit", nargs="*", help="only those of these recipes")
+    pictures.add_argument("--for", dest="cve", default=None, metavar="CVE", help="the images with the builds of this flaw, made from its version rows")
+    pictures.add_argument("--work", default=None, help="with --for: the work directory of the pipeline")
+    pictures.add_argument("--lists", default=None, help="with --for: directory with the published versions")
     pictures.add_argument("--build", action="store_true", help="build what is missing, about 200 MB each. The packages come from the archives of the distributions")
     pictures.add_argument("--image-prefix", default="provaset-forge-lab")
+    pictures.add_argument("--name-prefix", default="provaset-forge")
     pictures.set_defaults(func=_images)
+    clean = commands.add_parser("clean", help="take away what the lab left on this machine. Exit status 1: the disk is still too full for the lab")
+    clean.add_argument("--look", action="store_true", help="only say what there is")
+    clean.add_argument("--cache", action="store_true", help="also empty the build cache of Docker. Only where nobody else uses this Docker")
+    clean.add_argument("--image-prefix", default="provaset-forge-lab")
+    clean.add_argument("--name-prefix", default="provaset-forge")
+    clean.set_defaults(func=_clean)
     days = commands.add_parser("dates", help="fetch the day on which Debian published each fixed version, to see a row that ends too early")
     days.add_argument("rows", nargs="*", help="rows.json, or a detection")
     days.add_argument("--lists", required=True)

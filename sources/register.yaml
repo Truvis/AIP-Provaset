@@ -2015,6 +2015,108 @@ sources:
       how: Look up by hand
     state: open
 
+  - id: debian-snapshot
+    name: snapshot.debian.org
+    publisher: Debian
+    group: Fixed versions, builds, end of support
+    address: https://snapshot.debian.org/
+    format: JSON, and the packages themselves
+    licence:
+      name: none found
+      address: https://snapshot.debian.org/
+      remark: The start page says nothing about a licence. Each package has its own
+      read_on: '2027-01-01'
+    duties: [name the source]
+    brings: Every build that Debian ever published, with its day. The engine tries a check on all of them, and the lab gets the
+      last build before a fix from here
+    update: some times a day
+    fetch:
+      how: One list for each source package, and single packages by their SHA-1 for the lab. No package is passed on
+      from:
+      - https://snapshot.debian.org/mr/package/*
+      - https://snapshot.debian.org/file/*
+    state: connected
+    used_by: [detection engine, lab]
+    check:
+      address: https://snapshot.debian.org/mr/package/hello/
+      form: json
+      has: ["\"result\"", "\"version\""]
+
+  - id: launchpad
+    name: Launchpad, builds of Ubuntu
+    publisher: Canonical
+    group: Fixed versions, builds, end of support
+    address: https://api.launchpad.net/1.0/ubuntu/+archive/primary
+    format: JSON
+    licence:
+      name: none found for the data
+      address: https://ubuntu.com/docs/launchpad/user/TermsofUse/
+      remark: The page of the terms did not answer on this day
+      read_on: '2027-01-01'
+    duties: [name the source]
+    brings: Every build that Ubuntu ever published, with its series and its day
+    update: at once
+    fetch:
+      how: One list for each source package, in pages of 300
+      from:
+      - https://api.launchpad.net/1.0/ubuntu/+archive/primary*
+    state: connected
+    used_by: [detection engine]
+    check:
+      address: https://api.launchpad.net/1.0/ubuntu/noble
+      form: json
+      has: ["\"version\"", "\"resource_type_link\""]
+
+  - id: centos-stream-logs
+    name: Change logs of CentOS Stream
+    publisher: Red Hat, CentOS project
+    group: Fixed versions, builds, end of support
+    address: https://gitlab.com/redhat/centos-stream/rpms
+    format: Text, the spec file of each package
+    licence:
+      name: none found for the change logs
+      address: https://gitlab.com/redhat/centos-stream/rpms
+      remark: Each package names the licence of its program
+      read_on: '2027-01-01'
+    duties: [name the source]
+    brings: Which builds between two minor releases of Red Hat lack a fix. No feed says that
+    update: with each build
+    fetch:
+      how: One file for each package and major release
+      from:
+      - https://gitlab.com/redhat/centos-stream/rpms/*
+    state: connected
+    used_by: [detection engine]
+    check:
+      address: https://gitlab.com/redhat/centos-stream/rpms/squid/-/raw/c9s/squid.spec
+      form: text
+      has: ["Name:", "Version:"]
+
+  - id: mongodb-packages
+    name: Packages of MongoDB for Debian
+    publisher: MongoDB
+    group: Fixed versions, builds, end of support
+    address: https://repo.mongodb.org/apt/debian/
+    format: Lists of apt, and the packages themselves
+    licence:
+      name: SSPL
+      address: https://www.mongodb.com/legal/licensing/server-side-public-license
+      sentence: This License explicitly affirms your unlimited permission to run the unmodified Program
+      read_on: '2027-01-01'
+    duties: []
+    brings: The server in the build before and after a fix, for the lab
+    update: with each release
+    fetch:
+      how: One list for each series, and single packages by their SHA-256 for the lab. No package is passed on
+      from:
+      - https://repo.mongodb.org/apt/debian/*
+    state: connected
+    used_by: [lab]
+    check:
+      address: https://repo.mongodb.org/apt/debian/dists/bookworm/mongodb-org/8.0/main/binary-amd64/Packages
+      form: text
+      has: ["Package: mongodb"]
+
   - id: nodejs-schedule
     name: Node.js schedule.json
     publisher: OpenJS Foundation, nodejs/Release

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 import shlex
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -85,7 +85,7 @@ class Kit:
     background: bool = False  # the program does not put itself into the background
     runs: bool = True  # the packaged service runs in this container. False for a domain controller without a domain
     others: dict[str, str] = field(default_factory=dict)  # what only this program has, by name
-    release: str = "debian 12"  # distribution and release of the image, as the rows name them
+    release: str = "debian 12"  # distribution and release of the image, as the rows name them. Missing in recipes.yaml: the image is made on demand
     fixed: list[str] = field(default_factory=list)  # fixtures of the same release with a fixed build. The rows say which one fits
     fixed_prepare: str = ""  # shell that takes affected packages away which such a fixture kept
     by_hand: str = ""  # shell that starts the program with its main file where no init system runs
@@ -184,8 +184,9 @@ def kit(name: str, material: Material) -> Kit:
     return Kit(name=name, material=material, **entry)
 
 
-def for_form(form: dict[str, Any]) -> list[Kit]:
-    """The kits of the program that a form names, plain ones first. Empty when the lab has none: the states then stay unproven."""
+def for_form(form: dict[str, Any], pictures: dict[str, dict[str, Any]] | None = None) -> list[Kit]:
+    """The kits of the program that a form names, plain ones first. Empty when the lab has none: the states then stay unproven.
+    pictures are the images that were made for this flaw (on_demand.py). A kit with one of them has the release of the image."""
     from .machine import slots_of
     from .material import of_form
 
@@ -194,6 +195,11 @@ def for_form(form: dict[str, Any]) -> list[Kit]:
     for name, entry in recipes().items():
         if entry["program"] == slots.get("program") or entry["main"] in (slots.get("file") or {}).get("paths", []) and not slots.get("program"):
             made = of_form(shape_id, slots)
-            if made is not None:
+            if made is None:
+                continue
+            if entry.get("release"):
                 out.append(kit(name, made))
+            elif picture := (pictures or {}).get(entry["image"]):
+                ready = f"{entry['image']}-fixed"
+                out.append(replace(kit(name, made), release=picture["release"], fixed=[ready] if ready in (pictures or {}) else []))
     return sorted(out, key=lambda k: bool(k.adds))

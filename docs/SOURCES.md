@@ -2,12 +2,12 @@
 
 <!-- Made from sources/register.yaml by "provaforge sources doc". Do not edit: change the register and run it again. -->
 
-Provaset knows 331 lists, feeds and pages. Every file made from one of them names it, whatever its licence asks for. The licence and the page behind it are information. Questions about them belong to the owner of the product.
+Provaset knows 335 lists, feeds and pages. Every file made from one of them names it, whatever its licence asks for. The licence and the page behind it are information. Questions about them belong to the owner of the product.
 
 | State | Number | Meaning |
 | --- | --- | --- |
 | **used** | 22 | Its data is in the product |
-| **connected** | 57 | A program reads it. What it gives is not in the product yet |
+| **connected** | 61 | A program reads it. What it gives is not in the product yet |
 | **open** | 243 | Nobody has connected it yet |
 | **not public** | 2 | Closed: a login, a payment or a block stands before it |
 | **written by another scanner maker** | 7 | Closed: nothing that another scanner maker wrote gets into Provaset |
@@ -50,6 +50,10 @@ Provaset knows 331 lists, feeds and pages. Every file made from one of them name
 | [Map of CVE to Advisory/Alert](https://www.oracle.com/security-alerts/public-vuln-to-advisory-mapping.html) (connected) | Oracle | the list "oracle-patches" | [none found](https://www.oracle.com/legal/terms.html) | nothing stated | with every update, now monthly |
 | [endoflife.date API v1](https://endoflife.date/api/v1/products/full) (connected) | endoflife.date contributors | the list "end-of-support" | [MIT](https://raw.githubusercontent.com/endoflife-date/endoflife.date/master/LICENSE) | Keep the copyright line and the MIT text | Several commits a day, last on 2026-12-25 |
 | [.NET release metadata](https://github.com/dotnet/core/blob/main/release-notes/releases-index.json) (connected) | Microsoft, dotnet/core | microsoft rows | [MIT](https://raw.githubusercontent.com/dotnet/core/HEAD/LICENSE.TXT) | Keep the copyright line and the MIT text | Monthly, last commit 2026-12-08 |
+| [snapshot.debian.org](https://snapshot.debian.org/) (connected) | Debian | detection engine; lab | [none found](https://snapshot.debian.org/) | name the source | some times a day |
+| [Launchpad, builds of Ubuntu](https://api.launchpad.net/1.0/ubuntu/+archive/primary) (connected) | Canonical | detection engine | [none found for the data](https://ubuntu.com/docs/launchpad/user/TermsofUse/) | name the source | at once |
+| [Change logs of CentOS Stream](https://gitlab.com/redhat/centos-stream/rpms) (connected) | Red Hat, CentOS project | detection engine | [none found for the change logs](https://gitlab.com/redhat/centos-stream/rpms) | name the source | with each build |
+| [Packages of MongoDB for Debian](https://repo.mongodb.org/apt/debian/) (connected) | MongoDB | lab | [SSPL](https://www.mongodb.com/legal/licensing/server-side-public-license) | nothing stated | with each release |
 | [Exchange and SQL Server builds](https://learn.microsoft.com/en-us/exchange/new-features/build-numbers-and-release-dates) (connected) | Microsoft | microsoft rows | [own terms](https://learn.microsoft.com/en-us/legal/termsofuse) | nothing stated | monthly |
 | [Jenkins update center](https://updates.jenkins.io/current/update-center.actual.json) (connected) | Jenkins project | the list "maker-jenkins" | [MIT for the program only](https://www.jenkins.io/license/) | nothing stated | Several times a day |
 | [MSRC update guide (CVRF)](https://api.msrc.microsoft.com/cvrf/v3.0/updates) (connected) | Microsoft | microsoft rows; the list "windows-updates"; the list "microsoft-flaws" | [own terms](https://learn.microsoft.com/en-us/legal/termsofuse) | nothing stated | monthly and in between |
