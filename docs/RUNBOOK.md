@@ -180,7 +180,7 @@ Without the second step nobody has approved the batch, the index names nobody, a
 5. *How old each list is.*
 6. *Open these rows.* One row of each kind of change, then the worst ones, and some by lot, ten in all. Open each page and compare. One that is wrong means that the reader of that list is wrong: stop, and do not approve.
 
-**A first batch has nothing to compare with.** This is so for the very first one and for the first one after all version data was taken out. Its page shows the size of each list beside the size that is expected, and more than 10% below that is over the limit. Programs, Windows and network devices have one line for each kind, and a file of theirs that is a quarter below is over the limit. A file that is not there at all is named under "What is unusual". Compare the numbers yourself: half a list is visible nowhere else.
+**A first batch has nothing to compare with.** This is so for the very first one and for the first one after all version data was taken out. Its page shows the size of each list beside the size that is expected, and more than 10% below that is over the limit. Programs, Windows and network devices have one line for each kind, and a file of theirs that is a quarter below is over the limit. A file that is not there at all is named under "What is unusual". Files about programs, Windows and devices that are new in a later batch have the same table under "What came, went and changed". Compare the numbers yourself: half a list is visible nowhere else.
 
 **The limits**, for one release with its minor releases:
 
