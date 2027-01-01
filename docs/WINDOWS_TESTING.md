@@ -11,7 +11,7 @@ Part 1 below is the same round in a virtual machine on your own computer. **Do i
 
 Provaset can read a list of facts about a Windows machine and compare it with data about flaws. Nobody has tried that on a real Windows yet. Two questions decide the most: does it read the right answers (test W1), and when does Windows change its build number during an update (test W5)? One round answers both. You get six small text files and send them.
 
-**You want to see a result yourself, and not only send files?** Section 0 goes from the first command to the report.
+**You want to see a report yourself?** Section 0.
 
 ## 0. One Windows machine, from the first command to the report
 
@@ -27,17 +27,20 @@ You need the scanner machine of `docs/VM_TESTING.md` section 2 (Linux, with `scr
 2. **Bring the script to Windows.** From the Windows machine, in an ordinary PowerShell window. `YOUR-NAME@ADDRESS` is your login on the scanner machine:
 
    ```powershell
-   mkdir C:\ProvasetTest
-   scp YOUR-NAME@ADDRESS:provaset/scripts/windows/Record-Provaset.ps1 C:\ProvasetTest\
-   Unblock-File C:\ProvasetTest\Record-Provaset.ps1
+   scp YOUR-NAME@ADDRESS:provaset/scripts/windows/Record-Provaset.ps1 "$HOME\Downloads\Record-Provaset.ps1"
    ```
 
    Without a network between the two take a USB stick or the shared folder of part 1. `scp` is part of Windows 10, 11 and Server 2019 or later.
-3. **Record.** In a window "Run as administrator". As an ordinary user it works too, and the report then has more entries under "not covered". The script shows what it will read and asks, shows what it has read and asks again: type `yes` twice.
+3. **Record.** In a window "Run as administrator", one line after the other. The script goes into a folder that only administrators can change, because it gets all rights. It shows what it will read and asks, shows what it has read and asks again: type `yes` twice.
 
    ```powershell
-   powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File C:\ProvasetTest\Record-Provaset.ps1 -Test W1 -Folder C:\ProvasetTest
+   mkdir C:\ProvasetTest, 'C:\Program Files\ProvasetTest'
+   copy "$HOME\Downloads\Record-Provaset.ps1" 'C:\Program Files\ProvasetTest\'
+   Unblock-File 'C:\Program Files\ProvasetTest\Record-Provaset.ps1'
+   powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File 'C:\Program Files\ProvasetTest\Record-Provaset.ps1' -Test W1 -Folder C:\ProvasetTest
    ```
+
+   As an ordinary user the last line works too, and the report then has more entries under "not covered".
 
    It ends with `Done` and the name of the file, `provaset-facts-W1-administrator.json`. On your own PC take `-Test W1-own-pc`: the programs are then read and not kept, so the report can say nothing about them. Part 3 says how to look through the file.
 4. **Bring the file back.** It lists the updates of this machine, so it belongs to you and the scanner machine and to nobody else.
@@ -68,7 +71,7 @@ You need the scanner machine of `docs/VM_TESTING.md` section 2 (Linux, with `scr
 
 **Compare it by hand, once.** Open Settings, Windows Update, "Update history" on the Windows machine. When every monthly update is installed and no restart waits, the report should have no or few lines about `windows`. When it has many, tell us: that is the mistake that we look for.
 
-**What was tried and what not.** Step 1 was run as a part of a run for everything, and step 5 with the recorded files in `internal/document/testdata`: they are written by hand after Microsoft's documents, and one has the form that a real Windows 11 gave. Steps 2 to 4 with `scp` were not tried on a real Windows. The web console has no page for Windows yet.
+**What was tried and what not.** Step 1 was run as a part of a run for everything, and step 5 with the recorded files in `internal/document/testdata`: they are written by hand after Microsoft's documents, and one has the form that a real Windows 11 gave. Steps 2 to 4 with `scp` were not tried on a real Windows. The web console has no page for recorded files yet. It reads a Windows machine over the network ([how](WINDOWS_SSH.md)), and that has never run on a real Windows either.
 
 ## 1. The first round: W1 and W5
 

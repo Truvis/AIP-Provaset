@@ -47,6 +47,17 @@ $r = Start-Script 'Record-Provaset' $m @('-WhatIf', '-Folder', $dir)
 Check ($r.Code -eq 0 -and $r.Text -match 'Nothing was read' -and $r.Text -match 'It will read') '-WhatIf shows the plan and stops'
 $r = Start-Script 'Record-Provaset' 'no-such-machine' @('-WhatIf')
 Check ($r.Text -notmatch 'answers') '-WhatIf reads nothing'
+# An administrator who starts a file that others can change is told so, before the question. Nobody else is.
+$told = ConvertFrom-Json -AsHashtable ([IO.File]::ReadAllText("$here/machines/$m.json"))
+$safe = @{ owner = 'S-1-5-32-544'; rules = @(, @('Allow', 'S-1-5-32-544', 2032127)) }
+foreach ($try in @('a safe folder', $safe, 'administrator', $false), @('a folder below C:\', @{ owner = 'S-1-5-32-544'; rules = @($safe.rules + , @('Allow', 'S-1-5-11', 1245631)) }, 'administrator', $true), @('the same, as an ordinary user', @{ owner = 'S-1-5-32-544'; rules = @(, @('Allow', 'S-1-5-11', 1245631)) }, 'standard', $false)) {
+    if (-not $told['acl']) { $told.acl = @{} }
+    $told.account = $try[2]; $told.acl["$Out"] = $try[1]; $told.acl["$Out/Record-Provaset.ps1"] = $safe
+    [IO.File]::WriteAllText("$Out/open.json", (ConvertTo-Json -Depth 12 $told))
+    $r = Start-Script 'Record-Provaset' '../../../out/open' @('-WhatIf', '-Folder', $dir)
+    Check ($r.Code -eq 0 -and ($r.Text -match 'other accounts of this machine can change this script') -eq $try[3]) "the script lies in $($try[0]): said $($try[3])"
+}
+Remove-Item "$Out/open.json"
 foreach ($answer in 'no', '', 'maybe') {
     $r = Start-Script 'Record-Provaset' $m @('-Folder', $dir) $answer
     Check ($r.Code -eq 1 -and $r.Text -match 'Nothing was read and nothing was written') "the answer '$answer' stops before reading"
@@ -524,7 +535,7 @@ $lists = [ordered]@{
     }
     'Prepare-ProvasetTarget' = @{
         # First those that only read or show something, then those that change the machine
-        commands = @('ConvertFrom-Json', 'ConvertTo-Json', 'ForEach-Object', 'Get-Acl', 'Get-CimInstance', 'Get-ExecutionPolicy', 'Get-LocalGroup', 'Get-LocalGroupMember', 'Get-LocalUser', 'Get-NetFirewallProfile', 'Get-NetFirewallRule', 'Get-NetIPAddress', 'Get-NetTCPConnection', 'Get-ScheduledTask', 'Get-ScheduledTaskInfo', 'Get-WindowsCapability', 'New-Object', 'Read-Host', 'Select-Object', 'Set-StrictMode', 'Sort-Object', 'Start-Sleep', 'Where-Object', 'Write-Host'
+        commands = @('ConvertFrom-Json', 'ConvertTo-Json', 'ForEach-Object', 'Get-Acl', 'Get-CimInstance', 'Get-ExecutionPolicy', 'Get-LocalGroup', 'Get-LocalGroupMember', 'Get-LocalUser', 'Get-NetFirewallPortFilter', 'Get-NetFirewallProfile', 'Get-NetFirewallRule', 'Get-NetIPAddress', 'Get-NetTCPConnection', 'Get-ScheduledTask', 'Get-ScheduledTaskInfo', 'Get-WindowsCapability', 'New-Object', 'Read-Host', 'Select-Object', 'Set-StrictMode', 'Sort-Object', 'Start-Sleep', 'Where-Object', 'Write-Host'
             '& $Program @Arguments 2>&1', 'Add-LocalGroupMember', 'Add-WindowsCapability', 'Disable-NetFirewallRule', 'Enable-NetFirewallRule', 'New-LocalUser', 'New-NetFirewallRule', 'Register-ScheduledTask', 'Remove-CimInstance', 'Remove-LocalUser', 'Remove-NetFirewallRule', 'Remove-WindowsCapability', 'Restart-Service', 'Set-Service', 'Start-ScheduledTask', 'Start-Service', 'Stop-ScheduledTask', 'Stop-Service', 'Unregister-ScheduledTask')
         methods  = @('.AppendChar', '.Close', '.Connect', '.Contains', '.ContainsKey', '.Dispose', '.GetAccessRules', '.GetAddressBytes', '.GetBytes', '.GetFolder', '.GetOwner', '.GetPreamble', '.GetString', '.GetValue', '.IsInRole', '.LastIndexOf', '.MakeReadOnly', '.OpenSubKey', '.Replace', '.ShouldProcess', '.Split', '.StartsWith', '.Substring', '.ToLocalTime', '.ToLowerInvariant', '.ToString', '.Translate', '.Trim', '[Array]::Clear', '[Convert]::FromBase64String', '[Convert]::ToBase64String', '[datetime]::ParseExact', '[Environment]::GetFolderPath', '[Math]::Max', '[Math]::Min', '[Math]::Pow', '[Microsoft.Win32.RegistryKey]::OpenBaseKey', '[regex]::Match', '[regex]::Matches', '[string]::Join', '[System.IO.Directory]::Exists', '[System.IO.Directory]::GetFileSystemEntries', '[System.IO.File]::Exists', '[System.IO.File]::GetAttributes', '[System.IO.File]::ReadAllBytes', '[System.IO.Path]::GetFileName', '[System.Net.IPAddress]::Parse', '[System.Net.IPAddress]::TryParse', '[System.Security.Cryptography.RandomNumberGenerator]::Create', '[System.Security.Principal.WindowsIdentity]::GetCurrent', '[System.Text.Encoding]::GetEncoding'
             '.DeleteFolder', '.Flush', '.SetSecurityDescriptorSddlForm', '[System.IO.Directory]::CreateDirectory', '[System.IO.Directory]::Delete', '.Write', '[System.IO.File]::Delete', '[System.IO.File]::Move', '[System.IO.File]::Replace')

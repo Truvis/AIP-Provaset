@@ -25,7 +25,7 @@ function New-Machine {
     # A Windows 11 without an SSH server
     return @{
         admin = $true; shell = @('FullLanguage', $false, 5, $false); me = 'erika.mustermann'; myself = $Script; local = @('192.0.2.50', 'fe80::5', '127.0.0.1', '::1'); wall = 'on'; links = @(); maker = 'S-1-5-32-544'; newer = ''; policy = 'Undefined'; build = '26300'; product = 1
-        service = $null; capability = 'NotPresent'; source = 'ok'; hates_block = $false; active = ''; other_server = $false; registry = @{}
+        service = $null; capability = 'NotPresent'; source = 'ok'; hates_block = $false; late = 0; active = ''; other_server = $false; registry = @{}
         # C:\ and C:\ProgramData let everybody make folders, and C:\ gives everybody the right to change what is made there:
         # www.stigviewer.com, V-253274
         files = @{ $Script = '' }
@@ -230,6 +230,7 @@ if (Test-Part 'refusals') {
             @('the folder of the server is a link', { $m = & $server ''; $m.links = @('C:\ProgramData\ssh'); $m }, @{}, 'ProgramData\\ssh is a link'),
             @('a folder of ours is a link', { $m = New-Machine; $m.folders['C:\ProgramData\Provaset'] = $true; $m.acl['C:\ProgramData\Provaset'] = New-Acl $true $Admins; $m.links = @('C:\ProgramData\Provaset'); $m }, @{}, 'ProgramData\\Provaset is a link'),
             @('the script lies below C:\', { Move-Script (New-Machine) 'C:\ProvasetSetup' }, @{}, 'does not lie where only administrators can change it: C:\\ProvasetSetup\\Prepare-ProvasetTarget\.ps1[\s\S]*Copy-Item'),
+            @('the folder is safe, and somebody can take away the one above it', { $m = New-Machine; $m.folders['C:\Tools'] = $true; $m.acl['C:\Tools'] = New-Acl $false; $m = Move-Script $m 'C:\Tools\ProvasetSetup'; $m.acl['C:\Tools\ProvasetSetup'] = New-Acl $true $Admins; $m }, @{}, 'does not lie where only administrators can change it: C:\\Tools'),
             @('the script was moved and still belongs to a person', { $m = New-Machine; $m.acl[$Script].owner = 'S-1-5-21-1111111111-2222222222-3333333333-1001'; $m }, @{}, 'Copy, and do not move it'),
             @('nobody knows where the script lies', { $m = New-Machine; $m.myself = ''; $m }, @{}, 'does not lie where only administrators'),
             @('a window over SSH', { $m = New-Machine; $m.shell = @('FullLanguage', $false, 5, $true); $m }, @{}, 'came in over SSH'),
@@ -244,6 +245,7 @@ if (Test-Part 'refusals') {
             @('a rule for the second address', { & $server '' "Match Address 2001:db8::7`r`n    AcceptEnv *`r`n" }, @{ From = '192.0.2.10,2001:db8::7' }, 'AcceptEnv is set.*from 2001:db8::7'),
             @('a rule for the address of this machine', { & $server '' "Match LocalAddress 192.0.2.50`r`n    AcceptEnv *`r`n" }, @{}, 'AcceptEnv is set'),
             @('a rule for the port', { & $server 'Port 2222' "Match LocalPort 2222`r`n    AcceptEnv *`r`n" }, @{}, 'AcceptEnv is set'),
+            @('a rule for the second port', { & $server "Port 22`r`nPort 2222" "Match LocalPort 2222`r`n    AcceptEnv *`r`n" }, @{}, 'AcceptEnv is set'),
             @('the placeholder of the console', { New-Machine }, @{ From = 'ADDRESS-OF-THE-SCANNER' }, 'still says ADDRESS-OF-THE-SCANNER'),
             @('the private key', { New-Machine }, @{ Key = '-----BEGIN OPENSSH ' + 'PRIVATE KEY-----' }, 'must never leave the scanner'),
             @('half a key', { New-Machine }, @{ Key = $Key.Substring(0, 70) }, 'takes the public key|not complete'),
@@ -296,6 +298,11 @@ if (Test-Part 'trouble') {
     $r = Invoke-Script $m $Fine
     Check ($r.Code -eq 2 -and $r.Text -match 'Its old settings are back' -and $m.service.state -eq 'Running' -and $m.active -ceq $config) 'the server does not start with the block: the old settings are back and it runs'
 
+    # The server of Windows says that it runs before it reads its settings, and ends a moment later.
+    $m = Set-Server (New-Machine) $Custom 'Auto' $true; $m.hates_block = 'late'
+    $r = Invoke-Script $m $Fine
+    Check ($r.Code -eq 2 -and $r.Text -match 'Its old settings are back' -and $m.service.state -eq 'Running' -and $m.active -ceq $config) 'the server starts with the block and ends again: the old settings are back and it runs'
+
     $m = New-Machine; $m.reading = 'fails'
     $r = Invoke-Script $m $Fine
     Check ($r.Code -eq 2 -and $r.Text -match 'BAD .*There are no facts: the reading failed with the word ManagementException') 'the task cannot read the facts: that is said'
@@ -304,7 +311,7 @@ if (Test-Part 'trouble') {
     Check ($r.Code -eq 2 -and $r.Text -match '(?m)^Where: [\w-]+ \d+, .*Install-Pvt \d+, <ScriptBlock> \d+' -and $r.Text -notmatch 'Where: .*(/|\\)') 'an error that nobody expected names its place in the script'
     $m = New-Machine; $m.reading = 'hangs'
     $r = Invoke-Script $m $Fine
-    Check ($r.Code -eq 2 -and $r.Text -match 'still runs' -and $global:Waited -eq 300) 'the task takes long: five minutes, and then a sentence'
+    Check ($r.Code -eq 2 -and $r.Text -match 'still runs' -and $global:Waited -ge 300 -and $global:Waited -lt 330) 'the task takes long: five minutes, and then a sentence'
     # The right line of the sentence repairs the folder, and then the set-up goes through.
     $m = New-Machine; $m.folders['C:\ProgramData\ssh'] = $true; $m.acl['C:\ProgramData\ssh'] = New-Acl $true $Admins; $before = Get-Picture $m
     $r = Invoke-Script $m $Fine
@@ -369,6 +376,8 @@ if (Test-Part 'trouble') {
             @('the firewall lets nobody in', { param($m) $m.wall = 'shut Public' }, '  \?    The firewall lets nobody in.*Public'),
             @('a policy ignores the rules of the machine', { param($m) $m.wall = 'deaf Domain' }, '  \?    A policy ignores the rules'),
             @('the firewall does not answer', { param($m) $m.wall = 'silent' }, '  \?    Nobody knows whether the firewall is on'),
+            @('another rule opens the port', { param($m) $m.rules['Old'] = @{ enabled = 'True'; port = @('80', '20-25'); from = @('Any') } }, '  \?    Another rule of the firewall opens port 22 too, .*: the rule Old\.'),
+            @('somebody has opened the server', { param($m) $m.rules['OpenSSH-Server-In-TCP'].enabled = 'True' }, "  \?    Somebody has changed the SSH server since the set-up: the rule 'OpenSSH-Server-In-TCP'"),
             @('SYSTEM has another name in French', { param($m) $m.tasks['\Provaset\Facts'].shown = "Syst$([char]0xE8)me" }, 'runs as SYSTEM'),
             @('facts from ten hours ago on Windows 11', { param($m) Set-Facts 10 }, '  \?    The facts are from .*More than one reading is missing'),
             @('facts from eight hours ago on a server', { param($m) $m.product = 3; Set-Facts 8 }, '  ok   The facts are from'))) {
@@ -376,6 +385,12 @@ if (Test-Part 'trouble') {
         $r = Invoke-Script $m @{ Check = $true }
         Check ($r.Code -eq 0 -and $r.Text -match $try[2] -and $r.Text -notmatch 'BAD') "-Check is content and says: $($try[0])"
     }
+    # Rules that open nothing for others are not named
+    $m = New-Machine; $m.rules['Off'] = @{ enabled = 'False'; port = 22; from = @('Any') }; $m.rules['Shut'] = @{ enabled = 'True'; port = 22; from = @('Any'); block = $true }; $m.rules['Out'] = @{ enabled = 'True'; port = 22; from = @('Any'); out = $true }; $m.rules['Web'] = @{ enabled = 'True'; port = @('221', '80-90', 'RPC'); from = @('Any') }
+    $r = Invoke-Script $m $Fine
+    Check ($r.Code -eq 0 -and $r.Text -notmatch 'PLEASE NOTE|  \?    ') 'rules that do not open the port are not named'
+    $m.rules['Old'] = @{ enabled = 'True'; port = 22; from = @('Any') }; $r = Invoke-Script $m $Fine
+    Check ($r.Code -eq 0 -and $r.Text -match 'PLEASE NOTE: Another rule of the firewall opens port 22 too, .*: the rule Old\.' -and $m.rules['Old'].enabled -eq 'True') 'the list names another rule that opens the port, and it stays'
     $m = New-Machine; $m.wall = 'off Public'; $r = Invoke-Script $m $Fine
     Check ($r.Code -eq 0 -and $r.Text -match 'PLEASE NOTE: The firewall is OFF for networks of the kind: Public') 'the list says that the firewall is off'
 
@@ -505,6 +520,14 @@ if (Test-Part 'others') {
         if ($try[1] -eq $plantSsh) { Check ($r.Code -eq 2 -and $r.Text -match 'may change C:\\ProgramData\\ssh' -and $null -eq $m.service -and -not $m.users.ContainsKey('provaset')) "somebody makes $($try[0]) while the administrator reads the list: the set-up stops and starts nothing" }
         else { Check ($r.Code -eq 0 -and (Test-Safe $m $data)) "somebody makes $($try[0]) while the administrator reads the list: it is made new" }
     }
+    # Whatever the installation itself does with the folder that is there: it is looked at right before the first start.
+    $m = New-Machine; $before = Get-Picture $m
+    $global:During = { $global:M.acl[$ssh] = New-Acl $false @(, @('Allow', $Mallory, 2032127)); Set-Played $config ([Text.Encoding]::ASCII.GetBytes("StrictModes no`r`n")) }
+    $r = Invoke-Script $m $Fine
+    $global:During = $null
+    Check ($r.Code -eq 2 -and $r.Text -match 'may change C:\\ProgramData\\ssh\. .* so it was not started' -and $m.service.state -eq 'Stopped' -and $m.service.start -eq 'Manual') 'the folder of the server is open after the installation: the server is not started'
+    $r = Invoke-Script $m @{ Undo = $true; Yes = $true }
+    Check ($r.Code -eq 0 -and (Get-Picture $m) -ceq $before) 'the same machine: -Undo'
     # What was planted before this version, or while the machine was open: the folder is made new.
     $m = New-Machine; [void](Invoke-Script $m $Fine); $m.acl["$data\facts.json"] = New-Acl $true @(, @('Allow', $Mallory, 2032127)) $Mallory
     $r = Invoke-Script $m $Fine

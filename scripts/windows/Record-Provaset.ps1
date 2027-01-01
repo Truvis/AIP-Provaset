@@ -1423,6 +1423,13 @@ function Test-PvsLink {
     return $false
 }
 
+function Test-PvsOpenPlace {
+    # Whether somebody who is no administrator can change this script or its folder, as far as Windows says it
+    if (-not $PSCommandPath) { return $false }
+    $a = Read-PvsGuard -Path $PSScriptRoot, $PSCommandPath
+    return $a.state -eq 'ok' -and $a.value
+}
+
 function Get-PvsTarget {
     # A new name for each run. An older file is never touched.
     param([string]$Folder, [string]$Test, [string]$Account)
@@ -1558,6 +1565,13 @@ try {
     $reason = Test-PvsSystem
     if ($reason) { Stop-Pvs $reason }
     Show-Plan
+    $account = Get-PvsAccount
+    if ($account -eq 'administrator' -and (Test-PvsOpenPlace)) {
+        Write-Plain 'PLEASE NOTE: other accounts of this machine can change this script, and you start it with all rights.'
+        Write-Plain 'Is somebody else using this machine? Then say no, copy the script into a new folder below'
+        Write-Plain 'C:\Program Files, and start it there.'
+        Write-Plain ''
+    }
     if ($WhatIfPreference) {
         Write-Plain 'You asked only to look (-WhatIf). Nothing was read and nothing was written.'
         exit 0
@@ -1566,7 +1580,6 @@ try {
         Write-Plain 'Stopped. Nothing was read and nothing was written.'
         exit 1
     }
-    $account = Get-PvsAccount
     $through = 'console'
     if ($env:SSH_CONNECTION) { $through = 'ssh' }
     $target = Get-PvsTarget -Folder $Folder -Test $Test -Account $account

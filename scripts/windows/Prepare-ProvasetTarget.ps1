@@ -14,7 +14,7 @@ It shows what it is going to do and asks. After that:
 
   - The SSH server of Windows runs. When it is missing, Windows fetches it from Windows Update. That can take
     20 minutes, and a rule of your company can refuse it.
-  - There is an account "provaset" without any group. It has a random password that nobody sees and that is not
+  - There is an account "provaset". It is in no group but the one of the SSH server, where Windows has it. It has a random password that nobody sees and that is not
     kept. It cannot sign in at the screen or over remote desktop. It gets in with the key of the scanner only,
     and only from the address of the scanner.
   - Whatever the account asks for, the SSH server starts one small program, and that prints one file.
@@ -1823,6 +1823,22 @@ function Get-PvtWall {
     if ($deaf.Count -gt 0) { "A policy ignores the rules that are made on this machine, for networks of the kind: $([string]::Join(', ', $deaf)). The scanner may not reach the machine there." }
 }
 
+function Get-PvtDoors {
+    # Other rules of the firewall that open a port, one sentence. Only read, and only those that name the port: one that opens
+    # every port to one program is not found. The two rules that this script knows are looked at elsewhere.
+    # learn.microsoft.com, Get-NetFirewallPortFilter: LocalPort is a list of words such as 22, 20-25 or Any
+    param([int]$Port)
+    try {
+        $names = @(foreach ($f in @(Get-NetFirewallPortFilter -PolicyStore ActiveStore -Protocol TCP -ErrorAction Stop)) {
+                $fits = $false
+                foreach ($p in @($f.LocalPort)) { if ([string]$p -match '^([0-9]{1,5})(-([0-9]{1,5}))?$') { $last = $Matches[1]; if ($Matches[3]) { $last = $Matches[3] }; if ([int]$Matches[1] -le $Port -and [int]$last -ge $Port) { $fits = $true } } }
+                if ($fits) { Get-NetFirewallRule -AssociatedNetFirewallPortFilter $f -ErrorAction Stop | Where-Object { [string]$_.Enabled -eq 'True' -and [string]$_.Direction -eq 'Inbound' -and [string]$_.Action -eq 'Allow' -and $PvtRule, $PvtWideRule -notcontains [string]$_.Name } | ForEach-Object { [string]$_.DisplayName } }
+            })
+    }
+    catch { return "Nobody knows whether another rule of the firewall opens port $Port too: Windows did not say it." }
+    if ($names.Count -gt 0) { "Another rule of the firewall opens port $Port too, and this script leaves it as it is: $([string]::Join(', ', @($names | Select-Object -Unique -First 5))). The computers that it lets in reach the SSH server. Only the key of the scanner opens it." }
+}
+
 function Get-PvtTaskState {
     $t = @(Get-ScheduledTask -TaskPath $PvtTaskFolder -TaskName $PvtTask -ErrorAction SilentlyContinue)
     if ($t.Count -eq 0) { return $null }
@@ -1867,14 +1883,28 @@ function Save-PvtNotes {
     Set-PvtBytes -Path (Get-PvtPlace 'notes') -Bytes ([System.Text.Encoding]::ASCII.GetBytes(($Notes | ConvertTo-Json)))
 }
 
+function Test-PvtMovable {
+    # Whether somebody who is no administrator may take away a folder above the one of this file. Then he can put his own in
+    # its place, with a file of the same name, whatever the rights of the file are. The disk itself cannot be taken away.
+    param([string]$Path)
+    $folder = $Path.Substring(0, $Path.LastIndexOf('\'))
+    while ($folder.LastIndexOf('\') -gt 2) {
+        $folder = $folder.Substring(0, $folder.LastIndexOf('\'))
+        if (Test-PvtOthers -Path $folder -Move) { return $true }
+    }
+    return $false
+}
+
 function Test-PvtOthers {
     # Whether somebody who is no administrator may change a file or a folder. The same rule as in Read-ProvasetFacts.ps1
-    param([string]$Path)
+    # With -Move only what is needed to take the folder away, and not to make something new in it.
+    param([string]$Path, [switch]$Move)
     $acl = Get-Acl -LiteralPath $Path -ErrorAction Stop
     $trusted = @($PvtSystem, $PvtAdministrators, 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464', 'S-1-3-0')
     $sid = [System.Security.Principal.SecurityIdentifier]
     if ($acl.GetOwner($sid).Value -notin $trusted) { return $true }
     $write = 0x2 -bor 0x4 -bor 0x40 -bor 0x10000 -bor 0x40000 -bor 0x80000 -bor 0x10000000 -bor 0x40000000
+    if ($Move) { $write = 0x40 -bor 0x10000 -bor 0x40000 -bor 0x80000 -bor 0x10000000 }
     foreach ($rule in $acl.GetAccessRules($true, $true, $sid)) {
         if ([string]$rule.AccessControlType -eq 'Allow' -and $rule.IdentityReference.Value -notin $trusted -and (([int]$rule.FileSystemRights) -band $write) -ne 0) { return $true }
     }
@@ -1948,15 +1978,15 @@ function Get-PvtEnds {
 }
 
 function Get-PvtTries {
-    # The connections for which the settings are asked: from each of these addresses to each address of this machine
-    param([string[]]$Addresses, [int]$Port)
+    # The connections for which the settings are asked: from each of these addresses to each address and port of this machine
+    param([string[]]$Addresses, [int[]]$Ports)
     $here = @(Get-PvtLocal | Where-Object { $_ -and $_ -notmatch '^127\.' -and $_ -ne '::1' })
     foreach ($entry in $Addresses) {
         foreach ($from in @(Get-PvtEnds $entry)) {
             $six = $from.Contains(':')
             $to = @($here | Where-Object { $_.Contains(':') -eq $six })
             if ($to.Count -eq 0) { $to = @($(if ($six) { '::1' } else { '127.0.0.1' })) }
-            foreach ($t in $to) { , @($from, $t, $Port) }
+            foreach ($t in $to) { foreach ($port in $Ports) { , @($from, $t, $port) } }
         }
     }
 }
@@ -2039,9 +2069,9 @@ function Find-PvtFaults {
     # What is wrong with a file of settings for the scan account, for each connection that the scanner can make. A line of the
     # file can count for certain addresses only (Match Address).
     param([string]$Sshd, [string]$File, [string[]]$Addresses, [string]$UsersGroup, [switch]$Before)
-    $port = Get-PvtPort -Sshd $Sshd -File $File
+    $ports = @(Get-PvtPorts -Sshd $Sshd -File $File)
     $found = [ordered]@{}
-    foreach ($try in @(Get-PvtTries -Addresses $Addresses -Port $port)) {
+    foreach ($try in @(Get-PvtTries -Addresses $Addresses -Ports $ports)) {
         foreach ($f in @(Find-PvtFault -Settings (Read-PvtSettings -Sshd $Sshd -File $File -User $PvtUser -Try $try) -UsersGroup $UsersGroup -Before:$Before)) {
             if (-not $found.Contains($f)) { $found[$f] = $try[0] }
         }
@@ -2231,10 +2261,13 @@ function Test-PvtSame {
 }
 
 function Wait-PvtService {
-    # Whether the SSH server runs after a start
-    for ($i = 0; $i -lt 15; $i++) {
+    # Whether the SSH server runs after a start, and goes on. It tells Windows that it runs before it reads its settings
+    # (scm_start_service in wmain_sshd.c of github.com/PowerShell/openssh-portable), so one look is not enough.
+    $seen = 0
+    for ($i = 0; $i -lt 20; $i++) {
         $s = Get-PvtService
-        if ($null -ne $s -and $s.Running) { return $true }
+        if ($null -ne $s -and $s.Running) { $seen++ } else { $seen = 0 }
+        if ($seen -ge 5) { return $true }
         Start-PvtPause 1
     }
     return $false
@@ -2250,7 +2283,7 @@ function Get-PvtRefusal {
     if ($shell[3] -and -not $Check) { return 'This window came in over SSH. The script restarts the SSH server, and that can end this window in the middle. Sign in at the screen or over remote desktop, and start it there.' }
     $me = Get-PvtMyself
     $open = $true
-    try { $open = -not $me -or (Test-PvtOthers $me) -or (Test-PvtOthers $me.Substring(0, $me.LastIndexOf('\'))) } catch { $open = $true }
+    try { $open = -not $me -or (Test-PvtOthers $me) -or (Test-PvtOthers $me.Substring(0, $me.LastIndexOf('\'))) -or (Test-PvtMovable $me) } catch { $open = $true }
     if ($open) {
         $setup = Get-PvtPlace 'setup'
         return "This file does not lie where only administrators can change it: $me. Windows starts it with all rights, so somebody else could get them. Copy it to $setup and start it there. Copy, and do not move it: a file that is moved keeps its old rights. These two lines do it:`n  mkdir '$setup' -Force`n  Copy-Item '$me' '$setup'`nIf it says the same again, the copy belongs to one person. Then type this too:`n  icacls.exe '$setup' /setowner '*$PvtAdministrators' /T"
@@ -2307,7 +2340,7 @@ function Get-PvtOpened {
 
 function Get-PvtState {
     # What there is to know before the first change
-    $s = @{ Notes = (Get-PvtNotes); Account = (Get-PvtAccount); Service = (Get-PvtService); Wide = (Get-PvtRule $PvtWideRule); Capability = 'none'; SetUp = @(); Opened = @() }
+    $s = @{ Notes = (Get-PvtNotes); Account = (Get-PvtAccount); Service = (Get-PvtService); Wide = (Get-PvtRule $PvtWideRule); Capability = 'none'; SetUp = @(); Opened = @(); Port = 22 }
     $c = @(Get-WindowsCapability -Online -Name $PvtCapability -ErrorAction SilentlyContinue)
     if ($c.Count -gt 0) { $s.Capability = [string]$c[0].State }
     # Whether somebody else uses the SSH server. Later runs look again, because somebody may have opened it since then.
@@ -2370,8 +2403,8 @@ function Get-PvtPlan {
     else { 'Start the SSH server of Windows and let it start with Windows. As far as this script can see, nobody else uses it here.' }
     if (-not $State.InUse) { "Close port 22 for everybody but the scanner (the rule '$PvtWideRule' of the firewall is switched off), and let nobody but the scan account log in over SSH." }
     "Open the port of the SSH server in the firewall for: $([string]::Join(', ', $Addresses))"
-    foreach ($w in @(Get-PvtWall)) { "     PLEASE NOTE: $w" }
-    "Make the account '$PvtUser' with a random password that nobody sees. No group, no sign-in at the screen, no remote desktop."
+    foreach ($w in @(Get-PvtWall) + @(Get-PvtDoors $State.Port)) { "     PLEASE NOTE: $w" }
+    "Make the account '$PvtUser' with a random password that nobody sees. No group but the one of the SSH server, where Windows has it. No sign-in at the screen, no remote desktop."
     "Store the public key of the scanner in $(Get-PvtPlace 'keys'). It works from the addresses above only."
     "Add one marked block to $(Get-PvtPlace 'config') for this account alone: only the key, one program, no terminal, no forwarding. Restart the SSH server. Sessions that are open can end."
     "Put three small programs into $(Get-PvtPlace 'programs'). Only administrators may change them."
@@ -2442,9 +2475,9 @@ function Set-PvtServer {
         if ($faults.Count -gt 0) { Stop-Pvt ('The settings of the SSH server do not go together with the scan account. They stay as they are. ' + [string]::Join(' ', $faults)) }
         if ($InUse) {
             # For everybody else nothing may change, from here and from the scanner
-            $port = Get-PvtPort -Sshd $service.Program -File $trial
+            $ports = @(Get-PvtPorts -Sshd $service.Program -File $trial)
             foreach ($who in (Get-PvtMe), 'somebody-else') {
-                foreach ($try in @('127.0.0.1', '127.0.0.1', $port), @(Get-PvtTries -Addresses $Addresses[0] -Port $port)[0]) {
+                foreach ($try in @('127.0.0.1', '127.0.0.1', $ports[0]), @(Get-PvtTries -Addresses $Addresses[0] -Ports $ports)[0]) {
                     $was = Read-PvtSettings -Sshd $service.Program -File $config -User $who -Try $try
                     $will = Read-PvtSettings -Sshd $service.Program -File $trial -User $who -Try $try
                     if ([string]::Join("`n", $was) -cne [string]::Join("`n", $will)) { Stop-Pvt 'With the new block something would change for other people who use the SSH server. The settings stay as they are.' }
@@ -2480,12 +2513,12 @@ function Test-PvtStarted {
     return $null -ne (Get-PvtBytes (Get-PvtPlace 'config')) -and @(Get-PvtNames (Get-PvtPlace 'ssh') | Where-Object { $_ -like 'ssh_host_*_key' }).Count -gt 0
 }
 
-function Get-PvtPort {
-    # The port of the SSH server, as its settings say
+function Get-PvtPorts {
+    # The ports of the SSH server, as its settings say. The rule of the firewall opens the first one
     param([string]$Sshd, [string]$File)
     $ports = @(Get-PvtValue -Settings (Read-PvtSettings -Sshd $Sshd -File $File -User $PvtUser) -Name 'port')
     if ($ports.Count -eq 0) { return 22 }
-    return [int]$ports[0]
+    foreach ($p in $ports) { [int]$p }
 }
 
 function Install-Pvt {
@@ -2508,6 +2541,7 @@ function Install-Pvt {
     }
     elseif (@(Get-NetTCPConnection -LocalPort 22 -State Listen -ErrorAction SilentlyContinue).Count -gt 0) { Stop-Pvt 'Another program listens on port 22, perhaps an SSH server of another maker. This script leaves such a machine alone.' }
     elseif ($state.Capability -eq 'none') { Stop-Pvt "Windows does not know the optional feature 'OpenSSH Server' ($PvtCapability). Nothing was changed." }
+    if ($null -ne $state.Service -and (Test-PvtStarted)) { $state.Port = @(Get-PvtPorts -Sshd $state.Service.Program -File (Get-PvtPlace 'config'))[0] }
     if (-not (Confirm-Pvt -Title "This prepares the machine for the scanner of Provaset. It will:" -Plan (Get-PvtPlan $state $addresses) -Question 'Do all of this?')) { return }
 
     $programs = Get-PvtPlace 'programs'
@@ -2561,7 +2595,7 @@ function Install-Pvt {
         if (-not $notes.closed) { $notes.closed = $true; Save-PvtNotes $notes }
     }
     $port = 22
-    if (Test-PvtStarted) { $port = Get-PvtPort -Sshd (Get-PvtService).Program -File (Get-PvtPlace 'config') }
+    if (Test-PvtStarted) { $port = @(Get-PvtPorts -Sshd (Get-PvtService).Program -File (Get-PvtPlace 'config'))[0] }
     if ((Get-PvtRule $PvtRule) -ne 'none') { Remove-NetFirewallRule -Name $PvtRule -ErrorAction Stop }
     [void](New-NetFirewallRule -Name $PvtRule -DisplayName 'Provaset: SSH from the scanner' -Description 'Made by Prepare-ProvasetTarget.ps1, which removes it with -Undo' -Enabled True -Direction Inbound -Action Allow -Protocol TCP -LocalPort $port -RemoteAddress $addresses -Profile Any -ErrorAction Stop)
 
@@ -2622,6 +2656,7 @@ function Write-PvtPoint { param([bool]$Good, [string]$Right, [string]$Wrong) if 
 function Test-Pvt {
     # Says what is right and what is not. Changes nothing.
     $script:PvtBad = 0
+    $port = 22
     $programs = Get-PvtPlace 'programs'
     $data = Get-PvtPlace 'data'
     $service = Get-PvtService
@@ -2644,13 +2679,20 @@ function Test-Pvt {
         # For the addresses of the scanner, as the list of keys names them. When it is damaged, for this machine itself
         $addresses = @('127.0.0.1'); if ($fromText) { $addresses = @($fromText.Split(',')) }
         $faults = @('The settings of the SSH server cannot be read')
+        try { $port = @(Get-PvtPorts -Sshd $service.Program -File (Get-PvtPlace 'config'))[0] } catch { $port = 22 }
         try { $faults = @(Find-PvtFaults -Sshd $service.Program -File (Get-PvtPlace 'config') -Addresses $addresses -UsersGroup (Get-PvtUsersGroup)) } catch { $faults = @($_.Exception.Message) }
         $tried = [string]::Join(', ', @($addresses | ForEach-Object { Get-PvtEnds $_ }))
         Write-PvtPoint ($faults.Count -eq 0) "The SSH server gives it one program, and no terminal, no forwarding, no password (asked for logins from $tried)" ([string]::Join(' ', $faults))
     }
     Write-PvtPoint ($fromText -ne '') "One key may log in, from $fromText" 'The list of keys of the account is missing or was changed'
     Write-PvtPoint ((Get-PvtRule $PvtRule) -eq 'True') 'The firewall lets the scanner in' 'The rule of the firewall for the scanner is missing or switched off'
-    foreach ($w in @(Get-PvtWall)) { Write-Pvt "  ?    $w" }
+    foreach ($w in @(Get-PvtWall) + @(Get-PvtDoors $port)) { Write-Pvt "  ?    $w" }
+    $notes = Get-PvtNotes
+    if ($null -ne $notes -and $notes.only_us -and $null -ne $service) {
+        # Somebody has opened the server that was for the scanner alone. That can be right, and a person should know it
+        $opened = @(); try { $opened = @(Get-PvtOpened $notes) } catch { $opened = @('the marks of the block in its settings were changed') }
+        foreach ($o in $opened) { Write-Pvt "  ?    Somebody has changed the SSH server since the set-up: $o" }
+    }
     # Each folder and each file in it: a file can have rights of its own
     foreach ($p in @('programs', 'the programs'), @('ssh', 'the settings of the SSH server'), @('keys', 'the list of keys'), @('data', 'the file with the facts')) {
         $place = Get-PvtPlace $p[0]
@@ -2665,7 +2707,7 @@ function Test-Pvt {
     }
     $changed = @((Get-PvtPrograms).Keys | Where-Object { -not (Test-PvtSame (Get-PvtBytes "$programs\$_") (ConvertTo-PvtProgram (Get-PvtPrograms)[$_])) })
     Write-PvtPoint ($changed.Count -eq 0) 'The three programs are those of this script' ('These programs are missing, or from another version: ' + [string]::Join(', ', $changed) + '. Start this script again with -Key and -From')
-    if ($null -eq (Get-PvtNotes)) { $why = 'they are gone'; if ($script:PvtNotesWhy) { $why = $script:PvtNotesWhy }; Write-PvtPoint $false '' "The notes about the machine before the set-up cannot be used: $why. -Undo still works, and says what it cannot know" }
+    if ($null -eq $notes) { $why = 'they are gone'; if ($script:PvtNotesWhy) { $why = $script:PvtNotesWhy }; Write-PvtPoint $false '' "The notes about the machine before the set-up cannot be used: $why. -Undo still works, and says what it cannot know" }
     $task = Get-PvtTaskState
     Write-PvtPoint ($null -ne $task -and $task.System) 'The task is there and runs as SYSTEM' 'The task is missing, or does not run as SYSTEM'
     $facts = Get-PvtBytes "$data\facts.json"

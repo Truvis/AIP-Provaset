@@ -178,6 +178,8 @@ function Get-CimInstance {
     if ($ClassName -eq 'Win32_Service' -and $Filter -eq "Name='sshd'") {
         $s = $global:M.service
         if ($s) { [pscustomobject]@{ Name = 'sshd'; PathName = $s.path; StartMode = $s.start; State = $s.state } }
+        # A server that says that it runs, reads its settings and ends
+        if ($global:M.late -gt 0) { $global:M.late--; if ($global:M.late -eq 0) { $s.state = 'Stopped'; $global:M.active = '' } }
     }
     elseif ($ClassName -eq 'Win32_OperatingSystem') { [pscustomobject]@{ BuildNumber = $global:M.build; ProductType = $global:M.product } }
     elseif ($ClassName -eq 'Win32_UserProfile' -and $Filter -match "^SID='(S-1-5-21-[0-9-]+)'$") { if ($global:M.profiles -contains $Matches[1]) { [pscustomobject]@{ Sid = $Matches[1] } } }
@@ -196,7 +198,9 @@ function Start-Played {
     }
     $r = Invoke-Real -Words '-t', '-f', "$ssh\sshd_config" -Path "$ssh\sshd_config"
     $block = [Text.Encoding]::ASCII.GetString((Get-PvtBytes "$ssh\sshd_config")).Contains('BEGIN PROVASET')
-    if ($r.Code -ne 0 -or ($global:M.hates_block -and $block)) { $global:M.service.state = 'Stopped' } else { $global:M.service.state = 'Running'; $global:M.active = $global:M.files["$ssh\sshd_config"] }
+    $global:M.late = 0
+    if ($global:M.hates_block -eq 'late' -and $block) { $global:M.late = 2; $global:M.service.state = 'Running' }
+    elseif ($r.Code -ne 0 -or ($global:M.hates_block -and $block)) { $global:M.service.state = 'Stopped' } else { $global:M.service.state = 'Running'; $global:M.active = $global:M.files["$ssh\sshd_config"] }
 }
 function Start-Service { [CmdletBinding()] param([string]$Name) if ($Name -ne 'sshd') { throw $Name }; Use-Change 'start sshd'; if ($global:M.service.start -eq 'Disabled') { throw 'it is disabled' }; Start-Played }
 function Restart-Service { [CmdletBinding()] param([string]$Name, [switch]$Force) if ($Name -ne 'sshd') { throw $Name }; Use-Change 'restart sshd'; if ($global:M.service.start -eq 'Disabled') { throw 'it is disabled' }; Start-Played }
@@ -225,7 +229,18 @@ function Get-ExecutionPolicy { [CmdletBinding()] param([string]$Scope) if ($Scop
 function Get-PvtSetting { param([string]$Path, [string]$Name) return [string]$global:M.registry["$Path\$Name"] }
 
 # --- the firewall ------------------------------------------------------------------------------
-function Get-NetFirewallRule { [CmdletBinding()] param([string]$Name) $r = $global:M.rules[$Name]; if ($r) { [pscustomobject]@{ Name = $Name; Enabled = $r.enabled } } else { Stop-NotFound $PSCmdlet $Name } }
+function Get-NetFirewallRule {
+    [CmdletBinding()] param([string]$Name, $AssociatedNetFirewallPortFilter)
+    if ($AssociatedNetFirewallPortFilter) { $Name = $AssociatedNetFirewallPortFilter.InstanceID }
+    $r = $global:M.rules[$Name]
+    if ($r) { [pscustomobject]@{ Name = $Name; DisplayName = "the rule $Name"; Enabled = $r.enabled; Direction = $(if ($r['out']) { 'Outbound' } else { 'Inbound' }); Action = $(if ($r['block']) { 'Block' } else { 'Allow' }) } } else { Stop-NotFound $PSCmdlet $Name }
+}
+function Get-NetFirewallPortFilter {
+    [CmdletBinding()] param([string]$PolicyStore, [string]$Protocol)
+    if ($PolicyStore -ne 'ActiveStore' -or $Protocol -ne 'TCP') { throw "$PolicyStore $Protocol" }
+    if ($global:M.wall -eq 'silent') { throw 'no answer' }
+    foreach ($n in $global:M.rules.Keys) { [pscustomobject]@{ InstanceID = $n; Protocol = 'TCP'; LocalPort = @($global:M.rules[$n].port | ForEach-Object { [string]$_ }) } }
+}
 function Get-NetFirewallProfile {
     [CmdletBinding()] param([string]$PolicyStore)
     if ($PolicyStore -ne 'ActiveStore') { throw $PolicyStore }
