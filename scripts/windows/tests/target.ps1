@@ -118,6 +118,7 @@ if (Test-Part 'round') {
         Check ($r.Code -eq 0 -and $r.Text -match 'Done\. The scanner can read' -and $r.Text -notmatch 'BAD') "$name`: set up"
         if ($r.Code) { $r.Text }
         Check ($r.Text -match 'ED25519 +SHA256:0123456789abcdefghij') "$name`: the host key is shown for a comparison"
+        Check ("$(@(Get-Rights 'C:\ProgramData\ssh\provaset_authorized_keys' | ForEach-Object { $_[1] } | Sort-Object -Unique))" -eq 'S-1-5-18 S-1-5-32-544') "$name`: nobody else may even read the list of keys, or the SSH server refuses the key"
         $us = Get-Effective 'provaset'
         $program = 'forcecommand C:\Windows\system32\WindowsPowerShell\v1.0\powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "C:\Program Files\Provaset\Send-ProvasetFacts.ps1"'
         foreach ($line in $program, 'permittty no', 'disableforwarding yes', 'allowtcpforwarding no', 'authenticationmethods publickey', 'passwordauthentication no', 'acceptenv PROVASET_NONE', 'trustedusercakeys none', 'authorizedkeyscommand none', 'maxsessions 1', 'clientaliveinterval 30', 'clientalivecountmax 4', 'authorizedkeysfile __PROGRAMDATA__/ssh/provaset_authorized_keys') { Check ($us -contains $line) "$name`: for the account counts $($line.Substring(0, [Math]::Min(60, $line.Length)))" }
