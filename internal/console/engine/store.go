@@ -68,7 +68,7 @@ func (e *Engine) apply(ctx context.Context, tx core.Tx, r *run, s core.Scan, t c
 	case err != nil && !gone:
 		return false, err
 	case gone || s.State.Ended() || out.cancelled:
-		t.State = core.TargetCancelled
+		t.State, t.Error = core.TargetCancelled, out.why
 		if gone {
 			t.Error = "The machine was deleted during the scan."
 			return true, tx.UpdateScanTarget(ctx, t) // and its log goes with it
@@ -293,6 +293,18 @@ func (e *Engine) findings(ctx context.Context, tx core.Tx, r *run, s *core.Scan,
 			return nil, err
 		}
 	}
+	// What the scan has changed is counted in things to fix too, and what the machine has to
+	// fix now is kept: the page of an old scan shows the numbers of that day.
+	things := core.ThingsOfScan(current, changes)
+	if err := tx.SaveScanThings(ctx, s.ID, m.ID, things); err != nil {
+		return nil, err
+	}
+	on, err := core.ThingsOn(ctx, tx, m.ID)
+	if err != nil {
+		return nil, err
+	}
+	t.Things = &core.TargetThings{MachineVulns: on}
+	t.Things.New, t.Things.Fixed = core.CountThings(things)
 	if t.EvaluatedSet, err = tx.SaveDetectionSet(ctx, result.Evaluated(r.content.entry)); err != nil {
 		return nil, err
 	}
@@ -523,6 +535,9 @@ func (e *Engine) closeScan(ctx context.Context, s core.Scan) error {
 	}
 	e.mu.Lock()
 	delete(e.runs, s.ID)
+	for _, t := range targets {
+		delete(e.early, targetKey(s.ID, t.Position))
+	}
 	e.mu.Unlock()
 	e.log.Info("a scan has ended", "scan", s.ID, "machines", len(targets))
 	return nil
@@ -537,7 +552,7 @@ func finalState(targets []core.ScanTarget) (core.ScanState, string) {
 	}
 	good, bad, left := n[core.TargetCompleted], n[core.TargetFailed], n[core.TargetSkipped]
 	switch {
-	case good > 0 && bad+left > 0:
+	case good > 0 && bad+left+n[core.TargetCancelled] > 0:
 		return core.ScanCompletedWithErrors, ""
 	case good > 0:
 		return core.ScanCompleted, ""
@@ -546,7 +561,7 @@ func finalState(targets []core.ScanTarget) (core.ScanState, string) {
 	case left > 0:
 		return core.ScanFailed, "The window of the schedule was over before the first machine was started."
 	}
-	return core.ScanCancelled, "Every machine of this scan was deleted or switched off before its turn."
+	return core.ScanCancelled, "Every machine of this scan was stopped, deleted or switched off."
 }
 
 // noticeLines bounds the lines of one notice.

@@ -381,6 +381,8 @@ type ScanBody struct {
 	Tags         []string      `json:"tags,omitempty"`
 	NotCheckedBy string        `json:"not_checked_by,omitempty"`
 	Strict       bool          `json:"strict,omitempty"`
+	// Care is careful, normal or thorough: how long the scan rests between two questions.
+	Care core.CareProfile `json:"care,omitempty"`
 	// LogLevel is steps, normal or everything, for this scan alone.
 	LogLevel core.LogLevel `json:"log_level,omitempty"`
 }
@@ -390,7 +392,7 @@ func (s *Server) apiStartScan(r *Request) (any, error) {
 	if err := ReadJSON(r, &in); err != nil {
 		return nil, err
 	}
-	return s.opts.Services.Scans.Start(r.Context(), r.Principal, core.NewScan{Trigger: core.TriggerAPI, Kind: in.Kind, All: in.All, MachineIDs: in.MachineIDs, Tags: in.Tags, NotCheckedBy: in.NotCheckedBy, Strict: in.Strict, LogLevel: in.LogLevel})
+	return s.opts.Services.Scans.Start(r.Context(), r.Principal, core.NewScan{Trigger: core.TriggerAPI, Kind: in.Kind, All: in.All, MachineIDs: in.MachineIDs, Tags: in.Tags, NotCheckedBy: in.NotCheckedBy, Strict: in.Strict, Care: in.Care, LogLevel: in.LogLevel})
 }
 
 func (s *Server) apiScan(r *Request) (any, error) {
@@ -460,6 +462,25 @@ func (s *Server) apiScanChanges(r *Request) (any, error) {
 		return nil, err
 	}
 	return s.opts.Services.Scans.Changes(r.Context(), r.Principal, id, kinds, r.Page())
+}
+
+func (s *Server) apiScanNews(r *Request) (any, error) {
+	id, err := r.PathID()
+	if err != nil {
+		return nil, err
+	}
+	return s.opts.Services.Vulnerabilities.OfScan(r.Context(), r.Principal, id)
+}
+
+func (s *Server) apiCancelTarget(r *Request) (any, error) {
+	id, n, err := r.place()
+	if err != nil {
+		return nil, err
+	}
+	if err := s.opts.Services.Scans.CancelMachine(r.Context(), r.Principal, id, n); err != nil {
+		return nil, err
+	}
+	return s.opts.Services.Scans.Get(r.Context(), r.Principal, id)
 }
 
 func (s *Server) apiCancelScan(r *Request) (any, error) {
@@ -929,7 +950,7 @@ func (s *Server) apiChangeSchedule(r *Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	in := core.ScheduleInput{Name: x.Name, All: x.All, Tags: x.Tags, Cadence: x.Cadence, LatestStart: x.LatestStart, Strict: x.Strict, Enabled: x.Enabled}
+	in := core.ScheduleInput{Name: x.Name, All: x.All, Tags: x.Tags, Cadence: x.Cadence, LatestStart: x.LatestStart, Strict: x.Strict, Care: x.Care, Enabled: x.Enabled}
 	for _, m := range x.Machines {
 		in.MachineIDs = append(in.MachineIDs, m.ID)
 	}

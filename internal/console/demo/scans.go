@@ -179,7 +179,9 @@ func (w *World) tallyTarget(t *core.ScanTarget, m *machine) {
 func (w *World) finishScan(x *scan) {
 	x.FinishedAt = x.StartedAt.Add(time.Minute)
 	x.MachinesFailed, x.Counts = 0, model.Counts{}
+	stopped := 0
 	for _, t := range x.targets {
+		stopped += btoi(t.State == core.TargetCancelled)
 		x.MachinesFailed += btoi(t.State == core.TargetFailed)
 		x.Counts.Merge(t.Counts)
 		x.ByVersion += t.ByVersion
@@ -189,10 +191,13 @@ func (w *World) finishScan(x *scan) {
 		}
 	}
 	x.HasReport = true
+	w.countThings(x)
 	switch {
-	case x.MachinesFailed == 0:
+	case stopped == len(x.targets):
+		x.State, x.HasReport = core.ScanCancelled, false
+	case x.MachinesFailed+stopped == 0:
 		x.State = core.ScanCompleted
-	case x.MachinesFailed == len(x.targets):
+	case x.MachinesFailed+stopped == len(x.targets):
 		x.State, x.Error = core.ScanFailed, "No machine could be read."
 	default:
 		x.State = core.ScanCompletedWithErrors
@@ -331,6 +336,7 @@ func (w *World) addScans() {
 		w.scans = append(w.scans, scope(schedule(w.pastScan(name, at(2026, 12, d, 5, 0), 11*time.Minute, core.TriggerSchedule, scheduler, good, nil), "Nightly scan"), everything))
 	}
 	w.countChanges()
+	w.countThings(w.scans...)
 	slices.SortStableFunc(w.scans, func(a, b *scan) int { return b.CreatedAt.Compare(a.CreatedAt) })
 }
 
@@ -544,6 +550,7 @@ func (s scans) Start(ctx context.Context, p core.Principal, in core.NewScan) (co
 		out.Scope.Machine = ms[0].Name
 	}
 	w.scans[0].Scope, w.scans[0].LogLevel, out.LogLevel = out.Scope, in.LogLevel, in.LogLevel
+	w.scans[0].Care, out.Care = in.Care, in.Care
 	return out, nil
 }
 
@@ -631,11 +638,18 @@ func (w *World) put(x *core.Schedule, in core.ScheduleInput) error {
 	case !in.All && !named:
 		p.Addf("machine_ids", "Choose all machines, a tag or at least one machine.")
 	}
-	p.Add(in.Cadence.Check())
+	if p.Add(in.Cadence.Check()); in.Cadence.Kind == core.CadenceQuarterly {
+		p.Addf("cadence", "Four scans a year say little. Pick a day of every month at least.")
+	}
+	p.Add(core.CheckPlanCare(in.Care, in.Cadence.Kind))
+	if next, err := in.Cadence.Next(w.now()); in.Enabled && err == nil && next.IsZero() {
+		p.Addf("on", "This time has passed. Choose a later one.")
+	}
 	if err := p.Err(); err != nil {
 		return err
 	}
 	x.Name, x.All, x.Tags, x.Cadence, x.LatestStart, x.Strict, x.Enabled = strings.TrimSpace(in.Name), in.All, append([]string{}, in.Tags...), in.Cadence, in.LatestStart, in.Strict, in.Enabled
+	x.Care = in.Care
 	x.Machines = []core.MachineRef{}
 	for _, m := range w.chosen(false, in.MachineIDs, nil) {
 		x.Machines = append(x.Machines, m.Ref())
@@ -703,7 +717,7 @@ func (s schedules) RunNow(ctx context.Context, p core.Principal, id string) (cor
 	}
 	out := w.startScan(p, core.KindScan, core.TriggerManual, id, x.Strict, w.chosen(x.All, ids, x.Tags))
 	out.Scope = core.ScanScope{All: x.All, Tags: x.Tags}
-	w.scans[0].Scope = out.Scope
+	w.scans[0].Scope, w.scans[0].Care, out.Care = out.Scope, x.Care, x.Care
 	x.LastRunAt, x.LastScanID = w.now(), out.ID
 	return out, nil
 }

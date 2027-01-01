@@ -84,6 +84,8 @@ type Scan struct {
 	State      ScanState `json:"state"`
 	// Strict is the mode the scan ran in, also when stale content forced it.
 	Strict bool `json:"strict"`
+	// Care is how much it asks of a machine, "" for normal.
+	Care CareProfile `json:"care,omitempty"`
 	// The content the scan used. Zero until it has started.
 	ContentVersion int64  `json:"content_version"`
 	ContentKeyID   string `json:"content_key_id,omitempty"`
@@ -97,10 +99,13 @@ type Scan struct {
 	NewKEV     int `json:"new_known_exploited"`
 	// Opened counts the findings that the scan opened or opened again, with
 	// whatever verdict, Closed those that it closed.
-	Opened         int `json:"opened"`
-	Closed         int `json:"closed"`
-	Machines       int `json:"machines"`
-	MachinesFailed int `json:"machines_failed"`
+	Opened int `json:"opened"`
+	Closed int `json:"closed"`
+	// Things is the same in things to fix, each counted once. It is nil for a scan of an
+	// older version, which nobody has counted.
+	Things         *ScanCount `json:"things,omitempty"`
+	Machines       int        `json:"machines"`
+	MachinesFailed int        `json:"machines_failed"`
 	// StartBefore is the latest time to start another machine. Zero means no
 	// limit. MachinesSkipped is how many were left over then.
 	StartBefore     time.Time `json:"start_before,omitzero"`
@@ -117,6 +122,13 @@ type Scan struct {
 	LogLevel LogLevel `json:"log_level,omitempty"`
 	// HasReport is false before the end and after the report was removed.
 	HasReport bool `json:"has_report"`
+}
+
+// ScanCount is how many things to fix a scan has found on machines that had nothing of them,
+// and how many it has closed on a machine: the numbers of ScanNews.
+type ScanCount struct {
+	New   int `json:"new"`
+	Fixed int `json:"fixed"`
 }
 
 // ScanOrigin says who or what started a scan.
@@ -176,6 +188,9 @@ type ScanTarget struct {
 	// measured, which is so for every scan of an older version.
 	Used *ExposedCounts `json:"used_in_attacks,omitempty"`
 	Was  *ExposedCounts `json:"exposed_before,omitempty"`
+	// Things is what the machine had to fix when the scan was done with it. It is nil when
+	// the scan did not read it, and for every scan of an older version.
+	Things *TargetThings `json:"things,omitempty"`
 	// Owner is the one that the machine has now. Only Scans.Machines fills it.
 	Owner string `json:"owner,omitempty"`
 	// VersionState says how far the version data covered the machine.
@@ -378,6 +393,7 @@ type NewScan struct {
 	NotCheckedBy string
 	Tags         []string
 	Strict       bool
+	Care         CareProfile // "" means CareNormal
 	// LogLevel is "" for the usual level, or LogEverything.
 	LogLevel LogLevel
 	Trigger  ScanTrigger
@@ -452,6 +468,9 @@ type Scans interface {
 	// Start is a conflict while everything is stopped.
 	Start(ctx context.Context, p Principal, in NewScan) (Scan, error)
 	Cancel(ctx context.Context, p Principal, id string) error
+	// CancelMachine ends the scan of one machine, by its place. The others go on. What was
+	// read on it so far is dropped, and nothing on it changes.
+	CancelMachine(ctx context.Context, p Principal, id string, position int) error
 	// Stopped returns the stop that holds, nil without one. Every page asks, so
 	// it does not read the database.
 	Stopped(ctx context.Context, p Principal) (*Stop, error)
@@ -505,6 +524,8 @@ type ScanReader interface {
 	LastGoodScan(ctx context.Context, machineID string) (*GoodScan, error)
 	// DetectionSet returns a set by the name in ScanTarget.EvaluatedSet.
 	DetectionSet(ctx context.Context, name string) (DetectionSet, error)
+	// ScanThings are all things that a scan has changed, by the name of the machine.
+	ScanThings(ctx context.Context, scanID string) ([]ScanThing, error)
 }
 
 // ScanWriter changes scans. The queue is the set of targets in state queued.
@@ -538,6 +559,8 @@ type ScanWriter interface {
 	// interrupted. A target that still ran in a cancelled scan is cancelled.
 	// The engine calls it once, at start.
 	InterruptScans(ctx context.Context, at time.Time) (int, error)
+	// SaveScanThings keeps what a scan has changed on one machine.
+	SaveScanThings(ctx context.Context, scanID, machineID string, list []ScanThing) error
 	// SaveScanReport stores the report JSON, which the caller has compressed
 	// with gzip.
 	SaveScanReport(ctx context.Context, scanID string, packed []byte) error

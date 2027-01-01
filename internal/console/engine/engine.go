@@ -86,6 +86,9 @@ type Engine struct {
 	runs map[string]*run
 	// later is when a scan that could not be closed is tried again.
 	later map[string]retry
+	// early are machines that somebody has stopped in the moment between their turn and
+	// their job, with the reason, by targetKey.
+	early map[string]string
 	// busy is the number of machines that are being scanned.
 	busy     int
 	prepared bool
@@ -111,14 +114,16 @@ type run struct {
 // job is one machine of a scan.
 type job struct {
 	cancel context.CancelFunc
-	phase  atomic.Int32
+	// why is set when somebody has stopped this machine and not its scan.
+	why   atomic.Pointer[string]
+	phase atomic.Int32
 	// log is nil for a check that a person waits for: nobody asks for its lines.
 	log *runlog.Recorder
 }
 
 // New makes an engine. It does nothing before Run.
 func New(opts Options) *Engine {
-	e := &Engine{opts: opts, log: logger(opts.Log), now: opts.Now, wake: make(chan struct{}, 1), people: make(chan struct{}, maxPeople), fetches: make(chan struct{}, maxFetches), runs: map[string]*run{}, later: map[string]retry{}}
+	e := &Engine{opts: opts, log: logger(opts.Log), now: opts.Now, wake: make(chan struct{}, 1), people: make(chan struct{}, maxPeople), fetches: make(chan struct{}, maxFetches), runs: map[string]*run{}, later: map[string]retry{}, early: map[string]string{}}
 	if e.now == nil {
 		e.now = time.Now
 	}
@@ -169,6 +174,24 @@ func (e *Engine) CancelScan(scanID string) {
 	}
 	e.mu.Unlock()
 	e.Wake() // the scan has to be closed
+}
+
+func targetKey(scanID string, position int) string { return fmt.Sprint(scanID, "/", position) }
+
+// CancelTarget implements core.Engine.
+func (e *Engine) CancelTarget(scanID string, position int, why string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if r := e.runs[scanID]; r != nil && r.running[position] != nil {
+		r.running[position].stop(why)
+		return
+	}
+	e.early[targetKey(scanID, position)] = why
+}
+
+func (j *job) stop(why string) {
+	j.why.Store(&why)
+	j.cancel()
 }
 
 // Phases implements core.Engine.
@@ -434,6 +457,10 @@ func (e *Engine) next(ctx context.Context) (bool, error) {
 		e.runs[s.ID] = r
 	}
 	r.running[t.Position] = j
+	if why, ok := e.early[targetKey(s.ID, t.Position)]; ok {
+		delete(e.early, targetKey(s.ID, t.Position))
+		j.stop(why)
+	}
 	e.mu.Unlock()
 	e.jobs.Go(func() {
 		defer e.Wake()
@@ -489,6 +516,9 @@ func (e *Engine) do(ctx, jctx context.Context, r *run, j *job, s core.Scan, t co
 		})
 	}
 	out.cancelled = jctx.Err() != nil
+	if why := j.why.Load(); why != nil {
+		out.why = *why
+	}
 	j.phase.Store(int32(core.PhaseStore))
 	out.log, out.done = j.log, time.Now()
 	tries := 0
@@ -508,6 +538,7 @@ const maxStoreTries = 8
 // outcome is what became of one machine.
 type outcome struct {
 	cancelled bool
+	why       string // who has stopped this machine alone
 	report    model.TargetReport
 	// kind is the cause of report.Error, and text says it better than the
 	// scanner when the console itself refused something.
@@ -582,7 +613,7 @@ func (j *job) follow(next func(string, scan.Step)) func(string, scan.Step) {
 
 // scan runs the scanner once for one machine.
 func (e *Engine) scan(ctx context.Context, set *activeSet, j *job, s core.Scan, m core.Machine) outcome {
-	c, opts, err := e.connect(ctx, m)
+	c, opts, err := e.connectWith(ctx, m, s.Care)
 	if err != nil {
 		return e.noWay(m, err)
 	}

@@ -165,8 +165,16 @@ type OpenOptions struct {
 	// Rest is the longest pause between two commands on an ssh:// target. The
 	// pause is 7/3 of the time that the last command took, so that the machine
 	// works for the scan during at most 30 % of its time. Zero means one second
-	// at most. Below zero there is no pause, which is for tests.
+	// at most. Below zero there is no pause: for a scan that somebody wants to be over
+	// soon, and for tests.
 	Rest time.Duration
+	// Gentle makes the pause 9 times as long as the last command, from 50 milliseconds to
+	// 10 seconds, so that the machine works for the scan during a tenth of its time. Once
+	// these pauses add up to GentleFor, the usual ones follow, so that a scan with many
+	// questions still comes to its end. Zero means five minutes. It changes nothing when
+	// Rest is below zero.
+	Gentle    bool
+	GentleFor time.Duration
 	// SSHKeyName is the name under which the caller keeps the key of SSHSigner.
 	// The log has it. Nothing else of a key is ever written down.
 	SSHKeyName string

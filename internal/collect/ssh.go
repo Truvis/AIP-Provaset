@@ -357,6 +357,7 @@ type sshTransport struct {
 	// no command is sent. See rest.go.
 	maxRest time.Duration
 	next    time.Time
+	gentle  time.Duration // what is left of the gentle pauses
 
 	log *model.Tracer
 }
@@ -391,7 +392,7 @@ func openSSH(target string, opts OpenOptions) (Transport, error) {
 		return nil, fmt.Errorf("%w", err)
 	}
 	tr.closer = closer
-	tr.maxRest = opts.maxRest()
+	tr.maxRest, tr.gentle = opts.maxRest(), opts.gentleFor()
 	tr.log = opts.Trace
 	watch.ended(tr.client.Conn, nil)
 	return tr, nil

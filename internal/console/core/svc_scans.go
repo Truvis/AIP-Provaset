@@ -221,6 +221,9 @@ func QueueScan(ctx context.Context, tx Tx, p Principal, now time.Time, in NewSca
 	if in.LogLevel != "" && !slices.Contains(LogLevels(), in.LogLevel) {
 		return Scan{}, Invalidf("log_level", "The level of the log is steps, normal or everything.")
 	}
+	if err := checkCare(in.Care); err != nil {
+		return Scan{}, err
+	}
 	if in.Trigger == "" {
 		in.Trigger = TriggerManual
 		if p.Kind == KindToken {
@@ -260,7 +263,7 @@ func QueueScan(ctx context.Context, tx Tx, p Principal, now time.Time, in NewSca
 	if len(machines) == 0 {
 		return Scan{}, Conflictf("There is no machine to scan. No machine that is switched on was named or has one of the tags.")
 	}
-	scan := Scan{ID: NewID(), Kind: in.Kind, Trigger: in.Trigger, RequestedBy: p.Actor(), ScheduleID: in.ScheduleID, State: ScanQueued, Strict: in.Strict, LogLevel: in.LogLevel,
+	scan := Scan{ID: NewID(), Kind: in.Kind, Trigger: in.Trigger, RequestedBy: p.Actor(), ScheduleID: in.ScheduleID, State: ScanQueued, Strict: in.Strict, Care: in.Care, LogLevel: in.LogLevel,
 		Scope: ScopeOf(in, machines), Machines: len(machines), StartBefore: in.StartBefore, CreatedAt: now}
 	targets := make([]ScanTarget, len(machines))
 	for i, m := range machines {
@@ -287,6 +290,9 @@ func QueueScan(ctx context.Context, tx Tx, p Principal, now time.Time, in NewSca
 	}
 	if in.LogLevel != "" {
 		entry.Details["log"] = string(in.LogLevel)
+	}
+	if in.Care != "" {
+		entry.Details["care"] = string(in.Care)
 	}
 	if len(in.Tags) > 0 {
 		entry.Details["tags"] = strings.Join(in.Tags, ", ")
@@ -418,5 +424,60 @@ func (s *ScanService) Cancel(ctx context.Context, p Principal, id string) error 
 		return err
 	}
 	s.engine.CancelScan(id)
+	return nil
+}
+
+// CancelMachine ends the scan of one machine. What waits is taken out of the queue here, and
+// what runs is ended by the engine, which then stores it as cancelled.
+func (s *ScanService) CancelMachine(ctx context.Context, p Principal, id string, position int) error {
+	if err := p.Require(RoleOperator); err != nil {
+		return err
+	}
+	if err := checkID(id, "scan"); err != nil {
+		return err
+	}
+	now := s.now()
+	running := false
+	why := "Stopped by " + p.Actor().Public() + "."
+	err := s.store.Update(ctx, func(tx Tx) error {
+		scan, err := tx.Scan(ctx, id)
+		if err != nil {
+			return err
+		}
+		if scan.State.Ended() {
+			return Conflictf("This scan has ended already.")
+		}
+		var t *ScanTarget
+		for page := (Page{Limit: MaxPageSize}); t == nil; {
+			list, err := tx.ScanTargets(ctx, id, nil, page)
+			if err != nil {
+				return err
+			}
+			if i := slices.IndexFunc(list.Items, func(t ScanTarget) bool { return t.Position == position }); i >= 0 {
+				t = &list.Items[i]
+			} else if page.Cursor = list.Next; page.Cursor == "" {
+				return NotFoundf("This scan has no such machine.")
+			}
+		}
+		if t.State.Ended() {
+			return Conflictf("The scan is done with this machine already.")
+		}
+		if running = t.State == TargetRunning; !running {
+			t.State, t.Error, t.FinishedAt = TargetCancelled, why, now
+			if err := tx.UpdateScanTarget(ctx, *t); err != nil {
+				return err
+			}
+		}
+		e := p.Entry(now, ActionScanCancel, Object{Kind: "scan", ID: id})
+		e.Details = map[string]string{"machine": t.Machine.Name}
+		return tx.AddAudit(ctx, e)
+	})
+	if err != nil {
+		return err
+	}
+	if running {
+		s.engine.CancelTarget(id, position, why)
+	}
+	s.engine.Wake()
 	return nil
 }

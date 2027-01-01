@@ -484,6 +484,8 @@ func (UnimplementedEngine) Wake() {}
 
 func (UnimplementedEngine) CancelScan(string) {}
 
+func (UnimplementedEngine) CancelTarget(string, int, string) {}
+
 func (UnimplementedEngine) Phases(context.Context, string) (_ map[int]ScanPhase, err error) {
 	err = NotImplemented("Engine.Phases")
 	return
@@ -1490,6 +1492,11 @@ func (UnimplementedScans) Cancel(context.Context, Principal, string) (err error)
 	return
 }
 
+func (UnimplementedScans) CancelMachine(context.Context, Principal, string, int) (err error) {
+	err = NotImplemented("Scans.CancelMachine")
+	return
+}
+
 func (UnimplementedScans) Stopped(context.Context, Principal) (_ *Stop, err error) {
 	err = NotImplemented("Scans.Stopped")
 	return
@@ -1785,6 +1792,11 @@ func (UnimplementedVulnerabilities) OnMachines(context.Context, Principal, []str
 
 func (UnimplementedVulnerabilities) Home(context.Context, Principal) (_ Home, err error) {
 	err = NotImplemented("Vulnerabilities.Home")
+	return
+}
+
+func (UnimplementedVulnerabilities) OfScan(context.Context, Principal, string) (_ ScanNews, err error) {
+	err = NotImplemented("Vulnerabilities.OfScan")
 	return
 }
 
