@@ -433,6 +433,23 @@ class Content(ScriptTest):
         self.assertNotIn("--only", calls[1])
         self.assertNotIn("PART ONE", result.stdout)
 
+    def test_a_second_part_that_was_stopped_goes_on_alone(self) -> None:
+        """Whoever stops it after an hour does not wait half an hour for the Linux lists again."""
+        self.box.installed()
+        (self.box.fake / "signs").touch()
+        docker = self.box.bin / "docker"
+        whole = docker.read_text()
+        docker.write_text(whole.replace("*\" provaforge.cli gather \"*) ", "*\" provaforge.cli gather \"*) kill -INT $(ps -o ppid= -p $PPID) $PPID; exit 130; "))  # Ctrl-C reaches both shells
+        self.assertNotIn("What changed", self.box.run("get-version-data.sh").stdout.partition("PART ONE IS DONE")[2])
+        (self.box.data / "version-data/work/rows").mkdir(parents=True, exist_ok=True)
+        docker.write_text(whole)
+        result, calls = self.version_data()
+        self.assertIn("The second part of the first run goes on", result.stdout)
+        self.assertEqual([c.split()[0] for c in calls], ["gather", "bundle"])
+        self.assertIn("--only kev", calls[1])
+        result, calls = self.version_data()  # and the run after it has everything again
+        self.assertNotIn("--only", calls[1])
+
     def test_the_first_run_stops_when_its_first_part_does(self) -> None:
         self.box.installed()
         (self.box.fake / "signs").touch()

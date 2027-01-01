@@ -79,26 +79,30 @@ understand
 refuse_sudo
 need_install
 
-# The first run has two parts, so that nobody waits two hours for the Linux machines.
-# The second part does not read the lists of the first one again.
+data=$DATA_DIR/version-data
+held=$data/held-back
+# The first run has two parts, so that nobody waits two hours for the Linux machines. The second part does not read the
+# lists of the first one again. When somebody stops it, the file "part-two" says for a day that only this part is left.
 linux_first=no held_first=''
-if [ "$systems" = all ] && [ -n "$kinds" ] && [ "$accept" = no ] && [ ! -d "$DATA_DIR/version-data/work/rows" ]; then
-    if ! ls "$DATA_DIR"/signing/content/rows/*.jsonl.gz >/dev/null 2>&1; then
+if [ "$systems" = all ] && [ -n "$kinds" ] && [ "$accept" = no ]; then
+    if [ -n "$(find "$data/part-two" -mtime -1 2>/dev/null)" ]; then
+        say "The packages of Linux distributions are done. The second part of the first run goes on."
+        names=$kinds
+    elif [ ! -d "$data/work/rows" ] && ! ls "$DATA_DIR"/signing/content/rows/*.jsonl.gz >/dev/null 2>&1; then
         say "This is the first run. It has two parts: first the packages of Linux distributions, in 5 to 30"
         say "minutes, and then programs, Windows and network devices, in one to two hours."
         linux_first=0
         "$SCRIPTS_DIR/get-version-data.sh" --for linux || linux_first=$?
         [ "$linux_first" -le 1 ] || exit "$linux_first"
-        held_first=$(cat "$DATA_DIR/version-data/held-back" 2>/dev/null || true)
+        held_first=$(cat "$held" 2>/dev/null || true)
+        : >"$data/part-two"
         say ""
         say "PART ONE IS DONE. Linux machines can be scanned now. Part two follows."
+        names=$kinds
     fi
-    names=$kinds
     understand
 fi
 
-data=$DATA_DIR/version-data
-held=$data/held-back
 mkdir -p "$data/downloads" "$data/work" "$data/new" "$DATA_DIR/signing/content"
 give_to_scanner "$data" "$DATA_DIR/signing/content"
 new_temp
@@ -183,16 +187,16 @@ if [ -t 1 ]; then
             at=$(head -n 1 -- "$data/work/now" 2>/dev/null | plain | cut -c1-400)
             printf '\r  %s min, at work on %s\r\n' "$minutes" "${at:-the downloads}"
         done
-    ) &
+    ) 9>&- & # without the lock: after Ctrl-C it would keep the next run away for a minute
     ticker=$!
 fi
 code=0
 if [ -n "$kinds" ] && [ "$accept" = no ]; then
-    if [ -d "$data/work/rows" ]; then
+    if [ -d "$data/work/rows" ] && [ ! -e "$data/part-two" ]; then
         say "First the makers are asked for what is new. This takes some minutes, and more when nobody asked for some days."
     else
         say "First the makers are asked. This is the first time, and it takes one to two hours. You can stop it with"
-        say "Ctrl-C, and the next run goes on there."
+        say "Ctrl-C, and the next run goes on there. Start it again within a day, or it begins with Linux again."
     fi
     gathered=0
     only=''
@@ -245,6 +249,7 @@ if grep -qx NOT-READ "$TEMP_DIR/shown"; then code=1; fi
 
 "$SCRIPTS_DIR/update-content.sh" --version-data "$data/new/bundles"
 [ "$linux_first" != 1 ] || code=1
+case " $kinds " in *" programs "*) rm -f -- "$data/part-two" ;; esac
 note_run "new version data in use, exit code $code"
 say ""
 say "This took $((($(date +%s) - began + 59) / 60)) minutes. The lists take $(du -sm -- "$data" | cut -f1) MB of the disk, and the next run needs them."

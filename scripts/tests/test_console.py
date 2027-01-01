@@ -452,6 +452,7 @@ class VersionData(base.ScriptTest):
         self.assertIn("--bundles /bundles", self.signed()[0])
         self.assertIn("--network none", self.signed()[0])
         (self.box.data / "version-data/work/rows").mkdir(parents=True)
+        (self.box.data / "version-data/part-two").unlink()  # as after a first run that got to its end
         self.box.run("get-version-data.sh")
         self.assertRegex(self.bundle(), "--hold-back --accept-move new --gathered /work$")  # every later run is one
 
