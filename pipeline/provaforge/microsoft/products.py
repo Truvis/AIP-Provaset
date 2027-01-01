@@ -40,6 +40,7 @@ from . import tables
 from .builds import place
 from .months import Flaw
 
+LICENCE = "Microsoft, terms of learn.microsoft.com"
 Version = tuple[int, ...]
 MARGIN_DAYS = 90
 SINCE = "since"  # repaired from this version on, unknown below it
@@ -858,7 +859,7 @@ def write(directory: Path, products: list[Product], feed_time: str, steps: Colle
             continue
         head = {
             "kind": "rows", "schema_version": FORMAT, "distro": product.id, "release": "all", "ecosystem": "program", "package_kind": "binary", "scheme": product.scheme, "name": product.name,
-            "feed": "msrc-cvrf", "feed_time": feed_time, "url": URL, "licence": "Microsoft, terms of learn.microsoft.com", "completed_from": sorted({"cve-list", *product.feeds}),
+            "feed": "msrc-cvrf", "feed_time": feed_time, "url": URL, "licence": LICENCE, "completed_from": sorted({"cve-list", *product.feeds}),
         }  # fmt: skip
         files.write(directory, f"rows/{product.id}-all.jsonl.gz", b"\n".join([files.dump(head), *map(files.dump, found)]) + b"\n", len(found), head)
         count = {status: sum(sum(map(len, line[status].values())) if isinstance(line[status], dict) else len(line[status]) for line in found if status in line) for status in (FIXED, SINCE, UNFIXED, UNDETERMINED)}

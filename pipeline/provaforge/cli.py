@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -52,6 +53,13 @@ def _add_missing_feeds(parser: argparse.ArgumentParser) -> None:
 
 def _add_unlinted(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--allow-unlinted", action="store_true", help="publish a detection that provaset lint and provaset test have not passed")
+
+
+def _add_remote(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--repo", type=Path, default=Path("."), help="git working copy (default: this directory)")
+    parser.add_argument("--remote", default=None, help="name or address of the remote (default: origin)")
+    parser.add_argument("--base", default=None, help="the default branch (default: what the remote says)")
+    parser.add_argument("--no-fetch", action="store_true", help="read the branches as the last git fetch left them, and contact nobody")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -163,6 +171,30 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--jobs", type=int, default=2, help="processes that parse the archives (default: 2)")
     p.add_argument("--offline", action="store_true", help="use the downloaded files only, whatever their age")
 
+    p = sub.add_parser("approve", help="the step of the person: show the summary of a batch of version data, ask on a terminal, and write the approval")
+    p.add_argument("--bundles", type=Path, default=None, metavar="DIR", help="a batch made here by provaforge bundle. Default: the batch that is offered on the remote")
+    p.add_argument("--in-use", type=Path, default=None, metavar="DIR", help="with --bundles: directory of the release that the batch was compared with (default: --content)")
+    p.add_argument("--content", type=Path, default=Path("content"), help="content directory that gets approvals/<id>/approval.json (default: content)")
+    p.add_argument("--show", action="store_true", help="only show the summary. Asks nothing and writes nothing")
+    _add_remote(p)
+
+    p = sub.add_parser("offer", help="offer a batch of version data: its files on a branch without history, its report as a pull request")
+    p.add_argument("--bundles", type=Path, default=Path("dist/bundles"), metavar="DIR", help="made by provaforge bundle (default: dist/bundles)")
+    p.add_argument("--content", type=Path, default=Path("content"), help="content directory of the default branch (default: content)")
+    p.add_argument("--check", action="store_true", help="only say whether a new batch may be offered now")
+    p.add_argument("--no-pr", action="store_true", help="push the branches and open no pull request")
+    _add_remote(p)
+
+    p = sub.add_parser("collect", help="get what git does not hold: the bundles in use, and the batch that a person approved and no release has taken")
+    p.add_argument("--content", type=Path, default=Path("content"), help="content directory; the bundles in use are put there, where git ignores them (default: content)")
+    p.add_argument("--out", type=Path, default=None, metavar="DIR", help="directory for the approved batch. Without it only the bundles in use are fetched")
+    _add_remote(p)
+
+    p = sub.add_parser("deliver", help="put the released index with all its files on the branch that scanners pull")
+    p.add_argument("--content", type=Path, default=Path("content"), help="content directory with the signed index (default: content)")
+    p.add_argument("--provaset-bin", default=None, help="path of the provaset binary (default: PROVASET_BIN)")
+    _add_remote(p)
+
     p = sub.add_parser("release", help="rebuild and sign content/index.json")
     p.add_argument("--content", type=Path, default=Path("content"), help="content directory (default: content)")
     p.add_argument("--key-file", type=Path, default=None, help="signing key JSON (default: PROVAFORGE_SIGNING_KEY)")
@@ -173,14 +205,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--accept-unverified-previous", action="store_true", help="take the version and the revoked list from the existing index although its signature does not verify, after its key was removed")
     p.add_argument("--pending", type=Path, default=None, metavar="DIR", help="directory with index.json and index.json.sig of a release that is not merged yet; the new version is above it and its revocations are kept")
     p.add_argument("--index-out", type=Path, default=None, metavar="FILE", help="write the finished index unsigned to FILE and change nothing in the content directory; python -m provaforge.signing signs it")
-    p.add_argument("--bundles", type=Path, default=None, metavar="DIR", help="row bundles made by provaforge bundle; they replace all bundles in use. Development keys only until the batch review is decided")
-    p.add_argument("--batch-approved-by", default="", metavar="NAME", help="the person who read the change report of --bundles; it is recorded in the index. With --allow-unreviewed it can be left out together with --batch-report: the index then says that nobody approved the batch")
-    p.add_argument("--batch-report", default="", metavar="SHA256", help="sha256 of the report.md that person read")
+    p.add_argument("--bundles", type=Path, default=None, metavar="DIR", help="row bundles made by provaforge bundle; they replace all bundles in use. A person has to have approved their report: provaforge approve. With --allow-unreviewed nobody has to, and the index then says that nobody did")
     p.add_argument("--drop-bundle", action="append", default=[], metavar="PATH", help="take a bundle out of the index in use, for example rows/debian-12.jsonl.gz, repeatable")
     p.add_argument("--revoke-row", action="append", default=[], metavar="ROW", help="take one row of a bundle back: CVE/distro/release/package, and /module:stream for a module, repeatable")
     p.add_argument("--unrevoke-row", action="append", default=[], metavar="ROW", help="take a row off the list of revoked rows, repeatable")
     p.add_argument("--kev", type=Path, default=None, metavar="FILE", help="CISA's known_exploited_vulnerabilities.json: count the attacked flaws that the content finds, before and after, and put the numbers into the result (python -m provaforge.attacked)")
-    p.add_argument("--allow-unreviewed", action="store_true", help="development only: release detections that no person has reviewed; needs a key whose id starts with dev-")
+    p.add_argument("--allow-unreviewed", action="store_true", help="development only: release detections that no person has reviewed, and bundles that no person has approved; needs a key whose id starts with dev-")
     _add_provaset(p)
 
     p = sub.add_parser("catalogue", help="check how the detections are sorted, and build the searchable catalogue and the coverage list")
@@ -374,6 +404,45 @@ def _sources(args: argparse.Namespace) -> int:
     return 1 if report["to_look_at"] else 0
 
 
+def _version_data(args: argparse.Namespace) -> int:
+    """approve, offer, collect and deliver: the way of version data from a batch to the scanners."""
+    from . import deliver
+    from .approval import approve
+    from .publish import default_branch
+
+    if args.command == "approve" and args.bundles is not None:
+        result = approve(args.bundles, args.content, args.in_use or args.content, show=args.show)
+        return 0 if result["approved"] or args.show else 1
+
+    repo = deliver.Repo(args.repo, args.remote, fetch=not args.no_fetch)
+    if args.command == "approve":
+        if args.in_use is not None:
+            raise PipelineError("--in-use belongs to --bundles. For an offered batch the data in use comes from the remote")
+        with tempfile.TemporaryDirectory(prefix="provaforge-approve-") as scratch:
+            base = args.base or default_branch(repo.path, repo.remote)
+            batch, in_use, version = deliver.fetch_offer(repo, args.content, base, Path(scratch))
+            result = approve(batch, args.content, in_use, version=version, show=args.show, report_at=Path(args.content) / "approvals", found=lambda folder: deliver.where_from(repo, base, folder))
+        if result["approved"] and not args.show and not result.get("merged"):
+            print(
+                f"\nNow give it to the release:\n  git add {Path(result['folder']).as_posix()}\n  git commit -m \"content: approve version data\"\n  git push {repo.remote} HEAD:{deliver.OFFER}\n  git switch {base}\n"
+                "Then look at the pull request. It is from this repository and not from a fork, and it has two files, both under content/approvals. Approve it there and merge it."
+            )
+        return 0 if result["approved"] or args.show else 1
+    if args.command == "offer":
+        if args.check:
+            why = deliver.offer_state(repo, args.content)
+            _print({"may_offer": not why, "why": why})
+            return 0
+        result = deliver.offer(repo, args.bundles, args.content, base=args.base or default_branch(repo.path, repo.remote), pull_request=not args.no_pr)
+        _print({key: value for key, value in result.items() if key != "body"})
+        return 0
+    if args.command == "collect":
+        _print(deliver.collect(repo, args.content, args.out) if args.out is not None else {"files_in_use_fetched": deliver.take_in_use(repo, args.content)})
+        return 0
+    _print(deliver.deliver(repo, args.content, provaset_bin=args.provaset_bin))
+    return 0
+
+
 def _dispatch(args: argparse.Namespace) -> int:
     from .scope import load_scope
 
@@ -420,6 +489,9 @@ def _dispatch(args: argparse.Namespace) -> int:
         # 1: the output is complete and usable, and a person has to look at something first.
         return 1 if summary["stops"] or summary["held_back"] or any(state != "new" for state in summary["feeds"].values()) else 0
 
+    if args.command in ("approve", "offer", "collect", "deliver"):
+        return _version_data(args)
+
     if args.command == "release":
         from .release import load_signing_key, release
 
@@ -444,8 +516,6 @@ def _dispatch(args: argparse.Namespace) -> int:
             pending=args.pending,
             index_out=args.index_out,
             bundles=args.bundles,
-            batch_approved_by=args.batch_approved_by,
-            batch_report=args.batch_report,
             drop_bundles=args.drop_bundle,
             revoke_rows=args.revoke_row,
             unrevoke_rows=args.unrevoke_row,

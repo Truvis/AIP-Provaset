@@ -55,8 +55,9 @@ master_key_file: /secrets/console/master.key
 
 content:
   # Where the signed detection content lives: an https:// base URL, a
-  # directory or a file:// URL. Replace OWNER and REPO.
-  source: https://raw.githubusercontent.com/OWNER/REPO/main/content
+  # directory or a file:// URL. Replace OWNER and REPO. The branch content-live
+  # holds each release with all its files.
+  source: https://raw.githubusercontent.com/OWNER/REPO/content-live/content
 
   # Public keys that may sign content, one JSON file per key. Put them there
   # yourself. Do not fill the directory from the content source.

@@ -41,7 +41,7 @@ func consoleDir(t *testing.T) (dir, config string) {
 	ln.Close()
 	_, port, _ := net.SplitHostPort(address)
 	c := freshContent(t)
-	text := strings.NewReplacer("https://raw.githubusercontent.com/OWNER/REPO/main/content", c.dir, "127.0.0.1:8443", address, "localhost:8443", "localhost:"+port).Replace(string(data))
+	text := strings.NewReplacer("https://raw.githubusercontent.com/OWNER/REPO/content-live/content", c.dir, "127.0.0.1:8443", address, "localhost:8443", "localhost:"+port).Replace(string(data))
 	write(t, config, []byte(text))
 	key, err := os.ReadFile(filepath.Join(c.trust, "test-1.json"))
 	if err != nil {

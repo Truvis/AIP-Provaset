@@ -5,7 +5,7 @@ version: 1
 
 content:
   # Replace OWNER and REPO with the repository that holds the signed content.
-  source: https://raw.githubusercontent.com/OWNER/REPO/main/content
+  source: https://raw.githubusercontent.com/OWNER/REPO/content-live/content
   trust_dir: /trust
   state_dir: /data/state
   pull_interval: 1h

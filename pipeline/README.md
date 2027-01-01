@@ -36,7 +36,7 @@ Each stage is a subcommand. It reads the files of the stage before it and writes
 | `publish` | Commits the detection on a new branch, pushes it and opens a pull request | `<id>/publish.json` | git remote | no |
 | `release` | Rebuilds and signs `content/index.json`. Not part of `run` | files in `content/` | no | no |
 
-One more command stands on its own: `bundle` makes version rows for every supported release and every CVE at once ("Row bundles" below).
+Five more commands stand on their own, all about version data ("Row bundles" below): `bundle` makes version rows for every supported release and every CVE at once, `approve` is the step of the person, and `offer`, `collect` and `deliver` move the files through git without filling its history.
 
 `provaforge run` does everything from `discover` to `publish` for a batch and writes `run.json`. With `--dry-run` it stops after `assemble`. `provaforge keygen` makes a development key pair. `provaforge <stage> --help` lists the options.
 
@@ -224,14 +224,23 @@ So is an entry of any other feed that cannot be read: a host must not look clean
 
 The output is made in a temporary directory and replaces `--out` as a whole. `--content` is the release in use: the report compares with it, and a feed that fails keeps its bundles from there. Exit status 1 means that the output is complete and that a feed failed or the gate is closed. `docs/RUNBOOK.md` section 3.4 says how to read the report and what each failure means.
 
-Signing takes the name of the person who read the report and its sha256:
+**One person's look at the summary is enough to release a batch**, and that look cannot be left out (`docs/COVERAGE.md` section 1). The first part of `report.md` is written for it. This command shows it, asks on a terminal, and writes `approvals/<id>/approval.json` into the content directory:
 
 ```sh
-provaforge release --content dist/content --key-file .dev-keys/dev-lab.private.json \
-  --bundles dist/bundles --batch-approved-by "Your Name" --batch-report "$(sha256sum dist/bundles/report.md | cut -d' ' -f1)"
+provaforge approve --bundles dist/bundles --content dist/content
+provaforge release --content dist/content --key-file .dev-keys/dev-lab.private.json --bundles dist/bundles
 ```
 
-Only a key whose id starts with `dev-` signs an index with bundles. That is a rule in the code until the product owner has decided about the batch review.
+There is no option for the name and none for a yes. Without a terminal nothing is approved, and `--show` only shows the summary. `release` takes the files when their approval is there, and the step that signs a release reads the approval itself (`provaforge/signing.py`). With `--allow-unreviewed` and a key whose id starts with `dev-` a batch that nobody has approved goes through as well. The index then names nobody.
+
+In the repository the workflows do the rest, and `docs/RUNBOOK.md` sections 3.6 to 3.8 have the steps for people:
+
+```sh
+provaforge offer --bundles dist/bundles     # version-data/next gets the files, version-data/offer the report, and a pull request the summary
+provaforge approve                          # a person, on the branch of the pull request
+provaforge collect --out work/batch         # the bundles in use, and the approved batch, for the next release
+provaforge deliver --provaset-bin bin/provaset   # the merged release, complete, on the branch content-live
+```
 
 ## The register of sources
 
@@ -337,7 +346,7 @@ provaforge release --index-out new-index.json --provaset-bin bin/provaset --requ
 python -m provaforge.signing --index new-index.json --content content     # needs PROVAFORGE_SIGNING_KEY
 ```
 
-The first command runs every check and changes nothing in `content/`. The second needs the `cryptography` package and nothing else, and refuses a key that is not committed in `content/keys`. `--pending DIR` names a directory with an index that was signed earlier and is not merged yet. The new version is then above that one too, and its revocations are kept. Two different indexes with one version are an error for every scanner that has seen the first.
+The first command runs every check and changes nothing in `content/`. The second needs the `cryptography` package and nothing else, and refuses a key that is not committed in `content/keys`. `--pending DIR` names a directory with an index that was signed earlier and is not merged yet. The new version is then above that one too, and its revocations are kept. An index whose version is not above the one in use counts for nothing. The signing step also refuses an index that does not fit its schema, a version that is not the next one, more than 14 days until it expires (`--valid-days`), and one without a batch that a person has approved for this release (`--skip-version-data`). Two different indexes with one version are an error for every scanner that has seen the first.
 
 ### Development content
 

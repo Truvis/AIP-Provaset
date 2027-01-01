@@ -7,8 +7,9 @@
 #   scripts/get-version-data.sh
 #
 # THIS DATA IS FOR TESTS. It comes from public lists, was put together by a
-# program, and no person has looked at it. Whether it may be used for more is not
-# decided yet. Every report and every page says so.
+# program, and no person has looked at it. Every report and every page says so.
+# The version data of a signed release is another thing: one person has looked at
+# its changes and approved them. This script approves nothing.
 #
 # There are four kinds, and all of them are made:
 #

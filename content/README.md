@@ -1,6 +1,6 @@
 # Detection content
 
-This directory is what the scanner pulls: one JSON file per detection in `detections/`, the signed index (`index.json` and `index.json.sig`, written by the release step) and the public keys in `keys/`. A release may also hold `rows/`, `meta/` and `signals.json.gz`, the bundles of version rows. `platforms.json` says when each release of a distribution stops getting security fixes, and the release step copies it into the index.
+This directory is what the scanner pulls: one JSON file per detection in `detections/`, the signed index (`index.json` and `index.json.sig`, written by the release step) and the public keys in `keys/`. A release may also hold `rows/`, `meta/` and `signals.json.gz`, the bundles of version rows. git ignores those here, so scanners pull from the branch `content-live`, which has everything (`docs/RUNBOOK.md` section 3.8). `approvals/` says who approved which version data. `platforms.json` says when each release of a distribution stops getting security fixes, and the release step copies it into the index.
 
 The format is defined in `docs/SPEC.md` sections 3 to 6 and validated by `schema/detection.schema.json`. `docs/AUTHORING.md` explains every field with a worked example. This file says how the detections in this directory are written and reviewed, and what a reviewer must check before a change is merged. `dossiers/<ID>/` holds the evidence for the detections of a batch: `research.md`, the state table `states.yaml`, the report of the attack `break.md` and what became of it, `gate.md`.
 
@@ -107,7 +107,7 @@ Every `exposure` and every mitigation has at least one evidence item: a short qu
 
 A CVE for which only the version counts needs no file here. `provaforge bundle` makes the rows for all supported releases from the feeds of the distributions, and nobody writes or changes them by hand. The bundles are generated into `dist/`, which git ignores. They are not committed.
 
-What a person does is approve a batch. `docs/RUNBOOK.md` section 3.4 has the steps, and `docs/SPEC.md` section 9 the gate. Reports say "feed data, batch review by <name>" about such a finding, never "reviewed". Bundles are signed with development keys only until the product owner has decided whether a batch review is enough.
+What a person does is approve a batch: one person's look at the summary of the changes is enough (`docs/COVERAGE.md` section 1). `docs/RUNBOOK.md` section 3.6 has the steps, and `docs/SPEC.md` section 9 the gate. Each approval is a folder in `approvals/` with the change report and `approval.json`. `make approve-version-data` writes it, and nobody writes or changes it by hand. Keep a folder as long as the index names its report. Reports say "feed data, batch review by <name>" about such a finding, never "reviewed".
 
 | Bundles | Feed | Terms |
 | --- | --- | --- |

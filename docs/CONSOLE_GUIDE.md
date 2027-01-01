@@ -183,7 +183,7 @@ There are four kinds, and it gets all of them. With `--for "linux windows"` it g
 
 **When a maker does not answer,** changes his page or breaks off, his old data stays in use, and the script names him with the reason. No finding goes away because of it. When a list changes much more than usual, the script holds that one list back and takes the others. Look at the reason and type `scripts/get-version-data.sh --accept`.
 
-**This data is for tests.** A program made it, no person has approved it, and whether it may be used for more is not decided. Every page and report says so.
+**This data is for tests.** A program made it on your machine and no person has approved it. Every page and report says so. Version data for real use comes with a signed release: there one person has looked at the summary of its changes, and pages and reports name that person.
 
 ## 6. Many machines at once
 
