@@ -110,7 +110,7 @@ func TestFewerDirectories(t *testing.T) {
 		t.Errorf("%q, want %q", got, want)
 	}
 	answers := aDisk("28 1 254:1 / / rw,relatime shared:1 - ext4 /dev/vda1 rw", readAt(60, day, "/usr/bin/find"))
-	answers[2].out = "> git\n/lib64\n/usr/bin/git\n/srv\n"
+	answers[2].out = "> git\n/lib64\n/usr/bin/git\n/srv\n/var/mail\n/var/lib/git\n"
 	s := before(answers...)
 	if x := Running(context.Background(), s, debianWith("git"), []string{"git"}).Looks["git"]; !x.Told {
 		t.Errorf("%+v", x)

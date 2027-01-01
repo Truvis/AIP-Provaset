@@ -81,6 +81,9 @@ const filesProgram = `BEGIN{n=split(a" "b" "c" "d" "e" "f,w," ");for(i=1;i<=n;i+
 
 const maxPackageFiles = 400_000
 
+// topDirs have directories and links alone. A package that brings an empty one has it in its list.
+var topDirs = []string{"/", "/usr", "/var", "/var/lib", "/opt", "/srv"}
+
 // packageLists reads the lists of files of the packages in which flaws were found.
 func (r *runLook) packageLists() {
 	r.lists = map[string]*packageFiles{}
@@ -124,7 +127,7 @@ func (r *runLook) packageLists() {
 		kept := l.files[:0]
 		for _, f := range l.files {
 			kind := kindOfFile(f)
-			if dir := path.Dir(f); parents[f] || kind == kindNothing || dir == "/" || dir == "/usr" {
+			if parents[f] || kind == kindNothing || slices.Contains(topDirs, path.Dir(f)) {
 				continue // "/lib64" in the list of a package is a directory or a link
 			}
 			l.kinds[kind] = true
