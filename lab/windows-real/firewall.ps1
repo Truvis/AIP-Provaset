@@ -14,18 +14,20 @@ Part '1. Two other machines' {
     Native 'docker.exe' @('pull', $image) | Select-Object -Last 2
     $gate = Get-NetIPAddress -AddressFamily IPv4 -InterfaceAlias 'vEthernet (nat)'; "the host in the network of the containers: $($gate.IPAddress)/$($gate.PrefixLength)"
     Get-NetConnectionProfile | Format-Table InterfaceAlias, NetworkCategory
+    $script:inside = $gate.IPAddress; [void](New-Item -ItemType Directory -Force C:\labkeys)
     $base = $gate.IPAddress -split '\.'; $script:one = "$($base[0]).$($base[1]).$($base[2]).101"; $script:two = "$($base[0]).$($base[1]).$($base[2]).102"
     $r = From-Container $one 'cmd /c ipconfig'; Show $r 20
     Check ($r.Out -match [regex]::Escape($one)) "a container has the address $one"
 }
-$scan = "C:\bin\provaset.exe facts --target ssh+windows://provaset@$address --ssh-key C:\k\key --known-hosts C:\k\known_hosts"
+# The container asks the address of the host in its own network. To the other address of the host Windows would change its sender.
+$scan = "C:\bin\provaset.exe facts --target ssh+windows://provaset@$inside --ssh-key C:\k\key --known-hosts C:\k\known_hosts"
 Part '2. Set up for the host alone: the container must not even reach the port' {
     [void](New-Item -ItemType Directory -Force $S); Copy-Item "$Given\windows\Prepare-ProvasetTarget.ps1" $S
     Get-NetFirewallRule -Name OpenSSH-Server-In-TCP -ErrorAction SilentlyContinue | Format-Table Name, Enabled
     Use-Script "-Key '$key' -From $address"; Check ($Code -eq 0) "the set-up ($Code)"
     "host key: $(Set-HostKey $address)"
     # The account of the container is another one, so it gets a copy that it may read
-    [void](New-Item -ItemType Directory -Force C:\labkeys); [IO.File]::WriteAllText('C:\labkeys\key', [IO.File]::ReadAllText("$Work\key")); [IO.File]::WriteAllText('C:\labkeys\known_hosts', [IO.File]::ReadAllText("$Work\known_hosts"))
+    [IO.File]::WriteAllText('C:\labkeys\key', [IO.File]::ReadAllText("$Work\key")); [IO.File]::WriteAllText('C:\labkeys\known_hosts', [IO.File]::ReadAllText("$Work\known_hosts").Replace($address, $inside))
     Native 'icacls.exe' @('C:\labkeys', '/grant', '*S-1-1-0:(OI)(CI)R', '/T') | Select-Object -Last 1
     Get-NetFirewallRule -Name OpenSSH-Server-In-TCP -ErrorAction SilentlyContinue | Format-Table Name, Enabled
     $r = From-Container $one $scan; Show $r 4; Check ($r.Code -ne 0 -and $r.Out -notmatch '"os"') 'from an address that is not behind -From'

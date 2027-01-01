@@ -11,7 +11,7 @@ function Show-Now {
 }
 [void](New-Item -ItemType Directory -Force $S); Copy-Item "$Given\windows\Prepare-ProvasetTarget.ps1", "$Lab\Save-MachineState.ps1" $S
 Save-State 'before'
-foreach ($after in 4, 15, 45, 90) {
+foreach ($after in $(if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 20, 100 } else { 4, 12, 20 })) {
     Part "Killed $after seconds after the installation began" {
         $p = Start-Process powershell.exe "-NoProfile -ExecutionPolicy RemoteSigned -File `"$Script`" -Key `"$key`" -From $address -Yes" -PassThru -WindowStyle Hidden -RedirectStandardOutput "$Work\o.txt" -RedirectStandardError "$Work\e.txt"
         for ($i = 0; $i -lt 600 -and -not ((Get-Content "$Work\o.txt" -Raw) -match 'Installing the SSH server of Windows'); $i++) { Start-Sleep -Milliseconds 100 }
@@ -22,6 +22,11 @@ foreach ($after in 4, 15, 45, 90) {
         Show-Now 'right after the kill'
         Use-Script '-Undo'; Check ($Code -eq 0) "-Undo ($Code)"
         Show-Now 'after -Undo'
+        if ("$Said" -match 'start this script with -Undo once more') {
+            Say 'LEARNED the server had not come after three minutes'
+            for ($i = 0; $i -lt 40 -and -not (Get-Service sshd -ErrorAction SilentlyContinue); $i++) { Start-Sleep 15 }
+            Show-Now 'after a longer time'; Use-Script '-Undo'; Check ($Code -eq 0) "a second -Undo ($Code)"; Show-Now 'after the second -Undo'
+        }
         Start-Sleep 90; Show-Now '90 seconds later'
         $s = Get-Service sshd -ErrorAction SilentlyContinue
         Check (-not $s -or ($s.Status -ne 'Running' -and $s.StartType -ne 'Automatic')) 'no SSH server runs or starts with Windows'

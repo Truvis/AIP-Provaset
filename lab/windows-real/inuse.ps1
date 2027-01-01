@@ -36,6 +36,25 @@ Part '2. The set-up beside them' {
     $r = Read-Machine $address ''; Check ($r.Code -eq 0) "the scanner gets in: $($r.Err.Trim())"
     Save-State 'setup' 'before'
 }
+Part '2b. The tries of a thief with an account that may do everything: do they show something at all?' {
+    Set-Content "$Work\batch" "ls`r`nget C:/Windows/win.ini $Work/stolen.ini`r`n"
+    $r = Try-Ssh "-b $Work\batch boss@$address" 30 '' 'other' 'sftp.exe'; Check (Test-Path "$Work\stolen.ini") "control: sftp gets a file ($($r.Code))"; Remove-Item "$Work\stolen.ini" -ErrorAction SilentlyContinue
+    $r = Try-Ssh "-O boss@${address}:C:/Windows/win.ini $Work\stolen.ini" 30 '' 'other' 'scp.exe'; Check (Test-Path "$Work\stolen.ini") "control: scp gets a file ($($r.Code))"; Remove-Item "$Work\stolen.ini" -ErrorAction SilentlyContinue
+    $r = Try-Ssh "-tt boss@$address" 20 "whoami`r`nexit`r`n" 'other'; Check ($r.Out -match 'boss') 'control: a terminal shows the name of the account'
+    foreach ($w in @('-L 9001:127.0.0.1:22', 9001), @('-R 9002:127.0.0.1:22', 9002)) {
+        $p = Start-Process "$env:SystemRoot\System32\OpenSSH\ssh.exe" "-F NUL -i $Work\other -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$Work\known_hosts -N $($w[0]) boss@$address" -PassThru -WindowStyle Hidden
+        Start-Sleep -Seconds 4; $got = ''
+        try { $c = New-Object Net.Sockets.TcpClient('127.0.0.1', $w[1]); $c.ReceiveTimeout = 4000; $b = New-Object byte[] 64; $n = $c.GetStream().Read($b, 0, 64); $got = [Text.Encoding]::ASCII.GetString($b, 0, $n).Trim(); $c.Close() } catch { $got = '' }
+        if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+        Check ($got -like 'SSH-2.0*') "control: $($w[0]) brings something through: $got"
+    }
+    # Does the SSH server of Windows take variables from outside at all?
+    $t = [IO.File]::ReadAllText($config); [IO.File]::WriteAllText($config, "AcceptEnv LAB_* COR_*`r`n$t"); Restart-Service sshd; Start-Sleep 2
+    $r = Try-Ssh "-o SetEnv=`"LAB_X=1 COR_PROFILER=x`" boss@$address `"set LAB & set COR`"" 30 '' 'other'; Say "LEARNED variables with AcceptEnv for everybody: '$($r.Out.Trim() -replace '\s+', ' ')'"
+    $r = Try-Ssh "provaset@$address whoami" 30; Check ($r.Out -match 'REFUSED') 'the scan account with AcceptEnv for everybody'
+    Use-Script '-Check' ''; Say "LEARNED -Check with AcceptEnv for everybody ends with $Code"
+    [IO.File]::WriteAllText($config, $t); Restart-Service sshd; Start-Sleep 1
+}
 Part '3. A session of somebody is open while the script restarts the server' {
     $p = Start-Process "$env:SystemRoot\System32\OpenSSH\ssh.exe" "-F NUL -i $Work\other -o IdentitiesOnly=yes -o BatchMode=yes -o UserKnownHostsFile=$Work\known_hosts boss@$address `"ping -n 90 127.0.0.1`"" -PassThru -WindowStyle Hidden -RedirectStandardOutput "$Work\ping.txt" -RedirectStandardError "$Work\ping-err.txt"
     Start-Sleep 5; "open: $(-not $p.HasExited)"
