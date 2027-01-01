@@ -168,6 +168,22 @@ def test_a_check_goes_in_with_its_proof_and_its_line(work, content, tmp_path):
     assert onlyadds.judge(changes) == []
 
 
+def test_a_check_with_nothing_changed_behind_it_stays(work, content, tmp_path, monkeypatch):
+    """The documents behind a check lose the name of a model before they are kept, and still fit together."""
+    from provaforge.forge import contracts
+
+    folder = work[0] / work[1] / "forge"
+    claims = json.loads((folder / "claims.json").read_text())
+    claims["readings"] = [r | {"model": "a-model"} for r in claims["readings"]]
+    form = json.loads((folder / "form.json").read_text()) | {"claims_sha256": contracts.digest(claims)}
+    for name, value in (("claims", claims), ("form", form), ("inputs", {"form_sha256": contracts.digest(form)})):
+        (folder / f"{name}.json").write_text(json.dumps(value))
+    put(work, content, tmp_path)
+    behind = json.loads((content / "added/proofs" / f"{work[1]}.json").read_text())["behind"]
+    assert "a-model" not in json.dumps(behind)
+    assert behind["inputs"]["form_sha256"] == contracts.digest(behind["form"]) and behind["form"]["claims_sha256"] == contracts.digest(behind["claims"])
+
+
 def break_(work, **how):
     folder = work[0] / work[1]
     if "score" in how:

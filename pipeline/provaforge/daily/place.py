@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import added, ledger
+from ..forge import contracts
 from ..forge.front.fill import FALSE_ALARM
 from ..onlyadds import MAX_BYTES, claims
 from ..util import PipelineError, read_json
@@ -91,7 +92,10 @@ def proof(work: Path, cve: str, score: dict[str, Any], day: str) -> bytes:
         "attacker": [{k: one[k] for k in ("name", "truth", "answer")} for one in attacker["tried"]],
         "unproven": [u["state"] for u in score.get("unproven", [])],
     }  # fmt: skip
-    behind = {name: read_json(folder / f"{name}.json") for name in ("form", "claims", "inputs", "rows") if (folder / f"{name}.json").is_file()}
+    behind = {name: _without_model(read_json(folder / f"{name}.json")) for name in ("form", "claims", "inputs", "rows") if (folder / f"{name}.json").is_file()}
+    if {"form", "claims", "inputs"} <= behind.keys():  # each names the digest of the one before, and the name of a model is gone from them
+        behind["form"]["claims_sha256"] = contracts.digest(behind["claims"])
+        behind["inputs"]["form_sha256"] = contracts.digest(behind["form"])
     for names in (("form", "claims", "inputs", "rows"), ("form", "claims", "inputs"), ()):
         whole = out | {"behind": {n: behind[n] for n in names if n in behind}}
         raw = (json.dumps(_without_model(whole), ensure_ascii=False, separators=(",", ":")) + "\n").encode()
