@@ -26,7 +26,7 @@ func TestWhatIsInUse(t *testing.T) {
 			a := finds(f)(ctx, set, o)
 			a.inventory = inv
 			if inv != nil {
-				a.toFix = []model.ToFix{{Kind: model.ToFixUpdate, Package: "openssh", Programs: []string{"sshd"}, Reach: model.ReachAll, Restart: model.StartPrograms}}
+				a.toFix = []model.ToFix{{Kind: model.ToFixUpdate, Package: "openssh", How: model.HowRuns, Part: "sshd", Places: []string{"/opt/a", "/opt/b"}, Programs: []string{"sshd"}, Reach: model.ReachAll, Restart: model.StartPrograms}}
 			}
 			return a
 		})
@@ -51,6 +51,9 @@ func TestWhatIsInUse(t *testing.T) {
 	g := one()
 	if u := g.InUse; !u.Now || u.Severity != model.LevelHigh || u.Flaws.InUse != 1 || u.Machines != 1 || u.Since.IsZero() || len(u.Programs) != 1 || u.Reach != model.ReachAll || u.Restart != model.StartPrograms {
 		t.Errorf("a flaw in something that runs: %+v", *u)
+	}
+	if u := g.InUse; u.How != model.HowRuns || u.Part != "sshd" || len(u.Places) != 2 {
+		t.Errorf("how it is used, and where it lies: %+v", *u)
 	}
 	since := g.InUse.Since
 	f := b.findings(m)["CVE-1"]
