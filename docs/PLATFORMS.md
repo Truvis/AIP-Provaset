@@ -42,7 +42,7 @@ Provaset knows a device in one of four rings. Each ring knows more than the one 
 ### 1.3 How it goes on
 
 1. **Stages 0 to 6: Linux and the outside view.** They need nothing from Microsoft or any other maker. Then comes the first large test: one network with five or six virtual machines.
-2. **Stages 7 to 9: Windows.** The data exists and is free to use: the public CVE List names the repaired Windows builds for 7,608 flaws. Nothing has run on a real Windows machine yet, so your test machine decides.
+2. **Stages 7 to 9: Windows.** The data exists and is free to use: the public CVE List names the repaired Windows builds for 7,608 flaws. The reader and the way over SSH have run on throwaway Windows machines (`docs/REVIEW.md`), and the next step is your test machine.
 3. **Stages 10 to 14: network systems.** Then the second large test.
 4. **Stages 15 to 34:** the agent, WinRM, databases, cloud and the rest.
 
