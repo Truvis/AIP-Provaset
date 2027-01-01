@@ -358,6 +358,7 @@ func TestScanThatIsOver(t *testing.T) {
 	if strings.Contains(a.Body, `calm-l"><svg class="i" aria-hidden="true"><use href="#i-check"`) {
 		t.Error("a scan that missed machines has a tick")
 	}
+	a.hasNot(t, ">New<", ">Fixed<") // no column that is empty on every row
 	// The machines that were not read stand first, and none of them has numbers.
 	first := regexp.MustCompile(`(?s)<tr><td class="wide">.*?</tr>`).FindAllString(a.Body, -1)
 	for i, row := range first {
@@ -370,6 +371,14 @@ func TestScanThatIsOver(t *testing.T) {
 	at := v.scanOf("of 2026-12-22")
 	a = v.get(at).has(t, 200, "New 2", "Fixed 1", "is installed", "OpenSSH is out of date", "35 machines")
 	a.hasNot(t, "Not scanned", "Scan the other")
+	// The machines on which something has changed stand first.
+	marks := ""
+	for _, row := range regexp.MustCompile(`(?s)<tr><td class="wide">.*?</tr>`).FindAllString(a.Body, -1) {
+		marks += map[bool]string{true: "x", false: "-"}[strings.Contains(row, `phone-w"> new`) || strings.Contains(row, `phone-w"> fixed`)]
+	}
+	if !regexp.MustCompile(`^x+-+$`).MatchString(marks) {
+		t.Errorf("the machines: %s", marks)
+	}
 	v.checkPage(a)
 	news, err := v.s.opts.Services.Vulnerabilities.OfScan(demo.With(t.Context(), v.w), v.who, demo.ID("scan", "of 2026-12-22"))
 	if x := v.scan(at); err != nil || len(news.New) != x.Things.New || len(news.Fixed) != x.Things.Fixed {
@@ -396,7 +405,7 @@ func TestScanThatIsOver(t *testing.T) {
 	a = v.get(v.scanOf("nightly 20")).has(t, 200, "The console stopped during this scan", "17 of 35 machines were scanned before. What was open on the others still is.", "Scan the other 18")
 	a.hasNot(t, "fixed on 35")
 	a = v.get(v.scanOf("deploy 16")).has(t, 200, "No scan starts with old detection content", "What was open on the machines still is.", "0 of 7 machines", "By the API token Ticket sync")
-	a.hasNot(t, "Nothing new", "New 0", "Everything as a file")
+	a.hasNot(t, "Nothing new", "New 0", "Everything as a file", "Stopped") // nobody has stopped it
 	v.get(v.scanOf("stopped 24")).has(t, 200, "Stopped by M. Okafor, yesterday, 13:54", "11 of 41 machines were scanned before.", "Scan the other 30")
 	v.get(v.scanOf("office 23")).has(t, 200, "The time of the plan was over", "Last start23 December, 20:00")
 	file := v.get(v.scanOf("nightly 25") + "/report")

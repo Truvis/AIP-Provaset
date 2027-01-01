@@ -343,9 +343,10 @@ func (w *World) buildSmall(s *sample) {
 		}
 		g := w.addSample(m, f)
 		g.FirstSeenAt, g.OpenedAt = firstScan, firstScan
-		g.events[0].At, g.events[0].Reason = firstScan, core.ReasonFirstScan
+		g.events[0].At, g.events[0].Reason, g.events[0].ScanID = firstScan, core.ReasonFirstScan, ID("scan", "first")
 	}
 	w.scans = append(w.scans, w.pastScan("first", firstScan.Add(-time.Minute), time.Minute, core.TriggerManual, w.person("j.hale"), []*machine{m}, nil))
+	w.countThings(w.scans...)
 }
 
 func (w *World) buildLarge(s *sample) {

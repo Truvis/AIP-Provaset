@@ -36,6 +36,7 @@ type scanPage struct {
 	Nothing string
 	Foot    PageOf
 	Logs    bool
+	Changes bool // a machine has something new or fixed
 
 	About   []Pair
 	File    string
@@ -223,7 +224,7 @@ func (s *Server) scanRunning(ctx context.Context, r *Request, page *scanPage, he
 				x.Word, x.Pill, x.Good, x.Scale = "", "Works", true, nil
 			}
 		case 1:
-			x.Pill, x.Why = notRead(t), s.whyNot(t)
+			x.Pill, x.Why = notRead(core.ScanRunning, t), s.whyNot(t)
 		case 2:
 			x.Step, x.Word = stepOf(t), stepWords[stepOf(t)-1]
 			if d := r.Now.Sub(t.StartedAt); d > 0 {
@@ -336,7 +337,7 @@ func (s *Server) scanOver(ctx context.Context, r *Request, page *scanPage, here 
 	if err := s.scanChanged(ctx, r, page, x, here, read); err != nil {
 		return err
 	}
-	s.scanTable(r, page, here, targets)
+	s.scanTable(r, page, here, x.State, targets)
 	s.scanAbout(r, page, x, plan)
 	return nil
 }
@@ -495,7 +496,7 @@ func (s *Server) scanChanged(ctx context.Context, r *Request, page *scanPage, x 
 	return nil
 }
 
-func (s *Server) scanTable(r *Request, page *scanPage, here listQuery, targets []core.ScanTarget) {
+func (s *Server) scanTable(r *Request, page *scanPage, here listQuery, state core.ScanState, targets []core.ScanTarget) {
 	fits := map[string]func(t core.ScanTarget) bool{
 		"not":     func(t core.ScanTarget) bool { return t.State != core.TargetCompleted },
 		"changed": func(t core.ScanTarget) bool { return t.Things != nil && t.Things.New+t.Things.Fixed > 0 },
@@ -506,7 +507,10 @@ func (s *Server) scanTable(r *Request, page *scanPage, here listQuery, targets [
 	if len(targets) > 6 {
 		f := Filters{Action: here.path, Clear: here.with("show")}
 		f.Groups = []FilterGroup{here.group("Machines", "show", scanShow...)}
-		f.Groups[0].Choices = slices.DeleteFunc(f.Groups[0].Choices, func(c Choice) bool { return !c.On && !slices.ContainsFunc(targets, fits[c.Value]) })
+		f.Groups[0].Choices = slices.DeleteFunc(f.Groups[0].Choices, func(c Choice) bool {
+			fit := len(slices.DeleteFunc(slices.Clone(targets), func(t core.ScanTarget) bool { return !fits[c.Value](t) }))
+			return !c.On && (fit == 0 || fit == len(targets))
+		})
 		if len(f.Groups[0].Choices) == 0 {
 			f.Groups = nil
 		}
@@ -521,6 +525,7 @@ func (s *Server) scanTable(r *Request, page *scanPage, here listQuery, targets [
 		}
 		page.Filters = &f
 	}
+	page.Changes = slices.ContainsFunc(targets, fits["changed"])
 	show, in := r.URL.Query()["show"], strings.ToLower(here.q.Get("in"))
 	here.q["show"] = show
 	list := slices.DeleteFunc(slices.Clone(targets), func(t core.ScanTarget) bool {
@@ -530,11 +535,11 @@ func (s *Server) scanTable(r *Request, page *scanPage, here listQuery, targets [
 		return len(show) > 0 && !slices.ContainsFunc(show, func(v string) bool { return fits[v] != nil && fits[v](t) })
 	})
 	slices.SortStableFunc(list, func(a, b core.ScanTarget) int {
-		rank := func(t core.ScanTarget) [7]int { // not scanned, not compared, then the worst
-			out := [7]int{btoi(t.State != core.TargetCompleted), btoi(t.VersionState.Blind())}
+		rank := func(t core.ScanTarget) [8]int { // not scanned, not compared, what has changed, then the worst
+			out := [8]int{btoi(t.State != core.TargetCompleted), btoi(t.VersionState.Blind()), btoi(fits["changed"](t))}
 			if t.Things != nil {
 				c := t.Things.Severities
-				out[2], out[3], out[4], out[5], out[6] = c.Critical, c.High, c.Medium, c.Low, c.NotRated+c.Info
+				out[3], out[4], out[5], out[6], out[7] = c.Critical, c.High, c.Medium, c.Low, c.NotRated+c.Info
 			}
 			return out
 		}
@@ -555,7 +560,7 @@ func (s *Server) scanTable(r *Request, page *scanPage, here listQuery, targets [
 			if x.read(t); page.Logins {
 				x.Pill, x.Good, x.Scale = "Works", true, nil
 			}
-		} else if x.Pill, x.Why = notRead(t), s.whyNot(t); page.Logins && t.State == core.TargetFailed {
+		} else if x.Pill, x.Why = notRead(state, t), s.whyNot(t); page.Logins && t.State == core.TargetFailed {
 			x.Pill = "Does not work"
 		}
 		if page.Logs && (t.State == core.TargetCompleted || t.State == core.TargetFailed) {

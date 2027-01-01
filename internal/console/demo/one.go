@@ -82,4 +82,5 @@ func (w *World) buildOne(waits bool) {
 	machines := []*machine{m}
 	w.scans = append(w.scans, w.pastScan("nightly 25", lastNight, 74*time.Second, core.TriggerSchedule, core.Actor{}, machines, nil),
 		w.pastScan("first", first.Add(-time.Minute), time.Minute, core.TriggerManual, w.person("j.hale"), machines, nil))
+	w.countThings(w.scans...)
 }

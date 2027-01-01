@@ -1,6 +1,7 @@
 package console
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -132,8 +133,16 @@ func TestScansOfManyMachines(t *testing.T) {
 	c := &client{t: t, r: r, cookies: map[string]string{}, tracker: newTracker(t, r)}
 	c.page("/setup").submit("/setup", url.Values{"token": {setupToken(r)}, "name": {"anna"}, "pw": {firstPassword}, "pw2": {firstPassword}}, 303, "/")
 	c.page("/scans/"+first, "New ", "Fixed 0", "Show all", "490 of 500 machines")
-	running := text(c.call("POST", "/api/v1/scans", map[string]any{"all": true, "care": "careful"}, 201), "id")
-	for _, path := range []string{"/scans", "/scans?page=4", "/scans?st=not", "/scans/" + first, "/scans/" + first + "?news=all", "/scans/" + last, "/scans/" + last + "?show=not", "/scans/" + last + "?page=20", "/scans/new", "/scans/" + running, "/scans/" + running + "?page=9", "/stop"} {
+	time.Sleep(3 * time.Second) // the keeper computes the past weeks
+	running := ""
+	for _, path := range []string{"/scans", "/scans?page=4", "/scans?st=not", "/scans/" + first, "/scans/" + first + "?news=all", "/scans/" + last, "/scans/" + last + "?show=not", "/scans/" + last + "?page=20", "/scans/new", "(runs)", "(runs)?page=9", "/scans", "/stop"} {
+		// What a scan that runs asks of the processor is in the numbers from here on.
+		if name, query, yes := strings.Cut(path, "(runs)"); yes && name == "" {
+			if running == "" {
+				running = text(c.call("POST", "/api/v1/scans", map[string]any{"all": true, "care": "careful"}, 201), "id")
+			}
+			path = "/scans/" + running + query
+		}
 		var took []time.Duration
 		size, before := 0, processorTime()
 		for range 9 {
@@ -146,7 +155,7 @@ func TestScansOfManyMachines(t *testing.T) {
 		}
 		slices.Sort(took)
 		processor := (processorTime() - before) / 9
-		t.Logf("%-50s half %5d ms, all %5d ms, processor %5d ms, %4d KB", strings.ReplaceAll(path, running, "(runs)"), took[len(took)/2].Milliseconds(), took[len(took)-1].Milliseconds(), processor.Milliseconds(), size>>10)
+		t.Logf("%-50s half %5d ms, all %5d ms, processor %5d ms, %4d KB", strings.ReplaceAll(path, cmp.Or(running, "-"), "(runs)"), took[len(took)/2].Milliseconds(), took[len(took)-1].Milliseconds(), processor.Milliseconds(), size>>10)
 		if min(took[len(took)/2], processor) > 300*time.Millisecond {
 			t.Errorf("%s takes %d ms", path, min(took[len(took)/2], processor).Milliseconds())
 		}

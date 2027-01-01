@@ -530,7 +530,7 @@ func newTile(t core.ScanTarget) runTile {
 			x.Pill = "Not compared"
 		}
 	case 1:
-		x.Class, x.Pill = "no", notRead(t)
+		x.Class, x.Pill = "no", notRead(core.ScanRunning, t)
 	case 2:
 		x.Class, x.Words, x.Step = "now", stepWords[stepOf(t)-1], stepOf(t)
 	default:
@@ -544,9 +544,9 @@ var stepWords = [4]string{"Logs in", "Reads", "Compares", "Saves"}
 
 func stepOf(t core.ScanTarget) int { return min(max(int(t.Phase), 1), len(stepWords)) }
 
-// notRead is the mark of a machine that a scan did not read.
-func notRead(t core.ScanTarget) string {
-	if t.State == core.TargetCancelled {
+// notRead is the mark of a machine that a scan did not read. Only a person stops something.
+func notRead(x core.ScanState, t core.ScanTarget) string {
+	if t.State == core.TargetCancelled && (x == core.ScanCancelled || t.LeftOut()) {
 		return "Stopped"
 	}
 	return "Not scanned"

@@ -245,6 +245,9 @@ func (w *World) pastScan(name string, started time.Time, took time.Duration, tri
 		x.Counts.Merge(t.Counts)
 		x.ByVersion += t.ByVersion
 	}
+	if len(x.targets) == 1 {
+		x.Scope.Machine = x.targets[0].Machine.Name
+	}
 	x.MachinesFailed, x.State = len(failed), core.ScanCompleted
 	if len(failed) > 0 {
 		x.State = core.ScanCompletedWithErrors
