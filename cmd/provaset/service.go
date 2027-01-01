@@ -13,9 +13,11 @@ import (
 	"sync"
 	"time"
 
+	"provaset/internal/collect"
 	"provaset/internal/content"
 	"provaset/internal/device"
 	"provaset/internal/model"
+	"provaset/internal/policy"
 	"provaset/internal/scan"
 )
 
@@ -113,13 +115,17 @@ func (a *app) service(ctx context.Context, args []string) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("configuration %s: devices_file: %w", *file, err)
 	}
-	s := newService(cfg, a.stderr, a.now)
+	rules, err := readRules(cfg.RulesFile)
+	if err != nil {
+		return 0, fmt.Errorf("configuration %s: rules_file: %w", *file, err)
+	}
+	s := newService(cfg, rules, a.stderr, a.now)
 	s.devices = devices
 	s.run(ctx)
 	return model.ExitOK, nil
 }
 
-func newService(cfg *config, stderr io.Writer, now func() time.Time) *service {
+func newService(cfg *config, rules *policy.Rules, stderr io.Writer, now func() time.Time) *service {
 	s := &service{cfg: cfg, logins: newLogins(cfg.Content.StateDir), log: &logger{w: stderr, now: now}, now: now, wait: sleep, jitter: randomUpTo}
 	c := &cfg.Content
 	s.pull = func(ctx context.Context) (*content.Set, error) {
@@ -128,7 +134,10 @@ func newService(cfg *config, stderr io.Writer, now func() time.Time) *service {
 	s.load = func() (*content.Set, error) {
 		return content.LoadActiveChecked(c.StateDir, scan.Validate, scan.Checks())
 	}
-	opts := scan.Options{Strict: cfg.Scan.Strict, Warn: s.log, Now: now,
+	opts := scan.Options{Strict: cfg.Scan.Strict, Warn: s.log, Now: now, Rules: rules,
+		OnTried: func(target string, t model.Tried) {
+			s.log.printf("real test %s on %s: %s %s", t.Test, collect.RedactTarget(target), t.Result, t.Reason)
+		},
 		Started: func(target string) { s.log.printf("scanning %s", target) }}
 	opts.Devices, opts.DeviceRefused = s.allowed, s.deviceRefused
 	opts.Open.SSHKeyFile = cfg.SSH.KeyFile

@@ -191,6 +191,14 @@ func (t *table) header(r *model.Report) {
 	if incomplete > 0 {
 		t.line("WARNING: the version checks of %d of %s are incomplete. The INCOMPLETE lines say why.", incomplete, plural(len(r.Targets), "target"))
 	}
+	if c.Tests != nil {
+		for _, s := range c.Tests.Problems {
+			t.line("WARNING: the real tests of the content are not used: %s", clean(s, tableTextMax))
+		}
+		if n := len(c.Tests.Skipped); n > 0 {
+			t.line("WARNING: %s of the content could not be used. The JSON report says why.", plural(n, "real test"))
+		}
+	}
 	for _, b := range c.Bundles {
 		path := clean(b.Path, 256)
 		switch {
@@ -324,6 +332,8 @@ func (t *table) target(tr *model.TargetReport, widths []int) {
 		t.skipped("    ", tr.DetectionsFailed)
 	}
 
+	t.tried(tr.Tried)
+
 	listed := slices.DeleteFunc(sortedFindings(tr.Findings), func(f *model.Finding) bool { return f.Kind == model.FindingRows })
 	switch {
 	case len(listed) > 0:
@@ -356,6 +366,38 @@ func (t *table) target(tr *model.TargetReport, widths []int) {
 		t.line("  counts: %s", counts(tr.Counts))
 	}
 }
+
+// tried writes what the real tests found out, open doors first.
+func (t *table) tried(list []model.Tried) {
+	if len(list) == 0 {
+		return
+	}
+	t.line("  real tests: %d", len(list))
+	for _, x := range list {
+		unread := ""
+		if !x.Reviewed {
+			unread = ", made automatically and not reviewed"
+		}
+		text := x.Text
+		if x.Result == model.TryNotChecked {
+			text = x.Reason
+		}
+		t.line("    %s  %s (test %s%s)", tryWords[x.Result], clean(text, tableTextMax), clean(x.Test, 64), unread)
+		if x.Result != model.TryNotChecked {
+			t.line("      tried by %s, from %s, at %s", clean(x.As, 200), clean(x.From, 200), clean(x.To, 300))
+		}
+		flaws := x.Flaws
+		more := ""
+		if len(flaws) > 5 {
+			more = fmt.Sprintf(" and %d more", len(flaws)-5)
+			flaws = flaws[:5]
+		}
+		t.line("      for %s%s", clean(strings.Join(flaws, ", "), tableTextMax), more)
+	}
+}
+
+// tryWords are the results as the table writes them, of one width.
+var tryWords = map[model.TryResult]string{model.TryOpen: "OPEN       ", model.TryShut: "shut       ", model.TryNotChecked: "not checked"}
 
 // updates writes the findings grouped by what ends them.
 func (t *table) updates(groups []*Update) {
@@ -667,6 +709,11 @@ func (t *table) details(f *model.Finding) {
 	}
 	if len(f.MitigationsApplied) > 0 {
 		t.line("%smitigations applied: %s", in, clean(strings.Join(f.MitigationsApplied, ", "), tableTextMax))
+	}
+	for _, x := range f.Tried {
+		if x.Result != model.TryNotChecked {
+			t.line("%stried: %s, %s (%s)", in, x.Result, clean(x.Text, tableTextMax), clean(x.Test, 64))
+		}
 	}
 	for _, n := range f.Notes {
 		t.line("%snote: %s", in, clean(n, tableTextMax))

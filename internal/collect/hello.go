@@ -58,6 +58,8 @@ type Login interface {
 	// ServerHello returns the first line of the server and its first packet, as they came.
 	// The packet is nil when it was not understood.
 	ServerHello() (line string, packet []byte)
+	// Address is where the scan has connected to.
+	Address() netip.Addr
 	// SameAddress reports whether the machine itself names the address and the port that the
 	// scan has connected to. Where it does not, somebody translates addresses on the way, and
 	// another port of this address can belong to another machine.
@@ -69,6 +71,14 @@ func (s *sshTransport) ServerHello() (string, []byte) {
 		return h.line, h.packet
 	}
 	return "", nil
+}
+
+func (s *sshTransport) Address() netip.Addr {
+	to, err := netip.ParseAddrPort(s.line.RemoteAddr().String())
+	if err != nil {
+		return netip.Addr{}
+	}
+	return to.Addr().Unmap()
 }
 
 // SameAddress reads SSH_CONNECTION, which sshd sets for each command: the address and port

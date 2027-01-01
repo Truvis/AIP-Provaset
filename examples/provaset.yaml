@@ -66,6 +66,10 @@ ssh:
 # "provaset logins --config FILE --forget TARGET". The list lies in content.state_dir.
 # devices_file: /secrets/devices/devices.yaml
 
+# Where real tests run, and where not. examples/rules.yaml explains it. Without a file,
+# tests that only ask a machine are made, and none that touch the program with the flaw.
+# rules_file: /config/rules.yaml
+
 report:
   # One file per scan round, named by its UTC start time, for example
   # report-20261224T010000Z.json. The scanner does not delete old reports.

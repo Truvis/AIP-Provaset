@@ -7,7 +7,7 @@
   "additionalProperties": false,
   "required": ["schema_version", "scanner_version", "generated_at", "strict", "content", "targets", "summary"],
   "properties": {
-    "schema_version": {"description": "1.1 added kind, review, exploited and affected to findings, bundles to content, and row_data, containers and incomplete to targets. 1.2 is the one with links to threat reports. 1.3 added unless to findings, place to affected packages, not_compared to targets, and device and parts to the summary of the facts. A report of a lower version has none of what a higher one added.", "enum": ["1.0", "1.1", "1.2", "1.3"]},
+    "schema_version": {"description": "1.1 added kind, review, exploited and affected to findings, bundles to content, and row_data, containers and incomplete to targets. 1.2 is the one with links to threat reports. 1.3 added unless to findings, place to affected packages, not_compared to targets, and device and parts to the summary of the facts. 1.4 and 1.5 belong to other branches. 1.6 added tried to findings and targets, and tests to content. A report of a lower version has none of what a higher one added.", "enum": ["1.0", "1.1", "1.2", "1.3", "1.6"]},
     "scanner_version": {"type": "string", "minLength": 1, "maxLength": 64},
     "generated_at": {"$ref": "facts.schema.json#/$defs/timestamp"},
     "strict": {"description": "True when --strict was given or when stale content forced it.", "type": "boolean"},
@@ -42,6 +42,15 @@
           "findings": {"items": {"properties": {"unless": false, "affected": {"items": {"properties": {"place": false, "newer_branch": false}}}}}}
         }}}}
       }
+    },
+    {
+      "if": {"required": ["schema_version"], "properties": {"schema_version": {"enum": ["1.0", "1.1", "1.2", "1.3"]}}},
+      "then": {
+        "properties": {
+          "content": {"properties": {"tests": false}},
+          "targets": {"items": {"properties": {"tried": false, "findings": {"items": {"properties": {"tried": false}}}}}}
+        }
+      }
     }
   ],
   "$defs": {
@@ -72,7 +81,75 @@
         "key_id": {"type": "string", "maxLength": 64},
         "detections_loaded": {"$ref": "#/$defs/count"},
         "detections_skipped": {"type": "array", "items": {"$ref": "#/$defs/skipped"}},
-        "bundles": {"description": "Every bundle the index lists.", "type": "array", "items": {"$ref": "#/$defs/bundle"}}
+        "bundles": {"description": "Every bundle the index lists.", "type": "array", "items": {"$ref": "#/$defs/bundle"}},
+        "tests": {
+          "description": "What became of the real tests of the content. Absent when it has none.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["loaded", "added"],
+          "properties": {
+            "loaded": {"$ref": "#/$defs/count"},
+            "added": {"description": "Those that came with a key that may only add.", "$ref": "#/$defs/count"},
+            "skipped": {"type": "array", "items": {"$ref": "#/$defs/skipped"}},
+            "problems": {"description": "Why the content has no real tests, or why a part of them is missing.", "type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 1000}}
+          }
+        }
+      }
+    },
+    "test_name": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 60},
+    "try_result": {"description": "shut holds for the door that was tried, as the account that tried it, from the place where it was tried, at that moment.", "enum": ["open", "shut", "not_checked"]},
+    "tried_door": {
+      "description": "What a real test found out about a door that an attacker needs for this flaw.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["test", "door", "result", "text", "reviewed"],
+      "properties": {
+        "test": {"$ref": "#/$defs/test_name"},
+        "door": {"$ref": "#/$defs/test_name"},
+        "result": {"$ref": "#/$defs/try_result"},
+        "text": {"type": "string", "minLength": 1, "maxLength": 1000},
+        "reviewed": {"type": "boolean"}
+      }
+    },
+    "tried": {
+      "description": "One real test with everything that a person needs to do it again (docs/REAL_TESTS.md section 6).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["test", "version", "title", "door", "class", "result", "took_ms", "exchange", "flaws", "reviewed"],
+      "properties": {
+        "test": {"$ref": "#/$defs/test_name"},
+        "version": {"type": "integer", "minimum": 1},
+        "title": {"type": "string", "minLength": 1, "maxLength": 200},
+        "door": {"$ref": "#/$defs/test_name"},
+        "class": {"enum": ["asks", "touches"]},
+        "result": {"$ref": "#/$defs/try_result"},
+        "text": {"type": "string", "maxLength": 200},
+        "shut_by": {"type": "string", "maxLength": 200},
+        "reason": {"description": "Why nothing was found out.", "type": "string", "minLength": 1, "maxLength": 500},
+        "as": {"type": "string", "maxLength": 200},
+        "from": {"type": "string", "maxLength": 200},
+        "to": {"type": "string", "maxLength": 300},
+        "at": {"$ref": "facts.schema.json#/$defs/timestamp"},
+        "took_ms": {"$ref": "#/$defs/count"},
+        "exchange": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["step", "sent", "outcome"],
+            "properties": {
+              "step": {"type": "string", "pattern": "^[a-z-]{1,20}$"},
+              "sent": {"description": "What went out. It never holds an account or a password.", "type": "string", "minLength": 1, "maxLength": 500},
+              "outcome": {"enum": ["answered", "refused", "silent", "unclear", "not-asked"]},
+              "got": {"type": "object", "maxProperties": 16, "additionalProperties": {"type": "array", "maxItems": 200, "items": {"type": "string", "maxLength": 200}}},
+              "why": {"type": "string", "maxLength": 300}
+            }
+          }
+        },
+        "repeat": {"description": "A line that a person can type to see the same.", "type": "string", "maxLength": 4096},
+        "flaws": {"description": "The findings of this target that the test answers for.", "type": "array", "minItems": 1, "items": {"$ref": "detection.schema.json#/$defs/id"}},
+        "reviewed": {"description": "False for a test that no person has read, and for every one that came with a key that may only add.", "type": "boolean"}
       }
     },
     "bundle": {
@@ -217,6 +294,7 @@
         "installed_version": {"type": "string", "maxLength": 256},
         "fixed_version": {"type": "string", "maxLength": 256},
         "evidence": {"type": "array", "items": {"$ref": "#/$defs/fact_value"}},
+        "tried": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/tried_door"}},
         "missing_facts": {
           "description": "Canonical paths the verdict depended on and could not use: facts that are unknown, or a fact that an expression failed on, in which case notes has the error.",
           "type": "array",
@@ -317,6 +395,7 @@
           "uniqueItems": true,
           "items": {"enum": ["linux", "programs", "windows", "network"]}
         },
+        "tried": {"description": "The real tests that were meant for this target, those that found an open door first.", "type": "array", "minItems": 1, "items": {"$ref": "#/$defs/tried"}},
         "detections_evaluated": {"$ref": "#/$defs/count"},
         "detections_failed": {
           "description": "Detections whose evaluation returned an error on this target, and those whose probe read no version there.",

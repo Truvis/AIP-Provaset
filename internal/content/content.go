@@ -79,6 +79,7 @@ import (
 	"time"
 
 	"provaset/internal/model"
+	"provaset/internal/realtest"
 	"provaset/internal/rows"
 )
 
@@ -228,6 +229,11 @@ type Set struct {
 	// could not be used of it. Nil when the index lists none. The methods
 	// of a nil Data say that there is no row data.
 	Rows *rows.Data
+	// Tests are the real tests that belong to the set, sorted by id, and TestsInfo says
+	// what became of the file that holds them (docs/REAL_TESTS.md section 9). AllTests has
+	// those of both parts of the content.
+	Tests     []realtest.Loaded
+	TestsInfo model.TestsInfo
 	// Source is where the set came from. It never contains the token.
 	Source string
 	// IndexSHA256 is the digest of the bytes of the index. The catalogue of a
@@ -261,6 +267,9 @@ func (s *Set) Info(now time.Time) model.ContentInfo {
 		DetectionsLoaded:  len(s.Detections),
 		DetectionsSkipped: append([]model.SkippedDetection{}, s.Skipped...),
 		Bundles:           s.Rows.Bundles(),
+	}
+	if i := s.TestsInfo; i.Loaded+i.Added+len(i.Skipped)+len(i.Problems) > 0 {
+		info.Tests = &i
 	}
 	if s.Index != nil {
 		info.ContentVersion = s.Index.ContentVersion

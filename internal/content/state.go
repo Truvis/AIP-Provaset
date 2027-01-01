@@ -640,18 +640,21 @@ func loadActiveFor(stateDir string, now time.Time, engine string, c checks) (*Se
 	}
 	set, err := loadRecord(stateDir, doc.Active, now, engine, true, c)
 	if err == nil {
+		set.loadTests(stateDir, engine, false)
 		return set, nil
 	}
 	// A pull may have replaced the active set while it was being read.
 	if again, _, rerr := readState(stateDir); rerr == nil && again.Active != nil && again.Active.Dir != doc.Active.Dir {
 		doc = again
 		if set, err = loadRecord(stateDir, doc.Active, now, engine, true, c); err == nil {
+			set.loadTests(stateDir, engine, false)
 			return set, nil
 		}
 	}
 	if doc.LastKnownGood != nil {
 		if lkg, lerr := loadRecord(stateDir, doc.LastKnownGood, now, engine, true, c); lerr == nil {
 			lkg.LastKnownGood = true
+			lkg.loadTests(stateDir, engine, false) // they belong to one index, mostly not to this one
 			return lkg, nil
 		}
 	}

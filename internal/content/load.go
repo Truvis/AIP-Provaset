@@ -143,6 +143,7 @@ func loadDir(dir, trustDir string, allowUnsigned bool, now time.Time) (*Set, err
 		Stale:    now.After(idx.ExpiresAt),
 	}
 	sortSet(set)
+	set.dirTests(src, keys, model.EngineVersion, false)
 	return set, nil
 }
 
@@ -195,5 +196,6 @@ func loadUnsigned(src *dirSource) (*Set, error) {
 		set.Raw[det.ID] = raw
 	}
 	sortSet(set)
+	set.unsignedTests(src)
 	return set, nil
 }

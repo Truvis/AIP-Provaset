@@ -85,6 +85,9 @@ func (s *scanner) web(ctx context.Context, tr *model.TargetReport, found *answer
 		tr.Incomplete = append(tr.Incomplete, fmt.Sprintf("%d of %d detection(s) with a probe got no version from the server that they could compare, so they decided nothing",
 			len(tr.DetectionsFailed), len(tr.DetectionsFailed)+tr.DetectionsEvaluated))
 	}
+	if tr.Error == "" {
+		s.tries(ctx, tr, *found, s.webPlace(tr.Target))
+	}
 }
 
 // ReasonNoProbe is Result.Reason of a detection that does not look at web
