@@ -146,7 +146,7 @@ def attack(detection: Path, form: dict[str, Any], rows: list[dict[str, Any]], sc
         cases_ += _by_facts(detection, maker, name, scanner)
         reached = [r for r in by_machine.get(name, []) if r.reached]
         cases_ += [as_case(r) for r in reached]
-        state = next((r for r in states or [] if r["state"] == STATE_OF.get(name)), None)
+        state = next((r for wanted in STATE_OF.get(name, ()) for r in states or [] if r["state"] == wanted), None)
         if state and state["proven"] == "yes":
             cases_.append({"id": f"{name}/state/{state['state']}", "step": STEP_OF[name], "build": state.get("fixture") or state["state"], "truth": state.get("truth", "exposed"),
                            "truth_by": "The state was built and proven (proof.json)." if "truth" in state else "Nobody has said whether this machine is open, so it is judged as if it were.",
@@ -184,7 +184,7 @@ def attack(detection: Path, form: dict[str, Any], rows: list[dict[str, Any]], sc
 
 
 # Classes whose case is a state of the table, and the step of the contract that it is.
-STATE_OF = {"old-process": "old-process-of-a-listed-server", "empty-value": "empty-value", "leftover-of-a-package": "sibling-package-only"}
+STATE_OF = {"old-process": ("old-process-of-a-listed-server", "fixed-package-old-process"), "empty-value": ("empty-value",), "leftover-of-a-package": ("sibling-package-only",)}
 STEP_OF = {"old-process": "program replaced", "empty-value": "empty text", "leftover-of-a-package": "only a sibling"}
 
 

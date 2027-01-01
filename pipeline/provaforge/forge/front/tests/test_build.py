@@ -104,3 +104,18 @@ def test_from_the_pages_to_the_score(work, scanner):  # noqa: F811
     # A quote that is gone is noticed at the gate, not only when the flaw is opened again.
     change_page(work, lambda page: page.replace("resolver", "resolvers"))
     assert pages.quotes_again(work, CVE, claims) != []
+
+
+def test_a_condition_that_is_told_in_words_only_is_named_for_the_person():
+    """"Only with unsafe rules in RewriteRule": the directive can be read, and what is unsafe about a rule cannot."""
+    from types import SimpleNamespace
+
+    from provaforge.forge.front import fill
+
+    def claim(name, setting, test):
+        return {"id": name, "kind": "precondition", "setting": setting, "test": test, "statement": f"The statement of {name}.", "about": {"module": None}}
+
+    form = {"slots": [{"slot": "used_with", "claims": ["c07"]}, {"slot": "module_of", "claims": ["c06", "c07", "c08"]}]}
+    filler = SimpleNamespace(claims=[claim("c06", None, None), claim("c07", "RewriteRule", "is_set"), claim("c08", "RewriteRule", "other"), claim("c09", "Other", "other")], lines=["c09 is a condition that no test can hold (Other)."])
+    got = fill._not_looked_at(filler, form)
+    assert [line.split(" ")[0] for line in got] == ["c06", "c08"] and all(fill.FALSE_ALARM in line for line in got)

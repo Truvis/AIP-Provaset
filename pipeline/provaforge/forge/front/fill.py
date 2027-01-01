@@ -27,7 +27,7 @@ from . import compare, names, pages, vendor_rows
 # Stands in each line for a person about something that the pages name and the check does not read. Where nobody looks, such
 # a check is not published (daily/place.py).
 FALSE_ALARM = "so it can call a machine exposed that is not"
-RULES = "1.4"  # raised when the same claims would fill another form. Every form of an older version is then opened again
+RULES = "1.5"  # raised when the same claims would fill another form. Every form of an older version is then opened again
 MANAGER = {"deb": "dpkg", "rpm": "rpm", "apk": "apk"}
 SWITCHES = ("is_on", "is_off", "is_set", "is_not_set", "is_not_empty")
 OPPOSITE = {"is_on": "is_off", "is_off": "is_on", "is_set": "is_not_set", "equals": "not_equals", "contains": "contains_not", "is_not_empty": "is_not_set"}
@@ -981,12 +981,14 @@ BUILDERS = {
 
 
 def _not_looked_at(f: "_Filler", form: dict[str, Any]) -> list[str]:
-    """Conditions that both readers have and that stand in no slot, because the pages tell them without a setting. The check is
+    """Conditions that both readers have and that stand in no slot, because the pages tell them without a setting or a value. The check is
     louder than the documents then, and the person who reviews has to know."""
     used = {name for slot in form["slots"] if slot["slot"] not in ("program", "module_of", "file", "units", "carriers") for name in slot["claims"]}
     flawed = {names.module(c["about"]["module"]) for c in f.claims if c["kind"] == "flawed_part"} - {None}
     return [compare._line(f"{c['id']} is a condition that this check does not look at, {FALSE_ALARM}: {c['statement']}")
-            for c in f.claims if c["kind"] == "precondition" and not c["setting"] and c["id"] not in used and not (c["test"] is None and names.module(c["about"]["module"]) in flawed)][:4]
+            for c in f.claims if c["kind"] == "precondition" and c["id"] not in used
+            # "With unsafe rules": the directive is named, and what makes it unsafe is told in words only.
+            and (not c["setting"] or c["test"] == "other" and not any(line.startswith(f"{c['id']} ") for line in f.lines)) and not (c["test"] is None and names.module(c["about"]["module"]) in flawed)][:4]
 
 
 def _unreadable(claims: list[dict[str, Any]]) -> str | None:
