@@ -2,6 +2,7 @@ package report
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -93,6 +94,20 @@ func TestThePictureHasEachMachineOnce(t *testing.T) {
 	}
 	if got[page.FillAttend] != lost || got[page.FillExposed]+got[page.FillVersion] != len(used) {
 		t.Errorf("%+v, and %d machines without such a flaw were not checked, %d have one", p.Dots.Parts, lost, len(used))
+	}
+	// The numbers of the attack: 35 of the 103 machines with such a flaw were not checked.
+	seen := *doc
+	seen.Machines.InScope, seen.Machines.Checked, seen.Machines.Late, seen.Machines.Never, seen.Machines.Failed = 495, 307, 188, 0, 0
+	seen.Findings.UsedOn, seen.Findings.UsedProven, seen.Findings.UsedLost = 103, 11, 35
+	if p, err = page.Build(&seen, core.MaxReportRows); err != nil {
+		t.Fatal(err)
+	}
+	var parts []int
+	for _, x := range p.Dots.Parts {
+		parts = append(parts, x.N)
+	}
+	if !slices.Equal(parts, []int{11, 92, 239, 153}) {
+		t.Errorf("495 machines: %+v", p.Dots.Parts)
 	}
 }
 
