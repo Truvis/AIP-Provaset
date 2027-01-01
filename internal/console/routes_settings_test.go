@@ -50,7 +50,7 @@ func settingsAndPeople(t *testing.T, c *client) {
 	t.Helper()
 	// Detection content and its checks.
 	const checks = "/settings/content/checks"
-	c.page(checks, "7 checks", "Version and setting", "By version alone", "Alpine 3.19", "No data, so no flaw of its packages is found")
+	c.page(checks, "7 checks", "Version and setting", "Systems", "Alpine 3.19", "No data. Only ")
 	c.page(checks+"?conditions=true", "Version and setting")
 	c.page(checks+"?origin=feed&platform=debian+12&group=security&product=openssl&type=version", "CVE-")
 	c.page(checks+"/CVE-2024-6387", "What it looks at", "sshd.logingracetime", "Machines", "Not checked", "Who stands behind it")

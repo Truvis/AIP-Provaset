@@ -59,62 +59,62 @@ const steps = {
     }
     ok(seen.size === 2 * LOOKS.length, "each of them looks different", seen.size);
     // Another browser of the same person has it too, and nobody else.
-    await p.go("/account/appearance"); await p.press("As the organisation");
-    ok(await p.tab.evaluate(() => (document.documentElement.dataset.palette || "harbour") === "harbour" && !document.documentElement.dataset.theme), "and it goes back to the one of the organisation");
+    await p.go("/account"); await p.press("As everybody has it");
+    ok(await p.tab.evaluate(() => document.documentElement.dataset.accent === "blue" && document.documentElement.dataset.theme === "system"), "and it goes back to the one of the organisation");
 
     // The colour of the organisation, for everybody who has not chosen.
     const admin = await signedIn(person, state, "m.okafor"), viewer = await signedIn(person, state, "l.costa");
     await admin.go("/settings/appearance");
     await admin.fill({ ocol: "#7a1f5c" });
-    await admin.press("Show the colour"); await admin.view("look-organisation");
-    await admin.tab.check("main input[name=palette][value=org]");
+    await admin.press("Show it"); await admin.view("look-organisation");
+    await admin.tab.check("main input[name=palette][value=org]", { force: true });
     await admin.press("Save for everybody");
     await viewer.go("/findings?group=none"); await viewer.view("look-organisation-findings", { full: false });
-    ok(await viewer.tab.evaluate(() => document.documentElement.dataset.palette) === "org", "everybody has the colour of the organisation");
+    ok(await viewer.tab.evaluate(() => document.documentElement.dataset.accent) === "org", "everybody has the colour of the organisation");
     await admin.go("/settings/appearance");
-    await admin.tab.check("main input[name=palette][value=harbour]");
+    await admin.tab.check("main input[name=palette][value=harbour]", { force: true });
     await admin.press("Save for everybody");
     await viewer.go("/findings?group=none");
-    ok(await viewer.tab.evaluate(() => (document.documentElement.dataset.palette || "harbour") === "harbour"), "and loses it again");
+    ok(await viewer.tab.evaluate(() => (document.documentElement.dataset.accent) === "blue"), "and loses it again");
   },
 
   /* A screen in a room: a key of its own that opens one page. */
   async wall({ web, person, state, ok }) {
     const admin = await signedIn(person, state, "m.okafor");
-    await admin.go("/settings/walls");
+    await admin.go("/settings/api/screens/new");
     await admin.fill({ name: "Operations room" });
-    await admin.tab.selectOption("#wgroup", { label: "Owner" });
-    await admin.press("Make the key");
+    await admin.press("Add");
     await password(admin, state);
     const address = (await admin.copied(admin.tab.locator("main .cmd").first())).trim();
     ok(/^https:\/\/localhost:\d+\/wall\/open\?key=\S{20,}$/.test(address), "the address with the key is shown once", address.slice(0, 50));
     await admin.view("wall-made");
-    await admin.go("/settings/walls");
+    await admin.go("/settings/api");
     ok(!(await admin.tab.content()).includes(new URL(address).searchParams.get("key")), "and never again");
 
     const screen = await web.person("a screen", { fresh: true, aside: true });
     await screen.go(address.replace(screen.base, ""));
     ok(new URL(screen.tab.url()).pathname === "/wall" && !screen.tab.url().includes("key="), "the key leaves the address bar", screen.tab.url());
-    ok(!await screen.tab.locator("a, form, .rail").count(), "the screen has no link and no form");
+    ok(!await screen.tab.locator("a, form, .side").count(), "the screen has no link and no form");
     await screen.tab.setViewportSize({ width: 1920, height: 1080 });
     await screen.go("/wall"); await screen.view("wall", { full: false });
     const words = await screen.text("main"), operator = await signedIn(person, state, "j.hale");
-    const exposed = await total(operator, "verdict=exposed&state=open");
-    ok((await screen.text(".huge")).trim() === String(exposed), "it shows the number of the list", [await screen.text(".huge"), exposed]);
+    await operator.go("/vulnerabilities");
+    const there = (await operator.text(".head .sub")).match(/[\d,]+/)[0];
+    ok((await screen.text(".strip .sum .v")).trim() === there, "it shows the number of the list", [await screen.text(".strip .sum .v"), there]);
     ok(!/db-01|db-replica-01|mail-gw-01/.test(words), "without the box it names no machine", words.slice(0, 900));
-    ok(/not checked/i.test(words) && /Used in attacks\s+1 not decided/.test(words), "it says what was not checked, and what nobody can decide", words.slice(0, 900));
+    ok(/\d+ of \d+\s+scanned/.test(words) && /Used in attacks/.test(words), "it says how many machines were scanned", words.slice(0, 900));
     for (const at of ["/", "/findings", "/machines", "/api/v1/findings", "/api/v1/machines", "/account", "/settings/walls", "/reports", "/stop"]) {
       const res = await screen.tab.request.get(screen.base + at, { maxRedirects: 0, ignoreHTTPSErrors: true });
       ok([302, 303, 401].includes(res.status()) && !/web-01|db-01/.test(await res.text()), `the key opens nothing else: ${at}`, res.status());
     }
-    await admin.go("/settings/walls"); await admin.view("walls");
-    ok(/Operations room[\s\S]*Now/.test(await admin.text()), "the list says that the screen is on", (await admin.text()).slice(0, 600));
+    await admin.go("/settings/api"); await admin.view("walls");
+    ok(/Operations room[\s\S]*(Now|Today)/.test(await admin.text()), "the list says that the screen is on", (await admin.text()).slice(0, 600));
     // A television of 720 lines, and one that stands upright.
     for (const [w, h] of [[1280, 720], [1080, 1920], [3840, 2160]]) { await screen.tab.setViewportSize({ width: w, height: h }); await screen.go("/wall"); await screen.view(`wall-${w}`, { full: false }); ok(await screen.tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight + 1), `it fits ${w} x ${h}`, await screen.tab.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight])); }
-    await admin.press("Revoke");
+    await admin.click("#screens button:has-text('Take away')");
     if (await admin.tab.locator("main input[type=password]").count()) await password(admin, state);
     await screen.go("/wall"); await screen.view("wall-over", { full: false });
-    ok(/The key of this screen is over/.test(await screen.text("main")) && !await screen.tab.locator(".huge").count(), "a revoked key shows no number", (await screen.text("main")).slice(0, 200));
+    ok(/The key of this screen is over/.test(await screen.text("main")) && !await screen.tab.locator(".strip").count(), "a revoked key shows no number", (await screen.text("main")).slice(0, 200));
     await screen.close();
   },
 

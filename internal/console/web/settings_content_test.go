@@ -97,7 +97,7 @@ func TestFactsOfAnExpression(t *testing.T) {
 func TestChecks(t *testing.T) {
 	const page = "/settings/content/checks"
 	v := visit(t, demo.Options{Size: demo.Large}, "l.costa")
-	a := v.get(page).has(t, 200, "Checks", "OpenSSH", "Version and setting", "Open here", "False alarms", "Not read", "By version alone", "Debian 12", "No data, so no flaw of its packages is found")
+	a := v.get(page).has(t, 200, "Checks", "OpenSSH", "Version and setting", "Open here", "False alarms", "Not read", "Systems", "Debian 12", "No data. Only ")
 	a.hasNot(t, "0xc", "wait for a review")
 	v.checkPage(a)
 	v.get(page+"?q=expat").has(t, 200, "expat")

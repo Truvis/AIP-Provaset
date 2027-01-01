@@ -56,9 +56,10 @@ type checkRow struct {
 type platformRow struct {
 	Name, Href, Read      string
 	Machines, Known, None string
-	// NoData is set for a system that has machines here and no version data: no flaw of its
-	// packages is found.
+	// NoData is set for a system that has machines here and no version data: only checks of
+	// their own look at it.
 	NoData bool
+	Only   string // what looks at it all the same
 }
 
 // waitRow is a file that waits for a person.
@@ -250,7 +251,7 @@ func (s *Server) platformRows(ctx context.Context, r *Request, page *checksPage)
 		return err
 	}
 	for _, x := range c.Without {
-		page.Platforms = append(page.Platforms, platformRow{Name: core.Visible(systemName(x.System), 100), Machines: num(x.Machines), NoData: true})
+		page.Platforms = append(page.Platforms, platformRow{Name: core.Visible(systemName(x.System), 100), Machines: num(x.Machines), NoData: true, Only: map[bool]string{true: "No data. Only " + count(x.Studied, "check looks", "checks look") + " at it", false: "No data, and no check looks at it"}[x.Studied > 0]})
 	}
 	for _, x := range c.Platforms {
 		row := platformRow{Name: platformName(x.Platform), Href: address("/settings/content/checks", url.Values{"platform": {x.Platform}}), Read: dueDay(r.Now, x.ReadAt), Machines: num(x.Machines), Known: num(x.FixKnown)}
