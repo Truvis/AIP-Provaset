@@ -348,7 +348,7 @@ orders.merge(...) -> dict                             # work orders with the num
 | --- | --- |
 | `attacks/rows.py`, `facts.py` | Classes that need no container: published and made-up versions on every release with a row, and facts written by code |
 | `attacks/place.py`, `text.py`, `moment.py` | Classes that change one thing on a machine: what starts the program, how the text is written, what is older than the disk |
-| `recipes.yaml`, `kits.py` | How the lab runs a program: 25 recipes for 11 programs on systemd, OpenRC, Upstart and none, each with the program's own test command |
+| `recipes.yaml`, `kits.py` | How the lab runs a program: 26 recipes for 11 programs on systemd, OpenRC, Upstart and none, each with the program's own test command |
 | `on_demand.py` | Images with exactly the builds of one flaw: the last one without the fix and the first one with it, from snapshot.debian.org or the archive of MongoDB, checked by their digests. For Apache, Postfix, MongoDB, Samba on Debian, and the kernel |
 | `vm.py` | The states of a kernel module and of a kernel setting. The kernel of the image runs in an emulator, without help of the processor and without a network, about two minutes for ten states. modprobe and `/proc` say what is true |
 | `space.py` | What the lab may use of the disk. Below 2.5 GB free it makes nothing. The images of a flaw go when its machines were asked, and what a run left that was cut off goes before the next one |
@@ -423,7 +423,7 @@ orders.merge(...) -> dict                             # work orders with the num
 
 **In the back half:**
 
-- The lab knows eleven programs and the kernel. A form about any other one falls back to its versions, because its states stay unproven. Nothing is built for `service-used`, `listening-service`, `program-module` and `outside-answer`: the first two have no setting to test, the others need a module of a program or a connection.
+- The lab knows eleven programs and the kernel. A form about any other one falls back to its versions, because its states stay unproven. Nothing is built for `service-used`, `listening-service` and `outside-answer`: the first two have no setting to test, the last one needs a connection. `program-module` is built for Apache only.
 - The kernel in the emulator is the one of Debian's cloud images. It has the modules for networks and ciphers and no drivers, so a flaw in a driver stays unproven. Ubuntu and Red Hat are read by their rows only, no kernel of theirs was started. A module that is built in and one that is blocked on the boot line are tried on facts only.
 - An old build does not always fit into a release that came later. Then the next older release is tried, and when none fits, the states stay unproven.
 - Each program runs on one or a few releases. "Held" means held there.
