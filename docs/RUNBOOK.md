@@ -180,7 +180,7 @@ Without the second step nobody has approved the batch, the index names nobody, a
 5. *How old each list is.*
 6. *Open these rows.* One row of each kind of change, then the worst ones, and some by lot, ten in all. Open each page and compare. One that is wrong means that the reader of that list is wrong: stop, and do not approve.
 
-**A first batch has nothing to compare with.** This is so for the very first one and for the first one after all version data was taken out. Its page shows the size of each list beside the size that is expected, and more than 10% below that is over the limit. Compare the numbers yourself: half a list is visible nowhere else.
+**A first batch has nothing to compare with.** This is so for the very first one and for the first one after all version data was taken out. Its page shows the size of each list beside the size that is expected, and more than 10% below that is over the limit. Programs, Windows and network devices have one line for each kind, and a file of theirs that is a quarter below is over the limit. A file that is not there at all is named under "What is unusual". Compare the numbers yourself: half a list is visible nowhere else.
 
 **The limits**, for one release with its minor releases:
 
@@ -192,20 +192,23 @@ Without the second step nobody has approved the batch, the index names nobody, a
 | Ubuntu: rows that are gone. Ubuntu has no words for "not affected" and takes the row away | 500 rows |
 | Debian sid: fixes in a version that the package already had | 200 rows |
 | Packages of the kernel, for Ubuntu, Red Hat and Alpine | 1% of the rows of the release, for each kind |
+| One file about Windows, a device, programs or libraries: flaws of which some version is told less than before | 10 flaws of each kind, and a tenth of the file |
+| The tables in such a file by which versions are placed: the months, days and hotpatches of Windows, the order of updates, the way in which versions are compared | none, but for an update that came out since |
 | A row of a minor release of Red Hat that takes back what the row of the major release says | none |
 | Lower severities, and entries that left the list of exploited flaws | 1% of the list, and more than 20 |
 
-They come from four weeks of real lists of Debian and Ubuntu (`docs/research/version_data_changes.md`). For Red Hat and Alpine nobody has counted. **Approve often.** After a day almost nothing is over a limit. After a week the newest Ubuntu usually is, because more than 10% of its list is new.
+They come from four weeks of real lists of Debian and Ubuntu, and for everything that is no package from five weeks of the CVE List and one week of all makers (`docs/research/version_data_changes.md`). For Red Hat and Alpine nobody has counted. **Approve often.** After a day almost nothing is over a limit. After a week the newest Ubuntu usually is, because more than 10% of its list is new.
 
 **All details** stand behind it, for the case that something looks odd:
 
 1. *Gate.* "STOPPED" stands there when something is over a limit.
 2. *Feeds.* "old bundles kept" means that a feed was not read. The reason stands next to it. The batch can be released, and hosts of that platform get older data.
 3. *Every removed row* and *Every lowered row.* Each one can take a finding away or make it weaker: a package that was affected and is undetermined now counts as lowered. A row of a minor release of Red Hat stands here when it says less than the row of the major release, because the scanner asks the minor release first. *Undetermined before, not affected now* is the same for a flaw about which nobody knew. Open the source page of some of them, and of every one that concerns software you know to be exposed.
+   **Windows, devices, programs and libraries.** One flaw has statements there about many versions, and nobody sees from two lines whether one was taken away. So the old and the new file are asked about the same versions, with the rule of the scanner, and what a version is told less stands here with that version as an example. "Called repaired in a version that was known before, and the list named no repair until now" is the one to look at first: a repair in an old version hides a flaw on every machine and looks like good news.
 4. *Got a fix*, *Fixes in a version that the package already had* and *Packages with their first fix.* A fixed version that is too low ends the finding on every host, as if the row were gone, and so does the version that is in the archive today when it is not the fix. Open the source page of every fix in a version that the package already had, and of some of the first fixes. A version that looks like nothing the package ever had is a reason to stop.
 5. *Packages that lost their list of published versions* and *Older versions that a release is now said to have published.* The scanner believes "not affected" only about a build that can come from the release. On an ordinary day both lists are empty.
 6. *Titles and severities* and *Known exploited CVEs.* Red Hat lowers a severity now and then, and an entry hardly ever leaves the KEV data. Look up every one that left it.
-7. *Rows drawn by lot.* Fifty of them, in case you want more than the three on the first page.
+7. *Rows drawn by lot.* Fifty of them, and one from each file about something else than packages, in case you want more than the three on the first page.
 8. *What the feeds said that has no row.* The reasons are the known ones, and no number jumped. "Written as undetermined" and "under investigation" are normal, a few hundred per feed.
 
 **Fixes that only subscribers of Ubuntu Pro get.** When everybody got a newer version of the software after such a fix, Ubuntu's records do not say whether that version has it. The run then asks for Ubuntu's VEX document of the CVE, one small file each, and takes its answer about the version of today. The report names every document under the feed. A few builds for everybody are not affected and only Ubuntu's own tracker says so. They stand in `pipeline/provaforge/data/ubuntu_corrections.json` with the reason and the day on which a person looked. Nobody looks for new ones by itself: when somebody reports a finding with "The fix is only in Ubuntu Pro" that is wrong, read the changelog and the source of the build, add an entry with your reason, and make the bundles again. An entry that the records have overtaken is named in the report and can go.
@@ -227,6 +230,7 @@ On a test machine without a developer, `scripts/get-version-data.sh` does all of
 | RHEL lacks a fix of the last days | Red Hat makes its archive about once a week, and rows are as old as `feed_time` of the file | Wait for the next archive. `https://security.access.redhat.com/data/csaf/v2/vex/changes.csv` shows when a document changed |
 | The rows of SUSE grow to more than three times their number and stop the gate | The first run after 2026-12-26: open flaws are in them again | Look at the numbers and take them with `--accept-move`, once |
 | "These rows of SUSE come from the records of its updates alone" | The OVAL files on ftp.suse.com could not be read, and there were no older rows | The reports say that flaws without an update are not listed. Run again. The next good run puts the whole rows in place |
+| "a version about which nobody knew is not affected now" for many flaws of one file, right after an update of this program | A new rule or a new line in a table of this program decides what was open before | Read in the changelog what changed, look at some of the flaws, and accept it once |
 | One row is wrong | | `RELEASE_ARGS="--revoke-row CVE-2024-6387/debian/12/openssh"`, for a module stream with `/php:7.2` at the end. `--unrevoke-row` takes it back |
 | One CVE is wrong everywhere | | An entry with `takes_back: id` in `content/withdrawn.yaml` (section 5). `REVOKE` does not do it: that takes back our own detection only |
 | "105 files about something else than packages are new" stands under *Gate*, and nothing stops | The first run after `make content-gather` | Look at some of the rows drawn by lot. A new file about a program, Windows or a device takes no finding away: a version is affected when one file says so |
@@ -268,7 +272,7 @@ The sources are asked at the same time, each one politely. Every step is a proce
 
 `work/gather/gathered.json` has the state of every source. `provaforge bundle --gathered work/gather` reads it, and the change report names each maker that did not answer. In a hurry: `GATHER_ARGS="--only windows"` asks for one kind, and `--offline` makes the rows again from what is on the disk, for example after a change of a table.
 
-**In the repository** the workflow `version-rows` does this each night. It is off like the others, until the variable `PROVAFORGE_VERSION_DATA_ENABLED` is `true`. It needs no secret, holds a token that can only read, and leaves its work in the cache of the default branch. The run that makes the batch restores the newest cache and adds `--gathered work/gather`.
+**In the repository** the workflow `version-data` does this each day, before it makes the batch (section 3.6). So a batch that is offered there has the same four kinds as the one that `scripts/get-version-data.sh` makes, by the same two programs. It holds a token that can only read while it does that. What the makers said stays in the cache of the default branch, and the next run goes on there. After 160 minutes the run makes the batch with what it has, and the change report names every maker that it did not get to. GitHub deletes a cache that nobody used for seven days. Then the next run asks for everything again.
 
 ### 3.5 End of support of a release
 
@@ -379,7 +383,7 @@ Once: finish sections 1, 2.2 and 3.2, then set `PROVAFORGE_VERSION_DATA_ENABLED`
 
 At every batch:
 
-1. **Open the pull request** "Version data of <day>: approve or refuse". The workflow `version-data` makes it each day and renews it until somebody approves. Its text is the summary (section 3.4 says what each part means). Open the rows that it names.
+1. **Open the pull request** "Version data of <day>: approve or refuse". The workflow `version-data` makes it each day and renews it until somebody approves. The first run takes one to two hours, because it asks the makers of programs, Windows and network devices for some 5,000 documents, and later ones about half an hour. Its text is the summary (section 3.4 says what each part means). Open the rows that it names.
 2. **Get its branch.** The second line also replaces an older offer that you had here:
 
    ```sh

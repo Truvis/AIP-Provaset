@@ -61,6 +61,30 @@ Four habits of the publishers stand behind the large numbers:
 
 **Red Hat's rows for minor releases,** 52,000 of them in the archive of 20 December, all say "fixed in". Not one says "not affected", "no fix" or "nobody knows".
 
+## Windows, devices, programs and libraries
+
+Counted on 1 January 2027. Each of the 105 files was compared with itself a week earlier, with the program that makes the change report (`provaforge/bundles/told.py`): every version that one of the two names was asked about in both.
+
+| List | From where | Compared |
+| --- | --- | --- |
+| CVE List | The state of the whole list at the end of 28 November, 5, 8, 9, 10, 12 and 19 December, as its publisher keeps it under a tag for each day, and the copies of 26 December and 1 January | Programs on Linux and Windows, libraries, and the 41 files about devices as far as the CVE List alone gives them. Devices not from 19 to 26 December |
+| Every other source: Microsoft, the notices of Cisco, Fortinet, Palo Alto Networks, SonicWall and F5, the lists of the makers of programs, the NVD | Two runs of `provaforge gather`, on 26 December and on 1 January. Nobody keeps older states | All 105 files, in this one week |
+
+| Rows after which a version is told less, all files together | The five weeks | The two days 8 to 10 December | The page calls usual |
+| --- | --- | --- | --- |
+| Gone | 2, 0, 1, 6, 0 | 0, 0 | 6 |
+| Nobody knew, and it is not affected now | 2, 3, 0, 0, 6 | 0, 1 | 6 |
+| Affected, and nobody knows now | 2, 0, 0, 0, 0 | 0, 0 | 2 |
+| A version that was affected is not affected now | 1, 0, 0, 0, 0 | 0, 2 | 2 |
+| Repaired in a version that was known before | 0, 1, 0, 0, 0 | 1, 0 | 1 |
+| A change in the tables by which versions are placed | none | none | none |
+
+What they were: Chrome's record of a flaw that was taken back stands in two files. Fortinet corrected 8.0.4 to 8.0.3 in one notice. Synology added the repair of an older line to its record. The six of the last week are Nagios XI, whose writer changed what an unnamed version means.
+
+No file had more than six in a week. *Own conclusion:* ten flaws of one kind in one file need a yes. A new rule in a table of this program decides more than that at once, and stops the first batch after it, which is right: on 1 January 2027 one decided 73 open questions about programs on Windows.
+
+What nobody knows: how many changes Microsoft's documents have in a week with a Patch Tuesday. The one week lies between two of them, and had none.
+
 ## What follows for the limits
 
 *Own conclusions.*

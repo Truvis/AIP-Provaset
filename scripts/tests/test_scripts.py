@@ -95,7 +95,7 @@ esac
             *) echo "a reason of the catalogue" >&2; exit 2 ;;
         esac
         exit 0 ;;
-    *" provaforge.cli gather "*) echo "a message about a maker" >&2; exit "$(cat "$FAKE/gather-code")" ;;
+    *" provaforge.cli gather "*) echo "a message about a maker" >&2; echo '{}'; exit "$(cat "$FAKE/gather-code")" ;;
     *" provaforge.cli bundle "*)
         target=/new; new=$(mounted "$*")/bundles
         mkdir -p "$new"; echo report >"$new/report.md"; echo '{}' >"$new/manifest.json"
@@ -440,6 +440,19 @@ class Content(ScriptTest):
         result, calls = self.version_data()
         self.assertEqual((result.returncode, len(calls)), (2, 1), result.stdout)
         self.assertIn("What was in use stays in use", result.stdout)
+
+    def test_a_program_that_breaks_off_is_no_result(self) -> None:
+        """Python ends with 1 when it breaks off, and 1 is also "done, and a list was not read"."""
+        self.box.installed()
+        (self.box.fake / "signs").touch()
+        (self.box.data / "version-data/work/rows").mkdir(parents=True)
+        docker = self.box.bin / "docker"
+        whole = docker.read_text()
+        docker.write_text(whole.replace("echo '{}'; exit \"$(cat \"$FAKE/gather-code", "exit \"$(cat \"$FAKE/gather-code").replace('mkdir -p "$new"; echo report', 'echo "PermissionError: /downloads" >&2; exit 1; echo report'))
+        result, _ = self.version_data()
+        self.assertRefused(result, "There is no new version data, for the reason above")
+        self.assertIn("PermissionError: /downloads", result.stdout)
+        self.assertIn("The makers could not be asked", result.stdout)  # the stand-in says nothing either
 
     def test_a_yes_is_for_both_parts_of_the_first_run(self) -> None:
         self.box.installed()

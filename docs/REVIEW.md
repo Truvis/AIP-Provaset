@@ -805,6 +805,62 @@ What held: no way was found to get a changed file, a file of another batch or a 
 - **Who can merge into `content/approvals` can write another name.** Nothing compares the name with the account that merged.
 - A lying job can still leave out what is new in a list, call an old list new, or give one line of text as the reason why a list was not taken. The page shows that line in quotation marks.
 
+# The approval against Windows, devices and programs
+
+The approval of version data was built and attacked for the packages of Linux distributions. Files about Windows, devices, programs and libraries came to it by a merge, and nobody but its builder had looked at the seam. A model agent looked at it on 1 January 2027, as the job that reads the lists and lies. Every row of the first table was tried on the code before the repair: the batch passed the gate, and no line of the first page spoke of it.
+
+| What could be taken away | Now | Test |
+| --- | --- | --- |
+| **"No fix" became "fixed in" a version that every machine has had for years.** It counted as a repair that came out | Both files are asked about the same versions. A repair in a version that is not newer than all that the old file names for its branch is a kind of its own, with a limit | test_a_repair_in_an_old_version_is_no_good_news |
+| **The head of a file about Windows:** a hotpatch in the list of full updates, another month of an update, a hotpatch that holds more, another day. No row changes, and the scanner calls other machines repaired | Every change below the newest known update closes the gate | test_the_tables_of_windows |
+| **In the rows of Windows** a hotpatch for an old flaw, a package beside it, the word that a setting is needed taken out, an earlier day | Each is a kind that is counted | test_less_about_windows |
+| **A new branch of a product takes machines over** from the branch before it and names none of its flaws | Each version is asked about in the whole file | test_a_new_branch_takes_versions_away |
+| Another scheme, in which 9.10 is lower than 9.9. Another order of the updates of .NET Framework | Closes the gate | test_another_way_to_compare, test_the_order_of_updates |
+| One version in the middle of a range, behind 400 others of the same flaw | No number of versions ends the look | test_a_long_list_hides_no_version_behind_its_length, test_one_version_in_the_middle_of_a_range |
+| A patch that is named for an old flaw ends it where somebody sees the patch. "Nobody knows" became "not affected" | Both are counted | test_less_about_a_device, test_nobody_knew_and_now_all_is_well |
+| **Half of all rows about Windows in a first batch.** The page said that it shows the size of each list, and these were not in it | One line for each kind beside the expected number, a gate at a quarter less, and the files that are missing by name | test_a_first_batch_names_what_it_lacks |
+
+**The limit was 20 or one hundredth of a file, in rows.** In Chrome's file that were 62, and for Windows one flaw counted up to three times. It is ten flaws now, whatever the size. The real lists of five weeks had at most six in all files together (`docs/research/version_data_changes.md`).
+
+**Sentences that were not true.** The page put "up to 22 in a day are usual" beside the rows of FortiOS, a number that was counted for Debian and Ubuntu. It called a flaw of Windows "one flaw in one package of one release". It wrote "fortios" and "windows-client-11 24h2". A list was "read" when the run that should have read it was stopped: the result of the day before stood there. All four are repaired.
+
+**On GitHub the batch had none of it.** The workflow that asks the makers was another one than the one that makes the batch, and nothing took its work. One does both now. The commands of the workflow were run with stand-ins for the two programs. On GitHub nothing ran.
+
+**What is left.**
+
+- A flaw that is new and comes with a repair that is too old has nothing to be compared with. The same holds for packages.
+- A branch of which no version was known: a first repair there is counted as "first fix" and not as a lie.
+- The rule for Windows exists in Go and not in Python, so there the parts of a statement are compared and not the answers. A change that ends nothing can be counted. The other way round was looked for and not found.
+- What is usual in a week with a Patch Tuesday of Microsoft was not counted.
+
+# Old flaws that nobody can decide
+
+Real Windows machines with the newest programs had up to 17 flaws "version unknown". The first idea was a rule: where a program has one line of versions, a version far above the last affected one has the repair. **It is wrong, and two programs show it.**
+
+- **7-Zip, CVE-2018-10172.** The record says "through 18.01". `FM.cpp` of 26.07, from December 2026, still calls `AddLockMemoryPrivilege`, which gives the account of the user the right to lock memory: the flaw.
+- **Wing FTP Server, CVE-2019-25267.** The record names 6.0.7 alone. The maker's own list has the repair under 6.1.9. Nine versions lie between.
+
+**The rule that is right** needs somebody who names the version with the repair, and one line of versions. Then every later version has it. The record names it with "unaffected" or in a sentence of its writer, or a person has typed the words of the maker. Which programs have one line stands in a closed table: 7-Zip, Notepad++, Serv-U, Wing FTP Server and WinRAR.
+
+| Proof | Result |
+| --- | --- |
+| The whole lists of the five makers, 532 versions with their days | No version came out after a higher one. For Serv-U the list begins with 15.5.2, because the pages before it have no day |
+| 108 flaws of these programs, each real version, against what the NVD calls affected | 5,200 pairs, and one is called "not affected": WinRAR 7.00. The NVD took 7.00 beta 4 for it |
+| The NVD as the one who names the repair | Not taken. For CVE-2025-47811 it ends the range before 7.4.4, and the record says "through 7.4.4" |
+
+| Unknown for the newest version | Before | Now |
+| --- | --- | --- |
+| 7-Zip | 5 | 4: CVE-2018-10172 is really open, for CVE-2022-29072 the maker says that it is a flaw of Windows, and for two the record says "some later versions are unaffected" |
+| WinRAR | 7 | 1 |
+| Edge | 4 | 0. One is a flaw of the service Entra ID and of no version of Edge |
+| .NET | 1 | 0. Microsoft names .NET Core 2.1 for it without a usable number, and every other channel was made unknown too |
+| Notepad++ | 9 | 1 |
+| Serv-U | 50 | 9 |
+| Chrome on Windows, on Linux | 18, 59 | 7, 0 |
+| All programs of the two tables | 659 | 525 |
+
+Programs with several lines at once stay as they were: Zabbix 5.0.19 is repaired and 5.4.8 is not, and the record of CVE-2022-23133 looks like those of the others.
+
 # Review of Windows over SSH
 
 A model agent attacked commit `88e8a435` on 26 December 2026: as a thief of the key, as an ordinary user of the machine, as a machine that lies, as an administrator with bad luck, and as the owner who reads the page. It reported 14 findings: 4 high, 6 medium, 4 low. A second model agent reproduced them, made the repairs and their tests and wrote the table. A third one checked each of the 14 again on 1 January 2027 and found six neighbours of them, which stand below. No person has checked any of it.

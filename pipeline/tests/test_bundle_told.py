@@ -211,3 +211,23 @@ def test_ten_flaws_of_one_file_are_the_limit_however_large_it_is():
         assert len(suspects) == n and all(s.other and s.kind == "weaker" for s in suspects)
         assert len(report._kinds_of_others("rows/windows-programs-all.jsonl.gz", found, suspects, [])) == stops
     assert told.tables(file(PROGRAMS, before), file(PROGRAMS, before)) == []
+
+
+def test_a_first_batch_names_what_it_lacks(monkeypatch):
+    """Nothing can be seen to vanish in it. So half of Windows, and a device that is not there at all, have to show by their size."""
+    from collections import Counter
+
+    from provaforge.bundles import sizes, summary
+
+    windows, device = "rows/windows-server-2025.jsonl.gz", "rows/fortios-all.jsonl.gz"
+    monkeypatch.setattr(sizes, "table", lambda: {windows: {"entries": 1000, "packages": 2}, device: {"entries": 260, "packages": 1}})
+
+    def gate(now: int) -> list:
+        return report._gate(Counter(), Counter({windows: now}), Counter(), [], True, {windows}, Counter())
+
+    assert not gate(760) and "740 entries, and about 1000 are expected" in gate(740)[0].what
+    none = {"flaws": 0, "packages": 0, "rows": 1000}
+    counted = summary.Counted("2027-01-01", first=True, version=None, feeds=[], now=none, sizes=[("Windows and the products of Microsoft, 1 files", 1000, None, 1000)], absent=[device])
+    page = "\n".join(summary.lines(counted))
+    assert "| Windows and the products of Microsoft, 1 files | 1,000 | about 1,000 |  |" in page
+    assert "**1 file is not in this batch** that this program makes when it reads every list: FortiOS. Nothing is known about these systems." in page

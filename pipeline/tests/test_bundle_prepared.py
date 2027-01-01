@@ -264,3 +264,14 @@ def test_the_command(work, capsys):
     arguments = ["bundle", "--out", str(work / "bundles"), "--content", str(work / "content"), "--downloads", str(work / "downloads"), "--offline", "--only", "prepared", "--prepared", str(work / "work")]
     assert cli.main(arguments) in (0, 1)
     assert json.loads(capsys.readouterr().out)["bundles"] == 6
+
+
+def test_a_program_that_breaks_off_does_not_look_like_one_that_is_done(work, capsys, monkeypatch):
+    """1 is "done, and somebody has to look at it". A folder that nobody may write to, and a mistake of this program, are not that."""
+    for error, code in ((PermissionError(13, "Permission denied", "/downloads/x"), 2), (KeyError("a mistake"), 3)):
+        def broken(*args, **options):
+            raise error
+
+        monkeypatch.setattr("provaforge.bundles.build.build", broken)
+        assert cli.main(["bundle", "--out", str(work / "bundles"), "--content", str(work / "content"), "--downloads", str(work / "downloads"), "--offline"]) == code
+    assert "Permission denied" in capsys.readouterr().err

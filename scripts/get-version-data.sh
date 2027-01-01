@@ -198,8 +198,8 @@ if [ -n "$kinds" ] && [ "$accept" = no ]; then
     only=''
     for name in $kinds; do only="$only --only $name"; done
     # shellcheck disable=SC2086 # single words from the list above
-    with_internet gather --work /work $only >/dev/null 2>>"$log" || gathered=$?
-    if [ "$gathered" -gt 1 ]; then
+    with_internet gather --work /work $only >"$TEMP_DIR/gathered" 2>>"$log" || gathered=$?
+    if [ "$gathered" -gt 1 ] || [ ! -s "$TEMP_DIR/gathered" ]; then # a program that broke off says nothing, whatever its exit code is
         code=1
         tail -n 3 -- "$log" | plain | sed 's/^/  /'
         say "The makers could not be asked (exit code $gathered). What they said before stays in use."
@@ -213,7 +213,7 @@ fi
 bundled=0
 with_internet bundle --out /new/bundles --content /in-use --downloads /downloads "$@" >"$TEMP_DIR/summary.json" 2>>"$log" || bundled=$?
 [ -z "$ticker" ] || kill "$ticker" 2>/dev/null || true
-if [ "$bundled" -gt 1 ]; then
+if [ "$bundled" -gt 1 ] || [ ! -s "$TEMP_DIR/summary.json" ]; then
     note_run "failed with exit code $bundled"
     tail -n 5 -- "$log" | plain | sed 's/^/  /'
     fail "There is no new version data, for the reason above. What was in use stays in use." "All messages: $log"

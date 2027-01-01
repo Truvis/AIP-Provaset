@@ -6,6 +6,7 @@ import argparse
 import json
 import sys
 import tempfile
+import traceback
 from pathlib import Path
 from typing import Any
 
@@ -318,9 +319,13 @@ def main(argv: list[str] | None = None) -> int:
     except PipelineError as exc:
         print(f"provaforge: error: {exc}", file=sys.stderr)
         return 2
-    except ValueError as exc:
+    except (ValueError, OSError) as exc:
         print(f"provaforge: error: {exc}", file=sys.stderr)
         return 2
+    except Exception:
+        # 1 says "done, and somebody has to look at it". Whoever calls this may not take a program that broke off for that.
+        traceback.print_exc()
+        return 3
 
 
 def _lists(args: argparse.Namespace) -> int:

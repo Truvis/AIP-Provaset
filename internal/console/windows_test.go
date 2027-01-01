@@ -93,7 +93,7 @@ func TestAddAWindowsMachine(t *testing.T) {
 	c.page("/machines?kind=ssh", "pc-7")
 	c.page("/scans/"+scan, "pc-7")
 	c.page("/machines/"+id, "Windows 11", host).hasNot("ssh+windows", "provaset@")
-	c.page("/machines/"+id+"/access", host)
+	c.page("/settings/logins/refused/"+id, host)
 	c.page("/machines/"+id+"/remove", "-Undo").hasNot("userdel")
 	asked, _ := m.Asked()
 	for _, a := range asked {
@@ -107,7 +107,7 @@ func TestAddAWindowsMachine(t *testing.T) {
 		return "Microsoft Windows [Version 10.0]\r\n\r\nC:\\Users\\provaset>", "", 0
 	}
 	scanned(t, c, id)
-	c.page("/machines/"+id+"/access", "The account of the scanner is not limited to its one program", "Whoever has the key of the scanner can use it")
+	c.page("/settings/logins/refused/"+id, "The account of the scanner is not limited to its one program", "Whoever has the key of the scanner can use it")
 
 	// The same machine as Linux is the same place, and Windows has one account name.
 	c.call("POST", "/api/v1/machines", map[string]any{"kind": "ssh", "address": address, "port": number(t, port), "system": "windows", "user": "erika"}, 400)
