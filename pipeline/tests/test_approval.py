@@ -199,7 +199,13 @@ def test_the_expected_sizes_name_every_list_that_is_made():
     table = parse_json(sizes.TABLE.read_bytes())["lists"]
     wanted = {f"rows/{dict(redhat='rhel', elts='debian').get(feed, feed)}-{release}.jsonl.gz" for feed, releases in config.BUNDLE_RELEASES.items() for release in releases}
     wanted |= {f"rows/{distro}-{release}.jsonl.gz" for distro, release in config.DEVELOPMENT.items()} | {"meta", "signals.json.gz"}
-    assert wanted <= table.keys() and all(numbers["entries"] > 1000 for numbers in table.values())
+    assert wanted <= table.keys() and all(table[path]["entries"] > 1000 for path in wanted)
+    # The files about everything else: each release of Windows, each device, and the programs.
+    from provaforge.cvelist.devices import SYSTEMS
+    from provaforge.cvelist.windows import RELEASES
+
+    others = {f"rows/{r.key}.jsonl.gz" for r in RELEASES} | {f"rows/{s.id}-all.jsonl.gz" for s in SYSTEMS} | {f"rows/{name}-all.jsonl.gz" for name in ("programs", "windows-programs", "maven", "npm", "pypi", "composer", "dotnet-runtime", "maker-tomcat")}
+    assert others <= table.keys() and all(table[path]["entries"] > 0 for path in others)
 
 
 def test_an_old_list_is_named_by_its_part():
