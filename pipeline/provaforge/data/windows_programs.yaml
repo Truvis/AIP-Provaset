@@ -6,6 +6,9 @@
 #   spoken   how a sentence begins that is about it, for records whose fields say "n/a": "WinRAR before 6.23"
 #   years    2008: the records write 2023.0 for the version that calls itself 15.0. Taken from each year
 #   scheme   how its versions are compared (internal/scheme)
+#   one_line the list of the maker that shows one line of versions: none ever came out after a higher one. What is
+#            repaired in a version is then repaired in every later one (cvelist/programs.py). Only where the whole list
+#            was looked through: tests/testdata/one_line.json holds the lists, and a test looks again
 #   flaws    statements typed by hand. They take the place of the record. Each has the address that says so, and
 #            no person has confirmed them yet
 #
@@ -13,6 +16,12 @@
 #   repaired [first good one, end]. Without the second value: every later version too
 #   unknown  true: whatever the other members do not name is unknown
 #   unless   a repair that leaves the version as it was
+#   left_out the record names the program, and no version of it has the flaw. The reason in words, and nothing else
+#
+# A version far above the last affected one is no repair. Nobody has named one for these, so they stay unknown:
+# 7-Zip CVE-2018-10172 (the code of 26.07 still gives the account the right to lock pages), CVE-2022-29072 (the maker says it
+# is a flaw of the help of Windows), CVE-2022-47111 and CVE-2022-47112 ("some later versions are unaffected"),
+# WinRAR CVE-2019-25677, Notepad++ CVE-2023-6401, Wing FTP Server CVE-2020-37032 and CVE-2023-37875, 37878, 37879, 37881.
 #
 # The words of the makers were read on 2026-12-26. Versions are written as the program has them on the machine: a
 # Backup Exec 21.2 calls itself 21.0.1200.1899.
@@ -21,7 +30,11 @@
   name: 7-Zip
   products: ["7-zip", "7zip"]
   spoken: ["7-Zip"]
+  one_line: https://www.7-zip.org/history.txt
   flaws:
+    # The record names only the version that was tried. The Zero Day Initiative: "7-Zip has issued an update to correct this
+    # vulnerability", and its link is the page on which the maker gave out 23.00
+    2023-40481: {ranges: [["0", "23.00"]], repaired: [["23.00"]], source: "https://www.zerodayinitiative.com/advisories/ZDI-23-1164/"}
     2025-0411: {ranges: [["0", "24.09"]], repaired: [["24.09"]], source: "https://www.zerodayinitiative.com/advisories/ZDI-25-045/"}
     2018-10115: {ranges: [["0", "18.05"]], repaired: [["18.05"]], source: "https://www.7-zip.org/history.txt"}
     2024-11477: {ranges: [["0", "24.07"]], repaired: [["24.07"]], source: "https://www.7-zip.org/history.txt"}
@@ -152,6 +165,20 @@
   products: ["chrome"]
   maker: chrome
   spoken: ["Google Chrome"]
+  flaws:
+    # "Before Blink M12" is Chrome 12, and "before Blink M11 and M12" was repaired in both
+    2011-1802: &blink_12 {ranges: [["0", "12.0"]], repaired: [["12.0"]], source: "https://www.cve.org/CVERecord?id=CVE-2011-1802"}
+    2011-1803: *blink_12
+    2011-2334: *blink_12
+    2011-2335: *blink_12
+    2011-2336: *blink_12
+    2011-2353: &blink_13 {ranges: [["0", "13.0"]], repaired: [["13.0"]], source: "https://www.cve.org/CVERecord?id=CVE-2011-2353"}
+    2011-2807: *blink_13
+    2011-2808: *blink_13
+    # The version stands in the sentence of the record
+    2016-9652: {ranges: [["0", "55.0.2883.75"]], repaired: [["55.0.2883.75"]], source: "https://www.cve.org/CVERecord?id=CVE-2016-9652"}
+    # The field has the release of Chrome with the repair, and the sentence the number of Google Update
+    2024-5500: {ranges: [["0", "122.0.6261.57"]], repaired: [["122.0.6261.57"]], source: "https://www.cve.org/CVERecord?id=CVE-2024-5500"}
 
 - id: intel-iqvw64
   name: Network driver iqvw64e.sys of Intel
@@ -176,6 +203,13 @@
   name: Microsoft Edge
   products: ["microsoft edge (chromium-based)"]
   maker: microsoft
+  flaws:
+    # Microsoft's release notes name these flaws under the release that repairs them. The records have no version, or one
+    # that cannot be: "96.0 1954.29"
+    2020-1195: {ranges: [["0", "83.0.478.37"]], repaired: [["83.0.478.37"]], source: "https://learn.microsoft.com/en-us/deployedge/microsoft-edge-relnotes-security"}
+    2021-42308: {ranges: [["0", "96.0.1054.29"]], repaired: [["96.0.1054.29"]], source: "https://learn.microsoft.com/en-us/deployedge/microsoft-edge-relnotes-security"}
+    2021-43221: {ranges: [["0", "96.0.1054.29"]], repaired: [["96.0.1054.29"]], source: "https://learn.microsoft.com/en-us/deployedge/microsoft-edge-relnotes-security"}
+    2026-32208: {left_out: "A flaw of the service Microsoft Entra ID, which Microsoft has repaired there. There is no action for users", source: "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-32208"}
 
 - id: mivoice-connect
   name: Mitel MiVoice Connect, server
@@ -199,6 +233,13 @@
   name: Notepad++
   products: ["notepad-plus-plus", "notepad++"]
   spoken: ["Notepad++"]
+  one_line: https://github.com/notepad-plus-plus/notepad-plus-plus/tags
+  flaws:
+    # "Fix 4 security issues CVE-2023-40031, CVE-2023-40036, CVE-2023-40164 & CVE-2023-40166"
+    2023-40031: &npp_857 {ranges: [["0", "8.5.7"]], repaired: [["8.5.7"]], source: "https://notepad-plus-plus.org/downloads/v8.5.7/"}
+    2023-40036: *npp_857
+    2023-40164: *npp_857
+    2023-40166: *npp_857
 
 - id: output-messenger
   name: Output Messenger
@@ -251,6 +292,7 @@
 - id: serv-u
   name: SolarWinds Serv-U
   products: ["serv-u", "solarwinds serv-u", "serv-u managed file transfer server and serv-u secured ftp"]
+  one_line: https://documentation.solarwinds.com/en/success_center/servu/content/release_notes/release_history.htm
   flaws:
     # The hotfixes leave the number in the list of programs, so the number alone cannot say that one is missing
     2021-35211:
@@ -291,6 +333,8 @@
   spoken: ["TeamViewer Desktop", "TeamViewer"]
   flaws:
     2019-18988: {ranges: [["0", "14.7.1966"]], unknown: true, source: "https://www.cve.org/CVERecord?id=CVE-2019-18988"}
+    # "Between version 15.41 and 15.42.7 [...] The bug has been fixed with version 15.42.8"
+    2023-0837: {ranges: [["15.41", "15.42.8"]], repaired: [["15.42.8"]], source: "https://www.teamviewer.com/en/resources/trust-center/security-bulletins/tv-2023-1001/"}
 
 - id: telerik-report-server
   name: Telerik Report Server
@@ -373,12 +417,26 @@
   name: Wing FTP Server
   products: ["wing ftp server"]
   spoken: ["Wing FTP Server"]
+  one_line: https://www.wftpserver.com/serverhistory.htm
+  flaws:
+    # The record names 6.0.7 alone. The list of the maker, 6.1.9: "Fixed unquoted service path vulnerability for Windows system service"
+    2019-25267: {ranges: [["0", "6.1.9"]], repaired: [["6.1.9"]], source: "https://www.wftpserver.com/serverhistory.htm"}
 
 - id: winrar
   name: WinRAR
   products: ["winrar"]
   spoken: ["RARLAB WinRAR", "WinRAR"]
+  one_line: https://www.rarlab.com/rarnew.htm
   flaws:
+    # All four are in UNACEV2.dll. "WinRAR decided to drop UNACEV2.dll from their package, and WinRAR doesn't support ACE format from version number: 5.70 beta 1"
+    2018-20251: {ranges: [["0", "5.62"]], repaired: [["5.70"]], unknown: true, source: "https://research.checkpoint.com/2019/extracting-code-execution-from-winrar/"}
+    2018-20252: {ranges: [["0", "5.61"]], repaired: [["5.70"]], unknown: true, source: "https://research.checkpoint.com/2019/extracting-code-execution-from-winrar/"}
+    2018-20253: {ranges: [["0", "5.61"]], repaired: [["5.70"]], unknown: true, source: "https://research.checkpoint.com/2019/extracting-code-execution-from-winrar/"}
+    # The records name only the version that was tried, and link the notes of the release with the repair. A beta has its
+    # number in the third place: 6.20 beta 2 is 6.20.2 and has no repair, which came in beta 3. Of 7.00 beta 4 is known that it has the flaw
+    2022-43650: {ranges: [["0", "6.20"]], repaired: [["6.20", "6.20.1"], ["6.20.3"]], unknown: true, source: "https://www.win-rar.com/singlenewsview.html?&L=0&tx_ttnews%5Btt_news%5D=216&cHash=983dfbcc83fb1b64a5f792891a281709"}
+    2023-40477: {ranges: [["0", "6.23"]], repaired: [["6.23"]], source: "https://www.win-rar.com/singlenewsview.html?&L=0&tx_ttnews%5Btt_news%5D=232&cHash=c5bf79590657e32554c6683296a8e8aa"}
+    2024-30370: {ranges: [["0", "7.00"], ["7.00.1", "7.00.5"]], repaired: [["7.00", "7.00.1"], ["7.01"]], unknown: true, source: "https://www.rarlab.com/rarnew.htm"}
     2018-20250: {ranges: [["0", "5.62"]], repaired: [["5.70"]], unknown: true, source: "https://www.cve.org/CVERecord?id=CVE-2018-20250"}
     2023-38831: {ranges: [["0", "6.23"]], repaired: [["6.23"]], source: "https://www.cve.org/CVERecord?id=CVE-2023-38831"}
     # The record names only the version that was tried
