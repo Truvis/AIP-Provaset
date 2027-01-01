@@ -27,6 +27,8 @@ type checksPage struct {
 	Nothing string
 	// Missing is a CVE that no check knows: its page says more.
 	Missing string
+	// Numbers is set when a row of the page has numbers of the last scans.
+	Numbers bool
 	// Platforms are the systems with version data, under the checks when no filter is set.
 	Platforms []platformRow
 	// Waiting are files that wait for a review, for who may decide.
@@ -54,6 +56,9 @@ type checkRow struct {
 type platformRow struct {
 	Name, Href, Read      string
 	Machines, Known, None string
+	// NoData is set for a system that has machines here and no version data: no flaw of its
+	// packages is found.
+	NoData bool
 }
 
 // waitRow is a file that waits for a person.
@@ -186,7 +191,7 @@ func (s *Server) checksShow(w http.ResponseWriter, r *Request) error {
 	add := func(d core.DetectionRow) {
 		x := newCheckRow(d)
 		if n, ok := numbers[d.ID]; ok {
-			x.Numbers, x.Alarms, x.NotRead = true, n.Alarms, n.Failed+n.Unknown
+			page.Numbers, x.Numbers, x.Alarms, x.NotRead = true, true, n.Alarms, n.Failed+n.Unknown
 		}
 		x.Waits = waiting[d.ID]
 		page.Rows = append(page.Rows, x)
@@ -243,6 +248,9 @@ func (s *Server) platformRows(ctx context.Context, r *Request, page *checksPage)
 	c, err := s.opts.Services.Content.Coverage(ctx, r.Principal)
 	if err != nil {
 		return err
+	}
+	for _, x := range c.Without {
+		page.Platforms = append(page.Platforms, platformRow{Name: core.Visible(systemName(x.System), 100), Machines: num(x.Machines), NoData: true})
 	}
 	for _, x := range c.Platforms {
 		row := platformRow{Name: platformName(x.Platform), Href: address("/settings/content/checks", url.Values{"platform": {x.Platform}}), Read: dueDay(r.Now, x.ReadAt), Machines: num(x.Machines), Known: num(x.FixKnown)}

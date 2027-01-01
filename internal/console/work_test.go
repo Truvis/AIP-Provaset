@@ -149,7 +149,7 @@ func workAndLook(t *testing.T, c *client, machine string) {
 	look := c.call("PATCH", "/api/v1/appearance", map[string]any{"mode": "dark"}, 200)
 	sheet := text(look, "stylesheet")
 	// The form works without a script, and comes back. The next page has the look too.
-	mine := c.page("/account/appearance").submit("/account/appearance", url.Values{"palette": {"spruce"}, "density": {"compact"}}, 303, "/account/appearance").follow("Saved. Every device where you sign in looks like this now.")
+	mine := c.page("/account/appearance").submit("/account/appearance", url.Values{"palette": {"spruce"}, "density": {"compact"}}, 303, "/account").follow("Saved")
 	mine = c.page("/vulnerabilities")
 	if !strings.Contains(string(mine.body), `data-theme="dark"`) || !strings.Contains(string(mine.body), `data-accent="forest"`) || !strings.Contains(string(mine.body), `data-density="compact"`) {
 		t.Errorf("the page does not have the look: %.300s", mine.body)

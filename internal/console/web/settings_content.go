@@ -121,7 +121,11 @@ func (s *Server) contentState(w http.ResponseWriter, r *Request) error {
 		}
 	}
 	source := cmp.Or(status.Source, i.Source)
-	page.Rows = slices.Insert(page.Rows, 0, contentRow{Name: "From", Sub: "Set in the configuration file", Value: core.Visible(source, 300)})
+	from := core.Visible(source, 300)
+	if _, url := core.SafeLink(source); !url && !page.Operator { // where things lie on the server is for who works on it
+		from = "A folder of this server"
+	}
+	page.Rows = slices.Insert(page.Rows, 0, contentRow{Name: "From", Sub: "Set in the configuration file", Value: from})
 	if status.LastError != "" {
 		page.Problem = &Result{Tone: "bad", Icon: "alert", Lead: "The last update did not work", Text: "Tried " + moment(now, status.LastAttemptAt)}
 		if strings.HasPrefix(status.LastError, core.ContentTooNew) {
@@ -180,7 +184,7 @@ func (s *Server) contentRows(ctx context.Context, r *Request, status core.Conten
 		approved.Sub += ", " + count(files, "file", "files") + " by nobody yet"
 	}
 	page.Rows = append(page.Rows, approved)
-	read := contentRow{Name: "Read by a person", Sub: "Checks", Value: num(status.Reviewed) + " of " + num(status.Info.DetectionsLoaded), Href: "/settings/content/checks?reviewed=false"}
+	read := contentRow{Name: "Read by a person", Sub: "Checks", Value: num(status.Reviewed) + " of " + num(status.Info.DetectionsLoaded), Href: "/settings/content/checks?origin=detection&reviewed=false"}
 	if status.Reviewed == 0 {
 		read.Value = "None yet"
 	} else if status.Reviewed >= status.Info.DetectionsLoaded {
@@ -193,6 +197,9 @@ func (s *Server) contentRows(ctx context.Context, r *Request, status core.Conten
 	}
 	if n := len(gaps.Packages); n > 0 {
 		page.Rows = append(page.Rows, contentRow{Name: "Packages without data", Sub: "No flaw in them is found, on " + count(gaps.Machines, "machine", "machines"), Value: num(n), Href: "/settings/content/gaps"})
+	}
+	if n := gaps.NotAsked; n > 0 { // their packages were compared with nothing at all
+		page.Rows = append(page.Rows, contentRow{Name: "Machines without data", Sub: "No package on them was compared", Value: num(n), Href: "/settings/content/checks#systems"})
 	}
 	return nil
 }
@@ -270,8 +277,9 @@ func (s *Server) contentSources(now time.Time, status core.ContentStatus, x core
 		page.HasReports = page.HasReports || y.Feed == model.FeedTTI
 		page.Sources = append(page.Sources, row)
 	}
-	// Without the reports their source is not among the others, and the switch has to stay.
-	page.HasReports = page.HasReports || !page.Reports && len(x.Sources) > 0
+	// Without the reports their source is not among the others, and the switch has to stay. An
+	// admin can also decide before content with reports arrives.
+	page.HasReports = page.HasReports || page.Admin
 	if x.Missing != "" {
 		page.Missing = sentence(core.AttacksMissingText(x.Missing))
 	}

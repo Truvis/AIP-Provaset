@@ -173,10 +173,10 @@ func (w *tour) exceptions() {
 	c.call("POST", "/api/v1/exceptions/revoke", map[string]any{"ids": []string{second}}, 200)
 
 	// Somebody who may not accept a risk asks for it, and an admin refuses.
-	first := c.page("/settings/users/new").submit("/settings/users", url.Values{"name": {"vic"}, "dn": {"V. Viewer"}, "role": {"viewer"}}, 200, "").find(`>([a-z]{4}-[a-z]{4}-[0-9]{4}-[a-z]{4}-[a-z]{4})<`)
+	first := c.page("/settings/users/new").submit("/settings/users/new", url.Values{"name": {"vic"}, "dn": {"V. Viewer"}, "role": {"viewer"}}, 200, "").find(`>([a-z]{4}-[a-z]{4}-[0-9]{4}-[a-z]{4}-[a-z]{4})<`)
 	vic := &client{t: t, r: c.r, cookies: map[string]string{}, tracker: c.tracker}
 	vic.page("/login").submit("/login", url.Values{"name": {"vic"}, "pw": {first}}, 303, "/account")
-	vic.page("/account").submit("/account/password", url.Values{"new": {"five red kites"}, "rep": {"five red kites"}}, 303, "/")
+	vic.page("/account/password").submit("/account/password", url.Values{"new": {"five red kites"}, "rep": {"five red kites"}}, 303, "/")
 	vic.page(w.page+"?ask=accepted", "Ask to accept the risk").submit(w.page+"/ask", url.Values{"reason": {"Nobody can reach it"}}, 303, w.page).follow("Waits for an answer")
 	asked := c.page(w.page, "Nobody can reach it")
 	asked.submit(asked.find(`action="(`+w.page+`/requests/[a-z2-7]{26})"`), url.Values{"answer": {"no"}}, 303, w.page).follow().hasNot("Waits for an answer")

@@ -163,7 +163,7 @@ func TestPagesOfManyMachines(t *testing.T) {
 	r := runWithin(t, cfg, nil, patient)
 	c := &client{t: t, r: r, cookies: map[string]string{}, tracker: newTracker(t, r)}
 	if token := setupToken(r); token != "" {
-		c.page("/setup").submit("/setup", url.Values{"token": {token}, "name": {"anna"}, "pw": {firstPassword}, "pw2": {firstPassword}}, 303, "/")
+		c.page("/setup").submit("/setup", url.Values{"token": {token}, "name": {"anna"}, "pw": {firstPassword}, "pw2": {firstPassword}}, 303, "/account/totp")
 	} else {
 		c.page("/login").submit("/login", url.Values{"name": {"anna"}, "pw": {firstPassword}}, 303, "/")
 	}
@@ -173,7 +173,8 @@ func TestPagesOfManyMachines(t *testing.T) {
 	kernel, waits, ssh := key("debian", "12", "linux"), key("debian", "13", "linux"), key("debian", "12", "openssh")
 	time.Sleep(3 * time.Second) // the keeper computes the past weeks
 	for _, path := range []string{"/", "/vulnerabilities", "/vulnerabilities?page=5", "/vulnerabilities?sev=high&ans=yes", "/vulnerabilities?q=openssh", "/vulnerabilities?owner=Team+3", "/vulnerabilities?who=nobody&more=late", "/vulnerabilities?kind=waits", "/vulnerabilities?st=fixed",
-		kernel, kernel + "?ans=all&page=20", kernel + "?machines=9", waits, ssh, ssh + "?ask=accepted", "/cve/CVE-2023-10003", "/cve/CVE-2023-10003?show=has", "/search?q=openssh", "/search/suggest?q=host-1", "/search?q=CVE-2023-10003", "/settings/appearance"} {
+		kernel, kernel + "?ans=all&page=20", kernel + "?machines=9", waits, ssh, ssh + "?ask=accepted", "/cve/CVE-2023-10003", "/cve/CVE-2023-10003?show=has", "/search?q=openssh", "/search/suggest?q=host-1", "/search?q=CVE-2023-10003", "/settings", "/settings/appearance", "/settings/logins", "/settings/logins/refused", "/settings/logins/host-keys", "/settings/users", "/settings/content", "/settings/content/checks", "/settings/content/checks?origin=feed&q=linux", "/settings/content/checks/CVE-2023-10003", "/settings/content/gaps",
+		"/settings/logs", "/settings/logs?of=console", "/settings/audit", "/settings/about", "/account"} {
 		var took []time.Duration
 		size, before := 0, processorTime()
 		for range 9 {

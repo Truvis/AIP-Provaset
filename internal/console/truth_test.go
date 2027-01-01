@@ -23,7 +23,7 @@ import (
 func signedIn(t *testing.T, e *estateOf) *client {
 	t.Helper()
 	c := &client{t: t, r: e.r, cookies: map[string]string{}, tracker: newTracker(t, e.r)}
-	c.page("/setup").submit("/setup", url.Values{"token": {setupToken(e.r)}, "name": {"anna"}, "pw": {firstPassword}, "pw2": {firstPassword}}, 303, "/")
+	c.page("/setup").submit("/setup", url.Values{"token": {setupToken(e.r)}, "name": {"anna"}, "pw": {firstPassword}, "pw2": {firstPassword}}, 303, "/account/totp")
 	eventually(t, "the first pull of the content", func() bool { return at(c.want("/api/v1/content"), "active") == true })
 	return c
 }
@@ -181,7 +181,7 @@ func TestScansThatAreTooOld(t *testing.T) {
 	c.page("/vulnerabilities", looked, "2 machines were not scanned")
 	c.page("/machines/"+a, "Not checked since "+day+".", "The last scan was good and is more than 8 days ago. No scan has looked at it since.", "Check again").hasNot("A failed scan closes nothing")
 	c.page("/machines?checked=false", "debian12", "rocky9", "Last scan is old")
-	c.page("/access", "2 machines were not checked.", "Not scanned lately: 2 machines", "Scan these again").hasNot("could be read.")
+	c.page("/settings/logins/refused", "0 machines").hasNot("debian12") // an old scan is no login that was refused
 	if got := checked(); got != "0 of 2" {
 		t.Errorf("the chart: %s", got)
 	}
@@ -312,7 +312,7 @@ func TestPausedMachinesAreCounted(t *testing.T) {
 	}
 	c.call("PATCH", "/api/v1/machines/"+other, map[string]any{"enabled": false}, 200)
 	c.page(lead, "OpenSSH is out of date", "3 to fix", "Paused 2 machines").hasNot("No machine is switched on").hasNot("Add the first machine").hasNot("of 0 machines were")
-	c.page("/access", "All 2 machines are paused").hasNot("There is nothing to log in to")
+	c.page("/settings/logins/refused", "0 machines")
 }
 
 // TestARestoredBackupIsInTheAuditLog: a backup brings back users and tokens that
@@ -322,7 +322,7 @@ func TestARestoredBackupIsInTheAuditLog(t *testing.T) {
 	e := newEstate(t)
 	c := signedIn(t, e)
 	ctx, cfg := context.Background(), e.r.cfg
-	c.page("/settings/tokens").submit("/settings/tokens", url.Values{"name": {"leaver"}, "role": {"viewer"}, "ends": {"30"}}, 200, "")
+	c.page("/settings/api/tokens/new").submit("/settings/api/tokens/new", url.Values{"name": {"leaver"}, "role": {"viewer"}}, 200, "")
 	copied := filepath.Join(t.TempDir(), "backup.db")
 	if err := Backup(ctx, cfg, copied); err != nil {
 		t.Fatal(err)
@@ -436,7 +436,7 @@ func TestAFormGoesOnAfterTheProof(t *testing.T) {
 	if _, err := db.Exec("UPDATE sessions SET proof_at = proof_at - ?", (core.ProofMaxAge + time.Minute).Milliseconds()); err != nil {
 		t.Fatal(err)
 	}
-	asked := c.page("/settings/tokens").submit("/settings/tokens", url.Values{"name": {"ci"}, "role": {"viewer"}, "ends": {"30"}}, 403, "").has("Enter your password again", "Make the API token ci")
+	asked := c.page("/settings/api/tokens/new").submit("/settings/api/tokens/new", url.Values{"name": {"ci"}, "role": {"viewer"}}, 403, "").has("Your password again", "You make the token ci")
 	asked.submit("/reauth", url.Values{"pw": {"wrong"}}, 400, "").has("This is not your password")
 	time.Sleep(1100 * time.Millisecond) // the delay after a wrong one
 	made := asked.submit("/reauth", url.Values{"pw": {firstPassword}}, 200, "")

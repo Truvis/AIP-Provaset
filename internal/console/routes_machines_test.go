@@ -7,8 +7,8 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
-	"time"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -17,12 +17,13 @@ import (
 func (w *tour) keysAndMachines() {
 	t, c := w.t, w.c
 	e := w.e
-	c.page("/credentials/import").submit("/credentials/import", url.Values{"name": {"old"}, "private_key": {"no key"}}, 400, "").has("The key was not stored", "This is no private key")
-	made := c.page("/credentials/new").submit("/credentials/generate", url.Values{"name": {"fleet"}}, 303, "/credentials/"+anID)
+	const logins = "/settings/logins"
+	c.page(logins+"/new").submit(logins+"/new", url.Values{"how": {"own"}, "name": {"old"}, "private_key": {"no key"}}, 400, "").has("No login was added", "This is no private key").hasNot("no key")
+	made := c.page(logins+"/new").submit(logins+"/new", url.Values{"how": {"new"}, "name": {"fleet"}}, 303, logins+"/"+anID)
 	keyID := made.id()
-	made.follow("The key fleet is ready", "ssh-ed25519 ")
-	c.page("/credentials/"+keyID, "fleet")
-	c.page("/credentials", "fleet", "Never")
+	made.follow("The login is ready", "ssh-ed25519 ", "No machine uses it")
+	c.page(logins+"/"+keyID, "fleet")
+	c.page(logins, "fleet", "Never")
 	add := c.page("/machines/new")
 	add.submit("/machines", url.Values{"addr": {"169.254.169.254"}, "port": {"many"}}, 400, "").has("The machine was not added", "from 1 to 65535")
 	add.submit("/machines", url.Values{"addr": {"169.254.169.254"}}, 400, "").has("The machine was not added")
@@ -39,17 +40,20 @@ func (w *tour) keysAndMachines() {
 	if a = c.send("GET", "/machines/"+sshID+"/host-key", "", nil); a.status != 301 || a.id() != sshID {
 		t.Errorf("a machine without an approved key: %d to %q", a.status, a.header.Get("Location"))
 	}
-	keys := c.page("/host-keys", "db-replica-03", "1 host key waits for you")
+	keys := c.page(logins+"/host-keys", "db-replica-03", "1 machine waits")
 	// Nobody has compared it: the page asks why that is not needed.
-	keys.submit("/host-keys/approve", url.Values{"key": {waiting + "/" + fingerprint}, "do": {"approve"}}, 200, "").has("Approve 1 host key without a comparison?").
-		submit("/host-keys/approve", nil, 400, "").has("Say why no comparison is needed")
+	keys.submit(logins+"/host-keys", url.Values{"shown": {waiting + "/" + fingerprint}, "do": {"approve"}}, 200, "").has("Approve 1 host key without a comparison?").
+		submit(logins+"/host-keys", nil, 400, "").has("Write a reason")
 	step.submit("/host-keys/"+waiting+"/compare", url.Values{"line": {ssh.FingerprintSHA256(must1(ssh.NewPublicKey(ed25519.PublicKey(make([]byte, 32)))))}}, 303, "/machines/new").follow("These are two different keys")
 	step.submit("/host-keys/"+waiting+"/approve", nil, 409, "").has("shows another key than the machine itself")
-	a = keys.submit("/host-keys/compare", url.Values{"list": {fingerprint}}, 200, "").has("1 of 1 host key is the same").submit("/host-keys/approve", nil, 200, "").has("1 host key is approved")
+	same := keys.submit(logins+"/host-keys/compare", url.Values{"list": {fingerprint}}, 303, logins+"/host-keys").follow("1 of 1 key is the same")
+	same.submit(logins+"/host-keys", url.Values{"do": {"approve"}}, 303, logins+"/host-keys").follow("1 host key is approved")
 	c.page("/machines/new?machine="+sshID, "Check the access")
-	started := a.submit("/access/check", nil, 303, "/scans/"+anID)
+	started := c.page(logins+"/refused/"+sshID).submit(logins+"/refused/check", nil, 303, logins+"/refused/"+sshID)
 	started.follow("db-replica-03") // it can be done already
-	eventually(t, "the access check", w.ended(started.id()))
+	eventually(t, "the try of the login", w.ended(regexp.MustCompile(`scan=([a-z2-7]{26})`).FindStringSubmatch(started.header.Get("Location"))[1]))
+	c.page(logins+"/refused", "db-replica-03", "The key is not accepted")
+	c.page(logins+"/refused/"+sshID, "Put the key on db-replica-03", "sudo")
 	if x := c.want("/api/v1/machines/" + sshID + "/access"); text(x, "error_kind") != "login" {
 		t.Errorf("the access check: %v", x)
 	}
@@ -115,7 +119,7 @@ func (w *tour) oneAndManyMachines() {
 	c.page("/machines/selection?tag=web", "What should happen to 3 machines?").submit("/machines/change", url.Values{"do": {"again"}}, 303, "/machines")
 	eventually(t, "a scan of a selection", w.idle)
 	edge := "/machines/" + mounts["alpine319"]
-	c.page("/access", "1 was read less well than before", "Read less well than before: 1 machine", "CVE-2024-6387")
+	c.page("/settings/logins/refused", "Read less than before 1", "edge-01")
 	if x := c.want("/api/v1/machines/" + mounts["debian12"] + "/services"); at(x, "ports_state") == nil || at(x, "measured") != true {
 		t.Errorf("what listens and runs: %.600v", x)
 	}
@@ -123,18 +127,17 @@ func (w *tour) oneAndManyMachines() {
 	if x := c.want(fmt.Sprintf("/api/v1/scans/%s/targets/%v/log/compare", text(less, "items.0.scan_id"), at(less, "items.0.position"))); text(less, "items.0.cause") != "read_less" || text(x, "changes.0.kind") != "lost" || text(x, "changes.0.name") != "sshd" {
 		t.Errorf("a scan that read less: %.900s\n%.900s", fmt.Sprint(less), fmt.Sprint(x))
 	}
-	today := time.Now().UTC().Format("2 Jan")
-	c.page(edge+"/access", "One part is no longer readable", "could be read until "+today).
-		submit("/access/acknowledge", nil, 303, edge+"/access").follow("What cannot be read stays unknown, and unknown is never shown as good")
+	c.page(edge+"/access", "Not read any more 1", "CVE-2024-6387", "read until").
+		submit("/settings/logins/refused/fine", nil, 303, "/settings/logins/refused/"+mounts["alpine319"]).follow("What cannot be read stays not checked", "Never read")
 	c.page(edge).submit(edge+"/check", nil, 303, edge)
 	eventually(t, "one more scan", w.idle)
-	c.page("/access").submit("/access/check", nil, 303, "/scans/"+anID)
+	c.page("/settings/logins/refused").submit("/settings/logins/refused/check", nil, 303, "/.*"+anID)
 	c.want("/api/v1/access")
 	c.call("POST", "/api/v1/access/check", map[string]any{"ids": []string{sshID}}, 201)
 	c.call("POST", "/api/v1/access/acknowledge", map[string]any{"ids": []string{sshID}}, 200)
 	c.want("/api/v1/credentials")
-	c.page("/credentials/"+keyID, "2 machines use it", "Not possible while 2 machines use it")
-	if a := c.send("POST", "/credentials/"+keyID+"/delete", "application/x-www-form-urlencoded", nil); a.status != 409 {
+	c.page("/settings/logins/"+keyID, "Used by 2 machines", "It can be deleted when no machine uses it")
+	if a := c.send("POST", "/settings/logins/"+keyID+"/delete", "application/x-www-form-urlencoded", nil); a.status != 409 {
 		t.Errorf("deleting a key that machines use: %d %s", a.status, a.main())
 	}
 	c.page("/machines/"+mail+"/remove", "Remove mail-01?").submit("/machines/"+mail+"/delete", url.Values{"why": {"It is gone"}}, 303, "/machines").follow("mail-01 is removed")
