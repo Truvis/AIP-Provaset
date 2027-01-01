@@ -267,7 +267,8 @@ def prove(name, args, work, key):
     if spec.get("cost"):
         cost["target_cpu_ms"], cost["how"] = spec["cost"]["target_cpu_ms"], spec["cost"]["how"]
     version = sh(args.provaset, "version").stdout.strip()
-    commit = sh("git", "-C", str(ROOT), "rev-parse", "--short=12", "HEAD").stdout.strip()
+    built = dict(re.findall(r"vcs\.(revision|modified)=(\w+)", pathlib.Path(args.provaset).read_bytes().decode("latin-1")))
+    commit = built.get("revision", "unknown")[:12] + (" with changes" if built.get("modified") == "true" else "")
     proof = {"schema_version": "1.0", "test": name, "test_version": test["version"], "test_sha256": hashlib.sha256(raw).hexdigest(), "made_on": datetime.date.today().isoformat(),
              "engine": f"{version}, commit {commit}", "states": states, "row": rows, "cost": cost, "not_proven": spec["not_proven"]}
     (ROOT / "content" / "tests" / f"{name}.proof.json").write_text(json.dumps(proof, indent=2, ensure_ascii=False) + "\n")
