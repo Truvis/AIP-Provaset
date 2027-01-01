@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -38,7 +39,9 @@ type fakeHost struct {
 	// stuck makes every file read wait until the transport is closed. deaf
 	// makes it wait until the test ends.
 	stuck, deaf bool
-	released    chan struct{}
+	// denied are files that the account may not read.
+	denied   map[string]bool
+	released chan struct{}
 	// delay slows the host down, so that it finishes after its neighbours.
 	delay time.Duration
 
@@ -74,6 +77,9 @@ func (f *fakeTransport) ReadFile(ctx context.Context, p string, max int64) ([]by
 	if f.h.stuck {
 		<-f.h.released
 		return nil, errors.New("connection closed")
+	}
+	if f.h.denied[strings.TrimPrefix(p, "/")] {
+		return nil, fmt.Errorf("open %s: %w", p, fs.ErrPermission)
 	}
 	return f.Transport.ReadFile(ctx, p, max)
 }

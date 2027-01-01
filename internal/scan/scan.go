@@ -255,6 +255,13 @@ type scanner struct {
 	// skipped holds the detections of the index that could not be loaded, with
 	// the reason.
 	skipped map[string]string
+	// What the part of the content that may only add brings (added.go): its detections,
+	// those that could not be loaded, whether all of it is missing, and which ids the
+	// first part has settled.
+	added        []*model.Detection
+	addedSkipped map[string]string
+	addedLost    bool
+	settled      func(id string) bool
 }
 
 // evalFor returns the options for the detections on one target. The rows of its
@@ -323,6 +330,7 @@ func Run(ctx context.Context, set *content.Set, targets []string, opts Options) 
 			s.skipped[x.ID] = x.Reason
 		}
 	}
+	s.useAdded(set)
 	stale := set.Stale || set.Index != nil && started.After(set.Index.ExpiresAt)
 	strict := opts.Strict || stale
 	s.eval = eval.Options{Strict: strict, ContentExpired: stale}

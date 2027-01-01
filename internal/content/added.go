@@ -195,10 +195,7 @@ func onlyAdds(v Validator) Validator {
 // setAdded hangs the added part on the set. What the first part has an answer for, or
 // has taken back, is the first part's own: the added detection is left out.
 func (s *Set) setAdded(added *Set, info *model.AddedInfo) {
-	s.Added, s.AddedInfo = added, info
-	if added == nil {
-		return
-	}
+	s.Added, s.AddedInfo, s.settled = added, info, map[string]bool{}
 	answers, takenBack := map[string]string{}, map[string]bool{}
 	for _, det := range s.Detections {
 		for _, id := range append([]string{det.ID}, det.Aliases...) {
@@ -219,6 +216,15 @@ func (s *Set) setAdded(added *Set, info *model.AddedInfo) {
 			takenBack[w.ID] = true
 		}
 	}
+	for id := range answers {
+		s.settled[id] = true
+	}
+	for id := range takenBack {
+		s.settled[id] = true
+	}
+	if added == nil {
+		return
+	}
 	kept := make([]*model.Detection, 0, len(added.Detections))
 	for _, det := range added.Detections {
 		why := ""
@@ -238,6 +244,9 @@ func (s *Set) setAdded(added *Set, info *model.AddedInfo) {
 	added.Detections = kept
 	sortSet(added)
 }
+
+// Settles reports whether the first part has an answer for an id, or has taken it back.
+func (s *Set) Settles(id string) bool { return s.settled[id] }
 
 // addedInfo is the block about the added part in a report. Nil when it is off.
 func (s *Set) addedInfo() *model.AddedInfo {

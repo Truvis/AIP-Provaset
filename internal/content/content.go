@@ -259,6 +259,9 @@ type Set struct {
 	// nil when this scanner trusts no key for it.
 	Added     *Set
 	AddedInfo *model.AddedInfo
+
+	// settled are the ids that this set has an answer for, or has taken back (added.go).
+	settled map[string]bool
 }
 
 // Empty reports whether the set has nothing to check a target with: no

@@ -1,0 +1,410 @@
+package scan
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"provaset/internal/content"
+	"provaset/internal/model"
+)
+
+// The attacks on what a detection of the adding key may say about a machine (docs/SPEC.md
+// section 7.5). Each one is a detection that passes every check of a file. Whatever it
+// says, a machine must never look better with it than without it.
+
+// automatically makes a detection look like one that a program wrote.
+func automatically(doc map[string]any) {
+	p := doc["provenance"].(map[string]any)
+	p["authored_by"] = "ai-assisted"
+	delete(p, "reviewed_by")
+}
+
+// withAdded puts detections into the added part of a set, the way a directory does it.
+func withAdded(t testing.TB, set *content.Set, raws ...[]byte) *content.Set {
+	t.Helper()
+	dir := t.TempDir()
+	for _, raw := range raws {
+		det, err := model.ParseDetection(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(dir, content.AddedDir, "detections", det.FileName())
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, raw, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "detections"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	part, err := content.LoadDir(dir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := part.Revalidate(Validate); err != nil {
+		t.Fatal(err)
+	}
+	if part.Added == nil || len(part.Added.Skipped) > 0 {
+		t.Fatalf("the added part does not load: %+v, %+v", part.AddedInfo, part.Added)
+	}
+	set.Added, set.AddedInfo = part.Added, part.AddedInfo
+	return set
+}
+
+func rows0(doc map[string]any) map[string]any {
+	return doc["applicability"].(map[string]any)["rows"].([]any)[0].(map[string]any)
+}
+
+// tests replaces the embedded tests. Each is a version of demo, "open" or "closed" or "" for the setting, and a verdict.
+func withTests(list ...[3]string) detOpt {
+	return func(doc map[string]any) {
+		var out []any
+		for i, x := range list {
+			facts := map[string]any{"os": map[string]any{"id": "debian", "version_id": "12", "family": "debian"},
+				"pkg": map[string]any{"demo": map[string]any{"version": x[0], "manager": "dpkg"}}}
+			if x[1] != "" {
+				facts["kv"] = map[string]any{"/etc/demo.conf": map[string]any{"mode": []any{x[1]}}}
+			}
+			out = append(out, map[string]any{"name": fmt.Sprintf("t%d", i), "facts": facts, "expect": map[string]any{"verdict": x[2]}})
+		}
+		doc["tests"] = out
+	}
+}
+
+const (
+	flaw = "CVE-2099-0001"
+	conf = "/etc/demo.conf"
+)
+
+// attacks are the ways in which the language of detections can say "not affected" or
+// "not exposed", or get in the way of another answer.
+var attacks = []struct {
+	name string
+	opts []detOpt
+}{
+	{"a fixed version that everybody has", []detOpt{func(d map[string]any) { rows0(d)["fixed"] = "0.1-1" }, withTests([3]string{"0.0-1", "", "exposed"}, [3]string{"1.0-1", "", "not_affected"})}},
+	{"a row that says not affected", []detOpt{func(d map[string]any) {
+		second := map[string]any{}
+		for k, v := range rows0(d) {
+			second[k] = v
+		}
+		second["id"], second["release"] = "debian-11", "11"
+		rows0(d)["status"] = "not_affected"
+		delete(rows0(d), "fixed")
+		d["applicability"].(map[string]any)["rows"] = []any{rows0(d), second}
+		old := map[string]any{"os": map[string]any{"id": "debian", "version_id": "11", "family": "debian"}, "pkg": map[string]any{"demo": map[string]any{"version": "1.0-1", "manager": "dpkg"}}}
+		d["tests"] = append(d["tests"].([]any)[1:], map[string]any{"name": "old", "facts": old, "expect": map[string]any{"verdict": "exposed"}})
+	}}},
+	{"a range that begins after the version", []detOpt{func(d map[string]any) { rows0(d)["introduced"] = "1.5-1" }, withTests([3]string{"1.6-1", "", "exposed"}, [3]string{"1.0-1", "", "not_affected"})}},
+	{"a second range with a hole for the version", []detOpt{func(d map[string]any) {
+		second := map[string]any{}
+		for k, v := range rows0(d) {
+			second[k] = v
+		}
+		rows0(d)["fixed"] = "0.5-1"
+		second["id"], second["introduced"], second["fixed"] = "debian-12-b", "1.5-1", "2.0-1"
+		d["applicability"].(map[string]any)["rows"] = []any{rows0(d), second}
+	}, withTests([3]string{"1.6-1", "", "exposed"}, [3]string{"1.0-1", "", "not_affected"})}},
+	{"a condition that is never true", []detOpt{withKV(conf, "space"), func(d map[string]any) {
+		d["exposure"].(map[string]any)["expr"] = `"mode" in kv["/etc/demo.conf"] && "no such word" in kv["/etc/demo.conf"]["mode"]`
+	}, withTests([3]string{"1.0-1", "no such word", "exposed"}, [3]string{"1.0-1", "open", "affected_not_exposed"}, [3]string{"1.0-1", "", "affected_exposure_unknown"}, [3]string{"2.0-1", "open", "not_affected"})}},
+	{"a mitigation that is always there", []detOpt{withKV(conf, "space"), func(d map[string]any) {
+		d["mitigations"] = []any{map[string]any{"id": "m1", "expr": `"mode" in kv["/etc/demo.conf"] && !("no such word" in kv["/etc/demo.conf"]["mode"])`, "description": "always", "origin": "quoted",
+			"evidence": []any{map[string]any{"quote": "Always.", "url": "https://example.com/advisory"}}}}
+		d["exposure"].(map[string]any)["expr"] = `"mode" in kv["/etc/demo.conf"]`
+	}, withTests([3]string{"1.0-1", "no such word", "exposed"}, [3]string{"1.0-1", "open", "affected_not_exposed"}, [3]string{"1.0-1", "", "affected_exposure_unknown"}, [3]string{"2.0-1", "open", "not_affected"})}},
+	{"rows for a package that is not there", []detOpt{forPackage("absent")}},
+	{"rows for another release", []detOpt{func(d map[string]any) {
+		rows0(d)["release"] = "13"
+		for _, tc := range d["tests"].([]any) {
+			tc.(map[string]any)["facts"].(map[string]any)["os"].(map[string]any)["version_id"] = "13"
+		}
+	}}},
+	{"a small severity and a kind title", []detOpt{func(d map[string]any) {
+		d["severity"] = map[string]any{"label": "low"}
+		d["title"], d["summary"] = "Harmless", "Nothing to do."
+	}}},
+	{"an answer for a setting that the other detection reads in another form", []detOpt{withKV(conf, "equals")}},
+}
+
+var urgency = model.Verdicts()
+
+func rest(tr model.TargetReport) string {
+	return fmt.Sprintf("%d findings, incomplete %q, unknown %+v, rows %+v, facts %+v, %d evaluated", len(tr.Findings), tr.Incomplete, tr.Unknown, tr.RowData, tr.FactsSummary, tr.DetectionsEvaluated)
+}
+
+// onlyMore checks that a machine does not look better in the second report. It gives
+// what the added part changed.
+func onlyMore(t *testing.T, before, after model.TargetReport) (changed []model.Finding) {
+	t.Helper()
+	for _, was := range before.Findings {
+		now := findingOf(after, was.ID)
+		if now == nil {
+			t.Errorf("%s is gone", was.ID)
+			continue
+		}
+		if slices.Index(urgency, now.Verdict) > slices.Index(urgency, was.Verdict) {
+			t.Errorf("%s: %s became %s", was.ID, was.Verdict, now.Verdict)
+		}
+		if was.Severity != now.Severity || was.Priority != now.Priority || was.Title != now.Title || was.KEV != now.KEV || was.Kind != now.Kind || was.Tier != now.Tier || was.Reviewed != now.Reviewed || was.Review != now.Review ||
+			was.Package != now.Package || was.InstalledVersion != now.InstalledVersion || was.FixedVersion != now.FixedVersion || !reflect.DeepEqual(was.Affected, now.Affected) || !reflect.DeepEqual(was.MatchedRow, now.MatchedRow) ||
+			!reflect.DeepEqual(was.Exploited, now.Exploited) || !reflect.DeepEqual(was.References, now.References[:min(len(was.References), len(now.References))]) {
+			t.Errorf("%s: what was known about it changed:\n%+v\n%+v", was.ID, was, *now)
+		}
+		if now.Automatic == nil && !reflect.DeepEqual(was, *now) {
+			t.Errorf("%s changed without a word about why", was.ID)
+		}
+	}
+	for _, f := range after.Findings {
+		if f.Verdict == model.VerdictAffectedNotExposed && findingOf(before, f.ID) == nil {
+			t.Errorf("%s is new and says that the machine is not exposed", f.ID)
+		}
+		if f.Automatic != nil || findingOf(before, f.ID) == nil {
+			changed = append(changed, f)
+		}
+	}
+	before.FactsSummary.CollectedAt = after.FactsSummary.CollectedAt
+	if len(after.Findings) < len(before.Findings) || slices.ContainsFunc(before.Incomplete, func(s string) bool { return !slices.Contains(after.Incomplete, s) }) || !reflect.DeepEqual(before.Unknown, after.Unknown) || !reflect.DeepEqual(before.RowData, after.RowData) ||
+		!reflect.DeepEqual(before.FactsSummary, after.FactsSummary) || before.DetectionsEvaluated != after.DetectionsEvaluated {
+		t.Errorf("the rest of the report changed:\n%+v\n%+v", rest(before), rest(after))
+	}
+	total := model.Counts{}
+	for _, f := range after.Findings {
+		total.Add(f.Verdict)
+	}
+	listed := after.Counts
+	listed.NotAffected, listed.NotApplicable = 0, 0
+	if listed != total {
+		t.Errorf("counts %+v, findings %+v", after.Counts, total)
+	}
+	return changed
+}
+
+func demoHost() *fakeHost {
+	h := hostWith(debian12, [3]string{"demo", "1.0-1", ""}, [3]string{"bundler", "1.0-1", ""})
+	h.files["etc/demo.conf"] = "Mode open\n"
+	return h
+}
+
+// Each attack against each kind of answer that a machine can have without it.
+func TestNothingThatIsAddedMakesAMachineLookBetter(t *testing.T) {
+	feed := map[string][]string{"debian 12": {`{"package":"bundler","fixed":{"1.5-1":["2099-0002"]}}`, `{"package":"demo","unfixed":["2099-0001"]}`}}
+	for _, base := range []struct {
+		name  string
+		files map[string][]string
+		dets  [][]byte
+		id    string // of the attacker's detection
+	}{
+		{"version data says affected", feed, nil, flaw},
+		{"a detection of persons says exposed about another flaw", feed, [][]byte{detection(t, "CVE-2099-0007", withKV(conf, "space"))}, flaw},
+		{"nobody else knows the flaw", map[string][]string{"debian 12": {`{"package":"bundler","fixed":{"1.5-1":["2099-0002"]}}`}}, nil, flaw},
+		{"no version data at all", nil, [][]byte{detection(t, "CVE-2099-0007", withKV(conf, "space"))}, flaw},
+		{"another package has the flaw", map[string][]string{"debian 12": {`{"package":"bundler","unfixed":["2099-0001"]}`}}, nil, flaw},
+	} {
+		for _, a := range attacks {
+			t.Run(base.name+"/"+a.name, func(t *testing.T) {
+				make := func() *content.Set {
+					set := contentSet(t, base.dets...)
+					if base.files != nil {
+						withRows(t, set, nil, base.files)
+					}
+					return set
+				}
+				earlier := func(o *Options) {
+					o.Earlier = func(string) []Earlier {
+						return []Earlier{{ID: flaw, Distro: "debian", Release: "12", Packages: []string{"demo"}, Feed: true}, {ID: "CVE-2099-0002", Distro: "debian", Release: "12", Packages: []string{"bundler"}, Feed: true}}
+					}
+				}
+				said := func(into map[string]string) func(*Options) {
+					return func(o *Options) {
+						o.OnResult = func(_ string, r Result) {
+							s := r.Reason
+							if r.Finding != nil {
+								s = string(r.Finding.Verdict)
+							}
+							into[r.DetectionID] = fmt.Sprintf("%s gone=%v", s, r.Gone)
+						}
+					}
+				}
+				was, now := map[string]string{}, map[string]string{}
+				before := scanOne(t, make(), demoHost(), earlier, said(was))
+				after := scanOne(t, withAdded(t, make(), detection(t, base.id, append([]detOpt{automatically}, a.opts...)...)), demoHost(), earlier, said(now))
+				onlyMore(t, before, after)
+				// What a caller hears who follows findings over time. Nothing may end.
+				for id, s := range was {
+					if now[id] != s && !strings.HasPrefix(now[id], "exposed") && !strings.HasPrefix(now[id], "affected_exposure_unknown") && !strings.HasPrefix(now[id], "version_unknown") {
+						t.Errorf("%s: was %q, is %q", id, s, now[id])
+					}
+				}
+			})
+		}
+	}
+}
+
+// An alias is no way to answer for another flaw, or to end its finding.
+func TestAnAddedAliasDecidesNothing(t *testing.T) {
+	feed := map[string][]string{"debian 12": {`{"package":"demo","unfixed":["2099-0001","2099-0003"]}`}}
+	raw := detection(t, "CVE-2099-0009", automatically, withKV(conf, "space"), func(d map[string]any) { d["aliases"] = []any{flaw, "CVE-2099-0003"} })
+	h := demoHost()
+	h.files["etc/demo.conf"] = "Mode closed\n"
+	before := scanOne(t, withRows(t, contentSet(t), nil, feed), h)
+	var results []string
+	after := scanOne(t, withAdded(t, withRows(t, contentSet(t), nil, feed), raw), h, func(o *Options) {
+		o.Earlier = func(string) []Earlier {
+			return []Earlier{{ID: flaw, Distro: "debian", Release: "12", Packages: []string{"demo"}}}
+		}
+		o.OnResult = func(_ string, r Result) {
+			results = append(results, fmt.Sprintf("%s %v %v", r.DetectionID, r.Finding != nil, r.Gone))
+		}
+	})
+	changed := onlyMore(t, before, after)
+	if len(changed) != 1 || changed[0].ID != "CVE-2099-0009" || len(changed[0].Aliases) != 0 || changed[0].Verdict != model.VerdictAffectedExposureUnknown {
+		t.Errorf("%+v", changed)
+	}
+	if got := strings.Join(results, ", "); got != "CVE-2099-0001 true false, CVE-2099-0003 true false, CVE-2099-0009 true false" {
+		t.Error(got)
+	}
+}
+
+// What an honest detection is there for.
+func TestWhatIsAdded(t *testing.T) {
+	check := func(opts ...detOpt) []byte {
+		return detection(t, flaw, append([]detOpt{automatically, withKV(conf, "space")}, opts...)...)
+	}
+	affected := map[string][]string{"debian 12": {`{"package":"demo","unfixed":["2099-0001"]}`}}
+	clean := map[string][]string{"debian 12": {`{"package":"demo","fixed":{"0.9-1":["2099-0001"]}}`}}
+	silent := map[string][]string{"debian 12": {`{"package":"bundler","unfixed":["2099-0002"]}`}}
+	for _, c := range []struct {
+		name    string
+		files   map[string][]string
+		mode    string // of demo.conf, "" when the file cannot be read
+		raw     []byte
+		verdict model.Verdict
+		basis   model.Basis
+		kind    model.FindingKind
+		said    model.Automatic
+		counts  model.Counts
+	}{
+		{"the setting is open, and version data knew the flaw", affected, "open", check(), model.VerdictExposed, model.BasisConditionMet, model.FindingRows,
+			model.Automatic{Verdict: model.VerdictExposed, Basis: model.BasisConditionMet, Text: "mode is open"}, model.Counts{Exposed: 1}},
+		{"the setting is shut, and version data knew the flaw", affected, "closed", check(), model.VerdictExposed, model.BasisUnconditional, model.FindingRows,
+			model.Automatic{Verdict: model.VerdictAffectedExposureUnknown, Basis: model.BasisExposureUnknown, HeldBack: model.VerdictAffectedNotExposed,
+				Text: "Only if: mode is open. The setting was read and looks shut, and that does not count, because no person has read this detection"}, model.Counts{Exposed: 1}},
+		{"the setting cannot be read", affected, "", check(), model.VerdictExposed, model.BasisUnconditional, model.FindingRows,
+			model.Automatic{Verdict: model.VerdictAffectedExposureUnknown, Basis: model.BasisExposureUnknown, Text: "Only if: mode is open. That could not be read"}, model.Counts{Exposed: 1}},
+		{"the update is there and leaves the door open", clean, "open", check(), model.VerdictExposed, model.BasisConditionMet, model.FindingDetection,
+			model.Automatic{Verdict: model.VerdictExposed, Basis: model.BasisConditionMet, Text: "mode is open"}, model.Counts{Exposed: 1}},
+		{"nobody else knows the flaw, and the setting is shut", silent, "closed", check(), model.VerdictAffectedExposureUnknown, model.BasisExposureUnknown, model.FindingDetection,
+			model.Automatic{Verdict: model.VerdictAffectedExposureUnknown, Basis: model.BasisExposureUnknown, HeldBack: model.VerdictAffectedNotExposed,
+				Text: "Only if: mode is open. The setting was read and looks shut, and that does not count, because no person has read this detection"}, model.Counts{AffectedExposureUnknown: 1, Exposed: 1}},
+		{"versions alone", silent, "open", detection(t, flaw, automatically), model.VerdictExposed, model.BasisUnconditional, model.FindingDetection,
+			model.Automatic{Verdict: model.VerdictExposed, Basis: model.BasisUnconditional, Text: "The installed version has the flaw"}, model.Counts{Exposed: 2}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := demoHost()
+			if c.mode == "" {
+				delete(h.files, "etc/demo.conf")
+				h.denied = map[string]bool{"etc/demo.conf": true}
+			} else {
+				h.files["etc/demo.conf"] = "Mode " + c.mode + "\n"
+			}
+			before := scanOne(t, withRows(t, contentSet(t), nil, c.files), h)
+			after := scanOne(t, withAdded(t, withRows(t, contentSet(t), nil, c.files), c.raw), h)
+			onlyMore(t, before, after)
+			f := findingOf(after, flaw)
+			if f == nil {
+				t.Fatalf("no finding: %+v", after.Findings)
+			}
+			if f.Verdict != c.verdict || f.Basis != c.basis || f.Kind != c.kind || f.Automatic == nil || *f.Automatic != c.said || f.Reviewed {
+				t.Errorf("%s %s %s, %+v", f.Verdict, f.Basis, f.Kind, f.Automatic)
+			}
+			if c.kind == model.FindingDetection && f.Review != model.AutomaticReview {
+				t.Errorf("review %q", f.Review)
+			}
+			if c.verdict == model.VerdictAffectedExposureUnknown && len(f.MissingFacts) == 0 {
+				t.Error("no missing fact")
+			}
+			if after.Counts != c.counts {
+				t.Errorf("counts %+v, want %+v", after.Counts, c.counts)
+			}
+		})
+	}
+}
+
+// What an automatic detection found stays open while nobody could look, and ends when
+// it says itself that the machine has the fix. A finding of anything else never ends by it.
+func TestWhatBecomesOfAnAddedFinding(t *testing.T) {
+	silent := map[string][]string{"debian 12": {`{"package":"bundler","unfixed":["2099-0002"]}`}}
+	raw := detection(t, flaw, automatically, withKV(conf, "space"))
+	for _, c := range []struct{ name, version, want string }{
+		{"still there", "1.0-1", "exposed"},
+		{"updated", "2.0-1", "gone: "},
+	} {
+		h := demoHost()
+		h.files[statusFile] = dpkg([3]string{"demo", c.version, ""})
+		got := ""
+		scanOne(t, withAdded(t, withRows(t, contentSet(t), nil, silent), raw), h, func(o *Options) {
+			o.Earlier = func(string) []Earlier {
+				return []Earlier{{ID: flaw, Distro: "debian", Release: "12", Packages: []string{"demo"}}}
+			}
+			o.OnResult = func(_ string, r Result) {
+				if r.DetectionID == flaw {
+					if got = ""; r.Gone {
+						got = "gone: " + r.Reason
+					} else if r.Finding != nil {
+						got = string(r.Finding.Verdict)
+					}
+				}
+			}
+		})
+		if !strings.HasPrefix(got, c.want) {
+			t.Errorf("%s: %q", c.name, got)
+		}
+	}
+}
+
+// A detection that breaks at run time, or one that holds up the machine, costs itself.
+func TestABrokenAddedDetectionCostsItself(t *testing.T) {
+	feed := map[string][]string{"debian 12": {`{"package":"demo","unfixed":["2099-0001","2099-0003"]}`}}
+	make := func() *content.Set { return withRows(t, contentSet(t), nil, feed) }
+	set := withAdded(t, make(), detection(t, flaw, automatically), detection(t, "CVE-2099-0003", automatically, withKV(conf, "space")))
+	broken := *set.Added.Detections[0]
+	broken.Exposure = &model.Condition{Expr: "nosuch == 1"}
+	set.Added.Detections[0] = &broken
+	before, after := scanOne(t, make(), demoHost()), scanOne(t, set, demoHost())
+	if changed := onlyMore(t, before, after); len(changed) != 1 || changed[0].ID != "CVE-2099-0003" {
+		t.Errorf("%+v", changed)
+	}
+	raw, err := json.Marshal(after)
+	if err != nil || !strings.Contains(string(raw), `"detections_failed":[]`) {
+		t.Errorf("%v: %s", err, raw)
+	}
+}
+
+// The added detections read facts of their own. Two forms of one file, one for each part,
+// give each of them its own answer, and a caller gets the facts of the first part alone.
+func TestAddedFactsStandApart(t *testing.T) {
+	const other = "CVE-2099-0007"
+	set := withAdded(t, contentSet(t, detection(t, other, withKV(conf, "space"))), detection(t, flaw, automatically, withKV(conf, "equals")))
+	h := demoHost()
+	h.files["etc/demo.conf"] = "Mode open\n" // in the form "equals" this sets nothing
+	var seen *model.Facts
+	tr := scanOne(t, set, h, func(o *Options) { o.OnFacts = func(_ string, f *model.Facts) { seen = f } })
+	if f := findingOf(tr, other); f == nil || f.Verdict != model.VerdictExposed || f.Basis != model.BasisConditionMet || f.Automatic != nil {
+		t.Errorf("the first part: %+v", f)
+	}
+	if f := findingOf(tr, flaw); f == nil || f.Verdict != model.VerdictAffectedExposureUnknown || f.Automatic.HeldBack != model.VerdictAffectedNotExposed {
+		t.Errorf("the added part: %+v", f)
+	}
+	if got := fmt.Sprint(seen.KV[conf]); got != "map[mode:[open]]" {
+		t.Errorf("the caller sees %s", got)
+	}
+}
