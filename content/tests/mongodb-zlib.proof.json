@@ -1,0 +1,216 @@
+{
+  "schema_version": "1.0",
+  "test": "mongodb-zlib",
+  "test_version": 1,
+  "test_sha256": "479f82e3cbe87d4e02f387976a2f976fd3fe06dc1ca58d281d7eb215b07d949b",
+  "made_on": "2027-01-01",
+  "engine": "provaset 0.5.0, commit d27d5881b3fc",
+  "states": [
+    {
+      "kind": "open",
+      "name": "MongoDB 7.0.25 as it comes, open to the network",
+      "software": [
+        "mongodb-org-server 7.0.25"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "apt-get update -qq && apt-get install -y -qq --no-install-recommends curl >/dev/null 2>&1 && curl -sSfo /tmp/m.deb http://repo.mongodb.org/apt/debian/dists/bookworm/mongodb-org/7.0/main/binary-amd64/mongodb-org-server_7.0.25_amd64.deb && apt-get install -y -qq /tmp/m.deb >/dev/null 2>&1; rm -f /tmp/m.deb; dpkg-query -W mongodb-org-server",
+        "mkdir -p /tmp/db && mongod --bind_ip_all --dbpath /tmp/db --fork --logpath /var/log/mongod.log --wiredTigerCacheSizeGB 0.25 >/dev/null",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "open",
+      "got": "open",
+      "finding": true,
+      "answers": {
+        "hello": {
+          "outcome": "answered",
+          "fields": {
+            "compressors": [
+              "snappy",
+              "zstd",
+              "zlib"
+            ],
+            "wire_version": [
+              "21"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "shut",
+      "name": "The same with the compressors snappy and zstd, as MongoDB advises",
+      "software": [
+        "mongodb-org-server 7.0.25"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "apt-get update -qq && apt-get install -y -qq --no-install-recommends curl >/dev/null 2>&1 && curl -sSfo /tmp/m.deb http://repo.mongodb.org/apt/debian/dists/bookworm/mongodb-org/7.0/main/binary-amd64/mongodb-org-server_7.0.25_amd64.deb && apt-get install -y -qq /tmp/m.deb >/dev/null 2>&1; rm -f /tmp/m.deb; dpkg-query -W mongodb-org-server",
+        "mkdir -p /tmp/db && mongod --bind_ip_all --networkMessageCompressors snappy,zstd --dbpath /tmp/db --fork --logpath /var/log/mongod.log --wiredTigerCacheSizeGB 0.25 >/dev/null",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "shut",
+      "got": "shut",
+      "finding": true,
+      "answers": {
+        "hello": {
+          "outcome": "answered",
+          "fields": {
+            "compressors": [
+              "snappy",
+              "zstd"
+            ],
+            "wire_version": [
+              "21"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "shut",
+      "name": "The same without any",
+      "software": [
+        "mongodb-org-server 7.0.25"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "apt-get update -qq && apt-get install -y -qq --no-install-recommends curl >/dev/null 2>&1 && curl -sSfo /tmp/m.deb http://repo.mongodb.org/apt/debian/dists/bookworm/mongodb-org/7.0/main/binary-amd64/mongodb-org-server_7.0.25_amd64.deb && apt-get install -y -qq /tmp/m.deb >/dev/null 2>&1; rm -f /tmp/m.deb; dpkg-query -W mongodb-org-server",
+        "mkdir -p /tmp/db && mongod --bind_ip_all --networkMessageCompressors disabled --dbpath /tmp/db --fork --logpath /var/log/mongod.log --wiredTigerCacheSizeGB 0.25 >/dev/null",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "shut",
+      "got": "shut",
+      "finding": true,
+      "answers": {
+        "hello": {
+          "outcome": "answered",
+          "fields": {
+            "compressors": [
+              "none"
+            ],
+            "wire_version": [
+              "21"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "repaired",
+      "name": "MongoDB 7.0.28 as it comes, open to the network",
+      "software": [
+        "mongodb-org-server 7.0.28"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "apt-get update -qq && apt-get install -y -qq --no-install-recommends curl >/dev/null 2>&1 && curl -sSfo /tmp/m.deb http://repo.mongodb.org/apt/debian/dists/bookworm/mongodb-org/7.0/main/binary-amd64/mongodb-org-server_7.0.28_amd64.deb && apt-get install -y -qq /tmp/m.deb >/dev/null 2>&1; rm -f /tmp/m.deb; dpkg-query -W mongodb-org-server",
+        "mkdir -p /tmp/db && mongod --bind_ip_all --dbpath /tmp/db --fork --logpath /var/log/mongod.log --wiredTigerCacheSizeGB 0.25 >/dev/null",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "open",
+      "got": "open",
+      "finding": false,
+      "answers": {
+        "hello": {
+          "outcome": "answered",
+          "fields": {
+            "compressors": [
+              "snappy",
+              "zstd",
+              "zlib"
+            ],
+            "wire_version": [
+              "21"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "other",
+      "name": "The server of Percona 7.0.50, built by another maker after the repair",
+      "software": [
+        "db version v7.0.50-26"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "apt-get update -qq && apt-get install -y -qq --no-install-recommends curl >/dev/null 2>&1 && f=$(curl -sS http://repo.percona.com/psmdb-70/apt/dists/bookworm/main/binary-amd64/Packages | grep '^Filename.*percona-server-mongodb-server_7.0.50' | head -1 | cut -d' ' -f2) && curl -sSfo /tmp/m.deb http://repo.percona.com/psmdb-70/apt/$f && dpkg -x /tmp/m.deb /opt/percona && rm -f /tmp/m.deb && apt-get install -y -qq --no-install-recommends libcurl4 libsasl2-2 libldap-2.5-0 libpcap0.8 libgssapi-krb5-2 snmp >/dev/null 2>&1; ls /opt/percona/usr/bin",
+        "mkdir -p /tmp/db && cp /opt/percona/usr/bin/mongod /usr/local/bin/ && mongod --bind_ip_all --dbpath /tmp/db --fork --logpath /var/log/mongod.log --wiredTigerCacheSizeGB 0.25 >/dev/null",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "open",
+      "got": "open",
+      "finding": false,
+      "answers": {
+        "hello": {
+          "outcome": "answered",
+          "fields": {
+            "compressors": [
+              "snappy",
+              "zstd",
+              "zlib"
+            ],
+            "wire_version": [
+              "21"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "row": [
+    {
+      "state": "MongoDB 7.0.25 as it comes, open to the network",
+      "runs": 200,
+      "same": 200,
+      "logs": [
+        "/var/log/mongod.log"
+      ],
+      "lines": [
+        {
+          "text": "{\"t\":{\"$date\":\"N-N-NTN:N:N.N+N:N\"},\"s\":\"I\",  \"c\":\"NETWORK\",  \"id\":N,   \"ctx\":\"listener\",\"msg\":\"Connection accepted\",\"attr\":{\"remote\":\"ADDRESS:N\",\"isLoadBalanced\":false,\"uuid\":{\"uuid\":{\"$uuid\":\"UUID\"}},\"connectionId\":N,\"connectionCount\":N}}",
+          "count": 200
+        },
+        {
+          "text": "{\"t\":{\"$date\":\"N-N-NTN:N:N.N+N:N\"},\"s\":\"I\",  \"c\":\"NETWORK\",  \"id\":N,   \"ctx\":\"connN\",\"msg\":\"Connection ended\",\"attr\":{\"remote\":\"ADDRESS:N\",\"isLoadBalanced\":false,\"uuid\":{\"uuid\":{\"$uuid\":\"UUID\"}},\"connectionId\":N,\"connectionCount\":N}}",
+          "count": 200
+        }
+      ],
+      "alarming": 0
+    },
+    {
+      "state": "The same with the compressors snappy and zstd, as MongoDB advises",
+      "runs": 200,
+      "same": 200,
+      "logs": [
+        "/var/log/mongod.log"
+      ],
+      "lines": [
+        {
+          "text": "{\"t\":{\"$date\":\"N-N-NTN:N:N.N+N:N\"},\"s\":\"I\",  \"c\":\"NETWORK\",  \"id\":N,   \"ctx\":\"listener\",\"msg\":\"Connection accepted\",\"attr\":{\"remote\":\"ADDRESS:N\",\"isLoadBalanced\":false,\"uuid\":{\"uuid\":{\"$uuid\":\"UUID\"}},\"connectionId\":N,\"connectionCount\":N}}",
+          "count": 200
+        },
+        {
+          "text": "{\"t\":{\"$date\":\"N-N-NTN:N:N.N+N:N\"},\"s\":\"I\",  \"c\":\"NETWORK\",  \"id\":N,   \"ctx\":\"connN\",\"msg\":\"Connection ended\",\"attr\":{\"remote\":\"ADDRESS:N\",\"isLoadBalanced\":false,\"uuid\":{\"uuid\":{\"$uuid\":\"UUID\"}},\"connectionId\":N,\"connectionCount\":N}}",
+          "count": 200
+        }
+      ],
+      "alarming": 0
+    }
+  ],
+  "cost": {
+    "connections": 1,
+    "commands": 0,
+    "sent_bytes": 121,
+    "received_bytes": 370,
+    "median_ms": 23.98,
+    "target_cpu_ms": 15.9,
+    "how": "median of 200 runs. Processor time: that of the whole machine during the row, divided by 200, with one login"
+  },
+  "not_proven": [
+    "MongoDB 8 and 6, and mongos",
+    "A server that wants TLS. It closes the connection, and the result is \"not checked\"",
+    "A member of a replica set, whose neighbours can be reached in another way"
+  ]
+}

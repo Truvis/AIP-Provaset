@@ -1,0 +1,204 @@
+{
+  "schema_version": "1.0",
+  "test": "redis-no-login",
+  "test_version": 1,
+  "test_sha256": "bb7ce8b7e024c05d5a80c5fdc7594eb3740e35bfb60ad01271b9697581b7932d",
+  "made_on": "2027-01-01",
+  "engine": "provaset 0.5.0, commit d27d5881b3fc",
+  "states": [
+    {
+      "kind": "open",
+      "name": "Debian 12, Redis before the repair, without a password and open to the network",
+      "software": [
+        "redis-server 5:7.0.15-1~deb12u5"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "echo 'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian-security/20250901T000000Z bookworm-security main' > /etc/apt/sources.list.d/old.list && apt-get update -qq && apt-get install -y -qq --no-install-recommends redis-server=5:7.0.15-1~deb12u5 redis-tools=5:7.0.15-1~deb12u5 >/dev/null 2>&1",
+        "sed -i 's/^bind .*/bind 0.0.0.0/; s/^protected-mode .*/protected-mode no/' /etc/redis/redis.conf",
+        "su redis -s /bin/sh -c 'redis-server /etc/redis/redis.conf'",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "open",
+      "got": "open",
+      "finding": true,
+      "answers": {
+        "ping": {
+          "outcome": "answered",
+          "fields": {
+            "reply": [
+              "pong"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "shut",
+      "name": "The same with a password",
+      "software": [
+        "redis-server 5:7.0.15-1~deb12u5"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "echo 'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian-security/20250901T000000Z bookworm-security main' > /etc/apt/sources.list.d/old.list && apt-get update -qq && apt-get install -y -qq --no-install-recommends redis-server=5:7.0.15-1~deb12u5 redis-tools=5:7.0.15-1~deb12u5 >/dev/null 2>&1",
+        "sed -i 's/^bind .*/bind 0.0.0.0/; s/^protected-mode .*/protected-mode no/' /etc/redis/redis.conf",
+        "echo \"requirepass $(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \\n')\" >> /etc/redis/redis.conf",
+        "su redis -s /bin/sh -c 'redis-server /etc/redis/redis.conf'",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "shut",
+      "got": "shut",
+      "finding": true,
+      "answers": {
+        "ping": {
+          "outcome": "answered",
+          "fields": {
+            "reply": [
+              "login-needed"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "shut",
+      "name": "The same without a password, in protected mode",
+      "software": [
+        "redis-server 5:7.0.15-1~deb12u5"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "echo 'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian-security/20250901T000000Z bookworm-security main' > /etc/apt/sources.list.d/old.list && apt-get update -qq && apt-get install -y -qq --no-install-recommends redis-server=5:7.0.15-1~deb12u5 redis-tools=5:7.0.15-1~deb12u5 >/dev/null 2>&1",
+        "sed -i 's/^bind .*/bind 0.0.0.0/' /etc/redis/redis.conf",
+        "su redis -s /bin/sh -c 'redis-server /etc/redis/redis.conf'",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "shut",
+      "got": "shut",
+      "finding": true,
+      "answers": {
+        "ping": {
+          "outcome": "answered",
+          "fields": {
+            "reply": [
+              "protected-mode"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "shut",
+      "name": "As Debian brings it, on 127.0.0.1 only",
+      "software": [
+        "redis-server 5:7.0.15-1~deb12u5"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "echo 'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian-security/20250901T000000Z bookworm-security main' > /etc/apt/sources.list.d/old.list && apt-get update -qq && apt-get install -y -qq --no-install-recommends redis-server=5:7.0.15-1~deb12u5 redis-tools=5:7.0.15-1~deb12u5 >/dev/null 2>&1",
+        "su redis -s /bin/sh -c 'redis-server /etc/redis/redis.conf'",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "not_checked",
+      "got": "not_checked",
+      "finding": true,
+      "answers": {
+        "ping": {
+          "outcome": "not-asked",
+          "why": "the server listens on other addresses only, such as 127.0.0.1, and not on the one that the scanner reaches"
+        }
+      },
+      "note": "The scan asks nothing, because the machine says that the server listens on 127.0.0.1 only."
+    },
+    {
+      "kind": "repaired",
+      "name": "Debian 12 with every update, without a password and open to the network",
+      "software": [
+        "redis-server 5:7.0.15-1~deb12u10"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "apt-get update -qq && apt-get install -y -qq --no-install-recommends redis-server >/dev/null 2>&1",
+        "sed -i 's/^bind .*/bind 0.0.0.0/; s/^protected-mode .*/protected-mode no/' /etc/redis/redis.conf",
+        "su redis -s /bin/sh -c 'redis-server /etc/redis/redis.conf'",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "open",
+      "got": "open",
+      "finding": false,
+      "answers": {
+        "ping": {
+          "outcome": "answered",
+          "fields": {
+            "reply": [
+              "pong"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "kind": "other",
+      "name": "Another program that answers like Redis, as a proxy or a copy of it would",
+      "software": [
+        "v5.36.0"
+      ],
+      "made_with": [
+        "docker: debian12.Dockerfile",
+        "nohup perl -MIO::Socket::INET -e '$s=IO::Socket::INET->new(LocalPort=>6379,LocalAddr=>\"0.0.0.0\",Listen=>5,ReuseAddr=>1);while($c=$s->accept){sysread($c,$b,99);syswrite($c,\"+PONG\\r\\n\");close $c}' >/dev/null 2>&1 &",
+        "/usr/sbin/sshd -E /var/log/sshd.log"
+      ],
+      "expected": "open",
+      "got": "open",
+      "finding": false,
+      "answers": {
+        "ping": {
+          "outcome": "answered",
+          "fields": {
+            "reply": [
+              "pong"
+            ]
+          }
+        }
+      },
+      "note": "A few lines of Perl that answer +PONG. No package of Redis is on the machine, so a scan does not ask."
+    }
+  ],
+  "row": [
+    {
+      "state": "Debian 12, Redis before the repair, without a password and open to the network",
+      "runs": 200,
+      "same": 200,
+      "logs": [
+        "/var/log/redis/redis-server.log"
+      ],
+      "lines": [],
+      "alarming": 0
+    },
+    {
+      "state": "The same with a password",
+      "runs": 200,
+      "same": 200,
+      "logs": [
+        "/var/log/redis/redis-server.log"
+      ],
+      "lines": [],
+      "alarming": 0
+    }
+  ],
+  "cost": {
+    "connections": 1,
+    "commands": 0,
+    "sent_bytes": 14,
+    "received_bytes": 7,
+    "median_ms": 51.55,
+    "target_cpu_ms": 14.0,
+    "how": "median of 200 runs. Processor time: that of the whole machine during the row, divided by 200, with one login"
+  },
+  "not_proven": [
+    "Redis in a container beside the package, and Valkey on Debian 13",
+    "ACL files that give the user \"default\" only some commands. PING can be allowed there and EVAL not, and the result is open",
+    "Redis with TLS. The answer is then \"not checked\""
+  ]
+}
