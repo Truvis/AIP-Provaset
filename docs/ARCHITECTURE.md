@@ -63,7 +63,9 @@ Each stage is a subcommand and a pure function over files in a work directory, s
 6. `publish` writes `content/detections/<id>.json` on a new branch, commits, pushes and opens a pull request. It never writes to the default branch and never signs.
 7. `release` rebuilds `index.json`, increments `content_version`, sets the expiry, refuses `draft` items and detections that no person has reviewed, and signs with an Ed25519 key. In CI it runs on the default branch, after a person has reviewed and merged, and the signature is made in a job of its own that holds the key and little else.
 
-CVEs for which only the version counts take another way. `bundle` reads the bulk files of all feeds at once and writes the rows of every supported release, titles and the KEV data, without a model and without a file per CVE. It compares the result with the release in use and writes a change report. A person approves the batch on that report, `release` checks that the files are the ones of the report, and the index names the person and the digest. Until the product owner has decided whether this review is enough, only development keys sign such an index.
+CVEs for which only the version counts take another way. `bundle` reads the bulk files of all feeds at once and writes the rows of every supported release, titles and the KEV data, without a model and without a file per CVE. It compares the result with the release in use and writes a change report. One person approves the batch on the summary of that report with `approve`, and the answer is a file in `content/approvals/` that is merged. `release` checks that the files are the ones of the report, the step that signs compares each of them with the approval once more, and the index names the person and the digest. A development key also signs a batch that nobody has approved, and the index then names nobody.
+
+The files of a batch are too big for the history of the repository. `offer` puts them on the branch `version-data/next` and the report into a pull request, `collect` gets an approved batch for the release, and `deliver` puts a merged release on the branch `content-live`. The two data branches have one commit and no history. The workflows `version-data`, `content-release` and `content-deliver` run these steps, and a person merges in between.
 
 Links from CVEs to published threat reports are a third kind of content. `intel` reads the heads of the reports of TRUV.IS, and a rule in code decides whether a report proves the exploitation of a CVE or a person has to look (`docs/INTEL.md`). The small file it writes is reviewed in a pull request and signed with the rest.
 
@@ -83,7 +85,7 @@ intel/tti.json        links to threat reports, listed in the index as well
 keys/                 public keys (for the repository's own checks, not for trust)
 ```
 
-The scanner reads a base from an `https://` URL, a `file://` URL or a directory. It applies six rules in a fixed order: signature before parsing, schema and rollback and engine version, expiry, hash before parsing each detection, self-test and atomic activation, and recording what was loaded. `docs/SECURITY.md` section 3 has the full table.
+In the repository of the content the base is the folder `content` of the branch `content-live`. The scanner reads a base from an `https://` URL, a `file://` URL or a directory. It applies six rules in a fixed order: signature before parsing, schema and rollback and engine version, expiry, hash before parsing each detection, self-test and atomic activation, and recording what was loaded. `docs/SECURITY.md` section 3 has the full table.
 
 The state directory holds the active set, the previous set (last known good) and the last accepted `content_version`. A failed pull changes nothing in it. A single bundle that cannot be used does not fail a pull: the last good copy of that file moves on into the new set, and reports say so.
 
@@ -153,7 +155,7 @@ Packages other than `scan` do not import each other. Where one needs another's b
 | Internet to pipeline | CVE records, tracker data, advisory text | Host allowlist, size caps, text stored as data, sha256 per source |
 | Pipeline to model provider | Advisory text out, a draft back | Tool-less calls, structured output, verbatim quote check, two runs |
 | Pipeline to repository | A branch and a pull request | Never the default branch. A person reviews and merges |
-| Repository to signed release | Merged detections | `release` refuses drafts and detections that name no reviewer. The key is not in the repository and not available to the pipeline's propose step |
+| Repository to signed release | Merged detections, and approvals of version data | `release` refuses drafts and detections that name no reviewer. The step that signs reads the approvals itself, from the reviewed checkout. The key is not in the repository and not available to the pipeline's propose step |
 | Release to scanner | Index, signature, detections | Signature before parsing, hash before parsing, rollback floor, expiry, lint and self-test on the scanner |
 | Scanner to target | Read-only commands, file reads, HTTP fingerprints | Closed catalogue, path allowlist and deny list, fixed argv, host key check, no payloads |
 | Target to scanner | Command output, file content, banners | Size caps, unknown instead of empty, remote evidence can only raise |

@@ -745,3 +745,62 @@ On 26 December 2026 the branch of version 1 with its last repairs (`81e857e5`, e
 - A machine that was scanned while the clock ran ahead counts as not checked until its next scan. That is meant.
 - The run of the image in a browser with 18 machines (`lab/console_browser`) was not made again after this merge.
 
+# The attack on the release of version data
+
+A model agent attacked the way from the public lists to the scanner on 26 December 2026, on the day it was built (`8464b1f7`). It worked with the real lists of two days, 2.6 million rows, with invented names and test keys, and with a plain git repository in the place of GitHub. It reported 19 findings: 2 critical, 6 high, 8 medium, 3 low. Another agent reproduced each before it changed anything. All 19 were real, and all are repaired as far as a program can do it. What is left of them stands at the end. No person has reviewed this part.
+
+What held: no way was found to get a changed file, a file of another batch or a mix of two batches signed.
+
+## Version data: the first page
+
+| Finding | Now | Test |
+| --- | --- | --- |
+| **A false fix in a version that the package already had was "the ordinary change".** 7,876 open flaws of Debian 12 were called fixed in the version in the archive. The page said "Nothing", the batch was approved, signed and delivered, and a machine went from 318 findings to 0. The same for 2,019 flaws "fixed in 0" and for 4,738 fixes for subscribers | A new fix that is not above everything that the package had is a kind of change of its own, with a limit of 20 rows for a release. All three batches stop | test_fixes_in_a_version_that_the_package_had_close_the_gate, test_the_first_fix_of_a_package_is_compared_with_what_the_release_has_published, test_first_fixes_are_listed_and_close_the_gate |
+| **The job that reads the lists could write the whole first page** through a field of its manifest. The honest page lay below it | Each field has a form in which nothing can be told, or is compared with the files and the index in use. A report has one first page, or it is refused | test_the_manifest_brings_no_words_into_the_report, test_a_page_that_got_into_the_report_is_noticed, test_the_job_that_reads_the_lists_does_not_write_the_page |
+| **New rows for Red Hat 9.6 silenced the rows of Red Hat 9,** and were "391 rows came" | What a machine was told before is compared with what it is told now. One such row closes the gate: no real list has any | test_a_minor_release_that_takes_back_what_the_major_one_says, test_a_fix_for_a_minor_release_is_compared_with_what_this_release_had |
+| **8,000 lowered fixes were below every limit,** and 60 of them were visible as 274 in the place of 214 | Each kind has its own limit and its own number that is usual, and one row of each kind is among the ones to open | test_each_kind_of_change_has_a_limit_of_its_own, test_one_row_of_each_kind_of_change_is_opened |
+| 1,191 findings "nobody knows" ended without a word | A kind of its own, with the limit 20 | test_an_answer_that_nobody_had_can_end_a_finding |
+| Half a list looked like a whole one in a first batch | The page shows the size of each list beside the expected one, and stops at 10% less | test_a_first_batch_shows_the_size_of_each_list_and_stops_at_half_a_list |
+| Packages that lost their list of published versions were not named. The scanner then believes "not affected" for a build from anywhere | Named, with the limit 20. Another form of the file closes the gate | test_lists_of_versions_that_are_gone_are_named |
+| A list that was read and refused "could not be read" | "was read and not taken, because something is wrong with the list" | test_a_list_that_was_read_and_not_taken_is_not_called_unread |
+
+## Version data: signing and git
+
+| Finding | Now | Test |
+| --- | --- | --- |
+| **The approval of the first batch became good again when all version data was taken out.** Older data was signed and delivered | An approval names the release that was in use and holds for the next one only | test_the_approval_of_a_first_batch_does_not_wake_up_again, test_an_approval_does_not_outlive_the_release_that_left_it_out |
+| **After a loss of files, or after data was taken out, no new batch could be offered,** and the message sent the person in a circle | A lost or passed approval waits for nothing. The way of the runbook was tried | test_a_batch_whose_files_are_lost_does_not_block_the_next_one, test_after_all_version_data_was_taken_out_the_way_is_open_and_nothing_old_comes_back |
+| A run that began before an approval offered over it when the branch was deleted meanwhile | The job takes the branch of now, and the program compares once more before it pushes | test_a_run_that_began_before_an_approval_does_not_offer_over_it |
+| **A pull request from a fork got our title and our summary,** and kept the one of the release from being opened | Only pull requests of this repository count. Tried with a stand-in for `gh` | test_the_pull_request_has_the_summary_as_its_text |
+| **The job that builds the index could end all updates with one number.** 8 more lies were signed and only the scanner refused them | The signing job checks the form with the schema, takes the next number, known engines and 14 days. Of 49 lies, 0 are signed, and 14 were before | test_the_signer_does_not_take_the_index_at_its_word, test_the_form_of_an_index_is_the_one_of_the_schema |
+| An old signed index, given as the pending one, brought back revocations that were taken back | It counts only above the version in use, and the signing job reads it from the branch itself | test_an_old_index_as_the_pending_one_brings_nothing_back |
+| A line in which a name stands twice was fine for the report, and the scanner skipped it. A host lost a finding | A new file has to be the bytes that this program writes. The status of a scanner names lines that it skips, and a release stops at the first one | test_a_file_has_to_be_written_the_way_this_program_writes_it, TestSkippedLineIsReported, test_what_the_scanner_does_not_take_is_not_delivered |
+| The index could name a digest of which only the start was right, and leave an approved batch out without a word | The whole digest counts. The signing job stops, unless the person who started the run said that the batch stays out | test_the_signer_does_not_leave_an_approved_batch_out |
+
+## Version data: the person
+
+| Finding | Now | Test |
+| --- | --- | --- |
+| With `core.autocrlf` of git for Windows the approval was impossible | `.gitattributes`, and the report is read from the commit. Tried with this setting, not on Windows | test_the_approval_works_where_git_changes_line_ends |
+| An approval that a program had put there said "nothing left to do", with the lines to merge it | The command says who committed it and asks whether it is yours. If not, it says not to merge | test_an_approval_that_somebody_else_put_there_is_no_reason_to_merge |
+| Seven steps were missing in the documents | `docs/RUNBOOK.md` sections 1 and 3.6, and the text of the pull request | |
+| A name of characters that nobody sees, a day in 2016, "I have read nothing." | Refused | test_an_approval_that_does_not_hold |
+| 9 of 14 ways to approve from a workflow passed the check | The word in any form, on listed lines only. All 14 are found. A program that hides the word gets past it | test_check_packaging.py |
+
+## Version data: found while the repairs were checked
+
+- **The address behind a row came from the file.** The job that reads the lists could have sent the person who checks a row to a page of its own, which confirms every lie. The head of each file is now the one of this program (test_the_head_of_a_file_is_the_one_this_program_writes).
+- **"In the version of an older fix" is ordinary for kernels of Ubuntu.** The attacker had seen no such row between two days. Four weeks of the lists show up to 60,000 in one day, nearly all in kernels: Ubuntu names the flaws of a kernel days after its release. So kernels have limits and usual numbers of their own. `docs/research/version_data_changes.md` has what was counted.
+- **Debian publishes a browser and names its flaws a day later,** 18 in one day and 146 in one week. All flaws of one such program count as one.
+- **Ubuntu has no words for "not affected".** It takes the row away, mostly 90 to 400 times in a week for each release. A limit of 20 for rows that are gone, as proposed, would stop every weekly batch.
+- **Titles that were kept had no age** on the page.
+- **Bringing the same files back after a second look** works: it needs a new report and a new approval.
+
+## Version data: what is left
+
+- **Below a limit a wrong row is only named and counted.** `docs/SECURITY.md` section 2.1 and `docs/LIMITS.md` say how many can go through, that a wrong fix in a version that looks new is not conspicuous, and that nobody can tell a false fix in the newest kernel of Ubuntu from a true one.
+- **The 10% stop the newest release of Ubuntu in three of four weeks,** because its list still grows that fast. Whoever approves once a week will accept `rows/ubuntu-26.10` often, and that acceptance covers everything that is over a limit there. Approving every day avoids it.
+- **For Red Hat and Alpine nobody has measured what is usual.** One edition of Red Hat's archive was at hand, and its publisher keeps no older ones.
+- **Nothing ran on GitHub:** the triggers, the environment, the permissions, artifacts, pull requests and those of a fork. The names of its settings come from its documentation.
+- **Who can merge into `content/approvals` can write another name.** Nothing compares the name with the account that merged.
+- A lying job can still leave out what is new in a list, call an old list new, or give one line of text as the reason why a list was not taken. The page shows that line in quotation marks.

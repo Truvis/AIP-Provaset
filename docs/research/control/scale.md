@@ -445,7 +445,7 @@ Everything else can wait: with up to 1,000 checks and 500 devices the present co
 | # | Question | Who |
 | --- | --- | --- |
 | 1 | May scanners trust the tests of the release (3.4)? It changes SPEC 7 rule 5 | Owner, security |
-| 2 | Is reading by lots enough for checks that can only say "exposed" or "not known" (6.3)? Batch review of feed rows is open as well (`COVERAGE.md` 1) | Owner |
+| 2 | Is reading by lots enough for checks that can only say "exposed" or "not known" (6.3)? Batch review of feed rows is decided since 26 December 2026: one person is enough (`COVERAGE.md` 1) | Owner |
 | 3 | How long does a person need for one page? 3 minutes is a guess, and everything in 6.3 hangs on it | First 50 checks of forge |
 | 4 | How many different builds does a real estate have? The size of 3.6 hangs on it | First pilot customer |
 | 5 | How long may facts be used, 24 hours and 7 days? | Owner, `care.md` |

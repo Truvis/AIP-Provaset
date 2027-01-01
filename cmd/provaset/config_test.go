@@ -29,7 +29,7 @@ func TestExampleConfigs(t *testing.T) {
 	}
 	var want config
 	want.Version = 1
-	want.Content.Source = "https://raw.githubusercontent.com/OWNER/REPO/main/content"
+	want.Content.Source = "https://raw.githubusercontent.com/OWNER/REPO/content-live/content"
 	want.Content.TrustDir = "/trust"
 	want.Content.StateDir = "/data/state"
 	want.Content.PullInterval = duration(time.Hour)

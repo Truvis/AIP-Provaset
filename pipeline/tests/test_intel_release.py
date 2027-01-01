@@ -13,6 +13,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from feedsite import RELEASES, Site, few_are_enough, pages
 
 from provaforge import config, schemas
+from provaforge.approval import record, version_in_use
+from provaforge.bundles.build import REPORT
 from provaforge.bundles.build import build as build_bundles
 from provaforge.intel import links as links_file
 from provaforge.release import SigningKey, check_index, release
@@ -45,6 +47,11 @@ def content(tmp_path, monkeypatch):
     directory.mkdir()
     put(directory, [LINK])
     return directory
+
+
+def approve(content, bundles):
+    """What "provaforge approve" writes after a person said yes."""
+    record(content, (bundles / REPORT).read_bytes(), "Jane Example", NOW.date(), [], version_in_use(content))
 
 
 def index_of(content):
@@ -132,18 +139,22 @@ def test_links_and_row_bundles_do_not_disturb_each_other(content, tmp_path, monk
     few_are_enough(monkeypatch)
     release(content, key=DEV, now=NOW)  # the links are in use before the first bundle
     out = tmp_path / "bundles"
-    made = build_bundles(out, downloads=Site(pages()).downloads(tmp_path / "downloads"), content=content, releases=RELEASES, now=NOW)
-    summary = release(content, key=DEV, now=NOW, bundles=out, batch_approved_by="Jane Example", batch_report=made["report_sha256"])
+    build_bundles(out, downloads=Site(pages()).downloads(tmp_path / "downloads"), content=content, releases=RELEASES, now=NOW)
+    approve(content, out)
+    summary = release(content, key=DEV, now=NOW, bundles=out)
     kinds = [b["kind"] for b in index_of(content)["bundles"]]
     assert kinds[-1] == "intel" and kinds.count("intel") == 1 and "signals" in kinds and summary["bundles"] == len(kinds) - 1
     # A release without either option keeps both. The next build of bundles compares with bundles only.
     release(content, key=DEV, now=NOW)
     assert [b["kind"] for b in index_of(content)["bundles"]] == kinds
-    again = build_bundles(tmp_path / "again", downloads=Site(pages()).downloads(tmp_path / "downloads"), content=content, releases=RELEASES, now=NOW)
-    release(content, key=DEV, now=NOW, bundles=tmp_path / "again", batch_approved_by="Jane Example", batch_report=again["report_sha256"])
+    build_bundles(tmp_path / "again", downloads=Site(pages()).downloads(tmp_path / "downloads"), content=content, releases=RELEASES, now=NOW)
+    approve(content, tmp_path / "again")
+    release(content, key=DEV, now=NOW, bundles=tmp_path / "again")
     assert [b["kind"] for b in index_of(content)["bundles"]] == kinds and (content / "intel" / "tti.json").is_file()
-    # A release key signs the links and no bundles.
-    with pytest.raises(PipelineError, match="development key only"):
+    # Without the approval a release key signs neither. With it, the links are no part of what the person approved.
+    assert release(content, key=PROD, now=NOW)["bundles"] == summary["bundles"]
+    shutil.rmtree(content / "approvals")
+    with pytest.raises(PipelineError, match="A file that stays from an earlier release keeps its approval"):
         release(content, key=PROD, now=NOW)
 
 
@@ -173,11 +184,11 @@ def test_the_signer_signs_the_links_with_a_release_key(content, unsigned):
         (lambda e: e.update(records=2), "says something else than the file"),
         (lambda e: e.update(url="https://example.org/"), "says something else than the file"),
         (lambda e: e.update(feed_time="2026-12-24T00:00:00Z"), "says something else than the file"),
-        (lambda e: e.update(path="intel/other.json"), "unusable path"),
-        (lambda e: e.update(path="intel/../../x.json"), "unusable path"),
-        (lambda e: e.update(batch={"approved_by": "x", "report_sha256": "0" * 64}), "unusable path"),
-        (lambda e: e.update(kind="rows"), "row bundles"),
-        (lambda e: e.clear(), "KeyError"),
+        (lambda e: e.update(path="intel/tti2.json"), "unusable path"),
+        (lambda e: e.update(path="intel/../../x.json"), "does not fit index.schema.json"),
+        (lambda e: e.update(batch={"approved_by": "x", "report_sha256": "0" * 64}), "does not fit index.schema.json"),
+        (lambda e: e.update(kind="rows"), "does not fit index.schema.json"),
+        (lambda e: e.clear(), "does not fit index.schema.json"),
     ],
 )
 def test_the_signer_compares_the_entry_with_the_reviewed_file(content, unsigned, change, message):

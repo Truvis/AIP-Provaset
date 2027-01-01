@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import gzip
 import json
-import shutil
 import subprocess
 from datetime import timedelta
 from pathlib import Path
@@ -13,13 +12,17 @@ import pytest
 from conftest import NOW, REPO_ROOT, fake_provaset
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from provaforge import cli, retired
+from provaforge import cli, register, retired
+from provaforge.approval import record as write_approval
+from provaforge.approval import version_in_use
 from provaforge.bundles import files, makers
-from provaforge.bundles.build import build
+from provaforge.bundles.build import REPORT, build
 from provaforge.bundles.download import Downloads
 from provaforge.bundles.model import FeedError
 from provaforge.cvelist import texts
+from provaforge.cvelist import write as cve_records
 from provaforge.lists import use
+from provaforge.microsoft import products
 from provaforge.release import SigningKey, release
 from provaforge.signing import sign_index
 from provaforge.util import PipelineError, pretty_json, read_json, rfc3339
@@ -33,7 +36,17 @@ LATER = "2026-12-24T18:00:00Z"
 
 
 def documents(path: Path) -> list[dict]:
-    return [json.loads(line) for line in gzip.decompress(path.read_bytes()).splitlines()]
+    """The lines of an example. The pages and the licences in its head are the ones that the programs write: the release takes no others."""
+    lines = [json.loads(line) for line in gzip.decompress(path.read_bytes()).splitlines()]
+    for head in (lines[0], *lines[0].get("more", [])):
+        source = register.load().of_feed(head["feed"])
+        if head["feed"] == makers.CVE_LIST:
+            head["licence"] = cve_records.LICENCE
+        elif head["feed"] == makers.MICROSOFT:
+            head["licence"] = products.LICENCE
+        else:
+            head.update(url=source.data["address"], licence=source.licence, **({"attribution": source.attribution()} if head is not lines[0] else {}))
+    return lines
 
 
 def put(directory: Path, name: str, lines: list[dict]) -> None:
@@ -45,7 +58,8 @@ def put(directory: Path, name: str, lines: list[dict]) -> None:
 @pytest.fixture
 def work(tmp_path, monkeypatch):
     monkeypatch.setenv("PROVASET_BIN", str(fake_provaset(tmp_path / "scanner")))
-    shutil.copytree(EXAMPLE / "rows", tmp_path / "work" / "rows", ignore=shutil.ignore_patterns("*.jsonl"))
+    for path in (EXAMPLE / "rows").glob("*.gz"):
+        put(tmp_path / "work", f"rows/{path.name}", documents(path))
     (tmp_path / "content").mkdir()
     return tmp_path
 
@@ -58,8 +72,11 @@ def bundle(work, *directories, **options):
         downloads.close()
 
 
-def sign(work, summary, **options):
-    return release(work / "content", key=DEV, bundles=work / "bundles", batch_approved_by="Jane Example", batch_report=summary["report_sha256"], now=NOW, **options)
+def sign(work, accepted=(), **options):
+    """What "provaforge approve" writes after a person said yes, and the release that follows."""
+    content = work / "content"
+    write_approval(content, (work / "bundles" / REPORT).read_bytes(), "Jane Example", NOW.date(), list(accepted), version_in_use(content))
+    return release(content, **{"key": DEV, "bundles": work / "bundles", "now": NOW, **options})
 
 
 def change(work, name, edit, time=LATER):
@@ -74,7 +91,7 @@ def test_every_form_gets_into_the_index(work, capsys):
     (work / "content" / "retired.json").write_bytes(pretty_json({"retired": [{"id": "example-router-1", "kind": "model", "name": "Example Router 1", "matches": ["ER-1"], "url": "https://example.org/end"}]}))
     summary = bundle(work)
     assert summary["gate"] == "passed" and set(summary["feeds"].values()) <= {"new"} | {v for k, v in summary["feeds"].items() if "missing" in v}
-    done = sign(work, summary)
+    done = sign(work)
     index = read_json(work / "content" / "index.json")
     assert (index["schema_version"], index["min_engine"], done["bundles"]) == ("1.4", "0.5.0", 6)
     assert {b["path"]: b["complete"] for b in index["bundles"]} == {f"rows/{p.name}": False for p in (EXAMPLE / "rows").glob("*.gz")}
@@ -91,7 +108,8 @@ def test_every_form_gets_into_the_index(work, capsys):
 
 def test_the_scanner_pulls_what_was_signed(work, engine_tool, monkeypatch, tmp_path):
     monkeypatch.setenv("PROVASET_BIN", engine_tool)
-    sign(work, bundle(work))
+    bundle(work)
+    sign(work)
     trust = tmp_path / "trust"
     trust.mkdir()
     (trust / "k.json").write_bytes(pretty_json(DEV.public_document()))
@@ -137,7 +155,8 @@ def test_a_file_that_the_scanner_would_not_take(work, name, edit, message):
 
 
 def test_what_a_new_file_changes_for_a_host(work):
-    sign(work, bundle(work))
+    bundle(work)
+    sign(work)
 
     def edit(lines):
         line = lines[1]
@@ -157,8 +176,9 @@ def test_what_a_new_file_changes_for_a_host(work):
     assert "CVE-2099-0204" in text.split("## Every removed row")[1].split("\n## ")[0]
     assert f"| `{EPMM}` | 4 | 3 | 0 | 1 | 1 | 1 |" in text and f"| `{EXCHANGE}` | 4 | 4 | 0 | 0 | 0 | 1 |" in text
     assert summary["gate"] == "stopped"  # more than a tenth of so small a file
-    with pytest.raises(PipelineError, match="gate of the change report is closed"):
-        sign(work, summary)
+    with pytest.raises(PipelineError, match="Jane Example has not accepted that by name"):
+        sign(work)
+    sign(work, [EPMM, SERVER])  # a person has looked at the two files
 
 
 def test_a_repair_that_came_out_hides_nothing():
@@ -172,7 +192,8 @@ def test_a_repair_that_came_out_hides_nothing():
 
 
 def test_files_in_use_stay_when_the_new_ones_are_worse(work):
-    sign(work, bundle(work))
+    bundle(work)
+    sign(work)
     before = {e["path"]: e["sha256"] for e in read_json(work / "content" / "index.json")["bundles"]}
     change(work, EPMM, lambda x: None, time="2026-12-01T00:00:00Z")  # older
     change(work, SERVER, lambda x: x.pop(2))  # most of it is gone

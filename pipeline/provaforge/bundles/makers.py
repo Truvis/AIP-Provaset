@@ -26,7 +26,7 @@ from . import files
 from .model import FIXED, UNDETERMINED, FeedError
 
 FORMAT = "1.3"
-CVE_LIST = "cve-list"
+CVE_LIST, MICROSOFT = "cve-list", "msrc-cvrf"
 WINDOWS = "windows"
 _LISTS = ("ranges", "repaired", "unknown", "unless")
 _MAX_PROBES = 400  # versions that are tried for one changed flaw
@@ -93,12 +93,14 @@ def header_of(directory: Path, entry: dict[str, Any]) -> dict[str, Any]:
     return parse_json(files.raw_of(directory, entry).partition(b"\n")[0])
 
 
-def read(directory: Path, entry: dict[str, Any]) -> Statements:
-    """The file of an entry of an index."""
+def read(directory: Path, entry: dict[str, Any], *, exact: bool = False) -> Statements:
+    """The file of an entry of an index. exact is for a file from another job: see files.read_rows."""
     raw = files.raw_of(directory, entry)
     out = check(entry["path"], raw)
     if len(out.lines) != entry["records"] or files.differs(out.header, entry):
         raise FeedError(f"{entry['path']}: the header or the number of lines is not the one of its entry")
+    if exact:
+        files.as_written(entry, raw, b"\n".join(map(files.dump, (out.header, *out.lines))) + b"\n")
     return out
 
 
@@ -149,6 +151,24 @@ def _wrong(head: dict[str, Any], line: dict[str, Any], branches: bool) -> list[s
     scheme = line.get("scheme", head["scheme"])
     bad = [v for v in vectors.bounds(line) if parse(scheme, v) is None and not (branches and v == line.get("from"))]
     return out + [f"{v!r} is no version of the scheme {scheme}" for v in bad[:1]]
+
+
+def known_head(head: dict[str, Any]) -> bool:
+    """Whether the page and the licence in a header are those of the source that it names. A person opens the page to check a row."""
+    from ..cvelist import write as cve_records
+
+    def right(feed: str, url: str, licence: str) -> bool:
+        if feed in (CVE_LIST, MICROSOFT):
+            return url == cve_records.URL and licence in (cve_records.LICENCE, products.LICENCE)
+        source = register.load().of_feed(feed)
+        return url == source.data["address"] and licence == source.licence
+
+    try:
+        return right(head["feed"], head["url"], head["licence"]) and all(
+            right(item["feed"], item["url"], item["licence"]) and item.get("attribution") == register.load().of_feed(item["feed"]).attribution() for item in head.get("more", [])
+        )
+    except (register.NotAllowed, KeyError, TypeError):
+        return False
 
 
 def collect(directories: list[Path]) -> tuple[list[tuple[Statements, bytes]], list[str]]:

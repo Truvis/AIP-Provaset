@@ -24,7 +24,7 @@ import zlib
 from pathlib import Path
 from typing import Any, Iterable
 
-from . import config, schemas, taxonomy
+from . import config, schemas, signing, taxonomy
 from .intel import links as intel_links
 from .release import DEV_KEY_PREFIX, check_index, is_reviewed
 from .signing import INDEX_FILE, SIGNATURE_FILE, SigningKey, signature_document, verify_signature
@@ -85,8 +85,8 @@ def entry_of(detection: Detection, state: str) -> dict[str, Any]:
 #
 # Only counts. The CVEs of the feeds are not copied into the catalogue: each feed has
 # its own licence and its own file, and the console joins them on the machine of the
-# customer. The branch that builds the bundles has a stricter reader of these files
-# (provaforge/bundles/files.py). When both are merged, that one belongs here.
+# customer. provaforge/bundles/files.py has a stricter reader of these files. This one
+# only counts files whose digest a signed index or a manifest has already named.
 
 
 def _bundle_lines(directory: Path, entry: dict[str, Any]) -> Iterable[dict[str, Any]]:
@@ -94,11 +94,11 @@ def _bundle_lines(directory: Path, entry: dict[str, Any]) -> Iterable[dict[str, 
     try:
         packed = path.read_bytes()
         if sha256_hex(packed) != entry["sha256"]:
-            raise ValueError("it is not the file that the manifest lists")
+            raise ValueError("it is not the file that is listed")
         unpacker = zlib.decompressobj(16 + zlib.MAX_WBITS)
         raw = unpacker.decompress(packed, MAX_BUNDLE_RAW_BYTES)
         if not unpacker.eof or len(raw) != entry["raw_size"]:
-            raise ValueError("it does not unpack to the size that the manifest lists")
+            raise ValueError("it does not unpack to the size that is listed")
         lines = raw.decode("utf-8").splitlines()
         if json.loads(lines[0])["kind"] != "rows":
             raise ValueError("it has no header for rows")
@@ -117,11 +117,15 @@ def _can_become_a_finding(line: dict[str, Any]) -> set[str]:
     return ids
 
 
-def count_feeds(directory: Path, words: taxonomy.Taxonomy, seen: set[str] | None = None) -> dict[str, Any]:
-    """The numbers for a directory that "provaforge bundle" wrote. The CVEs themselves go into seen, when it is given."""
+def count_feeds(directory: Path, words: taxonomy.Taxonomy, bundles: list[dict[str, Any]] | None = None, seen: set[str] | None = None) -> dict[str, Any]:
+    """The numbers for the bundles in a directory: those of a signed index, or without one those of the manifest that "provaforge bundle" wrote.
+
+    Each file has to have the digest that is listed for it, so the numbers of a
+    release are about exactly the files of its index. The CVEs themselves go into seen, when it is given.
+    """
     manifest = Path(directory) / "manifest.json"
     try:
-        listed = [entry for entry in parse_json(manifest.read_bytes())["bundles"] if entry["kind"] == "rows"]
+        listed = [entry for entry in (parse_json(manifest.read_bytes())["bundles"] if bundles is None else bundles) if entry["kind"] == "rows"]
         # Nobody runs the line that a distribution develops on. It is there to judge packages, and no platform.
         listed = [entry for entry in listed if config.DEVELOPMENT.get(entry["distro"]) != entry["release"]]
         listed.sort(key=lambda entry: _natural(f"{entry['distro']}-{entry['release']}"))
@@ -283,7 +287,7 @@ def make(checked: Checked, *, index_dir: Path | None = None, bundles: Path | Non
         "words": checked.taxonomy.words,
         "entries": sorted(entries, key=lambda entry: entry["id"]),
         "taken_back": checked.withdrawn,
-        "feeds": count_feeds(bundles, checked.taxonomy, in_feeds) if bundles is not None else None,
+        "feeds": count_feeds(bundles, checked.taxonomy, index.get("bundles", []) if index_dir is not None else None, in_feeds) if bundles is not None else None,
     }
     if links and links["links"]:
         document["threat_reports"] = threat_reports(links, document["entries"], in_feeds)
@@ -329,9 +333,9 @@ def build(
 
     Without a key the catalogue is not signed, and a signature of an earlier
     run is removed. A key whose id does not start with "dev-" signs only the
-    catalogue of an index that the same key has signed, and no feed numbers
-    while the review of feed data in batches is not decided (docs/COVERAGE.md
-    section 1).
+    catalogue of an index that the same key has signed. The numbers of version
+    data go into it under the rule of the index: one person has approved every
+    file that is counted, and the approval stands in content/approvals.
     """
     content, out = Path(content), Path(out)
     if out.resolve() == content.resolve() or content.resolve() in out.resolve().parents:
@@ -340,7 +344,12 @@ def build(
         if index_dir is None or _read_index(index_dir)[2] != key.key_id:
             raise PipelineError(f"key {key.key_id!r} signs only the catalogue of an index that it has signed itself (--index)")
         if bundles is not None:
-            raise PipelineError("the numbers of feed data are signed with a development key only until the batch review is decided (docs/COVERAGE.md section 1)")
+            index = _read_index(index_dir)[0]
+            listed = signing.feed_bundles(index.get("bundles", []))
+            # The same check as for the index itself. What is in use and what is counted is one set, so nothing is new here.
+            problems = signing.batch_problems(listed, listed, content, version=index["content_version"], required=True)
+            if not listed or problems:
+                raise PipelineError("the numbers of version data are not signed:\n  " + "\n  ".join(dict.fromkeys(problems) or ["the index lists none"]))
     checked = taxonomy.check(content)
     raw = make(checked, index_dir=index_dir, bundles=bundles, content=content)
     signature = pretty_json(signature_document(key, raw)) if key is not None else None

@@ -8,8 +8,8 @@ Provaset is the product, `provaset` its scanner and console, `provaforge` the pi
 
 - **`provaset`**, a scanner written in Go. It runs as a Docker container or as a plain static binary. It pulls signed detection content, collects typed facts from targets with read-only collectors, evaluates the detections locally and writes a report.
 - **`provaforge`**, a content pipeline written in Python. It finds CVEs, gathers evidence, builds version rows from structured feeds, uses Claude to draft configuration conditions, validates the result and proposes it as a pull request. A separate release step builds and signs the content index.
-- **`content/`**, the detections: one JSON file each, a signed index and the public keys. For now it lives in this repository, and scanners read it from a GitHub raw URL or from a directory.
-- **Version rows**, made by `provaforge bundle` from the feeds of Debian, Ubuntu, Red Hat and Alpine, with titles, severities and the CISA catalogue of known exploited flaws. They cover about 60,000 CVEs with a fix. So far they are signed with development keys only: whether the review of a whole batch is enough for a release is an open decision.
+- **`content/`**, the detections: one JSON file each, a signed index and the public keys. For now it lives in this repository, and scanners read it from the branch `content-live` over a GitHub raw URL, or from a directory.
+- **Version rows**, made by `provaforge bundle` from the feeds of Debian, Ubuntu, Red Hat and Alpine, with titles, severities and the CISA catalogue of known exploited flaws. They cover about 60,000 CVEs with a fix. One person approves each batch on a summary of its changes, and only then does a release key sign it.
 - **Links to threat reports**, made by `provaforge intel` from the reports of TRUV.IS Threat Tracking Intel. When a report proves that a CVE is exploited, a finding names it, beside the CISA catalogue and never in its place. `docs/INTEL.md` says when.
 - **`lab/`**, Docker targets in vulnerable, fixed, backported and feature-off states, a harness that compares every verdict with one written down beforehand, and a demo of both loops: content signing and the pipeline.
 
@@ -77,8 +77,8 @@ The samples cover seven CVEs. The version rows cover the rest of what the distri
 
 ```sh
 make content-bundle                                    # writes dist/bundles, signs nothing
-less dist/bundles/report.md                            # what is in it, and what changed since the last batch
-make content-release-dev APPROVED_BY="Your Name" BATCH_REPORT="$(sha256sum dist/bundles/report.md | cut -d' ' -f1)"
+make approve-batch                                     # shows what changed on one page and asks for your name. In a lab you can leave it out
+make content-release-dev BATCH=dist/bundles            # signs a copy with the development key
 bin/provaset scan --target local: --content dist/content --format table
 ```
 
@@ -93,7 +93,7 @@ The table shows what to install and not one line per CVE. From a Debian 12 conta
   no fix published: 130 findings in 25 packages
 ```
 
-`--all` and the JSON report list every CVE. A report says which release has no version data, how old the data is, what could not be compared, and when a release gets no fixes any more. `docs/RUNBOOK.md` section 3.4 says what to look at before you give your name for a batch.
+`--all` and the JSON report list every CVE. A report says which release has no version data, how old the data is, what could not be compared, and when a release gets no fixes any more. `docs/RUNBOOK.md` section 3.4 says what to look at before you give your name for a batch, and section 3.6 how version data gets into a real release.
 
 ### Run the lab
 
@@ -156,7 +156,7 @@ mkdir -p /var/lib/provaset/state /etc/provaset/trust
 cp content/keys/release-2027-01.json /etc/provaset/trust/   # the release key only, once, after checking its fingerprint
 
 bin/provaset content pull \
-  --source https://raw.githubusercontent.com/OWNER/REPO/main/content \
+  --source https://raw.githubusercontent.com/OWNER/REPO/content-live/content \
   --trust /etc/provaset/trust --state /var/lib/provaset/state
 bin/provaset content status --state /var/lib/provaset/state
 

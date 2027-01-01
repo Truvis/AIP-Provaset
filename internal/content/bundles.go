@@ -24,12 +24,16 @@ type bundleRecord struct {
 	Entry  model.Bundle       `json:"entry"`
 	Status model.BundleStatus `json:"status"`
 	Reason string             `json:"reason,omitempty"`
+	// Skipped lists the lines of the copy that this engine cannot use. The rows
+	// in them are not known to it, so nobody may take the file for a whole one.
+	Skipped []model.SkippedLine `json:"skipped,omitempty"`
 }
 
 func (r bundleRecord) info() model.BundleInfo {
 	l := rows.Loaded{Entry: r.Entry, Status: r.Status, Reason: r.Reason}
 	info := rows.New([]rows.Loaded{l}, nil).Bundles()[0]
-	info.Records = r.Entry.Records
+	info.Records = r.Entry.Records - len(r.Skipped)
+	info.Skipped = r.Skipped
 	return info
 }
 
@@ -173,6 +177,9 @@ func (l *bundleLoader) load(ctx context.Context) (*bundleResult, error) {
 		}
 		if w.file != nil {
 			out.packed[w.want.Path] = w.usable
+			for _, s := range w.file.Skipped {
+				r.Skipped = append(r.Skipped, model.SkippedLine{Line: s.Line, Name: s.Name, Reason: s.Reason})
+			}
 		}
 		out.records = append(out.records, r)
 		loaded = append(loaded, rows.Loaded{Entry: w.want, File: w.file, Status: r.Status, Reason: r.Reason})

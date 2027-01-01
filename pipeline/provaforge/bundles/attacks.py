@@ -365,23 +365,29 @@ def header_of(feed: str, feed_time: str, read_on: str, version: str = "") -> dic
     }
 
 
-def write(directory: Path, feed: str, lines: list[dict[str, Any]], header: dict[str, Any]) -> dict[str, Any]:
-    """Write one file and return its index entry. Every line is checked, those of a long file in a sample."""
+def _check(feed: str, lines: list[dict[str, Any]], header: dict[str, Any]) -> bytes:
+    """The text of a file. Every line is checked, those of a long file in a sample."""
     ref = schemas.ATTACKS_REF + "#/$defs/"
     for name, items in (("header", [header]), (LINES[feed], lines[:: max(1, len(lines) // _SAMPLE)])):
         for item in items:
             errors = schemas.schema_errors(ref + name, item)
             if errors:
                 raise FeedError(f"{feed}: {str(item.get('id', 'the header'))[:40]} does not fit the schema: {errors[0][:200]}")
-    raw = b"\n".join([files.dump(header), *map(files.dump, lines)]) + b"\n"
-    return files.write(directory, path_of(feed), raw, len(lines), header)
+    return b"\n".join([files.dump(header), *map(files.dump, lines)]) + b"\n"
 
 
-def read(directory: Path, entry: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """Read a file back and check its frame, its order and its ids."""
+def write(directory: Path, feed: str, lines: list[dict[str, Any]], header: dict[str, Any]) -> dict[str, Any]:
+    """Write one file and return its index entry."""
+    return files.write(directory, path_of(feed), _check(feed, lines, header), len(lines), header)
+
+
+def read(directory: Path, entry: dict[str, Any], *, exact: bool = False) -> dict[str, dict[str, Any]]:
+    """Read a file back and check its frame, its order and its ids. exact is for a file from another job: see files.read_rows."""
     out: dict[str, dict[str, Any]] = {}
     last = ""
-    for number, raw in enumerate(files.lines_of(directory, entry)[1:], 2):
+    whole = files.raw_of(directory, entry)
+    lines = files.lines_in(whole, entry)
+    for number, raw in enumerate(lines[1:], 2):
         try:
             line = parse_json(raw)
             if not isinstance(line["id"], str) or line["id"] <= last:
@@ -390,6 +396,10 @@ def read(directory: Path, entry: dict[str, Any]) -> dict[str, dict[str, Any]]:
             raise FeedError(f"{entry['path']}, line {number}: {exc}") from None
         out[line["id"]] = line
         last = line["id"]
+    if exact:
+        if entry["feed"] not in LINES:
+            raise FeedError(f"{entry['path']}: there is no list {entry['feed']}")
+        files.as_written(entry, whole, _check(entry["feed"], list(out.values()), parse_json(lines[0])))
     return out
 
 

@@ -18,8 +18,9 @@ content:
   # a file:// URL. The scanner fetches <source>/index.json,
   # <source>/index.json.sig and <source>/detections/<id>.json.
   # Replace OWNER and REPO. For GitHub this is the raw URL of the content
-  # directory on the default branch.
-  source: https://raw.githubusercontent.com/OWNER/REPO/main/content
+  # directory on the branch content-live. The default branch does not hold the
+  # files of version data.
+  source: https://raw.githubusercontent.com/OWNER/REPO/content-live/content
 
   # Directory of trusted public keys (one JSON file per key). The index
   # signature must verify against one of them before the index is parsed.

@@ -10,6 +10,7 @@
 | How to reach broad coverage, and 60 ranked CVEs | `coverage.md`, `candidates.json` |
 | 311 public lists: about flaws, and about products, devices and settings | `sources/flaws.md`, `sources/things.md`. The current state stands in `sources/register.yaml` of the repository, readable in `docs/SOURCES.md` |
 | Questions to publishers, as letter drafts | `sources/letters.md` |
+| How much the public lists change in a day and in a week, for the limits of version data | `version_data_changes.md` |
 
 The complete archive of the feasibility study, with the notes of every topic, the scripts and their results, is on the branch `research-archive`.
 

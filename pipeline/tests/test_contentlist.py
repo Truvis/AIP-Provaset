@@ -11,9 +11,13 @@ import pytest
 from conftest import NOW, fake_provaset
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from jsonschema import Draft202012Validator
+from feedsite import RELEASES, Site, pages
+from test_bundle_build import small_feeds  # noqa: F401
+from test_bundle_release import approve
 from test_taxonomy import CUPS, MP4, NGINX, SSH, SSHD, SUDO, content, edit, move, replace, second, withdraw  # noqa: F401, F811
 
 from provaforge import cli, schemas
+from provaforge.bundles.build import build as make_batch
 from provaforge.contentlist import build, coverage_list, make, verify
 from provaforge.release import check_index, keygen, release
 from provaforge.signing import SigningKey, signature_document
@@ -222,8 +226,31 @@ def test_a_release_key_signs_only_the_catalogue_of_its_own_index(released, conte
     other = SigningKey("release-2027", Ed25519PrivateKey.from_private_bytes(bytes(range(3, 35))))
     with pytest.raises(PipelineError, match="signs only the catalogue of an index"):
         build(released, tmp_path / "out", key=other, index_dir=released)
-    with pytest.raises(PipelineError, match="development key only"):
+    with pytest.raises(PipelineError, match="the numbers of version data are not signed:\n  the index lists none"):
         build(released, tmp_path / "out", key=PROD, index_dir=released, bundles=tmp_path)
+
+
+def test_a_release_key_signs_the_numbers_of_an_approved_batch(released, tmp_path):
+    """The catalogue follows the rule of the index: one person has approved every file that is counted."""
+    batch = tmp_path / "batch"
+    make_batch(batch, downloads=Site(pages()).downloads(tmp_path / "downloads"), content=released, releases=RELEASES, now=NOW)
+    approve((released, batch))
+    release(released, key=PROD, bundles=batch, now=NOW)
+    summary = build(released, tmp_path / "out", key=PROD, index_dir=released, bundles=released)
+    assert summary["feed_cves"] > 20 and summary["key_id"] == "release-2026"
+    page = (tmp_path / "out" / "coverage.md").read_text()
+    assert "CVEs from the data of the distributions.** They are decided by the installed version alone." in page
+    # What is counted is what the index lists, whatever a manifest beside the files says.
+    (batch / "manifest.json").write_text('{"bundles": []}')
+    assert build(released, tmp_path / "same", key=PROD, index_dir=released, bundles=batch)["feed_cves"] == summary["feed_cves"]
+    path = batch / "rows" / "debian-12.jsonl.gz"
+    path.write_bytes(path.read_bytes() + b"x")
+    with pytest.raises(PipelineError, match="debian-12.jsonl.gz cannot be used: it is not the file that is listed"):
+        build(released, tmp_path / "other", key=PROD, index_dir=released, bundles=batch)
+    shutil.rmtree(released / "approvals")
+    with pytest.raises(PipelineError, match="the numbers of version data are not signed:\n  the approval of rows/"):
+        build(released, tmp_path / "other", key=PROD, index_dir=released, bundles=released)
+    assert not (tmp_path / "other").exists()
 
 
 # --- the numbers of the feeds --------------------------------------------------------------------------------------------
@@ -270,7 +297,7 @@ def test_the_feeds_are_counted_and_not_copied(content, bundles):  # noqa: F811
 def test_a_changed_bundle_is_not_counted(content, bundles):  # noqa: F811
     path = bundles / "rows" / "debian-12.jsonl.gz"
     path.write_bytes(path.read_bytes() + b"\0")
-    with pytest.raises(PipelineError, match="debian-12.jsonl.gz cannot be used: it is not the file that the manifest lists"):
+    with pytest.raises(PipelineError, match="debian-12.jsonl.gz cannot be used: it is not the file that is listed"):
         make(check(content), bundles=bundles)
     (bundles / "manifest.json").write_text("[]")
     with pytest.raises(PipelineError, match="is not the manifest of row bundles"):

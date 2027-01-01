@@ -84,6 +84,11 @@ class Lab:
         print(("ok    " if good else "WRONG ") + text)
 
 
+def known(facts: dict) -> object:
+    """Whether a person has named the certificate, the key or the engine of the device."""
+    return facts.get("device", {}).get("approved")
+
+
 def vmware(lab: Lab) -> None:
     for name, more, system in (("vcsim-vcenter", (), "vcenter"), ("vcsim-esxi", ("-esx",), "esxi")):
         container = lab.start(name, "-p", "127.0.0.1::8989", "vmware/vcsim:latest", "-l", "0.0.0.0:8989", *more)
@@ -91,11 +96,11 @@ def vmware(lab: Lab) -> None:
         target = f"api+vsphere://127.0.0.1:{port(container, '8989/tcp')}"
         facts, said = lab.facts(target)
         pin = re.search(r"sha256/[A-Za-z0-9+/=]{44}", said)
-        lab.say(f"{name}, nobody has approved it: {facts.get('os', {}).get('version_id')}", bool(pin) and facts["os"]["id"] == system and facts["device"]["approved"] is False)
+        lab.say(f"{name}, nobody has named its certificate: {facts.get('os', {}).get('version_id')}", bool(pin) and facts["os"]["id"] == system and known(facts) is False)
         facts, _ = lab.facts(target, f"    certificate: {pin.group(0) if pin else ''}\n")
-        lab.say(f"{name}, approved", facts.get("device", {}).get("approved") is True)
+        lab.say(f"{name}, its certificate is named", known(facts) is True)
         facts, said = lab.facts(target, "    certificate: sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n")
-        lab.say(f"{name}, another certificate than the approved one", not facts and "another identity" in said)
+        lab.say(f"{name}, another certificate than the named one", not facts and "another identity" in said)
 
 
 def snmp(lab: Lab, ca: Path | None) -> None:
@@ -124,14 +129,14 @@ def snmp(lab: Lab, ca: Path | None) -> None:
         user = f"    auth: {kind}\n    auth_secret_file: auth\n    privacy_secret_file: privacy\n"
         facts, said = lab.facts(target, user)
         engine = re.search(r"engine id is ([0-9a-f]{10,64})", said)
-        lab.say(f"snmpd {name}, nobody has approved it", not facts and bool(engine))
+        lab.say(f"snmpd {name}, nobody has named its engine", not facts and bool(engine))
         user = f"    engine_id: {engine.group(1) if engine else '00' * 5}\n" + user
         facts, said = lab.facts(target, user)
         if expected is None:
             lab.say(f"snmpd {name}: {said.strip()[-120:]}", not facts and "does not know its kind" in said)
             continue
         got = (facts.get("os", {}).get("id"), facts.get("os", {}).get("version_id"))
-        lab.say(f"snmpd {name}: {got[0]} {got[1]}, model {facts.get('device', {}).get('model')}{'' if facts else ' ' + said.strip()[-200:]}", got == expected and facts["device"]["approved"])
+        lab.say(f"snmpd {name}: {got[0]} {got[1]}, model {facts.get('device', {}).get('model')}{'' if facts else ' ' + said.strip()[-200:]}", got == expected and bool(known(facts)))
         if name == "fortigate-sha256":
             facts, said = lab.facts(target, user.replace("auth: sha256", "auth: sha512"))
             lab.say(f"snmpd {name} with another checksum: {said.strip()[-100:]}", not facts and "refused" in said)
@@ -151,7 +156,7 @@ def upnp(lab: Lab) -> None:
         address = docker("inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", container)
         facts, said = lab.facts(f"upnp://{address}:8200/rootDesc.xml")
         device = facts.get("device", {})
-        lab.say(f"MiniDLNA as {model}: {device.get('model') or said.strip()[-200:]}", device.get("model") == model and device["approved"] is False and not facts["os"].get("version_id"))
+        lab.say(f"MiniDLNA as {model}: {device.get('model') or said.strip()[-200:]}", device.get("model") == model and known(facts) is False and not facts["os"].get("version_id"))
 
 
 START = """#!/bin/bash
@@ -179,7 +184,7 @@ def vyos(lab: Lab) -> None:
         user = "    key_file: key\n"
         facts, said = lab.facts(target, user)
         shown = re.search(r"SHA256:[A-Za-z0-9+/]{43}", said)
-        lab.say(f"{name}, nobody has approved it", not facts and bool(shown))
+        lab.say(f"{name}, nobody has named its key", not facts and bool(shown))
         facts, said = lab.facts(target, f"    host_key: {shown.group(0) if shown else ''}\n" + user)
         if groups == "operator":
             # This account needs a password for the command, and nobody gives one. So the version is unknown.

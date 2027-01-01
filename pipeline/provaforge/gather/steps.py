@@ -471,6 +471,16 @@ STEPS = {step.id: step for step in (
 )}  # fmt: skip
 
 
+def names() -> frozenset[str]:
+    """Every id that a source of a run can have. The change report of a batch takes no other name."""
+    return frozenset({CVE_LIST, *STEPS, *_MAKERS, *_LISTS})
+
+
+def called(name: str) -> str:
+    """What a person calls a source of a run."""
+    return _LISTS.get(name) or (_MAKERS[name][0] if name in _MAKERS else STEPS[name].name if name in STEPS else name)
+
+
 def write_result(path: Path, sources: list[Source]) -> None:
     write_json(path, [asdict(source) for source in sources])
 
