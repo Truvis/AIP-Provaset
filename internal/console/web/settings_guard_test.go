@@ -135,9 +135,17 @@ func TestRolesInSettings(t *testing.T) {
 	}
 }
 
-// TestReviewerFindsNoPath: a path to a file is for who works on it. The settings that a reviewer, a
-// viewer or an auditor reads name no path of the server.
+// TestReviewerFindsNoPath: what was read on a machine is for who works on it. The search of a
+// reviewer, a viewer or an auditor does not say where a path stands (Doors 1 of MUST-HOLD), and no
+// page of the settings names a path of this server to them.
 func TestReviewerFindsNoPath(t *testing.T) {
+	for name, finds := range map[string]bool{"j.hale": true, "m.okafor": true, "r.lindqvist": false, "l.costa": false, "audit-2026": false} {
+		v := visit(t, demo.Options{}, name)
+		a := v.get("/settings/logs?q=%2Fetc%2Fssh").has(t, 200)
+		if got := strings.Contains(a.Body, `class="row"`); got != finds {
+			t.Errorf("%s finds the logs with /etc/ssh: %v", name, got)
+		}
+	}
 	for _, name := range []string{"r.lindqvist", "l.costa", "audit-2026"} {
 		v := visit(t, demo.Options{}, name)
 		for _, path := range []string{"/settings/content", "/settings/content/checks", "/settings/content/checks?st=wait", "/settings/content/review/CVE-2024-6387", "/settings/logins/refused", "/settings/logins/refused/" + machineOf("print-gw-02"), "/settings/logs", "/settings/content/gaps"} {

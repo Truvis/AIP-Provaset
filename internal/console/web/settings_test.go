@@ -344,6 +344,13 @@ func TestAMessageBehindAnotherOne(t *testing.T) {
 	}
 }
 
+// Line 12 of MUST-HOLD: work that has ended was proven by nobody, so the words do not say it.
+func TestEndedIsNotProven(t *testing.T) {
+	if got := strings.ToLower(noticeText(core.NoticeTaskDone)); !strings.Contains(got, "ended") || strings.Contains(got, "fixed") || strings.Contains(got, "proven") {
+		t.Errorf("the words are %q", got)
+	}
+}
+
 func TestAuditLog(t *testing.T) {
 	v := visit(t, demo.Options{}, "m.okafor")
 	v.get("/settings/audit").has(t, 200, "Today, 07:12", "24 Dec, 14:05", "Nobody signed in", "Token Ticket sync", "Refused", "With password and one-time code")
