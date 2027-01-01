@@ -45,7 +45,7 @@ func New(file *File, facts *model.Facts, parts Parts) *Judge {
 	return j
 }
 
-// Open says that a real test went through a door of this machine (docs/REAL_TESTS.md). The
+// Open says that a real test went through a door of this machine. The
 // name of the door is the name of the condition. It is there then, also against a setting
 // that says otherwise, because what was tried counts more than what was read. There is no
 // call for a door that was shut: that holds for one account, one place and one moment, and

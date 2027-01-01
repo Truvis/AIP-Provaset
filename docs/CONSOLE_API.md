@@ -887,6 +887,10 @@ type ActiveContent interface {
 	ActiveDetection(id string) *model.Detection
 	Asking(fact string) []string
 }
+
+type FlawReader interface {
+	Needs(distro, release, source, id string) string
+}
 ```
 
 `svc_machines.go`:
