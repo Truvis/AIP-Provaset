@@ -29,11 +29,43 @@ func AfterMachine(ctx context.Context, tx Tx, n Notifier, in MachineScanned) err
 		return err
 	}
 	for _, t := range tasks {
+		if t, err = movedOn(ctx, tx, t, in); err != nil {
+			return err
+		}
 		if err := judge(ctx, tx, n, t, in); err != nil {
 			return err
 		}
 	}
 	return tellWatchers(ctx, tx, in)
+}
+
+// movedOn turns a task about something that waited for its maker into one about the update, as
+// soon as a scan has seen that there is one. Who had it keeps it.
+func movedOn(ctx context.Context, tx Tx, t Task, in MachineScanned) (Task, error) {
+	if t.Kind != TaskUpdate || !t.Fix.Kind.Waits() {
+		return t, nil
+	}
+	update := t.Fix.Thing()
+	if !slices.ContainsFunc(in.Changes, func(c FindingChange) bool { return c.Finding.State == FindingOpen && c.Finding.Fix == update }) {
+		return t, nil
+	}
+	rows, err := tx.TaskMachines(ctx, t.ID)
+	if err != nil {
+		return t, err
+	}
+	machines := make([]MachineRef, len(rows))
+	for i, m := range rows {
+		machines[i] = m.Machine
+	}
+	t.Fix = update
+	t.Title = thingTitle(update, machines)
+	if t.Version, err = wantedVersion(ctx, tx, update.Key()); err != nil {
+		return t, err
+	}
+	if err := tx.UpdateTask(ctx, t); err != nil {
+		return t, err
+	}
+	return tx.Task(ctx, t.ID)
 }
 
 // judge looks at one machine of a task.
@@ -105,7 +137,7 @@ func joined(ctx context.Context, tx Tx, t *Task, in MachineScanned, event func(T
 	e := event(TaskJoined)
 	rule := t.RuleDueAt
 	for _, c := range in.Changes {
-		if c.Finding.State == FindingOpen && c.Finding.Fix == t.Fix && slices.ContainsFunc(c.Events, func(x FindingEvent) bool { return x.Kind == EventOpened || x.Kind == EventReopened }) {
+		if c.Finding.State == FindingOpen && slices.Contains(t.Fix.worked(), c.Finding.Fix) && slices.ContainsFunc(c.Events, func(x FindingEvent) bool { return x.Kind == EventOpened || x.Kind == EventReopened }) {
 			e.N++
 			if c.Finding.DueRule != DueByPerson {
 				rule = earlier(rule, c.Finding.DueAt)

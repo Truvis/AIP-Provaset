@@ -213,9 +213,9 @@ func (t *tx) attacksOfTasks(ctx context.Context, tasks []int64) (map[int64]core.
 		return nil, nil
 	}
 	some := func(state string) string {
-		return `EXISTS (SELECT 1 FROM open_fix_detections o LEFT JOIN attack_states a ON a.detection = o.detection WHERE o.fix = t.fix AND ` + state + `
+		return `EXISTS (SELECT 1 FROM open_fix_detections o LEFT JOIN attack_states a ON a.detection = o.detection WHERE o.fix IN (SELECT also FROM fix_work WHERE fix = t.fix) AND ` + state + `
 			AND EXISTS (SELECT 1 FROM task_machines tm CROSS JOIN findings f INDEXED BY findings_machine ON f.machine = tm.machine AND f.detection = coalesce(a.detection, o.detection)
-				WHERE tm.task = t.seq AND f.state = 'open' AND f.fix = t.fix AND ` + kindOfFacet + ` = 0))`
+				WHERE tm.task = t.seq AND f.state = 'open' AND f.fix IN (SELECT also FROM fix_work WHERE fix = t.fix) AND ` + kindOfFacet + ` = 0))`
 	}
 	number := func(a core.Attack) string { return strconv.Itoa(attackNumber(a)) }
 	out := map[int64]core.Attack{}

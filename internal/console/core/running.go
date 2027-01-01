@@ -325,6 +325,12 @@ func unitName(name, program string) string {
 	return Visible(name, 100)
 }
 
+// UnitOK reports whether a name is one of a unit of systemd that may stand in a command.
+// It comes from a machine.
+func UnitOK(name string) bool {
+	return packageName(name) && strings.HasSuffix(name, ".service")
+}
+
 // addProgram takes in a place that runs a program.
 func (s *MachineServices) addProgram(p MachineProgram) {
 	if len(s.Programs) < MaxPrograms && !slices.ContainsFunc(s.Programs, func(x MachineProgram) bool {

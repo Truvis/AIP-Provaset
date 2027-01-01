@@ -192,6 +192,11 @@ func NotFoundf(format string, args ...any) *Error {
 	return &Error{Code: CodeNotFound, Message: fmt.Sprintf(format, args...)}
 }
 
+// Forbiddenf says that somebody may not do this, in words that say why.
+func Forbiddenf(format string, args ...any) *Error {
+	return &Error{Code: CodeForbidden, Message: fmt.Sprintf(format, args...)}
+}
+
 // Conflictf says that the state of the system does not allow the action.
 func Conflictf(format string, args ...any) *Error {
 	return &Error{Code: CodeConflict, Message: fmt.Sprintf(format, args...)}

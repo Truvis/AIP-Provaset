@@ -507,10 +507,7 @@ func (s scanned) take(n *Finding, r DetectionResult) {
 	n.Severity, n.Priority = f.Severity.Label, f.Priority
 	n.Tier, n.Reviewed, n.KEV = f.Tier, f.Reviewed, f.KnownExploited() || s.Used != nil && s.Used(n.DetectionID)
 	n.Fix, n.Package, n.InstalledVersion, n.FixedVersion = EndOf(f, entry.Setting && n.Origin != OriginFeed)
-	n.MissingFacts = nil
-	if len(f.MissingFacts) > 0 {
-		n.MissingFacts = slices.Clone(f.MissingFacts)
-	}
+	n.MissingFacts = NotReadOf(f)
 	n.LastSeenAt, n.LastScanID = s.At, s.ScanID
 	n.NotChecked, n.NotCheckedReason = false, ""
 	switch {

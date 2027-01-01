@@ -106,7 +106,7 @@ func (t *tx) TaskPlaces(ctx context.Context, taskIDs []string) ([]core.TaskPlace
 		c.add("t.id IN (SELECT value FROM json_each(?))", asJSON{taskIDs})
 	}
 	return all(ctx, t, func(s scanner) (p core.TaskPlace, err error) { return p, s.Scan(&p.TaskID, &p.MachineID, &p.Left) },
-		`SELECT t.id, m.id, CASE t.kind WHEN 'update' THEN EXISTS (SELECT 1 FROM open_by_machine_fix o WHERE o.machine = m.seq AND o.fix = t.fix AND o.facet % 3 = 0)
+		`SELECT t.id, m.id, CASE t.kind WHEN 'update' THEN EXISTS (SELECT 1 FROM open_by_machine_fix o WHERE o.machine = m.seq AND o.fix IN (SELECT also FROM fix_work WHERE fix = t.fix) AND o.facet % 3 = 0)
 			ELSE EXISTS (SELECT 1 FROM findings f WHERE f.machine = m.seq AND f.detection = t.detection AND f.state = 'open' AND f.facet % 3 = 0) END
 		FROM tasks t JOIN task_machines tm ON tm.task = t.seq JOIN machines m ON m.seq = tm.machine AND m.removed_at = 0`+c.where()+` ORDER BY t.seq, m.seq`, c.args...)
 }

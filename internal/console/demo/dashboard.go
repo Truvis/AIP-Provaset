@@ -276,7 +276,7 @@ func (s dashboard) Movement(ctx context.Context, p core.Principal, from, to core
 func (s dashboard) Search(ctx context.Context, p core.Principal, text string) (core.SearchResult, error) {
 	w, done := s.open(ctx)
 	defer done()
-	out := core.SearchResult{Machines: []core.MachineRef{}, Detections: []core.DetectionHit{}, Packages: []core.PackageHit{}}
+	out := core.SearchResult{Machines: []core.MachineRef{}, Detections: []core.DetectionHit{}, Packages: []core.PackageHit{}, Programs: []core.ProgramHit{}, Ports: []core.PortHit{}}
 	if err := p.Require(core.RoleViewer); err != nil || text == "" {
 		return out, err
 	}
@@ -285,6 +285,35 @@ func (s dashboard) Search(ctx context.Context, p core.Principal, text string) (c
 			out.Machines = append(out.Machines, m.Ref())
 		}
 	}
+	port, proto := core.PortOf(text)
+	for _, m := range w.machines {
+		for name := range m.packages {
+			if !contains(name, text) {
+				continue
+			}
+			i := slices.IndexFunc(out.Programs, func(h core.ProgramHit) bool { return h.Name == name })
+			if i < 0 {
+				i = len(out.Programs)
+				out.Programs = append(out.Programs, core.ProgramHit{Name: name, First: m.Ref()})
+			}
+			out.Programs[i].Machines++
+		}
+		if port == 0 {
+			continue
+		}
+		for _, l := range w.servicesOf(m).Ports {
+			if l.Port != port || proto != "" && proto != l.Proto {
+				continue
+			}
+			i := slices.IndexFunc(out.Ports, func(h core.PortHit) bool { return h.Proto == l.Proto && h.Program == l.Program })
+			if i < 0 {
+				i = len(out.Ports)
+				out.Ports = append(out.Ports, core.PortHit{Port: port, Proto: l.Proto, Program: l.Program, First: m.Ref()})
+			}
+			out.Ports[i].Machines++
+		}
+	}
+	slices.SortFunc(out.Programs, func(a, b core.ProgramHit) int { return cmp.Or(len(a.Name)-len(b.Name), cmp.Compare(a.Name, b.Name)) })
 	for _, f := range w.findings {
 		open := btoi(f.State == core.FindingOpen)
 		if contains(f.DetectionID, text) || contains(f.Title, text) {
@@ -310,6 +339,7 @@ func (s dashboard) Search(ctx context.Context, p core.Principal, text string) (c
 		out.More = out.More || n > core.MaxSearchHits
 		return min(n, core.MaxSearchHits)
 	}
+	out.Programs = out.Programs[:cut(len(out.Programs))]
 	out.Machines, out.Detections, out.Packages = out.Machines[:cut(len(out.Machines))], out.Detections[:cut(len(out.Detections))], out.Packages[:cut(len(out.Packages))]
 	return out, nil
 }

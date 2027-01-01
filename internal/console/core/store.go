@@ -56,6 +56,7 @@ type Reader interface {
 	LogReader
 	RunningReader
 	MeasuredReader
+	VulnerabilityReader
 }
 
 // Tx has every query and every change. Queries see the changes made before

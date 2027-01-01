@@ -1,0 +1,426 @@
+package core
+
+import (
+	"cmp"
+	"slices"
+	"strings"
+
+	"provaset/internal/model"
+)
+
+// Does a flaw apply on a machine? The version of a package says that the flaw is there.
+// Whether somebody can get at it is decided by more: a setting, a program that runs, a
+// part that is built in, a person who opens something. Each of these is a condition, and
+// the conditions of a flaw on one machine give one of five answers.
+//
+// This file is the one place that makes the answer. Everything that knows a condition
+// fills in a Condition and nothing else: the detections do it in ConditionsOf. What a
+// scan saw in use (branch in-use) and the conditions of the content (branch applies) come
+// as further conditions of the same list. The types have the names and the values that
+// internal/model has on the branch applies, so that they can become aliases of these.
+//
+// No answer closes a flaw, hides it, lowers its rating or changes its verdict. Only a scan
+// that reads the repaired version ends it.
+
+// Answer says whether a flaw applies on a machine.
+type Answer string
+
+const (
+	// AnswerYes: every condition is there.
+	AnswerYes Answer = "yes"
+	// AnswerNotChecked: a condition could not be read, or only the version is known. It
+	// counts like AnswerYes.
+	AnswerNotChecked Answer = "not_checked"
+	// AnswerOnlyIf: somebody has to do something, or what stands in the way was read and
+	// nobody has proven that it protects.
+	AnswerOnlyIf Answer = "only_if"
+	// AnswerProtected: a setting of the machine stands in the way, and that is proven.
+	AnswerProtected Answer = "protected"
+	// AnswerNotInUse: nothing uses the part with the flaw, and that is proven.
+	AnswerNotInUse Answer = "not_in_use"
+)
+
+// Answers returns every answer, the most urgent first. The store keeps the place in this
+// list, from 1.
+func Answers() []Answer {
+	return []Answer{AnswerYes, AnswerNotChecked, AnswerOnlyIf, AnswerProtected, AnswerNotInUse}
+}
+
+// Place is the number of the answer in Answers, from 1. What nobody knows is "not checked".
+func (a Answer) Place() int {
+	if i := slices.Index(Answers(), a); i >= 0 {
+		return i + 1
+	}
+	return AnswerNotChecked.Place()
+}
+
+// AnswerAt is the answer with a number.
+func AnswerAt(place int) Answer {
+	if all := Answers(); place >= 1 && place <= len(all) {
+		return all[place-1]
+	}
+	return AnswerNotChecked
+}
+
+// Counts reports whether a flaw with this answer decides about the severity of the thing
+// to fix. Where no flaw counts, all of them do: nothing is rated lower because of an answer.
+func (a Answer) Counts() bool { return a.Place() <= AnswerOnlyIf.Place() }
+
+// Word is the answer for people.
+func (a Answer) Word() string {
+	return [...]string{"Yes", "Not checked", "Only if", "Protected", "Not in use"}[a.Place()-1]
+}
+
+// ConditionState says what the machine told about a condition.
+type ConditionState string
+
+const (
+	ConditionThere    ConditionState = "there"
+	ConditionNotThere ConditionState = "not_there"
+	// ConditionNotRead: the machine did not tell, or nobody knows what to ask.
+	ConditionNotRead ConditionState = "not_read"
+	// ConditionPerson: somebody has to do something, which no reading can show.
+	ConditionPerson ConditionState = "person"
+)
+
+// Condition is one thing that a flaw takes, and what the last scan read about it on one
+// machine.
+type Condition struct {
+	State ConditionState `json:"state"`
+	// Needs is the condition as a statement: "A login has a time limit".
+	Needs string `json:"needs"`
+	// Read is what was read: "LoginGraceTime 120". For ConditionNotRead it says what could
+	// not be read. Code is set when it stands there as on the machine.
+	Read string `json:"read,omitempty"`
+	Code bool   `json:"-"`
+	// Word is the answer when the condition is not there and that is proven:
+	// AnswerProtected for a setting, AnswerNotInUse for a part that nothing uses.
+	Word   Answer `json:"word,omitempty"`
+	Proven bool   `json:"proven,omitempty"`
+	// Keep is the setting that has to stay until the update is in, when it stands in the way.
+	Keep string `json:"keep,omitempty"`
+	// Command lets the scanner read what it could not.
+	Command string `json:"command,omitempty"`
+	// Short is the reason in a few words, for a list. Without it Read stands there.
+	Short string `json:"-"`
+}
+
+// Applies is the answer for one flaw on one machine.
+type Applies struct {
+	Answer Answer `json:"answer"`
+	// Why is one short reason: "LoginGraceTime 0". It is "" when the word says it all.
+	Why        string      `json:"why,omitempty"`
+	Conditions []Condition `json:"conditions,omitempty"`
+}
+
+// Judge makes the answer out of the conditions. The first line that fits counts:
+//
+//	a condition is not there, and that is proven      Protected, or Not in use
+//	a condition is not there, and nobody has shown it Only if
+//	a condition could not be read, or only the version is known
+//	                                                  Not checked
+//	somebody has to do something                      Only if
+//	every condition is there                          Yes
+//
+// The version is the first condition and never enough on its own. versionIsAll says that
+// a person has looked and that the flaw takes nothing else.
+func Judge(conditions []Condition, versionIsAll bool) Applies {
+	out := Applies{Conditions: conditions}
+	decide := func(a Answer, c Condition) Applies {
+		out.Answer, out.Why = a, cmp.Or(c.Short, c.Read, c.Needs)
+		return out
+	}
+	for _, c := range conditions {
+		if c.State == ConditionNotThere && c.Proven && (c.Word == AnswerProtected || c.Word == AnswerNotInUse) {
+			return decide(c.Word, c)
+		}
+	}
+	for _, want := range []struct {
+		state  ConditionState
+		answer Answer
+	}{{ConditionNotThere, AnswerOnlyIf}, {ConditionNotRead, AnswerNotChecked}} {
+		if i := slices.IndexFunc(conditions, func(c Condition) bool { return c.State == want.state }); i >= 0 {
+			return decide(want.answer, conditions[i])
+		}
+	}
+	if len(conditions) < 2 && !versionIsAll {
+		out.Answer = AnswerNotChecked
+		return out
+	}
+	if i := slices.IndexFunc(conditions, func(c Condition) bool { return c.State == ConditionPerson }); i >= 0 {
+		return decide(AnswerOnlyIf, conditions[i])
+	}
+	out.Answer = AnswerYes
+	if n := len(conditions); n > 1 {
+		out.Why = cmp.Or(conditions[n-1].Short, conditions[n-1].Read)
+	}
+	return out
+}
+
+// AnswerOf is what Judge says about a finding, from the few things that the store can count
+// by: the shown verdict, whether the detection is proven (ProvenBy), what decided, and
+// whether everything was read. A test holds both against each other.
+func AnswerOf(shown model.Verdict, proven bool, basis model.Basis, allRead bool) Answer {
+	switch shown {
+	case model.VerdictExposed:
+		if !allRead { // a setting can stand in the way, and nobody could look
+			return AnswerNotChecked
+		}
+		return AnswerYes
+	case model.VerdictAffectedNotExposed:
+		if proven {
+			return wordOf(basis)
+		}
+		return AnswerOnlyIf
+	}
+	return AnswerNotChecked
+}
+
+// Answer is the answer for the finding.
+func (f Finding) Answer() Answer {
+	return AnswerOf(f.Shown(), ProvenBy(f.Tier, f.Reviewed), f.Basis, len(f.MissingFacts) == 0)
+}
+
+// NotReadOf are the facts that keep a question about a result open: those of its verdict,
+// and those of a setting that could have prevented an exposure. The scanner calls a flaw
+// exposed when it could not read such a setting, and says so in a note.
+func NotReadOf(r *model.Finding) []string {
+	var out []string
+	if len(r.MissingFacts) > 0 {
+		out = slices.Clone(r.MissingFacts)
+	}
+	if r.Verdict != model.VerdictExposed {
+		return out
+	}
+	for _, note := range r.Notes {
+		rest, ok := strings.CutPrefix(note, "mitigation ")
+		id, _, unread := strings.Cut(rest, " could not be evaluated")
+		if !ok || !unread {
+			continue
+		}
+		missing, _ := r.MitigationUndecided(id)
+		if len(missing) == 0 {
+			missing = []string{id}
+		}
+		for _, path := range missing {
+			if !slices.Contains(out, path) {
+				out = append(out, path)
+			}
+		}
+	}
+	return out
+}
+
+// ProvenBy reports whether a detection has shown in the lab that its condition shuts the flaw
+// out, and a person has read it. Anything less is "Only if".
+func ProvenBy(tier model.Tier, reviewed bool) bool { return tier == model.TierT1 && reviewed }
+
+// wordOf is the word for a proven condition that is not there. A mitigation is a setting that
+// stands in the way. A precondition says that the part with the flaw is used at all.
+func wordOf(basis model.Basis) Answer {
+	if basis == model.BasisMitigationApplied {
+		return AnswerProtected
+	}
+	return AnswerNotInUse
+}
+
+// ConditionsOf are the conditions of a finding, in the order of a page. The first one is
+// always the version. account is the one that the scanner signs in with, for the command
+// that lets it read a file.
+func ConditionsOf(f Finding, r *model.Finding, det *model.Detection, account string) (list []Condition, versionIsAll bool) {
+	version := Condition{State: ConditionThere, Needs: "The fix is missing", Read: f.InstalledVersion, Code: true}
+	proven := ProvenBy(f.Tier, f.Reviewed)
+	switch f.Fix.Kind {
+	case FixNone, FixUnknown:
+		version.Needs = "There is no fix yet"
+	case FixSetting:
+		version.Needs = "The version has the flaw"
+	case FixRestart:
+		version.Needs = "The old version still runs"
+	case FixStop:
+		version.Needs = "It still runs, and its package is gone"
+	case FixRelease:
+		version.Needs, version.Read, version.Code = "It gets no security fixes any more", cmp.Or(f.Package, f.OS), false
+		return []Condition{version}, true
+	}
+	switch f.Shown() {
+	case model.VerdictVersionUnknown:
+		version.State, version.Needs = ConditionNotRead, "The version has the flaw"
+		if why := WhyNotCompared(r); why != "" {
+			version.Read, version.Code, version.Short = strings.TrimSuffix(why, "."), false, "The version could not be compared"
+		}
+		return []Condition{version}, false
+	case model.VerdictPotential:
+		version.Needs = "The version has the flaw"
+		return []Condition{version, {State: ConditionNotRead, Needs: "The package has no fix of its own", Read: "Only seen from outside"}}, false
+	}
+	if r == nil || f.Origin == OriginFeed {
+		return []Condition{version}, false
+	}
+
+	chain := ChainOf(r, det, f.OS)
+	list = []Condition{version}
+	for _, l := range chain.Links {
+		if l.Kind == LinkVersion || l.Outcome == ChainNone {
+			continue
+		}
+		c := Condition{Proven: proven, Needs: l.Needs(), Read: l.ReadText(), Code: len(l.Reads) > 0, Word: AnswerNotInUse}
+		if l.Kind == LinkMitigation {
+			c.Word = AnswerProtected
+		}
+		if l.Kind == LinkMitigation && f.Verdict == model.VerdictExposed { // there can be several of them
+			l.Outcome, l.Missing = ChainOpen, f.MissingFacts
+			if len(f.MissingFacts) > 0 {
+				l.Outcome = ChainUnknown
+			}
+		}
+		switch l.Outcome {
+		case ChainStops:
+			c.State = ConditionNotThere
+			if l.Kind == LinkMitigation {
+				c.Keep = settingOf(det, r)
+			}
+		case ChainUnknown:
+			c.State, c.Code = ConditionNotRead, false
+			c.Read = NotReadText(l.Missing)
+			c.Command = commandToRead(l.Missing, account)
+		default:
+			c.State = ConditionThere
+		}
+		list = append(list, c)
+	}
+	// A detection without a condition says that no setting matters.
+	return list, len(list) == 1 && f.Verdict == model.VerdictExposed
+}
+
+// Needs is the link as something that the flaw takes.
+func (l ChainLink) Needs() string {
+	if l.Kind == LinkMitigation {
+		if l.Outcome == ChainStops {
+			return cmp.Or(firstSentence(l.Short), "No setting stands in the way")
+		}
+		return "No setting stands in the way"
+	}
+	if l.Outcome == ChainHolds && l.Short != "" {
+		return firstSentence(l.Short)
+	}
+	return cmp.Or(firstSentence(l.Text), "The part with the flaw is used")
+}
+
+// firstSentence is the begin of a text of a detection, for a line in a list.
+func firstSentence(s string) string {
+	if i := strings.Index(s, ". "); i > 0 {
+		s = s[:i]
+	}
+	if i := strings.Index(s, " ("); i > 20 {
+		s = s[:i]
+	}
+	return Visible(strings.TrimSuffix(strings.TrimSpace(s), "."), 160)
+}
+
+// ReadText is what was read for the link, each setting with its value.
+func (l ChainLink) ReadText() string {
+	var out []string
+	for _, r := range l.Reads {
+		name := factName(r.Path)
+		switch value := strings.TrimSpace(r.Value); {
+		case value == "false" || value == "not set":
+			out = append(out, name+" not set")
+		case value == "true" || value == "set" || value == "":
+			out = append(out, name)
+		default:
+			out = append(out, name+" "+value)
+		}
+		if len(out) == 2 {
+			break
+		}
+	}
+	return Visible(strings.Join(out, ", "), 120)
+}
+
+// NotReadText names the facts that could not be read.
+func NotReadText(missing []string) string {
+	if len(missing) == 0 {
+		return "Could not be read"
+	}
+	return Visible(factPlace(missing[0]), 120) + " could not be opened"
+}
+
+// factPlace is the file of a fact, or its name.
+func factPlace(path string) string {
+	if file := factFile(path); file != "" {
+		return file
+	}
+	return factName(path)
+}
+
+// factFile is the file behind a fact that stands for one: kv./etc/ssh/ssh_config.x.
+func factFile(path string) string {
+	for _, prefix := range []string{"kv.", "ini.", "jsonconf.", "yamlconf.", "xmlconf."} {
+		if rest, ok := strings.CutPrefix(path, prefix); ok && strings.HasPrefix(rest, "/") {
+			if i := strings.LastIndex(rest, "."); i > strings.LastIndex(rest, "/") {
+				return rest[:i]
+			}
+			return rest
+		}
+	}
+	if strings.HasPrefix(path, "sshd.") {
+		return "/etc/ssh/sshd_config"
+	}
+	return ""
+}
+
+func commandToRead(missing []string, account string) string {
+	for _, path := range missing {
+		if file := factFile(path); file != "" {
+			return ReadCommand(account, file)
+		}
+	}
+	return ""
+}
+
+// settingOf is what has to stay as it is, when it stands in the way now.
+func settingOf(det *model.Detection, r *model.Finding) string {
+	if det == nil {
+		return ""
+	}
+	for _, m := range det.Mitigations {
+		if m.Setting != "" && (len(r.MitigationsApplied) == 0 || slices.Contains(r.MitigationsApplied, m.ID)) {
+			return m.Setting
+		}
+	}
+	return ""
+}
+
+// AnswerCounts is how many different flaws have each answer. A flaw on several machines
+// stands under its most urgent one.
+type AnswerCounts struct {
+	Yes        int `json:"yes"`
+	NotChecked int `json:"not_checked"`
+	OnlyIf     int `json:"only_if"`
+	Protected  int `json:"protected"`
+	NotInUse   int `json:"not_in_use"`
+}
+
+func (c *AnswerCounts) field(a Answer) *int {
+	return [...]*int{&c.Yes, &c.NotChecked, &c.OnlyIf, &c.Protected, &c.NotInUse}[a.Place()-1]
+}
+
+// Add counts n flaws with an answer.
+func (c *AnswerCounts) Add(a Answer, n int) { *c.field(a) += n }
+
+// Get is the number for an answer.
+func (c AnswerCounts) Get(a Answer) int { return *c.field(a) }
+
+// Total is the number of flaws.
+func (c AnswerCounts) Total() int { return c.Yes + c.NotChecked + c.OnlyIf + c.Protected + c.NotInUse }
+
+// Answer is the most urgent one.
+func (c AnswerCounts) Answer() Answer {
+	for _, a := range Answers() {
+		if c.Get(a) > 0 {
+			return a
+		}
+	}
+	return AnswerNotChecked
+}

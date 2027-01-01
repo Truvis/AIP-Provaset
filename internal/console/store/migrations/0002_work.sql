@@ -157,7 +157,7 @@ BEGIN SELECT RAISE(ABORT, 'only the text of a comment can be changed'); END;
 
 CREATE TABLE requests (
     id          TEXT PRIMARY KEY,
-    kind        TEXT NOT NULL CHECK (kind IN ('date', 'owner')),
+    kind        TEXT NOT NULL CHECK (kind IN ('date', 'owner', 'accept')),
     team        INTEGER REFERENCES teams(seq) ON DELETE SET NULL,
     owner       TEXT NOT NULL DEFAULT '' COLLATE NOCASE,
     task        INTEGER REFERENCES tasks(seq) ON DELETE CASCADE,
@@ -170,7 +170,8 @@ CREATE TABLE requests (
     answered_at INTEGER NOT NULL DEFAULT 0,
     answered_by TEXT NOT NULL DEFAULT '',
     answer_date INTEGER NOT NULL DEFAULT 0,
-    answer      TEXT NOT NULL DEFAULT ''
+    answer      TEXT NOT NULL DEFAULT '',
+    until       INTEGER NOT NULL DEFAULT 0          -- the end that somebody wants for an accepted risk
 ) STRICT;
 CREATE INDEX requests_open ON requests(at) WHERE answered_at = 0;
 CREATE INDEX requests_answered ON requests(answered_at) WHERE answered_at > 0;

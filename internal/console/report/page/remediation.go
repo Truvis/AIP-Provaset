@@ -279,7 +279,7 @@ func (b *builder) noFix() Section {
 				why = "The fix is only in " + of
 			}
 			switch {
-			case why == "" && u.Fix.Package != "":
+			case why == "" && !u.Fix.Loose():
 				why = "The vendor has not decided yet"
 			case why == "":
 				why = "Package or version not known"

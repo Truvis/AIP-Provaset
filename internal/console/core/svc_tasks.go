@@ -291,7 +291,9 @@ func plan(ctx context.Context, r Reader, in NewTasks) (out TaskPlan, byTask [][]
 		return out, nil, err
 	}
 	out.Closed = closed
-	if !in.Setting {
+	if in.Thing != nil {
+		pairs = oneThing(*in.Thing, pairs)
+	} else if !in.Setting {
 		if pairs, err = wholeUpdates(ctx, r, pairs); err != nil {
 			return out, nil, err
 		}
@@ -300,7 +302,7 @@ func plan(ctx context.Context, r Reader, in NewTasks) (out TaskPlan, byTask [][]
 	place := map[key]int{}
 	for _, x := range pairs {
 		switch {
-		case !in.Setting && x.Fix.Kind != FixUpdate && x.Fix.Kind != FixSubscription:
+		case in.Thing == nil && !in.Setting && x.Fix.Kind != FixUpdate && x.Fix.Kind != FixSubscription:
 			out.NoUpdate += x.Findings
 			continue
 		case x.InTask:
@@ -337,6 +339,9 @@ func plan(ctx context.Context, r Reader, in NewTasks) (out TaskPlan, byTask [][]
 	for i := range out.Tasks {
 		t := &out.Tasks[i].Task
 		t.Title = TaskTitle(t.Kind, t.Package, t.DetectionID, byTask[i])
+		if in.Thing != nil {
+			t.Title = thingTitle(t.Fix, byTask[i])
+		}
 		t.Names = byTask[i][:min(len(byTask[i]), MaxTaskNames)]
 		if !in.DueAt.IsZero() {
 			t.DueAt, t.DueRule = in.DueAt, DueByPerson
@@ -351,6 +356,42 @@ func plan(ctx context.Context, r Reader, in NewTasks) (out TaskPlan, byTask [][]
 		t.Place()
 	}
 	return out, byTask, nil
+}
+
+// oneThing makes one piece of work out of all that a vulnerability has on each machine. The
+// task is about what somebody can do there. Only when there is nothing of that it is about
+// what waits for the maker, and moves on when the maker has repaired it (movedOn).
+func oneThing(thing Fix, pairs []TaskPair) []TaskPair {
+	lead := Fix{}
+	for _, k := range fixOrder {
+		if lead.Kind == "" && slices.ContainsFunc(pairs, func(x TaskPair) bool { return x.Fix.Kind == k }) {
+			lead = thing
+			if lead.Kind = k; slices.Contains(WorkedKinds(), k) {
+				lead.Kind = FixUpdate
+			}
+		}
+	}
+	waits := lead.Kind.Waits()
+	place := map[string]int{}
+	var out []TaskPair
+	for _, x := range pairs {
+		if x.Fix.Kind.Waits() != waits {
+			continue
+		}
+		i, known := place[x.Machine.ID]
+		if x.Fix = lead; !known {
+			place[x.Machine.ID] = len(out)
+			out = append(out, x)
+			continue
+		}
+		o := &out[i]
+		o.Findings, o.Exposed, o.ByVersion, o.KEV, o.InTask = o.Findings+x.Findings, o.Exposed+x.Exposed, o.ByVersion+x.ByVersion, o.KEV || x.KEV, o.InTask || x.InTask
+		if x.Attacks.Weight() > o.Attacks.Weight() {
+			o.Attacks = x.Attacks
+		}
+		o.DueAt, o.RuleDueAt = earlier(o.DueAt, x.DueAt), earlier(o.RuleDueAt, x.RuleDueAt)
+	}
+	return out
 }
 
 // wholeUpdates counts everything that an update ends on a machine. Somebody can
@@ -473,8 +514,15 @@ func (s *TaskService) Create(ctx context.Context, p Principal, in NewTasks) ([]T
 	}
 	now := s.now()
 	made := []Task{}
-	return made, s.store.Update(ctx, func(tx Tx) error {
-		made = made[:0]
+	return made, s.store.Update(ctx, func(tx Tx) (err error) {
+		made, err = s.create(ctx, tx, p, in, now)
+		return err
+	})
+}
+
+func (s *TaskService) create(ctx context.Context, tx Tx, p Principal, in NewTasks, now time.Time) ([]Task, error) {
+	made := []Task{}
+	return made, func() error {
 		to, err := assignee(ctx, tx, in.Assignee)
 		if err != nil {
 			return err
@@ -538,7 +586,7 @@ func (s *TaskService) Create(ctx context.Context, p Principal, in NewTasks) ([]T
 			made = append(made, t)
 		}
 		return nil
-	})
+	}()
 }
 
 // wantedVersion is what an update has to reach now.
@@ -796,31 +844,43 @@ func (s *TaskService) AddMachines(ctx context.Context, p Principal, id string, m
 		for i, m := range refs {
 			ids[i] = m.ID
 		}
-		if err := tx.AddTaskMachines(ctx, id, ids); err != nil {
-			return err
-		}
-		all := slices.Clone(refs)
-		for _, m := range d.Rows {
-			all = append(all, m.Machine)
-		}
-		t.Title = TaskTitle(t.Kind, t.Package, t.DetectionID, all)
-		if err := tx.UpdateTask(ctx, t); err != nil {
-			return err
-		}
-		if err := tx.AddTaskEvents(ctx, []TaskEvent{{TaskID: id, At: now, Kind: TaskGrew, By: p.Actor(), N: len(ids)}}); err != nil {
-			return err
-		}
-		if err := s.toFindings(ctx, tx, p, t, workOf(t.Column), time.Time{}, ids, now); err != nil {
-			return err
-		}
-		e := p.Entry(now, ActionTaskChange, Object{Kind: "task", ID: id, Name: t.Title})
-		e.Details = map[string]string{"machines_added": strconv.Itoa(len(ids))}
-		if err := tx.AddAudit(ctx, e); err != nil {
+		if err := s.grow(ctx, tx, p, t, ids, now); err != nil {
 			return err
 		}
 		out, err = taskDetail(ctx, tx, p, id)
 		return err
 	})
+}
+
+// grow takes machines into a task.
+func (s *TaskService) grow(ctx context.Context, tx Tx, p Principal, t Task, ids []string, now time.Time) error {
+	if err := tx.AddTaskMachines(ctx, t.ID, ids); err != nil {
+		return err
+	}
+	rows, err := tx.TaskMachines(ctx, t.ID)
+	if err != nil {
+		return err
+	}
+	all := make([]MachineRef, len(rows))
+	for i, m := range rows {
+		all[i] = m.Machine
+	}
+	t.Title = TaskTitle(t.Kind, t.Package, t.DetectionID, all)
+	if t.Kind == TaskUpdate && t.Fix.Kind != FixUpdate && t.Fix.Kind != FixSubscription {
+		t.Title = thingTitle(t.Fix, all)
+	}
+	if err := tx.UpdateTask(ctx, t); err != nil {
+		return err
+	}
+	if err := tx.AddTaskEvents(ctx, []TaskEvent{{TaskID: t.ID, At: now, Kind: TaskGrew, By: p.Actor(), N: len(ids)}}); err != nil {
+		return err
+	}
+	if err := s.toFindings(ctx, tx, p, t, workOf(t.Column), time.Time{}, ids, now); err != nil {
+		return err
+	}
+	e := p.Entry(now, ActionTaskChange, Object{Kind: "task", ID: t.ID, Name: t.Title})
+	e.Details = map[string]string{"machines_added": strconv.Itoa(len(ids))}
+	return tx.AddAudit(ctx, e)
 }
 
 func (s *TaskService) CheckAgain(ctx context.Context, p Principal, id string) (Scan, error) {

@@ -171,6 +171,7 @@ func (c *Console) wire(ctx context.Context) (parts, error) {
 	p.services.Dashboard = board
 	tasks := core.NewTaskService(c.store, p.engine, p.notifier, brand.Name, c.cfg.Server.PublicURL.String(), c.opts.Now)
 	p.services.Tasks = tasks
+	p.services.Vulnerabilities = core.NewVulnService(c.store, p.engine, set, tasks, scans, p.notifier, c.opts.Now)
 	p.services.Teams = core.NewTeamService(c.store, c.opts.Now)
 	p.services.Comments = core.NewCommentService(c.store, p.notifier, c.opts.Now)
 	p.services.Inbox = core.NewInboxService(c.store, c.opts.Now)

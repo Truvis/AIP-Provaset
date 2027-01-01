@@ -156,6 +156,9 @@ const (
 	// RequestOwner asks the operators to name an owner for machines without
 	// one.
 	RequestOwner RequestKind = "owner"
+	// RequestAccept asks the operators whether the risk of a vulnerability can be accepted:
+	// Vulnerabilities.AskToAccept.
+	RequestAccept RequestKind = "accept"
 )
 
 // Request is a question that waits for an answer. It changes no finding.
@@ -168,12 +171,14 @@ type Request struct {
 	Owner string   `json:"owner,omitempty"`
 	// TaskID or FixKey say what it is about. Neither means everything that is
 	// late or exposed there.
-	TaskID string    `json:"task_id,omitempty"`
-	FixKey string    `json:"fix,omitempty"`
-	About  string    `json:"about,omitempty"` // the title of the task or the package
-	Text   string    `json:"text,omitempty"`
-	By     Actor     `json:"by"`
-	At     time.Time `json:"at"`
+	TaskID string `json:"task_id,omitempty"`
+	FixKey string `json:"fix,omitempty"`
+	About  string `json:"about,omitempty"` // the title of the task or the package
+	Text   string `json:"text,omitempty"`
+	// Until is the end that somebody wants for an accepted risk.
+	Until time.Time `json:"until,omitzero"`
+	By    Actor     `json:"by"`
+	At    time.Time `json:"at"`
 
 	AnsweredAt time.Time `json:"answered_at,omitzero"`
 	AnsweredBy Actor     `json:"answered_by,omitzero"`

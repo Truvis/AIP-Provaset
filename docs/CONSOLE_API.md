@@ -1214,6 +1214,15 @@ type writeCounter interface {
 }
 ```
 
+`svc_vulnerabilities.go`:
+
+```go
+type VulnContent interface {
+	ActiveDetection(id string) *model.Detection
+	AttackSources() ([]model.AttackSource, string)
+}
+```
+
 `table.go`:
 
 ```go
@@ -1361,6 +1370,44 @@ type Vault interface {
 
 type SecretWriter interface {
 	WalkSecrets(ctx context.Context, f func(ref SecretRef, sealed Sealed) (Sealed, error)) (int, error)
+}
+```
+
+`vulnerability.go`:
+
+```go
+type Vulnerabilities interface {
+	List(ctx context.Context, p Principal, f VulnFilter, page int) (VulnList, error)
+	Get(ctx context.Context, p Principal, key string, flaws FlawFilter, scanID string) (VulnDetail, error)
+	OnMachines(ctx context.Context, p Principal, ids []string) (map[string]MachineVulns, error)
+	Home(ctx context.Context, p Principal) (Home, error)
+	Save(ctx context.Context, p Principal, key string, in VulnChange) error
+	CheckAgain(ctx context.Context, p Principal, key string) (Scan, error)
+	Comment(ctx context.Context, p Principal, key, text string) (CommentResult, error)
+	RemoveComment(ctx context.Context, p Principal, key, id string) error
+	AskToAccept(ctx context.Context, p Principal, key, reason string, until time.Time) (Request, error)
+	AnswerAsked(ctx context.Context, p Principal, key, requestID string, yes bool, text string) error
+	OfFinding(ctx context.Context, p Principal, id string) (string, error)
+	OfTask(ctx context.Context, p Principal, id string) (string, error)
+	OfException(ctx context.Context, p Principal, id string) (string, error)
+}
+
+type VulnerabilityReader interface {
+	VulnCells(ctx context.Context, f FindingFilter) ([]VulnCell, error)
+	VulnDates(ctx context.Context, f FindingFilter) ([]VulnPlace, error)
+	VulnPlaces(ctx context.Context, f FindingFilter, things []Fix) ([]VulnPlace, error)
+	VulnOnMachines(ctx context.Context, f FindingFilter) ([]VulnOnMachine, error)
+	MachineStates(ctx context.Context) ([]MachineState, error)
+	VulnFlawCounts(ctx context.Context, f FindingFilter, things []Fix) ([]VulnFlawCount, error)
+	VulnFlaws(ctx context.Context, f FindingFilter, thing Fix) ([]VulnFlaw, error)
+	VulnHosts(ctx context.Context, f FindingFilter, thing Fix, limit, from int) ([]VulnMachine, error)
+	VulnClosedOn(ctx context.Context, thing Fix, since time.Time) ([]VulnClosed, error)
+	VulnClosedAll(ctx context.Context, f FindingFilter, since time.Time) ([]VulnClosed, error)
+	VulnComments(ctx context.Context, thing Fix, limit int) ([]Comment, error)
+	VulnDecisions(ctx context.Context, thing Fix, limit int) ([]VulnEvent, error)
+	VulnHistory(ctx context.Context, days []Day) ([]SeverityCounts, error)
+	FirstScanDay(ctx context.Context) (Day, error)
+	RequestsOfFix(ctx context.Context, key string) ([]Request, error)
 }
 ```
 

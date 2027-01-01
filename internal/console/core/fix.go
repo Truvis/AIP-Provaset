@@ -141,6 +141,9 @@ func EndOf(f *model.Finding, setting bool) (fix Fix, pkg, installed, fixed strin
 		} else if f.Verdict == model.VerdictVersionUnknown && len(f.Notes) > 0 {
 			fix.Kind = kindOfNote(f.Notes[0])
 		}
+		if fix.Loose() {
+			fix.Package = pkg // so that OpenSSH and nginx of which nobody knows more are two things
+		}
 		return fix, pkg, installed, fixed
 	}
 	fix = Fix{Kind: FixNone, Ecosystem: row.Ecosystem, Distro: row.Distro, Release: row.Release, Package: row.Package}
@@ -265,10 +268,10 @@ func WordsOfUnknown(f Fix) UnknownWords {
 			"The vendor names a fix for subscribers of an older version. The installed one is newer and comes from the archive for everybody. Newer version data can settle it. There is nothing to install because of this finding."}
 	case f.Kind == FixLivePatch:
 		return UnknownWords{"Patched while it runs, perhaps.", "A live patch with the fix is installed.", "Look whether the live patch is loaded.", "On the machine, \"kpatch list\" says which patches are loaded. The next kernel with the fix and a restart end this finding for good."}
-	case f.Kind == FixUnknown && f.Package != "" && f.Release == model.ReleaseAll:
+	case f.Kind == FixUnknown && !f.Loose() && f.Release == model.ReleaseAll:
 		return UnknownWords{"Not in the data.", "The data has no statement about this version.", "Nothing is known about this version.",
 			"Makers often say nothing about an older branch. Move to a version that the maker still looks after, ask him, or accept the risk with a reason and an end date."}
-	case f.Kind == FixUnknown && f.Package != "":
+	case f.Kind == FixUnknown && !f.Loose():
 		return UnknownWords{"Not decided.", "The vendor names the flaw and has no answer yet.", "The vendor has not decided yet.", "Ask the vendor, or accept the risk with a reason and an end date."}
 	}
 	return UnknownWords{"Cannot be compared.", "No vendor data fits this build.", "No fixed version is known for this release.", "Ask the vendor, or accept the risk with a reason and an end date."}
@@ -400,7 +403,7 @@ func careOf(ctx context.Context, r Reader, f FindingFilter, groups []FixGroup) (
 		narrow.Machines = slices.DeleteFunc(slices.Clone(f.Machines), func(id string) bool { return !busy[id] })
 	}
 	for _, t := range open {
-		narrow.Fixes = append(narrow.Fixes, t.FixKey)
+		narrow.Fixes = append(narrow.Fixes, t.Fix.WorkedKeys()...)
 	}
 	needs := map[[2]string]bool{}
 	if len(narrow.Machines) > 0 {
@@ -546,7 +549,7 @@ func WhyUnfixedOf(f Finding) (why WhyUnfixed, ok bool) {
 		return UnfixedNewer, true
 	case f.Fix.Kind == FixLivePatch:
 		return UnfixedLivePatch, true
-	case f.Fix.Package != "": // only a feed that has no answer names one
+	case !f.Fix.Loose(): // only a feed that has no answer names a release
 		return UnfixedUndecided, true
 	}
 	return UnfixedNoData, true

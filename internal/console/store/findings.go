@@ -341,10 +341,10 @@ func (t *tx) findingConds(ctx context.Context, f core.FindingFilter) (c conds, n
 		c.add("f.seq IN (SELECT e.finding FROM finding_events e JOIN findings g ON g.seq = e.finding AND g.closed_at = e.at WHERE e.scan IN ("+scansByID+") AND e.kind IN ('resolved', 'retired'))", asJSON{f.ClosedIn})
 	}
 	if f.TaskID != "" {
-		c.add(`EXISTS (SELECT 1 FROM tasks k JOIN task_machines km ON km.task = k.seq WHERE k.id = ? AND km.machine = f.machine AND CASE k.kind WHEN 'update' THEN k.fix = f.fix ELSE k.detection = f.detection END)`, f.TaskID)
+		c.add(`EXISTS (SELECT 1 FROM tasks k JOIN task_machines km ON km.task = k.seq WHERE k.id = ? AND km.machine = f.machine AND CASE k.kind WHEN 'update' THEN f.fix IN (SELECT also FROM fix_work WHERE fix = k.fix) ELSE k.detection = f.detection END)`, f.TaskID)
 	}
 	if f.InTask != nil {
-		c.add(map[bool]string{true: "", false: "NOT "}[*f.InTask] + `EXISTS (SELECT 1 FROM task_machines km JOIN tasks k ON k.seq = km.task WHERE km.machine = f.machine AND k.ended_at = 0 AND CASE k.kind WHEN 'update' THEN k.fix = f.fix ELSE k.detection = f.detection END)`)
+		c.add(map[bool]string{true: "", false: "NOT "}[*f.InTask] + `EXISTS (SELECT 1 FROM task_machines km JOIN tasks k ON k.seq = km.task WHERE km.machine = f.machine AND k.ended_at = 0 AND CASE k.kind WHEN 'update' THEN f.fix IN (SELECT also FROM fix_work WHERE fix = k.fix) ELSE k.detection = f.detection END)`)
 	}
 	in(&c, "f.resolution", f.Resolutions)
 	if f.DueMet != nil {

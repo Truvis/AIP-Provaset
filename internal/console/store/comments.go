@@ -86,13 +86,13 @@ func (t *tx) UpdateComment(ctx context.Context, c core.Comment) error {
 	return t.change(ctx, "comment", "UPDATE comments SET text = ?, edited_at = ?, removed_at = ?, removed_by = ? WHERE id = ?", c.Text, ms(c.EditedAt), ms(c.RemovedAt), actor(c.RemovedBy), c.ID)
 }
 
-const requestColumns = `q.id, q.kind, g.id, g.name, q.owner, t.id, q.fix_key, q.about, q.text, q.by_actor, q.user_id, q.at, q.answered_at, q.answered_by, q.answer_date, q.answer`
+const requestColumns = `q.id, q.kind, g.id, g.name, q.owner, t.id, q.fix_key, q.about, q.text, q.by_actor, q.user_id, q.at, q.answered_at, q.answered_by, q.answer_date, q.answer, q.until`
 const requestFrom = "requests q LEFT JOIN teams g ON g.seq = q.team LEFT JOIN tasks t ON t.seq = q.task"
 
 func scanRequest(row scanner) (core.Request, error) {
 	var q core.Request
 	var team core.TeamRef
-	err := row.Scan(&q.ID, &q.Kind, orEmpty{&team.ID}, orEmpty{&team.Name}, &q.Owner, orEmpty{&q.TaskID}, &q.FixKey, &q.About, &q.Text, fromJSON{&q.By}, orEmpty{&q.UserID}, at{&q.At}, at{&q.AnsweredAt}, fromJSON{&q.AnsweredBy}, at{&q.Date}, &q.Answer)
+	err := row.Scan(&q.ID, &q.Kind, orEmpty{&team.ID}, orEmpty{&team.Name}, &q.Owner, orEmpty{&q.TaskID}, &q.FixKey, &q.About, &q.Text, fromJSON{&q.By}, orEmpty{&q.UserID}, at{&q.At}, at{&q.AnsweredAt}, fromJSON{&q.AnsweredBy}, at{&q.Date}, &q.Answer, at{&q.Until})
 	if team.ID != "" {
 		q.Team = &team
 	}
@@ -117,9 +117,9 @@ func (t *tx) InsertRequest(ctx context.Context, q core.Request) error {
 	if q.Team != nil {
 		team = q.Team.ID
 	}
-	_, err := t.exec(ctx, `INSERT INTO requests (id, kind, team, owner, task, fix_key, about, text, by_actor, user_id, at)
-		VALUES (?, ?, (SELECT seq FROM teams WHERE id = ?), ?, (SELECT seq FROM tasks WHERE id = ?), ?, ?, ?, ?, ?, ?)`,
-		q.ID, string(q.Kind), team, q.Owner, null(q.TaskID), q.FixKey, q.About, q.Text, actor(q.By), null(q.UserID), ms(q.At))
+	_, err := t.exec(ctx, `INSERT INTO requests (id, kind, team, owner, task, fix_key, about, text, by_actor, user_id, at, until)
+		VALUES (?, ?, (SELECT seq FROM teams WHERE id = ?), ?, (SELECT seq FROM tasks WHERE id = ?), ?, ?, ?, ?, ?, ?, ?)`,
+		q.ID, string(q.Kind), team, q.Owner, null(q.TaskID), q.FixKey, q.About, q.Text, actor(q.By), null(q.UserID), ms(q.At), ms(q.Until))
 	return err
 }
 

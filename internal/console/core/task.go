@@ -186,7 +186,7 @@ func (t Task) findings(machines ...string) FindingFilter {
 	if t.Kind == TaskSetting {
 		f.DetectionID = t.DetectionID
 	} else {
-		f.FixKey = t.FixKey
+		f.Fixes = t.Fix.WorkedKeys()
 	}
 	return f
 }
@@ -519,6 +519,9 @@ type NewTasks struct {
 	Setting  bool
 	Split    TaskSplit
 	Assignee AssigneeInput
+	// Thing makes one task for a whole vulnerability, whatever ends it: also for one that
+	// waits for its maker. Selection then has its findings.
+	Thing *Fix
 	// DueAt is the date of all of them, zero for that of the findings.
 	DueAt time.Time
 }
@@ -630,6 +633,20 @@ func TaskTitle(kind TaskKind, pkg, detection string, machines []MachineRef) stri
 		pkg = "the update"
 	}
 	return "Install " + Visible(pkg, 100) + " on " + where
+}
+
+// thingTitle is the title of a task for a whole vulnerability.
+func thingTitle(f Fix, machines []MachineRef) string {
+	switch {
+	case f.Work() == VulnWaits:
+		title := TaskTitle(TaskUpdate, ProgramName(f.Package), "", machines)
+		return "Wait for the repair of " + strings.TrimPrefix(title, "Install ")
+	case f.Kind == FixSetting:
+		return strings.Replace(TaskTitle(TaskUpdate, ProgramName(f.Package), "", machines), "Install", "Change a setting of", 1)
+	case f.Kind == FixRelease:
+		return strings.Replace(TaskTitle(TaskUpdate, cmp.Or(ProgramName(f.Package), "the system"), "", machines), "Install", "Replace", 1)
+	}
+	return TaskTitle(TaskUpdate, f.Package, "", machines)
 }
 
 // CalendarQuery says what a calendar file holds.

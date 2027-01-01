@@ -309,7 +309,7 @@ func (x *deskTask) has(f *finding) bool {
 	if x.Kind == core.TaskSetting {
 		return f.DetectionID == x.DetectionID
 	}
-	return f.Fix.Key() == x.FixKey
+	return slices.Contains(x.Fix.WorkedKeys(), f.Fix.Key())
 }
 
 // inTask reports whether a finding is one of a task, for the filter "task".
@@ -329,7 +329,13 @@ func (w *World) tasksNow(which func(*deskTask) bool) []core.Task {
 			continue
 		}
 		chosen, rows[x] = append(chosen, x), w.rowsOf(x)
-		byFix[x.FixKey+x.DetectionID] = append(byFix[x.FixKey+x.DetectionID], x)
+		keys := []string{x.DetectionID}
+		if x.Kind == core.TaskUpdate {
+			keys = x.Fix.WorkedKeys()
+		}
+		for _, k := range keys {
+			byFix[k] = append(byFix[k], x)
+		}
 	}
 	due, version := map[*deskTask]time.Time{}, map[*deskTask]core.Task{}
 	for _, f := range w.findings {

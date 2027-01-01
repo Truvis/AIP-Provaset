@@ -17,7 +17,7 @@ import (
 const taskColumns = `t.seq, t.id, t.title, t.kind, x.fix, d.id, t.version, t.place, t.place_at, u.id, u.name, u.display_name, g.id, g.name, t.due_at, t.rule_due_at, t.ticket_url,
 	t.created_by, t.created_at, t.reported_at, t.reported_by, t.not_fixed_at, t.ended_at, t.ended_by, t.end_reason, s.id, (SELECT count(*) FROM comments c WHERE c.task = t.seq),
 	CASE WHEN t.ended_at > 0 OR t.due_at > 0 THEN 0 WHEN t.kind = 'update' THEN
-		(SELECT f.due_at FROM findings f INDEXED BY findings_open_fix_due WHERE f.state = 'open' AND f.due_at > 0 AND f.fix = t.fix AND f.accepted_until = 0
+		(SELECT f.due_at FROM findings f INDEXED BY findings_open_fix_due WHERE f.state = 'open' AND f.due_at > 0 AND f.fix IN (SELECT also FROM fix_work WHERE fix = t.fix) AND f.accepted_until = 0
 			AND f.machine IN (SELECT machine FROM task_machines WHERE task = t.seq) ORDER BY f.due_at LIMIT 1)
 	ELSE (SELECT min(f.due_at) FROM task_machines tm JOIN findings f INDEXED BY findings_machine ON f.machine = tm.machine AND f.detection = t.detection
 			WHERE tm.task = t.seq AND f.state = 'open' AND f.due_at > 0 AND f.accepted_until = 0) END`
@@ -93,7 +93,7 @@ func (t *tx) numbersOf(ctx context.Context, where string, args ...any) ([]taskNu
 	}
 	return all(ctx, t, func(row scanner) (n taskNumbers, err error) {
 		return n, row.Scan(&n.task, &n.machine.Name, &n.proven, orEmpty{&n.scan}, &n.removed, at{&n.unchecked}, &n.machine.ID, &n.owner, &n.os, &n.left, &n.covered, &n.exposed, &n.byVersion, &n.kev)
-	}, "SELECT "+columns+sums("o.n", kindOfFacet+" = 0")+from+"LEFT JOIN open_by_machine_fix o ON o.machine = tm.machine AND o.fix = t.fix AND m.removed_at = 0 WHERE t.kind = 'update' AND "+where+" GROUP BY tm.task, tm.machine"+
+	}, "SELECT "+columns+sums("o.n", kindOfFacet+" = 0")+from+"LEFT JOIN open_by_machine_fix o ON o.machine = tm.machine AND o.fix IN (SELECT also FROM fix_work WHERE fix = t.fix) AND m.removed_at = 0 WHERE t.kind = 'update' AND "+where+" GROUP BY tm.task, tm.machine"+
 		" UNION ALL SELECT "+columns+sums("o.state = 'open'", kindOfFacet+" = 0 AND f.facet / 72 != 1")+from+"LEFT JOIN findings o ON o.machine = tm.machine AND o.detection = t.detection AND o.state = 'open' WHERE t.kind = 'setting' AND "+where+" GROUP BY tm.task, tm.machine"+
 		" ORDER BY task, name", append(slices.Clone(args), args...)...)
 }
@@ -217,7 +217,7 @@ func (t *tx) EndedTasks(ctx context.Context, since time.Time, limit int) ([]core
 
 func (t *tx) CountTasksOf(ctx context.Context, userID string) (n int, err error) {
 	return n, t.db.QueryRowContext(ctx, `SELECT count(*) FROM tasks t WHERE t.user_id = ? AND t.ended_at = 0 AND EXISTS (SELECT 1 FROM task_machines tm JOIN machines m ON m.seq = tm.machine AND m.removed_at = 0
-		WHERE tm.task = t.seq AND CASE t.kind WHEN 'update' THEN EXISTS (SELECT 1 FROM open_by_machine_fix o WHERE o.machine = tm.machine AND o.fix = t.fix AND o.facet % 3 = 0)
+		WHERE tm.task = t.seq AND CASE t.kind WHEN 'update' THEN EXISTS (SELECT 1 FROM open_by_machine_fix o WHERE o.machine = tm.machine AND o.fix IN (SELECT also FROM fix_work WHERE fix = t.fix) AND o.facet % 3 = 0)
 			ELSE EXISTS (SELECT 1 FROM findings f WHERE f.machine = tm.machine AND f.detection = t.detection AND f.state = 'open' AND f.facet % 3 = 0 AND f.facet / 72 != 1) END)`, userID).Scan(&n)
 }
 
@@ -233,7 +233,7 @@ func (t *tx) TaskMachines(ctx context.Context, id string) ([]core.TaskMachine, e
 	versions := map[string]string{}
 	type version struct{ machine, version string }
 	list, err := all(ctx, t, func(row scanner) (v version, err error) { return v, row.Scan(&v.machine, &v.version) },
-		`SELECT m.id, max(f.installed_version) FROM tasks t JOIN task_machines tm ON tm.task = t.seq JOIN machines m ON m.seq = tm.machine JOIN findings f INDEXED BY findings_open_fix ON f.fix = t.fix AND f.machine = tm.machine AND f.state = 'open'
+		`SELECT m.id, max(f.installed_version) FROM tasks t JOIN task_machines tm ON tm.task = t.seq JOIN machines m ON m.seq = tm.machine JOIN findings f INDEXED BY findings_open_fix ON f.fix IN (SELECT also FROM fix_work WHERE fix = t.fix) AND f.machine = tm.machine AND f.state = 'open'
 			WHERE t.seq = ? AND t.kind = 'update' GROUP BY m.seq
 		UNION ALL SELECT m.id, f.installed_version FROM tasks t JOIN task_machines tm ON tm.task = t.seq JOIN machines m ON m.seq = tm.machine JOIN findings f ON f.machine = tm.machine AND f.detection = t.detection WHERE t.seq = ? AND t.kind = 'setting'`, seq, seq)
 	if err != nil {
@@ -321,7 +321,7 @@ func (t *tx) TaskPairs(ctx context.Context, sel core.FindingSelection, setting b
 			x.Attacks = answersByWeight[weight]
 			return x, err
 		}, `SELECT x.fix, d.id, m.id, m.name, CASE WHEN p.owner != '' THEN p.owner ELSE m.owner END, p.n, p.exposed, p.version, p.kev, p.attacks, coalesce(p.due, 0), coalesce(p.rule_due, 0),
-				EXISTS (SELECT 1 FROM task_machines tm JOIN tasks t ON t.seq = tm.task WHERE tm.machine = p.machine AND t.ended_at = 0 AND CASE WHEN p.detection IS NULL THEN t.kind = 'update' AND t.fix = p.fix ELSE t.detection = p.detection END)
+				EXISTS (SELECT 1 FROM task_machines tm JOIN tasks t ON t.seq = tm.task WHERE tm.machine = p.machine AND t.ended_at = 0 AND CASE WHEN p.detection IS NULL THEN t.kind = 'update' AND p.fix IN (SELECT also FROM fix_work WHERE fix = t.fix) ELSE t.detection = p.detection END)
 			FROM (SELECT f.fix, `+detection+` AS detection, f.machine, max(f.owner) AS owner, count(*) AS n, count(*) FILTER (WHERE `+exposedFacet+`) AS exposed, count(*) FILTER (WHERE `+versionFacet+`) AS version,
 					max(`+kevOfFacet+`) AS kev, max(`+weightOfAnswer+`) AS attacks, min(f.due_at) FILTER (WHERE f.due_at > 0) AS due, min(f.due_at) FILTER (WHERE f.due_at > 0 AND f.due_rule != 'person') AS rule_due
 				FROM findings f`+indexed(p.index)+" "+joinAttacks+p.where.where()+` GROUP BY f.fix, 2, f.machine) p
@@ -342,7 +342,7 @@ func (t *tx) TasksOfFindings(ctx context.Context, ids []string) (map[string]core
 	type row struct{ finding, task string }
 	rows, err := all(ctx, t, func(s scanner) (r row, err error) { return r, s.Scan(&r.finding, &r.task) },
 		`SELECT f.id, t.id FROM findings f JOIN task_machines tm ON tm.machine = f.machine JOIN tasks t ON t.seq = tm.task
-		WHERE f.id IN (SELECT value FROM json_each(?)) AND t.ended_at = 0 AND CASE t.kind WHEN 'update' THEN t.fix = f.fix ELSE t.detection = f.detection END ORDER BY t.kind`, asJSON{notNil(ids)})
+		WHERE f.id IN (SELECT value FROM json_each(?)) AND t.ended_at = 0 AND CASE t.kind WHEN 'update' THEN f.fix IN (SELECT also FROM fix_work WHERE fix = t.fix) ELSE t.detection = f.detection END ORDER BY t.kind`, asJSON{notNil(ids)})
 	if err != nil || len(rows) == 0 {
 		return map[string]core.TaskRef{}, err
 	}
@@ -374,7 +374,7 @@ func (t *tx) ClosedOn(ctx context.Context, x core.Task, machineID string, since 
 		return proven, retired, err
 	}
 	err = t.db.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE state = 'resolved'), count(*) FILTER (WHERE state = 'retired') FROM findings
-		WHERE machine = ? AND state IN ('resolved', 'retired') AND fix = (SELECT seq FROM fixes WHERE fix = ?) AND closed_at >= ?`, machine, core.StoredFix(x.Fix), ms(since)).Scan(&proven, &retired)
+		WHERE machine = ? AND state IN ('resolved', 'retired') AND fix IN (SELECT also FROM fix_work WHERE fix = (SELECT seq FROM fixes WHERE fix = ?)) AND closed_at >= ?`, machine, core.StoredFix(x.Fix), ms(since)).Scan(&proven, &retired)
 	return proven, retired, err
 }
 
@@ -418,9 +418,9 @@ func (t *tx) UpdateTask(ctx context.Context, x core.Task) error {
 			return err
 		}
 	}
-	return t.change(ctx, "task", `UPDATE tasks SET title = ?, version = ?, place = ?, place_at = ?, user_id = ?, team = (SELECT seq FROM teams WHERE id = ?), due_at = ?, rule_due_at = ?, ticket_url = ?,
+	return t.change(ctx, "task", `UPDATE tasks SET title = ?, fix = coalesce((SELECT seq FROM fixes WHERE fix = ?), fix), version = ?, place = ?, place_at = ?, user_id = ?, team = (SELECT seq FROM teams WHERE id = ?), due_at = ?, rule_due_at = ?, ticket_url = ?,
 		reported_at = ?, reported_by = ?, not_fixed_at = ?, ended_at = ?, ended_by = ?, end_reason = ?, end_scan = ? WHERE id = ?`,
-		x.Title, x.Version, string(x.Column), ms(x.StateAt), userOf(x), teamOf(x), dueOf(x), ms(x.RuleDueAt), x.TicketURL, ms(x.ReportedAt), actor(x.ReportedBy), ms(x.NotFixedAt), ms(x.EndedAt), actor(x.EndedBy), x.EndReason, scan, x.ID)
+		x.Title, core.StoredFix(x.Fix), x.Version, string(x.Column), ms(x.StateAt), userOf(x), teamOf(x), dueOf(x), ms(x.RuleDueAt), x.TicketURL, ms(x.ReportedAt), actor(x.ReportedBy), ms(x.NotFixedAt), ms(x.EndedAt), actor(x.EndedBy), x.EndReason, scan, x.ID)
 }
 
 func (t *tx) AddTaskMachines(ctx context.Context, id string, machineIDs []string) error {

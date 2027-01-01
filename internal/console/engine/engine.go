@@ -679,7 +679,7 @@ func (e *Engine) earlier(ctx context.Context, machineID string) ([]scan.Earlier,
 		out[i] = scan.Earlier{ID: f.DetectionID, Distro: f.Fix.Distro, Release: f.Fix.Release, Feed: f.Origin == core.OriginFeed}
 		// A program that no package manager installed is not what a row of a
 		// distribution is about, although both can have one name.
-		if f.Fix.Package != "" && f.Fix.Ecosystem != model.EcosystemProduct {
+		if f.Fix.Package != "" && !f.Fix.Loose() && f.Fix.Ecosystem != model.EcosystemProduct {
 			out[i].Packages = []string{f.Fix.Package}
 		}
 	}

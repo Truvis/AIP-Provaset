@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -194,6 +196,10 @@ type SearchResult struct {
 	Machines   []MachineRef   `json:"machines"`
 	Detections []DetectionHit `json:"detections"`
 	Packages   []PackageHit   `json:"packages"`
+	// Programs are installed packages, Ports what listens when the text is the number of a
+	// port: "443", "port 443", "443/tcp".
+	Programs []ProgramHit `json:"programs"`
+	Ports    []PortHit    `json:"ports"`
 	// More is true when a kind had more matches than fit.
 	More bool `json:"more"`
 }
@@ -212,6 +218,34 @@ type DetectionHit struct {
 type PackageHit struct {
 	Name string `json:"name"`
 	Open int    `json:"open"`
+}
+
+// ProgramHit is a package that some machines have, as their last good scans read it.
+type ProgramHit struct {
+	Name     string `json:"name"`
+	Machines int    `json:"machines"`
+	// First is one of them.
+	First MachineRef `json:"first"`
+}
+
+// PortHit is a port on which a program listens on some machines.
+type PortHit struct {
+	Port     int        `json:"port"`
+	Proto    string     `json:"proto"`
+	Program  string     `json:"program,omitempty"`
+	Machines int        `json:"machines"`
+	First    MachineRef `json:"first"`
+}
+
+// PortOf reads the number of a port that somebody looks for.
+func PortOf(text string) (port int, proto string) {
+	text = strings.ToLower(strings.TrimSpace(strings.TrimPrefix(strings.ToLower(text), "port ")))
+	number, proto, _ := strings.Cut(strings.ReplaceAll(text, " ", "/"), "/")
+	n, err := strconv.Atoi(number)
+	if err != nil || n < 1 || n > 65535 || proto != "" && proto != "tcp" && proto != "udp" {
+		return 0, ""
+	}
+	return n, proto
 }
 
 // SearchReader is the query behind Search.

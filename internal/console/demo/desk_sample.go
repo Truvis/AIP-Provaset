@@ -70,6 +70,10 @@ func desks(s services, all *core.Services, now func() time.Time) {
 	all.Comments, all.Inbox = core.NewCommentService(store, quiet{}, now), core.NewInboxService(store, now)
 	all.Requests = core.NewRequestService(store, tasks, all.Machines, quiet{}, now)
 	all.Groups = core.NewGroupService(store, now)
+	things := func() core.Vulnerabilities {
+		return core.NewVulnService(store, quiet{}, vulnContent{content{services: s}}, tasks, all.Scans, quiet{}, now)
+	}
+	all.Vulnerabilities = vulnerabilities{things(), things}
 	activity := core.NewActivityService(store, now)
 	all.Activity, all.Appearances, all.OwnReports = activity, core.NewAppearanceService(store, now), core.NewOwnReportService(store, now)
 	all.Start = startPages{core.NewStartService(store, all.Content, all.Dashboard, activity, all.Appearances, now), all}

@@ -1762,6 +1762,77 @@ func (UnimplementedVault) Rotate(context.Context, Store, string) (_ int, err err
 	return
 }
 
+// UnimplementedVulnerabilities answers every method of Vulnerabilities with an error of code
+// not_implemented. Embed it in an implementation.
+type UnimplementedVulnerabilities struct{}
+
+var _ Vulnerabilities = UnimplementedVulnerabilities{}
+
+func (UnimplementedVulnerabilities) List(context.Context, Principal, VulnFilter, int) (_ VulnList, err error) {
+	err = NotImplemented("Vulnerabilities.List")
+	return
+}
+
+func (UnimplementedVulnerabilities) Get(context.Context, Principal, string, FlawFilter, string) (_ VulnDetail, err error) {
+	err = NotImplemented("Vulnerabilities.Get")
+	return
+}
+
+func (UnimplementedVulnerabilities) OnMachines(context.Context, Principal, []string) (_ map[string]MachineVulns, err error) {
+	err = NotImplemented("Vulnerabilities.OnMachines")
+	return
+}
+
+func (UnimplementedVulnerabilities) Home(context.Context, Principal) (_ Home, err error) {
+	err = NotImplemented("Vulnerabilities.Home")
+	return
+}
+
+func (UnimplementedVulnerabilities) Save(context.Context, Principal, string, VulnChange) (err error) {
+	err = NotImplemented("Vulnerabilities.Save")
+	return
+}
+
+func (UnimplementedVulnerabilities) CheckAgain(context.Context, Principal, string) (_ Scan, err error) {
+	err = NotImplemented("Vulnerabilities.CheckAgain")
+	return
+}
+
+func (UnimplementedVulnerabilities) Comment(context.Context, Principal, string, string) (_ CommentResult, err error) {
+	err = NotImplemented("Vulnerabilities.Comment")
+	return
+}
+
+func (UnimplementedVulnerabilities) RemoveComment(context.Context, Principal, string, string) (err error) {
+	err = NotImplemented("Vulnerabilities.RemoveComment")
+	return
+}
+
+func (UnimplementedVulnerabilities) AskToAccept(context.Context, Principal, string, string, time.Time) (_ Request, err error) {
+	err = NotImplemented("Vulnerabilities.AskToAccept")
+	return
+}
+
+func (UnimplementedVulnerabilities) AnswerAsked(context.Context, Principal, string, string, bool, string) (err error) {
+	err = NotImplemented("Vulnerabilities.AnswerAsked")
+	return
+}
+
+func (UnimplementedVulnerabilities) OfFinding(context.Context, Principal, string) (_ string, err error) {
+	err = NotImplemented("Vulnerabilities.OfFinding")
+	return
+}
+
+func (UnimplementedVulnerabilities) OfTask(context.Context, Principal, string) (_ string, err error) {
+	err = NotImplemented("Vulnerabilities.OfTask")
+	return
+}
+
+func (UnimplementedVulnerabilities) OfException(context.Context, Principal, string) (_ string, err error) {
+	err = NotImplemented("Vulnerabilities.OfException")
+	return
+}
+
 // UnimplementedWalls answers every method of Walls with an error of code
 // not_implemented. Embed it in an implementation.
 type UnimplementedWalls struct{}

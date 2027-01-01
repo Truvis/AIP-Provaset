@@ -224,7 +224,7 @@ func (t *tx) SetPinsOf(ctx context.Context, userID string, pins []core.PinRef) e
 }
 
 func (t *tx) Search(ctx context.Context, text string) (core.SearchResult, error) {
-	out := core.SearchResult{Machines: []core.MachineRef{}, Detections: []core.DetectionHit{}, Packages: []core.PackageHit{}}
+	out := core.SearchResult{Machines: []core.MachineRef{}, Detections: []core.DetectionHit{}, Packages: []core.PackageHit{}, Programs: []core.ProgramHit{}, Ports: []core.PortHit{}}
 	if text == "" {
 		return out, nil
 	}
@@ -250,6 +250,23 @@ func (t *tx) Search(ctx context.Context, text string) (core.SearchResult, error)
 	if err != nil {
 		return out, err
 	}
+	programs, err := all(ctx, t, func(row scanner) (p core.ProgramHit, err error) {
+		return p, row.Scan(&p.Name, &p.Machines, &p.First.ID, &p.First.Name)
+	}, `SELECT n.name, count(DISTINCT i.machine), m.id, min(m.name) FROM (SELECT seq, name FROM installed_names x WHERE name LIKE ?1 ESCAPE '\' AND EXISTS (SELECT 1 FROM installed WHERE package = x.seq)
+			ORDER BY name LIKE ?2 ESCAPE '\' DESC, length(name), name LIMIT ?3) n
+		JOIN installed i ON i.package = n.seq JOIN machines m ON m.seq = i.machine WHERE m.removed_at = 0 GROUP BY n.seq ORDER BY n.name LIKE ?2 ESCAPE '\' DESC, length(n.name), n.name`, like, prefix, core.MaxSearchHits+1)
+	if err != nil {
+		return out, err
+	}
+	if port, proto := core.PortOf(text); port > 0 {
+		if out.Ports, err = all(ctx, t, func(row scanner) (p core.PortHit, err error) {
+			return p, row.Scan(&p.Port, &p.Proto, &p.Program, &p.Machines, &p.First.ID, &p.First.Name)
+		}, `SELECT p.value ->> 'port', p.value ->> 'proto', coalesce(p.value ->> 'program', '') AS program, count(DISTINCT m.seq) AS n, m.id, min(m.name) FROM machines m, json_each(m.services_json, '$.ports') p
+			WHERE m.removed_at = 0 AND m.services_json != '' AND p.value ->> 'port' = ?1 AND (?2 = '' OR p.value ->> 'proto' = ?2) GROUP BY 2, 3 ORDER BY n DESC, 2, 3 LIMIT ?3`, port, proto, core.MaxSearchHits); err != nil {
+			return out, err
+		}
+	}
+	out.Programs, out.More = cut(programs, out.More)
 	out.Machines, out.More = cut(machines, out.More)
 	out.Detections, out.More = cut(detections, out.More)
 	out.Packages, out.More = cut(packages, out.More)
