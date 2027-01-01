@@ -12,6 +12,7 @@ Marks: **[R1]** (`docs/research/content-layout-others.md`) and **[R2]** (`docs/r
 | --- | --- | --- | --- |
 | Own checks | one JSON file per check in `content/detections/` | entry in the signed index, entry in the catalogue | source yes, built files no |
 | Labels | `content/taxonomy.yaml`, and the `taxonomy` field of each check | product groups in lists and pages | yes |
+| Checks that no person has read | one JSON file per check in `content/added/detections/`, its proof beside it, and a line in `content/ledger.jsonl` | the signed part `added/` that may only add | source yes, built files no |
 | What was taken back | `content/withdrawn.yaml` | `revoked` in the index, a note in the catalogue | yes |
 | Version rows, titles, "known exploited" | the public feeds | packed files per feed and release (`docs/COVERAGE.md` section 1) | **never in the history.** They pass through two branches with one commit each (section 6) |
 | Rules that say what a device is | one JSON file per product in `content/fingerprints/`, proven by `lab/recordings/` | `fingerprints.json` with its signature, by `internal/tools/fingerprints pack` | source yes, built files no |
@@ -41,7 +42,11 @@ content/
       expected.yaml                     its expected results in the lab
   tests/<name>.json                     a real test (docs/REAL_TESTS.md), for one door and many flaws
   tests/<name>.proof.json               on which machines it was proven
+  added/detections/<ID>.json            a check that the daily run made and that no person has read (docs/SPEC.md section 7.5)
+  added/proofs/<ID>.json                what was tried to prove it, and what it rests on
+  ledger.jsonl                          every decision of these runs, with its reason. It only grows
   keys/                                 public keys
+  keys/only-add/                        public keys that may only add
 lab/
   realtests/                            the machines for these proofs, and prove.py which makes them
   fixtures/<name>/                      one directory per fixture, with its own fixture.yaml
