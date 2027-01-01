@@ -378,6 +378,72 @@ func TestMachineStates(t *testing.T) {
 	}
 }
 
+// The lines of the list of machines are the states of all machines, and those that are paused.
+func TestMachineLines(t *testing.T) {
+	s, _ := newStore(t)
+	addMachine(t, s, "app-01", "web")
+	addMachine(t, s, "app-02", "web")
+	addMachine(t, s, "app-03")
+	addMachine(t, s, "app-04", "web")
+	read := ms(now.Add(-time.Hour))
+	for _, x := range []string{"os = 'Debian 13', version_state = 'none', access_level = 'full', host_key = 'approved', last_good_scan_at = ?1 WHERE name = 'app-01'", "enabled = 0 WHERE name = 'app-02' AND ?1 > 0", "error_kind = 'login', last_error = 'refused', access_level = 'none', access_checked_at = ?1, host_key = 'approved' WHERE name = 'app-03'", "removed_at = ?1 WHERE name = 'app-04'"} {
+		if _, err := s.write.Exec("UPDATE machines SET "+x, read); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lines := func(f core.MachineFilter) []core.MachineLine {
+		return get(t, s, func(r core.Reader) ([]core.MachineLine, error) { return r.MachineLines(ctx, f) })
+	}
+	all, states := lines(core.MachineFilter{}), get(t, s, func(r core.Reader) ([]core.MachineState, error) { return r.MachineStates(ctx) })
+	var stand []core.MachineStanding
+	var on []core.MachineState
+	for _, m := range all {
+		if stand = append(stand, m.Standing()); m.Enabled {
+			on = append(on, m.MachineState)
+		}
+		// Read as a whole, a machine has the same line.
+		whole := get(t, s, func(r core.Reader) (core.Machine, error) { return r.Machine(ctx, m.Machine.ID) })
+		if got := core.LineOf(whole); got != m {
+			t.Errorf("as a whole %+v, as a line %+v", got, m)
+		}
+	}
+	same(t, "the standings", stand, []core.MachineStanding{core.StandingNotCompared, core.StandingPaused, core.StandingNotScanned})
+	same(t, "the states of those that are scanned", on, states)
+	if some := lines(core.MachineFilter{Tag: "web"}); len(some) != 2 {
+		t.Errorf("with a tag: %+v", some)
+	}
+}
+
+// What the scans opened and closed on one machine, by fix. What other machines have is not
+// in it, and a flaw that is gone without an update is not one that was repaired.
+func TestMachineEvents(t *testing.T) {
+	s, _ := newStore(t)
+	a, b := addMachine(t, s, "app-01"), addMachine(t, s, "app-02")
+	later := now.Add(time.Hour)
+	make := func(m core.Machine, id, source string, end core.Resolution) core.Finding {
+		f := newFinding(m, id, model.VerdictExposed, model.LevelHigh)
+		if f.Fix.Package = source; end != "" {
+			f.State, f.Status, f.Resolution, f.ClosedAt = core.FindingResolved, core.FindingResolved, end, later
+		}
+		return f
+	}
+	save(t, s, make(a, "CVE-2099-0001", "openssh", core.ResolvedFixedVersion), make(a, "CVE-2099-0002", "openssh", core.ResolvedFixedVersion), make(a, "CVE-2099-0003", "nginx", core.ResolvedPackageGone), make(a, "CVE-2099-0004", "nginx", ""), make(b, "CVE-2099-0001", "openssh", ""))
+	rows := get(t, s, func(r core.Reader) ([]core.MachineEventRow, error) { return r.MachineEvents(ctx, a.ID) })
+	got := map[string]int{}
+	for _, x := range rows {
+		when := "first"
+		if x.At.Equal(later) {
+			when = "then"
+		}
+		for what, n := range map[string]int{"opened": x.Opened, "closed": x.Closed, "updated": x.Updated} {
+			if n > 0 {
+				got[when+" "+x.Fix.Package+" "+what] += n
+			}
+		}
+	}
+	same(t, "the events", got, map[string]int{"first openssh opened": 2, "first nginx opened": 2, "then openssh closed": 2, "then openssh updated": 2, "then nginx closed": 1})
+}
+
 // What people decided about a vulnerability and wrote about it, the newest first. One thing
 // that somebody did to many findings is one line.
 func TestDecisionsOfAVulnerability(t *testing.T) {

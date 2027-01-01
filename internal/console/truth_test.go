@@ -176,11 +176,11 @@ func TestScansThatAreTooOld(t *testing.T) {
 		t.Errorf("the chart an hour before the end of the eighth day: %s", got)
 	}
 	back(2 * time.Hour)
-	day := time.Now().Add(-8*24*time.Hour - time.Hour).UTC().Format("2 January 2006")
+	day := time.Now().Add(-8*24*time.Hour - time.Hour).UTC().Format("2 January")
 	c.page(lead, looked, "Not scanned debian12 "+never, "Not scanned rocky9 "+never)
 	c.page("/vulnerabilities", looked, "2 machines were not scanned")
-	c.page("/machines/"+a, "Not checked since "+day+".", "The last scan was good and is more than 8 days ago. No scan has looked at it since.", "Check again").hasNot("A failed scan closes nothing")
-	c.page("/machines?checked=false", "debian12", "rocky9", "Last scan is old")
+	c.page("/machines/"+a, "Not scanned", "Nobody has scanned it for days", "What stands here is from "+day+".", "Scan now").hasNot("Scanned today")
+	c.page("/machines?checked=false", "debian12", "rocky9", "Not scanned", "Last on ")
 	c.page("/access", "2 machines were not checked.", "Not scanned lately: 2 machines", "Scan these again").hasNot("could be read.")
 	if got := checked(); got != "0 of 2" {
 		t.Errorf("the chart: %s", got)

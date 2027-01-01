@@ -47,6 +47,9 @@ type machineTop struct {
 	have    core.MachineContents
 }
 
+// Long is true for a name that needs more than one line in large letters.
+func (t *machineTop) Long() bool { return len([]rune(t.Name)) > 28 }
+
 // Top is the head, for the template that every tab begins with.
 func (t *machineTop) Top() *machineTop { return t }
 
