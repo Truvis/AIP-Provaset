@@ -156,7 +156,7 @@ func toDo(x *model.ToFix) string {
 		}
 		return fmt.Sprintf("update %s %s to %s, only with %s", name, from, dash(to), service)
 	case model.ToFixBranch:
-		return fmt.Sprintf("move %s %s to a newer branch, repaired from %s on", name, from, dash(to))
+		return fmt.Sprintf("move %s %s to a newer branch, repaired from %s on", name, from, dash(to)) + inPlaces(x)
 	case model.ToFixSetting:
 		return "change a setting: " + first + " " + clean(x.Title, 80)
 	case model.ToFixRelease:

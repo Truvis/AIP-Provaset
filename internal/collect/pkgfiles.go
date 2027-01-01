@@ -112,7 +112,7 @@ func (r *runLook) packageLists() {
 		r.unknown("the files of the installed packages cannot be listed, so it is not known what a use of them would look like")
 		return
 	}
-	r.ownerOfWanted, r.config = map[string]string{}, map[string][]string{}
+	r.ownerOfWanted, r.wantedFiles, r.config = map[string]string{}, map[string]string{}, map[string][]string{}
 	for pkg, l := range r.lists {
 		// A directory is listed like a file, and the files below it tell which one is none.
 		parents := map[string]bool{}
@@ -128,6 +128,7 @@ func (r *runLook) packageLists() {
 				continue
 			}
 			l.kinds[kind] = true
+			r.wantedFiles[f] = pkg
 			if webRE2.MatchString(f) {
 				l.web = append(l.web, f)
 			}
@@ -312,8 +313,9 @@ const (
 )
 
 // diskFormats are the file systems that keep the time of an access as described above. Of
-// others, such as the layers of a container, nobody knows.
-var diskFormats = []string{"ext2", "ext3", "ext4", "xfs", "btrfs", "f2fs"}
+// others, such as the layers of a container, nobody knows. Tried on a real kernel with ext4, XFS and
+// Btrfs: starting a program, loading a library by its name and reading a file each move the time.
+var diskFormats = []string{"ext2", "ext3", "ext4", "xfs", "btrfs"}
 
 // accessed is the last access to one file.
 type accessed struct {

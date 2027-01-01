@@ -195,7 +195,7 @@ func TestPrivateNames(t *testing.T) {
 func TestNamedPrograms(t *testing.T) {
 	r := Running(context.Background(), before(
 		scriptedAnswer{pattern: `^find -H /usr/local/sbin .* -print$`, out: "/usr/bin/vim\n/usr/bin/git\n/usr/bin/helper\n/usr/bin/rsync\n/usr/bin/gdb\n/usr/sbin/nginx\n/usr/bin/find\n"},
-		scriptedAnswer{pattern: `^find -L /etc \(`, out: "N /etc/vim/vimrc\tvim\nN /etc/supervisor/a.conf\thelper\n"},
+		scriptedAnswer{pattern: `^find -L /etc \(`, out: "N /etc/vim/vimrc\tvim\nP /etc/vim/vimrc\t/usr/bin/vim\nN /etc/supervisor/a.conf\thelper\n"},
 		scriptedAnswer{pattern: `^find -L /usr/lib/udev/rules\.d`, stderr: "find: '/usr/lib/pm-utils': No such file or directory\n", exit: 1},
 		scriptedAnswer{pattern: `^find -L /var/www`, exit: 1},
 		scriptedAnswer{pattern: `^find -L .*/usr/bin/helper`, out: "N /usr/bin/helper\tgit\nP /usr/bin/helper\t/opt/tools/deploy.sh\n"},

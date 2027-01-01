@@ -144,6 +144,7 @@ type runLook struct {
 
 	lists         map[string]*packageFiles
 	ownerOfWanted map[string]string   // programs of the wanted packages by their names
+	wantedFiles   map[string]string   // all files of these packages
 	config        map[string][]string // files below /etc, with those of these packages that brought them
 	access        map[string]*access
 

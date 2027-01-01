@@ -39,9 +39,12 @@ const (
 	yes
 )
 
-// Every account has these asked for: a socket of a family or protocol, a program of another
-// form, and the algorithms of AF_ALG.
-var askedByAll = []string{"net-pf-", "can-proto-", "bt-proto-", "binfmt-", "algif-"}
+// Every account has these asked for: a socket of a family or protocol, and a program of
+// another form. partsByAll are asked for by their own names, by a socket of AF_ALG or of RDS.
+var (
+	askedByAll = []string{"net-pf-", "can-proto-", "bt-proto-", "binfmt-"}
+	partsByAll = []string{"algif_", "rds_"}
+)
 
 // askedInNamespace are asked for with rights that an account has in a user namespace of its own:
 // file systems, netfilter, kinds of links, the rules of traffic, IPsec.
@@ -64,7 +67,7 @@ func (k *Machine) canLoad(part string) sure {
 	if a.open == nil {
 		a.open = map[string]bool{}
 		for part := range k.OnDisk {
-			if a.Namespaces && begins(part, partsInNamespace) {
+			if begins(part, partsByAll) || a.Namespaces && begins(part, partsInNamespace) {
 				k.opens(part)
 			}
 		}

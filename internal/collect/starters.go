@@ -357,6 +357,9 @@ func (r *runLook) names() {
 				}
 				next = append(next, r.bins[what]...)
 			case "P":
+				if r.sameSource(r.config[file], r.wantedFiles[what]) && !startsPrograms(file) {
+					continue
+				}
 				if r.paths[what] == "" {
 					r.paths[what] = printable(path.Base(file), 64)
 				}
@@ -507,12 +510,15 @@ var startPlaces = []string{"/cron", "/init.d/", "/rc", "/profile", "/update-motd
 // ownConfig reports whether a file is the configuration of the program that it names, or of
 // another package from the same source: that /etc/vim/vimrc has the word vim starts nothing.
 func (r *runLook) ownConfig(file, name string) bool {
-	rest, ok := strings.CutPrefix(file, "/etc/")
-	if !ok || slices.ContainsFunc(startPlaces, func(p string) bool { return strings.Contains(file, p) }) {
-		return false
-	}
-	pkg := r.ownerOfWanted[name]
-	return pkg != "" && slices.ContainsFunc(r.config["/etc/"+rest], func(other string) bool {
+	return !startsPrograms(file) && r.sameSource(r.config[file], r.ownerOfWanted[name])
+}
+
+func startsPrograms(file string) bool {
+	return slices.ContainsFunc(startPlaces, func(p string) bool { return strings.Contains(file, p) })
+}
+
+func (r *runLook) sameSource(some []string, pkg string) bool {
+	return pkg != "" && slices.ContainsFunc(some, func(other string) bool {
 		return r.c.facts.Pkg[other].EffectiveSource(other) == r.c.facts.Pkg[pkg].EffectiveSource(pkg)
 	})
 }

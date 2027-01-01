@@ -228,7 +228,7 @@ func TestCanLoad(t *testing.T) {
 	m := testMap(t)
 	proven, _ := m.TreeFor("debian", "linux", "6.12.90-2")
 	asks := func() *Asks {
-		return &Asks{Names: []Ask{{"net-pf-38", "af_alg"}, {"algif-aead", "algif_aead"}, {"crypto-sm3", "sm3_generic"}, {"net-pf-2-proto-132", "sctp"}, {"devname:fuse", "fuse"}, {"devname:uhid", "uhid"}, {"tty-ldisc-21", "n_gsm"},
+		return &Asks{Names: []Ask{{"net-pf-38", "af_alg"}, {"crypto-sm3", "sm3_generic"}, {"net-pf-2-proto-132", "sctp"}, {"devname:fuse", "fuse"}, {"devname:uhid", "uhid"}, {"tty-ldisc-21", "n_gsm"},
 			{"fs-cifs", "cifs"}, {"nfnetlink-subsys-10", "nf_tables"}, {"snd-seq-client-14", "snd_seq_dummy"}, {"raid5", "raid456"}, {"net-pf-31", "bluetooth"}, {"rtnl-link-vxlan", "vxlan"}},
 			Needs: map[string][]string{"sctp": {"libcrc32c"}, "bluetooth": {"ecdh_generic"}, "vxlan": {"udp_tunnel"}, "raid456": {"async_pq"}}, Nodes: map[string]bool{"null": true, "fuse": true}, Disciplines: true, Namespaces: true}
 	}
