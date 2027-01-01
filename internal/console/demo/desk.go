@@ -252,7 +252,7 @@ func (t *deskTx) MachinesOfTeam(ctx context.Context, id string) ([]string, error
 	defer done()
 	var out []string
 	for _, m := range w.machines {
-		if i := w.teamOf(m); i >= 0 && w.desk.teams[i].ID == id && m.Enabled {
+		if i := w.teamOf(m); i >= 0 && w.desk.teams[i].ID == id {
 			out = append(out, m.ID)
 		}
 	}

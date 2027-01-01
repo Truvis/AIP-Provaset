@@ -380,15 +380,7 @@ type InstallRow struct {
 	CommandNote string  `json:"command_note,omitempty"`
 	Kernel      bool    `json:"kernel,omitempty"`
 	Due         DueSpan `json:"due"`
-	// Task is an open task for the update, the one with the most machines of the page.
-	// InTask is how many of Machines an open task has, Waiting those of them that were
-	// reported as installed and wait for a scan. The others have nobody.
-	Task    *TaskRef `json:"task,omitempty"`
-	InTask  int      `json:"machines_in_task"`
-	Waiting int      `json:"machines_waiting"`
-	// Whole is true when Task has every machine of the row and none beside the page. Only
-	// then is a button for the task a button for the row.
-	Whole bool `json:"whole_task"`
+	FixCare
 }
 
 // InstallBlock are the updates by urgency. Rows has the first of them: a sentence about

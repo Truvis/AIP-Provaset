@@ -36,14 +36,13 @@ const (
 	startTasks    = 10
 	startEvents   = 8
 	startReports  = 5
-	startDays     = 30  // of the trend and of "before"
-	startPeriod   = 90  // of the dates kept
-	startMonths   = 12  // of the coverage
-	startQuarters = 6   // that can be chosen in its place
-	startClosed   = 14  // days
-	startMovement = 7   // days
-	longTrendDays = 90  // for the management
-	maxFlawsCount = 200 // flaws whose machines are added up one by one
+	startDays     = 30 // of the trend and of "before"
+	startPeriod   = 90 // of the dates kept
+	startMonths   = 12 // of the coverage
+	startQuarters = 6  // that can be chosen in its place
+	startClosed   = 14 // days
+	startMovement = 7  // days
+	longTrendDays = 90 // for the management
 )
 
 // run computes the blocks of one page. What several blocks need is computed
@@ -664,23 +663,37 @@ func (r *run) figures(ctx context.Context, rd Reader) (*FiguresBlock, error) {
 	return f, err
 }
 
+// flawsOf reads every flaw of a filter. A number of them is never that of the first page.
+func flawsOf(ctx context.Context, rd Reader, f FindingFilter) (all []DetectionGroup, err error) {
+	for page := (Page{Limit: MaxPageSize}); ; {
+		list, err := rd.FindingsByDetection(ctx, f, page)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, list.Items...)
+		if page.Cursor = list.Next; page.Cursor == "" {
+			return all, nil
+		}
+	}
+}
+
 func (r *run) attacks(ctx context.Context, rd Reader) (*AttacksBlock, error) {
 	used := usedNow(r.base)
 	out := &AttacksBlock{Flaws: []AttackedFlaw{}}
-	list, err := rd.FindingsByDetection(ctx, used, Page{Limit: maxFlawsCount})
+	every, err := flawsOf(ctx, rd, used)
 	if err != nil {
 		return nil, err
 	}
-	out.Total = len(list.Items)
+	out.Total = len(every)
 	summary := AttackSummary{Flaws: out.Total}
 	if out.Total > 0 {
 		ransom, yes := used, true
 		ransom.Ransomware = &yes
-		some, err := rd.FindingsByDetection(ctx, ransom, Page{Limit: maxFlawsCount})
+		some, err := flawsOf(ctx, rd, ransom)
 		if err != nil {
 			return nil, err
 		}
-		out.Ransomware = len(some.Items)
+		out.Ransomware = len(some)
 	}
 	if lists, ok := r.s.content.(AttackContent); ok {
 		var sources []model.AttackSource
@@ -706,7 +719,7 @@ func (r *run) attacks(ctx context.Context, rd Reader) (*AttacksBlock, error) {
 			summary.ExposedMachines++
 		}
 	}
-	for _, g := range list.Items {
+	for _, g := range every {
 		if g.Verdicts[model.VerdictExposed]+g.Verdicts[ExposedByVersion] > 0 {
 			summary.Exposed++
 		}
@@ -720,11 +733,11 @@ func (r *run) attacks(ctx context.Context, rd Reader) (*AttacksBlock, error) {
 	}
 	summary.Machines, summary.Ransomware, summary.Missing = out.Machines, out.Ransomware, out.Missing
 	out.Sentence = summary.Text(r.now)
-	slices.SortStableFunc(list.Items, func(a, b DetectionGroup) int {
+	slices.SortStableFunc(every, func(a, b DetectionGroup) int {
 		return cmp.Or(b.Verdicts[model.VerdictExposed]-a.Verdicts[model.VerdictExposed], b.Machines-a.Machines)
 	})
 	var ids []string
-	for i, g := range list.Items {
+	for i, g := range every {
 		for _, n := range g.Verdicts {
 			out.Findings += n
 		}
@@ -855,30 +868,12 @@ func (r *run) install(ctx context.Context, rd Reader) (*InstallBlock, error) {
 	if _, out.NoUpdate, err = rd.FindingsWithoutUpdate(ctx, r.base, 1); err != nil {
 		return nil, err
 	}
-	keys := make([]string, len(list.Items))
-	for i, g := range list.Items {
-		keys[i] = g.Key
-	}
-	open, err := rd.TasksOfFixes(ctx, keys)
+	care, err := careOf(ctx, rd, f, list.Items)
 	if err != nil {
 		return nil, err
 	}
-	places := map[string][]TaskPlace{}
-	if len(open) > 0 {
-		ids := make([]string, len(open))
-		for i, t := range open {
-			ids[i] = t.ID
-		}
-		list, err := rd.TaskPlaces(ctx, ids)
-		if err != nil {
-			return nil, err
-		}
-		for _, p := range list {
-			places[p.TaskID] = append(places[p.TaskID], p)
-		}
-	}
 	for _, g := range list.Items {
-		row := InstallRow{FixGroup: g, Kernel: g.Fix.Kernel(), Due: DueSpanOf(g.DueAt, r.now)}
+		row := InstallRow{FixGroup: g, Kernel: g.Fix.Kernel(), Due: DueSpanOf(g.DueAt, r.now), FixCare: care[g.Key]}
 		if !r.all() {
 			installed, err := rd.InstalledPackages(ctx, g.Fix, "")
 			if err != nil {
@@ -887,38 +882,9 @@ func (r *run) install(ctx context.Context, rd Reader) (*InstallBlock, error) {
 			row.Installed = installed
 			row.Command, row.CommandNote = UpdateOf(g.Fix, installed)
 		}
-		r.takenCare(&row, open, places)
 		out.Rows = append(out.Rows, row)
 	}
 	return out, nil
-}
-
-// takenCare finds out how many machines of an update an open task has. A task about other
-// machines is none for these, and one about two of them is none for the rest.
-func (r *run) takenCare(row *InstallRow, open []Task, places map[string][]TaskPlace) {
-	cared, waiting, most := map[string]bool{}, map[string]bool{}, 0
-	for _, t := range open {
-		if t.FixKey != row.Key || !t.State.Open() {
-			continue
-		}
-		on, beside := 0, 0
-		for _, p := range places[t.ID] {
-			switch {
-			case !r.here[p.MachineID]:
-				beside++
-			case p.Left:
-				on++
-				if cared[p.MachineID] = true; t.State == TaskWaiting {
-					waiting[p.MachineID] = true
-				}
-			}
-		}
-		if on > most {
-			ref := t.Ref()
-			most, row.Task, row.Whole = on, &ref, beside == 0 && on >= row.Machines
-		}
-	}
-	row.InTask, row.Waiting = min(len(cared), row.Machines), min(len(waiting), row.Machines)
 }
 
 func (r *run) blind(ctx context.Context, rd Reader) (*BlindBlock, error) {
@@ -1000,7 +966,7 @@ func (r *run) movement(ctx context.Context, rd Reader) (*Movement, error) {
 		return nil, err
 	}
 	if !r.all() {
-		moves = slices.DeleteFunc(moves, func(m ExposedMove) bool { return !r.places[m.Machine.ID] })
+		moves = slices.DeleteFunc(moves, func(m ExposedMove) bool { return !r.here[m.Machine.ID] })
 	}
 	m := NewMovement(from, to, line[0].Total(), line[len(line)-1].Total(), moves)
 	return &m, nil

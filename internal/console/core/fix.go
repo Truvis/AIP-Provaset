@@ -1,7 +1,9 @@
 package core
 
 import (
+	"context"
 	"encoding/base64"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -346,6 +348,94 @@ type FixGroup struct {
 	// on its machines, for the command that updates them. Only Findings.Fix
 	// sets it. Empty when it is not known, and no command is then shown.
 	Installed []string `json:"installed,omitempty"`
+	// Care says who takes care of it on these machines. Only Findings.Fixes and
+	// Findings.Fix set it.
+	Care *FixCare `json:"care,omitempty"`
+}
+
+// FixCare is how far open tasks take care of an update, on the machines that a list or a
+// page is about. A task for 2 of 48 machines is not the task for all, and a task about
+// machines of others is none for these.
+type FixCare struct {
+	// Task is the open task with the most of the machines. InTask is how many of them an
+	// open task has, Waiting those of them that were reported as installed and wait for a
+	// scan. The others have nobody.
+	Task    *TaskRef `json:"task,omitempty"`
+	InTask  int      `json:"machines_in_task"`
+	Waiting int      `json:"machines_waiting"`
+	// Whole is true when Task has every machine and none beside them. Only then is a button
+	// for the task a button for what the row shows.
+	Whole bool `json:"whole_task"`
+}
+
+// careOf finds the care for some groups of fixes of a filter, by their key.
+func careOf(ctx context.Context, r Reader, f FindingFilter, groups []FixGroup) (map[string]FixCare, error) {
+	out := make(map[string]FixCare, len(groups))
+	keys := make([]string, len(groups))
+	for i, g := range groups {
+		keys[i] = g.Key
+	}
+	open, err := r.TasksOfFixes(ctx, keys)
+	if err != nil || len(open) == 0 {
+		return out, err
+	}
+	ids := make([]string, len(open))
+	for i, t := range open {
+		ids[i] = t.ID
+	}
+	places, err := r.TaskPlaces(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	// Which of the machines of the tasks are machines of the filter that need the fix.
+	on, busy := map[string][]TaskPlace{}, map[string]bool{}
+	for _, p := range places {
+		if p.Left {
+			on[p.TaskID], busy[p.MachineID] = append(on[p.TaskID], p), true
+		}
+	}
+	narrow := f
+	narrow.Fixes, narrow.Machines = []string{}, slices.Collect(maps.Keys(busy))
+	if len(f.Machines) > 0 {
+		narrow.Machines = slices.DeleteFunc(slices.Clone(f.Machines), func(id string) bool { return !busy[id] })
+	}
+	for _, t := range open {
+		narrow.Fixes = append(narrow.Fixes, t.FixKey)
+	}
+	needs := map[[2]string]bool{}
+	if len(narrow.Machines) > 0 {
+		cells, err := r.GroupCells(ctx, narrow, ByFix, ByMachine)
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range cells {
+			needs[[2]string{c.Key, c.Sub}] = needs[[2]string{c.Key, c.Sub}] || c.N > 0
+		}
+	}
+	for _, g := range groups {
+		care, cared, waiting, most := FixCare{}, map[string]bool{}, map[string]bool{}, 0
+		for _, t := range open {
+			if t.FixKey != g.Key || !t.State.Open() {
+				continue
+			}
+			here := 0
+			for _, p := range on[t.ID] {
+				if needs[[2]string{g.Key, p.MachineID}] {
+					here++
+					if cared[p.MachineID] = true; t.State == TaskWaiting {
+						waiting[p.MachineID] = true
+					}
+				}
+			}
+			if here > most {
+				ref := t.Ref()
+				most, care.Task, care.Whole = here, &ref, here == len(on[t.ID]) && here >= g.Machines
+			}
+		}
+		care.InTask, care.Waiting = len(cared), len(waiting)
+		out[g.Key] = care
+	}
+	return out, nil
 }
 
 // FixCounts are numbers about the groups of a filter.

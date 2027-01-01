@@ -108,8 +108,23 @@ func (s *FindingService) Fixes(ctx context.Context, p Principal, f FindingFilter
 		return List[FixGroup]{}, err
 	}
 	return query(ctx, s.store, func(ctx context.Context, r Reader) (List[FixGroup], error) {
-		return r.FindingsByFix(ctx, openOnly(f), page)
+		f := openOnly(f)
+		list, err := r.FindingsByFix(ctx, f, page)
+		if err != nil {
+			return list, err
+		}
+		return list, withCare(ctx, r, f, list.Items)
 	})
+}
+
+// withCare writes into each group who takes care of it.
+func withCare(ctx context.Context, r Reader, f FindingFilter, groups []FixGroup) error {
+	care, err := careOf(ctx, r, f, groups)
+	for i := range groups {
+		c := care[groups[i].Key]
+		groups[i].Care = &c
+	}
+	return err
 }
 
 func (s *FindingService) Fix(ctx context.Context, p Principal, key string) (FixGroup, error) {
@@ -120,12 +135,16 @@ func (s *FindingService) Fix(ctx context.Context, p Principal, key string) (FixG
 		return FixGroup{}, err
 	}
 	return query(ctx, s.store, func(ctx context.Context, r Reader) (FixGroup, error) {
-		list, err := r.FindingsByFix(ctx, openOnly(FindingFilter{FixKey: key}), Page{Limit: 1})
+		f := openOnly(FindingFilter{FixKey: key})
+		list, err := r.FindingsByFix(ctx, f, Page{Limit: 1})
 		if err != nil {
 			return FixGroup{}, err
 		}
 		if len(list.Items) == 0 {
 			return FixGroup{}, NotFoundf("No open finding waits for this any more.")
+		}
+		if err := withCare(ctx, r, f, list.Items); err != nil {
+			return FixGroup{}, err
 		}
 		g := list.Items[0]
 		if g.Kind == FixUpdate || g.Kind == FixSubscription {

@@ -171,7 +171,8 @@ type TeamReader interface {
 	// TeamsOfMachines names the team of each machine, by the id of the machine.
 	// A machine without a team is not in the map.
 	TeamsOfMachines(ctx context.Context, machineIDs []string) (map[string]TeamRef, error)
-	// MachinesOfTeam are the ids of the enabled machines of a team.
+	// MachinesOfTeam are the ids of the machines of a team, also of the paused ones: what
+	// was open there is open until a scan has looked again.
 	MachinesOfTeam(ctx context.Context, teamID string) ([]string, error)
 }
 

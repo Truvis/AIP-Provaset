@@ -89,7 +89,7 @@ func (t *tx) TeamsOfMachines(ctx context.Context, machineIDs []string) (map[stri
 }
 
 func (t *tx) MachinesOfTeam(ctx context.Context, teamID string) ([]string, error) {
-	return all(ctx, t, scanText, "SELECT m.id FROM machine_teams v JOIN machines m ON m.seq = v.machine WHERE m.enabled = 1 AND v.team = (SELECT seq FROM teams WHERE id = ?) ORDER BY m.name, m.id", teamID)
+	return all(ctx, t, scanText, "SELECT m.id FROM machine_teams v JOIN machines m ON m.seq = v.machine WHERE m.removed_at = 0 AND v.team = (SELECT seq FROM teams WHERE id = ?) ORDER BY m.name, m.id", teamID)
 }
 
 func (t *tx) SaveTeam(ctx context.Context, x core.Team, members []string) error {

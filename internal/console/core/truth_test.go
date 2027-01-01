@@ -3,6 +3,7 @@ package core_test
 import (
 	"context"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -103,6 +104,28 @@ func TestPausedMachinesAreNamed(t *testing.T) {
 		t.Errorf("the groups: %+v", g.Items)
 	}
 
+	// A team that is known by a tag has its paused machines too.
+	var museum core.Team
+	b.update(func(tx core.Tx) error {
+		for _, m := range paused {
+			now, err := tx.Machine(bg, m.ID)
+			if err != nil {
+				return err
+			}
+			now.Tags = []string{"museum"}
+			if err := tx.UpdateMachine(bg, now, operator.Actor(), b.now()); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	museum, err = b.teams.Create(bg, admin, core.TeamInput{Name: "Guards", Tags: []string{"museum"}})
+	no(t, err)
+	_, blocks = b.page(viewer, core.StartQuery{View: core.StartSecurity, TeamID: museum.ID})
+	if f := blocks[core.BlockFigures].Figures; f.Machines != 0 || f.Paused != 2 || f.ExposedMachines != 2 || f.Exposed.Now != 2 {
+		t.Errorf("the team: %+v", f)
+	}
+
 	// The scan of others is no scan of these: the screen of the owner says nothing newer.
 	_, key, err := b.walls.Create(bg, b.proven(), core.WallInput{Name: "Museum", Settings: core.WallSettings{Owner: "Museum", Group: core.ByOwner}, Days: 30})
 	no(t, err)
@@ -201,10 +224,29 @@ func TestATaskForTwoMachinesIsNoneForTheOthers(t *testing.T) {
 		t.Errorf("Web has %d open tasks", n)
 	}
 
+	// The list of the updates says the same about the machines that it has, and the page of
+	// the update about all of them.
+	for owner, want := range map[string]core.FixCare{"Web": {}, "Payment team": {InTask: 2, Whole: true}, "": {InTask: 2}} {
+		f := core.FindingFilter{}
+		if owner != "" {
+			f.Owners = []string{owner}
+		}
+		list, err := b.findings.Fixes(bg, viewer, f, core.Page{})
+		no(t, err)
+		if c := list.Items[0].Care; c == nil || c.InTask != want.InTask || c.Whole != want.Whole || (c.Task != nil) != (want.InTask > 0) {
+			t.Errorf("the updates of %q: %+v, want %+v", owner, c, want)
+		}
+	}
+	all, err := b.findings.Fixes(bg, viewer, core.FindingFilter{}, core.Page{})
+	no(t, err)
+	if g, err := b.findings.Fix(bg, viewer, all.Items[0].Key); err != nil || g.Care == nil || g.Care.InTask != 2 || g.Machines != 5 || g.Care.Whole {
+		t.Errorf("the page of the update: %+v, %v", g.Care, err)
+	}
+
 	// One machine is reported as installed. The update stays for the two others.
 	one := b.make(core.NewTasks{Selection: core.FindingSelection{Filter: &core.FindingFilter{Machines: []string{web[0].ID}}}})
 	b.wait(time.Hour)
-	_, err := b.tasks.Change(bg, operator, one.ID, core.TaskChange{State: ptr(core.TaskWaiting)})
+	_, err = b.tasks.Change(bg, operator, one.ID, core.TaskChange{State: ptr(core.TaskWaiting)})
 	no(t, err)
 	if _, row := install(core.StartQuery{Owner: "Web"}); row.Machines != 3 || row.InTask != 1 || row.Waiting != 1 || row.Whole {
 		t.Errorf("one of three is reported: %+v", row)
@@ -237,6 +279,23 @@ func TestAShortListIsNotAll(t *testing.T) {
 	}
 	if f := blocks[core.BlockAttacks].Attacks.Flaws[0]; !f.DueAt.Equal(want) || want.IsZero() {
 		t.Errorf("the date of the flaw is %v, and the earliest one is %v", f.DueAt, want)
+	}
+}
+
+// More attacked flaws than one page of a list has.
+func TestEveryAttackedFlawIsCounted(t *testing.T) {
+	b := newStart(t, newOffice(t))
+	b.feed = map[string]bool{}
+	var list []*model.Finding
+	for i := range core.MaxPageSize + 7 {
+		id := "CVE-2024-" + strconv.Itoa(10000+i)
+		b.feed[id] = true
+		list = append(list, ofPackage(id, "php", model.VerdictExposed, true))
+	}
+	b.scanned(b.owned("old", "Web"), "x", list...)
+	_, blocks := b.page(viewer, core.StartQuery{View: core.StartManagement, Blocks: []core.BlockID{core.BlockAnswer, core.BlockAttacks}})
+	if a, x := blocks[core.BlockAnswer].Answer, blocks[core.BlockAttacks].Attacks; x.Total != len(list) || x.Findings != len(list) || a.UsedFlaws != len(list) {
+		t.Errorf("%d flaws are used in attacks, the answer says %d and the list %d, with %d findings", len(list), a.UsedFlaws, x.Total, x.Findings)
 	}
 }
 

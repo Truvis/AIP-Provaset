@@ -12866,6 +12866,9 @@ components:
         oldest_read_at:
           type: string
           format: date-time
+        no_dates:
+          description: True when nobody has set due dates. The numbers about late findings say nothing then.
+          type: boolean
     FileFact:
       type: object
       required:
@@ -13353,6 +13356,26 @@ components:
           type: string
         package:
           type: string
+    FixCare:
+      type: object
+      required:
+        - machines_in_task
+        - machines_waiting
+        - whole_task
+      properties:
+        task:
+          description: the open task with the most of the machines
+          anyOf:
+            - $ref: '#/components/schemas/TaskRef'
+            - type: "null"
+        machines_in_task:
+          type: integer
+        machines_waiting:
+          description: those of machines_in_task that were reported as installed and wait for a scan
+          type: integer
+        whole_task:
+          description: True when the task has every machine and none beside them. Only then is a button for the task a button for the row.
+          type: boolean
     FixGroup:
       type: object
       required:
@@ -13446,6 +13469,11 @@ components:
           type: array
           items:
             type: string
+        care:
+          description: Who takes care of it, on the machines that the list or the page is about. A task for 2 of 48 machines is not the task for all.
+          anyOf:
+            - $ref: '#/components/schemas/FixCare'
+            - type: "null"
     FixGroupList:
       type: object
       required:
