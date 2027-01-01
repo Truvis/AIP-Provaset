@@ -57,7 +57,7 @@ func stateOfUser(u core.User) string {
 	case u.Disabled:
 		return "Disabled"
 	case u.MustChangePassword:
-		return "Has to choose a password"
+		return "Password to choose"
 	}
 	return ""
 }

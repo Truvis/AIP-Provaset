@@ -23,7 +23,7 @@
 
 {{/* The small pictures of light and dark, the colours and the rows: lookForm. The script shows a choice at once. */}}
 {{define "look-modes"}}<h3 id="look-mode">Light or dark</h3><div class="looks" role="radiogroup" aria-labelledby="look-mode">{{range .Modes}}<label class="look"><input type="radio" name="mode" value="{{.Value}}" data-look="theme"{{if .On}} checked{{end}}><span class="pv {{.Text}}"><span class="a"><i></i><i></i><i></i><i></i></span><span class="b"><i></i><i></i><i></i></span></span><span class="cap">{{.Head}}</span></label>{{end}}</div>{{end}}
-{{define "look-colours"}}<h3 id="look-colour">Colour</h3><div class="sws" role="radiogroup" aria-labelledby="look-colour">{{range .Colours}}<label><input type="radio" name="palette" value="{{.Value}}" data-look="accent" data-shows="{{.Text}}"{{if .On}} checked{{end}}><i class="sw-{{.Text}}"></i>{{.Head}}</label>{{end}}</div>{{end}}
+{{define "look-colours"}}<h3 id="look-colour">Colour</h3><div class="sws" role="radiogroup" aria-labelledby="look-colour">{{range .Colours}}<label><input type="radio" name="palette" value="{{.Value}}" data-look="accent" data-shows="{{.Text}}"{{if .On}} checked{{end}}>{{if .End}}<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="{{.End}}"/></svg>{{else}}<i class="sw-{{.Text}}"></i>{{end}}{{.Head}}</label>{{end}}</div>{{end}}
 {{define "look-rows"}}<h3 id="look-rows">Rows</h3><div class="seg" role="radiogroup" aria-labelledby="look-rows">{{range .Rows}}<label><input type="radio" name="density" value="{{.Value}}" data-look="density"{{if .On}} checked{{end}}>{{.Head}}</label>{{end}}</div>{{end}}
 
 {{/* Machines that did not let the console in: []refusedRow. */}}

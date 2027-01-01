@@ -105,7 +105,7 @@ func (s *Server) settingsOfLogins() []Route {
 		{Method: post, Pattern: "/settings/logins/host-keys", Access: operator, Handler: s.hostKeysDecide}, // several first keys at once
 		{Method: post, Pattern: "/settings/logins/host-keys/compare", Access: operator, Handler: s.hostKeysCompare},
 		{Method: get, Pattern: "/settings/logins/host-keys/{id}", Access: viewer, Handler: s.hostKeyShow},
-		{Method: post, Pattern: "/settings/logins/host-keys/{id}", Access: operator, Handler: s.hostKeyDecide},
+		{Method: post, Pattern: "/settings/logins/host-keys/{id}/decide", Access: operator, Handler: s.hostKeyDecide},
 		{Method: post, Pattern: "/settings/logins/host-keys/{id}/change", Access: admin, Proof: true, Handler: s.hostKeyChange}, // a key that is another one than before
 	}
 }

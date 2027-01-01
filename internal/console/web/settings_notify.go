@@ -19,8 +19,8 @@ import (
 // is fixed: only a scan says that (MUST-HOLD 12).
 var noticeWords = map[core.NoticeKind]string{core.NoticeNewExposed: "Something new applies here", core.NoticeNewKEV: "New and used in attacks", core.NoticeRansomware: "Ransomware uses it", core.NoticeScanFailed: "A scan has failed",
 	core.NoticeMachineUnheard: "A machine does not answer", core.NoticeLoginFailed: "A machine refuses the login", core.NoticeAccessReduced: "A machine is read less than before", core.NoticeHostKeyChanged: "A machine shows another host key",
-	core.NoticeExceptionEnds: "An accepted risk ends soon", core.NoticeScheduleCut: "Not all machines were scanned in time", core.NoticeContentStale: "The detection content is old", core.NoticeReportReady: "A report is ready", core.NoticeReportFailed: "A report could not be made",
-	core.NoticeTask: "Something is assigned to a team", core.NoticeTaskBack: "A scan says it is not fixed", core.NoticeTaskDone: "Something assigned has ended", core.NoticeMention: "Somebody writes the name of a team", core.NoticeAsked: "Somebody asks for a date or an owner", core.NoticeDestinationTest: "Test message"}
+	core.NoticeExceptionEnds: "An accepted risk ends soon", core.NoticeScheduleCut: "Not all scanned in time", core.NoticeContentStale: "The detection content is old", core.NoticeReportReady: "A report is ready", core.NoticeReportFailed: "A report could not be made",
+	core.NoticeTask: "Something is assigned to a team", core.NoticeTaskBack: "A scan says it is not fixed", core.NoticeTaskDone: "Something assigned has ended", core.NoticeMention: "Somebody writes to a team", core.NoticeAsked: "Somebody asks for a date", core.NoticeDestinationTest: "Test message"}
 
 func noticeText(k core.NoticeKind) string { return cmp.Or(noticeWords[k], core.NoticeKindLabel(k)) }
 

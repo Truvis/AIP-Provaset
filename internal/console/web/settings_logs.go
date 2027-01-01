@@ -153,10 +153,15 @@ func newLogsRow(now time.Time, x core.RunLog) logsRow {
 	case core.LogAccess:
 		row.What = "Try of the login"
 	case core.LogDiscovery:
-		row.What = "Search"
+		if row.What = "Search"; x.Result == core.LogRead {
+			row.Result = "Done"
+		}
 	case core.LogContent:
 		if row.Name, row.What = "Detection content", "Update"; x.ContentVersion > 0 {
 			row.What = "Version " + num(int(x.ContentVersion))
+		}
+		if x.Result == core.LogRead {
+			row.Result = "Done"
 		}
 	}
 	return row

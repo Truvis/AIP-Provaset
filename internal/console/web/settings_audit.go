@@ -90,7 +90,9 @@ func (s *Server) auditRow(r *Request, e core.AuditEntry) auditRow {
 		x.Href, x.Object = "/settings/due-dates", "Version "+core.Visible(e.Object.ID, 20)
 	}
 	if e.Object.Kind == "detection" && e.Object.ID != "" {
-		x.Object, x.Href = core.Visible(e.Object.ID, 100), checkHref(e.Object.ID)
+		if x.Object, x.Href = cmp.Or(x.Object, core.Visible(e.Object.ID, 100)), checkHref(e.Object.ID); core.ValidID(e.Object.ID) { // a decision of the review
+			x.Href = ""
+		}
 	}
 	// Only a link that the person may follow: an auditor reads the log and does not open the
 	// users.
@@ -291,7 +293,9 @@ func (s *Server) auditList(w http.ResponseWriter, r *Request) error {
 	if page.Total, err = audit.Count(ctx, p, q.filter); err != nil {
 		return err
 	}
-	list, err := audit.List(ctx, p, q.filter, r.Page())
+	limit := r.Page()
+	limit.Limit = cmp.Or(limit.Limit, 25)
+	list, err := audit.List(ctx, p, q.filter, limit)
 	if err != nil {
 		return err
 	}

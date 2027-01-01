@@ -121,7 +121,7 @@ func (s *Server) contentState(w http.ResponseWriter, r *Request) error {
 		}
 	}
 	source := cmp.Or(status.Source, i.Source)
-	page.Rows = append(page.Rows, contentRow{Name: "From", Sub: "Set in the configuration file", Value: core.Visible(source, 300)})
+	page.Rows = slices.Insert(page.Rows, 0, contentRow{Name: "From", Sub: "Set in the configuration file", Value: core.Visible(source, 300)})
 	if status.LastError != "" {
 		page.Problem = &Result{Tone: "bad", Icon: "alert", Lead: "The last update did not work", Text: "Tried " + moment(now, status.LastAttemptAt)}
 		if strings.HasPrefix(status.LastError, core.ContentTooNew) {
@@ -171,6 +171,9 @@ func (s *Server) contentRows(ctx context.Context, r *Request, status core.Conten
 	}
 	page.Rows = []contentRow{{Name: "Automatic update", Sub: "In use since " + moment(r.Now, status.PulledAt), Value: next},
 		{Name: "Checks", Sub: "Versions and settings", Value: num(counts.Studied), Href: "/settings/content/checks"}, {Name: "CVEs", Sub: "From the lists of the makers", Value: num(counts.All - counts.Studied), Href: "/settings/content/checks?origin=feed"}}
+	if last := &page.Rows[2]; counts.All == counts.Studied {
+		last.Value, last.Href = "None", ""
+	}
 	by, files := approvedBy(status)
 	approved := contentRow{Name: "Approved by", Sub: "Version data", Value: cmp.Or(joinWords(by), "Nobody yet")}
 	if len(by) > 0 && files > 0 {
@@ -221,7 +224,7 @@ var attackGives = map[model.AttackFeed][2]string{
 
 func attackListName(y model.AttackSource) string {
 	name := cmp.Or(attackGives[y.Feed][0], core.Visible(y.Publisher, 100))
-	if y.Version != "" {
+	if y.Version != "" && y.Feed == model.FeedATTACK {
 		name += " " + core.Visible(y.Version, 30)
 	}
 	return name

@@ -148,14 +148,12 @@ func (s *Server) discoveryForm(w http.ResponseWriter, r *Request, status int, fo
 		})
 	}
 	rows := map[string]*networkRow{}
-	page.All = true
 	for i, n := range networks {
 		x := networkRow{Name: core.Visible(n.Name, 60), Network: core.Visible(n.Network, 60), ID: "part" + itoa(i), Value: n.Network, Hours: core.Visible(n.Hours, 80)}
 		if x.Name == x.Network {
 			x.Name = ""
 		}
 		if n.TooLarge {
-			page.All = false
 			id := x.ID
 			if prefix, err := netip.ParsePrefix(n.Network); err == nil {
 				form.Set(id, suggestedPart(prefix, list.Items))
@@ -167,6 +165,7 @@ func (s *Server) discoveryForm(w http.ResponseWriter, r *Request, status int, fo
 			}
 			x.Part = &f
 		}
+		page.All = page.All || !n.TooLarge
 		page.Networks = append(page.Networks, x)
 		rows[n.Network] = &page.Networks[len(page.Networks)-1]
 	}

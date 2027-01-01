@@ -121,7 +121,11 @@ func (s *Server) accountPage(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	page.Look = newLookForm(state)
+	look, err := s.opts.Services.Appearances.Organisation(ctx, p)
+	if err != nil {
+		return err
+	}
+	page.Look = newLookForm(state, look.Colour)
 	return s.Render(w, r, http.StatusOK, "account", "Your account", page)
 }
 

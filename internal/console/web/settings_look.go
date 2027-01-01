@@ -21,12 +21,15 @@ type lookForm struct {
 	Fixed bool
 }
 
-// colours are the ones that somebody can choose, each with the class of its sample.
-func colours(form *Form, l Look, list []core.Palette) []Choice {
+// colours are the ones that somebody can choose, each with the class of its sample. own is
+// the colour of the organisation, which no style sheet of a page knows before it is chosen.
+func colours(form *Form, l Look, list []core.Palette, own string) []Choice {
 	var out []Choice
 	for _, p := range offered(list) {
 		c := form.Choice("palette", string(p), l.PaletteName(p), "", false)
-		c.Text = accents[p][0]
+		if c.Text = accents[p][0]; p == core.PaletteOrganisation {
+			c.End = own
+		}
 		out = append(out, c)
 	}
 	return out
@@ -44,10 +47,10 @@ func asShown(p core.Palette) core.Palette {
 	return p
 }
 
-func newLookForm(state core.AppearanceState) lookForm {
+func newLookForm(state core.AppearanceState, own string) lookForm {
 	x := state.Shown
 	form := NewForm(url.Values{"palette": {string(asShown(x.Palette))}, "mode": {string(x.Mode)}, "density": {string(x.Density)}})
-	return lookForm{Modes: modes(form), Colours: colours(form, Look{Name: core.Visible(state.Name, core.MaxThemeName)}, state.Palettes), Fixed: len(state.Palettes) <= 2,
+	return lookForm{Modes: modes(form), Colours: colours(form, Look{Name: core.Visible(state.Name, core.MaxThemeName)}, state.Palettes, own), Fixed: len(state.Palettes) <= 2,
 		Rows: []Choice{form.Choice("density", string(core.DensityComfortable), "Roomy", "roomy", true), form.Choice("density", string(core.DensityCompact), "Compact", "compact", false)}}
 }
 
@@ -128,7 +131,7 @@ func (s *Server) organisationForm(w http.ResponseWriter, r *Request, status int,
 	} else {
 		palettes = slices.DeleteFunc(palettes, func(p core.Palette) bool { return p == core.PaletteOrganisation })
 	}
-	page.Look = lookForm{Modes: modes(form), Colours: colours(form, Look{Name: core.Visible(form.Get("oname"), core.MaxThemeName)}, palettes)}
+	page.Look = lookForm{Modes: modes(form), Colours: colours(form, Look{Name: core.Visible(form.Get("oname"), core.MaxThemeName)}, palettes, form.Get("ocol"))}
 	return s.Render(w, r, status, "settings-look", titleOf(form, "Appearance"), page)
 }
 
