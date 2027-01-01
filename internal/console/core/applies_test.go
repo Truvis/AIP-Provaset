@@ -141,3 +141,28 @@ func TestReadInWords(t *testing.T) {
 		t.Errorf("a setting: %q %v", text, code)
 	}
 }
+
+// What something is called says what is wrong with it. What gets no fixes any more is no
+// program that is out of date (line 13 of MUST-HOLD), and what could not be read is not said
+// to be there.
+func TestTitleOfEachKind(t *testing.T) {
+	for _, x := range []struct {
+		v         Vulnerability
+		title, do string
+	}{
+		{Vulnerability{Name: "OpenSSH", FixedVersion: "1:9.2p1-2+deb12u5", Fix: Fix{Kind: FixUpdate, Package: "openssh"}}, "OpenSSH is out of date", "Update to 1:9.2p1-2+deb12u5"},
+		{Vulnerability{Name: "Linux kernel", Fix: Fix{Kind: FixRestart, Ecosystem: model.EcosystemDeb, Distro: "debian", Package: "linux"}}, "Linux kernel is out of date", "Restart the machine"},
+		{Vulnerability{Name: "Debian 10", Fix: Fix{Kind: FixRelease, Distro: "debian", Release: "10"}}, "The system gets no security fixes any more", "Move to a release that still gets them"},
+		{Vulnerability{Name: "PHP", Fix: Fix{Kind: FixRelease, Package: "php"}}, "PHP gets no security fixes any more", "Move to a version that still gets them"},
+		{Vulnerability{Flaw: "A password is not asked for.", Name: "Redis", Fix: Fix{Kind: FixSetting, Package: "redis"}}, "A password is not asked for", "Change a setting"},
+		{Vulnerability{Flaw: "glibc dynamic loader buffer overflow", Fix: Fix{Kind: FixUnread}}, "Installed software could not be read", "Let the scanner read what is installed"},
+		{Vulnerability{Name: "nginx", Fix: Fix{Kind: FixUnread, Package: "nginx"}}, "nginx could not be read", "Let the scanner read what is installed"},
+		{Vulnerability{Name: "expat", Fix: Fix{Kind: FixNone, Distro: "debian", Package: "expat"}}, "expat", "No update from Debian yet"},
+		{Vulnerability{Flaw: "A flaw", Fix: Fix{Kind: FixUpdate}}, "A flaw is out of date", "Install the update"}, // never without a name
+	} {
+		x.v.say("")
+		if x.v.Title != x.title || x.v.Do != x.do {
+			t.Errorf("%s: %q, %q, want %q, %q", x.v.Fix.Kind, x.v.Title, x.v.Do, x.title, x.do)
+		}
+	}
+}
