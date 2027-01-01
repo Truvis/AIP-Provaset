@@ -874,6 +874,28 @@ Tried on 1 January 2027 with a database that version 0.4.0 had made and used: 5 
 | Now | none | Content after 5 seconds, the scan one second later. No message before |
 | Now | none, and the source has none | No scan. One message that the run waits, with the reason. The schedule stays due |
 
+# All version data with one command, on an empty machine
+
+A model agent did on 1 January 2027 what `docs/CONSOLE_GUIDE.md` says, on an empty Debian 13: a container with systemd and a Docker of its own, 3 GB of memory, 2 processors and a proxy that inspects TLS. Other work ran on the same computer, with ten to fifty programs that wanted its four processors, so the times are long.
+
+| Step | Time | Received | Most memory of the whole machine |
+| --- | --- | --- | --- |
+| `scripts/install.sh` | 4 minutes | 419 MB | not measured |
+| `scripts/get-version-data.sh`, part one: 73 files about Linux, 9.6 million rows | 31 minutes | 1.4 GB | 1,668 MB, with the console running |
+| Part two with the notices on the disk: 105 files more | 39 minutes | 242 MB | 1,420 MB |
+| The same command again, as the next night would | NEXT |
+
+The lists of 26 December (1.2 GB) and the 5,000 notices of Cisco, Fortinet, Palo Alto Networks, the NVD and Microsoft were put on the disk before, to ask nobody twice. So a list was fetched only when it had changed since. The run that had fetched them all, on 26 December and in the container of the tools alone, took 1 hour and 42 minutes.
+
+| What went wrong there | Now |
+| --- | --- |
+| Docker did not know the certificate of the proxy | The guide has the three commands |
+| A folder could not be written, and the run said that the change report could not be shown | A program that breaks off is told from one that is done |
+| After Ctrl-C in part two the next start was refused for a minute, and then began with Linux again | It goes on with part two at once |
+| The NVD stayed silent at one of 55 questions, and 24 notices were left for the next day | One more try after 30 seconds |
+| Part two said that the titles "could not be read". It reads no list of a distribution | Said only when a list failed |
+| The first page for the person who approves had no word about the size of 105 new files | A table with the expected size of each kind |
+
 # Review of Windows over SSH
 
 A model agent attacked commit `88e8a435` on 26 December 2026: as a thief of the key, as an ordinary user of the machine, as a machine that lies, as an administrator with bad luck, and as the owner who reads the page. It reported 14 findings: 4 high, 6 medium, 4 low. A second model agent reproduced them, made the repairs and their tests and wrote the table. A third one checked each of the 14 again on 1 January 2027 and found six neighbours of them, which stand below. No person has checked any of it.
