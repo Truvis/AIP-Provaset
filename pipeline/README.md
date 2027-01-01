@@ -438,11 +438,15 @@ python -m provaforge.forge bench run --lists ../work/lists --lab --keep ../work/
 | `widen` | Do the released checks call a build between two minor releases of Red Hat clean? `--write` adds the rows | some are missing |
 | `bench run` | Is this version of rules, shapes, library and scanner as good as the one before? | a wrong safe answer, or anything worse than in `--earlier` |
 
-**What the lab needs.** Docker, and about 5 GB for the images: `python -m provaforge.forge images --build` makes those that are missing, or only the ones of a recipe that you name. The containers have no network and are removed at once. The lab waits while the load of the machine is above 12, for an hour at most, and then goes on with one container at a time. An interrupted `bench run --keep` or `attack` goes on where it stopped.
+**What the lab needs.** Docker, and 8 GB of free disk. `back --lab` makes the images that a flaw needs, with the last build before the fix and the first one with it, and takes them away at the end. Below 2.5 GB free it makes nothing. `clean` takes away what a run left that was cut off, `clean --look` only shows it. `images --build` makes the images of every recipe, about 5 GB. A kernel runs in an emulator. The containers have no network and are removed at once. The lab waits while the load of the machine is above 12, for an hour at most, and then goes on with one container at a time. An interrupted `bench run --keep` or `attack` goes on where it stopped.
 
 **Without `--lab`** only versions and facts are tried. A condition then never passes the gate, and the check falls back to its version rows. That is on purpose: what was not run did not pass.
 
 **The held-back part.** `bench hold-back --out FILE` draws flaws by chance into a file outside of the repository. `bench run --held-back FILE` runs them, and shows their number and sums and no name. Whoever works on readers, rules or shapes does not open that file.
+
+### Every day, without a person
+
+`python -m provaforge.daily` has the steps that are code: `preflight` (can this session work?), `worklist` (what to do today, with the reason), `attacked` and `ask` (for the agent that attacks a check), `place` (a check that passed goes into the content), `changed` (which older ones have to be opened again) and `digest`. `python -m provaforge.ledger` reads and extends `content/ledger.jsonl`, `python -m provaforge.onlyadds` says whether a run kept to what it may write, and `python -m provaforge.added` makes and signs the part that may only add. The procedure is `docs/RUN-PROMPTS.md`.
 
 ## Costs and limits
 

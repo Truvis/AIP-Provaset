@@ -69,10 +69,17 @@ def _words(values: list[str]) -> str:
     return "|".join(re.escape(value).replace("\\ ", " ").replace("\\-", "-") for value in values)
 
 
+# A character that the program replaces, %u in a command of Samba. It stands anywhere, also in quotes or behind "--user=",
+# a capital is another one, and two percent signs are a plain one.
+SUBSTITUTE = re.compile(r"^%[A-Za-z]$")
+
+
 def value_pattern(op: str, values: list[str]) -> str:
     """The pattern for the operators that compare the value as a text, in the syntax of RE2."""
     if op in ("equals", "not_equals"):
         return f"(?i)^({_words(values)})$"
+    if op in ("contains", "contains_not") and all(SUBSTITUTE.match(value) for value in values):
+        return f"(^|[^%])(%%)*({'|'.join(values)})"
     if op in ("contains", "contains_not"):
         return f"(?i)(^|[,[:space:]])({_words(values)})($|[,[:space:]])"
     if op == "matches":

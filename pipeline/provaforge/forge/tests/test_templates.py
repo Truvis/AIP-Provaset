@@ -325,3 +325,16 @@ def test_the_check_of_the_example_passes_lint_and_its_tests():
     path = find_schema_dir() / "forge" / "examples" / "detection.json"
     done = subprocess.run([BINARY, "lint", str(path)], capture_output=True, text=True, timeout=120, check=False)
     assert "1 of 1 detections pass" in done.stdout, done.stdout
+
+
+@pytest.mark.parametrize(("value", "means"), [
+    ("%u", "true"), ("/usr/local/bin/check -u '%u'", "true"), ("/bin/check --user=%u", "true"), ("/bin/check %%%u", "true"),
+    ("/bin/check %U", "unknown"), ("/bin/check %%u", "unknown"), ("/bin/check", "unknown"), ("", "unknown"), ("Disabled", "unknown"),
+])  # fmt: skip
+def test_a_character_that_is_replaced_stands_anywhere_in_a_command(value, means):
+    assert templates.value_means(check("global/check password script", "contains", ["%u"]), value) == means
+
+
+def test_a_word_of_a_list_is_a_whole_word():
+    one = check("x", "contains", ["fruit"])
+    assert [templates.value_means(one, v) for v in ("catia fruit", "fruit,catia", "fruitless")] == ["true", "true", "unknown"]

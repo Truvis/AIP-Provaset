@@ -161,7 +161,7 @@ class Lab:
             return
         with space.folder(self.name_prefix, "lab") as out:
             done = subprocess.run(["python3", str(REPO / "lab/e2e.py"), "--dry-run", "--modes", "docker", "--jobs", "1", "--image-prefix", self.image_prefix, "--name-prefix",
-                                   f"{self.name_prefix}-lab", "--out", out, "--fixtures", ",".join(names)], capture_output=True, text=True, check=False)
+                                   f"{self.name_prefix}-{os.getpid()}-lab", "--out", out, "--fixtures", ",".join(names)], capture_output=True, text=True, check=False)
         if done.returncode:
             raise LabError(f"lab/e2e.py: {(done.stdout + done.stderr).strip()[-300:]}")
 

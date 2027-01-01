@@ -108,6 +108,8 @@ def open_value(check: dict[str, Any], words: tuple[str, str] = ON_OFF) -> str | 
     op = check["op"]
     if op in ("is_on", "is_off"):
         return words[op == "is_off"]
+    if op == "contains" and templates.SUBSTITUTE.match(check["values"][0]):
+        return f"/bin/true '{check['values'][0]}'"
     if op in ("equals", "contains"):
         return check["values"][0]
     if op in ("matches", "not_equals"):
