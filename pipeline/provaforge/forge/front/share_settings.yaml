@@ -1,0 +1,24 @@
+# Settings of Samba that a share can have for itself. Read on 2026-12-26 from smb.conf(5) of Debian 12, where they carry the mark (S).
+# A name with a colon ("fruit:metadata") belongs to a module and can stand in a share too (names.key_for).
+version: 1
+settings: [
+  access based share enum, acl allow execute always, acl check permissions, acl flag inherited canonicalization, acl group control, acl map full
+  control, admin users, administrative share, afs share, aio read size, aio write behind, aio write size, allocation roundup size, available, block
+  size, blocking locks, browseable, case sensitive, check parent directory delete on close, comment, continuous availability, copy, create mask, csc
+  policy, cups options, default case, default devmode, delete readonly, delete veto files, dfree cache time, dfree command, directory mask, directory
+  security mask, dmapi support, dont descend, dos filemode, dos filetime resolution, dos filetimes, durable handles, ea support,
+  elasticsearch:address, elasticsearch:index, elasticsearch:max results, elasticsearch:port, elasticsearch:use tls, fake directory create times, fake
+  oplocks, follow symlinks, force create mode, force directory mode, force directory security mode, force group, force printername, force security
+  mode, force unknown acl user, force user, fstype, guest ok, guest only, hide dot files, hide files, hide new files timeout, hide special files, hide
+  unreadable, hide unwriteable files, honor change notify privilege, hosts allow, hosts deny, include, inherit acls, inherit owner, inherit
+  permissions, invalid users, kernel oplocks, kernel share modes, level2 oplocks, locking, lppause command, lpq command, lpresume command, lprm
+  command, magic output, magic script, mangled names, mangling char, map acl inherit, map archive, map hidden, map readonly, map system, max
+  connections, max print jobs, max reported print jobs, min print space, msdfs proxy, msdfs root, msdfs shuffle referrals, nt acl support, ntvfs
+  handler, oplocks, path, posix locking, postexec, preexec, preexec close, preserve case, print command, print notify backchannel, printable, printer
+  name, printing, printjob username, queuepause command, queueresume command, read list, read only, root postexec, root preexec, root preexec close,
+  security mask, server addresses, server smb encrypt, share:fake_fscaps, short preserve case, smb encrypt, smb3 unix extensions, smbd async dosmode,
+  smbd force process locks, smbd getinfo ask sharemode, smbd max async dosmode, smbd max xattr size, smbd profiling share, smbd search ask sharemode,
+  spotlight, spotlight backend, store dos attributes, strict allocate, strict locking, strict rename, strict sync, sync always, use client driver, use
+  sendfile, valid users, veto files, veto oplock files, vfs mkdir use tmp name, vfs objects, volume, volume serial number, wide links, write list,
+  writeable
+]

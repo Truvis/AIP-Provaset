@@ -11,7 +11,7 @@ How to read the claims: **measured** means computed here from the named file or 
 3. **A row bundle can.** The same 62,491 CVEs with 2,004,653 rows fit into 8.1 MB of gzip files, load in 0.6 s with 84 MB of memory and evaluate in 2 to 8 ms per host. On 20,000 CVEs it gave the same verdicts as the present engine except one, and in that one the present engine was wrong. (measured, prototype)
 4. **Six defects have to be fixed before the volume goes up.** Each is harmless with 7 samples and serious with 60,000 (section A6). The worst three: Debian kernels are never matched, Debian entries marked "unimportant" become findings, and a fixed package can hide an affected one.
 5. **Depth.** 60 CVEs with a vendor-stated condition are listed, 40 of them in the CISA KEV catalogue. **12 fit the present fact catalogue, 13 fit in part, 35 need new facts.** Two small fact types for the kernel, plus parsers for Apache httpd, sectioned files and XML with a Tomcat version, complete 27 more.
-6. **A decision is needed from the owner:** nobody can review 60,000 rows one by one. Section A5 proposes a named batch review that the report shows as such.
+6. **A decision is needed from the owner:** nobody can review 60,000 rows one by one. Section A5 proposes a named batch review that the report shows as such. (Decided on 26 December 2026: one person's look at the summary of changes is enough, `docs/COVERAGE.md` section 1.)
 
 ## Part A. Breadth without a model
 
@@ -137,7 +137,7 @@ How the rules of SPEC section 7 carry over:
 
 Rules for the loader: read only the files for platforms that are scanned. Build the lookup by package name. Create a finding object only for hits.
 
-**The release gate needs a decision.** Today `release` refuses a detection that names no reviewer. Proposal for bundles: a named person approves the *batch*, not each row, on a report made by code: rows added, removed and changed per release, every removed or lowered row of the last 90 days listed, and 50 random rows opened at their source page. A count that moves by more than 10% stops the release. The report shows such findings as "feed data, batch review by <name>" and never as reviewed. This weakens the present rule for T2, so the owner has to agree.
+**The release gate needs a decision.** (Made on 26 December 2026: `docs/COVERAGE.md` section 1. What follows is the proposal.) Today `release` refuses a detection that names no reviewer. Proposal for bundles: a named person approves the *batch*, not each row, on a report made by code: rows added, removed and changed per release, every removed or lowered row of the last 90 days listed, and 50 random rows opened at their source page. A count that moves by more than 10% stops the release. The report shows such findings as "feed data, batch review by <name>" and never as reviewed. This weakens the present rule for T2, so the owner has to agree.
 
 ### A6. Defects that must be fixed first
 

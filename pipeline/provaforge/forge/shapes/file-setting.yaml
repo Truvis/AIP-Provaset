@@ -1,0 +1,38 @@
+id: file-setting
+version: 1
+status: ready
+name: One setting in a file
+f4: [one directive in a file]
+reader_view: >-
+  Choose this when one setting in one configuration file decides and the program is not on the list of servers above:
+  a client, a tool, or a service whose instances cannot be listed.
+facts: [ini, directives, xmlconf, jsonconf, yamlconf, kv]
+form:
+  - {slot: file, type: file, required: true, from: [place.place], ask: "In which file does the setting stand, on each platform the documents name?"}
+  - {slot: check, type: check, required: true, from: [precondition.setting, precondition.test, precondition.values, default.values], ask: "Which setting decides, and with which values is the flaw open?"}
+  - {slot: units, type: names, required: false, from: [precondition.service], ask: "Which service has to be enabled for the flaw to be reached?"}
+  - {slot: always, type: bands, required: false, from: [affected_range.versions], ask: "Are there affected versions in which the flaw is open whatever the setting says? Which ones?"}
+  - {slot: carriers, type: carriers, required: true, from: [flawed_part.package], ask: "Which installed packages hold the file with the flawed code, on each platform the documents name?"}
+expression:
+  of_file: '{{units}}{{check}}'
+not_exposed: {allowed: false, needs: [], proof: "The file speaks for one instance. Nobody can show that no other file is read."}
+highest_tier: T3
+never_says:
+  - That a machine is not exposed. A safe file gives unknown.
+  - What a second instance, a home directory or a variable of the environment says.
+  - Anything about a file outside of the paths that a check may read.
+states:
+  sets: [rows, setting, file]
+  extra: []
+  without: {}
+proof: {version: package_version, setting: program_test, running: process_list}
+recipe: {needs: container, notes: "The packaged file with one line changed. The program is started where it can run in a container."}
+texts:
+  met: "{{setting}} has a value that opens the flaw."
+  not_met: null
+  description: "The configuration file sets {{setting}} {{values}}. {{default_text}} A safe value gives unknown, because another instance or file can exist."
+example:
+  file: {fact: kv, format: space, paths: [/etc/cups/cups-browsed.conf]}
+  check: {key: browseremoteprotocols, op: contains, values: [cups], safe_values: ["*"], default: [{from: null, before: null, value: null}]}
+  units: [cups-browsed.service]
+  carriers: [{package: cups-browsed, manager: dpkg, epoch: null}]

@@ -1,0 +1,663 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://provaset.example/schema/forge/form.schema.json",
+  "title": "provaset forge: a filled form",
+  "description": "The slots of one shape, each with the claims behind it (F4). Code fills them from agreed claims. The type of each slot stands in the shape, and contracts.form_problems checks the value against $defs/<type> here.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "cve",
+    "made_at",
+    "shape",
+    "claims_sha256",
+    "complete_statement",
+    "origin",
+    "slots",
+    "open",
+    "fallback",
+    "in_addition",
+    "needs_person"
+  ],
+  "properties": {
+    "schema_version": {
+      "$ref": "common.schema.json#/$defs/schema_version"
+    },
+    "cve": {
+      "$ref": "common.schema.json#/$defs/cve"
+    },
+    "made_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "shape": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "version",
+        "sha256"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/shape_id"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sha256": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        }
+      }
+    },
+    "claims_sha256": {
+      "$ref": "common.schema.json#/$defs/sha256"
+    },
+    "complete_statement": {
+      "description": "true when the vendor's words cover every machine. Only then may a check say \"not exposed\".",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "claims"
+      ],
+      "properties": {
+        "value": {
+          "type": "boolean"
+        },
+        "claims": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/claim_id"
+          },
+          "maxItems": 16
+        }
+      }
+    },
+    "origin": {
+      "enum": [
+        "quoted",
+        "model"
+      ],
+      "description": "model as soon as one slot that the expression reads rests on a claim that a reader concluded."
+    },
+    "slots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "slot",
+          "value",
+          "claims",
+          "by"
+        ],
+        "properties": {
+          "slot": {
+            "type": "string",
+            "pattern": "^[a-z_]{1,32}$"
+          },
+          "value": {},
+          "claims": {
+            "type": "array",
+            "items": {
+              "$ref": "common.schema.json#/$defs/claim_id"
+            },
+            "maxItems": 32
+          },
+          "by": {
+            "enum": [
+              "agreed",
+              "third_reading",
+              "person",
+              "code"
+            ],
+            "description": "code: from rows, programs.yaml or a fixed rule, without a claim."
+          }
+        }
+      },
+      "minItems": 1,
+      "maxItems": 16
+    },
+    "open": {
+      "type": "array",
+      "items": {
+        "description": "A slot that nobody could fill. With one that is required the check falls back to package-only.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "slot",
+          "why",
+          "work_order"
+        ],
+        "properties": {
+          "slot": {
+            "type": "string",
+            "pattern": "^[a-z_]{1,32}$"
+          },
+          "why": {
+            "$ref": "common.schema.json#/$defs/line"
+          },
+          "work_order": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "common.schema.json#/$defs/work_order_id"
+              }
+            ]
+          }
+        }
+      },
+      "maxItems": 16
+    },
+    "fallback": {
+      "const": "package-only"
+    },
+    "in_addition": {
+      "type": "array",
+      "items": {
+        "const": "outside-answer"
+      },
+      "maxItems": 1,
+      "description": "A probe next to the condition."
+    },
+    "needs_person": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/line"
+      },
+      "maxItems": 32
+    }
+  },
+  "$defs": {
+    "program": {
+      "$ref": "../facts.schema.json#/$defs/program_name"
+    },
+    "carriers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "package",
+          "manager",
+          "epoch"
+        ],
+        "properties": {
+          "package": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9+._-]{0,127}$"
+          },
+          "manager": {
+            "enum": [
+              "dpkg",
+              "rpm",
+              "apk"
+            ]
+          },
+          "epoch": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,4}$"
+              }
+            ]
+          }
+        }
+      },
+      "minItems": 1,
+      "maxItems": 32,
+      "description": "Packages that hold the flawed code. A version test is made on the first one that is installed. epoch comes from the rows, never from a claim."
+    },
+    "check": {
+      "description": "One setting. It opens the flaw when its value passes the test, or when it is not set and the default does.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "op",
+        "values",
+        "safe_values",
+        "default"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "op": {
+          "enum": [
+            "is_on",
+            "is_off",
+            "is_set",
+            "is_not_set",
+            "is_not_empty",
+            "equals",
+            "not_equals",
+            "contains",
+            "contains_not",
+            "matches"
+          ]
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "maxItems": 32
+        },
+        "safe_values": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "maxItems": 32,
+          "description": "Values that the vendor or the manual calls safe. \"*\" means every value that does not open the flaw. A value on neither list gives unknown."
+        },
+        "default": {
+          "type": "array",
+          "items": {
+            "description": "What holds when the setting is not there, for versions from \"from\" to right before \"before\". value null: not known.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "from",
+              "before",
+              "value"
+            ],
+            "properties": {
+              "from": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  }
+                ]
+              },
+              "before": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  }
+                ]
+              },
+              "value": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                ]
+              }
+            }
+          },
+          "maxItems": 16
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "enum": [
+                  "equals",
+                  "not_equals",
+                  "contains",
+                  "contains_not",
+                  "matches"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "values": {
+                "minItems": 1
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "values": {
+                "maxItems": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    "rule": {
+      "description": "A kind of line that can stand many times. All patterns have to match in one line. argument null looks at the whole value, 0 at the first word behind the name. No pattern: every such line counts.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "match"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "match": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "argument",
+              "pattern"
+            ],
+            "properties": {
+              "argument": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 15
+                  }
+                ]
+              },
+              "pattern": {
+                "$ref": "#/$defs/pattern"
+              }
+            }
+          },
+          "maxItems": 4
+        }
+      }
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/rule"
+      },
+      "minItems": 1,
+      "maxItems": 8
+    },
+    "clauses": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "any_of"
+        ],
+        "properties": {
+          "any_of": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/check"
+                },
+                {
+                  "$ref": "#/$defs/rule"
+                }
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 12
+          }
+        }
+      },
+      "minItems": 1,
+      "maxItems": 8,
+      "description": "Every clause has to hold. In a clause one part is enough."
+    },
+    "section": {
+      "description": "Settings that have to stand in one section. The first one names the section. all: every other one has to hold, else one is enough.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "first",
+        "with",
+        "all"
+      ],
+      "properties": {
+        "first": {
+          "$ref": "#/$defs/check"
+        },
+        "with": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/check"
+          },
+          "minItems": 1,
+          "maxItems": 2
+        },
+        "all": {
+          "type": "boolean"
+        }
+      }
+    },
+    "bands": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "from",
+          "before"
+        ],
+        "properties": {
+          "from": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            ]
+          },
+          "before": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            ]
+          }
+        }
+      },
+      "minItems": 1,
+      "maxItems": 16,
+      "description": "Upstream versions, from the first one to right before the second."
+    },
+    "names": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "minItems": 0,
+      "maxItems": 32
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fact",
+        "format",
+        "paths"
+      ],
+      "properties": {
+        "fact": {
+          "enum": [
+            "ini",
+            "directives",
+            "xmlconf",
+            "jsonconf",
+            "yamlconf",
+            "kv"
+          ]
+        },
+        "format": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "$ref": "../facts.schema.json#/$defs/path"
+          },
+          "minItems": 1,
+          "maxItems": 10
+        }
+      }
+    },
+    "port": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "proto",
+        "port"
+      ],
+      "properties": {
+        "proto": {
+          "enum": [
+            "tcp",
+            "udp"
+          ]
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        }
+      }
+    },
+    "relation": {
+      "enum": [
+        "same_block",
+        "same_or_nested",
+        "anywhere"
+      ]
+    },
+    "role": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "module_host": {
+      "enum": [
+        "httpd",
+        "nginx"
+      ]
+    },
+    "module_reach": {
+      "enum": [
+        "loadable",
+        "loaded"
+      ],
+      "description": "loadable: the flaw is open when the kernel can load the module on demand. loaded: only a loaded module counts."
+    },
+    "pattern": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300,
+      "description": "RE2, tried against the examples of the form before it is used."
+    },
+    "examples": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "args",
+          "open"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 2000
+            },
+            "maxItems": 32
+          },
+          "open": {
+            "type": "boolean"
+          }
+        }
+      },
+      "minItems": 2,
+      "maxItems": 32,
+      "description": "Complete lines from the documents. At least one that opens the flaw and one that does not."
+    },
+    "expression": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "expr",
+        "requires"
+      ],
+      "properties": {
+        "expr": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "requires": {
+          "type": "array",
+          "items": {
+            "$ref": "../facts.schema.json#/$defs/fact_request"
+          },
+          "maxItems": 64
+        }
+      }
+    }
+  }
+}

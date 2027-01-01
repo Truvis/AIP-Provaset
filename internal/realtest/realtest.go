@@ -243,6 +243,8 @@ type Set struct {
 	IndexSHA256   string            `json:"index_sha256"`
 	MinEngine     string            `json:"min_engine"`
 	Tests         []json.RawMessage `json:"tests"`
+	// TakenBack are names of tests that the part that only adds must not bring.
+	TakenBack []string `json:"taken_back,omitempty"`
 }
 
 // Holds marks the file, because one key signs several kinds of it.
@@ -299,6 +301,8 @@ func ParseSet(raw []byte, engine string, added bool) (set *Set, tests []Loaded, 
 		return nil, nil, nil, errors.New("the file is none with real tests of a version that this engine reads")
 	case len(s.Tests) > MaxTests:
 		return nil, nil, nil, fmt.Errorf("%d real tests, the cap is %d", len(s.Tests), MaxTests)
+	case len(s.TakenBack) > MaxTests:
+		return nil, nil, nil, fmt.Errorf("%d real tests are taken back, the cap is %d", len(s.TakenBack), MaxTests)
 	}
 	if _, err := model.CompareEngineVersions(s.MinEngine, engine); err != nil {
 		return nil, nil, nil, fmt.Errorf("min_engine of the real tests: %w", err)

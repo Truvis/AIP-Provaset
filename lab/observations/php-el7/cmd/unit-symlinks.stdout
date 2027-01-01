@@ -1,0 +1,5 @@
+/etc/systemd/system/default.target.wants/systemd-readahead-collect.service -> /usr/lib/systemd/system/systemd-readahead-collect.service
+/etc/systemd/system/default.target.wants/systemd-readahead-replay.service -> /usr/lib/systemd/system/systemd-readahead-replay.service
+/etc/systemd/system/getty.target.wants/getty@tty1.service -> /usr/lib/systemd/system/getty@.service
+/etc/systemd/system/multi-user.target.wants/remote-fs.target -> /usr/lib/systemd/system/remote-fs.target
+/etc/systemd/system/system-update.target.wants/systemd-readahead-drop.service -> /usr/lib/systemd/system/systemd-readahead-drop.service

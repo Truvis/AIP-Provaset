@@ -1,0 +1,14 @@
+    PID    PPID USER     COMMAND         COMMAND
+      1       0 root     sleep           /usr/bin/coreutils --coreutils-prog-shebang=sleep /usr/bin/sleep infinity
+      9       1 root     php-fpm         php-fpm: master process (/etc/php-fpm.conf)
+     10       9 apache   php-fpm         php-fpm: pool www
+     11       9 apache   php-fpm         php-fpm: pool www
+     12       9 apache   php-fpm         php-fpm: pool www
+     13       9 apache   php-fpm         php-fpm: pool www
+     14       9 apache   php-fpm         php-fpm: pool www
+     21       1 root     nginx           nginx: master process /usr/sbin/nginx
+     22      21 nginx    nginx           nginx: worker process
+     23      21 nginx    nginx           nginx: worker process
+     24      21 nginx    nginx           nginx: worker process
+     25      21 nginx    nginx           nginx: worker process
+    322       0 root     ps              ps -e -o pid,ppid,user,comm,args

@@ -1,0 +1,123 @@
+# Builds the two images of Provaset and publishes them, so that nobody has to
+# build them: the scanner with its console, and the helper that signs content.
+#
+#   ghcr.io/truvis/provaset:latest            the scanner and console
+#   ghcr.io/truvis/provaset:scanner-<key>     the same, by its source code
+#   ghcr.io/truvis/provaset:tools-<key>       the helper, by its source code
+#
+# <key> is a checksum of the files that the images are built from (ready_key in
+# scripts/lib/common.sh). scripts/install.sh computes it from its own checkout
+# and takes these images only when it is the same.
+#
+# The last job does on an empty machine what the README tells a person to do.
+#
+# The package is public since its first run on 1 January 2027. The last job
+# fetches it without a login, so it warns when that changes.
+name: image
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build and publish
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    outputs:
+      key: ${{ steps.build.outputs.key }}
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          persist-credentials: false
+      # The same function that a person's machine uses when it builds them.
+      - name: Build both images
+        id: build
+        run: |
+          SCRIPTS_DIR=$PWD/scripts
+          . scripts/lib/common.sh
+          key=$(ready_key)
+          build_images "$READY_IMAGES:scanner-$key" "$READY_IMAGES:tools-$key"
+          docker tag "$READY_IMAGES:scanner-$key" "$READY_IMAGES:latest"
+          echo "key=$key" >>"$GITHUB_OUTPUT"
+          echo "image=$READY_IMAGES" >>"$GITHUB_OUTPUT"
+      - name: Both run, without rights and not as root
+        env:
+          IMAGE: ${{ steps.build.outputs.image }}
+          KEY: ${{ steps.build.outputs.key }}
+        run: |
+          docker run --rm --read-only --cap-drop ALL --network none "$IMAGE:scanner-$KEY" version
+          docker run --rm --read-only --cap-drop ALL --network none "$IMAGE:tools-$KEY" python3 -m provaforge.cli --version
+          for part in scanner tools; do
+            user=$(docker image inspect --format '{{.Config.User}}' "$IMAGE:$part-$KEY")
+            case $user in 65532:65532) ;; *) echo "::error::$part runs as $user"; exit 1 ;; esac
+          done
+      - name: Publish
+        id: push
+        env:
+          IMAGE: ${{ steps.build.outputs.image }}
+          KEY: ${{ steps.build.outputs.key }}
+          TOKEN: ${{ github.token }}
+        run: |
+          printf '%s' "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          for tag in "scanner-$KEY" "tools-$KEY" latest; do docker push --quiet "$IMAGE:$tag"; done
+          docker logout ghcr.io
+          for part in scanner tools; do
+            digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$part-$KEY")
+            echo "$part=${digest##*@}" >>"$GITHUB_OUTPUT"
+          done
+      # Signed proof that this repository has built these images. To check it:
+      #   gh attestation verify oci://ghcr.io/truvis/provaset:latest --repo Truvis/AIP-Provaset
+      - name: Prove where the scanner comes from
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.build.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.scanner }}
+      - name: Prove where the helper comes from
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.build.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.tools }}
+
+  deploy:
+    name: The steps of the README on an empty machine
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          persist-credentials: false
+      - name: Install
+        run: |
+          scripts/install.sh --yes >"$RUNNER_TEMP/install.log" 2>&1 || { cat "$RUNNER_TEMP/install.log"; exit 1; }
+          tail -n 25 "$RUNNER_TEMP/install.log"
+          if grep -q "Building them here" "$RUNNER_TEMP/install.log"; then
+            echo "::warning::The ready images could not be fetched, so they were built. Is the package ghcr.io/truvis/provaset public?"
+          fi
+      - name: Start the console for the network
+        run: |
+          scripts/start-console.sh --yes --open "$(hostname -I | awk '{print $1}')" >"$RUNNER_TEMP/start.log" 2>&1 || { cat "$RUNNER_TEMP/start.log"; exit 1; }
+          test -s /etc/sysctl.d/60-provaset-console.conf
+      - name: The console answers
+        run: |
+          address=$(hostname -I | awk '{print $1}')
+          curl --fail --silent --show-error --insecure "https://$address:8443/healthz"
+          curl --fail --silent --show-error --insecure --output /dev/null "https://$address:8443/setup"
+      - name: An update with nothing new keeps the console running
+        run: scripts/update-console.sh --yes

@@ -1,0 +1,31 @@
+Package: nginx-light
+Status: install ok installed
+Priority: extra
+Section: httpd
+Installed-Size: 746
+Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+Architecture: amd64
+Source: nginx
+Version: 1.4.6-1ubuntu3.9
+Provides: httpd, httpd-cgi, nginx
+Depends: nginx-common (= 1.4.6-1ubuntu3.9), libc6 (>= 2.14), libpcre3, libssl1.0.0 (>= 1.0.1), zlib1g (>= 1:1.1.4)
+Suggests: nginx-doc (= 1.4.6-1ubuntu3.9)
+Breaks: nginx (<< 1.4.5-1)
+Conflicts: nginx-core, nginx-extras, nginx-full, nginx-naxsi
+Description: nginx web/proxy server (basic version)
+ Nginx ("engine X") is a high-performance web and reverse proxy server
+ created by Igor Sysoev. It can be used both as a standalone web server
+ and as a proxy to reduce the load on back-end HTTP or mail servers.
+ .
+ This package provides a very light version of nginx with only the
+ minimal set of features and modules.
+ .
+ STANDARD HTTP MODULES: Core, Access, Auth Basic, Auto Index, Charset,
+ Empty GIF, FastCGI, Gzip, Headers, Index, Log, Map, Proxy, Rewrite, Upstream.
+ .
+ OPTIONAL HTTP MODULES: Debug, Gzip Precompression, IPv6, Real Ip, SSL,
+ Stub Status.
+ .
+ THIRD PARTY MODULES: Echo.
+Homepage: http://nginx.net
+Original-Maintainer: Kartik Mistry <kartik@debian.org>

@@ -211,6 +211,9 @@ func (w World) Judge(p Package, release string, here Claim, others []Claim) Answ
 	for _, c := range others {
 		w.Releases = append(w.Releases, c.Release)
 	}
+	if here.State == Clean && namedBy(p, here, w.Distro) {
+		return Answer{State: Clean, By: -1}
+	}
 	o := w.Origin(p, release, here.Release)
 	all := append(slices.Clip(others), here)
 	if o.series && !slices.ContainsFunc(others, func(c Claim) bool { return o.Home != "" && model.ReleaseMatches(c.Release.Name, o.Home) }) {
@@ -276,6 +279,13 @@ func (w World) Judge(p Package, release string, here Claim, others []Claim) Answ
 	}
 	a.Why, a.Vendor = p.Name+" "+p.compared()+" "+w.why(p, here, o), o.Vendor
 	return a
+}
+
+// namedBy reports whether a deb is the very version that the row of the release
+// gives as its fix. Then its marks need no reading, whatever other versions of the
+// package look like: 2:4.13.17~dfsg-0ubuntu0.21.04.1 is the fix of Ubuntu 20.04.
+func namedBy(p Package, here Claim, distro string) bool {
+	return p.Ecosystem == model.EcosystemDeb && here.Bound != "" && p.compared() == here.Bound && (p.Vendor == "" || strings.EqualFold(p.Vendor, distro))
 }
 
 // othersBuild judges a build of another vendor that the row of the release calls
@@ -454,10 +464,19 @@ func (w World) why(p Package, c Claim, o Origin) string {
 
 // upstreamOnly reports whether a bound is the version of the software and not
 // the one of a package: 1.30.1 against 1.30.9-1~bookworm. A build of a later
-// version has the fix, whoever built it.
+// version has the fix, whoever built it. Rows for rpm packages often leave the
+// epoch out. A build with another epoch then has to be that later version by
+// itself: a higher epoch alone is no fix.
 func upstreamOnly(p Package, bound string) bool {
-	return revision(p.Ecosystem, bound) == "" && revision(p.Ecosystem, p.compared()) != "" &&
-		(p.Ecosystem == model.EcosystemRPM || epoch(bound) == epoch(p.compared()))
+	if revision(p.Ecosystem, bound) != "" || revision(p.Ecosystem, p.compared()) == "" {
+		return false
+	}
+	if epoch(bound) == epoch(p.compared()) {
+		return true
+	}
+	_, have := cutEpoch(software(p.Ecosystem, p.compared()))
+	_, want := cutEpoch(bound)
+	return p.Ecosystem == model.EcosystemRPM && !less(p.Ecosystem.Scheme(), have, want)
 }
 
 // esm matches what Ubuntu adds to the versions that only subscribers of Ubuntu Pro
@@ -933,6 +952,9 @@ var (
 	elProduct = regexp.MustCompile(`[._]el([0-9]{1,2}[a-z]+)(?:\.[0-9]+)*$`)
 	// group is the mark of a special interest group of CentOS.
 	group = regexp.MustCompile(`\.[a-z0-9]+\+[a-z]+\.el[0-9]`)
+	// product is the mark of a middleware product of Red Hat, such as JBoss Web Server (ep6, ep7) and JBoss Core Services
+	// (jbcs). It has packages with the names of the distribution and repairs them under numbers of its own.
+	product = regexp.MustCompile(`[._](ep[0-9]+|jbcs)\.el[0-9]`)
 )
 
 func rpmTag(v string) tag {
@@ -990,6 +1012,8 @@ func (w World) rpm(p Package, release string, r Release) Origin {
 	}
 	t := rpmTag(p.Version)
 	switch {
+	case product.MatchString(p.Version):
+		return Origin{Kind: Foreign, Why: fmt.Sprintf("has %q in its release, which is the mark of another product of Red Hat", product.FindStringSubmatch(p.Version)[1])}
 	case t.major == "" && ofProduct(p, r):
 		return Origin{Kind: Own}
 	case t.major == "" && elAny.MatchString(p.Version):
@@ -1068,9 +1092,9 @@ func (w World) knownEpoch(p Package) bool {
 // sameEpoch reports whether the epoch of a build can be the reason why it sorts
 // above a bound. Somebody who builds a package again raises the epoch to keep it
 // from being replaced. A distribution does it too, and then its versions show
-// it.
+// it, or its name stands in the package.
 func (w World) sameEpoch(p Package, bound string) bool {
-	return epoch(bound) == epoch(p.compared()) || w.knownEpoch(p) || p.Ecosystem == model.EcosystemRPM && p.Vendor != ""
+	return epoch(bound) == epoch(p.compared()) || w.knownEpoch(p) || p.Ecosystem == model.EcosystemRPM && slices.Contains(vendors[w.Distro], p.Vendor)
 }
 
 // Predates reports whether the software in a build is of an older series than

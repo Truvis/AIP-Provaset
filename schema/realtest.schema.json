@@ -194,7 +194,8 @@
         "holds": {"const": "real-tests"},
         "index_sha256": {"$ref": "#/$defs/sha256"},
         "min_engine": {"$ref": "index.schema.json#/$defs/engine_version"},
-        "tests": {"type": "array", "maxItems": 2000, "items": {"$ref": "#"}}
+        "tests": {"type": "array", "maxItems": 2000, "items": {"$ref": "#"}},
+        "taken_back": {"description": "Names of tests that the part that only adds must not bring. Only the first part may have it.", "type": "array", "uniqueItems": true, "maxItems": 2000, "items": {"$ref": "#/properties/id"}}
       }
     },
     "none": {

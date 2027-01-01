@@ -56,6 +56,17 @@ func LoadDirTrusted(dir, trustDir string) (*Set, error) {
 }
 
 func loadDir(dir, trustDir string, allowUnsigned bool, now time.Time) (*Set, error) {
+	set, err := loadDirPart(dir, trustDir, dir, allowUnsigned, false, now)
+	if err != nil {
+		return nil, err
+	}
+	set.setAdded(loadAddedDir(dir, trustDir, allowUnsigned, now))
+	return set, nil
+}
+
+// loadDirPart loads one part of a content directory: the first one, or with adds the one
+// that may only add. base is the directory whose keys count when trustDir is empty.
+func loadDirPart(dir, trustDir, base string, allowUnsigned, adds bool, now time.Time) (*Set, error) {
 	if strings.TrimSpace(dir) == "" {
 		return nil, errors.New("content directory is empty")
 	}
@@ -81,7 +92,11 @@ func loadDir(dir, trustDir string, allowUnsigned bool, now time.Time) (*Set, err
 	}
 	if indexErr != nil || sigErr != nil {
 		if allowUnsigned {
-			return loadUnsigned(src)
+			set, err := loadUnsigned(src)
+			if err == nil && adds {
+				err = set.Revalidate(onlyAdds(nil))
+			}
+			return set, err
 		}
 		switch {
 		case indexErr == nil:
@@ -93,12 +108,14 @@ func loadDir(dir, trustDir string, allowUnsigned bool, now time.Time) (*Set, err
 		}
 	}
 
-	var keys []model.PublicKey
-	if trustDir != "" {
-		keys, err = LoadTrust(trustDir)
-	} else {
-		keys, err = loadKeys(filepath.Join(src.path, keysDirName), false)
+	load, where := trustedKeys, trustDir
+	if adds {
+		load = addedKeys
 	}
+	if trustDir == "" {
+		where = filepath.Join(base, keysDirName)
+	}
+	keys, err := load(where, trustDir != "")
 	if err != nil {
 		return nil, fmt.Errorf("content directory %s: %w", src, err)
 	}
@@ -113,8 +130,15 @@ func loadDir(dir, trustDir string, allowUnsigned bool, now time.Time) (*Set, err
 	if err := checkEngine(idx, model.EngineVersion); err != nil {
 		return nil, fmt.Errorf("content directory %s: %w", src, err)
 	}
+	var validate Validator
+	if adds {
+		if err := checkAdded(idx, now); err != nil {
+			return nil, fmt.Errorf("content directory %s: %w", src, err)
+		}
+		validate = onlyAdds(nil)
+	}
 	ld := &entryLoader{
-		idx: idx,
+		idx: idx, validate: validate,
 		read: func(e model.IndexEntry) ([]byte, error) {
 			return readRootFile(src.root, e.Path, model.MaxDetectionBytes)
 		},
@@ -143,7 +167,7 @@ func loadDir(dir, trustDir string, allowUnsigned bool, now time.Time) (*Set, err
 		Stale:    now.After(idx.ExpiresAt),
 	}
 	sortSet(set)
-	set.dirTests(src, keys, model.EngineVersion, false)
+	set.dirTests(src, keys, model.EngineVersion, adds)
 	return set, nil
 }
 

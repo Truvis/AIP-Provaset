@@ -1,12 +1,16 @@
 # Detection content
 
-This directory is what the scanner pulls: one JSON file per detection in `detections/`, the signed index (`index.json` and `index.json.sig`, written by the release step) and the public keys in `keys/`. A release may also hold `rows/`, `meta/` and `signals.json.gz`, the bundles of version rows. `platforms.json` says when each release of a distribution stops getting security fixes, and the release step copies it into the index.
+This directory is what the scanner pulls: one JSON file per detection in `detections/`, the signed index (`index.json` and `index.json.sig`, written by the release step) and the public keys in `keys/`. A release may also hold `rows/`, `meta/` and `signals.json.gz`, the bundles of version rows. git ignores those here, so scanners pull from the branch `content-live`, which has everything (`docs/RUNBOOK.md` section 3.8). `approvals/` says who approved which version data. `platforms.json` says when each release of a distribution stops getting security fixes, and the release step copies it into the index.
 
-The format is defined in `docs/SPEC.md` sections 3 to 6 and validated by `schema/detection.schema.json`. `docs/AUTHORING.md` explains every field with a worked example. This file says how the detections in this directory are written and reviewed, and what a reviewer must check before a change is merged.
+The format is defined in `docs/SPEC.md` sections 3 to 6 and validated by `schema/detection.schema.json`. `docs/AUTHORING.md` explains every field with a worked example. This file says how the detections in this directory are written and reviewed, and what a reviewer must check before a change is merged. `dossiers/<ID>/` holds the evidence for the detections of a batch: `research.md`, the state table `states.yaml`, the report of the attack `break.md` and what became of it, `gate.md`.
 
-## Status of the sample set
+## Status
 
-The seven detections here were written from primary sources on 2026-12-24 and 2026-12-25. A model did the writing, outside the pipeline, so `provenance.authored_by` is `ai-assisted`. **No person has reviewed them yet**: `provenance.reviewed_by` and `validation.approved_by` are empty in every file, and none of them may lower a priority. Until a reviewer has gone through the checklist below and added their name, treat every file as a draft. `provaforge release` refuses to sign them for that reason. `make content-release-dev` signs a copy for the lab with a development key, and every finding from it is marked as unreviewed.
+19 detections: seven samples and the twelve of the first batch. **No person has reviewed any of them.**
+
+### The sample set
+
+The seven sample detections were written from primary sources on 2026-12-24 and 2026-12-25. A model did the writing, outside the pipeline, so `provenance.authored_by` is `ai-assisted`. **No person has reviewed them yet**: `provenance.reviewed_by` and `validation.approved_by` are empty in every file, and none of them may lower a priority. Until a reviewer has gone through the checklist below and added their name, treat every file as a draft. `provaforge release` refuses to sign them for that reason. `make content-release-dev` signs a copy for the lab with a development key, and every finding from it is marked as unreviewed.
 
 Three files are tier `T1`. That says one thing: the scanner gave the right verdict on the lab fixtures listed in `validation.fixtures`, which cover the vulnerable, the fixed and the feature-off state. It does not say that a person agreed, and it changes no priority while `may_lower` is false.
 
@@ -19,6 +23,29 @@ Three files are tier `T1`. That says one thing: the scanner gave the right verdi
 | `CVE-2021-3156.json` | T2 | sudo. Version only. In the CISA KEV catalogue. |
 | `CVE-2023-4911.json` | T2 | glibc. Version only. In the CISA KEV catalogue. |
 | `CVE-2025-26465.json` | T3 | OpenSSH client option `VerifyHostKeyDNS`. The precondition is a per-user client setting that the fact catalogue cannot observe, so the usual verdict is `affected_exposure_unknown`. |
+
+Four of the samples (CVE-2024-6387, CVE-2025-26465, CVE-2021-23017, CVE-2022-41741) got second rows for builds of another release in the gate step of the first batch. Their conditions are unchanged, and **they still say "not exposed" on facts that cannot prove it**: a wrong answer was measured for CVE-2024-6387 and for CVE-2021-23017 (`docs/LIMITS.md` 7.5). By the rule of the gate, one wrong "not exposed" rejects a detection. Nobody has decided yet what becomes of them.
+
+### The first batch
+
+Written on 2026-12-25 by the steps of `docs/research/coverage.md` D3, attacked by somebody else, and repaired. The gate table is `docs/research/batch-1.md`. `reviewed_by` and `approved_by` are empty, and `may_lower` is false.
+
+| File | Tier | What it says |
+| --- | --- | --- |
+| `CVE-2026-123158.json` | T2 | OpenSSH on Alpine, the builds for musl. Version only. Every affected `openssh-server` counts as exposed, also one that refuses passwords. In the CISA KEV catalogue |
+| `CVE-2023-48795.json` | T2 | OpenSSH, prefix truncation (Terrapin). Version only. Server and client packages. Other SSH software is not covered |
+| `CVE-2026-24061.json` | T2 | telnetd of GNU inetutils. Version only. In the CISA KEV catalogue |
+| `CVE-2019-15107.json` | T2 | Webmin 1.882 to 1.921 from the project's packages. Version only. In the CISA KEV catalogue |
+| `CVE-2026-42945.json` | T3 | nginx `rewrite` with a question mark in the replacement. Exposed when the rules are in the configuration that was read, else unknown |
+| `CVE-2026-9256.json` | T3 | nginx `rewrite` with overlapping captures. The same |
+| `CVE-2019-11043.json` | T2 | PHP-FPM. Version only, because the condition is in a web server that can be on another machine. In the CISA KEV catalogue |
+| `CVE-2025-62168.json` | T2 | Squid, credentials in error pages. Version only |
+| `CVE-2020-1472.json` | T3 | Samba as a domain controller (Zerologon). Exposed when the file shows the role and an insecure `server schannel`, else unknown. In the CISA KEV catalogue |
+| `CVE-2025-10230.json` | T3 | Samba, `wins hook` on a domain controller. Exposed when the file shows all three parts, else unknown |
+| `CVE-2024-48990.json` | T2 | needrestart. Version only |
+| `CVE-2025-4598.json` | T2 | systemd-coredump. Version only, in the package that holds the helper |
+
+A condition of the batch says "not exposed" only where the program is not on the machine: `nginx-common` without nginx, `samba-libs` without `samba`, a standalone server on Debian 13 without `samba-ad-dc`.
 
 ## How a detection is written
 
@@ -37,6 +64,7 @@ Three files are tier `T1`. That says one thing: the scanner gave the right verdi
 - **Among rows for one package the first match decides, so order matters.** A row for one minor release (`release: "9.2"`) goes before the row for the major release (`release: "9"`). Red Hat publishes separate fixes for its extended update streams, and a host on such a stream is fixed at a lower version than the main stream. Rows for different packages do not hide each other: every one is decided and the worst answer counts.
 - **Give a source row its `binaries` when you know which packages carry the flaw.** `CVE-2023-4911.json` does: the flaw is in the dynamic loader, which Debian and Ubuntu ship in `libc6`. Without the list an empty transitional package from an older release, such as `multiarch-support`, keeps a patched host exposed. A missing name hides a finding, so leave the field out when in doubt.
 - **A package name can belong to someone else.** nginx.org publishes packages called `nginx` for Debian and Ubuntu. They sort above the distribution's backported fix while still being affected upstream. The scanner recognises such builds by their version or vendor and does not call them fixed (`docs/SPEC.md` section 5.2), but it cannot say more than `version_unknown` about them without a product row. The nginx detections key their Debian and Ubuntu rows on the binary package `nginx-common`, which only the distribution builds, and leave everything else to the product row. Check for this before you add a row for any software that has a popular third-party repository.
+- **A build that was made for another release can need a second row.** `apt` and `dnf` install a package of a newer release on an older one, and it sorts above the older fix without having it. The scanner mostly knows such a build and asks the rows of the other release (`docs/SPEC.md` section 5.2). A row that says "never affected" is the exception: a package without a mark of its release passes for one of its own there. Write a second row for such a release, and wherever `lab/tools/published_versions.py` finds a version that is wrongly clean. The first row names the source package and the fix of the release. The second names the binary package, begins at the lowest version of another release (`introduced`) and ends at the version from which every later build has the fix (`fixed`). The two are decided apart, and the worst answer counts. `lab/tools/other_builds.py` makes these rows from the published versions, and `lab/tools/published_versions.py` checks the result against all of them. What it costs belongs in the summary: a build that its own release did fix is called affected on another release.
 - A release that the feed marks as never affected gets a row with status `not_affected`. A release the feed does not mention gets no row. The scanner then reports `version_unknown` there, which is true. Do not invent a row to make that verdict go away.
 - A product row (`ecosystem: product`) has one range. When a fix exists on two release branches, write one row per branch. The product is affected when it is in any of the ranges.
 - When a vendor states a limit in prose that the feed does not carry (for example "8.4 and older are not affected"), do not turn the prose into a version bound. Say in the summary what the row gets wrong.
@@ -48,6 +76,7 @@ Three files are tier `T1`. That says one thing: the scanner gave the right verdi
 - Match a configuration value the way the software reads it. cups-browsed compares protocol names without regard to case and accepts commas, so the detection matches with a case-insensitive pattern and not with `"cups" in ...`. Read the parser, or test it, before you trust a plain comparison.
 - Leave a missing key unknown unless the built-in default is established for every version the rows cover. Guard a key with `"key" in kv[path] && ...` only when absent has a known meaning.
 - **When an observable can prove the precondition and can never disprove it, the expression must be true or unknown, never false.** A system-wide client setting is the usual case: a user's own file or a command line option overrides it. `CVE-2025-26465.json` does this with a lookup in a map that holds only the proving values: `{"yes": true, "ask": true}[kv[path]["verifyhostkeydns"][0]]`. Any other value, and a missing key, fail the lookup, and a failed lookup is unknown. Say in the description what cannot be observed.
+- **Ask what shows that there is no other.** "Not exposed" from a file or a process name is right only if no second instance, no other unit, no option and no other file system can hold the setting. For nginx, sshd and Samba the present facts cannot show that (`docs/LIMITS.md` 7.5). Write the condition so that it is false only where the program is not installed: `("nginx" in pkg || ...) && {true: true}[<the condition>]`. The lookup turns false into unknown.
 - `origin` is `quoted` only when the vendor or the upstream project names the observable: the directive, the option, the service. When the vendor names only the component and the author chose what to look at, `origin` is `model`.
 - A mitigation may repeat part of the exposure condition only if it can never be true while the exposure is true. `CVE-2024-47176.json` records the vendors' mitigation this way so that a report can name it.
 
@@ -78,7 +107,7 @@ Every `exposure` and every mitigation has at least one evidence item: a short qu
 
 A CVE for which only the version counts needs no file here. `provaforge bundle` makes the rows for all supported releases from the feeds of the distributions, and nobody writes or changes them by hand. The bundles are generated into `dist/`, which git ignores. They are not committed.
 
-What a person does is approve a batch. `docs/RUNBOOK.md` section 3.4 has the steps, and `docs/SPEC.md` section 9 the gate. Reports say "feed data, batch review by <name>" about such a finding, never "reviewed". Bundles are signed with development keys only until the product owner has decided whether a batch review is enough.
+What a person does is approve a batch: one person's look at the summary of the changes is enough (`docs/COVERAGE.md` section 1). `docs/RUNBOOK.md` section 3.6 has the steps, and `docs/SPEC.md` section 9 the gate. Each approval is a folder in `approvals/` with the change report and `approval.json`. `make approve-version-data` writes it, and nobody writes or changes it by hand. Keep a folder as long as the index names its report. Reports say "feed data, batch review by <name>" about such a finding, never "reviewed".
 
 | Bundles | Feed | Terms |
 | --- | --- | --- |
@@ -175,6 +204,8 @@ Tests and metadata
 - [ ] My name is in `provenance.reviewed_by`.
 
 ## Known limits of the sample set
+
+The limits of the first batch are in the summary of each detection, in its `gate.md` and in `docs/LIMITS.md` 7.5.
 
 - **Rebuild distributions have no rows.** Rocky Linux, AlmaLinux and Oracle Linux publish their own errata and are not covered by Red Hat's data. A Rocky host reports `version_unknown`.
 - **Releases newer than a fix have no rows when the feed does not list them.** `CVE-2021-3156.json` reports `version_unknown` on Ubuntu 22.04 and later, because Ubuntu's data for that CVE lists only releases up to 20.10.

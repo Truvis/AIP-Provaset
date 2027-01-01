@@ -284,6 +284,21 @@ func TestInstancesOfSystemd(t *testing.T) {
 	})
 }
 
+// The program file of a script is its interpreter, which an update leaves alone.
+func TestScriptThatWasReplaced(t *testing.T) {
+	const script = "/usr/share/webmin/miniserv.pl"
+	files := debianHost(map[string]string{"/usr/bin/perl": programBytes("perl"), script: "#!/usr/bin/perl\n", "/etc/webmin/miniserv.conf": "port=10000\n"})
+	p := fakeProc{pid: 10, ppid: 1, start: 500, comm: "miniserv.pl", exe: "/usr/bin/perl", argv: []string{"/usr/bin/perl", script, "/etc/webmin/miniserv.conf"}}
+	for changed, want := range map[int64]bool{400: false, 600: true} {
+		tr := fakeHost(t, withProcs(files, p), booted(""))
+		tr.ctimes = map[string]int64{script: fakeBoot + changed}
+		found := collectOK(t, tr, instReq("miniserv")).Instances["miniserv"]
+		if len(found) != 1 || found[0].Replaced == nil || *found[0].Replaced != want {
+			t.Errorf("changed at %d: %+v, want replaced %t", changed, found, want)
+		}
+	}
+}
+
 func TestInstancesThatChanged(t *testing.T) {
 	host := func() (map[string]string, fakeProc) {
 		return debianHost(map[string]string{
@@ -590,7 +605,7 @@ func TestFactsAndASecondServer(t *testing.T) {
 		{name: "changed after the start (B12)", procs: []fakeProc{nginx(10, "/usr/sbin/nginx", "nginx")}, unknown: "nginx", reason: "was changed after",
 			change: func(root string) { touch(t, root+"/etc/nginx/nginx.conf", fakeBoot+100) }},
 		{name: "another build runs (B4, B14)", files: map[string]string{"/usr/local/nginx/sbin/nginx": programBytes("nginx of its own"), "/usr/local/nginx/conf/nginx.conf": "events {}\n"},
-			procs: []fakeProc{nginx(10, "/usr/local/nginx/sbin/nginx", "/usr/local/nginx/sbin/nginx")}, unknown: "nginx.modules nginx.version product.nginx", reason: "more than one build"},
+			procs: []fakeProc{nginx(10, "/usr/local/nginx/sbin/nginx", "/usr/local/nginx/sbin/nginx")}, unknown: "nginx.modules nginx.version product.nginx product.nginx.others", reason: "more than one build"},
 		{name: "directives of -g (B11)", procs: []fakeProc{nginx(10, "/usr/sbin/nginx", "nginx", "-g", "include /srv/more.conf;")}, files: map[string]string{"/srv/more.conf": "env X;\n"},
 			unknown: "nginx", reason: "option -g"},
 		{name: "an sshd with another name", files: map[string]string{"/usr/sbin/remote": "-> sshd"},

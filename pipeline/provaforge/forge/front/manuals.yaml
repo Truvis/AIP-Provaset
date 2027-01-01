@@ -1,0 +1,24 @@
+# Where the manual of a program stands, for the one question that advisories mostly leave open: what holds when a
+# setting is not written (docs/DETECTION_ENGINE.md section 6). Version 2, 2026-12-26.
+#
+# {setting} is the name of the setting without its section. A long page is cut to the passages that name the setting.
+# The manuals of Debian are those of the packaged version, and they say in their text when Debian chose another default.
+version: 2
+manuals:
+  sshd: ["https://manpages.debian.org/bookworm/openssh-server/sshd_config.5.en.html"]
+  smbd: ["https://manpages.debian.org/bookworm/samba-common-bin/smb.conf.5.en.html"]
+  samba: ["https://manpages.debian.org/bookworm/samba-common-bin/smb.conf.5.en.html"]
+  postfix: ["https://manpages.debian.org/bookworm/postfix/postconf.5.en.html"]
+  squid: ["https://www.squid-cache.org/Doc/config/{setting}/"]
+  redis-server: ["https://raw.githubusercontent.com/redis/redis/7.0/redis.conf"]
+  httpd: ["https://httpd.apache.org/docs/2.4/mod/core.html"]
+  nginx: ["https://nginx.org/en/docs/http/ngx_http_core_module.html"]
+  dockerd: ["https://docs.docker.com/reference/cli/dockerd/"]
+  cups-browsed: ["https://manpages.debian.org/bookworm/cups-browsed/cups-browsed.conf.5.en.html"]
+# The page of one module, for a condition that the documents tell in words only ("uses DAV module MOVE or COPY methods"): it has the
+# names of the directives. {module} is the name as the program writes it.
+modules:
+  nginx: ["https://nginx.org/en/docs/http/{module}.html"]
+  httpd: ["https://httpd.apache.org/docs/2.4/mod/{module}.html"]
+# Programs whose manual names every setting that they know. A setting of a claim that is missing there may be invented (--check-names).
+names_all: [sshd, smbd, samba, postfix, squid]

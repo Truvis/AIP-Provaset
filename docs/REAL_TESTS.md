@@ -241,7 +241,7 @@ A finding has `tried` with `test`, `door`, `result` and `text` only, without a t
 
 ## 8. The proof
 
-`content/tests/<id>.proof.json`, in the same schema file under `$defs/proof`. **Without a proof for exactly these bytes of the test nothing is packed into a release.** It is written by `internal/tools/realtests prove` from real machines that we started ourselves, never by hand.
+`content/tests/<id>.proof.json`, in the same schema file under `$defs/proof`. **Without a proof for exactly these bytes of the test nothing is packed into a release.** It is written by `lab/realtests/prove.py` from real machines that we started ourselves, never by hand. Which machines there are stands in `lab/realtests/states/<id>.yaml`.
 
 | Part | Rule |
 | --- | --- |
@@ -268,7 +268,7 @@ Older scanners refuse an index with a member that they do not know, as a whole. 
 - **Past the expiry of the index no test runs.** Old detections go on, because they only read. A question to a machine needs content that is known to be still wanted.
 - `provaset scan --content <dir>` reads the file from there, by the same rules. With `--allow-unsigned`, for development, it reads the files `tests/*.json`, and all of them count as unread.
 
-`internal/tools/realtests pack` makes both files from `content/tests/`, after the lint and the check of each proof.
+`go run ./internal/tools/realtests pack` makes both files from `content/tests/`, after the lint and the check of each proof. `check` looks without writing, and is part of `make lint`.
 
 ### 9.1 Keys that may only add
 
@@ -285,19 +285,18 @@ A program writes checks and tests every day and publishes them without a person.
 | `index.json`, `real-tests.json` and the rest | a key that may do everything | What persons have read |
 | `added/index.json`, `added/real-tests.json` with their signatures, `added/detections/` | a key that may only add | What the program has made. A content base of its own, in the form of the first one |
 
-A file in `added/` is checked against the keys of `only-add/` and no others, and one outside of it never against those. So neither part can stand in the place of the other. An engine that does not know `added/` never asks for it. The base has its own version, its own expiry and its own floor against going back, kept in `<state>/added`.
+A file in `added/` is checked against the keys of `only-add/` and no others, and one outside of it never against those. So neither part can stand in the place of the other. An engine that does not know `added/` never asks for it. What the index and the detections of this part may say stands in [SPEC.md](SPEC.md) section 7.5. For its tests:
 
-**What the engine takes from `added/`:**
+| Subject | Rule |
+| --- | --- |
+| Class | `asks` only. Each one that is `touches` is refused and named |
+| Who has read it | Nobody, whatever `reviewed_by` says. The result has `reviewed: false`, and pages say "Made automatically, not reviewed" |
+| A name that the first part has as well | The first part counts |
+| `taken_back` in the first part | Names of tests that the added part must not bring. So the owner of the first key can end a bad test at once, also when the program makes it again each day. The same member in the added part is refused, with the whole file |
+| Expiry | Past the expiry of the added index none of its tests runs |
+| What its results do | Section 6. An open door can make "only if" and "not checked" a yes, and "not exposed" a "nobody knows". Nothing else |
 
-| Subject | Rule | Built |
-| --- | --- | --- |
-| The index | `revoked`, `withdrawn`, `revoked_rows`, `bundles`, `platforms` and `retired` have to be empty or missing. One that has something there is refused as a whole | yes |
-| Tests | Class `asks` only. Each one that is `touches` is refused and named. An id that the first part has as well: the first part counts | yes |
-| Results of these tests | Section 6 | yes |
-| Detections | **Not used yet.** The report says how many there are. To be built, with these rules: (a) an id, or an alias, that a detection of the first part answers for is passed over; (b) `not_affected` and `not_applicable` of such a detection are no answer and close nothing: the rows of the feeds speak, as if it was not there; (c) `affected_not_exposed` becomes `affected_exposure_unknown` with the reason "made automatically, not reviewed"; (d) it decides about no package, so a row of a feed that says "affected" always stays; (e) `may_lower` is refused; (f) it cannot end a finding of an earlier scan | no |
-| How it is shown | `reviewed` is false on each test and each result, whatever `reviewed_by` says. Pages say "Made automatically, not reviewed" | the field |
-
-When a person has read a test of the program, the name goes into `reviewed_by` in `content/tests/<id>.json`. From then on `pack` puts it into the first part and no longer into the second.
+When a person has read a test of the program, that person puts the name into `reviewed_by` in `content/tests/<id>.json`. From then on `pack` puts it into the first part and no longer into the second.
 
 ## 10. What can be tried where, honestly
 

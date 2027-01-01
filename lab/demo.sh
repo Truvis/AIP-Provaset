@@ -40,6 +40,7 @@ while [ $# -gt 0 ]; do
 done
 
 FIXTURES=ssh-vuln,ssh-fixed,ssh-vuln-lgt0,ssh-vuln-off,cups-vuln,cups-fixed,cups-vuln-off,nginx-vuln-on,nginx-vuln-off,nginx-fixed-on,nginx-backport,alpine,rpm
+DETECTIONS=$(find content/detections -name "*.json" | wc -l | tr -d " ")
 STARTED=$(date +%s)
 CHECKS=0
 
@@ -184,7 +185,7 @@ is "$(tools field "$WORK/www/older/index.json" content_version) $(tools field "$
 part "2. Pull it from a directory and over HTTPS"
 
 t 0 8 provaset content pull --source "$WORK/www/content" --trust "$WORK/trust" --state "$WORK/state-dir"
-says "7 loaded, 0 skipped"
+says "$DETECTIONS loaded, 0 skipped"
 
 # A CA for this run, and a certificate for 127.0.0.1 signed by it.
 mkdir -p "$WORK/tls"
@@ -214,7 +215,7 @@ says "certificate"
 
 say "With the CA of this run it works."
 t 0 8 env SSL_CERT_FILE="$WORK/ca/ca.pem" "$BIN" content pull --source "$BASE/content" --trust "$WORK/trust" --state "$WORK/state"
-says "7 loaded, 0 skipped"
+says "$DETECTIONS loaded, 0 skipped"
 # From here on every pull over HTTPS trusts that CA.
 pull() { SSL_CERT_FILE="$WORK/ca/ca.pem" "$BIN" content pull "$@"; }
 
@@ -329,14 +330,14 @@ say "One byte of a detection changed, so that the vulnerable openssh would pass 
 variant bad-detection
 t 0 1 tools flip "$WORK/www/bad-detection/detections/CVE-2024-6387.json" '"fixed": "1:9.2p1-2+deb12u3"' '"fixed": "1:9.2p1-2+deb12u2"' --after '"id": "debian-12"'
 t 0 8 pull --source "$BASE/bad-detection" --trust "$WORK/trust" --state "$WORK/state-new"
-says "6 loaded, 1 skipped"
+says "$((DETECTIONS - 1)) loaded, 1 skipped"
 t 0 6 provaset scan --target "rootfs:$WORK/rootfs" --state "$WORK/state-new" --output "$WORK/skipped.json"
 says "1 detection(s) were skipped"
 is "$(tools field "$WORK/skipped.json" content.detections_skipped.0.id)" CVE-2024-6387 "the report names the skipped detection"
 
 say "A scanner that already holds that detection does not need the damaged copy."
 t 0 8 pull --source "$BASE/bad-detection" --trust "$WORK/trust" --state "$WORK/state"
-says "7 loaded, 0 skipped"
+says "$DETECTIONS loaded, 0 skipped"
 still_good
 
 say "An expired index, with a maximum age. Correctly signed, newer version number."

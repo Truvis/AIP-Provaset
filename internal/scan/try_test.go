@@ -91,8 +91,8 @@ func testDoc(id, class string, at map[string]any, flaws []map[string]any, step m
 	return raw
 }
 
-// withTests adds tests to a set, as content that a person has read or nobody has.
-func withTests(t *testing.T, set *content.Set, reviewed bool, raws ...[]byte) *content.Set {
+// withRealTests adds tests to a set, as content that a person has read or nobody has.
+func withRealTests(t *testing.T, set *content.Set, reviewed bool, raws ...[]byte) *content.Set {
 	t.Helper()
 	for _, raw := range raws {
 		if reviewed {
@@ -163,7 +163,7 @@ func TestOpenMakesStronger(t *testing.T) {
 		{"the settings say yes", "open", true, true, model.VerdictExposed, model.BasisConditionMet},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			set := withTests(t, conditional(t), c.reviewed, kernelTest("kernel-bpf", c.alone, "CVE-2099-0001"))
+			set := withRealTests(t, conditional(t), c.reviewed, kernelTest("kernel-bpf", c.alone, "CVE-2099-0001"))
 			tr, said, _ := tryHost(t, set, c.conf, nil)
 			f := findingOf(tr, "CVE-2099-0001")
 			if f == nil || f.Verdict != c.want || f.Basis != c.basis || f.Priority != model.LevelHigh || len(f.Tried) != 1 || f.Tried[0].Result != model.TryOpen {
@@ -197,7 +197,7 @@ func TestShutChangesNothing(t *testing.T) {
 			"a login as root":      func(h *loginHost) { h.uid = "0" },
 			"the connection ended": func(h *loginHost) { h.kernel = "lost" },
 		} {
-			set := withTests(t, conditional(t), true, kernelTest("kernel-bpf", true, "CVE-2099-0001"))
+			set := withRealTests(t, conditional(t), true, kernelTest("kernel-bpf", true, "CVE-2099-0001"))
 			tr, _, ran := tryHost(t, set, conf, edit)
 			want := model.TryNotChecked
 			if name == "shut" {
@@ -225,9 +225,39 @@ func TestShutChangesNothing(t *testing.T) {
 	}
 }
 
+// TestBothPartsThatOnlyAdd: a detection and a test that came with the key that may only add.
+// The test runs for the finding of such a detection, and can make it a yes. Shut changes
+// nothing, and neither of the two counts as read.
+func TestBothPartsThatOnlyAdd(t *testing.T) {
+	for _, c := range []struct {
+		name, conf, kernel string
+		want               model.Verdict
+		result             model.TryResult
+	}{
+		{"the setting cannot be read, open", "", "taken", model.VerdictExposed, model.TryOpen},
+		{"the setting looks shut, open", "closed", "taken", model.VerdictExposed, model.TryOpen},
+		{"the setting looks shut, and the door too", "closed", "refused 1", model.VerdictAffectedExposureUnknown, model.TryShut},
+		{"the setting is open, the door shut", "open", "refused 1", model.VerdictExposed, model.TryShut},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			set := withAdded(t, contentSet(t), detection(t, "CVE-2099-0001", automatically, withKV("/etc/demo.conf", "space")))
+			test, issues := realtest.Lint(bytes.Replace(kernelTest("kernel-bpf", true, "CVE-2099-0001"), []byte(`"reviewed_by":[]`), []byte(`"reviewed_by":["Jane Example"]`), 1))
+			if model.HasErrors(issues) {
+				t.Fatal(issues)
+			}
+			set.Added.Tests = append(set.Added.Tests, realtest.Loaded{Test: test, Added: true, Signed: true})
+			tr, _, _ := tryHost(t, set, c.conf, func(h *loginHost) { h.kernel = c.kernel })
+			f := findingOf(tr, "CVE-2099-0001")
+			if f == nil || f.Verdict != c.want || f.Reviewed || f.Review != model.AutomaticReview || f.Automatic == nil || len(f.Tried) != 1 || f.Tried[0].Result != c.result || f.Tried[0].Reviewed {
+				t.Errorf("%+v", f)
+			}
+		})
+	}
+}
+
 // TestNoFindingNoQuestion: a machine without the flaw is not asked anything.
 func TestNoFindingNoQuestion(t *testing.T) {
-	set := withTests(t, contentSet(t, detection(t, "CVE-2099-0001", forPackage("other"))), true, kernelTest("kernel-bpf", true, "CVE-2099-0001", "CVE-2099-0009"))
+	set := withRealTests(t, contentSet(t, detection(t, "CVE-2099-0001", forPackage("other"))), true, kernelTest("kernel-bpf", true, "CVE-2099-0001", "CVE-2099-0009"))
 	tr, _, ran := tryHost(t, set, "open", nil)
 	if len(tr.Tried) != 0 || strings.Contains(strings.Join(ran, " "), "perl") {
 		t.Errorf("%+v, ran %v", tr.Tried, ran)
@@ -253,7 +283,7 @@ func TestSwitches(t *testing.T) {
 		"the device":    {rules(`{at: "device:ssh://scan@10.0.0.5", set: {tests.ask: false}, reason: "falls over"}`), "falls over"},
 		"old content":   {func(o *Options) { o.Now = func() time.Time { return time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC) } }, "past its expiry"},
 	} {
-		set := withTests(t, conditional(t), true, kernelTest("kernel-bpf", true, "CVE-2099-0001"))
+		set := withRealTests(t, conditional(t), true, kernelTest("kernel-bpf", true, "CVE-2099-0001"))
 		if name == "old content" {
 			set.Index = &model.Index{ContentVersion: 1, GeneratedAt: time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC), ExpiresAt: time.Date(2099, 2, 1, 0, 0, 0, 0, time.UTC)}
 		}
@@ -265,7 +295,7 @@ func TestSwitches(t *testing.T) {
 			t.Errorf("%s: %+v", name, f)
 		}
 	}
-	tr, _, _ := tryHost(t, withTests(t, conditional(t), true, kernelTest("kernel-bpf", true, "CVE-2099-0001")), "", nil,
+	tr, _, _ := tryHost(t, withRealTests(t, conditional(t), true, kernelTest("kernel-bpf", true, "CVE-2099-0001")), "", nil,
 		rules(`{at: "network:10.9.0.0/24", set: {tests.ask: false}, reason: "another network"}`))
 	if tr.Tried[0].Result != model.TryOpen {
 		t.Errorf("the rule of another network holds here: %+v", tr.Tried)
@@ -340,7 +370,7 @@ func TestService(t *testing.T) {
 		"nobody knows what listens": {nil, model.TryNotChecked, "nobody knows on which ports"},
 	} {
 		before := asked
-		tr, _, _ := tryHost(t, withTests(t, conditional(t), true, redisTest()), "", c.edit, bent)
+		tr, _, _ := tryHost(t, withRealTests(t, conditional(t), true, redisTest()), "", c.edit, bent)
 		if len(tr.Tried) != 1 || tr.Tried[0].Result != c.result || !strings.Contains(tr.Tried[0].Reason, c.want) {
 			t.Errorf("%s: %+v", name, tr.Tried)
 		}
@@ -405,7 +435,7 @@ func TestTouchesIsOffAndNeedsAReader(t *testing.T) {
 		{"read and switched on", true, on, model.TryOpen, ""},
 	} {
 		before := requests
-		set := withTests(t, contentSet(t, detection(t, "CVE-2099-0001", withProbe("/"))), c.reviewed, touch)
+		set := withRealTests(t, contentSet(t, detection(t, "CVE-2099-0001", withProbe("/"))), c.reviewed, touch)
 		rep := run(t, set, &lab{}, []string{srv.URL}, func(o *Options) { o.Rules, o.testLedger, o.testRest = c.rules, &ask.Ledger{}, -1 })
 		tr := rep.Targets[0]
 		if len(tr.Tried) != 1 || tr.Tried[0].Result != c.result || !strings.Contains(tr.Tried[0].Reason, c.want) || (requests > before) != (c.result == model.TryOpen) {
@@ -417,7 +447,7 @@ func TestTouchesIsOffAndNeedsAReader(t *testing.T) {
 		}
 	}
 	// A caller that limits where the scanner connects to, and gives no way for tests.
-	set := withTests(t, contentSet(t, detection(t, "CVE-2099-0001", withProbe("/"))), true, touch)
+	set := withRealTests(t, contentSet(t, detection(t, "CVE-2099-0001", withProbe("/"))), true, touch)
 	rep := run(t, set, &lab{}, []string{srv.URL}, func(o *Options) { o.Rules, o.HTTPClient = on, srv.Client() })
 	if x := rep.Targets[0].Tried; len(x) != 1 || !strings.Contains(x[0].Reason, "no connection that it may use") {
 		t.Errorf("%+v", x)
@@ -433,7 +463,7 @@ func TestAttackedFirst(t *testing.T) {
 		raws = append(raws, detection(t, id, func(d map[string]any) { d["kev"] = i == maxTries+1 }))
 		tests = append(tests, kernelTest(fmt.Sprintf("test-%02d", i), true, id))
 	}
-	tr, _, _ := tryHost(t, withTests(t, contentSet(t, raws...), true, tests...), "", nil)
+	tr, _, _ := tryHost(t, withRealTests(t, contentSet(t, raws...), true, tests...), "", nil)
 	late := 0
 	for _, x := range tr.Tried {
 		if strings.Contains(x.Reason, "at most") {
@@ -450,7 +480,7 @@ func TestAttackedFirst(t *testing.T) {
 
 // TestTriedInTheTable: a person who reads the table sees what was tried.
 func TestTriedInTheTable(t *testing.T) {
-	set := withTests(t, conditional(t), false, kernelTest("kernel-bpf", true, "CVE-2099-0001"))
+	set := withRealTests(t, conditional(t), false, kernelTest("kernel-bpf", true, "CVE-2099-0001"))
 	l := &lab{t: t, hosts: map[string]*fakeHost{loginTarget: debianHost("1.0-1", nil)}}
 	gone, ran := false, []string{}
 	rep := run(t, set, l, []string{loginTarget}, func(o *Options) {

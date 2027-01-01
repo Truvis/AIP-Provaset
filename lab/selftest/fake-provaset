@@ -37,13 +37,18 @@ while [ "$#" -gt 0 ]; do
 done
 
 case $mode in
-    docker)
+    docker | user)
         case $target in
             docker:*) ;;
-            *) fail "docker mode needs a docker: target, got '$target'" ;;
+            *) fail "$mode mode needs a docker: target, got '$target'" ;;
         esac
         state=$(docker inspect --format '{{.State.Running}}' "${target#docker:}" 2>/dev/null)
         [ "$state" = true ] || fail "container ${target#docker:} is not running"
+        uid=$(docker exec "${target#docker:}" id -u 2>/dev/null)
+        case $mode:$uid in
+            docker:0 | user:65534) ;;
+            *) fail "commands run as uid '$uid' in $mode mode" ;;
+        esac
         ;;
     rootfs)
         [ "$target" = rootfs:/target ] || fail "rootfs mode needs rootfs:/target, got '$target'"

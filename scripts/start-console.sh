@@ -153,11 +153,14 @@ if [ -n "$open" ] && { [ "$DRY_RUN" = yes ] || [ "$open" != "$(console_open)" ];
     say "console holds the SSH keys to your machines. Docker opens the port itself: a firewall such"
     say "as ufw does NOT block it. Do this in a network that you trust, never on an address that the"
     say "internet reaches, and set up one-time codes for every user. The SSH tunnel needs none of this."
+    say "One setting of this machine is written too, so that the console comes back after a restart:"
+    say "$EARLY_FILE"
     ask "Open port $port on $open?" || fail "The port stays closed. Nothing was changed."
 fi
 if [ "$DRY_RUN" = yes ]; then
     say "  would start: docker compose -f examples/console/docker-compose.yml up -d"
     say "  would listen on: 127.0.0.1:$port${open:+ and $open:$port}"
+    [ -z "$open" ] || say "  would write: $EARLY_FILE ($EARLY_SETTING)"
     say "  would wait until the console answers, and show its address, the fingerprint and the token"
     exit 0
 fi
@@ -191,6 +194,7 @@ if ! console_up; then
     fi
     fail "The console did not start, for the reason above." "Its data was not changed. docs/CONSOLE_GUIDE.md has a list of messages and what to do."
 fi
+start_after_boot "$open"
 note_run "started on port $port${open:+, open on $open}"
 say "The console runs."
 how_to_open

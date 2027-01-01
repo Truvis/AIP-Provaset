@@ -58,8 +58,9 @@ PROVAFORGE ?= PYTHONPATH="$(ROOT)pipeline$(if $(PYTHONPATH),:$(PYTHONPATH),)" PR
 #   LISTS         directory with the lists of public facts and their report
 #   LIST_ARGS     extra options for "provaforge lists build", for example --only ports
 #   CHECK_ARGS    extra options for "provaforge sources check", for example --every-open
-#   APPROVED_BY   name of the person who read BUNDLES/report.md
-#   BATCH_REPORT  sha256 of that report. With both set, content-release-dev takes the bundles
+#   BATCH         directory of a batch that a release takes: BATCH=dist/bundles for content-release-dev.
+#                 No variable names who approved it. "make approve-batch" asks a person
+#   DROP_BUNDLES  bundles in use that a release leaves out, for example rows/debian-12.jsonl.gz
 WORK   ?= work
 SOURCE ?= ids
 IDS    ?=
@@ -78,8 +79,8 @@ BUNDLE_ARGS ?=
 LISTS ?= dist/lists
 LIST_ARGS ?=
 CHECK_ARGS ?=
-APPROVED_BY ?=
-BATCH_REPORT ?=
+BATCH ?=
+DROP_BUNDLES ?=
 
 # Image labels. Extra "docker build" options, for example a proxy and its CA:
 #   make docker DOCKER_BUILD_ARGS="--network host --build-arg HTTPS_PROXY=$$HTTPS_PROXY --secret id=build_ca,src=/path/to/ca-bundle.crt"
@@ -98,7 +99,7 @@ DEMO_ARGS ?=
 
 .PHONY: all help build test vet fmt-check schema-check lint-content lint-examples \
 	check-packaging check-scripts pytest dev-keys content-release-dev content-release \
-	content-release-index content-bundle content-lists sources-doc sources-check lock content-draft content-publish docker e2e e2e-detections e2e-coverage console-e2e demo clean \
+	content-release-index content-bundle content-lists sources-doc sources-check approve-batch approve-version-data lock content-draft content-publish docker e2e e2e-detections e2e-coverage console-e2e demo clean \
 	console-demo console-ui-test console-browser console-kit
 
 all: vet test build
@@ -143,6 +144,15 @@ ifeq ($(strip $(DETECTIONS)),)
 else
 	$(BIN) lint $(DETECTIONS)
 endif
+
+.PHONY: lint-added
+ADDED_PART := dist/added
+
+## lint-added: lint the detections that a program has made and the ledger, as they go into the part that may only add
+lint-added: build
+	PYTHONPATH="$(ROOT)pipeline" $(PYTHON) -m provaforge.ledger --content content check
+	PYTHONPATH="$(ROOT)pipeline" $(PYTHON) -m provaforge.added build --content content --part $(ADDED_PART)
+	$(BIN) lint --only-add $(ADDED_PART)/detections/*.json
 
 ## lint-examples: lint the worked example detections in examples/detections
 lint-examples: build
@@ -197,9 +207,11 @@ check-scripts:
 	$(PYTHON) scripts/tests/test_proxmox.py
 
 ## pytest: run the pipeline tests (no network, no API key)
-# Runs from the root, so that PYTHON=.venv/bin/python works.
+# Runs from the root, so that PYTHON=.venv/bin/python works. The tests of the
+# detection engine that ask the scanner need PROVASET_BIN and are skipped
+# without it.
 pytest:
-	$(PYTHON) -m pytest -c pipeline/pyproject.toml --rootdir pipeline pipeline/tests
+	$(PYTHON) -m pytest -c pipeline/pyproject.toml --rootdir pipeline pipeline/tests pipeline/provaforge/forge
 
 ## lock: rewrite the pinned requirements that the workflows with a secret install (needs uv)
 lock:
@@ -221,8 +233,9 @@ dev-keys:
 # names them. It works only with a key id that starts with "dev-" and never
 # lets a draft through. The release stage lints every detection with bin/provaset
 # first. Each run raises content_version by one. Bundles that dist/content
-# holds stay in it. To put the ones of "make content-bundle" in, read
-# dist/bundles/report.md and set APPROVED_BY="Your Name" BATCH_REPORT=<sha256>.
+# holds stay in it. To put the ones of "make content-bundle" in, set
+# BATCH=dist/bundles. After "make approve-batch" the index names who approved
+# them, and without it reports say that no one did.
 # The catalogue, from which the console takes product groups and tags, goes
 # next to the index. A release without one is complete too.
 content-release-dev: build dev-keys
@@ -237,10 +250,10 @@ content-release-dev: build dev-keys
 	cp content/platforms.json $(DEV_CONTENT)/platforms.json; \
 	if [ -f content/retired.json ]; then cp content/retired.json $(DEV_CONTENT)/retired.json; fi; \
 	$(PROVAFORGE) release --content $(DEV_CONTENT) --key-file .dev-keys/$(KEY_ID).private.json --require-provaset \
-		$(if $(BATCH_REPORT),--bundles "$(BUNDLES)" --batch-approved-by "$(APPROVED_BY)" --batch-report "$(BATCH_REPORT)",) \
+		$(if $(BATCH),--bundles "$(BATCH)",) $(foreach path,$(DROP_BUNDLES),--drop-bundle $(path)) \
 		--allow-unreviewed $(foreach id,$(REVOKE),--revoke $(id)) $(foreach id,$(UNREVOKE),--unrevoke $(id)) $(RELEASE_ARGS); \
 	$(PROVAFORGE) catalogue --content content --index $(DEV_CONTENT) --out $(DEV_CONTENT) --key-file .dev-keys/$(KEY_ID).private.json \
-		$(if $(BATCH_REPORT),--bundles "$(BUNDLES)",) \
+		$(if $(BATCH),--bundles $(DEV_CONTENT),) \
 		|| echo "content-release-dev: there is no catalogue for this release. The console works without its groups and tags."; \
 	$(GO) run ./internal/tools/fingerprints pack -index $(DEV_CONTENT) -out $(DEV_CONTENT) -key-file .dev-keys/$(KEY_ID).private.json -allow-unreviewed; \
 	echo "content-release-dev: $(DEV_CONTENT) is signed with development key $(KEY_ID)"; \
@@ -248,11 +261,12 @@ content-release-dev: build dev-keys
 
 ## content-release-index: check the content and write the next index, unsigned, to INDEX_OUT
 # What the release workflow runs in a job without any secret. content/ is not
-# changed. "python -m provaforge.signing" checks and signs the file in another job.
+# changed. The bundles that the index names are copied next to it.
+# "python -m provaforge.signing" checks and signs the file in another job.
 content-release-index: build
 	@mkdir -p "$(dir $(INDEX_OUT))"
 	$(PROVAFORGE) release --content content --index-out "$(INDEX_OUT)" --require-provaset \
-		$(if $(PENDING),--pending "$(PENDING)",) \
+		$(if $(PENDING),--pending "$(PENDING)",) $(if $(BATCH),--bundles "$(BATCH)",) $(foreach path,$(DROP_BUNDLES),--drop-bundle $(path)) \
 		$(foreach id,$(REVOKE),--revoke $(id)) $(foreach id,$(UNREVOKE),--unrevoke $(id)) $(RELEASE_ARGS)
 
 ## content-release: rebuild and sign content/index.json in one step with the key in PROVAFORGE_SIGNING_KEY
@@ -260,7 +274,7 @@ content-release-index: build
 content-release: build
 	@if [ -z "$$PROVAFORGE_SIGNING_KEY" ]; then \
 		echo "content-release: PROVAFORGE_SIGNING_KEY is not set"; exit 2; fi
-	$(PROVAFORGE) release --content content --require-provaset \
+	$(PROVAFORGE) release --content content --require-provaset $(if $(BATCH),--bundles "$(BATCH)",) $(foreach path,$(DROP_BUNDLES),--drop-bundle $(path)) \
 		$(foreach id,$(REVOKE),--revoke $(id)) $(foreach id,$(UNREVOKE),--unrevoke $(id)) $(RELEASE_ARGS)
 
 ## content-bundle: make row bundles for all supported releases and their change report in BUNDLES (needs the network)
@@ -299,6 +313,18 @@ sources-doc:
 sources-check:
 	$(PROVAFORGE) sources check $(CHECK_ARGS)
 
+## approve-batch: read the summary of the batch in BUNDLES and approve it for your own lab (asks in a terminal)
+# The approval goes into dist/content, which git ignores.
+approve-batch:
+	$(PROVAFORGE) approve --bundles "$(BUNDLES)" --in-use $(DEV_CONTENT) --content $(DEV_CONTENT)
+
+## approve-version-data: read the summary of the batch that is offered as a pull request and approve it (asks in a terminal)
+# Run it on the branch of the pull request, version-data/offer. It writes
+# content/approvals/<id>/approval.json and shows the commands that commit it.
+# docs/RUNBOOK.md section 3.6 has all steps.
+approve-version-data:
+	$(PROVAFORGE) approve --content content
+
 ## content-draft: run the pipeline up to assembled detections in WORK, without publishing
 # Calls the model unless PROVAFORGE_BACKEND=replay. Exit status 1 means that some
 # candidates were blocked or failed: WORK/run.json says which and why.
@@ -328,7 +354,7 @@ e2e: e2e-detections e2e-coverage
 # as they are now. E2E_ARGS passes options through, for example
 # E2E_ARGS="--fixtures ssh-vuln --modes docker".
 e2e-detections: build dev-keys
-	$(MAKE) --no-print-directory content-release-dev DEV_CONTENT=$(E2E_CONTENT) BATCH_REPORT=
+	$(MAKE) --no-print-directory content-release-dev DEV_CONTENT=$(E2E_CONTENT) BATCH=
 	$(PYTHON) lab/e2e.py --binary $(BIN) --image $(IMAGE) --content $(E2E_CONTENT) $(E2E_ARGS)
 
 ## e2e-coverage: version rows and settings facts on their fixtures (lab/coverage.yaml)

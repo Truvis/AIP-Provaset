@@ -108,6 +108,11 @@ REQUIRED_FILES = [
     ".github/workflows/content-release.yml",
     ".github/workflows/content-propose.yml",
     ".github/workflows/version-rows.yml",
+    ".github/workflows/content-deliver.yml",
+    ".github/workflows/version-data.yml",
+    ".github/workflows/image.yml",
+    ".github/workflows/content-added.yml",
+    ".github/workflows/only-adds.yml",
 ]
 
 DOC_FILES = [
@@ -615,13 +620,83 @@ WRITE_SCOPES_ALLOWED = {
     "content-release.yml": {"contents", "pull-requests"},
     "content-propose.yml": {"contents", "pull-requests"},
     "version-rows.yml": set(),
+    "content-deliver.yml": {"contents"},
+    "version-data.yml": {"contents", "pull-requests"},
+    "image.yml": {"packages", "id-token", "attestations"},
+    "content-added.yml": {"contents"},
+    "only-adds.yml": set(),
 }
 SECRETS_ALLOWED = {
     "ci.yml": set(),
     "content-release.yml": {"PROVAFORGE_SIGNING_KEY"},
     "content-propose.yml": {"ANTHROPIC_API_KEY"},
     "version-rows.yml": set(),
+    "content-deliver.yml": set(),
+    "version-data.yml": set(),
+    "image.yml": set(),
+    "content-added.yml": {"PROVAFORGE_ADDING_KEY"},
+    "only-adds.yml": set(),
 }
+# The step of a person: one look at the summary of changes, and a name. Nothing
+# that runs by itself may take it, whatever terminal it pretends to have. There
+# are too many ways to write the command, so the word itself is looked for, in
+# any form: "approve", "approval.json", "content/approvals", "approval.record".
+# What may stand in a workflow, a script or a recipe is listed line by line.
+# A program that hides the word, for example in two halves, gets past this.
+PERSONS_STEP = re.compile(r"approv", re.I)
+WITH_THE_WORD = {
+    r'''echo "- Version data under \"bundles\" names the person who approved it. The approvals are in content/approvals."''',
+    r'''say "REMEMBER: this data is for tests. No person has approved it, and a finding that says \"exposed by"''',
+    r'''[ "$releases" -eq 0 ] || say "  Version data ($releases files) is in it. Nobody has approved it, and every report says so."''',
+    # The host key of a machine of the lab, in the console. No version data.
+    r'''send "$step" "/host-keys/$waiting/approve"''',
+    r'''is "the approval of the host key" "$STATUS" 303''',
+    # The same about a device of the lab.
+    r'''return facts.get("device", {}).get("approved")''',
+}
+
+
+def persons_step(text: str) -> str:
+    """The first line that could take the step of a person, "" when there is none. A line that begins with # is a comment."""
+    lines = (line.strip() for line in text.splitlines())
+    return next((line for line in lines if PERSONS_STEP.search(line) and not line.startswith("#") and line not in WITH_THE_WORD), "")
+
+
+def values(node: object):
+    """Every text in a job but its names. A command can take its words from the environment."""
+    if isinstance(node, dict):
+        for key, item in node.items():
+            if key != "name":
+                yield str(key)
+                yield from values(item)
+    elif isinstance(node, list):
+        for item in node:
+            yield from values(item)
+    else:
+        yield str(node)
+
+
+def check_persons_step() -> None:
+    """Nothing but a person approves version data."""
+    for rel in listed_files(".github/workflows"):
+        doc = yaml.safe_load(read(rel)) or {}
+        for job_name, job in (doc.get("jobs") or {}).items():
+            line = next((found for text in values(job) if (found := persons_step(text))), "")
+            check(not line, f"{rel.rsplit('/', 1)[1]}: job {job_name} approves version data. Only a person does that: {line[:120]}")
+        check(not next((t for t in values(doc.get("env") or {}) if persons_step(t)), ""), f"{rel.rsplit('/', 1)[1]}: the environment approves version data. Only a person does that")
+    for rel in [*listed_files("scripts"), *listed_files("lab")]:
+        if rel.endswith((".sh", ".py")) and not rel.startswith("scripts/tests/"):
+            line = persons_step(read(rel))
+            check(not line, f"{rel}: approves version data. Only a person does that: {line[:120]}")
+    # An approval holds for the bytes of a report, and git for Windows changes line ends unless it is told not to.
+    check(exists(".gitattributes") and "/content/** -text" in read(".gitattributes").splitlines(), ".gitattributes: git must not change line ends below content/")
+    # The function that writes the file belongs to the command that asks, and to nothing else.
+    for rel in listed_files("pipeline/provaforge"):
+        if rel.endswith(".py") and rel != "pipeline/provaforge/approval.py":
+            text = read(rel)
+            check(re.search(r"\bapproval\.record\b|\bapproval\s+import\b[^\n]*\b(record|\*)", text) is None, f"{rel}: only provaforge approve writes an approval")
+
+
 
 
 def triggers(doc: dict) -> dict:
@@ -654,7 +729,7 @@ def check_workflows() -> None:
             continue
         docs[name] = (doc, text)
         on = triggers(doc)
-        check("pull_request_target" not in on, f"{name}: pull_request_target must not be used")
+        check("pull_request_target" not in on or name == "only-adds.yml", f"{name}: pull_request_target must not be used")
 
         # Permissions: declared at the top, nothing broader than read there,
         # and write scopes only where the workflow is allowed to have them.
@@ -718,7 +793,7 @@ def check_workflows() -> None:
 
     # What runs next to a secret or a token that can write is fixed: actions
     # by commit, Python packages by hash, no cache that another run filled.
-    for name in ("content-release.yml", "content-propose.yml"):
+    for name in ("content-release.yml", "content-propose.yml", "content-deliver.yml", "version-data.yml", "image.yml"):
         if name not in docs:
             continue
         for job_name, _job, step in walk_steps(docs[name][0]):
@@ -746,13 +821,56 @@ def check_workflows() -> None:
             if uses.startswith("actions/checkout@"):
                 check((step.get("with") or {}).get("persist-credentials") is False, "version-rows.yml: checkout must set persist-credentials: false")
 
+    # Images come from the default branch only, and one job alone may publish.
+    if "image.yml" in docs:
+        doc, text = docs["image.yml"]
+        on = triggers(doc)
+        check(set(on) == {"push", "workflow_dispatch"} and (on.get("push") or {}).get("branches") == ["main"], "image.yml: only main may publish images")
+        for job_name, job in doc["jobs"].items():
+            check(job_name == "publish" or not job.get("permissions"), f"image.yml: job {job_name} may not write")
+        check(doc["jobs"].get("publish", {}).get("if") == "github.ref == 'refs/heads/main'", "image.yml: publish must be tied to main")
+        check("build_images " in text and "ready_key" in text, "image.yml: must build with the functions of scripts/lib/common.sh")
+
+    # The rule for the run without a person. It has to come from the default branch, and nothing of a pull request may be started there.
+    if "only-adds.yml" in docs:
+        doc, text = docs["only-adds.yml"]
+        check(set(triggers(doc)) == {"pull_request_target"}, "only-adds.yml: the rule must come from the default branch: pull_request_target and nothing else")
+        for job_name, job, step in walk_steps(doc):
+            check(not job.get("if"), f"only-adds.yml: job {job_name} must run for every pull request")
+            uses = str(step.get("uses", ""))
+            if uses:
+                check(uses.startswith("actions/checkout@") and COMMIT_PINNED.match(uses) is not None and step.get("with") == {"persist-credentials": False}, "only-adds.yml: one checkout of the default branch, without a login, and no other action")
+            else:
+                check(str(step.get("run", "")).strip() == 'python3 -m provaforge.onlyadds --pull "$PULL" --repo "$REPO"', "only-adds.yml: the program of the default branch judges, and nothing else runs")
+
+    # Checks that no person has read: signed after a merge, with a key of their own.
+    if "content-added.yml" in docs:
+        doc, text = docs["content-added.yml"]
+        on = triggers(doc)
+        check(set(on) == {"push", "schedule", "workflow_dispatch"} and (on.get("push") or {}).get("branches") == ["main"], "content-added.yml: triggers must be push to main, schedule and workflow_dispatch")
+        first = str(doc["jobs"].get("check", {}).get("if", ""))
+        check("vars.PROVAFORGE_ADDED_ENABLED == 'true'" in first and "github.event.repository.default_branch" in first, "content-added.yml: job check must be off by default and run on the default branch alone")
+        for job_name, job in doc["jobs"].items():
+            check(job_name == "check" or job.get("needs"), f"content-added.yml: job {job_name} must need the job before it")
+            check(job_name == "deliver" or not job.get("permissions"), f"content-added.yml: job {job_name} may not write")
+            check((job.get("environment") == "content-added") == (job_name == "sign"), f"content-added.yml: only job sign may use the environment content-added, found it on {job_name}")
+            check("secrets." not in json.dumps(job) or job_name == "sign", f"content-added.yml: job {job_name} must not see a secret")
+        for job_name, _job, step in walk_steps(doc):
+            uses = str(step.get("uses", ""))
+            check(not uses or COMMIT_PINNED.match(uses) is not None, f"content-added.yml: job {job_name}: {uses} must be pinned by commit")
+            if job_name == "sign":
+                check("setup-go" not in uses and "make " not in str(step.get("run", "")), "content-added.yml: the job with the key must not build or start the scanner")
+            for line in str(step.get("run", "")).splitlines():
+                if "pip install" in line:
+                    check(LOCKED_INSTALL.match(line.strip()) is not None, f"content-added.yml: job {job_name}: packages must be installed from a lock file with hashes: {line.strip()}")
+
     if "content-release.yml" in docs:
         doc, text = docs["content-release.yml"]
         on = triggers(doc)
         check(set(on) == {"push", "workflow_dispatch"}, f"content-release.yml: triggers must be push and workflow_dispatch, found {sorted(map(str, on))}")
         push = on.get("push") or {}
-        check(push.get("paths") == ["content/detections/**", "content/platforms.json", "content/retired.json"],
-              f"content-release.yml: push must be limited to content/detections/**, content/platforms.json and content/retired.json, found {push.get('paths')}")
+        check(push.get("paths") == ["content/detections/**", "content/platforms.json", "content/retired.json", "content/approvals/*/approval.json"],
+              f"content-release.yml: push must be limited to content/detections/**, content/platforms.json, content/retired.json and the approvals, found {push.get('paths')}")
         check(push.get("branches") == ["main"], f"content-release.yml: push must be limited to the default branch, found {push.get('branches')}")
         check((doc.get("concurrency") or {}).get("cancel-in-progress") is False, "content-release.yml: runs must be serialised")
         jobs = doc.get("jobs") or {}
@@ -789,11 +907,26 @@ def check_workflows() -> None:
                   and '--revoke "$IN_REVOKE"' in sign_runs and '--unrevoke "$IN_UNREVOKE"' in sign_runs and "needs." not in json.dumps(signing),
                   "content-release.yml: the signer must get the ids to revoke and to restore from the inputs of the run")
 
+            # The files of version data come from the index job. Who approved them does not: that is read from the checkout.
+            check('--content content --bundles "$RUNNER_TEMP/unsigned"' in sign_runs and named.get("IN_DROP") == "${{ inputs.drop_bundles }}" and '--drop-bundle "$IN_DROP"' in sign_runs,
+                  "content-release.yml: the signer must read the approvals from the reviewed checkout, and what may be taken out from the inputs of the run")
+            taken = [str((s.get("with") or {}).get("path", "")) for s in sign["steps"] if str(s.get("uses", "")).startswith("actions/download-artifact@")]
+            check(bool(taken) and all(path.startswith("${{ runner.temp }}/") for path in taken), "content-release.yml: files of other jobs must stay out of the checkout that the signer reads")
+            reads_only = re.compile(r'(if git rev-parse --verify --quiet "refs/remotes/origin/\$RELEASE_BRANCH" > /dev/null; then|git show "refs/remotes/origin/\$RELEASE_BRANCH:content/(index\.json(?:\.sig)?)" > "\$RUNNER_TEMP/earlier/\2")')
+            check("cp " not in sign_runs and "mv " not in sign_runs and all(reads_only.fullmatch(ln.strip()) for ln in sign_runs.splitlines() if re.search(r"\bgit\b", ln)),
+                  "content-release.yml: the sign job must not change the checkout before it signs")
+            check(sign_runs.count("git show ") == 2 and '--pending "$RUNNER_TEMP/earlier"' in sign_runs and "pending" not in json.dumps([s.get("with") for s in sign["steps"]]),
+                  "content-release.yml: the sign job must read the pending release itself")
+            check(named.get("SKIP") == "${{ (inputs.skip_version_data || inputs.drop_bundles != '') && '--skip-version-data' || '' }}" and sign_runs.count("--skip-version-data") == 0,
+                  "content-release.yml: only the person who starts the run may leave an approved batch out")
+
             order = [str(s.get("run", "")) for s in index["steps"]]
             lint = next((n for n, r in enumerate(order) if "make lint-content" in r), None)
             build = next((n for n, r in enumerate(order) if "make content-release-index" in r), None)
             check(lint is not None and build is not None and lint < build, "content-release.yml: content must be linted before it is signed")
             check("PENDING=" in (order[build] if build is not None else ""), "content-release.yml: the pending release must count for the next version")
+            check(any("provaforge.cli collect --no-fetch --out" in r for r in order) and 'BATCH="$batch"' in (order[build] if build is not None else ""),
+                  "content-release.yml: an approved batch must be collected and go into the index")
 
             check("index\\.json(\\.sig)?" in text, "content-release.yml: the guard on changed files is missing")
             runs = [str(s.get("run", "")) for s in publish["steps"]]
@@ -801,9 +934,55 @@ def check_workflows() -> None:
             pushed = next((n for n, r in enumerate(runs) if "git push" in r), None)
             check(verify is not None and pushed is not None and verify < pushed,
                   "content-release.yml: the new index must be verified with the scanner")
+            check(verify is not None and 'select(.status != "current" or .skipped != null)' in runs[verify], "content-release.yml: a release with a file of version data that the scanner does not take must stop")
         check("gh pr create" in text, "content-release.yml: must open a pull request")
+        check("--json number,isCrossRepository --jq '[.[] | select(.isCrossRepository | not)] | length'" in text, "content-release.yml: a pull request from a fork must not count as ours")
         check(re.search(r"git push[^\n]*\$DEFAULT_BRANCH", text) is None and "origin main" not in text,
               "content-release.yml: must never push to the default branch")
+
+    if "content-deliver.yml" in docs:
+        doc, text = docs["content-deliver.yml"]
+        on = triggers(doc)
+        check(set(on) == {"push", "workflow_dispatch"}, f"content-deliver.yml: triggers must be push and workflow_dispatch, found {sorted(map(str, on))}")
+        push = on.get("push") or {}
+        check(push.get("branches") == ["main"] and push.get("paths") == ["content/index.json", "content/index.json.sig"],
+              f"content-deliver.yml: push must be limited to the signed index on the default branch, found {push}")
+        check((doc.get("concurrency") or {}).get("cancel-in-progress") is False, "content-deliver.yml: runs must be serialised")
+        check(set(doc["jobs"]) == {"deliver"}, f"content-deliver.yml: the only job must be deliver, found {sorted(doc['jobs'])}")
+        cond = " ".join(str(doc["jobs"]["deliver"].get("if", "")).split())
+        check("vars.PROVAFORGE_RELEASE_ENABLED == 'true'" in cond and "default_branch" in cond, "content-deliver.yml: the repository variable switch or the limit to the default branch is missing")
+        runs = "\n".join(str(s.get("run", "")) for s in doc["jobs"]["deliver"]["steps"])
+        check("provaforge.cli deliver --provaset-bin bin/provaset" in runs and "git push" not in runs,
+              "content-deliver.yml: only provaforge deliver may push, because it checks the release first")
+
+    if "version-data.yml" in docs:
+        doc, text = docs["version-data.yml"]
+        on = triggers(doc)
+        check(set(on) == {"schedule", "workflow_dispatch"}, f"version-data.yml: triggers must be schedule and workflow_dispatch, found {sorted(map(str, on))}")
+        check((doc.get("concurrency") or {}).get("cancel-in-progress") is False, "version-data.yml: runs must be serialised")
+        if check(set(doc["jobs"]) == {"read", "offer"}, f"version-data.yml: jobs must be read and offer, found {sorted(doc['jobs'])}"):
+            reads, offers = doc["jobs"]["read"], doc["jobs"]["offer"]
+            cond = " ".join(str(reads.get("if", "")).split())
+            check("vars.PROVAFORGE_VERSION_DATA_ENABLED == 'true'" in cond, "version-data.yml: the repository variable switch is missing")
+            check("default_branch" in cond, "version-data.yml: the read job must be limited to the default branch")
+            # The job that parses what others wrote has nothing to lose.
+            check(reads.get("permissions") == {"contents": "read"}, "version-data.yml: the read job must be read-only")
+            check("secrets." not in json.dumps(reads) and "github.token" not in json.dumps(reads) and "GITHUB_TOKEN" not in json.dumps(reads),
+                  "version-data.yml: the read job must have no secret and no token")
+            checkouts = [s for s in reads["steps"] if str(s.get("uses", "")).startswith("actions/checkout@")]
+            check(bool(checkouts) and all((s.get("with") or {}).get("persist-credentials") is False for s in checkouts), "version-data.yml: the read job must not keep the token in its checkout")
+            check(offers.get("needs") in ("read", ["read"]) and "always()" not in str(offers.get("if", "")), "version-data.yml: offer must depend on read")
+            fresh = [s.get("with") or {} for s in offers["steps"] if str(s.get("uses", "")).startswith("actions/checkout@")]
+            check(bool(fresh) and all(w.get("ref") == "${{ github.event.repository.default_branch }}" and w.get("fetch-depth") == 0 for w in fresh),
+                  "version-data.yml: the offer job must check out the default branch of now with its history, and not the commit that the run began with")
+            offer_runs = "\n".join(str(s.get("run", "")) for s in offers["steps"])
+            check("provaforge.cli bundle" not in offer_runs and "make content-bundle" not in offer_runs, "version-data.yml: the job that can write must not read the public lists")
+            check('provaforge.cli offer --bundles "$RUNNER_TEMP/batch"' in offer_runs and "git push" not in offer_runs, "version-data.yml: only provaforge offer may push, because it makes the report again first")
+        check("provaforge.signing" not in text and "PROVAFORGE_SIGNING_KEY" not in text, "version-data.yml: must not reference the signing key")
+
+    for name in ("content-deliver.yml", "version-data.yml"):
+        if name in docs:
+            check(re.search(r"git push[^\n]*(\$DEFAULT_BRANCH|\bmain\b)", docs[name][1]) is None, f"{name}: must never push to the default branch")
 
     if "content-propose.yml" in docs:
         doc, text = docs["content-propose.yml"]
@@ -829,7 +1008,7 @@ def check_workflows() -> None:
 MAKE_TARGETS = [
     "all", "build", "test", "vet", "fmt-check", "schema-check", "lint-content", "pytest",
     "dev-keys", "content-release-dev", "docker", "e2e", "e2e-detections", "e2e-coverage", "demo", "clean",
-    "lint-examples", "check-packaging", "check-scripts", "content-release", "content-release-index", "content-bundle", "content-lists", "sources-doc", "sources-check", "lock", "content-draft", "content-publish", "help",
+    "lint-examples", "check-packaging", "check-scripts", "content-release", "content-release-index", "content-bundle", "content-lists", "sources-doc", "sources-check", "approve-batch", "approve-version-data", "lock", "content-draft", "content-publish", "help",
 ]
 
 
@@ -873,6 +1052,11 @@ def check_makefile() -> None:
         recipe = [ln.strip() for ln in m.group(1).splitlines() if ln.strip()]
         check(recipe == ['rm -f "$(ROOT)bin/provaset"', 'rm -rf "$(ROOT)dist"'],
               f"Makefile: clean must remove only the binary and dist, found {recipe}")
+    # A target that approves is started by a person and by nothing else.
+    for other in re.finditer(r"^([A-Za-z0-9_-]+):([^\n]*)\n((?:\t[^\n]*\n?)*)", text, re.M):
+        if other.group(1) not in ("approve-batch", "approve-version-data"):
+            check(not persons_step(other.group(2).replace("approve-batch approve-version-data", "") if other.group(1) == ".PHONY" else other.group(2) + "\n" + other.group(3)),
+                  f"Makefile: target {other.group(1)} approves version data. Only a person does that")
     # No other recipe deletes.
     for other in re.finditer(r"^([A-Za-z0-9_-]+):[^\n]*\n((?:\t[^\n]*\n?)+)", text, re.M):
         if other.group(1) != "clean":
@@ -901,7 +1085,7 @@ LIMITS_PHRASES = ["No real appliance was asked", "Programs were tried with writt
                   "docs/SOURCES.md", "reviewed by a person", "named approver", "lab validation",
                   "not parity"]
 RUNBOOK_PHRASES = ["Key generation", "First release", "Rotating", "Revoking", "verification fails"]
-README_PHRASES = ["What this is", "What this is not", "Quick start", "make build", "make test", "make e2e",
+README_PHRASES = ["What this is", "What this is not", "Deploy it", "make build", "make test", "make e2e",
                   "rootfs:", "ssh://", "content pull", "review", "docs/LIMITS.md"]
 # Top-level directories whose contents other builders own. A path under one
 # of these that does not exist yet is reported as a note, not a failure.
@@ -1104,6 +1288,7 @@ SECTIONS = [
     ("scripts", check_scripts),
     ("lab on Proxmox", check_lab),
     ("workflows", check_workflows),
+    ("person's step", check_persons_step),
     ("makefile", check_makefile),
     ("worked example", check_worked_example),
     ("locks", check_locks),

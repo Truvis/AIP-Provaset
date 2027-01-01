@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -723,7 +724,12 @@ func (p *squidParser) file(ctx context.Context, file string, depth int) error {
 	if err != nil {
 		return err
 	}
-	lines := strings.Split(text, "\n")
+	// Squid leaves out comments and empty lines before it joins a line with the
+	// next one. A backslash at the end of a comment joins nothing.
+	lines := slices.DeleteFunc(strings.Split(text, "\n"), func(l string) bool {
+		l = strings.TrimLeft(l, " \t\v\f\r")
+		return l == "" || l[0] == '#'
+	})
 	for i := 0; i < len(lines); i++ {
 		line, last, open := joinContinued(lines, i, strings.TrimRight(lines[i], "\r"), strings.TrimSpace)
 		if i = last; open {

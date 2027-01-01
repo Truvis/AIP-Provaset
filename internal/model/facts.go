@@ -223,7 +223,11 @@ type ProcFact struct {
 
 // ProductFact is the version a known product reports about itself.
 type ProductFact struct {
+	// Version is what the first program in the search order reports.
 	Version string `json:"version"`
+	// Others holds the versions of further programs of the product in the
+	// places the engine knows, as far as they differ from Version.
+	Others []string `json:"others,omitempty"`
 }
 
 // UnknownFact records one fact that could not be collected.
@@ -266,6 +270,11 @@ func UnknownProc(name string) string { return "proc." + name }
 
 // UnknownProduct returns "product.<name>".
 func UnknownProduct(name string) string { return "product." + name }
+
+// UnknownProductOthers returns "product.<name>.others": more than one program
+// of the product is on the target, and the version of a further one is
+// unknown.
+func UnknownProductOthers(name string) string { return UnknownProduct(name) + ".others" }
 
 // unknownPathRE is the same pattern as $defs/unknown_path in the facts schema.
 var unknownPathRE = regexp.MustCompile(`^(os|pkg|listeners|sshd|nginx|nginx\.version|nginx\.modules|unit\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*\.(enabled|active)|(kv|file)\./[A-Za-z0-9_.@:+/-]+|(sysctl|proc|product)\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*|` +

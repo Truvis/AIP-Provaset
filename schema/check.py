@@ -13,8 +13,9 @@ It does six things and exits non-zero if any of them fails:
      definition each, with the expected outcome.
   5. Validates every line of the bundle examples in schema/testdata/bundles and makers, and
      its index, and checks that the compressed files are what make.py builds.
-  6. Checks the two schemas that only the pipeline uses (sources, list), and
-     sources/register.yaml against the first. Needs PyYAML.
+  6. Checks the schemas that only the pipeline uses (sources, list, ledger),
+     sources/register.yaml against the first and content/ledger.jsonl against
+     the last. Needs PyYAML.
 
 The Go test in this directory runs the same fixtures through the Go
 validator, so both implementations are known to agree on them.
@@ -34,7 +35,7 @@ ROOT = HERE.parent
 BASE = "https://provaset.example/schema/"
 NAMES = ["detection", "index", "facts", "report", "bundle", "catalogue", "realtest"]
 # Not part of the scanner, so the Go package does not hold them.
-PIPELINE_NAMES = ["sources", "list"]
+PIPELINE_NAMES = ["sources", "list", "ledger"]
 # The SPEC examples use two placeholders that cannot satisfy a pattern:
 # "<hex>" where a digest goes and "..." where a mitigation evidence URL goes.
 # They are replaced before validation. Nothing else is changed.
@@ -185,6 +186,12 @@ def main():
     errs = errors(make_registry(own), "sources.schema.json", register)
     checked += len(register["sources"])
     failures.extend(f"sources/register.yaml rejected: {e}" for e in errs)
+
+    both = make_registry({**schemas, **own})
+    ledger = ROOT / "content" / "ledger.jsonl"
+    for number, line in enumerate(ledger.read_text(encoding="utf-8").splitlines() if ledger.is_file() else [], 1):
+        failures.extend(f"content/ledger.jsonl, line {number}: {e}" for e in errors(both, "ledger.schema.json", json.loads(line)))
+        checked += 1
 
     for f in failures:
         print("FAIL", f)

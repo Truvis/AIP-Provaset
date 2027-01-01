@@ -1,0 +1,161 @@
+{
+  "fixture": "nginx-trusty-second-http-block",
+  "family": "debian",
+  "proves": "nginx 1.4.6 with a second http block from -g that has the rules",
+  "note": "Listener ports on 127.0.0.11 belong to Docker's embedded DNS and change on every start. Process ids change too.",
+  "commands": [
+    {
+      "name": "os-release",
+      "argv": [
+        "cat",
+        "/etc/os-release"
+      ],
+      "exit_code": 0,
+      "stdout": "cmd/os-release.stdout"
+    },
+    {
+      "name": "packages",
+      "argv": [
+        "dpkg-query",
+        "-W",
+        "-f",
+        "${binary:Package}\\t${Version}\\t${source:Package}\\t${source:Version}\\t${Architecture}\\t${db:Status-Abbrev}\\n"
+      ],
+      "exit_code": 0,
+      "note": "columns: binary package, version, source package, source version, architecture, status (ii = installed)",
+      "stdout": "cmd/packages.stdout"
+    },
+    {
+      "name": "pkg-nginx-light",
+      "argv": [
+        "dpkg-query",
+        "-s",
+        "nginx-light"
+      ],
+      "exit_code": 0,
+      "note": "the package's entry in /var/lib/dpkg/status",
+      "stdout": "cmd/pkg-nginx-light.stdout"
+    },
+    {
+      "name": "pkg-nginx-common",
+      "argv": [
+        "dpkg-query",
+        "-s",
+        "nginx-common"
+      ],
+      "exit_code": 0,
+      "note": "the package's entry in /var/lib/dpkg/status",
+      "stdout": "cmd/pkg-nginx-common.stdout"
+    },
+    {
+      "name": "nginx-v",
+      "argv": [
+        "nginx",
+        "-v"
+      ],
+      "exit_code": 0,
+      "note": "nginx writes the version to stderr",
+      "stderr": "cmd/nginx-v.stderr"
+    },
+    {
+      "name": "nginx-V",
+      "argv": [
+        "nginx",
+        "-V"
+      ],
+      "exit_code": 0,
+      "note": "version and build options, on stderr",
+      "stderr": "cmd/nginx-V.stderr"
+    },
+    {
+      "name": "nginx-T",
+      "argv": [
+        "nginx",
+        "-T"
+      ],
+      "exit_code": 1,
+      "note": "the parsed configuration with includes, on stdout",
+      "stderr": "cmd/nginx-T.stderr"
+    },
+    {
+      "name": "ss-lntu",
+      "argv": [
+        "ss",
+        "-H",
+        "-lntu"
+      ],
+      "exit_code": 0,
+      "note": "the command in the SPEC fact catalogue",
+      "stdout": "cmd/ss-lntu.stdout",
+      "stderr": "cmd/ss-lntu.stderr"
+    },
+    {
+      "name": "ss-lntup",
+      "argv": [
+        "ss",
+        "-H",
+        "-lntup"
+      ],
+      "exit_code": 0,
+      "note": "with process names (needs root)",
+      "stdout": "cmd/ss-lntup.stdout",
+      "stderr": "cmd/ss-lntup.stderr"
+    },
+    {
+      "name": "unit-symlinks",
+      "argv": [
+        "sh",
+        "-c",
+        "for d in /etc/systemd/system/*.wants; do [ -d \"$d\" ] || continue; for l in \"$d\"/*; do [ -L \"$l\" ] && printf '%s -> %s\\n' \"$l\" \"$(readlink \"$l\")\"; done; done"
+      ],
+      "exit_code": 0,
+      "note": "enablement symlinks, the fallback source for unit.enabled",
+      "stdout": "cmd/unit-symlinks.stdout"
+    },
+    {
+      "name": "ps",
+      "argv": [
+        "ps",
+        "-e",
+        "-o",
+        "pid,ppid,user,comm,args"
+      ],
+      "exit_code": 0,
+      "stdout": "cmd/ps.stdout"
+    }
+  ],
+  "files": [
+    {
+      "path": "/etc/os-release",
+      "exists": true,
+      "mode": "0644",
+      "size": 249,
+      "type": "regular file",
+      "copy": "files/etc/os-release"
+    },
+    {
+      "path": "/var/lib/dpkg/status",
+      "exists": true,
+      "mode": "0644",
+      "size": 216374,
+      "type": "regular file",
+      "note": "not copied for this fixture; see cmd/packages.stdout and the pkg-* entries"
+    },
+    {
+      "path": "/etc/nginx/nginx.conf",
+      "exists": true,
+      "mode": "0644",
+      "size": 1601,
+      "type": "regular file",
+      "copy": "files/etc/nginx/nginx.conf"
+    },
+    {
+      "path": "/etc/nginx/sites-enabled/default",
+      "exists": true,
+      "mode": "0777",
+      "size": 34,
+      "type": "symbolic link",
+      "symlink_to": "/etc/nginx/sites-available/default"
+    }
+  ]
+}

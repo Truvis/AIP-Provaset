@@ -63,7 +63,7 @@ func walked(t *testing.T, n int) *client {
 	cfg.Content.Source = filepath.Join(dir, "content")
 	signSample(t, cfg.Content.Source, private, 1)
 	cfg.ReviewDir = filepath.Join(dir, "review")
-	must(os.CopyFS(cfg.ReviewDir, os.DirFS("../../content/detections")))
+	copySamples(t, cfg.ReviewDir)
 	here := netip.MustParsePrefix("127.91.0.0/24")
 	cfg.Network.Allowed = append(cfg.Network.Allowed, here)
 	cfg.Network.Discovery = discover.Careful(here)
@@ -231,8 +231,9 @@ func walk(t *testing.T, n int) {
 func TestWalkWithoutContent(t *testing.T) {
 	c := onCopyOf(t, "")
 	crawl(t, c, 0)
-	for path, never := range map[string]string{"/detections": "Content 0", "/detections?q=CVE-2024-9999": "Content 0", "/settings/content": "1970", "/": "Content 0"} {
-		if page := c.page(path).main(); strings.Contains(page, never) || strings.Contains(page, "1 January") {
+	// An empty date reads as 1 January 0001 or 1970. Today can be 1 January too.
+	for _, path := range []string{"/detections", "/detections?q=CVE-2024-9999", "/settings/content", "/"} {
+		if page := c.page(path).main(); strings.Contains(page, "Content 0") || strings.Contains(page, "1970") || strings.Contains(page, "0001") {
 			t.Errorf("%s names content that is not there: %s", path, page)
 		}
 	}

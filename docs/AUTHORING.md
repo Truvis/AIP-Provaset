@@ -151,6 +151,18 @@ Results that do not need exposure logic:
 - A build that is not from the release, and no row or feed that knows it: `version_unknown`, with a note that names the package and says why.
 - Installed version at or above `fixed` and from the release, below `introduced`, or status `not_affected`: `not_affected`.
 
+### 2.2.1 Rows that the feeds do not give
+
+Three kinds of rows are missing in every feed, and a check without them is silent or wrong. The detection engine makes them for its own checks. Whoever writes one by hand has to ask for them.
+
+| Kind | Why | How |
+| --- | --- | --- |
+| Builds between two minor releases of Red Hat | Red Hat repairs 9.1 while 9.2 is being built. `2.4.53-11.el9` of 9.2 sorts above the fix `2.4.53-7.el9_1.5` and has the flaw | `python -m provaforge.forge widen content/detections/<ID>.json --lists DIR` says which builds the check calls clean, and `--write` adds a row and a test. It reads the change log of CentOS Stream. When that does not name the flaw it says so, and you have to look |
+| Packages of the maker | `docker-ce`, `mongodb-org-server`: the feeds of the distributions do not know them, so the check says nothing | A `binary` row for each release with the versions of the project as bounds, without a revision (`"introduced": "7.0", "fixed": "7.0.28"`), and one row for each branch. An epoch belongs in front (`5:27.1.1` for the deb of Docker, `3:27.1.1` for the rpm) |
+| Fixes that somebody has to switch on | An update can bring a setting and leave it off (Postfix and `smtpd_forbid_bare_newline`). The feed calls the updated build fixed, and it is open | The row ends where the project made the safe value the default (`3.9`), not at the version of the feed. When no version does that, the status is `unfixed`. The condition then tells the machines apart |
+
+Whoever reviews a check asks three questions about this, which the checklist of section 8 does not have yet. Does the update alone end the flaw? Does `widen` find nothing, and are the packages of the maker named? Does the program know the setting, or does it stand on a single page and not in the manual? The first blind trial had one invented setting, and both readers took it over.
+
 ### 2.3 Fact requests
 
 ```json
@@ -586,6 +598,7 @@ A fact that could not be collected is listed in the facts document under `unknow
 | `ini.<path>#<key>` | one setting of that file |
 | `httpd`, `httpd.version`, `httpd.modules`, `httpd.directives.<name>` | the httpd fact, or one part |
 | `php` | the php fact |
+| `product.<name>.others` | the version of a second program of a product, for example a hand-built nginx next to the package |
 
 Logic over unknowns is three-valued:
 
@@ -647,7 +660,7 @@ Tests are mandatory, and a failing test is a lint error. The scanner also runs t
 Required coverage:
 
 - At least one test that expects `exposed` and one that expects `not_affected`.
-- When the detection has `exposure` or `mitigations`: at least one test for `affected_not_exposed` and one for `affected_exposure_unknown`.
+- When the detection has `exposure` or `mitigations`: at least one test for `affected_not_exposed` and one for `affected_exposure_unknown`. A condition that is written `{true: true}[...]` cannot say `affected_not_exposed`, because false becomes unknown in it. It needs no test for that verdict, unless there are mitigations.
 
 Good practice beyond the minimum: one test per mitigation, one per applicability row family (deb, rpm, apk), one for a release with no row, and one for each way an optional key can be absent.
 

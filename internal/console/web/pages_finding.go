@@ -546,6 +546,9 @@ func (s *Server) aside(ctx context.Context, r *Request, page *findingPage) error
 		} else if f.Reviewed {
 			reviewed.Text = "By a person"
 		}
+		if d.Result != nil && d.Result.Automatic != nil {
+			reviewed = Pair{Name: "Made", Text: core.AutomaticDetection}
+		}
 		if f.Tier == model.TierT1 {
 			lab.Text = "Yes, on vulnerable, fixed and switched-off machines"
 		}

@@ -1,0 +1,9 @@
+Package: nginx
+Status: install ok installed
+Priority: optional
+Section: httpd
+Maintainer: lab <lab@invalid>
+Architecture: amd64
+Source: nginx
+Version: 1:1.22.1-9+deb12u6
+Description: rebuild with an epoch

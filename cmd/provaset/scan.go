@@ -353,6 +353,9 @@ func (a *app) reportWarnings(rep *model.Report) {
 			a.warnf("%s: %s", b.Path, bundleTrouble(b))
 		}
 	}
+	if x := rep.Content.Added; x != nil && x.Status != model.BundleCurrent {
+		a.warnf("the automatic detections are not those of today: %s", x.Reason)
+	}
 	for _, tr := range rep.Targets {
 		if tr.Error != "" {
 			a.warnf("target %s was not scanned: %s", tr.Target, tr.Error)

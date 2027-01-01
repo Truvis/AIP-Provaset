@@ -55,12 +55,19 @@ master_key_file: /secrets/console/master.key
 
 content:
   # Where the signed detection content lives: an https:// base URL, a
-  # directory or a file:// URL. Replace OWNER and REPO.
-  source: https://raw.githubusercontent.com/OWNER/REPO/main/content
+  # directory or a file:// URL. Replace OWNER and REPO. The branch content-live
+  # holds each release with all its files.
+  source: https://raw.githubusercontent.com/OWNER/REPO/content-live/content
 
   # Public keys that may sign content, one JSON file per key. Put them there
   # yourself. Do not fill the directory from the content source.
   trust_dir: /trust
+
+  # Detections that a program writes each day and that no person has read
+  # (docs/SPEC.md section 7.5). They are asked for only when trust_dir has a key
+  # in only-add/, and they can find more and never hide anything. Without this
+  # line they come from added/ in the source above.
+  # added_source: https://raw.githubusercontent.com/OWNER/REPO/content-live/content/added
 
   # Where the active content is kept. It must survive a restart, or the check
   # against older content starts from zero.

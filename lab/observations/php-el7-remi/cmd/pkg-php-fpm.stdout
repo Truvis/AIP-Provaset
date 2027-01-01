@@ -1,0 +1,16 @@
+Name        : php-fpm
+Version     : 7.2.10
+Release     : 1.el7.remi
+Architecture: x86_64
+Install Date: Fri Dec 25 05:14:48 2026
+Group       : Unspecified
+Size        : 0
+License     : none
+Signature   : (none)
+Source RPM  : php-7.2.10-1.el7.remi.src.rpm
+Build Date  : Fri Dec 25 05:13:05 2026
+Build Host  : localhost
+Relocations : (not relocatable)
+Summary     : Package entry for a test, without a program
+Description :
+Package entry for a test, without a program.

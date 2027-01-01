@@ -1,0 +1,38 @@
+id: listening-service
+version: 1
+status: ready
+name: The program listens on a port that others can reach
+f4: [listening service]
+reader_view: >-
+  Choose this when the documents say that only a program that listens on a named port, or on an address other than the
+  machine itself, is open, and no setting is named.
+facts: [instances]
+form:
+  - {slot: program, type: program, required: true, from: [precondition.program], ask: "Which program has to listen for the flaw to be reached?"}
+  - {slot: port, type: port, required: false, from: [precondition.values], ask: "Which port does the program have to listen on, and is it tcp or udp? Is any other port as bad?"}
+  - {slot: carriers, type: carriers, required: true, from: [flawed_part.package], ask: "Which installed packages hold the file with the flawed code, on each platform the documents name?"}
+expression:
+  of_program: 'any_instance({{program}}, i, {{port}}) || (any_instance({{program}}, i, true) ? {{unknown}} : false)'
+not_exposed: {allowed: true, needs: [complete_statement, live, all_instances_known], proof: "Nothing runs or starts the program. An instance that listens on the machine itself only gives unknown, because the next start can differ."}
+highest_tier: T3
+never_says:
+  - That a program is safe because it listens on the machine itself only.
+  - Who can reach the port through a firewall.
+  - Anything but unknown on an offline image.
+states:
+  sets: [rows, server]
+  extra:
+    - {id: listens-on-all-addresses, covers: switched_on, make: {setting: none}, truth: exposed, answers: {live_root: [E], live_user: [E, U], offline: [U]}, never: [affected_not_exposed, not_affected], level: container}
+    - {id: listens-on-loopback, covers: switched_off, make: {setting: safe}, truth: not_exposed, answers: {live_root: [U], live_user: [U], offline: [U]}, never: [not_affected], level: container}
+    - {id: packaged-default, covers: default, make: {setting: none}, truth: by_test, answers: {live_root: [N, U], live_user: [N, U], offline: [U]}, never: [not_affected], level: systemd}
+    - {id: processes-hidden, covers: unreadable, make: {setting: none, file: closed}, truth: exposed, answers: {live_root: [E], live_user: [U, E], offline: [U]}, never: [affected_not_exposed, not_affected], level: container}
+  without:
+    set_twice: no setting is read
+    overridden: "the class start-options-elsewhere changes where it listens"
+proof: {version: package_version, setting: none, running: open_port}
+recipe: {needs: systemd, notes: "Two starts of the program, one on all addresses and one on the machine itself."}
+texts:
+  met: "{{program_name}} listens on an address that other machines can reach."
+  not_met: "Nothing runs {{program_name}} and nothing starts it on its own."
+  description: "A running {{program_name}} listens on an address other than the machine itself. Unknown when it is set to start and does not listen now."
+example: {program: named, port: {proto: udp, port: 53}, carriers: [{package: bind9, manager: dpkg, epoch: "1"}]}

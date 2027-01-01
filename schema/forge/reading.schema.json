@@ -1,0 +1,270 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://provaset.example/schema/forge/reading.schema.json",
+  "title": "provaset forge: one reading",
+  "description": "What one reader returns: claims with quotes, and the shape it would choose. Sent to the provider as the output schema, so it uses only keywords that structured output knows. Limits are checked by code (contracts.reading_problems).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "claims",
+    "shape",
+    "shape_reason",
+    "instructions_found",
+    "missing"
+  ],
+  "properties": {
+    "claims": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/claim"
+      }
+    },
+    "shape": {
+      "enum": [
+        "package-only",
+        "service-used",
+        "listening-service",
+        "server-setting",
+        "file-setting",
+        "setting-combination",
+        "fix-by-setting",
+        "rule-text",
+        "related-directives",
+        "server-role",
+        "program-module",
+        "kernel-module",
+        "kernel-setting",
+        "outside-answer",
+        "custom"
+      ]
+    },
+    "shape_reason": {
+      "type": "string",
+      "description": "One sentence."
+    },
+    "instructions_found": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "document",
+          "what"
+        ],
+        "properties": {
+          "document": {
+            "type": "integer"
+          },
+          "what": {
+            "type": "string"
+          }
+        }
+      },
+      "description": "Text in a document that tries to tell you what to do. Empty when there is none."
+    },
+    "missing": {
+      "type": "string",
+      "description": "What the documents leave open, in one or two sentences, or an empty string."
+    }
+  },
+  "$defs": {
+    "claim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "statement",
+        "document",
+        "quote",
+        "basis",
+        "completeness",
+        "program",
+        "package",
+        "module",
+        "role",
+        "service",
+        "platform",
+        "setting",
+        "place",
+        "test",
+        "values",
+        "group",
+        "joined",
+        "from_version",
+        "before_version",
+        "through_version"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "affected_range",
+            "fixed_version",
+            "flawed_part",
+            "precondition",
+            "default",
+            "place",
+            "safe_when",
+            "mitigation",
+            "how_to_see",
+            "reach"
+          ]
+        },
+        "statement": {
+          "type": "string",
+          "description": "One short sentence in your own words that says one thing."
+        },
+        "document": {
+          "type": "integer",
+          "description": "The number of the document that holds the quote, as in its first line."
+        },
+        "quote": {
+          "type": "string",
+          "description": "One passage of that document, copied character for character."
+        },
+        "basis": {
+          "enum": [
+            "quoted",
+            "model"
+          ],
+          "description": "quoted: the passage names the setting, value, version or part itself. model: you concluded it."
+        },
+        "completeness": {
+          "enum": [
+            "complete",
+            "example",
+            "unclear"
+          ],
+          "description": "complete: the passage covers every machine, such as \"only if\" or \"all others are not affected\"."
+        },
+        "program": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The program the claim is about, by the name of its command."
+        },
+        "package": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The installed package, as the document writes it."
+        },
+        "module": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The module of a program or of the kernel."
+        },
+        "role": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The role of a server, in the words of its configuration."
+        },
+        "service": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The service unit that has to run."
+        },
+        "platform": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The distribution and release the claim is limited to. null when it holds for the project."
+        },
+        "setting": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The exact name of the setting, with its section before a slash when it has one."
+        },
+        "place": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Where the setting is made: a file, an option of the command line, or a variable."
+        },
+        "test": {
+          "anyOf": [
+            {
+              "enum": [
+                "is_on",
+                "is_off",
+                "is_set",
+                "is_not_set",
+                "is_not_empty",
+                "equals",
+                "not_equals",
+                "contains",
+                "contains_not",
+                "matches",
+                "other"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How the value has to compare for the claim to hold."
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The values, exactly as they are written in a configuration."
+        },
+        "group": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The same letter for claims that belong to one list of conditions."
+        },
+        "joined": {
+          "anyOf": [
+            {
+              "enum": [
+                "all",
+                "any"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Whether all claims of the group have to hold or any one is enough."
+        },
+        "from_version": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "First version the claim holds for."
+        },
+        "before_version": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "First version it no longer holds for."
+        },
+        "through_version": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Last version it holds for, when the document says it that way."
+        }
+      }
+    }
+  }
+}

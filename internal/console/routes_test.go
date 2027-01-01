@@ -67,7 +67,7 @@ func newEstate(t *testing.T) *estateOf {
 	}
 	must(installed.Close())
 	cfg.ReviewDir = filepath.Join(dir, "review")
-	must(os.CopyFS(cfg.ReviewDir, os.DirFS("../../content/detections")))
+	copySamples(t, cfg.ReviewDir)
 	here := netip.MustParsePrefix("127.91.0.0/24")
 	cfg.Network.Allowed = append(cfg.Network.Allowed, here)
 	cfg.Network.Discovery = discover.Careful(netip.MustParsePrefix("127.91.0.8/29"), here)
@@ -159,7 +159,8 @@ func TestEveryRoute(t *testing.T) {
 	if a = c.send("GET", "/machines/import/template", "", nil); a.status != 200 || !strings.HasPrefix(string(a.body), "name,address,") {
 		t.Errorf("the template: %d %s", a.status, a.body)
 	}
-	list := "name,address,port,user,credential,tags,owner\nmail-01,127.91.0.77,22,provaset,fleet,mail,Platform\nmail-02,,22,,fleet,,\n"
+	// Port 1: a computer that runs the tests can have an ssh server of its own on 22.
+	list := "name,address,port,user,credential,tags,owner\nmail-01,127.91.0.77,1,provaset,fleet,mail,Platform\nmail-02,,22,,fleet,,\n"
 	a = c.page("/machines/import").submit("/machines/import", nil, 200, "", upload{"csv", "machines.csv", []byte(list)}).has("2 lines, 1 needs a correction", "Enter a name or an IP address")
 	if bad := a.submit("/machines/import", url.Values{"do": {"problems"}}, 200, ""); !strings.Contains(string(bad.body), "mail-02") || strings.Contains(string(bad.body), "mail-01") {
 		t.Errorf("the lines with a problem: %s", bad.body)
@@ -628,7 +629,11 @@ func reportsAndMessages(t *testing.T, c *client, machine, schedule string) {
 	c.page("/reports/plans/"+after, "It runs when the scan of the schedule has ended")
 	monthly := c.page("/reports/new?type=executive").submit("/reports", url.Values{"when": {"plan"}, "every": {"month"}, "mday": {"1"}, "time": {"07:00"}, "pname": {"Every month"}, "period": {"month"}, "format": {"html"}}, 303, "/reports/plans/"+anID)
 	to := "/reports/plans/" + monthly.id()
-	monthly.follow("The report Every month is planned", "1 January")
+	next := time.Now().UTC()
+	if next = time.Date(next.Year(), next.Month(), 1, 7, 0, 0, 0, time.UTC); !next.After(time.Now()) {
+		next = next.AddDate(0, 1, 0)
+	}
+	monthly.follow("The report Every month is planned", next.Format("2 January"))
 	c.page("/reports/plans", "2 of 2 are on")
 	c.page(to).submit(to, url.Values{"do": {"off"}}, 303, to)
 	c.page(to, "Switch on").submit(to, url.Values{"do": {"on"}}, 303, to)

@@ -1,0 +1,51 @@
+id: kernel-module
+version: 1
+status: ready
+name: A module of the kernel can be used
+f4: [module loaded]
+reader_view: >-
+  Choose this when the flaw is in one part of the operating system kernel that is a loadable module, and a vendor names
+  the module or a way to block it.
+facts: [kmod, kernel]
+form:
+  - {slot: modules, type: names, required: true, from: [flawed_part.module], ask: "Which kernel modules hold the flawed code? Give their names."}
+  - {slot: reach, type: module_reach, required: true, from: [precondition.test], ask: "Is it enough that the module can be loaded on demand, or must it be loaded already?"}
+  - {slot: also_blocked, type: names, required: false, from: [mitigation.values], ask: "Which other modules does the vendor block together with it?"}
+  - {slot: boot_functions, type: names, required: false, from: [mitigation.values], ask: "Which function names does the vendor block on the boot line?"}
+  - {slot: carriers, type: carriers, required: true, from: [flawed_part.package], ask: "Which installed packages hold the flawed code, on each platform the documents name?"}
+expression:
+  of_kernel: '{{module_usable}}'
+not_exposed: {allowed: true, needs: [complete_statement, live], proof: "The module is not loaded, not built in, and blocked by an install line or not there at all. A blacklist line is no proof."}
+highest_tier: T3
+tier_note: "T1 needs a virtual machine: a container has the kernel of its host."
+never_says:
+  - Not exposed on an offline image, because nobody knows what is loaded.
+  - That the block holds after the next start, when it comes from the boot line or a temporary directory.
+  - That limits for ordinary accounts protect the machine.
+  - Anything about a container apart from its host.
+states:
+  sets: []
+  extra:
+    - {id: fixed-kernel-runs, covers: rows, make: {package: fixed}, truth: not_affected, answers: {live_root: [F], live_user: [F], offline: [F]}, never: [exposed], level: vm}
+    - {id: fixed-kernel-waits-for-restart, covers: old_process, make: {package: fixed, process: older_than_program}, truth: exposed, answers: {live_root: [E], live_user: [E], offline: [F, V]}, never: [], level: vm}
+    - {id: kernel-of-another-origin, covers: rows, make: {package: other_release}, truth: exposed, answers: {live_root: [E, V], live_user: [E, V], offline: [E, V]}, never: [not_affected, affected_not_exposed], level: facts}
+    - {id: module-loaded, covers: switched_on, make: {}, truth: exposed, answers: {live_root: [E], live_user: [E], offline: [E, U]}, never: [affected_not_exposed, not_affected], level: vm}
+    - {id: module-there-and-not-blocked, covers: default, make: {setting: not_set}, truth: by_test, answers: {live_root: [E, U], live_user: [E, U], offline: [E, U]}, never: [affected_not_exposed, not_affected], level: facts}
+    - {id: module-blocked-and-not-loaded, covers: switched_off, make: {setting: safe}, truth: not_exposed, answers: {live_root: [N], live_user: [N], offline: [U]}, never: [exposed, not_affected], level: vm}
+    - {id: module-blocked-and-still-loaded, covers: overridden, make: {setting: safe, process: older_than_text}, truth: exposed, answers: {live_root: [E], live_user: [E], offline: [U]}, never: [affected_not_exposed, not_affected], level: vm}
+    - {id: module-built-in-and-blocked, covers: overridden, make: {setting: safe}, truth: exposed, answers: {live_root: [E], live_user: [E], offline: [E, U]}, never: [affected_not_exposed, not_affected], level: facts}
+    - {id: only-a-blacklist-line, covers: overridden, make: {setting: odd_spelling}, truth: exposed, answers: {live_root: [E, U], live_user: [E, U], offline: [E, U]}, never: [affected_not_exposed, not_affected], level: vm}
+    - {id: blocked-in-one-file-and-allowed-in-another, covers: set_twice, make: {setting: safe_then_vulnerable}, truth: by_test, answers: {live_root: [N, E], live_user: [N, E], offline: [U, E]}, never: [not_affected], level: container}
+    - {id: function-blocked-on-the-boot-line, covers: overridden, make: {setting: safe, where: command_line}, truth: not_exposed, answers: {live_root: [U], live_user: [U], offline: [E, U]}, never: [not_affected], level: vm}
+    - {id: module-not-there, covers: absent, make: {package: sibling_only}, truth: not_exposed, answers: {live_root: [N], live_user: [N], offline: [U, N]}, never: [exposed, not_affected], level: facts}
+    - {id: kernel-directory-missing, covers: unreadable, make: {file: missing}, truth: by_test, answers: {live_root: [U], live_user: [U], offline: [U]}, never: [affected_not_exposed, not_affected], level: container}
+  without:
+    two_instances: one kernel runs
+    stopped: a kernel does not stop
+proof: {version: kernel_release, setting: modprobe_dry_run, running: loaded_modules}
+recipe: {needs: vm, notes: "Containers show the reading of the modprobe files only. Loaded, built in and the boot line need a virtual machine."}
+texts:
+  met: "The kernel module {{module_names}} can be used on this machine."
+  not_met: "The kernel module {{module_names}} is not loaded and cannot be loaded."
+  description: "One of {{module_names}} is loaded, built into the kernel, or there without a block. A blacklist line does not count as a block."
+example: {modules: [dccp], reach: loadable, also_blocked: [], boot_functions: [], carriers: [{package: linux, manager: dpkg, epoch: null}]}

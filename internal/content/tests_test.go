@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"provaset/internal/model"
 	"provaset/internal/realtest"
@@ -27,12 +28,46 @@ func touchesNow(raw []byte) []byte {
 // publishTests writes real-tests.json for the index that is published now.
 func (f *fixture) publishTests(key model.PrivateKey, tests ...[]byte) {
 	f.t.Helper()
-	raw, sig, err := PackTests(tests, mustRead(f.t, filepath.Join(f.source, IndexFile)), key)
+	f.publishTestsBack(key, nil, tests...)
+}
+
+func (f *fixture) publishTestsBack(key model.PrivateKey, takenBack []string, tests ...[]byte) {
+	f.t.Helper()
+	raw, sig, err := PackTests(tests, takenBack, mustRead(f.t, filepath.Join(f.source, IndexFile)), key)
 	if err != nil {
 		f.t.Fatal(err)
 	}
 	mustWrite(f.t, filepath.Join(f.source, RealTestsFile), raw)
 	mustWrite(f.t, filepath.Join(f.source, RealTestsSignatureFile), sig)
+}
+
+// addTests publishes tests in the part that only adds.
+func (a *adder) addTests(key model.PrivateKey, takenBack []string, tests ...[]byte) {
+	a.t.Helper()
+	part := *a.fixture
+	part.source = filepath.Join(a.source, AddedDir)
+	part.publishTestsBack(key, takenBack, tests...)
+}
+
+// all are the tests that run, those of the part that only adds with a plus, and why others
+// do not.
+func all(set *Set) string {
+	tests, info := set.AllTests()
+	var out []string
+	for _, t := range tests {
+		mark := ""
+		if t.Added {
+			mark = "+"
+		}
+		if t.Reviewed() {
+			mark += "read "
+		}
+		out = append(out, mark+t.ID)
+	}
+	for _, x := range info.Skipped {
+		out = append(out, "not "+x.ID+": "+x.Reason)
+	}
+	return strings.Join(append(out, info.Problems...), "; ")
 }
 
 func names(tests []realtest.Loaded) string {
@@ -52,8 +87,8 @@ func TestRealTestsComeWithTheContent(t *testing.T) {
 	f.publishTests(f.priv, testFile(t, "kernel"), touchesNow(testFile(t, "web")))
 	check := func(way string, set *Set) {
 		t.Helper()
-		if names(set.AllTests()) != "kernel-bpf,web-writes" || set.TestsInfo.Loaded != 2 || len(set.TestsInfo.Problems)+len(set.TestsInfo.Skipped) != 0 {
-			t.Errorf("%s: %s %+v", way, names(set.AllTests()), set.TestsInfo)
+		if all(set) != "kernel-bpf; read web-writes" || set.TestsInfo.Loaded != 2 || len(set.TestsInfo.Problems)+len(set.TestsInfo.Skipped) != 0 {
+			t.Errorf("%s: %s %+v", way, all(set), set.TestsInfo)
 			return
 		}
 		if set.Tests[0].Reviewed() || !set.Tests[1].Reviewed() {
@@ -194,5 +229,72 @@ func TestOlderEnginesSeeNoTests(t *testing.T) {
 	set := f.mustPull(func(o *PullOptions) { o.EngineVersion = "0.4.0" })
 	if len(set.Detections) != 3 || len(set.Tests) != 0 || len(set.TestsInfo.Problems) != 1 || !strings.Contains(set.TestsInfo.Problems[0], "newer engine") {
 		t.Errorf("%d detections, %+v", len(set.Detections), set.TestsInfo)
+	}
+}
+
+// TestTheKeyThatAddsBringsQuestionsOnly: what comes with a key that may only add counts as
+// read by nobody, whatever it says, and the first part has the last word.
+func TestTheKeyThatAddsBringsQuestionsOnly(t *testing.T) {
+	signed := func(raw []byte) []byte {
+		return bytes.Replace(raw, []byte(`"reviewed_by": []`), []byte(`"reviewed_by": ["Jane Example"]`), 1)
+	}
+	kernel, web := signed(testFile(t, "kernel")), signed(testFile(t, "web"))
+	for name, c := range map[string]struct {
+		publish func(a *adder)
+		want    string // the start of it
+	}{
+		"a question": {func(a *adder) { a.addTests(a.priv, nil, kernel) }, "+kernel-bpf"},
+		"beside those of the first part": {func(a *adder) {
+			a.publishTests(a.fixture.priv, web)
+			a.addTests(a.priv, nil, kernel)
+		}, "+kernel-bpf; read web-writes"},
+		"one that touches, with the name of a person": {func(a *adder) { a.addTests(a.priv, nil, touchesNow(testFile(t, "web")), kernel) }, "+kernel-bpf; not web-writes: "},
+		"the name of one of the first part": {func(a *adder) {
+			a.publishTests(a.fixture.priv, kernel)
+			a.addTests(a.priv, nil, bytes.Replace(kernel, []byte(`"bpf-program"`), []byte(`"io-uring"`), 1))
+		}, "read kernel-bpf; not kernel-bpf: the part that persons have read has a test"},
+		"one that the first part takes back": {func(a *adder) {
+			a.publishTestsBack(a.fixture.priv, []string{"kernel-bpf"}, web)
+			a.addTests(a.priv, nil, kernel)
+		}, "read web-writes; not kernel-bpf: the part that persons have read takes it back"},
+		"it takes one of the first part back": {func(a *adder) {
+			a.publishTests(a.fixture.priv, web)
+			a.addTests(a.priv, []string{"web-writes"}, kernel)
+		}, "read web-writes; the part that only adds: the real tests take one back"},
+		"its key signs those of the first part":       {func(a *adder) { a.publishTests(a.priv, kernel) }, "index is signed with a key that is not trusted"},
+		"the other key signs those of the added part": {func(a *adder) { a.addTests(a.fixture.priv, nil, kernel) }, "the part that only adds: "},
+		"those of the first part, copied with their signature": {func(a *adder) {
+			a.publishTests(a.fixture.priv, web)
+			for _, x := range []string{RealTestsFile, RealTestsSignatureFile} {
+				mustWrite(t, filepath.Join(a.source, AddedDir, x), mustRead(t, filepath.Join(a.source, x)))
+			}
+		}, "read web-writes; the part that only adds: "},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := withAdder(t)
+			a.publish(5, own(t, "CVE-2099-0001"))
+			a.add(1, own(t, "CVE-2099-0002"))
+			c.publish(a)
+			for way, set := range map[string]*Set{"pull": a.mustPull(), "directory": must(loadDir(a.source, a.trust, false, a.now))(t), "state": must(loadActive(a.state, a.now))(t)} {
+				want := c.want
+				if way == "state" { // why a file is missing is known to the pull that looked
+					want, _, _ = strings.Cut(want, "the part that only adds: ")
+					want, _, _ = strings.Cut(want, "index is signed")
+				}
+				if got := all(set); !strings.HasPrefix(got, strings.TrimSuffix(want, "; ")) || want == "" && got != "" {
+					t.Errorf("%s: %s", way, got)
+				}
+				validateContentInfo(t, set.Info(a.now))
+			}
+		})
+	}
+	// Past its expiry the added part asks nothing any more.
+	a := withAdder(t)
+	a.publish(5, own(t, "CVE-2099-0001"))
+	a.add(1, own(t, "CVE-2099-0002"))
+	a.addTests(a.priv, nil, kernel)
+	a.mustPull()
+	if set := must(loadActive(a.state, a.now.Add(20*24*time.Hour)))(t); !strings.HasPrefix(all(set), "not kernel-bpf: the part that only adds is past its expiry") {
+		t.Error(all(set))
 	}
 }

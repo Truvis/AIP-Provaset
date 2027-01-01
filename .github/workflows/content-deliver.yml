@@ -1,0 +1,77 @@
+# Put a merged release where scanners pull it: the branch content-live.
+#
+# The default branch holds the signed index and the detections, and not the
+# files of version data: about 10 MB for each batch would stay in its history
+# for ever. content-live holds everything that the index names, in one folder
+# "content", as one commit without a parent. Each release replaces it, so the
+# branch has no history. A scanner pulls
+#
+#   https://raw.githubusercontent.com/OWNER/REPO/content-live/content
+#
+# The program checks before it pushes: the signature against the public keys in
+# content/keys, the end date, that no newer release is there already, the digest
+# of every file, and that the scanner takes all of it. Then the branch moves from
+# one complete state to the next, or not at all.
+#
+# It has no secret and signs nothing. A branch that somebody changes is of no
+# use to him: scanners check the signature and refuse to go back.
+#
+# It does nothing unless the repository variable PROVAFORGE_RELEASE_ENABLED is
+# "true". Started by hand it delivers the release of the default branch again.
+name: content-deliver
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "content/index.json"
+      - "content/index.json.sig"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: content-deliver
+  cancel-in-progress: false
+
+jobs:
+  deliver:
+    name: Deliver the release to scanners
+    if: >-
+      vars.PROVAFORGE_RELEASE_ENABLED == 'true'
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # content-added writes the folder content/added of the same branch. Each waits for the other.
+    concurrency:
+      group: content-live
+      cancel-in-progress: false
+    permissions:
+      contents: write   # push content-live
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          # The token stays in the checkout because the last step pushes.
+          persist-credentials: true
+      - uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c # v6.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6.1.0
+        with:
+          python-version: "3.12"
+      # The pipeline runs from the checkout. Only its packages are installed.
+      - name: Install the pinned packages
+        run: |
+          python -m pip install --require-hashes --only-binary :all: --no-deps -r pipeline/requirements.lock
+      - name: Build the scanner
+        run: make build
+      - name: Check the release and put it on content-live
+        env:
+          PYTHONPATH: pipeline
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python -m provaforge.cli deliver --provaset-bin bin/provaset

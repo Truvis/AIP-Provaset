@@ -1,12 +1,13 @@
 #!/bin/sh
-# Installs what Provaset needs on this machine, builds it and starts it.
+# Installs what Provaset needs on this machine, fetches it and starts it.
 #
 #   scripts/install.sh --dry-run    only show what would happen
 #   scripts/install.sh              do it, with a question before each change
 #
 #   --yes          answer yes to every question
 #   --dry-run      change nothing and show each command
-#   --no-build     do not build the images, use the ones that are there
+#   --build        build the images here and do not fetch them from GitHub
+#   --no-build     neither fetch nor build, use the images that are there
 #   --no-start     do not start the scanner in the background at the end
 #   --help         this text
 #
@@ -20,7 +21,9 @@
 #   2. Docker Engine from the official repository of Docker
 #      (download.docker.com). The key of the repository is compared with the
 #      fingerprint in this script before the system trusts it
-#   3. the images: the scanner, and a helper that signs content and prints reports
+#   3. the images: the scanner, and a helper that signs content and prints
+#      reports. GitHub has built them from the source code of this version. When
+#      there are none for it, they are built here
 #   4. a data directory with a key pair for scans over SSH and a key pair that
 #      signs detection content on this machine
 #   5. the signed detection content
@@ -43,6 +46,7 @@ while [ "$#" -gt 0 ]; do
     case $1 in
         --yes) ASSUME_YES=yes ;;
         --dry-run) DRY_RUN=yes ;;
+        --build) BUILD_HERE=yes ;;
         --no-build) build=no ;;
         --no-start) start=no ;;
         -h | --help) help; exit 0 ;;
@@ -150,16 +154,16 @@ if [ "$build" = no ]; then
         done
         take_program
     fi
-    say "Not built, because --no-build was given."
+    say "The images that are there are used, because --no-build was given."
 else
-    say "The source code of this project becomes two images. The first time this downloads about"
-    say "400 MB and takes 3 to 15 minutes. After that only what changed is built."
+    say "Provaset consists of two images: the scanner, and a helper for its content."
     if [ "$DRY_RUN" = yes ]; then
-        say "  would build: $SCANNER_IMAGE from Dockerfile"
-        say "  would build: $TOOLS_IMAGE from scripts/tools/Dockerfile"
+        [ "$BUILD_HERE" = yes ] || say "  would fetch: both from $READY_IMAGES, when they belong to this version"
+        say "  would build, when there are none: $SCANNER_IMAGE from Dockerfile"
+        say "  would build, when there are none: $TOOLS_IMAGE from scripts/tools/Dockerfile"
     else
-        ask "Build them now?" || fail "The images are needed."
-        build_images "$SCANNER_IMAGE" "$TOOLS_IMAGE"
+        ask "Get them now?" || fail "The images are needed."
+        get_images "$SCANNER_IMAGE" "$TOOLS_IMAGE"
         take_program
     fi
 fi

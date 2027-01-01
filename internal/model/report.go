@@ -61,6 +61,9 @@ type Finding struct {
 	// Tried says what real tests found out about the doors that an attacker needs for this
 	// flaw. The entry of the target has the details. No test closes a finding.
 	Tried []TriedDoor `json:"tried,omitempty"`
+	// Automatic is what a detection says that a program has made and that no person has
+	// read (SPEC section 7.5). It can raise the verdict above and never lower it.
+	Automatic *Automatic `json:"automatic,omitempty"`
 	// Evidence lists the facts the verdict rests on: canonical-style paths
 	// and parsed values. Never raw file content.
 	Evidence []FactValue `json:"evidence"`
@@ -299,6 +302,41 @@ type ContentInfo struct {
 	Bundles []BundleInfo `json:"bundles,omitempty"`
 	// Tests says what became of the real tests of the content. Nil when it has none.
 	Tests *TestsInfo `json:"tests,omitempty"`
+	// Added is the part that a program has made and that may only add. Nil when this
+	// scanner trusts no key for it.
+	Added *AddedInfo `json:"added,omitempty"`
+}
+
+// AutomaticReview is the review text of a finding that only such a detection makes.
+const AutomaticReview = "made automatically, not reviewed"
+
+// Automatic is the statement of a detection from the part of the content that may only
+// add, after the rules for that part.
+type Automatic struct {
+	Verdict Verdict `json:"verdict"` // exposed, affected_exposure_unknown or version_unknown
+	Basis   Basis   `json:"basis"`
+	// Text says in a sentence what it rests on.
+	Text string `json:"text"`
+	// HeldBack is what it would say if a person had read it: affected_not_exposed.
+	HeldBack Verdict `json:"held_back,omitempty"`
+}
+
+// AddedInfo describes the part of the content that may only add: detections that a
+// program has made and that no person has read (SPEC section 7.5).
+type AddedInfo struct {
+	// Status says which copy is in use, as for a bundle. Reason says why it is not the
+	// one that the source offers, or why there is none.
+	Status BundleStatus `json:"status"`
+	Reason string       `json:"reason,omitempty"`
+	// The rest describes the copy in use. Its version is the minute in which it was made.
+	ContentVersion    int64              `json:"content_version,omitempty"`
+	GeneratedAt       time.Time          `json:"generated_at,omitzero"`
+	ExpiresAt         time.Time          `json:"expires_at,omitzero"`
+	Stale             bool               `json:"stale,omitempty"`
+	Source            string             `json:"source,omitempty"`
+	KeyID             string             `json:"key_id,omitempty"`
+	DetectionsLoaded  int                `json:"detections_loaded"`
+	DetectionsSkipped []SkippedDetection `json:"detections_skipped,omitempty"`
 }
 
 // BundleStatus says which copy of a bundle is in use.
@@ -472,8 +510,8 @@ type Summary struct {
 // Version 1.2 adds links to threat reports, on the branch of the console. Version 1.3 adds
 // unless to findings, place to affected packages, not_compared to targets, and device and
 // parts to the summary of the facts. Versions 1.4 and 1.5 belong to other branches. Version 1.6
-// adds tried to findings and targets, and tests to the content block. A report of an earlier
-// version has none of what a later one adds and is still valid.
+// adds tried and automatic to findings, tried to targets, and tests and added to the content
+// block. A report of an earlier version has none of what a later one adds and is still valid.
 const ReportSchemaVersion = "1.6"
 
 // reportSchema10 is the version before that.

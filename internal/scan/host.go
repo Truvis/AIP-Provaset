@@ -69,13 +69,14 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 	}
 	results.join(j, tr)
 	beside(tr, containers)
+	var earlier []Earlier
 	if s.opts.OnResult != nil {
-		var earlier []Earlier
 		if s.opts.Earlier != nil {
 			earlier = s.opts.Earlier(tr.Target)
 		}
 		*found = results.follow(*found, earlier, s.skipped)
 	}
+	s.add(ctx, t, tr, facts, results, j, found, earlier)
 	if t.Live() {
 		// The end of the time of the target releases a call that waits for the other side.
 		defer context.AfterFunc(ctx, func() { t.Close() })()
@@ -210,10 +211,23 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport) (*model.Fact
 	if err := collect.Parts(ctx, t, facts, s.data.HasParts, s.wantsPart); err != nil {
 		return nil, nil, err
 	}
-	options := s.evalFor(facts)
+	if err := s.ask(ctx, t, facts, s.dets, s.evalFor(facts)); err != nil {
+		return nil, nil, err
+	}
+	// Only now is it known that nothing else is asked, so the processes are
+	// listed once more.
+	containers, err := collect.Last(ctx, t, facts, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	return facts, containers, nil
+}
+
+// ask collects what detections need: steps 3 and 4 of collect.
+func (s *scanner) ask(ctx context.Context, t collect.Transport, facts *model.Facts, dets []*model.Detection, options eval.Options) error {
 	asked := map[string]bool{}
 	var products []model.FactRequest
-	for _, det := range s.dets {
+	for _, det := range dets {
 		for _, r := range eval.Need(det, facts, options) {
 			if r.Fact == model.FactProduct && !asked[r.ID()] {
 				asked[r.ID()] = true
@@ -223,14 +237,14 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport) (*model.Fact
 	}
 	if len(products) > 0 {
 		if err := collect.Extend(ctx, t, facts, products); err != nil {
-			return nil, nil, err
+			return err
 		}
 	}
 	served := map[model.FactRequest]bool{}
 	for {
 		var rest []model.FactRequest
 		aside, wanted := map[string]bool{}, map[string]bool{}
-		for _, det := range s.dets {
+		for _, det := range dets {
 			for _, r := range eval.Need(det, facts, options) {
 				if !asked[r.ID()] && !served[r] {
 					rest = append(rest, r)
@@ -247,7 +261,7 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport) (*model.Fact
 		}
 		rest = union(rest)
 		if err := collect.Extend(ctx, t, facts, rest); err != nil {
-			return nil, nil, err
+			return err
 		}
 		for _, r := range rest {
 			served[r] = true
@@ -256,13 +270,7 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport) (*model.Fact
 		// nobody can say is no gap in what was read about the machine.
 		facts.Unknown = slices.DeleteFunc(facts.Unknown, func(u model.UnknownFact) bool { return aside[u.Path] && !wanted[u.Path] })
 	}
-	// Only now is it known that nothing else is asked, so the processes are
-	// listed once more.
-	containers, err := collect.Last(ctx, t, facts, nil)
-	if err != nil {
-		return nil, nil, err
-	}
-	return facts, containers, nil
+	return nil
 }
 
 // wantsPart reports whether the content says anything about a program or a library.

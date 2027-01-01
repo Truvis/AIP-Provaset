@@ -1,9 +1,10 @@
-// Command enginecheck runs three commands of the scanner with the scanner's
+// Command enginecheck runs four commands of the scanner with the scanner's
 // own packages, for the pipeline's tests:
 //
 //	enginecheck lint <detection.json>
 //	enginecheck test <detection.json>
 //	enginecheck content pull --source <dir> --trust <dir> --state <dir>
+//	enginecheck content status --state <dir>
 //
 // and two that the scanner does not have:
 //
@@ -44,12 +45,14 @@ func main() {
 		os.Exit(test(read(args[1])))
 	case len(args) > 2 && args[0] == "content" && args[1] == "pull":
 		os.Exit(pull(args[2:]))
+	case len(args) == 4 && args[0] == "content" && args[1] == "status" && args[2] == "--state":
+		os.Exit(status(args[3]))
 	case len(args) == 1 && args[0] == "compare":
 		os.Exit(compare())
 	case len(args) == 3 && args[0] == "bundle":
 		os.Exit(bundle(read(args[1]), read(args[2])))
 	}
-	fmt.Fprintln(os.Stderr, "enginecheck: only lint, test, content pull, compare and bundle exist")
+	fmt.Fprintln(os.Stderr, "enginecheck: only lint, test, content pull, content status, compare and bundle exist")
 	os.Exit(model.ExitError)
 }
 
@@ -106,8 +109,13 @@ func pull(args []string) int {
 	source := flags.String("source", "", "content directory")
 	trust := flags.String("trust", "", "directory of trusted public keys")
 	state := flags.String("state", "", "state directory")
+	alone := flags.Bool("only-added", false, "pull the part that may only add alone")
 	_ = flags.Parse(args) // ExitOnError
-	set, err := content.Pull(context.Background(), content.PullOptions{
+	run := content.Pull
+	if *alone {
+		run = content.PullAdded
+	}
+	set, err := run(context.Background(), content.PullOptions{
 		Source: *source, TrustDir: *trust, StateDir: *state, Validate: validate, SelfTest: eval.RunTests,
 	})
 	if errors.Is(err, content.ErrVerification) {
@@ -120,6 +128,22 @@ func pull(args []string) int {
 	}
 	fmt.Printf("content version %d, key %s, %d detections loaded, %d skipped\n",
 		set.Index.ContentVersion, set.KeyID, len(set.Detections), len(set.Skipped))
+	if *alone && len(set.Skipped) > 0 {
+		fmt.Fprintln(os.Stderr, set.Skipped)
+		return model.ExitContent
+	}
+	return 0
+}
+
+func status(state string) int {
+	st, err := content.Status(state)
+	if err == nil {
+		err = json.NewEncoder(os.Stdout).Encode(st)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return model.ExitError
+	}
 	return 0
 }
 

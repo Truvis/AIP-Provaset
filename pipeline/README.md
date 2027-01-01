@@ -36,7 +36,7 @@ Each stage is a subcommand. It reads the files of the stage before it and writes
 | `publish` | Commits the detection on a new branch, pushes it and opens a pull request | `<id>/publish.json` | git remote | no |
 | `release` | Rebuilds and signs `content/index.json`. Not part of `run` | files in `content/` | no | no |
 
-One more command stands on its own: `bundle` makes version rows for every supported release and every CVE at once ("Row bundles" below).
+Five more commands stand on their own, all about version data ("Row bundles" below): `bundle` makes version rows for every supported release and every CVE at once, `approve` is the step of the person, and `offer`, `collect` and `deliver` move the files through git without filling its history.
 
 `provaforge run` does everything from `discover` to `publish` for a batch and writes `run.json`. With `--dry-run` it stops after `assemble`. `provaforge keygen` makes a development key pair. `provaforge <stage> --help` lists the options.
 
@@ -224,14 +224,23 @@ So is an entry of any other feed that cannot be read: a host must not look clean
 
 The output is made in a temporary directory and replaces `--out` as a whole. `--content` is the release in use: the report compares with it, and a feed that fails keeps its bundles from there. Exit status 1 means that the output is complete and that a feed failed or the gate is closed. `docs/RUNBOOK.md` section 3.4 says how to read the report and what each failure means.
 
-Signing takes the name of the person who read the report and its sha256:
+**One person's look at the summary is enough to release a batch**, and that look cannot be left out (`docs/COVERAGE.md` section 1). The first part of `report.md` is written for it. This command shows it, asks on a terminal, and writes `approvals/<id>/approval.json` into the content directory:
 
 ```sh
-provaforge release --content dist/content --key-file .dev-keys/dev-lab.private.json \
-  --bundles dist/bundles --batch-approved-by "Your Name" --batch-report "$(sha256sum dist/bundles/report.md | cut -d' ' -f1)"
+provaforge approve --bundles dist/bundles --content dist/content
+provaforge release --content dist/content --key-file .dev-keys/dev-lab.private.json --bundles dist/bundles
 ```
 
-Only a key whose id starts with `dev-` signs an index with bundles. That is a rule in the code until the product owner has decided about the batch review.
+There is no option for the name and none for a yes. Without a terminal nothing is approved, and `--show` only shows the summary. `release` takes the files when their approval is there, and the step that signs a release reads the approval itself (`provaforge/signing.py`). With `--allow-unreviewed` and a key whose id starts with `dev-` a batch that nobody has approved goes through as well. The index then names nobody.
+
+In the repository the workflows do the rest, and `docs/RUNBOOK.md` sections 3.6 to 3.8 have the steps for people:
+
+```sh
+provaforge offer --bundles dist/bundles     # version-data/next gets the files, version-data/offer the report, and a pull request the summary
+provaforge approve                          # a person, on the branch of the pull request
+provaforge collect --out work/batch         # the bundles in use, and the approved batch, for the next release
+provaforge deliver --provaset-bin bin/provaset   # the merged release, complete, on the branch content-live
+```
 
 ## The register of sources
 
@@ -337,7 +346,7 @@ provaforge release --index-out new-index.json --provaset-bin bin/provaset --requ
 python -m provaforge.signing --index new-index.json --content content     # needs PROVAFORGE_SIGNING_KEY
 ```
 
-The first command runs every check and changes nothing in `content/`. The second needs the `cryptography` package and nothing else, and refuses a key that is not committed in `content/keys`. `--pending DIR` names a directory with an index that was signed earlier and is not merged yet. The new version is then above that one too, and its revocations are kept. Two different indexes with one version are an error for every scanner that has seen the first.
+The first command runs every check and changes nothing in `content/`. The second needs the `cryptography` package and nothing else, and refuses a key that is not committed in `content/keys`. `--pending DIR` names a directory with an index that was signed earlier and is not merged yet. The new version is then above that one too, and its revocations are kept. An index whose version is not above the one in use counts for nothing. The signing step also refuses an index that does not fit its schema, a version that is not the next one, more than 14 days until it expires (`--valid-days`), and one without a batch that a person has approved for this release (`--skip-version-data`). Two different indexes with one version are an error for every scanner that has seen the first.
 
 ### Development content
 
@@ -370,6 +379,70 @@ make catalogue CATALOGUE_ARGS="--bundles dist/bundles"    # and count what the f
 - With `--index` the catalogue holds exactly the detections of that signed index and names its digest. A console uses a catalogue only together with the index it belongs to.
 - A key whose id does not start with `dev-` signs only the catalogue of an index that it has signed itself.
 - The same content gives the same bytes, so anybody can build the catalogue again and compare.
+
+## The detection engine
+
+`python -m provaforge.forge` is the newer way from a flaw to a check. A model does not write the condition there. Two readers write down what the pages say, each statement with its quote, code compares them and fills in a form, and code writes the check and its tests from the form. The contract is `docs/DETECTION_ENGINE.md`. The commands above stay as they are.
+
+It starts from what `research` and `rows` wrote:
+
+```sh
+provaforge research --id CVE-2024-6387
+provaforge rows --id CVE-2024-6387
+python -m provaforge.forge read --id CVE-2024-6387          # makes two folders and stops with exit status 3
+# somebody answers in work/CVE-2024-6387/forge/packets/reading-a and reading-b, as the README.md there says
+python -m provaforge.forge read --id CVE-2024-6387 --other-builds --manuals --provaset-bin bin/provaset      # or --check-names in place of --manuals
+python -m provaforge.forge build --id CVE-2024-6387 --provaset-bin bin/provaset
+cat work/CVE-2024-6387/forge/review.md                      # the page for the person who reviews
+python -m provaforge.forge queue                            # every flaw with its state and a reason
+```
+
+| `--way` | Who reads | Needs |
+| --- | --- | --- |
+| `handoff` (default) | Somebody in a session. Each question is a folder with rules, text, task and form, and `answer.json` is checked against the form. With `--dir DIR --apart` each reader has a directory of its own (`a`, `b`, `third`), so that none finds the answer of another | nothing |
+| `api` | The provider, one streamed request after the other | a credential, as for `extract`. Billed |
+| `batch` | The provider, all questions of a run as one batch at half the price. The first run sends it, a later one fetches it | the same |
+| `replay` | Nobody. Stored answers, found by a hash of the question. `--record DIR` stores them | `--dir` |
+
+| Option of `read` | Does |
+| --- | --- |
+| `--other-builds` | Adds rows for builds of other releases: from the versions that Debian and Ubuntu published (snapshot.debian.org, api.launchpad.net), and from the change logs of CentOS Stream (gitlab.com) for builds between two minor releases of Red Hat |
+| `--check-names` | Looks up in the manual whether the program knows the settings that the pages name. One that it does not know may be invented. No reader is asked again |
+| `--manuals` | The same, and fetches the manual as one more page when no page says what holds without a setting or names a directive. Both readings are then made again with it |
+| `--older-rules` | Takes answers that were given to the same pages under older rules. For measuring the engine with readings that exist, never for a check that is released |
+| `--offline` | Uses the cache of the work directory only |
+
+Packages that the maker of a program builds himself (`docker-ce`, `mongodb-org-server`) get rows from the CVE record without an option. `front/vendors.yaml` lists them.
+
+Two readers have worked this way once, by hand-off. `docs/research/engine-trial-1.md` has the first score and `docs/research/engine-trial-2.md` the one after the repairs, with the same readings. How an agent in a session runs all of it, and what is missing to run it alone every day, is in `docs/RUNBOOK.md` sections 7.1 and 7.2. The tests use readings that were written by hand.
+
+### Proof, attack and score
+
+The second half needs no model. It builds the states of a check on machines in containers, attacks it with every kind of mistake that is known, and computes a tier.
+
+```sh
+make build                                                        # the scanner
+python3 lab/tools/published_versions.py --cache work/lists        # once: every version that Debian and Ubuntu published (about 8 MB)
+cd pipeline
+python -m provaforge.forge dates ../content/detections/*.json --lists ../work/lists      # days of fixes in Debian, change logs of CentOS Stream
+python -m provaforge.forge widen ../content/detections/*.json --lists ../work/lists
+python -m provaforge.forge back CVE-2024-6387 --work ../work --lists ../work/lists --lab
+python -m provaforge.forge attack --lists ../work/lists --lab --out ../work/attacked.json
+python -m provaforge.forge bench run --lists ../work/lists --lab --keep ../work/bench --out ../work/new.json --earlier ../work/old.json
+```
+
+| Command | Answers | Exit status 1 |
+| --- | --- | --- |
+| `back` | Does this new check hold? States, proof, attacks and score stand in `work/<CVE>/forge/`, and `review.md` is the page for the person | never, the score says it |
+| `attack` | Do the released checks still hold? | a wrong "not exposed" or "not affected" |
+| `widen` | Do the released checks call a build between two minor releases of Red Hat clean? `--write` adds the rows | some are missing |
+| `bench run` | Is this version of rules, shapes, library and scanner as good as the one before? | a wrong safe answer, or anything worse than in `--earlier` |
+
+**What the lab needs.** Docker, and about 5 GB for the images: `python -m provaforge.forge images --build` makes those that are missing, or only the ones of a recipe that you name. The containers have no network and are removed at once. The lab waits while the load of the machine is above 12, for an hour at most, and then goes on with one container at a time. An interrupted `bench run --keep` or `attack` goes on where it stopped.
+
+**Without `--lab`** only versions and facts are tried. A condition then never passes the gate, and the check falls back to its version rows. That is on purpose: what was not run did not pass.
+
+**The held-back part.** `bench hold-back --out FILE` draws flaws by chance into a file outside of the repository. `bench run --held-back FILE` runs them, and shows their number and sums and no name. Whoever works on readers, rules or shapes does not open that file.
 
 ## Costs and limits
 
@@ -418,6 +491,8 @@ make pytest
 The suite opens no connection and needs no credential: a test that tries to connect fails. A few tests run the scanner's own lint, embedded tests and content pull. They use the binary named by `PROVAFORGE_TEST_PROVASET_BIN` or `PROVASET_BIN`. Without one they build `tests/testdata/enginecheck`, a small program around the same engine packages. The test of `--prove` always builds the scanner of the checkout. They are skipped only when there is neither a binary nor Go with the modules downloaded.
 
 The lists are tested in the same way on `tests/fixtures/lists`, cut by `tests/fixtures/tools/cut_lists.py` and served by `tests/listsite.py`.
+
+The tests of the detection engine lie next to its code, in `provaforge/forge/*/tests`. Those that ask the scanner need `PROVASET_BIN` and are skipped without it.
 
 The bulk feeds are tested on excerpts of the real files in `tests/fixtures/feeds`, which `tests/fixtures/tools/cut_feeds.py` cuts from downloaded files. `tests/feedsite.py` serves them like a web site. `tests/test_versions.py` holds the version order of the pipeline against the scanner's, on the scanner's own table and on thousands of made-up pairs.
 

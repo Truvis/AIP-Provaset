@@ -47,10 +47,10 @@ func (s *Set) addTests(raw []byte, engine string, added bool) error {
 	if s.IndexSHA256 == "" || file.IndexSHA256 != s.IndexSHA256 {
 		return errors.New("the real tests at hand belong to another version of the content")
 	}
-	s.Tests, s.TestsInfo = tests, model.TestsInfo{Loaded: len(tests), Skipped: skipped}
-	if added {
-		s.TestsInfo.Loaded, s.TestsInfo.Added = 0, len(tests)
+	if added && len(file.TakenBack) > 0 {
+		return errors.New("the real tests take one back, and their key may only add")
 	}
+	s.Tests, s.TestsInfo, s.testsTakenBack = tests, model.TestsInfo{Loaded: len(tests), Skipped: skipped}, file.TakenBack
 	return nil
 }
 
@@ -169,14 +169,47 @@ func (s *Set) unsignedTests(src *dirSource) {
 	}
 }
 
-// AllTests are the real tests of both parts of the content. Of two with one name the one
-// that persons have read counts.
-func (s *Set) AllTests() []realtest.Loaded { return slices.Clone(s.Tests) }
+// AllTests are the real tests of both parts of the content, and what became of their files.
+// The first part has the last word about the second one: of two tests with one name the one
+// of the first part counts, and a name that it takes back does not run. Past the expiry of
+// the added part none of its tests runs.
+func (s *Set) AllTests() ([]realtest.Loaded, model.TestsInfo) {
+	tests, info := slices.Clone(s.Tests), s.TestsInfo
+	info.Skipped, info.Problems = slices.Clone(info.Skipped), slices.Clone(info.Problems)
+	if s.Added == nil {
+		return tests, info
+	}
+	own := map[string]bool{}
+	for _, t := range s.Tests {
+		own[t.ID] = true
+	}
+	for _, t := range s.Added.Tests {
+		why := ""
+		switch {
+		case slices.Contains(s.testsTakenBack, t.ID):
+			why = "the part that persons have read takes it back"
+		case own[t.ID]:
+			why = "the part that persons have read has a test with this name"
+		case s.Added.Stale:
+			why = "the part that only adds is past its expiry, and a question to a machine needs content that is still wanted"
+		default:
+			tests, info.Added = append(tests, t), info.Added+1
+			continue
+		}
+		info.Skipped = append(info.Skipped, model.SkippedDetection{ID: t.ID, Reason: why})
+	}
+	info.Skipped = append(info.Skipped, s.Added.TestsInfo.Skipped...)
+	for _, p := range s.Added.TestsInfo.Problems {
+		info.Problems = append(info.Problems, clip("the part that only adds: "+p, 1000))
+	}
+	slices.SortStableFunc(tests, func(a, b realtest.Loaded) int { return strings.Compare(a.ID, b.ID) })
+	return tests, info
+}
 
-// PackTests makes the two files of a release. index has the bytes of the index that they
-// belong to.
-func PackTests(tests [][]byte, index []byte, key model.PrivateKey) (raw, sig []byte, err error) {
-	file := realtest.Set{SchemaVersion: realtest.SchemaVersion, Holds: realtest.Holds, IndexSHA256: digestOf(index), MinEngine: realtest.MinEngine, Tests: []json.RawMessage{}}
+// PackTests makes the two files of a release. takenBack are names of tests that the part
+// that only adds must not bring, and index has the bytes of the index that they belong to.
+func PackTests(tests [][]byte, takenBack []string, index []byte, key model.PrivateKey) (raw, sig []byte, err error) {
+	file := realtest.Set{SchemaVersion: realtest.SchemaVersion, Holds: realtest.Holds, IndexSHA256: digestOf(index), MinEngine: realtest.MinEngine, Tests: []json.RawMessage{}, TakenBack: takenBack}
 	for _, t := range tests {
 		one, err := realtest.Compact(t)
 		if err != nil {

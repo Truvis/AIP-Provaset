@@ -25,7 +25,7 @@ This guide is for the person who installs and uses it. You copy commands into a 
 
 ## 1. Install
 
-You need a machine with Ubuntu 24.04 or Debian 12, 2 processors, 4 GB of memory and enough disk:
+You need a machine with Ubuntu 24.04, Debian 12 or Debian 13, 2 processors, 4 GB of memory and enough disk:
 
 | Machines, with one scan a day | Disk |
 | --- | --- |
@@ -63,7 +63,7 @@ It then shows four things. Leave them on the screen.
    Only when both are the same, go on: **Advanced**, then **Proceed to localhost** (Chrome, Edge) or **Accept the Risk and Continue** (Firefox).
 4. **The setup token** for the first sign-in.
 
-After a restart of the machine the console starts by itself. `scripts/stop-console.sh` stops it, `scripts/start-console.sh` starts it again and shows how to open it.
+After a restart of the machine the console starts by itself. A console that was opened to the network (section 14) needs one setting of the machine for that, and `--open` writes it: `/etc/sysctl.d/60-provaset-console.conf`. Was yours opened before 1 January 2027? Then run `scripts/start-console.sh` once. `scripts/stop-console.sh` stops it, `scripts/start-console.sh` starts it again and shows how to open it.
 
 ## 2. The first sign-in
 
@@ -183,7 +183,7 @@ There are four kinds, and it gets all of them. With `--for "linux windows"` it g
 
 **When a maker does not answer,** changes his page or breaks off, his old data stays in use, and the script names him with the reason. No finding goes away because of it. When a list changes much more than usual, the script holds that one list back and takes the others. Look at the reason and type `scripts/get-version-data.sh --accept`.
 
-**This data is for tests.** A program made it, no person has approved it, and whether it may be used for more is not decided. Every page and report says so.
+**This data is for tests.** A program made it on your machine and no person has approved it. Every page and report says so. Version data for real use comes with a signed release: there one person has looked at the summary of its changes, and pages and reports name that person.
 
 ## 6. Many machines at once
 
@@ -296,7 +296,7 @@ scripts/update-console.sh
 
 Nothing of yours is in the project directory. Your data is in `~/provaset-data`. When the new version works, delete `provaset-old`.
 
-The script builds the new program, makes a backup, starts it and waits until it works. When it does not, the old program comes back with the data of before, and the script says why. The console is away for less than a minute.
+The script fetches the new program, or builds it when GitHub has none for this version, makes a backup, starts it and waits until it works. When it does not, the old program comes back with the data of before, and the script says why. The console is away for less than a minute.
 
 ## 12. When you are locked out
 

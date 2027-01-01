@@ -1,0 +1,96 @@
+# The 19 flaws with a check and the 48 with research only, sorted by shape. Version 1, 2026-12-25.
+#
+# FOR THE BENCHMARK AND FOR COUNTING ONLY. The entries of batch 2 are the reference of the blind trial. Nothing in this
+# file may go into a packet for a reader, and no reader may open it.
+#
+# set      samples (older than batch 1), batch-1, batch-2
+# tier     what the last decision about the flaw was: T1, T2, T3, or none (no check of our own is worth it)
+# shape    the shape of that decision, with the facts of today. A version-only decision is package-only
+# wanted   the shape that would say more, when it differs. "gap" says what is missing for it
+# gap      names from "gaps" below
+# later    what would let the present shape say "not exposed" as well
+version: 1
+gaps:
+  sudoers: a fact that reads the rules and options of sudo, with includes, aliases and host lists
+  proftpd-modules: a reader for the files of ProFTPD that tells its loaded modules
+  exim-config: a reader for the configuration of Exim with macros and includes
+  named-config: a reader for named.conf, in instances as well
+  python-packages: the versions of Python packages (dist-info), as packages and as a product
+  activemq-product: the version of ActiveMQ outside of packages, and its instances
+  tomcat-instances: the files of every Tomcat instance, applications included
+  dockerd-instances: dockerd in the fact instances
+  policy-rows: a check of a file on a version that the feed calls fixed
+  saved-sysctl: the files of sysctl.d, in the order of the system, next to the live value
+  library-of-a-program: which library a program loads, and its version
+  perl-config: the settings of needrestart, whose configuration is a Perl program
+  jar: the version and the classes of a Java archive inside a package or a directory
+flaws:
+  - {cve: CVE-2024-6387, set: samples, tier: T1, shape: server-setting}
+  - {cve: CVE-2021-23017, set: samples, tier: T1, shape: server-setting}
+  - {cve: CVE-2022-41741, set: samples, tier: T3, shape: server-setting}
+  - {cve: CVE-2024-47176, set: samples, tier: T1, shape: file-setting}
+  - {cve: CVE-2025-26465, set: samples, tier: T3, shape: file-setting}
+  - {cve: CVE-2021-3156, set: samples, tier: T2, shape: package-only}
+  - {cve: CVE-2023-4911, set: samples, tier: T2, shape: package-only}
+
+  - {cve: CVE-2026-123158, set: batch-1, tier: T2, shape: package-only, wanted: server-setting}
+  - {cve: CVE-2023-48795, set: batch-1, tier: T2, shape: package-only, wanted: server-setting}
+  - {cve: CVE-2026-24061, set: batch-1, tier: T2, shape: package-only, wanted: service-used}
+  - {cve: CVE-2019-15107, set: batch-1, tier: T2, shape: package-only, wanted: server-setting}
+  - {cve: CVE-2026-42945, set: batch-1, tier: T3, shape: related-directives}
+  - {cve: CVE-2026-9256, set: batch-1, tier: T3, shape: rule-text}
+  - {cve: CVE-2019-11043, set: batch-1, tier: T2, shape: package-only}
+  - {cve: CVE-2025-62168, set: batch-1, tier: T2, shape: package-only, wanted: server-setting}
+  - {cve: CVE-2020-1472, set: batch-1, tier: T3, shape: server-role}
+  - {cve: CVE-2025-10230, set: batch-1, tier: T3, shape: server-role}
+  - {cve: CVE-2024-48990, set: batch-1, tier: T2, shape: package-only, wanted: file-setting, gap: [perl-config]}
+  - {cve: CVE-2025-4598, set: batch-1, tier: T2, shape: package-only, wanted: kernel-setting, gap: [saved-sysctl]}
+
+  - {cve: CVE-2015-3306, set: batch-2, tier: T2, shape: package-only, wanted: program-module, gap: [proftpd-modules]}
+  - {cve: CVE-2016-3088, set: batch-2, tier: none, shape: package-only, wanted: file-setting, gap: [activemq-product]}
+  - {cve: CVE-2016-3714, set: batch-2, tier: T2, shape: package-only}
+  - {cve: CVE-2016-3715, set: batch-2, tier: none, shape: package-only, wanted: fix-by-setting, gap: [policy-rows]}
+  - {cve: CVE-2016-3718, set: batch-2, tier: none, shape: package-only, wanted: fix-by-setting, gap: [policy-rows]}
+  - {cve: CVE-2017-12617, set: batch-2, tier: T3, shape: file-setting, later: [tomcat-instances]}
+  - {cve: CVE-2017-7494, set: batch-2, tier: T3, shape: setting-combination}
+  - {cve: CVE-2019-0211, set: batch-2, tier: T2, shape: package-only}
+  - {cve: CVE-2019-11477, set: batch-2, tier: none, shape: package-only}
+  - {cve: CVE-2019-14287, set: batch-2, tier: none, shape: package-only, wanted: rule-text, gap: [sudoers]}
+  - {cve: CVE-2019-18634, set: batch-2, tier: none, shape: package-only, wanted: file-setting, gap: [sudoers]}
+  - {cve: CVE-2020-11978, set: batch-2, tier: none, shape: package-only, wanted: file-setting, gap: [python-packages]}
+  - {cve: CVE-2020-13927, set: batch-2, tier: none, shape: package-only, wanted: file-setting, gap: [python-packages]}
+  - {cve: CVE-2020-1938, set: batch-2, tier: T3, shape: setting-combination, later: [tomcat-instances]}
+  - {cve: CVE-2020-8625, set: batch-2, tier: none, shape: package-only, wanted: server-setting, gap: [named-config]}
+  - {cve: CVE-2021-22555, set: batch-2, tier: none, shape: package-only}
+  - {cve: CVE-2021-39226, set: batch-2, tier: T2, shape: package-only}
+  - {cve: CVE-2021-40438, set: batch-2, tier: T3, shape: setting-combination}
+  - {cve: CVE-2021-41773, set: batch-2, tier: T3, shape: setting-combination}
+  - {cve: CVE-2021-42013, set: batch-2, tier: T3, shape: setting-combination}
+  - {cve: CVE-2021-44142, set: batch-2, tier: T3, shape: setting-combination}
+  - {cve: CVE-2021-44228, set: batch-2, tier: T2, shape: package-only, wanted: custom, gap: [jar]}
+  - {cve: CVE-2021-45046, set: batch-2, tier: T2, shape: package-only, wanted: custom, gap: [jar]}
+  - {cve: CVE-2022-0185, set: batch-2, tier: none, shape: package-only}
+  - {cve: CVE-2023-0386, set: batch-2, tier: none, shape: package-only, wanted: kernel-module}
+  - {cve: CVE-2023-22809, set: batch-2, tier: T2, shape: package-only, wanted: rule-text, gap: [sudoers]}
+  - {cve: CVE-2023-25690, set: batch-2, tier: T3, shape: rule-text}
+  - {cve: CVE-2023-42115, set: batch-2, tier: none, shape: package-only, wanted: server-setting, gap: [exim-config]}
+  - {cve: CVE-2023-44487, set: batch-2, tier: none, shape: package-only}
+  - {cve: CVE-2023-46604, set: batch-2, tier: T3, shape: rule-text, later: [activemq-product]}
+  - {cve: CVE-2023-51764, set: batch-2, tier: T3, shape: fix-by-setting}
+  - {cve: CVE-2024-1086, set: batch-2, tier: none, shape: package-only, wanted: kernel-module}
+  - {cve: CVE-2024-38474, set: batch-2, tier: T3, shape: rule-text}
+  - {cve: CVE-2024-38475, set: batch-2, tier: T3, shape: rule-text}
+  - {cve: CVE-2024-41110, set: batch-2, tier: T3, shape: file-setting, later: [dockerd-instances]}
+  - {cve: CVE-2025-14847, set: batch-2, tier: T3, shape: server-setting}
+  - {cve: CVE-2025-24813, set: batch-2, tier: T3, shape: setting-combination, later: [tomcat-instances]}
+  - {cve: CVE-2025-32462, set: batch-2, tier: T2, shape: package-only, wanted: rule-text, gap: [sudoers]}
+  - {cve: CVE-2025-39682, set: batch-2, tier: T3, shape: kernel-module}
+  - {cve: CVE-2025-4123, set: batch-2, tier: T2, shape: package-only}
+  - {cve: CVE-2025-49844, set: batch-2, tier: T3, shape: custom, gap: [library-of-a-program]}
+  - {cve: CVE-2026-109618, set: batch-2, tier: T2, shape: package-only}
+  - {cve: CVE-2026-109619, set: batch-2, tier: T2, shape: package-only}
+  - {cve: CVE-2026-27654, set: batch-2, tier: T3, shape: related-directives}
+  - {cve: CVE-2026-31431, set: batch-2, tier: T3, shape: kernel-module}
+  - {cve: CVE-2026-34197, set: batch-2, tier: none, shape: package-only, wanted: setting-combination, gap: [activemq-product]}
+  - {cve: CVE-2026-46300, set: batch-2, tier: T3, shape: kernel-module}
+  - {cve: CVE-2026-53362, set: batch-2, tier: none, shape: package-only}

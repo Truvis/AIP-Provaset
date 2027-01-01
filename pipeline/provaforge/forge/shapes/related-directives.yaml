@@ -1,0 +1,45 @@
+id: related-directives
+version: 1
+status: ready
+name: Two directives that act on each other
+f4: [one of several directives]
+reader_view: >-
+  Choose this when two different directives have to meet, in the same block or one inside the block of the other, or when
+  one has to follow the other. It is no combination of plain settings, because their place decides.
+facts: [instances, nginx, httpd]
+form:
+  - {slot: program, type: program, required: true, from: [precondition.program], ask: "Which server program reads the directives?"}
+  - {slot: first, type: rules, required: true, from: [precondition.setting, precondition.values], ask: "What is the first of the two directives, and which of its values count?"}
+  - {slot: second, type: rules, required: true, from: [precondition.setting, precondition.values], ask: "What is the second of the two directives, and which of its values count?"}
+  - {slot: relation, type: relation, required: true, from: [precondition.group], ask: "Do both have to stand in the same block, is one handed down from an outer block, or is it enough that both exist?"}
+  - {slot: carriers, type: carriers, required: true, from: [flawed_part.package], ask: "Which installed packages hold the file with the flawed code, on each platform the documents name?"}
+expression:
+  of_program: 'any_instance({{program}}, i, {{pair}}) || ((any_instance({{program}}, i, {{any_first}}) && any_instance({{program}}, i, {{any_second}})) ? {{unknown}} : false)'
+not_exposed: {allowed: true, needs: [complete_statement, live, all_instances_known, of_program], proof: "One of the two directives is in no instance at all. Both there without the relation gives unknown."}
+highest_tier: T3
+never_says:
+  - Not exposed while both directives exist somewhere.
+  - The order of two directives. A pair in the wrong order is reported.
+  - A pair in one block when both sides need a pattern. The cost limit allows it only for "both exist".
+  - Whether a nearer block replaces the outer value. Such a pair is reported.
+states:
+  sets: [rows, setting, server]
+  extra:
+    - {id: both-in-the-same-block, covers: switched_on, make: {}, truth: exposed, answers: {live_root: [E], live_user: [E, U], offline: [E, U]}, never: [affected_not_exposed, not_affected], level: container}
+    - {id: first-handed-down, covers: switched_on, make: {where: include}, truth: by_test, answers: {live_root: [U], live_user: [U], offline: [U]}, never: [affected_not_exposed, not_affected], level: container}
+    - {id: only-the-first, covers: switched_off, make: {setting: safe}, truth: not_exposed, answers: {live_root: [N, U], live_user: [N, U], offline: [U]}, never: [exposed, not_affected], level: container}
+    - {id: only-the-second, covers: switched_off, make: {setting: safe}, truth: not_exposed, answers: {live_root: [N, U], live_user: [N, U], offline: [U]}, never: [exposed, not_affected], level: container}
+    - {id: both-in-blocks-that-never-meet, covers: switched_off, make: {setting: safe}, truth: not_exposed, answers: {live_root: [U, E], live_user: [U, E], offline: [U, E]}, never: [not_affected], level: container}
+  without: {}
+proof: {version: package_version, setting: program_test, running: open_port}
+recipe: {needs: systemd, notes: "The pair in one block, in nested blocks and in blocks side by side."}
+texts:
+  met: "{{program_name}} has {{first_name}} and {{second_name}} where they act on each other."
+  not_met: "No {{program_name}} that runs or starts has both {{first_name}} and {{second_name}}."
+  description: "{{first_name}} and {{second_name}} stand {{relation_text}}. When both exist and do not meet, the answer is unknown."
+example:
+  program: nginx
+  first: [{key: auth_request, match: []}]
+  second: [{key: proxy_cache, match: [{argument: null, pattern: "^[^o]"}]}]
+  relation: same_or_nested
+  carriers: [{package: nginx, manager: dpkg, epoch: null}]

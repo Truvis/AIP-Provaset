@@ -1,0 +1,174 @@
+# What the lab and the attacks need to know about a program. Version 1, 2026-12-25.
+#
+# name       the name in the fact "instances", or a name of our own when that fact does not know the program
+# instances  true when the fact "instances" lists it, with its settings when "keys" is true
+# reader     the fact that reads the main file: {fact, format}. null when there is none
+# packages   names of the binary packages that hold the program, by package manager. Not complete: the claims of a flaw go first
+# names      other names that builders outside of the distribution use for the same program
+# files      main files. The first one that exists counts in the packages that were read
+# test       the program's own command that prints what is in effect, or refuses the file. It never triggers a flaw
+# used       where this command was used as truth: "oracle" is internal/collect/testdata/oracle, "batch 1" the lab of that
+#            batch, "no" means that nobody has tried it here yet
+# secrets    settings that get the marker of the lab
+version: 1
+programs:
+  - name: sshd
+    instances: true
+    keys: true
+    reader: {fact: sshd}
+    packages: {deb: [openssh-server], rpm: [openssh-server], apk: [openssh-server, openssh-server-pam, openssh-server-krb5]}
+    names: []
+    files: [/etc/ssh/sshd_config]
+    test: {command: "sshd -T -f FILE", shows: every keyword in effect}
+    used: batch 1
+    secrets: [banner, allowusers]
+  - name: nginx
+    instances: true
+    keys: true
+    reader: {fact: nginx}
+    packages: {deb: [nginx, nginx-core, nginx-light, nginx-full, nginx-extras], rpm: [nginx, nginx-core], apk: [nginx]}
+    names: [nginx-plus, openresty]
+    files: [/etc/nginx/nginx.conf, /usr/local/nginx/conf/nginx.conf]
+    test: {command: "nginx -T -c FILE", shows: every file after includes. It refuses a wrong one}
+    used: batch 1
+    secrets: [auth_basic_user_file, proxy_set_header]
+  - name: httpd
+    instances: true
+    keys: true
+    reader: {fact: httpd}
+    packages: {deb: [apache2-bin], rpm: [httpd, httpd-core], apk: [apache2]}
+    names: [httpd24-httpd, jbcs-httpd24-httpd]
+    files: [/etc/apache2/apache2.conf, /etc/httpd/conf/httpd.conf, /usr/local/apache2/conf/httpd.conf]
+    test: {command: "apachectl -t -D DUMP_CONFIG", shows: every directive in effect after conditions and includes}
+    used: oracle
+    secrets: [authuserfile, requestheader, proxypass]
+  - name: smbd
+    instances: true
+    keys: true
+    reader: {fact: ini, format: samba}
+    packages: {deb: [samba], rpm: [samba], apk: [samba-server]}
+    names: [samba4, sernet-samba]
+    files: [/etc/samba/smb.conf]
+    test: {command: "testparm -s FILE", shows: every setting that is not the default. It warns about names it does not know}
+    used: oracle
+    secrets: [ldap admin dn, passdb backend, username map script]
+  - name: samba
+    instances: true
+    keys: true
+    reader: {fact: ini, format: samba}
+    packages: {deb: [samba, samba-ad-dc], rpm: [samba-dc], apk: [samba-dc]}
+    names: [sernet-samba-ad]
+    files: [/etc/samba/smb.conf]
+    test: {command: "samba-tool testparm --suppress-prompt --configfile=FILE", shows: the settings as the domain controller reads them}
+    used: batch 1
+    secrets: [ldap admin dn, wins hook]
+  - name: squid
+    instances: true
+    keys: true
+    reader: {fact: directives, format: squid}
+    packages: {deb: [squid, squid-openssl], rpm: [squid], apk: [squid]}
+    names: [squid3, squid34]
+    files: [/etc/squid/squid.conf]
+    test: {command: "squid -k parse -f FILE", shows: each line it processes. The last one for a switch counts}
+    used: oracle
+    secrets: [cache_peer, cachemgr_passwd]
+  - name: redis-server
+    instances: true
+    keys: true
+    reader: {fact: directives, format: redis}
+    packages: {deb: [redis-server, valkey-server], rpm: [redis, valkey], apk: [redis, valkey]}
+    names: [redict-server]
+    files: [/etc/redis/redis.conf, /etc/redis.conf, /etc/valkey/valkey.conf]
+    test: {command: "redis-cli CONFIG GET NAME", shows: the value of a running server}
+    used: oracle
+    secrets: [requirepass, masterauth, user]
+  - name: postfix
+    instances: true
+    keys: true
+    reader: {fact: directives, format: postfix}
+    packages: {deb: [postfix], rpm: [postfix], apk: [postfix]}
+    names: [postfix3]
+    files: [/etc/postfix/main.cf]
+    test: {command: "postconf -xh NAME; postconf -Px", shows: the value of main.cf and the options of master.cf}
+    used: oracle
+    secrets: [smtp_sasl_password_maps, relayhost]
+  - name: miniserv
+    instances: true
+    keys: true
+    reader: {fact: directives, format: miniserv}
+    packages: {deb: [webmin, usermin], rpm: [webmin, usermin], apk: []}
+    names: []
+    files: [/etc/webmin/miniserv.conf]
+    test: {command: "perl reader of miniserv.pl on FILE", shows: the value that the server's own reader gives}
+    used: batch 1
+    secrets: [redirect_password, session_key, extauth]
+  - name: mongod
+    instances: true
+    keys: true
+    reader: {fact: yamlconf, format: mongod}
+    packages: {deb: [mongodb-org-server, mongodb-server-core], rpm: [mongodb-org-server], apk: []}
+    names: [percona-server-mongodb-server]
+    files: [/etc/mongod.conf]
+    test: {command: "mongod --config FILE --outputConfig", shows: the settings in effect. Versions before 4.2 do not know it}
+    used: oracle
+    secrets: [security.keyFile, net.tls.certificateKeyFilePassword]
+  - name: php-fpm
+    instances: true
+    keys: false
+    reader: {fact: php}
+    packages: {deb: ["phpX.Y-fpm"], rpm: [php-fpm], apk: ["phpXY-fpm"]}
+    names: ["phpXY-php-fpm", "phpXYu-fpm", "phpXYw-fpm", rh-phpXY-php-fpm]
+    files: ["/etc/php/X.Y/fpm/php-fpm.conf", /etc/php-fpm.conf]
+    test: {command: "php-fpm -tt", shows: every pool with its values}
+    used: batch 1
+    secrets: [env, php_admin_value]
+  - name: telnetd
+    instances: true
+    keys: false
+    reader: null
+    packages: {deb: [inetutils-telnetd], rpm: [], apk: []}
+    names: []
+    files: [/etc/inetd.conf]
+    test: {command: "ss -Hltn", shows: the open port of the super-server}
+    used: batch 1
+    secrets: []
+  - name: named
+    instances: true
+    keys: false
+    reader: null
+    packages: {deb: [bind9], rpm: [bind, bind-chroot], apk: [bind]}
+    names: [isc-bind-bind]
+    files: [/etc/bind/named.conf, /etc/named.conf]
+    test: {command: "named-checkconf -px FILE", shows: every option after includes, with secrets hidden}
+    used: "no"
+    secrets: [key]
+  - name: tomcat
+    instances: true
+    keys: false
+    reader: {fact: xmlconf, format: tomcat-server}
+    packages: {deb: [libtomcat9-java, libtomcat10-java], rpm: [tomcat, tomcat-lib], apk: []}
+    names: [jws5-tomcat, jws6-tomcat]
+    files: [/etc/tomcat10/server.xml, /etc/tomcat9/server.xml, /etc/tomcat/server.xml, /opt/tomcat/conf/server.xml]
+    test: {command: "the connectors in the log of a start", shows: which connectors were opened}
+    used: oracle
+    secrets: [Connector@secret, Connector@keystorePass]
+  - name: dockerd
+    instances: false
+    keys: false
+    reader: {fact: jsonconf, format: docker}
+    packages: {deb: [docker-ce, docker.io], rpm: [docker-ce], apk: [docker-engine]}
+    names: [moby-engine]
+    files: [/etc/docker/daemon.json]
+    test: {command: "dockerd --validate --config-file FILE", shows: whether the file is accepted}
+    used: oracle
+    secrets: [registry-mirrors, log-opts]
+  - name: cups-browsed
+    instances: false
+    keys: false
+    reader: {fact: kv, format: space}
+    packages: {deb: [cups-browsed], rpm: [cups-filters, cups-browsed], apk: [cups-filters]}
+    names: []
+    files: [/etc/cups/cups-browsed.conf]
+    test: {command: "ss -Hlun", shows: whether port 631 is open}
+    used: batch 1
+    secrets: []

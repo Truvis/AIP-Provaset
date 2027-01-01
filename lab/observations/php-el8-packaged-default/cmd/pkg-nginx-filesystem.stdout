@@ -1,0 +1,22 @@
+Name        : nginx-filesystem
+Epoch       : 1
+Version     : 1.14.1
+Release     : 9.module_el8.0.0+184+e34fea82
+Architecture: noarch
+Install Date: Fri Dec 25 05:20:36 2026
+Group       : System Environment/Daemons
+Size        : 0
+License     : BSD
+Signature   : RSA/SHA256, Wed Oct  9 21:44:36 2019, Key ID 05b555b38483c65d
+Source RPM  : nginx-1.14.1-9.module_el8.0.0+184+e34fea82.src.rpm
+Build Date  : Mon Oct  7 21:18:34 2019
+Build Host  : aarch64-03.mbox.centos.org
+Relocations : (not relocatable)
+Packager    : CentOS Buildsys <bugs@centos.org>
+Vendor      : CentOS
+URL         : http://nginx.org/
+Summary     : The basic directory layout for the Nginx server
+Description :
+The nginx-filesystem package contains the basic directory layout
+for the Nginx server including the correct permissions for the
+directories.

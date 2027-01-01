@@ -1,0 +1,21 @@
+id: windows-build-and-setting
+version: 1
+status: planned
+name: Windows build with a role, a service or a named setting
+f4: [Windows build and setting]
+reader_view: null
+facts: [winupdate, winrole, winsvc, winreg, secureboot]
+form:
+  - {slot: role, type: name, required: false, from: [precondition.role], ask: "Which role of a Windows server must be installed?"}
+  - {slot: service, type: name, required: false, from: [precondition.service], ask: "Which Windows service must run?"}
+  - {slot: check, type: check, required: false, from: [precondition.setting, precondition.values], ask: "Which named setting decides, and with which values?"}
+expression: null
+not_exposed: {allowed: false, needs: [], proof: "To be decided with the facts of the branch platforms."}
+highest_tier: T3
+never_says:
+  - Anything before the facts of the branch platforms are merged. This entry keeps the place.
+states: {sets: [], extra: [], without: {}}
+proof: {version: windows_build, setting: none, running: none}
+recipe: {needs: windows, notes: "A Windows machine with facts that were read on it. Nothing of it runs in the lab."}
+texts: {met: null, not_met: null, description: null}
+example: null

@@ -1,0 +1,35 @@
+Package: samba
+Status: install ok installed
+Priority: optional
+Section: net
+Installed-Size: 16636
+Maintainer: Debian Samba Maintainers <pkg-samba-maint@lists.alioth.debian.org>
+Architecture: amd64
+Version: 2:4.13.13+dfsg-1~deb11u6
+Depends: adduser, libpam-modules, libpam-runtime (>= 1.0.1-11), lsb-base (>= 4.1+Debian), procps, python3 (<< 3.10), python3-dnspython, python3-samba, samba-common (= 2:4.13.13+dfsg-1~deb11u6), samba-common-bin (= 2:4.13.13+dfsg-1~deb11u6), tdb-tools, python3 (>= 3.9~), python3:any, libbsd0 (>= 0.6.0), libc6 (>= 2.14), libgnutls30 (>= 3.7.0), libldb2 (>= 2:2.2.3-2~deb11u2~), libpopt0 (>= 1.14), libpython3.9 (>= 3.9.1), libtalloc2 (>= 2.3.1~), libtasn1-6 (>= 4.14), libtdb1 (>= 1.4.3~), libtevent0 (>= 0.10.2~), libwbclient0 (= 2:4.13.13+dfsg-1~deb11u6), samba-libs (= 2:4.13.13+dfsg-1~deb11u6)
+Pre-Depends: dpkg (>= 1.15.6~), init-system-helpers (>= 1.54~)
+Recommends: attr, logrotate, python3-markdown, samba-dsdb-modules, samba-vfs-modules
+Suggests: bind9 (>= 1:9.5.1), bind9utils, ctdb, ldb-tools, ntp | chrony (>= 3.0-1), smbldap-tools, ufw, winbind
+Enhances: bind9, ntp
+Conffiles:
+ /etc/cron.daily/samba f6519535df7964f95cdd7db501bf3ad2
+ /etc/init.d/nmbd 3f47459b94d0b297ea450a32c23a247d
+ /etc/init.d/samba-ad-dc 29418a9d845ac365ddb2ec16d4e976b2
+ /etc/init.d/smbd 5050d9d2ab84ef1130f36fccb31a4ae9
+ /etc/logrotate.d/samba 9ffd438b436e01f7a5817205ae983351
+ /etc/ufw/applications.d/samba 9d474788f9a1955e16134f2794be473d
+Description: SMB/CIFS file, print, and login server for Unix
+ Samba is an implementation of the SMB/CIFS protocol for Unix systems,
+ providing support for cross-platform file and printer sharing with
+ Microsoft Windows, OS X, and other Unix systems.  Samba can also function
+ as an NT4-style domain controller, and can integrate with both NT4 domains
+ and Active Directory realms as a member server.
+ .
+ This package provides the components necessary to use Samba as a stand-alone
+ file and print server or as an NT4 or Active Directory domain controller.
+ For use in an NT4 domain or Active Directory realm, you will also need the
+ winbind package.
+ .
+ This package is not required for connecting to existing SMB/CIFS servers
+ (see smbclient) or for mounting remote filesystems (see cifs-utils).
+Homepage: http://www.samba.org
