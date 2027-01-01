@@ -42,8 +42,9 @@ def _with(kit: Kit, state: str) -> Case | None:
         return Case("state", state, state, text + f"mkdir -p /etc/cron.d; echo '7 * * * * root {kit.binary} {args} lab.invalid true' > /etc/cron.d/forge\n", kit.look(args), "test -s /etc/cron.d/forge", wants="open")
     if kit.init != "none":
         return None
-    start = f"{kit.binary} {args} >/dev/null 2>&1{' &' if kit.background else ';'} sleep 1\n"
-    return Case("state", state, state, kit.stop + "\n" + text + start, kit.look(args), f"pgrep -f '{kit.process}' >/dev/null", wants="open")
+    # A program that stays in the foreground would hold the lab until its time is up.
+    start = place._by_hand(kit, kit.binary) if "by-hand" in kit.others else f"{kit.binary} {args} >/dev/null 2>&1{' &' if kit.background else ';'} sleep 1\n"
+    return Case("state", state, state, kit.stop + "\n" + text + start, kit.look(args), place._second_runs(kit) if "second-runs" in kit.others else f"pgrep -f '{kit.process}' >/dev/null", wants="open")
 
 
 class CannotBe(Exception):

@@ -38,6 +38,7 @@ NOBODY_KNOWS = "the program's own test does not say what holds"
 BUSY = "the lab was too slow or too full:"  # not a word about the check
 SHARED = 12  # cases that share a container when they only change the text of the main file
 CODE = sha256_hex(Path(__file__).read_bytes())  # a machine that an older lab judged is judged again
+BUILD = 240  # seconds to build one state and to ask the program. A program that stays in the foreground would hold the lab for ever
 SCAN = 600  # seconds for one scan. On a quiet machine it takes less than one
 ROOTFS = Path("/var/lib/docker/rootfs/overlayfs")
 
@@ -275,9 +276,9 @@ class Lab:
 
         steps = [f"umask 022\n{base}\n{case.make}", case.look, _version(kit), case.up]
         script = one_script(steps)
-        done = _run(["docker", "exec", "-i", name, "sh"], stdin=script, timeout=SCAN)
+        done = _run(["docker", "exec", "-i", name, "sh"], stdin=script, timeout=BUILD)
         if done.returncode == 124 and done.stderr == "timeout":
-            return failed(f"{BUSY} the state was not built in {SCAN} seconds")
+            return failed(f"{BUSY} the state was not built in {BUILD} seconds")
         parts = answers(done.stdout)
         if len(parts) < len(steps):
             return failed(f"the state could not be made: {done.stderr.strip()[-200:] or 'the shell ended early'}")
