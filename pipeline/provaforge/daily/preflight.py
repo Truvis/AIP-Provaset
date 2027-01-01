@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -35,6 +36,18 @@ HOSTS = {
     "https://registry-1.docker.io/v2/": "the plain images for the lab",
 }
 AGENT = "provaforge"
+
+
+def hosts() -> list[str]:
+    """Every host that a run may ask: for the settings of a cloud environment, which lets through what stands there."""
+    from ..config import DEFAULT_ADVISORY_RULES, FEED_HOSTS
+    from ..forge.back.on_demand import HOSTS as BUILDS
+    from ..forge.front import manuals
+    from ..forge.front.published import HOSTS as LISTS
+
+    pages = re.findall(r"https://([a-z0-9.-]+)/", (Path(manuals.__file__).parent / "manuals.yaml").read_text(encoding="utf-8"))
+    lab = ("deb.debian.org", "registry-1.docker.io", "auth.docker.io", "production.cloudflare.docker.com", "pypi.org", "files.pythonhosted.org", "proxy.golang.org", "sum.golang.org")
+    return sorted({*FEED_HOSTS, *(host for host, _ in DEFAULT_ADVISORY_RULES), *BUILDS, *LISTS, *pages, *lab, *(url.split("/")[2] for url in HOSTS)})
 
 
 @dataclass

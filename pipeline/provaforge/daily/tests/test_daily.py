@@ -249,3 +249,13 @@ def test_an_open_pull_request_of_an_earlier_run_is_named(monkeypatch):
     monkeypatch.setattr(preflight, "run", lambda *a, **k: (0, json.dumps(pulls)))
     got = preflight.earlier()
     assert got.state == "weak" and "#7" in got.text and "#8" not in got.text
+
+
+def test_the_hosts_for_the_cloud_environment():
+    hosts = preflight.hosts()
+    assert {url.split("/")[2] for url in preflight.HOSTS} <= set(hosts)
+    assert {"snapshot.debian.org", "repo.mongodb.org", "api.launchpad.net", "gitlab.com", "manpages.debian.org", "httpd.apache.org"} <= set(hosts)
+    assert all("/" not in h and "*" not in h and "." in h for h in hosts)
+    from provaforge.config import host_is_denied
+
+    assert not [h for h in hosts if host_is_denied(h)]

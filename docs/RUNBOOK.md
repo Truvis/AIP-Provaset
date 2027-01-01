@@ -584,6 +584,7 @@ Over the interface of a provider (`--way api`, `--way batch`) the same readings 
 
 - Its pull request may hold checks, proofs, tests that only ask, and new lines of the ledger. `.github/workflows/only-adds.yml` makes every other file red, and it takes its rules from the default branch.
 - **This rule knows the run by the name of its branch or its title.** The run works with the account of the owner, so GitHub cannot tell the two apart, and a run that calls its branch something else is not held by it. What holds then: the signing takes only the two folders and the scanner has the last word about what they say. But such a pull request could change a workflow or the engine. To shut this too, give the scheduled task its own account with the right to write and protect `main` with a review by the owner for everything outside of `content/added/`, `content/tests/` and the ledger, or let the run write into a second repository that holds nothing else.
+- **Shut the direct way to `main`.** In the settings of the repository, Rules, Rulesets: a rule for the default branch that wants a pull request with the green checks "A run without a person only adds" and those of `ci`, no approval, no bypass for anybody. GitHub holds the run to it, because it works with your access. Then nothing reaches `main` without a pull request that you can read later.
 - Look at the list of merged pull requests once a week. One that is not called "Checks of ..." and that you do not remember is a question.
 
 ## 8. Operating a scanner

@@ -28,6 +28,11 @@ def _preflight(args: argparse.Namespace) -> int:
     return code
 
 
+def _hosts(args: argparse.Namespace) -> int:
+    print("\n".join(preflight.hosts()))
+    return 0
+
+
 def _worklist(args: argparse.Namespace) -> int:
     ledger.read(args.content / "ledger.jsonl")
     first = []
@@ -134,6 +139,7 @@ def parser() -> argparse.ArgumentParser:
     one.add_argument("--start", action="store_true", help="start Docker, build the scanner, and take away what an earlier run left")
     one.add_argument("--image-prefix", default="provaset-forge-lab")
     one.add_argument("--name-prefix", default="provaset-forge")
+    add("hosts", _hosts, "every host that a run may ask, for the network settings of a cloud environment")
     one = add("worklist", _worklist, "what to work on, in order, with the reason")
     one.add_argument("--run", required=True, choices=("daily", "weekly"))
     one.add_argument("--reports", type=Path, action="append", default=[], help="a file or a directory with threat reports. Only numbers of flaws are taken")

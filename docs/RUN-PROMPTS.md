@@ -17,7 +17,7 @@ This is the one procedure. The scheduled task, the skills `build-checks` and `re
 
 **Agents.** Start them by their name in `.claude/agents/`: `reader`, `lab-builder`, `attacker`. At most four at a time. They get a path, a number, and nothing of your opinion. Do not repeat their brief, and do not tell them what you expect. They do not run git. When the session cannot start agents, do their work yourself, one after the other, each brief read again before its part, and say in the digest and in the pull request that the readings and the attack were not independent. Such a check is put off and not placed.
 
-**One heavy thing at a time.** One lab run, four processors. `back` waits by itself when another one runs. Long commands go into the background, and you read their output to the end.
+**One heavy thing at a time.** One lab run, four processors. `back` waits by itself when another one runs. Long commands go into the background, and you read their output to the end: exit status 0 can hide a failure. Do not end your turn while something of yours runs. A cloud session that is idle for some minutes is put to sleep, and its work with it. Look at the output every few minutes instead.
 
 `$W` is the absolute path of the directory `work` in the root, which git ignores: `export W=$PWD/work`, in each new shell. All commands with `python -m` run in `pipeline/`, all others in the root of the repository.
 
@@ -143,16 +143,18 @@ Two checks that say that an open machine is safe in one week are more than chanc
 
 The owner sets them up once. The task keeps a copy of its own of the text, and nobody sees it here. So the text is short, stands here, and changes here first.
 
-Repository: this one. Times: not at a full hour. The network of the cloud environment has to let through the hosts that `preflight` names.
+- **Repository:** this one. Time: not at a full hour.
+- **Environment:** one of its own. Its network lets through the hosts that `python -m provaforge.daily hosts` prints, and nothing else. No key and no secret belongs there. A cloud session has 30 GB of disk and 16 GB of memory, and the lab fits into that.
+- **Connectors:** none. Take out the ones that are set by default. A run needs no mail, no calendar and no chat.
 
 **Daily:**
 
 ```text
-Build the checks of today. Use the skill build-checks without a number: it leads to docs/RUN-PROMPTS.md, section 1 and section 2. Nobody is there to answer, so do not ask. Work through the steps in their order, publish by the pull request of step 8, merge it yourself when every check is green, and end with the digest. If docs/RUN-PROMPTS.md cannot be read, stop and say so.
+Build the checks of today. Use the skill build-checks without a number: it leads to docs/RUN-PROMPTS.md, section 1 and section 2. Nobody is there to answer, so do not ask. Work through the steps in their order. Push to the branch daily/ with the date of today behind it, open the pull request of step 8, and merge it yourself when every check is green. That is what I want. End with the digest. If docs/RUN-PROMPTS.md cannot be read, stop and say so.
 ```
 
 **Weekly:**
 
 ```text
-Look at the checks that exist. Use the skill refresh-checks without a number: it leads to docs/RUN-PROMPTS.md, section 1 and section 3. Nobody is there to answer, so do not ask. Work through the steps in their order, publish by the pull request of step 8, merge it yourself when every check is green, and end with the digest. If docs/RUN-PROMPTS.md cannot be read, stop and say so.
+Look at the checks that exist. Use the skill refresh-checks without a number: it leads to docs/RUN-PROMPTS.md, section 1 and section 3. Nobody is there to answer, so do not ask. Work through the steps in their order. Push to the branch weekly/ with the date of today behind it, open the pull request of step 8, and merge it yourself when every check is green. That is what I want. End with the digest. If docs/RUN-PROMPTS.md cannot be read, stop and say so.
 ```
