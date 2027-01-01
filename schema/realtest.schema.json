@@ -35,7 +35,7 @@
   "$defs": {
     "name": {"type": "string", "minLength": 3, "maxLength": 60, "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
     "word": {"description": "One word of an answer.", "type": "string", "pattern": "^[!-~]{1,100}$"},
-    "sentence": {"description": "One plain line for people.", "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[^\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2014\u2028-\u202e\u2060-\u206f\ufeff]+$"},
+    "sentence": {"description": "One plain line for people, in letters that everybody can tell apart (ASCII).", "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[ -~]+$"},
     "day": {"type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"},
     "cve": {"type": "string", "pattern": "^CVE-[0-9]{4}-([0-9]{4}|[1-9][0-9]{4,11})$"},
     "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},

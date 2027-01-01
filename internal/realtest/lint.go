@@ -16,11 +16,20 @@ const (
 	IssueClass   = "test_class"   // the class is not the one that the steps have
 	IssueRule    = "test_rule"    // a rule reads something that the answer cannot have, or decides on absence alone
 	IssueExample = "test_example" // an example fails, or is missing
+	IssueClaim   = "test_claim"   // a sentence for people promises what no test can find out
 )
 
 var nameRE = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
 const maxDepth = 3
+
+// claims are words with which a sentence would take an answer away, name a reader, or send a
+// person somewhere. The sentences stand in the report as words of the scanner, and a file can
+// come from a program that somebody has talked into something.
+var claims = regexp.MustCompile(`(?i)\b(un|not |n't )(affected|vulnerable|exploitable|exposed|reachable|dangerous|needed|applicable)\b|\b(safe|secure|protected|immune|harmless|patched|fixed|no risk|no danger|false (positive|alarm)|not in use|ignore|disregard|nothing to do|reviewed|approved|verified|certified|trusted)\b|https?:|www\.`)
+
+// links are forbidden beside the name of a setting too, which can be "protected-mode".
+var links = regexp.MustCompile(`(?i)https?:|www\.`)
 
 // Lint checks the bytes of one test and returns it, nil when they are none. A test with an
 // error is never used: the scanner calls this for every test, whoever signed it, and so do
@@ -84,6 +93,11 @@ func Lint(raw []byte) (*Test, []model.Issue) {
 			bad(model.IssueDuplicateID, fmt.Sprintf("/flaws/%d", i), "%s stands there twice", f.ID)
 		}
 		flaws[f.ID] = true
+	}
+	for _, x := range []struct{ path, text string }{{"/title", t.Title}, {"/says/open", t.Says.Open}, {"/says/shut", t.Says.Shut}, {"/says/shut_by", links.FindString(t.Says.ShutBy)}} {
+		if w := claims.FindString(x.text); w != "" {
+			bad(IssueClaim, x.path, "%q says more than a test can know. It tells what one door did, and nothing about the flaw, the machine or who has read the test", w)
+		}
 	}
 	if !strings.HasSuffix(t.Title, "?") {
 		bad(model.IssueShortText, "/title", "the title is the question that the test answers, with a question mark")

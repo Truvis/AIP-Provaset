@@ -162,6 +162,13 @@ func TestLintRefusesHarm(t *testing.T) {
 		"a member that stands twice":    {good, []string{`"class":"asks"`, `"class":"touches","class":"asks"`}, "duplicate"},
 		"no question mark":              {good, []string{`from everybody?`, `from everybody`}, "question mark"},
 		"a line end in a sentence":      {good, []string{`"The server takes files from everybody."`, `"The server\nowned"`}, "says"},
+		"a word of calm":                {good, []string{`"The server says that it takes no files."`, `"The machine is not affected."`}, "says more than a test can know"},
+		"another one":                   {good, []string{`"The server says that it takes no files."`, `"You are protected here."`}, "says more than a test can know"},
+		"a flaw that is no matter":      {good, []string{`"The server takes files from everybody."`, `"This is a false positive."`}, "says more than a test can know"},
+		"a reader in a sentence":        {good, []string{`"The server takes files from everybody."`, `"Reviewed by Jane Example."`}, "says more than a test can know"},
+		"an address to go to":           {good, []string{`"The server takes files from everybody."`, `"Get the repair at https://example.org/x"`}, "says more than a test can know"},
+		"letters that only look right":  {good, []string{`"The server takes files from everybody."`, `"The sеrver takes files."`}, "says"},
+		"text that runs backwards":      {good, []string{`"The server takes files from everybody."`, `"The server \u061c takes files."`}, "says"},
 		"a result of its own":           {good, []string{`"expect":"open"`, `"expect":"protected"`}, "expect"},
 		"text behind the end":           {good, []string{`{"url":"https://example.org/advisory"}]}}`, `{"url":"https://example.org/advisory"}]}}{}`}, "after"},
 	} {

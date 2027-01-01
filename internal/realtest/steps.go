@@ -73,7 +73,7 @@ func kindOf(s Step) (kind, bool) {
 			fields: map[string][]string{"version": {"1.0", "1.1", "1.2", "1.3"}, "cipher": nil, "alpn": {"h2", "http/1.1", wordNone},
 				"alert": {wordNone, "protocol-version", "no-application-protocol", "handshake-failure", "other"}}}, true
 	case StepHTTP:
-		k := kind{place: []string{PlaceWeb}, class: model.ClassAsks, fields: map[string][]string{"status": nil, "allow": nil, "dav": nil, "auth": nil, "type": nil}}
+		k := kind{place: []string{PlaceWeb}, class: model.ClassAsks, fields: map[string][]string{"status": nil, "allow": nil, "allow_first": nil, "dav": nil, "auth": nil, "type": nil}}
 		switch s.Method {
 		case "GET", "HEAD", "OPTIONS":
 		case "TRACE", "PROPFIND":

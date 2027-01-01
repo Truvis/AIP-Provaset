@@ -303,7 +303,9 @@ func TestTheKeyThatAddsBringsQuestionsOnly(t *testing.T) {
 				want := c.want
 				if way == "state" { // why a file is missing is known to the pull that looked
 					want, _, _ = strings.Cut(want, "the part that only adds: ")
-					want, _, _ = strings.Cut(want, "index is signed")
+					if strings.HasPrefix(want, "index is signed") {
+						want = errUnsure.Error()
+					}
 				}
 				if got := all(set); !strings.HasPrefix(got, strings.TrimSuffix(want, "; ")) || want == "" && got != "" {
 					t.Errorf("%s: %s", way, got)

@@ -74,6 +74,62 @@ policies:
 	}
 }
 
+// TestSparedMachineIsFound: a rule that spares a machine holds however its name was written,
+// and a rule that ends at one tag takes nothing from the rule of another one.
+func TestSparedMachineIsFound(t *testing.T) {
+	r := rules(t, `
+tags:
+  Fragile: ["ssh://scan@Old.example"]
+policies:
+  - {at: "device:ssh://scan@10.1.0.7", set: {tests.ask: false}, reason: "falls over"}
+  - {at: "device:https://shop.example/", set: {tests.ask: false}, reason: "falls over"}
+  - {at: "device:ssh://scan@10.1.0.8", set: {tests.touch: true}, reason: "our own"}
+  - {at: "tag:fragile", set: {tests.ask: false}, reason: "old"}
+  - {at: "tag:spared", set: {tests.touch: false}, reason: "never"}
+  - {at: "tag:lab", set: {tests.touch: true}, reason: "this week", until: 2027-01-02T00:00:00Z}
+  - {at: "tag:lab", set: {tests.touch: false}, reason: "else not"}
+  - {at: "network:10.2.0.0/16", set: {tests.touch: false}, reason: "never"}
+  - {at: "network:10.2.3.0/24", set: {tests.touch: true}, reason: "this week", until: 2027-01-02T00:00:00Z}
+`)
+	address := netip.MustParseAddr("192.0.2.1")
+	for _, target := range []string{"ssh://scan@10.1.0.7", "ssh://scan@10.1.0.7:22", "ssh://other@10.1.0.7:22", "https://shop.example", "https://Shop.Example:443", "ssh://scan@old.example:22"} {
+		if r.Decide(TestsAsk, Subject{Target: target, Address: address}, now).On {
+			t.Errorf("%s is asked", target)
+		}
+	}
+	for _, target := range []string{"ssh://scan@10.1.0.7:2222", "ssh://scan@10.1.0.70", "http://shop.example", "local:", "docker:web"} {
+		if !r.Decide(TestsAsk, Subject{Target: target, Address: address}, now).On {
+			t.Errorf("%s is spared by the rule of another machine", target)
+		}
+	}
+	for _, c := range []struct {
+		name string
+		s    Subject
+		on   bool
+	}{
+		{"the machine", Subject{Target: "ssh://scan@10.1.0.8:22"}, true},
+		{"the machine with another account", Subject{Target: "ssh://root@10.1.0.8:22"}, false},
+		{"this week", Subject{Tags: []string{"lab"}}, true},
+		{"a tag that says never, beside one that says this week", Subject{Tags: []string{"lab", "spared"}}, false},
+		{"a network that says never, around one that says this week", Subject{Address: netip.MustParseAddr("10.2.3.4")}, false},
+	} {
+		if !c.s.Address.IsValid() {
+			c.s.Address = address
+		}
+		if got := r.Decide(TestsTouch, c.s, now); got.On != c.on {
+			t.Errorf("%s: %+v", c.name, got)
+		}
+	}
+	// A kind that nobody knows is no reason to go on.
+	k := rules(t, `policies: [{at: "kind:printer", set: {tests.ask: false}, reason: x}]`)
+	if k.Decide(TestsAsk, Subject{Address: address}, now).On || !k.Decide(TestsAsk, Subject{Address: address, Kind: "server"}, now).On {
+		t.Error("a rule for a kind holds for nothing when nobody knows the kind")
+	}
+	if _, err := Parse([]byte(head+`policies: [{at: "kind:printer", set: {tests.ask: false}, reason: x}]`), false); err == nil {
+		t.Error("the command line takes a rule for a kind, which it does not know")
+	}
+}
+
 func TestRefused(t *testing.T) {
 	for name, text := range map[string]string{
 		"touches for everybody":          `policies: [{at: organisation, set: {tests.touch: true}, reason: x}]`,

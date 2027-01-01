@@ -347,6 +347,9 @@ func (im *importer) insert(ctx context.Context, tx Tx, preview ImportPreview, nu
 			continue
 		}
 		m := im.machines[i]
+		if err := mayChangeTags(ctx, tx, im.p, im.now, nil, m.Tags); err != nil {
+			return err
+		}
 		if err := tx.InsertMachine(ctx, m); err != nil {
 			return err
 		}

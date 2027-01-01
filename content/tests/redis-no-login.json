@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "id": "redis-no-login",
-  "version": 1,
+  "version": 2,
   "title": "Does Redis take commands from the network without a login?",
   "door": "redis-without-login",
   "class": "asks",
@@ -18,8 +18,8 @@
   "flaws": [
     {
       "id": "CVE-2025-49844",
-      "alone": true,
-      "needs": "Commands without a login, because Lua scripts are allowed for everybody by default",
+      "alone": false,
+      "needs": "Commands without a login, and EVAL among them. It is by default, and an ACL or rename-command can take it away",
       "source": {
         "url": "https://www.wiz.io/blog/wiz-research-redis-rce-cve-2025-49844",
         "quote": "The combination of no authentication and exposure to the internet is highly dangerous, allowing anyone to query the Redis instance and, specifically, send Lua scripts (which are enabled by default)."
@@ -47,7 +47,7 @@
     ]
   },
   "says": {
-    "open": "The server takes commands from the scanner without a login.",
+    "open": "The server answered a command of the scanner (PING) without a login.",
     "shut": "The server took no command from the address of the scanner without a login. From the machine itself it can be another answer.",
     "shut_by": "requirepass, or ACL users with passwords, and protected-mode yes"
   },
