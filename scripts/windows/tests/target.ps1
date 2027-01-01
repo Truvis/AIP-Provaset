@@ -194,7 +194,7 @@ if (Test-Part 'failures') {
             $what = $global:Log[$n - 1]
             if ($r.Code -ne 2 -and $what -notmatch 'user rights|rights\.|sshd_config\.new|needs a password') { $wrong++; "     change $n ($what) failed and the script says $($r.Code)" }
             if ($name -match 'others use' -and ($m.service.state -ne 'Running' -or $m.rules['OpenSSH-Server-In-TCP'].enabled -ne 'True')) { $wrong++; "     change $n ($what) failed, and the server that others use is gone" }
-            $r = Invoke-Script $m @{ Undo = $true; Yes = $true }
+            $r = Invoke-Undo $m
             if ($r.Code -ne 0 -or (Get-Picture $m) -cne $before) { $wrong++; "     change $n ($what) failed, and -Undo leaves something: $($r.Code)"; $r.Text; if ($wrong -eq 1) { $before; Get-Picture $m } }
         }
         Check ($wrong -eq 0) "$name`: each of the $all changes failed once, and -Undo brought the machine from before back"

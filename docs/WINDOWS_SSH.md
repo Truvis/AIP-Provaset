@@ -1,6 +1,6 @@
 # Scan one Windows 11 machine from your Linux machine
 
-For the owner. About 30 minutes, most of it waiting (our estimate). Provaset runs on Linux and reads the Windows machine over the network. **It has run on throwaway machines only** (Windows Server 2022, 2025, Windows 11). So begin with a virtual machine and a snapshot. It may not be a domain controller, and not an [evaluation copy](WINDOWS_TESTING.md#5-the-licence).
+For the owner. About 30 minutes, most of it waiting (our estimate). Provaset on Linux reads the Windows machine over the network. **It has run on throwaway machines only** (Windows Server 2022, 2025, Windows 11). So begin with a virtual machine and a snapshot. It may not be a domain controller, and not an [evaluation copy](WINDOWS_TESTING.md#5-the-licence).
 
 You need Windows 11, 10 (1809 or later) or Server 2019 or later, and an administrator there. Both machines are in the same network. For a virtual machine set the network to "Bridged", or add a second network card "Host-only". With "NAT" alone the scanner cannot reach it.
 
@@ -40,7 +40,7 @@ The page of step 2 has this line too. There it compares the hash first:
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File 'C:\Program Files\ProvasetSetup\Prepare-ProvasetTarget.ps1' -Undo
 ```
 
-It removes the account, the key, the task, the rule of the firewall, and the SSH server if the script installed it and nobody else uses it. At its end it says what stays. Windows holds the folder `C:\Users\provaset` until the next restart: then paste the line once more. At the end delete the folder `C:\Program Files\ProvasetSetup`, and remove the machine in the console.
+It removes the account, the key, the task, the rule of the firewall, and the SSH server if the script installed it and nobody else uses it. It says what stays. Windows holds the folder `C:\Users\provaset` until the next restart: then paste the line once more. At the end delete the folder `C:\Program Files\ProvasetSetup`, and remove the machine in the console.
 
 ## If something is wrong
 

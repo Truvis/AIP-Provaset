@@ -718,7 +718,7 @@ A model agent attacked commit `88e8a435` on 26 December 2026: as a thief of the 
 
 **None was refuted.** Numbers 2 to 7, 11 and 12 were reproduced twice with the attacker's own programs on the script that he attacked, 3, 8, 9 and 13 by running the new tests without the repair, and 10 is plain in the text of the page. Two rest on the pages of Microsoft, because no Windows was at hand: the rights below `C:\` (1) and what the firewall lets in (14).
 
-**What is not proven.** Nothing of this has run on a real Windows, neither the script that was attacked nor the repaired one. The played machine of the tests is nearer to Windows than before: each file has rights of its own and takes over those of its folder, a file has two states while it is swapped, the power can fail and the disk can be full at each change. It is still played.
+**What was not proven when this table was written.** Nothing of it had run on a real Windows, neither the script that was attacked nor the repaired one. What has run since stands below, in "The first real machines". The played machine of the tests is nearer to Windows than before: each file has rights of its own and takes over those of its folder, a file has two states while it is swapped, the power can fail and the disk can be full at each change. It is still played.
 
 | # | Severity | Finding | Decision | Commit | Test |
 | --- | --- | --- | --- | --- | --- |
@@ -766,10 +766,49 @@ Two tests about the pages for Windows failed on `platforms` since section 0 was 
 
 Each repair was taken out of a copy, one at a time, and the tests were run: 31 changes for all findings but number 10, which is about a page, and for the neighbours. One of them no test had seen, the look right before the first start of the server. It has a test now, and all 31 are seen.
 
+## Windows over SSH: the first real machines
+
+On 1 January 2027 a model agent ran the set-up on real Windows for the first time: on fresh machines of GitHub Actions, which are deleted afterwards. The branch `win-lab` has the lab (`lab/windows-real/`) and its logs stand on the page of the runs. No person has checked it.
+
+| Machine | What it is | How it differs from a normal one |
+| --- | --- | --- |
+| Windows Server 2022 Datacenter | build 20348.6019, x64, SSH server not installed | A folder `C:\ProgramData\ssh` with one file of GitHub is there. For a second round it was taken away |
+| Windows Server 2025 Datacenter | build 26100.34034, x64, SSH server installed and running | So the script takes it for a server that others use. For a second round the server and its folder were taken away |
+| Windows 11 Enterprise 25H2 | build 26200.10251, **ARM64**, SSH server not installed, Defender on with real-time protection | Nearest to the machine of an owner. The processor is another one, and 26H2 is newer |
+
+All three: one administrator who is signed in, hundreds of programs of developers, English, nobody at the screen. The answer `yes` came from the lab and not from a keyboard.
+
+**What failed first, and is repaired**
+
+| Seen on | Fault | Now | Test |
+| --- | --- | --- | --- |
+| all three | **The set-up stopped each time:** "ga_init, unable to resolve user provaset". Every `sshd_config` of Windows has `Match Group administrators`. To know the groups of an account the SSH server signs it in, and only SYSTEM may do that for somebody else (`get_user_token` in `win32_usertoken_utils.c`). So `sshd -T` answers an administrator about himself and about names that nobody has, and about no other account | A task asks as SYSTEM and is gone a moment later. It also finds out that the account may not sign in over the network, and the script says that in words | `target.ps1`: the played server refuses as the real one does. Without the repair 75 checks fail |
+| Server 2022, made like a new machine | **The set-up and `-Check` said that all was right, and the server refused the key.** `icacls /inheritance:r` left everybody the right to read the list of keys, in a folder that our script had made. The server of Windows Server 2022 wants nobody else there. Those of Server 2025 and Windows 11 accept it | The list of rights is set whole, and `-Check` looks at it | `target.ps1` round, trouble |
+| all three | **`-Undo` left `C:\Users\provaset`.** The SSH server signs the account in and never out, so Windows holds the folder until a restart | `-Undo` says so, and a second one after the restart takes the folder away. Tried with a folder that Windows had let go | `target.ps1` trouble |
+| all three | With `-WhatIf` 30 lines about modules of PowerShell came first | They are gone | the lab |
+| Server 2022 and Windows 11 | **Windows goes on with the installation when the script is ended.** `-Undo` found no SSH server and took its notes away. 90 seconds later the server was there, not started, with its rule of the firewall on for everybody, and nobody knew any more where it came from | The notes say when the installation began. `-Undo` waits up to three minutes, keeps the notes when the server has not come, and says to start it once more | `target.ps1` trouble, power |
+| all three | Windows noted for the account "Password required: No". It has a password | It notes "Yes" | `target.ps1` trouble |
+
+**What held on all three**
+
+- **The page for the owner, word by word.** The lines of `docs/WINDOWS_SSH.md` were taken out of the page and run. Without the line `Unblock-File` Windows refuses the file, as the page expects.
+- **The scan.** The first login takes 14 to 19 seconds, because Windows makes a folder for the account. Each one after it takes half a second.
+- **The facts.** Each of the 112 questions got an answer or "not there", on each machine, and none was refused or failed. The build, the list of updates, the last start, the listening ports, 7-Zip, Chrome, Firefox, Edge, ten versions of .NET, Visual Studio and Defender were compared with what other commands of Windows say, and were the same. With the version data of 25 December the two servers, which have every update, show one flaw: CVE-2013-3900, a setting that Windows leaves open. That is right.
+- **The thief of the key.** 15 other commands, a terminal, sftp, scp in both ways, three subsystems, forwarding in both directions, a proxy, variables from outside, another key, no key, four other names and another address: nothing but the refusal. With an account that may do everything sftp, scp, a terminal and the forwarding in both directions came through, so these tries can show something.
+- **Variables from outside are a real danger on Windows.** Microsoft writes that `AcceptEnv` is not available, and it is: with that line for everybody `COR_PROFILER` arrived in the session of an administrator. In the session of the scan account it did not, because the block has a list of its own.
+- **An ordinary user** of the machine could change, delete, read or rename nothing of 11 files and folders, and could not start, stop or change the task or the service.
+- **People who use SSH there** got in before, after the set-up and after `-Undo`, as an administrator and as an ordinary user. The settings were the same bytes at the end. **An open session stays open** when the script restarts the server.
+- **`-Undo`.** A list of some thousand facts about the machine before and after: accounts, groups, services, rules of the firewall, tasks, rights, files, registry. What differs is the folder above, the registry key `SOFTWARE\OpenSSH`, and what Windows does by itself meanwhile.
+- **Killed at each change.** @CUT@
+- **The names of the groups in German** ("Administratoren", "Benutzer"): the set-up, the scan and `-Undo` work.
+- **The login over the network taken away**, in both ways in which companies do it: the script stops and says it, and `-Undo` takes all back.
+- **The scanner with an address of its own.** On Server 2022 the scanner ran in a container, and its packets came through the firewall of the machine. From the address behind `-From` it reads the machine. From another one it gets no answer at all. When somebody opens the port with another rule, `-Check` names that rule, and the key does not work from there.
+- **Time.** Windows needed 30 seconds (Server 2022), 3 to 5 minutes (Windows 11) and 9 to 13 minutes (Server 2025) to fetch its SSH server. The rest takes 20 to 30 seconds.
+
+**What this does not prove** stands in `docs/LIMITS.md`.
+
 ## Windows over SSH: what is left
 
-- **Nothing has run on a real Windows.** What we expect to go wrong first: the download of the server, a field of the task, rights that look different from what we read, a login of an account without any group, a protection program.
-- Whether Windows itself makes `C:\ProgramData\ssh` when it installs the server, and with which rights.
-- Whether open sessions survive the restart of the service.
-- The owner of `sshd_config` is the group of the administrators after a set-up, whoever it was before.
-- The list of commands and methods that the scripts may use has new names (`Get-NetFirewallProfile`, `Get-NetFirewallPortFilter`, `Get-NetIPAddress`, `GetAccessControl`, `GetAttributes`, `Move`, `Replace`, `Flush`, `Write`, `Translate`, `Parse`). The list asks for a person who looks at every new name. Nobody has yet.
+- **No machine that a person uses, and no restart.** The list in `docs/LIMITS.md` says which Windows nobody has tried.
+- The owner of `sshd_config` is the group of the administrators after a set-up, whoever it was before, and its second owner is the group of the accounts of this machine. Windows uses neither for anything here.
+- The list of commands and methods that the scripts may use has new names (`Get-NetFirewallProfile`, `Get-NetFirewallPortFilter`, `Get-NetIPAddress`, `Set-CimInstance`, `GetAccessControl`, `SetAccessControl`, `GetAttributes`, `Move`, `Replace`, `Flush`, `Write`, `Translate`, `Parse`). The list asks for a person who looks at every new name. Nobody has yet.

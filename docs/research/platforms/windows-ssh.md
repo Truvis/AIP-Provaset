@@ -1,6 +1,6 @@
 # Windows over OpenSSH: what was decided, and what each word rests on
 
-Written 2026-12-26, for stage 9 of `docs/PLATFORMS.md`. Marks: [V] the page or the source at the address was opened on that day. [L] tried on Linux with OpenSSH 9.7 and PowerShell 7. [A] assumed, nobody has seen it. **Nothing here has run on a Windows machine.**
+Written 2026-12-26, for stage 9 of `docs/PLATFORMS.md`. Marks: [V] the page or the source at the address was opened on that day. [L] tried on Linux with OpenSSH 9.7 and PowerShell 7. [A] assumed, nobody has seen it. Sections 1 to 4 were written before anything had run on Windows. Section 5 says what real machines have shown.
 
 The source is that of Win32-OpenSSH, <https://github.com/PowerShell/openssh-portable>, branch `latestw_all`, called W below. The version that Windows brings can be older. Where that matters, OpenSSH 7.7 was looked at too, which is the oldest one that Windows ever brought: <https://raw.githubusercontent.com/openssh/openssh-portable/V_7_7_P1/servconf.c>, called O7.
 
@@ -82,11 +82,25 @@ It cannot prove that the facts are true: who has taken over the machine writes w
 | What an administrator makes in a window with full rights belongs to the group of the administrators | Assumed [A]. Where it belongs to the person, the script gives it to the group with `icacls /setowner` |
 | `267009` (0x41301) and `267011` (0x41303) as the result of a task: it runs, it has not run yet | [V <https://learn.microsoft.com/en-us/windows/win32/taskschd/task-scheduler-error-and-success-constants>] |
 
-## 5. Before the first real run
+## 5. Seen on real machines
 
-- That a local account without any group may sign in over the network. The right "Access this computer from the network" belongs to Everyone by default [V <https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/security-policy-settings/access-this-computer-from-the-network>]. Hardened machines take it from local accounts, and then the login is refused.
-- That PowerShell starts in a session of an account without a folder of its own in less than two minutes. Windows makes the folder at the first login.
-- That open sessions of others survive a restart of the service. The script says that they can end, and does not run in a window over SSH.
-- Whether the installation of the feature makes `C:\ProgramData\ssh` itself, and what it does with a folder that is there. The script looks at the folder again before the first start.
-- That Windows restarts nothing between the swap of `sshd_config` and the start of the server. The old file lies beside the new one until the server runs.
-- That a protection program lets all of it pass: a new account, a new rule, a new task and an SSH server within one minute look like an attack. The page for the owner says to leave it on.
+On 2027-01-01 the set-up ran on throwaway machines of GitHub Actions: Windows Server 2022 (20348.6019), Windows Server 2025 (26100.34034) and Windows 11 Enterprise 25H2 for ARM64 (26200.10251). The SSH server calls itself "OpenSSH_9.5p2 for Windows" on all three, and is not the same program everywhere. Each line here was seen there. It takes the place of a mark [A] above, where there was one.
+
+| Question | Answer |
+| --- | --- |
+| May an administrator ask `sshd -T` what counts for another account? | **No, when the file has a `Match Group`,** and the one of Windows has: "ga_init, unable to resolve user". Only SYSTEM, and everybody about himself and about a name that nobody has (`get_user_token` [V W v9.5.0.0 `win32_usertoken_utils.c`]). So a task asks |
+| Does the installation make `C:\ProgramData\ssh`? | No. The first start of the server does. The one that our script makes before is taken as it is |
+| Does the group `OpenSSH Users` come with the server? | It is a part of Windows Server 2025 and of Windows 11 25H2, also without the server. Windows Server 2022 does not have it. Its number is S-1-5-32-585. The settings that Server 2025 brings have `AllowGroups administrators "openssh users"`, so the scan account has to be in it. Those of Windows 11 and Server 2022 have no such line |
+| Which rights may the list of keys have? | SYSTEM, administrators and the account itself. An administrator by name, or as the owner, is refused on all three. Everybody with the right to read is refused on Server 2022 and accepted on the other two |
+| Does `icacls /inheritance:r` leave nothing of what was taken over? | In a folder that was made by `Directory.CreateDirectory` with rights it left everything, as rights of the file itself. So the script sets the whole list |
+| Whose are the files that an administrator makes in a window with full rights? | `BUILTIN\Administrators`. Those of a task of SYSTEM belong to SYSTEM or to the administrators |
+| May a local account without a group sign in over the network? | Yes, with the default rights. Without `SeNetworkLogonRight` for everybody, or with `SeDenyNetworkLogonRight` for local accounts (S-1-5-113), no, and the script finds it out |
+| Does deleting a `Win32_UserProfile` delete the folder? | Yes, when Windows does not hold it. After a login over SSH it does until the next restart: "The process cannot access the file", and `reg unload` is refused. Stopping the server does not help |
+| Do open sessions survive the restart of the service? | Yes, on all three |
+| Does Windows go on with an installation when the script is killed? | Yes. The server came up to 90 seconds after `-Undo` on Server 2022 and on Windows 11, not started, with its rule of the firewall on |
+| Which accounts does `secedit /export` write by name? | Local ones: `SeDenyInteractiveLogonRight = provaset`, and groups by their number |
+| What does `New-LocalUser` note about the password? | "Password required: No". `Win32_UserAccount.PasswordRequired` can be set |
+| What does the SSH server write into the log when it refuses the list of keys? | "Authentication refused.", and no reason |
+| Does the SSH server of Windows take variables (`AcceptEnv`)? | Yes, although Microsoft calls the word "not available": with `AcceptEnv COR_*` for everybody `COR_PROFILER` arrived. In the block of the scan account its own list counts, and nothing arrives |
+
+Still open: a restart of the machine, 26H2, an Intel or AMD processor with Windows 11, Windows 10, Server 2019, a Windows that was installed in another language, and a protection program of another maker.

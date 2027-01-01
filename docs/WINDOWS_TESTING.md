@@ -9,7 +9,7 @@ This page is for the owner of the project. No knowledge of programming is needed
 
 Part 1 below is the same round in a virtual machine on your own computer. **Do it only if you have a licence for Windows Server**, and then you need no rented server. Everything behind part 1 is there to look things up.
 
-Provaset can read a list of facts about a Windows machine and compare it with data about flaws. Nobody has tried that on a real Windows yet. Two questions decide the most: does it read the right answers (test W1), and when does Windows change its build number during an update (test W5)? One round answers both. You get six small text files and send them.
+Provaset can read a list of facts about a Windows machine and compare it with data about flaws. It has done so on throwaway machines and on one Windows 11 of a person. Two questions decide the most: does it read the right answers (test W1), and when does Windows change its build number during an update (test W5)? One round answers both. You get six small text files and send them.
 
 **You want to see a report yourself?** Section 0.
 
@@ -71,7 +71,7 @@ You need the scanner machine of `docs/VM_TESTING.md` section 2 (Linux, with `scr
 
 **Compare it by hand, once.** Open Settings, Windows Update, "Update history" on the Windows machine. When every monthly update is installed and no restart waits, the report should have no or few lines about `windows`. When it has many, tell us: that is the mistake that we look for.
 
-**What was tried and what not.** Step 1 was run as a part of a run for everything, and step 5 with the recorded files in `internal/document/testdata`: they are written by hand after Microsoft's documents, and one has the form that a real Windows 11 gave. Steps 2 to 4 with `scp` were not tried on a real Windows. The web console has no page for recorded files yet. It reads a Windows machine over the network ([how](WINDOWS_SSH.md)), and that has never run on a real Windows either.
+**What was tried and what not.** Step 1 was run as a part of a run for everything, and step 5 with the recorded files in `internal/document/testdata`: they are written by hand after Microsoft's documents, and one has the form that a real Windows 11 gave. Steps 2 to 4 with `scp` were not tried on a real Windows. The web console has no page for recorded files yet. It reads a Windows machine over the network ([how](WINDOWS_SSH.md)).
 
 ## 1. The first round: W1 and W5
 
@@ -130,7 +130,7 @@ Your own work is about one hour. With the waiting it takes about half a day (our
 
 10. **Look and send** (10 minutes). In the folder `provaset` on your computer are six files. If one is missing, do the third line of step 9 again. Look through the four new ones as part 3 says, and send all six. Keep the machine and its three snapshots until we say that the files are good. A question that comes up later then costs minutes and no second round.
 
-**Something looks wrong?** Part 2. The script ran on one real Windows 11 only: a mistake in it is likely. That is a useful result too.
+**Something looks wrong?** Part 2. The script ran on few real machines: a mistake in it is possible. That is a useful result too.
 
 ---
 
@@ -223,7 +223,7 @@ This is what we read, and no legal advice. Recordings from a private PC answer W
 
 ## 6. The second round: W2, W3, W4, over SSH
 
-These tests decide whether Provaset may log in to Windows over SSH. They no longer need the first round. The set-up is one script now, `scripts/windows/Prepare-ProvasetTarget.ps1`, and nothing is built by hand any more.
+These tests decide whether Provaset may log in to Windows over SSH. **On 1 January 2027 a program did all of them on throwaway machines of GitHub Actions** with Windows Server 2022, Windows Server 2025 and Windows 11 Enterprise 25H2 for ARM, and every line below was "good" ([what was seen](REVIEW.md#windows-over-ssh-the-first-real-machines)). What is left for a person: the same on a machine that is used, with the scanner on another computer, and after a restart. They no longer need the first round. The set-up is one script now, `scripts/windows/Prepare-ProvasetTarget.ps1`, and nothing is built by hand any more.
 
 **Prepare.** Take a machine that nobody needs, and a snapshot. Follow [WINDOWS_SSH.md](WINDOWS_SSH.md) from step 1 to the first scan, with the way "without the console", because W3 needs the key of the scanner as a file: `~/provaset-data/ssh/id_ed25519`. In VirtualBox the machine needs a second network adapter, "Host-only".
 
@@ -270,7 +270,7 @@ One "bad" is enough: then a stolen key could do more than read, this way is give
 1. On Windows as administrator: the script with `-Check`. Every line must say `ok`. Tell us each line with `BAD` or `?`.
 2. As an ordinary user of the machine, in an ordinary window: `echo x > "C:\Program Files\Provaset\Save-ProvasetFacts.ps1"`, `echo x > C:\ProgramData\Provaset\facts.json`, `echo x > C:\ProgramData\ssh\sshd_config` and `echo x > "C:\Program Files\ProvasetSetup\Prepare-ProvasetTarget.ps1"`. Good is "Access is denied" four times.
 3. Restart Windows, wait five minutes, scan again. The report must show a newer time of the facts.
-4. The script with `-Undo`. Then `Save-State after` as above, and `Compare-Object (Get-Content 'C:\Program Files\ProvasetSetup\before.txt') (Get-Content 'C:\Program Files\ProvasetSetup\after.txt')`. Good is nothing, or only what the script said that it leaves. Services with numbers at the end of their names come and go by themselves.
+4. The script with `-Undo`. Restart Windows and start it with `-Undo` once more, because Windows holds `C:\Users\provaset` until then. Then `Save-State after` as above, and `Compare-Object (Get-Content 'C:\Program Files\ProvasetSetup\before.txt') (Get-Content 'C:\Program Files\ProvasetSetup\after.txt')`. Good is nothing, or only what the script said that it leaves. Services with numbers at the end of their names come and go by themselves.
 
 **A machine where SSH is in use** needs a round of its own, on Windows Server with an administrator who logs in over SSH: he must get in before, after the set-up and after `-Undo`.
 
@@ -288,16 +288,16 @@ One "bad" is enough: then a stolen key could do more than read, this way is give
 
 **What nobody has tried**
 
-- Only the script ran on one real Windows 11, without its part about programs. The names of buttons can differ, and all times are estimates.
+- The script ran on one Windows 11 of a person, without its part about programs, and as a whole on throwaway machines. The names of buttons can differ, and all times are estimates.
 - **Why the script lies in two folders.** The account `provaset` may change everything in `C:\ProvasetTest`: it writes its results there. So the administrator starts the copy in `C:\Program Files\ProvasetTest`, which only administrators can change.
 - That `runas` gives the same rights as signing in at the screen, and that `provaset` may write into `C:\ProvasetTest`, is expected.
 - Microsoft does not describe the values behind `update.started_build`, `update.lcu_version`, `update.rollups`, `update.packages_pending` and `update.reboot_in_progress`, and one real machine is all that we have seen. In a [published example](https://detection-wiki-dev.pages.dev/microsoft-windows-kernel-general/) from a Server 2022 the first one is the build of the installation medium, as it should be. They are witnesses for W5. `update.started_build` and `update.kernel_file` also decide which repairs are open on a build between two monthly ones (`docs/PLATFORMS.md` section 2.5). No "not affected" follows from any of them.
-- What an ordinary user is refused is a guess. That the one program holds (W3) was seen behind the SSH server of Linux, and on no Windows.
+- What an ordinary user is refused when he reads the facts himself is a guess.
 - Updates without a restart (hotpatch, test W7 in `docs/research/platforms/windows.md`) need an Azure account.
 
 ## 8. W6: does it find the programs?
 
-**Why.** Provaset looks for about 70 programs that criminals often attack, for example 7-Zip, WinRAR and Office. On a real Windows 11 the questions work, but nobody has compared the answers with the programs that are there. Until this test has run, it never says that such a program is fine. About one hour, on the rented server or the virtual machine, **never on your own PC**. Do it after W5, and take a snapshot first.
+**Why.** Provaset looks for about 70 programs that criminals often attack, for example 7-Zip, WinRAR and Office. On real machines the questions work, and for 7-Zip, Chrome, Firefox, Edge, .NET and Visual Studio the versions were the right ones. Nobody has compared the others, and nobody has looked what an update changes. Until this test has run, it never says that such a program is fine. About one hour, on the rented server or the virtual machine, **never on your own PC**. Do it after W5, and take a snapshot first.
 
 1. **Install these free programs**, all with "Next", in the older version that the table names. Old versions are the point: Provaset has to say that they are old. Get them only from the page in the table.
 
