@@ -38,6 +38,8 @@ Each job is a chain of agents. What had finished is in `results/`, one file for 
 6. One agent plays the owner on real machines, repairs, the browser run, an update from version 1 with real data.
 7. **Update the test machine** (the owner has said yes to every stage): backup first, then `scripts/update-console.sh`.
    **New on 1 January 2027, wanted by the owner:** checks with real tests (branch `real-tests`, begun), and the agent that builds checks every day as a scheduled task (`builder/DECISIONS.md`, on top of `forge` and `real-tests`).
+   State on 1 January, 22:20 UTC: `daily-builder` 79658b97 is built with one dry run (`builder/REPORT.md`), `real-tests` c41f7da6 too. Both are attacked and repaired now. After that one independent dry run, then into `simple`. The scheduled task is not switched on: the owner says yes first and makes the two signing keys.
+   The owner has approved the look of the first pages. `a-machines` and `a-settings` are being built from `simple`, then `a-scans` and `a-reports`. The owner wants everything built and then merged to `main`.
 8. Afterwards: detection engine round two (lab recipes for MongoDB, Apache, Postfix and kernel modules; a second blind trial with new readers and flaws), reading the next packages for "Does it apply here?" (first the attacked ones), the README with real pictures, the page with all designs and flows.
 
 `TODO.md` has the small things that real use has shown.
