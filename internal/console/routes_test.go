@@ -691,6 +691,14 @@ func reportsAndMessages(t *testing.T, c *client, machine, schedule string) {
 // content and the audit log.
 func settingsAndPeople(t *testing.T, c *client) {
 	t.Helper()
+	// Where real tests run. The whole list is replaced, and a rule for everybody cannot
+	// switch on what touches a machine.
+	rules := c.call("POST", "/api/v1/test-rules", map[string]any{"policies": []any{map[string]any{"at": "tag:web", "set": map[string]any{"tests.ask": false}, "reason": "fell over in March"}}}, 200)
+	if text(rules, "policies.0.at") != "tag:web" || text(c.want("/api/v1/test-rules"), "policies.0.reason") != "fell over in March" {
+		t.Errorf("the rules for real tests: %v", rules)
+	}
+	c.call("POST", "/api/v1/test-rules", map[string]any{"policies": []any{map[string]any{"at": "organisation", "set": map[string]any{"tests.touch": true}, "reason": "all of them"}}}, 400)
+	c.call("POST", "/api/v1/test-rules", map[string]any{"policies": []any{}}, 200)
 	// Detections, content, review.
 	c.page("/detections", "Provaset checks 18 flaws with content 1. 7 of them were studied one by one", "1 of the 2 machines whose system is known runs a platform with version data", "1 with Alpine 3.19.1")
 	c.page("/detections?conditions=true", "Checks: version and settings remove")
