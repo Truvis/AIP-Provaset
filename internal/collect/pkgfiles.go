@@ -124,8 +124,8 @@ func (r *runLook) packageLists() {
 		kept := l.files[:0]
 		for _, f := range l.files {
 			kind := kindOfFile(f)
-			if parents[f] || kind == kindNothing {
-				continue
+			if dir := path.Dir(f); parents[f] || kind == kindNothing || dir == "/" || dir == "/usr" {
+				continue // "/lib64" in the list of a package is a directory or a link
 			}
 			l.kinds[kind] = true
 			r.wantedFiles[f] = pkg
@@ -474,13 +474,17 @@ func (r *runLook) merged(name string) string {
 	return name
 }
 
-// fewer puts directories together until there are at most n.
+// fewer puts directories together until there are at most n. Outside of /usr it keeps them
+// apart: /var has the disks of containers and the data of everybody.
 func fewer(dirs []string, n int) []string {
 	for depth := 8; ; depth-- {
 		set := map[string]bool{}
 		for _, d := range dirs {
-			parts := strings.Split(d, "/")
-			set[strings.Join(parts[:min(len(parts), depth)], "/")] = true
+			parts, keep := strings.Split(d, "/"), depth
+			if !strings.HasPrefix(d, "/usr/") {
+				keep = max(depth, 6)
+			}
+			set[strings.Join(parts[:min(len(parts), keep)], "/")] = true
 		}
 		var out []string
 		for _, d := range sortedKeys(set) {

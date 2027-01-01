@@ -92,6 +92,30 @@ func TestLastAccess(t *testing.T) {
 	}
 }
 
+// The search stays in the directories of the packages. One file at the top of the disk in a
+// list made it read everything, with /proc and the disks of containers.
+func TestFewerDirectories(t *testing.T) {
+	var dirs []string
+	for i := range 200 {
+		dirs = append(dirs, fmt.Sprintf("/usr/share/p%d/a/b", i), fmt.Sprintf("/usr/lib/p%d", i))
+	}
+	dirs = append(dirs, "/var/lib/one/two", "/var/lib/docker-compose/three", "/opt/maker/app/lib/x/y")
+	if got, want := fewer(dirs, maxRoots), []string{"/opt/maker/app/lib/x", "/usr/lib", "/usr/share", "/var/lib/docker-compose/three", "/var/lib/one/two"}; !slices.Equal(got, want) {
+		t.Errorf("%q, want %q", got, want)
+	}
+	answers := aDisk("28 1 254:1 / / rw,relatime shared:1 - ext4 /dev/vda1 rw", readAt(60, day, "/usr/bin/find"))
+	answers[2].out = "> git\n/lib64\n/usr/bin/git\n/srv\n"
+	s := before(answers...)
+	if x := Running(context.Background(), s, debianWith("git"), []string{"git"}).Looks["git"]; !x.Told {
+		t.Errorf("%+v", x)
+	}
+	for _, c := range s.calls {
+		if strings.Contains(c, "-atime") && (strings.Contains(c, " / ") || !strings.HasPrefix(c, "find -H /usr/bin -maxdepth 1 ")) {
+			t.Errorf("it looks everywhere: %s", c)
+		}
+	}
+}
+
 // What find could not look at can be a file that somebody has used.
 func TestLastAccessIncomplete(t *testing.T) {
 	answers := aDisk("28 1 254:1 / / rw,relatime shared:1 - ext4 /dev/vda1 rw", readAt(60, day, "/usr/bin/find"))
