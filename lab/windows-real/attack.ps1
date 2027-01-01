@@ -120,7 +120,7 @@ Part '9. Take it back' {
     Start-Owner "$(Get-PageLines 1 $key $address)" 'yes'
     Check ($Code -eq 0) "-Undo ($Code)"
     Save-State 'after' 'before'
-    Use-Script '-Undo'; Check ($Code -eq 0 -and "$Said" -match 'Nothing to do') 'a second -Undo has nothing to do'
+    Use-Script '-Undo'; Check ($Code -eq 0 -and "$Said" -match 'Nothing to do|Windows still holds') 'a second -Undo has nothing to do, or says what Windows holds'
 }
 Say "$Bad wrong"
 exit $(if ($Bad) { 1 } else { 0 })

@@ -5,7 +5,7 @@ $address = Get-OwnAddress
 $key = New-Keys
 $second = ((Get-Content "$Work\other.pub") -split ' ')[0..1] -join ' '
 $kind = [string]$env:KIND; $slice, $slices = @([string]$env:SLICE -split '/' | ForEach-Object { [int]$_ })
-$log = "$Work\cut.txt"
+$cutFile = "$Work\cut.txt"
 
 $inject = @'
 $script:CutAt = [int]$env:LAB_CUT; $script:CutN = 0
@@ -15,10 +15,12 @@ function Use-Cut {
     [IO.File]::AppendAllText('C:\labwork\cut.txt', "$($script:CutN) $What`r`n")
     if ($script:CutN -eq $script:CutAt) { [Diagnostics.Process]::GetCurrentProcess().Kill(); Start-Sleep 60 }
 }
-foreach ($n in 'Write-PvtFile', 'Move-PvtFile', 'New-PvtFolder', 'Remove-PvtFile', 'Remove-PvtFolder', 'Remove-PvtTaskFolder', 'Invoke-PvtProgram') { Set-Item "function:script:Org-$n" (Get-Item "function:$n").ScriptBlock }
+Import-Module NetSecurity, ScheduledTasks, Dism, CimCmdlets, NetTCPIP, Microsoft.PowerShell.LocalAccounts # first, or their commands would take the place of these here
+foreach ($n in 'Write-PvtFile', 'Move-PvtFile', 'New-PvtFolder', 'Set-PvtRights', 'Remove-PvtFile', 'Remove-PvtFolder', 'Remove-PvtTaskFolder', 'Invoke-PvtProgram') { Set-Item "function:script:Org-$n" (Get-Item "function:$n").ScriptBlock }
 function Write-PvtFile { Use-Cut "write $($args[1])"; Org-Write-PvtFile @args }
 function Move-PvtFile { Use-Cut "swap $($args[3])"; Org-Move-PvtFile @args }
 function New-PvtFolder { Use-Cut "make the folder $($args[1])"; Org-New-PvtFolder @args }
+function Set-PvtRights { Use-Cut "rights of $($args[1])"; Org-Set-PvtRights @args }
 function Remove-PvtFile { if ([IO.File]::Exists([string]$args[-1])) { Use-Cut "delete $($args[-1])" }; Org-Remove-PvtFile @args }
 function Remove-PvtFolder { if ([IO.Directory]::Exists([string]$args[-1])) { Use-Cut "delete the folder $($args[-1])" }; Org-Remove-PvtFolder @args }
 function Remove-PvtTaskFolder { Use-Cut 'remove the folder of the task'; Org-Remove-PvtTaskFolder }
@@ -26,9 +28,9 @@ function Invoke-PvtProgram { if ("$args" -match 'icacls|/configure') { Use-Cut (
 foreach ($n in 'NetSecurity\Disable-NetFirewallRule', 'NetSecurity\Enable-NetFirewallRule', 'NetSecurity\New-NetFirewallRule', 'NetSecurity\Remove-NetFirewallRule',
     'Microsoft.PowerShell.LocalAccounts\New-LocalUser', 'Microsoft.PowerShell.LocalAccounts\Remove-LocalUser', 'Microsoft.PowerShell.LocalAccounts\Add-LocalGroupMember',
     'Microsoft.PowerShell.Management\Set-Service', 'Microsoft.PowerShell.Management\Start-Service', 'Microsoft.PowerShell.Management\Restart-Service', 'Microsoft.PowerShell.Management\Stop-Service',
-    'Dism\Add-WindowsCapability', 'Dism\Remove-WindowsCapability', 'ScheduledTasks\Register-ScheduledTask', 'ScheduledTasks\Unregister-ScheduledTask', 'ScheduledTasks\Start-ScheduledTask') {
+    'Dism\Add-WindowsCapability', 'Dism\Remove-WindowsCapability', 'ScheduledTasks\Register-ScheduledTask', 'ScheduledTasks\Unregister-ScheduledTask', 'ScheduledTasks\Start-ScheduledTask', 'ScheduledTasks\Stop-ScheduledTask') {
     $short = $n.Split('\')[1]
-    Set-Item "function:script:$short" ([scriptblock]::Create("Use-Cut '$short'; $n @args"))
+    Set-Item "function:script:$short" ([scriptblock]::Create("Use-Cut ""$short `$((`$args -join ' ' -replace '\s+', ' ').PadRight(70).Substring(0, 70))""; $n @args"))
 }
 function Remove-CimInstance { $all = @($input); if ($all.Count) { Use-Cut 'delete the profile'; $all | CimCmdlets\Remove-CimInstance @args } }
 
@@ -55,13 +57,13 @@ function Get-Quick {
 function Start-It {
     # The script or the one that is cut, without a question. Its words go into a file.
     param([string]$File, [string[]]$Words, [int]$Cut = 0)
-    Remove-Item $log -ErrorAction SilentlyContinue
+    Remove-Item $cutFile -ErrorAction SilentlyContinue
     $env:LAB_CUT = $Cut
     $ErrorActionPreference = 'Continue'
     $t = [Diagnostics.Stopwatch]::StartNew()
     $script:Text = @(& powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File $File @Words -Yes 2>&1 | ForEach-Object { [string]$_ })
     $script:Code = $LASTEXITCODE; $script:Took = $t.Elapsed.TotalSeconds
-    $script:Log = @(Get-Content $log -ErrorAction SilentlyContinue)
+    $script:Log = @(Get-Content $cutFile -ErrorAction SilentlyContinue)
 }
 Part 'Get ready' {
     [void](New-Item -ItemType Directory -Force $S); Copy-Item "$Given\windows\Prepare-ProvasetTarget.ps1" $S
