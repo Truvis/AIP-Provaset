@@ -110,6 +110,7 @@ REQUIRED_FILES = [
     ".github/workflows/version-rows.yml",
     ".github/workflows/content-deliver.yml",
     ".github/workflows/version-data.yml",
+    ".github/workflows/image.yml",
 ]
 
 DOC_FILES = [
@@ -619,6 +620,7 @@ WRITE_SCOPES_ALLOWED = {
     "version-rows.yml": set(),
     "content-deliver.yml": {"contents"},
     "version-data.yml": {"contents", "pull-requests"},
+    "image.yml": {"packages", "id-token", "attestations"},
 }
 SECRETS_ALLOWED = {
     "ci.yml": set(),
@@ -627,6 +629,7 @@ SECRETS_ALLOWED = {
     "version-rows.yml": set(),
     "content-deliver.yml": set(),
     "version-data.yml": set(),
+    "image.yml": set(),
 }
 # The step of a person: one look at the summary of changes, and a name. Nothing
 # that runs by itself may take it, whatever terminal it pretends to have. There
@@ -784,7 +787,7 @@ def check_workflows() -> None:
 
     # What runs next to a secret or a token that can write is fixed: actions
     # by commit, Python packages by hash, no cache that another run filled.
-    for name in ("content-release.yml", "content-propose.yml", "content-deliver.yml", "version-data.yml"):
+    for name in ("content-release.yml", "content-propose.yml", "content-deliver.yml", "version-data.yml", "image.yml"):
         if name not in docs:
             continue
         for job_name, _job, step in walk_steps(docs[name][0]):
@@ -811,6 +814,16 @@ def check_workflows() -> None:
             check(not uses or COMMIT_PINNED.match(uses) is not None, f"version-rows.yml: job {job_name}: {uses} must be pinned by commit")
             if uses.startswith("actions/checkout@"):
                 check((step.get("with") or {}).get("persist-credentials") is False, "version-rows.yml: checkout must set persist-credentials: false")
+
+    # Images come from the default branch only, and one job alone may publish.
+    if "image.yml" in docs:
+        doc, text = docs["image.yml"]
+        on = triggers(doc)
+        check(set(on) == {"push", "workflow_dispatch"} and (on.get("push") or {}).get("branches") == ["main"], "image.yml: only main may publish images")
+        for job_name, job in doc["jobs"].items():
+            check(job_name == "publish" or not job.get("permissions"), f"image.yml: job {job_name} may not write")
+        check(doc["jobs"].get("publish", {}).get("if") == "github.ref == 'refs/heads/main'", "image.yml: publish must be tied to main")
+        check("build_images " in text and "ready_key" in text, "image.yml: must build with the functions of scripts/lib/common.sh")
 
     if "content-release.yml" in docs:
         doc, text = docs["content-release.yml"]
@@ -1033,7 +1046,7 @@ LIMITS_PHRASES = ["No real appliance was asked", "Programs were tried with writt
                   "docs/SOURCES.md", "reviewed by a person", "named approver", "lab validation",
                   "not parity"]
 RUNBOOK_PHRASES = ["Key generation", "First release", "Rotating", "Revoking", "verification fails"]
-README_PHRASES = ["What this is", "What this is not", "Quick start", "make build", "make test", "make e2e",
+README_PHRASES = ["What this is", "What this is not", "Deploy it", "make build", "make test", "make e2e",
                   "rootfs:", "ssh://", "content pull", "review", "docs/LIMITS.md"]
 # Top-level directories whose contents other builders own. A path under one
 # of these that does not exist yet is reported as a note, not a failure.

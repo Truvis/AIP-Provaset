@@ -14,6 +14,12 @@
 - **A scan sends more short commands** to a machine: 79 in place of 63 to a small one.
 - **The database** gets the migration 10. The numbers 2 to 9 are kept for work that is not in this version yet, and are taken when they come.
 
+## Scripts, 1 January 2027
+
+- **Nobody has to build Provaset any more.** GitHub builds both images from the branch `main` and publishes them as `ghcr.io/truvis/provaset`. `scripts/install.sh` and `scripts/update-console.sh` fetch them when they come from exactly the source code of your checkout. When there are none, when GitHub does not answer, or with `--build`, they are built on your machine as before.
+- **An open console comes back after a restart of the machine.** Before, a console that was opened with `--open` often stayed off: Docker opened the port before the network had given the machine its address, and did not try again. `start-console.sh` now writes `/etc/sysctl.d/60-provaset-console.conf` (`net.ipv4.ip_nonlocal_bind = 1`), and `--close` takes the file away. Was your console opened before this? Run `scripts/start-console.sh` once.
+- **Debian 13** is a tested system for the machine that Provaset runs on.
+
 ## Content and pipeline, 26 December 2026
 
 **New version data can be released.** One person's look at the summary of its changes is enough. Until now only a development key signed version data. `docs/RUNBOOK.md` section 3.6 has the steps.

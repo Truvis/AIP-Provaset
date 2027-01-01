@@ -129,6 +129,15 @@ jobs:
           case "$user" in
             ""|0|0:*|root|root:*) echo "::error::the image must not run as root"; exit 1 ;;
           esac
+      # What .github/workflows/image.yml publishes from main, and what a
+      # person's machine builds when there are no ready images.
+      - name: The scripts build both images
+        run: |
+          SCRIPTS_DIR=$PWD/scripts
+          . scripts/lib/common.sh
+          ready_key
+          build_images provaset:both provaset-tools:both
+          docker run --rm --read-only --cap-drop ALL --network none provaset-tools:both python3 -m provaforge.cli --version
       # Same check as the content job, through the image: read-only root
       # filesystem, no capabilities, no network, state written to /data.
       - name: The image pulls and verifies the repository content
