@@ -100,6 +100,14 @@ type vulnHost struct {
 	Open                  bool
 	Not                   string // why what stands here is not from today
 	Flaw                  string
+	Others                []vulnOther
+}
+
+// vulnOther is a CVE of the machine with another answer, or a number of them.
+type vulnOther struct {
+	Answer          core.Answer
+	Text, Href, Why string
+	Keep            string
 }
 
 // vulnFlaws are the CVEs.
@@ -662,6 +670,15 @@ func (p *vulnPage) applies(now time.Time, here listQuery) {
 		if total > 1 && h.Flaw != "" {
 			x.Flaw = core.Visible(h.Flaw, 60)
 		}
+		for _, y := range h.Others {
+			z := vulnOther{Answer: y.Answer, Text: core.Visible(y.ID, 60), Why: y.Why, Keep: core.Visible(y.Keep, 200)}
+			if y.ID == "" {
+				z.Text, z.Href = count(y.N, "more CVE", "more CVEs"), here.with("ans", string(y.Answer))
+			} else if core.IsCVE(y.ID) {
+				z.Href = flawHref(y.ID)
+			}
+			x.Others = append(x.Others, z)
+		}
 		switch {
 		case h.Paused:
 			x.Not = "Paused, read " + atTime(now, h.ReadAt)
@@ -684,27 +701,27 @@ func (p *vulnPage) applies(now time.Time, here listQuery) {
 	} else if at := p.readAt(); !at.IsZero() {
 		a.Read, a.Log = "Read "+atTime(now, at), ""
 	}
-	if total > 1 {
+	if total > 1 && p.Machines == 1 {
 		a.Lead = num(p.CVEs.Get(p.Answer)) + " of " + num(total) + " CVEs"
 		if p.CVEs.Get(p.Answer) == total {
 			a.Lead = "All " + num(total) + " CVEs"
 		}
+	}
+	if total > 1 {
 		if p.CVEs.Get(p.Answer) < total {
 			split := newSplit(p.CVEs, func(x core.Answer) string { return here.with("ans", string(x)) }, p.VulnDetail.Flaws.Shown)
 			a.Split = &split
 		}
 	}
-	if p.Machines > 1 {
-		n := 0
-		for _, h := range p.Hosts {
-			n += btoi(h.Applies.Answer == p.Answer)
+	if p.Machines > 1 { // each answer with its machines, so that none of them is the sum of all
+		n := p.HostAnswers
+		if a.Lead = "on " + count(n.Get(p.Answer), "machine", "machines"); n.Get(p.Answer) == p.Machines {
+			a.Lead = "on all " + num(p.Machines) + " machines"
 		}
-		if p.Machines > len(p.Hosts) {
-			a.On = "on " + count(p.Machines, "machine", "machines")
-		} else if n < p.Machines {
-			a.On = "on " + num(n) + " of " + num(p.Machines) + " machines"
-		} else {
-			a.On = "on " + num(n) + " machines"
+		for _, x := range core.Answers() {
+			if x != p.Answer && n.Get(x) > 0 {
+				a.On += ", " + strings.ToLower(x.Word()) + " on " + num(n.Get(x))
+			}
 		}
 	}
 	if p.Machines > core.MaxVulnMachines {

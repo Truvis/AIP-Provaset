@@ -120,13 +120,13 @@ func (s *Server) home(w http.ResponseWriter, r *Request) error {
 	if page.AttacksMissing == "" {
 		page.Attacked = num(n.Attacked)
 	}
-	page.lead(r.Now)
 	if len(page.Home.Trend) > 1 {
 		page.Trend = newPlot(r.Now, page.Home.Trend)
 		page.TrendSay, page.Since = trendWords(r.Now, page.Home.Trend)
 	}
 	page.scan(r)
 	page.machines(s, r)
+	page.lead(r.Now)
 	if page.MachinesTotal == 1 && state.Paused == 0 {
 		if page.One, err = s.homeOne(ctx, r, page.Machines[0]); err != nil {
 			return err
@@ -149,7 +149,29 @@ func trendWords(now time.Time, weeks []core.VulnWeek) (say, since string) {
 	return say + " on " + weeks[0].Day.Time().Format("2 January"), count(len(weeks), "week", "weeks")
 }
 
+// rows is how many things to fix stand beside the trend and the last scan: five, and more
+// when that column has more lines.
+func (p *homePage) rows() int {
+	const row = 86
+	beside := 0
+	if p.Trend != nil {
+		beside += 330
+	}
+	beside += 90 + 48*((len(p.Sky)+11)/12) + 38*len(p.Scan.Missing)
+	for _, more := range []int{p.SkyMore, p.Scan.MissingMore} {
+		if more > 0 {
+			beside += 30
+		}
+	}
+	return min(max((beside-60)/row, 5), core.HomeFirst)
+}
+
 func (p *homePage) lead(now time.Time) {
+	p.Home.First = p.Home.First[:min(len(p.Home.First), p.rows())]
+	p.FirstApplied = 0
+	for _, v := range p.Home.First {
+		p.FirstApplied += v.Applied()
+	}
 	l := homeLead{Head: "Fix these first", All: "All " + num(p.Numbers.ToFix), AllHref: "/vulnerabilities"}
 	if p.Calm {
 		total := p.Waiting.Total()

@@ -241,7 +241,8 @@ func (s *VulnService) withCare(ctx context.Context, r Reader, base FindingFilter
 
 // before is the order of the list (DECISIONS 2 of design A): where nothing can get at any
 // flaw comes last, then late, severity, used in attacks, answer, reachable from the
-// internet, and the date.
+// internet, and the date. Among those that are late, how late comes before the answer: a
+// column that says "8 days late" above "67 days late" looks wrong.
 func before(now time.Time) func(a, b *thing) int {
 	first := func(a, b bool) int {
 		switch {
@@ -253,7 +254,11 @@ func before(now time.Time) func(a, b *thing) int {
 		return 1
 	}
 	return func(a, b *thing) int {
-		return cmp.Or(first(a.Answer.Counts(), b.Answer.Counts()), first(a.Late(now), b.Late(now)), b.Severity.Rank()-a.Severity.Rank(), first(a.Attacked, b.Attacked), a.Answer.Place()-b.Answer.Place(),
+		late := 0
+		if a.Late(now) && b.Late(now) {
+			late = strings.Compare(string(DayOf(a.DueAt)), string(DayOf(b.DueAt)))
+		}
+		return cmp.Or(first(a.Answer.Counts(), b.Answer.Counts()), first(a.Late(now), b.Late(now)), b.Severity.Rank()-a.Severity.Rank(), first(a.Attacked, b.Attacked), late, a.Answer.Place()-b.Answer.Place(),
 			first(a.Internet, b.Internet), first(!a.DueAt.IsZero(), !b.DueAt.IsZero()), a.DueAt.Compare(b.DueAt), strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), strings.Compare(a.fix.join(), b.fix.join()))
 	}
 }
@@ -826,6 +831,24 @@ func (s *VulnService) Get(ctx context.Context, p Principal, key string, flaws Fl
 					return d, err
 				}
 			}
+			for _, h := range d.Hosts {
+				d.HostAnswers.Add(h.Applies.Answer, 1)
+			}
+			if t.Machines > len(d.Hosts) {
+				all, err := r.VulnHosts(ctx, f, t.fix, 0, 0)
+				if err != nil {
+					return d, err
+				}
+				d.HostAnswers = AnswerCounts{}
+				for _, h := range all {
+					d.HostAnswers.Add(h.Applies.Answer, 1)
+				}
+			}
+			for i := range d.Hosts {
+				if err := s.others(ctx, r, f, t, &d.Hosts[i]); err != nil {
+					return d, err
+				}
+			}
 			if err := s.flaws(ctx, r, f, t, flaws, &d); err != nil {
 				return d, err
 			}
@@ -979,6 +1002,72 @@ func (s *VulnService) conditions(ctx context.Context, r Reader, h *VulnMachine, 
 	for _, x := range det.Mitigations {
 		if d.Setting == nil && x.Setting != "" && !slices.Contains(result.MitigationsApplied, x.ID) {
 			d.Setting = &VulnSettingHelp{Flaw: det.ID, Setting: x.Setting, File: x.File, Text: x.Description, SideEffect: x.SideEffect}
+		}
+	}
+	return nil
+}
+
+// others fills in the flaws of a machine with another answer than the one that it stands
+// under: each by its name while they are few, and their number when there are many.
+func (s *VulnService) others(ctx context.Context, r Reader, f FindingFilter, t *thing, h *VulnMachine) error {
+	if h.CVEs < 2 {
+		return nil
+	}
+	f.Machines = []string{h.Machine.ID}
+	counts, err := r.VulnFlawCounts(ctx, f, []Fix{t.fix})
+	if err != nil {
+		return err
+	}
+	var n AnswerCounts
+	for _, c := range counts {
+		n.Add(c.Answer, c.N)
+	}
+	var few []string
+	on := map[string]Answer{}
+	if h.CVEs <= 60 { // more than that would be read for three names
+		list, err := r.VulnFlaws(ctx, f, t.fix)
+		if err != nil {
+			return err
+		}
+		sortFlaws(list)
+		for _, x := range list {
+			if x.Answer != h.Applies.Answer && n.Get(x.Answer) <= MaxOthers {
+				few, on[x.ID] = append(few, x.ID), x.Answer
+			}
+		}
+	}
+	found := map[string][]Finding{}
+	if len(few) > 0 {
+		if found, err = r.FirstFindings(ctx, t.fix.Filter(f), GroupDetection, few, 1); err != nil {
+			return err
+		}
+	}
+	for _, a := range Answers() {
+		if a == h.Applies.Answer || n.Get(a) == 0 {
+			continue
+		}
+		named := 0
+		for _, id := range few {
+			if on[id] != a || len(found[id]) == 0 {
+				continue
+			}
+			one := found[id][0]
+			x := VulnOther{Answer: a, ID: id, N: 1}
+			result, err := r.FindingResult(ctx, one.ID)
+			if err != nil {
+				return err
+			}
+			conditions, alone := ConditionsOf(one, result, s.content.ActiveDetection(one.DetectionID), "")
+			x.Why = Judge(conditions, alone).Why
+			for _, c := range conditions {
+				if c.State == ConditionNotThere {
+					x.Keep = cmp.Or(x.Keep, c.Keep)
+				}
+			}
+			h.Others, named = append(h.Others, x), named+1
+		}
+		if left := n.Get(a) - named; left > 0 {
+			h.Others = append(h.Others, VulnOther{Answer: a, N: left})
 		}
 	}
 	return nil

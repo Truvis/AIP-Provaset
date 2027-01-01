@@ -70,7 +70,11 @@ func TestVulnerabilities(t *testing.T) {
 			continue
 		}
 		a, b := all[i-1], v
-		if c := cmp.Or(first(a.Answer.Counts(), b.Answer.Counts()), first(a.Late(now), b.Late(now)), b.Severity.Rank()-a.Severity.Rank(), first(a.Attacked, b.Attacked), a.Answer.Place()-b.Answer.Place(), first(a.Internet, b.Internet)); c > 0 {
+		late := 0
+		if a.Late(now) && b.Late(now) { // the one that is later comes first, whatever its answer is
+			late = cmp.Compare(core.DayOf(a.DueAt), core.DayOf(b.DueAt))
+		}
+		if c := cmp.Or(first(a.Answer.Counts(), b.Answer.Counts()), first(a.Late(now), b.Late(now)), b.Severity.Rank()-a.Severity.Rank(), first(a.Attacked, b.Attacked), late, a.Answer.Place()-b.Answer.Place(), first(a.Internet, b.Internet)); c > 0 {
 			t.Errorf("%s (%s %s) stands before %s (%s %s)", a.Name, a.Severity, a.Answer, b.Name, b.Severity, b.Answer)
 		}
 	}
@@ -106,7 +110,26 @@ func TestVulnerabilities(t *testing.T) {
 		if want := cmp.Or(counting, worst); max(d.Severity.Rank(), 0) != want {
 			t.Errorf("%s is rated %s, and its flaws say %d", v.Name, d.Severity, want)
 		}
+		if d.HostAnswers.Total() != d.Machines {
+			t.Errorf("%s: %d answers of %d machines", v.Name, d.HostAnswers.Total(), d.Machines)
+		}
 		for _, h := range d.Hosts {
+			// Every CVE of a machine is said there: under its most urgent answer, or by itself.
+			n := 0
+			for _, x := range h.Others {
+				if n += x.N; x.Answer.Place() <= h.Applies.Answer.Place() {
+					t.Errorf("%s on %s: %s stands below %s", v.Name, h.Machine.Name, x.Answer, h.Applies.Answer)
+				}
+			}
+			here := 0
+			for _, f := range w.findings {
+				if x := w.is(f); f.machine.ID == h.Machine.ID && x.Status == core.FindingOpen && core.VulnKey(x.Fix) == v.Key && x.Answer() != h.Applies.Answer {
+					here++
+				}
+			}
+			if n != here {
+				t.Errorf("%s on %s: %d CVEs with another answer, the page says %d", v.Name, h.Machine.Name, here, n)
+			}
 			if h.Applies.Answer == "" || h.Applies.Answer == core.AnswerYes && len(h.Applies.Conditions) == 0 {
 				t.Errorf("%s on %s: %+v", v.Name, h.Machine.Name, h.Applies)
 			}

@@ -106,7 +106,7 @@ func shareOf(n, of int, what string) string {
 func onMachines(names []core.MachineRef, n int) string {
 	var out []string
 	for _, m := range names {
-		out = append(out, core.Visible(m.Name, 40))
+		out = append(out, core.Visible(m.Name, core.MaxMachineName))
 	}
 	if words := strings.Join(out, ", "); n == 1 && len(out) == 1 || n == 2 && len(out) == 2 && len(words) <= 26 {
 		return words

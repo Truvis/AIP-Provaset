@@ -24,12 +24,19 @@
 /* a console with invented data says so on every page */
 .sample{margin:0 2px 10px;padding:8px 10px;border-radius:9px;background:var(--well);border:1px solid var(--line);color:var(--ink2);font-size:12px;line-height:1.35}
 .sl-nav .h1{font-size:28px;font-weight:600;letter-spacing:-.028em;line-height:1.15;margin-bottom:16px}
+/* a name on one line. A reader hears all of it, and the page of the thing has it whole. */
+.oneline{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere} @media (min-width:721px){.oneline{max-width:132px}} @media (min-width:1280px){.oneline{display:block;max-width:210px;white-space:nowrap;text-overflow:ellipsis} .t-v .c-mach,.t-wait .c-mach{width:232px}}
+/* the list in a window that is not wide: the name of what to fix gets the room, and the date is never cut */
+@media (min-width:721px) and (max-width:1279px){.t-v :is(th,td){padding-inline:9px} .t-v :is(th,td):first-child{padding-left:22px} .t-v :is(th,td):last-child{padding-right:22px} .t-v .num{white-space:nowrap} .t-v .c-sev{width:100px} .t-v .c-cves{width:98px} .t-v .c-ans{width:118px} .t-v .c-who{width:130px} .t-v .c-due{width:106px}}
+@media (min-width:721px) and (max-width:1000px){.t-v .c-who,.t-v :is(th,td):nth-child(6){display:none}}
+/* the CVEs of a machine with another answer */
+.others{margin-top:10px;border-top:1px solid var(--line)} .hosts .others li,.others li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;padding:11px 0;border:0} .others .ans{min-width:112px} .others a{font:500 13px/1.45 var(--mono)} .others .keep{flex-basis:100%;margin-top:4px}
 /* small words in a cell, and below a step */
 td .of,.per .of{display:block;color:var(--ink2);font-size:12.5px;line-height:1.35} .per .of{margin-top:1px} .step-n{margin-top:7px;color:var(--ink2);font-size:13.5px;line-height:1.45} .of-flaw{margin-bottom:6px;color:var(--ink2);font-size:13.5px}
 .say-not{display:flex;align-items:flex-start;gap:8px;margin-bottom:16px;color:var(--ink);font-weight:550} .say-not svg{flex:none;width:16px;height:16px;margin-top:3px}
 .ans .why,.an .why{display:block;color:var(--ink2);font-size:12.5px;line-height:1.35;overflow-wrap:anywhere}
 .interim{grid-column:1/-1} .take{padding:0;border:0;background:none;color:var(--accent-t);font:inherit;font-size:12.5px;font-weight:550;cursor:pointer} .take:hover{text-decoration:underline}
-.sky span{max-width:230px;overflow:hidden;text-overflow:ellipsis} .hosts summary{padding:8px 0} .hosts summary b{overflow-wrap:anywhere} .sky-more{margin-top:8px;font-size:13px} .st .grp th{padding:14px 22px 8px;text-align:left;color:var(--ink2);font-weight:600} .mi .pill{margin-left:10px}
+.dash>.lead{align-self:start} .sky span{max-width:230px;overflow:hidden;text-overflow:ellipsis} .hosts summary{padding:8px 0} .hosts summary b{overflow-wrap:anywhere} .sky-more{margin-top:8px;font-size:13px} .st .grp th{padding:14px 22px 8px;text-align:left;color:var(--ink2);font-weight:600} .mi .pill{margin-left:10px}
 .ctl .hint{margin-top:5px;color:var(--ink2);font-size:12.5px} .ctl .kv{margin:0}
 /* content of before the design. It brings its own style and the width of the page. */
 .old{min-width:0} .page>.old{max-width:1360px}
