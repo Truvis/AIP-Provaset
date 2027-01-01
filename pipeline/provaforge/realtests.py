@@ -10,7 +10,8 @@ would take for an attack. Whether a test could do harm is checked by the scanner
 ("provaset lint-test").
 
 pack() makes real-tests.json for the part of the content that may only add. added.py
-signs it. It takes the tests of the class "asks" alone. The release for which persons
+signs it. It takes the tests that a scanner runs from there: of the class "asks", and no page
+that the engine does not know. The release for which persons
 stand does not carry tests yet, so those that a person has read travel here too, and
 count as read by nobody.
 
@@ -151,9 +152,21 @@ def load(content: Path) -> dict[str, tuple[bytes, dict[str, Any], dict[str, Any]
     return out
 
 
+def waits(test: dict[str, Any]) -> str:
+    """Why no scanner runs a test of the part that only adds, "" when it does. The same rule as Loaded.Refused in
+    internal/realtest/realtest.go: unusual input, or a page that the engine does not know."""
+    if test["class"] != "asks":
+        return "it has unusual input"
+    pages = signing._schema(SCHEMA)["$defs"]["pages"]["enum"]
+    for step in test["steps"]:
+        if step["step"] == "http" and step["method"] != "OPTIONS" and step["path"] not in pages:
+            return f"it asks for {step['path']}, which is none of the pages that the engine knows"
+    return ""
+
+
 def pack(content: Path, index: bytes) -> bytes | None:
     """real-tests.json for the part whose index has these bytes. None when there is no test."""
-    tests = [test for _, test, _ in load(content).values() if test["class"] == "asks"]
+    tests = [test for _, test, _ in load(content).values() if not waits(test)]
     if not tests:
         return None
     if len(tests) > MOST:
@@ -185,6 +198,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"realtests: {exc}", file=sys.stderr)
         return 1
     read = sum(1 for _, test, _ in tests.values() if (test.get("provenance") or {}).get("reviewed_by"))
+    for name, (_, test, _) in tests.items():
+        if why := waits(test):
+            print(f"realtests: {name} is not released before the first part carries tests that a person has read: {why}", file=sys.stderr)
     print(json.dumps({"tests": len(tests), "asks": sum(1 for _, t, _ in tests.values() if t["class"] == "asks"), "read_by_a_person": read}))
     return 0
 

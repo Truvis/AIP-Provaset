@@ -281,7 +281,7 @@ Older scanners refuse an index with a member that they do not know, as a whole. 
 - **Past the expiry of the index no test runs.** Old detections go on, because they only read. A question to a machine needs content that is known to be still wanted.
 - `provaset scan --content <dir>` reads the file from there, by the same rules. With `--allow-unsigned`, for development, it reads the files `tests/*.json`, and all of them count as unread.
 
-**Who makes the two files.** `pipeline/provaforge/realtests.py` packs them from `content/tests/` when GitHub signs the part that may only add (section 9.1), after it has looked at each proof again. `make lint-tests` runs the lint of the scanner and the check of the proofs, and the workflows ask for it. The release for which persons stand does not carry tests yet. Until it does, those that a person has read travel in the added part too, count there as read by nobody, and none of the class `touches` is released at all.
+**Who makes the two files.** `pipeline/provaforge/realtests.py` packs them from `content/tests/` when GitHub signs the part that may only add (section 9.1), after it has looked at each proof again. `make lint-tests` runs the lint of the scanner and the check of the proofs, and the workflows ask for it. The release for which persons stand does not carry tests yet. Until it does, those that a person has read travel in the added part too, count there as read by nobody, and none is released that no scanner would run from there: none of the class `touches`, and none with a path outside of the list of 3.4. `python -m provaforge.realtests check` names them.
 
 ### 9.1 Keys that may only add
 

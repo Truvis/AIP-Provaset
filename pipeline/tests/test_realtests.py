@@ -45,6 +45,15 @@ def test_every_test_of_the_repository_has_its_proof():
     assert len(realtests.load(REPO_ROOT / "content")) >= 8
 
 
+def test_what_no_scanner_runs_is_not_packed():
+    test = read_json(REPO_ROOT / "schema/testdata/valid/realtest.web.json")
+    assert realtests.waits(test) == ""
+    for method, path, waits in (("OPTIONS", "/any/path", False), ("GET", "/", False), ("GET", "/maintenance/begin", True), ("HEAD", "/maintenance/begin", True)):
+        test["steps"][0].update(method=method, path=path)
+        assert bool(realtests.waits(test)) == waits, f"{method} {path}"
+    assert realtests.waits({**test, "class": "touches"})
+
+
 def test_the_judge_says_what_the_scanner_says():
     """The examples of each test run in the scanner too, with the same results."""
     seen = 0

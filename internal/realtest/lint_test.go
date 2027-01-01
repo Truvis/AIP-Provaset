@@ -2,10 +2,12 @@ package realtest
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
 	"provaset/internal/model"
+	"provaset/schema"
 )
 
 // good is a complete test about a web server. The tests below change one thing in it.
@@ -341,6 +343,12 @@ func TestUnreadTestsAskForKnownPages(t *testing.T) {
 		if c.loaded == 0 && (len(skipped) != 1 || !strings.Contains(skipped[0].Reason, "none of the pages")) {
 			t.Errorf("%s: %v", c.name, skipped)
 		}
+	}
+	var form struct {
+		Defs struct{ Pages struct{ Enum []string } } `json:"$defs"`
+	}
+	if json.Unmarshal(schema.RealTest, &form) != nil || !slices.Equal(form.Defs.Pages.Enum, pages) {
+		t.Errorf("the schema has another list, which the packer goes by: %v", form.Defs.Pages.Enum)
 	}
 	for _, p := range pages {
 		if why := checkPath("GET", p); why != "" {
