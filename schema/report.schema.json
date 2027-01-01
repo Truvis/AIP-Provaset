@@ -318,7 +318,10 @@
             "verdict": {"enum": ["exposed", "affected_exposure_unknown", "version_unknown"]},
             "basis": {"$ref": "detection.schema.json#/$defs/basis"},
             "text": {"type": "string", "minLength": 1, "maxLength": 1000},
-            "held_back": {"description": "What it would say if a person had read it.", "const": "affected_not_exposed"}
+            "held_back": {"description": "What it would say if a person had read it.", "const": "affected_not_exposed"},
+            "references": {"description": "Links that only this detection names. Nobody has looked at them.", "type": "array", "minItems": 1, "items": {"$ref": "detection.schema.json#/$defs/reference"}},
+            "says_exploited": {"description": "Only this detection says that the flaw is used in attacks. The list of CISA in the content does not have it.", "const": true},
+            "took_over": {"description": "The finding was there before, from something else, so this detection cannot end it.", "const": true}
           }
         },
         "matched_row": {"$ref": "detection.schema.json#/$defs/row"},

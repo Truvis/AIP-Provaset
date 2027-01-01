@@ -731,7 +731,11 @@ func (t *table) details(f *model.Finding) {
 	}
 	for _, x := range f.Tried {
 		if x.Result != model.TryNotChecked {
-			t.line("%stried: %s, %s (%s)", in, x.Result, clean(x.Text, tableTextMax), clean(x.Test, 64))
+			unread := ""
+			if !x.Reviewed {
+				unread = ", made automatically and not reviewed"
+			}
+			t.line("%stried: %s, %s (%s%s)", in, x.Result, clean(x.Text, tableTextMax), clean(x.Test, 64), unread)
 		}
 	}
 	for _, n := range f.Notes {
