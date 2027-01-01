@@ -199,10 +199,12 @@ function Get-CimInstance {
         if ($global:M.late -gt 0) { $global:M.late--; if ($global:M.late -eq 0) { $s.state = 'Stopped'; $global:M.active = '' } }
     }
     elseif ($ClassName -eq 'Win32_OperatingSystem') { [pscustomobject]@{ BuildNumber = $global:M.build; ProductType = $global:M.product } }
-    elseif ($ClassName -eq 'Win32_UserProfile' -and $Filter -match "^SID='(S-1-5-21-[0-9-]+)'$") { if ($global:M.profiles -contains $Matches[1]) { [pscustomobject]@{ Sid = $Matches[1] } } }
+    elseif ($ClassName -eq 'Win32_UserProfile' -and -not $Filter) { foreach ($p in $global:M.profiles) { $w = [string]$p -split ' ', 2; [pscustomobject]@{ SID = $w[0]; LocalPath = $(if ($w.Count -gt 1) { $w[1] } else { 'C:\Users\provaset' }) } } }
+    elseif ($ClassName -eq 'Win32_UserAccount' -and $Filter -eq "LocalAccount=TRUE AND Name='provaset'") { if ($global:M.users.ContainsKey('provaset')) { [pscustomobject]@{ Name = 'provaset' } } }
     else { throw "the script asks for $ClassName, $Filter" }
 }
-function Remove-CimInstance { [CmdletBinding()] param([Parameter(ValueFromPipeline)]$InputObject) process { if ($InputObject) { Use-Change 'delete the profile'; if ($global:M.profile_in_use) { throw 'in use' }; $global:M.profiles = @($global:M.profiles | Where-Object { $_ -ne $InputObject.Sid }) } } }
+function Remove-CimInstance { [CmdletBinding()] param([Parameter(ValueFromPipeline)]$InputObject) process { if ($InputObject) { Use-Change 'delete the profile'; if ($global:M.profile_in_use) { throw 'in use' }; $global:M.profiles = @($global:M.profiles | Where-Object { ([string]$_ -split ' ')[0] -ne $InputObject.SID }) } } }
+function Set-CimInstance { [CmdletBinding()] param([Parameter(ValueFromPipeline)]$InputObject, [hashtable]$Property) process { if ("$($Property.Keys)" -ne 'PasswordRequired' -or -not $Property.PasswordRequired) { throw 'another property' }; Use-Change 'the account needs a password'; $global:M.users[$InputObject.Name].needs_password = $true } }
 function Start-Played {
     if ($global:M.newer -eq 'when it starts' -and -not $global:M.groups.ContainsKey('OpenSSH Users')) { $global:M.groups['OpenSSH Users'] = @{ sid = 'S-1-5-32-585'; members = @() } }
     # What the server does when Windows starts it: wmain_sshd.c of github.com/PowerShell/openssh-portable

@@ -1813,6 +1813,21 @@ function Get-PvtAccount {
     return @{ Sid = [string]$u[0].SID; Ours = ([string]$u[0].Description -ceq $PvtMark); Enabled = [bool]$u[0].Enabled }
 }
 
+function Get-PvtHomes {
+    # The folders below C:\Users of accounts with our name that are gone. The number of an account begins with the one of this
+    # machine, so a person of a domain who has the same name is never meant.
+    $users = @(Get-LocalUser -ErrorAction Stop | ForEach-Object { [string]$_.SID })
+    if ($users.Count -eq 0) { return @() }
+    $here = $users[0].Substring(0, $users[0].LastIndexOf('-') + 1)
+    return @(Get-CimInstance -ClassName Win32_UserProfile -ErrorAction Stop | Where-Object { ([string]$_.SID).StartsWith($here) -and $users -notcontains [string]$_.SID -and [string]$_.LocalPath -match "\\$PvtUser(\.[^\\]+)?$" })
+}
+
+function Remove-PvtHomes {
+    # Takes them away and returns those that stay. The SSH server signs the account in and never out, so Windows holds its folder
+    # until the next restart. Seen on Windows Server 2022, 2025 and Windows 11.
+    foreach ($h in @(Get-PvtHomes)) { try { $h | Remove-CimInstance -ErrorAction Stop } catch { [string]$h.LocalPath } }
+}
+
 function Get-PvtGroups {
     # The local groups that have the account as a member, by their numbers. Windows can fail to list a group, for
     # example when one of its members no longer exists. Then its number stands here with a question mark.
@@ -1917,14 +1932,16 @@ function Test-PvtMovable {
 
 function Test-PvtOthers {
     # Whether somebody who is no administrator may change a file or a folder. The same rule as in Read-ProvasetFacts.ps1
-    # With -Move only what is needed to take the folder away, and not to make something new in it.
-    param([string]$Path, [switch]$Move)
+    # With -Move only what is needed to take the folder away, and not to make something new in it. With -Any every right counts,
+    # also the one to read, and $Friend is an account that may have one.
+    param([string]$Path, [switch]$Move, [switch]$Any, [string]$Friend)
     $acl = Get-Acl -LiteralPath $Path -ErrorAction Stop
     $trusted = @($PvtSystem, $PvtAdministrators, 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464', 'S-1-3-0')
     $sid = [System.Security.Principal.SecurityIdentifier]
     if ($acl.GetOwner($sid).Value -notin $trusted) { return $true }
     $write = 0x2 -bor 0x4 -bor 0x40 -bor 0x10000 -bor 0x40000 -bor 0x80000 -bor 0x10000000 -bor 0x40000000
     if ($Move) { $write = 0x40 -bor 0x10000 -bor 0x40000 -bor 0x80000 -bor 0x10000000 }
+    if ($Any) { $write = -1; $trusted += $Friend }
     foreach ($rule in $acl.GetAccessRules($true, $true, $sid)) {
         if ([string]$rule.AccessControlType -eq 'Allow' -and $rule.IdentityReference.Value -notin $trusted -and (([int]$rule.FileSystemRights) -band $write) -ne 0) { return $true }
     }
@@ -2710,6 +2727,10 @@ function Install-Pvt {
         try { [void](New-LocalUser -Name $PvtUser -Password $password -Description $PvtMark -FullName 'Provaset scanner' -PasswordNeverExpires -UserMayNotChangePassword -AccountNeverExpires -ErrorAction Stop) }
         finally { $password.Dispose() }
         $account = Get-PvtAccount
+        # Windows notes for an account from New-LocalUser that it needs no password. It has one, and a list of weak accounts should not name it
+        try { Get-CimInstance -ClassName Win32_UserAccount -Filter "LocalAccount=TRUE AND Name='$PvtUser'" -ErrorAction Stop | Set-CimInstance -Property @{ PasswordRequired = $true } -ErrorAction Stop } catch { Write-Pvt '  Windows did not note that the account needs a password. It has one all the same.' }
+        # What an earlier -Undo had to leave, because Windows held it until a restart
+        [void](Remove-PvtHomes)
     }
     if ([string]$notes.account -cne $account.Sid) { $notes.account = $account.Sid; Save-PvtNotes $notes }
     if (-not $account.Enabled) { Stop-Pvt "The account '$PvtUser' is switched off. Somebody did that, so this script does not switch it on. -Undo removes it." }
@@ -2803,7 +2824,11 @@ function Test-Pvt {
         $why = ''
         try {
             if ($p[0] -eq 'ssh') { $why = Get-PvtSshStranger; if (-not $why -and $null -eq (Get-PvtBytes (Get-PvtPlace 'config'))) { $why = 'They are missing.' } }
-            elseif ($p[0] -eq 'keys') { if (Test-PvtOthers $place) { $why = "Somebody who is no administrator may change $place." } }
+            elseif ($p[0] -eq 'keys') {
+                if (Test-PvtOthers $place) { $why = "Somebody who is no administrator may change $place." }
+                # The SSH server of Windows Server 2022 wants more: with a right for anybody else, only to read, it refuses the key
+                elseif ($null -ne $account -and (Test-PvtOthers -Path $place -Any -Friend $account.Sid)) { $why = "others may read $place, and then the SSH server can refuse the key. Start this script again with -Key and -From." }
+            }
             else { $why = Get-PvtStranger $place }
         }
         catch { $why = "It is missing, or its rights cannot be read: $place." }
@@ -2887,7 +2912,14 @@ function Uninstall-Pvt {
     $account = Get-PvtAccount
     $traces = @(Get-PvtTraces)
     $folders = @('data', 'programs' | Where-Object { (Test-PvtFolder (Get-PvtPlace $_)) -and @(Get-PvtNames (Get-PvtPlace $_) | Where-Object { $_ -ne "before.json$PvtNew" }).Count -eq 0 })
-    if ($null -eq $notes -and -not $lost -and $traces.Count -eq 0 -and $folders.Count -eq 0) { Write-Pvt 'Nothing of Provaset is set up here. Nothing to do.'; return }
+    if ($null -eq $notes -and -not $lost -and $traces.Count -eq 0 -and $folders.Count -eq 0) {
+        $homes = @(Get-PvtHomes | ForEach-Object { [string]$_.LocalPath })
+        if ($homes.Count -eq 0) { Write-Pvt 'Nothing of Provaset is set up here. Nothing to do.'; return }
+        if (-not (Confirm-Pvt -Title 'Nothing of Provaset is set up here any more. One thing is left. This will:' -Plan @("Remove the folder of the scan account, which Windows held until now: $([string]::Join(', ', $homes))") -Question 'Do this?')) { return }
+        $left = @(Remove-PvtHomes)
+        if ($left.Count -gt 0) { Write-Pvt "Windows still holds $([string]::Join(', ', $left)). Restart Windows, and start this script with -Undo once more." } else { Write-Pvt 'Done. Nothing of Provaset is left.' }
+        return
+    }
     $stays = @()
     $service = $null
     try { $service = Get-PvtService } catch { $stays += 'the SSH server of another maker, which this script does not touch' }
@@ -3001,9 +3033,8 @@ function Uninstall-Pvt {
     if ($sid) {
         Step-Pvt "Removing the account '$PvtUser'"
         if (-not (Set-PvtDenied -Sid $sid -Denied $false)) { $stays += 'the number of the account in the lists of who may not sign in. It means nobody any more' }
-        try { Get-CimInstance -ClassName Win32_UserProfile -Filter "SID='$sid'" -ErrorAction Stop | Remove-CimInstance -ErrorAction Stop }
-        catch { $stays += "the folder of the account below C:\Users. It holds nothing but what Windows puts there" }
         if ($null -ne $account) { Remove-LocalUser -SID $sid -ErrorAction Stop }
+        foreach ($h in @(Remove-PvtHomes)) { $stays += "the folder $h, with nothing in it but what Windows puts there. Windows holds it until the next restart. After that start this script with -Undo once more, and it goes too" }
     }
 
     Step-Pvt 'Removing the files'
