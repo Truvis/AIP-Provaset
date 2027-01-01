@@ -1,0 +1,67 @@
+# CVE-2025-40778 in BIND of Debian 12: flawed up to 1:9.18.33-1~deb12u2, repaired in 1:9.18.41-1~deb12u1.
+logs: [/var/log/named.log]
+states:
+  - kind: open
+    name: Debian 12, BIND before the repair, recursion for everybody
+    install: &old
+      - echo 'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian-security/20250601T000000Z bookworm-security main' > /etc/apt/sources.list && echo 'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/20250601T000000Z bookworm main' >> /etc/apt/sources.list && rm -f /etc/apt/sources.list.d/* && apt-get update -qq && apt-get install -y -qq --no-install-recommends --allow-downgrades bind9 >/dev/null 2>&1
+    start:
+      - printf 'options { directory "/var/cache/bind"; recursion yes; allow-recursion { any; }; listen-on { any; }; dnssec-validation no; };\n' > /etc/bind/named.conf.options
+      - &named named -u bind -L /var/log/named.log
+      - &ssh /usr/sbin/sshd -E /var/log/sshd.log
+    wait: 3
+    software: ["dpkg-query -W bind9"]
+    expected: open
+    finding: true
+    row: true
+  - kind: shut
+    name: The same with recursion no
+    install: *old
+    start:
+      - printf 'options { directory "/var/cache/bind"; recursion no; listen-on { any; }; };\n' > /etc/bind/named.conf.options
+      - *named
+      - *ssh
+    wait: 3
+    software: ["dpkg-query -W bind9"]
+    expected: shut
+    finding: true
+    row: true
+  - kind: shut
+    name: The same with recursion for another network only
+    install: *old
+    start:
+      - printf 'options { directory "/var/cache/bind"; recursion yes; allow-recursion { 192.0.2.0/24; }; listen-on { any; }; };\n' > /etc/bind/named.conf.options
+      - *named
+      - *ssh
+    wait: 3
+    software: ["dpkg-query -W bind9"]
+    expected: shut
+    finding: true
+  - kind: repaired
+    name: Debian 12 with every update, recursion for everybody
+    install:
+      - apt-get update -qq && apt-get install -y -qq --no-install-recommends bind9 >/dev/null 2>&1
+    start:
+      - printf 'options { directory "/var/cache/bind"; recursion yes; allow-recursion { any; }; listen-on { any; }; dnssec-validation no; };\n' > /etc/bind/named.conf.options
+      - *named
+      - *ssh
+    wait: 3
+    software: ["dpkg-query -W bind9"]
+    expected: open
+    finding: false
+  - kind: other
+    name: Unbound that looks names up for everybody
+    note: The test names BIND alone. The machine does not tell an ordinary account which program listens, so the question is put when somebody types it, and never in a scan, because no flaw of BIND is found.
+    install:
+      - apt-get update -qq && apt-get install -y -qq --no-install-recommends unbound >/dev/null 2>&1
+    start:
+      - |-
+        printf 'server:\n interface: 0.0.0.0\n access-control: 0.0.0.0/0 allow\n' > /etc/unbound/unbound.conf.d/lab.conf && rm -f /etc/unbound/unbound.conf.d/root-auto-trust-anchor-file.conf && unbound
+      - *ssh
+    wait: 3
+    software: ["dpkg-query -W unbound"]
+    expected: open
+    finding: false
+not_proven:
+  - A server with several views, of which the one for the scanner is another than that for its users
+  - IPv6, and the name server of Red Hat, which has no zone for localhost in every configuration

@@ -1,0 +1,112 @@
+{
+  "schema_version": "1.0",
+  "id": "kernel-perf",
+  "version": 1,
+  "title": "Does the kernel let an ordinary account measure its programs inside of the kernel?",
+  "door": "perf-kernel-for-accounts",
+  "class": "asks",
+  "at": {
+    "place": "machine"
+  },
+  "flaws": [
+    {
+      "id": "CVE-2023-5717",
+      "alone": true,
+      "needs": "An account that may measure its programs inside of the kernel",
+      "source": {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2023-5717.json",
+        "quote": "It is not possible to trigger this issue with the default kernel.perf_event_paranoid sysctl value 2."
+      }
+    },
+    {
+      "id": "CVE-2023-6931",
+      "alone": true,
+      "needs": "An account that may measure its programs inside of the kernel",
+      "source": {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2023-6931.json",
+        "quote": "It is not possible to trigger this issue with the default kernel.perf_event_paranoid sysctl value 2."
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "ask",
+      "step": "kernel-ask",
+      "question": "perf-with-kernel"
+    }
+  ],
+  "open_when": {
+    "field": "ask.answer",
+    "has": [
+      "taken"
+    ]
+  },
+  "shut_when": {
+    "field": "ask.answer",
+    "has": [
+      "refused"
+    ]
+  },
+  "says": {
+    "open": "The kernel gave the account of the scan a counter that runs inside of the kernel too.",
+    "shut": "The kernel refused the account of this scan a counter that runs inside of the kernel. Other accounts, and programs with other rights, were not tried.",
+    "shut_by": "kernel.perf_event_paranoid=2, or 3 on Debian"
+  },
+  "examples": [
+    {
+      "name": "the kernel did it",
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "answer": [
+              "taken"
+            ]
+          }
+        }
+      },
+      "expect": "open"
+    },
+    {
+      "name": "the kernel said no",
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "answer": [
+              "refused"
+            ],
+            "errno": [
+              "EACCES"
+            ]
+          }
+        }
+      },
+      "expect": "shut"
+    },
+    {
+      "name": "a login as root",
+      "answers": {
+        "ask": {
+          "outcome": "not-asked",
+          "why": "the scan logs in as root"
+        }
+      },
+      "expect": "not_checked"
+    }
+  ],
+  "provenance": {
+    "authored_by": "ai-assisted",
+    "reviewed_by": [],
+    "sources": [
+      {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2023-5717.json",
+        "seen": "2027-01-01"
+      },
+      {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2023-6931.json",
+        "seen": "2027-01-01"
+      }
+    ]
+  }
+}

@@ -1,0 +1,177 @@
+{
+  "schema_version": "1.0",
+  "id": "tomcat-writes",
+  "version": 1,
+  "title": "Does Tomcat say that everybody may put files on it?",
+  "door": "tomcat-default-servlet-writes",
+  "class": "asks",
+  "at": {
+    "place": "web",
+    "programs": [
+      "java"
+    ],
+    "ports": [
+      8080,
+      8443
+    ]
+  },
+  "flaws": [
+    {
+      "id": "CVE-2025-24813",
+      "alone": false,
+      "needs": "Writes enabled for the default servlet, and more about the application",
+      "source": {
+        "url": "https://tomcat.apache.org/security-10.html",
+        "quote": "If all of the following were true, a malicious user was able to perform remote code execution: writes enabled for the default servlet (disabled by default)"
+      }
+    },
+    {
+      "id": "CVE-2024-50379",
+      "alone": false,
+      "needs": "Writes enabled for the default servlet, and a file system that ignores capital letters",
+      "source": {
+        "url": "https://tomcat.apache.org/security-10.html",
+        "quote": "If the default servlet is write enabled ( readonly initialisation parameter set to the non-default value of false ) for a case insensitive file system"
+      }
+    },
+    {
+      "id": "CVE-2017-12615",
+      "alone": false,
+      "needs": "Writes enabled for the default servlet, on Windows",
+      "source": {
+        "url": "https://tomcat.apache.org/security-7.html",
+        "quote": "When running on Windows with HTTP PUTs enabled"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "options",
+      "step": "http",
+      "method": "OPTIONS",
+      "path": "/"
+    }
+  ],
+  "open_when": {
+    "field": "options.allow",
+    "has": [
+      "PUT"
+    ]
+  },
+  "shut_when": {
+    "all": [
+      {
+        "field": "options.allow",
+        "has": [
+          "GET"
+        ]
+      },
+      {
+        "field": "options.allow",
+        "has_none": [
+          "PUT"
+        ]
+      }
+    ]
+  },
+  "says": {
+    "open": "The server says that it takes files with PUT, without a login.",
+    "shut": "The server says to the scanner that it takes no files with PUT at its first page. Other applications on it were not tried.",
+    "shut_by": "readonly true for the DefaultServlet in conf/web.xml, which is the default"
+  },
+  "examples": [
+    {
+      "name": "readonly false",
+      "answers": {
+        "options": {
+          "outcome": "answered",
+          "fields": {
+            "status": [
+              "200"
+            ],
+            "allow": [
+              "GET",
+              "HEAD",
+              "POST",
+              "PUT",
+              "DELETE",
+              "OPTIONS"
+            ]
+          }
+        }
+      },
+      "expect": "open"
+    },
+    {
+      "name": "as Tomcat comes",
+      "answers": {
+        "options": {
+          "outcome": "answered",
+          "fields": {
+            "status": [
+              "200"
+            ],
+            "allow": [
+              "GET",
+              "HEAD",
+              "POST",
+              "OPTIONS"
+            ]
+          }
+        }
+      },
+      "expect": "shut"
+    },
+    {
+      "name": "an application that says nothing",
+      "answers": {
+        "options": {
+          "outcome": "answered",
+          "fields": {
+            "status": [
+              "200"
+            ],
+            "allow": [
+              "none"
+            ]
+          }
+        }
+      },
+      "expect": "not_checked"
+    },
+    {
+      "name": "a login is needed",
+      "answers": {
+        "options": {
+          "outcome": "answered",
+          "fields": {
+            "status": [
+              "401"
+            ],
+            "allow": [
+              "none"
+            ],
+            "auth": [
+              "basic"
+            ]
+          }
+        }
+      },
+      "expect": "not_checked"
+    }
+  ],
+  "provenance": {
+    "authored_by": "ai-assisted",
+    "reviewed_by": [],
+    "sources": [
+      {
+        "url": "https://tomcat.apache.org/security-10.html",
+        "seen": "2027-01-01"
+      },
+      {
+        "url": "https://tomcat.apache.org/security-7.html",
+        "seen": "2027-01-01"
+      }
+    ]
+  }
+}

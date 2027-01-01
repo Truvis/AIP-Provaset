@@ -1,0 +1,113 @@
+{
+  "schema_version": "1.0",
+  "id": "kernel-af-alg",
+  "version": 1,
+  "title": "Does the kernel let an ordinary account use its ciphers (AF_ALG)?",
+  "door": "af-alg-for-accounts",
+  "class": "asks",
+  "at": {
+    "place": "machine"
+  },
+  "flaws": [
+    {
+      "id": "CVE-2025-39964",
+      "alone": true,
+      "needs": "An account that may open sockets of the family AF_ALG",
+      "source": {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2025-39964.json",
+        "quote": "A race condition was found in the Linux kernel cryptographic user API, AF_ALG in the way concurrent writes to the same AF_ALG socket are handled."
+      }
+    },
+    {
+      "id": "CVE-2026-31431",
+      "alone": false,
+      "needs": "An account that may open sockets of the family AF_ALG, and the part algif_aead",
+      "source": {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2026-31431.json",
+        "quote": "A low-privileged local attacker can exploit this flaw to corrupt the contents of sensitive system files and escalate to root privileges."
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "ask",
+      "step": "kernel-ask",
+      "question": "socket",
+      "family": "alg"
+    }
+  ],
+  "open_when": {
+    "field": "ask.answer",
+    "has": [
+      "taken"
+    ]
+  },
+  "shut_when": {
+    "field": "ask.answer",
+    "has": [
+      "refused"
+    ]
+  },
+  "says": {
+    "open": "The kernel gave the account of the scan a socket for its ciphers (AF_ALG).",
+    "shut": "The kernel refused the account of this scan a socket for its ciphers (AF_ALG). Other accounts were not tried.",
+    "shut_by": "a line in /etc/modprobe.d: install af_alg /bin/false"
+  },
+  "examples": [
+    {
+      "name": "the kernel did it",
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "answer": [
+              "taken"
+            ]
+          }
+        }
+      },
+      "expect": "open"
+    },
+    {
+      "name": "the kernel said no",
+      "answers": {
+        "ask": {
+          "outcome": "answered",
+          "fields": {
+            "answer": [
+              "refused"
+            ],
+            "errno": [
+              "EAFNOSUPPORT"
+            ]
+          }
+        }
+      },
+      "expect": "shut"
+    },
+    {
+      "name": "the part is not loaded",
+      "answers": {
+        "ask": {
+          "outcome": "not-asked",
+          "why": "the kernel would load the part alg for it and keep it"
+        }
+      },
+      "expect": "not_checked"
+    }
+  ],
+  "provenance": {
+    "authored_by": "ai-assisted",
+    "reviewed_by": [],
+    "sources": [
+      {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2025-39964.json",
+        "seen": "2027-01-01"
+      },
+      {
+        "url": "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2026-31431.json",
+        "seen": "2027-01-01"
+      }
+    ]
+  }
+}
