@@ -11,8 +11,8 @@
 #
 # The last job does on an empty machine what the README tells a person to do.
 #
-# Once by hand, after the first run: GitHub keeps a new package private. The
-# owner opens it, "Package settings", "Change visibility", "Public".
+# The package is public since its first run on 1 January 2027. The last job
+# fetches it without a login, so it warns when that changes.
 name: image
 
 on:
