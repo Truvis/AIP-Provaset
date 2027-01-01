@@ -49,7 +49,7 @@ The list is closed. It stands in `internal/realtest/steps.go`, and the schema ha
 | `tls-hello` | the network | `versions` (`1.0` to `1.3`), `alpn` (`h2`, `http/1.1`) | `version`, `cipher`, `alpn` |
 | `http` | the network | `method`, `path` | `status`, `allow`, `dav`, `auth`, `type` |
 | `tcp-ask` | the network | `phrase`: `redis-ping`, `mongodb-hello`, `mongodb-hello-zlib`, `smtp-ehlo` | by phrase, below |
-| `udp-ask` | the network | `question`: `dns-recursion`, `memcached-version` | by question, below |
+| `udp-ask` | the network | `question`: `dns-recursion` | by question, below |
 | `kernel-ask` | the machine | `question`: `user-namespace`, `user-network`, `bpf-program`, `perf-own-process`, `io-uring`, `socket` with a `family` | `answer` (`taken`, `refused`), `errno` |
 
 Every answer has an `outcome`:
@@ -81,7 +81,6 @@ Opens TLS and closes it again. Nothing is sent through it. The certificate is no
 | `mongodb-hello-zlib` | The same message, packed with zlib, with the right length in it | `compressors`, `wire_version`, `packed` (`zlib`, `none`) | touches |
 | `smtp-ehlo` | `EHLO provaset.invalid`, then `QUIT` | `extensions`, `auth` | asks |
 | `dns-recursion` | One question for `localhost.`, recursion wished | `recursion` (`yes`, `no`), `code` | asks |
-| `memcached-version` | `version` over UDP | `reply` (`version`) | asks |
 
 `localhost.` is answered by every name server on its own, so the question goes nowhere else.
 
@@ -159,7 +158,7 @@ When a limit is reached, the tests that are left are "not checked" with that rea
 | Result | Said when | What it changes |
 | --- | --- | --- |
 | `open` | `open_when` is true and `shut_when` is not | The answer gets stronger, see below |
-| `shut` | `shut_when` is true and `open_when` is not | Nothing but its own line |
+| `shut` | `shut_when` is true and `open_when` is false. Not known is not false | Nothing but its own line |
 | `not_checked` | Everything else: switched off, held back, refused, silent, unclear, both rules true, or neither | Nothing |
 
 **Shut is narrow.** It holds for the door that was tried, as the account that tried it, from the place where it was tried, at that moment. The sentence of the result says all four. It never closes a finding, never lowers a severity and never counts as "Protected". A server that is shut for our account over the network can be open for others.
@@ -227,7 +226,7 @@ A finding has `tried` with `test`, `door`, `result` and `text` only, without a t
 | `id` | Small letters, digits and `-`, 3 to 60 characters. The name of the file |
 | `version` | Goes up by one with every change of what is asked or how it is judged. The proof is for one version |
 | `door` | The name of the door. Where `applies/*.jsonl` has a condition for the same thing, the same name |
-| `at` | `{"place": "machine"}` for `kernel-ask`, `{"place": "web"}` for `http` and `tls-hello` at a web address and at web servers, `{"place": "service", "programs": [...], "ports": [...]}` for the others. `programs` are names of a closed list, `ports` the usual ones, at most 4. The engine decides where that is (T4) |
+| `at` | `{"place": "machine"}` for `kernel-ask`, `{"place": "web"}` for `http` and `tls-hello` at a web address and at web servers, `{"place": "service", "programs": [...], "ports": [...]}` for the others. `programs` are names of a closed list, `ports` at most 4 from the list of usual ones that the engine has for each program. The engine decides where that is (T4) |
 | `flaws` | Each with what the attacker needs and a quote with its address. `alone` only when the quote says that nothing else is needed |
 | `open_when`, `shut_when` | Trees of `all` and `any`, at most 3 deep, with leaves `{"field": "<step>.<field>", "has": [...]}` (one of these words is there) or `has_none` (none of them is there). A leaf over an answer that did not come is unknown, and unknown goes through the tree as in SPEC 4 |
 | `says` | Sentences for people: `open`, `shut`, and in `shut_by` the setting that shuts the door, when there is one. At most 200 characters, one line, no em dash |
@@ -237,7 +236,7 @@ A finding has `tried` with `test`, `door`, `result` and `text` only, without a t
 
 ### Lint
 
-`provaset lint-test <file>` and the loader use the same rules. A test with one error is not loaded. Errors: everything that the schema refuses, a class that is not the computed one, a field that the step does not have, a step that no rule looks at, a word that the field can never have where the list of words is closed, a path that 3.4 refuses, a step that does not fit to `at`, `shut_when` without any word that has to be **there** (absence alone is no proof of a shut door), a failing example, a missing one, no source.
+`provaset lint-test <file>` and the loader use the same rules. A test with one error is not loaded. Errors: everything that the schema refuses, a class that is not the computed one, a field that the step does not have, a step that no rule looks at, a word that the field can never have where the list of words is closed, a path that 3.4 refuses, a step that does not fit to `at`, a program that does not speak the phrase, a port that this program does not usually have, `open_when` or `shut_when` without any word that has to be **there** (absence alone is no proof of anything), a failing example, a missing one, no source.
 
 ## 8. The proof
 

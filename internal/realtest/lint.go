@@ -1,0 +1,257 @@
+package realtest
+
+import (
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+
+	"provaset/internal/model"
+	"provaset/schema"
+)
+
+// Codes of the issues that Lint finds besides those of package model.
+const (
+	IssueUnsafe  = "test_unsafe"  // the test could do harm, or ask at a place where it does not belong
+	IssueClass   = "test_class"   // the class is not the one that the steps have
+	IssueRule    = "test_rule"    // a rule reads something that the answer cannot have, or decides on absence alone
+	IssueExample = "test_example" // an example fails, or is missing
+)
+
+var nameRE = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
+const maxDepth = 3
+
+// Lint checks the bytes of one test and returns it, nil when they are none. A test with an
+// error is never used: the scanner calls this for every test, whoever signed it, and so do
+// the tools that make a release.
+func Lint(raw []byte) (*Test, []model.Issue) {
+	var out []model.Issue
+	bad := func(code, path, format string, args ...any) {
+		out = append(out, model.Issue{Severity: model.SeverityError, Code: code, Path: path, Message: fmt.Sprintf(format, args...)})
+	}
+	if len(raw) > MaxTestBytes {
+		bad(model.IssueParse, "", "the file has %d bytes, the cap is %d", len(raw), MaxTestBytes)
+		return nil, out
+	}
+	var t Test
+	if err := model.DecodeStrict(raw, &t); err != nil {
+		bad(model.IssueParse, "", "%s", clip(err.Error(), 300))
+		return nil, out
+	}
+	if err := schema.Validate(schema.RealTestID, raw); err != nil {
+		bad(model.IssueSchema, "", "%s", clip(err.Error(), 600))
+		return &t, out // what follows relies on the form
+	}
+
+	steps := map[string]Step{}
+	for i, s := range t.Steps {
+		at := fmt.Sprintf("/steps/%d", i)
+		if _, twice := steps[s.ID]; twice {
+			bad(model.IssueDuplicateID, at, "two steps have the id %q", s.ID)
+		}
+		steps[s.ID] = s
+		k, ok := kindOf(s)
+		if !ok {
+			bad(IssueUnsafe, at, "the engine has no step %s with these values", s.Step)
+			continue
+		}
+		if !slices.Contains(k.place, t.At.Place) {
+			bad(IssueUnsafe, at, "%s cannot be asked at the place %q", s.Step, t.At.Place)
+		}
+		for _, p := range t.At.Programs {
+			if k.speaks != nil && !slices.Contains(k.speaks, p) {
+				bad(IssueUnsafe, at, "%s is no question for %s", stepWord(s), p)
+			}
+		}
+		if s.Step == StepHTTP {
+			if why := checkPath(s.Method, s.Path); why != "" {
+				bad(IssueUnsafe, at+"/path", "%s", why)
+			}
+		}
+	}
+	for i, port := range t.At.Ports {
+		if !slices.ContainsFunc(t.At.Programs, func(p string) bool { return slices.Contains(ports[p], port) }) {
+			bad(IssueUnsafe, fmt.Sprintf("/at/ports/%d", i), "%d is no usual port of these programs", port)
+		}
+	}
+	if class := ClassOf(t.Steps); t.Class != class {
+		bad(IssueClass, "/class", "the steps are of the class %q, and the file says %q", class, t.Class)
+	}
+	flaws := map[string]bool{}
+	for i, f := range t.Flaws {
+		if flaws[f.ID] {
+			bad(model.IssueDuplicateID, fmt.Sprintf("/flaws/%d", i), "%s stands there twice", f.ID)
+		}
+		flaws[f.ID] = true
+	}
+	if !strings.HasSuffix(t.Title, "?") {
+		bad(model.IssueShortText, "/title", "the title is the question that the test answers, with a question mark")
+	}
+
+	used := map[string]bool{}
+	for _, r := range []struct {
+		path string
+		rule Rule
+	}{{"/open_when", t.OpenWhen}, {"/shut_when", t.ShutWhen}} {
+		r.rule.walk(r.path, 1, func(path string, depth int, leaf Rule) {
+			if depth > maxDepth {
+				bad(IssueRule, path, "the rule is more than %d deep", maxDepth)
+			}
+			if leaf.Field == "" {
+				return
+			}
+			step, field, _ := strings.Cut(leaf.Field, ".")
+			s, ok := steps[step]
+			if !ok {
+				bad(IssueRule, path, "there is no step %q", step)
+				return
+			}
+			used[step] = true
+			k, _ := kindOf(s)
+			words, ok := k.fields[field]
+			if !ok {
+				bad(IssueRule, path, "the answer of %s has no field %q. It has %s", stepWord(s), field, strings.Join(FieldsOf(s), ", "))
+				return
+			}
+			for _, w := range append(slices.Clone(leaf.Has), leaf.HasNone...) {
+				if words != nil && !slices.Contains(words, w) {
+					bad(IssueRule, path, "%s is never %q, but one of %s", leaf.Field, w, strings.Join(words, ", "))
+				}
+			}
+		})
+		if !r.rule.positive() {
+			bad(IssueRule, r.path, "the rule can become true although nothing that it names is there. Absence alone proves nothing: name a word that has to be in the answer")
+		}
+	}
+	for i, s := range t.Steps {
+		if !used[s.ID] {
+			bad(IssueRule, fmt.Sprintf("/steps/%d", i), "no rule looks at this step, so it must not be asked")
+		}
+	}
+	if model.HasErrors(out) {
+		return &t, out // an example would only repeat it
+	}
+
+	seen := map[model.TryResult]bool{}
+	for i, e := range t.Examples {
+		at := fmt.Sprintf("/examples/%d", i)
+		for id, a := range e.Answers {
+			s, ok := steps[id]
+			if !ok {
+				bad(IssueExample, at, "there is no step %q", id)
+				continue
+			}
+			k, _ := kindOf(s)
+			for field, list := range a.Fields {
+				words, ok := k.fields[field]
+				if !ok {
+					bad(IssueExample, at, "the answer of %s has no field %q", stepWord(s), field)
+				}
+				for _, w := range list {
+					if words != nil && !slices.Contains(words, w) {
+						bad(IssueExample, at, "%s.%s is never %q", id, field, w)
+					}
+				}
+			}
+			if a.Outcome != Answered && len(a.Fields) > 0 {
+				bad(IssueExample, at, "a step that was not answered has no fields")
+			}
+		}
+		if got, why := t.Judge(e.Answers); got != e.Expect {
+			bad(IssueExample, at, "%q gives %s and not %s (%s)", e.Name, got, e.Expect, why)
+		}
+		seen[e.Expect] = true
+	}
+	for _, want := range []model.TryResult{model.TryOpen, model.TryShut, model.TryNotChecked} {
+		if !seen[want] {
+			bad(IssueExample, "/examples", "there is no example for the result %s", want)
+		}
+	}
+	return &t, out
+}
+
+func stepWord(s Step) string {
+	for _, w := range []string{s.Phrase, s.Question, s.Method} {
+		if w != "" {
+			return s.Step + " " + w
+		}
+	}
+	return s.Step
+}
+
+// walk calls f for every node of the rule.
+func (r Rule) walk(path string, depth int, f func(path string, depth int, r Rule)) {
+	f(path, depth, r)
+	for i, x := range r.All {
+		x.walk(fmt.Sprintf("%s/all/%d", path, i), depth+1, f)
+	}
+	for i, x := range r.Any {
+		x.walk(fmt.Sprintf("%s/any/%d", path, i), depth+1, f)
+	}
+}
+
+// positive reports whether the rule can only be true when a word that it names is in an
+// answer. Without that a server that says something odd, or a reader of ours that
+// overlooked a field, would look like a proof.
+func (r Rule) positive() bool {
+	switch {
+	case r.All != nil:
+		return slices.ContainsFunc(r.All, Rule.positive)
+	case r.Any != nil:
+		return !slices.ContainsFunc(r.Any, func(x Rule) bool { return !x.positive() })
+	}
+	return len(r.Has) > 0
+}
+
+// actions are words in a path that stand for doing something, or for a door to programs.
+// Small devices and old applications do things for a plain GET, although no request of
+// this kind should change anything (RFC 9110 section 9.2.1).
+var actions = regexp.MustCompile(`(?i)(^|[/._-])(` + strings.Join([]string{
+	"re?boot", "restart", "reload", "reset", "restore", "refresh", "renew", "shut(down)?", "halt", "power(off|on|down)?", "off", "on", "stop", "start", "kill", "abort", "cancel", "suspend", "resume",
+	"delete", "del", "remove", "rm", "drop", "purge", "clear", "flush", "clean(up)?", "erase", "wipe", "destroy", "format", "truncate", "undeploy", "unload", "uninstall",
+	"deploy", "install", "update", "upgrade", "upload", "import", "export", "backup", "download", "dump", "heapdump", "threaddump", "write", "save", "set", "put", "post", "create", "add", "new", "edit", "change", "modify", "apply", "commit", "move", "copy", "rename",
+	"enable", "disable", "lock", "unlock", "ban", "block", "register", "signup", "subscribe", "unsubscribe", "confirm", "approve", "accept", "send", "mail", "print", "pay", "buy", "order", "vote",
+	"run", "exec(ute)?", "eval", "cmd", "command", "shell", "script", "console", "invoke", "trigger", "fire", "call", "action", "do", "task", "job", "batch", "test", "debug", "ping",
+	"login", "logon", "logout", "logoff", "signin", "signout", "password", "passwd", "token", "cgi", "cgi-bin", "cgi-mod", "fcgi-bin", "goform", "hnap1?", "soap", "stok", "setup", "wizard", "init", "factory", "default", "firmware", "flash",
+}, "|") + `)($|[/._-])`)
+
+// program endings of a file that a web server starts.
+var programs = regexp.MustCompile(`(?i)\.(cgi|fcgi|sh|bash|pl|py|rb|exe|dll|bat|cmd|com|ps1|asp|aspx|ashx|asmx|jsp|jspx|do|action|php[0-9]?|phtml|cfm|lua|tcl)($|/)`)
+
+// checkPath says why a path is not asked, "" when it may be.
+func checkPath(method, path string) string {
+	if method == "TRACE" && path != "/" {
+		return "TRACE is asked for / only"
+	}
+	if path == "*" {
+		if method != "OPTIONS" {
+			return "* belongs to OPTIONS"
+		}
+		return ""
+	}
+	if !strings.HasPrefix(path, "/") || len(path) > 100 {
+		return "a path begins with / and has at most 100 characters"
+	}
+	for _, r := range path {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("/._-", r)) {
+			return fmt.Sprintf("%q is in the path. Only letters, digits and / . _ - may be: no query, no %%, no ;", r)
+		}
+	}
+	parts := strings.Split(path[1:], "/")
+	for i, p := range parts {
+		if p == "" && i < len(parts)-1 || p == "." || p == ".." || strings.HasPrefix(p, ".") && p != ".well-known" {
+			return "the path has an empty part, . or .., or a hidden file"
+		}
+	}
+	if len(parts) > 6 {
+		return "the path has more than six parts"
+	}
+	if w := actions.FindString(path); w != "" {
+		return fmt.Sprintf("%q in the path stands for an action or a door to programs", strings.Trim(w, "/._-"))
+	}
+	if w := programs.FindString(path); w != "" {
+		return fmt.Sprintf("%q is the ending of a program", strings.Trim(w, "/"))
+	}
+	return ""
+}

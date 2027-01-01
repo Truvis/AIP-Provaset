@@ -23,6 +23,7 @@ const (
 	ReportID    = BaseURL + "report.schema.json"
 	BundleID    = BaseURL + "bundle.schema.json"
 	CatalogueID = BaseURL + "catalogue.schema.json"
+	RealTestID  = BaseURL + "realtest.schema.json"
 )
 
 // References to definitions that have no schema file of their own.
@@ -38,6 +39,9 @@ const (
 	MetaHeaderRef  = BundleID + "#/$defs/meta_header"
 	MetaLineRef    = BundleID + "#/$defs/meta_line"
 	SignalsRef     = BundleID + "#/$defs/signals"
+	RealTestSetRef = RealTestID + "#/$defs/set"
+	ProofRef       = RealTestID + "#/$defs/proof"
+	NoRealTestRef  = RealTestID + "#/$defs/none"
 )
 
 // Detection is schema/detection.schema.json (SPEC section 3 and 6).
@@ -73,6 +77,11 @@ var Bundle []byte
 //go:embed catalogue.schema.json
 var Catalogue []byte
 
+// RealTest is schema/realtest.schema.json (docs/REAL_TESTS.md section 7).
+//
+//go:embed realtest.schema.json
+var RealTest []byte
+
 // All returns the embedded schemas keyed by $id.
 func All() map[string][]byte {
 	return map[string][]byte{
@@ -82,5 +91,6 @@ func All() map[string][]byte {
 		ReportID:    Report,
 		BundleID:    Bundle,
 		CatalogueID: Catalogue,
+		RealTestID:  RealTest,
 	}
 }
