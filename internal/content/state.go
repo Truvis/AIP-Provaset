@@ -614,7 +614,7 @@ func LoadActiveChecked(stateDir string, v Validator, name string) (*Set, error) 
 	if v == nil {
 		return nil, errors.New("content.LoadActiveChecked: nil validator")
 	}
-	return loadActiveFor(stateDir, time.Now(), model.EngineVersion, checks{validate: v, name: name})
+	return loadBoth(stateDir, time.Now(), checks{validate: v, name: name})
 }
 
 // checks are the checks of a load. The zero value checks the schema alone.
@@ -624,7 +624,17 @@ type checks struct {
 }
 
 func loadActive(stateDir string, now time.Time) (*Set, error) {
-	return loadActiveFor(stateDir, now, model.EngineVersion, checks{})
+	return loadBoth(stateDir, now, checks{})
+}
+
+// loadBoth loads the active set and the part that may only add.
+func loadBoth(stateDir string, now time.Time, c checks) (*Set, error) {
+	set, err := loadActiveFor(stateDir, now, model.EngineVersion, c)
+	if err != nil {
+		return nil, err
+	}
+	set.setAdded(loadAdded(stateDir, now, model.EngineVersion, c))
+	return set, nil
 }
 
 func loadActiveFor(stateDir string, now time.Time, engine string, c checks) (*Set, error) {

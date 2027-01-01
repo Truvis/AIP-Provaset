@@ -548,6 +548,40 @@ A bundle is a file of facts from one public feed, made by code and without a mod
 
 `platforms` says when a release stops getting fixes: `distro` and `release` as in a rows bundle, `end_of_support` as the last day on which the distribution publishes security fixes for everybody without a contract, and the `url` that says so. Releases that are still supported are listed with their future date. After that day a host of the release gets the finding `PLATFORM-EOL` (section 5.1).
 
+### 7.5 The part that may only add
+
+A program writes checks every day, and GitHub publishes them without a person (`docs/RUN-PROMPTS.md`). What it signs can say more and never less. **The scanner learns what a key may do from its own trust directory, and never from the content.** Sections 7.3 and 7.4 belong to another branch.
+
+| Where | What |
+| --- | --- |
+| `<trust>/<key>.json` | A key that may do everything |
+| `<trust>/only-add/<key>.json` | A key that may only add. The same form of file. Its `key_id` begins with `add-` |
+| `<source>/added/` | The content base that such a key signs, in the form of the first one: `index.json`, `index.json.sig`, `detections/` |
+| `<state>/added/` | Its copy on the scanner, with a floor of its own against going back, and `last-pull.json` |
+
+**Keys.** The trust directory is refused when a key whose id begins with `add-` lies outside of `only-add/`, or when one key lies in both places, whatever its name. A key in `only-add/` without `add-` in its id switches the added part off. A file in `added/` is checked against the keys of `only-add/` alone, and the first part never against those.
+
+**Off and on.** Without a key in `only-add/` nothing is asked for, and a copy from before does not count any more. A copy whose key was taken out does not count either. The part can come from another place than the first one: `content.added_source` in the configuration, `--added-source` on the command line. So a scanner whose version data is made on its own machine can take the checks from GitHub.
+
+**The index** has empty `revoked`, `withdrawn`, `revoked_rows`, `bundles`, `platforms` and `retired`, at most 2,000 entries, and is valid for at most 31 days. Its `content_version` is the minute in which it was made (seconds since 1970, divided by 60), and it cannot be from the future by more than a day. So nobody who has the key for a while can take a version that no later index reaches. An index that breaks a rule is refused as a whole, and the last good copy stays in use.
+
+**A detection** in it is not loaded when its id is no CVE, when `reviewed_by` or `approved_by` names anybody, when `authored_by` is `human`, with `may_lower`, with tier `T1`, or with `probes`. It is not loaded either when the first part has an entry for the id, answers for it under an alias, or has taken it back. So a person settles a flaw by putting the detection into the first part, and stops an automatic one by revoking its id there.
+
+**What it may say about a machine.** It is judged after everything else, with facts of its own, so nothing that it asks for changes what another detection sees.
+
+| The detection says | The finding |
+| --- | --- |
+| `not_affected`, `not_applicable` | Nothing. Everything stays as if the detection was not there |
+| `affected_not_exposed` | `affected_exposure_unknown`, and `automatic.held_back` has the word |
+| `exposed`, `affected_exposure_unknown` | A finding. One that is there already keeps its package, versions, title and severity, and gets the more urgent of the two verdicts |
+| `version_unknown` | A finding only when nothing else in the content has an answer for the flaw on this machine |
+
+It answers for the CVE of its id and for no alias, it decides about no package, and it ends no finding of an earlier scan that rests on anything else. Findings that only such a detection makes have `reviewed: false` and `review: "made automatically, not reviewed"`. `automatic` of a finding has what the detection says, and `content.added` of a report says which copy was used.
+
+**Trouble with the added part costs the added part and nothing else.** A scanner that does not know it never asks for it, and nothing in the first index changes.
+
+**What this does not hold off.** Whoever has the key can write false alarms and false texts, each marked as not reviewed, and can take back what only the key itself has said.
+
 ## 8. Scanner CLI
 
 ```

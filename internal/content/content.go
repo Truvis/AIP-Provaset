@@ -66,6 +66,9 @@
 // the scanner's trust boundary: LoadActive checks stored files against the
 // stored index and does not consult the trust directory again.
 //
+// The directory added holds the same once more, for the part of the content that may
+// only add, with last-pull.json for what its last pull came to (added.go).
+//
 // content imports model, schema and rows and nothing else from provaset. The
 // detection validator and the test runner are injected so that it does not
 // import eval.
@@ -189,6 +192,10 @@ type PullOptions struct {
 	// did is not checked again by the same program. Empty means that every file
 	// is checked every time. scan.Checks has the name for the scanner.
 	Checks string
+	// AddedSource is where the part that may only add is, in the same forms as Source.
+	// Empty means the directory "added" of Source. It is asked only when TrustDir has a
+	// key for it (added.go).
+	AddedSource string
 	// MaxContentAge makes stale content fatal when the index's generated_at
 	// is older than this. Zero means stale content is used and flagged.
 	// Content that is not past expires_at is never refused for its age.
@@ -200,6 +207,8 @@ type PullOptions struct {
 	// with one that refuses a redirect to another host.
 	HTTPClient *http.Client
 
+	// adds is set for the pull of the part that may only add.
+	adds bool
 	// hooks is fault injection for this package's own tests.
 	hooks *pullHooks
 }
@@ -244,6 +253,12 @@ type Set struct {
 	// LastKnownGood is true when this set is the fallback and not the
 	// newest set that was offered.
 	LastKnownGood bool
+	// Added is the part that a program has made and that may only add, a set with the
+	// same rules. Its detections must not be mixed with the others: package scan decides
+	// what they may say. Nil when there is none. AddedInfo says what became of it, and is
+	// nil when this scanner trusts no key for it.
+	Added     *Set
+	AddedInfo *model.AddedInfo
 }
 
 // Empty reports whether the set has nothing to check a target with: no
@@ -261,6 +276,7 @@ func (s *Set) Info(now time.Time) model.ContentInfo {
 		DetectionsLoaded:  len(s.Detections),
 		DetectionsSkipped: append([]model.SkippedDetection{}, s.Skipped...),
 		Bundles:           s.Rows.Bundles(),
+		Added:             s.addedInfo(),
 	}
 	if s.Index != nil {
 		info.ContentVersion = s.Index.ContentVersion
@@ -308,6 +324,12 @@ func (s *Set) Revalidate(v Validator) error {
 	}
 	s.Detections = kept
 	sortSet(s)
+	if s.Added != nil {
+		if err := s.Added.Revalidate(onlyAdds(v)); err != nil {
+			return err
+		}
+		s.setAdded(s.Added, s.AddedInfo)
+	}
 	return nil
 }
 
