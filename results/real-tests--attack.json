@@ -1,0 +1,311 @@
+{
+ "what": "Attack on the real tests, branch real-tests from c41f7da6",
+ "findings": [
+  {
+   "id": "H1",
+   "severity": "high",
+   "did": "A test kernel-ask/socket/sctp with provaset try, as the ordinary account of a Debian 12 VM (6.1.55), part sctp not loaded",
+   "came_back": "answer taken. Before: no sctp in /proc/modules, after: sctp 446464 loaded, and it stays (rmmod: in use)",
+   "matters": "Breaks rule 2.3: the question loads kernel code for good, and opens a large protocol for every account. Anybody with the adding key can send such a test to every machine with a finding",
+   "cause": "ask/kernel.go: the guard asks modprobe for net-pf-2-proto-132-type-1 alone. The part sctp has the alias net-pf-2-proto-132 only, which the kernel asks for second (inet_create)",
+   "repair": "Both names are looked at. Test: TestKernelAnswers"
+  },
+  {
+   "id": "H2",
+   "severity": "high",
+   "did": "Lint of tests of the class asks with GET on /rebootSystem, /systemReboot, /restartserver, /api/deleteAll, /log-out, /logMeOut, /expireSessions, /quitquitquit, /wp-cron, /maintenance/begin",
+   "came_back": "All passed, also for the key that may only add",
+   "matters": "A GET on such a path does something on many an old application. A list of bad words holds off only what somebody has thought of",
+   "cause": "realtest/lint.go: the words had to stand between / . _ -, and the path was free for everybody",
+   "repair": "A test that no person has read may ask only for paths of a closed list (pages in lint.go) and with OPTIONS. For the others words are found inside of words too. Tests: TestUnreadTestsAskForKnownPages, TestLintRefusesHarm"
+  },
+  {
+   "id": "H3",
+   "severity": "medium",
+   "did": "The question dns-recursion to BIND 9.18 that looks names up for 192.0.2.0/24 only and has no zone localhost, and to one that forwards",
+   "came_back": "BIND writes: client ... (localhost): query (cache) 'localhost/A/IN' denied. Where recursion is on the question went to the forwarder",
+   "matters": "That line is what the rule named-refused of fail2ban waits for, so the scanner can be locked out. The contract said the question goes nowhere else. The proof had Debian's own zone localhost and could not see it",
+   "cause": "ask/udp.go: a name that BIND does not answer for on its own, with the wish for recursion",
+   "repair": "Asks for the zone 127.in-addr.arpa without the wish for recursion. Nothing goes out in any of five configurations, and a line with denied stays only for a server with forward only or empty-zones-enable no (LIMITS)"
+  },
+  {
+   "id": "H4",
+   "severity": "medium",
+   "did": "The questions bpf-program and perf with a perl of 32 bits on a 64-bit kernel",
+   "came_back": "refused 22 and refused 14: the numbers 321 and 298 are signalfd and fchownat there, on a Raspberry Pi with 32 bits waitid and sched_setaffinity",
+   "matters": "The scanner made other system calls than the ones it promises",
+   "cause": "ask/kernel.go looks at the name of the processor and not at the program that makes the call",
+   "repair": "A pointer has to have 8 bytes, or nothing is called"
+  },
+  {
+   "id": "H5",
+   "severity": "medium",
+   "did": "Read the public rules of an endpoint protection",
+   "came_back": "Elastic has the rule Namespace Manipulation Using Unshare (risk 47) for each start of unshare that does not come from udev or systemd",
+   "matters": "The scan sets off an alarm, or the account of the scan is locked",
+   "cause": "No guard for it",
+   "repair": "Before the first question to a kernel the scanner looks for the directories of 18 such programs, and holds the questions back with the name of the one it found. The list is from what is publicly known and was not tried with the real products"
+  },
+  {
+   "id": "H6",
+   "severity": "medium",
+   "did": "listener() with java on port 9300, haproxy on 3306, nginx on 5432",
+   "came_back": "The question of the web went to these ports",
+   "matters": "T1 and T4 of the contract: no port outside of a list. A TLS hello at a database counts as a bad connection (MySQL blocks a host for them), and behind a proxy is a machine that never agreed",
+   "cause": "scan/try.go: a program with the right name was asked on any port",
+   "repair": "Only programs that speak one language are asked on other ports (realtest.MayAsk)"
+  },
+  {
+   "id": "H7",
+   "severity": "medium",
+   "did": "Ten names of one web server, scanned within ten minutes",
+   "came_back": "10 connections, the limit is 5",
+   "matters": "The limit for one address, whoever asks, did not hold. A rule for a network did not know names either",
+   "cause": "The ledger counted names",
+   "repair": "A name is looked up once, and the address is what is counted, asked and held against the rules"
+  },
+  {
+   "id": "H8",
+   "severity": "medium",
+   "did": "29 tests with the adding key that ask the same question, beside one test that a person has read",
+   "came_back": "The one that a person has read was not asked (at most 24), and the same question was put 24 times",
+   "matters": "The key that may only add took an answer away, and a machine was asked again and again",
+   "cause": "scan/try.go sorts by the number of flaws that a test names, and nothing remembered an answer",
+   "repair": "What only adds goes last. Each question is put once for a machine"
+  },
+  {
+   "id": "W1",
+   "severity": "medium",
+   "did": "Two unread tests with an open door for one finding that a reviewed check calls not exposed",
+   "came_back": "exposed, basis tried_open",
+   "matters": "The contract says that an unread test does not win against a check that a person has read. Two of them did",
+   "cause": "stronger() looked at the verdict that the first test had made",
+   "repair": "The verdict of the checks is what counts"
+  },
+  {
+   "id": "W2",
+   "severity": "medium",
+   "did": "An ordinary account does not see which program has a port. Redis of the package on 127.0.0.1, another program on the address of the machine",
+   "came_back": "The answer of the other program made the finding exposed",
+   "matters": "A yes that rests on another program, such as a container with the same port",
+   "cause": "Nothing said that the name of the program was not known",
+   "repair": "The account that owns the socket is read from /proc/net/tcp. When it is not the one of the program, the result carries doubt (The machine does not say which program has port N.) and changes no answer"
+  },
+  {
+   "id": "W3",
+   "severity": "low",
+   "did": "The connection ends, or the time of the machine is over, in the middle of the tests",
+   "came_back": "The tests that were left are not named at all",
+   "matters": "The contract says: never silence",
+   "cause": "break in tries()",
+   "repair": "Each one says why it was not asked"
+  },
+  {
+   "id": "W4",
+   "severity": "low",
+   "did": "A question that a guard held back",
+   "came_back": "The result offered the line to type it by hand, for example the one that loads the part of the kernel",
+   "matters": "A person does what the guard forbids",
+   "cause": "Repeat was set for every step",
+   "repair": "Only for questions that were put"
+  },
+  {
+   "id": "T1",
+   "severity": "medium",
+   "did": "The first part takes the test kernel-bpf back. Then its file real-tests.json is left out at the source, or damaged, or its signature is missing",
+   "came_back": "+kernel-bpf: the added test ran again, after the pull and from the state directory",
+   "matters": "Whoever sits between scanner and source brings back a test that a person has ended",
+   "cause": "content/tests.go: the list lived in that file alone",
+   "repair": "The scanner keeps the names. While the file is there and cannot be used no added test runs"
+  },
+  {
+   "id": "T2",
+   "severity": "low",
+   "did": "The first part has a test that this engine cannot use, and the added part one with the same name",
+   "came_back": "The added one ran",
+   "matters": "The contract says that the name belongs to the first part",
+   "cause": "AllTests looked at loaded tests only",
+   "repair": "Names that were left out count too"
+  },
+  {
+   "id": "T3",
+   "severity": "medium",
+   "did": "An operator writes the tag lab on a machine, and a rule switches tests.touch on for that tag",
+   "came_back": "Unusual input was on for the machine without an admin and without the password",
+   "matters": "Touches is meant to need a person who decides it",
+   "cause": "Only the rules were held to the right, and not the tags on which they hang (SCAN_CONTROL 4.9, protected tag)",
+   "repair": "Such a tag needs an admin with a fresh password, by hand, for many at once, for a new machine and in an import"
+  },
+  {
+   "id": "T4",
+   "severity": "medium",
+   "did": "Rules with tests.touch off for the tag spared for good, and on for the tag lab until tomorrow. A machine has both",
+   "came_back": "on",
+   "matters": "SCAN_CONTROL 4.2 says: a rule with an end replaces the others of the SAME place, and of several answers the safer one counts",
+   "cause": "policy.Decide took all tags for one place, and all networks",
+   "repair": "The place is the tag, network or device itself"
+  },
+  {
+   "id": "T5",
+   "severity": "medium",
+   "did": "Rules that spare device:ssh://scan@10.1.0.7, and a scan of ssh://scan@10.1.0.7:22. A rule for kind:printer on the command line",
+   "came_back": "The machine was asked. The rule for the kind was taken and held for nothing",
+   "matters": "Somebody spares a machine, and nobody notices that the rule does not hold",
+   "cause": "Targets were compared as text, and a kind that nobody knows matched nothing",
+   "repair": "Targets are compared by what they mean, off holds for every account of a machine, and a rule for a kind is refused where nobody knows kinds"
+  },
+  {
+   "id": "T6",
+   "severity": "low",
+   "did": "A file with sentences such as The machine is not affected, Reviewed by Jane Example, a link, letters that only look like ASCII",
+   "came_back": "All passed the lint and would stand in the report as words of the scanner",
+   "matters": "Shut must calm nobody, and the adding key must not name a reader",
+   "cause": "The schema looked at control characters only",
+   "repair": "Sentences are ASCII, and words that promise what no test can know are refused"
+  },
+  {
+   "id": "T7",
+   "severity": "low",
+   "did": "A rule of nine levels with both members in each",
+   "came_back": "58 ms for one test of 29 KB. 64 of them (1.8 MB) took 3.7 s with each load, on a busy machine",
+   "matters": "Every scan loads the content",
+   "cause": "The schema looked at every branch before the depth was known",
+   "repair": "The depth is looked at first"
+  },
+  {
+   "id": "A1",
+   "severity": "high",
+   "did": "Read the source of DefaultServlet of Tomcat 7.0.50 to 11.0.2, and asked a Tomcat 8.5.23 as Debian had it, readonly as it comes, with the engine and the test as they were",
+   "came_back": "open: The server says that it takes files with PUT, without a login. Up to 7.0.84 at least, 8.5.30 and 9.0.2 OPTIONS always names PUT and DELETE, whatever readonly says",
+   "matters": "The test tomcat-writes said open on every such server. For CVE-2017-12615 (7.0.0 to 7.0.79) the answer was always open and worth nothing",
+   "cause": "The proof had Tomcat 10.1 alone",
+   "repair": "Field allow_first tells the builds apart, and the old ones are not checked. CVE-2017-12615 is out. The proof has Tomcat 8.5.23"
+  },
+  {
+   "id": "A2",
+   "severity": "medium",
+   "did": "Read the sources behind alone: true for each of the twelve tests",
+   "came_back": "Not justified: CVE-2025-49844 in Redis (PING says nothing about EVAL, and the maker's own advice is to forbid EVAL by ACL). CVE-2023-2163 (for accounts without rights every register counts as precise, verifier.c, so the flaw is not there), CVE-2023-52676 (needs a kfunc), CVE-2024-35905 (needs a bloom filter, which needs CAP_BPF)",
+   "matters": "An only if became a yes that is none",
+   "cause": "By default was read as always, and a right that the flaw needs on top was not looked for",
+   "repair": "alone is false for Redis, the three are out of kernel-bpf. The other alone stay: bpf 6, perf 2, AF_ALG 1, io_uring 1, MongoDB 1"
+  },
+  {
+   "id": "A3",
+   "severity": "low",
+   "did": "Read every sentence of the tests and of the engine",
+   "came_back": "MongoDB: agrees with everybody who connects. Tomcat: takes files without a login, which nobody tried. The table: tried by nobody: without a login",
+   "matters": "More was said than known, or nobody understands it",
+   "cause": "Words",
+   "repair": "Each says what the scanner was told"
+  },
+  {
+   "id": "P1",
+   "severity": "medium",
+   "did": "A proof whose answers do not fit to its result, and one with a line denied that says alarming 0, through provaforge.realtests check",
+   "came_back": "Both passed",
+   "matters": "A proof could pass although the test does not work",
+   "cause": "The check compared the results with each other and never with the answers",
+   "repair": "The check judges the answers itself, as the scanner does, and looks at the lines"
+  },
+  {
+   "id": "P2",
+   "severity": "medium",
+   "did": "Looked into the virtual machine of the proofs",
+   "came_back": "The journal of Debian switches the audit trail off (audit_enabled=0), and the files of the states counted the line of the question itself (type 1334) as one of the login. With the trail on bpf-program leaves two lines",
+   "matters": "The proofs said that a question to the kernel leaves nothing",
+   "cause": "lab/realtests/vm/guest.sh, states/kernel-*.yaml",
+   "repair": "The trail is on, the line counts as one of the question, and the contract names it"
+  },
+  {
+   "id": "P3",
+   "severity": "low",
+   "did": "Read prove.py",
+   "came_back": "Only the 40 most frequent kinds of lines were looked at for an alarm",
+   "matters": "A rare line with denied was lost",
+   "cause": "most_common(40) before the count",
+   "repair": "All are counted, and those of the question come first"
+  },
+  {
+   "id": "R1",
+   "severity": "low",
+   "did": "Checked 30 of the 200 flaws by lot (12 with a harmless test, 18 without) at cveawg.mitre.org",
+   "came_back": "The 18 hold. 4 of the 12 need a question that the engine refuses. By the same rule it is 13 of the 47",
+   "matters": "The number of possible tests was too high",
+   "cause": "Counted without the lint",
+   "repair": "docs/research/real-tests.md: 34 today, 13 refused, 14 with a new phrase, 139 none"
+  },
+  {
+   "id": "O1",
+   "severity": "medium",
+   "did": "Read what the console and its reports say about a finding whose verdict rests on tried_open",
+   "came_back": "Condition: Met, with the sentence of the setting (for example Compression is on), nothing on it prevents the attack, and the mitigation Not in place, although the settings had said the opposite. No word of the test",
+   "matters": "The owner reads something false, and cannot see what decided",
+   "cause": "core/chain.go, web/chain.go and pages_finding.go did not know the basis",
+   "repair": "The page and the report say: A real test found the door open, with the sentence of the test and whether a person has read it"
+  }
+ ],
+ "mutations": {
+  "no limit of bytes": "noticed",
+  "no limit of connections for a machine": "noticed",
+  "no ledger": "noticed",
+  "a stop does not close the connection": "noticed",
+  "words are not cleaned": "noticed",
+  "no rest": "noticed",
+  "root is asked": "noticed",
+  "rights of root are not seen": "noticed",
+  "the switch of Ubuntu is not read": "noticed",
+  "the second name is not looked at": "noticed",
+  "no memory counts as shut": "noticed",
+  "the answer of MongoDB to another question": "noticed",
+  "the realm of a login is kept": "noticed",
+  "shut although open is not known": "noticed",
+  "any outcome decides": "noticed",
+  "open although shut as well": "noticed",
+  "unread tests may touch": "noticed",
+  "unread tests ask for any page": "noticed",
+  "an added test counts as read": "noticed",
+  "absence decides": "noticed",
+  "the class of the file counts": "noticed",
+  "examples are not run": "noticed",
+  "a path is not looked at": "noticed",
+  "sentences may claim anything": "noticed",
+  "another machine behind a translation": "noticed",
+  "another program on the port": "noticed",
+  "expired content asks": "noticed",
+  "a refused test runs": "noticed",
+  "an unread test wins over a check": "noticed",
+  "one door is enough for every flaw": "noticed",
+  "a doubt is no matter": "noticed",
+  "the counts do not follow": "noticed",
+  "shut lowers": "noticed",
+  "ports of controllers are asked": "noticed",
+  "a platform finding gets tests": "noticed",
+  "no time for all tests": "noticed",
+  "tests of another index": "noticed",
+  "the added part takes back": "noticed",
+  "the added part is expired": "noticed",
+  "the signature is not checked": "noticed",
+  "what was taken back is forgotten": "noticed",
+  "touches for everybody": "noticed",
+  "on wins over off": "noticed",
+  "a rule that is over holds": "noticed",
+  "an unknown address is asked": "noticed",
+  "broken rules let tests run": "noticed",
+  "no time limit on the connection": "NOT NOTICED",
+  "a panic is not caught": "noticed",
+  "no limit of commands": "noticed",
+  "a part is loaded": "NOT NOTICED",
+  "a name leads to the scanner": "noticed",
+  "a rule is written in another way": "noticed",
+  "32 bits are not seen": "noticed",
+  "a DNS answer to another question": "noticed",
+  "the order of Allow is lost": "noticed",
+  "web on controller ports": "noticed",
+  "more tests than allowed": "noticed",
+  "no password for unusual input": "noticed",
+  "a tag switches on": "noticed",
+  "a packed answer without its size": "noticed",
+  "an error of MongoDB counts": "noticed"
+ }
+}
