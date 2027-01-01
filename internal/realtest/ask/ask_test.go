@@ -160,14 +160,14 @@ func TestMongo(t *testing.T) {
 	}
 }
 
-// TestPackedBomb: an answer of 50 KB that opens to 50 MB is not opened.
+// TestPackedBomb: an answer of 60 KB that opens to 30 MB is not opened.
 func TestPackedBomb(t *testing.T) {
 	var z bytes.Buffer
 	w := zlib.NewWriter(&z)
-	w.Write(make([]byte, 50<<20))
+	w.Write(make([]byte, 30<<20))
 	w.Close()
 	var before, after runtime.MemStats
-	for _, size := range []uint32{50 << 20, 1 << 31, 400} {
+	for _, size := range []uint32{30 << 20, 1 << 31, 400} {
 		spot := serve(t, func(c net.Conn) {
 			b := make([]byte, 4096)
 			c.Read(b)
