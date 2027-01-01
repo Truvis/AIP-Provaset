@@ -110,10 +110,11 @@ def open_value(check: dict[str, Any], words: tuple[str, str] = ON_OFF) -> str | 
         return words[op == "is_off"]
     if op in ("equals", "contains"):
         return check["values"][0]
-    if op == "matches":
-        for band in check["default"]:  # a default that matches is a value the program knows
+    if op in ("matches", "not_equals"):
+        for band in check["default"]:  # a default that opens the flaw is a value the program knows
             if band["value"] and templates.value_means(check, band["value"]) == "true":
                 return band["value"]
+    if op == "matches":
         return matching(check["values"][0])
     if op in ("not_equals", "contains_not"):
         return OTHER

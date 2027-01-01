@@ -14,6 +14,7 @@ which packages a program needs. What was built for a flaw stands in
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -22,7 +23,7 @@ import tempfile
 from dataclasses import dataclass, field
 from functools import cmp_to_key
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 from urllib.parse import quote
 
 import yaml
@@ -44,6 +45,10 @@ MAX_DEB = 300 << 20
 FIXED = "-fixed"
 
 Fetch = Callable[[str, int], bytes]
+
+
+class NotInstalled(PipelineError):
+    """The packages do not go together in this release."""
 
 
 @dataclass
@@ -102,9 +107,7 @@ def _series(version: str) -> list[str]:
     return re.findall(r"[0-9]+", version.rpartition(":")[2])[:2]
 
 
-def _from_snapshot(name: str, entry: dict[str, Any], rows: list[dict[str, Any]], versions: list[str], fetch: Fetch, left_open: bool = False) -> list[Picture]:
-    import json
-
+def _from_snapshot(name: str, entry: dict[str, Any], rows: list[dict[str, Any]], versions: list[str], fetch: Fetch, left_open: bool = False) -> Iterator[list[Picture]]:
     for release in entry.get("releases", RELEASES):
         distro, number = release.split(" ")
         row = next((r for r in own_rows(rows) if r["distro"] == distro and r["release"] == number and r["package"] == entry["source"] and r["status"] == "fixed"), None)
@@ -130,8 +133,7 @@ def _from_snapshot(name: str, entry: dict[str, Any], rows: list[dict[str, Any]],
             out.append(Picture(picture, release, version, files, entry.get("with", "procps")))
         if entry.get("keeps_the_old") and len(out) == 2 and {f["name"] for f in out[0].files}.isdisjoint(f["name"] for f in out[1].files):
             out[1].files = [*out[0].files, *out[1].files]  # an update of the kernel leaves the one that runs in place
-        return out
-    return []
+        yield out
 
 
 def machine() -> Picture:
@@ -139,7 +141,7 @@ def machine() -> Picture:
     return Picture("machine", "debian 12", "qemu", [], "qemu-system-x86")
 
 
-def _from_mongodb(name: str, entry: dict[str, Any], rows: list[dict[str, Any]], _versions: list[str], fetch: Fetch, left_open: bool = False) -> list[Picture]:
+def _from_mongodb(name: str, entry: dict[str, Any], rows: list[dict[str, Any]], _versions: list[str], fetch: Fetch, left_open: bool = False) -> Iterator[list[Picture]]:
     for release in entry.get("releases", ("debian 12",)):
         distro, number = release.split(" ")
         for row in reversed([r for r in rows if r.get("distro") == distro and r.get("release") == number and r["package"] == entry["source"] and r["status"] == "fixed" and r["introduced"]]):
@@ -155,18 +157,16 @@ def _from_mongodb(name: str, entry: dict[str, Any], rows: list[dict[str, Any]], 
                     builds[of["Version"]] = {"url": f"{MONGODB}/{of['Filename']}", "name": f"{entry['source']}.deb", "sha256": of["SHA256"]}
             older = [v for v in _order(list(builds)) if compare("deb", v, row["fixed"]) < 0 and "rc" not in v]
             if older and row["fixed"] in builds:
-                return [Picture(n, release, v, [builds[v]], entry.get("with", "procps")) for n, v in ((name, older[0]), (name + FIXED, row["fixed"]))]
-    return []
+                yield [Picture(n, release, v, [builds[v]], entry.get("with", "procps")) for n, v in ((name, older[0]), (name + FIXED, row["fixed"]))]
 
 
-def plan(program: str | None, rows: list[dict[str, Any]], versions: Callable[[str], list[str]], fetch: Fetch, left_open: bool = False) -> list[Picture]:
-    """The images that the lab needs for the program of a form: for each recipe one without the fix and one with it.
+def plan(program: str | None, rows: list[dict[str, Any]], versions: Callable[[str], list[str]], fetch: Fetch, left_open: bool = False) -> Iterator[list[Picture]]:
+    """The images that the lab needs for the program of a form, one without the fix and one with it: for the first release
+    that has both, then for the next one, because an old build does not always fit into a newer release.
     left_open: the update of the distribution brings a setting and leaves it off (shape fix-by-setting)."""
-    out: list[Picture] = []
     for name, entry in recipes().items():
         if program in entry["programs"]:
-            out += {"snapshot": _from_snapshot, "mongodb": _from_mongodb}[entry["from"]](name, entry, rows, versions(entry["source"]) if entry["from"] == "snapshot" else [], fetch, left_open)
-    return out
+            yield from {"snapshot": _from_snapshot, "mongodb": _from_mongodb}[entry["from"]](name, entry, rows, versions(entry["source"]) if entry["from"] == "snapshot" else [], fetch, left_open)
 
 
 def ready(where: Any, form: dict[str, Any], lists: Path, prefix: str, name_prefix: str, *, make: bool) -> list[str]:
@@ -180,25 +180,24 @@ def ready(where: Any, form: dict[str, Any], lists: Path, prefix: str, name_prefi
             path.write_bytes(fetch(f"{SNAPSHOT}/mr/package/{quote(source, safe='')}/", 32 << 20))
         return [entry["version"] for entry in read_json(path)["result"]]
 
-    program = "kernel" if form["shape"]["id"] == "kernel-module" else slots.get("program") or slots.get("module_of")
+    program = "kernel" if form["shape"]["id"] in ("kernel-module", "kernel-setting") else slots.get("program") or slots.get("module_of")
     if not any(program in entry["programs"] for entry in recipes().values()):
         return []
-    pictures = plan(program, read_json(where.rows)["rows"], versions, fetch, left_open=form["shape"]["id"] == "fix-by-setting")
-    if not pictures:
-        raise PipelineError("no release that the lab knows has a build without the fix and a row with its end")
-    if program == "kernel":
-        pictures.append(machine())
-    missing = []
-    for picture in pictures:
-        tag = f"{prefix}/{picture.tag}"
-        there = not _docker("image", "inspect", tag).returncode
-        if make and not there:
-            build(picture, prefix, fetch, cve=form["cve"], name_prefix=name_prefix)
-        elif not there:
-            missing.append(tag)
-            info(f"images: {tag} is missing")
-    write_json(where.root / "images.json", {p.name: {"tag": f"{prefix}/{p.tag}", "release": p.release, "version": p.version} for p in pictures})
-    return missing
+    why = "no release that the lab knows has a build without the fix and a row with its end"
+    for pictures in plan(program, read_json(where.rows)["rows"], versions, fetch, left_open=form["shape"]["id"] == "fix-by-setting"):
+        pictures = [*pictures, machine()] if program == "kernel" else pictures
+        missing = [p for p in pictures if _docker("image", "inspect", f"{prefix}/{p.tag}").returncode]
+        try:
+            for picture in missing if make else []:
+                build(picture, prefix, fetch, cve=form["cve"], name_prefix=name_prefix)
+        except NotInstalled as exc:  # a build of another time does not fit into this release. The next one may have it
+            why = str(exc)
+            info(f"images: {why}")
+            space.remove(prefix, form["cve"])
+            continue
+        write_json(where.root / "images.json", {p.name: {"tag": f"{prefix}/{p.tag}", "release": p.release, "version": p.version} for p in pictures})
+        return [] if make else [f"{prefix}/{p.tag}" for p in missing]
+    raise PipelineError(why)
 
 
 def _docker(*argv: str) -> subprocess.CompletedProcess[str]:
@@ -236,5 +235,5 @@ def build(picture: Picture, prefix: str, fetch: Fetch, *, cve: str, name_prefix:
         finally:
             _docker("rm", "-f", "-v", name)
     if done.returncode:
-        raise PipelineError(f"{picture.tag} was not made: {done.stderr.strip()[-600:] or done.stdout.strip()[-600:]}")
+        raise NotInstalled(f"{picture.tag} was not made: {done.stderr.strip()[-600:] or done.stdout.strip()[-600:]}")
     info(f"images: {prefix}/{picture.tag}")

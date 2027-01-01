@@ -27,6 +27,7 @@ class Options:
 
     lab: Any = None  # container.Lab
     kits: list[Kit] = field(default_factory=list)
+    builds: list[tuple[str, str]] = field(default_factory=list)  # release and version of the images that were made for this flaw
     kernel: str | None = None  # the release whose kernels on_demand.py made for this flaw (vm.py)
     know: Knowledge = field(default_factory=Knowledge)
     lists: Published = field(default_factory=lambda: Published(None))
@@ -49,6 +50,7 @@ def options_of(form: dict[str, Any], claims: dict[str, Any] | None, lists: Publi
     out = Options(know=knowledge_of(claims, form), lists=lists, lab=lab)
     if lab is not None:
         out.kits = kits.for_form(form, pictures)
+        out.builds = [(p["release"], p["version"]) for name, p in (pictures or {}).items() if not name.endswith("-fixed") and name != "machine"]
         out.kernel = (pictures or {}).get("kernel-debian", {}).get("release")
         lab.images |= {name: picture["tag"] for name, picture in (pictures or {}).items()}
     return out
@@ -139,6 +141,8 @@ def run_documents(form: dict[str, Any], rows: list[dict[str, Any]], claims: dict
     if options.lab is not None and check["exposure"] is not None:
         begun = time.monotonic()
         ends = rows_of_form(form, rows)  # where an update leaves the fix switched off, its build is an affected one
+        for release, version in options.builds:
+            ends = packages.of_branch(ends, release, version)
         usable = [kit for kit in options.kits if options.lab.has(kit) and options.lab.suits(kit, ends, _carriers(form))]
         if len(usable) < len(options.kits) and not options.quiet:
             info(f"{cve}: not used, because the image is missing or has no affected build: {', '.join(k.name for k in options.kits if k not in usable)}")
@@ -146,7 +150,7 @@ def run_documents(form: dict[str, Any], rows: list[dict[str, Any]], claims: dict
         from .prove_states import on_machines
 
         results = on_machines(options.lab, usable, table, results, path, ends, _carriers(form))
-        if form["shape"]["id"] == "kernel-module" and options.kernel:
+        if form["shape"]["id"] in ("kernel-module", "kernel-setting") and options.kernel:
             from . import vm
 
             seen = vm.prove(options.lab, form, table, results, path, rows, options.kernel, quiet=options.quiet)

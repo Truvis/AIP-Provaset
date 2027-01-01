@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from provaforge.forge import library
-from provaforge.forge.back import kits, on_demand, space, vm
+from provaforge.forge.back import kits, on_demand, packages, space, vm
 from provaforge.util import PipelineError
 
 
@@ -42,29 +42,58 @@ def archive(names: dict[str, list[str]], asked: list[str]):
 def test_one_image_without_the_fix_and_one_with_it():
     asked: list[str] = []
     fetch = archive({"3.7.6-0%2Bdeb12u2": ["postfix", "postfix-doc"], "3.7.9-0%2Bdeb12u1": ["postfix"]}, asked)
-    got = on_demand.plan("postfix", [row("postfix", "3.7.9-0+deb12u1")], lambda _: ["3.7.6-0+deb12u2", "3.7.9-0+deb12u1"], fetch)
+    got = next(on_demand.plan("postfix", [row("postfix", "3.7.9-0+deb12u1")], lambda _: ["3.7.6-0+deb12u2", "3.7.9-0+deb12u1"], fetch))
     assert [(p.name, p.version, [f["name"] for f in p.files]) for p in got] == [("postfix-debian", "3.7.6-0+deb12u2", ["postfix.deb"]), ("postfix-debian-fixed", "3.7.9-0+deb12u1", ["postfix.deb"])]
     assert all(url.startswith("https://snapshot.debian.org/") for url in asked)
 
 
 def test_a_fix_that_the_update_leaves_off_needs_the_updated_build():
     fetch = archive({"3.7.9-0%2Bdeb12u1": ["postfix"]}, [])
-    got = on_demand.plan("postfix", [row("postfix", "3.7.9-0+deb12u1")], lambda _: ["3.7.6-0+deb12u2", "3.7.9-0+deb12u1"], fetch, left_open=True)
+    got = next(on_demand.plan("postfix", [row("postfix", "3.7.9-0+deb12u1")], lambda _: ["3.7.6-0+deb12u2", "3.7.9-0+deb12u1"], fetch, left_open=True))
     assert [(p.name, p.version) for p in got] == [("postfix-debian", "3.7.9-0+deb12u1")]
 
 
 def test_a_signed_kernel_has_a_version_of_its_own_and_the_old_one_stays():
     asked: list[str] = []
     fetch = archive({"6.1.164%2B1": ["linux-image-6.1.0-44-cloud-amd64", "linux-image-cloud-amd64"], "6.1.170%2B1": ["linux-image-6.1.0-45-cloud-amd64"]}, asked)
-    old, new = on_demand.plan("kernel", [row("linux", "6.1.170-1")], lambda _: ["6.1.164-1", "6.1.170-1"], fetch)
+    old, new = next(on_demand.plan("kernel", [row("linux", "6.1.170-1")], lambda _: ["6.1.164-1", "6.1.170-1"], fetch))
     assert "linux-signed-amd64/6.1.164%2B1" in asked[0]
     assert [f["name"] for f in old.files] == ["linux-image-6.1.0-44-cloud-amd64.deb"]
     assert [f["name"] for f in new.files] == ["linux-image-6.1.0-44-cloud-amd64.deb", "linux-image-6.1.0-45-cloud-amd64.deb"]
 
 
+def test_a_machine_sees_the_range_of_its_own_branch():
+    rows = [row("mongodb-org-server", "7.0.28", introduced="7.0") | {"id": "debian-12-vendor"}, row("mongodb-org-server", "8.0.17", introduced="8.0") | {"id": "debian-12-vendor-2"}, row("other", "1.0")]
+    got = packages.of_branch(rows, "debian 12", "8.0.16")
+    assert [(r["package"], r["introduced"], r["fixed"]) for r in got] == [("mongodb-org-server", None, "8.0.17"), ("other", None, "1.0")]
+    assert packages.of_branch(rows, "debian 13", "8.0.16") == rows
+
+
 def test_no_image_without_every_package():
     with pytest.raises(PipelineError, match="does not have every package"):
-        on_demand.plan("httpd", [row("apache2", "2.4.61-1~deb12u1")], lambda _: ["2.4.59-1~deb12u1", "2.4.61-1~deb12u1"], archive({"2.4.59-1~deb12u1": ["apache2"], "2.4.61-1~deb12u1": []}, []))
+        next(on_demand.plan("httpd", [row("apache2", "2.4.61-1~deb12u1")], lambda _: ["2.4.59-1~deb12u1", "2.4.61-1~deb12u1"], archive({"2.4.59-1~deb12u1": ["apache2"], "2.4.61-1~deb12u1": []}, [])))
+
+
+def test_the_next_release_when_an_old_build_does_not_fit(monkeypatch, tmp_path):
+    made, tried = [], []
+
+    def build(picture, *_, **__):
+        tried.append(picture.tag)
+        if "debian-12" in picture.tag:
+            raise on_demand.NotInstalled("held broken packages")
+        made.append(picture.tag)
+
+    monkeypatch.setattr(on_demand, "online", lambda: archive({"3.5.6-1%2Bb1": ["postfix"], "3.5.25-0%2Bdeb11u1": ["postfix"], "3.7.0-1": ["postfix"], "3.7.9-0%2Bdeb12u1": ["postfix"]}, []))
+    monkeypatch.setattr(on_demand, "_docker", lambda *a: subprocess.CompletedProcess(a, 1, "", ""))
+    monkeypatch.setattr(on_demand, "build", build)
+    monkeypatch.setattr(space, "remove", lambda *a, **k: 0)
+    (tmp_path / "snapshot-postfix.json").write_text(json.dumps({"result": [{"version": v} for v in ("3.5.6-1+b1", "3.5.25-0+deb11u1", "3.7.0-1", "3.7.9-0+deb12u1")]}))
+    (tmp_path / "rows.json").write_text(json.dumps({"rows": [row("postfix", "3.7.9-0+deb12u1"), row("postfix", "3.5.25-0+deb11u1", "11")]}))
+    where = type("Where", (), {"rows": tmp_path / "rows.json", "root": tmp_path})
+    form = {"cve": "CVE-2026-1", "shape": {"id": "server-setting"}, "slots": [{"slot": "program", "value": "postfix"}]}
+    assert on_demand.ready(where, form, tmp_path, "forge-test", "forge-test", make=True) == []
+    assert len(tried) == 3 and made == ["postfix-debian:debian-11-3.5.6-1_b1", "postfix-debian-fixed:debian-11-3.5.25-0_deb11u1"]
+    assert json.loads((tmp_path / "images.json").read_text())["postfix-debian"]["release"] == "debian 11"
 
 
 def test_a_package_that_is_not_the_listed_one_is_refused(monkeypatch):
@@ -129,13 +158,23 @@ def test_only_own_images_with_the_mark_go(monkeypatch):
 
 
 def test_the_guest_goes_through_every_state_that_a_machine_can_show():
-    todo = vm.steps(["algif_aead", "nf-tables"])
-    script = vm._guest(todo, ["algif_aead", "nf-tables"])
+    plan = vm.of_modules(["algif_aead", "nf-tables"])
+    todo = plan.steps
+    script = vm._guest(todo, plan)
     assert subprocess.run(["sh", "-n"], input=script, text=True, check=False).returncode == 0
     assert "grep -q '^nf_tables '" in script
     assert script.count("setpriv --reuid 65534") == len(todo)
     shape = {s["id"] for s in library.shape("kernel-module")["states"]["extra"]}
     assert {s.state for s in todo if not s.only_attack} <= shape
+
+
+def test_the_guest_for_a_kernel_setting():
+    plan = vm.of_setting("kernel.unprivileged_bpf_disabled", ["0"])
+    script = vm._guest(plan.steps, plan)
+    assert subprocess.run(["sh", "-n"], input=script, text=True, check=False).returncode == 0
+    assert "/proc/sys/kernel/unprivileged_bpf_disabled" in script and "sysctl -q -w kernel.unprivileged_bpf_disabled=0" in script and "sysctl -q -w kernel.unprivileged_bpf_disabled=1" in script
+    shape = {s["id"] for s in library.shape("kernel-setting")["states"]["extra"]}
+    assert {s.state for s in plan.steps if not s.only_attack} <= shape
 
 
 @pytest.mark.parametrize(("said", "build"), [

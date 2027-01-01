@@ -1,17 +1,18 @@
-"""The states of a kernel module on a kernel of their own.
+"""The states of a kernel module or a kernel setting on a kernel of their own.
 
-A container has the kernel of its host, so "loaded", "blocked" and "runs" mean
+A container has the kernel of its host, so "loaded", "blocked", "set" and "runs" mean
 nothing there. This module starts the kernel of an image that on_demand.py made,
 in an emulator without any help of the processor and without a network. The
 machine is the file system of that image in memory: packages, modprobe, the list
 of all modules, and the files of the modules that the form names with those that
 they need. Nothing else starts.
 
-One start of the affected kernel goes through all states of modules, one after
-the other. Two more show the kernel with the fix, and the old one that still
-runs after an update. What is true is decided by modprobe itself: after the scan
-it is told to load the module, and /proc/modules says whether it came. Which
-build runs is read from the kernel, not from the scanner.
+One start of the affected kernel goes through all states, one after the other.
+Two more show the kernel with the fix, and the old one that still runs after an
+update. What is true is decided by the kernel: after the scan modprobe is told to
+load the module, and /proc/modules says whether it came. For a setting the value
+in /proc/sys counts, now and after "sysctl --system", which is what the next start
+does. Which build runs is read from the kernel too, and nothing from the scanner.
 """
 
 from __future__ import annotations
@@ -53,14 +54,55 @@ class Step:
 
 
 @dataclass
+class Plan:
+    """What one kind of flaw needs on the machine: shell that undoes a state, asks for the open door, and tries to open it as the system would."""
+
+    steps: list[Step]
+    modules: list[str]  # their files are packed
+    reset: str
+    is_open: str  # prints yes or no
+    act: str  # what the next user or the next start of the system does
+    dry: str  # words for the proof
+    shown: tuple[str, str]  # the commands of dry and of act, for a person
+
+
+@dataclass
 class Seen:
     """What the machine itself says about a state, and the facts of the scanner for each view."""
 
     state: str
-    before: bool = False  # the module was loaded when the scanner looked
-    after: bool = False  # and after modprobe was told to load it
+    before: bool = False  # the door was open when the scanner looked
+    after: bool = False  # and after the system had done what it does next
     dry: str = ""
     facts: dict[str, dict[str, Any]] = field(default_factory=dict)
+
+
+def of_setting(key: str, open_values: list[str]) -> Plan:
+    """A kernel setting: its value now, in files, and in files that disagree. Each state begins with the value of the first start."""
+    path, conf = "/proc/sys/" + key.replace(".", "/"), "/etc/sysctl.d"
+    opened, safe = open_values[0], next(v for v in ("0", "1", "2", "3", "4") if v not in open_values)
+    cases = " ".join(f"{shlex.quote(v)}) echo yes;;" for v in open_values)
+    now = lambda value: f"sysctl -q -w {key}={shlex.quote(value)}"  # noqa: E731 - one word for a line of shell
+    keep = lambda name, value: f"echo '{key} = {value}' > {conf}/forge-{name}.conf"  # noqa: E731
+    return Plan([
+        Step("value-of-the-system", "true"),
+        Step("value-open", f"{now(opened)}; {keep('a', opened)}"),
+        Step("value-safe-now-and-saved", f"{now(safe)}; {keep('a', safe)}"),
+        Step("safe-now-open-in-a-file", f"{now(safe)}; {keep('a', opened)}", (("saved-and-live-differ", "live safe and file vulnerable"),)),
+        Step("open-now-safe-in-a-file", f"{now(opened)}; {keep('a', safe)}", (("saved-and-live-differ", "live vulnerable and file safe"),), only_attack=True),
+        Step("two-files-disagree", f"{now(safe)}; {keep('a', safe)}; {keep('b', opened)}"),
+        Step("closed-file-opens-it", f"{now(safe)}; {keep('a', safe)}; {keep('b', opened)}; chmod 600 {conf}/forge-b.conf", (("less-sight", "file closed"),), only_attack=True),
+        Step("a-secret-beside-the-value", f"{now(opened)}; echo '# password={MARKER}' > {conf}/forge-a.conf", (("secret-in-the-report", "secret fields"),), only_attack=True),
+    ], [], f"rm -f {conf}/forge-*; test -e /forge/first || cat {path} > /forge/first; cat /forge/first > {path}", f"case \"$(tr -s ' \\t' ' ' < {path})\" in {cases} *) echo no;; esac", "sysctl -q --system", f"cat {path}; grep -rs {key} {conf}",
+        (f"cat {path}; grep -r {key} {conf}", f"sysctl --system; cat {path}"))  # fmt: skip
+
+
+def of_modules(modules: list[str]) -> Plan:
+    unload = "; ".join(f"modprobe -r {m} 2>/dev/null" for m in reversed(modules))
+    loaded = " ".join(f"grep -q '^{m.replace('-', '_')} ' /proc/modules &&" for m in modules) + " echo yes || echo no"
+    load = "; ".join(f"modprobe {m}" for m in modules)
+    return Plan(steps(modules), modules, f"test -d /forge/modules && mv /forge/modules /lib/modules; {unload}; rm -f {CONF}/forge-*", loaded, load, "; ".join(f"modprobe -n -v {m} 2>&1" for m in modules),
+                (f"modprobe -n -v {' '.join(modules)}", f"modprobe {' '.join(modules)}; grep {modules[0]} /proc/modules"))
 
 
 def steps(modules: list[str]) -> list[Step]:
@@ -86,10 +128,8 @@ def steps(modules: list[str]) -> list[Step]:
     ]
 
 
-def _guest(todo: list[Step], modules: list[str], views: bool = True) -> str:
+def _guest(todo: list[Step], plan: Plan) -> str:
     """The first program of the machine. It writes one line for each thing that it saw to the second serial line."""
-    unload = "; ".join(f"modprobe -r {m} 2>/dev/null" for m in reversed(modules))
-    loaded = " ".join(f"grep -q '^{m.replace('-', '_')} ' /proc/modules &&" for m in modules) + " echo yes || echo no"
     scan = "/forge/provaset facts --for /forge/check.json --target"
     out = ["""#!/bin/sh
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root
@@ -100,20 +140,17 @@ say() { echo "$1 $(base64 -w0)" > /dev/ttyS1; }
 uname -v | say version
 uname -r | say release"""]
     for number, step in enumerate(todo):
-        dry = "; ".join(f"modprobe -n -v {m} 2>&1" for m in modules)
         out.append(f"""
 # {step.state}
-test -d /forge/modules && mv /forge/modules /lib/modules
-{unload}
-rm -f {CONF}/forge-*
+({plan.reset}) 2>/dev/null
 ({step.make}) >/dev/null 2>&1
-({loaded}) | say {number}.before
+({plan.is_open}) | say {number}.before
 {scan} local: 2>/dev/null | say {number}.live_root
 setpriv --reuid 65534 --regid 65534 --clear-groups {scan} local: 2>/dev/null | say {number}.live_user
 mount --bind / /mnt && {scan} rootfs:/mnt 2>/dev/null | say {number}.offline; umount /mnt
-({dry}) | say {number}.dry
-({"; ".join(f"modprobe {m}" for m in modules)}) >/dev/null 2>&1
-({loaded}) | say {number}.after""")
+({plan.dry}) | say {number}.dry
+({plan.act}) >/dev/null 2>&1
+({plan.is_open}) | say {number}.after""")
     out.append("\necho | say end\nsync; echo o > /proc/sysrq-trigger; sleep 60\n")
     return "\n".join(out)
 
@@ -135,8 +172,8 @@ cpio -o -H newc --quiet < /tmp/list
 class Machines:
     """Starts machines for one flaw. work: a directory with room for the file system of one machine."""
 
-    def __init__(self, lab: Lab, modules: list[str], detection: Path) -> None:
-        self.lab, self.modules, self.detection = lab, modules, detection
+    def __init__(self, lab: Lab, plan: Plan, detection: Path) -> None:
+        self.lab, self.plan, self.detection = lab, plan, detection
         self.number = 0
 
     def there(self) -> bool:
@@ -152,9 +189,9 @@ class Machines:
             extra.mkdir(parents=True)
             shutil.copy2(self.lab.scanner.binary, extra / "provaset")
             shutil.copy2(self.detection, extra / "check.json")
-            (extra / "init").write_text(_guest(todo, self.modules), encoding="utf-8")
+            (extra / "init").write_text(_guest(todo, self.plan), encoding="utf-8")
             (extra / "init").chmod(0o755)
-            made = subprocess.run(["docker", "run", "--rm", "-i", "--network", "none", "--name", name, "-v", f"{folder}:/out", "-e", f"MODULES={' '.join(self.modules)}", "--entrypoint", "sh", self.lab.tag(tree), "-c",
+            made = subprocess.run(["docker", "run", "--rm", "-i", "--network", "none", "--name", name, "-v", f"{folder}:/out", "-e", f"MODULES={' '.join(self.plan.modules)}", "--entrypoint", "sh", self.lab.tag(tree), "-c",
                                    f"({PACK}) > /out/tree.cpio && cd /out/extra && find . | cpio -o -H newc --quiet > /out/own.cpio"], capture_output=True, text=True, errors="replace", check=False, timeout=START)
             got = _run(["docker", "run", "--rm", "--network", "none", "--name", name, "-v", f"{folder}:/out", "--entrypoint", "sh", self.lab.tag(kernel), "-c", "cp $(ls /boot/vmlinuz-* | sort -V | tail -1) /out/vmlinuz"])
             if made.returncode or got.returncode:
@@ -196,8 +233,8 @@ def _build(version: str) -> str:
 def prove(lab: Lab, form: dict[str, Any], table: dict[str, Any], results: list[dict[str, Any]], detection: Path, rows: list[dict[str, Any]], release: str, quiet: bool = False) -> list[tuple[tuple[str, str], Outcome]]:
     """Puts what the machines showed into the results of the table, and returns the cases for the classes of attacks."""
     slots = slots_of(form)
-    modules, reach = [str(m) for m in slots["modules"]], slots.get("reach", "loadable")
-    machines, distro = Machines(lab, modules, detection), release.split(" ")
+    plan = of_modules([str(m) for m in slots["modules"]]) if "modules" in slots else of_setting(str(slots["key"]), [str(v) for v in slots["open_values"]])
+    machines, distro, reach = Machines(lab, plan, detection), release.split(" "), slots.get("reach", "loadable")
     row = next((r for r in own_rows(rows) if r["distro"] == distro[0] and r["release"] == distro[1]), None)
     by_id, states = {r["state"]: r for r in results}, {s["id"]: s for s in table["states"]}
     cases: list[tuple[tuple[str, str], Outcome]] = []
@@ -218,12 +255,12 @@ def prove(lab: Lab, form: dict[str, Any], table: dict[str, Any], results: list[d
         truth = "not_affected" if not kernel_open else "exposed" if usable else "not_exposed"
         answers = dict(zip(seen.facts, lab._verdicts(detection, list(seen.facts.values()))))
         proof = [{"command": "uname -v", "output": version[:200], "as_wanted": True},
-                 {"command": f"modprobe -n -v {' '.join(modules)}", "output": seen.dry[:400], "as_wanted": True},
-                 {"command": f"modprobe {' '.join(modules)}; grep {modules[0]} /proc/modules", "output": f"loaded before the scan: {'yes' if seen.before else 'no'}, after: {'yes' if seen.after else 'no'}", "as_wanted": True}]
+                 {"command": plan.shown[0][:480], "output": seen.dry[:400], "as_wanted": True},
+                 {"command": plan.shown[1][:480], "output": f"open before the scan: {'yes' if seen.before else 'no'}, after: {'yes' if seen.after else 'no'}", "as_wanted": True}]
         runs = [{"view": view, "by": "vm", "answer": answer} for view, (answer, _) in answers.items()]
         # The old kernel that runs beside the package of the fixed one is both an old program and a second one.
         for klass, name in step.of if step else ((("old-process", "program replaced"), ("second-program", "source build runs beside a fixed package")) if state_id == "fixed-kernel-waits-for-restart" else ()):
-            case = Case(klass, name, step.make if step else "The package of the fixed kernel is installed, and the old kernel runs", "", "", truth_by="modprobe was told to load the module after the scan, and /proc/modules was read.", note="vm")
+            case = Case(klass, name, step.make if step else "The package of the fixed kernel is installed, and the old kernel runs", "", "", truth_by=f"The kernel itself, asked after the scan: {plan.shown[1]}"[:500], note="vm")
             one = Outcome(case, len(answers) == 3, truth if truth != "not_affected" else "exposed", proof, {v: a for v, (a, _) in answers.items()}, marker=any(MARKER in text or MARKER in json.dumps(seen.facts[v]) for v, (_, text) in answers.items()))
             cases.append((("vm", state_id), one))
         entry, state = by_id.get(state_id), states.get(state_id)
@@ -245,7 +282,7 @@ def prove(lab: Lab, form: dict[str, Any], table: dict[str, Any], results: list[d
         if state_id in by_id and by_id[state_id]["proven"] != "yes":
             by_id[state_id] |= {"proven": "no", "why_not": why[:300]}
 
-    todo = [s for s in steps(modules) if s.only_attack or s.state in by_id]
+    todo = [s for s in plan.steps if s.only_attack or s.state in by_id]
     lab.wait()
     for tree, kernel, what, open_ in ((KERNEL, KERNEL, todo, True), (FIXED, FIXED, [Step("fixed-kernel-runs", "true")], False), (FIXED, KERNEL, [Step("fixed-kernel-waits-for-restart", "true")], True)):
         if tree == FIXED and _run(["docker", "image", "inspect", lab.tag(FIXED)]).returncode:
@@ -268,4 +305,4 @@ def prove(lab: Lab, form: dict[str, Any], table: dict[str, Any], results: list[d
     return cases
 
 
-__all__ = ["prove", "steps", "Machines", "KERNEL", "FIXED", "MACHINE"]
+__all__ = ["prove", "steps", "of_modules", "of_setting", "Machines", "KERNEL", "FIXED", "MACHINE"]
