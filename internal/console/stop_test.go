@@ -405,6 +405,9 @@ func TestStopOfTheWholeConsole(t *testing.T) {
 		t.Errorf("a scan after the restart: %v", err)
 	}
 	r.parts.engine.Wake()
+	// The day on which the support of a system ends comes from the content, which a busy
+	// computer can still be loading.
+	eventually(t, "the content after the restart", func() bool { x, err := s.Content.Status(ctx, p); return err == nil && x.Active })
 	time.Sleep(2 * time.Second)
 	if _, now, _, _ := d.state(); now != made {
 		t.Errorf("%d connections were made after the restart", now-made)
