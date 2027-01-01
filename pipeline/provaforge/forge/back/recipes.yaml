@@ -686,6 +686,7 @@ kits:
     by_hand: "/usr/bin/mongod --config /etc/mongod.conf --fork --logpath /var/log/mongodb/forge-main.log >/dev/null 2>&1"
     process: "/usr/bin/mongod"
     cannot: {safe-in-main-vulnerable-in-include: "mongod.conf has no include."}
+    shut: {net.compression.compressors: "snappy,zstd"}  # mongod does not start with a name that it does not know
     # It prints the settings that it takes from file and command line as a tree, and ends. Each name becomes one word here.
     test: "/usr/bin/mongod %A --outputConfig 2>/dev/null | awk '/^ *[A-Za-z]+:/ { n = match($0, /[^ ]/) - 1; d = n / 2; line = substr($0, n + 1); k = line; sub(/:.*/, \"\", k); v = line; sub(/^[^:]*: ?/, \"\", v); gsub(/^\"|\"$/, \"\", v); p[d] = k; s = p[0]; for (i = 1; i <= d; i++) s = s \".\" p[i]; if (v != \"\") print s \"\\t\" v }' | grep -E '^(%K)[[:space:]]' || /usr/bin/mongod %A --outputConfig >/dev/null 2>&1 || echo '#refused'"
     docker: ["--entrypoint", "sleep", "--cap-add", "SYS_PTRACE"]

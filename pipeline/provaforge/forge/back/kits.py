@@ -189,9 +189,10 @@ def split_words(text: str) -> list[str]:
 
 def kit(name: str, material: Material) -> Kit:
     entry = dict(recipes()[name])
-    prefer = entry.pop("prefer", {})
+    prefer, shut = entry.pop("prefer", {}), entry.pop("shut", {})
     material.words = tuple(entry.pop("words", material.words))  # type: ignore[assignment]
     material.prefer = {k: v for name, v in prefer.items() for k in material.keys if k.lower() == name.lower()}
+    material.shut = {k: v for k, v in shut.items() if k in material.keys}
     return Kit(name=name, material=material, **entry)
 
 

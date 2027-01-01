@@ -185,6 +185,7 @@ class Material:
     known_from: list[dict[str, Any]] | None = None  # None: every version knows its settings
     examples: list[dict[str, Any]] = field(default_factory=list)
     prefer: dict[str, str] = field(default_factory=dict)  # which of several open values the lab takes, by key
+    shut: dict[str, str] = field(default_factory=dict)  # and which of several safe ones, where a program refuses a word that it does not know
     words: tuple[str, str] = ON_OFF
 
     @property
@@ -232,7 +233,9 @@ class Material:
                     if "match" in part:
                         closed.append((part["key"], None, None))
                     else:
-                        closed.append((part["key"], safe_value(part, self.words), None))
+                        value = self.shut.get(part["key"])
+                        known = value is not None and _word(templates.value_means(part, value)) == "safe"
+                        closed.append((part["key"], value if known else safe_value(part, self.words), None))
             except MaterialError as exc:
                 last_error = exc
                 continue
