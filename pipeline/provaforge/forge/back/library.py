@@ -13,7 +13,7 @@ from .attacks import facts as fact_cases
 from .attacks import rows as rows_module
 from .container import Lab, Outcome
 from .kits import Kit
-from .machine import KERNELS, Maker, base_of_form, own_rows, slots_of
+from .machine import KERNELS, MANAGER, Maker, base_of_form, own_rows, slots_of
 from .material import Material, MaterialError, of_form
 from .proof import SAFE, judge, worst
 from .scanner import Scanner
@@ -224,8 +224,9 @@ def _does_not_apply(name: str, form: dict[str, Any], detection: dict[str, Any], 
         return "A version of Alpine has no epoch."
     if name == "package-without-a-row" and not know.names and not know.older_sources and not (library.programs().get(know.program or "") or {"names": []})["names"]:
         return "Neither the claims nor programs.yaml know another name of the package."
-    by_manager = [sum(c["manager"] == m for c in slots.get("carriers", [])) for m in ("dpkg", "rpm", "apk")]
-    if name == "flaw-in-another-package" and max(by_manager) == 1 and not know.companions:
+    with_a_fix = {MANAGER[r["ecosystem"]] for r in own}  # where no release has one, no half of an update can be left out
+    by_manager = [sum(c["manager"] == m for c in slots.get("carriers", [])) for m in ("dpkg", "rpm", "apk") if m in with_a_fix]
+    if name == "flaw-in-another-package" and max(by_manager, default=0) == 1 and not know.companions:
         return "One package holds the flawed code on each platform, by the form and by the claims."
     if name == "leftover-of-a-package" and not any(r["package_kind"] == "source" and r.get("binaries") for r in detection["applicability"]["rows"]):
         return "The rows name one package that is built alone."

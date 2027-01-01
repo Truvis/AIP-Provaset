@@ -480,8 +480,13 @@ def _parts(row: dict[str, Any], rows: list[dict[str, Any]], know: Knowledge) -> 
     lower, main = _last_without(scheme, row["fixed"]) or right_below(scheme, row["fixed"]), know.holds(row)[0]
     if has_it_upstream(know, lower):
         return
+    source = source_of(row, main)
+    if manager != "dpkg":
+        # Alpine and Red Hat have several packages with the program too, for example one for each way to log in.
+        for name in know.holds(row)[1:3]:
+            yield Probe("flaw-in-another-package", "carrier old and rest fixed", row["distro"], os_, _packages(row, row["fixed"], know, names=[main]) | {name: package(lower, manager, source)}, "exposed",
+                        f"{name} holds the program as well.")
     if manager == "dpkg":
-        source = source_of(row, main)
         for name in know.companions:
             if name == main:
                 continue
