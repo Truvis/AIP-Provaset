@@ -508,6 +508,9 @@ func TestEveryRoute(t *testing.T) {
 		}
 	}
 
+	c.call("POST", "/api/v1/test-rules", map[string]any{"policies": []any{}}, 200)
+	c.want("/api/v1/test-rules")
+
 	// Every route was called.
 	for name, route := range k.routes {
 		if !k.called[name] {
