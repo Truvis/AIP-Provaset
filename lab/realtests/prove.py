@@ -198,6 +198,8 @@ def prove(name, args, work, key):
                     break
                 time.sleep(1)
             time.sleep(state.get("wait", 1))
+            if "vm" in state:  # an emulated machine is slow after its start, and the first answer would run out of time
+                machine.run("perl -e 1; for i in $(seq 60); do read -r l r < /proc/loadavg; [ \"${l%%.*}\" = 0 ] && break; sleep 2; done")
             target = state.get("target", "{ssh}").format(ssh=machine.ssh, address=machine.address)
             software = [" ".join(x.split()) for c in state["software"] for x in machine.run(c, check=False).split("\n") if x.strip()]
 

@@ -36,7 +36,7 @@ states:
     name: Debian 13 with a kernel that no package brought, with kernel.perf_event_paranoid=1
     note: The door is open by the setting. The machine has no package of a kernel any more, as with one that somebody built, so no flaw is found and a scan does not ask.
     vm: debian13-new
-    start: [sysctl -w kernel.perf_event_paranoid=1, 'rm -f /var/lib/dpkg/info/linux-image-*.prerm /var/lib/dpkg/info/linux-image-*.postrm; dpkg --purge --force-all $(dpkg-query -W -f "${Package} " "linux-image*") 2>&1 | tail -1']
+    start: [sysctl -w kernel.perf_event_paranoid=1, 'rm -f /var/lib/dpkg/info/linux-image-*.prerm /var/lib/dpkg/info/linux-image-*.postrm; dpkg --purge --force-all $(dpkg-query -W -f "\${Package} " "linux-image*") 2>&1 | tail -1']
     software: ["uname -rv", "cat /proc/sys/kernel/perf_event_paranoid"]
     expected: open
     finding: false
