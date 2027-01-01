@@ -484,15 +484,15 @@ def test_each_kind_of_change_has_a_limit_of_its_own(tmp_path, statement, what, w
 
 def test_the_limits_follow_the_habits_of_the_publishers():
     """What was counted in real lists, docs/research/version_data_changes.md. A limit that every batch exceeds teaches people to accept without a look."""
-    def of_system(name, kind, kernel=False, size=100_000):
-        return report.limit(f"rows/{name}.jsonl.gz", kind, kernel, size)
+    def of_system(name, kind, part="", size=100_000):
+        return report.limit(f"rows/{name}.jsonl.gz", kind, part, size)
 
     assert [of_system("debian-12", kind) for kind in (summary.GONE, summary.SAYS_CLEAN, summary.LOWER, summary.KNOWN_FIX)] == [20, 100, 20, 20]
     assert [of_system("ubuntu-24.04", kind) for kind in (summary.GONE, summary.SAYS_CLEAN, summary.LOWER, summary.KNOWN_FIX)] == [500, 20, 20, 20]
     assert [of_system("rhel-9", kind) for kind in summary.KINDS] == [20] * len(summary.KINDS)
-    assert (of_system("debian-sid", summary.KNOWN_FIX), of_system("debian-sid", summary.KNOWN_FIX, True)) == (200, 1000)
-    assert [of_system(name, summary.KNOWN_FIX, True) for name in ("debian-12", "ubuntu-24.04", "rhel-9", "alpine-3.25")] == [20, 1000, 1000, 1000]
-    assert of_system("rhel-9", summary.LOWER, True, 500) == 20
+    assert (of_system("debian-sid", summary.KNOWN_FIX), of_system("debian-sid", summary.KNOWN_FIX, summary.KERNEL)) == (200, 1000)
+    assert [of_system(name, summary.KNOWN_FIX, summary.KERNEL) for name in ("debian-12", "ubuntu-24.04", "rhel-9", "alpine-3.25")] == [20, 1000, 1000, 1000]
+    assert of_system("rhel-9", summary.LOWER, summary.KERNEL, 500) == 20
 
 
 def test_a_program_whose_flaws_are_named_after_its_build_counts_once(tmp_path):
