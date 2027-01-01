@@ -68,7 +68,7 @@ Part '5. Variables, other keys, passwords, other accounts' {
     $r = Try-Ssh $at 30 '' 'other'; Show $r 3; Check ($r.Code -eq 255) 'another key is refused'
     $r = Try-Ssh "-o PubkeyAuthentication=no $at" 30; Show $r 3; Check ($r.Code -eq 255 -and $r.Err -notmatch 'assword:') 'without a key: refused, and no password is asked for'
     foreach ($who in $env:USERNAME, 'Administrator', 'PROVASET', 'provaset\x', '.\provaset') { $r = Try-Ssh "-l `"$who`" $address whoami" 30; Check ($r.Out.Trim() -in '', $Refused) "as $who`: $($r.Code) $($r.Out.Trim()) $($r.Err.Trim())" }
-    $r = Try-Ssh 'provaset@127.0.0.1 whoami' 30; Show $r 3; Check ($r.Code -eq 255) 'the right key from 127.0.0.1, which is not behind -From: refused'
+    $r = Try-Ssh "-o HostKeyAlias=$address provaset@127.0.0.1 whoami" 30; Show $r 3; Check ($r.Code -eq 255 -and $r.Err -match 'Permission denied') 'the right key from 127.0.0.1, which is not behind -From: refused'
 }
 Part '6. An ordinary user of the machine' {
     $c = New-Person 'mallory'; Add-LocalGroupMember -SID S-1-5-32-545 -Member mallory
