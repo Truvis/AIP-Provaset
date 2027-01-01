@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"maps"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -88,6 +89,9 @@ func (r *reader) answers() {
 	for _, a := range r.by[applies.FactFileMode] {
 		r.set(a, r.tracing())
 	}
+	for _, a := range r.by[applies.FactBPFPrograms] {
+		r.set(a, r.programsOfBPF())
+	}
 	if r.whole {
 		return
 	}
@@ -126,6 +130,40 @@ func (r *reader) ofNetwork(key, value string) model.Reading {
 		values, shown = append(values, applies.AnotherNetwork), shown+", and another network has its own"
 	}
 	return model.Reading{Values: values, Shown: shown}
+}
+
+// bpfProgram prints the names of the programs of BPF that are in the kernel, each once. The
+// kernel lists them for everybody, without their place in the memory.
+const bpfProgram = `$4=="[bpf]"&&sub(/^bpf_prog_[0-9a-f]+_?/,"",$3)&&!k[$3]++{print "b " substr($3,1,60)}END{print "end " NR}`
+
+// ofSystemd are the programs of BPF that systemd loads for its units, and those that the
+// kernel has with it.
+var ofSystemd = regexp.MustCompile(`^(sd_(devices|fw_ingress|fw_egress|bind[46]|restrictif_[ei])|restrict_filesystems|sysctl_monitor|userns_restrict_[a-z_]+|hid_tail_call|dump_bpf_(map|prog))$`)
+
+// programsOfBPF says whether somebody has loaded programs of BPF into the kernel. Root can do so
+// whatever the settings say, and then what every account does goes through them.
+func (r *reader) programsOfBPF() model.Reading {
+	res, err := r.c.run(r.ctx, "find", "/proc/kallsyms", "-exec", "awk", bpfProgram, "{}", "+")
+	var names []string
+	ends := false
+	if err == nil {
+		for line := range strings.SplitSeq(string(res.Stdout), "\n") {
+			if name, ok := strings.CutPrefix(line, "b "); ok {
+				names = append(names, name)
+			}
+			ends = ends || strings.HasPrefix(line, "end ")
+		}
+	}
+	// Without the list there is no name at all: the kernel can be told not to keep it, and then
+	// those of systemd are missing too.
+	if !ends || len(names) == 0 {
+		return model.NotRead("Which programs of BPF are loaded could not be read.")
+	}
+	others := len(slices.DeleteFunc(names, func(n string) bool { return ofSystemd.MatchString(n) }))
+	if others > 0 {
+		return model.NotRead("Root has " + plural(others, "program") + " of BPF loaded, and nobody knows what they use.")
+	}
+	return model.ReadValue(model.ReadNone, "no program of BPF but those of systemd")
 }
 
 // absent reports whether a file is not there, and nothing else hides it.
@@ -556,8 +594,12 @@ func (r *reader) setting(name string) model.Reading {
 		if !ok {
 			return model.NotRead("`/proc/meminfo` could not be read.")
 		}
-		over, ok := r.proc[overflowPages]
-		if !ok || strings.TrimSpace(string(over)) != "0" {
+		// Each size of pages has its own number, and /proc/sys/vm has the one of the usual size.
+		res, err := r.c.run(r.ctx, "find", "/sys/kernel/mm/hugepages", "-name", "nr_overcommit_hugepages", "-exec", "cat", "{}", "+")
+		if err != nil || len(res.Stdout) == 0 {
+			return model.NotRead("The huge pages could not be read.")
+		}
+		if slices.ContainsFunc(strings.Fields(string(res.Stdout)), func(n string) bool { return n != "0" }) {
 			return model.ReadValue(model.ReadSome, "huge pages can be taken")
 		}
 		for line := range strings.SplitSeq(string(text), "\n") {

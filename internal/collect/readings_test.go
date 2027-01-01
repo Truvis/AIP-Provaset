@@ -204,6 +204,23 @@ func TestReadRights(t *testing.T) {
 	}
 }
 
+// Root can load programs of BPF whatever the settings say.
+func TestReadProgramsOfBPF(t *testing.T) {
+	a := asking(applies.FactBPFPrograms)
+	for _, c := range []struct{ what, out, want string }{
+		{"those of systemd", "b sd_devices\nb restrict_filesystems\nb sd_fw_egress\nend 210000\n", "none"},
+		{"a tool that watches the machine", "b sd_devices\nb sys_enter_connect\nend 210000\n", "?"},
+		{"a name that only begins like one", "b sd_devices\nb sd_devices_of_mine\nend 210000\n", "?"},
+		{"a program without a name", "b sd_devices\nb \nend 210000\n", "?"},
+		{"the kernel keeps no list", "end 210000\n", "?"},
+		{"cut off", "b sd_devices\n", "?"},
+	} {
+		if v := one(readings(t, nil, nil, []scriptedAnswer{status("0"), {pattern: `^find /proc/kallsyms`, out: c.out}}, a)[a.Reading()]); v != c.want {
+			t.Errorf("%s: %s, want %s", c.what, v, c.want)
+		}
+	}
+}
+
 func kernelWith(t *testing.T, config modprobeConfig) *kernelparts.Machine {
 	t.Helper()
 	set := func(names ...string) map[string]bool {

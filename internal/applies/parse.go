@@ -68,7 +68,7 @@ var shapes = map[string][]string{
 	ShapeKernelModule:  {FactKmod, FactKernelService, FactKernelPart},
 	ShapePackagePart:   {FactPackages},
 	ShapeBuildPart:     {FactBuild},
-	ShapeServiceUsed:   {FactApplets, FactKernelService, FactNetSetup},
+	ShapeServiceUsed:   {FactApplets, FactKernelService, FactNetSetup, FactBPFPrograms},
 	ShapeServerSetting: {FactInstances, FactSettings},
 	ShapeLibraryUsed:   {FactLibraryUsers},
 	ShapeMount:         {FactMounts, FactDiskOptions, FactSettings},

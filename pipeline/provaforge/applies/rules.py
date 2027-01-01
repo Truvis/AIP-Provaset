@@ -17,7 +17,7 @@ SHAPES: dict[str, tuple[str, ...]] = {
     "kernel-module": ("kmod", "kernel_service", "kernel_part"),
     "package-part": ("pkg_any",),
     "build-part": ("build",),
-    "service-used": ("applets", "kernel_service", "net_setup"),
+    "service-used": ("applets", "kernel_service", "net_setup", "bpf_programs"),
     "server-setting": ("instances", "settings"),
     "library-used": ("library_users",),
     "mount": ("mounts", "disk_options", "settings"),
@@ -28,7 +28,7 @@ SHAPES: dict[str, tuple[str, ...]] = {
     "not-read-yet": (),
 }
 TAKES: dict[str, set[str]] = {
-    **{f: set() for f in ("kernel_part", "build", "accounts", "virt")},
+    **{f: set() for f in ("kernel_part", "build", "accounts", "virt", "bpf_programs")},
     **{f: {"name"} for f in ("kernel_config", "kmod", "kernel_service", "devices", "boot", "net_setup", "settings", "file_mode", "lsm", "library_users")},
     **{f: {"names"} for f in ("mounts", "pkg_any", "rights", "disk_options", "applets")},
     "sysctl": {"key"}, "instances": {"name", "key"},

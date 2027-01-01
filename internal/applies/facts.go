@@ -50,6 +50,7 @@ const (
 	FactLibraryUsers  = "library_users"  // name: a library package, except those in except. some, none
 	FactLSM           = "lsm"            // name: on, off
 	FactFileMode      = "file_mode"      // name: who may open something. root only, accounts, none
+	FactBPFPrograms   = "bpf_programs"   // programs of BPF in the kernel beside those of systemd. some, none
 )
 
 // words are the names that a fact with a closed list takes.
@@ -155,7 +156,7 @@ func (a Ask) Check() error {
 		return cmpErr(has(false, true, false, false), list(optionRE))
 	case FactApplets:
 		return cmpErr(has(false, true, false, false), list(appletRE))
-	case FactBuild, FactAccounts, FactVirt, FactKernelPart:
+	case FactBuild, FactAccounts, FactVirt, FactKernelPart, FactBPFPrograms:
 		return has(false, false, false, false)
 	case FactInstances:
 		if err := has(true, false, true, false); err != nil {
@@ -230,7 +231,7 @@ func (a Ask) OfPrograms() bool { return a.Fact == FactApplets || a.Fact == FactL
 // Facts returns the names of all facts, in the order of the guide.
 func Facts() []string {
 	return []string{FactSysctl, FactKernelConfig, FactKernelPart, FactKmod, FactKernelService, FactDevices, FactMounts, FactPackages, FactBuild, FactAccounts, FactRights, FactInstances, FactBoot,
-		FactVirt, FactDiskOptions, FactNetSetup, FactSettings, FactApplets, FactLibraryUsers, FactLSM, FactFileMode}
+		FactVirt, FactDiskOptions, FactNetSetup, FactSettings, FactApplets, FactLibraryUsers, FactLSM, FactFileMode, FactBPFPrograms}
 }
 
 // Words returns the names that a fact takes, nil when it has no closed list.

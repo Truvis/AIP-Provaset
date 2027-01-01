@@ -321,7 +321,7 @@
       "additionalProperties": false,
       "required": ["fact"],
       "properties": {
-        "fact": {"enum": ["sysctl", "kernel_config", "kernel_part", "kmod", "kernel_service", "devices", "mounts", "pkg_any", "build", "accounts", "rights", "instances", "boot", "virt", "disk_options", "net_setup", "settings", "applets", "library_users", "lsm", "file_mode"]},
+        "fact": {"enum": ["sysctl", "kernel_config", "kernel_part", "kmod", "kernel_service", "devices", "mounts", "pkg_any", "build", "accounts", "rights", "instances", "boot", "virt", "disk_options", "net_setup", "settings", "applets", "library_users", "lsm", "file_mode", "bpf_programs"]},
         "name": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9+._-]{0,80}$"},
         "names": {"type": "array", "minItems": 1, "maxItems": 60, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9+.*=_-]{0,80}$"}},
         "key": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,120}$"},
