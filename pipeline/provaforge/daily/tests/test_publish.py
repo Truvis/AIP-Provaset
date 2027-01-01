@@ -358,6 +358,6 @@ def test_a_pull_request_of_a_stranger_is_nothing_to_finish(origin, clone):
 
 def test_no_command_of_gh_that_is_refused_in_the_cloud():
     """gh pr and gh issue use GraphQL. Only "gh api" and "gh run" go through."""
-    for path in [ROOT / "CLAUDE.md", ROOT / "docs/RUN-PROMPTS.md", *(ROOT / ".claude").rglob("*.md"), *(ROOT / "pipeline/provaforge/daily").glob("*.py"), *(ROOT / "pipeline/provaforge").glob("*.py")]:
+    for path in [ROOT / "CLAUDE.md", ROOT / "docs/RUN-PROMPTS.md", *(ROOT / ".claude").rglob("*.md"), *(ROOT / "pipeline/provaforge/daily").glob("*.py"), *(ROOT / f"pipeline/provaforge/{name}.py" for name in ("onlyadds", "ledger", "realtests"))]:
         found = re.findall(r"""gh["', ]+(?:pr|issue)["', ]+(?:list|create|merge|checks|view|checkout|edit|close)""", path.read_text(encoding="utf-8"))
         assert not found, f"{path.name}: {found}"

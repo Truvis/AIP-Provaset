@@ -150,9 +150,12 @@ def main():
     ap.add_argument("--provaset", default=str(ROOT / "bin" / "provaset"))
     ap.add_argument("--only", help="a part of the name of the states to run. Writes no proof")
     ap.add_argument("--keep", action="store_true", help="leave the machines")
+    ap.add_argument("--leave", type=pathlib.Path, metavar="FILE", help="leave the machines for somebody who attacks the test, and write into FILE where they are and with which key one logs in. They end by themselves after two hours")
     ap.add_argument("--states", type=pathlib.Path, default=HERE / "states", help="the directory with <test>.yaml. A run that may not write here keeps them in its work directory, and the proof has the commands")
     ap.add_argument("--detection", type=pathlib.Path, action="append", default=[], help="one more detection that the scan uses, for a flaw that is not in detections/")
     args = ap.parse_args()
+    args.left = []
+    args.keep = args.keep or args.leave is not None
     work = pathlib.Path(tempfile.mkdtemp(prefix="realtests-"))
     key = work / "key"
     sh("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "scan", "-f", str(key))
@@ -171,7 +174,12 @@ def main():
                 for which in list(Guest.running):
                     if len(args.tests) == 1 or name == args.tests[-1]:
                         sh("docker", "rm", "-f", PREFIX + "vm-" + which, check=False)
-    shutil.rmtree(work, ignore_errors=True)
+    if args.leave:
+        args.leave.parent.mkdir(parents=True, exist_ok=True)
+        args.leave.write_text(json.dumps({"key": str(key), "machines": args.left}, indent=2) + "\n")
+        print(f"  {len(args.left)} machines are left: {args.leave}", flush=True)
+    else:
+        shutil.rmtree(work, ignore_errors=True)
     if failed:
         raise SystemExit("not proven: " + ", ".join(failed))
 
@@ -235,6 +243,7 @@ def prove(name, args, work, key):
             if "vm" in state:  # an emulated machine is slow after its start, and the first answer would run out of time
                 machine.run("perl -e 1; for i in $(seq 60); do read -r l r < /proc/loadavg; [ \"${l%%.*}\" = 0 ] && break; sleep 2; done")
             target = state.get("target", "{ssh}").format(ssh=machine.ssh, address=machine.address)
+            args.left.append({"container": getattr(machine, "name", "") or PREFIX + "vm-" + state.get("vm", ""), "kind": state["kind"], "state": state["name"], "target": target, "login": machine.ssh})
             software = [" ".join(x.split()) for c in state["software"] for x in machine.run(c, check=False).split("\n") if x.strip()]
 
             def ask(times):

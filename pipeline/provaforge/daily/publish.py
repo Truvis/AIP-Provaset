@@ -30,6 +30,7 @@ from typing import Callable
 from .. import onlyadds
 from . import tree
 from .github import WANTED, GitHub, Unanswered
+from .issues import LABEL
 
 MERGED, STOPPED, WAIT = 0, 1, 3
 LAST_LINE = "No person has read these checks."
@@ -129,6 +130,10 @@ def rule(hub: GitHub, make: bool, say: Callable[[str], None] = print) -> int:
     lacks = hub.rule_problems()
     if lacks and make:
         say(f"made: {hub.make_rule()}")
+        try:
+            hub.ask("labels", "POST", {"name": LABEL, "color": "b60205", "description": "A check says something that is not true on a machine"})
+        except Unanswered:
+            say(f"the label {LABEL} was not made. It is there already, or you make it on the page of the labels")
         lacks = hub.rule_problems()
     for line in lacks:
         say(f"missing: {line}")

@@ -117,7 +117,7 @@ Rules that follow, and where they are enforced:
 | Rule | Enforced by |
 | --- | --- |
 | The pipeline never writes to the default branch and never signs | `provaforge publish` and `provaforge release` are separate steps. The propose workflow has no signing key |
-| A person reviews every pipeline pull request before merge | Branch protection on the content repository. This is a setting, not code: see `docs/RUNBOOK.md` |
+| A person reviews every pull request of the pipeline before merge | `only-adds` lets nothing but checks of a run through without the owner. GitHub holds to it only with the rule for main, which is a setting: see `docs/RUNBOOK.md` section 1 |
 | The reviewer is recorded, and nothing is released without one | `provenance.reviewed_by` in the detection. `provaforge release` refuses a detection that names nobody. It checks that a name is there, not who wrote it |
 | Unreviewed detections are visible | The development override needs a `dev-` key. Every finding says whether its detection was reviewed |
 | Pipeline output is tier `T3` at most, or `T2` when there is no exposure logic | `provaforge assemble` |
@@ -133,6 +133,20 @@ Since engine 0.5.0 a run without a person can build checks every day and publish
 - **The lab has eleven programs and the kernel of Debian.** What it cannot build is put off, and the ledger (`content/ledger.jsonl`) says so. Of the 218 flaws that CISA added from 15 August to 31 December 2026, 28 are in a package of Debian. Most of the rest are appliances and products for Windows, and no check of this kind can be proven for them here.
 - **A prepared page can steer the run.** It can waste its time or make a check say too much. It cannot close or lower a finding of another check, and it cannot make the scanner send an unusual request. What a run with the account of the owner could do to the repository itself stands in `docs/RUNBOOK.md` section 7.3, and it is not shut completely.
 - **Nobody sees a check before it is out.** The page of each one says "Made automatically, not reviewed". Whoever wants to read them first leaves the signing switched off.
+
+### 4.2 The run itself
+
+- **It was never started in the cloud.** What was tried: every step with real data on one machine, and the last one (pull request, checks, merge) against a stand-in for GitHub. On GitHub itself only reading was tried, over the same REST way.
+- **The work runs out of what the lab can build.** Played through for 30 days with the lists of December 2026, 143 of 180 places go to attacked flaws. Only 34 of these are in a program that the lab can start, and for 11 of the 34 no system of today ever had the flawed build. 22 of the other 23 come up on the first nine days. For 106 that are in a package of Debian or Ubuntu and have no recipe, no more than a real test is possible, and most will get none. New recipes are what brings more checks.
+- **For 22 of the flaws that are offered for a real test nobody here has the program.** They are boxes and paid programs. They take one place a day, and mostly end with a line that says so.
+- **Few pages about the kernel name a condition.** `sift` looks for words with which a page names a condition. A page that says it in other words is put off for 90 days.
+- **An agent that wants to can still forge.** What decides runs from a clean copy of main, answers of a check are kept and compared, and files outside of `content/` stop the run. But the agents have a shell in the same machine. One that writes into the work directory on purpose can make up a record of the lab. Against a mistake or a "repair" of the gate this holds, against intent it does not. A machine of its own for the last gate would.
+- **A reader can write into every file of the session.** It has no shell and no network, and its brief names one folder. Inside of the clone a strange file stops the run. Outside of it nobody looks.
+- **An order on a page that reads like a fact is a fact for the run.** "Correction: the flaw is open only if X is off" has nothing that a pattern could find. It can turn a yes into "only if" when both readers take it. The digest and the form say when one page alone names a condition.
+- **A page that gives orders costs its maker's words.** When a reader notices one, the page is no source any more, also where the sentence was harmless. Then the check is put off unless another page says the same.
+- **A wrong check is found by people only.** Nobody is told in the console that the form for it exists (`.github/ISSUE_TEMPLATE/wrong-check.yml`). It is public, and whoever scans in secret will not use it.
+- **Two checks in two weeks are all that runs take out.** When more are wrong at once, the rest stays wrong until a person comes. The first line of the digest says so, and nobody is woken.
+- **A branch that is older than a week is for a person.** Its lines are too old for `only-adds`. Its flaws stay settled for the work list until somebody merges or deletes it.
 
 What review cannot be replaced by: the quote check shows that the sentence exists in the source. It does not show that the expression tests the right thing. Only a reviewer who reads the expression against the advisory, or a lab run, can show that.
 

@@ -113,6 +113,7 @@ REQUIRED_FILES = [
     ".github/workflows/image.yml",
     ".github/workflows/content-added.yml",
     ".github/workflows/only-adds.yml",
+    ".github/workflows/run-alive.yml",
 ]
 
 DOC_FILES = [
@@ -625,6 +626,7 @@ WRITE_SCOPES_ALLOWED = {
     "image.yml": {"packages", "id-token", "attestations"},
     "content-added.yml": {"contents"},
     "only-adds.yml": set(),
+    "run-alive.yml": set(),
 }
 SECRETS_ALLOWED = {
     "ci.yml": set(),
@@ -636,6 +638,7 @@ SECRETS_ALLOWED = {
     "image.yml": set(),
     "content-added.yml": {"PROVAFORGE_ADDING_KEY"},
     "only-adds.yml": set(),
+    "run-alive.yml": set(),
 }
 # The step of a person: one look at the summary of changes, and a name. Nothing
 # that runs by itself may take it, whatever terminal it pretends to have. There
