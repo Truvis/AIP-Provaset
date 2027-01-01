@@ -254,7 +254,9 @@ A finding has `tried` with `test`, `door`, `result` and `text` only, without a t
 
 "Repaired" can have the door open and no finding (the kernel with the patch still lets accounts make namespaces). Then the proof shows that no question is asked there, because no finding is open.
 
-**No agent writes `reviewed_by`.** A test with a name there goes into the release that persons have read. One without goes into the part that is only added (section 9), when its class is `asks`. The proof is the same for both.
+**No agent writes `reviewed_by`.** A test without a name there goes into the part that is only added (section 9), when its class is `asks`. One of the class `touches` waits for a person. The proof is the same for both.
+
+What the proof cannot show: that it was made honestly. Whoever writes the test writes the proof beside it, and GitHub checks the form and the numbers, and does not repeat it. Anybody can: `lab/realtests/prove.py <id>` makes it again in a few minutes.
 
 ## 9. The way into a scanner
 
