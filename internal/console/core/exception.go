@@ -337,6 +337,12 @@ type ExceptionWriter interface {
 	// EndException ends it for all findings. An exception that has ended is a
 	// conflict.
 	EndException(ctx context.Context, id string, reason EndReason, by Actor, at time.Time) error
+	// InsertExceptions, ExtendExceptions and EndExceptions do the same for many at once.
+	// Those that are inserted are for one finding each, and one whose finding is covered or
+	// closed is left out. What has ended already is no conflict for EndExceptions.
+	InsertExceptions(ctx context.Context, xs []Exception) (int, error)
+	ExtendExceptions(ctx context.Context, ids []string, e ExceptionExtension) error
+	EndExceptions(ctx context.Context, ids []string, reason EndReason, by Actor, at time.Time) error
 	// EndExpiredExceptions ends what ran out before now, each at its own time.
 	EndExpiredExceptions(ctx context.Context, now time.Time, by Actor) (int, error)
 }

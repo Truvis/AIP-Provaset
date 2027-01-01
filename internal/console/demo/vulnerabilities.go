@@ -58,6 +58,22 @@ func (t *deskTx) VulnCells(ctx context.Context, q core.FindingFilter) ([]core.Vu
 	return out, nil
 }
 
+func (t *deskTx) VulnTexts(ctx context.Context, text string) ([]core.Fix, error) {
+	w, done := t.open(ctx)
+	defer done()
+	list, err := w.openOrDecided(core.FindingFilter{})
+	if err != nil {
+		return nil, err
+	}
+	var out []core.Fix
+	for _, f := range list {
+		if (contains(f.DetectionID, text) || contains(f.Title, text) || contains(f.Machine.Name, text)) && !slices.Contains(out, f.Fix) {
+			out = append(out, f.Fix)
+		}
+	}
+	return out, nil
+}
+
 func (t *deskTx) VulnDates(ctx context.Context, q core.FindingFilter) ([]core.VulnPlace, error) {
 	w, done := t.open(ctx)
 	defer done()
@@ -173,24 +189,40 @@ func (t *deskTx) VulnOnMachines(ctx context.Context, q core.FindingFilter) ([]co
 	defer done()
 	list, err := w.matching(q)
 	type place struct {
-		m   *machine
-		fix core.Fix
+		m     *machine
+		thing core.Fix
 	}
-	at := map[place]*core.VulnOnMachine{}
+	type worst struct {
+		counting, any  int
+		attacked, work bool
+	}
+	at := map[place]*worst{}
 	for _, f := range list {
-		p := place{f.machine, f.Fix}
+		p := place{f.machine, f.Fix.Thing()}
 		x := at[p]
 		if x == nil {
-			x = &core.VulnOnMachine{MachineID: f.machine.ID, Fix: f.Fix, Counting: -1, Any: -1}
+			x = &worst{counting: -1, any: -1}
 			at[p] = x
 		}
-		if x.Any, x.Attacked = max(x.Any, f.Severity.Rank()), x.Attacked || f.KEV; f.Answer().Counts() {
-			x.Counting = max(x.Counting, f.Severity.Rank())
+		x.any, x.attacked, x.work = max(x.any, f.Severity.Rank()), x.attacked || f.KEV, x.work || !f.Fix.Kind.Waits()
+		if f.Answer().Counts() {
+			x.counting = max(x.counting, f.Severity.Rank())
 		}
 	}
 	var out []core.VulnOnMachine
-	for _, x := range at {
-		out = append(out, *x)
+	for p, x := range at {
+		one := core.VulnOnMachine{MachineID: p.m.ID, Waits: !x.work, N: 1, Attacked: btoi(x.attacked)}
+		if x.counting < 0 {
+			x.counting = x.any
+		}
+		if x.work {
+			for _, l := range append(model.Levels(), model.LevelUnknown) {
+				if l.Rank() == x.counting {
+					one.Severity = l
+				}
+			}
+		}
+		out = append(out, one)
 	}
 	return out, err
 }
@@ -266,7 +298,7 @@ func (t *deskTx) VulnHosts(ctx context.Context, q core.FindingFilter, thing core
 			return cmp.Or(a.Answer().Place()-b.Answer().Place(), btoi(b.KEV)-btoi(a.KEV), b.Severity.Rank()-a.Severity.Rank(), strings.Compare(b.DetectionID, a.DetectionID))
 		})
 		h := core.VulnMachine{Machine: m.Ref(), OS: m.OS, Owner: m.Owner, Kind: m.Kind, CVEs: len(list), Applies: core.Applies{Answer: best.Answer()}, Flaw: best.DetectionID, FindingID: best.ID,
-			Installed: best.InstalledVersion, ReadAt: m.LastGoodScanAt, Paused: !m.Enabled}
+			Installed: best.InstalledVersion, ReadAt: m.LastGoodScanAt, Paused: !m.Enabled, Mixed: slices.ContainsFunc(list, func(f *finding) bool { return f.Answer() != best.Answer() })}
 		if issue, bad := m.Issue(m.waiting); bad {
 			h.Trouble = issue.Trouble
 		}
@@ -496,24 +528,45 @@ func (t *deskTx) EndExpiredExceptions(context.Context, time.Time, core.Actor) (i
 	return 0, nil
 }
 
-func (t *deskTx) InsertException(ctx context.Context, x core.Exception) (int, error) {
+func (t *deskTx) InsertExceptions(ctx context.Context, xs []core.Exception) (int, error) {
 	w, done := t.open(ctx)
 	defer done()
-	f := w.findingAt[x.FindingID]
-	if f == nil {
-		return 0, gone("finding")
+	n := 0
+	for _, x := range xs {
+		f := w.findingAt[x.FindingID]
+		if f == nil || f.ExceptionID != "" {
+			continue
+		}
+		e := &exception{Exception: x}
+		e.DetectionID, e.DetectionSHA256 = f.DetectionID, f.DetectionSHA256
+		e.Machine, e.Exposed, e.MaxPriority = ref(f), f.Verdict.Actionable(), f.Priority
+		w.cover(e, f, w.now())
+		w.exceptions = append(w.exceptions, e)
+		n++
 	}
-	e := &exception{Exception: x}
-	e.Machine, e.Exposed, e.MaxPriority = ref(f), f.Verdict.Actionable(), f.Priority
-	w.cover(e, f, w.now())
-	w.exceptions = append(w.exceptions, e)
-	return 1, nil
+	return n, nil
 }
 
-func (t *deskTx) ExtendException(ctx context.Context, id string, e core.ExceptionExtension) error {
-	return t.store.all.Exceptions.Extend(ctx, boss, []string{id}, e.Reason, e.To)
+func (t *deskTx) VulnExceptions(ctx context.Context, thing core.Fix) ([]string, error) {
+	w, done := t.open(ctx)
+	defer done()
+	lists, err := w.ofThings(core.FindingFilter{States: []core.FindingState{core.FindingAccepted, core.FindingFalseAlarm}}, []core.Fix{thing})
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, f := range lists[0] {
+		if f.ExceptionID != "" && !slices.Contains(out, f.ExceptionID) {
+			out = append(out, f.ExceptionID)
+		}
+	}
+	return out, nil
 }
 
-func (t *deskTx) EndException(ctx context.Context, id string, _ core.EndReason, _ core.Actor, _ time.Time) error {
-	return t.store.all.Exceptions.Revoke(ctx, boss, []string{id})
+func (t *deskTx) ExtendExceptions(ctx context.Context, ids []string, e core.ExceptionExtension) error {
+	return t.store.all.Exceptions.Extend(ctx, boss, ids, e.Reason, e.To)
+}
+
+func (t *deskTx) EndExceptions(ctx context.Context, ids []string, _ core.EndReason, _ core.Actor, _ time.Time) error {
+	return t.store.all.Exceptions.Revoke(ctx, boss, ids)
 }

@@ -19,6 +19,8 @@
 | `theme`, `phone`, `keyboard`, `no script` | All main pages dark and 390 px wide, an exception with the keyboard alone, the console without JavaScript |
 | `agree` | The views of the start, the lists, the page of every machine, the updates, a report and the API count the same |
 
+**The steps about findings, updates, exceptions and tasks (`steps_work.js`, `steps_desk.js`, parts of the others) are those of the pages before design A.** They have to follow the new addresses before this runs again.
+
 On every page the rules of `lab/console_ui/checks.js` are checked: width, cut text, contrast, size of targets, words, no error in the console of the browser, no request to another host. And places without a value, numbers with the wrong word, and signs of a template.
 
 ## What is needed

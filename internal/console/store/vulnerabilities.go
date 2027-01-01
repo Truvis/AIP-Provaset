@@ -20,6 +20,8 @@ import (
 // its rating. What is exposed is "Yes" or "Not checked", by what could not be read. Only
 // detections give these, so there are few, and they are read row by row.
 //
+// The three that go over a whole estate are kept until something is written (groups_kept.go).
+//
 // When the scan says what is in use (branch in-use), and when the content has the conditions
 // of a flaw (branch applies), the answer gets a column of its own. Then answerOfFacet and
 // answerOfRow read that one, and nothing else in this file changes.
@@ -60,22 +62,6 @@ var (
 	}()
 )
 
-// rowUrgencies are the values of findings.urgency that rowVerdicts have. The index of the
-// open findings begins with it, so the few of them are found at once.
-var rowUrgencies = func() string {
-	var out []int
-	for _, l := range model.Levels() {
-		for _, v := range rowVerdicts {
-			for _, kev := range []bool{true, false} {
-				if n := core.Urgency(v, l, kev); !slices.Contains(out, n) {
-					out = append(out, n)
-				}
-			}
-		}
-	}
-	return numberList(out)
-}()
-
 // notClosed makes the states of a filter explicit: without one, a list has closed ones too.
 func notClosed(f core.FindingFilter) core.FindingFilter {
 	if len(f.States) == 0 {
@@ -84,14 +70,35 @@ func notClosed(f core.FindingFilter) core.FindingFilter {
 	return f
 }
 
-// rowsOf are the findings with one of rowVerdicts that a filter leaves.
+// rowsOf are the findings with one of rowVerdicts that a filter leaves. findings_open_read has
+// all of them, and nothing else. and is one more condition.
 func (t *tx) rowsOf(ctx context.Context, f core.FindingFilter, columns, and string) (string, []any, error) {
 	f = notClosed(f)
 	f.Verdicts = rowVerdicts
-	if len(f.Machines)+len(f.Fixes) == 0 && f.FixKey == "" {
-		and += " AND f.urgency IN " + rowUrgencies
+	rest := f
+	rest.Fixes, rest.FixKey = nil, ""
+	if !aboutPlaces(rest) || len(f.Machines) > 0 && len(f.Fixes) == 0 && f.FixKey == "" { // a machine has an index of its own
+		return t.findingRows(ctx, f, columns, and, "")
 	}
-	return t.findingRows(ctx, f, columns, and, "")
+	owner := f
+	f.Owners, f.NoOwner = nil, false
+	parts, err := t.findingParts(ctx, f)
+	if err != nil {
+		return "", nil, err
+	}
+	var queries []string
+	var args []any
+	for _, p := range parts {
+		if len(owner.Owners) > 0 || owner.NoOwner {
+			if err := t.openOwnerConds(ctx, &p.where, owner); err != nil {
+				return "", nil, err
+			}
+		}
+		p.where.add("(" + rowFacets + ")")
+		queries = append(queries, "SELECT "+columns+" FROM findings f"+indexed("findings_open_read")+p.where.where()+and)
+		args = append(args, p.where.args...)
+	}
+	return "(" + strings.Join(queries, " UNION ALL ") + ") f", args, nil
 }
 
 // thingsIn says for each fix which of some things it belongs to: [fix, thing].
@@ -126,7 +133,9 @@ func fixesIn(rows [][2]int64) string {
 // flawsOfThings is a query for (thing, detection, machine, answer, level, kev, n): what the
 // open findings of some things say, from the numbers where they have it. by is byDetection
 // or byMachine. The other one of the two columns is 0.
-func (t *tx) flawsOfThings(ctx context.Context, f core.FindingFilter, rows [][2]int64, by string) (string, []any, error) {
+// With exact, n is the number of machines that the filter leaves. Without it only which flaws
+// there are is right, and that is much quicker for the machines of an owner.
+func (t *tx) flawsOfThings(ctx context.Context, f core.FindingFilter, rows [][2]int64, by string, exact bool) (string, []any, error) {
 	f = notClosed(f)
 	column := "f.detection AS detection, 0 AS machine"
 	if by == byMachine {
@@ -137,6 +146,12 @@ func (t *tx) flawsOfThings(ctx context.Context, f core.FindingFilter, rows [][2]
 	if err != nil {
 		return "", nil, err
 	}
+	some := ""
+	if !quick && !exact && by == byDetection {
+		if n, some, quick, err = t.flawsOnSome(ctx, f); err != nil {
+			return "", nil, err
+		}
+	}
 	if !quick {
 		if n.from, n.args, err = t.findingRows(ctx, f, "f.fix, f.detection, f.machine, f.facet, 1 AS n", in, "findings_open_fix"); err != nil {
 			return "", nil, err
@@ -146,8 +161,33 @@ func (t *tx) flawsOfThings(ctx context.Context, f core.FindingFilter, rows [][2]
 	if err != nil {
 		return "", nil, err
 	}
-	return "SELECT things.thing AS thing, " + column + ", " + answerOfFacet + " AS answer, " + rankOfFacet + " AS level, " + kevOfFacet + " AS kev, f.n AS n FROM " + n.from + " JOIN things ON things.fix = f.fix WHERE NOT (" + rowFacets + ")" + in +
+	return "SELECT things.thing AS thing, " + column + ", " + answerOfFacet + " AS answer, " + rankOfFacet + " AS level, " + kevOfFacet + " AS kev, f.n AS n FROM " + n.from + " JOIN things ON things.fix = f.fix WHERE NOT (" + rowFacets + ")" + in + some +
 		" UNION ALL SELECT things.thing, " + column + ", f.answer, f.level, " + kevOfFacet + ", 1 FROM " + shut + " JOIN things ON things.fix = f.fix", append(n.args, args...), nil
+}
+
+// flawsOnSome are the numbers of all machines, and a condition that leaves the flaws of those
+// that a filter is about: one look for each flaw until a machine has it, in place of reading
+// all of them.
+func (t *tx) flawsOnSome(ctx context.Context, f core.FindingFilter) (n numbers, and string, ok bool, err error) {
+	rest := f
+	rest.States = nil
+	here := machinesIn(f)
+	if !aboutPlaces(rest) || len(here.parts) == 0 {
+		return n, "", false, nil
+	}
+	if lapsed, err := t.hasLapsed(ctx); lapsed || err != nil { // the numbers are corrected for it, the rows are not
+		return n, "", false, err
+	}
+	if len(f.Owners) > 0 || f.NoOwner {
+		if owned, err := t.someOwned(ctx); owned || err != nil { // a finding with another owner than its machine
+			return n, "", false, err
+		}
+	}
+	if n, ok, err = t.openNumbers(ctx, core.FindingFilter{States: f.States}, byFix, byDetection); err != nil || !ok {
+		return n, "", false, err
+	}
+	n.args = append(n.args, here.args...)
+	return n, " AND EXISTS (SELECT 1 FROM findings e INDEXED BY findings_machine WHERE e.machine IN (SELECT m.seq FROM machines m" + here.where() + ") AND e.detection = f.detection AND e.fix = f.fix AND e.facet = f.facet AND e.state = 'open')", true, nil
 }
 
 func statusOfKind(kind int) core.FindingState {
@@ -155,6 +195,10 @@ func statusOfKind(kind int) core.FindingState {
 }
 
 func (t *tx) VulnCells(ctx context.Context, f core.FindingFilter) ([]core.VulnCell, error) {
+	return keep(t, "things", f, "", "", func() ([]core.VulnCell, error) { return t.vulnCells(ctx, f) })
+}
+
+func (t *tx) vulnCells(ctx context.Context, f core.FindingFilter) ([]core.VulnCell, error) {
 	f = notClosed(f)
 	n, quick, err := t.openNumbers(ctx, f, byFix)
 	if err != nil {
@@ -191,14 +235,58 @@ func (t *tx) VulnCells(ctx context.Context, f core.FindingFilter) ([]core.VulnCe
 	return append(out, rows...), err
 }
 
+// machinesIn are the conditions of a filter about machines m: their ids, tags and owners.
+func machinesIn(f core.FindingFilter) (c conds) {
+	if len(f.Machines) > 0 {
+		c.add("m.seq IN ("+machinesByID+")", asJSON{f.Machines})
+	}
+	if len(f.Tags) > 0 {
+		c.add("m.seq IN ("+machinesByTag+")", asJSON{f.Tags})
+	}
+	switch {
+	case len(f.Owners) > 0 && f.NoOwner:
+		c.add("(m.owner = '' OR m.seq IN ("+machinesByOwner+"))", asJSON{f.Owners})
+	case len(f.Owners) > 0:
+		c.add("m.seq IN ("+machinesByOwner+")", asJSON{f.Owners})
+	case f.NoOwner:
+		c.add("m.owner = ''")
+	}
+	return c
+}
+
+// VulnTexts are the fixes of open findings whose flaw has the text in its number or its title,
+// or whose machine has it in its name.
+func (t *tx) VulnTexts(ctx context.Context, text string) ([]core.Fix, error) {
+	return all(ctx, t, func(row scanner) (f core.Fix, err error) {
+		var stored string
+		err = row.Scan(&stored)
+		f, _ = core.FixFromStored(stored)
+		return f, err
+	}, `SELECT fix FROM fixes WHERE seq IN (SELECT fix FROM open_fix_detections WHERE detection IN (SELECT seq FROM detections WHERE instr(lower(id), ?1) > 0 OR instr(lower(title), ?1) > 0 OR instr(lower(also), ?1) > 0)
+		UNION SELECT fix FROM open_by_machine_fix WHERE machine IN (SELECT seq FROM machines WHERE removed_at = 0 AND instr(lower(name), ?1) > 0))`, strings.ToLower(text))
+}
+
 func (t *tx) VulnDates(ctx context.Context, f core.FindingFilter) ([]core.VulnPlace, error) {
+	return keep(t, "dates of things", f, "", "", func() ([]core.VulnPlace, error) { return t.vulnDates(ctx, f) })
+}
+
+func (t *tx) vulnDates(ctx context.Context, f core.FindingFilter) ([]core.VulnPlace, error) {
 	scan := func(row scanner) (p core.VulnPlace, err error) {
 		var fix string
 		err = row.Scan(&fix, at{&p.DueAt}, &p.Internet, at{&p.FirstSeen})
 		p.Fix, _ = core.FixFromStored(fix)
 		return p, err
 	}
-	if !emptyFilter(f) {
+	only := f
+	only.States, only.Fixes, only.Machines, only.Tags, only.Owners, only.NoOwner = nil, nil, nil, nil, nil, false
+	owned := false
+	if len(f.Owners) > 0 || f.NoOwner { // a finding can have another owner than its machine
+		var err error
+		if owned, err = t.someOwned(ctx); err != nil {
+			return nil, err
+		}
+	}
+	if owned || !emptyFilter(only) {
 		f.States = []core.FindingState{core.FindingOpen}
 		from, args, err := t.findingRows(ctx, f, "f.fix, f.machine, f.due_at", "", "")
 		if err != nil {
@@ -206,11 +294,27 @@ func (t *tx) VulnDates(ctx context.Context, f core.FindingFilter) ([]core.VulnPl
 		}
 		return all(ctx, t, scan, "SELECT (SELECT fix FROM fixes WHERE seq = f.fix), coalesce(min(f.due_at) FILTER (WHERE f.due_at > 0), 0), max(f.machine IN (SELECT seq FROM machines WHERE internet = 'yes' AND removed_at = 0)), 0 FROM "+from+" GROUP BY f.fix", args...)
 	}
-	// One look at the index for each fix.
-	return all(ctx, t, scan, `SELECT x.fix, coalesce((SELECT f.due_at FROM findings f INDEXED BY findings_open_fix_due WHERE f.state = 'open' AND f.due_at > 0 AND f.fix = x.seq AND f.accepted_until <= ? ORDER BY f.due_at LIMIT 1), 0),
-			EXISTS (SELECT 1 FROM machines m JOIN open_by_machine_fix o ON o.machine = m.seq AND o.fix = x.seq WHERE m.internet = 'yes' AND m.removed_at = 0),
-			coalesce((SELECT f.opened_at FROM findings f INDEXED BY findings_open_fix_opened WHERE f.state = 'open' AND f.fix = x.seq ORDER BY f.opened_at LIMIT 1), 0)
-		FROM fixes x WHERE x.seq IN (SELECT DISTINCT fix FROM open_by_fix)`, ms(t.now))
+	// One look at the index for each fix. Some machines: the index is read until one of them is
+	// there, and since when is not asked.
+	var args []any
+	with, on, which, since := "", "", "SELECT DISTINCT fix FROM open_by_fix", "coalesce((SELECT f.opened_at FROM findings f INDEXED BY findings_open_fix_opened WHERE f.state = 'open' AND f.fix = x.seq ORDER BY f.opened_at LIMIT 1), 0)"
+	if c := machinesIn(f); len(c.parts) > 0 {
+		with, args = "WITH here(machine) AS MATERIALIZED (SELECT m.seq FROM machines m"+c.where()+") ", c.args
+		on, which, since = " AND f.machine IN (SELECT machine FROM here)", "SELECT DISTINCT fix FROM open_by_machine_fix WHERE machine IN (SELECT machine FROM here)", "0"
+	}
+	args = append(args, ms(t.now))
+	where := "x.seq IN (" + which + ")"
+	if len(f.Fixes) > 0 {
+		c := conds{}
+		if err := t.fixConds(ctx, &c, core.FindingFilter{Fixes: f.Fixes}); err != nil {
+			return nil, err
+		}
+		where += " AND " + strings.ReplaceAll(strings.Join(c.parts, " AND "), "f.fix", "x.seq")
+		args = append(args, c.args...)
+	}
+	return all(ctx, t, scan, with+`SELECT x.fix, coalesce((SELECT f.due_at FROM findings f INDEXED BY findings_open_fix_due WHERE f.state = 'open' AND f.due_at > 0 AND f.fix = x.seq AND f.accepted_until <= ?`+on+` ORDER BY f.due_at LIMIT 1), 0),
+			EXISTS (SELECT 1 FROM open_by_machine_fix f WHERE f.fix = x.seq AND f.machine IN (SELECT seq FROM machines WHERE internet = 'yes' AND removed_at = 0)`+on+`), `+since+`
+		FROM fixes x WHERE `+where, args...)
 }
 
 func (t *tx) MachineStates(ctx context.Context) ([]core.MachineState, error) {
@@ -226,7 +330,7 @@ func (t *tx) VulnPlaces(ctx context.Context, f core.FindingFilter, things []core
 	if err != nil || len(rows) == 0 {
 		return out, err
 	}
-	query, args, err := t.flawsOfThings(ctx, f, rows, byMachine)
+	query, args, err := t.flawsOfThings(ctx, f, rows, byMachine, true)
 	if err != nil {
 		return out, err
 	}
@@ -265,7 +369,9 @@ func (t *tx) VulnPlaces(ctx context.Context, f core.FindingFilter, things []core
 }
 
 // versionsOf fills in what the updates of some things have to reach.
+// versionsOf says which version ends the things, on all machines: the page of one says the same.
 func (t *tx) versionsOf(ctx context.Context, f core.FindingFilter, things []core.Fix, rows [][2]int64, out []core.VulnPlace) error {
+	f = core.FindingFilter{States: f.States}
 	n, quick, err := t.openNumbers(ctx, notClosed(f), byFix, byVersion)
 	if err != nil {
 		return err
@@ -306,6 +412,10 @@ func first(a, b time.Time) time.Time {
 }
 
 func (t *tx) VulnOnMachines(ctx context.Context, f core.FindingFilter) ([]core.VulnOnMachine, error) {
+	return keep(t, "things on machines", f, "", "", func() ([]core.VulnOnMachine, error) { return t.vulnOnMachines(ctx, f) })
+}
+
+func (t *tx) vulnOnMachines(ctx context.Context, f core.FindingFilter) ([]core.VulnOnMachine, error) {
 	n, quick, err := t.openNumbers(ctx, f, byMachine, byFix)
 	if err != nil {
 		return nil, err
@@ -319,26 +429,40 @@ func (t *tx) VulnOnMachines(ctx context.Context, f core.FindingFilter) ([]core.V
 	if err != nil {
 		return nil, err
 	}
-	fixes := map[int64]core.Fix{}
-	type fix struct {
-		seq  int64
-		text string
-	}
-	list, err := all(ctx, t, func(row scanner) (x fix, err error) { return x, row.Scan(&x.seq, &x.text) }, "SELECT seq, fix FROM fixes WHERE seq IN (SELECT DISTINCT fix FROM open_by_fix)")
-	if err != nil {
+	// What belongs to one thing, and whether somebody can do anything about it, is said in Go.
+	things, of := map[core.Fix]int{}, [][3]int64{}
+	if _, err := all(ctx, t, func(row scanner) (x struct{}, err error) {
+		var seq int64
+		var stored string
+		err = row.Scan(&seq, &stored)
+		f, _ := core.FixFromStored(stored)
+		thing := f.Thing()
+		if _, known := things[thing]; !known {
+			things[thing] = len(things)
+		}
+		work := int64(1)
+		if f.Kind.Waits() {
+			work = 0
+		}
+		of = append(of, [3]int64{seq, int64(things[thing]), work})
+		return x, err
+	}, "SELECT seq, fix FROM fixes WHERE seq IN (SELECT DISTINCT fix FROM open_by_fix)"); err != nil {
 		return nil, err
 	}
-	for _, x := range list {
-		fixes[x.seq], _ = core.FixFromStored(x.text)
-	}
-	counting := fmt.Sprintf("coalesce(max(level) FILTER (WHERE answer <= %d), -1)", core.AnswerOnlyIf.Place())
+	// The numbers stand in the order of machine and fix, so the inner groups need no sorting.
+	// Every answer that follows from a facet alone counts (TestFacetsThatCount), so it is not
+	// worked out.
+	counting := fmt.Sprintf("coalesce(max(g.level) FILTER (WHERE g.answer <= %d), max(g.level))", core.AnswerOnlyIf.Place())
 	return all(ctx, t, func(row scanner) (x core.VulnOnMachine, err error) {
-		var fix int64
-		err = row.Scan(&x.MachineID, &fix, &x.Counting, &x.Any, &x.Attacked)
-		x.Fix = fixes[fix]
+		var level int
+		err = row.Scan(&x.MachineID, &x.Waits, &level, &x.N, &x.Attacked)
+		if !x.Waits {
+			x.Severity = levelOfRank(level)
+		}
 		return x, err
-	}, "SELECT m.id, g.fix, g.counting, g.worst, g.kev FROM (SELECT machine, fix, "+counting+" AS counting, max(level) AS worst, max(kev) AS kev FROM (SELECT f.machine AS machine, f.fix AS fix, "+answerOfFacet+" AS answer, "+rankOfFacet+" AS level, "+kevOfFacet+" AS kev FROM "+n.from+
-		" WHERE NOT ("+rowFacets+") UNION ALL SELECT f.machine, f.fix, f.answer, f.level, "+kevOfFacet+" FROM "+shut+") GROUP BY machine, fix) g JOIN machines m ON m.seq = g.machine", append(n.args, args...)...)
+	}, "WITH things(fix, thing, work) AS MATERIALIZED (SELECT value ->> 0, value ->> 1, value ->> 2 FROM json_each(?)) SELECT m.id, h.work = 0, CASE h.work WHEN 0 THEN 0 ELSE h.level END AS level, count(*), sum(h.kev) FROM (SELECT g.machine, max(things.work) AS work, "+counting+
+		" AS level, max(g.kev) AS kev FROM (SELECT f.machine AS machine, f.fix AS fix, "+fmt.Sprint(core.AnswerYes.Place())+" AS answer, max("+rankOfFacet+") AS level, max("+kevOfFacet+") AS kev FROM "+n.from+" WHERE NOT ("+rowFacets+") GROUP BY f.machine, f.fix UNION ALL SELECT f.machine, f.fix, f.answer, f.level, "+kevOfFacet+" FROM "+shut+
+		") g JOIN things ON things.fix = g.fix GROUP BY g.machine, things.thing) h JOIN machines m ON m.seq = h.machine GROUP BY 1, 2, 3", append(append([]any{asJSON{of}}, n.args...), args...)...)
 }
 
 // eachFlaw has every flaw of a thing once, under its most urgent answer.
@@ -349,7 +473,7 @@ func (t *tx) VulnFlawCounts(ctx context.Context, f core.FindingFilter, things []
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
-	query, args, err := t.flawsOfThings(ctx, f, rows, byDetection)
+	query, args, err := t.flawsOfThings(ctx, f, rows, byDetection, false)
 	if err != nil {
 		return nil, err
 	}
@@ -366,7 +490,7 @@ func (t *tx) VulnFlaws(ctx context.Context, f core.FindingFilter, thing core.Fix
 	if err != nil || len(rows) == 0 {
 		return []core.VulnFlaw{}, err
 	}
-	query, args, err := t.flawsOfThings(ctx, f, rows, byDetection)
+	query, args, err := t.flawsOfThings(ctx, f, rows, byDetection, true)
 	if err != nil {
 		return nil, err
 	}
@@ -383,7 +507,7 @@ func (t *tx) VulnHosts(ctx context.Context, f core.FindingFilter, thing core.Fix
 	if err != nil || len(rows) == 0 {
 		return []core.VulnMachine{}, err
 	}
-	query, args, err := t.flawsOfThings(ctx, f, rows, byMachine)
+	query, args, err := t.flawsOfThings(ctx, f, rows, byMachine, true)
 	if err != nil {
 		return nil, err
 	}
@@ -394,12 +518,12 @@ func (t *tx) VulnHosts(ctx context.Context, f core.FindingFilter, thing core.Fix
 	}
 	list, err := all(ctx, t, func(row scanner) (h host, err error) {
 		var enabled bool
-		err = row.Scan(&h.seq, &h.Machine.ID, &h.Machine.Name, &h.OS, &h.Owner, &h.Kind, &enabled, &h.answer, &h.CVEs, at{&h.ReadAt}, &h.Trouble, orEmpty{&h.ScanID}, &h.Position)
+		err = row.Scan(&h.seq, &h.Machine.ID, &h.Machine.Name, &h.OS, &h.Owner, &h.Kind, &enabled, &h.answer, &h.Mixed, &h.CVEs, at{&h.ReadAt}, &h.Trouble, orEmpty{&h.ScanID}, &h.Position)
 		h.Paused, h.Applies.Answer = !enabled, core.AnswerAt(h.answer)
 		return h, err
-	}, withThings+`SELECT m.seq, m.id, m.name, m.os, m.owner, m.kind, m.enabled, e.answer, e.n, m.last_good_scan_at, `+t.trouble()+`, s.id,
+	}, withThings+`SELECT m.seq, m.id, m.name, m.os, m.owner, m.kind, m.enabled, e.answer, e.mixed, e.n, m.last_good_scan_at, `+t.trouble()+`, s.id,
 			coalesce((SELECT st.position FROM scan_targets st WHERE st.machine_id = m.id AND st.scan_id = s.id LIMIT 1), 0)
-		FROM (SELECT machine, min(answer) AS answer, sum(n) AS n FROM (`+query+`) GROUP BY machine) e JOIN machines m ON m.seq = e.machine LEFT JOIN scans s ON s.seq = m.last_good_scan
+		FROM (SELECT machine, min(answer) AS answer, min(answer) != max(answer) AS mixed, sum(n) AS n FROM (`+query+`) GROUP BY machine) e JOIN machines m ON m.seq = e.machine LEFT JOIN scans s ON s.seq = m.last_good_scan
 		ORDER BY e.answer, m.name, m.id LIMIT `+fmt.Sprint(cmp.Or(limit, -1))+" OFFSET "+fmt.Sprint(from), append([]any{asJSON{rows}}, args...)...)
 	if err != nil {
 		return nil, err
@@ -504,6 +628,9 @@ func (t *tx) VulnComments(ctx context.Context, thing core.Fix, limit int) ([]cor
 		ORDER BY c.seq DESC LIMIT `+fmt.Sprint(limit), asJSON{rows})
 }
 
+// decidedEvents is the condition of the index finding_events_decided.
+const decidedEvents = "e.scan IS NULL AND NOT (e.kind = 'work' AND e.reason = 'task') AND e.kind IN ('accepted', 'acceptance_extended', 'acceptance_ended', 'work')"
+
 func (t *tx) VulnDecisions(ctx context.Context, thing core.Fix, limit int) ([]core.VulnEvent, error) {
 	rows, err := t.thingsIn(ctx, []core.Fix{thing})
 	if err != nil || len(rows) == 0 {
@@ -522,10 +649,12 @@ func (t *tx) VulnDecisions(ctx context.Context, thing core.Fix, limit int) ([]co
 			e.Kind, e.Text = core.VulnNoted, note
 		}
 		return e, err
-	}, withThings+`SELECT e.at, e.kind, e.by_actor, max(e.reason), max(coalesce(json_extract(a.snapshot, '$.false_alarm'), 0)), max(CASE WHEN e.work_json != '' AND coalesce(e.work_json ->> '$.before.note', '') != coalesce(e.work_json ->> '$.after.note', '') THEN e.work_json ->> '$.after.note' ELSE '' END) AS said
-		FROM finding_events e INDEXED BY finding_events_person JOIN findings f ON f.seq = e.finding JOIN things ON things.fix = f.fix LEFT JOIN snapshots a ON a.seq = e.after
-		WHERE e.scan IS NULL AND NOT (e.kind = 'work' AND e.reason = 'task') AND e.kind IN ('accepted', 'acceptance_extended', 'acceptance_ended', 'work')
-		GROUP BY e.at, e.kind, e.by_actor HAVING e.kind != 'work' OR said != '' ORDER BY e.at DESC LIMIT `+fmt.Sprint(limit), asJSON{rows})
+	}, withThings+`, decided AS (SELECT e.at, e.kind, e.by_actor, min(e.seq) AS one FROM finding_events e INDEXED BY finding_events_decided JOIN findings f ON f.seq = e.finding
+			WHERE `+decidedEvents+` AND f.fix IN (SELECT fix FROM things)
+				AND (e.kind != 'work' OR e.work_json != '' AND coalesce(e.work_json ->> '$.before.note', '') != coalesce(e.work_json ->> '$.after.note', '') AND e.work_json ->> '$.after.note' != '')
+			GROUP BY e.at, e.kind, e.by_actor ORDER BY e.at DESC LIMIT `+fmt.Sprint(limit)+`)
+		SELECT e.at, e.kind, e.by_actor, e.reason, coalesce(a.snapshot ->> '$.false_alarm', 0), CASE e.kind WHEN 'work' THEN e.work_json ->> '$.after.note' ELSE '' END
+		FROM decided d JOIN finding_events e ON e.seq = d.one LEFT JOIN snapshots a ON a.seq = e.after ORDER BY e.at DESC`, asJSON{rows})
 }
 
 // VulnHistory goes over all spans once. They are grouped by what is alike first: nearly all

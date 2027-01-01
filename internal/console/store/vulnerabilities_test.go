@@ -172,29 +172,52 @@ func TestVulnerabilitiesAgainstTheRule(t *testing.T) {
 		}
 		open := f
 		open.States = []core.FindingState{core.FindingOpen}
-		// What is worst on each machine, by the fix: "Fix these first" of the dashboard is made of it.
+		// The things to fix of each machine, by severity.
 		type on struct {
 			machine string
-			fix     core.Fix
+			thing   core.Fix
 		}
-		wantOn, gotOn := map[on]core.VulnOnMachine{}, map[on]core.VulnOnMachine{}
+		type worst struct {
+			counting, any  int
+			attacked, work bool
+		}
+		type group struct {
+			machine  string
+			severity model.Level
+			waits    bool
+		}
+		each, wantOn, gotOn := map[on]worst{}, map[group][2]int{}, map[group][2]int{}
 		for _, x := range all {
 			if !keep(x) || isCovered[x.ID] {
 				continue
 			}
-			k := on{x.Machine.ID, x.Fix}
-			v, known := wantOn[k]
+			k := on{x.Machine.ID, x.Fix.Thing()}
+			v, known := each[k]
 			if !known {
-				v = core.VulnOnMachine{MachineID: k.machine, Fix: k.fix, Counting: -1, Any: -1}
+				v = worst{counting: -1, any: -1}
 			}
-			if v.Any = max(v.Any, x.Severity.Rank()); x.Answer().Counts() {
-				v.Counting = max(v.Counting, x.Severity.Rank())
+			if v.any = max(v.any, x.Severity.Rank()); x.Answer().Counts() {
+				v.counting = max(v.counting, x.Severity.Rank())
 			}
-			v.Attacked = v.Attacked || x.KEV
-			wantOn[k] = v
+			v.attacked, v.work = v.attacked || x.KEV, v.work || !x.Fix.Kind.Waits()
+			each[k] = v
+		}
+		for k, v := range each {
+			g := group{machine: k.machine, waits: !v.work}
+			if v.counting < 0 {
+				v.counting = v.any
+			}
+			if v.work {
+				g.severity = levelOfRank(v.counting)
+			}
+			n := wantOn[g]
+			if n[0]++; v.attacked {
+				n[1]++
+			}
+			wantOn[g] = n
 		}
 		for _, v := range get(t, s, func(r core.Reader) ([]core.VulnOnMachine, error) { return r.VulnOnMachines(ctx, open) }) {
-			gotOn[on{v.MachineID, v.Fix}] = v
+			gotOn[group{v.MachineID, v.Severity, v.Waits}] = [2]int{v.N, v.Attacked}
 		}
 		if !maps.Equal(gotOn, wantOn) {
 			t.Errorf("%s: on the machines\n%v\nwant\n%v", what, gotOn, wantOn)
@@ -246,6 +269,21 @@ func TestVulnerabilitiesAgainstTheRule(t *testing.T) {
 	compare("one machine", core.FindingFilter{Machines: []string{machines[1].ID}}, func(f core.Finding) bool { return f.Machine.ID == machines[1].ID })
 	compare("a tag", core.FindingFilter{Tags: []string{"edge"}}, func(f core.Finding) bool { return f.Machine.ID == machines[0].ID || f.Machine.ID == machines[1].ID })
 	thing := core.Fix{Kind: core.FixUnknown, Package: "nginx"}
+	// A text finds the fixes of a flaw and of a machine, and nothing that is under no fix.
+	for text, keep := range map[string]func(core.Finding) bool{"2099-0007": func(f core.Finding) bool { return f.DetectionID == "CVE-2099-0007" }, "M-2": func(f core.Finding) bool { return f.Machine.Name == "m-2" }, "no such text": func(core.Finding) bool { return false }} {
+		want, got := map[core.Fix]bool{}, map[core.Fix]bool{}
+		for _, x := range all {
+			if keep(x) {
+				want[x.Fix] = true
+			}
+		}
+		for _, x := range get(t, s, func(r core.Reader) ([]core.Fix, error) { return r.VulnTexts(ctx, text) }) {
+			got[x] = true
+		}
+		if !maps.Equal(got, want) {
+			t.Errorf("%q finds %v, want %v", text, got, want)
+		}
+	}
 	compare("one thing", thing.Filter(core.FindingFilter{}), func(f core.Finding) bool { return f.Fix.Thing() == thing })
 
 	// An exception that ran out does not hold, also before anybody has written its end.
@@ -376,5 +414,16 @@ func TestDecisionsOfAVulnerability(t *testing.T) {
 	comments := get(t, s, func(r core.Reader) ([]core.Comment, error) { return r.VulnComments(ctx, thing, 10) })
 	if len(comments) != 1 || comments[0].Text != "comment 0" {
 		t.Errorf("the comments: %+v", comments)
+	}
+}
+
+// VulnOnMachines takes the worst rating of a fix on a machine and the most urgent answer
+// apart, which is right only while no facet outside of rowFacets has an answer that does not
+// count.
+func TestFacetsThatCount(t *testing.T) {
+	for i, v := range facetVerdicts {
+		if !slices.Contains(rowVerdicts, v) && !core.AnswerOf(v, false, "", true).Counts() {
+			t.Errorf("%d: %s has an answer that does not count", i, v)
+		}
 	}
 }

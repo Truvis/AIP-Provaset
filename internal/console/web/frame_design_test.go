@@ -1,6 +1,7 @@
 package web
 
 import (
+	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -176,6 +177,51 @@ func TestPartsOfASetting(t *testing.T) {
 			for _, x := range e.parts {
 				if got := strings.Contains(a.Body, `<a href="`+x.Href+`"`); got != v.s.mayOpen(v.who, x.Href) {
 					t.Errorf("%s: a way to %s: %v", part.Href, x.Href, got)
+				}
+			}
+		}
+	}
+}
+
+// A class that no style sheet has is a mistake in writing, or something that was taken away in
+// one place and not in the other.
+func TestClassesHaveAStyle(t *testing.T) {
+	css, err := fs.Glob(staticFiles, "static/console/*.css")
+	if err != nil || len(css) == 0 {
+		t.Fatal("no style", err)
+	}
+	known := map[string]bool{}
+	for _, name := range css {
+		data, err := fs.ReadFile(staticFiles, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range regexp.MustCompile(`\.([a-zA-Z][\w-]*)`).FindAllSubmatch(data, -1) {
+			known[string(m[1])] = true
+		}
+	}
+	// Names of columns, of tables and for the script, without a look of their own.
+	for _, name := range []string{"old", "interim", "hp", "c-x", "c-att", "c-sc", "t-cve", "t-risk", "t-run", "all-m", "count"} {
+		known[name] = true
+	}
+	for _, pattern := range []string{"templates/frame/*.html", "templates/parts/*.html", "templates/areas/*/*.html"} {
+		files, err := fs.Glob(templateFiles, pattern)
+		if err != nil || len(files) == 0 {
+			t.Fatal(pattern, err)
+		}
+		for _, name := range files {
+			data, err := fs.ReadFile(templateFiles, name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// What an action writes is not known here: a word with one in it is left out.
+			data = regexp.MustCompile(`\{\{[^}]*\}\}`).ReplaceAll(data, []byte("\x00"))
+			for _, m := range regexp.MustCompile(`class="([^"]*)"`).FindAllSubmatch(data, -1) {
+				plain := regexp.MustCompile(`\S*\x00\S*`).ReplaceAllString(string(m[1]), " ")
+				for _, class := range strings.Fields(plain) {
+					if !known[class] {
+						t.Errorf("%s has the class %q, which has no style", name, class)
+					}
 				}
 			}
 		}
