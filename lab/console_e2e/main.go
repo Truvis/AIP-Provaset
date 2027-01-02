@@ -67,7 +67,9 @@ const (
 	cve      = "CVE-2024-6387"
 	oldBuild = "1:9.2p1-2+deb12u2"
 	newBuild = "1:9.2p1-2+deb12u3"
-	hookKey  = "a shared key of enough letters"
+	// lastBuild has the repairs of every detection about OpenSSH.
+	lastBuild = "1:9.2p1-2+deb12u5"
+	hookKey   = "a shared key of enough letters"
 )
 
 // failure is what stop panics with.
@@ -123,6 +125,8 @@ type run struct {
 	rockyImage, filesImage string
 	rocky, files           *machine
 	until                  string
+	// executive is a report of this run.
+	executive string
 	// openssh is the page of the one thing to fix on both machines.
 	openssh string
 	// before are the findings of version data that the update ends.
@@ -224,6 +228,7 @@ func (r *run) steps(binary, scratch string, race bool) {
 		{"replace the master key", r.rotate},
 		{"ask a web server that hides its version: not decided, and not clean", r.silentServer},
 		{"remove sshd while it runs: its finding stays open until it is stopped", r.removed},
+		{"go the whole way by hand, in the forms: add, compare, scan, take it on, update, scan again", r.byHand},
 		{"look for secrets in everything that the console sent, logged and stored", r.leaks},
 	} {
 		begin := time.Now()
@@ -518,15 +523,20 @@ func (r *run) scan() {
 	check(rows > 0 && strings.Count(string(a.body), "\n") == rows+1, "the export says %d rows: %s", rows, a.body)
 }
 
-func (r *run) repair() {
+// update installs packages of Debian on a machine, as apt would. The sshd that runs stays the old one.
+func (r *run) update(m *machine, list []deb) {
 	files := ""
-	for _, p := range packages {
+	for _, p := range list {
 		files += " /tmp/" + p.name + ".deb"
-		docker("cp", filepath.Join(r.packages, p.name+".deb"), r.repaired.container+":/tmp/"+p.name+".deb")
+		docker("cp", filepath.Join(r.packages, p.file()), m.container+":/tmp/"+p.name+".deb")
 	}
-	out := r.repaired.sh("dpkg --force-confold -i" + files + " 2>&1 || true")
-	version := r.repaired.sh("dpkg-query -W -f '${Version} ${Status}' openssh-server")
-	check(version == newBuild+" install ok installed", "the update was not installed (%s):\n%s", version, out)
+	out := m.sh("dpkg --force-confold -i" + files + " 2>&1 || true")
+	version := m.sh("dpkg-query -W -f '${Version} ${Status}' openssh-server")
+	check(version == list[len(list)-1].version+" install ok installed", "the update was not installed (%s):\n%s", version, out)
+}
+
+func (r *run) repair() {
+	r.update(r.repaired, packages)
 	before := r.finding(r.repaired)
 	again := func() any {
 		// "Check again" on the finding.
@@ -662,6 +672,9 @@ func (r *run) reports() {
 		})
 		check(text(report, "state") == "ready", "the report %s: %v", kind, report)
 		r.admin.page("/reports/"+id, "Lab "+kind, "Made by")
+		if kind == "executive" {
+			r.executive = id
+		}
 		for _, format := range formats {
 			a := r.api.do("GET", "/api/v1/reports/"+id+"/files/"+format, "", nil)
 			check(a.status == 200 && strings.HasPrefix(strings.ToLower(string(a.body[:min(20, len(a.body))])), strings.ToLower(begins[format])), "%s as %s: %d %.60q", kind, format, a.status, a.body)
@@ -744,7 +757,7 @@ func (r *run) slowScan() string {
 		p := r.api.get("/api/v1/scans/" + id + "/progress")
 		return text(p, "state") == "running" && number(p, "done") == 1 && number(p, "counts.running") == 1
 	})
-	page := r.admin.page("/machines/"+r.stays.id, "This machine is being checked now")
+	page := r.admin.page("/machines/"+r.stays.id, "Scanning "+r.stays.name, "Open the scan")
 	check(strings.Contains(string(page.body), `href="/scans/`+id+`"`), "the page of a machine does not lead to its scan")
 	return id
 }
@@ -822,7 +835,7 @@ func (r *run) stopAll() {
 
 	a = r.admin.page("/stop", "All scans are stopped").submit("/stop/lift", nil, 303)
 	check(a.next() == "/scans/"+id, "after the end the page is %s", a.next())
-	a = r.admin.page(a.next(), "Scan again").submit("/scans", nil, 303)
+	a = r.admin.page(a.next(), "Stopped by Anna Smith", "1 of 2 machines were scanned before. What was open on the others still is.", "Scan the other 1").submit("/scans", nil, 303)
 	rest := strings.TrimPrefix(a.next(), "/scans/")
 	wait("the scan of the rest", time.Minute, func() bool { return text(r.api.get("/api/v1/scans/"+rest), "state") == "completed" })
 	check(number(r.api.get("/api/v1/scans/"+rest), "machines") == 1, "the rest is more than one machine")
@@ -854,7 +867,7 @@ func (r *run) backup() {
 	m := r.api.get("/api/v1/machines/" + r.stays.id)
 	check(text(m, "notes") == "", "the backup has a change that was made after it")
 	check(number(r.api.get("/api/v1/findings/counts"), "total") == total, "findings are missing after the restore")
-	r.admin.page("/reports", "Lab executive")
+	r.admin.page("/reports/"+r.executive, "Lab executive", "Made by")
 	check(text(r.checkAgain(r.stays), "state") == "completed", "the restored key does not open the machine")
 }
 
@@ -898,9 +911,9 @@ func (r *run) silentServer() {
 	scan := r.checkAgain(&machine{id: id})
 	m := r.api.get("/api/v1/machines/" + id)
 	check(text(scan, "state") == "completed" && text(m, "version_state") == "undecided" && text(m, "last_error") == "", "a server that hides its version: %v", m)
-	page := r.admin.page("/machines/"+id, "Not decided. The server shows no version that a detection could compare, so nothing could be decided.")
-	check(!strings.Contains(page.text, "Nothing open."), "the page calls it clean: %s", page.text)
-	r.admin.page("/", "1 web address shows no version that every detection could compare")
+	r.admin.page("/machines/"+id, "The server shows no version that a detection could compare, so nothing could be decided.", "Nothing could be compared").hasNot("Nothing to fix", "0 Critical")
+	r.admin.page("/", "Last scan", "shop. Nothing could be compared", "Not compared").hasNot("Nothing to fix")
+	r.admin.page("/machines?st=not_compared", "shop", "The server shows no version")
 }
 
 // removed takes the package away and leaves the server: in a container nothing
@@ -915,8 +928,61 @@ func (r *run) removed() {
 	check(text(f, "id") == text(before, "id") && text(f, "state") == "open" && text(f, "verdict") == "version_unknown" && text(f, "fix.kind") == "stop", "a server without its package: %v", f)
 	r.leads("/findings/"+text(f, "id"), r.openssh)
 	r.admin.page(r.openssh, "Stop the old program on db-01", "The package is gone, and its program still runs.")
-	r.admin.page("/cve/"+cve, "db-01", "1 not known", "The package is gone, and its program still runs").hasNot("No machine has it")
+	r.admin.page("/cve/"+cve, "db-01", "No machine is known to have it", "The package is gone, and its program still runs").hasNot("No machine has it")
 	r.admin.page("/machines/"+r.stays.id, "No package of it is installed any more, and it still runs: sshd.")
+}
+
+// byHand does with the forms of the pages alone what the steps before do with the API: a
+// machine, its login, its key, the first scan, somebody who takes care, a scan that finds the
+// same again, the update that the page names, and the scan that closes it. Nothing here needs
+// JavaScript.
+func (r *run) byHand() {
+	m := r.l.host("cache-01", r.image, 13)
+	a := r.admin.page("/machines/new", "Add a machine").submit("/machines", url.Values{"addr": {m.address}, "mname": {m.name}, "mowner": {"Lab"}}, 303)
+	m.id = idIn(a.next())
+	page := r.admin.page(a.next(), "Run this on "+m.name, "Let Provaset in")
+	m.sh(html.UnescapeString(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(page.find(`(?s)<div class="cmd[^"]*"><code[^>]*>(.*?)</code>`), "")))
+	page = r.admin.page(page.submit("/machines/"+m.id+"/host-key/fetch", nil, 303).next(), "Compare the key", "Show the key on "+m.name+" itself")
+	check(m.logins() == 0, "somebody has logged in to %s before its key was compared", m.name)
+	// The whole output of the command, as somebody selects it. A field of one line has no line breaks.
+	printed := strings.ReplaceAll(m.sh(html.UnescapeString(page.find(`(?s)<code[^>]*>(for f in [^<]*)</code>`))), "\n", " ")
+	other := page.submit("/machines/"+m.id+"/host-key", url.Values{"line": {"256 SHA256:" + strings.Repeat("A", 43) + " root@lab (ED25519)"}}, 303).next()
+	page = r.admin.page(r.admin.page(other, "These are two different keys").find(`href="([^"]*)"[^>]*>Compare again`), "Compare the key")
+	page.submit("/machines/"+m.id+"/host-key", url.Values{"line": {printed}}, 303)
+	wait("the check of the login", time.Minute, func() bool {
+		page = r.admin.page("/machines/new?machine=" + m.id)
+		return strings.Contains(page.text, "Start the first scan")
+	})
+	page.has("Login provaset", "Software", "packages")
+	page.submit("/machines/"+m.id+"/check", nil, 303)
+	first := text(r.api.get("/api/v1/scans?machine="+m.id), "items.0.id")
+	r.ended(first)
+	page = r.admin.page("/machines/"+m.id, "Scanned today", "OpenSSH is out of date", "Update to 1:9.2p1-2+deb12u")
+	r.admin.page("/scans/"+first, "New", "OpenSSH is out of date") // what the scan has found stands on its page
+	at0 := page.find(`href="(/vulnerabilities/[A-Za-z0-9_-]+)[^"]*"[^>]*>OpenSSH is out of date`)
+
+	// Somebody takes it on. What people say closes nothing: the next scan finds the same.
+	page = r.admin.page(at0, "Nobody", m.name)
+	page.submit(at0, url.Values{"status": {"in_progress"}, "person": {page.find(`<option value="(user:[a-z2-7]{26})"[^>]*>Anna Smith<`)}}, 303)
+	r.admin.page(at0, "Anna Smith took it", "Anna Smith began with it")
+	r.admin.page("/vulnerabilities?who=me", "OpenSSH is out of date", "Anna Smith")
+	look := func() answer {
+		to := r.admin.page(at0).submit(at0+"/check", nil, 303).next()
+		r.ended(regexp.MustCompile(`scan=([a-z2-7]{26})`).FindStringSubmatch(to)[1])
+		return r.admin.page(to)
+	}
+	look().has("the update is not installed yet")
+
+	r.update(m, latest)
+	docker("restart", "-t", "2", m.container)
+	m.up()
+	look().has(m.name + " is fixed")
+	r.admin.page("/machines/"+m.id+"/history", "Fixed: OpenSSH is out of date", "openssh-server updated "+oldBuild+" to "+lastBuild)
+	r.admin.page("/cve/"+cve, m.name, lastBuild+" has the fix")
+	r.admin.page("/scans/"+text(r.api.get("/api/v1/scans?machine="+m.id), "items.0.id"), "Fixed", lastBuild+" is installed")
+	if r.release == "" { // the lists know later flaws of this build
+		r.admin.page("/machines/" + m.id).hasNot("OpenSSH is out of date")
+	}
 }
 
 func (r *run) leaks() {

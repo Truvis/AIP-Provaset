@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -296,23 +297,39 @@ func useRelease(release, trusted, trust string) {
 	}
 }
 
+// deb is a package of Debian, pinned by its digest. The last one of a list has the version that
+// the machine shows afterwards.
+type deb struct{ name, path, sha256, version string }
+
+// file is its name in the directory of the packages. Two versions of one stand there.
+func (d deb) file() string { return d.name + "-" + d.sha256[:8] + ".deb" }
+
 // packages are the update that repairs the vulnerable machine: openssh
 // 1:9.2p1-2+deb12u3 of Debian 12 (DSA-5724-1) and the libssl3 that it needs,
-// in the order of installation and pinned by digest.
-var packages = []struct{ name, path, sha256 string }{
-	{"libssl3", "debian/20240705T000000Z/pool/main/o/openssl/libssl3_3.0.13-1~deb12u1_amd64.deb", "8e88b98b3fc634721d0899f498d4cf2e62405faaab6582123c7923b1ec8129e1"},
-	{"openssh-client", "debian-security/20240705T000000Z/pool/updates/main/o/openssh/openssh-client_9.2p1-2%2Bdeb12u3_amd64.deb", "a9a0600c9d8d2b2d40295ed0ca868a2d248920dc38a31351e334f62ea48ebf04"},
-	{"openssh-sftp-server", "debian-security/20240705T000000Z/pool/updates/main/o/openssh/openssh-sftp-server_9.2p1-2%2Bdeb12u3_amd64.deb", "c8de5562a1580d7dcbb20d67c350afd2c4d2880f77af8374a2ebd2f3fe9c62ab"},
-	{"openssh-server", "debian-security/20240705T000000Z/pool/updates/main/o/openssh/openssh-server_9.2p1-2%2Bdeb12u3_amd64.deb", "08ffb1599d05a815ce7d82e84570ab42b0b6152cba8e421a51ab1ba0709ed706"},
-}
+// in the order of installation. latest are those that end every flaw of OpenSSH that
+// the detections know: 1:9.2p1-2+deb12u5 (DSA-5868-1).
+var (
+	packages = []deb{
+		{"libssl3", "debian/20240705T000000Z/pool/main/o/openssl/libssl3_3.0.13-1~deb12u1_amd64.deb", "8e88b98b3fc634721d0899f498d4cf2e62405faaab6582123c7923b1ec8129e1", ""},
+		{"openssh-client", "debian-security/20240705T000000Z/pool/updates/main/o/openssh/openssh-client_9.2p1-2%2Bdeb12u3_amd64.deb", "a9a0600c9d8d2b2d40295ed0ca868a2d248920dc38a31351e334f62ea48ebf04", ""},
+		{"openssh-sftp-server", "debian-security/20240705T000000Z/pool/updates/main/o/openssh/openssh-sftp-server_9.2p1-2%2Bdeb12u3_amd64.deb", "c8de5562a1580d7dcbb20d67c350afd2c4d2880f77af8374a2ebd2f3fe9c62ab", ""},
+		{"openssh-server", "debian-security/20240705T000000Z/pool/updates/main/o/openssh/openssh-server_9.2p1-2%2Bdeb12u3_amd64.deb", "08ffb1599d05a815ce7d82e84570ab42b0b6152cba8e421a51ab1ba0709ed706", newBuild},
+	}
+	latest = []deb{
+		{"libssl3", "debian/20250218T092602Z/pool/main/o/openssl/libssl3_3.0.15-1~deb12u1_amd64.deb", "d7897e6c55a8d9e229dcf16b0b1d472d7f7be741b2b3b2ac624908ff63215a93", ""},
+		{"openssh-client", "debian-security/20250218T092602Z/pool/updates/main/o/openssh/openssh-client_9.2p1-2%2Bdeb12u5_amd64.deb", "3be286e86edc4c40a5941671f8bf685664050bdecf41e6dff50cbb430b952953", ""},
+		{"openssh-sftp-server", "debian-security/20250218T092602Z/pool/updates/main/o/openssh/openssh-sftp-server_9.2p1-2%2Bdeb12u5_amd64.deb", "8d9b3e6be5d80be562a30bf6122771d6a02335c2e7e4be97e1571c6d4ecf2cf6", ""},
+		{"openssh-server", "debian-security/20250218T092602Z/pool/updates/main/o/openssh/openssh-server_9.2p1-2%2Bdeb12u5_amd64.deb", "c01207db226f83b6a1c8041826a4934166ec87d92a0957a9560b37cbd953fb06", lastBuild},
+	}
+)
 
 // fetchPackages downloads them once and checks the digests.
 func fetchPackages(dir string) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		stop("%v", err)
 	}
-	for _, p := range packages {
-		file := filepath.Join(dir, p.name+".deb")
+	for _, p := range slices.Concat(packages, latest) {
+		file := filepath.Join(dir, p.file())
 		good := func() bool {
 			data, err := os.ReadFile(file)
 			return err == nil && fmt.Sprintf("%x", sha256.Sum256(data)) == p.sha256
