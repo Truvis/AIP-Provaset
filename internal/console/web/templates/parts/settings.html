@@ -13,7 +13,7 @@
 {{define "group-err"}}{{with .}}<p class="err">{{template "i-alert"}}{{.}}</p>{{end}}{{end}}
 
 {{/* A step that cannot be taken back asks once more in place: sure. Its button belongs to the form around it, or to the one that it names. */}}
-{{define "sure"}}<details class="sure"><summary class="btn{{if .Form}} small{{end}}">{{if not .Form}}{{template "i-trash"}}{{end}}{{.Button}}</summary><div><p>{{.Text}}</p><button class="btn bad" type="submit"{{with .Form}} form="{{.}}"{{end}} formaction="{{.Action}}" formnovalidate>{{.Does}}</button></div></details>{{end}}
+{{define "sure"}}<details class="sure"><summary class="btn{{if .Form}} small{{end}}">{{if eq .Button "Delete"}}{{template "i-trash"}}{{end}}{{.Button}}</summary><div><p>{{.Text}}</p><button class="btn bad" type="submit"{{with .Form}} form="{{.}}"{{end}} formaction="{{.Action}}" formnovalidate>{{.Does}}</button></div></details>{{end}}
 
 {{/* Below a list that goes on with a cursor: Pager. */}}
 {{define "foot-more"}}{{if .To}}<div class="foot"><span class="count">{{num .From}} to {{num .To}}{{with .Of}} of {{.}}{{end}}</span>{{if or .First .Next}}<span class="go">{{with .First}}<a class="btn small" href="{{.}}">{{template "i-prev"}}To the first</a>{{end}}{{if .Next}}<a class="btn small" rel="next" href="{{.Next}}">Next{{template "i-next"}}</a>{{else}}<span class="btn small off">Next{{template "i-next"}}</span>{{end}}</span>{{end}}</div>{{end}}{{end}}

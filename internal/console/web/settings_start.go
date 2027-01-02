@@ -79,9 +79,17 @@ func (s *Server) settingMarks(ctx context.Context, r *Request, state *core.DataS
 	if s.mayOpen(p, "/settings/notifications") {
 		names, since, err := s.failingTargets(r)
 		if said("the destinations", err) && len(names) > 0 {
-			mark("/settings/notifications", "Refused since "+momentUTC(r.Now, since))
+			mark("/settings/notifications", "Refused since "+sinceShort(r.Now, since))
 		}
 	}
+}
+
+// sinceShort is a beginning in the narrow list: the time of today, or the day.
+func sinceShort(now, t time.Time) string {
+	if days(now, t) == 0 {
+		return t.UTC().Format("15:04") + " UTC"
+	}
+	return day(now, t)
 }
 
 // failingTargets names the destinations that do not take messages now, and says since when the

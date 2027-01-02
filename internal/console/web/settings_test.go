@@ -105,7 +105,7 @@ func TestSettingsList(t *testing.T) {
 // no messages since when.
 func TestSettingsMarks(t *testing.T) {
 	v := visit(t, demo.Options{}, "m.okafor")
-	a := v.get("/settings/due-dates").has(t, 200, "Logins and keysA host key has changed", "NotificationsRefused since today, 05:13")
+	a := v.get("/settings/due-dates").has(t, 200, "Logins and keysA host key has changed", "NotificationsRefused since 05:13 UTC")
 	a.hasNot(t, "Detection contentNothing")
 	v.checkPage(a)
 	// Its page says it at the destination too, and the destination has the answer of the other side.
@@ -366,7 +366,7 @@ func TestMailThatFailsForWeeks(t *testing.T) {
 	v.s.opts.Services.Destinations = silentSince{v.s.opts.Services.Destinations, core.DestinationHealth{Any: true, FailingSince: began, Error: "connection refused"}}
 	since := moment(demo.Now, began)
 	v.get("/settings/notifications").has(t, 200, "Refused since "+since).hasNot(t, "None yet", "None in 7 days")
-	v.get("/settings/users").has(t, 200, "NotificationsRefused since "+since)
+	v.get("/settings/users").has(t, 200, "NotificationsRefused since 3 Dec")
 	v.get("/settings/about").has(t, 200, "MessagesRefused since "+since)
 	v.get("/settings/notifications/"+demo.ID("destination", "Mail to operations")).has(t, 200, "It takes no message since "+since, "connection refused")
 	v.s.opts.Services.Destinations = silentSince{v.s.opts.Services.Destinations, core.DestinationHealth{}}

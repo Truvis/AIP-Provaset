@@ -67,7 +67,7 @@ After a restart of the machine the console starts by itself. A console that was 
 
 ## 2. The first sign-in
 
-The first page asks for the setup token. Type it and choose a user name and a password of at least 12 characters. A sentence is easy to remember. Your name, the word Provaset and common passwords are refused. You are now the first administrator. Reports call you "Administrator" until you change that under **Settings, Users and teams**, your name, **Name in reports**. The token has no use any more.
+The first page asks for the setup token. Type it, write your name, and choose a name for the login and a password of at least 12 characters. A sentence is easy to remember. Your name, the word Provaset and common passwords are refused. Reports and every page show your name, and the name for the login stands beside it in the audit log. You are now the first administrator. The token has no use any more.
 
 When you closed the terminal too early, `scripts/start-console.sh` shows the token again, as long as there is no user.
 
@@ -210,9 +210,9 @@ There are four kinds, and it gets all of them. With `--for "linux windows"` it g
 
 **Machines, Import a list** takes a CSV file with the columns `name,address,port,user,credential,tags,owner,importance,internet`. Only `address` is needed. `importance` is high, normal or low, and `internet` is yes, no or unknown. You see every line and its problems before anything is stored. Every machine needs the account and the key, too: **Settings, Logins and keys**, your key, **Put it on a machine**. They are the same for all machines. The host keys then wait under **Machines, Host keys**. Paste what your machines print, and the console finds the pairs.
 
-**Discovery** searches a network for machines. It is off until you name the networks: `scripts/start-console.sh --find-in "192.168.1.0/24"`. A search tries port 22 and the ports that you choose. Port 2222 belongs to many SSH servers and to machine controls as well: choose it only for networks without them. An address that does not belong into the list, such as a printer, can be **left out from now on**: no later search connects to it. The page lists these addresses, and one press takes an address back.
+**Discovery** searches a network for machines. It is off until you name the networks: `scripts/start-console.sh --find-in "192.168.1.0/24"`. A search tries port 22 and the ports that you choose. Port 2222 belongs to many SSH servers and to machine controls as well: choose it only for networks without them. An address that does not belong into the list, such as a printer, can be **left out from now on**: no later search connects to it. The page lists these addresses, and one press takes an address back. Only what answers on SSH is added there. For a printer or a web server the button leads to **Add a machine** with the address filled in, and the control of a machine has no button.
 
-The account and the port of a machine are fields of its **Settings**. The address is not: another address is another machine. When another server answers at a new port, its host key is another one too, and nothing is sent before you have compared it.
+The account and the port of a machine are fields of its **Settings**. The address is not: another address is another machine. When another server answers at a new port, its host key is another one too, and nothing is sent before you have compared it. Delete a machine and add it again at the same address, and its approved host key is still known: when another one answers there, an admin decides.
 
 - It pings each address, looks at a few ports of the devices that answer, one after the other with a second between, and reads what they say to everybody. It logs in nowhere and tries no password.
 - **Is there a factory, a building control or a medical device on a network?** Then write that network into the configuration with the profile `lists-only`. Nothing of the console sends a packet there any more, also when somebody adds a machine in it. Some of these devices fail when somebody only knocks.

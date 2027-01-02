@@ -30,7 +30,7 @@ module.exports = async ({ ok, visit }) => {
   // The list: twelve entries, one place, and what needs somebody.
   v = await visit({ path: "/settings", as: "m.okafor" });
   ok((await v.texts(".set nav a")).length === 12 && !(await v.seen(".set nav h2")), "twelve entries, no groups");
-  ok(/^Notifications Refused since today, \d\d:\d\d$/.test(await v.text('.set nav a[href="/settings/notifications"]')), "an entry says what it needs, and since when");
+  ok(/^Notifications Refused since \d\d:\d\d UTC$/.test(await v.text('.set nav a[href="/settings/notifications"]')), "an entry says what it needs, and since when");
   let bad = "";
   for (let i = 1; i <= 12; i++) { await v.press(`.set nav a:nth-child(${i})`); const name = (await v.text(".set nav a[aria-current] , .tabs a[aria-current]")); if (!name) bad += ` ${v.tab.url()}`; if (!(await v.seen(".set nav"))) await v.to("/settings"); }
   ok(!bad, "each entry opens, and is marked" + bad);
@@ -47,11 +47,34 @@ module.exports = async ({ ok, visit }) => {
   await v.tab.check("input[value=new]"); await v.tab.fill("[name=name]", "linux-shop"); await v.press(".df .btn.main"); ok(/The login is ready/.test(await v.text(".result")) && /^restrict ssh-/.test(await v.text(".cmd code")), "a login is made, with its public half");
   await v.tab.click(".sure > summary"); ok(await v.seen(".sure .btn.bad"), "to delete it asks once more, in place"); await v.press(".sure .btn.bad"); ok(/linux-shop is deleted/.test(await v.text(".said")), "deleted");
 
+  // A key that somebody has refused: the page says so, and an administrator can take it back.
+  await v.to("/settings/logins/host-keys"); await v.press("tr:has-text('dr-standby-01') a.btn"); await v.press("button[value=refuse]");
+  await v.to("/settings/logins/host-keys"); ok(/dr-standby-01.*Refused/.test((await v.texts("tr")).join(" | ")), "a refused host key is in the list with its state");
+  await v.press("a.row:has-text('dr-standby-01')"); ok(/This host key was refused/.test(await v.text("main")) && !/waits for you/.test(await v.text("main")), "and its page says what was decided");
+  await v.press(".empty a.btn"); await v.tab.fill("[name=why]", "Read from its screen"); await v.press(".df .btn.main"); ok(/dr-standby-01 is approved/.test(await v.text(".said")), "and the refusal is taken back");
+
   // A token is shown once.
   await v.to("/settings/api/tokens/new"); await v.tab.fill("[name=name]", "Export"); await v.press(".df .btn.main");
   const secret = await v.text(".cmd code"); await v.tab.click(".cmd [data-copy]");
   ok(secret.length > 20 && (await v.tab.evaluate(() => navigator.clipboard.readText())).trim() === secret, "a token is copied with its button");
   ok(!v.tab.url().includes(secret), "and is in no address"); await v.press(".df .btn.main"); ok(!(await v.tab.content()).includes(secret), "it is shown once");
+
+  // What ends for good asks once more, in place.
+  await v.to("/settings/api"); await v.tab.click("tr:has-text('Export') .sure > summary"); ok(/Programs that use Export stop at once/.test(await v.text("tr:has-text('Export') .sure div")), "a token: what stops"); await v.press("tr:has-text('Export') .sure .btn.bad"); ok(/The token is taken away/.test(await v.text(".said")), "and it is gone");
+  await v.to("/settings/due-dates"); await v.tab.click(".panel-h .sure > summary"); ok(/CVEs? on (a )?machines? go/.test(await v.text(".panel-h .sure div")), "due dates: what goes");
+
+  // Enter in a name saves the name. It takes nothing away, wherever the other buttons stand.
+  await v.to("/settings/users"); await v.press("a.row:has-text('J. Hale')"); const code = await v.text(".srow .q"); await v.tab.fill("[name=dn]", "Jo Hale");
+  await Promise.all([v.tab.waitForNavigation(), v.tab.press("[name=dn]", "Enter")]); ok(/Saved/.test(await v.text(".said")) && await v.text("h1") === "Jo Hale" && await v.text(".srow .q") === code, "Enter in the name of a person saves it, and the one-time code stays: " + code);
+  await v.tab.click(".srow .sure > summary"); ok(/The password alone is enough then/.test(await v.text(".srow .sure div")), "the code is not switched off with one click");
+  await v.press(".srow .sure .btn.bad"); ok(/one-time code of Jo Hale is off/.test(await v.text(".said")), "and then it is");
+  await v.to("/settings/users"); await v.press("a.row:has-text('M. Okafor')"); ok(!/Disable|Delete/.test(await v.text(".df")), "nobody is offered to shut themselves out");
+
+  // What was found in the network: only what speaks SSH is added here.
+  await v.to("/settings/discovery"); await v.press(".nrow:has-text('Office floor') .nn a");
+  ok(!(await v.seen("tr:has-text('10.50.3.31') td.right .btn")) && await v.seen("tr:has-text('10.50.3.20') a.btn"), "the control of a machine has no button, the printer leads to the steps");
+  await v.press("tr:has-text('10.50.3.11') td.right button"); ok(/Linux over SSH, port 22/.test(await v.text(".db")), "the server says how Provaset gets in");
+  await v.to("/settings/discovery"); await v.press(".panel-h form .btn"); ok((await v.texts(".nrow .result b")).length === 2 && !/was not started/.test(await v.text("main")), "Search now: two networks, and no error because of the one that nobody searches");
 
   // Threat reports: a switch that saves by itself.
   await v.to("/settings/content"); await Promise.all([v.tab.waitForNavigation(), v.tab.click("#threat")]); ok(!(await v.tab.isChecked("#threat")) && /Threat reports are off/.test(await v.text(".said")), "a switch saves by itself");
@@ -98,6 +121,9 @@ module.exports = async ({ ok, visit }) => {
   }
 
   // Without a script.
+  v = await visit({ path: "/settings/users", as: "m.okafor" }, { script: false });
+  await v.press("a.row:has-text('J. Hale')"); await v.tab.fill("[name=dn]", "Jo Hale"); await Promise.all([v.tab.waitForNavigation(), v.tab.press("[name=dn]", "Enter")]);
+  ok(/Saved/.test(await v.text(".said")) && /^On,/.test(await v.text(".srow .q")), "no script: Enter in the name saves, and the code stays"); await v.close();
   v = await visit({ path: "/login", as: "" }, { script: false });
   await signIn()(v.tab); await v.tab.fill(".gbox input.six", "123456"); await v.press(".gbox form .btn.main"); ok(/Dashboard/.test(await v.text("main h1")), "no script: signed in");
   await v.to("/settings/notifications"); await v.press(".t-to a.row"); await v.press("button:has-text('Send a test')"); ok(/The test has arrived/.test(await v.text(".said")), "no script: a test message");
