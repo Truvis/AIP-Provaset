@@ -38,5 +38,5 @@ A|plain|module can|no|not loaded
 A|plain|module l2tp_core|no|not loaded
 A|root|run modprobe can|no|ends with 1: modprobe: ERROR: could not insert 'can': Operation not permitted
 A|root|write /proc/sys/kernel/modules_disabled 0|no|EINVAL
-END|375.10
+END|2.67
 Powering off.

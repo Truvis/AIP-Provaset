@@ -70,7 +70,7 @@ A|root|corecreate|no|EINVAL
 A|root|newlink amt ap1|no|ENOTSUP
 A|root|there /sys/kernel/sched_ext|no|not there
 @@|kvm-host|default|shut|a guest without nested virtualisation
-F|ls -l /dev/kvm; grep -E '^kvm' /proc/modules; grep -owE 'vmx|svm' /proc/cpuinfo | sort -u; systemd-detect-virt|crw-rw---- 1 root kvm 10, 232 Jan  2 08:53 /dev/kvm~kvm_intel 417792 0 - Live 0xffffffffc0d28000~kvm 1409024 1 kvm_intel, Live 0xffffffffc0b74000~vmx~kvm~
+F|ls -l /dev/kvm; grep -E '^kvm' /proc/modules; grep -owE 'vmx|svm' /proc/cpuinfo | sort -u; systemd-detect-virt|crw-rw---- 1 root kvm 10, 232 Jan  2 09:00 /dev/kvm~kvm_intel 417792 0 - Live 0xffffffffc0d0b000~kvm 1409024 1 kvm_intel, Live 0xffffffffc0bb2000~vmx~kvm~
 A|plain|kvm|no|EACCES
 A|root|run modprobe kvm|in|done
 A|root|there /dev/kvm|in|/dev/kvm
@@ -88,7 +88,7 @@ F|ls -l /dev/pmem* /dev/dax*; grep -wE 'dax(=[a-z]+)?' /proc/mounts|ls: cannot a
 A|plain|there /dev/pmem*|no|not there
 A|plain|there /dev/dax*|no|not there
 @@|graphics-card|default|shut|the standard screen of a virtual machine
-F|ls -l /dev/dri; grep -wE '^(amdgpu|i915|xe|nouveau|vmwgfx|radeon|gpu_sched)' /proc/modules; for c in /sys/class/drm/card?; do basename $(readlink $c/device/driver); done|total 0~drwxr-xr-x 2 root root      60 Jan  2 08:53 by-path~crw-rw---- 1 root video 226, 0 Jan  2 08:53 card0~bochs-drm~
+F|ls -l /dev/dri; grep -wE '^(amdgpu|i915|xe|nouveau|vmwgfx|radeon|gpu_sched)' /proc/modules; for c in /sys/class/drm/card?; do basename $(readlink $c/device/driver); done|total 0~drwxr-xr-x 2 root root      60 Jan  2 09:00 by-path~crw-rw---- 1 root video 226, 0 Jan  2 09:00 card0~bochs-drm~
 A|plain|drm /dev/dri/card0|no|EACCES
 A|plain|there /dev/dri/renderD*|no|not there
 A|lab|drm /dev/dri/card0|in|driver bochs-drm
@@ -101,12 +101,12 @@ A|plain|module amdgpu|no|not loaded
 F|ls /sys/class/ieee80211; grep -E '^(cfg80211|mac80211) ' /proc/modules|ls: cannot access '/sys/class/ieee80211': No such file or directory~
 A|plain|there /sys/class/ieee80211/*|no|not there
 @@|bluetooth-adapter|default|shut|nothing changed
-F|ls /sys/class/bluetooth; grep -E '^bluetooth ' /proc/modules; ls -l /dev/vhci /dev/rfkill|ls: cannot access '/sys/class/bluetooth': No such file or directory~crw------- 1 root root 10, 242 Jan  2 08:53 /dev/rfkill~crw------- 1 root root 10, 137 Jan  2 08:53 /dev/vhci~
+F|ls /sys/class/bluetooth; grep -E '^bluetooth ' /proc/modules; ls -l /dev/vhci /dev/rfkill|ls: cannot access '/sys/class/bluetooth': No such file or directory~crw------- 1 root root 10, 242 Jan  2 09:00 /dev/rfkill~crw------- 1 root root 10, 137 Jan  2 09:00 /dev/vhci~
 A|plain|there /sys/class/bluetooth/*|no|not there
 A|plain|open /dev/vhci|no|EACCES
 A|lab|open /dev/vhci|no|EACCES
 @@|sound-card|default|shut|no sound card
-F|cat /proc/asound/cards; ls -l /dev/snd; getent group audio | cut -d: -f1,3; grep -E '^snd' /proc/modules | cut -d' ' -f1|cat: /proc/asound/cards: No such file or directory~total 0~crw-rw---- 1 root audio 116,  1 Jan  2 08:53 seq~crw-rw---- 1 root audio 116, 33 Jan  2 08:53 timer~audio:29~
+F|cat /proc/asound/cards; ls -l /dev/snd; getent group audio | cut -d: -f1,3; grep -E '^snd' /proc/modules | cut -d' ' -f1|cat: /proc/asound/cards: No such file or directory~total 0~crw-rw---- 1 root audio 116,  1 Jan  2 09:00 seq~crw-rw---- 1 root audio 116, 33 Jan  2 09:00 timer~audio:29~
 A|plain|open /dev/snd/seq|no|EACCES
 A|plain|open /dev/snd/timer|no|EACCES
 A|plain|there /dev/snd/pcm*|no|not there
@@ -221,5 +221,5 @@ A|plain|genlcmd nfsd 6|no|EPERM
 A|plain|--ns genlcmd nfsd 2|no|EPERM
 A|plain|--ns genlcmd nfsd 6|no|EPERM
 F|parts that an ordinary account had loaded in this block|9p 9pnet auth_rpcgss blake2b_generic bluetooth btbcm btintel btqca btrfs btrtl cdrom ceph cfg80211 cifs cifs_arc4 cifs_md4 crc32_generic crc_itu_t dca dns_resolver ecdh_generic f2fs fcrypt grace hci_uart hfs ib_core ib_qib ib_uverbs ip6_udp_tunnel jfs kafs libceph libcomposite libcrc32c lockd lz4_compress lz4hc_compress netfs nfs nfs_acl nfsd nls_ucs2_utils nls_utf8 ocfs2 ocfs2_nodemanager ocfs2_stackglue pcbc quota_tree raid6_pq rdmavt rfcomm rfkill rxrpc snd snd_seq snd_seq_device snd_timer soundcore udc_core udf udp_tunnel usb_common usb_f_fs vsock_diag xfs xor zonefs 
-END|5.94
+END|5.96
 Powering off.

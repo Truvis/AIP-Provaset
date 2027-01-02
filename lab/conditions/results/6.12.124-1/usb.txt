@@ -20,5 +20,5 @@ HOST|device_add usb-audio,id=u2,bus=x.0,audiodev=a0
 A|plain|module snd_usb_audio|in|loaded
 A|plain|there /proc/asound/card*|in|/proc/asound/card0 /proc/asound/cards
 F|loaded by the plug|mc snd snd_hwdep snd_pcm snd_rawmidi snd_seq_device snd_timer snd_usb_audio snd_usbmidi_lib soundcore 
-END|53.10
+END|52.75
 Powering off.

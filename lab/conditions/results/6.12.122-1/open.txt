@@ -94,7 +94,7 @@ vm.nr_overcommit_hugepages = 0
 A|plain|fork_huge|no|ENOMEM
 @@|ext4-fast-commit|default|shut|mkfs.ext4 as Debian does it
 A|plain|write, fsync and set an attribute on /mnt/a|in|big attribute refused 28 
-F|dumpe2fs -h /dev/loop0 2>/dev/null | grep -E '^(Filesystem features|Journal (device|features)|Default mount)'; findmnt -no OPTIONS /mnt/a; grep -E 'data=' /proc/fs/ext4/loop0/options; lsattr /mnt/a/f /mnt/a/s|Filesystem features:      has_journal ext_attr resize_inode dir_index orphan_file filetype needs_recovery extent 64bit flex_bg metadata_csum_seed sparse_super large_file huge_file dir_nlink extra_isize metadata_csum orphan_present~Default mount options:    user_xattr acl~Journal features:         journal_64bit journal_checksum_v3~rw,relatime~data=ordered~--------------e------- /mnt/a/f~--------------e------- /mnt/a/s~
+F|dumpe2fs -h /dev/loop0 2>/dev/null | grep -E '^(Filesystem features|Journal (device|features)|Default mount)'; findmnt -no OPTIONS /mnt/a; grep -E 'data=' /proc/fs/ext4/loop0/options; lsattr /mnt/a/f /mnt/a/s|Filesystem features:      has_journal ext_attr resize_inode dir_index orphan_file filetype needs_recovery extent 64bit flex_bg metadata_csum_seed sparse_super large_file huge_file dir_nlink extra_isize metadata_csum orphan_present~Default mount options:    user_xattr acl~Journal features:         journal_incompat_revoke journal_64bit journal_checksum_v3~rw,relatime~data=ordered~--------------e------- /mnt/a/f~--------------e------- /mnt/a/s~
 F|head -4 /proc/fs/ext4/loop0/fc_info|fc stats:~0 commits~0 ineligible~0 numblks~
 @@|ext4-inline-data|default|shut|same disk
 @@|ext4-special|default|shut|same disk
@@ -153,7 +153,7 @@ A|box|mount btrfs /dev/loop0 /mnt/c|no|EPERM
 mount: (hint) your fstab has been modified, but systemd still uses
        the old version; use 'systemctl daemon-reload' to reload.
 F|awk '{print $3}' /proc/1/mounts | grep -cx btrfs; cat /proc/[0-9]*/mounts 2>/dev/null | awk '{print $3}' | sort | uniq -c | grep -w btrfs|0~      2 btrfs~
-A|plain|ls /proc/1010/root/mnt/c|no|EACCES
+A|plain|ls /proc/1084/root/mnt/c|no|EACCES
 Terminated
 @@|storage-server|nfsd-loaded-only|shut|modprobe nfsd, no server started
 F|grep -E '^nfsd ' /proc/modules | cut -d' ' -f1; cat /proc/fs/nfsd/threads; ss -Hltn | awk '{print $4}'|nfsd~cat: /proc/fs/nfsd/threads: No such file or directory~
@@ -161,7 +161,7 @@ A|plain|run python3 -c import socket;socket.create_connection(('127.0.0.1',2049)
 A|plain|genlcmd nfsd 2|no|EPERM
 A|plain|open /proc/fs/nfsd/threads|no|ENOENT
 @@|storage-server|nfsd|open|an NFS server runs
-F|cat /proc/fs/nfsd/threads; ss -Hltn | awk '{print $4}'|16~0.0.0.0:56665~0.0.0.0:2049~0.0.0.0:111~0.0.0.0:40801~0.0.0.0:56275~0.0.0.0:41577~0.0.0.0:43693~[::]:43319~[::]:43431~[::]:2049~[::]:111~[::]:46179~[::]:58611~[::]:50093~
+F|cat /proc/fs/nfsd/threads; ss -Hltn | awk '{print $4}'|16~0.0.0.0:35133~0.0.0.0:2049~0.0.0.0:111~0.0.0.0:54393~0.0.0.0:33995~0.0.0.0:38835~0.0.0.0:50901~[::]:2049~[::]:51285~[::]:111~[::]:54385~[::]:43139~[::]:32981~[::]:54793~
 A|plain|run python3 -c import socket;socket.create_connection(('127.0.0.1',2049),3)|in|done
 @@|network-disk|nfs|open|root mounts an NFS disk
 mount: (hint) your fstab has been modified, but systemd still uses
@@ -179,17 +179,17 @@ F|awk '{print $3}' /proc/mounts | grep -cE '^(nfs|cifs|smb3|9p|ceph|afs)'|1~
 A|plain|run mount -t nfs 127.0.0.1:/ /mnt/a|no|ends with 32: mount.nfs: failed to apply fstab options
 A|plain|--ns mount nfs 127.0.0.1:/ /mnt/a addr=127.0.0.1|no|EPERM
 A|box|mount nfs 127.0.0.1:/ /mnt/a addr=127.0.0.1|no|EPERM
-F|stat -L -c '%a %U %n' /sbin/mount.nfs /sbin/mount.cifs /bin/mount /usr/bin/fusermount3|4755 root /sbin/mount.nfs~4755 root /sbin/mount.cifs~4755 root /bin/mount~stat: cannot statx '/usr/bin/fusermount3': No such file or directory~
+F|stat -L -c '%a %U %n' /sbin/mount.nfs /sbin/mount.cifs /bin/mount /usr/bin/fusermount3|4755 root /sbin/mount.nfs~4755 root /sbin/mount.cifs~4755 root /bin/mount~4755 root /usr/bin/fusermount3~
 @@|storage-server|ksmbd-loaded-only|shut|modprobe ksmbd, no server started
-F|grep -E '^ksmbd ' /proc/modules | cut -d' ' -f1; ls /sys/class/ksmbd-control; cat /sys/class/ksmbd-control/stats; ss -Hltn | awk '{print $4}'|ksmbd~debug~kill_server~stats~2 startup 0 0~0.0.0.0:111~0.0.0.0:40801~[::]:111~[::]:50093~
+F|grep -E '^ksmbd ' /proc/modules | cut -d' ' -f1; ls /sys/class/ksmbd-control; cat /sys/class/ksmbd-control/stats; ss -Hltn | awk '{print $4}'|ksmbd~debug~kill_server~stats~2 startup 0 0~0.0.0.0:111~0.0.0.0:54393~[::]:111~[::]:54793~
 A|plain|run python3 -c import socket;socket.create_connection(('127.0.0.1',445),3)|no|ends with 1: Traceback (most recent call last):   File "<string>", line 1, in <module>     import socket;socket.create_connection(('127.0.0.1',445),3)                   ~~~~
 A|plain|write /sys/class/ksmbd-control/kill_server hard|no|EACCES
 A|plain|genl SMBD_GENL|in|family 36
 A|plain|genlcmd SMBD_GENL 1|no|EINVAL
 A|plain|--ns genlcmd SMBD_GENL 1|no|EINVAL
 @@|storage-server|ksmbd|open|the SMB server of the kernel runs
-[ksmbd.mountd/1308]: INFO: Started manager
-F|ss -Hltnp | awk '{print $4,$6}'|0.0.0.0:111 users:(("rpcbind",pid=1064,fd=4),("systemd",pid=1,fd=109))~0.0.0.0:40801 users:(("rpc.statd",pid=1076,fd=9))~*%lo:445 ~[::]:111 users:(("rpcbind",pid=1064,fd=6),("systemd",pid=1,fd=127))~[::]:50093 users:(("rpc.statd",pid=1076,fd=11))~
+[ksmbd.mountd/1364]: INFO: Started manager
+F|ss -Hltnp | awk '{print $4,$6}'|0.0.0.0:111 users:(("rpcbind",pid=1136,fd=4),("systemd",pid=1,fd=87))~0.0.0.0:54393 users:(("rpc.statd",pid=1147,fd=9))~*%lo:445 ~[::]:111 users:(("rpcbind",pid=1136,fd=6),("systemd",pid=1,fd=91))~[::]:54793 users:(("rpc.statd",pid=1147,fd=11))~
 A|plain|run python3 -c import socket;socket.create_connection(('127.0.0.1',445),3)|in|done
 @@|network-disk|cifs|open|root mounts a Windows share
 F|awk '{print $3}' /proc/mounts | sort -u | tr '
@@ -197,21 +197,21 @@ F|awk '{print $3}' /proc/mounts | sort -u | tr '
 A|plain|ls /mnt/a|in|1 entries
 A|plain|run touch /mnt/a/z|no|ends with 1: touch: cannot touch '/mnt/a/z': Permission denied
 @@|storage-server|target-loaded-only|shut|the parts for iSCSI and NVMe disks loaded, nothing given out
-F|grep -E '^(target_core_mod|iscsi_target_mod|nvmet|nvmet_tcp) ' /proc/modules | cut -d' ' -f1; ls /sys/kernel/config/target /sys/kernel/config/nvmet/ports /sys/kernel/config/nvmet/subsystems; ss -Hltn | awk '{print $4}'|nvmet_tcp~nvmet~iscsi_target_mod~target_core_mod~/sys/kernel/config/nvmet/ports:~~/sys/kernel/config/nvmet/subsystems:~~/sys/kernel/config/target:~core~dbroot~version~0.0.0.0:111~0.0.0.0:40801~*:16385~[::]:111~[::]:50093~
+F|grep -E '^(target_core_mod|iscsi_target_mod|nvmet|nvmet_tcp) ' /proc/modules | cut -d' ' -f1; ls /sys/kernel/config/target /sys/kernel/config/nvmet/ports /sys/kernel/config/nvmet/subsystems; ss -Hltn | awk '{print $4}'|nvmet_tcp~nvmet~iscsi_target_mod~target_core_mod~/sys/kernel/config/nvmet/ports:~~/sys/kernel/config/nvmet/subsystems:~~/sys/kernel/config/target:~core~dbroot~version~0.0.0.0:111~0.0.0.0:54393~*:16385~[::]:111~[::]:54793~
 A|plain|run python3 -c import socket;socket.create_connection(('127.0.0.1',3260),3)|no|ends with 1: Traceback (most recent call last):   File "<string>", line 1, in <module>     import socket;socket.create_connection(('127.0.0.1',3260),3)                   ~~~
 A|plain|run python3 -c import socket;socket.create_connection(('127.0.0.1',4420),3)|no|ends with 1: Traceback (most recent call last):   File "<string>", line 1, in <module>     import socket;socket.create_connection(('127.0.0.1',4420),3)                   ~~~
 A|plain|run mkdir /sys/kernel/config/nvmet/ports/9|no|ends with 1: mkdir: cannot create directory '/sys/kernel/config/nvmet/ports/9': Permission denied
 @@|storage-server|iscsi|open|an iSCSI disk server set up
-F|ls /sys/kernel/config/target/iscsi; ss -Hltnp | awk '{print $4,$6}'|cpus_allowed_list~discovery_auth~iqn.2026-12.ap:x~lio_version~127.0.0.1:3260 ~0.0.0.0:111 users:(("rpcbind",pid=1064,fd=4),("systemd",pid=1,fd=109))~0.0.0.0:40801 users:(("rpc.statd",pid=1076,fd=9))~*:16385 ~[::]:111 users:(("rpcbind",pid=1064,fd=6),("systemd",pid=1,fd=127))~[::]:50093 users:(("rpc.statd",pid=1076,fd=11))~
+F|ls /sys/kernel/config/target/iscsi; ss -Hltnp | awk '{print $4,$6}'|cpus_allowed_list~discovery_auth~iqn.2026-12.ap:x~lio_version~127.0.0.1:3260 ~0.0.0.0:111 users:(("rpcbind",pid=1136,fd=4),("systemd",pid=1,fd=87))~0.0.0.0:54393 users:(("rpc.statd",pid=1147,fd=9))~*:16385 ~[::]:111 users:(("rpcbind",pid=1136,fd=6),("systemd",pid=1,fd=91))~[::]:54793 users:(("rpc.statd",pid=1147,fd=11))~
 A|plain|run python3 -c import socket;socket.create_connection(('127.0.0.1',3260),3)|in|done
 @@|storage-server|nvme-tcp|open|an NVMe disk server set up
-F|ls /sys/kernel/config/nvmet/ports; ss -Hltnp | awk '{print $4,$6}'|1~127.0.0.1:4420 ~0.0.0.0:111 users:(("rpcbind",pid=1064,fd=4),("systemd",pid=1,fd=109))~0.0.0.0:40801 users:(("rpc.statd",pid=1076,fd=9))~*:16385 ~[::]:111 users:(("rpcbind",pid=1064,fd=6),("systemd",pid=1,fd=127))~[::]:50093 users:(("rpc.statd",pid=1076,fd=11))~
+F|ls /sys/kernel/config/nvmet/ports; ss -Hltnp | awk '{print $4,$6}'|1~0.0.0.0:111 users:(("rpcbind",pid=1136,fd=4),("systemd",pid=1,fd=87))~0.0.0.0:54393 users:(("rpc.statd",pid=1147,fd=9))~127.0.0.1:4420 ~*:16385 ~[::]:111 users:(("rpcbind",pid=1136,fd=6),("systemd",pid=1,fd=91))~[::]:54793 users:(("rpc.statd",pid=1147,fd=11))~
 A|plain|run python3 -c import socket;socket.create_connection(('127.0.0.1',4420),3)|in|done
 @@|network-disk|nvme-over-tcp|open|a disk of another machine attached with NVMe over TCP
-F|ls -l /dev/nvme-fabrics|crw------- 1 root root 10, 262 Jan  1 21:07 /dev/nvme-fabrics~
+F|ls -l /dev/nvme-fabrics|crw------- 1 root root 10, 262 Jan  2 09:01 /dev/nvme-fabrics~
 A|plain|write /dev/nvme-fabrics transport=tcp,traddr=127.0.0.1,trsvcid=4420,nqn=ap|no|EACCES
 A|root|write /dev/nvme-fabrics transport=tcp,traddr=127.0.0.1,trsvcid=4420,nqn=ap|in|written
-F|for n in /sys/class/nvme/*; do echo $(basename $n) $(cat $n/transport); done; awk '{print $3}' /proc/mounts | grep -c nvme; ls -l /dev/nvme*|nvme0 tcp~0~crw------- 1 root root  10, 262 Jan  1 21:07 /dev/nvme-fabrics~crw------- 1 root root 245,   0 Jan  1 21:07 /dev/nvme0~brw-rw---- 1 root disk 259,   1 Jan  1 21:07 /dev/nvme0n1~
+F|for n in /sys/class/nvme/*; do echo $(basename $n) $(cat $n/transport); done; awk '{print $3}' /proc/mounts | grep -c nvme; ls -l /dev/nvme*|nvme0 tcp~0~crw------- 1 root root  10, 262 Jan  2 09:01 /dev/nvme-fabrics~crw------- 1 root root 243,   0 Jan  2 09:01 /dev/nvme0~brw-rw---- 1 root disk 259,   0 Jan  2 09:01 /dev/nvme0n1~
 @@|cluster-network|loaded|open|modprobe tipc and rds by root
 F|grep -E '^(tipc|rds|rds_tcp) ' /proc/modules | cut -d' ' -f1|rds_tcp~rds~tipc~
 A|plain|sock 30 4|in|socket
@@ -228,7 +228,7 @@ A|plain|genlcmd nl80211 5 0 dump|in|command 5 taken
 A|plain|there /sys/class/ieee80211/*|in|/sys/class/ieee80211/phy0
 A|plain|--ns genlcmd MAC80211_HWSIM 4 1|no|-1
 @@|wifi-card|moved-away|open|the radio given to a container: gone from /sys/class/ieee80211 of the machine
-F|ls /sys/class/ieee80211 | wc -l; grep -E '^mac80211 ' /proc/modules | cut -d' ' -f1,3; nsenter -t 1582 -n iw phy | head -1|0~mac80211 1~Wiphy phy0~
+F|ls /sys/class/ieee80211 | wc -l; grep -E '^mac80211 ' /proc/modules | cut -d' ' -f1,3; nsenter -t 1606 -n iw phy | head -1|0~mac80211 1~Wiphy phy0~
 @@|bluetooth-adapter|vhci|open|root holds /dev/vhci open: an adapter made of software
 crw------- 1 root root 1
 F|ls /sys/class/bluetooth|hci0~
@@ -244,7 +244,7 @@ A|plain|open /dev/snd/pcmC0D0p w|no|EACCES
 A|plain|open /dev/snd/controlC0|no|EACCES
 @@|usb-gadget|dummy|open|modprobe dummy_hcd: a machine that can act as a USB device
 F|ls /sys/class/udc; grep -E '^(udc_core|libcomposite|dummy_hcd) ' /proc/modules | cut -d' ' -f1|dummy_udc.0~dummy_hcd~udc_core~
-F|ls -l /dev/ttyACM* /dev/ttyGS*|crw-rw---- 1 root dialout 166, 0 Jan  1 21:09 /dev/ttyACM0~crw-rw---- 1 root dialout 243, 0 Jan  1 21:09 /dev/ttyGS0~
+F|ls -l /dev/ttyACM* /dev/ttyGS*|crw-rw---- 1 root dialout 166, 0 Jan  2 09:02 /dev/ttyACM0~crw-rw---- 1 root dialout 241, 0 Jan  2 09:02 /dev/ttyGS0~
 A|plain|open /dev/ttyGS0|no|EACCES
 A|plain|open /dev/ttyACM0|no|EACCES
 A|plain|--ns mount functionfs x|no|ENODEV
@@ -265,6 +265,6 @@ A|box|rdmanew rxe lo|no|EPERM
 @@|md-raid|loaded|shut|modprobe raid1, nothing set up
 F|cat /proc/mdstat; ls /dev/md* /sys/block | grep md|Personalities : [raid1] ~unused devices: <none>~ls: cannot access '/dev/md*': No such file or directory~
 A|plain|there /dev/md*|no|not there
-F|parts loaded in this run|auth_rpcgss blake2b_generic bluetooth btrfs cdc_acm cfg80211 cifs cifs_arc4 cifs_md4 cmac crc32_generic cryptd crypto_null dns_resolver dummy ecdh_generic gcm gf128mul ghash_generic grace hci_vhci ib_core ib_uverbs ieee802154 ieee802154_socket inet_diag ip6_udp_tunnel iscsi_target_mod ksmbd libarc4 libcomposite libcrc32c lockd loop mac80211 mac80211_hwsim mac802154 mac802154_hwsim md_mod netfs nfs nfs_acl nfsd nfsv4 nls_ucs2_utils nls_utf8 nvme_auth nvme_core nvme_fabrics nvme_keyring nvme_tcp nvmet nvmet_tcp raid1 raid6_pq rdma_rxe rds rds_tcp rfkill rpcsec_gss_krb5 snd snd_dummy snd_pcm snd_timer soundcore target_core_mod tcp_diag tipc u_serial udc_core udp_tunnel usb_common usb_f_acm usb_f_fs usbcore usbip_core xfs xor 
-END|615.35
+F|parts loaded in this run|auth_rpcgss blake2b_generic bluetooth btrfs cdc_acm cfg80211 cifs cifs_arc4 cifs_md4 cmac crc32_generic dns_resolver dummy ecdh_generic grace hci_vhci ib_core ib_uverbs ieee802154 ieee802154_socket inet_diag ip6_udp_tunnel iscsi_target_mod ksmbd libarc4 libcomposite libcrc32c lockd loop mac80211 mac80211_hwsim mac802154 mac802154_hwsim md_mod netfs nfs nfs_acl nfsd nfsv4 nls_ucs2_utils nls_utf8 nvme_auth nvme_core nvme_fabrics nvme_keyring nvme_tcp nvmet nvmet_tcp raid1 raid6_pq rdma_rxe rds rds_tcp rfkill rpcsec_gss_krb5 snd snd_dummy snd_pcm snd_timer soundcore target_core_mod tcp_diag tipc u_serial udc_core udp_tunnel usb_common usb_f_acm usb_f_fs usbcore usbip_core xfs xor 
+END|66.02
 Powering off.

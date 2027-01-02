@@ -16,5 +16,5 @@ A|box|send a packet|no|PermissionError: [Errno 1] Operation not permitted
 F|python3 /run/ap/rootbpf.py off|taken away 1~
 F|diff /run/ap/k0 /run/ap/k2 && echo as before|as before~
 A|plain|send a packet|in|1 byte sent
-END|5.86
+END|4.93
 Powering off.

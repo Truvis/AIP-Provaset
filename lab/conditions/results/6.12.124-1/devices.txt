@@ -1,6 +1,6 @@
 BEGIN|6.12.124+deb13-amd64|#1 SMP PREEMPT_DYNAMIC Debian 6.12.124-1 (2026-12-30)|x86_64|Debian GNU/Linux 13 (trixie)|root=LABEL=aproot rw console=ttyS0 quiet systemd.show_status=0 net.ifnames=0 aptest=devices security=selinux selinux=1 memmap=128M!1G
 F|cut -d' ' -f1 /proc/modules | sort | tr '
-' ' '|aesni_intel ata_generic ata_piix autofs4 binfmt_misc button configfs crc16 crc32_pclmul crc32c_generic crc32c_intel crct10dif_pclmul cryptd crypto_simd dax_pmem drm drm_kms_helper drm_ttm_helper efi_pstore evdev ext4 failover floppy gf128mul ghash_clmulni_intel i2c_piix4 i2c_smbus intel_rapl_common intel_rapl_msr ip_tables jbd2 joydev libata libnvdimm mbcache nd_btt nd_e820 nd_pmem net_failover nfnetlink nvme nvme_auth nvme_core pcspkr psmouse qemu_fw_cfg scsi_common scsi_mod serio_raw sha1_ssse3 sha256_ssse3 sha512_ssse3 sunrpc ttm usb_common usbcore vga16fb vgastate virtio_blk virtio_net vmw_vmci vmw_vsock_virtio_transport_common vmw_vsock_vmci_transport vmwgfx vsock vsock_loopback x_tables xhci_hcd xhci_pci 
+' ' '|aesni_intel ata_generic ata_piix autofs4 binfmt_misc button configfs crc16 crc32_pclmul crc32c_generic crc32c_intel crct10dif_pclmul cryptd crypto_simd dax_pmem drm drm_kms_helper drm_ttm_helper efi_pstore evdev ext4 failover floppy gf128mul ghash_clmulni_intel i2c_piix4 i2c_smbus ip_tables jbd2 joydev libata libnvdimm mbcache nd_btt nd_e820 nd_pmem net_failover nfit nfnetlink nvme nvme_auth nvme_core pcspkr psmouse qemu_fw_cfg scsi_common scsi_mod serio_raw sha1_ssse3 sha256_ssse3 sha512_ssse3 skx_edac_common sunrpc ttm usb_common usbcore vga16fb vgastate virtio_blk virtio_net vmw_vmci vmw_vsock_virtio_transport_common vmw_vsock_vmci_transport vmwgfx vsock vsock_loopback x_tables xhci_hcd xhci_pci 
 @@|special-network-cards|nvme-disk|open|the machine has an NVMe disk
 F|ls /sys/class/nvme; cut -d' ' -f1 /proc/modules | grep nvme|nvme0~nvme~nvme_core~nvme_auth~
 A|plain|module nvme|in|loaded
@@ -39,7 +39,7 @@ A|root|run mount -t selinuxfs s /sys/fs/selinux|in|done
 A|root|there /sys/fs/selinux/enforce|in|/sys/fs/selinux/enforce
 A|root|read /sys/fs/selinux/enforce|in|0
 @@|persistent-memory|there|open|a part of the memory given to the kernel as persistent memory
-F|ls /sys/bus/nd/devices /sys/bus/dax/devices; ls -l /dev/pmem*|/sys/bus/dax/devices:~~/sys/bus/nd/devices:~btt0.0~dax0.0~namespace0.0~ndbus0~pfn0.0~region0~brw-rw---- 1 root disk 259, 1 Jan  2 08:55 /dev/pmem0~
+F|ls /sys/bus/nd/devices /sys/bus/dax/devices; ls -l /dev/pmem*|/sys/bus/dax/devices:~~/sys/bus/nd/devices:~btt0.0~dax0.0~namespace0.0~ndbus0~pfn0.0~region0~brw-rw---- 1 root disk 259, 1 Jan  2 09:00 /dev/pmem0~
 A|root|run mkfs.ext4 -q -F /dev/pmem0|in|/dev/pmem0 is capable of DAX but current block size 1024 is different from system page size 4096 so filesystem will not support DAX.
 A|root|run mkdir -p /mnt/p|in|done
 A|root|run mount -o dax /dev/pmem0 /mnt/p|no|ends with 32: mount: /mnt/p: wrong fs type, bad option, bad superblock on /dev/pmem0, missing codepage or helper program, or other error.        dmesg(1) may have more inform
@@ -58,5 +58,5 @@ A|plain|module rndis_host|no|not loaded
 A|plain|module cdc_ether|in|loaded
 F|loaded by the plug|cdc_ether cdc_subset mii usbnet 
 @@|ssh-nothing|none|shut|end
-END|15.70
+END|14.87
 Powering off.
