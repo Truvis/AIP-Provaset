@@ -73,7 +73,7 @@ type ColumnChoice struct {
 
 func reportTypeChoices() []ReportTypeChoice {
 	out := []ReportTypeChoice{}
-	for _, t := range core.ReportTypes() {
+	for _, t := range slices.Concat(core.ReportKinds(), []core.ReportType{core.ReportThing, core.ReportFlaw}, core.ReportTypes()) {
 		out = append(out, ReportTypeChoice{Type: t, Label: core.ReportTypeLabel(t), Sections: core.ReportSections(t), Columns: append([]string{}, core.ReportColumns(t)...), Formats: core.ReportFormats(t), Period: core.DefaultPeriod(t)})
 	}
 	return out

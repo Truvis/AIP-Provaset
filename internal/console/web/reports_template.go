@@ -162,7 +162,21 @@ func (s *Server) templateDelete(w http.ResponseWriter, r *Request) error {
 	}
 	err = s.opts.Services.Reports.DeleteTemplate(r.Context(), r.Principal, t.ID)
 	if e := core.AsError(err); e != nil && e.Code == core.CodeConflict { // a plan takes it at each run
-		return s.templateForm(w, r, http.StatusConflict, nil, t, e.Message)
+		stop := e.Message
+		plans, err := s.allPlans(r)
+		if err != nil {
+			return err
+		}
+		var names []string
+		for _, x := range plans {
+			if x.TemplateID == t.ID {
+				names = append(names, core.Visible(x.Name, 60))
+			}
+		}
+		if len(names) > 0 {
+			stop = "It is sent regularly: " + andMore(names, 3) + "."
+		}
+		return s.templateForm(w, r, http.StatusConflict, nil, t, stop)
 	}
 	if err != nil {
 		return err

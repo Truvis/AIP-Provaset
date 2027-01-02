@@ -67,13 +67,10 @@ func attacksAndOneFlaw(t *testing.T, c *client) {
 	if a := c.want("/api/v1/about"); at(a, "database_bytes") == 0.0 || text(a, "version") == "" || at(a, "backup_at") != nil {
 		t.Errorf("the console about itself: %v", a)
 	}
-	// The button on the page of a CVE, as a browser sends it. The page is not
-	// built yet.
-	home := c.r.cfg.Server.PublicURL.String()
-	sent := c.send("POST", "/cve/CVE-2024-6387/brief", "application/x-www-form-urlencoded", strings.NewReader(url.Values{"handling": {"TLP:AMBER"}}.Encode()), "Origin", home, "Referer", home+"/cve/CVE-2024-6387")
-	if sent.status != 303 || !strings.HasPrefix(sent.header.Get("Location"), "/reports/") {
-		t.Fatalf("making a brief: %d %s", sent.status, sent.main())
-	}
+	// The report about one CVE begins on its page.
+	c.page(c.page("/cve/CVE-2024-6387").find(`"(/reports\?type=cve[^"]+)"`), "One CVE", "What to do", "Attacks").submit("/reports", nil, 303, "/reports/"+anID)
+	c.page("/reports?type=cve&for=CVE-2021-44228", "One CVE") // one that no machine has
+	c.call("POST", "/api/v1/reports", map[string]any{"type": "brief", "cve": "CVE-2024-6387", "title": "Threat brief", "formats": []string{"pdf"}}, 201)
 	eventually(t, "a threat brief", func() bool {
 		r := c.want("/api/v1/reports?limit=1")
 		return text(r, "items.0.definition.type") == "brief" && text(r, "items.0.state") == "ready"

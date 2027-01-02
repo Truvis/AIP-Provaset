@@ -10624,6 +10624,13 @@ components:
         type:
           type: string
           enum:
+            - management
+            - work
+            - machine
+            - proof
+            - data
+            - vulnerability
+            - cve
             - executive
             - technical
             - remediation
@@ -11499,6 +11506,13 @@ components:
         type:
           type: string
           enum:
+            - management
+            - work
+            - machine
+            - proof
+            - data
+            - vulnerability
+            - cve
             - executive
             - technical
             - remediation
@@ -16851,6 +16865,13 @@ components:
         type:
           type: string
           enum:
+            - management
+            - work
+            - machine
+            - proof
+            - data
+            - vulnerability
+            - cve
             - executive
             - technical
             - remediation
@@ -16874,6 +16895,7 @@ components:
               - csv
               - xlsx
               - md
+              - txt
               - json
               - zip
         title:
@@ -16922,6 +16944,25 @@ components:
           type: boolean
         cve:
           type: string
+        severities:
+          type: array
+          items:
+            type: string
+            enum:
+              - critical
+              - high
+              - medium
+              - low
+              - info
+              - unknown
+        answers:
+          type: array
+          items:
+            type: string
+        person:
+          type: string
+        vulnerability:
+          type: string
         update_order:
           type: string
         period:
@@ -16968,6 +17009,7 @@ components:
             - csv
             - xlsx
             - md
+            - txt
             - json
             - zip
         name:
@@ -17325,6 +17367,7 @@ components:
               - csv
               - xlsx
               - md
+              - txt
               - json
               - zip
         remarks:
@@ -17417,6 +17460,13 @@ components:
         type:
           type: string
           enum:
+            - management
+            - work
+            - machine
+            - proof
+            - data
+            - vulnerability
+            - cve
             - executive
             - technical
             - remediation
@@ -17450,6 +17500,7 @@ components:
               - csv
               - xlsx
               - md
+              - txt
               - json
               - zip
         period:
