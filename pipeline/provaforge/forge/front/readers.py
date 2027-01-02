@@ -213,7 +213,12 @@ class Handoff:
         self.directory, self.apart, self.older = Path(directory), apart, older
 
     def ask(self, asked: list[Packet]) -> list[Answer]:
-        return [self._one(packet) for packet in asked]
+        out = [self._one(packet) for packet in asked]
+        given = [number for number, packet in enumerate(asked) if packet.kind == "reading" and out[number].status == "ok"]
+        if len(given) == 2 and packets.one_reading(*(out[number].output for number in given)):
+            folder = self.folder(asked[given[1]])
+            out[given[1]] = Answer("waiting", detail=f"the answer in {folder} is that of the other reader, word by word. Take answer.json away and start a fresh reader for this folder")
+        return out
 
     def home(self, packet: Packet) -> Path:
         """The directory in which the folder of a packet stands."""

@@ -287,6 +287,13 @@ def read_handoff(packet: Packet, directory: Path) -> tuple[dict[str, Any], str]:
     return answer, model_of(folder)
 
 
+def one_reading(a: Any, b: Any) -> bool:
+    """Whether two answers have the same claims, word by word. Two readers never write the same sentences about the same pages: one answer was
+    given for both folders then, and what "both readers say" is said once."""
+    some = [sorted(json.dumps(claim, sort_keys=True) for claim in (out.get("claims") or [])) if isinstance(out, dict) else [] for out in (a, b)]
+    return bool(some[0]) and some[0] == some[1]
+
+
 def model_of(folder: Path) -> str:
     named = folder / "model.txt"
     return (named.read_text(encoding="utf-8").strip() if named.is_file() else "") or UNNAMED

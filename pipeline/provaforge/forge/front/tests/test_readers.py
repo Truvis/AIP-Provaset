@@ -220,6 +220,23 @@ def test_readers_apart_find_nothing_of_each_other(tmp_path):
     assert [a.status for a in way.ask(asked)] == ["ok", "waiting", "waiting"]
 
 
+def test_one_answer_for_both_readers_is_one_reading(tmp_path):
+    """Somebody gives the answer of the first reader to the second folder as well. Everything that both have to say was then said once."""
+    way = readers.Handoff(tmp_path, apart=True)
+    asked = [packets.reading(CVE, squid_pages(), label) for label in ("a", "b")]
+    way.ask(asked)
+    output = example("reading")
+    for packet, answer in zip(asked, (output, output | {"claims": output["claims"][::-1]})):
+        answer_in(way.folder(packet), answer)
+    first, second = way.ask(asked)
+    assert first.status == "ok" and second.status == "waiting" and "is that of the other reader, word by word" in second.detail and str(way.folder(asked[1])) in second.detail
+    own = json.loads(json.dumps(output))
+    own["claims"][0]["statement"] += " In other words."
+    answer_in(way.folder(asked[1]), own)
+    assert [a.status for a in way.ask(asked)] == ["ok", "ok"]
+    assert not packets.one_reading({"claims": []}, {"claims": []}), "two readers who find nothing agree"
+
+
 # --- replay
 
 

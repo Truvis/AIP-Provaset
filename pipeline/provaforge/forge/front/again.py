@@ -49,6 +49,8 @@ def claims(work: Path, cve: str) -> tuple[dict[str, Any] | None, list[str]]:
     readings = [_got(folder, packets.reading(cve, given, label)) for label in packets.READERS]
     if None in readings:
         return None, ["the readings behind the claims are not there"]
+    if packets.one_reading(*(got.answer.output for got in readings)):  # type: ignore[union-attr]
+        return None, ["the two readings are one answer, word by word, so nobody has read the pages a second time"]
     made = compare.compare(cve, given, readings, made_at=there["made_at"], unread=pages.unread(evidence), rows=chain.base_rows(work, cve)["rows"])  # type: ignore[arg-type]
     if there.get("unknown_settings"):  # looked up in a manual, which is not asked again
         made["unknown_settings"] = there["unknown_settings"]

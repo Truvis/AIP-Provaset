@@ -64,6 +64,13 @@ def test_a_reading_that_is_gone(filled):
     assert again.claims(work, CVE) == (None, ["the readings behind the claims are not there"])
 
 
+def test_a_second_reading_that_is_the_first_one(filled):
+    work, folder = filled  # noqa: F811
+    first = read_json(folder.readings / "a.json")
+    change(folder.readings / "b.json", lambda d: d.update(output=first["output"]))
+    assert again.claims(work, CVE) == (None, ["the two readings are one answer, word by word, so nobody has read the pages a second time"])
+
+
 # --- the packages of a maker
 
 
