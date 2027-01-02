@@ -61,17 +61,21 @@ scheme=http
         echo "Acquire::http::Proxy \"$http_proxy_url\";"
     fi
 } > "$conf"
+# Through a proxy everything goes over https. Without one most archives have http alone, and
+# snapshot.ubuntu.com has https alone.
+only_https=http
 if [ -s "$ca" ]; then
-    scheme=https
+    only_https=https
+    if [ -n "$https_proxy_url" ]; then scheme=https; fi
 fi
 
 write_sources() {
-    # $1 is the URL scheme.
+    # $1 is the URL scheme, and $2 the one of an archive that has https alone.
     rm -f /etc/apt/sources.list.d/*
-    sed "s,^,deb [check-valid-until=no] $1://," "$lines" > /etc/apt/sources.list
+    sed -e "s,^snapshot\.ubuntu\.com/,deb [check-valid-until=no] $2://&,; t" -e "s,^,deb [check-valid-until=no] $1://," "$lines" > /etc/apt/sources.list
 }
 
-write_sources "$scheme"
+write_sources "$scheme" "$only_https"
 apt-get update
 
 debs=/tmp/lab-debs
@@ -93,5 +97,5 @@ if [ "${LAB_TRIM:-}" = 1 ]; then
 fi
 
 # Leave the image with the pinned source recorded and no build-time settings.
-write_sources http
+write_sources http http
 rm -rf "$conf" "$lines" "$debs" /var/lib/apt/lists/* /var/cache/apt/*.bin /var/cache/apt/archives/*.deb
