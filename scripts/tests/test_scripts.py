@@ -245,7 +245,7 @@ class EveryScript(ScriptTest):
         self.assertEqual(self.box.calls(), [])
 
     def test_what_a_script_names_in_the_console_is_there(self) -> None:
-        """"Get new content now" stood in update-content.sh for two weeks after the button had another name."""
+        """"A button got another name, and update-content.sh went on naming the old one."""
         pages = "".join(p.read_text(encoding="utf-8") for p in (REPO / "internal" / "console" / "web").rglob("*") if p.suffix in (".html", ".go") and not p.name.endswith("_test.go"))
         named = []
         for name in SCRIPTS:
