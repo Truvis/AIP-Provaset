@@ -244,6 +244,33 @@ def test_the_name_of_the_repository():
 # --- two runs at once, and runs that were cut off ------------------------------------------------------
 
 
+def test_a_branch_that_begins_before_the_clone_does(origin, clone, tmp_path, monkeypatch):
+    """A session in the cloud gets the last fifty commits. The branch of a run that was cut off could not be finished then, and a change
+    outside of content/ on it was not seen."""
+    early = clone("early", "daily/2027-01-04")
+    ledger.add(put_off("CVE-2026-0001", day="2027-01-04"), early / "content/ledger.jsonl")
+    tree.save(DAY)
+    busy = clone("busy")
+    for number in range(4):
+        (busy / "README.md").write_text(f"{number}\n")
+        git(busy, "add", "-A")
+        git(busy, "commit", "--quiet", "-m", f"{number}")
+    git(busy, "push", "--quiet", "origin", "main")
+    git(tmp_path, "clone", "--quiet", "--depth", "2", f"file://{origin}", "fresh")
+    here = tmp_path / "fresh"
+    git(here, "config", "user.name", "Jane Example")
+    git(here, "config", "user.email", "jane@example.org")
+    monkeypatch.setattr(tree, "CLONE", here)
+    tree.fetch()
+    git(here, "switch", "--quiet", "-C", "daily/2027-01-04", "origin/daily/2027-01-04")
+    assert git(here, "rev-parse", "--is-shallow-repository") == "true"
+    code, said = go(StandIn(origin), here)
+    assert code == 0 and "CVE-2026-0001" in main_of(origin), said
+    git(here, "switch", "--quiet", "--orphan", "daily/2027-01-05")
+    with pytest.raises(PipelineError, match="nothing in common"):
+        tree.only_content()
+
+
 def test_two_runs_at_once_do_not_stop_each_other(origin, clone):
     """Every run writes at the end of one file. Joined by hand the order was refused, and the request stayed open for ever."""
     hub = StandIn(origin)

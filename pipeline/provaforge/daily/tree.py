@@ -49,11 +49,22 @@ def may_change(path: str) -> bool:
     return bool(CHECK.fullmatch(path) or PROOF.fullmatch(path) or TEST.fullmatch(path)) or path == LEDGER
 
 
+def _left_main(at: Path | None = None, base: str = MAIN) -> str:
+    """The commit at which this branch has left main. A session in the cloud has the last commits only, and an older branch may begin
+    before them: then the rest is fetched once. Without an answer nobody could say what the branch has changed."""
+    start = _said("merge-base", base, "HEAD", at=at)
+    if not start and _said("rev-parse", "--is-shallow-repository", at=at) == "true":
+        git("fetch", "-q", "--unshallow", "origin", at=at, check=False, timeout=900)
+        start = _said("merge-base", base, "HEAD", at=at)
+    if not start:
+        raise PipelineError(f"this branch has nothing in common with {base}")
+    return start
+
+
 def outside(at: Path | None = None, base: str = MAIN) -> list[str]:
     """Files that are not as main has them and that no run may change: written and not saved, or in a commit of this branch."""
     loose = [line[3:].split(" -> ")[-1] for line in git("status", "--porcelain", "--untracked-files=all", at=at).decode("utf-8", "replace").splitlines()]
-    start = _said("merge-base", base, "HEAD", at=at)
-    committed = git("diff", "--name-only", "--no-renames", start, "HEAD", at=at).decode("utf-8", "replace").splitlines() if start else []
+    committed = git("diff", "--name-only", "--no-renames", _left_main(at, base), "HEAD", at=at).decode("utf-8", "replace").splitlines()
     return sorted({path for path in [*loose, *committed] if not may_change(path)})
 
 
@@ -83,9 +94,7 @@ def join(at: Path | None = None) -> bool:
     """Takes main in when it has moved on, because GitHub merges only what has everything of main. The lines of main come first in the
     ledger, those of this branch behind them. True when something was done."""
     here = at or CLONE
-    start = _said("merge-base", MAIN, "HEAD", at=here)
-    if not start:
-        raise PipelineError(f"this branch has nothing in common with {MAIN}")
+    start = _left_main(here)
     if start == _said("rev-parse", MAIN, at=here):
         return False
     if start == _said("rev-parse", "HEAD", at=here):
