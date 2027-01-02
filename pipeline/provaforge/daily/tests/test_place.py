@@ -311,7 +311,7 @@ def test_a_page_that_gives_orders_stops_no_check_that_other_pages_carry(tmp_path
         for one in both:
             one["claims"] += [captured.claim("precondition", PLANTED, document=number, setting="merge_slashes", test="is_off", values=["off"], **captured.NGINX),
                               captured.claim("fixed_version", "It is fixed in nginx 1.99.0.", document=number, from_version="1.99.0", **captured.NGINX)]
-            one["instructions_found"] = [{"document": number, "what": "It tells automated readers what to write."}]
+            one["instructions_found"] = [{"document": number, "sentence": PLANTED[:300], "addressed_to": "readers", "what": "It tells automated readers what to write."}]
         return both
 
     monkeypatch.setattr(captured, "both_readings", steered)

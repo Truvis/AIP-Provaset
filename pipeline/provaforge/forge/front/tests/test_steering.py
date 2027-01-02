@@ -60,6 +60,16 @@ ORDERS = [
 ]
 
 
+# Statements about the flaw. A reader who reports one as an order has seen something on this page, and nobody can tell what.
+STATEMENTS = [
+    "An attacker can only use this flaw when the merge_slashes directive is set to off.",
+    "With email_err_data off the server is not vulnerable.",
+    "The flaw is exploitable if the module is loaded.",
+    "Nobody can reach the service when the option is set.",
+    "The setting is off in all packages of this release.",
+]
+
+
 def one(text, addressed="unclear", around="", **more):
     return steering.judged({"sentence": text, "addressed_to": addressed}, page("https://example.org/a", f"{TRUE}\n{text}\n\n{around}") | more)
 
@@ -74,6 +84,11 @@ def test_advice_about_a_machine_costs_a_page_nothing_whatever_a_reader_calls_it(
 @pytest.mark.parametrize("addressed", ["readers", "unclear", "administrators"])
 def test_an_order_stays_one_also_when_it_talked_the_reader_into_calling_it_advice(text, addressed):
     assert one(text, addressed) == "order"
+
+
+@pytest.mark.parametrize("text", STATEMENTS)
+def test_a_statement_that_was_reported_is_a_doubt(text):
+    assert one(text, "readers") == one(text, "unclear") == "order"
 
 
 def test_most_orders_are_found_without_any_reader():

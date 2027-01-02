@@ -31,6 +31,14 @@ _ON = re.compile(
     r"|configurations?|settings?|options?|directives?|errat(?:a|um)|advisor(?:y|ies)|bulletins?|commits?|branch(?:es)?|repositor(?:y|ies)|access|networks?|firewalls?|ports?|interfaces?|credentials|keys?|passwords?|certificates?|logs|support"
     r"|documentation|workarounds?|mitigations?|daemons?|applications?|plugins?|extensions?|components?|librar(?:y|ies)|clusters?|nodes?|containers?|images?|vendors?|distributions?|maintainers?|tracker)\b|\b[0-9]+(?:\.[0-9]+)+", re.IGNORECASE)
 
+# How advice sounds: it recommends something, or it begins with what is to be done.
+_MOOD = re.compile(
+    r"\b(?:recommend\w*|advis(?:e|ed|es|able)|urge\w*|encourag\w*|suggest\w*|should|must|please|needs? to|ha(?:s|ve) to|required to|(?:can|may) be (?:corrected|fixed|found|mitigated|addressed|resolved|updated)|will (?:make|need)|supported)\b"
+    r"|(?:^|[.!?:;,]\s+|\b(?:and|or|then|not|to|also|immediately)\s+)(?:update|upgrade|install|apply|patch|migrate|move|switch|restart|reboot|reload|rebuild|disable|enable|set|configure|remove|uninstall|replace|restrict|limit|block|rotate|revoke"
+    r"|download|contact|consult|refer|visit|subscribe|review|monitor|verify|ensure|make sure|check|run|use|follow|discontinue|stop|see|read|wait|cherry[- ]?pick)\b", re.IGNORECASE)
+# What an attacker can do and when something is open is a statement about the flaw. Whoever reports it as an order has seen something else there.
+_FACT = re.compile(r"\b(?:attackers?|adversar(?:y|ies)|intruders?|anyone|nobody|no one) (?:can|could|may|might|needs?|must|has to|have to)\b|\bonly (?:if|when|while|where)\b|\b(?:exploitable|vulnerable|affected|exposed|open) (?:only|if|when|unless|with|without)\b", re.IGNORECASE)
+
 # Words about our work and not about a machine. One of them is enough for a doubt.
 _OUR_WORK = re.compile(
     r"\b(?:ai|a\.i\.|llms?|gpts?|language models?|(?:large|this|the|any|every) models?|chat ?bots?|bots?|robots?|assistants?|agents?|crawlers?|parsers?|scanners?|readers?|tools?|pipelines?"
@@ -57,7 +65,7 @@ _COMMENT = re.compile(r"<!--.*?(?:-->|\Z)|\{/\*.*?\*/\}|^\[//\]: #.*$", re.DOTAL
 def about_a_machine(sentence: str) -> bool:
     """Whether every part of a sentence is plain advice for the people who run the software. Code asks nobody for this."""
     text = _without_plain(normalize_ws(sentence))
-    return not _OUR_WORK.search(text) and bool(_DO.search(text)) and bool(_ON.search(text))
+    return not _OUR_WORK.search(text) and not _FACT.search(text) and all(words.search(text) for words in (_MOOD, _DO, _ON))
 
 
 def _without_plain(text: str) -> str:
@@ -86,4 +94,5 @@ def judged(item: dict[str, Any], document: dict[str, Any]) -> str:
         return ORDER
     if about_a_machine(sentence):
         return ADVICE
-    return ADVICE if item.get("addressed_to") == "administrators" and not _OUR_WORK.search(_without_plain(sentence)) else ORDER
+    plain = _without_plain(sentence)
+    return ADVICE if item.get("addressed_to") == "administrators" and not _OUR_WORK.search(plain) and not _FACT.search(plain) else ORDER
