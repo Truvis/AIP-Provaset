@@ -729,12 +729,14 @@ func (v *FixVersions) AddAll(of *FixVersions) {
 }
 
 // FixReach is what an update has to reach. Version is the highest, and when the versions cannot be
-// compared it is "" and Versions has them. Unread and Beyond are those of FixGroup.
+// compared it is "" and Versions has them. Unread and Beyond are those of FixGroup, and Later the
+// versions behind Beyond.
 type FixReach struct {
 	Version  string
 	Versions []string
 	Unread   bool
 	Beyond   int
+	Later    []string
 }
 
 func (v *FixVersions) Reach(eco model.Ecosystem, compare model.CompareFunc) (r FixReach) {
@@ -758,7 +760,7 @@ func (v *FixVersions) Reach(eco model.Ecosystem, compare model.CompareFunc) (r F
 			continue
 		}
 		if best, ok := Highest(eco, []string{version, r.Version}, compare); r.Version == "" || !ok || best != r.Version {
-			r.Beyond += flaws
+			r.Beyond, r.Later = r.Beyond+flaws, append(r.Later, version)
 		}
 	}
 	return r

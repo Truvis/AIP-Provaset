@@ -8,7 +8,7 @@ The Go that makes each of them stands in partsSample of that test. */}}
 <div class="grid wide-g">
 <section class="plain" id="p-sev"><div class="ph"><h2>sev</h2></div><p class="tags">{{range .Levels}}{{template "sev" .}} {{end}}</p></section>
 <section class="plain" id="p-answer"><div class="ph"><h2>answer, answer-lg</h2></div><p class="tags">{{range .Answers}}{{template "answer" .}} {{end}}</p><p class="averd">{{range .Answers}}{{template "answer-lg" .}} {{end}}</p></section>
-<section class="plain" id="p-state"><div class="ph"><h2>pill, pill-on, attacked, attacked-since, who</h2></div><p class="tags">{{template "pill" "Accepted"}} {{template "pill-on" "Running"}} {{template "attacked"}} {{template "attacked-since" "2 December 2026"}} {{template "attacked-since" ""}}</p><p class="tags">{{range .Who}}{{template "who" .}} {{end}}</p></section>
+<section class="plain" id="p-state"><div class="ph"><h2>pill, pill-on, not-reviewed, attacked, attacked-since, who</h2></div><p class="tags">{{template "pill" "Accepted"}} {{template "pill-on" "Running"}} {{template "not-reviewed"}} {{template "attacked"}} {{template "attacked-since" "2 December 2026"}} {{template "attacked-since" ""}}</p><p class="tags">{{range .Who}}{{template "who" .}} {{end}}</p></section>
 <section class="plain" id="p-scale"><div class="ph"><h2>scale, mid, five</h2></div>{{range .Scales}}<p>{{template "scale" .}}</p>{{end}}{{template "mid" .Mid}}{{range .Fives}}{{template "five" .}}{{end}}</section>
 <section class="plain" id="p-result"><div class="ph"><h2>result</h2></div><div class="grid">{{range .Results}}{{template "result" .}}{{end}}</div></section>
 <section class="plain" id="p-facts"><div class="ph"><h2>facts</h2></div>{{template "facts" .Facts}}</section>

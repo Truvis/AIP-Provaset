@@ -207,6 +207,16 @@ func ConditionsOf(f Finding, r *model.Finding, det *model.Detection, account str
 	if r == nil || f.Origin == OriginFeed {
 		return list
 	}
+	if r.Automatic != nil { // the scan has put its condition among taken, in the words that may stand here
+		more := takenOf(f, taken, false)
+		for i := range more {
+			if more[i].State == ConditionNotRead && strings.HasPrefix(more[i].Needs, model.UnreadTitle) {
+				more[i].Command = commandToRead(r.MissingFacts, account)
+			}
+		}
+		taken = nil
+		return append(list, more...)
+	}
 
 	chain := ChainOf(r, det, f.OS)
 	for _, l := range chain.Links {
@@ -239,14 +249,6 @@ func ConditionsOf(f Finding, r *model.Finding, det *model.Detection, account str
 		default:
 			c.State = ConditionThere
 		}
-		if r.Automatic != nil { // the words of a check that nobody has read stand on its own page alone
-			if c.Keep = ""; c.State == ConditionNotThere {
-				c.State = ConditionNotRead
-			}
-			if l.Kind != LinkMitigation {
-				c.Needs = "What an automatic check looks for"
-			}
-		}
 		list = append(list, c)
 	}
 	return list
@@ -261,7 +263,7 @@ func takenOf(f Finding, taken [][]model.ConditionRead, told bool) (out []Applies
 	shut := !f.Answer().Counts()
 	for _, one := range taken {
 		state, proven, by := model.StateOf(one)
-		if by < 0 || one[by].Shape == model.ShapeCheck && (told || state == ConditionThere) {
+		if by < 0 || one[by].Shape == model.ShapeCheck && (told || state == ConditionThere) && !strings.HasPrefix(one[by].Asks, model.UnreadTitle) {
 			continue
 		}
 		c := one[by]

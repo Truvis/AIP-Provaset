@@ -10345,6 +10345,8 @@ components:
               type: string
         needs:
           type: string
+        unread:
+          type: boolean
     AppliesCondition:
       type: object
       required:
@@ -11057,6 +11059,10 @@ components:
           type: boolean
         took_over:
           type: boolean
+        denied:
+          anyOf:
+            - $ref: '#/components/schemas/Denied'
+            - type: "null"
     BasketBody:
       type: object
       required:
@@ -11794,6 +11800,8 @@ components:
             type: string
         automatic:
           type: boolean
+        denied:
+          type: string
         lowering:
           type: string
         links:
@@ -12911,6 +12919,13 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Request'
+    Denied:
+      type: object
+      properties:
+        source:
+          type: string
+        fixed_version:
+          type: string
     Detection:
       type: object
       required:
@@ -17002,6 +17017,8 @@ components:
           type: string
         through:
           type: string
+        unread:
+          type: boolean
         source:
           $ref: '#/components/schemas/RowSource'
         feed_time:
@@ -19916,6 +19933,10 @@ components:
             - unknown
         used_in_attacks:
           type: boolean
+        unread:
+          type: boolean
+        unread_rating:
+          type: boolean
         machines:
           type: integer
         machine_names:
@@ -22259,6 +22280,8 @@ components:
           type: boolean
         beyond:
           type: integer
+        unread_rating:
+          type: boolean
         severity:
           type: string
           enum:
@@ -22801,6 +22824,8 @@ components:
           type: boolean
         beyond:
           type: integer
+        unread_rating:
+          type: boolean
         severity:
           type: string
           enum:

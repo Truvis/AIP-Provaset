@@ -1453,6 +1453,8 @@ type Vulnerabilities interface {
 
 type VulnerabilityReader interface {
 	VulnCells(ctx context.Context, f FindingFilter) ([]VulnCell, error)
+	VulnUnread(ctx context.Context, f FindingFilter) ([]VulnUnread, error)
+	VulnLater(ctx context.Context, f FindingFilter, thing Fix, versions []string) ([]VulnFlaw, error)
 	VulnExceptions(ctx context.Context, thing Fix) ([]string, error)
 	VulnTexts(ctx context.Context, text string) ([]Fix, error)
 	VulnDates(ctx context.Context, f FindingFilter) ([]VulnPlace, error)

@@ -57,6 +57,35 @@ func (t *deskTx) VulnCells(ctx context.Context, q core.FindingFilter) ([]core.Vu
 	return out, nil
 }
 
+func (t *deskTx) VulnUnread(ctx context.Context, q core.FindingFilter) ([]core.VulnUnread, error) {
+	w, done := t.open(ctx)
+	defer done()
+	q.States = []core.FindingState{core.FindingOpen}
+	list, err := w.matching(q)
+	n := map[core.VulnUnread]int{}
+	for _, f := range list {
+		if f.Unread || f.Applies != nil && f.Applies.Unread {
+			n[core.VulnUnread{Fix: f.Fix, Answer: f.Answer(), Severity: f.Severity, Own: f.Unread}]++
+		}
+	}
+	out := make([]core.VulnUnread, 0, len(n))
+	for c, n := range n {
+		c.N = n
+		out = append(out, c)
+	}
+	return out, err
+}
+
+func (t *deskTx) VulnLater(ctx context.Context, q core.FindingFilter, thing core.Fix, versions []string) ([]core.VulnFlaw, error) {
+	w, done := t.open(ctx)
+	defer done()
+	lists, err := w.ofThings(q, []core.Fix{thing})
+	if err != nil {
+		return nil, err
+	}
+	return w.eachFlaw(slices.DeleteFunc(lists[0], func(f *finding) bool { return !f.Unread || !slices.Contains(versions, f.FixedVersion) })), nil
+}
+
 func (t *deskTx) VulnTexts(ctx context.Context, text string) ([]core.Fix, error) {
 	w, done := t.open(ctx)
 	defer done()
@@ -251,7 +280,7 @@ func (t *deskTx) VulnPlaces(ctx context.Context, q core.FindingFilter, things []
 				}
 			}
 		}, things[i].Ecosystem)
-		p.FixedVersion, p.Versions, p.Unread, p.Beyond = r.Version, r.Versions, r.Unread, r.Beyond
+		p.FixedVersion, p.Versions, p.Unread, p.Beyond, p.Later = r.Version, r.Versions, r.Unread, r.Beyond, r.Later
 	}
 	return out, nil
 }

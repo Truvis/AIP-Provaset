@@ -193,7 +193,7 @@ func onlyMore(t *testing.T, before, after model.TargetReport) (changed []model.F
 // saidOf is what a finding has of an added detection, without the links.
 func saidOf(f *model.Finding) model.Automatic {
 	said := *f.Automatic
-	said.References = nil
+	said.References, said.Found, said.Before = nil, nil, nil
 	return said
 }
 
@@ -306,14 +306,14 @@ func TestWhatIsAdded(t *testing.T) {
 			model.Automatic{Verdict: model.VerdictExposed, Basis: model.BasisConditionMet, Text: "mode is open"}, model.Counts{Exposed: 1}},
 		{"the setting is shut, and version data knew the flaw", affected, "closed", check(), model.VerdictExposed, model.BasisUnconditional, model.FindingRows,
 			model.Automatic{Verdict: model.VerdictAffectedExposureUnknown, Basis: model.BasisExposureUnknown, HeldBack: model.VerdictAffectedNotExposed,
-				Text: "Only if: mode is open. The setting was read and looks shut, and that does not count, because no person has read this detection"}, model.Counts{Exposed: 1}},
+				Text: "Only if: mode is open. What was read looks shut, and that does not count, because no person has read this detection"}, model.Counts{Exposed: 1}},
 		{"the setting cannot be read", affected, "", check(), model.VerdictExposed, model.BasisUnconditional, model.FindingRows,
-			model.Automatic{Verdict: model.VerdictAffectedExposureUnknown, Basis: model.BasisExposureUnknown, Text: "Only if: mode is open. That could not be read"}, model.Counts{Exposed: 1}},
+			model.Automatic{Verdict: model.VerdictAffectedExposureUnknown, Basis: model.BasisExposureUnknown, Text: "Only if: mode is open. /etc/sysctl.d/demo.conf could not be opened"}, model.Counts{Exposed: 1}},
 		{"the update is there and leaves the door open", clean, "open", check(), model.VerdictExposed, model.BasisConditionMet, model.FindingDetection,
-			model.Automatic{Verdict: model.VerdictExposed, Basis: model.BasisConditionMet, Text: "mode is open"}, model.Counts{Exposed: 1}},
+			model.Automatic{Verdict: model.VerdictExposed, Basis: model.BasisConditionMet, Text: "mode is open", Denied: &model.Denied{Source: "test-feed", Fixed: "0.9-1"}}, model.Counts{Exposed: 1}},
 		{"nobody else knows the flaw, and the setting is shut", silent, "closed", check(), model.VerdictAffectedExposureUnknown, model.BasisExposureUnknown, model.FindingDetection,
 			model.Automatic{Verdict: model.VerdictAffectedExposureUnknown, Basis: model.BasisExposureUnknown, HeldBack: model.VerdictAffectedNotExposed,
-				Text: "Only if: mode is open. The setting was read and looks shut, and that does not count, because no person has read this detection"}, model.Counts{AffectedExposureUnknown: 1, Exposed: 1}},
+				Text: "Only if: mode is open. What was read looks shut, and that does not count, because no person has read this detection"}, model.Counts{AffectedExposureUnknown: 1, Exposed: 1}},
 		{"versions alone", silent, "open", detection(t, flaw, automatically), model.VerdictExposed, model.BasisUnconditional, model.FindingDetection,
 			model.Automatic{Verdict: model.VerdictExposed, Basis: model.BasisUnconditional, Text: "The installed version has the flaw"}, model.Counts{Exposed: 2}},
 	} {
@@ -338,8 +338,8 @@ func TestWhatIsAdded(t *testing.T) {
 			if c.kind == model.FindingDetection && f.Review != model.AutomaticReview {
 				t.Errorf("review %q", f.Review)
 			}
-			if c.verdict == model.VerdictAffectedExposureUnknown && len(f.MissingFacts) == 0 {
-				t.Error("no missing fact")
+			if len(f.MissingFacts) > 0 { // what was read is not missing
+				t.Errorf("missing: %q", f.MissingFacts)
 			}
 			if after.Counts != c.counts {
 				t.Errorf("counts %+v, want %+v", after.Counts, c.counts)

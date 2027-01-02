@@ -295,6 +295,9 @@ func (b *builder) links(f frozen.Finding, c frozen.Chain) []Link {
 	for _, l := range c.Links {
 		x := Link{Wire: wire}
 		check := func(a, z string) { x.Check = text(strong(a+" "), plain(z)) }
+		if c.Automatic {
+			l = readable(l)
+		}
 		described := sentence(l.Text, 300)
 		if described == "" {
 			described = "The words of the detection are no longer in the content."
@@ -314,6 +317,10 @@ func (b *builder) links(f frozen.Finding, c frozen.Chain) []Link {
 			case frozen.OutcomeStops:
 				check("Not met.", cmp.Or(vis(l.Short, 200), described+" That is not so here."))
 			case frozen.OutcomeUnknown:
+				if c.Automatic && len(l.Missing) == 0 { // everything was read
+					check("Not known.", described+" What was read looks shut, and that does not count, because no person has read this check.")
+					break
+				}
 				check("Not known.", described+" A value that decides about it could not be read.")
 			}
 		case frozen.LinkMitigation:
@@ -369,6 +376,9 @@ func (b *builder) links(f frozen.Finding, c frozen.Chain) []Link {
 		model.VerdictVersionUnknown:          "The package is installed. Whether it has the flaw is not known.",
 		model.VerdictPotential:               "A banner is no proof. Access over SSH gives a firm answer.",
 	}[f.Verdict]
+	if c.Automatic && f.Verdict == model.VerdictAffectedExposureUnknown && !slices.ContainsFunc(c.Links, func(l frozen.Link) bool { return len(l.Missing) > 0 }) {
+		then = "What was read looks shut. Only a check that a person has read may say so."
+	}
 	end.Then = append(end.Then, Line{Spans: text(plain(then))})
 	weight := text(quiet("Severity "), strong(severity(f, c)), quiet(". Priority "), strong(level(f.Priority)), quiet("."))
 	if f.Verdict == model.VerdictAffectedNotExposed {
@@ -380,6 +390,50 @@ func (b *builder) links(f frozen.Finding, c frozen.Chain) []Link {
 	}
 	end.Then = append(end.Then, Line{Spans: weight})
 	return append(out, end)
+}
+
+// unreadable stands for words of a check that no person has read, when they are no plain sentence.
+const unreadable = "Its words have a command, an address or a claim in them, and stand on the page of the check."
+
+// readable is a link of such a check with its sentences alone (model.PlainWords).
+func readable(l frozen.Link) frozen.Link {
+	plain := func(s string) string {
+		if s != "" && model.PlainWords(s) == "" {
+			return unreadable
+		}
+		return s
+	}
+	l.Text, l.Short, l.Quotes = plain(l.Text), plain(l.Short), slices.Clone(l.Quotes)
+	for i := range l.Quotes {
+		l.Quotes[i].Quote = plain(l.Quotes[i].Quote)
+	}
+	return l
+}
+
+// namesFixed says who names the first fixed version. What an automatic check gives as its source
+// it has filled in itself: only the check says it.
+func namesFixed(f frozen.Finding, c frozen.Chain, behind string) []Line {
+	if !c.Automatic {
+		return one(plain(feedName(c.Source)+" names "), version(f.Fixed), plain(" as the first fixed version of "+vis(f.Fix.Package, 80)+behind))
+	}
+	out := one(plain("The check names "), version(f.Fixed), plain(" as the first fixed version of "+vis(f.Fix.Package, 80)+", and gives "+inside(feedName(c.Source))+" as its source."))
+	return append(out, denied(c)...)
+}
+
+// inside is the name of a feed in the middle of a sentence.
+func inside(name string) string {
+	if rest, ok := strings.CutPrefix(name, "The "); ok {
+		return "the " + rest
+	}
+	return name
+}
+
+// denied is the word of the maker beside that of an automatic check.
+func denied(c frozen.Chain) []Line {
+	if c.Denied == "" {
+		return nil
+	}
+	return one(attend(vis(c.Denied, 300) + ". Only this check says otherwise."))
 }
 
 func one(spans ...Span) []Line { return []Line{{Spans: spans}} }
@@ -472,21 +526,28 @@ func (b *builder) versionLink(x *Link, f frozen.Finding, c frozen.Chain, l froze
 		check("No fixed version.", "The installed package has the flaw, and the vendor has no fix for this release.")
 		x.Reads = []Line{{Spans: text(quiet("Installed "), version(f.Installed))}, {Small: true, Spans: text(quiet("Package " + pkg))}}
 		x.Rests = one(plain(feedName(c.Source) + " names no fixed version of " + vis(f.Fix.Package, 80) + " for " + platform(f.Fix) + "."))
+		if c.Automatic {
+			check("No fixed version.", "The check calls the installed package affected, and names no repair.")
+			x.Rests = append(one(plain("The check names no fixed version of "+vis(f.Fix.Package, 80)+", and gives "+inside(feedName(c.Source))+" as its source.")), denied(c)...)
+		}
 	case f.Fix.Kind == core.FixSubscription:
 		paid := core.WordsOfPaid(f.Fix)
 		check(paid.State, paid.Where)
 		old, fixed := versions(f.Installed, f.Fixed)
 		x.Reads = []Line{{Spans: append(text(quiet("Installed ")), old...)}, {Spans: append(text(quiet("Fixed for subscribers in ")), fixed...)}, {Small: true, Spans: text(quiet("Package " + pkg))}}
-		x.Rests = one(plain(feedName(c.Source)+" names "), version(f.Fixed), plain(" as the first fixed version of "+vis(f.Fix.Package, 80)+", for subscribers. "+paid.Number))
+		x.Rests = namesFixed(f, c, ", for subscribers. "+paid.Number)
 	default:
 		check("Older than the fix.", "The installed package has the flaw.")
+		if c.Automatic {
+			check("Older than the fix that the check names.", "Only the check says that the installed package has the flaw.")
+		}
 		old, fixed := versions(f.Installed, f.Fixed)
 		x.Reads = []Line{{Spans: append(text(quiet("Installed ")), old...)}, {Spans: append(text(quiet("Fixed in ")), fixed...)}, {Small: true, Spans: text(quiet("Package " + pkg))}}
 		where := ""
 		if p := platform(f.Fix); p != "" {
 			where = " for " + p
 		}
-		x.Rests = one(plain(feedName(c.Source)+" names "), version(f.Fixed), plain(" as the first fixed version of "+vis(f.Fix.Package, 80)+where+"."))
+		x.Rests = namesFixed(f, c, where+".")
 	}
 	if c.Link != "" {
 		x.Rests = append(x.Rests, source(c.Link))

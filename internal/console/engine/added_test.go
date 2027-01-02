@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -296,4 +297,72 @@ func same(a, b []string) bool { return len(a) == len(b) && has(a, b) }
 
 func has(list, some []string) bool {
 	return !slices.ContainsFunc(some, func(s string) bool { return !slices.Contains(list, s) })
+}
+
+// TestALineSaysWhatTheUpdateEnds: two flaws of a package are repaired in its update, two wait for the
+// maker, and two are repaired only in a later version that checks name which nobody has read. Each of
+// the six applies because such a check says so. The list, the dashboard and the news of the scan name
+// one version, that of the maker, count what it ends and no more, and say that nobody has read where
+// the worst word of the line comes from.
+func TestALineSaysWhatTheUpdateEnds(t *testing.T) {
+	files := map[string][]string{"debian 12": {`{"package":"openssl","fixed":{"3.0.12-1":["2099-0001"],"3.0.13-1":["2099-0002"]},"unfixed":["2099-0003","2099-0004"]}`},
+		"meta": {`{"id":"2099-0001","title":"First flaw","severity":"high"}`, `{"id":"2099-0002","title":"Second flaw","severity":"low"}`}, "programs": ofPrograms}
+	var checks []*model.Detection
+	for i, fixed := range []string{"3.0.12-1", "3.0.13-1", "9.9-1", "9.9-1", "9.9-1", "9.9-1"} {
+		checks = append(checks, automaticCheck(fmt.Sprintf("CVE-2099-%04d", i+1), "openssl", fixed))
+	}
+	checks[4].Severity.Label = model.LevelCritical
+	checks = append(checks, automaticCheck("CVE-2099-0100", "vim", "9.1-1"))
+	b := newBench(t, onDisk)
+	b.set = withAutomatic(feedSet(t, 1, files), 1, checks...)
+	b.start()
+	m, d := b.disk("web-01")
+	d.write("12", "libssl3 openssl 3.0.11-1", "vim vim 9.0-1")
+	other, d := b.disk("web-02")
+	d.write("12", "libssl3 openssl 3.0.12-1")
+	scan := b.scan(m, other)
+	s := core.NewVulnService(b.store, b.engine, b.content, nil, b.scans, b.notices, b.time)
+	lines := func(f core.VulnFilter) map[string]core.Vulnerability {
+		list, err := s.List(bg, viewer, f, 1)
+		no(t, err)
+		out := map[string]core.Vulnerability{}
+		for _, v := range list.Items {
+			out[v.Name] = v
+		}
+		return out
+	}
+	for where, f := range map[string]core.VulnFilter{"everywhere": {}, "on one machine": {Machine: m.ID}} {
+		got := lines(f)
+		if v := got["OpenSSL"]; v.FixedVersion != "3.0.13-1" || v.Do != "Update to 3.0.13-1" || v.Unread || v.Waiting != 2 || v.Beyond != 2 || v.Applied() != 6 || v.Left.Yes != 4 || v.Left.Total() != 4 || v.Closes() != 2 ||
+			v.Severity != model.LevelCritical || !v.UnreadRating || !v.NotReviewed() {
+			t.Errorf("%s: %+v", where, v)
+		}
+		if v := got["vim"]; v.Do != "Not reviewed: update to 9.1-1" || !v.Unread || !v.UnreadRating || v.NotReviewed() || v.Closes() != 1 {
+			t.Errorf("%s: %+v", where, v)
+		}
+	}
+	home, err := s.Home(bg, viewer)
+	no(t, err)
+	if home.FirstApplied != 3 || home.FirstLeft != 4 {
+		t.Errorf("the dashboard says that %d end and %d are left", home.FirstApplied, home.FirstLeft)
+	}
+	news, err := s.OfScan(bg, viewer, scan.ID)
+	no(t, err)
+	said := map[string]core.ScanNewsRow{}
+	for _, x := range news.New {
+		said[x.Title] = x
+	}
+	if x := said["OpenSSL is out of date"]; x.Do != "Update to 3.0.13-1" || x.Version != "3.0.13-1" || x.Unread || !x.UnreadRating || !x.NotReviewed() {
+		t.Errorf("the news: %+v", x)
+	}
+	if x := said["vim is out of date"]; x.Do != "Not reviewed: update to 9.1-1" || x.Version != "9.1-1" || !x.Unread || x.NotReviewed() {
+		t.Errorf("the news: %+v", x)
+	}
+
+	// Without these checks nothing of it is marked, and nothing is beyond.
+	b.pull(feedSet(t, 2, files))
+	b.scan(m, other)
+	if v := lines(core.VulnFilter{})["OpenSSL"]; v.Severity != model.LevelHigh || v.UnreadRating || v.Unread || v.Beyond != 0 || v.Left.Total() != 2 {
+		t.Errorf("without them: %+v", v)
+	}
 }

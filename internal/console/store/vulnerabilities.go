@@ -209,6 +209,63 @@ func (t *tx) vulnCells(ctx context.Context, f core.FindingFilter) ([]core.VulnCe
 	return append(out, rows...), err
 }
 
+func (t *tx) VulnUnread(ctx context.Context, f core.FindingFilter) ([]core.VulnUnread, error) {
+	return keep(t, "unread things", f, "", "", func() ([]core.VulnUnread, error) { return t.vulnUnread(ctx, f) })
+}
+
+// vulnUnread reads the findings that two small indexes name, one by one. There are none before
+// somebody trusts a key that may only add.
+func (t *tx) vulnUnread(ctx context.Context, f core.FindingFilter) ([]core.VulnUnread, error) {
+	const some = `SELECT seq FROM findings INDEXED BY findings_open_unread WHERE state = 'open' AND unread = 1 UNION SELECT seq FROM findings INDEXED BY findings_open_answer_unread WHERE state = 'open' AND answer_unread = 1`
+	f.States = []core.FindingState{core.FindingOpen}
+	only := f
+	only.States, only.Machines, only.Tags, only.Owners, only.NoOwner = nil, nil, nil, nil, false
+	owned := false
+	if len(f.Owners) > 0 || f.NoOwner { // a finding can have another owner than its machine
+		var err error
+		if owned, err = t.someOwned(ctx); err != nil {
+			return nil, err
+		}
+	}
+	const columns = "f.fix, f.answer, f.unread, f.facet"
+	from, args := "", []any{}
+	if owned || !emptyFilter(only) {
+		var err error
+		if from, args, err = t.findingRows(ctx, f, columns, " AND f.seq IN ("+some+")", ""); err != nil {
+			return nil, err
+		}
+	} else {
+		c := machinesIn(f)
+		c.add("f.accepted_until <= ?", ms(t.now))
+		from, args = "(SELECT "+columns+" FROM ("+some+") s CROSS JOIN findings f ON f.seq = s.seq JOIN machines m ON m.seq = f.machine"+c.where()+") f", c.args
+	}
+	return all(ctx, t, func(row scanner) (x core.VulnUnread, err error) {
+		var fix string
+		var answer, level int
+		err = row.Scan(&fix, &answer, &level, &x.Own, &x.N)
+		x.Fix, _ = core.FixFromStored(fix)
+		x.Answer, x.Severity = core.AnswerAt(answer), levelOfRank(level)
+		return x, err
+	}, "SELECT (SELECT fix FROM fixes WHERE seq = f.fix), f.answer, "+rankOfFacet+", f.unread, count(*) FROM "+from+" GROUP BY f.fix, 2, 3, 4", args...)
+}
+
+func (t *tx) VulnLater(ctx context.Context, f core.FindingFilter, thing core.Fix, versions []string) ([]core.VulnFlaw, error) {
+	rows, err := t.thingsIn(ctx, []core.Fix{thing})
+	if err != nil || len(rows) == 0 {
+		return []core.VulnFlaw{}, err
+	}
+	from, args, err := t.findingRows(ctx, notClosed(f), "f.detection, f.answer, f.fixed_version", " AND f.fix IN "+fixesIn(rows)+" AND f.unread = 1", "findings_open_unread")
+	if err != nil {
+		return nil, err
+	}
+	return all(ctx, t, func(row scanner) (x core.VulnFlaw, err error) {
+		var answer int
+		err = row.Scan(&x.ID, &answer)
+		x.Answer = core.AnswerAt(answer)
+		return x, err
+	}, "SELECT d.id, min(f.answer) FROM "+from+" JOIN detections d ON d.seq = f.detection WHERE f.fixed_version IN (SELECT value FROM json_each(?)) GROUP BY d.id", append(args, asJSON{versions})...)
+}
+
 // machinesIn are the conditions of a filter about machines m: their ids, tags and owners.
 func machinesIn(f core.FindingFilter) (c conds) {
 	if len(f.Machines) > 0 {
@@ -427,7 +484,7 @@ func (t *tx) versionsOf(ctx context.Context, f core.FindingFilter, things []core
 	}
 	for i := range names {
 		r := names[i].Reach(things[i].Ecosystem, t.compare)
-		out[i].FixedVersion, out[i].Versions, out[i].Unread, out[i].Beyond = r.Version, r.Versions, r.Unread, r.Beyond
+		out[i].FixedVersion, out[i].Versions, out[i].Unread, out[i].Beyond, out[i].Later = r.Version, r.Versions, r.Unread, r.Beyond, r.Later
 	}
 	return nil
 }

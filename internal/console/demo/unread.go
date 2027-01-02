@@ -70,17 +70,18 @@ func (w *World) listed(id string) bool {
 func (w *World) heldBack(r model.Finding) model.Finding {
 	d := w.det(r.ID)
 	said := model.Automatic{Verdict: r.Verdict, Basis: r.Basis, Text: UnreadWords, References: d.References, SaysExploited: true}
+	r.Reason = model.ReasonOf(&r, d)
+	r.Reason.Means = ""
 	if r.Verdict == model.VerdictAffectedNotExposed {
-		r.Verdict, r.Basis = model.VerdictAffectedExposureUnknown, model.BasisExposureUnknown
+		r.Verdict, r.Basis, r.Reason.Shut = model.VerdictAffectedExposureUnknown, model.BasisExposureUnknown, true
 		r.MitigationsApplied, r.MissingFacts, r.Lowering = nil, nil, ""
-		for _, x := range d.Requires {
-			r.MissingFacts = append(r.MissingFacts, x.UnknownPaths()...)
-		}
 		said.Verdict, said.Basis, said.HeldBack = r.Verdict, r.Basis, model.VerdictAffectedNotExposed
 	}
 	r.Notes = append(slices.Clone(r.Notes), "a detection that was made automatically and that no person has read: "+UnreadWords)
 	r.Title, r.Priority, r.Aliases, r.References, r.Reviewed, r.Review, r.Automatic = model.TitleUnread(d.Title), r.Severity.Label, nil, nil, false, model.AutomaticReview, &said
 	r.Tier, r.KEV = d.Validation.Tier, false
+	found := r
+	said.Found = &found
 	return r
 }
 

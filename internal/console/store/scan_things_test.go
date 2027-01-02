@@ -44,6 +44,7 @@ func TestScanThingsAgainstTheRule(t *testing.T) {
 				x.DetectionID = ids[p*4+level]
 				x.Title = "Title of " + x.DetectionID
 				x.Version, x.Cause = fmt.Sprint("1.", p*r.IntN(2)), []core.Cause{core.CauseMachine, core.CauseContent, core.CauseAccess, ""}[i%4*(p%2)]
+				x.Unread, x.UnreadRating = r.IntN(4) == 0, r.IntN(2) == 0
 				of = append(of, x)
 			}
 			update(t, s, func(tx core.Tx) error { return tx.SaveScanThings(ctx, scan.ID, m.ID, of) })

@@ -100,7 +100,11 @@ func (b *builder) planSummary() Section {
 		sum += u.All
 		t.Data.add(vis(u.Fix.Package, 40)+" on "+platform(u.Fix), u.Exposed, u.All-u.Exposed)
 		version = version || u.ByVersion > 0
-		t.Rows = append(t.Rows, Row{Cells: []Cell{cell(Span{Text: vis(u.Fix.Package, 80), Style: Loose}, quiet(" on "+platform(u.Fix))), {Bar: exposedBar(u.Pair, most)}, number(u.All), number(u.Exposed), words(num(sum) + " of " + num(d.Findings.Open))}})
+		name := cell(Span{Text: vis(u.Fix.Package, 80), Style: Loose}, quiet(" on "+platform(u.Fix)))
+		if u.Unread { // beside the update of a maker it has the same name
+			name = name.and(attend("Not reviewed"))
+		}
+		t.Rows = append(t.Rows, Row{Cells: []Cell{name, {Bar: exposedBar(u.Pair, most)}, number(u.All), number(u.Exposed), words(num(sum) + " of " + num(d.Findings.Open))}})
 	}
 	s.Blocks = append(s.Blocks, Key{Items: []KeyItem{{FillExposed, "Exposed"}, {FillOther, "Other open findings"}}}, t)
 	if n := len(list) - 10; n > 0 {

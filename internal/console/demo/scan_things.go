@@ -9,6 +9,7 @@ import (
 
 	"provaset/internal/console/core"
 	"provaset/internal/model"
+	"provaset/internal/vercmp"
 )
 
 // thingsOn is what each machine has to fix now, counted by the service.
@@ -105,12 +106,16 @@ func (w *World) changedBy() map[string][]core.ScanThing {
 				}
 				seen[e.ScanID] = true
 				x := core.ScanThing{Machine: p.m.Ref(), Fix: f.Fix, Gone: gone, Cause: e.Cause}
-				worst := -1 // what does not apply here counts only when nothing does, as in the list
+				var names core.FixVersions
+				read := map[int]bool{} // the ratings that not only an unread check gives
+				worst := -1            // what does not apply here counts only when nothing does, as in the list
 				for _, g := range list {
 					if gone && !open(g, e.At) || !gone && !open(g, e.At.Add(time.Second)) {
 						continue // not what this scan has found or closed
 					}
 					rank := g.Severity.Rank() + 10*btoi(g.Answer().Counts())
+					names.Add(g.FixedVersion, g.Unread, 1)
+					read[rank] = read[rank] || !g.Unread
 					if rank > worst {
 						worst = rank
 						kind := x.Fix.Kind
@@ -124,6 +129,10 @@ func (w *World) changedBy() map[string][]core.ScanThing {
 					if x.Attacked = x.Attacked || g.KEV; gone {
 						x.Version = cmp.Or(g.ClosedVersion, e.After.InstalledVersion)
 					}
+				}
+				if x.UnreadRating = !read[worst]; !gone {
+					r := names.Reach(x.Fix.Ecosystem, vercmp.OfUpdates)
+					x.Version, x.Unread = r.Version, r.Unread
 				}
 				out[e.ScanID] = append(out[e.ScanID], x)
 			}

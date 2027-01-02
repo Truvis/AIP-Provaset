@@ -180,10 +180,16 @@ type Applies struct {
 	// Needs says in one sentence what somebody needs to use this flaw, as its reader wrote it
 	// down. It is about the flaw and not about the machine, and "" when nobody has read it.
 	Needs string `json:"needs,omitempty"`
+	// Unread is true when the answer rests on a detection that no person has read, and would be
+	// another one without it. Why says so too.
+	Unread bool `json:"unread,omitempty"`
 	// Checked is true when somebody has checked what its reader wrote. It stays in the scan: a
 	// flaw with one reader alone is never shut out, so no step can be said to do so.
 	Checked bool `json:"-"`
 }
+
+// MaxWhy is the longest reason (schema/report.schema.json).
+const MaxWhy = 200
 
 // TriedPrefix begins the id of the condition that stands for a test which the flaw itself has
 // answered to. The name of the door follows.

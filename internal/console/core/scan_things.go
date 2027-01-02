@@ -68,8 +68,12 @@ type ScanThing struct {
 	DetectionID, Title string
 	Severity           model.Level
 	Attacked           bool
-	// Version is the one that ends it, and the one that the scan has read when it is gone.
+	// Version is the one that ends it, and the one that the scan has read when it is gone. Unread
+	// is set when only detections that no person has read name the one that ends it.
 	Version string
+	Unread  bool
+	// UnreadRating is set when Severity is the one of such a detection alone.
+	UnreadRating bool
 	// Cause says why: another machine, another content, a right to read. It is the one of
 	// the worst flaw.
 	Cause Cause
@@ -90,8 +94,8 @@ type TargetThings struct {
 }
 
 // ThingsOfScan says what a scan has changed on a machine, counted in things to fix. before
-// are its findings as they were, in any order.
-func ThingsOfScan(before map[string]Finding, changes []FindingChange) []ScanThing {
+// are its findings as they were, in any order. compare says which of two versions is higher.
+func ThingsOfScan(before map[string]Finding, changes []FindingChange, compare model.CompareFunc) []ScanThing {
 	type state struct {
 		was, is int // open findings
 		// work and left are those of them that do not wait for their maker.
@@ -167,26 +171,36 @@ func ThingsOfScan(before map[string]Finding, changes []FindingChange) []ScanThin
 			}
 			return i
 		}
+		// rated reports whether nobody but detections that no person has read rate the thing so.
+		rated := func(list []Finding, worst Finding) bool {
+			return !slices.ContainsFunc(list, func(f Finding) bool {
+				return !f.Unread && f.Severity == worst.Severity && f.Answer().Counts() == worst.Answer().Counts()
+			})
+		}
 		var f Finding
 		switch {
 		case t.was == 0 && t.is > 0:
 			list := make([]Finding, len(t.began))
+			var names FixVersions
 			for i, c := range t.began {
 				list[i] = c.Finding
+				names.Add(c.Finding.FixedVersion, c.Finding.Unread, 1)
 			}
 			i := worst(list)
 			f, x.Cause = list[i], CauseMachine
 			if e := t.began[i].Events; len(e) > 0 {
 				x.Cause = e[0].Cause
 			}
-			x.Version = f.FixedVersion
+			// What ends all of it, as the list of vulnerabilities says it.
+			r := names.Reach(fix.Ecosystem, compare)
+			x.Version, x.Unread, x.UnreadRating = r.Version, r.Unread, rated(list, f)
 		case t.was > 0 && len(t.ended) > 0 && (t.is == 0 || t.work > 0 && t.left == 0):
 			i := worst(t.ended)
 			f, x.Cause, x.Gone = t.ended[i], t.causes[i], true
 			if slices.ContainsFunc(t.causes, Cause.repairs) { // somebody has done something about it
 				x.Cause = CauseMachine
 			}
-			x.Version = f.ClosedVersion
+			x.Version, x.UnreadRating = f.ClosedVersion, rated(t.ended, f)
 		default:
 			continue
 		}
@@ -238,6 +252,9 @@ type ScanThingGroup struct {
 	Attacked           bool
 	Version            string // "" when they differ
 	Cause              Cause  // the same
+	// Unread is set when only detections that no person has read name the version on one of them,
+	// UnreadRating when such ones alone give it its Severity.
+	Unread, UnreadRating bool
 }
 
 // GroupScanThings puts the rows of a scan together. The store does the same in SQL.
@@ -253,16 +270,20 @@ func GroupScanThings(list []ScanThing) []ScanThingGroup {
 		i, known := at[k]
 		if !known {
 			i = len(out)
-			at[k], out = i, append(out, ScanThingGroup{Fix: x.Fix, Gone: x.Gone, RuledOut: x.RuledOut(), DetectionID: x.DetectionID, Title: x.Title, Severity: x.Severity, Version: x.Version, Cause: x.Cause})
+			at[k], out = i, append(out, ScanThingGroup{Fix: x.Fix, Gone: x.Gone, RuledOut: x.RuledOut(), DetectionID: x.DetectionID, Title: x.Title, Severity: x.Severity, Version: x.Version, Cause: x.Cause, UnreadRating: x.UnreadRating})
 		}
 		g := &out[i]
 		g.Fix.Kind = FirstKind(g.Fix.Kind, x.Fix.Kind)
 		if g.Machines++; len(g.Names) < MaxFixNames {
 			g.Names = append(g.Names, x.Machine)
 		}
-		if x.Severity.Rank() > g.Severity.Rank() {
-			g.DetectionID, g.Title, g.Severity = x.DetectionID, x.Title, x.Severity
+		switch {
+		case x.Severity.Rank() > g.Severity.Rank():
+			g.DetectionID, g.Title, g.Severity, g.UnreadRating = x.DetectionID, x.Title, x.Severity, x.UnreadRating
+		case x.Severity.Rank() == g.Severity.Rank():
+			g.UnreadRating = g.UnreadRating && x.UnreadRating
 		}
+		g.Unread = g.Unread || x.Unread
 		if g.Attacked = g.Attacked || x.Attacked; g.Version != x.Version {
 			g.Version = ""
 		}
@@ -301,17 +322,24 @@ type ScanNewsRow struct {
 	Kind     VulnKind    `json:"kind"`
 	Severity model.Level `json:"severity"`
 	Attacked bool        `json:"used_in_attacks"`
+	// Unread is true when only detections that no person has read name Version. Do says so too.
+	// UnreadRating is true when such ones alone give it its severity.
+	Unread       bool `json:"unread,omitempty"`
+	UnreadRating bool `json:"unread_rating,omitempty"`
 	// Machines is their number, Names are the first of them.
 	Machines int          `json:"machines"`
 	Names    []MachineRef `json:"machine_names"`
-	// Version is what a scan has read on them when it is gone, "" when they differ or when
-	// there is none.
+	// Version is the one that ends all of it, as the list of vulnerabilities names it. Of what is
+	// gone it is the one that the scan has read. It is "" when they differ or when there is none.
 	Version string `json:"version,omitempty"`
 	// Cause is the one reason of all of it, "" when there are several.
 	Cause Cause `json:"cause,omitempty"`
 	// Known is false when the vulnerability has no page any more.
 	Known bool `json:"known"`
 }
+
+// NotReviewed is Vulnerability.NotReviewed for a line of the news.
+func (x ScanNewsRow) NotReviewed() bool { return x.UnreadRating && !x.Unread }
 
 // OfScan says what a scan has changed.
 func (s *VulnService) OfScan(ctx context.Context, p Principal, scanID string) (ScanNews, error) {
@@ -347,21 +375,26 @@ func (s *VulnService) OfScan(ctx context.Context, p Principal, scanID string) (S
 		if err != nil {
 			return out, err
 		}
+		reach, err := newReach(ctx, r, list)
+		if err != nil {
+			return out, err
+		}
 		sortNews(list, answers)
 		for _, g := range list {
-			v := Vulnerability{Fix: g.Fix, Name: ProgramName(g.Fix.Package), FlawID: g.DetectionID, FixedVersion: g.Version}
+			v := Vulnerability{Fix: g.Fix, Name: ProgramName(g.Fix.Package), FlawID: g.DetectionID, FixedVersion: g.Version, Unread: g.Unread}
+			if p, open := reach[g.Fix.Thing()]; open && !g.Gone { // the list of vulnerabilities says the same then
+				v.FixedVersion, v.Versions, v.Unread = p.FixedVersion, p.Versions, p.Unread
+			}
 			if g.Fix.Kind == FixSetting || v.Name == "" {
 				v.Flaw = g.Title
 			}
-			setting := ""
-			if det := s.content.ActiveDetection(g.DetectionID); det != nil {
-				for _, m := range det.Mitigations {
-					setting = cmp.Or(setting, m.Setting)
-				}
-			}
-			v.say(setting)
+			v.say(s.settingOf(g.DetectionID))
 			slices.SortFunc(g.Names, func(a, b MachineRef) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
-			row := ScanNewsRow{Key: g.Fix.Thing().Key(), Title: v.Title, Do: v.Do, Kind: g.Fix.Work(), Severity: g.Severity, Attacked: g.Attacked, Machines: g.Machines, Names: g.Names, Version: g.Version, Cause: g.Cause, Known: known[g.Fix.Thing()]}
+			row := ScanNewsRow{Key: g.Fix.Thing().Key(), Title: v.Title, Do: v.Do, Kind: g.Fix.Work(), Severity: g.Severity, Attacked: g.Attacked, Unread: v.Unread, UnreadRating: g.UnreadRating,
+				Machines: g.Machines, Names: g.Names, Version: v.FixedVersion, Cause: g.Cause, Known: known[g.Fix.Thing()]}
+			if g.Gone {
+				row.Unread = false
+			}
 			switch {
 			case g.RuledOut:
 				out.RuledOut = append(out.RuledOut, row)
@@ -373,6 +406,39 @@ func (s *VulnService) OfScan(ctx context.Context, p Principal, scanID string) (S
 		}
 		return out, nil
 	})
+}
+
+// newReach is what those of some things that are still open have to reach now, on all machines. A
+// scan names the version of its own day, and somebody reads its page later.
+func newReach(ctx context.Context, r Reader, list []ScanThingGroup) (map[Fix]VulnPlace, error) {
+	var fixes []Fix
+	for _, g := range list {
+		if !g.Gone && g.Fix.Kind != FixSetting {
+			fixes = append(fixes, g.Fix.Thing())
+		}
+	}
+	out := map[Fix]VulnPlace{}
+	if len(fixes) == 0 {
+		return out, nil
+	}
+	places, err := r.VulnPlaces(ctx, FindingFilter{States: []FindingState{FindingOpen}}, fixes)
+	for i, p := range places {
+		if p.Machines > 0 {
+			out[fixes[i]] = p
+		}
+	}
+	return out, err
+}
+
+// settingOf is the setting that a detection names, "" for one that no person has read: it stands on
+// the page of that one alone.
+func (s *VulnService) settingOf(detection string) (setting string) {
+	if det := s.content.ActiveDetection(detection); det != nil && !s.content.Automatic(det.ID) {
+		for _, m := range det.Mitigations {
+			setting = cmp.Or(setting, m.Setting)
+		}
+	}
+	return setting
 }
 
 // sortNews puts first what somebody has to see first, in the order of the list of

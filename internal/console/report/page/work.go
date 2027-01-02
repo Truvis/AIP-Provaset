@@ -624,6 +624,9 @@ func (b *builder) thingHead() (string, []Span) {
 	}
 	r := w.Thing.Row
 	more := []Span{plain(rating(r.Severity) + ". ")}
+	if r.NotReviewed() {
+		more = append(more, Span{Text: "Not reviewed. ", Style: Strong})
+	}
 	if r.Attacked {
 		more = append(more, Span{Text: "Used in attacks. ", Style: Strong})
 	}
@@ -814,6 +817,12 @@ func (b *builder) what(r core.VulnRow, where bool) Cell {
 	var also []Span
 	if r.Attacked {
 		also = append(also, Span{Text: "Used in attacks", Mark: MarkAttacked, Style: Strong})
+	}
+	if r.NotReviewed() {
+		if len(also) > 0 {
+			also = append(also, quiet(", "))
+		}
+		also = append(also, Span{Text: "Not reviewed", Style: Strong})
 	}
 	var not []string
 	if r.NotChecked > 0 && (len(r.On) > 1 || r.Machines > 1) {
@@ -1465,6 +1474,9 @@ func (b *builder) partWaiting() Section {
 		}
 		if r.Attacked {
 			name = name.and(Span{Text: "Used in attacks", Mark: MarkAttacked, Style: Strong})
+		}
+		if r.NotReviewed() {
+			name = name.and(Span{Text: "Not reviewed", Style: Strong})
 		}
 		t.Rows = append(t.Rows, Row{Cells: []Cell{badge(r.Severity), name, answerCell(r.Answer, r.Why), number(r.CVEs.Total()), cell(Span{Text: b.day(r.FirstSeenAt), Style: Whole})}})
 	}

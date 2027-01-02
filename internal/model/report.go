@@ -472,12 +472,21 @@ const AutomaticReview = "made automatically, not reviewed"
 // package and its version of the repair are then those of that detection too.
 func (f *Finding) Unread() bool { return f.Automatic != nil && f.Review == AutomaticReview }
 
+// UnreadDecides reports whether what decides about the finding beside the version, its condition, was
+// said by a detection that no person has read. Something else can have found the flaw as well.
+func (f *Finding) UnreadDecides() bool {
+	return f.Unread() || f.Automatic != nil && (f.Basis == BasisConditionMet || f.Basis == BasisExposureUnknown)
+}
+
 // UnreadTitle stands before the title of a detection that a program has made and that no
 // person has read, wherever the title goes: into a finding, and from there into every list,
 // page, message and file. So no place can show it among the words of persons without saying
 // so, also one that is built later. Only the page of the detection itself leaves it out,
 // and has the mark beside it.
 const UnreadTitle = "Not reviewed: "
+
+// UnreadWhy stands behind the reason of an answer that rests on such a detection.
+const UnreadWhy = ". Not reviewed"
 
 // TitleUnread is a title with UnreadTitle before it, no longer than a title can be.
 func TitleUnread(title string) string {
@@ -509,6 +518,33 @@ type Automatic struct {
 	// TookOver is true when the finding was there before, from something else. Then this
 	// detection cannot end it.
 	TookOver bool `json:"took_over,omitempty"`
+	// Denied is set when the version data calls the installed version not affected. One of the two
+	// is wrong, and the version data is the word of the maker.
+	Denied *Denied `json:"denied,omitempty"`
+	// Found is the finding that the detection would make alone, for the one who says whether the
+	// flaw applies (internal/applies). What Text and the links of it say is not repeated there.
+	Found *Finding `json:"-"`
+	// Before is the finding as it was without the detection, nil when nobody else has made one.
+	Before *Finding `json:"-"`
+}
+
+// Denied is what the version data says against a detection that no person has read.
+type Denied struct {
+	// Source is the name of the feed, "" for a program that no package brought. Fixed is the version
+	// that has the repair, "" when the maker says that the release never had the flaw.
+	Source string `json:"source,omitempty"`
+	Fixed  string `json:"fixed_version,omitempty"`
+}
+
+// Says is that in words, to go on with what the detection says: "The maker calls it repaired in 1.2-3".
+func (d *Denied) Says() string {
+	switch {
+	case d.Fixed != "":
+		return "The maker calls it repaired in " + d.Fixed
+	case d.Source != "":
+		return "The maker says that this release does not have it"
+	}
+	return "The version data calls the installed version not affected"
 }
 
 // AddedInfo describes the part of the content that may only add: detections that a

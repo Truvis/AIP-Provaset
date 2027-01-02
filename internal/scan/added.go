@@ -137,6 +137,12 @@ func (s *scanner) add(ctx context.Context, t collect.Transport, tr *model.Target
 			s.exploited(&f)
 			if clean[id] {
 				tr.Counts.Take(model.VerdictNotAffected)
+				said.Denied = &model.Denied{}
+				if row := r.rows.Settled(id); row != nil && row.MatchedRow != nil {
+					if said.Denied.Source = row.MatchedRow.Source.Name; row.MatchedRow.Status == model.StatusFixed {
+						said.Denied.Fixed = row.MatchedRow.Fixed
+					}
+				}
 				f.Notes = append(f.Notes, "the version data says that the installed version is not affected, and this detection says otherwise")
 			}
 			f.Normalize()
@@ -279,6 +285,17 @@ func held(det *model.Detection, f *model.Finding) (*model.Finding, model.Automat
 		}
 	}
 	condition := only + strings.TrimRight(strings.Join(words, ". Or: "), ". ") + "."
+	for i, e := range f.Evidence {
+		f.Evidence[i].Value = harmless(det, e)
+	}
+	f.Reason = model.ReasonOf(f, det) // with the values that may be shown
+	if !slices.ContainsFunc(det.Mitigations, func(m model.Mitigation) bool {
+		return slices.Contains(f.MitigationsApplied, m.ID) && m.NotMet != ""
+	}) && len(f.MitigationsApplied) > 0 {
+		f.Reason.Takes = "" // the setting itself is a step, and that stands on the page of the detection alone
+	}
+	f.Reason.Means = ""
+	const shut = " What was read looks shut, and that does not count, because no person has read this detection"
 	said := model.Automatic{Verdict: f.Verdict, Basis: f.Basis}
 	switch f.Verdict {
 	case model.VerdictExposed:
@@ -286,15 +303,13 @@ func held(det *model.Detection, f *model.Finding) (*model.Finding, model.Automat
 			said.Text = cmp.Or(det.Exposure.Met, det.Exposure.Description)
 		}
 	case model.VerdictAffectedExposureUnknown:
-		said.Text = condition + " That could not be read"
+		if said.Text = condition + " " + f.NotReadWords(); f.Reason.Shut { // everything was read
+			said.Text, f.MissingFacts = condition+shut, nil
+		}
 	case model.VerdictAffectedNotExposed:
 		f.Verdict, f.Basis = model.VerdictAffectedExposureUnknown, model.BasisExposureUnknown
-		f.MitigationsApplied, f.MissingFacts, f.Lowering = nil, nil, ""
-		for _, r := range det.Requires {
-			f.MissingFacts = append(f.MissingFacts, r.UnknownPaths()...)
-		}
-		said = model.Automatic{Verdict: f.Verdict, Basis: f.Basis, HeldBack: model.VerdictAffectedNotExposed,
-			Text: condition + " The setting was read and looks shut, and that does not count, because no person has read this detection"}
+		f.MitigationsApplied, f.MissingFacts, f.Lowering, f.Reason.Shut = nil, nil, "", true
+		said = model.Automatic{Verdict: f.Verdict, Basis: f.Basis, HeldBack: model.VerdictAffectedNotExposed, Text: condition + shut}
 	case model.VerdictVersionUnknown:
 		if f.NoStatement {
 			return nil, said
@@ -305,12 +320,10 @@ func held(det *model.Detection, f *model.Finding) (*model.Finding, model.Automat
 	}
 	said.Text = clipText(strings.TrimSuffix(said.Text, "."), 900)
 	said.References, f.References = f.References, nil
-	for i, e := range f.Evidence {
-		f.Evidence[i].Value = harmless(det, e)
-	}
-	f.Reason = model.ReasonOf(f, det) // with the values that may be shown
 	f.Notes = append(f.Notes, automaticNote(said))
 	f.Title = model.TitleUnread(f.Title)
+	own := *f
+	said.Found = &own
 	f.Priority, f.Aliases, f.Reviewed, f.Review, f.Automatic = f.Severity.Label, nil, false, model.AutomaticReview, &said
 	if !f.Priority.Valid() {
 		f.Priority = model.LevelUnknown
@@ -319,7 +332,7 @@ func held(det *model.Detection, f *model.Finding) (*model.Finding, model.Automat
 }
 
 // notShown stands for a word that an added detection has read in a file.
-const notShown = "(set, not shown)"
+const notShown = model.ValueNotShown
 
 var (
 	// fromFile are the facts whose values are words out of a file. What sshd says about itself and
@@ -397,7 +410,8 @@ func harmless(det *model.Detection, e model.FactValue) any {
 // raised is a finding that was there, with what an added detection says about it.
 func raised(had model.Finding, x addedSays) model.Finding {
 	f, order := *x.finding, model.Verdicts()
-	said := x.said
+	said, before := x.said, had
+	said.Before = &before
 	had.Automatic = &said
 	more := slices.Index(order, f.Verdict) - slices.Index(order, had.Verdict)
 	if more < 0 {

@@ -124,7 +124,11 @@ func (s *Server) searched(r *Request, first int) (*searchPage, error) {
 		if len(vulns.Hits) > first {
 			break
 		}
-		vulns.Hits = append(vulns.Hits, searchHit{Rated: true, Severity: v.Severity, Text: core.Visible(v.Title, 200), Href: vulnHref(v.Key), Sub: onMachines(v.Names, v.Machines), Answer: v.Answer})
+		sub := onMachines(v.Names, v.Machines)
+		if v.NotReviewed() || v.Unread {
+			sub += ", not reviewed"
+		}
+		vulns.Hits = append(vulns.Hits, searchHit{Rated: true, Severity: v.Severity, Text: core.Visible(v.Title, 200), Href: vulnHref(v.Key), Sub: sub, Answer: v.Answer})
 	}
 	vulns.More = things.Total+things.WaitsTotal > len(vulns.Hits)
 	add(vulns)

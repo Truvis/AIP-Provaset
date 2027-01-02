@@ -72,7 +72,7 @@
       "then": {
         "properties": {
           "content": {"properties": {"tests": false, "added": false}},
-          "targets": {"items": {"properties": {"tried": false, "to_fix": {"items": {"properties": {"unread": false}}}, "findings": {"items": {"properties": {"tried": false, "automatic": false}}}}}}
+          "targets": {"items": {"properties": {"tried": false, "to_fix": {"items": {"properties": {"unread": false}}}, "findings": {"items": {"properties": {"tried": false, "automatic": false, "applies": {"properties": {"unread": false}}}}}}}}
         }
       }
     }
@@ -334,7 +334,8 @@
             "answer": {"$ref": "#/$defs/answer"},
             "why": {"description": "One short reason. Behind only_if it is what would have to be so, with what was read in brackets.", "type": "string", "maxLength": 200},
             "takes": {"description": "The conditions by their id in conditions of the target. All have to be there. In an entry with several names one is enough.", "type": "array", "items": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/condition_id"}}},
-            "needs": {"description": "What somebody needs to use the flaw, in the words of its reader. It is about the flaw and not about the machine.", "type": "string", "maxLength": 300}
+            "needs": {"description": "What somebody needs to use the flaw, in the words of its reader. It is about the flaw and not about the machine.", "type": "string", "maxLength": 300},
+            "unread": {"description": "The answer rests on a detection that no person has read, and would be another one without it.", "type": "boolean"}
           }
         },
         "in_use": {
@@ -375,7 +376,13 @@
             "held_back": {"description": "What it would say if a person had read it.", "const": "affected_not_exposed"},
             "references": {"description": "Links that only this detection names. Nobody has looked at them.", "type": "array", "minItems": 1, "items": {"$ref": "detection.schema.json#/$defs/reference"}},
             "says_exploited": {"description": "Only this detection says that the flaw is used in attacks. It changes neither the order nor `kev`.", "const": true},
-            "took_over": {"description": "The finding was there before, from something else, so this detection cannot end it.", "const": true}
+            "took_over": {"description": "The finding was there before, from something else, so this detection cannot end it.", "const": true},
+            "denied": {
+              "description": "The version data calls the installed version not affected: who says it, and which version has the repair.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {"source": {"type": "string", "minLength": 1, "maxLength": 200}, "fixed_version": {"type": "string", "minLength": 1, "maxLength": 256}}
+            }
           }
         },
         "matched_row": {"$ref": "detection.schema.json#/$defs/row"},

@@ -9,7 +9,7 @@
 {{if not .Alone}}<section class="card" id="machines">{{with .Filters}}{{template "filters" .}}{{end}}{{if .Rows}}{{template "scan-machines" .}}{{end}}{{with .Nothing}}{{template "nothing" .}}{{end}}{{template "foot" .Foot}}</section>{{end}}
 <details class="more"><summary>{{template "i-fold"}}About this scan</summary><div>{{template "facts" .About}}{{with .File}}<p><a class="btn small" href="{{.}}">{{template "i-download"}}Everything as a file</a></p>{{end}}</div></details></div>{{end}}{{end}}{{end}}
 
-{{define "scan-news"}}<ul class="sl">{{range .}}<li>{{template "sev" .Severity}}<div>{{if .Href}}<a class="row" href="{{.Href}}">{{.Title}}</a>{{else}}<b>{{.Title}}</b>{{end}}{{if .Attacked}} {{template "attacked"}}{{end}}<div class="t2"><span>{{.Text}}</span></div></div><span class="q">{{.On}}</span></li>{{end}}</ul>{{end}}
+{{define "scan-news"}}<ul class="sl">{{range .}}<li>{{template "sev" .Severity}}<div>{{if .Href}}<a class="row" href="{{.Href}}">{{.Title}}</a>{{else}}<b>{{.Title}}</b>{{end}}{{if .Attacked}} {{template "attacked"}}{{end}}{{if .NotReviewed}} {{template "not-reviewed"}}{{end}}<div class="t2"><span>{{.Text}}</span></div></div><span class="q">{{.On}}</span></li>{{end}}</ul>{{end}}
 
 {{/* The machine in a row: targetLine. */}}
 {{define "scan-machine"}}<div class="mi">{{template "icon" (mark "" .Icon "")}}<div>{{if .Href}}<a class="row" href="{{.Href}}">{{.Name}}</a>{{else}}<b>{{.Name}}</b>{{end}}{{if or .System .Notes}}<div class="t2"><span>{{.System}}{{range $i, $n := .Notes}}{{if or $i $.System}}, {{end}}{{if or $i $.System}}{{lowerfirst $n}}{{else}}{{$n}}{{end}}{{end}}</span></div>{{end}}</div></div>{{end}}

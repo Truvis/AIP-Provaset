@@ -95,7 +95,7 @@ func WorkSheets(d *frozen.Document) ([]Sheet, error) {
 	rated := []string{"Critical", "High", "Medium", "Low", "Info", "Not rated"}
 	// open is the list of what somebody can fix. The one of a work list begins with the person.
 	open := func(name string, person, withSteps bool) {
-		columns := []string{"Severity", "What to fix", "What to do", "Machines", "On", "CVEs", "That apply", "Does it apply", "Why", "Used in attacks", "Status", "Due", "Days late", "First seen"}
+		columns := []string{"Severity", "What to fix", "What to do", "Machines", "On", "CVEs", "That apply", "Does it apply", "Why", "Not reviewed", "Used in attacks", "Status", "Due", "Days late", "First seen"}
 		if person {
 			columns = append([]string{"Assigned to"}, columns...)
 		} else {
@@ -107,7 +107,7 @@ func WorkSheets(d *frozen.Document) ([]Sheet, error) {
 		add(true, name, columns, len(w.Rows), func(i int) []any {
 			r := w.Rows[i]
 			who := b.who(r.Care.Assignee)
-			row := []any{rating(r.Severity), r.Title, r.Do, r.Machines, names(r), cves(r), apply(r), r.Answer.Word(), r.Why, attacked(r.Attacked), r.Status.Label(), r.DueAt, late(r), r.FirstSeenAt}
+			row := []any{rating(r.Severity), r.Title, r.Do, r.Machines, names(r), cves(r), apply(r), r.Answer.Word(), r.Why, yes(r.UnreadRating || r.Unread), attacked(r.Attacked), r.Status.Label(), r.DueAt, late(r), r.FirstSeenAt}
 			if person {
 				row = append([]any{who}, row...)
 			} else {
@@ -221,9 +221,9 @@ func WorkSheets(d *frozen.Document) ([]Sheet, error) {
 				return []any{rating(x.Severity), x.Title, x.Status.Label(), x.Reason, x.By, x.Until, left, x.Machines, names(x.VulnRow), cves(x.VulnRow), yes(x.Open)}
 			})
 		case core.PartWaiting:
-			add(true, "Waiting for the maker", []string{"Severity", "Package", "CVEs", "That apply", "Does it apply", "Why", "Used in attacks", "Machines", "On", "Since"}, len(w.Waits), func(i int) []any {
+			add(true, "Waiting for the maker", []string{"Severity", "Package", "CVEs", "That apply", "Does it apply", "Why", "Not reviewed", "Used in attacks", "Machines", "On", "Since"}, len(w.Waits), func(i int) []any {
 				r := w.Waits[i]
-				return []any{rating(r.Severity), r.Title, r.CVEs.Total(), r.Applied(), r.Answer.Word(), r.Why, attacked(r.Attacked), r.Machines, names(r), r.FirstSeenAt}
+				return []any{rating(r.Severity), r.Title, r.CVEs.Total(), r.Applied(), r.Answer.Word(), r.Why, yes(r.UnreadRating || r.Unread), attacked(r.Attacked), r.Machines, names(r), r.FirstSeenAt}
 			})
 		case core.PartScans:
 			add(true, "Scans", []string{"Started", "Ended", "State", "Started by", "Machines", "Machines not scanned", "New CVEs on machines", "Closed CVEs on machines", "Content"}, len(w.Scans), func(i int) []any {

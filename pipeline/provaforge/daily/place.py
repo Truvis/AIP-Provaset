@@ -146,14 +146,17 @@ def _built_again(work: Path, cve: str, scanner: Scanner, lab: Lab | None, form: 
     return count, differs if differs or count else ["no plain machine could be built again"]
 
 
-def published(raw: bytes) -> bytes:
-    """The check in the form that the part may hold: no tier T1, no reader, no requests, and no name of a model."""
+def published(raw: bytes, proven: list[str] | None = None) -> bytes:
+    """The check in the form that the part may hold: no tier T1, no reader, no requests, and no name of a model. proven are the states of
+    the lab in which it did what its form says. The proof lies beside the check and not in the content, and a person wants to know it."""
     document = json.loads(raw)
     document["provenance"]["authored_by"] = "pipeline"
     document["provenance"]["model"] = AGENT
     document["provenance"].pop("reviewed_by", None)
     document["validation"] = {**document["validation"], "tier": "T3" if document["validation"].get("tier") == "T1" else document["validation"].get("tier"), "may_lower": False}
     document["validation"].pop("approved_by", None)
+    if proven is not None:
+        document["validation"]["fixtures"] = proven[:64]  # as many as a check can name
     document.pop("probes", None)
     # Old records name pages without https. Neither the rule for pull requests nor the scanner takes such an address, and the check does not need it.
     document["references"] = [ref for ref in document.get("references") or [] if str(ref.get("url") if isinstance(ref, dict) else ref).startswith("https://")]
@@ -234,7 +237,7 @@ def place(work: Path, content: Path, cve: str, *, run: str, source: str, scanner
     made, wrong = measured(work, cve, asked, lists if lists is not None else work / "lists", lab)
     if wrong:
         raise PipelineError("; ".join(wrong)[:900])
-    out = published(json.dumps(made["accepted"]).encode())
+    out = published(json.dumps(made["accepted"]).encode(), list(dict.fromkeys(r["state"] for r in made["proof"]["results"] if r["proven"] == "yes")))
     kept = proof(work, cve, made, out, day.isoformat())
     target = content / "added" / "detections" / f"{cve}.json"
     before = target.read_bytes() if target.is_file() else None

@@ -19,6 +19,8 @@ type Chain struct {
 	// Automatic is true when a program has made the detection behind all of this and no
 	// person has read it. Link is empty then, and the links of quotes are only text.
 	Automatic bool `json:"automatic,omitempty"`
+	// Denied is what the version data says against such a detection, "" when it says nothing.
+	Denied string `json:"denied,omitempty"`
 	// Lowering says why the priority is or is not lower than the severity.
 	Lowering string      `json:"lowering,omitempty"`
 	Links    []ChainLink `json:"links"`
@@ -97,7 +99,9 @@ func ChainOf(f *model.Finding, det *model.Detection, os string) Chain {
 		}
 	}
 	if f.Kind == model.FindingDetection && f.Automatic != nil {
-		c.Automatic, c.Link = true, ""
+		if c.Automatic, c.Link = true, ""; f.Automatic.Denied != nil {
+			c.Denied = f.Automatic.Denied.Says()
+		}
 	}
 	if det != nil {
 		for _, name := range det.Provenance.ReviewedBy {
