@@ -119,9 +119,9 @@ def digest(body):
 
 
 def offer(site, versions, *, series="noble", differences=None, proposed=()):
-    """Launchpad with these builds. In front of them is one that is only proposed, and one that was taken back before machines had it."""
+    """Launchpad with these builds. In front of them is one that is only proposed, and one that is not out yet."""
     api = ubuntu.API
-    entries = [{"self_link": f"{api}/+archive/primary/+sourcepub/90{n}", "source_package_version": v, "pocket": pocket, "status": status} for n, (v, pocket, status) in enumerate([("6.8.0-8.8", "Updates", "Deleted"), *([] if proposed else [("6.8.0-9.9", "Proposed", "Published")])])]
+    entries = [{"self_link": f"{api}/+archive/primary/+sourcepub/90{n}", "source_package_version": v, "pocket": pocket, "status": status} for n, (v, pocket, status) in enumerate([("6.8.0-8.8", "Updates", "Pending"), *([] if proposed else [("6.8.0-9.9", "Proposed", "Published")])])]
     first = first_source()
     site.put(f"{ubuntu.ARCHIVE}/pool/main/l/linux/{FIRST_NAME}", first)
     for version in (*versions, *proposed):
@@ -131,14 +131,14 @@ def offer(site, versions, *, series="noble", differences=None, proposed=()):
         where = f"{ubuntu.FILES}/+sourcefiles/linux/{version}"
         for name, body in ((f"linux_{version}.dsc", dsc), (f"linux_{version}.diff.gz", difference)):
             site.put(f"{where}/{name}", body)
-        entries += [{"self_link": f"{api}/+archive/primary/+sourcepub/{number}", "source_package_version": version, "pocket": pocket, "status": "Superseded"} for pocket in (("Proposed",) if version in proposed else ("Security", "Updates"))]
+        entries += [{"self_link": f"{api}/+archive/primary/+sourcepub/{number}", "source_package_version": version, "pocket": pocket, "status": "Published" if pocket == "Proposed" else "Superseded"} for pocket in (("Proposed",) if version in proposed else ("Security", "Updates"))]
         site.put(f"{api}/+archive/primary/+sourcepub/{number}?ws.op=sourceFileUrls&include_meta=true", json.dumps([{"url": f"{where}/linux_{version}.dsc", "size": 1, "sha256": digest(dsc)}, {"url": f"{where}/linux_{version}.diff.gz", "size": 1, "sha256": digest(difference)}]).encode())
         package = f"linux-buildinfo-6.8.0-{number}-generic"
         body = deb({f"usr/lib/linux/6.8.0-{number}-generic/config": settings_of(version).encode(), f"usr/lib/linux/6.8.0-{number}-generic/modules": b"thing\n"})
         file = f"{ubuntu.FILES}/+files/{package}_{version}_amd64.deb"
         site.put(file, body)
         site.put(f"{api}/+archive/primary?ws.op=getPublishedBinaries&binary_name={package}&exact_match=true&distro_arch_series={api}/{series}/amd64&ws.size=300&ws.start=0",
-                 json.dumps({"entries": [{"self_link": f"{api}/+archive/primary/+binarypub/{number}", "binary_package_version": version, "pocket": "Updates", "status": "Published"}]}).encode())
+                 json.dumps({"entries": [{"self_link": f"{api}/+archive/primary/+binarypub/{number}", "binary_package_version": version, "pocket": "Updates", "status": "Deleted"}]}).encode())
         site.put(f"{api.replace('1.0', 'devel')}/+archive/primary/+binarypub/{number}?ws.op=binaryFileUrls&include_meta=true", json.dumps([{"url": file, "size": 1, "sha256": digest(body)}]).encode())
     listed = f"{api}/+archive/primary?ws.op=getPublishedSources&source_name=linux&exact_match=true&distro_series={api}/{series}&ws.size=300&ws.start="
     site.put(f"{listed}0", json.dumps({"entries": entries[:3], "next_collection_link": "https://api.launchpad.net/another"}).encode())
@@ -306,6 +306,15 @@ def test_what_makes_older_builds_be_compared_again(site, tmp_path, monkeypatch, 
         monkeypatch.setattr(patched, "__file__", str(other))
     stays = what in ("another gate", "read again", "another place", "a new flaw")
     assert versions_of(carry.without_asking(found, None, **known))["2099-0002"] == (([V1, V2, V3], [V1, V2]) if stays else ([V3], []))
+
+
+def test_a_build_without_settings_holds_up_no_other_one(site, tmp_path):
+    """Nobody can know whether its settings are those of the code that was compared."""
+    package = "linux-buildinfo-6.8.0-2-generic"
+    site.status[f"{ubuntu.FILES}/+files/{package}_{V2}_amd64.deb"] = 404
+    for way, now in (("back", file_of(flaws(["2099-0002"], ["the-gate"], versions=[V3]))), ("follow", file_of(flaws(["2099-0002"], ["the-gate"], versions=[V1])))):
+        result = go(way, site, tmp_path / way, now)
+        assert f"the settings of {V2} cannot be had" in result.failed[V2] and versions_of(result.lines)["2099-0002"][0] == [V1, V3], way
 
 
 def test_an_answer_that_was_taken_back_on_the_way(site, tmp_path):

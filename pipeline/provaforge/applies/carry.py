@@ -368,6 +368,14 @@ class Chain:
         by = self.by.all if debian.order(base) < debian.order(build) else self.by.of(self.behind.get((base, build), set()), build)
         return None if any(None in pair for pair in rests) else hashlib.sha256(json.dumps([base, build, *rests, by]).encode()).hexdigest()
 
+    def ready(self, *builds: str) -> None:
+        """A build whose source or settings nobody could read is passed over, and the next one is compared with the one before it. Nothing
+        that was shown for it could be believed later."""
+        for version in builds:
+            entry = self.table.get(version, {})
+            if not entry.get("source") or self.kind not in entry.get("settings", {}):
+                raise FeedError(f"the {'settings' if entry.get('source') else 'digest of the source'} of {version} cannot be had")
+
     def show_back(self, base: str, build: str, flaws: set[str]) -> None:
         """A build before base was compared with it, and these are all flaws whose answers hold there because of that."""
         self.behind[base, build] = flaws
@@ -653,6 +661,7 @@ def follow(
             info(f"{package} {build}: comparing it with {base} for {len(jobs[base])} flaws")
             need = set().union(*(same.need(places.get(cve), gates) for cve in jobs[base]))
             try:
+                chain.ready(base, build)
                 both = same.Compared(*archive.both(base, build, need), gates=gates, rules=rules)
             except FeedError as exc:
                 loud_warning(f"{package} {build}: nothing was carried to it from {base}: {exc}")
@@ -732,6 +741,7 @@ def back(
         if jobs:
             info(f"{package} {build}: comparing it with {last} for {len(jobs)} flaws")
             try:
+                chain.ready(last, build)
                 both = same.Compared(*archive.both(last, build, set().union(*(same.need(places.get(cve), gates) for cve in jobs))), gates=gates, rules=rules)
             except FeedError as exc:
                 loud_warning(f"{package} {build}: nothing was carried to it from {last}: {exc}")

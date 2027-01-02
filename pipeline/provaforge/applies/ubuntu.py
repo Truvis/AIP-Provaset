@@ -39,6 +39,7 @@ ARCHIVE = "https://archive.ubuntu.com/ubuntu"
 KIND = "generic"
 # Where a machine gets its updates from. What was only ever in "Proposed" or in "Backports" counts as a build of somebody who knows it.
 POCKETS = ("Release", "Security", "Updates")
+PROPOSED = ("Proposed",)
 PAGE, MAX_PAGES = 300, 20
 MAX_ANSWER, MAX_DSC, MAX_DIFFERENCE = 16 * 1024 * 1024, 1024 * 1024, 256 * 1024 * 1024
 MAX_TEXT = 1024 * 1024 * 1024  # a difference when it is unpacked. 48 MB for 6.8.0-155.155
@@ -66,14 +67,16 @@ def _json(downloads: Downloads, url: str, every: timedelta | None = None) -> Any
 
 
 def _published(downloads: Downloads, url: str, pockets: tuple[str, ...] = POCKETS) -> dict[str, str]:
-    """A version to the address of what Launchpad says about it, for every version that machines have got."""
+    """A version to the address of what Launchpad says about it, for every version that machines have got. One that Ubuntu has taken back
+    afterwards (5.15.0-76.83) still runs where nobody has started the machine again. What was only ever proposed is none, unless it is asked for."""
+    states = ("Published",) if pockets == PROPOSED else ("Published", "Superseded", "Deleted", "Obsolete")
     found: dict[str, str] = {}
     for page in range(MAX_PAGES):
         got = _json(downloads, f"{url}&ws.size={PAGE}&ws.start={page * PAGE}")
         try:
             for entry in got["entries"]:
                 version = entry.get("source_package_version") or entry["binary_package_version"]
-                if entry["pocket"] not in pockets or entry["status"] not in ("Published", "Superseded", "Obsolete"):
+                if entry["pocket"] not in pockets or entry["status"] not in states:
                     continue
                 if not _BUILD.fullmatch(version) or not _LINK.fullmatch(entry["self_link"]):
                     raise FeedError(f"{url}: an entry about {version[:60]!r} has another form")

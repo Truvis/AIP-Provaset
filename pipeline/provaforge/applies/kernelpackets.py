@@ -26,7 +26,7 @@ from typing import Any
 from ..bundles.download import Downloads
 from ..bundles.model import FeedError
 from ..util import PipelineError, info
-from . import answers, carry, cases, choice, debian, known, packets, places, repair, repairs, same, ubuntu, whole
+from . import answers, blocks, carry, cases, choice, debian, known, packets, places, repair, repairs, same, ubuntu, whole
 from . import rules as rules_
 from .blocks import Block, Sight
 from .cases import Case
@@ -36,7 +36,8 @@ from .sources import Tree
 
 PROGRAM = debian.PACKAGE
 DAYS = 15
-PASSES = 3  # over the source: the files of the repairs, those that name what leads there, and those that name these
+PASSES = 2  # over the source: the files of the repairs, and those that name what leads there. A third one brings every driver in
+FILES = 60  # that stay taken apart. One of them can take 20 MB
 MOST_REASON = 420  # characters of one sentence of the developers
 # Said to every reader of the kernel, behind the versions. Each sentence stands for a mistake that readers of Debian 13 made.
 ABOUT = """
@@ -113,6 +114,27 @@ def choose(
 # --- the code around a flaw -----------------------------------------------------------------------
 
 
+class _Sight(Sight):
+    """The same for thousands of files of 40 KB: few of them stay taken apart, and who has a word is kept as numbers."""
+
+    def file(self, path: str) -> blocks.File | None:
+        found = self._files.pop(path) if path in self._files else None if (text := self._text(path)) is None else blocks.File(path, text)
+        self._files[path] = found  # the one that was used last stands last
+        if len(self._files) > FILES:
+            del self._files[next(iter(self._files))]
+        return found
+
+    def where(self, word: str) -> set[str]:
+        if self._numbers is None:
+            self._numbers = defaultdict(list)
+            for number, path in enumerate(self._paths):
+                for one in set(re.findall(r"[A-Za-z_]\w{2,}", self._text(path) or "")):
+                    self._numbers[one].append(number)
+        return {self._paths[number] for number in self._numbers.get(word, ())}
+
+    _numbers: dict[str, list[int]] | None = None
+
+
 def _leads(source: debian.Source, touched: dict[str, dict[str, repair.Touched]]) -> set[str]:
     """What another file can name to get to a flaw: everything on its way in its own file that is no name of that file alone."""
     out: set[str] = set()
@@ -147,9 +169,9 @@ def sight_of(read: Callable[[places.Keep], debian.Source], touched: dict[str, di
 
         read(keep)
         asked |= names
-        sight = Sight(source.text, source.raw)
+        sight = _Sight(source.text, source.raw)
         names = {block.name for one in touched.values() for path, what in one.items() if (file := sight.file(path)) for name in what.names for block in _ends(sight, file.named(name)) if not block.static and len(block.name) > 3}
-    return Sight(source.text, source.raw), source, names - asked
+    return _Sight(source.text, source.raw), source, names - asked
 
 
 def _ends(sight: Sight, start: list[Block]) -> list[Block]:
@@ -205,7 +227,7 @@ def make(
         text = archive.settings(build)
         settings = debian.read_settings(text) if text else None
         coming: set[str] = set()
-        if distro == "ubuntu" and (later := ubuntu.builds(downloads, number, series, since=build, pockets=("Proposed",))):
+        if distro == "ubuntu" and (later := ubuntu.builds(downloads, number, series, since=build, pockets=ubuntu.PROPOSED)):
             newest = max(later, key=debian.order)
             if debian.order(newest) > debian.order(build):
                 coming = ubuntu.repaired(ubuntu.difference(downloads.path(ubuntu.fetch(downloads, later[newest])[1])), build)

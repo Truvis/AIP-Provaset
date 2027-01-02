@@ -77,11 +77,11 @@ def test_what_leads_to_a_flaw_from_other_files():
             "arch/arm64/x.c": "int other(void)\n{\n\treturn thing_start(NULL);\n}\n"}
     read, asked = reads(tree)
     sight, source, unasked = kernelpackets.sight_of(read, {"2099-0001": repair.touched(DIFF)})
-    assert set(source.raw) == {"net/thing.c", "net/caller.c", "net/far.c"} and len(asked) == kernelpackets.PASSES
+    assert set(source.raw) == {"net/thing.c", "net/caller.c"} and len(asked) == kernelpackets.PASSES
     case = kernelpackets.case_of("2099-0001", "ubuntu-24.04", record(), DIFF, [{"needs": ["NET", "THING"], "part": "thing"}], {"NET": "y", "THING": "m"}, sight, unasked)
     way = [(step, block.name) for step, block in case.places["ubuntu-24.04"].way]
-    assert {(1, "thing_ioctl"), (1, "thing_start"), (2, "somebody"), (3, "from_far")} <= set(way)
-    assert not case.places["ubuntu-24.04"].whole, "nobody has looked for who calls from_far"
+    assert {(1, "thing_ioctl"), (1, "thing_start"), (2, "somebody")} <= set(way)
+    assert not case.places["ubuntu-24.04"].whole, "nobody has looked for who calls somebody"
     assert case.page.notes == ["The developers about AV:L - It takes an account.", "The developers about PR:L - Any account.", "It is in the part `thing` (NET=y, THING=m)"]
     assert case.page.text.startswith("net: a repair for 2099-0001\nA thing can be used") and "has been resolved" not in case.page.text
 
