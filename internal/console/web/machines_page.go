@@ -310,8 +310,11 @@ func (s *Server) machineShow(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	if len(q) == 0 && list.Total+list.WaitsTotal+list.Numbers.Accepted == 0 {
-		page.Start = top.nothing()
+	if len(q) == 0 && list.Total+list.WaitsTotal == 0 {
+		if page.Start = top.nothing(list.Numbers.Accepted); list.Numbers.Accepted > 0 {
+			n := list.Numbers.Accepted
+			page.Start.Actions = append(page.Start.Actions, Button{Href: address(top.Href, url.Values{"st": {string(core.VulnAccepted), string(core.VulnFalseAlarm)}}), Text: count(n, "decision", "decisions"), Small: true})
+		}
 		return s.Render(w, r, http.StatusOK, "machine-vulns", top.Name, page)
 	}
 	if list.AttacksMissing != "" {
@@ -350,7 +353,9 @@ func (s *Server) machineShow(w http.ResponseWriter, r *Request) error {
 
 // nothing is what stands in the place of an empty list. A tick needs a good scan of today or
 // of the last days that compared everything.
-func (t *machineTop) nothing() *Empty {
+//
+// accepted is how many things are there that somebody has decided to live with.
+func (t *machineTop) nothing(accepted int) *Empty {
 	m := t.machine
 	e := &Empty{Icon: "info", Head: "Nothing read yet"}
 	if t.Trouble != nil && t.Trouble.Href != "" {
@@ -368,6 +373,9 @@ func (t *machineTop) nothing() *Empty {
 		e.Head, e.Text = "Nothing to fix in what was scanned", gap
 	default:
 		e.Icon, e.Head = "check", "Nothing to fix"
+	}
+	if accepted > 0 && strings.HasPrefix(e.Head, "Nothing to fix") {
+		e.Icon, e.Head = "info", "Nothing is open but what was accepted"
 	}
 	return e
 }

@@ -248,7 +248,8 @@ func newMachineLine(now time.Time, m core.MachineRow, operator bool) machineLine
 			x.Why = "Key confirmed"
 		}
 	case core.StandingNotCompared:
-		x.Pill, x.Why, x.HasNumbers = standingWords[m.Standing], core.VersionStateLabel(m.VersionState), m.Severities.Total() > 0
+		x.Pill, x.Why, x.HasNumbers = standingWords[m.Standing], core.VersionStateLabel(m.VersionState), m.Severities.Total()+m.Waiting > 0
+		x.Old = x.HasNumbers // single detections found something, and what else is there nobody knows
 	case core.StandingPaused:
 		x.Pill2, x.Old = standingWords[m.Standing], true
 		if m.LastGoodScanAt.IsZero() {

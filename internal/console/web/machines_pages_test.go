@@ -95,6 +95,33 @@ func TestMachineList(t *testing.T) {
 	v.get("/machines").has(t, 200, "500 machines").hasNot(t, "Add a machine", "Select ", "New scan")
 }
 
+// The line below the title: its parts add up to all machines, and "today" is today.
+func TestMachinesSaid(t *testing.T) {
+	type whole = map[core.MachineStanding]int
+	for want, list := range map[string]core.MachinePage{
+		"303 machines, 3 scanned today, 300 scanned in the last 8 days":        {All: 303, Today: 3, Whole: whole{core.StandingRead: 303}},
+		"9 machines, 2 scanned today, 4 not scanned, 1 not compared, 2 paused": {All: 9, Today: 2, Whole: whole{core.StandingRead: 2, core.StandingNotScanned: 4, core.StandingNotCompared: 1, core.StandingPaused: 2}},
+		"One machine, scanned today":                                           {All: 1, Today: 1, Whole: whole{core.StandingRead: 1}},
+		"One machine, not scanned":                                             {All: 1, Whole: whole{core.StandingNotScanned: 1}},
+		"One machine, paused":                                                  {All: 1, Whole: whole{core.StandingPaused: 1}},
+		"One machine, not compared":                                            {All: 1, Whole: whole{core.StandingNotCompared: 1}},
+		"One machine, scanned in the last 8 days":                              {All: 1, Whole: whole{core.StandingRead: 1}},
+	} {
+		if got := machinesSaid(list); got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+}
+
+// Long names of systems become the short ones of everybody, and a name that nobody knows stays.
+func TestShortOS(t *testing.T) {
+	for long, want := range map[string]string{"Debian GNU/Linux 12 (bookworm)": "Debian 12", "Ubuntu 24.04.1 LTS": "Ubuntu 24.04.1", "Alpine Linux v3.19": "Alpine 3.19", "Red Hat Enterprise Linux 9.4 (Plow)": "RHEL 9.4", "Rocky Linux 9.4 (Blue Onyx)": "Rocky Linux 9.4", "Debian 12": "Debian 12", "FortiOS 7.4": "FortiOS 7.4", "": ""} {
+		if got := shortOS(long); got != want {
+			t.Errorf("%q becomes %q, want %q", long, got, want)
+		}
+	}
+}
+
 // The numbers of a machine are the same in the list, in its head, in its first tab and on the
 // page of the vulnerabilities, and the dashboard names the same machines as not scanned.
 func TestNumbersOfAMachineAgree(t *testing.T) {
@@ -186,11 +213,16 @@ func TestMachineThatCannotBeCompared(t *testing.T) {
 	if top.Pill != "Not compared" || top.Mid != nil || len(top.Notes) == 0 {
 		t.Errorf("the head: %q, numbers %v, notes %q", top.Pill, top.Mid, top.Notes)
 	}
-	if e := top.nothing(); e.Head != "Nothing could be compared" || e.Icon == "check" {
+	if e := top.nothing(0); e.Head != "Nothing could be compared" || e.Icon == "check" {
 		t.Errorf("without a vulnerability: %+v", e)
 	}
 	if x := newMachineLine(demo.Now, core.MachineRow{Machine: m, Standing: line.Standing()}, true); x.HasNumbers || x.Pill != "Not compared" {
 		t.Errorf("in the list: %+v", x)
+	}
+	// What single detections found has numbers, and the row says all the same that nobody knows the rest.
+	found := core.MachineRow{Machine: m, MachineVulns: core.MachineVulns{Severities: core.SeverityCounts{High: 1}}, Standing: line.Standing()}
+	if x := newMachineLine(demo.Now, found, true); !x.HasNumbers || !x.Old || x.Pill != "Not compared" || x.Why != core.VersionStateLabel(m.VersionState) {
+		t.Errorf("in the list with a number: %+v", x)
 	}
 }
 
