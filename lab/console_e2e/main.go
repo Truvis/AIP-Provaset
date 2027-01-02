@@ -683,6 +683,13 @@ func (r *run) reports() {
 	form, _ := webform.Find(string(r.admin.page("/reports").body), "/reports")
 	kinds := form.Names["type"]
 	check(len(kinds) == 5, "%d kinds of reports", len(kinds))
+	// The page shows each of them before anybody makes it, also with the lists of a whole
+	// distribution behind it.
+	for _, kind := range kinds {
+		if kind != "machine" { // that one has to be chosen
+			r.admin.page("/reports?type="+kind, "page").hasNot("No preview", "too large to show here")
+		}
+	}
 	// The kinds of version 1 are still there for who asks for them through the API.
 	catalogue := at(r.api.get("/api/v1/report-catalogue"), "types").([]any)
 	check(len(catalogue) >= len(kinds)+9, "%d types in the catalogue", len(catalogue))
@@ -1021,12 +1028,12 @@ func (r *run) byHand() {
 	docker("restart", "-t", "2", m.container)
 	m.up()
 	switch done := look(); {
-	case r.release != "": // Debian has no repair for some of the flaws yet
+	case r.only == "": // the others have it still
+		done.has(m.name + " is fixed. Still")
+	case r.release != "": // it is the only machine, and Debian has no repair for some of the flaws yet
 		done.has(m.name+" has the update", "closed").hasNot("the update is not installed yet")
-	case r.only == "":
-		done.has(m.name + " is fixed")
 	default:
-		done.has("Fixed today", m.name) // it is the only machine
+		done.has("Fixed today", m.name)
 	}
 	r.admin.page(at0, "Anna Smith took it") // and who did it is not forgotten
 	r.admin.page("/machines/"+m.id+"/history", "Fixed: OpenSSH is out of date", "openssh-server updated "+oldBuild+" to "+build)
