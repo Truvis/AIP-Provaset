@@ -123,7 +123,7 @@ func (s *Server) scanShow(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	page := scanPage{ID: id, Logins: x.Kind == core.KindAccess, AskZone: zoneWord(r.Now) != "", Logs: s.mayOpen(p, logPattern), Report: s.mayOpen(p, "/reports/new")}
+	page := scanPage{ID: id, Logins: x.Kind == core.KindAccess, AskZone: askZone(r), Logs: s.mayOpen(p, logPattern), Report: s.mayOpen(p, "/reports/new")}
 	page.Name, page.Sub = scanTitle(x, names[x.ScheduleID])
 	targets, err := s.targetsOf(ctx, r, id, scanMachines)
 	if err != nil {

@@ -156,7 +156,7 @@ func (s *Server) scanList(w http.ResponseWriter, r *Request) error {
 	if len(f.States) == 0 {
 		f.States = endedStates
 	}
-	page := scansPage{MayStart: p.Roles.Has(core.RoleOperator), AskZone: zoneWord(r.Now) != ""}
+	page := scansPage{MayStart: p.Roles.Has(core.RoleOperator), AskZone: askZone(r)}
 	names, schedules, err := s.scheduleNames(ctx, r)
 	if err != nil {
 		return err

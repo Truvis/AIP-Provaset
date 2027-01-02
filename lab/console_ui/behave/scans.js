@@ -34,9 +34,9 @@ module.exports = async ({ ok, visit }) => {
   await v.tab.focus(".run .under button"); const at = await focused(v);
   await v.tab.waitForTimeout(3600);
   ok(at.startsWith("stop-") && (await focused(v)) === at, "the focus stays while the page follows the scan");
-  await v.tab.waitForFunction(() => /Scan the other 1/.test(document.querySelector(".head")?.innerText || ""), null, { timeout: 40000 });
-  ok(/2 of 3 machines/.test(await v.text(".head .sub")) && /Not scanned/.test(await v.text("main")), "the end comes without a click and says what was not read");
-  await v.to("/scans"); ok(/2 of 3/.test(await v.text(".t-s tbody tr")) && !(await v.seen(".t-s tbody tr:first-child .pill.on")), "the list says the same, without the mark of good news");
+  await v.tab.waitForFunction(() => /Scan the other 2/.test(document.querySelector(".head")?.innerText || ""), null, { timeout: 40000 });
+  ok(/1 of 3 machines/.test(await v.text(".head .sub")) && /Not scanned/.test(await v.text("main")), "the end comes without a click and says what was not read");
+  await v.to("/scans"); ok(/1 of 3/.test(await v.text(".t-s tbody tr")) && !(await v.seen(".t-s tbody tr:first-child .pill.on")), "the list says the same, without the mark of good news");
   await v.close();
 
   // Why did it fail: from the list to the reason and its repair in two clicks.
@@ -70,7 +70,7 @@ module.exports = async ({ ok, visit }) => {
   await v.press(".when-now"); await v.to("/vulnerabilities"); await v.press(".nav .stop-b");
   ok(/\/stop$/.test(v.tab.url()) && /1 scan: 4 machines are being read, 37 wait/.test(await v.text("main")) && (await focused(v)) === "reason", "Stop in the navigation leads to the page that says what ends");
   await v.press("main form button"); ok(/Nothing was stopped/.test(await v.text("main")), "without a reason nothing is stopped");
-  await v.tab.keyboard.type("storage"); await v.tab.keyboard.press("Enter"); await v.tab.waitForLoadState();
+  await v.tab.keyboard.type("storage"); await Promise.all([v.tab.waitForNavigation({ waitUntil: "load" }), v.tab.keyboard.press("Enter")]);
   ok(/All scans are stopped/.test(await v.text("main h1")) && /storage/.test(await v.text(".band")), "a word and Enter stop everything");
   await v.to("/vulnerabilities"); ok(/All scans are stopped/.test(await v.text(".band")), "every page says it"); await v.to("/scans"); ok(!(await v.seen("a[data-form]")) && await v.seen(".btn.off"), "and no scan can begin");
   await v.press(".band a"); await v.press("main form button");

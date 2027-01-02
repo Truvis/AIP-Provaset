@@ -266,7 +266,7 @@ func (s *Server) logShow(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	name, _ := scanTitle(x, names[x.ScheduleID])
-	page := logPage{Back: Segment{Text: name, Href: "/scans/" + scan}, AskZone: zoneWord(r.Now) != ""}
+	page := logPage{Back: Segment{Text: name, Href: "/scans/" + scan}, AskZone: askZone(r)}
 	log, err := s.opts.Services.Logs.Of(r.Context(), r.Principal, scan, n, q)
 	if errors.Is(err, core.ErrNotFound) {
 		return s.noLog(w, r, page, x, n)
@@ -319,7 +319,7 @@ func (s *Server) logOfRun(w http.ResponseWriter, r *Request) error {
 		SeeOther(w, r, address("/scans/"+log.Run.ScanID+"/machines/"+itoa(log.Run.Position)+"/log", r.URL.Query()))
 		return nil
 	}
-	page := logPage{Back: Segment{Text: "Logs", Href: "/settings/logs"}, Settings: true, AskZone: zoneWord(r.Now) != ""}
+	page := logPage{Back: Segment{Text: "Logs", Href: "/settings/logs"}, Settings: true, AskZone: askZone(r)}
 	return s.logRender(w, r, page, log, q, only, "/settings/logs/"+id)
 }
 

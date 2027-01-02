@@ -136,7 +136,7 @@ func (s *Server) scanNew(w http.ResponseWriter, r *Request) error {
 
 func (s *Server) scanFormShow(w http.ResponseWriter, r *Request, status int, form *Form, plan *core.Schedule) error {
 	ctx, p, services := r.Context(), r.Principal, s.opts.Services
-	page := scanForm{Form: form, Action: "/scans", Heading: "New scan", AskZone: zoneWord(r.Now) != ""}
+	page := scanForm{Form: form, Action: "/scans", Heading: "New scan", AskZone: askZone(r)}
 	form.Name("machines", "machine_ids", "the machines")
 	form.Name("care", "care", "how gentle")
 	form.Name("day", "on", "the day")
@@ -228,7 +228,7 @@ func (s *Server) scanFormShow(w http.ResponseWriter, r *Request, status int, for
 	}
 	page.Until = form.Field(Field{ID: "until", Label: "Last start", Type: "time", Hint: "No machine starts after it"})
 	page.Zone = form.Field(Field{ID: "zone", Label: "Time zone", Plain: true, Autocomplete: "off", MaxLength: 60, Placeholder: "Europe/Berlin"})
-	page.MoreOpen = form.Has("until") || page.AskZone || page.Zone.Error != "" || page.Until.Error != "" || form.Get("zone") != zoneOfReader(r.Now)
+	page.MoreOpen = form.Has("until") || zoneWord(r.Now) != "" || page.Zone.Error != "" || page.Until.Error != "" || form.Get("zone") != zoneOfReader(r.Now)
 	if page.Sum, err = s.scanSum(ctx, r, form, len(machines)); err != nil {
 		return err
 	}

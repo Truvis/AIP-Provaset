@@ -524,9 +524,22 @@ func TestReaderZone(t *testing.T) {
 	}
 	v := visit(t, demo.Options{}, "j.hale")
 	v.get("/scans").has(t, 200, "Today, 05:00 UTC", "Tomorrow, 05:00 UTC")
+	// A page whose times can be better asks the browser once. The answer to a form does not: it
+	// would be sent again.
+	for _, path := range []string{"/scans", "/scans/new", v.scanOf("nightly 25"), "/scans/plans/" + planID("Nightly scan"), "/stop", v.lastLog("web-01") + "log"} {
+		if !strings.Contains(v.get(path).Body, "data-zone") {
+			t.Errorf("%s does not ask for the time zone", path)
+		}
+	}
+	if a := v.post("/scans", url.Values{"m": {"some"}}).has(t, 422); strings.Contains(a.Body, "data-zone") {
+		t.Error("the answer to a form would come a second time")
+	}
 	v.inZone("Pacific/Auckland") // it is the evening of the same day there
 	a := v.get("/scans").has(t, 200, "Today, 18:00", "Tomorrow, 18:00")
 	a.hasNot(t, "UTC")
+	if strings.Contains(a.Body, "data-zone") {
+		t.Error("it asks again")
+	}
 	v.get(v.scanOf("nightly 25")).has(t, 200, "Today, 18:00 to 18:12")
 	v.get("/").has(t, 200, "Today, 18:12")
 	v.post("/stop", url.Values{"reason": {"storage"}}).has(t, 200, "J. Hale, today, 20:40: storage")

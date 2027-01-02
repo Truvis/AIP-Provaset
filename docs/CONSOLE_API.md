@@ -1080,7 +1080,7 @@ type ScanReader interface {
 	ScanReport(ctx context.Context, scanID string) ([]byte, error)
 	LastGoodScan(ctx context.Context, machineID string) (*GoodScan, error)
 	DetectionSet(ctx context.Context, name string) (DetectionSet, error)
-	ScanThings(ctx context.Context, scanID string) ([]ScanThing, error)
+	ScanThings(ctx context.Context, scanID string) ([]ScanThingGroup, error)
 }
 
 type ScanWriter interface {

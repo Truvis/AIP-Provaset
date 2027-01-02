@@ -42,6 +42,10 @@ func zoneWord(now time.Time) string {
 	return ""
 }
 
+// askZone says that a page has times that the browser can ask for again, once it has said its
+// zone. The answer to a form that was sent does not come a second time.
+func askZone(r *Request) bool { return zoneWord(r.Now) != "" && r.Method == http.MethodGet }
+
 // daysFrom is how many days of the calendar of the reader lie between now and t.
 func daysFrom(now, t time.Time) int {
 	day := func(t time.Time) time.Time {
