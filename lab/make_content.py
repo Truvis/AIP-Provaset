@@ -65,7 +65,7 @@ def build(out: Path, key: signing.SigningKey) -> dict:
         entries.append({"id": path.stem, "path": f"detections/{path.name}", "sha256": sha256_hex(raw), "size": len(raw), "tier": json.loads(raw)["validation"]["tier"]})
     now = utc_now()
     index = {
-        "schema_version": "1.1", "content_version": 1, "generated_at": rfc3339(now), "expires_at": rfc3339(now + timedelta(days=14)), "min_engine": "0.3.0",
+        "schema_version": "1.4", "content_version": 1, "generated_at": rfc3339(now), "expires_at": rfc3339(now + timedelta(days=14)), "min_engine": "0.5.0",
         "entries": entries, "bundles": bundles(out), "revoked": [], "revoked_rows": [], "platforms": platforms.load(REPO / "content"),
     }
     errors = schemas.schema_errors(schemas.INDEX_REF, index)

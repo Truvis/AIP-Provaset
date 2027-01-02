@@ -70,6 +70,8 @@ const (
 	AttackNotNamed = "not_named" // the content knows nothing about this flaw, so nobody asked the sources for it
 	AttackUnread   = "not_read"  // a line of a list could not be read, and it can be about this flaw
 	AttackTooNew   = "too_new"   // the flaw became public after the lists were read
+	// AttackNoContent: the console has no content in use, or checks it at this moment.
+	AttackNoContent = "no_content"
 )
 
 // MaxAttackAge is how many days after a source was read its silence still says

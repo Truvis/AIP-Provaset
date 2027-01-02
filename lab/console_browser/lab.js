@@ -86,6 +86,10 @@ class Lab {
   content(release, dir = "release") {
     const made = this.file(dir), key = this.file("signing", "dev-browser.private.json");
     if (!fs.existsSync(key)) must("go", ["run", "./internal/tools/devkeys", "-out", this.file("signing"), "-key-id", "dev-browser"], { cwd: ROOT });
+    // Bundles that were compared with a release follow it, as they do in real use.
+    if (release === 1 && this.options.after && !fs.existsSync(path.join(made, "index.json")))
+      for (const f of ["index.json", "index.json.sig", "keys", "rows", "meta", "attacks", "signals.json.gz", "kernel.jsonl.gz"])
+        if (fs.existsSync(path.join(this.options.after, f))) fs.cpSync(path.join(this.options.after, f), path.join(made, f), { recursive: true });
     fs.mkdirSync(path.join(made, "detections"), { recursive: true }); fs.mkdirSync(path.join(made, "keys"), { recursive: true });
     for (const f of fs.readdirSync(path.join(ROOT, "content", "detections"), { recursive: true }))
       if (f.endsWith(".json") && !(release === 1 && f.includes(this.options.later))) fs.copyFileSync(path.join(ROOT, "content", "detections", f), path.join(made, "detections", path.basename(f)));
@@ -96,11 +100,13 @@ class Lab {
     const env = { ...process.env, PYTHONPATH: path.join(ROOT, "pipeline"), PROVASET_BIN: this.binary() };
     const bundles = release === 1 && this.options.bundles ? ["--bundles", path.resolve(this.options.bundles)] : [];
     must(this.options.python, ["-m", "provaforge.cli", "release", "--content", made, "--key-file", key, "--require-provaset", "--allow-unreviewed", "--expires-days", "14", ...bundles], { env, cwd: ROOT });
+    must(this.options.python, ["-m", "provaforge.cli", "catalogue", "--content", made, "--index", made, "--key-file", key, "--out", this.fresh(dir + "-catalogue")], { env, cwd: ROOT });
     // The console reads the new files first and the list that names them last.
     const to = this.file("content");
     fs.mkdirSync(to, { recursive: true });
-    for (const f of ["rows", "meta", "attacks", "intel", "detections", "keys", "platforms.json", "signals.json.gz", "index.json", "index.json.sig"])
+    for (const f of ["rows", "meta", "attacks", "intel", "detections", "keys", "platforms.json", "signals.json.gz", "kernel.jsonl.gz", "index.json", "index.json.sig"])
       if (fs.existsSync(path.join(made, f))) fs.cpSync(path.join(made, f), path.join(to, f), { recursive: true });
+    fs.cpSync(this.file(dir + "-catalogue"), to, { recursive: true });
     must("chmod", ["-R", "a+rX", to]);
   }
 
@@ -173,6 +179,8 @@ networks:
   async start() {
     this.compose("up", "-d", "--no-build", "--pull", "never");
     await until("the console", 120, () => run("docker", ["exec", `${NAME}-console`, "/usr/local/bin/provaset", "console", "health", "--config", "/console/console.yaml"]).code === 0);
+    // It answers before it has checked the content of an earlier run.
+    if (fs.existsSync(this.file("state.json"))) await until("the content", 120, () => /content .*is in use/.test(this.log().split(" is ready at ").at(-1)));
   }
 
   /* Starts it again, as after an update of the program. */

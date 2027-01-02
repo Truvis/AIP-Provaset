@@ -35,6 +35,11 @@ func TestSearch(t *testing.T) {
 	v.get("/search?q=port+22").has(t, 200, "Ports", "22 tcp", "sshd on ")
 	v.get("/search?q=443/tcp").has(t, 200, "443 tcp", "nginx")
 	v.get("/search?q=stop").has(t, 200, "Stop all scans")
+	// Who knows only the team finds its machines.
+	if a = v.get("/search?q=platf").has(t, 200, "Owners and tags", "Platform"); !strings.Contains(a.Body, `href="/machines?who=%3DPlatform"`) {
+		t.Error("a team does not lead to its machines")
+	}
+	v.get("/machines?who=%3DPlatform").has(t, 200, "Platform").hasNot(t, "Back office", "Nothing matches")
 	v.get("/search?q=nothing-has-this-name").has(t, 200, "0 results", "Nothing has this name.")
 	v.get("/search?q=").has(t, 200, "Search")
 	v.get("/search?q="+strings.Repeat("x", 201)).has(t, 400)
@@ -43,6 +48,10 @@ func TestSearch(t *testing.T) {
 	part.has(t, 200, "OpenSSH is out of date", "Everything about “openssh”")
 	if strings.Contains(part.Body, "<nav") || !strings.Contains(part.Body, `<symbol id="i-`) {
 		t.Error("the suggestions are a whole page, or have no icons")
+	}
+	// The first column of each row is its icon. Without one the name stands in 18 pixels.
+	if rows := regexp.MustCompile(`<a href="[^"]*">(<[^>]*>)`).FindAllStringSubmatch(part.Body, -1); len(rows) < 5 || slices.ContainsFunc(rows, func(m []string) bool { return !strings.HasPrefix(m[1], "<svg") }) {
+		t.Errorf("a row has no icon: %q", rows)
 	}
 	v.as("l.costa")
 	v.get("/search?q=stop").has(t, 200).hasNot(t, "Stop all scans")

@@ -259,7 +259,13 @@ func (s *ExceptionService) Sweep(ctx context.Context, p Principal) (int, error) 
 			return err
 		}
 		if len(soon) > 0 {
-			if err := Tell(ctx, s.notifier, tx, endsNotice(soon, now)); err != nil {
+			notice := endsNotice(soon, now)
+			if len(soon) == 1 {
+				if notice.Path, err = pageOf(ctx, tx, On{OnException, soon[0].ID}); err != nil {
+					return err
+				}
+			}
+			if err := Tell(ctx, s.notifier, tx, notice); err != nil {
 				return err
 			}
 		}
@@ -318,10 +324,7 @@ func started(x Exception) time.Time {
 const maxNoticeLines = 20
 
 func endsNotice(soon []Exception, now time.Time) Notice {
-	n := Notice{Kind: NoticeExceptionEnds, At: now, Subject: Plural(len(soon), "exception ends", "exceptions end") + " within " + strconv.Itoa(EndsSoonDays) + " days", Path: "/exceptions"}
-	if len(soon) == 1 {
-		n.Path += "/" + soon[0].ID
-	}
+	n := Notice{Kind: NoticeExceptionEnds, At: now, Subject: Plural(len(soon), "exception ends", "exceptions end") + " within " + strconv.Itoa(EndsSoonDays) + " days", Path: decidedPage}
 	for i, x := range soon {
 		if i == maxNoticeLines {
 			n.Lines = append(n.Lines, fmt.Sprintf("and %d more", len(soon)-i))

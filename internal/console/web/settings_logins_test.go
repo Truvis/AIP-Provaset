@@ -417,7 +417,7 @@ func TestDecidedHostKey(t *testing.T) {
 	// Another key than the one that the machine prints: the way on is to refuse it.
 	wrong := "256 SHA256:" + strings.Repeat("A", 43) + " root@cache-07 (ED25519)"
 	shown := k.ID + "/" + k.Fingerprint
-	a := v.post(keys+"/"+id+"/decide", url.Values{"do": {"compare"}, "shown": {shown}, "line": {wrong}}).has(t, 200, "It is another key", "Refuse it")
+	a := v.post(keys+"/"+id+"/decide", url.Values{"do": {"compare"}, "shown": {shown}, "line": {wrong}}).has(t, 200, "It is another key", "Refuse it", "Ask for its key again")
 	a.hasNot(t, "It is the right one")
 	if !strings.Contains(a.Body, `<button class="btn main" type="submit" name="do" value="refuse">`) {
 		t.Error("the main button is not the one that refuses")

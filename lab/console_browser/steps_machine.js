@@ -114,97 +114,104 @@ const steps = {
     ok(/First scan/.test(await p.text()), "its history begins with the first scan", (await p.text()).slice(0, 600));
   },
 
+  /* "I have one server with hundreds of CVEs. What do I do first, and does it even apply here?" */
   async exposed({ person, state, ok }) {
     const p = await signedIn(person, state, "m.okafor");
-    for (const view of ["management", "programme", "security", "work", "audit"]) { await p.go("/?view=" + view); await p.view("start-first-" + view); }
-    await p.go("/?view=security");
-    ok(/1 finding[\s\S]{0,60} on 1 of 1 machine/.test(await p.text()) || /1\s+finding on 1 of 1 machine/.test(await p.text()), "the start names the exposed finding", (await p.text()).slice(0, 700));
-    ok(/openssh/.test(await p.text()), "and its update", (await p.text()).slice(0, 1500));
-    await p.go(`/machines/${state.web}`); await p.view("machine");
-    await p.go("/findings"); await p.view("findings-first");
-    await p.go("/fixes"); await p.view("fixes-first");
-    await p.go(`/findings?detection=${CVE}&group=none`);
-    await p.click("main tbody tr:has-text('web-01') th.n a");
-    state.finding = last(p.tab.url());
+    await p.go("/"); await p.shot("dashboard-first");
+    const rows = await p.tab.locator("main .lead li a.row").allInnerTexts();
+    ok(rows[0] === "OpenSSH is out of date", "what is proven open stands first", rows);
+    ok(/applies here|apply here/.test(await p.text("main .lead .lh")), "and the head says how much of it applies", await p.text("main .lead .lh"));
+    // One click, and the command is there.
+    await p.click("main .lead li a.row");
+    state.ssh = new URL(p.tab.url()).pathname;
     const text = await p.text();
-    ok(/^Exposed/m.test(text) && text.includes("How this verdict was reached"), "the finding is exposed and says why", text.slice(0, 900));
-    ok(text.includes("1:9.2p1-2+deb12u2") && text.includes("1:9.2p1-2+deb12u3"), "it names the installed version and the one with the fix");
-    ok(/LoginGraceTime/i.test(text), "it names the setting that was read");
-    await p.shot("finding-exposed", { full: true });
-    // One that only the version says.
-    await p.go(`/findings?machine=${state.web}&verdict=exposed_by_version&group=none`);
-    const n = await p.tab.locator("tbody th.n a").count();
-    ok(n > 20, "the version data finds more", n);
-    await p.view("findings-by-version");
-    await p.click("main tbody th.n a");
-    ok(/on the list|by version/i.test(await p.text()), "it says that only the version decides", (await p.text()).slice(0, 700));
-    await p.view("finding-by-version");
-    await p.go("/detections/" + CVE); await p.view("detection");
+    ok(/^sudo apt-get update\n?\s*(?:&& )?sudo apt-get install --only-upgrade .*openssh-server/m.test(text), "one click from the start to the command", text.slice(0, 900));
+    ok(text.includes("1:9.2p1-2+deb12u2") && /to\n+1:9\.2p1-2\+deb12u\d+/.test(text), "it names the installed version and the one of the update", text.slice(0, 500));
+    ok(/^Yes$/m.test(await p.text("main #applies .averd")) && /1 of \d+ CVEs/.test(await p.text("main #applies .averd")), "it applies, and the page says how many of the CVEs", await p.text("main #applies .averd"));
+    const read = await p.tab.locator("main #applies .conds tbody tr").allInnerTexts();
+    ok(read.some((r) => /LoginGraceTime/.test(r)) && read.some((r) => r.includes("1:9.2p1-2+deb12u2")) && read.some((r) => /Runs now|In use|sshd/.test(r)), "every condition has what was read on the machine", read);
+    await p.shot("vulnerability", { full: true });
+    // The CVEs: those that apply at first, and the others one click away.
+    const flaws = () => p.tab.locator("main #cves tbody td.cve").allInnerTexts();
+    ok((await flaws()).join() === CVE, "the list begins with the CVE that applies", await flaws());
+    await p.click("main #cves .onf a");
+    ok((await flaws()).length === 10 && /1 to 10 of \d+/.test(await p.text("main #cves .foot")), "and has the others", [await flaws(), await p.text("main #cves")]);
+    await p.view("vulnerability-all-cves");
+
+    // One of which only the version is known.
+    await p.go("/vulnerabilities"); await p.view("vulnerabilities-first");
+    const all = await p.tab.locator("main .t-v tbody tr").count(), yes = await p.tab.locator("main .t-v .ans", { hasText: /^Yes$/ }).count();
+    ok(all > 15 && yes === 1, "the version data finds more, and one thing is proven", [all, yes]);
+    await p.click("main .t-v a.row:has-text('OpenSSL is out of date')");
+    ok(/^Not checked$/m.test(await p.text("main #applies .averd")) && !/^(?:Protected|Not in use)$/m.test(await p.text("main #applies .averd")), "what nobody has looked at is said as that", await p.text("main #applies"));
+    await p.shot("vulnerability-by-version", { full: true });
+    // The CVE, the page of the machine and the check behind it say the same.
+    await p.go("/cve/" + CVE); await p.view("cve-first");
+    ok(/The machine has it|1 machine has it/.test(await p.text()) && /^Yes\b/m.test(await p.text("main .t-cve")), "the page of the CVE names the machine", (await p.text()).slice(0, 600));
+    await p.go(`/machines/${state.web}`); await p.view("machine");
+    ok(await p.tab.locator("main .t-v tbody tr").count() === all && await p.tab.locator(`main .t-v a.row[href^='${state.ssh}']`).count() === 1, "the page of the machine has the same list", await p.tab.locator("main .t-v tbody tr").count());
+    await p.go("/settings/content/checks/" + CVE); await p.view("check");
     await p.go("/scans"); await p.view("scans-first");
-    await p.click("main tbody th.n a >> nth=0"); await p.view("scan-first");
+    await p.click("main .t-s tbody a.row"); await p.view("scan-first");
   },
 
-  /* The one who got the task installs the update and says so. The console
-     believes no one: a scan looks, and ends the finding and the task. */
+  /* The one who has it installs the update. The console believes no one: a scan looks, and only
+     what it reads ends the vulnerability. */
   async fix({ lab, person, state, ok }) {
     const p = await signedIn(person, state, "j.hale"), t = await signedIn(person, state, "t.nakamura");
-    const m = await lab.machine("web-01", 11), command = (tab) => tab.locator("main .cmd").first();
-    await p.go("/findings/" + state.finding);
-    const shown = await p.copied(command(p.tab));
-    await p.go("/fixes");
-    await p.click("main tbody th.n a:has-text('openssh')");
-    await p.shot("fix", { full: true });
-    const update = await p.copied(command(p.tab));
-    await t.go("/tasks/" + state.task);
-    const typed = await t.copied(command(t.tab));
-    ok(/^sudo apt-get update && sudo apt-get install --only-upgrade .*openssh-server/.test(typed), "the page shows the update", typed);
-    ok(shown === typed && update === typed, "finding, update and task show the same", [shown, update, typed]);
-    const said = await lab.type(m, typed.replace("apt-get install", "apt-get install -y"));
+    const m = await lab.machine("web-01", 11), said = () => t.text("main .fix > .result, main .how > .result");
+    // Somebody presses the button and believes that it installs something.
+    await t.go(state.ssh);
+    await t.press("Scan again to check");
+    await t.view("check-running");
+    ok(/Scanning web-01/.test(await said()) && await t.tab.locator("main .todo button:has-text('Scan again')").isDisabled(), "it says that it scans", await said());
+    await until("the end of the check", 240, async () => !/Scanning/.test(await said()));
+    ok(/^Still 1:9\.2p1-2\+deb12u2: the update is not installed yet/.test(await said()), "and then that the update is not there", await said());
+    await t.look(); await t.view("check-still");
+
+    // The command, copied with its button and typed on the machine.
+    const typed = await t.copied(t.tab.locator("main .todo .cmd").first());
+    ok(/^sudo apt-get update\n?(?: && )?sudo apt-get install --only-upgrade .*openssh-server/.test(typed), "the page shows the update", typed);
+    const out = await lab.type(m, typed.replace("apt-get install", "apt-get install -y"));
     state.installed = await lab.type(m, "dpkg-query -W -f '${Version}' openssh-server");
-    ok(state.installed !== "1:9.2p1-2+deb12u2", "the machine has the update", [state.installed, said.slice(-600)]);
+    ok(state.installed !== "1:9.2p1-2+deb12u2", "the machine has the update", [state.installed, out.slice(-600)]);
     await lab.up(m);
+    await p.go(state.ssh);
+    ok(/^Yes$/m.test(await p.text("main #applies .averd")), "what somebody has done closes nothing before a scan has looked", await p.text("main #applies .averd"));
 
-    await t.press("I installed it");
-    await t.view("task-waiting");
-    ok(/Waiting for a check/.test(await t.text()) && /0 of 1 machine proven/.test(await t.text()), "what somebody says proves nothing", (await t.text()).slice(0, 700));
-    await p.go("/findings/" + state.finding);
-    ok(/^Exposed$/m.test(await p.text("#verdict")), "the finding is open as before", await p.text("#verdict"));
-    await p.view("finding-reported");
-    await p.go("/tasks"); await p.view("board-waiting");
-    ok(/Waiting for a check\s+1/.test(await p.text()), "the board has it in the third column", (await p.text()).slice(0, 700));
-    await p.go("/?view=work"); await p.view("start-work-waiting");
+    await t.go(state.ssh);
+    await t.press("Scan again to check");
+    await t.tab.evaluate(() => { window.stays = true; });
+    await until("the end of the check", 240, async () => !/Scanning/.test(await said()));
+    const text = await t.text();
+    await t.shot("vulnerability-fixed", { full: true });
+    ok(/^web-01 (?:is fixed|has the update)/.test(await said()) && /\d+ CVEs are closed/.test(await said()), "the page says by itself that the update is in and what it has closed", [await said(), text.slice(0, 700)]);
+    await t.go(state.ssh); await t.view("vulnerability-after");
+    ok(!/^Yes$/m.test(await t.text()) && /has the update|^Fixed /m.test(await said()), "who opens it later reads that it is done, and nothing of it applies any more", (await t.text()).slice(0, 900));
+    ok(/gave it to T\. Nakamura/.test(await t.text("main #activity")) && /a scan has read it/.test(await t.text("main #activity")), "its activity keeps who did it", await t.text("main #activity"));
 
-    // The operator starts the scan from the task, and looks at the finding meanwhile.
-    await p.go("/tasks/" + state.task);
-    await p.click("main button[formaction$='/check'], main form[action$='/check'] button");
-    await p.view("task-checking");
-    await p.go("/findings/" + state.finding);
-    await p.view("finding-checking");
-    await p.tab.evaluate(() => { window.stays = true; });
-    await until("the end of the check", 240, async () => !(await p.tab.locator("main [data-poll]").count()));
-    ok(await p.tab.evaluate(() => window.stays === true), "the page follows the check on its own");
-    ok(await p.tab.locator("main .stay").innerText().then((x) => !/^Exposed/.test(x)), "the bar of the page does so too", await p.tab.locator("main .stay").innerText());
-    await p.view("finding-after-check");
-    await p.go("/findings/" + state.finding);
-    const text = await p.text();
-    ok(/Repaired|Resolved|Closed/.test(text) && text.includes("1:9.2p1-2+deb12u2") && text.includes(state.installed), "the finding is closed, with before and after", text.slice(0, 1500));
-    await p.shot("finding-resolved", { full: true });
-
-    await p.go("/tasks/" + state.task);
-    await p.shot("task-done", { full: true });
-    const done = await p.text();
-    ok(/1 of 1 machine proven/.test(done) && /Done/.test(done), "the scan has set the task to Done", done.slice(0, 900));
-    ok(/scan/i.test(await p.text("#talk")), "its history says that a scan did", await p.text("#talk"));
-    await p.go("/tasks"); await p.view("board-done");
-    ok(/Done in 14 days\s+1/.test(await p.text()), "the board has it in the last column", (await p.text()).slice(0, 900));
-    await t.go("/for-me"); await t.view("for-me-done");
-    ok(/openssh/.test(await t.text()), "the one who did it hears of it", (await t.text()).slice(0, 600));
-    await p.go("/findings/closed"); await p.view("closed");
-    ok((await p.text()).includes(CVE), "the finding stands in the list of the closed ones", (await p.text()).slice(0, 500));
-    for (const view of ["management", "programme", "security"]) { await p.go("/?view=" + view); await p.view("start-after-fix-" + view); }
+    // Who looks later finds what was repaired, with the version, and who did it.
+    await p.go("/vulnerabilities?st=fixed"); await p.view("vulnerabilities-fixed");
+    ok(/OpenSSH is out of date[\s\S]{0,120}T\. Nakamura/.test(await p.text("main .t-v")), "it stands in the list of what is fixed, with who did it", await p.text("main .t-v"));
+    await p.go(`/machines/${state.web}/history`); await p.view("machine-history-fixed");
+    const history = await p.text();
+    ok(/Fixed: OpenSSH/.test(history) && history.includes(state.installed), "the history of the machine has the repair and the new version", history.slice(0, 900));
+    await p.go("/cve/" + CVE); await p.view("cve-after");
+    ok(/does not have it|has it/.test(await p.text()) && (await p.text()).includes(state.installed) && !/^Yes$/m.test(await p.text()), "the CVE is gone, and the page says with which version", (await p.text()).slice(0, 700));
+    await p.go("/"); await p.shot("dashboard-after");
+    ok(!/OpenSSH is out of date/.test(await p.text("main .lead")), "the dashboard has the next thing to do", await p.text("main .lead"));
+    await p.go("/scans"); await p.view("scans-after");
+    await p.click("main .t-s tbody a.row"); await p.view("scan-after");
+    ok(/Fixed\s*[1-9]/.test(await p.text()), "the scan names what is fixed", (await p.text()).slice(0, 700));
   },
 };
 
+/* A choice in a list beside a vulnerability saves by itself. */
+async function choose(p, selector, value) {
+  await Promise.all([p.tab.waitForNavigation({ waitUntil: "load" }), p.tab.locator(selector).selectOption(value)]);
+  await p.look();
+}
+
 module.exports = steps;
-Object.defineProperty(module.exports, "help", { enumerable: false, value: { CVE, last, typeAll, compareKey, moves } });
+Object.defineProperty(module.exports, "help", { enumerable: false, value: { CVE, last, typeAll, compareKey, moves, choose } });
 void sleep;

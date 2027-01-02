@@ -175,7 +175,7 @@ func (s *Schedules) start(ctx context.Context, tx core.Tx, id string, now time.T
 		}
 		if !in.StartBefore.After(now) {
 			reason := "The console was not running at the time, and the window was over when it came back."
-			if err := core.Tell(ctx, s.opts.Notifier, tx, core.Notice{Kind: core.NoticeScheduleCut, At: now, Path: "/schedules/" + x.ID,
+			if err := core.Tell(ctx, s.opts.Notifier, tx, core.Notice{Kind: core.NoticeScheduleCut, At: now, Path: "/scans/plans/" + x.ID,
 				Subject: core.Visible(x.Name, core.MaxMachineName) + ": no machine was scanned", Lines: []string{reason}}); err != nil {
 				return err
 			}

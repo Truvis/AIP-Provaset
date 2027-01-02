@@ -211,7 +211,7 @@ func (w *tour) repairedMachine() {
 	scanned = c.page(w.page).submit(w.page+"/check", nil, 303, w.page)
 	eventually(t, "the finding to be resolved", func() bool { return text(c.want("/api/v1/findings/"+w.id), "finding.state") == "resolved" })
 	eventually(t, "the scan of the page", w.idle)
-	scanned.follow("Fixed")
+	scanned.follow("Fixed", "Anna Smith took it") // who did it does not go with the work
 	c.page(there).hasNot("OpenSSH is out of date")
 	c.page(there+"&st=fixed", "OpenSSH is out of date")
 	c.page("/findings/"+w.id, "Fixed")

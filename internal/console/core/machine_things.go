@@ -110,7 +110,8 @@ const (
 	// ThingMore and ThingLess: it was there, and it has more or fewer CVEs now.
 	ThingMore ThingStep = "more"
 	ThingLess ThingStep = "less"
-	// ThingFixed: nothing of it is open any more.
+	// ThingFixed: nothing of it is open any more about which somebody can do something. What
+	// waits for its maker does not take that back: see ScanThing.
 	ThingFixed ThingStep = "fixed"
 )
 
@@ -126,8 +127,10 @@ type ThingChange struct {
 	Name   string    `json:"name"`
 	// Waits is true for what its maker has not repaired yet.
 	Waits bool `json:"waits,omitempty"`
-	// CVEs came or went with this scan, and Severity is that of the worst of them.
+	// CVEs came or went with this scan, and Severity is that of the worst of them. Left is how
+	// many of something fixed wait for the maker.
 	CVEs     int         `json:"cves"`
+	Left     int         `json:"left,omitempty"`
 	Severity model.Level `json:"severity,omitempty"`
 	// Gone is true when nothing was repaired: the package was removed, or the content says now
 	// that the machine does not have the flaw.
@@ -155,7 +158,8 @@ type MachineEventRow struct {
 }
 
 // HistoryOf says what every scan of a machine changed about what is to be fixed there, the
-// newest first. Something is fixed only when nothing of it is left open.
+// newest first. Something is fixed when nothing of it is left that somebody can do, as in the
+// list of vulnerabilities and on the page of a scan.
 func (s *VulnService) HistoryOf(ctx context.Context, p Principal, machineID string) ([]ThingChange, error) {
 	if err := p.Require(RoleViewer); err != nil {
 		return nil, err
@@ -166,13 +170,14 @@ func (s *VulnService) HistoryOf(ctx context.Context, p Principal, machineID stri
 			return nil, err
 		}
 		slices.SortStableFunc(rows, func(a, b MachineEventRow) int { return a.At.Compare(b.At) })
-		open := map[Fix]int{}
+		open, work := map[Fix]int{}, map[Fix]int{} // work are those of open that do not wait for their maker
 		var out []ThingChange
 		for i := 0; i < len(rows); {
 			// The rows of one scan. An update and the restart after it are one thing.
 			end := i
 			var order []Fix
 			sum := map[Fix]*MachineEventRow{}
+			did := maps.Clone(work)
 			for ; end < len(rows) && rows[end].At.Equal(rows[i].At) && rows[end].ScanID == rows[i].ScanID; end++ {
 				x := rows[end]
 				thing := x.Fix.Thing()
@@ -183,6 +188,9 @@ func (s *VulnService) HistoryOf(ctx context.Context, p Principal, machineID stri
 				}
 				if y.Fix.Kind.Waits() && !x.Fix.Kind.Waits() {
 					y.Fix = x.Fix
+				}
+				if !x.Fix.Kind.Waits() {
+					work[thing] += x.Opened - x.Closed
 				}
 				y.Opened, y.Closed, y.Updated, y.Severity = y.Opened+x.Opened, y.Closed+x.Closed, y.Updated+x.Updated, worseLevel(y.Severity, x.Severity)
 				y.Ruled, y.RuledBy = y.Ruled+x.Ruled, max(y.RuledBy, x.RuledBy)
@@ -202,7 +210,8 @@ func (s *VulnService) HistoryOf(ctx context.Context, p Principal, machineID stri
 				case was == 0 && now == 0:
 					continue // it came and went within one scan
 				case was == 0:
-				case now == 0:
+				case now == 0 || did[thing] > 0 && work[thing] <= 0:
+					c.Left = now
 					if c.Step, c.CVEs, c.Gone = ThingFixed, x.Closed, x.Updated == 0; x.Ruled == x.Closed {
 						c.Gone, c.RuledOut = true, x.RuledBy
 					}
