@@ -240,3 +240,15 @@ func TestExplainedForThePageOfACVE(t *testing.T) {
 		t.Errorf("the page for all machines after it: %+v, %v", all, err)
 	}
 }
+
+// An open finding that only a detection names which nobody has read: the question leaves such
+// detections out, and that is no fault of the product.
+func TestWhyOfAnUnreadFinding(t *testing.T) {
+	for _, unread := range []bool{true, false} {
+		f := core.Finding{DetectionID: "CVE-2099-0001", State: core.FindingOpen, Status: core.FindingOpen, Verdict: model.VerdictExposed, Unread: unread, LastScanID: "s-1"}
+		out := (&Service{}).combine(f.DetectionID, model.Explanation{Answer: model.AnswerNoStatement}, known{finding: &f, facts: &core.MachineFacts{ScanID: "s-1", ContentVersion: 42}}, 42, true)
+		if out.Answer != model.AnswerHasIt || out.Fault == unread {
+			t.Errorf("unread %v: %s, a fault %v", unread, out.Answer, out.Fault)
+		}
+	}
+}

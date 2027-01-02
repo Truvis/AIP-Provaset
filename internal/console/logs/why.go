@@ -314,8 +314,9 @@ func (s *Service) combine(id string, x model.Explanation, k known, version int64
 			out.ExceptionID, out.ExceptionUntil = f.ExceptionID, f.AcceptedUntil
 		}
 		// The list counts. A computation that differs with the same content and the same
-		// facts is a fault of the product, and it changes nothing.
-		same := exact && !f.NotChecked && f.LastScanID == out.ScanID
+		// facts is a fault of the product, and it changes nothing. Detections that nobody has
+		// read take no part in it (scan.Explain).
+		same := exact && !f.NotChecked && !f.Unread && f.LastScanID == out.ScanID
 		if f.Verdict != model.VerdictVersionUnknown {
 			if same && (computed.Answer != model.AnswerHasIt || computed.Verdict != f.Verdict) && computed.Answer != model.AnswerOtherEntry {
 				out.Fault = true

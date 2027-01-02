@@ -57,7 +57,7 @@ This is version 2 of the console. Everything that stands under 0.4.0 below holds
 - **The console keeps what runs on a machine and what is installed there**, with versions, and what changed since the scan before. Pages and the API can show it (`/api/v1/to-fix`, `/api/v1/machines/{id}/contents`). Before the first scan with this version everything is "not known".
 - **A report has the version 1.6**, and the content has two new kinds of files: one about the parts of the kernel, 0.3 MB, and one for each release about what its flaws take, 0.1 MB (index version 1.6). Content without them works: the flaws are then "Not checked" or "Only if". Debian 13 is the first release that has the second one.
 - **A scan sends more short commands** to a machine: 79 in place of 63 to a small one, and about 50 more for what runs, for what starts programs and for the parts of the kernel. On a Debian 13 with 364 packages and a kernel with open flaws that was 323 commands and 3.9 MB for the whole scan.
-- **The database** gets the migrations 8 and 11 to 13. It grows by about 8 in 100.
+- **The database** gets the migrations 8 and 11 to 14. It grows by about 8 in 100.
 
 ### What changes for you after this update
 
@@ -71,7 +71,7 @@ This is version 2 of the console. Everything that stands under 0.4.0 below holds
 ### Before you update
 
 - **Update the scanner before the content.** An index with links to threat reports or with lists about attacks has the format 1.3, one with version rows about devices, Windows, programs and libraries the format 1.4, one with the parts of the kernel the format 1.5, and one with what flaws take the format 1.6. All of them need engine 0.5.0. An engine 0.4.0 says "the index needs engine 0.5.0, this is 0.4.0" and keeps the content that it has, which gets old. Content for 0.4.0 goes on working here.
-- **The database of version 1** is brought to the new version at the first start (migrations 2 to 8 and 10 to 13, 9 is free). Machines, findings, exceptions, reports, plans, users and keys stay. From then on version 1 refuses it, so the way back is the backup that `scripts/update-console.sh` makes.
+- **The database of version 1** is brought to the new version at the first start (migrations 2 to 8 and 10 to 14, 9 is free). Machines, findings, exceptions, reports, plans, users and keys stay. From then on version 1 refuses it, so the way back is the backup that `scripts/update-console.sh` makes.
 - **A database from a development build** of before version 1 is refused, as by 0.4.0.
 
 ### For programs that read the reports and the API

@@ -786,10 +786,11 @@ It answers for the CVE of its id and for no alias, it decides about no package, 
 
 **What of it is shown, and where.**
 
-- Its links stand in `automatic.references` and never among the `references` of a finding. Pages and reports show them as text and not as links.
-- Its words, links and settings stand directly below "Made automatically, not reviewed", on the page of the finding, of the check and in reports. What the first part or the version data says keeps its place, and is never replaced by them.
-- **No setting of it is offered.** The list of fixes and the plan of repairs say that the check names one, and lead to its page. The commands that a page offers are made by the program from the names of installed packages and of one file, as for every other finding. An update that only such checks name is marked.
-- **"Used in attacks" is a fact of the list of CISA.** When only the detection says so, `automatic.says_exploited` is set and the page names who says it. When more than 50 of them say it without an entry in that list, none of these claims counts.
+- **Its title says it itself.** The scanner puts "Not reviewed: " before the title of every finding that only such a detection makes. So each list, page, notice, report, file and answer of the API that has the title has the mark. A title of the version data or of the first part always wins.
+- Its words, links, settings and commands stand on its own page (Settings, Detection content), below "Made automatically, not reviewed", and links there are text. Every other page says that such a check exists and leads to it. In the result of a scan they stand in `automatic`, and never among the `references` of a finding.
+- **The version that it names as repaired counts while nobody else names one** for the same package. Then the entry of the update says "Not reviewed", and `to_fix` has `unread`.
+- **"Used in attacks" comes from lists and reports about attacks.** What only the detection says sets `automatic.says_exploited`, changes no order and no colour, and stands on its page alone.
+- On the page of a CVE it calls no machine free of the flaw.
 - A list shows findings of detections that nobody has read behind the others of the same verdict.
 
 **Secrets.** No detection, of either part, can request a file that is there to hold a secret: keys, `*.secrets`, `*-secrets`, files with "secret", "credential" or "passwd" in the name other than `passwd` itself, and the folders of WireGuard, IPsec, TLS keys and NetworkManager. Of what an added detection has read from a file, from sshd, from `sysctl` or from the settings of a running program, a report shows switches, numbers, addresses, paths, and words that stand in its own condition. For all else it says "(set, not shown)". The condition itself is judged with the real value.
