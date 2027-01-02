@@ -7,7 +7,8 @@
 # file in its place. docs/CONSOLE_GUIDE.md section 11 has the commands. Then this
 # script
 #
-#   1. builds the new program and lets it check your configuration,
+#   1. fetches the new program, or builds it, and lets it check your
+#      configuration,
 #   2. makes a backup and keeps a copy of the data,
 #   3. stops the console, starts the new one and waits until it works. When it
 #      does not, the old program comes back with the data of before,
@@ -16,8 +17,9 @@
 # The console is away for less than a minute in step 3. A scan that runs then is
 # marked as interrupted.
 #
+#   --build      build the images here and do not fetch them from GitHub
 #   --no-build   the images are there already, for example because
-#                scripts/install.sh has built them
+#                scripts/install.sh has fetched or built them
 #   --yes        answer yes to the question
 #   --help       this text
 #
@@ -32,6 +34,7 @@ SCRIPTS_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 build=yes
 while [ "$#" -gt 0 ]; do
     case $1 in
+        --build) BUILD_HERE=yes ;;
         --no-build) build=no ;;
         --yes) ASSUME_YES=yes ;;
         -h | --help) help; exit 0 ;;
@@ -57,8 +60,8 @@ trap 'code=$?; trap - EXIT; drop_new; remove_temp "$code"' EXIT
 
 step "1. The new program"
 if [ "$build" = yes ]; then
-    say "Building it takes 2 to 15 minutes. The console goes on meanwhile."
-    build_images "$new_scanner" "$new_tools"
+    say "The console goes on meanwhile."
+    get_images "$new_scanner" "$new_tools"
 else
     dk tag "$SCANNER_IMAGE" "$new_scanner"
     dk tag "$TOOLS_IMAGE" "$new_tools"

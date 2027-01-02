@@ -120,7 +120,7 @@ Every script explains itself with `--help`. None needs to be started with `sudo`
 | Script | What it does |
 | --- | --- |
 | `scripts/check-machine.sh` | Says what is missing. Changes nothing |
-| `scripts/install.sh` | Installs Docker, builds the images, makes the keys, signs the content, starts the scanner in the background. `--dry-run` only shows it |
+| `scripts/install.sh` | Installs Docker, fetches the images that GitHub has built or builds them with `--build`, makes the keys, signs the content, starts the scanner in the background. `--dry-run` only shows it |
 | `scripts/update-content.sh` | Signs the detections of the project again and loads them. `--check` only checks them |
 | `scripts/scan-this-machine.sh` | Scans this machine while it runs. `--offline` looks at its files only |
 | `scripts/scan-ssh.sh` | Scans another Linux machine over SSH |
