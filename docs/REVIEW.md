@@ -1132,3 +1132,25 @@ The next five days, made from the lists of 2 January 2027, when every flaw is pu
 | 3 | T Axis*, T Magento*, L CVE-2025-39682, L CVE-2026-53362, C, C | T Vite, T Drupal, L CVE-2023-0266, L CVE-2024-1086, C, C |
 | 4 | T LiteLLM, T Liferay*, L CVE-2025-38352, L CVE-2023-0386, C, C | T GeoServer, T GeoServer, L CVE-2026-52910, L CVE-2026-53362, C, C |
 | 5 | T Liferay*, T Vite, L CVE-2024-53150*, L CVE-2024-53197*, C, C | T Drupal, T LiteLLM, L CVE-2024-36971, L CVE-2025-39964, C, C |
+
+With the older releases that the lab gets on the same day (Debian 11 and 10), CVE-2021-40438 comes back by itself on day 2, and CVE-2021-41773 and CVE-2021-42013 are again among the first.
+
+**Tried on real machines.** The readings of CVE-2024-38474 and CVE-2024-38475 were made once more, with the change in the source as a page. Both forms have the condition and nothing that is not read. The agent that wrote the rules also wrote the two readings, so this shows that the words are enough for a pattern and not that two strangers find them.
+
+- The lab built the check for CVE-2024-38475 on Debian 12 with Apache 2.4.59 and 2.4.61 in 17 minutes: 27 of 31 states proven, each plain open machine called exposed, none of the machines without the condition, no wrong safe answer and no wrong alarm. 18 of the 19 lines of the gate passed. The one that did not was a class of attacks about versions, because nobody had fetched the change log of CentOS Stream for this run.
+- Six machines more with lines that the lab does not write, scanned with both checks. Lines as in the words of the maker were called open. What the pages do not name was "unknown" and never "not exposed":
+
+| RewriteRule | CVE-2024-38474 | CVE-2024-38475 |
+| --- | --- | --- |
+| `"^/html/(.*)$" "/$1.html"` for the whole server | exposed | exposed |
+| `^/x/(.*)$ %{DOCUMENT_ROOT}/$1` in a virtual host | exposed | exposed |
+| `^(.*)$ $1.html` in a section `<Directory>` | exposed | unknown |
+| `^/user/(.*)$ /var/www/user/$1` | exposed | unknown |
+| `^/old$ /new` | unknown | unknown |
+| none | unknown | unknown |
+
+**What is left.**
+
+- No run has worked with any of this yet, and nobody has attacked the two checks. So none of them is in the content.
+- CVE-2026-161211 waits until the scanner knows the product. CVE-2026-154269 waits for its day: what its test lacked is nothing that code can look up.
+- Whether CVE-2023-44487 gets a condition now is open. Both readers chose the version alone on that day.
