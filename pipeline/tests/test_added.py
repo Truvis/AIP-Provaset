@@ -198,7 +198,7 @@ def test_the_scanner_has_the_last_word(ways):
     broken = detection(TWO)
     broken["tests"][0]["expect"]["verdict"] = "not_applicable"
     ways.merge(TWO, broken)
-    with pytest.raises(PipelineError, match=f"The scanner does not take all of it.*{TWO}"):
+    with pytest.raises(PipelineError, match=f"(?s)The scanner does not take all of it.*{TWO}"):
         ways.deliver_added(later=-5)
     assert ways.tip(deliver.LIVE) == before
 
