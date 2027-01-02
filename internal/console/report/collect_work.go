@@ -155,8 +155,16 @@ func (c *collector) workMachines(w *frozen.Work) error {
 	if err != nil {
 		return err
 	}
+	if c.quick > 0 && len(c.doc.MachineList) > showMachines {
+		w.Cut = showMachines
+	}
 	on := map[string]core.MachineVulns{}
-	if asked := c.machinesAsked(); asked == nil || len(asked) > 0 {
+	if asked := c.machinesAsked(); (asked == nil || len(asked) > 0) && (c.has(core.PartRisk) || c.has(core.PartMachines) && c.def.Type == core.ReportLists || c.def.Type == core.ReportMachine) {
+		if n := len(c.doc.MachineList); c.quick > 0 && !c.has(core.PartRisk) && asked == nil && n > showMachines { // in their order, and the pages of a preview have room for fewer
+			for _, m := range c.doc.MachineList[:showMachines] {
+				asked = append(asked, m.ID)
+			}
+		}
 		if on, err = core.VulnsOnMachines(c.ctx, c.r, asked); err != nil {
 			return err
 		}
@@ -247,12 +255,14 @@ func (c *collector) workBack(w *frozen.Work, _ *core.VulnService, _ []string) er
 		machine string
 	}
 	at := map[place]int{}
-	return each(c.ctx, func(pg core.Page) (core.List[core.FindingChangeRow], error) {
-		return c.r.FindingChanges(c.ctx, core.ChangeFilter{From: p.From, To: p.To, Kinds: []core.EventKind{core.EventReopened}}, pg)
-	}, func(row core.FindingChangeRow) error {
-		f := row.Finding
+	list, err := c.r.CameBack(c.ctx, p.From, p.To)
+	if err != nil {
+		return err
+	}
+	slices.SortStableFunc(list, func(a, b core.CameBack) int { return b.At.Compare(a.At) })
+	for _, f := range list {
 		if _, here := c.index[f.Machine.ID]; !here {
-			return nil
+			continue
 		}
 		fix := f.Fix.Thing()
 		i, known := at[place{fix, f.Machine.ID}]
@@ -263,16 +273,13 @@ func (c *collector) workBack(w *frozen.Work, _ *core.VulnService, _ []string) er
 			if fix.Kind == core.FixSetting || fix.Package == "" {
 				title = core.Visible(strings.TrimSuffix(f.Title, "."), 160)
 			}
-			w.Back = append(w.Back, frozen.WorkBack{Title: cmp.Or(title, f.DetectionID), Machine: f.Machine.Name})
+			w.Back = append(w.Back, frozen.WorkBack{Title: cmp.Or(title, f.Detection), Machine: f.Machine.Name, At: f.At})
 		}
 		x := &w.Back[i]
 		x.CVEs++
-		x.Open = x.Open || f.State == core.FindingOpen
-		if row.Event.At.After(x.At) {
-			x.At = row.Event.At
-		}
-		return nil
-	})
+		x.Open = x.Open || f.Open
+	}
+	return nil
 }
 
 // workDates counts the due dates of the last quarters, as far back as somebody has looked.
@@ -290,13 +297,9 @@ func (c *collector) workDates(w *frozen.Work, _ *core.VulnService, asked []strin
 		if i > 0 && (first == "" || !first.Time().Before(q.End)) {
 			break
 		}
-		cells, _, err := c.r.OnTime(c.ctx, core.FindingFilter{Machines: asked}, q.From, q.End)
-		if err != nil {
-			return err
-		}
 		x := frozen.WorkQuarter{Name: q.Name, From: q.From, To: q.End}
-		for _, n := range cells {
-			x.Met, x.Missed, x.Passed = x.Met+n.Met, x.Missed+n.Missed, x.Passed+n.Passed
+		if x.Met, x.Missed, x.Passed, err = c.r.KeptDates(c.ctx, core.FindingFilter{Machines: asked}, q.From, q.End); err != nil {
+			return err
 		}
 		w.NoDates = w.NoDates && x.Dates() == 0 // dates of before the rule was switched off still count
 		w.Quarters = append(w.Quarters, x)

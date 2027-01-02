@@ -88,10 +88,13 @@ func sheetsOf(doc *frozen.Document, p *page.Page, format core.ReportFormat) ([]l
 
 // How much a preview has.
 const (
-	showRows   = 40 // of each list
-	showSheets = 6  // pages
-	showTable  = 27 // rows of a sheet
-	showLines  = 160
+	showRows = 30 // of each list
+	// showMachines is more than the pages of a preview have room for. The list stops there.
+	showMachines = 180
+	showTasks    = 24 // of each list on pages, and of a work list, whose rows are long
+	showSheets   = 6  // pages
+	showTable    = 27 // rows of a sheet
+	showLines    = 160
 )
 
 // Show is the report as it would come out.
@@ -111,8 +114,11 @@ func (s *Service) Show(ctx context.Context, p core.Principal, def core.ReportDef
 		return out, err
 	}
 	quick := showRows
-	if !def.Type.Counted() {
+	switch {
+	case !def.Type.Counted():
 		quick = 0
+	case def.Type == core.ReportWork || format != core.FormatXLSX && format != core.FormatCSV:
+		quick = showTasks
 	}
 	x, err := s.freeze(ctx, core.Report{ID: core.NewID(), Definition: def, RequestedBy: p.Actor(), Trigger: core.TriggerManual, CreatedAt: now}, now, quick)
 	if err != nil {
@@ -221,7 +227,7 @@ func (s *Service) picture(ctx context.Context, doc *frozen.Document, format core
 		return out, err
 	}
 	out.Says = drawn.Says
-	short := doc.Work != nil && doc.Work.Short
+	short := doc.Work != nil && (doc.Work.Short || doc.Work.Cut > 0)
 	if doc.Work == nil {
 		format = core.FormatPDF
 	}

@@ -204,6 +204,25 @@ func (t *deskTx) CoveredFindings(ctx context.Context, id string, pg core.Page) (
 	return page("covered", out, pg)
 }
 
+// CameBack are the findings of the sample that a scan has found again.
+func (t *deskTx) CameBack(ctx context.Context, from, to time.Time) ([]core.CameBack, error) {
+	list, err := t.FindingChanges(ctx, core.ChangeFilter{From: from, To: to, Kinds: []core.EventKind{core.EventReopened}}, core.Page{})
+	var out []core.CameBack
+	for _, x := range list.Items {
+		f := x.Finding
+		out = append(out, core.CameBack{Machine: f.Machine, Fix: f.Fix, Detection: f.DetectionID, Title: f.Title, At: x.Event.At, Open: f.State == core.FindingOpen})
+	}
+	return out, err
+}
+
+func (t *deskTx) KeptDates(ctx context.Context, f core.FindingFilter, since, before time.Time) (met, missed, passed int, err error) {
+	cells, _, err := t.OnTime(ctx, f, since, before)
+	for _, x := range cells {
+		met, missed, passed = met+x.Met, missed+x.Missed, passed+x.Passed
+	}
+	return met, missed, passed, err
+}
+
 // world is the estate of a request, without its lock.
 func (s services) world(ctx context.Context) *World {
 	if w, _ := ctx.Value(worldKey{}).(*World); w != nil {

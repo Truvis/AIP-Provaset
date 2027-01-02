@@ -194,6 +194,48 @@ func TestWorkDates(t *testing.T) {
 	}
 }
 
+// TestQuartersOfTheConsole: the quarters of a report count as the console does everywhere else,
+// and what came back is what the history of the findings has.
+func TestQuartersOfTheConsole(t *testing.T) {
+	b := newBench(t, estate{machines: 30, days: 150, feed: 3})
+	dates := 0
+	b.view(t, func(r core.Reader) error {
+		for _, q := range core.LastQuarters(b.clock, 3) {
+			for _, f := range []core.FindingFilter{{}, {Machines: []string{b.machines[0].ID, b.machines[4].ID}}} {
+				cells, _, err := r.OnTime(ctx, f, q.From, q.End)
+				if err != nil {
+					return err
+				}
+				var want [3]int
+				for _, c := range cells {
+					want[0], want[1], want[2] = want[0]+c.Met, want[1]+c.Missed, want[2]+c.Passed
+				}
+				met, missed, passed, err := r.KeptDates(ctx, f, q.From, q.End)
+				if err != nil || [3]int{met, missed, passed} != want {
+					t.Errorf("%s with %d machines: %d, %d, %d and %v, %v", q.Name, len(f.Machines), met, missed, passed, want, err)
+				}
+				dates += met + missed + passed
+			}
+		}
+		from, to := b.clock.AddDate(0, 0, -150), b.clock
+		back, err := r.CameBack(ctx, from, to)
+		if err != nil {
+			return err
+		}
+		events := 0
+		err = each(ctx, func(pg core.Page) (core.List[core.FindingChangeRow], error) {
+			return r.FindingChanges(ctx, core.ChangeFilter{From: from, To: to, Kinds: []core.EventKind{core.EventReopened}}, pg)
+		}, func(core.FindingChangeRow) error { events++; return nil })
+		if len(back) != events || events == 0 {
+			t.Errorf("%d came back, the history has %d", len(back), events)
+		}
+		return err
+	})
+	if dates == 0 {
+		t.Error("the sample has no due dates")
+	}
+}
+
 // TestWorkWithoutAttackData: when nobody knows what attackers use, no number says zero
 // (MUST-HOLD 4).
 func TestWorkWithoutAttackData(t *testing.T) {

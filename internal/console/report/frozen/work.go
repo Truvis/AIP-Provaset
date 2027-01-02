@@ -68,6 +68,8 @@ type Work struct {
 
 	// Short is how many rows a preview left out. A finished report has all of them.
 	Short bool `json:"-"`
+	// Cut is how many machines a preview lists, 0 for all.
+	Cut int `json:"-"`
 }
 
 // What a scan said about a machine.

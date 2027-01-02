@@ -218,6 +218,20 @@ func assigneeKey(a Assignee) string {
 // rowsAtOnce is how many things one question of the store is about.
 const rowsAtOnce = 200
 
+// HostsOfReport is the limit of VulnHosts for a report: all machines, and what the answer of
+// the first one rests on.
+const HostsOfReport = -1
+
+// CameBack is a finding that was fixed and that a scan has found again.
+type CameBack struct {
+	Machine MachineRef
+	Fix     Fix
+	// Detection and Title are those of the finding, Open is true while it is still there.
+	Detection, Title string
+	At               time.Time
+	Open             bool
+}
+
 func (s *VulnService) rows(ctx context.Context, r Reader, q VulnReportQuery, list []*thing, decided bool) ([]VulnRow, error) {
 	out := make([]VulnRow, 0, len(list))
 	base := q.base()
@@ -246,31 +260,35 @@ func (s *VulnService) rows(ctx context.Context, r Reader, q VulnReportQuery, lis
 		}
 		for _, t := range part {
 			row := VulnRow{Vulnerability: t.Vulnerability}
-			if q.Why && !t.decided() {
-				hosts, err := r.VulnHosts(ctx, f, t.fix, 1, 0)
-				if err != nil {
+			why := q.Why && !t.decided()
+			var hosts []VulnMachine
+			if why || q.Places {
+				limit := HostsOfReport
+				if !why {
+					limit = 0
+				} else if !q.Places {
+					limit = 1
+				}
+				var err error
+				if hosts, err = r.VulnHosts(ctx, f, t.fix, limit, 0); err != nil {
 					return nil, err
 				}
-				if len(hosts) == 1 {
-					var d VulnDetail
-					if err := s.conditions(ctx, r, &hosts[0], &d); err != nil {
-						return nil, err
-					}
-					if a := hosts[0].Applies; a.Answer == t.Answer {
-						row.Why = a.Why
-						for _, c := range a.Conditions {
-							if c.State == ConditionNotThere {
-								row.Keep = cmp.Or(row.Keep, c.Keep)
-							}
+			}
+			if why && len(hosts) > 0 {
+				var d VulnDetail
+				if err := s.conditions(ctx, r, &hosts[0], &d); err != nil {
+					return nil, err
+				}
+				if a := hosts[0].Applies; a.Answer == t.Answer {
+					row.Why = a.Why
+					for _, c := range a.Conditions {
+						if c.State == ConditionNotThere {
+							row.Keep = cmp.Or(row.Keep, c.Keep)
 						}
 					}
 				}
 			}
 			if q.Places {
-				hosts, err := r.VulnHosts(ctx, f, t.fix, 0, 0)
-				if err != nil {
-					return nil, err
-				}
 				for _, h := range hosts {
 					row.On = append(row.On, VulnRowMachine{ID: h.Machine.ID, Name: h.Machine.Name, Owner: h.Owner, Answer: h.Applies.Answer, CVEs: h.CVEs, Paused: h.Paused, Trouble: h.Trouble})
 				}

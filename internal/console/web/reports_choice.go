@@ -213,7 +213,9 @@ func (s *Server) applyChoice(r *Request, v url.Values, c *reportChoice) error {
 		d.BrandID = strings.TrimSpace(v.Get("brand"))
 	}
 	if d.Type == core.ReportWork && v.Has("who") {
-		d.Person = strings.TrimSpace(v.Get("who"))
+		if d.Person = strings.TrimSpace(v.Get("who")); d.Person == core.VulnMe {
+			d.Person = r.Principal.UserID
+		}
 	}
 	if d.Type == core.ReportProof && v.Has("time") {
 		for _, x := range proofTimes {
@@ -440,4 +442,34 @@ func wrongChoice(err error, field, says string) error {
 		return core.Invalidf(field, "%s", says)
 	}
 	return err
+}
+
+// reportOfList begins a report with what somebody has filtered the list of vulnerabilities by:
+// the work list of one person, or the data of the rest.
+func reportOfList(f core.VulnFilter, q url.Values) string {
+	v := url.Values{}
+	switch {
+	case len(q["machine"]) == 1:
+		v.Set("on", "machine:"+f.Machine)
+	case q.Get("owner") != "":
+		v.Set("on", "owner:"+f.Owner)
+	case q.Get("tag") != "":
+		v.Set("on", "tag:"+f.Tag)
+	}
+	if len(f.Severities) > 0 {
+		v.Set("sev", joined(f.Severities))
+	}
+	for _, a := range f.Answers {
+		v.Add("ans", string(a))
+	}
+	if slices.Contains(q["more"], "attacked") {
+		v.Set("attacked", "1")
+	}
+	if len(q["who"]) == 1 {
+		v.Set("type", string(core.ReportWork))
+		v.Set("who", q.Get("who"))
+	} else if len(v) > 0 {
+		v.Set("type", string(core.ReportLists))
+	}
+	return address("/reports", v)
 }

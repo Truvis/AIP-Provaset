@@ -18,6 +18,7 @@ import (
 
 // vulnListPage is the data of areas/vulnerabilities/vulnerabilities.html.
 type vulnListPage struct {
+	Report  string // the address that begins a report about what the list shows
 	Numbers core.VulnNumbers
 	// Start stands in the place of everything when there is nothing to list, and First
 	// while the first scan runs.
@@ -245,7 +246,7 @@ func (s *Server) vulnList(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	page := vulnListPage{Numbers: list.Numbers, WaitsOnly: list.WaitsOnly || len(f.Kinds) == 1 && f.Kinds[0] == core.VulnWaits}
+	page := vulnListPage{Report: reportOfList(f, q), Numbers: list.Numbers, WaitsOnly: list.WaitsOnly || len(f.Kinds) == 1 && f.Kinds[0] == core.VulnWaits}
 	state, err := services.Dashboard.State(ctx, p)
 	if err != nil {
 		return err

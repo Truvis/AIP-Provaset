@@ -18,12 +18,16 @@ func (c *collector) brief() error {
 	if err != nil {
 		return err
 	}
+	reasons := mostReasons
+	if c.quick > 0 {
+		reasons = 100 // more than the pages of a preview have room for
+	}
 	b := &frozen.Brief{ID: p.ID, Title: p.Title, Package: p.Package, Severity: p.Severity, Known: p.Known, Have: p.Have, Unknown: p.Unknown, Clear: p.Clear, NotRead: p.NotRead, Late: p.Late, States: p.States,
 		Attacks: p.Attacks, Machines: []frozen.BriefMachine{}, Fixed: []core.FlawStatement{}, Links: []frozen.BriefLink{}, From: p.Reports.From}
 	for _, m := range list {
 		x := frozen.BriefMachine{Machine: c.index[m.Machine.ID], Platform: m.Platform, Answer: m.Answer, Mark: m.Mark, State: m.State, Reason: m.Reason, Package: m.Package, Installed: m.Installed, Fixed: m.Fixed,
 			Finding: m.FindingID, DueAt: m.DueAt, Late: m.Late, Work: m.Work, Applies: m.Applies, Trouble: m.Trouble, Paused: m.Paused, ReadAt: m.CheckedAt}
-		if c.def.Type == core.ReportFlaw && m.FindingID != "" && len(b.Machines) < mostReasons {
+		if c.def.Type == core.ReportFlaw && m.FindingID != "" && len(b.Machines) < reasons {
 			if x.Why, err = c.reasonOf(m.FindingID, m.Applies); err != nil {
 				return err
 			}

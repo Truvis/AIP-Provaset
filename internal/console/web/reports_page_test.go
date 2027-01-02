@@ -202,6 +202,16 @@ func TestReportFromOtherPages(t *testing.T) {
 		t.Error("a report about one vulnerability asks for machines")
 	}
 	v.get("/tasks/calendar").has(t, 200, "Tasks for each person")
+	// The filter of a list goes along: the work of one person, and the data of the rest.
+	to = v.get("/vulnerabilities?who="+demo.ID("user", "s.iyer")).href(t, "/reports?type=work")
+	v.get(to).has(t, 200, "Tasks for each person").shows(t, "2 tasks", "S. Iyer")
+	to = v.get("/vulnerabilities?who=me").href(t, "/reports?type=work")
+	v.get(to).shows(t, "1 task", "J. Hale")
+	to = v.get("/vulnerabilities?owner=Web&sev=high&more=attacked").href(t, "/reports?")
+	a = v.get(to).has(t, 200, "Used in attacks", "Make Excel")
+	if !strings.Contains(a.Body, `value="owner:Web" selected`) || !strings.Contains(a.Body, `value="high" selected`) {
+		t.Errorf("%s does not carry the filter", to)
+	}
 	v.as("l.costa")
 	for _, path := range []string{"/cve/CVE-2024-6387", vulnHref(list.Items[0].Key)} {
 		v.get(path).hasNot(t, "Make a report")

@@ -127,6 +127,8 @@ func processorTime() time.Duration {
 // open findings. Half of the answers have to be there within 300 ms.
 //
 //	PROVASET_TIMING_DIR=/some/dir go test ./internal/console -run TestPagesOfManyMachines -v -timeout 1h
+//
+// PROVASET_TIMING_DIR_ONLY=/reports measures only the addresses with that in them.
 func TestPagesOfManyMachines(t *testing.T) {
 	dir := os.Getenv(timingDir)
 	if dir == "" {
@@ -175,6 +177,9 @@ func TestPagesOfManyMachines(t *testing.T) {
 	for _, path := range []string{"/", "/vulnerabilities", "/vulnerabilities?page=5", "/vulnerabilities?sev=high&ans=yes", "/vulnerabilities?q=openssh", "/vulnerabilities?owner=Team+3", "/vulnerabilities?who=nobody&more=late", "/vulnerabilities?kind=waits", "/vulnerabilities?st=fixed",
 		kernel, kernel + "?ans=all&page=20", kernel + "?machines=9", waits, ssh, ssh + "?ask=accepted", "/cve/CVE-2023-10003", "/cve/CVE-2023-10003?show=has", "/search?q=openssh", "/search/suggest?q=host-1", "/search?q=CVE-2023-10003", "/settings/appearance",
 		"/reports", "/reports?type=work", "/reports?type=work&file=txt", "/reports?type=machine", "/reports?type=proof", "/reports?type=data", "/reports?type=data&file=pdf", "/reports?type=cve&for=CVE-2023-10003", "/reports/plans/new", "/settings/reports/brands/new"} {
+		if only := os.Getenv(timingDir + "_ONLY"); !strings.Contains(path, only) { // to look at a few of them again
+			continue
+		}
 		var took []time.Duration
 		size, before := 0, processorTime()
 		for range 9 {

@@ -1482,7 +1482,11 @@ func (b *builder) partMachines() Section {
 		all.NotRated += x.Severities.NotRated
 	}
 	t := &Table{Name: "Machines", Cols: append(append([]Col{{Head: "Machine", Share: 1}, {Head: "Owner", Share: .5}}, numberCols(all)...), Col{Head: "Scanned", Right: true, Fit: true})}
-	shown := b.take(len(w.Machines))
+	shown := min(len(w.Machines), b.left)
+	if w.Cut > 0 {
+		shown = min(shown, w.Cut)
+	}
+	b.count(shown, len(w.Machines))
 	for _, x := range w.Machines[:shown] {
 		m := d.MachineList[x.Machine]
 		name := cell(host(m.Name)...)
@@ -1498,6 +1502,9 @@ func (b *builder) partMachines() Section {
 			row = append(row, numberCells(x.Severities)...)
 		}
 		t.Rows = append(t.Rows, Row{Cells: append(row, b.scanCell(x, m))})
+	}
+	if w.Cut > 0 {
+		return Section{Blocks: []Block{t}}
 	}
 	return Section{Blocks: append([]Block{t}, b.more(shown, len(w.Machines))...)}
 }
