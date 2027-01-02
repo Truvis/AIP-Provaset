@@ -141,7 +141,8 @@ type UserReader interface {
 	UserAuthByName(ctx context.Context, name string) (UserAuth, error)
 	Users(ctx context.Context, page Page) (List[User], error)
 	CountUsers(ctx context.Context) (int, error)
-	// CountEnabledAdmins is what the rule about the last admin needs.
+	// CountEnabledAdmins is what the rule about the last admin needs. Somebody who has a
+	// one-time password and no own one yet does not count: it ends after two days.
 	CountEnabledAdmins(ctx context.Context) (int, error)
 }
 

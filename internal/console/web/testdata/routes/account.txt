@@ -8,8 +8,10 @@ POST   /logout                                       any session
 GET    /reauth                                       signed in
 POST   /reauth                                       signed in
 GET    /account                                      signed in
+GET    /account/password                             signed in
 POST   /account/password                             signed in
 POST   /account/sessions/end                         signed in
+GET    /account/totp                                 signed in
 POST   /account/totp                                 signed in
 POST   /account/totp/confirm                         signed in
 POST   /account/totp/disable                         signed in proof

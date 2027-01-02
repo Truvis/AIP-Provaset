@@ -665,6 +665,7 @@ type HostKeyReader interface {
 	HostKey(ctx context.Context, id string) (HostKey, error)
 	HostKeysOf(ctx context.Context, machineID string) ([]HostKey, error)
 	WaitingHostKeys(ctx context.Context, page Page) (List[HostKey], error)
+	ApprovedBefore(ctx context.Context, address string) (HostKey, error)
 }
 
 type HostKeyWriter interface {
@@ -891,6 +892,7 @@ type Destinations interface {
 	Test(ctx context.Context, p Principal, id string) (Delivery, error)
 	Resend(ctx context.Context, p Principal, deliveryID string) (Delivery, error)
 	Deliveries(ctx context.Context, p Principal, destinationID string, page Page) (List[Delivery], error)
+	Health(ctx context.Context, p Principal, id string) (DestinationHealth, error)
 }
 
 type Notifier interface {
@@ -904,6 +906,7 @@ type DestinationReader interface {
 	SubscribedDestinations(ctx context.Context, kind NoticeKind) ([]Destination, error)
 	Delivery(ctx context.Context, id string) (Delivery, error)
 	Deliveries(ctx context.Context, destinationID string, page Page) (List[Delivery], error)
+	DestinationHealth(ctx context.Context, id string) (DestinationHealth, error)
 	DueDeliveries(ctx context.Context, now time.Time, limit int) ([]Delivery, error)
 }
 
@@ -1523,7 +1526,7 @@ The steps are in the package comment of `internal/console/web`: observe, securit
 
 ### 6.2 Adding a page
 
-The pages move to design A, area by area. Built are the frame, the dashboard, Vulnerabilities, the page of a CVE, the search and the error pages. The others show their old content inside of the new frame: their templates stand in `templates/pages/` and get `static/old` and `static/old-script`. New ones stand in `templates/areas/` and get `static/console` and `static/script`. No name of one set means anything in the other.
+The pages move to design A, area by area. Built are the frame, the dashboard, Vulnerabilities, the page of a CVE, Machines, Settings, the account, the sign-in, the search and the error pages. The others show their old content inside of the new frame: their templates stand in `templates/pages/` and get `static/old` and `static/old-script`. New ones stand in `templates/areas/` and get `static/console` and `static/script`. No name of one set means anything in the other.
 
 For a page of the new design:
 
@@ -2434,7 +2437,7 @@ The scanner gives the times and the extra facts through `scan.Options.OnTimes` a
 
 ### 12.9 Wall screens and own reports
 
-- `Walls.Create` needs an admin with a fresh proof and returns the key once. The screen opens `/wall/open?key=...`, gets the cookie `__Host-wall` and goes to `/wall`. The page `/wall` calls `Server.WallScreenOf(r)`, and its script reads `/wall/data`, which answers 401 in JSON when the key is over. The key opens nothing else and is no role. It is in no log and in the database only as a hash.
+- `Walls.Create` needs an admin with a fresh proof and returns the key once. The screen opens `/wall/open?key=...`, gets the cookie `__Host-wall` and goes to `/wall`. The page `/wall` calls `Server.WallScreenOf(r)`, and its script asks for the same page again each minute. It answers 401 when the key is over. No other address gives out what the screen shows. The key opens nothing else and is no role. It is in no log and in the database only as a hash.
 - Without `Settings.Names` a screen has groups and numbers, and no name of a machine, a person or a package. Anybody can walk past it.
 - `OwnReports.For` gives the links of a flaw, its products and the tags of a machine. `Open` are for the flaw or the product and stand on the page. `Folded` are for a tag: put them behind "More" with their number. `Linked.Why` is the reason, and `Old` says that the day for a review has passed.
 - `Handling` is the label of the Traffic Light Protocol. TLP:RED is refused, because a scanner cannot keep a text to named readers. A report asks `LinkedReports.UpTo(highest)` and prints how many it has left out, never their names.

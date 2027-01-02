@@ -341,3 +341,57 @@ func TestUnknownNamesLookTheSame(t *testing.T) {
 		}
 	}
 }
+
+// TestNamesDuringTheWait: while an address has to wait, a name that has signed in from there gets
+// the answers of one that nobody has, however often somebody asks. Its right password still works.
+func TestNamesDuringTheWait(t *testing.T) {
+	w := newWorld(t)
+	w.admin() // has signed in from desk
+	for i := range passwordAddress.free + 6 {
+		for {
+			_, err := w.Auth.Login(ctx, fmt.Sprint("ghost", i), "a wrong password", desk)
+			if core.AsError(err).Code != core.CodeTooMany {
+				break
+			}
+			w.pass(time.Second)
+		}
+	}
+	type seen struct {
+		code core.Code
+		text string
+		wait time.Duration
+	}
+	try := func(name string) seen {
+		_, err := w.Auth.Login(ctx, name, "a wrong password", desk)
+		e := core.AsError(err)
+		return seen{e.Code, e.Message, e.RetryAfter}
+	}
+	for i := range 90 {
+		// The one that exists goes first and then second: it must not show in what comes after it.
+		first, second := "m.okafor", fmt.Sprint("nobody", 0)
+		if i%2 == 1 {
+			first, second = second, first
+		}
+		a, b := try(first), try(second)
+		if a.code == core.CodeTooMany && a != b {
+			t.Fatalf("try %d: %s has %+v, and %s has %+v", i, first, a, second, b)
+		}
+		if a.code != core.CodeTooMany {
+			break // the wait is over, and each of them counts for itself
+		}
+		if i == 0 {
+			if _, err := w.Auth.Login(ctx, "m.okafor", goodPassword, desk); err == nil {
+				t.Fatal("the pair of this name and this address does not wait")
+			}
+		}
+		w.pass(time.Second)
+	}
+
+	// The right password of somebody who was here before is not held up by what others did.
+	w = newWorld(t)
+	w.admin()
+	for i := range passwordAddress.free + 1 {
+		w.fails(fmt.Sprint("ghost", i), desk)
+	}
+	w.login("m.okafor", goodPassword, desk)
+}

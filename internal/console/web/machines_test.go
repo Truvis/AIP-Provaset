@@ -154,7 +154,7 @@ func TestWhatARefusedFormKeeps(t *testing.T) {
 	const kept, lost = "Everything you typed is still here.", "Passwords, codes and keys have to be typed again."
 	v := visit(t, demo.Options{}, "m.okafor")
 	v.post("/account/password", url.Values{"old": {"wrong"}, "new": {"a better sentence"}, "rep": {"a better sentence"}}).has(t, 400, lost).hasNot(t, kept)
-	v.post("/credentials/import", url.Values{"name": {"x"}, "private_key": {"no key"}}).has(t, 400, lost).hasNot(t, kept)
+	v.post("/settings/logins/new", url.Values{"how": {"own"}, "name": {"x"}, "private_key": {"no key"}}).has(t, 400, lost).hasNot(t, kept)
 	v.post("/schedules", url.Values{"name": {""}, "do": {"save"}}).has(t, 400, kept).hasNot(t, lost)
-	v.post("/settings/notifications", url.Values{"kind": {"smtp"}, "port": {"0"}}).has(t, 400, "Give the destination a name.", "Name the mail server.", "The port is a number", "Give at least one address.", "5 fields need a look")
+	v.post("/settings/notifications/new", url.Values{"kind": {"smtp"}, "port": {"0"}}).has(t, 400, "Give the destination a name.", "Name the mail server, for example mail.example.com.", "The port is a number", "Give at least one address.")
 }

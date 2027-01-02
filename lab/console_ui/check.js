@@ -18,13 +18,13 @@ const VIEWS = [[1440, "light"], [1440, "dark"], [390, "light"], [390, "dark"], [
 function inPage(old) {
   const W = document.documentElement.clientWidth, r = [], name = (e) => `${e.tagName}.${e.className?.baseVal ?? e.className} "${e.textContent.trim().slice(0, 40)}"`;
   if (document.documentElement.scrollWidth > W) r.push("page is " + document.documentElement.scrollWidth + " wide");
-  const loose = "details:not([open]) .panel,.chips,.tabs,.sr,.info,.skip,.types,.xs,.seg,.sky,.raw,.sug,.plot,.tip,.defs,.toast";
+  const loose = "details:not([open]) .panel,.sure:not([open])>div,.chips,.tabs,.sr,.info,.skip,.types,.xs,.seg,.sky,.raw,.sug,.plot,.tip,.defs,.toast";
   const scrolls = (e) => { for (let q = e.parentElement; q; q = q.parentElement) { const c = getComputedStyle(q); if (/auto|scroll/.test(c.overflowX) || c.textOverflow === "ellipsis") return true; } return false; };
   document.querySelectorAll("main *,.topbar *,.band *").forEach((e) => { const b = e.getBoundingClientRect(); if (b.width && b.right > W + 1 && !e.closest(loose) && !scrolls(e) && getComputedStyle(e).position !== "fixed" && getComputedStyle(e).visibility === "visible") r.push("out " + name(e) + " " + Math.round(b.right)); });
   if (!old) {
     document.querySelectorAll("td,th,.t2,.btn,.sev,.pill,.tl,h1,h2,.att,.ans,.result,.chip,.per").forEach((e) => { if (e.offsetParent && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline" && !e.querySelector(".info,.sr")) r.push("cut " + name(e)); });
     document.querySelectorAll(".card>*,.fix>*,.agrid>*").forEach((e) => { const a = e.getBoundingClientRect(), q = e.parentElement.getBoundingClientRect(); if (e.offsetParent && a.width && a.right > q.right + 1 && !e.closest(".pop")) r.push("over " + name(e)); });
-    if (W < 700) document.querySelectorAll("main a.btn,main button,main select,main input:not([type=checkbox]):not([type=radio]):not([type=hidden])").forEach((e) => { const b = e.getBoundingClientRect(); if (b.height && b.height < 24 && !e.matches(".take,.info")) r.push("small " + name(e) + " " + b.height); });
+    if (W < 700) document.querySelectorAll("main a.btn,main button:not(.sr),main select,main input:not([type=checkbox]):not([type=radio]):not([type=hidden])").forEach((e) => { const b = e.getBoundingClientRect(); if (b.height && b.height < 24 && !e.matches(".take,.info")) r.push("small " + name(e) + " " + b.height); });
   }
   const html = document.documentElement.outerHTML;
   if (/<[^>]*\sstyle="|<style|<[^>]*\son\w+="|<script>/.test(html)) r.push("inline " + html.match(/<[^>]*(\sstyle="|\son\w+=")[^>]{0,40}|<style|<script>/)?.[0]);

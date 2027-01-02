@@ -556,3 +556,58 @@ func TestHostKeyWorker(t *testing.T) {
 func no3[T any](_ T, err error) func(*testing.T) {
 	return func(t *testing.T) { t.Helper(); no(t, err) }
 }
+
+// TestDeletedAndAddedAgain: the host key that somebody has approved stays with the address. Who
+// deletes a machine that shows another key and adds it again does not get around the admin.
+func TestDeletedAndAddedAgain(t *testing.T) {
+	v := newInventory(t)
+	m := v.add("web-01", "10.0.0.1")
+	key, other := newHostKey(t), newHostKey(t)
+	k := v.fetched(m, key)
+	_, err := v.hostKeys.ApproveFirst(bg, operator, core.FirstApproval{Keys: []core.SeenKey{{ID: k.ID, Fingerprint: k.Fingerprint}}, ByHand: true})
+	no(t, err)
+	remove := func(id string) {
+		t.Helper()
+		_, err := v.machines.Delete(bg, operator, core.MachineSelection{IDs: []string{id}}, "again")
+		no(t, err)
+	}
+	remove(m.ID)
+	again := v.add("web-01", "10.0.0.1")
+	if again.ID == m.ID || again.HostKey != core.HostKeyApproved {
+		t.Fatalf("the machine that came back: %s, %s", again.ID, again.HostKey)
+	}
+	if e := v.audited(operator, core.ActionMachineCreate); e.Details["host_key"] != k.Fingerprint || e.Details["approved_before_for"] != "web-01" {
+		t.Errorf("the log says %+v", e.Details)
+	}
+	no(t, v.verify(again, key)) // the same machine gets in as before
+
+	// Another machine answers there now. That is a changed key, and no first one.
+	if err := v.verify(again, other); !errors.Is(err, core.ErrHostKeyChanged) {
+		t.Fatalf("another key at the address: %v", err)
+	}
+	shown := v.fetched(again, other)
+	_, err = v.hostKeys.ApproveFirst(bg, operator, core.FirstApproval{Keys: []core.SeenKey{{ID: shown.ID, Fingerprint: shown.Fingerprint}}, ByHand: true})
+	wantError(t, err, core.CodeConflict, "An admin decides about it")
+	// The way of the finding: once more out and in.
+	remove(again.ID)
+	third := v.add("web-01", "10.0.0.1")
+	if err := v.verify(third, other); !errors.Is(err, core.ErrHostKeyChanged) {
+		t.Errorf("deleted and added twice: %v", err)
+	}
+	// Another port and another address are other places.
+	for _, in := range []core.NewMachine{{Kind: core.AccessSSH, Name: "a", Address: "10.0.0.1", Port: 2222}, {Kind: core.AccessSSH, Name: "b", Address: "10.0.0.2"}} {
+		x, err := v.machines.Create(bg, operator, in)
+		no(t, err)
+		if x.HostKey != core.HostKeyNone {
+			t.Errorf("%s has a key from somewhere else: %s", x.Target, x.HostKey)
+		}
+	}
+	// An admin accepts the new one, and from then on that is the key of the address.
+	shown = v.fetched(third, other)
+	_, err = v.hostKeys.ApproveChanged(bg, v.admin, shown.ID, core.ChangedKey{Fingerprint: shown.Fingerprint, History: core.HistoryKeep, Reason: "rebuilt"})
+	no(t, err)
+	remove(third.ID)
+	if fourth := v.add("web-01", "10.0.0.1"); v.verify(fourth, other) != nil || !errors.Is(v.verify(fourth, key), core.ErrHostKeyChanged) {
+		t.Error("the address did not keep the key that an admin has accepted")
+	}
+}

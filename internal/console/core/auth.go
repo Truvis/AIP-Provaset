@@ -30,6 +30,11 @@ type SignIn struct {
 	Browser string
 }
 
+// FieldAccount is the field of an error of Auth.Login that is about the account and not about
+// what was typed: it is disabled, or its one-time password is too old. Only who has the right
+// password gets one.
+const FieldAccount = "account"
+
 // SetupRequest is the form of the first start.
 type SetupRequest struct {
 	// Token is the one-time token from the log of the console.

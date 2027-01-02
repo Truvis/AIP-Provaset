@@ -55,7 +55,7 @@ func (t *tx) CountUsers(ctx context.Context) (n int, err error) {
 
 func (t *tx) CountEnabledAdmins(ctx context.Context) (n int, err error) {
 	// The names of the roles are fixed and none is part of another.
-	err = t.db.QueryRowContext(ctx, "SELECT count(*) FROM users WHERE disabled = 0 AND instr(roles, ?) > 0", string(core.RoleAdmin)).Scan(&n)
+	err = t.db.QueryRowContext(ctx, "SELECT count(*) FROM users WHERE disabled = 0 AND must_change = 0 AND instr(roles, ?) > 0", string(core.RoleAdmin)).Scan(&n)
 	return n, err
 }
 

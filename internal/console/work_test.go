@@ -149,7 +149,7 @@ func workAndLook(t *testing.T, c *client, machine string) {
 	look := c.call("PATCH", "/api/v1/appearance", map[string]any{"mode": "dark"}, 200)
 	sheet := text(look, "stylesheet")
 	// The form works without a script, and comes back. The next page has the look too.
-	mine := c.page("/account/appearance").submit("/account/appearance", url.Values{"palette": {"spruce"}, "density": {"compact"}}, 303, "/account/appearance").follow("Saved. Every device where you sign in looks like this now.")
+	mine := c.page("/account/appearance").submit("/account/appearance", url.Values{"palette": {"spruce"}, "density": {"compact"}}, 303, "/account").follow("Saved")
 	mine = c.page("/vulnerabilities")
 	if !strings.Contains(string(mine.body), `data-theme="dark"`) || !strings.Contains(string(mine.body), `data-accent="forest"`) || !strings.Contains(string(mine.body), `data-density="compact"`) {
 		t.Errorf("the page does not have the look: %.300s", mine.body)
@@ -186,14 +186,18 @@ func workAndLook(t *testing.T, c *client, machine string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a := nobody.send("GET", "/wall/data", "", nil); a.status != 401 {
+	if a := nobody.send("GET", "/wall", "", nil); a.status != 401 {
 		t.Errorf("a screen without a key: %d", a.status)
 	}
 	if a := nobody.send("GET", "/wall/open?key="+url.QueryEscape(key), "", nil); a.status != 303 || a.header.Get("Location") != "/wall" || !strings.Contains(a.header.Get("Set-Cookie"), "HttpOnly; Secure; SameSite=Strict") {
 		t.Errorf("opening a screen: %d %v", a.status, a.header)
 	}
-	if a := nobody.send("GET", "/wall/data", "", nil); a.status != 200 || at(a.data, "board.groups.0") == nil || strings.Contains(string(a.body), "build-01") {
+	if a := nobody.send("GET", "/wall", "", nil); a.status != 200 || !strings.Contains(string(a.body), "Office") || strings.Contains(string(a.body), "build-01") || strings.Contains(string(a.body), "Platform") {
 		t.Errorf("the screen: %d %.600s", a.status, a.body)
+	}
+	// Nothing else answers to its key: what a page without names leaves out is nowhere.
+	if a := nobody.send("GET", "/wall/data", "", nil); a.status != 404 {
+		t.Errorf("the numbers behind the screen: %d %.300s", a.status, a.body)
 	}
 	if a := nobody.send("GET", "/api/v1/board", "", nil); a.status != 401 {
 		t.Errorf("the key of a screen opens the API: %d", a.status)
@@ -204,7 +208,7 @@ func workAndLook(t *testing.T, c *client, machine string) {
 	if err := c.r.parts.services.Walls.Revoke(t.Context(), admin, wall.ID); err != nil {
 		t.Error(err)
 	}
-	if a := nobody.send("GET", "/wall/data", "", nil); a.status != 401 {
+	if a := nobody.send("GET", "/wall", "", nil); a.status != 401 {
 		t.Errorf("a screen that was revoked: %d", a.status)
 	}
 }

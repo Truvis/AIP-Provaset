@@ -148,7 +148,6 @@ var openRoutes = []string{
 	// A wall screen has a key of its own and no session (routes_wall.go).
 	"GET /wall",
 	"GET /wall/open",
-	"GET /wall/data",
 }
 
 // API tells whether the route belongs to the JSON API. Its errors are JSON

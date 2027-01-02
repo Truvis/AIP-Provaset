@@ -752,15 +752,3 @@ func (s *Server) WallScreenOf(r *Request) (core.WallScreen, error) {
 	}
 	return s.opts.Services.Walls.Screen(r.Context(), key, r.Client)
 }
-
-func (s *Server) wallData(w http.ResponseWriter, r *Request) error {
-	screen, err := s.WallScreenOf(r)
-	if err != nil {
-		if core.AsError(err).Code != core.CodeUnauthenticated {
-			return err
-		}
-		// A screen that polls must not be sent to the login.
-		return WriteJSON(w, http.StatusUnauthorized, map[string]any{"error": map[string]string{"code": string(core.CodeUnauthenticated), "message": core.AsError(err).Message}})
-	}
-	return WriteJSON(w, http.StatusOK, screen)
-}

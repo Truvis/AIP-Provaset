@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"provaset/internal/model"
@@ -39,7 +40,8 @@ type ContentStatus struct {
 	// so that no scan starts.
 	Refused bool `json:"refused"`
 	// Loading is true for the moments after the start of the console in which
-	// the stored content is checked.
+	// the stored content is checked. Info.ContentVersion is its version then, 0
+	// when it is not known.
 	Loading bool `json:"loading"`
 	// Source, PullInterval and MaxAge are what the configuration says. MaxAge
 	// is zero when content of any age is used. Keys are the trusted keys.
@@ -47,6 +49,16 @@ type ContentStatus struct {
 	PullInterval time.Duration `json:"-"`
 	MaxAge       time.Duration `json:"-"`
 	Keys         []TrustedKey  `json:"keys"`
+}
+
+// SetContent fills in what every page says about the content.
+func (x *DataState) SetContent(s ContentStatus) {
+	x.ContentVersion, x.ContentAt, x.ContentStale, x.ContentBadFiles = 0, time.Time{}, false, 0
+	if s.Active {
+		x.ContentVersion, x.ContentAt, x.ContentStale, x.ContentBadFiles = s.Info.ContentVersion, s.Info.GeneratedAt, s.Info.Stale, s.BadFiles()
+	}
+	x.ContentLoading = s.Loading && !s.Active
+	x.ContentFailed, x.ContentRefused = s.LastError != "", strings.HasPrefix(s.LastError, ContentRefused)
 }
 
 // TrustedKey is a key in the trust directory. Only content that one of them
@@ -109,16 +121,18 @@ type RowsStatus struct {
 	ReadAt time.Time `json:"read_at,omitzero"`
 }
 
-// FeedStatus is the version data of one feed.
+// FeedStatus is what the content has of one feed.
 type FeedStatus struct {
-	Feed    string `json:"feed"`
-	URL     string `json:"url"`
-	Licence string `json:"licence"`
+	Feed string `json:"feed"`
+	// Kinds are those of its files. Only one with rows says in which version a flaw is fixed.
+	Kinds   []model.BundleKind `json:"kinds"`
+	URL     string             `json:"url"`
+	Licence string             `json:"licence"`
 	// Oldest and Newest are when its files were read from the publisher.
 	Oldest time.Time `json:"oldest"`
 	Newest time.Time `json:"newest"`
 	// ApprovedBy names who approved the batches. Unapproved counts the files
-	// that nobody approved.
+	// with version data that nobody approved.
 	ApprovedBy []string `json:"approved_by"`
 	Unapproved int      `json:"unapproved"`
 	// Files is their number, Old how many of them are older copies because the
@@ -137,9 +151,26 @@ type FeedStatus struct {
 	Problems []string `json:"problems"`
 }
 
-// ContentTooNew begins ContentStatus.LastError when the source has content that asks for a
-// newer version of Provaset. No repair of the network or of the source helps then.
-const ContentTooNew = "This content is for a newer version of Provaset."
+// Beginnings of ContentStatus.LastError. In both cases content came, and no repair of the
+// network helps.
+const (
+	// ContentTooNew: the source has content that asks for a newer version of Provaset.
+	ContentTooNew = "This content is for a newer version of Provaset."
+	// ContentRefused: what came is not what somebody has signed, or not what it says it is.
+	ContentRefused = "The new content was refused."
+	// ContentUnsigned: its signature does not fit. Somebody may have changed it.
+	ContentUnsigned = ContentRefused + " Its signature does not fit."
+)
+
+// BadFiles is how many files of the content are not in use as they were signed: they cannot be
+// used, or an older copy is in use, or a detection was left out. Every page says this number.
+func (s ContentStatus) BadFiles() int {
+	n := len(s.Info.DetectionsSkipped)
+	for _, f := range s.Feeds {
+		n += f.Missing + f.Old
+	}
+	return n
+}
 
 // MaxFeedProblems bounds FeedStatus.Problems.
 const MaxFeedProblems = 20

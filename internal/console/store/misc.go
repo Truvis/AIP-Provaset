@@ -2,8 +2,10 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/netip"
 	"strings"
 	"time"
@@ -242,7 +244,35 @@ func (t *tx) UpdateDelivery(ctx context.Context, y core.Delivery) error {
 }
 
 func (t *tx) DeleteOldDeliveries(ctx context.Context, before time.Time) (int, error) {
-	return t.exec(ctx, "DELETE FROM deliveries WHERE state != 'pending' AND created_at < ?", ms(before))
+	return t.exec(ctx, `DELETE FROM deliveries WHERE state != 'pending' AND created_at < ? AND id NOT IN (
+			SELECT id FROM (SELECT id, row_number() OVER (PARTITION BY destination_id ORDER BY created_at DESC, id DESC) AS place FROM deliveries WHERE state = 'delivered') WHERE place = 1
+			UNION ALL
+			SELECT id FROM (SELECT y.id, row_number() OVER (PARTITION BY y.destination_id ORDER BY y.created_at, y.id) AS place FROM deliveries y WHERE y.state = 'failed'
+				AND NOT EXISTS (SELECT 1 FROM deliveries z WHERE z.destination_id = y.destination_id AND z.state = 'delivered' AND (z.created_at, z.id) > (y.created_at, y.id))) WHERE place = 1)`, ms(before))
+}
+
+func (t *tx) DestinationHealth(ctx context.Context, id string) (core.DestinationHealth, error) {
+	var h core.DestinationHealth
+	// What was not tried yet says nothing: a message waits for its first try, for the daily
+	// summary, or behind another one.
+	const tried = "destination_id = ? AND (state = 'failed' OR state = 'pending' AND attempts > 0)"
+	var created int64
+	var last string
+	err := t.db.QueryRowContext(ctx, "SELECT id, created_at, delivered_at FROM deliveries WHERE destination_id = ? AND state = 'delivered' ORDER BY created_at DESC, id DESC LIMIT 1", id).Scan(&last, &created, at{&h.LastDelivered})
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return h, err
+	}
+	if err = t.db.QueryRowContext(ctx, "SELECT coalesce(min(created_at), 0) FROM deliveries WHERE "+tried+" AND (created_at, id) > (?, ?)", id, created, last).Scan(at{&h.FailingSince}); err != nil {
+		return h, err
+	}
+	if !h.FailingSince.IsZero() {
+		err = t.db.QueryRowContext(ctx, "SELECT last_error FROM deliveries WHERE "+tried+" AND last_error != '' AND (created_at, id) > (?, ?) ORDER BY created_at DESC, id DESC LIMIT 1", id, created, last).Scan(&h.Error)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return h, err
+		}
+	}
+	return h, t.db.QueryRowContext(ctx, `SELECT count(*) > 0, count(*) FILTER (WHERE state = 'pending' AND attempts > 0), coalesce(min(next_attempt_at) FILTER (WHERE state = 'pending' AND attempts > 0), 0)
+		FROM deliveries WHERE destination_id = ?`, id).Scan(&h.Any, &h.Waiting, at{&h.NextTry})
 }
 
 func scanAudit(row scanner) (core.AuditEntry, error) {

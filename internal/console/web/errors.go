@@ -282,11 +282,11 @@ func (s *Server) errorPage(w http.ResponseWriter, r *Request, status int, e *cor
 var places = map[string]string{
 	"/fixes": "the fixes", "/vulnerabilities": "the vulnerabilities", "/findings": "the findings", "/exceptions": "the exceptions", "/exceptions/new": "the form for a new exception", "/machines": "the machines", "/machines/new": "the form for a new machine", "/machines/import": "the import of a list", "/access": "the list of access", "/host-keys": "the host keys",
 	"/discovery": "the search for machines", "/scans": "the scans", "/scans/new": "the form for a new scan", "/stop": "the stop of everything", "/schedules": "the schedules", "/reports": "the reports", "/reports/plans": "the plans of reports", "/reports/templates": "the templates",
-	"/scans/plans": "the schedules", "/settings/logs": "the logs", "/settings/discovery": "the search for machines", "/settings/logins": "the SSH keys", "/settings/logins/refused": "the list of access", "/settings/logins/host-keys": "the host keys", "/settings/api": "the API tokens", "/settings/api/screens": "the wall screens",
-	"/settings/reports/brands": "the brands", "/settings/content/checks": "the detections", "/settings/content/review": "the reviews", "/settings/content/links": "the own reports",
+	"/scans/plans": "the schedules", "/settings/logs": "the logs", "/settings/discovery": "the search for machines", "/settings/logins": "the logins", "/settings/logins/refused": "the logins that were refused", "/settings/logins/host-keys": "the host keys", "/settings/api": "API and screens",
+	"/settings/reports/brands": "the brands", "/settings/content/checks": "the checks", "/settings/content/review": "the review of a check", "/settings/content/links": "the links to own reports",
 	"/detections": "the detections", "/review": "the reviews", "/settings/users": "the users", "/settings/tokens": "the API tokens", "/credentials": "the SSH keys", "/settings/content": "the detection content",
 	"/settings/due-dates": "the due dates", "/settings/notifications": "the notifications", "/settings/audit": "the audit log",
-	"/settings/teams": "the teams", "/settings/walls": "the wall screens", "/settings/appearance": "the look of the organisation", "/settings/about": "the page about the console", "/own-reports": "the own reports", "/own-reports/new": "the form for a new link", "/own-reports/import": "the import of links",
+	"/settings/teams": "the teams", "/settings/walls": "the wall screens", "/settings/appearance": "the appearance", "/settings/about": "the page about the console", "/own-reports": "the own reports", "/own-reports/new": "the form for a new link", "/own-reports/import": "the import of links",
 }
 
 // placeOf names the part of the console that a path belongs to, "" for one

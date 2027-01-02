@@ -19,6 +19,6 @@
 <div class="col-m">{{template "topbar" .}}
 <main class="page" id="main" tabindex="-1">{{if not .Old}}{{template "done" .Flash}}{{end}}{{if .Frame.Pages}}{{template "settings" .}}{{else}}{{template "inside" .}}{{end}}</main></div></div>
 {{else}}<main class="gate-m" id="main" tabindex="-1"><span class="logo">{{template "logo"}}<span>{{.Product}}</span></span>
-<section class="card gbox">{{if not .Old}}{{template "done" .Flash}}{{end}}{{template "inside" .}}</section>{{with .Sample}}<p class="gfoot">{{.}}</p>{{end}}</main>
+<section class="card gbox">{{if not .Old}}{{template "done" .Flash}}{{end}}{{template "inside" .}}</section>{{template "below" .}}{{with .Sample}}<p class="gfoot">{{.}}</p>{{end}}</main>
 {{end}}</body>
 </html>

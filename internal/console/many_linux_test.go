@@ -211,7 +211,7 @@ func TestPagesOfManyMachines(t *testing.T) {
 	r := runWithin(t, cfg, nil, patient)
 	c := &client{t: t, r: r, cookies: map[string]string{}, tracker: newTracker(t, r)}
 	if token := setupToken(r); token != "" {
-		c.page("/setup").submit("/setup", url.Values{"token": {token}, "name": {"anna"}, "pw": {firstPassword}, "pw2": {firstPassword}}, 303, "/")
+		c.page("/setup").submit("/setup", url.Values{"token": {token}, "dn": {"Anna Smith"}, "name": {"anna"}, "pw": {firstPassword}, "pw2": {firstPassword}}, 303, "/account/totp")
 	} else {
 		c.page("/login").submit("/login", url.Values{"name": {"anna"}, "pw": {firstPassword}}, 303, "/")
 	}
@@ -223,7 +223,8 @@ func TestPagesOfManyMachines(t *testing.T) {
 	time.Sleep(3 * time.Second) // the keeper computes the past weeks
 	for _, path := range []string{"/", "/vulnerabilities", "/vulnerabilities?page=5", "/vulnerabilities?sev=high&ans=yes", "/vulnerabilities?q=openssh", "/vulnerabilities?owner=Team+3", "/vulnerabilities?who=nobody&more=late", "/vulnerabilities?kind=waits", "/vulnerabilities?st=fixed", "/vulnerabilities?ans=not_in_use",
 		"/machines", "/machines?page=20", "/machines?sev=critical&who==Team+3", "/machines?tag=zone-1", "/machines?q=host-1", one, one + "?sev=high&ans=yes", one + "/software", one + "/software?is=open", one + "/services", one + "/history", "/machines/change?tag=zone-1",
-		kernel, kernel + "?ans=all&page=20", kernel + "?machines=9", waits, ssh, ssh + "?ask=accepted", "/cve/CVE-2023-10003", "/cve/CVE-2023-10003?show=has", "/search?q=openssh", "/search/suggest?q=host-1", "/search?q=CVE-2023-10003", "/settings/appearance",
+		kernel, kernel + "?ans=all&page=20", kernel + "?machines=9", waits, ssh, ssh + "?ask=accepted", "/cve/CVE-2023-10003", "/cve/CVE-2023-10003?show=has", "/search?q=openssh", "/search/suggest?q=host-1", "/search?q=CVE-2023-10003", "/settings", "/settings/appearance", "/settings/logins", "/settings/logins/refused", "/settings/logins/host-keys", "/settings/users", "/settings/content", "/settings/content/checks", "/settings/content/checks?origin=feed&q=linux", "/settings/content/checks/CVE-2023-10003", "/settings/content/gaps",
+		"/settings/logs", "/settings/logs?of=console", "/settings/audit", "/settings/about", "/account",
 		"/reports", "/reports?type=work", "/reports?type=work&file=txt", "/reports?type=machine", "/reports?type=proof", "/reports?type=data", "/reports?type=data&file=pdf", "/reports?type=cve&for=CVE-2023-10003", "/reports/plans/new", "/settings/reports/brands/new"} {
 		if only := os.Getenv(timingDir + "_ONLY"); !strings.Contains(path+"$", only) { // to look at a few of them again; $ is the end
 			continue
