@@ -224,10 +224,10 @@ func TestErrorPages(t *testing.T) {
 	a.hasNot(t, "For support")
 	v.checkPage(a)
 	v.get("/reports/new").has(t, 403, "It needs the role operator.")
-	v.post("/reports/selection", nil).has(t, 403, "Your role does not allow this")
+	v.post("/reports", nil).has(t, 403, "Your role does not allow this")
 	a = v.get("/reports/"+demo.ID("report", "x")).has(t, 404, "This page is not there", "The address is wrong, or it was deleted.", "Vulnerabilities", "Machines")
 	v.checkPage(a)
-	v.checkPage(v.get("/reports?type=x").has(t, 400, "This cannot be read", "For support: "))
+	v.checkPage(v.get("/vulnerabilities?sev=x").has(t, 400, "This cannot be read", "For support: "))
 }
 
 func TestWhatWasRefused(t *testing.T) {
@@ -290,7 +290,7 @@ func TestPageLimit(t *testing.T) {
 		}
 	}
 	for _, r := range f.Routes() {
-		if file := strings.Contains(r.Pattern, "export") || strings.Contains(r.Pattern, "/files/") || r.Pattern == "/reports/draft"; r.limited() && (file || r.Method != get) {
+		if file := strings.Contains(r.Pattern, "export") || strings.Contains(r.Pattern, "/files/"); r.limited() && (file || r.Method != get) {
 			t.Errorf("%s has a time limit", r.name())
 		}
 	}

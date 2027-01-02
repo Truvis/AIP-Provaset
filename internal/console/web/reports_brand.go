@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"provaset/internal/console/core"
 )
@@ -23,6 +24,10 @@ type brandsPage struct {
 	Mark   Field
 	Keep   Field
 	Mail   Field
+	// Label and From are what a link to an own report has when nobody writes anything else.
+	// Links is set when this console has such links.
+	Links       bool
+	Label, From Field
 }
 
 type brandLine struct{ Name, Href, Used, Made, Logo string }
@@ -49,19 +54,23 @@ func (s *Server) brandList(w http.ResponseWriter, r *Request) error {
 	return s.brandsForm(w, r, http.StatusOK, nil)
 }
 
-var reportShared = []Shared{{Key: "mark", Words: "the mark"}, {Key: "keep", Words: "how long reports stay"}, {Key: "dom", Words: "the mail domains"}}
+var reportShared = []Shared{{Key: "mark", Words: "the mark"}, {Key: "keep", Words: "how long reports stay"}, {Key: "dom", Words: "the mail domains"}, {Key: "from", ID: "rfrom", Words: "the name"}, {Key: "label", ID: "rlabel", Words: "the label"}}
 
 // reportValues are what an admin has decided, as the form has it.
-func (s *Server) reportValues(r *Request) (url.Values, core.ReportSettings, error) {
-	in, err := s.opts.Services.Reports.Settings(r.Context(), r.Principal)
+func (s *Server) reportValues(r *Request) (stored url.Values, in core.ReportSettings, links bool, err error) {
+	own, err := s.opts.Services.OwnReports.Settings(r.Context(), r.Principal)
+	if links = err == nil; err != nil && !errors.Is(err, core.ErrNotImplemented) {
+		return nil, in, false, err
+	}
+	in, err = s.opts.Services.Reports.Settings(r.Context(), r.Principal)
 	if err != nil && !errors.Is(err, core.ErrNotImplemented) {
-		return nil, in, err
+		return nil, in, false, err
 	}
 	mark := in.Mark
 	if mark == "" {
 		mark = core.StampInternal
 	}
-	return url.Values{"mark": {mark}, "keep": {strconv.Itoa(in.KeepDays)}, "dom": {strings.Join(in.AttachmentDomains, ", ")}}, in, nil
+	return url.Values{"mark": {mark}, "keep": {strconv.Itoa(in.KeepDays)}, "dom": {strings.Join(in.AttachmentDomains, ", ")}, "from": {own.From}, "label": {string(own.Handling)}}, in, links, nil
 }
 
 func (s *Server) brandsForm(w http.ResponseWriter, r *Request, status int, form *Form) error {
@@ -106,7 +115,7 @@ func (s *Server) brandsForm(w http.ResponseWriter, r *Request, status int, form 
 		page.Brands = append(page.Brands, line)
 	}
 	if r.Principal.Roles.Has(core.RoleAdmin) {
-		stored, in, err := s.reportValues(r)
+		stored, in, links, err := s.reportValues(r)
 		if err != nil {
 			return err
 		}
@@ -120,6 +129,18 @@ func (s *Server) brandsForm(w http.ResponseWriter, r *Request, status int, form 
 		if in.KeepDays == 0 { // what the configuration says, until somebody chooses
 			keep = append([]Option{{Value: "0", Text: keepWords(s.opts.ReportDays)}}, keep...)
 		}
+		form.Name("rfrom", "from", "the name")
+		form.Name("rlabel", "handling", "the label")
+		labels := []Option{{Value: "", Text: "No label"}}
+		for _, h := range core.Handlings() {
+			labels = append(labels, Option{Value: string(h), Text: string(h)})
+		}
+		if x := form.Get("label"); x != "" && !core.Handling(x).MayLeave(core.TLPAmberStrict) {
+			labels = append(labels, Option{Value: x, Text: core.Visible(x, core.MaxHandling)}) // a word of the organisation, set through the API
+		}
+		page.Links = links
+		page.Label = form.Field(Field{ID: "rlabel", Name: "label", Label: "Label", Type: "select", Options: labels})
+		page.From = form.Field(Field{ID: "rfrom", Name: "from", Label: "Who adds them"})
 		page.Form = form
 		page.Mark = form.Field(Field{ID: "mark", Label: "Mark of new reports", Type: "select", Options: []Option{{Value: core.StampInternal, Text: core.StampInternal}, {Value: core.StampConfidential, Text: core.StampConfidential}, {Value: core.StampNone, Text: core.StampNone}}})
 		page.Keep = form.Field(Field{ID: "keep", Label: "Keep reports", Type: "select", Options: keep})
@@ -149,7 +170,7 @@ func (s *Server) reportSettingsSave(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	stored, in, err := s.reportValues(r)
+	stored, in, links, err := s.reportValues(r)
 	if err != nil {
 		return err
 	}
@@ -161,7 +182,22 @@ func (s *Server) reportSettingsSave(w http.ResponseWriter, r *Request) error {
 	for _, d := range strings.FieldsFunc(strings.ToLower(form.Get("dom")), func(c rune) bool { return c == ',' || c == ';' || c == ' ' || c == '\n' || c == '\r' || c == '\t' }) {
 		in.AttachmentDomains = append(in.AttachmentDomains, strings.TrimPrefix(d, "@"))
 	}
-	if err = s.opts.Services.Reports.SaveSettings(r.Context(), r.Principal, in); form.Refuse(err) {
+	// Both parts are checked before one of them is stored.
+	both := links && (form.Values.Has("label") || form.Values.Has("from"))
+	var problems core.Problems
+	if _, wrong := core.CheckHandling(core.Handling(form.Get("label"))); wrong != nil {
+		problems.Add(wrong)
+	}
+	if from := form.Get("from"); utf8.RuneCountInString(from) > core.MaxTeamName || core.Visible(from, 0) != from {
+		problems.Addf("from", "The name is one line of at most %d visible characters.", core.MaxTeamName)
+	}
+	if err = problems.Err(); err == nil {
+		err = s.opts.Services.Reports.SaveSettings(r.Context(), r.Principal, in)
+	}
+	if err == nil && both {
+		_, err = s.opts.Services.OwnReports.SaveSettings(r.Context(), r.Principal, core.OwnReportSettings{From: form.Get("from"), Handling: core.Handling(form.Get("label"))})
+	}
+	if form.Refuse(err) {
 		return s.brandsForm(w, r, http.StatusUnprocessableEntity, form)
 	}
 	if err != nil {

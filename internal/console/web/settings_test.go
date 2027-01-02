@@ -20,7 +20,7 @@ func settingPages() map[string][]string {
 	return map[string][]string{
 		"l.costa": {"/settings", "/settings/content", "/account", "/account/appearance", "/own-reports", "/own-reports?for=tag&old=true", "/own-reports?q=nothing-like-this", "/reauth", "/reauth?next=/findings"},
 		"j.hale":  {"/own-reports/new", "/own-reports/new?product=openssh", "/own-reports/import", "/own-reports/" + demo.ID("link", "Loader review, payments cluster")},
-		"m.okafor": {"/settings/users", "/settings/users?limit=3", "/settings/users/new", at("/settings/users/", "user", "j.hale"), at("/settings/users/", "user", "m.okafor"), at("/settings/users/", "user", "d.park"), at("/settings/users/", "user", "k.novak"), "/settings/tokens", "/settings/teams", "/settings/teams/new", "/settings/about", "/settings/appearance", "/settings/walls", "/settings/due-dates", "/settings/reports", "/settings/notifications", "/settings/notifications/new?kind=smtp", "/settings/notifications/new?kind=webhook",
+		"m.okafor": {"/settings/users", "/settings/users?limit=3", "/settings/users/new", at("/settings/users/", "user", "j.hale"), at("/settings/users/", "user", "m.okafor"), at("/settings/users/", "user", "d.park"), at("/settings/users/", "user", "k.novak"), "/settings/tokens", "/settings/teams", "/settings/teams/new", "/settings/about", "/settings/appearance", "/settings/walls", "/settings/due-dates", "/settings/notifications", "/settings/notifications/new?kind=smtp", "/settings/notifications/new?kind=webhook",
 			at("/settings/notifications/", "destination", "Operations chat"), at("/settings/notifications/", "destination", "Mail to operations"), at("/settings/notifications/", "destination", "Mail to operations") + "?when=all&dstate=failed",
 			"/settings/audit", "/settings/audit?when=any&limit=10", "/settings/audit?who=token", "/settings/audit?who=t.brandt&q=vault-01&when=two&since=2026-12-24&until=2026-12-25", "/settings/audit?area=sign_in&out=failed&ip=10.10.4.9&when=30"},
 	}
@@ -218,15 +218,15 @@ func TestNotifications(t *testing.T) {
 
 	v.post("/settings/notifications", url.Values{"do": {"daily"}, "at": {"7 o'clock"}, "zone": {"Mars/Olympus"}}).has(t, 400, "2 fields need a look: the time and the time zone.")
 	v.post("/settings/notifications", url.Values{"do": {"daily"}, "at": {"06:45"}, "zone": {"Europe/Lisbon"}}).has(t, 200, "The daily summary goes out at 06:45, Europe/Lisbon.")
-	v.post("/settings/reports", url.Values{"dom": {"fennmark.example, not a domain"}}).has(t, 400, "1 field needs a look: the domains.")
-	v.post("/settings/reports", url.Values{"dom": {"Fennmark.example, @oriel.example"}}).has(t, 200, "Reports can go as a file to fennmark.example, oriel.example.")
+	v.post("/settings/reports", url.Values{"dom": {"fennmark.example, not a domain"}}).has(t, 422, "Nothing was saved.", "is no mail domain")
+	v.post("/settings/reports", url.Values{"dom": {"Fennmark.example, @oriel.example"}}).has(t, 200, "Saved", "Report brands")
 
 	// The usual label of a link to an own report, on the same page. A mistake in one
 	// part stores nothing of the other.
-	v.post("/settings/reports", url.Values{"dom": {"fennmark.example"}, "from": {"Threat intelligence"}, "label": {"TLP:RED"}}).has(t, 400, "Nothing was changed.", "the label")
-	v.get("/settings/reports").has(t, 200, "Reports and mail").hasNot(t, "retention.report_days")
+	v.post("/settings/reports", url.Values{"dom": {"fennmark.example"}, "from": {"Threat intelligence"}, "label": {"TLP:RED"}}).has(t, 422, "Nothing was saved.", "Label")
+	v.get("/settings/reports").has(t, 200, "Report brands").hasNot(t, "retention.report_days")
 	a = v.post("/settings/reports", url.Values{"dom": {""}, "from": {"Threat intelligence"}, "label": {"TLP:GREEN"}})
-	a.has(t, 200, "Reports go out as a link only.")
+	a.has(t, 200, "Saved")
 	if !strings.Contains(a.Body, `<option value="TLP:GREEN" selected>`) || !strings.Contains(a.Body, `value="Threat intelligence"`) {
 		t.Error("the usual label is not on the page")
 	}

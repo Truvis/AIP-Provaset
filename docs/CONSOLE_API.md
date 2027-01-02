@@ -1409,6 +1409,8 @@ type VulnerabilityReader interface {
 	VulnFlawCounts(ctx context.Context, f FindingFilter, things []Fix) ([]VulnFlawCount, error)
 	VulnFlaws(ctx context.Context, f FindingFilter, thing Fix) ([]VulnFlaw, error)
 	VulnHosts(ctx context.Context, f FindingFilter, thing Fix, limit, from int) ([]VulnMachine, error)
+	CameBack(ctx context.Context, from, to time.Time) ([]CameBack, error)
+	KeptDates(ctx context.Context, f FindingFilter, since, before time.Time) (met, missed, passed int, err error)
 	VulnClosedOn(ctx context.Context, thing Fix, since time.Time) ([]VulnClosed, error)
 	VulnClosedAll(ctx context.Context, f FindingFilter, since time.Time) ([]VulnClosed, error)
 	VulnComments(ctx context.Context, thing Fix, limit int) ([]Comment, error)
