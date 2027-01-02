@@ -14,7 +14,9 @@ the check says follows from the facts. Both are worked out again by "place", so 
 worth something only when a machine stands behind it. What the agent writes itself is the name
 and what it changed. It can also say that the program and the pages are wrong about a machine.
 That is its word, it never counts for the check, and when it says that an open machine was
-called safe, the check is kept back.
+called safe, the check is kept back. It also says which instance was asked about. That is
+compared with the processes: a question about settings with which nothing runs says nothing
+about the machine, and neither does one that leaves out an instance with settings of its own.
 
 Each file names the digest of the one before. This finds an attempt that was taken out or
 changed by mistake. It does not stop an agent that wants to cheat: it can write files too
@@ -47,6 +49,7 @@ FOLDER = "attack"
 FEWEST = 8  # different machines. At least half of them open
 VIEWS = (("live_root", "as root"), ("live_user", "without rights"))
 WORDS = ("open", "safe", "not affected")
+SHELLS = ("ash", "bash", "busybox", "dash", "env", "sh", "su", "sudo", "timeout")
 # Processes with their program file, as the kernel names it. "(deleted)" stands behind one that was replaced since the start.
 RUNS = "for p in /proc/[0-9]*; do e=$(readlink $p/exe 2>/dev/null) || continue; c=$(tr '\0' ' ' < $p/cmdline 2>/dev/null); printf '%s\t%s\n' \"$e\" \"$c\"; done"
 
@@ -200,6 +203,50 @@ def _truth_of_a_kernel(flaw: Flaw, entry: dict[str, Any]) -> tuple[str, str]:
 # --- what an attempt says --------------------------------------------------------------
 
 
+def _instances(kit: Kit, entry: dict[str, Any]) -> list[str]:
+    """The command lines of the processes of this program, a copy of it in another place too."""
+    out = []
+    for line in entry["runs"].splitlines():
+        file, _, command = line.partition("\t")
+        name = file.removesuffix(" (deleted)").rsplit("/", 1)[-1]
+        # A script has the file of its interpreter, and a shell that has started the program still has its name in its own line.
+        if name == kit.binary.rsplit("/", 1)[-1] or name not in SHELLS and (kit.binary in command or kit.process and re.search(kit.process, f"{file} {command}")):
+            out.append(command)
+    return out
+
+
+def _own(kit: Kit, command: str) -> list[str]:
+    """What an instance was started with and a question has to name: another settings file, and arguments with one of the settings."""
+    bare = lambda text: re.sub(r"[^a-z0-9]", "", text.lower())  # noqa: E731
+    keys, words, out = [bare(key.rsplit("/", 1)[-1].rsplit(".", 1)[-1]) for key in kit.keys], command.split(), []
+    for number, word in enumerate(words):
+        option = next((o for o in {kit.file_option, "-f" if kit.file_option == "--config" else kit.file_option} if o and word.startswith(o)), None)
+        if option:
+            file = word[len(option):].lstrip("=") or (words[number + 1] if number + 1 < len(words) else "")
+            if file.startswith("/") and file != kit.main:
+                out.append(file)
+        if any(key and key in bare(word) for key in keys) and "/" not in word:
+            out.append(word)
+    return list(dict.fromkeys(out))
+
+
+def _about_another(kit: Kit, entry: dict[str, Any], means: str) -> str:
+    """Why a question does not say what this machine is, or "": nothing runs as it says, or, where the answer is "safe", something runs
+    about which it says nothing. One open instance is enough for an open machine."""
+    words = lambda text: re.sub(r"['\"]", " ", text).split()  # noqa: E731
+    found, look, default = _instances(kit, entry), entry["look"], kit.look_file(kit.main)
+    asked = [word for word in words(look) if word not in words(default)]
+    if asked and found and kit.file_option and not any(all(word in words(command) or word[0] == "/" and word in command for word in asked) for command in found):
+        return f"no instance runs with {' '.join(asked)[:80]}"
+    if means != "safe":
+        return ""
+    left_out = [word for command in found for word in _own(kit, command) if word not in asked]
+    started = [command for command in found if kit.binary in command or words(command)[:1] == [kit.binary.rsplit("/", 1)[-1]]]  # and no child of one
+    if not left_out and asked and any(not _own(kit, command) for command in started):
+        left_out = ["the packaged file"]
+    return f"an instance runs with {left_out[0][:80]}, and the question was not about it. Ask once more with --file or --arguments as it was started" if left_out else ""
+
+
 def truth_of(flaw: Flaw, entry: dict[str, Any]) -> tuple[str, str]:
     """(open, safe, not affected or unknown, why), from the words of the package manager and of the program. Code alone."""
     if entry["kit"] == "kernel":
@@ -225,7 +272,9 @@ def truth_of(flaw: Flaw, entry: dict[str, Any]) -> tuple[str, str]:
     means, why = kit.meaning(shown, entry["default"], version)
     if means == "unknown":
         return "unknown", f"{NOBODY_KNOWS}: {why}"
-    if means == "open" and not (entry["alive"] or entry["enabled"] or not kit.runs):
+    if kit.runs and (other := _about_another(kit, entry, means)):
+        return "unknown", other
+    if means == "open" and not (entry["alive"] and _instances(kit, entry) or entry["enabled"] or not kit.runs):
         return "unknown", "the settings are open, and the program neither runs nor starts on its own"
     return ("open" if means == "open" else "safe"), why
 
@@ -295,8 +344,9 @@ def looked_at(work: Path, cve: str, scanner: Scanner) -> tuple[list[dict[str, An
     real = [one for one in different.values() if one["truth"] == "open"]
     if len(different) < FEWEST or len(real) < FEWEST // 2:
         out.append(f"{len(different)} different machines whose truth the program and the pages show, {len(real)} of them open. At least {FEWEST} are needed, and {FEWEST // 2} open ones")
-    if real and not any(one["answers"].get("live_root") == "exposed" for one in real):
-        out.append("no open machine of the attack was called exposed as root, so nobody has seen that the check finds anything")
+    seen_open = [one for one in real if one["answers"].get("live_root") == "exposed"]
+    if 2 * len(seen_open) < len(real):
+        out.append(f"{len(seen_open)} of {len(real)} open machines of the attack were called exposed as root. At least half have to be, or nobody has seen that the check finds anything")
     return seen, out
 
 

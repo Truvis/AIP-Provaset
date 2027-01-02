@@ -97,7 +97,7 @@ def attempt(work, number, *, opened=True, **change):
     path = attack.accepted(work, CVE)
     return {
         "schema_version": "1.0", "cve": CVE, "number": number, "before": attack.last_digest(work, CVE), "check_sha256": contracts.digest(read_json(path)), "form_sha256": contracts.digest(flaw.form), "engine": "x",
-        "name": f"attempt {number}", "what": "One thing was changed.", "kit": kit.name, "image": "i", "image_id": "sha256:1", "look": "nginx -T", "process": kit.process, "shown": f"resolver\t127.0.0.{number}\n" if opened else "\n",
+        "name": f"attempt {number}", "what": "One thing was changed.", "kit": kit.name, "image": "i", "image_id": "sha256:1", "look": kit.look_file(kit.main), "process": kit.process, "shown": f"resolver\t127.0.0.{number}\n" if opened else "\n",
         "version": "nginx version: nginx/1.18.0", "default": "\n", "packages": f"{base.carriers[0]}\t{base.affected}\t{base.row['package']}", "runs": f"{kit.binary}\tnginx: master", "alive": True, "enabled": False, "facts": facts} | change
 
 
@@ -337,6 +337,18 @@ def test_without_an_attack_nothing_is_placed(work, content):
     refused(work, content, "no agent has attacked it yet")
 
 
+def blind(work):
+    """What the scanner brings back from a machine on which it may read nothing of the program. Each one has another name."""
+    facts = attempt(work, 1)["facts"]
+    for document in facts.values():
+        for part in ("nginx", "instances", "proc"):
+            document.pop(part, None)
+        document["unknown"] = [*(document.get("unknown") or []), *({"path": part, "reason": "permission_denied"} for part in ("nginx", "instances.nginx"))]
+        blind.count = getattr(blind, "count", 0) + 1
+        document["os"]["pretty_name"] = f"blind {blind.count}"
+    return facts
+
+
 def renumber(work):
     before = "0" * 64
     for path in attack.attempts(work, CVE):
@@ -356,6 +368,8 @@ def renumber(work):
     # a repaired machine that it calls open, whatever the attacker thinks of it
     (lambda w: write_attempt(w, attempt(w, 10) | {"shown": "\n"}), "a machine that is safe was called exposed"),
     (lambda w: write_attempt(w, attempt(w, 10, opened=False, says="open", because="The service reads another file.")), "by the word of the attacker"),
+    # one open machine that was called exposed, and four about which the check knows nothing
+    (lambda w: [write_attempt(w, read_json(p) | {"facts": blind(w)}) for p in attack.attempts(w, CVE)[2::2]], "1 of 5 open machines of the attack were called exposed as root"),
 ])
 def test_an_attack_that_proves_nothing_or_breaks_the_check(work, content, how, why):
     how(work)
@@ -380,6 +394,32 @@ def test_a_repaired_build_is_not_affected_by_the_rows_and_not_by_a_word(work):
     assert attack.truth_of(flaw, entry | {"packages": line(base.fixed), "runs": f"{flaw.kits[0].binary} (deleted)\tnginx: master"})[0] == "unknown"
     assert attack.truth_of(flaw, entry | {"alive": False, "enabled": False})[0] == "unknown", "nothing runs and nothing starts it"
     assert attack.truth_of(flaw, entry | {"packages": "bash\t5.2\tbash", "runs": ""})[0] == "not affected"
+
+
+@needs_scanner
+def test_a_question_about_settings_with_which_nothing_runs_says_nothing(work):
+    """The attacker names the instance that counts. A machine is not open because he asks with other arguments than it was started with,
+    and not safe because he forgets that another instance has arguments of its own."""
+    flaw = attack.Flaw(work, CVE)
+    kit, shut, opened = flaw.kits[0], "\n", "resolver\t127.0.0.9\n"
+    master = f"nginx: master process {kit.binary}"
+    lines = lambda *commands: "\n".join([*(f"{kit.binary}\t{command}" for command in commands), f"{kit.binary}\tnginx: worker process", "/usr/bin/dash\tsh -c /usr/sbin/nginx -c /opt/b.conf"])  # noqa: E731
+    for look, shown, commands, truth, why in (
+        (kit.look_file(kit.main), shut, [master], "safe", ""),
+        (kit.look_file(kit.main), shut, [master, f"{master} -g resolver 127.0.0.9;"], "unknown", "an instance runs with resolver"),  # he forgot it, and the check called it safe as well
+        (kit.look_file(kit.main), shut, [f"{master} -c /opt/a.conf"], "unknown", "an instance runs with /opt/a.conf"),
+        (kit.look_file("/opt/a.conf"), opened, [master], "unknown", "no instance runs with /opt/a.conf"),  # a shut machine that he calls open
+        (kit.look_file("/opt/a.conf"), opened, [master, f"{master} -c /opt/a.conf"], "open", ""),
+        (kit.look_file("/opt/a.conf"), shut, [f"{master} -c /opt/a.conf"], "safe", ""),
+        (kit.look_file("/opt/a.conf"), shut, [master, f"{master} -c /opt/a.conf"], "unknown", "the packaged file"),
+        (kit.look("-g 'resolver 127.0.0.9;'"), opened, [f"{master} -g resolver 127.0.0.9;"], "open", ""),
+        (kit.look("-g 'resolver 127.0.0.8;'"), opened, [f"{master} -g resolver 127.0.0.9;"], "unknown", "no instance runs with"),
+    ):
+        entry = attempt(work, 1) | {"look": look, "shown": shown, "runs": lines(*commands)}
+        said = attack.truth_of(flaw, entry)
+        assert said[0] == truth and why in said[1], (look, commands, said)
+    # A pattern of his own finds any process, and not the program.
+    assert attack.truth_of(flaw, attempt(work, 1) | {"look": kit.look_file(kit.main), "runs": "/usr/bin/sleep\tsleep 3000", "process": "sleep"})[0] == "unknown"
 
 
 @needs_scanner
