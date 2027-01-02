@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +13,35 @@ import (
 	"provaset/internal/model"
 	"provaset/internal/scan"
 )
+
+// TestWhichScanFoundIt: "the first scan" is one scan, and not every scan of its day.
+func TestWhichScanFoundIt(t *testing.T) {
+	b := newBench(t)
+	b.start()
+	web, db := b.machine("web-01"), b.machine("db-01")
+	v := core.NewVulnService(b.store, b.engine, b.content, nil, b.scans, b.notices, b.time)
+	b.host(web, finds(result("CVE-1", model.VerdictExposed)))
+	b.host(db, finds())
+	b.scan(web, db)
+	b.wait(time.Hour)
+	other := result("CVE-2", model.VerdictExposed)
+	other.Package, other.MatchedRow = "other", &model.Row{Ecosystem: model.EcosystemDeb, Distro: "debian", Release: "12", Package: "other", Fixed: "2.0"}
+	b.host(db, finds(other))
+	b.scan(db)
+	list, err := v.List(bg, viewer, core.VulnFilter{}, 1)
+	no(t, err)
+	if len(list.Items) != 2 {
+		t.Fatalf("%+v", list.Items)
+	}
+	for _, x := range list.Items {
+		d, err := v.Get(bg, viewer, x.Key, core.FlawFilter{}, "")
+		no(t, err)
+		i := slices.IndexFunc(d.Events, func(e core.VulnEvent) bool { return e.Kind == core.VulnFound })
+		if i < 0 || d.Events[i].First != (x.Names[0].Name == "web-01") {
+			t.Errorf("%s on %s: %+v", x.Title, x.Names[0].Name, d.Events)
+		}
+	}
+}
 
 // TestThingsOfAScan: a scan keeps what it has changed in things to fix, and what each machine
 // has to fix from then on. Two CVEs of one package are one thing, on two machines too.

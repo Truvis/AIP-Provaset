@@ -18,7 +18,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-from .. import ledger
+from .. import added, ledger
 from ..config import HostPolicy
 from ..fetch import HttpFetcher
 from ..util import PipelineError, info, read_json, rfc3339, utc_now
@@ -46,6 +46,12 @@ def placed(content: Path) -> dict[str, dict[str, Any]]:
         if (content / "added" / "detections" / path.name).is_file():
             out[path.stem] = read_json(path)
     return out
+
+
+def of_nobody(content: Path) -> list[str]:
+    """The checks in content/detections that no person has read and no run has made again. placed() does not see them."""
+    there = sorted((content / "detections").glob("*.json"))
+    return [path.stem for path in there if not added.has_reader(read_json(path)) and not (content / "added" / "detections" / path.name).is_file()]
 
 
 def _manuals(work: Path, cve: str, behind: dict[str, Any], get: Any) -> None:

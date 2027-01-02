@@ -116,6 +116,14 @@ done
 mkdir -p "$TEMP_DIR/content/keys"
 cp -- "$DATA_DIR/signing/$key_name.public.json" "$TEMP_DIR/content/keys/$key_name.json"
 find "$PROJECT_DIR/content/detections" -type f -name '*.json' -exec cp -- {} "$TEMP_DIR/content/detections/" \;
+# A check that the daily run has made again comes with the daily checks, when the console takes
+# them. The older one here would keep it out. One that a person has read stays.
+if ls "$DATA_DIR"/trust/only-add/*.json >/dev/null 2>&1; then
+    for newer in "$PROJECT_DIR"/content/added/detections/*.json; do
+        older=$TEMP_DIR/content/detections/${newer##*/}
+        if [ -f "$older" ] && grep -Eq '"reviewed_by": *\[ *\]' "$older"; then rm -f -- "$older"; fi
+    done
+fi
 # Lists that belong to the detections: until when releases get fixes, for example.
 for file in platforms.json retired.json taxonomy.yaml withdrawn.yaml; do
     [ ! -f "$PROJECT_DIR/content/$file" ] || cp -- "$PROJECT_DIR/content/$file" "$TEMP_DIR/content/$file"
@@ -189,7 +197,11 @@ if ! contained --network none --user "$user" \
 fi
 
 step "Check the signature and load the content"
-load "$TEMP_DIR/content" "$DATA_DIR/state" || explain "$?"
+code=0
+load "$TEMP_DIR/content" "$DATA_DIR/state" >"$TEMP_DIR/load.log" 2>&1 || code=$?
+# The console asks for the daily checks itself, at another place. Here are none, and that is no fault.
+plain <"$TEMP_DIR/load.log" | grep -v '^ *automatic  *none: there is no added part at the source' || true
+[ "$code" -eq 0 ] || explain "$code"
 
 # Publish the copy that the scanner in the background and the console read: new
 # files first, then the list that names them, and the signature last. Whoever

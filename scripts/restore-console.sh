@@ -167,3 +167,8 @@ show_token
 say ""
 say "Start a scan now: what happened after the backup was made is not known to this console."
 say "Users, passwords, roles and API tokens are those of the backup too. Take away again what was taken away since: Settings, Users and teams, and Settings, API and screens."
+if grep -q '^  added_source:' "$CONSOLE_DIR/console.yaml"; then
+    say "The daily checks are on, as in the backup. Run scripts/take-daily-checks.sh once more: a key that was taken out since then, after a theft for example, is trusted again until you do."
+else
+    say "The daily checks are off, as in the backup. scripts/take-daily-checks.sh switches them on."
+fi

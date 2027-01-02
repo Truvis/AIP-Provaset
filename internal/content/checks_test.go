@@ -60,7 +60,7 @@ func TestPassedChecksAreRemembered(t *testing.T) {
 	load := func(name string, refuse ...string) *Set {
 		t.Helper()
 		calls = nil
-		set, err := LoadActiveChecked(f.state, counting(&calls, refuse...), name)
+		set, err := LoadActiveChecked(f.state, "", counting(&calls, refuse...), name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -145,7 +145,7 @@ func TestTheMemoryOfChecksIsNoTrust(t *testing.T) {
 	} {
 		write(text)
 		calls = nil
-		set, err := LoadActiveChecked(f.state, counting(&calls), "engine one")
+		set, err := LoadActiveChecked(f.state, "", counting(&calls), "engine one")
 		if err != nil || len(set.Detections) != 3 || len(calls) != 3 {
 			t.Errorf("%s: %d detections after checking %v, %v", name, len(set.Detections), calls, err)
 		}
@@ -160,7 +160,7 @@ func TestTheMemoryOfChecksIsNoTrust(t *testing.T) {
 	changed := append(dets["PROVASET-TEST-0001"], ' ')
 	mustWrite(t, stored[0], changed)
 	write(`{"format":1,"checks":"engine one","passed":["` + sha256Hex(changed) + `"]}`)
-	if set, err := LoadActiveChecked(f.state, counting(&calls), "engine one"); err == nil {
+	if set, err := LoadActiveChecked(f.state, "", counting(&calls), "engine one"); err == nil {
 		t.Errorf("a changed file was loaded: %v", detectionIDs(set))
 	}
 	mustWrite(t, stored[0], dets["PROVASET-TEST-0001"])
@@ -185,7 +185,7 @@ func TestTheMemoryOfChecksIsNoTrust(t *testing.T) {
 	} else if err := os.Mkdir(filepath.Join(f.state, checksFileName), 0o755); err != nil {
 		t.Fatal(err) // root can write anywhere, but not over a directory
 	}
-	if set, err := LoadActiveChecked(f.state, counting(&calls), "engine one"); err != nil || len(set.Detections) != 3 {
+	if set, err := LoadActiveChecked(f.state, "", counting(&calls), "engine one"); err != nil || len(set.Detections) != 3 {
 		t.Errorf("%v", err)
 	}
 	if left, _ := filepath.Glob(filepath.Join(f.state, ".state-*.tmp")); len(left) != 0 {

@@ -178,7 +178,7 @@ Then remove the machine in the console: its page, the pencil, **Remove it**. Wit
 ## What is not ready
 
 - **No person has approved a check or version data.** The 19 checks were written by a model, the version data by a program from public lists. Reports and Settings, Detection content say so.
-- **The daily run that builds new checks is not switched on.** The owner of the repository has to set it up once ([how](docs/RUNBOOK.md#73-the-key-that-may-only-add)).
+- **The daily run that builds new checks is not switched on** ([how](docs/RUNBOOK.md#73-the-key-that-may-only-add)).
 - **The kernel answers are for the usual kernel of Debian 13,** and two builds of it were read: 6.12.122-1 and 6.12.124-1. The next build takes over by itself what code can show to be the same. The rest is "Not checked" until somebody has read it. So are flaws that became known after the reading, and the cloud kernel and the real-time kernel.
 - **The 12 harmless tests are not in a fresh installation.** They need a key of their own and a set-up on GitHub ([how](docs/RUNBOOK.md#73-the-key-that-may-only-add)).
 - **Windows** was tried from the command line on fresh machines with Server 2022, Server 2025 and Windows 11 for ARM, and on none that people use. Not tried: the console with a real Windows, Windows 11 on Intel or AMD, Windows 10, Server 2019. Exchange, Office and the other programs: written answers only. Domain controllers are refused.

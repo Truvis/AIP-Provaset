@@ -68,6 +68,7 @@ class Checks:
     missing: list[str]  # wanted and not registered
     open: list[str]  # registered and not finished
     red: list[str]
+    jobs: dict[str, int] = field(default_factory=dict)  # the job behind each red one: a check of Actions has the number of its job
 
     @property
     def green(self) -> bool:
@@ -76,6 +77,10 @@ class Checks:
     def text(self) -> str:
         parts = [f"{title}: {', '.join(names)}" for title, names in (("red", self.red), ("still running", self.open), ("not there yet", self.missing)) if names]
         return "; ".join(parts) or "every wanted check is green"
+
+    def logs(self) -> list[str]:
+        """The command for the log of each red one. Without a number gh asks back, and a session has no terminal."""
+        return [f"{name}: gh run view --job {number} --log-failed" for name, number in self.jobs.items()]
 
 
 @dataclass
@@ -249,10 +254,8 @@ class GitHub:
             if not runs or seen >= int(got.get("total_count") or 0):
                 break
         running = [name for name, run in newest.items() if run.get("status") != "completed"]
-        return Checks(
-            [name for name in wanted if name not in newest], sorted(running),
-            sorted(name for name, run in newest.items() if name not in running and run.get("conclusion") not in (GREEN if name in wanted else HARMLESS)),
-        )  # fmt: skip
+        red = sorted(name for name, run in newest.items() if name not in running and run.get("conclusion") not in (GREEN if name in wanted else HARMLESS))
+        return Checks([name for name in wanted if name not in newest], sorted(running), red, {name: int(newest[name]["id"]) for name in red})
 
     def merge(self, number: int, sha: str) -> str:
         """Merges this commit and no other: GitHub refuses when the branch has moved since. Returns the commit in main."""

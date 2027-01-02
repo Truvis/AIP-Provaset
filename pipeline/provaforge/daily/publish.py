@@ -162,7 +162,10 @@ def publish(hub: GitHub, clone: Path, scanner: Path, today: date, *, body: Path 
         if stays_away:
             say(owner(clone, stays_away[0]) if stays_away[1] else stays_away[0])
         if found.red:
-            say(f"not merged. {found.text()}. Read the log of the red one, repair what you wrote in content/, and start this again. After the second time leave the request open and say so in the digest")
+            say(f"not merged. {found.text()}")
+            for line in found.logs():
+                say(line)
+            say("Read these logs, repair what you wrote in content/, and start this again. After the second time leave the request open and say so in the digest")
             return STOPPED
         if stays_away and stays_away[2] == STOPPED:
             return STOPPED

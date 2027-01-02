@@ -139,7 +139,7 @@ def _ask(args: argparse.Namespace) -> int:
         if args.test:
             if not args.machine:
                 raise PipelineError("name the machine: ssh://ACCOUNT@ADDRESS, or the address of its web page")
-            return asking.ask_test(args.work, args.content, args.cve, args.test, args.machine, args.scanner, args.attempt, args.ssh_key)
+            return asking.ask_test(args.work, args.content, args.cve, args.test, args.machine, args.scanner, args.attempt, args.ssh_key, args.what or "")
         if args.published:
             path = _published(args)
             if args.make:
@@ -179,6 +179,8 @@ def _changed(args: argparse.Namespace) -> int:
     if args.out:
         _keep_list(args.out, [{"id": cve, "from": "changed", "why": why[:400]} for cve, why in reasons.items()])
     print(f"{len(reasons)} checks have to be made again")
+    if first := refresh.of_nobody(args.content):
+        print(f"{len(first)} checks in content/detections were not looked at: nobody has read them, and no run has made them, so there is no proof to compare with. Say so in the digest")
     return 0
 
 

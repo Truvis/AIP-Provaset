@@ -151,6 +151,23 @@ func (t *tx) OpenBySystem(ctx context.Context, detectionID string) (map[string]i
 		WHERE f.detection = (SELECT seq FROM detections WHERE id = ?) AND f.state = 'open' AND f.accepted_until <= ? GROUP BY system`, detectionID, ms(t.now))
 }
 
+func (t *tx) MachinesWithEach(ctx context.Context, of map[string][]int, n int) ([]int, error) {
+	out := make([]int, n)
+	if len(of) == 0 {
+		return out, nil
+	}
+	// Each open finding of these detections is read once, out of the index.
+	_, err := all(ctx, t, func(row scanner) (x struct{}, err error) {
+		var i, machines int
+		if err = row.Scan(&i, &machines); err == nil {
+			out[i] = machines
+		}
+		return x, err
+	}, `WITH some(detection, place) AS MATERIALIZED (SELECT d.seq, p.value FROM json_each(?) o JOIN detections d ON d.id = o.key, json_each(o.value) p)
+		SELECT s.place, count(DISTINCT f.machine) FROM some s CROSS JOIN findings f INDEXED BY findings_open_detection ON f.detection = s.detection WHERE f.state = 'open' GROUP BY s.place`, asJSON{of})
+	return out, err
+}
+
 func (t *tx) MachinesWith(ctx context.Context, f func(string) bool) (int, error) {
 	if f == nil {
 		var n int

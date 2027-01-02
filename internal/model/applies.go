@@ -188,6 +188,9 @@ type Applies struct {
 	Checked bool `json:"-"`
 }
 
+// VersionHasIt is the condition of a flaw that takes nothing but the version.
+const VersionHasIt = "The version has the flaw"
+
 // MaxWhy is the longest reason (schema/report.schema.json).
 const MaxWhy = 200
 

@@ -60,6 +60,35 @@ func TestWaitingIsInEveryHead(t *testing.T) {
 	if s := head(work(0, 1, 1)); !strings.HasPrefix(s, "Nothing to fix yet. 1 package has no known update. It is critical and used in attacks.") {
 		t.Errorf("one that waits: %s", s)
 	}
+	// What nobody has rated can be critical.
+	for _, c := range []struct {
+		critical, notRated, waits int
+		want                      string
+	}{
+		{0, 27, 0, "28 vulnerabilities to fix, 27 are not rated. "},
+		{0, 1, 0, "28 vulnerabilities to fix, 1 is not rated. "},
+		{2, 20, 0, "2 critical vulnerabilities to fix, 20 are not rated. "},
+		{0, 0, 3, "28 vulnerabilities to fix. "},
+		{0, 0, 0, "28 vulnerabilities to fix, none is critical. "},
+	} {
+		w := work(28, c.waits, 0)
+		w.Numbers.Severities = core.SeverityCounts{Critical: c.critical, NotRated: c.notRated, High: 28 - c.critical - c.notRated}
+		w.Numbers.WaitingBy = core.SeverityCounts{NotRated: c.waits}
+		if s := head(w); !strings.HasPrefix(s, c.want) {
+			t.Errorf("%+v: %s", c, s)
+		}
+	}
+	w = work(1, 0, 0)
+	w.Numbers.Severities = core.SeverityCounts{NotRated: 1}
+	if s := head(w); !strings.HasPrefix(s, "1 vulnerability to fix, and it is not rated. ") {
+		t.Errorf("one that nobody has rated: %s", s)
+	}
+	// An answer that only a check gives which nobody has read says so beside its number.
+	w = work(9, 0, 0)
+	w.ByAnswer, w.ByAnswerUnread = core.AnswerCounts{Yes: 7, NotChecked: 2}, core.AnswerCounts{Yes: 7, NotChecked: 1}
+	if s := allText(t, drawnOf(t, core.ReportManagement, w, func(d *frozen.Document) { d.Sections = []string{core.PartApplies} })); !strings.Contains(s, "Everything that the flaw takes is there. Not reviewed") || !strings.Contains(s, "only the version is known. 1 not reviewed") {
+		t.Errorf("whose answers they are: %s", s)
+	}
 	// Five zeros would stand below it.
 	if s := allText(t, drawnOf(t, core.ReportManagement, work(0, 8, 2), func(d *frozen.Document) { d.Sections = []string{core.PartTotals} })); !strings.Contains(s, `"N":2,"Name":"Critical"`) || !strings.Contains(s, `"Name":"Waiting for the maker"`) {
 		t.Errorf("the numbers of what waits: %s", s)

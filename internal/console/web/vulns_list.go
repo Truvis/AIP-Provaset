@@ -344,7 +344,7 @@ func (s *Server) vulnFilters(ctx context.Context, r *Request, here listQuery, li
 		}
 	}
 	more := [][2]string{{"late", "Late"}}
-	if list.AttacksMissing == "" {
+	if knowsAttacks(list.AttacksMissing, list.Numbers.Attacked) {
 		more = append([][2]string{{"attacked", "Used in attacks"}}, more...)
 	}
 	f.Groups = []FilterGroup{here.group("Applies", "ans", answers...),

@@ -288,6 +288,13 @@ func TestWorkWithoutAttackData(t *testing.T) {
 	if !strings.Contains(s, "attack") || regexp.MustCompile(`(?i)(none|no one|0 of 1|not one) (is|are)? ?used in attacks`).MatchString(s) {
 		t.Errorf("without attack data: %s", s)
 	}
+	// With one of the lists, what it names counts, and there can be more.
+	w.Numbers.Attacked = 1
+	s = allText(t, drawnOf(t, core.ReportManagement, w, func(d *frozen.Document) { d.Content.AttacksMissing = model.AttackOneList }))
+	if !strings.Contains(s, "1 of 1 is used in attacks, and there can be more: only CISA's list of attacked flaws was read.") || strings.Contains(s, "no lists about attacks") {
+		t.Errorf("with one list: %s", s)
+	}
+	w.Numbers.Attacked = 0
 	if known := allText(t, drawnOf(t, core.ReportManagement, w, nil)); known == s {
 		t.Error("with attack data it says the same")
 	}

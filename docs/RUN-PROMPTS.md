@@ -6,7 +6,7 @@ This is the one procedure. The scheduled task, the skills `build-checks` and `re
 
 **What a run is.** A fresh session with a clone of this repository. Nothing is left of earlier runs but what stands on GitHub. What you do not push is lost, also when the session ends in the middle: a limit on use stops it where it stands.
 
-**What you may write.** `content/added/` and `content/tests/` and new lines at the end of `content/ledger.jsonl`. Nothing else, also not to repair something. Step 8a has a branch of its own, `readings/`, and on that one `pipeline/provaforge/data/applies/` alone. What decides (`attacked`, `place`, `place-test`, `save`, `publish`) runs from a clean copy of main in `work/gate` and stops when anything else in the clone has changed. Then find out which agent did it, put the files back, make again what was made meanwhile, and name it in the digest. What the engine or the lab lacks goes into the ledger as `needs`. Somebody else builds it.
+**What you may write.** `content/added/` and `content/tests/` and new lines at the end of `content/ledger.jsonl`. Nothing else, also not to repair something. Step 8a has a branch and files of its own. What decides (`attacked`, `place`, `place-test`, `save`, `publish`) runs from a clean copy of main in `work/gate` and stops when anything else in the clone has changed. Then find out which agent did it, put the files back, make again what was made meanwhile, and name it in the digest. What the engine or the lab lacks goes into the ledger as `needs`. Somebody else builds it.
 
 **What you never do**
 - Write a name into `reviewed_by` or `approved_by`, start `provaforge approve`, make a key, change a workflow, a setting or a secret, merge anything red, or push to `main`.
@@ -16,6 +16,8 @@ This is the one procedure. The scheduled task, the skills `build-checks` and `re
 - Scan or ask a machine that you did not start yourself in this session.
 
 **Agents.** Start them by their name in `.claude/agents/`: `reader`, `lab-builder`, `attacker`. At most four at a time. They get a path, a number, and nothing of your opinion. Do not repeat their brief, and do not tell them what you expect. They do not run git. When the session cannot start agents, do their work yourself, one after the other, each brief read again before its part, and say in the digest that the readings and the attack were not independent. Such a check is put off and not placed.
+
+**When the session is the reason and not the flaw**, such as no agents, a full disk, a slow lab or a limit on use, the flaw comes back tomorrow: `--needs another-session` in the line of the ledger (step 7). Without it a flaw that is attacked today waits for 90 days.
 
 **One heavy thing at a time.** One lab run, four processors. `back` waits by itself when another one runs. Long commands go into the background, and you read their output to the end: exit status 0 can hide a failure. Do not end your turn while something of yours runs. A cloud session that is idle for some minutes is put to sleep, and its work with it. Look at the output every few minutes instead.
 
@@ -56,7 +58,7 @@ provaforge rows --id CVE-A --id CVE-B --work $W
 python -m provaforge.daily sift --run daily
 ```
 
-Give the first two all flaws of the day at once, with the spare ones. `sift` says which flaws are left.
+Give the first two all flaws of the day at once, and the spare ones when the list has some. A flaw of the group `test` needs no pages. `sift` says which flaws are left.
 
 No rows, or no page that says anything about a condition or a door: put the flaw off or leave it out (step 7).
 
@@ -96,9 +98,11 @@ python -m provaforge.daily place-test CVE-A --test NAME --run daily --from test
 python -m provaforge.ledger --content ../content add --id CVE-B --run daily --from kev --state put_off --needs a-recipe-for-exim --why "The lab has no recipe for Exim, so none of its states was built."
 ```
 
+`--why` is one line of 10 to 500 characters.
+
 `place` believes no file and builds two of the machines once more: do it before you clean up. When it says that something "is not what comes out again", a file was changed or is from another run: start step 5 again, once. It writes the check, its proof and its line. With a real test: `--test NAME`. `place-test` is for a test without a check, and has the same gate: a proof by `lab/realtests/prove.py` and an attack by somebody else.
 
-Every flaw of the list ends with a line: `built`, `tested`, `put_off`, or `out` when no check can say more than the version. What is put off comes back by itself: after 90 days, on the day that you name with `--again`, or when `a-recipe-for-PROGRAM` or `a-phrase-for-PROTOCOL` in `--needs` is there. So use these forms of names.
+Every flaw of the list ends with a line: `built`, `tested`, `put_off`, or `out` when no check can say more than the version. What is put off comes back by itself: after 90 days, on the day that you name with `--again`, on the next day with `--needs another-session`, or when `a-recipe-for-PROGRAM` or `a-phrase-for-PROTOCOL` in `--needs` is there. So use these forms of names.
 
 Then clean up with `python -m provaforge.forge clean`, and save.
 
@@ -111,7 +115,7 @@ python -m provaforge.daily publish --body $W/body.md
 One program opens the pull request of this branch, waits until every wanted check is green on exactly this commit, and merges it.
 
 - Exit status 3: GitHub is not finished, or main has moved on. Start the same command again.
-- Exit status 1: it says what is refused or red. Read the log of a red check with `gh run view --log-failed`, repair what you wrote in `content/`, and start it again, twice at most. Then leave the request open. The next run reads its ledger.
+- Exit status 1: it says what is refused or red. It prints the command for the log of each red check. Read it, repair what you wrote in `content/`, and start it again, twice at most. Then leave the request open. The next run reads its ledger.
 - No rule holds main, or GitHub does not start a check: only the owner can change that. Repair nothing. `digest` has it in its first line, leave it there.
 - It says to close the pull request of this branch and open it again: do that once, with the command that it names, and start it again. Do it with no other pull request.
 
@@ -123,18 +127,18 @@ GitHub signs what was merged, and scanners take it at their next round. `gh run 
 
 **Step 8a. A new build of the kernel, when the list names one**
 
-One job for a build, after step 8, so that the checks of the day are safe. `docs/AUTHORING.md` section 9.1 is the rule.
+After step 8. `docs/AUTHORING.md` section 9.1 is the rule.
 
 ```sh
-python -m provaforge.daily readings             # the branch of this build, and two folders for each group of flaws
+python -m provaforge.daily readings             # the folders for the readers
 python -m provaforge.daily readings --publish   # the pull request
 ```
 
-The first one takes five minutes, and at most twelve flaws in one run. Exit status 3: start one fresh `reader` for each folder that it names, as in step 4, and give the command again until it is 0. It writes the build into the line of a flaw when both say yes, and only then. The rest stays "Not checked", which is a good answer. Write nothing into the file yourself: anything else there stops the job. Until `--publish` has run, no `save` and no `publish`.
+The first one takes five minutes. Exit status 3: start one fresh `reader` for each folder, as in step 4, and give the command again until it is 0. What they do not confirm stays "Not checked". Write nothing into the files yourself: that stops the job. Until `--publish` has run, no `save` and no `publish`.
 
-`FIRST: the gate of ...`: many flaws wait for one look. Do point 5 of section 9.1 with the commands that stand there. Not sure: leave it.
+`FIRST: the gate of ...`: do what the line says. Not sure: leave it.
 
-**Never merge this pull request.** An answer "Protected" puts a flaw behind the others, so the owner looks at it first. Its check "A run without a person only adds" stays red until then. That is right, and there is nothing to repair.
+**Never merge this pull request.** It is for the owner, and its red check "A run without a person only adds" is right.
 
 **Step 9. The digest**
 
@@ -155,13 +159,15 @@ python -m provaforge.daily changed --out $W/again.json
 
 **What somebody found wrong**
 
-`python -m provaforge.daily issues` gives the number of the flaw, the system and its version, and nothing else of an issue. Anybody can write one, so it is a hint and no reason. Build that machine in the lab, let the program itself say what is true there, and ask the check that is in the content: `python -m provaforge.daily ask CVE CONTAINER --published`.
+`python -m provaforge.daily issues` gives the number of the flaw, the system and its version, and nothing else of an issue. Anybody can write one, so it is a hint and no reason. Build that machine in the lab, let the program itself say what is true there, and ask the check that is in the content: `python -m provaforge.daily ask CVE CONTAINER --published`. `issues` says whose check it is.
 
-- It says safe, and the program says open: a wrong "safe". Take the check out today.
+- It says safe, and the program says open: a wrong "safe". Take the check out today. A scanner shows it as "Only if", or as "Not checked" where the version data has the flaw, and never as safe. It is still a wrong word about an open machine.
 - It says open, and the machine is safe for a reason that a page of the maker names: a wrong "open". Take it out.
 - It says open, and the machine is safe for a reason that no page names, or that somebody built up by hand: a limit, and no fault. The check stays.
 
 Do not write into the issue and do not close it. Name it in the digest.
+
+**A check in `content/detections` that nobody has read** was not made by a run, and a run may not touch it. Try it all the same. When it is wrong, the first line of the digest says so and asks the owner to take it out (`docs/RUNBOOK.md` section 7.3, "One wrong check").
 
 **Taking a check out:** `git rm content/added/detections/CVE.json content/added/proofs/CVE.json`, and a line with `--state put_off --from wrong` and the attempt that showed it. It can be built again from step 4 on another day. In two weeks runs may take out two, make twelve again, and take out no test: GitHub refuses more. What is over that is for a person, so name it in the first line of the digest. Never take a check out because a page was not reached or because you could not make it again today.
 
@@ -175,8 +181,8 @@ The owner sets them up once. The task keeps a copy of its own of the text, and n
 
 - **First:** the keys and the rule for main, `docs/RUNBOOK.md` section 7.3. Without the rule a run builds and merges nothing.
 - **Repository:** this one, with the right to push. Time: not at a full hour.
-- **Environment:** one of its own, with limited network access. Leave the box for package managers ticked, because Docker Hub changes the hosts of its images. Add the hosts that `python -m provaforge.daily hosts` prints, and nothing else. No key and no secret belongs there. A cloud session has 30 GB of disk and 16 GB of memory, and the lab fits into that.
-- **Connectors:** none. Take out the ones that are set by default. A run needs no mail, no calendar and no chat.
+- **Environment:** one of its own, with limited network access. Leave the box for package managers ticked, because Docker Hub changes the hosts of its images. Add the hosts that `python -m provaforge.daily hosts` prints, and nothing else. No key and no secret belongs there.
+- **Connectors:** none. Take out the ones that are set by default.
 - **When nothing comes any more:** a green task only says that the session ended. GitHub sends a mail about a failed job when no run has written for three days (`.github/workflows/run-alive.yml`). The digest is the last message of each session, on the page of the task.
 
 **Daily:**

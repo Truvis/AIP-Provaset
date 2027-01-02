@@ -126,7 +126,7 @@ func (c *collector) work() (err error) {
 		return err
 	}
 	w.Numbers, w.ByAnswer, w.Rows, w.Total, w.WaitsTotal, w.WaitsFor, w.People, w.Free, w.Ended = got.Numbers, got.Answers, got.Rows, got.Total, got.WaitsTotal, got.WaitsFor, got.People, got.Free, got.Ended
-	w.WaitsAttacked = got.WaitsAttacked
+	w.WaitsAttacked, w.ByAnswerUnread = got.WaitsAttacked, got.AnswersUnread
 	policy, err := c.r.TargetPolicy(c.ctx)
 	if err != nil && core.AsError(err).Code != core.CodeNotFound {
 		return err

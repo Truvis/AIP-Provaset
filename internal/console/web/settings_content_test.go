@@ -20,7 +20,7 @@ func TestContentPage(t *testing.T) {
 	const page = "/settings/content"
 	v := visit(t, demo.Options{}, "l.costa")
 	a := v.get(page).has(t, 200, "Version 42", "Up to date", "Checks", "Approved byVersion dataNobody yet", "From", "Sources 7", "CISA, known exploited", "Used in attacks", "24 Dec", "Links to own reports 4", "Versions of before, and the key", "Only content that one of these keys has signed is used.")
-	a.hasNot(t, "Update now", "Add a link", "Does it apply here", "Automatic checks")
+	a.hasNot(t, "Update now", "Add a link", "Does it apply here", "Daily checks")
 	v.checkPage(a)
 	v.post(page+"/pull", nil).has(t, 403)
 	v.post(page+"/threat-reports", url.Values{"threat_reports": {"on"}}).has(t, 403)
@@ -570,4 +570,63 @@ func TestLinks(t *testing.T) {
 	kept := formOn(a, page+"/import")
 	kept.Set("do", "store")
 	v.post(page+"/import", kept).has(t, 200, "2 links are saved", "Browser flaws", "Tag build").hasNot(t, "Board paper")
+}
+
+type twiceFixed struct{ core.Content }
+
+// Detection has one fixed version from the check and from the version data, and another one.
+func (c twiceFixed) Detection(ctx context.Context, p core.Principal, id string) (core.DetectionDetail, error) {
+	d, err := c.Content.Detection(ctx, p, id)
+	row := func(fixed, url string, machines int) core.DetectionPlatform {
+		return core.DetectionPlatform{Listed: true, Machines: machines, Row: model.Row{Distro: "debian", Release: "12", Package: "openssh", Fixed: fixed, Status: model.StatusFixed, Source: model.RowSource{URL: url}}}
+	}
+	d.Platforms = []core.DetectionPlatform{row("1:9.2p1-2", "", 3), row("1:9.2p1-2", "https://security-tracker.debian.org/tracker/CVE-2024-6387", 3), row("1:9.2p1-9", "", 0)}
+	return d, err
+}
+
+// TestAFixedVersionStandsOnce: the check and the version data say the same, and that is one line,
+// with the link of the one that has it.
+func TestAFixedVersionStandsOnce(t *testing.T) {
+	v := visit(t, demo.Options{}, "j.hale")
+	v.s.opts.Services.Content = twiceFixed{v.s.opts.Services.Content}
+	a := v.get(checkHref("CVE-2024-6387")).has(t, 200, "1:9.2p1-9")
+	if n := strings.Count(a.Body, "1:9.2p1-2<"); n != 1 {
+		t.Errorf("the fixed version stands %d times", n)
+	}
+	a.href(t, "https://security-tracker.debian.org/tracker/CVE-2024-6387")
+}
+
+type newDaily struct{ core.Content }
+
+// Pull brings two new daily checks and no new version of the first part.
+func (c newDaily) Pull(ctx context.Context, p core.Principal) (core.ContentStatus, error) {
+	s, err := c.Content.Pull(ctx, p)
+	s.Info.Added = &model.AddedInfo{Status: model.BundleCurrent, ContentVersion: 7, DetectionsLoaded: 2, GeneratedAt: demo.Now, ExpiresAt: demo.Now.AddDate(0, 0, 14)}
+	return s, err
+}
+
+func TestUpdateNowNamesTheNewDailyChecks(t *testing.T) {
+	v := visit(t, demo.Options{}, "m.okafor")
+	v.s.opts.Services.Content = newDaily{v.s.opts.Services.Content}
+	v.post("/settings/content/pull", nil).has(t, 200, "2 new daily checks").hasNot(t, "is the newest")
+}
+
+type countedCoverage struct {
+	core.Content
+	asked *int
+}
+
+func (c countedCoverage) Coverage(ctx context.Context, p core.Principal) (core.Coverage, error) {
+	*c.asked++
+	return c.Content.Coverage(ctx, p)
+}
+
+// With many findings that question takes seconds, and the page needs its answer twice.
+func TestThePageOfTheChecksAsksOnce(t *testing.T) {
+	v := visit(t, demo.Options{}, "j.hale")
+	asked := 0
+	v.s.opts.Services.Content = countedCoverage{v.s.opts.Services.Content, &asked}
+	if v.get("/settings/content/checks").has(t, 200); asked != 1 {
+		t.Errorf("asked %d times", asked)
+	}
 }

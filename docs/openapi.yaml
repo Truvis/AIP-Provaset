@@ -1384,7 +1384,7 @@ paths:
             type: string
         - name: resolution
           in: query
-          description: 'why it was closed: fixed_version, package_gone, below_introduced, vendor_not_affected, banner_changed, not_affected. Repeat it for several'
+          description: 'why it was closed: fixed_version, package_gone, below_introduced, vendor_not_affected, banner_changed, ruled_out, not_affected. Repeat it for several'
           schema:
             type: array
             items:
@@ -1923,7 +1923,7 @@ paths:
             type: string
         - name: resolution
           in: query
-          description: 'why it was closed: fixed_version, package_gone, below_introduced, vendor_not_affected, banner_changed, not_affected. Repeat it for several'
+          description: 'why it was closed: fixed_version, package_gone, below_introduced, vendor_not_affected, banner_changed, ruled_out, not_affected. Repeat it for several'
           schema:
             type: array
             items:
@@ -2315,7 +2315,7 @@ paths:
             type: string
         - name: resolution
           in: query
-          description: 'why it was closed: fixed_version, package_gone, below_introduced, vendor_not_affected, banner_changed, not_affected. Repeat it for several'
+          description: 'why it was closed: fixed_version, package_gone, below_introduced, vendor_not_affected, banner_changed, ruled_out, not_affected. Repeat it for several'
           schema:
             type: array
             items:
@@ -2666,7 +2666,7 @@ paths:
             type: string
         - name: resolution
           in: query
-          description: 'why it was closed: fixed_version, package_gone, below_introduced, vendor_not_affected, banner_changed, not_affected. Repeat it for several'
+          description: 'why it was closed: fixed_version, package_gone, below_introduced, vendor_not_affected, banner_changed, ruled_out, not_affected. Repeat it for several'
           schema:
             type: array
             items:
@@ -4748,7 +4748,7 @@ paths:
             type: string
         - name: resolution
           in: query
-          description: 'why it was closed: fixed_version, package_gone, below_introduced, vendor_not_affected, banner_changed, not_affected. Repeat it for several'
+          description: 'why it was closed: fixed_version, package_gone, below_introduced, vendor_not_affected, banner_changed, ruled_out, not_affected. Repeat it for several'
           schema:
             type: array
             items:
@@ -5099,7 +5099,7 @@ paths:
             type: string
         - name: resolution
           in: query
-          description: 'why it was closed: fixed_version, package_gone, below_introduced, vendor_not_affected, banner_changed, not_affected. Repeat it for several'
+          description: 'why it was closed: fixed_version, package_gone, below_introduced, vendor_not_affected, banner_changed, ruled_out, not_affected. Repeat it for several'
           schema:
             type: array
             items:
@@ -6075,7 +6075,7 @@ paths:
             type: string
         - name: resolution
           in: query
-          description: 'why it was closed: fixed_version, package_gone, below_introduced, vendor_not_affected, banner_changed, not_affected. Repeat it for several'
+          description: 'why it was closed: fixed_version, package_gone, below_introduced, vendor_not_affected, banner_changed, ruled_out, not_affected. Repeat it for several'
           schema:
             type: array
             items:
@@ -11057,6 +11057,8 @@ components:
             $ref: '#/components/schemas/Reference'
         says_exploited:
           type: boolean
+        rates:
+          type: boolean
         took_over:
           type: boolean
         denied:
@@ -12641,6 +12643,7 @@ components:
             - detection_changed
             - out_of_scope
             - machine_removed
+            - confirmed
     CoveredFindingList:
       type: object
       required:
@@ -13708,6 +13711,8 @@ components:
             - low
             - info
             - unknown
+        unread:
+          type: boolean
         findings:
           type: integer
         earlier:
@@ -13727,6 +13732,7 @@ components:
             - detection_changed
             - out_of_scope
             - machine_removed
+            - confirmed
         returned:
           type: integer
     ExceptionBody:
@@ -14498,6 +14504,8 @@ components:
           type: string
         unread:
           type: boolean
+        unread_rating:
+          type: boolean
         package:
           type: string
         installed_version:
@@ -15063,6 +15071,8 @@ components:
             - low
             - info
             - unknown
+        unread:
+          type: boolean
         flaws:
           $ref: '#/components/schemas/UseCounts'
         machines:
@@ -22294,6 +22304,8 @@ components:
           type: integer
         unread_rating:
           type: boolean
+        closes_unread:
+          type: integer
         severity:
           type: string
           enum:
@@ -22339,6 +22351,8 @@ components:
         fixed_at:
           type: string
           format: date-time
+        ruled_out:
+          type: boolean
         waiting:
           type: integer
         parts:
@@ -22842,6 +22856,8 @@ components:
           type: integer
         unread_rating:
           type: boolean
+        closes_unread:
+          type: integer
         severity:
           type: string
           enum:
@@ -22887,6 +22903,8 @@ components:
         fixed_at:
           type: string
           format: date-time
+        ruled_out:
+          type: boolean
         waiting:
           type: integer
     Watch:

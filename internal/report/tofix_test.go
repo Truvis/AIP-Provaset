@@ -67,6 +67,25 @@ func TestToFixOrder(t *testing.T) {
 	}
 }
 
+// However many false alarms somebody makes with a key that may only add: what others say stands
+// before them within its severity, also when the false alarm is about a flaw that is attacked.
+func TestUnreadStandsBehind(t *testing.T) {
+	unread := func(id string, level model.Level, kev bool) model.Finding {
+		f := flaw(id, level, kev, model.UseNow, id, "9")
+		f.Review, f.Automatic, f.Applies = model.AutomaticReview, &model.Automatic{}, &model.Applies{Answer: model.AnswerYes, Unread: true}
+		return f
+	}
+	maker := func(id string, level model.Level, kev bool) model.Finding {
+		f := flaw(id, level, kev, model.UseNotKnown, id, "2")
+		f.Applies = &model.Applies{Answer: model.AnswerNotChecked}
+		return f
+	}
+	list := []model.Finding{unread("false-1", model.LevelCritical, true), unread("false-2", model.LevelCritical, false), maker("high", model.LevelHigh, false), maker("critical", model.LevelCritical, false), maker("attacked", model.LevelHigh, true)}
+	if got := strings.Join(names(ToFix(list, nil, nil, nil)), " "); got != "update attacked high update critical critical update false-1 critical update false-2 critical update high high" {
+		t.Error(got)
+	}
+}
+
 func TestToFixKinds(t *testing.T) {
 	restart := flaw("CVE-2099-0010", model.LevelHigh, false, model.UseNow, "linux", "6.12.117-1")
 	restart.Notes = []string{kernels.Waiting("6.12.117-1")}

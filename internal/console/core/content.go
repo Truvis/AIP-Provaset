@@ -234,7 +234,9 @@ type DetectionFilter struct {
 	KEV      *bool
 	Attacks  Attack
 	Reviewed *bool
-	Probe    *bool
+	// Automatic selects the detections of the part that may only add, or the others.
+	Automatic *bool
+	Probe     *bool
 	// Conditions selects detections that look at settings, or those that only
 	// compare a version. Platform is one of DetectionRow.Platforms. Found
 	// selects those with an open finding here, or without one.
@@ -437,6 +439,9 @@ type ContentReader interface {
 	// MachinesWith counts the machines with an open finding that f accepts.
 	// Nil accepts every detection.
 	MachinesWith(ctx context.Context, f func(detectionID string) bool) (int, error)
+	// MachinesWithEach does it for several groups of detections at once: of gives the groups of each
+	// detection, by their place, and n is how many there are.
+	MachinesWithEach(ctx context.Context, of map[string][]int, n int) ([]int, error)
 	// OpenBySystem counts the open findings of one detection by system.
 	OpenBySystem(ctx context.Context, detectionID string) (map[string]int, error)
 }

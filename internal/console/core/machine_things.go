@@ -119,10 +119,15 @@ const (
 	// ThingFixed: nothing of it is open any more about which somebody can do something. What
 	// waits for its maker does not take that back: see ScanThing.
 	ThingFixed ThingStep = "fixed"
+	// ThingDropped: the detection or the line that said so has left the content, and nobody looks
+	// for it any more. Nothing shows that anything was repaired.
+	ThingDropped ThingStep = "dropped"
 )
 
 // ThingSteps returns every step.
-func ThingSteps() []ThingStep { return []ThingStep{ThingNew, ThingMore, ThingLess, ThingFixed} }
+func ThingSteps() []ThingStep {
+	return []ThingStep{ThingNew, ThingMore, ThingLess, ThingFixed, ThingDropped}
+}
 
 // ThingChange is what one scan changed about one thing to fix on a machine.
 type ThingChange struct {
@@ -145,6 +150,10 @@ type ThingChange struct {
 	// when the content says now that it does not have the flaw, CauseAccess when it could be
 	// read for the first time.
 	RuledOut Cause `json:"ruled_out,omitempty"`
+	// Unread is true when only detections that no person has read have found what came or went.
+	Unread bool `json:"unread,omitempty"`
+	// NoPage is true when the thing has no page any more.
+	NoPage bool `json:"-"`
 }
 
 // MachineEventRow counts what one scan opened or closed of one fix on a machine.
@@ -154,9 +163,12 @@ type MachineEventRow struct {
 	Fix            Fix
 	Opened, Closed int
 	// Updated is how many of Closed ended because a repaired version was read. Ruled is how
-	// many ended although the machine is as it was, and RuledBy why.
-	Updated, Ruled int
-	RuledBy        Cause
+	// many ended although the machine is as it was, and RuledBy why. Dropped is how many nobody
+	// looks for any more.
+	Updated, Ruled, Dropped int
+	RuledBy                 Cause
+	// Unread is how many of Opened and Closed only detections have found that no person has read.
+	Unread int
 	// Flaw is the title of a flaw of it, for a setting.
 	Flaw string
 	// Severity is that of its worst flaw in this row.
@@ -199,7 +211,7 @@ func (s *VulnService) HistoryOf(ctx context.Context, p Principal, machineID stri
 					work[thing] += x.Opened - x.Closed
 				}
 				y.Opened, y.Closed, y.Updated, y.Severity = y.Opened+x.Opened, y.Closed+x.Closed, y.Updated+x.Updated, worseLevel(y.Severity, x.Severity)
-				y.Ruled, y.RuledBy = y.Ruled+x.Ruled, max(y.RuledBy, x.RuledBy)
+				y.Ruled, y.RuledBy, y.Dropped, y.Unread = y.Ruled+x.Ruled, max(y.RuledBy, x.RuledBy), y.Dropped+x.Dropped, y.Unread+x.Unread
 			}
 			for _, thing := range order {
 				x := sum[thing]
@@ -208,7 +220,7 @@ func (s *VulnService) HistoryOf(ctx context.Context, p Principal, machineID stri
 				open[thing] = now
 				v := Vulnerability{Fix: x.Fix, Name: ProgramName(thing.Package), Flaw: x.Flaw}
 				v.say("")
-				c := ThingChange{ScanID: x.ScanID, At: x.At, Key: thing.Key(), Name: v.Title, Waits: x.Fix.Kind.Waits(), CVEs: x.Opened, Severity: x.Severity, Step: ThingNew}
+				c := ThingChange{ScanID: x.ScanID, At: x.At, Key: thing.Key(), Name: v.Title, Waits: x.Fix.Kind.Waits(), CVEs: x.Opened, Severity: x.Severity, Step: ThingNew, Unread: x.Unread == x.Opened+x.Closed}
 				if c.Waits {
 					c.Name = v.Name
 				}
@@ -218,8 +230,11 @@ func (s *VulnService) HistoryOf(ctx context.Context, p Principal, machineID stri
 				case was == 0:
 				case now == 0 || did[thing] > 0 && work[thing] <= 0:
 					c.Left = now
-					if c.Step, c.CVEs, c.Gone = ThingFixed, x.Closed, x.Updated == 0; x.Ruled == x.Closed {
+					switch c.Step, c.CVEs, c.Gone = ThingFixed, x.Closed, x.Updated == 0; {
+					case x.Ruled == x.Closed:
 						c.Gone, c.RuledOut = true, x.RuledBy
+					case x.Ruled+x.Dropped == x.Closed:
+						c.Step, c.Gone = ThingDropped, false
 					}
 				case x.Opened > x.Closed:
 					c.Step, c.CVEs = ThingMore, x.Opened-x.Closed
@@ -231,6 +246,21 @@ func (s *VulnService) HistoryOf(ctx context.Context, p Principal, machineID stri
 				out = append(out, c)
 			}
 			i = end
+		}
+		var things []Fix
+		for thing := range open {
+			things = append(things, thing)
+		}
+		known, _, err := s.withPage(ctx, r, things)
+		if err != nil {
+			return nil, err
+		}
+		has := map[string]bool{}
+		for thing, yes := range known {
+			has[thing.Key()] = yes
+		}
+		for i := range out {
+			out[i].NoPage = !has[out[i].Key]
 		}
 		slices.Reverse(out)
 		return out, nil

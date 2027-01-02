@@ -55,6 +55,24 @@ class DailyChecks(ConsoleTest):
         self.key.parent.mkdir(exist_ok=True)
         self.key.write_text('{"key_id": "add-2027-01"}\n')
         (self.box.fake / "calls").write_text("")
+        self.came()
+
+    def came(self, line: str = 'status=current reason="" detections=16 skipped=3 key=add-2027-01') -> None:
+        """What the console says about the daily checks after its start."""
+        (self.box.fake / "console").write_text(LOG + f'time=x level=INFO msg="automatic detections" {line}\n' * bool(line))
+
+    def test_it_says_what_came(self) -> None:
+        """An address that gives nothing and a certificate that nobody trusts looked like a success."""
+        result = self.box.run("take-daily-checks.sh", "--source", self.ADDRESS)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("16 of them are in use.", result.stdout)
+        self.came('status=current reason="" detections=0 skipped=19 key=add-2027-01')
+        self.assertIn("None of them is in use now. 19 are left out", self.box.run("take-daily-checks.sh", "--source", self.ADDRESS).stdout)
+        self.came('status=missing reason="there is no added part at the source: cannot fetch \\"index.json\\": HTTP 404" detections=0 skipped=0 key=""')
+        self.assertRefused(self.box.run("take-daily-checks.sh", "--source", self.ADDRESS), "HTTP 404")
+        (self.box.fake / "console").write_text(LOG + 'time=x level=ERROR msg="the content pull failed" error="no answer"\n')
+        self.assertRefused(self.box.run("take-daily-checks.sh", "--source", self.ADDRESS), "The console could not get its content")
+        self.assertEqual(self.config().count("\n  added_source: "), 1)
 
     def test_on_and_off(self) -> None:
         before = self.config()
@@ -369,6 +387,17 @@ class Backups(ConsoleTest):
         self.assertEqual((aside / "console/data/console.db").read_text(), "the database of now\n")
         # The key that signs content is the same here, so the content stays.
         self.assertEqual([p.name for p in aside.iterdir()], ["console"])
+        self.assertIn("The daily checks are off, as in the backup", result.stdout)
+
+    def test_a_restore_says_that_an_old_key_can_be_back(self) -> None:
+        config = self.dir / "console.yaml"
+        config.write_text(config.read_text().replace("  source: /content\n", "  source: /content\n  added_source: https://example.org/added\n"))
+        file = self.backup()
+        copy = self.box.home / "key"
+        copy.write_text("a-master-key\n")
+        result = self.box.run("restore-console.sh", "--yes", "--master-key", str(copy), str(file))
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("The daily checks are on, as in the backup. Run scripts/take-daily-checks.sh once more", result.stdout)
 
     def test_a_restore_on_a_new_machine_brings_the_content(self) -> None:
         (self.box.data / "content/index.json").write_text("signed on the old machine\n")

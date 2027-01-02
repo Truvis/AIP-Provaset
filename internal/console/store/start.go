@@ -59,7 +59,7 @@ func (t *tx) OnTime(ctx context.Context, f core.FindingFilter, closedSince, clos
 	}
 	closed := f
 	closed.States, closed.ClosedSince, closed.ClosedBefore = []core.FindingState{core.FindingResolved}, closedSince, closedBefore
-	if from, args, err = t.findingRows(ctx, closed, "f.machine, f.facet, f.due_at, f.closed_at", " AND f.due_at > 0", ""); err != nil {
+	if from, args, err = t.findingRows(ctx, closed, "f.machine, f.facet, f.due_at, f.closed_at", " AND f.due_at > 0 AND NOT "+ruledOutRow, ""); err != nil {
 		return nil, nil, err
 	}
 	if err := read(func(c *core.OnTimeCell, n [4]int) { c.Met, c.Missed = c.Met+n[0], c.Missed+n[1] },

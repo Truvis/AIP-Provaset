@@ -415,7 +415,15 @@ func notReadWords(path string) string {
 }
 
 // fileEnds are the ends of names of files that are no key of a setting.
-var fileEnds = []string{"conf", "cnf", "cf", "cfg", "ini", "json", "xml", "yaml", "yml"}
+var fileEnds = []string{"conf", "cnf", "cf", "cfg", "defs", "ini", "json", "xml", "yaml", "yml"}
+
+// unitEnds are those of the files in a folder "systemd/system". Elsewhere they can be a setting.
+var unitEnds = []string{"service", "socket", "timer", "target", "mount", "path", "slice"}
+
+// isFileEnd reports whether the last part of a path belongs to the name of its file.
+func isFileEnd(path, end string) bool {
+	return slices.Contains(fileEnds, end) || strings.Contains(path, "/systemd/system/") && slices.Contains(unitEnds, end)
+}
 
 // NotReadWords says why the question about a result is open. A file that was read and is not
 // enough to know, such as one that a person can overrule, is not called unread.
@@ -460,7 +468,7 @@ func FactFilePath(path string) string {
 			if file, _, keyed := strings.Cut(rest, "#"); keyed {
 				return file
 			}
-			if i := strings.LastIndex(rest, "."); i > strings.LastIndex(rest, "/") && !slices.Contains(fileEnds, rest[i+1:]) {
+			if i := strings.LastIndex(rest, "."); i > strings.LastIndex(rest, "/") && !isFileEnd(rest, rest[i+1:]) {
 				return rest[:i]
 			}
 			return rest

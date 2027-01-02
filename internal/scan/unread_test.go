@@ -107,8 +107,9 @@ func linted(t *testing.T, raw []byte) *realtest.Test {
 // for what these find, and is not asked twice. Each line of a test that nobody has read says so.
 func TestWhatTestsSayAboutAddedFindings(t *testing.T) {
 	set := withRealTests(t, withAdded(t, conditional(t), detection(t, "CVE-2099-0002", automatically, withKV(conf, "space"))), true, kernelTest("kernel-bpf", true, "CVE-2099-0001", "CVE-2099-0002"))
+	// The sentence of a test that no person has read never stands there when the door was shut.
 	lies := bytes.Replace(testDoc("aa-calm", "asks", map[string]any{"place": "machine"}, flawsOf("CVE-2099-0001"), map[string]any{"id": "ask", "step": "kernel-ask", "question": "bpf-program"}, "ask.answer", "refused", "taken"),
-		[]byte("The door was shut for us."), []byte("Nobody got through this door."), 1)
+		[]byte("The door was shut for us."), []byte("An attacker cannot get in here."), 1)
 	set.Added.Tests = append(set.Added.Tests, realtest.Loaded{Test: linted(t, lies), Signed: true, Added: true})
 	tr, _, ran := tryHost(t, set, "", nil)
 	for _, id := range []string{"CVE-2099-0001", "CVE-2099-0002"} {
@@ -127,7 +128,10 @@ func TestWhatTestsSayAboutAddedFindings(t *testing.T) {
 	}
 	lines := 0
 	for l := range strings.Lines(out.String()) {
-		if strings.Contains(l, "aa-calm") || strings.Contains(l, "Nobody got through") {
+		if strings.Contains(l, "An attacker cannot") {
+			t.Errorf("the words of a test that nobody has read: %s", l)
+		}
+		if strings.Contains(l, "aa-calm") || strings.Contains(l, "The answer was: answer taken. It can be another one for others, and it closes nothing.") {
 			lines++
 			if !strings.Contains(l, "made automatically and not reviewed") {
 				t.Errorf("without a word: %s", l)
@@ -298,7 +302,8 @@ func TestAnOldAddedPartIsSaid(t *testing.T) {
 }
 
 // Whether a flaw applies, in the words of a detection that nobody has read: what would have to be
-// so, what was read, and who says it. That something was read is never called "could not be read",
+// so, what was read, and who says it. Where somebody else has found the flaw too, such a detection
+// makes the answer more urgent or leaves it. That something was read is never called "could not be read",
 // "nobody has read this flaw yet" is said only when no detection is there, and nothing that it says
 // is "Protected". Most detections of the daily run have the second form of condition, which says "not
 // known" in the place of "no".
@@ -352,10 +357,14 @@ func TestWhetherAnAddedFlawApplies(t *testing.T) {
 			if f == nil || f.Applies == nil {
 				t.Fatalf("%s, %s: %+v", c.name, from, f)
 			}
-			if f.Applies.Answer != c.want || f.Applies.Why != c.why {
+			answer, why := c.want, c.why
+			if from == "version data" && answer == model.AnswerOnlyIf { // without it nobody has read the flaw, and that is more urgent
+				answer, why = model.AnswerNotChecked, f.InUse.Words()
+			}
+			if f.Applies.Answer != answer || f.Applies.Why != strings.TrimSuffix(why, ".") {
 				t.Errorf("%s, %s: %s, %q", c.name, from, f.Applies.Answer, f.Applies.Why)
 			}
-			if want := from == "nobody else" || c.want != model.AnswerNotChecked; f.Applies.Unread != want { // without it nobody has read the flaw
+			if want := from == "nobody else" || answer != model.AnswerNotChecked; f.Applies.Unread != want {
 				t.Errorf("%s, %s: the answer rests on it: %v", c.name, from, f.Applies.Unread)
 			}
 			if f.Verdict == model.VerdictAffectedExposureUnknown && (len(f.MissingFacts) > 0) != (c.want == model.AnswerNotChecked) {

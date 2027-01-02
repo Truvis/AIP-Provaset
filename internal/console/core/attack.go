@@ -241,6 +241,8 @@ func AttacksMissingText(missing string) string {
 		return ""
 	case model.AttackOldData:
 		return "the lists about attacks are too old"
+	case model.AttackOneList:
+		return "only CISA's list of attacked flaws was read"
 	case model.AttackUnread:
 		return "a line of a list about attacks could not be read"
 	case model.AttackNotNamed: // the lists are there

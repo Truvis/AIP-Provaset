@@ -428,7 +428,7 @@ func TestCauses(t *testing.T) {
 		"changed, verdict in a strict scan":           {scan{current: new(stored(FindingOpen, notExposed, high)), f: result(exposed, critical, "1.0"), strict: true}, CauseMachine, ""},
 		"resolved, fixed version":                     {scan{current: new(stored(FindingOpen, exposed, high)), f: result(model.VerdictNotAffected, high, "1.5")}, CauseMachine, "fixed_version"},
 		"resolved, package gone":                      {scan{current: new(stored(FindingOpen, exposed, high)), f: result(model.VerdictNotApplicable, high, "")}, CauseMachine, "package_gone"},
-		"resolved, the vendor corrected the row":      {scan{current: new(stored(FindingOpen, exposed, high)), f: result(model.VerdictNotAffected, high, "1.0"), changed: true}, CauseContent, "not_affected"},
+		"resolved, the vendor corrected the row":      {scan{current: new(stored(FindingOpen, exposed, high)), f: result(model.VerdictNotAffected, high, "1.0"), changed: true}, CauseContent, "ruled_out"},
 		"reopened, older version":                     {scan{current: new(stored(FindingResolved, exposed, high)), f: result(exposed, high, "0.9")}, CauseMachine, ""},
 		"reopened, other detection":                   {scan{current: new(stored(FindingResolved, exposed, high)), f: result(exposed, high, "1.0"), changed: true}, CauseContent, ""},
 		"retired":                                     {scan{current: new(stored(FindingOpen, exposed, high))}, CauseContent, ""},

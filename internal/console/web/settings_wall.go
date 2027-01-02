@@ -70,7 +70,7 @@ func newWallPage(x core.WallScreen, now time.Time) wallPage {
 		return page
 	}
 	page.ToFix, page.Five, page.Attacked = n.ToFix, newScale(n.Severities, ""), num(n.Attacked)
-	if n.Missing != "" {
+	if n.Missing != "" && n.Attacked == 0 {
 		page.Attacked = "?"
 	}
 	if n.Waiting > 0 {

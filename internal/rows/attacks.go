@@ -501,6 +501,8 @@ func (d *Data) silence(now time.Time) string {
 	for _, feed := range []model.AttackFeed{model.FeedKEV, model.FeedSSVC} {
 		f := d.attacks[feed]
 		switch {
+		case f == nil && (feed == model.FeedSSVC || len(d.kev) > 0): // what the list of CISA names is known
+			return model.AttackOneList
 		case f == nil:
 			return model.AttackNoData
 		case aged(f.readOn, now):

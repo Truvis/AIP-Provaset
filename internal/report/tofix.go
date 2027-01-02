@@ -183,17 +183,21 @@ func worse(a, b model.Level) model.Level {
 
 // SortToFix puts entries in the order in which somebody should work on them: those with a
 // flaw that can apply before all others, the attacked ones first, then by severity, and
-// inside a severity by the answer. What nobody can do yet stands behind what can be done.
+// inside a severity by the answer. What nobody can do yet stands behind what can be done. What
+// only detections say that no person has read stands behind everything of its severity, however
+// many there are and whatever they say.
 func SortToFix(list []model.ToFix) {
 	kinds := model.ToFixKinds()
+	attacked := func(x model.ToFix) bool { return x.AttackedApplies.Counting() > 0 }
 	slices.SortStableFunc(list, func(a, b model.ToFix) int {
 		return cmp.Or(
 			compareBool(a.Possible, b.Possible),
 			compareBool(b.Counts, a.Counts),
-			compareBool(b.AttackedApplies.Counting() > 0, a.AttackedApplies.Counting() > 0),
+			compareBool(attacked(b) && !b.Unread, attacked(a) && !a.Unread),
 			-cmp.Compare(a.Severity.Rank(), b.Severity.Rank()),
-			-cmp.Compare(a.Answer.Rank(), b.Answer.Rank()),
 			compareBool(a.Unread, b.Unread),
+			compareBool(attacked(b), attacked(a)),
+			-cmp.Compare(a.Answer.Rank(), b.Answer.Rank()),
 			compareBool(a.Kind == model.ToFixNone, b.Kind == model.ToFixNone),
 			-cmp.Compare(a.Applies.Counting(), b.Applies.Counting()),
 			-cmp.Compare(a.Flaws, b.Flaws),

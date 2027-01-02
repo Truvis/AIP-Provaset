@@ -200,9 +200,11 @@ func (s *Server) checksShow(w http.ResponseWriter, r *Request) error {
 		}
 		page.Waits = reviewsWait(list)
 	}
-	if page.Filters, err = s.checksFilters(ctx, r, q, reviews); err != nil {
+	covered, err := content.Coverage(ctx, p)
+	if err != nil {
 		return err
 	}
+	page.Filters = s.checksFilters(covered, q, reviews)
 	if q.wait {
 		if !reviews {
 			return core.Forbiddenf("Your account does not have the role for this. It needs reviewer.")
@@ -268,19 +270,13 @@ func (s *Server) checksShow(w http.ResponseWriter, r *Request) error {
 		}
 	}
 	if q.plain() {
-		if err := s.platformRows(ctx, r, &page); err != nil {
-			return err
-		}
+		s.platformRows(r, covered, &page)
 	}
 	return s.Render(w, r, http.StatusOK, "settings-checks", "Checks", page)
 }
 
 // platformRows are the systems with version data, those of the machines here first.
-func (s *Server) platformRows(ctx context.Context, r *Request, page *checksPage) error {
-	c, err := s.opts.Services.Content.Coverage(ctx, r.Principal)
-	if err != nil {
-		return err
-	}
+func (s *Server) platformRows(r *Request, c core.Coverage, page *checksPage) {
 	for _, x := range c.Without {
 		page.Platforms = append(page.Platforms, platformRow{Name: core.Visible(systemName(x.System), 100), Machines: num(x.Machines), NoData: true, Only: map[bool]string{true: "No data. Only " + count(x.Studied, "check looks", "checks look") + " at it", false: "No data, and no check looks at it"}[x.Studied > 0]})
 	}
@@ -291,14 +287,9 @@ func (s *Server) platformRows(ctx context.Context, r *Request, page *checksPage)
 		}
 		page.Platforms = append(page.Platforms, row)
 	}
-	return nil
 }
 
-func (s *Server) checksFilters(ctx context.Context, r *Request, q checksQuery, reviews bool) (Filters, error) {
-	c, err := s.opts.Services.Content.Coverage(ctx, r.Principal)
-	if err != nil {
-		return Filters{}, err
-	}
+func (s *Server) checksFilters(c core.Coverage, q checksQuery, reviews bool) Filters {
 	l := listQuery{path: "/settings/content/checks", q: q.q}
 	one := func(g FilterGroup) FilterGroup { g.One = true; return g }
 	out := Filters{Action: l.path, Clear: l.path, Find: &Find{"q", q.q.Get("q")}, Groups: []FilterGroup{
@@ -338,6 +329,8 @@ func (s *Server) checksFilters(ctx context.Context, r *Request, q checksQuery, r
 				words = "Checks of their own"
 			case name == "kev" && v == "true":
 				words = "On the CISA list"
+			case name == "automatic" && v == "true":
+				words = "Daily checks"
 			case name == "platform":
 				words = platformName(v)
 			case name == "attacks":
@@ -347,7 +340,7 @@ func (s *Server) checksFilters(ctx context.Context, r *Request, q checksQuery, r
 			out.Tokens = append(out.Tokens, Token{words, l.with(name)})
 		}
 	}
-	return out, nil
+	return out
 }
 
 // ---------- one check ----------
@@ -466,6 +459,13 @@ func (s *Server) checkShow(w http.ResponseWriter, r *Request) error {
 			f.Fixed, f.Note = "", "Not affected, says the maker"
 		case f.Fixed == "":
 			f.Note = "No fix yet"
+		}
+		// An automatic check and the version data mostly say the same, and one line is enough.
+		if i := slices.IndexFunc(page.Fixed, func(y fixedRow) bool {
+			return y.System == f.System && y.Package == f.Package && y.Fixed == f.Fixed && y.Note == f.Note
+		}); i >= 0 {
+			page.Fixed[i].Href, page.Fixed[i].Machines = cmp.Or(page.Fixed[i].Href, f.Href), max(page.Fixed[i].Machines, f.Machines)
+			continue
 		}
 		page.Fixed = append(page.Fixed, f)
 	}

@@ -24,7 +24,8 @@ import (
 //   - "not affected" and "not installed" are no answer. Everything stays as it was.
 //   - "affected and not exposed" becomes "affected, and nobody knows whether exposed".
 //   - A finding that is there already keeps its words, versions and severity. Its verdict
-//     can become more urgent and never less.
+//     can become more urgent and never less. One that nobody has rated gets a rating of high or
+//     critical, and everybody is told who gives it. One that could not be looked at today stays as it is.
 //   - Each one answers for the CVE of its id, and for no alias and no package.
 //   - It ends a finding only when nothing else has ever made that finding.
 //   - Its links stay with it, and of what it has read from a file only such values are
@@ -87,6 +88,7 @@ func (s *scanner) add(ctx context.Context, t collect.Transport, tr *model.Target
 		place[x.DetectionID] = i
 	}
 	s.holdOpen(*found)
+	s.takenBack(*found, earlier)
 	if len(s.added) == 0 {
 		return
 	}
@@ -121,6 +123,12 @@ func (s *scanner) add(ctx context.Context, t collect.Transport, tr *model.Target
 			(*found)[k] = Result{DetectionID: id, Finding: x.over}
 		}
 		if x.finding == nil || x.finding.Verdict == model.VerdictVersionUnknown && (both || clean[id]) {
+			continue
+		}
+		if !both && known && (*found)[k].Finding == nil && !(*found)[k].Gone && e >= 0 && earlier[e].ofOthers() {
+			// Somebody else has an open finding, and could only not look today. It counts as it
+			// is: with this one in its place it would have another rating, version and date, and it
+			// would end as gone together with this detection.
 			continue
 		}
 		var f model.Finding
@@ -163,6 +171,9 @@ func (s *scanner) add(ctx context.Context, t collect.Transport, tr *model.Target
 	}
 }
 
+// ofOthers reports whether the finding is open and somebody else holds it than the added part.
+func (e Earlier) ofOthers() bool { return !e.Added && !e.TookOver && !e.Closed }
+
 // exploited takes "used in attacks" from a finding when nobody but the added detection says it.
 // That decides what stands first and what is due when, so it is a fact of the list of CISA and of
 // other sources of the first part. The claim stays beside the finding, with the one who makes it.
@@ -185,6 +196,23 @@ func (s *scanner) holdOpen(found answers) {
 			found[i] = Result{DetectionID: x.DetectionID, Reason: "the automatic detection could not be loaded: " + why}
 		} else if s.addedLost {
 			found[i] = Result{DetectionID: x.DetectionID, Reason: "the automatic detections could not be loaded"}
+		}
+	}
+}
+
+// takenBack says of a finding that only an added detection held why it ends: that detection is gone.
+// The version data never said anything about it.
+func (s *scanner) takenBack(found answers, earlier []Earlier) {
+	held := map[string]bool{}
+	for _, e := range earlier {
+		held[e.ID] = e.Added || e.TookOver
+	}
+	for _, det := range s.added {
+		delete(held, det.ID)
+	}
+	for i, x := range found {
+		if x.Gone && held[x.DetectionID] {
+			found[i].Reason = "the automatic check that found it is not in the content any more, and nothing else names the flaw"
 		}
 	}
 }
@@ -417,10 +445,16 @@ func raised(had model.Finding, x addedSays) model.Finding {
 	if more < 0 {
 		had.Verdict, had.MissingFacts, had.Lowering = f.Verdict, f.MissingFacts, ""
 	}
+	had.Notes = slices.Clone(had.Notes)
 	if more < 0 || more == 0 && f.Basis == model.BasisConditionMet {
 		had.Basis, had.Evidence, had.Reason = f.Basis, append(slices.Clone(had.Evidence), f.Evidence...), f.Reason
+		// A setting that could have prevented it and that nobody could read keeps the answer open.
+		had.Notes = append(had.Notes, slices.DeleteFunc(slices.Clone(f.Notes), func(note string) bool { return !model.IsUndecidedNote(note) })...)
 	}
-	had.Notes = append(slices.Clone(had.Notes), automaticNote(said))
+	if was := had.Severity.Label; (was == model.LevelUnknown || !was.Valid()) && f.Severity.Label.Rank() >= model.LevelHigh.Rank() {
+		had.Severity, had.Priority, said.Rates = f.Severity, f.Severity.Label, true
+	}
+	had.Notes = append(had.Notes, automaticNote(said))
 	had.Normalize()
 	return had
 }

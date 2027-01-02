@@ -387,6 +387,56 @@ func TestWithoutTheKeyNothingIsAdded(t *testing.T) {
 	}
 }
 
+// A key that is taken out after a theft counts for nothing from the next start on, also while the
+// source of the first part does not answer. So does a copy of another key, and one that runs
+// already goes with the pull that fails.
+func TestAStolenKeyWaitsForNoPull(t *testing.T) {
+	a := withAdder(t)
+	a.publish(5, own(t, "CVE-2099-0001"))
+	a.add(1, own(t, "CVE-2099-0002"))
+	running := a.mustPull()
+	pass := func(raw []byte) (*model.Detection, []model.Issue) {
+		d, err := model.ParseDetection(raw)
+		return d, map[bool][]model.Issue{true: {{Severity: model.SeverityError}}}[err != nil]
+	}
+	start := func(want string) {
+		t.Helper()
+		set, err := LoadActiveChecked(a.state, a.trust, pass, "engine one")
+		if err != nil || state(set) != want || strings.Join(detectionIDs(set), ",") != "CVE-2099-0001" {
+			t.Errorf("after a start: %v, %s, want %s", err, state(set), want)
+		}
+	}
+	runs := func(want string) {
+		t.Helper()
+		set := running.WithoutUntrusted(a.trust)
+		if got := "as before"; set != nil {
+			if got = state(set); got != want || strings.Join(detectionIDs(set), ",") != "CVE-2099-0001" {
+				t.Errorf("while it runs: %s, want %s", got, want)
+			}
+		} else if got != want {
+			t.Errorf("while it runs: %s, want %s", got, want)
+		}
+	}
+	start("current CVE-2099-0002")
+	runs("as before")
+	if set, err := LoadActiveChecked(a.state, "", pass, "engine one"); err != nil || state(set) != "current CVE-2099-0002" {
+		t.Errorf("nobody has named a directory: %v, %s", err, state(set))
+	}
+	key := filepath.Join(a.trust, OnlyAddDir, "add-1.json")
+	if err := os.Remove(key); err != nil {
+		t.Fatal(err)
+	}
+	pub, _ := testKey("add-2", "next")
+	writeJSON(t, filepath.Join(a.trust, OnlyAddDir, "add-2.json"), pub)
+	start("missing")
+	runs("missing")
+	if err := os.RemoveAll(filepath.Join(a.trust, OnlyAddDir)); err != nil {
+		t.Fatal(err)
+	}
+	start("off")
+	runs("off")
+}
+
 // Whatever is wrong with the added part, the first one is as good as without it.
 func TestABadAddedPartCostsNothingElse(t *testing.T) {
 	for name, spoil := range map[string]func(a *adder, dir string){
@@ -494,7 +544,7 @@ func TestAJumpOfAddedDetectionsNeedsAPerson(t *testing.T) {
 	}
 	a.add(1, merged(many(1, 80), many(101, addedOnce+3*addedDaily), many(201, addedOnce+addedDaily+1)))
 	set := a.mustPull()
-	if set.AddedInfo.Status != model.BundleLastGood || !strings.Contains(set.AddedInfo.Reason, "a program makes at most 36 in that time") || len(set.Added.Detections) != 80+addedOnce+3*addedDaily {
+	if set.AddedInfo.Status != model.BundleLastGood || !strings.Contains(set.AddedInfo.Reason, "a program makes at most 36 in that time. docs/RUNBOOK.md, section 7.3,") || len(set.Added.Detections) != 80+addedOnce+3*addedDaily {
 		t.Fatalf("%+v", set.AddedInfo)
 	}
 	// A person takes the key out, pulls, and puts it back.

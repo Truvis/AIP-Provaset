@@ -116,6 +116,7 @@ esac
     *" console backup "*) target=/backup; echo database >"$(mounted "$*")/console.db"; exit 0 ;;
     *" console rotate-master-key "*) exit "$(cat "$FAKE/rotate-code")" ;;
     *" console reset-password "*) echo one-time-password; exit 0 ;;
+    *" content pull "*) cat "$FAKE/pulled" 2>/dev/null; exit 0 ;;
     *" scan --target "*) cat "$FAKE/report"; cat "$FAKE/messages" >&2; exit "$(cat "$FAKE/code")" ;;
 esac
 exit 0
@@ -833,6 +834,27 @@ class Content(ScriptTest):
         self.assertIn("The rules that name devices could not be made", result.stdout)
         self.assertEqual(list(content.glob("fingerprints.json*")), [])
         self.assertTrue((content / "index.json").is_file())
+
+    def test_a_check_that_the_daily_run_made_again_comes_with_the_daily_checks(self) -> None:
+        """The older text in this folder kept the newer one out of every console that signs here."""
+        self.box.installed()
+        (self.box.fake / "signs").touch()
+        folder = self.box.project / "content"
+        names = ["CVE-2099-0001", "CVE-2099-0002", "CVE-2099-0003"]  # made again, not made again, made again and read by a person
+        for name, readers in zip(names, ("[]", "[]", '[\n      "Jane Example"\n    ]')):
+            (folder / f"detections/{name}.json").write_text('{"provenance": {\n    "reviewed_by": ' + readers + "}}\n")
+        (folder / "added/detections").mkdir(parents=True, exist_ok=True)
+        for name in (names[0], names[2]):
+            (folder / f"added/detections/{name}.json").write_text("{}\n")
+        (self.box.fake / "pulled").write_text("content version 4\n  detections  3 loaded, 0 skipped\n  automatic   none: there is no added part at the source: content source /content/added: no such file or directory\n")
+        signed = lambda: [n for n in names if (self.box.data / f"content/detections/{n}.json").exists()]  # noqa: E731
+        result = self.box.run("update-content.sh")
+        self.assertEqual((result.returncode, signed()), (0, names), "without the daily checks nothing else would bring it")
+        self.assertIn("3 loaded", result.stdout)
+        self.assertNotIn("automatic", result.stdout, "the console has them from another place, and this looked like a fault")
+        (self.box.data / "trust/only-add").mkdir()
+        (self.box.data / "trust/only-add/add-1.json").write_text("{}")
+        self.assertEqual((self.box.run("update-content.sh").returncode, signed()), (0, names[1:]))
 
     def test_every_kind_of_version_data_stays(self) -> None:
         # What get-version-data.sh has brought is carried over by the next plain run, also the

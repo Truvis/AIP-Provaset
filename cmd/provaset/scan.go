@@ -319,7 +319,7 @@ func (a *app) loadSet(contentDir, stateDir, trustDir string, allowUnsigned bool)
 	var err error
 	switch {
 	case stateDir != "":
-		set, err = content.LoadActiveChecked(stateDir, scan.Validate, scan.Checks())
+		set, err = content.LoadActiveChecked(stateDir, trustDir, scan.Validate, scan.Checks())
 	case trustDir != "":
 		set, err = content.LoadDirTrusted(contentDir, trustDir)
 	default:

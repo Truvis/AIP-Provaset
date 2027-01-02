@@ -106,6 +106,15 @@ func rowSystem(row *model.Row, system string) string {
 	return core.FixSystem(core.Fix{Distro: row.Distro, Release: row.Release})
 }
 
+// whoSaysRow says who says what the row of a result says. The row of a check that no person has read
+// has the name of a source in it, and only the check says that the source says so.
+func whoSaysRow(r *model.Finding, row *model.Row) string {
+	if r != nil && r.Unread() {
+		return "An automatic check, not reviewed,"
+	}
+	return feedName(row)
+}
+
 func feedName(row *model.Row) string {
 	if row == nil {
 		return ""
@@ -425,7 +434,7 @@ func newChain(in chainInput) []ChainLink {
 			paid := core.WordsOfPaid(f.Fix)
 			first.State, first.Text, first.Says, first.Pair.Second = paid.State, paid.Where, paid.Number, "Fixed for subscribers in"
 		}
-		first.Feed = &FeedSays{Source: feedName(row), Package: core.Visible(row.Package, 100), System: rowSystem(row, in.system()), URL: feedLink(row, r.References), Fixed: Version{Same: core.Visible(row.Fixed, 120)}}
+		first.Feed = &FeedSays{Source: whoSaysRow(r, row), Package: core.Visible(row.Package, 100), System: rowSystem(row, in.system()), URL: feedLink(row, r.References), Fixed: Version{Same: core.Visible(row.Fixed, 120)}}
 	}
 	if f.Origin == core.OriginFeed && r.Automatic != nil {
 		first.Tone = "half"
@@ -660,7 +669,7 @@ func closedChain(d core.FindingDetail, system, now string) []ChainLink {
 		if first.Pair != nil {
 			first.Pair.Package = "Package " + core.Visible(packageOf(d), 100) + ", from " + cmp.Or(managers[row.Ecosystem], "the package database")
 		}
-		first.Feed = &FeedSays{Source: feedName(row), Package: core.Visible(row.Package, 100), System: rowSystem(row, system), URL: feedLink(row, r.References), Fixed: Version{Same: core.Visible(row.Fixed, 120)}}
+		first.Feed = &FeedSays{Source: whoSaysRow(r, row), Package: core.Visible(row.Package, 100), System: rowSystem(row, system), URL: feedLink(row, r.References), Fixed: Version{Same: core.Visible(row.Fixed, 120)}}
 	}
 	return []ChainLink{first,
 		{Name: "Condition and mitigation", State: "Not needed any more.", Text: "The first link answers the question alone.", Tone: "off", Unread: "Without effect on the verdict."},
