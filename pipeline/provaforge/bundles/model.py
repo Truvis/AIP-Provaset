@@ -42,6 +42,16 @@ class FeedError(Exception):
     """A feed cannot be used. Its old bundles stay. The message is shown to the operator."""
 
 
+# What a reader meets in a file that has another structure than the one it knows. One damaged file, or one that somebody
+# made on purpose, must not end the run for the others.
+STRANGE = (ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError, OverflowError)
+
+
+def strange(exc: Exception) -> str:
+    """The error in one short line. The text of a KeyError alone says nothing."""
+    return f"{type(exc).__name__}: {' '.join(str(exc).split())}"[:160]
+
+
 def short_id(text: object) -> str | None:
     """"2023-5363" for "CVE-2023-5363", None for any other identifier."""
     match = CVE_RE.fullmatch(text) if isinstance(text, str) else None
@@ -137,6 +147,7 @@ class FeedData:
     notes: Notes = field(default_factory=Notes)
     entries: int = 0  # how many entries were read
     unusable: Notes = field(default_factory=Notes)  # those that did not have the known form
+    whole: bool = True  # False when a second source of the feed could not be read
 
     def check(self, feed: str, least: int) -> None:
         """Raise FeedError when the feed is too small or too much of it was not understood."""

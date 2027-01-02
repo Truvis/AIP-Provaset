@@ -21,6 +21,7 @@ type FilterService struct {
 	UnimplementedSavedFilters
 	store Store
 	now   func() time.Time
+	pins  pinCache
 }
 
 // NewFilterService makes the service. now may be nil.
@@ -32,8 +33,8 @@ func (s *FilterService) List(ctx context.Context, p Principal, page FilterPage) 
 	if err := p.Require(RoleViewer); err != nil {
 		return nil, err
 	}
-	if page != "" && !slices.Contains([]FilterPage{FilterFindings, FilterFixes, FilterMachines}, page) {
-		return nil, Invalidf("page", "A filter belongs to findings, fixes or machines.")
+	if page != "" && !slices.Contains(FilterPages(), page) {
+		return nil, Invalidf("page", "A filter belongs to %s.", join(FilterPages()))
 	}
 	return query(ctx, s.store, func(ctx context.Context, r Reader) ([]SavedFilter, error) { return r.SavedFilters(ctx, p.UserID, page) })
 }

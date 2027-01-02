@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-var ask = []string{"stat", "-L", "-c", "%s %f", "--", "/etc/os-release"}
+var question = []string{"stat", "-L", "-c", "%s %f", "--", "/etc/os-release"}
 
 // TestRestFollowsWork: over 50 commands the machine works during at most 31 % of
 // the time. It is 30 % and a bit, because nothing follows the last command.
@@ -32,7 +32,7 @@ func TestRestFollowsWork(t *testing.T) {
 				tr := d.open(t, func(o *OpenOptions) { o.Rest = c.rest })
 				begin := time.Now()
 				for range 50 {
-					if _, err := tr.Run(t.Context(), ask, 0); err != nil {
+					if _, err := tr.Run(t.Context(), question, 0); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -52,7 +52,7 @@ func TestRestOfAScan(t *testing.T) {
 		tr := d.open(t)
 		begin := time.Now()
 		for range 55 {
-			if _, err := tr.Run(t.Context(), ask, 0); err != nil {
+			if _, err := tr.Run(t.Context(), question, 0); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -60,6 +60,38 @@ func TestRestOfAScan(t *testing.T) {
 			t.Errorf("%s more", more)
 		}
 	})
+}
+
+// TestGentleRest: a gentle scan works during a tenth of the time. When its pauses have used up
+// what they may, the usual ones follow.
+func TestGentleRest(t *testing.T) {
+	const ms = time.Millisecond
+	for name, c := range map[string]struct {
+		takes, most time.Duration
+		want        time.Duration // of the pauses behind 20 commands but the last one, and behind the login
+	}{
+		"a tenth of the time":    {20 * ms, 0, (50 + 19*180) * ms},
+		"a short command":        {ms, 0, 20 * 50 * ms},
+		"a command of 3 seconds": {3 * time.Second, 0, 50*ms + 190*time.Second},
+		"no more than its part":  {20 * ms, 950 * ms, (50+5*180)*ms + 14*140*ms/3},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				d := debianDevice(3, 2)
+				d.takes = func([]string) time.Duration { return c.takes }
+				tr := d.open(t, func(o *OpenOptions) { o.Gentle, o.GentleFor = true, c.most })
+				begin := time.Now()
+				for range 20 {
+					if _, err := tr.Run(t.Context(), question, 0); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if pauses := time.Since(begin) - 20*c.takes; max(pauses-c.want, c.want-pauses) > ms {
+					t.Errorf("%s of pauses, want %s", pauses, c.want)
+				}
+			})
+		})
+	}
 }
 
 // TestRestEnds: whoever stops a scan does not wait for the rest, and nothing is
@@ -77,14 +109,14 @@ func TestRestEnds(t *testing.T) {
 				d := debianDevice(3, 2)
 				d.takes = func([]string) time.Duration { return 5 * time.Second }
 				tr := d.open(t)
-				if _, err := tr.Run(t.Context(), ask, 0); err != nil {
+				if _, err := tr.Run(t.Context(), question, 0); err != nil {
 					t.Fatal(err)
 				}
 				ctx, cancel := context.WithCancel(t.Context())
 				defer cancel()
 				time.AfterFunc(100*time.Millisecond, func() { c.stop(cancel, tr) })
 				begin := time.Now()
-				if _, err := tr.Run(ctx, ask, 0); !errors.Is(err, c.want) {
+				if _, err := tr.Run(ctx, question, 0); !errors.Is(err, c.want) {
 					t.Errorf("%v, want %v", err, c.want)
 				}
 				if took := time.Since(begin); took != 100*time.Millisecond {

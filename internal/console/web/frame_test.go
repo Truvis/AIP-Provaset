@@ -1,12 +1,8 @@
 package web
 
 import (
-	"bytes"
-	"crypto/sha256"
 	"errors"
 	"net/url"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -15,45 +11,7 @@ import (
 
 	"provaset/internal/console/core"
 	"provaset/internal/console/demo"
-	"provaset/internal/model"
 )
-
-// TestStaticIsTheDesign makes sure that the console looks like the approved
-// pages: its style sheet is the one of design/ with an addition at the end,
-// and the fonts are the same files.
-func TestStaticIsTheDesign(t *testing.T) {
-	read := func(name string) []byte {
-		data, err := os.ReadFile(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return data
-	}
-	design := filepath.Join("..", "..", "..", "design")
-	if !bytes.HasPrefix(read("static/app.css"), read(filepath.Join(design, "app.css"))) {
-		t.Error("static/app.css does not begin with design/app.css. Change the design first, and put what only the running console needs below it")
-	}
-	fonts, err := filepath.Glob(filepath.Join(design, "fonts", "*.woff2"))
-	if err != nil || len(fonts) == 0 {
-		t.Fatal("no fonts in the design", err)
-	}
-	for _, f := range fonts {
-		if sha256.Sum256(read(f)) != sha256.Sum256(read(filepath.Join("static", "fonts", filepath.Base(f)))) {
-			t.Errorf("%s is another file than in static/fonts", f)
-		}
-	}
-	// Every font of the style sheet is there, at an address that can be kept.
-	served := visit(t, demo.Options{Size: demo.Empty}, "")
-	for _, m := range regexp.MustCompile(`url\("?([^")]+)"?\)`).FindAllStringSubmatch(served.get("/static/app.css").Body, -1) {
-		if a := served.get("/static/" + m[1]); a.Status != 200 || !strings.Contains(a.Header.Get("Cache-Control"), "immutable") {
-			t.Errorf("%s: status %d, %q", m[1], a.Status, a.Header.Get("Cache-Control"))
-		}
-	}
-	licences, err := filepath.Glob("static/fonts/*.txt")
-	if err != nil || len(licences) < 2 {
-		t.Errorf("the fonts have %d licences beside them", len(licences))
-	}
-}
 
 func TestForm(t *testing.T) {
 	f := NewForm(url.Values{"why": {" a text "}, "until": {"x"}})
@@ -127,31 +85,72 @@ func TestWordsForDates(t *testing.T) {
 	}
 }
 
-func TestTrendScale(t *testing.T) {
-	for highest, want := range map[int]int{0: 4, 3: 4, 4: 10, 17: 20, 57: 60, 81: 100, 400: 600, 3258: 4000} {
-		if got := scaleFor(highest); got != want {
-			t.Errorf("the axis for %d ends at %d, want %d", highest, got, want)
+func TestLook(t *testing.T) {
+	html := regexp.MustCompile(`<html [^>]*>`)
+	v := visit(t, demo.Options{}, "j.hale")
+	own := html.FindString(v.get("/machines").Body)
+	if !strings.Contains(own, `data-accent="`) || !strings.Contains(own, `data-theme="`) {
+		t.Fatalf("the page does not say how it looks: %s", own)
+	}
+	form := map[string]string{"Content-Type": "application/x-www-form-urlencoded", "Sec-Fetch-Site": "same-origin"}
+	// The choice is kept with the account and comes back to the page.
+	a := v.send("POST", "/account/appearance", strings.NewReader("palette=kiln&mode=dark&density=compact&next=/machines?tag=web"), form)
+	if a.Status != 303 || a.Header.Get("Location") != "/machines?tag=web" {
+		t.Errorf("the form leads to %d %q", a.Status, a.Header.Get("Location"))
+	}
+	if got := html.FindString(v.get("/vulnerabilities").Body); got != `<html lang="en" data-theme="dark" data-accent="petrol" data-density="compact">` {
+		t.Errorf("after the choice: %s", got)
+	}
+	// The switch beside the name sends light or dark alone, and asks for no page.
+	if a := v.send("POST", "/account/appearance", strings.NewReader("mode=system"), map[string]string{"Content-Type": "application/x-www-form-urlencoded", "Sec-Fetch-Site": "same-origin", "Provaset-Live": "1"}); a.Status != 204 {
+		t.Errorf("the script gets %d", a.Status)
+	}
+	if got := html.FindString(v.get("/vulnerabilities").Body); got != `<html lang="en" data-theme="system" data-accent="petrol" data-density="compact">` {
+		t.Errorf("as the system: %s", got)
+	}
+	v.post("/account/appearance", url.Values{"palette": {"pink"}}).has(t, 400)
+	v.post("/account/appearance", url.Values{"palette": {"kiln"}, "next": {"https://evil.example/"}}).has(t, 200, "Saved")
+	// Every theme of before has a colour of the design, so nobody has to choose again.
+	for _, p := range core.Palettes() {
+		if accents[p][0] == "" || accents[p][1] == "" {
+			t.Errorf("the theme %s has no colour", p)
 		}
+	}
+	// Somebody else has a look of their own, and before the sign-in a cookie has it.
+	v.as("l.costa")
+	if got := html.FindString(v.get("/vulnerabilities").Body); strings.Contains(got, "petrol") {
+		t.Errorf("another person sees %s", got)
+	}
+	v.as("")
+	v.cookies[LookCookie] = "spruce.dark.compact"
+	if got := html.FindString(v.get("/login").Body); got != `<html lang="en" data-theme="dark" data-accent="forest" data-density="compact">` {
+		t.Errorf("before the sign-in: %s", got)
+	}
+	v.cookies[LookCookie] = `"><script>.x.y`
+	if got := html.FindString(v.get("/login").Body); strings.Contains(got, "script") || !strings.Contains(got, `data-accent="`) {
+		t.Errorf("a cookie that nobody wrote gives %s", got)
 	}
 }
 
-func TestEstateMarks(t *testing.T) {
-	m := func(name string, checked bool, verdicts ...model.Verdict) core.MachineMark {
-		x := core.MachineMark{Machine: core.MachineRef{ID: name, Name: name}, Checked: checked}
-		for i, v := range verdicts {
-			x.Packages = append(x.Packages, core.PackageMark{Package: string(rune('a' + i)), Verdict: v})
+func TestIcons(t *testing.T) {
+	v := visit(t, demo.Options{}, "j.hale")
+	body := v.get("/vulnerabilities").Body
+	have := map[string]bool{}
+	for _, m := range regexp.MustCompile(`<symbol id="i-([\w-]+)"`).FindAllStringSubmatch(body, -1) {
+		if have[m[1]] {
+			t.Errorf("the icon %s is on the page twice", m[1])
 		}
-		return x
+		have[m[1]] = true
 	}
-	groups := estate([]core.MachineMark{m("b", true, model.VerdictAffectedNotExposed), m("a", true, model.VerdictExposed), m("c", true), m("d", false, model.VerdictExposed)})
-	var got []string
-	for _, g := range groups {
-		for _, x := range g.Machines {
-			got = append(got, g.Text+": "+x.Name+" "+strings.Join(x.Blocks, "|"))
+	for _, m := range regexp.MustCompile(`href="#i-([\w-]+)"`).FindAllStringSubmatch(body, -1) {
+		if !have[m[1]] {
+			t.Errorf("the page points to the icon %s and does not carry it", m[1])
 		}
 	}
-	want := []string{"with an exposed finding: a x", "with other open findings: b ", "checked, nothing open: c ", "not checked, 1 was exposed before: d xo"}
-	if !slices.Equal(got, want) {
-		t.Errorf("got  %q\nwant %q", got, want)
+	if have["stop"] && have["globe"] || len(have) < 10 {
+		t.Errorf("the page carries %d icons, it should carry those that it uses", len(have))
+	}
+	if _, err := v.s.icons.name("nonsense"); err == nil {
+		t.Error("a name without an icon is no mistake")
 	}
 }

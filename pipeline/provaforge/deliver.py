@@ -394,7 +394,7 @@ def fetch_offer(repo: Repo, content: Path, base: str, into: Path) -> tuple[Path,
     for name in (signing.INDEX_FILE, signing.SIGNATURE_FILE):
         if (raw := repo.read(here, f"{ROOT}/{name}")) is not None:
             write_bytes_atomic(in_use / name, raw)
-    if signing.set_digest(index.get("bundles", [])) != signing.set_digest(bundles_of(in_use)):
+    if signing.set_digest(signing.feed_bundles(index.get("bundles", []))) != signing.set_digest(bundles_of(in_use)):
         raise PipelineError(f"{base} has another release by now than the one that this offer was compared with. Start the workflow version-data again")
     _batch_of(repo, commit, text, batch)
     take_in_use(repo, in_use)

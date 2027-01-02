@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -37,7 +38,11 @@ type Form struct {
 	names  map[string]string // the name of a field in the service, by its id on the page
 	labels map[string]string // the words of the summary, by id
 	order  []string          // ids
+	asked  map[string]bool   // ids whose problem the page has asked for, and so shows
 	seen   string            // see Stored
+	// Button is set when what was sent is a button and no field: the message about two
+	// people then says so.
+	Button bool
 }
 
 // SummaryLine is one field in the summary: a link to it.
@@ -51,7 +56,8 @@ func NewForm(values url.Values) *Form {
 	if values == nil {
 		values = url.Values{}
 	}
-	return &Form{Values: values, names: map[string]string{}, labels: map[string]string{}}
+	// What a page showed goes along when a button brings it back without saving.
+	return &Form{Values: values, seen: values.Get(seenField), names: map[string]string{}, labels: map[string]string{}, asked: map[string]bool{}}
 }
 
 // FormOf reads the form that a request sent.
@@ -159,7 +165,7 @@ func (f *Form) Refuse(err error) bool {
 func (f *Form) Summary() []SummaryLine {
 	var out []SummaryLine
 	for _, id := range f.order {
-		if f.Error(id) != "" {
+		if f.problem(id) != "" {
 			out = append(out, SummaryLine{ID: id, Name: f.labels[id]})
 		}
 	}
@@ -185,8 +191,26 @@ func (f *Form) General() []string {
 	return out
 }
 
-// Error is the first problem of a field, "" without one.
+// Unsaid has the problems that no field of the page shows: those of General, and those of a
+// field that the handler has named and then not put on the page. Without this, somebody
+// reads "The team was not changed." and no reason.
+func (f *Form) Unsaid() []string {
+	out := f.General()
+	for _, id := range f.order {
+		if m := f.problem(id); m != "" && !f.asked[id] && !slices.Contains(out, m) {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// Error is the first problem of a field, "" without one. Who asks for it shows it.
 func (f *Form) Error(id string) string {
+	f.asked[id] = true
+	return f.problem(id)
+}
+
+func (f *Form) problem(id string) string {
 	name := cmp.Or(f.names[id], id)
 	for _, x := range f.errors {
 		if x.Field == name || x.Field == id {
@@ -220,11 +244,11 @@ type Field struct {
 	// or "area" or "select".
 	ID, Name, Label, Type, Value string
 
-	Hint, Error, Class string
+	Hint, Error string
 	// HintHref and HintLink are a link behind the hint.
 	HintHref, HintLink string
-	// InputClass is the class of the input itself: "code" or "mono". Plain
-	// switches capital letters and spelling off, for names and codes.
+	// InputClass is the class of the input itself: mono, code, short, mid2 or
+	// auto. Plain switches capital letters and spelling off, for names and codes.
 	InputClass      string
 	Plain           bool
 	Accept          string // the types of a file
@@ -249,12 +273,17 @@ func (x Field) HasHint() bool { return x.Hint != "" || x.HintHref != "" }
 type Option struct {
 	Value, Text string
 	Selected    bool
+	// Icon and To are for an action of a selection: the icon in front of it, and
+	// the address that gets the form when it is not that of the list.
+	Icon, To string
 }
 
 // Choice is one of several ways to go on, for the partial "choice".
 type Choice struct {
 	Name, Value, Head, Text string
 	On, Many                bool
+	// End stands at the end of the line: "38 machines".
+	End string
 }
 
 // Choice makes one from the form. The first one is on when nothing was

@@ -28,7 +28,7 @@ type ReportSection struct {
 
 var reportSections = map[ReportType][]ReportSection{
 	ReportExecutive: {
-		{"answer", "The answer"}, {"first_actions", "Do this first"}, {"trend", "Is it getting better?"}, {"period_flow", "In the period"},
+		{"answer", "The answer"}, {"decide", "What we ask you to decide"}, {"first_actions", "Do this first"}, {"trend", "Is it getting better?"}, {"period_flow", "In the period"},
 		{"targets_short", "In time"}, {"by_group", "By owner"}, {"not_checked_short", "Not checked"},
 	},
 	ReportTechnical: {
@@ -55,6 +55,9 @@ var reportSections = map[ReportType][]ReportSection{
 		{"answer", "The answer"}, {"machines_summary", "Machines"}, {"scan_calendar", "Week by week"}, {"access", "Access of each machine"}, {"access_worse", "Read less well than before"},
 		{"platforms", "Releases without version data"}, {"content", "Detection content"}, {"not_in_inventory", "In the network, not in the list"},
 	},
+	ReportBrief: {
+		{"answer", "The answer"}, {"cve_machines", "Which machines"}, {"attacks", "What is known about attacks"}, {"cve_actions", "What to do"}, {"traces", "Where to look for traces"}, {"own_reports", "Our own reports"},
+	},
 	ReportEvidence: {
 		{"files", "What is in the pack"}, {"sums", "Does it add up?"}, {"scans", "Scans"}, {"machines_summary", "Machines"}, {"closed_list", "Closed findings"},
 	},
@@ -62,13 +65,34 @@ var reportSections = map[ReportType][]ReportSection{
 
 // ReportSections returns the sections that a type can have, in their usual
 // order, without the first and the last one of every report.
-func ReportSections(t ReportType) []ReportSection { return slices.Clone(reportSections[t]) }
+func ReportSections(t ReportType) []ReportSection { return slices.Clone(sectionsOfType(t)) }
+
+func sectionsOfType(t ReportType) []ReportSection {
+	if t.Counted() {
+		return reportContents[t]
+	}
+	return reportSections[t]
+}
 
 // ReportTypeLabel is the name of a type for people.
 func ReportTypeLabel(t ReportType) string {
 	switch t {
+	case ReportManagement:
+		return "Management summary"
+	case ReportWork:
+		return "Work list"
+	case ReportMachine:
+		return "One machine"
+	case ReportProof:
+		return "Proof of fixes"
+	case ReportLists:
+		return "All data"
+	case ReportThing:
+		return "One vulnerability"
+	case ReportFlaw:
+		return "One CVE"
 	case ReportExecutive:
-		return "Executive summary"
+		return "Management report"
 	case ReportTechnical:
 		return "Technical detail"
 	case ReportRemediation:
@@ -85,6 +109,10 @@ func ReportTypeLabel(t ReportType) string {
 		return "Coverage"
 	case ReportEvidence:
 		return "Evidence pack"
+	case ReportCustom:
+		return "Own report"
+	case ReportBrief:
+		return "Threat brief"
 	}
 	return "Unknown type"
 }
@@ -120,6 +148,10 @@ var (
 			"report_id", "as_of", "exception_id", "kind", "scope", "machine", "tag", "detection_id", "title", "package", "reason", "created_by", "created_at", "until", "days_left", "in_force", "findings_covered",
 			"worst_verdict", "kev", "extended", "accepted_before", "ended_at", "ended_by", "end_reason",
 		},
+		ReportBrief: {
+			"report_id", "as_of", "cve", "machine_id", "machine", "address", "owner", "importance", "platform", "answer", "has_it", "state", "reason", "package", "installed_version", "fixed_version", "due_at", "late", "work_state",
+			"last_good_scan_at", "finding_id",
+		},
 		ReportCoverage: {
 			"report_id", "as_of", "machine_id", "machine", "address", "access_kind", "platform", "tags", "owner", "importance", "state", "last_scan_at", "last_good_scan_at", "reason", "access_level", "facts_not_read",
 			"facts_lost", "access_since", "detections_evaluated", "detections_failed", "detections_not_run", "weeks_checked", "weeks_in_list", "added_at", "open_findings",
@@ -136,7 +168,9 @@ func ReportColumns(t ReportType) []string { return slices.Clone(reportColumns[t]
 // about the state now have none.
 func DefaultPeriod(t ReportType) ReportPeriod {
 	switch t {
-	case ReportExecutive:
+	case ReportExecutive, ReportCustom:
+		return ReportPeriod{Kind: PeriodDays, Days: 30}
+	case ReportProof:
 		return ReportPeriod{Kind: PeriodDays, Days: 30}
 	case ReportChanges:
 		return ReportPeriod{Kind: PeriodDays, Days: 7}
@@ -160,10 +194,23 @@ const (
 // in the future.
 func (d ReportDefinition) Check(now time.Time) error {
 	var p Problems
-	if !slices.Contains(ReportTypes(), d.Type) {
-		return Invalidf("type", "Choose one of the nine kinds of report.")
+	if !slices.Contains(AllReportTypes(), d.Type) {
+		return Invalidf("type", "There is no such kind of report.")
 	}
-	allowed := ReportFormats(d.Type)
+	if d.Type.Counted() {
+		d.checkKind(&p)
+	} else if len(d.Severities)+len(d.Answers)+len(d.Kinds) > 0 || d.LateOnly || d.Person != "" || d.Vulnerability != "" {
+		p.Addf("severities", "This kind of report counts findings and is filtered by verdict and priority.")
+	}
+	switch {
+	case d.Type == ReportBrief && !IsCVE(d.CVE):
+		p.Addf("cve", "A threat brief is about one flaw. Write its number like CVE-2023-46604.")
+	case d.Type == ReportBrief && (len(d.Verdicts)+len(d.Priorities) > 0 || d.KEVOnly || d.WithAccepted):
+		p.Addf("verdicts", "A threat brief says of every machine whether it has the flaw. It has no filter for findings.")
+	case d.Type != ReportBrief && !d.Type.Counted() && d.CVE != "":
+		p.Addf("cve", "Only a threat brief is about one flaw.")
+	}
+	allowed := ReportFormatsOf(d)
 	if len(d.Formats) == 0 {
 		p.Addf("formats", "Choose at least one file format.")
 	}
@@ -177,14 +224,31 @@ func (d ReportDefinition) Check(now time.Time) error {
 	if utf8.RuneCountInString(d.Intro) > MaxReportIntro {
 		p.Addf("intro", "The introduction has at most %d characters.", MaxReportIntro)
 	}
+	if utf8.RuneCountInString(d.CoverNote) > MaxReportCover {
+		p.Addf("cover_note", "The note below the title has at most %d characters.", MaxReportCover)
+	}
+	if d.LogoID != "" && !ValidID(d.LogoID) {
+		p.Addf("logo_id", "There is no such logo.")
+	}
+	if d.Type == ReportCustom {
+		d.checkCustom(&p)
+	} else if len(d.Items) > 0 || d.Picks.Any() {
+		p.Addf("items", "Only a custom report has parts and picks. This kind has sections.")
+	}
 	seen := map[string]bool{}
 	for _, name := range d.Sections {
-		if seen[name] || !slices.ContainsFunc(reportSections[d.Type], func(s ReportSection) bool { return s.Name == name }) {
+		if d.Type == ReportCustom {
+			break // said above
+		}
+		if seen[name] || !slices.ContainsFunc(sectionsOfType(d.Type), func(s ReportSection) bool { return s.Name == name }) {
 			p.Addf("sections", "%q is no section of this kind of report, or it is there twice.", Visible(name, 40))
 		}
 		seen[name] = true
 	}
 	for i, name := range d.Columns {
+		if d.Type == ReportCustom || d.Type.Counted() {
+			break
+		}
 		if !slices.Contains(reportColumns[d.Type], name) || slices.Contains(d.Columns[:i], name) {
 			p.Addf("columns", "%q is no column of this kind of report, or it is there twice.", Visible(name, 40))
 		}
@@ -234,8 +298,8 @@ func (r ReportPeriod) check(t ReportType, now time.Time) error {
 			return Invalidf("from", "The period begins in the future.")
 		}
 	case PeriodScans:
-		if t != ReportChanges {
-			return Invalidf("period", "Two scans can be compared in the report Changes only.")
+		if t != ReportChanges && t != ReportCustom {
+			return Invalidf("period", "Two scans can be compared in the report Changes and in a custom one.")
 		}
 		if !ValidID(r.FromScan) || !ValidID(r.ToScan) || r.FromScan == r.ToScan {
 			return Invalidf("from_scan", "Choose two different scans.")
@@ -317,6 +381,15 @@ var domainForm = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-
 // Check reports every problem of the settings.
 func (s ReportSettings) Check() error {
 	var p Problems
+	if !slices.Contains([]string{"", StampInternal, StampConfidential, StampNone}, s.Mark) {
+		p.Addf("mark", "The mark is %s, %s or %s.", StampInternal, StampConfidential, StampNone)
+	}
+	if !slices.Contains([]int{0, 365, 730, KeepForEver}, s.KeepDays) {
+		p.Addf("keep_days", "Reports stay for 365 or 730 days, or for ever.")
+	}
+	if s.PageSize != "" && s.PageSize != PageA4 && s.PageSize != PageLetter {
+		p.Addf("page_size", "The paper is A4 or Letter.")
+	}
 	if len(s.AttachmentDomains) > 100 {
 		p.Addf("attachment_domains", "Name at most 100 domains.")
 	}
@@ -336,7 +409,9 @@ func (r ReportPlan) Check(now time.Time) error {
 		p.Add(r.Definition.Check(now))
 	}
 	if r.Cadence != nil {
-		p.Add(r.Cadence.Check())
+		if p.Add(r.Cadence.Check()); r.Cadence.Kind == CadenceOnce {
+			p.Addf("cadence", "A report that is sent once has no plan.")
+		}
 		if r.AfterScheduleID != "" {
 			p.Addf("after_schedule_id", "A plan runs at a time or after a scan schedule, not both.")
 		}

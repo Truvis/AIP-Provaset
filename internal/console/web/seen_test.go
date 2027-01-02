@@ -1,15 +1,15 @@
 package web
 
 import (
-	"html"
 	"maps"
 	"net/url"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
 
+	"provaset/internal/console/core"
 	"provaset/internal/console/demo"
+	"provaset/internal/model"
 )
 
 func TestRebase(t *testing.T) {
@@ -66,9 +66,9 @@ func TestTwoPeopleOnOnePage(t *testing.T) {
 		first, second, both   url.Values
 		kept, asked           string
 	}{
-		{name: "machine", who: "j.hale", of: machine, page: "/edit", first: url.Values{"enabled": nil}, second: url.Values{"mnote": {"a new note"}}, kept: "a new note"},
-		{name: "finding", who: "j.hale", of: func(*visitor) string { return "/findings/" + findingID("CVE-2024-6387", demo.LongName) }, first: url.Values{"note": {"by the first"}, "owner": {"Data"}}, second: url.Values{"ticket": {"https://tickets.example.com/OPS-9"}}, kept: "by the first", both: url.Values{"note": {"by the second"}}, asked: "Somebody else has changed the note since this page was opened"},
-		{name: "schedule", who: "j.hale", of: func(*visitor) string { return "/schedules/" + demo.ID("schedule", "Nightly scan") }, first: url.Values{"on": nil}, second: url.Values{"name": {"Another name"}}, kept: "Another name"},
+		{name: "machine", who: "j.hale", of: machine, page: "/edit", first: url.Values{"enabled": {"no"}}, second: url.Values{"mnote": {"a new note"}}, kept: "Nobody scans it since"},
+		{name: "vulnerability", who: "j.hale", of: func(*visitor) string { return opensshPage() }, first: url.Values{"status": {"in_progress"}, "person": {"user:" + demo.ID("user", "s.iyer")}}, second: url.Values{"due": {"2027-01-04"}}, kept: "In progress", both: url.Values{"person": {"user:" + demo.ID("user", "t.brandt")}}, asked: "Somebody else has changed who has it since this page was opened"},
+		{name: "plan", who: "j.hale", of: func(*visitor) string { return "/scans/plans/" + demo.ID("schedule", "Nightly scan") }, first: url.Values{"often": {"mon"}}, second: url.Values{"name": {"Another name"}}, kept: "Another name", both: url.Values{"often": {"fri"}}, asked: "Somebody else has changed how often it runs"},
 		{name: "user", who: "m.okafor", of: func(*visitor) string { return "/settings/users/" + demo.ID("user", "l.costa") }, first: url.Values{"role": {"viewer", "operator"}}, second: url.Values{"dn": {"Lucia Costa"}}, kept: "Operator", both: url.Values{"role": {"reviewer"}}, asked: "Somebody else has changed the roles since this page was opened"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -106,50 +106,55 @@ func TestTwoPeopleOnOnePage(t *testing.T) {
 	v := visit(t, demo.Options{}, "m.okafor")
 	seen := v.get("/settings/due-dates").value(t, "seen")
 	form := url.Values{"critical-all": {"15"}, "do": {"save"}, "seen": {seen}}
-	v.post("/settings/due-dates", form).has(t, 200, "Version 2 is in force.")
+	v.post("/settings/due-dates", form).has(t, 200, "Saved")
 	form.Set("critical-all", "20")
 	v.post("/settings/due-dates", form).has(t, 409, "Nothing was saved.", "Somebody else has changed the days since this page was opened")
 }
 
 // fieldsOn reads the form that a page sends to an address, as a browser would send it.
+// Of several it is the one with the most fields: the others are single buttons.
 func fieldsOn(a answer, action string) url.Values {
 	out := url.Values{}
-	at := strings.Index(a.Body, `data-keep="`)
-	for from := 0; ; { // the form with the most fields: the others are single buttons
-		i := strings.Index(a.Body[from:], `action="`+action+`"`)
+	for rest := a.Body; ; {
+		i := strings.Index(rest, `action="`+action+`"`)
 		if i < 0 {
-			break
+			return out
 		}
-		from += i + 1
-		if j := strings.Index(a.Body[from:], ">"); strings.Contains(a.Body[from:from+j], "data-keep") {
-			at = from
+		if form := formOn(answer{Body: rest[i:]}, action); len(form) > len(out) {
+			out = form
 		}
+		rest = rest[i+1:]
 	}
-	if at < 0 {
-		return out
-	}
-	body := a.Body[at:]
-	body = body[:strings.Index(body, "</form>")]
-	plain := html.UnescapeString
-	for _, tag := range regexp.MustCompile(`<input ([^>]*)>`).FindAllStringSubmatch(body, -1) {
-		get := func(name string) string {
-			if m := regexp.MustCompile(`(?:^| )` + name + `="([^"]*)"`).FindStringSubmatch(tag[1]); m != nil {
-				return plain(m[1])
+}
+
+// The question shows what is stored in words. Nobody knows what "in_progress" or an id of
+// 26 letters is.
+func TestAQuestionSaysItInWords(t *testing.T) {
+	for _, c := range []struct {
+		who, page string
+		one, two  url.Values
+		asked     string
+	}{
+		{"j.hale", opensshPage(), url.Values{"person": {"user:" + demo.ID("user", "s.iyer")}}, url.Values{"person": {"user:" + demo.ID("user", "t.brandt")}}, `who has it since this page was opened, to "S. Iyer"`},
+		{"j.hale", machineHref(machineOf("web-03")) + "/edit", url.Values{"internet": {"no"}}, url.Values{"internet": {"unknown"}}, `whether the internet reaches it since this page was opened, to "Not reachable"`},
+		{"m.okafor", "/settings/users/" + demo.ID("user", "l.costa"), url.Values{"role": {"viewer", "operator"}}, url.Values{"role": {"viewer", "reviewer"}}, `the roles since this page was opened, to "Operator"`},
+	} {
+		v := visit(t, demo.Options{}, c.who)
+		opened := v.get(c.page).has(t, 200)
+		send := func(change url.Values) answer {
+			to := strings.TrimSuffix(c.page, "/edit")
+			form := fieldsOn(opened, to)
+			for k, x := range change {
+				form[k] = x
 			}
-			return ""
+			return v.post(to, form)
 		}
-		if kind := get("type"); (kind == "checkbox" || kind == "radio") && !strings.Contains(tag[1], " checked") || get("name") == "" {
-			continue
-		}
-		out.Add(get("name"), get("value"))
+		send(c.one).has(t, 200)
+		v.checkPage(send(c.two).has(t, 409, "Somebody else has changed "+c.asked))
 	}
-	for _, m := range regexp.MustCompile(`(?s)<textarea[^>]* name="([^"]*)"[^>]*>\n?(.*?)</textarea>`).FindAllStringSubmatch(body, -1) {
-		out.Add(m[1], plain(m[2]))
-	}
-	for _, m := range regexp.MustCompile(`(?s)<select[^>]* name="([^"]*)"[^>]*>(.*?)</select>`).FindAllStringSubmatch(body, -1) {
-		if x := regexp.MustCompile(`<option value="([^"]*)"[^>]* selected`).FindStringSubmatch(m[2]); x != nil {
-			out.Add(m[1], plain(x[1]))
-		}
-	}
-	return out
+}
+
+// opensshPage is the page of an update that somebody cares for, on several machines.
+func opensshPage() string {
+	return vulnHref(core.Fix{Kind: core.FixUpdate, Ecosystem: model.EcosystemDeb, Distro: "debian", Release: "12", Package: "openssh"}.Thing().Key())
 }

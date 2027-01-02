@@ -25,6 +25,9 @@ func (b *builder) planSummary() Section {
 	if d.Findings.Open == 0 {
 		s.Note = ""
 		s.Blocks = answer("There is nothing to install.", b.nothingOpen())
+		if b.nobodyLooked() {
+			s.Blocks = answer("No machine was checked, so there is no plan.", "Nobody knows what has to be installed on "+count(d.Machines.Enabled(), "machine")+".")
+		}
 		return s
 	}
 	_, settings := b.byKind(core.FixSetting)
@@ -92,14 +95,20 @@ func (b *builder) planSummary() Section {
 	version := false
 	t := &Table{Cols: []Col{{Head: "Update", Share: .5}, {Head: "Findings it closes", Share: 1}, {Head: "All", Right: true, Fit: true}, {Head: "Exposed", Right: true, Fit: true}, {Head: "Added up", Right: true, Fit: true}}}
 	sum := 0
+	t.Data = &Data{Unit: "Findings that the update closes", Series: []Series{{Name: "Exposed", Fill: FillExposed}, {Name: "Other open findings", Fill: FillOther}}}
 	for _, u := range list[:min(len(list), 10)] {
 		sum += u.All
+		t.Data.add(vis(u.Fix.Package, 40)+" on "+platform(u.Fix), u.Exposed, u.All-u.Exposed)
 		version = version || u.ByVersion > 0
 		t.Rows = append(t.Rows, Row{Cells: []Cell{cell(Span{Text: vis(u.Fix.Package, 80), Style: Loose}, quiet(" on "+platform(u.Fix))), {Bar: exposedBar(u.Pair, most)}, number(u.All), number(u.Exposed), words(num(sum) + " of " + num(d.Findings.Open))}})
 	}
 	s.Blocks = append(s.Blocks, Key{Items: []KeyItem{{FillExposed, "Exposed"}, {FillOther, "Other open findings"}}}, t)
 	if n := len(list) - 10; n > 0 {
-		s.Blocks = append(s.Blocks, Para{Look: Small, Spans: text(quiet("The first ten of " + num(len(list)) + " updates. All of them follow below."))})
+		where := " All of them follow below."
+		if b.doc.Type == core.ReportCustom {
+			where = ""
+		}
+		s.Blocks = append(s.Blocks, Para{Look: Small, Spans: text(quiet("The first ten of " + num(len(list)) + " updates." + where))})
 	}
 	return s
 }
@@ -177,7 +186,7 @@ func (b *builder) updateList() Section {
 		}
 		t.Rows = append(t.Rows, Row{Kind: Group, Cells: []Cell{cell(name...)}})
 		n := min(k, sizes[i])
-		b.left, b.rows = b.left-n, b.rows+n
+		b.count(n, 0)
 		shown, seen = shown+n, i+1
 		for _, m := range u.Machines[:n] {
 			who := cell(b.machine(m.Machine)...)
@@ -192,12 +201,12 @@ func (b *builder) updateList() Section {
 			t.Rows = append(t.Rows, Row{Cells: []Cell{who, cell(installed...), number(m.All), exposed, cell(owner(m.Owner)), cell(b.due(m.DueAt, true)...)}})
 		}
 		if more := sizes[i] - n; more > 0 {
-			t.Rows = append(t.Rows, Row{Cells: []Cell{cell(quiet("and " + count(more, "more machine") + ", in " + ListFile(b.doc.Type))), {}, {}, {}, {}, {}}})
+			t.Rows = append(t.Rows, Row{Cells: []Cell{cell(quiet("and " + count(more, "more machine") + ", in " + b.file())), {}, {}, {}, {}, {}}})
 		}
 	}
-	b.total += all
+	b.count(0, all)
 	if seen < len(list) {
-		s.Blocks = append(s.Blocks, Para{Look: Small, Spans: text(attend("Showing "+num(seen)+" of "+count(len(list), "update")+". "), plain("The full list is in "+ListFile(b.doc.Type)+"."))})
+		s.Blocks = append(s.Blocks, Para{Look: Small, Spans: text(attend("Showing "+num(seen)+" of "+count(len(list), "update")+". "), plain("The full list is in "+b.file()+"."))})
 	} else if shown < all {
 		s.Blocks = append(s.Blocks, b.cut(shown, all)...)
 	}
@@ -229,6 +238,9 @@ func (b *builder) settings() Section {
 func (b *builder) noFix() Section {
 	list, _ := b.byKind(core.FixRelease, core.FixNone, core.FixSubscription, core.FixRestart, core.FixStop, core.FixBuild, core.FixUnread, core.FixDisputed, core.FixNewer, core.FixLivePatch, core.FixUnknown, core.FixSetting)
 	if len(list) == 0 {
+		if b.doc.Findings.Open == 0 {
+			return Section{Blocks: []Block{say("None. No finding is open.")}}
+		}
 		return Section{Blocks: []Block{say("None. There is an update for every open finding.")}}
 	}
 	s := Section{Note: "Ask the vendor, change a setting, or accept the risk with a reason and an end."}
@@ -267,7 +279,7 @@ func (b *builder) noFix() Section {
 				why = "The fix is only in " + of
 			}
 			switch {
-			case why == "" && u.Fix.Package != "":
+			case why == "" && !u.Fix.Loose():
 				why = "The vendor has not decided yet"
 			case why == "":
 				why = "Package or version not known"

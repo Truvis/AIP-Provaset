@@ -38,6 +38,7 @@ func TestExampleConfigs(t *testing.T) {
 	want.Scan.Interval = duration(6 * time.Hour)
 	want.Scan.Jitter = duration(5 * time.Minute)
 	want.Scan.OnStart = true
+	want.Scan.ThreatReports = true
 	want.SSH.KeyFile = "/secrets/ssh/id_ed25519"
 	want.SSH.KnownHostsFile = "/secrets/ssh/known_hosts"
 	want.Report.Dir = "/data/reports"
@@ -67,12 +68,12 @@ func TestConfigDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !c.Scan.OnStart || c.Scan.Strict || c.Report.Format != "json" || c.Content.PullJitter != 0 || c.Content.MaxContentAge != 0 || c.Scan.Jitter != 0 {
+	if !c.Scan.OnStart || !c.Scan.ThreatReports || c.Scan.Strict || c.Report.Format != "json" || c.Content.PullJitter != 0 || c.Content.MaxContentAge != 0 || c.Scan.Jitter != 0 {
 		t.Errorf("defaults: %+v", c)
 	}
-	c, err = parseConfig([]byte(strings.Replace(minimalConfig, "interval: 6h", "interval: 6h\n  on_start: false\n  jitter: 0", 1)))
-	if err != nil || c.Scan.OnStart {
-		t.Errorf("on_start: false gives %+v, %v", c, err)
+	c, err = parseConfig([]byte(strings.Replace(minimalConfig, "interval: 6h", "interval: 6h\n  on_start: false\n  jitter: 0\n  threat_reports: false", 1)))
+	if err != nil || c.Scan.OnStart || c.Scan.ThreatReports {
+		t.Errorf("on_start and threat_reports: false give %+v, %v", c, err)
 	}
 }
 

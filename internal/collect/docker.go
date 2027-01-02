@@ -24,8 +24,12 @@ var containerNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
 type dockerTransport struct {
 	docker    string
 	container string
+	limit     timeLimit
 	remoteFS
+	log *model.Tracer
 }
+
+func (d *dockerTransport) tracer() *model.Tracer { return d.log }
 
 func openDocker(name string, opts OpenOptions) (Transport, error) {
 	if !containerNameRE.MatchString(name) {
@@ -42,7 +46,7 @@ func openDocker(name string, opts OpenOptions) (Transport, error) {
 	if bin, err = filepath.Abs(bin); err != nil {
 		return nil, fmt.Errorf("docker CLI: %w", err)
 	}
-	d := &dockerTransport{docker: bin, container: name}
+	d := &dockerTransport{docker: bin, container: name, log: opts.Trace}
 	d.remoteFS = remoteFS{run: d.run}
 
 	timeout := opts.ConnectTimeout
@@ -57,7 +61,7 @@ func openDocker(name string, opts OpenOptions) (Transport, error) {
 	if err != nil {
 		detail := ""
 		if exit, ok := err.(*exec.ExitError); ok {
-			detail = ": " + firstLine(exit.Stderr)
+			detail = ": " + output(exit.Stderr)
 		}
 		return nil, fmt.Errorf("docker container %s cannot be inspected%s", name, detail)
 	}
@@ -92,7 +96,14 @@ func (d *dockerTransport) execPrefix() []string {
 }
 
 func (d *dockerTransport) run(ctx context.Context, argv []string, timeout time.Duration, maxOut int64) (*CommandResult, error) {
-	res, err := runLocal(ctx, argv, d.execPrefix(), timeout, maxOut)
+	begin := time.Now()
+	res, err := d.limit.run(ctx, argv, timeout, maxOut, d.send)
+	ran(d.log, begin, argv, res, err)
+	return res, err
+}
+
+func (d *dockerTransport) send(ctx context.Context, prefix, argv []string, timeout time.Duration, maxOut int64) (*CommandResult, error) {
+	res, err := runLocal(ctx, argv, append(d.execPrefix(), prefix...), timeout, maxOut)
 	if err != nil {
 		return nil, fmt.Errorf("docker %s: %w", d.container, err)
 	}
@@ -105,7 +116,7 @@ func (d *dockerTransport) run(ctx context.Context, argv []string, timeout time.D
 		msg := string(res.Stderr)
 		if strings.HasPrefix(msg, "Error response from daemon:") || strings.HasPrefix(msg, "Error: No such container:") ||
 			strings.Contains(msg, "Cannot connect to the Docker daemon") {
-			return nil, fmt.Errorf("docker %s: %s", d.container, firstLine(res.Stderr))
+			return nil, fmt.Errorf("docker %s: %s", d.container, output(res.Stderr))
 		}
 	}
 	return res, nil

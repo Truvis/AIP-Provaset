@@ -98,7 +98,15 @@ func (b *builder) trend() Section {
 		what, word = "Open findings per day", "open"
 		s.Note = "The line counts the open findings that the filters of this report let through."
 	}
-	first := slices.IndexFunc(days, func(d frozen.Day) bool { return d.Machines > 0 })
+	// A day on which no machine had been checked has no number, and a line at 0
+	// would say that somebody looked.
+	first := slices.IndexFunc(days, func(d frozen.Day) bool { return d.Machines > d.NotChecked })
+	added := slices.IndexFunc(days, func(d frozen.Day) bool { return d.Machines > 0 })
+	if first < 0 && added >= 0 {
+		s.Note = ""
+		s.Blocks = []Block{say("None of these machines was checked in the period, so nobody knows. There is no line to show.")}
+		return s
+	}
 	if first < 0 || len(days)-first < 2 {
 		s.Blocks = []Block{say("There is no history yet that a line could show. It begins with the second day after the first scan.")}
 		return s
@@ -137,8 +145,14 @@ func (b *builder) trend() Section {
 			lower.Columns = append(lower.Columns, Column{Left: x(i) - .36/float64(n), Right: x(i) + .36/float64(n), To: float64(d.NotChecked) / float64(lostTop), Fill: FillAttend})
 		}
 	}
+	upper.Data = &Data{Series: []Series{{Name: what, Fill: line.Fill}}}
+	lower.Data = &Data{Series: []Series{{Name: "Machines not checked", Fill: FillAttend}}}
+	for _, d := range days {
+		upper.Data.add(b.day(b.dayTime(d.Day)), value(d))
+		lower.Data.add(b.day(b.dayTime(d.Day)), d.NotChecked)
+	}
 	c := &Chart{Plots: []Plot{upper, lower}}
-	c.Label = fmt.Sprintf("%s. %s at the start, %s at the end, between %s and %s. Machines not checked: %s of %s on the last day.", what, num(value(days[0])), num(value(end)), num(low), num(most), num(end.NotChecked), num(end.Machines))
+	c.Label = fmt.Sprintf("%s. %s on the first day, %s on the last, between %s and %s. Machines not checked: %s of %s on the last day.", what, num(value(days[0])), num(value(end)), num(low), num(most), num(end.NotChecked), num(end.Machines))
 	marks := []int{0, (n - 1) / 3, 2 * (n - 1) / 3, n - 1}
 	if n < 8 {
 		marks = []int{0, n - 1}
@@ -148,7 +162,7 @@ func (b *builder) trend() Section {
 	}
 	s.Blocks = []Block{c}
 	if first > 0 {
-		s.Blocks = append(s.Blocks, Para{Look: Small, Spans: text(quiet("The line begins on " + b.longDay(b.dayTime(days[0].Day)) + ", when the first of these machines was added."))})
+		s.Blocks = append(s.Blocks, Para{Look: Small, Spans: text(quiet("The line begins on " + b.longDay(b.dayTime(days[0].Day)) + ", when the first of these machines was " + is(btoi(added == first), "added", "checked") + "."))})
 	}
 	return s
 }
@@ -186,10 +200,21 @@ func stepName(kind string) string {
 	return "Cannot be compared"
 }
 
+// noSum stands where a sum would be of zeros that nobody counted.
+const noSum = "No machine was checked, so there is nothing to add up."
+
+func (b *builder) nothingToAdd() bool {
+	f := b.doc.Flow
+	return b.nobodyLooked() && f.Start.All+f.End.All == 0
+}
+
 func (b *builder) flowTable() []Block {
 	f := b.doc.Flow
 	if f == nil {
 		return []Block{say("There is no history of the period.")}
+	}
+	if b.nothingToAdd() {
+		return []Block{say(noSum)}
 	}
 	exposedOnly := len(b.doc.Scope.Verdicts) == 0 || slices.Contains(b.doc.Scope.Verdicts, "exposed")
 	pick := func(p frozen.Pair) int {
@@ -206,7 +231,8 @@ func (b *builder) flowTable() []Block {
 	sum := func(name string, n int) {
 		t.Rows = append(t.Rows, Row{Kind: Sum, Cells: []Cell{words(name), words(num(n))}})
 	}
-	sum(word+b.local(b.doc.Period.From).Format("2 January"), pick(f.Start))
+	// Both are the numbers at the end of a day, as on the start pages.
+	sum(word+b.local(b.doc.Period.From.AddDate(0, 0, -1)).Format("2 January"), pick(f.Start))
 	for _, s := range f.Steps {
 		if n := pick(s.Pair); n != 0 || slices.Contains([]string{frozen.StepNew, frozen.StepContent, frozen.StepReopened, frozen.StepClosed}, s.Kind) {
 			c := cell(plain(signed(n)))
@@ -229,12 +255,12 @@ func share(met, all int, yes, no string) []Block {
 	bar := Bar{Now: -1}
 	at := float64(met) / float64(max(all, 1))
 	if met > 0 {
-		bar.Parts = append(bar.Parts, Part{0, at, FillInk})
+		bar.Parts = append(bar.Parts, Part{0, at, FillDone})
 	}
 	if met < all {
 		bar.Parts = append(bar.Parts, Part{at, 1, FillAttend})
 	}
-	return []Block{bar, Key{Items: []KeyItem{{FillInk, num(met) + " " + yes}, {FillAttend, num(all-met) + " " + no}}}}
+	return []Block{bar, Key{Items: []KeyItem{{FillDone, num(met) + " " + yes}, {FillAttend, num(all-met) + " " + no}}}}
 }
 
 func (b *builder) inTime() []Block {
@@ -291,14 +317,14 @@ func (b *builder) flowAndTargets() Section {
 }
 
 // mostGroups keeps the summary at two pages.
-const mostGroups = 10
+const mostGroups = 8
 
 func (b *builder) byGroup() Section {
 	g := b.doc.Groups
-	s := Section{Note: "In the order of the alphabet. An owner with more machines has more findings."}
+	s := Section{Note: "By name. An owner with more machines has more findings."}
 	if g != nil && g.By == "tag" {
 		s.Name = "By tag"
-		s.Note = "In the order of the alphabet. A machine with two tags is in both lines."
+		s.Note = "By name. A machine with two tags is in both lines."
 	}
 	if g == nil || len(g.Rows) == 0 || len(g.Rows) == 1 && g.Rows[0].Name == "" {
 		s.Blocks = []Block{say("No machine has an owner or a tag, so there is nothing to compare.")}
@@ -338,19 +364,21 @@ func (b *builder) byGroup() Section {
 		head = "Tag"
 	}
 	t := &Table{Cols: []Col{{Head: head, Share: .36}, {Head: "Machines", Share: 1}, {Head: "All", Right: true, Fit: true}, {Head: "Exposed", Right: true, Fit: true}, {Head: "Late findings", Right: true, Fit: true}, {Head: "Not checked", Right: true, Fit: true}}}
+	t.Data = &Data{Unit: "Machines", Series: []Series{{Name: "Exposed", Fill: FillExposed}, {Name: "Old version, not proven", Fill: FillVersion}, {Name: "Other open findings", Fill: FillOther}, {Name: "Nothing open in what was checked", Fill: FillNothing}, {Name: "Not checked", Fill: FillAttend}, {Name: "Switched off", Fill: FillHollow}}}
 	line := func(name Cell, r frozen.Group, whole int) {
 		at := 0.0
 		bar := &Bar{Now: -1}
 		for _, p := range []struct {
 			n    int
 			fill Fill
-		}{{r.Exposed, FillExposed}, {r.Open, FillOther}, {r.Nothing, FillNothing}, {r.NotChecked, FillAttend}, {r.Off, FillHollow}} {
+		}{{r.Exposed, FillExposed}, {r.ByVersion, FillVersion}, {r.Open, FillOther}, {r.Nothing, FillNothing}, {r.NotChecked, FillAttend}, {r.Off, FillHollow}} {
 			if p.n > 0 {
 				w := float64(p.n) / float64(whole)
 				bar.Parts = append(bar.Parts, Part{at, at + w, p.fill})
 				at += w
 			}
 		}
+		t.Data.add(PlainText(name.Lines[0].Spans), r.Exposed, r.ByVersion, r.Open, r.Nothing, r.NotChecked, r.Off)
 		t.Rows = append(t.Rows, Row{Cells: []Cell{name, {Bar: bar}, number(r.Machines), number(r.Exposed), number(r.Late), number(r.NotChecked)}})
 	}
 	for _, r := range rows {
@@ -363,14 +391,25 @@ func (b *builder) byGroup() Section {
 	if len(rest) > 0 {
 		var all frozen.Group
 		for _, r := range rest {
-			all.Machines, all.Exposed, all.Open, all.Nothing, all.NotChecked, all.Off, all.Late = all.Machines+r.Machines, all.Exposed+r.Exposed, all.Open+r.Open, all.Nothing+r.Nothing, all.NotChecked+r.NotChecked, all.Off+r.Off, all.Late+r.Late
+			all.Machines, all.Exposed, all.ByVersion, all.Open, all.Nothing, all.NotChecked, all.Off, all.Late = all.Machines+r.Machines, all.Exposed+r.Exposed, all.ByVersion+r.ByVersion, all.Open+r.Open, all.Nothing+r.Nothing, all.NotChecked+r.NotChecked, all.Off+r.Off, all.Late+r.Late
 		}
 		line(cell(quiet(count(len(rest), "other"))), all, max(most, all.Machines))
 		s.Note += " Those that need the most work have a line, the others are together."
 	}
-	key := Key{Items: []KeyItem{{FillExposed, "Exposed"}, {FillOther, "Other open findings"}, {FillNothing, "Nothing open"}, {FillAttend, "Not checked"}}}
+	key := Key{Items: []KeyItem{{FillExposed, "Exposed"}, {FillVersion, "Old version, not proven"}, {FillOther, "Other open findings"}, {FillNothing, "Nothing open in what was checked"}, {FillAttend, "Not checked"}}}
 	if off {
 		key.Items = append(key.Items, KeyItem{FillHollow, "Switched off"})
+	}
+	if g.By == "owner" {
+		// The answer counts every machine with an exposed finding, and the lines
+		// add up to less.
+		in := 0
+		for _, r := range g.Rows {
+			in += r.Exposed
+		}
+		if n := b.doc.Findings.ExposedOn - in; n > 0 {
+			s.Note += " " + count(n, "machine") + " with an exposed finding of an earlier scan " + is(n, "is", "are") + " under Not checked."
+		}
 	}
 	s.Blocks = []Block{key, t}
 	return s
@@ -402,7 +441,7 @@ func (b *builder) notChecked() Section {
 	s.Note += " All names are in the report Coverage."
 	t := &Table{Cols: []Col{{Head: "Why", Share: 1.2}, {Head: "Machines", Right: true, Fit: true}, {Head: "For example", Share: 1}, {Head: "Oldest good scan", Right: true, Fit: true}}}
 	for i, r := range d.NotChecked {
-		if i == 6 {
+		if i == 5 {
 			break
 		}
 		var names []Span
@@ -422,6 +461,13 @@ func (b *builder) notChecked() Section {
 		t.Rows = append(t.Rows, Row{Cells: []Cell{words(r.Reason), number(len(r.Machines)), cell(names...), cell(Span{Text: last, Style: Whole})}})
 	}
 	s.Blocks = []Block{t}
+	if rest := d.NotChecked[len(t.Rows):]; len(rest) > 0 {
+		more := 0
+		for _, r := range rest {
+			more += len(r.Machines)
+		}
+		s.Blocks = append(s.Blocks, Para{Look: Small, Spans: text(quiet("And " + count(more, "machine") + " for " + count(len(rest), "other reason") + "."))})
+	}
 	return s
 }
 

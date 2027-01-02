@@ -1,12 +1,10 @@
 package demo
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/binary"
-	"encoding/csv"
 	"fmt"
 	"io"
 	"net/netip"
@@ -40,10 +38,12 @@ func (w *World) matchMachine(m *machine, q core.MachineFilter) bool {
 		(q.Importance == "" || q.Importance == m.Importance) && (q.Internet == "" || q.Internet == m.Internet) && (q.Owner == "" || strings.EqualFold(q.Owner, m.Owner)) &&
 		(q.Access == "" || q.Access == m.Access.Level) && (q.ErrorKind == "" || q.ErrorKind == m.Access.ErrorKind) && (q.LostFact == "" || slices.Contains(m.Access.Lost, q.LostFact)) &&
 		(!q.ReadLess || len(m.Access.Lost) > 0) &&
-		q.Containers.Match(m.Containers) &&
+		(!q.WaitsForRestart || len(m.OldPrograms) > 0) &&
+		q.Containers.Match(m.Containers) && (q.Versions == "" || q.Versions == m.VersionState) && (q.Unsupported == nil || *q.Unsupported == (m.EndOfSupport != "")) &&
 		(q.Problem == "" || q.Problem == core.ProblemNeverScanned && m.LastGoodScanAt.IsZero() || q.Problem == core.ProblemLastFailed && m.LastError != "") &&
 		(q.Trouble == "" || q.Trouble == core.TroubleOf(m.Machine)) && (q.Checked == nil || m.Enabled && *q.Checked == (core.TroubleOf(m.Machine) == core.TroubleNone)) &&
 		(!q.NoOwner || m.Owner == "") && (!q.NoTag || len(m.Tags) == 0) && (!q.NoOS || m.OS == "") && (q.OS == "" || q.OS == m.OS) &&
+		(!q.NoUnit || len(unitsOf(m)) == 0) && (q.Unit == "" || slices.ContainsFunc(unitsOf(m), func(u string) bool { return strings.EqualFold(u, q.Unit) })) &&
 		(q.AddedWithin == 0 || m.CreatedAt.After(w.now().AddDate(0, 0, -q.AddedWithin))) && (q.Findings == "" || q.Findings == w.worst(m))
 }
 
@@ -67,7 +67,9 @@ func (s machines) Get(ctx context.Context, p core.Principal, id string) (core.Ma
 	if err = cmp.Or(p.Require(core.RoleViewer), err); err != nil {
 		return core.Machine{}, err
 	}
-	return m.Machine, nil
+	out := m.Machine
+	out.SupportEnds = map[string]string{"debian 10": "2024-06-30", "debian 11": "2026-08-31", "debian 12": "2028-06-30", "debian 13": "2030-06-30", "ubuntu 20.04": "2025-05-31", "ubuntu 22.04": "2027-04-30", "ubuntu 24.04": "2029-04-30", "rhel 7": "2024-06-30", "rhel 8": "2029-05-31", "rhel 9": "2032-05-31"}[major(out.OS)]
+	return out, nil
 }
 
 func (s machines) Tags(ctx context.Context, p core.Principal) ([]core.TagCount, error) {
@@ -212,11 +214,55 @@ func (s machines) Update(ctx context.Context, p core.Principal, id string, in co
 	if err = cmp.Or(p.Require(core.RoleOperator), err, core.CheckMachineDetails(in.Importance, in.Internet, in.Owner)); err != nil {
 		return core.Machine{}, err
 	}
+	was := m.Machine
 	if in.Name != nil {
 		if n := len([]rune(strings.TrimSpace(*in.Name))); n == 0 || n > core.MaxMachineName {
 			return core.Machine{}, core.Invalidf("name", "A name has 1 to %d characters.", core.MaxMachineName)
 		}
 		m.Name = strings.TrimSpace(*in.Name)
+	}
+	if in.Address != nil && m.Kind == core.AccessWeb {
+		old := m.Target
+		m.Target = ""
+		target, err := w.target(&core.NewMachine{Kind: core.AccessWeb, URL: *in.Address})
+		if m.Target = target; err != nil {
+			m.Target = old
+			return core.Machine{}, err
+		}
+	} else if in.Address != nil || in.User != nil || in.Port != nil {
+		to := core.NewMachine{Kind: core.AccessSSH, Address: m.address, User: m.Account(), Port: 22}
+		if in.Address != nil {
+			to.Address = strings.TrimSpace(*in.Address)
+		}
+		if i := strings.LastIndexByte(m.Target, ':'); i > 0 {
+			if port, err := strconv.Atoi(m.Target[i+1:]); err == nil {
+				to.Port = port
+			}
+		}
+		if in.User != nil {
+			if to.User = strings.TrimSpace(*in.User); to.User == "" {
+				return core.Machine{}, core.Invalidf("user", "Name the account.")
+			}
+		}
+		if in.Port != nil {
+			to.Port = *in.Port
+		}
+		if to.Port < 1 || to.Port > 65535 {
+			return core.Machine{}, core.Invalidf("port", "The port is a number from 1 to 65535.")
+		}
+		old := m.Target
+		m.Target = "" // it is no other machine
+		target, err := w.target(&to)
+		if m.Target = target; err != nil {
+			m.Target = old
+			return core.Machine{}, err
+		}
+		if m.address = to.Address; !core.SamePlace(old, target) {
+			w.hostKeys = slices.DeleteFunc(w.hostKeys, func(k core.HostKey) bool { return k.Machine.ID == m.ID && k.State == core.HostKeyPending })
+			if m.HostKey == core.HostKeyWaiting {
+				m.HostKey, m.waiting = core.HostKeyNone, time.Time{}
+			}
+		}
 	}
 	if in.Tags != nil {
 		m.Tags = append([]string{}, *in.Tags...)
@@ -225,7 +271,13 @@ func (s machines) Update(ctx context.Context, p core.Principal, id string, in co
 		m.Notes = *in.Notes
 	}
 	w.changeMachine(m, core.MachineBulkChange{CredentialID: in.CredentialID, Enabled: in.Enabled, Importance: in.Importance, Internet: in.Internet, Owner: in.Owner})
-	w.record(p, "machine.change", "machine", m.ID, m.Name, nil)
+	details := map[string]string{}
+	for key, x := range map[string][2]string{"name": {was.Name, m.Name}, "target": {was.Target, m.Target}, "tags": {strings.Join(was.Tags, ", "), strings.Join(m.Tags, ", ")}, "notes": {was.Notes, m.Notes}, "owner": {was.Owner, m.Owner}, "importance": {string(was.Importance), string(m.Importance)}, "internet": {string(was.Internet), string(m.Internet)}, "credential": {was.CredentialName, m.CredentialName}, "enabled": {strconv.FormatBool(was.Enabled), strconv.FormatBool(m.Enabled)}} {
+		if x[0] != x[1] {
+			details[key] = x[1]
+		}
+	}
+	w.record(p, core.ActionMachineUpdate, "machine", m.ID, m.Name, details)
 	return m.Machine, nil
 }
 
@@ -308,10 +360,15 @@ func (s machines) ChangeMany(ctx context.Context, p core.Principal, sel core.Mac
 	if change.Empty() {
 		return 0, core.Invalidf("", "Nothing was chosen to change.")
 	}
+	for _, t := range change.AddTags {
+		if utf8.RuneCountInString(t) > core.MaxTagLength {
+			return 0, core.Invalidf("tags", "A tag has at most %d visible characters and no comma or semicolon.", core.MaxTagLength)
+		}
+	}
 	for _, m := range ms {
 		w.changeMachine(m, change)
 	}
-	w.record(p, "machine.change", "machine", "", itoa(len(ms))+" machines", nil)
+	w.record(p, core.ActionMachineUpdate, "machine", "", itoa(len(ms))+" machines", nil)
 	return len(ms), nil
 }
 
@@ -337,30 +394,11 @@ func (w *World) credentialNamed(name string) (core.Credential, bool) {
 }
 
 func (w *World) preview(file io.Reader, opts core.ImportOptions) (core.ImportPreview, error) {
-	data, err := io.ReadAll(file)
+	lines, ignored, err := core.ReadImport(file)
 	if err != nil {
 		return core.ImportPreview{}, err
 	}
-	if !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
-		return core.ImportPreview{}, core.Invalidf("csv", "The file is not written in UTF-8. Save it again as \"CSV UTF-8\".")
-	}
-	r := csv.NewReader(bytes.NewReader(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))))
-	r.FieldsPerRecord, r.TrimLeadingSpace = -1, true
-	rows, err := r.ReadAll()
-	if err != nil || len(rows) == 0 || !slices.Contains(rows[0], "address") {
-		first := ""
-		if len(rows) > 0 {
-			first = strings.Join(rows[0], ",")
-		}
-		return core.ImportPreview{}, core.Invalidf("csv", "This file cannot be read as a list. Its first line is %s. The first line has to name the columns, separated by commas, and a column address has to be there.", core.Visible(first, 100))
-	}
-	columns := []string{"name", "address", "port", "user", "credential", "tags", "owner"}
-	var out core.ImportPreview
-	for _, c := range rows[0] {
-		if !slices.Contains(columns, c) {
-			out.Ignored = append(out.Ignored, core.Visible(c, 40))
-		}
-	}
+	out := core.ImportPreview{Ignored: ignored}
 	filled := core.Credential{}
 	if opts.CredentialID != "" {
 		i, err := find(w.credentials, "SSH key", func(c core.Credential) bool { return c.ID == opts.CredentialID })
@@ -373,25 +411,12 @@ func (w *World) preview(file io.Reader, opts core.ImportOptions) (core.ImportPre
 		return out, core.Invalidf("tag", "A tag has at most %d characters.", core.MaxTagLength)
 	}
 	seen := map[string]int{}
-	for i, row := range rows[1:] {
-		cell := func(name string) string {
-			if k := slices.Index(rows[0], name); k >= 0 && k < len(row) {
-				return strings.TrimSpace(row[k])
-			}
-			return ""
-		}
-		l := core.ImportLine{Line: i + 2, CredentialName: cell("credential"), Input: core.NewMachine{Kind: core.AccessSSH, Name: cell("name"), Address: cell("address"), User: cell("user"), Owner: cell("owner"),
-			Tags: strings.FieldsFunc(cell("tags"), func(r rune) bool { return r == ';' || r == ' ' })}}
+	for _, l := range lines {
 		problem := func(field, format string, args ...any) {
 			l.Problems = append(l.Problems, core.FieldError{Field: field, Message: fmt.Sprintf(format, args...)})
 		}
 		if opts.Tag != "" && !slices.Contains(l.Input.Tags, opts.Tag) {
 			l.Input.Tags = append(l.Input.Tags, opts.Tag)
-		}
-		if port := cell("port"); port != "" {
-			if l.Input.Port, err = strconv.Atoi(port); err != nil {
-				problem("port", "The port is a number from 1 to 65535.")
-			}
 		}
 		switch c, ok := w.credentialNamed(l.CredentialName); {
 		case l.CredentialName == "":
@@ -408,7 +433,7 @@ func (w *World) preview(file io.Reader, opts core.ImportOptions) (core.ImportPre
 		if l.Target = target; target != "" {
 			if at := seen[target]; at > 0 {
 				problem("address", "Line %d has the same address.", at)
-			} else {
+			} else if len(l.Problems) == 0 {
 				seen[target] = l.Line
 			}
 		}
@@ -418,9 +443,6 @@ func (w *World) preview(file io.Reader, opts core.ImportOptions) (core.ImportPre
 			out.Bad++
 		}
 		out.Lines = append(out.Lines, l)
-	}
-	if len(out.Lines) == 0 {
-		return out, core.Invalidf("csv", "The file names the columns and no machine.")
 	}
 	return out, nil
 }
@@ -509,6 +531,10 @@ func (w *World) access(m *machine) core.AccessResult {
 	if m.HostKey == core.HostKeyApproved && m.LastError == "" && m.Access.ErrorKind != core.ErrorLogin {
 		r.Error, r.ErrorKind = "", ""
 	}
+	if !m.LastGoodScanAt.IsZero() && m.LastError != "" && !m.AccessCheckedAt.After(m.LastScanAt) {
+		// A scan that fails stores no result: the one of the last good scan is still there.
+		r.Error, r.ErrorKind, r.CheckedAt = "", "", m.LastGoodScanAt
+	}
 	if r.Error != "" && m.LastGoodScanAt.IsZero() {
 		return r
 	}
@@ -551,7 +577,7 @@ func (w *World) sources(m *machine) []core.AccessSource {
 	}
 	n := len(m.packages)
 	out := []core.AccessSource{{Fact: "os", Read: true, Value: m.OS, All: true}, {Fact: "pkg", Read: true, N: 412 + n, All: true}, {Fact: "unit", Read: true, N: 3 + n, Detections: asking("unit[")},
-		{Fact: "proc", Read: true, Value: "sshd is running", N: 1, Detections: asking("proc[")}, {Fact: "listeners", Read: true, N: 1 + n%3, Detections: asking("listening(")},
+		{Fact: "proc", Read: true, Value: "sshd is running", N: 1, Detections: asking("proc[")}, {Fact: "listeners", Read: true, N: max(len(w.servicesOf(m).Ports), 1), Hidden: w.hiddenPorts(m), Detections: asking("listening(")},
 		{Fact: "sshd", Read: true, N: 4, Detections: asking("sshd[")}, {Fact: "kv./etc/ssh/ssh_config", Read: true, N: 3, Detections: asking("/etc/ssh/ssh_config")}}
 	if _, ok := m.packages["cups-browsed"]; ok || strings.HasPrefix(m.Name, "print-gw") {
 		out = append(out, core.AccessSource{Fact: "kv./etc/cups/cups-browsed.conf", Read: true, N: 6, Detections: asking("cups-browsed.conf")})
@@ -621,6 +647,56 @@ func (s machines) AccessResult(ctx context.Context, p core.Principal, id string)
 		return core.AccessResult{}, core.NotFoundf("The access to this machine was not checked yet.")
 	}
 	return w.access(m), nil
+}
+
+func (s machines) WithoutData(ctx context.Context, p core.Principal) (core.PackageGaps, error) {
+	w, done := s.open(ctx)
+	defer done()
+	out := core.PackageGaps{Packages: []core.PackageGap{}}
+	if err := p.Require(core.RoleViewer); err != nil {
+		return out, err
+	}
+	for _, m := range w.machines {
+		v := m.Versions
+		switch {
+		case !m.Enabled || m.Kind == core.AccessWeb:
+			continue
+		case m.LastGoodScanAt.IsZero() || v != nil && (v.State == core.VersionNone || v.State == core.VersionUnread):
+			out.NotAsked++
+			continue
+		case v == nil:
+			continue
+		}
+		out.Machines += btoi(len(v.NotChecked) > 0)
+		for _, n := range v.NotChecked {
+			i := slices.IndexFunc(out.Packages, func(g core.PackageGap) bool { return g.Package == n.Package })
+			if i < 0 {
+				i, out.Packages = len(out.Packages), append(out.Packages, core.PackageGap{Package: n.Package, Reason: n.Reason})
+			}
+			g := &out.Packages[i]
+			if g.Machines++; len(g.First) < 3 {
+				g.First = append(g.First, m.Ref())
+			}
+		}
+	}
+	slices.SortStableFunc(out.Packages, func(a, b core.PackageGap) int { return b.Machines - a.Machines })
+	return out, nil
+}
+
+func (s machines) Services(ctx context.Context, p core.Principal, id string) (core.MachineServices, error) {
+	w, done := s.open(ctx)
+	defer done()
+	m, err := w.machine(id)
+	if err = cmp.Or(p.Require(core.RoleViewer), err); err != nil {
+		return core.MachineServices{}, err
+	}
+	var cells []core.GroupCell
+	for _, f := range w.findings {
+		if f.machine == m && f.State == core.FindingOpen && !f.Accepted(w.now()) {
+			cells = append(cells, core.GroupCell{Key: f.Fix.Key(), Verdict: f.Shown(), KEV: f.KEV, N: 1})
+		}
+	}
+	return w.servicesOf(m).WithFindings(cells), nil
 }
 
 func (w *World) accessOverview() core.AccessOverview {
@@ -826,8 +902,8 @@ func (s hostKeys) Fetch(ctx context.Context, p core.Principal, machineID string)
 		return core.HostKey{}, err
 	}
 	for _, k := range w.hostKeys {
-		if k.Machine.ID == machineID && k.State == core.HostKeyPending {
-			return k, nil
+		if k.Machine.ID == machineID && (k.State == core.HostKeyPending || k.State == core.HostKeyRejected && m.HostKey == core.HostKeyRefused) {
+			return k, nil // it still shows this one
 		}
 	}
 	if m.HostKey == core.HostKeyApproved {
@@ -901,6 +977,10 @@ func (s hostKeys) ApproveChanged(ctx context.Context, p core.Principal, keyID st
 	w, done := s.open(ctx)
 	defer done()
 	k, m, err := w.waitingKey(keyID)
+	if i := slices.IndexFunc(w.hostKeys, func(x core.HostKey) bool { return x.ID == keyID && x.State == core.HostKeyRejected }); i >= 0 { // an admin can take a refusal back
+		k = &w.hostKeys[i]
+		m, err = w.machine(k.Machine.ID)
+	}
 	if err = cmp.Or(p.Require(core.RoleAdmin), p.RequireProof(w.now()), err); err != nil {
 		return "", err
 	}
@@ -955,37 +1035,33 @@ func (s hostKeys) Compare(ctx context.Context, p core.Principal, keyID, text str
 			return nil, err
 		}
 	}
-	// One line for each machine: the fingerprint and, somewhere, its name.
-	type printed struct{ fingerprint, line string }
-	var list []printed
-	for line := range strings.Lines(text) {
-		for _, word := range strings.Fields(line) {
-			if strings.HasPrefix(word, "SHA256:") && len(word) == 50 {
-				list = append(list, printed{word, line})
-			}
+	var at []int
+	var keys []core.HostKey
+	for i, k := range w.hostKeys {
+		if k.State == core.HostKeyPending && (keyID == "" || k.ID == keyID) {
+			at, keys = append(at, i), append(keys, k)
 		}
 	}
-	if len(list) == 0 {
-		return nil, core.Invalidf("text", "There is no fingerprint in this text. One begins with SHA256: and is 50 characters long.")
+	var all []core.Machine
+	for _, m := range w.machines {
+		if m.Kind == core.AccessSSH {
+			all = append(all, m.Machine)
+		}
+	}
+	// The rules are those of the service, so that a page shows here what it shows there.
+	compared, err := core.CompareKeys(keys, keyID != "", all, text)
+	if err != nil {
+		return nil, err
 	}
 	out := []core.HostKey{}
-	for i := range w.hostKeys {
-		k := &w.hostKeys[i]
-		if k.State != core.HostKeyPending || keyID != "" && k.ID != keyID {
+	for i, c := range compared {
+		if c == nil {
 			continue
 		}
-		short, _, _ := strings.Cut(k.Machine.Name, ".")
-		at := slices.IndexFunc(list, func(x printed) bool { return x.fingerprint == k.Fingerprint })
-		if at < 0 {
-			at = slices.IndexFunc(list, func(x printed) bool { return strings.Contains(x.line, short) || strings.Contains(x.line, k.Address) })
-		}
-		if at < 0 && keyID != "" {
-			at = 0
-		}
-		if at >= 0 {
-			k.Compared = &core.KeyComparison{Match: list[at].fingerprint == k.Fingerprint, Fingerprint: list[at].fingerprint, By: p.Actor(), At: w.now()}
-			out = append(out, *k)
-		}
+		c.By, c.At = p.Actor(), w.now()
+		k := &w.hostKeys[at[i]]
+		k.Compared = c
+		out = append(out, *k)
 	}
 	w.record(p, "host_key.compare", "host_key", keyID, "", map[string]string{"compared": itoa(len(out))})
 	return out, nil

@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "name": "nginx-debian-13-hidden",
+  "date": "2026-12-25",
+  "by": "lab",
+  "source": {
+    "image": "debian@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c",
+    "package": "nginx-light 1.26.3-3+deb13u12",
+    "setting": "version switched off"
+  },
+  "truth": {
+    "kind": "server",
+    "maker": "Debian",
+    "product": "Debian",
+    "version": "13",
+    "programs": [
+      {
+        "port": 80,
+        "product": "nginx",
+        "version": "1.26.3",
+        "package_version": "1.26.3-3+deb13u12"
+      }
+    ]
+  },
+  "exchanges": [
+    {
+      "question": "web",
+      "port": 80,
+      "bytes": "SFRUUC8xLjEgNDAzIEZvcmJpZGRlbg0KU2VydmVyOiBuZ2lueA0KRGF0ZTogRnJpLCAyNSBEZWMgMjAyNiAyMDo1Mzo0OSBHTVQNCkNvbnRlbnQtVHlwZTogdGV4dC9odG1sDQpDb250ZW50LUxlbmd0aDogMTQ2DQpDb25uZWN0aW9uOiBjbG9zZQ0KDQo8aHRtbD4NCjxoZWFkPjx0aXRsZT40MDMgRm9yYmlkZGVuPC90aXRsZT48L2hlYWQ+DQo8Ym9keT4NCjxjZW50ZXI+PGgxPjQwMyBGb3JiaWRkZW48L2gxPjwvY2VudGVyPg0KPGhyPjxjZW50ZXI+bmdpbng8L2NlbnRlcj4NCjwvYm9keT4NCjwvaHRtbD4NCg=="
+    }
+  ]
+}

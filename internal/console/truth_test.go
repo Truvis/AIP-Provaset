@@ -23,7 +23,7 @@ import (
 func signedIn(t *testing.T, e *estateOf) *client {
 	t.Helper()
 	c := &client{t: t, r: e.r, cookies: map[string]string{}, tracker: newTracker(t, e.r)}
-	c.page("/setup").submit("/setup", url.Values{"token": {setupToken(e.r)}, "name": {"anna"}, "pw": {firstPassword}, "pw2": {firstPassword}}, 303, "/")
+	c.page("/setup").submit("/setup", url.Values{"token": {setupToken(e.r)}, "dn": {"Anna Smith"}, "name": {"anna"}, "pw": {firstPassword}, "pw2": {firstPassword}}, 303, "/account/totp")
 	eventually(t, "the first pull of the content", func() bool { return at(c.want("/api/v1/content"), "active") == true })
 	return c
 }
@@ -93,12 +93,17 @@ func TestWebServerThatHidesItsVersion(t *testing.T) {
 		t.Errorf("the machine: %v", m)
 	}
 	const why = "The server shows no version that a detection could compare, so nothing could be decided."
-	c.page("/", "Not decided", why, "1 web address shows no version that every detection could compare, so its flaws are not known.").
-		hasNot("Nothing is open").hasNot("Every check ran")
-	c.page("/machines/"+id, "Not decided.", why).hasNot("Nothing open. ").hasNot("1 detection was checked")
-	c.page("/machines", "Shows no version")
+	for _, page := range []string{"/", "/vulnerabilities"} {
+		c.page(page, "Nothing could be compared", "What is open on the machine is not known.").hasNot("Nothing to fix")
+	}
+	c.page("/machines/"+id, "Not compared", why, "Nothing could be compared").hasNot("Nothing to fix").hasNot("Nothing open")
+	c.page("/machines", "One machine, not compared", "Not compared", "The server shows no version")
 	c.page("/machines?versions=undecided", "shop")
-	c.page("/scans/"+scan, "the server shows no version that a detection could compare").hasNot("Everything that was asked for")
+	c.page("/scans/"+scan, "Not compared", "The server shows no version").hasNot("Nothing new")
+	c.page("/scans?st=done", "1 of 1 machine 1 not compared", "Not counted").hasNot("0 new").hasNot("0 fixed")
+	if x := c.want("/api/v1/scans/" + scan); at(x, "machines_compared") != 0.0 || text(x, "state") != "completed" {
+		t.Errorf("the scan: %v", x)
+	}
 	if r := reportText(t, e, core.ReportExecutive); !strings.Contains(r, "Nothing could be decided. 1 web address shows no version") || strings.Contains(r, "was checked with") || strings.Contains(r, "No open findings") {
 		t.Errorf("the executive report: %s", r)
 	}
@@ -114,9 +119,18 @@ func TestWebServerThatHidesItsVersion(t *testing.T) {
 	if m := c.want("/api/v1/machines/" + fixed); text(m, "version_state") != "" {
 		t.Errorf("the other machine: %v", m)
 	}
-	c.page("/machines/"+fixed, "Nothing open. 1 detection was checked on this machine.")
+	c.page("/machines/"+fixed, "Nothing to fix", "Scanned today").hasNot("host key")
+	c.page("/", "Nothing to fix on 1 machine", "1 is paused.").hasNot("All 1 machines").hasNot("The machine was scanned.")
 	if r := reportText(t, e, core.ReportExecutive); !strings.Contains(r, "The machine was checked with 1 detection.") {
 		t.Errorf("the executive report: %s", r)
+	}
+
+	// A machine that was deleted is still named by its scan, without a link into nothing.
+	if a := c.send("DELETE", "/api/v1/machines/"+id+"?reason=gone", "", nil); a.status != 204 {
+		t.Fatalf("the end of the machine: %d %s", a.status, a.body)
+	}
+	if a := c.page("/scans/"+scan, "shop", "Not compared"); strings.Contains(string(a.body), "/machines/"+id) {
+		t.Error("the scan leads to a machine that is not there")
 	}
 }
 
@@ -145,8 +159,8 @@ func TestScansThatAreTooOld(t *testing.T) {
 	a, _ := mounted(c, e, "debian12")
 	b, _ := mounted(c, e, "rocky9")
 	scanned(t, c, a, b)
-	scanned(t, c, a, b) // after the first scan the page is another one
-	c.page("/", "All 2 machines were checked.")
+	const lead, looked, never = "/", "OpenSSH is out of date", "No scan for days"
+	c.page(lead, looked).hasNot(never)
 	today := time.Now().UTC().Format(time.DateOnly)
 	checked := func() string {
 		x := c.want("/api/v1/trend?from=" + today + "&to=" + today)
@@ -169,17 +183,17 @@ func TestScansThatAreTooOld(t *testing.T) {
 		}
 	}
 	back(8*24*time.Hour - time.Hour)
-	c.page("/", "All 2 machines were checked.")
+	c.page(lead, looked).hasNot(never)
 	if got := checked(); got != "2 of 2" {
 		t.Errorf("the chart an hour before the end of the eighth day: %s", got)
 	}
 	back(2 * time.Hour)
-	day := time.Now().Add(-8*24*time.Hour - time.Hour).UTC().Format("2 January 2006")
-	c.page("/", "2 machines were not checked, so the real number may be higher.", "The last scan was good and is more than 8 days ago. No scan has looked at it since.", "Scan it again").
-		hasNot("machines were checked").hasNot("Every check ran")
-	c.page("/machines/"+a, "Not checked since "+day+".", "Check again")
-	c.page("/machines?checked=false", "debian12", "rocky9", "Last scan is old")
-	c.page("/access", "0 of 2 machines were checked", "Not scanned lately 2").hasNot("could be read.")
+	day := time.Now().Add(-8*24*time.Hour - time.Hour).UTC().Format("2 January")
+	c.page(lead, looked, "Not scanned debian12 "+never, "Not scanned rocky9 "+never)
+	c.page("/vulnerabilities", looked, "2 machines were not scanned")
+	c.page("/machines/"+a, "Not scanned", "Nobody has scanned it for days", "What stands here is from "+day+".", "Scan now").hasNot("Scanned today")
+	c.page("/machines?checked=false", "debian12", "rocky9", "Not scanned", "Last on ")
+	c.page("/settings/logins/refused", "0 machines").hasNot("debian12") // an old scan is no login that was refused
 	if got := checked(); got != "0 of 2" {
 		t.Errorf("the chart: %s", got)
 	}
@@ -192,7 +206,7 @@ func TestScansThatAreTooOld(t *testing.T) {
 
 	// The next scan is an answer again.
 	scanned(t, c, a, b)
-	c.page("/", "All 2 machines were checked.")
+	c.page(lead, looked).hasNot(never)
 }
 
 // TestPackagesThatCannotBeRead: when the list of packages or the release cannot
@@ -226,9 +240,9 @@ func TestPackagesThatCannotBeRead(t *testing.T) {
 	}
 	for _, tt := range []struct {
 		hidden    []string
-		why, lead string
+		why, lead string // lead is the title of what nobody knows to be there
 	}{
-		{[]string{"var/lib/dpkg/status"}, "The list of installed packages could not be read, so nothing was compared with the version data.", "It is not known whether this is installed."},
+		{[]string{"var/lib/dpkg/status"}, "The list of installed packages could not be read, so nothing was compared with the version data.", "Installed software could not be read"},
 		{[]string{"etc/os-release", "usr/lib/os-release"}, "The release of the system could not be read, so nothing was compared with the version data.", ""},
 	} {
 		back := hide(tt.hidden)
@@ -237,9 +251,10 @@ func TestPackagesThatCannotBeRead(t *testing.T) {
 			t.Errorf("%s: %v", tt.hidden, m)
 		}
 		c.page("/machines/"+id, tt.why).hasNot("has no version data")
-		c.page("/machines?versions=unread", "debian12", "Packages not read")
+		c.page("/machines?versions=unread", "debian12", "Not compared", "The packages could not be read")
+		c.page("/", "Not compared debian12 The packages could not be read")
+		c.page("/vulnerabilities", "1 machine could not be compared")
 		c.page("/machines?versions=none").hasNot("debian12")
-		c.page("/", "1 machine with a package list or a release that could not be read").hasNot("unknown: ,")
 		if r := reportText(t, e, core.ReportCoverage); !strings.Contains(r, tt.why) || strings.Contains(r, "no version data for") {
 			t.Errorf("%s: the coverage report: %s", tt.hidden, r)
 		}
@@ -250,7 +265,7 @@ func TestPackagesThatCannotBeRead(t *testing.T) {
 			if kind := text(list, "items.0.fix.kind"); kind != "unread" {
 				t.Fatalf("the kind of the finding is %q: %v", kind, list)
 			}
-			c.page("/findings/"+f, tt.lead, "Install nothing because of this finding.", "the access to this machine").hasNot("The package is installed").hasNot("Another build").hasNot("install the package of this release")
+			c.page("/findings/"+f, tt.lead, "Let the scanner read what is installed", "See what could not be read on debian12", "Not checked").hasNot("Closes").hasNot("is out of date").hasNot("Run this on").hasNot("Another build").hasNot("install the package of this release")
 		}
 		if n := at(c.want("/api/v1/findings/counts?machine="+id+"&state=open"), "total"); n.(float64) < before.(float64) {
 			t.Errorf("%s: %v findings are open, %v were", tt.hidden, n, before)
@@ -278,8 +293,15 @@ func TestNobodyHoldsASignInUp(t *testing.T) {
 		t.Errorf("the right password after 21 failures of others: %d", status)
 	}
 	// With the name of the admin too. His browser knows him.
-	for range 4 {
-		login(map[string]string{}, "anna", "wrongwrongwrong")
+	// The first wait is a second, and to look at a password can take a slow computer as long.
+	// So three of them count, and then it is four seconds.
+	for wrong, end := 0, time.Now().Add(time.Minute); wrong < 3; time.Sleep(100 * time.Millisecond) {
+		if _, status := login(map[string]string{}, "anna", "wrongwrongwrong"); status == 401 {
+			wrong++
+		}
+		if time.Now().After(end) {
+			t.Fatalf("%d wrong passwords in a minute", wrong)
+		}
 	}
 	if _, status := login(map[string]string{}, "anna", firstPassword); status != 429 {
 		t.Errorf("a stranger with the name waits no more: %d", status)
@@ -299,15 +321,17 @@ func TestPausedMachinesAreCounted(t *testing.T) {
 	other, _ := mounted(c, e, "rocky9")
 	scanned(t, c, old, other)
 	scanned(t, c, old, other) // after the first scan the page is another one
-	c.page("/", "exposed on 1 of 2 machines.", "All 2 machines were checked.").hasNot("paused")
+	const lead = "/"
+	c.page(lead, "OpenSSH is out of date", "3 to fix").hasNot("aused").hasNot("Not scanned")
 	c.call("PATCH", "/api/v1/machines/"+old, map[string]any{"enabled": false}, 200)
-	c.page("/", "exposed on 1 of 2 machines.", "1 machine is paused and was not checked. Every other machine was checked.").hasNot("1 of 1 machine").hasNot("All 1 machines")
+	c.page(lead, "OpenSSH is out of date", "3 to fix", "Paused 1 machine").hasNot("1 of 1 machine").hasNot("Not scanned")
+	c.page("/vulnerabilities", "1 machine is paused")
 	if r := reportText(t, e, core.ReportExecutive); !strings.Contains(r, "on 1 of 2 machines") {
 		t.Errorf("the report has other numbers: %s", r)
 	}
 	c.call("PATCH", "/api/v1/machines/"+other, map[string]any{"enabled": false}, 200)
-	c.page("/", "exposed on 1 of 2 machines.", "2 machines are paused and were not checked.").hasNot("Nothing is known yet").hasNot("Add the first machine").hasNot("Every other machine").hasNot("All 0 machines")
-	c.page("/access", "All 2 machines are paused").hasNot("No machine is in the list yet")
+	c.page(lead, "OpenSSH is out of date", "3 to fix", "Paused 2 machines").hasNot("No machine is switched on").hasNot("Add the first machine").hasNot("of 0 machines were")
+	c.page("/settings/logins/refused", "0 machines")
 }
 
 // TestARestoredBackupIsInTheAuditLog: a backup brings back users and tokens that
@@ -317,7 +341,7 @@ func TestARestoredBackupIsInTheAuditLog(t *testing.T) {
 	e := newEstate(t)
 	c := signedIn(t, e)
 	ctx, cfg := context.Background(), e.r.cfg
-	c.page("/settings/tokens").submit("/settings/tokens", url.Values{"name": {"leaver"}, "role": {"viewer"}, "ends": {"30"}}, 200, "")
+	c.page("/settings/api/tokens/new").submit("/settings/api/tokens/new", url.Values{"name": {"leaver"}, "role": {"viewer"}}, 200, "")
 	copied := filepath.Join(t.TempDir(), "backup.db")
 	if err := Backup(ctx, cfg, copied); err != nil {
 		t.Fatal(err)
@@ -380,36 +404,40 @@ func TestNumbersAndDaysOnThePages(t *testing.T) {
 		})
 	}
 	all()
-	c.page("/scans", "The last scan of all machines ran today", "It checked all 2 machines that there were.")
+	c.page("/scans", "All machines", "Done 2 of 2 machines")
 
-	// The data for Debian was read three days after that for Red Hat.
-	feed, detection := "", ""
+	detection := ""
 	for _, x := range at(c.want("/api/v1/findings?machine="+id+"&state=open&limit=200"), "items").([]any) {
-		if text(x, "origin") == "feed" {
-			feed = text(x, "id")
-		} else {
+		if text(x, "origin") != "feed" {
 			detection = text(x, "id")
 		}
 	}
-	c.page("/findings/"+feed, "read 23 December 2026, 18:00 UTC").hasNot("read 20 December 2026")
-
 	open := int(at(c.want("/api/v1/findings/counts?machine="+id+"&state=open"), "total").(float64))
-	c.page("/machines/"+id, fmt.Sprint(" of ", open, " open findings")).hasNot("under an exception")
+	c.page("/machines/"+id, "OpenSSH is out of date").hasNot("Nothing is open")
 	c.call("POST", "/api/v1/exceptions", map[string]any{"kind": "accepted_risk", "scope": "finding", "ids": []string{detection}, "reason": "Only the lab can reach it", "expires_at": time.Now().AddDate(0, 0, 30).Format(time.DateOnly)}, 201)
 	if n := int(at(c.want("/api/v1/findings/counts?machine="+id+"&state=open"), "total").(float64)); n != open-1 {
 		t.Fatalf("%d are open, %d were", n, open)
 	}
-	c.page("/machines/"+id, fmt.Sprint(" of ", open-1, " open findings"), "1 more is under an exception.")
+	c.page("/machines/" + id).hasNot("Nothing is open")
+	rest := map[string][]string{} // one exception for each flaw
+	for _, x := range at(c.want("/api/v1/findings?machine="+id+"&state=open&limit=200"), "items").([]any) {
+		rest[text(x, "detection_id")] = append(rest[text(x, "detection_id")], text(x, "id"))
+	}
+	for _, ids := range rest {
+		c.call("POST", "/api/v1/exceptions", map[string]any{"kind": "accepted_risk", "scope": "finding", "ids": ids, "reason": "The machine is replaced this week", "expires_at": time.Now().AddDate(0, 0, 30).Format(time.DateOnly)}, 201)
+	}
+	c.page("/machines/"+id, "Nothing is open but what was accepted", "decisions").hasNot("Nothing to fix")
+	c.page("/machines/"+id+"?st=accepted", "OpenSSH is out of date", "Accepted").hasNot("Nothing matches")
 
 	if err := os.RemoveAll(gone); err != nil {
 		t.Fatal(err)
 	}
 	all()
-	c.page("/scans", "It checked 1 of 2.").hasNot("All machines were")
+	c.page("/scans", "Done 1 of 2 machines 1 not scanned")
 
 	for _, x := range at(c.want("/api/v1/fixes"), "items").([]any) {
 		if text(x, "package") == "openssl" && text(x, "kind") == "update" {
-			c.page("/fixes/"+text(x, "key"), "sudo needrestart -r l lists them. A plain system does not have that tool: sudo apt-get install needrestart brings it.")
+			c.page("/fixes/"+text(x, "key"), "sudo needrestart -r l", "needrestart comes with sudo apt-get install needrestart")
 		}
 	}
 }
@@ -428,7 +456,7 @@ func TestAFormGoesOnAfterTheProof(t *testing.T) {
 	if _, err := db.Exec("UPDATE sessions SET proof_at = proof_at - ?", (core.ProofMaxAge + time.Minute).Milliseconds()); err != nil {
 		t.Fatal(err)
 	}
-	asked := c.page("/settings/tokens").submit("/settings/tokens", url.Values{"name": {"ci"}, "role": {"viewer"}, "ends": {"30"}}, 403, "").has("Enter your password again", "Make the API token ci")
+	asked := c.page("/settings/api/tokens/new").submit("/settings/api/tokens/new", url.Values{"name": {"ci"}, "role": {"viewer"}}, 403, "").has("Your password again", "You make the token ci")
 	asked.submit("/reauth", url.Values{"pw": {"wrong"}}, 400, "").has("This is not your password")
 	time.Sleep(1100 * time.Millisecond) // the delay after a wrong one
 	made := asked.submit("/reauth", url.Values{"pw": {firstPassword}}, 200, "")

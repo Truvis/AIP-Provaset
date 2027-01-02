@@ -1,0 +1,40 @@
+PRIVATE ENTERPRISE NUMBERS
+
+(last updated 2026-12-25)
+
+SMI Network Management Private Enterprise Codes:
+
+Prefix: iso.org.dod.internet.private.enterprise (1.3.6.1.4.1)
+
+This file is https://www.iana.org/assignments/enterprise-numbers.txt
+
+Decimal
+| Organization
+| | Contact
+| | | Email
+| | | | 
+0
+  Reserved
+    Some Person
+      person&example.org
+2
+  IBM (https://w3.ibm.com/standards )
+    Some Person
+      person&example.org
+9
+  ciscoSystems
+    Some Person
+      person&example.org
+622
+  Unassigned
+    Some Person
+      person&example.org
+8072
+  net-snmp
+    Some Person
+      person&example.org
+12356
+  Fortinet, Inc.
+    Some Person
+      person&example.org
+End of Document

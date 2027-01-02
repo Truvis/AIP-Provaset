@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -10,7 +11,9 @@ import (
 	"net/netip"
 	"runtime/debug"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"provaset/internal/console/core"
@@ -59,7 +62,7 @@ func (s *Server) observe(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(hw http.ResponseWriter, hr *http.Request) {
 		begin := s.now()
 		w := &response{ResponseWriter: hw}
-		req := &Request{ID: core.NewID(), Now: begin, Client: core.Client{UserAgent: core.Visible(hr.UserAgent(), 200), Browser: browserOf(hr)},
+		req := &Request{ID: core.NewID(), Now: readerNow(begin, hr), Client: core.Client{UserAgent: core.Visible(hr.UserAgent(), 200), Browser: browserOf(hr)},
 			// Until the router has found the route, the path stands in for it.
 			route: Route{Method: hr.Method, Pattern: hr.URL.Path}}
 		r := hr.WithContext(context.WithValue(hr.Context(), contextKey{}, req))
@@ -382,9 +385,56 @@ func (s *Server) authorize(r *Request) error {
 func (s *Server) denied(r *Request) {
 	e := r.Principal.Entry(r.Now, core.ActionDenied, core.Object{Kind: "route", ID: r.route.name()})
 	e.Address, e.Outcome = r.Client.Address, core.OutcomeDenied
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
+	key := string(e.By.Kind) + " " + e.By.ID + " " + e.Object.ID
+	if !s.refusals.first(key, func(more int) {
+		e.At, e.Details = s.now(), map[string]string{"more": strconv.Itoa(more)}
+		s.recordDenied(context.Background(), e)
+	}) {
+		return
+	}
+	s.recordDenied(context.WithoutCancel(r.Context()), e)
+}
+
+func (s *Server) recordDenied(ctx context.Context, e core.AuditEntry) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	if err := s.opts.Services.Audit.Record(ctx, e); err != nil {
-		s.log.Error("a denied request could not be recorded", "request", r.ID, "error", err)
+		s.log.Error("a denied request could not be recorded", "route", e.Object.ID, "error", err)
 	}
+}
+
+// refusedEvery is how often the same request of the same person is written down. What comes
+// in between is counted, and the number follows in one entry.
+const refusedEvery = 5 * time.Minute
+
+// refusedRequests keeps somebody from burying what really happened below thousands of lines.
+type refusedRequests struct {
+	every time.Duration // 0 is refusedEvery
+	mu    sync.Mutex
+	more  map[string]int
+}
+
+// first reports whether nothing like this was refused a moment ago. more gets the number of
+// those that follow, when there were any.
+func (x *refusedRequests) first(key string, more func(int)) bool {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if _, again := x.more[key]; again {
+		x.more[key]++
+		return false
+	}
+	if x.more == nil {
+		x.more = map[string]int{}
+	}
+	x.more[key] = 0
+	time.AfterFunc(cmp.Or(x.every, refusedEvery), func() {
+		x.mu.Lock()
+		n := x.more[key]
+		delete(x.more, key)
+		x.mu.Unlock()
+		if n > 0 {
+			more(n)
+		}
+	})
+	return true
 }

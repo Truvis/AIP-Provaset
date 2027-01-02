@@ -42,9 +42,13 @@ import (
 
 	"provaset/internal/collect"
 	"provaset/internal/content"
+	"provaset/internal/device"
+	"provaset/internal/document"
 	"provaset/internal/eval"
+	"provaset/internal/inuse"
 	"provaset/internal/model"
 	"provaset/internal/probe"
+	"provaset/internal/report"
 	"provaset/internal/rows"
 )
 
@@ -115,6 +119,18 @@ type Options struct {
 	TargetTimeout time.Duration
 	// Open configures the transports. Open.Warn is ignored: Warn is used.
 	Open collect.OpenOptions
+	// Devices tells what a person has allowed for a target of package device: its
+	// approved identity and its secrets. Nil means that nobody has approved anything.
+	Devices func(target string) (device.Access, error)
+	// DeviceRefused is called when a device refused a login. A caller that scans again and
+	// again must not use the login a second time before a person has looked.
+	DeviceRefused func(target string)
+	// FactsDir holds the recorded documents of targets "facts:<name>". Empty:
+	// there are none, and such a target fails.
+	FactsDir string
+	// FactsMaxAge is how old a recorded document may be. Zero means
+	// document.MaxAge.
+	FactsMaxAge time.Duration
 	// ProbeInsecureTLS switches certificate verification off for https
 	// targets. For labs only. One warning is written to Warn.
 	ProbeInsecureTLS bool
@@ -144,11 +160,27 @@ type Options struct {
 	// longer in the content. Without it a caller could not tell them apart.
 	Earlier func(target string) []Earlier
 	// OnFacts, when set, gets the facts of every target that could be read,
-	// before OnResult. The caller must not change them.
+	// before OnResult. What runs there is among them. The caller must not change them.
 	OnFacts func(target string, facts *model.Facts)
+	// OnTimes, when set, gets how long each detection of the content took to
+	// decide about a target, before OnResult and never for a web address. The
+	// time to read the facts is not in it: several detections share them.
+	OnTimes func(target string, took map[string]time.Duration)
+	// Also are facts that the caller wants of a target besides what the
+	// detections need. They change no answer. One that cannot be read is not
+	// known and stands nowhere: nobody has to repair an access for it.
+	Also []model.FactRequest
 	// OnStep, when set, is called when a target gets to a step, from its
 	// goroutine. It is for somebody who watches, and nothing depends on it.
 	OnStep func(target string, s Step)
+	// Trace, when set, is asked once for each target for the tracer that takes its
+	// log. Nil means that nobody wants one of this target. The tracer goes into the
+	// transport, the evaluation and the probes. Open.Trace is ignored. The report
+	// is the same with and without a log.
+	Trace func(target string) *model.Tracer
+	// NoThreatReports leaves links to threat reports out of every finding,
+	// and what they say out of the order of the findings.
+	NoThreatReports bool
 	// Warn receives warnings, one line each. Nil drops them.
 	Warn io.Writer
 	// Started is called when the work on a target begins, from several
@@ -238,9 +270,21 @@ type scanner struct {
 	// started is the time of the run. It decides which releases are past
 	// their support.
 	started time.Time
+	// settings are the detections that name a setting that ends their flaw.
+	settings map[string]bool
 	// skipped holds the detections of the index that could not be loaded, with
 	// the reason.
 	skipped map[string]string
+}
+
+// evalFor returns the options for the detections on one target. The rows of its
+// distribution stay read as long as somebody holds them.
+func (s *scanner) evalFor(facts *model.Facts) eval.Options {
+	o := s.eval
+	if o.Feeds != nil {
+		o.Feeds = s.data.For(facts.OS)
+	}
+	return o
 }
 
 func newScanner(dets []*model.Detection, opts Options) *scanner {
@@ -260,7 +304,7 @@ func newScanner(dets []*model.Detection, opts Options) *scanner {
 		opts.Warn = &lockedWriter{w: opts.Warn}
 	}
 	opts.Open.Warn = opts.Warn
-	return &scanner{opts: opts, dets: dets}
+	return &scanner{opts: opts, dets: dets, settings: settingsOf(dets)}
 }
 
 // Run scans every target with every detection of the set and returns the
@@ -298,6 +342,9 @@ func Run(ctx context.Context, set *content.Set, targets []string, opts Options) 
 		if !takenBack(set.Index, x.ID) {
 			s.skipped[x.ID] = x.Reason
 		}
+	}
+	if opts.NoThreatReports {
+		s.data = s.data.WithoutThreatReports()
 	}
 	stale := set.Stale || set.Index != nil && started.After(set.Index.ExpiresAt)
 	strict := opts.Strict || stale
@@ -363,21 +410,64 @@ func (s *scanner) target(ctx context.Context, target string) (tr model.TargetRep
 	}
 	tctx, cancel := context.WithTimeout(ctx, s.opts.TargetTimeout)
 	defer cancel()
+	log := s.trace(target)
 	var found answers
-	if tr.Transport == model.TransportHTTP {
-		s.web(tctx, &tr, &found)
-	} else {
-		s.host(tctx, &tr, &found)
+	switch tr.Transport {
+	case model.TransportHTTP:
+		s.web(tctx, &tr, &found, log)
+	case model.TransportFacts:
+		s.recorded(tctx, &tr, &found, log)
+	default:
+		if device.Understands(target) {
+			s.device(tctx, &tr, &found, log)
+		} else {
+			s.host(tctx, &tr, &found, log)
+		}
 	}
 	if tr.Error != "" && tctx.Err() != nil && ctx.Err() == nil {
 		tr.Error = fmt.Sprintf("not finished within %s: %s", s.opts.TargetTimeout, tr.Error)
 	}
+	if tr.Error == "" && tr.ToFix == nil {
+		inuse.MarkSystems(tr.Findings)
+		tr.ToFix = report.ToFix(tr.Findings, s.setting, nil)
+	}
+	s.lacking(&tr)
 	if tr.Error == "" && s.opts.OnResult != nil {
 		for _, r := range found {
 			s.opts.OnResult(target, r)
 		}
 	}
 	return tr
+}
+
+func (s *scanner) trace(target string) *model.Tracer {
+	if s.opts.Trace == nil {
+		return nil
+	}
+	return s.opts.Trace(target)
+}
+
+// lacking says which kinds of version data the content does not have at all, of those that say
+// something about the machine. Without this nobody could tell a machine without flaws from
+// one about which nobody has asked.
+func (s *scanner) lacking(tr *model.TargetReport) {
+	if tr.Error != "" || tr.FactsSummary == nil || tr.RowData == nil {
+		return
+	}
+	var words []string
+	for _, kind := range model.KindsFor(tr.FactsSummary.OS, tr.FactsSummary.Device) {
+		// The package manager of the machine itself can answer for its packages.
+		if s.data.HasKind(kind) || kind == model.DataLinux && len(tr.RowData.Files) > 0 {
+			continue
+		}
+		tr.NotCompared = append(tr.NotCompared, kind)
+		if kind == model.DataPrograms || kind == model.DataWindows { // about its release or its system a sentence is there already
+			words = append(words, kind.Words())
+		}
+	}
+	if len(words) > 0 {
+		tr.Incomplete = append(slices.Clone(tr.Incomplete), "the content has no version data about "+strings.Join(words, ", and none about ")+". Nothing of that was compared on this machine")
+	}
 }
 
 func (s *scanner) warnf(format string, args ...any) {
@@ -400,8 +490,8 @@ func (l *lockedWriter) Write(p []byte) (int, error) {
 }
 
 // CheckTarget checks the form of a target of any kind without touching it:
-// local:, rootfs:/path, ssh://user@host[:port], docker:<container>,
-// http://host[:port] and https://host[:port]. The error wraps ErrTarget and
+// local:, rootfs:/path, ssh://user@host[:port], docker:<container>, facts:<name>,
+// http://host[:port] and https://host[:port], and those of package device. The error wraps ErrTarget and
 // never repeats credentials that were typed into a target by mistake.
 func CheckTarget(target string) error {
 	if len(target) > maxTargetLen {
@@ -416,9 +506,17 @@ func CheckTarget(target string) error {
 		err = probe.CheckTarget(target)
 	case collect.Understands(target):
 		err = collect.CheckTarget(target)
+	case document.Understands(target):
+		_, err = document.Name(target)
+	case device.Understands(target):
+		err = device.CheckTarget(target)
 	default:
-		err = fmt.Errorf("target %q: expected local:, rootfs:/path, ssh://user@host[:port], docker:<container>, http://host[:port] or https://host[:port]",
-			collect.RedactTarget(target))
+		more := ""
+		if forms := device.Forms(); len(forms) > 0 {
+			more = ", or a device: " + strings.Join(forms, ", ")
+		}
+		err = fmt.Errorf("target %q: expected local:, rootfs:/path, ssh://user@host[:port], docker:<container>, facts:<name>, http://host[:port] or https://host[:port]%s",
+			collect.RedactTarget(target), more)
 	}
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrTarget, err)
@@ -450,6 +548,10 @@ func transportOf(target string) string {
 		return model.TransportSSH
 	case strings.HasPrefix(target, "docker:"):
 		return model.TransportDocker
+	case document.Understands(target):
+		return model.TransportFacts
+	case device.Understands(target):
+		return device.Transport(target)
 	}
 	return model.TransportLocal
 }

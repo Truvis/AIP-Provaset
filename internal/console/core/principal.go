@@ -6,30 +6,40 @@ import (
 	"time"
 )
 
-// Role is one of the four roles of CONSOLE.md section 5. A user has a set of
-// them.
+// Role is one of the roles of CONSOLE.md section 5 and CONSOLE_NEXT.md N9. A
+// user has a set of them.
 type Role string
 
 const (
-	RoleViewer   Role = "viewer"
-	RoleOperator Role = "operator"
-	RoleReviewer Role = "reviewer"
-	RoleAdmin    Role = "admin"
+	RoleViewer Role = "viewer"
+	// RoleContributor works on the tasks and comments of the own teams. It
+	// starts no scan of its own choice and changes no machine and no setting.
+	RoleContributor Role = "contributor"
+	RoleOperator    Role = "operator"
+	RoleReviewer    Role = "reviewer"
+	// RoleAuditor reads everything a viewer reads, and the audit log.
+	RoleAuditor Role = "auditor"
+	RoleAdmin   Role = "admin"
 )
 
 // AllRoles returns the roles in the order a page lists them.
-func AllRoles() []Role { return []Role{RoleViewer, RoleOperator, RoleReviewer, RoleAdmin} }
+func AllRoles() []Role {
+	return []Role{RoleViewer, RoleContributor, RoleOperator, RoleReviewer, RoleAuditor, RoleAdmin}
+}
 
 // Valid reports whether r is a defined role.
 func (r Role) Valid() bool { return slices.Contains(AllRoles(), r) }
 
 // grants lists what each role includes besides itself. Admin includes
-// operator and not reviewer (decision C6).
+// operator and not reviewer (decision C6). What an auditor may do beyond a
+// viewer, an admin may do too, but asks for by its own name.
 var grants = map[Role][]Role{
-	RoleViewer:   nil,
-	RoleOperator: {RoleViewer},
-	RoleReviewer: {RoleViewer},
-	RoleAdmin:    {RoleOperator, RoleViewer},
+	RoleViewer:      nil,
+	RoleContributor: {RoleViewer},
+	RoleOperator:    {RoleContributor, RoleViewer},
+	RoleReviewer:    {RoleViewer},
+	RoleAuditor:     {RoleViewer},
+	RoleAdmin:       {RoleOperator, RoleContributor, RoleViewer},
 }
 
 // Roles is a set of roles as it was assigned. It is kept sorted and without
@@ -42,7 +52,7 @@ func ParseRoles(names []string) (Roles, error) {
 	for _, n := range names {
 		r := Role(strings.TrimSpace(n))
 		if !r.Valid() {
-			return nil, Invalidf("roles", "There is no role %q. The roles are viewer, operator, reviewer and admin.", Visible(n, 40))
+			return nil, Invalidf("roles", "There is no role %q. The roles are viewer, contributor, operator, reviewer, auditor and admin.", Visible(n, 40))
 		}
 		if !slices.Contains(out, r) {
 			out = append(out, r)

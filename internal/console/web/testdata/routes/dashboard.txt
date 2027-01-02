@@ -1,0 +1,7 @@
+GET    /{$}                                          viewer
+GET    /search                                       viewer
+GET    /search/suggest                               viewer live
+GET    /for-me                                       viewer
+GET    /activity                                     viewer
+GET    /activity/export                              viewer
+GET    /activity/save-view                           viewer

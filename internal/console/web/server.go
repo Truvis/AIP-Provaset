@@ -21,7 +21,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"html/template"
 	"log/slog"
 	"net/http"
 	"net/netip"
@@ -87,11 +86,16 @@ type Server struct {
 	log       *slog.Logger
 	now       func() time.Time
 	hosts     map[string]bool
-	templates map[string]*template.Template
+	templates map[string]pageTemplate
 	static    map[string]staticFile
+	icons     icons
 	routes    []Route
 	mux       *http.ServeMux
 	handler   http.Handler
+	// started is when the console began, for the page about it.
+	started time.Time
+	// refusals are the requests that were refused a moment ago.
+	refusals refusedRequests
 }
 
 // New checks the route table, parses the templates and builds the router. Any
@@ -115,12 +119,15 @@ func New(opts Options) (*Server, error) {
 	if opts.Health == nil {
 		opts.Health = func(context.Context) error { return nil }
 	}
-	s := &Server{opts: opts, log: opts.Log, now: opts.Now, hosts: map[string]bool{}, mux: http.NewServeMux()}
+	s := &Server{opts: opts, log: opts.Log, now: opts.Now, started: opts.Now(), hosts: map[string]bool{}, mux: http.NewServeMux()}
 	for _, h := range append([]string{opts.PublicURL.Host}, opts.Aliases...) {
 		s.hosts[s.canonicalHost(h, true)] = true
 	}
 	var err error
 	if s.static, err = loadStatic(staticFiles); err != nil {
+		return nil, fmt.Errorf("web: %w", err)
+	}
+	if s.icons, err = loadIcons(staticFiles); err != nil {
 		return nil, fmt.Errorf("web: %w", err)
 	}
 	if s.templates, err = s.loadTemplates(templateFiles); err != nil {
@@ -213,7 +220,7 @@ func (r *Request) PathFix() (core.Fix, error) { return core.ParseFixKey(r.PathVa
 // PathFormat returns the path value "format" of a report.
 func (r *Request) PathFormat() (core.ReportFormat, error) {
 	f := core.ReportFormat(r.PathValue("format"))
-	if !slices.Contains([]core.ReportFormat{core.FormatHTML, core.FormatPDF, core.FormatCSV, core.FormatXLSX, core.FormatJSON, core.FormatZIP}, f) {
+	if !slices.Contains(core.AllReportFormats(), f) {
 		return "", core.NotFoundf("A report has no format of this name.")
 	}
 	return f, nil

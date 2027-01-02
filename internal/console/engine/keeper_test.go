@@ -59,7 +59,7 @@ func TestKeeper(t *testing.T) {
 	for _, e := range purged() {
 		what = append(what, e.Object.Name+" "+e.Details["number"])
 	}
-	if got := strings.Join(what, ", "); got != "entries of the audit log 1, deleted machines 1, scan reports 1" {
+	if got := strings.Join(what, ", "); got != "entries of the audit log 1, logs of scans 1, deleted machines 1, scan reports 1" {
 		t.Errorf("the audit log says %q", got)
 	}
 
@@ -116,5 +116,22 @@ func TestTheChartKnowsWhenAnExceptionEnds(t *testing.T) {
 	b.wait(time.Second)
 	b.untilWithin(20*time.Second, "the end of the exception in the chart", func() bool { return exposed() == 1 })
 	cancel()
+	no(t, <-done)
+}
+
+// What the dashboard shows about the past is computed as soon as the console runs.
+func TestKeeperWarmsTheDashboard(t *testing.T) {
+	b := newBench(t)
+	ctx, stop := context.WithCancel(bg)
+	warm := make(chan struct{}, 1)
+	k := NewKeeper(KeeperOptions{Store: b.store, Exceptions: core.NewExceptionService(b.store, b.notices, b.time), Log: testLog(t), Now: b.time, Warm: func(context.Context) error { warm <- struct{}{}; return nil }})
+	done := make(chan error, 1)
+	go func() { done <- k.Run(ctx) }()
+	select {
+	case <-warm:
+	case <-time.After(time.Minute):
+		t.Error("nobody has computed it")
+	}
+	stop()
 	no(t, <-done)
 }

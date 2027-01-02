@@ -1,5 +1,0 @@
-{{define "content"}}{{template "flash" .Flash}}{{with .Data}}
-<div class="head tight"><div><nav class="crumb" aria-label="Position"><a href="/scans/{{.ID}}">Back to the scan</a></nav><h1>{{.Title}}</h1><p class="lede">{{template "scan-title" .}}. {{.What}}</p></div></div>
-{{- if .Checked}}{{if .Checked.Checked}}{{template "scan-checked" .Checked}}{{else}}<p class="quiet">None.</p>{{end}}{{else if .Failed}}{{template "failed-rows" .Failed}}{{else if .Names}}<ul class="names">{{range .Names}}<li>{{if .Href}}<a class="main" href="{{.Href}}">{{template "host-plain" .}}</a>{{else}}{{template "host-plain" .}}{{end}}</li>{{end}}</ul>{{else}}<p class="quiet">None.</p>{{end}}
-{{- if or .Pager.Next .Pager.First}}{{template "pager" .Pager}}{{end}}
-{{end}}{{end}}

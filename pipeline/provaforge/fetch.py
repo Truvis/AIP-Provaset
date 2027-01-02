@@ -20,6 +20,7 @@ from urllib.parse import unquote, urljoin
 
 import httpx
 
+from . import register
 from .config import (
     HTTP_CACHE_TTL_SECONDS,
     HTTP_MAX_REDIRECTS,
@@ -100,19 +101,27 @@ def check_url(url: str, policy: HostPolicy, purpose: str, *, redirect: bool = Fa
     if any(segment in (".", "..") for segment in re.split(r"[/\\]", decoded)) or (sent.host or "").lower() != host:
         raise FetchError("url", f"{url}: a path with . or .. segments is refused")
     if purpose == PURPOSE_FEED:
-        if not policy.allows_feed(host):
+        if not policy.allows_feed(host) and not register.load().is_terms(url):
             kind, what = ("redirect_host", "redirect to ") if redirect else ("host_not_allowed", "")
             raise FetchError(kind, f"{what}{host} is not a feed host")
+        try:
+            register.load().check_fetch(url)
+        except register.NotAllowed as exc:
+            raise FetchError("not_registered", str(exc)) from None
     elif purpose == PURPOSE_ADVISORY:
         if policy.advisory_rank(host, path) is None:
             if redirect:
                 raise FetchError("redirect_host", f"redirect to {url} is outside the advisory allowlist")
             raise FetchError("host_not_allowed", f"{url} is not on the advisory allowlist")
+        try:
+            register.load().check_page(url)
+        except register.NotAllowed as exc:
+            raise FetchError("not_registered", str(exc)) from None
     else:
         raise FetchError("purpose", f"unknown fetch purpose {purpose!r}")
 
 
-def _read_body(response: httpx.Response, url: str, max_bytes: int) -> bytes:
+def read_body(response: httpx.Response, url: str, max_bytes: int) -> bytes:
     """The decoded body, never more than max_bytes of it in memory.
 
     The body is read as it comes over the wire and decompressed here in
@@ -286,7 +295,7 @@ class HttpFetcher:
                         raise FetchError(
                             "http_status", f"{current}: HTTP {response.status_code}", status=response.status_code
                         )
-                    body = _read_body(response, current, max_bytes)
+                    body = read_body(response, current, max_bytes)
                     result = FetchResult(
                         url=url,
                         final_url=current,

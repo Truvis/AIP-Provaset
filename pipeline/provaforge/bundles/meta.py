@@ -3,7 +3,8 @@
 The texts come from the feeds the rows come from. Red Hat has the best ones: a
 short title, a CVSS vector and an impact for most CVEs. For the others the
 first sentence of the description in Debian's tracker is the title. That is
-the text of the CVE record.
+the text of the CVE record. SUSE rates and describes the flaws that only its
+products have: without it one title in six would be missing for its rows.
 
 Ubuntu's records would fill more gaps, mostly severities. Their licence is
 share-alike, and one such text makes the whole file share-alike. They are
@@ -20,14 +21,15 @@ from typing import Any
 from .. import config
 from ..util import host_of, split_url, truncate
 
-REDHAT, DEBIAN, UBUNTU = "redhat", "debian", "ubuntu"
-DEFAULT_SOURCES = (REDHAT, DEBIAN)
+REDHAT, DEBIAN, UBUNTU, SUSE = "redhat", "debian", "ubuntu", "suse"
+DEFAULT_SOURCES = (REDHAT, DEBIAN, SUSE)
 LICENCES = {
     REDHAT: "CC-BY-4.0, attribution: Red Hat, Inc.",
     DEBIAN: "CVE descriptions from the Debian security tracker: CVE Terms of Use",
     UBUNTU: "CC-BY-SA-4.0 (share-alike), Canonical",
+    SUSE: "CC-BY-4.0, attribution: SUSE LLC",
 }
-FEEDS = {REDHAT: "redhat-csaf-vex", DEBIAN: "debian-security-tracker", UBUNTU: "ubuntu-osv"}
+FEEDS = {REDHAT: "redhat-csaf-vex", DEBIAN: "debian-security-tracker", UBUNTU: "ubuntu-osv", SUSE: "suse-oval"}
 URL = config.CVE_ORG_URL
 
 MAX_TITLE = 200

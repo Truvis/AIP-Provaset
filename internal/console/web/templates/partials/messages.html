@@ -1,5 +1,5 @@
-{{/* What the last action did: *Flash. */}}
-{{define "flash"}}{{with .}}<div class="flash{{if .Stop}} stop{{end}}" role="{{if .Stop}}alert{{else}}status{{end}}">{{if .Stop}}{{template "i-alert"}}{{else}}{{template "i-check"}}{{end}}<p><b>{{.Lead}}</b>{{with .Text}} {{.}}{{end}}</p>{{if .Href}}<div class="actions"><a class="btn btn-s" href="{{.Href}}">{{.Link}}</a></div>{{end}}</div>{{end}}{{end}}
+{{/* What the last action did: *Flash. Green when it worked, amber when nothing was changed. */}}
+{{define "flash"}}{{with .}}<div class="flash{{if .Stop}} stop{{end}}" role="{{if .Stop}}alert{{else}}status{{end}}">{{if .Stop}}{{template "i-alert"}}{{else}}{{template "i-check"}}{{end}}<p><b>{{.Lead}}</b>{{with .Text}} {{.}}{{end}}</p>{{if .Href}}<a class="btn s" href="{{.Href}}">{{.Link}}</a>{{end}}</div>{{end}}{{end}}
 
 {{/* A form that was refused: Form. The summary comes first and names every field. Everything typed is kept. */}}
 {{/* What the page showed when it was made, for a form about something that others can change: a Form. */}}
@@ -7,19 +7,33 @@
 
 {{define "refused"}}{{if .Refused}}<div class="flash stop" role="alert" tabindex="-1" data-focus>{{template "i-alert"}}<p><b>{{if .Lead}}{{.Lead}}{{else}}Nothing was changed.{{end}}</b>{{if .Summary}} {{if eq (len .Summary) 1}}1 field needs{{else}}{{len .Summary}} fields need{{end}} a look: {{range $i, $x := .Summary}}{{if $i}}{{if $x.Last}} and {{else}}, {{end}}{{end}}<a href="#{{$x.ID}}">{{$x.Name}}</a>{{end}}.{{end}}{{range .General}} {{.}}{{end}} {{if .Lost}}Passwords, codes and keys have to be typed again.{{else}}Everything you typed is still here.{{end}}</p></div>{{end}}{{end}}
 
-{{/* Nothing to show: Empty. */}}
-{{define "empty"}}<div class="empty"><h2>{{.Head}}</h2>{{with .Text}}<p>{{.}}</p>{{end}}{{with .Actions}}<div class="actions">{{range .}}{{template "button" .}}{{end}}</div>{{end}}</div>{{end}}
+{{/* A fact beside the content, not after an action: Note. Amber is for what should be looked at, "fact" for what is good to know. */}}
+{{define "note"}}<p class="note{{if .Fact}} fact{{end}}">{{template "icon" (mark "" .Icon "")}}<span>{{with .Lead}}<b>{{.}}</b> {{end}}{{.Text}}{{if .Href}} <a href="{{.Href}}">{{.Link}}</a>{{end}}</span></p>{{end}}
+
+{{/* Nothing to show: Empty. It says why, and what is not known. "nothing" is the same inside of a panel. */}}
+{{define "empty"}}<section class="p">{{template "nothing" .}}</section>{{end}}
+{{define "nothing"}}<div class="empty">{{with .Icon}}<span class="ic big1">{{template "icon" (mark "" . "")}}</span>{{end}}<h2>{{.Head}}</h2>{{with .Text}}<p>{{.}}</p>{{end}}{{with .Actions}}<div class="acts">{{range .}}{{template "button" .}}{{end}}</div>{{end}}</div>{{end}}
 
 {{/* A link that looks like a button: Button. It changes nothing. */}}
-{{define "button"}}<a class="btn{{if .Main}} btn-main{{end}}{{if .Small}} btn-s{{end}}" href="{{.Href}}">{{with .Icon}}{{template "icon" (mark "" . "")}}{{end}}{{.Text}}</a>{{end}}
+{{define "button"}}<a class="btn{{if .Main}} main{{end}}{{if .Small}} s{{end}}" href="{{.Href}}">{{with .Icon}}{{template "icon" (mark "" . "")}}{{end}}{{.Text}}</a>{{end}}
 
-{{/* A command to copy: Command, from the function "command". */}}
-{{define "cmd"}}<div class="cmd"><pre tabindex="0"><code>{{range .Parts}}{{if .Keep}}<span class="nowrap">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</code></pre><button class="btn btn-s js-only" type="button" data-copy>{{template "i-copy"}}<span>{{.Label}}</span></button></div>{{end}}
+{{/* The small question mark of a panel: Point, with the title as Icon. Nothing that changes a decision may stand only there. */}}
+{{define "what"}}<details class="menu what"><summary aria-label="What is this: {{.Icon}}">{{template "i-question"}}</summary><div class="pop"><p>{{.Text}}</p></div></details>{{end}}
 
-{{/* A list of names and values: []Pair. "facts" is the same in columns. */}}
-{{define "kv"}}<dl class="kv">{{range .}}<div><dt>{{.Name}}</dt><dd>{{template "pair-value" .}}</dd></div>{{end}}</dl>{{end}}
-{{define "facts"}}<dl class="facts">{{range .}}<div><dt>{{.Name}}</dt><dd>{{template "pair-value" .}}</dd></div>{{end}}</dl>{{end}}
-{{define "pair-value"}}{{if .Late}}<span class="late">{{.Text}}</span>{{else if .None}}<span class="none">{{.Text}}</span>{{else if .Href}}<a href="{{.Href}}"{{if .Away}} rel="noreferrer"{{end}}>{{.Text}}</a>{{else if .Mono}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{if .SubHref}}<span class="sub"><a href="{{.SubHref}}">{{.Sub}}</a></span>{{else if .Sub}}<span class="sub">{{.Sub}}</span>{{end}}{{end}}
+{{/* A command to copy: Command, from the function "command". It wraps and is never cut. */}}
+{{define "cmd"}}<div class="cmd{{if .Tall}} tall{{end}}"><code tabindex="0">{{range .Parts}}{{if .Keep}}<span class="nw">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</code><button class="btn s js-only" type="button" data-copy>{{template "i-copy"}}<span>{{.Label}}</span></button></div>{{end}}
 
-{{/* Work that goes on: Working. The page asks for this part again until it comes without data-poll. */}}
-{{define "working"}}<div class="flash" id="{{.ID}}"{{if .Running}} data-poll{{end}} role="status">{{if .Running}}{{template "i-again"}}{{else}}{{template "i-check"}}{{end}}<p><b>{{.Lead}}</b> {{.Text}}</p>{{if .Href}}<div class="actions"><a class="btn btn-s" href="{{.Href}}">{{.Link}}</a></div>{{end}}</div>{{end}}
+{{/* Names and values: []Pair. "facts" is the same in columns. "values" has the pairs alone, for a list that a page goes on with. */}}
+{{define "kv"}}<dl class="kv">{{template "values" .}}</dl>{{end}}
+{{define "facts"}}<dl class="kv even">{{template "values" .}}</dl>{{end}}
+{{define "values"}}{{range .}}<div><dt>{{.Name}}</dt><dd>{{template "pair-value" .}}</dd></div>{{end}}{{end}}
+{{define "pair-value"}}{{if .Late}}<span class="late">{{.Text}}</span>{{else if .None}}<span class="q">{{.Text}}</span>{{else if .Href}}<a href="{{.Href}}"{{if .Away}} rel="noreferrer"{{end}}>{{.Text}}</a>{{else if .Mono}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{if .SubHref}}<small><a href="{{.SubHref}}">{{.Sub}}</a></small>{{else if .Sub}}<small>{{.Sub}}</small>{{end}}{{end}}
+
+{{/* A list with tiles, for events and things to do: []Line. */}}
+{{define "rows"}}<ul class="l">{{range .}}<li>{{if .Icon}}<span class="ic {{.Tone}}">{{template "icon" (mark "" .Icon "")}}</span>{{end}}<div><span class="t">{{if .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}</span>{{with .Sub}}<small>{{.}}</small>{{end}}</div>{{with .End}}<span class="e">{{.}}</span>{{end}}</li>{{end}}</ul>{{end}}
+
+{{/* Short work that goes on: Working. The page asks for this part again until it comes without data-poll. */}}
+{{define "working"}}<div class="{{if .Running}}work-on{{else}}flash{{end}}" id="{{.ID}}"{{if .Running}} data-poll{{end}} role="status">{{if .Running}}<p class="t">{{.Lead}}</p><div class="row"><span class="q">{{.Text}}</span>{{if .Href}}<div class="acts"><a class="btn s" href="{{.Href}}">{{.Link}}</a></div>{{end}}</div>{{else}}{{template "i-check"}}<p><b>{{.Lead}}</b> {{.Text}}</p>{{if .Href}}<a class="btn s" href="{{.Href}}">{{.Link}}</a>{{end}}{{end}}</div>{{end}}
+
+{{/* Longer work with a bar: Work. app.js asks for it again by its id, and without a script "Show the current state" does. */}}
+{{define "work"}}<section class="work-on" id="{{.ID}}"{{if .Running}} data-poll{{end}} role="status"><p class="t">{{.Lead}}</p>{{if .Total}}{{template "bar" .Bar}}{{end}}<div class="row"><span class="q">{{.Text}}</span><div class="acts">{{if .Running}}{{with .Reload}}<a class="btn s" href="{{.}}">{{template "i-again"}}Show the current state</a>{{end}}{{if .Stop}}<form class="act" action="{{.Stop}}" method="post"><button class="btn s" type="submit">{{.StopText}}</button></form>{{end}}{{end}}</div></div></section>{{end}}

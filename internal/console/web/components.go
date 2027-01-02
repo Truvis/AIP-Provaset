@@ -6,8 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
-
-	"provaset/internal/console/core"
+	"strings"
 )
 
 // The types in this file are what the partials in templates/partials take.
@@ -30,6 +29,7 @@ type Button struct {
 type Empty struct {
 	Head, Text string
 	Actions    []Button
+	Icon       string
 }
 
 // Pair is a name with a value.
@@ -57,6 +57,7 @@ type Working struct {
 type Segments struct {
 	// Text stands before the choices, Label is for a reader.
 	Text, Label string
+	Small       bool
 	Items       []Segment
 }
 
@@ -64,6 +65,7 @@ type Segments struct {
 type Segment struct {
 	Text, Href string
 	Current    bool
+	Icon       string
 }
 
 // Export is the menu with the files of a list.
@@ -79,10 +81,9 @@ type Columns struct {
 	Choices []Option
 }
 
-// Column is one column of a list. Class is that of the col: a name of
-// design/README.md, "" for the one that takes the rest.
+// Column is one column of a list.
 type Column struct {
-	Text, Class string
+	Text string
 	// Cell is the class of the head: "r" for numbers, "lo" for a column that a
 	// narrow window leaves out.
 	Cell string
@@ -94,6 +95,7 @@ type Column struct {
 
 // Bulk is the bar with the actions for a selection.
 type Bulk struct {
+	// Many is the noun: "machines". One follows from it.
 	Many string
 	// All is the address of "select all that match the filter".
 	All, AllText string
@@ -101,6 +103,9 @@ type Bulk struct {
 	// More are actions that are needed less often. They stand in a menu.
 	More []Option
 }
+
+// One is the noun for a single thing.
+func (b Bulk) One() string { return strings.TrimSuffix(b.Many, "s") }
 
 // Pager says where a page of a list is. Of is the length of the list with its
 // noun, "" when nobody counted it.
@@ -168,51 +173,21 @@ func address(path string, q url.Values) string {
 	return path + "?" + q.Encode()
 }
 
-// Tick is one machine in a strip: x, xv, u, ok, n, run or wait.
+// Tick is one machine in a picture. Class is a letter of the design: x exposed,
+// v by version, u other open findings, s not exposed, o nothing open, n not
+// checked, i being checked, t waiting. xa, va and nx are those that attackers
+// use, and one that was exposed before. Title is "name|what it says".
 type Tick struct{ Class, Title string }
 
 // Bar is the way back from a detail page, with its place in the list.
 type Bar struct {
 	Back, BackText string
+	// Here is the name of the page itself, for a page whose title is another one.
+	Here           string
 	Position       string
 	Previous, Next string
 	// What the list has: "finding".
 	What string
-}
-
-// SavedLink is a saved filter with the number of its matches.
-type SavedLink struct {
-	Name, Href string
-	N          int
-	More       bool
-	// Made is set for one that a person made, and not for one that everybody
-	// has.
-	Made bool
-}
-
-// savedLinks turns saved filters into links to their lists.
-func savedLinks(list []core.FilterCount) []SavedLink {
-	var out []SavedLink
-	for _, f := range list {
-		path := "/findings"
-		if q, err := url.ParseQuery(f.Filter.Query); err == nil && onlyClosed(q) {
-			path = "/findings/closed"
-		}
-		switch f.Filter.Page {
-		case core.FilterFixes:
-			path = "/fixes"
-		case core.FilterMachines:
-			path = "/machines"
-		}
-		out = append(out, SavedLink{Name: f.Filter.Name, Href: path + "?" + f.Filter.Query, N: f.Total.N, More: f.Total.More, Made: f.Filter.ID != ""})
-	}
-	return out
-}
-
-// onlyClosed reports whether a filter of findings asks for closed ones alone.
-func onlyClosed(q url.Values) bool {
-	states := q["state"]
-	return len(states) > 0 && !slices.ContainsFunc(states, func(s string) bool { return s != string(core.FindingResolved) && s != string(core.FindingRetired) })
 }
 
 // FilterForm is the form above a list.
@@ -223,11 +198,12 @@ type FilterForm struct {
 	WiderText string
 	// Keep are values of the page that the form must not lose, such as the
 	// grouping.
-	Keep      []Hidden
-	Fields    []Field
-	Wider     []Field
-	WiderOpen bool
-	Tokens    []Token
+	Keep   []Hidden
+	Fields []Field
+	// Wider are the fields that are folded away. The tokens say which are set, so
+	// the menu stays closed: open it would lie over the list.
+	Wider  []Field
+	Tokens []Token
 	// Clear is the address without a filter, Save the page that saves it.
 	Clear, Save string
 	// Label is what the field for text is called, "Text" without one. Says is

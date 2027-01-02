@@ -27,7 +27,7 @@ func (w *World) addSettings() {
 		w.policies[0].Rules[i].Verdicts = []model.Verdict{model.VerdictExposed}
 	}
 	w.brands = []core.Brand{
-		{ID: ID("brand", "Fennmark"), Name: "Fennmark", PreparedBy: "Operations", Contact: "operations@fennmark.example", Accent: "#0a6b80", Footer: "Confidential: contains open weaknesses of the listed machines", Default: true, LogoType: "image/png", CreatedBy: hale, CreatedAt: begin},
+		{ID: ID("brand", "Fennmark"), Name: "Fennmark", PreparedBy: "Operations", Contact: "operations@fennmark.example", Accent: "#0a6b80", Footer: "Fennmark Operations", Default: true, LogoType: "image/png", CreatedBy: hale, CreatedAt: begin},
 		{ID: ID("brand", "Oriel IT services"), Name: "Oriel IT services", PreparedBy: "Oriel IT services, Security desk", Accent: "#7a3b74", Tag: "office", HideProduct: true, LogoType: "image/png", CreatedBy: hale, CreatedAt: begin},
 	}
 	w.logos = map[string][]byte{ID("brand", "Fennmark"): logo("logo-fennmark.png"), ID("brand", "Oriel IT services"): logo("logo-oriel.png")}
@@ -67,8 +67,8 @@ func (w *World) addSettings() {
 	send(chat, at(2026, 12, 22, 14, 3), core.NoticeDestinationTest, "Test message", sent, 1, "")
 	send(ops, at(2026, 12, 25, 5, 14), core.NoticeNewExposed, "6 machines not checked, 3 new findings", sent, 1, "")
 	send(ops, at(2026, 12, 23, 5, 14), core.NoticeScanFailed, "Nightly scan, 3 machines failed", sent, 2, "")
-	about = reportID("Vulnerability summary for management", "2026-12-25", "")
-	send(board, at(2026, 12, 25, 7, 0), core.NoticeReportReady, "The report Vulnerability summary for management is ready", sent, 1, "")
+	about = reportID("Management summary", "2026-12-25", "")
+	send(board, at(2026, 12, 25, 7, 0), core.NoticeReportReady, "The report Management summary is ready", sent, 1, "")
 	about = reportID("Changes of the week", "2026-12-25", "")
 	send(ops, at(2026, 12, 25, 7, 0), core.NoticeReportReady, "The report Changes of the week is ready", sent, 1, "")
 	for _, o := range fixOwners {
@@ -96,37 +96,38 @@ func (w *World) addReports() {
 			r.Definition.Period = core.ReportPeriod{Kind: core.PeriodDays, Days: days}
 			r.From = made.AddDate(0, 0, -days)
 		}
-		r.Files = w.filesOf(def, made, title)
+		r.Files = w.filesOf(def, made, r.ID)
 		r.DataSize, r.DataSHA256 = 210_334, hexOf(title)
 		w.reports = append(w.reports, r)
 		return &w.reports[len(w.reports)-1]
 	}
 	all := core.Scope{}
-	const html, pdf, csvf, xlsx, js, zip = core.FormatHTML, core.FormatPDF, core.FormatCSV, core.FormatXLSX, core.FormatJSON, core.FormatZIP
-	busy := add("Findings of the web machines", core.ReportTechnical, at(2026, 12, 25, 7, 39), hale, core.Scope{Tags: []string{"web"}}, 0)
+	const html, pdf, csvf, xlsx, js, zip, docx = core.FormatHTML, core.FormatPDF, core.FormatCSV, core.FormatXLSX, core.FormatJSON, core.FormatZIP, core.FormatDOCX
+	busy := add("Work list, Web", core.ReportWork, at(2026, 12, 25, 7, 39), hale, core.Scope{Owners: []string{"Web"}}, 0)
 	busy.State, busy.Step, busy.FinishedAt, busy.DataSHA256, busy.DataSize = core.ReportRunning, 2, time.Time{}, "", 0
-	busy.Definition.Formats = []core.ReportFormat{html, pdf, xlsx}
-	add("Evidence for the last 13 weeks", core.ReportEvidence, at(2026, 12, 25, 7, 2), hale, all, 90, zip).Keep = true
-	add("Which machines were checked, and how well", core.ReportCoverage, at(2026, 12, 25, 7, 2), hale, all, 90, html, pdf)
-	add("Accepted risks and false alarms", core.ReportAccepted, at(2026, 12, 25, 7, 2), hale, all, 90, html, pdf, csvf, xlsx, js)
-	add("Due dates, met and missed", core.ReportTargets, at(2026, 12, 25, 7, 2), hale, all, 90, html, pdf, csvf, xlsx)
-	add("Findings closed since September", core.ReportClosed, at(2026, 12, 25, 7, 2), hale, all, 90, html, pdf, xlsx)
-	add("Vulnerability summary for management", core.ReportExecutive, at(2026, 12, 25, 7, 0), planned, all, 90, html, pdf).PlanID = ID("plan", "Summary for management")
+	busy.Definition.Formats = []core.ReportFormat{xlsx}
+	add("Management summary", core.ReportManagement, at(2026, 12, 25, 7, 0), planned, all, 0, pdf).PlanID = ID("plan", "Summary for management")
 	add("Changes of the week", core.ReportChanges, at(2026, 12, 25, 7, 0), planned, all, 7, html, pdf, csvf).PlanID = ID("plan", "Changes of the week")
-	add("What to install, and where", core.ReportRemediation, at(2026, 12, 25, 6, 58), hale, all, 0, html, pdf, csvf, xlsx, js)
-	broken := add("Everything about the edge machines", core.ReportTechnical, at(2026, 12, 23, 10, 12), w.person("s.iyer"), core.Scope{Tags: []string{"edge"}}, 0, html, pdf)
+	add("All data", core.ReportLists, at(2026, 12, 24, 15, 12), hale, all, 0, xlsx)
+	broken := add("Everything about the edge machines", core.ReportLists, at(2026, 12, 23, 10, 12), w.person("s.iyer"), core.Scope{Tags: []string{"edge"}}, 0, pdf)
 	broken.State, broken.Error, broken.Files = core.ReportFailed, "This report took longer than the console allows. Choose fewer machines or a shorter period.", nil
 	for _, o := range fixOwners {
-		r := add("Fixes by owner", core.ReportRemediation, at(2026, 12, 21, 6, 30), planned, all, 0, html, pdf, xlsx)
+		r := add("Fixes by owner", core.ReportWork, at(2026, 12, 21, 6, 30), planned, all, 0, pdf, xlsx)
 		r.ID, r.Owner, r.PlanID, r.Definition.PerOwner = reportID("Fixes by owner", "2026-12-21", o), o, ID("plan", "Fixes by owner"), true
 	}
-	add("Changes of the week", core.ReportChanges, at(2026, 12, 18, 7, 0), planned, all, 7, html, pdf, csvf).PlanID = ID("plan", "Changes of the week")
-	add("What to install, and where", core.ReportRemediation, at(2026, 12, 18, 7, 10), hale, all, 0, html, pdf, csvf, xlsx, js)
+	if w.opts.Size == Usual || w.opts.Size == Large {
+		add("CVE-2024-6387", core.ReportFlaw, at(2026, 12, 20, 9, 30), hale, all, 0, pdf).Definition.CVE = "CVE-2024-6387"
+	}
+	proof := add("Proof of fixes, November", core.ReportProof, at(2026, 12, 1, 8, 15), hale, all, 0, docx)
+	proof.Definition.Period = core.ReportPeriod{Kind: core.PeriodPreviousMonth}
+	proof.Keep = true
+	// Two that version 1 made.
 	add("Findings of "+LongName, core.ReportTechnical, at(2026, 12, 2, 13, 48), w.person("s.iyer"), core.Scope{Machines: []string{w.byName(LongName).ID}}, 0, html, pdf, csvf, xlsx)
+	add("What to install, and where", core.ReportRemediation, at(2026, 11, 18, 7, 10), hale, all, 0, html, pdf, csvf, xlsx, js)
 	add("Evidence of the quarter", core.ReportEvidence, at(2026, 10, 1, 4, 0), planned, all, 92, zip).PlanID = ID("plan", "Evidence of the quarter")
 	slices.SortStableFunc(w.reports, func(a, b core.Report) int { return b.CreatedAt.Compare(a.CreatedAt) })
 	for i := range w.reports {
-		if r := &w.reports[i]; r.State == core.ReportReady {
+		if r := &w.reports[i]; r.State == core.ReportReady && !r.Definition.Type.Counted() {
 			r.Outline = w.outline(r.Definition, r.Owner, true)
 			// Last week there was less to do.
 			if age := int(Now.Sub(r.CreatedAt) / (7 * 24 * time.Hour)); age > 0 {
@@ -196,7 +197,9 @@ func (w *World) makeReports() {
 			continue
 		}
 		r.Step, r.State, r.FinishedAt, r.DataSHA256, r.DataSize = 0, core.ReportReady, r.CreatedAt.Add(20*time.Second), hexOf(r.ID), 190_002
-		r.Files, r.Outline = w.filesOf(r.Definition, r.CreatedAt, r.ID), w.outline(r.Definition, r.Owner, true)
+		if r.Files = w.filesOf(r.Definition, r.CreatedAt, r.ID); !r.Definition.Type.Counted() { // see reports.said
+			r.Outline = w.outline(r.Definition, r.Owner, true)
+		}
 	}
 }
 
@@ -211,41 +214,50 @@ func (w *World) report(id string) (*core.Report, error) {
 
 func (s reports) Get(ctx context.Context, p core.Principal, id string) (core.Report, error) {
 	w, done := s.open(ctx)
-	defer done()
 	r, err := w.report(id)
 	if err = cmp.Or(p.Require(core.RoleViewer), err); err != nil {
+		done()
 		return core.Report{}, err
 	}
-	return *r, nil
+	x := *r
+	done()
+	return s.said(ctx, x), nil
 }
 
 func (s reports) Create(ctx context.Context, p core.Principal, def core.ReportDefinition) ([]core.Report, error) {
-	w, done := s.open(ctx)
-	defer done()
-	if err := cmp.Or(p.Require(core.RoleOperator), def.Check(w.now())); err != nil {
+	if err := cmp.Or(p.Require(core.RoleOperator), def.Check(Now)); err != nil {
 		return nil, err
 	}
-	return w.queue(p, def, ""), nil
+	return s.queue(ctx, p, def, "")
 }
 
-func (w *World) queue(p core.Principal, def core.ReportDefinition, plan string) []core.Report {
+// queue asks the real service for whom a report is made, so the sample makes as many as a real
+// console does.
+func (s reports) queue(ctx context.Context, p core.Principal, def core.ReportDefinition, plan string) ([]core.Report, error) {
 	owners := []string{""}
 	if def.PerOwner {
-		owners = nil
-		for _, o := range w.outline(def, "", false).Owners {
-			owners = append(owners, o.Owner)
+		var err error
+		if owners, err = s.real().Owners(ctx, def); err != nil {
+			return nil, err
 		}
 	}
+	w, done := s.open(ctx)
+	defer done()
 	var out []core.Report
 	for _, o := range owners {
 		out = append(out, core.Report{ID: core.NewID(), Definition: def, Owner: o, PlanID: plan, RequestedBy: p.Actor(), Trigger: core.TriggerManual, State: core.ReportQueued, AsOf: w.now(), ContentVersion: 42, CreatedAt: w.now(), ExpiresAt: w.now().AddDate(0, 0, 400)})
 	}
 	w.reports = append(slices.Clone(out), w.reports...)
 	w.record(p, "report.create", "report", out[0].ID, def.Title, nil)
-	return out
+	return out, nil
 }
 
 func (s reports) Download(ctx context.Context, p core.Principal, id string, format core.ReportFormat, out io.Writer) (core.ReportFile, error) {
+	if r, err := s.Get(ctx, p, id); err != nil {
+		return core.ReportFile{}, err
+	} else if f, ok, err := s.makeFile(ctx, r, format, out); ok && r.State == core.ReportReady {
+		return f, err
+	}
 	w, done := s.open(ctx)
 	defer done()
 	r, err := w.report(id)
@@ -500,15 +512,24 @@ func (s reports) SavePlan(ctx context.Context, p core.Principal, in core.ReportP
 }
 
 func (s reports) RunPlan(ctx context.Context, p core.Principal, id string) ([]core.Report, error) {
+	def, err := s.planRuns(ctx, p, id)
+	if err != nil {
+		return nil, err
+	}
+	return s.queue(ctx, p, def, id)
+}
+
+// planRuns writes down that a plan runs now and returns what it makes.
+func (s reports) planRuns(ctx context.Context, p core.Principal, id string) (core.ReportDefinition, error) {
 	w, done := s.open(ctx)
 	defer done()
 	i, err := find(w.plans, "planned report", func(x core.ReportPlan) bool { return x.ID == id })
 	if err = cmp.Or(p.Require(core.RoleOperator), err); err != nil {
-		return nil, err
+		return core.ReportDefinition{}, err
 	}
 	w.plans[i].LastRunAt = w.now()
 	w.record(p, "report.plan_run", "report_plan", id, w.plans[i].Name, nil)
-	return w.queue(p, w.definitionOf(w.plans[i]), id), nil
+	return w.definitionOf(w.plans[i]), nil
 }
 
 func (s reports) DeletePlan(ctx context.Context, p core.Principal, id string) error {

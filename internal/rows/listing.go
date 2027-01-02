@@ -52,45 +52,33 @@ func (d *Data) releases() []*table {
 	return slices.DeleteFunc(slices.Clone(d.tables), func(t *table) bool { return origin.Developing(t.File.Entry.Release) })
 }
 
-// Listing goes through all rows once. With two million of them that takes
-// about a second, so a caller keeps the result.
+// Listing goes through all rows once, one file after the other, so that the rows
+// of one file at a time are in memory. With ten million of them that takes some
+// seconds, and a caller keeps the result.
 func (d *Data) Listing() *Listing {
 	l := &Listing{}
 	if d == nil {
 		return l
 	}
-	tables := d.releases()
 	type row struct {
 		id   ID
-		rest uint64 // file, package and whether a fixed version exists
+		name uint32 // the place in the order in which the names come
+		open bool   // there is no fixed version
 	}
-	const (
-		open      = 1
-		nameShift = 1
-		fileShift = 40
-	)
 	numbers := map[string]uint32{}
-	for _, t := range tables {
-		for _, lines := range t.File.packages {
-			numbers[lines[0].name] = 0
-		}
-	}
-	for name := range numbers {
-		l.Packages = append(l.Packages, name)
-	}
-	slices.Sort(l.Packages)
-	for i, name := range l.Packages {
-		numbers[name] = uint32(i)
-	}
-	total := 0
-	for _, t := range tables {
-		total += t.File.Rows
-	}
-	all := make([]row, 0, total)
-	for i, t := range tables {
+	at := map[ID]int{} // place in l.CVEs
+	var all []row
+	for i, t := range d.releases() {
 		e := t.File.Entry
-		l.Files = append(l.Files, ListedFile{Distro: e.Distro, Release: e.Release, Feed: e.Feed, FeedTime: e.FeedTime, URL: e.URL, Licence: e.Licence, Complete: e.Complete != nil && *e.Complete})
-		for _, lines := range t.File.packages {
+		f := ListedFile{Distro: e.Distro, Release: e.Release, Feed: e.Feed, FeedTime: e.FeedTime, URL: e.URL, Licence: e.Licence, Complete: e.Complete != nil && *e.Complete}
+		all = all[:0]
+		t.File.each(func(lines []*packageLine) {
+			name, seen := numbers[lines[0].name]
+			if !seen {
+				name = uint32(len(l.Packages))
+				numbers[lines[0].name] = name
+				l.Packages = append(l.Packages, lines[0].name)
+			}
 			used := false
 			for _, line := range lines {
 				for j := range line.groups {
@@ -98,55 +86,72 @@ func (d *Data) Listing() *Listing {
 					if g.kind == groupNotAffected {
 						continue
 					}
-					rest := uint64(i)<<fileShift | uint64(numbers[line.name])<<nameShift
-					if g.fixed == "" {
-						rest |= open
-					}
-					if g.kind == groupUnfixed && len(g.ids) > 0 {
-						l.Files[i].Lists = true
-					}
+					f.Lists = f.Lists || g.kind == groupUnfixed && len(g.ids) > 0
 					used = used || len(g.ids) > 0
 					for _, id := range g.ids {
-						all = append(all, row{id, rest})
+						all = append(all, row{id, name, g.fixed == ""})
 					}
 				}
 			}
 			if used {
-				l.Files[i].Packages++
+				f.Packages++
 			}
+		})
+		slices.SortFunc(all, func(a, b row) int { return cmp.Or(cmp.Compare(a.id, b.id), cmp.Compare(a.name, b.name)) })
+		for rest := all; len(rest) > 0; {
+			id, n, unfixed := rest[0].id, 0, false
+			place, known := at[id]
+			if !known {
+				place = len(l.CVEs)
+				at[id] = place
+				l.CVEs = append(l.CVEs, ListedCVE{ID: id})
+			}
+			c := &l.CVEs[place]
+			c.Files = append(c.Files, uint16(i))
+			for ; n < len(rest) && rest[n].id == id; n++ {
+				unfixed = unfixed || rest[n].open
+				if n == 0 || rest[n].name != rest[n-1].name {
+					c.Packages = append(c.Packages, rest[n].name)
+				}
+			}
+			if len(c.Files) > 1 {
+				slices.Sort(c.Packages)
+				c.Packages = slices.Compact(c.Packages)
+			}
+			if unfixed {
+				f.Unfixed++
+			} else {
+				f.Fixed++
+			}
+			if _, exploited := d.kev[id]; exploited {
+				f.Exploited++
+			}
+			rest = rest[n:]
 		}
+		l.Files = append(l.Files, f)
 	}
-	slices.SortFunc(all, func(a, b row) int { return cmp.Or(cmp.Compare(a.id, b.id), cmp.Compare(a.rest, b.rest)) })
-	for len(all) > 0 {
-		n := 1
-		for n < len(all) && all[n].id == all[0].id {
-			n++
-		}
-		c := ListedCVE{ID: all[0].id}
-		_, exploited := d.kev[c.ID]
-		unfixed := false
-		for i, r := range all[:n] {
-			file, name := uint16(r.rest>>fileShift), uint32(r.rest&(1<<fileShift-1)>>nameShift)
-			unfixed = unfixed || r.rest&open != 0
-			if i == n-1 || uint16(all[i+1].rest>>fileShift) != file {
-				c.Files = append(c.Files, file)
-				f := &l.Files[file]
-				if unfixed {
-					f.Unfixed++
-				} else {
-					f.Fixed++
-				}
-				if exploited {
-					f.Exploited++
-				}
-				unfixed = false
-			}
-			c.Packages = append(c.Packages, name)
+	// The names get their place in the order of the alphabet.
+	order := make([]uint32, len(l.Packages))
+	for i := range order {
+		order[i] = uint32(i)
+	}
+	slices.SortFunc(order, func(a, b uint32) int { return cmp.Compare(l.Packages[a], l.Packages[b]) })
+	place, names := make([]uint32, len(order)), make([]string, len(order))
+	for i, was := range order {
+		place[was], names[i] = uint32(i), l.Packages[was]
+	}
+	l.Packages = names
+	for i := range l.CVEs {
+		c := &l.CVEs[i]
+		for j, was := range c.Packages {
+			c.Packages[j] = place[was]
 		}
 		slices.Sort(c.Packages)
-		c.Packages = slices.Clip(slices.Compact(c.Packages))
-		l.CVEs = append(l.CVEs, c)
-		all = all[n:]
+		c.Files, c.Packages = slices.Clip(c.Files), slices.Clip(c.Packages)
+	}
+	slices.SortFunc(l.CVEs, func(a, b ListedCVE) int { return cmp.Compare(a.ID, b.ID) })
+	if len(l.Packages) == 0 {
+		l.Packages = nil
 	}
 	return l
 }

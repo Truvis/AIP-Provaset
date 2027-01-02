@@ -86,7 +86,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	name := ""
 	switch path {
 	case "/open":
-		opts := Options{Size: Size(cmp.Or(q.Get("size"), string(Usual))), Stale: q.Get("stale") != "", AllRead: q.Get("allread") != "", Hostile: q.Get("hostile") != "", Broken: q.Get("broken"), Many: q.Get("many") != "", Stopped: q.Get("stopped") != ""}
+		opts := Options{Size: Size(cmp.Or(q.Get("size"), string(Usual))), Stale: q.Get("stale") != "", AllRead: q.Get("allread") != "", Hostile: q.Get("hostile") != "", Broken: q.Get("broken"), Many: q.Get("many") != "", Stopped: q.Get("stopped") != "", Gaps: q.Get("gaps") != ""}
 		if !slices.Contains(Sizes(), opts.Size) {
 			http.Error(w, "There is no estate of this size.", http.StatusBadRequest)
 			return
@@ -151,24 +151,24 @@ func (s *Server) choose(w http.ResponseWriter, world *World) {
 	h.Set("Cache-Control", "no-store")
 	chooser.Execute(w, map[string]any{
 		"Notice": Notice, "Here": world != nil && len(world.users) > 0, "Password": Password, "Code": Code, "Token": SetupToken,
-		"Sizes":  []choice{{"41", "41 machines, the usual one"}, {"500", "500 machines with version data"}, {"3", "3 machines on the first day"}, {"none", "no machine yet"}},
-		"People": []choice{{"j.hale", "operator"}, {"m.okafor", "admin"}, {"r.lindqvist", "reviewer"}, {"l.costa", "viewer"}},
+		"Sizes":  []choice{{"41", "41 machines, the usual one"}, {"500", "500 machines with version data"}, {"3", "3 machines on the first day"}, {"1", "one server with 1,178 open CVEs"}, {"1w", "one server on which nothing can be fixed"}, {"none", "no machine yet"}},
+		"People": []choice{{"j.hale", "operator"}, {"m.okafor", "admin"}, {"r.lindqvist", "reviewer"}, {"l.costa", "viewer"}, {"t.nakamura", "contributor"}, {"audit-2026", "auditor"}},
 	})
 }
 
 var chooser = template.Must(template.New("").Parse(`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sample data</title><link rel="stylesheet" href="/static/app.css"></head>
-<body><div class="gate"><header><span class="wordmark">Provaset</span></header><main id="main">
-<h1>Choose an estate</h1><p class="lede">{{.Notice}} Every choice makes a new estate that only you see. It is gone when this program ends.</p>
-<table class="tbl stack"><thead><tr><th scope="col">Estate</th><th scope="col">Open it as</th></tr></thead><tbody>
-{{range $s := .Sizes}}<tr><td class="name"><b>{{.Text}}</b></td><td data-l="As"><div class="links">{{range $.People}}<a href="/demo/open?size={{$s.Size}}&amp;as={{.Size}}">{{.Text}}</a>{{end}}</div></td></tr>{{end}}
-<tr><td class="name"><b>41 machines, old detection content</b></td><td data-l="As"><a href="/demo/open?size=41&amp;stale=1&amp;as=j.hale">operator</a></td></tr>
-<tr><td class="name"><b>41 machines, all of them checked</b></td><td data-l="As"><a href="/demo/open?size=41&amp;allread=1&amp;as=j.hale">operator</a></td></tr>
-<tr><td class="name"><b>41 machines, everything is stopped</b></td><td data-l="As"><a href="/demo/open?size=41&amp;stopped=1&amp;as=j.hale">operator</a></td></tr>
-<tr><td class="name"><b>The first start</b></td><td data-l="As"><a href="/demo/open?size=setup&amp;next=/setup">nobody</a></td></tr>
-<tr><td class="name"><b>41 machines, signed out</b></td><td data-l="As"><a href="/demo/open?size=41&amp;next=/login">nobody</a></td></tr>
-</tbody></table>
-{{if .Here}}<h2>In the estate that is open</h2><div class="links">{{range .People}}<a href="/demo/as?user={{.Size}}">Go on as {{.Text}}</a>{{end}}<a href="/demo/end">End every session</a><a href="/demo/old-proof">Make the last proof of identity too old</a></div>{{end}}
-<p>Password of everybody: <code>{{.Password}}</code>. One-time code: <code>{{.Code}}</code>. Setup token: <code>{{.Token}}</code>.</p>
-</main></div></body></html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sample data</title><link rel="stylesheet" href="/static/console.css"></head>
+<body><main class="page" id="main">
+<header class="head"><div><h1>Choose an estate</h1><p class="sub">{{.Notice}} Every choice makes a new estate that only you see. It is gone when this program ends.</p></div></header>
+<section class="card"><table class="st"><thead><tr><th scope="col">Estate</th><th scope="col">Open it as</th></tr></thead><tbody>
+{{range $s := .Sizes}}<tr><th scope="row" class="n"><b>{{.Text}}</b></th><td data-l="As"><div class="names">{{range $.People}}<a href="/demo/open?size={{$s.Size}}&amp;as={{.Size}}">{{.Text}}</a>{{end}}</div></td></tr>{{end}}
+<tr><th scope="row" class="n"><b>41 machines, old detection content</b></th><td data-l="As"><a href="/demo/open?size=41&amp;stale=1&amp;as=j.hale">operator</a></td></tr>
+<tr><th scope="row" class="n"><b>41 machines, all of them checked</b></th><td data-l="As"><a href="/demo/open?size=41&amp;allread=1&amp;as=j.hale">operator</a></td></tr>
+<tr><th scope="row" class="n"><b>41 machines, everything is stopped</b></th><td data-l="As"><a href="/demo/open?size=41&amp;stopped=1&amp;as=j.hale">operator</a></td></tr>
+<tr><th scope="row" class="n"><b>The first start</b></th><td data-l="As"><a href="/demo/open?size=setup&amp;next=/setup">nobody</a></td></tr>
+<tr><th scope="row" class="n"><b>41 machines, signed out</b></th><td data-l="As"><a href="/demo/open?size=41&amp;next=/login">nobody</a></td></tr>
+</tbody></table></section>
+{{if .Here}}<h2 class="sec">In the estate that is open</h2><div class="names">{{range .People}}<a href="/demo/as?user={{.Size}}">Go on as {{.Text}}</a>{{end}}<a href="/demo/end">End every session</a><a href="/demo/old-proof">Make the last proof of identity too old</a></div>{{end}}
+<p class="gap3">Password of everybody: <code>{{.Password}}</code>. One-time code: <code>{{.Code}}</code>. Setup token: <code>{{.Token}}</code>.</p>
+</main></body></html>
 `))

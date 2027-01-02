@@ -9,10 +9,13 @@ reads into memory before it says that there is a member at all.
 
 from __future__ import annotations
 
+import gzip
 import io
 import lzma
 import multiprocessing
 import tarfile
+import zipfile
+import zlib
 from collections import deque
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
@@ -33,7 +36,7 @@ _MAX_HEADER_BYTES = 64 * 1024
 
 
 class _XzReader(io.RawIOBase):
-    """Unpacks one xz stream with a memory limit, never more than asked for at a time."""
+    """Unpacks an xz file with a memory limit, never more than asked for at a time. A file can hold several streams, one after the other."""
 
     def __init__(self, handle: io.BufferedIOBase) -> None:
         self._handle = handle
@@ -43,15 +46,23 @@ class _XzReader(io.RawIOBase):
         return True
 
     def readinto(self, buffer: Any) -> int:
-        while not self._decoder.eof:
-            data = self._handle.read(_CHUNK) if self._decoder.needs_input else b""
+        waiting = b""
+        while True:
+            if self._decoder.eof:
+                waiting = self._decoder.unused_data.lstrip(b"\0")  # zeros can stand between two streams
+                while not waiting:
+                    waiting = self._handle.read(_CHUNK)
+                    if not waiting:
+                        return 0
+                    waiting = waiting.lstrip(b"\0")
+                self._decoder = lzma.LZMADecompressor(format=lzma.FORMAT_XZ, memlimit=_XZ_MEMORY)
+            data, waiting = waiting or (self._handle.read(_CHUNK) if self._decoder.needs_input else b""), b""
             if self._decoder.needs_input and not data:
                 raise EOFError("the archive ends early")
             out = self._decoder.decompress(data, max_length=len(buffer))
             if out:
                 buffer[: len(out)] = out
                 return len(out)
-        return 0
 
 
 class _Counted(io.RawIOBase):
@@ -95,30 +106,68 @@ class _Member(tarfile.TarInfo):
 
 
 def members(path: Path, max_unpacked: int, *, wanted: Callable[[str], bool]) -> Iterator[tuple[str, bytes]]:
-    """(name, content) of the regular files of a .tar.xz or .tar.zst whose name is wanted."""
+    """(name, content) of the regular files of a .tar.xz, .tar.gz or .tar.zst whose name is wanted."""
     path = Path(path)
-    count = 0
     try:
         with open(path, "rb") as handle:
-            if path.name.endswith(".xz"):
-                stream: Any = io.BufferedReader(_XzReader(handle), _CHUNK)
-            else:
-                stream = zstandard.ZstdDecompressor(max_window_size=_ZSTD_WINDOW).stream_reader(handle, read_size=_CHUNK)
-            with tarfile.open(fileobj=_Counted(stream, max_unpacked, path.name), mode="r|", bufsize=_CHUNK, tarinfo=_Member) as tar:
-                for member in tar:
-                    count += 1
-                    if count > config.MAX_ARCHIVE_MEMBERS:
-                        raise FeedError(f"{path.name} has more than {config.MAX_ARCHIVE_MEMBERS} members")
-                    if not member.isfile() or not wanted(member.name):
-                        continue
-                    if member.size > config.MAX_ARCHIVE_MEMBER_BYTES:
-                        raise FeedError(f"{path.name}: {member.name[:100]} has {member.size} bytes")
-                    source = tar.extractfile(member)
-                    yield member.name, source.read() if source else b""
-    except (tarfile.TarError, lzma.LZMAError, zstandard.ZstdError, EOFError, OSError) as exc:
+            yield from members_of(handle, path.name, max_unpacked, wanted=wanted)
+    except OSError as exc:
         raise FeedError(f"{path.name} is damaged or cut off: {type(exc).__name__}: {exc}") from exc
+
+
+def members_of(handle: Any, label: str, max_unpacked: int, *, wanted: Callable[[str], bool]) -> Iterator[tuple[str, bytes]]:
+    """The same from anything that has read(), for example an answer that is still arriving. label is its name and says how it is packed."""
+    count = 0
+    try:
+        if label.endswith(".xz"):
+            stream: Any = io.BufferedReader(_XzReader(handle), _CHUNK)
+        elif label.endswith(".gz"):
+            stream = gzip.GzipFile(fileobj=handle, mode="rb")
+        else:
+            stream = zstandard.ZstdDecompressor(max_window_size=_ZSTD_WINDOW).stream_reader(handle, read_size=_CHUNK)
+        with tarfile.open(fileobj=_Counted(stream, max_unpacked, label), mode="r|", bufsize=_CHUNK, tarinfo=_Member) as tar:
+            for member in tar:
+                count += 1
+                if count > config.MAX_ARCHIVE_MEMBERS:
+                    raise FeedError(f"{label} has more than {config.MAX_ARCHIVE_MEMBERS} members")
+                tar.members = []  # type: ignore[attr-defined]  # tarfile keeps every member that it has read: 200 MB for the CVE List
+                if not member.isfile() or not wanted(member.name):
+                    continue
+                if member.size > config.MAX_ARCHIVE_MEMBER_BYTES:
+                    raise FeedError(f"{label}: {member.name[:100]} has {member.size} bytes")
+                source = tar.extractfile(member)
+                yield member.name, source.read() if source else b""
+    except (tarfile.TarError, lzma.LZMAError, zlib.error, zstandard.ZstdError, EOFError, OSError) as exc:
+        raise FeedError(f"{label} is damaged or cut off: {type(exc).__name__}: {exc}") from exc
     except (MemoryError, RecursionError) as exc:
-        raise FeedError(f"{path.name} cannot be read with the memory of this machine: {type(exc).__name__}") from exc
+        raise FeedError(f"{label} cannot be read with the memory of this machine: {type(exc).__name__}") from exc
+
+
+def zip_members(path: Path, max_unpacked: int, *, wanted: Callable[[str], bool], max_member: int) -> Iterator[tuple[str, bytes]]:
+    """(name, content) of the files of a zip whose name is wanted, in the order of the archive."""
+    path = Path(path)
+    left = max_unpacked
+    try:
+        with zipfile.ZipFile(path) as archive:
+            names = archive.infolist()
+            if len(names) > config.MAX_ARCHIVE_MEMBERS:
+                raise FeedError(f"{path.name} has more than {config.MAX_ARCHIVE_MEMBERS} members")
+            for member in names:
+                if member.is_dir() or not wanted(member.filename):
+                    continue
+                if member.flag_bits & 0x1:
+                    raise FeedError(f"{path.name}: {member.filename[:100]} is encrypted")
+                # The size in the directory of the zip is a claim. What comes out is counted.
+                with archive.open(member) as source:
+                    raw = source.read(max_member + 1)
+                if len(raw) > max_member:
+                    raise FeedError(f"{path.name}: {member.filename[:100]} has more than {max_member} bytes")
+                left -= len(raw)
+                if left < 0:
+                    raise FeedError(f"{path.name} unpacks to more than {max_unpacked} bytes")
+                yield member.filename, raw
+    except (zipfile.BadZipFile, zlib.error, EOFError, OSError, NotImplementedError, RuntimeError, ValueError) as exc:
+        raise FeedError(f"{path.name} is damaged or cut off: {type(exc).__name__}: {exc}") from exc
 
 
 def _batches(items: Iterator[tuple[str, bytes]]) -> Iterator[list[tuple[str, bytes]]]:

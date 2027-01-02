@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -27,6 +28,7 @@ type source struct {
 	dir, trust, state  string
 	key                model.PrivateKey
 	generated, expires time.Time
+	engine             string // that the index asks for, 0.1.0 without one
 }
 
 func newSource(t *testing.T) *source {
@@ -49,7 +51,7 @@ func newSource(t *testing.T) *source {
 // gets one more line, so that its digest is another one.
 func (s *source) publish(version int64, ids ...string) {
 	s.t.Helper()
-	x := model.Index{SchemaVersion: model.SchemaVersion, ContentVersion: version, GeneratedAt: s.generated, ExpiresAt: s.expires, MinEngine: "0.1.0"}
+	x := model.Index{SchemaVersion: model.SchemaVersion, ContentVersion: version, GeneratedAt: s.generated, ExpiresAt: s.expires, MinEngine: cmp.Or(s.engine, "0.1.0")}
 	for _, id := range ids {
 		id, changed := strings.CutSuffix(id, "!")
 		raw, err := os.ReadFile(filepath.Join("../../../content/detections", id+".json"))
@@ -154,13 +156,21 @@ func TestPull(t *testing.T) {
 	raw, err := os.ReadFile(index)
 	no(t, err)
 	no(t, os.WriteFile(index, append(raw, ' '), 0o644))
-	keep("a changed index", "did not pass the checks")
+	keep("a changed index", core.ContentUnsigned)
 	src.publish(40, sample...)
-	keep("a rollback", "did not pass the checks")
+	keep("a rollback", core.ContentRefused)
+	src.engine = "99.0.0"
+	src.publish(44, sample...)
+	keep("content for a newer engine", core.ContentTooNew+" Update the console, and it takes the content by itself.")
+	keep("content for a newer engine", "the index needs engine 99.0.0, this is "+model.EngineVersion)
+	src.engine = ""
 	no(t, os.RemoveAll(index))
 	keep("no index", "")
 
 	again := src.content(b)
+	if st, err := again.Status(bg, viewer); err != nil || st.Active || !st.Loading || st.Info.ContentVersion != 42 { // what a page says in the first seconds
+		t.Errorf("before the stored content is read: %+v, %v", st, err)
+	}
 	again.load(bg)
 	close(again.loaded)
 	if st, err := again.Status(bg, viewer); err != nil || !st.Active || st.Info.ContentVersion != 42 || st.LastError == "" {
@@ -173,7 +183,7 @@ func TestPull(t *testing.T) {
 	list := ask(b, func(r core.Reader) (core.List[core.AuditEntry], error) {
 		return r.AuditEntries(bg, core.AuditFilter{Action: core.ActionContentPull}, core.Page{})
 	}).Items
-	if len(list) != 6 || list[0].Outcome != core.OutcomeFailed || list[5].Outcome != core.OutcomeFailed || list[3].Outcome != core.OutcomeOK || list[3].Object.ID != "42" {
+	if len(list) != 8 || list[0].Outcome != core.OutcomeFailed || list[7].Outcome != core.OutcomeFailed || list[5].Outcome != core.OutcomeOK || list[5].Object.ID != "42" || list[5].Object.Name != "Version 42" || list[5].Details["key"] == "" {
 		t.Errorf("audit: %+v", list)
 	}
 	_, err = c.Pull(bg, viewer)
@@ -448,5 +458,22 @@ func TestProblemsOfFeeds(t *testing.T) {
 	list[0].Status = model.BundleMissing
 	if got = feedsOf(list)[0].Problems; len(got) != core.MaxFeedProblems || !strings.Contains(got[0], "rhel-9.jsonl.gz cannot be used") || !strings.Contains(got[1], "rhel-8.jsonl.gz") || !strings.Contains(got[2], "rhel-7.jsonl.gz is an older copy") {
 		t.Errorf("without the file of the major release: %d, %q", len(got), got)
+	}
+}
+
+// The files about systems, programs and Windows never say what is open. That is told once
+// for the source, and does not stand for each of fifty files.
+func TestProblemsOfTheFeedsAboutMakers(t *testing.T) {
+	no := false
+	var list []model.BundleInfo
+	for _, x := range [][2]string{{"fortios", "all"}, {"panos", "all"}, {"windows-server", "2022"}, {"windows-client", "11-24h2"}, {"exchange-15.2", "all"}} {
+		list = append(list, model.BundleInfo{Path: "rows/" + x[0] + "-" + x[1] + ".jsonl.gz", Kind: model.BundleRows, Feed: "cve-list", Distro: x[0], Release: x[1], Status: model.BundleCurrent, Complete: &no})
+	}
+	got := feedsOf(list)
+	if len(got) != 1 || len(got[0].Problems) != 1 || !strings.Contains(got[0].Problems[0], "which flaws have no repair yet") {
+		t.Fatalf("%+v", got)
+	}
+	if want := []string{"fortios", "panos", "windows-server 2022", "windows-client 11-24h2", "exchange-15.2"}; !slices.Equal(got[0].Platforms, want) {
+		t.Errorf("%q", got[0].Platforms)
 	}
 }

@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"reflect"
 	"slices"
 	"testing"
@@ -100,5 +101,31 @@ func TestReadOf(t *testing.T) {
 	state, _ := NextAccess(AccessState{}, ReadOf(long, ""), time.Now())
 	if len(state.Unknown) != MaxFactNames {
 		t.Errorf("%d names are kept", len(state.Unknown))
+	}
+}
+
+func TestMachineNames(t *testing.T) {
+	list := func(names ...string) (out []MachineRef) {
+		for i, n := range names {
+			out = append(out, MachineRef{ID: fmt.Sprint(i), Name: n})
+		}
+		return out
+	}
+	for want, names := range map[string][]MachineRef{"": nil, "a": list("a"), "a and b": list("a", "b"), "pay-01": list("pay-01", "pay-01"), "a, b and c": list("a", "b", "a", "c")} {
+		if got := machineNames(names); got != want {
+			t.Errorf("%v: %q, want %q", names, got, want)
+		}
+	}
+}
+
+func TestSettingInALog(t *testing.T) {
+	for id, want := range map[string]string{"m1": "The setting that prevents it holds", "m2": "Setting 2 that prevents it holds", "no-pager": "The setting no-pager that prevents it holds", "": "The condition holds"} {
+		e := model.TraceEvent{Event: model.TraceCondition, Result: model.TraceTrue}
+		if id != "" {
+			e.ID = model.MitigationPrefix + id
+		}
+		if got, _ := LogText(&e); got != want {
+			t.Errorf("%q: %q, want %q", id, got, want)
+		}
 	}
 }

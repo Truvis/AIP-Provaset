@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "name": "apache-alpine-3.21",
+  "date": "2026-12-25",
+  "by": "lab",
+  "source": {
+    "image": "alpine@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab",
+    "package": "apache2 2.4.71-r0",
+    "setting": "as shipped"
+  },
+  "truth": {
+    "kind": "server",
+    "maker": "Alpine Linux",
+    "product": "Alpine Linux",
+    "version": "3.21",
+    "programs": [
+      {
+        "port": 8080,
+        "product": "Apache HTTP Server",
+        "version": "2.4.71",
+        "package_version": "2.4.71-r0"
+      }
+    ]
+  },
+  "exchanges": [
+    {
+      "question": "web",
+      "port": 8080,
+      "bytes": "SFRUUC8xLjEgMjAwIE9LDQpEYXRlOiBGcmksIDI1IERlYyAyMDI2IDIwOjI5OjIzIEdNVA0KU2VydmVyOiBBcGFjaGUvMi40LjcxIChVbml4KQ0KTGFzdC1Nb2RpZmllZDogVGh1LCAxMiBOb3YgMjAyNiAwMToxNzoxMCBHTVQNCkVUYWc6ICJiZi02NjAwYTEyMWI5MTgwIg0KQWNjZXB0LVJhbmdlczogYnl0ZXMNCkNvbnRlbnQtTGVuZ3RoOiAxOTENCkNvbm5lY3Rpb246IGNsb3NlDQpDb250ZW50LVR5cGU6IHRleHQvaHRtbA0KDQo8IURPQ1RZUEUgSFRNTCBQVUJMSUMgIi0vL1czQy8vRFREIEhUTUwgNC4wMS8vRU4iICJodHRwOi8vd3d3LnczLm9yZy9UUi9odG1sNC9zdHJpY3QuZHRkIj4KPGh0bWw+CjxoZWFkPgo8dGl0bGU+SXQgd29ya3MhIEFwYWNoZSBodHRwZDwvdGl0bGU+CjwvaGVhZD4KPGJvZHk+CjxwPkl0IHdvcmtzITwvcD4KPC9ib2R5Pgo8L2h0bWw+Cg=="
+    }
+  ]
+}

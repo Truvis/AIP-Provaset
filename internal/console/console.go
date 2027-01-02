@@ -19,6 +19,7 @@ import (
 
 	"provaset/internal/brand"
 	"provaset/internal/console/core"
+	"provaset/internal/console/logs"
 	"provaset/internal/console/store"
 	"provaset/internal/console/web"
 	"provaset/internal/vercmp"
@@ -77,6 +78,8 @@ type Console struct {
 	tls   *tls.Config // nil for plain HTTP
 	// cert is set for a self-signed certificate: its fingerprint is printed.
 	cert *tls.Certificate
+	// lines are the last ones of the log, for an admin in the browser.
+	lines *logs.Ring
 }
 
 // New checks the environment, takes the data directory, opens the database
@@ -135,7 +138,8 @@ func open(ctx context.Context, cfg *Config, opts Options, alone bool) (_ *Consol
 	if opts.limits == (limits{}) {
 		opts.limits = defaultLimits
 	}
-	c := &Console{cfg: cfg, opts: opts, log: opts.Log}
+	c := &Console{cfg: cfg, opts: opts, lines: logs.NewRing(opts.Now())}
+	c.log = slog.New(c.lines.Handler(opts.Log.Handler()))
 	defer func() {
 		if err != nil {
 			c.Close()
@@ -156,8 +160,11 @@ func open(ctx context.Context, cfg *Config, opts Options, alone bool) (_ *Consol
 			return nil, err
 		}
 	}
-	if c.store, err = store.Open(ctx, cfg.DatabaseFile(), store.Options{Now: opts.Now, Compare: vercmp.Compare}); err != nil {
+	if c.store, err = store.Open(ctx, cfg.DatabaseFile(), store.Options{Now: opts.Now, Compare: vercmp.OfUpdates}); err != nil {
 		return nil, err
+	}
+	if from, to, ok := c.store.Brought(); ok {
+		c.log.Info("the database was brought to this version. An older one cannot open it any more, only a backup from before", "schema_before", from, "schema", to)
 	}
 	if c.parts, err = c.wire(ctx); err != nil {
 		return nil, err

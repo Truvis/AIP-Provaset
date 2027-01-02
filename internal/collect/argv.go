@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -87,8 +88,8 @@ func shellQuote(s string) string {
 //	'env' 'LC_ALL=C' 'LANG=C' 'PATH=...' 'systemctl' 'is-enabled' '--' 'ssh.service'
 //
 // argv is validated first. An argv that fails validation is never quoted and
-// never sent.
-func shellCommand(argv []string) (string, error) {
+// never sent. prefix stands in front of it, a constant of timelimit.go.
+func shellCommand(argv []string, prefix ...string) (string, error) {
 	if err := validateArgv(argv); err != nil {
 		return "", err
 	}
@@ -97,7 +98,7 @@ func shellCommand(argv []string) (string, error) {
 	for _, e := range commandEnv {
 		words = append(words, shellQuote(e))
 	}
-	for _, a := range argv {
+	for _, a := range slices.Concat(prefix, argv) {
 		words = append(words, shellQuote(a))
 	}
 	return strings.Join(words, " "), nil

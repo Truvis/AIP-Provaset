@@ -433,39 +433,77 @@ class VersionData(base.ScriptTest):
     def signed(self) -> list[str]:
         return [c for c in self.box.calls() if "provaforge.cli release" in c]
 
-    def test_the_container_with_a_network_sees_no_key(self) -> None:
+    def gathered(self) -> list[str]:
+        return [c for c in self.box.calls() if "provaforge.cli gather" in c]
+
+    def test_the_containers_with_a_network_see_no_key(self) -> None:
         # The stand-in signs nothing, so the script stops after the lists.
         result = self.box.run("get-version-data.sh")
         self.assertIn("Debian 12: 5 statements", result.stdout)
-        call = self.bundle()
-        self.assertIn("signing/content,target=/in-use,readonly", call)
-        for option in ("--read-only", "--cap-drop ALL", "no-new-privileges:true"):
-            self.assertIn(option, call)
-        for secret in ("private", "id_ed25519", f"source={self.box.data / 'signing'},", "reports"):
-            self.assertNotIn(secret, call)
+        self.assertIn("This is the first time, and it takes one to two hours", " ".join(result.stdout.split()))
+        self.assertIn("--only programs --only windows --only network", self.gathered()[0])
+        self.assertNotIn("--only", self.bundle())
+        self.assertIn("--hold-back --accept-move new --gathered /work", self.bundle())
+        for call in (self.gathered()[0], self.bundle()):
+            self.assertIn("signing/content,target=/in-use,readonly", call)
+            for option in ("--read-only", "--cap-drop ALL", "no-new-privileges:true"):
+                self.assertIn(option, call)
+            for secret in ("private", "id_ed25519", f"source={self.box.data / 'signing'},", "reports"):
+                self.assertNotIn(secret, call)
         self.assertIn("--bundles /bundles", self.signed()[0])
         self.assertIn("--network none", self.signed()[0])
 
     def test_a_part_of_the_systems(self) -> None:
         self.box.run("get-version-data.sh", "--for", "debian")
         self.assertIn("--only debian --only kev --meta-from debian", self.bundle())
+        self.assertEqual(self.gathered(), [])
+        self.assertNotIn("--gathered", self.bundle())
         self.box.run("get-version-data.sh", "--for", "alpine")
         self.assertIn("--only alpine --only kev --only debian --meta-from debian", self.bundle())
         self.box.run("get-version-data.sh", "--for", "redhat debian")
         self.assertNotIn("--meta-from", self.bundle())
-        self.assertEqual(self.box.run("get-version-data.sh", "--for", "windows").returncode, 2)
 
-    def test_too_many_changes_wait_for_a_person(self) -> None:
+    def test_a_kind_alone(self) -> None:
+        self.box.run("get-version-data.sh", "--for", "windows")
+        self.assertRegex(self.gathered()[0], "gather --work /work --only windows$")
+        self.assertRegex(self.bundle(), "--hold-back --accept-move new --gathered /work --only kev$")
+        self.box.run("get-version-data.sh", "--for", "debian network")
+        self.assertRegex(self.gathered()[1], "--only network$")
+        self.assertIn("--gathered /work --only debian --only kev --meta-from debian", self.bundle())
+        before = len(self.box.calls())
+        for wrong in ("plan9", "debian;id"):
+            self.assertEqual(self.box.run("get-version-data.sh", "--for", wrong).returncode, 2)
+        self.assertEqual(len(self.box.calls()), before)
+
+    def test_makers_that_cannot_be_asked_do_not_stop_the_rest(self) -> None:
+        (self.box.fake / "gather-code").write_text("137")
+        result = self.box.run("get-version-data.sh")
+        self.assertIn("The makers could not be asked (exit code 137). What they said before stays in use.", result.stdout)
+        self.assertIn("a message about a maker", result.stdout)
+        self.assertIn("--gathered /work", self.bundle())
+        self.assertEqual(len(self.signed()), 1)
+
+    def test_what_was_held_back_waits_for_a_person_and_the_rest_goes_on(self) -> None:
         self.assertRefused(self.box.run("get-version-data.sh", "--accept"), "No data was held back")
-        (self.box.fake / "batch").write_text("  TOO MUCH CHANGED AT ONCE:\n  - rows/debian-12.jsonl.gz: 30%\nHELD-BACK rows/debian-12.jsonl.gz\n")
-        (self.box.fake / "batch-code").write_text("3")
-        result = self.box.run("get-version-data.sh", "--for", "debian")
-        self.assertRefused(result, "THE NEW DATA IS NOT IN USE")
+        (self.box.fake / "signs").write_text("")
+        (self.box.fake / "batch").write_text("  HELD BACK, BECAUSE TOO MUCH CHANGED AT ONCE.\n  - rows/debian-12.jsonl.gz: 30%\nHELD-BACK rows/debian-12.jsonl.gz\n")
+        result = self.box.run("get-version-data.sh", "--for", "debian windows")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("A PART WAS HELD BACK", result.stdout)
         self.assertNotIn("HELD-BACK", result.stdout)
-        self.assertEqual(self.signed(), [])
-        (self.box.fake / "batch-code").write_text("0")
+        self.assertEqual(len(self.signed()), 1)
+        (self.box.fake / "batch").write_text("Debian 12: 5 statements\n")
+        result = self.box.run("get-version-data.sh", "--accept")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("--gathered /work --offline --accept-move rows/debian-12.jsonl.gz --only debian", self.bundle())
+        self.assertEqual(len(self.gathered()), 1)  # the same data that was looked at, and nothing newer
+        self.assertRefused(self.box.run("get-version-data.sh", "--accept"), "No data was held back")
+        # The list of a maker is read again from the disk, and what is no name of a list never becomes a part of a command.
+        (self.box.fake / "batch").write_text("HELD-BACK maker-tomcat\nHELD-BACK maker-x;id\n")
+        self.box.run("get-version-data.sh", "--for", "programs")
         self.box.run("get-version-data.sh", "--accept")
-        self.assertIn("--offline --accept-move rows/debian-12.jsonl.gz --only debian", self.bundle())
+        self.assertRegex(self.gathered()[-1], "--only programs --offline --accept-move maker-tomcat$")
+        self.assertIn("--accept-move maker-tomcat --accept-move rows/maker-tomcat-all --accept-move maker-x;id", self.bundle())
 
     def test_nothing_changes_when_no_list_can_be_read(self) -> None:
         (self.box.fake / "bundle-code").write_text("2")

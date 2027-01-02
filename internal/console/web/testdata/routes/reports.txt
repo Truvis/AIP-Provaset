@@ -1,0 +1,37 @@
+GET    /reports                                      viewer
+POST   /reports                                      operator
+GET    /reports/data/{what}                          viewer
+GET    /reports/{id}                                 viewer
+GET    /reports/{id}/files/{format}                  viewer
+GET    /reports/pictures/{id}                        viewer
+GET    /reports/logos/{id}                           operator
+POST   /reports/{id}                                 operator
+POST   /reports/templates                            operator
+GET    /reports/templates/new                        operator
+GET    /reports/templates/{id}                       operator
+POST   /reports/templates/{id}                       operator
+POST   /reports/templates/{id}/delete                operator
+POST   /reports/plans                                operator
+GET    /reports/plans/new                            operator
+GET    /reports/plans/{id}                           operator
+POST   /reports/plans/{id}                           operator
+POST   /reports/plans/{id}/run                       operator
+POST   /reports/plans/{id}/delete                    operator
+GET    /settings/reports/brands                      operator
+POST   /settings/reports/brands                      operator body=1114112
+GET    /settings/reports/brands/new                  operator
+GET    /settings/reports/brands/{id}                 operator
+POST   /settings/reports/brands/{id}                 operator body=1114112
+POST   /settings/reports/brands/{id}/delete          operator
+GET    /settings/reports/brands/logo/{id}            operator
+GET    /reports/new                                  operator
+GET    /reports/builder                              operator
+GET    /reports/draft                                operator
+GET    /reports/basket                               operator
+GET    /reports/templates                            operator
+GET    /reports/plans                                operator
+GET    /settings/reports                             operator
+GET    /reports/brands                               operator
+GET    /reports/brands/new                           operator
+GET    /reports/brands/{id}                          operator
+GET    /reports/brands/logo/{id}                     operator

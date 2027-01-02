@@ -37,8 +37,11 @@ type connection struct {
 	keyErr    error // HostKeys.Verify refused
 	verified  bool  // the host key is the approved one
 	signErr   error // the stored key could not be used
-	entered   bool  // logged in
-	collected bool  // the facts were read
+	keyName   string
+	log       *model.Tracer // for the connections to a web address
+	dials     int
+	entered   bool // logged in
+	collected bool // the facts were read
 }
 
 func (c *connection) set(f func()) {
@@ -141,12 +144,20 @@ func (e *Engine) dial(work context.Context, c *connection) func(ctx context.Cont
 		ctx, cancel := context.WithCancel(ctx)
 		defer cancel()
 		defer context.AfterFunc(work, cancel)()
+		begin := time.Now()
 		conn, err := e.opts.Dialer.DialContext(ctx, network, address)
+		level := model.TraceNormal
 		c.set(func() {
 			if c.dialErr = err; err == nil {
 				c.dialed = true
 			}
+			if c.dials++; c.dials == 1 {
+				level = model.TraceSteps // the others are to the same place
+			}
 		})
+		if c.kind == core.AccessWeb { // over SSH the transport writes it down
+			collect.TraceDial(c.log, level, begin, address, conn, err)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -177,8 +188,13 @@ var rest time.Duration
 // transport. An error means that there is no way, and it is the machine or the
 // console that somebody has to look at.
 func (e *Engine) connect(ctx context.Context, m core.Machine) (*connection, scan.Options, error) {
+	return e.connectWith(ctx, m, core.CareNormal)
+}
+
+// connectWith is connect with the care of a scan.
+func (e *Engine) connectWith(ctx context.Context, m core.Machine, care core.CareProfile) (*connection, scan.Options, error) {
 	c := &connection{kind: m.Kind}
-	opts := scan.Options{Concurrency: 1, TargetTimeout: e.opts.MachineTimeout, Now: e.now, Warn: &logWriter{log: e.log, machine: m.Name},
+	opts := scan.Options{Concurrency: 1, NoThreatReports: e.opts.Content.noThreatReports.Load(), TargetTimeout: e.opts.MachineTimeout, Now: e.now, Warn: &logWriter{log: e.log, machine: m.Name},
 		OnStep: func(_ string, s scan.Step) {
 			c.set(func() { c.entered, c.collected = true, s >= scan.StepCheck })
 		}}
@@ -200,14 +216,24 @@ func (e *Engine) connect(ctx context.Context, m core.Machine) (*connection, scan
 		if err != nil {
 			return c, opts, err
 		}
-		opts.Open = collect.OpenOptions{SSHSigner: signer, SSHHostKeyTypes: types, ConnectTimeout: e.opts.connect, Rest: rest, Dial: e.dial(ctx, c),
+		opts.Open = collect.OpenOptions{SSHSigner: signer, SSHKeyName: c.keyName, SSHHostKeyTypes: types, ConnectTimeout: e.opts.connect, Dial: e.dial(ctx, c),
 			SSHHostKey: func(ctx context.Context, _, keyType string, key []byte) error {
 				err := e.opts.HostKeys.Verify(ctx, self, m.ID, keyType, key)
 				c.set(func() { c.keyErr, c.verified = err, err == nil })
 				return err
 			}}
+		e.restWith(&opts.Open, care)
 	}
 	return c, opts, nil
+}
+
+// restWith sets the pauses between two questions. Gentle ones get a third of the time that a
+// machine has, so that they are never the reason why its scan does not end.
+func (e *Engine) restWith(o *collect.OpenOptions, care core.CareProfile) {
+	o.Rest, o.Gentle, o.GentleFor = rest, care == core.CareCareful, e.opts.MachineTimeout/3
+	if care == core.CareThorough {
+		o.Rest = -1
+	}
 }
 
 // allowed holds the kinds of targets against section 5 of the contract once
@@ -246,6 +272,7 @@ func (e *Engine) signer(ctx context.Context, c *connection, m core.Machine) (cry
 	if err != nil {
 		return nil, err
 	}
+	c.keyName = cred.Name
 	public, _, _, _, err := ssh.ParseAuthorizedKey([]byte(cred.PublicKey))
 	if err != nil {
 		return nil, fmt.Errorf("the public half of the key %s cannot be read: %w", cred.Name, err)
@@ -261,6 +288,49 @@ func (e *Engine) signer(ctx context.Context, c *connection, m core.Machine) (cry
 		}
 		return err
 	}}, nil
+}
+
+// record puts the log of a run into everything that writes one.
+func (j *job) record(c *connection, opts *scan.Options) {
+	if j.log == nil {
+		return
+	}
+	log := j.log.Tracer()
+	c.log = log
+	opts.Trace = func(string) *model.Tracer { return log }
+	if w, ok := opts.Warn.(*logWriter); ok {
+		w.run = j.log
+	}
+}
+
+// levelOf is the level of the log for one machine: the usual one of the console, what
+// somebody has chosen for the scan, or everything while a person looks at the
+// machine.
+func levelOf(ctx context.Context, rd core.Reader, s core.Scan, m core.Machine, now time.Time) core.LogLevel {
+	level := core.LogNormal
+	if x, err := rd.Setting(ctx, core.SettingLogLevel); err == nil && string(x.Value) == `"`+string(core.LogSteps)+`"` {
+		level = core.LogSteps
+	}
+	if s.LogLevel != "" {
+		level = s.LogLevel
+	}
+	watches, err := rd.LogWatches(ctx, now)
+	if err == nil && slices.ContainsFunc(watches, func(w core.LogWatch) bool { return w.Machine.ID == m.ID }) {
+		level = core.LogEverything
+	}
+	return level
+}
+
+// Log implements core.Engine: the log of a machine that is being scanned now.
+func (e *Engine) Log(_ context.Context, scanID string, position, after int) (*core.LiveLog, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if r := e.runs[scanID]; r != nil {
+		if j := r.running[position]; j != nil {
+			return j.log.Live(after), nil
+		}
+	}
+	return nil, nil
 }
 
 var errNoKey = &core.Error{Code: core.CodeConflict, Message: "No SSH key was chosen for this machine."}

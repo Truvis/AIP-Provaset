@@ -31,6 +31,9 @@ type ResultText struct {
 	Severity   model.Severity    `json:"severity"`
 	References []model.Reference `json:"references"`
 	Exploited  *model.Exploited  `json:"exploited,omitempty"`
+	// ThreatReports are the links of docs/INTEL.md. A database of version 1 has
+	// none.
+	ThreatReports []model.ThreatReport `json:"threat_reports,omitempty"`
 }
 
 // flawID stands for the id of the flaw in a shape.
@@ -44,14 +47,15 @@ func Splits(f *model.Finding) bool {
 
 // TextOf is what a result says about its flaw. The title goes with it.
 func TextOf(f *model.Finding) ResultText {
-	return ResultText{Severity: f.Severity, References: append([]model.Reference{}, f.References[1:]...), Exploited: f.Exploited}
+	return ResultText{Severity: f.Severity, References: append([]model.Reference{}, f.References[1:]...), Exploited: f.Exploited, ThreatReports: f.ThreatReports}
 }
 
 // ShapeOf is what a result says about the package and the machine.
 func ShapeOf(f *model.Finding) model.Finding {
 	s := *f
 	s.Normalize()
-	s.ID, s.Title, s.Severity, s.Priority, s.KEV, s.Exploited = "", "", model.Severity{}, "", false, nil
+	// Whether the thing is in use is of the machine and of the flaw. It is kept beside both.
+	s.ID, s.Title, s.Severity, s.Priority, s.KEV, s.Exploited, s.ThreatReports, s.InUse = "", "", model.Severity{}, "", false, nil, nil, nil
 	first := f.References[0]
 	first.URL = strings.ReplaceAll(first.URL, f.ID, flawID)
 	s.References = []model.Reference{first}
@@ -66,7 +70,7 @@ func ShapeOf(f *model.Finding) model.Finding {
 // JoinResult puts the parts together again.
 func JoinResult(id, title string, kev bool, shape model.Finding, text ResultText) *model.Finding {
 	f := shape
-	f.ID, f.Title, f.Severity, f.Priority, f.Exploited, f.KEV = id, title, text.Severity, text.Severity.Label, text.Exploited, kev
+	f.ID, f.Title, f.Severity, f.Priority, f.Exploited, f.ThreatReports, f.KEV = id, title, text.Severity, text.Severity.Label, text.Exploited, text.ThreatReports, kev
 	f.References = nil
 	for _, r := range shape.References {
 		r.URL = strings.ReplaceAll(r.URL, flawID, id)
@@ -120,18 +124,26 @@ type storedTarget struct {
 	Target *model.TargetReport `json:"target"`
 	Shapes []model.Finding     `json:"shapes,omitempty"`
 	Rows   []storedRow         `json:"rows,omitempty"`
+	Uses   []model.Use         `json:"uses,omitempty"`
 }
 
-// storedRow is an id and the place of its shape.
+// storedRow is an id, the place of its shape, and one more than the place of its use. 0 is
+// a finding that says nothing about its use.
 type storedRow struct {
 	id    string
 	shape int
+	use   int
 }
 
-func (r storedRow) MarshalJSON() ([]byte, error) { return json.Marshal([]any{r.id, r.shape}) }
+func (r storedRow) MarshalJSON() ([]byte, error) {
+	if r.use == 0 {
+		return json.Marshal([]any{r.id, r.shape})
+	}
+	return json.Marshal([]any{r.id, r.shape, r.use})
+}
 
 func (r *storedRow) UnmarshalJSON(data []byte) error {
-	return json.Unmarshal(data, &[]any{&r.id, &r.shape})
+	return json.Unmarshal(data, &[]any{&r.id, &r.shape, &r.use})
 }
 
 type storedEnd struct {
@@ -161,7 +173,7 @@ func (p *ReportPacker) Add(position int, tr model.TargetReport) error {
 	tr = one.Targets[0]
 	stored := storedTarget{Target: &tr}
 	whole := []model.Finding{}
-	keys, digests := map[ShapeKey]int{}, map[string]int{}
+	keys, digests, uses := map[ShapeKey]int{}, map[string]int{}, map[model.Use]int{}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.texts == nil {
@@ -200,7 +212,15 @@ func (p *ReportPacker) Add(position int, tr model.TargetReport) error {
 				keys[key] = place
 			}
 		}
-		stored.Rows = append(stored.Rows, storedRow{f.ID, place})
+		row := storedRow{id: f.ID, shape: place}
+		if u := f.InUse; u != nil {
+			if row.use = uses[*u]; row.use == 0 {
+				stored.Uses = append(stored.Uses, *u)
+				row.use = len(stored.Uses)
+				uses[*u] = row.use
+			}
+		}
+		stored.Rows = append(stored.Rows, row)
 	}
 	tr.Findings = whole
 	data, err := json.Marshal(stored)
@@ -221,7 +241,10 @@ func (p *ReportPacker) Add(position int, tr model.TargetReport) error {
 
 func sameText(t ResultText, f *model.Finding) bool {
 	a, b := t.Severity, f.Severity
-	return a.Label == b.Label && a.Vector == b.Vector && (a.CVSSv3 == nil) == (b.CVSSv3 == nil) && (a.CVSSv3 == nil || *a.CVSSv3 == *b.CVSSv3) && slices.Equal(t.References, f.References[1:])
+	return a.Label == b.Label && a.Vector == b.Vector && (a.CVSSv3 == nil) == (b.CVSSv3 == nil) && (a.CVSSv3 == nil || *a.CVSSv3 == *b.CVSSv3) && slices.Equal(t.References, f.References[1:]) &&
+		slices.EqualFunc(t.ThreatReports, f.ThreatReports, func(a, b model.ThreatReport) bool {
+			return a.Publisher == b.Publisher && a.Report == b.Report && a.ReadAt.Equal(b.ReadAt)
+		})
 }
 
 // Remove takes a machine out again.
@@ -326,10 +349,14 @@ func WriteScanReport(w io.Writer, packed []byte) error {
 		}
 		for _, r := range x.Rows {
 			text, known := texts[r.id]
-			if !known || r.shape < 0 || r.shape >= len(x.Shapes) {
+			if !known || r.shape < 0 || r.shape >= len(x.Shapes) || r.use < 0 || r.use > len(x.Uses) {
 				return damaged(fmt.Errorf("a part of %s is missing", r.id))
 			}
-			x.Target.Findings = append(x.Target.Findings, *JoinResult(r.id, text.Title, text.KEV, x.Shapes[r.shape], text.Text))
+			f := JoinResult(r.id, text.Title, text.KEV, x.Shapes[r.shape], text.Text)
+			if r.use > 0 {
+				f.InUse = &x.Uses[r.use-1]
+			}
+			x.Target.Findings = append(x.Target.Findings, *f)
 		}
 		slices.SortStableFunc(x.Target.Findings, func(a, b model.Finding) int { return strings.Compare(a.ID, b.ID) })
 		data, err := json.Marshal(x.Target)

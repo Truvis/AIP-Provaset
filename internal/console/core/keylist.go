@@ -62,9 +62,7 @@ func readFingerprints(text string) ([]fingerprintLine, error) {
 		if line == "" || line[0] == '#' || line[0] == '@' { // comments, and authorities and revoked keys of known_hosts
 			continue
 		}
-		if l, ok := readFingerprint(line); ok {
-			out = append(out, l)
-		}
+		out = append(out, readFingerprint(line)...)
 		md5 = md5 || strings.Contains(line, "MD5:")
 		if len(out) > maxKeyLines {
 			return nil, Invalidf("text", "At most %d lines can be compared at a time.", maxKeyLines)
@@ -79,49 +77,71 @@ func readFingerprints(text string) ([]fingerprintLine, error) {
 	return nil, Invalidf("text", "There is no fingerprint in this text. Paste the line that ssh-keygen -l prints. It has a part that starts with SHA256:.")
 }
 
-func readFingerprint(line string) (fingerprintLine, bool) {
+// readFingerprint reads what one line has. That can be several keys: a field of one line makes
+// spaces of the line breaks in what somebody pastes.
+func readFingerprint(line string) []fingerprintLine {
 	fields := strings.Fields(line)
+	if len(fields) == 1 && isSum(strings.TrimRight(fields[0], "=")) {
+		fields[0] = "SHA256:" + fields[0]
+	}
+	var out []fingerprintLine
 	// ssh-keygen -l, or a fingerprint alone.
+	var at []int
 	for i, f := range fields {
-		sum, ok := strings.CutPrefix(f, "SHA256:")
-		if !ok && !(len(fields) == 1 && isSum(f)) {
-			continue
+		if strings.HasPrefix(f, "SHA256:") {
+			at = append(at, i)
 		}
-		sum = strings.TrimRight(sum, "=")
+	}
+	for n, i := range at {
+		sum := strings.TrimRight(strings.TrimPrefix(fields[i], "SHA256:"), "=")
 		if !isSum(sum) {
-			return fingerprintLine{}, false
+			continue
 		}
 		l := fingerprintLine{fingerprint: "SHA256:" + sum}
 		rest := fields[i+1:]
+		if n+1 < len(at) { // the next key begins with its length
+			if rest = fields[i+1 : at[n+1]]; len(rest) > 0 && strings.Trim(rest[len(rest)-1], "0123456789") == "" {
+				rest = rest[:len(rest)-1]
+			}
+		}
 		if n := len(rest); n > 0 && strings.HasPrefix(rest[n-1], "(") && strings.HasSuffix(rest[n-1], ")") {
 			l.kind = keyKind(strings.Trim(rest[n-1], "()"))
 			rest = rest[:n-1]
 		}
 		l.addHosts(strings.Join(rest, ","))
-		return l, true
+		out = append(out, l)
+	}
+	if len(at) > 0 {
+		return out
 	}
 	// A public key, with the names in front or a comment behind.
 	for i, f := range fields {
-		if !strings.HasPrefix(f, "ssh-") && !strings.HasPrefix(f, "ecdsa-") || i+1 >= len(fields) || i > 1 {
-			continue
+		if (strings.HasPrefix(f, "ssh-") || strings.HasPrefix(f, "ecdsa-")) && i+1 < len(fields) && (i <= 1 || len(at) > 0) {
+			at = append(at, i)
 		}
+	}
+	for n, i := range at {
 		raw, err := base64.StdEncoding.DecodeString(fields[i+1])
 		if err != nil {
-			return fingerprintLine{}, false
+			continue
 		}
 		key, err := ssh.ParsePublicKey(raw)
-		if err != nil || key.Type() != f {
-			return fingerprintLine{}, false
+		if err != nil || key.Type() != fields[i] {
+			continue
 		}
-		l := fingerprintLine{fingerprint: ssh.FingerprintSHA256(key), kind: keyKind(f)}
-		if i == 1 {
-			l.addHosts(fields[0])
+		l := fingerprintLine{fingerprint: ssh.FingerprintSHA256(key), kind: keyKind(fields[i])}
+		if at[0] == 1 {
+			l.addHosts(fields[i-1])
 		} else {
-			l.addHosts(strings.Join(fields[2:], ","))
+			end := len(fields)
+			if n+1 < len(at) {
+				end = at[n+1]
+			}
+			l.addHosts(strings.Join(fields[i+2:max(i+2, end)], ","))
 		}
-		return l, true
+		out = append(out, l)
 	}
-	return fingerprintLine{}, false
+	return out
 }
 
 // isSum reports whether s is a SHA-256 in base64 without padding.
@@ -149,8 +169,7 @@ func (l *fingerprintLine) addHosts(list string) {
 
 // keyList is a pasted text next to the machines of the inventory.
 type keyList struct {
-	lines    []fingerprintLine
-	machines map[string]Machine
+	lines []fingerprintLine
 	// named has the lines that name a machine and no other one, by its id.
 	named map[string][]int
 	// several has, for a line whose name fits more than one machine, the ids
@@ -161,7 +180,7 @@ type keyList struct {
 }
 
 func newKeyList(lines []fingerprintLine, machines []Machine) (*keyList, error) {
-	l := &keyList{lines: lines, machines: map[string]Machine{}, named: map[string][]int{}, several: map[int]map[string]bool{}, owner: make([]string, len(lines))}
+	l := &keyList{lines: lines, named: map[string][]int{}, several: map[int]map[string]bool{}, owner: make([]string, len(lines))}
 	full, short := map[string]map[string]bool{}, map[string]map[string]bool{} // name to ids
 	add := func(to map[string]map[string]bool, name, id string) {
 		if name == "" {
@@ -173,7 +192,6 @@ func newKeyList(lines []fingerprintLine, machines []Machine) (*keyList, error) {
 		to[name][id] = true
 	}
 	for _, m := range machines {
-		l.machines[m.ID] = m
 		add(full, strings.ToLower(m.Name), m.ID)
 		add(full, knownHostsName(m), m.ID)
 		add(short, shortName(m.Name), m.ID)
@@ -320,4 +338,31 @@ func (l *keyList) single(k HostKey) (*KeyComparison, error) {
 		return nil, Invalidf("text", "The machine has shown its %s key, and this is another kind of key. Print the right one: ssh-keygen -l -f /etc/ssh/ssh_host_%s_key.pub", strings.ToUpper(kind), kind)
 	}
 	return other, nil
+}
+
+// CompareKeys compares keys that machines have shown with a text that somebody pasted. alone says
+// that the text is for the one key. machines are all that it can name. The answer has a place
+// for every key, nil for one about which the text says nothing.
+func CompareKeys(keys []HostKey, alone bool, machines []Machine, text string) ([]*KeyComparison, error) {
+	lines, err := readFingerprints(text)
+	if err != nil {
+		return nil, err
+	}
+	list, err := newKeyList(lines, machines)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*KeyComparison, len(keys))
+	if alone {
+		out[0], err = list.single(keys[0])
+		return out, err
+	}
+	shown := map[string]int{} // how many of the keys have a fingerprint
+	for _, k := range keys {
+		shown[k.Fingerprint]++
+	}
+	for i, k := range keys {
+		out[i] = list.among(k, shown[k.Fingerprint] > 1)
+	}
+	return out, nil
 }

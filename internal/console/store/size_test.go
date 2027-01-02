@@ -2,6 +2,7 @@ package store
 
 import (
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -43,7 +44,7 @@ var releases = []core.Fix{
 	{Kind: core.FixUpdate, Ecosystem: model.EcosystemAPK, Distro: "alpine", Release: "3.20"},
 }
 
-func detectionID(n int) string { return fmt.Sprintf("CVE-%d-%05d", 2019+n%8, n) }
+func detectionID(n int) string { return fmt.Sprintf("CVE-%d-%d", 2019+n%8, 10000+n) }
 
 // madeFinding is detection n on a machine, as a scan would report it.
 func madeFinding(machine, n int) *model.Finding {
@@ -141,6 +142,22 @@ func fill(t testing.TB, s *Store, z size) []core.Machine {
 			return tx.SaveFindings(ctx, changes, anna)
 		})
 	}
+	// What is known about attacks. Most flaws have no report, one in eight has
+	// public code, and one in fifty was never looked up.
+	states := map[string]core.AttackState{}
+	for n := range 8000 {
+		a := core.AttackState{Answer: core.AttackNoReport, Assessed: n%2 == 0}
+		switch {
+		case n%20 == 0:
+			a = core.AttackState{Answer: core.AttackUsed, Listed: true, Assessed: true, Ransomware: n%100 == 0, Since: "2025-03-01"}
+		case n%50 == 1:
+			continue
+		case n%8 == 3:
+			a.Answer = core.AttackCodePublic
+		}
+		states[detectionID(n)] = a
+	}
+	update(t, s, func(tx core.Tx) error { return tx.SaveAttackStates(ctx, states) })
 	// Risks that were accepted: one detection everywhere, one on a tag, and
 	// single findings.
 	update(t, s, func(tx core.Tx) error {
@@ -427,6 +444,38 @@ const timingEnv = "PROVASET_TIMING"
 // bar is the time a whole list page may take at the 95th percentile.
 const bar = 300 * time.Millisecond
 
+// TestFillForPages only fills a file, for TestTimesOfThePages of
+// internal/console on a machine with little room: the 500 machines and 50,000
+// open findings, but 30,000 closed ones, which make 200 MB instead of 1.4 GB.
+//
+//	PROVASET_FILL=/path/to/pages.db go test ./internal/console/store -run TestFillForPages -timeout 30m
+func TestFillForPages(t *testing.T) {
+	path := os.Getenv("PROVASET_FILL")
+	if path == "" {
+		t.Skip("set PROVASET_FILL to the file that should be made")
+	}
+	s := openAt(t, path, &clock{now})
+	fill(t, s, size{manyMachines, openOnEach, 60, 120})
+	// What fill writes has no scan behind it, and the time line would take it for
+	// the work of people. The history cannot be changed, so its guard goes away
+	// for a moment.
+	var guard, name string
+	if err := s.write.QueryRow("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'finding_events' AND sql LIKE '%BEFORE UPDATE%'").Scan(&name, &guard); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		"DROP TRIGGER " + name,
+		"CREATE TEMP TABLE days AS SELECT seq, finished_at AS ended FROM scans", "CREATE INDEX temp.days_ended ON days(ended)",
+		"UPDATE finding_events SET scan = (SELECT seq FROM days WHERE ended <= finding_events.at ORDER BY ended DESC LIMIT 1) WHERE kind IN ('opened', 'resolved', 'retired')",
+		"UPDATE finding_spans SET start_scan = (SELECT seq FROM days WHERE ended <= finding_spans.start_at ORDER BY ended DESC LIMIT 1)",
+		guard, "PRAGMA wal_checkpoint(TRUNCATE)",
+	} {
+		if _, err := s.write.Exec(q); err != nil {
+			t.Fatalf("%.60s: %v", q, err)
+		}
+	}
+}
+
 // TestPageTimes is the speed test of CONSOLE.md section 14. It is off by
 // default: it takes minutes, and another program on the same cores or the
 // race detector can make it fail.
@@ -668,5 +717,74 @@ func BenchmarkPages(b *testing.B) {
 				})
 			}
 		})
+	}
+}
+
+// TestGroupsAnswerTheSame: the numbers of a group come from the tables that are
+// corrected, or from a look at every finding. Both must say the same for every
+// pair of levels.
+func TestGroupsAnswerTheSame(t *testing.T) {
+	s := openAt(t, filepath.Join(t.TempDir(), "console.db"), &clock{now})
+	fill(t, s, size{12, 40, 20, 30})
+	defer func(n int) { fewFindings = n }(fewFindings)
+	yes := true
+	for i, f := range []core.FindingFilter{{}, {}, {Tags: []string{"prod"}}, {Owners: []string{"DB TEAM", "owner 3"}}, {NoOwner: true}, {KEV: &yes}, {Attacks: []core.Attack{core.AttackCodePublic, core.AttackNotKnown}}} {
+		if f.States = []core.FindingState{core.FindingOpen}; i > 0 { // groups have open findings only
+			f.States = append(f.States, core.FindingAccepted, core.FindingFalseAlarm)
+		}
+		for _, by := range append([]core.GroupBy{core.ByNothing}, core.GroupBys()...) {
+			for _, then := range append([]core.GroupBy{core.ByNothing}, core.GroupBys()...) {
+				if by == then && by != core.ByNothing || by == core.ByNothing && then != by {
+					continue
+				}
+				var got [2]map[core.GroupCell]int
+				var sizes [2][]core.GroupSize
+				for i, few := range []int{0, 1 << 30} {
+					fewFindings, got[i] = few, map[core.GroupCell]int{}
+					for _, c := range get(t, s, func(r core.Reader) ([]core.GroupCell, error) { return r.GroupCells(ctx, f, by, then) }) {
+						n, late := c.N, c.Late
+						if c.N, c.Late, c.Priority = 0, 0, ""; n > 0 {
+							got[i][c] += n
+						}
+						if late > 0 {
+							got[i][core.GroupCell{Key: c.Key, Sub: c.Sub, Verdict: "late"}] += late
+						}
+					}
+					sizes[i] = get(t, s, func(r core.Reader) ([]core.GroupSize, error) { return r.GroupSizes(ctx, f, by, then) })
+				}
+				if len(got[0]) == 0 && f.KEV == nil && !f.NoOwner {
+					t.Errorf("tags %v, owners %v, by %s and %s: no numbers", f.Tags, f.Owners, by, then)
+				}
+				if !maps.Equal(got[0], got[1]) {
+					differ := []core.GroupCell{}
+					for c := range got[1] {
+						if got[0][c] != got[1][c] {
+							differ = append(differ, c)
+						}
+					}
+					t.Errorf("tags %v, owners %v, by %s and %s: the tables and the findings have %d and %d cells, and %d differ: %+v", f.Tags, f.Owners, by, then, len(got[0]), len(got[1]), len(differ), differ[:min(1, len(differ))])
+				}
+				if then == core.ByNothing { // the numbers alone, without what is late
+					alone := map[core.GroupCell]int{}
+					for _, c := range get(t, s, func(r core.Reader) ([]core.GroupCell, error) { return r.GroupNumbers(ctx, f, by) }) {
+						n := c.N
+						c.N, c.Late, c.Priority = 0, 0, ""
+						alone[c] += n
+					}
+					for c, n := range got[1] {
+						if c.Verdict != "late" && alone[c] != n {
+							t.Errorf("tags %v, by %s: %+v has %d findings, and %d in the numbers alone", f.Tags, by, c, n, alone[c])
+						}
+						delete(alone, c)
+					}
+					if len(alone) > 0 {
+						t.Errorf("tags %v, by %s: the numbers alone have more: %+v", f.Tags, by, alone)
+					}
+				}
+				if !slices.Equal(sizes[0], sizes[1]) {
+					t.Errorf("tags %v, owners %v, by %s and %s: %d and %d sizes", f.Tags, f.Owners, by, then, len(sizes[0]), len(sizes[1]))
+				}
+			}
+		}
 	}
 }

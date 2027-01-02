@@ -59,6 +59,9 @@ type WorkChange struct {
 	// DueAt sets a date of its own. The zero time goes back to the date of
 	// the target policy.
 	DueAt *time.Time
+	// ByTask is set when a task writes to its findings. The history has
+	// ReasonTask then.
+	ByTask bool
 }
 
 // Empty reports whether the change does nothing.

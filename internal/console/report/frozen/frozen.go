@@ -10,6 +10,7 @@
 package frozen
 
 import (
+	"sync"
 	"time"
 
 	"provaset/internal/console/core"
@@ -28,23 +29,31 @@ type Document struct {
 	Type    core.ReportType `json:"type"`
 	Title   string          `json:"title"`
 	Intro   string          `json:"intro,omitempty"`
+	// CoverNote is the text below the title.
+	CoverNote string `json:"cover_note,omitempty"`
 	// Handling says how the report may be passed on.
 	Handling string `json:"handling,omitempty"`
 	// Owner is set for a report about the findings of one owner.
 	Owner string `json:"owner,omitempty"`
+	// NoOwner is set for the one about what nobody owns.
+	NoOwner bool `json:"no_owner,omitempty"`
 	// Sections are the sections in their order, without the first and the
 	// last one, which are always there. Columns are the chosen columns of the
 	// list, none for all.
-	Sections []string      `json:"sections"`
-	Columns  []string      `json:"columns,omitempty"`
-	Zone     string        `json:"zone"`
-	PageSize core.PageSize `json:"page_size"`
-	Brand    Brand         `json:"brand"`
-	Made     Made          `json:"made"`
+	Sections []string `json:"sections"`
+	Columns  []string `json:"columns,omitempty"`
+	// Items are the parts of a custom report. Sections is then empty.
+	Items    []core.ReportItem `json:"items,omitempty"`
+	Zone     string            `json:"zone"`
+	PageSize core.PageSize     `json:"page_size"`
+	Brand    Brand             `json:"brand"`
+	Made     Made              `json:"made"`
 	// AsOf is the moment the data was read.
-	AsOf   time.Time `json:"as_of"`
-	Period *Period   `json:"period,omitempty"`
-	Scope  Scope     `json:"scope"`
+	AsOf time.Time `json:"as_of"`
+	// Clock is set when the clock of the server did not fit what was stored.
+	Clock  core.ClockDoubt `json:"clock,omitzero"`
+	Period *Period         `json:"period,omitempty"`
+	Scope  Scope           `json:"scope"`
 
 	Content  Content        `json:"content"`
 	Machines MachineNumbers `json:"machines"`
@@ -60,6 +69,7 @@ type Document struct {
 	Trend      []Day        `json:"trend,omitempty"`
 	Flow       *Flow        `json:"flow,omitempty"`
 	Groups     *Groups      `json:"groups,omitempty"`
+	Asks       []Ask        `json:"asks,omitempty"`
 	NotChecked []NotChecked `json:"not_checked,omitempty"`
 	Updates    []Update     `json:"updates,omitempty"`
 	Settings   []Setting    `json:"settings,omitempty"`
@@ -70,6 +80,9 @@ type Document struct {
 	Accepted   *Accepted    `json:"accepted,omitempty"`
 	Coverage   *Coverage    `json:"coverage,omitempty"`
 	Evidence   *Evidence    `json:"evidence,omitempty"`
+	Brief      *Brief       `json:"brief,omitempty"`
+	// Work is what the types of core.ReportKinds have, and nothing else of the lists above.
+	Work *Work `json:"work,omitempty"`
 
 	// MachineList has the machines of the scope, by id. The lists name a
 	// machine by its position here.
@@ -79,6 +92,78 @@ type Document struct {
 	FindingList []Finding `json:"finding_list,omitempty"`
 	// Chains are the checks behind the most urgent findings, by finding id.
 	Chains map[string]Chain `json:"chains,omitempty"`
+	// Scans are the scans that the rows of a custom report name, when it puts
+	// rows together by them.
+	Scans map[string]ScanRef `json:"scans,omitempty"`
+}
+
+// Brief is a threat brief: one flaw on the machines of the scope.
+type Brief struct {
+	ID       string         `json:"id"`
+	Title    string         `json:"title"`
+	Package  string         `json:"package,omitempty"`
+	Severity model.Severity `json:"severity"`
+	// Known is false when neither the content nor a list of attacks names it.
+	Known bool `json:"known"`
+	// Have, Unknown and Clear add up to the enabled machines of the scope.
+	// NotRead are those of Unknown that no scan could read.
+	Have    int                   `json:"have"`
+	Unknown int                   `json:"unknown"`
+	Clear   int                   `json:"clear"`
+	NotRead int                   `json:"not_read"`
+	Late    int                   `json:"late"`
+	States  map[core.CVEState]int `json:"states"`
+	// Machines has every one of them, those that have it first.
+	Machines   []BriefMachine       `json:"machines"`
+	WhyUnknown []BriefReason        `json:"why_unknown,omitempty"`
+	Fixed      []core.FlawStatement `json:"fixed"`
+	Attacks    core.AttackRecord    `json:"attacks"`
+	// Links are reports of the organisation whose label allows it. LinksLeftOut
+	// have a stricter label than LinksUpTo, or none. The report does not name them.
+	Links        []BriefLink   `json:"links"`
+	LinksLeftOut int           `json:"links_left_out"`
+	LinksUpTo    core.Handling `json:"links_up_to"`
+	From         string        `json:"links_from,omitempty"`
+}
+
+// BriefMachine is the answer about the flaw on one machine.
+type BriefMachine struct {
+	Machine   int             `json:"machine"` // position in Document.MachineList
+	Platform  string          `json:"platform,omitempty"`
+	Mark      model.WhyMark   `json:"has_it"`
+	Answer    model.WhyAnswer `json:"answer"`
+	State     core.CVEState   `json:"state,omitempty"`
+	Reason    string          `json:"reason"`
+	Package   string          `json:"package,omitempty"`
+	Installed string          `json:"installed_version,omitempty"`
+	Fixed     string          `json:"fixed_version,omitempty"`
+	Finding   string          `json:"finding_id,omitempty"`
+	DueAt     time.Time       `json:"due_at,omitzero"`
+	Late      bool            `json:"late,omitempty"`
+	Work      core.WorkState  `json:"work_state,omitempty"`
+	// Applies is the answer to "does it apply here", Why its reason. Trouble, Paused and
+	// ReadAt say how old the answer is. A brief of before has none of them.
+	Applies core.Answer  `json:"applies,omitempty"`
+	Why     string       `json:"why,omitempty"`
+	Trouble core.Trouble `json:"trouble,omitempty"`
+	Paused  bool         `json:"paused,omitempty"`
+	ReadAt  time.Time    `json:"read_at,omitzero"`
+}
+
+// BriefReason is why nothing is known about some machines.
+type BriefReason struct {
+	Reason   string `json:"reason"`
+	Machines int    `json:"machines"`
+}
+
+// BriefLink is a link to a report of the organisation.
+type BriefLink struct {
+	Title    string        `json:"title"`
+	URL      string        `json:"url"`
+	Kind     core.LinkKind `json:"kind"`
+	Day      time.Time     `json:"day,omitzero"`
+	Owner    string        `json:"owner,omitempty"`
+	Handling core.Handling `json:"handling,omitempty"`
 }
 
 // Brand is the sender of the report as it was when the report was made.
@@ -119,6 +204,28 @@ type Scope struct {
 	Verdicts   []model.Verdict `json:"verdicts,omitempty"`
 	Priorities []model.Level   `json:"priorities,omitempty"`
 	KEVOnly    bool            `json:"kev_only,omitempty"`
+	// Picked is set when somebody chose the content one by one.
+	Picked *Picked `json:"picked,omitempty"`
+}
+
+// Picked says what somebody chose one by one: numbers, and names where there
+// are few.
+type Picked struct {
+	Findings   int      `json:"findings,omitempty"`
+	Machines   int      `json:"machines,omitempty"`
+	Detections []string `json:"detections,omitempty"`
+	Updates    []string `json:"updates,omitempty"` // package and system
+	// Gone counts findings and machines that were picked and do not exist any
+	// more, or are outside of the scope.
+	Gone int `json:"gone,omitempty"`
+	// Closed counts findings that were picked and are not open any more.
+	Closed int `json:"closed,omitempty"`
+}
+
+// ScanRef is a scan that rows are put together by.
+type ScanRef struct {
+	At      time.Time `json:"at"`
+	Content int64     `json:"content_version"`
 }
 
 // Content is the detection content that the console used then.
@@ -133,6 +240,13 @@ type Content struct {
 	// newest first. More than one means that some machines wait for a scan
 	// with the present content.
 	ScanVersions []int64 `json:"scan_versions,omitempty"`
+	// AttacksMissing says why the lists about attacks give no answer, "" when they do and
+	// in a report from before. A number of flaws that attackers use is not a zero then.
+	AttacksMissing string `json:"attacks_missing,omitempty"`
+	// Feeds is how many lists of version data there are, and ApprovedBy who approved one of
+	// them. Both are for the reports of core.ReportKinds.
+	Feeds      int      `json:"version_lists,omitempty"`
+	ApprovedBy []string `json:"version_lists_approved_by,omitempty"`
 }
 
 // CheckedDays is how old a good scan can be for a machine to count as checked.
@@ -177,6 +291,9 @@ type MachineNumbers struct {
 	Restart       int `json:"waiting_for_restart"`
 	NoVersionData int `json:"without_version_data"`
 	Unsupported   int `json:"unsupported"`
+	// NotPicked are machines of the scope that nobody picked. They are in no
+	// other number.
+	NotPicked int `json:"not_picked,omitempty"`
 	// Containers counts checked machines with Machine.Containers.
 	Containers int `json:"with_containers"`
 }
@@ -196,21 +313,39 @@ type FindingNumbers struct {
 	Accepted    int `json:"accepted"`
 	FalseAlarms int `json:"false_alarms"`
 	// LeftOut are open findings of the scope that a filter of the report
-	// leaves out.
-	LeftOut int `json:"left_out"`
+	// leaves out, LeftOutExposed those of them that are exposed.
+	LeftOut        int `json:"left_out"`
+	LeftOutExposed int `json:"left_out_exposed"`
+	// NotPicked are open findings of the scope that are not among those that
+	// somebody chose one by one. They are not in LeftOut.
+	NotPicked        int `json:"not_picked,omitempty"`
+	NotPickedExposed int `json:"not_picked_exposed,omitempty"`
 	// The numbers below are about Open.
-	ByVerdict   []VerdictNumbers `json:"by_verdict"`
-	Exposed     int              `json:"exposed"`
-	ByVersion   int              `json:"exposed_by_version"`
-	KEV         int              `json:"known_exploited"`
-	ExposedKEV  int              `json:"exposed_known_exploited"`
-	ExposedOn   int              `json:"exposed_on_machines"`
-	OpenOn      int              `json:"open_on_machines"`
-	Overdue     int              `json:"overdue"`
-	OverdueExp  int              `json:"overdue_exposed"`
-	OldChecks   int              `json:"on_machines_not_checked"`
-	NotReviewed int              `json:"not_reviewed"`
-	FromFeed    int              `json:"from_version_data"`
+	ByVerdict  []VerdictNumbers `json:"by_verdict"`
+	Exposed    int              `json:"exposed"`
+	ByVersion  int              `json:"exposed_by_version"`
+	KEV        int              `json:"known_exploited"`
+	ExposedKEV int              `json:"exposed_known_exploited"`
+	ExposedOn  int              `json:"exposed_on_machines"`
+	OpenOn     int              `json:"open_on_machines"`
+	// Ended are those of Exposed that are no flaw: a release, a program or a device gets no
+	// security fixes any more. 0 in a report from before.
+	Ended int `json:"exposed_without_support,omitempty"`
+	// UsedFlaws are the flaws of KEV, each counted once. UsedOn are the machines
+	// that have one of them: UsedProven where it is exposed, the others by their
+	// version. On UsedMaybe more machines nobody can tell. All are 0 in a report
+	// that was made before these numbers were kept.
+	UsedFlaws  int `json:"used_flaws,omitempty"`
+	UsedOn     int `json:"used_on_machines,omitempty"`
+	UsedProven int `json:"used_exposed_on_machines,omitempty"`
+	UsedMaybe  int `json:"used_unknown_on_machines,omitempty"`
+	// UsedLost are those of UsedOn that were not checked.
+	UsedLost    int `json:"used_on_machines_not_checked,omitempty"`
+	Overdue     int `json:"overdue"`
+	OverdueExp  int `json:"overdue_exposed"`
+	OldChecks   int `json:"on_machines_not_checked"`
+	NotReviewed int `json:"not_reviewed"`
+	FromFeed    int `json:"from_version_data"`
 	// Summed are open findings that are exposed by version alone and that are
 	// too many to list. Every number about the present has them. No list of
 	// findings, and nothing about the past, has them.
@@ -303,14 +438,34 @@ type Finding struct {
 	NotRun string `json:"not_checked_reason,omitempty"`
 }
 
-// Overdue is the number of whole days that the target date has passed, and
+// Overdue is the number of days of the calendar that the target date has passed, and
 // false when it has not, or when there is none.
-func (f Finding) Overdue(at time.Time) (int, bool) {
-	if f.State != core.FindingOpen || f.DueAt.IsZero() || f.DueAt.After(at) {
+func (f Finding) Overdue(d *Document) (int, bool) {
+	if f.State != core.FindingOpen || f.DueAt.IsZero() || f.DueAt.After(d.AsOf) {
 		return 0, false
 	}
-	return Days(f.DueAt, at), true
+	return d.DaysBetween(f.DueAt, d.AsOf), true
 }
+
+// zones keeps the zones that were read: a list asks for one in every line.
+var zones sync.Map
+
+// Location is the zone of the report.
+func (d *Document) Location() *time.Location {
+	if z, ok := zones.Load(d.Zone); ok {
+		return z.(*time.Location)
+	}
+	z, err := time.LoadLocation(d.Zone)
+	if err != nil {
+		z = time.UTC
+	}
+	zones.Store(d.Zone, z)
+	return z
+}
+
+// DaysBetween counts the days of the calendar between two times, as DaysLeft does: a date
+// has the same distance on a page, in a document and in a list.
+func (d *Document) DaysBetween(from, to time.Time) int { return DaysLeft(from, to, d.Location()) }
 
 // Days is the number of whole days between two moments.
 func Days(from, to time.Time) int {
@@ -318,6 +473,16 @@ func Days(from, to time.Time) int {
 		return 0
 	}
 	return int(to.Sub(from) / (24 * time.Hour))
+}
+
+// DaysLeft is the number of days of the calendar from one date to another, as every page
+// of the console counts them: from Thursday evening to Friday morning it is one.
+func DaysLeft(from, to time.Time, loc *time.Location) int {
+	day := func(t time.Time) time.Time {
+		y, m, d := t.In(loc).Date()
+		return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+	}
+	return max(int(day(to).Sub(day(from))/(24*time.Hour)), 0)
 }
 
 // The chain of checks behind a verdict is a rule of core, and the page of a
@@ -415,16 +580,49 @@ type Groups struct {
 
 // Group is one owner or tag. Its machines are in one of four numbers.
 type Group struct {
-	Name       string `json:"name"` // "" for machines without one
-	Machines   int    `json:"machines"`
-	Exposed    int    `json:"machines_exposed"`
-	Open       int    `json:"machines_with_other_findings"`
-	Nothing    int    `json:"machines_nothing_open"`
-	NotChecked int    `json:"machines_not_checked"`
-	Off        int    `json:"machines_off,omitempty"`
+	Name     string `json:"name"` // "" for machines without one
+	Machines int    `json:"machines"`
+	Exposed  int    `json:"machines_exposed"`
+	// ByVersion are those with an old version and no exposed finding, and Open
+	// all others with an open finding. A report from before this number was kept
+	// has them all in Open.
+	ByVersion  int `json:"machines_exposed_by_version,omitempty"`
+	Open       int `json:"machines_with_other_findings"`
+	Nothing    int `json:"machines_nothing_open"`
+	NotChecked int `json:"machines_not_checked"`
+	Off        int `json:"machines_off,omitempty"`
 	// ExposedFindings and Late count findings.
 	ExposedFindings int `json:"findings_exposed"`
 	Late            int `json:"findings_late"`
+}
+
+// AskKind is a rule by which a report asks for a decision.
+type AskKind string
+
+const (
+	// AskOwner is about exposed machines that have no owner.
+	AskOwner AskKind = "owner"
+	// AskDate is about the owner with the most machines that are exposed through a
+	// flaw that attackers use, and then with the most findings that are late.
+	AskDate AskKind = "date"
+	// AskAccess is about the owner with the most machines that were not checked.
+	AskAccess AskKind = "access"
+)
+
+// Ask is a decision that the report asks for.
+type Ask struct {
+	Kind  AskKind `json:"kind"`
+	Owner string  `json:"owner,omitempty"`
+	// Machines are those that the rule is about, Of all machines of the owner.
+	Machines int `json:"machines"`
+	Of       int `json:"of_machines,omitempty"`
+	// Late are exposed findings past their due date.
+	Late int `json:"late,omitempty"`
+	// Since is when the oldest of the findings was first seen.
+	Since time.Time `json:"since,omitzero"`
+	// Why is the state that most of the machines are in, for AskAccess. An access that
+	// works needs no repair, only a scan. It is empty in a report from before.
+	Why MachineState `json:"why,omitempty"`
 }
 
 // NotChecked are the machines that were not checked for one reason.

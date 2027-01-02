@@ -26,7 +26,10 @@ type config struct {
 	Scan    scanConfig    `yaml:"scan"`
 	SSH     sshConfig     `yaml:"ssh"`
 	Report  reportConfig  `yaml:"report"`
-	Targets targetList    `yaml:"targets"`
+	// DevicesFile says which identity of each device a person has approved, and where its
+	// secrets lie (device.ReadAccess).
+	DevicesFile string     `yaml:"devices_file"`
+	Targets     targetList `yaml:"targets"`
 }
 
 type contentConfig struct {
@@ -43,6 +46,9 @@ type scanConfig struct {
 	Jitter   duration `yaml:"jitter"`
 	OnStart  bool     `yaml:"on_start"`
 	Strict   bool     `yaml:"strict"`
+	// ThreatReports is false for an organisation that does not want links to
+	// published threat reports.
+	ThreatReports bool `yaml:"threat_reports"`
 }
 
 type sshConfig struct {
@@ -135,6 +141,7 @@ func parseConfig(data []byte) (*config, error) {
 	var c config
 	// Settings that may be left out.
 	c.Scan.OnStart = true
+	c.Scan.ThreatReports = true
 	c.Report.Format = formatJSON
 
 	dec := yaml.NewDecoder(bytes.NewReader(data))
@@ -186,6 +193,9 @@ func parseConfig(data []byte) (*config, error) {
 		if err := scan.CheckTarget(t); err != nil {
 			problem("targets[%d]: %v", i, err)
 			continue
+		}
+		if strings.HasPrefix(t, "facts:") {
+			problem("targets[%d]: a recorded file does not change by itself. Check it with \"provaset scan\"", i)
 		}
 		if seen[t] {
 			problem("targets[%d]: %s is listed twice", i, t)

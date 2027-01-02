@@ -53,6 +53,8 @@ type HostResult struct {
 type looked struct {
 	part
 	comp *comparison // nil when there is no line or a version cannot be compared
+	// apart is true for a kernel that its lines are not about, see othersKernel.
+	apart bool
 }
 
 // hit is one statement "affected" or "undetermined" about one installed
@@ -100,7 +102,7 @@ func (b *binary) installed() string {
 
 // theRunningKernel stands in NotChecked for a kernel that runs and belongs to no
 // installed package.
-const theRunningKernel = "running kernel"
+const theRunningKernel = model.RunningKernel
 
 // installed is a source package, or a binary one for files that name binary
 // packages, with everything installed from it.
@@ -145,6 +147,9 @@ var snapVersion = regexp.MustCompile(`^[0-9]+:[0-9]+snap[0-9]|^1:85\.0\.4183\.83
 // facts must hold os and pkg, or list them as unknown. The kernel fact is
 // used when it is there.
 func (d *Data) Host(facts *model.Facts) *HostResult {
+	if facts.OS != nil {
+		d = d.For(facts.OS)
+	}
 	r := &HostResult{affected: map[ID][]*hit{}, undecided: map[ID][]*hit{}, clean: map[ID]bool{}, open: map[ID]bool{}, withoutRow: map[ID]bool{}, answered: map[string][]*packageLine{},
 		looked: map[string][]*looked{}, uncompared: map[string]string{}, present: map[string]bool{}, elsewhere: map[ID][]*hit{}, facts: facts, data: d}
 	os := facts.OS
@@ -164,8 +169,13 @@ func (d *Data) Host(facts *model.Facts) *HostResult {
 		r.Incomplete = append(r.Incomplete, caveat)
 	}
 	others := d.tablesOf(os.ID)
+	if d != nil && d.machine != nil {
+		r.Incomplete = append(r.Incomplete, d.machine.notes...)
+	}
 	if len(tables) == 0 {
-		r.Incomplete = append(r.Incomplete, "there is no version data for "+platform(os)+": only single detections were checked")
+		if d == nil || d.machine == nil {
+			r.Incomplete = append(r.Incomplete, "there is no version data for "+platform(os)+": only single detections were checked")
+		}
 		if len(others) == 0 {
 			return r
 		}
@@ -179,8 +189,13 @@ func (d *Data) Host(facts *model.Facts) *HostResult {
 		if t.nameless > 0 {
 			r.Incomplete = append(r.Incomplete, fmt.Sprintf("%d line(s) of %s could not be read and do not name their package", t.nameless, e.Path))
 		}
+		if text := ExtendedText(e.Feed, origin.Title(os.ID, os.VersionID)); text != "" {
+			r.Incomplete = append(r.Incomplete, text)
+		}
 	}
-	if len(tables) > 0 && !d.Complete(os) {
+	if slices.ContainsFunc(tables, (*table).fixesOnly) {
+		r.Incomplete = append(r.Incomplete, FixesOnlyText(origin.Title(os.ID, os.VersionID)))
+	} else if len(tables) > 0 && !d.Complete(os) && d.machine == nil {
 		r.Incomplete = append(r.Incomplete, "the feed was not read in full for "+platform(os)+": a CVE that it does not name may still affect the host")
 	}
 
@@ -209,6 +224,7 @@ func (d *Data) Host(facts *model.Facts) *HostResult {
 		for _, p := range list {
 			h.count(d.known[p.name], p)
 		}
+		h.dropSilent()
 	}
 	for id := range r.withoutRow {
 		if len(r.affected[id]) > 0 || len(r.undecided[id]) > 0 || r.clean[id] {
@@ -251,7 +267,7 @@ func (h *host) relevant(name string) bool {
 		return true
 	}
 	for _, t := range h.tables {
-		if _, bad := t.skipped[name]; bad || len(t.File.packages[name]) > 0 {
+		if _, bad := t.skipped[name]; bad || len(t.at(name)) > 0 {
 			return true
 		}
 	}
@@ -363,6 +379,8 @@ func (h *host) list() []*installed {
 	})
 	if anyKernel {
 		out = h.runningKernel(out)
+	} else if kernels.Stray(h.facts) {
+		h.unmatchedKernel(kernels.Which(h.facts))
 	}
 	for _, p := range out {
 		if second := h.rebuilt(p); second != nil {
@@ -400,7 +418,7 @@ func (h *host) rebuilt(p *installed) *installed {
 	}
 	second.before = []*packageLine{} // not nil, also without a line
 	for _, t := range h.d.tablesOf("debian") {
-		second.before = append(second.before, t.File.packages[lineKey(p.name, false)]...)
+		second.before = append(second.before, t.at(lineKey(p.name, false))...)
 	}
 	second.home = home
 	second.why = "is a new build of the kernel of " + origin.Title("debian", home) + ", whose rows name the flaws that those for " + p.name + " do not"
@@ -446,12 +464,17 @@ func (h *host) runningKernel(list []*installed) []*installed {
 	}
 	switch {
 	case now.State == kernels.Foreign:
-		h.notChecked(theRunningKernel, kernels.ForeignNote(now))
-		h.r.Incomplete = append(h.r.Incomplete, "the kernel that runs was not checked, because it cannot be matched to an installed package")
+		h.unmatchedKernel(now)
 	case !found && !slices.ContainsFunc(h.r.NotChecked, func(n model.NotChecked) bool { return n.Package == now.Package }):
 		h.notChecked(now.Package, "it holds the kernel that runs and cannot be compared with the rows of a kernel")
 	}
 	return out
+}
+
+// unmatchedKernel says that nothing is known about the kernel that runs.
+func (h *host) unmatchedKernel(now kernels.Current) {
+	h.notChecked(theRunningKernel, kernels.ForeignNote(now))
+	h.r.Incomplete = append(h.r.Incomplete, "the kernel that runs was not checked, because it cannot be matched to an installed package")
 }
 
 // linesFor returns the lines about a package in the files of a release, the most
@@ -462,7 +485,7 @@ func (h *host) linesFor(p *installed, release string) (lines []*packageLine, fil
 		tables = h.d.tablesFor(&model.OSFact{ID: h.facts.OS.ID, VersionID: release})
 	}
 	for _, t := range tables {
-		for _, line := range t.File.packages[lineKey(p.name, p.binary)] {
+		for _, line := range t.at(lineKey(p.name, p.binary)) {
 			if line.module == p.module {
 				lines, files = append(lines, line), append(files, t)
 			}
@@ -480,7 +503,8 @@ func (h *host) skipped(name string) bool {
 // hasBinaryLine reports whether a file of any release has a line about a binary
 // package.
 func (h *host) hasBinaryLine(name string) bool {
-	return slices.ContainsFunc(h.d.tablesOf(h.facts.OS.ID), func(t *table) bool { return len(t.File.packages[lineKey(name, true)]) > 0 })
+	_, ok := h.d.binaries[h.facts.OS.ID][name]
+	return ok
 }
 
 // nameInFiles notes a binary package whose line was not usable. The line of
@@ -499,7 +523,10 @@ func (h *host) decide(p *installed) {
 			h.notChecked(p.name, "its line in "+t.File.Entry.Path+" was not usable: "+why)
 		}
 	}
-	all := h.parts(p)
+	var all []part
+	for _, x := range h.parts(p) {
+		all = append(all, h.splitOwn(x)...)
+	}
 	key := lineKey(p.name, p.binary)
 	var list []*looked
 	for _, x := range all {
@@ -519,7 +546,9 @@ func (h *host) decide(p *installed) {
 		// a line about the binary one is rare, and other releases may have it.
 		if p.kernel && !p.binary && !h.skipped(p.name) && len(h.tables) > 0 && h.eco != model.EcosystemAPK && h.rebuilt(p) == nil {
 			for _, b := range p.binaries {
-				h.notChecked(b.name, "the feed of the release has no rows for the kernel "+p.name)
+				if !h.hasLineHere(b.name) { // SUSE writes about the binary package
+					h.notChecked(b.name, "the feed of the release has no rows for the kernel "+p.name)
+				}
 			}
 		}
 		h.leftBehind(p)
@@ -558,18 +587,24 @@ func (h *host) decidePart(x *looked) {
 	}
 	x.comp = c
 	if p.kernel && h.othersKernel(p) {
+		x.apart = true
 		return
 	}
 	evidence := map[string][]model.FactValue{} // by binary package, shared by its findings
 	// said holds the ids a more specific release has decided. It is only
 	// needed when there is more than one.
 	var said map[ID]bool
-	if len(lines) > 1 || p.before != nil {
+	if len(lines) > 1 || p.before != nil || len(p.own) > 0 {
 		said = map[ID]bool{}
 		for _, line := range p.before {
 			for _, id := range line.all {
 				said[id] = true
 			}
+		}
+	}
+	for _, line := range p.own {
+		for _, id := range line.all {
+			said[id] = true
 		}
 	}
 	patched, patch := h.livePatch(p)
@@ -596,13 +631,19 @@ func (h *host) decidePart(x *looked) {
 				unsure = true
 				continue
 			}
+			if !affected && p.unplaced && i >= p.added {
+				continue
+			}
 			var x, ends, loaded *hit // x with the note that a restart ends the finding, or that a live patch may have
 			if affected {
 				if evidence[bin.name] == nil {
 					evidence[bin.name] = h.packageEvidence(p.installed, *bin)
 				}
 				x = &hit{file: files[i], pkg: p.installed, line: line, g: g, bin: *bin, evidence: evidence[bin.name], note: h.note(p.installed, *bin, c, g)}
-				if x.note == "" && p.why != "" {
+				if !p.kernel && x.note != "" && h.fromElsewhere(p, i, *c.high) {
+					x.note = "" // nobody can say that a build of another vendor has the fix
+				}
+				if x.note == "" && p.why != "" && i >= p.added {
 					x.note = bin.name + " " + bin.installed() + " " + p.why
 				}
 				if x.note == "" && p.kept != "" && p.from[i] == p.kept {

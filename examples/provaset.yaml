@@ -54,12 +54,24 @@ scan:
   # lowered, whatever the content says. Stale content forces this on.
   strict: false
 
+  # threat_reports: links to published threat reports that prove the
+  # exploitation of a CVE, at its findings. The links come with the signed
+  # content. The scanner never contacts the publisher. false leaves the links
+  # out, and what they say about the order of the findings.
+  threat_reports: true
+
 ssh:
   # Used by every ssh:// target. The private key is read from a file and the
   # host key is checked against known_hosts. A host that is not listed there
   # is not scanned. There is no setting here that turns the check off.
   key_file: /secrets/ssh/id_ed25519
   known_hosts_file: /secrets/ssh/known_hosts
+
+# Only for devices: which identity of each one a person has approved, and in which files
+# its secrets lie. examples/devices.yaml explains it. A device that refuses its login is
+# not asked again, also after a restart, until its secret changes or you say
+# "provaset logins --config FILE --forget TARGET". The list lies in content.state_dir.
+# devices_file: /secrets/devices/devices.yaml
 
 report:
   # One file per scan round, named by its UTC start time, for example
@@ -88,6 +100,10 @@ targets:
   # A web endpoint. Probes only: a non-destructive HTTP fingerprint that can
   # add a "potential" finding and can never clear one.
   - https://www.example.internal
+
+  # A vCenter Server or an ESXi host. Its version is read without a login. Without an
+  # approved certificate in devices_file the findings are only "potential".
+  # - api+vsphere://vcenter.example.internal
 
   # A local container, by name. Lab use only: it needs the docker CLI, which
   # the scanner image does not contain.

@@ -43,7 +43,9 @@ func (r *run) versionData() {
 	status := r.admin.get("/api/v1/content")
 	check(number(status, "rows.platforms") > 10 && text(status, "rows.approved_by") != "" && at(status, "catalogue") == true, "the version data on the page of the content: %v", at(status, "rows"))
 	for _, f := range list(status, "feeds") {
-		check(text(f, "url") != "" && text(f, "licence") != "" && text(f, "newest") != "" && number(f, "unapproved") == 0, "a feed without its source, licence or approval: %v", f)
+		// Links and claims about attacks are approved one by one and not as a batch.
+		single := text(f, "feed") == "tti" || text(f, "feed") == "provaset"
+		check(text(f, "url") != "" && text(f, "licence") != "" && text(f, "newest") != "" && (single || number(f, "unapproved") == 0), "a feed without its source, licence or approval: %v", f)
 	}
 	m := r.api.get("/api/v1/machines/" + r.stays.id)
 	check(text(m, "version_state") == "full" && len(list(m, "version_check.files")) > 0, "the version data does not cover %s: %v", r.stays.name, m)
@@ -121,8 +123,8 @@ func (r *run) otherSystems() {
 	m := r.api.get("/api/v1/machines/" + r.rocky.id)
 	check(text(m, "version_state") == "none" && text(m, "last_error") == "", "%s: %v", r.rocky.name, m)
 	check(number(r.api.get("/api/v1/findings/counts?state=open&verdict="+byVersion+"&machine="+r.rocky.id), "total") == 0, "findings by version without version data")
-	r.admin.page("/", "Not covered by the version data in full: 1 machine without version data for the system")
-	r.admin.page("/machines/"+r.rocky.id, "The content has no version data for")
+	r.admin.page("/?view=security", "Not everything could be compared: 1 machine without version data for the system")
+	r.admin.page("/machines/"+r.rocky.id, "no version data for it")
 	listed := r.all("/api/v1/machines?versions=none")
 	check(len(listed) == 1 && text(listed[0], "id") == r.rocky.id, "the list of machines without version data: %v", listed)
 	covered := r.api.get("/api/v1/detections/coverage")

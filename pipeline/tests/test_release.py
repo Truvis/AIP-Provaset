@@ -243,7 +243,10 @@ def test_the_scanner_lints_every_detection_before_signing(content, tmp_path, cap
     release(content, key=PROD, provaset_bin=str(good), require_provaset=True)
     calls = (tmp_path / "good" / "calls.log").read_text().splitlines()
     assert calls == [f"{verb} {content / 'detections' / (i + '.json')}" for i in ("CVE-2024-47176", "CVE-2024-6387") for verb in ("lint", "test")]
-    assert capsys.readouterr().err == ""
+    # The sources and their terms are one list, and nothing in it is a warning, not even for the key of customers.
+    said = capsys.readouterr().err
+    assert "WARNING" not in said and said.count("the sources of this release and their terms") == 1
+    assert "\n  Debian security team, Debian security tracker, https://security-tracker.debian.org/tracker/. Licence: none found" in said
     before = tree(content)
     with pytest.raises(PipelineError, match="CVE-2024-47176: provaset lint or test failed"):
         release(content, key=PROD, provaset_bin=str(fake_provaset(tmp_path / "bad", lint_exit=1)))
@@ -555,9 +558,9 @@ def test_the_form_of_an_index_is_the_one_of_the_schema(content):
 
 def test_the_engines_that_the_signer_knows_are_the_ones_of_the_release():
     from provaforge import signing
-    from provaforge.release import DEFAULT_MIN_ENGINE, MIN_ENGINE_11, MIN_ENGINE_12, MIN_ENGINE_BOTH
+    from provaforge.release import DEFAULT_MIN_ENGINE, MIN_ENGINE_11, MIN_ENGINE_12, MIN_ENGINE_14, MIN_ENGINE_BOTH
 
-    assert signing.ENGINES == (DEFAULT_MIN_ENGINE, MIN_ENGINE_11, MIN_ENGINE_12, MIN_ENGINE_BOTH)
+    assert signing.ENGINES == (DEFAULT_MIN_ENGINE, MIN_ENGINE_11, MIN_ENGINE_12, MIN_ENGINE_BOTH, MIN_ENGINE_14)
 
 
 def test_the_signer_keeps_the_review_gate_and_the_revoked_list(content, tmp_path):

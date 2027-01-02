@@ -126,7 +126,7 @@ func (b *builder) findings() []Section {
 			order = append(order, f.Machine)
 		}
 		by[f.Machine] = append(by[f.Machine], f)
-		if _, ok := d.Chains[f.ID]; ok {
+		if _, ok := d.Chains[f.ID]; ok && !b.chainless {
 			chains++
 		}
 	}
@@ -142,16 +142,7 @@ func (b *builder) findings() []Section {
 	}
 	for _, i := range order {
 		m := d.MachineList[i]
-		about := []string{}
-		if m.OS != "" {
-			about = append(about, shortOS(m.OS))
-		}
-		about = append(about, vis(m.Address, 200))
-		own := "No owner"
-		if m.Owner != "" {
-			own = vis(m.Owner, 100)
-		}
-		head := MachineHead{Name: b.machine(i), Text: text(plain(strings.Join(about, ", ")+". "+own+". "), b.machineCheck(m))}
+		head := MachineHead{Name: b.machine(i), Text: b.aboutMachine(i)}
 		s.Blocks = append(s.Blocks, head)
 		if len(m.Lost) > 0 {
 			s.Blocks = append(s.Blocks, Note{Items: []Line{{Spans: text(strong("Read less well than before. "), plain("Not read since "+b.day(m.Since)+": "), mono(facts(m.Lost, 6)))}}})
@@ -167,7 +158,7 @@ func (b *builder) findings() []Section {
 		}
 		var rest []frozen.Finding
 		for _, f := range by[i] {
-			if c, ok := d.Chains[f.ID]; ok {
+			if c, ok := d.Chains[f.ID]; ok && !b.chainless {
 				s.Blocks = append(s.Blocks, b.finding(f, c))
 			} else {
 				rest = append(rest, f)
@@ -184,6 +175,21 @@ func (b *builder) findings() []Section {
 		}
 	}
 	return out
+}
+
+// aboutMachine says in one line what a machine is and when it was checked.
+func (b *builder) aboutMachine(i int) []Span {
+	m := b.doc.MachineList[i]
+	about := []string{}
+	if m.OS != "" {
+		about = append(about, shortOS(m.OS))
+	}
+	about = append(about, vis(m.Address, 200))
+	own := "No owner"
+	if m.Owner != "" {
+		own = vis(m.Owner, 100)
+	}
+	return text(plain(strings.Join(about, ", ")+". "+own+". "), b.machineCheck(m))
 }
 
 func facts(names []string, most int) string {

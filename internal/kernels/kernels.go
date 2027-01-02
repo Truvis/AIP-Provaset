@@ -65,11 +65,11 @@ var (
 	debSource = regexp.MustCompile(`^(linux(-(` + kernelFamilies + `)(-[a-z0-9.+-]+)?)?|(proxmox|pve)-kernel(-signed)?(-[0-9]+\.[0-9]+)?)$`)
 	// Proxmox builds kernels of its own for Debian and names them in its own way.
 	debImage  = regexp.MustCompile(`^(linux-image-(unsigned-|uc-)?[0-9]|(proxmox|pve)-kernel-[0-9].*-pve(-signed)?$)`)
-	rpmSource = regexp.MustCompile(`^kernel(-rt|-64k|-uek|-automotive|-lt|-ml)?$`)
+	rpmSource = regexp.MustCompile(`^kernel(-rt|-64k|-uek|-automotive|-lt|-ml)?$|` + moreSources)
 	// The unified kernel image (kernel-uki-virt) holds the same kernel as
 	// kernel-core. Virtual and confidential machines boot it, and it does not
 	// need kernel-core. kernel-uki-virt-addons holds no kernel.
-	rpmImage  = regexp.MustCompile(`^kernel(-rt|-64k|-uek|-automotive|-lt|-ml|-zfcpdump|-debug)*(-core|-uki-virt|-uki-dtbloader)?$`)
+	rpmImage  = regexp.MustCompile(`^kernel(-rt|-64k|-uek|-automotive|-lt|-ml|-zfcpdump|-debug)*(-core|-uki-virt|-uki-dtbloader)?$|` + moreImages)
 	apkSource = regexp.MustCompile(`^linux-(lts|virt|edge|stable|rpi[0-9]*|openpax|asahi)$`)
 
 	// debSymbols are the debug symbols of a kernel: linux-image-6.1.0-47-amd64-dbg
@@ -159,7 +159,7 @@ func Series(distro, release, source string) string {
 		return m[1]
 	}
 	switch distro {
-	case "rocky", "almalinux", "centos", "ol":
+	case "rocky", "almalinux", "almalinux-kitten", "centos", "ol":
 		distro = "rhel"
 	}
 	if distro == "rhel" {
@@ -321,6 +321,16 @@ func Which(facts *model.Facts) Current {
 		}
 	}
 	return c
+}
+
+// ByHand is the reason of a fact for a machine whose kernel no package brought. The
+// modules of the kernel are there, so the target is no container.
+const ByHand = "no installed package has the release that runs, and the modules of it are on this machine: the kernel was built or installed by hand, or its package was removed"
+
+// Stray reports whether a target without any kernel package runs a kernel of its
+// own. A container has none either, and says nothing about the kernel of its host.
+func Stray(facts *model.Facts) bool {
+	return !Installed(facts.Pkg) && Which(facts).State == Foreign && Which(facts).Why == ByHand
 }
 
 // ForeignNote says why the installed kernels say nothing about the one that

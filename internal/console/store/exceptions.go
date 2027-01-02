@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"provaset/internal/console/core"
@@ -212,7 +213,7 @@ func (t *tx) saveChange(ctx context.Context, c core.FindingChange, by core.Actor
 // coverFindings puts open findings of one machine under the exceptions with a
 // wide scope that fit them.
 func (t *tx) coverFindings(ctx context.Context, machineID string, fs []core.Finding, by core.Actor, when time.Time) error {
-	wide, err := all(ctx, t, scanException, "SELECT "+exceptionColumns+" FROM "+exceptionFrom+
+	wide, err := all(ctx, t, scanException, "SELECT "+exceptionColumns+" FROM "+strings.Replace(exceptionFrom, "exceptions x", "exceptions x INDEXED BY exceptions_wide", 1)+
 		" WHERE x.ended_at = 0 AND x.expires_at > ? AND x.scope != 'finding' ORDER BY x.scope DESC, x.created_at, x.id", ms(when))
 	if err != nil || len(wide) == 0 {
 		return err
@@ -339,8 +340,14 @@ func (t *tx) EndExpiredExceptions(ctx context.Context, now time.Time, by core.Ac
 	if err != nil {
 		return 0, err
 	}
-	for _, d := range rows {
-		if err := t.EndException(ctx, d.id, core.EndExpired, by, d.at); err != nil {
+	// Each at its own time. Those of one decision end together, and there can be thousands.
+	for i := 0; i < len(rows); {
+		var ids []string
+		at := rows[i].at
+		for ; i < len(rows) && rows[i].at.Equal(at); i++ {
+			ids = append(ids, rows[i].id)
+		}
+		if err := t.EndExceptions(ctx, ids, core.EndExpired, by, at); err != nil {
 			return 0, err
 		}
 	}

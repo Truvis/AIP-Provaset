@@ -11,6 +11,7 @@ const (
 	AuditCredentials AuditArea = "keys"
 	AuditScans       AuditArea = "scans"
 	AuditFindings    AuditArea = "findings"
+	AuditWork        AuditArea = "work"
 	AuditReports     AuditArea = "reports"
 	AuditSettings    AuditArea = "settings"
 )
@@ -24,10 +25,11 @@ var auditAreas = []struct {
 	{AuditSignIn, "Signing in", []string{"auth"}},
 	{AuditMachines, "Machines and host keys", []string{"machine", "host_key", "discovery"}},
 	{AuditCredentials, "SSH keys", []string{"credential"}},
-	{AuditScans, "Scans", []string{"scan", "schedule"}},
-	{AuditFindings, "Findings and exceptions", []string{"finding", "exception", "filter", "review"}},
-	{AuditReports, "Reports", []string{"report", "report_template", "report_plan", "brand"}},
-	{AuditSettings, "Settings", []string{"user", "token", "content", "target_policy", "destination", "setting", "audit", "console", "request"}},
+	{AuditScans, "Scans", []string{"scan", "schedule", "log"}},
+	{AuditFindings, "Vulnerabilities", []string{"vulnerability", "finding", "exception", "filter", "review"}},
+	{AuditWork, "Tasks, comments and questions", []string{"task", "comment", "ask"}},
+	{AuditReports, "Reports", []string{"report", "report_template", "report_plan", "brand", "own_report"}},
+	{AuditSettings, "Settings", []string{"user", "token", "team", "wall", "content", "target_policy", "destination", "setting", "audit", "console", "request"}},
 }
 
 // AuditAreas returns every area in the order a page lists them.
@@ -107,12 +109,20 @@ var actionLabels = map[Action]string{
 	ActionMachineUpdate:        "Changed a machine",
 	ActionMachineDelete:        "Removed a machine",
 	ActionMachineExport:        "Exported machines",
+	ActionContentsExport:       "exported what runs and what is installed on a machine",
 	ActionMachineCheck:         "Checked the access",
 	ActionMachineAcknowledge:   "Accepted that values are not read",
 
+	"log.download":             "Downloaded the log of a machine",
+	ActionLogExport:            "Exported a list of logs",
+	"log.download_facts":       "Downloaded what was read on a machine",
+	"log.support_bundle":       "Made a support bundle",
+	"log.set_level":            "Changed how much the logs have",
+	"log.everything":           "Changed for how long a machine writes everything down",
 	ActionScanStart:            "Started a scan",
 	ActionScanCancel:           "Cancelled a scan",
 	ActionScanStopAll:          "Stopped everything",
+	ActionScanExportMachines:   "Exported the machines of a scan",
 	ActionScanGoOn:             "Lifted the stop of everything",
 	ActionScanExport:           "Exported scans",
 	ActionScheduleCreate:       "Added a schedule",
@@ -123,6 +133,10 @@ var actionLabels = map[Action]string{
 	ActionFindingChange:        "Changed work on findings",
 	ActionFindingExport:        "Exported findings",
 	ActionFindingExportUpdates: "Exported a list of updates",
+	ActionFindingEvidence:      "Took the evidence of a finding as a file",
+	ActionVulnAccept:           "Accepted the risk of a vulnerability",
+	ActionVulnReopen:           "Opened a vulnerability again",
+	ActionVulnCheck:            "Scanned the machines of a vulnerability again",
 	ActionExceptionCreate:      "Made an exception",
 	ActionExceptionExport:      "Exported exceptions",
 	ActionExceptionExtend:      "Extended an exception",
@@ -132,10 +146,33 @@ var actionLabels = map[Action]string{
 	ActionTargetPolicy:         "Set the due dates",
 	ActionContentPull:          "Pulled detection content",
 	ActionContentExport:        "Exported detections",
+	ActionCVEExport:            "Exported the machines of one flaw",
 	ActionPurge:                "Deleted what is past its retention time",
 	ActionReviewApprove:        "Approved a detection",
 	ActionReviewReject:         "Rejected a detection",
 	ActionReviewEvaluate:       "Tried a detection on a machine",
+
+	ActionTeamSave:       "Saved a team",
+	ActionTeamDelete:     "Deleted a team",
+	ActionTaskCreate:     "Made a task",
+	ActionTaskChange:     "Changed a task",
+	ActionTaskCheck:      "Checked the machines of a task again",
+	ActionCommentAdd:     "Wrote a comment",
+	ActionCommentEdit:    "Corrected a comment",
+	ActionCommentRemove:  "Removed the text of a comment",
+	ActionRequestAsk:     "Asked for a date or an owner",
+	ActionRequestAnswer:  "Answered a question",
+	ActionAppearance:     "Changed the appearance for everybody",
+	ActionAttackSettings: "Changed the settings of the data about attacks",
+
+	ActionActivityExport: "Exported the time line",
+
+	ActionWallCreate:        "Made a key for a wall screen",
+	ActionWallRevoke:        "Revoked the key of a wall screen",
+	ActionOwnReportSave:     "Saved a link to an own report",
+	ActionOwnReportDelete:   "Deleted links to own reports",
+	ActionOwnReportImport:   "Imported links to own reports",
+	ActionOwnReportSettings: "Changed the settings of own reports",
 
 	// Written by internal/console/report.
 	"report.create":          "Asked for a report",
@@ -153,15 +190,21 @@ var actionLabels = map[Action]string{
 	"report.plan_run":        "Ran a report plan",
 	"report.plan_delete":     "Deleted a report plan",
 	"report.settings_save":   "Changed the settings of reports",
+	"report.template_copy":   "Copied a report template",
+	"report.basket_add":      "Picked something for a report",
+	"report.basket_remove":   "Took something out of the report basket",
+	"report.logo_save":       "Saved a logo for a report",
 
 	// Written by internal/console/notify and internal/console/discover.
-	"destination.save":   "Saved a destination for messages",
-	"destination.delete": "Deleted a destination for messages",
-	"destination.test":   "Sent a test message",
-	"destination.resend": "Sent a message again",
-	"discovery.start":    "Searched a network",
-	"discovery.cancel":   "Stopped the search of a network",
-	"discovery.end":      "Finished the search of a network",
+	"destination.save":    "Saved a destination for messages",
+	"destination.delete":  "Deleted a destination for messages",
+	"destination.test":    "Sent a test message",
+	"destination.resend":  "Sent a message again",
+	"discovery.start":     "Searched a network",
+	"discovery.cancel":    "Stopped the search of a network",
+	"discovery.end":       "Finished the search of a network",
+	"discovery.leave_out": "Left addresses out of the searches",
+	"discovery.take_back": "Took an address back into the searches",
 }
 
 // ActionLabel says for people what was done.

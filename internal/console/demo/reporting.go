@@ -163,10 +163,16 @@ func (w *World) outline(d core.ReportDefinition, owner string, one bool) *core.R
 		is = " finding is"
 	}
 	out.Answer = fmt.Sprintf("%d%s exposed on %d of %s.", out.Exposed, is, len(exposedOn), many(out.Machines, "machine"))
-	holds := map[string]string{"answer": "1 sentence", "first_actions": many(min(out.Updates, 5), "update"), "trend": "2 charts", "period_flow": many(changed, "change"), "targets_short": "2 numbers", "by_group": many(len(owners), "owner"),
+	holds := map[string]string{"answer": "1 sentence", "decide": "Up to 3 requests", "first_actions": many(min(out.Updates, 5), "update"), "trend": "2 charts", "period_flow": many(changed, "change"), "targets_short": "2 numbers", "by_group": many(len(owners), "owner"),
 		"not_checked_short": many(out.Machines-out.Checked, "machine"), "summary_table": many(out.Open-out.LeftOut, "finding"), "machines": many(out.Machines, "machine"), "findings": many(out.Open-out.LeftOut, "finding"),
 		"plan_summary": fmt.Sprintf("%s close %d of %s", many(out.Updates, "update"), out.Closes, many(out.Open, "open finding")), "updates": many(out.Updates, "update"), "config_changes": many(settings, "setting"), "no_fix": many(none, "finding"),
 		"check_again": "Check again after the update", "machines_summary": many(out.Machines, "machine"), "in_force": many(accepted, "accepted risk"), "closed_list": many(changed, "finding"), "files": "10 files"}
+	if d.Type == core.ReportCustom {
+		return w.customOutline(d, out, holds)
+	}
+	if d.Type == core.ReportBrief {
+		return w.briefOutline(d, out)
+	}
 	names := d.Sections
 	catalogue := core.ReportSections(d.Type)
 	if len(names) == 0 {
@@ -211,7 +217,7 @@ func many(n int, one string) string {
 func (w *World) filesOf(d core.ReportDefinition, made time.Time, seed string) []core.ReportFile {
 	out := []core.ReportFile{}
 	for i, f := range d.Formats {
-		x := core.ReportFile{Format: f, Name: fmt.Sprintf("provaset-%s-%s.%s", d.Type, made.Format(time.DateOnly), f), Size: int64(48_000 * (i + 1)), SHA256: hexOf(seed + string(f)), Renderer: brand.Version, MadeAt: made.Add(20 * time.Second)}
+		x := core.ReportFile{Format: f, Name: nameOfFile(d, made, seed, f), Size: int64(48_000 * (i + 1)), SHA256: hexOf(seed + string(f)), Renderer: brand.Version, MadeAt: made.Add(20 * time.Second)}
 		if f == core.FormatCSV || f == core.FormatXLSX {
 			x.Rows, x.TotalRows = 49, 49
 		}
@@ -221,6 +227,9 @@ func (w *World) filesOf(d core.ReportDefinition, made time.Time, seed string) []
 }
 
 func (s reports) Preview(ctx context.Context, p core.Principal, d core.ReportDefinition) (core.ReportOutline, error) {
+	if d.Type.Counted() {
+		return s.real().Preview(ctx, p, d)
+	}
 	w, done := s.open(ctx)
 	defer done()
 	if err := cmp.Or(p.Require(core.RoleOperator), d.Check(w.now())); err != nil {
@@ -233,6 +242,9 @@ var draft = template.Must(template.New("").Parse(`<!doctype html><html lang="en"
 `))
 
 func (s reports) Draft(ctx context.Context, p core.Principal, d core.ReportDefinition, out io.Writer) error {
+	if d.Type.Counted() {
+		return s.real().Draft(ctx, p, d, out)
+	}
 	w, done := s.open(ctx)
 	defer done()
 	if err := cmp.Or(p.Require(core.RoleOperator), d.Check(w.now())); err != nil {
@@ -257,7 +269,7 @@ func (s reports) Sent(ctx context.Context, p core.Principal, f core.SentFilter) 
 		if i := slices.IndexFunc(w.reports, func(r core.Report) bool { return r.ID == n.ReportID }); i >= 0 {
 			x.Title, x.Owner = w.reports[i].Definition.Title, w.reports[i].Owner
 		}
-		out = append(out, x)
+		out = append(out, x.For(p))
 	}
 	return out, nil
 }
@@ -280,11 +292,11 @@ func (w *World) takesFiles(d core.Destination) bool {
 // template as it is now.
 func (w *World) definitionOf(x core.ReportPlan) core.ReportDefinition {
 	if i := slices.IndexFunc(w.templates, func(t core.ReportTemplate) bool { return t.ID == x.TemplateID }); i >= 0 {
-		d := w.templates[i].Definition
+		d := w.templates[i].Definition.Modern()
 		d.TemplateID = x.TemplateID
 		return d
 	}
-	return x.Definition
+	return x.Definition.Modern()
 }
 
 func (w *World) checkPlan(x core.ReportPlan) error {

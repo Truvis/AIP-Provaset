@@ -96,7 +96,7 @@ func newTracker(t *testing.T, r *running) *tracker {
 		for method, op := range methods.(map[string]any) {
 			for code, answer := range op.(map[string]any)["responses"].(map[string]any) {
 				content, _ := answer.(map[string]any)["content"].(map[string]any)
-				if !strings.HasPrefix(code, "2") || content["application/json"] == nil || strings.HasSuffix(path, "/report") {
+				if !strings.HasPrefix(code, "2") || content["application/json"] == nil || strings.HasSuffix(path, "/report") || strings.HasSuffix(path, "/file") {
 					continue
 				}
 				s, err := c.Compile("openapi.json#/paths/" + pointer.Replace(path) + "/" + method + "/responses/" + code + "/content/application~1json/schema")
@@ -166,7 +166,8 @@ func (c *client) send(method, path, contentType string, body io.Reader, headers 
 	kind := resp.Header.Get("Content-Type")
 	attached := strings.HasPrefix(resp.Header.Get("Content-Disposition"), "attachment")
 	if a.status >= 500 {
-		c.t.Errorf("%s %s: %d %.700s", method, path, a.status, webform.Text(string(a.body)))
+		said := c.r.log.String()
+		c.t.Errorf("%s %s: %d. The log ends with %s", method, path, a.status, said[max(0, len(said)-700):])
 	}
 	switch {
 	case strings.HasPrefix(kind, "application/json") && json.Unmarshal(a.body, &a.data) == nil:
@@ -188,10 +189,18 @@ func (c *client) send(method, path, contentType string, body io.Reader, headers 
 	return a
 }
 
-// page opens a page that has to work, and looks for words on it.
+// page opens a page that has to work, and looks for words on it. An address that has moved
+// leads to the new one, as in a browser.
 func (c *client) page(path string, words ...string) answer {
 	c.t.Helper()
 	a := c.send("GET", path, "", nil)
+	for range 3 {
+		if a.status != 301 {
+			break
+		}
+		to, _, _ := strings.Cut(a.header.Get("Location"), "#")
+		a = c.send("GET", to, "", nil)
+	}
 	if a.status != 200 || a.text == "" {
 		c.t.Fatalf("GET %s: %d to %q. %s", path, a.status, a.header.Get("Location"), a.main())
 	}
@@ -202,7 +211,7 @@ func (c *client) page(path string, words ...string) answer {
 func (a answer) main() string {
 	_, main, _ := strings.Cut(string(a.body), "<main")
 	text := webform.Text("<main" + main)
-	return text[:min(len(text), 1800)]
+	return text[:min(len(text), 5000)]
 }
 
 func (a answer) has(words ...string) answer {

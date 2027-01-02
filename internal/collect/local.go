@@ -17,15 +17,18 @@ import (
 
 // localTransport reads the machine or container the scanner runs in.
 type localTransport struct {
-	id string
+	id  string
+	log *model.Tracer
 }
 
-func openLocal() (Transport, error) {
+func (l *localTransport) tracer() *model.Tracer { return l.log }
+
+func openLocal(opts OpenOptions) (Transport, error) {
 	id, err := os.Hostname()
 	if err != nil || id == "" {
 		id = "localhost"
 	}
-	return &localTransport{id: id}, nil
+	return &localTransport{id: id, log: opts.Trace}, nil
 }
 
 func (l *localTransport) Kind() string { return model.TransportLocal }
@@ -57,11 +60,18 @@ func isExecutableFile(p string) bool {
 }
 
 func (l *localTransport) Run(ctx context.Context, argv []string, timeout time.Duration) (*CommandResult, error) {
-	return runLocal(ctx, argv, nil, timeout, 0)
+	return l.run(ctx, argv, timeout, 0)
+}
+
+func (l *localTransport) run(ctx context.Context, argv []string, timeout time.Duration, maxOut int64) (*CommandResult, error) {
+	begin := time.Now()
+	res, err := runLocal(ctx, argv, nil, timeout, maxOut)
+	ran(l.log, begin, argv, res, err)
+	return res, err
 }
 
 func (l *localTransport) runCapped(ctx context.Context, argv []string, maxOut int64) (*CommandResult, error) {
-	return runLocal(ctx, argv, nil, DefaultCommandTimeout, maxOut)
+	return l.run(ctx, argv, DefaultCommandTimeout, maxOut)
 }
 
 // runLocal starts argv as a child process, with no shell in between. prefix
@@ -127,7 +137,7 @@ func runLocal(ctx context.Context, argv, prefix []string, timeout time.Duration,
 		}
 		res.ExitCode = exit.ExitCode()
 		if res.ExitCode < 0 {
-			return nil, fmt.Errorf("%s: ended by a signal", argv[0])
+			return nil, fmt.Errorf("%s: %w", argv[0], errKilled)
 		}
 	}
 	return res, nil
@@ -152,13 +162,16 @@ func (l *localTransport) open(ctx context.Context, p string) (*os.File, error) {
 	return os.OpenFile(p, openFlags, 0)
 }
 
-func (l *localTransport) ReadFile(ctx context.Context, p string, maxBytes int64) ([]byte, error) {
+func (l *localTransport) ReadFile(ctx context.Context, p string, maxBytes int64) (data []byte, err error) {
+	if l.log != nil {
+		defer func(begin time.Time) { looked(l.log, model.TraceFile, begin, p, len(data), 0, err) }(time.Now())
+	}
 	f, err := l.open(ctx, p)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	data, err := readRegular(f, maxBytes)
+	data, err = readRegular(f, maxBytes)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", p, err)
 	}
@@ -181,7 +194,10 @@ func (l *localTransport) openFile(ctx context.Context, p string) (io.ReadCloser,
 	return f, fi.Size(), nil
 }
 
-func (l *localTransport) Stat(ctx context.Context, p string) (FileInfo, error) {
+func (l *localTransport) Stat(ctx context.Context, p string) (info FileInfo, err error) {
+	if l.log != nil {
+		defer func(begin time.Time) { looked(l.log, model.TraceStat, begin, p, 0, 0, err) }(time.Now())
+	}
 	if err := ctxErr(ctx); err != nil {
 		return FileInfo{}, err
 	}
@@ -195,7 +211,10 @@ func (l *localTransport) Stat(ctx context.Context, p string) (FileInfo, error) {
 	return fileInfoOf(fi), nil
 }
 
-func (l *localTransport) ReadDir(ctx context.Context, p string) ([]DirEntry, error) {
+func (l *localTransport) ReadDir(ctx context.Context, p string) (list []DirEntry, err error) {
+	if l.log != nil {
+		defer func(begin time.Time) { looked(l.log, model.TraceDir, begin, p, 0, len(list), err) }(time.Now())
+	}
 	if err := ctxErr(ctx); err != nil {
 		return nil, err
 	}
@@ -209,7 +228,10 @@ func (l *localTransport) ReadDir(ctx context.Context, p string) ([]DirEntry, err
 	return dirEntriesOf(entries), nil
 }
 
-func (l *localTransport) ReadLink(ctx context.Context, p string) (string, error) {
+func (l *localTransport) ReadLink(ctx context.Context, p string) (to string, err error) {
+	if l.log != nil {
+		defer func(begin time.Time) { looked(l.log, model.TraceLink, begin, p, 0, 0, err) }(time.Now())
+	}
 	if err := ctxErr(ctx); err != nil {
 		return "", err
 	}
@@ -219,7 +241,10 @@ func (l *localTransport) ReadLink(ctx context.Context, p string) (string, error)
 	return os.Readlink(p)
 }
 
-func (l *localTransport) resolvePath(ctx context.Context, p string) (string, error) {
+func (l *localTransport) resolvePath(ctx context.Context, p string) (to string, err error) {
+	if l.log != nil {
+		defer func(begin time.Time) { looked(l.log, model.TraceLink, begin, p, 0, 0, err) }(time.Now())
+	}
 	if err := ctxErr(ctx); err != nil {
 		return "", err
 	}

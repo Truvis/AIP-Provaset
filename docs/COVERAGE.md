@@ -13,7 +13,7 @@ As proposed in A5: `content/rows/<distro>-<release>.jsonl.gz`, one file per feed
 
 1. Index schema 1.1. An index without `bundles` stays valid. An engine that is too old refuses the new index through `min_engine`.
 2. Hash and size are checked on the compressed bytes before anything is unpacked. Unpacking stops at `raw_size`, which is at most 64 MB.
-3. A bad line skips one package and names it. A bad file keeps the last good copy of that file and marks the platform. A platform without row data is said in every report and never looks like a clean host.
+3. A bad line skips one package and names it. A bad file keeps the last good copy of that file and marks the platform. A platform without version data is said in every report and never looks like a clean host.
 4. `feed_time` of a bundle must not go backwards. The rollback rule of the index is unchanged.
 5. The engine derives the two boundary tests from each distinct version and runs them when it activates a set.
 6. `revoked` takes back our own detection, and the rows with the same id count again. `withdrawn` (index 1.2) covers ids in bundles too and needs a reason in `content/withdrawn.yaml`. `revoked_rows` takes back one row.
@@ -39,6 +39,8 @@ The files of a batch never enter the history of the default branch. They wait on
 The producing side is built too: `provaforge bundle` and the options of `provaforge release` are in `docs/SPEC.md` section 9, and `docs/RUNBOOK.md` section 3.4 says how to read the report. Section 3.6 there has the steps of the person who approves. The gate looks at a release together with its minor releases, because a small file would otherwise pass 10% with a handful of rows. It also closes when more than 10% of the rows were removed or changed in place, a new fix included. Each kind of change after which a finding can end has a limit of its own, mostly 20 rows for a release: rows that are gone, lower fixed versions, fixes in a version that the package already had, and more (`docs/SPEC.md` section 9). The limits were set after four weeks of real lists were compared (`docs/research/version_data_changes.md`). The first page names each kind beside the number that is usual.
 
 **Group by update.** Findings from rows carry source package, installed version and fixed version, so that the table output, the reports and the console can group them. `provaset scan --format table` shows one line per update by default and all CVEs with `--all`.
+
+Beside the rows, `provaforge bundle` makes the lists about attacks (`docs/SPEC.md` 7.4) from four more feeds. On 26 December 2026: 1,867 entries of CISA, 41,162 assessments and 3,595 references with the tag `exploit` for the 79,464 flaws that the version data names, 545 techniques of ATT&CK 20.2 and the mapping for 419 flaws. Packed they have about 600 KB.
 
 ## 2. Defects of section A6
 

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"net/url"
 	"slices"
 	"strings"
@@ -29,6 +30,9 @@ type Shared struct {
 	// Only is true for something that nobody types, such as the version of the rules.
 	// When it differs, the page is too old as a whole.
 	Only bool
+	// Now is what is stored, in words, for a value that is no text of a person: "In
+	// progress" for in_progress. "" shows the value.
+	Now string
 }
 
 func digestOf(list []string) string {
@@ -41,6 +45,22 @@ func digestOf(list []string) string {
 	slices.Sort(clean)
 	sum := sha256.Sum256([]byte(strings.Join(clean, "\x00")))
 	return hex.EncodeToString(sum[:8])
+}
+
+// wholeOf is something that a form shows in so many fields that the change of another
+// person cannot be put into them, such as the parts of a report. Then the form asks as a
+// whole.
+func wholeOf(parts ...any) url.Values {
+	data, err := json.Marshal(parts)
+	if err != nil { // no part has a value that JSON does not know
+		panic(err)
+	}
+	return url.Values{"all": {string(data)}}
+}
+
+// wholeShared is the one field of a form about something whole: "this template".
+func wholeShared(words string) []Shared {
+	return []Shared{{Key: "all", Words: words, Only: true}}
 }
 
 // Stored says which values are stored when the form is shown, for the next Rebase.
@@ -59,8 +79,9 @@ func (f *Form) Seen() string { return f.seen }
 // Rebase puts the values that are stored now into the fields that the reader of the form
 // has left as they were. It reports false, with the problems in the form, when somebody
 // else has changed a field since the page was made that the reader changes too. Sending
-// the form again then is meant.
-func (f *Form) Rebase(stored url.Values, fields []Shared) bool {
+// the form again then is meant. words has what is stored in words, for a value that is no
+// text of a person: "In progress" for the state in_progress.
+func (f *Form) Rebase(stored url.Values, fields []Shared, words ...map[string]string) bool {
 	before, err := url.ParseQuery(f.Values.Get(seenField))
 	delete(f.Values, seenField)
 	f.Stored(stored, fields)
@@ -75,15 +96,31 @@ func (f *Form) Rebase(stored url.Values, fields []Shared) bool {
 		case !before.Has(x.Key) || was == now || !sent && !x.Box && !x.Only:
 		case x.Only:
 			good = false
-			f.errors = append(f.errors, core.FieldError{Field: x.Key, Message: "Somebody else has changed " + x.Words + " since this page was opened. Look at what is stored now, and save again when you mean it."})
+			f.errors = append(f.errors, core.FieldError{Field: x.Key, Message: "Somebody else has changed " + x.Words + " since this page was opened. Open this page once more beside this one to see what is stored now, and save again here when you mean it."})
 		case digestOf(mine) == was:
 			f.Values[x.Key] = stored[x.Key]
 		case digestOf(mine) != now:
 			good = false
-			is := core.Visible(strings.Join(stored[x.Key], ", "), 100)
-			f.errors = append(f.errors, core.FieldError{Field: cmp.Or(x.ID, x.Key), Message: "Somebody else has changed " + x.Words + " since this page was opened, to \"" + is + "\". Save again to put yours in its place."})
+			said := x.Now
+			for _, w := range words {
+				said = cmp.Or(said, w[x.Key])
+			}
+			is := core.Visible(cmp.Or(said, strings.Join(stored[x.Key], ", ")), 100)
+			if is != "" {
+				is = ", to \"" + is + "\""
+			} else {
+				is = ". It is empty now"
+			}
+			again := "Save again to put yours in its place."
+			if f.Button {
+				again = "Look at it, and do it again when you mean it."
+			}
+			f.errors = append(f.errors, core.FieldError{Field: cmp.Or(x.ID, x.Key), Message: "Somebody else has changed " + x.Words + " since this page was opened" + is + ". " + again})
 		}
 	}
 	f.Refused = f.Refused || !good
 	return good
 }
+
+// yesNo is what a box says about a field that asks "whether".
+func yesNo(yes bool) string { return map[bool]string{true: "yes", false: "no"}[yes] }

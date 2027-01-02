@@ -5,6 +5,7 @@
 //   node lab/console_browser/run.js [options] [step ...]
 //     --image NAME     the image of the console, provaset:dev without it
 //     --bundles DIR    version data of real lists, from "make content-bundle"
+//     --content DIR    a release that is signed already, in the place of one that is made here
 //     --shots DIR      keep the pictures of the main pages, two pixels for one
 //     --binary FILE    a program built here in the place of the one in the image,
 //                      to try a change without a new image
@@ -20,17 +21,22 @@ const fs = require("fs"), os = require("os"), path = require("path");
 const { Lab } = require("./lab.js");
 const { Web } = require("./web.js");
 const { playwright } = require("../console_ui/browser.js");
-const steps = Object.assign({}, ...["begin", "machine", "life", "many", "work", "reports", "settings", "ways"].map((f) => fs.existsSync(path.join(__dirname, `steps_${f}.js`)) ? require(`./steps_${f}.js`) : {}));
+// The steps in their order. The task is made before its update is installed.
+const order = ["start", "code", "people", "messages", "machine", "exposed", "task", "fix"];
+const all = Object.assign({}, ...["begin", "machine", "desk", "life", "many", "logs", "work", "reports", "settings", "office", "ways"].map((f) => require(`./steps_${f}.js`)));
+const apart = require("./steps_upgrade.js"); // only when somebody names it
+if (process.env.PROVASET_LAB_TRY) Object.assign(all, require(process.env.PROVASET_LAB_TRY));
+const steps = Object.fromEntries([...order, ...Object.keys(all).filter((name) => !order.includes(name))].map((name) => [name, all[name]]));
 
 function options(args) {
-  const o = { image: "provaset:dev", work: path.join(os.tmpdir(), "provaset-cbr"), python: process.env.PYTHON || "python3", bundles: "", shots: "", later: "CVE-2022-41741", steps: [] };
+  const o = { image: "provaset:dev", work: path.join(os.tmpdir(), "provaset-cbr"), python: process.env.PYTHON || "python3", bundles: "", content: "", shots: "", later: "CVE-2022-41741", steps: [] };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === "--keep" || a === "--remove") o[a.slice(2)] = true;
-    else if (/^--(image|bundles|shots|work|binary)$/.test(a) && args[i + 1]) o[a.slice(2)] = args[++i];
+    else if (/^--(image|bundles|content|shots|work|binary)$/.test(a) && args[i + 1]) o[a.slice(2)] = args[++i];
     else if (a === "--help") { console.log(fs.readFileSync(__filename, "utf8").split("\n").filter((l) => l.startsWith("//")).map((l) => l.slice(3)).join("\n")); process.exit(0); }
-    else if (steps[a]) o.steps.push(a);
-    else { console.error(`unknown: ${a}\nsteps: ${Object.keys(steps).join(" ")}`); process.exit(2); }
+    else if (steps[a] || apart[a]) o.steps.push(a);
+    else { console.error(`unknown: ${a}\nsteps: ${Object.keys({ ...steps, ...apart }).join(" ")}`); process.exit(2); }
   }
   o.work = path.resolve(o.work);
   return o;
@@ -76,7 +82,7 @@ async function main() {
       const begin = Date.now();
       console.log(`- ${name}`);
       try {
-        await steps[name]({ lab, web, state, seen, trust, ok: (...a) => seen.ok(...a), person: (n, more) => web.person(n, more) });
+        await (steps[name] || apart[name])({ lab, web, state, seen, trust, ok: (...a) => seen.ok(...a), person: (n, more) => web.person(n, more) });
       } catch (e) {
         seen.failed++; stopped = true;
         console.log(`  STOPPED ${e.stack.split("\n").slice(0, 12).join("\n    ")}`);

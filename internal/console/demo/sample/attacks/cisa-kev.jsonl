@@ -1,0 +1,6 @@
+{"kind":"attacks","schema_version":"1.0","feed":"cisa-kev","feed_time":"2026-12-23T18:01:09Z","url":"https://www.cisa.gov/known-exploited-vulnerabilities-catalog?field_cve={id}","licence":"CC0-1.0","read_on":"2026-12-24"}
+{"id":"2021-3156","name":"Sudo Heap-Based Buffer Overflow Vulnerability","added":"2022-04-06","due":"2022-04-27","ransomware":false,"triage":false}
+{"id":"2023-46604","name":"Apache ActiveMQ Deserialization of Untrusted Data Vulnerability","added":"2023-11-02","due":"2023-11-23","ransomware":true,"triage":false}
+{"id":"2023-4911","name":"GNU C Library Buffer Overflow Vulnerability","added":"2023-11-21","due":"2023-12-12","ransomware":false,"triage":false}
+{"id":"2025-48384","name":"Git Link Following Vulnerability","added":"2025-08-25","due":"2025-09-15","ransomware":false,"triage":false}
+{"id":"2026-109618","name":"PHP Memory Corruption Vulnerability","added":"2026-10-26","due":"2026-10-29","ransomware":false,"triage":true}

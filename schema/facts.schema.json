@@ -87,6 +87,53 @@
       "propertyNames": {"$ref": "#/$defs/program_name"},
       "additionalProperties": {"type": "array", "maxItems": 256, "items": {"$ref": "#/$defs/instance"}}
     },
+    "winupdate": {"$ref": "#/$defs/winupdate"},
+    "winreg": {
+      "description": "Named settings of the Windows registry. A name stands for a fixed key and value of the engine.",
+      "type": "object",
+      "propertyNames": {"enum": ["dns_tcp_receive_size", "http_trailer_support", "ipv6_disabled_components", "ldap_channel_binding", "ldap_signing", "point_and_print_admin_only", "rdp_enabled", "rdp_nla", "smb1_server", "smb_server_compression_off", "wintrust_padding_check", "wintrust_padding_check_32"]},
+      "additionalProperties": {"$ref": "#/$defs/winreg"}
+    },
+    "winsvc": {
+      "description": "Windows services, read from their keys in the registry.",
+      "type": "object",
+      "propertyNames": {"enum": ["dns", "http", "lanmanserver", "spooler", "sshd", "termservice", "winrm"]},
+      "additionalProperties": {"$ref": "#/$defs/winsvc"}
+    },
+    "winrole": {
+      "description": "Roles of a Windows server.",
+      "type": "object",
+      "propertyNames": {"enum": ["ad-cs", "ad-ds", "dns", "hyper-v", "rds", "web", "wsus"]},
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["installed"],
+        "properties": {"installed": {"type": "boolean"}}
+      }
+    },
+    "secureboot": {
+      "description": "A field that is absent is listed in unknown.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"enabled": {"type": "boolean"}, "ca2011_revoked": {"type": "boolean"}}
+    },
+    "advisories": {"$ref": "#/$defs/advisories"},
+    "running": {"$ref": "#/$defs/running"},
+    "kernel_parts": {"$ref": "#/$defs/kernel_parts"},
+    "device": {"$ref": "#/$defs/device"},
+    "parts": {
+      "description": "Programs and libraries that no package manager of the system installed, or that lie inside of an application. A program that nobody could look for is in unknown and is not missing here without a word.",
+      "type": "array",
+      "maxItems": 100000,
+      "items": {"$ref": "#/$defs/part"}
+    },
+    "not_applicable": {
+      "description": "Groups that this kind of target cannot have. They are neither unknown nor empty.",
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 64,
+      "items": {"type": "string", "pattern": "^[a-z]{1,32}$"}
+    },
     "unknown": {
       "type": "array",
       "items": {"$ref": "#/$defs/unknown_item"}
@@ -328,7 +375,177 @@
       "description": "Canonical path of a fact that could not be collected.",
       "type": "string",
       "maxLength": 320,
-      "pattern": "^(os|pkg|listeners|sshd|nginx|nginx\\.version|nginx\\.modules|unit\\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*\\.(enabled|active)|(kv|file)\\./[A-Za-z0-9_.@:+/-]+|(sysctl|proc|product)\\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*|kernel(\\.(release|package|package_version|newer_installed|args))?|kmod\\.[A-Za-z0-9_]{1,64}\\.(loaded|builtin|available|blocked|blacklisted)|(ini|directives|xmlconf|jsonconf|yamlconf)\\./[A-Za-z0-9_.@:+/-]+(#[A-Za-z0-9_*][A-Za-z0-9_.@:+/* -]{0,99})?|httpd(\\.(version|modules|directives\\.[a-z0-9_]{1,64}))?|php|instances\\.[a-z-]{1,32}(\\.complete)?)$"
+      "pattern": "^(os|pkg|listeners|sshd|nginx|nginx\\.version|nginx\\.modules|unit\\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*\\.(enabled|active)|(kv|file)\\./[A-Za-z0-9_.@:+/-]+|(sysctl|proc|product)\\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*|kernel(\\.(release|package|package_version|newer_installed|args))?|kmod\\.[A-Za-z0-9_]{1,64}\\.(loaded|builtin|available|blocked|blacklisted)|(ini|directives|xmlconf|jsonconf|yamlconf)\\./[A-Za-z0-9_.@:+/-]+(#[A-Za-z0-9_*][A-Za-z0-9_.@:+/* -]{0,99})?|httpd(\\.(version|modules|directives\\.[a-z0-9_]{1,64}))?|php|advisories|instances\\.[a-z-]{1,32}(\\.complete)?|winupdate(\\.(kb|restart_due|last_boot|started_build|kernel_file|lcu_version|newest_rollup))?|(winreg|winrole)\\.[a-z0-9_-]{1,64}|winsvc\\.[a-z0-9_-]{1,64}(\\.(start|running))?|secureboot(\\.(enabled|ca2011_revoked))?|os\\.(build|installation|edition|arch)|device(\\.(kind|version|build|model|hotfixes))?|parts(\\.(program|windows-program|maven|pypi|npm|composer)(\\.[A-Za-z0-9@][A-Za-z0-9._@:/+-]{0,199})?)?)$"
+    },
+    "text": {
+      "description": "One line that a device or a file says about itself: no control and no format character.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^[^\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]+$"
+    },
+    "device": {
+      "description": "What a network system, a hypervisor or another appliance is. A field that is absent is not known.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["system", "read", "approved"],
+      "properties": {
+        "kind": {"enum": ["server", "computer", "virtualisation", "management", "printer", "camera", "phone", "network", "firewall", "storage", "power", "industrial"]},
+        "vendor": {"$ref": "#/$defs/text"},
+        "system": {"description": "The name under which rows speak about it.", "$ref": "index.schema.json#/$defs/distro"},
+        "version": {"description": "As the maker writes it, for example 8.0.3.", "$ref": "#/$defs/text"},
+        "build": {"description": "The number of the build where the maker gives one beside the version.", "$ref": "#/$defs/text"},
+        "model": {"$ref": "#/$defs/text"},
+        "hotfixes": {"description": "Repairs that leave the version as it was. Empty: there are none. Absent: nobody knows.", "type": "array", "maxItems": 2000, "items": {"$ref": "#/$defs/text"}},
+        "read": {"description": "How the version was asked for.", "enum": ["snmp", "api", "ssh", "announce", "document"]},
+        "approved": {"description": "A person has approved the identity of what answered.", "type": "boolean"}
+      }
+    },
+    "part": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "name", "found"],
+      "properties": {
+        "kind": {"enum": ["program", "windows-program", "maven", "pypi", "npm", "composer"]},
+        "name": {"description": "The name under which rows speak about it. For a library the one of its ecosystem.", "type": "string", "pattern": "^[A-Za-z0-9@][A-Za-z0-9._@:/+-]{0,199}$"},
+        "version": {"$ref": "#/$defs/text"},
+        "why": {"description": "Why the version is not known.", "$ref": "#/$defs/text"},
+        "place": {"description": "Where it lies. Without the name of a person: the reader writes %USERPROFILE% or ~ in its place.", "type": "string", "minLength": 1, "maxLength": 1024, "pattern": "^[^\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]+$"},
+        "instance": {"$ref": "#/$defs/text"},
+        "found": {"description": "How the version was found.", "enum": ["version-file", "file-name", "manifest", "metadata", "lock-file", "registry", "file-version", "log", "configuration"]},
+        "open": {"description": "Whether a running process has it open. Absent: nobody knows.", "type": "boolean"},
+        "package": {"description": "The package of the distribution that the file belongs to. The rows of the distribution decide about it.", "type": "string", "minLength": 1, "maxLength": 256},
+        "patches": {"description": "Repairs that leave the version as it was. Empty: there are none. Absent: nobody looked.", "type": "array", "maxItems": 2000, "items": {"$ref": "#/$defs/text"}}
+      },
+      "if": {"required": ["version"]},
+      "then": {"properties": {"why": false}},
+      "else": {"required": ["why"]}
+    },
+    "advisories": {
+      "description": "What the package manager of the target knows about fixed flaws, from the copy of the advisories of its own repositories that it keeps on disk. Only for distributions whose advisories are not shipped, and only about installed packages.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repos", "packages"],
+      "properties": {
+        "repos": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id"],
+            "properties": {
+              "id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:@+-]*$"},
+              "time": {"description": "When the repository was made.", "$ref": "#/$defs/timestamp"}
+            }
+          }
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "fixed"],
+            "properties": {
+              "name": {"type": "string", "minLength": 1, "maxLength": 256},
+              "module": {"type": "string", "maxLength": 129},
+              "fixed": {
+                "description": "Fixed version to the ids of the CVEs.",
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^CVE-[0-9]{4}-([0-9]{4}|[1-9][0-9]{4,11})$"}}
+              }
+            }
+          }
+        },
+        "missing": {"description": "Repositories that are switched on and of which the target has no copy.", "type": "array", "maxItems": 256, "items": {"type": "string", "minLength": 1, "maxLength": 128}},
+        "pinned": {"description": "The release that the repositories are held at. Fixes of later releases are not in the list.", "type": "string", "maxLength": 64}
+      }
+    },
+    "open_port": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proto", "address", "port"],
+      "properties": {
+        "proto": {"enum": ["tcp", "udp"]},
+        "address": {"type": "string", "minLength": 1, "maxLength": 128},
+        "port": {"type": "integer", "minimum": 0, "maximum": 65535}
+      }
+    },
+    "use_how": {"description": "How somebody knows whether a thing is in use: internal/model/inuse.go.", "enum": ["loaded", "built_in", "runs", "on_demand", "starts", "scheduled", "at_login", "any_account", "loadable", "not_loaded", "not_running", "blocked", "loading_off", "no_package", "no_setting", "no_kernel_file", "not_told", "no_data", "no_list", "other_build", "read", "recent", "named", "needed", "others_run", "at_start", "offline"]},
+    "reach": {"description": "From where a program can be reached. No firewall is looked at.", "enum": ["all_addresses", "some_addresses", "not_known", "this_machine", "no_port"]},
+    "sentences": {"type": "array", "maxItems": 100, "items": {"type": "string", "minLength": 1, "maxLength": 500}},
+    "running_program": {
+      "description": "One program with all of its processes. No command line and no argument.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "processes"],
+      "properties": {
+        "name": {"$ref": "#/$defs/text"},
+        "with": {"description": "The interpreter that runs it.", "$ref": "#/$defs/text"},
+        "package": {"type": "string", "maxLength": 256},
+        "version": {"type": "string", "maxLength": 256},
+        "place": {"description": "The file, when no package brought it. The directory of a person is ~.", "type": "string", "maxLength": 300},
+        "account": {"type": "string", "maxLength": 64},
+        "processes": {"description": "0 is one that waits to be started.", "type": "integer", "minimum": 0},
+        "since": {"$ref": "#/$defs/timestamp"},
+        "unit": {"type": "string", "maxLength": 200},
+        "starts": {"enum": ["starts", "on_demand", "scheduled"]},
+        "ports": {"type": "array", "items": {"$ref": "#/$defs/open_port"}},
+        "old": {"description": "It runs from a file, or with a library, of before an update.", "type": "boolean"},
+        "old_file": {"description": "Its own file is one of before the update: version is what is installed, and not what runs.", "type": "boolean"},
+        "gone": {"description": "Nothing is in the place of its file. There was no update, and it cannot start again.", "type": "boolean"},
+        "no_package": {"description": "The package manager was asked, and no package brought it.", "type": "boolean"},
+        "ports_hidden": {"description": "The account may not see which ports it has.", "type": "boolean"},
+        "by_name": {"description": "The account may not see its file. package is the one that has a program of this name.", "type": "boolean"}
+      }
+    },
+    "running": {
+      "description": "What runs at the moment of the scan. No detection can ask for it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["complete", "programs", "packages"],
+      "properties": {
+        "complete": {"description": "The account could look into every program that runs. Without it a package that is not in the list can be in use.", "type": "boolean"},
+        "programs": {"type": "array", "maxItems": 500, "items": {"$ref": "#/$defs/running_program"}},
+        "ports": {"description": "Open ports of which nobody knows the program.", "type": "array", "maxItems": 500, "items": {"$ref": "#/$defs/open_port"}},
+        "packages": {
+          "description": "The installed packages that something uses.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["package", "how"],
+            "properties": {
+              "package": {"type": "string", "minLength": 1, "maxLength": 256},
+              "how": {"enum": ["runs", "on_demand", "starts", "scheduled", "at_login", "any_account"]},
+              "programs": {"type": "array", "maxItems": 12, "items": {"$ref": "#/$defs/text"}},
+              "reach": {"$ref": "#/$defs/reach"},
+              "old": {"type": "boolean"}
+            }
+          }
+        },
+        "interpreters": {"type": "array", "items": {"enum": ["python", "perl", "ruby", "php", "node", "java", "erlang"]}},
+        "not_known": {"$ref": "#/$defs/sentences"}
+      }
+    },
+    "kernel_parts": {
+      "description": "What the kernel that runs is made of. The full lists stay in the scan.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["release"],
+      "properties": {
+        "release": {"type": "string", "minLength": 1, "maxLength": 200},
+        "of_host": {"description": "True in a container: it is the kernel of the machine around it.", "type": "boolean"},
+        "loaded": {"type": "array", "maxItems": 2000, "items": {"type": "string", "minLength": 1, "maxLength": 100}},
+        "built_in": {"type": "integer", "minimum": 0},
+        "on_disk": {"type": "integer", "minimum": 0},
+        "blocked": {"type": "integer", "minimum": 0},
+        "loading_off": {"type": "boolean"},
+        "tree": {"description": "The build rules that the parts were looked up in.", "type": "string", "maxLength": 20},
+        "proven": {"description": "The rules named the parts of a real build of this distribution, and the settings of exactly this build were read.", "type": "boolean"},
+        "not_known": {"$ref": "#/$defs/sentences"}
+      }
     },
     "unknown_item": {
       "type": "object",
@@ -345,7 +562,7 @@
       "required": ["id", "transport"],
       "properties": {
         "id": {"type": "string", "minLength": 1, "maxLength": 256},
-        "transport": {"enum": ["local", "rootfs", "ssh", "docker"]},
+        "transport": {"enum": ["local", "rootfs", "ssh", "docker", "facts", "snmp", "api"]},
         "collected_at": {"$ref": "#/$defs/timestamp"}
       }
     },
@@ -354,10 +571,14 @@
       "additionalProperties": false,
       "required": ["id"],
       "properties": {
-        "id": {"description": "os-release ID, lower case.", "type": "string", "minLength": 1, "maxLength": 64},
-        "version_id": {"description": "os-release VERSION_ID. Absent on rolling releases.", "type": "string", "maxLength": 64},
-        "family": {"description": "debian, rhel, alpine, suse or empty when not recognised.", "type": "string", "maxLength": 64},
-        "pretty_name": {"type": "string", "maxLength": 256}
+        "id": {"description": "os-release ID, lower case. For a device its system, as rows name it: fortios, esxi.", "type": "string", "minLength": 1, "maxLength": 64},
+        "version_id": {"description": "os-release VERSION_ID. Absent on rolling releases. For a device its version in the form that its rows have.", "type": "string", "maxLength": 64},
+        "family": {"description": "debian, rhel, alpine, suse, windows, device or empty when not recognised.", "type": "string", "maxLength": 64},
+        "pretty_name": {"type": "string", "maxLength": 256},
+        "build": {"description": "Windows only: build and update number.", "type": "string", "pattern": "^[0-9]{1,5}(\\.[0-9]{1,5}){3}$"},
+        "installation": {"description": "Windows only.", "enum": ["Server", "Server Core", "Client"]},
+        "edition": {"description": "Windows only: EditionID.", "type": "string", "pattern": "^[A-Za-z0-9]{1,64}$"},
+        "arch": {"description": "Windows only: processor architecture of the system.", "enum": ["x64", "arm64", "x86"]}
       }
     },
     "pkg": {
@@ -372,6 +593,53 @@
         "arch": {"type": "string", "maxLength": 64},
         "module": {"description": "Module stream an rpm was built for, name:stream. Absent for every other package.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9+._-]{0,63}:[A-Za-z0-9][A-Za-z0-9+._-]{0,63}$"},
         "vendor": {"description": "Who built the package: VENDOR of an rpm, Origin of a deb. (none) for an rpm that names nobody and for an apk without the commit of a package tree. Absent when it is not known.", "type": "string", "minLength": 1, "maxLength": 128}
+      }
+    },
+    "winupdate": {
+      "description": "State of the updates of a Windows machine. A field that is absent is listed in unknown.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kb": {
+          "type": "array",
+          "maxItems": 2000,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id"],
+            "properties": {
+              "id": {"type": "string", "pattern": "^KB[0-9]{5,9}$"},
+              "installed": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}
+            }
+          }
+        },
+        "restart_due": {"type": "boolean"},
+        "last_boot": {"$ref": "#/$defs/timestamp"},
+        "started_build": {"description": "Build of the kernel that was started last, from the System log.", "$ref": "#/$defs/winbuild"},
+        "kernel_file": {"description": "Version of ntoskrnl.exe on the disk.", "$ref": "#/$defs/winbuild"},
+        "lcu_version": {"description": "The last cumulative update as the registry names it.", "$ref": "#/$defs/winbuild"},
+        "newest_rollup": {"description": "The newest cumulative update of this release in the store of Windows, whatever its state is.", "$ref": "#/$defs/winbuild"}
+      }
+    },
+    "winbuild": {
+      "description": "Four numbers. The third one can be that of an older release whose files this one shares.",
+      "type": "string",
+      "pattern": "^[0-9]{1,5}(\\.[0-9]{1,7}){3}$"
+    },
+    "winreg": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["exists"],
+      "properties": {"exists": {"type": "boolean"}, "value": {"type": "string", "pattern": "^[0-9A-Za-z_-]{1,64}$"}}
+    },
+    "winsvc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["exists"],
+      "properties": {
+        "exists": {"type": "boolean"},
+        "start": {"enum": ["boot", "system", "auto", "manual", "disabled"]},
+        "running": {"type": "boolean"}
       }
     },
     "unit": {

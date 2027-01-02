@@ -427,6 +427,9 @@ var openNumbers = []struct{ table, columns string }{
 	{"open_fix_versions", "fix, fixed_version, facet, urgency"},
 	{"open_fix_detections", "fix, detection, facet, urgency"},
 	{"open_by_package", "package"},
+	{"open_use", "machine, fix, use, facet, urgency"},
+	{"open_use_by_fix", "fix, use, facet, urgency"},
+	{"open_use_flaws", "fix, detection, use, facet, urgency"},
 }
 
 // addNumbers does for the findings from first to last what the triggers do for
@@ -858,7 +861,10 @@ func (t *tx) ChangeWork(ctx context.Context, sel core.FindingSelection, change c
 		return 0, err
 	}
 	machines := map[string]core.Machine{}
-	n := 0
+	n, reason := 0, ""
+	if change.ByTask {
+		reason = core.ReasonTask
+	}
 	for _, p := range parts {
 		if p.closed {
 			continue
@@ -897,7 +903,7 @@ func (t *tx) ChangeWork(ctx context.Context, sel core.FindingSelection, change c
 			// Only these columns: the rest of the row is as it was.
 			rows.add(f.Kept.Seq, string(f.Work.State), ms(f.Work.StateAt), f.Work.Owner, f.Work.Note, f.Work.TicketURL, ms(f.DueAt), f.DueRule, f.DueDays)
 			values, _, err := t.valuesOfEvent(ctx, f.Kept.Seq, &core.FindingEvent{FindingID: f.ID, At: when, Kind: core.EventWork, Cause: core.CausePerson, By: by,
-				Before: &snapshots[i], After: snapshots[i], WorkBefore: &x.was, WorkAfter: &x.is}, by)
+				Before: &snapshots[i], After: snapshots[i], WorkBefore: &x.was, WorkAfter: &x.is, Reason: reason}, by)
 			if err != nil {
 				return n, err
 			}

@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "name": "openssh-alpine-3.21",
+  "date": "2026-12-25",
+  "by": "lab",
+  "source": {
+    "image": "alpine@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab",
+    "package": "openssh-server 9.9_p2-r1",
+    "setting": "as shipped"
+  },
+  "truth": {
+    "kind": "server",
+    "maker": "Alpine Linux",
+    "product": "Alpine Linux",
+    "version": "3.21",
+    "programs": [
+      {
+        "port": 22,
+        "product": "OpenSSH",
+        "version": "9.9_p2",
+        "package_version": "9.9_p2-r1"
+      }
+    ]
+  },
+  "exchanges": [
+    {
+      "question": "listen",
+      "port": 22,
+      "bytes": "U1NILTIuMC1PcGVuU1NIXzkuOQ0K"
+    }
+  ]
+}

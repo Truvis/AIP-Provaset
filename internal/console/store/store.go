@@ -54,18 +54,20 @@ type Options struct {
 	Now func() time.Time
 	// Compare compares two package versions, for the version that ends all
 	// findings of a group. Nil means that groups with several versions list
-	// them all. The console passes vercmp.Compare.
+	// them all. The console passes vercmp.OfUpdates.
 	Compare model.CompareFunc
 }
 
 // Store is an open database. It is safe for concurrent use.
 type Store struct {
 	path    string
+	was     int // the schema that Open has found
 	now     func() time.Time
 	compare model.CompareFunc
 	read    *sql.DB
 	write   *sql.DB
 	writes  atomic.Uint64
+	groups  keptAnswers
 	// full is true since a change found no room on the disk, until the next one that
 	// is stored.
 	full atomic.Bool
@@ -164,18 +166,23 @@ type tx struct {
 	// lapsed remembers whether an exception has run out that no event has
 	// ended yet: 1 yes, -1 no, 0 not asked.
 	lapsed int
+	// kept has the answers about groups, and writes says how much was written
+	// before this transaction began. nil in one that writes.
+	kept   *keptAnswers
+	writes uint64
 }
 
 var _ core.Tx = (*tx)(nil)
 
 // View runs f on one snapshot of the database.
 func (s *Store) View(ctx context.Context, f func(core.Reader) error) error {
+	writes := s.writes.Load() // before the snapshot: an answer is never older than it says
 	t, err := s.read.BeginTx(ctx, nil)
 	if err != nil {
 		return translate(err)
 	}
 	defer t.Rollback()
-	return translate(f(&tx{db: t, now: s.now(), compare: s.compare}))
+	return translate(f(&tx{db: t, now: s.now(), compare: s.compare, kept: &s.groups, writes: writes}))
 }
 
 // Update runs f in a write transaction and commits when it returns nil.

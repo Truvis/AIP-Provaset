@@ -8,17 +8,33 @@ import (
 	"reflect"
 	"strings"
 
+	"provaset/internal/brand"
 	"provaset/internal/console/auth"
 	"provaset/internal/console/core"
 	"provaset/internal/console/discover"
 	"provaset/internal/console/engine"
+	"provaset/internal/console/logs"
 	"provaset/internal/console/notify"
 	"provaset/internal/console/report"
 	"provaset/internal/console/vault"
 	"provaset/internal/eval"
 	"provaset/internal/model"
 	"provaset/internal/scan"
+	"provaset/internal/vercmp"
 )
+
+// explainedContent is the content together with the answers from the facts of the
+// machines: core.AttackContent and core.AttackExplainer.
+type explainedContent struct {
+	*engine.Content
+	core.AttackExplainer
+}
+
+var _ interface {
+	core.Content
+	core.AttackContent
+	core.AttackExplainer
+} = explainedContent{}
 
 // parts is everything that is built between the store and the web server.
 type parts struct {
@@ -63,7 +79,8 @@ func (c *Console) wire(ctx context.Context) (parts, error) {
 	// 2. core: both Dialers. They have the same rules and different networks.
 	// A stop of the time before the start holds: it closes the dialer for
 	// machines before anything can use it.
-	dialer := core.NewDialer(core.NetworkPolicy{Allowed: c.cfg.Network.Allowed, Denied: c.cfg.Network.Denied})
+	quiet := discover.ListsOnly(c.cfg.Network.Discovery) // nothing of the console ever connects there
+	dialer := core.NewDialer(core.NetworkPolicy{Allowed: c.cfg.Network.Allowed, Denied: c.cfg.Network.Denied, ListsOnly: quiet})
 	p.dialer = dialer
 	if err := c.store.View(ctx, func(r core.Reader) error {
 		stop, err := core.StoredStop(ctx, r)
@@ -75,7 +92,7 @@ func (c *Console) wire(ctx context.Context) (parts, error) {
 	}); err != nil {
 		return p, fmt.Errorf("the stop of everything could not be read: %w", err)
 	}
-	p.noticeDialer = core.NewDialer(core.NetworkPolicy{Allowed: c.cfg.Network.Notification, Denied: c.cfg.Network.Denied, Setting: "network.notification_networks"})
+	p.noticeDialer = core.NewDialer(core.NetworkPolicy{Allowed: c.cfg.Network.Notification, Denied: c.cfg.Network.Denied, ListsOnly: quiet, Setting: "network.notification_networks"})
 
 	// 3. notify: Notifier, Destinations and the worker that sends, from the
 	// store, the vault and noticeDialer. The worker is the first in the list, so
@@ -141,6 +158,7 @@ func (c *Console) wire(ctx context.Context) (parts, error) {
 	scans := core.NewScanService(c.store, p.engine, c.opts.Now)
 	p.services.Scans = scans
 	p.services.Findings = core.NewFindingService(c.store, p.engine, set, c.opts.Now)
+	p.services.InUse = core.NewInUseService(c.store, c.opts.Now)
 	p.services.Targets = core.NewTargetService(c.store, c.opts.Now)
 	p.services.SavedFilters = core.NewFilterService(c.store, c.opts.Now)
 	p.services.Exceptions = core.NewExceptionService(c.store, p.notifier, c.opts.Now)
@@ -149,19 +167,44 @@ func (c *Console) wire(ctx context.Context) (parts, error) {
 			return eval.EvaluateContext(ctx, det, facts, eval.Options{Strict: c.cfg.Scan.Strict})
 		}})
 	p.services.Reviews = reviews
-	p.services.Dashboard = core.NewDashboardService(c.store, set, reviews, c.opts.Now)
-	p.workers = append(p.workers, engine.NewKeeper(engine.KeeperOptions{Store: c.store, Exceptions: p.services.Exceptions, Log: c.log, Now: c.opts.Now,
-		ScanReports: c.cfg.Retention.ScanReports, Audit: c.cfg.Retention.Audit}))
+	board := core.NewDashboardService(c.store, set, reviews, c.opts.Now)
+	board.SetHost(hostOf(c.cfg, c.opts.Now))
+	p.services.Dashboard = board
+	tasks := core.NewTaskService(c.store, p.engine, p.notifier, brand.Name, c.cfg.Server.PublicURL.String(), c.opts.Now)
+	p.services.Tasks = tasks
+	vulnerabilities := core.NewVulnService(c.store, p.engine, set, tasks, scans, p.notifier, c.opts.Now)
+	p.services.Vulnerabilities = vulnerabilities
+	p.services.Teams = core.NewTeamService(c.store, c.opts.Now)
+	p.services.Comments = core.NewCommentService(c.store, p.notifier, c.opts.Now)
+	p.services.Inbox = core.NewInboxService(c.store, c.opts.Now)
+	p.services.Requests = core.NewRequestService(c.store, tasks, p.services.Machines, p.notifier, c.opts.Now)
+	p.services.Groups = core.NewGroupService(c.store, c.opts.Now)
+	activity := core.NewActivityService(c.store, c.opts.Now)
+	p.services.Activity = activity
+	p.services.Appearances = core.NewAppearanceService(c.store, c.opts.Now)
+	p.services.Start = core.NewStartService(c.store, set, p.services.Dashboard, activity, p.services.Appearances, c.opts.Now)
+	p.services.Walls = core.NewWallService(c.store, p.services.Start, p.services.Appearances, c.opts.Now).Counting(vulnerabilities)
+	p.services.OwnReports = core.NewOwnReportService(c.store, c.opts.Now)
+	p.workers = append(p.workers, engine.NewKeeper(engine.KeeperOptions{Store: c.store, Exceptions: p.services.Exceptions, Tasks: tasks, Log: c.log, Now: c.opts.Now,
+		ScanReports: c.cfg.Retention.ScanReports, Audit: c.cfg.Retention.Audit, Warm: vulnerabilities.Warm}))
+
+	runs := logs.New(logs.Options{Store: c.store, Engine: p.engine, Sets: set, Lines: c.lines, Steps: c.cfg.Retention.ScanReports, Now: c.opts.Now})
+	p.services.Logs = runs
+	// The page of a CVE and the threat brief ask the facts where the store knows too
+	// little.
+	explained := explainedContent{set, runs}
+	p.services.Attacks = core.NewAttackService(c.store, explained, vercmp.Compare, c.opts.Now)
 
 	// 8. report: Reports and its worker, from the store, Content and the
 	// notifier.
-	reports := report.New(report.Options{Store: c.store, Content: set, Notifier: p.notifier, Retention: c.cfg.Retention.Reports, Now: c.opts.Now, Log: c.log})
+	reports := report.New(report.Options{Store: c.store, Content: explained, Notifier: p.notifier, Vulnerabilities: vulnerabilities, Retention: c.cfg.Retention.Reports, Now: c.opts.Now, Log: c.log})
 	p.services.Reports = reports
 	p.workers = append(p.workers, reports.Worker())
 
-	// 9. discover: Discoveries and its worker, from the store, the dialer and
-	// cfg.Network.Discovery. Then the scans know everything that a stop ends.
-	search := discover.New(discover.Options{Store: c.store, Dialer: p.dialer, Gate: dialer.Gate(), Networks: c.cfg.Network.Discovery, Now: c.opts.Now, Log: c.log})
+	// 9. discover: Discoveries and its worker, from the store, the dialer,
+	// cfg.Network.Discovery and the recognition rules of the content. Then the scans
+	// know everything that a stop ends.
+	search := discover.New(discover.Options{Store: c.store, Dialer: p.dialer, Gate: dialer.Gate(), Networks: c.cfg.Network.Discovery, Rules: set.DeviceRules, Keep: c.cfg.Retention.Audit, Now: c.opts.Now, Log: c.log})
 	p.services.Discoveries = search
 	p.workers = append(p.workers, search.Worker())
 	scans.SetStop(core.StopOptions{Gate: dialer.Gate(), EndSearch: search.End, Log: c.log})

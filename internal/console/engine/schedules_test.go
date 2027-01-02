@@ -469,19 +469,31 @@ func TestADoubtfulClock(t *testing.T) {
 			t.Errorf("500 days ahead, and the console has seen it: %t, %+v", may(), doubt())
 		}
 	}
-	// Right again. The last entry is from the future until there is a new one.
+	// Right again. A new entry of the log does not hide that it was wrong.
 	b.goTo(good.Add(2 * time.Hour))
 	if d := doubt(); may() || d.Jump || !d.Other.Equal(ahead.Add(time.Hour)) {
 		t.Errorf("right again: %t, %+v", may(), d)
 	}
-	if sign(good.Add(3 * time.Hour)); may() || doubt() != (core.ClockDoubt{}) {
-		t.Errorf("right again, with a new entry: %t, %+v", may(), doubt())
+	for _, h := range []int{3, 12, 24, 36, 48, 60, 70} {
+		if sign(good.Add(time.Duration(h) * time.Hour)); may() || doubt() != (core.ClockDoubt{Now: b.time(), Other: ahead.Add(time.Hour)}) {
+			t.Errorf("right again for %d hours: %t, %+v", h, may(), doubt())
+		}
 	}
-	for h := 12; h <= 84; h += 12 {
-		sign(good.Add(time.Duration(h) * time.Hour))
+	if sign(good.Add(76 * time.Hour)); !may() || doubt() != (core.ClockDoubt{}) {
+		t.Errorf("right again for three days: %t, %+v", may(), doubt())
 	}
-	if !may() {
-		t.Error("nothing is deleted any more")
+	// A machine that was scanned meanwhile shows it until its next scan.
+	m := b.machine("from-tomorrow")
+	scanned := func(at time.Time) {
+		b.update(func(tx core.Tx) error {
+			return tx.MarkScanned(bg, m.ID, core.ScanMark{At: at, Access: core.AccessState{Level: core.AccessFull}})
+		})
+	}
+	if scanned(b.time().Add(20 * 24 * time.Hour)); doubt() != (core.ClockDoubt{Now: b.time(), Other: b.time().Add(20 * 24 * time.Hour)}) {
+		t.Errorf("a scan that is still to come: %+v", doubt())
+	}
+	if scanned(b.time()); doubt() != (core.ClockDoubt{}) {
+		t.Errorf("after the next scan: %+v", doubt())
 	}
 	// Off for two weeks: said for three days, and off for a week: nothing.
 	last := b.time()

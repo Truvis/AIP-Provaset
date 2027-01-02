@@ -42,9 +42,11 @@ func (w *World) addDiscoveries() {
 	}
 	run("192.168.8.0/24", []int{22}, okafor, at(2026, 12, 2, 15, 40), 254, 254, 9, 0, core.DiscoveryCompleted)
 	run("10.20.0.0/20", []int{22, 80, 443}, okafor, at(2026, 12, 2, 15, 31), 4094, 1204, 31, 0, core.DiscoveryCancelled)
+	w.leftOut = []core.LeftOutAddress{{Address: "192.168.8.9", Name: "printer-2nd-floor.example.internal", By: okafor, At: at(2026, 12, 2, 15, 52)}, {Address: "192.168.8.31", By: okafor, At: at(2026, 12, 2, 15, 52)}}
 	for i := len(w.discoveries) - 2; i < len(w.discoveries); i++ {
 		w.fillDiscovery(&w.discoveries[i])
 	}
+	w.addDevices()
 }
 
 // fillDiscovery gives a search as many answers as it has counted: first the
@@ -105,7 +107,7 @@ func (w *World) goOnSearching() {
 		var found []core.DiscoveredHost
 		for i, last := range []string{"40", "77", "11"} {
 			if d.Done >= d.Total*(i+1)/4 {
-				h := core.DiscoveredHost{DiscoveryID: d.ID, Address: prefix + last, OpenPorts: d.Ports[:1], SeenAt: w.now()}
+				h := core.DiscoveredHost{DiscoveryID: d.ID, Address: prefix + last, OpenPorts: firstPort(d.Ports), SeenAt: w.now()}
 				if i == 0 {
 					h.Name = "web-canary-01.example.internal"
 				}
@@ -123,9 +125,16 @@ func (w *World) goOnSearching() {
 			d.New += btoi(h.Machine == nil)
 		}
 		if d.Done == d.Total {
-			d.State, d.FinishedAt = core.DiscoveryCompleted, d.StartedAt.Add(core.DiscoveryTime(d.Total, len(d.Ports)))
+			d.State, d.Step, d.FinishedAt = core.DiscoveryCompleted, "", d.StartedAt.Add(core.DiscoveryTime(d.Total, len(d.Ports)))
 		}
 	}
+}
+
+func firstPort(ports []int) []int {
+	if len(ports) == 0 {
+		return []int{22}
+	}
+	return ports[:1]
 }
 
 func (s discoveries) Get(ctx context.Context, p core.Principal, id string) (core.Discovery, error) {
@@ -145,7 +154,54 @@ func (s discoveries) Hosts(ctx context.Context, p core.Principal, id string, pg 
 	if err := p.Require(core.RoleOperator); err != nil {
 		return core.List[core.DiscoveredHost]{}, err
 	}
-	return page("hosts", w.hosts[id], pg)
+	hosts := slices.Clone(w.hosts[id])
+	for i := range hosts {
+		hosts[i] = whole(hosts[i])
+		hosts[i].LeftOut = slices.ContainsFunc(w.leftOut, func(x core.LeftOutAddress) bool { return x.Address == hosts[i].Address })
+	}
+	return page("hosts", hosts, pg)
+}
+
+func (s discoveries) LeftOut(ctx context.Context, p core.Principal) ([]core.LeftOutAddress, error) {
+	w, done := s.open(ctx)
+	defer done()
+	return slices.Clone(w.leftOut), p.Require(core.RoleOperator)
+}
+
+func (s discoveries) LeaveOut(ctx context.Context, p core.Principal, id string, addresses []string) (int, error) {
+	w, done := s.open(ctx)
+	defer done()
+	if err := p.Require(core.RoleOperator); err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, a := range addresses {
+		i := slices.IndexFunc(w.hosts[id], func(h core.DiscoveredHost) bool { return h.Address == a })
+		if i < 0 {
+			return 0, core.Invalidf("addresses", "This search has not found %s.", core.Visible(a, 60))
+		}
+		if !slices.ContainsFunc(w.leftOut, func(x core.LeftOutAddress) bool { return x.Address == a }) {
+			w.leftOut = append(w.leftOut, core.LeftOutAddress{Address: a, Name: w.hosts[id][i].Name, By: p.Actor(), At: w.now()})
+			n++
+		}
+	}
+	slices.SortFunc(w.leftOut, func(a, b core.LeftOutAddress) int {
+		return netip.MustParseAddr(a.Address).Compare(netip.MustParseAddr(b.Address))
+	})
+	return n, nil
+}
+
+func (s discoveries) TakeBack(ctx context.Context, p core.Principal, address string) error {
+	w, done := s.open(ctx)
+	defer done()
+	if err := p.Require(core.RoleOperator); err != nil {
+		return err
+	}
+	before := len(w.leftOut)
+	if w.leftOut = slices.DeleteFunc(w.leftOut, func(x core.LeftOutAddress) bool { return x.Address == address }); len(w.leftOut) == before {
+		return gone("address that is left out")
+	}
+	return nil
 }
 
 func (s discoveries) Start(ctx context.Context, p core.Principal, in core.NewDiscovery) (core.Discovery, error) {
@@ -156,6 +212,9 @@ func (s discoveries) Start(ctx context.Context, p core.Principal, in core.NewDis
 	}
 	if err := w.halted(); err != nil {
 		return core.Discovery{}, err
+	}
+	if in.Network == "" && strings.EqualFold(in.Name, "Office floor") {
+		in.Network = "10.50.3.0/24"
 	}
 	network, err := netip.ParsePrefix(strings.TrimSpace(in.Network))
 	allowed := err == nil && slices.ContainsFunc([]string{"10.20.0.0/16", "10.50.3.0/24", "192.168.8.0/24"}, func(n string) bool {
@@ -169,8 +228,14 @@ func (s discoveries) Start(ctx context.Context, p core.Principal, in core.NewDis
 		return core.Discovery{}, core.Invalidf("network", "One search covers at most a /20. Name a part of this network.")
 	}
 	d := core.Discovery{ID: core.NewID(), Network: network.Masked().String(), Ports: in.Ports, State: core.DiscoveryRunning, RequestedBy: p.Actor(), Total: max(1, 1<<(32-network.Bits())-2), CreatedAt: w.now(), StartedAt: w.now()}
+	d.DiscoveryDetails = core.DiscoveryDetails{Name: d.Network, Profile: core.CareCareful, Step: core.DiscoveryFinding, Ping: true, Rules: 14, Seconds: int(core.DiscoveryTime(d.Total, len(d.Ports)).Seconds())}
+	for _, x := range w.leftOut {
+		if network.Contains(netip.MustParseAddr(x.Address)) {
+			d.LeftOutByPerson, d.LeftOut, d.Total = d.LeftOutByPerson+1, d.LeftOut+1, max(1, d.Total-1)
+		}
+	}
 	if len(d.Ports) == 0 {
-		d.Ports = []int{22}
+		d.Ports = []int{}
 	}
 	w.discoveries = append([]core.Discovery{d}, w.discoveries...)
 	w.record(p, "discovery.start", "discovery", d.ID, d.Network, nil)
@@ -245,9 +310,11 @@ func (s destinations) Save(ctx context.Context, p core.Principal, in core.Destin
 func (s destinations) Delete(ctx context.Context, p core.Principal, id string) error {
 	w, done := s.open(ctx)
 	defer done()
-	if err := p.Require(core.RoleAdmin); err != nil {
+	i, err := find(w.destinations, "destination", func(d core.Destination) bool { return d.ID == id })
+	if err = cmp.Or(p.Require(core.RoleAdmin), err); err != nil {
 		return err
 	}
+	w.record(p, "destination.delete", "destination", id, w.destinations[i].Name, nil)
 	return drop(&w.destinations, "destination", func(d core.Destination) bool { return d.ID == id })
 }
 
@@ -258,7 +325,41 @@ func (s destinations) Test(ctx context.Context, p core.Principal, id string) (co
 	if err = cmp.Or(p.Require(core.RoleAdmin), err); err != nil {
 		return core.Delivery{}, err
 	}
+	w.record(p, "destination.test", "destination", id, w.destinations[i].Name, nil)
 	return w.test(i), nil
+}
+
+func (s destinations) Health(ctx context.Context, p core.Principal, id string) (h core.DestinationHealth, err error) {
+	w, done := s.open(ctx)
+	defer done()
+	if _, err = find(w.destinations, "destination", func(d core.Destination) bool { return d.ID == id }); cmp.Or(p.Require(core.RoleAdmin), err) != nil {
+		return h, cmp.Or(p.Require(core.RoleAdmin), err)
+	}
+	over := false                    // one that arrived ends the trouble of those before it
+	for _, d := range w.deliveries { // the newest first
+		if d.DestinationID != id {
+			continue
+		}
+		h.Any = true
+		switch {
+		case d.State == core.DeliveryDelivered:
+			if !over {
+				h.LastDelivered = d.DeliveredAt
+			}
+			over = true
+			continue
+		case d.State == core.DeliveryPending && d.Attempts == 0:
+			continue
+		case !over:
+			h.FailingSince, h.Error = d.CreatedAt, cmp.Or(h.Error, d.LastError)
+		}
+		if d.State == core.DeliveryPending {
+			if h.Waiting++; h.NextTry.IsZero() || d.NextAttemptAt.Before(h.NextTry) {
+				h.NextTry = d.NextAttemptAt
+			}
+		}
+	}
+	return h, nil
 }
 
 func (s destinations) Deliveries(ctx context.Context, p core.Principal, destinationID string, pg core.Page) (core.List[core.Delivery], error) {

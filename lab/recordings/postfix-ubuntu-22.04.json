@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "name": "postfix-ubuntu-22.04",
+  "date": "2026-12-25",
+  "by": "lab",
+  "source": {
+    "image": "ubuntu@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f",
+    "package": "postfix 3.6.4-1ubuntu1.4",
+    "setting": "as shipped"
+  },
+  "truth": {
+    "kind": "server",
+    "maker": "Canonical",
+    "product": "Ubuntu",
+    "version": "22.04",
+    "programs": [
+      {
+        "port": 25,
+        "product": "Postfix",
+        "version": "3.6.4",
+        "package_version": "3.6.4-1ubuntu1.4"
+      }
+    ]
+  },
+  "exchanges": [
+    {
+      "question": "listen",
+      "port": 25,
+      "bytes": "MjIwIGxvY2FsaG9zdCBFU01UUCBQb3N0Zml4IChVYnVudHUpDQo="
+    }
+  ]
+}

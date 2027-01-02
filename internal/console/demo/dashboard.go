@@ -38,6 +38,11 @@ func (w *World) health() core.MachineHealth {
 		h.HostKeyChanged += btoi(m.HostKey == core.HostKeyChanged)
 		h.ReadLess += btoi(m.LastError == "" && len(m.Access.Lost) > 0)
 		h.NotChecked += btoi(core.TroubleOf(m.Machine) != core.TroubleNone)
+		h.NotCompared += btoi(m.VersionState.Blind() && core.TroubleOf(m.Machine) == core.TroubleNone)
+		h.NoVersionData += btoi(m.VersionState == core.VersionNone)
+		h.PartVersionData += btoi(m.VersionState == core.VersionPartial)
+		h.Unsupported += btoi(m.EndOfSupport != "")
+		h.WaitForRestart += btoi(len(m.OldPrograms) > 0)
 		h.WithContainers += btoi(core.ContainersRun.Match(m.Containers))
 		h.ContainersNotKnown += btoi(core.ContainersNotKnown.Match(m.Containers))
 	}
@@ -102,6 +107,14 @@ func (s dashboard) Overview(ctx context.Context, p core.Principal) (core.Overvie
 	return out, nil
 }
 
+func (s dashboard) About(_ context.Context, p core.Principal) (core.ConsoleAbout, error) {
+	if err := p.Require(core.RoleOperator); err != nil {
+		return core.ConsoleAbout{}, err
+	}
+	return core.ConsoleAbout{Version: product + " 2.0", StartedAt: at(2026, 12, 21, 4, 2), Database: 412 << 20, DiskKnown: true, DiskFree: 31 << 30, DiskSize: 80 << 30, BackupAt: at(2026, 12, 25, 2, 30), BackupSize: 398 << 20,
+		Data: &core.DataSizes{At: at(2026, 12, 25, 4, 2), Bytes: map[core.DataKind]int64{core.DataFindings: 96 << 20, core.DataMachines: 18 << 20, core.DataScans: 122 << 20, core.DataLogs: 71 << 20, core.DataFacts: 9 << 20, core.DataReports: 64 << 20, core.DataAudit: 11 << 20, core.DataRest: 2 << 20}}}, nil
+}
+
 func (s dashboard) State(ctx context.Context, p core.Principal) (core.DataState, error) {
 	w, done := s.open(ctx)
 	defer done()
@@ -109,10 +122,11 @@ func (s dashboard) State(ctx context.Context, p core.Principal) (core.DataState,
 		return core.DataState{}, err
 	}
 	h, c := w.health(), w.contentStatus()
-	out := core.DataState{Machines: h.Enabled, NotChecked: len(w.issues()), ReadLess: h.ReadLess, ContentVersion: c.Info.ContentVersion, ContentAt: c.Info.GeneratedAt, ContentStale: c.Info.Stale, Review: true}
+	out := core.DataState{Machines: h.Enabled, Paused: h.Disabled, NotChecked: len(w.issues()), NotCompared: h.NotCompared, ReadLess: h.ReadLess, Review: true, Clock: w.clockDoubt()}
+	out.SetContent(c)
 	scans := 0
 	for _, m := range w.machines {
-		if m.LastScanAt.After(out.LastScanAt) {
+		if m.LastScanAt.After(out.LastScanAt) && !core.InFuture(m.LastScanAt, w.now()) {
 			out.LastScanAt = m.LastScanAt
 		}
 	}
@@ -264,7 +278,7 @@ func (s dashboard) Movement(ctx context.Context, p core.Principal, from, to core
 func (s dashboard) Search(ctx context.Context, p core.Principal, text string) (core.SearchResult, error) {
 	w, done := s.open(ctx)
 	defer done()
-	out := core.SearchResult{Machines: []core.MachineRef{}, Detections: []core.DetectionHit{}, Packages: []core.PackageHit{}}
+	out := core.SearchResult{Machines: []core.MachineRef{}, Detections: []core.DetectionHit{}, Packages: []core.PackageHit{}, Programs: []core.ProgramHit{}, Ports: []core.PortHit{}}
 	if err := p.Require(core.RoleViewer); err != nil || text == "" {
 		return out, err
 	}
@@ -273,6 +287,35 @@ func (s dashboard) Search(ctx context.Context, p core.Principal, text string) (c
 			out.Machines = append(out.Machines, m.Ref())
 		}
 	}
+	port, proto := core.PortOf(text)
+	for _, m := range w.machines {
+		for name := range m.packages {
+			if !contains(name, text) {
+				continue
+			}
+			i := slices.IndexFunc(out.Programs, func(h core.ProgramHit) bool { return h.Name == name })
+			if i < 0 {
+				i = len(out.Programs)
+				out.Programs = append(out.Programs, core.ProgramHit{Name: name, First: m.Ref()})
+			}
+			out.Programs[i].Machines++
+		}
+		if port == 0 {
+			continue
+		}
+		for _, l := range w.servicesOf(m).Ports {
+			if l.Port != port || proto != "" && proto != l.Proto {
+				continue
+			}
+			i := slices.IndexFunc(out.Ports, func(h core.PortHit) bool { return h.Proto == l.Proto && h.Program == l.Program })
+			if i < 0 {
+				i = len(out.Ports)
+				out.Ports = append(out.Ports, core.PortHit{Port: port, Proto: l.Proto, Program: l.Program, First: m.Ref()})
+			}
+			out.Ports[i].Machines++
+		}
+	}
+	slices.SortFunc(out.Programs, func(a, b core.ProgramHit) int { return cmp.Or(len(a.Name)-len(b.Name), cmp.Compare(a.Name, b.Name)) })
 	for _, f := range w.findings {
 		open := btoi(f.State == core.FindingOpen)
 		if contains(f.DetectionID, text) || contains(f.Title, text) {
@@ -298,6 +341,7 @@ func (s dashboard) Search(ctx context.Context, p core.Principal, text string) (c
 		out.More = out.More || n > core.MaxSearchHits
 		return min(n, core.MaxSearchHits)
 	}
+	out.Programs = out.Programs[:cut(len(out.Programs))]
 	out.Machines, out.Detections, out.Packages = out.Machines[:cut(len(out.Machines))], out.Detections[:cut(len(out.Detections))], out.Packages[:cut(len(out.Packages))]
 	return out, nil
 }
@@ -468,12 +512,23 @@ func (w *World) contentStatus() core.ContentStatus {
 	s := load()
 	out := core.ContentStatus{Active: true, Revoked: []string{}, PulledAt: signed.Add(35 * time.Minute), LastAttemptAt: Now.Add(-40 * time.Minute), NextPullAt: Now.Add(20 * time.Minute),
 		Info: model.ContentInfo{ContentVersion: 42, GeneratedAt: signed, ExpiresAt: at(2027, 1, 7, 13, 30), Verified: true, Source: "https://content.fennmark.example/provaset",
-			KeyID: "provaset-2026", DetectionsLoaded: len(s.ids), DetectionsSkipped: []model.SkippedDetection{}}}
+			KeyID: "provaset-2026", DetectionsLoaded: len(s.ids), DetectionsSkipped: []model.SkippedDetection{}, Bundles: w.attackData().Bundles()}}
 	for _, d := range s.detections {
 		out.Reviewed += btoi(d.Provenance.Reviewed())
 	}
 	if w.opts.Size == Large {
 		out.Rows = &core.RowsStatus{Platforms: 12, ApprovedBy: "R. Lindqvist", ReadAt: feedsRead}
+		// One kind is missing, so that the page shows how it says that.
+		out.Kinds = []model.DataKindState{
+			{Kind: model.DataLinux, Files: 12, Statements: 61_304, Oldest: feedsRead, Newest: feedsRead, Attacked: 308},
+			{Kind: model.DataPrograms, Files: 14, Statements: 38_912, Oldest: feedsRead, Newest: feedsRead, Attacked: 221},
+			{Kind: model.DataWindows, Files: 46, Statements: 331_770, Oldest: feedsRead, Newest: feedsRead, Attacked: 402},
+			{Kind: model.DataNetwork},
+		}
+		out.Listed = 1867
+		for i := range out.Kinds {
+			out.Kinds[i].Words = out.Kinds[i].Kind.Words()
+		}
 	}
 	if w.opts.Stale {
 		out.Info.GeneratedAt, out.Info.ExpiresAt, out.Info.Stale = at(2026, 12, 15, 13, 30), at(2026, 12, 22, 13, 30), true
@@ -481,6 +536,8 @@ func (w *World) contentStatus() core.ContentStatus {
 		out.LastAttemptAt, out.NextPullAt = Now.Add(-28*time.Minute), Now.Add(32*time.Minute)
 		out.LastError = "Get \"https://content.fennmark.example/provaset/index.json\": dial tcp: lookup content.fennmark.example: no such host"
 	}
+	out.Feeds = append(out.Feeds, w.badFiles()...)
+	out.Feeds = append(out.Feeds, w.feeds(out.Info.Bundles)...)
 	w.describeContent(&out)
 	return out
 }

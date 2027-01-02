@@ -1,0 +1,142 @@
+{
+  "schema_version": "1.3",
+  "content_version": 42,
+  "generated_at": "2026-12-24T00:00:00Z",
+  "expires_at": "2027-01-07T00:00:00Z",
+  "min_engine": "0.5.0",
+  "entries": [],
+  "bundles": [
+    {
+      "path": "rows/debian-12.jsonl.gz",
+      "kind": "rows",
+      "sha256": "ab43e610982fd7eab5b19c5fa15bddb70845f6a0340b9f9672c87b2768b4094b",
+      "size": 332,
+      "raw_size": 656,
+      "records": 4,
+      "distro": "debian",
+      "release": "12",
+      "feed": "debian-security-tracker",
+      "feed_time": "2026-12-23T18:00:00Z",
+      "url": "https://security-tracker.debian.org/tracker/{id}",
+      "licence": "unstated",
+      "complete": true,
+      "batch": {
+        "approved_by": "Jane Example",
+        "report_sha256": "abababababababababababababababababababababababababababababababab"
+      }
+    },
+    {
+      "path": "rows/rhel-9.2.jsonl.gz",
+      "kind": "rows",
+      "sha256": "4254b7c7b1c2baaaaedd4f6ad0e1126060dbbabda6522598c21468fd12230a07",
+      "size": 243,
+      "raw_size": 312,
+      "records": 1,
+      "distro": "rhel",
+      "release": "9.2",
+      "feed": "redhat-csaf-vex",
+      "feed_time": "2026-12-20T00:00:00Z",
+      "url": "https://access.redhat.com/security/cve/{id}",
+      "licence": "CC-BY-4.0",
+      "complete": false
+    },
+    {
+      "path": "rows/rhel-9.jsonl.gz",
+      "kind": "rows",
+      "sha256": "8b3e2a143de1e34205aa211700a2adbc3d6d1e966e1acd92ec5bd44c460c912c",
+      "size": 311,
+      "raw_size": 507,
+      "records": 3,
+      "distro": "rhel",
+      "release": "9",
+      "feed": "redhat-csaf-vex",
+      "feed_time": "2026-12-20T00:00:00Z",
+      "url": "https://access.redhat.com/security/cve/{id}",
+      "licence": "CC-BY-4.0",
+      "complete": true
+    },
+    {
+      "path": "rows/ubuntu-22.04.jsonl.gz",
+      "kind": "rows",
+      "sha256": "f1b495b7208741305953f1eb75d2bf7271b24e05fef29079a3d8ac1bc8950044",
+      "size": 324,
+      "raw_size": 559,
+      "records": 2,
+      "distro": "ubuntu",
+      "release": "22.04",
+      "feed": "ubuntu-osv",
+      "feed_time": "2026-12-23T12:00:00Z",
+      "url": "https://ubuntu.com/security/{id}",
+      "licence": "CC-BY-SA-4.0",
+      "complete": true
+    },
+    {
+      "path": "meta/2099.jsonl.gz",
+      "kind": "meta",
+      "sha256": "c9a8f6b271bde3fdb7ba68adf141a1b7d4dd5ce7f31c9fc7744f1bc02c563649",
+      "size": 379,
+      "raw_size": 684,
+      "records": 4,
+      "year": "2099",
+      "feed": "cve-list",
+      "feed_time": "2026-12-23T18:00:00Z",
+      "url": "https://www.cve.org/CVERecord?id={id}",
+      "licence": "CVE Terms of Use"
+    },
+    {
+      "path": "signals.json.gz",
+      "kind": "signals",
+      "sha256": "c2476350f951a648f16c91c5046cce423eedf8ca7493acadbae8c5607624679a",
+      "size": 235,
+      "raw_size": 343,
+      "records": 2,
+      "feed": "cisa-kev",
+      "feed_time": "2026-12-23T18:00:00Z",
+      "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
+      "licence": "see the catalogue page"
+    },
+    {
+      "path": "intel/tti.json",
+      "kind": "intel",
+      "sha256": "abababababababababababababababababababababababababababababababab",
+      "size": 4000,
+      "raw_size": 4000,
+      "records": 2,
+      "feed": "tti",
+      "feed_time": "2026-12-23T18:00:00Z",
+      "url": "https://tti.truv.is/",
+      "licence": "Cite and link, do not reproduce"
+    }
+  ],
+  "revoked": [
+    "CVE-2099-0010"
+  ],
+  "revoked_rows": [
+    {
+      "id": "CVE-2099-0004",
+      "distro": "debian",
+      "release": "12",
+      "package": "openssl"
+    }
+  ],
+  "platforms": [
+    {
+      "distro": "alpine",
+      "release": "3.21",
+      "end_of_support": "2026-11-01",
+      "url": "https://alpinelinux.org/releases/"
+    },
+    {
+      "distro": "debian",
+      "release": "11",
+      "end_of_support": "2026-08-31",
+      "url": "https://www.debian.org/releases/"
+    },
+    {
+      "distro": "debian",
+      "release": "12",
+      "end_of_support": "2028-06-30",
+      "url": "https://www.debian.org/releases/"
+    }
+  ]
+}

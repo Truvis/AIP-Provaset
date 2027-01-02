@@ -21,22 +21,25 @@ func readsList(argv []string) bool { return argv[0] == "head" && slices.Contains
 // TestPackageListOnASlowLine: 3 MB at 1 Mbit/s take 25 seconds, longer than any
 // question may take. The list is complete all the same.
 func TestPackageListOnASlowLine(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		d := debianDevice(6000, 2)
-		d.rate = 125_000
-		if n := len(d.files[dpkgStatus]); n < 3_000_000 || n > 3_300_000 {
-			t.Fatalf("the list has %d bytes", n)
-		}
-		tr := d.open(t)
-		begin := time.Now()
-		facts, err := Collect(t.Context(), tr, nil)
-		if err != nil || len(facts.Pkg) != 6000 {
-			t.Fatalf("%v, %d packages, %+v", err, len(facts.Pkg), facts.Unknown)
-		}
-		if took := time.Since(begin); took < 24*time.Second || took > 40*time.Second {
-			t.Errorf("it took %s", took)
-		}
-	})
+	for _, limits := range []bool{false, true} { // the command timeout on the machine must not cut it off
+		synctest.Test(t, func(t *testing.T) {
+			d := debianDevice(6000, 2)
+			d.limits = limits
+			d.rate = 125_000
+			if n := len(d.files[dpkgStatus]); n < 3_000_000 || n > 3_300_000 {
+				t.Fatalf("the list has %d bytes", n)
+			}
+			tr := d.open(t)
+			begin := time.Now()
+			facts, err := Collect(t.Context(), tr, nil)
+			if err != nil || len(facts.Pkg) != 6000 {
+				t.Fatalf("%v, %d packages, %+v", err, len(facts.Pkg), facts.Unknown)
+			}
+			if took := time.Since(begin); took < 24*time.Second || took > 40*time.Second {
+				t.Errorf("it took %s", took)
+			}
+		})
+	}
 }
 
 // TestLongAnswers: what ends an answer that may be long, and what it is called.

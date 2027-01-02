@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "name": "dropbear-debian-13",
+  "date": "2026-12-25",
+  "by": "lab",
+  "source": {
+    "image": "debian@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c",
+    "package": "dropbear-bin 2025.89-1~deb13u2",
+    "setting": "as shipped"
+  },
+  "truth": {
+    "kind": "server",
+    "maker": "Debian",
+    "product": "Debian",
+    "version": "13",
+    "programs": [
+      {
+        "port": 2222,
+        "product": "Dropbear",
+        "version": "2025.89",
+        "package_version": "2025.89-1~deb13u2"
+      }
+    ]
+  },
+  "exchanges": [
+    {
+      "question": "listen",
+      "port": 2222,
+      "bytes": "U1NILTIuMC1kcm9wYmVhcl8yMDI1Ljg5DQoAAAIcBxRWQVe5gGgXrJQyCAHLXjsYAAABDHNudHJ1cDc2MXgyNTUxOS1zaGE1MTIsc250cnVwNzYxeDI1NTE5LXNoYTUxMkBvcGVuc3NoLmNvbSxtbGtlbTc2OHgyNTUxOS1zaGEyNTYsY3VydmUyNTUxOS1zaGEyNTYsY3VydmUyNTUxOS1zaGEyNTZAbGlic3NoLm9yZyxlY2RoLXNoYTItbmlzdHA1MjEsZWNkaC1zaGEyLW5pc3RwMzg0LGVjZGgtc2hhMi1uaXN0cDI1NixkaWZmaWUtaGVsbG1hbi1ncm91cDE0LXNoYTI1NixrZXhndWVzczJAbWF0dC51Y2MuYXNuLmF1LGtleC1zdHJpY3Qtcy12MDBAb3BlbnNzaC5jb20AAAAsc3NoLWVkMjU1MTksZWNkc2Etc2hhMi1uaXN0cDI1Nixyc2Etc2hhMi0yNTYAAAAzY2hhY2hhMjAtcG9seTEzMDVAb3BlbnNzaC5jb20sYWVzMjU2LWN0cixhZXMxMjgtY3RyAAAAM2NoYWNoYTIwLXBvbHkxMzA1QG9wZW5zc2guY29tLGFlczI1Ni1jdHIsYWVzMTI4LWN0cgAAAA1obWFjLXNoYTItMjU2AAAADWhtYWMtc2hhMi0yNTYAAAAEbm9uZQAAABp6bGliQG9wZW5zc2guY29tLHpsaWIsbm9uZQAAAAAAAAAAAAAAAACJEN6iso5z"
+    }
+  ]
+}

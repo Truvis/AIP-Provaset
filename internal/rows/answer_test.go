@@ -2,8 +2,10 @@ package rows
 
 import (
 	"maps"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"provaset/internal/model"
 	"provaset/internal/origin"
@@ -179,11 +181,90 @@ func TestVersionDataClosesOnlyWhatWasCompared(t *testing.T) {
 	}
 }
 
+// onlyAgrees holds the short list of packages that an explanation of one CVE looks at
+// (Only) against the full one: nobody may read "does not have it" on the page of a
+// machine whose scan says anything else.
+func onlyAgrees(t *testing.T, d *Data, r *HostResult) {
+	t.Helper()
+	if r.facts.OS == nil || r.facts.Pkg == nil {
+		return
+	}
+	ids := map[ID]bool{}
+	for _, x := range d.tables {
+		x.File.each(func(lines []*packageLine) {
+			for _, line := range lines {
+				for _, id := range line.all {
+					ids[id] = true
+				}
+			}
+		})
+	}
+	for id := range ids {
+		named := d.Named(id.String(), r.facts.OS)
+		names := slices.Concat(named.Here, named.Distro)
+		some := d.Host(Only(r.facts, names))
+		if got, want := some.State(id.String(), nil), r.State(id.String(), nil); got != want {
+			t.Errorf("%s about %q: %v from the packages that it is about, and %v from all", id, names, got, want)
+			continue
+		}
+		a, b := d.Finding(some, id.String(), nil), d.Finding(r, id.String(), nil)
+		if (a == nil) != (b == nil) || a != nil && (a.Verdict != b.Verdict || a.InstalledVersion != b.InstalledVersion || a.FixedVersion != b.FixedVersion || !slices.Equal(a.Notes, b.Notes)) {
+			t.Errorf("%s: %+v from the packages that it is about, and %+v from all", id, a, b)
+		}
+		traceAgrees(t, r, id)
+		_, open := some.Open(id.String(), names)
+		if _, want := r.Open(id.String(), names); open != want {
+			t.Errorf("%s: could not be compared is %t from the packages that it is about, and %t from all", id, open, want)
+		}
+	}
+}
+
+// traceAgrees: the lines of a log about a CVE say what the scan has decided, also when
+// the rows of another release did.
+func traceAgrees(t *testing.T, r *HostResult, id ID) {
+	t.Helper()
+	said := map[string]bool{}
+	var lines []model.TraceEvent
+	r.TraceCVE(model.NewTracer(model.TraceNormal, func(_ model.TraceLevel, _ time.Time, e model.TraceEvent) {
+		said[e.Result] = true
+		lines = append(lines, e)
+		if e.Op != "" {
+			c, err := vercmp.Compare(schemeOf(r), e.Have, e.Fixed)
+			if err != nil || (c < 0) != (e.Op == "<") {
+				t.Errorf("%s: the log says %s %s %s", id, e.Have, e.Op, e.Fixed)
+			}
+		}
+	}), id.String())
+	affected, clean, unknown := said[string(model.ApplicabilityAffected)], said[string(model.ApplicabilityNotAffected)], said[model.TraceUnknown] || said["undetermined"]
+	good := true
+	switch r.State(id.String(), nil) {
+	case Affected:
+		good = affected
+	case Undetermined:
+		good = unknown && !affected
+	case NotAffected:
+		good = clean && !affected && !unknown
+	default:
+		good = !affected
+	}
+	if !good {
+		t.Errorf("%s is %v, and the log says %+v", id, r.State(id.String(), nil), lines)
+	}
+}
+
+func schemeOf(r *HostResult) string {
+	for _, t := range r.data.tablesOf(r.facts.OS.ID) {
+		return t.File.ecosystem.Scheme()
+	}
+	return ""
+}
+
 // agree checks that Answer says about every CVE of the data what the host result
 // says, whatever release a build is from. The row that it shows for a CVE that
 // is gone has to be one that shows it.
 func agree(t *testing.T, d *Data, r *HostResult) {
 	t.Helper()
+	onlyAgrees(t, d, r)
 	packages := map[string]bool{}
 	for name, p := range r.facts.Pkg {
 		packages[p.EffectiveSource(name)] = true
@@ -191,7 +272,7 @@ func agree(t *testing.T, d *Data, r *HostResult) {
 	for source := range packages {
 		ids := map[ID]bool{}
 		for _, t := range d.tablesOf(r.facts.OS.ID) {
-			for _, line := range t.File.packages[source] {
+			for _, line := range t.at(lineKey(source, false)) {
 				for _, id := range line.all {
 					ids[id] = true
 				}

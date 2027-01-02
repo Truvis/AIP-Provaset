@@ -2,6 +2,7 @@ package model
 
 import (
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -26,6 +27,10 @@ type Facts struct {
 	// collected. When several instances share a name (multi-arch, several
 	// kernels) the collector keeps the lowest version.
 	Pkg map[string]PkgFact `json:"pkg,omitzero"`
+	// Depends are the names of the packages that each package needs, with every choice. A name
+	// that several packages stand for has these packages. It is no part of a facts document, and
+	// nil when nobody has read it.
+	Depends map[string][]string `json:"-"`
 	// Snaps are the names of the installed snaps that are programs, without what
 	// other snaps need. Their versions are not read, so nothing is compared.
 	Snaps []string `json:"snaps,omitempty"`
@@ -72,6 +77,25 @@ type Facts struct {
 	// holds every place that runs the program or can start it. When there may
 	// be more places than it has, UnknownInstancesComplete is in Unknown.
 	Instances map[string][]Instance `json:"instances,omitzero"`
+	// Facts of Windows. See windows.go.
+	WinUpdate  *WinUpdateFact         `json:"winupdate,omitempty"`
+	WinReg     map[string]WinRegFact  `json:"winreg,omitzero"`
+	WinSvc     map[string]WinSvcFact  `json:"winsvc,omitzero"`
+	WinRole    map[string]WinRoleFact `json:"winrole,omitzero"`
+	SecureBoot *SecureBootFact        `json:"secureboot,omitempty"`
+	// Running is what runs at the moment, and KernelParts what the kernel that runs is made
+	// of. No detection can ask for them. See inuse.go.
+	Running     *RunningFact     `json:"running,omitempty"`
+	KernelParts *KernelPartsFact `json:"kernel_parts,omitempty"`
+	// Advisories is what the package manager of the target says. See advisories.go.
+	Advisories *AdvisoriesFact `json:"advisories,omitempty"`
+	// Device is what a network system or another appliance says about itself, and Parts
+	// are the programs and libraries outside of packages. See device.go.
+	Device *DeviceFact `json:"device,omitempty"`
+	Parts  []Part      `json:"parts,omitzero"`
+	// NotApplicable lists groups that this kind of target cannot have, as a
+	// Windows machine has no pkg. Only the engine puts a name on it.
+	NotApplicable []string `json:"not_applicable,omitzero"`
 	// Unknown lists every fact that could not be collected.
 	Unknown []UnknownFact `json:"unknown,omitzero"`
 }
@@ -84,7 +108,7 @@ const KVAmbiguous = "<set in more than one section>"
 // TargetInfo identifies where a facts document came from.
 type TargetInfo struct {
 	ID          string    `json:"id"`
-	Transport   string    `json:"transport"` // TransportLocal, TransportRootfs, TransportSSH or TransportDocker
+	Transport   string    `json:"transport"` // one of the Transport constants, without TransportHTTP
 	CollectedAt time.Time `json:"collected_at,omitzero"`
 }
 
@@ -92,8 +116,14 @@ type TargetInfo struct {
 type OSFact struct {
 	ID         string `json:"id"`                    // os-release ID, lower case: "debian", "ubuntu", "rhel", "alpine"
 	VersionID  string `json:"version_id,omitempty"`  // os-release VERSION_ID: "12", "22.04", "9.4", "3.19.1"
-	Family     string `json:"family,omitempty"`      // "debian", "rhel", "alpine", "suse" or ""
+	Family     string `json:"family,omitempty"`      // "debian", "rhel", "alpine", "suse", "windows", "device" or ""
 	PrettyName string `json:"pretty_name,omitempty"` // os-release PRETTY_NAME
+	// The rest is for Windows only. For a device ID is its system and VersionID its
+	// version in the form that its rows have (Facts.SetDevice).
+	Build        string `json:"build,omitempty"`        // "10.0.20348.6016"
+	Installation string `json:"installation,omitempty"` // "Server", "Server Core" or "Client"
+	Edition      string `json:"edition,omitempty"`      // "ServerStandard"
+	Arch         string `json:"arch,omitempty"`         // "x64", "arm64" or "x86"
 }
 
 // PkgFact is one installed package.
@@ -249,7 +279,7 @@ func UnknownProduct(name string) string { return "product." + name }
 var unknownPathRE = regexp.MustCompile(`^(os|pkg|listeners|sshd|nginx|nginx\.version|nginx\.modules|unit\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*\.(enabled|active)|(kv|file)\./[A-Za-z0-9_.@:+/-]+|(sysctl|proc|product)\.[A-Za-z0-9_][A-Za-z0-9_.@:+-]*|` +
 	`kernel(\.(release|package|package_version|newer_installed|args))?|kmod\.[A-Za-z0-9_]{1,64}\.(loaded|builtin|available|blocked|blacklisted)|` +
 	`(ini|directives|xmlconf|jsonconf|yamlconf)\./[A-Za-z0-9_.@:+/-]+(#[A-Za-z0-9_*][A-Za-z0-9_.@:+/* -]{0,99})?|` +
-	`httpd(\.(version|modules|directives\.[a-z0-9_]{1,64}))?|php|instances\.[a-z-]{1,32}(\.complete)?)$`)
+	`httpd(\.(version|modules|directives\.[a-z0-9_]{1,64}))?|php|advisories|instances\.[a-z-]{1,32}(\.complete)?|` + windowsUnknown + `|` + deviceUnknown + `)$`)
 
 // MaxUnknownPathLen bounds a canonical unknown path: a fact name, a path of at
 // most MaxParamLen and a key of at most MaxKeyLen.
@@ -281,7 +311,7 @@ func ParseUnknownPath(p string) (ref UnknownRef, ok bool) {
 	switch fact {
 	case FactNginx:
 		return UnknownRef{Fact: fact, Field: rest}, true
-	case FactKernel:
+	case FactKernel, FactOS, FactWinUpdate, FactSecureBoot, FactDevice:
 		return UnknownRef{Fact: fact, Field: rest}, true
 	case FactHTTPD:
 		field, name, _ := strings.Cut(rest, ".")
@@ -291,6 +321,12 @@ func ParseUnknownPath(p string) (ref UnknownRef, ok bool) {
 		return UnknownRef{Fact: fact, Param: file, Key: key}, true
 	case FactInstances:
 		return parseInstancesPath(rest), true
+	case FactParts:
+		kind, name, _ := strings.Cut(rest, ".")
+		return UnknownRef{Fact: fact, Param: kind, Key: name}, true
+	case FactWinSvc:
+		name, field, _ := strings.Cut(rest, ".")
+		return UnknownRef{Fact: fact, Param: name, Field: field}, true
 	case FactUnit, FactKmod:
 		i := strings.LastIndex(rest, ".")
 		return UnknownRef{Fact: fact, Param: rest[:i], Field: rest[i+1:]}, true
@@ -346,7 +382,8 @@ func UnknownCovers(listed, want string) bool {
 	if l, ok := ParseUnknownPath(listed); ok && l.Field == "" && l.Key == "" && keyedByFile(l.Fact) {
 		return strings.HasPrefix(want, listed+"#")
 	}
-	if listed == FactKernel || listed == FactHTTPD {
+	if slices.Contains([]string{FactKernel, FactHTTPD, FactOS, FactWinUpdate, FactSecureBoot, FactDevice, FactParts}, listed) || strings.HasPrefix(listed, FactWinSvc+".") ||
+		strings.HasPrefix(listed, FactParts+".") {
 		return strings.HasPrefix(want, listed+".")
 	}
 	if l, ok := ParseUnknownPath(listed); ok && l.Fact == FactInstances && l.Field == "" {
@@ -385,6 +422,10 @@ func (f *Facts) Groups() []string {
 	add(f.JSONConf != nil, FactJSONConf)
 	add(f.YAMLConf != nil, FactYAMLConf)
 	add(f.Instances != nil, FactInstances)
+	add(f.Advisories != nil, FactAdvisories)
+	f.windowsGroups(add)
+	add(f.Device != nil, FactDevice)
+	add(f.Parts != nil, FactParts)
 	return out
 }
 
@@ -416,14 +457,19 @@ func (f *Facts) Normalize() {
 	}
 }
 
+// ReleaseAll is the release of rows about a distribution that has none, as openSUSE
+// Tumbleweed, whose VERSION_ID is the day of its last snapshot.
+const ReleaseAll = "all"
+
 // ReleaseMatches reports whether an applicability row's release covers a
 // target's os-release VERSION_ID. A row release is a major version ("12", "9")
 // or an exact release ("22.04", "3.19"). It matches when the two are equal or
 // when versionID continues release after a dot: "9" matches "9.4", "3.19"
 // matches "3.19.1", "22.04" matches "22.04", and "1" does not match "12".
+// ReleaseAll matches every one.
 func ReleaseMatches(rowRelease, versionID string) bool {
 	if rowRelease == "" || versionID == "" {
 		return false
 	}
-	return versionID == rowRelease || strings.HasPrefix(versionID, rowRelease+".")
+	return rowRelease == ReleaseAll || versionID == rowRelease || strings.HasPrefix(versionID, rowRelease+".")
 }

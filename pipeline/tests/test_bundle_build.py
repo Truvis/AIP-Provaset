@@ -11,16 +11,16 @@ import tracemalloc
 import pytest
 from conftest import NOW, fake_provaset
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from feedsite import DEBIAN, FEEDS, KEV, LATEST, NEW, OLD, REDHAT, RELEASES, UBUNTU, Site, load, pages, redhat_files, tar, ubuntu_files
+from feedsite import ATTACK, DEBIAN, FEEDS, KEV, LATEST, NEW, OLD, REDHAT, RELEASES, Site, UBUNTU, few_are_enough, load, pages, redhat_files, tar, ubuntu_files
 
 from provaforge import cli, config, schemas
 from provaforge.approval import record, version_in_use
-from provaforge.bundles import files, report, summary
+from provaforge.bundles import attacks, files, report, summary
 from provaforge.bundles.build import MANIFEST, REPORT, build
 from provaforge.bundles.model import FeedError, ReleaseRows
 from provaforge.feeds import alpine
 from provaforge.release import SigningKey, release
-from provaforge.util import PipelineError, pretty_json, read_json, sha256_hex
+from provaforge.util import PipelineError, pretty_json, read_json, sha256_hex, utc_now
 
 DEV = SigningKey("dev-test", Ed25519PrivateKey.from_private_bytes(bytes(range(32))))
 ALPINE = config.ALPINE_SECDB_URL
@@ -28,10 +28,7 @@ ALPINE = config.ALPINE_SECDB_URL
 
 @pytest.fixture(autouse=True)
 def small_feeds(monkeypatch):
-    from provaforge.bundles import readers
-
-    for name in ("LEAST_DEBIAN", "LEAST_UBUNTU", "LEAST_REDHAT", "LEAST_ALPINE", "LEAST_KEV"):
-        monkeypatch.setattr(readers, name, 1)
+    few_are_enough(monkeypatch)
 
 
 @pytest.fixture
@@ -90,7 +87,8 @@ def test_a_first_batch(run):
     assert summary["gate"] == "passed" and summary["stops"] == [] and set(summary["feeds"].values()) == {"new"}
     manifest = read_json(run.out / MANIFEST)
     paths = [e["path"] for e in manifest["bundles"]]
-    assert "rows/debian-12.jsonl.gz" in paths and "rows/rhel-9.2.jsonl.gz" in paths and paths[-1] == "signals.json.gz"
+    assert "rows/debian-12.jsonl.gz" in paths and "rows/rhel-9.2.jsonl.gz" in paths and paths[-6] == "signals.json.gz"
+    assert paths[-5:] == [f"attacks/{name}.jsonl.gz" for name in ("cisa-kev", "cisa-ssvc", "ctid-kev", "cve-records", "mitre-attack")]
     assert sorted(tree(run.out)) == sorted([*paths, MANIFEST, REPORT])
     for item in manifest["bundles"]:
         assert schemas.schema_errors(schemas.INDEX_REF + "#/$defs/bundle", item) == [], item["path"]
@@ -107,6 +105,12 @@ def test_every_line_fits_the_schema_and_the_format(run):
         raw = gzip.decompress((run.out / item["path"]).read_bytes()).decode("utf-8")
         if item["kind"] == "signals":
             assert schemas.schema_errors(schemas.BUNDLE_REF + "#/$defs/signals", json.loads(raw)) == []
+            continue
+        if item["kind"] == "attacks":
+            header, *found = (json.loads(one) for one in raw.splitlines())
+            assert schemas.schema_errors(schemas.ATTACKS_REF + "#/$defs/header", header) == [] and len(found) == item["records"]
+            for one in found:
+                assert schemas.schema_errors(schemas.ATTACKS_REF + "#/$defs/" + attacks.LINES[item["feed"]], one) == [], (item["path"], one)
             continue
         head, *rest = raw.splitlines()
         assert raw.endswith("\n") and len(rest) == item["records"] and "\n\n" not in raw
@@ -177,7 +181,8 @@ def test_what_a_release_has_published(run):
     sid = line(out, "rows/debian-sid.jsonl.gz", "openssh")
     assert sid["published"] == sorted(set(entry_of["sid"]["repositories"].values())) and "2024-6387" in sid["fixed"]["1:9.7p1-7"]
     assert "2026-39894" in line(out, "rows/alpine-edge.jsonl.gz", "cacti")["fixed"]["1.2.31-r0"]
-    assert not [e for e in read_json(out / MANIFEST)["bundles"] if e.get("release") in ("sid", "edge") and not e["complete"]]
+    # The tracker of Debian names what is open, and the database of Alpine only what an update repairs.
+    assert {e["release"]: e["complete"] for e in read_json(out / MANIFEST)["bundles"] if e.get("release") in ("sid", "edge")} == {"sid": True, "edge": False}
 
 
 def test_fixes_are_worth_more_than_the_list_of_packages(run, site, capsys):
@@ -719,7 +724,7 @@ def test_a_first_batch_without_one_feed_says_so(run, site, capsys):
     summary = run()
     assert summary["feeds"]["alpine 3.25"].startswith("missing: ") and "rows/alpine-3.24.jsonl.gz" in tree(run.out)
     assert "rows/alpine-3.25.jsonl.gz" not in tree(run.out)
-    assert "these platforms have no row data" in capsys.readouterr().err and "**no data:**" in (run.out / REPORT).read_text()
+    assert "these platforms have no version data" in capsys.readouterr().err and "**no data:**" in (run.out / REPORT).read_text()
 
 
 @pytest.mark.parametrize("damage, reason", [
@@ -756,7 +761,8 @@ def test_one_feed_alone(run, site, tmp_path, capsys):
     site.log.clear()
     capsys.readouterr()
     summary = run(only=("kev",))
-    assert {str(r.url) for r in site.log} == {KEV} and summary["stops"] == []
+    # The names of attackers in ATT&CK keep the texts of the catalogue clean, so that list is asked for as well.
+    assert {str(r.url) for r in site.log} == {KEV, ATTACK} and summary["stops"] == []
     assert entry(run.out, "rows/rhel-9.jsonl.gz") == next(e for e in read_json(run.content / "index.json")["bundles"] if e["path"] == "rows/rhel-9.jsonl.gz")
     with pytest.raises(PipelineError, match="unknown feed: nvd"):
         run(only=("nvd",))
@@ -900,7 +906,8 @@ def test_the_command(run, site, tmp_path, monkeypatch, capsys):
     from provaforge.bundles import download
 
     monkeypatch.setattr(config, "BUNDLE_RELEASES", RELEASES)
-    monkeypatch.setattr(download, "Downloads", lambda directory, offline: site.downloads(directory, offline=offline))
+    # The command takes the time of the machine, so the downloads do too: the lists about attacks say on which day they were read.
+    monkeypatch.setattr(download, "Downloads", lambda directory, **options: site.downloads(directory, **{"clock": utc_now, **options}))
     base = ["bundle", "--out", str(run.out), "--content", str(run.content), "--downloads", str(tmp_path / "downloads"), "--jobs", "1"]
     assert cli.main(base) == 0
     printed = json.loads(capsys.readouterr().out)

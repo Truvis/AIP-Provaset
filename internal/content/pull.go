@@ -226,7 +226,7 @@ func Pull(ctx context.Context, opts PullOptions) (*Set, error) {
 			return set, nil
 		}
 	}
-	if _, err := sd.activate(doc, set, bundles, indexBytes, sigBytes, indexSum, now, engine, opts.hooks); err != nil {
+	if _, err := sd.activate(doc, set, bundles, indexBytes, sigBytes, indexSum, now, engine, opts.hooks, opts.Keep); err != nil {
 		actErr := fmt.Errorf("content pull from %s: %w: %v", src, ErrActivation, err)
 		if doc.Active == nil {
 			return nil, actErr

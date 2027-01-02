@@ -41,7 +41,7 @@ func troubleMark(t core.Trouble) Mark {
 // accessMark is the state of the access in a list.
 func accessMark(m core.Machine) Mark {
 	if !m.Enabled {
-		return Mark{Text: "Scans paused", Icon: "pause", Kind: "off"}
+		return Mark{Text: "Scans paused", Icon: "wait", Kind: "off"}
 	}
 	if t := core.TroubleOf(m); t != core.TroubleNone {
 		mark := troubleMark(t)
@@ -56,7 +56,7 @@ func accessMark(m core.Machine) Mark {
 	case len(m.Access.Lost) > 0:
 		return Mark{Text: "Less than before", Icon: "no-read", Kind: "attend"}
 	case len(m.Access.Unknown) > 0:
-		return Mark{Text: count(len(m.Access.Unknown), "value", "values") + " not read", Kind: quietMark}
+		return Mark{Text: count(len(m.Access.Unknown), "part", "parts") + " not read", Kind: quietMark}
 	}
 	return Mark{Text: "Full", Kind: quietMark}
 }
@@ -134,69 +134,10 @@ func internetLabel(r core.Reach) string {
 // ---------- what was read ----------
 
 // sourceName is what a fact is about, for people.
-func sourceName(fact string) string {
-	switch fact {
-	case "os":
-		return "System and release"
-	case "pkg":
-		return "Installed packages"
-	case "unit":
-		return "Services: enabled and running"
-	case "proc":
-		return "Running programs"
-	case "listeners", "listening":
-		return "Open ports"
-	case "sshd":
-		return "Settings of the ssh server"
-	case "nginx":
-		return "Settings of nginx"
-	case "httpd":
-		return "Settings of Apache"
-	case "php":
-		return "Settings of PHP"
-	case "product":
-		return "Versions of programs"
-	case "file":
-		return "Files: owner and rights"
-	case "sysctl":
-		return "Settings of the kernel"
-	case "kernel":
-		return "Running kernel"
-	case "kmod":
-		return "Modules of the kernel"
-	case "http":
-		return "Name and version of the web server"
-	case "instances":
-		return "Places that start a server"
-	}
-	file, ok := settingsFile(fact)
-	if !ok {
-		if head, _, found := strings.Cut(fact, "."); found && head != fact {
-			if name := sourceName(head); name != head {
-				return name + ", " + core.Visible(strings.TrimPrefix(fact, head+"."), 100)
-			}
-		}
-		return core.Visible(fact, 100)
-	}
-	if file == "/etc/ssh/ssh_config" {
-		return "Settings of the ssh client"
-	}
-	base := path.Base(file)
-	if name, ok := strings.CutSuffix(base, ".conf"); ok && name != "" {
-		return "Settings of " + core.Visible(name, 60)
-	}
-	return "Settings in " + core.Visible(file, 120)
-}
+func sourceName(fact string) string { return core.FactTitle(fact) }
 
 // settingsFile is the file whose settings a fact has, if it is one of a file.
-func settingsFile(fact string) (file string, ok bool) {
-	kind, file, _ := strings.Cut(fact, ".")
-	switch kind {
-	case model.FactKV, model.FactIni, model.FactDirectives, model.FactXMLConf, model.FactJSONConf, model.FactYAMLConf:
-		return file, strings.HasPrefix(file, "/")
-	}
-	return "", false
-}
+func settingsFile(fact string) (file string, ok bool) { return core.FactFile(fact) }
 
 // sourceShort is the same for a narrow column.
 func sourceShort(fact string) string {
@@ -302,6 +243,8 @@ func newSourceRow(x core.AccessSource, eco model.Ecosystem) SourceRow {
 // never did: what depends on it and how to change that.
 type LostFact struct {
 	Fact, Name string
+	// From is the file or the command that it is read from, when it has one.
+	From string
 	// Until is the day of the last scan that could read it.
 	Until      string
 	Since      string
@@ -312,40 +255,18 @@ type LostFact struct {
 	Text       string
 }
 
-// openAgain are the commands that make a fact readable for an account, and a
-// sentence about them. They are empty when nobody knows one.
+// openAgain are the commands that make a fact readable for an account, in one box,
+// and a sentence about them. They are empty when nobody knows one.
 func openAgain(account, fact string) (commands []Command, text string) {
-	if file, ok := strings.CutPrefix(fact, "kv."); ok {
-		// A value in a file and the file itself have one remedy.
-		if i := strings.LastIndexByte(file, '.'); i > strings.LastIndexByte(file, '/') && !fileExists(file) {
-			file = file[:i]
-		}
-		if c := core.ReadCommand(account, file); c != "" {
-			return []Command{newCommand(c)}, "This lets the account read this one file. The package acl has the command."
-		}
+	list, text := core.OpenAgain(account, fact)
+	if len(list) == 0 {
 		return nil, ""
 	}
-	if head, _, _ := strings.Cut(fact, "."); head != "sshd" {
-		return nil, ""
+	var lines []string
+	for _, c := range list {
+		lines = append(lines, c.Text)
 	}
-	list, err := core.ReadSSHDConfig(account)
-	if err != nil {
-		return nil, ""
-	}
-	var b strings.Builder
-	for i, c := range list {
-		if i > 0 {
-			b.WriteByte('\n')
-		}
-		b.WriteString(c.Text)
-	}
-	return []Command{newCommand(b.String())}, "Only root may open the settings of the ssh server on Red Hat systems. These two lines let the account read them and nothing else. RHEL 7 has no second path: leave that line out there."
-}
-
-// fileExists tells the name of a file from a value in it: the usual ends of a
-// file name.
-func fileExists(file string) bool {
-	return slices.Contains([]string{".conf", ".cnf", ".cfg", ".ini", ".yaml", ".yml", ".json", ".toml", ".xml", ".config", ".env"}, path.Ext(file))
+	return []Command{newCommand(strings.Join(lines, "\n"))}, text
 }
 
 // ---------- installing the key ----------
@@ -402,15 +323,6 @@ func newKeySetup(account string, c core.Credential) (*KeySetup, error) {
 		}
 	}
 	return out, nil
-}
-
-// removeCommands take the account off a machine again.
-func removeCommands(m core.Machine, c core.Credential) []Task {
-	s, err := core.NewAccountSetup(m, c)
-	if err != nil || len(s.Systems) == 0 {
-		return nil
-	}
-	return tasksOf(s.Systems[0].Remove)
 }
 
 // hostKeyFile is the file of a host key on a usual system. The machine prints
@@ -483,14 +395,6 @@ func everything[T any](ctx context.Context, list func(ctx context.Context, page 
 			return out, nil
 		}
 	}
-}
-
-// KeyChoice is a stored key as one of several to choose from.
-type KeyChoice struct {
-	core.Credential
-	On bool
-	// New is the entry that makes a key.
-	New bool
 }
 
 func keyOptions(keys []core.Credential) []Option {

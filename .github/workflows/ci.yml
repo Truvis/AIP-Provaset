@@ -37,6 +37,8 @@ jobs:
         run: go build ./...
       - name: Format check and vet
         run: make vet
+      - name: Install the program that reads the text of a PDF
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends poppler-utils
       - name: Test
         run: go test -count=1 ./...
 
@@ -95,6 +97,10 @@ jobs:
         run: make lint-content
       - name: Lint the worked example
         run: make lint-examples
+      - name: Check the links to threat reports and the decisions about them
+        run: |
+          python -m pip install --require-hashes --only-binary :all: --no-deps -r pipeline/requirements.lock
+          make lint-intel
       # The runner image has shellcheck, so the scripts are linted here too.
       - name: Check the Dockerfile, compose files, scripts, workflows, examples and docs
         run: make check-packaging

@@ -27,12 +27,23 @@ OPEN_BY_LOT = 3  # of these at least, drawn by lot
 NAMED_AT_MOST = 12  # CVE numbers in one line
 SYSTEMS_AT_MOST = 6  # lines of the table that says where
 
-SYSTEMS = {"debian": "Debian", "ubuntu": "Ubuntu", "rhel": "Red Hat Enterprise Linux", "alpine": "Alpine Linux"}
-LISTS = {"debian": "Debian", "ubuntu": "Ubuntu", "redhat": "Red Hat", "alpine": "Alpine Linux", "kev": "CISA, flaws that are known to be exploited", "meta": "Titles and severities"}
+SYSTEMS = {
+    "debian": "Debian", "ubuntu": "Ubuntu", "rhel": "Red Hat Enterprise Linux", "alpine": "Alpine Linux", "almalinux": "AlmaLinux", "rocky": "Rocky Linux", "azurelinux": "Azure Linux",
+    "mariner": "Azure Linux", "amzn": "Amazon Linux", "sles": "SUSE Linux Enterprise Server", "sles_sap": "SUSE Linux Enterprise Server for SAP", "sled": "SUSE Linux Enterprise Desktop",
+    "sl-micro": "SUSE Linux Micro", "sle-micro": "SUSE Linux Enterprise Micro", "opensuse-leap": "openSUSE Leap", "opensuse-tumbleweed": "openSUSE Tumbleweed",
+}  # fmt: skip
+LISTS = {
+    "debian": "Debian", "ubuntu": "Ubuntu", "redhat": "Red Hat", "alpine": "Alpine Linux", "almalinux": "AlmaLinux", "rocky": "Rocky Linux", "azurelinux": "Azure Linux", "suse": "SUSE",
+    "amazon": "Amazon Linux", "elts": "Debian after its end of support, by Freexian", "kev": "CISA, flaws that are known to be exploited", "attack": "MITRE, techniques of attackers",
+    "ctid": "MITRE, techniques for exploited flaws", "vulnrichment": "CISA, what is known about attacks on each flaw", "cve-list": "The CVE List", "msrc-cvrf": "Microsoft", "meta": "Titles and severities",
+}  # fmt: skip
 # After how many days a list is older than it usually is. Red Hat makes its big
 # file about once a week. Alpine changes the list of an old release only with a
-# fix. A judgement from what was seen in December 2026, no measurement.
-USUAL_AGE = {"debian": 3, "ubuntu": 3, "redhat": 10, "alpine": 45, "kev": 14, "meta": 10}
+# fix, and the two lists of MITRE come out twice a year or less. A judgement from what was seen in December 2026, no
+# measurement.
+USUAL_AGE = {"debian": 3, "ubuntu": 3, "redhat": 10, "alpine": 45, "amazon": 30, "almalinux": 30, "rocky": 30, "kev": 14, "attack": 220, "ctid": 400, "msrc-cvrf": 40, "meta": 10}
+# The list of one maker changes with his next release.
+USUAL_AGE_OF_MAKER = 60
 
 
 @dataclass(frozen=True)
@@ -53,8 +64,8 @@ class Kind:
 
 # In the order in which a person should worry. The numbers come from the lists of Debian and Ubuntu, seven days and four
 # weeks up to 26 December 2026. docs/research/version_data_changes.md has all of them and says how they were counted.
-GONE, SAYS_CLEAN, WAS_OPEN, LOWER, KNOWN_FIX, FIRST_FIX, NO_ANSWER, LIMITED, LOST_LIST, OLDER_LISTED = (
-    "gone", "clean", "was open", "lower", "known fix", "first fix", "no answer", "limited", "lost list", "older listed",
+GONE, SAYS_CLEAN, WAS_OPEN, LOWER, WEAKER, KNOWN_FIX, FIRST_FIX, NO_ANSWER, LIMITED, LOST_LIST, OLDER_LISTED = (
+    "gone", "clean", "was open", "lower", "weaker", "known fix", "first fix", "no answer", "limited", "lost list", "older listed",
 )
 KINDS = {
     GONE: Kind("Rows that are gone", "The finding ends. Right when the publisher took the flaw back, wrong when the list is damaged",
@@ -65,6 +76,8 @@ KINDS = {
                    'a row says "not affected" and said "nobody knows" before', "A reader that takes a missing answer for a good one looks like this"),
     LOWER: Kind("Rows with a lower fixed version", "Machines with a version between the two lose the finding",
                 "a fixed version is lower than before", "A publisher hardly ever lowers one"),
+    WEAKER: Kind("Rows about Windows, devices and programs that name fewer versions", "Machines with a version that was affected before lose the finding",
+                 "a version that was affected before is not affected now", "A maker corrects a notice now and then. Many at once are more likely a mistake in the list or in its reader"),
     KNOWN_FIX: Kind("New fixes in a version that the package already had", "The finding ends on every machine that is up to date. Right when the publisher finds out late that an old version has the fix",
                     "a flaw is called fixed in a version that the package already had", "A new fix comes in a new version. A reader that takes the version in the archive for the fixed one looks like this", 4, 156, 8886, 8886),
     FIRST_FIX: Kind("First fixes of a package, with nothing to compare", "The finding ends. Whether the version is a new one cannot be seen here",
@@ -88,8 +101,10 @@ def cell(text: object) -> str:
     return re.sub(r"[^\x20-\x7e]", "?", str(text)).replace("\\", "\\\\").replace("|", "\\|").replace("`", "'").replace("<", "&lt;").replace("[", "\\[").replace("]", "\\]")
 
 
-def says(statement: Statement) -> str:
-    """A statement in words."""
+def says(statement: Statement | str) -> str:
+    """A statement in words. One about something else than a package is in words already (makers.py)."""
+    if isinstance(statement, str):
+        return statement
     status, version = statement
     if status == RANGE:
         introduced, _, fixed = version.partition(" ")
@@ -117,7 +132,8 @@ def system(path: str) -> str:
     found = re.fullmatch(r"rows/([a-z0-9._-]+)-([A-Za-z0-9.]+)\.jsonl\.gz", path)
     if not found:
         return {"meta": "Titles and severities", "signals.json.gz": "The list of exploited flaws"}.get(path, path)
-    return f"{SYSTEMS.get(found.group(1), found.group(1))} {found.group(2)}"
+    release = "" if found.group(2) == "all" else f" {found.group(2)}"  # a file about a device, a program or a library has no release
+    return f"{SYSTEMS.get(found.group(1), found.group(1))}{release}"
 
 
 @dataclass
@@ -169,6 +185,8 @@ class Counted:
     lost_titles: int = 0
     not_exploited: list[str] = field(default_factory=list)
     no_ransomware: list[str] = field(default_factory=list)
+    less_about_attacks: int = 0  # lines of the lists about attacks that say less than before
+    held_back: list[tuple[str, str]] = field(default_factory=list)  # (group, why) of what keeps its older files, because too much moved
     moves: list[Move] = field(default_factory=list)
     drawn: list[tuple[str, str, str, str, str, str]] = field(default_factory=list)  # path, url, package, module, cve, what the row says
     exploited: set[str] = field(default_factory=set)
@@ -211,15 +229,19 @@ def _lists(counted: Counted) -> tuple[list[str], list[str], int, int]:
     for feed in counted.feeds:
         together.setdefault(feed["name"], []).append(feed)
     for name, states in together.items():
-        label = LISTS.get(name, name)
+        label = label_of(name)
         read = [s for s in states if s["status"] == "new"]
         ages = sorted(a for s in read if (a := _age(counted.made_on, s["feed_time"])) is not None)
         if read:
             which = label + ("" if len(states) == 1 else " " + ", ".join(s["label"].partition(" ")[2] for s in read))
             days = "not known" if not ages else _days(ages[-1]) if ages[0] == ages[-1] else f"{max(ages[0], 0)} to {_many(ages[-1], 'day', 'days')}"
             lines.append(f"| {which} | {days} | yes |")
-            if ages and ages[-1] > USUAL_AGE.get(name, 14):
-                unusual.append(f"**The list of {label} is {_many(ages[-1], 'day', 'days')} old.** It is usually newer than {USUAL_AGE.get(name, 14)} days. Flaws that became known since then are missing.")
+            most = USUAL_AGE.get(name, USUAL_AGE_OF_MAKER if name.startswith("maker-") else 14)
+            # Of a list in parts the old one is named: the file of a release without support hides none of the others.
+            old = [s["label"].partition(" ")[2] for s in read if (a := _age(counted.made_on, s["feed_time"])) is not None and a > most]
+            if old:
+                which = label + (f" {', '.join(old)}" if len(states) > 1 else "")
+                unusual.append(f"**The list of {which} is {_many(ages[-1], 'day', 'days')} old.** It is usually newer than {most} days. Flaws that became known since then are missing.")
         for state in states:
             if state["status"] == "new":
                 continue
@@ -242,6 +264,13 @@ def _lists(counted: Counted) -> tuple[list[str], list[str], int, int]:
             less = f"{stays}, and flaws that became known since then are missing." if state["status"] == "kept" else f"{stays}, so nothing is known about it."
             unusual.append(f'{what} {less} The program that read the lists gives this reason: "{cell(reason[:300])}"')
     return lines, unusual, failed, refused
+
+
+def label_of(name: str) -> str:
+    """The name of a list for a person."""
+    from ..gather import steps
+
+    return LISTS.get(name) or steps.called(name)
 
 
 def _rank(counted: Counted, suspect: Suspect) -> tuple[Any, ...]:
@@ -269,6 +298,12 @@ def _where(suspects: list[Suspect]) -> list[str]:
     return out
 
 
+def _in(package: str, module: str, path: str) -> str:
+    """The package and its system. A file about a device has the same name for both."""
+    name, where = package_name(package, module), system(path)
+    return name if name == where else f"{name}, {where}"
+
+
 def _sentence(counted: Counted, suspect: Suspect) -> str:
     marks = [m for m in ("known to be exploited" if suspect.cve in counted.exploited else "", counted.severity.get(suspect.cve, "")) if m]
     if suspect.kind == GONE:
@@ -279,7 +314,7 @@ def _sentence(counted: Counted, suspect: Suspect) -> str:
         what = f'"{suspect.now}", the first fix of the package'
     else:
         what = f'said "{suspect.before}", now "{suspect.now}"'
-    return f"CVE-{suspect.cve} in {package_name(suspect.package, suspect.module)}, {system(suspect.path)}{' (' + ', '.join(marks) + ')' if marks else ''}: {what}. {suspect.url}"
+    return f"CVE-{suspect.cve} in {_in(suspect.package, suspect.module, suspect.path)}{' (' + ', '.join(marks) + ')' if marks else ''}: {what}. {suspect.url}"
 
 
 def _to_open(counted: Counted) -> list[str]:
@@ -318,7 +353,7 @@ def _to_open(counted: Counted) -> list[str]:
         for rows in by_system.values():
             if len(rows) > turn and len(out) < OPEN_AT_MOST:
                 path, url, package, module, cve, text = rows[turn]
-                out.append(f"By lot: CVE-{cve} in {package_name(package, module)}, {system(path)}: \"{text}\". {url}")
+                out.append(f"By lot: CVE-{cve} in {_in(package, module, path)}: \"{text}\". {url}")
         turn += 1
     return [f"{number}. {text}" for number, text in enumerate(out, 1)]
 
@@ -341,6 +376,8 @@ def lines(counted: Counted) -> list[str]:
         out.append(f"- **{_many(len(c.moves), 'thing is', 'things are')} over a limit.** The release stops until the person who approves accepts each one by name.")
     else:
         out.append("- Nothing is over a limit." if not c.first else "- No list is much smaller than it should be. A first batch has no other limit.")
+    if c.held_back:
+        out.append(f"- **{_many(len(c.held_back), 'system keeps', 'systems keep')} the older data,** because too much changed in the new data.")
     if failed:
         out.append(f"- **{_many(failed, 'list', 'lists')} could not be read.**")
     if refused:
@@ -378,7 +415,9 @@ def lines(counted: Counted) -> list[str]:
             most_ = _most(c, kind, kernel)
             if (count := number[(name, kernel)]) > most_ and (name, kernel) not in {m.kind for m in c.moves}:
                 more.append(f"**{kind.what}{', in packages of the kernel' if kernel else ''}: {count:,}.** " + (f"Up to {most_:,} in {span} are usual. {kind.reason}." if most_ else f"None are usual in {span}. {kind.reason}."))
-    unusual = base + [f"**{system(m.group)}** (`{m.group}`): {m.what}. {m.why}" + (" Whoever made the batch let it through with --accept-move." if m.accepted else "") for m in c.moves] + unusual_lists + more
+    unusual = base + [f"**{system(m.group)}** (`{m.group}`): {m.what}. {m.why}" + (" Whoever made the batch let it through with --accept-move." if m.accepted else "") for m in c.moves]
+    unusual += [f"**{system(group)}** (`{group}`) keeps the older data, or has none when there is no older data. The program that made the batch gives this reason: \"{cell(why)}\"" for group, why in c.held_back]
+    unusual += unusual_lists + more
     out += [f"- {text}" for text in unusual] or ["Nothing. Every list was read, none is older than usual, and none is much smaller than it should be." if c.first else f"Nothing. Every kind of change is within what is usual in {span}, and no list is older than usual."]
 
     out += ["", "## What could hide a flaw", ""]
@@ -396,6 +435,8 @@ def lines(counted: Counted) -> list[str]:
         table.append(("Flaws that lost their title and severity", c.lost_titles, "", "The finding stays, with the number as its title"))
     if lost:
         table.append(("Flaws that are no longer called exploited, or used by ransomware", lost, "", f"The mark goes away: {_named([*c.not_exploited, *c.no_ransomware])}"))
+    if c.less_about_attacks:
+        table.append(("Lines about attacks that say less than before", c.less_about_attacks, "", 'The finding stays and looks less urgent. Each one stands by name under "Lists about attacks"'))
     if c.first:
         out.append("There is no older data, so nothing can be seen to vanish. A row that is wrong from the start shows only in the rows that you open.")
     elif table:

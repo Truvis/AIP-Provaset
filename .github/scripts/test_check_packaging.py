@@ -31,7 +31,7 @@ COPY_FILES = [
     "Dockerfile", ".dockerignore", "docker-compose.yml", "Makefile", "README.md", ".gitignore", ".gitattributes",
     "go.mod", "go.sum", "pipeline/pyproject.toml", "pipeline/requirements.lock", "pipeline/requirements-signing.lock",
 ]
-COPY_TREES = ["docs", "examples", "schema", "scripts", ".github"]
+COPY_TREES = ["docs", "examples", "schema", "sources", "scripts", ".github"]
 STUB_FILES = {
     "cmd/provaset/main.go": "package main\n",
     "pipeline/provaforge/run.py": "import json\n",
@@ -46,7 +46,7 @@ def make_copy(dst: pathlib.Path) -> None:
             shutil.copy2(REPO / rel, dst / rel)
     for rel in COPY_TREES:
         shutil.copytree(REPO / rel, dst / rel,
-                        ignore=shutil.ignore_patterns("__pycache__", "secrets", "testdata"))
+                        ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache", "secrets", "testdata"))
     for rel, body in STUB_FILES.items():
         path = dst / rel
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -71,6 +71,7 @@ def append(root: pathlib.Path, rel: str, text: str) -> None:
 EXCLUDED_HOST = "ten" + "able.com"
 
 RELEASE = ".github/workflows/content-release.yml"
+INTEL = ".github/workflows/content-intel.yml"
 DELIVER = ".github/workflows/content-deliver.yml"
 VERSION_DATA = ".github/workflows/version-data.yml"
 
@@ -382,7 +383,7 @@ CASES = [
      "that the scanner does not take must stop"),
     ("release is not started by an approval",
      lambda r: edit(r, RELEASE, '      - "content/approvals/*/approval.json"\n', ""),
-     "limited to content/detections/**, content/platforms.json and the approvals"),
+     "content/intel/provaset.json and the approvals, found"),
     *[(f"a workflow approves: {name}", lambda r, line=line: edit(r, VERSION_DATA, "          python -m provaforge.cli offer --bundles", f"          {line}\n          python -m provaforge.cli offer --bundles"),
        "version-data.yml: job offer approves version data. Only a person does that") for name, line in {
         "the command": "provaforge approve --bundles x",
@@ -542,6 +543,30 @@ CASES = [
     ("required file removed",
      lambda r: (r / "docs" / "RUNBOOK.md").rename(r / "docs" / "RUNBOOK.txt"),
      "missing file: docs/RUNBOOK.md"),
+    ("threat reports read without the switch",
+     lambda r: edit(r, INTEL, "vars.PROVAFORGE_INTEL_ENABLED == 'true'", "true"),
+     "content-intel.yml: the repository variable switch is missing"),
+    ("threat reports read every hour",
+     lambda r: edit(r, INTEL, '"23 4 * * *"', '"23 * * * *"'),
+     "at most once a day"),
+    ("threat reports read by the job that can write",
+     lambda r: edit(r, INTEL, "          make lint-intel\n", "          make lint-intel content-intel\n"),
+     "must not read the site"),
+    ("links pushed without a check",
+     lambda r: edit(r, INTEL, "          make lint-intel\n", ""),
+     "checked again before they are pushed"),
+    ("links pushed to the default branch",
+     lambda r: edit(r, INTEL, 'git push --force origin "$INTEL_BRANCH"', 'git push origin "$DEFAULT_BRANCH"'),
+     "content-intel.yml: must never push to the default branch"),
+    ("the job that reads the site can write",
+     lambda r: edit(r, INTEL, "    permissions:\n      contents: read\n", "    permissions:\n      contents: write\n"),
+     "content-intel.yml: the read job must be read-only"),
+    ("a secret in the workflow for threat reports",
+     lambda r: edit(r, INTEL, "          PYTHONPATH: pipeline\n", "          PYTHONPATH: pipeline\n          KEY: ${{ secrets.PROVAFORGE_SIGNING_KEY }}\n"),
+     "content-intel.yml: uses secrets it should not"),
+    ("a cache by tag",
+     lambda r: edit(r, INTEL, "actions/cache@caa296126883cff596d87d8935842f9db880ef25", "actions/cache@v5.1.0"),
+     "must be pinned by commit"),
 ]
 
 

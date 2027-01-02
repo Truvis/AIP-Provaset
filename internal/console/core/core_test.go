@@ -142,9 +142,11 @@ func TestRoles(t *testing.T) {
 		want string
 	}{
 		{RoleViewer, "viewer"},
-		{RoleOperator, "viewer operator"},
+		{RoleContributor, "viewer contributor"},
+		{RoleOperator, "viewer contributor operator"},
 		{RoleReviewer, "viewer reviewer"},
-		{RoleAdmin, "viewer operator admin"},
+		{RoleAuditor, "viewer auditor"},
+		{RoleAdmin, "viewer contributor operator admin"},
 	} {
 		var got []string
 		for _, r := range AllRoles() {

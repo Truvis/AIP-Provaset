@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"provaset/internal/console/core"
+	"provaset/internal/console/discover"
 	"provaset/internal/content"
 )
 
@@ -28,7 +29,7 @@ func TestStopWhileTheDatabaseIsLocked(t *testing.T) {
 	_, cfg := environment(t)
 	r := runWithin(t, cfg, nil, patient)
 	c := &client{t: t, r: r, cookies: map[string]string{}, tracker: newTracker(t, r)}
-	c.page("/setup").submit("/setup", url.Values{"token": {setupToken(r)}, "name": {"anna"}, "pw": {firstPassword}, "pw2": {firstPassword}}, 303, "/")
+	c.page("/setup").submit("/setup", url.Values{"token": {setupToken(r)}, "dn": {"Anna Smith"}, "name": {"anna"}, "pw": {firstPassword}, "pw2": {firstPassword}}, 303, "/account/totp")
 	other, err := sql.Open("sqlite", "file:"+cfg.DatabaseFile()+"?_pragma=busy_timeout(5000)")
 	if err != nil {
 		t.Fatal(err)
@@ -45,7 +46,7 @@ func TestStopWhileTheDatabaseIsLocked(t *testing.T) {
 	defer free()
 
 	begin := time.Now()
-	page := c.page("/stop", "Stop everything")
+	page := c.page("/stop", "Stop all scans")
 	if took := time.Since(begin); took > 4*time.Second {
 		t.Errorf("the page with the button came after %s", took)
 	}
@@ -86,7 +87,7 @@ func TestStopWhileTheDatabaseIsLocked(t *testing.T) {
 	if resp := <-came; resp.StatusCode != 303 {
 		t.Errorf("the answer is %d", resp.StatusCode)
 	}
-	c.page("/stop", "Everything is stopped", "storage alarm").hasNot("could not be stored")
+	c.page("/stop", "All scans are stopped", "storage alarm").hasNot("could not be stored")
 }
 
 // TestStopAgainstEverything: scans of the same machines, a plan, access checks,
@@ -115,7 +116,7 @@ func TestStopAgainstEverything(t *testing.T) {
 	cfg.Content.Source = filepath.Join(dir, "content")
 	signSample(t, cfg.Content.Source, private, 1)
 	here := netip.MustParsePrefix("127.92.1.0/24")
-	cfg.Network.Allowed, cfg.Network.Discovery = []netip.Prefix{here}, []netip.Prefix{here}
+	cfg.Network.Allowed, cfg.Network.Discovery = []netip.Prefix{here}, discover.Careful(here)
 	cfg.Scan.MachinesAtOnce = 6
 	r := runWithin(t, cfg, nil, patient)
 	ctx, s := context.Background(), r.parts.services

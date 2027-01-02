@@ -536,7 +536,7 @@ def test_a_changed_file_on_the_data_branch_is_not_taken(way, path):
     git(where, "push", "--quiet", "--force", "origin", f"HEAD:{deliver.NEXT}")
     with pytest.raises((PipelineError, signing.SigningError)) as caught:
         way.sign()
-    assert {"rows/debian-12.jsonl.gz": "is not the file that its report names", "report.md": "are not on the branch", "manifest.json": "no list says where rows/debian-12.jsonl.gz, rows/debian-13.jsonl.gz, rows/debian-sid.jsonl.gz comes from"}[path] in str(caught.value)
+    assert {"rows/debian-12.jsonl.gz": "is not the file that its report names", "report.md": "are not on the branch", "manifest.json": "the list debian has another feed"}[path] in str(caught.value)
     assert way.show("main", "content/index.json") is None
 
 

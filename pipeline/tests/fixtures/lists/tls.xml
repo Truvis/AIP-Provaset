@@ -1,0 +1,54 @@
+<registry xmlns="http://www.iana.org/assignments" id="tls-parameters">
+  <updated>2026-12-23</updated>
+  <registry id="tls-parameters-4">
+    <record>
+      <value>0x00,0x01</value>
+      <description>TLS_RSA_WITH_NULL_MD5</description>
+      <rec>D</rec>
+    </record>
+    <record>
+      <value>0x00,0xFF</value>
+      <description>TLS_EMPTY_RENEGOTIATION_INFO_SCSV</description>
+      <rec>N</rec>
+    </record>
+    <record>
+      <value>0x13,0x01</value>
+      <description>TLS_AES_128_GCM_SHA256</description>
+      <rec>Y</rec>
+    </record>
+    <record>
+      <value>0xC0,0x2F</value>
+      <description>TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256</description>
+      <rec>Y</rec>
+    </record>
+  </registry>
+  <registry id="tls-parameters-8">
+    <record>
+      <value>1</value>
+      <description>sect163k1</description>
+      <rec>D</rec>
+    </record>
+    <record>
+      <value>23</value>
+      <description>secp256r1</description>
+      <rec>Y</rec>
+    </record>
+    <record>
+      <value>29</value>
+      <description>x25519</description>
+      <rec>Y</rec>
+    </record>
+  </registry>
+  <registry id="tls-signaturescheme">
+    <record>
+      <value>0x0201</value>
+      <description>rsa_pkcs1_sha1</description>
+      <recommended>N</recommended>
+    </record>
+    <record>
+      <value>0x0804</value>
+      <description>rsa_pss_rsae_sha256</description>
+      <recommended>Y</recommended>
+    </record>
+  </registry>
+</registry>

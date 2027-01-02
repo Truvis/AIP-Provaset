@@ -36,6 +36,10 @@ import (
 	_ "golang.org/x/crypto/ssh/agent"
 	_ "golang.org/x/crypto/ssh/knownhosts"
 
+	// zstd, the packing of the advisories that Fedora keeps on a machine
+	// (internal/advice).
+	_ "github.com/klauspost/compress/zstd"
+
 	// YAML for the "provaset run" configuration file (internal/scan).
 	_ "gopkg.in/yaml.v3"
 )

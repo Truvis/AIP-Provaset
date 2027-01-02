@@ -1,0 +1,146 @@
+[
+ {
+  "cveID": "CVE-2026-145459",
+  "euvdID": "EUVD-2026-163445",
+  "vendorProject": "Apple",
+  "product": "iOS and iPadOS",
+  "dateReported": "2026/12/22",
+  "patchedSince": "2026/12/21",
+  "originSupplier": true,
+  "shortDescription": "The issue was addressed by restricting folders where SQLite databases are processed during backup. This issue is fixed i",
+  "exploitationType": [
+   "unknown"
+  ],
+  "cwes": [
+   "CWE-89"
+  ],
+  "notes": "https://support.apple.com/en-us/150281"
+ },
+ {
+  "cveID": "CVE-2017-9833",
+  "euvdID": "EUVD-2017-18747",
+  "vendorProject": "Boa",
+  "product": "Boa 0.94.14rc21",
+  "dateReported": "2026/11/23",
+  "patchedSince": "2017/06/20",
+  "originCNW": [
+   "CSIRT-ITA"
+  ],
+  "shortDescription": "Path traversal through the FILECAMERA parameter of the /cgi-bin/wapopen handler allows files to be read with root privil",
+  "exploitationType": [
+   "unknown"
+  ],
+  "cwes": [
+   "CWE-22"
+  ],
+  "notes": "https://www.acn.gov.it/portale/w/impiego-di-agenti-di-ia-in-campagne-di-compromissione-automatizzate"
+ },
+ {
+  "cveID": "CVE-2011-3192",
+  "euvdID": "EUVD-2011-3156",
+  "vendorProject": "Apache Software Foundation",
+  "product": "Apache HTTP Server",
+  "dateReported": "2026/11/23",
+  "patchedSince": "2011/08/30",
+  "originCNW": [
+   "CSIRT-ITA"
+  ],
+  "shortDescription": "Specially crafted HTTP Range headers containing overlapping ranges can cause excessive CPU and memory use in affected Ap",
+  "exploitationType": [
+   "unknown"
+  ],
+  "cwes": [
+   "CWE-400"
+  ],
+  "notes": "https://www.acn.gov.it/portale/w/impiego-di-agenti-di-ia-in-campagne-di-compromissione-automatizzate"
+ },
+ {
+  "cveID": "CVE-2026-20079",
+  "euvdID": "EUVD-2026-9438",
+  "vendorProject": "Cisco",
+  "product": "Cisco Secure Firewall Management Center (FMC)",
+  "dateReported": "2026/09/09",
+  "patchedSince": "2026/08/05",
+  "originCTI": [
+   "ENISA"
+  ],
+  "shortDescription": "Vulnerability in the web interface could allow an unauthenticated, remote attacker to bypass authentication and execute ",
+  "exploitationType": [
+   "ransomware"
+  ],
+  "cwes": [
+   "CWE-288"
+  ],
+  "notes": "https://blog.talosintelligence.com/fmc-ongoing-exploitation/"
+ },
+ {
+  "cveID": "CVE-2026-74232",
+  "euvdID": "EUVD-2026-66999",
+  "vendorProject": "Zbtlink",
+  "product": "Various",
+  "dateReported": "2026/08/27",
+  "originCTI": [
+   "ENISA"
+  ],
+  "shortDescription": "Zbtlink firmware ships with a backdoor command-and-control implant (yunmgrd) reachable over an unauthenticated cleartext",
+  "exploitationType": [
+   "unknown"
+  ],
+  "cwes": [
+   "CWE-300",
+   "CWE-506"
+  ],
+  "notes": "https://www.vulncheck.com/blog/zbt-darklantern-speakingstone"
+ },
+ {
+  "cveID": "CVE-2022-26134",
+  "euvdID": "EUVD-2022-30701",
+  "vendorProject": "Atlassian",
+  "product": "Confluence Server, Confluence Data Center",
+  "dateReported": "2026/07/31",
+  "patchedSince": "2022/06/02",
+  "originCNW": [
+   "CNW"
+  ],
+  "shortDescription": "OGNL injection vulnerability allows an unauthenticated attacker to execute arbitrary code on an instance.",
+  "exploitationType": [
+   "APT"
+  ],
+  "threatActorsExploiting": "INVENTED BEAR",
+  "cwes": [
+   "CWE-917"
+  ],
+  "notes": "https://socradar.io/blog/snowlight-government-chinese-campaign/"
+ },
+ {
+  "cveID": "CVE-2025-59719",
+  "euvdID": "EUVD-2025-202191",
+  "vendorProject": "Fortinet",
+  "product": "Fortiweb",
+  "dateReported": "2026/01/27",
+  "patchedSince": "2025/12/09",
+  "originCNW": [
+   "CERT-AT"
+  ],
+  "shortDescription": "An improper verification of cryptographic signature vulnerability in Fortinet FortiWeb may allow an unauthenticated atta",
+  "exploitationType": [
+   "unknown"
+  ],
+  "notes": "https://www.cert.at/en/blog/2026/1/threat-actors-use-forticloud-to-collect-ldap-connection-passwords, https://www.cert.at/en/blog/2026/1/look-at-forticloud-sso-bypass-exploitation"
+ },
+ {
+  "cveID": "CVE-2024-9380",
+  "euvdID": "EUVD-2024-49898",
+  "vendorProject": "Ivanti",
+  "product": "Cloud Services Appliance (CSA)",
+  "dateReported": "2025/01/17",
+  "patchedSince": "2024/10/08",
+  "originCNW": [
+   "CNW"
+  ],
+  "shortDescription": "OS command injection vulnerability in the admin web console of Ivanti CSA before version 5.0.2 allows a remote authentic",
+  "exploitationType": [
+   "unknown"
+  ]
+ }
+]

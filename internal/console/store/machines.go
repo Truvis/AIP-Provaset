@@ -3,6 +3,8 @@ package store
 import (
 	"cmp"
 	"context"
+	"database/sql"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -241,6 +243,12 @@ func (t *tx) machineConds(f core.MachineFilter) (conds, error) {
 	if f.NoOS {
 		c.add("m.os = ''")
 	}
+	if f.Unit != "" {
+		placeConds(&c, "m.seq", core.FindingFilter{Units: []string{f.Unit}})
+	}
+	if f.NoUnit {
+		placeConds(&c, "m.seq", core.FindingFilter{Units: []string{""}})
+	}
 	if f.AddedWithin > 0 {
 		c.add("m.created_at >= ?", ms(t.now.AddDate(0, 0, -f.AddedWithin)))
 	}
@@ -280,7 +288,9 @@ func (t *tx) machineConds(f core.MachineFilter) (conds, error) {
 // A machine with containers, or one of which nobody knows. The column is empty
 // when a scan has found none.
 const (
-	containersRun      = "CASE WHEN m.containers_json = '' THEN 0 ELSE json_extract(m.containers_json, '$.count') > 0 END"
+	containersRun = "CASE WHEN m.containers_json = '' THEN 0 ELSE json_extract(m.containers_json, '$.count') > 0 END"
+	// uncovered is a machine of which a good scan could not check everything.
+	uncovered          = "(m.version_state NOT IN ('', 'full') OR m.end_of_support != '' OR " + containersRun + " OR " + containersNotKnown + ")"
 	containersNotKnown = "CASE WHEN m.containers_json = '' THEN 0 ELSE json_extract(m.containers_json, '$.count') = 0 AND coalesce(json_extract(m.containers_json, '$.unknown'), '') != '' END"
 )
 
@@ -296,7 +306,7 @@ const troubleOf = `CASE
 	WHEN m.host_key = 'changed' THEN 'host_key_changed'
 	WHEN m.last_good_scan_at = 0 AND m.kind = 'ssh' AND m.credential_id IS NULL THEN 'not_set_up'
 	WHEN m.last_good_scan_at = 0 AND m.kind = 'ssh' AND m.host_key != 'approved' AND NOT (m.host_key = 'none' AND m.access_level = 'none' AND m.error_kind IN ('unreachable', 'timeout')) THEN 'host_key_waits'
-	WHEN m.last_good_scan_at = 0 AND m.access_checked_at = 0 AND m.last_error = '' AND m.access_level != 'none' THEN 'not_set_up'
+	WHEN m.last_good_scan_at = 0 AND m.kind = 'ssh' AND m.access_checked_at = 0 AND m.last_error = '' AND m.access_level != 'none' THEN 'not_set_up'
 	WHEN m.last_good_scan_at = 0 AND m.access_level != 'none' AND (m.last_error = '' OR m.access_level != '') THEN 'never_scanned'
 	WHEN m.last_error = '' AND m.access_level != 'none' THEN CASE WHEN m.last_good_scan_at < $fresh OR m.last_good_scan_at > $ahead THEN 'outdated' ELSE '' END
 	WHEN m.error_kind = '' AND m.access_level IN ('full', 'reduced') THEN 'repaired'
@@ -360,6 +370,7 @@ func (t *tx) MachineHealth(ctx context.Context) (core.MachineHealth, error) {
 			count(*) FILTER (WHERE enabled = 1 AND host_key = ?),
 			count(*) FILTER (WHERE enabled = 1 AND access_level = 'reduced' AND lost_json != '[]'),
 			count(*) FILTER (WHERE enabled = 1 AND `+t.trouble()+` != ''),
+			count(*) FILTER (WHERE enabled = 1 AND version_state IN ('none', 'unread', 'undecided') AND `+t.trouble()+` = ''),
 			count(*) FILTER (WHERE enabled = 1 AND version_state = 'none'),
 			count(*) FILTER (WHERE enabled = 1 AND version_state = 'partial' AND kind != 'web'),
 			count(*) FILTER (WHERE enabled = 1 AND version_state = 'unread'),
@@ -367,9 +378,10 @@ func (t *tx) MachineHealth(ctx context.Context) (core.MachineHealth, error) {
 			count(*) FILTER (WHERE enabled = 1 AND end_of_support != ''),
 			count(*) FILTER (WHERE enabled = 1 AND old_programs_json != ''),
 			count(*) FILTER (WHERE enabled = 1 AND `+containersRun+`),
-			count(*) FILTER (WHERE enabled = 1 AND `+containersNotKnown+`)
+			count(*) FILTER (WHERE enabled = 1 AND `+containersNotKnown+`),
+			ifnull(max(last_scan_at) FILTER (WHERE enabled = 1), 0)
 		FROM machines m WHERE removed_at = 0`, string(core.HostKeyWaiting), string(core.HostKeyChanged)).
-		Scan(&h.Enabled, &h.Disabled, &h.NeverScanned, &h.LastFailed, &h.HostKeyPending, &h.HostKeyChanged, &h.ReadLess, &h.NotChecked, &h.NoVersionData, &h.PartVersionData, &h.UnreadPackages, &h.UndecidedWeb, &h.Unsupported, &h.WaitForRestart, &h.WithContainers, &h.ContainersNotKnown)
+		Scan(&h.Enabled, &h.Disabled, &h.NeverScanned, &h.LastFailed, &h.HostKeyPending, &h.HostKeyChanged, &h.ReadLess, &h.NotChecked, &h.NotCompared, &h.NoVersionData, &h.PartVersionData, &h.UnreadPackages, &h.UndecidedWeb, &h.Unsupported, &h.WaitForRestart, &h.WithContainers, &h.ContainersNotKnown, at{&h.NewestScanAt})
 	return h, err
 }
 
@@ -431,14 +443,31 @@ func (t *tx) UpdateMachine(ctx context.Context, m core.Machine, by core.Actor, w
 	if err := core.CheckMachineDetails(&m.Importance, &m.Internet, &m.Owner); err != nil {
 		return err
 	}
-	err = t.change(ctx, "machine", `UPDATE machines SET name = ?, credential_id = ?, notes = ?, enabled = ?, importance = ?, internet = ?, owner = ?,
+	err = t.change(ctx, "machine", `UPDATE machines SET name = ?, target = ?, credential_id = ?, notes = ?, enabled = ?, importance = ?, internet = ?, owner = ?,
 			disabled_at = CASE WHEN ? THEN 0 WHEN disabled_at = 0 THEN ? ELSE disabled_at END WHERE id = ? AND removed_at = 0`,
-		m.Name, null(m.CredentialID), m.Notes, m.Enabled, string(m.Importance), string(m.Internet), m.Owner, m.Enabled, ms(when), m.ID)
+		m.Name, m.Target, null(m.CredentialID), m.Notes, m.Enabled, string(m.Importance), string(m.Internet), m.Owner, m.Enabled, ms(when), m.ID)
 	if err != nil {
 		if foreign(err) {
 			return core.Invalidf("credential", "The chosen key does not exist, or no longer.")
 		}
 		return err
+	}
+	if !core.SamePlace(was.Target, m.Target) {
+		// A key that waits was shown at the address before, and nobody knows who answers now. One
+		// that was confirmed stays: the machine is the same one as long as it has it.
+		if _, err := t.exec(ctx, "DELETE FROM host_keys WHERE machine_id = ? AND state = 'pending'", m.ID); err != nil {
+			return err
+		}
+		if err := t.sumHostKeys(ctx, m.ID); err != nil {
+			return err
+		}
+		if _, address, ok := strings.Cut(was.Target, "@"); ok { // it stays known there: see ApprovedBefore
+			if _, err := t.exec(ctx, `INSERT OR REPLACE INTO left_addresses (address, machine_name, type, key, fingerprint, last_seen_at, decided_by, decided_at, left_at)
+					SELECT ?, ?, type, key, fingerprint, last_seen_at, decided_by, decided_at, ? FROM host_keys WHERE machine_id = ? AND state = 'trusted' ORDER BY decided_at DESC LIMIT 1`,
+				address, was.Name, ms(when), m.ID); err != nil {
+				return err
+			}
+		}
 	}
 	if err := t.setTags(ctx, m.ID, m.Tags); err != nil {
 		return err
@@ -485,7 +514,9 @@ func (t *tx) RemoveMachine(ctx context.Context, id string, by core.Actor, when t
 		{"UPDATE findings SET state = 'removed' WHERE machine = ? AND state != 'removed'", []any{machine}},
 		{"DELETE FROM schedule_machines WHERE machine_id = ?", []any{id}},
 		{"UPDATE scan_targets SET state = 'cancelled', mark = 'n', error = 'The machine was deleted.', finished_at = ? WHERE machine_id = ? AND state = 'queued'", []any{ms(when), id}},
-		{"DELETE FROM host_keys WHERE machine_id = ?", []any{id}},
+		// The approved key stays as long as the row of the machine: a new machine at the same
+		// address is compared with it. See ApprovedBefore.
+		{"DELETE FROM host_keys WHERE machine_id = ? AND state != 'trusted'", []any{id}},
 		{"UPDATE machines SET removed_at = ?, enabled = 0, credential_id = NULL WHERE seq = ?", []any{ms(when), machine}},
 	} {
 		if _, err := t.exec(ctx, q.sql, q.args...); err != nil {
@@ -625,6 +656,9 @@ func (t *tx) MarkScanned(ctx context.Context, machineID string, mark core.ScanMa
 		err = t.change(ctx, "machine", "UPDATE machines SET last_scan_at = ?1, last_good_scan_at = ?1, last_error = '', os = ?2, version_state = ?4, end_of_support = ?5, version_json = ?6, last_good_scan = ?7, old_programs_json = ?8, containers_json = ?9 WHERE id = ?3 AND removed_at = 0",
 			ms(mark.At), mark.OS, machineID, string(mark.Versions.State), mark.Versions.EndOfSupport, asJSON{mark.Versions}, scan, old, containers)
 	}
+	if err == nil && mark.Error == "" {
+		err = t.saveServices(ctx, machineID, mark.Services)
+	}
 	if err != nil {
 		return err
 	}
@@ -654,6 +688,17 @@ func (t *tx) HostKey(ctx context.Context, id string) (core.HostKey, error) {
 
 func (t *tx) HostKeysOf(ctx context.Context, machineID string) ([]core.HostKey, error) {
 	return all(ctx, t, scanHostKey, "SELECT "+hostKeyColumns+" FROM "+hostKeyFrom+" WHERE k.machine_id = ? ORDER BY k.first_seen_at DESC, k.id", machineID)
+}
+
+func (t *tx) ApprovedBefore(ctx context.Context, address string) (core.HostKey, error) {
+	k, err := scanHostKey(t.db.QueryRowContext(ctx, "SELECT "+hostKeyColumns+" FROM "+hostKeyFrom+` WHERE k.state = 'trusted' AND m.removed_at > 0 AND m.kind = 'ssh'
+			AND substr(m.target, instr(m.target, '@') + 1) = ?1 AND m.removed_at >= coalesce((SELECT left_at FROM left_addresses WHERE address = ?1), 0) ORDER BY m.removed_at DESC, m.seq DESC LIMIT 1`, address))
+	if errors.Is(err, sql.ErrNoRows) { // no machine was deleted there, or another one has left it since then
+		k = core.HostKey{State: core.HostKeyTrusted}
+		err = t.db.QueryRowContext(ctx, "SELECT machine_name, type, key, fingerprint, last_seen_at, decided_by, decided_at FROM left_addresses WHERE address = ?", address).
+			Scan(&k.Machine.Name, &k.Type, &k.Key, &k.Fingerprint, at{&k.LastSeenAt}, fromJSON{&k.DecidedBy}, at{&k.DecidedAt})
+	}
+	return k, missing(err, "host key")
 }
 
 func (t *tx) WaitingHostKeys(ctx context.Context, page core.Page) (core.List[core.HostKey], error) {
@@ -731,7 +776,7 @@ func (t *tx) MachineMarks(ctx context.Context) ([]core.MachineMark, error) {
 	open := core.FindingFilter{States: []core.FindingState{core.FindingOpen}}
 	out, err := all(ctx, t, func(row scanner) (m core.MachineMark, err error) {
 		return m, row.Scan(&m.Machine.ID, &m.Machine.Name, &m.Owner, fromJSON{&m.Tags}, &m.Checked, at{&m.LastGoodScanAt}, &m.Versions, &m.Uncovered)
-	}, `SELECT m.id, m.name, m.owner, (SELECT json_group_array(tag) FROM (SELECT tag FROM machine_tags WHERE machine = m.seq ORDER BY tag)), `+t.trouble()+` = '', m.last_good_scan_at, m.version_state, m.version_state NOT IN ('', 'full') OR m.end_of_support != '' OR `+containersRun+` OR `+containersNotKnown+`
+	}, `SELECT m.id, m.name, m.owner, (SELECT json_group_array(tag) FROM (SELECT tag FROM machine_tags WHERE machine = m.seq ORDER BY tag)), `+t.trouble()+` = '', m.last_good_scan_at, m.version_state, `+uncovered+`
 		FROM machines m WHERE m.enabled = 1 AND m.removed_at = 0 ORDER BY m.name, m.id`)
 	if err != nil || len(out) == 0 {
 		return out, err

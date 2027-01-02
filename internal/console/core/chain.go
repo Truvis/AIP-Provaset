@@ -138,6 +138,9 @@ func ChainOf(f *model.Finding, det *model.Detection, os string) Chain {
 		condition.Text = "Only the version was compared. Nobody has looked at settings that could prevent the flaw."
 	case model.FindingPlatform:
 		condition.Text = "The distribution publishes no security fixes for this release for everybody any more."
+		if f.ID != model.PlatformEOLID { // a program or a model of a device
+			condition.Text = "Its maker publishes no security fixes any more."
+		}
 	}
 	mitigation := ChainLink{Kind: LinkMitigation, Outcome: ChainNone}
 	for _, r := range rest {
@@ -186,9 +189,13 @@ func ChainOf(f *model.Finding, det *model.Detection, os string) Chain {
 			}
 		}
 		mitigation.Text, mitigation.Quotes, mitigation.Worded = m.Description, m.Evidence, m.Origin == model.OriginModel
+		missing, undecided := f.MitigationUndecided(m.ID)
 		switch {
 		case f.Basis == model.BasisMitigationApplied:
 			mitigation.Outcome, mitigation.Short = ChainStops, m.Met
+		case undecided:
+			// The value of the setting can stand among the reads. It is not enough.
+			mitigation.Outcome, mitigation.Missing = ChainUnknown, append(mitigation.Missing, missing...)
 		case slices.ContainsFunc(f.MissingFacts, func(p string) bool { return uses(m.Expr, p) }) || !slices.ContainsFunc(rest, func(r ChainRead) bool { return uses(m.Expr, r.Path) }):
 			// The condition can rest on the same value.
 			mitigation.Outcome = ChainUnknown

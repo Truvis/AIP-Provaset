@@ -52,6 +52,10 @@ type typesetter struct {
 	fonts map[string]*font.EmbeddedFont
 	// covers remembers which font has a character, for each chain of fonts.
 	covers map[string]map[rune]*font.EmbeddedFont
+	// ink and quiet are the colours of text that has none of its own.
+	ink, quiet string
+	// letters are the runes of the glyphs that were used, for Sheets.
+	letters map[*font.EmbeddedFont]map[uint16]rune
 }
 
 func newTypesetter() (*typesetter, error) {
@@ -59,7 +63,7 @@ func newTypesetter() (*typesetter, error) {
 	if err != nil {
 		return nil, err
 	}
-	t := &typesetter{fonts: map[string]*font.EmbeddedFont{}, covers: map[string]map[rune]*font.EmbeddedFont{}}
+	t := &typesetter{fonts: map[string]*font.EmbeddedFont{}, covers: map[string]map[rune]*font.EmbeddedFont{}, ink: page.ColourInk, quiet: page.ColourInk2, letters: map[*font.EmbeddedFont]map[uint16]rune{}}
 	for name, f := range fs {
 		t.fonts[name] = font.NewEmbeddedFont(f)
 	}
@@ -125,9 +129,18 @@ func (t *typesetter) split(text string, names []string) []layout.TextRun {
 			}
 		}
 		covers[r] = found
+		if found != nil {
+			t.note(found, r)
+		}
 		return found
 	}
 	first := t.fonts[names[0]]
+	if covers[' '] == nil { // what a line can have besides the letters of the text
+		covers[' '] = first
+		for _, r := range " \u00a0-[]U+0123456789ABCDEF" {
+			t.note(first, r)
+		}
+	}
 	text = strings.ToValidUTF8(text, "\uFFFD")
 	var runs []layout.TextRun
 	var b strings.Builder
@@ -205,14 +218,14 @@ func loosen(s string) string {
 func colour(hex string) layout.Color { return layout.Hex(hex) }
 
 // spanColour is the ink of a span.
-func spanColour(l look, s page.Style) string {
+func (t *typesetter) spanColour(l look, s page.Style) string {
 	switch {
 	case s.Has(page.Act):
 		return page.ColourAct
 	case s.Has(page.Attend):
 		return page.ColourAttend
 	case s.Has(page.Quiet):
-		return page.ColourInk2
+		return t.quiet
 	}
 	return l.colour
 }
@@ -233,11 +246,11 @@ func (t *typesetter) runs(spans []page.Span, l look) []layout.TextRun {
 			one.Style |= page.Whole
 			p := t.para([]page.Span{one}, l, 1e5)
 			_, w := t.widths([]page.Span{one}, l)
-			out = append(out, layout.RunInline(&signedText{sign: &sign{shapes: page.MarkShapes(s.Mark), box: page.MarkBox, size: size * 1.05, colour: signColour(s.Mark)}, text: p, width: w + size*1.4, hang: size * 1.4}))
+			out = append(out, layout.RunInline(&signedText{sign: &sign{shapes: page.MarkShapes(s.Mark), box: page.MarkBox, size: size * 1.05, colour: s.Mark.Colour()}, text: p, width: w + size*1.4, hang: size * 1.4}))
 			continue
 		}
 		if s.Mark != "" {
-			out = append(out, layout.RunInline(&sign{shapes: page.MarkShapes(s.Mark), box: page.MarkBox, size: size * 1.05, gap: size * .12, colour: signColour(s.Mark)}))
+			out = append(out, layout.RunInline(&sign{shapes: page.MarkShapes(s.Mark), box: page.MarkBox, size: size * 1.05, gap: size * .12, colour: s.Mark.Colour()}))
 		}
 		text := s.Text
 		if style.Has(page.Whole) {
@@ -245,12 +258,12 @@ func (t *typesetter) runs(spans []page.Span, l look) []layout.TextRun {
 		} else if style.Has(page.Loose) {
 			text = loosen(text)
 		}
-		ink := spanColour(l, style)
-		if ink == page.ColourInk2 && style.Has(page.Strong) {
-			ink = page.ColourInk
+		ink := t.spanColour(l, style)
+		if ink == t.quiet && style.Has(page.Strong) {
+			ink = t.ink
 		}
-		if l.colour == page.ColourInk2 && style.Has(page.Strong) && !style.Has(page.Attend) {
-			ink = page.ColourInk
+		if l.colour == t.quiet && style.Has(page.Strong) && !style.Has(page.Attend) {
+			ink = t.ink
 		}
 		for _, r := range t.split(text, chain(l, style)) {
 			r.FontSize = size
@@ -274,14 +287,6 @@ func (t *typesetter) runs(spans []page.Span, l look) []layout.TextRun {
 	return out
 }
 
-func signColour(m page.Mark) string {
-	switch m {
-	case page.MarkExposed, page.MarkByVersion, page.MarkFlag:
-		return page.ColourAct
-	}
-	return page.ColourInk2
-}
-
 // paragraph is a text that was broken into lines for one width.
 type paragraph struct {
 	plan   layout.LayoutPlan
@@ -295,7 +300,7 @@ func (t *typesetter) para(spans []page.Span, l look, width float64) *paragraph {
 	// A sign in front of the whole text hangs in the margin of it.
 	if len(spans) > 0 && spans[0].Mark != "" {
 		size := l.size * rem
-		p.sign = &sign{shapes: page.MarkShapes(spans[0].Mark), box: page.MarkBox, size: size * 1.05, colour: signColour(spans[0].Mark)}
+		p.sign = &sign{shapes: page.MarkShapes(spans[0].Mark), box: page.MarkBox, size: size * 1.05, colour: spans[0].Mark.Colour()}
 		p.hang = size * 1.5
 		first := spans[0]
 		first.Mark = ""
@@ -417,6 +422,14 @@ func (s *sign) draw(ctx layout.DrawContext, x, y float64) {
 			c.SetDashPattern(nil, 0)
 		}
 		switch {
+		case f.Low: // the lower half of a disc
+			r := f.R * k
+			const q = .5522847498
+			c.MoveTo(px-r, py)
+			c.CurveTo(px-r, py-q*r, px-q*r, py-r, px, py-r)
+			c.CurveTo(px+q*r, py-r, px+r, py-q*r, px+r, py)
+			c.ClosePath()
+			c.Fill()
 		case f.Half:
 			// The right half of a disc, from two curves.
 			r := f.R * k

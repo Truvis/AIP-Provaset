@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,7 +17,7 @@ import (
 )
 
 // The columns of an import (decision U7). The order does not matter. Tags are
-// separated by a semicolon, because a comma separates the columns.
+// separated by a semicolon, or by a comma inside of quotation marks.
 const (
 	columnName       = "name"
 	columnAddress    = "address"
@@ -25,11 +26,13 @@ const (
 	columnCredential = "credential"
 	columnTags       = "tags"
 	columnOwner      = "owner"
+	columnImportance = "importance"
+	columnInternet   = "internet"
 )
 
 // ImportColumns returns the columns in the order of the template.
 func ImportColumns() []string {
-	return []string{columnName, columnAddress, columnPort, columnUser, columnCredential, columnTags, columnOwner}
+	return []string{columnName, columnAddress, columnPort, columnUser, columnCredential, columnTags, columnOwner, columnImportance, columnInternet}
 }
 
 const (
@@ -41,9 +44,91 @@ const (
 	importLookupTime = 5 * time.Second
 )
 
-// readImport reads the file into lines. Problems of the file as a whole are
-// errors, those of one line belong to the line.
-func readImport(in io.Reader) (lines []ImportLine, ignored []string, err error) {
+// otherNames are what people call the columns in their own lists. The first one that a list has
+// counts: with "Host" and "IP" the IP is the address, and with "Host" alone the host is.
+var otherNames = []struct {
+	column string
+	names  []string
+}{
+	{columnAddress, []string{columnAddress, "ip", "ip address", "ip-address", "ip_address", "ipv4", "fqdn", "host", "hostname", "host name", "server", "dns name"}},
+	{columnName, []string{columnName, "machine", "computer", "device", "host", "hostname", "host name", "server"}},
+	{columnOwner, []string{columnOwner, "team", "responsible"}}, {columnTags, []string{columnTags, "tag"}}, {columnUser, []string{columnUser, "account", "username"}}, {columnCredential, []string{columnCredential, "key"}},
+	{columnPort, []string{columnPort}}, {columnImportance, []string{columnImportance}}, {columnInternet, []string{columnInternet}},
+}
+
+// plainColumns are the columns of a list whose first line names none.
+var plainColumns = []string{columnName, columnAddress, columnOwner, columnTags}
+
+// columnsOf finds the columns in the first line of a list. named is false for a line that is
+// a machine already: no cell of it is the name of a column, or one is an address.
+func columnsOf(head []string) (at map[string]int, ignored []string, named bool, err error) {
+	at = map[string]int{}
+	cells := make([]string, len(head))
+	for i, c := range head {
+		cells[i] = strings.ToLower(strings.TrimSpace(c))
+		if _, err := netip.ParseAddr(cells[i]); err == nil {
+			return plainOrder(head), nil, false, nil
+		}
+	}
+	taken := map[int]bool{}
+	for _, x := range otherNames {
+		for _, name := range x.names {
+			i := slices.Index(cells, name)
+			if i < 0 || taken[i] {
+				continue
+			}
+			if name == x.column && slices.Contains(cells[i+1:], name) {
+				return nil, nil, true, Invalidf("csv", "The column %s is in the first line twice.", name)
+			}
+			at[x.column], taken[i], named = i, true, true
+			break
+		}
+	}
+	if !named {
+		return plainOrder(head), nil, false, nil
+	}
+	for i, c := range cells {
+		if !taken[i] && c != "" {
+			ignored = append(ignored, Visible(c, 40))
+		}
+	}
+	return at, ignored, true, nil
+}
+
+// plainOrder is the order of a list without names: name, address, owner, tags. One value alone
+// is the address, and a list that begins with an IP address has it in front of the name.
+func plainOrder(first []string) map[string]int {
+	at := map[string]int{}
+	for i, c := range plainColumns {
+		at[c] = i
+	}
+	if len(first) == 1 {
+		return map[string]int{columnAddress: 0}
+	}
+	_, one := netip.ParseAddr(strings.TrimSpace(first[0]))
+	_, two := netip.ParseAddr(strings.TrimSpace(first[1]))
+	if one == nil && two != nil {
+		at[columnAddress], at[columnName] = 0, 1
+	}
+	return at
+}
+
+// separatorOf is what stands between the columns: a tab in what comes out of a spreadsheet, a
+// semicolon where the comma is part of a number, and else a comma.
+func separatorOf(first string) rune {
+	switch {
+	case strings.Contains(first, "\t"):
+		return '\t'
+	case strings.Contains(first, ";") && !strings.Contains(first, ","):
+		return ';'
+	}
+	return ','
+}
+
+// ReadImport reads a list of machines: a file, or lines that somebody pasted. Problems of the
+// list as a whole are errors, those of one line belong to the line. The number of a line is that
+// of the list as it came.
+func ReadImport(in io.Reader) (lines []ImportLine, ignored []string, err error) {
 	bad := func(format string, args ...any) ([]ImportLine, []string, error) {
 		return nil, nil, Invalidf("csv", format, args...)
 	}
@@ -56,38 +141,18 @@ func readImport(in io.Reader) (lines []ImportLine, ignored []string, err error) 
 	case len(data) > maxImportBytes:
 		return nil, nil, &Error{Code: CodeTooLarge, Field: "csv", Message: fmt.Sprintf("The file is larger than %d MB.", maxImportBytes>>20)}
 	case len(bytes.TrimSpace(data)) == 0:
-		return bad("The file is empty.")
+		return bad("The list is empty.")
 	case !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0:
 		return bad("The file is not written in UTF-8. Save it again as \"CSV UTF-8\".")
 	}
-	r := csv.NewReader(bytes.NewReader(data))
-	r.FieldsPerRecord = -1 // a line with another number of columns is the problem of that line
-	r.TrimLeadingSpace = true
-	head, err := r.Read()
 	first, _, _ := strings.Cut(strings.TrimSpace(string(data)), "\n")
-	unusable := func() ([]ImportLine, []string, error) {
-		return bad("This file cannot be read as a list. Its first line is %s. The first line has to name the columns, separated by commas, and a column address has to be there.", Visible(strings.TrimSpace(first), 100))
-	}
-	if err != nil {
-		return unusable()
-	}
-	at := map[string]int{}
-	for i, name := range head {
-		name = strings.ToLower(strings.TrimSpace(name))
-		if !slices.Contains(ImportColumns(), name) {
-			if name != "" {
-				ignored = append(ignored, Visible(name, 40))
-			}
-			continue
-		}
-		if _, ok := at[name]; ok {
-			return bad("The column %s is in the first line twice.", name)
-		}
-		at[name] = i
-	}
-	if _, ok := at[columnAddress]; !ok {
-		return unusable()
-	}
+	r := csv.NewReader(bytes.NewReader(data))
+	r.Comma = separatorOf(first)
+	r.FieldsPerRecord = -1 // a line with another number of columns is the problem of that line
+	r.TrimLeadingSpace = r.Comma != '\t'
+	var head []string
+	var at map[string]int
+	named := false
 	for {
 		record, err := r.Read()
 		if errors.Is(err, io.EOF) {
@@ -95,28 +160,51 @@ func readImport(in io.Reader) (lines []ImportLine, ignored []string, err error) 
 		}
 		var syntax *csv.ParseError
 		if errors.As(err, &syntax) {
-			return bad("Line %d cannot be read. A quotation mark is missing or stands in the wrong place. Nothing after it can be trusted, so correct the file and choose it again.", syntax.StartLine)
+			return bad("Line %d cannot be read. A quotation mark is missing or stands in the wrong place. Nothing after it can be trusted, so correct the list and try again.", syntax.StartLine)
 		}
 		if err != nil {
 			return nil, nil, err
 		}
+		if head == nil {
+			head = record
+			if at, ignored, named, err = columnsOf(record); err != nil {
+				return nil, nil, err
+			}
+			if _, ok := at[columnAddress]; !ok {
+				return bad("No column has the address. The first line is %s. Call the column with the addresses address.", Visible(strings.TrimSpace(first), 100))
+			}
+			if named {
+				continue
+			}
+		}
 		if len(lines) == MaxImportMachines {
-			return bad("The file has more than %d machines. Split it.", MaxImportMachines)
+			return bad("The list has more than %d machines. Split it.", MaxImportMachines)
 		}
 		number, _ := r.FieldPos(0)
 		line := ImportLine{Line: number, Input: NewMachine{Kind: AccessSSH}}
 		get := func(column string) string {
-			if i, ok := at[column]; ok && i < len(record) {
+			i, ok := at[column]
+			if !named && len(record) == 1 { // one value alone is the address
+				i, ok = 0, column == columnAddress
+			}
+			if ok && i < len(record) {
 				return strings.TrimSpace(record[i])
 			}
 			return ""
 		}
-		if len(record) > len(head) {
-			line.Problems = append(line.Problems, FieldError{Message: fmt.Sprintf("The line has %d columns and the first line %d. Put a value with a comma into quotation marks.", len(record), len(head))})
-		}
 		in := &line.Input
 		in.Name, in.Address, in.User, in.Owner = get(columnName), get(columnAddress), get(columnUser), get(columnOwner)
-		in.Tags = strings.Split(get(columnTags), ";")
+		in.Importance, in.Internet = Importance(strings.ToLower(get(columnImportance))), Reach(strings.ToLower(get(columnInternet)))
+		tags := []string{get(columnTags)}
+		if n := len(plainColumns); !named && len(record) > n { // "shop-03,10.20.0.73,Web,shop,internet"
+			tags = append(tags, record[n:]...)
+		} else if named && len(record) > len(head) {
+			line.Problems = append(line.Problems, FieldError{Message: fmt.Sprintf("The line has %d columns and the first line %d. Put a value with a comma into quotation marks.", len(record), len(head))})
+		}
+		in.Tags = []string{}
+		for _, cell := range tags {
+			in.Tags = append(in.Tags, strings.FieldsFunc(cell, func(r rune) bool { return r == ';' || r == ',' })...)
+		}
 		line.CredentialName = get(columnCredential)
 		if port := get(columnPort); port != "" {
 			if in.Port, err = strconv.Atoi(port); err != nil || in.Port < 1 || in.Port > 65535 {
@@ -127,7 +215,7 @@ func readImport(in io.Reader) (lines []ImportLine, ignored []string, err error) 
 		lines = append(lines, line)
 	}
 	if len(lines) == 0 {
-		return bad("The file names the columns and no machine.")
+		return bad("The list names the columns and no machine.")
 	}
 	return lines, ignored, nil
 }
@@ -146,7 +234,7 @@ type importer struct {
 }
 
 func (s *MachineService) newImporter(ctx context.Context, p Principal, in io.Reader, opts ImportOptions) (*importer, error) {
-	lines, ignored, err := readImport(in)
+	lines, ignored, err := ReadImport(in)
 	if err != nil {
 		return nil, err
 	}
@@ -257,7 +345,7 @@ func (im *importer) check(ctx context.Context, r Reader) (ImportPreview, error) 
 			}
 			if n, ok := first[at]; ok {
 				problem(columnAddress, "Line %d has the same address.", n)
-			} else {
+			} else if len(line.Problems) == 0 { // a line that is left out takes the address from nobody
 				first[at] = line.Line
 			}
 		}
@@ -352,6 +440,9 @@ func (im *importer) insert(ctx context.Context, tx Tx, preview ImportPreview, nu
 		}
 		e := im.p.Entry(im.now, ActionMachineCreate, machineObject(m))
 		e.Details = map[string]string{"target": m.Target}
+		if err := keepHostKey(ctx, tx, m, e.Details); err != nil {
+			return err
+		}
 		if number != "" {
 			e.Details[number] = strconv.Itoa(line.Line)
 		}

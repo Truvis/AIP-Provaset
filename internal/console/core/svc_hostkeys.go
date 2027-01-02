@@ -196,6 +196,31 @@ func trustedKey(keys []HostKey) (HostKey, bool) {
 	return keys[i], true
 }
 
+// keepHostKey gives a new machine the host key that was approved for its address before. Without
+// it an operator could delete a machine that shows another key, add it again, and approve as a
+// first key what only an admin may accept. The same key needs no second comparison, and another
+// one is a changed key. details are those of the entry in the audit log.
+func keepHostKey(ctx context.Context, tx Tx, m Machine, details map[string]string) error {
+	if m.Kind != AccessSSH {
+		return nil
+	}
+	_, address, _ := strings.Cut(m.Target, "@")
+	k, err := tx.ApprovedBefore(ctx, address)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	stored, _, err := tx.SeeHostKey(ctx, HostKey{ID: NewID(), Machine: m.Ref(), Type: k.Type, Key: k.Key, Fingerprint: k.Fingerprint, LastSeenAt: k.LastSeenAt})
+	if err != nil {
+		return err
+	}
+	details["host_key"] = k.Fingerprint
+	details["approved_before_for"] = Visible(k.Machine.Name, MaxMachineName)
+	return tx.DecideHostKey(ctx, stored.ID, HostKeyTrusted, "Approved before for the machine that had this address.", k.DecidedBy, k.DecidedAt)
+}
+
 func machineObject(m Machine) Object { return Object{Kind: "machine", ID: m.ID, Name: m.Name} }
 
 // Verify decides about a connection before it logs in. It fails closed: any
@@ -490,18 +515,10 @@ func (s *HostKeyService) Compare(ctx context.Context, p Principal, keyID, text s
 			return nil, err
 		}
 	}
-	lines, err := readFingerprints(text)
-	if err != nil {
-		return nil, err
-	}
 	now := s.now()
 	var out []HostKey
-	err = s.store.Update(ctx, func(tx Tx) error {
+	err := s.store.Update(ctx, func(tx Tx) error {
 		machines, err := tx.SelectedMachines(ctx, MachineSelection{Filter: &MachineFilter{Kind: AccessSSH}})
-		if err != nil {
-			return err
-		}
-		list, err := newKeyList(lines, machines)
 		if err != nil {
 			return err
 		}
@@ -515,19 +532,16 @@ func (s *HostKeyService) Compare(ctx context.Context, p Principal, keyID, text s
 		} else if keys, err = allWaiting(ctx, tx); err != nil {
 			return err
 		}
-		shown := map[string]int{} // how many keys that wait have a fingerprint
-		for _, k := range keys {
-			shown[k.Fingerprint]++
+		compared, err := CompareKeys(keys, keyID != "", machines, text)
+		if err != nil {
+			return err
 		}
-		for _, k := range keys {
-			var found *KeyComparison
-			if keyID != "" {
-				if found, err = list.single(k); err != nil {
-					return err
-				}
-			} else {
-				found = list.among(k, shown[k.Fingerprint] > 1)
-			}
+		of := map[string]Machine{}
+		for _, m := range machines {
+			of[m.ID] = m
+		}
+		for i, k := range keys {
+			found := compared[i]
 			if found == nil {
 				continue
 			}
@@ -537,7 +551,7 @@ func (s *HostKeyService) Compare(ctx context.Context, p Principal, keyID, text s
 			}
 			k.Compared = found
 			out = append(out, k)
-			if err := s.compared(ctx, tx, p, list.machines[k.Machine.ID], *found, k, now); err != nil {
+			if err := s.compared(ctx, tx, p, of[k.Machine.ID], *found, k, now); err != nil {
 				return err
 			}
 		}

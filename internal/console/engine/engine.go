@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"provaset/internal/console/core"
+	"provaset/internal/console/runlog"
 	"provaset/internal/content"
 	"provaset/internal/eval"
 	"provaset/internal/kernels"
@@ -85,6 +87,9 @@ type Engine struct {
 	runs map[string]*run
 	// later is when a scan that could not be closed is tried again.
 	later map[string]retry
+	// early are machines that somebody has stopped in the moment between their turn and
+	// their job, with the reason, by targetKey.
+	early map[string]string
 	// busy is the number of machines that are being scanned.
 	busy     int
 	prepared bool
@@ -110,12 +115,16 @@ type run struct {
 // job is one machine of a scan.
 type job struct {
 	cancel context.CancelFunc
-	phase  atomic.Int32
+	// why is set when somebody has stopped this machine and not its scan.
+	why   atomic.Pointer[string]
+	phase atomic.Int32
+	// log is nil for a check that a person waits for: nobody asks for its lines.
+	log *runlog.Recorder
 }
 
 // New makes an engine. It does nothing before Run.
 func New(opts Options) *Engine {
-	e := &Engine{opts: opts, log: logger(opts.Log), now: opts.Now, wake: make(chan struct{}, 1), people: make(chan struct{}, maxPeople), fetches: make(chan struct{}, maxFetches), runs: map[string]*run{}, later: map[string]retry{}}
+	e := &Engine{opts: opts, log: logger(opts.Log), now: opts.Now, wake: make(chan struct{}, 1), people: make(chan struct{}, maxPeople), fetches: make(chan struct{}, maxFetches), runs: map[string]*run{}, later: map[string]retry{}, early: map[string]string{}}
 	if e.now == nil {
 		e.now = time.Now
 	}
@@ -166,6 +175,24 @@ func (e *Engine) CancelScan(scanID string) {
 	}
 	e.mu.Unlock()
 	e.Wake() // the scan has to be closed
+}
+
+func targetKey(scanID string, position int) string { return fmt.Sprint(scanID, "/", position) }
+
+// CancelTarget implements core.Engine.
+func (e *Engine) CancelTarget(scanID string, position int, why string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if r := e.runs[scanID]; r != nil && r.running[position] != nil {
+		r.running[position].stop(why)
+		return
+	}
+	e.early[targetKey(scanID, position)] = why
+}
+
+func (j *job) stop(why string) {
+	j.why.Store(&why)
+	j.cancel()
 }
 
 // Phases implements core.Engine.
@@ -315,7 +342,7 @@ func (e *Engine) skipLate(ctx context.Context) error {
 			}
 			e.log.Warn("the window of a schedule was over", "schedule", name, "scan", id, "skipped", n)
 			if err := core.Tell(ctx, e.opts.Notifier, tx, core.Notice{Kind: core.NoticeScheduleCut, At: now, Path: "/scans/" + id,
-				Subject: fmt.Sprintf("%s: %d of %s left over", name, n, core.Plural(s.Machines, "machine was", "machines were")),
+				Subject: name + ": " + core.SomeMachines(n, s.Machines) + " left over",
 				Lines:   []string{"The latest time to start another machine was " + s.StartBefore.UTC().Format("2 January 2006, 15:04 UTC") + ". The next run begins with them."}}); err != nil {
 				return err
 			}
@@ -346,6 +373,7 @@ func (e *Engine) next(ctx context.Context) (bool, error) {
 	var t core.ScanTarget
 	var s core.Scan
 	var m core.Machine
+	level := core.LogNormal
 	refused, lost := false, false
 	err := e.opts.Store.Update(ctx, func(tx core.Tx) error {
 		now := e.now()
@@ -394,10 +422,13 @@ func (e *Engine) next(ctx context.Context) (bool, error) {
 			// Somebody has switched it off since the scan was queued. That is how one
 			// machine is left out, and a queue can be hours long.
 			lost = true
-			t.State, t.Error, t.FinishedAt = core.TargetCancelled, "The machine was switched off before its turn.", now
+			t.State, t.Error, t.FinishedAt = core.TargetCancelled, "The machine was paused before its turn.", now
 			return tx.UpdateScanTarget(ctx, t)
 		}
 		started = err == nil
+		if started {
+			level = levelOf(ctx, tx, s, m, now)
+		}
 		return err
 	})
 	if err != nil {
@@ -417,7 +448,8 @@ func (e *Engine) next(ctx context.Context) (bool, error) {
 
 	// A stop ends it like a cancel, also one that came since the look above.
 	jctx, cancel := e.opts.Gate.Hold(ctx)
-	j := &job{cancel: cancel}
+	j := &job{cancel: cancel, log: runlog.New(core.RunLog{Kind: core.LogKindOf(s.Kind, m.Kind), ScanID: s.ID, Position: t.Position, Machine: m.Ref(), Owner: m.Owner, System: m.OS, Level: level,
+		Engine: scan.Version(), ContentVersion: s.ContentVersion, StartedAt: t.StartedAt})}
 	j.phase.Store(int32(core.PhaseConnect))
 	e.mu.Lock()
 	r := e.runs[s.ID]
@@ -426,6 +458,10 @@ func (e *Engine) next(ctx context.Context) (bool, error) {
 		e.runs[s.ID] = r
 	}
 	r.running[t.Position] = j
+	if why, ok := e.early[targetKey(s.ID, t.Position)]; ok {
+		delete(e.early, targetKey(s.ID, t.Position))
+		j.stop(why)
+	}
 	e.mu.Unlock()
 	e.jobs.Go(func() {
 		defer e.Wake()
@@ -481,15 +517,30 @@ func (e *Engine) do(ctx, jctx context.Context, r *run, j *job, s core.Scan, t co
 		})
 	}
 	out.cancelled = jctx.Err() != nil
+	if why := j.why.Load(); why != nil {
+		out.why = *why
+	}
 	j.phase.Store(int32(core.PhaseStore))
+	out.log, out.done = j.log, time.Now()
 	tries := 0
+	failed := func(why string) outcome {
+		return outcome{kind: core.ErrorOther, report: model.TargetReport{Target: t.Target, Error: why}, log: j.log, done: out.done}
+	}
 	e.again(ctx, "the result of a machine could not be stored", func(ctx context.Context) error {
 		// A result that cannot be stored must not keep the machine out of every
 		// later scan. After some time, only that it failed is stored.
 		if tries++; tries == maxStoreTries {
-			out = outcome{kind: core.ErrorOther, report: model.TargetReport{Target: t.Target, Error: "The result could not be stored in the database of the console."}}
+			out = failed("The result could not be stored in the database of the console.")
 		}
-		return e.store(ctx, r, s, t, out)
+		err := e.store(ctx, r, s, t, out)
+		if value, number := (*json.MarshalerError)(nil), (*json.UnsupportedValueError)(nil); errors.As(err, &value) || errors.As(err, &number) {
+			// The machine has written something that no time or number can be. Another try
+			// changes nothing, and the database is not at fault.
+			e.log.Error("a machine gave an answer that cannot be written down", "machine", m.ID, "error", err)
+			out = failed("The machine gave an answer that cannot be read.")
+			return e.store(ctx, r, s, t, out)
+		}
+		return err
 	})
 }
 
@@ -499,6 +550,7 @@ const maxStoreTries = 8
 // outcome is what became of one machine.
 type outcome struct {
 	cancelled bool
+	why       string // who has stopped this machine alone
 	report    model.TargetReport
 	// kind is the cause of report.Error, and text says it better than the
 	// scanner when the console itself refused something.
@@ -507,13 +559,22 @@ type outcome struct {
 	results []core.DetectionResult
 	// inventory is nil when the list of packages could not be read.
 	inventory *core.Inventory
-	old       []core.OldProgram
-	strict    bool
-	stale     bool
+	// uses says for each finding whether the machine uses what the flaw is in, by detection.
+	// contents is nil when nothing could be read.
+	uses     map[string]model.Use
+	contents *core.MachineContents
+	old      []core.OldProgram
+	services *core.MachineServices // nil for a web address
+	took     map[string]time.Duration
+	strict   bool
+	stale    bool
 	// access is set for an access check, read for a scan that has read the
 	// machine: both say what could be read, and the page of the machine shows
 	// the last one.
 	access, read *core.AccessResult
+	// log is that of the run, nil without one, and done when the machine was let go.
+	log  *runlog.Recorder
+	done time.Time
 }
 
 func failed(target string, kind core.ErrorKind, format string, args ...any) outcome {
@@ -568,10 +629,11 @@ func (j *job) follow(next func(string, scan.Step)) func(string, scan.Step) {
 
 // scan runs the scanner once for one machine.
 func (e *Engine) scan(ctx context.Context, set *activeSet, j *job, s core.Scan, m core.Machine) outcome {
-	c, opts, err := e.connect(ctx, m)
+	c, opts, err := e.connectWith(ctx, m, s.Care)
 	if err != nil {
 		return e.noWay(m, err)
 	}
+	j.record(c, &opts)
 	opts.Strict, opts.OnStep = s.Strict, j.follow(opts.OnStep)
 	// What the machine had before is read first: without it a flaw of the
 	// version data that is gone would not be told of.
@@ -582,19 +644,40 @@ func (e *Engine) scan(ctx context.Context, set *activeSet, j *job, s core.Scan, 
 	var results []core.DetectionResult
 	var inventory *core.Inventory
 	var old []core.OldProgram
+	var services *core.MachineServices
+	var took map[string]time.Duration
+	uses := map[string]model.Use{}
 	read := newAccessResult(set)
 	web := core.AccessSource{Fact: "http", Detections: []string{}}
 	var mu sync.Mutex
 	opts.Earlier = func(string) []scan.Earlier { return earlier }
+	// Which ports are open belongs on the page of every machine. It is one command.
+	opts.Also = []model.FactRequest{{Fact: model.FactListeners}}
 	opts.OnFacts = func(_ string, f *model.Facts) {
 		mu.Lock()
 		defer mu.Unlock()
 		inventory, old = inventoryOf(f), oldPrograms(set.set.Detections, f)
+		seen := core.ServicesOfFacts(f)
+		services = &seen
+		j.log.KeepFacts(f)
 		e.whatWasRead(ctx, set.set.Detections, f, &read)
+	}
+	opts.OnTimes = func(_ string, times map[string]time.Duration) {
+		mu.Lock()
+		defer mu.Unlock()
+		took = times
 	}
 	opts.OnResult = func(_ string, r scan.Result) {
 		mu.Lock()
 		defer mu.Unlock()
+		if r.Finding != nil && r.Finding.InUse != nil {
+			// It is of the moment, and is kept beside the result: a part that was loaded
+			// does not make another finding.
+			uses[r.DetectionID] = *r.Finding.InUse
+			f := *r.Finding
+			f.InUse = nil
+			r.Finding = &f
+		}
 		results = append(results, core.NewDetectionResult(r.DetectionID, r.Finding, r.Reason, r.Gone))
 		if m.Kind == core.AccessWeb {
 			webAnswer(&web, r)
@@ -619,7 +702,10 @@ func (e *Engine) scan(ctx context.Context, set *activeSet, j *job, s core.Scan, 
 	if m.Kind == core.AccessWeb {
 		read.Sources = append(read.Sources, web)
 	}
-	out.results, out.inventory, out.old, out.read = results, inventory, old, &read
+	out.results, out.inventory, out.old, out.services, out.took, out.read, out.uses = results, inventory, old, services, took, &read, uses
+	if out.contents = core.ContentsOf(&out.report, s.ID, time.Time{}); out.contents != nil {
+		out.old = core.WithOldOf(out.old, out.contents.Inventory) // a detection looks at a few programs only
+	}
 	return out
 }
 
@@ -652,7 +738,7 @@ func (e *Engine) earlier(ctx context.Context, machineID string) ([]scan.Earlier,
 		out[i] = scan.Earlier{ID: f.DetectionID, Distro: f.Fix.Distro, Release: f.Fix.Release, Feed: f.Origin == core.OriginFeed}
 		// A program that no package manager installed is not what a row of a
 		// distribution is about, although both can have one name.
-		if f.Fix.Package != "" && f.Fix.Ecosystem != model.EcosystemProduct {
+		if f.Fix.Package != "" && !f.Fix.Loose() && f.Fix.Ecosystem != model.EcosystemProduct {
 			out[i].Packages = []string{f.Fix.Package}
 		}
 	}
@@ -779,7 +865,9 @@ func (e *Engine) access(ctx context.Context, set *activeSet, j *job, m core.Mach
 		r.Error, r.ErrorKind, r.CheckedAt = errNoKey.Message, core.ErrorLogin, e.now()
 		return r, nil
 	}
+	j.record(c, &opts)
 	opts.TargetTimeout, opts.OnStep = limit, j.follow(opts.OnStep)
+	opts.Also = []model.FactRequest{{Fact: model.FactListeners}} // as a scan does
 	if m.Kind == core.AccessWeb {
 		return e.accessWeb(ctx, set, c, opts, m, r)
 	}
@@ -870,9 +958,11 @@ func cut(s string) string {
 type logWriter struct {
 	log     *slog.Logger
 	machine string
+	run     *runlog.Recorder
 }
 
 func (w *logWriter) Write(p []byte) (int, error) {
+	w.run.Warned(string(p))
 	w.log.Warn("the scanner says", "machine", w.machine, "text", core.Visible(strings.TrimSpace(string(p)), 4000))
 	return len(p), nil
 }

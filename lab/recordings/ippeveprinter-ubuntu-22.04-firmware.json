@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "name": "ippeveprinter-ubuntu-22.04-firmware",
+  "date": "2026-12-25",
+  "by": "lab",
+  "source": {
+    "image": "ubuntu@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f",
+    "package": "cups-ipp-utils 2.4.1op1-1ubuntu4.24",
+    "setting": "as ippeveprinter-ubuntu-22.04, with a file of attributes that names a firmware"
+  },
+  "truth": {
+    "kind": "printer",
+    "maker": "Example Maker",
+    "product": "LaserThing 400",
+    "version": "2.7.1",
+    "programs": []
+  },
+  "exchanges": [
+    {
+      "question": "printer",
+      "port": 631,
+      "bytes": "SFRUUC8xLjEgMjAwIE9LDQpDb25uZWN0aW9uOiBLZWVwLUFsaXZlDQpDb250ZW50LUxlbmd0aDogMzQyDQpDb250ZW50LVR5cGU6IGFwcGxpY2F0aW9uL2lwcA0KRGF0ZTogRnJpLCAyNSBEZWMgMjAyNiAyMDo1OToxOCBHTVQNCktlZXAtQWxpdmU6IHRpbWVvdXQ9MTANCkFjY2VwdC1FbmNvZGluZzogZ3ppcCwgZGVmbGF0ZSwgaWRlbnRpdHkNClNlcnZlcjogQ1VQUy8yLjQuMQ0KWC1GcmFtZS1PcHRpb25zOiBERU5ZDQpDb250ZW50LVNlY3VyaXR5LVBvbGljeTogZnJhbWUtYW5jZXN0b3JzICdub25lJw0KDQoBAQAAAAAAAQFHABJhdHRyaWJ1dGVzLWNoYXJzZXQABXV0Zi04SAAbYXR0cmlidXRlcy1uYXR1cmFsLWxhbmd1YWdlAAJlbgRBABZwcmludGVyLW1ha2UtYW5kLW1vZGVsABxFeGFtcGxlIE1ha2VyIExhc2VyVGhpbmcgNDAwQQARcHJpbnRlci1kZXZpY2UtaWQAO01GRzpFeGFtcGxlIE1ha2VyO01ETDpMYXNlclRoaW5nIDQwMDtDTUQ6UERGO1NOOklOVkVOVEVENzc7QgAVcHJpbnRlci1maXJtd2FyZS1uYW1lAARtYWluQQAfcHJpbnRlci1maXJtd2FyZS1zdHJpbmctdmVyc2lvbgAFMi43LjFFAAxwcmludGVyLXV1aWQALXVybjp1dWlkOmI0ODIwYmQ1LWMwYjctM2M5My03NDBkLTBkNWVmN2I2NDI2NQM="
+    }
+  ]
+}

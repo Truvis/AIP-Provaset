@@ -211,6 +211,16 @@ def test_the_list_of_programs_that_went(tool):
     )  # fmt: skip
 
 
+def test_a_release_with_rows_that_nobody_upgrades_to_is_no_living_one(tool, tmp_path, monkeypatch):
+    # Extended LTS has rows about Debian 9 to 11, and nobody has an index of them.
+    entries = [{"kind": "rows", "distro": d, "release": r, "path": f"{d}-{r}"} for d, r in (("debian", "11"), ("debian", "12"), ("debian", "sid"), ("ubuntu", "20.04"), ("ubuntu", "24.04"), ("alpine", "3.23"), ("fortios", "all"))]
+    (tmp_path / "manifest.json").write_text(json.dumps({"bundles": entries}))
+    monkeypatch.setattr(tool, "read_rows", lambda bundles, entry: ReleaseRows(entry["distro"], entry["release"]))
+    monkeypatch.setattr(tool, "alive", lambda cache, distro, release: {"curl": "1"})
+    living, named = tool.of_bundles(tmp_path, tmp_path)
+    assert sorted(living) == [("alpine", "3.23"), ("debian", "12"), ("ubuntu", "24.04")] and sorted(named) == [("alpine", "3.23"), ("debian", "12"), ("debian", "sid"), ("ubuntu", "24.04")]
+
+
 def test_an_index_of_an_archive(tool):
     build = "pkgname=curl\npkgver=8.23.0 # x\npkgrel=0\n"
     aports = io.BytesIO()

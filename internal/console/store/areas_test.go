@@ -81,6 +81,10 @@ func TestUsers(t *testing.T) {
 		return get(t, s, func(r core.Reader) (int, error) { return r.CountEnabledAdmins(ctx) })
 	}
 	update(t, s, func(tx core.Tx) error { return tx.InsertUser(ctx, user("ben", core.RoleViewer)) })
+	if n := admins(); n != 0 {
+		t.Errorf("%d admins, and the only one has a one-time password that ends after two days", n)
+	}
+	update(t, s, func(tx core.Tx) error { return tx.SetPassword(ctx, u.ID, "own", false, now.Add(3*time.Hour)) })
 	if n := admins(); n != 1 {
 		t.Errorf("%d admins", n)
 	}
@@ -284,7 +288,7 @@ func TestCredentialsAndMachines(t *testing.T) {
 	}
 	same(t, "state of the access", got.Access, refused)
 	health := get(t, s, func(r core.Reader) (core.MachineHealth, error) { return r.MachineHealth(ctx) })
-	same(t, "health", health, core.MachineHealth{Enabled: 2, NeverScanned: 1, LastFailed: 1, NotChecked: 2})
+	same(t, "health", health, core.MachineHealth{Enabled: 2, NeverScanned: 1, LastFailed: 1, NotChecked: 2, NewestScanAt: now.Add(2 * time.Hour)})
 
 	// Switching a machine off is remembered with its time, and only once.
 	for i, enabled := range []bool{false, false, true} {
@@ -453,7 +457,7 @@ func TestScans(t *testing.T) {
 	update(t, s, func(tx core.Tx) error {
 		return errors.Join(tx.UpdateScan(ctx, first), tx.SaveScanReport(ctx, first.ID, []byte("draft")), tx.SaveScanReport(ctx, first.ID, report))
 	})
-	first.HasReport = true
+	first.HasReport, first.Things = true, &core.ScanCount{} // it is counted, and it has changed nothing
 	same(t, "scan", get(t, s, func(r core.Reader) (core.Scan, error) { return r.Scan(ctx, first.ID) }), first)
 	if got := get(t, s, func(r core.Reader) ([]byte, error) { return r.ScanReport(ctx, first.ID) }); !bytes.Equal(got, report) {
 		t.Error("the report came back changed")
@@ -792,6 +796,30 @@ func TestFindings(t *testing.T) {
 		all = append(all, f)
 	}
 	save(t, s, all...)
+	// What is known about attacks: four answers, ransomware, and flaws without a
+	// row, which are "not known". The mark of a finding decides about "used".
+	states := map[string]core.AttackState{}
+	for i := range 30 {
+		if i%5 != 4 {
+			states[fmt.Sprintf("CVE-2024-%04d", i)] = core.AttackState{Answer: []core.Attack{core.AttackNoReport, core.AttackCodePublic, core.AttackNotKnown, core.AttackUsed}[i%5%4], Listed: i%5 == 3, Ransomware: i%6 == 3, Assessed: i%2 == 0}
+		}
+	}
+	update(t, s, func(tx core.Tx) error {
+		return errors.Join(tx.SaveAttackStates(ctx, states), tx.SaveOwnReport(ctx, core.OwnReport{ID: core.NewID(), TargetKind: core.LinkCVE, Target: "cve-2024-0003", Kind: core.LinkReport, Title: "Ours", URL: "https://wiki.example.com/3", CreatedAt: now}),
+			tx.SaveOwnReport(ctx, core.OwnReport{ID: core.NewID(), TargetKind: core.LinkProduct, Target: "Odd", Kind: core.LinkReport, Title: "Ours", URL: "https://wiki.example.com/odd", CreatedAt: now}))
+	})
+	for i := range all {
+		f := &all[i]
+		f.Attacks = states[f.DetectionID]
+		if f.OnList = f.Attacks.Listed; f.Attacks.Answer == "" {
+			f.Attacks.Answer = core.AttackNotKnown
+		}
+		if f.KEV {
+			f.Attacks.Answer = core.AttackUsed
+		} else if f.Attacks.Used() {
+			f.Attacks.Answer = core.AttackCodePublic
+		}
+	}
 	same(t, "one finding", get(t, s, func(r core.Reader) (core.Finding, error) { return r.Finding(ctx, all[7].ID) }), all[7])
 
 	// Accept two open findings, one for a day and one for a week, and call two
@@ -817,6 +845,9 @@ func TestFindings(t *testing.T) {
 	}
 	status := func(want ...core.FindingState) func(core.Finding) bool {
 		return func(f core.Finding) bool { return slices.Contains(want, f.StatusAt(c.t)) }
+	}
+	attacks := func(want ...core.Attack) func(core.Finding) bool {
+		return func(f core.Finding) bool { return slices.Contains(want, f.Attacks.Answer) }
 	}
 	filters := map[string]struct {
 		f    core.FindingFilter
@@ -844,13 +875,26 @@ func TestFindings(t *testing.T) {
 		"all states": {core.FindingFilter{States: core.FindingStates()}, func(core.Finding) bool { return true }},
 		"verdicts": {core.FindingFilter{Verdicts: []model.Verdict{model.VerdictExposed, model.VerdictPotential}},
 			func(f core.Finding) bool { return f.Verdict.Actionable() && f.Shown() != core.ExposedByVersion }},
-		"priority":     {core.FindingFilter{Priorities: []model.Level{model.LevelCritical}}, func(f core.Finding) bool { return f.Priority == model.LevelCritical }},
-		"kev":          {core.FindingFilter{KEV: &yes}, func(f core.Finding) bool { return f.KEV }},
-		"not kev":      {core.FindingFilter{KEV: &no}, func(f core.Finding) bool { return !f.KEV }},
-		"reviewed":     {core.FindingFilter{Reviewed: &no}, func(f core.Finding) bool { return !f.Reviewed }},
-		"not checked":  {core.FindingFilter{NotChecked: &yes}, func(f core.Finding) bool { return f.NotChecked }},
-		"machine":      {core.FindingFilter{Machines: []string{db.ID}}, func(f core.Finding) bool { return f.Machine.ID == db.ID }},
-		"two machines": {core.FindingFilter{Machines: []string{db.ID, web.ID}}, func(core.Finding) bool { return true }},
+		"priority":    {core.FindingFilter{Priorities: []model.Level{model.LevelCritical}}, func(f core.Finding) bool { return f.Priority == model.LevelCritical }},
+		"kev":         {core.FindingFilter{KEV: &yes}, func(f core.Finding) bool { return f.KEV }},
+		"not kev":     {core.FindingFilter{KEV: &no}, func(f core.Finding) bool { return !f.KEV }},
+		"used":        {core.FindingFilter{Attacks: []core.Attack{core.AttackUsed}}, attacks(core.AttackUsed)},
+		"code public": {core.FindingFilter{Attacks: []core.Attack{core.AttackCodePublic}}, attacks(core.AttackCodePublic)},
+		"no report":   {core.FindingFilter{Attacks: []core.Attack{core.AttackNoReport}}, attacks(core.AttackNoReport)},
+		"not known":   {core.FindingFilter{Attacks: []core.Attack{core.AttackNotKnown}}, attacks(core.AttackNotKnown)},
+		"open, not known or used": {core.FindingFilter{States: []core.FindingState{core.FindingOpen}, Attacks: []core.Attack{core.AttackNotKnown, core.AttackUsed}},
+			func(f core.Finding) bool {
+				return f.StatusAt(c.t) == core.FindingOpen && attacks(core.AttackNotKnown, core.AttackUsed)(f)
+			}},
+		"every answer":        {core.FindingFilter{Attacks: model.Attacks()}, func(core.Finding) bool { return true }},
+		"ransomware":          {core.FindingFilter{Ransomware: &yes}, func(f core.Finding) bool { return f.Attacks.Ransomware }},
+		"no ransomware":       {core.FindingFilter{Ransomware: &no}, func(f core.Finding) bool { return !f.Attacks.Ransomware }},
+		"own report":          {core.FindingFilter{OwnReport: &yes}, func(f core.Finding) bool { return f.DetectionID == "CVE-2024-0003" || f.Fix.Package == "odd" }},
+		"no own report, prod": {core.FindingFilter{OwnReport: &no, Tags: []string{"prod"}}, func(f core.Finding) bool { return f.DetectionID != "CVE-2024-0003" && f.Fix.Package != "odd" }},
+		"reviewed":            {core.FindingFilter{Reviewed: &no}, func(f core.Finding) bool { return !f.Reviewed }},
+		"not checked":         {core.FindingFilter{NotChecked: &yes}, func(f core.Finding) bool { return f.NotChecked }},
+		"machine":             {core.FindingFilter{Machines: []string{db.ID}}, func(f core.Finding) bool { return f.Machine.ID == db.ID }},
+		"two machines":        {core.FindingFilter{Machines: []string{db.ID, web.ID}}, func(core.Finding) bool { return true }},
 		// The same urgency on one and on two machines.
 		"two machines, not kev": {core.FindingFilter{Machines: []string{db.ID, web.ID}, Tags: []string{"prod"}, KEV: &no}, func(f core.Finding) bool { return !f.KEV }},
 		"tag":                   {core.FindingFilter{Tags: []string{"web"}}, func(f core.Finding) bool { return f.Machine.ID == web.ID }},
@@ -1198,10 +1242,11 @@ func TestFindingGroups(t *testing.T) {
 	fixes := pages(t, s, 1, func(r core.Reader, p core.Page) (core.List[core.FixGroup], error) {
 		return r.FindingsByFix(ctx, core.FindingFilter{}, p)
 	})
+	unknown := &core.Restart{Kind: core.RestartUnknown}
 	same(t, "by fix", fixes, []core.FixGroup{
-		{Key: x.Fix.Key(), Fix: x.Fix, FixedVersion: "1:1.0-1", Machines: 2, Findings: 3, Detections: 2, Exposed: 2, KEV: true, Priority: model.LevelHigh, DueAt: z.DueAt, Owners: []core.OwnerCount{{Machines: 1}, {Owner: "team b", Machines: 1}}},
-		{Key: odd1.Fix.Key(), Fix: odd1.Fix, Versions: []string{"1.0", "not a version"}, Machines: 2, Findings: 2, Detections: 1, Priority: model.LevelLow, Owners: []core.OwnerCount{{Machines: 1}, {Owner: "team b", Machines: 1}}},
-		{Key: other.Fix.Key(), Fix: other.Fix, Machines: 1, Findings: 1, Detections: 1, Priority: model.LevelLow, Owners: []core.OwnerCount{{Machines: 1}}},
+		{Key: x.Fix.Key(), Fix: x.Fix, FixedVersion: "1:1.0-1", Machines: 2, Findings: 3, Detections: 2, Exposed: 2, KEV: true, Attacks: core.AttackUsed, Restart: unknown, Priority: model.LevelHigh, DueAt: z.DueAt, Owners: []core.OwnerCount{{Machines: 1}, {Owner: "team b", Machines: 1}}},
+		{Key: odd1.Fix.Key(), Fix: odd1.Fix, Versions: []string{"1.0", "not a version"}, Machines: 2, Findings: 2, Detections: 1, Attacks: core.AttackNotKnown, Restart: unknown, Priority: model.LevelLow, Owners: []core.OwnerCount{{Machines: 1}, {Owner: "team b", Machines: 1}}},
+		{Key: other.Fix.Key(), Fix: other.Fix, Machines: 1, Findings: 1, Detections: 1, Attacks: core.AttackNotKnown, Priority: model.LevelLow, Owners: []core.OwnerCount{{Machines: 1}}},
 	})
 	same(t, "by fix, on one page", get(t, s, func(r core.Reader) (core.List[core.FixGroup], error) {
 		return r.FindingsByFix(ctx, core.FindingFilter{}, core.Page{})
@@ -1251,7 +1296,7 @@ func TestFindingGroups(t *testing.T) {
 	}), map[string]int{"CVE-1": 2, "CVE-3": 1})
 
 	same(t, "search", get(t, s, func(r core.Reader) (core.SearchResult, error) { return r.Search(ctx, "cve-") }), core.SearchResult{
-		Machines: []core.MachineRef{}, Packages: []core.PackageHit{}, Detections: []core.DetectionHit{
+		Machines: []core.MachineRef{}, Packages: []core.PackageHit{}, Programs: []core.ProgramHit{}, Ports: []core.PortHit{}, Detections: []core.DetectionHit{
 			{ID: "CVE-5", Title: "Title of CVE-5"}, {ID: "CVE-4", Title: "Title of CVE-4", Open: 2}, {ID: "CVE-3", Title: "Title of CVE-3", Open: 1},
 			{ID: "CVE-2", Title: "Title of CVE-2", Open: 1}, {ID: "CVE-1", Title: "Title of CVE-1", Open: 2}}})
 	hits := get(t, s, func(r core.Reader) (core.SearchResult, error) { return r.Search(ctx, "SSH") })
@@ -1522,18 +1567,70 @@ func TestDestinations(t *testing.T) {
 	if len(due(now)) != 0 || len(due(now.Add(time.Minute))) != 1 {
 		t.Error("the next attempt is at the wrong time")
 	}
+	// A clock that ran ahead gave it its time. It does not wait until that day comes.
+	y.NextAttemptAt = now.Add(25 * 24 * time.Hour)
+	update(t, s, func(tx core.Tx) error { return tx.UpdateDelivery(ctx, y) })
+	if len(due(now)) != 1 {
+		t.Error("a message waits for a day that a wrong clock has chosen")
+	}
+	y.NextAttemptAt = now.Add(time.Minute)
 	y.State, y.DeliveredAt = core.DeliveryDelivered, now.Add(time.Minute)
 	update(t, s, func(tx core.Tx) error { return tx.UpdateDelivery(ctx, y) })
 	same(t, "deliveries", pages(t, s, 1, func(r core.Reader, p core.Page) (core.List[core.Delivery], error) { return r.Deliveries(ctx, "d", p) }), []core.Delivery{z, y})
 	update(t, s, func(tx core.Tx) error {
 		n, err := tx.DeleteOldDeliveries(ctx, now.Add(time.Second))
-		if n != 2 {
+		if n != 1 { // the last one that arrived stays
 			t.Errorf("%d deliveries were removed", n)
 		}
 		return errors.Join(err, tx.DeleteDestination(ctx, "d"))
 	})
 	if list := pages(t, s, 5, func(r core.Reader, p core.Page) (core.List[core.Destination], error) { return r.Destinations(ctx, p) }); len(list) != 0 {
 		t.Errorf("%d destinations", len(list))
+	}
+}
+
+// TestDestinationHealth: trouble begins with the first message that did not get through since the
+// last one that did, however long ago that is, and it ends with one that arrives. What is deleted
+// because of its age changes nothing about that.
+func TestDestinationHealth(t *testing.T) {
+	s, _ := newStore(t)
+	day := func(n int) time.Time { return now.AddDate(0, 0, n) }
+	health := func() core.DestinationHealth {
+		return get(t, s, func(r core.Reader) (core.DestinationHealth, error) { return r.DestinationHealth(ctx, "d") })
+	}
+	add := func(id string, n int, state core.DeliveryState, attempts int, problem string) {
+		update(t, s, func(tx core.Tx) error {
+			x := core.Delivery{ID: id, DestinationID: "d", State: state, Attempts: attempts, LastError: problem, CreatedAt: day(n)}
+			if state == core.DeliveryDelivered {
+				x.DeliveredAt = day(n).Add(time.Minute)
+			}
+			if state == core.DeliveryPending {
+				x.NextAttemptAt = day(n).Add(time.Hour)
+			}
+			return tx.InsertDelivery(ctx, x)
+		})
+	}
+	update(t, s, func(tx core.Tx) error {
+		return errors.Join(tx.SaveDestination(ctx, core.Destination{ID: "d", Name: "d", Kind: core.DestinationWebhook, Address: "https://example.com", Enabled: true, CreatedBy: anna, CreatedAt: now}, core.Sealed("k")),
+			tx.SaveDestination(ctx, core.Destination{ID: "e", Name: "e", Kind: core.DestinationWebhook, Address: "https://example.com", Enabled: true, CreatedBy: anna, CreatedAt: now}, core.Sealed("k")),
+			tx.InsertDelivery(ctx, core.Delivery{ID: "other", DestinationID: "e", State: core.DeliveryDelivered, CreatedAt: day(40), DeliveredAt: day(40)}))
+	})
+	same(t, "without a message", health(), core.DestinationHealth{})
+	add("w0", 1, core.DeliveryPending, 0, "")
+	same(t, "one on its way", health(), core.DestinationHealth{Any: true})
+	add("a", 2, core.DeliveryFailed, 6, "an old reason")
+	add("b", 3, core.DeliveryDelivered, 1, "")
+	same(t, "one that arrived ends it", health(), core.DestinationHealth{Any: true, LastDelivered: day(3).Add(time.Minute)})
+	for i := range 23 {
+		add("f"+string(rune('a'+i)), 4+i, core.DeliveryFailed, 6, "connection refused")
+	}
+	add("p", 30, core.DeliveryPending, 2, "no route")
+	want := core.DestinationHealth{Any: true, LastDelivered: day(3).Add(time.Minute), FailingSince: day(4), Error: "no route", Waiting: 1, NextTry: day(30).Add(time.Hour)}
+	same(t, "trouble of 26 days", health(), want)
+	update(t, s, func(tx core.Tx) error { _, err := tx.DeleteOldDeliveries(ctx, day(60)); return err })
+	same(t, "after the old ones are deleted", health(), want)
+	if n := len(pages(t, s, 50, func(r core.Reader, p core.Page) (core.List[core.Delivery], error) { return r.Deliveries(ctx, "d", p) })); n != 4 {
+		t.Errorf("%d messages are kept, want the last that arrived, the first that did not, and two that wait", n)
 	}
 }
 

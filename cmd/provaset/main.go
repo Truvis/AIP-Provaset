@@ -5,6 +5,7 @@
 //	provaset lint | test | eval          work on detection files
 //	provaset facts | scan                look at targets
 //	provaset run                         the long-running service
+//	provaset logins                      the devices that refused their login
 //	provaset console                     the web console and its subcommands
 //
 // Exit codes are model.ExitOK, ExitFindings, ExitError and ExitContent.
@@ -72,7 +73,9 @@ func init() {
 		"eval":    {evalUsage, (*app).eval},
 		"facts":   {factsUsage, (*app).facts},
 		"scan":    {scanUsage, (*app).scan},
+		"why":     {whyUsage, (*app).why},
 		"run":     {runUsage, (*app).service},
+		"logins":  {loginsUsage, (*app).logins},
 		"console": {consoleUsage, (*app).console},
 	}
 }
@@ -87,7 +90,9 @@ const mainUsage = `usage: provaset <command> [arguments]
   eval             evaluate one detection against one facts file
   facts            collect facts from a target and print them
   scan             scan targets and write a report
+  why              say why a machine has a CVE or not, from its facts
   run              pull content and scan on a schedule
+  logins           list the devices that refused their login, and forget them
   console          run the web console, or prepare and maintain it
 
 "provaset help <command>" explains one command.

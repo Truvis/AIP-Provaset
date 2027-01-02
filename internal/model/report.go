@@ -1,6 +1,7 @@
 package model
 
 import (
+	"strings"
 	"time"
 )
 
@@ -41,6 +42,10 @@ type Finding struct {
 	// vulnerabilities. Nil when the content has none, also when KEV is true
 	// because the detection says so.
 	Exploited *Exploited `json:"exploited,omitempty"`
+	// ThreatReports are published reports that prove the exploitation of the
+	// CVE. They say nothing about the CISA catalogue, and KEV stays false when
+	// only they speak of it.
+	ThreatReports []ThreatReport `json:"threat_reports,omitempty"`
 	// MatchedRow is the applicability row that decided. Nil when no row
 	// matched (version_unknown, not_applicable) and for probe findings.
 	MatchedRow *Row `json:"matched_row,omitempty"`
@@ -55,6 +60,13 @@ type Finding struct {
 	// above. Empty for verdicts that are not Affected and for products that
 	// were not installed from a package.
 	Affected []AffectedPackage `json:"affected,omitempty"`
+	// InUse says what the machine does with the thing that the flaw is in. It changes
+	// neither the verdict nor the priority: what is not in use has the flaw all the same.
+	// Nil when nobody looked, and that counts like something in use.
+	InUse *Use `json:"in_use,omitempty"`
+	// Unless names repairs that leave the version as it was, when nobody could look
+	// whether one of them is in place: "affected, unless patch X is in place".
+	Unless []Unless `json:"unless,omitempty"`
 	// Evidence lists the facts the verdict rests on: canonical-style paths
 	// and parsed values. Never raw file content.
 	Evidence []FactValue `json:"evidence"`
@@ -82,7 +94,49 @@ type Finding struct {
 	// Origin is set for a finding from version rows and for the one about the
 	// release. It is not part of the report, which has the same in words.
 	Origin *RowOrigin `json:"-"`
+	// Conditions has the result of the exposure condition and of each
+	// mitigation that was evaluated, in the order of the detection. It is not part
+	// of the report.
+	Conditions []ConditionResult `json:"-"`
 }
+
+// MitigationUndecided says that a mitigation of this finding could not be evaluated, and
+// names the facts that were not known. The setting itself can have been read: a disk says
+// what a file has and not whether another server runs without it.
+func (f *Finding) MitigationUndecided(id string) (missing []string, undecided bool) {
+	for _, note := range f.Notes {
+		rest, ok := strings.CutPrefix(note, "mitigation "+id+" could not be evaluated")
+		if !ok {
+			continue
+		}
+		undecided = true
+		for _, before := range []string{"unknown facts: ", "(reading "} {
+			if _, names, ok := strings.Cut(rest, before); ok {
+				for _, name := range strings.Split(strings.TrimSuffix(names, ")"), ", ") {
+					missing = append(missing, strings.TrimSpace(name))
+				}
+				return missing, true
+			}
+		}
+	}
+	return nil, undecided
+}
+
+// ConditionResult is how one condition of a detection came out on a target.
+type ConditionResult struct {
+	// ID is "exposure", or MitigationPrefix with the id of the mitigation.
+	ID string `json:"id"`
+	// Result is TraceTrue, TraceFalse or TraceUnknown.
+	Result string `json:"result"`
+	// Reads are the facts that the expression names, Missing those of them that
+	// kept it from having an answer. There are no values here.
+	Reads   []string `json:"reads,omitempty"`
+	Missing []string `json:"missing,omitempty"`
+}
+
+// MitigationPrefix stands in front of the id of a mitigation in the name of a
+// condition.
+const MitigationPrefix = "mitigation:"
 
 // RowOrigin says which statement of a feed a finding rests on, for a caller
 // that follows findings from scan to scan.
@@ -105,7 +159,7 @@ type FindingKind string
 const (
 	FindingDetection FindingKind = "detection" // a single detection file
 	FindingRows      FindingKind = "rows"      // version rows from a feed
-	FindingPlatform  FindingKind = "platform"  // the table of releases without support
+	FindingPlatform  FindingKind = "platform"  // the tables of what gets no security fixes any more
 )
 
 // PlatformEOLID is the id of the finding for a release that gets no security
@@ -114,6 +168,16 @@ const PlatformEOLID = "PLATFORM-EOL"
 
 // PlatformEOLTitle is its title. The first note names the system and the day.
 const PlatformEOLTitle = "This release gets no security fixes for everybody any more"
+
+// ModelEOLID is the id of the finding for a device whose model gets none, and
+// ProgramEOLID the beginning of the id for a program: "PROGRAM-EOL-flash-player".
+const (
+	ModelEOLID   = "MODEL-EOL"
+	ProgramEOLID = "PROGRAM-EOL"
+)
+
+// ModelEOLTitle is the title for every model. The first note names the one that it is about.
+const ModelEOLTitle = "This device gets no security fixes any more"
 
 // AffectedPackage is one package that has to be updated for a finding to go
 // away.
@@ -135,6 +199,12 @@ type AffectedPackage struct {
 	// Subscription names the paid service that publishes the fixed version.
 	// Empty when everybody gets it.
 	Subscription string `json:"subscription,omitempty"`
+	// Place is where a program or a library lies that no package manager installed.
+	Place string `json:"place,omitempty"`
+	// NewerBranch is true when nobody names a repaired version for the branch of the
+	// installed one. FixedVersion is then the first one of a newer branch, and what that
+	// branch repaired later is not in it.
+	NewerBranch bool `json:"newer_branch,omitempty"`
 	// InstalledIsHigher is true when the installed version sorts above
 	// FixedVersion and does not have the fix all the same: that one is for
 	// subscribers, and the installed one came out for everybody. Whoever compares
@@ -149,6 +219,74 @@ type Exploited struct {
 	Due        string `json:"due,omitempty"` // for United States federal agencies
 	Ransomware bool   `json:"ransomware"`
 }
+
+// ThreatReport is a link to a published report that proves the exploitation of a
+// CVE (docs/INTEL.md). Provaset stores where the proof is and not what it says.
+type ThreatReport struct {
+	// Publisher is named wherever the link is shown.
+	Publisher string `json:"publisher"`
+	Report    string `json:"report"` // id of the publisher, for example "TT-20261021-129"
+	Title     string `json:"title"`
+	URL       string `json:"url"` // https, on the site of the publisher
+	// Activity is ActivityExploited or, for a link that a person confirmed,
+	// ActivityObserved.
+	Activity string `json:"activity"`
+	// LastReported is the latest activity that the report knows, for all CVEs
+	// it names together: YYYY-MM-DD, or YYYY-MM when the report names no day.
+	// Empty when the report calls the latest activity undated.
+	LastReported string `json:"last_reported,omitempty"`
+	AsOf         string `json:"as_of"` // YYYY-MM-DD, the day the report speaks of
+	// Proofs are the addresses that the report gives. They can be on any site.
+	Proofs []string `json:"proofs"`
+	// LinkedBy is LinkedByRule or LinkedByPerson. ConfirmedBy and ConfirmedOn
+	// are set for a person.
+	LinkedBy    string    `json:"linked_by"`
+	ConfirmedBy string    `json:"confirmed_by,omitempty"`
+	ConfirmedOn string    `json:"confirmed_on,omitempty"`
+	ReadAt      time.Time `json:"read_at"` // when this state of the report was read
+}
+
+// The words of a report about activity, and who made a link.
+const (
+	ActivityExploited = "exploited in the wild"
+	ActivityObserved  = "observed in the wild"
+	LinkedByRule      = "rule"
+	LinkedByPerson    = "person"
+)
+
+// Statement says in one sentence what the report says, when, and who says so:
+// "Exploited in the wild, latest activity in the report 2 November 2026, as of
+// 24 December 2026. TRUV.IS TT-20261021-129". The date belongs to the report. A
+// report that names several CVEs has one date for all of them, so it must not
+// read as if this CVE was used on that day.
+func (t ThreatReport) Statement() string {
+	activity := t.Activity
+	if activity != "" {
+		activity = strings.ToUpper(activity[:1]) + activity[1:]
+	}
+	last := "date of the last activity not given"
+	if t.LastReported != "" {
+		last = "latest activity in the report " + longDate(t.LastReported)
+	}
+	return activity + ", " + last + ", as of " + longDate(t.AsOf) + ". " + t.Publisher + " " + t.Report
+}
+
+// longDate writes 2026-11-02 as "2 November 2026" and 2026-11 as "November
+// 2026". Anything else stays as it is.
+func longDate(s string) string {
+	if d, err := time.Parse(time.DateOnly, s); err == nil {
+		return d.Format("2 January 2006")
+	}
+	if d, err := time.Parse("2006-01", s); err == nil {
+		return d.Format("January 2006")
+	}
+	return s
+}
+
+// KnownExploited reports whether anybody says that the CVE is exploited: the
+// CISA catalogue, the detection or a threat report. It decides the order of
+// work. Who says so stands in KEV and ThreatReports, and a page names it.
+func (f *Finding) KnownExploited() bool { return f.KEV || len(f.ThreatReports) > 0 }
 
 // FactValue is one observed fact in a finding's evidence.
 type FactValue struct {
@@ -208,6 +346,14 @@ func (c *Counts) field(v Verdict) *int {
 func (c *Counts) Add(v Verdict) {
 	if p := c.field(v); p != nil {
 		*p++
+	}
+}
+
+// Take takes one result with verdict v back, when another answer about the same flaw
+// stands in its place.
+func (c *Counts) Take(v Verdict) {
+	if p := c.field(v); p != nil && *p > 0 {
+		*p--
 	}
 }
 
@@ -307,6 +453,10 @@ type SkippedLine struct {
 	Reason string `json:"reason"`
 }
 
+// RunningKernel stands in the place of a package in NotChecked for a kernel that
+// runs and belongs to no installed package.
+const RunningKernel = "running kernel"
+
 // NotChecked is an installed package that could not be compared with the row
 // data. The names "running kernel" and RunningContainers stand for something that
 // is no package.
@@ -340,8 +490,11 @@ type RowData struct {
 // FactsSummary is the short view of a target's facts that a report carries
 // instead of the whole facts document.
 type FactsSummary struct {
-	OS       *OSFact `json:"os,omitempty"`
-	Packages int     `json:"packages"`
+	OS       *OSFact     `json:"os,omitempty"`
+	Device   *DeviceFact `json:"device,omitempty"`
+	Packages int         `json:"packages"`
+	// Parts is the number of programs and libraries outside of packages.
+	Parts int `json:"parts,omitempty"`
 	// Facts lists the fact groups that were collected.
 	Facts []string `json:"facts"`
 	// Unknown is the number of facts that could not be collected.
@@ -356,7 +509,9 @@ func Summarize(f *Facts) *FactsSummary {
 	}
 	s := &FactsSummary{
 		OS:       f.OS,
+		Device:   f.Device,
 		Packages: len(f.Pkg),
+		Parts:    len(f.Parts),
 		Facts:    f.Groups(),
 		Unknown:  len(f.UnknownPaths()),
 	}
@@ -382,6 +537,12 @@ type TargetReport struct {
 	FactsSummary *FactsSummary `json:"facts_summary,omitempty"`
 	// Unknown lists the facts that could not be collected on this target.
 	Unknown []UnknownFact `json:"unknown"`
+	// ToFix is what there is to do, the most urgent first: one entry for each update, for each
+	// package without one, and for each setting. Every finding that somebody can end is in
+	// one of them. See tofix.go.
+	ToFix []ToFix `json:"to_fix,omitempty"`
+	// Inventory is what the machine has and runs. Nil for a target without packages.
+	Inventory *Inventory `json:"inventory,omitempty"`
 	// Findings holds the listed results: every verdict except not_affected
 	// and not_applicable.
 	Findings []Finding `json:"findings"`
@@ -404,6 +565,9 @@ type TargetReport struct {
 	// containers that were not looked into, a web server that does not say which
 	// version it runs. A target with an entry here is never a clean one.
 	Incomplete []string `json:"incomplete,omitempty"`
+	// NotCompared lists the kinds of version data that say something about such a
+	// machine and that the content does not have. Incomplete says it in a sentence.
+	NotCompared []DataKind `json:"not_compared,omitempty"`
 	// DetectionsEvaluated is the number of detections that produced a
 	// result on this target.
 	DetectionsEvaluated int `json:"detections_evaluated"`
@@ -425,11 +589,15 @@ type Summary struct {
 
 // ReportSchemaVersion is the schema_version of the reports this engine
 // writes. Version 1.1 added kind, review, exploited and affected to findings,
-// bundles to the content block, and row_data, containers and incomplete to
-// targets. A report of version 1.0 has none of them and is still valid.
-const ReportSchemaVersion = "1.1"
+// bundles to the content block, and row_data, containers and incomplete to targets.
+// Version 1.2 added threat_reports to findings. Version 1.3 added unless to findings,
+// place to affected packages, not_compared to targets, and device and parts to the
+// summary of the facts. Version 1.4 added in_use to findings, and to_fix and inventory to
+// targets. A report of a lower version has none of what a higher one added and is still
+// valid.
+const ReportSchemaVersion = "1.4"
 
-// reportSchema10 is the version before that.
+// reportSchema10 is the first version, without kinds.
 const reportSchema10 = "1.0"
 
 // Report is the output of a scan (SPEC section 8), validated by

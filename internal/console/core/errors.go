@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"time"
+
+	"provaset/internal/model"
 )
 
 // Code says what kind of problem an Error is. The JSON API sends it as
@@ -190,6 +192,11 @@ func NotFoundf(format string, args ...any) *Error {
 	return &Error{Code: CodeNotFound, Message: fmt.Sprintf(format, args...)}
 }
 
+// Forbiddenf says that somebody may not do this, in words that say why.
+func Forbiddenf(format string, args ...any) *Error {
+	return &Error{Code: CodeForbidden, Message: fmt.Sprintf(format, args...)}
+}
+
 // Conflictf says that the state of the system does not allow the action.
 func Conflictf(format string, args ...any) *Error {
 	return &Error{Code: CodeConflict, Message: fmt.Sprintf(format, args...)}
@@ -210,6 +217,14 @@ func Internal(err error) *Error {
 	}
 }
 
+// NotStored reports whether something could not be written for want of room. That a
+// session, a token or the key of a screen was used is no reason to refuse a request that
+// only reads. A session ends earlier then, and never later.
+func NotStored(err error) bool {
+	e := AsError(err)
+	return e != nil && e.Code == CodeUnavailable
+}
+
 // AsError returns err as an *Error. An error of any other type becomes an
 // internal one, so that its text cannot reach a user by accident. It returns
 // nil for nil.
@@ -222,4 +237,19 @@ func AsError(err error) *Error {
 		return e
 	}
 	return Internal(err)
+}
+
+// TraceWhy is the cause of the error as a log of a scan has it, "" for one that it
+// has no word for. The dialer refuses an address with a rule, and a host key that
+// nobody has approved ends a login before it begins.
+func (e *Error) TraceWhy() string {
+	switch {
+	case errors.Is(e, ErrHostKeyChanged):
+		return model.WhyKeyChanged
+	case errors.Is(e, ErrHostKeyNotApproved):
+		return model.WhyKeyWaits
+	case e.Code == CodeForbidden:
+		return model.WhyDenied
+	}
+	return ""
 }

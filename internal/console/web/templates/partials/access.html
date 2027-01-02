@@ -1,20 +1,21 @@
 {{/* Partials about machines, their access, their keys and their scans. The types are in machine_parts.go and in the pages_*.go files of these areas. */}}
 
 {{/* The state of the access in a cell: Mark. Kind "quiet" has no icon. */}}
-{{define "access-mark"}}{{if not .Text}}{{template "none"}}{{else if eq .Kind "quiet"}}<span class="quiet">{{.Text}}</span>{{else}}{{template "mark" .}}{{end}}{{end}}
+{{define "access-mark"}}{{if not .Text}}{{template "none"}}{{else if eq .Kind "quiet"}}<span class="q">{{.Text}}</span>{{else}}{{template "mark" .}}{{end}}{{end}}
 
 {{/* The last good scan in a cell: LastGood. */}}
-{{define "last-good"}}{{if .Never}}<span class="attend">{{.Text}}</span>{{else if .Late}}<span class="late">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}
+{{define "last-good"}}{{if or .Never .Late}}<span class="late">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}
 
 {{/* One machine in a list: machineRow. */}}
-{{define "machine-row"}}<tr{{if .Selected}} aria-selected="true"{{end}}>
-{{- if .Pick}}<td class="c-pick"><label class="pick"><input type="checkbox" name="machine" value="{{.ID}}" data-item{{if .Selected}} checked{{end}}><span class="vh">Select {{visible .Name 0}}</span></label></td>{{end}}<td class="name">{{template "host" .Host}} <span class="quiet">{{.System}}</span></td>
+{{define "machine-row"}}<tr>{{if .Pick}}<td class="pk"><label class="pick"><input class="box" type="checkbox" name="machine" value="{{.ID}}" data-item="{{visible .Name 0}}" aria-label="Select {{visible .Name 0}}"{{if .Selected}} checked{{end}}></label></td>{{end}}<th scope="row" class="n">{{template "host" .Host}}<small>{{.System}}</small></th>
 {{- $row := .}}{{range .Cells}}{{template "machine-cell" (list $row .)}}{{end}}</tr>{{end}}
 
-{{define "machine-cell"}}{{$row := index . 0}}{{$cell := index . 1}}{{$c := $cell.Name}}<td{{if eq $c "open"}} class="r{{if $cell.Low}} lo{{end}}"{{else if $cell.Low}} class="lo"{{end}} data-l="{{$cell.Label}}">
-{{- if eq $c "findings"}}{{if $row.Worst}}{{template "verdict" $row.Worst}}{{with $row.Gap}}<span class="sub">{{.}}</span>{{end}}{{else if $row.Gap}}<span class="quiet">{{$row.Gap}}</span>{{else}}{{template "none"}}{{end}}
-{{- else if eq $c "open"}}{{if $row.Open}}<a class="plain" href="{{$row.OpenHref}}">{{num $row.Open}}</a>{{else if $row.LastGoodScanAt.IsZero}}{{template "none"}}{{else}}<span class="none">0</span>{{end}}
-{{- else if eq $c "access"}}{{template "access-mark" $row.State}}
+{{define "machine-cell"}}{{$row := index . 0}}{{$cell := index . 1}}{{$c := $cell.Name}}<td{{if or (eq $c "open") (eq $c "exposed") (eq $c "late")}} class="r{{if $cell.Low}} lo{{end}}"{{else if eq $c "checked"}} class="nw"{{else if $cell.Low}} class="lo"{{end}} data-l="{{$cell.Label}}">
+{{- if eq $c "findings"}}{{if $row.Worst}}<span class="flagged">{{template "verdict" $row.Worst}}{{if $row.Used}} {{template "used-flag"}}{{end}}</span>{{with $row.Gap}}<small>{{.}}</small>{{end}}{{else if $row.Gap}}<span class="q">{{$row.Gap}}</span>{{else if $row.LastGoodScanAt.IsZero}}<span class="late">Never checked</span>{{else}}<span class="q">Nothing open</span>{{end}}
+{{- else if eq $c "exposed"}}{{if $row.LastGoodScanAt.IsZero}}{{template "not-known"}}{{else}}{{template "strong" $row.Exposed}}{{end}}
+{{- else if eq $c "late"}}{{if $row.LastGoodScanAt.IsZero}}{{template "not-known"}}{{else}}{{template "zero" $row.Late}}{{end}}
+{{- else if eq $c "open"}}{{if $row.Open}}<a href="{{$row.OpenHref}}">{{num $row.Open}}</a>{{else if $row.LastGoodScanAt.IsZero}}{{template "not-known"}}{{else}}<span class="zero">0</span>{{end}}
+{{- else if eq $c "access"}}{{if eq $row.State.Kind "attend"}}<span class="late"><a href="/machines/{{$row.ID}}/access">{{$row.State.Text}}</a></span>{{else}}{{template "access-mark" $row.State}}{{end}}
 {{- else if eq $c "checked"}}{{template "last-good" $row.LastGood}}
 {{- else if eq $c "owner"}}{{template "owner" $row.Owner}}
 {{- else if eq $c "tag"}}{{template "tags" $row.Tags}}
@@ -23,58 +24,57 @@
 {{- else if eq $c "importance"}}{{importance $row.Importance}}
 {{- else if eq $c "internet"}}{{internet $row.Internet}}
 {{- else if eq $c "added"}}{{day $row.Now $row.CreatedAt}}
-{{- else if eq $c "next"}}{{if $row.Next}}{{$row.Next}}{{else}}<span class="quiet">In no schedule</span>{{end}}{{end}}</td>{{end}}
+{{- else if eq $c "next"}}{{if $row.Next}}{{$row.Next}}{{else}}<span class="q">In no schedule</span>{{end}}{{end}}</td>{{end}}
 
-{{define "tags"}}{{if .}}{{range $i, $t := .}}{{if $i}}, {{end}}{{visible $t 40}}{{end}}{{else}}{{template "none"}}{{end}}{{end}}
+{{/* A flag beside a verdict: attackers use one of the flaws behind it. */}}
+{{define "used-flag"}}<svg class="i red" role="img" aria-label="Attackers use one of the flaws"><use href="#i-flag-on"/></svg>{{end}}
 
-{{/* A stored key as one of several: []KeyChoice. The page writes the .opts around it. */}}
-{{define "key-choices"}}{{range .}}<div class="opt"><label><input type="radio" name="key" value="{{.ID}}"{{if .On}} checked{{end}}><span><b>{{visible .Name 100}}</b> <span class="end">{{count .Machines "machine" "machines"}}</span><span class="d">{{template "fp" (fingerprint .Fingerprint)}}</span></span></label></div>{{end}}{{end}}
+{{/* A number that nobody knows, because nobody has looked. Never a zero, and never an empty cell. */}}
+{{define "not-known"}}<span class="q">Not known</span>{{end}}
+
+{{define "tags"}}{{if .}}<span class="names">{{range .}}<span class="tag">{{visible . 40}}</span>{{end}}</span>{{else}}{{template "none"}}{{end}}{{end}}
+
+{{/* A stored key as one of several: []KeyChoice. The page writes the .ways around it. */}}
+{{define "key-choices"}}{{range .}}<div class="way"><label><input class="radio" type="radio" name="key" value="{{.ID}}"{{if .On}} checked{{end}}><span><b>{{visible .Name 100}}</b><small>{{template "fp" (fingerprint .Fingerprint)}}</small></span><span class="e">{{count .Machines "machine" "machines"}}</span></label></div>{{end}}{{end}}
 
 {{/* Choices in one line: a legend and []Choice. */}}
-{{define "inline-choices"}}<fieldset><legend>{{index . 0}}</legend><div class="inline">{{range index . 1}}<label class="check"><input type="radio" name="{{.Name}}" value="{{.Value}}"{{if .On}} checked{{end}}> {{.Head}}</label>{{end}}</div></fieldset>{{end}}
+{{define "inline-choices"}}<fieldset class="f"><legend>{{index . 0}}</legend>{{template "checks" (index . 1)}}</fieldset>{{end}}
 
 {{/* What was read on a machine: []SourceRow. */}}
-{{define "sources"}}<table class="tbl list stack"><colgroup><col><col class="c-verdict"><col class="p-26"><col class="w-128"></colgroup><thead><tr><th scope="col">What</th><th scope="col">Result</th><th scope="col">Read from</th><th scope="col">Needed by</th></tr></thead><tbody>{{range .}}<tr><td class="name">{{.Name}}</td><td data-l="Result">{{template "mark" .Result}}</td><td data-l="Read from">{{if .Mono}}<span class="mono">{{.From}}</span>{{else}}{{.From}}{{end}}</td><td data-l="Needed by">{{if .Needed.Href}}<a class="plain" href="{{.Needed.Href}}">{{.Needed.Text}}</a>{{else}}<span class="quiet">{{.Needed.Text}}</span>{{end}}</td></tr>{{end}}</tbody></table>{{end}}
+{{define "sources"}}<table class="stack"><thead><tr><th scope="col">What</th><th scope="col">Result</th><th scope="col">Read from</th><th scope="col">Needed by</th></tr></thead><tbody>{{range .}}<tr><th scope="row" class="n">{{.Name}}</th><td data-l="Result">{{if eq .Result.Kind "attend"}}<span class="late">{{.Result.Text}}</span>{{else}}{{.Result.Text}}{{end}}</td><td data-l="Read from">{{if .Mono}}<code>{{.From}}</code>{{else}}{{.From}}{{end}}</td><td data-l="Needed by">{{if .Needed.Href}}<a href="{{.Needed.Href}}">{{.Needed.Text}}</a>{{else}}<span class="q">{{.Needed.Text}}</span>{{end}}</td></tr>{{end}}</tbody></table>{{end}}
 
 {{/* The head of every part of a machine: *machinePage and the message of the last action. */}}
-{{define "machine-head"}}{{$flash := index . 1}}{{with index . 0}}<div class="head-bar">{{template "crumb" .Bar}}<div class="actions" id="acts"{{if and .Working .Working.Running}} data-poll{{end}}>{{if and .CanLogin (not .CanCheck)}}{{else if .CanLogin}}<form action="/access/check" method="post"><input type="hidden" name="machine" value="{{.ID}}"><button class="btn" type="submit">Check access</button></form>{{end}}{{if .Operator}}<a class="btn" href="/reports/new?type=technical&amp;machine={{.ID}}">{{template "i-file"}}Report</a>{{end}}
-{{- if and .CanLogin (not .CanCheck)}}<form action="/access/check" method="post"><input type="hidden" name="machine" value="{{.ID}}"><button class="btn" type="submit">{{template "i-again"}}Check access again</button></form>{{end}}
-{{- if .Next.Text}}<a class="btn btn-main" href="{{.Next.Href}}">{{.Next.Text}}</a>{{else if .CanCheck}}<form action="/machines/{{.ID}}/check" method="post"><button class="btn btn-main" type="submit">{{template "i-again"}}{{if .LastGoodScanAt.IsZero}}Scan it now{{else}}Check again{{end}}</button></form>{{end}}</div></div>{{template "flash" (beside $flash .Working)}}{{with .Working}}{{template "working" .}}{{end}}
-<div class="f-title" id="title"{{if and .Working .Working.Running}} data-poll{{end}}><h1>{{template "host-plain" .Heading}}</h1><p class="on-host">{{template "on-host" .Facts}}</p></div>
-<p class="answer" id="answer"{{if and .Working .Working.Running}} data-poll{{end}}>{{if not .Shown}}{{template "i-no-read" "attend-i"}}{{else if eq .Shown "nothing"}}{{template "i-check"}}{{else}}{{template "answer-mark" .Shown}}{{end}}<b>{{.Lead}}</b> {{.Answer}}</p>{{template "tabs" .Tabs}}{{end}}{{end}}
+{{define "machine-head"}}{{$flash := index . 1}}{{with index . 0}}{{template "flash" (beside $flash .Working)}}<header class="ph mh" id="title"{{if and .Working .Working.Running}} data-poll{{end}}><div>{{template "crumb" .Bar}}<h1><span class="host">{{template "host-text" .Heading}}</span></h1><div class="facts"><span>{{template "i-machines"}}{{.System}}</span>{{with .Address}}<span class="mono">{{.}}</span>{{end}}{{with .Way}}<span>{{.}}</span>{{end}}<span class="who">{{template "avatar" (team (visible .Owner 48))}}{{template "owner" .Owner}}</span><span>{{if eq .Internet "yes"}}{{template "i-globe"}}On the internet{{else if eq .Internet "no"}}{{template "i-lock"}}Not on the internet{{else}}{{template "i-question"}}Internet: not known{{end}}</span><span>{{importance .Importance}} importance</span>{{range .Tags}}<a class="tag" href="/machines?tag={{.}}">{{visible . 40}}</a>{{end}}<span{{if .Late}} class="late"{{end}}>{{template "i-clock"}}{{.Checked}}</span></div></div><div class="acts">{{if .Operator}}<a class="btn" href="/reports/new?type=technical&amp;machine={{.ID}}">{{template "i-reports"}}Report</a>{{end}}
+{{- if and .CanLogin (not .CanCheck) (not .Next.Text)}}<form class="act" action="/access/check" method="post"><input type="hidden" name="machine" value="{{.ID}}"><button class="btn" type="submit">{{template "i-again"}}Check access again</button></form>{{end}}
+{{- if .Next.Text}}<a class="btn main" href="{{.Next.Href}}">{{template "i-next"}}{{.Next.Text}}</a>{{else if .CanCheck}}<form class="act" action="/machines/{{.ID}}/check" method="post"><button class="btn main" type="submit">{{template "i-again"}}{{if .LastGoodScanAt.IsZero}}Scan it now{{else}}Check again{{end}}</button></form>{{end}}</div></header>{{with .Working}}{{template "working" .}}<div class="gap2"></div>{{end}}{{template "tabs" .Tabs}}
+<div id="answer"{{if and .Working .Working.Running}} data-poll{{end}}>{{range .Notes}}{{template "note" .}}{{end}}{{if .Notes}}<div class="gap2"></div>{{end}}</div>{{end}}{{end}}
 
-{{/* The strip of the last scans: *nights. */}}
-{{define "nights"}}<div>{{template "strip" .Strip}}<p class="small quiet">{{.Text}}</p></div>{{with .Key}}{{template "ticks-key" .}}{{end}}{{end}}
-
-{{/* The bar below a list of host keys: the text of the first button, and whether keys can be refused and fetched too. */}}
-{{define "keys-bar"}}<div class="bulk" role="region" aria-label="Actions for the selection"><p data-count aria-live="polite">With the selected machines</p><button class="btn btn-text btn-s js-only" type="button" data-clear>Clear</button><div class="acts"><button class="btn btn-s btn-main" type="submit" name="do" value="approve">{{index . 0}}</button>{{if index . 1}}<button class="btn btn-s" type="submit" name="do" value="refuse">Refuse</button><button class="btn btn-s" type="submit" name="do" value="fetch">{{template "i-again"}}Fetch again</button>{{end}}</div></div>{{end}}
+{{/* The last scans of a machine with their words: *nights. */}}
+{{define "last-scans"}}{{template "nights" .Strip}}<div class="gap3">{{template "key" .Key}}</div>{{end}}
 
 {{/* What a scan is called: scanName. */}}
-{{define "scan-name"}}{{if .Host}}{{template "host-text" .Host}}{{else}}<b>{{.Text}}</b>{{end}}{{end}}
+{{define "scan-name"}}{{if .Host}}{{template "host-text" .Host}}{{else}}{{.Text}}{{end}}{{end}}
 
-{{define "scan-title"}}{{if .Name.Host}}{{template "host-text" .Name.Host}}{{else}}{{.Name.Text}}{{end}}, {{.When}}{{end}}
+{{define "scan-title"}}{{if .Head}}{{.Head}}{{else}}{{if .Name.Host}}{{template "host-text" .Name.Host}}{{else}}{{.Name.Text}}{{end}}, {{.When}}{{end}}{{end}}
 
 {{/* A sentence with a bold start and a link behind it: sentenceWith. */}}
-{{define "sentence-with"}}{{with .Lead}}<b>{{.}}</b>{{end}}{{if and .Lead .Text}} {{end}}{{.Text}}{{if .Href}}{{if .Text}} {{end}}<a href="{{.Href}}">{{.Link}}</a>{{.Tail}}{{end}}{{end}}
+{{define "sentence-with"}}{{with .Lead}}<b>{{.}}</b>{{end}}{{if and .Lead .Text}} {{end}}{{.Text}}{{if .Href}}{{if or .Lead .Text}} {{end}}<a href="{{.Href}}">{{.Link}}</a>{{.Tail}}{{end}}{{end}}
 
-{{/* The machines that a scan could not check, one by one or by cause: *scanPage. */}}
-{{define "scan-failed"}}{{if .Groups}}<table class="tbl list stack"><colgroup><col class="c-machine"><col><col class="p-36"><col class="w-168"></colgroup><thead><tr><th scope="col">Cause</th><th scope="col">What happened</th><th scope="col">Machines</th><th scope="col">Next step</th></tr></thead><tbody>
-{{$id := .ID}}{{range .Groups}}<tr><td class="name"><b>{{num .N}}</b> {{.Cause}}</td><td data-l="What happened">{{.Say}}</td><td data-l="Machines">{{range $i, $m := .Machines}}{{if $i}}, {{end}}{{if $m.Href}}<a class="main" href="{{$m.Href}}">{{$m.Text}}</a>{{else}}{{$m.Text}}{{end}}{{end}}{{if .More}} and <a href="/scans/{{$id}}?show=failed">{{num .More}} more</a>{{end}}</td><td data-l="Next step"><a href="{{.Next.Href}}">{{.Next.Text}}</a></td></tr>
-{{end}}</tbody></table>{{else}}{{template "failed-rows" .Failed}}{{end}}{{end}}
-
-{{define "failed-rows"}}<table class="tbl list stack"><colgroup><col class="c-machine"><col class="w-136"><col><col class="w-128"><col class="w-168"></colgroup><thead><tr><th scope="col">Machine</th><th scope="col">Cause</th><th scope="col">What happened</th><th scope="col">Last good scan</th><th scope="col">Next step</th></tr></thead><tbody>
-{{range .}}<tr{{if .ID}} data-target="{{.ID}}"{{end}}><td class="name">{{template "host" .Host}}</td><td data-l="Cause">{{.Cause}}</td><td data-l="What happened">{{.Say}}{{with .Raw}}<span class="sub mono">{{.}}</span>{{end}}</td><td data-l="Last good scan">{{if .LastGood}}{{.LastGood}}{{else}}{{template "none"}}{{end}}</td><td data-l="Next step">{{if .Next.Href}}<a href="{{.Next.Href}}">{{.Next.Text}}</a>{{else if .Next.Text}}<span class="quiet">{{.Next.Text}}</span>{{else}}{{template "none"}}{{end}}</td></tr>
+{{/* Machines that a scan could not check: []failedRow, and whether their logs have a page. */}}
+{{define "failed-rows"}}{{$logs := index . 1}}<table class="stack"><thead><tr><th scope="col">Machine</th><th scope="col">Cause</th><th scope="col">What happened</th><th scope="col" class="nw">Last good scan</th><th scope="col">Next step</th>{{if $logs}}<th scope="col">Log</th>{{end}}</tr></thead><tbody>
+{{range index . 0}}<tr{{if .ID}} data-target="{{.ID}}"{{end}}><th scope="row" class="n">{{template "host" .Host}}{{with .Owner}}<small>{{.}}</small>{{end}}</th><td data-l="Cause"><span class="late">{{.Cause}}</span>{{with .Was}}<small>{{.}}</small>{{end}}</td><td data-l="What happened"><span class="q">{{.Say}}</span>{{if not .Log}}{{with .Raw}}<small class="mono">{{.}}</small>{{end}}{{end}}</td><td class="nw" data-l="Last good scan">{{if .LastGood}}{{.LastGood}}{{else}}{{template "not-known"}}{{end}}</td><td data-l="Next step">{{if .Next.Href}}<a href="{{.Next.Href}}">{{.Next.Text}}</a>{{else if .Next.Text}}<span class="q">{{.Next.Text}}</span>{{else}}{{template "none"}}{{end}}</td>{{if $logs}}<td>{{with .Log}}<a href="{{.}}">Log</a>{{end}}</td>{{end}}</tr>
 {{end}}</tbody></table>{{end}}
+
+{{/* The first of them on the page of a scan, and the rest by cause: *scanPage. */}}
+{{define "scan-failed"}}{{template "failed-rows" (list .Failed .Logs)}}{{if gt .NFailed (len .Failed)}}<div class="in-f"><a href="/scans/{{.ID}}?show=failed">All {{num .NFailed}} of them</a><span class="q">By cause: {{range $i, $c := .Causes}}{{if $i}}, {{end}}<a href="{{$c.Href}}">{{$c.Text}}</a>{{end}}</span></div>{{end}}{{end}}
 
 {{/* The machines that a scan has checked: *scanPage. */}}
-{{define "scan-checked"}}{{$changed := .Changed}}{{$versions := .Versions}}<table class="tbl list stack"><colgroup><col><col class="c-num"><col class="w-104">{{if $versions}}<col class="w-104">{{end}}{{if $changed}}<col class="w-128">{{end}}<col class="w-152"><col class="c-num"></colgroup><thead><tr><th scope="col">Machine</th><th scope="col" class="r">Exposed</th><th scope="col" class="r">Other open</th>{{if $versions}}<th scope="col" class="r">By version</th>{{end}}{{if $changed}}<th scope="col">Changed</th>{{end}}<th scope="col">Not read</th><th scope="col" class="r">Took</th></tr></thead><tbody>
-{{range .Checked}}<tr><td class="name">{{template "host" .Host}} <span class="quiet">{{.OS}}</span></td><td class="r" data-l="Exposed">{{template "strong" .Exposed}}</td><td class="r" data-l="Other open">{{template "zero" .Other}}</td>{{if $versions}}<td class="r" data-l="By version">{{template "zero" .ByVersion}}</td>{{end}}{{if $changed}}<td data-l="Changed">{{if .Changed}}{{.Changed}}{{else}}{{template "none"}}{{end}}</td>{{end}}<td data-l="Not read">{{if .NotRead}}<span class="attend">{{.NotRead}}</span>{{else}}{{template "none"}}{{end}}</td><td class="r" data-l="Took">{{if .Took}}{{.Took}}{{else}}{{template "none"}}{{end}}</td></tr>
+{{define "scan-checked"}}{{$changed := .Changed}}{{$versions := .Versions}}{{$logs := .Logs}}<table class="stack"><thead><tr><th scope="col">Machine</th><th scope="col" class="r">Exposed</th><th scope="col" class="r">Other open</th>{{if $versions}}<th scope="col" class="r">By version</th>{{end}}{{if $changed}}<th scope="col">Changed</th>{{end}}<th scope="col">Not read</th><th scope="col" class="r nw">Took</th>{{if $logs}}<th scope="col">Log</th>{{end}}</tr></thead><tbody>
+{{range .Checked}}<tr><th scope="row" class="n">{{template "host" .Host}}<small>{{.OS}}</small></th><td class="r" data-l="Exposed">{{template "strong" .Exposed}}</td><td class="r" data-l="Other open">{{template "zero" .Other}}</td>{{if $versions}}<td class="r" data-l="By version">{{template "zero" .ByVersion}}</td>{{end}}{{if $changed}}<td data-l="Changed">{{if .Changed}}{{.Changed}}{{else}}<span class="q">No change</span>{{end}}</td>{{end}}<td data-l="Not read">{{if .NotRead}}<span class="late">{{.NotRead}}</span>{{else}}{{template "none"}}{{end}}</td><td class="r nw" data-l="Took">{{if .Took}}{{.Took}}{{else}}{{template "not-known"}}{{end}}</td>{{if $logs}}<td><a href="{{.Log}}">Log</a></td>{{end}}</tr>
 {{end}}</tbody></table>{{end}}
 
-{{define "strip-hidden"}}<div class="ticks{{if le (len .) 60}} ticks-l{{end}}" aria-hidden="true">{{range .}}<i{{with .Class}} class="{{.}}"{{end}}{{with .Title}} title="{{.}}"{{end}}></i>{{end}}</div>{{end}}
-
-{{/* The line of facts below the name of a machine or a scan: []Pair. */}}
-{{define "on-host"}}{{range .}}<span>{{if .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else if .Mono}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}</span>{{end}}{{end}}
-
 {{/* Tags as boxes: []tagBox. */}}
-{{define "tag-boxes"}}{{range .}}<label class="check"><input type="checkbox" name="tag" value="{{.Tag}}"{{if .On}} checked{{end}}> {{.Name}} <span class="quiet">{{num .N}}</span></label>{{else}}<span class="quiet">No machine has a tag yet.</span>{{end}}{{end}}
+{{define "tag-boxes"}}<div class="colpick">{{range .}}<label><input class="box" type="checkbox" name="tag" value="{{.Tag}}"{{if .On}} checked{{end}}>{{.Name}} <span class="q">{{num .N}}</span></label>{{else}}<span class="q">No machine has a tag yet.</span>{{end}}</div>{{end}}
+
+{{/* Saved views of a list with their numbers in a menu: []SavedLink. */}}
+{{define "views"}}{{if .}}{{$made := false}}<details class="menu"><summary class="btn s">{{template "i-pin"}}Views</summary><div class="pop">{{range .}}<a href="{{.Href}}">{{sentence (visible .Name 60)}} <b>{{num .N}}{{if .More}}+{{end}}</b></a>{{if .Made}}{{$made = true}}{{end}}{{end}}{{if $made}}<a href="/findings/save-filter">{{template "i-settings"}}Change or delete</a>{{end}}</div></details>{{end}}{{end}}

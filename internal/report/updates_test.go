@@ -266,8 +266,8 @@ func TestUpdateEndsAllItsFindings(t *testing.T) {
 			rowFinding("CVE-2099-0002", model.LevelHigh, false, pkg("", "1.22.1-9+deb12u12"))}, "1.22.1-9+deb12u12"},
 		{"versions that cannot be compared are both named", []model.Finding{
 			byProduct(rowFinding("CVE-2099-0001", model.LevelHigh, false, pkg("", "1.22.1-9+deb12u11"))),
-			byProduct(rowFinding("CVE-2099-0002", model.LevelHigh, false, pkg("", "1.22.1-9+deb12u12"))),
-			byProduct(rowFinding("CVE-2099-0003", model.LevelHigh, false, pkg("", "1.22.1-9+deb12u11")))}, "1.22.1-9+deb12u11 and 1.22.1-9+deb12u12"},
+			byProduct(rowFinding("CVE-2099-0002", model.LevelHigh, false, pkg("", "1.22.1-9ubuntu3"))),
+			byProduct(rowFinding("CVE-2099-0003", model.LevelHigh, false, pkg("", "1.22.1-9+deb12u11")))}, "1.22.1-9+deb12u11 and 1.22.1-9ubuntu3"},
 	} {
 		got := Updates(c.findings)
 		if len(got) != 1 || got[0].FixedVersion != c.want || len(got[0].Findings) != len(c.findings) {
@@ -289,9 +289,128 @@ func TestUndeterminedSaysWhy(t *testing.T) {
 	}}}}
 	out := render(t, r)
 	want := "  undetermined: 3 CVEs, and the data does not say whether this target has the flaw\n" +
-		"    demo 1.0-1: CVE-2099-0001, CVE-2099-0002\n      " + elsewhere + "\n" +
+		"    demo 1.0-1: CVE-2099-0002, CVE-2099-0001\n      " + elsewhere + "\n" +
 		"    other 1.0-1: CVE-2099-0003\n      " + feed + "\n"
 	if !strings.Contains(out, want) {
 		t.Errorf("got\n%s\nwant\n%s", out, want)
+	}
+}
+
+// The table names the report and the CISA catalogue side by side, and leaves
+// the KEV column to the catalogue. Text from outside stays on its line.
+func TestTableThreatReports(t *testing.T) {
+	threat := model.ThreatReport{
+		Publisher: "TRUV.IS", Report: "TT-20261021-129", Title: "A report", URL: "https://tti.truv.is/reports/TT-20261021-129-a.html",
+		Activity: model.ActivityExploited, LastReported: "2026-11-02", AsOf: "2026-12-24", Proofs: []string{"https://example.org/"}, LinkedBy: model.LinkedByRule,
+	}
+	finding := func(id string, kind model.FindingKind) model.Finding {
+		return model.Finding{ID: id, Title: "Title", Kind: kind, Verdict: model.VerdictExposed, Basis: model.BasisUnconditional, Priority: model.LevelHigh, Tier: model.TierT2,
+			Affected: []model.AffectedPackage{{Source: "demo", Package: "demo", Ecosystem: model.EcosystemDeb, InstalledVersion: "1", FixedVersion: "2"}}}
+	}
+	a, b, c, d := finding("CVE-2099-0001", model.FindingRows), finding("CVE-2099-0002", model.FindingRows), finding("CVE-2099-0003", model.FindingRows), finding("CVE-2099-0004", model.FindingDetection)
+	b.ThreatReports = []model.ThreatReport{threat}
+	c.ThreatReports, c.KEV, c.Exploited = b.ThreatReports, true, &model.Exploited{Added: "2026-10-26"}
+	own := finding("CVE-2099-0005", model.FindingDetection)
+	own.ThreatReports = b.ThreatReports
+	r := &model.Report{ScannerVersion: "0.3.0", GeneratedAt: time.Unix(0, 0).UTC(), Content: model.ContentInfo{Verified: true},
+		Targets: []model.TargetReport{{Target: "local:", Transport: "local", Findings: []model.Finding{a, b, c, d, own}}}}
+	r.Normalize()
+	var out strings.Builder
+	if err := WriteTableWith(&out, r, TableOptions{All: true}); err != nil {
+		t.Fatal(err)
+	}
+	text := out.String()
+	for _, want := range []string{
+		"  exploitation: threat reports prove it for 3 findings\n",
+		"    CVE-2099-0002  Exploited in the wild, latest activity in the report 2 November 2026, as of 24 December 2026. TRUV.IS TT-20261021-129\n      https://tti.truv.is/reports/TT-20261021-129-a.html\n",
+		"      CISA list of known exploited vulnerabilities: added 2026-10-26\n",
+		"CVE-2099-0002  2  TT-20261021-129  Title", "CVE-2099-0003  2  KEV  TT-20261021-129  Title", "CVE-2099-0001  2  Title",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the table lacks %q:\n%s", want, text)
+		}
+	}
+	// 5 findings in one update, one of them in the CISA catalogue.
+	if u := Updates(r.Targets[0].Findings); len(u) != 1 || u[0].Exploited != 3 || u[0].KEV != 1 || u[0].Findings[0].ID != "CVE-2099-0002" || u[0].Findings[3].ID != "CVE-2099-0001" {
+		t.Errorf("%+v", u[0])
+	}
+	if i, j := strings.Index(text, "CVE-2099-0005  exposed"), strings.Index(text, "CVE-2099-0004  exposed"); i < 0 || j < i {
+		t.Errorf("the exploited detection does not go first (%d, %d)", i, j)
+	}
+	r.Targets[0].Findings = []model.Finding{a, d}
+	out.Reset()
+	if err := WriteTable(&out, r); err != nil || strings.Contains(out.String(), "exploitation:") {
+		t.Errorf("%v: a section without a report", err)
+	}
+}
+
+func deviceFinding(id string, verdict model.Verdict, kev bool, fixed string, newer bool) model.Finding {
+	f := rowFinding(id, model.LevelUnknown, kev, model.AffectedPackage{Source: "netscaler", Ecosystem: model.EcosystemDevice, Package: "netscaler", InstalledVersion: "13.1-48.47", FixedVersion: fixed, NewerBranch: newer})
+	f.MatchedRow, f.Verdict = nil, verdict
+	return f
+}
+
+// One version stands behind "UPDATE TO", and it ends every finding that the line counts.
+func TestTheUpdateOfADevice(t *testing.T) {
+	r := rowsReport(
+		deviceFinding("CVE-2099-0001", model.VerdictExposed, false, "13.1-49.13", false), deviceFinding("CVE-2099-0002", model.VerdictExposed, true, "13.1-64.43", false),
+		deviceFinding("CVE-2099-0003", model.VerdictExposed, false, "13.1-64.39", false), deviceFinding("CVE-2099-0004", model.VerdictExposed, false, "14.1-8.50", true), deviceFinding("CVE-2099-0005", model.VerdictExposed, false, "", false))
+	out := render(t, r)
+	for _, want := range []string{
+		"updates: 1 update would end 3 findings", "unknown   netscaler  13.1-48.47  13.1-64.43  3         1",
+		"no repair for the installed branch: 1 finding in 1 package. Move to a newer branch, and there to its newest version", "FIRST REPAIRED IN", "13.1-48.47  14.1-8.50",
+		"no fix published: 1 finding in 1 package",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the table lacks %q:\n%s", want, out)
+		}
+	}
+	// Versions without an order are counted and not cut off.
+	var findings []model.Finding
+	for _, v := range []string{"15.1X49-D110", "15.1R7-S3", "15.1X53-D59", "15.1F6-S12", "15.1X8.9"} {
+		findings = append(findings, deviceFinding("CVE-2099-1"+fmt.Sprint(len(findings)), model.VerdictExposed, false, v, false))
+	}
+	out = render(t, rowsReport(findings...))
+	if !strings.Contains(out, "13.1-48.47  4 versions  5") || !strings.Contains(out, "nobody can say which one of them is the highest") || strings.Contains(out, "...") {
+		t.Errorf("%s", out)
+	}
+}
+
+// What is only possible is named too: a device whose certificate nobody has approved, and a
+// library that no process uses.
+func TestPossibleFindingsAreInTheTable(t *testing.T) {
+	r := rowsReport(deviceFinding("CVE-2099-0001", model.VerdictPotential, true, "13.1-49.13", false), deviceFinding("CVE-2099-0002", model.VerdictPotential, false, "", false),
+		rowFinding("CVE-2099-0003", model.LevelLow, false, affected("zlib", "1-1", "1-2")))
+	out := render(t, r)
+	at, sure := strings.Index(out, "POSSIBLE ONLY, because nobody has approved"), strings.Index(out, "zlib")
+	if at < 0 || sure < 0 || sure > at || !strings.Contains(out[at:], "1 update would end 1 finding") || !strings.Contains(out[at:], "netscaler  13.1-48.47  13.1-49.13  1         1") || !strings.Contains(out[at:], "no fix published: 1 finding") {
+		t.Errorf("%s", out)
+	}
+	var all bytes.Buffer
+	if err := WriteTableWith(&all, r, TableOptions{All: true}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"CVE-2099-0001  13.1-49.13  KEV  potential", "CVE-2099-0002  potential"} {
+		if !strings.Contains(all.String(), want) {
+			t.Errorf("--all lacks %q:\n%s", want, all.String())
+		}
+	}
+}
+
+// Nobody has rated the attacked flaw. It stands in front of what somebody calls low.
+func TestAttackedFlawsComeFirst(t *testing.T) {
+	r := rowsReport(rowFinding("CVE-2099-0001", model.LevelLow, false, affected("aaa", "1-1", "1-2")), rowFinding("CVE-2099-0002", model.LevelUnknown, true, affected("zzz", "1-1", "1-2")))
+	if u := Updates(r.Targets[0].Findings); u[0].Source != "zzz" {
+		t.Errorf("%s first", u[0].Source)
+	}
+	var findings []model.Finding
+	for i := range 30 {
+		f := rowFinding(fmt.Sprintf("CVE-20%d-0001", 60+i), model.LevelUnknown, i < 2, affected("netscaler", "12.1-65.39", ""))
+		f.Verdict, f.Basis, f.Affected, f.Package, f.InstalledVersion, f.Notes = model.VerdictVersionUnknown, model.BasisUndetermined, nil, "netscaler", "12.1-65.39", []string{"nobody says anything"}
+		findings = append(findings, f)
+	}
+	out := render(t, rowsReport(findings...))
+	if !strings.Contains(out, "netscaler 12.1-65.39: ATTACKED (KEV): CVE-2061-0001, CVE-2060-0001\n") || !strings.Contains(out, "netscaler 12.1-65.39: CVE-2089-0001, CVE-2088-0001,") || !strings.Contains(out, "and 18 more") {
+		t.Errorf("%s", out)
 	}
 }

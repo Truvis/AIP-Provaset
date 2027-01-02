@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "name": "openssh-debian-13-hidden",
+  "date": "2026-12-25",
+  "by": "lab",
+  "source": {
+    "image": "debian@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c",
+    "package": "openssh-server 1:10.0p1-7+deb13u4",
+    "setting": "version switched off"
+  },
+  "truth": {
+    "kind": "server",
+    "maker": "Debian",
+    "product": "Debian",
+    "version": "13",
+    "programs": [
+      {
+        "port": 22,
+        "product": "OpenSSH",
+        "version": "10.0p1",
+        "package_version": "1:10.0p1-7+deb13u4"
+      }
+    ]
+  },
+  "exchanges": [
+    {
+      "question": "listen",
+      "port": 22,
+      "bytes": "U1NILTIuMC1PcGVuU1NIXzEwLjBwMg0K"
+    }
+  ]
+}

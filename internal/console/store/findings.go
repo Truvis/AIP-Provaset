@@ -27,12 +27,12 @@ import (
 // Findings of deleted machines have the state "removed", which no filter can
 // name.
 
-const findingFrom = `findings f JOIN machines m ON m.seq = f.machine JOIN detections d ON d.seq = f.detection JOIN packages pk ON pk.seq = f.package JOIN fixes fx ON fx.seq = f.fix
+const findingFrom = `findings f JOIN machines m ON m.seq = f.machine JOIN detections d ON d.seq = f.detection JOIN packages pk ON pk.seq = f.package JOIN fixes fx ON fx.seq = f.fix LEFT JOIN attack_states ak ON ak.detection = f.detection
 	LEFT JOIN scans s ON s.seq = CASE WHEN f.last_seen_at = 0 THEN m.last_good_scan ELSE f.last_scan END LEFT JOIN exceptions x ON x.id = f.exception_id`
 const findingColumns = `f.id, m.id, m.name, m.os, m.kind, ` + uncheckedSince + `, d.id, d.title, f.state, f.verdict, f.basis, f.severity, f.priority, f.tier, f.reviewed, f.kev, f.origin, f.approved_by,
 	pk.name, f.installed_version, f.fixed_version, fx.fix, f.missing_json, f.detection_sha256, f.first_seen_at, f.opened_at, CASE WHEN f.last_seen_at = 0 THEN m.last_good_scan_at ELSE f.last_seen_at END, s.id,
 	f.not_checked, f.not_checked_reason, f.closed_at, f.resolution, f.reopened, f.accepted_until, f.accepted_since, f.exception_id, x.kind,
-	f.work_state, f.work_at, f.owner, f.note, f.ticket_url, f.due_at, f.due_rule, f.due_days, m.owner`
+	f.work_state, f.work_at, f.owner, f.note, f.ticket_url, f.due_at, f.due_rule, f.due_days, m.owner, f.use, f.use_how, f.use_part, coalesce(ak.answer, 0), coalesce(ak.flags, 0), coalesce(ak.since, '')`
 
 // uncheckedSince is the last good scan of a machine m whose last scan failed.
 const uncheckedSince = "CASE WHEN m.last_error != '' THEN m.last_good_scan_at ELSE 0 END"
@@ -40,14 +40,28 @@ const uncheckedSince = "CASE WHEN m.last_error != '' THEN m.last_good_scan_at EL
 // scanFinding also fills Status for the time of the transaction.
 func (t *tx) scanFinding(row scanner) (core.Finding, error) {
 	var f core.Finding
-	var fix, kind, machineOwner string
+	var fix, kind, machineOwner, since string
+	var answer, flags, use int
+	var used model.Use
 	err := row.Scan(&f.ID, &f.Machine.ID, &f.Machine.Name, &f.OS, &f.Kind, at{&f.UncheckedSince}, &f.DetectionID, &f.Title, &f.State, &f.Verdict, &f.Basis, &f.Severity, &f.Priority,
 		&f.Tier, &f.Reviewed, &f.KEV, &f.Origin, &f.ApprovedBy, &f.Package, &f.InstalledVersion, &f.FixedVersion, &fix, fromJSON{&f.MissingFacts}, &f.DetectionSHA256,
 		at{&f.FirstSeenAt}, at{&f.OpenedAt}, at{&f.LastSeenAt}, orEmpty{&f.LastScanID}, &f.NotChecked, &f.NotCheckedReason, at{&f.ClosedAt}, &f.Resolution,
 		&f.Reopened, at{&f.AcceptedUntil}, at{&f.AcceptedSince}, orEmpty{&f.ExceptionID}, orEmpty{&kind},
-		&f.Work.State, at{&f.Work.StateAt}, &f.Work.Owner, &f.Work.Note, &f.Work.TicketURL, at{&f.DueAt}, &f.DueRule, &f.DueDays, &machineOwner)
+		&f.Work.State, at{&f.Work.StateAt}, &f.Work.Owner, &f.Work.Note, &f.Work.TicketURL, at{&f.DueAt}, &f.DueRule, &f.DueDays, &machineOwner, &use, &used.How, &used.Part, &answer, &flags, &since)
+	f.Attacks = attackState(answer, flags, since)
+	f.OnList = f.Attacks.Listed
+	switch { // the mark of the finding decides, see answerOf
+	case f.KEV:
+		f.Attacks.Answer = core.AttackUsed
+	case f.Attacks.Used():
+		f.Attacks.Answer = core.AttackCodePublic
+	}
 	f.Fix, _ = core.FixFromStored(fix)
 	f.ExceptionKind = core.ExceptionKind(kind)
+	if used.How != "" {
+		used.State = stateOfUse(use)
+		f.InUse = &used
+	}
 	f.Owner = f.Work.Owner
 	if f.Owner == "" {
 		f.Owner = machineOwner
@@ -158,15 +172,15 @@ func (t *tx) findingParts(ctx context.Context, f core.FindingFilter) ([]part, er
 		return nil, err
 	}
 	// These fields say nothing about a closed finding.
-	if f.Overdue || !f.DueBefore.IsZero() || f.DueWithin > 0 || f.NoDue || len(f.Exceptions) > 0 {
+	if f.Overdue || !f.DueBefore.IsZero() || f.DueWithin > 0 || f.NoDue || len(f.Exceptions) > 0 || len(f.Due) > 0 {
 		resolved, retired = false, false
 	}
-	if !f.ClosedSince.IsZero() || f.ClosedWithin > 0 || len(f.Resolutions) > 0 || f.DueMet != nil {
+	if len(f.ClosedIn) > 0 || !f.ClosedSince.IsZero() || !f.ClosedBefore.IsZero() || f.ClosedWithin > 0 || len(f.Resolutions) > 0 || f.DueMet != nil {
 		open, accepted, alarm = false, false, false
 	}
 	plain := len(rest.parts) == 0
 	undated := f
-	undated.States, undated.ClosedSince, undated.ClosedWithin = nil, time.Time{}, 0
+	undated.States, undated.ClosedSince, undated.ClosedBefore, undated.ClosedWithin = nil, time.Time{}, time.Time{}, 0
 	dated := emptyFilter(undated)
 	var out []part
 	if open || accepted || alarm {
@@ -289,6 +303,9 @@ func (t *tx) findingConds(ctx context.Context, f core.FindingFilter) (c conds, n
 	if len(f.Work) > 0 && !slices.Contains(f.Work, core.WorkNone) {
 		use("findings_open_work", "f.work_state != 'none'")
 	}
+	if len(f.Use) > 0 {
+		c.add("f.use IN " + numberList(usesOf(f.Use)))
+	}
 	if f.NotChecked != nil {
 		c.add("f.not_checked = ?", *f.NotChecked)
 		if *f.NotChecked {
@@ -299,7 +316,7 @@ func (t *tx) findingConds(ctx context.Context, f core.FindingFilter) (c conds, n
 		t.ownerConds(&c, f)
 	}
 	in(&c, "f.work_state", f.Work)
-	if err := t.fixConds(&c, f); err != nil {
+	if err := t.fixConds(ctx, &c, f); err != nil {
 		return c, narrow, false, err
 	}
 	if f.FixKey != "" {
@@ -316,6 +333,26 @@ func (t *tx) findingConds(ctx context.Context, f core.FindingFilter) (c conds, n
 			parts, args = append(parts, `fix LIKE ? ESCAPE '\'`), append(args, "%"+contains("|" + distro + "|" + release + "|")[1:])
 		}
 		c.add("f.fix IN (SELECT seq FROM fixes WHERE "+strings.Join(parts, " OR ")+")", args...)
+	}
+	placeConds(&c, "f.machine", f)
+	attackConds(&c, f)
+	if len(f.Detections) > 0 {
+		c.add("f.detection IN (SELECT seq FROM detections WHERE id IN (SELECT value FROM json_each(?)))", asJSON{f.Detections})
+	}
+	if len(f.Due) > 0 {
+		c.add(t.dueSpan()+" IN (SELECT value FROM json_each(?))", asJSON{f.Due})
+	}
+	if len(f.OpenedIn) > 0 {
+		c.add("f.seq IN (SELECT e.finding FROM finding_events e JOIN findings g ON g.seq = e.finding AND g.opened_at = e.at WHERE e.scan IN ("+scansByID+") AND e.kind IN ('opened', 'reopened'))", asJSON{f.OpenedIn})
+	}
+	if len(f.ClosedIn) > 0 {
+		c.add("f.seq IN (SELECT e.finding FROM finding_events e JOIN findings g ON g.seq = e.finding AND g.closed_at = e.at WHERE e.scan IN ("+scansByID+") AND e.kind IN ('resolved', 'retired'))", asJSON{f.ClosedIn})
+	}
+	if f.TaskID != "" {
+		c.add(`EXISTS (SELECT 1 FROM tasks k JOIN task_machines km ON km.task = k.seq WHERE k.id = ? AND km.machine = f.machine AND CASE k.kind WHEN 'update' THEN f.fix IN (SELECT also FROM fix_work WHERE fix = k.fix) ELSE k.detection = f.detection END)`, f.TaskID)
+	}
+	if f.InTask != nil {
+		c.add(map[bool]string{true: "", false: "NOT "}[*f.InTask] + `EXISTS (SELECT 1 FROM task_machines km JOIN tasks k ON k.seq = km.task WHERE km.machine = f.machine AND k.ended_at = 0 AND CASE k.kind WHEN 'update' THEN f.fix IN (SELECT also FROM fix_work WHERE fix = k.fix) ELSE k.detection = f.detection END)`)
 	}
 	in(&c, "f.resolution", f.Resolutions)
 	if f.DueMet != nil {
@@ -379,6 +416,9 @@ func (t *tx) findingConds(ctx context.Context, f core.FindingFilter) (c conds, n
 	}
 	if !f.ClosedSince.IsZero() {
 		c.add("f.closed_at >= ?", ms(f.ClosedSince))
+	}
+	if !f.ClosedBefore.IsZero() {
+		c.add("f.closed_at > 0 AND f.closed_at < ?", ms(f.ClosedBefore))
 	}
 	if f.Query != "" {
 		some, rows, err := t.textFilter(ctx, &c, f.Query)
@@ -1276,7 +1316,11 @@ func (t *tx) FirstFindings(ctx context.Context, f core.FindingFilter, by core.Fi
 	}
 	var first string
 	var args []any
-	if len(parts) == 1 && !parts[0].closed && !parts[0].empty && aboutMachines(f) {
+	some := f
+	if by == core.GroupDetection { // nearly all findings of a flaw belong to a few fixes
+		some.Fixes = nil
+	}
+	if len(parts) == 1 && !parts[0].closed && !parts[0].empty && aboutMachines(some) {
 		// An index has the open findings of each group in this order, so every
 		// group is read until it has enough.
 		var queries []string
@@ -1345,8 +1389,15 @@ func (t *tx) FindingsByFix(ctx context.Context, f core.FindingFilter, page core.
 	if err != nil || len(groups.Items) == 0 {
 		return out, err
 	}
-	known := map[int64]*core.FixGroup{}
-	in := " f.fix IN " + numberList(groups.Items)
+	out.Items, err = t.fixGroups(ctx, f, n, quick, groups.Items)
+	return out, err
+}
+
+// fixGroups says what is known about some groups, in their order. n are the numbers of the
+// filter, as fixNumbers returns them.
+func (t *tx) fixGroups(ctx context.Context, f core.FindingFilter, n numbers, quick bool, seqs []int64) ([]core.FixGroup, error) {
+	known, out := map[int64]*core.FixGroup{}, []core.FixGroup{}
+	in := " f.fix IN " + numberList(seqs)
 	list, err := all(ctx, t, func(row scanner) (g fixGroup, err error) {
 		var fix string
 		var rank int
@@ -1365,14 +1416,28 @@ func (t *tx) FindingsByFix(ctx context.Context, f core.FindingFilter, page core.
 	if err := t.fixReach(ctx, f, in, quick, known); err != nil {
 		return out, err
 	}
-	owners, names, err := t.fixOwners(ctx, f, groups.Items, quick)
+	owners, names, err := t.fixOwners(ctx, f, seqs, quick)
 	if err != nil {
 		return out, err
 	}
-	for _, seq := range groups.Items {
+	keys := make([]string, 0, len(known))
+	for _, g := range known {
+		if g.Kind == core.FixUpdate {
+			keys = append(keys, g.Key)
+		}
+	}
+	programs, err := t.ProgramsOf(ctx, keys, nil)
+	if err != nil {
+		return out, err
+	}
+	for _, seq := range seqs {
 		g := *known[seq]
 		g.Owners, g.Names = owners[seq], names[seq]
-		out.Items = append(out.Items, g)
+		if g.Kind == core.FixUpdate {
+			restart := core.RestartOf(g.Fix, programs[g.Key])
+			g.Restart = &restart
+		}
+		out = append(out, g)
 	}
 	return out, nil
 }
@@ -1501,7 +1566,6 @@ func (t *tx) fixReach(ctx context.Context, f core.FindingFilter, in string, quic
 		return err
 	}
 	machines := func(g *core.FixGroup, _ int64, v any) { g.Machines = int(number(v)) }
-	detections := func(g *core.FixGroup, _ int64, v any) { g.Detections = int(number(v)) }
 	version := func(_ *core.FixGroup, seq int64, v any) {
 		if s, _ := v.(string); s != "" {
 			versions[seq] = append(versions[seq], s)
@@ -1524,12 +1588,10 @@ func (t *tx) fixReach(ctx context.Context, f core.FindingFilter, in string, quic
 	if err != nil {
 		return err
 	}
-	if some {
-		d.from, v.from = d.from+" WHERE"+in, v.from+" WHERE"+in
-	} else {
+	if !some {
 		// The findings of some machines: the index has them by update and
 		// machine.
-		if d.from, d.args, err = t.findingRows(ctx, f, "f.fix, f.machine, f.detection, f.fixed_version", " AND"+in, "findings_open_fix"); err != nil {
+		if d.from, d.args, err = t.findingRows(ctx, f, "f.fix, f.machine, f.facet, f.detection, f.fixed_version", " AND"+in, "findings_open_fix"); err != nil {
 			return err
 		}
 		if !quick {
@@ -1538,29 +1600,33 @@ func (t *tx) fixReach(ctx context.Context, f core.FindingFilter, in string, quic
 			}
 		}
 	}
+	// One look at the flaws for their number and for what is known about attacks, and
+	// for the versions too where no table has them.
+	type both struct {
+		fix        int64
+		detections int
+		weight     int
+		versions   []string
+	}
+	ofThese, group := "'[]'", " WHERE"+in+" GROUP BY f.fix"
 	if some {
-		if err := take(detections, "SELECT f.fix, count(DISTINCT f.detection) FROM "+d.from+" GROUP BY f.fix", d.args); err != nil {
+		if err := take(version, "SELECT DISTINCT f.fix, f.fixed_version FROM "+v.from+" WHERE"+in, v.args); err != nil {
 			return err
 		}
-		if err := take(version, "SELECT DISTINCT f.fix, f.fixed_version FROM "+v.from, v.args); err != nil {
-			return err
-		}
-	} else { // one look at the findings for both
-		type both struct {
-			fix        int64
-			detections int
-			versions   []string
-		}
-		list, err := all(ctx, t, func(row scanner) (b both, err error) {
-			return b, row.Scan(&b.fix, &b.detections, fromJSON{&b.versions})
-		},
-			"SELECT f.fix, count(DISTINCT f.detection), json_group_array(DISTINCT f.fixed_version) FROM "+d.from+" GROUP BY f.fix", d.args...)
-		if err != nil {
-			return err
-		}
-		for _, b := range list {
-			if g := known[b.fix]; g != nil {
-				g.Detections, versions[b.fix] = b.detections, slices.DeleteFunc(b.versions, func(v string) bool { return v == "" })
+	} else {
+		ofThese, group = "json_group_array(DISTINCT f.fixed_version)", " GROUP BY f.fix"
+	}
+	list, err := all(ctx, t, func(row scanner) (b both, err error) {
+		return b, row.Scan(&b.fix, &b.detections, &b.weight, fromJSON{&b.versions})
+	}, "SELECT f.fix, count(DISTINCT f.detection), max("+weightOfAnswer+"), "+ofThese+" FROM "+d.from+" "+joinAttacks+group, d.args...)
+	if err != nil {
+		return err
+	}
+	for _, b := range list {
+		if g := known[b.fix]; g != nil {
+			g.Detections, g.Attacks = b.detections, answersByWeight[b.weight]
+			for _, v := range b.versions {
+				version(g, b.fix, v)
 			}
 		}
 	}
@@ -1575,7 +1641,7 @@ func (t *tx) fixReach(ctx context.Context, f core.FindingFilter, in string, quic
 		}
 	}
 	// The groups are those of the filter already, so the update is left out here.
-	f.FixKey, f.FixKinds = "", nil
+	f.FixKey, f.FixKinds, f.UpdateAttacks, f.UpdateTask, f.UpdateRestart = "", nil, nil, nil, nil
 	due := func(g *core.FixGroup, _ int64, v any) { g.DueAt = time.UnixMilli(number(v)).UTC() }
 	if !aboutPlaces(f) {
 		// Such a filter leaves few findings, and finding them is the work. They

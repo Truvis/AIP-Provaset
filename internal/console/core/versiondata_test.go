@@ -197,6 +197,11 @@ func TestEndOf(t *testing.T) {
 		}
 		return f
 	}
+	outside := func(fixed string) *model.Finding { // as rows.MakerFinding writes it
+		return &model.Finding{Kind: model.FindingRows, Verdict: model.VerdictExposed, Package: "tomcat", InstalledVersion: "9.0.80", FixedVersion: fixed,
+			Affected: []model.AffectedPackage{{Source: "tomcat", Ecosystem: model.EcosystemProgram, Package: "tomcat", InstalledVersion: "9.0.80", FixedVersion: fixed, Place: "/opt/tomcat"}},
+			Origin:   &model.RowOrigin{Row: &model.Row{Ecosystem: model.EcosystemProgram, Distro: "maker-tomcat", Release: "all", Package: "tomcat"}}}
+	}
 	for _, c := range []struct {
 		name    string
 		f       *model.Finding
@@ -212,6 +217,8 @@ func TestEndOf(t *testing.T) {
 		{"the second needs a subscription", affected("firefox 1 2", "thunderbird 3 4 Pro"), false, "subscription|deb|debian|12|thunderbird libthunderbird 3 4"},
 		{"the first has no fix", affected("firefox 1 -", "thunderbird 3 4"), false, "no_fix|deb|debian|12|firefox libfirefox 1 "},
 		{"the feed has no answer", &model.Finding{Kind: model.FindingRows, Package: "libx", InstalledVersion: "1", Origin: &model.RowOrigin{Row: &model.Row{Ecosystem: model.EcosystemDeb, Distro: "debian", Release: "12", Package: "x"}}}, false, "unknown|deb|debian|12|x libx 1 "},
+		{"a program outside of packages", outside("9.0.125"), false, "update|program|maker-tomcat|all|tomcat tomcat 9.0.80 9.0.125"},
+		{"a program without a repair", outside(""), false, "no_fix|program|maker-tomcat|all|tomcat tomcat 9.0.80 "},
 		{"the release has no support", &model.Finding{Kind: model.FindingPlatform, Origin: &model.RowOrigin{Row: &model.Row{Distro: "debian", Release: "10"}}}, false, "release||debian|10|   "},
 	} {
 		fix, pkg, installed, fixed := EndOf(c.f, c.setting)
@@ -236,12 +243,13 @@ func TestVersionCheckOf(t *testing.T) {
 		text  string
 	}{
 		{"everything", &model.TargetReport{FactsSummary: os, RowData: rows}, VersionFull, false, ""},
-		{"no data", &model.TargetReport{FactsSummary: os, RowData: &model.RowData{}, Incomplete: []string{"there is no row data for debian 12"}}, VersionNone, true, "no version data for debian 12"},
+		{"a program without support", &model.TargetReport{FactsSummary: os, RowData: rows, Findings: []model.Finding{{ID: model.ProgramEOLID + "-example", Kind: model.FindingPlatform, Title: "Example has had no security fixes since 2020-10-13"}}}, VersionFull, false, ""},
+		{"no data", &model.TargetReport{FactsSummary: os, RowData: &model.RowData{}, Incomplete: []string{"there is no row data for debian 12"}}, VersionNone, true, "no version data for Debian 12"},
 		{"an old scanner result", &model.TargetReport{FactsSummary: os}, VersionNone, true, "no version data"},
 		{"two packages", &model.TargetReport{FactsSummary: os, RowData: open, Incomplete: []string{"2 packages"}}, VersionPartial, true, "2 installed packages could not be compared"},
 		{"an old copy of the file", &model.TargetReport{FactsSummary: os, RowData: rows, Incomplete: []string{"the row data is from last week"}}, VersionPartial, true, "only in part"},
-		{"no support", &model.TargetReport{FactsSummary: os, RowData: rows, Findings: eol, Incomplete: []string{"later flaws are not in the feeds"}}, VersionFull, true, "since 2024-06-30"},
-		{"no support and more", &model.TargetReport{FactsSummary: os, RowData: rows, Findings: eol, Incomplete: []string{"x", "later flaws are not in the feeds"}}, VersionPartial, true, "since 2024-06-30"},
+		{"no support", &model.TargetReport{FactsSummary: os, RowData: rows, Findings: eol, Incomplete: []string{"later flaws are not in the feeds"}}, VersionFull, true, "Debian 12 has had no free security fixes since 30 June 2024."},
+		{"no support and more", &model.TargetReport{FactsSummary: os, RowData: rows, Findings: eol, Incomplete: []string{"x", "later flaws are not in the feeds"}}, VersionPartial, true, "Debian 12 has had no free security fixes since 30 June 2024."},
 		{"a web address", &model.TargetReport{Transport: model.TransportHTTP, DetectionsEvaluated: 2}, VersionUnused, false, ""},
 		{"a web server without a version", &model.TargetReport{Transport: model.TransportHTTP, Incomplete: []string{"1 of 1"}}, VersionUndecided, true, "shows no version"},
 		{"one that answered one of two", &model.TargetReport{Transport: model.TransportHTTP, DetectionsEvaluated: 1, Incomplete: []string{"1 of 2"}}, VersionPartial, true, "not every detection an answer"},

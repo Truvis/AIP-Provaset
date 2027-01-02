@@ -79,6 +79,9 @@ type collector struct {
 	// found is what the instances collector found out about the target, which
 	// is the same for every program.
 	found *discovery
+
+	// log is that of the transport, nil when nobody wants one.
+	log *model.Tracer
 }
 
 // Collect gathers os and pkg, which are always collected, and every
@@ -106,13 +109,20 @@ func Collect(ctx context.Context, t Transport, reqs []model.FactRequest) (*model
 	c := &collector{
 		t:    t,
 		live: t.Live(),
+		log:  tracerOf(t),
 		facts: &model.Facts{
 			Target: &model.TargetInfo{ID: id, Transport: kind, CollectedAt: now().Truncate(time.Second)},
 		},
 	}
 
-	c.collectOS(ctx)
-	c.collectPkg(ctx)
+	for _, always := range []struct {
+		fact string
+		read func(context.Context)
+	}{{model.FactOS, c.collectOS}, {model.FactPkg, c.collectPkg}} {
+		b := c.beginFact(always.fact)
+		always.read(ctx)
+		c.endFact(b, always.fact, model.FactRequest{Fact: always.fact})
+	}
 	if err := c.lost(ctx); err != nil {
 		return nil, fmt.Errorf("collecting facts: %w", err)
 	}
@@ -139,7 +149,7 @@ func Extend(ctx context.Context, t Transport, facts *model.Facts, reqs []model.F
 	if err := checkCall("collecting facts", ctx, t, reqs); err != nil {
 		return err
 	}
-	c := &collector{t: t, live: t.Live(), facts: facts}
+	c := &collector{t: t, live: t.Live(), facts: facts, log: tracerOf(t)}
 	return c.serve("collecting facts", ctx, reqs)
 }
 
@@ -186,9 +196,12 @@ func (c *collector) serve(caller string, ctx context.Context, reqs []model.FactR
 			}
 			continue
 		}
+		name := FactName(r)
+		b := c.beginFact(name)
 		if err := c.collectOne(ctx, r); err != nil {
 			return err
 		}
+		c.endFact(b, name, r)
 		if err := c.lost(ctx); err != nil {
 			return fmt.Errorf("%s: %w", caller, err)
 		}
@@ -343,6 +356,8 @@ func cause(err error) string {
 		return "not a regular file"
 	case errors.Is(err, fs.ErrPermission):
 		return "permission denied"
+	case errors.Is(err, errTooSlow):
+		return errTooSlow.Error()
 	case errors.Is(err, context.DeadlineExceeded):
 		return "timed out"
 	case errors.Is(err, context.Canceled):
@@ -368,6 +383,11 @@ var commands = map[string]bool{
 	"apache2":    true,
 	"rpm":        true,
 	"ps":         true,
+	"dpkg-query": true, // which package a file belongs to
+	"apk":        true, // the same
+	"find":       true, // names below a directory. It hands them to stat, and in running.go to cat, awk and grep
+	"getcap":     true, // which programs have rights of their own
+	"tail":       true, // the end of an archive, where the names of its files stand
 	// Fixed install locations of source builds, tried when the name is not
 	// in the command path.
 	"/usr/local/nginx/sbin/nginx":  true,
@@ -414,6 +434,7 @@ func (c *collector) readFile(ctx context.Context, p string, maxBytes int64) ([]b
 		return nil, fmt.Errorf("%s: %w", p, errDenied)
 	}
 	if data, ok := c.memo.files[p]; ok {
+		c.fromMemory(p, len(data))
 		if int64(len(data)) > maxBytes {
 			return nil, fmt.Errorf("%s: %d bytes, cap %d: %w", p, len(data), maxBytes, ErrTooLarge)
 		}

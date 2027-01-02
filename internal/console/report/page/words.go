@@ -10,7 +10,6 @@ import (
 	"unicode/utf8"
 
 	"provaset/internal/console/core"
-	"provaset/internal/console/report/frozen"
 	"provaset/internal/model"
 )
 
@@ -169,6 +168,9 @@ func (b *builder) periodDays() int {
 	return int(z.Sub(a)/(24*time.Hour)) + 1
 }
 
+// daysLeft counts the days of the calendar until a date that a page shows.
+func (b *builder) daysLeft(t time.Time) int { return b.doc.DaysBetween(b.doc.AsOf, t) }
+
 // due writes a target date, and that it has passed.
 func (b *builder) due(t time.Time, long bool) []Span {
 	switch {
@@ -177,7 +179,7 @@ func (b *builder) due(t time.Time, long bool) []Span {
 	case t.After(b.doc.AsOf):
 		return text(Span{Text: b.day(t), Style: Whole})
 	}
-	n := frozen.Days(t, b.doc.AsOf)
+	n := b.doc.DaysBetween(t, b.doc.AsOf)
 	switch {
 	case !long:
 		return text(Span{Text: b.day(t) + ", late", Style: Attend | Whole})
@@ -230,13 +232,17 @@ func shortOS(os string) string {
 
 // platform names the release of a fix: "Debian 12".
 func platform(f core.Fix) string {
-	name := map[string]string{"debian": "Debian", "ubuntu": "Ubuntu", "rhel": "RHEL", "redhat": "RHEL", "alpine": "Alpine", "rocky": "Rocky Linux", "almalinux": "AlmaLinux", "amzn": "Amazon Linux",
-		"centos": "CentOS", "fedora": "Fedora", "sles": "SLES", "opensuse-leap": "openSUSE Leap", "ol": "Oracle Linux"}[f.Distro]
+	name := map[string]string{"debian": "Debian", "ubuntu": "Ubuntu", "rhel": "RHEL", "redhat": "RHEL", "alpine": "Alpine", "rocky": "Rocky Linux", "almalinux": "AlmaLinux", "almalinux-kitten": "AlmaLinux Kitten", "amzn": "Amazon Linux",
+		"centos": "CentOS", "fedora": "Fedora", "sles": "SLES", "sles_sap": "SLES for SAP", "sled": "SLED", "sl-micro": "SL Micro", "sle-micro": "SLE Micro", "opensuse-leap": "openSUSE Leap",
+		"opensuse-tumbleweed": "openSUSE Tumbleweed", "azurelinux": "Azure Linux", "mariner": "Azure Linux", "ol": "Oracle Linux"}[f.Distro]
 	if name == "" {
 		name = vis(f.Distro, 40)
 	}
 	if name == "" {
 		return ""
+	}
+	if f.Release == model.ReleaseAll {
+		return name // a distribution without releases
 	}
 	return strings.TrimSpace(name + " " + vis(f.Release, 40))
 }

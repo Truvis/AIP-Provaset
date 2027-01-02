@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"provaset/internal/console/core"
 	"provaset/internal/console/store"
@@ -108,8 +109,16 @@ func quote(path string) string { return `"` + path + `"` }
 
 // Backup writes a consistent copy of the database to a new file. The console
 // may be running. The copy does not contain the master key.
+//
+// The page about the console says when the last one was made. That it could not
+// be noted, for example because the data directory belongs to another user, is no
+// fault of the backup.
 func Backup(ctx context.Context, cfg *Config, output string) error {
-	return store.Backup(ctx, cfg.DatabaseFile(), output)
+	if err := store.Backup(ctx, cfg.DatabaseFile(), output); err != nil {
+		return err
+	}
+	noteBackup(cfg, output, time.Now())
+	return nil
 }
 
 // ResetPassword gives a user a one-time password and ends all their sessions.
@@ -125,6 +134,11 @@ func ResetPassword(ctx context.Context, cfg *Config, opts Options, user string, 
 	}
 	defer c.Close()
 	users, by := c.parts.services.Users, core.System("command line")
+	if off, err := disabled(ctx, users, by, user); err != nil {
+		return "", err
+	} else if off { // a password for it would be a promise that the sign-in does not keep
+		return "", fmt.Errorf("the account %s is disabled, so no password works. An admin can enable it in Settings, Users and teams. The admins are: %s", core.Visible(user, 100), admins(ctx, users, by))
+	}
 	password, err := users.ResetPassword(ctx, by, user)
 	if errors.Is(err, core.ErrNotFound) {
 		// Whoever can run this command can read the database as well, and may have
@@ -139,6 +153,24 @@ func ResetPassword(ctx context.Context, cfg *Config, opts Options, user string, 
 		return "", err
 	}
 	return password, nil
+}
+
+// disabled reports whether the account with a name or an id cannot sign in at all.
+func disabled(ctx context.Context, users core.Users, p core.Principal, user string) (bool, error) {
+	for page := (core.Page{Limit: core.MaxPageSize}); ; {
+		list, err := users.List(ctx, p, page)
+		if err != nil {
+			return false, err
+		}
+		for _, u := range list.Items {
+			if u.ID == user || core.UserNameKey(u.Name) == core.UserNameKey(user) {
+				return u.Disabled, nil
+			}
+		}
+		if page.Cursor = list.Next; page.Cursor == "" {
+			return false, nil
+		}
+	}
 }
 
 // admins names the users with the role admin, those that are disabled marked.

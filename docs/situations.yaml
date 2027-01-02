@@ -2608,7 +2608,7 @@ situations:
     you_can: "Go on"
     today: "yes"
     note: "The bar only. The message each day is stage 18"
-    test: {at: U, name: [internal/console/core.TestStopSentence, internal/console/web.TestPagesOfTheSample]}
+    test: {at: U, name: [internal/console/core.TestStopSentence, internal/console/web.TestStopWhileAScanRuns, internal/console/web.TestStopPages]}
     from: "SCAN_CONTROL 5.6"
   - id: self-23
     name: "Somebody lifts a stop"
@@ -2800,9 +2800,9 @@ situations:
     name: "Somebody switches a machine off or cancels while it waits or answers late"
     seen_by: "The machine as it is when its turn comes, and the end of the scan"
     does: stops
-    how: "A machine that is switched off is not contacted any more. A connection that a scan has opened ends with it, also before the login"
-    says: "The machine was switched off before its turn"
-    you_can: "Switch it on, then scan the rest"
+    how: "A machine that is paused is not contacted any more. A connection that a scan has opened ends with it, also before the login"
+    says: "The machine was paused before its turn"
+    you_can: "Let its scans go on, then scan the rest"
     today: "yes"
     test: {at: U, name: [internal/console/engine.TestSwitchedOffInTheQueue, internal/console/engine.TestCancelBeforeTheLogin]}
     from: "attack on version 1"

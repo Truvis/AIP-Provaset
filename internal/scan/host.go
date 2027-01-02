@@ -10,13 +10,16 @@ import (
 	"time"
 
 	"provaset/internal/collect"
+	"provaset/internal/device"
+	"provaset/internal/document"
 	"provaset/internal/eval"
 	"provaset/internal/model"
+	"provaset/internal/report"
 )
 
 // host scans a target that facts can be collected from.
-func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answers) {
-	t, err := s.open(ctx, tr.Target)
+func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answers, log *model.Tracer) {
+	t, err := s.open(ctx, tr.Target, log)
 	if err != nil {
 		tr.Error = err.Error()
 		return
@@ -26,7 +29,7 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 	s.step(tr.Target, StepRead)
 	var containers *model.Containers
 	facts, err := s.guard(ctx, t, func() (facts *model.Facts, err error) {
-		facts, containers, err = s.collect(ctx, t)
+		facts, containers, err = s.collect(ctx, t, log)
 		return facts, err
 	})
 	if err != nil {
@@ -43,23 +46,51 @@ func (s *scanner) host(ctx context.Context, tr *model.TargetReport, found *answe
 		return
 	}
 	s.step(tr.Target, StepCheck)
-	if s.opts.OnFacts != nil {
-		s.opts.OnFacts(tr.Target, facts)
+	begin := clock(log)
+	results := newResults(s.data.On(facts, s.started), facts)
+	options := s.evalFor(facts)
+	options.Trace = log
+	var took map[string]time.Duration
+	if s.opts.OnTimes != nil {
+		took = make(map[string]time.Duration, len(s.dets))
 	}
-	results := newResults(s.data, facts)
 	for _, det := range s.dets {
-		finding, err := evaluate(ctx, det, facts, s.eval)
+		began, from := clock(log), time.Now()
+		finding, err := evaluate(ctx, det, facts, options)
+		if took != nil {
+			took[det.ID] = time.Since(from)
+		}
 		if err != nil {
+			log.Add(model.TraceSteps, began, notRun(det.ID, err))
 			tr.DetectionsFailed = append(tr.DetectionsFailed, failed(det, err.Error()))
 			found.missing(det, err.Error())
 			continue
 		}
 		tr.DetectionsEvaluated++
 		*found = append(*found, Result{DetectionID: det.ID}) // finish knows the answer
-		results.answer(det, finding, eval.Decides(det, facts, s.eval))
+		results.answer(det, finding, eval.Decides(det, facts, options))
 	}
 	results.finish(tr, s.started)
+	j := newJudged(s)
+	if j.parts(ctx, facts); ctx.Err() != nil {
+		*tr = model.TargetReport{Target: tr.Target, Transport: tr.Transport, ID: tr.ID, Error: "comparing what was found: " + ctx.Err().Error()}
+		return
+	}
+	results.join(j, tr)
 	beside(tr, containers)
+	traceResults(log, begin, tr, results)
+	if took != nil {
+		s.opts.OnTimes(tr.Target, took)
+	}
+	users, err := s.inUse(ctx, t, facts, tr, results)
+	if err != nil {
+		*tr = model.TargetReport{Target: tr.Target, Transport: tr.Transport, ID: tr.ID, Error: err.Error()}
+		return
+	}
+	tr.ToFix = report.ToFix(tr.Findings, s.setting, users)
+	if s.opts.OnFacts != nil {
+		s.opts.OnFacts(tr.Target, facts)
+	}
 	if s.opts.OnResult != nil {
 		var earlier []Earlier
 		if s.opts.Earlier != nil {
@@ -82,7 +113,7 @@ func beside(tr *model.TargetReport, containers *model.Containers) {
 
 // open opens a transport and gives up when ctx ends. collect.Open has its own
 // connection time limit but takes no context.
-func (s *scanner) open(ctx context.Context, target string) (collect.Transport, error) {
+func (s *scanner) open(ctx context.Context, target string, log *model.Tracer) (collect.Transport, error) {
 	type result struct {
 		t   collect.Transport
 		err error
@@ -94,7 +125,9 @@ func (s *scanner) open(ctx context.Context, target string) (collect.Transport, e
 				ch <- result{nil, fmt.Errorf("internal error while connecting: %v", r)}
 			}
 		}()
-		t, err := s.opts.openTransport(target, s.opts.Open)
+		opts := s.opts.Open
+		opts.Trace = log
+		t, err := s.opts.openTransport(target, opts)
 		ch <- result{t, err}
 	}()
 	select {
@@ -160,38 +193,57 @@ func (s *scanner) guard(ctx context.Context, t collect.Transport, collect func()
 // in steps:
 //
 //  1. os and pkg, which every detection needs;
-//  2. the kernel fact, when a kernel is installed and rows name one: which
-//     of the installed kernels runs decides about its versions;
+//  2. the advisories that the package manager of the target keeps, on
+//     distributions whose advisories are not part of the content, and the
+//     kernel fact, when a kernel is installed and rows name one: which of the
+//     installed kernels runs decides about its versions. Then the programs and
+//     libraries outside of packages, of the kinds that rows speak about;
 //  3. the products of detections whose rows cannot be decided without them;
 //  4. the remaining requests of detections whose rows say "affected", and the
 //     programs of those whose package is not there. When one of these runs, its
 //     instances are read in another round;
-//  5. which containers run on the target, for the report alone.
+//  5. what the caller wants besides (Options.Also);
+//  6. which containers run on the target, for the report alone.
 //
 // The conditions of a detection are looked at only when the target is
 // affected by version, so the facts of all other detections would be read
 // from the target and then ignored. The verdicts are the same as with every
 // fact collected.
-func (s *scanner) collect(ctx context.Context, t collect.Transport) (*model.Facts, *model.Containers, error) {
+func (s *scanner) collect(ctx context.Context, t collect.Transport, log *model.Tracer) (*model.Facts, *model.Containers, error) {
 	facts, err := collect.Collect(ctx, t, nil)
 	if err != nil {
 		return nil, nil, err
+	}
+	if !s.data.Covers(facts.OS) {
+		if err := collect.Advisories(ctx, t, facts); err != nil {
+			return nil, nil, err
+		}
 	}
 	if s.kernelMatters(facts) {
 		if err := collect.Extend(ctx, t, facts, []model.FactRequest{{Fact: model.FactKernel}}); err != nil {
 			return nil, nil, err
 		}
 	}
+	if err := s.strayKernel(ctx, t, facts); err != nil {
+		return nil, nil, err
+	}
+	if err := collect.Parts(ctx, t, facts, s.data.HasParts, s.wantsPart); err != nil {
+		return nil, nil, err
+	}
+	options := s.evalFor(facts)
 	asked := map[string]bool{}
+	who := askers{}
 	var products []model.FactRequest
 	for _, det := range s.dets {
-		for _, r := range eval.Need(det, facts, s.eval) {
+		for _, r := range eval.Need(det, facts, options) {
+			who.add(log, r, det.ID)
 			if r.Fact == model.FactProduct && !asked[r.ID()] {
 				asked[r.ID()] = true
 				products = append(products, r)
 			}
 		}
 	}
+	log.SetAsked(who)
 	if len(products) > 0 {
 		if err := collect.Extend(ctx, t, facts, products); err != nil {
 			return nil, nil, err
@@ -199,10 +251,12 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport) (*model.Fact
 	}
 	served := map[model.FactRequest]bool{}
 	for {
+		who = askers{}
 		var rest []model.FactRequest
 		aside, wanted := map[string]bool{}, map[string]bool{}
 		for _, det := range s.dets {
-			for _, r := range eval.Need(det, facts, s.eval) {
+			for _, r := range eval.Need(det, facts, options) {
+				who.add(log, r, det.ID)
 				if !asked[r.ID()] && !served[r] {
 					rest = append(rest, r)
 					if leftBehind(det, r) {
@@ -213,6 +267,7 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport) (*model.Fact
 				}
 			}
 		}
+		log.SetAsked(who)
 		if len(rest) == 0 {
 			break
 		}
@@ -227,6 +282,9 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport) (*model.Fact
 		// nobody can say is no gap in what was read about the machine.
 		facts.Unknown = slices.DeleteFunc(facts.Unknown, func(u model.UnknownFact) bool { return aside[u.Path] && !wanted[u.Path] })
 	}
+	if err := s.also(ctx, t, facts, served); err != nil {
+		return nil, nil, err
+	}
 	// Only now is it known that nothing else is asked, so the processes are
 	// listed once more.
 	containers, err := collect.Last(ctx, t, facts, nil)
@@ -234,6 +292,33 @@ func (s *scanner) collect(ctx context.Context, t collect.Transport) (*model.Fact
 		return nil, nil, err
 	}
 	return facts, containers, nil
+}
+
+// also reads what the caller wants besides. A target that is no running system has
+// none of it.
+func (s *scanner) also(ctx context.Context, t collect.Transport, facts *model.Facts, served map[model.FactRequest]bool) error {
+	for _, r := range s.opts.Also {
+		if served[r] || !t.Live() {
+			continue
+		}
+		before := len(facts.Unknown)
+		if err := collect.Extend(ctx, t, facts, []model.FactRequest{r}); err != nil {
+			return err
+		}
+		if len(facts.Unknown) > before {
+			facts.Unknown = slices.DeleteFunc(facts.Unknown, func(u model.UnknownFact) bool { return slices.Contains(r.UnknownPaths(), u.Path) })
+		}
+	}
+	return nil
+}
+
+// wantsPart reports whether the content says anything about a program or a library.
+func (s *scanner) wantsPart(kind model.PartKind, name string) bool {
+	if len(s.data.About(kind, name)) > 0 {
+		return true
+	}
+	_, listed := s.data.Retired(model.RetiredProgram, name, s.started)
+	return listed && !kind.Library()
 }
 
 // union removes repeated requests and keeps the order of first use. Two kv
@@ -264,19 +349,43 @@ func Facts(ctx context.Context, target string, dets []*model.Detection, opts Opt
 		return nil, fmt.Errorf("%w: no facts can be collected from an http or https target, it is for probes only", ErrTarget)
 	}
 	s := newScanner(dets, opts)
+	if document.Understands(target) {
+		_, facts, err := s.readRecorded(target)
+		return facts, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, s.opts.TargetTimeout)
 	defer cancel()
-	t, err := s.open(ctx, target)
+	if device.Understands(target) {
+		return s.readDevice(ctx, target)
+	}
+	log := s.trace(target)
+	t, err := s.open(ctx, target, log)
 	if err != nil {
 		return nil, err
 	}
 	defer t.Close()
 	s.step(target, StepRead)
 	var reqs []model.FactRequest
+	who := askers{}
 	for _, det := range dets {
-		reqs = append(reqs, eval.Asks(det)...)
+		for _, r := range eval.Asks(det) {
+			who.add(log, r, det.ID)
+			reqs = append(reqs, r)
+		}
 	}
-	return s.guard(ctx, t, func() (*model.Facts, error) { return collect.Collect(ctx, t, union(reqs)) })
+	log.SetAsked(who)
+	return s.guard(ctx, t, func() (*model.Facts, error) {
+		asked := union(reqs)
+		facts, err := collect.Collect(ctx, t, asked)
+		if err != nil || len(s.opts.Also) == 0 {
+			return facts, err
+		}
+		served := map[model.FactRequest]bool{}
+		for _, r := range asked {
+			served[r] = true
+		}
+		return facts, s.also(ctx, t, facts, served)
+	})
 }
 
 // evaluate runs eval.Evaluate and turns a panic into an error, so that one

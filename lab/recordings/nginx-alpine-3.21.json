@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "name": "nginx-alpine-3.21",
+  "date": "2026-12-25",
+  "by": "lab",
+  "source": {
+    "image": "alpine@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab",
+    "package": "nginx 1.26.3-r6",
+    "setting": "as shipped"
+  },
+  "truth": {
+    "kind": "server",
+    "maker": "Alpine Linux",
+    "product": "Alpine Linux",
+    "version": "3.21",
+    "programs": [
+      {
+        "port": 80,
+        "product": "nginx",
+        "version": "1.26.3",
+        "package_version": "1.26.3-r6"
+      }
+    ]
+  },
+  "exchanges": [
+    {
+      "question": "web",
+      "port": 80,
+      "bytes": "SFRUUC8xLjEgNDAzIEZvcmJpZGRlbg0KU2VydmVyOiBuZ2lueC8xLjI2LjMNCkRhdGU6IEZyaSwgMjUgRGVjIDIwMjYgMjA6Mjk6MjIgR01UDQpDb250ZW50LVR5cGU6IHRleHQvaHRtbA0KQ29udGVudC1MZW5ndGg6IDE1Mw0KQ29ubmVjdGlvbjogY2xvc2UNCg0KPGh0bWw+DQo8aGVhZD48dGl0bGU+NDAzIEZvcmJpZGRlbjwvdGl0bGU+PC9oZWFkPg0KPGJvZHk+DQo8Y2VudGVyPjxoMT40MDMgRm9yYmlkZGVuPC9oMT48L2NlbnRlcj4NCjxocj48Y2VudGVyPm5naW54LzEuMjYuMzwvY2VudGVyPg0KPC9ib2R5Pg0KPC9odG1sPg0K"
+    }
+  ]
+}

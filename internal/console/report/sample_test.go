@@ -609,6 +609,7 @@ type fakeContent struct {
 	detections []*model.Detection
 	stale      bool
 	none       bool
+	signed     time.Time // zero is 18 hours ago
 }
 
 func readContent(t testing.TB) *fakeContent {
@@ -639,7 +640,7 @@ func (c *fakeContent) Status(context.Context, core.Principal) (core.ContentStatu
 	if c.none {
 		return core.ContentStatus{}, nil
 	}
-	return core.ContentStatus{Active: true, Info: model.ContentInfo{ContentVersion: 42, GeneratedAt: sampleNow.Add(-18 * time.Hour), Verified: true, Stale: c.stale, DetectionsLoaded: len(c.detections)}}, nil
+	return core.ContentStatus{Active: true, Info: model.ContentInfo{ContentVersion: 42, GeneratedAt: cmp.Or(c.signed, sampleNow.Add(-18*time.Hour)), Verified: true, Stale: c.stale, DetectionsLoaded: len(c.detections)}}, nil
 }
 
 func (c *fakeContent) Detections(_ context.Context, _ core.Principal, f core.DetectionFilter, _ core.Page) (core.List[core.DetectionRow], error) {

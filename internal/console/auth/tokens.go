@@ -172,17 +172,9 @@ func (a *Auth) Token(ctx context.Context, value string, c core.Client) (core.Pri
 		return core.Principal{}, refuse
 	}
 	if since := now.Sub(t.LastUsedAt); since >= touchEvery || t.LastUsedFrom != c.Address && since >= touchEvery/10 {
-		if err := a.Store.Update(ctx, func(tx core.Tx) error { return tx.TouchAPIToken(ctx, t.ID, now, c.Address) }); err != nil && !errors.Is(err, core.ErrNotFound) && !notStored(err) {
+		if err := a.Store.Update(ctx, func(tx core.Tx) error { return tx.TouchAPIToken(ctx, t.ID, now, c.Address) }); err != nil && !errors.Is(err, core.ErrNotFound) && !core.NotStored(err) {
 			return core.Principal{}, err
 		}
 	}
 	return p, nil
-}
-
-// notStored reports whether something could not be written for want of room. That a token
-// or a session was used is no reason to refuse a request that only reads. A session ends
-// earlier then, and never later.
-func notStored(err error) bool {
-	e := core.AsError(err)
-	return e != nil && e.Code == core.CodeUnavailable
 }

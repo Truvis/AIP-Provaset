@@ -11,11 +11,14 @@ import (
 
 	"provaset/internal/brand"
 	"provaset/internal/console/core"
+	"provaset/internal/console/report/docxout"
 	"provaset/internal/console/report/frozen"
 	"provaset/internal/console/report/htmlout"
 	"provaset/internal/console/report/lists"
+	"provaset/internal/console/report/mdout"
 	"provaset/internal/console/report/page"
 	"provaset/internal/console/report/pdfout"
+	"provaset/internal/console/report/pptxout"
 	"provaset/internal/model"
 	"provaset/internal/vercmp"
 )
@@ -44,6 +47,9 @@ type Options struct {
 	Store    core.Store
 	Content  core.Content
 	Notifier core.Notifier
+	// Vulnerabilities is the service of the console: it keeps the weeks of the trend. Without
+	// it a report has no trend.
+	Vulnerabilities *core.VulnService
 	// Retention is how long a finished report is kept that nobody marked to be
 	// kept (retention.report_days).
 	Retention time.Duration
@@ -57,11 +63,13 @@ type Service struct {
 	store     core.Store
 	content   core.Content
 	notifier  core.Notifier
+	vulns     *core.VulnService
 	retention time.Duration
 	now       func() time.Time
 	log       *slog.Logger
 	wake      chan struct{}
 	compare   model.CompareFunc
+	listing   chan struct{} // see AllData
 	// looked is when the worker looked at the plans last, by the clock.
 	looked time.Time
 	// maxFindings is MaxFindings outside of tests.
@@ -70,7 +78,7 @@ type Service struct {
 
 // New makes the service.
 func New(o Options) *Service {
-	s := &Service{store: o.Store, content: o.Content, notifier: o.Notifier, retention: o.Retention, now: o.Now, log: o.Log, wake: make(chan struct{}, 1), compare: vercmp.Compare}
+	s := &Service{store: o.Store, content: o.Content, notifier: o.Notifier, vulns: o.Vulnerabilities, retention: o.Retention, now: o.Now, log: o.Log, wake: make(chan struct{}, 1), listing: make(chan struct{}, 1), compare: vercmp.OfUpdates}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -169,6 +177,15 @@ func checkReferences(ctx context.Context, r core.Reader, def core.ReportDefiniti
 			return err
 		}
 	}
+	if def.LogoID != "" {
+		_, _, err := r.ReportLogo(ctx, def.LogoID)
+		if err := missing("logo_id", "The logo", err); err != nil {
+			return err
+		}
+	}
+	if err := checkPicks(ctx, r, def.Picks, &p); err != nil {
+		return err
+	}
 	for _, id := range def.Scope.Machines {
 		m, err := r.Machine(ctx, id)
 		if err == nil && m.Removed() {
@@ -197,19 +214,22 @@ func (s *Service) queue(ctx context.Context, tx core.Tx, p core.Principal, def c
 	owners := []string{""}
 	if def.PerOwner {
 		var err error
-		if owners, err = ownersOf(ctx, tx, def.Scope); err != nil {
+		if owners, err = ownersFor(ctx, tx, def); err != nil {
 			return nil, err
 		}
-		if len(owners) == 0 {
-			return nil, core.Invalidf("per_owner", "No machine and no open finding of the scope has an owner, so there is nobody to make a report for.")
-		}
-		if len(owners) > maxPerOwner {
-			return nil, core.Invalidf("per_owner", "The scope has %d owners. One run makes at most %d reports.", len(owners), maxPerOwner)
-		}
+	}
+	settings, err := readSettings(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	def.PageSize = paperOf(def, settings, trigger == core.TriggerAPI)
+	keep := s.retention
+	if settings.KeepDays > 0 {
+		keep = time.Duration(settings.KeepDays) * 24 * time.Hour
 	}
 	var out []core.Report
 	for _, o := range owners {
-		r := core.Report{ID: core.NewID(), Definition: def, Owner: o, PlanID: planID, RequestedBy: p.Actor(), Trigger: trigger, State: core.ReportQueued, Files: []core.ReportFile{}, CreatedAt: now, ExpiresAt: now.Add(s.retention)}
+		r := core.Report{ID: core.NewID(), Definition: def, Owner: o, PlanID: planID, RequestedBy: p.Actor(), Trigger: trigger, State: core.ReportQueued, Files: []core.ReportFile{}, CreatedAt: now, ExpiresAt: now.Add(keep)}
 		if err := tx.InsertReport(ctx, r); err != nil {
 			return nil, err
 		}
@@ -226,13 +246,47 @@ func (s *Service) queue(ctx context.Context, tx core.Tx, p core.Principal, def c
 	return out, nil
 }
 
-// ownersOf lists who owns a machine or an open finding of a scope.
-func ownersOf(ctx context.Context, r core.Reader, scope core.Scope) ([]string, error) {
-	c := &collector{ctx: ctx, r: r, def: core.ReportDefinition{Scope: scope}}
+// paperOf is the paper of a report. What an admin has chosen counts for all of them, also for a
+// template or a plan of before, but not for a program that names a paper itself.
+func paperOf(def core.ReportDefinition, settings core.ReportSettings, program bool) core.PageSize {
+	if settings.PageSize == "" || program && def.PageSize != "" {
+		return def.PageSize
+	}
+	return settings.PageSize
+}
+
+// Owners are those that one report for each owner is made for, "" for the one about the
+// machines that nobody owns. It comes last.
+func (s *Service) Owners(ctx context.Context, def core.ReportDefinition) ([]string, error) {
+	return get(ctx, s, func(r core.Reader) ([]string, error) { return ownersFor(ctx, r, def) })
+}
+
+func ownersFor(ctx context.Context, r core.Reader, def core.ReportDefinition) ([]string, error) {
+	owners, err := ownersOf(ctx, r, def)
+	switch n := len(owners); {
+	case err != nil:
+		return nil, err
+	case n == 0 || n == 1 && owners[0] == "":
+		return nil, core.Invalidf("per_owner", "None of these machines has an owner, so there is nobody to make a report for.")
+	case n > maxPerOwner:
+		return nil, core.Invalidf("per_owner", "These machines have %d owners. One run makes at most %d reports.", n, maxPerOwner)
+	}
+	return owners, nil
+}
+
+// ownersOf lists who owns a machine of a scope, and "" at the end when nobody owns one of them:
+// every machine is in one of the reports. A report of a type that counts findings is about the
+// findings of its owner, who can have one on a machine of somebody else.
+func ownersOf(ctx context.Context, r core.Reader, def core.ReportDefinition) ([]string, error) {
+	def.PerOwner = false // who is inside does not depend on it
+	c := &collector{ctx: ctx, r: r, def: def}
 	seen := map[string]bool{}
 	var out []string
+	free := false
 	add := func(name string) {
-		if key := strings.ToLower(name); name != "" && !seen[key] {
+		if key := strings.ToLower(name); name == "" {
+			free = true
+		} else if !seen[key] {
 			seen[key] = true
 			out = append(out, name)
 		}
@@ -250,10 +304,11 @@ func ownersOf(ctx context.Context, r core.Reader, scope core.Scope) ([]string, e
 	if err != nil {
 		return nil, err
 	}
-	// Somebody can own a finding on a machine of somebody else.
-	names, err := r.Owners(ctx)
-	if err != nil {
-		return nil, err
+	var names []string
+	if !def.Type.Counted() {
+		if names, err = r.Owners(ctx); err != nil {
+			return nil, err
+		}
 	}
 	for _, name := range names {
 		if seen[strings.ToLower(name)] {
@@ -273,6 +328,9 @@ func ownersOf(ctx context.Context, r core.Reader, scope core.Scope) ([]string, e
 		}
 	}
 	slices.SortFunc(out, func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) })
+	if free {
+		out = append(out, "")
+	}
 	return out, nil
 }
 
@@ -296,7 +354,7 @@ func (s *Service) Download(ctx context.Context, p core.Principal, id string, for
 	case core.ReportFailed:
 		return none, core.Conflictf("This report could not be made, so it has no files.")
 	}
-	if !slices.Contains(core.ReportFormats(r.Definition.Type), format) {
+	if !slices.Contains(core.ReportFormatsOf(r.Definition), format) {
 		return none, core.Invalidf("format", "This kind of report has no file of this format.")
 	}
 	file, data, err := s.file(ctx, r, format)
@@ -353,15 +411,17 @@ type renderedFile struct {
 
 // render makes one file from a document. raw is the document as it is stored.
 func (s *Service) render(ctx context.Context, doc *frozen.Document, raw []byte, format core.ReportFormat) (renderedFile, error) {
+	if doc.Work != nil && format != core.FormatJSON {
+		return s.renderWork(ctx, doc, format)
+	}
 	out := renderedFile{}
 	out.RenderedFile = core.RenderedFile{ReportFile: core.ReportFile{Format: format, Name: fileName(doc, format), Renderer: brand.Full(), MadeAt: s.time()}}
 	var b bytes.Buffer
 	switch format {
 	case core.FormatJSON:
 		out.Contents = raw
-		if l, ok := lists.Main(doc); ok {
-			out.Rows, out.TotalRows = l.Len, l.Len
-		}
+		n := lists.Total(doc)
+		out.Rows, out.TotalRows = n, n
 		return out, nil
 	case core.FormatCSV:
 		n, err := lists.CSV(&b, doc)
@@ -374,21 +434,29 @@ func (s *Service) render(ctx context.Context, doc *frozen.Document, raw []byte, 
 		if err != nil {
 			return out, err
 		}
-		n, err := lists.XLSX(&b, doc, page.Summary(p))
+		n, err := lists.XLSX(&b, doc, page.Summary(p), page.Titles(doc))
 		if err != nil {
 			return out, err
 		}
 		out.Rows, out.TotalRows = n, n
-	case core.FormatHTML, core.FormatPDF:
+	case core.FormatHTML, core.FormatPDF, core.FormatDOCX, core.FormatPPTX, core.FormatMarkdown:
 		p, err := page.Build(doc, core.MaxReportRows)
 		if err != nil {
 			return out, err
 		}
 		out.Rows, out.TotalRows = p.Rows, p.TotalRows
-		if format == core.FormatHTML {
+		letter := doc.PageSize == core.PageLetter
+		switch format {
+		case core.FormatHTML:
 			err = htmlout.Write(&b, p)
-		} else {
-			out.pages, err = pdfout.Write(ctx, &b, p, pdfout.Options{Letter: doc.PageSize == core.PageLetter, At: doc.AsOf})
+		case core.FormatPDF:
+			out.pages, err = pdfout.Write(ctx, &b, p, pdfout.Options{Letter: letter, At: doc.AsOf})
+		case core.FormatDOCX:
+			err = docxout.Write(ctx, &b, p, docxout.Options{Letter: letter, At: doc.AsOf})
+		case core.FormatPPTX:
+			out.Rows, err = pptxout.Write(ctx, &b, p, pptxout.Options{At: doc.AsOf, Every: doc.Type == core.ReportCustom})
+		default:
+			err = mdout.Write(&b, p)
 		}
 		if err != nil {
 			return out, err
@@ -403,8 +471,11 @@ func (s *Service) render(ctx context.Context, doc *frozen.Document, raw []byte, 
 // fileName is the name for a download. It says what is inside and which report
 // it belongs to, and has no text that people typed.
 func fileName(doc *frozen.Document, format core.ReportFormat) string {
+	if doc.Work != nil {
+		return strings.ReplaceAll(strings.ToLower(core.ReportTypeLabel(doc.Type)), " ", "-") + "-" + doc.AsOf.UTC().Format(time.DateOnly) + "-" + page.Number(doc.ID) + "." + string(format)
+	}
 	what := string(doc.Type)
-	if format == core.FormatCSV {
+	if format == core.FormatCSV && doc.Type != core.ReportCustom {
 		what = strings.TrimSuffix(page.ListFile(doc.Type), ".csv")
 	}
 	return "report-" + page.Number(doc.ID) + "-" + what + "-" + doc.AsOf.UTC().Format(time.DateOnly) + "." + string(format)

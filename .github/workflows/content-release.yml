@@ -37,10 +37,11 @@
 # Two indexes with one version would make scanners refuse the second one.
 #
 # Guards against a loop:
-#   - The trigger watches content/detections/**, content/platforms.json and the
-#     approvals on the default branch only. The release pull request changes
-#     content/index.json and content/index.json.sig, which are none of these,
-#     so merging it does not start this workflow.
+#   - The trigger watches content/detections/**, content/platforms.json,
+#     content/retired.json, content/intel/tti.json, content/intel/provaset.json
+#     and the approvals on the default branch only. The release pull request
+#     changes content/index.json and content/index.json.sig, which are none of
+#     these, so merging it does not start this workflow.
 #   - A step fails the run if the release changed any other file.
 #   - The jobs run on the default branch only and never for a push made by
 #     the Actions bot.
@@ -64,6 +65,9 @@ on:
     paths:
       - "content/detections/**"
       - "content/platforms.json"
+      - "content/retired.json"
+      - "content/intel/tti.json"
+      - "content/intel/provaset.json"
       - "content/approvals/*/approval.json"
   workflow_dispatch:
     inputs:

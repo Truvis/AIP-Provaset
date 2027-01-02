@@ -107,8 +107,25 @@ network:
   # notifications.
   notification_networks: []
 
-  # Networks that an operator may search for machines. Each must lie inside an
+  # Networks that an operator may search for devices. Each must lie inside an
   # allowed network. One run covers at most a /20. Empty: discovery is off.
+  # An entry is a network alone, or one with a name and rules of its own:
+  #   discovery_networks:
+  #     - 10.20.0.0/24
+  #     - name: Office
+  #       network: 10.30.0.0/16
+  #       profile: normal             # lists-only, careful (the usual one) or normal
+  #       hours: "19:00-06:00"        # when it may be searched
+  #       days: [mon, tue, wed, thu]  # the days on which these hours begin
+  #       zone: Europe/Berlin         # UTC when it is missing
+  #     - name: Plant 2
+  #       network: 10.40.0.0/16
+  #       profile: lists-only
+  # careful: 20 contacts in a second, one at a time for each device, a second
+  # apart. normal: up to 200 in a second (50 as long as firewall_between is not
+  # set to false), and a longer look at servers. Mark factories, building
+  # controls and hospitals as lists-only: nothing of the console ever sends a
+  # packet there, no scan either.
   discovery_networks: []
 
 # Filesystems that can be scanned offline, for example an unpacked image or

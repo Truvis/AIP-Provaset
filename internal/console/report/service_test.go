@@ -433,7 +433,7 @@ func TestOneReportPerOwner(t *testing.T) {
 			}
 		}
 	}
-	if !seen[team] || !seen["Web"] || seen[""] {
+	if !seen[team] || !seen["Web"] || !seen[""] {
 		t.Errorf("reports for %v", seen)
 	}
 	// A report about a period knows owners too.
@@ -454,14 +454,8 @@ func TestOneReportPerOwner(t *testing.T) {
 		}
 	}
 	all := b.document(t, b.make(t, core.ReportDefinition{Type: core.ReportTechnical, Formats: []core.ReportFormat{core.FormatJSON}}))
-	nobody := 0
-	for _, f := range all.FindingList {
-		if f.Owner == "" {
-			nobody++
-		}
-	}
-	if total+nobody != len(all.FindingList) {
-		t.Errorf("%d findings in the reports of owners and %d of nobody, %d in all", total, nobody, len(all.FindingList))
+	if total != len(all.FindingList) { // the last report has what nobody owns
+		t.Errorf("%d findings in the reports, %d in all", total, len(all.FindingList))
 	}
 }
 
@@ -478,14 +472,7 @@ func TestOldReportsGoUnlessKept(t *testing.T) {
 	b.clock = sampleNow.Add(400*day + time.Hour)
 	b.svc.step(ctx)
 	b.report(t, one.ID) // the clock can be wrong: the console has never been seen near this day
-	b.do(t, func(tx core.Tx) error {
-		for at := b.clock.Add(-4 * day); !at.After(b.clock); at = at.Add(12 * time.Hour) {
-			if err := core.NoteClock(ctx, tx, at); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
+	b.evenClock(t)
 	b.svc.step(ctx)
 	_, err := b.svc.Get(ctx, operator, one.ID)
 	wantCode(t, err, core.CodeNotFound)
@@ -823,3 +810,17 @@ func TestSettingsNameDomains(t *testing.T) {
 }
 
 func digest(data []byte) string { return sha(data) }
+
+// evenClock lets the console be seen for four days up to its clock. Before that nothing
+// goes for its age.
+func (b *bench) evenClock(t *testing.T) {
+	t.Helper()
+	b.do(t, func(tx core.Tx) error {
+		for at := b.clock.Add(-4 * day); !at.After(b.clock); at = at.Add(12 * time.Hour) {
+			if err := core.NoteClock(ctx, tx, at); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}

@@ -94,3 +94,43 @@ func (f *Facts) LeaveOutValues() {
 		}
 	}
 }
+
+// LeftOut reports whether LeaveOutValues was here before: an answer that depends on a
+// setting can be another one then.
+func (f *Facts) LeftOut() bool {
+	found := false
+	see := func(list ...string) {
+		for _, v := range list {
+			found = found || v == LeftOut
+		}
+	}
+	if f.Nginx != nil {
+		for _, d := range f.Nginx.Directives {
+			see(d.Name)
+			see(d.Args...)
+		}
+	}
+	for _, v := range f.SSHD {
+		see(v)
+	}
+	for _, keys := range f.KV {
+		for key, list := range keys {
+			see(key)
+			see(list...)
+		}
+	}
+	for _, group := range f.settingGroups() {
+		for _, list := range group {
+			for _, s := range list {
+				see(s.Value)
+				see(s.Args...)
+			}
+		}
+	}
+	for _, list := range f.Instances {
+		for _, x := range list {
+			see(x.Args...)
+		}
+	}
+	return found
+}

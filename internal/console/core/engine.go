@@ -19,9 +19,15 @@ type Engine interface {
 	// CancelScan stops the running machines of a scan. The caller has
 	// cancelled the queued ones in the store.
 	CancelScan(scanID string)
+	// CancelTarget ends the work on one machine of a scan. why is what its place in the scan
+	// says then. A machine that is just about to start ends before its first connection.
+	CancelTarget(scanID string, position int, why string)
 	// Phases says what is being done on the machines of a scan that run now,
 	// by position.
 	Phases(ctx context.Context, scanID string) (map[int]ScanPhase, error)
+	// Log returns the log of a machine that is being scanned, with the lines after a
+	// number. It is nil when the machine does not run in this process.
+	Log(ctx context.Context, scanID string, position, after int) (*LiveLog, error)
 	// FetchHostKey connects, reads the host key and hangs up before any
 	// authentication. The result has no id and no state.
 	FetchHostKey(ctx context.Context, m Machine) (HostKey, error)

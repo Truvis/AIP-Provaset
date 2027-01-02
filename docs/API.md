@@ -24,7 +24,13 @@ Every package below is written and tested on its own. Status of the whole, on 25
 | `internal/collect` | Transports and fact collectors. All four transports are run by the lab, `local:` by its unit tests and by hand only |
 | `internal/content` | Content sources, verification, state |
 | `internal/rows` | Bundles of feed data: reading, lookup, decision for one host (section 8.1) |
+| `internal/makers` | Rows about systems, programs and libraries: reading and the decision for one version (section 8.2) |
+| `internal/scheme` | Comparison of their versions (section 8.2) |
+| `internal/windows`, `internal/document` | Windows: rows, the rule for a build, and the file that a machine records about itself |
+| `internal/device` | The ways of asking a device for its version. A table without an entry yet (section 8.2) |
 | `internal/kernels` | Which packages hold a kernel, under which name the feeds know it, which one runs (section 8.1) |
+| `internal/kernelparts` | In which part of the kernel each flaw is: reading the file of the content, and the answer for one machine (section 8.3) |
+| `internal/inuse` | What a machine does with the thing that a flaw is in, and the list of what it runs and has (section 8.3) |
 | `internal/probe` | HTTP fingerprints and their safe-check |
 | `internal/report` | JSON and table output, exit code of a report |
 | `internal/scan` | Orchestration of a scan (section 11) |
@@ -38,12 +44,12 @@ Every package below is written and tested on its own. Status of the whole, on 25
 
 ```go
 const BaseURL = "https://provaset.example/schema/"
-const DetectionID, IndexID, FactsID, ReportID, BundleID, CatalogueID   // schema $ids
+const DetectionID, IndexID, FactsID, ReportID, BundleID, CatalogueID, IntelID   // schema $ids
 const SignatureRef, PublicKeyRef, PrivateKeyRef                // IndexID + "#/$defs/..."
 const FactRequestRef, ProbeRef, FindingRef
 const RowsHeaderRef, RowsLineRef, MetaHeaderRef, MetaLineRef, SignalsRef   // BundleID + "#/$defs/..."
 
-var Detection, Index, Facts, Report, Bundle, Catalogue []byte   // embedded schema files
+var Detection, Index, Facts, Report, Bundle, Catalogue, Intel []byte   // embedded schema files
 func All() map[string][]byte                                    // by $id
 
 func Validate(ref string, doc []byte) error                     // nil, *schema.Error, or a parse/compile error
@@ -97,13 +103,15 @@ Fixtures for your own tests: `schema/testdata/valid/*.json`, `schema/testdata/in
 
 ```go
 const SchemaVersion = "1.0"              // of detections
-const IndexSchema10, IndexSchema11, IndexSchema12 = "1.0", "1.1", "1.2"
-const ReportSchemaVersion = "1.1"
-const EngineVersion = "0.4.0"
+const IndexSchema10, IndexSchema11, IndexSchema12, IndexSchema13, IndexSchema14 = "1.0", "1.1", "1.2", "1.3", "1.4"
+const ReportSchemaVersion = "1.3"
+const EngineVersion = "0.5.0"
 const IndexMinEngine11 = "0.2.0"         // lowest min_engine of an index of version 1.1
 const IndexMinEngine12 = "0.3.0"         // and of version 1.2
+const IndexMinEngine13, IndexMinEngine14 = "0.5.0", "0.5.0"
 const MaxIndexBytes, MaxSignatureBytes, MaxDetectionBytes      // 5 MB, 16 KB, 256 KB
 const MaxBundleBytes, MaxBundleRawBytes, MaxBundlesRawBytes    // 32 MB packed, 64 MB unpacked, 512 MB all together
+const MaxIntelBytes                                            // 4 MB, links to threat reports
 const ExitOK, ExitFindings, ExitError, ExitContent = 0, 1, 2, 3
 var   ErrNotImplemented
 
@@ -299,7 +307,7 @@ type Index struct {
     Withdrawn []Withdrawn                                                     // schema version 1.2
 }
 type Withdrawn struct { ID, Reason string }                      // nothing is reported under the id. Revoked takes back our own detection only
-type BundleKind string                                           // BundleRows, BundleMeta, BundleSignals
+type BundleKind string                                           // BundleRows, BundleMeta, BundleSignals, BundleIntel (schema version 1.3)
 type Bundle struct {
     Path string; Kind BundleKind; SHA256 string; Size, RawSize int64; Records int
     Distro, Release string; Complete *bool; Year string
@@ -336,17 +344,29 @@ type Finding struct {
     Severity Severity; Priority Level; Lowering string; Tier Tier; KEV, Reviewed bool
     Review string                    // feed data: who approved the batch, or that nobody did
     Exploited *Exploited             // the entry in the CISA catalogue
+    ThreatReports []ThreatReport     // published reports that prove the exploitation. They do not set KEV
     MatchedRow *Row; Package, InstalledVersion, FixedVersion string
     Affected []AffectedPackage       // every affected package, to group findings by update
     NoStatement bool                 // not in the JSON: version_unknown only because no row is for the release
     Undecided []string               // not in the JSON: the source packages that kept the answer at version_unknown
     Evidence []FactValue; MissingFacts []string
     MitigationsApplied, Notes []string; References []Reference
+    InUse *Use                       // SPEC 5.4. Nil: the finding is about nothing installed, or nobody looked
 }
 type FindingKind string              // FindingDetection, FindingRows, FindingPlatform
 const PlatformEOLID = "PLATFORM-EOL"
 type AffectedPackage struct { Source string; Ecosystem Ecosystem; Module, Package, InstalledVersion, FixedVersion, Subscription string; InstalledIsHigher bool }
 type Exploited struct { Added, Due string; Ransomware bool }
+type ThreatReport struct {
+    Publisher, Report, Title, URL string
+    Activity string                  // ActivityExploited or ActivityObserved
+    LastReported, AsOf string        // LastReported is a day, a month or ""
+    Proofs []string
+    LinkedBy string                  // LinkedByRule or LinkedByPerson
+    ConfirmedBy, ConfirmedOn string; ReadAt time.Time
+}
+func (ThreatReport) Statement() string   // "Exploited in the wild, latest activity in the report 2 November 2026, as of 24 December 2026. TRUV.IS TT-20261021-129"
+func (*Finding) KnownExploited() bool    // anybody says so. For the order of work
 type FactValue struct { Path string; Value any }
 type Counts struct { Exposed, Potential, AffectedExposureUnknown, AffectedNotExposed, VersionUnknown, NotAffected, NotApplicable int }
 type SkippedDetection struct { ID, Path, Reason string }
@@ -377,7 +397,20 @@ type TargetReport struct {
     RowData *RowData                 // what version rows said. Nil for http targets
     Containers *Containers           // containers that were noticed and not looked into. Nil for rootfs: and http targets
     Incomplete []string              // why the version checks do not cover everything, in sentences
+    ToFix []ToFix                    // what somebody does about the findings, in this order (SPEC 5.5)
+    Inventory *Inventory             // what runs, what listens, the kernel and every package. Nil when nothing was read
 }
+type Use struct { State UseState; How UseHow; Part string }     // StateOf works on nil: UseNotKnown
+type UseState string                 // UseNow, UseNotKnown, UseOnDisk, UseBlocked, UseNotInstalled, UseNotBuilt: UseStates()
+type UseCounts struct { InUse, NotKnown, OnDisk, Blocked, NotInstalled, NotBuilt int }   // Add, Get, Set, Merge, Total, Counting
+func CountsNow(u *Use, attacked bool) bool                      // in use, not known, can be started by every account, or attacked and on the disk
+type ToFix struct {
+    Kind ToFixKind; Possible bool; Package, Module, Installed, Place string; Kernel bool; Version, FixedVersion string; FixedVersions []string
+    Subscription string; InstalledIsHigher bool; Title string
+    Severity, Highest Level; InUseNow bool; Flaws int; Use UseCounts; Attacked int; AttackedUse UseCounts; AttackedIDs, First []string
+    Programs []string; Reach Reach; Restart ToFixStart
+}
+type Inventory struct { Complete bool; Programs []RunningProgram; Ports []OpenPort; Kernel *KernelPartsFact; Packages []InventoryPackage; NotKnown []string }
 type Containers struct { Count int; Engines []ContainerEngine; Unknown string }   // Open, Short, Gap, Reason, Text. All work on nil
 type ContainerEngine struct { Name string; Count int }                            // EngineDocker, ... EngineNotKnown: ContainerEngines()
 const RunningContainers              // the entry of RowData.NotChecked that stands for them
@@ -456,6 +489,7 @@ type Options struct {
     ContentExpired bool                // content older than its expiry
     Compare        model.CompareFunc   // nil means vercmp.Compare
     Feeds          Feeds               // the version rows of the content, nil without any. *rows.Data fits
+    Trace          *model.Tracer       // the log: rows, conditions and the verdict. The finding is the same without it
 }
 type Feeds interface {
     Known(distro, source string) []origin.Release                                       // versions that the releases have published
@@ -507,6 +541,7 @@ type OpenOptions struct {
     SSHHostKeyTypes []string            // key types to ask the server for, with SSHHostKey only
     Dial func(ctx context.Context, network, address string) (net.Conn, error)          // nil: a plain connection
     ConnectTimeout time.Duration; DockerPath string; Warn io.Writer
+    Trace *model.Tracer; SSHKeyName string   // the log: connection, commands, files, facts. The name of the key for it
 }
 
 func Open(target string, opts OpenOptions) (Transport, error)   // local:, rootfs:/path, ssh://user@host[:port], docker:<container>
@@ -518,6 +553,10 @@ func Collect(ctx context.Context, t Transport, reqs []model.FactRequest) (*model
 func Extend(ctx context.Context, t Transport, facts *model.Facts, reqs []model.FactRequest) error
 func Last(ctx context.Context, t Transport, facts *model.Facts, reqs []model.FactRequest) (*model.Containers, error)   // Extend for the last questions, and which containers run
 func ValidateRequest(r model.FactRequest) error                 // implemented: wraps r.Validate()
+func Running(ctx context.Context, t Transport, facts *model.Facts, wanted []string) *model.RunningFact       // what runs, and what is known about the packages in wanted. Nil offline. Never an error: see NotKnown
+func KernelParts(ctx context.Context, t Transport, facts *model.Facts, missing func(*kernelparts.Machine) bool) (*kernelparts.Machine, *model.KernelPartsFact)
+func KernelOf(ctx context.Context, t Transport, facts *model.Facts) *model.KernelPartsFact  // one command, for a kernel without flaws and for a container
+func Lost(t Transport) error                                    // ErrConnectionLost when the connection has ended by itself
 
 var ErrOffline, ErrTooLarge, ErrCommandNotFound, ErrUnsupportedTarget
 const DefaultCommandTimeout, DefaultMaxFileBytes, DefaultMaxOutputBytes   // 15 s, 1 MB, 8 MB
@@ -549,6 +588,7 @@ type PullOptions struct {
     Checks        string             // names what Validate and SelfTest do and the program that does it. "" remembers nothing
     MaxContentAge time.Duration      // 0 means stale content is used and flagged
     Now           func() time.Time   // nil means time.Now
+    Keep          func(version int64) bool   // which older versions stay for LoadVersion. nil: none
     HTTPClient    *http.Client
 }
 type Set struct {
@@ -573,6 +613,7 @@ type SetStatus struct {
 func Pull(ctx context.Context, opts PullOptions) (*Set, error)
 func LoadActive(stateDir string) (*Set, error)
 func LoadActiveChecked(stateDir string, v Validator, name string) (*Set, error)   // LoadActive and Revalidate, without the files that passed before
+func LoadVersion(stateDir string, version int64, v Validator, name string) (*Set, error)   // one that Keep has kept, checked in the same way
 func LoadDir(dir string, allowUnsigned bool) (*Set, error)      // keys from <dir>/keys
 func LoadDirTrusted(dir, trustDir string) (*Set, error)         // keys from the scanner's own directory
 func CheckSource(source string) error                           // form only, fetches nothing
@@ -626,7 +667,9 @@ func (*Data) HasRows() bool
 func (*Data) Covers(os *model.OSFact) bool                       // there are rows for the release
 func (*Data) Complete(os *model.OSFact) bool                     // and its feed was read in full
 func (*Data) KEV(id string) (KEV, bool)
-func (*Data) Mark(f *model.Finding, id string)                   // writes the KEV entry of a CVE into a finding
+func (*Data) ThreatReports(id string) []model.ThreatReport
+func (*Data) WithoutThreatReports() *Data                        // the same data, for who does not want them
+func (*Data) Mark(f *model.Finding, id string)                   // writes the KEV entry and the threat reports of a CVE into a finding
 func (*Data) Known(distro, source string) []origin.Release       // for eval.Options.Feeds
 func (*Data) Claims(id, distro string, p origin.Package, module string) []origin.Claim
 func (*Data) Support(os *model.OSFact) (model.PlatformSupport, bool)
@@ -689,6 +732,77 @@ func Missing(distro, release, source, image string, installed []string) string  
 - `Host` looks up what is installed. Its cost does not depend on the number of CVEs that are loaded. `Data` is read-only once it is built, so all targets of a scan share it.
 - `go test ./internal/rows -run xxx -bench .` measures loading and one host on invented data of the size of the real feeds. `PROVASET_BENCH_BUNDLES` and `PROVASET_BENCH_FACTS` name a content directory and a facts document to use instead.
 
+### 8.2 Rows about something else than packages
+
+```go
+// scheme: one way of writing versions for each maker
+func Get(name string) (*Scheme, bool)
+func Names() []string
+func (*Scheme) Parse(version string) (Key, bool)                 // false: no version of this scheme
+func Compare(a, b Key) (order int, ok bool)                      // ok is false for versions that are not comparable
+func (*Scheme) Branch(k Key) []Part
+func CompareBranches(a, b []Part) int
+
+// makers: a file about a system, a program or libraries
+func Parse(raw []byte) (*File, error)
+func (*File) Judge(name string, q Question) (said []Said, known bool, err error)
+type Question struct { Version string; Patches []string; System, Branch string; KBs []string }   // nil Patches: nobody looked
+type Said struct { ID cve.ID; Answer Answer; Fixed, Later string; Unless []model.Unless; Why string }
+const Affected, Unknown, Good
+
+// rows: what the scanner asks for
+func (*Data) Windows(os *model.OSFact) (*windows.File, *Loaded)
+func (*Data) System(id string) *Maker                            // "fortios"
+func (*Data) About(kind model.PartKind, name string) []*Maker    // every file that speaks about a program or a library
+func (*Data) HasParts(kind model.PartKind) bool
+func (*Data) Retired(kind model.RetiredKind, value string, now time.Time) (model.Retired, bool)
+
+// device and collect: the tables of the ways in
+type Way struct { Prefix, Transport string; Check func(string) error; Read func(context.Context, string, Options) (*model.Facts, error) }
+type PartReader struct { Kind model.PartKind; Read func(ctx context.Context, t Transport, facts *model.Facts, want func(string) bool) ([]model.Part, []model.UnknownFact, error) }
+```
+
+`internal/scan/judged.go` joins them into the findings of a target. `docs/PLATFORMS.md` section 5.5 says how to add a way in.
+
+### 8.3 What is in use: `internal/kernelparts` and `internal/inuse`
+
+```go
+// kernelparts: the file kernel.jsonl.gz (SPEC 7.5)
+func Parse(entry model.Bundle, raw []byte) (*Map, error)
+func (*Map) TreeFor(distro, source, version string) (Place, bool)      // the build rules for a kernel that runs. ok is false without any
+func (*Map) Judge(id string, at Place, m *Machine) model.Use           // what the machine does with the part that a flaw is in
+func (*Map) Missing(id string, at Place, m *Machine) bool              // a part is looked for that was built and is not on the disk
+type Place struct { Index int; Tree Tree; Proven, Older bool }         // Older: the tree of another minor release of Red Hat
+type Machine struct {                                                  // what the machine told. Nil maps are "not read"
+    Loaded, BuiltIn, OnDisk, Built map[string]bool; Settings map[string]byte   // 'y', 'm', or 'n' for one that the configuration names as off
+    Blocked func(name string) bool; LoadingOff, SameBuild bool; Asks *Asks
+}
+type Asks struct {                                                     // what an ordinary account can have loaded. Nil: not read
+    Names []Ask; Needs map[string][]string; Ignored func(part string) bool; Nodes map[string]bool; Disciplines, Namespaces bool
+}
+type Ask struct{ Name, Part string }                                   // "net-pf-38", "af_alg"
+func (*rows.Data) KernelParts() *kernelparts.Map                       // nil without the file
+
+// inuse: one Judge for one machine
+func New(facts *model.Facts, live bool, parts *kernelparts.Map, kernel *kernelparts.Machine) *Judge
+func (*Judge) Mark(findings []model.Finding)                           // writes InUse into each
+func (*Judge) Of(f *model.Finding) *model.Use
+func (*Judge) Users(source, binary string) (programs []string, reach model.Reach, old bool)   // for report.ToFix
+func MarkSystems(findings []model.Finding)                             // a target that is one system
+func Inventory(facts *model.Facts) *model.Inventory
+// The Judge reads facts.Running with its fields that stay in the scan (Looks, Named, NamedPackages, Started, JobsHidden,
+// Web, OthersRun) and facts.Depends. collect.Running fills them for the packages that it is given.
+
+func (*model.Use) Words() string                                       // "Cron or a timer starts it: curl"
+
+// report
+type Users func(source, binary string) (programs []string, reach model.Reach, old bool)
+func ToFix(findings []model.Finding, setting func(id string) bool, users Users) []model.ToFix
+func SortToFix(list []model.ToFix)
+```
+
+`scan` looks after every verdict stands (`scan/inuse.go`). A look that fails or takes too long leaves the findings "not known" and the scan good. A connection that is lost during the look fails the target, as at every other moment.
+
 ## 9. `internal/probe`
 
 ```go
@@ -699,6 +813,7 @@ type Options struct {
     UserAgent  string              // "" means "provaset/<engine version>"
     InsecureTLS bool               // lab option, noted on every finding it produced
     Warn        io.Writer          // one line per Run while InsecureTLS is in effect. scan warns once itself
+    Trace       *model.Tracer      // the log: requests with the names of headers, and what each probe has matched
 }
 type Issue = model.Issue
 
@@ -732,7 +847,7 @@ type FixClass string                                  // FixUpdate, FixSubscript
 type Update struct {
     Class FixClass; Source, Module, Package, InstalledVersion string
     FixedVersion, Subscription string                 // FixedVersion ends every finding of the group
-    Priority model.Level; Exploited int; Findings []*model.Finding
+    Priority model.Level; Exploited, KEV int; Findings []*model.Finding   // Exploited: whoever says so
 }
 func (*Update) Fixed(f *model.Finding) string         // the version that fixes one of them
 func Updates(findings []model.Finding) []*Update      // findings of one target, grouped by what ends them
@@ -757,8 +872,10 @@ type Options struct {
     OnResult         func(target string, r Result)   // every loaded detection of every target that could be scanned, then every
                                                      // finding of the version rows and the platform table, then the rest of Earlier
     Earlier          func(target string) []Earlier   // the findings that the caller has of a target from earlier scans
-    OnFacts          func(target string, f *model.Facts)   // the facts of a target that could be read. Read only
+    OnFacts          func(target string, f *model.Facts)   // the facts of a target that could be read, with what runs, after the verdicts and before OnResult. Read only
     OnStep           func(target string, s Step)     // StepRead, StepCheck: for somebody who watches
+    NoThreatReports  bool                 // leave the links to threat reports out
+    Trace            func(target string) *model.Tracer   // the log of a target. nil, or a nil tracer: none
     Warn             io.Writer            // one line per warning, safe for concurrent targets
     Now              func() time.Time
 }
@@ -774,6 +891,10 @@ func Run(ctx context.Context, set *content.Set, targets []string, opts Options) 
 func Facts(ctx context.Context, target string, dets []*model.Detection, opts Options) (*model.Facts, error)
 func Unread(ctx context.Context, dets []*model.Detection, facts *model.Facts, strict bool) (needed, affected []string)
                                                                  // what the unknown facts of Facts mean for a scan of the same target
+func Explain(ctx context.Context, set *content.Set, facts *model.Facts, id string, strict bool) (model.Explanation, error)
+                                                                 // one of ten answers why a machine has a CVE or not, with its steps
+func NewExplainer(set *content.Set, strict bool) *Explainer      // the same for many machines: Explain(ctx, facts, id), ParseID(text)
+var ErrNoSuchID                                                  // the text is no CVE and no detection
 func Validate(raw []byte) (*model.Detection, []model.Issue)      // eval.Lint plus probe.Lint, a content.Validator
 func CheckTarget(target string) error                            // every target form, wraps ErrTarget
 func Version() string

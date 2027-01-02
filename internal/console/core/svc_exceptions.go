@@ -339,6 +339,15 @@ func endsNotice(soon []Exception, now time.Time) Notice {
 	return n
 }
 
+// SomeMachines is "1 of 5 machines was" and "3 of 5 machines were".
+func SomeMachines(n, of int) string {
+	were := " were"
+	if n == 1 {
+		were = " was"
+	}
+	return strings.TrimSpace(Plural(n, "", "")) + " of " + Plural(of, "machine", "machines") + were
+}
+
 // Plural is a number with its word: "1 finding", "3,772 findings".
 func Plural(n int, one, many string) string {
 	if n == 1 {

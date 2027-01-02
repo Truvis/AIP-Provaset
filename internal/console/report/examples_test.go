@@ -8,6 +8,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -83,5 +84,70 @@ func TestExamples(t *testing.T) {
 			}
 			t.Log(line)
 		}
+		if e.machines == 0 {
+			continue
+		}
+		// Three custom reports: one for each kind of reader, the second one about
+		// what somebody picked by hand.
+		for i, x := range customExamples(t, b) {
+			x.Zone, x.BrandID = "Europe/Berlin", brand.ID
+			r := b.make(t, x)
+			dir := filepath.Join(dir, "custom-"+e.name)
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			started := time.Now()
+			v, err := b.svc.PreviewSize(ctx, operator, x)
+			if err != nil {
+				t.Fatal(err)
+			}
+			line := fmt.Sprintf("%s custom %d: preview %d pages, %d of %d rows in %d ms.", e.name, i+1, v.Pages, v.Rows, v.TotalRows, time.Since(started).Milliseconds())
+			for _, f := range r.Files {
+				if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("%d-%s.%s", i+1, []string{"management", "engineers", "it-team"}[i], f.Format)), b.download(t, r, f.Format), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				line += fmt.Sprintf("  %s %d KB (%d of %d rows)", f.Format, f.Size/1000, f.Rows, f.TotalRows)
+			}
+			t.Log(line)
+		}
 	}
+}
+
+// customExamples are the three starting points with a text, a note on the first
+// page, and for the engineers a choice made by hand.
+func customExamples(t testing.TB, b *bench) []core.ReportDefinition {
+	t.Helper()
+	var out []core.ReportDefinition
+	for _, s := range core.ReportStarters() {
+		out = append(out, s.Definition)
+	}
+	out[0].CoverNote = "For the meeting on 28 December. The two decisions we need are in the part What we ask for."
+	out[0].Items = slices.Insert(out[0].Items, 4, core.ReportItem{Section: core.ReportText, Heading: "What we ask for",
+		Text: "A window on the first weekend of January, so that the five updates below can be installed on every machine that needs them.\nA name for each machine without an owner. Nobody gets the message when one of them is late."})
+	out[1].CoverNote = "Picked by hand from the list of findings after the scan of the night."
+	var picks core.ReportPicks
+	err := b.store.View(ctx, func(r core.Reader) error {
+		list, err := r.Findings(ctx, core.FindingFilter{States: []core.FindingState{core.FindingOpen}}, core.SortFindingUrgency, core.Descending, core.Page{Limit: 200})
+		if err != nil {
+			return err
+		}
+		for i, f := range list.Items {
+			if i%9 == 2 && len(picks.Findings) < 12 {
+				picks.Findings = append(picks.Findings, f.ID)
+			}
+			if i == 1 {
+				picks.Machines = []string{f.Machine.ID}
+			}
+		}
+		picks.Detections = []string{"CVE-2024-6387"}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out[1].Picks = picks
+	for i := range out {
+		out[i].Formats = core.ReportFormatsOf(out[i])
+	}
+	return out
 }

@@ -11,8 +11,6 @@ import (
 
 const (
 	cellGap  = .9 * rem
-	cellTop  = .38 * rem
-	cellEnd  = .34 * rem
 	barHigh  = .62 * rem
 	squareW  = .95 * rem
 	tightTop = .16 * rem
@@ -42,8 +40,11 @@ func (w *writer) table(t *page.Table, width float64) []piece {
 			p.keep = true
 			long := r
 			first := r.Cells[0]
-			spans := append([]page.Span{}, first.Lines[0].Spans...)
-			long.Cells = []page.Cell{{Lines: []page.Line{{Spans: append(spans, page.Span{Text: "  continued", Style: page.Quiet})}}}}
+			spans, more := append([]page.Span{}, first.Lines[0].Spans...), "  continued"
+			if w.plain { // the number behind the name is that of the whole
+				spans, more = spans[:max(len(spans)-1, 1)], ", continued"
+			}
+			long.Cells = []page.Cell{{Lines: []page.Line{{Spans: append(spans, page.Span{Text: more, Style: page.Quiet})}}}}
 			again := w.row(t, long, widths, at, width)
 			group = &again
 		} else if r.Kind == page.Sum {
@@ -64,9 +65,12 @@ func (w *writer) table(t *page.Table, width float64) []piece {
 	return out
 }
 
-func rowLook(kind page.RowKind, first bool) look {
-	l := cell
+func (w *writer) rowLook(kind page.RowKind, first bool) look {
+	l := w.cell
 	switch {
+	case w.plain && kind == page.Group:
+		l.size, l.weight = 1.35, medium
+	case w.plain: // the strong words of a row are marked one by one
 	case kind == page.Sum:
 		l.weight = semibold
 	case first || kind == page.Group:
@@ -75,8 +79,8 @@ func rowLook(kind page.RowKind, first bool) look {
 	return l
 }
 
-func headLook(c page.Col) look {
-	l := head
+func (w *writer) headLook(c page.Col) look {
+	l := w.head
 	if c.Right {
 		l.align = layout.AlignRight
 	}
@@ -101,7 +105,7 @@ func (w *writer) columnWidths(t *page.Table, width float64) []float64 {
 		}
 		if !c.Silent {
 			for _, s := range strings.Split(c.Head, "\n") {
-				a, b := w.set.widths(plainText(s), head)
+				a, b := w.set.widths(plainText(s), w.head)
 				least[i], most[i] = max(least[i], a), max(most[i], b)
 			}
 		}
@@ -117,15 +121,21 @@ func (w *writer) columnWidths(t *page.Table, width float64) []float64 {
 			if c.Square != "" {
 				least[i], most[i] = max(least[i], squareW), max(most[i], squareW)
 			}
+			if c.Badge.Text != "" {
+				least[i], most[i] = max(least[i], badgeWide), max(most[i], badgeWide)
+			}
 			for _, l := range c.Lines {
 				key := cellKey(i, l)
 				if seen[key] {
 					continue
 				}
 				seen[key] = true
-				lk := rowLook(r.Kind, i == 0)
+				lk := w.rowLook(r.Kind, i == 0)
 				if l.Small {
-					lk = cellSub
+					lk = w.cellSub
+				}
+				if l.Code {
+					continue // it breaks wherever it has to
 				}
 				a, b := w.set.widths(l.Spans, lk)
 				a = max(a, w.unbroken(l.Spans, lk))
@@ -319,7 +329,7 @@ func (w *writer) headRow(t *page.Table, widths, at []float64, width float64) pie
 			continue
 		}
 		silent = false
-		l := headLook(c)
+		l := w.headLook(c)
 		if t.Tight && i > 0 && i < len(t.Cols)-1 {
 			l.align = layout.AlignCenter
 			l.size = min(l.size, widths[i]/rem*.5)
@@ -340,7 +350,7 @@ func (w *writer) headRow(t *page.Table, widths, at []float64, width float64) pie
 		// opens it.
 		return piece{height: .01, draw: func(layout.DrawContext, float64, float64) {}}
 	}
-	high = max(high, head.size*head.leading*rem)
+	high = max(high, w.head.size*w.head.leading*rem)
 	return piece{height: high + .35*rem, draw: func(ctx layout.DrawContext, x, y float64) {
 		for i, c := range cells {
 			top := high - c.high // the heads stand on the line
@@ -349,18 +359,28 @@ func (w *writer) headRow(t *page.Table, widths, at []float64, width float64) pie
 				top += p.height
 			}
 			for _, a := range t.Cols[i].Axis {
-				p := w.set.para(plainText(a.Text), head, 5*rem)
+				p := w.set.para(plainText(a.Text), w.head, 5*rem)
 				p.draw(ctx, x+at[i]+a.At*widths[i], y-high+p.height)
 			}
 		}
-		line(ctx, x, y-high-.35*rem, x+width, y-high-.35*rem, page.ColourControl, hair)
+		ink := page.ColourControl
+		if w.plain {
+			ink = page.ColourPlainRule
+		}
+		line(ctx, x, y-high-.35*rem, x+width, y-high-.35*rem, ink, hair)
 	}}
 }
 
 func (w *writer) row(t *page.Table, r page.Row, widths, at []float64, width float64) piece {
-	top, end := cellTop, cellEnd
-	if t.Tight {
+	if w.plain {
+		return w.plainRow(t, r, widths, at, width)
+	}
+	top, end := w.top, w.end
+	switch {
+	case t.Tight:
 		top, end = tightTop, tightEnd
+	case t.Narrow: // a short sum
+		top, end = .22*rem, .2*rem
 	}
 	if r.Kind == page.Group {
 		top = .75 * rem
@@ -370,7 +390,7 @@ func (w *writer) row(t *page.Table, r page.Row, widths, at []float64, width floa
 		p    *paragraph
 	}
 	var texts []one
-	high := cell.size * cell.leading * rem
+	high := w.cell.size * w.cell.leading * rem
 	first := high
 	for i, c := range r.Cells {
 		wide := widths[i]
@@ -379,9 +399,9 @@ func (w *writer) row(t *page.Table, r page.Row, widths, at []float64, width floa
 		}
 		y := 0.0
 		for _, l := range c.Lines {
-			lk := rowLook(r.Kind, i == 0)
+			lk := w.rowLook(r.Kind, i == 0)
 			if l.Small {
-				lk = cellSub
+				lk = w.cellSub
 			}
 			if t.Cols[i].Right && r.Kind != page.Group {
 				lk.align = layout.AlignRight

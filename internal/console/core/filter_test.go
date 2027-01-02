@@ -3,6 +3,7 @@ package core
 import (
 	"net/url"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -17,20 +18,24 @@ func TestFilterRoundTrip(t *testing.T) {
 		States: []FindingState{FindingOpen, FindingAccepted}, Verdicts: []model.Verdict{model.VerdictExposed}, Priorities: []model.Level{model.LevelHigh, model.LevelLow},
 		Machines: []string{"m1", "m2"}, Tags: []string{"a&b=c", "ü"}, DetectionID: det, KEV: &yes, Reviewed: new(bool), NotChecked: &yes, Owners: []string{"db team"}, NoOwner: true,
 		Work: []WorkState{WorkReportedFixed}, DueBefore: t0, Overdue: true, FixKey: Fix{Kind: FixUpdate, Package: "x"}.Key(), FixKinds: []FixKind{FixNone},
-		Exceptions: []ExceptionKind{ExceptionFalseAlarm}, Query: "100% _", SeenSince: t0, OpenedSince: t1, ClosedSince: DayOf(t1).Time(),
+		Use: []model.UseState{model.UseNow, model.UseNotKnown}, Exceptions: []ExceptionKind{ExceptionFalseAlarm}, Query: "100% _", SeenSince: t0, OpenedSince: t1, ClosedSince: DayOf(t1).Time(), ClosedBefore: DayOf(t1).Time().AddDate(0, 0, 7),
 		Origin: OriginFeed, Internet: ReachNo, Checked: &yes, DueWithin: 7, NoDue: true, OpenedWithin: 30, OpenedBefore: 90, ClosedWithin: 3650,
 		Platforms: []string{"debian 12", "rhel 9.4"}, Resolutions: []Resolution{ResolvedPackageGone}, DueMet: new(bool),
+		Units: []string{"Shops", ""}, WithTags: []string{"prod"}, Systems: []string{"Debian GNU/Linux 12"}, Products: []string{"openssh", "glibc"}, Importances: []Importance{ImportanceHigh}, Due: []DueSpan{DueLate, DueNever},
+		OpenedIn: []string{strings.Repeat("a", 26)}, ClosedIn: []string{strings.Repeat("b", 26)}, TaskID: strings.Repeat("c", 26),
+		Attacks: []Attack{AttackUsed, AttackNotKnown}, Ransomware: &yes, OwnReport: new(bool),
+		InTask: new(bool), UpdateAttacks: []Attack{AttackCodePublic}, UpdateTask: &yes, UpdateRestart: []RestartKind{RestartMachine, RestartUnknown},
 	}
 	m := MachineFilter{Query: "web", Kind: AccessSSH, Tag: "prod", CredentialID: "c", HostKey: HostKeyChanged, Enabled: new(bool), Problem: ProblemLastFailed,
 		Importance: ImportanceHigh, Internet: ReachYes, Owner: "o", Access: AccessReduced, ErrorKind: ErrorLogin, LostFact: "sshd", ReadLess: true, WaitsForRestart: true,
-		Trouble: TroubleLogin, Checked: &yes, OS: "Debian 12", AddedWithin: 7, Findings: FindingsByVersion, Versions: VersionNone, Unsupported: &yes, Containers: ContainersNotKnown}
+		Trouble: TroubleLogin, Checked: &yes, OS: "Debian 12", AddedWithin: 7, Findings: FindingsByVersion, Versions: VersionNone, Unsupported: &yes, Unit: "Shops", Containers: ContainersNotKnown}
 	// The name of an owner and "nobody" are one parameter, so they are two
 	// filters.
-	none := MachineFilter{NoOwner: true, NoTag: true, NoOS: true}
+	none := MachineFilter{NoOwner: true, NoTag: true, NoOS: true, NoUnit: true}
 	for _, v := range []any{f, m} {
 		r := reflect.ValueOf(v)
 		for i := range r.NumField() {
-			if name := r.Type().Field(i).Name; r.Field(i).IsZero() && name != "Removed" && name != "WithoutVersion" && (r.Type() != reflect.TypeOf(none) || reflect.ValueOf(none).Field(i).IsZero()) { // no parameters
+			if name := r.Type().Field(i).Name; r.Field(i).IsZero() && !slices.Contains([]string{"Removed", "WithoutVersion", "Fixes", "Detections"}, name) && (r.Type() != reflect.TypeOf(none) || reflect.ValueOf(none).Field(i).IsZero()) { // no parameters
 				t.Errorf("%s.%s is not covered by this test", r.Type().Name(), name)
 			}
 		}
@@ -61,7 +66,7 @@ func TestBadFilters(t *testing.T) {
 		"state=new": "state", "state=removed": "state", "verdict=not_affected": "verdict", "priority=urgent": "priority", "kev=yes": "kev", "kev=true&kev=false": "kev",
 		"stat=open": "stat", "due_before=soon": "due_before", "fix=%25": "fix", "work=done": "work", "sort=urgency": "sort",
 		"origin=": "", "origin=rows": "origin", "internet=maybe": "internet", "checked=1": "checked", "due_within=0": "due_within", "due_within=-7": "due_within", "opened_within=07": "opened_within",
-		"opened_before=1e3": "opened_before", "closed_within=99999": "closed_within", "resolution=gone": "resolution", "due_met=late": "due_met",
+		"opened_before=1e3": "opened_before", "closed_within=99999": "closed_within", "resolution=gone": "resolution", "due_met=late": "due_met", "due=soon": "due", "opened_in=1": "opened_in", "task=x": "task", "importance=x": "importance",
 		"q=" + strings.Repeat("x", 801): "q", strings.Repeat("&tag=a", 101)[1:]: "tag",
 	} {
 		q, _ := url.ParseQuery(query)
@@ -103,7 +108,7 @@ func TestSavedFilterCheck(t *testing.T) {
 	}
 	for field, f := range map[string]SavedFilter{
 		"name":  {Page: FilterFindings},
-		"page":  {Name: "x", Page: "scans"},
+		"page":  {Name: "x", Page: "reports"},
 		"state": {Name: "x", Page: FilterFixes, Query: "state=bad"},
 		"query": {Name: "x", Page: FilterMachines, Query: "%zz"},
 	} {
@@ -169,5 +174,29 @@ func TestHighest(t *testing.T) {
 	}
 	if _, ok := Highest(model.EcosystemDeb, []string{"1", "2"}, nil); ok {
 		t.Error("two versions without a comparison have a highest one")
+	}
+}
+
+// The two other filters with an address of their own.
+func TestTaskAndActivityFilters(t *testing.T) {
+	yes := true
+	task := TaskFilter{States: []TaskState{TaskToDo, TaskDone}, Mine: true, UserID: "u", TeamID: "t", KEV: &yes, Overdue: true, NotFixed: true, DueWithin: 7, MachineID: "m", FixKey: "f", Query: "open ssh", EndedWithin: 30}
+	if got, err := ParseTaskFilter(EncodeTaskFilter(task)); err != nil || !reflect.DeepEqual(got, task) {
+		t.Errorf("%v\ngot  %+v\nwant %+v", err, got, task)
+	}
+	for _, f := range []TaskFilter{{MyTeam: true}, {Nobody: true}, {}} {
+		if got, err := ParseTaskFilter(EncodeTaskFilter(f)); err != nil || !reflect.DeepEqual(got, f) {
+			t.Errorf("%v\ngot  %+v\nwant %+v", err, got, f)
+		}
+	}
+	line := ActivityFilter{Kinds: []ActivityKind{ActivityScan}, ScanKinds: []ActivityScanKind{ScanByWeb}, Problems: true, Mine: true, ActorID: "a", MachineID: "m", Tag: "t", Owner: "o", Days: 30, To: t0}
+	if got, err := ParseActivityFilter(EncodeActivityFilter(line)); err != nil || !reflect.DeepEqual(got, line) {
+		t.Errorf("%v\ngot  %+v\nwant %+v", err, got, line)
+	}
+	for _, q := range []string{"kind=x", "days=93", "days=0", "to=soon", "mine=1", "x=1"} {
+		v, _ := url.ParseQuery(q)
+		if _, err := ParseActivityFilter(v); err == nil {
+			t.Errorf("the time line takes %s", q)
+		}
 	}
 }

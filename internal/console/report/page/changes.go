@@ -9,6 +9,7 @@ import (
 
 	"provaset/internal/console/core"
 	"provaset/internal/console/report/frozen"
+	"provaset/internal/console/report/lists"
 	"provaset/internal/console/report/metrics"
 	"provaset/internal/model"
 )
@@ -18,6 +19,9 @@ func (b *builder) changesAnswer() []Block {
 	f := d.Flow
 	if d.Machines.InScope == 0 && f.Start.All+f.End.All == 0 {
 		return answer("No machine is in the scope of this report.", "So nothing can be compared.")
+	}
+	if b.nobodyLooked() && f.Start.All+f.End.All == 0 {
+		return answer("No machine was checked, so nothing can be compared.", "Nobody knows what is exposed on "+count(d.Machines.Enabled(), "machine")+", now or at the start.")
 	}
 	diff := f.End.Exposed - f.Start.Exposed
 	now := count(f.End.Exposed, "finding") + " " + is(f.End.Exposed, "is", "are") + " exposed"
@@ -49,6 +53,12 @@ func (b *builder) changesAnswer() []Block {
 	add(n(frozen.StepContent), "was found by a new detection", "were found by a new detection")
 	add(n(frozen.StepReopened), "came back", "came back")
 	add(n(frozen.StepClosed, frozen.StepGone), "was closed", "were closed")
+	add(n(frozen.StepVerdict), "has another verdict or priority", "have another verdict or priority")
+	if x := f.Get(frozen.StepVerdict).Exposed; x > 0 && len(parts) > 0 {
+		parts[len(parts)-1] += ", which made " + num(x) + " more exposed"
+	}
+	add(n(frozen.StepAcceptEnded), "is no longer accepted", "are no longer accepted")
+	add(n(frozen.StepRetired, frozen.StepRemoved), "left the list without a fix", "left the list without a fix")
 	add(n(frozen.StepAccepted, frozen.StepFalseAlarm), "was accepted or called a false alarm", "were accepted or called a false alarm")
 	lead := "Nothing changed."
 	if len(parts) > 0 {
@@ -107,7 +117,10 @@ func (b *builder) comparability() Section {
 		case c.ByNewDetection > 0:
 			rest = " " + count(c.ByNewDetection, "finding") + " below " + is(c.ByNewDetection, "comes", "come") + " from a new detection and not from a change on a machine."
 		default:
-			rest = " No finding below comes from a new detection."
+			rest = " No finding below was opened by a new detection."
+		}
+		if n := b.byNewContent(); n > 0 {
+			rest += " " + count(n, "finding") + " " + is(n, "has", "have") + " another verdict or priority because of it."
 		}
 		add(bold, rest)
 	}
@@ -124,6 +137,9 @@ func (b *builder) comparability() Section {
 
 func (b *builder) ledger() Section {
 	f := b.doc.Flow
+	if b.nothingToAdd() {
+		return Section{Blocks: []Block{say(noSum)}}
+	}
 	most := 1
 	for _, s := range f.Steps {
 		most = max(most, abs(s.All), abs(s.Exposed))
@@ -132,7 +148,7 @@ func (b *builder) ledger() Section {
 	sum := func(at time.Time, p frozen.Pair) {
 		t.Rows = append(t.Rows, Row{Kind: Sum, Cells: []Cell{words("Open on " + b.local(at).Format("2 January")), {}, words(num(p.All)), words(num(p.Exposed))}})
 	}
-	sum(b.doc.Period.From, f.Start)
+	sum(b.doc.Period.From.AddDate(0, 0, -1), f.Start) // at the end of the day before
 	change := func(n int) Cell {
 		if n == 0 {
 			return cell(quiet("0"))
@@ -153,33 +169,33 @@ func (b *builder) ledger() Section {
 		t.Rows = append(t.Rows, Row{Cells: []Cell{words(stepName(s.Kind)), {Bar: bar}, change(s.All), change(s.Exposed)}})
 	}
 	sum(b.lastDay(), f.End)
-	return Section{Note: "Every step has its own list below. The two sums and the steps between them add up.", Blocks: []Block{Key{Items: []KeyItem{{FillExposed, "Exposed"}, {FillOther, "Other verdicts"}}}, t}}
+	note := "Every step has its own list below. The two sums and the steps between them add up."
+	if b.doc.Type == core.ReportCustom {
+		note = "The two sums and the steps between them add up."
+	}
+	return Section{Note: note, Blocks: []Block{Key{Items: []KeyItem{{FillExposed, "Exposed"}, {FillOther, "Other verdicts"}}}, t}}
+}
+
+// byNewContent counts the findings that were open and got another answer from new content.
+func (b *builder) byNewContent() (n int) {
+	for _, c := range b.doc.Changes {
+		n += btoi(c.Kind == frozen.StepVerdict && c.Cause == core.CauseContent)
+	}
+	return n
 }
 
 func abs(n int) int { return max(n, -n) }
 
-// changeKinds are the kinds of change that a section lists.
-var changeKinds = map[string][]string{
-	"new_on_machine":   {frozen.StepNew, frozen.StepFirstScan, frozen.StepReadable},
-	"new_by_content":   {frozen.StepContent},
-	"reopened":         {frozen.StepReopened},
-	"resolved":         {frozen.StepClosed, frozen.StepGone},
-	"worse_better":     {frozen.StepVerdict},
-	"accepted_changes": {frozen.StepAccepted, frozen.StepFalseAlarm, frozen.StepAcceptEnded},
-	"retired":          {frozen.StepRetired, frozen.StepRemoved},
-	"not_comparable":   {frozen.ChangeNotComparable},
-}
-
 func (b *builder) changeList(name string) Section {
 	var list []frozen.Change
 	for _, c := range b.doc.Changes {
-		if slices.Contains(changeKinds[name], c.Kind) {
+		if slices.Contains(lists.ChangeKinds[name], c.Kind) {
 			list = append(list, c)
 		}
 	}
 	none := map[string]string{
-		"new_on_machine": "None.", "new_by_content": "None. No finding comes from a detection that was new in the period.", "reopened": "None.", "resolved": "None.", "worse_better": "None.",
-		"accepted_changes": "None.", "retired": "None. No finding left the list without a fix.", "not_comparable": "None. Every machine with open findings was checked at the end of the period.",
+		"new_on_machine": "None.", "new_by_content": "None. No finding was opened by a detection that was new in the period.", "reopened": "None.", "resolved": "None.", "worse_better": "None.",
+		"accepted_changes": "None.", "retired": "None. No finding left the list without a fix.", "not_comparable": "None. No finding is open on a machine that was not checked at the end of the period.",
 	}[name]
 	if len(list) == 0 {
 		return Section{Empty: true, Blocks: []Block{say(none)}}
@@ -337,7 +353,11 @@ func (b *builder) closedAnswer() []Block {
 	one := count(len(rows), "finding") + " " + is(len(rows), "was", "were") + " closed"
 	switch {
 	case len(rows) == 0:
-		return answer("No finding was closed with a fix in the period.", b.halfSentence(), b.summedTail())
+		unseen := ""
+		if b.nobodyLooked() {
+			unseen = "No machine was checked, so nobody knows whether one was fixed."
+		}
+		return answer("No finding was closed with a fix in the period.", unseen, b.halfSentence(), b.summedTail())
 	case exposed == len(rows):
 		one += ", " + is(exposed, "and it had been exposed.", "and all of them had been exposed.")
 	case exposed > 0:
@@ -349,7 +369,15 @@ func (b *builder) closedAnswer() []Block {
 	if len(rows) == 1 {
 		lead = "A later scan read a version that has the fix."
 	}
-	return answer(one, lead, b.halfSentence(), b.summedTail())
+	again := 0
+	for _, r := range rows {
+		again += btoi(!r.Again.IsZero())
+	}
+	back := ""
+	if again > 0 {
+		back = fewWords(again) + " of them " + is(again, "is", "are") + " open again."
+	}
+	return answer(one, lead, back, b.halfSentence(), b.summedTail())
 }
 
 func (b *builder) halfSentence() string {
@@ -471,7 +499,7 @@ func (b *builder) closedList() Section {
 	if len(rows) == 0 {
 		return Section{Blocks: []Block{say("No finding was closed with a fix in the period.")}}
 	}
-	s := Section{Wide: true, Note: "The newest first. The scan that closed each one is in " + ListFile(b.doc.Type) + "."}
+	s := Section{Wide: true, Note: "The newest first. The scan that closed each one is in " + b.file() + "."}
 	n := b.take(len(rows))
 	t := &Table{Cols: []Col{{Head: "Machine", Share: .8}, {Head: "Finding", Share: 1}, {Head: "Before, now", Fit: true}, {Head: "First seen", Fit: true}, {Head: "Closed", Fit: true}, {Head: "Days", Right: true, Fit: true}, {Head: "Due", Fit: true}}}
 	for _, r := range rows[:n] {
@@ -480,7 +508,7 @@ func (b *builder) closedList() Section {
 		if met, known := r.Met(); known {
 			due = words("In time")
 			if !met {
-				due = cell(Span{Text: count(max(frozen.Days(r.DueAt, r.ClosedAt), 1), "day") + " late", Style: Attend | Whole})
+				due = cell(Span{Text: count(max(b.doc.DaysBetween(r.DueAt, r.ClosedAt), 1), "day") + " late", Style: Attend | Whole})
 			}
 		}
 		pkg := r.Source
@@ -496,10 +524,13 @@ func (b *builder) closedList() Section {
 func (b *builder) closedNotFixed() Section {
 	rows := b.closedRows(false)
 	if len(rows) == 0 {
+		if len(b.closedRows(true)) == 0 {
+			return Section{Empty: true, Blocks: []Block{say("None. No finding left the list in the period.")}}
+		}
 		return Section{Empty: true, Blocks: []Block{say("None. Every finding that left the list did so because a scan read a fixed version.")}}
 	}
 	n := b.take(len(rows))
-	s := Section{Wide: true, Note: "They left the list, and no scan read a fixed version. They count nowhere above."}
+	s := Section{Wide: true, Note: "They left the list, and no scan read a fixed version. They do not count as fixed."}
 	t := &Table{Cols: []Col{{Head: "Machine", Share: .7}, {Head: "Finding", Share: .8}, {Head: "Reason", Share: 1}, {Head: "On", Fit: true}}}
 	for _, r := range rows[:n] {
 		t.Rows = append(t.Rows, Row{Cells: []Cell{cell(b.machine(r.Machine)...), cell(flaw(r.Source, r.Detection)...), words(core.SpanEndLabel(r.End)), cell(Span{Text: b.day(r.ClosedAt), Style: Whole})}})
@@ -528,7 +559,7 @@ func (b *builder) reopenedLater() Section {
 	}
 	s.Blocks = []Block{t}
 	if n := len(rows) - len(t.Rows); n > 0 {
-		s.Blocks = append(s.Blocks, Para{Look: Small, Spans: text(quiet("And " + num(n) + " more, in " + ListFile(b.doc.Type) + "."))})
+		s.Blocks = append(s.Blocks, Para{Look: Small, Spans: text(quiet("And " + num(n) + " more, in " + b.file() + "."))})
 	}
 	return s
 }

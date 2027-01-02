@@ -1,0 +1,20 @@
+GET    /api/v1/logs                                  viewer
+GET    /api/v1/logs/groups                           viewer
+GET    /api/v1/logs/settings                         operator
+POST   /api/v1/logs/settings                         admin
+GET    /api/v1/logs/{id}                             viewer
+GET    /api/v1/scans/{id}/targets/{n}/log            viewer live
+GET    /api/v1/scans/{id}/targets/{n}/log/elsewhere  viewer
+GET    /api/v1/scans/{id}/targets/{n}/log/compare    viewer
+GET    /api/v1/scans/{id}/targets/{n}/log/file       operator
+GET    /api/v1/scans/{id}/targets/{n}/facts          operator
+GET    /api/v1/scans/{id}/targets/{n}/facts/file     admin
+GET    /api/v1/scans/{id}/targets/{n}/bundle         operator
+POST   /api/v1/scans/{id}/targets/{n}/bundle         operator
+GET    /api/v1/machines/{id}/why                     viewer
+POST   /api/v1/machines/{id}/log-level               operator
+GET    /api/v1/why                                   viewer
+GET    /api/v1/detections/{id}/runs                  viewer
+GET    /api/v1/console-log                           admin live
+GET    /scans/{id}/machines/{n}/log/file             operator
+POST   /scans/{id}/machines/{n}/bundle/file          operator

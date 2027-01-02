@@ -40,10 +40,15 @@ func TestSetup(t *testing.T) {
 			t.Errorf("try %d: %+v", i, e)
 		}
 		if want > 0 {
-			form.Token = token
 			_, err := w.Setup.CreateAdmin(ctx, form, stranger)
 			if e := wantCode(t, err, core.CodeTooMany); e.Field != "token" {
 				t.Errorf("during the wait: %+v", e)
+			}
+			// The right token does not wait for the wrong ones of somebody else behind the same
+			// address. What is wrong here is only the password.
+			_, err = w.Setup.CreateAdmin(ctx, core.SetupRequest{Token: token, Name: "m.okafor", DisplayName: "M. Okafor", Password: "short"}, stranger)
+			if e := wantCode(t, err, core.CodeInvalid); e.Field != "password" {
+				t.Errorf("the right token during the wait: %+v", e)
 			}
 		}
 		w.pass(want * time.Second)
@@ -637,7 +642,14 @@ func TestCodesAreSlowedDown(t *testing.T) {
 		for w.time.Sub(begin) < tc.time {
 			in, err := w.Auth.Login(ctx, "m.okafor", goodPassword, tc.from)
 			check(t, err)
-			_, err = w.Auth.LoginCode(ctx, in.Principal, "000000", tc.from)
+			// About once in a thousand runs of this test 000000 is a right code.
+			guess := "000000"
+			for steps := int64(-2); steps <= 2; steps++ {
+				if w.code(secret, steps) == guess {
+					guess = "111111"
+				}
+			}
+			_, err = w.Auth.LoginCode(ctx, in.Principal, guess, tc.from)
 			wait := time.Second
 			if core.AsError(err).Code != core.CodeTooMany {
 				tries++

@@ -1,0 +1,42 @@
+{{/* What the pages about work have: tasks on cards and in lists, and the discussion beside a thing. The types are in pages_tasks.go and
+     pages_comments.go. */}}
+
+{{/* The column that a task is in, and the ones that it can go to: taskRow. "Done" is not among them. */}}
+{{define "task-moves"}}{{if .Moves}}<details class="menu"><summary class="btn text s">Move to{{template "i-chevron"}}</summary><form class="pop" action="/tasks/{{.ID}}" method="post"><input type="hidden" name="seen" value="{{.Seen}}"><input type="hidden" name="next" value="{{.Back}}">{{range .Moves}}<button class="item" type="submit" name="state" value="{{.Value}}">{{.Text}}</button>{{end}}<a href="{{.Change}}#change">Assign to somebody</a><a href="{{.Cancel}}#change">Cancel, with a reason</a><p>Done is set by a scan, never by hand.</p></form></details>{{end}}{{end}}
+
+{{/* How many machines of a task are proven: taskRow. */}}
+{{define "task-proof"}}{{if .Bar}}<div class="prov">{{template "bar" .Bar}}<span>{{.Proof}}</span></div>{{end}}{{end}}
+
+{{define "task-who"}}{{if .Nobody}}<span class="who">{{template "avatar" .Who}}{{.Nobody}}</span>{{else}}{{template "who" .Who}}{{end}}{{end}}
+
+{{/* A card of the board: taskRow. */}}
+{{define "task-card"}}<li class="card" id="t-{{.ID}}"><h3><a href="{{.Href}}">{{.Title}}</a></h3>
+{{- if eq .State "done"}}<p class="q">Proven on {{longday .EndedAt}}, {{clock .EndedAt}} UTC</p>{{template "task-proof" .}}<div class="foot">{{template "task-who" .}}</div>
+{{- else}}{{with .About}}<p class="q">{{.}}</p>{{end}}{{if or .Chips .Again}}<div class="names">{{range .Chips}}{{template "chip" .}}{{end}}{{if .Again}}{{template "chip" .Again}}{{end}}</div>{{end}}{{if or (eq .State "waiting") .Proven}}{{template "task-proof" .}}{{end}}<div class="foot">{{template "task-who" .}}{{template "task-moves" .}}</div>{{end}}</li>{{end}}
+
+{{/* The four columns as steps of one task: []Step. */}}
+{{define "task-steps"}}<ol class="steps4" aria-label="State">{{range .}}<li{{if .Current}} class="is" aria-current="step"{{else if .Done}} class="was"{{end}}>{{.Text}}</li>{{end}}</ol>{{end}}
+
+{{/* The discussion of a thing: *Talk. Comments and changes in one stream, the newest first. Every page about a finding, a task, an exception
+     or a machine can show it. */}}
+{{define "talk"}}<section class="p{{if .Narrow}} stream-p{{end}}" id="talk"><header class="p-h">{{template "i-comment"}}<h2>Discussion</h2>{{if .Narrow}}<span class="end"><fieldset class="seg s"><legend class="sr">Show</legend><label><input type="radio" name="talk-show" value="all" checked>All</label><label><input type="radio" name="talk-show" value="comments">Comments</label><label><input type="radio" name="talk-show" value="changes">Changes</label></fieldset></span>{{end}}</header>
+{{- if .Narrow}}<div class="stream-box" tabindex="0" role="region" aria-label="Comments and changes">{{end}}
+{{- if .Entries}}<ul class="stream">{{range .Entries}}{{template "talk-entry" (list . $)}}{{end}}</ul>{{else}}<p class="q sm">Nobody has written anything yet.</p>{{end}}
+{{- with .Older}}<details class="more"><summary>{{num (len .)}} older</summary><ul class="stream gap3">{{range .}}{{template "talk-entry" (list . $)}}{{end}}</ul></details>{{end}}{{if .Narrow}}</div>{{end}}
+{{- if .May}}<form class="write" action="/comments" method="post" data-keep="say-{{.On.Kind}}-{{.On.ID}}"><input type="hidden" name="on" value="{{.On.Kind}}"><input type="hidden" name="id" value="{{.On.ID}}"><input type="hidden" name="next" value="{{.Next}}"><label class="sr" for="say">Write a comment</label><textarea id="say" name="text" maxlength="4000" placeholder="Write a comment. @ calls a person or a team"></textarea><div class="row"><span>Everybody here can read it. In no report</span><button class="btn s" type="submit">Comment</button></div></form>{{end}}</section>{{end}}
+
+{{/* One entry: a TalkEntry and its Talk. */}}
+{{define "talk-entry"}}{{$t := index . 1}}{{with index . 0}}{{if .Icon}}<li class="ev"><span class="ic {{.Tone}}">{{template "icon" (mark "" .Icon "")}}</span><div><p class="by"><time datetime="{{machinetime .At}}">{{sentence (moment $t.Now .At)}}</time>{{if .Who}}, by {{if .Href}}<a href="{{.Href}}">{{.Who}}</a>{{else}}{{.Who}}{{end}}{{end}}</p><p>{{.What}}</p>{{with .Sub}}<p class="q">{{.}}</p>{{end}}</div></li>
+{{- else}}<li class="say1">{{if .By}}{{template "avatar" .By}}{{else}}<span class="ic">{{template "i-comment"}}</span>{{end}}<div><p class="by">{{if .By}}<b>{{.By.Name}}</b> {{end}}{{if not .At.IsZero}}<time datetime="{{machinetime .At}}">{{sentence (moment $t.Now .At)}}</time>{{end}}{{if .Note}} The note of the finding{{end}}{{if .Edited}} corrected{{end}}</p>
+{{- if .RemovedBy}}<p class="q">The text was removed by {{.RemovedBy}}.</p>{{else}}<p>{{range $i, $l := .Lines}}{{if $i}}<br>{{end}}{{range $l}}{{if .Hit}}<b>{{.Text}}</b>{{else}}{{.Text}}{{end}}{{end}}{{end}}</p>{{end}}
+{{- if .MayEdit}}<details class="more"><summary>Correct it</summary><form class="write" action="/comments/{{.ID}}" method="post"><input type="hidden" name="next" value="{{$t.Next}}"><input type="hidden" name="on" value="{{$t.On.Kind}}"><input type="hidden" name="id" value="{{$t.On.ID}}"><label class="sr" for="fix-{{.ID}}">The comment</label><textarea id="fix-{{.ID}}" name="text" maxlength="4000">{{.Text}}</textarea><div class="row"><span>For ten minutes after it was written</span><button class="btn s" type="submit">Save</button></div></form></details>{{end}}
+{{- if .MayEnd}}<details class="more"><summary>Remove it</summary><form class="write" action="/comments/{{.ID}}/remove" method="post"><input type="hidden" name="next" value="{{$t.Next}}"><div class="row"><span>The text is gone for good. A mark stays with your name</span><button class="btn s" type="submit">Remove the text</button></div></form></details>{{end}}</div></li>{{end}}{{end}}{{end}}
+
+{{/* A button that begins or ends watching: the kind, the id, whether it is watched, the page to come back to. */}}
+{{define "watch"}}<form class="act" action="/watches" method="post"><input type="hidden" name="on" value="{{index . 0}}"><input type="hidden" name="id" value="{{index . 1}}"><input type="hidden" name="next" value="{{index . 3}}"><button class="btn" type="submit" name="watch" value="{{if index . 2}}no{{else}}yes{{end}}">{{template "i-eye"}}{{if index . 2}}Stop watching{{else}}Watch{{end}}</button></form>{{end}}
+
+{{/* The handling label of a report of the organisation: core.Handling. */}}
+{{define "tlp"}}{{if .}}<span class="tlp{{if eq . "TLP:GREEN"}} green{{else if eq . "TLP:CLEAR"}} clear{{else}} amber{{end}}">{{.}}</span>{{end}}{{end}}
+
+{{/* An event of the time line: activityLine. The page writes the <ol class="tline"> around it. */}}
+{{define "act-line"}}<li><time datetime="{{machinetime .At}}">{{.When}}</time><span class="ic {{.Tone}}">{{template "icon" (mark "" .Icon "")}}</span><div><p class="t">{{if .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}</p>{{with .Sub}}<small>{{.}}</small>{{end}}</div>{{if .Chips}}<div class="e">{{range .Chips}}{{template "chip" .}}{{end}}</div>{{end}}</li>{{end}}

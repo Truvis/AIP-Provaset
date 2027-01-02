@@ -2,7 +2,7 @@ package web
 
 import (
 	"bytes"
-	"context"
+	"cmp"
 	"embed"
 	"errors"
 	"fmt"
@@ -18,10 +18,15 @@ import (
 	"provaset/internal/console/core"
 )
 
-// The templates. base.html is the frame of every page: with the navigation
-// for somebody who is signed in, without it before that. It calls the
-// template "content", which each file in pages/ defines. Files in partials/
-// define templates that all pages can call. All of them are parsed at start.
+// The templates (design A). frame/ is what stands around every page: with the
+// navigation for somebody who is signed in, without it before that. It calls the
+// template "content", which each file in areas/<area>/ defines. Files in parts/ define
+// templates that all pages can call, one for each part of the design. All of them are
+// parsed at start. The page of the parts shows each one in every state (parts_page.go).
+//
+// pages/ and partials/ are the pages that are not built in the design yet, with their
+// own parts. They stand in the same frame, inside of <div class="old">. Whoever builds a
+// page deletes its old file, and the last one deletes both directories.
 //
 //go:embed templates
 var templateFiles embed.FS
@@ -41,13 +46,23 @@ type View struct {
 	RequestID string
 	Now       time.Time
 	Data      any
+	// Look is how the page looks, for the attributes of <html>.
+	Look Look
+	// Here is the address of the page itself, "/" for the answer to a form.
+	Here string
 	// Frame is set for a page with the navigation, nil before the sign-in.
 	Frame *Frame
+	// Old is set for content that is not built in the design yet.
+	Old bool
 	// Flash says what the last action did. It is shown once.
 	Flash *Flash
+	// AskZone is set while nobody knows the time zone of the reader: see askZone.
+	AskZone bool
 	// Sample is the notice of a console that shows invented data. "" in a real
 	// one.
 	Sample string
+
+	opens func(address string) bool
 }
 
 // Can reports whether the user has a role, for parts of a page that others
@@ -66,91 +81,147 @@ func (v View) Role() string {
 	return strings.Join(names, " and ")
 }
 
-// ErrorPage is the data of pages/error.html.
-type ErrorPage struct {
-	Status  int
-	Code    core.Code
-	Message string
-	// Again is the address to try once more, "" when that makes no sense.
-	Again string
-	// Place names what cannot be opened: "the audit log". Need is the role that
-	// it needs, "" when the refusal is not about a role. Admins is the begin of
-	// the sentence about the people who can give it.
-	Place, Need, Admins string
-	// Stopped is set when a person has stopped everything: there is no fault to
-	// look for.
-	Stopped bool
-	// Limit is set when a page took too long: the time after which the console
-	// stopped. Narrow and Instead lead to the same with less to read.
-	Limit           string
-	Narrow, Instead Segment
+// RoleWord is the highest role of the person, as people call it.
+func (v View) RoleWord() string {
+	for _, r := range []core.Role{core.RoleAdmin, core.RoleOperator, core.RoleReviewer, core.RoleAuditor, core.RoleContributor, core.RoleViewer} {
+		if slices.Contains(v.Principal.Roles, r) {
+			return roleWords[r]
+		}
+	}
+	return ""
 }
 
-// loadTemplates parses every page together with the frame and the partials.
-func (s *Server) loadTemplates(files fs.FS) (map[string]*template.Template, error) {
-	base := template.New("base.html").Funcs(s.functions()).Option("missingkey=error")
-	shared := []string{"templates/base.html"}
-	partials, err := fs.Glob(files, "templates/partials/*.html")
-	if err != nil {
-		return nil, err
-	}
-	if base, err = base.ParseFS(files, append(shared, partials...)...); err != nil {
-		return nil, err
-	}
-	pages, err := fs.Glob(files, "templates/pages/*.html")
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]*template.Template{}
-	for _, file := range pages {
-		clone, err := base.Clone()
+var roleWords = map[core.Role]string{core.RoleAdmin: "Administrator", core.RoleOperator: "Operator", core.RoleReviewer: "Reviewer", core.RoleAuditor: "Auditor", core.RoleContributor: "Contributor", core.RoleViewer: "Viewer"}
+
+// Who is the name of the person for the menu of the account.
+func (v View) Who() string {
+	return core.Visible(cmp.Or(v.Principal.DisplayName, v.Principal.Name), core.MaxDisplayName)
+}
+
+// Opens reports whether the page at an address is built and may be opened, for a
+// link that must not lead to a refusal.
+func (v View) Opens(address string) bool { return v.opens != nil && v.opens(address) }
+
+// ErrorPage is the data of the page "error": what happened in a few words, what follows from
+// it, and where to go on. Support is set when the log has more under the number of the request.
+type ErrorPage struct {
+	Status  int
+	Head    string
+	Lines   []string
+	Actions []Button
+	Support bool
+}
+
+// pageTemplate is a page with everything that it can call.
+type pageTemplate struct {
+	*template.Template
+	old bool
+}
+
+// loadTemplates parses every page together with the frame and the parts. An old page gets
+// the old parts, so that a name can mean one thing there and another one here.
+func (s *Server) loadTemplates(files fs.FS) (map[string]pageTemplate, error) {
+	out := map[string]pageTemplate{}
+	for _, set := range []struct {
+		parts, pages string
+		old          bool
+	}{{"templates/parts/*.html", "templates/areas/*/*.html", false}, {"templates/partials/*.html", "templates/pages/*/*.html", true}} {
+		base := template.New("console.html").Funcs(s.functions()).Funcs(designFunctions()).Option("missingkey=error")
+		if err := s.icons.define(base); err != nil {
+			return nil, err
+		}
+		base, err := base.ParseFS(files, "templates/frame/*.html")
 		if err != nil {
 			return nil, err
 		}
-		page, err := clone.ParseFS(files, file)
+		pages, err := fs.Glob(files, set.pages)
 		if err != nil {
 			return nil, err
 		}
-		if page.Lookup("content") == nil {
-			return nil, fmt.Errorf("%s does not define the template \"content\"", file)
+		if len(pages) == 0 {
+			continue
 		}
-		out[strings.TrimSuffix(path.Base(file), ".html")] = page
+		if base, err = base.ParseFS(files, set.parts); err != nil {
+			return nil, err
+		}
+		for _, file := range pages {
+			clone, err := base.Clone()
+			if err != nil {
+				return nil, err
+			}
+			page, err := clone.ParseFS(files, file)
+			if err != nil {
+				return nil, err
+			}
+			if page.Lookup("content") == nil {
+				return nil, fmt.Errorf("%s does not define the template \"content\"", file)
+			}
+			name := strings.TrimSuffix(path.Base(file), ".html")
+			if out[name].Template != nil {
+				return nil, fmt.Errorf("%s: another area has a page of this name", file)
+			}
+			out[name] = pageTemplate{page, set.old}
+		}
 	}
-	if out["error"] == nil {
-		return nil, errors.New("templates/pages/error.html is missing")
+	if out["error"].Template == nil {
+		return nil, errors.New("the page \"error\" is missing")
 	}
 	return out, nil
 }
 
-// Render sends a page. page is the name of a file in templates/pages without
-// its suffix. The page is made completely before the first byte is sent, so
-// an error in a template becomes an error page and never half a page.
+// Render sends a page. page is the name of a file in templates/areas/<area>
+// without its suffix. The page is made completely before the first byte is sent,
+// so an error in a template becomes an error page and never half a page.
 //
-// A page of somebody who is signed in gets the navigation. The entry of the
-// page follows from its address. Data that has a method Place() string names
-// another one, for example the page of a closed finding "/findings/closed".
+// A page of somebody who is signed in gets the navigation. Its area follows from its
+// address. Data that has a method Place() string names another one, Alone() bool leaves the list
+// of the settings away, and Gate() bool puts the page into the frame of before the sign-in.
 func (s *Server) Render(w http.ResponseWriter, r *Request, status int, page, title string, data any) error {
 	t := s.templates[page]
-	if t == nil {
+	if t.Template == nil {
 		return core.Internal(fmt.Errorf("there is no page template %q", page))
 	}
-	view := View{Product: brand.Name, Version: brand.Version, Page: page, Title: title, Path: r.URL.Path,
-		Principal: r.Principal, RequestID: r.ID, Now: r.Now, Data: data, Sample: s.opts.Sample}
-	if r.Principal.Kind == core.KindUser && r.Principal.Pending == core.PendingNothing && r.Principal.Roles.Has(core.RoleViewer) {
+	view := View{Product: brand.Name, Version: brand.Version, Page: page, Title: title, Path: r.URL.Path, Here: "/",
+		Principal: r.Principal, RequestID: r.ID, Now: r.Now, Data: data, Sample: s.opts.Sample, Old: t.old,
+		opens: func(address string) bool { return s.mayOpen(r.Principal, address) }}
+	if r.Method == http.MethodGet {
+		view.Here = r.URL.RequestURI()
+	}
+	gate, _ := data.(interface{ Gate() bool })
+	if r.Principal.Kind == core.KindUser && r.Principal.Pending == core.PendingNothing && r.Principal.Roles.Has(core.RoleViewer) && (gate == nil || !gate.Gate()) {
 		place := r.URL.Path
 		if d, ok := data.(interface{ Place() string }); ok {
 			place = d.Place()
 		}
-		view.Frame = s.frame(r, place)
+		alone, _ := data.(interface{ Alone() bool })
+		view.Frame = s.frame(r, place, alone != nil && alone.Alone())
 	}
+	view.Look = s.look(r)
 	view.Flash = readFlash(w, r)
+	view.AskZone = !t.old && view.Flash == nil && askZone(r)
 	var b bytes.Buffer
-	if err := t.Execute(&b, view); err != nil {
+	if err := t.ExecuteTemplate(&b, "console.html", view); err != nil {
 		return core.Internal(fmt.Errorf("page %s: %w", page, err))
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	_, err := w.Write(b.Bytes())
+	_, err := w.Write(s.icons.fill(b.Bytes()))
+	return ignoreWrite(err)
+}
+
+// renderBare sends a part of a page for the script, in a small document of its own with the
+// icons that it uses.
+func (s *Server) renderBare(w http.ResponseWriter, r *Request, page string, data any) error {
+	t := s.templates[page]
+	if t.Template == nil {
+		return core.Internal(fmt.Errorf("there is no page template %q", page))
+	}
+	var b bytes.Buffer
+	if err := t.ExecuteTemplate(&b, "bare", data); err != nil {
+		return core.Internal(fmt.Errorf("page %s: %w", page, err))
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, err := w.Write(s.icons.fill(b.Bytes()))
 	return ignoreWrite(err)
 }
 
@@ -162,143 +233,4 @@ func (s *Server) Pages() []string {
 	}
 	slices.Sort(out)
 	return out
-}
-
-// ---------- the frame ----------
-
-// Frame is what stands around the content of a page: the navigation and the
-// state of the data.
-type Frame struct {
-	Nav []NavEntry
-	// State is nil when it could not be read. A page without it is better
-	// than no page.
-	State *core.DataState
-	Now   time.Time
-	// Search is the text in the search box.
-	Search string
-	// Stop is set while everything is stopped. Every page says so.
-	Stop *core.Stop
-}
-
-// NavEntry is an area of the console, or a page below it.
-type NavEntry struct {
-	Text, Href string
-	// Current is set for the entry of the page itself, Open for the area that
-	// it belongs to.
-	Current, Open bool
-	Sub           []NavEntry
-	// Waiting is a number of things that wait for a person. Attend makes it
-	// ochre.
-	Waiting int
-	Attend  bool
-}
-
-// navigation is the whole navigation. Which entries a person gets follows
-// from the route table: an entry is there when its page may be opened.
-var navigation = []NavEntry{
-	{Text: "Overview", Href: "/"},
-	{Text: "Fixes", Href: "/fixes"},
-	{Text: "Findings", Sub: []NavEntry{{Text: "All findings", Href: "/findings"}, {Text: "Exceptions", Href: "/exceptions"}, {Text: "Closed", Href: "/findings/closed"}}},
-	{Text: "Machines", Sub: []NavEntry{{Text: "All machines", Href: "/machines"}, {Text: "Access", Href: "/access"}, {Text: "Discovery", Href: "/discovery"}}},
-	{Text: "Scans", Sub: []NavEntry{{Text: "All scans", Href: "/scans"}, {Text: "Schedules", Href: "/schedules"}}},
-	{Text: "Reports", Sub: []NavEntry{{Text: "All reports", Href: "/reports"}, {Text: "Planned", Href: "/reports/plans"}, {Text: "Templates", Href: "/reports/templates"}}},
-	{Text: "Detections", Sub: []NavEntry{{Text: "All detections", Href: "/detections"}, {Text: "Review", Href: "/review"}}},
-	{Text: "Settings", Sub: []NavEntry{{Text: "Users", Href: "/settings/users"}, {Text: "API tokens", Href: "/settings/tokens"}, {Text: "SSH keys", Href: "/credentials"},
-		{Text: "Detection content", Href: "/settings/content"}, {Text: "Due dates", Href: "/settings/due-dates"}, {Text: "Notifications", Href: "/settings/notifications"}, {Text: "Audit log", Href: "/settings/audit"}}},
-}
-
-// elsewhere are pages that belong to an entry with another address.
-var elsewhere = map[string]string{
-	"/host-keys":        "/access",
-	"/stop":             "/scans",
-	"/reports/brands":   "/reports/templates",
-	"/settings/reports": "/settings/notifications",
-}
-
-// mayOpen reports whether a principal can open the page at a path.
-func (s *Server) mayOpen(p core.Principal, path string) bool {
-	if path == "/" {
-		path = "/{$}"
-	}
-	for _, r := range s.routes {
-		if r.Method == get && r.Pattern == path {
-			return p.Roles.HasAny(r.Access.roles...)
-		}
-	}
-	return false
-}
-
-// under reports whether a page stands below an entry of the navigation.
-func under(path, entry string) bool {
-	return path == entry || entry != "/" && strings.HasPrefix(path, entry+"/")
-}
-
-// frame builds the frame of a page. Its state must not break the page, and it
-// must not hold it up for long.
-func (s *Server) frame(r *Request, place string) *Frame {
-	f := &Frame{Now: r.Now}
-	if r.URL.Path == "/search" {
-		f.Search = r.URL.Query().Get("q")
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-	defer cancel()
-	state, err := s.opts.Services.Dashboard.State(ctx, r.Principal)
-	switch {
-	case err == nil:
-		f.State = &state
-	case !errors.Is(err, core.ErrNotImplemented) && r.Context().Err() == nil:
-		s.log.Error("the state of the data could not be read", "request", r.ID, "error", err)
-	}
-	if f.Stop, err = s.opts.Services.Scans.Stopped(ctx, r.Principal); err != nil && !errors.Is(err, core.ErrNotImplemented) && r.Context().Err() == nil {
-		s.log.Error("it could not be read whether everything is stopped", "request", r.ID, "error", err)
-	}
-	for path, entry := range elsewhere {
-		if under(place, path) {
-			place = entry
-		}
-	}
-	// The longest address that fits is the entry of the page.
-	best := ""
-	for _, area := range navigation {
-		for _, e := range append([]NavEntry{area}, area.Sub...) {
-			if e.Href != "" && under(place, e.Href) && len(e.Href) > len(best) {
-				best = e.Href
-			}
-		}
-	}
-	for _, area := range navigation {
-		if len(area.Sub) == 0 {
-			if s.mayOpen(r.Principal, area.Href) {
-				area.Current = area.Href == best
-				f.Nav = append(f.Nav, area)
-			}
-			continue
-		}
-		var sub []NavEntry
-		for _, e := range area.Sub {
-			switch {
-			case !s.mayOpen(r.Principal, e.Href), e.Href == "/review" && (f.State == nil || !f.State.Review):
-				continue
-			case e.Href == "/access" && f.State != nil:
-				e.Waiting, e.Attend = f.State.NotChecked+f.State.ReadLess, true
-			case e.Href == "/review":
-				e.Waiting = f.State.ReviewsWaiting
-			}
-			e.Current = e.Href == best
-			area.Open = area.Open || e.Current
-			sub = append(sub, e)
-		}
-		if len(sub) == 0 {
-			continue
-		}
-		area.Href, area.Sub = sub[0].Href, nil
-		switch {
-		case area.Open && len(sub) == 1: // an area with one page needs no second row
-			area.Open, area.Current = false, true
-		case area.Open:
-			area.Sub = sub
-		}
-		f.Nav = append(f.Nav, area)
-	}
-	return f
 }

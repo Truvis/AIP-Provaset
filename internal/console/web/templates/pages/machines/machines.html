@@ -1,0 +1,11 @@
+{{define "content"}}{{template "flash" .Flash}}{{with .Data}}{{$page := .}}
+<header class="ph"><div><h1>Machines</h1><p class="sub">{{.Sub}}</p></div>{{if .Operator}}<div class="acts"><a class="btn" href="/machines/import">{{template "i-file"}}Import a list</a><a class="btn main" href="/machines/new">{{template "i-plus"}}Add a machine</a></div>{{end}}</header>
+{{- with .Strip}}<section class="p strip" aria-label="All machines">{{template "bar" .Bar}}{{template "key" .Key}}</section><div class="gap2"></div>{{end}}{{template "filters" .Filters}}
+{{- if .Empty}}<div class="gbar"><p class="cnt">0 of {{count .All "machine" "machines"}}</p></div>{{template "empty" .Empty}}
+{{- else}}<div class="gbar"><p class="cnt">{{count .Total "machine" "machines"}} <span>{{.What}}</span></p>{{template "seg" .Group}}{{template "views" .Saved}}{{with .Columns}}{{template "columns" .}}{{end}}{{template "export" .Export}}</div>
+{{- if .Operator}}<form{{if not .Groups}} class="p"{{end}} data-select action="/machines/selection" method="post"><input type="hidden" name="list" value="{{.Query}}"><input type="hidden" name="next" value="{{$.Here}}">{{else if not .Groups}}<section class="p">{{end}}
+{{- if .Groups}}{{range .Groups}}<details class="grp" id="{{.ID}}"{{if not .Shut}} open{{end}}>{{template "group" .Head}}<div class="inn">
+{{- if .Rows}}<table class="stack{{if $page.Operator}} sel{{end}} ml">{{template "columns-head" $page.Head}}<tbody>{{range .Rows}}{{template "machine-row" .}}{{end}}</tbody></table>{{end}}
+<div class="in-f">{{if .Shut}}<a href="{{.Open}}">Show the {{count .Machines "machine" "machines"}}</a>{{else if .More}}<span class="q">{{num (len .Rows)}} of {{num .Machines}} shown</span><a href="{{.MoreHref}}">All machines of {{.Name}}</a>{{end}}{{if and $page.Operator (or .Shut .More)}}<label class="check"><input class="box" type="checkbox" name="group" value="{{.Key}}" data-item data-n="{{.Machines}}">Select the {{count .Machines "machine" "machines"}} of this group</label>{{end}}</div></div></details>{{end}}
+{{- else}}<table class="stack{{if .Operator}} sel{{end}} ml">{{template "columns-head" .Head}}<tbody>{{range .Rows}}{{template "machine-row" .}}{{end}}</tbody></table>{{template "pager" .Pager}}{{end}}
+{{- with .Bulk}}{{template "bulk" .}}{{end}}{{if .Operator}}</form>{{else if not .Groups}}</section>{{end}}{{end}}{{end}}{{end}}

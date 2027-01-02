@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -72,7 +73,11 @@ func (s *MachineService) Get(ctx context.Context, p Principal, id string) (Machi
 	if err := checkID(id, "machine"); err != nil {
 		return Machine{}, err
 	}
-	return query(ctx, s.Store, func(ctx context.Context, r Reader) (Machine, error) { return live(ctx, r, id) })
+	m, err := query(ctx, s.Store, func(ctx context.Context, r Reader) (Machine, error) { return live(ctx, r, id) })
+	if c, ok := s.Content.(SupportContent); ok && err == nil && m.Versions != nil {
+		m.SupportEnds = c.SupportEnds(m.Versions.Platform)
+	}
+	return m, err
 }
 
 func (s *MachineService) Tags(ctx context.Context, p Principal) ([]TagCount, error) {
@@ -209,6 +214,9 @@ func (s *MachineService) Create(ctx context.Context, p Principal, in NewMachine)
 		}
 		e := p.Entry(now, ActionMachineCreate, machineObject(d.machine))
 		e.Details = map[string]string{"target": d.machine.Target}
+		if err := keepHostKey(ctx, tx, d.machine, e.Details); err != nil {
+			return err
+		}
 		if err := tx.AddAudit(ctx, e); err != nil {
 			return err
 		}
@@ -230,6 +238,38 @@ type edit struct {
 	importance              *Importance
 	internet                *Reach
 	owner                   *string
+	address                 *string
+	user                    *string
+	port                    *int
+}
+
+// way returns the target of a machine with another address, account or port.
+func (e edit) way(m Machine) (string, error) {
+	if m.Kind == AccessWeb {
+		return webTarget(*e.address)
+	}
+	u, err := url.Parse(m.Target)
+	if err != nil {
+		return "", err
+	}
+	in := NewMachine{Kind: AccessSSH, Address: u.Hostname(), User: u.User.Username(), Port: 22}
+	if port := u.Port(); port != "" {
+		if in.Port, err = strconv.Atoi(port); err != nil {
+			return "", err
+		}
+	}
+	if e.address != nil {
+		in.Address = *e.address
+	}
+	if e.user != nil {
+		in.User = *e.user
+	}
+	if e.port != nil {
+		if in.Port = *e.port; in.Port == 0 {
+			return "", Invalidf("port", "The port is a number from 1 to 65535.")
+		}
+	}
+	return in.sshTarget()
 }
 
 // apply changes m and says what is different.
@@ -287,9 +327,38 @@ func (s *MachineService) change(ctx context.Context, tx Tx, p Principal, id stri
 		}
 		e.credential = nil
 	}
+	was := m.Target
+	if e.address != nil || e.user != nil || e.port != nil {
+		switch {
+		case m.Kind == AccessRootfs && e.address != nil:
+			return false, Invalidf("address", "A mounted disk has no address.")
+		case m.Kind != AccessSSH && (e.user != nil || e.port != nil):
+			return false, Invalidf("port", "Only a machine that is reached over SSH has an account and a port.")
+		}
+		if m.Target, err = e.way(m); err != nil {
+			return false, err
+		}
+		if place(m.Target) != place(was) {
+			if old, ok, err := machineAt(ctx, tx, m); err != nil {
+				return false, err
+			} else if ok {
+				field := "port"
+				if e.address != nil {
+					field = "address"
+				}
+				return false, &Error{Code: CodeConflict, Field: field, Message: "The machine " + old.Name + " has this address and this port already."}
+			}
+			if host := targetHost(m.Target); m.Name == targetHost(was) && (e.name == nil || *e.name == m.Name) { // it has the name of its address
+				e.name = &host
+			}
+		}
+	}
 	details, err := e.apply(&m)
-	if err != nil || len(details) == 0 {
+	if err != nil || len(details) == 0 && m.Target == was {
 		return false, err
+	}
+	if m.Target != was {
+		details["target"] = Visible(m.Target, 200)
 	}
 	if id := details["credential"]; id != "" {
 		c, err := tx.Credential(ctx, id)
@@ -303,6 +372,17 @@ func (s *MachineService) change(ctx context.Context, tx Tx, p Principal, id stri
 	if err := tx.UpdateMachine(ctx, m, p.Actor(), now); err != nil {
 		return false, err
 	}
+	if place(m.Target) != place(was) { // one without a confirmed key is compared with what was approved there, as a new one is
+		keys, err := tx.HostKeysOf(ctx, m.ID)
+		if err != nil {
+			return false, err
+		}
+		if _, ok := trustedKey(keys); !ok {
+			if err := keepHostKey(ctx, tx, m, details); err != nil {
+				return false, err
+			}
+		}
+	}
 	entry := p.Entry(now, ActionMachineUpdate, machineObject(m))
 	entry.Details = details
 	return true, tx.AddAudit(ctx, entry)
@@ -315,8 +395,20 @@ func (s *MachineService) Update(ctx context.Context, p Principal, id string, in 
 	if err := checkID(id, "machine"); err != nil {
 		return Machine{}, err
 	}
-	e := edit{credential: in.CredentialID, notes: in.Notes, enabled: in.Enabled}
+	e := edit{credential: in.CredentialID, notes: in.Notes, enabled: in.Enabled, address: in.Address}
 	var problems Problems
+	if in.Address != nil {
+		m, err := query(ctx, s.Store, func(ctx context.Context, r Reader) (Machine, error) { return live(ctx, r, id) })
+		if err != nil {
+			return Machine{}, err
+		}
+		if m.Kind != AccessRootfs {
+			m.Target, err = edit{address: in.Address}.way(m)
+			if problems.Add(err); err == nil {
+				problems.Add(s.reachable(ctx, m))
+			}
+		}
+	}
 	if in.Name != nil {
 		name, err := checkName("name", "The name of a machine", *in.Name)
 		problems.Add(err)
@@ -331,6 +423,19 @@ func (s *MachineService) Update(ctx context.Context, p Principal, id string, in 
 		problems.Add(checkNotes(*in.Notes))
 	}
 	problems.Add(e.details(in.Importance, in.Internet, in.Owner))
+	if in.User != nil {
+		user := strings.TrimSpace(*in.User)
+		if e.user = &user; user == "" {
+			problems.Addf("user", "Name the account.")
+		} else {
+			problems.Add(checkAccount(user))
+		}
+	}
+	if in.Port != nil {
+		if e.port = in.Port; *in.Port < 1 || *in.Port > 65535 {
+			problems.Addf("port", "The port is a number from 1 to 65535.")
+		}
+	}
 	if err := problems.Err(); err != nil {
 		return Machine{}, err
 	}
@@ -574,6 +679,29 @@ func (s *MachineService) AccessResult(ctx context.Context, p Principal, id strin
 		return AccessResult{}, err
 	}
 	return query(ctx, s.Store, func(ctx context.Context, r Reader) (AccessResult, error) { return r.AccessResult(ctx, id) })
+}
+
+func (s *MachineService) Services(ctx context.Context, p Principal, id string) (MachineServices, error) {
+	if _, err := s.Get(ctx, p, id); err != nil {
+		return MachineServices{}, err
+	}
+	return query(ctx, s.Store, func(ctx context.Context, r Reader) (MachineServices, error) { return servicesOf(ctx, r, id) })
+}
+
+func (s *MachineService) WithoutData(ctx context.Context, p Principal) (PackageGaps, error) {
+	if err := p.Require(RoleViewer); err != nil {
+		return PackageGaps{}, err
+	}
+	return query(ctx, s.Store, func(ctx context.Context, r Reader) (PackageGaps, error) { return r.PackagesWithoutData(ctx) })
+}
+
+func servicesOf(ctx context.Context, r Reader, id string) (MachineServices, error) {
+	seen, err := r.ServicesOf(ctx, id)
+	if err != nil || !seen.Measured {
+		return seen, err
+	}
+	cells, err := r.GroupNumbers(ctx, FindingFilter{Machines: []string{id}, States: []FindingState{FindingOpen}}, ByFix)
+	return seen.WithFindings(cells), err
 }
 
 func (s *MachineService) Access(ctx context.Context, p Principal) (AccessOverview, error) {

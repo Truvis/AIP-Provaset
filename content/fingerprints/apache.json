@@ -1,0 +1,109 @@
+{
+  "schema_version": "1.0",
+  "id": "apache",
+  "name": "Apache HTTP Server",
+  "maker": "Apache Software Foundation",
+  "review": {
+    "state": "unreviewed"
+  },
+  "rules": [
+    {
+      "id": "apache-debian",
+      "service": "http",
+      "match": {
+        "server": "^Apache/(?P<version>2\\.[0-9]+\\.[0-9]+) \\(Debian\\)( |$)"
+      },
+      "program": {
+        "version": "${version}"
+      },
+      "device": {
+        "kind": "server",
+        "maker": "Debian",
+        "product": "Debian",
+        "grade": "said"
+      },
+      "recordings": [
+        "apache-debian-12"
+      ]
+    },
+    {
+      "id": "apache-ubuntu",
+      "service": "http",
+      "match": {
+        "server": "^Apache/(?P<version>2\\.[0-9]+\\.[0-9]+) \\(Ubuntu\\)( |$)"
+      },
+      "program": {
+        "version": "${version}"
+      },
+      "device": {
+        "kind": "server",
+        "maker": "Canonical",
+        "product": "Ubuntu",
+        "grade": "said"
+      },
+      "recordings": [
+        "apache-ubuntu-24.04"
+      ]
+    },
+    {
+      "id": "apache-debian-page",
+      "service": "http",
+      "match": {
+        "server": "^Apache$",
+        "title": "^Apache2 Debian Default Page"
+      },
+      "program": {},
+      "device": {
+        "kind": "server",
+        "maker": "Debian",
+        "product": "Debian",
+        "grade": "said"
+      },
+      "recordings": [
+        "apache-debian-12-hidden"
+      ]
+    },
+    {
+      "id": "apache-ubuntu-page",
+      "service": "http",
+      "match": {
+        "server": "^Apache$",
+        "title": "^Apache2 Ubuntu Default Page"
+      },
+      "program": {},
+      "device": {
+        "kind": "server",
+        "maker": "Canonical",
+        "product": "Ubuntu",
+        "grade": "said"
+      },
+      "recordings": [
+        "apache-ubuntu-24.04-hidden"
+      ]
+    },
+    {
+      "id": "apache-version",
+      "service": "http",
+      "match": {
+        "server": "^Apache/(?P<version>2\\.[0-9]+\\.[0-9]+)( |$)"
+      },
+      "program": {
+        "version": "${version}"
+      },
+      "recordings": [
+        "apache-alpine-3.21"
+      ]
+    },
+    {
+      "id": "apache",
+      "service": "http",
+      "match": {
+        "server": "^Apache$"
+      },
+      "program": {},
+      "recordings": [
+        "apache-alpine-3.21-hidden"
+      ]
+    }
+  ]
+}

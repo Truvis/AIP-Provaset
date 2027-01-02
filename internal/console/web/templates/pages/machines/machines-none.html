@@ -1,0 +1,6 @@
+{{define "content"}}{{template "flash" .Flash}}{{with .Data}}
+<header class="ph"><div><h1>No machine is in the list yet</h1><p class="sub">Provaset looks at nothing before you name it. {{if .Operator}}Start with one machine that matters to you.{{else}}An operator or an admin adds the first one.{{end}}</p></div>{{if .Operator}}<div class="acts"><a class="btn main" href="/machines/new">{{template "i-plus"}}Add a machine</a></div>{{end}}</header>
+<div class="grid">{{if .Operator}}<section class="p c6 w-c12"><header class="p-h">{{template "i-plus"}}<h2>Three ways to start</h2></header>{{template "rows" .Ways}}<div class="p-f">Nothing is scanned before a person has approved its host key.</div></section>{{end}}
+<section class="p {{if .Operator}}c3{{else}}c6{{end}} w-c6 t-c6"><header class="p-h">{{template "i-eye"}}<h2>What a scan reads</h2></header>{{template "dots" (list "The list of installed packages" "Which services run and which ports are open" "Settings that decide whether a flaw can be used")}}</section>
+<section class="p {{if .Operator}}c3{{else}}c6{{end}} w-c6 t-c6"><header class="p-h">{{template "i-lock"}}<h2>What it never does</h2></header>{{template "dots" (list "Change anything on a machine" "Ask for a password or for sudo" "Try an attack to prove a flaw")}}</section></div>
+{{end}}{{end}}

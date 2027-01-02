@@ -25,7 +25,13 @@ func TestLeaveOutValues(t *testing.T) {
 		PHP:       &PHPFact{SAPIs: []PHPSAPI{{Settings: settings()}}},
 		Instances: map[string][]Instance{"sshd": {{Start: StartSystemd, Name: "ssh.service", Args: []string{"-D", "-o", "Banner=" + mark, "--token=" + mark}, Config: []string{"/etc/ssh/sshd_config"}, Settings: settings()}}},
 	}
+	if f.LeftOut() {
+		t.Error("nothing was left out yet")
+	}
 	f.LeaveOutValues()
+	if !f.LeftOut() {
+		t.Error("nobody can tell that the values were left out")
+	}
 	out, err := json.Marshal(f)
 	if err != nil {
 		t.Fatal(err)

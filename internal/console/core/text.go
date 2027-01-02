@@ -77,3 +77,29 @@ func SafeLink(raw string) (link string, ok bool) {
 	}
 	return u.String(), true
 }
+
+// WithoutPaths takes the places of files out of a sentence for a reader who may not
+// see them. Every word with a slash in it goes, and so does the rest of a name with a
+// space in it.
+func WithoutPaths(s string) string {
+	if !strings.ContainsAny(s, `/\`) {
+		return s
+	}
+	var out []string
+	for _, w := range strings.Split(s, " ") {
+		if strings.ContainsAny(w, `/\`) {
+			end := ""
+			if i := len(w) - 1; strings.IndexByte(".,;:)", w[i]) >= 0 {
+				end = w[i:]
+			}
+			if n := len(out); n > 0 && strings.TrimRight(out[n-1], ":") == "file" {
+				out[n-1] = "file" + end // one place after the other
+				continue
+			}
+			out = append(out, "a", "file"+end)
+			continue
+		}
+		out = append(out, w)
+	}
+	return strings.Join(out, " ")
+}

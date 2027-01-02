@@ -12,7 +12,7 @@ import pytest
 from conftest import NOW, REPO_ROOT, fake_provaset
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from feedsite import KEV as KEV_
-from feedsite import RELEASES, Site, pages
+from feedsite import RELEASES, Site, few_are_enough, pages
 
 from provaforge import cli, platforms, schemas
 from provaforge.approval import record, version_in_use
@@ -30,10 +30,7 @@ TABLE = {"platforms": [{"distro": "debian", "release": "11", "end_of_support": "
 @pytest.fixture
 def made(tmp_path, monkeypatch):
     """(content directory, directory of new bundles, sha256 of their report)."""
-    from provaforge.bundles import readers
-
-    for name in ("LEAST_DEBIAN", "LEAST_UBUNTU", "LEAST_REDHAT", "LEAST_ALPINE", "LEAST_KEV"):
-        monkeypatch.setattr(readers, name, 1)
+    few_are_enough(monkeypatch)
     monkeypatch.setenv("PROVASET_BIN", str(fake_provaset(tmp_path / "scanner")))
     content, out = tmp_path / "content", tmp_path / "bundles"
     content.mkdir()
@@ -60,6 +57,10 @@ def index_of(content):
     return read_json(content / "index.json")
 
 
+def of(index, path):
+    return next(b for b in index["bundles"] if b["path"] == path)
+
+
 def refuse(made, message, **options):
     """A release that is refused, with an approval that was there before, and that changes nothing."""
     before = tree(made[0])
@@ -81,7 +82,7 @@ def test_the_index_names_the_approver_and_the_report(made, capsys):
     content, out, digest = made
     summary = sign(made)
     index = index_of(content)
-    assert (index["schema_version"], index["min_engine"], summary["bundles"]) == ("1.1", "0.4.0", len(index["bundles"]))
+    assert (index["schema_version"], index["min_engine"], summary["bundles"]) == ("1.3", "0.5.0", len(index["bundles"]))
     assert all(b["batch"] == {"approved_by": "Jane Example", "report_sha256": digest} for b in index["bundles"])
     for bundle in index["bundles"]:
         assert sha256_hex((content / bundle["path"]).read_bytes()) == bundle["sha256"]
@@ -165,9 +166,12 @@ def test_the_signing_step_takes_a_batch_without_a_name_with_a_development_key_on
     (lambda i: i["bundles"][0]["batch"].update(approved_by="John Other"), "the index says that John Other approved rows/.* is by Jane Example"),
     (lambda i: i["bundles"][0]["batch"].update(report_sha256="0" * 64), "A file that stays from an earlier release keeps its approval. Restore that folder"),
     (lambda i: i["bundles"][0].update(records=i["bundles"][0]["records"] + 1), "another size or number of records"),
-    (lambda i: i["bundles"][0].update(complete=False), "is called not complete in the index, and that is wrong"),
+    (lambda i: of(i, "rows/debian-12.jsonl.gz").update(complete=False), "is called not complete in the index, and that is wrong"),
+    # Alpine names only flaws with an update. A flaw without a row would count as "not affected".
+    (lambda i: of(i, "rows/alpine-3.25.jsonl.gz").update(complete=True), "rows/alpine-3.25.jsonl.gz is called complete in the index, and that is wrong"),
     (lambda i: i["bundles"][0].update(licence="MIT", feed="another"), "says something else about feed, licence than the index"),
-    (lambda i: i["bundles"][-1].update(url="https://example.org"), "bundle signals.json.gz says something else about url"),
+    (lambda i: of(i, "signals.json.gz").update(url="https://example.org"), "bundle signals.json.gz says something else about url"),
+    (lambda i: of(i, "attacks/cisa-kev.jsonl.gz").update(url="https://example.org"), "bundle attacks/cisa-kev.jsonl.gz says something else about url"),
     (lambda i: i["bundles"].append(i["bundles"][0]), "lists one bundle twice"),
     (lambda i: i["bundles"].pop(0), "is in use and not in the new index, and no approved report says so. Name it with --drop-bundle"),
     (lambda i: i.update(platforms=[]), "platform table is not the one"),
@@ -297,7 +301,8 @@ def test_nothing_may_change_after_the_report(made):
     (lambda m: m.update(note="x"), "the fields 'note' are missing or not known"),
     (lambda m: m["feeds"][0].update(label="debian\n---"), "feeds does not have its form"),
     (lambda m: m["feeds"][0].update(label="ubuntu"), "the list ubuntu has another name or stands twice"),
-    (lambda m: m["feeds"][0].update(name="kernel"), "feeds does not have its form"),
+    (lambda m: m["feeds"][0].update(name="nonsense"), "feeds does not have its form"),
+    (lambda m: m["feeds"][0].update(name="kernel"), "the list debian has another name or stands twice"),
     (lambda m: m["feeds"][0].update(status="fine"), "feeds does not have its form"),
     (lambda m: m["feeds"][0].update(status="new", message="All is well."), "has a message that does not fit its state"),
     (lambda m: m["feeds"][0].update(feed="another"), "the list debian has another feed"),
@@ -467,7 +472,7 @@ def test_an_unchanged_file_keeps_its_approval(made, tmp_path):
     build(out, downloads=site.downloads(tmp_path / "downloads"), content=content, releases=RELEASES, now=NOW)
     sign(made, key=PROD, by="John Other")
     by_path = {b["path"]: b["batch"]["approved_by"] for b in index_of(content)["bundles"]}
-    assert by_path.pop("signals.json.gz") == "John Other" and set(by_path.values()) == {"Jane Example"}
+    assert by_path.pop("signals.json.gz") == by_path.pop("attacks/cisa-kev.jsonl.gz") == "John Other" and set(by_path.values()) == {"Jane Example"}
     # Both approvals have to stay in the repository as long as a file of theirs is in use.
     shutil.rmtree(content / "approvals" / first[:16])
     with pytest.raises(PipelineError, match=r"the approval of rows/\S+ is missing: .* A file that stays from an earlier release keeps its approval"):
@@ -653,7 +658,27 @@ def test_the_table_of_this_repository():
     ends = {(p["distro"], p["release"]): p["end_of_support"] for p in table}
     assert ends[("debian", "11")] == "2026-08-31" and ends[("alpine", "3.21")] == "2026-11-01" and ends[("rhel", "9")] == "2032-05-31"
     assert all(p["url"].startswith("https://") for p in table)
-    assert [(p["distro"], [int(x) for x in p["release"].split(".")]) for p in table] == sorted((p["distro"], [int(x) for x in p["release"].split(".")]) for p in table)
+    # "10-1607", "10-1607-enterprise", "10-22h2", and "R81.20" of Gaia
+    order = [(p["distro"], [(int(x), "") if x.isdigit() else (0, x) for x in re.findall("[0-9]+|[a-z]+", p["release"])]) for p in table]
+    assert order == sorted(order)
+    # An edition with a longer support has a line of its own, and its day is not the earlier one.
+    assert all(ends[("windows-client", r)] <= day for (d, name), day in ends.items() if d == "windows-client" for r, _, more in [name.partition("-enterprise")] if name != r)
+    # Devices. The days of 10.2 and 13.1 were read on the pages of the makers.
+    assert ends[("panos", "10.2")] == "2027-03-31" and ends[("netscaler", "13.1")] == "2027-09-15" and ends[("gaia", "R81.10")] == "2026-03-31"
+
+
+def test_the_retired_things_of_this_repository():
+    from provaforge import retired
+
+    table = retired.load(REPO_ROOT / "content")
+    assert [e["id"] for e in table] == sorted({e["id"] for e in table}) and all(e["url"].startswith("https://") for e in table)
+    models, programs = ([e for e in table if e["kind"] == kind] for kind in ("model", "program"))
+    assert len(models) >= 55 and len(programs) >= 26 and len(models) + len(programs) == len(table)
+    by_name = {name: e for e in models for name in e["matches"]}
+    assert by_name["DIR-859"]["end_of_support"] == "2020-12-10" and by_name["DIR-859"]["attacked"] == ["2019-17621", "2024-0769"]
+    assert by_name["DNS-320L"]["attacked"] == ["2024-3272", "2024-3273"]
+    # Only one revision of the hardware is retired, nobody knows how the device writes its name, or the name says too little.
+    assert not {"TL-WR841N", "Archer C7", "DIR-825", "DIR-860L", "NVRmini 2", "C1 Pro"} & set(by_name)
 
 
 def test_the_table_and_the_releases_with_rows_are_compared():

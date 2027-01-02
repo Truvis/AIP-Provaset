@@ -1,0 +1,59 @@
+# Names that "python -m provaforge.attacked" cannot settle alone (docs/ATTACKED_FIRST.md section 6.3).
+#
+# CISA names a product and the version rows name a package. When the two share no
+# word, somebody looks: is it the same program? Until then the flaw does not count
+# as found, and the command says so. The scanner does not read this file.
+#
+#   same_program    the package is the product that CISA means, or holds the code with the flaw
+#   other_program   the package has a flaw under the same number, and CISA means another program.
+#                   "*" is every package of the flaw that shares no word with CISA's product. "**" is every package
+#                   of the flaw, whatever its name. Without an id: the package is meant for every flaw
+#   never           out of reach for a scanner, with the reason. An id, or CISA's vendor and product
+#
+# Looked at by an agent on 2026-12-26. No person has confirmed it yet.
+same_program:
+  - {product: "Apache HTTP Server", packages: [apache2, httpd], why: "The names of the same server in Debian and Red Hat"}
+  - {product: "Android Kernel", packages: [linux, kernel, kernel-rt, kernel-default], why: "Android uses the Linux kernel, and the flaw is in the common code"}
+  - {product: "Android Android Kernel", packages: [linux, kernel, kernel-rt, kernel-default], why: "Android uses the Linux kernel, and the flaw is in the common code"}
+  - {product: "Apple Multiple Products", packages: [webkit2gtk, webkit2gtk3, webkitgtk4, wpewebkit], why: "WebKit is the engine of Safari and the library WebKitGTK"}
+  - {product: "Apple iOS", packages: [webkit2gtk, webkit2gtk3, webkitgtk4, wpewebkit], why: "WebKit is the engine of Safari and the library WebKitGTK"}
+  - {product: "Apple iOS and macOS", packages: [webkit2gtk, webkit2gtk3, webkitgtk4, wpewebkit], why: "WebKit is the engine of Safari and the library WebKitGTK"}
+  - {product: "Apple iOS, iPadOS, and macOS", packages: [webkit2gtk, webkit2gtk3, webkitgtk4, wpewebkit], why: "WebKit is the engine of Safari and the library WebKitGTK"}
+  - {product: "WebKitGTK WebKitGTK", packages: [webkit2gtk, webkit2gtk3, webkitgtk4, wpewebkit], why: "The names of the same library in Debian, Red Hat and SUSE"}
+  - {product: "WebRTC WebRTC", packages: [chromium, webkit2gtk, webkit2gtk3, wpewebkit, qt5-qtwebengine], why: "Browsers carry the library WebRTC"}
+  - {product: "Google Chrome", packages: [chromium], why: "Chromium is Chrome without the parts of Google"}
+  - {product: "Google Chrome Blink", packages: [chromium], why: "Chromium is Chrome without the parts of Google"}
+  - {product: "Google Chrome Media", packages: [chromium], why: "Chromium is Chrome without the parts of Google"}
+  - {product: "Google Chrome WebAudio", packages: [chromium], why: "Chromium is Chrome without the parts of Google"}
+  - {product: "Google Chromium", packages: [webkit2gtk, webkit2gtk3, wpewebkit], why: "CVE-2025-14174 is in ANGLE, which WebKit carries too"}
+  - {product: "Google Dawn", packages: [chromium], why: "Dawn is a part of Chromium"}
+  - {product: "Google Skia", packages: [chromium], why: "Skia is a part of Chromium"}
+  - {product: "Mozilla Multiple Products", packages: [firefox-esr, seamonkey], why: "Two editions of the browser of Mozilla"}
+  - {product: "Mozilla Firefox", packages: [pdf.js], why: "CVE-2015-4495 is in the PDF viewer of Firefox, which Debian and Ubuntu have as a package"}
+  - {product: "VMware Tools", packages: [open-vm-tools], why: "The free edition of VMware Tools, made by VMware"}
+  - {product: "Broadcom VMware Aria Operations and VMware Tools", packages: [open-vm-tools], why: "The free edition of VMware Tools, made by VMware"}
+  - {product: "IETF HTTP/2", packages: [nghttp2, golang, haproxy, nginx, nodejs, trafficserver, h2o, varnish], why: "The flaw is in the protocol, and each of these servers had to be repaired"}
+  - {product: "IETF Service Location Protocol (SLP)", packages: [openslp, openslp-dfsg], why: "The flaw is in the protocol, and OpenSLP is its usual server"}
+  - {product: "Microsoft .NET Core and Visual Studio", packages: [dotnet6, dotnet6.0, dotnet7, dotnet7.0], why: ".NET Core is called .NET since version 5"}
+  - {product: "Microsoft .NET Framework, SharePoint, Visual Studio", packages: [dotnet, dotnet3.1], why: "Microsoft names .NET Core 2.1 and 3.1 beside the .NET Framework for CVE-2020-1147"}
+  - {product: "n8n n8n", packages: [n8n], why: "The npm package of the program, and its name has no word that the command can compare"}
+  - {product: "ZK Framework AuUploader", packages: ["org.zkoss.zk:zk"], why: "AuUploader is a class in zk.jar of the ZK Framework"}
+  - {product: "Google Chromium Mojo", packages: [google-chrome], why: "CVE-2025-2783 is in Chrome on Windows, and these rows are about Chrome of Google on Windows"}
+  - {product: "Microsoft Windows", packages: [app-installer], why: "CVE-2021-43890 is in App Installer, an app that comes with Windows and is repaired by the store"}
+other_program:
+  - {package: govulncheck-vulndb, why: "A list of flaws in Go programs, and no program"}
+  - {id: "2015-4852", package: "*", why: "CISA means Oracle WebLogic Server. Java and Apache Commons had the same weakness"}
+  - {id: "2019-5544", package: "*", why: "CISA means VMware ESXi, which has its own build of OpenSLP"}
+  - {id: "2020-0601", package: "*", why: "CISA means the crypto library of Windows"}
+  - {id: "2020-1472", package: "*", why: "CISA means Netlogon of Windows Server. Samba speaks the same protocol"}
+  - {id: "2021-28550", package: tor, why: "CISA means Adobe Acrobat. The row is a mistake in the data of Alpine and accuses the wrong program"}
+  - {id: "2021-30860", package: "*", why: "CISA means the images of macOS and iOS. Poppler reads the same format"}
+  - {id: "2021-40444", package: "*", why: "CISA means Windows. The package is a tool that looks at Office files"}
+  - {id: "2024-4577", package: "**", why: "CISA means PHP on Windows, the only system that has the flaw"}
+  - {id: "2025-2783", package: "**", why: "Only Chrome on Windows has the flaw, says its record"}
+  - {id: "2025-33073", package: "*", why: "CISA means Windows. The package is a tool of testers"}
+  - {id: "2025-8088", package: "*", why: "CISA means WinRAR. ClamAV carries code of UnRAR"}
+  - {id: "2026-32202", package: "*", why: "CISA means the shell of Windows"}
+  - {id: "2026-67279", package: "*", why: "CISA means MikroTik RouterOS. The package is a tool of testers"}
+  - {id: "2026-97229", package: "*", why: "CISA means GitLab. A distribution names packages that GitLab uses"}
+never: []

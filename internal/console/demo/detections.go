@@ -62,8 +62,9 @@ var (
 const batchName = "R. Lindqvist"
 
 // expatFixes are the fixed versions of one flaw on every release, so that one
-// page of the version data is complete.
-var expatFixes = map[string]string{"debian 12": "2.5.0-1+deb12u6", "debian 13": "", "ubuntu 22.04": "2.4.7-1ubuntu0.10", "ubuntu 24.04": "2.6.1-2ubuntu0.7", "ubuntu 26.04": "2.7.4-1ubuntu0.3", "rhel 8": "2.5.0-10.el8_10",
+// page of the version data is complete. The release without a fix is one that no
+// machine of the sample runs.
+var expatFixes = map[string]string{"debian 12": "2.5.0-1+deb12u6", "debian 13": "2.8.3-1~deb13u1", "ubuntu 22.04": "2.4.7-1ubuntu0.10", "ubuntu 24.04": "2.6.1-2ubuntu0.7", "ubuntu 26.04": "", "rhel 8": "2.5.0-10.el8_10",
 	"rhel 9": "2.5.0-9.el9_9.8", "rhel 10": "2.7.3-2.el10_3.8", "alpine 3.22": "2.10.0-r0", "alpine 3.23": "2.10.0-r0", "alpine 3.24": "2.10.0-r0", "alpine 3.25": "2.10.0-r0"}
 
 // flaws are the rows of the version data, by id and in the order of the ids,
@@ -182,11 +183,12 @@ func (w *World) detections(f core.DetectionFilter) ([]core.DetectionRow, map[str
 }
 
 func (w *World) findDetections(f core.DetectionFilter) ([]core.DetectionRow, map[string]map[string]bool) {
-	open := w.openBy()
+	open, attacks := w.openBy(), w.attackData().AttacksAt(w.now())
 	flag := func(want *bool, is bool) bool { return want == nil || *want == is }
 	fits := func(r *core.DetectionRow) bool {
 		r.OpenFindings = len(open[r.ID])
-		return (f.Origin == "" || f.Origin == r.Origin) && (f.Severity == "" || f.Severity == r.Severity) && (f.Tier == "" || f.Tier == r.Tier) &&
+		r.Attacks = attacks.Mark(r.ID, true).Answer
+		return (f.Attacks == "" || f.Attacks == r.Attacks) && (f.Origin == "" || f.Origin == r.Origin) && (f.Severity == "" || f.Severity == r.Severity) && (f.Tier == "" || f.Tier == r.Tier) &&
 			flag(f.KEV, r.KEV) && flag(f.Reviewed, r.Reviewed) && flag(f.Probe, r.Probe) && flag(f.Conditions, r.Conditions || r.Mitigations > 0) && flag(f.Found, r.OpenFindings > 0 || len(open[r.AnsweredBy]) > 0) &&
 			(f.Platform == "" || slices.Contains(r.Platforms, f.Platform)) &&
 			(f.Query == "" || contains(r.ID, f.Query) || contains(r.Title, f.Query) || alsoCalled(r.ID, f.Query) || slices.ContainsFunc(r.Packages, func(p string) bool { return contains(p, f.Query) }))
@@ -271,7 +273,7 @@ func (w *World) systems() map[string]int {
 	out := map[string]int{}
 	for _, m := range w.machines {
 		if m.Enabled && m.OS != "" {
-			out[strings.TrimSuffix(m.OS, Hostile)]++
+			out[cmp.Or(strings.TrimSuffix(m.OS, Hostile), Hostile)]++
 		}
 	}
 	return out
@@ -404,7 +406,7 @@ func (s content) Detection(ctx context.Context, p core.Principal, id string) (co
 		}
 		out := core.DetectionDetail{Row: rowOf(d), Detection: d, Severity: d.Severity, Summary: d.Summary, References: d.References, SHA256: digestOf(load().detections[id]), Platforms: []core.DetectionPlatform{},
 			First: &core.ContentMark{Version: 29, At: at(2026, 11, 2, 13, 30)}, Changed: &core.ContentMark{Version: 41, At: at(2026, 12, 13, 13, 30)}}
-		out.Row.OpenFindings = len(open)
+		out.Row.OpenFindings, out.Row.Attacks = len(open), w.attackData().AttacksAt(w.now()).Mark(id, true).Answer
 		for _, t := range d.Tests {
 			out.Tests = append(out.Tests, model.TestResult{Name: t.Name, Passed: true, Want: t.Expect})
 		}
@@ -438,7 +440,7 @@ func (s content) Detection(ctx context.Context, p core.Principal, id string) (co
 		out.Summary += Hostile
 		out.References = append(out.References, model.Reference{URL: HostileLink, Kind: Hostile})
 	}
-	out.Row.OpenFindings = len(open)
+	out.Row.OpenFindings, out.Row.Attacks = len(open), w.attackData().AttacksAt(w.now()).Mark(id, true).Answer
 	for _, r := range releases {
 		x := core.DetectionPlatform{Row: model.Row{Distro: r.distro, Release: r.release, Package: f.Packages[0], Source: r.source}, ReadAt: r.read}
 		if !strings.HasPrefix(r.source.Name, "alpine") {

@@ -2,6 +2,10 @@ package core
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -95,7 +99,93 @@ type Dashboard interface {
 	// Search finds a machine, a detection or a package by a part of its name,
 	// for the box in the header.
 	Search(ctx context.Context, p Principal, text string) (SearchResult, error)
+	// About is the page about the console itself: its version, the disk under
+	// its database and the last backup. It needs operator.
+	About(ctx context.Context, p Principal) (ConsoleAbout, error)
 }
+
+// ConsoleAbout says how the console itself is doing. It names no path.
+type ConsoleAbout struct {
+	Version   string    `json:"version"`
+	StartedAt time.Time `json:"started_at,omitzero"`
+	// Database is the size of the database with its journal, in bytes.
+	Database int64 `json:"database_bytes"`
+	// DiskKnown is false when the system does not say how full the disk is. Free
+	// is what the console can still use.
+	DiskKnown bool  `json:"disk_known"`
+	DiskFree  int64 `json:"disk_free_bytes"`
+	DiskSize  int64 `json:"disk_size_bytes"`
+	// Low is true when less is free than a second copy of the database needs,
+	// or less than a gigabyte: a backup or an upgrade can fail then.
+	Low bool `json:"disk_low"`
+	// BackupAt is the last backup that "provaset console backup" has made, zero
+	// without any. A copy that somebody made in another way is not known here.
+	BackupAt   time.Time `json:"backup_at,omitzero"`
+	BackupSize int64     `json:"backup_bytes,omitempty"`
+	// Data says how large each kind of data was when the console last looked, which it
+	// does every few hours. Nil before the first time.
+	Data *DataSizes `json:"data,omitempty"`
+}
+
+// DataKind is a part of the database for people.
+type DataKind string
+
+const (
+	DataFindings DataKind = "findings" // with their history, exceptions, tasks and comments
+	DataMachines DataKind = "machines" // with their packages and keys
+	DataScans    DataKind = "scans"    // the results, machine by machine
+	DataLogs     DataKind = "logs"
+	DataFacts    DataKind = "facts" // what was read from machines
+	DataReports  DataKind = "reports"
+	DataAudit    DataKind = "audit"
+	DataRest     DataKind = "rest" // users, settings, versions of the content
+)
+
+// DataKinds returns every kind.
+func DataKinds() []DataKind {
+	return []DataKind{DataFindings, DataMachines, DataScans, DataLogs, DataFacts, DataReports, DataAudit, DataRest}
+}
+
+// DataSizes are the bytes of the kinds at one moment. They have no room that is free
+// inside of the database, so their sum is less than its file.
+type DataSizes struct {
+	At    time.Time          `json:"at"`
+	Bytes map[DataKind]int64 `json:"bytes"`
+}
+
+const sizesKey = "console.data_sizes"
+
+// MeasureData looks how large each kind of data is and remembers it. It reads the whole
+// database once, so no page does it.
+func MeasureData(ctx context.Context, store Store, now time.Time) error {
+	out := DataSizes{At: now}
+	if err := store.View(ctx, func(r Reader) (err error) { out.Bytes, err = r.DataBytes(ctx); return err }); err != nil {
+		return err
+	}
+	value, err := json.Marshal(out)
+	if err != nil {
+		return err
+	}
+	return store.Update(ctx, func(tx Tx) error {
+		return tx.SetSetting(ctx, Setting{Key: sizesKey, Value: value, UpdatedAt: now, UpdatedBy: System("retention").Actor()})
+	})
+}
+
+// dataSizes is what MeasureData found last, nil before the first time.
+func dataSizes(ctx context.Context, r SettingReader) (*DataSizes, error) {
+	s, err := r.Setting(ctx, sizesKey)
+	if errors.Is(err, ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out DataSizes
+	return &out, json.Unmarshal(s.Value, &out)
+}
+
+// MinDiskFree is how much should always be free.
+const MinDiskFree = 1 << 30
 
 // MaxTrendDays is the longest trend.
 const MaxTrendDays = 400
@@ -106,6 +196,10 @@ type SearchResult struct {
 	Machines   []MachineRef   `json:"machines"`
 	Detections []DetectionHit `json:"detections"`
 	Packages   []PackageHit   `json:"packages"`
+	// Programs are installed packages, Ports what listens when the text is the number of a
+	// port: "443", "port 443", "443/tcp".
+	Programs []ProgramHit `json:"programs"`
+	Ports    []PortHit    `json:"ports"`
 	// More is true when a kind had more matches than fit.
 	More bool `json:"more"`
 }
@@ -124,6 +218,34 @@ type DetectionHit struct {
 type PackageHit struct {
 	Name string `json:"name"`
 	Open int    `json:"open"`
+}
+
+// ProgramHit is a package that some machines have, as their last good scans read it.
+type ProgramHit struct {
+	Name     string `json:"name"`
+	Machines int    `json:"machines"`
+	// First is one of them.
+	First MachineRef `json:"first"`
+}
+
+// PortHit is a port on which a program listens on some machines.
+type PortHit struct {
+	Port     int        `json:"port"`
+	Proto    string     `json:"proto"`
+	Program  string     `json:"program,omitempty"`
+	Machines int        `json:"machines"`
+	First    MachineRef `json:"first"`
+}
+
+// PortOf reads the number of a port that somebody looks for.
+func PortOf(text string) (port int, proto string) {
+	text = strings.ToLower(strings.TrimSpace(strings.TrimPrefix(strings.ToLower(text), "port ")))
+	number, proto, _ := strings.Cut(strings.ReplaceAll(text, " ", "/"), "/")
+	n, err := strconv.Atoi(number)
+	if err != nil || n < 1 || n > 65535 || proto != "" && proto != "tcp" && proto != "udp" {
+		return 0, ""
+	}
+	return n, proto
 }
 
 // SearchReader is the query behind Search.

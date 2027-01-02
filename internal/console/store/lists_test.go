@@ -313,3 +313,19 @@ func TestExceptionLists(t *testing.T) {
 	clock.t = day(80)
 	check("ended long ago", core.ExceptionFilter{EndedWithin: 60}, "")
 }
+
+// TestSystemOfAMachineOfVersion1: version 1 stored no result of the version data. Until its next
+// scan such a machine counts under the name that it gave itself, and no page fails because of it.
+func TestSystemOfAMachineOfVersion1(t *testing.T) {
+	s, _ := newStore(t)
+	m := addMachine(t, s, "web-01")
+	save(t, s, newFinding(m, "CVE-2024-6387", model.VerdictExposed, model.LevelHigh))
+	if err := s.Update(ctx, func(w core.Tx) error {
+		_, err := w.(*tx).exec(ctx, "UPDATE machines SET os = 'Debian 12', last_good_scan_at = 5, version_json = ''")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	same(t, "systems", get(t, s, func(r core.Reader) ([]core.SystemMachines, error) { return r.Systems(ctx) }), []core.SystemMachines{{System: "Debian 12", Machines: 1}})
+	same(t, "open by system", get(t, s, func(r core.Reader) (map[string]int, error) { return r.OpenBySystem(ctx, "CVE-2024-6387") }), map[string]int{"Debian 12": 1})
+}

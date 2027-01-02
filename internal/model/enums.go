@@ -93,6 +93,7 @@ const (
 	BasisRemoteBanner      Basis = "remote_banner"       // potential: a probe matched
 	BasisPlatformEOL       Basis = "platform_eol"        // exposed: the release gets no security fixes any more
 	BasisUndetermined      Basis = "undetermined"        // version_unknown: the feed names the package and gives no answer
+	BasisRetired           Basis = "retired"             // exposed: the model or the program gets no security fixes any more
 )
 
 // Confidence says what kind of observation a finding rests on.
@@ -101,6 +102,14 @@ type Confidence string
 const (
 	ConfidenceLocal        Confidence = "local"         // facts collected on the target
 	ConfidenceRemoteBanner Confidence = "remote_banner" // unauthenticated HTTP fingerprint
+	// ConfidenceVendorAPI: the exact version, from the maker's own interface, on a device
+	// whose identity a person has approved. ConfidenceRemoteBuild: the same, and nobody
+	// has approved who answers. Such a finding is potential.
+	ConfidenceVendorAPI   Confidence = "vendor_api"
+	ConfidenceRemoteBuild Confidence = "remote_build"
+	// ConfidenceLibraryOnDisk: a library lies in a directory, and no process is known to
+	// use it. Such a finding is potential.
+	ConfidenceLibraryOnDisk Confidence = "library_on_disk"
 )
 
 // Tier is the validation tier of a detection (SPEC section 3).
@@ -270,7 +279,10 @@ const (
 	TransportRootfs = "rootfs"
 	TransportSSH    = "ssh"
 	TransportDocker = "docker"
-	TransportHTTP   = "http" // probe-only targets. Never appears in a facts document.
+	TransportFacts  = "facts" // a recorded document
+	TransportSNMP   = "snmp"  // a device, over SNMPv3
+	TransportAPI    = "api"   // a device, over an interface of its maker
+	TransportHTTP   = "http"  // probe-only targets. Never appears in a facts document.
 )
 
 // Signature algorithm of the prototype trust scheme.

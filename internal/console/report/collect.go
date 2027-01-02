@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"iter"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -35,6 +36,10 @@ type input struct {
 	plan    string // name of the plan
 	content contentState
 	compare model.CompareFunc
+	// pastWeeks is the trend of the dashboard, for the types that count things to fix. quick is set
+	// for a preview: it reads as many rows as it can show.
+	pastWeeks []core.VulnWeek
+	quick     int
 	// maxFindings is MaxFindings outside of tests.
 	maxFindings int
 	// summed is set when there are more findings than that: the ones that are
@@ -48,6 +53,8 @@ type contentState struct {
 	status core.ContentStatus
 	rows   []core.DetectionRow
 	detail func(id string) *model.Detection
+	// attacks is nil when no content is loaded.
+	attacks core.AttackContent
 }
 
 // collector reads the data of one report from one snapshot of the store.
@@ -73,6 +80,7 @@ type collector struct {
 	fixed    map[string][]string // with sums, the versions of each update
 	history  *history
 	attempts map[string][]attempt // by machine id, the oldest first
+	picks    *picks               // of a custom report, nil without any
 }
 
 // info is what the report keeps of a finding in memory.
@@ -157,21 +165,46 @@ func newCollector(ctx context.Context, r core.Reader, in input, now time.Time) (
 	}
 	c.doc = &frozen.Document{
 		Format: frozen.Format, Program: brand.Full(), ID: in.report.ID, Type: c.def.Type, Title: c.def.Title, Intro: c.def.Intro, Handling: c.def.Handling,
-		Owner: in.report.Owner, Sections: sectionsOf(c.def), Columns: c.def.Columns, Zone: zone, PageSize: size, AsOf: c.now,
-		Brand: frozen.Brand{Name: in.brand.Name, PreparedFor: in.brand.PreparedFor, PreparedBy: in.brand.PreparedBy, Contact: in.brand.Contact, Footer: in.brand.Footer,
-			Accent: in.brand.Accent, HideProduct: in.brand.HideProduct, LogoType: in.brand.LogoType, Logo: in.logo},
+		Owner: in.report.Owner, NoOwner: in.report.Definition.PerOwner && in.report.Owner == "", Sections: sectionsOf(c.def), Columns: c.def.Columns, Zone: zone, PageSize: size, AsOf: c.now,
+		Brand:       frozenBrand(in.brand, in.logo),
 		Made:        frozen.Made{Trigger: in.report.Trigger, Plan: in.plan, By: in.report.RequestedBy.Public()},
 		Scope:       frozen.Scope{Tags: c.def.Scope.Tags, Owners: c.def.Scope.Owners, Verdicts: c.def.Verdicts, Priorities: c.def.Priorities, KEVOnly: c.def.KEVOnly},
-		MachineList: []frozen.Machine{},
+		MachineList: []frozen.Machine{}, CoverNote: c.def.CoverNote, Items: c.def.Items,
 	}
 	if c.doc.Handling == "" {
 		c.doc.Handling = DefaultHandling
+		if c.def.Type.Counted() {
+			settings, err := readSettings(ctx, r)
+			if err != nil {
+				return nil, err
+			}
+			c.doc.Handling = settings.MarkText()
+		}
 	}
 	return c, nil
 }
 
+// single reports whether this is one report of several, for one owner or for the machines that
+// have none.
+func (c *collector) single() bool { return c.def.PerOwner || c.report.Owner != "" }
+
+// ofOwner reports whether something with this owner belongs to the report.
+func (c *collector) ofOwner(owner string) bool {
+	return !c.single() || strings.EqualFold(owner, c.report.Owner)
+}
+
 func (c *collector) collect() (doc *frozen.Document, err error) {
+	var signed time.Time
+	if c.content.status.Active {
+		signed = c.content.status.Info.GeneratedAt
+	}
+	if c.doc.Clock, err = core.DoubtClock(c.ctx, c.r, c.now, signed); err != nil {
+		return nil, err
+	}
 	if err := c.period(); err != nil {
+		return nil, err
+	}
+	if err := c.readPicks(); err != nil {
 		return nil, err
 	}
 	if err := c.readMachines(); err != nil {
@@ -179,6 +212,9 @@ func (c *collector) collect() (doc *frozen.Document, err error) {
 	}
 	if c.def.Type == core.ReportEvidence {
 		return c.doc, nil // evidence.go does the rest, row by row
+	}
+	if c.def.Type.Counted() {
+		return c.doc, c.work()
 	}
 	if err := c.readFindings(); err != nil {
 		return nil, err
@@ -199,6 +235,7 @@ func (c *collector) collect() (doc *frozen.Document, err error) {
 		c.trend()
 		c.doc.Flow = c.flow()
 		c.groups()
+		c.asks()
 		err = c.targets()
 		c.doc.Updates = c.doc.Updates[:min(len(c.doc.Updates), 5)]
 	case core.ReportTechnical:
@@ -218,6 +255,10 @@ func (c *collector) collect() (doc *frozen.Document, err error) {
 		err = c.accepted()
 	case core.ReportCoverage:
 		err = c.coverage()
+	case core.ReportCustom:
+		err = c.custom()
+	case core.ReportBrief:
+		err = c.brief()
 	}
 	return c.doc, err
 }
@@ -230,7 +271,7 @@ func sectionsOf(d core.ReportDefinition) []string {
 	if len(d.Sections) > 0 {
 		return d.Sections
 	}
-	var out []string
+	out := []string{}
 	for _, s := range core.ReportSections(d.Type) {
 		out = append(out, s.Name)
 	}
@@ -238,7 +279,9 @@ func sectionsOf(d core.ReportDefinition) []string {
 }
 
 // has reports whether the report shows a section.
-func (c *collector) has(section string) bool { return slices.Contains(c.doc.Sections, section) }
+func (c *collector) has(section string) bool {
+	return slices.Contains(c.doc.Sections, section) || slices.ContainsFunc(c.def.Items, func(x core.ReportItem) bool { return strings.HasSuffix(x.Section, "."+section) })
+}
 
 // each reads a list page by page.
 func each[T any](ctx context.Context, list func(core.Page) (core.List[T], error), visit func(T) error) error {
@@ -275,6 +318,9 @@ func (c *collector) period() error {
 	p := c.report.Definition.Period
 	if p.Kind == core.PeriodNone {
 		p = core.DefaultPeriod(c.def.Type)
+		if c.def.Type == core.ReportCustom && !c.def.NeedsPeriod() {
+			return nil // every part is about now
+		}
 	}
 	from, to, err := periodBounds(p, c.now, c.report.From, c.loc)
 	switch {
@@ -343,13 +389,13 @@ func periodBounds(p core.ReportPeriod, now, since time.Time, loc *time.Location)
 // inside reports whether a machine belongs to the scope of the definition.
 func (c *collector) inside(m core.Machine) bool {
 	s := c.def.Scope
-	if c.def.Type == core.ReportEvidence && c.report.Owner != "" && !strings.EqualFold(m.Owner, c.report.Owner) {
+	if c.def.Type == core.ReportEvidence && !c.ofOwner(m.Owner) {
 		return false // the pack of an owner has the machines of the owner
 	}
 	fold := func(list []string, x string) bool {
 		return slices.ContainsFunc(list, func(y string) bool { return strings.EqualFold(x, y) })
 	}
-	return s.All() || slices.Contains(s.Machines, m.ID) || m.Owner != "" && fold(s.Owners, m.Owner) || slices.ContainsFunc(m.Tags, func(t string) bool { return fold(s.Tags, t) })
+	return s.All() || slices.Contains(s.Machines, m.ID) || fold(s.Owners, m.Owner) || slices.ContainsFunc(m.Tags, func(t string) bool { return fold(s.Tags, t) })
 }
 
 func (c *collector) readMachines() error {
@@ -357,7 +403,7 @@ func (c *collector) readMachines() error {
 		return each(c.ctx, func(p core.Page) (core.List[core.Machine], error) {
 			return c.r.Machines(c.ctx, f, core.SortMachineName, core.Ascending, p)
 		}, func(m core.Machine) error {
-			if keep(m) {
+			if keep(m) && c.pickedMachine(m) {
 				c.index[m.ID] = len(c.machines)
 				c.machines = append(c.machines, m)
 			}
@@ -374,6 +420,11 @@ func (c *collector) readMachines() error {
 		}
 	}
 	for i, m := range c.machines {
+		// Another entry of the audit log hides that the clock ran ahead, and a machine shows it
+		// until its next scan. A report is read much later.
+		if x := &c.doc.Clock; core.InFuture(m.LastScanAt, c.now) && (x.Jump || m.LastScanAt.After(x.Other)) {
+			*x = core.ClockDoubt{Now: c.now, Other: m.LastScanAt}
+		}
 		x := frozen.Machine{
 			ID: m.ID, Name: m.Name, Kind: m.Kind, Address: addressOf(m.Target), Tags: m.Tags, Owner: m.Owner, Importance: m.Importance, OS: m.OS,
 			LastScan: m.LastScanAt, LastGood: m.LastGoodScanAt, Access: m.Access.Level, Unknown: m.Access.Unknown, Lost: m.Access.Lost, Since: m.Access.Since, AddedAt: m.CreatedAt, RemovedAt: m.RemovedAt,
@@ -400,6 +451,10 @@ func addressOf(target string) string {
 	}
 	return strings.TrimSuffix(rest, ":22")
 }
+
+// noScanYet is the reason of a machine whose access nobody has tried, so nothing says that
+// it is broken.
+const noScanYet = "No scan was started yet."
 
 // machineState says whether the report can speak about a machine, and why not.
 // The text of an error stays out of reports: it can name an account.
@@ -428,7 +483,7 @@ func (c *collector) machineState(m core.Machine) (frozen.MachineState, string) {
 		if why := because(); why != "" {
 			return frozen.Never, why
 		}
-		return frozen.Never, "No scan was started yet."
+		return frozen.Never, noScanYet
 	case m.LastError != "":
 		return frozen.Failed, because()
 	case core.InFuture(m.LastGoodScanAt, c.now):
@@ -463,7 +518,7 @@ func (c *collector) add(f *core.Finding) *info {
 
 func (c *collector) infoOf(f *core.Finding) *info {
 	at, ok := c.index[f.Machine.ID]
-	if !ok || c.report.Owner != "" && !strings.EqualFold(f.Owner, c.report.Owner) {
+	if !ok || !c.def.Type.Counted() && !c.ofOwner(f.Owner) || !c.picks.has(f) {
 		return nil
 	}
 	x := &info{id: f.ID, detection: f.DetectionID, title: f.Title, machine: at, owner: f.Owner, pkg: f.Package, fix: f.Fix, fixed: f.FixedVersion, firstSeen: f.FirstSeenAt, openedAt: f.OpenedAt,
@@ -474,6 +529,9 @@ func (c *collector) infoOf(f *core.Finding) *info {
 }
 
 func (c *collector) readFindings() error {
+	if c.picks != nil {
+		return c.readPicked()
+	}
 	if !c.summed {
 		// This count is quick, and reading 200,000 findings in vain is not.
 		all, err := c.r.TotalFindings(c.ctx, c.openFilter(), 1<<30)
@@ -525,7 +583,7 @@ func (c *collector) readSums() (err error) {
 			return err
 		}
 		for _, s := range list {
-			if c.report.Owner != "" && !strings.EqualFold(s.Owner, c.report.Owner) {
+			if !c.ofOwner(s.Owner) {
 				continue
 			}
 			c.sums = append(c.sums, &info{n: s.N, machine: i, owner: s.Owner, pkg: s.Fix.Package, fix: s.Fix, openedAt: s.OpenedAt, firstSeen: s.OpenedAt, dueAt: s.DueAt, dueDays: s.DueDays, state: core.FindingOpen,
@@ -543,8 +601,15 @@ func (c *collector) openFilter() core.FindingFilter {
 	case len(s.Tags) > 0 && len(s.Machines) == 0 && len(s.Owners) == 0:
 		f.Tags = s.Tags
 	}
-	if c.report.Owner != "" {
+	switch {
+	case c.report.Owner != "":
 		f.Owners = []string{c.report.Owner}
+	case c.single():
+		f.NoOwner = true
+	}
+	if c.def.Type == core.ReportBrief && c.content.attacks != nil {
+		flaw, _ := c.content.attacks.Flaw(c.def.CVE)
+		f.Detections = flaw.Detections
 	}
 	return f
 }
@@ -552,8 +617,8 @@ func (c *collector) openFilter() core.FindingFilter {
 // numbers counts machines and findings, and drops the machines that have
 // nothing to do with the owner of the report.
 func (c *collector) numbers() {
-	if owner := c.report.Owner; owner != "" {
-		c.keepMachines(owner)
+	if c.single() {
+		c.keepMachines(c.report.Owner)
 	}
 	n := newCounter(c)
 	for x := range c.allOpen() {
@@ -616,10 +681,14 @@ type counter struct {
 	byVerdict         map[model.Verdict]*frozen.VerdictNumbers
 	exposedOn, openOn map[int]bool
 	approved          map[string]bool
+	// used are the flaws that attackers use, usedOn what is known about each
+	// machine that has one: 3 is exposed, 2 by version, 1 not known.
+	used   map[string]bool
+	usedOn map[int]int
 }
 
 func newCounter(c *collector) *counter {
-	n := &counter{c: c, f: &c.doc.Findings, byVerdict: map[model.Verdict]*frozen.VerdictNumbers{}, exposedOn: map[int]bool{}, openOn: map[int]bool{}, approved: map[string]bool{}}
+	n := &counter{c: c, f: &c.doc.Findings, byVerdict: map[model.Verdict]*frozen.VerdictNumbers{}, exposedOn: map[int]bool{}, openOn: map[int]bool{}, approved: map[string]bool{}, used: map[string]bool{}, usedOn: map[int]int{}}
 	for _, v := range core.ShownVerdicts() {
 		n.f.ByVerdict = append(n.f.ByVerdict, frozen.VerdictNumbers{Verdict: v, Levels: make([]int, len(model.Levels()))})
 	}
@@ -634,6 +703,9 @@ func (n *counter) add(x *info) {
 	if !c.passes(s) {
 		if !s.accepted {
 			f.LeftOut += w
+			if s.verdict == model.VerdictExposed {
+				f.LeftOutExposed += w
+			}
 		}
 		return
 	}
@@ -655,6 +727,8 @@ func (n *counter) add(x *info) {
 	late := !x.dueAt.IsZero() && !x.dueAt.After(c.now)
 	if s.kev {
 		f.KEV += w
+		n.used[x.detection] = true
+		n.usedOn[x.machine] = max(n.usedOn[x.machine], map[model.Verdict]int{model.VerdictExposed: 3, core.ExposedByVersion: 2}[s.verdict], 1)
 	}
 	if late {
 		f.Overdue += w
@@ -663,6 +737,9 @@ func (n *counter) add(x *info) {
 	case model.VerdictExposed:
 		f.Exposed += w
 		n.exposedOn[x.machine] = true
+		if core.EndedSupport(x.detection) {
+			f.Ended += w
+		}
 		if s.kev {
 			f.ExposedKEV += w
 		}
@@ -691,6 +768,13 @@ func (n *counter) add(x *info) {
 
 func (n *counter) end() {
 	n.f.ExposedOn, n.f.OpenOn = len(n.exposedOn), len(n.openOn)
+	n.f.UsedFlaws = len(n.used)
+	for i, known := range n.usedOn {
+		n.f.UsedLost += btoi(known >= 2 && n.c.doc.MachineList[i].State != frozen.Checked)
+		n.f.UsedProven += btoi(known == 3)
+		n.f.UsedOn += btoi(known >= 2)
+		n.f.UsedMaybe += btoi(known == 1)
+	}
 	for name := range n.approved {
 		n.f.BatchReviews = append(n.f.BatchReviews, name)
 	}
@@ -761,6 +845,11 @@ func (c *collector) contentNumbers() {
 	info := c.content.status.Info
 	x := &c.doc.Content
 	x.Known, x.Version, x.GeneratedAt, x.Stale, x.Loaded, x.Skipped = c.content.status.Active, info.ContentVersion, info.GeneratedAt, info.Stale, info.DetectionsLoaded, len(info.DetectionsSkipped)
+	if c.content.attacks != nil {
+		_, x.AttacksMissing = c.content.attacks.AttackSources()
+	} else if !x.Known {
+		x.AttacksMissing = model.AttackNoData
+	}
 	versions := map[int64]bool{}
 	var delays []float64
 	for i, m := range c.machines {
@@ -797,14 +886,17 @@ func (c *collector) groups() {
 	if !slices.ContainsFunc(list, func(m frozen.Machine) bool { return m.Owner != "" }) {
 		g.By = "tag"
 	}
-	type machineNumbers struct{ exposed, late int }
+	type machineNumbers struct{ exposed, byVersion, late int }
 	numbers := make([]machineNumbers, len(c.doc.MachineList))
 	for x := range c.allOpen() {
 		if !c.selected(x.now) {
 			continue
 		}
-		if x.now.verdict == model.VerdictExposed {
+		switch x.now.verdict {
+		case model.VerdictExposed:
 			numbers[x.machine].exposed++
+		case core.ExposedByVersion:
+			numbers[x.machine].byVersion++
 		}
 		if !x.dueAt.IsZero() && !x.dueAt.After(c.now) {
 			numbers[x.machine].late += x.weight()
@@ -833,6 +925,8 @@ func (c *collector) groups() {
 				r.NotChecked++
 			case numbers[i].exposed > 0:
 				r.Exposed++
+			case numbers[i].byVersion > 0:
+				r.ByVersion++
 			case m.Open > 0:
 				r.Open++
 			default:
@@ -852,6 +946,92 @@ func (c *collector) groups() {
 		return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
 	})
 	c.doc.Groups = g
+}
+
+// asks finds what the report asks somebody to decide, by three fixed rules. A
+// rule without a case asks for nothing.
+func (c *collector) asks() {
+	type numbers struct {
+		name                       string
+		machines, notChecked, late int
+		why                        map[frozen.MachineState]int
+		used, exposed              map[int]bool
+		since                      time.Time
+	}
+	owners := map[string]*numbers{}
+	of := func(name string) *numbers {
+		key := strings.ToLower(name)
+		if owners[key] == nil {
+			owners[key] = &numbers{name: name, used: map[int]bool{}, exposed: map[int]bool{}, why: map[frozen.MachineState]int{}}
+		}
+		return owners[key]
+	}
+	list := c.doc.MachineList[:c.inScope]
+	for _, m := range list {
+		o := of(m.Owner)
+		o.machines++
+		if m.State != frozen.Checked && m.State != frozen.Off {
+			o.notChecked++
+			why := m.State
+			if why == frozen.Never && m.Reason != noScanYet {
+				why = frozen.Failed
+			}
+			o.why[why]++
+		}
+	}
+	for x := range c.allOpen() {
+		if !c.selected(x.now) || x.now.verdict != model.VerdictExposed {
+			continue
+		}
+		o := of(c.doc.MachineList[x.machine].Owner)
+		o.exposed[x.machine] = true
+		if x.now.kev {
+			o.used[x.machine] = true
+		}
+		if !x.dueAt.IsZero() && !x.dueAt.After(c.now) {
+			o.late += x.weight()
+		}
+		if o.since.IsZero() || x.firstSeen.Before(o.since) {
+			o.since = x.firstSeen
+		}
+	}
+	names := slices.Sorted(maps.Keys(owners)) // the first one wins when two are equal
+	most := func(than func(a, b *numbers) int) *numbers {
+		var best *numbers
+		for _, k := range names {
+			if o := owners[k]; k != "" && (best == nil || than(o, best) > 0) {
+				best = o
+			}
+		}
+		return best
+	}
+	if o := owners[""]; o != nil && len(o.exposed) > 0 {
+		c.doc.Asks = append(c.doc.Asks, frozen.Ask{Kind: frozen.AskOwner, Machines: len(o.exposed), Of: o.machines, Since: o.since})
+	}
+	if o := most(func(a, b *numbers) int { return cmp.Or(len(a.used)-len(b.used), a.late-b.late) }); o != nil && len(o.used)+o.late > 0 {
+		c.doc.Asks = append(c.doc.Asks, frozen.Ask{Kind: frozen.AskDate, Owner: o.name, Machines: len(o.used), Of: o.machines, Late: o.late})
+	}
+	if o := most(func(a, b *numbers) int { return a.notChecked - b.notChecked }); o != nil && o.notChecked > 0 {
+		c.doc.Asks = append(c.doc.Asks, frozen.Ask{Kind: frozen.AskAccess, Owner: o.name, Machines: o.notChecked, Of: o.machines, Why: worst(o.why)})
+	}
+}
+
+// worst is the state that most machines have, and the one that asks for a repair when two
+// are equal.
+func worst(n map[frozen.MachineState]int) (best frozen.MachineState) {
+	for _, s := range []frozen.MachineState{frozen.Failed, frozen.Never, frozen.Late} {
+		if n[s] > n[best] {
+			best = s
+		}
+	}
+	return best
+}
+
+func btoi(x bool) int {
+	if x {
+		return 1
+	}
+	return 0
 }
 
 // findingList puts the open findings into the document.
@@ -888,3 +1068,8 @@ func notRun(f *core.Finding) string {
 }
 
 func median(values []float64) float64 { return percentile(values, 50) }
+
+// frozenBrand is a brand as a document keeps it.
+func frozenBrand(b core.Brand, logo []byte) frozen.Brand {
+	return frozen.Brand{Name: b.Name, PreparedFor: b.PreparedFor, PreparedBy: b.PreparedBy, Contact: b.Contact, Footer: b.Footer, Accent: b.Accent, HideProduct: b.HideProduct, LogoType: b.LogoType, Logo: logo}
+}

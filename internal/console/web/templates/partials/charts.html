@@ -1,0 +1,27 @@
+{{/* Pictures. The types and the functions that make them are in charts.go, those of the marks of machines in parts.go. */}}
+
+{{/* One whole and its parts: Stack, from newStack. */}}
+{{define "bar"}}<div class="bar{{with .Class}} {{.}}{{end}}" role="img" aria-label="{{.Label}}"><svg aria-hidden="true">{{if .Track}}<rect class="g-t" width="100%" height="100%"/>{{end}}{{range .Rects}}{{if .Gap}}<rect class="gap" x="{{.X}}" width="2" height="100%" transform="translate(-1 0)"/>{{else}}<rect class="{{.Class}}" x="{{.X}}" width="{{.Width}}"{{with .Y}} y="{{.}}"{{end}} height="{{.Height}}"{{with .Tip}} data-tip="{{.}}"{{end}}/>{{end}}{{end}}</svg></div>{{end}}
+
+{{/* A line, columns or a bridge: *Chart, from newLine, newColumns and newBridge. */}}
+{{define "chart"}}<div class="chart {{.Class}}" role="img" aria-label="{{.Name}}"><div class="yt" aria-hidden="true">{{range .Values}}<span>{{.}}</span>{{end}}</div><svg class="plot" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none" width="100%" height="100%" class="in">{{range .Grid}}<path class="{{.Class}}" d="M0 {{.Y}}H100"/>{{end}}</svg>{{range .Marks}}{{template "chart-mark" .}}{{end}}</svg><div class="xt{{if .Cols}} cols{{.Cols}}{{end}}" aria-hidden="true">{{range .Labels}}<span>{{.}}</span>{{end}}</div></div>{{end}}
+
+{{define "chart-mark"}}
+{{- if eq .Kind "area"}}<svg viewBox="0 0 100 100" preserveAspectRatio="none" width="100%" height="100%" class="in"><path class="wash" d="{{.Wash}}"/><path class="ln" d="{{.Line}}"/></svg>
+{{- else if eq .Kind "dot"}}<circle class="dot" cx="100%" cy="{{.Y}}" r="4.5"/>
+{{- else if eq .Kind "text"}}<text{{with .Class}} class="{{.}}"{{end}} x="{{.X}}"{{with .DX}} dx="{{.}}"{{end}} y="{{.Y}}"{{with .DY}} dy="{{.}}"{{end}} text-anchor="{{.Anchor}}">{{.Text}}</text>
+{{- else}}<rect class="{{.Class}}" x="{{.X}}"{{with .Y}} y="{{.}}"{{end}} width="{{.Width}}" height="{{.Height}}"{{if .Round}} rx="2"{{end}}{{with .Tip}} data-tip="{{.}}"{{end}}/>{{end}}{{end}}
+
+{{/* The numbers of a picture as a table: Numbers. */}}
+{{define "numbers"}}<details class="more"><summary>The numbers</summary><div class="scroll" tabindex="0" role="region" aria-label="The numbers"><table class="keep tight"><thead><tr>{{range $i, $h := .Head}}<th scope="col"{{if $i}} class="r"{{end}}>{{$h}}</th>{{end}}</tr></thead><tbody>{{range .Rows}}<tr>{{range $i, $x := .}}{{if $i}}<td class="r" data-l="{{index $.Head $i}}">{{$x}}</td>{{else}}<th scope="row" class="n">{{$x}}</th>{{end}}{{end}}</tr>{{end}}</tbody></table></div></details>{{end}}
+
+{{/* Machines as marks, one for each: []Tick. The numbers stand beside them, so a reader does not hear them. */}}
+{{define "cells"}}<div class="cells{{if le (len .) 100}} big3{{end}}" aria-hidden="true">{{template "marks" .}}</div>{{end}}
+{{define "marks"}}{{range .}}<i class="k-{{.Class}}"{{with .Title}} data-tip="{{.}}"{{end}}></i>{{end}}{{end}}
+
+{{/* The key below a picture: []TickKey. The same marks, a word, and the count. */}}
+{{define "key"}}<div class="key">{{range .}}{{if .Href}}<a href="{{.Href}}">{{template "key-in" .}}</a>{{else}}<span>{{template "key-in" .}}</span>{{end}}{{end}}</div>{{end}}
+{{define "key-in"}}<i class="{{if .Scan}}n{{else}}k{{end}}-{{.Class}}" aria-hidden="true"></i>{{.Text}}{{if .Counted}} <b{{with .Live}} data-num="{{.}}"{{end}}>{{num .N}}</b>{{end}}{{end}}
+
+{{/* The last scans of one machine, one mark for each: Strip. */}}
+{{define "nights"}}<div class="nights" role="img" aria-label="{{.Label}}">{{range .Ticks}}<i class="n-{{.Class}}" data-tip="{{.Title}}"></i>{{end}}</div>{{end}}

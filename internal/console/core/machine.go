@@ -76,6 +76,10 @@ type Machine struct {
 	// details, and only Machines.Get and MachineReader.Machine fill it.
 	VersionState VersionState `json:"version_state,omitempty"`
 	EndOfSupport string       `json:"end_of_support,omitempty"`
+	// SupportEnds is the last day on which the release gets security fixes, over
+	// or still to come: "2028-06-30". Empty when the table of the content does
+	// not have the release. Only Machines.Get fills it.
+	SupportEnds string `json:"support_ends,omitempty"`
 	// OldPrograms are those that ran since before an update at the last good
 	// scan. Empty also when no detection looks at the programs of the machine.
 	OldPrograms []OldProgram  `json:"old_programs,omitempty"`
@@ -100,6 +104,12 @@ func (m Machine) Removed() bool { return !m.RemovedAt.IsZero() }
 
 // Ref is the short form of the machine.
 func (m Machine) Ref() MachineRef { return MachineRef{ID: m.ID, Name: m.Name} }
+
+// SupportContent knows how long a release gets security fixes. platform is
+// written as Fix.Platform. internal/console/engine implements it.
+type SupportContent interface {
+	SupportEnds(platform string) string
+}
 
 // MachineRef names a machine in a list of something else.
 type MachineRef struct {
@@ -138,6 +148,12 @@ func (m Machine) NextStep() SetupStep {
 	return StepScan
 }
 
+// LetIn reports whether a login to the machine has ever worked. Until then nobody knows whether
+// the commands that let Provaset in have run there.
+func (m Machine) LetIn() bool {
+	return !m.LastGoodScanAt.IsZero() || m.Access.Level == AccessFull || m.Access.Level == AccessReduced || len(m.Access.Facts) > 0
+}
+
 // NewMachine is the input for a new machine. For SSH: Address, Port and User.
 // For a web address: URL. For an offline mount: Mount, the name of a rootfs
 // entry of the configuration.
@@ -160,9 +176,10 @@ type NewMachine struct {
 // DefaultSSHUser is the account name that "Add a machine" suggests.
 const DefaultSSHUser = "provaset"
 
-// MachineChange is an edit. A nil field stays as it is. The address of a
-// machine does not change: another address is another machine with another
-// host key.
+// MachineChange is an edit. A nil field stays as it is. A machine can move to another address and
+// keeps its history: its host key says that it is the same one. When another server answers
+// there, its host key is another one too, and nothing is sent before a person has compared it.
+// Address is a name or an IP address for a machine with SSH, and the whole address for the web.
 type MachineChange struct {
 	Name         *string     `json:"name,omitempty"`
 	CredentialID *string     `json:"credential_id,omitempty"`
@@ -172,6 +189,9 @@ type MachineChange struct {
 	Importance   *Importance `json:"importance,omitempty"`
 	Internet     *Reach      `json:"internet,omitempty"`
 	Owner        *string     `json:"owner,omitempty"`
+	Address      *string     `json:"address,omitempty"`
+	User         *string     `json:"user,omitempty"`
+	Port         *int        `json:"port,omitempty"`
 }
 
 // MachineBulkChange is an edit of many machines. A nil field and an empty
@@ -227,6 +247,10 @@ type MachineFilter struct {
 	Checked *bool
 	// NoOwner, NoTag and NoOS select machines about which this is not known.
 	NoOwner, NoTag, NoOS bool
+	// Unit is a business unit, the part of a tag behind "unit:". NoUnit selects
+	// machines without one.
+	Unit   string
+	NoUnit bool
 	// OS is the whole name of a system, as in Machine.OS.
 	OS string
 	// AddedWithin is a number of days.
@@ -433,6 +457,12 @@ type Machines interface {
 	// makes no finding. AccessResult returns the last result.
 	CheckAccess(ctx context.Context, p Principal, id string) (AccessResult, error)
 	AccessResult(ctx context.Context, p Principal, id string) (AccessResult, error)
+	// Services is what the last good scan saw listen and run, with the open findings
+	// of the packages that it comes from. A port or a program without a known package
+	// says why.
+	Services(ctx context.Context, p Principal, id string) (MachineServices, error)
+	// WithoutData lists the installed packages that no version data is about.
+	WithoutData(ctx context.Context, p Principal) (PackageGaps, error)
 	// Access is the page /access: machines that cannot be read, or are read
 	// less well than before, by cause. The machines of a cause come from List.
 	Access(ctx context.Context, p Principal) (AccessOverview, error)
@@ -476,11 +506,12 @@ type ScanMark struct {
 	// Access is the state that NextAccess returned.
 	Access AccessState
 	// Versions is what the version data covers, OldPrograms what runs since
-	// before an update, Containers what runs in containers. They are ignored
-	// after a failed scan.
+	// before an update, Containers what runs in containers, Services what listens and
+	// runs. They are ignored after a failed scan.
 	Versions    VersionCheck
 	OldPrograms []OldProgram
 	Containers  *model.Containers
+	Services    *MachineServices
 }
 
 // MachineReader reads the inventory.
@@ -525,6 +556,7 @@ type MachineWriter interface {
 	// Importance, Internet and Owner. A change of importance, reach or tags
 	// also changes target dates and exceptions of the findings that depend on
 	// them.
+	// UpdateMachine stores what MachineChange has, and with it the target.
 	UpdateMachine(ctx context.Context, m Machine, by Actor, at time.Time) error
 	// RemoveMachine hides a machine, ends its findings, their spans and their
 	// exceptions, takes it out of its schedules, cancels what waits in the
@@ -561,6 +593,9 @@ type MachineHealth struct {
 	// NotChecked counts machines without a current answer, for whatever
 	// reason: see TroubleOf.
 	NotChecked int `json:"not_checked"`
+	// NotCompared counts machines with a current answer that says nothing: see
+	// VersionState.Blind.
+	NotCompared int `json:"not_compared"`
 	// NoVersionData counts machines whose system has no version data,
 	// PartVersionData those with something that could not be compared, and
 	// Unsupported those on a release without security fixes. A machine can be
@@ -580,6 +615,9 @@ type MachineHealth struct {
 	// into, ContainersNotKnown those of which nobody knows whether any run.
 	WithContainers     int `json:"with_containers"`
 	ContainersNotKnown int `json:"containers_not_known"`
+	// NewestScanAt is the latest time of a last scan. One that is still to come was
+	// written by a clock that ran ahead.
+	NewestScanAt time.Time `json:"newest_scan_at,omitzero"`
 }
 
 // CheckMachineDetails checks what people say about a machine and fills the

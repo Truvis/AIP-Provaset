@@ -1,0 +1,1351 @@
+{
+ "type": "bundle",
+ "id": "bundle--00000000-0000-4000-8000-000000000000",
+ "objects": [
+  {
+   "type": "x-mitre-collection",
+   "id": "x-mitre-collection--1f5f1533-f617-4ca8-9ab4-6a02367fa019",
+   "name": "Enterprise ATT&CK",
+   "x_mitre_version": "20.2",
+   "modified": "2026-12-23T17:20:18.575Z"
+  },
+  {
+   "type": "attack-pattern",
+   "id": "attack-pattern--005a06c6-14bf-4118-afa0-ebcd8aebb0c9",
+   "name": "Scheduled Task",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "x_mitre_platforms": [
+    "Windows"
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/techniques/T1053/005",
+     "external_id": "T1053.005"
+    }
+   ]
+  },
+  {
+   "type": "attack-pattern",
+   "id": "attack-pattern--a9d4b653-6915-42af-98b2-5758c4ceee56",
+   "name": "Unix Shell",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "x_mitre_platforms": [
+    "ESXi",
+    "Linux",
+    "macOS",
+    "Network Devices"
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/techniques/T1059/004",
+     "external_id": "T1059.004"
+    }
+   ]
+  },
+  {
+   "type": "attack-pattern",
+   "id": "attack-pattern--b21c3b2d-02e6-45b1-980b-e69051040839",
+   "name": "Exploitation for Privilege Escalation",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "x_mitre_platforms": [
+    "Containers",
+    "Linux",
+    "macOS",
+    "Windows"
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/techniques/T1068",
+     "external_id": "T1068"
+    }
+   ]
+  },
+  {
+   "type": "attack-pattern",
+   "id": "attack-pattern--3f886f2a-874f-4333-b794-aa6075009b1c",
+   "name": "Exploit Public-Facing Application",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "x_mitre_platforms": [
+    "Containers",
+    "ESXi",
+    "IaaS",
+    "Linux",
+    "macOS",
+    "Network Devices",
+    "Windows"
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/techniques/T1190",
+     "external_id": "T1190"
+    }
+   ]
+  },
+  {
+   "type": "attack-pattern",
+   "id": "attack-pattern--3d333250-30e4-4a82-9edc-756c68afc529",
+   "name": "Impair Defenses",
+   "revoked": true,
+   "x_mitre_deprecated": false,
+   "x_mitre_platforms": [
+    "Windows",
+    "IaaS",
+    "Linux",
+    "macOS",
+    "Containers",
+    "Network Devices",
+    "Identity Provider",
+    "Office Suite",
+    "ESXi"
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/techniques/T1562",
+     "external_id": "T1562"
+    }
+   ]
+  },
+  {
+   "type": "attack-pattern",
+   "id": "attack-pattern--bbde9781-60aa-4b8a-a911-895b0c1b3872",
+   "name": "Disable or Modify Tools",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "x_mitre_platforms": [
+    "Containers",
+    "ESXi",
+    "IaaS",
+    "Linux",
+    "macOS",
+    "Network Devices",
+    "Windows"
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/techniques/T1685",
+     "external_id": "T1685"
+    }
+   ]
+  },
+  {
+   "type": "relationship",
+   "id": "relationship--87571e4c-85c4-4c7a-9c7b-ef9aface8728",
+   "relationship_type": "revoked-by",
+   "source_ref": "attack-pattern--3d333250-30e4-4a82-9edc-756c68afc529",
+   "target_ref": "attack-pattern--bbde9781-60aa-4b8a-a911-895b0c1b3872"
+  },
+  {
+   "type": "relationship",
+   "id": "relationship--44fe6cf4-fdb3-4fa9-9855-14f3b59dc984",
+   "relationship_type": "detects",
+   "source_ref": "x-mitre-detection-strategy--c7bdd7d7-19dc-4042-8565-5e0cf4656102",
+   "target_ref": "attack-pattern--005a06c6-14bf-4118-afa0-ebcd8aebb0c9"
+  },
+  {
+   "type": "x-mitre-detection-strategy",
+   "id": "x-mitre-detection-strategy--c7bdd7d7-19dc-4042-8565-5e0cf4656102",
+   "name": "Detection of Suspicious Scheduled Task Creation and Execution on Windows",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "x_mitre_analytic_refs": [
+    "x-mitre-analytic--4959f750-78db-4b4c-8d91-23027b386c2b"
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/detectionstrategies/DET0441",
+     "external_id": "DET0441"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-analytic",
+   "id": "x-mitre-analytic--4959f750-78db-4b4c-8d91-23027b386c2b",
+   "name": "Analytic 1221",
+   "x_mitre_deprecated": false,
+   "description": "Detects the creation, modification, or deletion of scheduled tasks through Task Scheduler, WMI, PowerShell, or API-based methods followed by execution from svchost.exe or taskeng.exe. Includes detection of hidden or anomalous scheduled tasks, especially those created under SYSTEM or suspicious user contexts.",
+   "x_mitre_platforms": [
+    "Windows"
+   ],
+   "x_mitre_log_source_references": [
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--f42df6f0-6395-4f0c-9376-525a031f00c3",
+     "name": "WinEventLog:Security",
+     "channel": "EventCode=4698"
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--faa34cf6-cf32-4dc9-bd6a-8f7a606ff65b",
+     "name": "WinEventLog:Security",
+     "channel": "EventCode=4702"
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--3d20385b-24ef-40e1-9f56-f39750379077",
+     "name": "WinEventLog:Sysmon",
+     "channel": "EventCode=1"
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--2b3bfe19-d59a-460d-93bb-2f546adc2d2c",
+     "name": "WinEventLog:Sysmon",
+     "channel": "EventCode=11"
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--da85d358-741a-410d-9433-20d6269a6170",
+     "name": "WinEventLog:Sysmon",
+     "channel": "EventCode=13, 14"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/detectionstrategies/DET0441#AN1221",
+     "external_id": "AN1221"
+    }
+   ]
+  },
+  {
+   "type": "relationship",
+   "id": "relationship--69e8d620-b9a1-4bfd-9bf0-62d2915f08ad",
+   "relationship_type": "detects",
+   "source_ref": "x-mitre-detection-strategy--dd8477c8-2aad-4db3-b810-fe0d2f605fa8",
+   "target_ref": "attack-pattern--3f886f2a-874f-4333-b794-aa6075009b1c"
+  },
+  {
+   "type": "x-mitre-detection-strategy",
+   "id": "x-mitre-detection-strategy--dd8477c8-2aad-4db3-b810-fe0d2f605fa8",
+   "name": "Exploit Public-Facing Application – multi-signal correlation (request → error → post-exploit process/egress)",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "x_mitre_analytic_refs": [
+    "x-mitre-analytic--17290910-5b25-477a-a0c0-c2661ff2585e",
+    "x-mitre-analytic--a4ce8f28-db09-4b0d-bb8d-a77ba3cef3c0",
+    "x-mitre-analytic--ddab6d30-7e37-462e-b183-39c7ceb2b986",
+    "x-mitre-analytic--a57ad75c-331e-4607-b358-61f4cddb8a5d",
+    "x-mitre-analytic--17f9487f-711d-4f28-9de8-209ae39d33d2",
+    "x-mitre-analytic--0668f39a-d319-427f-b29b-160399e6f79a",
+    "x-mitre-analytic--72298803-0644-477f-be89-01b173202577"
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/detectionstrategies/DET0080",
+     "external_id": "DET0080"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-analytic",
+   "id": "x-mitre-analytic--17290910-5b25-477a-a0c0-c2661ff2585e",
+   "name": "Analytic 0219",
+   "x_mitre_deprecated": false,
+   "description": "Adversary sends crafted HTTP/S (or other service) input to an Internet-facing app (IIS/ASP.NET, API, device portal). Chain: (1) abnormal request patterns to public endpoint → (2) elevated 4xx/5xx or unusual methods/paths → (3) server process (w3wp.exe/other service) spawns shell/LOLbins or loads non-standard modules → (4) optional outbound callback from the host/container.",
+   "x_mitre_platforms": [
+    "Windows"
+   ],
+   "x_mitre_log_source_references": [
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--9c2fa0ae-7abc-485a-97f6-699e3b6cf9fa",
+     "name": "ApplicationLog:IIS",
+     "channel": "IIS W3C logs in C:\\inetpub\\logs\\LogFiles\\W3SVC* (spikes in 5xx, RCE/SQLi/path traversal/JNDI patterns)"
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--3d20385b-24ef-40e1-9f56-f39750379077",
+     "name": "WinEventLog:Sysmon",
+     "channel": "EventCode=1"
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--c0a4a086-cc20-4e1e-b7cb-29d99dfa3fb1",
+     "name": "WinEventLog:Sysmon",
+     "channel": "EventCode=7"
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--181a9f8c-c780-4f1f-91a8-edb770e904ba",
+     "name": "WinEventLog:Sysmon",
+     "channel": "EventCode=3, 22"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/detectionstrategies/DET0080#AN0219",
+     "external_id": "AN0219"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-analytic",
+   "id": "x-mitre-analytic--a4ce8f28-db09-4b0d-bb8d-a77ba3cef3c0",
+   "name": "Analytic 0220",
+   "x_mitre_deprecated": false,
+   "description": "Adversary exploits Apache/Nginx/app servers. Chain: (1) suspicious requests in access logs → (2) spike of 5xx or WAF blocks → (3) web server or interpreter (apache2/nginx/php-fpm/node/python) spawns /bin/sh, curl, wget, socat, or writes webshell → (4) outbound callback.",
+   "x_mitre_platforms": [
+    "Linux"
+   ],
+   "x_mitre_log_source_references": [
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--9c2fa0ae-7abc-485a-97f6-699e3b6cf9fa",
+     "name": "ApplicationLog:WebServer",
+     "channel": "/var/log/httpd/access_log, /var/log/apache2/access.log, /var/log/nginx/access.log with exploit indicators and burst errors"
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--3d20385b-24ef-40e1-9f56-f39750379077",
+     "name": "auditd:SYSCALL",
+     "channel": "execve"
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--3772e279-27d6-477a-9fe3-c6beb363594c",
+     "name": "NSM:Flow",
+     "channel": "HTTP payloads with SQLi/LFI/JNDI/deserialization indicators"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/detectionstrategies/DET0080#AN0220",
+     "external_id": "AN0220"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-analytic",
+   "id": "x-mitre-analytic--ddab6d30-7e37-462e-b183-39c7ceb2b986",
+   "name": "Analytic 0221",
+   "x_mitre_deprecated": false,
+   "description": "Adversary targets macOS-hosted public services (e.g., nginx, node). Chain: suspicious inbound request → service crash/5xx → service spawns shell or writes file → new outbound connection.",
+   "x_mitre_platforms": [
+    "macOS"
+   ],
+   "x_mitre_log_source_references": [
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--9c2fa0ae-7abc-485a-97f6-699e3b6cf9fa",
+     "name": "macos:unifiedlog",
+     "channel": "App/web server logs ingested via unified logging or filebeat (nginx/apache/node)."
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--3d20385b-24ef-40e1-9f56-f39750379077",
+     "name": "macos:unifiedlog",
+     "channel": "exec events where web process starts a shell/tooling"
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--3772e279-27d6-477a-9fe3-c6beb363594c",
+     "name": "NSM:Flow",
+     "channel": "outbound egress from web host after suspicious request"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/detectionstrategies/DET0080#AN0221",
+     "external_id": "AN0221"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-analytic",
+   "id": "x-mitre-analytic--a57ad75c-331e-4607-b358-61f4cddb8a5d",
+   "name": "Analytic 0222",
+   "x_mitre_deprecated": false,
+   "description": "Adversary exploits containerized app via ingress or service. Chain: (1) suspicious request in ingress/app logs → (2) container process spawns a shell/exec/sidecar (kubectl exec/docker exec) → (3) egress to Internet or metadata service (169.254.169.254).",
+   "x_mitre_platforms": [
+    "Containers"
+   ],
+   "x_mitre_log_source_references": [
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--9c2fa0ae-7abc-485a-97f6-699e3b6cf9fa",
+     "name": "ApplicationLog:Ingress",
+     "channel": "Kubernetes NGINX/Envoy ingress controller logs with anomalous payloads and 5xx spikes"
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--3d20385b-24ef-40e1-9f56-f39750379077",
+     "name": "docker:events",
+     "channel": "Docker/Kubernetes audit of exec/attach (kubectl exec) or unexpected child processes inside container"
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--3772e279-27d6-477a-9fe3-c6beb363594c",
+     "name": "NSM:Flow",
+     "channel": "Requests towards cloud metadata or command & control from pod IPs"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/detectionstrategies/DET0080#AN0222",
+     "external_id": "AN0222"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-analytic",
+   "id": "x-mitre-analytic--17f9487f-711d-4f28-9de8-209ae39d33d2",
+   "name": "Analytic 0223",
+   "x_mitre_deprecated": false,
+   "description": "Adversary targets cloud-hosted public endpoints. Chain: (1) ALB/ELB/Cloud LB logs show exploit-like inputs or error spikes → (2) workload spawns shell or reaches metadata API → (3) egress to new external hosts.",
+   "x_mitre_platforms": [
+    "IaaS"
+   ],
+   "x_mitre_log_source_references": [
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--3772e279-27d6-477a-9fe3-c6beb363594c",
+     "name": "ALB:HTTPLogs",
+     "channel": "AWS ALB/ELB/GCP/Azure Application Gateway HTTP logs with unusual methods, long URIs, serialized payloads, 4xx/5xx bursts"
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--a7f22107-02e5-4982-9067-6625d4a1765a",
+     "name": "AWS:VPCFlowLogs",
+     "channel": "VPC/NSG flow logs for pod/instance egress to Internet or metadata"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/detectionstrategies/DET0080#AN0223",
+     "external_id": "AN0223"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-analytic",
+   "id": "x-mitre-analytic--0668f39a-d319-427f-b29b-160399e6f79a",
+   "name": "Analytic 0224",
+   "x_mitre_deprecated": false,
+   "description": "Adversary exploits exposed OpenSLP on ESXi or vCenter public endpoints. Chain: inbound request pattern to mgmt service → hostd/vpxd error/crash/restart → unexpected process behavior or datastore access → outbound callback.",
+   "x_mitre_platforms": [
+    "ESXi"
+   ],
+   "x_mitre_log_source_references": [
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--9c2fa0ae-7abc-485a-97f6-699e3b6cf9fa",
+     "name": "esxi:hostd",
+     "channel": "/var/log/hostd.log anomalies (faults, crashes, restarts) around inbound connections"
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--3772e279-27d6-477a-9fe3-c6beb363594c",
+     "name": "NSM:Flow",
+     "channel": "Connections to TCP 427 (SLP) or vCenter web services from untrusted sources"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/detectionstrategies/DET0080#AN0224",
+     "external_id": "AN0224"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-analytic",
+   "id": "x-mitre-analytic--72298803-0644-477f-be89-01b173202577",
+   "name": "Analytic 0225",
+   "x_mitre_deprecated": false,
+   "description": "Adversary exploits public admin services on routers/firewalls/switches. Chain: anomalous HTTP/SNMP/SmartInstall inputs → device syslog errors/restarts → config changes/CLI spawn → egress to attacker C2.",
+   "x_mitre_platforms": [
+    "Network Devices"
+   ],
+   "x_mitre_log_source_references": [
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--9c2fa0ae-7abc-485a-97f6-699e3b6cf9fa",
+     "name": "networkdevice:controlplane",
+     "channel": "Syslog from edge devices with HTTP 500s on mgmt portal, SmartInstall events, unexpected CLI commands"
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--3772e279-27d6-477a-9fe3-c6beb363594c",
+     "name": "NSM:Flow",
+     "channel": "NetFlow/sFlow for odd egress to Internet from mgmt plane"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/detectionstrategies/DET0080#AN0225",
+     "external_id": "AN0225"
+    }
+   ]
+  },
+  {
+   "type": "relationship",
+   "id": "relationship--a9b074ff-ade1-47d6-b74b-ed0b14c0a276",
+   "relationship_type": "detects",
+   "source_ref": "x-mitre-detection-strategy--4a89bf52-7be1-405d-8d02-462e52553bc5",
+   "target_ref": "attack-pattern--a9d4b653-6915-42af-98b2-5758c4ceee56"
+  },
+  {
+   "type": "x-mitre-detection-strategy",
+   "id": "x-mitre-detection-strategy--4a89bf52-7be1-405d-8d02-462e52553bc5",
+   "name": "Behavioral Detection of Unix Shell Execution",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "x_mitre_analytic_refs": [
+    "x-mitre-analytic--c5556dd5-005a-4c11-b028-240fa379d827",
+    "x-mitre-analytic--ebd61e14-852c-403b-8b50-7e15a1c32d05",
+    "x-mitre-analytic--52f4a572-0d43-4684-9598-6bc8cf2bffb1",
+    "x-mitre-analytic--2adf0c92-5d0a-459d-affc-f4abd4d406d0"
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/detectionstrategies/DET0384",
+     "external_id": "DET0384"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-analytic",
+   "id": "x-mitre-analytic--c5556dd5-005a-4c11-b028-240fa379d827",
+   "name": "Analytic 1081",
+   "x_mitre_deprecated": false,
+   "description": "Detects bash, sh, zsh, or BusyBox shell execution initiated via remote sessions, unauthorized users, or embedded within secondary script interpreters. Focus is on chained behavior: shell > suspicious commands > network discovery or persistence indicators.",
+   "x_mitre_platforms": [
+    "Linux"
+   ],
+   "x_mitre_log_source_references": [
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--3d20385b-24ef-40e1-9f56-f39750379077",
+     "name": "auditd:SYSCALL",
+     "channel": "execve"
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--a7f22107-02e5-4982-9067-6625d4a1765a",
+     "name": "linux:osquery",
+     "channel": "socket_events"
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--9ce98c86-8d30-4043-ba54-0784d478d0b5",
+     "name": "linux:syslog",
+     "channel": "auth.log / secure.log"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/detectionstrategies/DET0384#AN1081",
+     "external_id": "AN1081"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-analytic",
+   "id": "x-mitre-analytic--ebd61e14-852c-403b-8b50-7e15a1c32d05",
+   "name": "Analytic 1082",
+   "x_mitre_deprecated": false,
+   "description": "Identifies use of sh/bash/zsh in suspicious context, such as user scripts launched from non-standard apps (e.g., Preview.app), embedded in LaunchDaemons, or executed outside Terminal.app. Looks for misuse in Automator, LaunchAgents, or NSAppleScript-executed shell.",
+   "x_mitre_platforms": [
+    "macOS"
+   ],
+   "x_mitre_log_source_references": [
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--3d20385b-24ef-40e1-9f56-f39750379077",
+     "name": "macos:unifiedlog",
+     "channel": "log stream --predicate 'eventMessage contains \"exec\"'"
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--685f917a-e95e-4ba0-ade1-c7d354dae6e0",
+     "name": "macos:osquery",
+     "channel": "launchd + process_events"
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--9f387817-df83-432a-b56b-a8fb7f71eedd",
+     "name": "macos:syslog",
+     "channel": "system.log, asl.log"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/detectionstrategies/DET0384#AN1082",
+     "external_id": "AN1082"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-analytic",
+   "id": "x-mitre-analytic--52f4a572-0d43-4684-9598-6bc8cf2bffb1",
+   "name": "Analytic 1083",
+   "x_mitre_deprecated": false,
+   "description": "Detects BusyBox or Ash shell execution from unauthorized logins or remote connections. Focus is on rare shell invocations from DCUI, SSH sessions, or remote management paths. Also watches for payload droppers or persistence artifacts using shell.",
+   "x_mitre_platforms": [
+    "ESXi"
+   ],
+   "x_mitre_log_source_references": [
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--685f917a-e95e-4ba0-ade1-c7d354dae6e0",
+     "name": "esxi:vmkernel",
+     "channel": "DCUI shell start, BusyBox activity"
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--9ce98c86-8d30-4043-ba54-0784d478d0b5",
+     "name": "esxi:auth",
+     "channel": "Shell login or escalation"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/detectionstrategies/DET0384#AN1083",
+     "external_id": "AN1083"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-analytic",
+   "id": "x-mitre-analytic--2adf0c92-5d0a-459d-affc-f4abd4d406d0",
+   "name": "Analytic 1084",
+   "x_mitre_deprecated": false,
+   "description": "Detects Unix shell usage on network appliances (e.g., routers, firewalls, embedded Linux) through rare console commands, CLI interfaces, or script injection via exposed APIs or SSH.",
+   "x_mitre_platforms": [
+    "Network Devices"
+   ],
+   "x_mitre_log_source_references": [
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--685f917a-e95e-4ba0-ade1-c7d354dae6e0",
+     "name": "networkdevice:syslog",
+     "channel": "CLI Command Audit"
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--181a9f8c-c780-4f1f-91a8-edb770e904ba",
+     "name": "NSM:Flow",
+     "channel": "remote access"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/detectionstrategies/DET0384#AN1084",
+     "external_id": "AN1084"
+    }
+   ]
+  },
+  {
+   "type": "relationship",
+   "id": "relationship--ce5ab389-680d-4055-91a8-1111e5530bfa",
+   "relationship_type": "detects",
+   "source_ref": "x-mitre-detection-strategy--a21019ad-f6d2-4806-be7b-01ba27c63147",
+   "target_ref": "attack-pattern--bbde9781-60aa-4b8a-a911-895b0c1b3872"
+  },
+  {
+   "type": "x-mitre-detection-strategy",
+   "id": "x-mitre-detection-strategy--a21019ad-f6d2-4806-be7b-01ba27c63147",
+   "name": "Detection of Defense Impairment through Disabled or Modified Tools across OS Platforms.",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "x_mitre_analytic_refs": [
+    "x-mitre-analytic--7faf6f37-f074-4b9d-be19-618c3516486d",
+    "x-mitre-analytic--bda03bab-3f0b-4bd0-8a8f-77bcb2b1ee7d",
+    "x-mitre-analytic--9e9a5111-038b-4c68-a8bc-6d094723def4",
+    "x-mitre-analytic--5d329e39-a38b-47cd-8d3d-fa7515280fd7",
+    "x-mitre-analytic--f421cbe1-d42e-45e9-adad-12c6ed0a5cb8",
+    "x-mitre-analytic--e542342f-5a08-408d-b292-797bcb2da5eb",
+    "x-mitre-analytic--2b990a38-dedf-4a9a-9bd2-9a805c2f1b46"
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/detectionstrategies/DET0497",
+     "external_id": "DET0497"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-analytic",
+   "id": "x-mitre-analytic--7faf6f37-f074-4b9d-be19-618c3516486d",
+   "name": "Analytic 1369",
+   "x_mitre_deprecated": false,
+   "description": "Detection of adversary behavior that disables or modifies security tools, including killing AV/EDR processes, stopping services, altering Sysmon registry keys, or tampering with exclusion lists. Defenders observe process/service termination, registry modification, and abnormal absence of expected telemetry.",
+   "x_mitre_platforms": [
+    "Windows"
+   ],
+   "x_mitre_log_source_references": [
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--5297a638-1382-4f0c-8472-0d21830bf705",
+     "name": "WinEventLog:System",
+     "channel": "EventCode=7045"
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--61f1d40e-f3d0-4cc6-aa2d-937b6204194f",
+     "name": "WinEventLog:Sysmon",
+     "channel": "EventCode=5"
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--da85d358-741a-410d-9433-20d6269a6170",
+     "name": "WinEventLog:Sysmon",
+     "channel": "EventCode=13, 14"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/detectionstrategies/DET0497#AN1369",
+     "external_id": "AN1369"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-analytic",
+   "id": "x-mitre-analytic--bda03bab-3f0b-4bd0-8a8f-77bcb2b1ee7d",
+   "name": "Analytic 1370",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "description": "Detects kill/systemctl/service commands against EDR, auditd, falco, osquery, rsyslog, journald, or agent processes; configuration edits disabling startup; module unload attempts; abrupt cessation of logs after privileged shell execution.",
+   "x_mitre_platforms": [
+    "Linux"
+   ],
+   "x_mitre_log_source_references": [
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--3d20385b-24ef-40e1-9f56-f39750379077",
+     "name": "auditd:SYSCALL",
+     "channel": "execve: systemctl stop, service stop, or kill -9 on security daemons (e.g., falcon-sensor, auditd)"
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--74fa567d-bc90-425c-8a41-3c703abb221c",
+     "name": "auditd:CONFIG_CHANGE",
+     "channel": "delete: Modification of systemd unit files or config for security agents"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/detectionstrategies/DET0497#AN1370",
+     "external_id": "AN1370"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-analytic",
+   "id": "x-mitre-analytic--9e9a5111-038b-4c68-a8bc-6d094723def4",
+   "name": "Analytic 1371",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "description": "Detection of adversary disabling endpoint security tools by unloading launch agents/daemons, modifying configuration profiles, or disabling Gatekeeper/XProtect/logging settings, or removing endpoint agents followed by telemetry loss.",
+   "x_mitre_platforms": [
+    "macOS"
+   ],
+   "x_mitre_log_source_references": [
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--3d20385b-24ef-40e1-9f56-f39750379077",
+     "name": "macos:unifiedlog",
+     "channel": "Execution of launchctl unload, kill, or removal of security agent daemons"
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--74fa567d-bc90-425c-8a41-3c703abb221c",
+     "name": "macos:unifiedlog",
+     "channel": "Modification of system configuration profiles affecting security tools"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/detectionstrategies/DET0497#AN1371",
+     "external_id": "AN1371"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-analytic",
+   "id": "x-mitre-analytic--5d329e39-a38b-47cd-8d3d-fa7515280fd7",
+   "name": "Analytic 1372",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "description": "Correlates control-plane API actions disabling cloud-native monitoring or sensor agents (CloudTrail, GuardDuty, Security Hub, Defender, monitoring agents), role abuse preceding disablement, or instance agent uninstall events",
+   "x_mitre_platforms": [
+    "IaaS"
+   ],
+   "x_mitre_log_source_references": [
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--e52d89f9-1710-4708-88a5-cbef77c4cd5e",
+     "name": "AWS:CloudTrail",
+     "channel": "Delete* / Stop*: DeleteAlarms, StopLogging, or DisableMonitoring API calls"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/detectionstrategies/DET0497#AN1372",
+     "external_id": "AN1372"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-analytic",
+   "id": "x-mitre-analytic--f421cbe1-d42e-45e9-adad-12c6ed0a5cb8",
+   "name": "Analytic 1373",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "description": "Detects disabling container runtime security controls, removing sidecar sensors, modifying seccomp/AppArmor profiles, mounting host proc/sys paths to interfere with host logging, or killing in-container monitoring agents.",
+   "x_mitre_platforms": [
+    "Containers"
+   ],
+   "x_mitre_log_source_references": [
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--74fa567d-bc90-425c-8a41-3c703abb221c",
+     "name": "kubernetes:audit",
+     "channel": "kubectl delete or patch of security pods/admission controllers"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/detectionstrategies/DET0497#AN1373",
+     "external_id": "AN1373"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-analytic",
+   "id": "x-mitre-analytic--e542342f-5a08-408d-b292-797bcb2da5eb",
+   "name": "Analytic 1374",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "description": "Detects disabling AAA, syslog, SNMP traps, ACL logging, or security features on routers/switches/firewalls; correlates privileged login followed by configuration commit reducing visibility.",
+   "x_mitre_platforms": [
+    "Network Devices"
+   ],
+   "x_mitre_log_source_references": [
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--74fa567d-bc90-425c-8a41-3c703abb221c",
+     "name": "networkdevice:config",
+     "channel": "write: Startup configuration changes disabling security checks"
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--85a533a4-5fa4-4dba-b45d-f0717bedd6e6",
+     "name": "networkdevice:syslog",
+     "channel": "no logging host, no aaa new-model, no snmp-server, commit"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/detectionstrategies/DET0497#AN1374",
+     "external_id": "AN1374"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-analytic",
+   "id": "x-mitre-analytic--2b990a38-dedf-4a9a-9bd2-9a805c2f1b46",
+   "name": "Analytic 2044",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "description": "Detects esxcli commands disabling syslog, firewall, lockdown mode, or stopping hostd/vpxa; correlates command execution with reduced forwarding activity.",
+   "x_mitre_platforms": [
+    "ESXi"
+   ],
+   "x_mitre_log_source_references": [
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--685f917a-e95e-4ba0-ade1-c7d354dae6e0",
+     "name": "esxi:shell",
+     "channel": "esxcli system syslog config set/reload, services.sh restart/stop"
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--66531bc6-a509-4868-8314-4d599e91d222",
+     "name": "esxi:hostd",
+     "channel": "service state change"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/detectionstrategies/DET0497#AN2044",
+     "external_id": "AN2044"
+    }
+   ]
+  },
+  {
+   "type": "relationship",
+   "id": "relationship--d07fb93b-f652-4742-a99b-a4c99ff7b956",
+   "relationship_type": "detects",
+   "source_ref": "x-mitre-detection-strategy--64fc24f5-0428-4956-a328-2e76e0af984e",
+   "target_ref": "attack-pattern--b21c3b2d-02e6-45b1-980b-e69051040839"
+  },
+  {
+   "type": "x-mitre-detection-strategy",
+   "id": "x-mitre-detection-strategy--64fc24f5-0428-4956-a328-2e76e0af984e",
+   "name": "Detection Strategy for Exploitation for Privilege Escalation",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "x_mitre_analytic_refs": [
+    "x-mitre-analytic--b01d212c-112a-47fb-8883-78bb623ee34b",
+    "x-mitre-analytic--1327b96f-73db-4a5e-8e71-e515fc030bf3",
+    "x-mitre-analytic--0066bac9-599a-4f7b-a667-9cb1dca94347",
+    "x-mitre-analytic--2a93100f-6332-4c91-bad9-fd371d638309"
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/detectionstrategies/DET0514",
+     "external_id": "DET0514"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-analytic",
+   "id": "x-mitre-analytic--b01d212c-112a-47fb-8883-78bb623ee34b",
+   "name": "Analytic 1419",
+   "x_mitre_deprecated": false,
+   "description": "Detects exploitation attempts targeting vulnerable kernel drivers or OS components, often followed by unusual process or token behavior.",
+   "x_mitre_platforms": [
+    "Windows"
+   ],
+   "x_mitre_log_source_references": [
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--3551476e-14f5-4e48-a518-e82135329e03",
+     "name": "WinEventLog:Sysmon",
+     "channel": "EventCode=6"
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--3d20385b-24ef-40e1-9f56-f39750379077",
+     "name": "WinEventLog:Sysmon",
+     "channel": "EventCode=1"
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--39b9db72-8b48-4595-a18d-db5bbba3091b",
+     "name": "WinEventLog:Security",
+     "channel": "EventCode=4672"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/detectionstrategies/DET0514#AN1419",
+     "external_id": "AN1419"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-analytic",
+   "id": "x-mitre-analytic--1327b96f-73db-4a5e-8e71-e515fc030bf3",
+   "name": "Analytic 1420",
+   "x_mitre_deprecated": false,
+   "description": "Detects escalation via vulnerable setuid binaries or kernel modules, often chained with unusual access to /proc/kallsyms or /dev/kmem.",
+   "x_mitre_platforms": [
+    "Linux"
+   ],
+   "x_mitre_log_source_references": [
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--3d20385b-24ef-40e1-9f56-f39750379077",
+     "name": "auditd:SYSCALL",
+     "channel": "execve"
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--1887a270-576a-4049-84de-ef746b2572d6",
+     "name": "auditd:SYSCALL",
+     "channel": "ACCESS"
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--c0a4a086-cc20-4e1e-b7cb-29d99dfa3fb1",
+     "name": "auditd:SYSCALL",
+     "channel": "dmesg"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/detectionstrategies/DET0514#AN1420",
+     "external_id": "AN1420"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-analytic",
+   "id": "x-mitre-analytic--0066bac9-599a-4f7b-a667-9cb1dca94347",
+   "name": "Analytic 1421",
+   "x_mitre_deprecated": false,
+   "description": "Detects use of vulnerable kernel extensions or entitlements abused via setuid or AppleScript injection chains.",
+   "x_mitre_platforms": [
+    "macOS"
+   ],
+   "x_mitre_log_source_references": [
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--3d20385b-24ef-40e1-9f56-f39750379077",
+     "name": "macos:unifiedlog",
+     "channel": "process:exec and kext load events"
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--c0a4a086-cc20-4e1e-b7cb-29d99dfa3fb1",
+     "name": "macos:endpointsecurity",
+     "channel": "ES_EVENT_TYPE_NOTIFY_KEXTLOAD"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/detectionstrategies/DET0514#AN1421",
+     "external_id": "AN1421"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-analytic",
+   "id": "x-mitre-analytic--2a93100f-6332-4c91-bad9-fd371d638309",
+   "name": "Analytic 1422",
+   "x_mitre_deprecated": false,
+   "description": "Detects container breakout behavior via exploitation (e.g., DirtyPipe, CVE-2022-0847), followed by host OS interaction or escalated capability assignment.",
+   "x_mitre_platforms": [
+    "Containers"
+   ],
+   "x_mitre_log_source_references": [
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--9ce98c86-8d30-4043-ba54-0784d478d0b5",
+     "name": "auditd:SYSCALL",
+     "channel": "capset or setns"
+    },
+    {
+     "x_mitre_data_component_ref": "x-mitre-data-component--91b3ed33-d1b5-4c4b-a896-76c55eb3cfd8",
+     "name": "containerd:runtime",
+     "channel": "e.g., containerd, Docker events"
+    }
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/detectionstrategies/DET0514#AN1422",
+     "external_id": "AN1422"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-data-component",
+   "id": "x-mitre-data-component--181a9f8c-c780-4f1f-91a8-edb770e904ba",
+   "name": "Network Connection Creation",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/datacomponents/DC0082",
+     "external_id": "DC0082"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-data-component",
+   "id": "x-mitre-data-component--1887a270-576a-4049-84de-ef746b2572d6",
+   "name": "Process Access",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/datacomponents/DC0035",
+     "external_id": "DC0035"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-data-component",
+   "id": "x-mitre-data-component--2b3bfe19-d59a-460d-93bb-2f546adc2d2c",
+   "name": "File Creation",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/datacomponents/DC0039",
+     "external_id": "DC0039"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-data-component",
+   "id": "x-mitre-data-component--3551476e-14f5-4e48-a518-e82135329e03",
+   "name": "Driver Load",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/datacomponents/DC0079",
+     "external_id": "DC0079"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-data-component",
+   "id": "x-mitre-data-component--3772e279-27d6-477a-9fe3-c6beb363594c",
+   "name": "Network Traffic Content",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/datacomponents/DC0085",
+     "external_id": "DC0085"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-data-component",
+   "id": "x-mitre-data-component--39b9db72-8b48-4595-a18d-db5bbba3091b",
+   "name": "Logon Session Metadata",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/datacomponents/DC0088",
+     "external_id": "DC0088"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-data-component",
+   "id": "x-mitre-data-component--3d20385b-24ef-40e1-9f56-f39750379077",
+   "name": "Process Creation",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/datacomponents/DC0032",
+     "external_id": "DC0032"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-data-component",
+   "id": "x-mitre-data-component--5297a638-1382-4f0c-8472-0d21830bf705",
+   "name": "Service Creation",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/datacomponents/DC0060",
+     "external_id": "DC0060"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-data-component",
+   "id": "x-mitre-data-component--61f1d40e-f3d0-4cc6-aa2d-937b6204194f",
+   "name": "Process Termination",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/datacomponents/DC0033",
+     "external_id": "DC0033"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-data-component",
+   "id": "x-mitre-data-component--66531bc6-a509-4868-8314-4d599e91d222",
+   "name": "Service Modification",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/datacomponents/DC0065",
+     "external_id": "DC0065"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-data-component",
+   "id": "x-mitre-data-component--685f917a-e95e-4ba0-ade1-c7d354dae6e0",
+   "name": "Command Execution",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/datacomponents/DC0064",
+     "external_id": "DC0064"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-data-component",
+   "id": "x-mitre-data-component--74fa567d-bc90-425c-8a41-3c703abb221c",
+   "name": "Service Metadata",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/datacomponents/DC0041",
+     "external_id": "DC0041"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-data-component",
+   "id": "x-mitre-data-component--85a533a4-5fa4-4dba-b45d-f0717bedd6e6",
+   "name": "Host Status",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/datacomponents/DC0018",
+     "external_id": "DC0018"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-data-component",
+   "id": "x-mitre-data-component--91b3ed33-d1b5-4c4b-a896-76c55eb3cfd8",
+   "name": "Container Enumeration",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/datacomponents/DC0091",
+     "external_id": "DC0091"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-data-component",
+   "id": "x-mitre-data-component--9c2fa0ae-7abc-485a-97f6-699e3b6cf9fa",
+   "name": "Application Log Content",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/datacomponents/DC0038",
+     "external_id": "DC0038"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-data-component",
+   "id": "x-mitre-data-component--9ce98c86-8d30-4043-ba54-0784d478d0b5",
+   "name": "Logon Session Creation",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/datacomponents/DC0067",
+     "external_id": "DC0067"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-data-component",
+   "id": "x-mitre-data-component--9f387817-df83-432a-b56b-a8fb7f71eedd",
+   "name": "Script Execution",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/datacomponents/DC0029",
+     "external_id": "DC0029"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-data-component",
+   "id": "x-mitre-data-component--a7f22107-02e5-4982-9067-6625d4a1765a",
+   "name": "Network Traffic Flow",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/datacomponents/DC0078",
+     "external_id": "DC0078"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-data-component",
+   "id": "x-mitre-data-component--c0a4a086-cc20-4e1e-b7cb-29d99dfa3fb1",
+   "name": "Module Load",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/datacomponents/DC0016",
+     "external_id": "DC0016"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-data-component",
+   "id": "x-mitre-data-component--da85d358-741a-410d-9433-20d6269a6170",
+   "name": "Windows Registry Key Modification",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/datacomponents/DC0063",
+     "external_id": "DC0063"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-data-component",
+   "id": "x-mitre-data-component--e52d89f9-1710-4708-88a5-cbef77c4cd5e",
+   "name": "Cloud Service Modification",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/datacomponents/DC0069",
+     "external_id": "DC0069"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-data-component",
+   "id": "x-mitre-data-component--f42df6f0-6395-4f0c-9376-525a031f00c3",
+   "name": "Scheduled Job Creation",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/datacomponents/DC0001",
+     "external_id": "DC0001"
+    }
+   ]
+  },
+  {
+   "type": "x-mitre-data-component",
+   "id": "x-mitre-data-component--faa34cf6-cf32-4dc9-bd6a-8f7a606ff65b",
+   "name": "Scheduled Job Modification",
+   "revoked": false,
+   "x_mitre_deprecated": false,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/datacomponents/DC0012",
+     "external_id": "DC0012"
+    }
+   ]
+  },
+  {
+   "type": "intrusion-set",
+   "id": "intrusion-set--00000000-0000-4000-8000-000000000001",
+   "name": "Example Badger",
+   "aliases": [
+    "Example Badger",
+    "Crimson Example"
+   ],
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "external_id": "G9999"
+    }
+   ]
+  }
+ ]
+}

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -313,7 +314,7 @@ func (c *stateCache) close() {
 // The previous active set becomes last known good, unless the new set is a
 // re-activation of the same index, in which case the older last known good
 // is kept.
-func (sd *stateDir) activate(doc *stateDoc, set *Set, bundles *bundleResult, indexBytes, sigBytes []byte, indexSum string, now time.Time, engine string, hooks *pullHooks) (*stateDoc, error) {
+func (sd *stateDir) activate(doc *stateDoc, set *Set, bundles *bundleResult, indexBytes, sigBytes []byte, indexSum string, now time.Time, engine string, hooks *pullHooks, keep func(version int64) bool) (*stateDoc, error) {
 	version := set.Index.ContentVersion
 	dir, err := os.MkdirTemp(sd.setsPath(), fmt.Sprintf("v%d-*", version))
 	if err != nil {
@@ -416,7 +417,7 @@ func (sd *stateDir) activate(doc *stateDoc, set *Set, bundles *bundleResult, ind
 		return nil, err
 	}
 	committed = true
-	sd.prune(next)
+	sd.prune(next, sd.retire(doc, next, keep))
 	return next, nil
 }
 
@@ -461,12 +462,13 @@ func (sd *stateDir) writeState(doc *stateDoc) error {
 	return nil
 }
 
-// prune removes set directories that state.json no longer names, and
+// prune removes set directories that neither state.json nor the list of older sets
+// names any more, and
 // temporary state files left by an interrupted write. It runs after a
 // successful activation with the lock held. It only ever removes entries
 // inside the state directory whose names this package generates.
-func (sd *stateDir) prune(doc *stateDoc) {
-	keep := map[string]bool{}
+func (sd *stateDir) prune(doc *stateDoc, older map[string]bool) {
+	keep := maps.Clone(older)
 	for _, r := range []*setRecord{doc.Active, doc.LastKnownGood} {
 		if r != nil {
 			keep[r.Dir] = true

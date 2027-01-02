@@ -1,0 +1,208 @@
+{
+ "about": "Every text of the machine holds the test word for planted passwords.",
+ "account": "administrator",
+ "registry": {
+  "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion": {
+   "CurrentMajorVersionNumber": "PVS-MARKER-7431",
+   "CurrentMinorVersionNumber": "PVS-MARKER-7431",
+   "CurrentBuildNumber": "PVS-MARKER-7431",
+   "UBR": "PVS-MARKER-7431",
+   "DisplayVersion": "PVS-MARKER-7431",
+   "InstallationType": "PVS-MARKER-7431",
+   "EditionID": "PVS-MARKER-7431",
+   "ProductId": "PVS-MARKER-7431",
+   "RegisteredOwner": "PVS-MARKER-7431",
+   "LCUVer": "PVS-MARKER-7431"
+  },
+  "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment": {
+   "PROCESSOR_ARCHITECTURE": "PVS-MARKER-7431"
+  },
+  "SYSTEM\\CurrentControlSet\\Control\\Session Manager": {},
+  "SYSTEM\\CurrentControlSet\\Control\\Terminal Server": {
+   "fDenyTSConnections": "PVS-MARKER-7431"
+  },
+  "SYSTEM\\CurrentControlSet\\Control\\Terminal Server\\WinStations\\RDP-Tcp": {
+   "UserAuthentication": "PVS-MARKER-7431"
+  },
+  "SYSTEM\\CurrentControlSet\\Control\\SecureBoot\\State": {
+   "UEFISecureBootEnabled": "PVS-MARKER-7431"
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\Tcpip6\\Parameters": {
+   "DisabledComponents": "PVS-MARKER-7431"
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\LanmanServer\\Parameters": {
+   "SMB1": "PVS-MARKER-7431"
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\HTTP\\Parameters": {},
+  "SYSTEM\\CurrentControlSet\\Services\\HTTP": {
+   "Start": "PVS-MARKER-7431"
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\LanmanServer": {
+   "Start": "PVS-MARKER-7431"
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\Spooler": {
+   "Start": "PVS-MARKER-7431"
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\sshd": {
+   "Start": "PVS-MARKER-7431"
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\TermService": {
+   "Start": "PVS-MARKER-7431"
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\WinRM": {
+   "Start": "PVS-MARKER-7431"
+  },
+  "SYSTEM\\CurrentControlSet\\Services\\NTDS": {
+   "(keys)": 1
+  },
+  "SOFTWARE\\Microsoft\\Cryptography\\Wintrust\\Config": {
+   "EnableCertPaddingCheck": "PVS-MARKER-7431"
+  },
+  "SOFTWARE\\Microsoft\\NET Framework Setup\\NDP\\v4\\Full": {
+   "Release": "PVS-MARKER-7431"
+  },
+  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall": {
+   "(keys)": 14
+  },
+  "SOFTWARE\\Wow6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall": {
+   "(keys)": 9
+  },
+  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\Packages": {},
+  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\Packages\\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~amd64~~10.0.20348.1": {
+   "CurrentState": 112
+  },
+  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\Packages\\Package_for_RollupFix~31bf3856ad364e35~amd64~~20348.6016.1.8": {
+   "CurrentState": "PVS-MARKER-7431",
+   "InstallTimeHigh": "PVS-MARKER-7431",
+   "InstallTimeLow": "PVS-MARKER-7431"
+  },
+  "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\Packages\\Package_for_RollupFix~31bf3856ad364e35~amd64~~PVS-MARKER-7431": {
+   "CurrentState": 112
+  },
+  "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList\\S-1-5-18": {}
+ },
+ "refused_keys": [],
+ "updates": [
+  {
+   "HotFixID": "KB5075942PVS-MARKER-7431",
+   "InstalledOn": "PVS-MARKER-7431"
+  },
+  {
+   "HotFixID": "KB5074204",
+   "InstalledOn": "PVS-MARKER-7431"
+  }
+ ],
+ "boot": "2026-12-09T03:12:44Z",
+ "files": {
+  "C:\\Windows\\system32\\ntoskrnl.exe": "PVS-MARKER-7431",
+  "C:\\Windows\\system32\\OpenSSH\\sshd.exe": "PVS-MARKER-7431",
+  "C:\\ProgramData\\ssh\\sshd_config": [
+   "PVS-MARKER-7431",
+   "PVS-MARKER-7431 # PVS-MARKER-7431",
+   "PVS-MARKER-7431 PasswordAuthentication no",
+   "PVS-MARKER-7431 Match Group administrators",
+   "PVS-MARKER-7431        AuthorizedKeysFile __PROGRAMDATA__/ssh/administrators_authorized_keys",
+   "PVS-MARKER-7431 Match User provaset",
+   "PVS-MARKER-7431     AuthorizedKeysFile __PROGRAMDATA__/ssh/provaset_authorized_keys",
+   "PVS-MARKER-7431     AuthenticationMethods publickey",
+   "PVS-MARKER-7431     PermitTTY no",
+   "PVS-MARKER-7431     AllowTcpForwarding no",
+   "PVS-MARKER-7431     ForceCommand powershell.exe -NoProfile -File \"C:\\Program Files\\Provaset\\read-facts.ps1\" PVS-MARKER-7431",
+   "PasswordAuthentication PVS-MARKER-7431",
+   "Match User provaset",
+   "ForceCommand PVS-MARKER-7431"
+  ]
+ },
+ "services": {
+  "LanmanServer": "PVS-MARKER-7431",
+  "Spooler": "PVS-MARKER-7431",
+  "sshd": "PVS-MARKER-7431",
+  "TermService": "PVS-MARKER-7431",
+  "WinRM": "PVS-MARKER-7431"
+ },
+ "tcp": [
+  [
+   "PVS-MARKER-7431",
+   135
+  ]
+ ],
+ "udp": [
+  [
+   "0.0.0.0",
+   5353
+  ],
+  [
+   "10.20.30.40",
+   137
+  ]
+ ],
+ "smb": true,
+ "dbx": "\u0001\u0002 some hashes and no certificate",
+ "task": "PVS-MARKER-7431",
+ "acl": {
+  "C:\\Program Files\\Provaset": {
+   "owner": "PVS-MARKER-7431",
+   "rules": [
+    [
+     "Allow",
+     "PVS-MARKER-7431",
+     2
+    ]
+   ]
+  },
+  "C:\\ProgramData\\Provaset\\facts.json": {
+   "owner": "PVS-MARKER-7431",
+   "rules": [
+    [
+     "Allow",
+     "PVS-MARKER-7431",
+     2
+    ]
+   ]
+  },
+  "C:\\ProgramData\\ssh\\sshd_config": {
+   "owner": "PVS-MARKER-7431",
+   "rules": [
+    [
+     "Allow",
+     "PVS-MARKER-7431",
+     2
+    ]
+   ]
+  },
+  "C:\\ProgramData\\ssh\\provaset_authorized_keys": {
+   "owner": "PVS-MARKER-7431",
+   "rules": [
+    [
+     "Allow",
+     "PVS-MARKER-7431",
+     2
+    ]
+   ]
+  }
+ },
+ "names": {
+  "COMPUTERNAME": "PVS-MARKER-7431"
+ },
+ "started": {
+  "MajorVersion": "PVS-MARKER-7431",
+  "MinorVersion": "PVS-MARKER-7431",
+  "BuildVersion": "PVS-MARKER-7431",
+  "QfeVersion": "PVS-MARKER-7431",
+  "ServiceVersion": "PVS-MARKER-7431",
+  "BootMode": "PVS-MARKER-7431",
+  "StartTime": "PVS-MARKER-7431"
+ },
+ "agent": "PVS-MARKER-7431",
+ "shell": [
+  "PVS-MARKER-7431",
+  "PVS-MARKER-7431",
+  "PVS-MARKER-7431"
+ ],
+ "sids": [
+  "PVS-MARKER-7431"
+ ],
+ "sids_unused": [
+  "PVS-MARKER-7431"
+ ]
+}

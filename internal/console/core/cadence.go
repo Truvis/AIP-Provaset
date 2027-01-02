@@ -6,7 +6,8 @@ import (
 )
 
 // Next returns the first time after t at which the cadence is due. The engine
-// uses it for scans and the reports for their plans.
+// uses it for scans and the reports for their plans. It is the zero time when
+// the only one has passed (CadenceOnce).
 //
 // The clocks of the zone decide. When they go forward over the time of a run,
 // it starts at the moment of the change. When a time comes twice, the run
@@ -20,6 +21,12 @@ func (c Cadence) Next(t time.Time) (time.Time, error) {
 	loc, err := time.LoadLocation(c.Zone)
 	if err != nil {
 		return time.Time{}, err // Check has loaded it
+	}
+	if c.Kind == CadenceOnce {
+		if at := (TimeOfDay{c.Hour, c.Minute}).on(c.On.Time(), loc); at.After(t) {
+			return at, nil
+		}
+		return time.Time{}, nil
 	}
 	if c.Kind == CadenceHours && c.Hours == 1 {
 		return nextHourly(t, c.Minute, loc), nil
@@ -51,6 +58,9 @@ func (c Cadence) Next(t time.Time) (time.Time, error) {
 // due is such a time itself. A console that was down runs once for it, and
 // not once for every time it missed.
 func (c Cadence) Latest(due, now time.Time) (time.Time, error) {
+	if c.Kind == CadenceOnce {
+		return due, nil
+	}
 	if early := now.AddDate(0, 0, -100); due.Before(early) {
 		// The first time in the last 100 days. There is one: no cadence waits
 		// longer.

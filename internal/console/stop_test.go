@@ -29,6 +29,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"provaset/internal/console/core"
+	"provaset/internal/console/discover"
 	"provaset/internal/console/notify"
 	"provaset/internal/content"
 )
@@ -231,7 +232,7 @@ func TestStopOfTheWholeConsole(t *testing.T) {
 	cfg.Content.Source = filepath.Join(dir, "content")
 	signSample(t, cfg.Content.Source, private, 1)
 	here := netip.MustParsePrefix("127.92.0.0/24")
-	cfg.Network.Allowed, cfg.Network.Discovery = []netip.Prefix{here}, []netip.Prefix{here}
+	cfg.Network.Allowed, cfg.Network.Discovery = []netip.Prefix{here}, discover.Careful(here)
 	cfg.Network.Notification = []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}
 	cfg.Scan.MachinesAtOnce = 8
 
@@ -404,6 +405,9 @@ func TestStopOfTheWholeConsole(t *testing.T) {
 		t.Errorf("a scan after the restart: %v", err)
 	}
 	r.parts.engine.Wake()
+	// The day on which the support of a system ends comes from the content, which a busy
+	// computer can still be loading.
+	eventually(t, "the content after the restart", func() bool { x, err := s.Content.Status(ctx, p); return err == nil && x.Active })
 	time.Sleep(2 * time.Second)
 	if _, now, _, _ := d.state(); now != made {
 		t.Errorf("%d connections were made after the restart", now-made)

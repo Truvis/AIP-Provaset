@@ -24,10 +24,14 @@ const (
 	Small Size = "3"
 	Usual Size = "41"
 	Large Size = "500"
+	// One is a single server with 1,178 open CVEs in its kernel. Waiting is the same one with
+	// the newest kernel: nothing can be fixed, and packages wait for their maker.
+	One     Size = "1"
+	Waiting Size = "1w"
 )
 
 // Sizes returns every size.
-func Sizes() []Size { return []Size{Unclaimed, Empty, Small, Usual, Large} }
+func Sizes() []Size { return []Size{Unclaimed, Empty, Small, Usual, Large, One, Waiting} }
 
 // Options change an estate, for pages that show something out of the
 // ordinary.
@@ -52,6 +56,9 @@ type Options struct {
 	Many bool
 	// Stopped: somebody has stopped everything.
 	Stopped bool
+	// Gaps: containers that nobody looked into, a program with the old code, a clock that
+	// ran ahead and files of the content that could not be used. See leaveGaps.
+	Gaps bool
 }
 
 // copies is how often Options.Many has each flaw of the version data.
@@ -77,6 +84,7 @@ type World struct {
 
 	exceptions   []*exception
 	scans        []*scan
+	changed      map[string][]core.ScanThing // what each scan changed, by its id
 	schedules    []core.Schedule
 	policies     []core.TargetPolicy // the newest first
 	filters      []core.SavedFilter
@@ -87,12 +95,16 @@ type World struct {
 	brands       []core.Brand
 	logos        map[string][]byte // by brand
 	plans        []core.ReportPlan
+	baskets      map[string][]core.BasketItem // by the id of a user
+	pictures     map[string][]byte            // logos of single reports
 	reporting    core.ReportSettings
+	drawn        sync.Map // what report_files.go has read and drawn for a report, by its id
 	users        []*user
 	sessions     map[string]*session
 	tokens       []core.APIToken
 	audit        []core.AuditEntry // the newest first
 	discoveries  []core.Discovery
+	leftOut      []core.LeftOutAddress
 	hosts        map[string][]core.DiscoveredHost
 	destinations []core.Destination
 	deliveries   []core.Delivery
@@ -100,7 +112,16 @@ type World struct {
 	drafts       []*reviewFile
 	history      sampleHistory
 	setupToken   string
+	desk         desk
 	stop         *core.Stop // set while everything is stopped
+
+	// The logs, made when somebody looks at them for the first time: see logs.go.
+	logs    map[string]*runRecord // by scan and place
+	logList []*runRecord          // the newest first
+	said    map[string]*drafted
+	// services is what listens and runs, by machine: see running.go.
+	services map[string]watchedServices
+	watched  []core.LogWatch
 }
 
 type machine struct {
@@ -137,8 +158,14 @@ func New(opts Options) *World {
 	}
 	w := &World{opts: opts, findingAt: map[string]*finding{}, machineAt: map[string]*machine{}, sessions: map[string]*session{}, hosts: map[string][]core.DiscoveredHost{}}
 	w.build()
+	if opts.Gaps {
+		w.leaveGaps()
+	}
+	w.addDesk()
+	w.watchOne()
 	if opts.Hostile {
 		w.makeHostile()
+		w.makeDeskHostile()
 	}
 	return w
 }
@@ -177,12 +204,22 @@ func (s services) open(ctx context.Context) (*World, func()) {
 // estate gets w.
 func Services(w *World) core.Services {
 	s := services{usual: w}
+	all := new(core.Services)
+	*all = others(s)
+	desks(s, all, func() time.Time { return Now })
+	return *all
+}
+
+// others are the stand-ins that are written here. desks adds the real services
+// for work, activity and appearance.
+func others(s services) core.Services {
 	return core.Services{
 		Setup: setup{services: s}, Auth: auth{services: s}, Users: users{services: s}, Tokens: tokens{services: s}, Machines: machines{services: s},
 		Credentials: credentials{services: s}, HostKeys: hostKeys{services: s}, Scans: scans{services: s}, Schedules: schedules{services: s},
 		Findings: findings{services: s}, Exceptions: exceptions{services: s}, Targets: targets{services: s}, SavedFilters: savedFilters{services: s},
 		Content: content{services: s}, Reviews: reviews{services: s}, Reports: reports{services: s}, Discoveries: discoveries{services: s},
 		Destinations: destinations{services: s}, Audit: audit{services: s}, Dashboard: dashboard{services: s},
+		InUse: inUse{services: s},
 	}
 }
 

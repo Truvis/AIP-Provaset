@@ -42,6 +42,8 @@ func (w *World) build() {
 	switch w.opts.Size {
 	case Small:
 		w.buildSmall(s)
+	case One, Waiting:
+		w.buildOne(w.opts.Size == Waiting)
 	case Usual, Large:
 		for _, m := range s.base.Machines {
 			w.addMachine(m)
@@ -56,6 +58,7 @@ func (w *World) build() {
 			w.addClosed(s)
 		}
 		w.addExceptions()
+		w.addCustom()
 		w.addScans()
 		w.addSchedules()
 		w.addReports()
@@ -156,7 +159,9 @@ func (w *World) addMachine(s sampleMachine) *machine {
 	m.Access = core.AccessState{Level: core.AccessFull, Facts: []string{"os", "pkg", "unit", "proc", "sshd", "kv", "listeners"}, Since: begin}
 	m.AccessCheckedAt = m.CreatedAt.Add(10 * time.Minute)
 	if s.Last != nil {
-		m.LastScanAt, m.LastGoodScanAt = lastNight, *s.Last
+		if m.LastScanAt, m.LastGoodScanAt = lastNight, *s.Last; m.Kind != core.AccessWeb {
+			m.VersionState = core.VersionFull
+		}
 	}
 	for _, u := range s.Unknown {
 		m.Access.Level = core.AccessReduced
@@ -219,8 +224,12 @@ func (w *World) addFinding(m *machine, r model.Finding, first time.Time, origin 
 	f.Finding = core.Finding{ID: ID("finding", r.ID+"/"+m.Name), Machine: m.Ref(), OS: m.OS, Kind: m.Kind, DetectionID: r.ID, Title: r.Title,
 		State: core.FindingOpen, Status: core.FindingOpen, Verdict: r.Verdict, Basis: r.Basis, Severity: r.Severity.Label, Priority: r.Priority, Tier: r.Tier,
 		Reviewed: r.Reviewed, KEV: r.KEV, Origin: origin, Package: r.Package, InstalledVersion: r.InstalledVersion, FixedVersion: r.FixedVersion,
-		Fix: core.FixOf(&r, d != nil && len(d.Mitigations) > 0), MissingFacts: r.MissingFacts, FirstSeenAt: first, OpenedAt: first, LastSeenAt: m.LastGoodScanAt,
+		Fix: core.FixOf(&r, d != nil && len(d.Mitigations) > 0), MissingFacts: core.NotReadOf(&r), FirstSeenAt: first, OpenedAt: first, LastSeenAt: m.LastGoodScanAt,
 		LastScanID: ID("scan", "nightly 25"), Owner: m.Owner, Work: core.Work{State: core.WorkNone}}
+	if m.Kind != core.AccessWeb {
+		f.InUse = sampleUse(r)
+		r.InUse = f.InUse
+	}
 	if d != nil {
 		f.DetectionSHA256 = digestOf(d)
 	}
@@ -233,6 +242,7 @@ func (w *World) addFinding(m *machine, r model.Finding, first time.Time, origin 
 	if m.LastError != "" {
 		f.UncheckedSince = m.LastGoodScanAt
 	}
+	f.mark(r.KEV)
 	f.event(core.FindingEvent{At: first, Kind: core.EventOpened, Cause: core.CauseMachine, ScanID: ID("scan", "of "+first.Format(time.DateOnly)), ContentVersion: 41}, nil)
 	w.findings = append(w.findings, f)
 	w.findingAt[f.ID] = f
@@ -339,9 +349,10 @@ func (w *World) buildSmall(s *sample) {
 		}
 		g := w.addSample(m, f)
 		g.FirstSeenAt, g.OpenedAt = firstScan, firstScan
-		g.events[0].At, g.events[0].Reason = firstScan, core.ReasonFirstScan
+		g.events[0].At, g.events[0].Reason, g.events[0].ScanID = firstScan, core.ReasonFirstScan, ID("scan", "first")
 	}
 	w.scans = append(w.scans, w.pastScan("first", firstScan.Add(-time.Minute), time.Minute, core.TriggerManual, w.person("j.hale"), []*machine{m}, nil))
+	w.countThings(w.scans...)
 }
 
 func (w *World) buildLarge(s *sample) {

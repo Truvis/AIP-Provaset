@@ -56,6 +56,9 @@ func TestStoredScanReport(t *testing.T) {
 		row("CVE-2024-0004", "a", func(f *model.Finding) { f.Priority = model.LevelInfo }),
 		{ID: "CVE-2024-0005", Kind: model.FindingDetection, Title: "One of our own", Verdict: model.VerdictExposed},
 		row("CVE-2024-0006", "b", nil),
+		row("CVE-2024-0007", "a", func(f *model.Finding) {
+			f.ThreatReports = []model.ThreatReport{{Publisher: "TRUV.IS", Report: "TT-20990101-1", Proofs: []string{}}}
+		}),
 	}
 	b := []model.Finding{row("CVE-2024-0001", "a", nil), row("CVE-2024-0002", "a", func(f *model.Finding) { f.Title = "The same flaw with another title" })}
 	rep := model.Report{ScannerVersion: "1", GeneratedAt: time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC), Targets: []model.TargetReport{

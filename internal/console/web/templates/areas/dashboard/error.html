@@ -1,0 +1,2 @@
+{{/* An error says what happened and what to do next. The data is an ErrorPage. */}}
+{{define "content"}}{{with .Data}}<section class="oops"><h1>{{.Head}}</h1>{{range .Lines}}<p>{{.}}</p>{{end}}<div class="acts">{{range .Actions}}{{template "button" .}}{{end}}</div>{{if .Support}}<p class="q">For support: <code>{{$.RequestID}}</code></p>{{end}}</section>{{end}}{{end}}

@@ -46,6 +46,9 @@ type device struct {
 	rejects int
 	// special answers a command in another way. It reports whether it did.
 	special func(argv []string, ch ssh.Channel) bool
+	// limits is true when the device has the command timeout, as nearly every real one
+	// does. The question for it is in no list of commands, and costs no time.
+	limits bool
 
 	mu       sync.Mutex
 	sent     int        // bytes of the device
@@ -131,6 +134,22 @@ func (d *device) serve(conn net.Conn) {
 				}
 				argv := strings.Split(strings.Trim(string(r.Payload[4:]), "'"), "' '")
 				argv = argv[1+len(commandEnv):]
+				if argv[0] == "timeout" {
+					r.Reply(true, nil)
+					if !d.limits {
+						exitStatus(ch, 127)
+						return
+					}
+					seconds, _ := strconv.Atoi(argv[3])
+					if argv = argv[4:]; argv[0] == "true" {
+						exitStatus(ch, 0)
+						return
+					}
+					defer time.AfterFunc(time.Duration(seconds)*time.Second, func() {
+						exitStatus(ch, killedExit)
+						ch.Close()
+					}).Stop()
+				}
 				d.mu.Lock()
 				d.commands = append(d.commands, argv)
 				d.mu.Unlock()
@@ -138,7 +157,9 @@ func (d *device) serve(conn net.Conn) {
 					r.Reply(false, nil)
 					continue
 				}
-				r.Reply(true, nil)
+				if !d.limits {
+					r.Reply(true, nil)
+				}
 				if d.takes != nil {
 					d.sleep(d.takes(argv))
 				}

@@ -1,0 +1,41 @@
+{{/* What stands around every page (BUILD 2 of design A). The data of all of it is the View, its Frame has the lists. */}}
+
+{{/* The content of a page. Old content stands in a box of its own, where the old style holds and the new one does not. */}}
+{{define "inside"}}{{if .Old}}{{if and .Frame (gt (len .Frame.Parts) 1)}}<div class="tabs parts" role="navigation" aria-label="Pages of this setting">{{range .Frame.Parts}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Text}}</a>{{end}}</div>{{end}}<div class="old"{{if eq .Look.Density "compact"}} data-density="compact"{{end}}>{{template "above" .}}{{template "content" .}}</div>{{else}}{{template "content" .}}{{end}}{{end}}
+
+{{/* An old page can define "above": a band across the page, before its head. */}}
+{{define "above"}}{{end}}
+
+{{/* A page before the sign-in can define "below": what stands under its card. */}}
+{{define "below"}}{{end}}
+
+{{/* Drawings that a page carries once. Server.Render writes the symbols of the icons that the page uses into the group. */}}
+{{define "defs"}}<svg class="defs" aria-hidden="true"><defs><pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="h1" width="5" height="5"/><rect class="h2" width="1.1" height="5"/></pattern></defs><g id="icons"></g></svg>{{end}}
+
+{{define "logo"}}<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8"/><g transform="translate(4 3.5) scale(.76)" fill="none" stroke="#fff" stroke-width="3.6"><path d="M7 27V5h10a7 7 0 0 1 0 14H12"/><circle cx="24.5" cy="25" r="2.6" fill="#fff" stroke="none"/></g></svg>{{end}}
+
+{{/* One line above every page: Band. */}}
+{{define "band"}}<aside class="band" aria-label="{{.Lead}}">{{template "icon" (mark "" .Icon "")}}<span><b>{{.Lead}}</b> <span>{{.Text}}</span></span>{{if .Href}}<a class="btn" href="{{.Href}}">{{.Link}}</a>{{end}}</aside>{{end}}
+
+{{/* The navigation. On a phone it is the bar at the bottom. */}}
+{{define "side"}}<aside class="side"><a class="logo" href="/">{{template "logo"}}<span>{{.Product}}</span></a><nav aria-label="Main"><ul class="nav">{{$f := .Frame}}{{range .Frame.Areas}}{{if and $f.Running (eq .Href "/scans")}}<li class="runs"><a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{template "icon" (mark "" .Icon "")}}<span class="t">{{.Text}}</span><span class="live" data-live-scans>{{$f.Running.Percent}}%<span class="sr"> done</span></span></a>{{if $f.MayStop}}<a class="stop-b" href="/stop">{{template "i-stop"}}Stop<span class="sr"> all scans</span></a>{{end}}</li>{{else}}<li>{{template "entry" .}}</li>{{end}}{{end}}</ul></nav>
+<div class="low">{{with .Sample}}<p class="sample">{{.}}</p>{{end}}{{with .Frame.Settings}}<ul class="nav"><li>{{template "entry" .}}</li></ul>{{end}}<div class="me"><a href="/account"{{if .Frame.Me}} aria-current="page"{{end}}><span class="av" aria-hidden="true">{{initials .Who}}</span><span>{{.Who}}<small>{{.RoleWord}}</small></span></a>{{template "theme" .}}</div></div></aside>{{end}}
+
+{{define "entry"}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{template "icon" (mark "" .Icon "")}}<span class="t">{{.Text}}</span></a>{{end}}
+
+{{/* Light or dark, for who has a script. Everybody else has Settings, Appearance. */}}
+{{define "theme"}}<button class="icon-b js" type="button" data-theme-switch aria-label="Light or dark"><span class="sun">{{template "i-sun"}}</span><span class="moon">{{template "i-moon"}}</span></button>{{end}}
+
+{{/* The search, and on a phone the logo, the stop, the settings and the account. */}}
+{{define "topbar"}}<header class="topbar"><div><a class="logo" href="/" aria-label="{{.Product}}, dashboard">{{template "logo"}}</a><form class="find" role="search" action="/search" method="get"><label>{{template "i-search"}}<span class="sr">Search machines, vulnerabilities, CVE numbers, programs and ports</span><input type="search" name="q" value="{{.Frame.Search}}" placeholder="Machine, CVE, program, port" autocomplete="off" spellcheck="false" maxlength="200"></label></form>
+{{- if and .Frame.Running .Frame.MayStop}}<a class="stop-b" href="/stop">{{template "i-stop"}}Stop<span class="sr"> all scans</span></a>{{end}}
+{{- if .Frame.Settings}}<a class="icon-b" href="/settings" aria-label="Settings">{{template "i-settings"}}</a>{{end}}<a class="icon-b" href="/account" aria-label="Your account">{{template "i-user"}}</a></div></header>{{end}}
+
+{{/* What the last form did: *Flash. It is said once. */}}
+{{define "done"}}{{with .}}<div class="result said{{if .Stop}} bad{{end}}" role="{{if .Stop}}alert{{else}}status{{end}}">{{if .Stop}}{{template "i-alert"}}{{else}}{{template "i-check"}}{{end}}<div><b>{{.Lead}}</b>{{with .Text}}<span>{{.}}</span>{{end}}{{if .Href}} <a href="{{.Href}}">{{.Link}}</a>{{end}}</div></div>{{end}}{{end}}
+
+{{/* The settings: their list at the left, and the page beside it. On a phone each of the two is a page. */}}
+{{define "settings"}}<div class="set{{if not .Frame.List}} in{{end}}"><div class="sl-nav">{{if .Frame.List}}<h1>Settings</h1>{{else}}<p class="h1">Settings</p>{{end}}<nav aria-label="Settings">{{range .Frame.Pages}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{template "icon" (mark "" .Icon "")}}{{if .Mark}}<span class="needs">{{.Text}}<small>{{.Mark}}</small></span>{{else}}{{.Text}}{{end}}{{template "i-next"}}</a>{{end}}</nav></div><div class="sbody"><a class="back sback" href="/settings">{{template "i-prev"}}Settings</a>{{template "inside" .}}</div></div>{{end}}
+
+{{/* A part of a page for the script: renderBare. */}}
+{{define "bare"}}<!doctype html><title>Part</title>{{template "defs"}}<main>{{template "content" .}}</main>{{end}}

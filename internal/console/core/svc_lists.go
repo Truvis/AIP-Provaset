@@ -173,9 +173,16 @@ func (s *MachineService) Export(ctx context.Context, p Principal, f MachineFilte
 			return n[0].Machines, nil
 		},
 		func(r Reader, head exportHead) (int, error) {
+			own := p.Roles.Has(RoleOperator)
 			return writeTable(w, opts.Format, "Machines", columns, head, func(cursor string) (rows [][]any, more string, err error) {
 				list, err := r.Machines(ctx, f, SortMachineName, Ascending, Page{Cursor: cursor, Limit: MaxPageSize})
 				for _, m := range list.Items {
+					if !own { // nor does a page tell them how the scanner logs in
+						m.Target = WithoutLogin(m.Target)
+						if m.LastError != "" {
+							m.LastError = ErrorKindLabel(m.Access.ErrorKind)
+						}
+					}
 					rows = append(rows, []any{m.Name, m.Target, m.OS, m.Owner, strings.Join(m.Tags, "; "), string(m.Importance), string(m.Internet), m.Enabled, AccessLabel(m.Access.Level),
 						m.VersionText(), m.Containers.Text(),
 						m.LastScanAt, m.LastGoodScanAt, m.LastError, m.CreatedAt, m.ID})
@@ -379,6 +386,20 @@ func (s *FindingService) WithoutUpdate(ctx context.Context, p Principal, f Findi
 		if len(exposed.Verdicts) == 0 || s.content == nil {
 			return out, nil
 		}
+		onDisk := map[string]int{}
+		if disks, err := machinesOnDisk(ctx, r, exposed.Machines); err != nil {
+			return out, err
+		} else if len(disks) > 0 {
+			only := exposed
+			only.Machines = disks
+			sizes, err := r.GroupSizes(ctx, only, ByDetection, ByNothing)
+			if err != nil {
+				return out, err
+			}
+			for _, g := range sizes {
+				onDisk[g.Key] += g.Machines
+			}
+		}
 		for page := (Page{Limit: MaxPageSize}); ; {
 			list, err := r.FindingsByDetection(ctx, exposed, page)
 			if err != nil {
@@ -391,7 +412,10 @@ func (s *FindingService) WithoutUpdate(ctx context.Context, p Principal, f Findi
 				}
 				for _, m := range d.Mitigations {
 					x := SettingOf(d, m)
-					x.Exposed = g.Verdicts[model.VerdictExposed]
+					if x.Exposed = g.Verdicts[model.VerdictExposed]; needsInstances(m) {
+						x.OnDisk = min(onDisk[g.DetectionID], x.Exposed)
+						x.Exposed -= x.OnDisk
+					}
 					out.Settings = append(out.Settings, x)
 				}
 			}
@@ -400,6 +424,25 @@ func (s *FindingService) WithoutUpdate(ctx context.Context, p Principal, f Findi
 			}
 		}
 	})
+}
+
+// machinesOnDisk are the mounted file systems, of some machines or of all for none.
+func machinesOnDisk(ctx context.Context, r Reader, of []string) ([]string, error) {
+	var out []string
+	for page := (Page{Limit: MaxPageSize}); ; {
+		list, err := r.Machines(ctx, MachineFilter{Kind: AccessRootfs}, SortMachineName, Ascending, page)
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range list.Items {
+			if len(of) == 0 || slices.Contains(of, m.ID) {
+				out = append(out, m.ID)
+			}
+		}
+		if page.Cursor = list.Next; page.Cursor == "" {
+			return out, nil
+		}
+	}
 }
 
 func (s *FindingService) Gone(ctx context.Context, p Principal, since time.Time) (Gone, error) {

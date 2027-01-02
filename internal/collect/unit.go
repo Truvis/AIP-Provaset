@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"path"
-	"slices"
 	"strings"
 
 	"provaset/internal/model"
@@ -363,8 +362,10 @@ func (c *collector) vendorWants(ctx context.Context, name string) (string, error
 
 func uniqueStrings(list ...string) []string {
 	var out []string
+	seen := make(map[string]bool, len(list))
 	for _, s := range list {
-		if !slices.Contains(out, s) {
+		if !seen[s] {
+			seen[s] = true
 			out = append(out, s)
 		}
 	}
@@ -440,7 +441,7 @@ func (c *collector) systemdActive(ctx context.Context, name string) *bool {
 		// Older systemd prints "unknown" for a unit that is not loaded.
 		return model.Bool(false)
 	}
-	c.unknown(unknownPath, "systemctl is-active gave no usable answer: "+firstLine(res.Stderr))
+	c.unknown(unknownPath, "systemctl is-active gave no usable answer: "+output(res.Stderr))
 	return nil
 }
 

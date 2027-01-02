@@ -8,7 +8,7 @@ import (
 )
 
 func TestScanFilterRoundTrip(t *testing.T) {
-	f := ScanFilter{Kind: KindScan, States: []ScanState{ScanFailed, ScanInterrupted}, Trigger: TriggerAPI, MachineID: "m", ScheduleID: "s", Query: "100% _", Since: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)}
+	f := ScanFilter{Kind: KindScan, States: []ScanState{ScanFailed, ScanInterrupted}, Trigger: TriggerAPI, MachineID: "m", ScheduleID: "s", Query: "100% _", Since: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), NotAll: true}
 	r := reflect.ValueOf(f)
 	for i := range r.NumField() {
 		if name := r.Type().Field(i).Name; r.Field(i).IsZero() && name != "State" { // one state is one of States

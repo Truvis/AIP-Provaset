@@ -20,15 +20,16 @@ whole without a reason in that file, no name stands twice in one object, and the
 stay valid for longer than a release needs. It also has to fit its schema, its
 version is exactly the next one, and it is not older than the one in use. A
 scanner never goes back, so one index with a wrong version, time or engine could
-end all updates.
+end all updates. The links to threat reports have to be the committed file, too.
 
-Version data (the row bundles) is signed after one person has looked at the
-summary of its changes. That person's approval is a file in the reviewed
-checkout, content/approvals/<id>/approval.json, with the change report beside it.
-This step believes nobody else about it: it reads the file itself and compares
-every bundle of the index with it. An approval holds for the one release that
-follows the index that was in use when the person approved. A development key
-also signs bundles that nobody has approved, and then the index names nobody.
+Version data (the row bundles and the lists about attacks) is signed after one
+person has looked at the summary of its changes. That person's approval is a file
+in the reviewed checkout, content/approvals/<id>/approval.json, with the change
+report beside it. This step believes nobody else about it: it reads the file itself
+and compares every bundle of the index with it. An approval holds for the one
+release that follows the index that was in use when the person approved. A
+development key also signs bundles that nobody has approved, and then the index
+names nobody.
 
 "provaforge release" without --index-out builds and signs in one step. That is
 for development and for a release from a trusted machine.
@@ -70,12 +71,16 @@ VALID_DAYS = 14
 # How far the clock of the machine that built the index may be ahead.
 CLOCK_SKEW = timedelta(hours=1)
 DETECTION_ID_RE = re.compile(r"^[A-Z][A-Z0-9]{1,15}(-[A-Za-z0-9]{1,32}){1,4}$")
-BUNDLE_PATH_RE = re.compile(r"^(?:rows/[a-z0-9][a-z0-9._-]{0,31}-[A-Za-z0-9][A-Za-z0-9._-]{0,31}\.jsonl\.gz|meta/[0-9]{4}\.jsonl\.gz|signals\.json\.gz)$")
+BUNDLE_PATH_RE = re.compile(r"^(?:rows/[a-z0-9][a-z0-9._-]{0,31}-[A-Za-z0-9][A-Za-z0-9._-]{0,31}\.jsonl\.gz|meta/[0-9]{4}\.jsonl\.gz|signals\.json\.gz|kernel\.jsonl\.gz|attacks/[a-z0-9][a-z0-9._-]{0,63}\.jsonl\.gz)$")
+INTEL_FILE_RE = re.compile(r"^intel/[a-z0-9][a-z0-9._-]{0,63}\.json$")
 KEY_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 # The engine versions that an index may ask for: the first of all, and each one that brought a new form (release.py). A
 # scanner that is older than min_engine takes nothing, so a version that does not exist would end all updates.
-ENGINES = ("0.1.0", "0.2.0", "0.3.0", "0.4.0")
+ENGINES = ("0.1.0", "0.2.0", "0.3.0", "0.4.0", "0.5.0")
+# The first engine that reads an index of each schema version, and a rows file of each form that is not the first.
+_READS_INDEX = {"1.0": "0.1.0", "1.1": "0.2.0", "1.2": "0.3.0", "1.3": "0.5.0", "1.4": "0.5.0"}
+_READS_ROWS = {"1.1": "0.3.0", "1.2": "0.4.0", "1.3": "0.5.0"}
 # One release an hour for a hundred years stays below this.
 MAX_PLAUSIBLE_VERSION = 1_000_000
 
@@ -271,11 +276,11 @@ def _engine(version: str) -> tuple[int, ...]:
 
 def _least_engine(index: dict[str, Any], files: Path) -> str:
     """The lowest engine that can read an index, as far as its own parts tell. A detection can need a later one."""
-    least = "0.3.0" if index.get("withdrawn") else "0.2.0" if index["schema_version"] != "1.0" else "0.1.0"
+    least = _READS_INDEX[index["schema_version"]]
     for entry in index.get("bundles", []):
         path = files / entry["path"]
         form = _header(path.read_bytes(), entry).get("schema_version") if entry["kind"] == "rows" and BUNDLE_PATH_RE.match(entry["path"]) and path.is_file() else None
-        least = max(least, {"1.1": "0.3.0", "1.2": "0.4.0"}.get(str(form), least), key=_engine)
+        least = max(least, _READS_ROWS.get(str(form), least), key=_engine)
     return least
 
 
@@ -436,6 +441,37 @@ def _committed_keys(content: Path) -> list[dict[str, Any]]:
     return keys
 
 
+def _entries(document: dict[str, Any]) -> list[Any]:
+    """The links to threat reports, or our own claims about attacks."""
+    return document["notes"] if document["feed"] == "provaset" else document["links"]
+
+
+def _link_problems(entries: list[dict[str, Any]], index: dict[str, Any], content: Path) -> list[str]:
+    """What is wrong with the links to threat reports: they have to be the reviewed files, all of them and unchanged."""
+    problems: list[str] = []
+    listed = set()
+    for entry in entries:
+        name = entry["path"]
+        if not INTEL_FILE_RE.match(name) or name != f"intel/{entry['feed']}.json" or name in listed or "batch" in entry:
+            problems.append(f"the entry {name!r} for links to threat reports has an unusable path")
+            continue
+        listed.add(name)
+        path = content / name
+        raw = path.read_bytes() if path.is_file() else b""
+        if len(raw) != entry["size"] or entry["raw_size"] != entry["size"] or hashlib.sha256(raw).hexdigest() != entry["sha256"]:
+            problems.append(f"{name} is not the file in {content}")
+            continue
+        document = _parse(raw)
+        if entry["records"] != len(_entries(document)) or any(document[key] != entry[key] for key in ("kind", "feed", "feed_time", "url", "licence")):
+            problems.append(f"the entry of {name} says something else than the file")
+        if _time(entry["feed_time"]) > _time(index["generated_at"]):
+            problems.append(f"{name} has data from {entry['feed_time']}, after the index was made")
+    for path in sorted((content / "intel").glob("*.json")):
+        if f"intel/{path.name}" not in listed and _entries(_parse(path.read_bytes())):
+            problems.append(f"{path} holds links and is not in the index")
+    return problems
+
+
 # --- the approval of version data --------------------------------------------------------
 
 # The last block of a change report is for programs: what it was compared with,
@@ -443,15 +479,27 @@ def _committed_keys(content: Path) -> list[dict[str, Any]]:
 # gets a line of its own in a report, so nothing in a feed can look like it.
 _REPORT_FORM = re.compile(r"\n```\nreport (\S+)\n[^`]*```\n\Z")
 _REPORT_END = re.compile(
-    r"\n```\nreport \S+\nmade-on ([0-9]{4}-[0-9]{2}-[0-9]{2})\ncompared-with (nothing|[0-9a-f]{64}) of version ([0-9]{1,7})\n((?:over-limit [a-z0-9./-]{1,80}\n)*)"
+    r"\n```\nreport \S+\nmade-on ([0-9]{4}-[0-9]{2}-[0-9]{2})\ncompared-with (nothing|[0-9a-f]{64}) of version ([0-9]{1,7})\n((?:over-limit [A-Za-z0-9./_-]{1,90}\n)*)"
     r"((?:file [0-9a-f]{64} [A-Za-z0-9./_-]{1,90} [0-9]{1,10} [0-9]{1,10} [0-9]{1,10}\n)+)```\n\Z"
 )
 _APPROVAL_KEYS = {"format", "approved_by", "approved_on", "content_version", "vouches_for", "report_sha256", "accepted", "files"}
 
 
-def is_complete(distro: str, release: str) -> bool:
+# The feeds that also name a flaw without an update. The others are silent about it (internal/rows/fixesonly.go), so a
+# flaw without a row can be open on the host, and no file of theirs is complete. A feed that is not here is none of these.
+WHOLE = frozenset({"debian-security-tracker", "debian-elts", "ubuntu-osv", "redhat-csaf-vex", "azurelinux-osv", "suse-oval"})
+# A second source completes the files of this one. Without it they are not complete.
+COMPLETED = frozenset({"suse-oval"})
+
+
+def is_complete(feed: str, distro: str, release: str) -> bool:
     """Whether a rows file holds everything its feed says about the release. A minor release of Red Hat holds only what differs from its major release."""
-    return not (distro == "rhel" and "." in release)
+    return feed in WHOLE and not (distro == "rhel" and "." in release)
+
+
+def feed_bundles(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The bundles that a person approves as one batch: all but the links to threat reports, which are reviewed like a detection."""
+    return [entry for entry in entries if entry["kind"] != "intel"]
 
 
 def set_digest(entries: list[dict[str, Any]]) -> str:
@@ -699,13 +747,13 @@ def _bundle_problems(index: dict[str, Any], in_use: list[dict[str, Any]], versio
     files is the directory with the bundle files. They come from the job that
     built the index, so only their digests say what they are.
     """
-    problems: list[str] = []
-    bundles = index.get("bundles", [])
+    problems = _link_problems([entry for entry in index.get("bundles", []) if entry["kind"] == "intel"], index, content)
+    bundles = feed_bundles(index.get("bundles", []))
     older = {entry["path"]: entry for entry in in_use}
     if len({entry["path"] for entry in bundles}) != len(bundles):
         problems.append("the index lists one bundle twice")
     for entry in bundles:
-        names = {"rows": f"rows/{entry.get('distro')}-{entry.get('release')}.jsonl.gz", "meta": f"meta/{entry.get('year')}.jsonl.gz", "signals": "signals.json.gz"}
+        names = {"rows": f"rows/{entry.get('distro')}-{entry.get('release')}.jsonl.gz", "meta": f"meta/{entry.get('year')}.jsonl.gz", "signals": "signals.json.gz", "kernel": "kernel.jsonl.gz", "attacks": f"attacks/{entry['feed']}.jsonl.gz"}
         if entry["path"] != names.get(entry["kind"]) or not BUNDLE_PATH_RE.match(entry["path"]):
             problems.append(f"bundle {entry['path']!r} has an unusable path")
             continue
@@ -718,7 +766,7 @@ def _bundle_problems(index: dict[str, Any], in_use: list[dict[str, Any]], versio
         header = _header(raw, entry)
         if wrong := [key for key in ("kind", "distro", "release", "year", "feed", "feed_time", "url", "licence") if header.get(key) != entry.get(key)]:
             problems.append(f"bundle {entry['path']} says something else about {', '.join(wrong)} than the index")
-        if entry["kind"] == "rows" and entry["complete"] is not is_complete(entry["distro"], entry["release"]):
+        if entry["kind"] == "rows" and entry["complete"] is not is_complete(entry["feed"], entry["distro"], entry["release"]) and (entry["complete"] or entry["feed"] not in COMPLETED):
             problems.append(f"bundle {entry['path']} is called {'complete' if entry['complete'] else 'not complete'} in the index, and that is wrong")
         if _time(entry["feed_time"]) > _time(index["generated_at"]):
             problems.append(f"bundle {entry['path']} has data from {entry['feed_time']}, after the index was made")
@@ -726,10 +774,11 @@ def _bundle_problems(index: dict[str, Any], in_use: list[dict[str, Any]], versio
         if was and was["feed"] == entry["feed"] and _time(entry["feed_time"]) < _time(was["feed_time"]):
             problems.append(f"bundle {entry['path']} has data from {entry['feed_time']}, and the one in use is from {was['feed_time']}. Data must not go back")
     problems += batch_problems(bundles, in_use, content, version=version, required=not key_id.startswith(DEV_KEY_PREFIX), dropped=dropped, now=now)
-    table = content / "platforms.json"
-    committed = json.loads(table.read_bytes())["platforms"] if table.is_file() else []
-    if index.get("platforms", []) != committed:
-        problems.append(f"the platform table is not the one in {table}")
+    for key, what in (("platforms", "the platform table"), ("retired", "the table of what gets no security fixes any more")):
+        table = content / f"{key}.json"
+        committed = json.loads(table.read_bytes())[key] if table.is_file() else []
+        if index.get(key, []) != committed:
+            problems.append(f"{what} is not the one in {table}")
     return problems
 
 
@@ -850,7 +899,7 @@ def sign_index(
         problems = _problems(index, content, unrevoke or [], accept_unverified_previous)
         current = content / INDEX_FILE
         known = [json.loads(current.read_bytes())] if current.is_file() else []  # _problems has looked at its signature
-        in_use = known[0].get("bundles", []) if known else []
+        in_use = feed_bundles(known[0].get("bundles", [])) if known else []
         version = known[0]["content_version"] if known else 0
         problems += _bundle_problems(index, in_use, version, content, files, key.key_id, drop_bundles or [], moment)
         problems += _time_problems(index, moment, valid_days)
@@ -858,7 +907,7 @@ def sign_index(
             known.append(earlier)
         problems += _number_problems(index, known, files, engine)
         ready = waiting(content, in_use, version, moment)
-        have = {entry["path"]: entry["sha256"] for entry in index.get("bundles", [])}
+        have = {entry["path"]: entry["sha256"] for entry in feed_bundles(index.get("bundles", []))}
         if ready and not skip_version_data and not any(a["files"] == have for a in ready):
             problems.append(
                 f"the version data that {ready[-1]['approved_by']} approved on {ready[-1]['approved_on']} is not in this index. "
@@ -872,7 +921,7 @@ def sign_index(
         summary = {
             "content_version": int(index["content_version"]), "entries": len(index["entries"]), "revoked": list(index["revoked"]),
             "withdrawn": [entry["id"] for entry in index.get("withdrawn", [])],
-            "bundles": len(index.get("bundles", [])),
+            "bundles": len(feed_bundles(index.get("bundles", []))),
             "batches_approved_by": sorted({entry["batch"]["approved_by"] for entry in index.get("bundles", []) if entry.get("batch")}),
             "key_id": key.key_id,
         }

@@ -353,6 +353,8 @@ every_level:
   network_stops_at_silent: {percent: 10, at_least: 5}
 ```
 
+**Built so far:** a person chooses `careful`, `normal` or `thorough` for a scan and for a plan, on the page as Gentle, Normal and Fast. What changes is the rest after each command over SSH. `careful` rests at most 5 minutes in all and then as `normal`. `thorough` is for a scan that runs once, which is its end. The other limits of this block, and the same for web addresses, Windows and network devices, are not built.
+
 Order inside a scan: system, packages, kernel, running programs, listening ports, settings. So a budget costs settings first and the package list last.
 
 ### 5.2 Kinds

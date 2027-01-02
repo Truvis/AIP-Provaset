@@ -13,12 +13,16 @@ import (
 type KeeperOptions struct {
 	Store      core.Store
 	Exceptions core.Exceptions
+	Tasks      core.Tasks   // nil leaves tasks alone
 	Log        *slog.Logger // nil drops the lines
 	Now        func() time.Time
 	// ScanReports is how long the report of a scan is kept, and a deleted
 	// machine for the reports about the past. Audit is how long an entry of
 	// the audit log is kept.
 	ScanReports, Audit time.Duration
+	// Warm computes what the dashboard shows about the past, at the start and once an hour,
+	// so that nobody waits for it. Nil does nothing.
+	Warm func(ctx context.Context) error
 }
 
 // Keeper is the worker that ends exceptions and deletes what is past its
@@ -47,6 +51,8 @@ const (
 	sweepEvery = 10 * time.Minute
 	peekEvery  = time.Minute
 	purgeEvery = 6 * time.Hour
+	// measureEvery is how much of a day the number of its end can miss.
+	measureEvery = time.Hour
 )
 
 // Run implements core.Worker.
@@ -60,9 +66,27 @@ func (k *Keeper) Run(ctx context.Context) error {
 		} else if n > 0 {
 			k.log.Info("exceptions ran out", "exceptions", n)
 		}
+		if k.opts.Tasks != nil {
+			if _, err := k.opts.Tasks.Sweep(ctx, core.System("tasks")); err != nil && ctx.Err() == nil {
+				k.log.Error("the tasks could not be looked at", "error", err)
+			}
+		}
+		if round%int(measureEvery/sweepEvery) == 0 {
+			if err := k.opts.Store.Update(ctx, func(tx core.Tx) error { return tx.MeasureLate(ctx) }); err != nil && ctx.Err() == nil {
+				k.log.Error("how many findings are late could not be written down", "error", err)
+			}
+			if k.opts.Warm != nil {
+				if err := k.opts.Warm(ctx); err != nil && ctx.Err() == nil {
+					k.log.Error("the numbers of the past weeks could not be computed", "error", err)
+				}
+			}
+		}
 		if round%int(purgeEvery/sweepEvery) == 0 {
 			if err := k.purge(ctx); err != nil && ctx.Err() == nil {
 				k.log.Error("old data could not be deleted", "error", err)
+			}
+			if err := core.MeasureData(ctx, k.opts.Store, k.now()); err != nil && ctx.Err() == nil {
+				k.log.Error("the size of the data could not be measured", "error", err)
 			}
 		}
 		if !k.pause(ctx) {
@@ -129,6 +153,9 @@ func (k *Keeper) purge(ctx context.Context) error {
 	}{
 		{"scan reports", k.opts.ScanReports, func(tx core.Tx, before time.Time) (int, error) { return tx.DeleteScanReports(ctx, before) }},
 		{"deleted machines", k.opts.ScanReports, func(tx core.Tx, before time.Time) (int, error) { return tx.PurgeMachines(ctx, before) }},
+		{"logs of scans", k.opts.ScanReports, func(tx core.Tx, before time.Time) (int, error) {
+			return tx.PurgeLogs(ctx, core.LogKeep{Steps: before, Detail: now.Add(-core.KeepLogDetail), Extra: now.Add(-core.KeepLogExtra), Facts: now.Add(-core.KeepFacts), MachineBytes: core.MaxMachineLogs})
+		}},
 		{"entries of the audit log", k.opts.Audit, func(tx core.Tx, before time.Time) (int, error) { return tx.PurgeAudit(ctx, before) }},
 	} {
 		if x.keep <= 0 {

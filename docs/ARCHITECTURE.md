@@ -67,6 +67,8 @@ CVEs for which only the version counts take another way. `bundle` reads the bulk
 
 The files of a batch are too big for the history of the repository. `offer` puts them on the branch `version-data/next` and the report into a pull request, `collect` gets an approved batch for the release, and `deliver` puts a merged release on the branch `content-live`. The two data branches have one commit and no history. The workflows `version-data`, `content-release` and `content-deliver` run these steps, and a person merges in between.
 
+Links from CVEs to published threat reports are a third kind of content. `intel` reads the heads of the reports of TRUV.IS, and a rule in code decides whether a report proves the exploitation of a CVE or a person has to look (`docs/INTEL.md`). The small file it writes is reviewed in a pull request and signed with the rest.
+
 Model calls go through one interface with three backends: `anthropic` (the official SDK), `replay` (recorded responses, used by the tests) and `record`. The test suite needs no API key and no network.
 
 ### 2.2 From repository to scanner (content)
@@ -79,6 +81,7 @@ index.json.sig        detached Ed25519 signature over the exact bytes of index.j
 detections/<id>.json  one detection per file
 rows/<distro>-<release>.jsonl.gz, meta/<year>.jsonl.gz, signals.json.gz
                       bundles of feed data, listed in the index like the detections
+intel/tti.json        links to threat reports, listed in the index as well
 keys/                 public keys (for the repository's own checks, not for trust)
 ```
 
@@ -131,6 +134,12 @@ Exit codes: 0 no `exposed` or `potential` finding, 1 at least one, also when ano
 | `internal/eval` | CEL environment, three-valued evaluation, the verdict function, lint rules, embedded test runner | `model`, `schema`, `vercmp` |
 | `internal/collect` | Transports and fact collectors | `model`, `schema` |
 | `internal/content` | Sources, signature and hash checks, rollback, freshness, state | `model`, `schema` |
+| `internal/rows` | The files of the content: reading, lookup, the decision for the packages of one host | `model`, `vercmp`, `origin`, `kernels`, `makers`, `windows`, `blocks`, `cve` |
+| `internal/makers`, `internal/scheme` | Rows about systems, programs and libraries, and the comparison of their versions | `model`, `blocks`, `cve` |
+| `internal/windows`, `internal/document` | The rule for a build of Windows and for three settings, and the file that a machine records about itself, with its programs | `model`, `cve` |
+| `internal/onelogin` | A login with one key and one signature per connection, for SSH targets and devices | none |
+| `internal/device`, `internal/snmp` | Ways of asking a device for its version: vSphere, SNMPv3, two APIs, ten command lines, UPnP. Which identities a person has approved | `model` |
+| `internal/blocks`, `internal/cve` | Lines kept packed in memory, and CVE numbers as small values | Standard library |
 | `internal/probe` | HTTP fingerprint probes and their safe-check lint | `model`, `schema` |
 | `internal/report` | JSON and table output, exit code | `model`, `schema` |
 | `internal/scan` | Orchestration: wires the packages above | Everything |

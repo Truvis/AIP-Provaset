@@ -83,7 +83,7 @@ func (e *engine) scan(when time.Time, results map[string]*model.Finding) map[str
 		return errors.Join(
 			tx.UpdateScanTarget(ctx, core.ScanTarget{ScanID: scan.ID, State: core.TargetCompleted, Access: access.Level, Facts: read.Facts, Unknown: read.Unknown, UnknownFacts: len(read.Unknown),
 				Lost: difference.Lost, Evaluated: len(results), EvaluatedSet: set, StartedAt: when, FinishedAt: when}),
-			tx.MarkScanned(ctx, m.ID, core.ScanMark{At: when, OS: "Debian", Access: access}))
+			tx.MarkScanned(ctx, m.ID, core.ScanMark{At: when, ScanID: scan.ID, OS: "Debian", Access: access}))
 	})
 	return get(e.t, e.s, func(r core.Reader) (map[string]core.Finding, error) { return r.FindingsOfMachine(ctx, e.m.ID) })
 }

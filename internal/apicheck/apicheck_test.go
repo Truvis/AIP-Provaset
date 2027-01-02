@@ -11,13 +11,16 @@ import (
 	"provaset/internal/content"
 	"provaset/internal/eval"
 	"provaset/internal/kernels"
+	"provaset/internal/makers"
 	"provaset/internal/model"
 	"provaset/internal/origin"
 	"provaset/internal/probe"
 	"provaset/internal/report"
 	"provaset/internal/rows"
 	"provaset/internal/scan"
+	"provaset/internal/scheme"
 	"provaset/internal/vercmp"
+	"provaset/internal/windows"
 	"provaset/schema"
 )
 
@@ -71,6 +74,15 @@ var (
 	_ func(context.Context, content.PullOptions, *content.Set) (*content.Catalogue, error) = content.PullCatalogue
 	_ func(string, string, *content.Set) (*content.Catalogue, error)                       = content.LoadCatalogue
 	_ func(*rows.Data, *rows.HostResult, rows.Question) rows.Answer                        = (*rows.Data).Answer
+	_ func(*rows.Data, *model.OSFact) (*windows.File, *rows.Loaded)                        = (*rows.Data).Windows
+	_ func(*rows.Data, string) *rows.Maker                                                 = (*rows.Data).System
+	_ func(*rows.Data, model.PartKind, string) []*rows.Maker                               = (*rows.Data).About
+	_ func(*rows.Data, model.PartKind) bool                                                = (*rows.Data).HasParts
+	_ func(*rows.Data, model.RetiredKind, string, time.Time) (model.Retired, bool)         = (*rows.Data).Retired
+	_ func([]byte) (*makers.File, error)                                                   = makers.Parse
+	_ func(*makers.File, string, makers.Question) ([]makers.Said, bool, error)             = (*makers.File).Judge
+	_ func(string) (*scheme.Scheme, bool)                                                  = scheme.Get
+	_ func(scheme.Key, scheme.Key) (int, bool)                                             = scheme.Compare
 	_ func(*rows.Data) *rows.Listing                                                       = (*rows.Data).Listing
 	_ func(*rows.Data, string) []rows.Statement                                            = (*rows.Data).Statements
 	_ func(context.Context, content.PullOptions) (*content.Set, error)                     = content.Pull

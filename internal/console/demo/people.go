@@ -59,7 +59,8 @@ func (w *World) addPeople() {
 	add("a.moreau", "A. Moreau", core.Roles{reviewer, viewer}, true, at(2026, 12, 23, 10, 41))
 	add("l.costa", "L. Costa", core.Roles{viewer}, false, at(2026, 12, 18, 13, 7))
 	add("d.park", "D. Park", core.Roles{viewer}, false, time.Time{}).MustChangePassword = true
-	add("audit-2026", "External audit 2026", core.Roles{viewer}, false, at(2026, 11, 2, 8, 15))
+	add("audit-2026", "External audit 2026", core.Roles{core.RoleAuditor}, false, at(2026, 11, 2, 8, 15))
+	add("t.nakamura", "T. Nakamura", core.Roles{core.RoleContributor}, false, at(2026, 12, 24, 10, 1))
 	k := add("k.novak", "K. Novak", core.Roles{operator}, false, at(2026, 11, 30, 16, 22))
 	k.Disabled = true
 	okafor, hale := w.users[0], w.users[2]
@@ -209,7 +210,10 @@ func (s auth) Login(ctx context.Context, name, password string, c core.Client) (
 	w, done := s.open(ctx)
 	defer done()
 	u, err := w.user(name)
-	if err != nil || password != Password || u.Disabled {
+	if err == nil && password == Password && u.Disabled {
+		return core.SignIn{}, &core.Error{Code: core.CodeUnauthenticated, Field: core.FieldAccount, Message: "This account is disabled. An administrator can enable it again."}
+	}
+	if err != nil || password != Password {
 		return core.SignIn{}, &core.Error{Code: core.CodeUnauthenticated, Message: "The user name or the password is wrong. Try again in 4 seconds.", RetryAfter: 4 * time.Second}
 	}
 	u.LastLoginAt = w.now()
@@ -436,6 +440,9 @@ func (s users) Create(ctx context.Context, p core.Principal, in core.NewUser) (c
 	if _, err := w.user(in.Name); err == nil {
 		problems.Addf("name", "There is a user with this name already.")
 	}
+	if _, err := w.user(display); err == nil {
+		problems.Addf("display_name", "Somebody signs in with this name. Take another one.")
+	}
 	if err := problems.Err(); err != nil {
 		return core.User{}, "", err
 	}
@@ -448,7 +455,7 @@ func (s users) Create(ctx context.Context, p core.Principal, in core.NewUser) (c
 // lastAdmin refuses to leave the console without an admin.
 func (w *World) lastAdmin(u *user) error {
 	for _, x := range w.users {
-		if x != u && !x.Disabled && x.Roles.Has(core.RoleAdmin) {
+		if x != u && !x.Disabled && !x.MustChangePassword && x.Roles.Has(core.RoleAdmin) {
 			return nil
 		}
 	}
@@ -643,7 +650,7 @@ func (w *World) entries(f core.AuditFilter) []core.AuditEntry {
 func (s audit) List(ctx context.Context, p core.Principal, f core.AuditFilter, pg core.Page) (core.List[core.AuditEntry], error) {
 	w, done := s.open(ctx)
 	defer done()
-	if err := p.Require(core.RoleAdmin); err != nil {
+	if err := p.Require(core.RoleAdmin, core.RoleAuditor); err != nil {
 		return core.List[core.AuditEntry]{}, err
 	}
 	return page("audit", w.entries(f), pg)
@@ -652,7 +659,7 @@ func (s audit) List(ctx context.Context, p core.Principal, f core.AuditFilter, p
 func (s audit) Export(ctx context.Context, p core.Principal, f core.AuditFilter, out io.Writer) error {
 	w, done := s.open(ctx)
 	defer done()
-	if err := p.Require(core.RoleAdmin); err != nil {
+	if err := p.Require(core.RoleAdmin, core.RoleAuditor); err != nil {
 		return err
 	}
 	c := csv.NewWriter(out)

@@ -36,7 +36,7 @@ Each stage is a subcommand. It reads the files of the stage before it and writes
 | `publish` | Commits the detection on a new branch, pushes it and opens a pull request | `<id>/publish.json` | git remote | no |
 | `release` | Rebuilds and signs `content/index.json`. Not part of `run` | files in `content/` | no | no |
 
-Five more commands are about version data ("Row bundles" below): `bundle` makes version rows for every supported release and every CVE at once, `approve` is the step of the person, and `offer`, `collect` and `deliver` move the files through git without filling its history.
+Six more commands stand on their own. Five are about version data ("Row bundles" below): `bundle` makes version rows for every supported release and every CVE at once, `approve` is the step of the person, and `offer`, `collect` and `deliver` move the files through git without filling its history. `intel` links CVEs to the threat reports that prove their exploitation ("Links to threat reports" below).
 
 `provaforge run` does everything from `discover` to `publish` for a batch and writes `run.json`. With `--dry-run` it stops after `assemble`. `provaforge keygen` makes a development key pair. `provaforge <stage> --help` lists the options.
 
@@ -194,10 +194,17 @@ provaforge bundle --out dist/bundles --content dist/content --downloads work/fee
 | Feed | File | Read as |
 | --- | --- | --- |
 | Debian security tracker | `tracker/data/json`, 105 MB | JSON, whole |
+| Extended LTS of Debian 9, 10 and 11 | `extended-lts/tracker/data/json`, 162 MB, once a day at most | stream, one package at a time |
 | Ubuntu | `osv/osv-all.tar.xz`, 76 MB, 16 GB unpacked | stream, one record at a time |
 | Red Hat | `csaf_vex_<day>.tar.zst`, 493 MB, 28 GB unpacked, named by `archive_latest.txt` and checked against its `.sha256` | stream, one document at a time |
 | Alpine secdb | `main.json` and `community.json` per release | JSON, whole |
+| AlmaLinux | `errata.full.json` per release, 24 to 50 MB | JSON, whole |
+| Rocky Linux | `updateinfo.xml.gz` of 8 to 12 repositories per release, named by `repomd.xml` and checked against its sha256 | stream |
+| Azure Linux | `Azure Linux/all.zip` of OSV, 22 MB | one record at a time |
+| SUSE and openSUSE | nine OVAL files, `<product>-affected.xml.bz2`, 6 to 30 MB, up to 1.2 GB unpacked. Then `SUSE/all.zip` and `openSUSE/all.zip` of OSV, 54 and 25 MB. Each once a day at most | stream, then one record at a time |
+| Amazon Linux 2023 | `updateinfo.xml.gz` of its repository, 2.7 MB, in the directory that `mirror.list` names, checked against its sha256 | stream |
 | CISA KEV | `known_exploited_vulnerabilities.json` | JSON, whole |
+| `--prepared DIRECTORY` | The files about Windows, systems, programs and libraries that the commands of the next sections wrote | see "Rows about something else than packages" |
 
 Sizes are of December 2026. What the readers decide, and where that needed care:
 
@@ -205,6 +212,13 @@ Sizes are of December 2026. What the readers decide, and where that needed care:
 - **Ubuntu.** The standard archive decides. A fix that only Ubuntu Pro has is `fixed_subscription`. FIPS, Realtime and other special streams are not read.
 - **Red Hat.** The major release has the highest fixed build of the main line. A minor release gets a file of its own with the rows that differ. Module streams have their own lines. An advisory for a module lists all its packages, and those that were built long before the fix and that the title does not name are left out. A package that is called fixed and affected at once stays affected in the major release. `under_investigation` is written as undetermined unless the package is called affected or fixed as well.
 - **Alpine.** A CVE under two versions takes the higher one. A CVE under a version that is none, such as `1.2.31-0`, is written as undetermined.
+
+- **AlmaLinux and Rocky Linux.** Every package of an advisory gets every CVE of it, and the highest version stands, as in `dnf`. The epoch of a source is that of its packages when they agree. `mod_ssl` and `httpd` do not, and then the rows are about the packages. A module build whose stream nobody names is left out and counted.
+- **Azure Linux.** A flaw is open when its last affected version is the newest one that any record names for the package. Otherwise it is undetermined.
+- **SUSE.** The OVAL files are the first source: they name open flaws too, except the one of Tumbleweed, whose file is therefore not complete (`suse-oval-updates`). The records of updates at OSV fill what the files lack, and `report.md` counts what they added. When both name a fixed version, the higher one stands. SLES 16 and SL Micro 6.2 also get what only the records of Leap 16 name. When one of the two sources cannot be read, the old rows stay. Without old rows the other one stands alone: the file is then not complete, and from the records alone it has the feed name `suse-osv` and no open flaws. Products, modules, updates for subscribers, kernels and packages: see the texts at the top of `suse.py` and `suse_osv.py` in `provaforge/bundles`.
+
+- **Debian after its end.** What the tracker of Extended LTS calls open and end-of-life is undetermined: nobody has looked at it. In December 2026 that were 85,980 entries of three releases.
+- **Amazon Linux.** Every line is about a binary package. The file is never complete, because the list names a flaw only when its update is out. Amazon Linux 2 is left out: `amazon.py` in `provaforge/bundles` says why.
 
 So is an entry of any other feed that cannot be read: a host must not look clean because a publisher mistyped a version. Everything of this kind, and all that was left out, is counted in `report.md`, with examples.
 
@@ -227,6 +241,90 @@ provaforge approve                          # a person, on the branch of the pul
 provaforge collect --out work/batch         # the bundles in use, and the approved batch, for the next release
 provaforge deliver --provaset-bin bin/provaset   # the merged release, complete, on the branch content-live
 ```
+
+## Links to threat reports
+
+`provaforge intel` reads the reports of https://tti.truv.is and writes `content/intel/tti.json`: which report proves that a CVE is exploited. `docs/INTEL.md` has the rule and its reasons, `docs/SPEC.md` section 7.3 the file.
+
+```sh
+make content-intel                          # read the site, write the links and work/intel/report.md
+make content-intel INTEL_ARGS=--offline     # from the cache, for example after a decision
+make lint-intel                             # check what is committed, no network
+```
+
+- `intel/rule.py` reads three lines of the head of a report and answers proven, waits or never. In doubt it waits. No model is involved.
+- `intel/words.py` holds the words that may stand beside a CVE that is proven. Any other word makes the link wait. Before you add one, ask whether it can stand in a sentence that takes the use back.
+- `content/intel/tti-review.yaml` holds what people confirmed or refused. The change report has the entry to copy.
+- The reader asks for `robots.txt`, sends one request a second, asks again only for what changed, and keeps head lines and no reports in `work/intel/cache.json`.
+- The same state of the site gives the same bytes. A link that did not change keeps its `read_at`.
+- Exit status 0: written. 1: written, and the change report has something to look at first. 2: nothing was written.
+
+`release` takes the file into the index with any key, after it has checked it again. A release without the file has no links.
+
+## The register of sources
+
+`sources/register.yaml` in the root of the repository names every list, feed and page that Provaset uses, could use or must not use: publisher, address, licence with the deciding sentence, what the licence asks for, and state. `docs/SOURCES.md` is the readable version.
+
+That is information. Questions of permission belong to the owner of the product and stop nothing. What does:
+
+- An entry with the state `not public` or `written by another scanner maker`. Its site is not asked, not as a feed and not as a page for evidence, and `release` refuses its data. The entry says why in one sentence.
+- A feed from an address that no entry has under `fetch.from`, and a bundle whose feed name no entry has: nobody could say where the data is from. The first ends with `not_registered`.
+
+`release` ends with one list: every source whose data is in it, its address, its licence, and what the licence asks for.
+
+```sh
+provaforge sources check                 # the sources in use: do they answer, with the same terms and form?
+provaforge sources check --every-open    # those that are not connected too, about ten minutes
+provaforge sources doc                   # writes docs/SOURCES.md; --check only compares
+```
+
+`check` makes at most three requests per source, waits two seconds between two requests to one site, or as long as its robots.txt asks for, and never tries twice. It changes nothing. To add a source, read its terms at the source and write the entry with the deciding sentence letter by letter. The tests check that every feed of the code has an entry and that every licence brings its duties.
+
+## Lists
+
+`provaforge lists build` (or `make content-lists`) makes 30 files from 41 sources. `schema/list.schema.json` describes every line.
+
+| List | Lines in December 2026 | From | Good for |
+| --- | --- | --- | --- |
+| `end-of-support` | 490 products | endoflife.date | "no more fixes since", newest version |
+| `attacked` | 1,867 | CISA KEV | maker, product, what to do: the fields that the signals bundle leaves out |
+| `decisions` | 245,452 | CISA Vulnrichment | is it used or shown in public, can an attack run by itself, a score where the maker gave none |
+| `attacked-eu` | 182 | EU KEV, EUVD, CIRCL | flaws that authorities in Europe call attacked. 40 of them are not on CISA's list |
+| `exploit-db`, `exploit-repositories` | 28,160 and 13,207 | Exploit-DB, PoC-in-GitHub | since when something about a flaw is public, and how much. Never a link, a title or an author |
+| `exploit-forecast` | 434,330 | EPSS | a forecast, never "not attacked" |
+| `maker-*`, nine files | 811 programs | Atlassian, Tomcat, httpd, PostgreSQL, curl, Mozilla, Zimbra, Jenkins, Apple | flawed and repaired versions, according to the maker. What it does not name is unknown |
+| `oracle-patches` | 14,578 flaws | Oracle | the patch update that repairs a flaw. Oracle keeps the version when it repairs, so no list of versions can say it. All 29 attacked flaws of Oracle since 2016 are in it |
+| `known-keys` | 28,473 keys | badkeys, House of Keys | SSH host keys and certificates that are the same in every copy of a device, an image or a program, so that everybody has the private half. No line says where that is |
+| `card-makers` | 54,253 | IEEE | the maker behind a MAC address |
+| `windows-updates` | 970 | Microsoft: release health, hotpatch notes, monthly documents | kind, day, build, baseline, restart and predecessor of every update of Windows 10, 11 and Server 2016 to 2025 |
+| `microsoft-flaws` | 21,991 | Microsoft's monthly documents | attacked or not, what is needed beside the update, mitigations and workarounds in Microsoft's words |
+| `server-software` | 247 programs | Bitnami | flawed versions of programs that no distribution packages |
+| `libraries` | 13,842 packages | GitHub Advisory Database | flawed versions of npm, PyPI, Maven, NuGet, Packagist, Go, RubyGems, crates.io |
+| `malicious-packages` | 243,591 packages | OpenSSF | packages that are malware themselves |
+| `industrial` | 15,880 products, 14,620 flaws | CISA, Siemens, Schneider, ABB, SICK, 31 makers at CERT@VDE | flaws of controllers, building and medical devices by product and version. Nothing is asked of the device |
+| `ports`, `enterprise-numbers`, `algorithms` | 12,125, 68,013, 577 | IANA | names of ports, makers behind SNMP numbers, what the IETF says about TLS and SSH methods |
+| `settings-windows`, `settings-linux` | 1,318 and 1,121 | OSConfig, PowerSTIG, ComplianceAsCode | prepared policy checks with STIG numbers |
+
+Rules that hold for all of them:
+
+- The licence, its address, the words to show and what the licence asks for stand in the first line of each file, and `notices/` holds the licence text of every source that asks to keep it. When the page with the terms has changed, `report.md` says so.
+- When a source cannot be fetched, has another structure, is older than before or has shrunk by more than a tenth (`--accept-move LIST` accepts that), the list from the last run stays. The other lists go on, and `report.md` says what changed.
+- Names and addresses of people, and everything about the CIS Benchmarks, are left out. Tests look for both.
+- What is not understood is counted in the report and never guessed. A build is given to a KB number only when the sources agree.
+
+**No scanner reads these files yet, and they are not in the signed index.** Today they serve the work before a detection:
+
+```sh
+provaforge lists about CVE-2021-44228           # what the lists say, each part with source and licence
+provaforge lists key host.pub cert.pem          # is the private half of this key published?
+provaforge lists attacks --bundles dist/bundles # the lists about attacks in the form that the console reads (docs/ATTACK_LISTS.md)
+provaforge lists next --bundles dist/bundles    # attacked flaws that nothing covers yet, the most urgent first (--ids for the ids)
+provaforge lists platforms                      # where content/platforms.json and end-of-support do not agree
+provaforge lists device "6ES7515-2AM02-0AB0" "V2.9.4"      # flaws of a controller in the version that its operator names
+provaforge research --id CVE-2024-6387 --lists dist/lists   # puts the same facts beside the evidence, for the reviewer and not for the model
+```
+
+The first run fetches about 1 GB, most of it for `decisions` (445 MB), the zip of npm (226 MB) and `known-keys` (110 MB, asked for once a month), and Microsoft's 132 monthly documents, 1.5 GB on the wire of which 2.5 MB stay. A run over files that are there takes about two minutes. `industrial` keeps every notice on disk (about 35 MB): the first run asks for 1,900 documents one after the other, a second each, and later runs only for what is new.
 
 ## The review gate
 
@@ -325,14 +423,134 @@ Limits:
 
 The workflows install the versions in `requirements.lock` and `requirements-signing.lock`, each file pinned by its hash. After a change to the dependencies in `pyproject.toml`, run `make lock`. `make check-packaging` fails while the two do not match.
 
+## How many attacked flaws do we find?
+
+```sh
+cd pipeline
+python -m provaforge.attacked --content DIR                          # asks CISA for its list
+python -m provaforge.attacked --content DIR --prove ../bin/provaset  # and lets the scanner judge a machine with each flaw
+python -m provaforge.attacked --content DIR --format json > last.json
+python -m provaforge.attacked --content DIR --before last.json       # the next week: names what was lost, exit status 1
+```
+
+DIR is a content directory with a signed index, a development key is enough for `--prove`. Every flaw gets one state, and the number goes nowhere by hand: `--fill FILE` writes it between the marks of a document, and `provaforge release --kev FILE` puts it into the result of a release. What the states mean, and how a pair of names is settled in `content/attacked.yaml`: `docs/ATTACKED_FIRST.md` section 6.
+
+`--prove` builds one directory per machine in a temporary place, some 110 for 308 flaws, and takes about a minute and a half with every row that we have. It can fail where the count does not: the scanner refuses a file whose lines are not in order, and the count only reads it.
+
 ## Tests
 
 ```sh
 make pytest
 ```
 
-The suite opens no connection and needs no credential: a test that tries to connect fails. A few tests run the scanner's own lint, embedded tests and content pull. They use the binary named by `PROVAFORGE_TEST_PROVASET_BIN` or `PROVASET_BIN`. Without one they build `tests/testdata/enginecheck`, a small program around the same engine packages. They are skipped only when there is neither a binary nor Go with the modules downloaded.
+The suite opens no connection and needs no credential: a test that tries to connect fails. A few tests run the scanner's own lint, embedded tests and content pull. They use the binary named by `PROVAFORGE_TEST_PROVASET_BIN` or `PROVASET_BIN`. Without one they build `tests/testdata/enginecheck`, a small program around the same engine packages. The test of `--prove` always builds the scanner of the checkout. They are skipped only when there is neither a binary nor Go with the modules downloaded.
+
+The lists are tested in the same way on `tests/fixtures/lists`, cut by `tests/fixtures/tools/cut_lists.py` and served by `tests/listsite.py`.
 
 The bulk feeds are tested on excerpts of the real files in `tests/fixtures/feeds`, which `tests/fixtures/tools/cut_feeds.py` cuts from downloaded files. `tests/feedsite.py` serves them like a web site. `tests/test_versions.py` holds the version order of the pipeline against the scanner's, on the scanner's own table and on thousands of made-up pairs.
 
 `tests/test_vectors.py` checks the signature code against the vectors of the Go scanner in both directions.
+
+## Rows about something else than packages
+
+One command makes all of them:
+
+```sh
+provaforge gather --work work/gather                       # --only programs, windows or network for one kind
+provaforge bundle --out dist/bundles --content dist/content --downloads work/feeds --gathered work/gather
+```
+
+The first run takes one to two hours and can be stopped at any time. What it asks, and what each message means, stands in `docs/RUNBOOK.md` section 3.4a. The code is `provaforge/gather`: `cvelist.py` keeps the CVE List, `steps.py` has one function for each source or group of files, and `run.py` starts them as processes. A new source is one more step there. A reader that takes other records of the CVE List than before has to say so in its `wants()`, or they are not on the disk.
+
+The commands behind it, for work on one of them. They write rows files of version 1.3 into a directory, and `provaforge bundle --prepared` takes them from there:
+
+```sh
+python -m provaforge.cvelist rows cvelist.tar.gz /tmp/work/cve --feed-time 2026-12-25T00:00:00Z --shelf work/notices
+python -m provaforge.microsoft rows cvelist.tar.gz /tmp/work/ms --downloads work/feeds
+python -m provaforge.cvelist programs cvelist.tar.gz /tmp/work/windows-programs --feed-time 2026-12-25T00:00:00Z      # programs on Windows
+provaforge lists rows --lists dist/lists --out /tmp/work/makers --records cvelist.tar.gz   # with what Apache and Atlassian say in their records about old versions
+python -m provaforge.programs rows cvelist.tar.gz /tmp/work/programs --feed-time 2026-12-25T00:00:00Z      # programs and libraries on Linux
+python -m provaforge.cvelist texts cvelist.tar.gz /tmp/work/cve /tmp/work/ms /tmp/work/makers /tmp/work/windows-programs /tmp/work/programs      # titles and severities
+provaforge bundle --out dist/bundles --content dist/content --downloads work/feeds \
+    --prepared /tmp/work/cve --prepared /tmp/work/ms --prepared /tmp/work/makers \
+    --prepared /tmp/work/windows-programs --prepared /tmp/work/programs --accept-move new
+```
+
+- Each file is checked like the scanner does it: its form, the order of its lines, and every version by the scheme that the file names. One bad line ends the run, because these programs wrote the file themselves.
+- Two directories can have a file about one release of Windows. The one with Microsoft's own list is taken. Two files about anything else are an error.
+- A file that is older than the one in use, or that lost more than a tenth of its rows, does not replace it. A path that no directory has stays. Without `--prepared` all of them stay as they are.
+- The change report names every version that had a finding by the old file and has none by the new one, found with the rule of the scanner. The release step reads the files again.
+- `--accept-move new` takes files that the release in use does not have. `--only prepared` asks no feed.
+- An index with such a file has version 1.4 and needs engine 0.5.0.
+
+`content/retired.json`, when it is there, names models and programs that get no security fixes any more. It goes into the index like `platforms.json` (`docs/SPEC.md` section 7.2).
+
+## Parts of the kernel
+
+`python -m provaforge.kernelparts DIRECTORY --work WORK` writes `kernel.jsonl.gz`: in which part of the kernel each flaw is (`docs/SPEC.md` section 7.5). `provaforge bundle --prepared DIRECTORY` takes it into the content. It says nothing about which machine has a flaw. It puts the flaws of a kernel in an order.
+
+| Source | What is read | Kept |
+| --- | --- | --- |
+| Records of the kernel's own CVE team, `git.kernel.org/pub/scm/linux/security/vulns.git` | the archive of one commit, only when there is a new one | the names of the files in each record, 1 MB |
+| Sources of 19 series of the kernel, `cdn.kernel.org` | the newest archive of each, 90 to 160 MB, as a stream | the build rules and which file takes in which, 2 to 3 MB each |
+| `kernel-devel` of Rocky Linux 8, 9 and 10 | the package, 20 to 25 MB | the build rules of Red Hat |
+| Kernel packages of Debian 11 to 13, Ubuntu 22.04 to 26.04 and Rocky Linux 8 to 10 | settings and names of the parts | the result of the check |
+
+- The build rules are read as text and never run. What a reader cannot decide, such as a condition that a program computes, is marked `unsure`, and the scanner never says "not in this build" because of it.
+- Each tree is held against real builds: with the settings of the build the rules have to name at least 97 of 100 of its parts, and to deny at most 5 of 1,000 that are there. A build that does not pass is named in the log and left out. Then nothing is called "not in this build" for that distribution.
+- The first run reads some 2.5 GB from kernel.org, one file after the other with a pause, and takes about half an hour. A later one takes one minute when only the records are new. `--offline` reads what is there, `--only TREE` one tree.
+- A new series of the kernel needs a line in `TREES` in `provaforge/kernelparts/builds.py`. Until then its kernels use the nearest tree without proof.
+
+`provaforge/data/kernel/kernel.jsonl.gz` is the last file that was made. `provaforge bundle --with-kernel-parts` takes it when no directory has a newer one, so a machine that makes its version data itself does not read the sources. Make it again for each release, and copy it there. An index with the file has version 1.5 and needs engine 0.5.0.
+
+## Rows about programs and libraries that no distribution packages
+
+`python -m provaforge.programs rows ARCHIVE DIRECTORY --feed-time TIME` writes one file about 68 programs and one each for libraries of Maven, npm, PyPI and Composer. Two tables in `provaforge/programs` say what goes in:
+
+- `records` in `table.yaml` names a maker and a product: every flaw in his records of the CVE List is taken.
+- `flaws` holds lines that an agent typed, each with its source beside it: the sentence of the record, the page of the maker, the NVD, an advisory of GitHub. They go before the records. **No person has looked at them yet.**
+- `left_out` and `systems` leave out flaws of other operating systems.
+
+**These rows hold on Linux only, and those of `cvelist programs` on Windows only.** Each leaves out the flaws that a program has on the other system, and the scanner keeps the two files apart by their names. A flaw of a program that stands in both, as Chrome and Plex, goes into both tables.
+
+`programs.json` in the directory names what could not be read. A version that nobody speaks about is unknown and never good. Where a typed line has `good`, every version that it does not name is unknown.
+
+A new program needs three entries: here, in the scanner (`internal/collect/programtable.go`) and in `machine.py`, which writes the files for `provaforge.attacked --prove`. `tests/test_programs.py` fails while one is missing.
+
+## Rows from the CVE List
+
+`python -m provaforge.cvelist rows ARCHIVE DIRECTORY --feed-time TIME` reads one archive of the whole CVE List and writes rows files for 16 releases of Windows and 40 network, storage and virtualisation systems, with a summary that names everything it could not read. `python -m provaforge.cvelist gate OLD NEW` says why new files must not replace older ones without a person.
+
+With `--shelf work/notices` it also puts in what the makers say themselves:
+
+```sh
+cd pipeline
+python -m provaforge.advisories fetch ../work/notices cisco sonicwall virten f5
+python -m provaforge.advisories fetch ../work/notices panw --first panw.txt        # one CVE per line: flaws of PAN-OS whose notice has a number of its own (PAN-SA-...)
+python -m provaforge.advisories fetch ../work/notices fortinet --first fg-ir.txt --pages attacked-fg-ir.txt   # one number of a notice per line, from the references of the CVE records. The pages for people of the second list are read too
+python -m provaforge.advisories fetch ../work/notices nvd --first cves.txt         # attacked flaws that no other source gives a version, 6.5 s each
+python -m provaforge.advisories silent ../work/notices kev.json /tmp/work/new/rows # attacked flaws that a notice names and no row about a system of that maker
+```
+
+- One connection per site, a second between two requests. A site that refuses or has become slow ends the run, and the next run goes on there. `--limit 200` makes a small part, `--first FILE` names the documents that come first.
+- The documents stay on disk, so a better reader needs no new request.
+- `summary.json` counts per maker how often its notice and the CVE List disagree, with examples, and every repair that was not believed.
+- Which statement wins, and what was found out about each maker, stands in `docs/PLATFORMS.md` 2.4 and 4.1a.
+- One damaged document ends its own reading and nothing else: it is named in the summary, and the others go on. Tested with 29,000 documents that a program had damaged at random.
+
+The files get into the content through `provaforge bundle --prepared` alone. The command refuses a content directory and every directory with an index. The rules are those of `docs/PLATFORMS.md` 4.2.
+
+`python -m provaforge.cvelist programs` makes one file about the programs on Windows that the scanner reads: 7-Zip, WinRAR, Veeam, Chrome, Acrobat and others, 50 today. `provaforge/data/windows_programs.yaml` names them. A record with a version that can be read becomes a statement by the rules in the head of `cvelist/programs.py`. A record that says nothing or the wrong thing is replaced by a statement typed by hand, with the address that says so. A mistake in the table stops the command. A new program needs a line in that table, one in `$PvsPrograms` of the reader in `scripts/windows`, and one in `internal/document/programs.go`. Tests hold the three together.
+
+`python -m provaforge.microsoft ended KEV ARCHIVE` prints which attacked flaws name a release of Windows or a program without repairs, for `attacked` in `content/platforms.json` and `content/retired.json`.
+
+## Rows from Microsoft's own data
+
+```sh
+python -m provaforge.microsoft rows cvelist.tar.gz /tmp/work/rows --downloads /tmp/work/feeds
+python -m provaforge.microsoft attacked /tmp/work/rows --downloads /tmp/work/feeds
+```
+
+`rows` asks Microsoft for what changed, reads the CVE List as the second source, and writes 16 files about Windows and 30 about Exchange, SQL Server, SharePoint, Office, .NET, Defender and Visual Studio. `summary.json` counts how each statement came about and names every contradiction. `attacked` counts what the files say about CISA's list. The first run reads all 132 monthly documents one after the other, some 15 minutes and 1.5 GB on the wire. It keeps 2.5 MB of them. Later runs read only what Microsoft changed and take a minute. `--offline` opens no connection.
+
+How the sources were tested against each other, what was wrong in them, and how a machine between two monthly builds is placed: `docs/research/platforms/microsoft.md`.

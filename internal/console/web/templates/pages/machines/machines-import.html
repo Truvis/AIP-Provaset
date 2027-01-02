@@ -1,0 +1,18 @@
+{{define "content"}}{{template "flash" .Flash}}{{with .Data}}{{template "refused" .Form}}
+<header class="ph"><div><nav class="crumb" aria-label="Position"><a href="/machines">Machines</a>{{template "i-next"}}<span>Import a list</span></nav><h1>Import a list of machines</h1><p class="sub">You see every line before anything is stored.</p></div></header>
+<div class="with-side right"><div class="fmain"><section class="p"><form class="form" action="/machines/import" method="post" enctype="multipart/form-data" novalidate>
+<section class="fsec"><header><h2>Choose a file</h2><p>At most 5 MB and {{.Most}} machines, in UTF-8.</p></header><div class="fields">{{template "field" .File}}<details class="more"{{if .Pasted}} open{{end}}><summary>Paste the lines instead</summary><div class="gap3">{{template "field" .Lines}}</div></details></div></section>
+<section class="fsec"><header><h2>For lines without one</h2></header><div class="fields"><div class="f2">{{with .Key}}{{template "field" .}}{{end}}{{template "field" .Tag}}</div></div></section>
+<div class="go"><button class="btn main" type="submit">Show what is in it</button><a class="btn" href="/machines">Cancel</a><p class="q sm">Nothing is stored before you have seen every line.</p></div></form></section></div>
+<aside class="aside" aria-label="About the file"><section class="p"><header class="p-h">{{template "i-file"}}<h2>What the file holds</h2></header><table class="keep columns"><thead><tr><th scope="col">Column</th><th scope="col">Needed</th><th scope="col">What</th></tr></thead><tbody>
+<tr><th scope="row" class="n"><code>address</code></th><td><b>Yes</b></td><td>A name or an IP address</td></tr>
+<tr><th scope="row" class="n"><code>name</code></th><td>No</td><td>Empty means the address</td></tr>
+<tr><th scope="row" class="n"><code>port</code></th><td>No</td><td>Empty means 22</td></tr>
+<tr><th scope="row" class="n"><code>user</code></th><td>No</td><td>The account. Empty means provaset</td></tr>
+<tr><th scope="row" class="n"><code>credential</code></th><td>No</td><td>The name of a stored SSH key</td></tr>
+<tr><th scope="row" class="n"><code>tags</code></th><td>No</td><td>Separated by semicolons</td></tr>
+<tr><th scope="row" class="n"><code>owner</code></th><td>No</td><td>A team or a person</td></tr>
+<tr><th scope="row" class="n"><code>importance</code></th><td>No</td><td>high, normal or low. Empty means normal</td></tr>
+<tr><th scope="row" class="n"><code>internet</code></th><td>No</td><td>yes, no or unknown: whether the internet reaches it. Empty means unknown</td></tr></tbody></table><details class="more"><summary>An example</summary><div class="gap3">{{template "cmd" .Example}}<p class="q sm">The order of the columns does not matter. Unknown columns are named and left out.</p></div></details><div class="p-f"><a href="/machines/import/template" download>An empty file with these columns</a></div></section>
+<section class="p"><header class="p-h">{{template "i-route"}}<h2>What happens next</h2></header><ol class="nums"><li><div>You see a preview. Lines with a problem say what is wrong.</div></li><li><div>Provaset fetches the host key of every new machine and does not log in.</div></li><li><div>You compare the keys and approve them, many at once if you have a list of fingerprints.</div></li></ol><div class="p-f">Every machine needs the account and the public key. The page of the <a href="/credentials">SSH key</a> has the commands, the same for all of them.</div></section></aside></div>
+{{end}}{{end}}

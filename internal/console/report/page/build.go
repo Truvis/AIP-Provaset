@@ -17,10 +17,24 @@ import (
 // builder makes one page.
 type builder struct {
 	doc *frozen.Document
-	loc *time.Location
+	// kind is the type whose sections are being built. In a custom report it
+	// changes with the part.
+	kind core.ReportType
+	// chainless is set for a list that does not show how a verdict was reached.
+	chainless bool
+	loc       *time.Location
 	// left is how many rows may still be shown.
 	left        int
 	rows, total int
+	// own are the rows of the section that is being built.
+	own struct{ rows, total int }
+	// names are those of who has something, by core.Assignee.Key. See who.
+	names map[string]string
+	// noSheet is set for a part of a custom report that has no sheet in its
+	// workbook. The JSON file has everything.
+	noSheet bool
+	// ownWords is what a person wrote in place of the text of a part.
+	ownWords string
 }
 
 // Build makes the page of a document. most is the largest number of rows of
@@ -30,8 +44,11 @@ func Build(doc *frozen.Document, most int) (*Page, error) {
 	if err != nil {
 		return nil, err
 	}
-	b := &builder{doc: doc, loc: loc, left: most}
-	p := &Page{Title: vis(doc.Title, core.MaxReportTitle), Handling: vis(doc.Handling, 200), Number: Number(doc.ID), Footer: vis(doc.Brand.Footer, 200)}
+	b := &builder{doc: doc, kind: doc.Type, loc: loc, left: most}
+	if doc.Work != nil {
+		return b.plainPage(), nil
+	}
+	p := &Page{Cover: paragraphs(doc.CoverNote), Title: vis(doc.Title, core.MaxReportTitle), Handling: vis(doc.Handling, 200), Number: Number(doc.ID), Footer: vis(doc.Brand.Footer, 200)}
 	p.Brand = b.brand()
 	p.State = "State of " + doc.AsOf.UTC().Format("2 January 2006, 15:04") + " UTC"
 	if p.Brand.Name != "" {
@@ -40,8 +57,11 @@ func Build(doc *frozen.Document, most int) (*Page, error) {
 	if label := core.ReportTypeLabel(doc.Type); label != p.Title {
 		p.Subtitle = label + ". "
 	}
-	if doc.Owner != "" {
+	switch {
+	case doc.Owner != "":
 		p.Subtitle += "Findings of " + vis(doc.Owner, 100) + ". "
+	case doc.NoOwner:
+		p.Subtitle += "Findings that nobody owns. "
 	}
 	if doc.Period != nil {
 		p.Subtitle += b.span()
@@ -51,6 +71,13 @@ func Build(doc *frozen.Document, most int) (*Page, error) {
 	p.Sections = append(p.Sections, b.about())
 	if intro := strings.TrimSpace(doc.Intro); intro != "" {
 		p.Sections = append(p.Sections, b.intro(intro))
+	}
+	for i, x := range doc.Items {
+		list := b.item(doc.Items[i])
+		if part, ok := core.CustomPartOf(x.Section); ok {
+			b.unseen(part.Type, part.Name, list)
+		}
+		p.Sections = append(p.Sections, list...)
 	}
 	for i := 0; i < len(doc.Sections); i++ {
 		name := doc.Sections[i]
@@ -64,11 +91,65 @@ func Build(doc *frozen.Document, most int) (*Page, error) {
 		if name == "machines" && i+1 < len(doc.Sections) && doc.Sections[i+1] == "findings" {
 			continue // the findings bring their machines
 		}
-		p.Sections = append(p.Sections, b.section(name)...)
+		list := b.counted(name)
+		b.unseen(doc.Type, name, list)
+		p.Sections = append(p.Sections, list...)
 	}
-	p.Sections = append(together(p.Sections), b.limits())
+	last := b.limits()
+	for _, s := range append(slices.Clone(p.Sections), last) {
+		p.Outline = append(p.Outline, Outlined{s.Key, s.Name, s.Rows, s.Total})
+	}
+	p.Sections = append(together(p.Sections), last)
 	p.Rows, p.TotalRows = b.rows, b.total
+	p.Own = doc.Type == core.ReportCustom
+	p.Says, p.More = b.head()
+	p.Short, p.Dots = b.short(), b.dots()
 	return p, nil
+}
+
+// nobodyLooked reports whether the report is about machines of which none was
+// checked.
+func (b *builder) nobodyLooked() bool {
+	m := b.doc.Machines
+	return m.InScope > 0 && m.Checked == 0
+}
+
+// restOnScans are the sections about findings, which are empty for a machine
+// that nobody checked as they are for one without a flaw.
+var restOnScans = map[core.ReportType][]string{
+	core.ReportExecutive:   {"decide", "first_actions"},
+	core.ReportRemediation: {"updates", "config_changes", "no_fix"},
+	core.ReportChanges:     {"new_on_machine", "new_by_content", "reopened", "resolved", "worse_better", "accepted_changes", "retired", "not_comparable", "unchanged"},
+	core.ReportClosed:      {"closed_summary", "closed_list", "closed_not_fixed", "reopened_later"},
+	core.ReportTargets:     {"overdue", "due_soon", "aging"},
+	core.ReportCoverage:    {"access_worse", "platforms"},
+}
+
+// unseen says behind "None." that machines were not checked. Without it a list
+// that nobody could fill looks like good news.
+func (b *builder) unseen(kind core.ReportType, name string, list []Section) {
+	n := b.doc.Machines.NotChecked()
+	if len(list) == 0 || n == 0 || !slices.Contains(restOnScans[kind], name) || kind == core.ReportCoverage && !b.nobodyLooked() {
+		return
+	}
+	s := &list[0]
+	i := slices.IndexFunc(s.Blocks, func(x Block) bool { p, ok := x.(Para); return !ok || p.Look != Small })
+	if i < 0 {
+		return
+	}
+	p, ok := s.Blocks[i].(Para)
+	if !ok || slices.ContainsFunc(s.Blocks, func(x Block) bool {
+		p, ok := x.(Para)
+		return !ok || p.Look != Small && strings.Contains(strings.ToLower(PlainText(p.Spans)), "no machine was checked")
+	}) {
+		return
+	}
+	s.Doubt = count(n, "machine") + " " + is(n, "was", "were") + " not checked."
+	if b.nobodyLooked() {
+		s.Doubt = "No machine was checked, so nobody knows."
+	}
+	s.Blocks = slices.Clone(s.Blocks)
+	s.Blocks[i] = Para{Look: p.Look, Spans: append(slices.Clone(p.Spans), attend(" "+s.Doubt))}
 }
 
 // together puts sections that have nothing to show into one, when several
@@ -86,7 +167,15 @@ func together(list []Section) []Section {
 		}
 		s := Section{Key: list[i].Key, Name: "Nothing to list", Note: "The report looked for these and found none.", Empty: true}
 		for _, x := range list[i:n] {
-			s.Blocks = append(s.Blocks, Para{Spans: append(text(strong(x.Name+". ")), x.Blocks[0].(Para).Spans...)})
+			spans := x.Blocks[0].(Para).Spans
+			if x.Doubt != "" { // once for all of them is enough
+				if s.Doubt == "" {
+					s.Doubt = x.Doubt
+					s.Note += " " + x.Doubt
+				}
+				spans = spans[:len(spans)-1]
+			}
+			s.Blocks = append(s.Blocks, Para{Spans: append(text(strong(x.Lead())), spans...)})
 		}
 		out = append(out, s)
 		i = n - 1
@@ -118,12 +207,22 @@ func (b *builder) brand() Brand {
 	return out
 }
 
+// counted builds a section and notes how many rows of its list it shows.
+func (b *builder) counted(name string) []Section {
+	b.own.rows, b.own.total = 0, 0
+	out := b.section(name)
+	if len(out) > 0 {
+		out[0].Rows, out[0].Total, out[0].File = b.own.rows, b.own.total, b.file()
+	}
+	return out
+}
+
 // section builds a section of the catalogue.
 func (b *builder) section(name string) []Section {
 	one := func(s Section) []Section {
 		s.Key = name
 		if s.Name == "" {
-			for _, x := range core.ReportSections(b.doc.Type) {
+			for _, x := range core.ReportSections(b.kind) {
 				if x.Name == name {
 					s.Name = x.Title
 				}
@@ -134,6 +233,8 @@ func (b *builder) section(name string) []Section {
 	switch name {
 	case "answer":
 		return one(b.answer())
+	case "decide":
+		return one(b.decide(b.ownWords))
 	case "first_actions":
 		return one(b.firstActions())
 	case "trend":
@@ -218,6 +319,16 @@ func (b *builder) section(name string) []Section {
 		return one(b.content())
 	case "not_in_inventory":
 		return one(b.strangers())
+	case "cve_machines":
+		return one(b.briefMachines())
+	case "attacks":
+		return one(b.briefAttacks())
+	case "cve_actions":
+		return one(b.briefActions())
+	case "traces":
+		return one(b.briefTraces())
+	case "own_reports":
+		return one(b.briefLinks())
 	case "files":
 		return one(b.files())
 	case "sums":
@@ -237,25 +348,44 @@ func ListFile(t core.ReportType) string {
 		return "updates.csv"
 	case core.ReportExecutive:
 		return ""
+	case core.ReportCustom:
+		return "the workbook of this report (XLSX)"
+	case core.ReportBrief:
+		return "machines.csv"
 	}
 	return string(t) + ".csv"
+}
+
+// file names where the whole list is.
+func (b *builder) file() string {
+	if b.noSheet {
+		return "the JSON file of this report"
+	}
+	return ListFile(b.doc.Type)
 }
 
 // take asks for rows of a list and returns how many can be shown.
 func (b *builder) take(n int) int {
 	shown := min(n, b.left)
+	b.count(shown, n)
+	return shown
+}
+
+// count notes that a list shows some of its rows.
+func (b *builder) count(shown, all int) {
 	b.left -= shown
 	b.rows += shown
-	b.total += n
-	return shown
+	b.total += all
+	b.own.rows += shown
+	b.own.total += all
 }
 
 // cut says that a list is not complete. It is nil for a whole one.
 func (b *builder) cut(shown, all int) []Block {
-	if shown >= all {
+	if shown >= all || b.doc.Type == core.ReportCustom { // a custom report says it with every other choice
 		return nil
 	}
-	return []Block{Para{Look: Small, Spans: text(attend("Showing "+num(shown)+" of "+num(all)+". "), plain("The full list is in "+ListFile(b.doc.Type)+"."))}}
+	return []Block{Para{Look: Small, Spans: text(attend("Showing "+num(shown)+" of "+num(all)+". "), plain("The full list is in "+b.file()+"."))}}
 }
 
 func say(s string) Block { return Para{Spans: text(plain(s))} }
@@ -270,6 +400,9 @@ func (b *builder) about() Section {
 		add("Prepared for", plain(x))
 	}
 	add("State of", plain(b.clock(d.AsOf)))
+	if says := b.clockDoubt(); says != "" {
+		add("Clock", attend(says))
+	}
 	if d.Period != nil {
 		add("Period", plain(b.span()+", "+count(b.periodDays(), "day")))
 	}
@@ -277,6 +410,9 @@ func (b *builder) about() Section {
 	add("Machines", plain(b.machineSentence()))
 	add("Findings", plain(b.findingSentence()))
 	add("Detections", b.contentSentence()...)
+	if missing := core.AttacksMissingText(d.Content.AttacksMissing); missing != "" {
+		add("Attacks", attend(upperFirst(missing)+", so this report cannot say which flaws attackers use"))
+	}
 	add("Not reviewed", plain(b.reviewSentence()))
 	if d.Strict {
 		add("Mode", plain("Strict: every finding has the severity of the vendor, and none was lowered"))
@@ -291,17 +427,45 @@ func (b *builder) about() Section {
 		how = "Through the API"
 	}
 	add("Made", plain(how+". Report "+Number(d.ID)))
+	if len(paragraphs(d.CoverNote)) > 0 {
+		// The note stands where the results begin and could say anything.
+		add("Below the title", plain("A note of the sender. No scan says this"))
+	}
 	return Section{Key: core.SectionAbout, Name: "About this report", Blocks: []Block{f}}
 }
 
+// clockDoubt says that the clock of the server did not fit what was stored, so that the
+// ages and the dates of the report can be wrong.
+func (b *builder) clockDoubt() string {
+	switch c := b.doc.Clock; {
+	case c.Now.IsZero():
+		return ""
+	case c.Jump:
+		return "The clock of the server went on by " + count(int(c.Now.Sub(c.Other)/(24*time.Hour)), "day") + " while nothing ran there, or it is wrong"
+	default:
+		return "The clock of the server was wrong: something there is from " + b.longDay(c.Other)
+	}
+}
+
+// ownText is the remark on every text that somebody wrote for the report.
+const ownText = "A text of the sender. No scan says this."
+
 func (b *builder) intro(s string) Section {
-	sec := Section{Key: "intro", Name: "Introduction"}
-	for _, p := range strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n") {
-		if p = strings.TrimSpace(p); p != "" {
-			sec.Blocks = append(sec.Blocks, say(vis(p, 0)))
-		}
+	sec := Section{Key: "intro", Name: "Introduction", Note: ownText}
+	for _, p := range paragraphs(s) {
+		sec.Blocks = append(sec.Blocks, say(p))
 	}
 	return sec
+}
+
+// paragraphs cuts a text that somebody typed at its line breaks.
+func paragraphs(s string) (out []string) {
+	for _, p := range strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, vis(p, 0))
+		}
+	}
+	return out
 }
 
 // scope says what was selected in the words of the form.
@@ -332,8 +496,11 @@ func (b *builder) scope() string {
 		out = strings.Join(parts, " or ")
 		out = upperFirst(out)
 	}
-	if b.doc.Owner != "" {
+	switch {
+	case b.doc.Owner != "":
 		out += ", findings of " + vis(b.doc.Owner, 100)
+	case b.doc.NoOwner:
+		out += ", findings that nobody owns"
 	}
 	if len(s.Verdicts) == 0 {
 		out += ", all verdicts"
@@ -356,7 +523,10 @@ func (b *builder) scope() string {
 	if s.KEVOnly {
 		out += ". Known exploited only"
 	}
-	return out
+	if x := b.doc.Brief; x != nil {
+		out += ". " + vis(x.ID, 40) + " only"
+	}
+	return out + b.picked()
 }
 
 func list2(names []string) string { return list(names) }
@@ -364,6 +534,20 @@ func list2(names []string) string { return list(names) }
 func (b *builder) filtered() bool {
 	s := b.doc.Scope
 	return len(s.Verdicts)+len(s.Priorities) > 0 || s.KEVOnly
+}
+
+// onlyWhat says that an answer is not about everything, "" when it is.
+func (b *builder) onlyWhat() string {
+	picked := b.doc.Scope.Picked != nil
+	switch {
+	case picked && b.filtered():
+		return "This counts only what was picked and what the filters of the report let through."
+	case picked:
+		return "This counts only what was picked for the report."
+	case b.filtered():
+		return "This counts only what the filters of the report let through."
+	}
+	return ""
 }
 
 func (b *builder) machineSentence() string {
@@ -382,6 +566,9 @@ func (b *builder) machineSentence() string {
 		parts = append(parts, num(n.Off)+" switched off")
 	}
 	out := num(n.InScope) + " selected. " + strings.Join(parts, ", ")
+	if n.NotPicked > 0 {
+		out += ". " + num(n.NotPicked) + " more " + is(n.NotPicked, "is", "are") + " in the scope and " + is(n.NotPicked, "was", "were") + " not picked"
+	}
 	if n.NotChecked() == 0 {
 		return out
 	}
@@ -418,11 +605,14 @@ func (b *builder) findingSentence() string {
 	out := strings.Join(parts, ", ")
 	switch {
 	case n.LeftOut > 0:
-		out += ". " + num(n.LeftOut) + " open " + is(n.LeftOut, "one is", "ones are") + " left out by the filters"
+		out += ". " + num(n.LeftOut) + " open " + is(n.LeftOut, "one is", "ones are") + " left out by the filters" + ofThem(n.LeftOutExposed)
 	case b.filtered():
 		out += ". The filters leave none out"
 	default:
 		out += ". None left out by a filter"
+	}
+	if n.NotPicked > 0 {
+		out += ". " + num(n.NotPicked) + " more " + is(n.NotPicked, "is", "are") + " open in the scope and " + is(n.NotPicked, "was", "were") + " not picked" + ofThem(n.NotPickedExposed)
 	}
 	if n.Summed > 0 {
 		out += ". " + num(n.Summed) + " of them are exposed by version alone: they are counted and not listed one by one"
@@ -513,11 +703,17 @@ func (b *builder) limits() Section {
 	if c.Known {
 		first = "It covers the machines named above, at the times named above, with the detections of content version " + num64(c.Version) + ". That content holds " + count(c.Loaded, "detection") + ". "
 	}
+	own := " A container that was added as a machine of its own is checked there."
+	if b.kind == core.ReportExecutive { // it has two pages, and the first one says the number of detections and on how many machines containers run
+		first, own = "It covers the machines named above, at the times named above. ", ""
+	}
 	p := func(spans ...Span) Block { return Para{Look: Limit, Spans: spans} }
+	if b.doc.Brief != nil {
+		return b.briefLimits(p)
+	}
 	return Section{Key: core.SectionLimits, Name: "What this report cannot tell", Blocks: []Block{
-		p(plain(first), strong("A flaw without a detection is not found"), plain(", and this report does not say so for each flaw.")),
+		p(plain(first), strong("A flaw without a detection is not found"), plain(", and this report does not say so for each flaw. "), strong("The software inside of containers is not in it."), plain(own)),
 		p(strong("A machine that was not checked is not a machine without findings."), plain(fmt.Sprintf(" A machine counts as checked when its last scan worked and is at most %d days old.", frozen.CheckedDays))),
-		p(strong("The software inside of containers is not in it."), plain(" A scan of a machine looks at the machine. A container that was added as a machine of its own is checked there.")),
 		p(plain("\u201cFirst seen\u201d is when " + brand.Name + " first saw a finding, not when the flaw appeared. \u201cClosed\u201d is when a later scan no longer found it, not when the update was installed.")),
 		p(plain("This report is not a certificate, not an attestation and not a statement of compliance with any standard.")),
 	}}
@@ -527,7 +723,7 @@ func (b *builder) limits() Section {
 
 func (b *builder) answer() Section {
 	var s Section
-	switch b.doc.Type {
+	switch b.kind {
 	case core.ReportExecutive:
 		s.Blocks = b.executiveAnswer()
 	case core.ReportChanges:
@@ -540,6 +736,8 @@ func (b *builder) answer() Section {
 		s.Blocks = b.acceptedAnswer()
 	case core.ReportCoverage:
 		s.Blocks = b.coverageAnswer()
+	case core.ReportBrief:
+		s.Blocks = b.briefAnswer()
 	}
 	return s
 }
@@ -607,6 +805,9 @@ func (b *builder) versionTailAfter() string {
 	return ""
 }
 
+// unknown stands in place of a number that nobody has.
+const unknown = "Unknown"
+
 // executiveAnswer makes one sentence from fixed rules. The order matters:
 // what makes every other number doubtful comes first, and a good answer needs
 // that every machine was checked.
@@ -614,9 +815,35 @@ func (b *builder) executiveAnswer() []Block {
 	m, f := b.doc.Machines, b.doc.Findings
 	exposedOn := "on " + num(f.ExposedOn) + " of " + count(m.InScope, "machine")
 	exposed := count(f.Exposed, "finding") + " " + is(f.Exposed, "is", "are") + " exposed " + exposedOn + "."
+	// What attackers use comes first, when the report knows how many flaws and
+	// machines that is.
+	used := ""
+	if b.doc.Type == core.ReportExecutive && f.UsedOn > 0 {
+		used = "Attackers use " + lowerFirst(fewWords(f.UsedFlaws)) + " of our open flaws. We have " + is(f.UsedFlaws, "it", "them") + " on " + num(f.UsedOn) + " of " + count(m.InScope, "machine") + "."
+	}
+	// What gets no fixes any more has the verdict of a flaw, and is none.
+	ended := ""
+	switch n := f.Ended; {
+	case n == 0:
+	case f.Exposed == 1:
+		ended = "It is no flaw: a system, a program or a device there gets no security fixes any more."
+	case n == f.Exposed:
+		ended = "None of them is a flaw: a system, a program or a device there gets no security fixes any more."
+	default:
+		ended = fewWords(n) + " of them " + is(n, "is no flaw: it says", "are no flaws: they say") + " that a system, a program or a device gets no security fixes any more."
+	}
+	// Without the lists about attacks, or with old ones, silence is no answer.
+	gap := ""
+	if missing := core.AttacksMissingText(b.doc.Content.AttacksMissing); missing != "" && f.Open > 0 {
+		if gap = "Whether attackers use one of them is not known: " + missing + "."; f.KEV > 0 {
+			gap = "Attackers can use more of them: " + missing + "."
+		}
+	}
 	kev := ""
 	switch {
 	case f.Exposed == 0:
+	case f.ExposedKEV == 0 && b.doc.Content.AttacksMissing != "":
+		kev = "Whether attackers use " + is(f.Exposed, "it", "one of them") + " is not known: " + core.AttacksMissingText(b.doc.Content.AttacksMissing) + "."
 	case f.ExposedKEV == 0:
 		kev = "None of them is known to be used by attackers."
 		if f.Exposed == 1 {
@@ -629,12 +856,18 @@ func (b *builder) executiveAnswer() []Block {
 	}
 	version := ""
 	if f.ByVersion > 0 {
-		version = num(f.ByVersion) + " more " + is(f.ByVersion, "finding is", "findings are") + " exposed by version alone: no setting was looked at."
+		version = num(f.ByVersion) + " " + is(f.ByVersion, "finding is", "findings are") + " exposed by version alone: no setting was looked at."
+		if f.Exposed > 0 { // more than those of the sentence before
+			version = strings.Replace(version, " finding", " more finding", 1)
+		}
 	}
-	filter := ""
-	if b.filtered() {
-		filter = "This counts only what the filters of the report let through."
+	if n := f.KEV - f.ExposedKEV; n > 0 {
+		// An answer that names the exploited ones among the exposed must not
+		// hide that there are others.
+		version = strings.TrimSpace(version + " Of the open findings that are not known to be exposed, " + num(n) + " " + is(n, "has a flaw", "have a flaw") + " that attackers use.")
 	}
+	filter := b.onlyWhat()
+	remark := ""
 	var out []Block
 	switch {
 	case m.InScope == 0:
@@ -646,16 +879,22 @@ func (b *builder) executiveAnswer() []Block {
 		}
 		out = answer("No machine was checked.", "This report cannot say what is exposed now.", earlier)
 	case b.doc.Content.Stale || !b.doc.Content.Known:
-		out = answer("The detections are out of date, so this answer is not complete.", "By what they know, "+lowerFirst(exposed), kev, version, b.notCheckedTail(), filter)
+		out = answer("The detections are out of date, so this answer is not complete.", "By what they know, "+lowerFirst(exposed), ended, kev, version, b.notCheckedTail(), filter)
+	case used != "":
+		out = answer(used, b.usedLead(), gap, b.notCheckedTail(), filter)
+		remark = version // the numbers below say the rest
 	case f.Exposed > 0:
-		out = answer(exposed, kev, version, b.notCheckedTail(), filter)
+		if f.ExposedKEV == 0 {
+			gap = "" // the sentence about the exposed ones says it
+		}
+		out = answer(exposed, ended, kev, version, gap, b.notCheckedTail(), filter)
 	case f.Open > 0:
 		unknown := b.verdictTotal(model.VerdictAffectedExposureUnknown) + b.verdictTotal(model.VerdictVersionUnknown)
 		u := ""
 		if unknown > 0 {
 			u = "For " + num(unknown) + " it is not known whether they are, because a value or the vendor data is missing."
 		}
-		out = answer(count(f.Open, "finding")+" "+is(f.Open, "is", "are")+" open, and none is known to be exposed.", version, u, b.notCheckedTail(), filter)
+		out = answer(count(f.Open, "finding")+" "+is(f.Open, "is", "are")+" open, and none is known to be exposed.", version, gap, u, b.notCheckedTail(), filter)
 	case m.NotChecked() > 0:
 		out = answer("No open findings on the "+count(m.Checked, "machine")+" that "+is(m.Checked, "was", "were")+" checked.", "Nothing is known about "+is(m.NotChecked(), "1 other machine", num(m.NotChecked())+" others")+", because no scan of "+is(m.NotChecked(), "it", "them")+" worked lately.", b.versionTail(), filter)
 	case m.Undecided == m.Checked:
@@ -665,15 +904,49 @@ func (b *builder) executiveAnswer() []Block {
 	}
 	late := "exposed and past the due date"
 	lateN := num(f.OverdueExp)
+	noDates := false
 	if t := b.doc.Targets; t != nil && len(t.Policies) == 0 && f.OverdueExp == 0 && t.Cases == 0 {
-		late, lateN = "no due dates are set", "None"
+		noDates, late, lateN = true, "no due dates are set", "None"
 	}
-	return append(out, Figures{
+	if m.Checked == 0 && f.Open == 0 {
+		// A zero would say that somebody looked.
+		if !noDates {
+			lateN = unknown
+		}
+		return append(out, Figures{{unknown, "exposed findings"}, {unknown, "known exploited findings"}, {lateN, late}, {num(m.NotChecked()), "of " + count(m.Enabled(), "machine") + " not checked"}})
+	}
+	kevN := num(f.ExposedKEV)
+	if f.ExposedKEV == 0 && b.doc.Content.AttacksMissing != "" {
+		kevN = unknown
+	}
+	out = append(out, Figures{
 		{num(f.Exposed), "exposed " + is(f.Exposed, "finding", "findings") + " on " + count(f.ExposedOn, "machine")},
-		{num(f.ExposedKEV), "of them known exploited"},
+		{kevN, "of them known exploited"},
 		{lateN, late},
 		{num(m.NotChecked()), "of " + count(m.Enabled(), "machine") + " not checked"},
 	})
+	if remark != "" {
+		out = append(out, Para{Look: Small, Spans: text(plain(remark))})
+	}
+	return out
+}
+
+// usedLead says how much is known about the machines with a flaw that attackers
+// use.
+func (b *builder) usedLead() string {
+	f := b.doc.Findings
+	out := fewWords(f.UsedProven) + " of these machines " + is(f.UsedProven, "is", "are") + " proven open to attack"
+	if f.UsedProven == 0 {
+		out = "None of these machines is proven open to attack"
+	}
+	if n := f.UsedOn - f.UsedProven; n > 0 {
+		out += ", " + num(n) + " " + is(n, "runs", "run") + " an old version"
+	}
+	out += "."
+	if f.UsedMaybe > 0 {
+		out += " On " + num(f.UsedMaybe) + " more nobody can tell yet."
+	}
+	return out + " This says what attackers use elsewhere. It does not say that we were attacked."
 }
 
 // checkedWith says how many detections looked at the checked machines. It counts

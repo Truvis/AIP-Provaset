@@ -158,7 +158,10 @@ func (b *bench) scanned(m core.Machine, digest string, findings ...*model.Findin
 		if err := tx.SaveFindings(bg, changes, core.System("engine").Actor()); err != nil {
 			return err
 		}
-		return tx.MarkScanned(bg, m.ID, core.ScanMark{At: now, OS: "Debian", Access: core.AccessState{Level: core.AccessFull, Since: now}})
+		if err := tx.MarkScanned(bg, m.ID, core.ScanMark{At: now, OS: "Debian", Access: core.AccessState{Level: core.AccessFull, Since: now}}); err != nil {
+			return err
+		}
+		return core.AfterMachine(bg, tx, b.notices, core.MachineScanned{Machine: m, ScanID: scan.ID, ScanAt: now, StartedAt: now, Now: now, Changes: changes})
 	})
 	return ask(b, func(r core.Reader) (map[string]core.Finding, error) { return r.FindingsOfMachine(bg, m.ID) })
 }

@@ -51,6 +51,12 @@ func (s VersionState) Valid() bool { return slices.Contains(VersionStates(), s) 
 // a state is never shown as one without problems.
 func (s VersionState) Open() bool { return s != VersionUnused && s != VersionFull }
 
+// Blind reports whether nothing was compared, although the scan was good. Nobody knows what
+// is open on such a machine, as on one that was not scanned.
+func (s VersionState) Blind() bool {
+	return s == VersionNone || s == VersionUnread || s == VersionUndecided
+}
+
 // VersionCheck is what the version data said about a machine as a whole.
 type VersionCheck struct {
 	State VersionState `json:"state"`
@@ -96,9 +102,13 @@ func (v VersionCheck) Open() bool { return v.State.Open() || v.EndOfSupport != "
 // covers the machine in full.
 func (v VersionCheck) Text() string {
 	platform := v.Platform
-	if platform == "" {
+	if distro, release, ok := strings.Cut(platform, " "); ok && distro == strings.ToLower(distro) {
+		platform = FixSystem(Fix{Distro: distro, Release: release}) // "Debian 10" for "debian 10"
+	} else if platform == "" {
 		platform = "this system"
 	}
+	// Who pays for longer support can have more. This is about what everybody gets.
+	ended := strings.ToUpper(platform[:1]) + platform[1:] + " has had no free security fixes since " + DayInWords(v.EndOfSupport) + "."
 	switch {
 	case v.State == VersionUndecided:
 		return "The server shows no version that a detection could compare, so nothing could be decided."
@@ -110,17 +120,21 @@ func (v VersionCheck) Text() string {
 			text = "The release of the system could not be read, so nothing was compared with the version data."
 		}
 		if v.EndOfSupport != "" {
-			text += " There have been no security fixes for everybody for " + platform + " since " + v.EndOfSupport + "."
+			text += " " + ended
 		}
 		return text
 	case v.State == VersionNone:
 		text := "The content has no version data for " + platform + ". Only single detections were checked."
 		if v.EndOfSupport != "" {
-			text += " It has had no security fixes for everybody since " + v.EndOfSupport + "."
+			text += " " + ended
 		}
 		return text
 	case v.EndOfSupport != "":
-		return "There have been no security fixes for everybody for " + platform + " since " + v.EndOfSupport + ". Later flaws are often not in the feeds."
+		text := ended + " Newer flaws can be missing here."
+		if v.State == VersionPartial && v.NotCheckedN > 0 { // and what could not be compared is a gap of its own
+			text += " " + strings.ToUpper(v.gap()[:1]) + v.gap()[1:]
+		}
+		return text
 	case v.State == VersionPartial:
 		return v.gap()
 	}
@@ -219,7 +233,8 @@ func VersionCheckOf(tr *model.TargetReport, bundles []model.BundleInfo) VersionC
 		}
 	}
 	for i := range tr.Findings {
-		if f := &tr.Findings[i]; f.Kind == model.FindingPlatform {
+		// A program or a model without support has a finding of the same kind and says nothing about the system.
+		if f := &tr.Findings[i]; f.ID == model.PlatformEOLID {
 			v.EndOfSupport = endOfSupport(f)
 		}
 	}
@@ -279,6 +294,27 @@ type OldProgram struct {
 	// Removed is true when no package of the program is installed any more. It
 	// has to be stopped, and no restart helps.
 	Removed bool `json:"removed,omitempty"`
+}
+
+// WithOldOf adds the programs of an inventory that run since before an update to those that
+// detections have found. One whose file is gone without another one in its place is none: there
+// was no update, and no restart helps it.
+func WithOldOf(list []OldProgram, inv *model.Inventory) []OldProgram {
+	if inv == nil {
+		return list
+	}
+	for _, p := range inv.Programs {
+		name := Visible(p.Name, 100)
+		if !p.Old || p.Gone || len(list) >= MaxOldPrograms || slices.ContainsFunc(list, func(x OldProgram) bool { return x.Name == name }) {
+			continue
+		}
+		x := OldProgram{Name: name}
+		if strings.TrimSuffix(p.Unit, ".service") != p.Name {
+			x.Unit = Visible(p.Unit, 100)
+		}
+		list = append(list, x)
+	}
+	return list
 }
 
 // KernelProgram is OldProgram.Name of a kernel that waits for a restart.

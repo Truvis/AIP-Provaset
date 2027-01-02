@@ -2,15 +2,18 @@
 // in its own container from examples/console/docker-compose.yml, signed
 // content, and a mail server and a webhook that keep what they get.
 //
-// Everything in Docker has the name of the lab in front: provaset-cbr.
+// Everything in Docker has the name of the lab in front: provaset-cbr. With
+// PROVASET_LAB_NAME, PROVASET_LAB_NET and PROVASET_LAB_PORT two labs stand side
+// by side.
 "use strict";
 const { spawn, spawnSync } = require("child_process");
 const crypto = require("crypto"), fs = require("fs"), http = require("http"), https = require("https"), net = require("net"), path = require("path"), tls = require("tls");
 
 const ROOT = path.resolve(__dirname, "..", "..");
-const NAME = "provaset-cbr";
-const NET = "10.20.1";
-const PORT = 9643;
+const NAME = process.env.PROVASET_LAB_NAME || "provaset-cbr";
+const NET = process.env.PROVASET_LAB_NET || "10.20.1";
+const PORT = Number(process.env.PROVASET_LAB_PORT || 9643);
+const MACHINE = "provaset-cbr/machine:lab";
 const MAIL = "mail.example.com", CHAT = "chat.example.com";
 const MAIL_PORT = 465, HOOK_PORT = 8443, PROXY_PORT = 3128;
 const USER = "65532:65532";
@@ -44,16 +47,24 @@ class Lab {
 
   file(...parts) { return path.join(this.work, ...parts); }
 
+  /* A folder of the lab without the files of an earlier run. */
+  fresh(...parts) {
+    const dir = this.file(...parts);
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.mkdirSync(dir, { recursive: true });
+    return dir;
+  }
+
   // ---- before the first start ------------------------------------------------
 
   /* Makes the network, the content and the files of the console. */
   prepare() {
     fs.mkdirSync(this.work, { recursive: true, mode: 0o700 });
-    for (const image of [this.options.image, `${NAME}/machine:lab`, "provaset-lab/ssh-vuln:lab", "provaset-lab/ssh-fixed:lab", "provaset-lab/ssh-vuln-lgt0:lab", "provaset-lab/rpm:lab", "provaset-lab/nginx-vuln-on:lab"])
+    for (const image of [this.options.image, MACHINE, "provaset-lab/ssh-vuln:lab", "provaset-lab/ssh-fixed:lab", "provaset-lab/ssh-vuln-lgt0:lab", "provaset-lab/rpm:lab", "provaset-lab/nginx-vuln-on:lab"])
       if (run("docker", ["image", "inspect", image]).code !== 0) throw new Error(`the image ${image} is not there. README.md says how to build it`);
     docker("network", "create", "--subnet", `${NET}.0/24`, "--gateway", `${NET}.1`, NAME);
     this.certificates();
-    this.content(1);
+    if (this.options.content) this.signed(path.resolve(this.options.content)); else this.content(1);
     this.files();
   }
 
@@ -72,13 +83,15 @@ class Lab {
   /* Signs the detections and the version data the way scripts/update-content.sh
      does: with a development key, and approved by nobody. Release 1 leaves one
      detection out, so that release 2 has something new. */
-  content(release) {
-    const made = this.file("release"), key = this.file("signing", "dev-browser.private.json");
+  content(release, dir = "release") {
+    const made = this.file(dir), key = this.file("signing", "dev-browser.private.json");
     if (!fs.existsSync(key)) must("go", ["run", "./internal/tools/devkeys", "-out", this.file("signing"), "-key-id", "dev-browser"], { cwd: ROOT });
     fs.mkdirSync(path.join(made, "detections"), { recursive: true }); fs.mkdirSync(path.join(made, "keys"), { recursive: true });
     for (const f of fs.readdirSync(path.join(ROOT, "content", "detections"), { recursive: true }))
       if (f.endsWith(".json") && !(release === 1 && f.includes(this.options.later))) fs.copyFileSync(path.join(ROOT, "content", "detections", f), path.join(made, "detections", path.basename(f)));
     for (const f of ["platforms.json", "taxonomy.yaml", "withdrawn.yaml"]) fs.copyFileSync(path.join(ROOT, "content", f), path.join(made, f));
+    // Links to threat reports, and our own claims with the files that they are made from.
+    for (const d of ["intel", "claims"]) fs.cpSync(path.join(ROOT, "content", d), path.join(made, d), { recursive: true });
     fs.copyFileSync(this.file("signing", "dev-browser.public.json"), path.join(made, "keys", "dev-browser.json"));
     const env = { ...process.env, PYTHONPATH: path.join(ROOT, "pipeline"), PROVASET_BIN: this.binary() };
     const bundles = release === 1 && this.options.bundles ? ["--bundles", path.resolve(this.options.bundles)] : [];
@@ -86,9 +99,20 @@ class Lab {
     // The console reads the new files first and the list that names them last.
     const to = this.file("content");
     fs.mkdirSync(to, { recursive: true });
-    for (const f of ["rows", "meta", "detections", "keys", "platforms.json", "signals.json.gz", "index.json", "index.json.sig"])
+    for (const f of ["rows", "meta", "attacks", "intel", "detections", "keys", "platforms.json", "signals.json.gz", "index.json", "index.json.sig"])
       if (fs.existsSync(path.join(made, f))) fs.cpSync(path.join(made, f), path.join(to, f), { recursive: true });
     must("chmod", ["-R", "a+rX", to]);
+  }
+
+  /* A release that is signed already, with its public key in keys/. The steps that need a
+     second release cannot run with it. */
+  signed(from) {
+    const keys = fs.readdirSync(path.join(from, "keys")).filter((f) => f.endsWith(".json"));
+    if (keys.length !== 1) throw new Error(`${from}/keys has to have exactly one public key`);
+    fs.mkdirSync(this.file("signing"), { recursive: true });
+    fs.copyFileSync(path.join(from, "keys", keys[0]), this.file("signing", "dev-browser.public.json"));
+    fs.cpSync(from, this.file("content"), { recursive: true });
+    must("chmod", ["-R", "a+rX", this.file("content")]);
   }
 
   binary() {
@@ -166,7 +190,7 @@ networks:
     const container = `${NAME}-${name}`, own = image === "machine", address = `${NET}.${last}`;
     if (run("docker", ["container", "inspect", container]).code !== 0) {
       docker("run", "-d", "--name", container, "--hostname", name, "--network", NAME, "--ip", address, "--memory", "768m",
-        ...(own ? ["--privileged", "--cgroupns", "private", "--tmpfs", "/run", "--tmpfs", "/run/lock"] : []), own ? `${NAME}/machine:lab` : `provaset-lab/${image}:lab`, ...command);
+        ...(own ? ["--privileged", "--cgroupns", "private", "--tmpfs", "/run", "--tmpfs", "/run/lock"] : []), own ? MACHINE : `provaset-lab/${image}:lab`, ...command);
       if (!own) docker("exec", container, "sh", "-c", `printf '#!/bin/sh\\nexec "$@"\\n' >/usr/local/bin/sudo && chmod 755 /usr/local/bin/sudo`);
       if (own) this.wayOut(container);
     }
@@ -278,4 +302,4 @@ async function until(what, seconds, test) {
   }
 }
 
-module.exports = { Lab, ROOT, NAME, NET, MAIL, CHAT, MAIL_PORT, HOOK_PORT, docker, run, must, sleep, until, DROPPED, crypto, http };
+module.exports = { Lab, ROOT, NAME, NET, PORT, MAIL, CHAT, MAIL_PORT, HOOK_PORT, docker, run, must, sleep, until, DROPPED, crypto, http };

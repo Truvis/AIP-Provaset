@@ -1,0 +1,105 @@
+<DISASTIG version="1" stigid="MS_Windows_Server_2025_MS_STIG" fullversion="1.1">
+  <AccountPolicyRule>
+    <Rule id="V-278033" severity="medium" dscresource="AccountPolicy">
+      <OrganizationValueRequired>True</OrganizationValueRequired>
+    </Rule>
+  </AccountPolicyRule>
+  <AuditPolicyRule>
+    <Rule id="V-278055" severity="medium" dscresource="AuditPolicySubcategory">
+      <Ensure>Present</Ensure>
+      <OrganizationValueRequired>False</OrganizationValueRequired>
+      <Subcategory>Account Lockout</Subcategory>
+      <AuditFlag>Success</AuditFlag>
+    </Rule>
+    <Rule id="V-278056" severity="medium" dscresource="AuditPolicySubcategory">
+      <Ensure>Present</Ensure>
+      <OrganizationValueRequired>False</OrganizationValueRequired>
+      <Subcategory>Account Lockout</Subcategory>
+      <AuditFlag>Failure</AuditFlag>
+    </Rule>
+  </AuditPolicyRule>
+  <AuditSettingRule>
+    <Rule id="V-277997" severity="high" dscresource="AuditSetting">
+      <OrganizationValueRequired>False</OrganizationValueRequired>
+    </Rule>
+  </AuditSettingRule>
+  <DocumentRule>
+    <Rule id="V-277982" severity="medium" dscresource="None">
+      <OrganizationValueRequired>False</OrganizationValueRequired>
+    </Rule>
+  </DocumentRule>
+  <ManualRule />
+  <PermissionRule>
+    <Rule id="V-277998" severity="medium" dscresource="NTFSAccessEntry">
+      <OrganizationValueRequired>False</OrganizationValueRequired>
+      <Force>True</Force>
+    </Rule>
+    <Rule id="V-278001.a" severity="medium" dscresource="RegistryAccessEntry">
+      <OrganizationValueRequired>False</OrganizationValueRequired>
+      <Force>True</Force>
+    </Rule>
+    <Rule id="V-278002" severity="low" dscresource="none">
+      <OrganizationValueRequired>False</OrganizationValueRequired>
+      <Force>True</Force>
+    </Rule>
+  </PermissionRule>
+  <RegistryRule>
+    <Rule id="V-278024" severity="medium" dscresource="RegistryPolicyFile">
+      <Ensure>Present</Ensure>
+      <Key>HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters</Key>
+      <ValueName>SMB1</ValueName>
+      <ValueData>0</ValueData>
+      <ValueType>Dword</ValueType>
+      <OrganizationValueRequired>False</OrganizationValueRequired>
+    </Rule>
+    <Rule id="V-278131" severity="medium" dscresource="RegistryPolicyFile">
+      <Ensure>Present</Ensure>
+      <Key>HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows\PowerShell\Transcription</Key>
+      <ValueName>EnableTranscripting</ValueName>
+      <ValueData>1</ValueData>
+      <ValueType>Dword</ValueType>
+      <OrganizationValueRequired>False</OrganizationValueRequired>
+    </Rule>
+    <Rule id="V-278207" severity="medium" dscresource="Registry">
+      <Ensure>Present</Ensure>
+      <Key>HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System</Key>
+      <ValueName>LegalNoticeText</ValueName>
+      <ValueData />
+      <ValueType>String</ValueType>
+      <OrganizationValueRequired>True</OrganizationValueRequired>
+    </Rule>
+    <Rule id="V-278221" severity="medium" dscresource="Registry">
+      <Ensure>Present</Ensure>
+      <Key>HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\LSA\MSV1_0</Key>
+      <ValueName>allownullsessionfallback</ValueName>
+      <ValueData>0</ValueData>
+      <ValueType>Dword</ValueType>
+      <OrganizationValueRequired>False</OrganizationValueRequired>
+    </Rule>
+  </RegistryRule>
+  <RootCertificateRule>
+    <Rule id="V-278192.a" severity="medium" dscresource="CertificateDSC">
+      <OrganizationValueRequired>True</OrganizationValueRequired>
+    </Rule>
+  </RootCertificateRule>
+  <SecurityOptionRule>
+    <Rule id="V-278215" severity="high" dscresource="SecurityOption">
+      <OrganizationValueRequired>False</OrganizationValueRequired>
+    </Rule>
+  </SecurityOptionRule>
+  <UserRightRule>
+    <Rule id="V-278242" severity="high" dscresource="UserRightsAssignment">
+      <OrganizationValueRequired>False</OrganizationValueRequired>
+      <Constant>SeTcbPrivilege</Constant>
+      <Identity>
+      </Identity>
+      <Force>True</Force>
+    </Rule>
+  </UserRightRule>
+  <WindowsFeatureRule>
+    <Rule id="V-278015" severity="medium" dscresource="WindowsFeature">
+      <Ensure>Absent</Ensure>
+      <OrganizationValueRequired>False</OrganizationValueRequired>
+    </Rule>
+  </WindowsFeatureRule>
+</DISASTIG>

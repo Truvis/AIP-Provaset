@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"provaset/internal/console/core"
+	"provaset/internal/console/discover"
 	"provaset/internal/content"
 	"provaset/internal/model"
 )
@@ -65,7 +66,7 @@ func walked(t *testing.T, n int) *client {
 	must(os.CopyFS(cfg.ReviewDir, os.DirFS("../../content/detections")))
 	here := netip.MustParsePrefix("127.91.0.0/24")
 	cfg.Network.Allowed = append(cfg.Network.Allowed, here)
-	cfg.Network.Discovery = []netip.Prefix{here}
+	cfg.Network.Discovery = discover.Careful(here)
 	cfg.Network.Notification = []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}
 	systems := []string{"debian12", "rocky9", "alpine319"}
 	status := func(i int) string {
@@ -88,7 +89,7 @@ func walked(t *testing.T, n int) *client {
 
 	r := runWithin(t, cfg, nil, patient)
 	c := &client{t: t, r: r, cookies: map[string]string{}, tracker: newTracker(t, r)}
-	c.page("/setup").submit("/setup", url.Values{"token": {setupToken(r)}, "name": {"anna"}, "pw": {firstPassword}, "pw2": {firstPassword}}, 303, "/")
+	c.page("/setup").submit("/setup", url.Values{"token": {setupToken(r)}, "dn": {"Anna Smith"}, "name": {"anna"}, "pw": {firstPassword}, "pw2": {firstPassword}}, 303, "/account/totp")
 	eventually(t, "the first pull of the content", func() bool { return at(c.want("/api/v1/content"), "active") == true })
 
 	// Somebody who may do and read everything.
@@ -169,7 +170,7 @@ func walked(t *testing.T, n int) *client {
 	must(err)
 	_, err = s.Destinations.Save(ctx, p, core.DestinationInput{Destination: core.Destination{Name: "Chat", Kind: core.DestinationWebhook, Address: "https://127.0.0.1:1/x", Events: core.NoticeKinds(), Enabled: true}, Secret: []byte("a shared key of enough letters")})
 	must(err)
-	c.page("/settings/tokens").submit("/settings/tokens", url.Values{"name": {"ci"}, "role": {"viewer"}, "ends": {"30"}}, 200, "")
+	c.page("/settings/api/tokens/new").submit("/settings/api/tokens/new", url.Values{"name": {"ci"}, "role": {"viewer"}}, 200, "")
 	_, _, err = s.Users.Create(ctx, p, core.NewUser{Name: "vera", DisplayName: "V. Example", Roles: core.Roles{core.RoleViewer}})
 	must(err)
 
@@ -209,7 +210,7 @@ var empty = regexp.MustCompile(`(?s)<(dd|dt|td|h1|h2|h3|li|b|summary|label|optio
 
 // choices are lists of values behind a text field, which have a value and
 // nothing else, and the patterns that the script fills.
-var choices = regexp.MustCompile(`(?s)<datalist.*?</datalist>|<template.*?</template>`)
+var choices = regexp.MustCompile(`(?s)<datalist.*?</datalist>|<template.*?</template>|<div class="xs".*?</table>`)
 
 // loose are the seams of a sentence that had a value to fill in and got none.
 // Tags are gone without a trace before it looks, so that a full stop behind a
@@ -236,7 +237,7 @@ func TestWalkWithoutContent(t *testing.T) {
 			t.Errorf("%s names content that is not there: %s", path, page)
 		}
 	}
-	if page := c.page("/detections?q=CVE-2024-9999").main(); !strings.Contains(page, "There is no content on this console yet.") {
+	if page := c.page("/detections?q=CVE-2024-9999").main(); !strings.Contains(page, "No check knows CVE-2024-9999") {
 		t.Errorf("the answer about a flaw without content: %s", page)
 	}
 }
@@ -254,7 +255,7 @@ func TestWalkOfHistory(t *testing.T) {
 
 func crawl(t *testing.T, c *client, n int) {
 	keep := os.Getenv(walkDir)
-	queue, seen := []string{"/", "/access", "/host-keys", "/search?q=openssl", "/search?q=CVE-2024-6387", "/findings/closed", "/settings/due-dates", "/settings/reports", "/account", "/machines/import", "/reports/new", "/reports/brands", "/reauth", "/fixes/save-filter?owner=Web", "/findings?group=update", "/findings?group=none", "/findings?group=machine"}, map[string]bool{}
+	queue, seen := []string{"/", "/access", "/host-keys", "/search?q=openssl", "/search?q=CVE-2024-6387", "/findings/closed", "/settings", "/settings/due-dates", "/settings/reports", "/account", "/machines/import", "/reports/new", "/reports/brands", "/reauth", "/fixes/save-filter?owner=Web", "/findings?group=update", "/findings?group=none", "/findings?group=machine"}, map[string]bool{}
 	visited := map[string]int{} // pages of a route
 	shape := func(path string) string {
 		route := strings.SplitN(path, "?", 2)
@@ -286,7 +287,7 @@ func crawl(t *testing.T, c *client, n int) {
 		visited[shape(path)]++
 		visited[route]++
 		a := c.send("GET", path, "", nil)
-		if a.status == 303 {
+		if a.status == 301 || a.status == 302 || a.status == 303 {
 			queue = append(queue, a.header.Get("Location"))
 			continue
 		}
@@ -330,7 +331,9 @@ func crawl(t *testing.T, c *client, n int) {
 	if n > 0 {
 		// What a closed finding was compared with, and under which content.
 		closed := text(c.want("/api/v1/findings?state=resolved"), "items.0.id")
-		c.page("/findings/"+closed, "Resolved", "Content 1 2", "3.0.99-1~deb12u9")
+		if a := c.send("GET", "/findings/"+closed+"/evidence", "", nil); a.status != 200 || !strings.Contains(string(a.body), "3.0.99-1~deb12u9") {
+			t.Errorf("the evidence of a closed finding: %d %.2000s", a.status, a.body)
+		}
 	}
 	if n > 0 {
 		// The pages while a scan runs.

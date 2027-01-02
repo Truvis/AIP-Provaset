@@ -1,7 +1,6 @@
 package web
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -94,35 +93,8 @@ func (s *Server) failStatus(w http.ResponseWriter, r *Request, status int, e *co
 		SeeOther(w, r, to)
 		return
 	}
-	page := ErrorPage{Status: status, Code: e.Code, Message: e.Message, Stopped: errors.Is(e, core.ErrStopped)}
-	if r.Method == http.MethodGet && (e.Code == core.CodeInternal || e.Code == core.CodeUnavailable || e.Code == core.CodeTooMany) {
-		page.Again = r.URL.RequestURI()
-	}
-	switch {
-	case errors.Is(e.Err, context.DeadlineExceeded) && r.Method == http.MethodGet:
-		page.Limit = lengthOf(s.opts.PageLimit)
-		if page.Place = placeOf(r.URL.Path); page.Place == "the findings" {
-			page.Narrow, page.Instead = Segment{Text: "Only exposed findings", Href: "/findings?verdict=exposed"}, Segment{Text: "By update instead", Href: "/fixes"}
-			if r.URL.Query().Get("verdict") == "exposed" {
-				page.Narrow = Segment{Text: "Only known exploited", Href: "/findings?verdict=exposed&kev=true"}
-			}
-		}
-	case e.Code == core.CodeForbidden && r.Principal.UserID != "" && len(r.route.Access.roles) > 0 && !r.Principal.Roles.HasAny(r.route.Access.roles...):
-		page.Need = r.route.Access.String()
-		if r.Method == http.MethodGet {
-			page.Place = placeOf(r.URL.Path)
-		}
-		// Without the names the page is still right.
-		if admins, err := s.opts.Services.Users.Admins(r.Context(), r.Principal); err == nil && len(admins) > 0 {
-			for i, name := range admins {
-				admins[i] = core.Visible(name, 60)
-			}
-			page.Admins = andMore(admins, 5) + map[bool]string{true: " is an admin and gives", false: " are admins. They give"}[len(admins) == 1]
-		}
-	case status == http.StatusInternalServerError && r.Method == http.MethodGet && !started(w):
-		page.Message = "Something in the console failed while it read " + cmp.Or(placeOf(r.URL.Path), "the page") + ". Nothing was changed. Scans go on."
-	}
-	if err := s.Render(w, r, status, "error", errorTitle(page), page); err != nil {
+	page := s.errorPage(w, r, status, e)
+	if err := s.Render(w, r, status, "error", page.Head, page); err != nil {
 		s.log.Error("the error page could not be made", "request", r.ID, "error", err)
 		http.Error(w, "Something went wrong inside the console.", http.StatusInternalServerError)
 	}
@@ -246,27 +218,75 @@ func decodeJSON(from io.Reader, v any) error {
 	return e
 }
 
-// errorTitle is the title of the window.
-func errorTitle(p ErrorPage) string {
-	switch {
-	case p.Status == http.StatusNotFound:
-		return "There is no page at this address."
-	case p.Limit != "":
-		return "This takes too long."
-	case p.Stopped:
-		return "Everything is stopped."
-	case p.Need != "" && p.Place != "":
-		return "Your role cannot open " + p.Place + "."
+// errorPage finds the words for an error.
+func (s *Server) errorPage(w http.ResponseWriter, r *Request, status int, e *core.Error) ErrorPage {
+	home := Button{Href: "/", Text: "Dashboard", Icon: "dash", Main: true}
+	again := Button{Href: r.URL.RequestURI(), Text: "Try again", Icon: "again", Main: true}
+	reads := r.Method == http.MethodGet
+	page := ErrorPage{Status: status, Head: "This did not work", Actions: []Button{home}, Support: true}
+	if message := strings.TrimSpace(e.Message); message != "" {
+		page.Lines = []string{message}
 	}
-	return "Error"
+	retry := func() {
+		if reads {
+			home.Main = false
+			page.Actions = []Button{again, home}
+		}
+	}
+	switch {
+	case errors.Is(e.Err, context.DeadlineExceeded) && reads:
+		page.Head, page.Lines, page.Support = "This takes too long", []string{"Nothing was changed."}, false
+		retry()
+		if len(r.URL.Query()) == 0 && (r.URL.Path == "/vulnerabilities" || r.URL.Path == "/machines") {
+			page.Lines = []string{"A filter makes it shorter."}
+		}
+	case errors.Is(e, core.ErrStopped):
+		page.Head, page.Support = "This was not started", false
+	case status == http.StatusNotFound:
+		page.Head, page.Lines, page.Support = "This page is not there", []string{"The address is wrong, or it was deleted."}, false
+		if r.Principal.Roles.Has(core.RoleViewer) {
+			page.Actions = append(page.Actions, Button{Href: "/vulnerabilities", Text: "Vulnerabilities"}, Button{Href: "/machines", Text: "Machines"})
+		}
+	case e.Code == core.CodeForbidden && r.Principal.UserID != "" && len(r.route.Access.roles) > 0 && !r.Principal.Roles.HasAny(r.route.Access.roles...):
+		page.Head, page.Lines, page.Support = "Your role does not allow this", []string{"It needs the role " + r.route.Access.String() + "."}, false
+		// Without the names the page is still right.
+		if admins, err := s.opts.Services.Users.Admins(r.Context(), r.Principal); err == nil && len(admins) > 0 {
+			for i, name := range admins {
+				admins[i] = core.Visible(name, 60)
+			}
+			page.Lines = append(page.Lines, "An administrator can change it: "+andMore(admins, 5)+".")
+		}
+	case e.Code == core.CodeForbidden:
+		page.Head, page.Support = "You cannot go on here", false
+	case status == http.StatusInternalServerError:
+		page.Head = "Something went wrong"
+		if reads {
+			page.Lines = []string{"Nothing was changed."}
+		}
+		retry()
+	case e.Code == core.CodeConflict:
+		page.Head, page.Support = "Something has changed meanwhile", false
+	case e.Code == core.CodeInvalid:
+		page.Head = "This cannot be read"
+	case e.Code == core.CodeUnavailable:
+		page.Head = "This is not possible now"
+		retry()
+	case e.Code == core.CodeTooMany:
+		page.Head, page.Support = "Too many requests", false
+		retry()
+	}
+	return page
 }
 
 // places are the parts of the console as a sentence names them.
 var places = map[string]string{
-	"/fixes": "the fixes", "/findings": "the findings", "/exceptions": "the exceptions", "/exceptions/new": "the form for a new exception", "/machines": "the machines", "/machines/new": "the form for a new machine", "/machines/import": "the import of a list", "/access": "the list of access", "/host-keys": "the host keys",
-	"/discovery": "the search for machines", "/scans": "the scans", "/scans/new": "the form for a new scan", "/stop": "the stop of everything", "/schedules": "the schedules", "/reports": "the reports", "/reports/new": "the form for a new report", "/reports/plans": "the planned reports", "/reports/templates": "the templates", "/reports/brands": "the brands",
+	"/fixes": "the fixes", "/vulnerabilities": "the vulnerabilities", "/findings": "the findings", "/exceptions": "the exceptions", "/exceptions/new": "the form for a new exception", "/machines": "the machines", "/machines/new": "the form for a new machine", "/machines/import": "the import of a list", "/access": "the list of access", "/host-keys": "the host keys",
+	"/discovery": "the search for machines", "/scans": "the scans", "/scans/new": "the form for a new scan", "/stop": "the stop of everything", "/schedules": "the schedules", "/reports": "the reports", "/reports/plans": "the plans of reports", "/reports/templates": "the templates",
+	"/scans/plans": "the plans", "/settings/logs": "the logs", "/settings/discovery": "the search for machines", "/settings/logins": "the logins", "/settings/logins/refused": "the logins that were refused", "/settings/logins/host-keys": "the host keys", "/settings/api": "API and screens",
+	"/settings/reports/brands": "the brands", "/settings/content/checks": "the checks", "/settings/content/review": "the review of a check", "/settings/content/links": "the links to own reports",
 	"/detections": "the detections", "/review": "the reviews", "/settings/users": "the users", "/settings/tokens": "the API tokens", "/credentials": "the SSH keys", "/settings/content": "the detection content",
-	"/settings/due-dates": "the due dates", "/settings/notifications": "the notifications", "/settings/reports": "the settings for reports", "/settings/audit": "the audit log",
+	"/settings/due-dates": "the due dates", "/settings/notifications": "the notifications", "/settings/audit": "the audit log",
+	"/settings/teams": "the teams", "/settings/walls": "the wall screens", "/settings/appearance": "the appearance", "/settings/about": "the page about the console", "/own-reports": "the own reports", "/own-reports/new": "the form for a new link", "/own-reports/import": "the import of links",
 }
 
 // placeOf names the part of the console that a path belongs to, "" for one

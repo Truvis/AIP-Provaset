@@ -31,14 +31,15 @@ func (s *Server) functions() template.FuncMap {
 		"link": func(url string) string { link, _ := core.SafeLink(url); return link },
 		// hostof is the host of a link, for its text.
 		"hostof": hostOf,
+		// siteof is the name of a known publisher, or the host.
+		"siteof": siteOf,
 
-		"num":    num,   // 3,258
-		"count":  count, // {{count 3 "finding" "findings"}} is "3 findings"
-		"add":    func(a, b int) int { return a + b },
-		"sub":    func(a, b int) int { return a - b },
-		"points": points,
-		"list":   func(v ...any) []any { return v },
-		"lower":  strings.ToLower,
+		"num":   num,   // 3,258
+		"count": count, // {{count 3 "finding" "findings"}} is "3 findings"
+		"add":   func(a, b int) int { return a + b },
+		"sub":   func(a, b int) int { return a - b },
+		"list":  func(v ...any) []any { return v },
+		"lower": strings.ToLower,
 		"lowerfirst": func(s string) string { // in the middle of a sentence
 			if s == "" {
 				return s
@@ -50,34 +51,32 @@ func (s *Server) functions() template.FuncMap {
 			return core.Visible(short, 60)
 		},
 
-		"day":         day,                                                         // 8 Nov, or 2 Jan 2027
-		"longday":     longDay,                                                     // 2 December 2026
-		"clock":       func(t time.Time) string { return t.UTC().Format("15:04") }, // 05:12
-		"moment":      moment,                                                      // today, 05:12 or 24 Dec, 16:20
-		"ago":         ago,                                                         // 9 days ago
-		"age":         age,                                                         // 18 hours
-		"isodate":     isoDate,                                                     // 2026-12-25, for a date field
-		"datetime":    func(t time.Time) string { return formatTime(t, "2006-01-02 15:04 UTC") },
+		"day":     day,                                                         // 8 Nov, or 2 Jan 2027
+		"longday": longDay,                                                     // 2 December 2026
+		"clock":   func(t time.Time) string { return t.UTC().Format("15:04") }, // 05:12
+		"moment":  momentIn,                                                    // today, 05:12 or 24 Dec, 16:20
+		// zone stands at the head of a column of times: ", UTC" while nobody knows the zone of
+		// the reader, and then nothing. zoneword is the same behind one time.
+		"zone":        func(now time.Time) string { return strings.Replace(zoneWord(now), " ", ", ", 1) },
+		"zoneword":    zoneWord,
+		"ago":         ago,                                                             // 9 days ago
+		"age":         age,                                                             // 18 hours
+		"isodate":     isoDate,                                                         // 2026-12-25, for a date field
 		"machinetime": func(t time.Time) string { return formatTime(t, time.RFC3339) }, // for <time datetime>
 
-		"verdict":    func(v any) string { return core.VerdictLabel(model.Verdict(fmt.Sprint(v))) },
-		"sentence":   sentence,
-		"status":     core.StatusLabel,
-		"resolution": core.ResolutionLabel,
-		"cause":      core.CauseLabel,
-		"work":       core.WorkLabel,
-		"fixkind":    core.FixKindLabel,
-		"system":     core.FixSystem,
-		"exception":  core.ExceptionKindLabel,
-		"fault":      core.FaultLabel,
-		"endreason":  core.EndReasonLabel,
-		"importance": importanceLabel,
-		"internet":   internetLabel,
-		"access":     core.AccessLabel,
-		"errorkind":  core.ErrorKindLabel,
-		"trouble":    core.TroubleLabel,
-		"nextstep":   core.NextStepLabel,
-		"scanstate":  core.ScanStateLabel,
+		"verdict":       func(v any) string { return core.VerdictLabel(model.Verdict(fmt.Sprint(v))) },
+		"sentence":      sentence,
+		"word":          word,
+		"withoutdomain": withoutDomain,
+		"resolution":    core.ResolutionLabel,
+		"cause":         core.CauseLabel,
+		"work":          core.WorkLabel,
+		"system":        core.FixSystem,
+		"exception":     core.ExceptionKindLabel,
+		"fault":         core.FaultLabel,
+		"importance":    importanceLabel,
+		"internet":      internetLabel,
+		"access":        core.AccessLabel,
 
 		// What the partials take. See components.go.
 		"shown":       shown,
@@ -85,14 +84,23 @@ func (s *Server) functions() template.FuncMap {
 		"due":         newDue,
 		"versions":    newVersions,
 		"version":     func(v string) Version { return Version{Same: core.Visible(v, 120)} },
+		"iconname":    s.icons.name,
+		"person":      func(name string) Person { p := newPerson(name, false); p.Large = true; return p },
+		"team":        func(name string) Person { return newPerson(name, true) },
+		"worker":      func(name string) Person { return newPerson(name, false) },
 		"mark":        func(text, icon, kind string) Mark { return Mark{Text: text, Icon: icon, Kind: kind} },
+		"chip":        func(text, icon, kind string) Chip { return Chip{Text: text, Icon: icon, Kind: kind} },
+		"point":       func(icon, text string) Point { return Point{icon, text} }, // for "what", with the title as icon
+		"taskstate":   core.TaskStateLabel,
 		"fingerprint": fingerprintBlocks,
-		"swatch":      func(c string) Swatch { return swatch(c) },
-		"filesize":    fileSize,
-		"marked":      marked,
-		"platform":    platformName,
-		"scope":       core.ExceptionScopeLabel,
-		"whyunfixed":  core.WhyUnfixedLabel,
+		"attackword":  attackWord, // {{template "attacks" (attackword .Attacks.Answer)}}
+		"trusted": func(key, by, kind string) Print {
+			return Print{Name: "Trusted host key", Sub: by, Key: fingerprintBlocks(key), Type: core.Visible(kind, 40), Tone: "d"}
+		},
+		"swatch":     func(c string) Swatch { return swatch(c) },
+		"filesize":   fileSize,
+		"marked":     marked,
+		"whyunfixed": core.WhyUnfixedLabel,
 		"noversion": func(f any) string {
 			switch f := f.(type) {
 			case core.Finding:
@@ -184,15 +192,37 @@ func days(now, t time.Time) int {
 	return int(core.DayOf(t).Time().Sub(core.DayOf(now).Time()) / (24 * time.Hour))
 }
 
-// moment is a time in a sentence or a table.
+// moment is a time in a table, in the zone of now: see readerNow. A list says once at the head
+// of its column when that is UTC, with {{zone $.Now}}. Everywhere else stands momentIn.
 func moment(now, t time.Time) string {
 	if t.IsZero() {
 		return "never"
 	}
-	if days(now, t) == 0 {
-		return "today, " + t.UTC().Format("15:04")
+	return dayOn(now, t) + ", " + t.In(now.Location()).Format("15:04")
+}
+
+// momentIn is a time that stands alone, so it says that it is UTC while nobody knows the zone.
+func momentIn(now, t time.Time) string {
+	if t.IsZero() {
+		return "never"
 	}
-	return day(now, t) + ", " + t.UTC().Format("15:04")
+	return moment(now, t) + zoneWord(now)
+}
+
+// dayOn is the day of a time in a few letters: "today", "24 Dec", "2 Jan 2027".
+func dayOn(now, t time.Time) string {
+	if daysFrom(now, t) == 0 {
+		return "today"
+	}
+	return dayAndMonth(now, t)
+}
+
+// dayAndMonth is the same without the word for today.
+func dayAndMonth(now, t time.Time) string {
+	if t = t.In(now.Location()); t.Year() != now.Year() {
+		return t.Format("2 Jan 2006")
+	}
+	return t.Format("2 Jan")
 }
 
 // ago says how many days have passed.
@@ -200,6 +230,8 @@ func ago(now, t time.Time) string {
 	switch n := -days(now, t); {
 	case t.IsZero():
 		return "never"
+	case core.InFuture(t, now):
+		return "still to come"
 	case n <= 0:
 		return "today"
 	default:
@@ -225,6 +257,22 @@ func sentence(s string) string {
 		return s
 	}
 	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+// publishers are the names of the places that detections and version data link to.
+// Another place has the name of its host.
+var publishers = map[string]string{
+	"openssh.com": "OpenSSH", "cve.org": "CVE record", "nvd.nist.gov": "NVD", "cisa.gov": "CISA",
+	"security-tracker.debian.org": "Debian tracker", "debian.org": "Debian", "ubuntu.com": "Ubuntu",
+	"access.redhat.com": "Red Hat", "redhat.com": "Red Hat", "security.alpinelinux.org": "Alpine", "alpinelinux.org": "Alpine",
+	"suse.com": "SUSE", "nginx.org": "nginx", "sudo.ws": "sudo", "openssl.org": "OpenSSL", "kernel.org": "Linux kernel",
+	"qualys.com": "Qualys", "blog.qualys.com": "Qualys", "github.com": "GitHub", "openwall.com": "Openwall",
+}
+
+// siteOf is the text of a link to a source: the name of who wrote it, or the host.
+func siteOf(url string) string {
+	host := strings.TrimPrefix(hostOf(url), "www.")
+	return cmp.Or(publishers[host], host)
 }
 
 func hostOf(url string) string {
@@ -304,8 +352,9 @@ func shown(f core.Finding) string {
 	return string(f.Shown())
 }
 
-// Mark is a state: an icon and a word. Kind is "", "attend" (ochre), "off"
-// or "strong". The partials "mark" and "icon" take it.
+// Mark is a state: an icon and a word. Kind is "attend" (amber, somebody should
+// look), "good" (green, for what is proven), "off" (quiet) or nothing. The
+// partials "mark" and "icon" take it.
 type Mark struct {
 	Text, Icon, Kind string
 	// Class is for the icon alone.
@@ -317,11 +366,8 @@ type Mark struct {
 type Host struct {
 	Href, Name string
 	Head, Tail []string
-	// Open is set in a list beside the panel: the address of the whole page.
-	Open string
-	Here bool
-	// Plain leaves the strong ink out, for the head of a group.
-	Plain bool
+	// Open is set in a list whose rows can open beside it.
+	Open bool
 }
 
 func newHost(name, href string) Host {
@@ -437,10 +483,11 @@ func fingerprintBlocks(s string) Fingerprint {
 	return Fingerprint{f.Prefix, append(f.Blocks, rest)}
 }
 
-// Command is a command to copy.
+// Command is a command to copy. Tall is set for one of several lines.
 type Command struct {
 	Parts []CommandPart
 	Label string
+	Tall  bool
 }
 
 // CommandPart is a piece of a command. Keep is set for a short word with a
@@ -455,8 +502,8 @@ var hyphened = regexp.MustCompile(`[^\s]*-[^\s]*`)
 // Whatever a name brings into a command is visible in it, also after somebody
 // has copied it.
 func newCommand(text string) Command {
-	c := Command{Label: "Copy"}
 	lines := strings.Split(text, "\n")
+	c := Command{Label: "Copy", Tall: len(lines) > 1}
 	for i, l := range lines {
 		lines[i] = core.Visible(l, 0)
 	}
@@ -476,50 +523,4 @@ func newCommand(text string) Command {
 		c.Parts = append(c.Parts, CommandPart{Text: text[at:]})
 	}
 	return c
-}
-
-// ownersText names the owners of a group in one line: "Platform, 2 more".
-type ownersText struct {
-	First string // "" is nobody
-	Two   string
-	Both  bool
-	More  int
-}
-
-func newOwners(list []core.OwnerCount) ownersText {
-	switch {
-	case len(list) == 0:
-		return ownersText{}
-	case len(list) == 1:
-		return ownersText{First: list[0].Owner}
-	case len(list) == 2 && list[0].Owner != "" && list[1].Owner != "" && len(list[0].Owner+list[1].Owner) < 16:
-		return ownersText{First: list[0].Owner, Two: list[1].Owner, Both: true}
-	}
-	return ownersText{First: list[0].Owner, More: len(list) - 1}
-}
-
-// parts says how many findings of a group have which verdict, the most urgent
-// first: "2 exposed, 1 accepted".
-type part struct {
-	N      int
-	Text   string
-	Strong bool
-}
-
-func parts(verdicts map[model.Verdict]int, accepted, alarms int) []part {
-	names := map[model.Verdict]string{model.VerdictExposed: "exposed", core.ExposedByVersion: "by version", model.VerdictPotential: "banner only",
-		model.VerdictAffectedExposureUnknown: "exposure unknown", model.VerdictVersionUnknown: "version unknown", model.VerdictAffectedNotExposed: "not exposed"}
-	var out []part
-	for _, v := range core.ShownVerdicts() {
-		if n := verdicts[v]; n > 0 {
-			out = append(out, part{n, cmp.Or(names[v], strings.ToLower(core.VerdictLabel(v))), v == model.VerdictExposed})
-		}
-	}
-	if accepted > 0 {
-		out = append(out, part{accepted, "accepted", false})
-	}
-	if alarms > 0 {
-		out = append(out, part{alarms, "false alarm", false})
-	}
-	return out
 }

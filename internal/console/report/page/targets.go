@@ -138,7 +138,7 @@ func (b *builder) overdue() Section {
 		case f.NotRun != "":
 			sure = cell(attend("An older scan"))
 		}
-		days, _ := f.Overdue(b.doc.AsOf)
+		days, _ := f.Overdue(b.doc)
 		t.Rows = append(t.Rows, Row{Cells: []Cell{cell(b.machine(f.Machine)...), cell(flaw(f.Fix.Package, f.Detection)...), cell(verdict(f.Verdict)), cell(owner(f.Owner)), cell(Span{Text: b.day(f.DueAt), Style: Whole}), cell(attend(num(days))), sure}})
 	}
 	s.Blocks = append(b.cut(n, len(list)), t)
@@ -153,7 +153,7 @@ func (b *builder) dueSoon() Section {
 	n := b.take(len(list))
 	t := &Table{Cols: []Col{{Head: "Machine", Share: 1}, {Head: "Finding", Share: 1}, {Head: "Verdict", Share: .6}, {Head: "Owner", Share: .4}, {Head: "Due", Fit: true}, {Head: "In days", Right: true, Fit: true}}}
 	for _, f := range list[:n] {
-		t.Rows = append(t.Rows, Row{Cells: []Cell{cell(b.machine(f.Machine)...), cell(flaw(f.Fix.Package, f.Detection)...), cell(verdict(f.Verdict)), cell(owner(f.Owner)), cell(Span{Text: b.day(f.DueAt), Style: Whole}), words(num(frozen.Days(b.doc.AsOf, f.DueAt)))}})
+		t.Rows = append(t.Rows, Row{Cells: []Cell{cell(b.machine(f.Machine)...), cell(flaw(f.Fix.Package, f.Detection)...), cell(verdict(f.Verdict)), cell(owner(f.Owner)), cell(Span{Text: b.day(f.DueAt), Style: Whole}), words(num(b.daysLeft(f.DueAt)))}})
 	}
 	return Section{Wide: true, Blocks: append(b.cut(n, len(list)), t)}
 }
@@ -168,6 +168,7 @@ func (b *builder) aging() Section {
 		most = max(most, a.All)
 	}
 	t := &Table{Cols: []Col{{Head: "Open for", Share: .3}, {Head: "Open findings", Share: 1}, {Head: "All", Right: true, Fit: true}, {Head: "Exposed", Right: true, Fit: true}}}
+	t.Data = &Data{Unit: "Open findings", Series: []Series{{Name: "Exposed", Fill: FillExposed}, {Name: "Other verdicts", Fill: FillOther}}}
 	for i, a := range ages {
 		name := num(a.From) + " to " + num(a.To)
 		switch {
@@ -176,6 +177,7 @@ func (b *builder) aging() Section {
 		case i == 0:
 			name += " days"
 		}
+		t.Data.add(name, a.Exposed, a.All-a.Exposed)
 		t.Rows = append(t.Rows, Row{Cells: []Cell{words(name), {Bar: exposedBar(a.Pair, most)}, number(a.All), number(a.Exposed)}})
 	}
 	return Section{Note: "Counted from the day a scan first saw the finding, or saw it again after it had been closed.", Blocks: []Block{Key{Items: []KeyItem{{FillExposed, "Exposed"}, {FillOther, "Other verdicts"}}}, t}}
@@ -191,7 +193,7 @@ func (b *builder) paused() Section {
 	if len(list) == 0 {
 		return Section{Empty: true, Blocks: []Block{say("None. No finding has an accepted risk or is called a false alarm.")}}
 	}
-	s := Section{Note: "Under an exception the clock stands still. They are in no number above."}
+	s := Section{Note: "Under an exception the clock stands still. They count neither as late nor as in time."}
 	t := &Table{Cols: []Col{{Head: "Machine", Share: 1}, {Head: "Finding", Share: 1}, {Head: "Why", Share: .6}, {Head: "Until", Fit: true}}}
 	n := b.take(len(list))
 	for _, f := range list[:n] {
@@ -300,7 +302,7 @@ func (b *builder) inForce() Section {
 				v = v.and(Span{Text: "Known exploited", Mark: MarkFlag})
 			}
 		}
-		t.Rows = append(t.Rows, Row{Cells: []Cell{aboutException(x), b.why(x), number(x.Covers), v, cell(Span{Text: b.day(x.Until), Style: Whole}), words(num(frozen.Days(b.doc.AsOf, x.Until)))}})
+		t.Rows = append(t.Rows, Row{Cells: []Cell{aboutException(x), b.why(x), number(x.Covers), v, cell(Span{Text: b.day(x.Until), Style: Whole}), words(num(b.daysLeft(x.Until)))}})
 	}
 	s.Blocks = append(b.cut(n, len(list)), t)
 	return s
@@ -364,7 +366,7 @@ func (b *builder) timeline() Section {
 	s := Section{Note: "One line is one exception."}
 	s.Blocks = []Block{Key{Items: []KeyItem{{FillInk, "In force now"}, {FillOther, "Ended"}, {FillHollow, "Allowed, not used"}}, Extra: "The darker line is " + b.local(b.doc.AsOf).Format("2 January")}, t}
 	if n := len(list) - most; n > 0 {
-		s.Blocks = append(s.Blocks, Para{Look: Small, Spans: text(quiet("And " + num(n) + " more, in " + ListFile(b.doc.Type) + "."))})
+		s.Blocks = append(s.Blocks, Para{Look: Small, Spans: text(quiet("And " + num(n) + " more, in " + b.file() + "."))})
 	}
 	return s
 }

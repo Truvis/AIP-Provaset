@@ -14,7 +14,7 @@ import (
 func TestExceptionAndDetectionFilters(t *testing.T) {
 	yes, no := true, false
 	x := ExceptionFilter{InForce: &no, Kind: ExceptionFalseAlarm, DetectionID: det, Scope: ScopeTag, Query: "own build & patch", Covers: &yes, EndsWithin: 14, EndedWithin: 60}
-	d := DetectionFilter{Query: "expat", Severity: model.LevelUnknown, Tier: model.TierT1, KEV: &yes, Reviewed: &no, Probe: &yes, Conditions: &no, Platform: "debian 12", Found: &yes, Origin: OriginFeed,
+	d := DetectionFilter{Query: "expat", Severity: model.LevelUnknown, Tier: model.TierT1, KEV: &yes, Attacks: AttackCodePublic, Reviewed: &no, Probe: &yes, Conditions: &no, Platform: "debian 12", Found: &yes, Origin: OriginFeed,
 		Group: "security", Product: "openssl", Type: "version", Tag: "code-execution"}
 	for _, v := range []any{x, d} {
 		r := reflect.ValueOf(v)
@@ -53,12 +53,12 @@ func TestExceptionAndDetectionFilters(t *testing.T) {
 // data.
 func TestWordsOfUnknown(t *testing.T) {
 	seen := map[UnknownWords]Fix{}
-	for _, f := range []Fix{{Kind: FixUnknown}, {Kind: FixUnknown, Package: "openssl"}, {Kind: FixBuild}, {Kind: FixRestart}, {Kind: FixStop}, {Kind: FixUnread}, {Kind: FixDisputed}} {
+	for _, f := range []Fix{{Kind: FixUnknown, Package: "openssl"}, {Kind: FixUnknown, Distro: "debian", Release: "12", Package: "openssl"}, {Kind: FixUnknown, Package: "confluence", Release: "all"}, {Kind: FixBuild}, {Kind: FixRestart}, {Kind: FixStop}, {Kind: FixUnread}, {Kind: FixDisputed}} {
 		w := WordsOfUnknown(f)
 		if other, twice := seen[w]; twice || w.State == "" || w.Text == "" || w.Lead == "" || w.Do == "" {
 			t.Errorf("%+v and %+v: %+v", f, other, w)
 		}
-		if seen[w] = f; strings.Contains(w.Text+w.Lead, "No vendor data") != (f == Fix{Kind: FixUnknown}) {
+		if seen[w] = f; strings.Contains(w.Text+w.Lead, "No vendor data") != (f.Kind == FixUnknown && f.Loose()) {
 			t.Errorf("%+v: %+v", f, w)
 		}
 	}
@@ -72,7 +72,8 @@ func TestWhyUnfixed(t *testing.T) {
 		{Finding{Fix: Fix{Kind: FixUpdate}}, ""},
 		{Finding{Fix: Fix{Kind: FixUnknown}, Verdict: model.VerdictVersionUnknown}, UnfixedNoData},
 		{Finding{Fix: Fix{Kind: FixUnknown}, Verdict: model.VerdictPotential}, UnfixedBanner},
-		{Finding{Fix: Fix{Kind: FixUnknown, Package: "openssl"}, Verdict: model.VerdictVersionUnknown}, UnfixedUndecided},
+		{Finding{Fix: Fix{Kind: FixUnknown, Package: "openssl"}, Verdict: model.VerdictVersionUnknown}, UnfixedNoData},
+		{Finding{Fix: Fix{Kind: FixUnknown, Distro: "debian", Release: "12", Package: "openssl"}, Verdict: model.VerdictVersionUnknown}, UnfixedUndecided},
 		{Finding{Fix: Fix{Kind: FixBuild}, Verdict: model.VerdictVersionUnknown}, UnfixedBuild},
 		{Finding{Fix: Fix{Kind: FixRestart}, Verdict: model.VerdictVersionUnknown}, UnfixedRestart},
 		{Finding{Fix: Fix{Kind: FixDisputed}, Verdict: model.VerdictVersionUnknown}, UnfixedDisputed},

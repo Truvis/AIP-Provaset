@@ -412,6 +412,7 @@ func (c *Content) matches(ctx context.Context, f core.DetectionFilter) (*searchL
 	if err != nil {
 		return nil, nil, err
 	}
+	attacks := c.marker(a)
 	var hit, rest []found
 	for i := range l.entries {
 		if i%4096 == 0 && ctx.Err() != nil {
@@ -419,6 +420,9 @@ func (c *Content) matches(ctx context.Context, f core.DetectionFilter) (*searchL
 		}
 		e := &l.entries[i]
 		if !match(e) {
+			continue
+		}
+		if f.Attacks != "" && attacks.of(e) != f.Attacks {
 			continue
 		}
 		n := open[e.id]
@@ -461,8 +465,13 @@ func (c *Content) Detections(ctx context.Context, p core.Principal, f core.Detec
 		}
 	}
 	end := min(start+page.Size(), len(list))
-	for _, x := range list[start:end] {
-		out.Items = append(out.Items, l.row(&l.entries[x.at], x.open))
+	if start < end {
+		attacks := c.marker(c.active.Load())
+		for _, x := range list[start:end] {
+			r := l.row(&l.entries[x.at], x.open)
+			r.Attacks = attacks.of(&l.entries[x.at])
+			out.Items = append(out.Items, r)
+		}
 	}
 	if end < len(list) {
 		out.Next = detectionCursor(out.Items[len(out.Items)-1])
@@ -667,6 +676,7 @@ func (c *Content) Detection(ctx context.Context, p core.Principal, id string) (c
 		all += n
 	}
 	d := core.DetectionDetail{Row: l.row(e, all), Detection: e.det, Tests: []model.TestResult{}, Severity: model.Severity{Label: e.severity}, References: []model.Reference{}, Platforms: []core.DetectionPlatform{}, First: first, Changed: changed}
+	d.Row.Attacks = c.marker(a).of(e)
 	add := func(row model.Row, x core.DetectionPlatform) {
 		x.Row = row
 		if row.Distro != "" {
@@ -817,11 +827,13 @@ func feedsOf(bundles []model.BundleInfo) []core.FeedStatus {
 	for _, b := range bundles {
 		f := by[b.Feed]
 		if f == nil {
-			f = &core.FeedStatus{Feed: b.Feed, URL: b.URL, Licence: b.Licence, ApprovedBy: []string{}, Platforms: []string{}, Problems: []string{}}
+			f = &core.FeedStatus{Feed: b.Feed, Kinds: []model.BundleKind{}, URL: b.URL, Licence: b.Licence, ApprovedBy: []string{}, Platforms: []string{}, Problems: []string{}}
 			by[b.Feed] = f
 			order = append(order, b.Feed)
 		}
-		f.Files++
+		if f.Files++; !slices.Contains(f.Kinds, b.Kind) {
+			f.Kinds = append(f.Kinds, b.Kind)
+		}
 		f.Rows += b.Rows
 		f.Skipped += len(b.Skipped)
 		problem := func(text string) {
@@ -851,15 +863,32 @@ func feedsOf(bundles []model.BundleInfo) []core.FeedStatus {
 		}
 		switch {
 		case b.ApprovedBy == "":
-			f.Unapproved++
+			if b.Kind == model.BundleRows { // nobody approves the lists about attacks
+				f.Unapproved++
+			}
 		case !slices.Contains(f.ApprovedBy, b.ApprovedBy):
 			f.ApprovedBy = append(f.ApprovedBy, b.ApprovedBy)
 		}
 		if b.Kind == model.BundleRows {
 			if !origin.Developing(b.Release) { // no machine runs the line that a distribution develops on
-				f.Platforms = append(f.Platforms, strings.TrimSpace(b.Distro+" "+b.Release))
+				release := b.Release
+				if release == model.ReleaseAll {
+					release = "" // one file has every version of a program or a system
+				}
+				f.Platforms = append(f.Platforms, strings.TrimSpace(b.Distro+" "+release))
 			}
-			if !readInFull(bundles, b) {
+			// What holds for every file of a feed is said once, and not for each of a hundred files.
+			once := func(text string) {
+				if !slices.Contains(f.Problems, text) {
+					problem(text)
+				}
+			}
+			switch {
+			case rows.FixesOnly(b.Feed):
+				once("it names only flaws that an update repairs. A machine can have flaws without an update, and no list here has them")
+			case b.Release == model.ReleaseAll || strings.HasPrefix(b.Distro, "windows-"):
+				once("it does not say which flaws have no repair yet. A machine can have flaws that no list here has")
+			case !readInFull(bundles, b):
 				problem(b.Path + ": the feed was not read in full, so a flaw without a row can still affect a machine")
 			}
 		}

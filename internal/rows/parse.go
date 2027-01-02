@@ -16,6 +16,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"provaset/internal/kernelparts"
+	"provaset/internal/makers"
 	"provaset/internal/model"
 )
 
@@ -74,9 +76,16 @@ type File struct {
 	subscription string
 	both         bool                      // the format is bothVersion
 	published    string                    // publishedAll, publishedLatest or ""
-	packages     map[string][]*packageLine // by lineKey, the line without a module first
+	packages     map[string][]*packageLine // by lineKey, the line without a module first. Nil when the lines are in shelf
+	shelf        *shelved                  // the lines of a file that was put on a shelf (need.go). Read both with table.at, File.each and File.about
 	meta         map[ID]Meta
 	kev          map[ID]KEV
+	threats      map[ID][]model.ThreatReport
+	publisher    string // of links to threat reports
+	attacks      *attackFile
+	notes        map[ID]*note
+	other        *other // of a file that is not about packages (makers.go)
+	kernel       *kernelparts.Map
 }
 
 // packageLine is what one feed says about one package, or about the package
@@ -155,7 +164,18 @@ func Parse(entry model.Bundle, raw []byte) (*File, error) {
 			return nil, err
 		}
 		return f, nil
-	case model.BundleRows, model.BundleMeta:
+	case model.BundleKernel:
+		var err error
+		if f.kernel, err = kernelparts.Parse(entry, raw); err != nil {
+			return nil, err
+		}
+		return f, nil
+	case model.BundleIntel:
+		if err := f.parseIntel(raw); err != nil {
+			return nil, err
+		}
+		return f, nil
+	case model.BundleRows, model.BundleMeta, model.BundleAttacks:
 	default:
 		return nil, fmt.Errorf("unknown kind %q", entry.Kind)
 	}
@@ -163,7 +183,17 @@ func Parse(entry model.Bundle, raw []byte) (*File, error) {
 		return nil, errors.New("the last line does not end with a line feed")
 	}
 	head, rest, _ := bytes.Cut(raw, []byte{'\n'})
-	if err := f.parseHeader(head); err != nil {
+	if format, ecosystem := peek(head); entry.Kind == model.BundleRows && format == makers.FormatVersion {
+		if err := f.parseOther(ecosystem, raw); err != nil {
+			return nil, err
+		}
+		return f, nil
+	}
+	parseHeader := f.parseHeader
+	if entry.Kind == model.BundleAttacks {
+		parseHeader = f.parseAttackHeader
+	}
+	if err := parseHeader(head); err != nil {
 		return nil, fmt.Errorf("header: %w", err)
 	}
 	lines := bytes.Count(rest, []byte{'\n'})
@@ -171,15 +201,18 @@ func Parse(entry model.Bundle, raw []byte) (*File, error) {
 		return nil, fmt.Errorf("the file has %d lines after the header, the index says %d", lines, entry.Records)
 	}
 	var err error
-	if entry.Kind == model.BundleRows {
+	switch entry.Kind {
+	case model.BundleRows:
 		err = f.parseRows(rest)
-	} else {
+	case model.BundleAttacks:
+		err = f.parseAttacks(rest)
+	default:
 		err = f.parseMeta(rest)
 	}
 	if err != nil {
 		return nil, err
 	}
-	if len(f.packages) == 0 && len(f.meta) == 0 {
+	if len(f.packages) == 0 && len(f.meta) == 0 && f.attacks.empty() {
 		return nil, fmt.Errorf("no line is usable, the first problem: %s", f.firstProblem())
 	}
 	return f, nil
@@ -202,7 +235,7 @@ func (f *File) skip(line int, name string, reason error) error {
 }
 
 // header is the first line of a rows or meta file, and the frame of the
-// signals file.
+// signals file and of a file with links to threat reports.
 type header struct {
 	Kind          model.BundleKind  `json:"kind"`
 	SchemaVersion string            `json:"schema_version"`
@@ -263,7 +296,7 @@ func (f *File) parseHeader(line []byte) error {
 func (f *File) checkHeader(h header) error {
 	e := f.Entry
 	version := formatVersion
-	if e.Kind == model.BundleRows && (h.SchemaVersion == rowsVersion || h.SchemaVersion == bothVersion) {
+	if e.Kind == model.BundleRows && (h.SchemaVersion == rowsVersion || h.SchemaVersion == bothVersion || f.other != nil) {
 		version = h.SchemaVersion
 	}
 	for _, c := range []struct{ name, got, want string }{
@@ -312,18 +345,8 @@ func (f *File) parseRows(data []byte) error {
 				pl.name = ""
 			}
 		} else {
-			pl, err = p.parse(line)
-			if err == nil && pl.binary && f.packageKind != model.PackageSource {
-				err = errors.New("package_kind stands in the header, and the line repeats it")
-			}
-			if err == nil && f.published == "" && pl.published != nil {
-				err = errors.New("published needs published in the header")
-			}
-			if err == nil && pl.subscribers != nil && (f.subscription == "" || !f.both) {
-				err = fmt.Errorf("subscribers needs a subscription in the header, in a file of version %s", bothVersion)
-			}
-			if err == nil && f.subscription == "" && slices.ContainsFunc(pl.groups, func(g group) bool { return g.kind == groupSubscription }) {
-				err = errors.New("fixed_subscription needs a subscription in the header")
+			if pl, err = p.parse(line); err == nil {
+				err = f.fits(pl)
 			}
 		}
 		if pl.name != "" {
@@ -346,6 +369,21 @@ func (f *File) parseRows(data []byte) error {
 		}
 		return nil
 	})
+}
+
+// fits reports what a line says that the header of its file does not allow.
+func (f *File) fits(pl *packageLine) error {
+	switch {
+	case pl.binary && f.packageKind != model.PackageSource:
+		return errors.New("package_kind stands in the header, and the line repeats it")
+	case f.published == "" && pl.published != nil:
+		return errors.New("published needs published in the header")
+	case pl.subscribers != nil && (f.subscription == "" || !f.both):
+		return fmt.Errorf("subscribers needs a subscription in the header, in a file of version %s", bothVersion)
+	case f.subscription == "" && slices.ContainsFunc(pl.groups, func(g group) bool { return g.kind == groupSubscription }):
+		return errors.New("fixed_subscription needs a subscription in the header")
+	}
+	return nil
 }
 
 // compareBool puts false before true.
@@ -375,6 +413,7 @@ func describe(l *packageLine) string {
 type lineParser struct {
 	scheme  string
 	checked map[string]error
+	trusted bool // the line was checked before: its versions are not tested again
 	dec     *jsontext.Decoder
 	ids     []ID // memory for the ids of many lines
 }
@@ -760,6 +799,9 @@ func (p *lineParser) complete(out *packageLine) error {
 
 // version checks the form of a version and runs its boundary tests.
 func (p *lineParser) version(v string) error {
+	if p.trusted {
+		return nil
+	}
 	err, done := p.checked[v]
 	if done {
 		return err

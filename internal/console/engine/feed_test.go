@@ -40,19 +40,42 @@ func feedSet(t testing.TB, version int64, files map[string][]string, edit ...fun
 		loaded = append(loaded, rows.Loaded{Entry: e, File: f, Status: model.BundleCurrent})
 		s.Index.Bundles = append(s.Index.Bundles, e)
 	}
-	complete := true
+	complete, not := true, false
 	for name, lines := range files {
+		if name == "programs" { // the kind that every Linux machine needs beside its packages
+			load(model.Bundle{Kind: model.BundleRows, Distro: name, Release: "all", Complete: &not},
+				`{"kind":"rows","schema_version":"1.3","distro":"programs","release":"all","ecosystem":"program","package_kind":"binary","scheme":"early2","feed":"test-feed","feed_time":"%s","url":"https://feed.example/{id}","licence":"CC0-1.0"}`, lines)
+			continue
+		}
 		if name == "meta" {
 			load(model.Bundle{Kind: model.BundleMeta, Year: "2099"}, `{"kind":"meta","schema_version":"1.0","year":"2099","feed":"test-feed","feed_time":"%s","url":"https://feed.example/{id}","licence":"CC0-1.0"}`, lines)
 			continue
 		}
 		distro, release, _ := strings.Cut(name, " ")
+		if distro == "attacks" { // "attacks cisa-kev": read on the day before the start
+			e := model.Bundle{Kind: model.BundleAttacks, Feed: release, FeedTime: read, URL: "https://list.example/{id}", Licence: "CC0-1.0", Records: len(lines)}
+			e.Path = model.BundlePath(e)
+			text := fmt.Sprintf(`{"kind":"attacks","schema_version":"1.0","feed":%q,"feed_time":%q,"url":%q,"licence":"CC0-1.0","read_on":%q}`, release, read.Format(time.RFC3339), e.URL, read.Format(time.DateOnly)) + "\n" + strings.Join(append(lines, ""), "\n")
+			e.SHA256 = fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprint(version, text))))
+			f, err := rows.Parse(e, []byte(text))
+			no(t, err)
+			loaded = append(loaded, rows.Loaded{Entry: e, File: f, Status: model.BundleCurrent})
+			s.Index.Bundles = append(s.Index.Bundles, e)
+			continue
+		}
+		eco := "deb"
+		if distro == "rhel" {
+			eco = "rpm"
+		}
 		load(model.Bundle{Kind: model.BundleRows, Distro: distro, Release: release, Complete: &complete},
-			`{"kind":"rows","schema_version":"1.0","distro":"`+distro+`","release":"`+release+`","ecosystem":"deb","package_kind":"source","feed":"test-feed","feed_time":"%s","url":"https://feed.example/{id}","licence":"CC0-1.0","subscription":"Example Pro"}`, lines)
+			`{"kind":"rows","schema_version":"1.0","distro":"`+distro+`","release":"`+release+`","ecosystem":"`+eco+`","package_kind":"source","feed":"test-feed","feed_time":"%s","url":"https://feed.example/{id}","licence":"CC0-1.0","subscription":"Example Pro"}`, lines)
 	}
 	s.Rows = rows.New(loaded, s.Index)
 	return s
 }
+
+// ofPrograms is a line about a program that no machine of the tests has.
+var ofPrograms = []string{`{"package":"example-server","name":"Example Server","ranges":[{"introduced":"1.0","fixed":"1.2","ids":["2099-0900"]}]}`}
 
 // disk is a mounted file system of a Debian machine.
 type disk struct {
@@ -124,7 +147,7 @@ func TestVersionData(t *testing.T) {
 	openssl := `{"package":"openssl","fixed":{"3.0.13-1":["2099-0001","2099-0002"]},"fixed_subscription":{"3.0.14-1":["2099-0003"]},"unfixed":["2099-0004"],"undetermined":["2099-0005"]}`
 	meta := []string{`{"id":"2099-0001","title":"First flaw","severity":"critical","references":[{"url":"https://example.org/1","kind":"advisory"}]}`, `{"id":"2099-0002","title":"Second flaw","severity":"low"}`}
 	b := newBench(t, onDisk)
-	b.set = feedSet(t, 1, map[string][]string{"debian 12": {openssl}, "meta": meta})
+	b.set = feedSet(t, 1, map[string][]string{"debian 12": {openssl}, "meta": meta, "programs": ofPrograms})
 	b.start()
 	m, d := b.disk("web-01")
 	d.write("12", "libssl3 openssl 3.0.11-1", "openssl openssl 3.0.11-1", "vim vim 9.0-1")
@@ -268,7 +291,7 @@ func TestVersionData(t *testing.T) {
 	d.write("13", "libssl3 openssl 3.5.0-1", "openssl openssl 3.5.0-1", "vim vim 9.1-1")
 	b.scan(m)
 	machine = b.read(m)
-	if machine.VersionState != core.VersionNone || !strings.Contains(machine.Versions.Text(), "no version data for debian 13") {
+	if machine.VersionState != core.VersionNone || !strings.Contains(machine.Versions.Text(), "no version data for Debian 13") {
 		t.Errorf("a release without data: %+v", machine.Versions)
 	}
 	for _, id := range []string{"CVE-2099-0003", "CVE-2099-0005", "CVE-2099-0007"} {
@@ -292,7 +315,7 @@ func TestReleaseWithoutSupport(t *testing.T) {
 		x.Platforms = []model.PlatformSupport{{Distro: "debian", Release: "10", EndOfSupport: "2024-06-30", URL: "https://example.org/"}, {Distro: "debian", Release: "12", EndOfSupport: "2028-06-30", URL: "https://example.org/"}}
 	}
 	b := newBench(t, onDisk)
-	b.set = feedSet(t, 1, map[string][]string{"debian 10": {`{"package":"openssl","fixed":{"1.1-1":["2099-0001"]}}`}, "debian 12": {`{"package":"openssl","fixed":{"1.1-1":["2099-0001"]}}`}}, ended)
+	b.set = feedSet(t, 1, map[string][]string{"debian 10": {`{"package":"openssl","fixed":{"1.1-1":["2099-0001"]}}`}, "debian 12": {`{"package":"openssl","fixed":{"1.1-1":["2099-0001"]}}`}, "programs": ofPrograms}, ended)
 	b.start()
 	m, d := b.disk("old")
 	d.write("10", "libssl openssl 1.1-1")
@@ -314,6 +337,24 @@ func TestReleaseWithoutSupport(t *testing.T) {
 	b.says(m, "after the upgrade", "PLATFORM-EOL resolved exposed release supported_release")
 	if machine := b.read(m); machine.EndOfSupport != "" || machine.Versions.Open() {
 		t.Errorf("the machine after the upgrade %+v", machine.Versions)
+	}
+}
+
+// TestAKindThatTheContentLacks: nothing is open, and nobody has looked for programs outside of packages.
+func TestAKindThatTheContentLacks(t *testing.T) {
+	b := newBench(t, onDisk)
+	b.set = feedSet(t, 1, map[string][]string{"debian 12": {`{"package":"openssl","fixed":{"1.1-1":["2099-0001"]}}`}})
+	b.start()
+	m, d := b.disk("clean")
+	d.write("12", "libssl openssl 1.1-1")
+	b.scan(m)
+	machine := b.read(m)
+	if v := machine.Versions; machine.VersionState != core.VersionPartial || len(v.Reasons) != 1 || !strings.Contains(v.Reasons[0], "no version data about programs and libraries") {
+		t.Errorf("a machine is called checked in full: %+v", v)
+	}
+	status := b.content.status()
+	if len(status.Kinds) != 4 || status.Kinds[0].Files != 1 || status.Kinds[1].Files != 0 {
+		t.Errorf("what the content holds: %+v", status.Kinds)
 	}
 }
 

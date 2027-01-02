@@ -2,15 +2,21 @@
 // tables and drawings. It knows the words and nothing about HTML or PDF: both
 // writers draw the same Page, so they cannot show different numbers.
 //
-// The look is the approved one of design/report-docs. Red means exposed and
-// ochre means not checked or late. The colour of a brand is for the names of
-// the sections and for one line, never for data (decision U11).
+// The look is that of design/500/paper-*.html and design/paper.css. Red means
+// exposed, a violet grey an old version, and ochre means not checked or late.
+// The colour of a brand is for the head of the first page and for the names of
+// the sections, never for data (decision U11).
 package page
+
+import "strings"
 
 // Page is a report that is ready to be drawn.
 type Page struct {
 	Title, Subtitle string
-	Brand           Brand
+	// Cover are the paragraphs of a note below the title, by the person who made
+	// the report.
+	Cover []string
+	Brand Brand
 	// State is the short line about the time of the data, for the head of the
 	// following pages.
 	State    string
@@ -22,6 +28,56 @@ type Page struct {
 	// Rows is how many rows of the lists are shown, TotalRows how many there
 	// are.
 	Rows, TotalRows int
+	// Outline are the sections as they were asked for. Sections has those that
+	// found nothing in one.
+	Outline []Outlined
+	// Says and More are the answer in the head of a type whose sections have
+	// none. Front says what stands there. Own is set for a report whose parts
+	// somebody chose: its title is in the head, and every part stays whole.
+	Says string
+	More []Span
+	Own  bool
+	// Dots are the machines in the head of the management report, one dot for
+	// each, nil for other types and for many machines.
+	Dots *Dots
+	// Short are four facts about the data below the head.
+	Short []Short
+	// Plain is the look of design A, for the types of core.ReportKinds: a line with Title and
+	// Date above every page, Says and More below it on the first one, and no cover. Source
+	// stands at the end and says what the report rests on.
+	Plain  bool
+	Date   string
+	Source []Span
+}
+
+// Lead is the name of a section in front of its only sentence.
+func (s Section) Lead() string {
+	if strings.HasSuffix(s.Name, "?") || strings.HasSuffix(s.Name, "!") {
+		return s.Name + " "
+	}
+	return s.Name + ". "
+}
+
+// ShortState is State for the head of a page. A name that is too long for one
+// line is cut, and the date never is.
+func (p *Page) ShortState(fits func(string) bool) string {
+	if fits(p.State) {
+		return p.State
+	}
+	date := p.State[max(strings.LastIndex(p.State, "State of "), 0):]
+	name := []rune(p.Brand.Name)
+	for n := len(name) - 1; n > 0; n-- {
+		if s := strings.TrimSpace(string(name[:n])) + " [...] " + date; fits(s) {
+			return s
+		}
+	}
+	return date
+}
+
+// Outlined is a section with the number of its rows.
+type Outlined struct {
+	Key, Name   string
+	Rows, Total int
 }
 
 // Brand is the head of the first page.
@@ -42,6 +98,17 @@ type Section struct {
 	// Empty marks a section that has one sentence, which says that there is
 	// nothing to list.
 	Empty bool
+	// Doubt is why such a sentence can be wrong: machines were not checked. The
+	// sentence has it behind it, and the remark when several stand together.
+	Doubt string
+	// Brief is a table of the first rows for a section whose blocks need pages. A
+	// slide shows it in their place.
+	Brief *Table
+	// File says which file has the whole list, "" when no file has it.
+	File string
+	// Rows is how many rows of its list the section shows, Total how many there
+	// are. Both are 0 for a section without a list.
+	Rows, Total int
 }
 
 // Block is a piece of a section. The types below are all there are.
@@ -75,6 +142,14 @@ const (
 	MarkNoVersion Mark = "noversion"
 	MarkBanner    Mark = "banner"
 	MarkFlag      Mark = "flag"
+	// The five answers to "does it apply here", with the icons of the pages.
+	MarkYes        Mark = "yes"
+	MarkNotChecked Mark = "not_checked"
+	MarkOnlyIf     Mark = "only_if"
+	MarkProtected  Mark = "protected"
+	MarkNotInUse   Mark = "not_in_use"
+	// MarkAttacked says that attackers use it.
+	MarkAttacked Mark = "attacked"
 )
 
 // Span is text of one style. Text is plain: the writer escapes it. All text
@@ -86,10 +161,12 @@ type Span struct {
 	Mark  Mark   // drawn in front of the text
 }
 
-// Line is one line of a cell or of a note. It wraps when it is too long.
+// Line is one line of a cell or of a note. It wraps when it is too long. Code is a command
+// to copy: it stands in a box of its own.
 type Line struct {
 	Spans []Span
 	Small bool
+	Code  bool
 }
 
 // Fact is a name and what it is.
@@ -126,8 +203,28 @@ const (
 // Figure is a number with what it counts.
 type Figure struct{ Number, Label string }
 
+// Levels are the severities side by side, each with its number, its colour and its name.
+type Levels []Level
+
+// Level is one of them.
+type Level struct {
+	N    int
+	Name string
+	Fill Fill
+}
+
 // Figures are up to four of them side by side.
 type Figures []Figure
+
+// Asks are requests for a decision, numbered, in a box of their own. Foot says
+// where they come from.
+type Asks struct {
+	Items []AskItem
+	Foot  string
+}
+
+// AskItem is one request: what to do, and why.
+type AskItem struct{ Do, Why string }
 
 // Heading is a small heading inside of a section.
 type Heading struct{ Text string }
@@ -144,13 +241,22 @@ type Fill string
 // The fills.
 const (
 	FillExposed Fill = "exposed" // red
+	FillVersion Fill = "version" // violet grey, half filled
 	FillOther   Fill = "other"   // grey
 	FillAttend  Fill = "attend"  // ochre
+	FillDone    Fill = "done"    // green: in time
 	FillInk     Fill = "ink"
 	FillHollow  Fill = "hollow" // a frame
 	FillNothing Fill = "nothing"
 	// FillLine is a thin line in the middle: there was nothing to check.
 	FillLine Fill = "line"
+	// The five severities and what nobody has rated.
+	FillCritical Fill = "critical"
+	FillHigh     Fill = "high"
+	FillMedium   Fill = "medium"
+	FillLow      Fill = "low"
+	FillInfo     Fill = "info"
+	FillNotRated Fill = "not_rated"
 )
 
 // Key explains the fills of the drawing below it.
@@ -180,8 +286,15 @@ type Bar struct {
 	Now  float64
 }
 
-// Cell is a cell of a table: text, a bar or a square.
+// Badge is a word on a field of a colour: the severity of a row.
+type Badge struct {
+	Text string
+	Fill Fill
+}
+
+// Cell is a cell of a table: text, a badge, a bar or a square.
 type Cell struct {
+	Badge  Badge
 	Lines  []Line
 	Bar    *Bar
 	Square Fill
@@ -230,6 +343,29 @@ type Table struct {
 	Rows []Row
 	// Narrow keeps it from using the whole width. Tight is for a calendar.
 	Narrow, Tight bool
+	// Name is what the table lists, for a reader that is told and sees no heading.
+	Name string
+	// Data are the numbers behind the bars, nil when there are none.
+	Data *Data
+}
+
+// Data are the numbers behind a drawing. PowerPoint draws them by itself, so
+// that people can change them.
+type Data struct {
+	// Unit is what the numbers count: "Machines". A chart without it can be read
+	// as anything.
+	Unit   string
+	Names  []string // of the places on the axis
+	Series []Series
+	// Stacked says that the series are parts of one number.
+	Stacked bool
+}
+
+// Series is one kind of number, one for each name.
+type Series struct {
+	Name   string
+	Fill   Fill
+	Values []int
 }
 
 // Chart is a drawing with one axis of time below several plots. Label says in
@@ -254,6 +390,9 @@ type Plot struct {
 	Events []Event
 	// Ends are the labels at the right of the plot.
 	Ends []End
+	// Data are the numbers of the line or of the columns, nil when a plot has
+	// none that a chart of an office program could take.
+	Data *Data
 }
 
 // Event is a thin upright line with a name.
@@ -275,7 +414,7 @@ type Column struct {
 	Fill                  Fill
 }
 
-// Dot is a marked point of a line, with its value.
+// Dot is a marked point of a line, with its value. Without a fill it is the value alone.
 type Dot struct {
 	X, Y  float64
 	Fill  Fill
@@ -344,6 +483,8 @@ func (Facts) block()       {}
 func (Answer) block()      {}
 func (Para) block()        {}
 func (Figures) block()     {}
+func (Levels) block()      {}
+func (Asks) block()        {}
 func (Heading) block()     {}
 func (Columns) block()     {}
 func (Note) block()        {}

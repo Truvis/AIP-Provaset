@@ -57,6 +57,9 @@ type sshServer struct {
 	// files replaces the real files and commands: the machine has these files
 	// and nothing else.
 	files map[string]string
+	// says is what a command of files writes to its standard error besides the usual
+	// words.
+	says string
 	// endsAfter cuts the connection instead of an answer when so many commands
 	// were asked for in it, 0 never.
 	endsAfter int
@@ -105,7 +108,7 @@ func (s *sshServer) serve(conn net.Conn) {
 	for _, k := range s.hostKeys {
 		cfg.AddHostKey(k)
 	}
-	silent, strange, files, endsAfter := s.silent, s.strange, s.files, s.endsAfter
+	silent, strange, files, endsAfter, says := s.silent, s.strange, s.files, s.endsAfter, s.says
 	cfg.ServerVersion = s.version
 	s.mu.Unlock()
 	_, chans, reqs, err := ssh.NewServerConn(conn, cfg)
@@ -140,7 +143,7 @@ func (s *sshServer) serve(conn net.Conn) {
 					out, code := inFiles(files, p.Command)
 					io.WriteString(ch, out)
 					if code != 0 {
-						io.WriteString(ch.Stderr(), "stat: cannot statx 'x': No such file or directory\n")
+						io.WriteString(ch.Stderr(), "stat: cannot statx 'x': No such file or directory\n"+says)
 					}
 					ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{code}))
 					return
@@ -504,16 +507,24 @@ func TestConnectionThatBreaks(t *testing.T) {
 	if was.Verdict != model.VerdictExposed || was.State != core.FindingOpen {
 		t.Fatalf("the finding: %+v", was)
 	}
-	all := int(srv.commands.Load())
-	if all < 4 {
-		t.Fatalf("a scan has %d commands", all)
-	}
 	// The package was updated since, so a scan that is read to its end closes the
 	// finding, and only such a scan.
 	srv.change(func() {
 		srv.files = maps.Clone(srv.files)
 		srv.files["/var/lib/dpkg/status"] = strings.ReplaceAll(srv.files["/var/lib/dpkg/status"], "2.36-9", "2.36-9+deb12u3")
 	})
+	// Less is asked about a machine without a flaw, so the commands of such a scan are counted.
+	twin := serveSSH(t, hostKey(t))
+	twin.change(func() { twin.authorized, twin.files = publicKey(t, r.key), srv.files })
+	other := r.ssh("db-02", twin.addr, r.key)
+	r.approve(other)
+	if x := r.one(other); x.State != core.TargetCompleted || x.Counts.Exposed != 0 {
+		t.Fatalf("the scan that is counted: %+v", x)
+	}
+	all := int(twin.commands.Load())
+	if all < 4 {
+		t.Fatalf("a scan has %d commands", all)
+	}
 	for n := 1; n <= all; n++ {
 		r.wait(time.Hour)
 		srv.change(func() { srv.endsAfter = n })

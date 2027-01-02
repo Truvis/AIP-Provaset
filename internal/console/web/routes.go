@@ -143,6 +143,11 @@ var openRoutes = []string{
 	"POST /setup",
 	"GET /login",
 	"POST /login",
+	// The colours of the organisation, which the page for signing in needs.
+	"GET /appearance/{file}",
+	// A wall screen has a key of its own and no session (routes_wall.go).
+	"GET /wall",
+	"GET /wall/open",
 }
 
 // API tells whether the route belongs to the JSON API. Its errors are JSON
@@ -152,7 +157,7 @@ func (r Route) API() bool { return strings.HasPrefix(r.Pattern, "/api/") }
 // limited tells whether the route is a page that has to be ready within
 // Options.PageLimit. Files take as long as they take.
 func (r Route) limited() bool {
-	return r.Method == http.MethodGet && !r.API() && !strings.HasSuffix(r.Pattern, "/export") && !strings.Contains(r.Pattern, "/files/") && r.Pattern != "/reports/draft"
+	return r.Method == http.MethodGet && !r.API() && !strings.HasSuffix(r.Pattern, "/export") && !strings.HasSuffix(r.Pattern, "/file") && r.Pattern != "/tasks/calendar" && !strings.Contains(r.Pattern, "/files/") && r.Pattern != "/reports/data/{what}"
 }
 
 func (r Route) name() string { return r.Method + " " + r.Pattern }
@@ -223,28 +228,42 @@ func checkRoutes(routes []Route) error {
 	return errors.Join(problems...)
 }
 
+// area is a part of the table with a name. Each has a file of its own,
+// routes_<area>.go, next to it the handlers and a file in testdata/routes with
+// who may do what.
+type area struct {
+	name   string
+	routes []Route
+}
+
+func (s *Server) areas() []area {
+	return []area{
+		{"system", s.systemRoutes()},
+		{"account", s.accountRoutes()},
+		{"look", s.frameRoutes()},
+		{"dashboard", slices.Concat(s.dashboardRoutes(), s.moved(s.dashboardMoved()))},
+		{"vulnerabilities", slices.Concat(s.vulnerabilityRoutes(), s.moved(s.vulnerabilitiesMoved()))},
+		{"machines", slices.Concat(s.machineRoutes(), s.moved(s.machinesMoved()))},
+		{"scans", slices.Concat(s.scanRoutes(), s.moved(s.scansMoved()))},
+		{"reports", slices.Concat(s.reportRoutes(), s.moved(s.reportsMoved()))},
+		{"settings", slices.Concat(s.settingRoutes(), s.moved(s.settingsMoved()))},
+		{"wall", s.wallRoutes()},
+		{"api", s.apiRoutes()},
+		{"api_reports", s.customReportAPI()},
+		{"api_work", s.workRoutes()},
+		{"api_logs", s.logRoutes()},
+		{"api_attacks", s.attackRoutes()},
+	}
+}
+
 // Routes returns the whole table, one area after the other. The matrix test
 // and the comparison with docs/openapi.yaml read it.
-//
-// Each area has a file of its own, routes_<area>.go, with the routes and next
-// to it the handlers.
 func (s *Server) Routes() []Route {
-	return slices.Concat(
-		s.systemRoutes(),
-		s.accountRoutes(),
-		s.dashboardRoutes(),
-		s.findingRoutes(),
-		s.machineRoutes(),
-		s.credentialRoutes(),
-		s.scanRoutes(),
-		s.scheduleRoutes(),
-		s.discoveryRoutes(),
-		s.reportRoutes(),
-		s.detectionRoutes(),
-		s.reviewRoutes(),
-		s.settingRoutes(),
-		s.apiRoutes(),
-	)
+	var all []Route
+	for _, a := range s.areas() {
+		all = append(all, a.routes...)
+	}
+	return all
 }
 
 // Short names for the tables.
@@ -256,8 +275,11 @@ const (
 )
 
 var (
-	viewer   = Need(core.RoleViewer)
-	operator = Need(core.RoleOperator)
-	reviewer = Need(core.RoleReviewer)
-	admin    = Need(core.RoleAdmin)
+	viewer      = Need(core.RoleViewer)
+	contributor = Need(core.RoleContributor)
+	operator    = Need(core.RoleOperator)
+	reviewer    = Need(core.RoleReviewer)
+	admin       = Need(core.RoleAdmin)
+	// auditor is for the audit log, which an admin reads too.
+	auditor = Need(core.RoleAdmin, core.RoleAuditor)
 )

@@ -1,7 +1,9 @@
 package core
 
 import (
+	"context"
 	"encoding/base64"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -121,6 +123,13 @@ func EndOf(f *model.Finding, setting bool) (fix Fix, pkg, installed, fixed strin
 	}
 	pkg, installed, fixed = f.Package, f.InstalledVersion, f.FixedVersion
 	row := f.MatchedRow
+	if row == nil && len(f.Affected) > 0 && f.Origin != nil && f.Origin.Row != nil {
+		// Rows about programs and libraries outside of packages, Windows and devices name
+		// the repaired version in the finding: their files have another form than a Row.
+		own := *f.Origin.Row
+		own.Fixed = fixed
+		row = &own
+	}
 	if row == nil {
 		fix.Kind = FixUnknown
 		if f.Origin != nil && f.Origin.Row != nil {
@@ -131,6 +140,9 @@ func EndOf(f *model.Finding, setting bool) (fix Fix, pkg, installed, fixed strin
 			fix.Kind = FixRelease
 		} else if f.Verdict == model.VerdictVersionUnknown && len(f.Notes) > 0 {
 			fix.Kind = kindOfNote(f.Notes[0])
+		}
+		if fix.Loose() {
+			fix.Package = pkg // so that OpenSSH and nginx of which nobody knows more are two things
 		}
 		return fix, pkg, installed, fixed
 	}
@@ -169,6 +181,34 @@ func EndOf(f *model.Finding, setting bool) (fix Fix, pkg, installed, fixed strin
 	return fix, pkg, installed, fixed
 }
 
+// EndedWords are the texts about something that gets no security fixes any more: what
+// it is called in the chain of checks, what is so there, the verdict in one sentence,
+// and what stands where the update would.
+type EndedWords struct{ Name, Text, Answer, Lead, Do string }
+
+// EndedSupport reports whether an id is that of the finding about something that gets no
+// security fixes any more. It is no flaw with a number.
+func EndedSupport(id string) bool {
+	return id == model.PlatformEOLID || id == model.ModelEOLID || strings.HasPrefix(id, model.ProgramEOLID+"-")
+}
+
+// WordsOfEnded returns them for a finding of the kind FixRelease. id tells a release from
+// a model of a device and from a program.
+func WordsOfEnded(id string) EndedWords {
+	if id == model.PlatformEOLID || id == "" {
+		return EndedWords{"Release", "It gets no security fixes for everybody any more.",
+			"The public support of this release has ended. New flaws in it get no fix for everybody, and the version data does not name all of them.",
+			"This release gets no security fixes for everybody any more.", "Move to a release that still gets them, or accept the risk with a reason and an end date."}
+	}
+	what := "program"
+	if id == model.ModelEOLID {
+		what = "device"
+	}
+	return EndedWords{"Support", "Its maker publishes no repairs any more.",
+		"The support of this " + what + " has ended. New flaws in it get no fix, and the version data does not name all of them.",
+		"This " + what + " gets no security fixes any more.", "Replace it, remove it, or accept the risk with a reason and an end date."}
+}
+
 // kindOfNote reads from the first note of a finding with an unknown version what
 // would end it. The scanner has sentences for that and no words. These are the
 // ones that are about something else than the installed build, and a test holds
@@ -190,6 +230,8 @@ func kindOfNote(note string) FixKind {
 		return FixNewer
 	case strings.HasPrefix(note, "a live patch with the fix is installed "):
 		return FixLivePatch
+	case strings.Contains(note, "the data of Provaset "), strings.Contains(note, ": the maker names no repaired version for this branch"):
+		return FixUnknown // a program, a system or a device: its build is no stranger, the data is silent (internal/makers)
 	}
 	return FixBuild
 }
@@ -226,7 +268,10 @@ func WordsOfUnknown(f Fix) UnknownWords {
 			"The vendor names a fix for subscribers of an older version. The installed one is newer and comes from the archive for everybody. Newer version data can settle it. There is nothing to install because of this finding."}
 	case f.Kind == FixLivePatch:
 		return UnknownWords{"Patched while it runs, perhaps.", "A live patch with the fix is installed.", "Look whether the live patch is loaded.", "On the machine, \"kpatch list\" says which patches are loaded. The next kernel with the fix and a restart end this finding for good."}
-	case f.Kind == FixUnknown && f.Package != "":
+	case f.Kind == FixUnknown && !f.Loose() && f.Release == model.ReleaseAll:
+		return UnknownWords{"Not in the data.", "The data has no statement about this version.", "Nothing is known about this version.",
+			"Makers often say nothing about an older branch. Move to a version that the maker still looks after, ask him, or accept the risk with a reason and an end date."}
+	case f.Kind == FixUnknown && !f.Loose():
 		return UnknownWords{"Not decided.", "The vendor names the flaw and has no answer yet.", "The vendor has not decided yet.", "Ask the vendor, or accept the risk with a reason and an end date."}
 	}
 	return UnknownWords{"Cannot be compared.", "No vendor data fits this build.", "No fixed version is known for this release.", "Ask the vendor, or accept the risk with a reason and an end date."}
@@ -281,12 +326,19 @@ type FixGroup struct {
 	// Findings is how many the update closes, Detections how many different
 	// ones, Exposed how many of the findings are exposed and ByVersion how
 	// many of them by version alone. No finding is in both.
-	Findings   int         `json:"findings"`
-	Detections int         `json:"detections"`
-	Exposed    int         `json:"exposed"`
-	ByVersion  int         `json:"by_version"`
-	KEV        bool        `json:"kev"`
-	Priority   model.Level `json:"priority"`
+	Findings   int  `json:"findings"`
+	Detections int  `json:"detections"`
+	Exposed    int  `json:"exposed"`
+	ByVersion  int  `json:"by_version"`
+	KEV        bool `json:"kev"`
+	// Attacks is the most urgent of the four answers for the flaws of the group:
+	// used, exploit code public, not known, no report found. KEV is true when it is
+	// the first one.
+	Attacks  Attack      `json:"attacks"`
+	Priority model.Level `json:"priority"`
+	// Restart is what has to start again before the update counts. Only an update
+	// has one.
+	Restart *Restart `json:"restart,omitempty"`
 	// DueAt is the earliest target date in the group.
 	DueAt time.Time `json:"due_at,omitzero"`
 	// Owners are the owners of its machines, the one with the most first.
@@ -299,6 +351,96 @@ type FixGroup struct {
 	// on its machines, for the command that updates them. Only Findings.Fix
 	// sets it. Empty when it is not known, and no command is then shown.
 	Installed []string `json:"installed,omitempty"`
+	// Care says who takes care of it on these machines. Only Findings.Fixes and
+	// Findings.Fix set it.
+	Care *FixCare `json:"care,omitempty"`
+	// InUse says what of it is in use. Only InUse.ToFix sets it.
+	InUse *FixUse `json:"in_use,omitempty"`
+}
+
+// FixCare is how far open tasks take care of an update, on the machines that a list or a
+// page is about. A task for 2 of 48 machines is not the task for all, and a task about
+// machines of others is none for these.
+type FixCare struct {
+	// Task is the open task with the most of the machines. InTask is how many of them an
+	// open task has, Waiting those of them that were reported as installed and wait for a
+	// scan. The others have nobody.
+	Task    *TaskRef `json:"task,omitempty"`
+	InTask  int      `json:"machines_in_task"`
+	Waiting int      `json:"machines_waiting"`
+	// Whole is true when Task has every machine and none beside them. Only then is a button
+	// for the task a button for what the row shows.
+	Whole bool `json:"whole_task"`
+}
+
+// careOf finds the care for some groups of fixes of a filter, by their key.
+func careOf(ctx context.Context, r Reader, f FindingFilter, groups []FixGroup) (map[string]FixCare, error) {
+	out := make(map[string]FixCare, len(groups))
+	keys := make([]string, len(groups))
+	for i, g := range groups {
+		keys[i] = g.Key
+	}
+	open, err := r.TasksOfFixes(ctx, keys)
+	if err != nil || len(open) == 0 {
+		return out, err
+	}
+	ids := make([]string, len(open))
+	for i, t := range open {
+		ids[i] = t.ID
+	}
+	places, err := r.TaskPlaces(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	// Which of the machines of the tasks are machines of the filter that need the fix.
+	on, busy := map[string][]TaskPlace{}, map[string]bool{}
+	for _, p := range places {
+		if p.Left {
+			on[p.TaskID], busy[p.MachineID] = append(on[p.TaskID], p), true
+		}
+	}
+	narrow := f
+	narrow.Fixes, narrow.Machines = []string{}, slices.Collect(maps.Keys(busy))
+	if len(f.Machines) > 0 {
+		narrow.Machines = slices.DeleteFunc(slices.Clone(f.Machines), func(id string) bool { return !busy[id] })
+	}
+	for _, t := range open {
+		narrow.Fixes = append(narrow.Fixes, t.Fix.WorkedKeys()...)
+	}
+	needs := map[[2]string]bool{}
+	if len(narrow.Machines) > 0 {
+		cells, err := r.GroupCells(ctx, narrow, ByFix, ByMachine)
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range cells {
+			needs[[2]string{c.Key, c.Sub}] = needs[[2]string{c.Key, c.Sub}] || c.N > 0
+		}
+	}
+	for _, g := range groups {
+		care, cared, waiting, most := FixCare{}, map[string]bool{}, map[string]bool{}, 0
+		for _, t := range open {
+			if t.FixKey != g.Key || !t.State.Open() {
+				continue
+			}
+			here := 0
+			for _, p := range on[t.ID] {
+				if needs[[2]string{g.Key, p.MachineID}] {
+					here++
+					if cared[p.MachineID] = true; t.State == TaskWaiting {
+						waiting[p.MachineID] = true
+					}
+				}
+			}
+			if here > most {
+				ref := t.Ref()
+				most, care.Task, care.Whole = here, &ref, here == len(on[t.ID]) && here >= g.Machines
+			}
+		}
+		care.InTask, care.Waiting = len(cared), len(waiting)
+		out[g.Key] = care
+	}
+	return out, nil
 }
 
 // FixCounts are numbers about the groups of a filter.
@@ -409,7 +551,7 @@ func WhyUnfixedOf(f Finding) (why WhyUnfixed, ok bool) {
 		return UnfixedNewer, true
 	case f.Fix.Kind == FixLivePatch:
 		return UnfixedLivePatch, true
-	case f.Fix.Package != "": // only a feed that has no answer names one
+	case !f.Fix.Loose(): // only a feed that has no answer names a release
 		return UnfixedUndecided, true
 	}
 	return UnfixedNoData, true
@@ -464,7 +606,14 @@ type SettingFix struct {
 	SideEffect string `json:"side_effect,omitempty"`
 	// Exposed is the number of findings that it would take the exposure from.
 	Exposed int `json:"exposed"`
+	// OnDisk are more exposed findings, on mounted disks. A scan reads the setting there,
+	// and it cannot see whether a second server runs without it, so the finding stays
+	// exposed.
+	OnDisk int `json:"on_disk,omitempty"`
 }
+
+// needsInstances reports whether an answer about a mitigation needs the list of what runs.
+func needsInstances(m model.Mitigation) bool { return strings.Contains(m.Expr, "_instance(") }
 
 // SettingOf describes a mitigation of a detection. The number of findings is
 // for the caller.
@@ -532,8 +681,13 @@ func Highest(eco model.Ecosystem, versions []string, compare model.CompareFunc) 
 // FixSystem names the system of a fix for people: "Debian 12". It is "" for a
 // product that no distribution ships.
 func FixSystem(f Fix) string {
-	names := map[string]string{"debian": "Debian", "ubuntu": "Ubuntu", "rhel": "RHEL", "rocky": "Rocky Linux", "almalinux": "AlmaLinux", "alpine": "Alpine", "centos": "CentOS", "ol": "Oracle Linux", "amzn": "Amazon Linux"}
+	names := map[string]string{"debian": "Debian", "ubuntu": "Ubuntu", "rhel": "RHEL", "rocky": "Rocky Linux", "almalinux": "AlmaLinux", "almalinux-kitten": "AlmaLinux Kitten", "alpine": "Alpine", "centos": "CentOS", "ol": "Oracle Linux", "amzn": "Amazon Linux",
+		"fedora": "Fedora", "sles": "SLES", "sles_sap": "SLES for SAP", "sled": "SLED", "sl-micro": "SL Micro", "sle-micro": "SLE Micro", "opensuse-leap": "openSUSE Leap", "opensuse-tumbleweed": "openSUSE Tumbleweed",
+		"azurelinux": "Azure Linux", "mariner": "Azure Linux"}
 	name, ok := names[f.Distro]
+	if f.Release == model.ReleaseAll {
+		return name
+	}
 	if !ok {
 		name = Visible(f.Distro, 40)
 	}
@@ -572,6 +726,16 @@ func UpdateOf(f Fix, installed []string) (command, note string) {
 	return "", none + " Install the package that depends on the newest kernel of this kind."
 }
 
+// ToUpgrade are those of the installed packages of an update that an upgrade moves
+// to the fix, for a command that has several updates in it. A kernel of Debian and
+// Ubuntu is not one of them: its next version has another package name.
+func ToUpgrade(f Fix, installed []string) []string {
+	if f.Ecosystem != model.EcosystemDeb || !slices.ContainsFunc(installed, kernels.Named) {
+		return installed
+	}
+	return slices.DeleteFunc(slices.Clone(installed), func(name string) bool { return !kernels.Brings(name) })
+}
+
 // UpdateCommand is the command that installs the newest version of the given
 // binary packages on a machine, for a person to copy (decision U18). It is
 // made of names that the console knows the form of, and never of text from
@@ -592,7 +756,14 @@ func UpdateCommand(eco model.Ecosystem, distro, release string, packages []strin
 	case model.EcosystemDeb:
 		return "sudo apt-get update && sudo apt-get install --only-upgrade " + names
 	case model.EcosystemRPM:
-		if major == "7" {
+		switch {
+		case distro == "sl-micro" || distro == "sle-micro":
+			return "sudo transactional-update pkg update " + names
+		case distro == "sles" || distro == "sles_sap" || distro == "sled" || strings.HasPrefix(distro, "opensuse"):
+			return "sudo zypper update " + names
+		case distro == "azurelinux" || distro == "mariner":
+			return "sudo tdnf update " + names
+		case major == "7" || distro == "amzn" && major == "2":
 			return "sudo yum update " + names
 		}
 		return "sudo dnf upgrade " + names

@@ -139,6 +139,7 @@ func init() {
 	enum(core.FindingStates())
 	enum(append(core.ShownVerdicts(), model.VerdictNotAffected, model.VerdictNotApplicable))
 	enum(model.Levels())
+	enum(model.DataKinds())
 	enum(core.WorkStates())
 	enum(core.ExceptionKinds())
 	enum(core.ExceptionScopes())
@@ -147,22 +148,63 @@ func init() {
 	enum(core.Importances())
 	enum(core.Reaches())
 	enum(core.ScanStates())
-	enum(targetStates)
-	enum(core.CadenceKinds())
-	enum(core.ReportTypes())
+	enum(core.TargetStates())
+	enum(append(core.CadenceKinds(), core.CadenceOnce))
+	enum(core.AllReportTypes())
+	enum(core.ReportDetails())
+	enum(core.BasketKinds())
 	enum(core.EventKinds())
 	enum(core.Causes())
 	enum(core.FixKinds())
+	enum(core.RestartKinds())
+	enum([]core.PortsState{core.PortsRead, core.PortsNotAsked, core.PortsUnread})
+	enum(core.ProgramWhys())
+	enum([]core.AnswerChange{core.AnswerNew, core.AnswerGone, core.AnswerAnother})
+	enum(core.ContentsKinds())
+	enum(core.ContentsSteps())
+	enum(model.UseStates())
+	enum(model.UseHows())
+	enum(model.Reaches())
+	enum([]model.ToFixStart{model.StartMachine, model.StartPrograms})
 	enum(core.ErrorKinds())
 	enum(core.Codes())
 	enum([]core.ScanKind{core.KindScan, core.KindAccess})
 	enum([]core.ScanTrigger{core.TriggerManual, core.TriggerSchedule, core.TriggerAPI})
 	enum([]core.AccessKind{core.AccessSSH, core.AccessWeb, core.AccessRootfs})
-	enum([]core.ReportFormat{core.FormatHTML, core.FormatPDF, core.FormatCSV, core.FormatXLSX, core.FormatJSON, core.FormatZIP})
+	enum(core.AllReportFormats())
 	enum([]core.ReportState{core.ReportQueued, core.ReportRunning, core.ReportReady, core.ReportFailed})
 	enum([]core.Origin{core.OriginDetection, core.OriginFeed})
 	enum([]core.PrincipalKind{core.KindUser, core.KindToken, core.KindSystem})
 	enum([]core.HostKeyStatus{core.HostKeyNone, core.HostKeyWaiting, core.HostKeyApproved, core.HostKeyChanged, core.HostKeyRefused})
+	enum(core.StartViews())
+	enum(core.Catalogue())
+	enum(core.TaskStates())
+	enum([]core.TaskKind{core.TaskUpdate, core.TaskSetting})
+	enum([]core.TaskMachineState{core.MachineLeft, core.MachineProven, core.MachineAccepted, core.MachineGone})
+	enum([]core.TaskEventKind{core.TaskCreated, core.TaskMoved, core.TaskAssigned, core.TaskDated, core.TaskTicket, core.TaskGrew, core.TaskJoined, core.TaskProved, core.TaskBack, core.TaskNotFixed, core.TaskEnded})
+	enum(core.WatchKinds())
+	enum(core.InboxKinds())
+	enum([]core.RequestKind{core.RequestDate, core.RequestOwner})
+	enum(core.GroupBys())
+	enum(core.DueSpans())
+	enum(core.BoardStates())
+	enum(core.ActivityKinds())
+	enum(core.ActivityScanKinds())
+	enum(core.FilterPages())
+	enum(core.Palettes())
+	enum(core.Modes())
+	enum(core.Densities())
+	enum([]core.Near{core.NearExposed, core.NearUnknown})
+	enum(core.LinkTargets())
+	enum(core.LogKinds())
+	enum(core.LogLevels())
+	enum(core.LogResults())
+	enum(core.LogGroupBys())
+	enum([]core.LogChangeKind{core.LogLost, core.LogAgain, core.LogVerdict, core.LogBroken, core.LogRepair, core.LogSlower, core.LogGone, core.LogNew})
+	enum(model.WhyAnswers())
+	enum(model.WhyMarks())
+	enum(core.LinkKinds())
+	enum([]core.AnswerCase{core.AnswerNoMachine, core.AnswerNotScanned, core.AnswerAttacked, core.AnswerExposed, core.AnswerByVersion, core.AnswerUndecided, core.AnswerGaps, core.AnswerClean})
 	enum([]core.DiscoveryState{core.DiscoveryQueued, core.DiscoveryRunning, core.DiscoveryCompleted, core.DiscoveryFailed, core.DiscoveryCancelled, core.DiscoveryInterrupted})
 }
 
@@ -205,7 +247,7 @@ func (s *schemas) of(t reflect.Type) any {
 		return ordered{{"type", "string"}}
 	case reflect.Bool:
 		return ordered{{"type", "boolean"}}
-	case reflect.Int, reflect.Int64, reflect.Uint8:
+	case reflect.Int, reflect.Int64, reflect.Uint8, reflect.Uint64:
 		return ordered{{"type", "integer"}}
 	case reflect.Float64:
 		return ordered{{"type", "number"}}
@@ -243,7 +285,7 @@ func (s *schemas) object(t reflect.Type) any {
 				add(f.Type)
 				continue
 			}
-			if tag == "-" {
+			if tag == "-" || !f.IsExported() {
 				continue
 			}
 			if tag == "" {
@@ -298,7 +340,11 @@ func describeAPI(t *testing.T, routes []Route) []byte {
 			case strings.Contains(text, "Repeat it"):
 				p = append(p, pair{"schema", ordered{{"type", "array"}, {"items", ordered{{"type", "string"}}}}}, pair{"explode", true})
 			case name == "limit":
-				p = append(p, pair{"schema", ordered{{"type", "integer"}, {"minimum", 1}, {"maximum", core.MaxPageSize}, {"default", core.DefaultPageSize}}})
+				usual := core.DefaultPageSize
+				if strings.Contains(text, "The usual number is 200") { // the lines of a log
+					usual = core.MaxLogPage
+				}
+				p = append(p, pair{"schema", ordered{{"type", "integer"}, {"minimum", 1}, {"maximum", core.MaxPageSize}, {"default", usual}}})
 			default:
 				p = append(p, pair{"schema", ordered{{"type", "string"}}})
 			}

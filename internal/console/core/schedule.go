@@ -18,9 +18,11 @@ const (
 	// CadenceMonthlyWeekday is a weekday of the month, "the first Sunday".
 	CadenceMonthlyWeekday CadenceKind = "monthly_weekday"
 	CadenceQuarterly      CadenceKind = "quarterly" // January, April, July and October
+	// CadenceOnce is one time, on Cadence.On. It is for scans, and a report has no such plan.
+	CadenceOnce CadenceKind = "once"
 )
 
-// CadenceKinds returns every kind.
+// CadenceKinds returns every kind that repeats.
 func CadenceKinds() []CadenceKind {
 	return []CadenceKind{CadenceHours, CadenceDaily, CadenceWeekly, CadenceMonthly, CadenceMonthlyWeekday, CadenceQuarterly}
 }
@@ -100,6 +102,8 @@ type Cadence struct {
 	// counts.
 	Hour   int `json:"hour,omitempty"`
 	Minute int `json:"minute,omitempty"`
+	// On is the day for once, in the calendar of Zone.
+	On Day `json:"on,omitempty"`
 	// Zone is an IANA time zone, for example "Europe/Berlin".
 	Zone string `json:"zone,omitempty"`
 }
@@ -107,10 +111,14 @@ type Cadence struct {
 // Check reports every problem of the cadence.
 func (c Cadence) Check() error {
 	var p Problems
-	if !slices.Contains(CadenceKinds(), c.Kind) {
+	if c.Kind != CadenceOnce && !slices.Contains(CadenceKinds(), c.Kind) {
 		return Invalidf("cadence", "Pick every few hours, daily, weekly, monthly or quarterly.")
 	}
 	switch c.Kind {
+	case CadenceOnce:
+		if _, err := time.Parse(time.DateOnly, string(c.On)); err != nil {
+			p.Addf("on", "Choose a day.")
+		}
 	case CadenceHours:
 		if c.Hours < 1 || c.Hours > 23 {
 			p.Addf("hours", "The number of hours must be from 1 to 23.")
@@ -181,13 +189,15 @@ type Schedule struct {
 	// being scanned then are finished.
 	LatestStart *TimeOfDay `json:"latest_start,omitempty"`
 	Strict      bool       `json:"strict"`
-	Enabled     bool       `json:"enabled"`
-	NextRunAt   time.Time  `json:"next_run_at,omitzero"`
-	LastRunAt   time.Time  `json:"last_run_at,omitzero"`
+	// Care is how much its scans ask of a machine, "" for normal.
+	Care      CareProfile `json:"care,omitempty"`
+	Enabled   bool        `json:"enabled"`
+	NextRunAt time.Time   `json:"next_run_at,omitzero"`
+	LastRunAt time.Time   `json:"last_run_at,omitzero"`
 	// LastScanID is the scan of the last run, when it still exists.
 	LastScanID string `json:"last_scan_id,omitempty"`
 	// SkippedAt is set when the last run that was due did not start, and
-	// SkipReason says why. A run that starts clears both.
+	// SkipReason says why, in the past. A run that starts clears both.
 	SkippedAt  time.Time `json:"skipped_at,omitzero"`
 	SkipReason string    `json:"skip_reason,omitempty"`
 	CreatedBy  Actor     `json:"created_by"`
@@ -206,9 +216,22 @@ type ScheduleInput struct {
 	Tags       []string `json:"tags,omitempty"`
 	Cadence    Cadence  `json:"cadence,omitempty"`
 	// LatestStart is nil for no limit.
-	LatestStart *TimeOfDay `json:"latest_start,omitempty"`
-	Strict      bool       `json:"strict,omitempty"`
-	Enabled     bool       `json:"enabled,omitempty"`
+	LatestStart *TimeOfDay  `json:"latest_start,omitempty"`
+	Strict      bool        `json:"strict,omitempty"`
+	Care        CareProfile `json:"care,omitempty"`
+	Enabled     bool        `json:"enabled,omitempty"`
+	// Once is for a form that can be sent twice: see NewScan.Once. The name does not count,
+	// because the form makes one that is free.
+	Once bool `json:"-"`
+}
+
+// SkippedByStop is the reason of a run that was due while everything was stopped. It is read
+// later, also after the stop, so it says what was and not what is.
+const SkippedByStop = "All scans were stopped."
+
+// Over reports whether the one time of a schedule has come and a scan has started.
+func (s Schedule) Over() bool {
+	return s.Cadence.Kind == CadenceOnce && !s.Enabled && !s.LastRunAt.IsZero()
 }
 
 // Schedules manages scan schedules. All methods need operator.

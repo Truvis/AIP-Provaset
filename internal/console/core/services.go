@@ -24,6 +24,23 @@ type Services struct {
 	Destinations Destinations
 	Audit        Audit
 	Dashboard    Dashboard
+	Appearances  Appearances
+	Teams        Teams
+	Tasks        Tasks
+	Comments     Comments
+	Inbox        Inbox
+	Requests     Requests
+	Groups       Groups
+	Activity     Activity
+	Start        Start
+	Walls        Walls
+	OwnReports   OwnReports
+	Attacks      Attacks
+	Logs         Logs
+	// InUse is what machines run and what of it is in use.
+	InUse InUse
+	// Vulnerabilities is the area with one row for each thing to fix (design A).
+	Vulnerabilities Vulnerabilities
 }
 
 // NewUnimplementedServices returns services that all answer with an error of
@@ -31,25 +48,40 @@ type Services struct {
 // built.
 func NewUnimplementedServices() Services {
 	return Services{
-		Setup:        UnimplementedSetup{},
-		Auth:         UnimplementedAuth{},
-		Users:        UnimplementedUsers{},
-		Tokens:       UnimplementedTokens{},
-		Machines:     UnimplementedMachines{},
-		Credentials:  UnimplementedCredentials{},
-		HostKeys:     UnimplementedHostKeys{},
-		Scans:        UnimplementedScans{},
-		Schedules:    UnimplementedSchedules{},
-		Findings:     UnimplementedFindings{},
-		Exceptions:   UnimplementedExceptions{},
-		Targets:      UnimplementedTargets{},
-		SavedFilters: UnimplementedSavedFilters{},
-		Content:      UnimplementedContent{},
-		Reviews:      UnimplementedReviews{},
-		Reports:      UnimplementedReports{},
-		Discoveries:  UnimplementedDiscoveries{},
-		Destinations: UnimplementedDestinations{},
-		Audit:        UnimplementedAudit{},
-		Dashboard:    UnimplementedDashboard{},
+		Setup:           UnimplementedSetup{},
+		Auth:            UnimplementedAuth{},
+		Users:           UnimplementedUsers{},
+		Tokens:          UnimplementedTokens{},
+		Machines:        UnimplementedMachines{},
+		Credentials:     UnimplementedCredentials{},
+		HostKeys:        UnimplementedHostKeys{},
+		Scans:           UnimplementedScans{},
+		Schedules:       UnimplementedSchedules{},
+		Findings:        UnimplementedFindings{},
+		Exceptions:      UnimplementedExceptions{},
+		Targets:         UnimplementedTargets{},
+		SavedFilters:    UnimplementedSavedFilters{},
+		Content:         UnimplementedContent{},
+		Reviews:         UnimplementedReviews{},
+		Reports:         UnimplementedReports{},
+		Discoveries:     UnimplementedDiscoveries{},
+		Destinations:    UnimplementedDestinations{},
+		Audit:           UnimplementedAudit{},
+		Dashboard:       UnimplementedDashboard{},
+		Appearances:     UnimplementedAppearances{},
+		Teams:           UnimplementedTeams{},
+		Tasks:           UnimplementedTasks{},
+		Comments:        UnimplementedComments{},
+		Inbox:           UnimplementedInbox{},
+		Requests:        UnimplementedRequests{},
+		Groups:          UnimplementedGroups{},
+		Activity:        UnimplementedActivity{},
+		Start:           UnimplementedStart{},
+		Walls:           UnimplementedWalls{},
+		OwnReports:      UnimplementedOwnReports{},
+		Attacks:         UnimplementedAttacks{},
+		Logs:            UnimplementedLogs{},
+		Vulnerabilities: UnimplementedVulnerabilities{},
+		InUse:           UnimplementedInUse{},
 	}
 }

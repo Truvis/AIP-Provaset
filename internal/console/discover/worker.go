@@ -13,6 +13,9 @@ import (
 	"time"
 
 	"provaset/internal/console/core"
+	"provaset/internal/console/runlog"
+	"provaset/internal/model"
+	"provaset/internal/outside/sweep"
 )
 
 const (
@@ -48,7 +51,7 @@ func (w worker) Prepare(ctx context.Context) error {
 
 func (w worker) Run(ctx context.Context) error {
 	for {
-		id, run := w.s.next(ctx)
+		id, run, wait := w.s.next(ctx)
 		if id != "" {
 			if err := w.s.search(run, ctx, id); err != nil && ctx.Err() == nil {
 				w.s.log.Error("discovery", "run", id, "error", err)
@@ -56,26 +59,42 @@ func (w worker) Run(ctx context.Context) error {
 			w.s.done()
 			continue
 		}
+		var opens <-chan time.Time
+		if wait > 0 {
+			opens = time.After(min(wait, time.Minute)) // the clock can be set
+		}
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-w.s.wake:
+		case <-opens:
 		}
 	}
 }
 
-// next takes the oldest run out of the queue.
-func (s *Service) next(ctx context.Context) (id string, run context.Context) {
+// next takes the oldest run out of the queue whose network may be searched now.
+// When all have to wait, it says for how long.
+func (s *Service) next(ctx context.Context) (id string, run context.Context, wait time.Duration) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if len(s.waiting) == 0 || ctx.Err() != nil {
-		return "", nil
+	if ctx.Err() != nil {
+		return "", nil, 0
 	}
-	id, s.waiting = s.waiting[0], s.waiting[1:]
-	s.running = id
-	// A stop of everything ends the run like a cancel.
-	run, s.cancel = s.gate.Hold(ctx)
-	return id, run
+	now := s.now()
+	for i, w := range s.waiting {
+		if left := w.from.Sub(now); left > 0 {
+			if wait == 0 || left < wait {
+				wait = left
+			}
+			continue
+		}
+		s.waiting = slices.Delete(s.waiting, i, i+1)
+		s.running = w.id
+		// A stop of everything ends the run like a cancel.
+		run, s.cancel = s.gate.Hold(ctx)
+		return w.id, run, 0
+	}
+	return "", nil, wait
 }
 
 func (s *Service) done() {
@@ -92,20 +111,32 @@ func (s *Service) search(run, life context.Context, id string) (err error) {
 	if err != nil {
 		return err
 	}
-	d.State, d.StartedAt = core.DiscoveryRunning, s.time()
+	d.State, d.StartedAt, d.Step = core.DiscoveryRunning, s.time(), core.DiscoveryFinding
 	if err := s.store.Update(life, func(tx core.Tx) error { return tx.UpdateDiscovery(life, d) }); err != nil {
 		return err
 	}
-	failure := s.connect(run, &d)
+	log := runlog.New(core.RunLog{Kind: core.LogDiscovery, ObjectID: d.ID, Name: d.Network, Engine: model.EngineVersion, StartedAt: d.StartedAt, Level: core.LogNormal})
+	failure := s.sweep(run, &d, log)
+	d.Step = ""
 	switch {
 	case failure == nil:
 		d.State = core.DiscoveryCompleted
 	case life.Err() != nil:
-		d.State = core.DiscoveryInterrupted
+		d.State, d.Stop = core.DiscoveryInterrupted, core.StopEnded
 	case run.Err() != nil:
-		d.State = core.DiscoveryCancelled
+		d.State, d.Stop = core.DiscoveryCancelled, core.StopPerson
+	case errors.Is(failure, sweep.ErrSilent):
+		d.State, d.Stop = core.DiscoveryFailed, core.StopSilent
+		what := "1 device that answered before is silent now, and that can be because of the search. Look at it"
+		if d.Silent != 1 {
+			what = fmt.Sprintf("%d devices that answered before are silent now, and that can be because of the search. Look at them", d.Silent)
+		}
+		d.Error = "The search stopped by itself. " + what + " before you search this network again."
+	case errors.Is(failure, errHours):
+		d.State, d.Stop = core.DiscoveryFailed, core.StopHours
+		d.Error = "The hours in which this network may be searched were over before the search was done. Search it again, or a smaller part of it."
 	default:
-		d.State, d.Error = core.DiscoveryFailed, core.AsError(failure).Message
+		d.State, d.Stop, d.Error = core.DiscoveryFailed, core.StopFault, core.AsError(failure).Message
 		s.log.Error("discovery", "run", id, "error", failure)
 	}
 	d.FinishedAt = s.time()
@@ -116,8 +147,20 @@ func (s *Service) search(run, life context.Context, id string) (err error) {
 		if err := tx.UpdateDiscovery(last, d); err != nil {
 			return err
 		}
+		if err := tx.SaveRunLog(last, logOf(d, log)); err != nil {
+			return err
+		}
+		if s.keep > 0 {
+			if _, err := tx.DeleteDiscoveryRecords(last, d.FinishedAt.Add(-s.keep)); err != nil {
+				return err
+			}
+		}
 		e := core.System("discovery").Entry(d.FinishedAt, actionEnd, object(d))
-		e.Details = map[string]string{"state": string(d.State), "addresses": strconv.Itoa(d.Done), "answered": strconv.Itoa(d.Found)}
+		e.Details = map[string]string{"state": string(d.State), "addresses": strconv.Itoa(d.Done), "answered": strconv.Itoa(d.Found),
+			"name": d.Name, "profile": string(d.Profile), "contacts": strconv.Itoa(d.Contacts)}
+		if d.Stop != "" {
+			e.Details["stopped"] = string(d.Stop)
+		}
 		if d.State != core.DiscoveryCompleted {
 			e.Outcome = core.OutcomeFailed
 		}
@@ -125,111 +168,28 @@ func (s *Service) search(run, life context.Context, id string) (err error) {
 	})
 }
 
-// connect tries every port of every address with an even pause between two
-// tries. It changes the numbers of d and stores them and the hosts as it goes.
-func (s *Service) connect(ctx context.Context, d *core.Discovery) (err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			err = fmt.Errorf("the search failed: %v", r)
-		}
-	}()
-	network, err := netip.ParsePrefix(d.Network)
-	if err != nil {
-		return err
+// logOf makes the log of a search that has ended.
+func logOf(d core.Discovery, log *runlog.Recorder) core.RunLogRecord {
+	end := runlog.End{}
+	switch d.State {
+	case core.DiscoveryFailed:
+		end.Result, end.Cause, end.Error = core.LogFailed, string(core.ErrorOther), d.Error
+	case core.DiscoveryCancelled, core.DiscoveryInterrupted:
+		end.Result = core.LogCancelled
 	}
-	known := s.knownMachines(ctx)
-
-	var mu sync.Mutex // guards the numbers and found
-	var found []core.DiscoveredHost
-	var wg sync.WaitGroup
-	save := func() error {
-		mu.Lock()
-		now, list := *d, found
-		found = nil
-		mu.Unlock()
-		store := context.WithoutCancel(ctx)
-		return s.store.Update(store, func(tx core.Tx) error {
-			if err := tx.AddDiscoveredHosts(store, list); err != nil {
-				return err
-			}
-			return tx.UpdateDiscovery(store, now)
-		})
+	rec := log.Record(end)
+	if d.State != core.DiscoveryFailed {
+		rec.What = fmt.Sprintf("%d of %s answered, %d are not in the list of machines", d.Found, core.Plural(d.Done, "address", "addresses"), d.New)
 	}
-	pace := time.NewTicker(time.Second / time.Duration(s.rate))
-	defer pace.Stop()
-	saved := time.Now()
-	for addr := range s.addresses(network) {
-		var open []int
-		var ports sync.WaitGroup
-		for _, port := range d.Ports {
-			select {
-			case <-ctx.Done():
-			case <-pace.C:
-			}
-			if ctx.Err() != nil {
-				break
-			}
-			ports.Go(func() {
-				if s.answers(ctx, addr, port) {
-					mu.Lock()
-					open = append(open, port)
-					mu.Unlock()
-				}
-			})
-		}
-		if ctx.Err() != nil {
-			// An address that was not tried to the end is not done.
-			ports.Wait()
-			break
-		}
-		wg.Go(func() {
-			ports.Wait()
-			if ctx.Err() != nil && len(open) == 0 {
-				return
-			}
-			var host *core.DiscoveredHost
-			if len(open) > 0 {
-				slices.Sort(open)
-				host = &core.DiscoveredHost{DiscoveryID: d.ID, Address: addr.String(), OpenPorts: open, SeenAt: s.time()}
-				look, cancel := context.WithTimeout(ctx, lookupTime)
-				// The answer comes from whoever runs that part of the DNS.
-				host.Name = core.Visible(strings.TrimSuffix(s.reverse(look, addr), "."), 253)
-				cancel()
-				host.Machine = known.at(addr, host.Name)
-			}
-			mu.Lock()
-			defer mu.Unlock()
-			d.Done++
-			if host != nil {
-				d.Found++
-				if host.Machine == nil {
-					d.New++
-				}
-				found = append(found, *host)
-			}
-		})
-		if time.Since(saved) >= saveEvery {
-			if err := save(); err != nil {
-				wg.Wait()
-				return err
-			}
-			saved = time.Now()
-		}
-	}
-	wg.Wait()
-	return errors.Join(save(), ctx.Err())
+	return rec
 }
 
-// answers opens a connection and closes it. Nothing is sent.
-func (s *Service) answers(ctx context.Context, addr netip.Addr, port int) bool {
-	ctx, cancel := context.WithTimeout(ctx, s.timeout)
-	defer cancel()
-	conn, err := s.dialer.DialContext(ctx, "tcp", netip.AddrPortFrom(addr, uint16(port)).String())
-	if err != nil {
-		return false
+func portNames(ports []int) []string {
+	out := make([]string, len(ports))
+	for i, p := range ports {
+		out[i] = "port " + strconv.Itoa(p)
 	}
-	conn.Close()
-	return true
+	return out
 }
 
 // inventory knows the machines of the list by address and by name.

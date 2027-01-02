@@ -2,6 +2,7 @@ package eval
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -234,6 +235,9 @@ func TestVerdictTruthTable(t *testing.T) {
 					// "note unknown mitigations"
 					if wantNote := affected && mit == mitUnknown; wantNote != hasNote(got, "mitigation m1 could not be evaluated: unknown facts: "+mitigationPath) {
 						t.Errorf("notes %v, want a note about the unknown mitigation: %v", got.Notes, wantNote)
+					}
+					if missing, undecided := got.MitigationUndecided("m1"); undecided != (affected && mit == mitUnknown) || undecided && !slices.Equal(missing, []string{mitigationPath}) {
+						t.Errorf("a page reads from the notes %v that the mitigation is unknown: %v, %v", got.Notes, undecided, missing)
 					}
 					// The lowering note exists exactly for affected_not_exposed.
 					if (got.Verdict == model.VerdictAffectedNotExposed) != (got.Lowering != "") {

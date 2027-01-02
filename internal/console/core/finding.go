@@ -136,7 +136,13 @@ type Finding struct {
 	Priority model.Level   `json:"priority"`
 	Tier     model.Tier    `json:"tier"`
 	Reviewed bool          `json:"reviewed"`
-	KEV      bool          `json:"kev"`
+	// KEV is true when at least one source says that attackers use the flaw. The
+	// name is from the time when the list of CISA was the only source. Attacks
+	// names who says so, and a page never writes "KEV" for a threat report.
+	// OnList is true when CISA lists it.
+	KEV     bool        `json:"used_in_attacks"`
+	OnList  bool        `json:"kev"`
+	Attacks AttackState `json:"attacks"`
 	// Origin says whether a detection of its own or a row of version data made
 	// the finding. ApprovedBy is who approved the batch of rows, for
 	// OriginFeed. That is not a review.
@@ -149,6 +155,9 @@ type Finding struct {
 	InstalledVersion string `json:"installed_version,omitempty"`
 	FixedVersion     string `json:"fixed_version,omitempty"`
 	Fix              Fix    `json:"fix"`
+	// InUse says whether the machine uses what the flaw is in, as the last scan that looked
+	// saw it. Nil means that no scan has told yet, and that counts like not known.
+	InUse *model.Use `json:"in_use,omitempty"`
 	// MissingFacts are the facts that keep the verdict open.
 	MissingFacts []string `json:"missing_facts,omitempty"`
 	// DetectionSHA256 is the digest of the detection that LastScanID
@@ -440,6 +449,8 @@ type FindingFilter struct {
 	// Platforms select by the release that the update is for, as Fix.Platform
 	// writes it: "debian 12".
 	Platforms []string
+	// Use selects findings by what the machine does with the thing that the flaw is in.
+	Use []model.UseState
 	// Exceptions selects findings by the kind of exception that covers them.
 	Exceptions []ExceptionKind
 	// Query matches a part of the detection id, the title, the package or the
@@ -450,6 +461,8 @@ type FindingFilter struct {
 	SeenSince   time.Time
 	OpenedSince time.Time
 	ClosedSince time.Time
+	// ClosedBefore is the end of a period of closed findings.
+	ClosedBefore time.Time
 	// OpenedWithin and ClosedWithin do the same in days before now, so that a
 	// saved filter still means what it says next month. OpenedBefore selects
 	// findings that are open for more than so many days.
@@ -460,6 +473,43 @@ type FindingFilter struct {
 	// ones that had a target date and were closed before it, or after it.
 	Resolutions []Resolution
 	DueMet      *bool
+	// Units are business units: the part of a tag behind "unit:". WithTags are
+	// tags, combined with Tags. Systems are names of the systems of machines and
+	// Products source packages on every system. "" in one of these means "none".
+	Units       []string
+	WithTags    []string
+	Systems     []string
+	Products    []string
+	Importances []Importance
+	// Due selects by the time that is left, see DueSpan.
+	Due []DueSpan
+	// OpenedIn and ClosedIn are scans that opened the present episode, or closed
+	// the finding.
+	OpenedIn []string
+	ClosedIn []string
+	// TaskID selects the findings of a task.
+	TaskID string
+	// Attacks selects by the answer to "do attackers use the flaw?", Ransomware
+	// by whether ransomware is known to use it, and OwnReport by whether the
+	// organisation has a link to a report of its own for the flaw or the product.
+	Attacks    []Attack
+	Ransomware *bool
+	OwnReport  *bool
+	// InTask selects findings that an open task takes care of on their machine, or
+	// those of which nobody does.
+	InTask *bool
+	// The next three select findings by what the list of the updates says about their
+	// update as a whole. UpdateAttacks is the most urgent answer for the findings that
+	// the rest of the filter leaves of it, so that the list never shows another one
+	// than the filter asked for. UpdateTask is whether it has an open task on any
+	// machine, UpdateRestart what has to start again.
+	UpdateAttacks []Attack
+	UpdateTask    *bool
+	UpdateRestart []RestartKind
+	// Fixes and Detections are lists of FixKey and DetectionID. They have no
+	// parameter in an address.
+	Fixes      []string
+	Detections []string
 	// WithoutVersion leaves out what a report only counts: findings that are
 	// exposed by version alone, not known to be used by attackers and under no
 	// exception. VersionSums has them. It is for reports and has no parameter in

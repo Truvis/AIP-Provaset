@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"provaset/internal/console/core"
+	"provaset/internal/console/runlog"
 	"provaset/internal/content"
 	"provaset/internal/eval"
 	"provaset/internal/model"
@@ -62,10 +63,19 @@ type Content struct {
 	changed func()
 
 	open openCounts
+	// devices are the rules of the active set for recognising devices.
+	devices atomic.Pointer[deviceRules]
+
+	// noThreatReports is set when an admin does not want the links of
+	// docs/INTEL.md. marking is held while the answers about attacks are written.
+	noThreatReports atomic.Bool
+	marking         sync.Mutex
 
 	mu   sync.Mutex
 	last pullRecord
 	next time.Time
+
+	older olderSet
 }
 
 var (
@@ -95,7 +105,7 @@ func NewContent(opts ContentOptions) *Content {
 	if c.opts.pull == nil {
 		c.opts.pull = func(ctx context.Context) (*content.Set, error) {
 			return content.Pull(ctx, content.PullOptions{Source: opts.Source, TrustDir: opts.TrustDir, StateDir: opts.StateDir,
-				Validate: scan.Validate, SelfTest: eval.RunTests, Checks: scan.Checks(), MaxContentAge: opts.MaxAge, Now: c.now})
+				Validate: scan.Validate, SelfTest: eval.RunTests, Checks: scan.Checks(), MaxContentAge: opts.MaxAge, Now: c.now, Keep: c.wanted(ctx)})
 		}
 	}
 	if c.opts.catalogue == nil {
@@ -147,11 +157,15 @@ type activeSet struct {
 	feeds    []core.FeedStatus
 	status   *core.RowsStatus
 	reviewed int
+	// kinds is what there is of each kind of version data, made when it is asked for the
+	// first time.
+	kinds func() []model.DataKindState
 }
 
 func newActiveSet(set *content.Set, since time.Time, catalogue *content.Catalogue) *activeSet {
 	a := &activeSet{set: set, since: since, entries: map[string]core.ContentEntry{}, byID: map[string]*model.Detection{}, bundles: set.Rows.Bundles(), digests: set.Rows.Digests(), catalogue: catalogue}
 	a.feeds, a.status = feedsOf(a.bundles), rowsStatus(a.bundles)
+	a.kinds = sync.OnceValue(set.Rows.Kinds)
 	a.list = sync.OnceValue(func() *searchList { return newSearchList(a) })
 	a.words = sync.OnceValue(func() core.DetectionWords { return makeWords(a.list()) })
 	for _, det := range set.Detections {
@@ -284,6 +298,8 @@ func (c *Content) Run(ctx context.Context) error {
 			if err := c.tellStale(ctx); err != nil && ctx.Err() == nil {
 				c.log.Error("the notice about stale content could not be written", "error", err)
 			}
+			// What the lists do not say means nothing any more once they are old.
+			c.keepAttacks(ctx)
 		}
 	}
 }
@@ -316,14 +332,19 @@ func (c *Content) load(ctx context.Context) {
 	if err != nil && ctx.Err() == nil {
 		c.log.Warn("the time of the last content pull is not known", "error", err)
 	}
+	if err := c.readAttackSettings(ctx); err != nil && ctx.Err() == nil {
+		c.log.Error("the settings of the data about attacks could not be read", "error", err)
+	}
 	set, err := c.opts.load()
 	switch {
 	case err == nil:
 		a := c.use(set, c.activatedAt(), c.catalogueOf(set, func() (*content.Catalogue, error) { return c.opts.stored(set) }))
 		c.log.Info("content from an earlier pull is in use", "version", a.version, "detections", len(a.rows))
+		c.useDeviceRules(ctx, a, false)
 		if err := c.record(ctx, nil, a, core.System("content")); err != nil && ctx.Err() == nil {
 			c.log.Error("the content version could not be recorded", "error", err)
 		}
+		c.keepAttacks(ctx)
 	case !errors.Is(err, content.ErrNoContent):
 		c.log.Error("the stored content cannot be used", "error", err)
 	}
@@ -345,10 +366,13 @@ func (c *Content) pullOnce(ctx context.Context, p core.Principal) error {
 	}
 	defer c.pulling.Unlock()
 	before := c.active.Load()
+	log := runlog.New(core.RunLog{Kind: core.LogContent, Name: "content", Engine: scan.Version(), StartedAt: c.now(), Level: core.LogNormal})
+	begin := time.Now()
 	set, err := c.opts.pull(ctx)
 	if ctx.Err() != nil {
 		return ctx.Err() // nobody waits any more, and nothing is known
 	}
+	defer func() { c.saveLog(ctx, log, begin, before, set, err) }()
 	if err != nil {
 		if before == nil && set != nil {
 			// The new set verified and could not be stored. This is the one
@@ -379,6 +403,7 @@ func (c *Content) pullOnce(ctx context.Context, p core.Principal) error {
 			after = before
 		}
 	}
+	c.useDeviceRules(ctx, after, true)
 	return c.finish(ctx, p, pullRecord{At: c.now()}, before, after)
 }
 
@@ -394,8 +419,14 @@ func (a *activeSet) holds(set *content.Set) bool {
 func pullProblem(err error) string {
 	text := core.Visible(err.Error(), 500)
 	switch {
+	case errors.Is(err, content.ErrEngineTooOld):
+		return core.ContentTooNew + " Update the console, and it takes the content by itself. What the source said: " + text
+	case errors.Is(err, content.ErrBadSignature), errors.Is(err, content.ErrUnknownKey), errors.Is(err, content.ErrMissingSignature):
+		return core.ContentUnsigned + " What the check said: " + text
+	case errors.Is(err, content.ErrNoTrustedKeys):
+		return "This server has no key to check content with: " + text
 	case errors.Is(err, content.ErrVerification):
-		return "The content did not pass the checks of its signature or contents: " + text
+		return core.ContentRefused + " What the check said: " + text
 	case errors.Is(err, content.ErrActivation):
 		return "The content is good and could not be stored: " + text
 	}
@@ -426,11 +457,14 @@ func (c *Content) finish(ctx context.Context, p core.Principal, last pullRecord,
 			}
 		} else {
 			e.Object.ID = strconv.FormatInt(after.version, 10)
+			e.Object.Name, e.Details = "Version "+e.Object.ID, map[string]string{"key": after.set.KeyID}
 		}
 		return tx.AddAudit(ctx, e)
 	})
 	if err == nil && after != nil && after != before {
-		err = c.record(ctx, before, after, p)
+		if err = c.record(ctx, before, after, p); err == nil {
+			c.keepAttacks(ctx)
+		}
 	}
 	if err == nil {
 		err = c.tellStale(ctx)
@@ -553,11 +587,14 @@ func (c *Content) status() core.ContentStatus {
 	s := core.ContentStatus{LastAttemptAt: c.last.At, LastError: c.last.Error, NextPullAt: c.next}
 	c.mu.Unlock()
 	s.Source, s.PullInterval, s.MaxAge, s.Keys, s.Revoked = c.opts.Source, c.opts.PullInterval, c.opts.MaxAge, c.keys(), []string{}
-	s.Feeds = []core.FeedStatus{}
+	s.Feeds, s.Kinds = []core.FeedStatus{}, []model.DataKindState{}
 	select {
 	case <-c.loaded:
 	default:
 		s.Loading = true
+		if x, err := content.Status(c.opts.StateDir); a == nil && err == nil && x.Active != nil {
+			s.Info.ContentVersion = x.Active.ContentVersion
+		}
 	}
 	s.Info.DetectionsSkipped = []model.SkippedDetection{} // a list, also before the first pull
 	if a == nil {
@@ -572,6 +609,7 @@ func (c *Content) status() core.ContentStatus {
 	s.Info = a.set.Info(now)
 	s.Info.Stale = a.stale(now)
 	s.Reviewed, s.Rows, s.Feeds, s.Catalogue = a.reviewed, a.status, a.feeds, a.catalogue != nil
+	s.Kinds, s.Listed = a.kinds(), a.set.Rows.Listed()
 	if s.Info.DetectionsSkipped == nil {
 		s.Info.DetectionsSkipped = []model.SkippedDetection{}
 	}

@@ -2,8 +2,10 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/netip"
 	"strings"
 	"time"
@@ -11,12 +13,12 @@ import (
 	"provaset/internal/console/core"
 )
 
-const discoveryColumns = "id, network, ports_json, state, error, requested_by, total, done, found, new_hosts, created_at, started_at, finished_at"
+const discoveryColumns = "id, network, ports_json, state, error, requested_by, total, done, found, new_hosts, created_at, started_at, finished_at, left_out, details_json"
 
 func scanDiscovery(row scanner) (core.Discovery, error) {
 	var d core.Discovery
 	return d, row.Scan(&d.ID, &d.Network, fromJSON{&d.Ports}, &d.State, &d.Error, fromJSON{&d.RequestedBy}, &d.Total, &d.Done, &d.Found, &d.New,
-		at{&d.CreatedAt}, at{&d.StartedAt}, at{&d.FinishedAt})
+		at{&d.CreatedAt}, at{&d.StartedAt}, at{&d.FinishedAt}, &d.LeftOutByPerson, fromJSON{&d.DiscoveryDetails})
 }
 
 func (t *tx) Discovery(ctx context.Context, id string) (core.Discovery, error) {
@@ -32,13 +34,13 @@ func (t *tx) Discoveries(ctx context.Context, page core.Page) (core.List[core.Di
 
 func (t *tx) DiscoveredHosts(ctx context.Context, discoveryID string, page core.Page) (core.List[core.DiscoveredHost], error) {
 	p := paged[core.DiscoveredHost]{
-		columns: "h.discovery_id, h.address, h.name, h.ports_json, m.id, m.name, h.seen_at",
+		columns: "h.discovery_id, h.address, h.name, h.ports_json, m.id, m.name, h.seen_at, h.address_key IN (SELECT address_key FROM discovery_left_out), h.device_json",
 		from:    "discovered_hosts h LEFT JOIN machines m ON m.id = h.machine_id AND m.removed_at = 0",
 		name:    "address", keys: []string{"h.address_key"},
 		scan: func(row scanner) (core.DiscoveredHost, error) {
 			var h core.DiscoveredHost
 			var m core.MachineRef
-			err := row.Scan(&h.DiscoveryID, &h.Address, &h.Name, fromJSON{&h.OpenPorts}, orEmpty{&m.ID}, orEmpty{&m.Name}, at{&h.SeenAt})
+			err := row.Scan(&h.DiscoveryID, &h.Address, &h.Name, fromJSON{&h.OpenPorts}, orEmpty{&m.ID}, orEmpty{&m.Name}, at{&h.SeenAt}, &h.LeftOut, fromJSON{&h.DeviceDetails})
 			if m.ID != "" {
 				h.Machine = &m
 			}
@@ -50,9 +52,9 @@ func (t *tx) DiscoveredHosts(ctx context.Context, discoveryID string, page core.
 }
 
 func (t *tx) InsertDiscovery(ctx context.Context, d core.Discovery) error {
-	_, err := t.exec(ctx, "INSERT INTO discoveries ("+discoveryColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+	_, err := t.exec(ctx, "INSERT INTO discoveries ("+discoveryColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 		d.ID, d.Network, asJSON{ports(d.Ports)}, string(d.State), d.Error, actor(d.RequestedBy), d.Total, d.Done, d.Found, d.New,
-		ms(d.CreatedAt), ms(d.StartedAt), ms(d.FinishedAt))
+		ms(d.CreatedAt), ms(d.StartedAt), ms(d.FinishedAt), d.LeftOutByPerson, asJSON{d.DiscoveryDetails})
 	return err
 }
 
@@ -64,24 +66,64 @@ func ports(p []int) []int {
 }
 
 func (t *tx) UpdateDiscovery(ctx context.Context, d core.Discovery) error {
-	return t.change(ctx, "discovery run", "UPDATE discoveries SET state = ?, error = ?, total = ?, done = ?, found = ?, new_hosts = ?, started_at = ?, finished_at = ? WHERE id = ?",
-		string(d.State), d.Error, d.Total, d.Done, d.Found, d.New, ms(d.StartedAt), ms(d.FinishedAt), d.ID)
+	return t.change(ctx, "discovery run", "UPDATE discoveries SET state = ?, error = ?, total = ?, done = ?, found = ?, new_hosts = ?, started_at = ?, finished_at = ?, left_out = ?, details_json = ? WHERE id = ?",
+		string(d.State), d.Error, d.Total, d.Done, d.Found, d.New, ms(d.StartedAt), ms(d.FinishedAt), d.LeftOutByPerson, asJSON{d.DiscoveryDetails}, d.ID)
+}
+
+// addressKey sorts addresses of both kinds. canonical is the address as it is shown.
+func addressKey(address string) (key, canonical string, err error) {
+	addr, err := netip.ParseAddr(address)
+	if err != nil {
+		return "", "", core.Invalidf("address", "%q is not an IP address.", core.Visible(address, 60))
+	}
+	addr = addr.Unmap().WithZone("")
+	raw := addr.As16()
+	return hex.EncodeToString(raw[:]), addr.String(), nil
+}
+
+func (t *tx) LeftOutAddresses(ctx context.Context) ([]core.LeftOutAddress, error) {
+	return all(ctx, t, func(row scanner) (x core.LeftOutAddress, err error) {
+		return x, row.Scan(&x.Address, &x.Name, fromJSON{&x.By}, at{&x.At})
+	}, "SELECT address, name, left_by, left_at FROM discovery_left_out ORDER BY address_key")
+}
+
+func (t *tx) LeaveOutAddresses(ctx context.Context, list []core.LeftOutAddress) (int, error) {
+	n := 0
+	for _, x := range list {
+		key, address, err := addressKey(x.Address)
+		if err != nil {
+			return n, err
+		}
+		added, err := t.exec(ctx, "INSERT INTO discovery_left_out (address_key, address, name, left_by, left_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING", key, address, x.Name, actor(x.By), ms(x.At))
+		if err != nil {
+			return n, err
+		}
+		n += added
+	}
+	return n, nil
+}
+
+func (t *tx) TakeBackAddress(ctx context.Context, address string) error {
+	key, _, err := addressKey(address)
+	if err != nil {
+		return err
+	}
+	return t.change(ctx, "address that is left out", "DELETE FROM discovery_left_out WHERE address_key = ?", key)
 }
 
 func (t *tx) AddDiscoveredHosts(ctx context.Context, hosts []core.DiscoveredHost) error {
 	for _, h := range hosts {
-		addr, err := netip.ParseAddr(h.Address)
+		key, address, err := addressKey(h.Address)
 		if err != nil {
-			return core.Invalidf("address", "%q is not an IP address.", core.Visible(h.Address, 60))
+			return err
 		}
-		key := addr.Unmap().WithZone("").As16()
 		var machine any
 		if h.Machine != nil {
 			machine = null(h.Machine.ID)
 		}
-		if _, err := t.exec(ctx, `INSERT INTO discovered_hosts (discovery_id, address_key, address, name, ports_json, machine_id, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT (discovery_id, address_key) DO UPDATE SET name = excluded.name, ports_json = excluded.ports_json, machine_id = excluded.machine_id, seen_at = excluded.seen_at`,
-			h.DiscoveryID, hex.EncodeToString(key[:]), addr.Unmap().String(), h.Name, asJSON{ports(h.OpenPorts)}, machine, ms(h.SeenAt)); err != nil {
+		if _, err := t.exec(ctx, `INSERT INTO discovered_hosts (discovery_id, address_key, address, name, ports_json, machine_id, seen_at, device_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (discovery_id, address_key) DO UPDATE SET name = excluded.name, ports_json = excluded.ports_json, machine_id = excluded.machine_id, seen_at = excluded.seen_at, device_json = excluded.device_json`,
+			h.DiscoveryID, key, address, h.Name, asJSON{ports(h.OpenPorts)}, machine, ms(h.SeenAt), asJSON{h.DeviceDetails}); err != nil {
 			return err
 		}
 	}
@@ -176,10 +218,12 @@ func (t *tx) Deliveries(ctx context.Context, destinationID string, page core.Pag
 	return p.page(ctx, t, page)
 }
 
+// DueDeliveries has the messages whose time has come. No message waits for more than a day
+// or a night, so one with a time far ahead got it from a clock that ran ahead, and goes too.
 func (t *tx) DueDeliveries(ctx context.Context, now time.Time, limit int) ([]core.Delivery, error) {
 	return all(ctx, t, scanDelivery, "SELECT "+deliveryColumns+` FROM (SELECT *, row_number() OVER (PARTITION BY destination_id ORDER BY created_at, id) AS place
-			FROM deliveries WHERE state = 'pending' AND next_attempt_at <= ?) y JOIN destinations d ON d.id = y.destination_id
-		WHERE d.enabled = 1 AND y.place <= ? ORDER BY y.destination_id, y.place`, ms(now), limit)
+			FROM deliveries WHERE state = 'pending' AND (next_attempt_at <= ? OR next_attempt_at > ?)) y JOIN destinations d ON d.id = y.destination_id
+		WHERE d.enabled = 1 AND y.place <= ? ORDER BY y.destination_id, y.place`, ms(now), ms(now.Add(48*time.Hour)), limit)
 }
 
 func (t *tx) Delivery(ctx context.Context, id string) (core.Delivery, error) {
@@ -200,7 +244,35 @@ func (t *tx) UpdateDelivery(ctx context.Context, y core.Delivery) error {
 }
 
 func (t *tx) DeleteOldDeliveries(ctx context.Context, before time.Time) (int, error) {
-	return t.exec(ctx, "DELETE FROM deliveries WHERE state != 'pending' AND created_at < ?", ms(before))
+	return t.exec(ctx, `DELETE FROM deliveries WHERE state != 'pending' AND created_at < ? AND id NOT IN (
+			SELECT id FROM (SELECT id, row_number() OVER (PARTITION BY destination_id ORDER BY created_at DESC, id DESC) AS place FROM deliveries WHERE state = 'delivered') WHERE place = 1
+			UNION ALL
+			SELECT id FROM (SELECT y.id, row_number() OVER (PARTITION BY y.destination_id ORDER BY y.created_at, y.id) AS place FROM deliveries y WHERE y.state = 'failed'
+				AND NOT EXISTS (SELECT 1 FROM deliveries z WHERE z.destination_id = y.destination_id AND z.state = 'delivered' AND (z.created_at, z.id) > (y.created_at, y.id))) WHERE place = 1)`, ms(before))
+}
+
+func (t *tx) DestinationHealth(ctx context.Context, id string) (core.DestinationHealth, error) {
+	var h core.DestinationHealth
+	// What was not tried yet says nothing: a message waits for its first try, for the daily
+	// summary, or behind another one.
+	const tried = "destination_id = ? AND (state = 'failed' OR state = 'pending' AND attempts > 0)"
+	var created int64
+	var last string
+	err := t.db.QueryRowContext(ctx, "SELECT id, created_at, delivered_at FROM deliveries WHERE destination_id = ? AND state = 'delivered' ORDER BY created_at DESC, id DESC LIMIT 1", id).Scan(&last, &created, at{&h.LastDelivered})
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return h, err
+	}
+	if err = t.db.QueryRowContext(ctx, "SELECT coalesce(min(created_at), 0) FROM deliveries WHERE "+tried+" AND (created_at, id) > (?, ?)", id, created, last).Scan(at{&h.FailingSince}); err != nil {
+		return h, err
+	}
+	if !h.FailingSince.IsZero() {
+		err = t.db.QueryRowContext(ctx, "SELECT last_error FROM deliveries WHERE "+tried+" AND last_error != '' AND (created_at, id) > (?, ?) ORDER BY created_at DESC, id DESC LIMIT 1", id, created, last).Scan(&h.Error)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return h, err
+		}
+	}
+	return h, t.db.QueryRowContext(ctx, `SELECT count(*) > 0, count(*) FILTER (WHERE state = 'pending' AND attempts > 0), coalesce(min(next_attempt_at) FILTER (WHERE state = 'pending' AND attempts > 0), 0)
+		FROM deliveries WHERE destination_id = ?`, id).Scan(&h.Any, &h.Waiting, at{&h.NextTry})
 }
 
 func scanAudit(row scanner) (core.AuditEntry, error) {

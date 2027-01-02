@@ -167,14 +167,29 @@ func TestScanFilters(t *testing.T) {
 	first, second := addScan(t, s, now.AddDate(0, 0, -3), a, b), addScan(t, s, now, b)
 	first.State = core.ScanFailed
 	update(t, s, func(tx core.Tx) error { return tx.UpdateScan(ctx, first) })
+	// Scans that have ended, with and without a gap.
+	var ended []string
+	for i, x := range []struct {
+		state   core.ScanState
+		skipped int
+	}{{core.ScanCompleted, 0}, {core.ScanCompleted, 1}, {core.ScanCompletedWithErrors, 0}, {core.ScanCancelled, 0}, {core.ScanInterrupted, 0}} {
+		scan := addScan(t, s, now.AddDate(0, 0, -20-i), a)
+		scan.State, scan.MachinesSkipped = x.state, x.skipped
+		update(t, s, func(tx core.Tx) error { return tx.UpdateScan(ctx, scan) })
+		ended = append(ended, scan.ID)
+	}
 	for _, tc := range []struct {
 		f    core.ScanFilter
 		want []string
 	}{
-		{core.ScanFilter{States: []core.ScanState{core.ScanFailed, core.ScanInterrupted}}, []string{first.ID}},
+		{core.ScanFilter{States: []core.ScanState{core.ScanFailed, core.ScanInterrupted}}, []string{first.ID, ended[4]}},
 		{core.ScanFilter{States: []core.ScanState{core.ScanFailed, core.ScanQueued}}, []string{second.ID, first.ID}},
 		{core.ScanFilter{Since: now.AddDate(0, 0, -1)}, []string{second.ID}},
-		{core.ScanFilter{Query: "web"}, []string{first.ID}},
+		{core.ScanFilter{Query: "web", Since: now.AddDate(0, 0, -9)}, []string{first.ID}},
+		// What ended without having read every machine, whatever it is called.
+		{core.ScanFilter{NotAll: true}, append([]string{first.ID}, ended[1:]...)},
+		{core.ScanFilter{NotAll: true, States: []core.ScanState{core.ScanQueued}}, append([]string{second.ID, first.ID}, ended[1:]...)},
+		{core.ScanFilter{NotAll: true, MachineID: b.ID}, []string{first.ID}},
 		{core.ScanFilter{Query: "%"}, nil},
 	} {
 		var got []string
@@ -184,6 +199,26 @@ func TestScanFilters(t *testing.T) {
 		if !slices.Equal(got, tc.want) {
 			t.Errorf("%+v: %v, want %v", tc.f, got, tc.want)
 		}
+	}
+}
+
+// TestScanOfADeletedMachine: its name stays in its scans, and nothing leads to a page that is
+// not there any more.
+func TestScanOfADeletedMachine(t *testing.T) {
+	s, _ := newStore(t)
+	a, b := addMachine(t, s, "web-01"), addMachine(t, s, "db-01")
+	scan := addScan(t, s, now, a, b)
+	targets := func() []core.ScanTarget {
+		return get(t, s, func(r core.Reader) (core.List[core.ScanTarget], error) {
+			return r.ScanTargets(ctx, scan.ID, nil, core.Page{})
+		}).Items
+	}
+	if x := targets(); x[0].Machine != a.Ref() || x[1].Machine != b.Ref() {
+		t.Fatalf("%+v", x)
+	}
+	update(t, s, func(tx core.Tx) error { return tx.RemoveMachine(ctx, a.ID, anna, now) })
+	if x := targets(); x[0].Machine != (core.MachineRef{Name: "web-01"}) || x[1].Machine != b.Ref() {
+		t.Errorf("after the end of web-01: %+v and %+v", x[0].Machine, x[1].Machine)
 	}
 }
 

@@ -1,6 +1,7 @@
 package report
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -297,7 +298,8 @@ const (
 
 // writtenIn is the step in which a format is written.
 func writtenIn(f core.ReportFormat) int {
-	if f == core.FormatHTML || f == core.FormatPDF {
+	switch f {
+	case core.FormatHTML, core.FormatPDF, core.FormatDOCX, core.FormatPPTX, core.FormatMarkdown:
 		return stepPages
 	}
 	return stepLists
@@ -320,7 +322,7 @@ func (s *Service) produce(ctx context.Context, r core.Report) (out core.ReportDa
 	}); err != nil {
 		return out, nil, err
 	}
-	data, err := s.freeze(ctx, r, now)
+	data, err := s.freeze(ctx, r, now, 0)
 	if err != nil {
 		return out, nil, err
 	}
@@ -353,6 +355,14 @@ func (s *Service) produce(ctx context.Context, r core.Report) (out core.ReportDa
 	if out.Document, err = marshal(doc); err != nil {
 		return out, nil, err
 	}
+	// JSON cannot hold a byte that is no UTF-8 and has U+FFFD in its place. A file
+	// that is made now has to say the same as one that is made from the stored
+	// document next year.
+	if bytes.Contains(out.Document, []byte(`\ufffd`)) || bytes.Contains(out.Document, []byte("\uFFFD")) {
+		if doc, err = unmarshal(out.Document); err != nil {
+			return out, nil, err
+		}
+	}
 	pages := 0
 	for _, f := range formats {
 		if f == core.FormatZIP {
@@ -374,7 +384,7 @@ func (s *Service) produce(ctx context.Context, r core.Report) (out core.ReportDa
 		return out, nil, err
 	}
 	out.Outline.Pages = pages
-	out.ContentVersion, out.AsOf = doc.Content.Version, doc.AsOf
+	out.ContentVersion, out.AsOf, out.Flaws = doc.Content.Version, doc.AsOf, flawsIn(doc)
 	if doc.Period != nil {
 		out.From, out.To = doc.Period.From, doc.Period.To
 	}
@@ -395,30 +405,25 @@ type frozenData struct {
 }
 
 // freeze reads the data of a report from one snapshot.
-func (s *Service) freeze(ctx context.Context, r core.Report, now time.Time) (out frozenData, err error) {
+//
+// quick is how many rows of each list a preview wants, 0 for all of them.
+func (s *Service) freeze(ctx context.Context, r core.Report, now time.Time, quick int) (out frozenData, err error) {
 	in := input{report: r, compare: s.compare, maxFindings: s.maxFindings}
-	if in.content, err = s.readContent(ctx); err != nil {
+	if in.content, err = s.readContent(ctx, r.Definition.Type.Counted() && !slices.Contains(sectionsOf(r.Definition), core.PartChecks)); err != nil {
 		return out, err
 	}
+	if in.pastWeeks, err = s.weeksOf(ctx, r.Definition); err != nil {
+		return out, err
+	}
+	in.quick = quick
 	if r.State == core.ReportRunning {
 		s.at(ctx, r, stepRead)
 	}
 	err = s.store.View(ctx, func(rd core.Reader) error {
 		out.plan = s.planOf(ctx, rd, r)
 		in.plan = out.plan.Name
-		if id := r.Definition.BrandID; id != "" {
-			b, err := rd.Brand(ctx, id)
-			if err != nil && core.AsError(err).Code != core.CodeNotFound {
-				return err
-			}
-			if err == nil {
-				in.brand = b
-				if b.LogoType != "" {
-					if in.logo, _, err = rd.BrandLogo(ctx, id); err != nil {
-						return err
-					}
-				}
-			}
+		if err := in.readLook(ctx, rd); err != nil {
+			return err
 		}
 		before, err := s.lastOfPlan(ctx, rd, r)
 		if err != nil {
@@ -454,6 +459,37 @@ func (s *Service) freeze(ctx context.Context, r core.Report, now time.Time) (out
 	return out, err
 }
 
+// readLook reads the brand of the report and its logo. One that was deleted
+// meanwhile holds no report up.
+func (in *input) readLook(ctx context.Context, rd core.Reader) error {
+	def := in.report.Definition
+	gone := func(err error) bool { return core.AsError(err) != nil && core.AsError(err).Code == core.CodeNotFound }
+	if def.BrandID != "" {
+		b, err := rd.Brand(ctx, def.BrandID)
+		if err != nil && !gone(err) {
+			return err
+		}
+		if err == nil {
+			in.brand = b
+			if b.LogoType != "" {
+				if in.logo, _, err = rd.BrandLogo(ctx, def.BrandID); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	if def.LogoID != "" {
+		data, l, err := rd.ReportLogo(ctx, def.LogoID)
+		if err != nil && !gone(err) {
+			return err
+		}
+		if err == nil {
+			in.logo, in.brand.LogoType = data, l.Type
+		}
+	}
+	return nil
+}
+
 // lastOfPlan is the end of the period of the last finished report of the same
 // plan and owner. A report that failed does not count, so its days are in the
 // next one.
@@ -462,7 +498,7 @@ func (s *Service) lastOfPlan(ctx context.Context, rd core.Reader, r core.Report)
 		return at, nil
 	}
 	err = each(ctx, func(p core.Page) (core.List[core.Report], error) { return rd.Reports(ctx, p) }, func(x core.Report) error {
-		if x.PlanID == r.PlanID && x.Owner == r.Owner && x.State == core.ReportReady && x.ID != r.ID {
+		if x.PlanID == r.PlanID && x.Owner == r.Owner && x.Definition.PerOwner == r.Definition.PerOwner && x.State == core.ReportReady && x.ID != r.ID {
 			if at = x.To; at.IsZero() {
 				at = x.AsOf
 			}
@@ -497,12 +533,24 @@ func (c *collector) nothingSince(at time.Time) (bool, error) {
 func readyNotice(r core.Report, doc *frozen.Document, plan core.ReportPlan) *core.Notice {
 	n := &core.Notice{Kind: core.NoticeReportReady, At: doc.AsOf, Subject: "The report " + quote(doc.Title) + " is ready", Path: "/reports/" + r.ID, ReportID: r.ID, Destinations: plan.Destinations}
 	kind := core.ReportTypeLabel(doc.Type)
-	if doc.Owner != "" {
-		kind += ", findings of " + core.Visible(doc.Owner, 100)
+	if who := r.OwnerLabel(); who != "" && doc.Work != nil {
+		kind += ", " + core.Visible(who, 100)
+	} else if who != "" {
+		kind += ", findings of " + core.Visible(who, 100)
 	}
 	m, f := doc.Machines, doc.Findings
-	n.Lines = []string{kind, fmt.Sprintf("State of %s UTC", doc.AsOf.UTC().Format("2 January 2006, 15:04")), fmt.Sprintf("%d of %d machines were checked", m.Checked, m.Enabled()),
+	n.Lines = []string{kind, fmt.Sprintf("State of %s UTC", doc.AsOf.UTC().Format("2 January 2006, 15:04")), core.SomeMachines(m.Checked, m.Enabled()) + " checked",
 		fmt.Sprintf("%d open findings, %d of them exposed", f.Open, f.Exposed)}
+	if w := doc.Work; w != nil {
+		n.Lines = []string{kind, fmt.Sprintf("State of %s UTC", doc.AsOf.UTC().Format("2 January 2006, 15:04")), core.SomeMachines(w.Scanned, w.Of()) + " scanned"}
+		// A message with zeros about machines that nobody has read would be good news.
+		if w.Scanned > 0 || w.Numbers.ToFix+w.Numbers.Waiting > 0 {
+			n.Lines = append(n.Lines, fmt.Sprintf("%d to fix, %d of them critical", w.Numbers.ToFix, w.Numbers.Severities.Critical))
+		}
+		if x := w.Numbers; x.Waiting > 0 {
+			n.Lines = append(n.Lines, fmt.Sprintf("%s for the maker, %d of them critical", core.Plural(x.Waiting, "waits", "wait"), x.WaitingBy.Critical))
+		}
+	}
 	if plan.Name != "" {
 		n.Lines = append(n.Lines, "Made by the plan "+core.Visible(plan.Name, 100))
 	}
@@ -514,7 +562,9 @@ func readyNotice(r core.Report, doc *frozen.Document, plan core.ReportPlan) *cor
 
 // readContent asks the content service. Without content a report can still be
 // made. It says that there was none.
-func (s *Service) readContent(ctx context.Context) (c contentState, err error) {
+//
+// few is set for a report that names no numbers of the content: nobody reads the list then.
+func (s *Service) readContent(ctx context.Context, few bool) (c contentState, err error) {
 	if s.content == nil {
 		return c, nil
 	}
@@ -528,11 +578,14 @@ func (s *Service) readContent(ctx context.Context) (c contentState, err error) {
 	if !c.status.Active {
 		return c, nil
 	}
+	c.attacks, _ = s.content.(core.AttackContent)
 	// The flaws that only the version data has are tens of thousands. Nobody
 	// studies them one by one, so a count of what was reviewed is not about them.
-	err = each(ctx, func(p core.Page) (core.List[core.DetectionRow], error) {
-		return s.content.Detections(ctx, by, core.DetectionFilter{Origin: core.OriginDetection}, p)
-	}, func(d core.DetectionRow) error { c.rows = append(c.rows, d); return nil })
+	if !few {
+		err = each(ctx, func(p core.Page) (core.List[core.DetectionRow], error) {
+			return s.content.Detections(ctx, by, core.DetectionFilter{Origin: core.OriginDetection}, p)
+		}, func(d core.DetectionRow) error { c.rows = append(c.rows, d); return nil })
+	}
 	known := map[string]*model.Detection{}
 	c.detail = func(id string) *model.Detection {
 		if d, ok := known[id]; ok {
@@ -554,6 +607,9 @@ func (s *Service) expire(ctx context.Context) error {
 	return s.store.Update(ctx, func(tx core.Tx) error {
 		if sure, err := core.MayDelete(ctx, tx, now); err != nil || !sure {
 			return err // the clock may run ahead
+		}
+		if _, err := tx.PurgeReportExtras(ctx, now.Add(-core.BasketKeep), now.Add(-core.LogoKeep)); err != nil {
+			return err
 		}
 		n, err := tx.DeleteExpiredReports(ctx, now)
 		if err != nil || n == 0 {

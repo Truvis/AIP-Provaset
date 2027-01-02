@@ -26,6 +26,10 @@ released unless it is the same to the byte. signing.py then checks every bundle
 against the approvals once more, by itself. No option names a person. With
 allow_unreviewed and a development key a batch that nobody has approved goes
 through, and the index then names nobody.
+
+Links to threat reports (SPEC section 7.3) are a small file that a person reads in a
+pull request, like a detection. They come from content/intel, are checked again here
+and go into an index with any key.
 """
 
 from __future__ import annotations
@@ -38,14 +42,19 @@ from typing import Any
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from . import config, platforms, schemas, signing, taxonomy, versions
+from . import config, platforms, register, retired, schemas, signing, taxonomy, versions
 from .assemble import find_provaset, run_provaset
+from .bundles import attacks as attack_lists
 from .bundles import files as bundle_files
+from .bundles import makers as bundle_makers
 from .bundles import manifest as bundle_manifest
 from .bundles import report as bundle_report
 from .bundles.build import MANIFEST, REPORT
 from .bundles.model import FIXED, SUBSCRIPTION, UNFIXED, FeedError
 from .feeds import BINARY
+from .intel import links as intel_links
+from .intel import notes as attack_notes
+from .kernelparts import write as kernelparts
 from .signing import (
     DEV_KEY_PREFIX,
     INDEX_FILE,
@@ -71,13 +80,19 @@ from .util import (
 )
 
 DEFAULT_EXPIRES_DAYS = signing.VALID_DAYS
-# The step that signs knows these four and takes no other: a new one is added in signing.py.
+# The step that signs knows these five and takes no other: a new one is added in signing.py.
 #   DEFAULT_MIN_ENGINE  the first engine of all
 #   MIN_ENGINE_11       the first one that reads an index of schema version 1.1
 #   MIN_ENGINE_12       the first one that knows labels, rows files of version 1.1, the vendor of a package and an index
 #                       of version 1.2. It takes a revoked detection back without the rows of the feeds
 #   MIN_ENGINE_BOTH     the first one that reads rows files of version 1.2
-DEFAULT_MIN_ENGINE, MIN_ENGINE_11, MIN_ENGINE_12, MIN_ENGINE_BOTH = signing.ENGINES
+#   MIN_ENGINE_14       the first one that reads an index of version 1.3 with links to threat reports and lists about
+#                       attacks, and one of version 1.4: rows about Windows, systems, programs and libraries, and the
+#                       table of what gets no security fixes any more
+DEFAULT_MIN_ENGINE, MIN_ENGINE_11, MIN_ENGINE_12, MIN_ENGINE_BOTH, MIN_ENGINE_14 = signing.ENGINES
+MIN_ENGINE_13 = MIN_ENGINE_14
+# MIN_ENGINE_15 is the first one that reads an index of version 1.5: in which part of the kernel a flaw is.
+MIN_ENGINE_15 = MIN_ENGINE_14
 # What a detection can ask for that engine 0.2.0 knows. Any other word needs 0.3.0.
 _OLD_FACTS = frozenset("unit listeners sshd nginx kv file sysctl proc product kernel kmod ini directives httpd xmlconf php jsonconf yamlconf".split())
 _OLD_FORMATS = frozenset("space equals samba grafana airflow redis postfix squid tomcat-server tomcat-web imagemagick activemq docker mongod".split())
@@ -171,6 +186,12 @@ def bundle_path(entry: dict[str, Any]) -> str:
     """The only path an index may list for a bundle."""
     if entry["kind"] == "rows":
         return f"rows/{entry['distro']}-{entry['release']}.jsonl.gz"
+    if entry["kind"] == intel_links.KIND:
+        return f"{intel_links.DIRECTORY}/{entry['feed']}.json"
+    if entry["kind"] == attack_lists.KIND:
+        return attack_lists.path_of(entry["feed"])
+    if entry["kind"] == "kernel":
+        return kernelparts.PATH
     return f"meta/{entry['year']}.jsonl.gz" if entry["kind"] == "meta" else bundle_files.SIGNALS_PATH
 
 
@@ -319,7 +340,9 @@ def read_batch(
             raise PipelineError(f"{directory / MANIFEST} is not what provaforge bundle writes: " + "; ".join(wrong[:5]))
         again, stops = bundle_report.make(manifest, directory, in_use if compared_with else None)
         for entry in entries:
-            if entry["kind"] != "rows":  # the report does not open one that did not change
+            if entry["kind"] == "kernel":
+                kernelparts.read(bundle_files.raw_of(directory, entry))
+            elif entry["kind"] != "rows":  # the report does not open one that did not change
                 bundle_files.head(directory, entry)
     except FeedError as exc:
         raise PipelineError(f"the bundles in {directory} cannot be used: {exc}") from None
@@ -337,14 +360,15 @@ def _take_bundles(directory: Path, content: Path, previous: dict[str, Any], *, u
     unapproved is for a lab: when nobody has approved the report, the index
     names nobody. Every other check is the same, the gate included.
     """
-    manifest, text, stops = read_batch(directory, content, previous["bundles"], today=now.date())
+    in_use = signing.feed_bundles(previous["bundles"])
+    manifest, text, stops = read_batch(directory, content, in_use, today=now.date())
     digest = sha256_hex(text)
     try:
         approval = signing.find_approval(content, digest, now)
     except signing.SigningError as exc:
         raise PipelineError(str(exc)) from None
     if approval is None and not unapproved:
-        others = [f"{a['approved_by']} on {a['approved_on']}" for a in signing.waiting(content, previous["bundles"], previous["content_version"], now)]
+        others = [f"{a['approved_by']} on {a['approved_on']}" for a in signing.waiting(content, in_use, previous["content_version"], now)]
         raise PipelineError(
             f"nobody has approved the change report of {directory}: there is no {signing.approval_dir(content, digest) / signing.APPROVAL_FILE}. "
             "One person reads the report and runs provaforge approve, and the file that it writes is merged."
@@ -352,7 +376,7 @@ def _take_bundles(directory: Path, content: Path, previous: dict[str, Any], *, u
         )
     if approval is None and stops:
         raise PipelineError("the gate of the change report is closed: " + "; ".join(stops) + ". Find out why. When it is right, run provaforge bundle with --accept-move")
-    known = {(e["path"], e["sha256"]): e.get("batch") for e in previous["bundles"]}
+    known = {(e["path"], e["sha256"]): e.get("batch") for e in in_use}
     batch = {"approved_by": approval["approved_by"], "report_sha256": digest} if approval else None
     out = []
     for entry in manifest["bundles"]:
@@ -370,7 +394,7 @@ def _outdated(
     and the row of a detection stays as somebody wrote it. The scanner says "version unknown" for the versions
     between the two. Here somebody can still find out which one is right.
     """
-    by_release = {(e["distro"], e["release"]): e for e in listed if e["kind"] == "rows"}
+    by_release = {(e["distro"], e["release"]): e for e in listed if e["kind"] == "rows"}  # no detection has a row about a system of format 1.3
     loaded: dict[tuple[str, str], Any] = {}
     problems = []
     for entry in entries:
@@ -396,6 +420,56 @@ def _outdated(
                     continue
                 problems.append(f"{document['id']}: row {row['id']} says that {row['package']} is fixed in {row['fixed']}, and in {by_release[where]['path']} {cve} {said}")
     return problems
+
+
+def _sources(content: Path, listed: list[dict[str, Any]], bundles: Path | None = None, *, links: list[dict[str, Any]] | None = None) -> list[str]:
+    """One line for every source whose data this release passes on: who, where, under which licence, and what we owe.
+
+    The terms stop nothing here. Refused is the data of a closed source, which
+    is not public or was written by another scanner maker, and a bundle whose
+    feed no entry names, because nobody could say where its data is from.
+    A row in a detection is a single fact that a person looked at. It may come
+    from a page without an entry. links are the entries that _take_links has checked.
+    """
+    known = register.load()
+    used: dict[str, register.Source] = {}
+    problems = []
+    for entry in links or []:
+        if entry["feed"] != attack_notes.FEED:  # our own claims name their pages one by one
+            source = known.of_feed(entry["feed"])
+            used[source.id] = source
+    for entry in listed:
+        where = bundles or content
+        feeds = [entry["feed"], *bundle_files.COMPLETED_FROM.get(entry["feed"], ())]
+        # The files were checked against their entries before.
+        written = bundle_files.format_of(where, entry) if (where / entry["path"]).is_file() else ""
+        second = bundle_files.PUBLISHED_FROM.get(entry["feed"])
+        if second and written == bundle_files.ROWS_FORMAT:
+            feeds.append(second)
+        if written == bundle_makers.FORMAT:
+            feeds = bundle_makers.feeds_of(bundle_makers.header_of(where, entry))
+        for feed in feeds:
+            try:
+                source = known.of_feed(feed)
+            except register.NotAllowed as exc:
+                problems.append(f"{entry['path']}: {exc}")
+                continue
+            used[source.id] = source
+            if source.closed:
+                problems.append(f"{entry['path']}: {source.why_not()}")
+    directory = content / "detections"
+    for path in sorted(directory.rglob("*.json")) if directory.is_dir() else []:
+        for row in parse_json(path.read_bytes())["applicability"]["rows"]:
+            try:
+                source = known.of_feed(row["source"]["name"])
+            except register.NotAllowed:
+                continue
+            used[source.id] = source
+            if source.closed:
+                problems.append(f"{path.name}: {source.why_not()}")
+    if problems:
+        raise PipelineError("release refused:\n  " + "\n  ".join(sorted(set(problems))))
+    return [f"{source.attribution()}. Owed: {source.owed()}" for _, source in sorted(used.items())]
 
 
 def _check_in_place(content: Path, entries: list[dict[str, Any]]) -> None:
@@ -430,6 +504,16 @@ def _taken_back(content: Path) -> list[dict[str, Any]]:
         raise PipelineError(str(exc)) from None
     if plain != entries:
         raise PipelineError(f"{Path(content) / taxonomy.WITHDRAWN_FILE}: the signing step reads other entries than a YAML reader. Write them in the plain form that the head of the file shows")
+    return entries
+
+
+def _take_links(content: Path, previous: dict[str, Any], now: datetime) -> list[dict[str, Any]]:
+    """The entries for the links to threat reports and for our own claims about attacks, after every check of links.py and notes.py. They never go back in time."""
+    entries = intel_links.index_entries(content, now) + attack_notes.index_entries(content, now)
+    for entry in entries:
+        for old in previous["bundles"]:
+            if old["path"] == entry["path"] and old["feed"] == entry["feed"] and parse_rfc3339(entry["feed_time"]) < parse_rfc3339(old["feed_time"]):
+                raise PipelineError(f"{content / entry['path']} is from {entry['feed_time']}, and the one in use is from {old['feed_time']}. Scanners refuse data that goes back")
     return entries
 
 
@@ -594,7 +678,12 @@ def release(
             taken_back[_row_key(row)] = row
 
     moment = now or utc_now()
-    in_use = previous["bundles"]
+    in_use = signing.feed_bundles(previous["bundles"])
+    links = _take_links(content, previous, moment)
+    for entry in links:
+        info(f"release: {entry['records']} {'claims about attacks' if entry['feed'] == attack_notes.FEED else 'links to threat reports'} in {entry['path']}, as of {entry['feed_time']}")
+    if any(path.startswith(f"{intel_links.DIRECTORY}/") for path in drop_bundles or []):
+        raise PipelineError(f"--drop-bundle: the links to threat reports come from {content / intel_links.PATH}, and our claims from {content / attack_notes.PATH}. Without that file they leave the index")
     unknown = [path for path in drop_bundles or [] if path not in {e["path"] for e in in_use}]
     if unknown:
         raise PipelineError(f"--drop-bundle: {', '.join(unknown)} is not in the index in use")
@@ -614,6 +703,7 @@ def release(
     unapproved = signing.batch_problems(listed, in_use, content, version=previous["content_version"], required=not (development and allow_unreviewed), dropped=drop_bundles, now=moment)
     if unapproved:
         raise PipelineError("release refused, nothing was written. The version data is not what a person approved:\n  " + "\n  ".join(dict.fromkeys(unapproved)))
+    passed_on = _sources(content, listed, Path(bundles) if bundles is not None else None, links=links)
     if listed:
         approvers = sorted({e["batch"]["approved_by"] for e in listed if e.get("batch")})
         said = f"release: {len(listed)} bundles with feed data are in this index. Nobody reviewed their rows one by one: batch review by {', '.join(approvers) or 'nobody'}."
@@ -622,7 +712,7 @@ def release(
         else:
             info(said)
 
-    ahead = [f"{e['path']} ({e['feed_time']})" for e in listed if parse_rfc3339(e["feed_time"]) > moment]
+    ahead = [f"{e['path']} ({e['feed_time']})" for e in listed + links if parse_rfc3339(e["feed_time"]) > moment]
     if ahead:
         raise PipelineError(f"the data of {', '.join(ahead)} is from the future. Scanners refuse such a bundle, and one that did not would refuse every correct file after it. Look at the clock of this machine and at the feed")
 
@@ -636,29 +726,31 @@ def release(
             "or take the row of the feed back with --revoke-row:\n  " + "\n  ".join(outdated)
         )
 
-    supported = platforms.load(content)
-    extended = bool(listed or taken_back or supported)
+    supported, ended = platforms.load(content), retired.load(content)
+    extended = bool(listed or links or taken_back or supported)
     where = Path(bundles) if bundles is not None else content
-    newest = (
-        bool(withdrawn) or any(_needs_new_engine(parse_json((content / e["path"]).read_bytes())) for e in entries)
-        or any(bundle_files.format_of(where, e) != bundle_files.FORMAT for e in listed)
-    )
-    both = any(bundle_files.format_of(where, e) == bundle_files.BOTH_FORMAT for e in listed)
-    least = MIN_ENGINE_BOTH if both else MIN_ENGINE_12 if newest else MIN_ENGINE_11 if extended else min_engine
+    formats = {bundle_files.format_of(where, e) for e in listed}
+    newest = bool(withdrawn) or any(_needs_new_engine(parse_json((content / e["path"]).read_bytes())) for e in entries) or bool(formats - {bundle_files.FORMAT})
+    makers = bool(ended) or bundle_makers.FORMAT in formats or any("attacked" in p for p in supported)
+    both = bundle_files.BOTH_FORMAT in formats
+    about_attacks = bool(links) or any(e["kind"] == attack_lists.KIND for e in listed)
+    kernel = any(e["kind"] == "kernel" for e in listed)
+    least = MIN_ENGINE_15 if kernel else MIN_ENGINE_14 if makers else MIN_ENGINE_13 if about_attacks else MIN_ENGINE_BOTH if both else MIN_ENGINE_12 if newest else MIN_ENGINE_11 if extended else min_engine
     if _engine(min_engine) < _engine(least):
         min_engine = least
     index = {
-        "schema_version": "1.2" if withdrawn else "1.1" if extended else "1.0",
+        "schema_version": "1.5" if kernel else "1.4" if makers else "1.3" if about_attacks else "1.2" if withdrawn else "1.1" if extended else "1.0",
         "content_version": previous_version + 1,
         "generated_at": rfc3339(moment),
         "expires_at": rfc3339(moment + timedelta(days=expires_days)),
         "min_engine": min_engine,
         "entries": entries,
-        **({"bundles": listed} if listed else {}),
+        **({"bundles": listed + links} if listed or links else {}),
         "revoked": sorted(revoked),
         **({"withdrawn": sorted(withdrawn, key=lambda e: e["id"])} if withdrawn else {}),
         **({"revoked_rows": [taken_back[key_] for key_ in sorted(taken_back)]} if taken_back else {}),
         **({"platforms": supported} if supported else {}),
+        **({"retired": ended} if ended else {}),
     }
     errors = schemas.schema_errors(schemas.INDEX_REF, index)
     if errors:
@@ -695,12 +787,15 @@ def release(
         for path in sorted({e["path"] for e in in_use} - {e["path"] for e in listed}):
             (content / path).unlink(missing_ok=True)
 
+    info("release: the sources of this release and their terms:" + "".join(f"\n  {line}" for line in passed_on) if passed_on else "release: no data of a source of the register is in this release")
     return {
         "content_version": index["content_version"],
         "generated_at": index["generated_at"],
         "expires_at": index["expires_at"],
         "entries": len(entries),
         "bundles": len(listed),
+        "threat_report_links": sum(e["records"] for e in links if e["feed"] != attack_notes.FEED),
+        "attack_notes": sum(e["records"] for e in links if e["feed"] == attack_notes.FEED),
         "revoked": index["revoked"],
         "withdrawn": [e["id"] for e in withdrawn],
         "unrevoked": unrevoke,

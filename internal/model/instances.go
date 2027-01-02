@@ -2,6 +2,7 @@ package model
 
 import (
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 )
@@ -197,6 +198,16 @@ func (i *Instance) InUse() *bool {
 		return nil
 	}
 	return Bool(false)
+}
+
+// PackagedFile reports whether a program file stands where the packages of a
+// distribution put theirs. A file in /usr/local or in /opt does not.
+func PackagedFile(exe string) bool {
+	dir := path.Dir(exe)
+	return slices.Contains([]string{"/bin", "/sbin", "/usr/bin", "/usr/sbin"}, dir) ||
+		slices.ContainsFunc([]string{"/usr/lib", "/lib", "/usr/libexec", "/usr/share"}, func(top string) bool {
+			return strings.HasPrefix(dir+"/", top) && !strings.HasPrefix(dir, "/usr/local")
+		})
 }
 
 // UnknownInstances returns "instances.<program>": nothing is known.

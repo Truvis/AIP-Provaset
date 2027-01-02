@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"provaset/internal/console/core"
+	"provaset/internal/console/runlog"
 	"provaset/internal/content"
 	"provaset/internal/model"
 	"provaset/internal/scan"
@@ -228,7 +229,7 @@ func TestReport(t *testing.T) {
 	b.host(ms[2], fails("no route <to> \"host\" & \u2028"))
 	s := b.scan(ms...)
 	var out bytes.Buffer
-	no(t, b.scans.Report(bg, viewer, s.ID, &out))
+	no(t, b.scans.Report(bg, operator, s.ID, &out))
 	if errs := schema.Validate(schema.ReportID, out.Bytes()); errs != nil {
 		t.Fatalf("the report breaks its schema: %v", errs)
 	}
@@ -538,7 +539,7 @@ func TestCheckAgainGoesFirst(t *testing.T) {
 	if m := b.read(second); !m.LastScanAt.Equal(second.LastScanAt) || m.LastError != "" {
 		t.Errorf("the machine that was left over: %+v", m)
 	}
-	sameLines(t, "notices", b.notices.take(), []string{"schedule.cut_short: A schedule: 1 of 2 machines were left over | The latest time to start another machine was 25 December 2026, 11:00 UTC. The next run begins with them."})
+	sameLines(t, "notices", b.notices.take(), []string{"schedule.cut_short: A schedule: 1 of 2 machines was left over | The latest time to start another machine was 25 December 2026, 11:00 UTC. The next run begins with them."})
 }
 
 // TestRestart: what ran when the console died is interrupted and never goes on
@@ -590,7 +591,7 @@ func TestRestart(t *testing.T) {
 	}
 	// Nobody had been told of the finding when the console died.
 	sameLines(t, "notices", next.notices.take(), []string{
-		"scan.failed: A scan was interrupted because the console stopped | 1 of 3 machines were checked before that. The rest is not scanned again on its own.",
+		"scan.failed: A scan was interrupted because the console stopped | 1 of 3 machines was checked before that. The rest is not scanned again on its own.",
 		"finding.exposed: 1 new exposed finding on 1 machine | a: 1 (CVE-1)"})
 	if s = next.scan(done, hangs, waits); s.State != core.ScanCompleted {
 		t.Errorf("the next scan: %+v", s)
@@ -754,7 +755,7 @@ func TestStaleContent(t *testing.T) {
 	})
 	s := b.scan(m, last)
 	var out bytes.Buffer
-	no(t, b.scans.Report(bg, viewer, s.ID, &out))
+	no(t, b.scans.Report(bg, operator, s.ID, &out))
 	if !s.Strict || !s.ContentStale || !strings.Contains(out.String(), `"stale":true`) || !strings.Contains(out.String(), `"strict":true`) {
 		t.Errorf("the content ran out during the scan: %+v", s)
 	}
@@ -825,6 +826,23 @@ func TestAccessIsCompared(t *testing.T) {
 		if step.name == "sshd is lost" && (len(o.Groups) != 1 || o.Groups[0].Fact != "sshd" || len(o.Unreadable) != 1 || o.Unreadable[0].Fact != "listeners") {
 			t.Errorf("the overview: %+v", o)
 		}
+	}
+}
+
+// TestVerdictsInTheLog: the log uses the words of the lists. What only the version
+// says is "exposed by version" there too.
+func TestVerdictsInTheLog(t *testing.T) {
+	change := func(id string, origin core.Origin, before *core.FindingSnapshot, now model.Verdict) core.FindingChange {
+		return core.FindingChange{Finding: core.Finding{DetectionID: id, Origin: origin, State: core.FindingOpen, Verdict: now}, Events: []core.FindingEvent{{Before: before}}}
+	}
+	got := verdictChanges([]core.FindingChange{
+		change("CVE-2", core.OriginFeed, nil, model.VerdictExposed), change("CVE-1", core.OriginDetection, nil, model.VerdictExposed),
+		change("CVE-3", core.OriginFeed, &core.FindingSnapshot{State: core.FindingOpen, Verdict: model.VerdictExposed}, model.VerdictVersionUnknown),
+		change("CVE-4", core.OriginFeed, &core.FindingSnapshot{State: core.FindingOpen, Verdict: model.VerdictExposed}, model.VerdictExposed),
+	})
+	want := []runlog.Change{{ID: "CVE-1", Was: core.LogNotFound, Now: "exposed"}, {ID: "CVE-2", Was: core.LogNotFound, Now: "exposed_by_version"}, {ID: "CVE-3", Was: "exposed_by_version", Now: "version_unknown"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
 	}
 }
 
@@ -1277,7 +1295,7 @@ func TestSwitchedOffInTheQueue(t *testing.T) {
 	if !slices.Equal(scanned, []string{first.Target, last.Target}) {
 		t.Errorf("these machines were contacted: %v", scanned)
 	}
-	if x := b.targets(s.ID)[1]; x.State != core.TargetCancelled || x.Error != "The machine was switched off before its turn." {
+	if x := b.targets(s.ID)[1]; x.State != core.TargetCancelled || x.Error != "The machine was paused before its turn." {
 		t.Errorf("its line in the scan: %+v", x)
 	}
 	if m := b.read(off); m.LastError != "" || !m.LastGoodScanAt.IsZero() {

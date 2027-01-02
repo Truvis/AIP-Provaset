@@ -9,22 +9,23 @@ const SIZES = { wide: { width: 1440, height: 900 }, phone: { width: 390, height:
 
 /* The pictures that --shots keeps, in the order of the work. Every other one
    stays in views/ of the lab. */
-const PICTURES = ["one-time-code", "add-a-machine-commands", "host-key-compared", "access-check", "scan-running", "overview", "finding-exposed", "fix", "finding-resolved", "findings", "findings-panel", "fixes",
-  "machines", "finding-machine-off", "access-machine-off", "host-key-changed", "import-preview", "host-keys-compared", "scan-result", "search-cve", "report-form", "report-html", "overview-dark", "phone-overview"];
+const PICTURES = ["one-time-code", "add-a-machine-commands", "host-key-compared", "access-check", "finding-exposed", "task", "for-me", "board", "fix", "task-done", "finding-resolved", "finding-machine-off", "access-machine-off", "host-key-changed",
+  "import-preview", "host-keys-compared", "scan-running", "scan-result", "start-management", "start-programme", "start-security", "start-work", "start-audit", "findings-exposed", "drawer", "fixes", "machines", "cve", "why", "log", "activity", "search-cve",
+  "report-form", "report-html", "coverage", "content", "start-management-dark", "start-security-dark", "phone-start-management", "phone-start-security", "phone-finding"];
 const kept = (dir, name) => path.join(dir, `${String(PICTURES.indexOf(name) + 1).padStart(2, "0")}-${name}.png`);
 
 /* What a page must never have, beside the rules of lab/console_ui/checks.js:
    a place where a value is missing, and words that come from an empty value. */
 function holes() {
-  const out = [], skip = "svg,template,datalist,script,style,.vh,.c-pick,[hidden]";
+  const out = [], skip = "svg,template,datalist,script,style,.sr,.pk,.pick,[hidden]";
   for (const e of document.querySelectorAll("main dd,main dt,main td,main h1,main h2,main h3,main li,main b,main summary,main a,main button")) {
-    if (e.closest(skip) || e.querySelector("input,select,textarea,svg,img,progress,.none,.ticks")) continue;
+    if (e.closest(skip) || e.querySelector("input,select,textarea,svg,img,progress,[role=img],.sr")) continue;
     const own = e.textContent.trim();
     if (/^(?:undefined|null|NaN|<nil>|<no value>)$/.test(own)) out.push(`HOLE ${own}`);
     if (!own) out.push(`EMPTY ${e.tagName}.${e.className} in ${e.parentElement.textContent.trim().replace(/\s+/g, " ").slice(0, 80)}`);
   }
   const text = document.body.innerText.replace(/[ \t]+/g, " ");
-  for (const word of [/(?:^|\s)\(\)/, /“”/, /\bNaN\b/, /\b1 January 1\b/, /\b0001\b/, /, ,/, /: \./, /\b(?:by|of|in|on|since|from) \./, /\b[Cc]ontent 0\b/, /\bVersion 0\b/, /\b1 (?:machines|findings|updates|reports|days|messages|users|lines)\b/, /map\[/, /&(?:amp|lt|gt|#\d+);/]) {
+  for (const word of [/(?:^|\s)\(\)/, /“”/, /\bNaN\b/, /\b1 January 1\b/, /\b0001\b/, /, ,/, /: \./, /\b(?:by|of|in|on|since|from) \./, /\b[Cc]ontent 0\b(?! 0)/, /\bVersion 0\b(?!\.)/, /\b1 (?:machines|findings|updates|reports|days|messages|users|lines)\b/, /map\[/, /&(?:amp|lt|gt|#\d+);/]) {
     const m = word.exec(text);
     if (m) out.push(`HOLE ${JSON.stringify(text.slice(Math.max(0, m.index - 50), m.index + 50))}`);
   }
@@ -72,7 +73,7 @@ class Person {
     Object.assign(this, { web, name, context, tab, options, base: web.lab.base, expected: [] });
     tab.setDefaultTimeout(60000);
     const say = (kind, text) => web.seen.problem(`${kind} ${text}`, this.where());
-    tab.on("console", (m) => { if (["error", "warning"].includes(m.type()) && !/status of (4\d\d)/.test(m.text())) say("CONSOLE", m.text().slice(0, 300)); });
+    tab.on("console", (m) => { if (["error", "warning"].includes(m.type()) && !/status of (4\d\d)|ERR_NETWORK_CHANGED/.test(m.text())) say("CONSOLE", m.text().slice(0, 300)); });
     tab.on("pageerror", (e) => say("SCRIPT", e.message));
     tab.on("request", (r) => { if (!r.url().startsWith(this.base) && !/^(data|blob|about):/.test(r.url())) say("FOREIGN", r.url()); });
     tab.on("response", (r) => { if (r.status() >= 500) say(`STATUS ${r.status()}`, r.url().replace(this.base, "")); });
@@ -110,6 +111,9 @@ class Person {
     if (this.options.js === false) return; // the rules run as a script
     const url = this.tab.url().replace(this.base, "").replace(/[a-z2-7]{26}/g, "ID");
     this.web.seen.page(url);
+    // An address that the console cannot read, or an error inside of it, is never what
+    // a step wants. A form that is refused comes back as a form.
+    if (!options.gone && await this.tab.evaluate(() => /^(?:The address or the form cannot be read|There is no page at this address|This takes too long|Error)$/.test(document.querySelector("main h1")?.textContent.trim() || ""))) this.web.seen.problem("REFUSED " + (await this.text()).replace(/\s+/g, " ").slice(0, 160), this.where());
     if (options.look === false) return;
     for (const p of await problems(this.tab)) this.web.seen.problem(p, this.where());
   }
@@ -145,7 +149,10 @@ class Person {
      certificate and sends the session. */
   async file(href) {
     const r = await this.tab.evaluate(async (at) => {
-      const res = await fetch(at, { credentials: "same-origin" }), bytes = new Uint8Array(await res.arrayBuffer());
+      const get = async (left) => { // a request that Chromium drops with the network is asked again
+        try { return await fetch(at, { credentials: "same-origin" }); } catch (e) { if (!left) throw e; await new Promise((ok) => setTimeout(ok, 400)); return get(left - 1); }
+      };
+      const res = await get(8), bytes = new Uint8Array(await res.arrayBuffer());
       let text = "";
       for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768));
       return { status: res.status, name: /filename="?([^";]+)/.exec(res.headers.get("content-disposition") || "")?.[1], data: btoa(text) };

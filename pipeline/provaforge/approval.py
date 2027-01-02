@@ -53,8 +53,8 @@ def index_in_use(directory: Path) -> dict[str, Any]:
 
 
 def in_use(directory: Path) -> list[dict[str, Any]]:
-    """The bundles of the index in a content directory."""
-    return list(index_in_use(directory).get("bundles", []))
+    """The version data of the index in a content directory. The links to threat reports are no part of a batch."""
+    return signing.feed_bundles(index_in_use(directory).get("bundles", []))
 
 
 def version_in_use(directory: Path) -> int:

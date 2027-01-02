@@ -1,0 +1,79 @@
+{{/* The parts of design A (BUILD 7). The comment above each one names the Go type that it takes: parts_design.go. The page of
+the parts shows every one of them in every state, for who builds a page (parts_page_test.go). */}}
+
+{{/* How bad: model.Level. A rating that nobody has given says so. */}}
+{{define "sev"}}<span class="sev {{sevclass .}}">{{sevword .}}</span>{{end}}
+
+{{/* The five places for a machine in a list, in a head, and on the dashboard: Scale. */}}
+{{define "scale"}}<span class="scale" role="img" aria-label="{{.Words}}">{{range .Places}}<span class="{{.Class}}{{if not .N}} z{{end}}">{{num .N}}</span>{{end}}</span>{{end}}
+{{define "mid"}}<div class="mid">{{range .Places}}<span class="{{.Class}}{{if not .N}} z{{end}}"><span class="v">{{num .N}}</span><span class="bar"></span><span class="l">{{.Word}}</span></span>{{end}}{{if .Waiting}}<span class="w8"><span class="v">{{num .Waiting}}</span><span class="bar"></span><span class="l">{{.WaitingWord}}</span></span>{{end}}</div>{{end}}
+{{define "five"}}<div class="five{{if .Outline}} wait{{end}}">{{range .Places}}<a class="{{.Class}}{{if not .N}} z{{end}}" href="{{.Href}}"><span class="v">{{num .N}}</span><span class="bar"></span><span class="l">{{.Word}}</span></a>{{end}}</div>{{end}}
+
+{{/* Does it apply here: core.Answer, as a word in a list and as the head of the block. */}}
+{{define "answer"}}<span class="ans {{ansclass .}}">{{template "icon" (mark "" (ansicon .) "")}}{{.Word}}</span>{{end}}
+{{define "answer-lg"}}<span class="ans {{ansclass .}} lg">{{template "icon" (mark "" (ansicon .) "")}}{{.Word}}</span>{{end}}
+
+{{/* Attackers use it. The long one has the day: a text. */}}
+{{define "attacked"}}<span class="att">{{template "i-aim"}}Used in attacks</span>{{end}}
+{{define "attacked-since"}}<span class="att full">{{template "i-aim"}}Used in attacks{{with .}} since {{.}}{{end}}</span>{{end}}
+
+{{/* A state: a text. "pill-on" is for good news. No colour of the severities. */}}
+{{define "pill"}}<span class="pill">{{.}}</span>{{end}}
+{{define "pill-on"}}<span class="pill on">{{.}}</span>{{end}}
+
+{{/* Who has it: Who. */}}
+{{define "who"}}{{if .Name}}<span class="per"><span class="av" aria-hidden="true">{{initials .Name}}</span><span>{{.Name}}{{with .Part}}<small class="of">{{.}}</small>{{end}}</span></span>{{else}}<span class="none">Nobody</span>{{end}}{{end}}
+
+{{/* A command to copy: Command, from the function "command". It breaks its lines, so nothing is cut. */}}
+{{define "cmd"}}<div class="cmd"><code tabindex="0">{{range .Parts}}{{.Text}}{{end}}</code><button class="icon-b js" type="button" data-copy aria-label="Copy the command">{{template "i-copy"}}</button></div>{{end}}
+
+{{/* What was just found out: Result. */}}
+{{define "result"}}<div class="result{{with .Tone}} {{.}}{{end}}" role="status"{{if .Follow}} data-follow{{end}}>{{template "icon" (mark "" .Icon "")}}<div><b>{{.Lead}}</b>{{with .Text}}<span>{{.}}</span>{{end}}{{if .Href}}<a class="lk" href="{{.Href}}">{{.Link}}</a>{{end}}{{if .Bar}}<progress value="{{.Percent}}" max="100" aria-label="Progress of the scan"></progress>{{end}}</div></div>{{end}}
+
+{{/* Names and values: []Pair. */}}
+{{define "facts"}}<dl class="kv">{{range .}}<dt>{{.Name}}</dt><dd>{{if .Href}}<a href="{{.Href}}"{{if .Away}} rel="noreferrer"{{end}}>{{.Text}}</a>{{else if .Mono}}<span class="mono">{{.Text}}</span>{{else if .None}}<span class="none">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{with .Sub}} <span class="q">{{.}}</span>{{end}}</dd>{{end}}</dl>{{end}}
+
+{{/* A field with its name, its help and its problem: Field, from Form.Field. What was typed stays, passwords do not. */}}
+{{define "fld"}}<div class="fld{{if .Error}} bad{{end}}"><label for="{{.ID}}">{{.Label}}</label>{{if .Error}}<p class="err" id="{{.ID}}-err">{{template "i-alert"}}{{.Error}}</p>{{end}}
+{{- if eq .Type "select"}}<select id="{{.ID}}" name="{{.Name}}"{{template "fld-about" .}}>{{range .Options}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Text}}</option>{{end}}</select>
+{{- else if eq .Type "area"}}<textarea id="{{.ID}}" name="{{.Name}}" rows="{{.Rows}}"{{with .InputClass}} class="{{.}}"{{end}}{{if .Plain}} autocapitalize="none" spellcheck="false"{{end}}{{with .Placeholder}} placeholder="{{.}}"{{end}}{{if .MaxLength}} maxlength="{{.MaxLength}}"{{end}}{{template "fld-about" .}}>{{.Value}}</textarea>
+{{- else}}<input id="{{.ID}}" name="{{.Name}}" type="{{.Type}}"{{with .InputClass}} class="{{.}}"{{end}}{{if .Value}} value="{{.Value}}"{{end}}{{with .Accept}} accept="{{.}}"{{end}}{{if .Suggest}} list="{{.ID}}-list"{{end}}{{with .Placeholder}} placeholder="{{.}}"{{end}}{{with .Min}} min="{{.}}"{{end}}{{with .Max}} max="{{.}}"{{end}}{{if .MaxLength}} maxlength="{{.MaxLength}}"{{end}}{{with .Autocomplete}} autocomplete="{{.}}"{{end}}{{with .InputMode}} inputmode="{{.}}"{{end}}{{if .Plain}} autocapitalize="none" spellcheck="false"{{end}}{{template "fld-about" .}}>{{if .Suggest}}<datalist id="{{.ID}}-list">{{range .Suggest}}<option value="{{.}}"></option>{{end}}</datalist>{{end}}{{end}}
+{{- with .Hint}}<p class="hint" id="{{$.ID}}-hint">{{.}}</p>{{end}}</div>{{end}}
+{{define "fld-about"}}{{if .Required}} required{{end}}{{if .Focus}} autofocus{{end}}{{if .Error}} aria-invalid="true" aria-describedby="{{.ID}}-err"{{else if .Hint}} aria-describedby="{{.ID}}-hint"{{end}}{{end}}
+
+{{/* A form that was refused says so above its fields: *Form. */}}
+{{define "refused"}}{{if .Refused}}<div class="result bad" role="alert">{{template "i-alert"}}<div><b>{{with .Lead}}{{.}}{{else}}Nothing was changed.{{end}}</b>{{range .Unsaid}}<span>{{.}}</span>{{end}}{{if .Lost}}<span>Passwords, codes and keys have to be typed again.</span>{{end}}</div></div>{{end}}{{end}}
+{{/* What the page showed when it was made, so that two people do not overwrite each other: a *Form. */}}
+{{define "seen"}}{{with .Seen}}<input type="hidden" name="seen" value="{{.}}">{{end}}{{end}}
+
+{{/* A condition of "Does it apply here?" on one machine: Conditions. */}}
+{{define "conditions"}}<table class="conds"><thead><tr><th scope="col">What it takes</th><th scope="col">Read on {{.On}}</th></tr></thead><tbody>{{range .Rows}}<tr class="{{.Class}}"><td>{{template "icon" (mark "" .Icon "")}}<span class="sr">{{.Said}}: </span><span>{{.Needs}}</span></td><td>{{if .Code}}<code>{{.Read}}</code>{{else}}{{.Read}}{{end}}</td></tr>{{end}}</tbody></table>
+{{- with .Keep}}<p class="keep">{{template "i-lock"}}<span>Keep <code>{{.}}</code> until the update is in.</span></p>{{end}}
+{{- with .Command}}<div class="let"><b>Let the scanner read it</b>{{template "cmd" .}}</div>{{end}}{{end}}
+
+{{/* How many of each answer, as a bar and as links that filter the list below: Split. */}}
+{{define "split"}}<div class="split"><svg class="usebar" width="100%" height="26" role="img" aria-label="{{.Words}}">{{range .Parts}}<rect class="{{.Class}}" x="{{.X}}" y="0" width="{{.W}}" height="26" rx="4"/>{{end}}</svg><div class="uses">{{range .Parts}}<a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{template "answer" .Answer}}<b>{{num .N}}</b></a>{{end}}</div></div>{{end}}
+
+{{/* Above a list: the severities as chips, and one button for everything else: Filters. What is chosen stands below as a small button that takes it away. */}}
+{{define "filters"}}<form class="bar-t" method="get" action="{{.Action}}">{{range .Keep}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
+{{- with .Find}}<label class="search">{{template "i-search"}}<span class="sr">Find in this list</span><input type="search" name="{{.Name}}" value="{{.Value}}" placeholder="Find in this list" autocomplete="off" maxlength="100"></label>{{end}}
+{{- with .Chips}}<div class="chips">{{with $.Lead}}<span class="lead">{{.}}</span>{{end}}{{range .}}<a class="chip{{if eq .Class "nr"}} nr{{end}}" href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}><i class="sq {{.Class}}"></i>{{.Word}} <b>{{num .N}}</b></a>{{end}}</div>{{end}}
+{{- with .Groups}}<details class="pop"><summary class="btn">{{template "i-filter"}}Filter{{if $.N}}<span class="fcount">{{$.N}}<span class="sr"> chosen</span></span>{{end}}</summary><div class="panel"><div class="sheet-h"><b>Filter</b><button class="icon-b js" type="button" data-shut-pop aria-label="Close">{{template "i-close"}}</button></div>{{range .}}<fieldset><legend>{{.Legend}}</legend>{{$g := .}}{{range .Choices}}<label class="ck"><input type="{{if $g.One}}radio{{else}}checkbox{{end}}" name="{{$g.Name}}" value="{{.Value}}"{{if .On}} checked{{end}}>{{.Head}}</label>{{end}}</fieldset>{{end}}<div class="sheet-f"><button class="btn main small" type="submit">Show</button><a class="btn small" href="{{$.Clear}}">Clear</a></div></div></details>{{end}}</form>
+{{- with .Tokens}}<div class="onf">{{range .}}<a class="on" href="{{.Href}}">{{.Text}}<span class="sr">, take this filter away</span>{{template "i-close"}}</a>{{end}}</div>{{end}}{{end}}
+
+{{/* Below a list: PageOf. */}}
+{{define "foot"}}{{if .Total}}<div class="foot"><span class="count">{{num .From}} to {{num .To}} of {{num .Total}}</span>{{if or .Back .Next}}<span class="go">{{if .Back}}<a class="btn small" rel="prev" href="{{.Back}}">{{template "i-prev"}}Back</a>{{else}}<span class="btn small off">{{template "i-prev"}}Back</span>{{end}}{{if .Next}}<a class="btn small" rel="next" href="{{.Next}}">Next{{template "i-next"}}</a>{{else}}<span class="btn small off">Next{{template "i-next"}}</span>{{end}}</span>{{end}}</div>{{end}}{{end}}
+
+{{/* Nothing there yet: Empty. Nothing fits the filter: an address that clears it. Not read: Empty with a cause. */}}
+{{define "start"}}<section class="card start"><span class="tile">{{template "icon" (mark "" .Icon "")}}</span><h2>{{.Head}}</h2>{{with .Text}}<p>{{.}}</p>{{end}}{{with .Actions}}<div class="acts">{{range .}}{{template "button" .}}{{end}}</div>{{end}}</section>{{end}}
+{{define "nothing"}}<div class="empty"><span>Nothing matches</span><a class="btn small" href="{{.}}">Clear</a></div>{{end}}
+{{define "fail"}}<div class="fail" role="alert">{{template "i-alert"}}<b>{{.Head}}</b>{{with .Text}}<p>{{.}}</p>{{end}}{{range .Actions}}{{template "button" .}}{{end}}</div>{{end}}
+
+{{/* A link that looks like a button: Button. It changes nothing. */}}
+{{define "button"}}<a class="btn{{if .Main}} main{{end}}{{if .Small}} small{{end}}" href="{{.Href}}">{{with .Icon}}{{template "icon" (mark "" . "")}}{{end}}{{.Text}}</a>{{end}}
+
+{{/* The first scan: FirstScan. */}}
+{{define "first-scan"}}<section class="card run" data-follow><div class="top"><div><h2>{{.Lead}}</h2><p class="q">{{.Text}}</p></div><div class="pc"><span>{{.Percent}}</span><small>%</small></div></div><progress value="{{.Percent}}" max="100" aria-label="Progress"></progress><ol class="stages">{{range .Stages}}<li class="{{.Class}}">{{template "icon" (mark "" .Icon "")}}<b>{{.Text}}</b></li>{{end}}</ol></section>{{end}}
+
+{{/* Weeks as columns: Plot. Places are in percent, so that the picture fits every width without a style. The numbers of a column are its title, and for a reader they stand in a table. */}}
+{{define "plot"}}<div class="plot" data-plot><svg width="100%" height="{{.H}}" aria-hidden="true"><line class="base" x1="0" x2="100%" y1="{{.Base}}" y2="{{.Base}}"/>{{range .Columns}}<g class="co"><title>{{.Title}}</title><rect class="hit" x="{{.X}}" y="0" width="{{.W}}" height="{{$.Base}}"/>{{range .Parts}}<rect class="{{.Class}}" x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}" rx="1.5"/>{{end}}</g>{{end}}{{range .Texts}}<text{{with .Class}} class="{{.}}"{{end}} x="{{.X}}" y="{{.Y}}" text-anchor="{{.Anchor}}">{{.Text}}</text>{{end}}</svg><svg class="lab" width="76" height="{{.H}}" aria-hidden="true">{{range .Beside}}<text x="0" y="{{.Y}}"><tspan class="e">{{.N}}</tspan> {{.Text}}</text>{{end}}</svg></div><div class="sr"><table><caption>{{.Words}}</caption><thead><tr><th scope="col">Week</th>{{range .Names}}<th scope="col">{{.}}</th>{{end}}</tr></thead><tbody>{{range .Table}}<tr><th scope="row">{{.Day}}</th>{{range .N}}<td>{{.}}</td>{{end}}</tr>{{end}}</tbody></table></div>{{end}}

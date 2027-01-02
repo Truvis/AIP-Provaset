@@ -51,8 +51,13 @@ PROVAFORGE ?= PYTHONPATH="$(ROOT)pipeline$(if $(PYTHONPATH),:$(PYTHONPATH),)" PR
 #   PENDING   directory with the signed index of a release that is not merged yet
 #   RELEASE_ARGS  extra options for "provaforge release", for example --expires-days 30
 #   FEEDS_DIR     directory of the downloaded bulk feeds (git-ignored, about 700 MB)
+#   GATHER        directory with what the makers of programs, Windows and devices said (git-ignored, about 150 MB)
+#   GATHER_ARGS   extra options for "provaforge gather", for example --only windows
 #   BUNDLES       directory with row bundles and their change report
 #   BUNDLE_ARGS   extra options for "provaforge bundle", for example --only debian or --offline
+#   LISTS         directory with the lists of public facts and their report
+#   LIST_ARGS     extra options for "provaforge lists build", for example --only ports
+#   CHECK_ARGS    extra options for "provaforge sources check", for example --every-open
 #   BATCH         directory of a batch that a release takes: BATCH=dist/bundles for content-release-dev.
 #                 No variable names who approved it. "make approve-batch" asks a person
 #   DROP_BUNDLES  bundles in use that a release leaves out, for example rows/debian-12.jsonl.gz
@@ -67,8 +72,13 @@ INDEX_OUT ?= work/index.json
 PENDING ?=
 RELEASE_ARGS ?=
 FEEDS_DIR ?= work/feeds
+GATHER ?= work/gather
+GATHER_ARGS ?=
 BUNDLES ?= dist/bundles
 BUNDLE_ARGS ?=
+LISTS ?= dist/lists
+LIST_ARGS ?=
+CHECK_ARGS ?=
 BATCH ?=
 DROP_BUNDLES ?=
 
@@ -89,7 +99,7 @@ DEMO_ARGS ?=
 
 .PHONY: all help build test vet fmt-check schema-check lint-content lint-examples \
 	check-packaging check-scripts pytest dev-keys content-release-dev content-release \
-	content-release-index content-bundle approve-batch approve-version-data lock content-draft content-publish docker e2e e2e-detections e2e-coverage console-e2e demo clean \
+	content-release-index content-bundle content-lists sources-doc sources-check approve-batch approve-version-data lock content-draft content-publish docker e2e e2e-detections e2e-coverage console-e2e demo clean \
 	console-demo console-ui-test console-browser console-kit
 
 all: vet test build
@@ -120,7 +130,8 @@ console-demo:
 
 ## console-ui-test: open every console page in a browser (needs Playwright and PROVASET_AXE, see lab/console_ui/README.md)
 console-ui-test:
-	node lab/console_ui/run.js
+	node lab/console_ui/check.js
+	node lab/console_ui/check.js --no-script --widths 1440,390
 	node lab/console_ui/behave.js
 
 ## schema-check: check the JSON Schemas and their fixtures with Python jsonschema
@@ -143,7 +154,22 @@ else
 	$(BIN) lint $(EXAMPLES)
 endif
 
-.PHONY: lint-taxonomy catalogue
+.PHONY: lint-taxonomy catalogue content-intel lint-intel
+
+## content-intel: read the threat reports of tti.truv.is, write content/intel/tti.json and work/intel/report.md (needs the network)
+# The first run asks for every report, about 6 minutes with one request a second.
+# Later ones ask for what changed. INTEL_ARGS passes options through, for example
+# INTEL_ARGS=--offline. Exit status 1 of provaforge means: the links are written, and
+# the report has something to look at first.
+INTEL_ARGS ?=
+INTEL_WORK ?= work/intel
+content-intel:
+	$(PROVAFORGE) intel --content content --work "$(INTEL_WORK)" $(INTEL_ARGS)
+
+## lint-intel: check the links to threat reports, the decisions about them and our own claims about attacks (no network)
+lint-intel:
+	$(PROVAFORGE) intel --check --content content
+	$(PROVAFORGE) attacks check --content content
 
 ## lint-taxonomy: check ids, places and words of the detections against content/taxonomy.yaml
 lint-taxonomy:
@@ -156,6 +182,21 @@ lint-taxonomy:
 CATALOGUE_ARGS ?=
 catalogue: dev-keys
 	$(PROVAFORGE) catalogue --content content --out dist/catalogue --key-file .dev-keys/$(KEY_ID).private.json $(CATALOGUE_ARGS)
+
+.PHONY: lint-fingerprints outside-lab outside-record
+
+## lint-fingerprints: try every rule for recognising devices on every recording
+lint-fingerprints:
+	$(GO) run ./internal/tools/fingerprints check
+
+## outside-lab: prove on a real wire what the search for devices sends (needs Docker and root)
+outside-lab:
+	$(PYTHON) lab/outside/run.py
+
+## outside-record: record what real servers say, in containers (needs Docker). RELEASES="debian-13" for one of them
+RELEASES ?=
+outside-record:
+	$(PYTHON) lab/outside/record.py $(RELEASES)
 
 ## check-packaging: check the Dockerfile, compose files, workflows, examples and docs
 # The second command is the checker's own test: it breaks a copy of the files
@@ -212,12 +253,19 @@ content-release-dev: build dev-keys
 	done; \
 	cp content/detections/*.json $(DEV_CONTENT)/detections/; \
 	cp content/platforms.json $(DEV_CONTENT)/platforms.json; \
+	if [ -f content/retired.json ]; then cp content/retired.json $(DEV_CONTENT)/retired.json; fi; \
+	if [ -f $(DEV_CONTENT)/intel/tti.json ] && [ ! -f content/intel/tti.json ]; then \
+		echo "content-release-dev: $(DEV_CONTENT)/intel/tti.json is no longer in content/intel. Run 'make clean' first."; exit 2; \
+	fi; \
+	mkdir -p $(DEV_CONTENT)/intel; cp content/intel/* $(DEV_CONTENT)/intel/; \
+	mkdir -p $(DEV_CONTENT)/claims; cp -R content/claims/. $(DEV_CONTENT)/claims/; \
 	$(PROVAFORGE) release --content $(DEV_CONTENT) --key-file .dev-keys/$(KEY_ID).private.json --require-provaset \
 		$(if $(BATCH),--bundles "$(BATCH)",) $(foreach path,$(DROP_BUNDLES),--drop-bundle $(path)) \
 		--allow-unreviewed $(foreach id,$(REVOKE),--revoke $(id)) $(foreach id,$(UNREVOKE),--unrevoke $(id)) $(RELEASE_ARGS); \
 	$(PROVAFORGE) catalogue --content content --index $(DEV_CONTENT) --out $(DEV_CONTENT) --key-file .dev-keys/$(KEY_ID).private.json \
 		$(if $(BATCH),--bundles $(DEV_CONTENT),) \
 		|| echo "content-release-dev: there is no catalogue for this release. The console works without its groups and tags."; \
+	$(GO) run ./internal/tools/fingerprints pack -index $(DEV_CONTENT) -out $(DEV_CONTENT) -key-file .dev-keys/$(KEY_ID).private.json -allow-unreviewed; \
 	echo "content-release-dev: $(DEV_CONTENT) is signed with development key $(KEY_ID)"; \
 	echo "content-release-dev: check it with: $(BIN) content pull --source $(DEV_CONTENT) --trust $(DEV_CONTENT)/keys --state <empty directory>"
 
@@ -244,9 +292,36 @@ content-release: build
 # Compares with the release in DEV_CONTENT when there is one. Signs nothing and
 # changes no content. Exit status 1 of provaforge means: the output is complete,
 # and the report has something to look at first, for example a feed that failed.
+# Takes what "make content-gather" has made as well: run that first.
 content-bundle:
 	@mkdir -p $(DEV_CONTENT); if [ ! -f $(DEV_CONTENT)/platforms.json ]; then cp content/platforms.json $(DEV_CONTENT)/platforms.json; fi
-	$(PROVAFORGE) bundle --out "$(BUNDLES)" --content $(DEV_CONTENT) --downloads "$(FEEDS_DIR)" $(BUNDLE_ARGS)
+	$(PROVAFORGE) bundle --out "$(BUNDLES)" --content $(DEV_CONTENT) --downloads "$(FEEDS_DIR)" $(if $(wildcard $(GATHER)/rows),--gathered "$(GATHER)",) --with-kernel-parts $(BUNDLE_ARGS)
+
+.PHONY: content-gather
+
+## content-gather: ask the makers for what is new about programs, Windows and network devices, for content-bundle (needs the network)
+# The first run takes one to two hours, because single documents are asked for
+# with a pause between them. It can be stopped, and the next one goes on there.
+# A maker that does not answer is named, and what it said before stays in use.
+content-gather:
+	$(PROVAFORGE) gather --work "$(GATHER)" $(GATHER_ARGS) || [ $$? -eq 1 ]
+
+## content-lists: make the lists of public facts and their report in LISTS (needs the network)
+# End of support, attacked flaws, public code, updates of Windows, libraries,
+# malware, devices, names and settings, from the connected sources of
+# sources/register.yaml. About 2.5 GB on the wire at the first run. Signs
+# nothing, and no scanner reads these files yet.
+content-lists:
+	$(PROVAFORGE) lists build --out "$(LISTS)" --downloads "$(FEEDS_DIR)" $(LIST_ARGS)
+
+## sources-doc: write docs/SOURCES.md from sources/register.yaml
+sources-doc:
+	$(PROVAFORGE) sources doc
+
+## sources-check: ask every source in use whether it still answers with the same terms and form (needs the network)
+# At most three requests for each source, two seconds apart.
+sources-check:
+	$(PROVAFORGE) sources check $(CHECK_ARGS)
 
 ## approve-batch: read the summary of the batch in BUNDLES and approve it for your own lab (asks in a terminal)
 # The approval goes into dist/content, which git ignores.

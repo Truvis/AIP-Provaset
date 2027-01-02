@@ -52,6 +52,8 @@ func whereIs(v any) string {
 		return "/api/v1/scans/" + v.ID
 	case core.Schedule:
 		return "/api/v1/schedules/" + v.ID
+	case core.Discovery:
+		return "/api/v1/discoveries/" + v.ID
 	case ReportsMade:
 		if len(v.Reports) == 1 {
 			return "/api/v1/reports/" + v.Reports[0].ID
@@ -317,6 +319,14 @@ func (s *Server) apiMachineAccess(r *Request) (any, error) {
 	return s.opts.Services.Machines.AccessResult(r.Context(), r.Principal, id)
 }
 
+func (s *Server) apiMachineServices(r *Request) (any, error) {
+	id, err := r.PathID()
+	if err != nil {
+		return nil, err
+	}
+	return s.opts.Services.Machines.Services(r.Context(), r.Principal, id)
+}
+
 func (s *Server) apiAccess(r *Request) (any, error) {
 	return s.opts.Services.Machines.Access(r.Context(), r.Principal)
 }
@@ -371,6 +381,10 @@ type ScanBody struct {
 	Tags         []string      `json:"tags,omitempty"`
 	NotCheckedBy string        `json:"not_checked_by,omitempty"`
 	Strict       bool          `json:"strict,omitempty"`
+	// Care is careful, normal or thorough: how long the scan rests between two questions.
+	Care core.CareProfile `json:"care,omitempty"`
+	// LogLevel is steps, normal or everything, for this scan alone.
+	LogLevel core.LogLevel `json:"log_level,omitempty"`
 }
 
 func (s *Server) apiStartScan(r *Request) (any, error) {
@@ -378,7 +392,7 @@ func (s *Server) apiStartScan(r *Request) (any, error) {
 	if err := ReadJSON(r, &in); err != nil {
 		return nil, err
 	}
-	return s.opts.Services.Scans.Start(r.Context(), r.Principal, core.NewScan{Trigger: core.TriggerAPI, Kind: in.Kind, All: in.All, MachineIDs: in.MachineIDs, Tags: in.Tags, NotCheckedBy: in.NotCheckedBy, Strict: in.Strict})
+	return s.opts.Services.Scans.Start(r.Context(), r.Principal, core.NewScan{Trigger: core.TriggerAPI, Kind: in.Kind, All: in.All, MachineIDs: in.MachineIDs, Tags: in.Tags, NotCheckedBy: in.NotCheckedBy, Strict: in.Strict, Care: in.Care, LogLevel: in.LogLevel})
 }
 
 func (s *Server) apiScan(r *Request) (any, error) {
@@ -389,22 +403,20 @@ func (s *Server) apiScan(r *Request) (any, error) {
 	return s.opts.Services.Scans.Get(r.Context(), r.Principal, id)
 }
 
-var targetStates = []core.TargetState{core.TargetQueued, core.TargetRunning, core.TargetCompleted, core.TargetFailed, core.TargetCancelled, core.TargetInterrupted, core.TargetSkipped}
-
 func (s *Server) apiScanTargets(r *Request) (any, error) {
 	id, err := r.PathID()
 	if err != nil {
 		return nil, err
 	}
-	q, err := apiQuery(r, "state")
+	f, err := core.ParseTargetFilter(r.URL.Query(), core.PageParameters()...)
 	if err != nil {
 		return nil, err
 	}
-	states, err := valuesOf(q, "state", targetStates)
-	if err != nil {
-		return nil, err
-	}
-	return s.opts.Services.Scans.Targets(r.Context(), r.Principal, id, states, r.Page())
+	return s.opts.Services.Scans.Machines(r.Context(), r.Principal, id, f, r.Page())
+}
+
+func (s *Server) apiDetectionLast(r *Request) (any, error) {
+	return s.opts.Services.Scans.OfDetection(r.Context(), r.Principal, r.PathValue("id"))
 }
 
 // valuesOf reads a parameter that can stand there more than once.
@@ -452,6 +464,25 @@ func (s *Server) apiScanChanges(r *Request) (any, error) {
 	return s.opts.Services.Scans.Changes(r.Context(), r.Principal, id, kinds, r.Page())
 }
 
+func (s *Server) apiScanNews(r *Request) (any, error) {
+	id, err := r.PathID()
+	if err != nil {
+		return nil, err
+	}
+	return s.opts.Services.Vulnerabilities.OfScan(r.Context(), r.Principal, id)
+}
+
+func (s *Server) apiCancelTarget(r *Request) (any, error) {
+	id, n, err := r.place()
+	if err != nil {
+		return nil, err
+	}
+	if err := s.opts.Services.Scans.CancelMachine(r.Context(), r.Principal, id, n); err != nil {
+		return nil, err
+	}
+	return s.opts.Services.Scans.Get(r.Context(), r.Principal, id)
+}
+
 func (s *Server) apiCancelScan(r *Request) (any, error) {
 	id, err := r.PathID()
 	if err != nil {
@@ -477,6 +508,27 @@ func (s *Server) apiFix(r *Request) (any, error) {
 		return nil, err
 	}
 	return s.opts.Services.Findings.Fix(r.Context(), r.Principal, fix.Key())
+}
+
+func (s *Server) apiVulnerabilities(r *Request) (any, error) {
+	f, _, err := readVulnQuery(r)
+	if err != nil {
+		return nil, err
+	}
+	return s.opts.Services.Vulnerabilities.List(r.Context(), r.Principal, f, pageNumber(r.URL.Query()))
+}
+
+func (s *Server) apiVulnerability(r *Request) (any, error) {
+	for name := range r.URL.Query() {
+		if !slices.Contains([]string{"sev", "ans", "more", "in", "page", "machines"}, name) {
+			return nil, core.Invalidf(name, "There is no filter with the name %q.", core.Visible(name, 40))
+		}
+	}
+	f, _, err := readFlawQuery(r)
+	if err != nil {
+		return nil, err
+	}
+	return s.opts.Services.Vulnerabilities.Get(r.Context(), r.Principal, r.PathValue("key"), f, "")
 }
 
 func (s *Server) apiFindings(r *Request) (any, error) {
@@ -898,7 +950,7 @@ func (s *Server) apiChangeSchedule(r *Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	in := core.ScheduleInput{Name: x.Name, All: x.All, Tags: x.Tags, Cadence: x.Cadence, LatestStart: x.LatestStart, Strict: x.Strict, Enabled: x.Enabled}
+	in := core.ScheduleInput{Name: x.Name, All: x.All, Tags: x.Tags, Cadence: x.Cadence, LatestStart: x.LatestStart, Strict: x.Strict, Care: x.Care, Enabled: x.Enabled}
 	for _, m := range x.Machines {
 		in.MachineIDs = append(in.MachineIDs, m.ID)
 	}

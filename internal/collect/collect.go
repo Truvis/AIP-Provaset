@@ -77,6 +77,9 @@ type FileInfo struct {
 	Size  int64
 	Mode  fs.FileMode // permission bits plus setuid, setgid and sticky
 	IsDir bool
+	// Special is true for what is neither a plain file nor a directory: a pipe, a device.
+	// Reading one can wait for ever.
+	Special bool
 }
 
 // DirEntry is one name in a directory listing.
@@ -162,8 +165,21 @@ type OpenOptions struct {
 	// Rest is the longest pause between two commands on an ssh:// target. The
 	// pause is 7/3 of the time that the last command took, so that the machine
 	// works for the scan during at most 30 % of its time. Zero means one second
-	// at most. Below zero there is no pause, which is for tests.
+	// at most. Below zero there is no pause: for a scan that somebody wants to be over
+	// soon, and for tests.
 	Rest time.Duration
+	// Gentle makes the pause 9 times as long as the last command, from 50 milliseconds to
+	// 10 seconds, so that the machine works for the scan during a tenth of its time. Once
+	// these pauses add up to GentleFor, the usual ones follow, so that a scan with many
+	// questions still comes to its end. Zero means five minutes. It changes nothing when
+	// Rest is below zero.
+	Gentle    bool
+	GentleFor time.Duration
+	// SSHKeyName is the name under which the caller keeps the key of SSHSigner.
+	// The log has it. Nothing else of a key is ever written down.
+	SSHKeyName string
+	// Trace takes the log of this connection. Nil writes nothing.
+	Trace *model.Tracer
 	// DockerPath is the docker CLI to use for docker: targets. Empty means
 	// "docker" from PATH.
 	DockerPath string
@@ -194,9 +210,9 @@ const (
 func Open(target string, opts OpenOptions) (Transport, error) {
 	switch {
 	case target == targetLocal || target == "local":
-		return openLocal()
+		return openLocal(opts)
 	case strings.HasPrefix(target, targetRootfs):
-		return openRootfs(strings.TrimPrefix(target, targetRootfs))
+		return openRootfs(strings.TrimPrefix(target, targetRootfs), opts)
 	case strings.HasPrefix(target, targetSSH):
 		return openSSH(target, opts)
 	case strings.HasPrefix(target, targetDocker):

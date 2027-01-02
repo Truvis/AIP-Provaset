@@ -2,6 +2,18 @@
   "note": "Rows and packages of each list on one day. pipeline/provaforge/bundles/sizes.py says how to make it again.",
   "counted_on": "2026-12-26",
   "lists": {
+    "rows/almalinux-10.jsonl.gz": {
+      "entries": 6226,
+      "packages": 425
+    },
+    "rows/almalinux-8.jsonl.gz": {
+      "entries": 33078,
+      "packages": 1598
+    },
+    "rows/almalinux-9.jsonl.gz": {
+      "entries": 14002,
+      "packages": 666
+    },
     "rows/alpine-3.22.jsonl.gz": {
       "entries": 10129,
       "packages": 714
@@ -19,20 +31,60 @@
       "packages": 828
     },
     "rows/alpine-edge.jsonl.gz": {
-      "entries": 11819,
-      "packages": 834
+      "entries": 11823,
+      "packages": 835
+    },
+    "rows/amzn-2023.jsonl.gz": {
+      "entries": 75214,
+      "packages": 2740
+    },
+    "rows/azurelinux-3.jsonl.gz": {
+      "entries": 17133,
+      "packages": 756
+    },
+    "rows/debian-10.jsonl.gz": {
+      "entries": 85197,
+      "packages": 3538
+    },
+    "rows/debian-11.jsonl.gz": {
+      "entries": 85073,
+      "packages": 3662
     },
     "rows/debian-12.jsonl.gz": {
-      "entries": 81270,
-      "packages": 3785
+      "entries": 81284,
+      "packages": 3786
     },
     "rows/debian-13.jsonl.gz": {
-      "entries": 75632,
-      "packages": 3780
+      "entries": 75646,
+      "packages": 3781
+    },
+    "rows/debian-9.jsonl.gz": {
+      "entries": 87008,
+      "packages": 3303
     },
     "rows/debian-sid.jsonl.gz": {
-      "entries": 82915,
-      "packages": 3946
+      "entries": 82929,
+      "packages": 3947
+    },
+    "rows/mariner-2.jsonl.gz": {
+      "entries": 6519,
+      "packages": 541
+    },
+    "rows/opensuse-leap-15.6.jsonl.gz": {
+      "entries": 174555,
+      "packages": 10165
+    },
+    "rows/opensuse-leap-16.0.jsonl.gz": {
+      "entries": 198704,
+      "packages": 4716
+    },
+    "rows/opensuse-leap-16.1.jsonl.gz": {
+      "entries": 107203,
+      "packages": 2812
+    },
+    "rows/opensuse-tumbleweed-all.jsonl.gz": {
+      "entries": 366979,
+      "packages": 21648
     },
     "rows/rhel-10.jsonl.gz": {
       "entries": 38150,
@@ -45,6 +97,86 @@
     "rows/rhel-9.jsonl.gz": {
       "entries": 91898,
       "packages": 1044
+    },
+    "rows/rocky-10.jsonl.gz": {
+      "entries": 6363,
+      "packages": 425
+    },
+    "rows/rocky-8.jsonl.gz": {
+      "entries": 33598,
+      "packages": 1647
+    },
+    "rows/rocky-9.jsonl.gz": {
+      "entries": 12002,
+      "packages": 687
+    },
+    "rows/sl-micro-6.0.jsonl.gz": {
+      "entries": 154895,
+      "packages": 1157
+    },
+    "rows/sl-micro-6.1.jsonl.gz": {
+      "entries": 155528,
+      "packages": 1174
+    },
+    "rows/sl-micro-6.2.jsonl.gz": {
+      "entries": 158922,
+      "packages": 3538
+    },
+    "rows/sle-micro-5.5.jsonl.gz": {
+      "entries": 132195,
+      "packages": 1096
+    },
+    "rows/sled-15.7.jsonl.gz": {
+      "entries": 448388,
+      "packages": 14022
+    },
+    "rows/sles-12.5.jsonl.gz": {
+      "entries": 429458,
+      "packages": 7712
+    },
+    "rows/sles-15.5.jsonl.gz": {
+      "entries": 396107,
+      "packages": 14495
+    },
+    "rows/sles-15.6.jsonl.gz": {
+      "entries": 389797,
+      "packages": 14076
+    },
+    "rows/sles-15.7.jsonl.gz": {
+      "entries": 448388,
+      "packages": 14022
+    },
+    "rows/sles-16.0.jsonl.gz": {
+      "entries": 336746,
+      "packages": 6874
+    },
+    "rows/sles-16.1.jsonl.gz": {
+      "entries": 291853,
+      "packages": 6354
+    },
+    "rows/sles_sap-12.5.jsonl.gz": {
+      "entries": 414181,
+      "packages": 7769
+    },
+    "rows/sles_sap-15.5.jsonl.gz": {
+      "entries": 396174,
+      "packages": 14506
+    },
+    "rows/sles_sap-15.6.jsonl.gz": {
+      "entries": 389810,
+      "packages": 14076
+    },
+    "rows/sles_sap-15.7.jsonl.gz": {
+      "entries": 448388,
+      "packages": 14022
+    },
+    "rows/sles_sap-16.0.jsonl.gz": {
+      "entries": 329938,
+      "packages": 6896
+    },
+    "rows/sles_sap-16.1.jsonl.gz": {
+      "entries": 278673,
+      "packages": 6404
     },
     "rows/ubuntu-22.04.jsonl.gz": {
       "entries": 1104783,
@@ -63,7 +195,7 @@
       "packages": 2498
     },
     "meta": {
-      "entries": 73042,
+      "entries": 84209,
       "packages": 0
     },
     "signals.json.gz": {

@@ -1,0 +1,4 @@
+{{/* The icons of design/icons. Each has a partial of its own that icons.go makes from static/icons/all.svg: template "i-again", or
+     template "i-flag" "late" with a class. "icon" takes a Mark whose name is only known at run time. An icon stands beside a word.
+     Alone it needs a label on the button or the link around it. */}}
+{{define "icon"}}{{if .Icon}}<svg class="i{{with .Class}} {{.}}{{end}}" aria-hidden="true"><use href="#i-{{iconname .Icon}}"/></svg>{{end}}{{end}}

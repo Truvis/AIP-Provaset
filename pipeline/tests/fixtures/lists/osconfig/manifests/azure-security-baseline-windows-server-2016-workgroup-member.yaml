@@ -1,0 +1,17 @@
+$schema: "$schema: https://aka.ms/osc/schemas/prerelease/manifest.json"
+resources:
+  - name: Audit Account Lockout
+    type: Microsoft.Windows/AuditPolicy
+    properties:
+      subcategory: "{0CCE9217-69AE-11D9-BED3-505054503030}"
+      value: 2
+  - name: Bypass traverse checking
+    type: Microsoft.Windows/UserRightsAssignment
+    properties:
+      name: SeChangeNotifyPrivilege
+      value:
+        - "*S-1-5-32-544"
+        - "*S-1-5-11"
+        - "*S-1-5-32-551"
+        - "*S-1-5-19"
+        - "*S-1-5-20"

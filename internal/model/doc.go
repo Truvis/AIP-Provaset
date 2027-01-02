@@ -34,7 +34,7 @@ const SchemaVersion = "1.0"
 
 // EngineVersion is the scanner engine version. The content index names the
 // lowest engine version that may load it (min_engine).
-const EngineVersion = "0.4.0"
+const EngineVersion = "0.5.0"
 
 // Size caps for content files (SPEC section 7).
 const (
@@ -45,6 +45,7 @@ const (
 	MaxBundleBytes     = 32 << 20  // 32 MB, compressed
 	MaxBundleRawBytes  = 64 << 20  // 64 MB, unpacked
 	MaxBundlesRawBytes = 512 << 20 // 512 MB, all bundles of one index unpacked
+	MaxIntelBytes      = 4 << 20   // 4 MB, a file with links to threat reports
 )
 
 // Process exit codes of the provaset CLI (SPEC section 8).

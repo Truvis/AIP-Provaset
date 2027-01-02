@@ -13,10 +13,11 @@ The review gate is made of repository settings, not code. Apply them before the 
 | Protect the default branch: require a pull request and at least one approving review from someone other than the author. No direct pushes, no force pushes | Branch protection rule or ruleset | Without it, anything that can push can change content that will be signed |
 | Require the `ci` checks to pass before merge | Same rule | Lint and embedded tests are the deterministic part of the gate |
 | Require review from code owners for `content/` and `.github/` | A `CODEOWNERS` file and the rule above | A workflow change can read a secret. A content change can remove a finding |
-| Allow GitHub Actions to create pull requests | Settings, Actions, General, Workflow permissions | `content-release` and `content-propose` open pull requests with the workflow token |
+| Allow GitHub Actions to create pull requests | Settings, Actions, General, Workflow permissions | `content-release`, `content-propose` and `content-intel` open pull requests with the workflow token |
 | Keep the default workflow token read-only | Same page | Each workflow asks for the write scopes it needs and no more |
 | Create the environment `content-release`. Under "Deployment branches and tags" allow the default branch only. Add required reviewers. Store `PROVAFORGE_SIGNING_KEY` in it, **never as a secret of the repository** | Settings, Environments | A workflow file on any branch can name a repository secret, whatever the conditions in `content-release.yml` say. The environment gives the key to jobs on the default branch only, and after a person approved the run |
 | Set the variable `PROVAFORGE_RELEASE_ENABLED` to `true` after every setting above is in place, and not before | Settings, Variables | `content-release` and `content-deliver` do nothing without it. A new repository has no protected branch, no reviewed detection and no key, so a release could only fail |
+| Set the variable `PROVAFORGE_INTEL_ENABLED` to `true` when you want the links to threat reports refreshed every day | Settings, Variables | `content-intel` does nothing without it. It needs no secret and calls no model |
 | Set the variable `PROVAFORGE_VERSION_DATA_ENABLED` to `true` when you want new version data offered each day | Settings, Variables | `version-data` does nothing without it. It reads about 700 MB from the publishers in each run, and it approves nothing (section 3.6) |
 | Leave the branches `content-live`, `version-data/next`, `version-data/offer` and `content-release/next` without protection against force pushes. Let only the workflows and the people who release push to them | Branch rules | The workflows replace them. Nothing on them is believed without a signature or an approval, but whoever changes `content-live` can keep updates away |
 | Leave the variable `PROVAFORGE_PROPOSE_ENABLED` unset until you want model drafting | Settings, Variables | `content-propose` does nothing without it |
@@ -111,7 +112,7 @@ make docker
 make e2e
 ```
 
-`content-release-dev` copies the detections to `dist/content` (git-ignored) and runs the pipeline's release stage on the copy with the development key. `content/` is not touched, so an index signed with a throwaway key cannot be committed by accident. The stage lints every detection with `bin/provaset`, refuses drafts, writes `index.json` with the next `content_version` and a 14 day expiry, its signature, and the public key under `keys/`. When any detection fails a check it writes nothing.
+`content-release-dev` copies the detections and the links to threat reports to `dist/content` (git-ignored) and runs the pipeline's release stage on the copy with the development key. `content/` is not touched, so an index signed with a throwaway key cannot be committed by accident. The stage lints every detection with `bin/provaset`, refuses drafts, writes `index.json` with the next `content_version` and a 14 day expiry, its signature, and the public key under `keys/`. When any detection fails a check it writes nothing.
 
 The target passes `--allow-unreviewed`, which switches the review gate off for a key whose id starts with `dev-` and prints a warning that names every detection no person has reviewed. Reports mark their findings. Content signed this way is for your own lab only.
 
@@ -123,7 +124,7 @@ Options: `make content-release-dev RELEASE_ARGS="--expires-days 30"` changes the
 
 1. Finish section 1, with the variable `PROVAFORGE_RELEASE_ENABLED` as its last step, and section 2.2. The public key must be merged as `content/keys/<key id>.json` before the first signing run. The run stops when the key in the secret has no reviewed public key in the repository.
 2. Every detection in `content/detections/` must name its reviewer in `provenance.reviewed_by`. The release stage refuses the whole release when one does not. The seven samples name nobody today, so the first real release needs their review first.
-3. Start the release: merge a change under `content/detections/`, or start `content-release` by hand (Actions, content-release, Run workflow, on the default branch).
+3. Start the release: merge a change under `content/detections/`, of `content/intel/tti.json` or of `content/intel/provaset.json`, or start `content-release` by hand (Actions, content-release, Run workflow, on the default branch).
 4. If the environment has required reviewers, approve the run.
 5. The run has three jobs. `index` lints every detection and builds the index, without any secret. `sign` compares it with the reviewed files and signs it, and is the job that waits for the approval. `publish` checks that nothing but the index and its signature changed, verifies the result with the scanner against the committed keys, and opens a pull request from `content-release/next` that changes `content/index.json` and `content/index.json.sig` only.
 6. Review that pull request: its branch is `content-release/next` of this repository and not of a fork, the entries are the detections you expect, nothing disappeared, nothing is revoked by accident, `content_version` went up. Run `ci` on the branch (section 1).
@@ -157,9 +158,12 @@ Version data ages with the content. A release at least every 14 days with data o
 
 ### 3.4 Row bundles, for your own lab
 
+There are four kinds of version data. `make content-gather` asks the makers of programs, Microsoft and the makers of network devices (section 3.4a), and `make content-bundle` takes what it has made and adds the packages of Linux distributions. A lab that needs Linux alone leaves the first command out: its content then says about the other three kinds that it has nothing.
+
 `make content-bundle` makes version rows for all supported releases from the feeds of the distributions (`docs/SPEC.md` section 7.1). It needs the network: about 700 MB at the first run, kept in `work/feeds`, and afterwards only what changed. Red Hat's archive has its day in the name, and the older one is deleted when a newer one is complete. A run takes four to nine minutes with two jobs, depending on what else the machine does, 1.2 GB of memory and about 0.5 GB more for each job. It signs nothing.
 
 ```sh
+make content-gather                          # writes work/gather, one to two hours the first time
 make content-bundle                          # writes dist/bundles
 make approve-batch                           # shows the summary and asks for your name. For a lab you can leave this out
 make content-release-dev BATCH=dist/bundles  # signs with the development key
@@ -204,13 +208,15 @@ They come from four weeks of real lists of Debian and Ubuntu (`docs/research/ver
 7. *Rows drawn by lot.* Fifty of them, in case you want more than the three on the first page.
 8. *What the feeds said that has no row.* The reasons are the known ones, and no number jumped. "Written as undetermined" and "under investigation" are normal, a few hundred per feed.
 
+**The parts of the kernel.** `make content-bundle` also takes the file that says in which part of the kernel each flaw is, from `pipeline/provaforge/data/kernel`. It brings no finding and ends none. To renew it before a release: `python -m provaforge.kernelparts DIRECTORY --work WORK` in `pipeline`, then copy `kernel.jsonl.gz` there. The section "Parts of the kernel" of the report shows the builds that the rules were held against. A line with "nothing" there means that no machine with this kernel is told "not in this build".
+
 **Fixes that only subscribers of Ubuntu Pro get.** When everybody got a newer version of the software after such a fix, Ubuntu's records do not say whether that version has it. The run then asks for Ubuntu's VEX document of the CVE, one small file each, and takes its answer about the version of today. The report names every document under the feed. A few builds for everybody are not affected and only Ubuntu's own tracker says so. They stand in `pipeline/provaforge/data/ubuntu_corrections.json` with the reason and the day on which a person looked. Nobody looks for new ones by itself: when somebody reports a finding with "The fix is only in Ubuntu Pro" that is wrong, read the changelog and the source of the build, add an entry with your reason, and make the bundles again. An entry that the records have overtaken is named in the report and can go.
 
 **A check that is not our own.** `debsecan --suite bookworm --status <copy of /var/lib/dpkg/status>` lists the CVEs of a Debian host from Debian's data, and the OVAL files at `security-metadata.canonical.com/oval/` hold Canonical's answers for Ubuntu. Compare one host now and then, above all after a reader changed. `docs/research/coverage.md` part E has the known differences and their reasons.
 
 The name goes into the index and into the reports of every scanner. The approval holds for exactly the files you read about. After any change to them the release stage refuses, and the report has to be made and read again. A report compares with the version data in use: after other version data was released in between, make a new one. A release of detections in between does not matter.
 
-On a test machine without a developer, `scripts/get-version-data.sh` does all of this with the helper image and the development key of that machine. It shows the numbers of the report in plain words, stops at a closed gate until a person has looked, and signs without the name of an approver, so that reports say "no one approved the batch".
+On a test machine without a developer, `scripts/get-version-data.sh` does all of this with the helper image and the development key of that machine. It shows the numbers of the report in plain words and signs without the name of an approver. A list over a limit of the gate keeps its files in use until a person has looked (`provaforge bundle --hold-back`), and the others go on, so that reports say "no one approved the batch".
 
 | Situation | What happens | What to do |
 | --- | --- | --- |
@@ -221,17 +227,54 @@ On a test machine without a developer, `scripts/get-version-data.sh` does all of
 | A download breaks off | It is resumed at the byte where it stopped, also by the next run | Nothing |
 | Red Hat's archive has another sha256 than its publisher states | The file is thrown away and RHEL keeps its old bundles | Run again. When it happens twice, the publisher is replacing the file or somebody is in between |
 | RHEL lacks a fix of the last days | Red Hat makes its archive about once a week, and rows are as old as `feed_time` of the file | Wait for the next archive. `https://security.access.redhat.com/data/csaf/v2/vex/changes.csv` shows when a document changed |
+| The rows of SUSE grow to more than three times their number and stop the gate | The first run after 2026-12-26: open flaws are in them again | Look at the numbers and take them with `--accept-move`, once |
+| "These rows of SUSE come from the records of its updates alone" | The OVAL files on ftp.suse.com could not be read, and there were no older rows | The reports say that flaws without an update are not listed. Run again. The next good run puts the whole rows in place |
 | One row is wrong | | `RELEASE_ARGS="--revoke-row CVE-2024-6387/debian/12/openssh"`, for a module stream with `/php:7.2` at the end. `--unrevoke-row` takes it back |
 | One CVE is wrong everywhere | | An entry with `takes_back: id` in `content/withdrawn.yaml` (section 5). `REVOKE` does not do it: that takes back our own detection only |
+| "105 files about something else than packages are new" stands under *Gate*, and nothing stops | The first run after `make content-gather` | Look at some of the rows drawn by lot. A new file about a program, Windows or a device takes no finding away: a version is affected when one file says so |
+| "the new file lacks what Cisco says" | The notices of Cisco are not on the disk and Cisco does not answer | The file in use stays. Run `make content-gather` again later |
 | "rows/debian-sid" or "rows/alpine-edge" is new and stops the gate | The first run with these files. They hold the development lines and are used to judge packages from newer releases | `--accept-move rows/debian-sid --accept-move rows/alpine-edge`, once, or accept both by name when you approve |
+| 33 files of AlmaLinux, Rocky Linux, Azure Linux, SUSE, Amazon Linux and Debian 9 to 11 are new and stop the gate | The first run with these systems | Look at the numbers and take them with `--accept`. A release that you do not have costs some time at every start: leave it out in `BUNDLE_RELEASES` (`provaforge/config.py`) |
 | One feed has to go, for example for its licence | | `RELEASE_ARGS="--drop-bundle rows/debian-12.jsonl.gz --drop-bundle rows/debian-13.jsonl.gz"`. For good, take the releases out of `BUNDLE_RELEASES`. The titles need `--meta-from redhat` |
 | Only the KEV data should be new | | `make content-bundle BUNDLE_ARGS="--only kev"` |
 | A release is added to `BUNDLE_RELEASES` | A test of the pipeline fails and the report names the release: the versions it came out with are not known, so machines without updates would get `version_unknown` | For Debian write the name and the day of the release into `lab/tools/release_versions.py`, for Ubuntu the name. Make bundles, run `lab/tools/release_versions.py --bundles dist/bundles --cache work/releases --release debian-14`, commit the table and make the bundles again |
 | A package of Ubuntu's own is `version_unknown`, because it "is newer than" or "names Ubuntu 24.04 as" no known version does | An update for another reason than security, which no record of Ubuntu names. Three to five packages of a release have had one that the scanner could not place by itself | The same tool with `--release ubuntu-24.04` and an empty `--cache`. It takes some minutes. A line "not taken" names a version whose changelog does not show a security fix that came before it. Compare its source with the patch of the fix. When the fix is in it, write what shows it into `CARRIES` in the tool and run it again. When it is not, leave it: the version stays `version_unknown` |
 
+### 3.4a What the makers say: programs, Windows, network devices
+
+`provaforge gather` asks for everything that no list of a distribution has, and makes the rows files from what lies on the disk. It signs nothing and changes no content.
+
+| Source | How it is asked | First run | Later |
+| --- | --- | --- | --- |
+| CVE List | One archive, read while it arrives. 42 MB stay: the records that a reader can use, and a title of every other flaw. After that the log of changes and every record that it names | 600 MB on the wire, 3 to 6 minutes | Some hundred to some thousand records, 1 to 10 minutes. The whole list again once a month |
+| Cisco | `changes.csv` and one document for each notice, a second between two | 2,970 documents, an hour | What is new |
+| Fortinet | The notices that the CVE List points to. No list of them exists | 1,660 documents, 35 minutes | What is new |
+| Palo Alto Networks | `changes.csv` and one record for each notice | 485 documents, 10 minutes | What is new |
+| SonicWall, F5, releases of VMware | Eleven files | A minute | Once a day |
+| NVD | The attacked flaws of five makers whose notices no program can read (Citrix, Ivanti, Pulse Secure, MobileIron, F5), 6.5 seconds each. Only what no other source says is taken | 6 minutes | Once a month |
+| Microsoft | 132 monthly documents, the pages of builds | 1.5 GB on the wire, 10 to 15 minutes | What Microsoft changed |
+| Atlassian, Apache, PostgreSQL, curl, Mozilla, Zimbra, Apple | One page or file each | A minute | The same |
+
+The sources are asked at the same time, each one politely. Every step is a process of its own.
+
+**What happens when something fails**
+
+| It says | What it means | What to do |
+| --- | --- | --- |
+| "the site refuses with HTTP 403" | The maker does not want to be asked now. Nobody tries it in another way | Nothing for some days. When it stays: section 3.6 |
+| "1200 notices are still to come, and the next run goes on there" | The site was slow or broke off | Run it again |
+| "came in a form that is not known ... The copies from before are used" | The maker changed his page. The rows stay as they were | The reader has to follow: `provaforge/advisories`, `provaforge/microsoft`, `provaforge/lists/makers.py` |
+| "The page has another structure" about SharePoint, Exchange, Office | The same, for the files about this product alone | The same |
+| "the disk is full", "the memory was full" | The step ended, and its rows are those of the last run | Make room and run it again |
+| "another run works in ..." | Two runs at once | Wait |
+
+`work/gather/gathered.json` has the state of every source. `provaforge bundle --gathered work/gather` reads it, and the change report names each maker that did not answer. In a hurry: `GATHER_ARGS="--only windows"` asks for one kind, and `--offline` makes the rows again from what is on the disk, for example after a change of a table.
+
+**In the repository** the workflow `version-rows` does this each night. It is off like the others, until the variable `PROVAFORGE_VERSION_DATA_ENABLED` is `true`. It needs no secret, holds a token that can only read, and leaves its work in the cache of the default branch. The run that makes the batch restores the newest cache and adds `--gathered work/gather`.
+
 ### 3.5 End of support of a release
 
-When a release leaves the version data, or a new one comes, make the list of programs again that a later release does not have. With it the scanner says that nobody knows the flaws of a `php7.4` that was kept from Debian 11:
+When a release leaves the version data, or a new one comes, make the list of programs again that a later release does not have. With it the scanner says that nobody knows the flaws of a program that an upgrade left behind, such as `php7.4` of Ubuntu 20.04 on 22.04. The releases that their distribution has given up stand in the tool, also those that the content has rows about (Extended LTS):
 
 ```sh
 lab/tools/gone_packages.py --bundles dist/bundles --ubuntu work/feeds/<the file osv-all.tar.xz> --cache work/gone
@@ -239,7 +282,96 @@ lab/tools/gone_packages.py --bundles dist/bundles --ubuntu work/feeds/<the file 
 
 It writes `internal/rows/gone.txt`, which is a part of the program. Without a new list nothing is wrong, and nothing is said about the programs that went since.
 
-`content/platforms.json` is maintained by hand from the pages of the distributions (`content/README.md`). Look at those pages twice a year, after the Alpine and Ubuntu releases in spring and autumn, and when `provaforge bundle` warns about the table. Change it by pull request and give the address of the page. The next release takes it over, with any key.
+`content/platforms.json` is maintained by hand from the pages of the distributions (`content/README.md`). Look at those pages twice a year, after the Alpine and Ubuntu releases in spring and autumn, and when `provaforge bundle` warns about the table. Change it by pull request and give the address of the page. The next release takes it over, with any key. The same holds for `content/retired.json`, the table of models and programs without support.
+
+### 3.6 Sources and lists
+
+Once a month, and before a release for customers:
+
+```sh
+make sources-check                     # needs the network, about three minutes
+```
+
+It ends with status 1 when a source has to be looked at. The report names each one under `to_look_at`:
+
+| It says | What to do |
+| --- | --- |
+| `terms changed` | Open the page and correct `licence` in `sources/register.yaml`. Tell the owner of the product when the meaning changed. Nothing stops |
+| `list changed` | The file has another form. The reader needs work, and the old bundle or list stays until then |
+| `gone` | The address answers 404. Look for the new one on the page of the publisher |
+| `shut` | The site refuses programs or asks for a login. Do not look for a way around it. When it stays so, set the state to `not public` with a `reason` |
+| `failed` | No answer today. Run it again tomorrow |
+
+Every week, and after every release: how many of the flaws that CISA calls attacked do we find?
+
+```sh
+cd pipeline && python -m provaforge.attacked --content DIR --before last.json --prove ../bin/provaset
+```
+
+| It says | What to do |
+| --- | --- |
+| `lost since the last run` | A flaw that was found is not any more. Look at the file that had it before anything is released |
+| `without a line in the plan` | CISA added it. Give it a step in one of the files in `docs/research/attacked` |
+| `look at this pair` | Is the package the program that CISA means? Write the answer into `content/attacked.yaml`, with the reason |
+| `not reported` | The files name the flaw and the scanner does not. Its report about such a machine says why, for example that it refused a file |
+
+After a change of the register run `make sources-doc`. `make content-lists` makes the lists in `dist/lists`, and `report.md` there says what is new (`pipeline/README.md`, section "Lists").
+
+### 3.6 Links to threat reports
+
+`content/intel/tti.json` links CVEs to the reports of TRUV.IS that prove their exploitation (`docs/INTEL.md`). It is made by a program and reviewed by a person. Never edit it: the release refuses a file that `provaforge intel` did not write.
+
+```sh
+make content-intel                     # reads the site, writes the file and work/intel/report.md
+less work/intel/report.md
+make lint-intel                        # checks the file and the decisions, no network
+```
+
+The first run asks for every report, one a second, about six minutes for 351 of them. Later runs ask for what changed. With the variable of section 1, the workflow `content-intel` does the same once a day and opens a pull request when a link came, went or changed, and at least once a week. The change report is an artifact of its run.
+
+**What to look at**, before you merge a change of `tti.json`:
+
+1. *Look at this first.* Reports that could not be read, decisions without effect, a run that stopped early.
+2. *Taken out.* The reason stands beside each. A report that was corrected is a good reason. Many at once are not: look at the site.
+3. *New links.* Open the page of each and compare the words about the activity. Look longer at a report that names several CVEs, because its `Activity` line speaks for all of them, and at a CVE that is not on CISA's list. The rule reads the head of the report only.
+4. *Waits for a person.* See below. Nothing here is urgent: a CVE that waits is found and shown like any other, without the link.
+
+**Deciding about what waits.** The report quotes the line, and what the report says behind the dates of its `Activity` line. Then open the page and read its summary, the source conflicts and the `Confidence` line: the line can say "used" where the text says "attempted". `docs/INTEL.md` section 3 has what a second reader found on 2026-12-25. When the CVE was used in a real attack, copy the entry below it into `confirmed` in `content/intel/tti-review.yaml` and add your name and the day. When it does not, for example because an attempt failed, or because a tool only carries the exploit, add it to `refused` with a reason, so that nobody has to read it again. Then run `make content-intel` once more: it writes the links. Your name is shipped with a link you confirm. When the report says something else later, the link goes out and waits for you again.
+
+**Taking a link out at once.** Add it to `refused`, run `make content-intel INTEL_ARGS=--offline`, merge both files and release. A link that the rule made is refused in the same way.
+
+**Going without them.** Remove `content/intel/tti.json` and release: scanners drop the links at their next pull. On one scanner, `scan.threat_reports: false` or `--no-threat-reports` leaves them out.
+
+An index with links has schema version 1.3 and asks for engine 0.5.0, which is version 2. A scanner that is older, also 0.4.0 of version 1, keeps its last content and says that it is too old. So update the scanners first.
+
+**Switching the links off in a console** is a setting of an admin and needs no release.
+
+When a run says that the site was built earlier than the links in use, or that many reports are missing, the site was being rebuilt or restored. Run it again later. `--accept-missing` is for the day on which reports were really taken down.
+
+### 3.7 Lists about attacks
+
+`make content-bundle` brings them along: the catalogue of CISA, its assessments (Vulnrichment), ATT&CK and the mapping of techniques. The two lists of CISA change every day and count for 14 days. When they are older, every console says "not known" for flaws that are not on the list, and says why. So they need a release at least every week, better every day:
+
+```sh
+make content-bundle BUNDLE_ARGS="--only kev --only vulnrichment"   # about a minute, 445 MB to download, nothing of it stays
+less dist/bundles/report.md
+make content-release-dev APPROVED_BY="Your Name" BATCH_REPORT=<the sha256>
+```
+
+**With a release key none of this goes out yet** (section 3.4), and a person approves each batch. A list that is only good for 14 days needs a decision of the owner: a second key that may sign the lists about attacks and nothing else, or a person every day. Until then a customer sees "not known" for most flaws, which is the truth.
+
+Read "Lists about attacks" in `report.md` before you approve. It names every flaw that left a list and every value that went down. CISA takes entries out a few times a year. Many at once mean that a source is broken.
+
+ATT&CK comes out twice a year. The mapping has a new address with each version: `KEV_MAPPING_URL` in `pipeline/provaforge/config.py`.
+
+**A claim of our own** (`docs/INTEL.md` section 6):
+
+```sh
+$EDITOR content/claims/2024/CVE-2024-6387.yaml                    # read the source, then add reviewed_by and reviewed_on
+PYTHONPATH=pipeline python3 -m provaforge.cli attacks prove --content content   # opens the pages of new claims and compares the words, --again for all
+PYTHONPATH=pipeline python3 -m provaforge.cli attacks notes --content content   # writes content/intel/provaset.json
+make lint-intel
+```
 
 ### 3.6 Version data in a release: one person, at every batch
 
@@ -443,7 +575,8 @@ Set `PROVAFORGE_PROPOSE_ENABLED` back to anything else when you are done, so the
 | Keep reports from growing without bound | The scanner never deletes a report. Rotate or archive `/data/reports` yourself |
 | Back up | The state directory (`state.json` and `sets/`). Losing it loses the rollback floor, and the scanner starts from zero at the next pull. Never edit files in it |
 | Upgrade the scanner | Build or pull the new image and restart with the same volumes. Content that needs a newer engine is refused until then, with a clear message |
-| Offline site | Copy a released content directory (`index.json`, `index.json.sig`, `detections/`, and with bundles `rows/`, `meta/` and `signals.json.gz`) to the site and use its path as `content.source`. Set `scan.strict: true` |
+| Upgrade the web console | `scripts/update-console.sh`. It makes a backup, keeps a copy of the data, starts the new version and goes back by itself when that does not start. By hand: `provaset console backup`, which also works with the new program before it has changed anything, then the new image with the same directories. The new version brings the database to its schema at the first start and writes that into its log. From then on the old version refuses the database, so the way back is the backup. Machines, findings, exceptions, reports, plans, users, keys and sessions stay as they are, and so do the addresses of pages. Scans of before have no log, and "why not" has its answers after the next scan |
+| Offline site | Copy a released content directory (`index.json`, `index.json.sig`, `detections/`, `intel/`, and with bundles `rows/`, `meta/` and `signals.json.gz`) to the site and use its path as `content.source`. Set `scan.strict: true` |
 
 What to look at in every report before trusting it:
 

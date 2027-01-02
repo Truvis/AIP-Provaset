@@ -15,6 +15,12 @@ type DataState struct {
 	// have no good last scan.
 	Machines   int `json:"machines"`
 	NotChecked int `json:"not_checked"`
+	// Paused are the others: nobody scans them, and their findings are of their last scan.
+	// "All machines were checked" needs NotChecked 0 and Paused 0.
+	Paused int `json:"paused"`
+	// NotCompared is how many have a good last scan that could compare nothing. Nobody knows
+	// what is open there either.
+	NotCompared int `json:"not_compared"`
 	// ReadLess counts machines that were read less well than before.
 	ReadLess int `json:"read_less"`
 	// LastScanAt is the end of the last scan. First is true when it is the
@@ -26,6 +32,13 @@ type DataState struct {
 	ContentVersion int64     `json:"content_version"`
 	ContentAt      time.Time `json:"content_at,omitzero"`
 	ContentStale   bool      `json:"content_stale"`
+	// ContentLoading is true while the stored content is read after a start: there is content,
+	// and nobody has to get it. ContentBadFiles is ContentStatus.BadFiles. ContentFailed is true
+	// when the last update did not work, ContentRefused when content came and was refused.
+	ContentLoading  bool `json:"content_loading"`
+	ContentBadFiles int  `json:"content_bad_files"`
+	ContentFailed   bool `json:"content_failed"`
+	ContentRefused  bool `json:"content_refused"`
 	// Review is true when the review workspace is switched on, ReviewsWaiting
 	// the number of files that wait. It is 0 for a user who is no reviewer.
 	Review         bool `json:"review"`
@@ -48,9 +61,10 @@ type MachineMark struct {
 	Packages  []PackageMark `json:"packages,omitempty"`
 	ByVersion int           `json:"by_version"`
 	// Uncovered is true when the version data does not cover all of the
-	// machine, when its release gets no fixes any more, or when a web server
-	// shows no version. An empty list of findings then says little. Versions
-	// says which of it.
+	// machine, when its release gets no fixes for everybody any more, when a web
+	// server shows no version, or when containers run there, or may run, into
+	// which no scan looks. An empty list of findings then says little. Versions
+	// says which of the first three it is.
 	Uncovered bool         `json:"uncovered,omitempty"`
 	Versions  VersionState `json:"version_state,omitempty"`
 }
@@ -110,6 +124,9 @@ const (
 	MoveNew MovementKind = "new"
 	// MoveContent: a new or changed detection found it.
 	MoveContent MovementKind = "content"
+	// MoveProven: it was open before, by its version or undecided, and is proven now. A
+	// new detection can be the cause.
+	MoveProven MovementKind = "proven"
 	// MoveBack: it was closed and came back.
 	MoveBack MovementKind = "back"
 	// MoveFixed: the flaw is gone from the machine.
@@ -125,7 +142,7 @@ const (
 
 // MovementKinds returns every kind in the order a page lists them.
 func MovementKinds() []MovementKind {
-	return []MovementKind{MoveNew, MoveContent, MoveBack, MoveUncovered, MoveFixed, MoveAccepted, MoveOther}
+	return []MovementKind{MoveNew, MoveContent, MoveProven, MoveBack, MoveUncovered, MoveFixed, MoveAccepted, MoveOther}
 }
 
 // MovementLine is one reason with its share. N has a sign.
@@ -139,7 +156,7 @@ type MovementLine struct {
 	MachineCount int          `json:"machine_count"`
 	// Until is the end of the exception when the line is about one.
 	Until time.Time `json:"until,omitzero"`
-	// ContentVersion is set for MoveContent.
+	// ContentVersion is set for MoveContent, and for MoveProven by a new detection.
 	ContentVersion int64 `json:"content_version,omitempty"`
 }
 
@@ -179,6 +196,8 @@ func (m ExposedMove) kind() MovementKind {
 		return MoveAccepted
 	case e.Kind == EventResolved && (Resolution(e.Reason) == ResolvedFixedVersion || Resolution(e.Reason) == ResolvedBelowIntroduced):
 		return MoveFixed
+	case m.In && e.Kind == EventChanged:
+		return MoveProven
 	case m.In && e.Cause == CauseContent:
 		return MoveContent
 	case m.In && e.Kind == EventOpened && e.Cause == CauseMachine:
@@ -234,7 +253,7 @@ func NewMovement(from, to Day, start, end int, moves []ExposedMove) Movement {
 		if k == MoveAccepted && (l.Until.IsZero() || m.AcceptedUntil.Before(l.Until)) {
 			l.Until = m.AcceptedUntil
 		}
-		if k == MoveContent {
+		if k == MoveContent || k == MoveProven && m.Event.Cause == CauseContent {
 			l.ContentVersion = max(l.ContentVersion, m.Event.ContentVersion)
 		}
 	}

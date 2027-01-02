@@ -194,13 +194,23 @@ def test_the_expected_sizes_name_every_list_that_is_made():
     """A system that is added needs its numbers, or half of its first list looks like a whole one."""
     from provaforge import config
     from provaforge.bundles import sizes
-    from provaforge.bundles.build import DISTROS
     from provaforge.util import parse_json
 
     table = parse_json(sizes.TABLE.read_bytes())["lists"]
-    wanted = {f"rows/{DISTROS[feed]}-{release}.jsonl.gz" for feed, releases in config.BUNDLE_RELEASES.items() for release in releases}
+    wanted = {f"rows/{dict(redhat='rhel', elts='debian').get(feed, feed)}-{release}.jsonl.gz" for feed, releases in config.BUNDLE_RELEASES.items() for release in releases}
     wanted |= {f"rows/{distro}-{release}.jsonl.gz" for distro, release in config.DEVELOPMENT.items()} | {"meta", "signals.json.gz"}
     assert wanted <= table.keys() and all(numbers["entries"] > 1000 for numbers in table.values())
+
+
+def test_an_old_list_is_named_by_its_part():
+    """One file of SUSE is about a release without support and never changes again. That says nothing about the others."""
+    def feed(name, label, day):
+        return {"name": name, "label": label, "status": "new", "message": "", "feed_time": f"{day}T00:00:00Z", "read": True}
+
+    counted = summary.Counted("2026-12-26", first=False, version=1, feeds=[
+        feed("suse", "suse sles.15", "2026-12-25"), feed("suse", "suse leap.15.6", "2026-06-25"), feed("maker-curl", "maker-curl", "2026-12-09"), feed("maker-httpd", "maker-httpd", "2026-10-01")])
+    unusual = summary._lists(counted)[1]
+    assert [u.partition(" old.")[0] for u in unusual] == ["**The list of SUSE leap.15.6 is 184 days", "**The list of Apache HTTP Server is 86 days"]
 
 
 def test_one_row_of_each_kind_of_change_is_opened():
@@ -218,7 +228,7 @@ def test_one_row_of_each_kind_of_change_is_opened():
     assert sum(" in tool" in line for line in opened) == 5 and sum("By lot: " in line for line in opened) == 3
     # With every kind there is, one row by lot is left.
     counted.suspects = [suspect(kind, 5000 + n, f"tool{n}") for n, kind in enumerate(summary.KINDS) if summary.KINDS[kind].rows]
-    assert len(summary._to_open(counted)) == 10 and sum("By lot: " in line for line in summary._to_open(counted)) == 2
+    assert len(summary._to_open(counted)) == 10 and sum("By lot: " in line for line in summary._to_open(counted)) == 1
 
 
 def test_what_is_usual_depends_on_the_days_between_two_batches():

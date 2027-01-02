@@ -1,0 +1,26 @@
+{
+ "schema_version": "1.7.3",
+ "id": "MAL-2025-185618",
+ "modified": "2025-11-13T03:23:14Z",
+ "summary": "Malicious code in async-eta-try-balance-java (npm)",
+ "affected": [
+  {
+   "package": {
+    "name": "async-eta-try-balance-java",
+    "ecosystem": "npm",
+    "purl": "pkg:npm/async-eta-try-balance-java"
+   },
+   "ranges": [
+    {
+     "type": "SEMVER",
+     "events": [
+      {
+       "introduced": "0"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "database_specific": {}
+}

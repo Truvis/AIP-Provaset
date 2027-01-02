@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"provaset/internal/brand"
 	"provaset/internal/model"
 )
 
@@ -17,6 +18,29 @@ type DashboardService struct {
 	content Content
 	reviews WaitingReviews
 	now     func() time.Time
+	// host looks at the disk and the last backup. nil when nobody has said how.
+	host func() (ConsoleAbout, error)
+}
+
+// SetHost says how the console looks at its own disk.
+func (s *DashboardService) SetHost(f func() (ConsoleAbout, error)) { s.host = f }
+
+func (s *DashboardService) About(ctx context.Context, p Principal) (ConsoleAbout, error) {
+	if err := p.Require(RoleOperator); err != nil {
+		return ConsoleAbout{}, err
+	}
+	out := ConsoleAbout{}
+	if s.host != nil {
+		var err error
+		if out, err = s.host(); err != nil {
+			return out, err
+		}
+	}
+	out.Version = brand.Full()
+	out.Low = out.DiskKnown && out.DiskFree < max(MinDiskFree, out.Database)
+	var err error
+	out.Data, err = query(ctx, s.store, func(ctx context.Context, r Reader) (*DataSizes, error) { return dataSizes(ctx, r) })
+	return out, err
 }
 
 // WaitingReviews says how many files wait in the review workspace, and whether
@@ -44,7 +68,7 @@ func (s *DashboardService) State(ctx context.Context, p Principal) (DataState, e
 		if err != nil {
 			return DataState{}, err
 		}
-		out := DataState{Machines: h.Enabled, NotChecked: h.NotChecked, ReadLess: h.ReadLess}
+		out := DataState{Machines: h.Enabled, Paused: h.Disabled, NotChecked: h.NotChecked, NotCompared: h.NotCompared, ReadLess: h.ReadLess}
 		scans, err := r.Scans(ctx, ScanFilter{Kind: KindScan, States: slices.DeleteFunc(ScanStates(), func(s ScanState) bool { return !s.Ended() })}, Page{Limit: 20})
 		if err != nil {
 			return out, err
@@ -60,15 +84,13 @@ func (s *DashboardService) State(ctx context.Context, p Principal) (DataState, e
 		if status.Active {
 			signed = status.Info.GeneratedAt
 		}
-		out.Clock, err = doubtClock(ctx, r, signed, now)
+		out.Clock, err = DoubtClock(ctx, r, now, signed, h.NewestScanAt)
 		return out, err
 	})
 	if err != nil {
 		return out, err
 	}
-	if status.Active {
-		out.ContentVersion, out.ContentAt, out.ContentStale = status.Info.ContentVersion, status.Info.GeneratedAt, status.Info.Stale
-	}
+	out.SetContent(status)
 	if s.reviews != nil {
 		out.Review, out.ReviewsWaiting, err = s.reviews.Waiting(ctx, p)
 	}
@@ -229,6 +251,17 @@ func countFilter(ctx context.Context, r Reader, f SavedFilter) (FindingTotal, er
 	q, err := url.ParseQuery(f.Query)
 	if err != nil {
 		return FindingTotal{}, err
+	}
+	switch f.Page {
+	case FilterScans:
+		sf, err := ParseScanFilter(q, PageParameters()...)
+		if err != nil {
+			return FindingTotal{}, err
+		}
+		n, err := r.CountScans(ctx, sf)
+		return FindingTotal{N: n}, err
+	case FilterActivity, FilterLogs, FilterTasks:
+		return FindingTotal{}, nil // PinnedView.Total says which ones have a number
 	}
 	if f.Page == FilterMachines {
 		mf, err := ParseMachineFilter(q, PageParameters()...)

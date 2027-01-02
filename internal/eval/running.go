@@ -2,9 +2,7 @@ package eval
 
 import (
 	"fmt"
-	"path"
 	"slices"
-	"strings"
 
 	"provaset/internal/model"
 )
@@ -147,10 +145,4 @@ func (o Orphan) says() string {
 
 // packaged reports whether a program file stands where the packages of a
 // distribution put theirs.
-func packaged(exe string) bool {
-	dir := path.Dir(exe)
-	return slices.Contains([]string{"/bin", "/sbin", "/usr/bin", "/usr/sbin"}, dir) ||
-		slices.ContainsFunc([]string{"/usr/lib", "/lib", "/usr/libexec", "/usr/share"}, func(top string) bool {
-			return strings.HasPrefix(dir+"/", top) && !strings.HasPrefix(dir, "/usr/local")
-		})
-}
+func packaged(exe string) bool { return model.PackagedFile(exe) }

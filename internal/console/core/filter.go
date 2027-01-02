@@ -18,10 +18,11 @@ import (
 // filter must not show everything.
 //
 // Names of the finding filter: state, verdict, priority, machine, tag, owner,
-// work, detection, fix, fix_kind, exception, q, kev, reviewed, not_checked,
+// work, detection, fix, fix_kind, use, exception, q, kev, reviewed, not_checked,
 // overdue, due_before, seen_since, opened_since, closed_since, origin,
-// internet, checked, no_due, platform, resolution, due_met, and in days
-// due_within, opened_within, opened_before, closed_within. Lists repeat the
+// internet, checked, no_due, platform, resolution, due_met, unit, with_tag,
+// system, product, importance, due, opened_in, closed_in, task, in_task, attacks,
+// ransomware, own_report, update_attacks, update_task, update_restart, and in days due_within, opened_within, opened_before, closed_within. Lists repeat the
 // name. "owner=" selects findings without an owner. Times are days or
 // RFC 3339.
 
@@ -40,14 +41,26 @@ func EncodeFindingFilter(f FindingFilter) url.Values {
 	addAll(q, "work", f.Work)
 	addAll(q, "fix_kind", f.FixKinds)
 	addAll(q, "exception", f.Exceptions)
+	addAll(q, "use", f.Use)
 	addAll(q, "platform", f.Platforms)
 	addAll(q, "resolution", f.Resolutions)
-	for name, v := range map[string]string{"detection": f.DetectionID, "fix": f.FixKey, "q": f.Query, "origin": string(f.Origin), "internet": string(f.Internet)} {
+	addAll(q, "unit", f.Units)
+	addAll(q, "with_tag", f.WithTags)
+	addAll(q, "system", f.Systems)
+	addAll(q, "product", f.Products)
+	addAll(q, "importance", f.Importances)
+	addAll(q, "due", f.Due)
+	addAll(q, "attacks", f.Attacks)
+	addAll(q, "update_attacks", f.UpdateAttacks)
+	addAll(q, "update_restart", f.UpdateRestart)
+	addAll(q, "opened_in", f.OpenedIn)
+	addAll(q, "closed_in", f.ClosedIn)
+	for name, v := range map[string]string{"task": f.TaskID, "detection": f.DetectionID, "fix": f.FixKey, "q": f.Query, "origin": string(f.Origin), "internet": string(f.Internet)} {
 		if v != "" {
 			q.Set(name, v)
 		}
 	}
-	for name, v := range map[string]*bool{"kev": f.KEV, "reviewed": f.Reviewed, "not_checked": f.NotChecked, "checked": f.Checked, "due_met": f.DueMet} {
+	for name, v := range map[string]*bool{"kev": f.KEV, "reviewed": f.Reviewed, "not_checked": f.NotChecked, "checked": f.Checked, "due_met": f.DueMet, "ransomware": f.Ransomware, "own_report": f.OwnReport, "in_task": f.InTask, "update_task": f.UpdateTask} {
 		if v != nil {
 			q.Set(name, strconv.FormatBool(*v))
 		}
@@ -63,7 +76,7 @@ func EncodeFindingFilter(f FindingFilter) url.Values {
 			q.Set(name, strconv.Itoa(v))
 		}
 	}
-	for name, v := range map[string]time.Time{"due_before": f.DueBefore, "seen_since": f.SeenSince, "opened_since": f.OpenedSince, "closed_since": f.ClosedSince} {
+	for name, v := range map[string]time.Time{"due_before": f.DueBefore, "seen_since": f.SeenSince, "opened_since": f.OpenedSince, "closed_since": f.ClosedSince, "closed_before": f.ClosedBefore} {
 		if !v.IsZero() {
 			q.Set(name, formatFilterTime(v))
 		}
@@ -82,11 +95,32 @@ func ParseFindingFilter(q url.Values, ignore ...string) (FindingFilter, error) {
 	list(&p, "work", &f.Work, WorkStates())
 	list(&p, "fix_kind", &f.FixKinds, FixKinds())
 	list(&p, "exception", &f.Exceptions, ExceptionKinds())
+	list(&p, "use", &f.Use, model.UseStates())
 	list(&p, "machine", &f.Machines, nil)
 	list(&p, "tag", &f.Tags, nil)
 	list(&p, "owner", &f.Owners, nil)
 	list(&p, "platform", &f.Platforms, nil)
 	list(&p, "resolution", &f.Resolutions, Resolutions())
+	list(&p, "unit", &f.Units, nil)
+	list(&p, "with_tag", &f.WithTags, nil)
+	list(&p, "system", &f.Systems, nil)
+	list(&p, "product", &f.Products, nil)
+	list(&p, "importance", &f.Importances, Importances())
+	list(&p, "due", &f.Due, DueSpans())
+	list(&p, "attacks", &f.Attacks, model.Attacks())
+	list(&p, "update_attacks", &f.UpdateAttacks, model.Attacks())
+	list(&p, "update_restart", &f.UpdateRestart, RestartKinds())
+	for name, dest := range map[string]*[]string{"opened_in": &f.OpenedIn, "closed_in": &f.ClosedIn} {
+		list(&p, name, dest, nil)
+		for _, id := range *dest {
+			if !ValidID(id) {
+				p.problem(name, id)
+			}
+		}
+	}
+	if p.text("task", &f.TaskID); f.TaskID != "" && !ValidID(f.TaskID) {
+		p.problem("task", f.TaskID)
+	}
 	if i := slices.Index(f.Owners, ""); i >= 0 {
 		f.NoOwner = true
 		f.Owners = slices.DeleteFunc(f.Owners, func(s string) bool { return s == "" })
@@ -102,6 +136,10 @@ func ParseFindingFilter(q url.Values, ignore ...string) (FindingFilter, error) {
 	p.flag("not_checked", &f.NotChecked)
 	p.flag("checked", &f.Checked)
 	p.flag("due_met", &f.DueMet)
+	p.flag("ransomware", &f.Ransomware)
+	p.flag("own_report", &f.OwnReport)
+	p.flag("in_task", &f.InTask)
+	p.flag("update_task", &f.UpdateTask)
 	one(&p, "origin", &f.Origin, []Origin{OriginDetection, OriginFeed})
 	one(&p, "internet", &f.Internet, Reaches())
 	var overdue, noDue *bool
@@ -117,6 +155,7 @@ func ParseFindingFilter(q url.Values, ignore ...string) (FindingFilter, error) {
 	p.time("seen_since", &f.SeenSince)
 	p.time("opened_since", &f.OpenedSince)
 	p.time("closed_since", &f.ClosedSince)
+	p.time("closed_before", &f.ClosedBefore)
 	if f.FixKey != "" {
 		if _, err := ParseFixKey(f.FixKey); err != nil {
 			p.problem("fix", f.FixKey)
@@ -128,20 +167,20 @@ func ParseFindingFilter(q url.Values, ignore ...string) (FindingFilter, error) {
 // EncodeMachineFilter and ParseMachineFilter do the same for machines. Names:
 // q, kind, tag, credential, host_key, enabled, problem, importance, internet,
 // owner, access, error, lost, read_less, restart, containers, trouble, checked,
-// os, findings, versions, unsupported and in days added_within. "owner=", "tag="
-// and "os=" select machines without one.
+// os, unit, findings, versions, unsupported and in days added_within. "owner=",
+// "tag=", "os=" and "unit=" select machines without one.
 func EncodeMachineFilter(f MachineFilter) url.Values {
 	q := url.Values{}
 	for name, v := range map[string]string{
 		"q": f.Query, "kind": string(f.Kind), "tag": f.Tag, "credential": f.CredentialID, "host_key": string(f.HostKey), "problem": string(f.Problem),
 		"importance": string(f.Importance), "internet": string(f.Internet), "owner": f.Owner, "access": string(f.Access), "error": string(f.ErrorKind), "lost": f.LostFact,
-		"trouble": string(f.Trouble), "os": f.OS, "findings": string(f.Findings), "versions": string(f.Versions), "containers": string(f.Containers),
+		"trouble": string(f.Trouble), "os": f.OS, "unit": f.Unit, "findings": string(f.Findings), "versions": string(f.Versions), "containers": string(f.Containers),
 	} {
 		if v != "" {
 			q.Set(name, v)
 		}
 	}
-	for name, on := range map[string]bool{"owner": f.NoOwner, "tag": f.NoTag, "os": f.NoOS} {
+	for name, on := range map[string]bool{"owner": f.NoOwner, "tag": f.NoTag, "os": f.NoOS, "unit": f.NoUnit} {
 		if on {
 			q.Set(name, "")
 		}
@@ -176,8 +215,9 @@ func ParseMachineFilter(q url.Values, ignore ...string) (MachineFilter, error) {
 	p.text("owner", &f.Owner)
 	p.text("lost", &f.LostFact)
 	p.text("os", &f.OS)
+	p.text("unit", &f.Unit)
 	// A name with an empty value asks for machines without one.
-	for name, on := range map[string]*bool{"owner": &f.NoOwner, "tag": &f.NoTag, "os": &f.NoOS} {
+	for name, on := range map[string]*bool{"owner": &f.NoOwner, "tag": &f.NoTag, "os": &f.NoOS, "unit": &f.NoUnit} {
 		*on = len(q[name]) == 1 && strings.TrimSpace(q.Get(name)) == ""
 	}
 	one(&p, "kind", &f.Kind, []AccessKind{AccessSSH, AccessWeb, AccessRootfs})
@@ -203,7 +243,7 @@ func ParseMachineFilter(q url.Values, ignore ...string) (MachineFilter, error) {
 }
 
 // EncodeScanFilter and ParseScanFilter do the same for scans. Names: kind,
-// state (repeated), trigger, machine, schedule, q and since.
+// state (repeated), trigger, machine, schedule, q, since and not_all.
 func EncodeScanFilter(f ScanFilter) url.Values {
 	q := url.Values{}
 	states := f.States
@@ -219,6 +259,9 @@ func EncodeScanFilter(f ScanFilter) url.Values {
 	if !f.Since.IsZero() {
 		q.Set("since", formatFilterTime(f.Since))
 	}
+	if f.NotAll {
+		q.Set("not_all", "true")
+	}
 	return q
 }
 
@@ -233,6 +276,9 @@ func ParseScanFilter(q url.Values, ignore ...string) (ScanFilter, error) {
 	p.text("schedule", &f.ScheduleID)
 	p.text("q", &f.Query)
 	p.time("since", &f.Since)
+	var notAll *bool
+	p.flag("not_all", &notAll)
+	f.NotAll = notAll != nil && *notAll
 	return f, p.done(ignore)
 }
 
@@ -286,7 +332,7 @@ func ParseExceptionFilter(q url.Values, ignore ...string) (ExceptionFilter, erro
 func EncodeDetectionFilter(f DetectionFilter) url.Values {
 	q := url.Values{}
 	for name, v := range map[string]string{"q": f.Query, "severity": string(f.Severity), "tier": string(f.Tier), "platform": f.Platform, "origin": string(f.Origin),
-		"group": f.Group, "product": f.Product, "type": f.Type, "tag": f.Tag} {
+		"group": f.Group, "product": f.Product, "type": f.Type, "tag": f.Tag, "attacks": string(f.Attacks)} {
 		if v != "" {
 			q.Set(name, v)
 		}
@@ -312,6 +358,7 @@ func ParseDetectionFilter(q url.Values, ignore ...string) (DetectionFilter, erro
 	one(&p, "severity", &f.Severity, model.Levels())
 	one(&p, "tier", &f.Tier, []model.Tier{model.TierT1, model.TierT2, model.TierT3})
 	one(&p, "origin", &f.Origin, []Origin{OriginDetection, OriginFeed})
+	one(&p, "attacks", &f.Attacks, model.Attacks())
 	p.flag("kev", &f.KEV)
 	p.flag("reviewed", &f.Reviewed)
 	p.flag("probe", &f.Probe)
@@ -462,7 +509,16 @@ const (
 	FilterFindings FilterPage = "findings"
 	FilterFixes    FilterPage = "fixes"
 	FilterMachines FilterPage = "machines"
+	FilterActivity FilterPage = "activity"
+	FilterScans    FilterPage = "scans"
+	FilterLogs     FilterPage = "logs"
+	FilterTasks    FilterPage = "tasks"
 )
+
+// FilterPages returns every page whose filter can be saved.
+func FilterPages() []FilterPage {
+	return []FilterPage{FilterFindings, FilterFixes, FilterMachines, FilterActivity, FilterScans, FilterLogs, FilterTasks}
+}
 
 // SavedFilter is a filter with a name. It belongs to a user. A shared one is
 // offered to everybody.
@@ -490,7 +546,7 @@ const (
 
 // PageParameters are the names in the query of a list that are no filter.
 func PageParameters() []string {
-	return []string{"sort", "order", "group", "columns", "cursor", "limit", "open", "panel", "from"}
+	return []string{"sort", "order", "group", "then", "columns", "cursor", "limit", "open", "panel", "from"}
 }
 
 // StandardFilters are the filters of a page that every user has, without an
@@ -533,8 +589,17 @@ func (s SavedFilter) Check() error {
 		_, err = ParseFindingFilter(q, PageParameters()...)
 	case FilterMachines:
 		_, err = ParseMachineFilter(q, PageParameters()...)
+	case FilterActivity:
+		_, err = ParseActivityFilter(q, PageParameters()...)
+	case FilterScans:
+		_, err = ParseScanFilter(q, PageParameters()...)
+	case FilterTasks:
+		_, err = ParseTaskFilter(q, append(PageParameters(), "as")...)
+	case FilterLogs:
+		// The page of the logs knows its own names. An unknown one is refused
+		// there, when the view is opened.
 	default:
-		err = Invalidf("page", "A filter belongs to findings, fixes or machines.")
+		err = Invalidf("page", "A filter belongs to %s.", join(FilterPages()))
 	}
 	return err
 }
@@ -560,12 +625,61 @@ type SavedFilters interface {
 	// Save makes a filter when in.ID is empty and changes it otherwise.
 	Save(ctx context.Context, p Principal, in SavedFilter) (SavedFilter, error)
 	Delete(ctx context.Context, p Principal, id string) error
+	// Pins are the views that the user has pinned to the navigation, each with
+	// the number of its matches. Every page asks for them, so the answer is
+	// kept until something was written, and for a minute at most.
+	Pins(ctx context.Context, p Principal) ([]PinnedView, error)
+	// SetPins replaces them. There are at most MaxPins.
+	SetPins(ctx context.Context, p Principal, pins []PinRef) ([]PinnedView, error)
+}
+
+// MaxPins is the most views that one user can pin.
+const MaxPins = 8
+
+// PinRef names a view: a saved filter by its id, or one of StandardViews.
+type PinRef struct {
+	FilterID string `json:"filter_id,omitempty"`
+	Standard string `json:"standard,omitempty"`
+}
+
+// PinnedView is a view in the navigation.
+type PinnedView struct {
+	PinRef
+	Name string     `json:"name"`
+	Page FilterPage `json:"page"`
+	// Path is the address of the view.
+	Path string `json:"path"`
+	// Total is nil for a page whose rows are not counted.
+	Total *FindingTotal `json:"total,omitempty"`
+}
+
+// StandardView is a view that everybody has from the start.
+type StandardView struct {
+	Key   string     `json:"key"`
+	Name  string     `json:"name"`
+	Page  FilterPage `json:"page"`
+	Query string     `json:"query"`
+}
+
+// StandardViews returns them in the order of the page (audiences.md 2.6).
+func StandardViews() []StandardView {
+	return []StandardView{
+		{"new", "New since yesterday", FilterFindings, "opened_within=1&state=open"},
+		{"used-no-owner", "Attackers use it, no owner", FilterFindings, "kev=true&owner=&state=open&verdict=exposed&verdict=exposed_by_version"},
+		{"internet-exposed", "On the internet, exposed", FilterFindings, "internet=yes&state=open&verdict=exposed"},
+		{"still-there", "Reported as fixed, still there", FilterTasks, "not_fixed=true"},
+		{"late-by-owner", "Late by owner", FilterFindings, "group=owner&overdue=true&then=fix"},
+		{"nothing-to-install", "Nothing to install yet", FilterFindings, "fix_kind=no_fix&fix_kind=unknown&state=open"},
+		{"end-of-support", "Machines without support", FilterMachines, "unsupported=true"},
+	}
 }
 
 // SavedFilterReader reads saved filters.
 type SavedFilterReader interface {
 	SavedFilter(ctx context.Context, id string) (SavedFilter, error)
 	SavedFilters(ctx context.Context, userID string, page FilterPage) ([]SavedFilter, error)
+	// PinsOf are the pins of a user in their order.
+	PinsOf(ctx context.Context, userID string) ([]PinRef, error)
 }
 
 // SavedFilterWriter changes them.
@@ -574,4 +688,5 @@ type SavedFilterWriter interface {
 	// per page, another one is a conflict.
 	SaveFilter(ctx context.Context, f SavedFilter) error
 	DeleteFilter(ctx context.Context, id string) error
+	SetPinsOf(ctx context.Context, userID string, pins []PinRef) error
 }

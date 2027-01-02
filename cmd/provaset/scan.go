@@ -10,6 +10,8 @@ import (
 
 	"provaset/internal/collect"
 	"provaset/internal/content"
+	"provaset/internal/device"
+	"provaset/internal/document"
 	"provaset/internal/model"
 	"provaset/internal/report"
 	"provaset/internal/scan"
@@ -20,6 +22,30 @@ const targetUsage = `targets:
   rootfs:/path              a mounted filesystem, offline facts only
   ssh://user@host[:port]    a live host
   docker:<container>        a local container, needs the docker CLI (lab use)
+  facts:<name>              the file <name>.json in --facts-dir, recorded on the machine itself
+` + deviceTargets
+
+const devicesUsage = `
+devices:
+  --devices <file>          which identity a person has approved for each device, and where its
+                            secrets lie. examples/devices.yaml explains it. Without an approval
+                            nothing that needs a login is asked
+`
+
+// deviceTargets are the forms of package device. Each one is a way of asking a system for
+// its version, and nothing else.
+const deviceTargets = `  api+vsphere://host[:port] a vCenter Server or an ESXi host, without a login
+  snmp://user@host[:port]   a firewall, a gateway, a switch or a storage system, over SNMPv3
+                            with a checksum and with encryption
+  api+epmm://user@host[:port], api+fmc://user@host[:port]
+                            Ivanti EPMM and Cisco Firewall Management Center, with a password
+  ssh+<kind>://user@host[:port]
+                            the command line of a device, with a key. <kind> is fortinet, panos,
+                            junos, cisco, ise, sdwan-manager, sdwan-controller, gaia, netscaler
+                            or vyos
+  upnp://host[:port], upnp://host:port/<page>
+                            the model that a router, a camera or a storage box announces: does
+                            its maker still care for it?
 `
 
 const sshUsage = `ssh targets:
@@ -37,10 +63,11 @@ not be collected are listed under "unknown" with a reason.
 
   --target <target>         one target
   --for <detection.json>... collect what these detections require
+  --facts-dir <dir>         directory of the recorded files of facts: targets
   --without-values          leave out the values of settings, for facts that others will
                             read. Any setting can hold a secret under a name of its own
 
-` + targetUsage + "\n" + sshUsage
+` + targetUsage + devicesUsage + "\n" + sshUsage
 
 const scanUsage = `usage: provaset scan --target <target>... (--content <dir> | --state <dir>) [options]
 
@@ -58,15 +85,20 @@ not be scanned. Otherwise a target that could not be scanned gives 2.
   --max-content-age <duration>
                             refuse content that is past its expiry and was generated longer
                             ago than this
+  --facts-dir <dir>         directory of the recorded files of facts: targets
+  --facts-max-age <duration>
+                            how old a recorded file may be, default 168h. An older one is
+                            not checked
   --strict                  never lower the priority of a finding
+  --no-threat-reports       leave out the links to published threat reports, and what they
+                            say about the order of the findings
   --format json|table       report format, default json
   --all                     with --format table: list every CVE of the version rows and
                             not only one line per update
   --output <file>           write the report to a file instead of standard output
 
 ` + targetUsage + `  http://host[:port]        probes only, also https://
-
-` + sshUsage + `
+` + devicesUsage + "\n" + sshUsage + `
 https targets:
   --probe-insecure-tls      do not verify certificates. For labs only, prints a warning
 `
@@ -105,7 +137,9 @@ func (a *app) facts(ctx context.Context, args []string) (int, error) {
 	var targets, dets stringList
 	var opts scan.Options
 	fs.Var(&targets, "target", "")
+	fs.StringVar(&opts.FactsDir, "facts-dir", "", "")
 	fs.Var(&dets, "for", "")
+	devices := fs.String("devices", "", "")
 	share := fs.Bool("without-values", false, "")
 	sshFlags(fs, &opts.Open)
 	rest, err := fs.parse(args)
@@ -123,7 +157,11 @@ func (a *app) facts(ctx context.Context, args []string) (int, error) {
 	if strings.HasPrefix(targets[0], "http://") || strings.HasPrefix(targets[0], "https://") {
 		return 0, usagef("no facts can be collected from an http or https target, it is for probes only")
 	}
-	if _, err := a.checkTargets(targets, collect.CheckTarget, opts.Open); err != nil {
+	check := collect.CheckTarget
+	if document.Understands(targets[0]) || device.Understands(targets[0]) {
+		check = scan.CheckTarget
+	}
+	if _, err := a.checkTargets(targets, check, opts.Open); err != nil {
 		return 0, err
 	}
 	var loaded []*model.Detection
@@ -135,6 +173,9 @@ func (a *app) facts(ctx context.Context, args []string) (int, error) {
 		loaded = append(loaded, det)
 	}
 	opts.Warn, opts.Now = a.stderr, a.now
+	if opts.Devices, err = a.devices(*devices); err != nil {
+		return 0, err
+	}
 	facts, err := scan.Facts(ctx, targets[0], loaded, opts)
 	if err != nil {
 		return 0, err
@@ -148,15 +189,19 @@ func (a *app) facts(ctx context.Context, args []string) (int, error) {
 func (a *app) scan(ctx context.Context, args []string) (int, error) {
 	fs := newFlags("scan")
 	var targets stringList
-	var maxAge age
+	var maxAge, factsAge age
 	var opts scan.Options
 	fs.Var(&targets, "target", "")
+	fs.StringVar(&opts.FactsDir, "facts-dir", "", "")
+	fs.Var(&factsAge, "facts-max-age", "")
+	devices := fs.String("devices", "", "")
 	contentDir := fs.String("content", "", "")
 	stateDir := fs.String("state", "", "")
 	trustDir := fs.String("trust", "", "")
 	allowUnsigned := fs.Bool("allow-unsigned", false, "")
 	fs.Var(&maxAge, "max-content-age", "")
 	fs.BoolVar(&opts.Strict, "strict", false, "")
+	fs.BoolVar(&opts.NoThreatReports, "no-threat-reports", false, "")
 	format := fs.String("format", formatJSON, "")
 	all := fs.Bool("all", false, "")
 	output := fs.String("output", "", "")
@@ -197,6 +242,9 @@ func (a *app) scan(ctx context.Context, args []string) (int, error) {
 		}
 	}
 
+	if opts.Devices, err = a.devices(*devices); err != nil {
+		return 0, err
+	}
 	set, err := a.loadSet(*contentDir, *stateDir, *trustDir, *allowUnsigned)
 	if err != nil {
 		return 0, err
@@ -205,7 +253,7 @@ func (a *app) scan(ctx context.Context, args []string) (int, error) {
 		return 0, err
 	}
 
-	opts.Warn, opts.Now = a.stderr, a.now
+	opts.Warn, opts.Now, opts.FactsMaxAge = a.stderr, a.now, time.Duration(factsAge)
 	rep, err := scan.Run(ctx, set, list, opts)
 	if err != nil {
 		return 0, err
@@ -233,6 +281,14 @@ func (a *app) scan(ctx context.Context, args []string) (int, error) {
 		return 0, errors.New("the content has no usable detection and no version rows, so nothing was checked")
 	}
 	return report.ExitCode(rep), nil
+}
+
+// devices reads the file of --devices. Without one nobody has approved any device.
+func (a *app) devices(file string) (func(target string) (device.Access, error), error) {
+	if file == "" {
+		return nil, nil
+	}
+	return device.ReadAccess(file, a.stderr)
 }
 
 // loadSet loads the detections of a scan and lints them. A state directory

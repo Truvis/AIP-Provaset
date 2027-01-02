@@ -107,6 +107,8 @@ REQUIRED_FILES = [
     ".github/workflows/ci.yml",
     ".github/workflows/content-release.yml",
     ".github/workflows/content-propose.yml",
+    ".github/workflows/content-intel.yml",
+    ".github/workflows/version-rows.yml",
     ".github/workflows/content-deliver.yml",
     ".github/workflows/version-data.yml",
     ".github/workflows/image.yml",
@@ -412,7 +414,7 @@ def check_compose() -> None:
 CONFIG_KEYS = {
     "version": None,
     "content": {"source", "trust_dir", "state_dir", "pull_interval", "pull_jitter", "max_content_age"},
-    "scan": {"interval", "jitter", "on_start", "strict"},
+    "scan": {"interval", "jitter", "on_start", "strict", "threat_reports"},
     "ssh": {"key_file", "known_hosts_file"},
     "report": {"dir", "format"},
     "targets": None,
@@ -481,7 +483,7 @@ def check_configs() -> None:
 SCRIPT_DIR = "scripts"
 SCRIPT_NAMES = [
     "backup-console.sh", "change-master-key.sh", "check-machine.sh", "collect-results.sh", "get-version-data.sh", "install.sh", "prepare-target.sh",
-    "reset-admin.sh", "restore-console.sh", "scan-image.sh", "scan-ssh.sh", "scan-this-machine.sh", "scan-web.sh",
+    "reset-admin.sh", "restore-console.sh", "scan-image.sh", "scan-recorded.sh", "scan-ssh.sh", "scan-this-machine.sh", "scan-web.sh",
     "start-console.sh", "start-test-targets.sh", "stop-console.sh", "stop-test-targets.sh", "update-console.sh", "update-content.sh",
 ]
 # The guide for the console names these as well.
@@ -609,13 +611,15 @@ def check_scripts() -> None:
 # --------------------------------------------------------------------------
 
 # Workflows that hold a secret: a tag can be moved to other code, a commit cannot.
-COMMIT_PINNED = re.compile(r"^actions/[A-Za-z0-9_-]+@[0-9a-f]{40}$")
+COMMIT_PINNED = re.compile(r"^actions/[A-Za-z0-9_-]+(/[a-z]+)?@[0-9a-f]{40}$")
 LOCKED_INSTALL = re.compile(r"^python -m pip install --require-hashes --only-binary :all: --no-deps -r pipeline/requirements(-signing)?\.lock$")
 PINNED = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@(v[0-9]+\.[0-9]+\.[0-9]+|[0-9a-f]{40})$")
 WRITE_SCOPES_ALLOWED = {
     "ci.yml": set(),
     "content-release.yml": {"contents", "pull-requests"},
     "content-propose.yml": {"contents", "pull-requests"},
+    "content-intel.yml": {"contents", "pull-requests"},
+    "version-rows.yml": set(),
     "content-deliver.yml": {"contents"},
     "version-data.yml": {"contents", "pull-requests"},
     "image.yml": {"packages", "id-token", "attestations"},
@@ -624,6 +628,8 @@ SECRETS_ALLOWED = {
     "ci.yml": set(),
     "content-release.yml": {"PROVAFORGE_SIGNING_KEY"},
     "content-propose.yml": {"ANTHROPIC_API_KEY"},
+    "content-intel.yml": set(),
+    "version-rows.yml": set(),
     "content-deliver.yml": set(),
     "version-data.yml": set(),
     "image.yml": set(),
@@ -640,8 +646,10 @@ WITH_THE_WORD = {
     r'''say "REMEMBER: this data is for tests. No person has approved it, and a finding that says \"exposed by"''',
     r'''[ "$releases" -eq 0 ] || say "  Version data ($releases files) is in it. Nobody has approved it, and every report says so."''',
     # The host key of a machine of the lab, in the console. No version data.
-    r'''send "$step" "/host-keys/$waiting/approve"''',
+    r'''send "$keys/$(machine)" "$keys/$(machine)/decide" do=approve''',
     r'''is "the approval of the host key" "$STATUS" 303''',
+    # The same about a device of the lab.
+    r'''return facts.get("device", {}).get("approved")''',
 }
 
 
@@ -782,7 +790,7 @@ def check_workflows() -> None:
 
     # What runs next to a secret or a token that can write is fixed: actions
     # by commit, Python packages by hash, no cache that another run filled.
-    for name in ("content-release.yml", "content-propose.yml", "content-deliver.yml", "version-data.yml", "image.yml"):
+    for name in ("content-release.yml", "content-propose.yml", "content-intel.yml", "content-deliver.yml", "version-data.yml", "image.yml"):
         if name not in docs:
             continue
         for job_name, _job, step in walk_steps(docs[name][0]):
@@ -795,6 +803,20 @@ def check_workflows() -> None:
                 if re.search(r"\b(pip|pipx|uv|npm|npx|apt-get)\b.*\binstall\b", line):
                     check(LOCKED_INSTALL.match(line.strip()) is not None,
                           f"{name}: job {job_name}: packages must be installed from a lock file with hashes: {line.strip()}")
+
+    # It fills a cache that another run reads, so it runs on the default branch alone, and only when somebody switched it on.
+    if "version-rows.yml" in docs:
+        doc, text = docs["version-rows.yml"]
+        check(set(triggers(doc)) == {"schedule", "workflow_dispatch"}, "version-rows.yml: triggers must be schedule and workflow_dispatch")
+        for job_name, job in doc["jobs"].items():
+            condition = str(job.get("if", ""))
+            check("vars.PROVAFORGE_VERSION_DATA_ENABLED == 'true'" in condition and "github.event.repository.default_branch" in condition,
+                  f"version-rows.yml: job {job_name} must be off by default and run on the default branch alone")
+        for job_name, _job, step in walk_steps(doc):
+            uses = str(step.get("uses", ""))
+            check(not uses or COMMIT_PINNED.match(uses) is not None, f"version-rows.yml: job {job_name}: {uses} must be pinned by commit")
+            if uses.startswith("actions/checkout@"):
+                check((step.get("with") or {}).get("persist-credentials") is False, "version-rows.yml: checkout must set persist-credentials: false")
 
     # Images come from the default branch only, and one job alone may publish.
     if "image.yml" in docs:
@@ -811,8 +833,8 @@ def check_workflows() -> None:
         on = triggers(doc)
         check(set(on) == {"push", "workflow_dispatch"}, f"content-release.yml: triggers must be push and workflow_dispatch, found {sorted(map(str, on))}")
         push = on.get("push") or {}
-        check(push.get("paths") == ["content/detections/**", "content/platforms.json", "content/approvals/*/approval.json"],
-              f"content-release.yml: push must be limited to content/detections/**, content/platforms.json and the approvals, found {push.get('paths')}")
+        check(push.get("paths") == ["content/detections/**", "content/platforms.json", "content/retired.json", "content/intel/tti.json", "content/intel/provaset.json", "content/approvals/*/approval.json"],
+              f"content-release.yml: push must be limited to content/detections/**, content/platforms.json, content/retired.json, content/intel/tti.json, content/intel/provaset.json and the approvals, found {push.get('paths')}")
         check(push.get("branches") == ["main"], f"content-release.yml: push must be limited to the default branch, found {push.get('branches')}")
         check((doc.get("concurrency") or {}).get("cancel-in-progress") is False, "content-release.yml: runs must be serialised")
         jobs = doc.get("jobs") or {}
@@ -942,6 +964,27 @@ def check_workflows() -> None:
         inputs = (on.get("workflow_dispatch") or {}).get("inputs") or {}
         check(inputs.get("confirm_spend", {}).get("default") is False, "content-propose.yml: confirm_spend must default to false")
 
+    if "content-intel.yml" in docs:
+        doc, text = docs["content-intel.yml"]
+        on = triggers(doc)
+        check(set(on) == {"schedule", "workflow_dispatch"}, f"content-intel.yml: triggers must be schedule and workflow_dispatch, found {sorted(map(str, on))}")
+        check(len(on.get("schedule") or []) == 1 and re.fullmatch(r"[0-9]+ [0-9]+ \* \* \*", str(on["schedule"][0].get("cron", ""))) is not None,
+              "content-intel.yml: the site is read at most once a day")
+        check(doc.get("permissions") == {}, "content-intel.yml: top-level permissions must be empty")
+        jobs = doc.get("jobs") or {}
+        if check(set(jobs) == {"read", "propose"}, f"content-intel.yml: jobs must be read and propose, found {sorted(jobs)}"):
+            read, propose = jobs["read"], jobs["propose"]
+            cond = " ".join(str(read.get("if", "")).split())
+            check("vars.PROVAFORGE_INTEL_ENABLED == 'true'" in cond, "content-intel.yml: the repository variable switch is missing")
+            check("default_branch" in cond, "content-intel.yml: the job must be limited to the default branch")
+            check(read.get("permissions") == {"contents": "read"}, "content-intel.yml: the read job must be read-only")
+            check(propose.get("needs") == "read" and "always()" not in str(propose.get("if", "")), "content-intel.yml: propose must depend on read")
+            runs = "\n".join(str(s.get("run", "")) for s in propose["steps"])
+            check("actions/cache@" not in json.dumps(propose), "content-intel.yml: the job with a token that can write must not use a cache")
+            check(re.search(r"provaforge\.cli|content-intel\b(?!/)|\bcurl\b", runs) is None, "content-intel.yml: the job with a token that can write must not read the site")
+            check(0 <= runs.find("make lint-intel") < runs.find("git push"), "content-intel.yml: the links must be checked again before they are pushed")
+        check(re.search(r"git push[^\n]*\$DEFAULT_BRANCH", text) is None and "origin main" not in text, "content-intel.yml: must never push to the default branch")
+
 
 # --------------------------------------------------------------------------
 # Makefile
@@ -950,7 +993,7 @@ def check_workflows() -> None:
 MAKE_TARGETS = [
     "all", "build", "test", "vet", "fmt-check", "schema-check", "lint-content", "pytest",
     "dev-keys", "content-release-dev", "docker", "e2e", "e2e-detections", "e2e-coverage", "demo", "clean",
-    "lint-examples", "check-packaging", "check-scripts", "content-release", "content-release-index", "content-bundle", "approve-batch", "approve-version-data", "lock", "content-draft", "content-publish", "help",
+    "lint-examples", "check-packaging", "check-scripts", "content-release", "content-release-index", "content-bundle", "content-lists", "sources-doc", "sources-check", "content-intel", "lint-intel", "approve-batch", "approve-version-data", "lock", "content-draft", "content-publish", "help",
 ]
 
 
@@ -1023,8 +1066,8 @@ STRIDE_SECTIONS = ["Pipeline inputs", "Model provider", "Signing key", "Content 
                    "Distribution", "Scanner", "Credentials", "Targets"]
 SECURITY_PHRASES = ["The Update Framework", "offline", "threshold", "rotation", "transparency log",
                     "two-person", "before parsing", "Roles"]
-LIMITS_PHRASES = ["Linux only", "Debian", "No licence is stated", "CC BY-SA 4.0", "Ubuntu", "Alpine",
-                  "Microsoft", "Not used yet", "reviewed by a person", "named approver", "lab validation",
+LIMITS_PHRASES = ["No real appliance was asked", "Programs were tried with written answers only", "Debian", "CC BY-SA 4.0", "Ubuntu", "Alpine",
+                  "docs/SOURCES.md", "reviewed by a person", "named approver", "lab validation",
                   "not parity"]
 RUNBOOK_PHRASES = ["Key generation", "First release", "Rotating", "Revoking", "verification fails"]
 README_PHRASES = ["What this is", "What this is not", "Deploy it", "make build", "make test", "make e2e",

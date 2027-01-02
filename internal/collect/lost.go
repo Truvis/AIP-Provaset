@@ -28,7 +28,8 @@ var (
 )
 
 const (
-	// maxLate is how many questions in a row may pass their time limit.
+	// maxLate is how many questions in a row may get no answer at all in their time. A
+	// command that the target has ended because it took too long is an answer (timelimit.go).
 	maxLate = 2
 	// lostWait is how long a command that ended in an odd way waits for the news
 	// that the connection has ended too. Both come within microseconds, and a
@@ -148,6 +149,18 @@ func ofLine(err error) error {
 }
 
 func unclear(err error) bool { return errors.As(err, new(lineError)) }
+
+// Lost returns an ErrConnectionLost when the connection of a transport has ended by itself,
+// for a look that needs no answer. A target that was too slow for a few questions of such a
+// look (ErrNoLongerAnswers) has told everything else, and that counts.
+func Lost(t Transport) error {
+	if x, ok := t.(interface{ Lost() error }); ok {
+		if err := x.Lost(); !errors.Is(err, ErrNoLongerAnswers) {
+			return err
+		}
+	}
+	return nil
+}
 
 // lost returns why the target can answer nothing any more, nil when it can or when
 // its transport does not know. The end of ctx closes connections too, so it comes

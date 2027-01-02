@@ -110,6 +110,26 @@ def read_json(path: Path) -> Any:
         return json.loads(handle.read().decode("utf-8"))
 
 
+def read_yaml(path: Path) -> Any:
+    """A table that somebody typed. A key that stands twice in one entry is an error: YAML would take the second one and
+    say nothing, and what the first one held would be lost."""
+    import yaml
+
+    class Strict(yaml.SafeLoader):
+        pass
+
+    def mapping(loader: yaml.SafeLoader, node: yaml.MappingNode) -> Any:
+        seen = set()
+        for key, _ in node.value:
+            if key.value in seen:
+                raise PipelineError(f"{Path(path).name}, line {key.start_mark.line + 1}: {key.value} stands twice in one entry")
+            seen.add(key.value)
+        return yaml.SafeLoader.construct_yaml_map(loader, node)
+
+    Strict.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, mapping)
+    return yaml.load(Path(path).read_text(encoding="utf-8"), Strict)  # noqa: S506, a SafeLoader
+
+
 def write_bytes_atomic(path: Path, data: bytes, mode: int = 0o644) -> None:
     """Write data to a temporary file in the same directory and rename it into place."""
     path.parent.mkdir(parents=True, exist_ok=True)

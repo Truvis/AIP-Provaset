@@ -80,6 +80,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_common(p)
     _add_ids(p)
     p.add_argument("--url", dest="urls", action="append", default=[], help="extra advisory URL on an allowlisted host, repeatable")
+    p.add_argument("--lists", type=Path, default=None, metavar="DIR", help="add what the lists of provaforge lists build say about the CVE, for the reviewer")
     _add_fetch(p)
 
     p = sub.add_parser("rows", help="build version rows from the structured feeds")
@@ -109,15 +110,83 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-pr", action="store_true")
     _add_unlinted(p)
 
+    p = sub.add_parser("sources", help="the register of lists and feeds: check them politely, or write docs/SOURCES.md")
+    what = p.add_subparsers(dest="what", required=True, metavar="ACTION")
+    q = what.add_parser("check", help="ask whether the sources still answer, with the same terms and the same form. Opens connections")
+    q.add_argument("--id", dest="ids", action="append", default=[], metavar="ID", help="look at this source only, repeatable (default: every source in use)")
+    q.add_argument("--every-open", action="store_true", help="look at the open sources that are not in use too")
+    q.add_argument("--out", type=Path, default=None, metavar="FILE", help="write the report to this file as well")
+    q = what.add_parser("doc", help="write the readable register")
+    q.add_argument("--out", type=Path, default=None, metavar="FILE", help="default: docs/SOURCES.md of the repository")
+    q.add_argument("--check", action="store_true", help="write nothing and end with 1 when the file is not the one of the register")
+
+    p = sub.add_parser("lists", help="lists of public facts: end of support, attacked flaws, KB numbers, libraries, malware, names, settings")
+    what = p.add_subparsers(dest="what", required=True, metavar="ACTION")
+    q = what.add_parser("build", help="fetch the sources and write the lists with a report of the changes")
+    q.add_argument("--out", type=Path, default=Path("dist/lists"), help="output directory, replaced as a whole (default: dist/lists)")
+    q.add_argument("--downloads", type=Path, default=Path("work/feeds"), help="directory of the downloaded files (default: work/feeds)")
+    q.add_argument("--only", action="append", default=[], metavar="LIST", help="make this list only and keep the others, repeatable")
+    q.add_argument("--accept-move", action="append", default=[], metavar="LIST", help="this list may shrink by more than a tenth, repeatable")
+    q.add_argument("--offline", action="store_true", help="use the downloaded files and open no connection")
+    q.add_argument("--jobs", type=int, default=1, help="processes that read archives (default: 1)")
+    q = what.add_parser("about", help="what the lists say about a CVE, with source and licence")
+    q.add_argument("cve", nargs="+", metavar="CVE")
+    q = what.add_parser("device", help="flaws of a controller, a building or a medical device in a version that the operator names. Asks nothing of the machine")
+    q.add_argument("name", help="words of the product name, or an order number")
+    q.add_argument("version", help="for example V7.1 SP2")
+    q = what.add_parser("key", help="is the private half of a public key published? Reads a certificate, a public key in PEM or a line of an SSH host key")
+    q.add_argument("file", nargs="+", type=Path, metavar="FILE")
+    q = what.add_parser("next", help="attacked flaws that no detection and no row covers, the most urgent first")
+    q.add_argument("--limit", type=int, default=50)
+    q.add_argument("--ids", action="store_true", help="print the ids only, one per line")
+    q.add_argument("--bundles", type=Path, default=None, metavar="DIR", help="count the rows of this output directory of provaforge bundle")
+    a = what.add_parser("attacks", help="write the lists about attacks as attacks/<feed>.jsonl.gz, the form that the console reads (docs/ATTACK_LISTS.md)")
+    a.add_argument("--out", type=Path, default=Path("dist/attack-lists"), help="output directory (default: dist/attack-lists)")
+    a.add_argument("--bundles", type=Path, default=None, metavar="DIR", help="only flaws that a row of this output directory of provaforge bundle or a detection names")
+    m = what.add_parser("rows", help="write the lists of the makers of programs as rows files for provaforge bundle --prepared")
+    m.add_argument("--out", type=Path, required=True, metavar="DIR", help="output directory")
+    m.add_argument("--records", type=Path, default=None, metavar="FILE", help="archive of the CVE List. What Apache and Atlassian say there about old versions is put beside their lists")
+    r = what.add_parser("platforms", help="compare content/platforms.json with the list end-of-support. Changes nothing")
+    for one in (*(a for a in what.choices.values() if a is not what.choices["build"]),):
+        one.add_argument("--lists", type=Path, default=Path("dist/lists"), metavar="DIR", help="directory made by lists build (default: dist/lists)")
+    for one in (q, a, r):
+        one.add_argument("--content", type=Path, default=Path("content"))
+
+    p = sub.add_parser("gather", help="fetch what is new about programs, Windows and network devices, and make their rows files for provaforge bundle --gathered")
+    p.add_argument("--work", type=Path, default=Path("work/gather"), help="directory that keeps the downloads and the rows files between runs (default: work/gather)")
+    p.add_argument("--only", action="append", default=[], metavar="KIND", help="only this kind: programs, windows or network, repeatable (default: all three)")
+    p.add_argument("--accept-move", action="append", default=[], metavar="LIST", help="a list of a maker of programs that may shrink by more than 10%%, for example maker-tomcat, repeatable")
+    p.add_argument("--offline", action="store_true", help="open no connection, and make the rows files again from what is on disk")
+
     p = sub.add_parser("bundle", help="make row bundles for every supported release from the bulk feeds, with a change report")
     p.add_argument("--out", type=Path, default=Path("dist/bundles"), help="output directory, replaced as a whole (default: dist/bundles)")
     p.add_argument("--content", type=Path, default=Path("content"), help="directory of the release in use, to compare with and to keep bundles from (default: content)")
     p.add_argument("--downloads", type=Path, default=Path("work/feeds"), help="directory of the downloaded feed files (default: work/feeds)")
-    p.add_argument("--only", action="append", default=[], metavar="FEED", help="read this feed only and keep the bundles of the others: debian, ubuntu, redhat, alpine or kev, repeatable")
-    p.add_argument("--meta-from", default="redhat,debian", metavar="FEEDS", help="feeds that titles and severities come from, the first one goes first; ubuntu is possible and makes the files share-alike (default: redhat,debian)")
-    p.add_argument("--accept-move", action="append", default=[], metavar="GROUP", help="a group that may move by more than 10%%, for example rows/debian-12 or meta, repeatable; the report names it")
+    p.add_argument("--prepared", type=Path, action="append", default=[], metavar="DIR", help="take the files about Windows, systems, programs and libraries from this directory of python -m provaforge.cvelist, python -m provaforge.microsoft or provaforge lists rows, repeatable. Without it the ones in use stay")
+    p.add_argument("--with-kernel-parts", action="store_true", help="take the file about the parts of the kernel that comes with the pipeline, unless a directory of --prepared has a newer one")
+    p.add_argument("--gathered", type=Path, default=None, metavar="DIR", help="the work directory of provaforge gather: take every file that it has made, and say in the report which maker did not answer")
+    p.add_argument("--hold-back", action="store_true", help="for a run that nobody watches: a list that moved too much keeps its files in use, and the others go on. Without it the gate stops the batch as a whole")
+    p.add_argument("--only", action="append", default=[], metavar="FEED", help="read this feed only and keep the bundles of the others: debian, ubuntu, redhat, alpine, almalinux, rocky, azurelinux, suse, amazon, elts, kev, the lists about attacks attack, ctid and vulnrichment, or prepared for none but the directories of --prepared, repeatable")
+    p.add_argument("--meta-from", default="redhat,debian,suse", metavar="FEEDS", help="feeds that titles and severities come from, the first one goes first; ubuntu is possible and makes the files share-alike (default: redhat,debian,suse)")
+    p.add_argument("--accept-move", action="append", default=[], metavar="GROUP", help="a group that may move by more than 10%%, for example rows/debian-12 or meta, or new for every file that the release in use does not have, repeatable; the report names it")
     p.add_argument("--jobs", type=int, default=2, help="processes that parse the archives (default: 2)")
     p.add_argument("--offline", action="store_true", help="use the downloaded files only, whatever their age")
+
+    p = sub.add_parser("intel", help="link CVEs to the threat reports that prove their exploitation, with a change report (docs/INTEL.md)")
+    p.add_argument("--content", type=Path, default=Path("content"), help="content directory; its intel/tti.json is written, its intel/tti-review.yaml is read (default: content)")
+    p.add_argument("--work", type=Path, default=Path("work/intel"), help="directory for the cache and the change report (default: work/intel)")
+    group = p.add_mutually_exclusive_group()
+    group.add_argument("--refresh", action="store_true", help="ask for every report again, also when the site map names no change")
+    group.add_argument("--offline", action="store_true", help="use the cache only, whatever its age, and open no connection")
+    group.add_argument("--check", action="store_true", help="only check the files in the content directory, read and write nothing else")
+    p.add_argument("--pause", type=float, default=None, metavar="SECONDS", help="pause between two requests, at least 1 (default: 1)")
+    p.add_argument("--accept-missing", action="store_true", help="go on although more than a tenth of the reports left the index")
+
+    p = sub.add_parser("attacks", help="our own claims about attacks: look for their words in the pages, and make content/intel/provaset.json (docs/INTEL.md section 6)")
+    p.add_argument("step", choices=("prove", "notes", "check"), help="prove: open the page of each claim that has no digest yet and look for its words. notes: write content/intel/provaset.json. check: only say what is ready and what waits")
+    p.add_argument("--content", type=Path, default=Path("content"), help="content directory (default: content)")
+    p.add_argument("--cache", type=Path, default=Path("work/attacks"), help="directory for the pages that were read (default: work/attacks)")
+    p.add_argument("--again", action="store_true", help="prove: look up every claim, also those that were proved before")
 
     p = sub.add_parser("approve", help="the step of the person: show the summary of a batch of version data, ask on a terminal, and write the approval")
     p.add_argument("--bundles", type=Path, default=None, metavar="DIR", help="a batch made here by provaforge bundle. Default: the batch that is offered on the remote")
@@ -157,6 +226,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--drop-bundle", action="append", default=[], metavar="PATH", help="take a bundle out of the index in use, for example rows/debian-12.jsonl.gz, repeatable")
     p.add_argument("--revoke-row", action="append", default=[], metavar="ROW", help="take one row of a bundle back: CVE/distro/release/package, and /module:stream for a module, repeatable")
     p.add_argument("--unrevoke-row", action="append", default=[], metavar="ROW", help="take a row off the list of revoked rows, repeatable")
+    p.add_argument("--kev", type=Path, default=None, metavar="FILE", help="CISA's known_exploited_vulnerabilities.json: count the attacked flaws that the content finds, before and after, and put the numbers into the result (python -m provaforge.attacked)")
     p.add_argument("--allow-unreviewed", action="store_true", help="development only: release detections that no person has reviewed, and bundles that no person has approved; needs a key whose id starts with dev-")
     _add_provaset(p)
 
@@ -242,6 +312,13 @@ def _each(ids: list[str], action) -> tuple[list[dict[str, Any]], int]:
     return results, failures
 
 
+def _shipped_kernel_parts(args: argparse.Namespace, prepared: list[Path]) -> list[Path]:
+    """The directory with the file that comes with the pipeline. Making it reads the sources of 19 kernels, so no machine of a customer does that."""
+    if not args.with_kernel_parts or any((d / "kernel.jsonl.gz").is_file() for d in prepared):
+        return []
+    return [Path(__file__).parent / "data" / "kernel"]
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
@@ -252,6 +329,103 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as exc:
         print(f"provaforge: error: {exc}", file=sys.stderr)
         return 2
+
+
+def _lists(args: argparse.Namespace) -> int:
+    from .bundles.model import FeedError
+
+    try:
+        return _lists_action(args)
+    except FeedError as exc:  # a file in a directory that somebody named is damaged or of another version
+        raise PipelineError(str(exc)) from None
+
+
+def _lists_action(args: argparse.Namespace) -> int:
+    if args.what == "build":
+        from .bundles.download import Downloads
+        from .lists.build import build
+
+        downloads = Downloads(args.downloads, offline=args.offline, pause_seconds=2)
+        try:
+            summary = build(args.out, downloads=downloads, only=tuple(args.only), accept_moves=tuple(args.accept_move), jobs=max(args.jobs, 1))
+        finally:
+            downloads.close()
+        _print(summary)
+        return 1 if summary["failed"] else 0
+
+    from .lists import use
+    from .util import utc_now
+
+    lists = use.Lists(args.lists)
+    if args.what == "about":
+        _print([lists.about(cve.strip().upper()) for cve in args.cve])
+        return 0
+    if args.what == "device":
+        found = use.device(lists, args.name, args.version)
+        _print(found)
+        return 0 if found["products"] else 1
+    if args.what == "key":
+        try:
+            _print([{"file": str(path), **lists.key(path.read_bytes())} for path in args.file])
+        except ValueError as exc:
+            raise PipelineError(str(exc)) from None
+        return 0
+    if args.what == "next":
+        work = use.next_work(lists, use.covered(args.content, args.bundles), max(args.limit, 0))
+        if args.ids:
+            print("\n".join(item["id"] for item in work))
+        else:
+            _print(work)
+        return 0
+    if args.what == "rows":
+        from .lists import rows
+
+        _print(rows.write(args.lists, args.out, archive=args.records))
+        return 0
+    if args.what == "attacks":
+        from .lists import attacks
+
+        named = use.covered(args.content, args.bundles) if args.bundles else None
+        _print(attacks.write(lists, args.out, named.__contains__ if named is not None else lambda cve: True))
+        return 0
+    found = use.compare_platforms(lists, args.content, utc_now().date())
+    _print(found)
+    return 0
+
+
+def _sources(args: argparse.Namespace) -> int:
+    from . import register
+
+    known = register.load()
+    if args.what == "doc":
+        from .sourcedoc import render
+
+        out = args.out or register.find_register().parent.parent / "docs" / "SOURCES.md"
+        text = render(known)
+        if args.check:
+            same = out.is_file() and out.read_text(encoding="utf-8") == text
+            print(f"{out} is {'' if same else 'not '}the one of the register")
+            return 0 if same else 1
+        out.write_text(text, encoding="utf-8")
+        print(f"wrote {out}")
+        return 0
+
+    from .sourcecheck import Finding, Visitor, check, choose
+
+    def tell(finding: Finding) -> None:
+        print(f"{'ok  ' if finding.fine else 'LOOK'} {finding.id}: list {finding.data} {finding.data_detail}; terms {finding.terms} {finding.terms_detail}".rstrip(), file=sys.stderr)
+
+    visitor = Visitor()
+    try:
+        report = check(choose(known, ids=args.ids, every_open=args.every_open), visitor, each=tell)
+    finally:
+        visitor.close()
+    if args.out is not None:
+        from .util import write_json
+
+        write_json(args.out, report)
+    _print(report)
+    return 1 if report["to_look_at"] else 0
 
 
 def _version_data(args: argparse.Namespace) -> int:
@@ -302,21 +476,82 @@ def _dispatch(args: argparse.Namespace) -> int:
         _print(keygen(args.out, args.key_id, args.force))
         return 0
 
+    if args.command == "sources":
+        return _sources(args)
+
+    if args.command == "lists":
+        return _lists(args)
+
+    if args.command == "gather":
+        from .gather import kinds, run, steps
+
+        asked = args.only or [kind for kind in kinds.KINDS if kind != kinds.LINUX]
+        if wrong := sorted(set(asked) - {kinds.PROGRAMS, kinds.WINDOWS, kinds.NETWORK}):
+            raise PipelineError(f"unknown kind: {', '.join(wrong)}. Known are programs, windows and network")
+        result = run.gather(steps.Context(args.work, offline=args.offline, accept=tuple(args.accept_move)), asked)
+        _print(result)
+        return 1 if any(source["status"] != steps.NEW for source in result["sources"]) else 0
+
     if args.command == "bundle":
         from .bundles.build import FEEDS, build
         from .bundles.download import Downloads
 
-        downloads = Downloads(args.downloads, offline=args.offline)
+        prepared, sources = args.prepared, []
+        if args.gathered:
+            from .gather import run, steps
+
+            prepared, sources = [*prepared, *steps.directories_of(args.gathered)], (run.read(args.gathered) or {"sources": []})["sources"]
+        downloads = Downloads(args.downloads, offline=args.offline, pause_seconds=1)
         try:
             summary = build(
-                args.out, downloads=downloads, content=args.content, only=tuple(args.only) or FEEDS,
+                args.out, downloads=downloads, content=args.content, only=tuple(f for f in args.only if f != "prepared") if args.only else FEEDS, prepared=prepared + _shipped_kernel_parts(args, prepared), sources=sources, hold_back=args.hold_back,
                 meta_from=tuple(name for name in args.meta_from.split(",") if name), accept_moves=args.accept_move, jobs=max(args.jobs, 1),
             )
         finally:
             downloads.close()
         _print(summary)
         # 1: the output is complete and usable, and a person has to look at something first.
-        return 1 if summary["stops"] or any(state != "new" for state in summary["feeds"].values()) else 0
+        return 1 if summary["stops"] or summary["held_back"] or any(state != "new" for state in summary["feeds"].values()) else 0
+
+    if args.command == "intel":
+        from .intel import links
+        from .util import utc_now
+
+        if args.check:
+            entries = links.index_entries(args.content, utc_now())
+            _print({"file": str(args.content / links.PATH), "links": sum(e["records"] for e in entries), "sha256": entries[0]["sha256"] if entries else None})
+            return 0
+        from .intel.build import build
+        from .intel.site import Site
+
+        pause = {} if args.pause is None else {"pause": max(args.pause, 1.0)}
+        site = Site(args.work, offline=args.offline, refresh=args.refresh, **pause)
+        try:
+            summary = build(args.content, args.work, site, accept_missing=args.accept_missing)
+        finally:
+            site.close()
+        _print(summary)
+        # 1: the links are written, and the change report has something to look at first.
+        return 1 if summary["trouble"] else 0
+
+    if args.command == "attacks":
+        from .intel import notes
+        from .util import utc_now
+
+        problems: list[str] = []
+        proved = 0
+        if args.step == "prove":
+            from .fetch import HttpFetcher
+            from .intel.prove import policy, prove
+
+            fetcher = HttpFetcher(policy(args.content), args.cache)
+            try:
+                proved, problems = prove(args.content, fetcher, utc_now(), again=args.again)
+            finally:
+                fetcher.close()
+        document, waiting = notes.write(args.content, utc_now()) if args.step == "notes" else notes.make(args.content, utc_now())
+        _print({"proved": proved, "problems": problems, "ready": [note["id"] for note in (document or {"notes": []})["notes"]], "waiting": waiting})
+        return 1 if problems else 0
 
     if args.command in ("approve", "offer", "collect", "deliver"):
         return _version_data(args)
@@ -324,27 +559,34 @@ def _dispatch(args: argparse.Namespace) -> int:
     if args.command == "release":
         from .release import load_signing_key, release
 
+        if args.kev and args.index_out:
+            raise PipelineError("--kev counts what is in the content directory, and --index-out leaves that as it is. Run python -m provaforge.attacked after the signing")
         key = None if args.index_out else load_signing_key(args.key_file)
-        _print(
-            release(
-                args.content,
-                key=key,
-                expires_days=args.expires_days,
-                min_engine=args.min_engine,
-                revoke=args.revoke,
-                unrevoke=args.unrevoke,
-                allow_unreviewed=args.allow_unreviewed,
-                provaset_bin=args.provaset_bin,
-                require_provaset=args.require_provaset,
-                accept_unverified_previous=args.accept_unverified_previous,
-                pending=args.pending,
-                index_out=args.index_out,
-                bundles=args.bundles,
-                drop_bundles=args.drop_bundle,
-                revoke_rows=args.revoke_row,
-                unrevoke_rows=args.unrevoke_row,
-            )
+        if args.kev:
+            from . import attacked
+
+            before = attacked.count(args.kev, args.content) if (args.content / "index.json").is_file() else None
+        done = release(
+            args.content,
+            key=key,
+            expires_days=args.expires_days,
+            min_engine=args.min_engine,
+            revoke=args.revoke,
+            unrevoke=args.unrevoke,
+            allow_unreviewed=args.allow_unreviewed,
+            provaset_bin=args.provaset_bin,
+            require_provaset=args.require_provaset,
+            accept_unverified_previous=args.accept_unverified_previous,
+            pending=args.pending,
+            index_out=args.index_out,
+            bundles=args.bundles,
+            drop_bundles=args.drop_bundle,
+            revoke_rows=args.revoke_row,
+            unrevoke_rows=args.unrevoke_row,
         )
+        if args.kev:
+            done["attacked"] = attacked.change(before, attacked.count(args.kev, args.content))
+        _print(done)
         return 0
 
     if args.command == "catalogue":
@@ -383,7 +625,7 @@ def _dispatch(args: argparse.Namespace) -> int:
         fetcher, policy = _fetcher(args, scope)
 
         def action(cve_id: str) -> dict[str, Any]:
-            bundle = research(args.work, cve_id, fetcher=fetcher, scope=scope, policy=policy, extra_urls=args.urls)
+            bundle = research(args.work, cve_id, fetcher=fetcher, scope=scope, policy=policy, extra_urls=args.urls, lists=args.lists)
             counts: dict[str, int] = {}
             for item in bundle["items"]:
                 counts[item["status"]] = counts.get(item["status"], 0) + 1

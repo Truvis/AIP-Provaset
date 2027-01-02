@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "id": "exim",
+  "name": "Exim",
+  "maker": "Exim project",
+  "review": {
+    "state": "unreviewed"
+  },
+  "rules": [
+    {
+      "id": "exim",
+      "service": "smtp",
+      "match": {
+        "line": "^220 \\S{1,255} ESMTP Exim (?P<version>[0-9]+\\.[0-9]+(\\.[0-9]+)?) "
+      },
+      "program": {
+        "version": "${version}"
+      },
+      "recordings": [
+        "exim-alpine-3.21"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "schema_version": "1.0",
+  "id": "printer",
+  "name": "Printer (IPP)",
+  "maker": "",
+  "review": {
+    "state": "unreviewed"
+  },
+  "rules": [
+    {
+      "id": "printer-id-firmware",
+      "service": "ipp",
+      "match": {
+        "id_maker": "^(?P<maker>\\S.{0,79})$",
+        "id_model": "^(?P<model>\\S.{0,79})$",
+        "firmware_version": "^(?P<version>\\S.{0,79})$"
+      },
+      "device": {
+        "kind": "printer",
+        "maker": "${maker}",
+        "product": "${model}",
+        "version": "${version}",
+        "grade": "said"
+      },
+      "recordings": [
+        "ippeveprinter-ubuntu-22.04-firmware"
+      ]
+    },
+    {
+      "id": "printer-id",
+      "service": "ipp",
+      "match": {
+        "id_maker": "^(?P<maker>\\S.{0,79})$",
+        "id_model": "^(?P<model>\\S.{0,79})$"
+      },
+      "device": {
+        "kind": "printer",
+        "maker": "${maker}",
+        "product": "${model}",
+        "grade": "said"
+      },
+      "recordings": [
+        "ippeveprinter-ubuntu-22.04"
+      ]
+    },
+    {
+      "id": "printer-model",
+      "service": "ipp",
+      "match": {
+        "make_and_model": "^(?P<model>\\S.{0,79})$"
+      },
+      "device": {
+        "kind": "printer",
+        "product": "${model}",
+        "grade": "said"
+      },
+      "recordings": [
+        "ippeveprinter-ubuntu-22.04"
+      ]
+    }
+  ]
+}
