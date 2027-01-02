@@ -88,12 +88,22 @@ func places[T ~uint16 | ~uint32](n *numbered, names []string) []T {
 	if len(names) == 0 {
 		return nil
 	}
-	out := make([]T, len(names))
-	for i, s := range names {
-		out[i] = T(n.places[s])
+	out := make([]T, 0, len(names))
+	for _, s := range names {
+		if i, known := n.places[s]; known { // the place of another name would be a lie
+			out = append(out, T(i))
+		}
 	}
 	slices.Sort(out)
 	return slices.Clip(slices.Compact(out))
+}
+
+// place is the one of a single name, -1 when nobody has added it.
+func (n *numbered) place(name string) int16 {
+	if i, known := n.places[name]; known {
+		return int16(i)
+	}
+	return -1
 }
 
 const typeVersion = "version"
@@ -172,11 +182,8 @@ func newSearchList(a *activeSet) *searchList {
 		}
 		o.moreInText = det.Aliases
 		owns[det.ID] = o
-		if a.automatic[det.ID] {
-			continue // it answers for the CVE of its id alone
-		}
 		for _, id := range det.OtherCVEs() {
-			if l.through[id] == "" {
+			if !a.automatic[det.ID] && l.through[id] == "" { // an automatic one answers for the CVE of its id alone
 				l.through[id] = det.ID
 			}
 		}
@@ -193,7 +200,7 @@ func newSearchList(a *activeSet) *searchList {
 	l.packages = packages.sort()
 
 	flaw := func(c rows.ListedCVE) searchEntry {
-		e := searchEntry{id: c.ID.String(), severity: model.LevelUnknown, kev: a.set.Rows.Exploited(c.ID), what: int16(types.places[typeVersion]), files: c.Files}
+		e := searchEntry{id: c.ID.String(), severity: model.LevelUnknown, kev: a.set.Rows.Exploited(c.ID), what: types.place(typeVersion), files: c.Files}
 		e.title = e.id
 		if m, ok := a.set.Rows.MetaOf(c.ID); ok {
 			e.title, e.severity = m.Title, m.Severity.Label
@@ -227,7 +234,7 @@ func newSearchList(a *activeSet) *searchList {
 			}
 		}
 		if o.what != "" {
-			e.what = int16(types.places[o.what])
+			e.what = types.place(o.what)
 		}
 		if id, ok := rows.ParseCVE(o.det.ID); ok {
 			e.kev = e.kev || a.set.Rows.Exploited(id)

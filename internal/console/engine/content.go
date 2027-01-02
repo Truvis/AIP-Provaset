@@ -257,7 +257,14 @@ func rowOf(det *model.Detection) core.DetectionRow {
 func (c *Content) use(set *content.Set, since time.Time, catalogue *content.Catalogue) *activeSet {
 	a := newActiveSet(set, since, catalogue)
 	c.active.Store(a)
-	go a.words()
+	go func() {
+		defer func() { // the scans and all other pages need no list
+			if r := recover(); r != nil {
+				c.log.Error("the list for the search in the content could not be made", "version", a.version, "error", fmt.Sprint(r))
+			}
+		}()
+		a.words()
+	}()
 	return a
 }
 

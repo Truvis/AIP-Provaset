@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -219,4 +221,79 @@ func TestWhatAnUnreadDetectionMayNotSay(t *testing.T) {
 	if x.Setting != nil || x.Summary != "" || !slices.Equal(x.Automatic, []string{"CVE-2099-0100"}) {
 		t.Errorf("its page: %+v", x)
 	}
+}
+
+// TestTheListWithTheChecksOfToday: the part that may only add with the real files of the
+// repository. Their products, packages and tags stand on no other entry of the content, and the
+// console ended with a panic when it made the list, at every start again. Each one is found under
+// its own words and under no others.
+func TestTheListWithTheChecksOfToday(t *testing.T) {
+	paths, err := filepath.Glob(filepath.Join("..", "..", "..", "content", "detections", "*.json"))
+	no(t, err)
+	var today []*model.Detection
+	for _, path := range paths {
+		raw, err := os.ReadFile(path)
+		no(t, err)
+		det, err := model.ParseDetection(raw)
+		no(t, err)
+		if det.Provenance.Reviewed() || det.Taxonomy == nil {
+			t.Fatalf("%s is no check of this kind any more", path)
+		}
+		today = append(today, det)
+	}
+	if len(today) < 19 {
+		t.Fatalf("%d files", len(today))
+	}
+	files := map[string][]string{"debian 12": {`{"package":"openssh","unfixed":["2023-48795","2099-0001"]}`}, "programs": ofPrograms}
+	catalogue := &content.Catalogue{Words: content.Words{Groups: map[string]string{"web": "Web servers", "access": "Access"},
+		Products: map[string]content.Product{"nginx": {Label: "nginx", Group: "web", Packages: []string{"nginx"}}, "openssh": {Label: "OpenSSH", Group: "access", Packages: []string{"openssh"}}}}}
+	other := &model.Detection{ID: "CVE-2099-0200", Title: "Of another program", Provenance: model.Provenance{ReviewedBy: []string{"Jane Example"}}, Taxonomy: &model.Taxonomy{Type: "configuration", Products: []string{"aaa"}, Tags: []string{"aaa"}},
+		Applicability: model.ApplicabilityRows{Rows: []model.Row{{ID: "debian-12", Ecosystem: model.EcosystemDeb, Distro: "debian", Release: "12", Package: "aaa", PackageKind: model.PackageSource, Status: model.StatusFixed, Fixed: "2"}}}}
+	for name, c := range map[string]struct {
+		read      []*model.Detection
+		catalogue *content.Catalogue
+	}{
+		"nothing read by a person":                       {nil, catalogue},
+		"nothing read by a person and no catalogue":      {nil, nil},
+		"a check that a person has read of another name": {[]*model.Detection{other}, catalogue},
+	} {
+		t.Run(name, func(t *testing.T) {
+			set := feedSet(t, 1, files)
+			set.Detections = c.read
+			for _, d := range c.read {
+				set.Index.Entries = append(set.Index.Entries, model.IndexEntry{ID: d.ID, SHA256: d.Title})
+			}
+			b := newBench(t, onDisk)
+			b.set = withAutomatic(set, 1, today...)
+			b.content.opts.stored = func(*content.Set) (*content.Catalogue, error) { return c.catalogue, nil }
+			b.start()
+			words, err := b.content.Words(bg, viewer)
+			no(t, err)
+			for _, det := range today {
+				x, err := b.content.Detection(bg, viewer, det.ID)
+				no(t, err)
+				row := x.Row
+				if want := rowOf(det); row.Type != det.Taxonomy.Type || !same(row.Products, det.Taxonomy.Products) || !same(row.Tags, det.Taxonomy.Tags) || !has(row.Packages, want.Packages) || !has(row.Platforms, want.Platforms) {
+					t.Errorf("%s: %+v, and the file has %+v", det.ID, row, det.Taxonomy)
+				}
+				for _, product := range append(det.Taxonomy.Products, "aaa") {
+					list, err := b.content.Detections(bg, viewer, core.DetectionFilter{Product: product}, core.Page{Limit: 100})
+					no(t, err)
+					if found := slices.ContainsFunc(list.Items, func(r core.DetectionRow) bool { return r.ID == det.ID }); found != (product != "aaa") {
+						t.Errorf("%s below the product %s: %v", det.ID, product, found)
+					}
+					if !slices.ContainsFunc(words.Products, func(w core.DetectionWord) bool { return w.Word == product && w.Detections > 0 }) && (product != "aaa" || c.read != nil) {
+						t.Errorf("the product %s is not among the filters: %+v", product, words.Products)
+					}
+				}
+			}
+		})
+	}
+}
+
+// same compares words in any order, and has looks whether all of some are among others.
+func same(a, b []string) bool { return len(a) == len(b) && has(a, b) }
+
+func has(list, some []string) bool {
+	return !slices.ContainsFunc(some, func(s string) bool { return !slices.Contains(list, s) })
 }
