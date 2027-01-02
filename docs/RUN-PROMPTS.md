@@ -60,7 +60,7 @@ Give the first two all flaws of the day at once, with the spare ones. `sift` put
 
 No rows, or no page that says anything about a condition or a door: put the flaw off or leave it out (step 7).
 
-**From here on finish one flaw before the next one begins: steps 4 to 7, then `python -m provaforge.daily save`.** It commits what you may write, takes main in when that has moved on, and pushes the branch. A session that is cut off then loses one flaw and not the day. The readers of the next flaw can already read while the lab runs.
+**From here on finish one flaw before the next one begins: steps 4 to 7, then `python -m provaforge.daily save`.** It commits what you may write, takes main in when that has moved on, and pushes the branch. A session that is cut off then loses one flaw and not the day. When it says that main has brought another engine, a flaw that the lab has built and that is not placed yet starts at step 5 again. The readers of the next flaw can already read while the lab runs.
 
 **A flaw of the group `test` has no readings and no form.** The list names its door and where the program comes from. Go to step 5, where the builder makes the test alone. When the list says that nobody has the program, look whether its maker gives an image or a trial without a login. Put the flaw off when there is none.
 

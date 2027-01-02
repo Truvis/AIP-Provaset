@@ -338,7 +338,10 @@ def main(argv: list[str] | None = None) -> int:
             tree.only_content()
             where = tree.clean()
             environment = {**os.environ, "PROVASET_CLONE": str(tree.CLONE), "PYTHONPATH": str(where / "pipeline")}
-            return subprocess.run([sys.executable, "-P", "-m", "provaforge.daily", *argv], cwd=os.getcwd(), env=environment, check=False).returncode
+            code = subprocess.run([sys.executable, "-P", "-m", "provaforge.daily", *argv], cwd=os.getcwd(), env=environment, check=False).returncode
+            if args.command in ("save", "publish") and (said := tree.follow()):
+                print(said)
+            return code
         return args.func(args)
     except (PipelineError, ledger.LedgerError) as exc:
         print(f"daily: {exc}", file=sys.stderr)

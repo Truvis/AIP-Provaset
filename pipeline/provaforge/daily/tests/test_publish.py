@@ -327,12 +327,14 @@ def test_what_decides_runs_from_the_clean_tree(clone, monkeypatch, capsys):
     called = []
     monkeypatch.delenv("PROVASET_CLONE", raising=False)
     monkeypatch.setattr(cli.tree, "clean", lambda: here / "work/gate")
+    monkeypatch.setattr(cli.tree, "follow", lambda: called.append("follow") or "")
     monkeypatch.setattr(cli, "subprocess", SimpleNamespace(run=lambda argv, **more: called.append((argv, more["env"])) or subprocess.CompletedProcess(argv, 7)))
     assert cli.main(["save"]) == 7
     argv, environment = called[0]
     assert argv[1:] == ["-P", "-m", "provaforge.daily", "save"] and environment["PYTHONPATH"] == str(here / "work/gate/pipeline") and environment["PROVASET_CLONE"] == str(here)
     (here / "CLAUDE.md").write_text("changed\n")
-    assert cli.main(["save"]) == 1 and len(called) == 1 and "CLAUDE.md" in capsys.readouterr().err
+    assert called[1:] == ["follow"]
+    assert cli.main(["save"]) == 1 and len(called) == 2 and "CLAUDE.md" in capsys.readouterr().err
     assert {"attacked", "place", "place-test", "save", "publish"} == set(cli.DECIDES)
 
 
@@ -356,6 +358,38 @@ def test_the_clean_tree_is_main_whatever_was_done_to_it(origin, clone):
     git(first, "push", "--quiet", "origin", "main")
     tree.fetch()
     assert git(tree.clean(build=False), "rev-parse", "HEAD") == before != git(tree.clean(build=False, renew=True), "rev-parse", "HEAD") == git(here, "rev-parse", "origin/main")
+
+
+def test_the_clean_tree_goes_along_when_main_brings_another_engine(origin, clone):
+    """The last gate refuses a score of another engine than its own. After main was taken in the clone has the new one."""
+    first = clone("first3")
+    (first / "pipeline/provaforge/daily").mkdir(parents=True)
+    (first / "pipeline/provaforge/daily/tree.py").write_text("# of main\n")
+    (first / "docs").mkdir()
+    (first / "docs/LIMITS.md").write_text("Limits.\n")
+
+    def into_main(path, text):
+        (first / path).write_text(text)
+        git(first, "add", "-A")
+        git(first, "commit", "--quiet", "-m", "x")
+        git(first, "push", "--quiet", "origin", "main")
+
+    into_main("CLAUDE.md", "The contract of today.\n")
+    here = clone("one", "daily/2027-01-06")
+    assert tree.follow(build=False) == "", "no clean tree, nothing to do"
+    gate = tree.clean(build=False)
+    (gate / "bin").mkdir()
+    (gate / "bin/provaset").write_text("the scanner of the clean tree")
+    before = git(gate, "rev-parse", "HEAD")
+    for path, moves in (("docs/LIMITS.md", False), ("content/ledger.jsonl", False), ("pipeline/provaforge/daily/tree.py", True)):
+        into_main(path, json.dumps(put_off("CVE-2026-0009")) + "\n" if path.endswith("jsonl") else "# another one\n")
+        ledger.add(put_off(f"CVE-2026-000{len(path) % 7}"), here / "content/ledger.jsonl")
+        tree.fetch()
+        assert tree.follow(build=False) == "", "the clone does not have it yet"
+        tree.save(DAY)
+        assert bool(tree.follow(build=False)) is moves and (git(gate, "rev-parse", "HEAD") != before) is moves, path
+    assert (gate / "pipeline/provaforge/daily/tree.py").read_text() == (here / "pipeline/provaforge/daily/tree.py").read_text() == "# another one\n"
+    assert (here / "bin/provaset").read_text() == "the scanner of the clean tree" and tree.follow(build=False) == ""
 
 
 def test_the_clone_and_the_clean_tree_have_one_scanner(clone, monkeypatch):

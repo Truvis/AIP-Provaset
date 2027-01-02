@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -182,6 +183,31 @@ def clean(build: bool = True, renew: bool = False) -> Path:
             raise PipelineError(f"the scanner of the clean tree was not built: {(done.stdout + done.stderr)[-300:]}")
         mark.write_text(wanted)
     return where
+
+
+def follow(build: bool = True) -> str:
+    """After main was taken in. When it brought another engine, the clone has that one now, and the clean tree still the old one. The last gate
+    would then refuse every check of this session as one of another engine. So the clean tree goes along, and its scanner comes into the clone."""
+    where = CLONE / "work" / "gate"
+    now = _said("merge-base", MAIN, "HEAD")
+    if not (where / ".git").exists() or not now or now != _said("rev-parse", MAIN):
+        return ""
+    before = _said("rev-parse", "HEAD", at=where)
+    if before == now or not _said("diff", "--name-only", before, now, "--", ".", ":!content", ":!docs"):
+        return ""
+    clean(build=build, renew=True)
+    take_scanner()
+    return "main has brought another engine. The clean tree and the scanner are made from it now. A flaw that the lab has built and that is not placed yet needs its step 5 again"
+
+
+def take_scanner() -> bool:
+    """The scanner of the clean tree for the clone, byte for byte: the records of the lab name the scanner by its digest, and the last gate reads them with the other one."""
+    there, here = CLONE / "work" / "gate" / "bin" / "provaset", CLONE / "bin" / "provaset"
+    if not there.is_file():
+        return False
+    here.parent.mkdir(exist_ok=True)
+    shutil.copy2(there, here)
+    return True
 
 
 def name_of_origin(at: Path | None = None) -> str:

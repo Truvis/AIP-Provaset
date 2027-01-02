@@ -138,12 +138,9 @@ def tree() -> Line:
 
 
 def built(start: bool) -> Line:
-    """The scanner of the clone is the one of the clean tree, byte for byte: the records of the lab name the scanner by its digest, and the last gate reads them with the other one."""
-    binary, clean = ROOT / "bin" / "provaset", ROOT / "work" / "gate" / "bin" / "provaset"
-    if start and clean.is_file():
-        binary.parent.mkdir(exist_ok=True)
-        shutil.copy2(clean, binary)
-        start = False
+    """The scanner of the clone is the one of the clean tree."""
+    binary = ROOT / "bin" / "provaset"
+    start = start and not trees.take_scanner()
     code, text = (0, "") if binary.is_file() and not start else run("make", "build", timeout=900)
     if code or not binary.is_file():
         return Line("scanner", "missing", f"make build failed: {text[-200:]}" if text else "bin/provaset is not there. Start again with --start, or: make build")
