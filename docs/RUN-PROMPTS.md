@@ -32,7 +32,7 @@ pip install -q -e pipeline          # once in a session
 python -m provaforge.daily preflight --start
 ```
 
-It starts and looks at everything that the run needs, and says behind each thing what to do. Exit status 1: repair what it names, once. When that does not help, go to step 9 with that reason. Exit status 2: there is no lab. Nobody looks at a flaw then, so no line is written about one: bring in what earlier runs left, and go to step 9.
+It starts and looks at everything that the run needs, and says behind each thing what to do. Exit status 0: do the day, also when a line says `weak`. Exit status 1: repair what it names, once. When that does not help, go to step 9 with that reason. Exit status 2: there is no lab. Nobody looks at a flaw then, so no line is written about one: bring in what earlier runs left, and go to step 9.
 
 **A branch of an earlier run that is not in main comes first.** Switch to it with the command that preflight gives, and do step 8. When it stays red after two tries, leave it: its lines of the ledger count in step 2 all the same.
 
@@ -177,13 +177,13 @@ Two checks that say that an open machine is safe in one week are more than chanc
 
 ## 4. The scheduled tasks
 
-The owner sets them up once. The task keeps a copy of its own of the text, and nobody sees it here. So the text is short, stands here, and changes here first.
+The owner sets them up once. The task keeps a copy of its own of the text, so the text changes here first.
 
-- **First:** the keys and the rule for main, `docs/RUNBOOK.md` section 7.3. Without the rule a run builds and merges nothing.
+- **First:** the keys and the rule for main, `docs/RUNBOOK.md` section 7.3. Without the rule a run does all of its work and opens its pull request. Only the merge waits for a person.
 - **Repository:** this one, with the right to push. Time: not at a full hour.
 - **Environment:** one of its own, with limited network access. Leave the box for package managers ticked, because Docker Hub changes the hosts of its images. Add the hosts that `python -m provaforge.daily hosts` prints, and nothing else. No key and no secret belongs there.
 - **Connectors:** none. Take out the ones that are set by default.
-- **When nothing comes any more:** a green task only says that the session ended. GitHub sends a mail about a failed job when no run has written for three days (`.github/workflows/run-alive.yml`). The digest is the last message of each session, on the page of the task.
+- **When nothing comes any more:** a green task only says that the session ended. The digest is its last message. After three days without a line GitHub sends a mail (`.github/workflows/run-alive.yml`).
 
 **Daily:**
 

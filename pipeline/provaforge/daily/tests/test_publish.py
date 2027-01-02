@@ -624,7 +624,9 @@ def test_a_github_that_refuses_is_said_before_the_work_begins(origin):
     hub.reopen("a" * 40)
     assert [(line.what, line.state) for line in preflight.github(github.GitHub("o/r", hub))] == [("github", "ok"), ("check of main", "ok"), ("rule of main", "ok")]
     hub.state["rules"] = []
-    assert "merges nothing" in preflight.github(github.GitHub("o/r", hub))[2].text
+    line = preflight.github(github.GitHub("o/r", hub))[2]
+    assert line.state == "weak" and "merges nothing" in line.text
+    assert "build, push and open the pull request" in line.text, "the first run in the cloud read the old words as: builds nothing"
     hub.state["fail"] = {"GET pulls": 403}
     (line,) = preflight.github(github.GitHub("o/r", hub))
     assert line.state == "missing" and "Nothing of this run could be merged" in line.text
