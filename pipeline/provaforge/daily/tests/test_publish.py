@@ -199,11 +199,54 @@ def test_without_a_rule_for_main_a_person_merges(origin, clone):
     assert go(hub, here)[0] == 0
 
 
+@pytest.mark.parametrize("blocked", [True, False])
+def test_a_check_that_never_comes_is_for_the_owner_and_no_repair(origin, clone, capsys, blocked):
+    """GitHub blocks the event of this one check until the owner allows it. On GitHub there is a run without a job then, and the check is never there."""
+    here, hub = clone("one"), StandIn(origin)
+    tree.begin(DAY)
+    git(here, "switch", "--quiet", "-c", "daily/2027-01-06", "origin/main")
+    ledger.add(put_off("CVE-2026-0001"), here / "content/ledger.jsonl")
+    tree.save(DAY)
+    if blocked:
+        hub.state["policies"] = []
+        hub.reopen(git(here, "rev-parse", "HEAD"))
+    hub.state["checks"] = [[{"id": n, "name": name, "status": "completed", "conclusion": "success"} for n, name in enumerate(NAMES[1:])]]
+    code, said = go(hub, here)
+    assert code == 1 and "CVE-2026-0001" not in main_of(origin) and not any(line.startswith("PUT") for line in hub.state["asked"]), said
+    assert ("ended it before it began" if blocked else "this one was never there") in said and "rule --make" in said and "nothing to repair" in said
+    assert (len([line for line in hub.state["asked"] if "check-runs" in line]) == 1) is blocked, "what GitHub has refused is not waited for"
+    words = ["digest", "--content", str(here / "content"), "--work", str(here / "work"), "--day", DAY.isoformat()]
+    assert cli.main(words) == 0
+    first = capsys.readouterr().out.splitlines()[0]
+    assert first.startswith(f'For the owner: The check "{NAMES[0]}" does not come') and "rule --make" in first and "Settings, Actions, Policies" in first
+    # The owner has done it. The branch goes in, and the digest says nothing of it any more.
+    hub.state["checks"] = ["success"]
+    assert go(hub, here)[0] == 0 and cli.main(words) == 0 and "For the owner" not in capsys.readouterr().out
+    (here / tree.FOR_THE_OWNER).write_text("of yesterday")
+    tree.begin(date(2027, 1, 7))
+    assert not (here / tree.FOR_THE_OWNER).exists()
+
+
+def test_a_red_check_is_named_beside_the_one_that_never_comes(origin, clone):
+    here, hub = clone("one", "daily/2027-01-06"), StandIn(origin)
+    ledger.add(put_off("CVE-2026-0001"), here / "content/ledger.jsonl")
+    tree.save(DAY)
+    hub.state["policies"] = []
+    hub.reopen(git(here, "rev-parse", "HEAD"))
+    hub.state["checks"] = [[{"id": n, "name": name, "status": "completed", "conclusion": "failure"} for n, name in enumerate(NAMES[1:])]]
+    code, said = go(hub, here)
+    assert code == 1 and "ended it before it began" in said and "red: Docker build" in said
+    hub.state["fail"] = {"GET actions/": 403}
+    hub.state["checks"] = ["none"]
+    assert go(hub, here)[0] == 3, "a session that may not see the runs waits, and does not guess"
+
+
 def test_the_rule_for_main(origin):
     hub = StandIn(origin)
     asked = github.GitHub("o/r", hub)
     assert asked.rule_problems() == []
     hub.state["rules"] = []
+    hub.reopen("a" * 40)  # the check has come once, test_policy.py has the way to it
     assert publish.rule(asked, False, lambda _: None) == 1 and publish.rule(asked, True, lambda _: None) == 0 and asked.rule_problems() == []
     made = {rule["type"]: rule.get("parameters") for rule in hub.state["rules"]}
     assert made["pull_request"]["required_approving_review_count"] == 0, "nobody may approve his own request, and run and owner are one account"
@@ -510,9 +553,10 @@ def test_the_clone_and_the_clean_tree_have_one_scanner(clone, monkeypatch):
 
 def test_a_github_that_refuses_is_said_before_the_work_begins(origin):
     hub = StandIn(origin)
-    assert [(line.what, line.state) for line in preflight.github(github.GitHub("o/r", hub))] == [("github", "ok"), ("rule of main", "ok")]
+    hub.reopen("a" * 40)
+    assert [(line.what, line.state) for line in preflight.github(github.GitHub("o/r", hub))] == [("github", "ok"), ("check of main", "ok"), ("rule of main", "ok")]
     hub.state["rules"] = []
-    assert "merges nothing" in preflight.github(github.GitHub("o/r", hub))[1].text
+    assert "merges nothing" in preflight.github(github.GitHub("o/r", hub))[2].text
     hub.state["fail"] = {"GET pulls": 403}
     (line,) = preflight.github(github.GitHub("o/r", hub))
     assert line.state == "missing" and "Nothing of this run could be merged" in line.text
@@ -520,7 +564,7 @@ def test_a_github_that_refuses_is_said_before_the_work_begins(origin):
     assert preflight.github(github.GitHub("o/r", hub))[0].state == "weak", "an outage of today does not stop the building"
     hub.state["fail"] = {"GET rules": 502}
     hub.state["rules"] = []
-    assert "nobody knows" in preflight.github(github.GitHub("o/r", hub))[1].text
+    assert "nobody knows" in preflight.github(github.GitHub("o/r", hub))[2].text
 
 
 def test_a_pull_request_of_a_stranger_is_nothing_to_finish(origin, clone):

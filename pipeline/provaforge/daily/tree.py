@@ -131,12 +131,16 @@ def save(today: date, at: Path | None = None) -> str:
     return f"{name} is on GitHub" + (", with main taken in" if joined else "")
 
 
+FOR_THE_OWNER = Path("work") / "for-the-owner.txt"  # why publish merged nothing, when only the owner can change that. The digest begins with it
+
+
 def begin(today: date) -> None:
     """Remembers what main was when this session began. Once a day, so that a second look at the session does not forget the first."""
     path, sha = CLONE / "work" / "began", _said("rev-parse", MAIN)
     if sha and not (path.is_file() and path.read_text().endswith(f" {today}\n")):
         path.parent.mkdir(exist_ok=True)
         path.write_text(f"{sha} {today}\n")
+        (CLONE / FOR_THE_OWNER).unlink(missing_ok=True)
 
 
 def began() -> str:

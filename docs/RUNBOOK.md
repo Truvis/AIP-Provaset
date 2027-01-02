@@ -10,7 +10,8 @@ The review gate is made of repository settings, not code. Apply them before the 
 
 | Setting | Where | Why |
 | --- | --- | --- |
-| **One rule for the default branch**: a pull request, the green checks of `ci` and "A run without a person only adds", a branch that is up to date with main, no force push, no deletion, no needed approval, and no bypass for anybody | `python -m provaforge.daily rule --make` in `pipeline/`, once, with your own `gh`. Without `--make` it says what is missing. By hand: Settings, Rules, Rulesets | Without it, anything that can push can change content that will be signed, and a red pull request can be merged. The daily run merges nothing until it is there |
+| **A policy for Actions**, `only-adds.yml may start for a pull request`: the event `pull_request_target` for the one workflow `.github/workflows/only-adds.yml` | The same command as in the next line makes it first. By hand: Settings, Actions, Policies (section 7.3) | GitHub blocks this event in public repositories since 2 December 2026. Without the policy the check "A run without a person only adds" never comes, and a rule that demands it shuts `main` for everybody |
+| **One rule for the default branch**: a pull request, the green checks of `ci` and "A run without a person only adds", a branch that is up to date with main, no force push, no deletion, no needed approval, and no bypass for anybody | `python -m provaforge.daily rule --make` in `pipeline/`, twice, with your own `gh` and a pull request opened again between the two (section 7.3). Without `--make` it says what is missing. By hand: Settings, Rules, Rulesets | Without it, anything that can push can change content that will be signed, and a red pull request can be merged. The daily run merges nothing until it is there |
 | Allow GitHub Actions to create pull requests | Settings, Actions, General, Workflow permissions | `content-release`, `content-propose` and `content-intel` open pull requests with the workflow token |
 | Keep the default workflow token read-only | Same page | Each workflow asks for the write scopes it needs and no more |
 | Create the environment `content-release`. Under "Deployment branches and tags" allow the default branch only. Add persons as required reviewers, and none whose account a program works with. Store `PROVAFORGE_SIGNING_KEY` in it, **never as a secret of the repository**. `scripts/make-signing-keys.sh --send release` does all of it, asks GitHub afterwards, and sends nothing when one of it is missing | Settings, Environments | A workflow file on any branch can name a repository secret, whatever the conditions in `content-release.yml` say. The environment gives the key to jobs on the default branch only, and after a person approved the run. A key that was there before the reviewer counts as known to others |
@@ -632,7 +633,7 @@ Over the interface of a provider (`--way api`, `--way batch`) the same readings 
 **Once, by the owner**
 
 1. On your own computer, in a checkout: `scripts/make-signing-keys.sh OWNER/REPO`. It makes the key for releases (section 2.2) and the one that may only add, gives GitHub the private half of **the second one only**, and writes the public halves to `content/keys/` and `content/keys/only-add/`. Without the program `gh` it says what to paste where. Started again, also in another month, it keeps the keys that are there.
-2. Put the two public halves into the repository with a pull request, and move `~/provaset-keys` to a disk that you keep offline. **Then hold `main`:** `python -m provaforge.daily rule --make` in `pipeline/` (section 1). It also makes the label `wrong-check` for what users report.
+2. Put the two public halves into the repository with a pull request, and move `~/provaset-keys` to a disk that you keep offline. **Then hold `main`:** `python -m provaforge.daily rule --make` in `pipeline/`, in the two calls of point 2 below. It also makes the label `wrong-check` for what users report.
 3. Switch it on: `gh variable set PROVAFORGE_ADDED_ENABLED --body true`. From then on `.github/workflows/content-added.yml` signs after each merge, and once a day so that the date does not run out.
 4. On the computer with the console, after `scripts/update-console.sh`: `scripts/take-daily-checks.sh`. A scanner without a console gets the public half in `only-add/` inside its trust directory and pulls as before, because the part lies beside the release. Where nobody has released the other part yet, `provaset content pull --only-added --source ADDRESS/content/added` takes this one alone. Content that was made on the machine itself (`scripts/get-version-data.sh`) has no such part beside it: let `content.added_source` name the content on GitHub, as the script does for a console.
 
@@ -671,13 +672,25 @@ Over the interface of a provider (`--way api`, `--way batch`) the same readings 
 - Put it into the cloud environment of the scheduled task in the place of yours.
 - It may not be a reviewer of the environment `content-release`. `scripts/make-signing-keys.sh --send release --run-as ACCOUNT` looks at both and refuses an account that may change settings.
 
-**2. Shut the direct way to `main`.** `python -m provaforge.daily rule --make` in `pipeline/` does it with your own `gh`. The run looks whether the rule is there and merges nothing without it. By hand: Settings, Rules, Rulesets: a rule for the default branch that wants a pull request, the green checks "A run without a person only adds" and those of `ci`, and **"Require branches to be up to date before merging"**. No bypass for anybody, and no force push. No approval is asked for, because nobody is awake. Without "up to date" a person can write their name into a test on `main` while the run changes the same test, and Git merges the two.
+**2. Shut the direct way to `main`.** `python -m provaforge.daily rule --make` in `pipeline/` does it with your own `gh`, in two calls, so that `main` never waits for a check that cannot come:
+
+1. The first call makes the policy `only-adds.yml may start for a pull request` and reads it again from GitHub. It ends with exit status 3.
+2. Close any open pull request and open it again. After some minutes its list of checks has "A run without a person only adds", green or red, and those of `ci`.
+3. The second call looks for exactly that, and only then makes the rule for `main`.
+
+What the policy allows: GitHub blocks the event `pull_request_target` in public repositories, because many workflows start the code of a stranger with it. Ours takes its program from `main`, starts nothing of the pull request, has no secret, and its token can only read. The policy is for this one file. The command changes and deletes no other policy. It names one that is in the way.
+
+By hand, when GitHub refuses the command: Settings, Actions, Policies, a new policy. Enforcement status Active, target the one workflow `.github/workflows/only-adds.yml`, Restrict events with `pull_request_target` alone. **Never leave the target at all workflows:** every other workflow would stop. Then open a pull request again and see the check, and only then make the rule.
+
+**When `main` is shut** because the rule is there and the check does not come: Settings, Rules, Rulesets, put the rule to Disabled, make the policy, see the check, and put the rule back to Active. Settings, Actions, Policy insights says why GitHub did not start a run.
+
+The run looks whether the rule is there and merges nothing without it. When the check does not come to its pull request, it merges nothing either, and its digest begins with that. The rule by hand: Settings, Rules, Rulesets: a rule for the default branch that wants a pull request, the green checks "A run without a person only adds" and those of `ci`, and **"Require branches to be up to date before merging"**. No bypass for anybody, and no force push. No approval is asked for, because nobody is awake. Without "up to date" a person can write their name into a test on `main` while the run changes the same test, and Git merges the two.
 
 **3. Look at the list of merged pull requests once a week.** One that you do not remember is a question.
 
 What this does not shut: when the run may write to branches, it can push to a branch of yours that has an open pull request. The check is red then. It is green again when you change the pull request yourself, so look at the commits before you do. And GitHub knows a check by its name, so a pull request that may hold a workflow could bring one with the same name. That is why the account of the run must not be able to change workflows.
 
-None of this was tried on GitHub yet. The answers of GitHub were played by a stand-in.
+None of this was tried on GitHub yet. The answers of GitHub were played by a stand-in. One thing GitHub has shown itself: at the first pull request with this workflow, on 2 January 2027, it ended the run before it began. The page about policies (<https://docs.github.com/en/rest/actions/policies>) does not say how the path of a workflow has to look. If ours is not the right form, the check does not come, and the second call makes no rule.
 
 ## 8. Operating a scanner
 

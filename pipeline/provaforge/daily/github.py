@@ -13,6 +13,8 @@ import json
 import re
 import subprocess
 from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import PurePosixPath
 from typing import Any, Callable
 from urllib.parse import quote
 
@@ -32,6 +34,17 @@ WANTED = (
 BY = "github-actions"  # a check with the right name that another program wrote does not count
 APP = 15368  # the number of GitHub Actions, for the rule of the branch
 GREEN, HARMLESS = ("success",), ("success", "skipped", "neutral")
+
+# The first of these checks takes its rule from the default branch, so that no pull request changes the rule by which it is judged. Its event does
+# that, and since 2 December 2026 GitHub starts this event in a public repository only where a policy for Actions allows it. Without one the run ends
+# as "startup_failure", without a job and without a log, and the check is never there. The policy has the names that stand in
+# https://docs.github.com/en/rest/actions/policies (read on 2 January 2027). That page does not say how the path of a file has to look. This is the
+# form that GitHub uses itself when it says that a workflow was not allowed (https://docs.github.com/en/actions/concepts/about-actions-policies).
+FROM_MAIN, FILE, EVENT = WANTED[0], ".github/workflows/only-adds.yml", "pull_request_target"
+POLICY, VERSION = "only-adds.yml may start for a pull request", "2026-03-10"
+ONE_FILE: dict[str, Any] = {"include": [FILE], "exclude": []}
+ONE_EVENT: dict[str, Any] = {"type": "restrict_action_events", "parameters": {"allowed_events": [EVENT]}}
+LONG_AGO = datetime.min.replace(tzinfo=timezone.utc)
 
 
 class Unanswered(PipelineError):
@@ -59,6 +72,15 @@ class Checks:
         return "; ".join(parts) or "every wanted check is green"
 
 
+@dataclass
+class Try:
+    """The newest time that a pull request should have started the check from the default branch."""
+
+    sha: str  # of the pull request
+    at: datetime
+    state: str  # ran (the check was there, green or red), blocked (it ended before it began, without a job), or unclear
+
+
 def start(*argv: str, stdin: str | None = None) -> tuple[int, str, str]:
     try:
         done = subprocess.run(argv, input=stdin, capture_output=True, text=True, errors="replace", check=False, timeout=120)
@@ -75,13 +97,49 @@ def name_of(address: str) -> str:
     return f"{found[1]}/{found[2]}"
 
 
+def _time(text: Any) -> datetime:
+    try:
+        out = datetime.fromisoformat(str(text))
+    except ValueError:
+        return LONG_AGO
+    return out if out.tzinfo else out.replace(tzinfo=timezone.utc)
+
+
+def _hits(pattern: str) -> bool:
+    """Whether a path or a pattern of a policy is about FILE."""
+    return pattern == "~ALL" or bool(re.fullmatch(re.escape(pattern).replace(r"\*\*", ".*").replace(r"\*", "[^/]*").replace(r"\?", "[^/]"), FILE))
+
+
+def _covers(policy: dict[str, Any]) -> bool:
+    """A policy that names no file is about all of them."""
+    files = (policy.get("conditions") or {}).get("workflow_path") or {}
+    return (not files.get("include") or any(map(_hits, files["include"]))) and not any(map(_hits, files.get("exclude") or []))
+
+
+def _events(policy: dict[str, Any]) -> list[list[str]]:
+    return [(rule.get("parameters") or {}).get("allowed_events") or [] for rule in policy.get("rules") or [] if rule.get("type") == ONE_EVENT["type"]]
+
+
+def _narrow(policy: dict[str, Any]) -> bool:
+    """This one file, this one event, and nothing else."""
+    return (policy.get("conditions") or {}).get("workflow_path") == ONE_FILE and len(policy.get("rules") or []) == 1 and _events(policy) == [[EVENT]]
+
+
+def _own(policy: dict[str, Any]) -> bool:
+    return policy.get("name") == POLICY and policy.get("source_type") == "Repository"
+
+
+def _demanded(rules: list[dict[str, Any]]) -> set[str]:
+    return {c.get("context") for rule in rules if rule["type"] == "required_status_checks" for c in (rule.get("parameters") or {}).get("required_status_checks", [])}
+
+
 class GitHub:
     def __init__(self, repo: str, run: Callable[..., tuple[int, str, str]] = start) -> None:
         self.repo, self._run = repo, run
 
-    def ask(self, path: str, method: str = "GET", body: dict[str, Any] | None = None) -> Any:
+    def ask(self, path: str, method: str = "GET", body: dict[str, Any] | None = None, version: str = "") -> Any:
         """path behind repos/OWNER/REPO/. The body goes in as JSON, so nothing of it is read as an option."""
-        argv = ["gh", "api", "--method", method, f"repos/{self.repo}/{path}".rstrip("/"), *(["--input", "-"] if body is not None else [])]
+        argv = ["gh", "api", "--method", method, *(["--header", f"X-GitHub-Api-Version: {version}"] if version else []), f"repos/{self.repo}/{path}".rstrip("/"), *(["--input", "-"] if body is not None else [])]
         code, out, err = self._run(*argv, stdin=json.dumps(body) if body is not None else None)
         if code:
             said = re.search(r"HTTP (\d{3})", err)
@@ -155,13 +213,108 @@ class GitHub:
                     raise
         raise AssertionError
 
+    # --- the event of the check from the default branch -----------------------------------
+
+    def _policies(self) -> list[dict[str, Any]]:
+        """Every policy with what it says. The list gives names only, so each is asked for. One of an organization may be closed to this account:
+        then its name is all there is, and what it does shows when the check comes or not."""
+        out: list[dict[str, Any]] = []
+        for page in range(1, 11):
+            some = self.ask(f"actions/policies?per_page=100&page={page}", version=VERSION).get("policies") or []
+            for one in some:
+                try:
+                    out.append(self.ask(f"actions/policies/{one['id']}", version=VERSION))
+                except Unanswered:
+                    if one.get("source_type") == "Repository":
+                        raise
+                    out.append(one)
+            if len(some) < 100:
+                break
+        return out
+
+    def policy_problems(self) -> tuple[list[str], datetime]:
+        """(why no policy lets the check start, and since when the ones stand that do). A run has to pass each policy that is about its file."""
+        out, since, mine = [], [], False
+        for one in self._policies():
+            name, active = " ".join(str(one.get("name")).split())[:80], one.get("enforcement") == "active"
+            if _own(one) and not (active and _narrow(one)):
+                mine = True
+                out.append(f'the policy "{name}" is there and ' + ("is not active" if _narrow(one) else f"is not for {FILE} alone and {EVENT} alone. Put it right by hand, or delete it"))
+            elif active and _events(one) and _covers(one):
+                if all(EVENT in some for some in _events(one)):
+                    since.append(_time(one.get("updated_at") or one.get("created_at")))
+                else:
+                    out.append(f'the policy "{name}" is about {FILE} too and does not allow {EVENT}. A run has to pass both: allow the event there, or take this file out of its target')
+        if not since and not mine:
+            out.insert(0, f"no policy for Actions allows {EVENT} for {FILE}, and without one GitHub does not start it in a public repository")
+        return out, max(since, default=LONG_AGO)
+
+    def make_policy(self) -> None:
+        """Our one policy. It is made asleep, read again, and woken only when GitHub has kept the one file: a policy for all files would stop every
+        other workflow, because it allows one event alone. Nothing else that is there is touched, and nothing is deleted."""
+        mine = next((one for one in self._policies() if _own(one)), None)
+        whole = {"name": POLICY, "conditions": {"workflow_path": ONE_FILE}, "rules": [ONE_EVENT]}
+        if mine is None:
+            made = self.ask("actions/policies", "POST", {**whole, "enforcement": "disabled"}, VERSION)
+            mine = self.ask(f"actions/policies/{made['id']}", version=VERSION)
+        if _narrow(mine) and mine.get("enforcement") != "active":
+            self.ask(f"actions/policies/{mine['id']}", "PUT", {**whole, "enforcement": "active"}, VERSION)
+
+    def newest_try(self, sha: str = "") -> Try | None:
+        """What became of the check at the newest pull request, or at this commit. Everybody may read it, also a session that may not see the policies."""
+        found = self.ask(f"actions/workflows/{PurePosixPath(FILE).name}/runs?event={EVENT}&per_page=20{f'&head_sha={sha}' if sha else ''}").get("workflow_runs") or []
+        if not found:
+            return None
+        run = max(found, key=lambda one: (_time(one.get("created_at")), one["id"]))
+        jobs = self.ask(f"actions/runs/{run['id']}/jobs?per_page=100").get("jobs") or []
+        state = "unclear"
+        if any(job.get("name") == FROM_MAIN and job.get("conclusion") in ("success", "failure") for job in jobs):
+            state = "ran"
+        elif not jobs and run.get("status") == "completed" and run.get("conclusion") in ("startup_failure", "failure"):
+            state = "blocked"
+        return Try(str(run.get("head_sha")), _time(run.get("created_at")), state)
+
+    def unseen(self, since: datetime, wanted: tuple[str, ...] = WANTED) -> str:
+        """Why it is not proven that these checks come, "" when all of them were there at one pull request after this time."""
+        last = self.newest_try()
+        if last is None or last.at <= since:
+            return "no pull request has started it since the policy stands"
+        if last.state != "ran":
+            return "GitHub ended the newest run of it before it began, although the policy stands. Settings, Policy insights says why" if last.state == "blocked" else "the newest run of it is not finished"
+        absent = self.checks(last.sha, wanted).missing
+        return f"at the newest pull request these are not there yet: {', '.join(absent)}" if absent else ""
+
+    def starts(self) -> tuple[bool | None, str]:
+        """Whether GitHub starts the check from the default branch. None: nobody knows. A session in the cloud may be refused when it asks for the
+        policies. Then the newest run of the check says it, and no answer is no "missing"."""
+        try:
+            lacks, since = self.policy_problems()
+            if lacks:
+                return False, "; ".join(lacks)
+            closed = ""
+        except Unanswered as exc:
+            since, closed = LONG_AGO, f"this session may not read the policies for Actions ({exc}), and "
+        try:
+            last = self.newest_try()
+        except Unanswered as exc:
+            return None, f"{closed}the runs of the check cannot be read ({exc})"
+        if last and last.at > since and last.state == "ran":
+            return True, "it came to the newest pull request"
+        if last and last.at > since and last.state == "blocked":
+            return False, "GitHub ended its newest run before it began"
+        return None, closed + "no pull request has shown it yet"
+
     # --- the rule of the branch ---------------------------------------------------------
+
+    def demanded(self, branch: str = "main") -> set[str]:
+        """The checks without which nothing gets into main."""
+        return _demanded(self.ask(f"rules/branches/{quote(branch)}"))
 
     def rule_problems(self, branch: str = "main", wanted: tuple[str, ...] = WANTED) -> list[str]:
         """What the rule for main lacks. It is the one thing that holds a run which does not use this program."""
         rules = self.ask(f"rules/branches/{quote(branch)}")
         by = {rule["type"]: rule.get("parameters") or {} for rule in rules}
-        needed = {c.get("context") for rule in rules if rule["type"] == "required_status_checks" for c in (rule.get("parameters") or {}).get("required_status_checks", [])}
+        needed = _demanded(rules)
         out = []
         if "pull_request" not in by:
             out.append("main can be written without a pull request")
@@ -176,7 +329,8 @@ class GitHub:
         return out
 
     def make_rule(self, wanted: tuple[str, ...] = WANTED) -> str:
-        """One rule for the default branch, for both ways: for the run and for a person. Nobody passes it, the owner neither."""
+        """One rule for the default branch, for both ways: for the run and for a person. Nobody passes it, the owner neither. So every check in it
+        has to be one that comes: publish.rule looks for that before."""
         made = self.ask("rulesets", "POST", {
             "name": "main through a pull request with green checks", "target": "branch", "enforcement": "active", "bypass_actors": [],
             "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}},
@@ -193,4 +347,4 @@ class GitHub:
         return [one for one in self._pages(f"issues?state=open&labels={quote(label)}") if "pull_request" not in one]
 
 
-__all__ = ["GitHub", "Unanswered", "Checks", "WANTED", "name_of"]
+__all__ = ["GitHub", "Unanswered", "Checks", "WANTED", "FROM_MAIN", "FILE", "EVENT", "POLICY", "name_of"]

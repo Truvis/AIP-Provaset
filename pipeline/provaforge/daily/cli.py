@@ -250,6 +250,9 @@ def _orders_on_pages(work: Path) -> list[str]:
 
 
 def _digest(args: argparse.Namespace) -> int:
+    told = tree.CLONE / tree.FOR_THE_OWNER
+    if told.is_file():
+        print(f"For the owner: {told.read_text(encoding='utf-8').strip()}\n")
     print(digest(args.content, tree.new_lines(since=tree.began()), args.day, args.work))
     for one in tree.left():
         if one.branch != tree.branch():
@@ -325,7 +328,7 @@ def parser() -> argparse.ArgumentParser:
     one = add("publish", _publish, "save, look at everything as GitHub will, open the pull request, wait for its checks, merge. Exit status 3: start it again", hub=True, scanner=True)
     one.add_argument("--body", type=Path, default=None, help="the text of the pull request. Default: the digest")
     one.add_argument("--wait", type=int, default=540, help="seconds")
-    one = add("rule", _rule, "for the owner: whether main is held by a rule, and with --make the rule itself", hub=True)
+    one = add("rule", _rule, "for the owner: whether main is held by a rule and every check in it can come. With --make the policy and the rule, in two calls. Exit status 3: open a pull request again as it says, then start it again", hub=True)
     one.add_argument("--make", action="store_true")
     add("digest", _digest, "what the run says at its end, from the ledger", work=True)
     return out

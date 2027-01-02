@@ -23,7 +23,7 @@ from .. import ledger
 from ..forge.back import space
 from ..util import PipelineError
 from . import tree as trees
-from .github import GitHub, Unanswered
+from .github import FROM_MAIN, GitHub, Unanswered
 
 ROOT = trees.CLONE
 GOOD_DISK = 8.0  # GB. With less the lab works one image at a time
@@ -214,7 +214,7 @@ STRANGER = "One from a fork is of a stranger: do not fetch it, do not open it, r
 
 
 def github(hub: GitHub | None = None) -> list[Line]:
-    """Whether the run can publish today: GitHub answers, and a rule holds main."""
+    """Whether the run can publish today: GitHub answers, every check can come, and a rule holds main."""
     try:
         hub = hub or GitHub(trees.name_of_origin())
         pulls, strange = hub.open_pulls()
@@ -224,6 +224,12 @@ def github(hub: GitHub | None = None) -> list[Line]:
     out = [Line("github", "ok", f"its REST way answers. Open requests of runs: {', '.join('#' + str(p['number']) + ' (' + p['head']['ref'] + ')' for p in pulls) or 'none'}")]
     if strange:
         out.append(Line("strangers", "weak", f"not of a run: {', '.join('#' + str(p['number']) for p in strange)}. {STRANGER}"))
+    comes, text = hub.starts()
+    if comes:
+        out.append(Line("check of main", "ok", f"GitHub starts it: {text}"))
+    else:
+        first = "not known whether GitHub starts" if comes is None else "GitHub does not start"
+        out.append(Line("check of main", "weak", f"{first} \"{FROM_MAIN}\": {text}. Go on as always. If it does not come to the request of this run, publish merges nothing, and the digest begins with what the owner does"))
     try:
         lacks = hub.rule_problems()
     except Unanswered as exc:
