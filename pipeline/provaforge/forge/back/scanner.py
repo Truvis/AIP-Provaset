@@ -23,7 +23,22 @@ def find_binary() -> Path | None:
     """PROVASET_BIN, or the binary that "make build" leaves in the tree."""
     named = os.environ.get("PROVASET_BIN", "").strip()
     path = Path(named) if named else REPO / "bin" / "provaset"
+    clean = REPO / "work" / "gate"
+    # In a run the last gate asks the scanner of the clean tree, and a record counts only for the scanner that made it. One that somebody
+    # builds here in between has other bytes, also from the same code: Go writes the commit into it. So with the same code that one is taken.
+    if not named and (clean / "bin" / "provaset").is_file() and _same_code(clean):
+        path = clean / "bin" / "provaset"
     return path if path.is_file() else None
+
+
+def _same_code(clean: Path) -> bool:
+    """Whether nothing of this tree but content and documents differs from the clean one. Somebody who works on the scanner gets his own."""
+    def git(*argv: str, at: Path = REPO) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(["git", *argv], cwd=at, capture_output=True, text=True, check=False)
+
+    theirs = git("rev-parse", "HEAD", at=clean)
+    outside = ("--", ".", ":!content", ":!docs")
+    return theirs.returncode == 0 and git("diff", "--quiet", theirs.stdout.strip(), *outside).returncode == 0 and git("ls-files", "--others", "--exclude-standard", *outside).stdout == ""
 
 
 class Scanner:
@@ -69,13 +84,18 @@ class Scanner:
         return done.returncode == 0, (done.stdout + done.stderr).strip()
 
     def build_evaluator(self) -> None:
-        """Builds lab/tools/evalmany of this tree when there is a Go tool. Only right for a scanner of this tree."""
-        if self.evaluator or not shutil.which("go") or not (REPO / "lab/tools/evalmany/main.go").is_file():
+        """Builds lab/tools/evalmany of the tree of the scanner when there is a Go tool. It stays beside the scanner: in a folder for all
+        trees one that was made from a changed clone would answer for the clean tree too."""
+        tree = self.binary.parents[1]
+        own = self.binary.parent.name == "bin" and (tree / "lab/tools/evalmany/main.go").is_file()
+        if self.evaluator or not shutil.which("go") or not own and not (REPO / "lab/tools/evalmany/main.go").is_file():
             return
-        target = Path(tempfile.gettempdir()) / f"provaset-evalmany-{sha256_hex(self.binary.read_bytes())[:12]}"
+        target = (self.binary.parent if own else Path(tempfile.gettempdir())) / f"evalmany-{sha256_hex(self.binary.read_bytes())[:12]}"
         if not target.is_file():
+            for old in self.binary.parent.glob("evalmany-*") if own else ():  # 30 MB each, of a scanner that is gone
+                old.unlink()
             env = dict(os.environ, CGO_ENABLED="0")
-            done = subprocess.run(["go", "build", "-o", str(target), "./lab/tools/evalmany"], cwd=REPO, env=env,
+            done = subprocess.run(["go", "build", "-o", str(target), "./lab/tools/evalmany"], cwd=tree if own else REPO, env=env,
                                   capture_output=True, text=True, check=False)
             if done.returncode:
                 return

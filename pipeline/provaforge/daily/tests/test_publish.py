@@ -376,6 +376,67 @@ def test_the_clean_tree_is_main_whatever_was_done_to_it(origin, clone):
     assert git(tree.clean(build=False), "rev-parse", "HEAD") == before != git(tree.clean(build=False, renew=True), "rev-parse", "HEAD") == git(here, "rev-parse", "origin/main")
 
 
+def test_the_scanner_of_the_clean_tree_is_made_from_it(origin, clone, monkeypatch):
+    """git ignores bin/, so a scanner that somebody puts there is no change of the tree. And one that is built in the clone after a commit
+    has other bytes, because Go writes the commit into it: every record of the lab would then be one of another scanner."""
+    from provaforge.forge.back import scanner
+
+    first = clone("first4")
+    (first / "pipeline/provaforge/daily").mkdir(parents=True)
+    (first / "pipeline/provaforge/daily/tree.py").write_text("# of main\n")
+    (first / "Makefile").write_text("build:\n\tmkdir -p bin\n\tgit rev-parse HEAD > bin/provaset\n")
+    git(first, "add", "-A")
+    git(first, "commit", "--quiet", "-m", "the program")
+    git(first, "push", "--quiet", "origin", "main")
+    here = clone("one", "daily/2027-01-06")
+    gate = tree.clean()
+    right = (gate / "bin/provaset").read_text()
+    (gate / "bin/evalmany-1").write_text("made from something else")
+    (gate / "bin/provaset").write_text("another one")
+    assert (tree.clean() / "bin/provaset").read_text() == right and not (gate / "bin/evalmany-1").exists()
+    (gate / "bin/evalmany-1").write_text("")
+    assert (tree.clean() / "bin/evalmany-1").exists(), "what is right stays"
+    monkeypatch.setattr(scanner, "REPO", here)
+    monkeypatch.delenv("PROVASET_BIN", raising=False)
+    ledger.add(put_off("CVE-2026-0001"), here / "content/ledger.jsonl")
+    tree.save(DAY)
+    subprocess.run(["make", "build"], cwd=here, check=True, capture_output=True)
+    assert (here / "bin/provaset").read_text() != right and scanner.find_binary() == gate / "bin/provaset"
+    # Whoever works on the scanner gets his own, whether git knows the file yet or not.
+    (here / "new.go").write_text("package x\n")
+    assert scanner.find_binary() == here / "bin/provaset"
+    (here / "new.go").unlink()
+    (here / "Makefile").write_text("build:\n")
+    assert scanner.find_binary() == here / "bin/provaset"
+
+
+def test_the_program_that_asks_the_scanner_belongs_to_its_tree(tmp_path, monkeypatch):
+    """One folder for all trees: what was made there from a changed clone would answer for the clean tree too, because both scanners have the same bytes."""
+    from provaforge.forge.back import scanner
+
+    for name in ("clone", "clone/work/gate"):
+        (tmp_path / name / "lab/tools/evalmany").mkdir(parents=True)
+        (tmp_path / name / "lab/tools/evalmany/main.go").write_text("package main\n")
+        (tmp_path / name / "bin").mkdir()
+        (tmp_path / name / "bin/provaset").write_text("the same bytes")
+    made = []
+
+    def build(argv, cwd, **_):
+        made.append(cwd)
+        Path(argv[argv.index("-o") + 1]).write_text(str(cwd))
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(scanner.subprocess, "run", build)
+    monkeypatch.setattr(scanner.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(scanner, "REPO", tmp_path / "clone")
+    monkeypatch.delenv("PROVASET_EVALMANY", raising=False)
+    for name in ("clone", "clone/work/gate", "clone"):
+        one = scanner.Scanner(tmp_path / name / "bin/provaset")
+        one.build_evaluator()
+        assert one.evaluator.read_text() == str(tmp_path / name) and one.evaluator.parent == tmp_path / name / "bin"
+    assert len(made) == 2
+
+
 def test_the_clean_tree_goes_along_when_main_brings_another_engine(origin, clone):
     """The last gate refuses a score of another engine than its own. After main was taken in the clone has the new one."""
     first = clone("first3")

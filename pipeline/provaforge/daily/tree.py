@@ -14,6 +14,7 @@ Three things are kept apart:
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import shutil
@@ -191,12 +192,16 @@ def clean(build: bool = True, renew: bool = False) -> Path:
     elif _said("rev-parse", "HEAD", at=where) != wanted or _said("status", "--porcelain", at=where):
         git("checkout", "-q", "--force", "--detach", wanted, at=where)
         git("clean", "-fdq", at=where)
-    mark = where / "bin" / ".of"
-    if build and (not mark.is_file() or mark.read_text() != wanted):
+    # git does not look into bin/. So the mark names the commit and the bytes, and a scanner that somebody put there is made again.
+    mark, binary = where / "bin" / ".of", where / "bin" / "provaset"
+    told = lambda: f"{wanted} {hashlib.sha256(binary.read_bytes()).hexdigest() if binary.is_file() else 'nothing'}"  # noqa: E731
+    if build and (not mark.is_file() or mark.read_text() != told()):
+        for old in binary.parent.glob("evalmany-*"):
+            old.unlink()
         done = subprocess.run(["make", "build"], cwd=where, capture_output=True, text=True, check=False, timeout=900)
         if done.returncode:
             raise PipelineError(f"the scanner of the clean tree was not built: {(done.stdout + done.stderr)[-300:]}")
-        mark.write_text(wanted)
+        mark.write_text(told())
     return where
 
 
