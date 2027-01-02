@@ -558,9 +558,9 @@ def test_the_form_of_an_index_is_the_one_of_the_schema(content):
 
 def test_the_engines_that_the_signer_knows_are_the_ones_of_the_release():
     from provaforge import signing
-    from provaforge.release import DEFAULT_MIN_ENGINE, MIN_ENGINE_11, MIN_ENGINE_12, MIN_ENGINE_14, MIN_ENGINE_BOTH
+    from provaforge.release import DEFAULT_MIN_ENGINE, MIN_ENGINE_11, MIN_ENGINE_12, MIN_ENGINE_14, MIN_ENGINE_16, MIN_ENGINE_BOTH
 
-    assert signing.ENGINES == (DEFAULT_MIN_ENGINE, MIN_ENGINE_11, MIN_ENGINE_12, MIN_ENGINE_BOTH, MIN_ENGINE_14)
+    assert signing.ENGINES == (DEFAULT_MIN_ENGINE, MIN_ENGINE_11, MIN_ENGINE_12, MIN_ENGINE_BOTH, MIN_ENGINE_14, MIN_ENGINE_16)
 
 
 def test_the_signer_keeps_the_review_gate_and_the_revoked_list(content, tmp_path):
