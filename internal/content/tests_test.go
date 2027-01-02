@@ -3,6 +3,7 @@ package content
 import (
 	"bytes"
 	"encoding/json"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -345,6 +346,25 @@ func TestTheKeyThatAddsBringsQuestionsOnly(t *testing.T) {
 				}
 			}
 		})
+	}
+	// A source that does not answer just now is no such case, as long as the copy from before
+	// belongs to the same index.
+	quiet := withAdder(t)
+	quiet.publish(5, own(t, "CVE-2099-0001"))
+	quiet.add(1, own(t, "CVE-2099-0002"))
+	quiet.publishTestsBack(quiet.fixture.priv, []string{"web-writes"})
+	quiet.addTests(quiet.priv, nil, kernel, testFile(t, "web"))
+	cs := newContentServer(t, quiet.source)
+	quiet.mustPull(viaHTTPS(cs))
+	cs.override = func(w http.ResponseWriter, r *http.Request) bool {
+		if r.URL.Path != "/content/"+RealTestsFile {
+			return false
+		}
+		w.WriteHeader(503)
+		return true
+	}
+	if got := all(quiet.mustPull(viaHTTPS(cs))); !strings.HasPrefix(got, "+kernel-bpf; not web-writes: the part that persons have read takes it back") {
+		t.Errorf("a source that does not answer: %s", got)
 	}
 	// A test of the first part that this engine cannot use keeps its name all the same.
 	late := withAdder(t)

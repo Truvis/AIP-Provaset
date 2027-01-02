@@ -85,7 +85,7 @@ func (s *scanner) web(ctx context.Context, tr *model.TargetReport, found *answer
 		tr.Incomplete = append(tr.Incomplete, fmt.Sprintf("%d of %d detection(s) with a probe got no version from the server that they could compare, so they decided nothing",
 			len(tr.DetectionsFailed), len(tr.DetectionsFailed)+tr.DetectionsEvaluated))
 	}
-	if tr.Error == "" {
+	if tr.Error == "" && len(s.tests) > 0 { // without tests no name is looked up
 		s.tries(ctx, tr, *found, s.webPlace(ctx, tr.Target))
 	}
 }

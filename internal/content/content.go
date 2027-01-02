@@ -255,6 +255,9 @@ type Set struct {
 	TestsInfo model.TestsInfo
 	// testsTakenBack are names of tests that the part that only adds must not bring.
 	testsTakenBack []string
+	// testsKnown: the file of this part that says so was read. testsUnsure: it is there or was
+	// there, and could not be used.
+	testsKnown, testsUnsure bool
 	// Source is where the set came from. It never contains the token.
 	Source string
 	// IndexSHA256 is the digest of the bytes of the index. The catalogue of a

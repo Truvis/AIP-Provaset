@@ -109,7 +109,7 @@ Runs on the machine through the login of the scan, as its ordinary account. The 
 | `socket` | `socket()` of one family of a closed list: `sctp`, `tipc`, `alg`, `mptcp` | programs for these networks |
 
 - **A program of 32 bits on a processor of 64** has other numbers for the same calls. Then nothing is called.
-- **Where the audit trail of the kernel is on**, as on every Red Hat system, `bpf-program` leaves the two lines `BPF prog-id=... op=LOAD` and `op=UNLOAD`, like every start of a service by systemd.
+- **Where the audit trail of the kernel is on**, as on every Red Hat system, `bpf-program` leaves `BPF prog-id=... op=LOAD` with the call and the command line, and `op=UNLOAD`, like every start of a service by systemd.
 - **Root is no ordinary account.** A login as root, or one that has any capability, gives `not-asked`. What root may do says nothing about others.
 - A container that may not do it says so for this container, and the result names it as "from inside a container".
 
