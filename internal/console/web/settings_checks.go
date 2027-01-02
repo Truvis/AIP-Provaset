@@ -553,12 +553,12 @@ func (p *checkPage) facts(d core.DetectionDetail) {
 		if d.Row.Automatic {
 			by = Pair{Name: "Made", Text: core.AutomaticDetection}
 		}
-		tried := Pair{Name: "Tried in the lab", Text: map[bool]string{true: "Yes", false: "No"}[d.Row.Tier == model.TierT1]}
-		if d.Row.Automatic { // its tier says that nobody has looked at the proof, and not that there is none
-			tried.Text, tried.Sub = "By the program that made it", "on "+count(len(d.Detection.Validation.Fixtures), "machine", "machines")
-		}
-		if p.Facts = []Pair{by, tried}; d.Row.Automatic && len(d.Detection.Validation.Fixtures) == 0 {
-			p.Facts = p.Facts[:1]
+		p.Facts = []Pair{by}
+		if !d.Row.Automatic {
+			p.Facts = append(p.Facts, Pair{Name: "Tried in the lab", Text: map[bool]string{true: "Yes", false: "No"}[d.Row.Tier == model.TierT1]})
+		} else if d.Detection != nil && len(d.Detection.Validation.Fixtures) > 0 {
+			// Its tier says that nobody has looked at the proof, and not that there is none.
+			p.Facts = append(p.Facts, Pair{Name: "Tried in the lab", Text: "By the program that made it", Sub: "on " + count(len(d.Detection.Validation.Fixtures), "machine", "machines")})
 		}
 	}
 	if x := d.First; x != nil {
