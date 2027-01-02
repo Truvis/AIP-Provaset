@@ -136,6 +136,11 @@ def _versions(line: dict[str, Any], kind: str) -> Iterable[str]:
         yield f"{', '.join(sorted(gone & versions_))} is one of the versions, and the line says that it does not hold there"
 
 
+def condition_errors(c: dict[str, Any]) -> list[str]:
+    """What is wrong with one condition, beside its place in a file."""
+    return schemas.schema_errors(schemas.BUNDLE_REF + "#/$defs/applies_condition", c) or list(_condition(c))
+
+
 def _condition(c: dict[str, Any]) -> Iterable[str]:
     facts = SHAPES[c["shape"]]
     if not facts:

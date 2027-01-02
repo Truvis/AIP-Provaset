@@ -6,9 +6,9 @@ Provaset knows 340 lists, feeds and pages. Every file made from one of them name
 
 | State | Number | Meaning |
 | --- | --- | --- |
-| **used** | 31 | Its data is in the product |
+| **used** | 32 | Its data is in the product |
 | **connected** | 59 | A program reads it. What it gives is not in the product yet |
-| **open** | 241 | Nobody has connected it yet |
+| **open** | 240 | Nobody has connected it yet |
 | **not public** | 2 | Closed: a login, a payment or a block stands before it |
 | **written by another scanner maker** | 7 | Closed: nothing that another scanner maker wrote gets into Provaset |
 
@@ -20,10 +20,11 @@ Provaset knows 340 lists, feeds and pages. Every file made from one of them name
 | [CISA KEV](https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json) | CISA, USA | finding new flaws; evidence for single flaws; the mark "known to be attacked"; the list "attacked" | [CC0-1.0](https://www.cisa.gov/sites/default/files/licenses/kev/license.txt) | No CISA logo | 3 days a week |
 | [Vulnrichment (SSVC, CVSS, CWE)](https://github.com/cisagov/vulnrichment) | CISA, USA | bundle vulnrichment; the list "decisions" | [CC0-1.0](https://raw.githubusercontent.com/cisagov/vulnrichment/master/LICENSE) | nothing stated | daily |
 | [Threat Tracking Intel](https://tti.truv.is/) | TRUV.IS | intel | [cite and link, do not reproduce](https://tti.truv.is/llms.txt) | name the source | daily |
+| [oss-security mailing list](https://www.openwall.com/lists/oss-security/2026/12/) | Openwall | what flaws take | [none found](https://www.openwall.com/lists/oss-security/) | nothing stated | daily |
 | [Alpine secdb](https://secdb.alpinelinux.org/) | Alpine Linux | version data for Alpine; evidence for single flaws; versions for single flaws | [CC-BY-SA-4.0](https://secdb.alpinelinux.org/license.txt) | Ship the rows as files of their own under the same licence, apart from our own content | on change |
 | [Red Hat security data](https://access.redhat.com/security/data) | Red Hat | version data for Red Hat Enterprise Linux; evidence for single flaws; versions for single flaws | [CC-BY-4.0](https://access.redhat.com/security/data) | name the source, link the licence, say what was changed | continuous |
-| [Ubuntu vulnerability data](https://security-metadata.canonical.com/osv/) | Canonical | version data for Ubuntu; evidence for single flaws; versions for single flaws | [CC-BY-SA-4.0](https://raw.githubusercontent.com/canonical/ubuntu-security-notices/main/README.md) | Ship the rows as files of their own under the same licence, apart from our own content | daily |
-| [Debian security tracker](https://security-tracker.debian.org/tracker/) | Debian security team | version data for Debian; evidence for single flaws; versions for single flaws | [none found](https://security-tracker.debian.org/tracker/) | name the source | continuous |
+| [Ubuntu vulnerability data](https://security-metadata.canonical.com/osv/) | Canonical | version data for Ubuntu; evidence for single flaws; versions for single flaws; what flaws take | [CC-BY-SA-4.0](https://raw.githubusercontent.com/canonical/ubuntu-security-notices/main/README.md) | Ship the rows as files of their own under the same licence, apart from our own content | daily |
+| [Debian security tracker](https://security-tracker.debian.org/tracker/) | Debian security team | version data for Debian; evidence for single flaws; versions for single flaws; what flaws take | [none found](https://security-tracker.debian.org/tracker/) | name the source | continuous |
 | [Azure Linux](https://osv-vulnerabilities.storage.googleapis.com/Azure%20Linux/all.zip) | Microsoft | version data for Azure Linux | [MIT](https://raw.githubusercontent.com/microsoft/AzureLinuxVulnerabilityData/main/LICENSE) | keep the notice | daily |
 | [Rocky Linux updateinfo](https://dl.rockylinux.org/pub/rocky/) | Rocky Enterprise Software Foundation | version data for Rocky Linux | [CC-BY-4.0](https://osv-vulnerabilities.storage.googleapis.com/Rocky%20Linux/RLSA-2026:121964.json) | Name the Rocky Enterprise Software Foundation and Red Hat, link the licence, say what was changed | daily |
 | [AlmaLinux errata files](https://errata.almalinux.org/) | AlmaLinux OS Foundation | version data for AlmaLinux | [none found at the file](https://errata.almalinux.org/) | name the source | daily |
@@ -126,7 +127,6 @@ Provaset knows 340 lists, feeds and pages. Every file made from one of them name
 | [0-days in the wild, analyses](https://googleprojectzero.github.io/0days-in-the-wild/rca.html) | Google Project Zero | Root cause and kind of attack in detail. 70 of 71 are on the CISA list | [none found](https://googleprojectzero.github.io/0days-in-the-wild/) |
 | [CVSS-BT](https://raw.githubusercontent.com/t0sche/cvss-bt/main/README.md) | t0sche | CVSS lowered or raised by public exploit code | [MIT](https://raw.githubusercontent.com/t0sche/cvss-bt/main/LICENSE) |
 | [NVD JSON feeds of FKIE](https://github.com/fkie-cad/nvd-json-data-feeds) | Fraunhofer FKIE | The whole NVD without the limit of 5 requests in 30 s, with changes in git | [own terms](https://raw.githubusercontent.com/fkie-cad/nvd-json-data-feeds/main/README.md) |
-| [oss-security mailing list](https://www.openwall.com/lists/oss-security/2026/12/) | Openwall | First public word on many open source flaws | [none found](https://www.openwall.com/lists/oss-security/) |
 | [SiberKapan](https://siberkapan.org/api/v1/kev.json) | SiberKapan, Turkey | Seen at own sensors, with number of attempts | [CC-BY-4.0 according to a directory](https://gcve.eu/dist/references.json) |
 | [trickest/cve](https://raw.githubusercontent.com/trickest/cve/main/README.md) | Trickest | As above | [MIT](https://raw.githubusercontent.com/trickest/cve/main/LICENSE) |
 | [Zero Day Initiative](https://www.zerodayinitiative.com/rss/published/2026/) | Trend Micro | Early: 23 of 160 CVEs were not in the CVE List as published on the day | [none found](https://www.zerodayinitiative.com/) |

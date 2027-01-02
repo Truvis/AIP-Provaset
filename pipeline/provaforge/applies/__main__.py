@@ -12,7 +12,7 @@ from ..bundles import files
 from ..bundles.model import FeedError
 from ..util import PipelineError, parse_json
 from . import __doc__ as about
-from . import carry, places, work, write
+from . import carry, join, lot, make, places, whole, work, write
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -49,11 +49,67 @@ def _parser() -> argparse.ArgumentParser:
     p = sub.add_parser("job", help="say as JSON which build of the kernel waits for a reader. Reads no source")
     p.add_argument("file", type=Path)
     p.add_argument("--work", type=Path, default=Path("work/applies"))
+    p = sub.add_parser("packets", help="make folders for the readers of flaws that nobody has read (docs/READINGS.md)")
+    p.add_argument("--rows", required=True, type=Path, metavar="DIR", help="the version data: DIR/debian-12.jsonl.gz and so on")
+    p.add_argument("--servers", required=True, type=Path, metavar="DIR", help="the packages of usual servers: DIR/debian-12*.txt with lines PROGRAM SOURCE")
+    p.add_argument("--work", type=Path, default=Path("work/readings"), help="where the folders and the notes lie (default: %(default)s)")
+    p.add_argument("--first", default="", metavar="A,B", help="programs to begin with. Behind them come those with the fewest flaws")
+    p.add_argument("--most", type=int, default=600, help="how many flaws (default: %(default)s)")
+    p.add_argument("--only", default="", metavar="A,B", help="read the sources of these programs alone, so that several runs can share the work, and make no packet of many programs")
+    p.add_argument("--pack", action="store_true", help="read no source: make the packets of the programs that are done, and count")
+    p.add_argument("--offline", action="store_true")
+    p = sub.add_parser("join", help="compare what the readers of a packet said, and write it down", description=join.__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("packet", help="its name, such as openssh-1")
+    p.add_argument("--work", type=Path, default=Path("work/readings"))
+    p = sub.add_parser("lot", help="read 300 calm answers of a system once more before they may say more than \"Only if\"", description=lot.__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("do", choices=["draw", "hear", "settle", "wrong", "cause", "status"])
+    p.add_argument("what", nargs="*", help="draw SYSTEM, hear LOT, settle LOT CVE, wrong SYSTEM PACKET CVE, cause LOT")
+    p.add_argument("--work", type=Path, default=Path("work/readings"))
+    p.add_argument("--wrong", choices=["ours", "fresh"])
+    p.add_argument("--why", default="")
+    p.add_argument("--test", default="")
+    p.add_argument("--after", action="store_true", help="cause: the number is a line of lots.jsonl about a wrong answer after a release")
+    p = sub.add_parser("whole", help="write the whole file of each release, with the answers of its packets, for a person to read")
+    p.add_argument("--out", required=True, type=Path)
     return parser
+
+
+def _packets(args: argparse.Namespace, now: datetime) -> int:
+    names = lambda text: [name for name in text.split(",") if name]  # noqa: E731
+    what = make.plan(args.rows, args.servers, args.work, names(args.first), args.most)
+    if not args.pack:
+        make.run(what, now, only=names(args.only) or None, offline=args.offline)
+    if args.only:
+        return 0
+    for one in make.pack(what):
+        print(f"{one['name']}: {one['flaws']} flaws, {one['tokens']} tokens" + ("" if one["guarded"] else ", without hidden known answers: nothing of it goes into a lot"))
+    if (path := make.code_packet(what, now)) is not None:
+        print(f"{path}: the answers of code")
+    print(make.show(make.count(what)))
+    return 0
+
+
+def _lot(args: argparse.Namespace, now: datetime) -> int:
+    want = {"draw": 1, "hear": 1, "settle": 2, "wrong": 3, "cause": 1, "status": 0}[args.do]
+    if len(args.what) != want or args.do in ("hear", "settle", "cause") and not args.what[0].isdigit():
+        raise PipelineError(f"lot {args.do} takes something else. See python -m provaforge.applies lot --help")
+    if args.do == "draw":
+        return lot.start(args.what[0], args.work, now, data=write.DATA)
+    if args.do == "hear":
+        return lot.hear(int(args.what[0]), args.work, now, data=write.DATA)
+    if args.do == "settle":
+        return lot.settle(int(args.what[0]), args.what[1], args.wrong or "", args.why, now, data=write.DATA)
+    if args.do == "wrong":
+        return lot.found(*args.what, args.why, now, data=write.DATA)
+    if args.do == "cause":
+        return lot.cause(int(args.what[0]), args.test, now, after=args.after, data=write.DATA)
+    print("\n".join(lot.status(write.DATA)) or "no lot was drawn yet")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
+    now = datetime.now(timezone.utc)
     try:
         if args.command == "check":
             for path in args.files:
@@ -62,15 +118,25 @@ def main(argv: list[str] | None = None) -> int:
                 for text in warnings:
                     print(f"  look at: {text}")
         elif args.command == "write":
-            entries = write.write(args.files or sorted(write.DATA.glob("*.jsonl")), args.out, args.time)
+            entries = write.write(args.files or write.sources(), args.out, args.time)
             print(json.dumps(entries, indent=2))
+        elif args.command == "packets":
+            return _packets(args, now)
+        elif args.command == "join":
+            return join.join(args.packet, args.work, now)
+        elif args.command == "lot":
+            return _lot(args, now)
+        elif args.command == "whole":
+            args.out.mkdir(parents=True, exist_ok=True)
+            for release, number in whole.check().items():
+                (args.out / f"{release}.jsonl").write_bytes(b"".join(files.dump(line) + b"\n" for line in whole.lines_of(release)))
+                print(f"{release}: {number} flaws")
         elif args.command == "places":
             write.check(args.file)
             only = set(parse_json(args.only.read_bytes())) if args.only else None
             print(json.dumps(places.update(args.file, carry.LINUX / "places.jsonl", args.read, args.work, only=only, offline=args.offline, source=args.source), indent=2))
         elif args.command in ("follow", "job"):
             write.check(args.file)
-            now = datetime.now(timezone.utc)
             if args.command == "job":
                 print(json.dumps(work.job(args.file, args.work), indent=2))
             else:

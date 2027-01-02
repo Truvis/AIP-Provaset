@@ -29,7 +29,7 @@ provaforge = "provaforge.cli:main"
 include = ["provaforge*"]
 
 [tool.setuptools.package-data]
-provaforge = ["data/*.yaml", "data/*.json", "data/kernel/*.gz", "data/applies/*.jsonl", "data/applies/linux/*"]
+provaforge = ["data/*.yaml", "data/*.json", "data/kernel/*.gz", "data/applies/*.jsonl", "data/applies/*.json", "data/applies/linux/*", "data/applies/packets/*.jsonl"]
 "provaforge.forge" = ["*.yaml", "shapes/*.yaml", "rules/*.md", "*/*.yaml"]
 "provaforge.daily" = ["*.yaml"]
 

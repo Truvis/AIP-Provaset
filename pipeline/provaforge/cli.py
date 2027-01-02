@@ -336,7 +336,7 @@ def _shipped_applies(args: argparse.Namespace, prepared: list[Path], into: Path)
     from .bundles.model import FeedError
 
     there = {p.name for d in prepared for p in (d / "applies").glob("*.jsonl.gz")}
-    sources = [p for p in sorted(applies.DATA.glob("*.jsonl")) if p.name + ".gz" not in there]
+    sources = [p for p in applies.sources() if p.name + ".gz" not in there]
     try:
         applies.write(sources, into)
     except FeedError as exc:
