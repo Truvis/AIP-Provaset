@@ -6,14 +6,14 @@
 | --- | --- |
 | `start` | The browser warns. The fingerprint in the log is that of the certificate. The token from the command that the page shows, the first admin, every page while there is nothing yet |
 | `code`, `people`, `messages` | The one-time code, read from the picture of the QR code. A user of each of the six roles with a password for one use, a team, and what the server refuses to each of them. A webhook with its signature, a mail server |
-| `machine` | The first machine in five steps: a wrong address, the commands twice, a wrong host key, the right one, the access check, the first scan on a page that moves on its own |
+| `machine` | The first machine in five steps: a wrong address, the commands twice, a wrong host key, the right one, with everything that the machine prints pasted by the keyboard, the access check, the first scan on a page that moves on its own |
 | `exposed`, `task`, `fix` | The exposed finding with its chain. A task from its update for a person of the team, comments with a mention, "for me", messages without the text of a comment. The update from the page, installed with `apt-get` from the servers of Debian. The scan sets the task to done, with before and after |
 | `off`, `hostkey` | A machine that is off keeps its findings. Another host key: compared by an operator, trusted by an admin, once with its history and once as a new machine |
 | `import`, `host-keys`, `scan-all` | A list of 20 lines with 5 bad ones, 12 keys compared at once, a scan of 18 machines: some repaired, some protected by a setting, one without version data, one web server, three that never answer |
 | `discovery`, `schedule` | A search of the network. A schedule that starts a scan by itself |
 | `logs`, `why not`, `bundle`, `activity` | The log of a machine with its filters and what a viewer sees of it. What was read. The page of a flaw and the page "why" of each machine, which have to give the same answer. A support bundle without names, keys or outputs. The time line by day, machine and person |
 | `exception`, `bulk`, `filter`, `search`, `due-dates`, `exports`, `drawer` | An accepted risk and its end, an owner for several findings, a saved view that others see and that is pinned, the search, dates, every export with as many rows as the page counts, a finding beside its list |
-| `reports`, `template`, `planned report` | The five kinds from the page with its preview, every file of each. The HTML is opened from the disk without a network, the PDF is read and turned into pictures, Word and slides are read part by part. A choice that is kept as a template, and a report about one CVE. One that is sent regularly and arrives by mail |
+| `reports`, `builder`, `planned report` | All nine types from the form with its preview, every file of each. The HTML is opened from the disk without a network, the PDF is read and turned into pictures, Word and slides are read part by part. An own report from the builder with a text and the basket, as PDF, Word and slides, and a threat brief. A planned report that arrives by mail |
 | `content`, `review`, `tokens`, `audit`, `password change` | A newer release with one more detection, a detection tried on a machine and approved, a token that works and is revoked, the log without a secret, sessions that end |
 | `looks`, `wall`, `stop`, `roles` | Ten pages in seven looks, light and dark, and the colour of the organisation. The screen on a wall in four sizes, whose key opens nothing else. The stop in the middle of a scan: no connection one second later, and still in force after a restart. Every link that each role is offered has to open |
 | `theme`, `phone`, `keyboard`, `no script` | All main pages dark and 390 px wide, an exception with the keyboard alone, the console without JavaScript |
@@ -35,6 +35,7 @@ On every page the rules of `lab/console_ui/checks.js` are checked: width, cut te
   ```
 
 - Version data: `make content-bundle` in a checkout without a release, so that nothing stands in `dist/content` that it would be compared with. Without `--bundles` the console has the studied detections only, and the steps that count on more findings fail.
+  A release that is signed already can stand in the place of both: `--content DIR`, with its one public key in `DIR/keys`. The steps that need a second release cannot run with it.
 
 ```
 make console-browser CONSOLE_BROWSER_ARGS="--bundles dist/bundles --shots /tmp/pictures"

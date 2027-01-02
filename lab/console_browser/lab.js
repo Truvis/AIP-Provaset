@@ -64,7 +64,7 @@ class Lab {
       if (run("docker", ["image", "inspect", image]).code !== 0) throw new Error(`the image ${image} is not there. README.md says how to build it`);
     docker("network", "create", "--subnet", `${NET}.0/24`, "--gateway", `${NET}.1`, NAME);
     this.certificates();
-    this.content(1);
+    if (this.options.content) this.signed(path.resolve(this.options.content)); else this.content(1);
     this.files();
   }
 
@@ -86,6 +86,10 @@ class Lab {
   content(release, dir = "release") {
     const made = this.file(dir), key = this.file("signing", "dev-browser.private.json");
     if (!fs.existsSync(key)) must("go", ["run", "./internal/tools/devkeys", "-out", this.file("signing"), "-key-id", "dev-browser"], { cwd: ROOT });
+    // Bundles that were compared with a release follow it, as they do in real use.
+    if (release === 1 && this.options.after && !fs.existsSync(path.join(made, "index.json")))
+      for (const f of ["index.json", "index.json.sig", "keys", "rows", "meta", "attacks", "signals.json.gz", "kernel.jsonl.gz"])
+        if (fs.existsSync(path.join(this.options.after, f))) fs.cpSync(path.join(this.options.after, f), path.join(made, f), { recursive: true });
     fs.mkdirSync(path.join(made, "detections"), { recursive: true }); fs.mkdirSync(path.join(made, "keys"), { recursive: true });
     for (const f of fs.readdirSync(path.join(ROOT, "content", "detections"), { recursive: true }))
       if (f.endsWith(".json") && !(release === 1 && f.includes(this.options.later))) fs.copyFileSync(path.join(ROOT, "content", "detections", f), path.join(made, "detections", path.basename(f)));
@@ -102,6 +106,17 @@ class Lab {
     for (const f of ["rows", "meta", "attacks", "intel", "detections", "keys", "platforms.json", "signals.json.gz", "index.json", "index.json.sig"])
       if (fs.existsSync(path.join(made, f))) fs.cpSync(path.join(made, f), path.join(to, f), { recursive: true });
     must("chmod", ["-R", "a+rX", to]);
+  }
+
+  /* A release that is signed already, with its public key in keys/. The steps that need a
+     second release cannot run with it. */
+  signed(from) {
+    const keys = fs.readdirSync(path.join(from, "keys")).filter((f) => f.endsWith(".json"));
+    if (keys.length !== 1) throw new Error(`${from}/keys has to have exactly one public key`);
+    fs.mkdirSync(this.file("signing"), { recursive: true });
+    fs.copyFileSync(path.join(from, "keys", keys[0]), this.file("signing", "dev-browser.public.json"));
+    fs.cpSync(from, this.file("content"), { recursive: true });
+    must("chmod", ["-R", "a+rX", this.file("content")]);
   }
 
   binary() {
