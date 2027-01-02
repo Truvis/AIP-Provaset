@@ -73,7 +73,14 @@ def _checks(content: Path) -> set[str]:
 
 
 def _book(content: Path, more: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    return ledger.last([*more, *ledger.read(content / "ledger.jsonl")])
+    """The newest line of each flaw. On one day that of a branch counts, because it was written on top of those of main: a flaw that was
+    due, and that a run has looked at whose request is still open, is not due a second time. "named" has the needs that an earlier line
+    of the same flaw had already: when it was put off twice for one thing that is there, something else is missing."""
+    out: dict[str, dict[str, Any]] = {}
+    for line in sorted([*ledger.read(content / "ledger.jsonl"), *more], key=lambda line: line["day"]):
+        before = out.get(line["id"], {})
+        out[line["id"]] = line | {"named": [*before.get("named", []), *before.get("needs", [])]}
+    return out
 
 
 PRODUCT, RECIPE, PHRASE = "a-product-for-the-lab", "a-recipe-for-", "a-phrase-for-"  # the needs that code can look up again
@@ -81,7 +88,7 @@ PRODUCT, RECIPE, PHRASE = "a-product-for-the-lab", "a-recipe-for-", "a-phrase-fo
 
 def needs_met(entry: dict[str, Any]) -> bool:
     """Whether something that a flaw waited for is there by now: a recipe of the lab, or a phrase of the engine."""
-    for need in entry.get("needs") or []:
+    for need in set(entry.get("needs") or []) - set(entry.get("named") or []):
         wanted = need.removeprefix(RECIPE)  # the name of the program or of its package, whichever somebody wrote
         if need.startswith(RECIPE) and (wanted in SOURCES or recipes_for({"": [wanted]})) or need.startswith(PHRASE) and doors.phrase_there(need.removeprefix(PHRASE)):
             return True

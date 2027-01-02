@@ -154,6 +154,26 @@ def test_what_is_settled_is_not_offered_again(content):
     assert worklist.handled(content, DAY, [line("CVE-2026-0010")]) >= {"CVE-2026-0010"}, "a line on a branch that is not in main yet counts"
 
 
+def test_a_flaw_that_was_due_is_not_looked_at_every_day_while_its_request_is_open(content):
+    """Its old line is in main, and the line of the run that has looked at it is on a branch that is red. The old one counted."""
+    ledger.add(line("CVE-2026-0003", day="2026-10-01", again="2026-12-31"), content / "ledger.jsonl")
+    ask = asking([], {"nginx": ["CVE-2026-0003"]})
+    assert ids(worklist.make(content, DAY, ask), "kev") == ["CVE-2026-0003"]
+    for newer in (line("CVE-2026-0003", day="2026-12-31", again="2027-03-31"), line("CVE-2026-0003", day="2026-12-31", state="out")):
+        assert "CVE-2026-0003" in worklist.handled(content, DAY, [newer]) and "CVE-2026-0003" not in ids(worklist.make(content, DAY, ask, more=[newer]))
+    # The other way round an old branch says nothing against a newer line of main.
+    ledger.add(line("CVE-2026-0004", day="2026-12-31", again="2027-03-31"), content / "ledger.jsonl")
+    assert "CVE-2026-0004" in worklist.handled(content, DAY, [line("CVE-2026-0004", day="2026-12-28", again="2026-12-30")])
+
+
+def test_what_was_put_off_twice_for_a_recipe_that_is_there_waits_for_its_day(content):
+    """The lab has nginx. A flaw that is put off for its recipe all the same came back on every single day."""
+    for number, offered in ((1, True), (2, False), (3, False)):
+        ledger.add(line("CVE-2026-0003", day=f"2027-01-0{number}", again="2027-04-01", needs=["a-recipe-for-nginx"]), content / "ledger.jsonl")
+        assert ("CVE-2026-0003" in ids(worklist.make(content, date(2027, 1, number + 1), asking([], {"nginx": ["CVE-2026-0003"]})))) is offered, number
+    assert "CVE-2026-0003" in ids(worklist.make(content, date(2027, 4, 1), asking([], {"nginx": ["CVE-2026-0003"]})))
+
+
 @pytest.mark.parametrize("source", ["by-name", "reports", "kev", "attacked", "condition", "test"])
 def test_what_was_put_off_comes_back_on_its_day(content, source):
     """With a day it came back only when CISA's list or a condition happened to have it, and without a day never."""
