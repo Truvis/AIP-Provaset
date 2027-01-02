@@ -102,7 +102,7 @@ python -m provaforge.daily place-test CVE-A --test NAME --run daily --from test
 python -m provaforge.ledger --content ../content add --id CVE-B --run daily --from kev --state put_off --needs a-recipe-for-exim --why "The lab has no recipe for Exim, so none of its states was built."
 ```
 
-`place` believes no file. It makes claims, form, rows, tests and the gate again, reads the records of all machines again, and builds two of them once more, so it needs the lab and its images: do it before you clean up. It takes some minutes. When it says that something "is not what comes out again", a file was changed or is from another run: start step 5 again, once. It writes the check, its proof and its line. With a real test: `--test NAME`. `place-test` is for a test without a check, and has the same gate: a proof by `lab/realtests/prove.py` and an attack by somebody else.
+`place` believes no file. It makes claims, form, rows, tests and the gate again, reads the records of all machines again, and builds two of them once more, so it needs the lab and its images: do it before you clean up. When it says that something "is not what comes out again", a file was changed or is from another run: start step 5 again, once. It writes the check, its proof and its line. With a real test: `--test NAME`. `place-test` is for a test without a check, and has the same gate: a proof by `lab/realtests/prove.py` and an attack by somebody else.
 
 Every flaw of the list ends with a line: `built`, `tested`, `put_off`, or `out` when no check can say more than the version. What is put off comes back by itself: after 90 days, on the day that you name with `--again`, or when `a-recipe-for-PROGRAM` or `a-phrase-for-PROTOCOL` in `--needs` is there. So use these forms of names.
 
@@ -153,7 +153,7 @@ python -m provaforge.daily changed --out $W/again.json
 
 Do not write into the issue and do not close it. Name it in the digest.
 
-**Taking a check out:** `git rm content/added/detections/CVE.json content/added/proofs/CVE.json`, and a line with `--state put_off --from wrong` and the attempt that showed it. It can be built again from step 4 on another day. Runs may take out two in two weeks, and no test at all: GitHub refuses more. What is over that is for a person, so name it in the first line of the digest. Never take a check out because a page was not reached or because you could not make it again today.
+**Taking a check out:** `git rm content/added/detections/CVE.json content/added/proofs/CVE.json`, and a line with `--state put_off --from wrong` and the attempt that showed it. It can be built again from step 4 on another day. In two weeks runs may take out two, make twelve again, and take out no test: GitHub refuses more. What is over that is for a person, so name it in the first line of the digest. Never take a check out because a page was not reached or because you could not make it again today.
 
 Two checks that say that an open machine is safe in one week are more than chance. Then build nothing new, and say in the first line of the digest that the gate has a hole.
 

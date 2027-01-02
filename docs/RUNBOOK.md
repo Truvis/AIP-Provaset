@@ -596,7 +596,7 @@ Over the interface of a provider (`--way api`, `--way batch`) the same readings 
 **What stands against a run that was talked into something**
 
 - **The pull request.** `.github/workflows/only-adds.yml` takes its rules from the default branch. What no owner of the repository stands behind may hold checks, proofs, tests that only ask, and new lines of the ledger, whatever its branch is called. It is red for everything else, and for every pull request from a fork.
-- **It adds, and hardly takes away.** The same rule lets runs take out two checks in two weeks and no real test, and a check that is made again must find no less than before. More is yours: a pull request of your own, from a branch whose name does not begin with `daily/` or `weekly/`.
+- **It adds, and hardly takes away.** The same rule lets runs take out two checks in two weeks, make twelve again, and take out no real test. Each check comes with the proof of its own bytes, in which every line of the gate has passed. The rows of one that is made again may end no earlier than before. More is yours: a pull request of your own, from a branch whose name does not begin with `daily/` or `weekly/`.
 - **The key for releases** is not at GitHub before a person stands in front of it. A run that merged a workflow of its own would find the adding key at most.
 - **The scanner** has the last word about what the adding key signs, and about nothing else. Whoever can merge into `main` can also change the engine, and `image.yml` publishes an image from `main`. So the three points above have to hold, and three settings belong to them:
 
