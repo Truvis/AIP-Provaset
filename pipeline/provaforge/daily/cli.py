@@ -273,7 +273,7 @@ def _backlog(args: argparse.Namespace) -> int:
 
 
 def _progress(args: argparse.Namespace) -> int:
-    page = progress.page(args.content, args.day, published=args.published, readings=args.readings)
+    page = progress.page(args.content, args.day, published=args.published, readings=args.readings, scans=args.scan)
     print(page)
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -430,7 +430,8 @@ def parser() -> argparse.ArgumentParser:
     one = add("progress", _progress, "what scanners can get by now: attacked flaws with a check or a test, answers, and what the runs tried", hub=False)
     one.add_argument("--published", type=Path, default=None, metavar="DIR", help="a folder with what scanners pull (content). Default: the branch content-live of origin")
     one.add_argument("--readings", type=Path, default=None, metavar="FILE", help="what readings cost, and what was wrong in them. Default: the file of the repository, when there is one")
-    one.add_argument("--out", type=Path, default=None, metavar="FILE", help="write the page as Markdown")
+    one.add_argument("--scan", type=Path, action="append", default=[], metavar="REPORT", help="a report of the scanner as JSON: its answers on a real machine. Repeatable")
+    one.add_argument("--out", type=Path, default=None, metavar="FILE", help="write the page as Markdown too")
     add("digest", _digest, "what the run says at its end, from the ledger", work=True)
     return out
 

@@ -99,8 +99,8 @@ def needs_met(entry: dict[str, Any]) -> bool:
 
 
 def last_run(content: Path, more: Iterable[dict[str, Any]] = ()) -> date | None:
-    """The last day on which the daily run has looked at CISA's list. What another run has written says nothing about that: with its day, flaws of the days between were never new."""
-    days = [entry["day"] for entry in [*more, *ledger.read(content / "ledger.jsonl")] if entry["from"] == "kev" and entry["run"] == "daily"]
+    """The last day on which the daily run has looked at CISA's list. What another run has written says nothing about that: with its day, flaws of the days between were never new. The same holds for a daily run that has claimed its flaws and died."""
+    days = [entry["day"] for entry in [*more, *ledger.read(content / "ledger.jsonl")] if entry["from"] == "kev" and entry["run"] == "daily" and not entry.get("claimed")]
     return date.fromisoformat(max(days)) if days else None
 
 
@@ -160,7 +160,7 @@ def of_due(content: Path, day: date, more: Iterable[dict[str, Any]] = ()) -> tup
     offered, lookup = [], []
     there = _checks(content)
     for name, entry in _book(content, more).items():
-        if entry["state"] != "put_off" or name in there:
+        if entry["state"] != "put_off" or name in there or entry["run"] in ledger.LANES:  # a lane takes up again what it has put off
             continue
         met = needs_met(entry)
         if not met and entry["again"] > day.isoformat():

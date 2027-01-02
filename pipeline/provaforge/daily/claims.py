@@ -144,7 +144,7 @@ def lines(run: str, at: Path | None = None, now: datetime | None = None) -> list
     for one in open_(at, run=run, now=now):
         if one.by != mine and one.work == "check":
             day = max(one.when.date().isoformat(), newest.get(one.id, ""))
-            out.append({"id": one.id, "day": day, "run": one.run, "from": one.source, "state": "put_off", "why": f"The run on {one.branch} works on it since {one.at}.", "again": (one.when + timedelta(days=DAYS)).date().isoformat()})
+            out.append({"id": one.id, "day": day, "run": one.run, "from": one.source, "state": "put_off", "claimed": True, "why": f"The run on {one.branch} works on it since {one.at}.", "again": (one.when + timedelta(days=DAYS)).date().isoformat()})
     return out
 
 
