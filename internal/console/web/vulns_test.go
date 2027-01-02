@@ -272,6 +272,11 @@ func TestAppliesOnThePage(t *testing.T) {
 			t.Errorf("%q is not said about bastion-02", x)
 		}
 	}
+	// On bastion-01 the file was read, and the setting is not in it. More rights change nothing there.
+	first, _, _ := strings.Cut(a.text(), "bastion-02")
+	if _, here, _ = strings.Cut(first, "Read on bastion-01"); !strings.Contains(here, "VerifyHostKeyDNS is not set in /etc/ssh/ssh_config. What counts then is not known") || strings.Contains(here, "could not be opened") || strings.Contains(here, "setfacl") {
+		t.Errorf("bastion-01 says %q", here)
+	}
 	// 15: a condition that was not read says so, and is no "Yes".
 	d := v.vuln(key)
 	for _, h := range d.Hosts {
