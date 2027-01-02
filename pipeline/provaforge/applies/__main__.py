@@ -40,15 +40,24 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--only", type=Path, help="JSON: a list of flaws (default: every flaw of the kernel that was read for this build)")
     p.add_argument("--source", type=Path, help="the package linux-source of this build, when it is on the disk")
     p.add_argument("--offline", action="store_true")
-    p = sub.add_parser("follow", help="carry what was read about the kernel to every build that Debian has now, and write down what waits for a reader")
+    p = sub.add_parser("follow", help="carry what was read about the kernel to every build that Debian or Ubuntu has now, and write down what waits for a reader")
     p.add_argument("file", type=Path)
     p.add_argument("--work", type=Path, default=Path("work/applies"), help="directory of the downloads (default: %(default)s)")
     p.add_argument("--left", type=Path, metavar="FILE", help="write one line of JSON for each flaw that waits: the old condition, its repair, and what is in the way (needs git)")
     p.add_argument("--packages", type=Path, metavar="DIR", help="a directory with packages linux-source that were fetched before")
+    p.add_argument("--rows", type=Path, metavar="FILE", help="the version data of this release, rows/<distro>-<release>.jsonl.gz (default: ask the distribution)")
+    p.add_argument("--dry-run", action="store_true", help="leave the file as it is")
+    p = sub.add_parser("back", help="carry what was read about the kernel to the builds before it, for a machine that is behind")
+    p.add_argument("file", type=Path)
+    p.add_argument("--since", required=True, metavar="VERSION", help="the oldest build to go to")
+    p.add_argument("--work", type=Path, default=Path("work/applies"), help="directory of the downloads (default: %(default)s)")
+    p.add_argument("--packages", type=Path, metavar="DIR", help="a directory with packages linux-source that were fetched before")
+    p.add_argument("--rows", type=Path, metavar="FILE", help="the version data of this release (default: ask the distribution)")
     p.add_argument("--dry-run", action="store_true", help="leave the file as it is")
     p = sub.add_parser("job", help="say as JSON which build of the kernel waits for a reader. Reads no source")
     p.add_argument("file", type=Path)
     p.add_argument("--work", type=Path, default=Path("work/applies"))
+    p.add_argument("--rows", type=Path, metavar="FILE", help="the version data of this release (default: ask the distribution)")
     return parser
 
 
@@ -67,14 +76,17 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "places":
             write.check(args.file)
             only = set(parse_json(args.only.read_bytes())) if args.only else None
-            print(json.dumps(places.update(args.file, carry.LINUX / "places.jsonl", args.read, args.work, only=only, offline=args.offline, source=args.source), indent=2))
-        elif args.command in ("follow", "job"):
+            head = parse_json(args.file.read_bytes().split(b"\n", 1)[0])
+            print(json.dumps(places.update(args.file, carry.folder_of(head) / "places.jsonl", args.read, args.work, only=only, offline=args.offline, source=args.source), indent=2))
+        elif args.command in ("follow", "back", "job"):
             write.check(args.file)
             now = datetime.now(timezone.utc)
             if args.command == "job":
-                print(json.dumps(work.job(args.file, args.work), indent=2))
+                print(json.dumps(work.job(args.file, args.work, args.rows), indent=2))
+            elif args.command == "back":
+                print("\n".join(work.back(args.file, args.work, now, args.since, folder=args.packages, keep=args.dry_run, rows=args.rows)))
             else:
-                print("\n".join(work.follow(args.file, args.work, now, left=args.left, folder=args.packages, keep=args.dry_run)))
+                print("\n".join(work.follow(args.file, args.work, now, left=args.left, folder=args.packages, keep=args.dry_run, rows=args.rows)))
             write.check(args.file)
         else:
             write.check(args.file)

@@ -527,6 +527,78 @@ def test_what_brings_a_flaw_in_can_stand_in_another_file():
     assert shown(["in-the-source"], place=same.Place("0" * 40, {"net/thing.c": ["brand_new"]})) == ["nobody wrote down with which change the flaw came in"]
 
 
+TORN = "{\n\t{ 1, 2 },\n/* for the next one, if there is any */\n#define USED_BY_ALL(x) from_core(x)\n"
+
+
+def test_a_file_that_cannot_be_taken_apart_counts_for_what_it_can_define():
+    """A table that is taken in by another file has open brackets. Every one of its words counted, and so did "if": one such file stood in
+    the way of 299 of 597 flaws of a kernel of Ubuntu."""
+    with pytest.raises(ccode.Unreadable):
+        ccode.Code(TORN)
+    tree = {**TREE, "sound/table.h": TORN}
+    for what, text, holds in (
+        ("another number", TORN.replace("1, 2", "1, 3"), True),
+        ("words in a remark, and a call inside of it", TORN + "\t{ from_core(1) },\n", True),
+        ("a macro with the name of what the way calls", TORN + "#define from_core(x) 0\n", False),
+        ("a function", TORN + "int from_core(struct thing *t)\n{\n\treturn 0;\n}\n", False),
+        ("a function whose type stands on the line before", TORN + "int\nfrom_core(struct thing *t)\n{\n\treturn 0;\n}\n", False),
+        ("a function that does not begin at the left edge", TORN + "  int from_core(struct thing *t) {\n\treturn 0;\n}\n", False),
+        ("somebody who names what leads to the flaw", TORN + "\t{ thing_start },\n", False),
+    ):
+        assert (shown(["the-gate"], {"sound/table.h": text}, tree=tree) == []) is holds, what
+    assert {"if", "for", "sizeof"}.isdisjoint(ccode.may_make(TORN) | ccode.words_of(TORN)) and "if" not in ccode.Code("int a(int b)\n{\n\tif (b)\n\t\treturn c(b);\n}\n").pieces[0].calls
+
+
+def test_a_header_for_programs_outside_of_the_kernel_is_taken_apart():
+    """Half of what the kernel gives to programs has extern "C" for another language, with one bracket in each of two places."""
+    text = "#ifdef __cplusplus\nextern \"C\" {\n#endif\nstruct asked {\n\tint a;\n};\n#ifdef __cplusplus\n}\n#endif\n"
+    assert [sorted(piece.names) for piece in ccode.read(text)] == [["asked"]]
+
+
+def test_a_function_with_a_body_in_each_branch():
+    text = "static bool ask(struct thing *t)\n#ifdef CONFIG_LOUD\n{\n\treturn one(t);\n}\n#else\n{\n\treturn two(t);\n}\n#endif\n\nint after(void)\n{\n\treturn 1;\n}\n"
+    pieces = ccode.read(text)
+    assert [sorted(piece.names) for piece in pieces] == [["ask"], ["after"]] and {"one", "two"} <= pieces[0].calls and (pieces[0].first, pieces[0].last) == (1, 9)
+    assert ccode.Code(text).texts() != ccode.Code(text.replace("two", "three")).texts()
+    with pytest.raises(ccode.Unreadable, match="without a name"):
+        ccode.read("int a(void)\n{\n\treturn 1;\n}\n{\n\treturn 2;\n}\n")
+
+
+def test_code_for_another_processor_leads_nowhere():
+    """It names what every file names, and is in no kernel for this processor."""
+    other = {"arch/loongarch/kernel/a.c": "int from_core(struct thing *t)\n{\n\treturn thing_start(t) + request_module(\"thing\");\n}\n"}
+    for name in ("the-gate", "the-part"):
+        assert shown([name], other) == [], name
+        assert shown([name], {path.replace("loongarch", "x86"): text for path, text in other.items()}), name
+    # A flaw that has a file there has to be looked at there.
+    tree = {**TREE, "arch/arm64/a.c": "int mine(void)\n{\n\treturn 1;\n}\n"}
+    place = same.Place("0" * 40, {"net/thing.c": ["flawed"], "arch/arm64/a.c": ["mine"]})
+    assert shown(["the-gate"], tree=tree, place=place) == []
+    assert shown(["the-gate"], {"arch/arm64/a.c": tree["arch/arm64/a.c"].replace("1", "2")}, tree=tree, place=place) == ["arch/arm64/a.c: mine changed"]
+
+
+@pytest.mark.parametrize(("line", "holds"), [
+    ("RUSTC_FLAGS_CFI   := -Zsanitizer=kcfi -Zmerge-functions=disabled", True), ("KBUILD_RUSTFLAGS += -x", True), ("CFLAGS_thing.o := -O1", True), ("# obj-y += thing.o", True),
+    ("obj-y += drivers/", False), ("ifdef CONFIG_RUST", False), ("FLAGS-y += thing.o", False),
+])
+def test_what_is_no_rule_about_a_file(line, holds):
+    """A word for a compiler in the first Makefile made 125 of 157 answers wait for a reader."""
+    assert (shown(["the-part"], {"Makefile": TREE["Makefile"] + line + "\n"}) == []) is holds
+
+
+def test_one_reading_of_what_everybody_calls():
+    """memset has changed, and 38 ways to flaws call it. Somebody looks once whether it asks for anything."""
+    change = swap("net/core.c", "from_core(struct thing *t)\n{\n\treturn 1;", "from_core(struct thing *t)\n{\n\treturn 2;")
+    assert shown(["the-gate"], change) == ["net/core.c: from_core changed, and the way to the flaw in net/thing.c calls it"]
+    for build, what, holds in (("6.12.2-1", "net/core.c: from_core", True), ("6.12.3-1", "net/core.c: from_core", False), ("6.12.2-1", "net/user.c: from_core", False)):
+        gates = {**GATES, "looked_at": {build: {what: "It asks for nothing."}}}
+        assert (shown(["the-gate"], change, gates=gates) == []) is holds, (build, what)
+    # It is about what the way calls, and never about the flaw or its callers.
+    gates = {**GATES, "looked_at": {"6.12.2-1": {"net/thing.c: flawed": "x", "net/user.c: thing_start": "x"}}}
+    assert shown(["the-gate"], swap("net/thing.c", "return t->a;", "return t->a + 1;"), gates=gates)
+    assert shown(["the-gate"], swap("net/user.c", "return a;", "return thing_start(NULL);"), gates=gates)
+
+
 def test_what_nobody_has_read_says_nothing_that_could_be_wrong():
     assert shown(["unread"], {"net/thing.c": None}, place=None) == []
     assert shown(["somebody"], swap("net/thing.c", "return t->a;", "return t->a + 1;"))

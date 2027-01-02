@@ -300,6 +300,9 @@ FEED_HOSTS = (
     "deb.debian.org",
     "snapshot.debian.org",  # every package that Debian has ever had, for a build of the kernel that the archive no longer keeps
     "archive.ubuntu.com",
+    "api.launchpad.net",  # every build of a package that Ubuntu has ever published, and the digests of its files
+    "launchpad.net",
+    "launchpadlibrarian.net",  # where launchpad.net sends for the files
 )
 
 # Advisory pages: (host, regular expression the path must match). The order is

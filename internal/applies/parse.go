@@ -157,7 +157,7 @@ type Flaws struct {
 	// a flaw that nobody has read.
 	Versions []string `json:"versions"`
 	// Carried are those of them that no reader has looked at: code has shown that nothing around
-	// the flaws changed. Not are versions for which somebody has taken the line back.
+	// the flaws changed, in later builds or in earlier ones. Not are versions for which somebody has taken the line back.
 	Carried []string `json:"carried"`
 	Not     []string `json:"not"`
 	IDs     []string `json:"ids"`
@@ -210,10 +210,10 @@ type Build struct {
 	// Settings are the digests of the settings that were read, by the kind of the kernel: the end
 	// of the name of its package. The collector makes the same digest (collect.SettingsDigest).
 	Settings map[string]string `json:"settings"`
-	// Shown are the earlier builds from which answers were carried to this one. It is for the
-	// pipeline alone.
+	// Shown are the builds from which answers were carried to this one. It is for the pipeline alone.
 	Shown map[string]string `json:"shown"`
-	// RulesOf is an earlier build that has the same build rules.
+	// RulesOf is an earlier build that has the same build rules, or the version of the tree whose rules
+	// passed the check against this very build. A build that names itself has rules of its own.
 	RulesOf string `json:"rules_of"`
 }
 
@@ -339,6 +339,9 @@ func (f *File) Rules(pkg, version, tree string) (shown, asked bool) {
 	if f == nil || len(f.builds[pkg]) == 0 {
 		return false, false
 	}
+	if version == "" { // nobody knows the build, and a build without rules_of names none
+		return false, true
+	}
 	upstream := func(v string) string { v, _, _ = strings.Cut(v, "-"); return v }
 	seen, rest := map[string]bool{version: true}, []string{version}
 	for len(rest) > 0 {
@@ -351,7 +354,7 @@ func (f *File) Rules(pkg, version, tree string) (shown, asked bool) {
 			switch at {
 			case v:
 				other = b.RulesOf
-			case b.RulesOf:
+			case b.RulesOf: // also when nobody has read the one that two builds name
 				other = v
 			}
 			if other != "" && !seen[other] {

@@ -519,22 +519,25 @@ func (j *Judge) partsProven() bool {
 
 // rulesOf reports the same for the files of one flaw. Somebody has changed another rule since, or
 // nobody knows, and code has shown for each build since one with the rules at hand that those of
-// this flaw are the same: it carries nothing else to another build.
+// this flaw are the same: it carries nothing else to another build. An answer that was carried to an
+// older build comes from the next one that somebody has read, and the same holds on that way.
 func (j *Judge) rulesOf(l *Flaws, version string) bool {
 	if k := j.facts.KernelParts; j.partsProven() || k == nil || !k.Proven || !slices.Contains(l.Carried, version) {
 		return j.partsProven()
 	}
-	base := "" // the last build before it that somebody has read
+	base, passed := "", false // the last build before it that somebody has read, or else the first one after it
 	for _, v := range l.Versions {
 		if v == version {
-			break
-		}
-		if !slices.Contains(l.Carried, v) {
+			passed = true
+		} else if !slices.Contains(l.Carried, v) {
 			base = v
+		}
+		if passed && base != "" {
+			break
 		}
 	}
 	shown, _ := j.file.Rules(l.Package, base, j.facts.KernelParts.TreeVersion)
-	return shown
+	return shown && base != ""
 }
 
 // part reads the parts of the kernel that a flaw is in, the most urgent one when there are

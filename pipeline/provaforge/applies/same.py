@@ -34,7 +34,7 @@ from typing import Any
 
 from ..kernelparts import write as kernelparts
 from ..util import parse_json
-from .ccode import Code, Piece, Unreadable
+from .ccode import Code, Piece, Unreadable, may_make, words_of
 from .debian import OUTSIDE, Source, outside, series
 
 CODE = (".c", ".h")
@@ -48,7 +48,8 @@ _ASKS = re.compile(r"\b(?:(?:__|try_then_)?request_module(?:_nowait)?|symbol_req
 _TAKES_IN = re.compile(r'^[ \t]*#[ \t]*include[ \t]*[<"]([^>"\n]+)[>"]', re.M)
 _OPTION = re.compile(r"\bCONFIG_(\w+?)(?:_MODULE)?\b")
 _X86 = re.compile(r"arch/(?!x86/)[a-z0-9]+/")
-_NO_RULE = re.compile(r"\s*(?:#.*|(?:VERSION|PATCHLEVEL|SUBLEVEL|EXTRAVERSION|NAME) *=.*|[A-Z_]*(?:CFLAGS|AFLAGS|CPPFLAGS|LDFLAGS)(?:_[\w.$()/-]+)?\s*[:+?]?=.*)?")
+# A line that puts no file into a kernel: a remark, the number of the version, words for a compiler (also RUSTC_FLAGS_CFI).
+_NO_RULE = re.compile(r"\s*(?:#.*|(?:VERSION|PATCHLEVEL|SUBLEVEL|EXTRAVERSION|NAME) *=.*|[A-Z_]*FLAGS(?:_[\w.$()/-]+)?\s*[:+?]?=.*)?")
 _BUILT = re.compile(r"([^\s:=]*?[A-Za-z0-9_+-]+)(?:\.o\b|/(?=\s|$))")  # what a build rule names: an object, or a directory
 
 
@@ -125,6 +126,8 @@ class Compared:
         for path in self.changed:
             if path.endswith(CODE):
                 self._look(path)
+            elif _X86.match(path):
+                continue
             elif _RULES.search(path):
                 lines = [set((s.text(path) or "").splitlines()) for s in (old, new)]
                 text = "\n".join(lines[0] ^ lines[1])
@@ -150,24 +153,29 @@ class Compared:
 
     def _look(self, path: str) -> None:
         texts = [s.text(path) for s in (self.old, self.new)]
+        # Code for another processor is in no kernel for this one, so nothing of it leads anywhere. A flaw can have a file there all the same.
+        here = _X86.match(path) is None
         before, after = (_TAKES_IN.findall(t or "") for t in texts)
-        for name in set(after) - set(before):
+        for name in set(after) - set(before) if here else ():
             self.takes[name.rpartition("/")[2]].add(path)
         asked = [[" ".join(a.split()) for a in _ASKS.findall(t or "")] for t in texts]
-        if more := [a for a in asked[1] if asked[1].count(a) > asked[0].count(a)]:
+        if here and (more := [a for a in asked[1] if asked[1].count(a) > asked[0].count(a)]):
             self.asks[path] = more
         codes = [_apart(t) for t in texts]  # not kept: there are some 700 files, and few of them are asked for again
         if any(c is None and t is not None for c, t in zip(codes, texts, strict=True)):
             self.moved[path] = None
-            for text in texts:
-                for word in set(re.findall(r"[A-Za-z_]\w*", text or "")):
+            for text in texts if here else ():
+                for word in words_of(text or ""):
                     self.mentioned[word].add((path, "?"))
+                for word in may_make(text or ""):
                     self.made[word].add(path)
                     self.defined[word].add(path)
             return
         old, new = (c.texts() if c else {} for c in codes)
         keys = {k for k in old.keys() | new.keys() if old.get(k) != new.get(k)}
         self.moved[path] = {name for key in keys for name in key[1:]}
+        if not here:
+            return
         for name in {n for key in new.keys() - old.keys() if key[0] in ("function", "macro") for n in key[1:]}:
             self.defined[name].add(path)
         for code in codes:
@@ -211,7 +219,7 @@ class Compared:
                 out.no(f"{path} is another one, and " + (f"it did not have {_some(lost)} of the repair before" if lost else "nobody knows which part of it has the flaw"), path)
                 continue
             if not codes:  # the same file, and it cannot be taken apart
-                words = set(re.findall(r"[A-Za-z_]\w*", self.old.text(path) or ""))
+                words = words_of(self.old.text(path) or "")
                 self._from_outside(out, path, words, words, words)
                 continue
             leading: set[str] = set()
@@ -248,8 +256,11 @@ class Compared:
             for where, piece in sorted(self.mentioned[name]):
                 if where != path:
                     out.no(f"{where}: {piece} changed, and it has to do with {name} of {path}", where)
+        looked_at = self.gates.get("looked_at", {}).get(self.new.version, {})
         for name in sorted(calls & self.made.keys()):
             for where in sorted(self.made[name] - {path}):
+                if f"{where}: {name}" in looked_at:  # somebody has read this change once for all flaws: it asks for nothing
+                    continue
                 out.no(f"{where}: {name} changed, and the way to the flaw in {path} calls it", where)
         if self.options is None:
             out.no("the settings of one of the two builds could not be read")

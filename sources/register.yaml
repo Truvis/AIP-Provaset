@@ -1819,24 +1819,24 @@ sources:
     publisher: Canonical
     group: Systems and distributions
     address: https://archive.ubuntu.com/ubuntu/
-    format: Lists of packages, and the package linux-buildinfo
-    size: 2 MB and 1 MB for each kernel
+    format: Lists of packages, the package linux-buildinfo, and the first source of a kernel series
+    size: 2 MB and 1 MB for each kernel, 195 to 230 MB for the first source of a series
     licence:
       name: GPL-2.0
       address: https://ubuntu.com/legal/open-source-licences
       remark: "For the settings of the kernel. Only numbers about them are passed on: how many parts the build rules name"
       read_on: '2026-12-26'
     duties: []
-    brings: The settings and the parts of the kernel as Ubuntu builds it, to check the build rules against
+    brings: The settings and the parts of the kernel as Ubuntu builds it, to check the build rules against, and the source that all builds of a series begin from
     trap: Newer kernels of an older release have a source package of their own
     update: with each update of a kernel
     fetch:
-      how: Two files for each kernel series, when a new one is added
+      how: Two files for each kernel series, when a new one is added. The first source of a series when answers about it are carried
       from:
       - https://archive.ubuntu.com/ubuntu/dists/*
       - https://archive.ubuntu.com/ubuntu/pool/main/l/*
     state: used
-    used_by: [parts of the kernel]
+    used_by: [parts of the kernel, what flaws take]
     check:
       address: https://archive.ubuntu.com/ubuntu/dists/noble/Release
       form: text
@@ -2176,10 +2176,11 @@ sources:
       last build before a fix from here. So does the comparison of two kernels, when the archive no longer has the older one
     update: some times a day
     fetch:
-      how: One list for each source package, one for each package of a kernel that the archive no longer has, and single packages by their SHA-1. No package is passed on
+      how: One list for each source package, one for each package of a kernel that the archive no longer has, the list of packages of the day on which an older kernel came, and single packages by their SHA-1. No package is passed on
       from:
       - https://snapshot.debian.org/mr/package/*
       - https://snapshot.debian.org/mr/binary/*
+      - https://snapshot.debian.org/archive/*
       - https://snapshot.debian.org/file/*
     state: connected
     used_by: [detection engine, lab, what flaws take]
@@ -2200,14 +2201,20 @@ sources:
       remark: The page of the terms did not answer on this day
       read_on: '2027-01-01'
     duties: [name the source]
-    brings: Every build that Ubuntu ever published, with its series and its day
+    brings: Every build that Ubuntu ever published, with its series, its day and its files. What was read about the kernel of Ubuntu is
+      compared with every other build from here
     update: at once
     fetch:
-      how: One list for each source package, in pages of 300
+      how: One list for each source package, in pages of 300. Of a build of the kernel the difference to the first source (15 MB) and
+        the package with its settings (0.7 MB), each by its SHA-256. No package is passed on
       from:
       - https://api.launchpad.net/1.0/ubuntu/+archive/primary*
+      - https://api.launchpad.net/devel/ubuntu/+archive/primary/+binarypub/*
+      - https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/*
+      - https://launchpad.net/ubuntu/+archive/primary/+files/*
+      - https://launchpadlibrarian.net/*
     state: connected
-    used_by: [detection engine]
+    used_by: [detection engine, what flaws take]
     check:
       address: https://api.launchpad.net/1.0/ubuntu/noble
       form: json

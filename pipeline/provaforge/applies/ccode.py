@@ -53,7 +53,7 @@ class Piece:
 
     @cached_property
     def calls(self) -> frozenset[str]:
-        return frozenset(_CALL.findall(self.text))
+        return frozenset(_CALL.findall(self.text)) - _KEYWORDS
 
     @property
     def key(self) -> tuple[str, ...]:
@@ -100,7 +100,7 @@ class _Reader:
             if found.start() < at:
                 continue
             word, rest = found[1], found[2]
-            if skipped:  # inside of #if 0
+            if skipped:  # inside of #if 0, and of what is for another language alone
                 if word in ("if", "ifdef", "ifndef"):
                     skipped += 1
                 elif word == "endif" or (word in ("else", "elif") and skipped == 1):
@@ -113,7 +113,7 @@ class _Reader:
             at = found.end()
             if word in ("if", "ifdef", "ifndef", "else", "elif", "endif"):
                 self._conditional(word, rest)
-                if word == "if" and rest.strip() == "0":
+                if word == "if" and rest.strip() == "0" or word == "ifdef" and rest.strip() == "__cplusplus":
                     skipped = 1
             elif word == "define":
                 name = _WORD.search(rest)
@@ -221,7 +221,9 @@ class _Reader:
         begin, self.start = self.start, None
         assert begin is not None
         bare = self._head(begin, end)
-        kind, names, static = self._named(bare)
+        # The head of a function in front of an #if, and a body for it in each of its branches.
+        another_body = self.function and bare.startswith("{") and "#else" in self.context and bool(self.pieces) and self.pieces[-1].kind == "function"
+        kind, names, static = ("data", set[str](), False) if another_body else self._named(bare)
         if kind == "nothing":
             return
         if not names and kind in ("data", "prototype"):  # the other half of something that an #if has cut in two
@@ -293,6 +295,21 @@ class _Reader:
 
     def _add(self, kind: str, names: set[str], text: str, begin: int, end: int, context: str, static: bool = False, once: bool = False) -> None:
         self.pieces.append(Piece(kind, frozenset(names), f"{context}\n{' '.join(text.split())}", self.line(begin), self.line(end - 1), static, once))
+
+
+def may_make(text: str) -> set[str]:
+    """The names that a file can define when it cannot be taken apart. In the kernel a definition begins at the left edge of its line, and what
+    stands in a function does not. A function that begins elsewhere is known by its brackets, and a macro by its word."""
+    bare = _without_comments(text)[1]
+    found = {word for line in bare.splitlines() if re.match(r"[A-Za-z_]", line) for word in _WORD.findall(line)}
+    found.update(re.findall(r"^[ \t]*#[ \t]*define[ \t]+(\w+)", bare, re.M))
+    found.update(re.findall(r"\b(?=([A-Za-z_]\w*)\s*\([^;{}]*\)[^;{}()]*\{)", _DIRECTIVE.sub("", bare)))
+    return found - _KEYWORDS
+
+
+def words_of(text: str) -> set[str]:
+    """Every word of a file, without those of the language."""
+    return set(_WORD.findall(text)) - _KEYWORDS
 
 
 def read(text: str) -> list[Piece]:

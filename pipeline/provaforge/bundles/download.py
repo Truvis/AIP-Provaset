@@ -141,6 +141,8 @@ class Downloads:
 
         sha256 is the digest the publisher states, when it states one. every is
         how long an answer of the server holds. Before that it is not asked again.
+        A file with a digest may come under the name of a coding: Launchpad sends
+        x.diff.gz as a text that is packed with gzip, and the bytes are the file.
         accept is for a site that has several forms of a file at one address.
         """
         url = normalise_url(url)
@@ -152,7 +154,7 @@ class Downloads:
                 raise FeedError(f"{url} is not in {self.directory}, and offline mode opens no connection")
         else:
             self.directory.mkdir(parents=True, exist_ok=True)
-            known = self._patiently(lambda: self._request(url, max_bytes, known, accept))
+            known = self._patiently(lambda: self._request(url, max_bytes, known, accept, sha256 is not None))
         assert known is not None
         self._used.add(known.fetched_at)
         if known.size > max_bytes:
@@ -255,7 +257,7 @@ class Downloads:
                 gone.append(known.file)
         return gone
 
-    def _request(self, url: str, max_bytes: int, known: Stored | None, accept: str) -> Stored:
+    def _request(self, url: str, max_bytes: int, known: Stored | None, accept: str, checked: bool = False) -> Stored:
         part = self.directory / f"{self.file_name(url)}.part"
         note = self.directory / f"{self.file_name(url)}.part.json"
         headers = {} if accept == "*/*" else {"Accept": accept}
@@ -286,14 +288,14 @@ class Downloads:
                     if response.status_code in (301, 302, 303, 307, 308) and response.headers.get("location"):
                         current = normalise_url(str(httpx.URL(current).join(response.headers["location"])))
                         continue
-                    return self._answer(url, response, have, part, note, max_bytes, known)
+                    return self._answer(url, response, have, part, note, max_bytes, known, checked)
             except httpx.InvalidURL as exc:
                 raise FeedError(f"{current}: redirect to an unusable address: {exc}") from None
             except httpx.HTTPError as exc:
                 raise _Again(f"{current}: {type(exc).__name__}: {exc}", 5) from None
         raise FeedError(f"{url}: more than {HTTP_MAX_REDIRECTS} redirects")
 
-    def _answer(self, url: str, response: httpx.Response, have: int, part: Path, note: Path, max_bytes: int, known: Stored | None) -> Stored:
+    def _answer(self, url: str, response: httpx.Response, have: int, part: Path, note: Path, max_bytes: int, known: Stored | None, checked: bool = False) -> Stored:
         status, headers = response.status_code, response.headers
         if status == 304 and known is not None and not have:
             known = replace(known, asked_at=rfc3339(self._clock()))
@@ -312,7 +314,7 @@ class Downloads:
             raise _Again(f"{url}: HTTP {status}", 10)
         if status not in (200, 206):
             raise FeedError(f"{url}: HTTP {status}")
-        if headers.get("content-encoding", "identity").strip().lower() not in ("", "identity"):
+        if headers.get("content-encoding", "identity").strip().lower() not in ("", "identity") and not checked:
             raise FeedError(f"{url}: content coding {headers['content-encoding'][:40]!r} was not asked for")
 
         total: int | None = None

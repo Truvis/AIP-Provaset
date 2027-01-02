@@ -3,8 +3,9 @@
 What a flaw takes was read for the versions in its line. The next build can move code, change a default or add another
 way in, so its flaws count as not read until somebody reads them again, or until code shows that nothing moved.
 
-For the kernel of Debian this goes by itself (follow): the builds that Debian offers are found, their sources compared
-around each flaw (same.py), and every answer that is shown to hold is carried. The others wait for a reader.
+For the kernel of Debian and of Ubuntu this goes by itself (follow): the builds that the distribution offers are found,
+their sources compared around each flaw (same.py), and every answer that is shown to hold is carried. The others wait for a
+reader.
 
 For another package nobody has written down where its flaws are and who asks for their conditions. So all files of both
 sources have to be the same, byte for byte. Or the one who carries names the files of each flaw and of each condition. Then
@@ -15,22 +16,33 @@ from __future__ import annotations
 
 import dataclasses
 import gc
+import gzip
 import hashlib
 import json
 import re
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from ..bundles.download import Downloads
-from ..bundles.model import FIXED, UNDETERMINED, UNFIXED, FeedError, Statement
-from ..util import PipelineError, info, loud_warning
-from . import ccode, debian, same
+from ..bundles.model import (
+    FIXED,
+    SUBSCRIPTION,
+    UNDETERMINED,
+    UNFIXED,
+    FeedError,
+    Statement,
+)
+from ..kernelparts import write as kernelparts
+from ..util import PipelineError, info, loud_warning, parse_json
+from . import ccode, debian, history, patched, same, ubuntu
 from .rules import in_form
 
 LINUX = same.DATA / "linux"
+KERNEL_PARTS = same.DATA.parent / "kernel" / kernelparts.PATH
+MAKERS = {"debian": debian, "ubuntu": ubuntu}
 
 
 def _digest(path: Path) -> str | None:
@@ -123,10 +135,10 @@ def carry(lines: list[dict[str, Any]], package: str, before: str, version: str, 
     return result
 
 
-# --- the kernel of Debian ------------------------------------------------------------------
+# --- the kernel ------------------------------------------------------------------------------
 #
 # A line names its versions, and in "carried" those of them that no reader has looked at. In the first line of the file "builds"
-# says for each build of the kernel which source it was ("source"), with which settings Debian built it ("settings"), and from
+# says for each build of the kernel which source it was ("source"), with which settings it was built ("settings"), and from
 # which earlier builds answers were carried to it ("shown"). Behind each of these stands one digest over everything that this
 # rested on: both sources, both lists of settings, the tool, the gates, the places, the build rules and the questions of the
 # conditions. When one of them is another one today, what was carried is not believed any more and is shown anew, or is gone.
@@ -140,6 +152,15 @@ def says(line: dict[str, Any]) -> str:
 def flaws_of(lines: list[dict[str, Any]], package: str) -> dict[str, dict[str, Any]]:
     """Flaw to its line. Where a later version takes something else, a flaw has several, and the last one is the newest (rules.py)."""
     return {cve: line for line in lines[1 + lines[0]["conditions"] :] if line["package"] == package for cve in line["ids"]}
+
+
+def oldest_of(lines: list[dict[str, Any]], package: str) -> dict[str, dict[str, Any]]:
+    """Flaw to its first line, which is about the oldest versions that somebody has read."""
+    out: dict[str, dict[str, Any]] = {}
+    for line in lines[1 + lines[0]["conditions"] :]:
+        for cve in line["ids"] if line["package"] == package else ():
+            out.setdefault(cve, line)
+    return out
 
 
 def _answers(lines: list[dict[str, Any]], package: str) -> list[dict[str, Any]]:
@@ -164,12 +185,54 @@ def read_of(line: dict[str, Any]) -> list[str]:
     return [version for version in line["versions"] if version not in line.get("carried", ())]
 
 
+def first_read(line: dict[str, Any]) -> Any:
+    """The place in the order of the versions where somebody began to read. What is carried from there to an older version is before it."""
+    return min(map(debian.order, read_of(line)))
+
+
+def carried_of(lines: list[dict[str, Any]], package: str) -> dict[str, set[str]]:
+    """Flaw to every version that code has carried its answers to, from all of its lines."""
+    out: dict[str, set[str]] = defaultdict(set)
+    for line in lines[1 + lines[0]["conditions"] :]:
+        for cve in line["ids"] if line["package"] == package else ():
+            out[cve] |= set(line.get("carried", ()))
+    return out
+
+
 def builds_of(lines: list[dict[str, Any]] | None, package: str) -> dict[str, dict[str, Any]]:
     """A copy of what the first line says about each build."""
     return {b["version"]: {**b, "settings": dict(b.get("settings", {})), "shown": dict(b.get("shown", {}))} for b in (lines[0].get("builds", ()) if lines else ()) if b["package"] == package}
 
 
+def checked_builds(head: dict[str, Any]) -> dict[str, str]:
+    """A build of this release to the version of the tree of build rules that passed the check against it (kernelparts). A build of Debian has
+    the number of its tree. One of Ubuntu has not: 6.8.0-163.163 is made from 6.8.12."""
+    with gzip.open(KERNEL_PARTS) as handle:
+        trees = parse_json(handle.readline())["trees"]
+    return {check["build"]: tree["version"] for tree in trees for check in tree["checked"] if (check["distro"], check["release"]) == (head["distro"], head["release"])}
+
+
+def _rules_of(lines: list[dict[str, Any]], builds: dict[str, dict[str, Any]]) -> None:
+    """Say of each build whose build rules it has: an earlier build, a tree, or none. rules_of leads from build to build down to the oldest one
+    with the same rules, so the name of a tree stands there."""
+    for version, entry in builds.items():
+        if entry.get("rules_of") == version or entry.get("rules_of") not in builds:
+            entry.pop("rules_of", None)
+    for build, tree in checked_builds(lines[0]).items() if maker_of(lines) is ubuntu else ():
+        while build in builds and builds[build].get("rules_of") in builds:
+            build = builds[build]["rules_of"]
+        if build in builds:
+            builds[build]["rules_of"] = tree
+    if behind(lines):
+        # An engine 0.7.0 looks for the builds without rules_of when an answer came to a build from a later one, and could take the rules of
+        # a build that has nothing to do with it. With its own name behind each of them it finds none.
+        for version, entry in builds.items():
+            entry.setdefault("rules_of", version)
+
+
 def with_builds(lines: list[dict[str, Any]], package: str, builds: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    if builds:
+        _rules_of(lines, builds)
     others = [b for b in lines[0].get("builds", ()) if b["package"] != package]
     mine = [{k: v for k, v in builds[version].items() if v or k not in ("settings", "shown")} for version in sorted(builds, key=debian.order)]
     head = {k: v for k, v in lines[0].items() if k != "builds"}
@@ -177,24 +240,28 @@ def with_builds(lines: list[dict[str, Any]], package: str, builds: dict[str, dic
 
 
 def stopped(line: dict[str, Any], base: str, build: str) -> bool:
-    """Whether somebody has taken the answers back between two builds: "not" names the first one in which they are wrong."""
-    return any(debian.order(base) < debian.order(version) <= debian.order(build) for version in line.get("not", ()))
+    """Whether somebody has taken the answers back between two builds: "not" names the first one in which they are wrong, on the way from base."""
+    begin, end = debian.order(base), debian.order(build)
+    return any(begin < at <= end if begin < end else end <= at < begin for at in map(debian.order, line.get("not", ())))
 
 
 def with_carried(lines: list[dict[str, Any]], package: str, carried: dict[str, set[str]]) -> list[dict[str, Any]]:
     """The lines with these versions as the carried ones of each flaw. Flaws of which the same is said for the same versions stand in one line.
 
-    What is carried belongs to the newest line of a flaw. An older one is about its own versions, and keeps those that somebody has read."""
+    What is carried belongs to the newest line of a flaw, and what is carried to builds before the first one that somebody has read to its
+    oldest line. Every other version of a line is one that somebody has read."""
     n = lines[0]["conditions"]
-    newest = flaws_of(lines, package)
+    newest, oldest = flaws_of(lines, package), oldest_of(lines, package)
     out: list[dict[str, Any]] = lines[: 1 + n]
     place: dict[tuple[str, ...], dict[str, Any]] = {}
     for line in lines[1 + n :]:
         if line["package"] != package:
             out.append(line)
             continue
+        first = first_read(line)
         for cve in line["ids"]:
-            more = sorted((carried.get(cve, set()) if newest[cve] is line else set()) - set(read_of(line)), key=debian.order)
+            mine = {v for v in carried.get(cve, ()) if (oldest if debian.order(v) < first else newest)[cve] is line}
+            more = sorted(mine - set(read_of(line)), key=debian.order)
             versions = sorted({*read_of(line), *more}, key=debian.order)
             key = (says(line), json.dumps([versions, more, line.get("not", [])]))
             if key not in place:
@@ -225,7 +292,7 @@ def with_read(lines: list[dict[str, Any]], package: str, flaws: set[str], build:
         out += [{**line, "ids": rest}] if rest else []
         if mine:
             out.append({**line, "versions": sorted({*line["versions"], build}, key=debian.order), "carried": [v for v in line.get("carried", ()) if v != build], "ids": mine})
-    return in_form(with_carried(out, package, {cve: set(line.get("carried", ())) for cve, line in flaws_of(out, package).items()}))
+    return in_form(with_carried(out, package, carried_of(out, package)))
 
 
 def code_around(both: same.Compared, place: same.Place | None) -> str:
@@ -244,12 +311,35 @@ def code_around(both: same.Compared, place: same.Place | None) -> str:
     return "\n".join(out)
 
 
+def maker_of(lines: list[dict[str, Any]]) -> Any:
+    """Who builds the kernel that a file is about: the module that knows its builds, their sources and the kind that is read."""
+    if (maker := MAKERS.get(lines[0]["distro"])) is None:
+        raise PipelineError(f"nobody here knows where {lines[0]['distro']} keeps the sources of its kernel")
+    return maker
+
+
+def _next(line: dict[str, Any], version: str) -> str:
+    """The version of a line that comes after another one. What was carried to an older build came from there."""
+    return min((v for v in line["versions"] if debian.order(v) > debian.order(version)), key=debian.order)
+
+
+def behind(lines: list[dict[str, Any]]) -> dict[tuple[str, str], set[str]]:
+    """(build, one before it) to the flaws whose answers were carried from the first to the second."""
+    out: dict[tuple[str, str], set[str]] = defaultdict(set)
+    for cve, line in oldest_of(lines, debian.PACKAGE).items():
+        for version in line.get("carried", ()):
+            if debian.order(version) < first_read(line):
+                out[_next(line, version), version].add(cve)
+    return out
+
+
 class Chain:
     """Which build was shown to be like which earlier one, and whether that still holds today."""
 
-    def __init__(self, lines: list[dict[str, Any]], before: list[dict[str, Any]] | None, listed: dict[str, debian.Build], by: str) -> None:
+    def __init__(self, lines: list[dict[str, Any]], before: list[dict[str, Any]] | None, listed: dict[str, debian.Build], by: By) -> None:
         mine, then = builds_of(lines, debian.PACKAGE), builds_of(before, debian.PACKAGE)
-        self.by = by
+        self.by, self.kind = by, maker_of(lines).KIND
+        self.behind = behind(lines)
         self.table = {version: {**then.get(version, {}), **mine.get(version, {})} for version in then.keys() | mine.keys()}
         self.another: set[str] = set()  # builds whose number stands for another source today than the one that was read
         for version, build in listed.items():
@@ -267,15 +357,34 @@ class Chain:
             return
         if digest := archive.build(version).source_sha256:
             self._entry(version)["source"] = digest
-        if debian.KIND not in self._entry(version)["settings"] and (text := archive.settings(version)) is not None:
-            self._entry(version)["settings"] = {debian.KIND: debian.digest_of(text)}
+        if self.kind not in self._entry(version)["settings"] and (text := archive.settings(version)) is not None:
+            self._entry(version)["settings"] = {self.kind: debian.digest_of(text)}
 
     def _entry(self, version: str) -> dict[str, Any]:
         return self.table.setdefault(version, {"package": debian.PACKAGE, "version": version, "settings": {}, "shown": {}})
 
     def _digest(self, base: str, build: str) -> str | None:
-        rests = [(self.table.get(v, {}).get("source"), self.table.get(v, {}).get("settings", {}).get(debian.KIND)) for v in (base, build)]
-        return None if any(None in pair for pair in rests) else hashlib.sha256(json.dumps([base, build, *rests, self.by]).encode()).hexdigest()
+        rests = [(self.table.get(v, {}).get("source"), self.table.get(v, {}).get("settings", {}).get(self.kind)) for v in (base, build)]
+        by = self.by.all if debian.order(base) < debian.order(build) else self.by.of(self.behind.get((base, build), set()), build)
+        return None if any(None in pair for pair in rests) else hashlib.sha256(json.dumps([base, build, *rests, by]).encode()).hexdigest()
+
+    def show_back(self, base: str, build: str, flaws: set[str]) -> None:
+        """A build before base was compared with it, and these are all flaws whose answers hold there because of that."""
+        self.behind[base, build] = flaws
+        self._entry(build)["shown"].pop(base, None)
+        if flaws:
+            self.show(base, build)
+
+    def kept_back(self, line: dict[str, Any]) -> set[str]:
+        """Those of the carried versions before the first one that somebody has read which still go back to it, one after the other."""
+        good, out = set(read_of(line)), set[str]()
+        for version in sorted((v for v in line.get("carried", ()) if debian.order(v) < first_read(line)), key=debian.order, reverse=True):
+            base = _next(line, version)
+            if base not in good or not self.holds(base, version) or stopped(line, base, version):
+                break
+            good.add(version)
+            out.add(version)
+        return out
 
     def show(self, base: str, build: str) -> None:
         if digest := self._digest(base, build):
@@ -299,23 +408,22 @@ class Chain:
             del self.table[version]
         for entry in self.table.values():
             entry["shown"] = {base: digest for base, digest in entry["shown"].items() if base in known}
-            if entry.get("rules_of") not in self.table:
-                entry.pop("rules_of", None)
 
 
 def take_over(lines: list[dict[str, Any]], before: list[dict[str, Any]] | None, chain: Chain) -> list[dict[str, Any]]:
     """What an earlier run has carried, for every flaw of which the same is said now, as far as it would be carried in the same way today."""
-    then = flaws_of(before, debian.PACKAGE) if before else {}
+    then, oldest = flaws_of(before, debian.PACKAGE) if before else {}, oldest_of(lines, debian.PACKAGE)
     carried = {}
     for cve, line in flaws_of(lines, debian.PACKAGE).items():
         earlier = then[cve].get("carried", ()) if cve in then and says(then[cve]) == says(line) else ()
-        carried[cve] = chain.kept(line, {*line.get("carried", ()), *earlier})
+        # What was carried to older builds stands in the file of the repository, and no run makes it by itself.
+        carried[cve] = chain.kept(line, {*line.get("carried", ()), *earlier}) | chain.kept_back(oldest[cve])
     return with_carried(lines, debian.PACKAGE, carried)
 
 
 def without_asking(lines: list[dict[str, Any]], before: list[dict[str, Any]] | None, *, places: dict[str, same.Place], gates: dict[str, Any], rules: dict[str, Any]) -> list[dict[str, Any]]:
     """What an earlier run has carried, for a run that cannot ask Debian."""
-    chain = Chain(lines, before, {}, by_of(lines, places, gates, rules))
+    chain = Chain(lines, before, {}, By(lines, places, gates, rules))
     return with_builds(take_over(lines, before, chain), debian.PACKAGE, chain.table)
 
 
@@ -324,17 +432,41 @@ def equal(a: list[dict[str, Any]] | None, b: list[dict[str, Any]]) -> bool:
     return a is not None and a[1:] == b[1:] and all(a[0].get(name) == b[0].get(name) for name in ("builds", "schema_version"))
 
 
+class By:
+    """What decides, beside the two builds, whether an answer about the kernel is carried, as digests."""
+
+    def __init__(self, lines: list[dict[str, Any]], places: dict[str, same.Place], gates: dict[str, Any], rules: dict[str, Any]) -> None:
+        digest = hashlib.sha256()
+        for module in (ccode, debian, same, *((patched, ubuntu) if maker_of(lines) is ubuntu else ())):
+            digest.update(hashlib.sha256(Path(module.__file__).read_bytes()).digest())
+        self._tool, self._gates = digest.copy(), gates
+        flaws, self._oldest = flaws_of(lines, debian.PACKAGE), oldest_of(lines, debian.PACKAGE)
+        self._asks = {c["condition"]: [c["shape"], c.get("fact"), c.get("shut")] for c in lines[1 : 1 + lines[0]["conditions"]]}
+        self._rests = lambda cve: [dataclasses.astuple(places[cve]) if cve in places else None, rules.get(cve)]
+        names = {name for line in flaws.values() for name in _names(line)}
+        what = [{name: self._asks[name] for name in self._asks if name in names}, {cve: [line["all"], *self._rests(cve)] for cve, line in flaws.items()}, gates]
+        digest.update(json.dumps(what, sort_keys=True).encode())
+        self.all = digest.hexdigest()  # over everything. A build that comes is compared anew for all flaws when one thing is another one
+
+    def of(self, flaws: Iterable[str], build: str) -> str:
+        """Over what the answers of some flaws rest on in an older build, and nothing else. There are dozens of older builds, and a new flaw
+        or a gate that was read again for the newest build must not make anybody compare them all once more."""
+        lines = {cve: self._oldest[cve] for cve in sorted(flaws) if cve in self._oldest}
+        names = sorted({name for line in lines.values() for name in _names(line)})
+        gates = {name: {**{k: v for k, v in gate.items() if k not in ("asks", "read_again", "tried")}, "read_again": build in gate.get("read_again", ())} for name in names if (gate := self._gates["gates"].get(name))}
+        digest = self._tool.copy()
+        digest.update(json.dumps([{name: self._asks[name] for name in names}, {cve: [line["all"], *self._rests(cve)] for cve, line in lines.items()}, gates], sort_keys=True).encode())
+        return digest.hexdigest()
+
+
+def _names(line: dict[str, Any]) -> list[str]:
+    """Every condition that a line names, once."""
+    return list(dict.fromkeys(name for names in line["all"] for name in ([names] if isinstance(names, str) else names)))
+
+
 def by_of(lines: list[dict[str, Any]], places: dict[str, same.Place], gates: dict[str, Any], rules: dict[str, Any]) -> str:
     """One digest over everything but the two builds that decides whether an answer about the kernel is carried."""
-    digest = hashlib.sha256()
-    for module in (ccode, debian, same):
-        digest.update(hashlib.sha256(Path(module.__file__).read_bytes()).digest())
-    flaws = flaws_of(lines, debian.PACKAGE)
-    names = {name for line in flaws.values() for names in line["all"] for name in ([names] if isinstance(names, str) else names)}
-    asks = {c["condition"]: [c["shape"], c.get("fact"), c.get("shut")] for c in lines[1 : 1 + lines[0]["conditions"]] if c["condition"] in names}
-    what = [asks, {cve: [line["all"], dataclasses.astuple(places[cve]) if cve in places else None, rules.get(cve)] for cve, line in flaws.items()}, gates]
-    digest.update(json.dumps(what, sort_keys=True).encode())
-    return digest.hexdigest()
+    return By(lines, places, gates, rules).all
 
 
 def is_open(statement: Statement | None, version: str) -> bool:
@@ -342,7 +474,25 @@ def is_open(statement: Statement | None, version: str) -> bool:
     if statement is None:
         return False
     status, fixed = statement
-    return status in (UNFIXED, UNDETERMINED) or status == FIXED and debian.order(version) < debian.order(fixed)
+    return status in (UNFIXED, UNDETERMINED) or status in (FIXED, SUBSCRIPTION) and debian.order(version) < debian.order(fixed)
+
+
+def offered(lines: list[dict[str, Any]], downloads: Downloads) -> dict[str, debian.Build]:
+    """The builds that the distribution offers now, from the first one on that somebody has read."""
+    head, known = lines[0], known_of(lines, debian.PACKAGE)
+    kernel = debian.series(max(known, key=debian.order))
+    if maker_of(lines) is ubuntu:
+        return ubuntu.builds(downloads, head["release"], kernel, since=min((v for line in flaws_of(lines, debian.PACKAGE).values() for v in read_of(line)), key=debian.order))
+    return debian.builds(downloads, head["release"], kernel)
+
+
+def earlier(lines: list[dict[str, Any]], downloads: Downloads, since: str) -> dict[str, debian.Build]:
+    """Every build that the distribution has ever brought to machines, from one version on up to the newest one that somebody has read."""
+    head, newest = lines[0], max((v for line in flaws_of(lines, debian.PACKAGE).values() for v in read_of(line)), key=debian.order)
+    if maker_of(lines) is ubuntu:
+        found = ubuntu.builds(downloads, head["release"], debian.series(newest), since=since)
+        return {version: build for version, build in found.items() if debian.order(version) <= debian.order(newest)}
+    return history.builds(downloads, head["release"], debian.series(newest), since=since, until=newest)
 
 
 @dataclass
@@ -405,12 +555,59 @@ class Archive:
         if stored := self._stored.pop(version, None):
             self.downloads.forget(stored)
 
+    def close(self) -> None:
+        """Delete what every build needed."""
+
+
+class UbuntuArchive(Archive):
+    """The same for Ubuntu: one first source for all builds of a series, which stays until the end, and a difference for each."""
+
+    def build(self, version: str) -> debian.Build:
+        return self.builds.get(version) or debian.Build(version, "", self.told.get(version))
+
+    def settings(self, version: str) -> str | None:
+        if version not in self._settings:
+            self._settings[version] = ubuntu.settings(self.downloads, self.build(version)) if version in self.builds else None
+        return self._settings[version]
+
+    def _parts(self, version: str) -> tuple[Path, patched.Difference]:
+        build = self.build(version)
+        if not build.source or build.source_sha256 is None:
+            raise FeedError(f"Launchpad names no source of {debian.PACKAGE} {version}")
+        first, one = ubuntu.fetch(self.downloads, build)
+        self._stored[first.sha256], self._stored[version] = first, one
+        return self.downloads.path(first), ubuntu.difference(self.downloads.path(one))
+
+    def both(self, old: str, new: str, need: set[str]) -> tuple[debian.Source, debian.Source]:
+        (first, before), (other, after) = self._parts(old), self._parts(new)
+        keep = lambda name, digests, _: name in need or len(set(digests)) > 1  # noqa: E731
+        if first == other:
+            read = ubuntu.read(first, {old: before, new: after}, keep)
+        else:  # the series of the kernel began anew
+            whole = ubuntu.read(first, {old: before}, lambda *_: False)[old].digests
+            read = ubuntu.read(other, {new: after}, lambda name, digests, _: name in need or whole.get(name) != digests[0])
+            now = read[new].digests
+            read |= ubuntu.read(first, {old: before}, lambda name, digests, _: name in need or now.get(name) != digests[0])
+        for source in read.values():
+            text = self.settings(source.version)
+            source.settings = None if text is None else debian.read_settings(text)
+        return read[old], read[new]
+
+    def close(self) -> None:
+        for stored in self._stored.values():
+            self.downloads.forget(stored)
+        self._stored.clear()
+
+
+def archive_of(lines: list[dict[str, Any]], downloads: Downloads, builds: dict[str, debian.Build], *, folder: Path | None = None) -> Archive:
+    return (UbuntuArchive if maker_of(lines) is ubuntu else Archive)(downloads, builds, folder=folder)
+
 
 def follow(
     lines: list[dict[str, Any]], before: list[dict[str, Any]] | None, statements: dict[str, Statement], archive: Archive, *, places: dict[str, same.Place], gates: dict[str, Any],
     rules: dict[str, dict[str, list[dict[str, Any]]]], thorough: bool = False,
 ) -> Result:
-    """Carry what was read about the kernel to every build that Debian has now.
+    """Carry what was read about the kernel to every build that its distribution has now.
 
     before are the lines in use. statements is what the version data says about each flaw. What an earlier run has looked
     at is not looked at again, so a run without a new build reads no source. thorough also compares the flaws that were
@@ -420,15 +617,15 @@ def follow(
     """
     package = debian.PACKAGE
     conditions = {c["condition"]: c for c in lines[1 : 1 + lines[0]["conditions"]]}
-    chain = Chain(lines, before, archive.builds, by_of(lines, places, gates, rules))
+    chain = Chain(lines, before, archive.builds, By(lines, places, gates, rules))
     now = take_over(lines, before, chain)
     result = Result(now)
     if not flaws_of(lines, package):
         return result
     of_file, in_use = flaws_of(lines, package), flaws_of(before, package) if before else {}
     archive.told.update({version: entry["source"] for version, entry in chain.table.items() if entry.get("source")})
-    read = known_of(now, package)
-    builds = sorted({b for b in archive.builds if debian.order(b) > debian.order(min(read, key=debian.order))} | read, key=debian.order)
+    first = min(map(first_read, flaws_of(now, package).values()))  # what was carried to builds before it is no matter of this way
+    builds = sorted({b for b in {*archive.builds, *known_of(now, package)} if debian.order(b) >= first}, key=debian.order)
     for build in builds:
         chain.know(build, archive)
 
@@ -447,7 +644,7 @@ def follow(
         for cve, line in flaws_of(now, package).items():
             if build in line["versions"] or not is_open(statements.get(cve), build):
                 continue
-            earlier = [v for v in line["versions"] if debian.order(v) < debian.order(build)]
+            earlier = [v for v in line["versions"] if first_read(line) <= debian.order(v) < debian.order(build)]
             base = max(earlier, key=debian.order, default=None)
             if base is not None and not {base, build} & chain.another and not stopped(line, base, build) and (thorough or base == last and not tried(cve, base, build)):
                 jobs[base].append(cve)
@@ -477,7 +674,7 @@ def follow(
             del both
             gc.collect()  # the pieces of two sources point at each other
         if shown:
-            now = with_carried(now, package, {cve: {*line.get("carried", ()), *shown.get(cve, ())} for cve, line in flaws_of(now, package).items()})
+            now = with_carried(now, package, {cve: there | shown.get(cve, set()) for cve, there in {**dict.fromkeys(shown, set[str]()), **carried_of(now, package)}.items()})
             result.carried[build] = len(shown)
         if build not in result.failed:
             last = build
@@ -486,11 +683,87 @@ def follow(
                 archive.forget(version)
     for version in builds:
         archive.forget(version)
+    archive.close()
     known = known_of(now, package)
     chain.drop(known | {b for b in builds if b not in result.failed})
     result.lines = with_builds(now, package, chain.table)
     for build in builds[1:]:
         result.waiting[build] = waiting(now, statements, build)
+    return result
+
+
+def back(
+    lines: list[dict[str, Any]], statements: dict[str, Statement], archive: Archive, *, places: dict[str, same.Place], gates: dict[str, Any],
+    rules: dict[str, dict[str, list[dict[str, Any]]]], done: Callable[[Result], None] | None = None,
+) -> Result:
+    """Carry what was read about the kernel to builds that came before it: for a machine that is behind, and for a flaw that is repaired today.
+
+    The comparison is the one of follow, with the older build in the place of the new one. What is different on this way:
+
+    - A flaw can be missing in the older source. Nothing is lost then: the version data calls it open all the same, and what it
+      would take is true of code that is not there.
+    - A file, a caller or a way to ask for a part can be there and be gone in the build that was read. It counts as new, and stops the answer.
+    - An answer "the code is not in this source" can rest on a repair that the older build does not have. The repair is a change of
+      the files that the flaw came in with, or of its own piece, so it stops the answer too.
+    - A gate can have had a hole that was closed since. Where its pieces differ nothing is carried.
+    - A setting can have been another one. Each build has the digest of its own, and where a setting stands in the code of a flaw it has to be the same.
+
+    Each flaw goes from its first version that somebody has read from one build to the one before it, and ends where code shows nothing
+    any more. Of each flaw the answer stays that of a reader of another build: it stands in "carried". done is called after each build.
+    """
+    package = debian.PACKAGE
+    conditions = {c["condition"]: c for c in lines[1 : 1 + lines[0]["conditions"]]}
+    chain = Chain(lines, None, archive.builds, By(lines, places, gates, rules))
+    now = take_over(lines, None, chain)
+    result = Result(now)
+    if not flaws_of(now, package):
+        return result
+    archive.told.update({version: entry["source"] for version, entry in chain.table.items() if entry.get("source")})
+    newest = max(map(first_read, flaws_of(now, package).values()))
+    builds = sorted({b for b in {*archive.builds, *known_of(now, package)} if debian.order(b) <= newest}, key=debian.order, reverse=True)
+    chain.know(builds[0], archive)
+    last, trees = builds[0], set(checked_builds(lines[0]).values())  # the oldest build so far that could be had
+    for build in builds[1:]:
+        jobs = {cve: line for cve, line in oldest_of(now, package).items()
+                if debian.order(build) < first_read(line) and build not in line["versions"] and is_open(statements.get(cve), build)
+                and _next(line, build) == last and not {last, build} & chain.another and not stopped(line, last, build)}
+        if jobs or build in known_of(now, package):
+            chain.know(build, archive)
+        if jobs:
+            info(f"{package} {build}: comparing it with {last} for {len(jobs)} flaws")
+            try:
+                both = same.Compared(*archive.both(last, build, set().union(*(same.need(places.get(cve), gates) for cve in jobs))), gates=gates, rules=rules)
+            except FeedError as exc:
+                loud_warning(f"{package} {build}: nothing was carried to it from {last}: {exc}")
+                result.failed[build] = str(exc)
+                continue
+            shown = set()
+            for cve in sorted(jobs, key=lambda c: sorted(places[c].files) if c in places else []):
+                found = both.shows(cve, jobs[cve]["all"], conditions, places.get(cve))
+                if found.why:
+                    result.why[build, cve] = (last, found)
+                else:
+                    shown.add(cve)
+            if not both.changed_rules():
+                if chain.table[last].get("rules_of", last) in (last, *trees):
+                    chain.table[last]["rules_of"] = build
+            chain.show_back(last, build, shown | chain.behind.get((last, build), set()))
+            del both
+            gc.collect()
+            if shown and chain.holds(last, build):
+                there = carried_of(now, package)
+                now = with_carried(now, package, {cve: there.get(cve, set()) | ({build} if cve in shown else set()) for cve in there.keys() | shown})
+                result.carried[build] = len(shown)
+            result.waiting[build] = sorted(jobs.keys() - shown, key=lambda cve: [int(n) for n in cve.split("-")])
+        archive.forget(last)
+        last = build
+        result.lines = with_builds(now, package, chain.table)
+        if done is not None:
+            done(result)
+    archive.forget(last)
+    archive.close()
+    chain.drop(known_of(now, package))
+    result.lines = with_builds(now, package, chain.table)
     return result
 
 
@@ -517,3 +790,17 @@ def line_of(build: str, lines: list[dict[str, Any]], statements: dict[str, State
 def load() -> dict[str, Any]:
     """What comes with the pipeline: places, gates and build rules."""
     return {"places": same.read_places(LINUX / "places.jsonl"), "gates": same.read_gates(LINUX / "gates.json"), "rules": same.read_rules()}
+
+
+def folder_of(head: dict[str, Any]) -> Path:
+    """Where the places and the gates of a release are. Each release has its own, because each has another source: what has one name in two
+    kernels can be two things. The first one that was read, Debian 13, has them at the top."""
+    return LINUX if (head["distro"], head["release"]) == ("debian", "13") else LINUX / f"{head['distro']}-{head['release']}"
+
+
+def load_of(head: dict[str, Any]) -> dict[str, Any]:
+    """The same for a release, by the first line of its file. What nobody has written down for it is empty, and then nothing is carried."""
+    if (folder := folder_of(head)) == LINUX:
+        return load()
+    places, gates = folder / "places.jsonl", folder / "gates.json"
+    return {"places": same.read_places(places) if places.is_file() else {}, "gates": same.read_gates(gates) if gates.is_file() else {"gates": {}}, "rules": same.read_rules()}

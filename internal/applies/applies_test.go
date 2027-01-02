@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -545,6 +546,65 @@ func TestBuildRulesOfABuild(t *testing.T) {
 			if got := New(file, facts, parts).Of(&f); got.Answer != answer {
 				t.Errorf("%s with %s: %+v, want %s", id, how, got, answer)
 			}
+		}
+	}
+}
+
+// An answer that was carried to an older build comes from the first build after it that somebody has
+// read. When its own build rules are not those at hand, those of that build decide, and never a
+// build that has nothing to do with it.
+func TestBuildRulesOfAnOlderBuild(t *testing.T) {
+	conditions, flaws := testLines()
+	line := func(id, versions string) string {
+		return strings.Replace(flaw(id, `["e-part"]`, `["checker"]`), `["6.12.122-1"]`, versions, 1)
+	}
+	flaws = append(flaws,
+		line("2099-0031", `["6.12.119-1","6.12.122-1"],"carried":["6.12.119-1"]`), // from a build with the rules at hand
+		line("2099-0032", `["6.12.119-1","6.12.120-1"],"carried":["6.12.119-1"]`), // from one with other rules
+		line("2099-0033", `["6.12.119-1","6.12.120-1","6.12.122-1"],"carried":["6.12.119-1","6.12.120-1"]`))
+	raw := text(conditions, flaws)
+	older := `{"package":"linux","version":"6.12.119-1","settings":{"amd64":"` + debians + `"}},{"package":"linux","version":"6.12.120-1","settings":{"amd64":"` + debians + `"}},`
+	raw = bytes.Replace(raw, []byte(`"builds":[`), []byte(`"builds":[`+older), 1)
+	file, err := Parse(entryOf(raw), raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	facts := machine("1", "1", "1", "none")
+	facts.Kernel.PackageVersion = "6.12.119-1"
+	facts.KernelParts.NotCompared, facts.KernelParts.TreeVersion = true, "6.12.124"
+	facts.Readings[Ask{Fact: FactKmod, Name: "sctp"}.Reading()] = model.ReadValue(model.ModuleBlocked, "")
+	parts := func(string) ([]string, bool) { return []string{"sctp"}, true }
+	for id, want := range map[string]model.Answer{"CVE-2099-0031": model.AnswerNotInUse, "CVE-2099-0032": model.AnswerNotChecked, "CVE-2099-0033": model.AnswerNotInUse} {
+		f := finding(id, &model.Use{State: model.UseBlocked, How: model.HowBlocked, Part: "sctp"})
+		if got := New(file, facts, parts).Of(&f); got.Answer != want {
+			t.Errorf("%s: %+v, want %s", id, got, want)
+		}
+	}
+	if shown, _ := file.Rules("linux", "", "6.12.124"); shown {
+		t.Error("nobody knows which build it is, and it has the rules of a tree")
+	}
+}
+
+// The builds of Ubuntu have another number than the tree that they are from. The content names the
+// tree at the build against which its rules were checked.
+func TestBuildRulesThatWereCheckedAgainstABuild(t *testing.T) {
+	conditions, flaws := testLines()
+	raw := text(conditions, flaws)
+	build := func(version, more string) string {
+		return `{"package":"linux","version":"` + version + `","settings":{"generic":"` + debians + `"}` + more + `}`
+	}
+	list := strings.Join([]string{build("6.8.0-151.151", `,"rules_of":"6.8.0-151.151"`), build("6.8.0-155.155", `,"rules_of":"6.8.12"`), build("6.8.0-163.163", `,"rules_of":"6.8.0-155.155"`)}, ",")
+	raw = regexp.MustCompile(`"builds":\[.*?\]`).ReplaceAll(raw, []byte(`"builds":[`+list+`]`))
+	file, err := Parse(entryOf(raw), raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for version, want := range map[string]bool{"6.8.0-163.163": true, "6.8.0-155.155": true, "6.8.0-151.151": false, "6.8.0-166.166": false} {
+		if shown, asked := file.Rules("linux", version, "6.8.12"); shown != want || !asked {
+			t.Errorf("%s: %v %v, want %v", version, shown, asked, want)
+		}
+		if shown, _ := file.Rules("linux", version, "6.8.13"); shown {
+			t.Errorf("%s has the rules of a tree that nobody has compared it with", version)
 		}
 	}
 }

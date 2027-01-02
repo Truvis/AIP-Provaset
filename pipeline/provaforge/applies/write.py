@@ -17,7 +17,7 @@ from . import rules
 DATA = Path(__file__).parent.parent / "data" / "applies"
 # What every header says, and the page about the flaws of each distribution.
 FEED, LICENCE = "provaset-readers", "LicenseRef-Provaset"
-URLS = {"debian": "https://security-tracker.debian.org/tracker/"}
+URLS = {"debian": "https://security-tracker.debian.org/tracker/", "ubuntu": "https://ubuntu.com/security/cves"}
 
 
 def path_of(distro: str, release: str) -> str:

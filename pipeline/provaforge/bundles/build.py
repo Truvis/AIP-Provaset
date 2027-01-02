@@ -897,21 +897,21 @@ class Builder:
         head = lines[0]
         rows = next((e for e in self.entries if e["path"] == f"rows/{head['distro']}-{head['release']}.jsonl.gz"), None)
         known = carry.known_of(lines, kernels.PACKAGE)
-        if head["distro"] != "debian" or rows is None or not known:
+        if head["distro"] not in carry.MAKERS or rows is None or not known:
             return raw
         statements = files.read_rows(self.staging, rows).packages.get((kernels.PACKAGE, ""), {})
-        known_things = carry.load()
+        known_things, where = carry.load_of(head), f"the kernel of {head['distro'].title()} {head['release']}"
         now = carry.without_asking(lines, then, **known_things)
         if not self.downloads.offline:
             try:
-                builds = kernels.builds(self.downloads, head["release"], kernels.series(max(known, key=kernels.order)))
-                now_at(f"the kernel of Debian {head['release']}: what was read about the last build, and the new one")
-                result = carry.follow(lines, then, statements, carry.Archive(self.downloads, builds), **known_things)
+                builds = carry.offered(lines, self.downloads)
+                now_at(f"{where}: what was read about the last build, and the new one")
+                result = carry.follow(lines, then, statements, carry.archive_of(lines, self.downloads, builds), **known_things)
                 now = result.lines
                 for build, number in result.carried.items():
                     info(f"{kernels.PACKAGE} {build}: {number} answers carried, {len(result.waiting.get(build, []))} wait for a reader")
             except FeedError as exc:
-                loud_warning(f"bundle: nothing was carried to a new build of the kernel of Debian {head['release']}: {exc}")
+                loud_warning(f"bundle: nothing was carried to a new build of {where}: {exc}")
         if carry.equal(then, now):
             return before  # type: ignore[return-value]  # the same bytes, so that nobody has to look at them again
         # The time stays that of the readers: a file from before they went on must not replace a newer one.

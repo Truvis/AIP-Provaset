@@ -533,7 +533,7 @@ def _builds(entries: list[dict[str, Any]], in_use: list[dict[str, Any]], directo
     old = {e["path"]: e for e in in_use if e["kind"] == "applies"}
     for entry in entries:
         rows = next((e for e in entries if e["path"] == f"rows/{entry.get('distro')}-{entry.get('release')}.jsonl.gz"), None)
-        if entry["kind"] != "applies" or entry["distro"] != "debian" or rows is None:
+        if entry["kind"] != "applies" or entry["distro"] not in carry.MAKERS or rows is None:
             continue
         read, then = ([parse_json(line) for line in files.raw_of(where, e).splitlines()] if e and where else None for e, where in ((entry, directory), (old.get(entry["path"]), previous)))
         statements = files.read_rows(directory, rows).packages.get((kernels.PACKAGE, ""), {})

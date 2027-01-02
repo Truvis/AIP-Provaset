@@ -29,7 +29,7 @@ from typing import Any
 from ..bundles.download import Downloads
 from ..bundles.model import FeedError
 from ..util import PipelineError, info, parse_json
-from . import debian, repair
+from . import debian, repair, ubuntu
 from .ccode import Code, Unreadable
 from .debian import OUTSIDE, Source
 
@@ -169,7 +169,7 @@ def update(file: Path, kept: Path, version: str, work: Path, *, only: set[str] |
         flaws, absent = flaws & only, absent & only
     told = records(work, flaws | absent, debian.series(version), offline=offline)
     downloads = Downloads(work / "feeds", offline=offline, pause_seconds=1)
-    touched, came, path = {}, {}, source
+    touched, came = {}, {}
     try:
         for cve, record in sorted(told.items()):
             try:
@@ -179,13 +179,10 @@ def update(file: Path, kept: Path, version: str, work: Path, *, only: set[str] |
                     came[cve] = brought_by([diff(work, downloads, commit) for commit in record.brought])
             except FeedError as exc:
                 info(f"{cve}: {exc}")
-        if touched and path is None:
-            path = downloads.path(downloads.get(debian.older(version).source, debian.MAX_PACKAGE))
+        if touched:
+            there.update(look_up(reader(downloads, lines[0], version, source), touched, told))
     finally:
         downloads.close()
-    if touched:
-        assert path is not None
-        there.update(_look_up(path, version, touched, told))
     for cve, files in came.items():
         if cve[4:] in there:
             there[cve[4:]]["came_with"] = files
@@ -194,12 +191,32 @@ def update(file: Path, kept: Path, version: str, work: Path, *, only: set[str] |
     return {"flaws": len(flaws), "with_a_record": len(told), "places": len(touched), "without": sorted(flaws - touched.keys()), "brought_by_nobody_knows": sorted(absent - came.keys())}
 
 
-def _look_up(path: Path, version: str, touched: dict[str, dict[str, repair.Touched]], told: dict[str, Record]) -> dict[str, dict[str, Any]]:
+Keep = Callable[[str, str, bytes], bool]
+
+
+def reader(downloads: Downloads, head: dict[str, Any], version: str, source: Path | None = None) -> Callable[[Keep], Source]:
+    """What reads the source of a build, as often as somebody asks, and keeps the files that he wants."""
+    if head["distro"] == "ubuntu":
+        build = ubuntu.builds(downloads, head["release"], since=version).get(version)
+        if build is None:
+            raise FeedError(f"Launchpad does not know {debian.PACKAGE} {version} for Ubuntu {head['release']}")
+        first, one = (downloads.path(stored) for stored in ubuntu.fetch(downloads, build))
+        difference = ubuntu.difference(one)
+
+        def again(keep: Keep) -> Source:
+            return ubuntu.read(first, {version: difference}, lambda name, digests, bodies: keep(name, digests[0] or "", bodies[0] or b""))[version]
+
+        return again
+    path = source or downloads.path(downloads.get(debian.older(version).source, debian.MAX_PACKAGE))
+    return lambda keep: debian.read(path, version, keep)
+
+
+def look_up(read: Callable[[Keep], Source], touched: dict[str, dict[str, repair.Touched]], told: dict[str, Record]) -> dict[str, dict[str, Any]]:
     """The places of some flaws in a source."""
     paths = {p for one in touched.values() for p in one}
-    whole = debian.read(path, version, lambda name, *_: name in paths)
+    whole = read(lambda name, *_: name in paths)
     names = wanted_names(touched.values(), whole.digests.__contains__)
-    defines = _defines(path, version, names, whole) if names else {}
+    defines = _defines(read, names, whole) if names else {}
     codes: dict[str, Code | None] = {}
 
     def code(where: str) -> Code | None:
@@ -217,7 +234,7 @@ def _look_up(path: Path, version: str, touched: dict[str, dict[str, repair.Touch
     return out
 
 
-def _defines(path: Path, version: str, names: set[str], into: Source) -> dict[str, set[str]]:
+def _defines(read: Callable[[Keep], Source], names: set[str], into: Source) -> dict[str, set[str]]:
     """A name to the files that have it. Their texts are kept in into."""
     wanted = {name.encode() for name in names}
     out: dict[str, set[str]] = defaultdict(set)
@@ -229,5 +246,5 @@ def _defines(path: Path, version: str, names: set[str], into: Source) -> dict[st
                 out[one.decode()].add(name)
         return False
 
-    debian.read(path, version, look)
+    read(look)
     return out
