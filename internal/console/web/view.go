@@ -46,10 +46,7 @@ func (s *Server) functions() template.FuncMap {
 			}
 			return strings.ToLower(s[:1]) + s[1:]
 		},
-		"firstname": func(name string) string { // of a machine: the part before the first dot
-			short, _, _ := strings.Cut(name, ".")
-			return core.Visible(short, 60)
-		},
+		"firstname": shortName, // of a machine
 
 		"day":     day,                                                         // 8 Nov, or 2 Jan 2027
 		"longday": longDay,                                                     // 2 December 2026
@@ -373,6 +370,9 @@ type Host struct {
 func newHost(name, href string) Host {
 	name = core.Visible(name, 0)
 	head, tail, dotted := strings.Cut(name, ".")
+	if isAddress(name) {
+		head, tail, dotted = name, "", false
+	}
 	h := Host{Href: href, Name: name, Head: []string{head}}
 	if dotted {
 		h.Tail = []string{"." + tail}

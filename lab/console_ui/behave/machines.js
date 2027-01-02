@@ -57,6 +57,13 @@ module.exports = async ({ ok, visit }) => {
   await v.tab.waitForFunction(() => /Scanned today/.test(document.querySelector(".mh")?.innerText || ""), null, { timeout: 20000 });
   ok((await v.text("h1")) === "shop-03", "the page of the machine, with its first scan");
 
+  // The first machine of all: the login is made on the way, and its field has the label where every other one has it.
+  const first1 = await visit({ size: "none", as: "m.okafor", path: "/machines/new" });
+  await first1.tab.fill("#addr", "10.30.0.13"); await first1.press(".wiz .next .btn.main");
+  ok(/^Add 10\.30\.0\.13$/.test(await first1.text("h1")), "a machine without a name is called by its whole address");
+  const left = (selector) => first1.tab.locator(selector).first().evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); return (e.matches("input") ? e : r).getBoundingClientRect().x; });
+  ok(Math.abs((await left(".form.pick label")) - (await left(".form.pick input:not([type=hidden])"))) < 2, "the label stands at the left of its field");
+
   // Its tabs, and one set of numbers.
   await v.to("/machines/" + ids.web);
   const head = (await v.texts(".mid .v")).map(number);
