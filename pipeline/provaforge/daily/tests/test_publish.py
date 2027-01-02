@@ -349,6 +349,22 @@ def test_the_clean_tree_is_main_whatever_was_done_to_it(origin, clone):
     (gate / "new.py").write_text("")
     assert tree.clean(build=False) == gate and (gate / "pipeline/provaforge/daily/tree.py").read_text() == "# of main\n" and not (gate / "new.py").exists()
     assert git(here, "status", "--porcelain") == "", "it lies in work/, which git ignores"
+    # main moves on in the middle of a run. The records of the lab name the scanner that made them, so the tree stays where it was.
+    before = git(gate, "rev-parse", "HEAD")
+    (first / "CLAUDE.md").write_text("Another contract.\n")
+    git(first, "commit", "--quiet", "-am", "later")
+    git(first, "push", "--quiet", "origin", "main")
+    tree.fetch()
+    assert git(tree.clean(build=False), "rev-parse", "HEAD") == before != git(tree.clean(build=False, renew=True), "rev-parse", "HEAD") == git(here, "rev-parse", "origin/main")
+
+
+def test_the_clone_and_the_clean_tree_have_one_scanner(clone, monkeypatch):
+    here = clone("one")
+    (here / "work/gate/bin").mkdir(parents=True)
+    (here / "work/gate/bin/provaset").write_text("#!/bin/sh\necho provaset 0.5.0\n")
+    (here / "work/gate/bin/provaset").chmod(0o755)
+    line = preflight.built(True)
+    assert line.state == "ok" and (here / "bin/provaset").read_bytes() == (here / "work/gate/bin/provaset").read_bytes()
 
 
 # --- what the look at the session says about GitHub ------------------------------------------------------

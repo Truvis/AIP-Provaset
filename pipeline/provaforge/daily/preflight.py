@@ -138,7 +138,12 @@ def tree() -> Line:
 
 
 def built(start: bool) -> Line:
-    binary = ROOT / "bin" / "provaset"
+    """The scanner of the clone is the one of the clean tree, byte for byte: the records of the lab name the scanner by its digest, and the last gate reads them with the other one."""
+    binary, clean = ROOT / "bin" / "provaset", ROOT / "work" / "gate" / "bin" / "provaset"
+    if start and clean.is_file():
+        binary.parent.mkdir(exist_ok=True)
+        shutil.copy2(clean, binary)
+        start = False
     code, text = (0, "") if binary.is_file() and not start else run("make", "build", timeout=900)
     if code or not binary.is_file():
         return Line("scanner", "missing", f"make build failed: {text[-200:]}" if text else "bin/provaset is not there. Start again with --start, or: make build")
@@ -148,7 +153,7 @@ def built(start: bool) -> Line:
 def gate(start: bool) -> Line:
     """The clean tree from which the run is judged."""
     try:
-        where = trees.clean(build=start)
+        where = trees.clean(build=start, renew=start)
     except PipelineError as exc:
         return Line("clean tree", "missing", str(exc)[:300])
     return Line("clean tree", "ok", f"{where.relative_to(trees.CLONE)} is main, with a scanner of its own")
@@ -239,7 +244,7 @@ def written() -> Line:
 
 def look(start: bool, name_prefix: str, image_prefix: str) -> list[Line]:
     first = [tools(), tree(), docker(start)]
-    return [*first, disk(start, name_prefix, image_prefix), computer(), built(start), gate(start), network(), images(), *github(), earlier(), written()]
+    return [*first, disk(start, name_prefix, image_prefix), computer(), gate(start), built(start), network(), images(), *github(), earlier(), written()]
 
 
 def verdict(lines: list[Line]) -> tuple[int, str]:

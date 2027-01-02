@@ -4,9 +4,10 @@ Three things are kept apart:
 
 - **The clone.** Agents with a shell work in it. Only content/added, content/tests and
   the ledger change there. Anything else that changed is named, and nothing goes on.
-- **The clean tree** (work/gate): main as GitHub has it, with a scanner of its own. What
-  decides (place, attacked, save, publish) runs from there and takes the clone as data. So an
-  agent that "repairs" the gate in the clone, to get its check through, changes nothing.
+- **The clean tree** (work/gate): main as GitHub has it, with the scanner built from it, which
+  the clone uses too. What decides (place, attacked, save, publish) runs from there and takes the
+  clone as data. So an agent that "repairs" the gate in the clone, to get its check through,
+  changes nothing.
 - **Branches daily/ and weekly/ on GitHub.** A run that was cut off left one. Its lines
   of the ledger count for the next run, and the next run brings them into main.
 """
@@ -159,13 +160,15 @@ def left(at: Path | None = None) -> list[Left]:
     return sorted(out, key=lambda one: one.newest())
 
 
-def clean(build: bool = True) -> Path:
-    """The clean tree: main, and a scanner built from it."""
+def clean(build: bool = True, renew: bool = False) -> Path:
+    """The clean tree: main as it was when the session began, and a scanner built from it. renew: main as it is now. In the middle of a
+    run it stays at its commit, because the records of the lab name the scanner that made them."""
     where = CLONE / "work" / "gate"
-    wanted = _said("rev-parse", MAIN)
-    if not wanted or not _blob(MAIN, "pipeline/provaforge/daily/tree.py"):
+    there = (where / ".git").exists()
+    wanted = _said("rev-parse", MAIN) if renew or not there else _said("rev-parse", "HEAD", at=where)
+    if not wanted or not _blob(wanted, "pipeline/provaforge/daily/tree.py"):
         raise PipelineError(f"{MAIN} does not have this program, so there is nothing to compare the clone with")
-    if not (where / ".git").exists():
+    if not there:
         where.parent.mkdir(exist_ok=True)
         git("worktree", "prune", at=CLONE)
         git("worktree", "add", "-q", "--force", "--detach", str(where), wanted, at=CLONE)
