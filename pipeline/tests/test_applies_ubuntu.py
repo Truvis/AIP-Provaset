@@ -11,12 +11,15 @@ import tarfile
 
 import pytest
 from conftest import NOW
-from feedsite import Site
+from feedsite import UBUNTU, Site, few_are_enough
+from feedsite import tar as packed
 from test_applies import PROOF, condition, flaws, lines, put
 from test_applies_follow import deb
 from test_applies_same import CODE, GATES, TREE
 
 from provaforge.applies import __main__, carry, debian, patched, places, rules, same, ubuntu, work, write
+from provaforge.bundles import files
+from provaforge.bundles.build import build
 from provaforge.bundles.model import FIXED, UNFIXED, FeedError
 from provaforge.util import parse_json
 
@@ -433,3 +436,37 @@ def test_whose_build_rules_a_build_has(monkeypatch):
     carry._rules_of(now, table)
     assert [table[v].get("rules_of") for v in (V1, V2, V3, V4)] == ["6.8.12", V1, V2, None]
     assert NOW  # the day of the tests
+
+
+# --- in the run that makes the version data ------------------------------------------------------------------
+
+
+def osv(cve, fixed="", versions=(V1, V2)):
+    """A record as Ubuntu publishes it. What was repaired has an event for it."""
+    return {
+        "schema_version": "1.9.2", "id": f"UBUNTU-CVE-{cve}", "details": "A flaw of the kernel.", "aliases": [], "upstream": [f"CVE-{cve}"], "related": [], "severity": [{"type": "Ubuntu", "score": "medium", "source": "SELF"}],
+        "published": "2026-12-01T00:00:00Z", "modified": "2026-12-17T10:51:08Z",
+        "affected": [{"package": {"ecosystem": "Ubuntu:24.04:LTS", "name": "linux", "purl": "pkg:deb/ubuntu/linux@1?arch=source&distro=noble"}, "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, *([{"fixed": fixed}] if fixed else [])]}],
+                      "versions": list(versions), "ecosystem_specific": {"availability": "No subscription required"}}],
+    }
+
+
+def test_the_page_of_a_release_says_it_for_ubuntu_too(site, tmp_path, monkeypatch):
+    few_are_enough(monkeypatch)
+    monkeypatch.setattr(carry, "load_of", lambda head: KNOWN)
+    monkeypatch.setattr("provaforge.bundles.build.schemas.schema_errors", lambda *_: [])
+    records = {f"osv/cve/2099/UBUNTU-CVE-{cve}.json": json.dumps(one).encode() for cve, one in {"2099-0001": osv("2099-0001", versions=(V1, V2, V3)), "2099-0002": osv("2099-0002", versions=(V1, V2, V3)), "2099-0003": osv("2099-0003", V3)}.items()}
+    site.put(UBUNTU, packed(records, "xz"))
+    offer(site, [V1, V2, V3])
+    prepared = tmp_path / "prepared"
+    write.write([put(tmp_path / "ubuntu-24.04.jsonl", rules.in_form(file_of(flaws(["2099-0001", "2099-0002", "2099-0003"], ["the-gate"], versions=[V1]))))], prepared)
+    downloads = site.downloads(tmp_path / "feeds")
+    try:
+        build(tmp_path / "out", downloads=downloads, content=tmp_path / "none", only=("ubuntu",), releases={"ubuntu": ("24.04",)}, meta_from=("ubuntu",), prepared=[prepared], now=NOW, carry_on=True)
+    finally:
+        downloads.close()
+    entry = next(e for e in parse_json((tmp_path / "out" / "manifest.json").read_bytes())["bundles"] if e["kind"] == "applies")
+    body = [parse_json(line) for line in files.raw_of(tmp_path / "out", entry).splitlines()]
+    assert versions_of(body) == {"2099-0001": ([V1, V2], [V2]), "2099-0002": ([V1, V2, V3], [V2, V3]), "2099-0003": ([V1, V2], [V2])}
+    report = (tmp_path / "out" / "report.md").read_text(encoding="utf-8")
+    assert f"The kernel of Ubuntu 24.04, {V3}: 1 of 2 answers hold (1 carried by code), 1 waits for a reader" in report
