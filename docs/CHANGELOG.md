@@ -1,5 +1,17 @@
 # What changes from version to version
 
+## After the first day of the daily run in the cloud, 2 January 2027
+
+The run worked on six flaws and built nothing. Nothing of this changes what a check has to prove. For those who run it:
+
+- **A reading with many claims is not thrown away any more.** 100 different ones count, readers know the number, and above it only versions of systems without version data and remarks are left out, each with its name. A condition is never cut.
+- **"Install the update" costs a page of a maker nothing.** Before, a reader took it for an order to himself, and eight pages counted for nothing. A page that tells its reader what to write is still no source.
+- **The change in the source that ended a flaw is a page now.** For CVE-2024-38474 and CVE-2024-38475 it says which lines `RewriteRule` are open. `provaforge research` fetches it with git. `--no-repairs` leaves it out.
+- **A check can look at one word of a line**, and at the place where the line stands: the second word of `RewriteRule` begins with a variable, in a line that counts for the whole server.
+- **A day begins with what can be built:** the lab can start the program, and the record of the flaw speaks of something besides the version. Devices take no place. A test is offered only when the scanner finds its flaw.
+- **What was put off comes back when what it needed is there**, also for a product of the scanner, a release of the lab and for what the readers lacked. Lines of the ledger have a new field `rules` for that.
+- **Answers of readers from before are too old.** Their form has changed. `--older-rules` still takes them for judging the engine.
+
 ## After a second look at the daily checks, 2 January 2027
 
 What a check that no person has read may do, and what the console counts because of it:

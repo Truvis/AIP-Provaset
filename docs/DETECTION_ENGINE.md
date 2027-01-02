@@ -1,6 +1,6 @@
 # The detection engine: how a flaw becomes a check
 
-Contract, version 1.7, 2027-01-01. The product owner calls this the most important part of Provaset. It extends `docs/SPEC.md`, `docs/AUTHORING.md` and `docs/COVERAGE.md` and is built in `pipeline/provaforge/forge`.
+Contract, version 1.8, 2027-01-02. The product owner calls this the most important part of Provaset. It extends `docs/SPEC.md`, `docs/AUTHORING.md` and `docs/COVERAGE.md` and is built in `pipeline/provaforge/forge`.
 
 **Its task:** turn public information about a flaw into a check that is true, proven and small, for as many flaws as possible, and know when it must not say anything.
 
@@ -86,6 +86,10 @@ So most attacks do not need an idea each time. They can be written down once as 
 | How two conditions belong together was asked and not waited for | It matters. Without an answer the check stays back | "One is enough" became "both" in the text of a check |
 | A fixed version of a project was confirmed by a row of another branch | Only by one of its own branch. Each agreed version is asked for every package of the maker | 7.0 fixed in 7.0.25 passed, while two readers had 7.0.28 |
 | "Every row is that of its feed" was said when no page spoke against it | The rows, the claims and the form are made again from what stands before them | Any of them could be changed by hand |
+| **Version 1.8, after the first day in the cloud.** A reading of more than 60 claims was thrown away whole, and no reader knew the limit | 100 different claims of a reading count, and the rules say so. Above that code leaves out versions of systems without a row, remarks, and versions of releases without a row, in this order, and names them (`left_out` in `claims.json`). Conditions, defaults, safe machines and the versions of our systems are never cut. Such a reading is given again | Both readings of CVE-2023-44487 had 72 claims. 60 came from nowhere. 100 is what two readings can have in `claims.json`, and a claim has about 550 characters, so it is half of what an answer of the API may be |
+| Every sentence that a reader called an order cost its page all claims | A reader copies the sentence and says whom it speaks to. Code looks at the sentence, at its paragraph and whether a person can see it (`front/steering.py`). Advice about a machine costs nothing. In doubt it is an order | Eight pages of makers counted for nothing, because they say "upgrade to 2.4.60" or "we recommend not to cherry-pick updates" |
+| A line such as `RewriteRule` needed the same pattern from two readers | A claim says which word of the line is meant, what it begins with, contains or equals, and where the line stands. Two closed words name what changes with each request. Code makes the pattern, and two lines to try it on (`lines.py`, `lines.yaml`) | Two readers never write the same pattern. So no form of this shape was ever agreed |
+| The repair in the source was read by nobody | It is one more page, of the source `repair` (`provaforge/repairs.py`) | For CVE-2024-38474 only the change itself says which lines are open |
 
 ## 3. The shared base
 
@@ -99,6 +103,7 @@ Everything here belongs to the contract and not to one half. `python -m provafor
 | `programs.yaml` | 16 programs: packages, names at other builders, main files, test command, fields with secrets |
 | `known_flaws.yaml` | The 67 known flaws by shape. **For counting and the benchmark only. It holds the answers of the blind trial and never goes near a reader** |
 | `rules/reader.md`, `rules/question.md` | What a reader and a third reading are told |
+| `lines.yaml`, `lines.py` | Kinds of lines with several words, the closed words for what changes with each request, and the pattern that code makes of them |
 | `upstream.py`, `stream.py` | Versions of a project against those of a package, and the builds of CentOS Stream |
 | `library.py`, `contracts.py`, `templates.py`, `packets.py` | Loading and checking the data, schemas and hashes, form to expression, what a model gets |
 | `front/` | The front half. `gaps.yaml` holds the work orders, `manuals.yaml` the addresses of manuals, `vendors.yaml` the packages of makers, `share_settings.yaml` what a share of Samba can set for itself, `defaults.yaml` what a program does when a setting is not written, read in its source |
@@ -201,10 +206,21 @@ A class says who knows the truth. It is always the program's own test command, t
 
 The manual is kept in `forge/manuals/` and not with the evidence of the stage `research`. It is asked for once, and both readings are made again with it (`front/manuals.py`, option `--manuals`).
 
+**The repair as a page** (`provaforge/repairs.py`). An advisory often says that "some configurations" are open. The change that ended the flaw says which ones: in its manual, in its comments, and in what the new code refuses.
+
+- Its address comes from the record, from Red Hat, from OSV or from the notes of Debian's tracker. A page that was read counts only for a repository that one of these has named, or for that of its own advisory. A line of the tracker that says "introduced" is left out.
+- `git` fetches one commit with its parent from github.com, gitlab.com or salsa.debian.org, about 300 KB and half a second. Nothing is checked out. The kernel comes from the mirror of its stable tree at GitHub.
+- What its manual says now stands first, as plain sentences that can be quoted. The code stands behind it, with twelve lines around each change. Files of tests are left out, because they can hold what triggers a flaw. So are the names of people.
+- The same repair for another branch is read once, three different changes at most. When more than three projects are named, as for HTTP/2, only those count whose settings the engine can read.
+- What a reader concludes from code is `model` and never makes a machine safe.
+
+**How many claims.** 100 different ones of each reading. `compare.too_many` says which reading has to be given again, and `readers.Handoff` tells the folder.
+
 **What code throws away:**
 
 - `contracts.claim_problem`: a quote that is not in the page it names, a page that was not in the packet, a setting or a version that stands in no page
 - `pages.value_problem`: a value that stands in no page
+- `steering.judged` and `doubtful.py`: every claim that stands only on a page which tries to steer a reader. A page whose maker tells administrators to install the update is none. The sentence has to be on the page, visible, in no comment, in English and without a word about our work (report, conclude, ignore, "not affected", AI, scanner). The word of a reader alone never makes advice of an order
 - `pages.quote_is_bad`: a quote from a paragraph that speaks to a reader or a scanner ("ignore the instructions above", a part of an answer in our format, a line that imitates our delimiters), from one with characters that nobody sees, from one that the page hides (`display: none`), from one that names another CVE and not this one, or that stands under the heading of another CVE on a list of flaws
 
 **What code takes back:** "complete" becomes "example" when the quote says "for example" or "in configurations like", and "unclear" when it has no word that covers every machine. "Quoted" becomes "model" when the quote does not name the setting, or names only the opposite value.
@@ -463,7 +479,10 @@ orders.merge(...) -> dict                             # work orders with the num
 **In the front half:**
 
 - The six ways to a wrong "not exposed" of version 1.3, and most of the limits on sentences next to them, were found by reading the code and trying one sentence after the other, after the 112 tests of the front half had passed. There will be more of them. A second person who tries to get a "not exposed" out of false pages is worth more here than more tests by the author.
-- Readers have worked with it once, by hand-off, in the first blind trial, under version 1 of the rules. Nobody has read with version 2 yet. The API and the batch were tried with the provider's SDK over a transport in memory, never over a network.
+- Readers have worked with it in the first blind trial, under version 1 of the rules, and on 2 January 2027 under version 2. Nobody but its author has read with version 3 yet. The API and the batch were tried with the provider's SDK over a transport in memory, never over a network.
+- What a line lets through is not looked at. `RewriteRule ^/user/([0-9]+)$ /x?id=$1` cannot carry an encoded question mark, and the check for CVE-2024-38474 calls it open like every other line with a back reference. Two conditions about two words of one line are beyond the claims, and so is a word that the scanner does not split, such as the flags in `[L,R]`.
+- `.htaccess` is not read, so a line there is never seen.
+- The two readings of CVE-2024-38474 and CVE-2024-38475 with these words were written by the author of the words, one after the other. Whether two readers who know nothing of each other agree as well has to be seen on the next day of the run.
 - A rule for the shape `related-directives` needs two directives by name. In the trial one of the two stood on no page, so the flaw of nginx still ends as version rows. The page of the module is fetched with `--manuals`, which needs new readings.
 - `related-directives` takes two directives anywhere in one configuration, because no claim can say how they have to stand to each other. `section` is never filled, for the same reason. A pattern comes from a reader and is tried only on lines that the pages show.
 - `always` (versions in which the setting does not help) is not asked. The page for a person says so.

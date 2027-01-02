@@ -98,3 +98,17 @@ def test_every_table_makes_lines_that_its_own_pattern_tells_apart():
                     assert problems == [], (program, key, values, test)
         for where in ("server", "directory"):
             assert lines.stands(program, where, lines.a_place(program, where)) and not lines.stands(program, where, lines.a_place(program, {"server": "directory", "directory": "server"}[where]))
+
+
+def test_the_module_of_a_line_is_said_once_and_needs_no_third_reading():
+    """Apache refuses a line of a module that is not loaded. One reader wrote "is_on" and the other one no test, and the day lost a round of questions."""
+    loaded = claim("precondition", f"{CVE}: mod_rewrite in Apache HTTP Server 2.4.59 and earlier.", program="httpd", module="mod_rewrite")
+    flawed = claim("flawed_part", f"{CVE}: mod_rewrite in Apache HTTP Server 2.4.59 and earlier.", program="httpd", module="mod_rewrite")
+    given = [page("https://example.org/a", PAGE)]
+    pair = [reading(flawed, rule(), loaded | {"test": test}, shape="rule-text") for test in ("is_on", None)]
+    claims = compare.compare(CVE, given, both(CVE, given, *pair), made_at=NOW, rows=ROWS)
+    form = fill.fill(claims, ROWS, made_at=NOW)
+    assert {c["state"] for c in claims["claims"]} == {"agreed"} and not claims["differences"] and form["shape"]["id"] == "rule-text" and form["not_read"] == []
+    other = [reading(flawed, rule(), loaded | {"module": "mod_proxy", "quote": MANUAL}, shape="rule-text")] * 2
+    claims = compare.compare(CVE, [page("https://example.org/a", PAGE + " mod_proxy")], both(CVE, [page("https://example.org/a", PAGE + " mod_proxy")], *other), made_at=NOW, rows=ROWS)
+    assert fill.fill(claims, ROWS, made_at=NOW)["not_read"], "another module is a condition of its own"
