@@ -16,6 +16,9 @@ type Chain struct {
 	Source   string   `json:"source,omitempty"` // the feed of the version row
 	Link     string   `json:"link,omitempty"`   // https only
 	Reviewer []string `json:"reviewed_by,omitempty"`
+	// Automatic is true when a program has made the detection behind all of this and no
+	// person has read it. Link is empty then, and the links of quotes are only text.
+	Automatic bool `json:"automatic,omitempty"`
 	// Lowering says why the priority is or is not lower than the severity.
 	Lowering string      `json:"lowering,omitempty"`
 	Links    []ChainLink `json:"links"`
@@ -85,6 +88,9 @@ func ChainOf(f *model.Finding, det *model.Detection, os string) Chain {
 				break
 			}
 		}
+	}
+	if f.Kind == model.FindingDetection && f.Automatic != nil {
+		c.Automatic, c.Link = true, ""
 	}
 	if det != nil {
 		for _, name := range det.Provenance.ReviewedBy {

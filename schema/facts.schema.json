@@ -197,7 +197,9 @@
         {"not": {"type": "string", "pattern": "//"}},
         {"not": {"type": "string", "pattern": "/\\.(/|$)"}},
         {"not": {"type": "string", "pattern": "/$"}},
-        {"not": {"type": "string", "pattern": "^/etc/g?shadow-?$"}},
+        {"not": {"type": "string", "pattern": "^/etc/(g?shadow([-~].*|\\.(bak|old|orig|save).*)?|master\\.passwd|security/opasswd)$"}},
+        {"not": {"type": "string", "pattern": "^/etc/(wireguard|ipsec\\.d/private|swanctl/(private|rsa|ecdsa|pkcs8|pkcs12)|ssl/private|pki/tls/private|letsencrypt/(live|archive|keys|accounts)|NetworkManager/system-connections)/"}},
+        {"not": {"type": "string", "pattern": "/([^/]*([sS][eE][cC][rR][eE][tT]|[cC][rR][eE][dD][eE][nN][tT][iI][aA][lL])[^/]*|[^/]+[pP][aA][sS][sS][wW][dD][^/]*|[pP][aA][sS][sS][wW][dD][^/]+|\\.pgpass|\\.netrc|\\.my\\.cnf|[^/]*\\.(keytab|p12|pfx|jks|kdbx))$"}},
         {"not": {"type": "string", "pattern": "^/etc/ssh/([^/]+/)*ssh_host_[^/]*_key$"}},
         {"not": {"type": "string", "pattern": "\\.([kK][eE][yY]|[pP][eE][mM])$"}}
       ]

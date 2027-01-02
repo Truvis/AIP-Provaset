@@ -87,6 +87,8 @@ type pullRecord struct {
 const (
 	settingLastPull  = "content.last_pull"
 	settingStaleTold = "content.stale_told"
+	// The same for the part that may only add.
+	settingAddedStaleTold = "content.added_stale_told"
 )
 
 // NewContent makes the service. Nothing is loaded before Run.
@@ -98,7 +100,8 @@ func NewContent(opts ContentOptions) *Content {
 	if c.opts.pull == nil {
 		c.opts.pull = func(ctx context.Context) (*content.Set, error) {
 			return content.Pull(ctx, content.PullOptions{Source: opts.Source, AddedSource: opts.AddedSource, TrustDir: opts.TrustDir, StateDir: opts.StateDir,
-				Validate: scan.Validate, SelfTest: eval.RunTests, Checks: scan.Checks(), MaxContentAge: opts.MaxAge, Now: c.now})
+				Validate: scan.Validate, ValidateWithin: scan.ValidateWithin, SelfTest: eval.RunTests, Checks: scan.Checks(), MaxContentAge: opts.MaxAge, Now: c.now,
+				First: func(set *content.Set) { c.early(ctx, set) }})
 		}
 	}
 	if c.opts.catalogue == nil {
@@ -192,7 +195,8 @@ func newActiveSet(set *content.Set, since time.Time, catalogue *content.Catalogu
 		if set.Added != nil && set.Added.Index != nil {
 			for _, e := range set.Added.Index.Entries {
 				if a.automatic[e.ID] {
-					a.entries[e.ID] = core.ContentEntry{SHA256: e.SHA256, Setting: len(a.byID[e.ID].Mitigations) > 0}
+					// That a setting ends the exposure needs a person who has read it.
+					a.entries[e.ID] = core.ContentEntry{SHA256: e.SHA256}
 				}
 			}
 		}
@@ -276,6 +280,12 @@ func (c *Content) ActiveDetection(id string) *model.Detection {
 		return a.byID[id]
 	}
 	return nil
+}
+
+// Automatic implements core.ActiveContent.
+func (c *Content) Automatic(id string) bool {
+	a := c.active.Load()
+	return a != nil && a.automatic[id]
 }
 
 // Name implements core.Worker.
@@ -362,6 +372,29 @@ func (c *Content) activatedAt() time.Time {
 	return c.now()
 }
 
+// early takes what persons have released into use while the part that may only add is still
+// being looked at. That part stays the one that was in use, so a scan in between neither
+// loses its findings nor calls them gone.
+func (c *Content) early(ctx context.Context, set *content.Set) {
+	before := c.active.Load()
+	if before != nil && before.sameFirst(set) {
+		return
+	}
+	if before != nil && set.AddedInfo != nil && before.set.AddedInfo != nil {
+		set = set.WithAdded(before.set)
+	}
+	a := c.use(set, c.activatedAt(), c.catalogueOf(set, func() (*content.Catalogue, error) { return c.opts.catalogue(ctx, set) }))
+	c.tell(a)
+}
+
+// tell writes what came into use into the log.
+func (c *Content) tell(a *activeSet) {
+	c.log.Info("new content is in use", "version", a.version, "key", a.set.KeyID, "detections", len(a.set.Detections), "skipped", len(a.set.Skipped))
+	for _, s := range a.set.Skipped {
+		c.log.Warn("a detection was skipped", "id", s.ID, "reason", s.Reason)
+	}
+}
+
 // pullOnce pulls and records the outcome. An error leaves the active set in
 // use.
 func (c *Content) pullOnce(ctx context.Context, p core.Principal) error {
@@ -389,13 +422,16 @@ func (c *Content) pullOnce(ctx context.Context, p core.Principal) error {
 	}
 	after := before
 	fetched := func() *content.Catalogue {
+		if now := c.active.Load(); now != nil && now != before && now.catalogue != nil && now.sameFirst(set) {
+			return now.catalogue // early has it
+		}
 		return c.catalogueOf(set, func() (*content.Catalogue, error) { return c.opts.catalogue(ctx, set) })
 	}
-	if before == nil || set.Index == nil || before.version != set.Index.ContentVersion || before.set.Index.GeneratedAt != set.Index.GeneratedAt || !before.holds(set) {
+	if before == nil || !before.sameFirst(set) || !sameAdded(before.set, set) {
+		told := c.active.Load()
 		after = c.use(set, c.activatedAt(), fetched())
-		c.log.Info("new content is in use", "version", after.version, "key", set.KeyID, "detections", len(set.Detections), "skipped", len(set.Skipped))
-		for _, s := range set.Skipped {
-			c.log.Warn("a detection was skipped", "id", s.ID, "reason", s.Reason)
+		if told == nil || !told.sameFirst(set) {
+			c.tell(after)
 		}
 		if x := set.Info(c.now()).Added; x != nil {
 			c.log.Info("automatic detections", "status", x.Status, "reason", x.Reason, "detections", x.DetectionsLoaded, "skipped", len(x.DetectionsSkipped), "key", x.KeyID)
@@ -411,12 +447,12 @@ func (c *Content) pullOnce(ctx context.Context, p core.Principal) error {
 	return c.finish(ctx, p, pullRecord{At: c.now()}, before, after)
 }
 
-// holds reports whether the set in use has the same files as another one of the same
-// index. A file that failed on the way is an older copy or is missing, and the next pull
-// can bring it.
-func (a *activeSet) holds(set *content.Set) bool {
-	return reflect.DeepEqual(a.bundles, set.Rows.Bundles()) && slices.Equal(a.set.Skipped, set.Skipped) && len(a.set.Detections) == len(set.Detections) &&
-		sameAdded(a.set, set)
+// sameFirst reports whether the set in use has the same first part as another one: the same
+// index, and the same files of it. A file that failed on the way is an older copy or is
+// missing, and the next pull can bring it.
+func (a *activeSet) sameFirst(set *content.Set) bool {
+	return set.Index != nil && a.set.Index != nil && a.version == set.Index.ContentVersion && a.set.Index.GeneratedAt.Equal(set.Index.GeneratedAt) &&
+		reflect.DeepEqual(a.bundles, set.Rows.Bundles()) && slices.Equal(a.set.Skipped, set.Skipped) && len(a.set.Detections) == len(set.Detections)
 }
 
 // sameAdded reports whether two sets have the same part that may only add, with the same
@@ -535,15 +571,29 @@ func (a *activeSet) stale(now time.Time) bool {
 }
 
 // tellStale writes the notice that the content is stale, once for each
-// version.
+// version, and one for the part that may only add.
 func (c *Content) tellStale(ctx context.Context) error {
 	a, now := c.active.Load(), c.now()
-	if a == nil || !a.stale(now) {
+	if a == nil {
 		return nil
 	}
-	version := strconv.FormatInt(a.version, 10)
+	if x := a.set.Added; x != nil && x.Index != nil && now.After(x.Index.ExpiresAt) {
+		err := c.tellOld(ctx, now, settingAddedStaleTold, x.Index, "The automatic detections are out of date",
+			"Newer flaws are not found by them, and a wrong one that was taken out since still counts.")
+		if err != nil {
+			return err
+		}
+	}
+	if !a.stale(now) {
+		return nil
+	}
+	return c.tellOld(ctx, now, settingStaleTold, a.set.Index, fmt.Sprintf("Detection content %d is out of date", a.version), "Newer flaws are not found until new content arrives.")
+}
+
+func (c *Content) tellOld(ctx context.Context, now time.Time, key string, idx *model.Index, subject, effect string) error {
+	version := strconv.FormatInt(idx.ContentVersion, 10)
 	return c.opts.Store.Update(ctx, func(tx core.Tx) error {
-		switch s, err := tx.Setting(ctx, settingStaleTold); {
+		switch s, err := tx.Setting(ctx, key); {
 		case err == nil && string(s.Value) == version:
 			return nil
 		case err != nil && !errors.Is(err, core.ErrNotFound):
@@ -552,15 +602,15 @@ func (c *Content) tellStale(ctx context.Context) error {
 		c.mu.Lock()
 		last := c.last.Error
 		c.mu.Unlock()
-		n := core.Notice{Kind: core.NoticeContentStale, At: now, Subject: fmt.Sprintf("Detection content %s is out of date", version), Path: "/settings/content",
-			Lines: []string{"It was good until " + a.set.Index.ExpiresAt.UTC().Format("2 January 2006, 15:04 UTC") + ". Newer flaws are not found until new content arrives."}}
+		n := core.Notice{Kind: core.NoticeContentStale, At: now, Subject: subject, Path: "/settings/content",
+			Lines: []string{"It was good until " + idx.ExpiresAt.UTC().Format("2 January 2006, 15:04 UTC") + ". " + effect}}
 		if last != "" {
 			n.Lines = append(n.Lines, last)
 		}
 		if err := core.Tell(ctx, c.opts.Notifier, tx, n); err != nil {
 			return err
 		}
-		return tx.SetSetting(ctx, core.Setting{Key: settingStaleTold, Value: []byte(version), UpdatedAt: now, UpdatedBy: core.System("content").Actor()})
+		return tx.SetSetting(ctx, core.Setting{Key: key, Value: []byte(version), UpdatedAt: now, UpdatedBy: core.System("content").Actor()})
 	})
 }
 

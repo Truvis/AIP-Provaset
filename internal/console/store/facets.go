@@ -28,6 +28,8 @@ const (
 	kindOfFacet  = "f.facet % 3"
 	exposedFacet = "f.facet >= 360"
 	versionFacet = "f.facet BETWEEN 288 AND 359"
+	// What no person has read: not reviewed, and a verdict that needs more than version data.
+	unreadFacet = "f.facet / 3 % 2 = 0 AND (f.facet >= 360 OR f.facet BETWEEN 72 AND 215)"
 )
 
 // facetVerdicts are the shown verdicts in the order of their number. Anything

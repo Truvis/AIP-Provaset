@@ -296,7 +296,7 @@ func TestSymlinkTargetsAreCheckedAgain(t *testing.T) {
 		"etc/app/to-key.conf":          "-> /etc/ssl/private/server.key",
 		"etc/app/to-hostkey.conf":      "-> ../ssh/ssh_host_ed25519_key",
 		"etc/app/to-root.conf":         "-> /root/notes.txt",
-		"etc/app/to-secret.conf":       "-> /run/secrets/db_password",
+		"etc/app/to-hidden.conf":       "-> /run/secrets/db_password",
 		"etc/app/chain.conf":           "-> chain2.conf",
 		"etc/app/chain2.conf":          "-> /etc/gshadow",
 		"etc/app/to-vendor.conf":       "-> /usr/share/app/defaults.conf",
@@ -313,7 +313,7 @@ func TestSymlinkTargetsAreCheckedAgain(t *testing.T) {
 		"/etc/app/to-hostkey.conf":    "deny list",
 		"/etc/app/chain.conf":         "deny list",
 		"/etc/app/to-root.conf":       "outside the allowed paths",
-		"/etc/app/to-secret.conf":     "outside the allowed paths",
+		"/etc/app/to-hidden.conf":     "outside the allowed paths",
 		"/etc/linkdir/notes.txt":      "outside the allowed paths",
 	}
 	var reqs []model.FactRequest

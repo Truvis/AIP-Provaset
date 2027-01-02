@@ -241,16 +241,20 @@ func (f Finding) StatusAt(now time.Time) FindingState {
 func (f Finding) Shown() model.Verdict { return ShownVerdict(f.Verdict, f.Origin) }
 
 // Urgency orders open findings: known exploited ones first unless the machine
-// was found not to be exposed, then by shown verdict, then by priority. A
-// higher number is more urgent. The store keeps the value in a column, so a list can
+// was found not to be exposed, then by shown verdict, then those whose detection a person
+// has read (read), then by priority. So nobody can put findings that no person has looked at
+// before the others of the same weight, however many there are. A higher number is more urgent. The store keeps the value in a column, so a list can
 // be sorted without computing it.
-func Urgency(v model.Verdict, priority model.Level, kev bool) int {
+func Urgency(v model.Verdict, priority model.Level, kev, read bool) int {
 	i := slices.Index(byUrgency, v)
 	if i < 0 {
 		return 0
 	}
 	n := (len(byUrgency) - i) * 10
 	n += max(priority.Rank(), 0)
+	if v == model.VerdictExposed && !read {
+		n -= 5 // between this verdict and the next one
+	}
 	if kev && v != model.VerdictAffectedNotExposed {
 		n += 100
 	}
@@ -580,6 +584,10 @@ type FindingDetail struct {
 	// Detection is the active version of the detection, nil when it left the
 	// content. The chain of checks takes its conditions and quotes from it.
 	Detection *model.Detection `json:"-"`
+	// Automatic is true when that detection is one that a program has made and that no
+	// person has read. Its words, links and settings are then shown with
+	// AutomaticDetection directly above them, and its links are no links.
+	Automatic bool `json:"automatic_detection,omitempty"`
 	// Chain is how the verdict was reached: version, condition, mitigation,
 	// each with what was read, what could not be read and what the vendor
 	// says. Text in it comes from the machine and from content.
@@ -767,6 +775,9 @@ type EarlierFinding struct {
 	DetectionID string
 	Origin      Origin
 	Fix         Fix
+	// Added is true when only a detection of the part that may only add has made it
+	// (scan.Earlier).
+	Added bool
 }
 
 // FindingWriter changes findings. Every event it writes also writes the

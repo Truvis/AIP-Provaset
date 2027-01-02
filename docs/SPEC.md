@@ -563,9 +563,11 @@ A program writes checks every day, and GitHub publishes them without a person (`
 
 **Off and on.** Without a key in `only-add/` nothing is asked for, and a copy from before does not count any more. A copy whose key was taken out does not count either. The part can come from another place than the first one: `content.added_source` in the configuration, `--added-source` on the command line. So a scanner whose version data is made on its own machine can take the checks from GitHub.
 
-**The index** has empty `revoked`, `withdrawn`, `revoked_rows`, `bundles`, `platforms` and `retired`, at most 2,000 entries, and is valid for at most 31 days. Its `content_version` is the minute in which it was made (seconds since 1970, divided by 60), and it cannot be from the future by more than a day. So nobody who has the key for a while can take a version that no later index reaches. An index that breaks a rule is refused as a whole, and the last good copy stays in use.
+**The index** has empty `revoked`, `withdrawn`, `revoked_rows`, `bundles`, `platforms` and `retired`, at most 2,000 entries, and is valid for at most 31 days. Its `content_version` is the minute in which it was made (seconds since 1970, divided by 60), and it cannot be from the future by more than a day. So nobody who has the key for a while can take a version that no later index reaches. An index past its date is refused, so that nobody brings back an old copy with every false check that was taken out since. An index that breaks a rule is refused as a whole, and the last good copy stays in use, also past its own date: it is never dropped because nothing newer came, and the report, the table and the console say that it is out of date.
 
-**A detection** in it is not loaded when its id is no CVE, when `reviewed_by` or `approved_by` names anybody, when `authored_by` is `human`, with `may_lower`, with tier `T1`, or with `probes`. It is not loaded either when the first part has an entry for the id, answers for it under an alias, or has taken it back. So a person settles a flaw by putting the detection into the first part, and stops an automatic one by revoking its id there.
+**How much.** More new entries than 24, and 12 for each day since the copy in use, are refused like a broken rule. The first copy has no such limit, and a person lets a jump in by taking the key out, pulling, and putting it back. Of files with more than 64 MB together the newest flaws are loaded and the others are left out, each with its reason. The checks of one file may take 5 seconds, those of all files 2 minutes in one pull. What has passed is remembered, so the next pull goes on there. A whole pull of the part may take 10 minutes. **The first part does not wait for any of this:** the console uses it as soon as it is there, with the added part that was in use before.
+
+**A detection** in it is not loaded when its id is no CVE, when `reviewed_by` or `approved_by` names anybody, when `authored_by` is `human`, with `may_lower`, with tier `T1`, with `probes`, or with a reference that is not `https`. It is not loaded either when the first part has an entry for the id, answers for it under an alias, or has taken it back. So a person settles a flaw by putting the detection into the first part, and stops an automatic one by revoking its id there.
 
 **What it may say about a machine.** It is judged after everything else, with facts of its own, so nothing that it asks for changes what another detection sees.
 
@@ -576,9 +578,19 @@ A program writes checks every day, and GitHub publishes them without a person (`
 | `exposed`, `affected_exposure_unknown` | A finding. One that is there already keeps its package, versions, title and severity, and gets the more urgent of the two verdicts |
 | `version_unknown` | A finding only when nothing else in the content has an answer for the flaw on this machine |
 
-It answers for the CVE of its id and for no alias, it decides about no package, and it ends no finding of an earlier scan that rests on anything else. Findings that only such a detection makes have `reviewed: false` and `review: "made automatically, not reviewed"`. `automatic` of a finding has what the detection says, and `content.added` of a report says which copy was used.
+It answers for the CVE of its id and for no alias, it decides about no package, and it ends a finding only when nothing else has ever made that finding. One that a detection of the first part has made, and that this one has taken over, has `automatic.took_over` and ends as gone, never as repaired. Findings that only such a detection makes have `reviewed: false` and `review: "made automatically, not reviewed"`. `automatic` of a finding has what the detection says, and `content.added` of a report says which copy was used.
 
-**Trouble with the added part costs the added part and nothing else.** A scanner that does not know it never asks for it, and nothing in the first index changes.
+**What of it is shown, and where.**
+
+- Its links stand in `automatic.references` and never among the `references` of a finding. Pages and reports show them as text and not as links.
+- Its words, links and settings stand directly below "Made automatically, not reviewed", on the page of the finding, of the check and in reports. What the first part or the version data says keeps its place, and is never replaced by them.
+- **No setting of it is offered.** The list of fixes and the plan of repairs say that the check names one, and lead to its page. The commands that a page offers are made by the program from the names of installed packages and of one file, as for every other finding. An update that only such checks name is marked.
+- **"Used in attacks" is a fact of the list of CISA.** When only the detection says so, `automatic.says_exploited` is set and the page names who says it. When more than 50 of them say it without an entry in that list, none of these claims counts.
+- A list shows findings of detections that nobody has read behind the others of the same verdict.
+
+**Secrets.** No detection, of either part, can request a file that is there to hold a secret: keys, `*.secrets`, `*-secrets`, files with "secret", "credential" or "passwd" in the name other than `passwd` itself, and the folders of WireGuard, IPsec, TLS keys and NetworkManager. Of what an added detection has read from a file, a report shows switches, numbers, addresses, paths, and words that stand in its own condition. For all else it says "(set, not shown)". The condition itself is judged with the real value.
+
+**Trouble with the added part costs the added part and nothing else.** A scanner that does not know it never asks for it, and nothing in the first index changes. It has its own share of the time of a machine: a third of what is left, at most 3 minutes. The real tests of the first part (section 7.6) are made before it reads anything, because the connection is closed when its time ends.
 
 **What this does not hold off.** Whoever has the key can write false alarms and false texts, each marked as not reviewed, and can take back what only the key itself has said.
 

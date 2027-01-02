@@ -10,10 +10,15 @@
 # checks into the configuration, and starts the console again. From then on the
 # console looks for new ones by itself.
 #
+# Start it again when a key was stolen or replaced ("git pull" first): a key that
+# is no longer in this project directory is taken off the console, and what it has
+# signed does not count any more.
+#
 #   --source ADDRESS   where the checks are. Default: the branch content-live of
 #                      the repository that this project directory came from
-#   --off              take the address and the keys out again. Checks that are
-#                      here already stay until their date is over, two weeks
+#   --off              take the address and the keys out again. The checks are
+#                      gone when the console has started again, and the next scan
+#                      retires what only they have found
 #   --dry-run          only say what would be done
 #   --help             this text
 #
@@ -50,7 +55,7 @@ if [ "$off" = no ]; then
     fi
     case $address in https://*) ;; *) fail "The address has to begin with https://." "Look at --source." ;; esac
     case $address in *[!A-Za-z0-9._/:-]*) fail "The address has a character that does not belong there." "Look at --source." ;; esac
-    ls "$keys"/add-*.json >/dev/null 2>&1 || fail "There is no key in content/keys/only-add yet." "scripts/make-signing-keys.sh makes one. Then \"git pull\" brings it here."
+    ls "$keys"/add-*.json >/dev/null 2>&1 || fail "There is no key in content/keys/only-add yet." "scripts/make-signing-keys.sh makes one. Then \"git pull\" brings it here. To take a key off the console that it still trusts: --off"
 fi
 
 # write_address <file> <address or nothing> puts the line below "  source:" of the part "content:", or takes it out.
@@ -74,6 +79,12 @@ if [ "$off" = yes ]; then
     rm -rf -- "$DATA_DIR/trust/only-add"
 else
     mkdir -p "$DATA_DIR/trust/only-add"
+    for key in "$DATA_DIR/trust/only-add"/*; do
+        if [ -e "$key" ] && [ ! -e "$keys/${key##*/}" ]; then
+            rm -f -- "$key"
+            say "The key ${key##*/} is not in this project directory any more. The console does not trust it any more either."
+        fi
+    done
     for key in "$keys"/add-*.json; do
         cp -- "$key" "$DATA_DIR/trust/only-add/"
         chmod 0644 "$DATA_DIR/trust/only-add/${key##*/}"

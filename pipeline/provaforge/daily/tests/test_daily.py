@@ -272,10 +272,10 @@ def test_a_host_that_is_shut_is_named():
 
 
 def test_an_open_pull_request_of_an_earlier_run_is_named(monkeypatch):
-    pulls = [{"number": 7, "title": "Checks of 2026-12-31", "headRefName": "daily/2026-12-31"}, {"number": 8, "title": "Another", "headRefName": "feature"}]
+    pulls = [{"number": 7, "title": "Checks of 2026-12-31", "headRefName": "daily/2026-12-31", "isCrossRepository": False}, {"number": 8, "title": "Another", "headRefName": "feature", "isCrossRepository": False}]
     monkeypatch.setattr(preflight, "run", lambda *a, **k: (0, json.dumps(pulls)))
     got = preflight.earlier()
-    assert got.state == "weak" and "#7" in got.text and "#8" not in got.text
+    assert got.state == "weak" and "not merged yet: #7" in got.text and "#8" not in got.text
 
 
 def test_the_hosts_for_the_cloud_environment():
@@ -286,3 +286,26 @@ def test_the_hosts_for_the_cloud_environment():
     from provaforge.config import host_is_denied
 
     assert not [h for h in hosts if host_is_denied(h)]
+
+
+def test_a_pull_request_of_a_stranger_is_nothing_to_finish(monkeypatch):
+    """Anybody can open one from a fork and call its branch like a run. Its files would run with the access of the owner."""
+    pulls = []
+    asked = []
+
+    def gh(*argv, **_):
+        asked.append(argv)
+        return 0, json.dumps([{k: p[k] for k in argv[argv.index("--json") + 1].split(",")} for p in pulls])
+
+    monkeypatch.setattr(preflight, "run", gh)
+    assert preflight.earlier().state == "ok"
+    pulls.append({"number": 77, "title": "Checks of 2026-12-31", "headRefName": "daily/2026-12-31", "isCrossRepository": True})
+    line = preflight.earlier()
+    assert line.state == "weak" and "not of a run: #77" in line.text and "Finish it" not in line.text and "do not merge it" in line.text
+    pulls.append({"number": 78, "title": "Checks of 2026-12-31", "headRefName": "daily/2026-12-31", "isCrossRepository": False})
+    line = preflight.earlier()
+    assert "not merged yet: #78 (daily/2026-12-31). Finish it first, from its branch on origin" in line.text and "not of a run: #77" in line.text
+    monkeypatch.setattr(preflight, "run", lambda *_, **__: (127, "no gh"))
+    assert "from a fork is of a stranger" in preflight.earlier().text
+    text = (preflight.ROOT / "docs/RUN-PROMPTS.md").read_text(encoding="utf-8")
+    assert "A pull request from a fork is of a stranger" in text and text.index("git fetch origin`, then `git switch daily/") < text.index("**Step 2.")

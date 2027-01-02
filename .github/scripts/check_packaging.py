@@ -611,10 +611,10 @@ def check_scripts() -> None:
 # Workflows
 # --------------------------------------------------------------------------
 
-# Workflows that hold a secret: a tag can be moved to other code, a commit cannot.
+# A tag can be moved to other code, a commit cannot. Some workflows hold a secret, and a run
+# without a person merges when the others are green.
 COMMIT_PINNED = re.compile(r"^actions/[A-Za-z0-9_-]+(/[a-z]+)?@[0-9a-f]{40}$")
 LOCKED_INSTALL = re.compile(r"^python -m pip install --require-hashes --only-binary :all: --no-deps -r pipeline/requirements(-signing)?\.lock$")
-PINNED = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@(v[0-9]+\.[0-9]+\.[0-9]+|[0-9a-f]{40})$")
 WRITE_SCOPES_ALLOWED = {
     "ci.yml": set(),
     "content-release.yml": {"contents", "pull-requests"},
@@ -752,12 +752,12 @@ def check_workflows() -> None:
             check(str(job.get("runs-on", "")).startswith("ubuntu-") and not str(job.get("runs-on")).endswith("latest"),
                   f"{name}: job {job_name} must name a runner image version")
 
-        # Actions pinned by version tag, first-party only.
+        # Actions pinned by commit, first-party only.
         for job_name, _job, step in walk_steps(doc):
             uses = step.get("uses")
             if uses is None:
                 continue
-            check(PINNED.match(uses) is not None, f"{name}: {uses} is not pinned to a full version tag")
+            check(COMMIT_PINNED.match(uses) is not None, f"{name}: {uses} is not pinned by commit")
             check(uses.startswith("actions/"), f"{name}: {uses} is not a first-party action")
 
         # Secrets only where expected, and only in the env of a step.
@@ -841,7 +841,7 @@ def check_workflows() -> None:
             if uses:
                 check(uses.startswith("actions/checkout@") and COMMIT_PINNED.match(uses) is not None and step.get("with") == {"persist-credentials": False}, "only-adds.yml: one checkout of the default branch, without a login, and no other action")
             else:
-                check(str(step.get("run", "")).strip() == 'python3 -m provaforge.onlyadds --pull "$PULL" --repo "$REPO"', "only-adds.yml: the program of the default branch judges, and nothing else runs")
+                check(str(step.get("run", "")).strip() == 'python3 -m provaforge.onlyadds --pull "$PULL" --repo "$REPO" --by "$BY"', "only-adds.yml: the program of the default branch judges, and nothing else runs")
 
     # Checks that no person has read: signed after a merge, with a key of their own.
     if "content-added.yml" in docs:

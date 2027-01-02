@@ -1140,7 +1140,7 @@ func (s *Server) scanVersions(ctx context.Context, r *Request, page *scanPage, t
 					verdict = c.Event.Before.Verdict
 				}
 			}
-			row.weight = core.Urgency(core.ShownVerdict(verdict, c.Finding.Origin), c.Finding.Priority, c.Finding.KEV)
+			row.weight = core.Urgency(core.ShownVerdict(verdict, c.Finding.Origin), c.Finding.Priority, c.Finding.KEV, c.Finding.Reviewed)
 			seen[c.Finding.DetectionID+" "+c.Finding.Package] = true
 			rows = append(rows, row)
 		}
@@ -1195,7 +1195,7 @@ func (s *Server) scanVersions(ctx context.Context, r *Request, page *scanPage, t
 			}
 			f, there := known[key]
 			f.DetectionID, f.Title, f.Verdict, f.InstalledVersion, f.FixedVersion, f.Package = x.ID, x.Title, x.Verdict, x.InstalledVersion, x.FixedVersion, x.Package
-			row := scanVersion{Finding: f, Before: x.InstalledVersion, Now: x.InstalledVersion, Fixed: newVersions(x.InstalledVersion, x.FixedVersion), weight: core.Urgency(f.Shown(), f.Priority, f.KEV)}
+			row := scanVersion{Finding: f, Before: x.InstalledVersion, Now: x.InstalledVersion, Fixed: newVersions(x.InstalledVersion, x.FixedVersion), weight: core.Urgency(f.Shown(), f.Priority, f.KEV, f.Reviewed)}
 			if there {
 				row.Href = "/findings/" + f.ID
 			}
