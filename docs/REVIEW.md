@@ -1089,3 +1089,14 @@ One virtual machine with the 360 packages of a small server, once with each kern
 - The ordinary account gets "Not checked" for 35 more while a service runs that has its own view of the disks and that it may not look into. That was so in one of its two scans.
 - A program of BPF had a second function (`cut_last`, of systemd-networkd) that the scanner took for a program of somebody else. So 21 flaws were "Not checked" on every machine with this service.
 - Then own networks were switched off on the machine, and root made a bond and installed fuse3 and perf. Six flaws went from "Yes" to "Protected", and two that one person alone has read to "Only if". The flaw in TLS and the two in FUSE stayed "Yes", because an account still gets there, and it was tried. With the lines of before they would have been "Only if".
+
+**The answers for the next kernel and the daily run become one.** Each was tested alone. What was wrong only when they stood together:
+
+| What | Now | Test |
+| --- | --- | --- |
+| A scanner 0.6.0 takes the new file about what flaws take for a broken one | The file has the version 1.1, and an index with it asks for engine 0.7.0 | test_which_engine_the_index_asks_for, TestOlderEngineAndWhatWasCarried |
+| A run that works with the account of the owner could have brought an answer "Protected" into `main` with a green check | The branch `readings/` is red until the owner has approved it, or brings it in from another branch | test_what_readers_of_a_run_say_about_a_kernel_is_for_the_owner |
+| A check that no person has read, beside a line that was read for another build of the kernel | The line counts, and the flaw stays "Not checked" | TestACheckThatNobodyHasReadTakesNothingAway |
+
+- The program of `main` and this one pulled the same signed content, first with the file of `main` and then with the new one. At the second one 0.6.0 said "content needs a newer engine: the index needs engine 0.7.0, this is 0.6.0", and kept the first.
+- The job about a new kernel was started on Debian's real sources, with the answers of `main` and 6.12.124-1 as a kernel that nobody had read. It took 4 minutes and 36 seconds. Of 90 flaws that code could not carry, 70 were ones for readers, 14 have no known place in the code, and 6 have too much of it to show. The first twelve folders had between 11 and 208 kB. The answers of the two readers were played: no agent has read for it yet, and no pull request of this kind was ever opened on GitHub.
