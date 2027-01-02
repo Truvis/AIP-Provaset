@@ -84,7 +84,8 @@ def gather(what: Plan, program: str, downloads: Downloads, symbols: dict[str, bu
     again = packets.build(old, page, what.systems, trees, sights, work, home, kept)
     secret = []
     for k in hidden:
-        secret += packets.build([Flaw(program, k.cve, {k.system: trees[k.system].package})], {k.cve: _only(page[k.cve], what.systems[k.system], trees[k.system].package)}, {k.system: what.systems[k.system]}, {k.system: trees[k.system]}, sights, work, home, kept)
+        one = packets.build([Flaw(program, k.cve, {k.system: trees[k.system].package})], page, what.systems, trees, sights, work, home, kept)
+        secret += [c for c in one if k.system in c.at]  # with all of its systems, so that nothing sets it apart from the others
     made: dict[str, built.Built] = {}
     for system, tree in trees.items():
         if any(path.endswith(built.COMPILED) for path in tree.raw):
@@ -94,6 +95,10 @@ def gather(what: Plan, program: str, downloads: Downloads, symbols: dict[str, bu
                 info(f"{program}, {system}: {exc}")
     nothing = [c.cve for c in some if not c.page.text and not c.page.posts and not c.repairs]  # a number, and no word about it anywhere
     code, left = _answer(what, program, [c for c in some if c.cve not in nothing], trees, sights, made)
+    # No system has a place for these: the repair is unknown, or it is in code that a program takes from another source. A reader
+    # would have the description alone, and that is where wrong answers come from.
+    unseen = [c for c in left if not c.files]
+    left = [c for c in left if c.files]
     carried = _carry(what, program, again, trees, data)
     where = {(program, path): found for path, found in built.names(made, {spot.block.path for c in [*some, *secret] for mine in c.spots.values() for spot in mine}).items()}
     letters = what.letters
@@ -105,7 +110,7 @@ def gather(what: Plan, program: str, downloads: Downloads, symbols: dict[str, bu
     within = {c.cve: {s: found for s in c.at if (found := by_code.packages_with(c, s, trees[s], made.get(s)))} for c in [*left, *secret]}
     about = {
         "program": program, "versions": {s: {"package": t.package, "version": t.version} for s, t in trees.items()}, "home": home, "broken": {s: t.broken for s, t in trees.items() if t.broken},
-        "symbols": {s: b.whole for s, b in made.items()}, "asked": len(flaws), "proven_apart": len(what.fresh[program]) - len(flaws), "nothing_to_read": nothing, "gone": sorted({f.cve for f in flaws} - {c.cve for c in some}), "findings": sum(len(c.at) for c in some),
+        "symbols": {s: b.whole for s, b in made.items()}, "asked": len(flaws), "proven_apart": len(what.fresh[program]) - len(flaws), "nothing_to_read": nothing, "no_code": [{"cve": c.cve, "systems": list(c.at), "repair": [[r.how, r.where] for r in c.repairs], "lost": sorted({x for p in c.places.values() for x in p.lost})[:6]} for c in unseen], "gone": sorted({f.cve for f in flaws} - {c.cve for c in some}), "findings": sum(len(c.at) for c in some),
         "by_code": code, "carried": carried, "read_elsewhere": sum(len(c.at) for c in again), "left": [_meta(c, within) for c in left], "packets": [],
         "texts": {} if len(left) >= OWN_PACKET else {c.cve: {"text": alone.flaw(c, {}), "code": alone.code([c])} for c in left},
         "sections": [] if len(left) >= OWN_PACKET else [{"flaws": [c.cve for c in group], "text": packets.part(alone, group)} for group in packets.neighbours(alone, left)],
@@ -116,7 +121,7 @@ def gather(what: Plan, program: str, downloads: Downloads, symbols: dict[str, bu
         conditions, users = whole.known_conditions(data), whole.packages_of_conditions(data)
         for number, group in enumerate(packets.divide(left, together), 1):
             name = f"{program}-{number}"
-            extra = shelf.pick(name, [program], {c.cve for c in left}, {f"{program}/{c.cve}/{s}" for c in secret for s in c.at}) if shelf else []
+            extra = shelf.pick(name, [program], {c.cve for c in left}, {k.key for k in hidden if any(c.cve == k.cve for c in secret)}) if shelf else []
             mine = [*group, *(c for c in secret if any(c.cve == k.cve and k.system in c.at for k in extra))]
             one = packets.write_up(name, mine, {(program, s): t for s, t in trees.items()}, together, conditions, users)
             packets.write(one, work, {(program, s): t for s, t in trees.items()}, letters, within, guarded=bool(extra))
@@ -128,13 +133,6 @@ def gather(what: Plan, program: str, downloads: Downloads, symbols: dict[str, bu
         shutil.rmtree(repository.place, ignore_errors=True)
     shutil.rmtree(work / "upstream", ignore_errors=True) if not any((work / "upstream").glob("*.git")) else None
     return about
-
-
-def _only(page: pages.Page, where: sources.System, package: str) -> pages.Page:
-    """A page of a flaw with a known answer, without what would show that it is not open any more."""
-    from dataclasses import replace
-
-    return replace(page, debian={}, ubuntu={})
 
 
 def _meta(case: Case, within: dict[str, dict[str, list[str]]]) -> dict[str, Any]:
@@ -198,7 +196,8 @@ def pack(what: Plan, *, data: Path = whole.DATA) -> list[dict[str, Any]]:
     secret: dict[str, dict[str, Any]] = {}
     if shelf:
         for path in sorted(shelf.path.with_suffix(".texts").glob("*.json")):
-            secret |= {f"{path.stem}/{cve}/{one['groups'][0][0]}": one for cve, one in read_json(path).items()}
+            there = read_json(path)
+            secret |= {k.key: there[k.cve] for k in shelf.all if k.package == path.stem and k.cve in there}
     sections.sort(key=lambda one: (_kind([f for cve in one["flaws"] for f in metas[cve]["files"]]), metas[one["flaws"][0]]["program"]))
     groups: list[list[dict[str, Any]]] = []
     for one in sections:
@@ -287,6 +286,7 @@ def count(what: Plan, cents: float = 12.0) -> dict[str, Any]:
         out["not_open_today"] += len(about["gone"])
         out["nothing_to_read"] += len(about["nothing_to_read"])
         out["proven_apart"] += about["proven_apart"]
+        out["code_not_found"] += len(about["no_code"])
         out["findings"] += about["findings"]
         out["answered_by_code"] += len(whole_by_code)
         out["findings_by_code"] += len(about["by_code"])
@@ -295,7 +295,6 @@ def count(what: Plan, cents: float = 12.0) -> dict[str, Any]:
         out["flaws_left"] += len(about["left"])
         out["findings_left"] += sum(len(g) for m in about["left"] for g in m["groups"])
         out["same_code_in_several"] += sum(any(len(g) > 1 for g in m["groups"]) for m in about["left"])
-        out["without_a_place"] += sum(not m["files"] for m in about["left"])
         for m in about["left"]:
             why[m["repair"][0][0] if m["repair"] else "none"] += 1
         for o in about["by_code"]:
@@ -327,7 +326,7 @@ def run(what: Plan, now: datetime, *, only: list[str] | None = None, offline: bo
             except (FeedError, PipelineError, MemoryError) as exc:
                 say(f"{program}: left out: {str(exc)[:300]}")
                 continue
-            say(f"{program}: {about['asked']} flaws, {len(about['gone'])} not open today, {len(about['by_code'])} findings by code, {len(about['left'])} for readers, {sum(not m['files'] for m in about['left'])} without a place" + (f", packets {', '.join(p['name'] + ' ' + str(p['tokens']) + ' tokens' for p in about['packets'])}" if about["packets"] else ""))
+            say(f"{program}: {about['asked']} flaws, {len(about['gone'])} not open today, {len(about['by_code'])} findings by code, {len(about['left'])} for readers, {len(about['no_code'])} whose code nobody finds" + (f", packets {', '.join(p['name'] + ' ' + str(p['tokens']) + ' tokens' for p in about['packets'])}" if about["packets"] else ""))
     finally:
         downloads.close()
 

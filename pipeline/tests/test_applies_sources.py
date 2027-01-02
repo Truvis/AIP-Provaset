@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import hashlib
+import gzip
 import io
+import json
 import lzma
 import struct
 import tarfile
+from datetime import datetime, timezone
 
 import httpx
 import pytest
 
-from provaforge.applies import built, by_code, cases, choice, pages, repairs, sources
+from provaforge import config
+from provaforge.applies import built, by_code, cases, choice, make, packets, pages, repairs, sources
 from provaforge.bundles.download import Downloads
 from provaforge.bundles.model import FeedError
 
@@ -58,7 +62,7 @@ def tar(files: dict[str, str], mode: str) -> bytes:
 class Archive:
     """The part of an archive that holds one source package."""
 
-    def __init__(self, version: str, files: dict[str, str], patches: dict[str, str] | None = None, *, packages: str = "relpd deb net optional arch=any") -> None:
+    def __init__(self, version: str, files: dict[str, str], patches: dict[str, str] | None = None, *, packages: str = "relpd deb net optional arch=any", system: str = "debian-12") -> None:
         debian = {"debian/control": "Source: relpd\n", "debian/rules": "#!/usr/bin/make -f\n%:\n\tdh $@\n"}
         if patches:
             debian |= {"debian/patches/series": "".join(f"{name}\n" for name in patches), **{f"debian/patches/{name}": text for name, text in patches.items()}}
@@ -66,8 +70,8 @@ class Archive:
         self.files = {f"https://deb.debian.org/debian/pool/main/r/relpd/{name}": raw for name, raw in parts.items()}
         sums = "".join(f" {hashlib.sha256(raw).hexdigest()} {len(raw)} {name}\n" for name, raw in parts.items())
         entry = f"Package: relpd\nBinary: relpd, relpd-doc\nVersion: {version}\nPackage-List:\n {packages}\n relpd-doc deb doc optional arch=all\nChecksums-Sha256:\n{sums}Directory: pool/main/r/relpd\n"
-        for where in sources.system("debian-12").lists():
-            self.files[where[1]] = lzma.compress((entry if where[1].endswith("bookworm/main/source/Sources.xz") else "").encode())
+        for number, where in enumerate(sources.system(system).lists()):
+            self.files[where[1]] = lzma.compress((entry if number == 0 else "").encode())
 
     def downloads(self, path) -> Downloads:
         answer = lambda request: httpx.Response(200, stream=httpx.ByteStream(self.files[str(request.url)])) if str(request.url) in self.files else httpx.Response(404)  # noqa: E731
@@ -125,6 +129,17 @@ def test_a_commit_that_brought_the_flaw_in_is_no_repair():
     assert repairs.commits_of(page) == [("https://github.com/a/b", "2" * 40)]
 
 
+@pytest.mark.parametrize(("address", "told"), [
+    ("https://git.busybox.net/busybox/commit/archival?id=3fb6b31c7166", ("https://git.busybox.net/busybox", "3fb6b31c7166")),
+    ("https://git.savannah.nongnu.org/cgit/dmidecode.git/commit/?id=d8cfbc808f38", ("https://git.savannah.gnu.org/git/dmidecode.git", "d8cfbc808f38")),
+    ("https://sourceware.org/git/?p=glibc.git;a=commit;h=0123456789ab", ("https://sourceware.org/git/glibc.git", "0123456789ab")),
+    ("https://gitlab.com/gnutls/gnutls/-/commit/0123456789abcdef", ("https://gitlab.com/gnutls/gnutls", "0123456789abcdef")),
+    ("https://example.com/a/b/commit/0123456789abcdef", None),
+])
+def test_the_address_of_a_commit(address, told):
+    assert repairs.commits_of(pages.Page("2099-0007", addresses=[address])) == ([told] if told else [])
+
+
 @pytest.mark.parametrize(("file", "text", "home"), [
     ("debian/upstream/metadata", "Bug-Database: https://github.com/x/wrong/issues\nRepository: https://gitlab.freedesktop.org/xorg/lib/libX11.git\n", "https://gitlab.freedesktop.org/xorg/lib/libX11"),
     ("debian/watch", "version=4\nhttps://github.com/fail2ban/fail2ban/tags .*/v?(\\d\\S+)\\.tar\\.gz\n", "https://github.com/fail2ban/fail2ban"),
@@ -158,6 +173,12 @@ def test_where_a_flaw_is_and_what_leads_there(tmp_path):
     assert [s.block.name for s in case.spots["debian-12"]] == ["parse"] and [(n, b.name) for n, b in place.way] == [(1, "relp_take"), (2, "main")] and place.whole
 
 
+def test_the_same_file_under_another_directory():
+    paths = ["cpan/libnet/lib/Net/Cmd.pm", "cpan/CPAN/lib/CPAN/Cmd.pm", "engine/pkg/a.go", "cli/pkg/a.go"]
+    assert cases.elsewhere("lib/Net/Cmd.pm", paths) == "cpan/libnet/lib/Net/Cmd.pm"
+    assert cases.elsewhere("pkg/a.go", paths) is None and cases.elsewhere("lib/b.pm", paths) is None
+
+
 def test_a_place_that_is_in_no_function(tmp_path):
     lines = [f"failregex{n} = ^bad {n}$" for n in range(60)]
     tree = Archive("1-1", {"filter.conf": "\n".join(lines) + "\n"}).tree(tmp_path)
@@ -189,22 +210,36 @@ def test_code_that_moved_to_another_file_is_in_the_source(tmp_path):
         assert by_code.not_here(case, "debian-12", tree, sight, None) is None
 
 
-@pytest.mark.parametrize(("where", "whole", "says"), [
-    ({"main.c": {"relpd"}}, True, True),
-    ({"main.c": {"relpd"}, "relp.c": {"relpd"}}, True, False),
-    ({"main.c": {"relpd"}}, False, False),  # the symbols of one package were not there
+LONG_CODE, LONG_REPAIR = CODE.replace("parse(", "relp_parse_it("), REPAIR.replace("int parse(", "int relp_parse_it(")
+
+
+@pytest.mark.parametrize(("where", "whole", "strings", "says"), [
+    ({"main.c": {"relpd"}}, True, b"main\0other\0", True),
+    ({"main.c": {"relpd"}, "relp.c": {"relpd"}}, True, b"main\0", False),
+    ({"main.c": {"relpd"}}, False, b"main\0", False),  # the symbols of one package were not there
+    ({"all.c": {"relpd"}}, True, b"main\0relp_parse_it\0", False),  # compiled from one file that is made of all others, as sqlite3 is
 ])
-def test_code_that_is_in_no_program(tmp_path, where, whole, says):
-    tree = Archive("1-1", {"relp.c": CODE}).tree(tmp_path)
-    case, sight = case_of(tree)
-    said = by_code.not_here(case, "debian-12", tree, sight, built.Built(where, whole))
+def test_code_that_is_in_no_program(tmp_path, where, whole, strings, says):
+    tree = Archive("1-1", {"relp.c": LONG_CODE}).tree(tmp_path)
+    case, sight = case_of(tree, diff=LONG_REPAIR)
+    said = by_code.not_here(case, "debian-12", tree, sight, built.Built(where, whole, [strings]))
     assert (said is not None) is says and (not says or said.why == by_code.NO_PROGRAM)
 
 
 def test_a_file_that_another_one_takes_in_is_not_called_absent(tmp_path):
     tree = Archive("1-1", {"relp.c": CODE, "all.c": '#include "relp.c"\n'}).tree(tmp_path)
-    assert not built.Built({"all.c": {"relpd"}}, True).not_in("relp.c", tree)
-    assert not built.Built({"all.c": {"relpd"}}, True).not_in("relp.h", tree), "a header is in no program by its name"
+    names = ["relp_take_it"]
+    assert not built.Built({"all.c": {"relpd"}}, True).not_in("relp.c", tree, names)
+    assert not built.Built({"all.c": {"relpd"}}, True).not_in("relp.h", tree, names), "a header is in no program by its name"
+    alone = Archive("1-1", {"relp.c": CODE}).tree(tmp_path / "b")
+    assert built.Built({"all.c": {"relpd"}}, True).not_in("relp.c", alone, names) and not built.Built({"all.c": {"relpd"}}, True).not_in("relp.c", alone, ["take"])
+
+
+def test_a_program_in_go_can_have_code_of_another_source(tmp_path):
+    tree = Archive("1-1", {"main.go": "package main\n"}).tree(tmp_path)
+    diff = "--- a/ssh/gss.go\n+++ b/ssh/gss.go\n@@ -1,2 +1,2 @@ func parseGSSAPIPayload(b []byte) {\n-\ta()\n+\tb()\n \tc()\n"
+    case, sight = case_of(tree, diff=diff)
+    assert by_code.not_here(case, "debian-12", tree, sight, None) is None
 
 
 def test_the_package_with_the_file_has_to_be_installed(tmp_path):
@@ -254,6 +289,36 @@ def test_rules_that_switch_the_symbols_off(tmp_path):
     assert not symbols.of(tree).whole
 
 
+@pytest.mark.parametrize(("other", "whole"), [
+    (None, False),  # krb5: the library has its symbols in a package with another name, and nobody knows it
+    (b"\x7fELF\x02\x01 a program", False),
+    (b"#!/bin/sh\n", True),
+])
+def test_a_package_without_symbols_must_have_no_program(tmp_path, monkeypatch, other, whole):
+    """A source with two packages, and symbols for one of them."""
+    site = Archive("1-1", {"relp.c": CODE}, packages="relpd deb net optional arch=any\n librelp3 deb libs optional arch=any")
+
+    def deb(name: str, raw: bytes) -> bytes:
+        data = tar({}, "w:xz") if not raw else None
+        out = io.BytesIO()
+        with tarfile.open(fileobj=out, mode="w:xz") as archive:
+            member = tarfile.TarInfo(f"./{name}")
+            member.size = len(raw)
+            archive.addfile(member, io.BytesIO(raw))
+        data = data or out.getvalue()
+        return b"!<arch>\n" + b"data.tar.xz".ljust(16) + b"0".ljust(12) + b"0".ljust(6) + b"0".ljust(6) + b"100644".ljust(8) + str(len(data)).encode().ljust(10) + b"`\n" + data
+
+    symbols = deb("usr/lib/debug/.build-id/ab/cd.debug", program("main.c"))
+    lists = built._lists(sources.system("debian-12"))
+    entry = f"Package: relpd-dbgsym\nSource: relpd\nVersion: 1-1\nFilename: pool/main/r/relpd/relpd-dbgsym_1-1_amd64.deb\nSize: {len(symbols)}\nSHA256: {hashlib.sha256(symbols).hexdigest()}\n"
+    site.files |= {url: lzma.compress(entry.encode() if n == 0 else b"") for n, (_, url) in enumerate(lists)}
+    site.files[f"{lists[0][0]}/pool/main/r/relpd/relpd-dbgsym_1-1_amd64.deb"] = symbols
+    if other is not None:
+        site.files["https://deb.debian.org/debian/pool/main/r/relpd/librelp3_1-1_amd64.deb"] = deb("usr/lib/librelp.so.3", other)
+    found = built.Symbols(site.downloads(tmp_path / "symbols"), sources.system("debian-12")).of(site.tree(tmp_path))
+    assert found.whole is whole and found.packages("main.c") == ["relpd"] and any(b"main.c" in text for text in found.strings)
+
+
 # --- what is open -------------------------------------------------------------------------------------
 
 
@@ -286,3 +351,43 @@ def test_an_archive_with_a_source_of_another_form(tmp_path):
     site.files[name] = lzma.compress(lzma.decompress(site.files[name]).replace(b"Directory: pool/", b"Directory: ../pool/"))
     with pytest.raises(FeedError, match="another form"):
         site.tree(tmp_path)
+
+
+# --- from "what is open" to the folders ------------------------------------------------------------------
+
+
+PAGE = """<table><tr><td><b>Description</b></td><td>relpd reads too far when it takes a message.</td></tr></table><h2>Vulnerable and fixed packages</h2><p>x</p><table><tr><th>Source Package</th></tr>
+<tr><td><a href="x">relpd</a> (<a href="y">PTS</a>)</td><td>bookworm</td><td>1-1</td><td>vulnerable</td></tr><tr><td></td><td>trixie</td><td>1-2</td><td>fixed</td></tr></table>"""
+
+
+def test_one_flaw_from_the_version_data_to_the_folders_of_two_readers(tmp_path, monkeypatch):
+    main = "int relp_take(const char *);\nint main(void)\n{\n\treturn relp_take(\"\");\n}\n"
+    old, new = Archive("1-1", {"relp.c": LONG_CODE, "main.c": main}), Archive("1-2", {"relp.c": LONG_CODE, "main.c": main}, {"CVE-2099-0007.patch": LONG_REPAIR}, system="debian-13")
+    old.files = new.files | old.files
+    packed = io.BytesIO()
+    with tarfile.open(fileobj=packed, mode="w:xz"):
+        pass
+    old.files |= {"https://security-tracker.debian.org/tracker/CVE-2099-0007": PAGE.encode(), "https://security-tracker.debian.org/tracker/CVE-2099-0008": PAGE.replace("relpd reads too far when it takes a message.", "").encode(), config.UBUNTU_OSV_ARCHIVE_URL: packed.getvalue()}
+    for system in ("debian-12", "debian-13"):
+        old.files |= {url: lzma.compress(b"") for _, url in built._lists(sources.system(system))}
+    for system, version, row in (("debian-12", "1-1", {"unfixed": ["2099-0007", "2099-0008"]}), ("debian-13", "1-2", {"fixed": {"1-2": ["2099-0007"]}})):
+        (tmp_path / "rows").mkdir(exist_ok=True)
+        (tmp_path / "servers").mkdir(exist_ok=True)
+        (tmp_path / "rows" / f"{system}.jsonl.gz").write_bytes(gzip.compress(b"{}\n" + json.dumps({"package": "relpd", "published": [version], **row}).encode() + b"\n"))
+        (tmp_path / "servers" / f"{system}.txt").write_text("relpd relpd\n")
+    monkeypatch.setattr(make, "Downloads", lambda path, **_: old.downloads(path))
+    what = make.plan(tmp_path / "rows", tmp_path / "servers", tmp_path / "work", ["relpd"], 10, ("debian-12", "debian-13"))
+    said: list[str] = []
+    make.run(what, datetime(2099, 1, 2, tzinfo=timezone.utc), say=said.append)
+    assert said == ["relpd: 2 flaws, 0 not open today, 0 findings by code, 1 for readers, 0 whose code nobody finds"]
+    (one,) = make.pack(what)
+    assert one["name"] == "many-1" and one["guarded"] is False, "without known answers it is made, and goes into no lot"
+    first, second = (tmp_path / "work" / "packets" / "many-1" / who for who in packets.READERS)
+    assert sorted(p.name for p in first.iterdir()) == ["README.md", "part-1.md"] == sorted(p.name for p in second.iterdir())
+    part = (first / "part-1.md").read_text()
+    for text in ("### CVE-2099-0007 (relpd), in A", "relpd reads too far when it takes a message.", "Its repair, CVE-2099-0007.patch of relpd 1-2", "+\tif (strlen(text) < 10)", "`relp_parse_it` in `relp.c`", "What leads there: relp_take; before that: main.", "if (!relp_on)"):
+        assert text in part, text
+    assert "strlen" not in part.partition("## The code")[2], "the code is that of the version with the flaw"
+    counted = make.count(what)
+    assert (counted["flaws"], counted["flaws_left"], counted["nothing_to_read"], counted["readings"], counted["dollars_for_two"]) == (2, 1, 1, 2, 0.24)
+    assert make.code_packet(what, datetime(2099, 1, 2, tzinfo=timezone.utc)) is None

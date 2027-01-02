@@ -1,9 +1,14 @@
 """Which files of a source are in which program, from the debug symbols that a distribution keeps beside its packages.
 
-The compiler writes the name of each file into the symbols of the program that it made. So they say for exactly this build in
-which package a flaw can be, and that a file is in none of them. This is what code may call "Not in use" without a reader, and
-so it is said only when all symbols of the package were read. debhelper makes them for every package that has a compiled program,
-unless the rules of the package switch that off: then nothing is said.
+The compiler writes the name of each file into the symbols of the program that it made, and the name of each function. So they
+say for exactly this build in which package a flaw can be, and that it is in none of them. This is what code may call "Not in
+use" without a reader, and it went wrong three times on real packages before it held:
+
+- krb5 puts the symbols of its libraries into a package with another name. So every package that is built for a processor has to
+  have its symbols, and one without them is fetched: it may have no program in it.
+- sqlite3 is compiled from one file that is made of all others. So the name of a file is not enough. None of the functions of the
+  repair may stand in the symbols either.
+- A file can be taken in by another one with #include, which comes to the same.
 
 Ubuntu keeps its symbols on a site that answers without https alone. They are not fetched, and so code says nothing about builds of Ubuntu.
 """
@@ -32,6 +37,8 @@ MAX_LIST = 64 * 1024 * 1024
 MAX_SYMBOLS = 40 * 1024 * 1024  # of one source package, all together. Those of a database are ten times as large, and are left out
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _SWITCHED_OFF = re.compile(r"no-automatic-dbgsym|noautodbgsym|nostrip")
+# Packages with headers and libraries to build with, documents and descriptions.
+_NO_PROGRAM = re.compile(r"-dev$|-doc$|^gir1\.2-")
 COMPILED = (".c", ".cc", ".cpp", ".cxx")
 
 
@@ -41,16 +48,20 @@ class Built:
 
     where: dict[str, set[str]] = field(default_factory=dict)  # the end of a path, or its last name, to the packages
     whole: bool = False  # the symbols of every package with programs were read
+    strings: list[bytes] = field(default_factory=list)  # the names of everything in the programs
 
     def packages(self, path: str) -> list[str]:
         """The packages that have a file, as far as the symbols say so."""
         return sorted(self.where.get(path) or self.where.get(path.rpartition("/")[2], ()))
 
-    def not_in(self, path: str, tree: Tree) -> bool:
-        """Whether code shows that no program of this build has a file. A file that another one takes in is in that one, and a
-        header is nowhere, so nothing is said about these."""
+    def not_in(self, path: str, tree: Tree, names: Iterable[str]) -> bool:
+        """Whether code shows that no program of this build has a file with these functions. A file that another one takes in is in
+        that one, and a header is nowhere, so nothing is said about these. Without a function nobody knows what to look for."""
         last = path.rpartition("/")[2]
-        if not self.whole or not path.endswith(COMPILED) or last in self.where:
+        names = [name for name in names if len(name) > 5]
+        if not self.whole or not names or not path.endswith(COMPILED) or last in self.where:
+            return False
+        if any(name.encode() in text for name in names for text in self.strings):
             return False
         named = re.compile(rb'^[ \t]*#[ \t]*include[ \t]*["<][^">\n]*' + re.escape(last.encode()) + rb'[">]', re.M)
         return not any(named.search(raw) for raw in tree.raw.values())
@@ -96,7 +107,8 @@ class Symbols:
         for name, (url, sha, _) in found.items():
             stored = self._downloads.get(url, MAX_SYMBOLS, sha256=sha)
             try:
-                files = files_in(self._downloads.path(stored))
+                files, strings = files_in(self._downloads.path(stored))
+                out.strings += strings
             except (FeedError, ValueError, struct.error, IndexError, zlib.error) as exc:
                 info(f"{name} {tree.version}: its symbols cannot be read: {exc}")
                 continue
@@ -108,23 +120,42 @@ class Symbols:
                 parts = [p for p in path.split("/") if p not in ("", ".", "..")]
                 for n in range(1, len(parts) + 1):
                     where["/".join(parts[-n:])].add(name)
-        rules = tree.text("debian/rules") or ""
-        out.where, out.whole = dict(where), seen == found.keys() and not _SWITCHED_OFF.search(rules)
+        rest = {name for name in tree.with_code if not _NO_PROGRAM.search(name)} - seen
+        out.where = dict(where)
+        out.whole = bool(seen) and not _SWITCHED_OFF.search(tree.text("debian/rules") or "") and all(self._without_programs(name, tree) for name in sorted(rest))
         return out
+
+    def _without_programs(self, name: str, tree: Tree) -> bool:
+        """Whether a package without symbols has no program in it. Nobody can tell when it cannot be had."""
+        try:
+            stored = self._downloads.get(f"{tree.address}/{name}_{tree.version.rpartition(':')[2]}_amd64.deb", MAX_SYMBOLS)
+        except FeedError as exc:
+            info(f"{name} {tree.version} has no symbols, and it cannot be looked at: {exc}")
+            return False
+        try:
+            return not any(raw[:4] == b"\x7fELF" or raw[:8] == b"!<arch>\n" for _, raw in packages.deb_files(self._downloads.path(stored), lambda _: True))
+        except FeedError:
+            return False
+        finally:
+            self._downloads.forget(stored)
 
 
 # --- ELF and DWARF, as far as the name of each file ------------------------------------------------
 
 
-def files_in(path: Path) -> set[str]:
-    """The files that the programs of a debug package were made of."""
+def files_in(path: Path) -> tuple[set[str], list[bytes]]:
+    """(the files that the programs of a debug package were made of, the names of everything in them)."""
     parts = dict(packages.deb_files(path, lambda name: name.startswith("usr/lib/debug/")))
     shared = [raw for name, raw in parts.items() if "/.dwz/" in name]  # names that several programs of a package have in common
     out: set[str] = set()
+    strings = []
     for name, raw in parts.items():
-        if "/.dwz/" not in name and raw[:4] == b"\x7fELF":
-            out |= units(raw, next(iter(shared), None))
-    return out
+        if raw[:4] == b"\x7fELF":
+            mine = sections(raw)
+            strings += [mine.get(title, b"") for title in (".debug_str", ".debug_info")]  # a short name stands in the second one itself
+            if "/.dwz/" not in name:
+                out |= units(raw, next(iter(shared), None))
+    return out, strings
 
 
 def sections(raw: bytes) -> dict[str, bytes]:

@@ -16,7 +16,7 @@ For those who make version data. A scanner sees none of it before somebody has r
 Nothing of this changes an answer yet. It is how the answers for Debian 12, Ubuntu 22.04 and Ubuntu 24.04 will be made, and the rest of those for Debian 13.
 
 - **Packets for readers** (`docs/READINGS.md`, `python -m provaforge.applies packets`): up to 80 flaws of one program in a folder, each with its repair, its code in every system side by side and what leads there through the source.
-- **Code answers first** where it can prove it: the code is not in this source, or in no program of the package, as its debug symbols say.
+- **Code answers first** where it can prove it: the code is not in this source, or neither its files nor its functions are in any program of the package, as the debug symbols say.
 - **Two readers, compared by code, and a third one** for everything that could say "Protected" or "Not in use". The answer that lets more in counts.
 - **Known answers are hidden in each packet.** Who calls an open flaw shut is not believed, and the whole packet goes.
 - **No such answer says more than "Only if"** until 300 of its system were drawn by lot, read once more, and none was wrong. The draw can be made again by everybody and cannot be repeated until it fits. Two wrong answers after a release stop all of it.

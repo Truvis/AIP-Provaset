@@ -282,7 +282,7 @@ def hear(number: int, work: Path, now: datetime, *, data: Path, say: Any = print
         conditions = {**said.new, **have}
         shelf = known.shelf()
         hidden = [k for k in shelf.all if f"CVE-{k.cve}" in said.flaws and f"CVE-{k.cve}" not in about["packets"]] if shelf else []
-        verdict = known.judge(hidden, said.flaws, conditions)
+        verdict = known.judge(hidden, said.flaws, conditions, known.letters(hidden, about["groups"], about["letters"]))
         if len(hidden) < about["hidden"] or verdict.shut:
             (folder / "answer.json").rename(folder / f"answer-not-believed-{now:%H%M%S}.json")
             say(f"{folder}: this reader called a known answer calmer than it is. Somebody else has to read it")

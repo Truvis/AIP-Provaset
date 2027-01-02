@@ -78,6 +78,15 @@ def _anchor(lines: list[str], want: list[str], near: int) -> int | None:
     return best if 2 * hits >= len(asked) else None
 
 
+def elsewhere(path: str, paths: list[str]) -> str | None:
+    """The same file under another directory, such as lib/Net/Cmd.pm in cpan/libnet/lib/Net/Cmd.pm: the one that has most of the
+    path in common. None when there is none, or when two are as good."""
+    want = path.split("/")[::-1]
+    common = lambda p: next((n for n, (a, b) in enumerate(zip(want, p.split("/")[::-1], strict=False)) if a != b), min(len(want), p.count("/") + 1))  # noqa: E731
+    some = sorted(((common(p), p) for p in paths if p.rpartition("/")[2] == want[0]), reverse=True)
+    return some[0][1] if some and (len(some) == 1 or some[0][0] > some[1][0]) else None
+
+
 def touched(diff: str, sight: Sight) -> tuple[list[Spot], list[str]]:
     """(what a repair changes in this version, the files and functions of it that are not there)."""
     spots: dict[tuple[str, str, int], Spot] = {}
@@ -95,12 +104,12 @@ def touched(diff: str, sight: Sight) -> tuple[list[Spot], list[str]]:
         if not path or not is_code(path) or outside(path):
             continue
         if path not in paths:
-            same = [p for p in paths if p.rpartition("/")[2] == path.rpartition("/")[2]]
-            if len(same) != 1:
+            found = elsewhere(path, paths)
+            if found is None:
                 if change.old:
                     lost.append(path)
                 continue
-            path = same[0]
+            path = found
         file = sight.file(path)
         if file is None:
             continue
@@ -145,7 +154,7 @@ def find(case: Case, sights: dict[str, Sight]) -> None:
             some, gone = touched(repairs.without_remarks(repairs.code_only(repair.diff)), sight)
             spots += some
             lost += gone
-        if not spots and not case.repairs:
+        if not spots:
             spots, case.named = by_name(" ".join([case.page.text, *case.page.posts.values()]), sight), True
         if len(spots) > MOST_TOUCHED:
             spots = sorted(spots, key=lambda s: -len(s.lines))[:MOST_TOUCHED]

@@ -180,7 +180,7 @@ def make(work, name="openssh-1", flaws=FLAWS, groups=(["debian-13", "debian-12"]
     write_json(place / "packet.json", {
         "name": name, "programs": ["openssh"], "guarded": True, "tokens": 1, "letters": {"debian-13": "A", "debian-12": "B"}, "readers": readers,
         "versions": {"openssh/debian-13": {"package": "openssh", "version": "1:10"}, "openssh/debian-12": {"package": "openssh", "version": "1:9"}},
-        "flaws": {cve: {"program": "openssh", "groups": [list(g) for g in groups] if cve in flaws else [["debian-13"]], "code": {}, "files": ["sshd.c"], "in": within or {}, "repair": [["patch", "x"]]} for cve in every},
+        "flaws": {cve: {"program": "openssh", "groups": [list(g) for g in groups], "code": {}, "files": ["sshd.c"], "in": within or {}, "repair": [["patch", "x"]]} for cve in every},
     })
     known.shelf().note(name, known.shelf().all)
     return place
@@ -279,6 +279,15 @@ def test_known_answers(place, secret, thrown, capsys):
     assert (code == join.THROWN) is thrown and packet.exists() is not thrown and not (data / "packets").exists()
     said = capsys.readouterr().out
     assert not any(cve in said for cve in SECRET), "the screen does not say which it was"
+
+
+def test_a_known_flaw_is_judged_where_it_was_proven():
+    one = known.Known("openssh", "2099-9001", "debian-13", "1", [], True)
+    groups, names = {"CVE-2099-9001": [["ubuntu-24.04", "debian-12"], ["debian-13"]]}, {"CVE-2099-9001": {"debian-12": "A", "debian-13": "B", "ubuntu-24.04": "D"}}
+    where = known.letters([one], groups, names)
+    assert where == {"2099-9001": "B"}
+    said = lambda d, b: {"CVE-2099-9001": answers.Reading({"D": d, "B": b})}  # noqa: E731
+    assert known.judge([one], said([["door-one"]], []), KNOWN, where).right == 1 and known.judge([one], said([], [["door-one"]]), KNOWN, where).shut == 1
 
 
 def test_the_third_reader_is_held_against_them_too(place):

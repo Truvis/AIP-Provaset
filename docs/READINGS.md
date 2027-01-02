@@ -28,15 +28,17 @@ A run of the first step takes half a minute for a program and is long for 100 of
 
 ## 3. What code answers before anybody reads
 
-Only for a repair that is known, never for a guess. Such a line has `"by": "code"`, and waits for the lot like all others.
+Only for a repair that is known, never for a guess, and only for C and C++: a program in Go or Rust has code of other source packages in it. Such a line has `"by": "code"`, and waits for the lot like all others.
 
-- **Not in this source.** No file of the repair is there, in any directory, and none of its functions.
-- **In no program.** The debug symbols of a package name every file that was compiled. All of them were read, and none has a file of the repair. Ubuntu keeps its symbols on a site without https, so this is said for Debian alone.
+- **Not in this source.** No file of the repair is there, in any directory, and the name of none of its functions stands anywhere.
+- **In no program.** The debug symbols of a package name every file that was compiled and every function in it. Those of all packages were read, and none has a file or a function of the repair. A package without symbols is fetched, and may have no program in it. Ubuntu keeps its symbols on a site without https, so this is said for Debian alone.
 - **The same code was read** for another system: the flaw, everything that leads to it, and everything that it uses in its file.
 
 And for every flaw whose file is in some packages of its source only, code adds one condition: one of these packages is installed. On a server without them the flaw is "Not in use" one day, whatever else it takes.
 
-A flaw about which there is a number and no word anywhere goes to no reader. It stays "Not checked".
+The first form of this was wrong on the real packages, three times: krb5 keeps the symbols of its libraries under another name, sqlite3 is compiled from one file that is made of all others, and Go links what stands elsewhere. So **look at the answers of code yourself before you commit them**: `packets --pack` writes them into `data/applies/packets/by-code.jsonl`, each with a sentence about what was looked at.
+
+**Three kinds of flaws go to no reader and stay "Not checked":** those with a number and no word anywhere, those whose code is found in no system, because nobody knows the repair or it is in another source, and those that somebody has proven and that serve as hidden known answers. A reader who has the description alone makes the mistakes that this is all about. `packets --pack` counts them.
 
 ## 4. How two readings become one answer
 

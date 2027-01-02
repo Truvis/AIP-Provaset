@@ -76,7 +76,7 @@ def commits_of(page: Page) -> list[tuple[str, str]]:
         if found := _COMMIT.match(address):
             out.append((f"https://{found[1]}/{found[2].rstrip('/')}", found[3]))
         elif found := _CGIT.match(address):
-            name = re.sub(r"^(?:cgit|git)/|/(?:commit|patch|diff)$", "", found[2])
+            name = re.sub(r"^(?:cgit|git)/|/(?:commit|patch|diff)(?:/.*)?$", "", found[2])
             savannah = found[1] in ("sourceware.org", "git.savannah.gnu.org", "git.savannah.nongnu.org")
             out.append((f"https://{found[1].replace('nongnu', 'gnu')}/{'git/' if savannah else ''}{name}", found[3]))
     return list(dict.fromkeys(out))
