@@ -159,7 +159,7 @@ def waits(test: dict[str, Any]) -> str:
         return "it has unusual input"
     pages = signing._schema(SCHEMA)["$defs"]["pages"]["enum"]
     for step in test["steps"]:
-        if step["step"] == "http" and step["method"] != "OPTIONS" and step["path"] not in pages:
+        if step["step"] == "http" and step["path"] != "*" and step["path"] not in pages:
             return f"it asks for {step['path']}, which is none of the pages that the engine knows"
     return ""
 

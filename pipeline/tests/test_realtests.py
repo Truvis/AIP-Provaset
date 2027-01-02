@@ -48,7 +48,7 @@ def test_every_test_of_the_repository_has_its_proof():
 def test_what_no_scanner_runs_is_not_packed():
     test = read_json(REPO_ROOT / "schema/testdata/valid/realtest.web.json")
     assert realtests.waits(test) == ""
-    for method, path, waits in (("OPTIONS", "/any/path", False), ("GET", "/", False), ("GET", "/maintenance/begin", True), ("HEAD", "/maintenance/begin", True)):
+    for method, path, waits in (("OPTIONS", "/any/path", True), ("OPTIONS", "/", False), ("OPTIONS", "*", False), ("GET", "/", False), ("GET", "/maintenance/begin", True), ("HEAD", "/maintenance/begin", True)):
         test["steps"][0].update(method=method, path=path)
         assert bool(realtests.waits(test)) == waits, f"{method} {path}"
     assert realtests.waits({**test, "class": "touches"})
