@@ -234,7 +234,7 @@ def github(hub: GitHub | None = None) -> list[Line]:
         lacks = hub.rule_problems()
     except Unanswered as exc:
         return [*out, Line("rule of main", "weak", f"nobody knows whether main is held: {exc}")]
-    return [*out, Line("rule of main", "weak" if lacks else "ok", f"{'; '.join(lacks)}. This run builds and merges nothing. The owner makes the rule once (docs/RUNBOOK.md section 7.3): name it in the digest" if lacks else "a pull request and every named check, for everybody")]
+    return [*out, Line("rule of main", "weak" if lacks else "ok", f"{'; '.join(lacks)}. Go on as always: build, push and open the pull request. Only the merge is left to a person, because publish merges nothing without the rule. The owner makes it once (docs/RUNBOOK.md section 7.3): name it in the digest" if lacks else "a pull request and every named check, for everybody")]
 
 
 def earlier(today: date | None = None) -> Line:
