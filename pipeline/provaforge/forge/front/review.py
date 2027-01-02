@@ -115,7 +115,7 @@ def _says(d: dict[str, Any]) -> list[str]:
 def _decide(d: dict[str, Any]) -> list[str]:
     claims, form, score = d["claims"], d["form"], d.get("score")
     out = ["## 2. What you have to decide", ""]
-    questions = list(dict.fromkeys([*form["needs_person"], *(e["text"] for e in (score or {}).get("for_a_person", []))]))
+    questions = list(dict.fromkeys([*form["needs_person"], *form.get("known_limits", []), *(e["text"] for e in (score or {}).get("for_a_person", []))]))
     out += [f"- {_plain(line)}" for line in questions] or ["- Nothing special. Read the quotes and ask whether they mean what the check says."]
     by_id = {c["id"]: c for c in claims["claims"]}
     for difference in compare.open_differences(claims):
@@ -227,6 +227,7 @@ def _attacked(d: dict[str, Any]) -> list[str]:
     skipped = [c for c in attacks["classes"] if c["status"] == "not_run"]
     broke = [c["class"] for c in attacks["classes"] if c["status"] == "broken"]
     beside = [c["class"] for c in attacks["classes"] if c["status"] == "does_not_apply"]
+    out.append("- What follows shows that the check does what its form says. Whether the form is right, only the quotes in section 3 say.")
     out.append(f"- {len(held)} classes of attacks were tried and the check held: {', '.join(held) or 'none'}")
     if broke:
         out.append(f"- **Not held:** {', '.join(broke)}")

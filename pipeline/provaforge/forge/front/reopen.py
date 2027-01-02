@@ -19,8 +19,8 @@ from typing import Any
 
 from ...util import canonical_json, read_json
 from .. import contracts, library, packets
-from . import compare, doubtful, fill, manuals, pages, vendor_rows
-from .chain import base_rows, forge_dir, of_the_maker, rows_sha256, text_sha256
+from . import compare, fill, manuals, pages
+from .chain import base_rows, forge_dir, form_of, of_the_maker, rows_sha256, text_sha256
 from .other_builds import is_second
 
 
@@ -61,7 +61,7 @@ def _filled_again(work: Path, cve: str, claims: dict[str, Any], form: dict[str, 
     """New rules for filling a form. The claims are kept with the check, so the rules of today fill it once more, and only another form is a reason."""
     rows = base_rows(work, cve)
     maker, _ = of_the_maker(pages.load(work, cve)[0], cve)
-    now = doubtful.filled(claims, vendor_rows.add(rows["rows"], maker), made_at=form["made_at"], hints=rows.get("hints"))
+    now = form_of(claims, rows, maker, made_at=form["made_at"])
     if _decides(now) == _decides(form):
         return _why("look", f"The rules by which code fills a form are now version {fill.RULES}, and this form was filled by {by}. Filled again from its claims it comes out the same.")
     return _why("must", f"The rules by which code fills a form are now version {fill.RULES}. Filled again from its claims the form of version {by} comes out otherwise, with the shape {now['shape']['id']}.")

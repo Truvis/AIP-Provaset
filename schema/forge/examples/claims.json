@@ -506,8 +506,8 @@
         "debian-12",
         "debian-13"
       ],
-      "agrees": "yes",
-      "note": "Both rows end below 7.2 with a repaired build of the release."
+      "agrees": "cannot_tell",
+      "note": "No row is of the branch of 7.2. A project can repair several branches."
     }
   ],
   "instructions_found": [],

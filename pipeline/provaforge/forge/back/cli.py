@@ -37,8 +37,13 @@ def _dress(check: dict[str, Any], evidence: Any, claims: dict[str, Any], form: d
     from ..front import build
 
     out = build.dress(check, evidence, claims, form)
-    out["tests"] = out["tests"] + [t | {"_allowed": [t["expect"]["verdict"]]} for t in build.row_tests(out, build.MAX_TESTS - len(out["tests"]))]
+    # A check holds 64 tests. Some places stay free for those that steps.strengthen needs, or a change of the condition could pass unnoticed.
+    free = build.MAX_TESTS - len(out["tests"]) - (KEPT_FREE if out["exposure"] is not None else 0)
+    out["tests"] = out["tests"] + [t | {"_allowed": [t["expect"]["verdict"]]} for t in build.row_tests(out, max(free, 0))]
     return out
+
+
+KEPT_FREE = 12
 
 
 def _run(args: argparse.Namespace) -> int:

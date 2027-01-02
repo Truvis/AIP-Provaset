@@ -11,6 +11,7 @@ What is decided here on the careful side:
 - "not exposed" needs a complete statement of the vendor about every setting
   and every role of the condition, not about one of them
 - two conditions without a word on how they belong together are not joined by a guess
+- a condition that the readers found and that stands in no slot is written into "not_read", whatever the line for a person says
 """
 
 from __future__ import annotations
@@ -24,10 +25,8 @@ from ... import schemas
 from .. import contracts, library, packets, templates, upstream
 from . import compare, names, pages, vendor_rows
 
-# Stands in each line for a person about something that the pages name and the check does not read. Where nobody looks, such
-# a check is not published (daily/place.py).
-FALSE_ALARM = "so it can call a machine exposed that is not"
-RULES = "1.5"  # raised when the same claims would fill another form. Every form of an older version is then opened again
+FALSE_ALARM = "so it can call a machine exposed that is not"  # words for a person. What keeps a check back is the field not_read of the form
+RULES = "1.6"  # raised when the same claims would fill another form. Every form of an older version is then opened again
 MANAGER = {"deb": "dpkg", "rpm": "rpm", "apk": "apk"}
 SWITCHES = ("is_on", "is_off", "is_set", "is_not_set", "is_not_empty")
 OPPOSITE = {"is_on": "is_off", "is_off": "is_on", "is_set": "is_not_set", "equals": "not_equals", "contains": "contains_not", "is_not_empty": "is_not_set"}
@@ -98,6 +97,25 @@ def _installed(source: str, names_: list[str]) -> list[str]:
     return sorted(name for name in names_ if not name.endswith(("-di", "-udeb")))
 
 
+# --- what is known about defaults -------------------------------------------------
+
+
+@lru_cache(maxsize=1)
+def _defaults() -> dict[tuple[str, str], dict[str, Any]]:
+    from pathlib import Path
+
+    import yaml
+
+    entries = yaml.safe_load((Path(__file__).resolve().parent / "defaults.yaml").read_text(encoding="utf-8"))["defaults"]
+    return {(entry["program"], entry["setting"].lower()): entry for entry in entries}
+
+
+def known_default(program: str | None, key: str) -> list[dict[str, Any]] | None:
+    """The bands of defaults.yaml for a setting, or None. They were read in the code of the program, and no reader concluded them."""
+    entry = _defaults().get((program or "", key.lower()))
+    return [dict(band) for band in entry["bands"]] if entry else None
+
+
 # --- one setting ------------------------------------------------------------------
 
 
@@ -145,8 +163,9 @@ def _band(everything: list[dict[str, Any]], defaults: list[dict[str, Any]], plat
         value = value_of(claim)
         scope = any_reader if value and _opens(check, value) else sure
         entry = (compare._versions(said) if several else scope.limits(said), value, names.platform(claim["about"]["platform"]))
-        if value and _opens(check, value) and claim["basis"] == "model" and not any(pages.names_a_default(source["quote"], value) for source in claim["sources"]):
-            # Advice to switch something off does not say that it is on. Two readers who conclude the same can be wrong together.
+        if value and _opens(check, value) and not any(pages.names_a_default(source["quote"], value) or claim["basis"] == "quoted" and pages.about_unset(source["quote"]) for source in claim["sources"]):
+            # Advice to switch something off does not say that it is on, and "in non-default configurations with X on" says the
+            # opposite. Two readers who conclude the same can be wrong together.
             lines.append(f"{claim['id']} concludes that {key} is {value} when it is not set, and no sentence says so. Such a machine gets an unknown answer. The manual of each version would tell.")
             entry = (entry[0], None, entry[2])
         if value and not _opens(check, value) and not any(pages.plain_default(s["quote"], value, versions=bool(claim["versions"]), platform=entry[2] is not None) for s in claim["sources"]):
@@ -254,9 +273,14 @@ def check_of(claims: list[dict[str, Any]], conditions: list[dict[str, Any]], pro
     check: dict[str, Any] = {"key": key, "op": op, "values": values, "safe_values": safe, "default": []}
     if op not in ("is_set", "is_not_set", "is_not_empty"):
         defaults = [c for c in claims if c["kind"] == "default" and _key(c) == mine]
-        check["default"] = band = _band(everything or claims, defaults, platforms, lines, check)
-        if any(b["value"] is not None for b in band):
-            used += [c["id"] for c in defaults]
+        if known := known_default(program, key):
+            check["default"] = known
+            stated = ", ".join(f"{b['value']}" + (f" from {b['from']}" if b["from"] else "") for b in known if b["value"] is not None)
+            lines.append(f"What holds when {key} is not set was read in the source code of {program} (front/defaults.yaml): {stated}.")
+        else:
+            check["default"] = band = _band(everything or claims, defaults, platforms, lines, check)
+            if any(b["value"] is not None for b in band):
+                used += [c["id"] for c in defaults]
     if op in ("is_on", "is_off"):
         words = templates.ON_WORDS + templates.OFF_WORDS
         if any(b["value"] is not None and b["value"].lower() not in words for b in check["default"]):
@@ -308,6 +332,7 @@ def _clauses(f: "_Filler", conditions: list[dict[str, Any]], program: str | None
         f.apart = f.apart or (f"No claim of two readers says whether {' and '.join(unsure[0])} have to hold together or one is enough. "
                               "The check wants both before it says exposed.")
         f.lines.append(f.apart)
+        f.unread("joined", [c["id"] for key in dict.fromkeys(k for pair in unsure for k in pair) for c in by_key[key]], f.apart)
     return [{"any_of": [checks[key] for key in keys]} for keys in clusters], used
 
 
@@ -554,9 +579,16 @@ class _Filler:
         self.file: dict[str, Any] | None = None
         self.others: list[str] = []
         self.apart = ""  # why two parts of the condition may not belong together
+        self.not_read: list[dict[str, Any]] = []
+        self.limits: list[str] = []  # machines that are not open and that a check of this shape calls exposed all the same
 
     def joined(self, one: dict[str, Any], other: dict[str, Any]) -> tuple[str | None, bool]:
         return compare.joined(self.all, one, other)
+
+    def unread(self, what: str, claims: list[str], why: str) -> None:
+        entry = {"what": what, "claims": list(dict.fromkeys(claims))[:16], "why": compare._line(why)}
+        if entry not in self.not_read:
+            self.not_read.append(entry)
 
     def put(self, slot: str, value: Any, used: list[str], by: str | None = None) -> None:
         self.slots.append({"slot": slot, "value": value, "claims": list(dict.fromkeys(used))[:32], "by": by or (_by(self.all, used) if used else "code")})
@@ -728,6 +760,7 @@ def _in_shares(f: _Filler, conditions: list[dict[str, Any]], program: str | None
         raise _Open("section", "More settings of one share have to meet than an expression can join")
     f.put("section", {"first": first, "with": [part for parts in rest for part in parts], "all": len(rest) > 1 or len(rest[0]) == 1}, used)
     f.lines.append("The settings are looked for in one share. A value in [global] that protects every share is not seen there, so such a machine is called exposed.")
+    f.limits.append("A server that is protected by a value in the section global is called exposed when a share has the settings.")
     return True
 
 
@@ -819,6 +852,7 @@ def _fix_by_setting(f: _Filler) -> None:
     more = sorted({_key(c) or "" for c in f.all if c["kind"] in ("mitigation", "safe_when") and c["setting"]} - {key})
     if more:
         f.lines.append(f"Other settings are named against the flaw as well ({', '.join(more)}). The check does not look at them, {FALSE_ALARM}: one that is safe by them alone.")
+        f.unread("another_way", [c["id"] for c in f.all if c["kind"] in ("mitigation", "safe_when") and c["setting"] and _key(c) in more], f"The pages name {', '.join(more)} against the flaw as well, and a machine that is safe by it alone is called exposed.")
     f.needed = [("setting", key)]
     f.carriers(program)
 
@@ -857,6 +891,7 @@ def _related(f: _Filler) -> None:
         f.put(slot, [{"key": names.key_for(program, mine[0]["setting"]), "match": match}], [c["id"] for c in mine])
     f.put("relation", "anywhere", [], "code")
     f.lines.append("No claim can say how the two directives have to stand to each other. The check takes them anywhere in one configuration, which can be a wrong alarm.")
+    f.limits.append("Two directives in parts of one configuration that never meet are called exposed.")
     f.needed = [("setting", str(k)) for k in keys]
     f.carriers(program)
 
@@ -884,6 +919,7 @@ def _role(f: _Filler) -> None:
             raise _Open("clauses", "The claims say that the role or a setting is enough, and this shape asks for both")
         if said_so != {("all", True)}:
             f.apart = "No claim of two readers says that the role and the settings have to hold together."
+            f.unread("joined", [c["id"] for c in [*said, *conditions]], f.apart)
         clauses, used = _clauses(f, conditions, program, "clauses")
         f.put("clauses", clauses, used)
         f.needed += [("setting", k) for k in sorted({_key(c) or "" for c in conditions})]
@@ -947,6 +983,7 @@ def _kernel_module(f: _Filler) -> None:
     if others:
         f.put("also_blocked", others, [c["id"] for c in blocked])
     f.lines.append("A module that can be loaded on demand counts as open. Say so if the documents ask for one that is loaded already.")
+    f.limits.append("A machine on which the module is not loaded, and can be loaded on demand, is called exposed.")
     f.needed = [("module", names.module(c["about"]["module"]) or "") for c in said]
     f.carriers(None)
     # One reader is enough here, as with other packages: a name can only take "not exposed" away.
@@ -980,15 +1017,61 @@ BUILDERS = {
 }
 
 
-def _not_looked_at(f: "_Filler", form: dict[str, Any]) -> list[str]:
-    """Conditions that both readers have and that stand in no slot, because the pages tell them without a setting or a value. The check is
-    louder than the documents then, and the person who reviews has to know."""
-    used = {name for slot in form["slots"] if slot["slot"] not in ("program", "module_of", "file", "units", "carriers") for name in slot["claims"]}
-    flawed = {names.module(c["about"]["module"]) for c in f.claims if c["kind"] == "flawed_part"} - {None}
-    return [compare._line(f"{c['id']} is a condition that this check does not look at, {FALSE_ALARM}: {c['statement']}")
-            for c in f.claims if c["kind"] == "precondition" and c["id"] not in used
-            # "With unsafe rules": the directive is named, and what makes it unsafe is told in words only.
-            and (not c["setting"] or c["test"] == "other" and not any(line.startswith(f"{c['id']} ") for line in f.lines)) and not (c["test"] is None and names.module(c["about"]["module"]) in flawed)][:4]
+NAMES_ONLY = ("program", "module_of", "file", "units", "carriers")  # slots that say where to look, and not for what
+
+
+def _not_looked_at(document: dict[str, Any], form: dict[str, Any], shape_id: str) -> list[dict[str, Any]]:
+    """Conditions that two readings have and that stand in no slot: [{what, claims, why}]. Worked out from the claims and the
+    slots alone, so no wording of a line and no way through the builders can leave one out. Such a check calls machines
+    exposed on which the condition does not hold."""
+    used = {name for slot in form["slots"] if slot["slot"] not in NAMES_ONLY for name in slot["claims"]}
+    usable = [c for c in document["claims"] if c["state"] in ("agreed", "settled")]
+    flawed = {names.module(c["about"]["module"]) for c in usable if c["kind"] == "flawed_part"} - {None}
+    programs = {slot["value"] for slot in form["slots"] if slot["slot"] in ("program", "module_of")}
+    conditions = [c for c in usable if c["kind"] == "precondition"]
+    held = {names.module(c["about"]["module"]) for c in conditions if c["id"] in used and c["setting"]} | {names.module(m) for slot in form["slots"] if slot["slot"] == "modules" for m in slot["value"]}
+    out = []
+    for claim in conditions:
+        about = claim["about"]
+        if claim["id"] in used or shape_id == "fix-by-setting" and _said_by(form, claim):
+            continue
+        bare = not claim["setting"] and not about["role"] and claim["test"] is None and not claim["values"]
+        # "Installations that use the module X" only repeats which module has the flaw, when a slot says that it is in use.
+        if bare and not about["service"] and names.module(about["module"]) in flawed & held:
+            continue
+        # "A server that runs X": the check asks for the instances of X anyway.
+        if bare and not about["module"] and programs and names.program(about["service"] or about["program"]) in programs and shape_id in ("service-used", "listening-service"):
+            continue
+        out.append({"what": "condition", "claims": [claim["id"]], "why": compare._line(f"{claim['id']} is a condition of the pages that this check does not look at, {FALSE_ALARM}: {claim['statement']}")})
+    return out
+
+
+def _said_by(form: dict[str, Any], claim: dict[str, Any]) -> bool:
+    """Whether a slot says the same as a condition from its other side: "open with X off" beside a check made from "safe with X on"."""
+    values = claim["values"] or [w for w in ({"is_on": "on", "is_off": "off"}.get(claim["test"] or ""),) if w]
+    for slot in form["slots"]:
+        for check in _keys_of(slot["value"]) if slot["slot"] not in NAMES_ONLY else []:
+            if "op" in check and names.bare(names.setting(check["key"]) or "") == _key(claim) and claim["test"] in ("is_on", "is_off", "equals", "contains", "is_not_set"):
+                return claim["test"] == "is_not_set" or bool(values) and all(_opens(check, value) for value in values)
+    return False
+
+
+def _other_ways(document: dict[str, Any], form: dict[str, Any]) -> list[str]:
+    """Settings that the pages name against the flaw and that stand in no slot. Nothing was tried on a machine that is shut by one of them alone."""
+    keys = {names.bare(names.setting(check["key"]) or "") for slot in form["slots"] if slot["slot"] not in NAMES_ONLY for check in _keys_of(slot["value"])}
+    more: dict[str, str] = {}
+    for (_, key), entry in _defaults().items():
+        keys |= {name.lower() for name in entry.get("also", [])} if names.bare(key) in keys else set()
+    for claim in document["claims"]:
+        if claim["kind"] in ("mitigation", "safe_when") and claim["state"] in ("agreed", "settled") and claim["setting"] and _key(claim) not in keys:
+            more.setdefault(_key(claim) or "", claim["id"])
+    return [f"The pages name {key} against the flaw as well ({name}). The check was tried on no machine that is shut by it alone." for key, name in sorted(more.items())] if keys else []
+
+
+def _keys_of(value: Any) -> list[dict[str, Any]]:
+    if isinstance(value, dict):
+        return ([value] if isinstance(value.get("key"), str) else []) + [found for inner in value.values() for found in _keys_of(inner)]
+    return [found for inner in value for found in _keys_of(inner)] if isinstance(value, list) else []
 
 
 def _unreadable(claims: list[dict[str, Any]]) -> str | None:
@@ -1059,9 +1142,6 @@ def fill(document: dict[str, Any], rows: list[dict[str, Any]], *, made_at: str, 
         try:
             BUILDERS[wanted](filler)
             form = _form(document, wanted, filler, filler.complete() if library.shape(wanted)["not_exposed"]["allowed"] else {"value": False, "claims": []}, [], made_at)
-            untold = _not_looked_at(filler, form)
-            if untold:
-                form["needs_person"] = [*form["needs_person"], *untold][:32]
             problems = contracts.form_problems(form, document)
             if not problems:
                 return form
@@ -1089,6 +1169,7 @@ def fill(document: dict[str, Any], rows: list[dict[str, Any]], *, made_at: str, 
     late, behind = update_leaves_it_open(document)
     if late is not None:
         filler.put("open_after_update", [{"from": None, "before": late or None}], behind, "code")
+        filler.unread("another_way", behind, "The update alone does not end this flaw, and the check cannot read the setting that does.")
         filler.lines.insert(0, "The update alone does not end this flaw, and the check cannot read the setting that does. So no version of a distribution counts as fixed" + (f" below {late}, where the safe value is the default." if late else ".")
                             + " An updated machine on which somebody made the setting is called exposed too.")
     form = _form(document, library.FALLBACK, filler, {"value": False, "claims": []}, opened, made_at)
@@ -1104,13 +1185,20 @@ def _form(document: dict[str, Any], shape_id: str, f: _Filler, complete: dict[st
     slots = sorted(f.slots, key=lambda s: order.index(s["slot"]))
     used = {name for slot in slots for name in slot["claims"]} | set(complete["claims"])
     models = [c for c in document["claims"] if c["id"] in used and c["basis"] == "model"]
-    return {
+    form = {
         "schema_version": "1.0", "cve": document["cve"], "made_at": made_at,
         "shape": {"id": shape_id, "version": entry["version"], "sha256": library.shape_sha256(shape_id)},
         "claims_sha256": contracts.digest(document), "complete_statement": complete, "origin": "model" if models else "quoted",
         "slots": slots, "open": opened, "fallback": library.FALLBACK, "in_addition": [],
-        "needs_person": [compare._line(line) for line in dict.fromkeys([*_worries(document), *f.lines])][:32],
+        "needs_person": [], "not_read": [], "known_limits": [],
     }
+    form["not_read"] = [*f.not_read, *_not_looked_at(document, form, shape_id)][:32]
+    # Without a condition every condition is one that is not read, and the slot that stayed open says why.
+    form["not_read"] += [{"what": "open_slot", "claims": [], "why": compare._line(entry["why"])} for entry in opened][:32 - len(form["not_read"])]
+    form["known_limits"] = [compare._line(line) for line in dict.fromkeys([*f.limits, *(_other_ways(document, form) if shape_id != library.FALLBACK else [])])][:16]
+    told = [entry["why"] for entry in form["not_read"] if entry["what"] == "condition" and not any(line.startswith(f"{entry['claims'][0]} ") for line in f.lines)][:4]
+    form["needs_person"] = [compare._line(line) for line in dict.fromkeys([*_worries(document), *f.lines, *told])][:32]
+    return form
 
 
 def _worries(document: dict[str, Any]) -> list[str]:

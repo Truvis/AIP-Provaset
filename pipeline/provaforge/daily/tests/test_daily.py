@@ -1,6 +1,5 @@
-"""The steps of the run that are code: the work of the day, the last gate, the digest, and the look at the session."""
+"""The steps of the run that are code: the work of the day, the digest, and the look at the session. The last gate has its own file (test_place.py)."""
 
-import hashlib
 import json
 import re
 import urllib.error
@@ -10,11 +9,9 @@ from pathlib import Path
 import pytest
 import yaml
 
-from provaforge import ledger, onlyadds
+from provaforge import ledger
 from provaforge.config import DEBIAN_TRACKER_DATA_URL
-from provaforge.daily import cli, doors, place, preflight, worklist
-from provaforge.forge.front.fill import FALSE_ALARM
-from provaforge.util import PipelineError
+from provaforge.daily import cli, doors, preflight, worklist
 
 DAY = date(2027, 1, 1)
 ROOT = preflight.ROOT
@@ -267,137 +264,6 @@ def test_the_conditions():
     kernel = [g for g in can if g["package"] == "linux"]
     first = worklist.of_conditions({kernel[0]["flaws"][0]})
     assert [one.id for one in first[: len(kernel)]] == [*(g["flaws"][0] for g in kernel[1:]), kernel[0]["flaws"][1]], "a condition that was looked at waits for the others"
-
-
-# --- into the content --------------------------------------------------------------------
-
-
-def good_attack(digest: str, count: int = 8) -> dict:
-    return {"id": "CVE-2026-0001", "check_sha256": digest, "tried": [
-        {"name": f"attempt {n}", "what": "one thing was changed", "truth": "open" if n % 2 else "safe", "truth_by": "nginx -T", "answer": "exposed" if n % 2 else "affected_exposure_unknown", "held": True} for n in range(count)]}
-
-
-@pytest.fixture
-def work(tmp_path):
-    """What the lab leaves behind, as far as "place" looks at it."""
-    example = json.loads((ROOT / "schema/forge/examples/detection.json").read_text())
-    cve = example["id"]
-    folder = tmp_path / "work" / cve / "forge"
-    (folder / "detection" / "accepted").mkdir(parents=True)
-    example["provenance"]["model"] = "a-model"
-    raw = json.dumps(example).encode()
-    (folder / "detection" / "accepted" / f"{cve}.json").write_bytes(raw)
-    for name in ("proof", "attacks", "form", "claims"):
-        (folder / f"{name}.json").write_text((ROOT / f"schema/forge/examples/{name}.json").read_text())
-    score = json.loads((ROOT / "schema/forge/examples/score.json").read_text()) | {"decision": "accept_for_review", "tier_why": "Every line passes, and the vendor's words are complete."}
-    (folder / "score.json").write_text(json.dumps(score))
-    (folder.parent / "attacker.json").write_text(json.dumps(good_attack(hashlib.sha256(raw).hexdigest()) | {"id": cve}))
-    return tmp_path / "work", cve
-
-
-def scanner(tmp_path: Path, code: int = 0) -> Path:
-    path = tmp_path / "scanner"
-    path.write_text(f"#!/bin/sh\n[ \"$1 $2\" = 'lint --only-add' ] || exit 9\necho looked\nexit {code}\n")
-    path.chmod(0o755)
-    return path
-
-
-def put(work, content, tmp_path, code=0):
-    return place.place(work[0], content, work[1], run="daily", source="kev", scanner=scanner(tmp_path, code), day=DAY)
-
-
-def test_a_check_goes_in_with_its_proof_and_its_line(work, content, tmp_path):
-    entry = put(work, content, tmp_path)
-    check = (content / "added/detections" / f"{work[1]}.json").read_bytes()
-    proof = json.loads((content / "added/proofs" / f"{work[1]}.json").read_text())
-    document = json.loads(check)
-    assert entry["check"]["sha256"] == hashlib.sha256(check).hexdigest()
-    assert onlyadds.claims(document) == [] and "model" not in document["provenance"] and "reviewed_by" not in document["provenance"]
-    assert "model" not in json.dumps(proof) or '"model"' not in json.dumps(proof).replace('"basis": "model"', "")
-    assert len(proof["attacker"]) == 8 and proof["behind"]["claims"]
-    assert ledger.against_checks(content) == []
-    assert "of an attacker held" in entry["why"] and not entry["why"].startswith("Every line passes")
-    changes = [(str(p.relative_to(content.parent)), "added", None, p.read_bytes()) for p in sorted(content.rglob("*")) if p.is_file()]
-    assert onlyadds.judge(changes) == []
-
-
-def test_a_check_with_nothing_changed_behind_it_stays(work, content, tmp_path, monkeypatch):
-    """The documents behind a check lose the name of a model before they are kept, and still fit together."""
-    from provaforge.forge import contracts
-
-    folder = work[0] / work[1] / "forge"
-    claims = json.loads((folder / "claims.json").read_text())
-    claims["readings"] = [r | {"model": "a-model"} for r in claims["readings"]]
-    form = json.loads((folder / "form.json").read_text()) | {"claims_sha256": contracts.digest(claims)}
-    for name, value in (("claims", claims), ("form", form), ("inputs", {"form_sha256": contracts.digest(form)})):
-        (folder / f"{name}.json").write_text(json.dumps(value))
-    put(work, content, tmp_path)
-    behind = json.loads((content / "added/proofs" / f"{work[1]}.json").read_text())["behind"]
-    assert "a-model" not in json.dumps(behind)
-    assert behind["inputs"]["form_sha256"] == contracts.digest(behind["form"]) and behind["form"]["claims_sha256"] == contracts.digest(behind["claims"])
-
-
-def break_(work, **how):
-    folder = work[0] / work[1]
-    if "score" in how:
-        path = folder / "forge/score.json"
-        path.write_text(json.dumps(json.loads(path.read_text()) | how["score"]))
-    if "attack" in how:
-        path = folder / "attacker.json"
-        document = json.loads(path.read_text())
-        how["attack"](document)
-        path.write_text(json.dumps(document))
-
-
-@pytest.mark.parametrize(("how", "why"), [
-    ({"score": {"decision": "fall_back", "tier_why": "The line states_proven did not pass."}}, "the gate says fall back"),
-    ({"score": {"decision": "refuse", "tier_why": "The rows call an affected build clean."}}, "the gate says refuse"),
-    ({"attack": lambda d: d.update(check_sha256="0" * 64)}, "another text of this check"),
-    ({"attack": lambda d: d["tried"].__delitem__(slice(3, None))}, "At least 8 are needed"),
-    ({"attack": lambda d: d["tried"][1].update(answer="affected_not_exposed")}, "broke the check"),
-    ({"attack": lambda d: d["tried"][1].update(held=False)}, "broke the check"),
-    ({"attack": lambda d: d["tried"][1].update(held="yes")}, "broke the check"),
-    ({"attack": lambda d: [one.update(truth="safe") for one in d["tried"]]}, "0 of them on an open machine"),
-    ({"attack": lambda d: d["tried"][0].pop("truth_by")}, "does not have its form"),
-    ({"attack": lambda d: d.update(id="CVE-2026-9999")}, "does not have its form"),
-])  # fmt: skip
-def test_what_did_not_pass_is_not_placed(work, content, tmp_path, how, why):
-    break_(work, **how)
-    with pytest.raises(PipelineError, match=why):
-        put(work, content, tmp_path)
-    assert [p for p in content.rglob("*") if p.is_file()] == []
-
-
-def test_a_condition_that_nobody_reads_keeps_a_check_back(work, content, tmp_path):
-    path = work[0] / work[1] / "forge/form.json"
-    form = json.loads(path.read_text())
-    form["needs_person"] = [f"c05 is a condition that this check does not look at, {FALSE_ALARM}: The rule is unsafe."]
-    path.write_text(json.dumps(form))
-    with pytest.raises(PipelineError, match="a condition that it does not read"):
-        put(work, content, tmp_path)
-
-
-def test_without_an_attack_nothing_is_placed(work, content, tmp_path):
-    (work[0] / work[1] / "attacker.json").unlink()
-    with pytest.raises(PipelineError, match="no agent has attacked it yet"):
-        put(work, content, tmp_path)
-
-
-def test_what_the_scanner_refuses_leaves_nothing_behind(work, content, tmp_path):
-    with pytest.raises(PipelineError, match="the scanner refuses it: looked"):
-        put(work, content, tmp_path, code=1)
-    assert [p for p in content.rglob("*") if p.is_file()] == []
-    put(work, content, tmp_path)
-    before = {p: p.read_bytes() for p in content.rglob("*") if p.is_file()}
-    with pytest.raises(PipelineError):
-        put(work, content, tmp_path, code=1)
-    assert {p: p.read_bytes() for p in content.rglob("*") if p.is_file()} == before
-
-
-def test_a_check_that_a_person_has_read_stays(work, content, tmp_path):
-    (content / "detections" / f"{work[1]}.json").write_text(json.dumps({"id": work[1], "provenance": {"reviewed_by": ["a person"]}}))
-    with pytest.raises(PipelineError, match="only a person changes it"):
-        put(work, content, tmp_path)
 
 
 # --- the digest, and the look at the session ------------------------------------------------

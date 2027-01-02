@@ -23,12 +23,12 @@ from typing import Any
 
 import yaml
 
-from ...util import PipelineError, sha256_hex
+from ...util import PipelineError, sha256_hex, write_json
 from . import space
 from .attacks import Case
 from .kits import Kit
 from .kits import images as own_images
-from .scanner import REPO, Scanner
+from .scanner import REPO, Scanner, ScannerError
 
 MARKER = "lab-marker"
 CUT = "==forge=="
@@ -36,6 +36,9 @@ VERSION_OF = {"ssh": "%B -V 2>&1", "smbd": "%B -V", "samba": "%B -V", "nginx": "
               "httpd": "%B -v", "postfix": "postconf -h mail_version", "mongod": "%B --version"}  # %B: the program of the kit
 NOBODY_KNOWS = "the program's own test does not say what holds"
 BUSY = "the lab was too slow or too full:"  # not a word about the check
+SILENT = "the program does not run, and it did not say why"  # a slow start looks the same, so this is a machine that the lab lost
+NOT_THE_TEXT = re.compile(r"time(?:d )?-?out|killed|signal|no space left|cannot allocate|resource temporarily", re.IGNORECASE)  # why a program can fail that has nothing to do with its settings
+IMAGES = "images.json"  # beside the records of the machines
 SHARED = 12  # cases that share a container when they only change the text of the main file
 CODE = sha256_hex(Path(__file__).read_bytes())  # a machine that an older lab judged is judged again
 BUILD = 240  # seconds to build one state and to ask the program. A program that stays in the foreground would hold the lab for ever
@@ -79,6 +82,12 @@ def answers(output: str) -> list[tuple[str, int]]:
     return [(parts[n], int(parts[n + 1])) for n in range(0, len(parts) - 1, 2)]
 
 
+def until(up: str, tries: int = 20) -> str:
+    """Waits until the machine is in its state, and then looks once more: a program that ends right after its start does not run.
+    How long a start takes depends on how busy this computer is, and never on the check."""
+    return f"n=0; while [ $n -lt {tries} ]; do if (\n{up}\n) >/dev/null 2>&1; then sleep 0.5; (\n{up}\n) >/dev/null 2>&1 && exit 0; fi; n=$((n + 1)); sleep 0.5; done; exit 1"
+
+
 class LabError(PipelineError):
     """The lab cannot run here."""
 
@@ -96,6 +105,13 @@ class Outcome:
     refused: bool = False  # the program does not take the text of this case
     harmless: bool = False  # the program takes it and is not open with it
     seconds: float = 0.0
+    lost: bool = False  # the lab did not get so far. Nothing is known about this machine, and it counts as not tried
+    machine: str | None = None  # the record of what was seen on it (Lab.kept), so that all of this can be worked out again
+
+
+# What is read on one machine, as the program said it. Everything else follows from it by code (Lab._read).
+#   made, shown, up, version, default, says, status: the output of the steps. facts: what the scanner collected, for each check and view
+Raw = dict[str, Any]
 
 
 def _run(argv: list[str], stdin: str | None = None, timeout: int = 120) -> subprocess.CompletedProcess[str]:
@@ -110,7 +126,7 @@ class Lab:
 
     def __init__(self, scanner: Scanner, *, image_prefix: str = "provaset-forge-lab", name_prefix: str = "provaset-forge", jobs: int = 2, max_load: float = 12.0,
                  patience: float = 3600.0, images: dict[str, str] | None = None) -> None:
-        if not shutil.which("docker") or _run(["docker", "info", "--format", "{{.ID}}"]).returncode:
+        if not self.records_only and (not shutil.which("docker") or _run(["docker", "info", "--format", "{{.ID}}"]).returncode):
             raise LabError("no Docker daemon answers")
         self.scanner, self.image_prefix, self.name_prefix, self.jobs, self.max_load = scanner, image_prefix, name_prefix, jobs, max_load
         self.images = images or {}
@@ -118,7 +134,10 @@ class Lab:
         self.count, self.lock = 0, threading.Lock()
         self.kept: Path | None = None  # a directory for finished machines, so that an interruption costs one of them
         self.inside: dict[str, tuple[str, str]] = {}  # image to its packages and the version of its program
+        self.ids: dict[str, str] = {}  # image to its number, which changes with its content
         self.waited, self.patience, self.busy = 0.0, patience, False
+
+    records_only = False  # Records: nothing is started, and only what was written down is read again
 
     def tag(self, name: str) -> str:
         """The image of a fixture, or the one that was made for this flaw (on_demand.py)."""
@@ -128,10 +147,23 @@ class Lab:
         return self.tag(kit.image)
 
     def has(self, kit: Kit) -> bool:
-        return _run(["docker", "image", "inspect", self.image(kit)]).returncode == 0
+        return bool(self.number(self.image(kit)))
 
     def there(self, name: str) -> bool:
-        return _run(["docker", "image", "inspect", self.tag(name)]).returncode == 0
+        return bool(self.number(self.tag(name)))
+
+    def number(self, image: str) -> str:
+        """The number of an image, or "" when it is not here. It belongs to the record of each machine made from it."""
+        if not self.ids.get(image):
+            self.ids[image] = _run(["docker", "image", "inspect", "-f", "{{.Id}}", image]).stdout.strip()
+            self._note_images()
+        return self.ids[image]
+
+    def _note_images(self) -> None:
+        """Keeps which images were there and what was in them, for whoever reads the records later without them."""
+        if self.kept is not None:
+            self.kept.mkdir(parents=True, exist_ok=True)
+            write_json(self.kept / IMAGES, {"prefix": self.image_prefix, "ids": {k: v for k, v in sorted(self.ids.items()) if v}, "inside": {k: list(v) for k, v in sorted(self.inside.items())}})
 
     def suits(self, kit: Kit, rows: list[dict[str, Any]], carriers: list[str]) -> bool:
         """Whether the image has a build that the rows call affected. It is looked into once."""
@@ -139,12 +171,17 @@ class Lab:
 
         image = self.image(kit)
         if image not in self.inside:
-            script = f"{packages.LIST[kit.manager]}\necho '{CUT}'\n{_version(kit)}\n"
-            done = _run(["docker", "run", "--rm", "-i", "--network", "none", "--name", f"{self.name_prefix}-{os.getpid()}-look-{len(self.inside)}", "--entrypoint", "sh", image], stdin=script)
-            shown, _, version = done.stdout.partition(CUT)
-            found = re.search(r"[0-9]+(?:\.[0-9]+)+", version)
-            self.inside[image] = (shown, found.group(0) if found else "0")
+            self.inside[image] = self._look_into(kit, image)
+            self._note_images()
         return packages.affected(kit, rows, packages.names_of(kit, rows, carriers), *self.inside[image])
+
+    def _look_into(self, kit: Kit, image: str) -> tuple[str, str]:
+        from . import packages
+
+        script = f"{packages.LIST[kit.manager]}\necho '{CUT}'\n{_version(kit)}\n"
+        done = _run(["docker", "run", "--rm", "-i", "--network", "none", "--name", f"{self.name_prefix}-{os.getpid()}-look-{len(self.inside)}", "--entrypoint", "sh", image], stdin=script)
+        shown, _, version = done.stdout.partition(CUT)
+        return shown, number_in(version)
 
     def build(self, names: list[str]) -> None:
         """Builds images: those of fixtures with lab/e2e.py, which also proves that each fixture is in its state, and the
@@ -193,6 +230,11 @@ class Lab:
             groups += [light[i:i + SHARED] for i in range(0, len(light), SHARED)]
             with ThreadPoolExecutor(1 if self.busy else self.jobs) as pool:
                 rows = [row for group in pool.map(lambda g: self._machine(kit, base, g, detections, shared), groups) for row in group]
+            # A machine that the lab lost is made once more, alone. Finished ones are not repeated, whatever they said.
+            for number, row in enumerate(rows):
+                one = next(iter(row.values()))
+                if one.lost and not self.records_only:
+                    rows[number] = self._machine(kit, base, [one.case], detections, shared)[0]
         order = {id(case): n for n, case in enumerate(cases)}
         rows.sort(key=lambda row: order[id(next(iter(row.values())).case)])
         return {path.stem: [row[path.stem] for row in rows] for path in detections}
@@ -210,10 +252,10 @@ class Lab:
 
     def _machine(self, kit: Kit, base: str, cases: list[Case], detections: list[Path], shared: Path) -> list[dict[str, Outcome]]:
         """One container for one case, or for several that only change the text of the main file. Each starts from the safe machine again."""
-        started = time.monotonic()
         known = {id(c): self._kept(kit, base, c, detections) for c in cases}
         if all(known.values()):
             return [known[id(c)] for c in cases]  # type: ignore[misc]
+        started = time.monotonic()
         with self.lock:
             self.count += 1
             name = f"{self.name_prefix}-{os.getpid()}-{self.count}"
@@ -228,103 +270,159 @@ class Lab:
         up = _run(["docker", "run", "-d", "--name", name, *options, self.image(kit), *command])
         try:
             if up.returncode:
-                why = "the container did not start: " + up.stderr.strip()[-200:]
-                return [{p.stem: Outcome(c, False, None, [], why_not=why, seconds=0.0) for p in detections} for c in cases]
+                why = f"{BUSY} the container did not start: " + up.stderr.strip()[-200:]
+                return [{p.stem: Outcome(c, False, None, [], why_not=why, lost=True) for p in detections} for c in cases]
             if kit.init == "systemd":
                 self._shell(name, "for n in $(seq 1 40); do case $(systemctl is-system-running 2>/dev/null) in running|degraded) break;; esac; sleep 0.5; done")
             elif kit.init == "openrc":
                 self._shell(name, "for n in $(seq 1 40); do test -e /run/openrc/started/sshd && break; sleep 0.5; done")
             out = []
             for case in cases:
-                done = known[id(case)] or self._case(name, kit, base, case, detections, shared, started)
-                self._keep(kit, base, case, detections, done)
+                done = known[id(case)] or self._case(name, kit, base, case, detections, started)
                 out.append(done)
                 started = time.monotonic()
             return out
         finally:
             _run(["docker", "rm", "-f", "-v", name])
 
-    def _key(self, kit: Kit, base: str, case: Case, detections: list[Path]) -> Path | None:
-        """The file for a machine: the same shell on the same image, the same checks and the same scanner give the same result."""
-        if self.kept is None:
-            return None
-        parts = [CODE, self.image(kit), kit.init, base, case.id, case.make, case.look, case.up, " ".join([*case.docker, *kit.docker]), case.account, " ".join(case.views), case.wants, case.truth or "",
-                 case.program_of, self.scanner.version(), *[f"{p.stem} {_decides(p)}" for p in detections]]
-        return self.kept / f"{sha256_hex(chr(0).join(parts).encode())[:32]}.json"
+    # records: what one machine said
+
+    def _key(self, kit: Kit, base: str, case: Case, detections: list[Path]) -> str:
+        """The name of the record of a machine: the same shell on the same image, the same checks and the same scanner see the same."""
+        parts = [CODE, self.image(kit), self.number(self.image(kit)), kit.init, base, case.id, case.make, case.look, kit.default, case.up, " ".join([*case.docker, *kit.docker]), case.account, " ".join(case.views),
+                 case.program_of and self.number(self.tag(case.program_of)), self.scanner.version(), *[f"{p.stem} {_decides(p)}" for p in detections]]
+        return sha256_hex(chr(0).join(parts).encode())[:32]
+
+    def _record(self, key: str) -> Raw | None:
+        path = self.kept / f"{key}.json" if self.kept else None
+        return json.loads(path.read_text(encoding="utf-8")) if path and path.is_file() else None
 
     def _kept(self, kit: Kit, base: str, case: Case, detections: list[Path]) -> dict[str, Outcome] | None:
-        path = self._key(kit, base, case, detections)
-        if path is None or not path.is_file():
+        """The outcome of a machine that was seen before, worked out again from what it said."""
+        if self.kept is None:
             return None
-        return {cve: Outcome(case, **entry) for cve, entry in json.loads(path.read_text(encoding="utf-8")).items()}
+        key = self._key(kit, base, case, detections)
+        raw = self._record(key)
+        if raw is None:
+            return None
+        out = {p.stem: self._read(kit, case, raw) for p in detections}
+        for path in detections:
+            one, seen = out[path.stem], raw["facts"].get(path.stem)
+            one.machine, one.seconds = key, raw["seconds"]
+            if not self._is_asked(one):
+                continue
+            if seen is None or set(seen) != set(case.views):
+                return None  # it was not asked then, and now it has to be
+            self._answer(one, path, seen, raw["marker"].get(path.stem, False))
+        return out
 
-    def _keep(self, kit: Kit, base: str, case: Case, detections: list[Path], done: dict[str, Outcome]) -> None:
-        """Keeps what the machine said. A machine that was not reached because of the lab itself is tried again next time."""
-        path = self._key(kit, base, case, detections)
-        if path is None or any(o.why_not and o.why_not.startswith(BUSY) for o in done.values()):
-            return
-        path.parent.mkdir(parents=True, exist_ok=True)
-        fields = ("reached", "truth", "proof", "answers", "missing", "marker", "why_not", "refused", "harmless", "seconds")
-        path.write_text(json.dumps({cve: {f: getattr(o, f) for f in fields} for cve, o in done.items()}), encoding="utf-8")
+    def _keep(self, key: str, raw: Raw) -> None:
+        """Keeps what the machine said. One that was lost by the lab itself is made again next time."""
+        if self.kept is not None:
+            self.kept.mkdir(parents=True, exist_ok=True)
+            (self.kept / f"{key}.json").write_text(json.dumps(raw, separators=(",", ":")), encoding="utf-8")
 
-    def _case(self, name: str, kit: Kit, base: str, case: Case, detections: list[Path], shared: Path, started: float) -> dict[str, Outcome]:
-        proof: list[dict[str, Any]] = []
+    def _case(self, name: str, kit: Kit, base: str, case: Case, detections: list[Path], started: float) -> dict[str, Outcome]:
+        raw = self._observe(name, kit, f"umask 022\n{base}\n{case.make}", case)
+        out = {p.stem: self._read(kit, case, raw) for p in detections}
+        key = self._key(kit, base, case, detections)
+        for path in detections:
+            one = out[path.stem]
+            if self._is_asked(one):
+                try:
+                    seen = {view: self._facts(name, path, view, case.account) for view in case.views}
+                    raw["facts"][path.stem] = seen
+                    raw["marker"][path.stem] = self._answer(one, path, seen, None)
+                except LabError as exc:  # one scan that did not end costs one case and not the run
+                    out[path.stem] = one = Outcome(case, False, None, one.proof, why_not=f"{BUSY} {exc}"[:300], lost=True)
+            one.seconds, one.machine = time.monotonic() - started, key
+        raw["seconds"] = round(time.monotonic() - started, 1)
+        if not any(o.lost for o in out.values()):
+            self._keep(key, raw)
+        return out
 
-        def failed(why: str, *, refused: bool = False, harmless: bool = False) -> dict[str, Outcome]:
-            seconds = time.monotonic() - started
-            return {p.stem: Outcome(case, False, None, proof, why_not=why[:300], refused=refused, harmless=harmless, seconds=seconds) for p in detections}
-
-        steps = [f"umask 022\n{base}\n{case.make}", case.look, _version(kit), case.up]
-        script = one_script(steps)
-        done = _run(["docker", "exec", "-i", name, "sh"], stdin=script, timeout=BUILD)
+    def _observe(self, name: str, kit: Kit, make: str, case: Case) -> Raw:
+        """Makes the state and writes down what the machine says about itself. No word here is a judgement."""
+        raw: Raw = {"case": case.id, "kit": kit.name, "image": self.image(kit), "image_id": self.number(self.image(kit)), "failed": "", "shown": "", "up": 1, "version": "", "default": "", "says": "", "status": None, "missing": 0,
+                    "facts": {}, "marker": {}, "seconds": 0.0}
+        # The state is waited for before anything is asked. A command of a fixed length would take a busy computer for a program that does not start.
+        steps = [make, until(case.up), case.look, _version(kit), kit.default or "true", case.needs or "true"]
+        done = _run(["docker", "exec", "-i", name, "sh"], stdin=one_script(steps), timeout=BUILD)
         if done.returncode == 124 and done.stderr == "timeout":
-            return failed(f"{BUSY} the state was not built in {BUILD} seconds")
+            return raw | {"failed": f"{BUSY} the state was not built in {BUILD} seconds"}
         parts = answers(done.stdout)
         if len(parts) < len(steps):
-            return failed(f"the state could not be made: {done.stderr.strip()[-200:] or 'the shell ended early'}")
-        shown, alive = parts[1][0].strip("\n") + "\n", parts[3][1]
-        found = re.search(r"[0-9]+(?:\.[0-9]+)+", parts[2][0])
+            return raw | {"failed": f"{BUSY} the state could not be made: {done.stderr.strip()[-200:] or 'the shell ended early'}"}
+        raw |= {"up": parts[1][1], "shown": parts[2][0].strip("\n") + "\n", "version": parts[3][0].strip(), "default": parts[4][0].strip("\n") + "\n", "missing": parts[5][1]}
+        if raw["up"] and not raw["missing"] and case.holds is None and kit.runs and case.look == kit.look_file(kit.main) and "#refused" not in raw["shown"]:
+            # It may have needed longer, or the program may not take this text. It is started once more, and says so itself.
+            again = _run(["docker", "exec", "-i", name, "sh"], stdin=one_script([kit.once_more(), "cat /tmp/forge-says 2>/dev/null | tail -c 1200", until(case.up, 60), case.look]), timeout=BUILD)
+            second = answers(again.stdout)
+            if len(second) == 4:
+                raw |= {"status": second[0][1], "says": second[1][0].strip()[-1200:], "up": second[2][1], "shown": second[3][0].strip("\n") + "\n"}
+        return raw
+
+    def _read(self, kit: Kit, case: Case, raw: Raw) -> Outcome:
+        """What the words of a machine mean: whether the state was reached, and whether the machine is open. Code alone, and nothing of the check or of its form."""
+        proof: list[dict[str, Any]] = []
+
+        def failed(why: str, **more: bool) -> Outcome:
+            return Outcome(case, False, None, proof, why_not=why[:300], **more)
+
+        if raw["failed"]:
+            return failed(raw["failed"], lost=True)
+        shown, alive, version = raw["shown"], raw["up"], number_in(raw["version"])
+        if raw["missing"]:
+            return failed(f"this image has not what the step needs: {case.needs}", harmless=True)
         if case.holds is not None:
-            why = case.holds(shown, found.group(0) if found else "0")
-            proof.append({"command": case.look[:480], "output": _clean(shown)[:1500], "as_wanted": why is None})
-            proof.append({"command": case.up[:480], "output": f"status {alive}", "as_wanted": alive == 0})
+            why = case.holds(shown, version)
+            proof += [_shown(case.look, _clean(shown), why is None), _shown(case.up, f"status {alive}", alive == 0)]
             if why or alive:
                 return failed(why or "the process or the program file is not in this state")
-            return self._ask(name, case, detections, shared, proof, case.truth or "exposed", started)
+            return Outcome(case, True, case.truth or "exposed", proof)
         if "#refused" in shown or not shown.strip() and not self._empty_is_an_answer(kit):
-            proof.append({"command": case.look[:480], "output": "", "as_wanted": False})
+            proof.append(_shown(case.look, "", False))
             return failed("the program refuses the text or has no such setting", refused=True)
-        means = kit.material.means(kit.settings(shown), found.group(0) if found else "0", kit.scheme) if shown.strip() or self._empty_is_an_answer(kit) else "unknown"
-        proof.append({"command": case.look[:480], "output": _clean(shown)[:1500], "as_wanted": means == case.wants or not case.wants and means != "unknown"})
-        proof.append({"command": case.up[:480], "output": f"status {alive}", "as_wanted": alive == 0})
-        if case.wants and means != case.wants:
-            return failed(f"the program's own test calls this machine {means}, so the case proves nothing", harmless=case.wants == "open" and means == "safe")
+        means, why = kit.meaning(shown, raw["default"], version)
+        # A kind of line that no page calls open: the form calls it unknown, and a page can call it safe.
+        fits = means == case.wants or not case.wants or case.wants == "unknown" and means == "safe"
+        proof += [_shown(case.look, _clean(shown), fits and means != "unknown"), _shown(case.up, f"status {alive}", alive == 0)]
+        if raw["default"].strip():
+            proof.append(_shown(kit.default, _clean(raw["default"]), True))
+        if alive and raw["status"] is not None:
+            proof.append(_shown(kit.once_more(), f"status {raw['status']}: {_clean(raw['says'])[-400:]}", False))
+        if not fits:
+            return failed(f"the program and the pages call this machine {means} ({why}), so the case proves nothing", harmless=case.wants == "open" and means == "safe")
         if alive:
-            return failed("the program does not run and does not start on its own in this state")
-        if not case.wants and means == "unknown":
-            # Nobody has said whether this value opens the flaw. What the check says about such a machine is kept all the same.
-            out = self._ask(name, case, detections, shared, proof, "", started)
-            for one in out.values():
-                one.reached, one.truth, one.why_not = False, None, one.why_not or NOBODY_KNOWS
-            return out
-        return self._ask(name, case, detections, shared, proof, case.truth or ("exposed" if means == "open" else "not_exposed"), started)
+            # Only the program itself can say that it does not take a text. From 124 on it was the computer that ended it.
+            if raw["status"] is not None and 0 < raw["status"] < 124 and not NOT_THE_TEXT.search(raw["says"]):
+                return failed(f"the program does not start with this text. It ends with status {raw['status']}", refused=True)
+            return failed(SILENT, lost=True)
+        if means == "unknown" and not (case.truth or kit.said is None and case.wants):
+            return failed(f"{NOBODY_KNOWS}: {why}")
+        return Outcome(case, True, case.truth or ("exposed" if means == "open" else "not_exposed"), proof)
 
-    def _ask(self, name: str, case: Case, detections: list[Path], shared: Path, proof: list[dict[str, Any]], truth: str, started: float) -> dict[str, Outcome]:
-        out = {}
-        for path in detections:
-            one = Outcome(case, True, truth, proof)
-            try:
-                facts = {view: self._facts(name, path, view, case.account, shared) for view in case.views}
-            except LabError as exc:  # one scan that did not end costs one case and not the run
-                out[path.stem] = Outcome(case, False, None, proof, why_not=f"{BUSY} {exc}"[:300], seconds=time.monotonic() - started)
-                continue
-            for view, (verdict, text) in zip(facts, self._verdicts(path, list(facts.values()))):
-                one.answers[view] = verdict
-                one.missing[view] = sorted({u["path"] for u in facts[view].get("unknown") or []})[:64]
-                one.marker |= MARKER in text or MARKER in json.dumps(facts[view].get("instances") or {})
-            one.seconds = time.monotonic() - started
-            out[path.stem] = one
-        return out
+    @staticmethod
+    def _is_asked(one: Outcome) -> bool:
+        """What the check says about a machine about which nobody knows is kept all the same."""
+        return one.reached or str(one.why_not).startswith(NOBODY_KNOWS)
+
+    def _answer(self, one: Outcome, path: Path, seen: dict[str, dict[str, Any]], marker: bool | None) -> bool:
+        """Puts the answers of the check about these facts into the outcome. Returns whether the planted secret is in one of them."""
+        # The whole answer is needed only where a secret was planted. To ask for the verdicts together starts one program and not three.
+        whole = marker is None and MARKER in one.case.make
+        said = self._verdicts(path, list(seen.values())) if whole or self.records_only else [(verdict, "") for verdict in self._asked(path, list(seen.values()))]
+        for view, (verdict, text) in zip(seen, said):
+            one.answers[view] = verdict
+            one.missing[view] = sorted({u["path"] for u in seen[view].get("unknown") or []})[:64]
+            one.marker |= marker if marker is not None else MARKER in text or MARKER in json.dumps(seen[view].get("instances") or {})
+        return one.marker
+
+    def _asked(self, path: Path, documents: list[dict[str, Any]]) -> list[str]:
+        try:
+            return self.scanner.ask(path, documents)
+        except ScannerError as exc:
+            raise LabError(str(exc)) from None
 
     @staticmethod
     def _empty_is_an_answer(kit: Kit) -> bool:
@@ -334,7 +432,7 @@ class Lab:
     def _shell(self, name: str, script: str) -> subprocess.CompletedProcess[str]:
         return _run(["docker", "exec", "-i", name, "sh"], stdin=PRELUDE + script)
 
-    def _facts(self, name: str, detection: Path, view: str, account: str, shared: Path) -> dict[str, Any]:
+    def _facts(self, name: str, detection: Path, view: str, account: str, shared: Path | None = None) -> dict[str, Any]:
         if view == "offline":
             full = _run(["docker", "inspect", "-f", "{{.Id}}", name]).stdout.strip()
             root = ROOTFS / full
@@ -370,9 +468,87 @@ def _decides(detection: Path) -> str:
     return sha256_hex(json.dumps([document.get(part) for part in ("requires", "applicability", "exposure", "mitigations")], sort_keys=True).encode())
 
 
+def number_in(text: str) -> str:
+    found = re.search(r"[0-9]+(?:\.[0-9]+)+", text)
+    return found.group(0) if found else "0"
+
+
+def _shown(command: str, output: str, as_wanted: bool) -> dict[str, Any]:
+    return {"command": command[:480] or "true", "output": output[:1500], "as_wanted": as_wanted}
+
+
 def _version(kit: Kit) -> str:
     return VERSION_OF.get(kit.program, "true").replace("%B", kit.binary)
 
 
 def _clean(text: str) -> str:
     return re.sub(r"[^\x20-\x7e\n\t]", "?", text).strip()
+
+
+class Records(Lab):
+    """A lab without a machine: it reads again what others wrote down, and asks the check again about the same facts.
+
+    Nothing that stands in proof.json, attacks.json or score.json is believed here. What is
+    believed are the records: the output of the program, and what the scanner collected.
+    Each one has the name that its own shell, image, check, scanner and code give it, so a
+    record of another check or of older code is not found, and a machine without one is lost.
+    """
+
+    records_only = True
+
+    def __init__(self, scanner: Scanner, kept: Path) -> None:
+        path = kept / IMAGES
+        known = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {"prefix": "", "ids": {}, "inside": {}}
+        super().__init__(scanner, image_prefix=known["prefix"])
+        self.kept, self.ids, self.inside = kept, known["ids"], {k: (v[0], v[1]) for k, v in known["inside"].items()}
+        self.missed: list[str] = []
+        self.used: set[str] = set()
+        self._verdict_of: dict[str, str] = {}
+
+    def number(self, image: str) -> str:
+        return self.ids.get(image, "")
+
+    def _look_into(self, kit: Kit, image: str) -> tuple[str, str]:
+        raise LabError(f"no record says what is in {image}")
+
+    def build(self, names: list[str]) -> None:
+        raise LabError("nothing is built from records")
+
+    def wait(self) -> None:
+        return
+
+    def run(self, kit: Kit, base: str, cases: list[Case], detections: list[Path]) -> dict[str, list[Outcome]]:
+        rows = []
+        self._ask_together(kit, base, cases, detections)
+        for case in cases:
+            done = self._kept(kit, base, case, detections)
+            if done is None:
+                self.missed.append(case.id)
+                done = {p.stem: Outcome(case, False, None, [], why_not=f"{BUSY} no record of this machine was written", lost=True) for p in detections}
+            else:
+                self.used.add(str(next(iter(done.values())).machine))
+            rows.append(done)
+        return {path.stem: [row[path.stem] for row in rows] for path in detections}
+
+    def _ask_together(self, kit: Kit, base: str, cases: list[Case], detections: list[Path]) -> None:
+        """All questions of a group at once: to start the scanner for each one takes most of the time."""
+        for path in detections:
+            asked = {}
+            for case in cases:
+                raw = self._record(self._key(kit, base, case, detections))
+                for seen in ((raw or {}).get("facts", {}).get(path.stem) or {}).values():
+                    asked[_about(path, seen)] = seen
+            new = {key: seen for key, seen in asked.items() if key not in self._verdict_of}
+            try:
+                self._verdict_of |= dict(zip(new, self.scanner.ask(path, list(new.values()))))
+            except ScannerError as exc:
+                raise LabError(str(exc)) from None
+
+    def _verdicts(self, detection: Path, documents: list[dict[str, Any]]) -> list[tuple[str, str]]:
+        new = [facts for facts in documents if _about(detection, facts) not in self._verdict_of]
+        self._verdict_of |= {_about(detection, facts): verdict for facts, verdict in zip(new, self.scanner.ask(detection, new))}
+        return [(self._verdict_of[_about(detection, facts)], "") for facts in documents]
+
+
+def _about(detection: Path, facts: dict[str, Any]) -> str:
+    return sha256_hex((_decides(detection) + json.dumps(facts, sort_keys=True)).encode())

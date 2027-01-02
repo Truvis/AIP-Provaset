@@ -7,6 +7,8 @@
 # fixed    fixtures of the same release with a fixed build, for the states about packages. The rows of the flaw say which one fits
 # cannot   states in which no machine with this program can be, with the reason
 # by_hand  starts the program where no init system runs. A state about an old process needs it
+# default  what the program itself says about a setting that nobody wrote, in the same form as "test". Only for a program whose
+#          test shows nothing for such a setting. Without it a machine as it comes proves nothing, and a check about it stays back
 # adds     the classes for which this kit is needed next to the plain one of the same program. Without it the kit runs all
 # The other fields are explained in kits.py.
 # runs     false when the packaged service cannot run in this container
@@ -689,6 +691,7 @@ kits:
     cannot: {safe-in-main-vulnerable-in-include: "mongod.conf has no include."}
     shut: {net.compression.compressors: "snappy,zstd"}  # mongod does not start with a name that it does not know
     # It prints the settings that it takes from file and command line as a tree, and ends. Each name becomes one word here.
+    default: &mongod-default "/usr/bin/mongod --help 2>/dev/null | sed -nE 's/^ *--networkMessageCompressors arg [(]=([^)]*)[)].*$/net.compression.compressors\\t\\1/p'"
     test: &mongod-test "/usr/bin/mongod %A --outputConfig 2>/dev/null | awk '/^ *[A-Za-z]+:/ { n = match($0, /[^ ]/) - 1; d = n / 2; line = substr($0, n + 1); k = line; sub(/:.*/, \"\", k); v = line; sub(/^[^:]*: ?/, \"\", v); gsub(/^\"|\"$/, \"\", v); p[d] = k; s = p[0]; for (i = 1; i <= d; i++) s = s \".\" p[i]; if (v != \"\") print s \"\\t\" v }' | grep -E '^(%K)[[:space:]]' || /usr/bin/mongod %A --outputConfig >/dev/null 2>&1 || echo '#refused'"
     docker: ["--entrypoint", "sleep", "--cap-add", "SYS_PTRACE"]
     others: &mongod-others
@@ -756,6 +759,7 @@ kits:
     process: "/usr/bin/mongod"
     cannot: {safe-in-main-vulnerable-in-include: "mongod.conf has no include."}
     shut: {net.compression.compressors: "snappy,zstd"}
+    default: *mongod-default
     test: *mongod-test
     docker: ["--privileged", "--tmpfs", "/run", "--tmpfs", "/run/lock", "--entrypoint", "/sbin/init"]
     others:

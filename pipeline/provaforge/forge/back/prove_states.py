@@ -170,7 +170,11 @@ def machine_for(kit: Kit, state: str) -> list[Build]:
         return [("unset", "stopped", Case("state", state, state, off, kit.look_file(kit.main), f"! rc-update show default | grep -qw {kit.unit} && ! pgrep -f '{kit.process}' >/dev/null", wants="open", truth="not_exposed"))]
     if state == "second-instance-safe" and runs and (kit.second or kit.program == "nginx" or "second-edit" in kit.others):
         own = "pid /run/nginx-forge.pid;\n" if kit.program == "nginx" else kit.second
-        safe = kit.write(kit.open_file, own + kit.safe_text("safe").replace("127.0.0.1:8080", "127.0.0.1:8081"))
+        try:
+            quiet = kit.safe_text("safe")
+        except NoSafeValue:  # the other instance is one on which nothing was set
+            quiet = kit.safe_text("unset")
+        safe = kit.write(kit.open_file, own + quiet.replace("127.0.0.1:8080", "127.0.0.1:8081"))
         safe += kit.others.get("second-edit", "").replace("%F", kit.open_file) + "\n"
         begin = place._by_hand(kit, kit.binary)
         return [("unset", "stopped", Case("state", state, state, kit.write(kit.main, opened) + kit.go("running") + safe + begin, kit.look_file(kit.main), place._second_runs(kit), wants="open"))]
@@ -186,8 +190,13 @@ def ways(kit: Kit, state: str, rows: list[dict[str, Any]], carriers: list[str]) 
 
 def on_machines(lab: Lab, kits: list[Kit], table: dict[str, Any], results: list[dict[str, Any]], detection: Path, rows: list[dict[str, Any]] = [],  # noqa: B006 - only read
                 carriers: list[str] = []) -> list[dict[str, Any]]:  # noqa: B006
-    """The results of the table, with a machine for every state that a kit can build. The first way that reaches it counts."""
-    by_id, started = {r["state"]: r for r in results}, set()  # started: the kits whose program ran with a text of this form
+    """The results of the table, with a machine for every state that a kit can build. The first way that reaches it counts.
+
+    proven: no   with outcome not_known: the machine was built, and neither the program nor a page says whether it is open
+                 with not_tried: nobody named a value that closes the flaw, so nobody can build it
+                 with lost: the lab did not get so far
+    """
+    by_id = {r["state"]: r for r in results}
     for state in table["states"]:
         if state["level"] == "vm" or state["level"] == "facts":
             continue
@@ -207,8 +216,8 @@ def on_machines(lab: Lab, kits: list[Kit], table: dict[str, Any], results: list[
                 options = ways(kit, state["id"], rows, carriers)
                 if not options:
                     reasons.append(f"{kit.name} cannot build it")
-            except NoSafeValue as exc:  # "first safe, then open" is no state when nobody knows what safe is
-                entry |= {"cannot_exist": True, "why_not": f"{exc}, so no machine is known to be in this state"[:300]}
+            except NoSafeValue as exc:  # "first safe, then open" cannot be built when nobody knows what safe is. Such machines exist all the same
+                entry |= {"not_tried": True, "why_not": f"{exc}, so nobody can build a machine that is in this state"[:300]}
                 break
             except MaterialError as exc:
                 reasons.append(str(exc))
@@ -229,32 +238,61 @@ def on_machines(lab: Lab, kits: list[Kit], table: dict[str, Any], results: list[
                     continue
                 result = lab.run(built, base, [case], [detection])[detection.stem][0]
                 entry["proof"] = result.proof[:8] or entry["proof"]
-                if result.why_not == NOBODY_KNOWS and result.answers and not any(a in SAFE for a in result.answers.values()):
-                    # The form does not know whether this machine is open, so an unknown is the honest answer, and it was given.
+                where = (f"{kit.name} from {built.image}" + (f". {note}" if note else ""))[:200]
+                if str(result.why_not).startswith(NOBODY_KNOWS) and result.answers:
+                    # An unknown is the honest answer here, and it is no proof: the machine can be open.
                     runs = [{"view": v, "by": "systemd" if "systemctl" in case.up else "container", "answer": a} for v, a in result.answers.items() if v in state["answers"]]
-                    entry |= {"proven": "yes", "why_not": None, "fixture": f"{kit.name} from {built.image}. Nobody has said whether this machine is open"[:200], "runs": runs, "outcome": "accepted"}
+                    entry |= {"proven": "no", "fixture": where, "runs": runs, "outcome": "wrong_safe" if any(r["answer"] in SAFE for r in runs) else "not_known", "machine": result.machine}
                     entry.pop("truth", None)
+                    reasons.append(f"{kit.name}: {result.why_not}")
                     continue
                 if not result.reached:
                     entry["proven"] = "no"
-                    if state["id"] in TEXTS and kit.name in started and str(result.why_not).startswith("the program does not run"):
-                        # It started with the same commands and another text, so it is this text that it does not take.
-                        entry["cannot_exist"] = True
-                        reasons = ["The program does not start with this text."]
-                        break
                     if result.refused and state["id"] in TEXTS:
                         entry["cannot_exist"] = True
-                        reasons = ["The program refuses this text, so it never runs with it."]
+                        reasons = [f"The program refuses this text, so it never runs with it: {result.why_not}"]
                         break
+                    if result.lost:
+                        entry["lost"] = True
                     reasons.append(f"{kit.name}: {result.why_not}")
                     continue
-                if running == "running" or state["id"] == "set-to-vulnerable" and kit.runs:
-                    started.add(kit.name)
-                entry |= {"proven": "yes", "why_not": None, "fixture": (f"{kit.name} from {built.image}" + (f". {note}" if note else ""))[:200], "truth": result.truth}
+                entry |= {"proven": "yes", "why_not": None, "fixture": where, "truth": result.truth, "machine": result.machine}
+                entry.pop("lost", None)
                 _, runs = outcome_of(result)
                 wanted = {run["view"]: states_module.allowed(state, run["view"], result.truth) for run in runs}
                 entry["runs"] = [r for r in runs if r["view"] in state["answers"]][:8]
                 entry["outcome"] = worst([judge(result.truth or "exposed", r["answer"], wanted[r["view"]], limit=state["limit"] or bool(case.limit), never=state["never"]) for r in entry["runs"]])
         if entry["proven"] != "yes" and reasons:
             entry["why_not"] = "; ".join(dict.fromkeys(reasons))[:300]
+        if entry.get("machine") is None:
+            entry.pop("machine", None)
     return results
+
+
+def defaults(lab: Lab, kits: list[Kit], detection: Path) -> list[dict[str, str]]:
+    """What each program says about a machine on which the last setting of the form was never written, beside what the form says.
+
+    A wrong default in the form shows on no live machine whose program is asked for its settings, and still makes every
+    answer about a file system or for an account without rights wrong. So it is compared, on every release that the lab has.
+    """
+    out = []
+    for kit in kits:
+        if "not-set" in kit.cannot or kit.adds and any(k.image == kit.image for k in kits if not k.adds):
+            continue
+        try:
+            (word, running, case), = machine_for(kit, "not-set")[:1]
+            base = kit.base(word, running)
+            m = kit.material
+            wanted = m.means(m.settings(m.unset_lines()), version_of(lab, kit), kit.scheme)
+        except (MaterialError, ValueError):
+            continue
+        result = lab.run(kit, base, [case], [detection])[detection.stem][0]
+        said = "unknown" if not result.reached else "open" if result.truth == "exposed" else "safe"
+        words = next((p["output"] for p in reversed(result.proof) if p["command"] in (kit.default[:480], case.look[:480]) and p["output"].strip()), "")
+        out.append({"kit": kit.name, "release": kit.release, "program": said, "form": wanted, "words": words.replace("\t", " ").strip()[:200]})
+    return out
+
+
+def version_of(lab: Lab, kit: Kit) -> str:
+    """The version of the program in the image, as the program says it."""
+    return lab.inside.get(lab.image(kit), ("", "0"))[1]

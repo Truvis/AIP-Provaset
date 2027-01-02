@@ -108,14 +108,14 @@ def test_from_the_pages_to_the_score(work, scanner):  # noqa: F811
 
 def test_a_condition_that_is_told_in_words_only_is_named_for_the_person():
     """"Only with unsafe rules in RewriteRule": the directive can be read, and what is unsafe about a rule cannot."""
-    from types import SimpleNamespace
-
     from provaforge.forge.front import fill
 
-    def claim(name, setting, test):
-        return {"id": name, "kind": "precondition", "setting": setting, "test": test, "statement": f"The statement of {name}.", "about": {"module": None}}
+    def claim(name, setting, test, kind="precondition", module=None, state="agreed"):
+        return {"id": name, "kind": kind, "setting": setting, "test": test, "values": [], "state": state, "statement": f"The statement of {name}.", "about": {"module": module, "role": None, "service": None, "program": None}}
 
-    form = {"slots": [{"slot": "used_with", "claims": ["c07"]}, {"slot": "module_of", "claims": ["c06", "c07", "c08"]}]}
-    filler = SimpleNamespace(claims=[claim("c06", None, None), claim("c07", "RewriteRule", "is_set"), claim("c08", "RewriteRule", "other"), claim("c09", "Other", "other")], lines=["c09 is a condition that no test can hold (Other)."])
-    got = fill._not_looked_at(filler, form)
-    assert [line.split(" ")[0] for line in got] == ["c06", "c08"] and all(fill.FALSE_ALARM in line for line in got)
+    form = {"slots": [{"slot": "used_with", "claims": ["c07"], "value": [{"key": "rewriterule", "match": []}]}, {"slot": "modules", "claims": [], "value": ["rewrite_module"]}, {"slot": "module_of", "claims": ["c06", "c07", "c08"], "value": "httpd"}]}
+    claims = [claim("c05", None, None, "flawed_part", "mod_rewrite"), claim("c06", None, None), claim("c07", "RewriteRule", "is_set"), claim("c08", "RewriteRule", "other"), claim("c09", "Other", "other"), claim("c10", "Third", "is_on"),
+              claim("c11", None, None, module="mod_rewrite"), claim("c12", "Fourth", "is_on", state="one_reader")]
+    got = fill._not_looked_at({"claims": claims}, form, "program-module")
+    # Every condition that two readings have, whatever its words, its setting or the line that a builder wrote about it.
+    assert [entry["claims"] for entry in got] == [["c06"], ["c08"], ["c09"], ["c10"]] and all(entry["what"] == "condition" and fill.FALSE_ALARM in entry["why"] for entry in got)

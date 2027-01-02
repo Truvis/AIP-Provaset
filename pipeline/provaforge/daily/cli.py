@@ -15,7 +15,7 @@ from typing import Any
 from .. import ledger
 from ..util import PipelineError, read_json
 from . import ask as asking
-from . import doors, place, preflight, publish, refresh, tree, worklist
+from . import attack, doors, place, preflight, publish, refresh, tree, worklist
 from .github import GitHub
 from .issues import wrong_checks
 
@@ -74,65 +74,93 @@ def _sift(args: argparse.Namespace) -> int:
 
 
 def _place(args: argparse.Namespace) -> int:
-    _heard(args)
-    line = place.place(args.work, args.content, args.cve, run=args.run, source=args.source, scanner=args.scanner, day=args.day, tests=args.test)
-    print(f"{args.cve}: placed. It says more than the version: {'yes' if line['check']['says'] == 'condition' else 'no'}")
+    line = place.place(args.work, args.content, args.cve, run=args.run, source=args.source, scanner=args.scanner, day=args.day, tests=args.test, lists=args.lists)
+    print(f"{args.cve}: placed. {line['why']}")
     return 0
 
 
-def _heard(args: argparse.Namespace) -> None:
-    """The answers in the file of the attacker have to be those that the program gave."""
-    if wrong := asking.heard(args.work, args.cve):
-        raise PipelineError("; ".join(wrong)[:600])
+def _machines(args: argparse.Namespace) -> int:
+    """The plain machines of the lab, for a reader who has seen nothing else. Exit status 3: the answer is missing."""
+    from ..forge.front import witness
+
+    folder, against = witness.ask(args.work, args.cve)
+    if against is None:
+        print(f"{args.cve}: waiting for an answer in {folder}")
+        return 3
+    for text in against:
+        print(text)
+    print(f"{args.cve}: the reader and the lab {'do not agree' if against else 'say the same'}")
+    return 1 if against else 0
+
+
+def _scanner(args: argparse.Namespace) -> Any:
+    from ..forge.back.scanner import Scanner
+
+    out = Scanner(args.scanner)
+    out.build_evaluator()
+    return out
 
 
 def _place_test(args: argparse.Namespace) -> int:
-    _heard(args)
+    if wrong := asking.heard(args.work, args.cve):
+        raise PipelineError("; ".join(wrong)[:600])
     print(f"{args.cve}: {doors.place_test(args.work, args.content, args.cve, args.test, run=args.run, source=args.source, scanner=args.scanner, day=args.day)['why']}")
     return 0
 
 
 def _attacked(args: argparse.Namespace) -> int:
-    """What the attacker needs: which text of the check or the test counts, and whether the file is in order."""
+    """What the attacker needs: whether there is a check or a test to attack, and whether what was tried is enough."""
     import hashlib
 
     if args.test:
         raw, _, _, wrong = doors.checked(args.work, args.content, args.cve, args.test)
+        if raw:
+            print(f"check_sha256 {hashlib.sha256(raw).hexdigest()}")
+        wrong = [*wrong, *asking.heard(args.work, args.cve)]
     else:
         raw, _, wrong = place.checked(args.work, args.cve)
-    if raw:
-        print(f"check_sha256 {hashlib.sha256(raw).hexdigest()}")
-    wrong = [*wrong, *asking.heard(args.work, args.cve)]
+    if raw and not wrong and not args.test:
+        print(f"the check: {attack.accepted(args.work, args.cve)}")
+        seen, wrong = attack.looked_at(args.work, args.cve, _scanner(args))
+        for one in seen:
+            print(f"{one['number']}. {one['name']}: {one['truth']}, as root {one['answers'].get('live_root')}, without rights {one['answers'].get('live_user')}")
     for text in wrong:
         print(text)
     return 1 if wrong else 0
 
 
 def _ask(args: argparse.Namespace) -> int:
-    names = args.attempt or ["without a name"]
-    if args.test:
-        if not args.machine:
-            raise PipelineError("name the machine: ssh://ACCOUNT@ADDRESS, or the address of its web page")
-        return asking.ask_test(args.work, args.content, args.cve, args.test, args.machine, args.scanner, names[0], args.ssh_key)
-    path = _which(args)
-    if args.make:
-        return asking.ask_guest(args.work, args.content, args.cve, path, args.scanner, args.make, args.attempt, fixed=args.fixed)
-    if not args.machine:
-        raise PipelineError("name a container, or with --make what is to be done on a machine with the kernel of this flaw")
-    return asking.ask(args.work, args.cve, path, args.machine, args.scanner, names[0])
+    """Looks at a machine of the attacker, writes the attempt down, and says what the check answers. Or asks a real test, or a check that is in the content."""
+    from ..forge.back.container import LabError
+
+    try:
+        if args.test:
+            if not args.machine:
+                raise PipelineError("name the machine: ssh://ACCOUNT@ADDRESS, or the address of its web page")
+            return asking.ask_test(args.work, args.content, args.cve, args.test, args.machine, args.scanner, args.attempt, args.ssh_key)
+        if args.published:
+            path = _published(args)
+            if args.make:
+                return asking.guest(args.work, args.content, args.cve, path, args.scanner, args.make, fixed=args.fixed)
+            if args.machine:
+                return asking.container(path, args.machine, args.scanner)
+        elif args.make:
+            print(attack.told(attack.ask_kernel(args.work, args.cve, _scanner(args), name=args.attempt, what=args.what, make=args.make, fixed=args.fixed)))
+            return 0
+        elif args.machine:
+            print(attack.told(attack.ask(args.work, args.cve, args.machine, _scanner(args), name=args.attempt, what=args.what, arguments=args.arguments, file=args.file, process=args.process, says=args.says, because=args.because)))
+            return 0
+        raise PipelineError("name a container, or with --make what is done on a machine with the kernel of this flaw")
+    except LabError as exc:
+        raise PipelineError(str(exc)) from None
 
 
-def _which(args: argparse.Namespace) -> Path:
-    """The check that is asked: the one that is in the content, or the one that this run has just built."""
-    if args.published:
-        path = args.content / "added" / "detections" / f"{args.cve}.json"
-        path = path if path.is_file() else args.content / "detections" / f"{args.cve}.json"
-        if not path.is_file():
-            raise PipelineError(f"{args.cve} has no check in the content")
-        return path
-    if not place.checked(args.work, args.cve)[0]:
-        raise PipelineError(f"{args.cve} has no check of this run that passed the gate. One that is in the content: --published")
-    return args.work / args.cve / "forge" / "detection" / "accepted" / f"{args.cve}.json"
+def _published(args: argparse.Namespace) -> Path:
+    """The check that is in the content: the weekly run asks it, and has nothing of the run that built it."""
+    path = next((path for path in (args.content / "added" / "detections" / f"{args.cve}.json", args.content / "detections" / f"{args.cve}.json") if path.is_file()), None)
+    if path is None:
+        raise PipelineError(f"{args.cve} has no check in the content")
+    return path
 
 
 def _refresh(args: argparse.Namespace) -> int:
@@ -265,18 +293,26 @@ def parser() -> argparse.ArgumentParser:
     one = add("sift", _sift, "put flaws of conditions off whose pages do not name the condition, and take spare ones in their place", work=True)
     one.add_argument("--run", required=True, choices=("daily", "weekly"))
     one.add_argument("--list", type=Path, default=ROOT / "work" / "worklist.json")
-    one = add("attacked", _attacked, "which text the attacker has to attack, and whether attacker.json is in order", work=True, cve=True)
-    one.add_argument("--test", default=None, help="a real test that stands alone")
-    one = add("ask", _ask, "what the check of a flaw says about a container that runs here, or about a virtual machine with the kernel of this flaw. The answers are kept for the last gate", work=True, cve=True, scanner=True)
-    one.add_argument("machine", nargs="?", help="a container, or with --test the address of a machine")
-    one.add_argument("--attempt", action="append", default=[], metavar="NAME", help="the name of the attempt in attacker.json")
-    one.add_argument("--published", action="store_true", help="ask the check that is in the content")
-    one.add_argument("--make", action="append", default=[], metavar="SHELL", help="a check about the kernel: one state of a virtual machine, as a line of shell. Can be repeated, each with its --attempt, and one start goes through all of them")
+    add("machines", _machines, "the plain machines of the lab for one more reader, who sees only the words of the pages and of the program. Exit status 3: a folder waits for an answer, 1: it speaks against the lab", work=True, cve=True)
+    one = add("attacked", _attacked, "the attempts of the attacker with their truth and the answers of the check, and whether they are enough", work=True, cve=True, scanner=True)
+    one.add_argument("--test", default=None, help="a real test that stands alone: which text of it counts, and whether attacker.json is in order")
+    one = add("ask", _ask, "look at a machine of the attacker, write the attempt down, and say what the check answers", work=True, cve=True, scanner=True)
+    one.add_argument("machine", nargs="?", default="", help="a container made from an image of the lab, without a network. With --test the address of a machine")
+    one.add_argument("--attempt", default="", metavar="NAME", help="a name of a few words")
+    one.add_argument("--what", default="", help="what was changed, in one sentence")
+    one.add_argument("--file", default="", help="the settings file of the instance that counts. Default: the packaged one")
+    one.add_argument("--arguments", default="", help="in place of --file: the arguments with which the instance that counts was started")
+    one.add_argument("--process", default="", help="a pattern for pgrep -f that finds this instance. Default: that of the recipe")
+    one.add_argument("--says", default="", choices=["", *attack.WORDS], help="only when the program and the pages are wrong about this machine: what it is")
+    one.add_argument("--because", default="", help="with --says: the reason in one sentence. It can keep the check back, and never counts for it")
+    one.add_argument("--make", default="", metavar="SHELL", help="a check about the kernel: what is done on a machine with the kernel of this flaw, as a line of shell")
     one.add_argument("--fixed", action="store_true", help="with --make: the kernel with the repair")
+    one.add_argument("--published", action="store_true", help="ask the check that is in the content. Nothing is written down")
     one.add_argument("--test", default=None, metavar="NAME", help="ask a real test in place of the check")
     one.add_argument("--ssh-key", type=Path, default=None, help="with --test: the key for ssh://")
     one = add("place", _place, "put a check that passed the gate and the attack into the content, with its proof and its line", work=True, cve=True, placed=True, scanner=True)
     one.add_argument("--test", action="append", default=[], help="the name of a real test in content/tests that belongs to it")
+    one.add_argument("--lists", type=Path, default=None, help="the lists of published versions that the back half had. Default: lists in the work directory")
     one = add("place-test", _place_test, "a real test without a check: look at its proof and its attack, and write its line", work=True, cve=True, placed=True, scanner=True)
     one.add_argument("--test", required=True)
     one = add("refresh", _refresh, "fetch the pages, the manuals and the rows behind every check that is there, one flaw after the other", work=True)

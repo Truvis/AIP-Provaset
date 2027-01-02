@@ -39,6 +39,7 @@ class Scanner:
             raise ScannerError(f"{self.binary} is no scanner")
         named = evaluator or os.environ.get("PROVASET_EVALMANY", "").strip()
         self.evaluator = Path(named).resolve() if named else None
+        self._version: tuple[tuple[int, int], str] | None = None
 
     def _run(self, *argv: str, **more: Any) -> subprocess.CompletedProcess[str]:
         try:
@@ -47,9 +48,13 @@ class Scanner:
             raise ScannerError(f"{self.binary.name} {argv[0]}: {exc}") from exc
 
     def version(self) -> str:
-        """The version and the hash of the program, because two builds of a working tree share a version."""
-        lines = self._run("version").stdout.split("\n")
-        return f"{lines[0].strip()[:40]} {sha256_hex(self.binary.read_bytes())[:12]}"
+        """The version and the hash of the program, because two builds of a working tree share a version. It is asked for each machine, and reading the whole file takes longer than the question."""
+        stat = self.binary.stat()
+        state = (stat.st_mtime_ns, stat.st_size)
+        if self._version is None or self._version[0] != state:
+            lines = self._run("version").stdout.split("\n")
+            self._version = (state, f"{lines[0].strip()[:40]} {sha256_hex(self.binary.read_bytes())[:12]}")
+        return self._version[1]
 
     def lint(self, detection: Path) -> list[str]:
         """What the lint says against a detection. Empty when it passes."""

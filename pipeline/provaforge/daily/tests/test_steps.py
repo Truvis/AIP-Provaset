@@ -20,46 +20,32 @@ ROOT = Path(__file__).resolve().parents[4]
 CVE = "CVE-2026-0001"
 
 
-# --- the answers that the attacker got -----------------------------------------------------------------
-
-
-def attacked(work: Path, digest: str, *tried: tuple[str, str, str]) -> None:
-    (work / CVE).mkdir(parents=True, exist_ok=True)
-    (work / CVE / "attacker.json").write_text(json.dumps({"id": CVE, "check_sha256": digest, "tried": [
-        {"name": name, "what": "one thing was changed", "truth": truth, "truth_by": "the program", "answer": answer, "held": True} for name, truth, answer in tried]}))  # fmt: skip
+# --- a check that is in the content, and the answers of a real test ----------------------------------------
 
 
 def test_an_answer_that_nobody_gave_is_found(tmp_path):
-    """The attacker wrote the answers himself, and eight sentences without one question passed the last gate."""
-    check = tmp_path / "check.json"
-    check.write_text("{}")
+    """Who writes the answers himself can write six of them without one question."""
+    test = tmp_path / "test.json"
+    test.write_text("{}")
     digest = hashlib.sha256(b"{}").hexdigest()
-    attacked(tmp_path, digest, ("one", "open", "exposed"), ("two", "open", "exposed"), ("three", "safe", "not_affected"))
-    assert len(ask.heard(tmp_path, CVE)) == 3 and "was never asked" in ask.heard(tmp_path, CVE)[0]
-    ask.note(tmp_path, CVE, check, "one", {"as root": "exposed", "without rights": "affected_exposure_unknown"})
-    ask.note(tmp_path, CVE, check, "two", {"as root": "exposed", "without rights": "exposed"})
-    ask.note(tmp_path, CVE, check, "three", {"as root": "not_affected", "without rights": "exposed"})
-    found = ask.heard(tmp_path, CVE)
-    assert found == ['the attempt "one" got the answer affected_exposure_unknown, and the file says exposed', 'the attempt "three" got the answer exposed, and the file says not_affected'], "on an open machine the safest answer counts, on another one the loudest"
-    attacked(tmp_path, digest, ("one", "open", "affected_exposure_unknown"), ("two", "open", "exposed"))
+
+    def attacked(number: str, *tried: tuple[str, str]) -> None:
+        (tmp_path / CVE).mkdir(exist_ok=True)
+        (tmp_path / CVE / "attacker.json").write_text(json.dumps({"id": CVE, "check_sha256": number, "tried": [{"name": name, "answer": answer} for name, answer in tried]}))
+
+    attacked(digest, ("one", "open"), ("two", "shut"))
+    assert len(ask.heard(tmp_path, CVE)) == 2 and "was never asked" in ask.heard(tmp_path, CVE)[0]
+    ask.note(tmp_path, CVE, test, "one", "open")
+    ask.note(tmp_path, CVE, test, "two", "open")
+    assert ask.heard(tmp_path, CVE) == ['the attempt "two" got the answer open, and the file says shut']
+    attacked(digest, ("one", "open"))
     assert ask.heard(tmp_path, CVE) == []
-    attacked(tmp_path, "0" * 64, ("two", "open", "exposed"))
-    assert "was never asked" in ask.heard(tmp_path, CVE)[0], "an answer about another text of the check is none"
+    attacked("0" * 64, ("one", "open"))
+    assert "was never asked" in ask.heard(tmp_path, CVE)[0], "an answer about another text of the test is none"
 
 
-def test_eight_times_unknown_is_no_attack_that_held(tmp_path):
-    """A container has the kernel of its host, so a check about the kernel answers unknown there whatever the machine is."""
-    check = tmp_path / "check.json"
-    check.write_text("{}")
-    names = [f"attempt {n}" for n in range(8)]
-    for name in names:
-        ask.note(tmp_path, CVE, check, name, {"as root": "affected_exposure_unknown", "without rights": "affected_exposure_unknown"})
-    attacked(tmp_path, hashlib.sha256(b"{}").hexdigest(), *((name, "open", "affected_exposure_unknown") for name in names))
-    (only,) = ask.heard(tmp_path, CVE)
-    assert "0 of 8 open machines were called open" in only
-
-
-def test_a_check_about_the_kernel_is_asked_on_a_kernel_of_its_own(tmp_path, monkeypatch, capsys):
+def test_a_check_of_the_content_about_the_kernel_is_asked_on_a_kernel_of_its_own(tmp_path, monkeypatch, capsys):
+    """The weekly run has nothing of the run that built the check. The form is in its proof."""
     from provaforge.forge.back import vm
 
     content, work = tmp_path / "content", tmp_path / "work"
@@ -77,37 +63,29 @@ def test_a_check_about_the_kernel_is_asked_on_a_kernel_of_its_own(tmp_path, monk
             return True
 
         def start(self, tree, kernel, todo):
-            started.append((tree, kernel, [(step.state, step.make) for step in todo]))
+            started.append((tree, kernel, [step.make for step in todo]))
             return "#1 SMP Debian 6.1.69-1", "6.1.0-17-cloud-amd64", [vm.Seen(step.state, True, True, "0", {"live_root": {"open": True}, "live_user": {"open": False}}) for step in todo]
 
-    states = ["sysctl -w kernel.unprivileged_bpf_disabled=0", "echo x > /etc/sysctl.d/z.conf"]
-    assert ask.ask_guest(work, content, CVE, check, Path("none"), states, ["now", "in a file"], machines=Machines()) == 0
-    assert started == [(vm.KERNEL, vm.KERNEL, [("now", states[0]), ("in a file", states[1])])]
+    make = "sysctl -w kernel.unprivileged_bpf_disabled=0"
+    assert ask.guest(work, content, CVE, check, Path("none"), make, machines=Machines()) == 0
     said = capsys.readouterr().out
-    assert "6.1.0-17-cloud-amd64" in said and "as root: exposed" in said and "the door by the kernel's own words: open" in said
-    lines = [json.loads(line) for line in (work / CVE / "asked.jsonl").read_text().splitlines()]
-    assert [line["attempt"] for line in lines] == ["now", "in a file"] and lines[0]["before"] is True
-    ask.ask_guest(work, content, CVE, check, Path("none"), states[:1], ["repaired"], fixed=True, machines=Machines())
+    assert started == [(vm.KERNEL, vm.KERNEL, [make])] and "6.1.0-17-cloud-amd64" in said and "as root: exposed" in said and "the door by the kernel's own words: open" in said
+    ask.guest(work, content, CVE, check, Path("none"), make, fixed=True, machines=Machines())
     assert started[-1][:2] == (vm.FIXED, vm.FIXED)
-    with pytest.raises(PipelineError, match="Each --make needs its --attempt"):
-        ask.ask_guest(work, content, CVE, check, Path("none"), states, ["one"], machines=Machines())
     (content / "added/proofs" / f"{CVE}.json").write_text(json.dumps({"behind": {"form": {"slots": []}}}))
     with pytest.raises(PipelineError, match="not about a module or a setting of the kernel"):
-        ask.ask_guest(work, content, CVE, check, Path("none"), states[:1], ["one"], machines=Machines())
+        ask.guest(work, content, CVE, check, Path("none"), make, machines=Machines())
 
 
 def test_a_published_check_can_be_asked(tmp_path):
     """The weekly run has no work directory of the run that built the check, so it could not ask one that a user called wrong."""
-    args = SimpleNamespace(cve=CVE, work=tmp_path / "work", content=tmp_path / "content", published=True)
+    args = SimpleNamespace(cve=CVE, content=tmp_path / "content")
     with pytest.raises(PipelineError, match="has no check in the content"):
-        cli._which(args)
+        cli._published(args)
     for folder in ("detections", "added/detections"):
         (args.content / folder).mkdir(parents=True)
         (args.content / folder / f"{CVE}.json").write_text("{}")
-    assert cli._which(args) == args.content / "added/detections" / f"{CVE}.json"
-    args.published = False
-    with pytest.raises(PipelineError, match="--published"):
-        cli._which(args)
+    assert cli._published(args) == args.content / "added/detections" / f"{CVE}.json"
 
 
 def test_an_old_address_stops_no_check():
@@ -142,7 +120,7 @@ def attack_of_a_test(work: Path, content: Path, answers=("open", "open", "open",
     path = content / "tests/ssh-terrapin.json"
     tried = []
     for number, (truth, answer) in enumerate(zip(truths, answers)):
-        ask.note(work, TERRAPIN, path, f"attempt {number}", {"the test": answer})
+        ask.note(work, TERRAPIN, path, f"attempt {number}", answer)
         tried.append({"name": f"attempt {number}", "what": "one thing", "truth": truth, "truth_by": "ssh -vv", "answer": answer, "held": True})
     (work / TERRAPIN / "attacker.json").write_text(json.dumps({"id": TERRAPIN, "check_sha256": hashlib.sha256(path.read_bytes()).hexdigest(), "tried": tried}))
 
