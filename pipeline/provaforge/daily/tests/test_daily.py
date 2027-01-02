@@ -171,6 +171,21 @@ def test_what_was_put_off_comes_back_on_its_day(content, source):
     assert "Its day has come" in why["CVE-2026-0003"] and "What it needed is there" in why["CVE-2026-0005"]
 
 
+def test_a_flaw_that_no_system_of_the_lab_ever_had_comes_last(content):
+    """The repair of 2017 is older than every Debian of today, so the lab finds no build before it and the day ends with nothing."""
+    def release(status: str, fixed: str, now: str) -> dict:
+        return {"releases": {"bookworm": {"status": status, "fixed_version": fixed, "repositories": {"bookworm": now}}}}
+
+    tracker = {"samba": {"CVE-2017-0001": release("resolved", "2:4.5.8+dfsg-2", "2:4.17.12+dfsg-0+deb12u4"), "CVE-2025-0002": release("resolved", "2:4.17.12+dfsg-0+deb12u2", "2:4.17.12+dfsg-0+deb12u4"),
+                         "CVE-2026-0003": release("open", "", "2:4.17.12+dfsg-0+deb12u4"), "CVE-2026-0004": {"releases": {}}, "CVE-2011-0005": release("resolved", "0", "2:4.17.12+dfsg-0+deb12u4")}}
+    assert [name for name in tracker["samba"] if worklist.too_old(tracker, name, ["samba"])] == ["CVE-2017-0001"]
+    kev = [{"cveID": name, "dateAdded": "2020-01-01"} for name in tracker["samba"]] + [{"cveID": "CVE-2020-0009", "dateAdded": "2019-01-01"}]
+    tracker["exim4"] = {"CVE-2020-0009": {}}
+    got = worklist.make(content, DAY, lambda url: {"vulnerabilities": kev} if url == worklist.KEV else tracker, most=40)
+    order = [name for name in ids(got, "attacked")]
+    assert order[-1] == "CVE-2017-0001" and order.index("CVE-2020-0009") == len(order) - 2 and "came out with the repair" in worklist.text(got)
+
+
 def test_a_recipe_is_found_by_the_name_of_the_program_and_of_its_package():
     entry = line("CVE-2026-0001")
     for need in ("a-recipe-for-sshd", "a-recipe-for-openssh", "a-recipe-for-mongod", "a-recipe-for-apache2", "a-phrase-for-redis"):
