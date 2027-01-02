@@ -794,6 +794,47 @@ func TestWhatWasOpenCounts(t *testing.T) {
 	}
 }
 
+// TestATestThatCanOnlySayOpen: a door that can have another path, port or name is never called
+// shut. What was open and does not answer any more is "not checked", and not open for ever: a scan
+// has asked, and the line of the finding says what is not known.
+func TestATestThatCanOnlySayOpen(t *testing.T) {
+	var doc map[string]any
+	if err := json.Unmarshal(kernelTest("kernel-bpf", true, "CVE-2099-0001"), &doc); err != nil {
+		t.Fatal(err)
+	}
+	delete(doc, "shut_when")
+	delete(doc["says"].(map[string]any), "shut")
+	for _, e := range doc["examples"].([]any) {
+		if x := e.(map[string]any); x["expect"] == "shut" {
+			x["expect"] = "not_checked"
+		}
+	}
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, reviewed := range []bool{true, false} {
+		set := func() *content.Set { return withRealTests(t, conditional(t), reviewed, raw) }
+		first, _, _ := tryHost(t, set(), "", nil)
+		if f := findingOf(first, "CVE-2099-0001"); len(first.Tried) != 1 || first.Tried[0].Result != model.TryOpen || first.Tried[0].ShutBy != "door no" || f.Applies.AnswerOf() != model.AnswerYes {
+			t.Fatalf("an open door: %+v", first.Tried)
+		}
+		tr, _, _ := tryHost(t, set(), "", func(h *loginHost) { h.kernel = "refused 1" }, func(o *Options) {
+			o.LastTried = func(string) []EarlierTry {
+				return []EarlierTry{{Tried: first.Tried[0], Installed: map[string]string{"CVE-2099-0001": "1.0-1"}}}
+			}
+		})
+		x, f := tr.Tried[0], findingOf(tr, "CVE-2099-0001")
+		if x.Result != model.TryNotChecked || x.Kept != "" || !strings.Contains(x.Reason, "nobody knows whether it is shut") || f.Applies.AnswerOf() != model.AnswerNotChecked {
+			t.Errorf("a door that did not open: %+v, %+v", x, f.Applies)
+		}
+		if len(f.Tried) != 1 || !strings.HasPrefix(f.Tried[0].Text, "not checked: ") {
+			t.Errorf("the finding says %+v", f.Tried)
+		}
+		checkReport(t, &model.Report{SchemaVersion: model.ReportSchemaVersion, ScannerVersion: "0.5.0", GeneratedAt: time.Date(2027, 1, 2, 5, 3, 0, 0, time.UTC), Content: model.ContentInfo{DetectionsLoaded: 1, DetectionsSkipped: []model.SkippedDetection{}}, Targets: []model.TargetReport{tr}})
+	}
+}
+
 // TestWhatWasOpenCountsForItsVersions: an answer from an earlier scan counts for the flaws whose
 // version is the one of then, also behind the detections that nobody has read, which can bring
 // more flaws of the same test.

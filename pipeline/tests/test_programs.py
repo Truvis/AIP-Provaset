@@ -284,3 +284,16 @@ def test_a_key_that_stands_twice_is_an_error(tmp_path: Path) -> None:
         reader.load(path)
     confluence = next(p for p in reader.load() if p.id == "confluence-data-center")
     assert {"2022-26138", "2024-21703"} <= set(confluence.left_out)
+
+
+def test_the_lines_of_a_release_for_a_few_flaws(tmp_path: Path) -> None:
+    """A proof of a real test needs what a release says about its flaws. The same code makes it, from their records alone."""
+    def document(cve: str, product: str, cna: str) -> dict[str, Any]:
+        return {"dataType": "CVE_RECORD", "cveMetadata": {"cveId": cve, "state": "PUBLISHED", "assignerShortName": cna, "datePublished": "2026-12-16T00:00:00Z"},
+                "containers": {"cna": {"descriptions": [{"lang": "en", "value": "x"}], "affected": [{"vendor": "Drupal", "product": product, "versions": [{"version": "0.0.0", "lessThan": "10.6.24", "status": "affected", "versionType": "semver"}]}]}}}  # fmt: skip
+
+    made = write.of_flaws([document("CVE-2026-154269", "Drupal core", "drupal"), document("CVE-2026-161211", "vnu", "validator")], tmp_path, "2027-01-02T00:00:00Z")
+    assert made == [f"Drupal core, {tmp_path / 'rows' / 'programs-all.jsonl.gz'}"]
+    head, line = gzip.decompress((tmp_path / "rows/programs-all.jsonl.gz").read_bytes()).decode().splitlines()
+    assert json.loads(head)["distro"] == "programs" and {"introduced": "0.0", "fixed": "10.6.24", "ids": ["2026-154269"]} in json.loads(line)["ranges"]
+    assert write.of_flaws([document("CVE-2026-161211", "vnu", "validator")], tmp_path / "none", "2027-01-02T00:00:00Z") == []

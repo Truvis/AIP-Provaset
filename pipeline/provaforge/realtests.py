@@ -72,8 +72,8 @@ def _holds(rule: dict[str, Any], answers: dict[str, Any]) -> bool | None:
 
 
 def judge(test: dict[str, Any], answers: dict[str, Any]) -> str:
-    """What the answers mean for the door, as the scanner says it."""
-    opens, shuts = _holds(test["open_when"], answers), _holds(test["shut_when"], answers)
+    """What the answers mean for the door, as the scanner says it. A test without shut_when never says "shut"."""
+    opens, shuts = _holds(test["open_when"], answers), _holds(test["shut_when"], answers) if "shut_when" in test else None
     if opens and shuts is not True:
         return "open"
     return "shut" if shuts and opens is False else "not_checked"
@@ -92,11 +92,13 @@ def proof_problems(raw: bytes, test: dict[str, Any], proof: dict[str, Any]) -> l
     if proof["test_sha256"] != hashlib.sha256(raw).hexdigest() or (proof["test"], proof["test_version"]) != (test.get("id"), test.get("version")):
         out.append("the proof is for another version of the test. Run lab/realtests/prove.py again")
     states = proof["states"]
+    # Of a door that can have another path, port or name no test says that it is shut. Then the machine with the shut door has to give "not checked".
+    closed = "shut" if "shut_when" in test else "not_checked"
     for kind in KINDS:
         here = [s for s in states if s["kind"] == kind]
         if not here:
             out.append(f"no machine of the kind {kind}")
-        if kind in ("open", "shut") and here and not any(s["got"] == kind and s["finding"] for s in here):
+        if kind in ("open", "shut") and here and not any(s["got"] == (kind if kind == "open" else closed) and s["finding"] for s in here):
             out.append(f"no machine with the flaw on which the door was {kind}")
     if not any(s["kind"] == "other" and s["got"] == "open" for s in states):
         out.append("the door was open on no machine of the kind other, so nobody knows whether it is taken for the flaw")
@@ -115,9 +117,9 @@ def proof_problems(raw: bytes, test: dict[str, Any], proof: dict[str, Any]) -> l
             out.append(f"{row['state']}: a line in the logs looks like an attack or a fault: {hidden[0][:100]}")
         if row["alarming"]:
             out.append(f"{row['state']}: {row['alarming']} lines in the logs that look like an attack or a fault")
-    for want in ("open", "shut"):
+    for want in ("open", closed):
         if want not in {results.get(row["state"]) for row in proof["row"]}:
-            out.append(f"no row of runs on a machine whose door was {want}")
+            out.append(f"no row of runs on a machine whose door was {want.replace('_', ' ')}")
     return out
 
 

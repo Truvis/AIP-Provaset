@@ -45,11 +45,13 @@ type Test struct {
 	Flaws         []Flaw          `json:"flaws"`
 	Steps         []Step          `json:"steps"`
 	OpenWhen      Rule            `json:"open_when"`
-	ShutWhen      Rule            `json:"shut_when"`
-	Says          Says            `json:"says"`
-	TimeS         int             `json:"time_s,omitempty"`
-	Examples      []Example       `json:"examples"`
-	Provenance    Provenance      `json:"provenance"`
+	// ShutWhen is missing in a test that can only find the door open. Where the door can have
+	// another path, port or name, no answer shows that it is shut.
+	ShutWhen   Rule       `json:"shut_when,omitzero"`
+	Says       Says       `json:"says"`
+	TimeS      int        `json:"time_s,omitempty"`
+	Examples   []Example  `json:"examples"`
+	Provenance Provenance `json:"provenance"`
 }
 
 // Provenance says who wrote the test, from what, and who has read it.
@@ -109,7 +111,7 @@ type Step struct {
 // Says are the sentences for people.
 type Says struct {
 	Open   string `json:"open"`
-	Shut   string `json:"shut"`
+	Shut   string `json:"shut,omitempty"` // missing together with shut_when
 	ShutBy string `json:"shut_by,omitempty"`
 }
 
@@ -160,6 +162,11 @@ func (t *Test) Flaw(id string) *Flaw {
 	return nil
 }
 
+// OnlyOpen reports whether the test can say nothing but "open" and "not checked".
+func (t *Test) OnlyOpen() bool { return t.ShutWhen.empty() }
+
+func (r Rule) empty() bool { return r.All == nil && r.Any == nil && r.Field == "" }
+
 // three is a value of the logic of SPEC section 4.
 type three int
 
@@ -206,7 +213,8 @@ func (r Rule) holds(answers map[string]Answer) three {
 }
 
 // Judge says what the answers mean for the door. Shut needs more than open: open_when has
-// to be false, and not only unknown. The reason is for a result that is not_checked.
+// to be false, and not only unknown. A test without shut_when never says it. The reason is for
+// a result that is not_checked.
 func (t *Test) Judge(answers map[string]Answer) (model.TryResult, string) {
 	open, shut := t.OpenWhen.holds(answers), t.ShutWhen.holds(answers)
 	switch {
@@ -231,6 +239,9 @@ func (t *Test) Judge(answers map[string]Answer) (model.TryResult, string) {
 		case a.Outcome != Answered:
 			return model.TryNotChecked, "what came back is no answer to the question"
 		}
+	}
+	if t.OnlyOpen() {
+		return model.TryNotChecked, "the door was not open where the scanner asked. It can be open on another path, port or name, so nobody knows whether it is shut"
 	}
 	return model.TryNotChecked, "the answer fits neither to an open door nor to a shut one"
 }

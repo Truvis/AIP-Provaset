@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import copy
+import gzip
 import hashlib
+import importlib.util
 import json
 import shutil
+import subprocess
 
 import pytest
 import yaml
@@ -65,6 +68,23 @@ def test_the_judge_says_what_the_scanner_says():
                 assert realtests.judge(test, example["answers"]) == example["expect"], f"{path.name}: {example['name']}"
                 seen += 1
     assert seen > 40
+
+
+def test_a_test_that_can_only_say_open_has_a_shut_machine_all_the_same():
+    """Without shut_when the answer about a shut door is "not checked", and the proof has to show that on a machine with the flaw."""
+    test = read_json(KERNEL)
+    del test["shut_when"]
+    raw = pretty_json(test)
+    proof = proof_of(raw)
+    assert any("the answers that stand there mean not_checked and not shut" in line for line in realtests.proof_problems(raw, test, proof))
+    proof["states"][2].update(got="not_checked", expected="not_checked")
+    assert realtests.proof_problems(raw, test, proof) == []
+    assert realtests.judge(test, proof["states"][2]["answers"]) == "not_checked"
+    for change, why in ((lambda p: p["states"][2].update(finding=False), "on which the door was shut"), (lambda p: p["row"][1].update(state="a machine, open"), "whose door was not checked"),
+                        (lambda p: p["states"].append(state("open", "shut", True, "behind a proxy")), "mean not_checked and not shut")):
+        bad = copy.deepcopy(proof)
+        change(bad)
+        assert any(why in line for line in realtests.proof_problems(raw, test, bad)), why
 
 
 WRONG = [
@@ -164,8 +184,6 @@ def test_the_scanner_gets_them(ways):  # noqa: F811
 
 def prover(tmp_path, monkeypatch):
     """lab/realtests/prove.py over a repository of its own. Nothing is started."""
-    import importlib.util
-
     spec = importlib.util.spec_from_file_location("prove", REPO_ROOT / "lab/realtests/prove.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -211,3 +229,34 @@ def test_the_machines_fit_into_a_proof(name):
     schema = signing._schema(realtests.SCHEMA)
     machines = yaml.safe_load((REPO_ROOT / f"lab/realtests/states/{name}.yaml").read_text())
     assert signing.form_problems(machines, schema["$defs"]["proof"]["properties"]["machines"], schema, "the machines") == []
+
+
+def test_a_program_without_a_package_is_found_by_version_data(tmp_path, scanner):
+    """Of the file of a release only what it says about the flaws of the test is taken, and the scanner gets it as a signed release of this run."""
+    spec = importlib.util.spec_from_file_location("prove", REPO_ROOT / "lab/realtests/prove.py")
+    prove = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(prove)
+    head = {"kind": "rows", "schema_version": "1.3", "distro": "programs", "release": "all", "ecosystem": "program", "package_kind": "binary", "scheme": "early2", "feed": "cve-list",
+            "feed_time": "2026-12-26T22:12:58Z", "url": "https://www.cve.org/CVERecord?id={id}", "licence": "CVE Program Terms of Use"}  # fmt: skip
+    drupal = {"package": "drupal", "name": "Drupal core", "scheme": "drupal", "undetermined": ["2017-6919"], "ranges": [{"introduced": "0.0", "fixed": "10.6.23", "ids": ["2026-136716"]}, {"introduced": "0.0", "fixed": "10.6.24", "ids": ["2026-154269", "2026-1"]}],
+              "listed": {"9.0.1": ["2020-13664"]}, "repaired": [{"from": "10.6.24", "below": "10.7", "ids": ["2026-154269"]}]}
+    other = {"package": "moodle", "name": "Moodle", "scheme": "dotted", "ranges": [{"introduced": "0", "fixed": "4.1", "ids": ["2026-2"]}]}
+    path = tmp_path / "programs-all.jsonl.gz"
+    path.write_bytes(gzip.compress("\n".join(map(json.dumps, (head, drupal, other))).encode()))
+    rows = prove.about(path, {"CVE-2026-154269"})
+    assert json.loads(rows[0]) == head and [json.loads(row) for row in rows[1:]] == [
+        {"package": "drupal", "name": "Drupal core", "scheme": "drupal", "ranges": [{"introduced": "0.0", "fixed": "10.6.24", "ids": ["2026-154269"]}], "repaired": drupal["repaired"]}]
+    with pytest.raises(SystemExit, match="names none of CVE-2026-3"):
+        prove.about(path, {"CVE-2026-3"})
+
+    content_, root = tmp_path / "content", tmp_path / "root"
+    (content_ / "detections").mkdir(parents=True)
+    test = read_json(REPO_ROOT / "content/tests/drupal-jsonapi.json")
+    prove.release(content_, test, rows)
+    for name, text in (("etc/os-release", 'ID=debian\nVERSION_ID="12"\n'), ("var/lib/dpkg/status", "Package: base-files\nStatus: install ok installed\nArchitecture: amd64\nVersion: 12.4\n\n"), ("var/www/html/core/lib/Drupal.php", "<?php\nclass Drupal {\n  const VERSION = '10.6.23';\n}\n"), ("etc/apache2/sites-enabled/000-default.conf", "<VirtualHost *:80>\n\tDocumentRoot /var/www/html\n</VirtualHost>\n")):
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text)
+    done = subprocess.run([scanner, "scan", "--content", str(content_), "--target", f"rootfs:{root}"], capture_output=True, text=True, check=False)
+    report = json.loads(done.stdout)
+    assert report["content"]["tests"]["loaded"] == 1, report["content"]["tests"]
+    assert [f["id"] for f in report["targets"][0]["findings"] if f["id"].startswith("CVE-")] == ["CVE-2026-154269"], done.stderr

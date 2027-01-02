@@ -118,6 +118,9 @@ func Lint(raw []byte) (*Test, []model.Issue) {
 		path string
 		rule Rule
 	}{{"/open_when", t.OpenWhen}, {"/shut_when", t.ShutWhen}} {
+		if r.rule.empty() { // the schema lets only shut_when be missing
+			continue
+		}
 		r.rule.walk(r.path, func(path string, leaf Rule) {
 			if leaf.Field == "" {
 				return
@@ -185,7 +188,7 @@ func Lint(raw []byte) (*Test, []model.Issue) {
 		seen[e.Expect] = true
 	}
 	for _, want := range []model.TryResult{model.TryOpen, model.TryShut, model.TryNotChecked} {
-		if !seen[want] {
+		if !seen[want] && !(want == model.TryShut && t.OnlyOpen()) {
 			bad(IssueExample, "/examples", "there is no example for the result %s", want)
 		}
 	}
@@ -276,13 +279,19 @@ var pages = []string{
 	"/axis/services",           // Apache Axis: the list of services
 	"/cpmws/",                  // Check Point: the service for management
 	"/fmi/xml/fmresultset.dtd", // FileMaker: a grammar
+	"/index.php/jsonapi",       // Drupal: what /jsonapi gives, by the address that needs no rewriting
 	"/info/",                   // MONAI Label: the list of models
 	"/jsonapi",                 // Drupal: the list of kinds of content
+	"/jsonapi/user/user",       // Drupal: one kind of content that every Drupal has. Ask with HEAD, so that none of it comes
 	"/mcp/",                    // LiteLLM: the endpoint for tools
 	"/pa",                      // Switchvox
 	"/rps/",                    // AhsayCBS: the receiver of copies
 	"/surveys/",                // REDCap: the public surveys
 }
+
+// headOnly are the pages of it that hold something of users. Only the head of the answer is asked
+// for, whoever has read the test: no content of users is read (docs/REAL_TESTS.md section 2).
+var headOnly = []string{"/jsonapi/user/user"}
 
 // Unlisted returns the first path of a test that only a person can let through, "" when there
 // is none. OPTIONS is no exception: an application that does not look at the method runs all the
@@ -300,6 +309,12 @@ func Unlisted(steps []Step) string {
 func checkPath(method, path string) string {
 	if method == "TRACE" && path != "/" {
 		return "TRACE is asked for / only"
+	}
+	if slices.Contains(headOnly, path) && method != "HEAD" {
+		return "the page holds something of users, so only HEAD asks for it"
+	}
+	if slices.Contains(pages, path) {
+		return "" // somebody has looked at each of these, and /index.php is the whole of Drupal
 	}
 	if path == "*" {
 		if method != "OPTIONS" {
