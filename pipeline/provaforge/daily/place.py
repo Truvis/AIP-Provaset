@@ -143,7 +143,7 @@ def _built_again(work: Path, cve: str, scanner: Scanner, lab: Lab | None, form: 
     if form["shape"]["id"].startswith("kernel-"):
         return 0, []
     try:
-        count, differs = engine.live(work, cve, scanner, lab or Lab(scanner, jobs=1, patience=600))
+        count, differs = engine.live(work, cve, scanner, lab or Lab(scanner, jobs=1, patience=60))
     except LabError as exc:
         return 0, [f"two machines have to be built again, and the lab cannot: {exc}"]
     return count, differs if differs or count else ["no plain machine could be built again"]
