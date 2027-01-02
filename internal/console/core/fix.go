@@ -339,8 +339,11 @@ type FixGroup struct {
 	// Restart is what has to start again before the update counts. Only an update
 	// has one.
 	Restart *Restart `json:"restart,omitempty"`
-	// Unread is true when only detections that no person has read name this update.
+	// Unread is true when only detections that no person has read name this update. Beyond is how
+	// many flaws only such a detection names and calls repaired in a later version than the one
+	// that somebody else names: the update does not close them.
 	Unread bool `json:"unread,omitempty"`
+	Beyond int  `json:"beyond,omitempty"`
 	// DueAt is the earliest target date in the group.
 	DueAt time.Time `json:"due_at,omitzero"`
 	// Owners are the owners of its machines, the one with the most first.
@@ -688,6 +691,74 @@ func Highest(eco model.Ecosystem, versions []string, compare model.CompareFunc) 
 		}
 	}
 	return best, true
+}
+
+// FixVersions are the versions that end the findings of one update, by who names them: a maker or a
+// check that a person has read, or only checks that nobody has read. What these say counts as long
+// as nobody else names a version, and never in place of it.
+type FixVersions struct {
+	read   []string
+	unread map[string]int // and how many flaws each of them ends
+	other  bool           // a finding that not only such a check has made
+}
+
+// Add takes the version of one or more findings, "" when there is none. flaws is their number
+// without doubles. It counts only for an unread one.
+func (v *FixVersions) Add(version string, unread bool, flaws int) {
+	if !unread {
+		if v.other = true; version != "" {
+			v.read = append(v.read, version)
+		}
+		return
+	}
+	if v.unread == nil {
+		v.unread = map[string]int{}
+	}
+	v.unread[version] += flaws
+}
+
+// AddAll takes what another one has: a thing to fix can have several parts.
+func (v *FixVersions) AddAll(of *FixVersions) {
+	v.read, v.other = append(v.read, of.read...), v.other || of.other
+	for version, flaws := range of.unread {
+		v.Add(version, true, flaws)
+	}
+}
+
+// FixReach is what an update has to reach. Version is the highest, and when the versions cannot be
+// compared it is "" and Versions has them. Unread and Beyond are those of FixGroup.
+type FixReach struct {
+	Version  string
+	Versions []string
+	Unread   bool
+	Beyond   int
+}
+
+func (v *FixVersions) Reach(eco model.Ecosystem, compare model.CompareFunc) (r FixReach) {
+	highest := func(list []string) {
+		slices.Sort(list)
+		list = slices.Compact(list)
+		var ok bool
+		if r.Version, ok = Highest(eco, list, compare); !ok {
+			r.Versions = list
+		}
+	}
+	if len(v.read) == 0 {
+		named := slices.DeleteFunc(slices.Collect(maps.Keys(v.unread)), func(s string) bool { return s == "" })
+		highest(named)
+		r.Unread = len(named) > 0 || len(v.unread) > 0 && !v.other
+		return r
+	}
+	highest(slices.Clone(v.read))
+	for version, flaws := range v.unread {
+		if version == "" || slices.Contains(v.read, version) {
+			continue
+		}
+		if best, ok := Highest(eco, []string{version, r.Version}, compare); r.Version == "" || !ok || best != r.Version {
+			r.Beyond += flaws
+		}
+	}
+	return r
 }
 
 // FixSystem names the system of a fix for people: "Debian 12". It is "" for a

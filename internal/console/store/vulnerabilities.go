@@ -369,48 +369,24 @@ func (t *tx) VulnPlaces(ctx context.Context, f core.FindingFilter, things []core
 	return out, t.versionsOf(ctx, f, things, rows, out)
 }
 
-// namedBy are the versions that end some fixes, divided by who names them. Only fixes are there
-// that a detection names which no person has read: all others have no second kind.
-type namedBy struct {
-	read, unread []string
-	some, other  bool // a finding has such a detection, one has another or comes from version data
-}
-
-// versions are those that count: what nobody has read names counts as long as nobody else names
-// one. unread says so, and also that nothing else has made the findings when there is no version.
-func (n *namedBy) versions() (list []string, unread bool) {
-	if list = n.read; len(list) == 0 && n.some {
-		list, unread = n.unread, len(n.unread) > 0 || !n.other
-	}
-	slices.Sort(list)
-	return slices.Compact(list), unread
-}
-
-// whoNames looks the fixes of a list up by their numbers, on all machines.
-func (t *tx) whoNames(ctx context.Context, fixes []int64) (map[int64]*namedBy, error) {
-	out := map[int64]*namedBy{}
+// unreadVersions are the versions of those fixes, of a list by their numbers and on all machines,
+// that also a detection names which no person has read. All others have no second kind.
+func (t *tx) unreadVersions(ctx context.Context, fixes []int64) (map[int64]*core.FixVersions, error) {
+	out := map[int64]*core.FixVersions{}
 	_, err := all(ctx, t, func(row scanner) (x struct{}, err error) {
 		var fix int64
 		var version string
 		var unread bool
-		if err = row.Scan(&fix, &version, &unread); err != nil {
-			return x, err
-		}
-		n := out[fix]
-		if n == nil {
-			n = &namedBy{some: true}
-			out[fix] = n
-		}
-		if n.other = n.other || !unread; version != "" {
-			if unread {
-				n.unread = append(n.unread, version)
-			} else {
-				n.read = append(n.read, version)
+		var flaws int
+		if err = row.Scan(&fix, &version, &unread, &flaws); err == nil {
+			if out[fix] == nil {
+				out[fix] = &core.FixVersions{}
 			}
+			out[fix].Add(version, unread, flaws)
 		}
 		return x, err
 	}, `WITH some(fix) AS MATERIALIZED (SELECT DISTINCT fix FROM findings INDEXED BY findings_open_unread WHERE state = 'open' AND unread = 1 AND fix IN (SELECT value FROM json_each(?)))
-		SELECT f.fix, f.fixed_version, min(f.unread) FROM some CROSS JOIN findings f INDEXED BY findings_open_fix ON f.fix = some.fix WHERE f.state = 'open' GROUP BY 1, 2`, asJSON{fixes})
+		SELECT f.fix, f.fixed_version, f.unread, count(DISTINCT f.detection) FROM some CROSS JOIN findings f INDEXED BY findings_open_fix ON f.fix = some.fix WHERE f.state = 'open' GROUP BY 1, 2, 3`, asJSON{fixes})
 	return out, err
 }
 
@@ -427,41 +403,31 @@ func (t *tx) versionsOf(ctx context.Context, f core.FindingFilter, things []core
 			return err
 		}
 	}
-	// A version that only detections name which nobody has read counts as long as there is no other.
 	fixes, thingOf := make([]int64, len(rows)), map[int64]int{}
 	for i, r := range rows {
 		fixes[i], thingOf[r[0]] = r[0], int(r[1])
 	}
-	who, err := t.whoNames(ctx, fixes)
+	some, err := t.unreadVersions(ctx, fixes)
 	if err != nil {
 		return err
 	}
-	names := make([]namedBy, len(out))
-	for fix, n := range who {
-		x := &names[thingOf[fix]]
-		x.read, x.unread, x.some, x.other = append(x.read, n.read...), append(x.unread, n.unread...), true, x.other || n.other
+	names := make([]core.FixVersions, len(out))
+	for fix, v := range some {
+		names[thingOf[fix]].AddAll(v)
 	}
 	if _, err = all(ctx, t, func(row scanner) (x struct{}, err error) {
 		var fix int64
 		var v string
-		if err = row.Scan(&fix, &v); err != nil || who[fix] != nil {
-			return x, err
-		}
-		n := &names[thingOf[fix]]
-		if n.other = true; v != "" {
-			n.read = append(n.read, v)
+		if err = row.Scan(&fix, &v); err == nil && some[fix] == nil {
+			names[thingOf[fix]].Add(v, false, 0)
 		}
 		return x, err
 	}, "SELECT DISTINCT f.fix, f.fixed_version FROM "+n.from+" WHERE"+in, n.args...); err != nil {
 		return err
 	}
-	for i, x := range names {
-		var list []string
-		list, out[i].Unread = x.versions()
-		highest, ok := core.Highest(things[i].Ecosystem, list, t.compare)
-		if out[i].FixedVersion = highest; !ok {
-			out[i].Versions = list
-		}
+	for i := range names {
+		r := names[i].Reach(things[i].Ecosystem, t.compare)
+		out[i].FixedVersion, out[i].Versions, out[i].Unread, out[i].Beyond = r.Version, r.Versions, r.Unread, r.Beyond
 	}
 	return nil
 }

@@ -1637,23 +1637,21 @@ func (t *tx) fixReach(ctx context.Context, f core.FindingFilter, in string, quic
 			}
 		}
 	}
-	who, err := t.whoNames(ctx, slices.Collect(maps.Keys(known)))
+	unread, err := t.unreadVersions(ctx, slices.Collect(maps.Keys(known)))
 	if err != nil {
 		return err
 	}
 	for seq, g := range known {
-		if n := who[seq]; n != nil {
-			if versions[seq], g.Unread = n.versions(); !g.Unread && len(n.read) == 0 {
-				versions[seq] = nil
+		names := unread[seq]
+		if names == nil {
+			names = &core.FixVersions{}
+			for _, v := range versions[seq] {
+				names.Add(v, false, 0)
 			}
 		}
-		if g.Kind != core.FixUpdate && g.Kind != core.FixSubscription {
-			continue
-		}
-		slices.Sort(versions[seq])
-		highest, ok := core.Highest(g.Ecosystem, versions[seq], t.compare)
-		if g.FixedVersion = highest; !ok {
-			g.Versions = versions[seq]
+		r := names.Reach(g.Ecosystem, t.compare)
+		if g.Unread = r.Unread; g.Kind == core.FixUpdate || g.Kind == core.FixSubscription {
+			g.FixedVersion, g.Versions, g.Beyond = r.Version, r.Versions, r.Beyond
 		}
 	}
 	// The groups are those of the filter already, so the update is left out here.
@@ -2104,7 +2102,10 @@ func (t *tx) VersionSums(ctx context.Context, machineID string) ([]core.VersionS
 func (t *tx) FixedVersions(ctx context.Context) (map[string][]string, error) {
 	out := map[string][]string{}
 	rows, err := all(ctx, t, func(row scanner) (x [2]string, err error) { return x, row.Scan(&x[0], &x[1]) },
-		"SELECT DISTINCT fx.fix, v.fixed_version FROM open_fix_versions v JOIN fixes fx ON fx.seq = v.fix WHERE v.fixed_version != '' ORDER BY 1, 2")
+		// Without those that only detections name which nobody has read.
+		`SELECT DISTINCT fx.fix, v.fixed_version FROM open_fix_versions v JOIN fixes fx ON fx.seq = v.fix WHERE v.fixed_version != ''
+			AND (v.fix NOT IN (SELECT fix FROM findings INDEXED BY findings_open_unread WHERE state = 'open' AND unread = 1)
+				OR EXISTS (SELECT 1 FROM findings f INDEXED BY findings_open_fix WHERE f.fix = v.fix AND f.state = 'open' AND f.fixed_version = v.fixed_version AND f.unread = 0)) ORDER BY 1, 2`)
 	for _, x := range rows {
 		if fix, ok := core.FixFromStored(x[0]); ok {
 			out[fix.Key()] = append(out[fix.Key()], x[1])

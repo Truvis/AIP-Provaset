@@ -488,7 +488,7 @@
         "fixed_version": {"description": "The lowest version that ends every flaw of the entry.", "type": "string", "maxLength": 256},
         "fixed_versions": {"description": "In its place, versions that cannot be compared.", "type": "array", "minItems": 2, "items": {"type": "string", "maxLength": 256}},
         "subscription": {"type": "string", "maxLength": 64},
-        "unread": {"description": "Only detections that no person has read name the version, or the whole entry when it has none.", "const": true},
+        "unread": {"description": "Only detections that no person has read have made this entry.", "const": true},
         "installed_is_higher": {"description": "The installed build has a higher number than the one with the fix, and not the fix.", "type": "boolean"},
         "title": {"type": "string", "maxLength": 200},
         "severity": {"description": "The highest severity of the flaws that count: the answer is yes, not_checked or only_if. Without one of these, that of the rest.", "$ref": "detection.schema.json#/$defs/level"},

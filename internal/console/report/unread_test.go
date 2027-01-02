@@ -140,8 +140,8 @@ func TestWhatNobodyHasReadInEveryFile(t *testing.T) {
 	}
 }
 
-// The version that only a check names which nobody has read stands in no plan without a word, and
-// gives way as soon as anybody else names one for the same package.
+// What only a check says that nobody has read is a task of its own in a plan and says so. It changes
+// no version in a task that somebody else names.
 func TestVersionOfAnUnreadCheckInThePlan(t *testing.T) {
 	b := benchOf(t, newSampleOf(t, estate{12, 60, 4}, unreadContent(t)))
 	b.do(t, func(tx core.Tx) error { // the version data names one of them too
@@ -173,20 +173,17 @@ func TestVersionOfAnUnreadCheckInThePlan(t *testing.T) {
 		}
 		return err
 	})
-	marked, both := map[string]bool{}, 0
+	marked, both := map[string]bool{}, map[core.Fix]int{}
 	for _, u := range b.document(t, r).Updates {
-		n := names[u.Fix]
-		if u.Unread != (len(n.read) == 0) {
-			t.Errorf("%s: not read %v, and the findings name %+v", u.Fix.Key(), u.Unread, n)
-		}
-		if len(n.read) > 0 && len(n.unread) > 0 {
-			if both++; u.Version != "" && !slices.Contains(n.read, u.Version) {
-				t.Errorf("%s: %s is no version that anybody else names: %+v", u.Fix.Key(), u.Version, n)
-			}
-		}
+		of := names[u.Fix].read
 		if u.Unread {
+			of = names[u.Fix].unread
 			marked[u.Fix.Package] = true
 		}
+		if u.All != len(of) || u.Version != "" && !slices.Contains(of, u.Version) {
+			t.Errorf("%s, not read %v: %s ends %d findings, and the findings name %q", u.Fix.Key(), u.Unread, u.Version, u.All, of)
+		}
+		both[u.Fix]++
 	}
 	rows := b.rows(t, b.download(t, r, core.FormatCSV))
 	pkg, reviewed := slices.Index(rows[0], "source_package"), slices.Index(rows[0], "reviewed")
@@ -198,8 +195,8 @@ func TestVersionOfAnUnreadCheckInThePlan(t *testing.T) {
 			}
 		}
 	}
-	if len(marked) == 0 || said == 0 || both == 0 {
-		t.Errorf("the sample has %d updates that nobody has read, %d rows of them, and %d that somebody else names too", len(marked), said, both)
+	if len(marked) == 0 || said == 0 || len(both) == len(b.document(t, r).Updates) {
+		t.Errorf("the sample has %d updates that nobody has read, %d rows of them, and %d in all", len(marked), said, len(both))
 	}
 	if html := string(b.download(t, r, core.FormatHTML)); !strings.Contains(html, "Named by a check that no person has reviewed") {
 		t.Error("the plan does not say who names the version")

@@ -428,29 +428,30 @@ func (p *vulnPage) closes() {
 		return
 	}
 	c := &vulnCloses{}
-	ends, applied := total-p.Waiting, 0
+	left := min(p.Waiting+p.Beyond, total) // wait for an update, or for a later one that only an unread check names
+	ends, applied := total-left, 0
 	for _, x := range p.Parts {
 		if !x.Kind.Waits() {
 			applied = max(applied, x.Applied)
 		}
 	}
 	switch {
-	case p.Waiting == 0 && total == 1:
+	case left == 0 && total == 1:
 		c.Lead = "Closes the CVE"
-	case p.Waiting == 0:
+	case left == 0:
 		c.Lead = "Closes all " + num(total) + " CVEs"
 	default:
 		c.Lead = "Closes " + count(ends, "CVE", "CVEs")
 		if p.Applied() > 0 {
-			c.Rest = ", " + num(min(applied, p.Applied())) + " of the " + num(p.Applied()) + " that apply"
+			c.Rest = ", " + num(min(applied, p.Applied(), ends)) + " of the " + num(p.Applied()) + " that apply"
 		} else {
 			c.Rest = " of " + num(total)
 		}
 	}
 	c.Words = num(ends) + " of " + count(total, "CVE", "CVEs") + " closed"
 	n, classes := []int{ends}, []string{"r-on"}
-	if p.Waiting > 0 {
-		n, classes = append(n, p.Waiting), append(classes, "r-off")
+	if left > 0 {
+		n, classes = append(n, left), append(classes, "r-off")
 	}
 	for i, x := range barParts(n, .5, 1.4) {
 		c.Bar = append(c.Bar, SplitPart{Class: classes[i], X: percent(x[0]), W: percent(x[1])})

@@ -15,34 +15,38 @@ import (
 // updates groups the open findings of the report by what ends them: the most
 // urgent group first, then the one that closes most.
 func (c *collector) updates() {
+	// What only detections say that nobody has read is a task of its own, also when somebody else
+	// names an update of the same package.
+	type task struct {
+		fix    core.Fix
+		unread bool
+	}
 	type key struct {
-		fix     core.Fix
+		task
 		machine int
 	}
-	groups := map[core.Fix]*frozen.Update{}
-	versions := map[core.Fix]map[string]bool{}
-	others := map[core.Fix]map[string]bool{} // versions that only detections name which nobody has read
+	groups := map[task]*frozen.Update{}
+	versions := map[task]map[string]bool{}
 	machines := map[key]*frozen.UpdateMachine{}
-	owners := map[core.Fix]map[string]int{}
-	urgency := map[core.Fix]int{}
+	owners := map[task]map[string]int{}
+	urgency := map[task]int{}
 	for x := range c.allOpen() {
 		s := x.now
 		if !c.selected(s) {
 			continue
 		}
-		u := groups[x.fix]
+		t := task{x.fix, x.full != nil && x.full.Unread}
+		u := groups[t]
 		if u == nil {
-			u = &frozen.Update{Fix: x.fix, Unread: true}
-			groups[x.fix], versions[x.fix], others[x.fix], owners[x.fix] = u, map[string]bool{}, map[string]bool{}, map[string]int{}
+			u = &frozen.Update{Fix: x.fix, Unread: t.unread}
+			groups[t], versions[t], owners[t] = u, map[string]bool{}, map[string]int{}
 		}
-		k := key{x.fix, x.machine}
+		k := key{t, x.machine}
 		m := machines[k]
 		if m == nil {
 			m = &frozen.UpdateMachine{Machine: x.machine, Installed: s.installed}
 			machines[k] = m
 		}
-		unread := x.full != nil && x.full.Unread
-		u.Unread = u.Unread && unread
 		p, n := c.pair(s), x.weight()
 		p.All, p.Exposed = n*p.All, n*p.Exposed
 		u.All, u.Exposed, m.All, m.Exposed = u.All+p.All, u.Exposed+p.Exposed, m.All+p.All, m.Exposed+p.Exposed
@@ -64,52 +68,47 @@ func (c *collector) updates() {
 		if x.detection != "" {
 			m.Detections = append(m.Detections, x.detection)
 		}
-		owners[x.fix][x.owner] += n
-		if x.fixed != "" && unread {
-			others[x.fix][x.fixed] = true
-		} else if x.fixed != "" {
-			versions[x.fix][x.fixed] = true
+		owners[t][x.owner] += n
+		if x.fixed != "" {
+			versions[t][x.fixed] = true
 		} else if x.n > 0 {
 			for _, v := range c.fixed[x.fix.Key()] {
-				versions[x.fix][v] = true
+				versions[t][v] = true
 			}
 		}
-		urgency[x.fix] = max(urgency[x.fix], core.Urgency(s.verdict, s.priority, s.kev, x.read()))
+		urgency[t] = max(urgency[t], core.Urgency(s.verdict, s.priority, s.kev, x.read()))
 	}
 	for k, m := range machines {
 		slices.Sort(m.Detections)
-		groups[k.fix].Machines = append(groups[k.fix].Machines, *m)
+		groups[k.task].Machines = append(groups[k.task].Machines, *m)
 	}
 	name := func(i int) string { return strings.ToLower(c.doc.MachineList[i].Name) }
-	for fix, u := range groups {
+	for t, u := range groups {
 		slices.SortFunc(u.Machines, func(a, b frozen.UpdateMachine) int {
 			return cmp.Or(strings.Compare(name(a.Machine), name(b.Machine)), cmp.Compare(a.Machine, b.Machine))
 		})
-		if len(versions[fix]) == 0 && len(others[fix]) > 0 { // theirs counts while nobody else names one
-			versions[fix], u.Unread = others[fix], true
-		}
 		var list []string
-		for v := range versions[fix] {
+		for v := range versions[t] {
 			list = append(list, v)
 		}
 		slices.Sort(list)
-		if v, ok := core.Highest(fix.Ecosystem, list, c.compare); ok {
+		if v, ok := core.Highest(u.Fix.Ecosystem, list, c.compare); ok {
 			u.Version = v
 		} else {
 			u.Versions = list
 		}
-		for o := range owners[fix] {
+		for o := range owners[t] {
 			u.Owners = append(u.Owners, o)
 		}
 		slices.SortFunc(u.Owners, func(a, b string) int {
-			return cmp.Or(cmp.Compare(owners[fix][b], owners[fix][a]), strings.Compare(a, b))
+			return cmp.Or(cmp.Compare(owners[t][b], owners[t][a]), strings.Compare(a, b))
 		})
 		c.doc.Updates = append(c.doc.Updates, *u)
 	}
 	kinds := core.FixKinds()
 	slices.SortFunc(c.doc.Updates, func(a, b frozen.Update) int {
-		return cmp.Or(cmp.Compare(slices.Index(kinds, a.Fix.Kind), slices.Index(kinds, b.Fix.Kind)), cmp.Compare(urgency[b.Fix], urgency[a.Fix]), cmp.Compare(b.Exposed, a.Exposed),
-			cmp.Compare(b.All, a.All), strings.Compare(a.Fix.Key(), b.Fix.Key()))
+		return cmp.Or(cmp.Compare(slices.Index(kinds, a.Fix.Kind), slices.Index(kinds, b.Fix.Kind)), cmp.Compare(urgency[task{b.Fix, b.Unread}], urgency[task{a.Fix, a.Unread}]), cmp.Compare(b.Exposed, a.Exposed),
+			cmp.Compare(b.All, a.All), strings.Compare(a.Fix.Key(), b.Fix.Key()), cmp.Compare(btoi(a.Unread), btoi(b.Unread)))
 	})
 	if c.def.Type == core.ReportRemediation || c.def.Type == core.ReportCustom && c.has("config_changes") {
 		c.settings()

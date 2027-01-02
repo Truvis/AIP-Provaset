@@ -3,6 +3,7 @@ package demo
 import (
 	"cmp"
 	"context"
+	"iter"
 	"slices"
 	"strings"
 	"time"
@@ -200,6 +201,18 @@ func (w *World) ofThings(q core.FindingFilter, things []core.Fix) ([][]*finding,
 	return out, err
 }
 
+// reachOf is what the update of some findings has to reach.
+func reachOf(list iter.Seq[*core.Finding], eco model.Ecosystem) core.FixReach {
+	var v core.FixVersions
+	seen := map[[2]string]bool{}
+	for f := range list {
+		k := [2]string{f.FixedVersion, f.DetectionID}
+		v.Add(f.FixedVersion, f.Unread, btoi(!seen[k]))
+		seen[k] = true
+	}
+	return v.Reach(eco, vercmp.Compare)
+}
+
 func (t *deskTx) VulnPlaces(ctx context.Context, q core.FindingFilter, things []core.Fix) ([]core.VulnPlace, error) {
 	w, done := t.open(ctx)
 	defer done()
@@ -212,20 +225,10 @@ func (t *deskTx) VulnPlaces(ctx context.Context, q core.FindingFilter, things []
 		p := &out[i]
 		p.Fix = things[i]
 		seen := map[*machine]bool{}
-		var versions []string
-		var others []string // that only checks name which nobody has read
-		read := false
 		for _, f := range list {
 			p.DueAt, p.FirstSeen = soonest(p.DueAt, f.DueAt), soonest(p.FirstSeen, f.OpenedAt)
 			if f.DueRule != core.DueByPerson {
 				p.RuleDueAt = soonest(p.RuleDueAt, f.DueAt)
-			}
-			name := &versions
-			if read = read || !f.Unread; f.Unread {
-				name = &others
-			}
-			if f.FixedVersion != "" && !slices.Contains(*name, f.FixedVersion) {
-				*name = append(*name, f.FixedVersion)
 			}
 			if m := f.machine; !seen[m] {
 				seen[m] = true
@@ -241,14 +244,14 @@ func (t *deskTx) VulnPlaces(ctx context.Context, q core.FindingFilter, things []
 		}
 		slices.SortFunc(p.Names, func(a, b core.MachineRef) int { return cmp.Or(fold(a.Name, b.Name), strings.Compare(a.ID, b.ID)) })
 		p.Names = p.Names[:min(len(p.Names), core.MaxFixNames)]
-		if len(versions) == 0 {
-			versions, p.Unread = others, len(list) > 0 && (len(others) > 0 || !read)
-		}
-		slices.Sort(versions)
-		highest, ok := core.Highest(things[i].Ecosystem, versions, vercmp.Compare)
-		if p.FixedVersion = highest; !ok {
-			p.Versions = versions
-		}
+		r := reachOf(func(yield func(*core.Finding) bool) {
+			for _, f := range list {
+				if !yield(&f.Finding) {
+					return
+				}
+			}
+		}, things[i].Ecosystem)
+		p.FixedVersion, p.Versions, p.Unread, p.Beyond = r.Version, r.Versions, r.Unread, r.Beyond
 	}
 	return out, nil
 }

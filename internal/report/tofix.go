@@ -50,18 +50,14 @@ func ToFix(findings []model.Finding, setting func(id string) bool, users Users, 
 			if len(list) == 0 {
 				continue
 			}
-			t := model.ToFix{Kind: kind, Possible: u.Potential, Package: u.Source, Module: u.Module, Installed: u.Package, Version: u.InstalledVersion}
-			var fixed, unread []string
+			t := model.ToFix{Kind: kind, Possible: u.Potential, Unread: u.Unread, Package: u.Source, Module: u.Module, Installed: u.Package, Version: u.InstalledVersion}
+			var fixed []string
 			eco := model.Ecosystem("")
 			for _, f := range list {
 				for _, p := range f.Affected {
 					if u.holds(p) {
 						eco = p.Ecosystem
-						if f.Unread() {
-							unread = highest(scheme(f, p), unread, p.FixedVersion)
-						} else {
-							fixed = highest(scheme(f, p), fixed, p.FixedVersion)
-						}
+						fixed = highest(scheme(f, p), fixed, p.FixedVersion)
 						if len(fixed) == 1 && fixed[0] == p.FixedVersion {
 							t.InstalledIsHigher = p.InstalledIsHigher
 						}
@@ -72,7 +68,6 @@ func ToFix(findings []model.Finding, setting func(id string) bool, users Users, 
 					}
 				}
 			}
-			fixed, t.Unread = readFirst(fixed, unread, list)
 			switch len(fixed) {
 			case 0:
 			case 1:
@@ -198,6 +193,7 @@ func SortToFix(list []model.ToFix) {
 			compareBool(b.AttackedApplies.Counting() > 0, a.AttackedApplies.Counting() > 0),
 			-cmp.Compare(a.Severity.Rank(), b.Severity.Rank()),
 			-cmp.Compare(a.Answer.Rank(), b.Answer.Rank()),
+			compareBool(a.Unread, b.Unread),
 			compareBool(a.Kind == model.ToFixNone, b.Kind == model.ToFixNone),
 			-cmp.Compare(a.Applies.Counting(), b.Applies.Counting()),
 			-cmp.Compare(a.Flaws, b.Flaws),

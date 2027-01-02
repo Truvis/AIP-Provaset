@@ -519,7 +519,7 @@ func TestTitlesThatNobodyHasRead(t *testing.T) {
 		return f
 	}
 	fix := found(a, "CVE-2099-0001", "", "").Fix
-	look := func(step, title, version string, unread bool) {
+	look := func(step, title, version string, unread bool, beyond int, named ...string) {
 		t.Helper()
 		open := core.FindingFilter{States: []core.FindingState{core.FindingOpen}}
 		err := s.View(ctx, func(r core.Reader) error {
@@ -536,12 +536,19 @@ func TestTitlesThatNobodyHasRead(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			if p := places[0]; p.FixedVersion != version || len(p.Versions) != 0 || p.Unread != unread {
-				t.Errorf("%s: the thing has %q, %v, unread %v, want %q, %v", step, p.FixedVersion, p.Versions, p.Unread, version, unread)
+			if p := places[0]; p.FixedVersion != version || len(p.Versions) != 0 || p.Unread != unread || p.Beyond != beyond {
+				t.Errorf("%s: the thing has %q, %v, unread %v, beyond %d, want %q, %v, %d", step, p.FixedVersion, p.Versions, p.Unread, p.Beyond, version, unread, beyond)
 			}
 			groups, err := r.FindingsByFix(ctx, open, core.Page{})
-			if err == nil && (len(groups.Items) != 1 || groups.Items[0].FixedVersion != version || groups.Items[0].Unread != unread) {
+			if err == nil && (len(groups.Items) != 1 || groups.Items[0].FixedVersion != version || groups.Items[0].Unread != unread || groups.Items[0].Beyond != beyond) {
 				t.Errorf("%s: the update is %+v", step, groups.Items)
+			}
+			if err != nil {
+				return err
+			}
+			all, err := r.FixedVersions(ctx)
+			if !slices.Equal(all[fix.Key()], named) {
+				t.Errorf("%s: %q end findings of somebody else, want %q", step, all[fix.Key()], named)
 			}
 			return err
 		})
@@ -551,14 +558,14 @@ func TestTitlesThatNobodyHasRead(t *testing.T) {
 	}
 	first := found(a, "CVE-2099-0001", "Not reviewed: Nothing to do", "999")
 	save(t, s, first)
-	look("nobody else names it", "Not reviewed: Nothing to do", "999", true)
+	look("nobody else names it", "Not reviewed: Nothing to do", "999", true, 0)
 	save(t, s, found(a, "CVE-2099-0002", "Another flaw", "1.5"))
-	look("somebody names another version", "Not reviewed: Nothing to do", "1.5", false)
+	look("somebody names another version", "Not reviewed: Nothing to do", "1.5", false, 1, "1.5")
 	save(t, s, found(b, "CVE-2099-0001", "A flaw in openssh", "1.4"))
-	look("the version data has the flaw on another machine", "A flaw in openssh", "1.5", false)
+	look("the version data has the flaw on another machine", "A flaw in openssh", "1.5", false, 1, "1.4", "1.5")
 	first.Title = "Not reviewed: Mark it as a false alarm"
 	update(t, s, func(tx core.Tx) error {
 		return tx.SaveFindings(ctx, []core.FindingChange{{Finding: first, Result: &model.Finding{ID: first.DetectionID, Title: first.Title, Verdict: first.Verdict}}}, anna)
 	})
-	look("and the scan comes again", "A flaw in openssh", "1.5", false)
+	look("and the scan comes again", "A flaw in openssh", "1.5", false, 1, "1.4", "1.5")
 }

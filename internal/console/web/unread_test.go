@@ -211,3 +211,20 @@ func TestAnOldAutomaticPartIsLate(t *testing.T) {
 		t.Errorf("%+v", p)
 	}
 }
+
+// An update does not close what only an unread check calls repaired in a later version.
+func TestWhatAnUpdateLeavesOpen(t *testing.T) {
+	for _, c := range []struct {
+		waiting, beyond int
+		says            string
+	}{{0, 0, "Closes all 3 CVEs"}, {0, 1, "Closes 2 CVEs, 2 of the 3 that apply"}, {1, 1, "Closes 1 CVE, 1 of the 3 that apply"}} {
+		p := &vulnPage{}
+		p.Kind, p.Waiting, p.Beyond = core.VulnUpdate, c.waiting, c.beyond
+		p.CVEs.Add(model.AnswerYes, 3)
+		p.Parts = []core.VulnPart{{Kind: core.FixUpdate, CVEs: 3, Applied: 3 - c.waiting}}
+		p.closes()
+		if got := p.Closes.Lead + p.Closes.Rest; got != c.says {
+			t.Errorf("%d wait and %d are beyond: %q, want %q", c.waiting, c.beyond, got, c.says)
+		}
+	}
+}

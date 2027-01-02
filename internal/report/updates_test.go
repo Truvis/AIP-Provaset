@@ -3,6 +3,7 @@ package report
 import (
 	"bytes"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -415,8 +416,8 @@ func TestAttackedFlawsComeFirst(t *testing.T) {
 	}
 }
 
-// The version that a check names which nobody has read stands for nothing as soon as somebody else
-// names one, and says so itself when nobody does.
+// What only a check says that nobody has read is an entry of its own, and says so. It changes nothing
+// in the entry of anybody else for the same package: neither its version nor how many flaws it ends.
 func TestVersionsThatNobodyHasRead(t *testing.T) {
 	finding := func(id, fixed string, unread bool) model.Finding {
 		f := model.Finding{ID: id, Title: "Title of " + id, Verdict: model.VerdictExposed, Basis: model.BasisConditionMet, Priority: model.LevelHigh, Severity: model.Severity{Label: model.LevelHigh}, Package: "sudo", InstalledVersion: "1.0-1", FixedVersion: fixed,
@@ -426,23 +427,29 @@ func TestVersionsThatNobodyHasRead(t *testing.T) {
 		}
 		return f
 	}
-	for _, c := range []struct {
-		name     string
+	maker, unread, open := finding("CVE-2099-0002", "1.1-1", false), finding("CVE-2099-0001", "999-1", true), finding("CVE-2099-0003", "", true)
+	for name, c := range map[string]struct {
 		findings []model.Finding
-		version  string
-		unread   bool
-		says     string
+		updates  []string
+		says     []string
 	}{
-		{"only an unread one", []model.Finding{finding("CVE-2099-0001", "999-1", true)}, "999-1", true, "Not reviewed: update sudo 1.0-1 to 999-1"},
-		{"and one of a maker", []model.Finding{finding("CVE-2099-0001", "999-1", true), finding("CVE-2099-0002", "1.1-1", false)}, "1.1-1", false, "update sudo 1.0-1 to 1.1-1"},
-		{"no version", []model.Finding{finding("CVE-2099-0001", "", true)}, "", true, "Not reviewed: no update yet from the maker: sudo 1.0-1"},
+		"only an unread one":  {[]model.Finding{unread}, []string{"999-1 (not reviewed)"}, []string{"Not reviewed: update sudo 1.0-1 to 999-1"}},
+		"and one of a maker":  {[]model.Finding{unread, maker}, []string{"1.1-1", "999-1 (not reviewed)"}, []string{"update sudo 1.0-1 to 1.1-1", "Not reviewed: update sudo 1.0-1 to 999-1"}},
+		"without any version": {[]model.Finding{open}, []string{"-"}, []string{"Not reviewed: no update yet from the maker: sudo 1.0-1"}},
 	} {
-		u, x := Updates(c.findings), ToFix(c.findings, nil, nil, nil)
-		if len(u) != 1 || u[0].FixedVersion != c.version || u[0].Unread != c.unread {
-			t.Errorf("%s: the update is %+v", c.name, u)
+		var updates, says []string
+		for _, u := range Updates(c.findings) {
+			if updates = append(updates, updateTo(u)); len(u.Findings) != 1 {
+				t.Errorf("%s: %d findings in one group", name, len(u.Findings))
+			}
 		}
-		if len(x) != 1 || x[0].FixedVersion != c.version || x[0].Unread != c.unread || toDo(&x[0]) != c.says {
-			t.Errorf("%s: %+v, %q", c.name, x, toDo(&x[0]))
+		for _, x := range ToFix(c.findings, nil, nil, nil) {
+			if says = append(says, toDo(&x)); x.Flaws != 1 {
+				t.Errorf("%s: %q ends %d flaws", name, toDo(&x), x.Flaws)
+			}
+		}
+		if !slices.Equal(updates, c.updates) || !slices.Equal(says, c.says) {
+			t.Errorf("%s: %q and %q", name, updates, says)
 		}
 	}
 	// A program without a package: nobody is asked to change a setting because of such a check.

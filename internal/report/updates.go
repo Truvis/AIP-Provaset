@@ -40,10 +40,10 @@ type Update struct {
 	// newer branch can have repaired one of the other flaws later.
 	FixedVersion string
 	Versions     int
-	// Unread is true when only detections that no person has read name the version, or the whole
-	// group when there is none. Theirs does not count as soon as somebody else names one.
-	Unread        bool
-	fixed, unread []string
+	fixed        []string
+	// Unread is true for what only detections say that no person has read. That is a group of its
+	// own, also when somebody else names an update of the same package.
+	Unread bool
 	// Subscription names the service for FixSubscription.
 	Subscription string
 	// Above is true when the installed version sorts above FixedVersion and does not
@@ -113,7 +113,7 @@ var fixClasses = []FixClass{FixUpdate, FixSubscription, FixBranch, FixNone}
 // are in groups of their own behind all others.
 func Updates(findings []model.Finding) []*Update {
 	type key struct {
-		potential                 bool
+		potential, unread         bool
 		class                     FixClass
 		source, module, installed string
 	}
@@ -126,21 +126,17 @@ func Updates(findings []model.Finding) []*Update {
 		}
 		var seen []*Update // one finding counts once per group
 		for _, p := range f.Affected {
-			k := key{possible(f), classOf(p), p.Source, p.Module, p.InstalledVersion}
+			k := key{possible(f), f.Unread(), classOf(p), p.Source, p.Module, p.InstalledVersion}
 			u := groups[k]
 			if u == nil {
-				u = &Update{Class: k.class, Potential: k.potential, Source: p.Source, Module: p.Module, Package: p.Package,
+				u = &Update{Class: k.class, Potential: k.potential, Unread: k.unread, Source: p.Source, Module: p.Module, Package: p.Package,
 					InstalledVersion: p.InstalledVersion, Subscription: p.Subscription, Priority: f.Priority}
 				groups[k] = u
 				out = append(out, u)
 			}
-			if f.Unread() {
-				u.unread = highest(scheme(f, p), u.unread, p.FixedVersion)
-			} else {
-				u.fixed = highest(scheme(f, p), u.fixed, p.FixedVersion)
-				if len(u.fixed) == 1 && u.fixed[0] == p.FixedVersion {
-					u.Above = p.InstalledIsHigher // of the highest fixed version
-				}
+			u.fixed = highest(scheme(f, p), u.fixed, p.FixedVersion)
+			if len(u.fixed) == 1 && u.fixed[0] == p.FixedVersion {
+				u.Above = p.InstalledIsHigher // of the highest fixed version
 			}
 			if slices.Contains(seen, u) {
 				continue
@@ -163,6 +159,7 @@ func Updates(findings []model.Finding) []*Update {
 			compareBool(a.Potential, b.Potential),
 			cmp.Compare(slices.Index(fixClasses, a.Class), slices.Index(fixClasses, b.Class)),
 			-cmp.Compare(urgency(a.Priority, a.Exploited > 0), urgency(b.Priority, b.Exploited > 0)),
+			compareBool(a.Unread, b.Unread),
 			-cmp.Compare(a.Exploited, b.Exploited),
 			-cmp.Compare(len(a.Findings), len(b.Findings)),
 			strings.Compare(a.Source, b.Source),
@@ -171,23 +168,12 @@ func Updates(findings []model.Finding) []*Update {
 		)
 	})
 	for _, u := range out {
-		u.fixed, u.Unread = readFirst(u.fixed, u.unread, u.Findings)
 		u.FixedVersion, u.Versions = strings.Join(u.fixed, " and "), len(u.fixed)
 		slices.SortStableFunc(u.Findings, func(a, b *model.Finding) int {
 			return cmp.Or(-cmp.Compare(urgency(a.Priority, a.KnownExploited()), urgency(b.Priority, b.KnownExploited())), compareBool(b.KnownExploited(), a.KnownExploited()), strings.Compare(a.ID, b.ID))
 		})
 	}
 	return out
-}
-
-// readFirst are the versions that somebody has named, and those of detections that nobody has read
-// only when there is no other. unread says that the second case holds, or that nothing but such
-// detections has made the findings.
-func readFirst(read, others []string, findings []*model.Finding) (versions []string, unread bool) {
-	if len(read) > 0 {
-		return read, false
-	}
-	return others, len(others) > 0 || !slices.ContainsFunc(findings, func(f *model.Finding) bool { return !f.Unread() })
 }
 
 func compareBool(a, b bool) int {

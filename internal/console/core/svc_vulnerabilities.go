@@ -323,7 +323,7 @@ func (s *VulnService) detail(ctx context.Context, r Reader, base FindingFilter, 
 		for i, t := range part {
 			p := places[i]
 			t.Machines, t.Names, t.Paused, t.NotChecked, t.Internet = p.Machines, p.Names, p.Paused, p.NotChecked, p.Internet
-			t.FixedVersion, t.Versions, t.Unread, t.FirstSeenAt = p.FixedVersion, p.Versions, p.Unread, p.FirstSeen
+			t.FixedVersion, t.Versions, t.Unread, t.Beyond, t.FirstSeenAt = p.FixedVersion, p.Versions, p.Unread, p.Beyond, p.FirstSeen
 			t.CVEs = AnswerCounts{}
 		}
 		for _, c := range counts {

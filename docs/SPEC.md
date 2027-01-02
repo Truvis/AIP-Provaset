@@ -788,7 +788,7 @@ It answers for the CVE of its id and for no alias, it decides about no package, 
 
 - **Its title says it itself.** The scanner puts "Not reviewed: " before the title of every finding that only such a detection makes. So each list, page, notice, report, file and answer of the API that has the title has the mark. A title of the version data or of the first part always wins.
 - Its words, links, settings and commands stand on its own page (Settings, Detection content), below "Made automatically, not reviewed", and links there are text. Every other page says that such a check exists and leads to it. In the result of a scan they stand in `automatic`, and never among the `references` of a finding.
-- **The version that it names as repaired counts while nobody else names one** for the same package. Then the entry of the update says "Not reviewed", and `to_fix` has `unread`.
+- **The version that it names as repaired counts while nobody else names one** for the same package, and the entry of that update says "Not reviewed". Beside an update of a maker it is an entry of its own in `to_fix` (`unread`) and in a plan of repairs. The page of the vulnerability keeps the version of the maker, and does not count such a flaw among those that the update closes.
 - **"Used in attacks" comes from lists and reports about attacks.** What only the detection says sets `automatic.says_exploited`, changes no order and no colour, and stands on its page alone.
 - On the page of a CVE it calls no machine free of the flaw.
 - A list shows findings of detections that nobody has read behind the others of the same verdict.
