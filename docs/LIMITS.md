@@ -135,7 +135,7 @@ Rules that follow, and where they are enforced:
 | Rule | Enforced by |
 | --- | --- |
 | The pipeline never writes to the default branch and never signs | `provaforge publish` and `provaforge release` are separate steps. The propose workflow has no signing key |
-| A person reviews every pull request of the pipeline before merge | `only-adds` lets nothing but checks of a run through without the owner. GitHub holds to it only with the rule for main, which is a setting: see `docs/RUNBOOK.md` section 1 |
+| A person reviews every pull request of the pipeline before merge | `only-adds` lets nothing but checks of a run through without the owner. GitHub holds to it only with the rule for main, and starts this check only with a policy for Actions. Both are settings: see `docs/RUNBOOK.md` section 1 |
 | The reviewer is recorded, and nothing is released without one | `provenance.reviewed_by` in the detection. `provaforge release` refuses a detection that names nobody. It checks that a name is there, not who wrote it |
 | Unreviewed detections are visible | The development override needs a `dev-` key. Every finding says whether its detection was reviewed |
 | Pipeline output is tier `T3` at most, or `T2` when there is no exposure logic | `provaforge assemble` |
@@ -183,6 +183,7 @@ Since engine 0.6.0 a run without a person can build checks every day and publish
 - **The attacker of a real test that stands alone says himself what is true on his machines.** The answers of the test are written down by code, and his word about the door is not compared with anything. Two attempts on one machine count as two. A result of a test closes no finding and lowers none.
 - **A page that gives no answer keeps a check back, and one that nobody can read does not.** With "HTTP 503" the pages have to be fetched again. With "HTTP 403", or when a page did not fit into what a reader gets, the line in the ledger names it.
 - **Two checks in two weeks are all that runs take out.** When more are wrong at once, the rest stays wrong until a person comes. The first line of the digest says so, and nobody is woken.
+- **Until the owner has allowed it, GitHub does not start the check that the run needs.** It blocks the event `pull_request_target` in public repositories. The run builds and pushes then, merges nothing, and says so in the first line of its digest (`docs/RUNBOOK.md` section 7.3). A session in the cloud may not read the policies, so it says "not known" until a pull request has shown the check, also when the owner has made the policy meanwhile.
 - **A branch that is older than a week is for a person.** Its lines are too old for `only-adds`. Its flaws stay settled for the work list until somebody merges or deletes it.
 
 What review cannot be replaced by: the quote check shows that the sentence exists in the source. It does not show that the expression tests the right thing. Only a reviewer who reads the expression against the advisory, or a lab run, can show that.

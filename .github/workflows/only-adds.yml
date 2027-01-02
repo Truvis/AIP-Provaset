@@ -9,6 +9,12 @@
 # change the rule by which it is judged. It is safe here, because nothing of the
 # pull request is checked out or started: the program asks GitHub for the files
 # and reads them as data. There is no secret, and the token can only read.
+#
+# Since 2 December 2026 GitHub starts this trigger in a public repository only
+# where a policy for Actions allows it. Without one the run ends as
+# startup_failure, without a job, and the check is never there. The owner makes
+# the policy for this one file: python -m provaforge.daily rule --make
+# (docs/RUNBOOK.md section 7.3). Who renames this file changes the policy too.
 name: only-adds
 
 on:
