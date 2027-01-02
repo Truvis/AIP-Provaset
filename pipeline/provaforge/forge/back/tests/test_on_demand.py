@@ -207,6 +207,12 @@ def test_no_image_without_every_package():
         next(on_demand.plan("httpd", [row("apache2", "2.4.61-1~deb12u1")], lambda _: ["2.4.59-1~deb12u1", "2.4.61-1~deb12u1"], archive({"2.4.59-1~deb12u1": ["apache2"], "2.4.61-1~deb12u1": []}, [])))
 
 
+def test_the_next_release_when_the_archive_lacks_a_package():
+    names = {"2.4.59-1~deb12u1": ["apache2"], "2.4.61-1~deb12u1": []} | {v: ["apache2", "apache2-bin", "apache2-data", "apache2-utils"] for v in ("2.4.59-1~deb11u1", "2.4.61-1~deb11u1")}
+    got = next(on_demand.plan("httpd", [row("apache2", "2.4.61-1~deb12u1"), row("apache2", "2.4.61-1~deb11u1", "11")], lambda _: list(names), archive(names, [])))
+    assert [(p.release, p.version) for p in got] == [("debian 11", "2.4.59-1~deb11u1"), ("debian 11", "2.4.61-1~deb11u1")]
+
+
 def test_the_next_release_when_an_old_build_does_not_fit(monkeypatch, tmp_path):
     made, tried = [], []
 

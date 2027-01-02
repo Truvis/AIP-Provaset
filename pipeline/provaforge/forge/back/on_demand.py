@@ -68,6 +68,10 @@ class NotInstalled(PipelineError):
     """The packages do not go together in this release."""
 
 
+class NotThere(PipelineError):
+    """The archive does not have every package of a build."""
+
+
 @dataclass
 class Picture:
     """One image: a base, files with their digests, and packages that the distribution publishes today."""
@@ -195,9 +199,18 @@ def _from_snapshot(name: str, entry: dict[str, Any], rows: list[dict[str, Any]],
         if (before := last_without(versions, release, row["fixed"], row["introduced"], has_it)) is not None:
             found.append((release, row["fixed"], before))
     # First every release with what it has itself. Only when a build fits into none of them it gets the libraries of its own day.
+    whole, lacks = [], None
     for release, fixed, before in found:
-        yield _pictures(name, entry, release, before, fixed, versions, fetch, left_open)
-    days = [(day, *one) for one in found if not entry.get("signed") and (day := _day(entry["source"], one[2], fetch))]
+        try:
+            pictures = _pictures(name, entry, release, before, fixed, versions, fetch, left_open)
+        except NotThere as exc:  # the next release can have all of it
+            lacks = exc
+            continue
+        whole.append((release, fixed, before))
+        yield pictures
+    if lacks and not whole:
+        raise lacks
+    days = [(day, *one) for one in whole if not entry.get("signed") and (day := _day(entry["source"], one[2], fetch))]
     out_on = {release: int(about["out"]) for release, about in releases().items()}
     # The release that came out next after the build has the libraries that come closest to those of its day.
     for day, release, fixed, before in sorted(days, key=lambda one: (out_on[one[1]] < int(one[0][:8]), abs(out_on[one[1]] - int(one[0][:8]))))[:WITH_LIBRARIES]:
@@ -220,7 +233,7 @@ def _pictures(name: str, entry: dict[str, Any], release: str, before: str, fixed
                 if found:
                     files.append({"url": f"{SNAPSHOT}/file/{found['hash']}", "name": f"{package['name']}.deb", "sha1": found["hash"]})
         if len(files) < len(entry["packages"]) - len(entry.get("maybe", [])):
-            raise PipelineError(f"{name}: the archive does not have every package of {source} {there}")
+            raise NotThere(f"{name}: the archive does not have every package of {source} {there}")
         out.append(Picture(picture, release, version, files, entry.get("with", "procps")))
     if entry.get("keeps_the_old") and len(out) == 2 and {f["name"] for f in out[0].files}.isdisjoint(f["name"] for f in out[1].files):
         out[1].files = [*out[0].files, *out[1].files]  # an update of the kernel leaves the one that runs in place
