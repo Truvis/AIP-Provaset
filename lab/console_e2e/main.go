@@ -133,6 +133,8 @@ type run struct {
 	openssh string
 	// approvedBy is who approved the version data, "" for nobody.
 	approvedBy string
+	// inPart is set when it has the lists of distributions and nothing about other programs.
+	inPart bool
 	// before are the findings of version data that the update ends.
 	before []string
 }

@@ -53,7 +53,14 @@ func (r *run) versionData() {
 		check(text(f, "url") != "" && text(f, "licence") != "" && text(f, "newest") != "" && (!rows || (number(f, "unapproved") == 0) == (r.approvedBy != "")), "a feed without its source or licence, or with another approval: %v", f)
 	}
 	m := r.api.get("/api/v1/machines/" + r.stays.id)
-	check(text(m, "version_state") == "full" && len(list(m, "version_check.files")) > 0, "the version data does not cover %s: %v", r.stays.name, m)
+	// A release with the lists of distributions alone covers it in part, and every page about the
+	// machine says what nobody has compared.
+	reasons := fmt.Sprint(at(m, "version_check.reasons"))
+	r.inPart = text(m, "version_state") == "partial" && len(list(m, "version_check.reasons")) == 1 && strings.Contains(reasons, "no version data about programs and libraries")
+	check((text(m, "version_state") == "full" || r.inPart) && len(list(m, "version_check.files")) > 0, "the version data does not cover %s: %v", r.stays.name, m)
+	if r.inPart {
+		r.admin.page("/machines/"+r.stays.id, "covers this system only in part", "no version data about programs and libraries")
+	}
 
 	found := r.all("/api/v1/findings?state=open&verdict=" + byVersion + "&machine=" + r.stays.id)
 	check(len(found) > 100, "only %d findings by version on a system of June 2024", len(found))
@@ -182,7 +189,11 @@ func (r *run) versionReport(kind string, body []byte) {
 	check(number(doc, "machines.without_version_data") == 1, "the report %s does not count the machine without version data: %v", kind, at(doc, "machines"))
 	names := []string{}
 	for _, m := range list(doc, "machine_list") {
-		if text(m, "version_gap") != "" {
+		gap := text(m, "version_gap")
+		if text(m, "name") == r.stays.name && (gap != "") != r.inPart {
+			wrong("the report %s says about %s: %q", kind, r.stays.name, gap)
+		}
+		if gap != "" && !strings.Contains(gap, "only in part") {
 			names = append(names, text(m, "name"))
 		}
 	}
