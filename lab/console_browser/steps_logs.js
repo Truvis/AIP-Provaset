@@ -124,7 +124,7 @@ const steps = {
       ok(!/signed in|login failed/i.test(await who.text("main .hist")) && !(await api(who, "/api/v1/activity?limit=200")).items.some((x) => x.kind === "sign_in"), `${name} sees no sign-ins`);
       await who.go("/settings/audit"); ok(who.answer.status() === 403, `and ${name} does not get the audit log`, who.answer.status());
     }
-    await auditor.go("/settings/audit?when=any"); await auditor.view("audit-auditor");
+    await auditor.go("/settings/audit?when=any&q=login"); await auditor.view("audit-auditor");
     ok(/signed in|login/i.test(await auditor.text()) && (await api(auditor, "/api/v1/activity?kind=sign_in&limit=50")).items.length > 0, "an auditor does", (await auditor.text()).slice(0, 900));
     await auditor.go("/"); await auditor.view("dashboard-auditor");
   },
