@@ -806,7 +806,7 @@ It answers for the CVE of its id and for no alias, it decides about no package, 
 
 A condition can take a value apart letter by letter, so hiding values on a page would not do. A detection that needs another file waits for a person who reads it, or for a new engine.
 
-**What it may cost a machine.** One detection asks for at most 16 things. All of them together may send 100 commands to one machine, and begin none after 3 minutes or a third of the time that is left. What the scan has asked before them costs nothing, and files that they name are looked at together, so that this is enough for a few hundred. What the ration was not enough for is not judged and named in `incomplete`. The connection stays open.
+**What it may cost a machine.** One detection asks for at most 16 things. All of them together may send 400 commands to one machine, and begin none after 3 minutes or a third of the time that is left. What the scan has asked before them costs nothing, the running programs and their settings are read once for all of them, and files that they name are looked at together. The 19 detections of January 2027 took 105 commands on a machine with one ssh server and 202 on one with nine servers. What the ration was not enough for is not judged and named in `incomplete`. The connection stays open.
 
 **Trouble with the added part costs the added part and nothing else.** A scanner that does not know it never asks for it, and nothing in the first index changes. The look at what runs and at what the conditions ask (sections 5.4 and 5.6) and the real tests of the first part (section 7.8) come before it reads anything. A flaw that only such a detection finds has the answers of that look, and "not known" for what nobody asked.
 

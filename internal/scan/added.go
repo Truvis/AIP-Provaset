@@ -38,13 +38,16 @@ import (
 const addedShare = 3
 
 // addedCommands is how many commands they may send to one machine. No person has looked at what
-// they ask for, and what one batch brings is asked of every machine at the same time. The
-// files that they name are asked for together, so that this is enough for a few hundred.
+// they ask for, and what one batch brings is asked of every machine at the same time. Most of it
+// goes to the programs that run and their settings, which the engine reads once for all of them:
+// the 19 detections of January 2027 took 105 commands on a machine with one ssh server and 202 on
+// one with nine servers, and a detection more that asks for the same takes none. The files that
+// they name are asked for together.
 //
 // Variables, so that tests can lower them.
 var (
 	addedMost     = 3 * time.Minute
-	addedCommands = 100
+	addedCommands = 400
 )
 
 // addedSays is what one added detection came to on one target.

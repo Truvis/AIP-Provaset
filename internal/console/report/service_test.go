@@ -842,6 +842,11 @@ func (c *quickContent) ActiveDetection(id string) *model.Detection {
 	return d.Detection
 }
 
+func (c *quickContent) Automatic(id string) bool {
+	d, _ := c.fakeContent.Detection(ctx, operator, id)
+	return d.Row.Automatic
+}
+
 func (c *quickContent) Detection(_ context.Context, _ core.Principal, id string) (core.DetectionDetail, error) {
 	c.asked = append(c.asked, id)
 	return c.fakeContent.Detection(ctx, operator, id)
