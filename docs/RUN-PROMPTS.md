@@ -123,16 +123,16 @@ GitHub signs what was merged, and scanners take it at their next round. `gh run 
 
 **Step 8a. A new build of the kernel, when the list names one**
 
-One job for a build, after step 8, so that the checks of the day are safe. Code has carried what it can. This is the rest, and `docs/AUTHORING.md` section 9.1 is the rule.
+One job for a build, after step 8, so that the checks of the day are safe. `docs/AUTHORING.md` section 9.1 is the rule.
 
 ```sh
 python -m provaforge.daily readings             # the branch of this build, and two folders for each group of flaws
 python -m provaforge.daily readings --publish   # the pull request
 ```
 
-The first one takes five minutes, and at most twelve flaws in one run. Exit status 3: start one fresh `reader` for each folder that it names, as in step 4, and give the command again until it is 0. It writes the build into the line of a flaw when both say yes, and only then. The rest stays "Not checked", which is a good answer. Write nothing into the file to change that.
+The first one takes five minutes, and at most twelve flaws in one run. Exit status 3: start one fresh `reader` for each folder that it names, as in step 4, and give the command again until it is 0. It writes the build into the line of a flaw when both say yes, and only then. The rest stays "Not checked", which is a good answer. Write nothing into the file yourself: anything else there stops the job. Until `--publish` has run, no `save` and no `publish`.
 
-`FIRST: the gate of ...`: many flaws wait for one look. Do point 5 of section 9.1, with the lab on GitHub: `gh workflow run lab-conditions -f build=BUILD`. Not sure: leave it.
+`FIRST: the gate of ...`: many flaws wait for one look. Do point 5 of section 9.1 with the commands that stand there. Not sure: leave it.
 
 **Never merge this pull request.** An answer "Protected" puts a flaw behind the others, so the owner looks at it first. Its check "A run without a person only adds" stays red until then. That is right, and there is nothing to repair.
 

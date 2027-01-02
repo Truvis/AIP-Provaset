@@ -335,6 +335,8 @@ Nothing of yours is in the project directory. Your data is in `~/provaset-data`.
 
 The script fetches the new program, or builds it when GitHub has none for this version, makes a backup, starts it and waits until it works. When it does not, the old program comes back with the data of before, and the script says why. The console is away for less than a minute.
 
+When its last words are `ONE MORE STEP`, the new version needs version data that the old one did not. Run the command that stands there, `scripts/get-version-data.sh --for debian`. It takes some minutes. Then press **Update now** under **Settings, Detection content**, and scan. Until then the flaws of the Linux kernel are "Not checked".
+
 ## 12. When you are locked out
 
 **Password forgotten.** Another admin can make a new one under Settings, Users and teams. When you are the only admin, type this on the machine with the console:

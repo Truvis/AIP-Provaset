@@ -829,7 +829,7 @@ python -m provaforge.applies follow provaforge/data/applies/debian-13.jsonl --le
 2. Then compare the two readings by code. What both say goes into the file, with `checked_by`. Where they differ, look at the source yourself, and take the one that lets more in: a way that one of them sees belongs in, and a condition that one of them does not need goes out. So the line says nothing that one of the two would call too calm. Otherwise the flaw stays unread.
 3. Is the old condition still right? Then write the new build into `versions` of its line, and not into `carried`. Is it wrong, and was it wrong in the older build too? Then change the line, for all its versions. Look it up in the older source first. Is another one right **since** this build, such as for a repair that Debian took over without saying so? Then the flaw gets a second line behind the first, with its own versions. No version stands in two lines of a flaw, and the line with the newest version stands last.
 4. A flaw that nobody can place stays as it is. "Not checked" is a good answer.
-5. "the gate of ... changed": every flaw behind this condition waits for one thing. Read the gate, prove it again in a machine with the new build, and write the build into `read_again` of the gate. The next run carries them all.
+5. "the gate of ... changed": every flaw behind this condition waits for one thing. Read the gate, prove it again in a machine with the new build, and write the build into `read_again` of the gate. The next run carries them all. A run without a person does it with a command, below.
 6. The lab again, when a condition rests on it: `lab/conditions/compare.py` names every answer that is another one than in the build before. Write into `proven` what was tried.
 7. `places` again for what was read, then `follow` once more: the places are among the things on which every carried answer rests, and its digests have to be those of today. Then `check`, and a pull request. The file of the next batch has it.
 
@@ -840,7 +840,21 @@ python -m provaforge.applies follow provaforge/data/applies/debian-13.jsonl --le
 | Both say that the answer still holds, each with a line of these files that shows it | The new build goes into `versions` of the line. `checked_by` stays as it is, so a flaw that one person alone has read is still never "Protected" |
 | Anything else | Nothing is written. The flaw stays "Not checked", and no run asks about it again for this build |
 
-Both answers stand in `data/applies/linux/readings.jsonl` and in the pull request. A run never gives a flaw another condition. It asks no reader about a flaw whose answer somebody has taken back (`not`), whose code nobody can find, or that waits for a gate. The gate it looks at itself, after point 5.
+Both answers stand in `data/applies/linux/readings.jsonl` and in the pull request. A run never gives a flaw another condition.
+
+**The file with the answers is made, and not written.** It is the one of `main`, with what code carries and what two readers have confirmed. `readings` makes it at each step, and `readings --publish` makes it once more and compares. A version, a condition, a name of a checker or a place that came in another way stops both, and so does a "yes" that is missing in the file. They name the flaw and the command that puts the file back. So what the pull request says about an answer is what stands in the file.
+
+**A gate the run looks at itself**, after point 5. It reads what changed there, has every door tried with the new build, and writes down both:
+
+```bash
+gh workflow run lab-conditions -f build=6.12.125-1
+gh run download RUN --dir ../work/lab       # RUN is the number that gh run list --workflow lab-conditions shows
+python -m provaforge.daily readings --gate bpf-for-accounts --lab ../work/lab --why "What changed there, and why it still asks for the same."
+```
+
+The command takes a gate only when a flaw waits because it changed, and only with a whole answer of the lab for this build. It compares them with those of the build before in `lab/conditions/results`, and writes `read_again` and `tried` into `gates.json`: what changed, the sentence of the run, and every answer of the lab that is another one. All of that stands first in the pull request, with the flaws that count because of it. A gate that is not where it was, and the file with the places, are for a person.
+
+**No reader of a run gets** a flaw whose answer somebody has taken back (`not`), one whose code nobody can find or that is too long to show, and one behind a gate that nobody has read. The first line about the build in `readings.jsonl` names them with the reason, and so does the pull request. As long as nothing changes that decides about them, the list of the day says "nothing for a run", and no source is fetched. So a gate that the first run leaves is for a person. An answer of two readers counts for the condition that they were asked about: when you write another one into `main`, the flaw is asked again.
 
 **No run merges this.** The branch is `readings/BUILD`, and the check "A run without a person only adds" is red for it, also when the run works with the account of the owner. That is right: an answer "Protected" puts a flaw behind the others. When you own the repository, look at each reason, then:
 
@@ -851,7 +865,7 @@ Both answers stand in `data/applies/linux/readings.jsonl` and in the pull reques
 git fetch origin && git push origin origin/readings/6.12.125-1:refs/heads/kernel-6.12.125-1
 ```
 
-These readers see less than somebody with the whole source. They can say that nothing has changed for an answer, and hardly that it was wrong from the beginning.
+These readers see less than somebody with the whole source. They can say that nothing has changed for an answer, and hardly that it was wrong from the beginning. What a run says about its own readers is believed: no program can see whether somebody has read.
 
 **For another package** nobody has written down where its flaws are and who asks for their conditions. When both sources are the same but for the change log, `carry` adds the new version to every flaw. Otherwise you name the files: `FILES.json` has for each flaw those that its repair changes, `GATES.json` for each condition those that ask for it, and an empty list when none does. A flaw whose files are all the same gets a line of its own for the new version, without `checked_by`, so it is never "Protected" or "Not in use" there. `carry` lists every file that changed and that you did not name. Look whether one of them opens a way, then write `checked_by` into the new line.
 

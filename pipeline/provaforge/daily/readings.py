@@ -113,10 +113,18 @@ def branch_of(build: str) -> str:
     return READINGS + build
 
 
-def _told(raw: bytes, build: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """(what nobody of a run can read for this build, what two readers have said about each flaw). What was said about older builds is in the history."""
-    some = [line for line in _parsed(raw) if line["build"] == build]
-    return next((line for line in some if "id" not in line), {}), [line for line in some if "id" in line]
+def _asked(main: list[dict[str, Any]]) -> dict[str, str]:
+    """Flaw to one digest over what a reader is asked about it: whether exactly this still holds."""
+    conditions = {c["condition"]: {k: c.get(k) for k in ("asks", "true", "false", "fact", "open", "shut", "loose")} for c in main[1 : 1 + main[0]["conditions"]]}
+    what = lambda line: [line["all"], line.get("needs"), line.get("note"), [conditions[n] for one in line["all"] for n in ([one] if isinstance(one, str) else one)]]  # noqa: E731
+    return {f"CVE-{cve}": hashlib.sha256(json.dumps(what(line), sort_keys=True).encode()).hexdigest()[:16] for cve, line in carry.flaws_of(main, debian.PACKAGE).items()}
+
+
+def _told(raw: bytes, build: str, main: list[dict[str, Any]]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """(what nobody of a run can read for this build, what two readers have said about each flaw). When somebody has written another condition
+    since, they have said nothing about that one, and the flaw is asked again. What was said about older builds is in the history."""
+    some, asked = [line for line in _parsed(raw) if line["build"] == build], _asked(main)
+    return next((line for line in some if "id" not in line), {}), [line for line in some if "id" in line and line.get("asked") == asked.get(line["id"])]
 
 
 # --- the branch -------------------------------------------------------------------------------
@@ -157,10 +165,18 @@ def _switch(build: str, place: Path) -> None:
 
 
 def _take_in(*others: str) -> None:
+    """With the lines of another branch. Where main has changed the file with the answers in the same place, the one of main counts: what this
+    branch has to say about it is made again from that one. The notes of the readers are those of this branch, which has the ones of main too."""
     for other in others:
         if _there(other):
             tree._left_main(base=other)  # a session has the last commits only, and git fetches the rest where the two parted before them
             tree.git("merge", "-q", "--no-edit", other, check=False)
+            both = tree.git("diff", "--name-only", "--diff-filter=U").decode().splitlines()
+            if other == tree.MAIN and both and all(MAY_CHANGE.fullmatch(path) and path != WHERE + gating.FILE for path in both):
+                for path in both:
+                    tree.git("checkout", "-q", "--ours" if path == WHERE + TOLD else "--theirs", "--", path)
+                    tree.git("add", "--", path)
+                tree.git("commit", "-q", "--no-edit")
             if tree.git("rev-list", f"HEAD..{other}").strip():
                 tree.git("merge", "--abort", check=False)
                 raise PipelineError(f"{other.removeprefix('refs/remotes/')} has changed the same lines as {tree.branch()}. The owner brings the two together. Say so in the digest")
@@ -354,7 +370,7 @@ def _what(name: str, lines: list[dict[str, Any]], build: str, waits: list[str], 
     """(what to say, whether a run has something to do). A flaw that two readers have looked at, that code has carried on the branch of this build,
     or that no reader of a run gets, waits for a person and for nobody else."""
     branch = f"refs/remotes/origin/{branch_of(build)}"
-    (in_main, old), (there, told) = (_told(_blob(ref, TOLD), build) for ref in (tree.MAIN, branch))
+    (in_main, old), (there, told) = (_told(_blob(ref, TOLD), build, lines) for ref in (tree.MAIN, branch))
     news = [line for line in told if line["id"] not in {line["id"] for line in old}]
     again = gating.compare(_blob(branch, gating.FILE), _blob(tree.MAIN, gating.FILE), build)[0] if _there(branch) else {}
     now = _by(lines, _bytes(gating.FILE))[0]
@@ -362,7 +378,7 @@ def _what(name: str, lines: list[dict[str, Any]], build: str, waits: list[str], 
     left = [cve for cve in waits if f"CVE-{cve}" not in {line["id"] for line in (*old, *told)}]
     person: dict[str, int] = {}
     if known is not None:
-        carried = {cve for cve, line in carry.flaws_of(theirs, debian.PACKAGE).items() if build in line["versions"]} if (theirs := _parsed(_blob(branch, name))) else set()
+        carried = {cve for cve, line in carry.flaws_of(theirs, debian.PACKAGE).items() if build in line.get("carried", ())} if (theirs := _parsed(_blob(branch, name))) else set()
         for why, flaws in known["waits"].items():
             if some := {cve[4:] for cve in flaws} & set(left) - carried:
                 person[why] = len(some)
@@ -417,15 +433,9 @@ def by_hand(now: list[dict[str, Any]], main: list[dict[str, Any]], yes: set[str]
             more, gone = ({*carry.read_of(x)} - {*carry.read_of(y)} for x, y in ((a, b), (b, a)))
             if gone:
                 out.append(f"{', '.join(sorted(gone))} is gone from the line of CVE-{key[1]}")
-            if more - ({build} if key[0] == debian.PACKAGE and key[1] in yes and number == len(mine) else set()):
+            if more := more - ({build} if key[0] == debian.PACKAGE and key[1] in yes and number == len(mine) else set()):
                 out.append(f"{', '.join(sorted(more))} stands in the line of CVE-{key[1]}, and no two readers said so")
     return out
-
-
-def _yes(told: list[dict[str, Any]], main: list[dict[str, Any]], build: str) -> set[str]:
-    """The flaws that two readers of this branch have confirmed. What main has of it already is its own, and what somebody has taken back there stays so."""
-    newest, old = carry.flaws_of(main, debian.PACKAGE), {line["id"] for line in _told(_blob(tree._left_main(), TOLD), build)[1]}
-    return {cve for line in told if line["holds"] == ["yes", "yes"] and line["id"] not in old and (cve := line["id"][4:]) in newest and carry.can_hold(newest[cve], build)}
 
 
 @dataclass
@@ -439,11 +449,13 @@ class State:
     again: dict[str, dict[str, Any]]  # the gates that this branch calls read again
 
     def yes(self) -> set[str]:
-        return _yes(self.told, self.main, self.build)
+        """The flaws that two readers of this branch have confirmed. What main has of it already is its own, and what somebody has taken back there stays so."""
+        newest, old = carry.flaws_of(self.main, debian.PACKAGE), self.old()
+        return {cve for line in self.told if line["holds"] == ["yes", "yes"] and line["id"] not in old and carry.can_hold(newest[cve := line["id"][4:]], self.build)}
 
     def old(self) -> set[str]:
         """The flaws about which main has the answers of two readers."""
-        return {line["id"] for line in _told(_blob(tree._left_main(), TOLD), self.build)[1]}
+        return {line["id"] for line in _told(_blob(tree._left_main(), TOLD), self.build, self.main)[1]}
 
 
 def _state() -> tuple[State, list[str]]:
@@ -456,7 +468,7 @@ def _state() -> tuple[State, list[str]]:
     if not about or not (main := _parsed(_blob(base, about[0].name))):
         raise PipelineError(f"no file of main has answers about a kernel like {build}")
     again, wrong = gating.compare(_bytes(gating.FILE), _blob(base, gating.FILE), build)
-    state = State(about[0], build, main, _told(_bytes(TOLD), build)[1], again)
+    state = State(about[0], build, main, _told(_bytes(TOLD), build, main)[1], again)
     mine = {WHERE + name for name in (state.path.name, TOLD, gating.FILE)}
     others = [*tree.git("diff", "--name-only", "--no-renames", base, "--", WHERE).decode().splitlines(), *tree.git("ls-files", "--others", "--exclude-standard", "--", WHERE).decode().splitlines()]
     wrong += [f"{path.removeprefix(WHERE)} is another one than in main" for path in sorted({*others} - mine)]
@@ -511,7 +523,7 @@ def go_on(at: Path, say: Callable[[str], None] = print, most: int = MOST, hub: G
         _switch(job.build, at / "readings")
     state = _sure()
     path, build, told = state.path, state.build, state.told
-    mine = at / "readings" / build
+    mine, asked = at / "readings" / build, _asked(state.main)
     code, left = _by_code(state, at)
     lines = carry.with_read(code, debian.PACKAGE, state.yes(), build)
     some, gates, person = sort_out(lines, left, build, {line["id"] for line in told})
@@ -532,7 +544,7 @@ def go_on(at: Path, say: Callable[[str], None] = print, most: int = MOST, hub: G
         for one in group:
             both = [answer[one["cve"]] for answer in answers if answer is not None]
             done.append(one["cve"])
-            told.append({"id": one["cve"], "build": build, "read_for": one["read_for"], "holds": [word for word, _ in both], "why": [why for _, why in both]})
+            told.append({"id": one["cve"], "build": build, "read_for": one["read_for"], "asked": asked[one["cve"]], "holds": [word for word, _ in both], "why": [why for _, why in both]})
             say(f"{one['cve']}: {' and '.join(word.replace('_', ' ') for word, _ in both)}. " + ("Written down" if one["cve"][4:] in state.yes() else 'It stays "Not checked"'))
     lines = carry.with_read(code, debian.PACKAGE, state.yes(), build)
     if not carry.equal(_lines(path), lines):
@@ -659,7 +671,7 @@ def publish(hub: GitHub, at: Path, say: Callable[[str], None] = print) -> int:
         say("There is nothing for the owner: no reader has said anything, and what code can carry goes into the next version data by itself")
         _back(at / "readings")
         return 0
-    text = body(state, now, _told(_bytes(TOLD), state.build)[0].get("waits", {}), tree.git("rev-parse", "HEAD").decode().strip())
+    text = body(state, now, _told(_bytes(TOLD), state.build, state.main)[0].get("waits", {}), tree.git("rev-parse", "HEAD").decode().strip())
     pull = hub.open_pull(name, f"Readings for the kernel {state.build}", text)
     if pull.get("body") != text:
         hub.ask(f"pulls/{pull['number']}", "PATCH", {"body": text})

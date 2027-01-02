@@ -88,7 +88,7 @@ The numbers come from a scan of a real Debian 13 with the kernel 6.12.122-1. Its
 | Afterwards | Do this |
 | --- | --- |
 | New version data | `scripts/get-version-data.sh`, every night, at the latest every 14 days ([how](docs/CONSOLE_GUIDE.md#9-every-day-every-month)) |
-| Update Provaset | `git pull`, then `scripts/update-console.sh`. It makes a backup first, and goes back when the new version does not start |
+| Update Provaset | `git pull`, then `scripts/update-console.sh`. It makes a backup first, and goes back when the new version does not start. When it ends with `ONE MORE STEP`, run that command too |
 | Backup | `scripts/backup-console.sh` |
 | Checks for attacked flaws, built every day and read by nobody | `scripts/take-daily-checks.sh`, when the repository has them ([how](docs/RUNBOOK.md#73-the-key-that-may-only-add)). They can find more and hide nothing |
 | Stop and start | `scripts/stop-console.sh`, `scripts/start-console.sh` |

@@ -475,6 +475,23 @@ def test_a_build_about_which_no_run_can_do_anything_costs_nothing(session, origi
     assert job["open"] and sources(site, before) == 0
 
 
+def test_what_two_readers_confirmed_is_no_answer_about_another_condition(session, origin, tmp_path):
+    """Somebody finds a second way in and writes it into main, while the pull request with the first condition waits."""
+    here, hub = session("one"), StandIn(origin)
+    both_say(here)
+    assert readings.publish(github.GitHub("o/r", hub), here / "work") == 0
+    start, now = tmp_path / "start", copy.deepcopy(FILE)
+    now[1]["asks"], now[1]["true"] = "It is open, or somebody has loaded it", "It is open or loaded."
+    put(start / NAME, now)
+    git(start, "commit", "--quiet", "-am", "Another way in")
+    git(start, "push", "--quiet", str(origin), "main")
+    later = session("two")
+    assert readings.of_build(later / "work", github.GitHub("o/r", hub))["open"]
+    code, said = step(later)
+    assert code == 3 and versions_of(lines(later))["2099-0001"] == [OLD, NEW] and told_of(later)[1] == [], said
+    assert "or somebody has loaded it" in (later / "work/readings" / NEWER / "CVE-2099-0001/first/CVE-2099-0001.md").read_text()
+
+
 def test_an_owner_who_says_no_is_not_asked_every_day(session, origin):
     here, hub = session("one"), StandIn(origin)
     both_say(here)

@@ -24,12 +24,12 @@ Everything that stands under 0.6.0 below holds here too.
 - **27 flaws of the kernel have more ways in than was written down before**, for 6.12.122-1 too. Two readers found ways that were left out: TLS of the kernel that a bond has loaded already, FUSE through `fusermount3` when user namespaces are off, packets of a virtual machine, folders of the host (virtiofs), a VRF, the load balancer of the kernel, a strange disk with options of its own. Each way was tried in the lab. A flaw can go from "Protected" to "Yes" because of it. Nine others are less urgent: for seven the code is not in this kernel, never runs, or is repaired already.
 - **A flaw of `perf` or `bpftool` is not "Not built into this kernel" any more** on a machine where the program is installed.
 - **Every door of the kernel can be tried again on a new build** with `lab/conditions/`, on a virtual machine and in five minutes on GitHub. 6.12.122-1 and 6.12.124-1 gave the same answer to each of 568 questions in 142 states.
-- **The daily run can read the flaws that a new kernel leaves open**, twelve a day, with two readers for each. What both confirm goes into a pull request that no program merges: the owner of the repository looks at it. `docs/AUTHORING.md` section 9.1 has the rules, and nothing of it is switched on by this update.
+- **The daily run can read the flaws that a new kernel leaves open**, twelve a day, with two readers for each. What both confirm goes into a pull request that no program merges: the owner of the repository looks at it. Its text comes from the file and not from what the run remembers, and a gate of the kernel that the run has read stands first. `docs/AUTHORING.md` section 9.1 has the rules, and nothing of it is switched on by this update.
 
 ### Before you update
 
 - **Update the scanner before the content.** New version data for Debian 13 says which builds of the kernel were read, and asks for engine 0.7.0. An older scanner says "the index needs engine 0.7.0, this is 0.6.0", or its own number, and keeps the content that it has, which gets old. In the console it stands under Settings, Detection content: "The newest content needs a newer version of Provaset". Version data without that file goes on coming to engine 0.6.0.
-- **Then take new version data once:** `scripts/get-version-data.sh`. The version data of before does not say which kind of the kernel was read, so until then every flaw of the kernel that was read is "Not checked".
+- **Then take new version data once:** `scripts/get-version-data.sh`, or with `--for debian` in some minutes. The version data of before does not say which kind of the kernel was read, so until then every flaw of the kernel that was read is "Not checked". `scripts/update-console.sh` and `scripts/update-content.sh` say so at their end as long as it is missing.
 
 ### For programs that read the reports and the API
 
