@@ -82,7 +82,8 @@ def test_what_leads_to_a_flaw_from_other_files():
     way = [(step, block.name) for step, block in case.places["ubuntu-24.04"].way]
     assert {(1, "thing_ioctl"), (1, "thing_start"), (2, "somebody")} <= set(way)
     assert not case.places["ubuntu-24.04"].whole, "nobody has looked for who calls somebody"
-    assert case.page.notes == ["The developers about AV:L - It takes an account.", "The developers about PR:L - Any account.", "It is in the part `thing` (NET=y, THING=m)"]
+    assert case.page.notes == ["The developers about AV:L - It takes an account.", "The developers about PR:L - Any account.", "Its file is in `thing`, a part that is loaded when something asks for it (NET=y, THING=m)"]
+    assert kernelpackets._notes(record(), [{"needs": ["NET"], "part": "core"}], {"NET": "y"})[2:] == ["Its file is in the kernel itself (NET=y)"]
     assert case.page.text.startswith("net: a repair for 2099-0001\nA thing can be used") and "has been resolved" not in case.page.text
 
 

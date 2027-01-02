@@ -46,7 +46,7 @@ This is the Linux kernel. An account on the machine can open sockets of any kind
 - A filter of a socket is a program of BPF in the old form, and every account can attach one. A repair in the code that runs or frees programs is reached that way too.
 - Who makes a space of users of its own is root in there, over a network of its own. A check with `ns_capable` or `netlink_net_capable` lets him through: `["own-networks-for-accounts", "network-right-given"]` and `["user-namespaces-allowed", "network-right-given"]`. A check with `capable` or `netlink_capable` does not.
 - A packet from outside takes no account. Say who sends it, and leave `account-here` out.
-- `kernel-has-the-part` stands for the part of the kernel that the file is in. The machine says by itself whether the part is there and who can have it loaded. Use it when nothing else is needed but that the part runs, and one of the conditions for a device when a device has to be there.
+- `kernel-has-the-part` says only that the part was built. That a part is not loaded shuts nothing out when an account can have it loaded, and then no condition stands for it. For code that runs only while a device with this driver is in the machine take `special-network-cards`, `graphics-card` or `driver-of-a-device`, and for a part that only root loads `parts-that-only-root-loads`. The machine is asked for each of them whether it is loaded, and who can have it loaded.
 - What the developers say about a flaw is a good start and no proof. They rate the worst case."""
 
 
@@ -180,14 +180,15 @@ def sight_of(read: Callable[[places.Keep], debian.Source], touched: dict[str, di
 def _notes(record: places.Record, rules: list[dict[str, Any]], settings: dict[str, str] | None) -> list[str]:
     out = [f"The developers about {line[:MOST_REASON]}" for line in record.reasons]
     for rule in rules:
-        part = f"the part `{rule['part']}`" if rule.get("part") else "the kernel itself"
-        needs = ", ".join(f"{need}={(settings or {}).get(need, 'not set')}" for need in rule.get("needs", ()))
-        out.append(f"It is in {part}" + (f" ({needs})" if needs else ""))
+        needs = {need: (settings or {}).get(need, "not set") for need in rule.get("needs", ())}
+        alone = rule.get("part") and "m" in needs.values()
+        out.append((f"Its file is in `{rule['part']}`, a part that is loaded when something asks for it" if alone else "Its file is in the kernel itself") + (f" ({', '.join(f'{k}={v}' for k, v in needs.items())})" if needs else ""))
     return list(dict.fromkeys(out))
 
 
 def case_of(cve: str, release: str, record: places.Record, diff: str, rules: list[dict[str, Any]], settings: dict[str, str] | None, sight: Sight, asked: set[str]) -> Case:
-    text = f"{record.title}\n{record.text.partition('has been resolved:')[2].strip() or record.text}"
+    text = record.text.partition("has been resolved:")[2].strip() or record.text
+    text = text if text.startswith(record.title) else f"{record.title}\n{text}"
     found = Case(PROGRAM, cve, {release: PROGRAM}, Page(cve, "\n".join(line.rstrip() for line in text.splitlines()), notes=_notes(record, rules, settings)))
     found.repairs = [repairs.Repair(repairs.SAID, places.PAGE.format(commit=record.repair), diff)]
     cases.find(found, {release: sight})
