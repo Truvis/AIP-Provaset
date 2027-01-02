@@ -10226,6 +10226,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AppliesCondition'
+        needs:
+          type: string
     Assignable:
       type: object
       required:
@@ -21687,6 +21689,10 @@ components:
           anyOf:
             - $ref: '#/components/schemas/VulnSettingHelp'
             - type: "null"
+        shut_by:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShutBy'
         attacked_ids:
           type: array
           items:

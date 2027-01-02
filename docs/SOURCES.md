@@ -6,7 +6,7 @@ Provaset knows 336 lists, feeds and pages. Every file made from one of them name
 
 | State | Number | Meaning |
 | --- | --- | --- |
-| **used** | 30 | Its data is in the product |
+| **used** | 31 | Its data is in the product |
 | **connected** | 55 | A program reads it. What it gives is not in the product yet |
 | **open** | 241 | Nobody has connected it yet |
 | **not public** | 2 | Closed: a login, a payment or a block stands before it |
