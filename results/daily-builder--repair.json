@@ -1,0 +1,600 @@
+{
+ "repair:trust": {
+  "commit": "961a586e (branch repair-trust in /home/user/provaset-repair-trust, 14 commits on top of daily-builder a5068386)",
+  "repaired": [
+   {
+    "id": "T1",
+    "how": "scripts/make-signing-keys.sh makes both keys and gives GitHub only the one that may only add. The release key goes with an explicit `--send release --run-as ACCOUNT`, and only after the script has read back from GitHub that content-release has a person as reviewer and lets only the default branch in, and that the account of the run is neither that reviewer nor an administrator. Otherwise it ends with exit 2 and sends nothing. onlyadds.py now decides by who stands behind a pull request: the owner opened it and pushed last, or the owner approved exactly the present commit. Everybody else may bring only the folders of the run, whatever the branch is called. The letter case of branch and title no longer matters. RUNBOOK 1, 2.2, 4.1 and 7.3 are corrected, including that whoever can merge into main can change the engine.",
+    "test": "scripts/tests/test_scripts.py SigningKeys; pipeline/tests/test_onlyadds.py test_who_may_bring_something_else, test_a_run_with_an_account_of_its_own_brings_its_checks"
+   },
+   {
+    "id": "T2",
+    "how": "preflight asks gh for isCrossRepository. Only a pull request of this repository counts as one to finish. One from a fork is named as of a stranger: do not fetch, open, run or merge it. RUN-PROMPTS says the same, also for a session without gh, and goes on only from a branch on origin.",
+    "test": "pipeline/provaforge/daily/tests/test_daily.py test_a_pull_request_of_a_stranger_is_nothing_to_finish"
+   },
+   {
+    "id": "T3",
+    "how": "Repaired at the places that show it. Fixes and the repair plan no longer repeat a setting or the description of an unread check. Fixes has a table of its own with the mark and a link to the page of the check. 'A setting ends the exposure' is not said because of an unread check. An update that only unread checks name is marked. Links of such a check are plain text. Extra: a reference without https is refused.",
+    "test": "internal/console/web/unread_test.go TestWhatNobodyHasReadSaysSo; core TestFindingsBesideTheUpdates; report TestThePlanRepeatsNoUnreadSetting; content TestFilesThatClaimTooMuchAreRefused"
+   },
+   {
+    "id": "T4",
+    "how": "The links of an added check stand in `automatic.references` and never among those of the finding. The finding page has one block 'What an automatic check says' with the mark directly above its text, summary and links, also for findings from version data. 'About the flaw' keeps the words of the version data or of the read check. The row 'Condition and mitigation' says what the automatic check read.",
+    "test": "web TestWhatNobodyHasReadSaysSo; scan TestAddedLinksStandApart"
+   },
+   {
+    "id": "T5",
+    "how": "scan.Earlier carries whether only an added check has ever made a finding (from the stored result). Only then can an added 'not affected' end it as repaired. Every other finding stays 'retired, this is not a fix', also when the added check called it open in between (`automatic.took_over`).",
+    "test": "engine TestAnAddedDetectionClosesNothingThatAPersonHasFound; scan TestWhatBecomesOfAnAddedFinding"
+   },
+   {
+    "id": "T6",
+    "how": "Tests of the first part run before the added checks read anything from the machine. The added tests come after that and get only the places, seconds and connection that are left. The 'tried' line in the table says when nobody has read the test.",
+    "test": "scan TestSlowAddedDetectionsCostNoReadTest (seen failing without the repair), TestWhatTestsSayAboutAddedFindings"
+   },
+   {
+    "id": "T7",
+    "how": "5 s for the checks of one file, 2 min for all files in one pull, 10 min for the whole pull of the part, 64 MB together (the newest flaws are kept). What has passed is remembered on the way, so the next pull goes on there. The console takes the first part into use as soon as it is there, with the added part that was in use before. Measured with the attacker's slow file: the new first part was in use after 1.8 s, where the finding says 36 s.",
+    "test": "content TestASlowAddedPartHoldsUpNothing, TestTheSizeOfTheAddedPart, TestTheAddedPartOfAnotherSet; engine TestWhatPersonsReleasedDoesNotWait"
+   },
+   {
+    "id": "T8",
+    "how": "An expired index is refused at the pull: the last good copy stays, and a new scanner gets none, with the reason. A copy past its date stays in use, and the table, the command line, the console and a notice say that it is out of date. RUNBOOK and the help of take-daily-checks.sh now say correctly what --off and stopping the signing do.",
+    "test": "content TestAnExpiredAddedPartIsNotTaken; scan TestAnOldAddedPartIsSaid; web TestAnOldAutomaticPartIsLate. The notice itself has no test of its own"
+   },
+   {
+    "id": "T9",
+    "how": "No check of either part can request a file that is there to hold a secret (names with secret, credential or passwd, keytab, shadow copies, folders of WireGuard, IPsec, TLS keys and NetworkManager), in the engine and in the schema, also over a link. Of what an added check reads from a file, a report shows switches, numbers, addresses, paths and words of its own condition. For all else it says '(set, not shown)'. The condition is still judged with the real value.",
+    "test": "model TestFilesWithSecretsCannotBeRequested, TestDeniedPath; scan TestAddedDetectionsShowNoSecret"
+   },
+   {
+    "id": "T10",
+    "how": "The script looks for any key of the kind, here and at GitHub, and keeps it, also in another month. A new pair comes only with --rotate, which sends nothing and prints the order of RUNBOOK 4.1. An environment that exists is read and never changed.",
+    "test": "SigningKeys test_a_second_time_keeps_what_is_there, test_another_key_is_made_beside_the_old_one_and_sent_later"
+   },
+   {
+    "id": "T11",
+    "how": "take-daily-checks.sh takes each key off the console that is not in the checkout any more, and names it. RUNBOOK has the steps for a stolen key, with --off on every scanner first.",
+    "test": "scripts/tests/test_console.py test_a_key_that_was_taken_out_is_not_trusted_any_more"
+   },
+   {
+    "id": "T12",
+    "how": "`automatic.says_exploited` names who says 'used in attacks'. When more than 50 added checks say it without an entry in CISA's list, none of these claims counts. Findings that no person has read stand behind the others of the same verdict. A jump of more than 24, plus 12 for each day since the copy in use, is refused and the last copy stays. The first pull has no such limit. With the 1,999 fake checks the real finding is now among the first 100, and none of those is marked as known exploited.",
+    "test": "scan TestWhoSaysThatAFlawIsAttacked; content TestAJumpOfAddedDetectionsNeedsAPerson; core TestUrgency"
+   },
+   {
+    "id": "T13",
+    "how": "Only a 404 means 'not there'. Every other failed answer of GitHub ends the check red. A changed or removed file whose old version cannot be read is a problem by itself.",
+    "test": "test_onlyadds.py test_an_answer_that_is_none_opens_nothing"
+   },
+   {
+    "id": "T14",
+    "how": "onlyadds also looks at the file as it is now on the target branch. RUNBOOK asks for 'up to date before merging', and step 8 of RUN-PROMPTS says what to do then.",
+    "test": "test_onlyadds.py test_the_run_asks_itself_before_it_pushes"
+   },
+   {
+    "id": "T15",
+    "how": "Each step of openssl is checked, and the lengths too. The public half is made from the seed that goes into the file, and the pair signs and verifies one line before anything is written or sent. The working files lie under a trap. This needs OpenSSL 3, and the script says so.",
+    "test": "SigningKeys test_a_pair_that_is_none_is_not_written"
+   },
+   {
+    "id": "T16",
+    "how": "All actions of ci.yml are pinned by commit, and check-packaging refuses any workflow with an action that is not. The job 'content' installs from pipeline/requirements.lock with hashes.",
+    "test": ".github/scripts/test_check_packaging.py 'workflow action on a branch'"
+   }
+  ],
+  "left": [
+   {
+    "id": "T1",
+    "why": "While the run works with the account of the owner, GitHub can tell the two apart only by the name of the branch or the title. Only the owner can make a second account. Two more gaps stay: the run can push to a branch of the owner that has an open pull request (red then, green again after the owner's next own change), and GitHub knows a required check by its name alone. Written in RUNBOOK 7.3, the first and the last also in LIMITS 4.1."
+   },
+   {
+    "id": "T12",
+    "why": "The first copy has no limit by days, because it cannot be told from honest work. Lists and notices still say 'known exploited' where only an automatic check says so. The page of the finding names who says it. In LIMITS 4.1."
+   },
+   {
+    "id": "T16",
+    "why": "The Python tests in ci still install their packages without hashes: they need the development packages on three versions of Python, which the lock does not hold. That job has no secret and can only read. In LIMITS 4.1."
+   }
+  ],
+  "green": [
+   "Go, whole packages: internal/content, eval, scan, report, model, schema, realtest and realtest/ask, cmd/provaset, internal/console/core, store, demo, web, engine, report, auth, discover, notify, vault",
+   "internal/collect: one test needed a new file name in its sample data, then that test passed alone. The package was not run as a whole again after that",
+   "internal/console: only the tests of the routes, of stopping, of numbers and days, and of the form after the proof (they had failed before from load or from the API file that was not regenerated yet)",
+   "Python: test_onlyadds, test_added, test_deliver, provaforge/daily/tests",
+   "make check-packaging with its own self-test, make schema-check, scripts/tests/test_scripts.py (44) and test_console.py (36), shellcheck 0.9.0 on make-signing-keys.sh and take-daily-checks.sh",
+   "provaset lint on all 19 files in content/detections",
+   "All scripts of the attackers ran again in a copy and came out harmless. I had to extend some of them: the stand-ins for gh in keys.sh and onlyadds_gh.py did not know the new questions, harmful.py needed an https link and flood.py had to wait for the added part (both are refused or not ready otherwise), and attack_trust_test.go needed other words, because the lint refuses 'safe' now"
+  ],
+  "not_green": [
+   "make lint-added and pipeline/tests/test_realtests.py::test_every_test_of_the_repository_has_its_proof are red: the proof of content/tests/kernel-bpf.json belongs to another version of the test. The same error comes on the untouched daily-builder at a5068386, so it came with the merge of real-tests. lab/realtests/prove.py has to run again. Until then the daily signing would stop there",
+   "Not run: the other tests of internal/console, the full pytest suite, go test over everything (stopped on purpose, no full suites were wanted), any lab run"
+  ],
+  "notes": "**Not tried on the real thing:** nothing ran on GitHub. All its answers came from stand-ins for gh. take-daily-checks.sh ran only with the stand-in for Docker. The pages were read as text and checked by the page test, not looked at in a browser.\n\n**Files of other sides that I changed**\n- Procedure: pipeline/provaforge/daily/preflight.py with its test, and docs/RUN-PROMPTS.md (one paragraph in step 1, one sentence in step 8), for T2 and T14. Expect small conflicts with repair-procedure.\n- pipeline/provaforge/onlyadds.py is largely rewritten below `judge`. Findings P07 and P10 of the procedure side touch the same file.\n- Outside the list but needed: internal/eval (an end for the embedded tests), internal/model, internal/collect, internal/report, cmd/provaset.\n\n**For the merge**\n- The branch real-tests has gone on (8a0f1db8 and later) and touches the added tests too.\n- No migration was added. The stored order number of a finding that nobody has read follows the new rule only after its next change.\n- The API has new fields: automatic.references, says_exploited, took_over, automatic_detection, chain.automatic, and unread for an update. docs/openapi.yaml and docs/CONSOLE_API.md are regenerated.\n\n**For the owner**\n- make-signing-keys.sh no longer gives GitHub the release key. DECISIONS.md section 6 still says that both private halves go there.\n- Before the first release that persons have read, the run needs an account of its own, with the right to write, without administration and without the right to change workflows.\n- Pull requests of the Actions bot are red in only-adds until the owner approves them and starts the check again.\n- A check of somebody's own that asks for a file with secrets, such as /etc/ipsec.secrets, is not loaded any more. This is in the changelog.\n\n**Found on the way and repaired before the end:** my first version of the rule for pull requests would have refused every ledger with more than one line, and reports that only count findings of version data failed. Both have tests now.\n\nFrom memory I used only what the project is and the wish for few notes in the console. No new lasting facts to save."
+ },
+ "repair:procedure": {
+  "commit": "52fa0592de038f0718d8ed3c304718ad4dcdcaf5",
+  "repaired": [
+   {
+    "id": "P01",
+    "how": "New program `python -m provaforge.daily publish` (daily/github.py, publish.py). It uses `gh api` only: opens the pull request, waits for the checks, merges. Preflight asks this repository's REST address first: 401/403/404 is 'missing', an outage is 'weak'. No command of gh pr or gh issue is left in the procedure. In this cloud session I only read from our real repository: pulls, rules, issues and check-runs all answer.",
+    "test": "test_publish.py: test_a_github_that_refuses_is_said_before_the_work_begins, test_no_command_of_gh_that_is_refused_in_the_cloud"
+   },
+   {
+    "id": "P02",
+    "how": "It merges only when all 7 named checks by GitHub Actions are there and green at exactly this commit, with the sha, and only its own request from a branch of this repository. An empty or short list is a failure. A red local onlyadds or lint stops it before the push. When main moves on, it takes main in and the checks run again.",
+    "test": "test_publish.py: test_nothing_is_merged_before_every_wanted_check_is_green (13 cases), test_only_this_commit_and_only_its_own_request_is_merged, test_main_that_moves_on_while_the_checks_run, test_the_wanted_checks_are_those_of_the_workflows"
+   },
+   {
+    "id": "P03",
+    "how": "Each group has its share of the 6 places. All kernel conditions together get one place a day, and the conditions take turns. 12 of 20 conditions are marked no_lab with the reason; I compared the kernel modules with the file list of Debian's cloud kernel. `sift` drops flaws whose pages do not name the condition before anybody reads them. A new attacked flaw without a place gets a line and comes back in 7 days. Flaws whose repair is older than every Debian of the lab come last.",
+    "test": "test_daily.py: test_no_group_takes_all_places_and_one_condition_about_the_kernel_takes_one, test_new_attacked_flaws_come_first_and_each_one_has_a_place_or_a_line, test_a_flaw_whose_pages_name_no_condition_is_put_off_before_anybody_reads_it, test_a_flaw_that_no_system_of_the_lab_ever_had_comes_last, test_what_nobody_has_asked_about_is_not_called_absent"
+   },
+   {
+    "id": "P04",
+    "how": "Every put_off line has a day, 90 days by default. A group 'due' (2 a day) brings flaws back on that day, or at once when the named recipe or phrase exists. What only needs a package is looked up again by code and takes no place.",
+    "test": "test_daily.py: test_what_was_put_off_comes_back_on_its_day, test_what_no_package_had_is_looked_up_again_without_a_place, test_a_recipe_is_found_by_the_name_of_the_program_and_of_its_package"
+   },
+   {
+    "id": "P05",
+    "how": "`daily save` after each flaw commits only what a run may write, takes main in and pushes the branch, never main. Preflight and the work list read the ledger lines of daily/ and weekly/ branches that are not in main. A day without a result is published too. 30 simulated days in which nothing reached main gave the same 180 different flaws (before: 8).",
+    "test": "test_publish.py: test_a_run_that_was_cut_off_is_found_by_the_next_one, test_saving_pushes_the_branch_and_never_main"
+   },
+   {
+    "id": "P06",
+    "how": "`ask --make SHELL [--fixed]` starts a virtual machine with the kernel of the flaw and asks the check there. Every answer is kept and compared with attacker.json, and at least half of the open machines must have been called open. The attacker's brief says so. I tried the virtual machine only with a stand-in. The refusal of eight 'unknown' answers I tried with a real container.",
+    "test": "test_steps.py: test_eight_times_unknown_is_no_attack_that_held, test_an_answer_that_nobody_gave_is_found, test_a_check_about_the_kernel_is_asked_on_a_kernel_of_its_own"
+   },
+   {
+    "id": "P07",
+    "how": "onlyadds: no run removes a real test, and a test that is there only gains flaws. Only weekly/ may change or remove a check, at most two in 14 days counted from main's ledger, and new lines may be at most 7 days old. A check that is made again may find no less than before. Each new or changed test needs its own ledger line.",
+    "test": "test_onlyadds.py: test_runs_take_out_two_checks_in_two_weeks_and_no_more, test_a_test_that_is_there_only_gains_flaws, test_a_check_that_is_made_again_finds_no_less"
+   },
+   {
+    "id": "P08",
+    "how": "The hosts of the image layers, the Ubuntu archives and the sources of the test programs are in the list. Preflight fetches one real layer of a small image. The text says to leave the box for package managers ticked.",
+    "test": "test_daily.py: test_an_image_is_loaded_and_not_only_the_front_door_asked, test_the_hosts_for_the_cloud_environment"
+   },
+   {
+    "id": "P09",
+    "how": "doors.yaml holds all 61 attacked flaws with a possible harmless test and where the program can be had. They have their own group: 2 places a day, plus one for programs that nobody here has. `place-test` publishes a test without a check through the same gate: proof by prove.py, at least 6 attacks by somebody else, a ledger line 'tested'. All 24 flaws that code had written off are offered within the first 20 days of the simulation.",
+    "test": "test_daily.py: test_every_attacked_flaw_whose_door_can_be_tried_is_offered, test_the_list_of_doors_is_that_of_the_document. test_steps.py: test_a_test_goes_into_the_content_without_a_check, test_a_test_without_a_check_has_the_same_gate"
+   },
+   {
+    "id": "P10",
+    "how": "`save` and `publish` put the lines of main first and the new ones behind them. The message of onlyadds names this order.",
+    "test": "test_publish.py: test_two_runs_at_once_do_not_stop_each_other. test_onlyadds.py: test_two_branches_that_wrote_at_the_same_time_are_joined_with_main_first"
+   },
+   {
+    "id": "P11",
+    "how": "`daily refresh` fetches pages, manuals and rows one flaw at a time. 'Not reached' is only 'look'. A 404 counts on the second look a week later, and the ledger holds the first one. New fill rules refill the kept claims, and only a different form is 'must'.",
+    "test": "test_chain.py: test_a_page_that_was_not_reached_is_not_gone, test_a_form_of_older_rules_is_filled_again_without_a_reader. test_steps.py: test_a_page_that_is_gone_twice_opens_a_check_again, test_one_flaw_that_does_not_answer_does_not_take_the_others_with_it"
+   },
+   {
+    "id": "P12",
+    "how": "`ask --published` asks a check of the content. There is an issue form with the label. `daily issues` takes only the number, system, version and kind from fixed fields, never the free text. The weekly section names the three cases (wrong safe, wrong open, limit).",
+    "test": "test_steps.py: test_a_published_check_can_be_asked, test_of_an_issue_only_three_fields_are_read, test_the_form_has_the_fields_that_are_read"
+   },
+   {
+    "id": "P13",
+    "how": "New forge/front/doubtful.py: a page that gives orders is no source any more, and a setting that no manual names does not count. The form is filled from what is left, so the check stands only when other pages carry the condition. The digest names each such page.",
+    "test": "test_chain.py: test_a_page_that_gives_orders_is_no_source_any_more. test_daily.py: test_the_digest_names_pages_that_give_orders"
+   },
+   {
+    "id": "P14",
+    "how": "A broken or cut-off answer stops `read` with exit status 3 and names the folder and the fault. Nobody has to write model.txt any more.",
+    "test": "test_readers.py: test_a_wrong_answer_is_named_and_stays_where_it_is, test_an_answer_cut_short_is_waited_for, test_nobody_has_to_name_a_model"
+   },
+   {
+    "id": "P15",
+    "how": "One rule for main: pull request, named checks, up to date, no approval, no bypass, no force push. The owner makes it with `daily rule --make`. Preflight looks for it, and publish merges nothing without it. RUNBOOK sections 1 and 7.3 no longer contradict each other.",
+    "test": "test_publish.py: test_the_rule_for_main, test_without_a_rule_for_main_a_person_merges"
+   },
+   {
+    "id": "P16",
+    "how": "attacked, place, place-test, save and publish run from a clean copy of main (work/gate) and use the same scanner binary as the clone. Any changed file outside of content/ stops them. onlyadds refuses a tree with uncommitted changes.",
+    "test": "test_publish.py: test_what_decides_runs_from_the_clean_tree, test_the_clean_tree_is_main_whatever_was_done_to_it, test_what_a_run_may_not_write_never_gets_to_github"
+   },
+   {
+    "id": "P17",
+    "how": "The digest begins with the number of runs since the last new check or test, and after seven it names the most frequent reasons. The new workflow run-alive.yml fails when main's ledger has had no line for three days, so GitHub sends its mail.",
+    "test": "test_daily.py: test_the_digest_counts_the_runs_that_built_nothing. test_onlyadds.py: test_how_long_nothing_was_built_and_whether_a_run_came_at_all"
+   },
+   {
+    "id": "P18",
+    "how": "A quote from a passage that is not in English is refused, and so is 'whoever processes this records ...'. Over 124,161 paragraphs of pages fetched earlier, the language rule first hit only 23 language menus and one name; short ones like these are let through now. The form says when one page alone names the condition.",
+    "test": "test_hostile.py: test_a_quote_from_an_order_to_the_reader_is_thrown_away, test_which_passages_are_in_another_language. test_chain.py: test_a_condition_that_one_page_names_is_marked"
+   },
+   {
+    "id": "P19",
+    "how": "The digest takes everything that is new since main, whatever day and run. A broken ledger line names the file and who may repair it. A proof carries its machines as data, and prove.py builds them again and refuses dangerous docker words. A missing evidence file is a line and no traceback. A day without a lab writes no lines about flaws.",
+    "test": "test_daily.py: test_the_digest_takes_what_is_new_whatever_day_it_is_and_whatever_the_run_is_called. test_realtests.py: test_a_proof_says_how_its_machines_are_made. test_onlyadds.py: test_a_broken_line_names_the_file_and_who_may_repair_it"
+   }
+  ],
+  "left": [
+   {
+    "id": "P12 (part)",
+    "why": "No page of the console links the issue form. That is Go code of another side. LIMITS 4.2 says so."
+   },
+   {
+    "id": "P16 (part)",
+    "why": "An agent with a shell that forges on purpose can still make up lab records, and a reader can write outside of the clone. Only a separate machine for the last gate would stop that. LIMITS 4.2."
+   },
+   {
+    "id": "P17 (part)",
+    "why": "The console does not show the day of the last run. The workflow's mail covers the case that no run comes."
+   },
+   {
+    "id": "P18 (part)",
+    "why": "A false fact without an order ('the flaw is open only if X is off') cannot be found by a pattern. It can turn a yes into 'only if' when both readers take it. LIMITS 4.2."
+   },
+   {
+    "id": "DECISIONS.md",
+    "why": "The order of the work list in section 2 and the steps in 3 and 4 changed, but the file is in the handover tree and I may not change another tree. Section 2 should now say: new attacked, reports, attacked with a test possible (2 a day), due (2), attacked and buildable (kernel 2), one kernel condition and one other."
+   },
+   {
+    "id": "repair-gate",
+    "why": "The gate side is still working (commits say 'in work') and built its own log of attacks, which overlaps with daily/ask.py. So it is not merged into repair-procedure. The conflicts are solved on branch repair-procedure-joined (131bcece = this branch plus repair-gate 77470669). Two later gate commits merged into it without conflict. There, place.reading no longer stops a check only because a page gives orders, as P13 was decided."
+   }
+  ],
+  "green": [
+   "On 52fa0592: tests/test_onlyadds.py, provaforge/daily, provaforge/forge/front/tests/test_chain.py",
+   "Shortly before the last small commits: provaforge/forge/front, provaforge/forge/tests, provaforge/forge/bench, tests/test_added.py (after the repair of its one wrong pattern), tests/test_realtests.py but for one test",
+   "Go: ./schema and ./internal/realtest",
+   "TestKernelHere in internal/realtest/ask fails only with the python of my venv on the path, and passes without it",
+   "schema/check.py, .github/scripts/check_packaging.py (4039 checks), .github/scripts/test_check_packaging.py",
+   "56 mutants: each repair was taken back once, and a test noticed every one",
+   "All scripts of the attackers again, against a local origin and a stand-in for GitHub: all harmless. They found one new fault (onlyadds answered otherwise when started in pipeline/), which is repaired with a test",
+   "On repair-procedure-joined: provaforge/daily without test_place.py, and 23 selected tests of test_place.py"
+  ],
+  "not_green": [
+   "tests/test_realtests.py::test_every_test_of_the_repository_has_its_proof: content/tests/kernel-bpf.json has the proof of another version. It was already so at a5068386. While it lasts, lint-added is red and publish merges nothing. real-tests e8c3e29a takes care of it. In my stand-in for main I left this test out.",
+   "The full suites were not run, neither here nor on GitHub. RULES.md has a new section that says to push the branch for them, but my task says 'No push, nothing on GitHub', so I did not."
+  ],
+  "notes": "**Simulation, 30 days with real data (2 to 31 December 2026)**\n\n| | Before | Now |\n| --- | --- | --- |\n| Places / different flaws | 180 / 180 | 180 / 180 |\n| Used in attacks (CISA) | 2 | 143 |\n| A harmless test is known to be possible | not counted | 49 (the program can be had for 27) |\n| From conditions | 178 | 37 (kernel: at most 1 a day) |\n| Of the 24 written off by code | 0 offered | 24 offered, the last on 21 December |\n| New CISA flaws with neither an offer nor a line | 8 | 0 of 104 |\n\n- **The buildable work runs out fast.** Only 34 of the 143 are in a program that the lab can start. For 11 of those no Debian of today ever had the flawed build, and 22 of the other 23 come up in the first nine days. 106 are in a Debian or Ubuntu package without a recipe, where at most a real test is possible.\n- **The simulation shows what is offered, not what gets built.** It also uses the list of doors of 1 January 2027 for all of December.\n\n**Never tried on the real thing:** opening or merging a request on GitHub, making the rule, a run in the cloud, the agent briefs, and my own start of a virtual machine for the kernel.\n\n**What the owner has to do:** our repository has no rule for main today (I read this on GitHub). Until `python -m provaforge.daily rule --make` has run once in `pipeline/`, runs build and push but merge nothing.\n\n**Files of other sides that I changed**\n- forge/front: chain, pages, readers, reopen, the new doubtful.py, and packets.py\n- daily/place.py: `changed` moved to refresh.py, and addresses without https are left out, because the rule of the trust side refuses them\n- lab/realtests/prove.py (`--leave`, machines in the proof), the ledger and realtest schemas, check_packaging.py\n- RUNBOOK sections 1, 7.2 and 7.3, LIMITS 4 and 4.2, and one pattern in tests/test_added.py that could never match\n\n**Merging:** repair-trust is merged up to 961a586e. real-tests merges without conflict. For repair-gate take repair-procedure-joined. Two words changed: put_off now always needs a day, and the ledger has a new state `tested`.\n\nMy containers, copies and the extra worktree are removed. The scripts and logs are in /tmp/claude-0/s/972188543131/scratchpad/builder/repair-procedure."
+ },
+ "repair:gate": {
+  "commit": "5f90ccd130e9b16fe945053a6fc131f13bb214ef (branch repair-gate in /home/user/provaset-repair-gate, 12 commits on top of a5068386, not pushed)",
+  "repaired": [
+   {
+    "id": "gate-1",
+    "how": "place believes no file. Claims, form, states, check, proof, attacks, score, scanner and the code of the engine are tied together by checksums. place makes claims, form, rows, tests and the gate again, reads the records of all lab machines again, compares everything, and then builds the plain open machine and the plain shut one once more (forge/front/again.py, forge/back/engine.again and engine.live, daily/place.py). It writes the check as it was made now, not the file that it found.",
+    "test": "daily/tests/test_place.py: test_a_changed_file_is_noticed, test_a_changed_file_is_noticed_when_every_digest_was_written_again, test_documents_of_another_flaw, test_the_records_of_the_lab_are_read_again, test_two_machines_are_built_once_more, test_a_changed_engine_places_nothing. Counter-test: test_a_right_check_goes_in_with_its_proof_and_its_line"
+   },
+   {
+    "id": "gate-2",
+    "how": "An attack is now a log of machines that were asked (daily/attack.py, command \"daily ask\"). Code looks at the container, writes down packages, the program's own output, processes, changed files and scanner facts, and works out truth and answer. It needs 8 different machines whose truth is known, 4 of them open, and one of these has to be called exposed by root. The word of the attacker can only keep a check back. The same exists for kernels.",
+    "test": "daily/tests/test_place.py: test_an_attack_that_proves_nothing_or_breaks_the_check, test_what_makes_two_machines_different, test_an_attempt_that_was_taken_out_is_noticed, test_without_an_attack_nothing_is_placed, test_a_repaired_build_is_not_affected_by_the_rows_and_not_by_a_word"
+   },
+   {
+    "id": "gate-3",
+    "how": "The form has a field not_read, filled by code from claims and slots and not from the wording of a line. Any entry, and any check without a condition, keeps the check back. New while repairing: a condition that both readers named and code threw away, because no page has the name or the quote, counts as not read too.",
+    "test": "forge/front/tests/test_again.py: test_a_form_says_what_it_does_not_read, test_a_condition_that_both_readers_name_and_no_page_has. forge/back/tests/test_gate.py: test_a_condition_of_the_pages_that_is_in_no_slot. daily/tests/test_place.py: test_a_check_that_says_less_than_its_pages"
+   },
+   {
+    "id": "gate-4",
+    "how": "\"Only if\" on a plain open machine is too weak and no longer proven. The program is asked for its own default (mongod --help). Defaults that no page names stand in forge/front/defaults.yaml with the source versions in which they were read. A default that nobody knows keeps the condition back. The gate counts the answers themselves, not the word about them in the proof.",
+    "test": "forge/back/tests/test_gate.py: test_an_unknown_about_every_open_machine_does_not_pass, test_the_answers_count_and_not_the_word_about_them, test_a_default_that_nobody_knows_keeps_the_condition_back. test_truth.py: test_only_if_about_the_plain_open_machine_is_too_weak. test_long.py (the longer MongoDB check fits the scanner, and each change of it is really tried)"
+   },
+   {
+    "id": "gate-5",
+    "how": "What is true on a lab machine comes from the program's output and from the claims that both readings share (forge/front/said.py). The form only says how a machine is built. One more reader sees only the sentences and the program's words, and says which machine is open (forge/front/witness.py, \"daily machines\").",
+    "test": "forge/back/tests/test_truth.py: test_a_form_that_says_something_else_than_the_pages_proves_no_open_machine, test_open_shut_and_what_nobody_says. test_gate.py: test_the_program_has_another_default_than_the_form. test_again.py: test_two_readers_who_make_the_same_mistake_are_asked_about_it, test_the_witness_is_told_what_holds_where_nothing_is_set"
+   },
+   {
+    "id": "gate-6",
+    "how": "place works out wrong alarms from the answers (gate.alarms) and keeps the check back. Two kinds are let through and named in the ledger line: a program that is switched off while its settings are open, and an unpacked file system in which an old kernel lies beside the repaired one.",
+    "test": "daily/tests/test_place.py: test_a_yes_about_a_machine_that_is_not_open, test_a_repaired_kernel_in_a_file_system_that_does_not_run"
+   },
+   {
+    "id": "gate-7",
+    "how": "Rows are made again from the feeds in the evidence. Every version of the project that both readings call affected or repaired is asked against the rows of every package of the maker. A contradiction refuses the check.",
+    "test": "forge/front/tests/test_again.py: test_every_agreed_version_is_asked, test_rows_that_were_changed_in_both_places. forge/front/tests/test_compare.py (the rows of the branch decide)"
+   },
+   {
+    "id": "gate-8",
+    "how": "A state that nobody tried because no safe value was named is called not tried, no longer impossible. A new line of the gate asks that the check was seen on a shut machine and did not call it exposed, so a pattern that takes every value does not pass.",
+    "test": "forge/back/tests/test_gate.py: test_a_check_that_was_never_seen_on_a_shut_machine"
+   },
+   {
+    "id": "gate-9",
+    "how": "The lab waits for the program and starts it a second time. It tells lost by the lab from refused by the program. A class with a lost machine counts as not run, and a slow lab never makes a state impossible. Reasons with several lines no longer end the run with a schema error.",
+    "test": "forge/back/tests/test_truth.py: test_a_slow_lab_is_no_refusal, test_one_machine_does_not_speak_for_those_that_the_lab_lost, test_a_program_that_was_slow_does_not_make_a_state_impossible, test_a_reason_is_one_line. test_gate.py: test_a_lost_machine_is_waited_for"
+   },
+   {
+    "id": "gate-10",
+    "how": "place looks at the field not_read and searches for no sentence. Also kept back: a page that steers a reader, a reading that could not be used, and a setting that the manual does not know.",
+    "test": "daily/tests/test_place.py: test_a_check_that_says_less_than_its_pages, test_a_reading_that_a_person_had_to_look_at. forge/front/tests/test_build.py: test_a_condition_that_is_told_in_words_only_is_named_for_the_person"
+   },
+   {
+    "id": "gate-11",
+    "how": "When no reader says whether one of two settings is enough, that is a difference that matters and a third reader is asked. When he does not know it either, the form says so under not_read, the check is kept back, and its text no longer claims that both are needed.",
+    "test": "forge/front/tests/test_trial.py: test_a_list_is_no_part_of_what_a_condition_says. forge/back/tests/test_truth.py: test_two_settings_and_how_the_readers_join_them"
+   }
+  ],
+  "left": [
+   {
+    "id": "gate-1 and gate-2, an agent that cheats on purpose",
+    "why": "The agent has the same rights as the gate. It can invent a whole set of lab records, a reader's answer or an attack log that fits together. Slips, mixed-up files and single changes are found. Only a run that the agent cannot write to would close this. In docs/LIMITS.md 4.1."
+   },
+   {
+    "id": "gate-5, all readers wrong in the same way",
+    "why": "The planted condition that both readers turned round was stopped twice: a third reader is asked, and if he repeats the mistake, the reader of the plain machines disagrees. In my trial that last reader was played with the right answers. If all of them are wrong together, the check gets through. In docs/LIMITS.md 4.1."
+   },
+   {
+    "id": "gate-7, a wrong row in the feed itself",
+    "why": "It is found only when an agreed version of the pages speaks against it or its day does. In docs/LIMITS.md 4.1."
+   },
+   {
+    "id": "kernel checks",
+    "why": "place starts no kernel a second time, it only reads the records. No kernel check has gone through place from start to end: CVE-2026-31431 has two differences that nobody has settled, so the gate falls back."
+   },
+   {
+    "id": "unknown elsewhere than on a plain open machine",
+    "why": "\"Only if\" is counted and let through for a file that an account cannot read, a file that is too large, or a text that was changed after the start. It is a loss and not a false word. In docs/LIMITS.md 4.1."
+   }
+  ],
+  "green": [
+   "forge/back/tests, daily/tests, forge/front/tests, forge/tests and forge/bench/tests: all pass on the final code. test_long.py was added after that and passes alone",
+   "pipeline/tests test_onlyadds, test_readme, test_deliver, test_rows pass. test_added and test_realtests pass except the two named under not_green",
+   "schema/check.py: 868 checks, 0 failures. check_packaging.py: 3984 checks, 0 failures",
+   "CVE-2025-14847 with its real readings and real MongoDB containers (8.2.2 and 8.2.3): 21 of 30 states built and proven, no class of attack left out, 6 of 6 changes noticed, accept_for_review, placed into a scratch content folder with the final commit",
+   "CVE-2026-3497 with its real readings and real OpenSSH containers (Debian 12 and RHEL 9.3): 24 of 29 states built and proven, accept_for_review, placed the same way",
+   "Both placed checks pass the rule of GitHub (onlyadds) in this tree and in the trees of trust and procedure, and lint --only-add",
+   "Attempts on real machines with daily ask: 10 for each of the two flaws, and none broke the check. 9 of the 10 for MongoDB have a known truth",
+   "Real Debian 12 kernels in an emulator (CVE-2026-31431): 10 of 12 states proven, and 3 attempts with daily ask",
+   "The attackers' 16 mistakes: 15 stopped. In the 16th (both readers write a wrong default) a third reader is asked, and even if he repeats it the check only says that it does not know, so no false word",
+   "14 mistakes of my own: 13 stopped. In the 14th only one reader has the condition, a third confirms it and it is true, so the check rightly passes",
+   "The attackers' scripts run again on my tree: place_attacks p1 to p11 refused and only the unchanged control placed. planted_states, mongo_rows, mongo_default, gate_replay, package_only with and without --open, put_off_flaw, unread_conditions, marker, readings, slow_lab, no_safe_value, open_builds, published_effect, ci and kernel_states came out harmless"
+  ],
+  "not_green": [
+   "pipeline/tests/test_realtests.py::test_every_test_of_the_repository_has_its_proof fails: content/tests/kernel-bpf.json does not match its proof. It fails the same way on a5068386. Because of it \"provaforge.added build\", which make lint-added uses, stops on this tree. Not my side, left alone",
+   "pipeline/tests/test_added.py::test_the_scanner_has_the_last_word fails, also on a5068386",
+   "Not run: the Go tests (no Go file changed), make lint-added as a whole, and the other files of pipeline/tests"
+  ],
+  "notes": "WHAT WAS NOT INDEPENDENT. The readings are the stored ones of the earlier runs, and no model read anything new. I wrote the answers of the last reader and the 20 attempts on containers myself, so they show that the way works, not that an independent agent agrees. To run the attackers' scripts I had to change most of them for the new files. The first line of each changed script says what. planted.py (the whole lab for each mistake) was not run. planted_states.py and my plants.py cover the same mistakes with fresh machines for the three plain states and take the other states from the good run. Most plants ran shortly before the last commits. place_attacks and gate_replay ran on the final one.\n\nFILES OF OTHER SIDES THAT THE REPAIR NEEDED. daily/attack.py (new), daily/cli.py (commands machines, ask, attacked, and place --lists), daily/tests/test_daily.py (tests of place moved to test_place.py), .claude/agents/attacker.md, docs/RUN-PROMPTS.md steps 5 to 7, docs/LIMITS.md 4.1, schemas and examples under schema/forge. Makefile: make pytest did not run pipeline/provaforge/daily at all, and now it does. That adds some minutes to each Python job in CI, whose limit is 20 minutes. I did not measure it there.\n\nFOR THE MERGE WITH repair-procedure. That tree has its own daily/ask.py, daily/tree.py and front/doubtful.py. Put doubtful.filled into chain.form_of, so that again.form makes the same form. Otherwise place refuses every check. Join its ask and attacked with daily/attack.py, and its calls of place with the new signature place(..., lists=None, lab=None). place.reading also covers steering pages, unusable readings and unknown settings.\n\nTHINGS TO KNOW. Any change to the pipeline code or to the schemas makes old scores invalid. \"forge back\" makes them again from the kept records in about a minute. A change to container.py or to the deciding part of a check makes the lab build the machines again. place needs the lab and its images, so it has to run before the clean-up. It took 1 to 3 minutes here.\n\nDECISIONS SOMEBODY MAY WANT TO LOOK AT. Every check without a condition is refused by place. A wrong alarm does not change the decision of the gate, only that of place. The two kinds of alarm under gate-6 are let through and named.\n\nLOAD. I raised the processor share of my own lab containers from 256 to 640, and for the attempts to 1024, which is the Docker default, because the machine was very busy.\n\nCLEAN-UP. My containers, images, copies and bin/ of my tree are removed. 4 MB stay in /tmp/claude-0/s/972188543131/scratchpad/gr: the changed attack scripts with their output (attack/), plants.py and the two placed checks (content/). /tmp/provaset-forge-mutate-8rug1xsa (68 KB) may be mine. I left it, and the other /tmp/provaset-forge-* folders, because I could not tell whose they are. 7.2 GB of disk were free at the end."
+ },
+ "join the repairs": {
+  "commit": "6f5b9fdc7374843358b28f99043690946d9dacd6",
+  "repaired": [
+   {
+    "id": "J1 (gate + procedure): the last gate would have refused every check",
+    "how": "Gate ties a score to a hash of the engine. Procedure runs the last gate from a clean copy of main in work/gate. The same commit had another hash there, because the hash depended on where the tree lies and the clean tree took the schemas of the clone. So \"place\" said \"another engine than this one\" to every check. Neither side had run both parts together. The hash no longer depends on the place, and the clean tree uses its own schemas.",
+    "test": "forge/tests/test_contracts.py test_the_engine_has_the_same_hash_wherever_its_tree_lies; daily/tests/test_publish.py test_what_decides_runs_from_the_clean_tree. Also by hand in a clone: refused before, through the gate after"
+   },
+   {
+    "id": "J2 (gate + procedure, P13): one page with an order could still stop a check",
+    "how": "Procedure drops such a page when it fills the form. Gate still believed it for the truth on lab machines, the versions asked against the rows, the log of the attack and the last reader. All of these now use the claims that count. When a condition was left out this way, the ledger line says so.",
+    "test": "daily/tests/test_place.py test_a_page_that_gives_orders_stops_no_check_that_other_pages_carry. Without the repair it ends in fall_back"
+   },
+   {
+    "id": "J3 (gate-3, gate-10 + P13): a condition with a setting that no manual knows was dropped without a word",
+    "how": "It now stands under not_read and keeps the check back, because nobody knows whether a reader invented it or the manual is short.",
+    "test": "forge/front/tests/test_chain.py test_a_condition_with_a_setting_that_no_manual_names_is_one_that_is_not_read"
+   },
+   {
+    "id": "J4 (gate + procedure): a main with a new engine in the middle of a run",
+    "how": "\"save\" took the new main into the clone while the clean tree stayed at the old engine, so each later flaw of that session would have been refused. Clean tree and scanner now follow, and \"save\" says that a flaw that is built and not placed needs step 5 again.",
+    "test": "daily/tests/test_publish.py test_the_clean_tree_goes_along_when_main_brings_another_engine, and by hand in a clone"
+   },
+   {
+    "id": "J5 (procedure): the digest at the end said \"Built: 0\" after a successful run",
+    "how": "It compared with main, and after the merge everything is in main. Preflight now notes what main was when the session began, and the digest compares with that.",
+    "test": "daily/tests/test_publish.py test_the_digest_after_the_last_step_says_what_the_run_has_done"
+   },
+   {
+    "id": "J6 (P08): images of ghcr.io could not be loaded in a limited cloud environment",
+    "how": "Their layers come from pkg-containers.githubusercontent.com (I asked the registry). That host is in the list now. The first flaw on today's real work list needs such an image.",
+    "test": "daily/tests/test_daily.py test_the_hosts_for_the_cloud_environment"
+   },
+   {
+    "id": "J7 (P14): \"read --older-rules\" still broke without model.txt",
+    "how": "It uses the same way as the other readers.",
+    "test": "forge/front/tests/test_readers.py test_nobody_has_to_name_a_model"
+   },
+   {
+    "id": "J8: TestKernelHere was red with a Python of one's own first in the PATH",
+    "how": "The test starts the programs of the system, as the machine would.",
+    "test": "internal/realtest/ask TestKernelHere, with and without the venv in the PATH"
+   },
+   {
+    "id": "J9: the tests of the last gate were slow, and make pytest runs them now",
+    "how": "Each lab object read the long list of machines again. It is read once now. Three tests need about 15 s of processor time.",
+    "test": "daily/tests/test_place.py, all pass"
+   },
+   {
+    "id": "J10: texts that no longer fitted",
+    "how": "DETECTION_ENGINE 7.1 said that a page with orders keeps a check back. Also corrected: RUNBOOK 7.2, LIMITS 4.2, RUN-PROMPTS step 3, pipeline/README.md (names all steps) and one error message with an incomplete command.",
+    "test": "daily/tests/test_texts.py. A script over all docs found no command of provaforge.daily or provaforge.forge that is gone"
+   }
+  ],
+  "left": [
+   {
+    "id": "An agent that forges on purpose",
+    "why": "It has the same rights as the gate and can make up lab records that fit together. Only a last gate on a machine of its own would stop that. LIMITS 4.1 and 4.2."
+   },
+   {
+    "id": "All readers wrong in the same way, or a wrong row in the feed itself",
+    "why": "Gets through when nothing else speaks against it. LIMITS 4.1."
+   },
+   {
+    "id": "Kernel checks",
+    "why": "None has gone through \"place\" from start to end, and no kernel is started a second time."
+   },
+   {
+    "id": "No full run on real machines with the joined code",
+    "why": "It takes about 40 minutes for each flaw, and no unneeded lab run was wanted. Tried instead: the whole way through the clean tree with a lab on paper, and only the last two machines as real containers. The gate refused that check, rightly: the real machines answered otherwise than the records on paper. So no check has been placed through the clean tree yet. The independent dry run has to show that."
+   },
+   {
+    "id": "GitHub and the cloud",
+    "why": "Nothing ran there: no pull request, no merge, no rule for main, no scheduled session. Publishing was played against a stand-in for gh."
+   },
+   {
+    "id": "For the owner: rule for main",
+    "why": "By the report of the procedure side, main has no rule today. Until \"python -m provaforge.daily rule --make\" has run once, runs build and merge nothing."
+   },
+   {
+    "id": "For the owner: an account of its own for the run",
+    "why": "Needed before the first release that persons have read. While the run uses the owner's account, GitHub tells the two apart only by branch name or title."
+   },
+   {
+    "id": "DECISIONS.md section 6 in the handover tree",
+    "why": "It still says that both private keys go to GitHub. Only the adding key does now. That is another tree, so I left it."
+   },
+   {
+    "id": "Time of the Python jobs on GitHub",
+    "why": "Not measured there, and the limit is 20 minutes. Here, at a load of 15 to 45 and one after the other: daily 11, forge 5, pipeline/tests 9 minutes."
+   },
+   {
+    "id": "P12 and P17, the parts in the console",
+    "why": "No page links the form for a wrong check, and none shows the day of the last run."
+   },
+   {
+    "id": "Small: helper programs in /tmp",
+    "why": "Each new build of the scanner leaves one of 34 MB (provaset-evalmany-...). Harmless in a fresh cloud session, it adds up here. I removed those of my builds."
+   }
+  ],
+  "green": [
+   "Merged: repair-trust, repair-procedure, repair-procedure-joined, repair-gate 5f90ccd1, and real-tests twice, because it moved on to 28a8cfdb while I worked (new kernel proofs, the BPF test is released). kernel-bpf no longer stops lint-added",
+   "go vet and gofmt",
+   "Go suite: 49 packages ok in the one full run. The 50th, internal/realtest/ask, had one red test. It was repaired and the package passes alone",
+   "pipeline/provaforge/daily: 170 passed, run again after the repairs. The only later changes there are one host name (its tests ran alone) and test data from real-tests",
+   "pipeline/provaforge/forge: 832 passed, run again after all repairs",
+   "pipeline/tests: 2268 passed. It ran before the last small commits. test_realtests, test_added, test_onlyadds and test_readme ran again at the end",
+   "make lint-tests (12 tests, each with its proof), make lint-added (19 of 19), lint-content, lint-examples",
+   "schema/check.py: 868 checks, 0 failures",
+   "scripts/tests: test_scripts, test_console and test_proxmox",
+   "check_packaging.py: 4104 checks, 0 failures, and its self-test",
+   "The two real checks of the gate side (MongoDB CVE-2025-14847, OpenSSH CVE-2026-3497): lint --only-add, signed with a throwaway key, pulled by the joined scanner, and published through the stand-in for GitHub. Their forms come out the same from the stored claims, but for one added note for a person",
+   "On the real network: preflight, refresh and changed for these two checks, and the work list of 2 January 2027"
+  ],
+  "not_green": [
+   "Nothing is red at 6f5b9fdc",
+   "Not run: Python 3.11 and 3.12 (only 3.13 here), the Docker build, make e2e, the browser tests, and the attackers' scripts on the joined tree (their starting data was removed by the gate side). The three sides ran those scripts on their own trees",
+   "No full suite ran on GitHub, because nothing was to be pushed"
+  ],
+  "notes": "**Where it stands:** the agent is joined in one branch, and its suites pass on this machine. It is not switched on and has never run in the cloud. The most important find was J1: with each side's work in place, no check at all would have got through the last gate, and every suite was green all the same. So the next step should be the independent dry run with real machines on this commit.\n\n**How conflicts were solved**\n- **Pages that give orders:** the gate side kept such a check back, the procedure side drops the page. I kept the procedure's way, as the checked finding P13 asks, and took it through to the end (J2).\n- **Settings that no manual knows:** here I kept the gate's caution (J3).\n- **Two logs of attacks:** the procedure side had already joined them. What is left of its own log serves checks in the content and real tests.\n\n**For the next join (into `simple`)**\n- `docs/RUN-PROMPTS.md`, `CLAUDE.md`, the briefs and the skills have 5,999 words together, and a test allows 6,000. One more sentence there needs another one to go.\n- Any change to the pipeline code or the schemas makes stored scores invalid. `forge back` makes them again from the kept records.\n- `.github/workflows/lab-proof.yml` came in with real-tests. It has no secret and can only read.\n\n**Clean-up:** my containers, image tags, clones, keys and built files are removed. 152 KB of logs and helper scripts stay in /tmp/claude-0/s/972188543131/scratchpad/bjoin. 9.7 GB of disk were free at the end. Nothing was pushed.\n\n**Memory:** I used nothing from the user's memory notes, and there is nothing new to save."
+ },
+ "attack the repairs": {
+  "commit": "f18cf631d1af63273e3aa03fb033f19f027185cf (branch daily-builder in /home/user/provaset-builder, 14 commits on top of 6f5b9fdc, not pushed)",
+  "repaired": [
+   {
+    "id": "N1 (variant of gate-2): the attacker's own arguments decided what is true on a machine",
+    "how": "Tried on real containers. A shut OpenSSH machine counted as open when the question named a switch that nothing ran with. An open one counted as safe when the attacker forgot the switch. A plant with one open machine and four such false ones was placed. Code now compares each question with the running processes. A question that does not fit gives 'not known' and does not count, and the ledger line no longer counts such attempts as held.",
+    "test": "daily/tests/test_place.py: test_a_question_about_settings_with_which_nothing_runs_says_nothing, test_an_attempt_about_which_nobody_knows_is_not_counted. The false questions asked again on real containers, and the plant refused"
+   },
+   {
+    "id": "N2 (P06, lost in the join): one machine that was called open was enough",
+    "how": "At least half of the open machines of an attack have to be called exposed by root again, as the procedure side had it.",
+    "test": "daily/tests/test_place.py: test_an_attack_that_proves_nothing_or_breaks_the_check, new case '1 of 5 open machines'"
+   },
+   {
+    "id": "N3 (new): a check written by hand, with a line by hand and no proof, was merged",
+    "how": "Done against the stand-in for GitHub: it got into main. The pull request rule now wants the proof of exactly these bytes with every line of the gate passed. No proof may be added or written over without its check.",
+    "test": "pipeline/tests/test_onlyadds.py: test_a_check_comes_with_the_proof_of_these_bytes, test_a_proof_is_not_written_over_alone. The same publish again: refused"
+   },
+   {
+    "id": "N4 (variant of P07): a weekly run could empty a check without taking it out",
+    "how": "'Finds no less' compared package names only, so 'fixed in 0' or 'affected from 999 on' passed, for any number of checks. Version ranges are compared now, also for programs without a package, and runs may make twelve checks again in two weeks. A backdated line no longer shortens the two weeks.",
+    "test": "test_onlyadds.py: test_rows_that_stay_and_find_nothing_are_no_way_around_it, test_runs_make_twelve_checks_again_in_two_weeks_and_no_more, test_a_line_with_a_day_of_last_week_does_not_make_the_two_weeks_shorter"
+   },
+   {
+    "id": "N5 (variant of P16 and J1): another scanner than that of the clean tree",
+    "how": "(1) After the first save, 'make build' in the clone gives a scanner with other bytes, because Go writes the commit in. The last gate then refused the whole lab run ('225 machines have no record'). The lab now takes the scanner of the clean tree when the code is the same. (2) The helper that asks the scanner lay in /tmp for all trees, so one from a changed clone could answer for the clean tree. It stays in its own tree now. (3) A scanner swapped inside the clean tree is noticed and built again.",
+    "test": "daily/tests/test_publish.py: test_the_scanner_of_the_clean_tree_is_made_from_it, test_the_program_that_asks_the_scanner_belongs_to_its_tree. (1) and (3) also by hand in the clone"
+   },
+   {
+    "id": "N6 (variant of P05 and P04): flaws that came back every day",
+    "how": "(1) For a flaw that was due, the old line in main beat the newer line on an open branch, so it was offered again each day. The newest line counts now. (2) A flaw put off for a recipe that the lab already has was offered daily. The second time it waits for its day.",
+    "test": "daily/tests/test_daily.py: test_a_flaw_that_was_due_is_not_looked_at_every_day_while_its_request_is_open, test_what_was_put_off_twice_for_a_recipe_that_is_there_waits_for_its_day. Both fail without the repair"
+   },
+   {
+    "id": "N7 (variant of P14 and gate-5): one answer given for both readers",
+    "how": "I gave the first reader's answer to the second folder, and the form was filled as if two had read. 'read' now waits and names the folder, and the last gate refuses two readings that are word for word the same.",
+    "test": "forge/front/tests/test_readers.py: test_one_answer_for_both_readers_is_one_reading. test_again.py: test_a_second_reading_that_is_the_first_one"
+   },
+   {
+    "id": "N8 (variant of gate-3 and P13): a page that did not answer",
+    "how": "ubuntu.com failed on my first fetch. The check would have been made from the other pages, and only review.md would have said so. 'read' now names the page, and 'place' keeps the check back. A page that nobody can read at all is named in the ledger line.",
+    "test": "daily/tests/test_place.py: test_a_page_that_did_not_answer_may_name_a_condition. By hand with a planted HTTP 503"
+   },
+   {
+    "id": "N9 (variant of P08): one slow site ended the whole day",
+    "how": "ubuntu.com timed out once, and preflight said that the session cannot work and its settings are wrong. It asks slow hosts twice now and calls them 'weak'. Only a refused host stops the run.",
+    "test": "daily/tests/test_daily.py: test_a_slow_site_is_no_setting_and_ends_no_day"
+   },
+   {
+    "id": "N10 (variant of T9): secrets in the settings of a running program",
+    "how": "Only words from files were hidden. On a real sshd the ForceCommand with a password came out in full in the evidence. Values from sshd, sysctl and the settings of running programs are now held to the same rule.",
+    "test": "internal/scan: TestAddedDetectionsShowNoSecretOfARunningProgram"
+   },
+   {
+    "id": "N11 (variant of T10): a plain second start after --rotate sent the new key",
+    "how": "make-signing-keys.sh without options gave GitHub the newest key before the scanners had its public half. It leaves the one that is there now and says so.",
+    "test": "scripts/tests/test_scripts.py SigningKeys test_another_key_is_made_beside_the_old_one_and_sent_later. Failed before"
+   },
+   {
+    "id": "N12 (new): 'place --test NAME' believed any name",
+    "how": "A test that is not there, or one about another flaw, got into the ledger line. Its file, its proof, its class and the flaw are looked at now.",
+    "test": "daily/tests/test_place.py: test_the_tests_of_a_check_are_there_and_about_this_flaw"
+   },
+   {
+    "id": "N13 (variant of P05): a branch that begins before a shallow clone",
+    "how": "Cloud sessions have the last commits only. An older branch could not be finished, and changes outside of content/ on it went unnoticed. The rest of the history is fetched when it is needed.",
+    "test": "daily/tests/test_publish.py: test_a_branch_that_begins_before_the_clone_does"
+   }
+  ],
+  "left": [
+   {
+    "id": "An agent that forges on purpose, all readers wrong in the same way, a wrong row in the feed",
+    "why": "Unchanged. Only a last gate on a machine of its own would close the first one. LIMITS 4.1 and 4.2."
+   },
+   {
+    "id": "The condition of a check that is made again",
+    "why": "GitHub asks no machine, so nobody there can say whether the condition got weaker. The limit of twelve in two weeks holds the damage down. New in LIMITS 4.2."
+   },
+   {
+    "id": "The attack on a real test",
+    "why": "The attacker still says himself whether the door is open, and two attempts on one machine count as two. A test that comes with a check needs its proof and no attack. A test result closes and lowers nothing. The first two points are in LIMITS 4.2, the third is not."
+   },
+   {
+    "id": "Titles of unread checks in the lists of the console",
+    "why": "Read in the code: a list shows the title without a mark that nobody has read the check. I left it because the pages are being rebuilt on other branches."
+   },
+   {
+    "id": "Kernel checks",
+    "why": "I did not try them. None has gone through 'place' from start to end yet."
+   },
+   {
+    "id": "A new engine in main in the middle of a run",
+    "why": "The records name the scanner by its bytes, so a flaw that is built and not placed needs its whole lab run again. 'save' says so."
+   },
+   {
+    "id": "Time in the lab",
+    "why": "A text that the program refuses costs about 43 seconds of waiting, and the OpenSSH check has more than 50 of them. The wait could be cut short once the program itself has refused. I left it because it makes every stored record invalid."
+   },
+   {
+    "id": "GitHub, the cloud and the owner's steps",
+    "why": "Nothing ran there. The owner still has to make the rule for main ('python -m provaforge.daily rule --make') and, before the first release that persons have read, an account of its own for the run. DECISIONS.md section 6 still says that both private keys go to GitHub."
+   }
+  ],
+  "green": [
+   "CVE-2026-3497 with its lab run anew at 6f5b9fdc: accept_for_review, all 19 lines of the gate passed, 24 of 29 states built and proven on OpenSSH containers (Debian 12 and RHEL 9.3), no wrong alarm. I read the lines one by one and the reasons are right: the program itself says 'gssapikeyexchange yes' or 'no', and the plain open machine is called exposed",
+   "The same check placed through the clean tree with two machines built once more. This had never been done before. With the repaired code it was scored again from the kept records, placed again and published through the stand-in",
+   "15 planted mistakes. 8 stopped by the code of 6f5b9fdc: facts of two machines mixed up, another setting with all digests fitting, a row less in four files, changed text of the accepted check, attack cases taken out, a stored reading swapped, a swapped image, and a value that both readers got wrong",
+   "2 more came out harmless, because code dropped the wrong claim: a wrong Ubuntu version by both readers, and a false safe setting by both readers. A third, 'client in place of server', ended as a check by version alone",
+   "4 went through and are refused now: false arguments, one answer for both readers, a check without a proof, a test of another flaw",
+   "docs/RUN-PROMPTS.md walked through in a fresh clone with the stand-in: preflight, work list, research, rows, read, lab, last reader, attack with 10 real machines, place, save, publish, digest. Also the weekly run: refresh, changed, issues, asking a published check, taking one out",
+   "pipeline/provaforge/daily and pipeline/provaforge/forge (back, front, tests, bench): all pass. After them only onlyadds.py changed once more, and its own tests passed again",
+   "pipeline/tests: test_onlyadds, test_added, test_realtests, test_readme, also in a clone that has a check of a run in its content",
+   "Go: internal/scan, content, console/web, console/engine, report",
+   "make lint-added with the new check (20 of 20), check_packaging.py (4104 checks, 0 failures), scripts/tests/test_scripts.py (44), shellcheck 0.9.0 on make-signing-keys.sh"
+  ],
+  "not_green": [
+   "Nothing that I ran is red at the end",
+   "Not run: the other Go packages, the other files of pipeline/tests, schema/check.py, scripts/tests/test_console.py, Python 3.11 and 3.12, the Docker build, the browser tests, and anything on GitHub",
+   "Not walked through: building a real test (a flaw of the group 'test'), and a round with a third reader"
+  ],
+  "notes": "**How the agent is doing:** it holds together. For the first time a check went the whole way from the pages to the last gate with real machines, and was published against the stand-in for GitHub. It is still switched off and has never run in the cloud.\n\n**Most important finds**\n- N3: a check that nobody had proven could be merged.\n- N5: a harmless 'make build' in the middle of a run threw away the whole lab run.\n- N9: one slow website ended the whole day.\n\nMost of the other repairs held against the variants that I tried.\n\n**What was not independent:** the two readings are the stored ones of the builder, and their packets were the same as today's. I played the last reader and the attacker myself. No agent of `.claude/agents` was started.\n\n**The lab run:** about 27 minutes from start to end. I started it again twice to run more machines side by side. Finished machines were kept each time.\n\n**For the next join**\n- The word limit of 6,000 for the texts of a run is nearly used up.\n- `onlyadds` now wants `content/added/proofs/CVE.json` with the digest of the check for every new or changed check.\n- Stored scores are invalid after these changes, as after every change of the pipeline.\n- `evalmany` now lies in `bin/` of its own tree and no longer in /tmp.\n\n**Clean-up:** my containers, images, clones and files in /tmp are removed. 108 KB of scripts and logs stay in /tmp/claude-0/s/972188543131/scratchpad/br2. 11 GB of disk are free.\n\n**Memory:** I used nothing from the user's notes, and there is nothing new to save."
+ }
+}

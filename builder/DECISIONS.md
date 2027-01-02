@@ -60,7 +60,8 @@ So every day brings more that is found, and nothing that hides. A person can rea
 
 ## 6. What the owner does once
 
-1. Make two signing keys with one command and put the private halves into GitHub's settings. Nobody else sees them.
-2. Say yes to the scheduled task.
+1. `scripts/make-signing-keys.sh` makes two signing keys. **Only the key that may add goes to GitHub.** The key for releases stays with the owner, until `content-release` has a person as reviewer and the run has an account of its own (RUNBOOK 7.3).
+2. The rule for `main`: `python -m provaforge.daily rule --make`. A pull request, the seven named checks, up to date, nobody passes it by. Without the rule the run builds and pushes, and merges nothing.
+3. Say yes to the scheduled task.
 
 The scanner has the public halves, and everything after that runs alone.
