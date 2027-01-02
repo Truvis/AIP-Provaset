@@ -309,8 +309,11 @@ def load_fixtures(path: Path) -> list[dict]:
     return out
 
 
-def load_feed(feed, where: str) -> dict | None:
-    """The expected findings of version rows, or None when the content has no rows."""
+def load_feed(feed, where: str, everywhere: list[str]) -> dict | None:
+    """The expected findings of version rows, or None when the content has no rows.
+
+    everywhere are the reasons that the content itself gives on each machine.
+    """
     if feed is None:
         return None
     known = {"affected", "undetermined", "not_affected", "known_exploited", "incomplete", "not_checked", "live"}
@@ -328,6 +331,8 @@ def load_feed(feed, where: str) -> dict | None:
     out["live"] = {"absent": texts(live.get("absent"), f"{where}: feed.live.absent")}
     for key in ("incomplete", "not_checked"):
         out["live"][key] = texts(live[key], f"{where}: feed.live.{key}") if key in live else out[key]
+    for part in (out, out["live"]):
+        part["incomplete"] = [*part["incomplete"], *everywhere]
     unknown = sorted(set(out["live"]["absent"]) - {*affected, *out["undetermined"], *out["not_affected"]})
     if unknown:
         raise LabError(f"{where}: feed.live.absent names {', '.join(unknown)}, which is expected nowhere")
@@ -381,6 +386,7 @@ def load_expected(path: Path, all_fixtures: list[dict]) -> dict:
     extra = [n for n in fixtures if n not in fixture_names]
     if missing or extra:
         raise LabError(f"{path}: fixtures do not match fixtures.yaml (missing: {missing}, unknown: {extra})")
+    everywhere = texts(doc.get("incomplete_everywhere"), f"{path}: incomplete_everywhere")
     out = {"detections": list(detections), "fixtures": {}}
     for name in fixture_names:
         entry = fixtures[name]
@@ -415,7 +421,7 @@ def load_expected(path: Path, all_fixtures: list[dict]) -> dict:
             if "missing_facts" in v:
                 paths = v["missing_facts"]
                 if not (isinstance(paths, list) and paths and all(isinstance(p, str) for p in paths)):
-                    raise LabError(f"{where}: missing_facts must be a non-empty list of fact paths")
+                    raise LabError(f"{where}: missing_facts must be a non-empty list of fact paths. Where the lab host decides which one is missing, write 'a or b'")
                 verdicts[det]["missing_facts"] = list(paths)
         if name in with_http and not any("http" in v for v in verdicts.values()):
             raise LabError(f"{path}: {name}: has a web server and no detection says what http finds")
@@ -433,7 +439,7 @@ def load_expected(path: Path, all_fixtures: list[dict]) -> dict:
             raise LabError(f"{path}: {name}: 'other' must map the id of a finding to its verdict")
         out["fixtures"][name] = {
             "verdicts": verdicts, "facts": facts, "requested": requested, "other": other,
-            "feed": load_feed(entry.get("feed"), f"{path}: {name}"), "secrets": bool(entry.get("secrets", False)),
+            "feed": load_feed(entry.get("feed"), f"{path}: {name}", everywhere), "secrets": bool(entry.get("secrets", False)),
         }
     return out
 
@@ -521,7 +527,7 @@ def missing_facts_problem(finding: dict, wanted: list[str]) -> str:
     got = finding.get("missing_facts")
     if not isinstance(got, list) or not got:
         return "missing_facts is empty, and this verdict has to name the facts it lacks"
-    absent = [p for p in wanted if p not in got]
+    absent = [p for p in wanted if not set(p.split(" or ")) & set(got)]
     return f"missing_facts {got} does not name {absent}" if absent else ""
 
 
