@@ -49,7 +49,7 @@ Behind a proxy that inspects TLS set `HTTPS_PROXY` and `PROVASET_BUILD_CA`, as f
 
 `--keep` leaves everything there. The next run goes on with it, and names of steps run only these: `run.js --keep search exports`. `--binary FILE` puts a program that was built here in the place of the one in the image. Every step leaves pictures of its pages in `views/` of the directory of the lab, also of the pages where it stopped. Look at them: a check finds an empty place, and not an odd sentence. `--remove` takes the lab away.
 
-Everything has the name `provaset-cbr` in Docker, on the network 10.20.1.0/24, and port 9643 of this machine. `PROVASET_LAB_NAME`, `PROVASET_LAB_NET` (`10.20.7`) and `PROVASET_LAB_PORT` choose others, so that two labs stand side by side. The mail server, the chat and the way to the proxy listen on the first address of the network while a run is at work. A run takes about 16 minutes, the step `upgrade` another 7.
+Everything has the name `provaset-cbr` in Docker, on the network 10.20.1.0/24, and port 9643 of this machine. `PROVASET_LAB_NAME`, `PROVASET_LAB_NET` (`10.20.7`) and `PROVASET_LAB_PORT` choose others, so that two labs stand side by side. The mail server, the chat and the way to the proxy listen on the first address of the network while a run is at work. A run takes about 20 minutes, 7 of them for `roles`, which opens every link for everybody. `upgrade` takes another 7, and the lab of the older version as long as a run.
 
 `PROVASET_LAB_TRY=FILE` adds steps from a file, to try something on a lab that was kept.
 
