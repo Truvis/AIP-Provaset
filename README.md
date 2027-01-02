@@ -100,7 +100,7 @@ Only scan machines that you own or may scan.
 
 | System | How | What it may do |
 | --- | --- | --- |
-| **Linux** | The block of commands from step 6. It makes the account `provaset` | Log in with one key and read what every user of the machine can read. No password, no `sudo`, no forwarding of connections, and it cannot change its own key. What only root can read is "Not checked" |
+| **Linux** | The block of commands from step 6. It makes the account `provaset` | Log in with one key as an ordinary user. No password, no `sudo`, no forwarding of connections, and it cannot change its own key. Provaset uses it to read. What only root can read is "Not checked" |
 | **Windows** | Choose Windows in step 6. The page gives you one script and the lines for it ([step by step](docs/WINDOWS_SSH.md)) | Get one document with facts about the machine, and nothing else, from the address of Provaset only |
 | **Firewalls, switches, storage** | An SNMPv3 user that may only read, or a key. From the command line, the console has no page for them yet ([steps](docs/DEVICES.md#0-ask-one-device)) | Ask for the version |
 | **VMware vCenter, ESXi** | Nothing to set up. From the command line too ([steps](docs/DEVICES.md#0-ask-one-device)) | Ask for the version, which every visitor gets |
