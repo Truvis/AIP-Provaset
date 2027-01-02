@@ -1139,7 +1139,7 @@ With the older releases that the lab gets on the same day (Debian 11 and 10), CV
 
 **Tried on real machines.** The readings of CVE-2024-38474 and CVE-2024-38475 were made once more, with the change in the source as a page. Both forms have the condition and nothing that is not read. The agent that wrote the rules also wrote the two readings, so this shows that the words are enough for a pattern and not that two strangers find them.
 
-- The lab built the check for CVE-2024-38475 on Debian 12 with Apache 2.4.59 and 2.4.61 in 17 minutes: 27 of 31 states proven, each plain open machine called exposed, none of the machines without the condition, no wrong safe answer and no wrong alarm. 18 of the 19 lines of the gate passed. The one that did not was a class of attacks about versions, because nobody had fetched the change log of CentOS Stream for this run.
+- The lab built the check for CVE-2024-38475 on Debian 12 with Apache 2.4.59 and 2.4.61 in 17 minutes: 27 of 31 states proven, each plain open machine called exposed, none of the machines without the condition, no wrong safe answer and no wrong alarm. 18 of the 19 lines of the gate passed. The one that did not was the class of attacks about builds of CentOS Stream. With the rule for them it held in a second run without machines. One run that passes all 19 lines at once has not been made, because this computer was too busy.
 - Six machines more with lines that the lab does not write, scanned with both checks. Lines as in the words of the maker were called open. What the pages do not name was "unknown" and never "not exposed":
 
 | RewriteRule | CVE-2024-38474 | CVE-2024-38475 |
