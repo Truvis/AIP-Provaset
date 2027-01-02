@@ -13,6 +13,7 @@ It needs Docker, Python with PyYAML, and the Internet for the packages. A test a
 | Path | What it is |
 | --- | --- |
 | `prove.py` | Starts each machine, asks with `provaset try`, scans with `provaset scan`, asks 200 times in a row, reads the logs, writes `content/tests/<name>.proof.json`. When one thing does not fit, it says so and writes nothing |
+| `waiting/` | Tests that were changed and not proven yet. None of them is released. To prove one, move it to `content/tests/` and run `prove.py` with its name |
 | `states/<name>.yaml` | The machines of one test, with what the test has to say on each |
 | `detections/` | Checks for the flaws of the tests, by version alone, so that the scanner has a finding. For this lab only |
 | `debian12.Dockerfile` | The base: Debian 12 as it came out, with an SSH server and the account `scan` |
