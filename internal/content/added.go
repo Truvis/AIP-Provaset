@@ -419,6 +419,8 @@ type lastPull struct {
 	On     bool               `json:"on"`
 	Status model.BundleStatus `json:"status,omitempty"`
 	Reason string             `json:"reason,omitempty"`
+	// Alone is true after PullAdded: whoever pulled it wants to scan without a first part.
+	Alone bool `json:"alone,omitempty"`
 }
 
 func (l lastPull) info() *model.AddedInfo {
@@ -491,7 +493,9 @@ func pullAdded(ctx context.Context, opts PullOptions) (*Set, *model.AddedInfo) {
 }
 
 // PullAdded pulls the added part alone, from opts.Source, and says why when it is not as
-// it was signed. It is for the program that delivers it: Pull takes it along by itself.
+// it was signed. It is for the program that delivers it, and for a scanner for which nobody
+// has released the other part yet: Pull takes it along by itself. It is kept where the added
+// part belongs, so it can never say more than that part, and a first part can still come.
 func PullAdded(ctx context.Context, opts PullOptions) (*Set, error) {
 	if opts.Validate == nil {
 		return nil, errors.New("content.PullAdded: PullOptions.Validate is required")
@@ -500,11 +504,34 @@ func PullAdded(ctx context.Context, opts PullOptions) (*Set, error) {
 		ctx = context.Background()
 	}
 	opts.adds, opts.Validate = true, onlyAdds(opts.Validate)
+	if strings.TrimSpace(opts.StateDir) != "" {
+		opts.StateDir = filepath.Join(opts.StateDir, AddedDir)
+		if opts.Checks != "" {
+			opts.Checks += " " + OnlyAddDir
+		}
+		if keys, err := LoadTrustAdded(opts.TrustDir); err == nil {
+			if old := inUse(opts.StateDir, keys); old != nil {
+				opts.more = tooMany(old)
+			}
+		}
+	}
 	set, err := pull(ctx, opts)
 	if set != nil {
 		set.setAdded(nil, nil)
 	}
+	if err == nil {
+		err = keepLastPull(opts.StateDir, lastPull{On: true, Status: model.BundleCurrent, Alone: true})
+	}
 	return set, err
+}
+
+// alone is a set for a scanner that has the added part and no other one: a first part without
+// anything in it, with the added one beside it under its own rules.
+func alone(part *Set, info *model.AddedInfo) *Set {
+	s := &Set{Index: &model.Index{SchemaVersion: part.Index.SchemaVersion, ContentVersion: part.Index.ContentVersion, GeneratedAt: part.Index.GeneratedAt, ExpiresAt: part.Index.ExpiresAt},
+		Raw: map[string][]byte{}, Source: part.Source, KeyID: part.KeyID, IndexSHA256: part.IndexSHA256, Verified: part.Verified, Stale: part.Stale, LastKnownGood: part.LastKnownGood}
+	s.setAdded(part, info)
+	return s
 }
 
 func keepLastPull(state string, l lastPull) error {

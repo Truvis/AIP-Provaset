@@ -290,8 +290,10 @@ type Set struct {
 }
 
 // Empty reports whether the set has nothing to check a target with: no
-// detection and no version rows.
-func (s *Set) Empty() bool { return len(s.Detections) == 0 && !s.Rows.HasRows() }
+// detection in either part and no version rows.
+func (s *Set) Empty() bool {
+	return len(s.Detections) == 0 && !s.Rows.HasRows() && (s.Added == nil || len(s.Added.Detections) == 0)
+}
 
 // Info renders the set as the content block of a report. now is the report
 // time, used for the content age.
