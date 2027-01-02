@@ -214,5 +214,5 @@ func TestNoMachineLooksCleanThatIsNot(t *testing.T) {
 	c.page(where["j-old"]+"/services", "Restart sshd", "Older than")
 	c.page(where["k-public"]+"/services", "Everybody in the internet", "If no firewall stops it")
 	// What waits is named on every page of the list, and not only behind the last one.
-	c.page(where["l-many"], "1 to 25 of 30", "30 packages wait for an update")
+	c.page(where["l-many"], "1 to 25 of 30", "30 packages have no known update")
 }

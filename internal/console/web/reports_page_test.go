@@ -89,7 +89,7 @@ func (v *visitor) press(page answer, action, button string, fill url.Values) ans
 func TestReportShowsWhatWasChosen(t *testing.T) {
 	v := visit(t, demo.Options{}, "j.hale")
 	a := v.get("/reports").has(t, 200, "Management summary", "Work list", "One machine", "Proof of fixes", "All data", "Make PDF", "Send it regularly", "Keep as template")
-	a.shows(t, "16 vulnerabilities to fix, none is critical", "5 packages wait for an update, 2 of them used in attacks", "Needs a decision", "Fix these first", "Machines not scanned")
+	a.shows(t, "16 vulnerabilities to fix, none is critical", "5 packages have no known update, 2 of them used in attacks", "Needs a decision", "Fix these first", "Machines not scanned")
 	a.showsNot(t, "Who does what")
 	if !strings.Contains(a.Body, `<button class="btn nojs" type="submit">`) {
 		t.Error("without a script nothing shows the choice")
