@@ -331,11 +331,16 @@ ENGINE = ("pipeline/provaforge", "schema", "lab")  # what makes, judges and plac
 def code_sha256() -> str:
     """The hash over everything that can change a result: the code of the pipeline, shapes, recipes and schemas. Tests and results of
     the benchmark change nothing. A score names it, so a score of another engine is told from one of this."""
-    here = Path(__file__).resolve().parents[1]
-    folders = [(here, ("*.py", "*.yaml", "*.md")), (find_schema_dir(), ("*.schema.json", "forge/*.schema.json"))]
-    files = sorted({p for folder, kinds in folders for kind in kinds for p in (folder.rglob(kind) if folder == here else folder.glob(kind))
-                    if not {"tests", "scores", "__pycache__"} & set(p.relative_to(folder).parts)})
-    return sha256_hex(b"".join(p.name.encode() + b"\0" + p.read_bytes() for p in files))
+    return code_of(Path(__file__).resolve().parents[1], find_schema_dir())
+
+
+def code_of(code: Path, schemas: Path) -> str:
+    """The hash of one tree. Where the tree lies is no part of it: the clone makes a score, and the clean tree below it reads that."""
+    found = []
+    for folder, kinds in ((code, ("**/*.py", "**/*.yaml", "**/*.md")), (schemas, ("*.schema.json", "forge/*.schema.json"))):
+        files = {p.relative_to(folder) for kind in kinds for p in folder.glob(kind)}
+        found += [(path.as_posix(), (folder / path).read_bytes()) for path in sorted(files) if not {"tests", "scores", "__pycache__"} & set(path.parts)]
+    return sha256_hex(b"".join(f"{name}\0{len(raw)}\0".encode() + raw for name, raw in found))
 
 
 # --- where the files are ----------------------------------------------------------

@@ -347,6 +347,7 @@ def test_what_decides_runs_from_the_clean_tree(clone, monkeypatch, capsys):
     assert cli.main(["save"]) == 7
     argv, environment = called[0]
     assert argv[1:] == ["-P", "-m", "provaforge.daily", "save"] and environment["PYTHONPATH"] == str(here / "work/gate/pipeline") and environment["PROVASET_CLONE"] == str(here)
+    assert environment["PROVAFORGE_SCHEMA_DIR"] == str(here / "work/gate/schema"), "a schema that was changed in the clone has no say either"
     (here / "CLAUDE.md").write_text("changed\n")
     assert called[1:] == ["follow"]
     assert cli.main(["save"]) == 1 and len(called) == 2 and "CLAUDE.md" in capsys.readouterr().err

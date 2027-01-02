@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import ledger
+from ..config import ENV_SCHEMA_DIR
 from ..util import PipelineError, read_json
 from . import ask as asking
 from . import attack, doors, place, preflight, publish, refresh, tree, worklist
@@ -337,7 +338,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.command in DECIDES and "PROVASET_CLONE" not in os.environ:
             tree.only_content()
             where = tree.clean()
-            environment = {**os.environ, "PROVASET_CLONE": str(tree.CLONE), "PYTHONPATH": str(where / "pipeline")}
+            # The schemas too: without a word they are looked for from the directory in which the command was started, and that is the clone.
+            environment = {**os.environ, "PROVASET_CLONE": str(tree.CLONE), "PYTHONPATH": str(where / "pipeline"), ENV_SCHEMA_DIR: str(where / "schema")}
             code = subprocess.run([sys.executable, "-P", "-m", "provaforge.daily", *argv], cwd=os.getcwd(), env=environment, check=False).returncode
             if args.command in ("save", "publish") and (said := tree.follow()):
                 print(said)
