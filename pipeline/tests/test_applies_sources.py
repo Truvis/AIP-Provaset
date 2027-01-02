@@ -125,6 +125,17 @@ def test_a_commit_that_brought_the_flaw_in_is_no_repair():
     assert repairs.commits_of(page) == [("https://github.com/a/b", "2" * 40)]
 
 
+@pytest.mark.parametrize(("address", "told"), [
+    ("https://git.busybox.net/busybox/commit/archival?id=3fb6b31c7166", ("https://git.busybox.net/busybox", "3fb6b31c7166")),
+    ("https://git.savannah.nongnu.org/cgit/dmidecode.git/commit/?id=d8cfbc808f38", ("https://git.savannah.gnu.org/git/dmidecode.git", "d8cfbc808f38")),
+    ("https://sourceware.org/git/?p=glibc.git;a=commit;h=0123456789ab", ("https://sourceware.org/git/glibc.git", "0123456789ab")),
+    ("https://gitlab.com/gnutls/gnutls/-/commit/0123456789abcdef", ("https://gitlab.com/gnutls/gnutls", "0123456789abcdef")),
+    ("https://example.com/a/b/commit/0123456789abcdef", None),
+])
+def test_the_address_of_a_commit(address, told):
+    assert repairs.commits_of(pages.Page("2099-0007", addresses=[address])) == ([told] if told else [])
+
+
 @pytest.mark.parametrize(("file", "text", "home"), [
     ("debian/upstream/metadata", "Bug-Database: https://github.com/x/wrong/issues\nRepository: https://gitlab.freedesktop.org/xorg/lib/libX11.git\n", "https://gitlab.freedesktop.org/xorg/lib/libX11"),
     ("debian/watch", "version=4\nhttps://github.com/fail2ban/fail2ban/tags .*/v?(\\d\\S+)\\.tar\\.gz\n", "https://github.com/fail2ban/fail2ban"),
