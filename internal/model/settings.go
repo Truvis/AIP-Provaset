@@ -28,6 +28,8 @@ type Setting struct {
 	// Block and Blocks have the meaning they have in NginxDirective.
 	Block  int   `json:"block,omitempty"`
 	Blocks []int `json:"blocks,omitempty"`
+	// At is the file and the line, where the reader of the program knows them.
+	At string `json:"at,omitempty"`
 	// Redacted is true when the key names a secret. Value is then empty, and
 	// an expression that reads it is unknown.
 	Redacted bool `json:"redacted,omitempty"`

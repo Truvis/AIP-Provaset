@@ -216,6 +216,9 @@ type NginxDirective struct {
 	// outside one facts document.
 	Block  int   `json:"block,omitempty"`
 	Blocks []int `json:"blocks,omitempty"`
+	// At is the file and the line: "/etc/nginx/conf.d/site.conf line 9". It is for people, and
+	// no expression can read it.
+	At string `json:"at,omitempty"`
 }
 
 // FileFact is metadata of one path. No content.

@@ -492,7 +492,7 @@
         "port": {"type": "integer", "minimum": 0, "maximum": 65535}
       }
     },
-    "use_how": {"description": "How somebody knows whether a thing is in use: internal/model/inuse.go.", "enum": ["loaded", "built_in", "runs", "on_demand", "starts", "scheduled", "at_login", "any_account", "loadable", "not_loaded", "not_running", "blocked", "loading_off", "no_package", "no_setting", "no_kernel_file", "not_told", "no_data", "no_list", "other_build", "read", "recent", "named", "needed", "others_run", "at_start", "offline"]},
+    "use_how": {"description": "How somebody knows whether a thing is in use: internal/model/inuse.go.", "enum": ["loaded", "built_in", "runs", "on_demand", "starts", "scheduled", "at_login", "any_account", "loadable", "not_loaded", "not_running", "blocked", "loading_off", "no_package", "no_setting", "no_kernel_file", "not_told", "not_looked", "no_data", "no_list", "other_build", "read", "recent", "named", "needed", "others_run", "at_start", "offline"]},
     "reach": {"description": "From where a program can be reached. No firewall is looked at.", "enum": ["all_addresses", "some_addresses", "not_known", "this_machine", "no_port"]},
     "sentences": {"type": "array", "maxItems": 100, "items": {"type": "string", "minLength": 1, "maxLength": 500}},
     "running_program": {
@@ -699,7 +699,8 @@
               "args": {"type": "array", "items": {"type": "string"}},
               "context": {"description": "Enclosing blocks joined by '/', for example http/server. 'main' at top level.", "type": "string", "maxLength": 256},
               "block": {"$ref": "#/$defs/block"},
-              "blocks": {"$ref": "#/$defs/blocks"}
+              "blocks": {"$ref": "#/$defs/blocks"},
+              "at": {"description": "The file and the line, for people: /etc/nginx/nginx.conf line 9.", "type": "string", "maxLength": 256}
             }
           }
         }
@@ -759,6 +760,7 @@
         "context": {"type": "string", "maxLength": 1024},
         "block": {"$ref": "#/$defs/block"},
         "blocks": {"$ref": "#/$defs/blocks"},
+        "at": {"description": "The file and the line, for people: /etc/nginx/nginx.conf line 9.", "type": "string", "maxLength": 256},
         "redacted": {"type": "boolean"}
       },
       "if": {"required": ["redacted"], "properties": {"redacted": {"const": true}}},

@@ -65,6 +65,28 @@ func (s *Server) testRules(r *Request) (out []testRuleRow, asks bool, err error)
 	return out, asks, nil
 }
 
+// asksWords says whether tests that ask run, with how many there are. Somebody who reads "On"
+// for content without a test believes that his machines are tested.
+func asksWords(status core.ContentStatus, on bool) string {
+	n, broken := 0, false
+	if t := status.Info.Tests; t != nil {
+		n, broken = t.Loaded+t.Added, len(t.Problems) > 0
+	}
+	switch {
+	case !on:
+		return "Off"
+	case n == 1:
+		return "On, 1 test"
+	case n > 0:
+		return "On, " + num(n) + " tests"
+	case broken:
+		return "None, the file with them cannot be used"
+	case status.Active:
+		return "None in this content yet"
+	}
+	return "None, there is no content yet"
+}
+
 func (s *Server) testsTouchNew(w http.ResponseWriter, r *Request) error {
 	return s.testsTouchForm(w, r, http.StatusOK, NewForm(nil))
 }

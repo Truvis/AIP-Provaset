@@ -19,33 +19,31 @@ import (
 // What the part that may only add costs the part that persons have read, and what of it
 // gets into a report (docs/SPEC.md section 7.7).
 
-// slowHost takes its time for each file of the added part. Like the real SSH transport it
-// lets nothing through after Close.
-type slowHost struct {
+// brittleHost loses its connection as soon as the added part reads a file of its own. Like the
+// real SSH transport it lets nothing through after that.
+type brittleHost struct {
 	*loginHost
-	wait   time.Duration
 	closed chan struct{}
 }
 
-func (h *slowHost) ReadFile(ctx context.Context, p string, most int64) ([]byte, error) {
-	if strings.Contains(p, "/etc/added") {
-		select {
-		case <-time.After(h.wait):
-		case <-h.closed:
-			return nil, collect.ErrConnectionLost
-		}
+func (h *brittleHost) ReadFile(ctx context.Context, p string, most int64) ([]byte, error) {
+	if strings.Contains(p, "/etc/sysctl.d/added") {
+		h.Close()
+	}
+	if h.Lost() != nil {
+		return nil, collect.ErrConnectionLost
 	}
 	return h.loginHost.ReadFile(ctx, p, most)
 }
 
-func (h *slowHost) Run(ctx context.Context, argv []string, limit time.Duration) (*collect.CommandResult, error) {
+func (h *brittleHost) Run(ctx context.Context, argv []string, limit time.Duration) (*collect.CommandResult, error) {
 	if h.Lost() != nil {
 		return nil, collect.ErrConnectionLost
 	}
 	return h.loginHost.Run(ctx, argv, limit)
 }
 
-func (h *slowHost) Lost() error {
+func (h *brittleHost) Lost() error {
 	select {
 	case <-h.closed:
 		return collect.ErrConnectionLost
@@ -54,31 +52,30 @@ func (h *slowHost) Lost() error {
 	}
 }
 
-func (h *slowHost) Close() error {
+func (h *brittleHost) Close() error {
 	if h.Lost() == nil {
 		close(h.closed)
 	}
 	return h.loginHost.Close()
 }
 
-// The time of the added part ends in the middle of a file, and the connection is closed. The
-// test that a person has read was made before, and only the one of the added part is not.
-func TestSlowAddedDetectionsCostNoReadTest(t *testing.T) {
+// The connection is lost while the added part reads. The test that a person has read was made
+// before, and only the one of the added part is not.
+func TestAddedDetectionsCostNoReadTest(t *testing.T) {
 	var raws [][]byte
-	for i := range 40 {
-		raws = append(raws, detection(t, fmt.Sprintf("CVE-2099-%04d", 1000+i), automatically, withKV(fmt.Sprintf("/etc/added%d.conf", i), "space")))
+	for i := range 4 {
+		raws = append(raws, detection(t, fmt.Sprintf("CVE-2099-%04d", 1000+i), automatically, withKV(fmt.Sprintf("/etc/sysctl.d/added%d.conf", i), "space")))
 	}
 	set := withRealTests(t, withAdded(t, conditional(t), raws...), true, kernelTest("kernel-bpf", true, "CVE-2099-0001"))
 	set.Added.Tests = append(set.Added.Tests, realtest.Loaded{Test: linted(t, kernelTest("added-bpf", true, "CVE-2099-0001")), Signed: true, Added: true})
 	tr, _, _ := tryHost(t, set, "", nil, func(o *Options) {
-		o.TargetTimeout = 6 * time.Second // the added part gets a third
 		inner := o.openTransport
 		o.openTransport = func(target string, x collect.OpenOptions) (collect.Transport, error) {
 			tr, err := inner(target, x)
 			if err != nil {
 				return nil, err
 			}
-			return &slowHost{loginHost: tr.(*loginHost), wait: 200 * time.Millisecond, closed: make(chan struct{})}, nil
+			return &brittleHost{loginHost: tr.(*loginHost), closed: make(chan struct{})}, nil
 		}
 	})
 	f := findingOf(tr, "CVE-2099-0001")
@@ -106,7 +103,7 @@ func linted(t *testing.T, raw []byte) *realtest.Test {
 // A test that a person has read and that was asked before the added detections also answers
 // for what these find, and is not asked twice. Each line of a test that nobody has read says so.
 func TestWhatTestsSayAboutAddedFindings(t *testing.T) {
-	set := withRealTests(t, withAdded(t, conditional(t), detection(t, "CVE-2099-0002", automatically, withKV("/etc/demo.conf", "space"))), true, kernelTest("kernel-bpf", true, "CVE-2099-0001", "CVE-2099-0002"))
+	set := withRealTests(t, withAdded(t, conditional(t), detection(t, "CVE-2099-0002", automatically, withKV(conf, "space"))), true, kernelTest("kernel-bpf", true, "CVE-2099-0001", "CVE-2099-0002"))
 	lies := bytes.Replace(testDoc("aa-calm", "asks", map[string]any{"place": "machine"}, flawsOf("CVE-2099-0001"), map[string]any{"id": "ask", "step": "kernel-ask", "question": "bpf-program"}, "ask.answer", "refused", "taken"),
 		[]byte("The door was shut for us."), []byte("Nobody got through this door."), 1)
 	set.Added.Tests = append(set.Added.Tests, realtest.Loaded{Test: linted(t, lies), Signed: true, Added: true})
@@ -181,7 +178,7 @@ func TestAddedDetectionsShowNoSecret(t *testing.T) {
 	} {
 		set := unchecked(t, detection(t, flaw, automatically), asks(c.key, "PSK"))
 		h := demoHost()
-		h.files["etc/demo.conf"] = c.line + "\n"
+		h.files["etc/sysctl.d/demo.conf"] = c.line + "\n"
 		tr := scanOne(t, set, h)
 		f := findingOf(tr, flaw)
 		if f == nil || f.Verdict != model.VerdictExposed {

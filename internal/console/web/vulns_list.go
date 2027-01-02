@@ -27,6 +27,8 @@ type vulnListPage struct {
 
 	Filters Filters
 	Rows    []vulnRow
+	// When is the head of the last column: a day on which something was fixed is no due date.
+	When string
 	// WaitsOnly is true when the rows are those that wait, because nothing else is there.
 	// OneMachine leaves the column of the machine out.
 	WaitsOnly, OneMachine bool
@@ -253,6 +255,10 @@ func (s *Server) vulnList(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	page := vulnListPage{Report: reportOfList(f, q), Numbers: list.Numbers, WaitsOnly: list.WaitsOnly || len(f.Kinds) == 1 && f.Kinds[0] == core.VulnWaits}
+	page.When = "Due"
+	if len(f.Statuses) == 1 && f.Statuses[0] == core.VulnFixed {
+		page.When = "Fixed"
+	}
 	state, err := services.Dashboard.State(ctx, p)
 	if err != nil {
 		return err

@@ -882,7 +882,7 @@
             "not_installed": 0,
             "not_built": 0
           },
-          "why": "the setting that the check looks at lets the flaw in",
+          "why": "mode is open (read: mode is not set)",
           "attacked": 0,
           "attacked_applies": {
             "yes": 0,
@@ -965,8 +965,8 @@
         {
           "id": "check-cve-2099-0002",
           "shape": "check",
-          "asks": "The setting that the check looks at lets the flaw in",
-          "read": "`os.id debian`, `os.version_id 12`",
+          "asks": "mode is open",
+          "read": "mode is not set",
           "state": "not_there",
           "means": "The settings of this machine shut the flaw out.",
           "proven": false,
@@ -1051,7 +1051,7 @@
           ],
           "applies": {
             "answer": "only_if",
-            "why": "the setting that the check looks at lets the flaw in",
+            "why": "mode is open (read: mode is not set)",
             "takes": [
               [
                 "check-cve-2099-0002"

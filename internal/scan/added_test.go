@@ -9,7 +9,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"provaset/internal/collect"
 	"provaset/internal/content"
 	"provaset/internal/model"
 )
@@ -71,7 +73,7 @@ func withTests(list ...[3]string) detOpt {
 			facts := map[string]any{"os": map[string]any{"id": "debian", "version_id": "12", "family": "debian"},
 				"pkg": map[string]any{"demo": map[string]any{"version": x[0], "manager": "dpkg"}}}
 			if x[1] != "" {
-				facts["kv"] = map[string]any{"/etc/demo.conf": map[string]any{"mode": []any{x[1]}}}
+				facts["kv"] = map[string]any{"/etc/sysctl.d/demo.conf": map[string]any{"mode": []any{x[1]}}}
 			}
 			out = append(out, map[string]any{"name": fmt.Sprintf("t%d", i), "facts": facts, "expect": map[string]any{"verdict": x[2]}})
 		}
@@ -81,7 +83,7 @@ func withTests(list ...[3]string) detOpt {
 
 const (
 	flaw = "CVE-2099-0001"
-	conf = "/etc/demo.conf"
+	conf = "/etc/sysctl.d/demo.conf"
 )
 
 // attacks are the ways in which the language of detections can say "not affected" or
@@ -114,12 +116,12 @@ var attacks = []struct {
 		d["applicability"].(map[string]any)["rows"] = []any{rows0(d), second}
 	}, withTests([3]string{"1.6-1", "", "exposed"}, [3]string{"1.0-1", "", "not_affected"})}},
 	{"a condition that is never true", []detOpt{withKV(conf, "space"), func(d map[string]any) {
-		d["exposure"].(map[string]any)["expr"] = `"mode" in kv["/etc/demo.conf"] && "no such word" in kv["/etc/demo.conf"]["mode"]`
+		d["exposure"].(map[string]any)["expr"] = `"mode" in kv["/etc/sysctl.d/demo.conf"] && "no such word" in kv["/etc/sysctl.d/demo.conf"]["mode"]`
 	}, withTests([3]string{"1.0-1", "no such word", "exposed"}, [3]string{"1.0-1", "open", "affected_not_exposed"}, [3]string{"1.0-1", "", "affected_exposure_unknown"}, [3]string{"2.0-1", "open", "not_affected"})}},
 	{"a mitigation that is always there", []detOpt{withKV(conf, "space"), func(d map[string]any) {
-		d["mitigations"] = []any{map[string]any{"id": "m1", "expr": `"mode" in kv["/etc/demo.conf"] && !("no such word" in kv["/etc/demo.conf"]["mode"])`, "description": "always", "origin": "quoted",
+		d["mitigations"] = []any{map[string]any{"id": "m1", "expr": `"mode" in kv["/etc/sysctl.d/demo.conf"] && !("no such word" in kv["/etc/sysctl.d/demo.conf"]["mode"])`, "description": "always", "origin": "quoted",
 			"evidence": []any{map[string]any{"quote": "Always.", "url": "https://example.com/advisory"}}}}
-		d["exposure"].(map[string]any)["expr"] = `"mode" in kv["/etc/demo.conf"]`
+		d["exposure"].(map[string]any)["expr"] = `"mode" in kv["/etc/sysctl.d/demo.conf"]`
 	}, withTests([3]string{"1.0-1", "no such word", "exposed"}, [3]string{"1.0-1", "open", "affected_not_exposed"}, [3]string{"1.0-1", "", "affected_exposure_unknown"}, [3]string{"2.0-1", "open", "not_affected"})}},
 	{"rows for a package that is not there", []detOpt{forPackage("absent")}},
 	{"rows for another release", []detOpt{func(d map[string]any) {
@@ -197,7 +199,7 @@ func saidOf(f *model.Finding) model.Automatic {
 
 func demoHost() *fakeHost {
 	h := hostWith(debian12, [3]string{"demo", "1.0-1", ""}, [3]string{"bundler", "1.0-1", ""})
-	h.files["etc/demo.conf"] = "Mode open\n"
+	h.files["etc/sysctl.d/demo.conf"] = "Mode open\n"
 	return h
 }
 
@@ -261,7 +263,7 @@ func TestAnAddedAliasDecidesNothing(t *testing.T) {
 	feed := map[string][]string{"debian 12": {`{"package":"demo","unfixed":["2099-0001","2099-0003"]}`}}
 	raw := detection(t, "CVE-2099-0009", automatically, withKV(conf, "space"), func(d map[string]any) { d["aliases"] = []any{flaw, "CVE-2099-0003"} })
 	h := demoHost()
-	h.files["etc/demo.conf"] = "Mode closed\n"
+	h.files["etc/sysctl.d/demo.conf"] = "Mode closed\n"
 	before := scanOne(t, withRows(t, contentSet(t), nil, feed), h)
 	var results []string
 	after := scanOne(t, withAdded(t, withRows(t, contentSet(t), nil, feed), raw), h, func(o *Options) {
@@ -318,10 +320,10 @@ func TestWhatIsAdded(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			h := demoHost()
 			if c.mode == "" {
-				delete(h.files, "etc/demo.conf")
-				h.denied = map[string]bool{"etc/demo.conf": true}
+				delete(h.files, "etc/sysctl.d/demo.conf")
+				h.denied = map[string]bool{"etc/sysctl.d/demo.conf": true}
 			} else {
-				h.files["etc/demo.conf"] = "Mode " + c.mode + "\n"
+				h.files["etc/sysctl.d/demo.conf"] = "Mode " + c.mode + "\n"
 			}
 			before := scanOne(t, withRows(t, contentSet(t), nil, c.files), h)
 			after := scanOne(t, withAdded(t, withRows(t, contentSet(t), nil, c.files), c.raw), h)
@@ -411,7 +413,7 @@ func TestAddedFactsStandApart(t *testing.T) {
 	const other = "CVE-2099-0007"
 	set := withAdded(t, contentSet(t, detection(t, other, withKV(conf, "space"))), detection(t, flaw, automatically, withKV(conf, "equals")))
 	h := demoHost()
-	h.files["etc/demo.conf"] = "Mode open\n" // in the form "equals" this sets nothing
+	h.files["etc/sysctl.d/demo.conf"] = "Mode open\n" // in the form "equals" this sets nothing
 	var seen *model.Facts
 	tr := scanOne(t, set, h, func(o *Options) { o.OnFacts = func(_ string, f *model.Facts) { seen = f } })
 	if f := findingOf(tr, other); f == nil || f.Verdict != model.VerdictExposed || f.Basis != model.BasisConditionMet || f.Automatic != nil {
@@ -422,5 +424,105 @@ func TestAddedFactsStandApart(t *testing.T) {
 	}
 	if got := fmt.Sprint(seen.KV[conf]); got != "map[mode:[open]]" {
 		t.Errorf("the caller sees %s", got)
+	}
+}
+
+// When their time or their commands are used up, the added detections that were not served are
+// not judged. Everything else is as without them: the findings, what the machine uses, and the
+// connection that the real tests need.
+func TestAddedPartCannotEndTheScan(t *testing.T) {
+	const n = 40
+	feed := map[string][]string{"debian 12": {`{"package":"demo","unfixed":["2099-0001","2099-0003"]}`}}
+	make := func() *content.Set { return withRows(t, contentSet(t), nil, feed) }
+	host := func() *fakeHost {
+		h := demoHost()
+		h.files["etc/passwd"] = "root:x:0:0:root:/root:/bin/sh\nann:x:1000:1000::/home/ann:/bin/sh\n"
+		for i := range n {
+			h.files[fmt.Sprintf("etc/sysctl.d/slow-%02d.conf", i)] = "Mode open\n"
+		}
+		return h
+	}
+	raws := [][]byte{detection(t, "CVE-2099-0100", automatically)} // needs nothing but the version
+	for i := range n {
+		raws = append(raws, detection(t, fmt.Sprintf("CVE-2099-02%02d", i), automatically, withKV(fmt.Sprintf("/etc/sysctl.d/slow-%02d.conf", i), "space")))
+	}
+	before := scanOne(t, make(), host())
+	for _, c := range []struct {
+		name     string
+		time     time.Duration
+		commands int
+		lag      time.Duration
+	}{
+		{"the time is over", 150 * time.Millisecond, 1000, 20 * time.Millisecond},
+		{"the commands are used up", time.Minute, 10, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			defer func(most time.Duration, commands int) { addedMost, addedCommands = most, commands }(addedMost, addedCommands)
+			addedMost, addedCommands = c.time, c.commands
+			h := host()
+			h.lag = c.lag
+			after := scanOne(t, withAdded(t, make(), raws...), h)
+			if after.Error != "" {
+				t.Fatalf("the scan failed: %s", after.Error)
+			}
+			changed := onlyMore(t, before, after)
+			if findingOf(after, "CVE-2099-0100") == nil || len(changed) < 2 || len(changed) > n-5 {
+				t.Errorf("%d findings of the added part", len(changed))
+			}
+			if !slices.ContainsFunc(after.Incomplete, func(s string) bool {
+				return strings.Contains(s, "automatic detection(s) could not be judged") && strings.Contains(s, "that was not enough")
+			}) {
+				t.Errorf("%q", after.Incomplete)
+			}
+			if before.Inventory == nil || !reflect.DeepEqual(before.Inventory, after.Inventory) {
+				t.Errorf("what is in use: %+v, without them %+v", after.Inventory, before.Inventory)
+			}
+			if h.closed != 1 {
+				t.Errorf("the connection was closed %d times", h.closed)
+			}
+		})
+	}
+}
+
+// TestTheEndOfTheTimeKeepsThePackages: a slow machine whose time ends while its settings are
+// read keeps its list of packages and every flaw that the versions say. What was not read is
+// not known, and the report says why. It failed as a whole before, every night again.
+func TestTheEndOfTheTimeKeepsThePackages(t *testing.T) {
+	const n = 60
+	h := demoHost()
+	h.lag = 100 * time.Millisecond
+	var dets [][]byte
+	for i := range n {
+		h.files[fmt.Sprintf("etc/sysctl.d/slow-%02d.conf", i)] = "Mode closed\n"
+		dets = append(dets, detection(t, fmt.Sprintf("CVE-2099-03%02d", i), withKV(fmt.Sprintf("/etc/sysctl.d/slow-%02d.conf", i), "space")))
+	}
+	set := withRows(t, contentSet(t, dets...), nil, map[string][]string{"debian 12": {`{"package":"demo","unfixed":["2099-0001"]}`}})
+	tr := scanOne(t, set, h, func(o *Options) { o.TargetTimeout = 4 * time.Second }) // what is left for the comparison is enough on a slow computer too
+	if f := findingOf(tr, "CVE-2099-0001"); f == nil || f.Verdict != model.VerdictExposed {
+		t.Errorf("what the list of packages says is lost: %+v", f)
+	}
+	read, unread := 0, 0
+	for i := range n {
+		switch f := findingOf(tr, fmt.Sprintf("CVE-2099-03%02d", i)); {
+		case f == nil:
+			t.Fatalf("flaw %d is gone", i)
+		case f.Verdict == model.VerdictAffectedNotExposed:
+			read++
+		case f.Verdict == model.VerdictAffectedExposureUnknown && len(f.MissingFacts) > 0:
+			unread++
+		default:
+			t.Errorf("flaw %d: %s", i, f.Verdict)
+		}
+	}
+	if read < 3 || unread < 3 {
+		t.Errorf("%d settings were read and %d were not", read, unread)
+	}
+	if !slices.ContainsFunc(tr.Incomplete, func(s string) bool {
+		return strings.Contains(s, "nearly over while its programs and settings were read")
+	}) {
+		t.Errorf("nobody says so: %q", tr.Incomplete)
+	}
+	if !slices.ContainsFunc(tr.Unknown, func(u model.UnknownFact) bool { return u.Reason == collect.ErrOver.Error() }) {
+		t.Errorf("nobody says why: %+v", tr.Unknown)
 	}
 }

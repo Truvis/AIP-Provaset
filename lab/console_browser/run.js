@@ -5,6 +5,7 @@
 //   node lab/console_browser/run.js [options] [step ...]
 //     --image NAME     the image of the console, provaset:dev without it
 //     --bundles DIR    version data of real lists, from "make content-bundle"
+//     --after DIR      the release that these bundles were compared with, when there was one
 //     --content DIR    a release that is signed already, in the place of one that is made here
 //     --shots DIR      keep the pictures of the main pages, two pixels for one
 //     --binary FILE    a program built here in the place of the one in the image,
@@ -29,11 +30,11 @@ if (process.env.PROVASET_LAB_TRY) Object.assign(all, require(process.env.PROVASE
 const steps = Object.fromEntries([...order, ...Object.keys(all).filter((name) => !order.includes(name))].map((name) => [name, all[name]]));
 
 function options(args) {
-  const o = { image: "provaset:dev", work: path.join(os.tmpdir(), "provaset-cbr"), python: process.env.PYTHON || "python3", bundles: "", content: "", shots: "", later: "CVE-2022-41741", steps: [] };
+  const o = { image: "provaset:dev", work: path.join(os.tmpdir(), "provaset-cbr"), python: process.env.PYTHON || "python3", bundles: "", after: "", content: "", shots: "", later: "CVE-2022-41741", steps: [] };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === "--keep" || a === "--remove") o[a.slice(2)] = true;
-    else if (/^--(image|bundles|content|shots|work|binary)$/.test(a) && args[i + 1]) o[a.slice(2)] = args[++i];
+    else if (/^--(image|bundles|after|content|shots|work|binary)$/.test(a) && args[i + 1]) o[a.slice(2)] = args[++i];
     else if (a === "--help") { console.log(fs.readFileSync(__filename, "utf8").split("\n").filter((l) => l.startsWith("//")).map((l) => l.slice(3)).join("\n")); process.exit(0); }
     else if (steps[a] || apart[a]) o.steps.push(a);
     else { console.error(`unknown: ${a}\nsteps: ${Object.keys({ ...steps, ...apart }).join(" ")}`); process.exit(2); }
@@ -69,7 +70,9 @@ async function main() {
   let browser, stopped = false;
   try {
     await lab.listen();
-    if (!begun) { await lab.start().catch((e) => { throw new Error(`${e.message}\n${lab.log().slice(-1500)}`); }); fs.writeFileSync(file, "{}"); }
+    // A lab that was kept gets the image as it is now: Compose starts the console again when it is another one.
+    await lab.start().catch((e) => { throw new Error(`${e.message}\n${lab.log().slice(-1500)}`); });
+    if (!begun) fs.writeFileSync(file, "{}");
     // The browser trusts this one certificate and no other, as after a person
     // has compared its fingerprint. The step "start" shows the warning first.
     const flags = (spki) => ["--no-proxy-server", "--disable-auto-reload", ...(spki ? [`--ignore-certificate-errors-spki-list=${spki}`] : [])];

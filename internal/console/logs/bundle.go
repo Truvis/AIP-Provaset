@@ -493,6 +493,7 @@ func (r *renamer) facts(data []byte) (string, error) {
 			}
 		}
 	}
+	withoutPlaces(doc)
 	for key, v := range doc {
 		if key != "pkg" && key != "os" && key != "kernel" && key != "kmod" && key != "product" {
 			doc[key] = r.value("", v)
@@ -510,6 +511,24 @@ func (r *renamer) facts(data []byte) (string, error) {
 	}
 	text, err = json.MarshalIndent(&f, "", " ")
 	return string(text), err
+}
+
+// withoutPlaces drops the file and the line of each setting: a file is often named after a
+// customer or a project, and no detection reads it.
+func withoutPlaces(v any) {
+	switch x := v.(type) {
+	case map[string]any:
+		if _, ok := x["at"].(string); ok {
+			delete(x, "at")
+		}
+		for _, y := range x {
+			withoutPlaces(y)
+		}
+	case []any:
+		for _, y := range x {
+			withoutPlaces(y)
+		}
+	}
 }
 
 // vendorsIn are the builders of packages that are neither a distribution nor known to

@@ -975,6 +975,61 @@ paths:
           $ref: '#/components/responses/NotFound'
         "429":
           $ref: '#/components/responses/TooMany'
+  /api/v1/test-rules:
+    get:
+      operationId: getTestRules
+      summary: Where real tests run. Without a rule, tests that only ask a machine run, and those that touch the program with the flaw do not
+      tags:
+        - test-rules
+      x-role: viewer
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestRules'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooMany'
+    post:
+      operationId: postTestRules
+      summary: Put other rules for real tests in the place of all of them. Checking less for good needs the role admin. Switching tests.touch on needs a person with the password and no API token
+      tags:
+        - test-rules
+      x-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TestRulesBody'
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestRules'
+        "400":
+          $ref: '#/components/responses/Invalid'
+        "401":
+          $ref: '#/components/responses/Unauthenticated'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "429":
+          $ref: '#/components/responses/TooMany'
   /api/v1/scans/{id}/news:
     get:
       operationId: getScansIdNews
@@ -1030,61 +1085,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Scan'
-        "400":
-          $ref: '#/components/responses/Invalid'
-        "401":
-          $ref: '#/components/responses/Unauthenticated'
-        "403":
-          $ref: '#/components/responses/Forbidden'
-        "404":
-          $ref: '#/components/responses/NotFound'
-        "409":
-          $ref: '#/components/responses/Conflict'
-        "429":
-          $ref: '#/components/responses/TooMany'
-  /api/v1/test-rules:
-    get:
-      operationId: getTestRules
-      summary: Where real tests run. Without a rule, tests that only ask a machine run, and those that touch the program with the flaw do not
-      tags:
-        - test-rules
-      x-role: viewer
-      responses:
-        "200":
-          description: Done
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TestRules'
-        "400":
-          $ref: '#/components/responses/Invalid'
-        "401":
-          $ref: '#/components/responses/Unauthenticated'
-        "403":
-          $ref: '#/components/responses/Forbidden'
-        "404":
-          $ref: '#/components/responses/NotFound'
-        "429":
-          $ref: '#/components/responses/TooMany'
-    post:
-      operationId: postTestRules
-      summary: Put other rules for real tests in the place of all of them. Checking less for good needs the role admin. Switching tests.touch on needs a person with the password and no API token
-      tags:
-        - test-rules
-      x-role: operator
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/TestRulesBody'
-      responses:
-        "200":
-          description: Done
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TestRules'
         "400":
           $ref: '#/components/responses/Invalid'
         "401":
@@ -12090,6 +12090,8 @@ components:
           type: string
         tried:
           type: string
+        value:
+          type: string
         flaws:
           type: integer
     ConsoleAbout:
@@ -15083,6 +15085,7 @@ components:
             - no_setting
             - no_kernel_file
             - not_told
+            - not_looked
             - no_data
             - no_list
             - other_build
@@ -15758,6 +15761,7 @@ components:
             - no_setting
             - no_kernel_file
             - not_told
+            - not_looked
             - no_data
             - no_list
             - other_build
@@ -17365,6 +17369,8 @@ components:
           type: array
           items:
             type: integer
+        at:
+          type: string
     NginxFact:
       type: object
       properties:
@@ -17873,6 +17879,7 @@ components:
             - no_setting
             - no_kernel_file
             - not_told
+            - not_looked
             - no_data
             - no_list
             - other_build
@@ -17904,6 +17911,8 @@ components:
       properties:
         package:
           type: string
+        kind:
+          type: string
         how:
           type: string
           enum:
@@ -17924,6 +17933,7 @@ components:
             - no_setting
             - no_kernel_file
             - not_told
+            - not_looked
             - no_data
             - no_list
             - other_build
@@ -19609,6 +19619,7 @@ components:
             - no_setting
             - no_kernel_file
             - not_told
+            - not_looked
             - no_data
             - no_list
             - other_build
@@ -20494,6 +20505,8 @@ components:
           type: array
           items:
             type: integer
+        at:
+          type: string
         redacted:
           type: boolean
     Severity:
@@ -21930,6 +21943,8 @@ components:
             type: string
         reviewed:
           type: boolean
+        kept:
+          type: string
     TriedDoor:
       type: object
       required:
@@ -22025,6 +22040,7 @@ components:
             - no_setting
             - no_kernel_file
             - not_told
+            - not_looked
             - no_data
             - no_list
             - other_build
@@ -22198,6 +22214,7 @@ components:
         - used_in_attacks
         - applies
         - applies_counts
+        - left_counts
         - machines
         - internet
         - paused
@@ -22207,6 +22224,7 @@ components:
         - parts
         - hosts
         - hosts_page
+        - hosts_total
         - host_answers
         - done_total
         - cves
@@ -22256,6 +22274,8 @@ components:
           type: string
         applies_counts:
           $ref: '#/components/schemas/AnswerCounts'
+        left_counts:
+          $ref: '#/components/schemas/AnswerCounts'
         machines:
           type: integer
         machine_names:
@@ -22297,6 +22317,8 @@ components:
         asked_for:
           type: boolean
         hosts_page:
+          type: integer
+        hosts_total:
           type: integer
         host_answers:
           $ref: '#/components/schemas/AnswerCounts'
@@ -22745,6 +22767,7 @@ components:
         - used_in_attacks
         - applies
         - applies_counts
+        - left_counts
         - machines
         - internet
         - paused
@@ -22792,6 +22815,8 @@ components:
         applies:
           type: string
         applies_counts:
+          $ref: '#/components/schemas/AnswerCounts'
+        left_counts:
           $ref: '#/components/schemas/AnswerCounts'
         machines:
           type: integer

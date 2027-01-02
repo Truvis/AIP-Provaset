@@ -30,13 +30,16 @@ class Forms(html.parser.HTMLParser):
     def __init__(self) -> None:
         super().__init__()
         self.forms: list[dict] = []
-        self.area = None
+        self.area = self.choice = None
 
     def handle_starttag(self, tag: str, attrs: list) -> None:
         a = dict(attrs)
         if tag == "form":
             self.forms.append({"action": a.get("action", ""), "names": set(), "values": []})
         form, name = (self.forms or [None])[-1], a.get("name")
+        if tag == "option" and self.choice:  # the marked one, and the first as long as none is
+            if "selected" in a or self.choice[1] is None:
+                self.choice[1] = a.get("value", "")
         if form is None or tag not in ("input", "textarea", "select", "button"):
             return
         if tag == "button" and a.get("formaction"):
@@ -47,12 +50,18 @@ class Forms(html.parser.HTMLParser):
         kind = a.get("type", "text")
         if tag == "textarea":
             self.area = name
+        elif tag == "select":
+            self.choice = [name, None]
         elif tag == "input" and kind not in ("submit", "button", "file") and (kind not in ("checkbox", "radio") or "checked" in a):
             form["values"].append((name, a.get("value") or ("on" if kind == "checkbox" else "")))
 
     def handle_endtag(self, tag: str) -> None:
         if tag == "textarea":
             self.area = None
+        if tag == "select" and self.choice:
+            if self.choice[1] is not None:
+                self.forms[-1]["values"].append(tuple(self.choice))
+            self.choice = None
 
     def handle_data(self, data: str) -> None:
         if self.area:

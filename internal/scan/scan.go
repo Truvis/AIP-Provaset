@@ -168,6 +168,9 @@ type Options struct {
 	// and for those that Earlier names: fixed, not decided this time, or no
 	// longer in the content. Without it a caller could not tell them apart.
 	Earlier func(target string) []Earlier
+	// LastTried, when set, returns the real tests that the last good scan of a target found
+	// open. One that cannot be asked this time keeps its answer (EarlierTry).
+	LastTried func(target string) []EarlierTry
 	// OnFacts, when set, gets the facts of every target that could be read,
 	// before OnResult. What runs there is among them. The caller must not change them.
 	OnFacts func(target string, facts *model.Facts)

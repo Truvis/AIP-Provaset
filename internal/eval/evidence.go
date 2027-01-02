@@ -2,7 +2,11 @@ package eval
 
 import (
 	"fmt"
+	"maps"
+	"regexp"
+	"slices"
 	"sort"
+	"strings"
 
 	"provaset/internal/model"
 )
@@ -161,17 +165,43 @@ func (s *session) evidence(c *compiled) []model.FactValue {
 				if helped["nginx.directives"] {
 					continue
 				}
-				// Names and contexts only. An argument can be a password or
-				// an internal address, and the condition may have read one
-				// directive out of thousands.
+				// Names and places only. An argument can be a password or an internal
+				// address. Of thousands of directives those stand here that the condition
+				// asks for by name. Without such a name it is all of them.
 				var items []string
 				seen := map[string]bool{}
+				asked := directiveNames(c.source)
+				places := map[string][]string{}
 				for _, d := range f.Nginx.Directives {
 					item := d.Name + " [" + d.Context + "]"
+					for name, prefix := range asked {
+						if d.Name == name || prefix && strings.HasPrefix(d.Name, name) {
+							where := "[" + d.Context + "]"
+							if d.At != "" {
+								where += ", " + d.At
+							}
+							places[d.Name] = append(places[d.Name], where)
+						}
+					}
 					if !seen[item] {
 						seen[item] = true
 						items = append(items, item)
 					}
+				}
+				if len(asked) > 0 {
+					for name, prefix := range asked {
+						if _, found := places[name]; !found && !prefix {
+							places[name] = nil
+						}
+					}
+					for _, name := range slices.Sorted(maps.Keys(places)) {
+						if len(places[name]) == 0 {
+							add("nginx."+name, false)
+						} else {
+							add("nginx."+name, capList(places[name]))
+						}
+					}
+					continue
 				}
 				add("nginx.directives", capList(items))
 			case "named":
@@ -251,6 +281,18 @@ func (s *session) evidence(c *compiled) []model.FactValue {
 		default:
 			s.settingEvidence(r, add)
 		}
+	}
+	return out
+}
+
+// directiveRE matches the names of directives that an expression compares with.
+var directiveRE = regexp.MustCompile(`\.name(?: == |\.startsWith\()"([a-z0-9_]+)"`)
+
+// directiveNames are these names, with true for one that is only the begin of a name.
+func directiveNames(expr string) map[string]bool {
+	out := map[string]bool{}
+	for _, m := range directiveRE.FindAllStringSubmatch(expr, -1) {
+		out[m[1]] = strings.Contains(m[0], "startsWith")
 	}
 	return out
 }

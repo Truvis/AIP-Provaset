@@ -186,6 +186,7 @@ func (c *collector) serve(caller string, ctx context.Context, reqs []model.FactR
 			c.kmods.wanted[moduleName(r.Name)] = true
 		}
 	}
+	c.ahead(ctx, unique)
 	for _, r := range unique {
 		if err := ctx.Err(); err != nil {
 			return fmt.Errorf("%s: %w", caller, err)
@@ -358,6 +359,10 @@ func cause(err error) string {
 		return "permission denied"
 	case errors.Is(err, errTooSlow):
 		return errTooSlow.Error()
+	case errors.Is(err, ErrRation):
+		return ErrRation.Error()
+	case errors.Is(err, ErrOver):
+		return ErrOver.Error()
 	case errors.Is(err, context.DeadlineExceeded):
 		return "timed out"
 	case errors.Is(err, context.Canceled):
@@ -478,27 +483,41 @@ func (c *collector) resolveRequested(ctx context.Context, p string) (string, err
 	if err := model.ValidatePath(p); err != nil {
 		return "", fmt.Errorf("invalid fact request: %w", err)
 	}
-	resolved, err := resolveVia(ctx, c.t, p)
-	if err != nil {
+	if known, ok := c.memo.stats[p]; ok && known.err != nil {
+		return "", known.err // a look at many files has said so
+	}
+	resolved := c.memo.real[p]
+	if resolved == "" {
+		var err error
+		if resolved, err = resolveVia(ctx, c.t, p); err != nil {
+			return "", err
+		}
+	}
+	if err := mayLeadTo(p, resolved); err != nil {
 		return "", err
 	}
+	return resolved, nil
+}
+
+// mayLeadTo says why a requested path must not be read at the place where it leads.
+func mayLeadTo(p, resolved string) error {
 	if resolved == p {
-		return resolved, nil
+		return nil
 	}
 	if model.DeniedPath(resolved) || model.SecretFile(resolved) {
-		return "", fmt.Errorf("%s resolves to %s: %w", p, resolved, errDenied)
+		return fmt.Errorf("%s resolves to %s: %w", p, resolved, errDenied)
 	}
 	for _, d := range linkDenied {
 		if strings.HasPrefix(resolved, d) {
-			return "", fmt.Errorf("%s resolves to %s: %w", p, resolved, errLinkLeaves)
+			return fmt.Errorf("%s resolves to %s: %w", p, resolved, errLinkLeaves)
 		}
 	}
 	for _, prefix := range append(model.AllowedPathPrefixes(), linkDestinations...) {
 		if strings.HasPrefix(resolved, prefix) && len(resolved) > len(prefix) {
-			return resolved, nil
+			return nil
 		}
 	}
-	return "", fmt.Errorf("%s resolves to %s: %w", p, resolved, errLinkLeaves)
+	return fmt.Errorf("%s resolves to %s: %w", p, resolved, errLinkLeaves)
 }
 
 // exists reports whether a path is there. The error is set when the answer

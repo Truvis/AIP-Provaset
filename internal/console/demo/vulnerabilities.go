@@ -571,10 +571,11 @@ func (t *deskTx) RequestsOfFix(ctx context.Context, key string) ([]core.Request,
 	defer done()
 	out := []core.Request{}
 	for _, q := range w.desk.requests {
-		if q.Kind == core.RequestAccept && q.FixKey == key && q.AnsweredAt.IsZero() {
+		if q.Kind == core.RequestAccept && q.FixKey == key {
 			out = append(out, q)
 		}
 	}
+	slices.SortStableFunc(out, func(a, b core.Request) int { return b.At.Compare(a.At) })
 	return out, nil
 }
 

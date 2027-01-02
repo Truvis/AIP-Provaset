@@ -141,6 +141,9 @@ func EndOf(f *model.Finding, setting bool) (fix Fix, pkg, installed, fixed strin
 		} else if f.Verdict == model.VerdictVersionUnknown && len(f.Notes) > 0 {
 			fix.Kind = kindOfNote(f.Notes[0])
 		}
+		if (fix.Kind == FixRestart || fix.Kind == FixStop) && fixed == "" && row != nil {
+			fixed = row.Fixed // there is a fix, and nobody reads that there is none yet
+		}
 		if fix.Loose() {
 			fix.Package = pkg // so that OpenSSH and nginx of which nobody knows more are two things
 		}

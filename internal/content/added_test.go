@@ -262,7 +262,16 @@ func TestFilesThatClaimTooMuchAreRefused(t *testing.T) {
 		"a link without https": {"CVE-2099-0002", func(d map[string]any) {
 			d["references"] = []any{map[string]any{"url": "http://example.org/fix.sh", "kind": "patch"}}
 		}, "is no address with https"},
-		"sends a request by itself": {"CVE-2099-0002", withProbes, "sends requests"},
+		"sends a request by itself":              {"CVE-2099-0002", withProbes, "sends requests"},
+		"reads a file of passwords":              {"CVE-2099-0002", asksFor("/etc/ipsec.secrets"), "/requires/"},
+		"reads a file that nobody has looked at": {"CVE-2099-0002", asksFor("/etc/myapp.conf"), "not one of the files that the engine knows"},
+		"asks for too much": {"CVE-2099-0002", func(d map[string]any) {
+			list := d["requires"].([]any)
+			for i := range model.MaxAddedRequests + 1 {
+				list = append(list, map[string]any{"fact": "file", "path": fmt.Sprintf("/etc/%d", i)})
+			}
+			d["requires"] = list
+		}, "may ask for 16"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			a := withAdder(t)
@@ -279,6 +288,13 @@ func TestFilesThatClaimTooMuchAreRefused(t *testing.T) {
 				t.Errorf("from the directory: %v, %s", err, state(set))
 			}
 		})
+	}
+}
+
+// asksFor adds the content of one more file to what a detection asks for.
+func asksFor(path string) func(map[string]any) {
+	return func(d map[string]any) {
+		d["requires"] = append(d["requires"].([]any), map[string]any{"fact": "kv", "path": path, "format": "space"})
 	}
 }
 

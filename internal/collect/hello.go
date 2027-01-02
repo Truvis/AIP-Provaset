@@ -63,7 +63,8 @@ type Login interface {
 	// SameAddress reports whether the machine itself names the address and the port that the
 	// scan has connected to. Where it does not, somebody translates addresses on the way, and
 	// another port of this address can belong to another machine.
-	SameAddress(ctx context.Context) (address netip.Addr, same bool)
+	// An error says that it could not be asked, which is no other address.
+	SameAddress(ctx context.Context) (address netip.Addr, same bool, err error)
 }
 
 func (s *sshTransport) ServerHello() (string, []byte) {
@@ -83,16 +84,16 @@ func (s *sshTransport) Address() netip.Addr {
 
 // SameAddress reads SSH_CONNECTION, which sshd sets for each command: the address and port
 // of the client, and those of the server.
-func (s *sshTransport) SameAddress(ctx context.Context) (netip.Addr, bool) {
+func (s *sshTransport) SameAddress(ctx context.Context) (netip.Addr, bool, error) {
 	to, err := netip.ParseAddrPort(s.line.RemoteAddr().String())
 	if err != nil {
-		return netip.Addr{}, false
+		return netip.Addr{}, false, nil
 	}
 	res, err := s.Run(ctx, []string{"printenv", "SSH_CONNECTION"}, DefaultCommandTimeout)
-	if err != nil || res.ExitCode != 0 {
-		return to.Addr().Unmap(), false
+	if err != nil {
+		return to.Addr().Unmap(), false, err
 	}
-	return to.Addr().Unmap(), sameServer(string(res.Stdout), to)
+	return to.Addr().Unmap(), res.ExitCode == 0 && sameServer(string(res.Stdout), to), nil
 }
 
 func sameServer(text string, to netip.AddrPort) bool {

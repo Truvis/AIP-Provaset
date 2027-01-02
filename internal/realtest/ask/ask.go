@@ -171,11 +171,10 @@ func (r *Runner) over(ctx context.Context, network string, spot Spot, f func(con
 	if r.connections >= MaxConnections {
 		return held(fmt.Sprintf("this scan has already made %d connections to the machine", MaxConnections))
 	}
-	host, _, err := net.SplitHostPort(spot.Address)
-	if err != nil {
+	if _, _, err := net.SplitHostPort(spot.Address); err != nil {
 		return held("nobody knows an address for it")
 	}
-	if err := r.Ledger.take(host); err != nil {
+	if err := r.Ledger.take(spot.Address); err != nil {
 		return held(err.Error())
 	}
 	rest := r.Rest
@@ -312,7 +311,9 @@ func clean(s string) string {
 }
 
 // Ledger counts the connections without a login that were made to each address, whoever
-// asked: five in ten minutes (docs/SCAN_CONTROL.md section 5.1).
+// asked: five to one port and ten in all in ten minutes (docs/SCAN_CONTROL.md section 5.1).
+// Programs that block after failed logins count for each service, and block after five. So a
+// second scan, which is what people start after a repair, can ask the same once more.
 type Ledger struct {
 	// Now is the clock. Nil means time.Now.
 	Now func() time.Time
@@ -326,6 +327,10 @@ var Shared = &Ledger{}
 
 const ledgerSpan = 10 * time.Minute
 
+// maxAddress is for one address, whatever its ports.
+const maxAddress = 2 * MaxConnections
+
+// take counts one connection. address is "10.0.0.5:6379".
 func (l *Ledger) take(address string) error {
 	if l == nil {
 		return nil
@@ -346,9 +351,17 @@ func (l *Ledger) take(address string) error {
 			l.seen[a] = list
 		}
 	}
-	if len(l.seen[address]) >= MaxConnections {
-		return fmt.Errorf("the address was asked %d times without a login in the last ten minutes", MaxConnections)
+	host, port, err := net.SplitHostPort(address)
+	if err != nil {
+		host, port = address, ""
 	}
-	l.seen[address] = append(l.seen[address], now)
+	if n := len(l.seen[host]); n >= maxAddress {
+		return fmt.Errorf("the address was asked %d times without a login in the last ten minutes", n)
+	}
+	one := net.JoinHostPort(host, port)
+	if n := len(l.seen[one]); n >= MaxConnections {
+		return fmt.Errorf("port %s was asked %d times without a login in the last ten minutes", port, n)
+	}
+	l.seen[host], l.seen[one] = append(l.seen[host], now), append(l.seen[one], now)
 	return nil
 }

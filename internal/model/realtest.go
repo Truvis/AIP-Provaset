@@ -57,6 +57,9 @@ type Tried struct {
 	// Reviewed is false for a test that no person has read, and for every one that
 	// came with a key that may only add.
 	Reviewed bool `json:"reviewed"`
+	// Kept says why it could not be asked again. The result is then that of an earlier scan, and
+	// At its time. A door that was open counts until a scan has asked once more.
+	Kept string `json:"kept,omitempty"`
 }
 
 // Exchange is one step of a real test: what went out and what came back, in short.

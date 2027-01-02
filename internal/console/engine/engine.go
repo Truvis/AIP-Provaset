@@ -655,6 +655,11 @@ func (e *Engine) scan(ctx context.Context, set *activeSet, j *job, s core.Scan, 
 	if err != nil {
 		return failed(m.Target, core.ErrorOther, "the earlier findings of the machine could not be read: %v", err)
 	}
+	last, err := e.lastTried(ctx, m.ID)
+	if err != nil {
+		return failed(m.Target, core.ErrorOther, "the real tests of the last scan could not be read: %v", err)
+	}
+	opts.LastTried = func(string) []scan.EarlierTry { return last }
 	var results []core.DetectionResult
 	var inventory *core.Inventory
 	var old []core.OldProgram
@@ -739,6 +744,33 @@ func (e *Engine) whatWasRead(ctx context.Context, dets []*model.Detection, facts
 	needed, affected := scan.Unread(ctx, dets, facts, e.opts.Strict)
 	r.Needed, r.Affected = append(r.Needed, needed...), append(r.Affected, affected...)
 	r.Sources = sourcesOf(dets, facts, e.opts.Strict)
+}
+
+// lastTried are the doors of a machine that its last good scan found open, each with the
+// versions of its flaws: a test that cannot be asked again does not take a proven Yes away.
+func (e *Engine) lastTried(ctx context.Context, machineID string) (out []scan.EarlierTry, err error) {
+	err = e.opts.Store.View(ctx, func(r core.Reader) error {
+		g, err := r.GroundsOfMachine(ctx, machineID)
+		if err != nil {
+			return err
+		}
+		for _, t := range g.All() {
+			if t.Result != model.TryOpen || t.Doubt != "" {
+				continue
+			}
+			on, err := r.FindingsOn(ctx, machineID, t.Flaws)
+			if err != nil {
+				return err
+			}
+			x := scan.EarlierTry{Tried: t, Installed: map[string]string{}}
+			for id, f := range on {
+				x.Installed[id] = f.InstalledVersion
+			}
+			out = append(out, x)
+		}
+		return nil
+	})
+	return out, err
 }
 
 // earlier names the findings of a machine for the scanner.

@@ -305,6 +305,14 @@ func AddedRules(det *model.Detection) []model.Issue {
 			refuse(fmt.Sprintf("/references/%d/url", i), "it is no address with https")
 		}
 	}
+	if n := len(det.Requires); n > model.MaxAddedRequests {
+		refuse("/requires", "it asks a machine for %d things, and one detection that nobody has read may ask for %d", n, model.MaxAddedRequests)
+	}
+	for i, r := range det.Requires {
+		if err := model.AddedMayAsk(r); err != nil {
+			refuse(fmt.Sprintf("/requires/%d", i), "%s", err)
+		}
+	}
 	if len(det.Probes) > 0 {
 		refuse("/probes", "it sends requests. A question to a machine is a real test of its own (docs/REAL_TESTS.md)")
 	}

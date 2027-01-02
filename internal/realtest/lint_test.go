@@ -329,7 +329,10 @@ func TestUnreadTestsAskForKnownPages(t *testing.T) {
 	}{
 		{"a known page", ask("GET", "/jsonapi", false), true, 1},
 		{"the first page", ask("HEAD", "/", false), true, 1},
-		{"what the server offers for any path", ask("OPTIONS", "/files/x", false), true, 1},
+		{"what the server offers for a path that nobody knows", ask("OPTIONS", "/files/x", false), true, 0},
+		{"an application that does not look at the method", ask("OPTIONS", "/runbackup", false), true, 0},
+		{"what the server offers as a whole", ask("OPTIONS", "*", false), true, 1},
+		{"what it offers for the first page", ask("OPTIONS", "/", false), true, 1},
 		{"a page that nobody knows", ask("GET", "/maintenance/begin", false), true, 0},
 		{"the same with HEAD", ask("HEAD", "/maintenance/begin", false), true, 0},
 		{"the same, and the added file names a person", ask("GET", "/maintenance/begin", true), true, 0},

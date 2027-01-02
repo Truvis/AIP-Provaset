@@ -44,7 +44,8 @@ type place struct {
 	// kernel is why the kernel of the machine cannot be asked, "" when it can.
 	kernel string
 	// service finds the server that a test is about.
-	service func(ctx context.Context, t *realtest.Test) (ask.Spot, string)
+	// unasked is true when it could not look, so that nobody knows whether the server is there.
+	service func(ctx context.Context, t *realtest.Test) (spot ask.Spot, why string, unasked bool)
 	from    string
 	target  string // for a line that a person can type
 	subject policy.Subject
@@ -53,6 +54,53 @@ type place struct {
 	// doubt says why the one who answers may be another program than the one of the test, "" when
 	// the machine has named it.
 	doubt func(ctx context.Context, t *realtest.Test, spot ask.Spot) string
+}
+
+// EarlierTry is a door that an earlier scan of the target has found open.
+type EarlierTry struct {
+	model.Tried
+	// Installed has the version of each of its flaws that was installed then, by the id of the
+	// finding.
+	Installed map[string]string
+}
+
+// overTime is the reason of a test after the end of the time of its machine.
+const overTime = "the time for this machine was over"
+
+// keep puts the last answer in the place of one that did not come: a limit, the time or the
+// network stood in between, and that says nothing about the door. Without it "Scan again",
+// which is what people press after a repair, would turn a proven Yes into "Not checked". It
+// counts for the flaws whose version is still the one of then, and until a scan asks again.
+func keep(t *model.Tried, last EarlierTry, findings []model.Finding) {
+	if last.Test == "" || last.Version != t.Version {
+		return
+	}
+	var flaws []string
+	for _, id := range t.Flaws {
+		if slices.ContainsFunc(findings, func(f model.Finding) bool {
+			return f.ID == id && f.InstalledVersion != "" && last.Installed[id] == f.InstalledVersion
+		}) {
+			flaws = append(flaws, id)
+		}
+	}
+	if len(flaws) == 0 {
+		return
+	}
+	x := last.Tried
+	x.Title, x.Class, x.Reviewed, x.Flaws, x.Kept = t.Title, t.Class, t.Reviewed, flaws, cmp.Or(cutText(t.Reason, 300), "nobody knows why")
+	if x.Exchange == nil {
+		x.Exchange = []model.Exchange{}
+	}
+	*t = x
+}
+
+// keptSays says behind the words of a test that they are from an earlier scan.
+func keptSays(t model.Tried) string {
+	when := "in an earlier scan"
+	if !t.At.IsZero() {
+		when = "on " + t.At.UTC().Format("2 January 2006, 15:04") + " UTC"
+	}
+	return "That was " + when + ", and it could not be asked again: " + strings.TrimSuffix(t.Kept, ".") + "."
 }
 
 // tries runs the real tests that answer for findings of this target and writes the results
@@ -76,15 +124,15 @@ type trying struct {
 	gone  bool          // whether the connection was lost
 }
 
-// run asks what is not asked yet. Without added it leaves out the tests of the part that may
+// run asks what is not asked yet. Without unread it leaves out the tests of the part that may
 // only add.
-func (y *trying) run(ctx context.Context, tr *model.TargetReport, added bool) {
+func (y *trying) run(ctx context.Context, tr *model.TargetReport, unread bool) {
 	s, p := y.scanner, y.place
 	var list []candidate
 	for _, c := range s.candidates(tr.Findings) {
 		if i := slices.IndexFunc(tr.Tried, func(t model.Tried) bool { return t.Test == c.ID }); i >= 0 {
 			tr.Tried[i].Flaws = c.flaws // more findings can have come since
-		} else if added || !c.Added {
+		} else if unread || !c.Added {
 			list = append(list, c)
 		}
 	}
@@ -92,6 +140,23 @@ func (y *trying) run(ctx context.Context, tr *model.TargetReport, added bool) {
 		return
 	}
 	s.step(tr.Target, StepTry)
+	last := map[string]EarlierTry{}
+	if s.opts.LastTried != nil {
+		for _, x := range s.opts.LastTried(tr.Target) {
+			if x.Result == model.TryOpen && x.Doubt == "" {
+				last[x.Test] = x
+			}
+		}
+	}
+	// A door that was open last time is asked first: somebody may have shut it, and the count of
+	// connections may not last for every test.
+	was := func(c candidate) int {
+		if _, open := last[c.ID]; open {
+			return 1
+		}
+		return 0
+	}
+	slices.SortStableFunc(list, func(a, b candidate) int { return cmp.Or(added(a)-added(b), was(b)-was(a)) })
 	began := time.Now()
 	defer func() { y.left -= time.Since(began) }()
 	tctx, cancel := context.WithTimeout(ctx, max(y.left, 0))
@@ -102,19 +167,30 @@ func (y *trying) run(ctx context.Context, tr *model.TargetReport, added bool) {
 		i := y.n
 		y.n++
 		t := model.Tried{Test: c.ID, Version: c.Version, Title: c.Title, Door: c.Door, Class: c.Class, Result: model.TryNotChecked, Flaws: c.flaws, Reviewed: c.Reviewed(), Exchange: []model.Exchange{}}
+		unasked := true // nobody has asked, or nothing came back
 		switch why := s.held(c, p); {
-		case why != "":
-			t.Reason = why
+		case why != "": // somebody has decided so, or the machine is none to ask
+			t.Reason, unasked = why, false
+		case ctx.Err() != nil:
+			t.Reason = overTime
 		case gone:
 			t.Reason = "the connection to the machine was lost before"
 		case i >= maxTries:
 			t.Reason = fmt.Sprintf("a scan has at most %d real tests for one machine", maxTries)
-		case ctx.Err() != nil:
-			t.Reason = "the time for this machine was over"
 		case tctx.Err() != nil:
 			t.Reason = fmt.Sprintf("the time for real tests, %s for one machine, was over", tryTime)
 		default:
-			s.try(tctx, c, p, &t)
+			unasked = s.try(tctx, c, p, &t)
+			switch {
+			case t.Result != model.TryNotChecked:
+			case ctx.Err() != nil: // the end of the time has closed the connection, and nobody else
+				t.Reason, unasked = overTime, true
+			case p.lost != nil && p.lost() != nil:
+				unasked = true
+			}
+		}
+		if t.Result == model.TryNotChecked && unasked {
+			keep(&t, last[c.ID], tr.Findings)
 		}
 		if t.Reason != "" {
 			t.Reason = cutText(t.Reason, 500)
@@ -125,7 +201,10 @@ func (y *trying) run(ctx context.Context, tr *model.TargetReport, added bool) {
 		tr.Tried = append(tr.Tried, t)
 		if p.lost != nil && !gone {
 			if err := p.lost(); err != nil {
-				gone = true
+				if gone = true; ctx.Err() != nil {
+					tr.Incomplete = append(slices.Clone(tr.Incomplete), "the time for this machine was over while real tests ran. What was read before that counts, and no further test was made")
+					continue
+				}
 				tr.Incomplete = append(slices.Clone(tr.Incomplete), fmt.Sprintf("the connection to the machine was lost while the real test %s ran. What was read before that counts, and no further test was made", c.ID))
 			}
 		}
@@ -221,8 +300,9 @@ func (s *scanner) held(c candidate, p *place) string {
 	return ""
 }
 
-// try puts the questions of one test.
-func (s *scanner) try(ctx context.Context, c candidate, p *place, t *model.Tried) {
+// try puts the questions of one test. unasked is true when a limit, the time or the network has
+// kept the answer away.
+func (s *scanner) try(ctx context.Context, c candidate, p *place, t *model.Tried) (unasked bool) {
 	limit := ask.TestTime
 	if c.TimeS > 0 {
 		limit = min(limit, time.Duration(c.TimeS)*time.Second)
@@ -232,9 +312,9 @@ func (s *scanner) try(ctx context.Context, c candidate, p *place, t *model.Tried
 	var spot ask.Spot
 	if c.At.Place != realtest.PlaceMachine {
 		var why string
-		if spot, why = p.service(ctx, c.Test); why != "" {
+		if spot, why, unasked = p.service(ctx, c.Test); why != "" {
 			t.Reason = why
-			return
+			return unasked
 		}
 	}
 	began := s.opts.Now()
@@ -266,11 +346,14 @@ func (s *scanner) try(ctx context.Context, c candidate, p *place, t *model.Tried
 	case model.TryShut:
 		t.Text = c.Says.Shut
 	default:
-		return
+		return slices.ContainsFunc(t.Exchange, func(x model.Exchange) bool {
+			return slices.Contains([]string{string(realtest.NotAsked), string(realtest.Silent), string(realtest.Refused)}, x.Outcome)
+		})
 	}
 	if p.doubt != nil && spot.Address != "" {
 		t.Doubt = p.doubt(ctx, c.Test, spot)
 	}
+	return false
 }
 
 // Tries puts the steps of a test one after the other, and stops at the first that brings no
@@ -313,6 +396,9 @@ func (s *scanner) conclude(tr *model.TargetReport, found answers) {
 			}
 			if t.Doubt != "" {
 				text += " " + t.Doubt
+			}
+			if t.Kept != "" {
+				text += " " + keptSays(t)
 			}
 			f.Tried = append(f.Tried, model.TriedDoor{Test: t.Test, Door: t.Door, Result: t.Result, Text: text, Reviewed: t.Reviewed})
 			if flaw := tests[t.Test].Flaw(f.ID); t.Result == model.TryOpen && t.Doubt == "" && flaw != nil && flaw.Alone {
@@ -386,7 +472,7 @@ func (s *scanner) hostPlace(t collect.Transport, tr *model.TargetReport, facts *
 	r := &ask.Runner{Ledger: s.opts.ledger(), Rest: s.opts.testRest}
 	p.runner = r
 	r.Machine.Run = func(ctx context.Context, argv []string, limit time.Duration) (*ask.Output, error) {
-		res, err := t.Run(ctx, argv, limit)
+		res, err := t.Run(collect.Fresh(ctx), argv, limit) // whether a door is open now
 		if errors.Is(err, collect.ErrCommandNotFound) {
 			return nil, ask.ErrNoCommand
 		}
@@ -400,8 +486,8 @@ func (s *scanner) hostPlace(t collect.Transport, tr *model.TargetReport, facts *
 	}
 	login, ok := t.(collect.Login)
 	if !ok {
-		p.service = func(context.Context, *realtest.Test) (ask.Spot, string) {
-			return ask.Spot{}, "only a target with ssh:// or a web address has a server that can be asked over the network"
+		p.service = func(context.Context, *realtest.Test) (ask.Spot, string, bool) {
+			return ask.Spot{}, "only a target with ssh:// or a web address has a server that can be asked over the network", false
 		}
 		return p
 	}
@@ -420,6 +506,7 @@ func (s *scanner) hostPlace(t collect.Transport, tr *model.TargetReport, facts *
 	// needs it.
 	var address netip.Addr
 	var listening *model.Facts
+	var asked error // why the machine did not say which address it has
 	same, looked := false, false
 	named := false // whether the machine has named the program of the test at hand
 	owners := map[string]string{}
@@ -443,7 +530,7 @@ func (s *scanner) hostPlace(t collect.Transport, tr *model.TargetReport, facts *
 			return
 		}
 		looked = true
-		address, same = login.SameAddress(ctx)
+		address, same, asked = login.SameAddress(ctx)
 		listening = &model.Facts{Target: facts.Target, OS: facts.OS, Listeners: facts.Listeners}
 		if same && listening.Listeners == nil {
 			if err := collect.Extend(ctx, t, listening, []model.FactRequest{{Fact: model.FactListeners}}); err != nil {
@@ -452,20 +539,23 @@ func (s *scanner) hostPlace(t collect.Transport, tr *model.TargetReport, facts *
 		}
 	}
 	p.subject.Address = login.Address()
-	p.service = func(ctx context.Context, test *realtest.Test) (ask.Spot, string) {
+	p.service = func(ctx context.Context, test *realtest.Test) (ask.Spot, string, bool) {
 		if !slices.ContainsFunc(test.Steps, func(x realtest.Step) bool { return x.Step != realtest.StepSSHHello }) {
-			return ask.Spot{}, "" // the login of the scan has the answer
+			return ask.Spot{}, "", false // the login of the scan has the answer
 		}
 		look(ctx)
-		if !same {
-			return ask.Spot{}, "the machine does not name the address of the login as its own. Somebody translates addresses on the way, and another port there can belong to another machine"
+		switch {
+		case asked != nil:
+			return ask.Spot{}, "the machine could not be asked which address it has", true
+		case !same:
+			return ask.Spot{}, "the machine does not name the address of the login as its own. Somebody translates addresses on the way, and another port there can belong to another machine", false
 		}
 		port, known, why := listener(test, listening.Listeners, address)
 		if why != "" {
-			return ask.Spot{}, why
+			return ask.Spot{}, why, listening.Listeners == nil
 		}
 		named = known
-		return ask.Spot{Address: netip.AddrPortFrom(address, uint16(port)).String(), Host: p.hostName(tr.Target), TLS: port == 443 || port == 8443}, ""
+		return ask.Spot{Address: netip.AddrPortFrom(address, uint16(port)).String(), Host: p.hostName(tr.Target), TLS: port == 443 || port == 8443}, "", false
 	}
 	return p
 }
@@ -571,15 +661,15 @@ func (s *scanner) webPlace(ctx context.Context, target string) *place {
 		u = &url.URL{}
 	}
 	p.subject.Address = s.address(ctx, u.Hostname())
-	p.service = func(_ context.Context, test *realtest.Test) (ask.Spot, string) {
+	p.service = func(_ context.Context, test *realtest.Test) (ask.Spot, string, bool) {
 		if p.runner.Machine.Dial == nil {
-			return ask.Spot{}, "the scan has no connection that it may use for it"
+			return ask.Spot{}, "the scan has no connection that it may use for it", false
 		}
 		if test.At.Place != realtest.PlaceWeb || u.Hostname() == "" {
-			return ask.Spot{}, "a web address is asked only as a web server"
+			return ask.Spot{}, "a web address is asked only as a web server", false
 		}
 		if !p.subject.Address.IsValid() {
-			return ask.Spot{}, "the name has no address that the scanner may connect to"
+			return ask.Spot{}, "the name has no address that the scanner may connect to", true
 		}
 		port := u.Port()
 		if port == "" {
@@ -587,12 +677,12 @@ func (s *scanner) webPlace(ctx context.Context, target string) *place {
 		}
 		n, _ := strconv.Atoi(port)
 		if slices.Contains(sweep.IndustrialPorts(), n) || slices.Contains(sweep.PrinterPorts(), n) {
-			return ask.Spot{}, "the port is one of machine controls and printers, which are not tested"
+			return ask.Spot{}, "the port is one of machine controls and printers, which are not tested", false
 		}
 		if u.Scheme != "https" && slices.ContainsFunc(test.Steps, func(x realtest.Step) bool { return x.Step == realtest.StepTLSHello }) {
-			return ask.Spot{}, "the address is one without TLS"
+			return ask.Spot{}, "the address is one without TLS", false
 		}
-		return ask.Spot{Address: net.JoinHostPort(p.subject.Address.String(), port), Host: p.hostName(target), TLS: u.Scheme == "https"}, ""
+		return ask.Spot{Address: net.JoinHostPort(p.subject.Address.String(), port), Host: p.hostName(target), TLS: u.Scheme == "https"}, "", false
 	}
 	return p
 }

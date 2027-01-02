@@ -25,6 +25,7 @@ type cvePage struct {
 	// Head says how many machines have it, and NoData that nothing names the number.
 	Head          string
 	NoData        bool
+	NoContent     bool // nobody can say so yet
 	Watching      bool
 	Groups        []cveGroup
 	Fix           *Button
@@ -99,13 +100,28 @@ func (s *Server) cvePage(w http.ResponseWriter, r *Request) error {
 			return err
 		}
 	}
-	if missing := x.Attacks.Missing; missing != "" {
+	if missing := x.Attacks.Missing; missing != "" && x.Known { // the page says already that nobody knows the number
 		page.AttackMissing = sentence(core.AttacksMissingText(missing))
 	}
 	show := r.URL.Query().Get("show")
 	switch {
 	case !x.Known:
-		page.NoData = true
+		status, err := services.Content.Status(ctx, p)
+		if err != nil {
+			return err
+		}
+		if status.Active {
+			page.NoData = true
+			break
+		}
+		// Without content nobody can say that there is no data about the number.
+		page.NoContent = true
+		page.Nothing = &Empty{Icon: "layers", Head: "The detection content is not loaded yet", Text: "Update it in the settings, then this page knows about the number."}
+		if status.Loading {
+			page.Nothing.Text = "That takes a moment after a start. Open this page again then."
+		} else if s.mayOpen(p, "/settings/content") {
+			page.Nothing.Actions = []Button{{Href: "/settings/content", Text: "Detection content", Icon: "layers"}}
+		}
 	case x.Machines == 0:
 		page.Nothing = &Empty{Icon: "machines", Head: "No machine yet"}
 	default:
@@ -210,7 +226,7 @@ func (s *Server) cveRow(ctx context.Context, r *Request, m core.CVEMachine) (cve
 	case m.Paused:
 		row.Why = join(row.Why, "paused, read "+atTime(r.Now, m.CheckedAt))
 	case m.FindingID != "" && m.Trouble != core.TroubleNone, !m.CheckedAt.IsZero() && m.Mark == model.MarkHas && daysFrom(r.Now, m.CheckedAt) < 0:
-		row.Why = join(row.Why, "read "+atTime(r.Now, m.CheckedAt))
+		row.Why = join(row.Why, "read "+atTime(r.Now, m.CheckedAt)) + sinceThen(m.Trouble)
 	}
 	return row, nil
 }

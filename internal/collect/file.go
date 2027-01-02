@@ -40,14 +40,17 @@ func (c *collector) collectFile(ctx context.Context, r model.FactRequest) error 
 		c.unknown(unknownPath, why(err))
 		return nil
 	}
-	fi, err := c.t.Stat(ctx, resolved)
-	if err != nil {
-		if isNotExist(err) {
-			set(model.FileFact{Exists: false})
+	known, ok := c.memo.stats[r.Path]
+	fi := known.value
+	if !ok || fi.Mode == 0 { // the memory of a file that was read has no mode
+		if fi, err = c.t.Stat(ctx, resolved); err != nil {
+			if isNotExist(err) {
+				set(model.FileFact{Exists: false})
+				return nil
+			}
+			c.unknown(unknownPath, why(err))
 			return nil
 		}
-		c.unknown(unknownPath, why(err))
-		return nil
 	}
 	size := fi.Size
 	if size < 0 {

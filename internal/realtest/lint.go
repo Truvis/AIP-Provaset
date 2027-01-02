@@ -253,12 +253,11 @@ var programs = regexp.MustCompile(`(?i)\.(cgi|fcgi|sh|bash|pl|py|rb|exe|dll|bat|
 // hump is the place inside of a word where a new one begins: "rebootNow".
 var hump = regexp.MustCompile(`([a-z0-9])([A-Z])`)
 
-// pages are the paths that a test may ask for with GET and HEAD although no person has read
+// pages are the paths that a test may ask for, whatever its method, although no person has read
 // it. No list of bad words holds off every path that does something, so for a file that
 // nobody has looked at the way round counts: only what stands here. Beside the first page these
 // are the pages of docs/research/real-tests.md that show something without a login and without a
-// value. A new one needs a new engine, like a new phrase. OPTIONS runs nothing of an
-// application, and is free.
+// value. A new one needs a new engine, like a new phrase.
 var pages = []string{
 	"/", "/robots.txt", "/favicon.ico",
 	"/api/org",                 // Grafana: the organisation of who asks
@@ -276,10 +275,11 @@ var pages = []string{
 }
 
 // Unlisted returns the first path of a test that only a person can let through, "" when there
-// is none.
+// is none. OPTIONS is no exception: an application that does not look at the method runs all the
+// same, and started a backup in the lab. "*" is about the server and reaches none.
 func Unlisted(steps []Step) string {
 	for _, s := range steps {
-		if s.Step == StepHTTP && s.Method != "OPTIONS" && !slices.Contains(pages, s.Path) {
+		if s.Step == StepHTTP && s.Path != "*" && !slices.Contains(pages, s.Path) {
 			return s.Path
 		}
 	}

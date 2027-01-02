@@ -805,6 +805,21 @@ func (b *builder) versionTailAfter() string {
 	return ""
 }
 
+// appliesWords are the five answers of the pages, for all open findings of a report. It is "" in
+// a report that was made before they were kept.
+func appliesWords(a core.AnswerCounts) string {
+	if a.Total() == 0 {
+		return ""
+	}
+	var out []string
+	for _, x := range core.Answers() {
+		if n := a.Get(x); n > 0 {
+			out = append(out, lowerFirst(x.Word())+" "+num(n))
+		}
+	}
+	return "Do they apply here? " + strings.ToUpper(out[0][:1]) + out[0][1:] + strings.Join(append([]string{""}, out[1:]...), ", ") + "."
+}
+
 // unknown stands in place of a number that nobody has.
 const unknown = "Unknown"
 
@@ -856,7 +871,7 @@ func (b *builder) executiveAnswer() []Block {
 	}
 	version := ""
 	if f.ByVersion > 0 {
-		version = num(f.ByVersion) + " " + is(f.ByVersion, "finding is", "findings are") + " exposed by version alone: no setting was looked at."
+		version = num(f.ByVersion) + " " + is(f.ByVersion, "finding is", "findings are") + " known from the installed version, and no single check has proven " + is(f.ByVersion, "it", "them") + "."
 		if f.Exposed > 0 { // more than those of the sentence before
 			version = strings.Replace(version, " finding", " more finding", 1)
 		}
@@ -866,6 +881,8 @@ func (b *builder) executiveAnswer() []Block {
 		// hide that there are others.
 		version = strings.TrimSpace(version + " Of the open findings that are not known to be exposed, " + num(n) + " " + is(n, "has a flaw", "have a flaw") + " that attackers use.")
 	}
+	says := appliesWords(f.Applies)
+	version = strings.TrimSpace(says + " " + version)
 	filter := b.onlyWhat()
 	remark := ""
 	var out []Block
@@ -876,6 +893,9 @@ func (b *builder) executiveAnswer() []Block {
 		earlier := "Nothing is known about them."
 		if f.Open > 0 {
 			earlier = count(f.Open, "finding") + " of earlier scans " + is(f.Open, "is", "are") + " still open, " + num(f.Exposed) + " of them exposed."
+			if says != "" {
+				earlier = count(f.Open, "finding") + " of earlier scans " + is(f.Open, "is", "are") + " still open. " + says
+			}
 		}
 		out = answer("No machine was checked.", "This report cannot say what is exposed now.", earlier)
 	case b.doc.Content.Stale || !b.doc.Content.Known:
@@ -894,7 +914,13 @@ func (b *builder) executiveAnswer() []Block {
 		if unknown > 0 {
 			u = "For " + num(unknown) + " it is not known whether they are, because a value or the vendor data is missing."
 		}
-		out = answer(count(f.Open, "finding")+" "+is(f.Open, "is", "are")+" open, and none is known to be exposed.", version, gap, u, b.notCheckedTail(), filter)
+		head := count(f.Open, "finding") + " " + is(f.Open, "is", "are") + " open, and none is known to be exposed."
+		if a := f.Applies; a.Yes > 0 {
+			head = count(f.Open, "finding") + " " + is(f.Open, "is", "are") + " open, and " + num(a.Yes) + " of them " + is(a.Yes, "applies", "apply") + " here."
+		} else if a.Total() > 0 {
+			head = count(f.Open, "finding") + " " + is(f.Open, "is", "are") + " open, and none is known to apply here."
+		}
+		out = answer(head, version, gap, u, b.notCheckedTail(), filter)
 	case m.NotChecked() > 0:
 		out = answer("No open findings on the "+count(m.Checked, "machine")+" that "+is(m.Checked, "was", "were")+" checked.", "Nothing is known about "+is(m.NotChecked(), "1 other machine", num(m.NotChecked())+" others")+", because no scan of "+is(m.NotChecked(), "it", "them")+" worked lately.", b.versionTail(), filter)
 	case m.Undecided == m.Checked:

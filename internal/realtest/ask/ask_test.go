@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -473,7 +474,7 @@ func TestLimits(t *testing.T) {
 			t.Errorf("connection %d: %+v", i+1, a)
 		}
 	}
-	// Another scan of the same address shares the ledger, whatever the port.
+	// Another scan of the same address shares the ledger.
 	now := time.Now()
 	l := &Ledger{Now: func() time.Time { return now }}
 	count := 0
@@ -491,8 +492,15 @@ func TestLimits(t *testing.T) {
 	if count != MaxConnections {
 		t.Errorf("%d connections in ten minutes", count)
 	}
+	// Another port of the same address has five of its own, so that a second scan can ask the same
+	// again. Ten are all that one address gets.
+	for i := range 7 {
+		if err := l.take("127.0.0.1:" + strconv.Itoa(6000+i%2)); (err == nil) != (i < 5) {
+			t.Errorf("connection %d to other ports: %v", i+1, err)
+		}
+	}
 	now = now.Add(ledgerSpan)
-	if err := l.take("127.0.0.1"); err != nil {
+	if err := l.take("127.0.0.1:6000"); err != nil {
 		t.Errorf("after ten minutes: %v", err)
 	}
 	// The rest between two connections.

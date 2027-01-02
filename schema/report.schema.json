@@ -157,6 +157,7 @@
         "to": {"type": "string", "maxLength": 300},
         "at": {"$ref": "facts.schema.json#/$defs/timestamp"},
         "took_ms": {"$ref": "#/$defs/count"},
+        "kept": {"description": "Why it could not be asked again. The result and the time are then those of an earlier scan.", "type": "string", "minLength": 1, "maxLength": 500},
         "exchange": {
           "type": "array",
           "maxItems": 4,
@@ -331,7 +332,7 @@
           "required": ["answer", "why"],
           "properties": {
             "answer": {"$ref": "#/$defs/answer"},
-            "why": {"description": "One short reason.", "type": "string", "maxLength": 100},
+            "why": {"description": "One short reason. Behind only_if it is what would have to be so, with what was read in brackets.", "type": "string", "maxLength": 200},
             "takes": {"description": "The conditions by their id in conditions of the target. All have to be there. In an entry with several names one is enough.", "type": "array", "items": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/condition_id"}}},
             "needs": {"description": "What somebody needs to use the flaw, in the words of its reader. It is about the flaw and not about the machine.", "type": "string", "maxLength": 300}
           }
@@ -456,6 +457,7 @@
         "proven": {"description": "Somebody has shown, in a lab or by code, that the flaw is shut out without the condition.", "type": "boolean"},
         "shut_by": {"description": "What shuts it.", "type": "string", "maxLength": 200},
         "keep": {"description": "What has to stay as it is.", "type": "string", "maxLength": 300},
+        "value": {"description": "What was read about the setting itself, when a real test went through it.", "type": "string", "minLength": 1, "maxLength": 400},
         "tried": {"description": "A real test went through it, and read is what the test says (SPEC section 7.8). reviewed: a person has read the test. automatic: nobody has.", "enum": ["reviewed", "automatic"]},
         "flaws": {"description": "How many findings of the machine take it.", "$ref": "#/$defs/count"}
       }
@@ -496,7 +498,7 @@
         "counts": {"description": "At least one flaw counts.", "type": "boolean"},
         "answer": {"description": "The most urgent answer of a flaw of the entry.", "$ref": "#/$defs/answer"},
         "applies": {"$ref": "#/$defs/answer_counts"},
-        "why": {"description": "The reason, for an entry with one flaw.", "type": "string", "maxLength": 100},
+        "why": {"description": "The reason, for an entry with one flaw.", "type": "string", "maxLength": 200},
         "shut_by": {
           "description": "Steps that shut flaws out before an update is there.",
           "type": "array",

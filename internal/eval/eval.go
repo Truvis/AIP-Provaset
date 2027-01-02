@@ -241,6 +241,10 @@ func EvaluateContext(ctx context.Context, det *model.Detection, facts *model.Fac
 		finding.MatchedRow = &row
 		finding.FixedVersion = row.Fixed
 	}
+	if decision.about != nil {
+		row := *decision.about
+		finding.Origin = &model.RowOrigin{Row: &row}
+	}
 
 	ctx, cancel := context.WithTimeoutCause(ctx, MaxEvalTime, fmt.Errorf("no result after %s", MaxEvalTime))
 	defer cancel()
@@ -318,6 +322,7 @@ func EvaluateContext(ctx context.Context, det *model.Detection, facts *model.Fac
 		finding.Notes[i] = truncate(note, maxNoteLen)
 	}
 	finding.Normalize()
+	finding.Reason = model.ReasonOf(finding, det)
 	traceVerdict(opts.Trace, begin, finding)
 	return finding, nil
 }
@@ -384,16 +389,22 @@ func truncate(s string, max int) string {
 
 func isRuneStart(b byte) bool { return b&0xC0 != 0x80 }
 
-// dedupeEvidence keeps the first value recorded for each path.
+// dedupeEvidence keeps the first value recorded for each path. That something is set says
+// less than what it is set to, so a value takes the place of a "true".
 func dedupeEvidence(in []model.FactValue) []model.FactValue {
-	seen := map[string]bool{}
+	at := map[string]int{}
 	var out []model.FactValue
 	for _, e := range in {
-		if seen[e.Path] {
+		i, seen := at[e.Path]
+		if !seen {
+			at[e.Path] = len(out)
+			out = append(out, e)
 			continue
 		}
-		seen[e.Path] = true
-		out = append(out, e)
+		_, more := e.Value.(bool)
+		if set, only := out[i].Value.(bool); only && set && !more {
+			out[i] = e
+		}
 	}
 	return out
 }

@@ -243,6 +243,12 @@ func AttacksMissingText(missing string) string {
 		return "the lists about attacks are too old"
 	case model.AttackUnread:
 		return "a line of a list about attacks could not be read"
+	case model.AttackNotNamed: // the lists are there
+		return "the content does not name this flaw, so nobody has looked for attacks"
+	case model.AttackNoContent:
+		return "the detection content is not loaded yet"
+	case model.AttackTooNew:
+		return "the flaw is newer than the lists about attacks"
 	}
 	return "the content has no lists about attacks"
 }

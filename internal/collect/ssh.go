@@ -467,7 +467,7 @@ func (s *sshTransport) runCapped(ctx context.Context, argv []string, maxOut int6
 // run is the one way in which a command goes to the machine. What keeps the
 // machine from harm and the scan from a wrong picture belongs here.
 func (s *sshTransport) run(ctx context.Context, argv []string, timeout time.Duration, maxOut int64) (*CommandResult, error) {
-	return s.limit.run(ctx, argv, timeout, maxOut, s.send)
+	return through(ctx, s, argv, maxOut, func() (*CommandResult, error) { return s.limit.run(ctx, argv, timeout, maxOut, s.send) })
 }
 
 func (s *sshTransport) send(ctx context.Context, prefix, argv []string, timeout time.Duration, maxOut int64) (*CommandResult, error) {

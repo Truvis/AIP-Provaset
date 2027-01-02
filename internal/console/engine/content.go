@@ -170,6 +170,11 @@ type activeSet struct {
 	// kinds is what there is of each kind of version data, made when it is asked for the
 	// first time.
 	kinds func() []model.DataKindState
+	// flaws are the last CVEs that somebody has asked for: see Content.Flaw.
+	flaws struct {
+		sync.Mutex
+		byID map[string]knownFlaw
+	}
 }
 
 func newActiveSet(set *content.Set, since time.Time, catalogue *content.Catalogue) *activeSet {

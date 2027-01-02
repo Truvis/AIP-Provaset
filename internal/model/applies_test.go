@@ -7,11 +7,22 @@ func TestChangedFrom(t *testing.T) {
 	read := func(shape string, state ConditionState, text string) ConditionRead {
 		return ConditionRead{ID: "x", Shape: shape, State: state, Read: text}
 	}
+	tried := func(c ConditionRead, value string) ConditionRead {
+		c.Tried, c.Value = TriedAutomatic, value
+		return c
+	}
 	for _, c := range []struct {
 		what     string
 		old, now ConditionRead
 		want     bool
 	}{
+		// A door was opened, a flaw went from Protected to Yes, and the history said nothing.
+		{"opened, and a test got in since", read("kernel-setting", ConditionNotThere, "io_uring_disabled 2"), tried(read("kernel-setting", ConditionThere, "io_uring_disabled 0"), "io_uring_disabled 0"), true},
+		{"shut, and the test did not get in any more", tried(read("kernel-setting", ConditionThere, "io_uring_disabled 0"), "io_uring_disabled 0"), read("kernel-setting", ConditionNotThere, "io_uring_disabled 2"), true},
+		{"a test got in against the same setting", read("kernel-setting", ConditionNotThere, "io_uring_disabled 2"), tried(read("kernel-setting", ConditionThere, "io_uring_disabled 2 was read, and a test got in"), "io_uring_disabled 2"), false},
+		{"both times with a test, and nobody knows which wins", tried(read("kernel-setting", ConditionNotRead, "two words"), "x 2"), tried(read("kernel-setting", ConditionThere, "x 0"), "x 0"), true},
+		{"the test says it alone", read("kernel-setting", ConditionNotThere, "x 2"), tried(read("kernel-setting", ConditionThere, "the door was open"), ""), false},
+		{"a part that a test has loaded", read("kernel-module", ConditionThere, "every account can have sctp loaded"), tried(read("kernel-module", ConditionThere, "sctp is loaded"), "sctp is loaded"), false},
 		{"another value that lets it in", read("kernel-setting", ConditionThere, "perf 2"), read("kernel-setting", ConditionThere, "perf 1"), true},
 		{"the same value", read("kernel-setting", ConditionThere, "perf 2"), read("kernel-setting", ConditionThere, "perf 2"), false},
 		{"an account has had it loaded", read("kernel-module", ConditionThere, "every account can have sctp loaded"), read("kernel-module", ConditionThere, "sctp is loaded"), false},

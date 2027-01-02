@@ -232,6 +232,9 @@ func (w *World) addFinding(m *machine, r model.Finding, first time.Time, origin 
 	if m.Kind != core.AccessWeb {
 		r.InUse = sampleUse(r)
 	}
+	if d != nil && origin == core.OriginDetection {
+		r.Reason = model.ReasonOf(&r, d)
+	}
 	r.Applies = m.answer(r)
 	f.InUse, f.Applies = r.InUse, r.Applies
 	if d != nil {

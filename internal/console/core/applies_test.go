@@ -14,7 +14,7 @@ func TestJudge(t *testing.T) {
 	there := AppliesCondition{State: ConditionThere, Needs: "sshd waits for logins", Read: "Port 22"}
 	setting := AppliesCondition{State: ConditionNotThere, Proven: true, Word: AnswerProtected, Read: "LoginGraceTime 0"}
 	unused := AppliesCondition{State: ConditionNotThere, Proven: true, Word: AnswerNotInUse, Read: "Not running"}
-	claimed := AppliesCondition{State: ConditionNotThere, Word: AnswerProtected, Read: "LoginGraceTime 0"}
+	claimed := AppliesCondition{State: ConditionNotThere, Word: AnswerProtected, Needs: "LoginGraceTime is not 0 for every ssh server", Read: "LoginGraceTime 0"}
 	unread := AppliesCondition{State: ConditionNotRead, Needs: "Logins with GSSAPI are on", Read: "sshd_config could not be opened"}
 	person := AppliesCondition{State: ConditionPerson, Needs: "Somebody unpacks a strange archive"}
 	step := AppliesCondition{State: ConditionThere, Needs: "Accounts may make a network of their own", Read: "unprivileged_userns_clone 1", ShutBy: "kernel.unprivileged_userns_clone=0"}
@@ -29,12 +29,12 @@ func TestJudge(t *testing.T) {
 		{"nothing is known", nil, AnswerNotChecked, ""},
 		{"a proven setting stands in the way", []AppliesCondition{version, there, setting}, AnswerProtected, "LoginGraceTime 0"},
 		{"proven that nothing uses it", []AppliesCondition{version, unused}, AnswerNotInUse, "Not running"},
-		{"in the way, and nobody has shown that it protects", []AppliesCondition{version, there, claimed}, AnswerOnlyIf, "LoginGraceTime 0"},
+		{"in the way, and nobody has shown that it protects", []AppliesCondition{version, there, claimed}, AnswerOnlyIf, "LoginGraceTime is not 0 for every ssh server (read: LoginGraceTime 0)"},
 		{"a condition was not read", []AppliesCondition{version, there, unread}, AnswerNotChecked, "sshd_config could not be opened"},
 		{"somebody has to do something", []AppliesCondition{version, there, person}, AnswerOnlyIf, "Somebody unpacks a strange archive"},
 		{"what is proven decides before what was not read", []AppliesCondition{version, unread, setting}, AnswerProtected, "LoginGraceTime 0"},
 		{"not read comes before a person", []AppliesCondition{version, person, unread}, AnswerNotChecked, "sshd_config could not be opened"},
-		{"a proof without a word is none", []AppliesCondition{version, {State: ConditionNotThere, Proven: true, Read: "x"}}, AnswerOnlyIf, "x"},
+		{"a proof without a word is none", []AppliesCondition{version, {State: ConditionNotThere, Proven: true, Needs: "A program uses it", Read: "x"}}, AnswerOnlyIf, "a program uses it (read: x)"},
 	} {
 		if got := AnswerOfLines(tc.in); got.Answer != tc.want || got.Why != tc.why {
 			t.Errorf("%s: %s %q, want %s %q", tc.name, got.Answer, got.Why, tc.want, tc.why)
@@ -172,6 +172,49 @@ func TestTitleOfEachKind(t *testing.T) {
 		x.v.say("")
 		if x.v.Title != x.title || x.v.Do != x.do {
 			t.Errorf("%s: %q, %q, want %q, %q", x.v.Fix.Kind, x.v.Title, x.v.Do, x.title, x.do)
+		}
+	}
+}
+
+// A file that was read and does not have the setting is no file that could not be opened:
+// whoever gives the scanner more rights for it has worked for nothing. The answer stays open.
+func TestASettingThatIsNotInItsFile(t *testing.T) {
+	const file = "/etc/ssh/ssh_config"
+	det := &model.Detection{Summary: "Only with VerifyHostKeyDNS.", Exposure: &model.Condition{Expr: `kv["` + file + `"]["verifyhostkeydns"][0] == "yes"`, Description: "True when VerifyHostKeyDNS is on."}}
+	f := Finding{Verdict: model.VerdictAffectedExposureUnknown, Basis: model.BasisExposureUnknown, Origin: OriginDetection, InstalledVersion: "1", Fix: Fix{Kind: FixUpdate, Package: "openssh"}}
+	r := &model.Finding{Verdict: f.Verdict, Basis: f.Basis, MissingFacts: []string{"kv." + file}, Evidence: []model.FactValue{{Path: "kv." + file + ".verifyhostkeydns", Value: false}}}
+	for _, x := range []struct {
+		name    string
+		missing []string
+		read    []model.FactValue
+		want    string
+		command bool
+	}{
+		{"read, and not in it", r.MissingFacts, r.Evidence, "VerifyHostKeyDNS is not set in " + file + ". What counts then is not known", false},
+		{"not read", r.MissingFacts, nil, file + " could not be opened", true},
+		{"one of two was not read", []string{"kv." + file, "kv./etc/ssh/other.x"}, r.Evidence, "/etc/ssh/other could not be opened", true},
+	} {
+		r.MissingFacts, r.Evidence = x.missing, x.read
+		list := ConditionsOf(f, r, det, "provaset", nil)
+		a := AnswerOfLines(list)
+		if a.Answer != AnswerNotChecked || a.Why != x.want || (list[1].Command != "") != x.command {
+			t.Errorf("%s: %s, %q, command %q", x.name, a.Answer, a.Why, list[1].Command)
+		}
+	}
+}
+
+// Who has installed the update and not restarted the program reads that, and not that a
+// version could not be compared.
+func TestWhatIsLeftIsTheReason(t *testing.T) {
+	for kind, want := range map[FixKind]string{FixRestart: "The update is installed, the old version still runs", FixStop: "The package is gone, and its program still runs", FixBuild: "The version could not be compared"} {
+		f := Finding{Verdict: model.VerdictVersionUnknown, Origin: OriginDetection, Fix: Fix{Kind: kind, Package: "openssh"}}
+		list := ConditionsOf(f, &model.Finding{Verdict: f.Verdict, Notes: []string{"openssh-client 3 and sshd are not the same"}}, nil, "", nil)
+		f.Applies = &model.Applies{Answer: AnswerNotChecked, Why: "The version could not be compared"} // as the scan says it
+		if got := Explain(f, nil).Why; got != want {
+			t.Errorf("%s: a page without the lines says %q, want %q", kind, got, want)
+		}
+		if a := Explain(f, list); a.Answer != AnswerNotChecked || a.Why != want || list[0].Read == "" {
+			t.Errorf("%s: %s, %q, read %q", kind, a.Answer, a.Why, list[0].Read)
 		}
 	}
 }

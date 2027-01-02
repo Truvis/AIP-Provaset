@@ -238,6 +238,6 @@ note_run "signed and loaded $count detections"
 say ""
 say "Done. Scans use the new content from now on."
 if [ -e "$DATA_DIR/console/console.yaml" ]; then
-    say "The web console takes it within 70 minutes, or at once with \"Get new content now\" under Settings, Detection content."
+    say "The web console takes it within 70 minutes, or at once with \"Update now\" under Settings, Detection content."
 fi
 say "It is good for $CONTENT_DAYS days. After that, run this script again."

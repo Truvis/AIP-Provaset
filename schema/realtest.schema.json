@@ -33,7 +33,7 @@
     "provenance": {"$ref": "#/$defs/provenance"}
   },
   "$defs": {
-    "pages": {"description": "The paths that a test may ask for with GET and HEAD although no person has read it. The same list as in internal/realtest/lint.go.", "enum": ["/", "/robots.txt", "/favicon.ico", "/api/org", "/api/v1/settings", "/app", "/axis/services", "/cpmws/", "/fmi/xml/fmresultset.dtd", "/info/", "/jsonapi", "/mcp/", "/pa", "/rps/", "/surveys/"]},
+    "pages": {"description": "The paths that a test may ask for although no person has read it. The same list as in internal/realtest/lint.go.", "enum": ["/", "/robots.txt", "/favicon.ico", "/api/org", "/api/v1/settings", "/app", "/axis/services", "/cpmws/", "/fmi/xml/fmresultset.dtd", "/info/", "/jsonapi", "/mcp/", "/pa", "/rps/", "/surveys/"]},
     "name": {"type": "string", "minLength": 3, "maxLength": 60, "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
     "word": {"description": "One word of an answer.", "type": "string", "pattern": "^[!-~]{1,100}$"},
     "sentence": {"description": "One plain line for people, in letters that everybody can tell apart (ASCII).", "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[ -~]+$"},

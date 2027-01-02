@@ -48,7 +48,8 @@ module.exports = async ({ ok, visit }) => {
   await v.tab.click(".sure > summary"); ok(await v.seen(".sure .btn.bad"), "to delete it asks once more, in place"); await v.press(".sure .btn.bad"); ok(/linux-shop is deleted/.test(await v.text(".said")), "deleted");
 
   // A key that somebody has refused: the page says so, and an administrator can take it back.
-  await v.to("/settings/logins/host-keys"); await v.press("tr:has-text('dr-standby-01') a.btn"); await v.press("button[value=refuse]");
+  await v.to("/settings/logins/host-keys"); ok(await v.seen("button[value=approve]"), "the button that approves the chosen host keys is there");
+  await v.press("tr:has-text('dr-standby-01') a.btn"); await v.press("button[value=refuse]");
   await v.to("/settings/logins/host-keys"); ok(/dr-standby-01.*Refused/.test((await v.texts("tr")).join(" | ")), "a refused host key is in the list with its state");
   await v.press("a.row:has-text('dr-standby-01')"); ok(/This host key was refused/.test(await v.text("main")) && !/waits for you/.test(await v.text("main")), "and its page says what was decided");
   await v.press(".empty a.btn"); await v.tab.fill("[name=why]", "Read from its screen"); await v.press(".df .btn.main"); ok(/dr-standby-01 is approved/.test(await v.text(".said")), "and the refusal is taken back");

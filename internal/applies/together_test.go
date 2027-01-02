@@ -1,6 +1,7 @@
 package applies
 
 import (
+	"slices"
 	"testing"
 
 	"provaset/internal/model"
@@ -42,6 +43,11 @@ func TestEverythingTogether(t *testing.T) {
 		{[]Opened{{Door: "some-door", Seen: "it was open", Reviewed: true, Alone: []string{"CVE-2099-9999", "CVE-2099-0001", "CVE-2099-0009"}}}, model.TrialRead},
 	}
 	lines := map[string]model.Answer{"9999": "", "0001": model.AnswerProtected, "0009": model.AnswerOnlyIf} // no line, one with a proven setting that is shut, one with a person
+	// What else has the same flaw on the machine. No line is about it, so nobody has read it, and
+	// what a line says about the first package is no answer for it.
+	others := [][]model.AffectedPackage{nil,
+		{{Ecosystem: model.EcosystemDeb, Source: "curl", Package: "curl", InstalledVersion: "8.0"}},
+		{{Ecosystem: "program", Source: "linux", Package: "linux", InstalledVersion: "6.12.122-1", Place: "/opt/linux"}}}
 	seen := 0
 	for _, kind := range []model.FindingKind{model.FindingRows, model.FindingDetection} {
 		for _, v := range model.Verdicts() {
@@ -53,72 +59,83 @@ func TestEverythingTogether(t *testing.T) {
 					for _, trial := range trials {
 						for _, unread := range []string{"", "a fact", "a setting"} {
 							for _, x := range uses {
-								for line, says := range lines {
-									f := finding("CVE-2099-"+line, x.u)
-									f.Kind, f.Verdict, f.Basis, f.Reviewed, f.Tier = kind, v, basis, proven, map[bool]model.Tier{true: model.TierT1, false: model.TierT3}[proven]
-									switch unread {
-									case "a fact":
-										f.MissingFacts = []string{"sshd.logingracetime"}
-									case "a setting":
-										f.Notes = []string{"mitigation timeout could not be evaluated: unknown facts: sshd.logingracetime"}
-									}
-									// The rule in other words.
-									var want model.Answer
-									word := model.AnswerNotInUse
-									if basis == model.BasisMitigationApplied {
-										word = model.AnswerProtected
-									}
-									missing := unread == "a fact" || unread == "a setting" && v == model.VerdictExposed
-									switch {
-									case v == model.VerdictVersionUnknown || v == model.VerdictPotential:
-										want = model.AnswerNotChecked
-									case basis == model.BasisPlatformEOL:
-										want = model.AnswerYes
-									case v == model.VerdictAffectedNotExposed && proven:
-										want = word
-									case v == model.VerdictAffectedNotExposed:
-										want = model.AnswerOnlyIf
-									case v == model.VerdictAffectedExposureUnknown:
-										if want = model.AnswerNotChecked; x.says == model.AnswerOnlyIf {
-											want = model.AnswerOnlyIf
+								for line, read := range lines {
+									for _, other := range others {
+										f := finding("CVE-2099-"+line, x.u)
+										f.Affected = append(f.Affected, other...)
+										f.Kind, f.Verdict, f.Basis, f.Reviewed, f.Tier = kind, v, basis, proven, map[bool]model.Tier{true: model.TierT1, false: model.TierT3}[proven]
+										switch unread {
+										case "a fact":
+											f.MissingFacts = []string{"sshd.logingracetime"}
+										case "a setting":
+											f.Notes = []string{"mitigation timeout could not be evaluated: unknown facts: sshd.logingracetime"}
 										}
-									case missing:
-										want = model.AnswerNotChecked
-									case basis == model.BasisConditionMet:
-										want = model.AnswerYes
-									case says != "": // somebody has read the flaw
-										want = says
-									case kind == model.FindingDetection && basis == model.BasisUnconditional:
-										if want = model.AnswerYes; x.says == model.AnswerOnlyIf {
-											want = model.AnswerOnlyIf
+										missing := unread == "a fact" || unread == "a setting" && v == model.VerdictExposed
+										// The rule in other words, for one package. says is what its line says.
+										rule := func(says model.Answer) (want model.Answer) {
+											word := model.AnswerNotInUse
+											if basis == model.BasisMitigationApplied {
+												word = model.AnswerProtected
+											}
+											switch {
+											case v == model.VerdictVersionUnknown || v == model.VerdictPotential:
+												want = model.AnswerNotChecked
+											case basis == model.BasisPlatformEOL:
+												want = model.AnswerYes
+											case v == model.VerdictAffectedNotExposed && proven:
+												want = word
+											case v == model.VerdictAffectedNotExposed:
+												want = model.AnswerOnlyIf
+											case v == model.VerdictAffectedExposureUnknown:
+												if want = model.AnswerNotChecked; x.says == model.AnswerOnlyIf {
+													want = model.AnswerOnlyIf
+												}
+											case missing:
+												want = model.AnswerNotChecked
+											case basis == model.BasisConditionMet:
+												want = model.AnswerYes
+											case says != "": // somebody has read the flaw
+												want = says
+											case kind == model.FindingDetection && basis == model.BasisUnconditional:
+												if want = model.AnswerYes; x.says == model.AnswerOnlyIf {
+													want = model.AnswerOnlyIf
+												}
+											default:
+												want = x.says
+											}
+											if early := v == model.VerdictVersionUnknown || v == model.VerdictPotential || basis == model.BasisPlatformEOL; x.shut && !early && want.Counts() {
+												want = x.says // proven for this machine, whatever else is there
+											} else if x.shut && !early && v == model.VerdictExposed && !missing && basis != model.BasisConditionMet && says == model.AnswerProtected {
+												want = x.says // both are proven, and what belongs to the machine stands first
+											}
+											if trial.read != model.TrialNone && v == model.VerdictExposed && basis != model.BasisPlatformEOL {
+												// What says no is what is proven for this machine, and for a flaw without a
+												// condition of its own also what its line says and that it did not run.
+												own := basis == model.BasisConditionMet || missing
+												no := x.shut || !own && (says == model.AnswerProtected || says == "" && x.says == model.AnswerOnlyIf)
+												if want = model.AnswerYes; trial.read == model.TrialUnread && no {
+													want = model.AnswerNotChecked
+												}
+											}
+											return want
 										}
-									default:
-										want = x.says
-									}
-									if early := v == model.VerdictVersionUnknown || v == model.VerdictPotential || basis == model.BasisPlatformEOL; x.shut && !early && want.Counts() {
-										want = x.says // proven for this machine, whatever else is there
-									} else if x.shut && !early && v == model.VerdictExposed && !missing && basis != model.BasisConditionMet && says == model.AnswerProtected {
-										want = x.says // both are proven, and what belongs to the machine stands first
-									}
-									if trial.read != model.TrialNone && v == model.VerdictExposed && basis != model.BasisPlatformEOL {
-										// What says no is what is proven for this machine, and for a flaw without a
-										// condition of its own also what its line says and that it did not run.
-										own := basis == model.BasisConditionMet || missing
-										no := x.shut || !own && (says == model.AnswerProtected || says == "" && x.says == model.AnswerOnlyIf)
-										if want = model.AnswerYes; trial.read == model.TrialUnread && no {
-											want = model.AnswerNotChecked
+										want := rule(read)
+										if other != nil { // the most urgent one of everything that has the flaw
+											if more := rule(""); more.Rank() > want.Rank() {
+												want = more
+											}
 										}
-									}
-									j := New(file, machine("1", "0", "0", "none"), nil)
-									for _, o := range trial.open {
-										j.Open(o)
-									}
-									got := j.Of(&f)
-									if seen++; got.Answer != want {
-										t.Fatalf("%s, %s, %s, proven %v, unread %q, used %+v, line %s, tried %+v: %+v, want %s", kind, v, basis, proven, unread, x.u, line, trial, got, want)
-									}
-									if got.Answer == model.AnswerYes && missing && basis != model.BasisPlatformEOL && trial.read == model.TrialNone {
-										t.Fatalf("%s %s: something was not read, and the answer is Yes", v, basis)
+										j := New(file, machine("1", "0", "0", "none"), nil)
+										for _, o := range trial.open {
+											j.Open(o)
+										}
+										got := j.Of(&f)
+										if seen++; got.Answer != want {
+											t.Fatalf("%s, %s, %s, proven %v, unread %q, used %+v, line %s, tried %+v, beside %+v: %+v, want %s", kind, v, basis, proven, unread, x.u, line, trial, other, got, want)
+										}
+										if got.Answer == model.AnswerYes && missing && basis != model.BasisPlatformEOL && trial.read == model.TrialNone {
+											t.Fatalf("%s %s: something was not read, and the answer is Yes", v, basis)
+										}
 									}
 								}
 							}
@@ -128,25 +145,40 @@ func TestEverythingTogether(t *testing.T) {
 			}
 		}
 	}
-	if seen < 20000 {
+	if seen < 60000 {
 		t.Errorf("only %d combinations", seen)
 	}
 }
 
-// Each reason is one short line, and says what decided.
+// Each reason is one short line, and says what decided. The evidence is that of real scans: it
+// begins with the system and its version, which decide nothing here.
 func TestReasonsOfADetection(t *testing.T) {
+	system := []model.FactValue{{Path: "os.id", Value: "debian"}, {Path: "os.version_id", Value: "12"}, {Path: "pkg.openssh-server.version", Value: "1:9.2p1-2+deb12u2"}, {Path: "unit.ssh.service.enabled", Value: true}, {Path: "proc.sshd.running", Value: true}}
+	grace := func(value string) []model.FactValue {
+		return append(slices.Clone(system), model.FactValue{Path: "sshd.logingracetime", Value: value}, model.FactValue{Path: "instances.sshd.logingracetime", Value: []string{"sshd: " + value}})
+	}
 	for _, c := range []struct {
 		change func(f *model.Finding)
 		answer model.Answer
 		why    string
 	}{
+		{func(f *model.Finding) { f.Basis, f.Evidence = model.BasisConditionMet, grace("120") }, model.AnswerYes, "logingracetime 120"},
 		{func(f *model.Finding) {
-			f.Basis = model.BasisConditionMet
-			f.Evidence = []model.FactValue{{Path: "sshd.logingracetime", Value: 120}}
-		}, model.AnswerYes, "sshd.logingracetime 120"},
+			f.Basis, f.Evidence = model.BasisConditionMet, grace("120")
+			f.Reason = model.Reason{Read: "LoginGraceTime 120"}
+		}, model.AnswerYes, "LoginGraceTime 120"},
+		{func(f *model.Finding) {
+			f.Verdict, f.Basis, f.Evidence = model.VerdictAffectedNotExposed, model.BasisMitigationApplied, grace("0")
+			f.Reason = model.Reason{Read: "LoginGraceTime 0", Takes: "LoginGraceTime is not 0 for every ssh server"}
+		}, model.AnswerOnlyIf, "LoginGraceTime is not 0 for every ssh server (read: LoginGraceTime 0)"},
+		{func(f *model.Finding) {
+			f.Verdict, f.Basis, f.Evidence = model.VerdictAffectedNotExposed, model.BasisMitigationApplied, grace("0")
+			f.Reason = model.Reason{Read: "LoginGraceTime 0", Takes: "LoginGraceTime is not 0 for every ssh server"}
+			f.Tier, f.Reviewed = model.TierT1, true
+		}, model.AnswerProtected, "LoginGraceTime 0"},
 		{func(f *model.Finding) {
 			f.Verdict, f.Basis, f.MissingFacts = model.VerdictAffectedExposureUnknown, model.BasisExposureUnknown, []string{"sshd.logingracetime"}
-		}, model.AnswerNotChecked, "sshd.logingracetime could not be read"},
+		}, model.AnswerNotChecked, "/etc/ssh/sshd_config could not be opened"},
 		{func(f *model.Finding) { f.Verdict = model.VerdictPotential }, model.AnswerNotChecked, "Only seen from outside"},
 		{func(f *model.Finding) { f.InUse = &model.Use{State: model.UseNotBuilt, How: model.HowNoSetting} }, model.AnswerNotInUse, "Not built into this kernel"},
 	} {

@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -35,7 +36,9 @@ type loginHost struct {
 	same    bool
 	hello   []byte
 	gone    *bool // the connection was lost
-	ran     *[]string
+	// noAddress is why the machine could not be asked which address it has.
+	noAddress error
+	ran       *[]string
 }
 
 func (h *loginHost) Run(ctx context.Context, argv []string, limit time.Duration) (*collect.CommandResult, error) {
@@ -53,9 +56,11 @@ func (h *loginHost) Run(ctx context.Context, argv []string, limit time.Duration)
 	}
 	return h.fakeTransport.Run(ctx, argv, limit)
 }
-func (h *loginHost) ServerHello() (string, []byte)                  { return "SSH-2.0-OpenSSH_9.2p1", h.hello }
-func (h *loginHost) Address() netip.Addr                            { return h.address }
-func (h *loginHost) SameAddress(context.Context) (netip.Addr, bool) { return h.address, h.same }
+func (h *loginHost) ServerHello() (string, []byte) { return "SSH-2.0-OpenSSH_9.2p1", h.hello }
+func (h *loginHost) Address() netip.Addr           { return h.address }
+func (h *loginHost) SameAddress(context.Context) (netip.Addr, bool, error) {
+	return h.address, h.same, h.noAddress
+}
 func (h *loginHost) Lost() error {
 	if *h.gone {
 		return collect.ErrConnectionLost
@@ -117,9 +122,9 @@ func tryHost(t *testing.T, set *content.Set, conf string, edit func(*loginHost),
 	t.Helper()
 	files := map[string]string{}
 	if conf != "" {
-		files["etc/demo.conf"] = "Mode " + conf + "\n"
+		files["etc/sysctl.d/demo.conf"] = "Mode " + conf + "\n"
 	} else {
-		files["etc/demo.conf"] = "-> /nowhere/outside" // cannot be read
+		files["etc/sysctl.d/demo.conf"] = "-> /nowhere/outside" // cannot be read
 	}
 	l := &lab{t: t, hosts: map[string]*fakeHost{loginTarget: debianHost("1.0-1", files)}}
 	var ran []string
@@ -144,7 +149,7 @@ func tryHost(t *testing.T, set *content.Set, conf string, edit func(*loginHost),
 }
 
 func conditional(t *testing.T, more ...[]byte) *content.Set {
-	return contentSet(t, append([][]byte{detection(t, "CVE-2099-0001", withKV("/etc/demo.conf", "space"))}, more...)...)
+	return contentSet(t, append([][]byte{detection(t, "CVE-2099-0001", withKV("/etc/sysctl.d/demo.conf", "space"))}, more...)...)
 }
 
 // TestOpenMakesStronger: an open door that is all that a flaw needs makes an unknown answer
@@ -253,7 +258,7 @@ func TestBothPartsThatOnlyAdd(t *testing.T) {
 		{"the setting is open, the door shut", "open", "refused 1", model.VerdictExposed, model.TryShut},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			set := withAdded(t, contentSet(t), detection(t, "CVE-2099-0001", automatically, withKV("/etc/demo.conf", "space")))
+			set := withAdded(t, contentSet(t), detection(t, "CVE-2099-0001", automatically, withKV("/etc/sysctl.d/demo.conf", "space")))
 			test, issues := realtest.Lint(bytes.Replace(kernelTest("kernel-bpf", true, "CVE-2099-0001"), []byte(`"reviewed_by":[]`), []byte(`"reviewed_by":["Jane Example"]`), 1))
 			if model.HasErrors(issues) {
 				t.Fatal(issues)
@@ -545,7 +550,7 @@ func TestAttackedFirst(t *testing.T) {
 // may only add cannot use them up with tests of their own, so that one that a person has read
 // is never put.
 func TestAddedGoesLast(t *testing.T) {
-	set := withRealTests(t, contentSet(t, detection(t, "CVE-2099-0001", withKV("/etc/demo.conf", "space")), detection(t, "CVE-2099-0002", func(d map[string]any) { d["kev"] = true })), true,
+	set := withRealTests(t, contentSet(t, detection(t, "CVE-2099-0001", withKV("/etc/sysctl.d/demo.conf", "space")), detection(t, "CVE-2099-0002", func(d map[string]any) { d["kev"] = true })), true,
 		kernelTest("z-read", true, "CVE-2099-0001"))
 	set.Added = &content.Set{}
 	for i := range maxTries + 5 {
@@ -685,7 +690,7 @@ func TestNamesLeadOutside(t *testing.T) {
 	p := s.webPlace(t.Context(), "http://no-such-name.invalid")
 	x, _ := realtest.Lint(testDoc("web", "asks", map[string]any{"place": "web", "programs": []string{"nginx"}, "ports": []int{80}}, flawsOf("CVE-2099-0001"),
 		map[string]any{"id": "ask", "step": "http", "method": "OPTIONS", "path": "/"}, "ask.allow", "PUT", "POST"))
-	if _, why := p.service(t.Context(), x); !strings.Contains(why, "no address") {
+	if _, why, unasked := p.service(t.Context(), x); !strings.Contains(why, "no address") || !unasked {
 		t.Errorf("a name without an address: %q", why)
 	}
 }
@@ -711,6 +716,122 @@ func TestTriedInTheTable(t *testing.T) {
 	for _, want := range []string{"tried: open", "The door is open.", "kernel-bpf"} {
 		if !strings.Contains(table.String(), want) {
 			t.Errorf("the table does not say %q:\n%s", want, table.String())
+		}
+	}
+}
+
+// TestWhatWasOpenCounts: "Scan again" is what people press after a repair. When a test cannot be
+// asked then, because of a limit, the time or the network, the door counts as open as before, with
+// its time, and nobody reads "Not checked" in the place of a proven Yes. It is no answer for
+// another version, and none when a person switched the test off.
+func TestWhatWasOpenCounts(t *testing.T) {
+	set := func() *content.Set {
+		return withRealTests(t, conditional(t), true, kernelTest("kernel-bpf", true, "CVE-2099-0001"), kernelTest("a-later-one", true, "CVE-2099-0001"))
+	}
+	at := time.Date(2027, 1, 2, 5, 3, 0, 0, time.UTC)
+	first, _, _ := tryHost(t, set(), "", nil)
+	if f := findingOf(first, "CVE-2099-0001"); f.Applies.AnswerOf() != model.AnswerYes {
+		t.Fatalf("%+v", f.Applies)
+	}
+	before := func(change func(*EarlierTry)) func(*Options) {
+		return func(o *Options) {
+			o.LastTried = func(target string) []EarlierTry {
+				x := EarlierTry{Installed: map[string]string{"CVE-2099-0001": "1.0-1"}}
+				for _, y := range first.Tried {
+					if y.Test == "kernel-bpf" {
+						x.Tried = y
+					}
+				}
+				if x.At = at; change != nil {
+					change(&x)
+				}
+				return []EarlierTry{x}
+			}
+		}
+	}
+	lost := func(h *loginHost) { h.kernel = "lost" }
+	for _, c := range []struct {
+		name string
+		edit func(*loginHost)
+		opts func(*Options)
+		want model.Answer
+		kept bool
+	}{
+		{"the connection was lost", lost, before(nil), model.AnswerYes, true},
+		{"nobody knows anything of before", lost, nil, model.AnswerNotChecked, false},
+		{"another version is installed now", lost, before(func(x *EarlierTry) { x.Installed["CVE-2099-0001"] = "0.9-1" }), model.AnswerNotChecked, false},
+		{"another version of the test", lost, before(func(x *EarlierTry) { x.Version = 2 }), model.AnswerNotChecked, false},
+		{"it was shut", lost, before(func(x *EarlierTry) { x.Result = model.TryShut }), model.AnswerNotChecked, false},
+		{"another program may have answered", lost, before(func(x *EarlierTry) { x.Doubt = "who knows" }), model.AnswerNotChecked, false},
+		{"it is shut now", func(h *loginHost) { h.kernel = "refused 1" }, before(nil), model.AnswerNotChecked, false},
+		{"a person switched it off", nil, func(o *Options) { before(nil)(o); o.NoTests = true }, model.AnswerNotChecked, false},
+		{"nobody may be asked as root", func(h *loginHost) { h.uid = "0" }, before(nil), model.AnswerYes, true},
+	} {
+		opts := []func(*Options){}
+		if c.opts != nil {
+			opts = append(opts, c.opts)
+		}
+		tr, _, _ := tryHost(t, set(), "", c.edit, opts...)
+		f := findingOf(tr, "CVE-2099-0001")
+		if f.Applies.AnswerOf() != c.want {
+			t.Errorf("%s: %+v, want %s", c.name, f.Applies, c.want)
+		}
+		var x *model.Tried
+		for i := range tr.Tried {
+			if tr.Tried[i].Kept != "" {
+				x = &tr.Tried[i]
+			}
+		}
+		if (x != nil) != c.kept {
+			t.Errorf("%s: %+v", c.name, tr.Tried)
+		}
+		if c.kept && (!x.At.Equal(at) || x.Result != model.TryOpen || x.Reason != "" || !slices.ContainsFunc(f.Tried, func(d model.TriedDoor) bool {
+			return strings.Contains(d.Text, "The door is open. That was on 2 January 2027, 05:03 UTC, and it could not be asked again: ")
+		})) {
+			t.Errorf("%s: nobody sees that it is from before: %+v, %+v", c.name, x, f.Tried)
+		}
+		checkReport(t, &model.Report{SchemaVersion: model.ReportSchemaVersion, ScannerVersion: "0.5.0", GeneratedAt: at, Content: model.ContentInfo{DetectionsLoaded: 1, DetectionsSkipped: []model.SkippedDetection{}}, Targets: []model.TargetReport{tr}})
+	}
+}
+
+// TestTheEndOfTheTimeIsNoFaultOfATest: when the time of a machine ends while a test runs, the
+// scanner closes the connection itself. A report that blames a harmless test for that makes
+// people switch the tests off.
+func TestTheEndOfTheTimeIsNoFaultOfATest(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	s := newScanner(nil, Options{})
+	for _, id := range []string{"one", "two"} {
+		x, _ := realtest.Lint(kernelTest(id, true, "CVE-2099-0001"))
+		s.tests = append(s.tests, realtest.Loaded{Test: x, Signed: true})
+	}
+	tr := &model.TargetReport{Target: loginTarget, Findings: []model.Finding{{ID: "CVE-2099-0001", Verdict: model.VerdictAffectedExposureUnknown, Severity: model.Severity{Label: model.LevelHigh}}}}
+	s.tries(ctx, tr, nil, &place{lost: func() error { // closed by the end of the time
+		if ctx.Err() != nil {
+			return collect.ErrConnectionLost
+		}
+		return nil
+	}, runner: &ask.Runner{Machine: ask.Machine{Run: func(context.Context, []string, time.Duration) (*ask.Output, error) {
+		cancel()
+		return nil, collect.ErrConnectionLost
+	}}}})
+	said := strings.Join(tr.Incomplete, " ")
+	if strings.Contains(said, "was lost") || strings.Contains(said, "real test one") || !strings.Contains(said, "the time for this machine was over") {
+		t.Errorf("%q", said)
+	}
+	for _, x := range tr.Tried {
+		if x.Reason != "the time for this machine was over" {
+			t.Errorf("%+v", x)
+		}
+	}
+	// A machine that could not be asked for its address has no other one.
+	redis := redisTest()
+	for reason, edit := range map[string]func(*loginHost){
+		"could not be asked which address it has": func(h *loginHost) { h.same, h.noAddress = false, context.DeadlineExceeded },
+		"Somebody translates addresses":           func(h *loginHost) { h.same = false },
+	} {
+		tr, _, _ := tryHost(t, withRealTests(t, conditional(t), true, redis), "", edit)
+		if len(tr.Tried) != 1 || !strings.Contains(tr.Tried[0].Reason, reason) {
+			t.Errorf("%s: %+v", reason, tr.Tried)
 		}
 	}
 }

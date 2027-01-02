@@ -141,7 +141,7 @@ func wantDirectives(t *testing.T, numbered, want []model.NginxDirective) {
 		if n := len(got[i].Blocks); n > 0 && got[i].Block != got[i].Blocks[n-1] || n == 0 && (got[i].Block != 0 || got[i].Context != "main") {
 			t.Errorf("directive %d: block %d, blocks %v, context %s", i, got[i].Block, got[i].Blocks, got[i].Context)
 		}
-		got[i].Block, got[i].Blocks = 0, nil
+		got[i].Block, got[i].Blocks, got[i].At = 0, nil, "" // TestNginxPlaces is about At
 	}
 	for i := 0; i < len(got) || i < len(want); i++ {
 		switch {

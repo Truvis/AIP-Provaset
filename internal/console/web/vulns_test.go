@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"provaset/internal/console/core"
 	"provaset/internal/console/demo"
@@ -241,6 +242,9 @@ func TestAskToAcceptOnThePage(t *testing.T) {
 	if d := v.vuln(x.Key); d.Status == core.VulnAccepted {
 		t.Error("a question that was refused has accepted the risk")
 	}
+	// Who asked finds the answer on the page, and can ask again.
+	v.as("l.costa")
+	v.get(page).has(t, 200, "L. Costa asked to accept the risk until ", "It is switched off in January.", "J. Hale refused to accept it, so it stays open", "Ask to accept the risk")
 }
 
 func TestCommentsOnThePage(t *testing.T) {
@@ -270,6 +274,11 @@ func TestAppliesOnThePage(t *testing.T) {
 		if !strings.Contains(here, x) {
 			t.Errorf("%q is not said about bastion-02", x)
 		}
+	}
+	// On bastion-01 the file was read, and the setting is not in it. More rights change nothing there.
+	first, _, _ := strings.Cut(a.text(), "bastion-02")
+	if _, here, _ = strings.Cut(first, "Read on bastion-01"); !strings.Contains(here, "VerifyHostKeyDNS is not set in /etc/ssh/ssh_config. What counts then is not known") || strings.Contains(here, "could not be opened") || strings.Contains(here, "setfacl") {
+		t.Errorf("bastion-01 says %q", here)
 	}
 	// 15: a condition that was not read says so, and is no "Yes".
 	d := v.vuln(key)
@@ -339,6 +348,7 @@ func TestAfterTheUpdate(t *testing.T) {
 		want []string
 	}{
 		{"some of several", core.FixUpdate, core.VulnScan{State: core.ScanCompleted, At: day, On: ref("app-01", "app-02"), Gone: []core.VulnDone{gone("app-01")}, Still: []core.VulnMachine{still("app-02")}}, []string{"app-01 is fixed. Still 1:9.2p1-2 on app-02"}},
+		{"one of two is without a package", core.FixUpdate, core.VulnScan{State: core.ScanCompleted, At: day, On: ref("app-01", "app-02"), Gone: []core.VulnDone{gone("app-01")}, Still: []core.VulnMachine{still("app-02"), {Machine: ref("log-01")[0], Part: core.FixStop}}}, []string{"Still the old version on app-02 and log-01"}},
 		{"not reached", core.FixUpdate, core.VulnScan{State: core.ScanCompletedWithErrors, At: day, On: ref("log-01"), NotRead: []core.VulnNotRead{{Machine: ref("log-01")[0], Kind: core.ErrorLogin}}}, []string{"log-01 was not scanned: the login was refused", "/settings/logins/refused/"}},
 		{"installed, and the old one runs", core.FixRestart, core.VulnScan{State: core.ScanCompleted, At: day, On: ref("log-01"), Still: []core.VulnMachine{still("log-01")}}, []string{"The update is installed, the old version still runs"}},
 		{"all of them", core.FixUpdate, core.VulnScan{State: core.ScanCompleted, At: day, On: ref("app-01"), Gone: []core.VulnDone{gone("app-01")}}, []string{"app-01 is fixed"}},
@@ -356,12 +366,39 @@ func TestAfterTheUpdate(t *testing.T) {
 			}
 		}
 	}
+	// The update is in, and other flaws wait for the maker. That is no "No update yet", which would
+	// say to somebody who has just installed it that it did not work.
+	p := vulnPage{VulnDetail: core.VulnDetail{Vulnerability: core.Vulnerability{Kind: core.VulnWaits, Name: "OpenSSH", Do: "No update from Debian yet", Fix: core.Fix{Kind: core.FixNone, Distro: "debian", Ecosystem: "deb", Package: "openssh"}, CVEs: core.AnswerCounts{NotChecked: 70}, Machines: 1, FixedAt: day},
+		Hosts: []core.VulnMachine{{Machine: ref("app-01")[0], Part: core.FixNone, ReadAt: day}}, Done: []core.VulnDone{{Machine: ref("app-01")[0], At: day, Version: "1:9.2p1-3", CVEs: 11}}, DoneTotal: 1}}
+	for _, scan := range []*core.VulnScan{nil, {State: core.ScanCompleted, At: day, On: ref("app-01"), Gone: p.Done}} {
+		q := p
+		q.VulnDetail.Scan = scan
+		q.fix(demo.Now)
+		if r := q.Result; r == nil || r.Tone != "ok" || r.Lead != "app-01 has the update" || !strings.Contains(r.Text, "11 CVEs are closed, 70 wait for the next update from Debian") || q.New != "No newer update from Debian yet" {
+			t.Errorf("the update is in: %+v, %q", r, q.New)
+		}
+	}
 	// Installed, and the old one runs: the first step has its mark, the second is next.
-	p := vulnPage{VulnDetail: core.VulnDetail{Vulnerability: core.Vulnerability{Kind: core.VulnUpdate, Fix: core.Fix{Kind: core.FixRestart, Distro: "debian", Ecosystem: "deb", Package: "linux"}, CVEs: core.AnswerCounts{NotChecked: 3}, Machines: 1},
+	p = vulnPage{VulnDetail: core.VulnDetail{Vulnerability: core.Vulnerability{Kind: core.VulnUpdate, Fix: core.Fix{Kind: core.FixRestart, Distro: "debian", Ecosystem: "deb", Package: "linux"}, CVEs: core.AnswerCounts{NotChecked: 3}, Machines: 1},
 		Parts: []core.VulnPart{{Kind: core.FixRestart, CVEs: 3, Machines: 1}}, Hosts: []core.VulnMachine{{Machine: ref("log-01")[0], Part: core.FixRestart, ReadAt: day}}, MayWork: true, Restart: &core.Restart{Kind: core.RestartMachine}}}
 	p.fix(demo.Now)
 	if len(p.Steps) != 3 || !p.Steps[0].Done || !p.Steps[1].Now || p.Steps[1].Command == nil || p.Steps[1].Command.Parts[0].Text != "sudo reboot" || !p.Steps[2].Again || p.Result == nil {
 		t.Errorf("%+v %+v", p.Steps, p.Result)
+	}
+}
+
+// What was read stays there when the next scan fails. It says since when, and why.
+func TestAMachineThatDoesNotAnswer(t *testing.T) {
+	day := time.Date(2026, 12, 25, 21, 0, 0, 0, time.UTC)
+	for trouble, want := range map[core.Trouble]string{core.TroubleNone: "", core.TroubleNoAnswer: "Not scanned since: no answer", core.TroubleLogin: "Not scanned since: login refused", core.TroubleOutdated: "UTC"} {
+		host := func(name string, t core.Trouble) core.VulnMachine {
+			return core.VulnMachine{Machine: core.MachineRef{ID: demo.ID("machine", name), Name: name}, ReadAt: day, Trouble: t}
+		}
+		p := vulnPage{VulnDetail: core.VulnDetail{Vulnerability: core.Vulnerability{Machines: 2}, Hosts: []core.VulnMachine{host("log-01", trouble), host("app-01", core.TroubleNone)}}}
+		p.applies(day.Add(time.Hour), listQuery{path: "/vulnerabilities/x"})
+		if got := p.Applies.Hosts[0].Not; !strings.HasSuffix(got, want) || want == "" && got != "" {
+			t.Errorf("%s: %q, want %q", trouble, got, want)
+		}
 	}
 }
 
@@ -415,6 +452,36 @@ func (n noLists) Home(ctx context.Context, p core.Principal) (core.Home, error) 
 	h, err := n.Vulnerabilities.Home(ctx, p)
 	h.AttacksMissing, h.Numbers.Attacked = model.AttackNoData, 0
 	return h, err
+}
+
+// notLoaded is the content in the moments after the start of the console.
+type notLoaded struct {
+	core.Content
+	core.Attacks
+	core.ContentStatus
+}
+
+func (n notLoaded) Status(context.Context, core.Principal) (core.ContentStatus, error) {
+	return n.ContentStatus, nil
+}
+
+func (n notLoaded) CVE(_ context.Context, _ core.Principal, id string) (core.CVEPage, error) {
+	return core.CVEPage{ID: id}, nil
+}
+
+// "There is no data about this number" needs content that was asked. After a start it takes some
+// seconds until there is any, and then nobody knows that either.
+func TestACVEBeforeTheContentIsLoaded(t *testing.T) {
+	for _, loading := range []bool{true, false} {
+		v := visit(t, demo.Options{}, "j.hale")
+		n := notLoaded{v.s.opts.Services.Content, v.s.opts.Services.Attacks, core.ContentStatus{Loading: loading}}
+		v.s.opts.Services.Content, v.s.opts.Services.Attacks = n, n
+		a := v.get("/cve/CVE-2024-6387").has(t, 200, "The detection content is not loaded yet")
+		a.hasNot(t, "There is no data about this number", "Nobody knows yet", "no lists about attacks", "Not rated")
+		if strings.Contains(a.text(), "a moment after a start") != loading {
+			t.Errorf("loading %v: %s", loading, a.text())
+		}
+	}
 }
 
 func TestListsAboutAttacksAreMissing(t *testing.T) {

@@ -2,7 +2,6 @@ package applies
 
 import (
 	"cmp"
-	"fmt"
 	"maps"
 	"regexp"
 	"slices"
@@ -30,7 +29,13 @@ type Judge struct {
 	words map[string]*Condition
 	// open has the doors that a real test went through, by the name of the condition.
 	open map[string][]Opened
+	// blind is true when the scan does not look at what runs on such a target.
+	blind bool
 }
+
+// NotLooked says that the scan never looks at what runs on a target of this kind. Another
+// account would see no more, and the reason must not send anybody to look for one.
+func (j *Judge) NotLooked() { j.blind = true }
 
 // Opened is a door of this machine that a real test went through (docs/REAL_TESTS.md section
 // 6). Nobody has to doubt that the program with the flaw has answered.
@@ -171,7 +176,9 @@ func (j *Judge) Mark(findings []model.Finding) []model.ConditionRead {
 	return out
 }
 
-// Of is the answer for one finding: the most urgent one of its packages.
+// Of is the answer for one finding: the most urgent one of everything that has the flaw here.
+// Each of its packages has an answer of its own, and so has a program that no package brought.
+// What nobody has read for one of them, nobody has read, whatever a line says about another one.
 func (j *Judge) Of(f *model.Finding) *model.Applies {
 	trial := j.trial(f)
 	if items := j.ofFinding(f); items != nil {
@@ -182,22 +189,41 @@ func (j *Judge) Of(f *model.Finding) *model.Applies {
 		trial = append(trial, items[0])
 	}
 	var best *model.Applies
-	for _, a := range f.Affected {
-		if l, ok := j.file.Of(source(a), f.ID); ok && a.Place == "" {
-			answer := j.answer(append(slices.Clone(trial), j.ofLine(f, l, a, len(trial) > 0)...))
-			if answer.Needs = l.Needs; best == nil || answer.Answer.Rank() > best.Answer.Rank() {
-				best = answer
-			}
+	needs, unread := "", len(f.Affected) == 0
+	take := func(answer *model.Applies) {
+		if best == nil || answer.Answer.Rank() > best.Answer.Rank() {
+			best = answer
 		}
 	}
-	if best == nil && f.Kind == model.FindingDetection && f.Basis == model.BasisUnconditional {
+	for _, a := range f.Affected {
+		l, ok := j.line(f, a)
+		if !ok {
+			unread = true
+			continue
+		}
+		answer := j.answer(append(slices.Clone(trial), j.ofLine(f, l, a, len(trial) > 0)...))
+		answer.Needs, needs = l.Needs, cmp.Or(needs, l.Needs)
+		take(answer)
+	}
+	switch {
+	case !unread:
+	case f.Kind == model.FindingDetection && f.Basis == model.BasisUnconditional:
 		// Somebody has studied this flaw, and it takes nothing but the version.
-		best = j.answer(slices.Concat(trial, []item{j.own(f, model.ConditionThere, "The version has the flaw", "", "", "", false)}, j.notThere(f.InUse)))
+		take(j.answer(slices.Concat(trial, []item{j.own(f, model.ConditionThere, "The version has the flaw", "", "", "", false)}, j.notThere(f.InUse))))
+	default:
+		take(j.answer(slices.Concat(trial, j.ofUse(f.InUse, true))))
 	}
-	if best == nil {
-		best = j.answer(append(trial, j.ofUse(f.InUse, true)...))
-	}
+	best.Needs = cmp.Or(best.Needs, needs) // it is about the flaw and not about one package
 	return best
+}
+
+// line is what the content says about a flaw in one affected thing. A program that no package
+// brought has none: its version and its parts are its own.
+func (j *Judge) line(f *model.Finding, a model.AffectedPackage) (*Flaws, bool) {
+	if a.Place != "" {
+		return nil, false
+	}
+	return j.file.Of(source(a), f.ID)
 }
 
 // unreadCheck reports whether a detection that no person has read has found its condition there,
@@ -206,13 +232,13 @@ func (j *Judge) Of(f *model.Finding) *model.Applies {
 // build of this kernel counts before the check, as for every detection.
 func (j *Judge) unreadCheck(f *model.Finding, items []item) bool {
 	return f.Automatic != nil && f.Verdict == model.VerdictExposed && f.Basis == model.BasisConditionMet && len(items) == 1 &&
-		slices.ContainsFunc(f.Affected, func(a model.AffectedPackage) bool { _, ok := j.file.Of(source(a), f.ID); return ok && a.Place == "" })
+		slices.ContainsFunc(f.Affected, func(a model.AffectedPackage) bool { _, ok := j.line(f, a); return ok })
 }
 
 // own is the condition that a finding has of its own.
 func (j *Judge) own(f *model.Finding, state model.ConditionState, asks, read, means, word string, proven bool) item {
 	id := "check-" + strings.ToLower(f.ID)
-	j.read[id] = &model.ConditionRead{ID: id, Shape: model.ShapeCheck, Asks: asks, Read: read, State: state, Means: means, Proven: proven}
+	j.read[id] = &model.ConditionRead{ID: id, Shape: model.ShapeCheck, Asks: short(asks, 200), Read: read, State: state, Means: short(means, 200), Proven: proven}
 	return item{names: []string{id}, word: word}
 }
 
@@ -232,18 +258,16 @@ func (j *Judge) ofFinding(f *model.Finding) []item {
 	own := func(state model.ConditionState, asks, read, means string, proven bool) item {
 		return j.own(f, state, asks, read, means, word, proven)
 	}
-	const setting = "The setting that the check looks at lets the flaw in"
-	notRead := func(missing []string) item {
-		return own(model.ConditionNotRead, setting, short(strings.Join(missing, ", "), 100)+" could not be read.", "", false)
+	setting := cmp.Or(f.Reason.Takes, "The setting that the check looks at lets the flaw in")
+	notRead := func() item {
+		return own(model.ConditionNotRead, setting, short(f.NotReadWords(), 100), "", false)
 	}
 	evidence := func() string {
-		var out []string
-		for _, e := range f.Evidence {
-			if e.Value != nil && len(out) < 2 {
-				out = append(out, "`"+short(fmt.Sprintf("%s %v", strings.ReplaceAll(e.Path, "`", ""), e.Value), 80)+"`")
-			}
+		read := f.Reason.Read
+		if read == "" {
+			read, _ = model.SayRead(f.Evidence, nil, model.DecidedAll)
 		}
-		return strings.Join(out, ", ")
+		return short(read, 120)
 	}
 	used := j.notThere(f.InUse)
 	proven := slices.DeleteFunc(slices.Clone(used), func(it item) bool { return !j.read[it.names[0]].Proven })
@@ -258,13 +282,13 @@ func (j *Judge) ofFinding(f *model.Finding) []item {
 	case f.Kind == model.FindingPlatform || f.Basis == model.BasisPlatformEOL || f.Basis == model.BasisRetired:
 		return []item{own(model.ConditionThere, "It gets no repairs any more", "", "", false)}
 	case f.Verdict == model.VerdictExposed && len(missing) > 0: // a setting can stand in the way, and nobody could look
-		return append([]item{notRead(missing)}, proven...)
+		return append([]item{notRead()}, proven...)
 	case f.Verdict == model.VerdictExposed && f.Basis == model.BasisConditionMet:
 		return append([]item{own(model.ConditionThere, setting, evidence(), "", false)}, proven...)
 	case f.Verdict == model.VerdictAffectedNotExposed:
-		return append([]item{own(model.ConditionNotThere, setting, evidence(), "The settings of this machine shut the flaw out.", f.Tier == model.TierT1 && f.Reviewed)}, used...)
+		return append([]item{own(model.ConditionNotThere, setting, evidence(), cmp.Or(f.Reason.Means, "The settings of this machine shut the flaw out."), f.Tier == model.TierT1 && f.Reviewed)}, used...)
 	case f.Verdict == model.VerdictAffectedExposureUnknown:
-		return append([]item{notRead(missing)}, used...)
+		return append([]item{notRead()}, used...)
 	}
 	return nil
 }
@@ -349,6 +373,7 @@ func (j *Judge) ofLine(f *model.Finding, l *Flaws, a model.AffectedPackage, answ
 			if !answered {
 				now = j.through(now, c)
 			}
+			j.step(now, c, r)
 			for old := j.read[id]; old != nil && (old.State != now.State || old.Read != now.Read); old = j.read[id] {
 				id += "-2"
 				now.ID = id
@@ -383,6 +408,9 @@ func (j *Judge) part(f *model.Finding) (r model.Reading, name string) {
 	switch u.State {
 	case model.UseNow:
 		if u.How == model.HowLoaded {
+			if r := j.facts.Readings[Ask{Fact: FactKmod, Name: u.Part}.Reading()]; len(r.Values) > 1 && r.Values[0] == model.ModuleLoaded {
+				return model.Reading{Values: r.Values, Shown: u.Part + " is " + r.Text()}, u.Part
+			}
 			return read(model.ModuleLoaded, u.Part+" is loaded")
 		}
 		return read(model.ModuleBuiltIn, "it is in the kernel itself")
@@ -485,6 +513,28 @@ func (j *Judge) condition(id string, c *Condition, r model.Reading) *model.Condi
 	return out
 }
 
+// withRestart is behind a step for a part of the kernel that is loaded already.
+const withRestart = " with a restart"
+
+// step corrects what shuts a part of the kernel out. A line for modprobe stops a part that is
+// not loaded yet, and nothing else: one that is loaded goes on working until the machine starts
+// again, and one that is in the kernel itself is there for good.
+func (j *Judge) step(now *model.ConditionRead, c *Condition, r model.Reading) {
+	if c.Shape != ShapeKernelModule || now.ShutBy == "" {
+		return
+	}
+	loaded, later := slices.Contains(r.Values, model.ModuleLoaded), slices.Contains(r.Values, model.ModuleBlocked)
+	line, _, _ := strings.Cut(strings.TrimPrefix(c.ShutBy, "`"), "`")
+	switch {
+	case slices.Contains(r.Values, model.ModuleBuiltIn):
+		now.ShutBy = ""
+	case loaded && later:
+		now.ShutBy = "A restart of the machine, now that `" + line + "` is in /etc/modprobe.d,"
+	case loaded:
+		now.ShutBy += withRestart
+	}
+}
+
 // through changes what was read about a condition when a real test went through its door. What
 // was tried counts more than what was read. When nobody has read the test and the setting says
 // no, one of the two is wrong, and that is "could not be read".
@@ -494,11 +544,17 @@ func (j *Judge) through(now *model.ConditionRead, c *Condition) *model.Condition
 		return now
 	}
 	out := *now
+	if now.State == model.ConditionThere || now.State == model.ConditionNotThere {
+		out.Value = now.Read
+	}
 	if now.State == model.ConditionThere { // what was read says the same, and it is what somebody can change
 		out.Tried = o.by()
 		return &out
 	}
 	if seen := strings.ReplaceAll(o.Seen, "`", ""); o.Reviewed || now.State != model.ConditionNotThere {
+		if out.Value != "" { // the setting says no, and the door was open all the same
+			seen = short(now.Read, 120) + " was read, and a test got in: " + seen
+		}
 		out.State, out.Read, out.Means, out.ShutBy, out.Keep, out.Tried = model.ConditionThere, seen, c.True, c.ShutBy, "", o.by()
 	} else {
 		out.State, out.Read, out.Means, out.Keep, out.Tried = model.ConditionNotRead, short(now.Read, 120)+" was read, and a test that no person has read got in: "+seen, "", "", o.by()
@@ -537,7 +593,9 @@ var account = &Condition{ID: "account-here", Shape: ShapeAccounts, Fact: &Ask{Fa
 // and for what is not there at the moment without a proof that it stays away.
 func (j *Judge) ofUse(u *model.Use, rest bool) []item {
 	if u == nil {
-		u = &model.Use{State: model.UseNotKnown, How: model.HowNotTold}
+		if u = (&model.Use{State: model.UseNotKnown, How: model.HowNotTold}); j.blind {
+			u.How = model.HowNotLooked
+		}
 	}
 	c := &model.ConditionRead{Shape: model.ShapeInUse, State: model.ConditionThere, Asks: "It is used here", Read: u.Words()}
 	word, reason := WordOnlyIf, ""
@@ -633,8 +691,7 @@ func (j *Judge) answer(items []item) *model.Applies {
 			out.Why = model.WhyCheckAgainst
 		}
 	case i >= 0 && answer == model.AnswerOnlyIf && takes[i].State == model.ConditionNotThere:
-		// What would have to be so stands behind "Only if", and not what is so.
-		out.Why = short(lower(model.PlainRead(by[i].Asks)), maxWhy)
+		out.Why = onlyIf(by[i])
 	case i >= 0:
 		out.Why = j.why(by[i])
 	case answer == model.AnswerYes:
@@ -647,8 +704,20 @@ func (j *Judge) answer(items []item) *model.Applies {
 	return out
 }
 
-// maxWhy is the longest reason behind an answer.
+// maxWhy is the longest reason behind an answer, without what was read.
 const maxWhy = 100
+
+// onlyIf is the reason behind "Only if" when something is not there. What would have to be so
+// stands behind the word, and never what is so: who reads "Only if LoginGraceTime 0" changes the
+// setting that protects. What was read comes after it, in words that say that it was read.
+func onlyIf(c *model.ConditionRead) string {
+	out := short(model.Lower(strings.TrimSuffix(model.PlainRead(c.Asks), ".")), maxWhy)
+	read := strings.TrimSuffix(model.PlainRead(c.Read), ".")
+	if read == "" || !slices.Contains([]string{ShapeKernelSetting, ShapeServerSetting, model.ShapeCheck}, c.Shape) {
+		return out
+	}
+	return out + " (read: " + short(read, 60) + ")"
+}
 
 // why is the one short reason behind an answer.
 func (j *Judge) why(c *model.ConditionRead) string {
@@ -657,7 +726,7 @@ func (j *Judge) why(c *model.ConditionRead) string {
 	text := c.Asks
 	switch c.State {
 	case model.ConditionPerson:
-		text = lower(c.Asks)
+		text = model.Lower(c.Asks)
 	case model.ConditionNotThere:
 		if text = cmp.Or(c.Read, c.Means); w != nil && w.Short != "" {
 			text = w.Short
@@ -689,14 +758,6 @@ func (j *Judge) why(c *model.ConditionRead) string {
 	return short(text, maxWhy)
 }
 
-func lower(s string) string {
-	word, _, _ := strings.Cut(s, " ")
-	if word == "" || len(word) > 1 && strings.ToLower(word[1:]) != word[1:] || word == "Linux" || word == "Windows" { // QEMU, IPv6
-		return s
-	}
-	return strings.ToLower(s[:1]) + s[1:]
-}
-
 func short(s string, most int) string {
 	r := []rune(s)
 	if len(r) <= most {
@@ -713,6 +774,20 @@ func ShutBy(findings []*model.Finding, conditions []model.ConditionRead) []model
 	for i := range conditions {
 		by[conditions[i].ID] = &conditions[i]
 	}
+	// A part that is loaded takes the same line and a restart, and both are one step.
+	restart := map[string]bool{}
+	for _, c := range conditions {
+		if line, ok := strings.CutSuffix(c.ShutBy, withRestart); ok && c.Proven && c.State == model.ConditionThere {
+			restart[line] = true
+		}
+	}
+	step := func(c *model.ConditionRead) string {
+		line := strings.TrimSuffix(c.ShutBy, withRestart)
+		if restart[line] {
+			line += withRestart
+		}
+		return line
+	}
 	n := map[string]*model.ShutBy{}
 	for _, f := range findings {
 		if f.Applies == nil || f.Applies.Answer != model.AnswerYes || !f.Applies.Checked {
@@ -724,12 +799,13 @@ func ShutBy(findings []*model.Finding, conditions []model.ConditionRead) []model
 			if len(there) != 1 { // another one of several lets it in all the same
 				continue
 			}
-			if c := by[there[0]]; c.Proven && c.ShutBy != "" && !done[c.ShutBy] {
-				done[c.ShutBy] = true
-				if n[c.ShutBy] == nil {
-					n[c.ShutBy] = &model.ShutBy{Do: c.ShutBy, Condition: c.ID}
+			if c := by[there[0]]; c.Proven && c.ShutBy != "" && !done[step(c)] {
+				do := step(c)
+				done[do] = true
+				if n[do] == nil {
+					n[do] = &model.ShutBy{Do: do, Condition: c.ID}
 				}
-				n[c.ShutBy].Flaws++
+				n[do].Flaws++
 			}
 		}
 	}

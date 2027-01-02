@@ -208,7 +208,7 @@ func rejected(ctx context.Context, tx Tx, n Notifier, t Task, in MachineScanned,
 		}
 	}
 	return tellTask(ctx, tx, n, t, InboxItem{At: in.Now, Kind: InboxNotFixed, On: On{OnTask, t.ID}, N: 1, ScanID: in.ScanID, Once: "scan/" + in.ScanID + "/not_fixed/" + t.ID}, first,
-		Notice{Kind: NoticeTaskBack, At: in.Now, Subject: "A scan still found it: " + t.Title, Path: "/tasks/" + t.ID})
+		Notice{Kind: NoticeTaskBack, At: in.Now, Subject: "A scan still found it: " + t.Title, Path: t.Page()})
 }
 
 // tellTask tells those who watch a task and those who have it. notice goes to
@@ -250,7 +250,7 @@ func endTask(ctx context.Context, tx Tx, n Notifier, t Task, scanID string, now 
 	if err := tx.AddTaskEvents(ctx, []TaskEvent{{TaskID: t.ID, At: now, Kind: TaskEnded, ScanID: scanID, From: string(was), To: string(t.State), N: t.Proven, Reason: t.EndReason}}); err != nil {
 		return err
 	}
-	kind, notice := InboxDone, Notice{Kind: NoticeTaskDone, At: now, Subject: "Proven by a scan: " + t.Title, Path: "/tasks/" + t.ID}
+	kind, notice := InboxDone, Notice{Kind: NoticeTaskDone, At: now, Subject: "Proven by a scan: " + t.Title, Path: t.Page()}
 	if t.State == TaskGone {
 		kind, notice.Subject = InboxEnded, "Ended without a proof: "+t.Title
 	}

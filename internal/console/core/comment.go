@@ -53,6 +53,35 @@ func (o On) Path() string {
 	return ""
 }
 
+// pageOf is the page of a thing for somebody who gets a message about it. What is to be fixed has
+// one page of its own, so a finding, a task and an exception have that one.
+func pageOf(ctx context.Context, r Reader, o On) (string, error) {
+	switch o.Kind {
+	case OnFinding:
+		f, err := r.Finding(ctx, o.ID)
+		return vulnPage(f.Fix), err
+	case OnTask:
+		t, err := r.Task(ctx, o.ID)
+		return t.Page(), err
+	case OnException:
+		x, err := r.Exception(ctx, o.ID)
+		if err != nil || x.FindingID == "" {
+			return decidedPage, err
+		}
+		return pageOf(ctx, r, On{OnFinding, x.FindingID})
+	}
+	return o.Path(), nil
+}
+
+// vulnPage is the page of what a fix belongs to, and decidedPage the list of the risks that
+// somebody has accepted.
+func vulnPage(f Fix) string { return "/vulnerabilities/" + VulnKey(f) }
+
+const decidedPage = "/vulnerabilities?st=accepted&st=false_alarm"
+
+// Page is where the work of a task is done.
+func (t Task) Page() string { return vulnPage(t.Fix) }
+
 var flawName = regexp.MustCompile(`^[A-Z][A-Z0-9]{1,15}-[A-Za-z0-9._:-]{1,60}$`)
 
 // check refuses what cannot name a thing before the store is asked.

@@ -30,6 +30,7 @@ import check_packaging  # noqa: E402
 COPY_FILES = [
     "Dockerfile", ".dockerignore", "docker-compose.yml", "Makefile", "README.md", ".gitignore", ".gitattributes",
     "go.mod", "go.sum", "pipeline/pyproject.toml", "pipeline/requirements.lock", "pipeline/requirements-signing.lock",
+    "pipeline/provaforge/signing.py",
 ]
 COPY_TREES = ["docs", "examples", "schema", "sources", "scripts", ".github"]
 STUB_FILES = {
@@ -469,6 +470,21 @@ CASES = [
     ("release leaves an approved batch out by itself",
      lambda r: edit(r, RELEASE, "SKIP: ${{ (inputs.skip_version_data || inputs.drop_bundles != '') && '--skip-version-data' || '' }}", "SKIP: --skip-version-data"),
      "only the person who starts the run may leave an approved batch out"),
+    ("the release forgets a kind of version data",
+     lambda r: edit(r, RELEASE, "for part in rows meta attacks applies signals.json.gz kernel.jsonl.gz; do", "for part in rows meta attacks signals.json.gz kernel.jsonl.gz; do"),
+     "must copy every kind of version data"),
+    ("git takes a kind of version data",
+     lambda r: edit(r, ".gitignore", "/content/applies/\n", ""),
+     "content/applies/ is version data"),
+    ("nobody can take a wrong condition out",
+     lambda r: edit(r, RELEASE, "|applies/[a-z0-9]", "|apply/[a-z0-9]"),
+     "drop_bundles must take every kind"),
+    ("nobody can accept a smaller kernel map",
+     lambda r: edit(r, VERSION_DATA, "|kernel\\.jsonl\\.gz", ""),
+     "accept_move must take every kind"),
+    ("signing learns a new kind and the workflows do not",
+     lambda r: edit(r, "pipeline/provaforge/signing.py", r"|kernel\.jsonl\.gz|", r"|kernel\.jsonl\.gz|sounds/[a-z]{1,9}\.jsonl\.gz|"),
+     "content/sounds/ is version data"),
     ("another target approves",
      lambda r: edit(r, "Makefile", "test:\n\t$(GO) test ./...\n", "test: approve-batch\n\t$(GO) test ./...\n"),
      "target test approves version data"),

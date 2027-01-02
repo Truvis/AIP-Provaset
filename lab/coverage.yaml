@@ -195,7 +195,7 @@ fixtures:
       PROVASET-LAB-KMOD-TIPC:
         live: affected_exposure_unknown
         rootfs: affected_exposure_unknown
-        missing_facts: [kmod.tipc.loaded or kmod.tipc.builtin]   # a lab host whose kernel has no modules cannot say the first
+        missing_facts: {any_of: [kmod.tipc.loaded, kmod.tipc.builtin]}   # a lab host whose kernel has no modules cannot say the first
         why: modprobe does not load it, but whether it was loaded before that nobody can say, offline because nothing runs and live because /lib/modules is not that of the running kernel
     rest: {live: not_applicable, rootfs: not_applicable, why: "nothing that the other detections name is installed"}
     requested:

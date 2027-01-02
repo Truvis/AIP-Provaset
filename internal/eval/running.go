@@ -50,14 +50,15 @@ func Asks(det *model.Detection) []model.FactRequest {
 }
 
 // runsOther returns why "not affected" by the version of a package does not hold
-// for what is in use, "" when nothing speaks against it.
-func (a *applicability) runsOther(d rowDecision, programs []string) string {
+// for what is in use, "" when nothing speaks against it. old is true when what is in
+// use is the same package from before its update.
+func (a *applicability) runsOther(d rowDecision, programs []string) (why string, old bool) {
 	if d.state != model.ApplicabilityNotAffected || d.row == nil || d.product != "" || d.row.Status == model.StatusNotAffected {
-		return ""
+		return "", false
 	}
 	if d.row.Introduced != "" {
 		if c, err := a.compare(d.row.Ecosystem.Scheme(), d.installed, d.row.Introduced); err == nil && c < 0 {
-			return "" // an older process has an even older version
+			return "", false // an older process has an even older version
 		}
 	}
 	for _, name := range programs {
@@ -69,13 +70,13 @@ func (a *applicability) runsOther(d rowDecision, programs []string) string {
 			}
 			switch {
 			case inUse && i.Replaced != nil && *i.Replaced:
-				return fmt.Sprintf("%s has the fix on disk, and %s still runs from a program file of before the update: it has to be restarted", d.pkg+" "+d.installed, who)
+				return fmt.Sprintf("%s has the fix on disk, and %s still runs from a program file of before the update: it has to be restarted", d.pkg+" "+d.installed, who), true
 			case (inUse || i.Enabled != nil && *i.Enabled) && i.Exe != "" && !packaged(i.Exe):
-				return fmt.Sprintf("another build of %s is in use, %s, and the version of the package %s says nothing about it", who, i.Exe, d.pkg)
+				return fmt.Sprintf("another build of %s is in use, %s, and the version of the package %s says nothing about it", who, i.Exe, d.pkg), false
 			}
 		}
 	}
-	return ""
+	return "", false
 }
 
 // Orphan is a process of a program that a detection is about, on a target where no
@@ -114,6 +115,17 @@ func Orphans(det *model.Detection, facts *model.Facts, opts Options) []Orphan {
 		}
 	}
 	return out
+}
+
+// rowHere returns the first row of a detection for a package of this release.
+func rowHere(det *model.Detection, facts *model.Facts) *model.Row {
+	for i := range det.Applicability.Rows {
+		r := &det.Applicability.Rows[i]
+		if r.Ecosystem != model.EcosystemProduct && r.Status != model.StatusNotAffected && facts.OS != nil && facts.OS.ID == r.Distro && model.ReleaseMatches(r.Release, facts.OS.VersionID) {
+			return r
+		}
+	}
+	return nil
 }
 
 // neverHere reports whether every row for the platform says that it never had the

@@ -5,7 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"provaset/internal/console/core"
 	"provaset/internal/console/demo"
+	"provaset/internal/model"
 	"provaset/internal/policy"
 )
 
@@ -14,7 +16,7 @@ import (
 func TestTouchSwitch(t *testing.T) {
 	const page = "/settings/content"
 	v := visit(t, demo.Options{}, "l.costa")
-	a := v.get(page).has(t, 200, "Real tests", "Tests that touch")
+	a := v.get(page).has(t, 200, "Real tests", "Tests that touch", "On, 12 tests")
 	a.hasNot(t, "Switch on tests that touch")
 	v.get(page+"/tests/new").has(t, 403)
 	v.checkPage(a)
@@ -58,4 +60,28 @@ func TestTouchSwitch(t *testing.T) {
 		t.Fatal(err)
 	}
 	v.get(page).has(t, 200, "whether a door is openOff", "Everywhere", "Asks: Off", "A week of maintenance")
+}
+
+// Somebody who reads "On" for content without a test believes that his machines are tested.
+func TestHowManyTestsAsk(t *testing.T) {
+	status := func(active bool, tests *model.TestsInfo) core.ContentStatus {
+		return core.ContentStatus{Active: active, Info: model.ContentInfo{Tests: tests}}
+	}
+	for _, c := range []struct {
+		status core.ContentStatus
+		on     bool
+		want   string
+	}{
+		{status(true, &model.TestsInfo{Loaded: 3, Added: 9}), true, "On, 12 tests"},
+		{status(true, &model.TestsInfo{Added: 1}), true, "On, 1 test"},
+		{status(true, &model.TestsInfo{Loaded: 3}), false, "Off"},
+		{status(true, nil), true, "None in this content yet"},
+		{status(true, &model.TestsInfo{Skipped: []model.SkippedDetection{{ID: "x"}}}), true, "None in this content yet"},
+		{status(true, &model.TestsInfo{Problems: []string{"the signature does not fit"}}), true, "None, the file with them cannot be used"},
+		{status(false, nil), true, "None, there is no content yet"},
+	} {
+		if got := asksWords(c.status, c.on); got != c.want {
+			t.Errorf("%+v, %v: %q, want %q", c.status.Info.Tests, c.on, got, c.want)
+		}
+	}
 }

@@ -425,13 +425,14 @@ The version of a package says that a flaw is there. Whether somebody can get at 
 | Somebody has to do something that no machine can show | `only_if` |
 | Every condition is there | `yes` |
 
-`why` is one short reason. Behind `only_if` it is what would have to be so: "somebody opens a strange archive". `takes` lists the conditions by their ids in `conditions` of the target. All of them have to be there, and in an entry with several ids one is enough. `needs` is one sentence of the reader about the flaw.
+`why` is one short reason, and the report, the API and the pages of the console say the same one. Behind `only_if` it is what would have to be so, and never what is so: "somebody opens a strange archive", "LoginGraceTime is not 0 for every ssh server (read: LoginGraceTime 0)". What was read stands in brackets behind it, because "only if LoginGraceTime 0" would send somebody to change the setting that protects. Of a detection it names the setting that decided, for nginx with its file and line, and never the system or a version. `takes` lists the conditions by their ids in `conditions` of the target. All of them have to be there, and in an entry with several ids one is enough. `needs` is one sentence of the reader about the flaw.
 
 - **No answer closes a flaw, hides it, lowers its rating or changes its verdict. Only the repaired version ends it.** The answer changes the order and the words, and which flaws make the severity of an entry (section 5.5).
 - **`protected` and `not_in_use` need three things**: the value was read on this machine in this scan, the condition is `proven`, and the flaw was read by one and checked by another. One is missing, and the answer is `only_if` or `not_checked`.
 - **What shuts a flaw out must be something that only an administrator or another device inside of the machine can undo.** A value that somebody else can change stands in the list `loose` of its condition. The condition is not there then, and never proven: the web server of busybox does not run now, and every account can start it. A driver for USB is not loaded, and who passes by can plug something in.
 - **One rule for accounts.** Who attacks does himself whatever an ordinary account can do: start a program with more rights, have the kernel load a part, make a network of its own. That is no open question, and nobody else has to act. So "somebody here is not root" is a condition that the machine shows, and it is there when there is an account with a shell, a container, or a program without root. `only_if` stands for what somebody else has to do. The rule is the same for a condition and for the state `can_start` of section 5.4.
 - **A flaw holds for the versions and the processors that were read.** In another build of the package the answer is the one of a flaw that nobody has read, until somebody has read it again or code has shown that every file of its repair is the same (`python -m provaforge.applies carry`).
+- **Everything that has the flaw has an answer of its own, and the most urgent one counts.** A finding can name several packages, and a program that no package brought. A line is about one package. What it says is no answer for `gcc-13` when it was read for `gcc-14`, and none for a copy in `/opt`.
 - **A flaw that nobody has read** gets its answer from section 5.4 alone. What is proven for exactly this build of the kernel counts for read flaws too: a part that is not built, not installed or blocked.
 - **Inside of a container "nobody has the right" and "nothing is mounted" are true for the container alone.** So they count as not read, unless the scan has the first space of processes and of users.
 - **A value that is in no list counts as not read.** So does a list that was cut off, and a file that this account may not open. An ordinary account gets `not_checked` more often than root: it does not see what containers have mounted or how another sshd was started.
@@ -754,7 +755,7 @@ An index with such a file has schema version 1.3 and needs engine 0.5.0, as with
 
 ### 7.7 The part that may only add
 
-A program writes checks every day, and GitHub publishes them without a person (`docs/RUN-PROMPTS.md`). What it signs can say more and never less. **The scanner learns what a key may do from its own trust directory, and never from the content.**
+A program writes checks every day, and GitHub publishes them without a person. What it signs can say more and never less. **The scanner learns what a key may do from its own trust directory, and never from the content.**
 
 | Where | What |
 | --- | --- |
@@ -795,9 +796,21 @@ It answers for the CVE of its id and for no alias, it decides about no package, 
 
 **Secrets.** No detection, of either part, can request a file that is there to hold a secret: keys, `*.secrets`, `*-secrets`, files with "secret", "credential" or "passwd" in the name other than `passwd` itself, and the folders of WireGuard, IPsec, TLS keys and NetworkManager. Of what an added detection has read from a file, from sshd, from `sysctl` or from the settings of a running program, a report shows switches, numbers, addresses, paths, and words that stand in its own condition. For all else it says "(set, not shown)". The condition itself is judged with the real value.
 
-**Trouble with the added part costs the added part and nothing else.** A scanner that does not know it never asks for it, and nothing in the first index changes. It has its own share of the time of a machine: a third of what is left, at most 3 minutes. The look at what runs and at what the conditions ask (sections 5.4 and 5.6) and the real tests of the first part (section 7.8) come before it reads anything, because the connection is closed when its time ends. A flaw that only such a detection finds has the answers of that look, and "not known" for what nobody asked.
+**What it may have read.** The engine refuses a detection of this part that asks for anything else (`internal/model/addedreads.go`):
 
-**What this does not hold off.** Whoever has the key can write false alarms and false texts, each marked as not reviewed, and can take back what only the key itself has said.
+| Fact | What is allowed |
+| --- | --- |
+| `kv`, the keys and values of a file | A closed list of files that hold no secret by the manual of their program, such as `/etc/ssh/ssh_config` and `/etc/sysctl.d/*.conf`, and `/proc/sys/` |
+| `ini`, `directives`, `xmlconf`, `jsonconf`, `yamlconf` | A file with the name that the program of this format has (`smb.conf`, `redis.conf`). The engine returns the named settings alone and hides the secrets among them |
+| The others | As for every detection. `file` has the owner, the mode and the size of a file and nothing of what it holds |
+
+A condition can take a value apart letter by letter, so hiding values on a page would not do. A detection that needs another file waits for a person who reads it, or for a new engine.
+
+**What it may cost a machine.** One detection asks for at most 16 things. All of them together may send 100 commands to one machine, and begin none after 3 minutes or a third of the time that is left. What the scan has asked before them costs nothing, and files that they name are looked at together, so that this is enough for a few hundred. What the ration was not enough for is not judged and named in `incomplete`. The connection stays open.
+
+**Trouble with the added part costs the added part and nothing else.** A scanner that does not know it never asks for it, and nothing in the first index changes. The look at what runs and at what the conditions ask (sections 5.4 and 5.6) and the real tests of the first part (section 7.8) come before it reads anything. A flaw that only such a detection finds has the answers of that look, and "not known" for what nobody asked.
+
+**What this does not hold off.** Whoever has the key can write false alarms and false texts, each marked as not reviewed, can take back what only the key itself has said, and decides which of the files above are read on a machine.
 
 ### 7.8 Real tests
 
@@ -849,7 +862,9 @@ From one target the scanner reads `os` and `pkg` first, then the products that a
 
 `provaset content status` prints the active set and the last known good set as JSON and exits 0 when a set is active. `provaset run` exits 0 when it is stopped by SIGINT or SIGTERM and 2 when it cannot start.
 
-A target could not be scanned when it cannot be reached or opened, when it is not finished within 15 minutes, when neither its distribution, nor its package list, nor any product can be identified (an empty mount point looks like that), or when it is an http target and no loaded detection has a probe. Such a target is never reported as clean: it has an `error`, no findings and no counts. The JSON report, the table and standard error all name it. A scan whose content has no usable detection and no version rows writes its report and exits 2.
+A target could not be scanned when it cannot be reached or opened, when its list of packages is not read or the scan is not finished within 15 minutes, when neither its distribution, nor its package list, nor any product can be identified (an empty mount point looks like that), or when it is an http target and no loaded detection has a probe. Such a target is never reported as clean: it has an `error`, no findings and no counts. The JSON report, the table and standard error all name it. A scan whose content has no usable detection and no version rows writes its report and exits 2.
+
+Nothing new is read from a target in the last fifth of its time, at most two minutes. Its packages count then with everything that the versions say, what was not read is unknown, and `incomplete` says so.
 
 A web server that does not say which version it runs has answered, and nothing is known about it. A detection whose probe read no version there, or one that cannot be compared, stands in `detections_failed` with the reason and is not counted as evaluated, and the target has a sentence in `incomplete`. A target with an entry in `incomplete` is never a clean one.
 
@@ -863,7 +878,7 @@ Validated by `schema/report.schema.json`: scanner version, content version and a
 
 Schema version 1.1 of the report added: `kind`, `review`, `exploited` and `affected` (each with the `ecosystem` that says how its versions compare) to findings, `content.bundles` (every bundle with feed, age, licence, status and skipped lines), and `row_data`, `containers` and `incomplete` to targets. `counts` covers the detections, the CVEs that version rows decided and the finding about the release, and one CVE counts once. Reports of version 1.0 stay valid and readable. `not_compared` of a target (version 1.3) lists the kinds of version data that say something about such a machine and that the content does not have at all: `linux`, `programs`, `windows` or `network`. A Linux machine needs the first two, a Windows machine `windows` and `programs`, a device `network`. `incomplete` says it in a sentence, so such a target is never a clean one. Version 1.4 added `in_use` to findings (section 5.4), and `to_fix` (section 5.5) and `inventory` to targets. `inventory` is the list for the page of a machine: `programs`, `ports`, `kernel`, and every installed package with version, architecture, source, maker (as the package says it, so not for Debian, Ubuntu and Alpine) and how it is used. `aliases` of a finding lists the other CVEs that its detection answers for. Version 1.5 added `applies` to findings and `conditions` to targets (section 5.6), and the severity and the order of `to_fix` follow the answers. Schema version 1.2 added `threat_reports` (publisher, report, title, address, activity, `last_reported`, `as_of`, proofs, `linked_by`, `read_at`) to findings. Version 1.3 added `unless` to findings, `place` and `newer_branch` to affected packages, `not_compared` to targets, and `device` and `parts` to the summary of the facts.
 
-Version 1.6 added `tried` to findings and targets and `content.tests`, for the real tests of section 7.8, and `automatic` and `content.added` for section 7.7. `tried` of a target has each test with its result, what was sent, what came back, as which account, from where, and a line that a person can type to see the same. `doubt` says why another program may have answered. `tried` of a finding has the door and the result in short. The basis `tried_open` says that an open door has decided the verdict.
+Version 1.6 added `tried` to findings and targets and `content.tests`, for the real tests of section 7.8, and `automatic` and `content.added` for section 7.7. `tried` of a target has each test with its result, what was sent, what came back, as which account, from where, and a line that a person can type to see the same. `doubt` says why another program may have answered. `tried` of a finding has the door and the result in short. The basis `tried_open` says that an open door has decided the verdict. `kept` of a test says why it could not be asked again: its result and its time are then those of an earlier scan. `value` of a condition that a test went through is what was read about the setting itself.
 
 ### 8.3 `provaset run`
 
