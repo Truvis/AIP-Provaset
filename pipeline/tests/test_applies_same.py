@@ -599,10 +599,32 @@ def test_a_request_for_a_part_that_only_moves():
         ("one more in the same file", {"drivers/team.c": asks + asks.replace("int team(", "int more(")}, False),
         ("a request without a text", {"drivers/team.c": asks.replace('"team-mode-%s", kind', '"%s", kind')}, False),
         ("another way to ask", {"drivers/team.c": asks.replace("request_module", "request_module_nowait")}, False),
+        ("a comment names it", {"drivers/more.c": "/* request_module() calls go on\n * with life, (or not); */\nint more;\n"}, True),
+        ("a macro makes it", {"drivers/more.c": '#define MORE(x) request_module("more-%s", x);\n'}, False),
+        ("a comment in a file that cannot be taken apart", {"drivers/more.c": "/* request_module(a); */\nint more(void)\n{\n"}, False),
     ):
         assert (shown(["the-part"], change, tree=tree) == []) is holds, what
     plain = {**TREE, "drivers/team.c": asks.replace('"team-mode-%s", kind', '"%s", kind')}
     assert shown(["the-part"], {"drivers/team.c": plain["drivers/team.c"].replace("kind", "mode")}, tree=plain), "nobody knows what is in this variable"
+
+
+def test_a_rule_about_another_directory():
+    """ntfs left fs/Makefile in 6.8.0-151, and ten answers about nfsd and ksmbd waited for it."""
+    tree = {**TREE, "Makefile": TREE["Makefile"] + "obj-$(CONFIG_OLD) += old/\n"}
+    first = TREE["Makefile"]
+    for what, rules, holds in (
+        ("gone", first, True),
+        ("another one came", tree["Makefile"] + "obj-$(CONFIG_MORE)\t+= more/ much-more/ # new\n", True),
+        ("its own directory twice", tree["Makefile"] + "obj-$(CONFIG_MORE) += net/\n", False),
+        ("its own directory among others", tree["Makefile"] + "obj-$(CONFIG_MORE) += more/ net/\n", False),
+        ("its own directory behind a question", tree["Makefile"].replace("obj-y += net/", "obj-$(CONFIG_NET) += net/"), False),
+        ("a part made of files below", tree["Makefile"] + "obj-m += big.o\nbig-objs := net/thing.o\n", False),
+        ("all of it anew", tree["Makefile"] + "obj-y := more/\n", False),
+        ("a name that is made", tree["Makefile"] + "obj-y += $(MORE)/\n", False),
+    ):
+        assert (shown(["the-part"], {"Makefile": rules}, tree=tree) == []) is holds, what
+    beside = {**TREE, "net/Makefile": TREE["net/Makefile"] + "obj-$(CONFIG_OLD) += old/\n"}
+    assert shown(["the-part"], {"net/Makefile": TREE["net/Makefile"]}, tree=beside), "the rules beside the file are never looked through"
 
 
 def test_a_rule_behind_another_question():

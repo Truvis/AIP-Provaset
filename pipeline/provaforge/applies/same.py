@@ -34,7 +34,7 @@ from typing import Any
 
 from ..kernelparts import write as kernelparts
 from ..util import parse_json
-from .ccode import Code, Piece, Unreadable, may_make, words_of
+from .ccode import Code, Piece, Unreadable, may_make, without_comments, words_of
 from .debian import OUTSIDE, Source, outside, series
 
 CODE = (".c", ".h")
@@ -50,6 +50,7 @@ _OPTION = re.compile(r"\bCONFIG_(\w+?)(?:_MODULE)?\b")
 _X86 = re.compile(r"arch/(?!x86/)[a-z0-9]+/")
 # A line that puts no file into a kernel: a remark, the number of the version, words for a compiler (also RUSTC_FLAGS_CFI), and that
 # other Makefiles can see such words.
+_TAKES_A_DIRECTORY = re.compile(r"\s*obj-(?:[ym]|\$\(CONFIG_\w+\))\s*\+=((?:\s*[\w-]+/)+)\s*(?:#.*)?")  # obj-$(CONFIG_NTFS_FS) += ntfs/
 _NO_RULE = re.compile(r"\s*(?:#.*|(?:VERSION|PATCHLEVEL|SUBLEVEL|EXTRAVERSION|NAME) *=.*|[A-Z_]*FLAGS(?:_[\w.$()/-]+)?\s*[:+?]?=.*|export(?:\s+[A-Z_]*FLAGS\w*)+\s*)?")
 _WHEN = re.compile(r"\s*(ifn?eq|ifn?def|else|endif)\b(.*)")
 _BUILT = re.compile(r"([^\s:=]*?[A-Za-z0-9_+-]+)(?:\.o\b|/(?=\s|$))")  # what a build rule names: an object, or a directory
@@ -167,10 +168,11 @@ class Compared:
         before, after = (_TAKES_IN.findall(t or "") for t in texts)
         for name in set(after) - set(before) if here else ():
             self.takes[name.rpartition("/")[2]].add(path)
-        for text, asked in zip(texts, self._asked, strict=True) if here else ():
-            for found in _ASKS.findall(text or ""):
-                asked[_wanted(found)].append(path)
         codes = [_apart(t) for t in texts]  # not kept: there are some 700 files, and few of them are asked for again
+        for text, code, asked in zip(texts, codes, self._asked, strict=True) if here else ():
+            # A comment asks for nothing. Where the file cannot be taken apart nobody knows what is one, and all of it counts.
+            for found in _ASKS.findall(text if text is None or code is None or not _ASKS.search(text) else without_comments(text)[0]) if text else ():
+                asked[_wanted(found)].append(path)
         if any(c is None and t is not None for c, t in zip(codes, texts, strict=True)):
             self.moved[path] = None
             for text in texts if here else ():
@@ -369,7 +371,17 @@ class Compared:
     def _rules_beside(self, path: str) -> Iterable[str]:
         """Changed files with build rules in the directory of a file and in those above it."""
         above = {path.rsplit("/", n)[0] if n <= path.count("/") else "" for n in range(1, path.count("/") + 2)}
-        return (rules for rules in self.changed_rules() if rules.rpartition("/")[0] in above)
+        return (rules for rules in self.changed_rules() if rules.rpartition("/")[0] in above and not self._about_others(rules, path))
+
+    def _about_others(self, rules: str, path: str) -> bool:
+        """Whether what differs in the rules of a directory further up takes in other directories and nothing else. ntfs left
+        fs/Makefile in 6.8.0-151, and no file of nfsd is in another part of the kernel for it."""
+        place = rules.rpartition("/")[0]
+        down, _, rest = path[len(place) :].lstrip("/").partition("/")
+        if not rest or not rules.endswith("Makefile"):  # a rule beside the file can name it in many ways
+            return False
+        said = [[line for line in self._says(s, rules) or ["?"] if not ((found := _TAKES_A_DIRECTORY.fullmatch(line[-1])) and down not in (w.rstrip("/") for w in found[1].split()))] for s in (self.old, self.new)]
+        return all("?" not in lines for lines in said) and said[0] == said[1]
 
     def changed_rules(self) -> list[str]:
         """The files with build rules that say something else. Those for another processor are never read for this one, and the

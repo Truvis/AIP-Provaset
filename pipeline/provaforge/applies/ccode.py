@@ -60,7 +60,7 @@ class Piece:
         return (self.kind, *sorted(self.names))
 
 
-def _without_comments(text: str) -> tuple[str, str]:
+def without_comments(text: str) -> tuple[str, str]:
     """(the code, the code with empty strings). Both have every character in its old place."""
     def blank(match: re.Match[str]) -> str:
         found = match[0]
@@ -79,7 +79,7 @@ def _without_comments(text: str) -> tuple[str, str]:
 
 class _Reader:
     def __init__(self, text: str) -> None:
-        self.code, self.bare = _without_comments(text)
+        self.code, self.bare = without_comments(text)
         self.pieces: list[Piece] = []
         self.around: list[str] = []  # the #if lines around this place
         self.levels: list[tuple[int, int]] = []  # how deep it was at each of them
@@ -300,7 +300,7 @@ class _Reader:
 def may_make(text: str) -> set[str]:
     """The names that a file can define when it cannot be taken apart. In the kernel a definition begins at the left edge of its line, and what
     stands in a function does not. A function that begins elsewhere is known by its brackets, and a macro by its word."""
-    bare = _without_comments(text)[1]
+    bare = without_comments(text)[1]
     found = {word for line in bare.splitlines() if re.match(r"[A-Za-z_]", line) for word in _WORD.findall(line)}
     found.update(re.findall(r"^[ \t]*#[ \t]*define[ \t]+(\w+)", bare, re.M))
     found.update(re.findall(r"\b(?=([A-Za-z_]\w*)\s*\([^;{}]*\)[^;{}()]*\{)", _DIRECTIVE.sub("", bare)))
