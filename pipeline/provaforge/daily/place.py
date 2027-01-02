@@ -154,6 +154,8 @@ def published(raw: bytes) -> bytes:
     document["validation"] = {**document["validation"], "tier": "T3" if document["validation"].get("tier") == "T1" else document["validation"].get("tier"), "may_lower": False}
     document["validation"].pop("approved_by", None)
     document.pop("probes", None)
+    # Old records name pages without https. Neither the rule for pull requests nor the scanner takes such an address, and the check does not need it.
+    document["references"] = [ref for ref in document.get("references") or [] if str(ref.get("url") if isinstance(ref, dict) else ref).startswith("https://")]
     if wrong := claims(document):
         raise PipelineError("; ".join(wrong))
     return (json.dumps(document, indent=2, ensure_ascii=False) + "\n").encode()

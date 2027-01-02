@@ -227,7 +227,7 @@ def earlier(today: date | None = None) -> Line:
     fresh, old = [one for one in mine if not one.waits_for_a_person(today)], [one for one in mine if one.waits_for_a_person(today)]
     text = []
     if fresh:
-        text.append(f"not in main yet: {told(fresh)}. Finish the oldest first: git switch {fresh[0].branch}, then publish")
+        text.append(f"not in main yet: {told(fresh)}. Finish the oldest first: git switch -C {fresh[0].branch} origin/{fresh[0].branch}, then publish")
     if old:
         text.append(f"older than a week, so a person decides: {told(old)}. Name them in the digest and leave them")
     return Line("earlier runs", "weak" if mine else "ok", ". ".join(text) or "everything of them is in main")
