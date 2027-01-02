@@ -1118,6 +1118,8 @@ On 2 January 2027 the daily run worked for the first time in the cloud: 40 minut
 | No page says which `RewriteRule` is open for CVE-2024-38474 and CVE-2024-38475 | The change in the source is a page. Its manual says it in words | test_repairs.py |
 | Two readers never write the same pattern for a line, so no form of the shape `rule-text` was ever agreed | They say which word of the line is meant and what it begins with, in closed words. Code makes the pattern. The place of the line counts | test_lines.py |
 | "The module has to be loaded", once with the test `is_on` and once without one, was a difference and cost a third reading | It is one claim | test_lines.py |
+| "Update 2.4.60 released" stands under every flaw of the list of Apache. Both readings lost the version with the fix, because the sentence stood under another flaw first | A sentence counts when it stands under our flaw too | test_a_sentence_that_stands_under_every_flaw_counts_for_ours |
+| CentOS Stream took Apache 2.4.62 and named none of the flaws that had ended with 2.4.60. So one class of attacks never ran, and the gate refused each check of such a flaw | The version of the project that two readings name decides. Seven builds for RHEL 9 get a row that no feed has | test_a_build_with_the_version_of_the_project_has_its_fix_when_no_entry_names_the_flaw |
 | CVE-2026-161211 was offered as "test: today", and the scanner knows no such product | Code asks the tables of the scanner for each door. Eleven programs of the list are not offered any more, and 26 devices take no place | test_every_door_that_is_offered_belongs_to_something_that_the_scanner_reads |
 | A flaw that waited for a recipe that nobody had written came back after a week and took one of the two places of what is due | It goes behind what can be built | test_a_flaw_put_off_for_a_recipe_that_is_still_missing_takes_no_place_of_one_that_can_be_built |
 | Apache 2.4.49 was only ever in Debian's development line, and its flaws were offered as if the lab could build them | A repair without the mark of a release came with the release, so no build before it fits | test_a_build_from_elsewhere_does_not_fit_into_a_release |
@@ -1152,5 +1154,5 @@ With the older releases that the lab gets on the same day (Debian 11 and 10), CV
 **What is left.**
 
 - No run has worked with any of this yet, and nobody has attacked the two checks. So none of them is in the content.
-- CVE-2026-161211 waits until the scanner knows the product. CVE-2026-154269 waits for its day: what its test lacked is nothing that code can look up.
+- CVE-2026-161211 waits until the scanner knows the product. What the test of CVE-2026-154269 lacked is nothing that code can look up, so that flaw comes back with its day or with a better test.
 - Whether CVE-2023-44487 gets a condition now is open. Both readers chose the version alone on that day.
