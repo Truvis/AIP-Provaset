@@ -15,4 +15,7 @@
 <div class="two-f if-once">{{template "fld" .Day}}{{template "fld" .Time}}</div><div class="two-f if-rep2">{{template "fld" .Often}}{{template "fld" .At}}</div>
 <details class="more if-plan"{{if .MoreOpen}} open{{end}}><summary>{{template "i-fold"}}More</summary><div><div class="two-f">{{template "fld" .Until}}{{template "fld" .Zone}}</div></div></details></section>{{end}}
 
+{{/* What a cell without a number says to who hears the page. */}}
+{{define "scan-nil"}}<span class="sr">{{.}}</span>{{end}}
+
 {{define "scan-opt"}}<label class="opt"><input type="radio" name="{{.Name}}" value="{{.Value}}"{{if .On}} checked{{end}}><span><b>{{.Head}}</b>{{with .Text}}<small>{{.}}</small>{{end}}</span>{{with .End}}<span class="n">{{.}}</span>{{end}}</label>{{end}}

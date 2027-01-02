@@ -9,7 +9,7 @@
 /* the list */
 .t-s .of{margin-top:1px;white-space:nowrap} .miss-run{color:var(--ink);font-weight:550} .miss-run svg{width:14px;height:14px;flex:none} .t-s td{font-variant-numeric:tabular-nums} .t-s .w210{width:226px} .t-s col:nth-child(4){width:132px}
 
-.plain>.foot{padding-inline:0}
+.plain>.foot{padding-inline:0} .t-sm .zero{color:var(--ink2)}
 
 /* the steps of a machine */
 .steps4 .d{fill:var(--accent)} .steps4 .w{fill:var(--line)} .steps4 .n{fill:var(--accent);animation:pulse 1.4s ease-in-out infinite} @keyframes pulse{50%{opacity:.35}} svg.steps4{display:block;flex:none;width:142px}
@@ -39,8 +39,8 @@ form:has(input[value=once]:checked) .when-plan,form:has(input[value=rep]:checked
 
 @media (max-width:720px){
   .run .under form{flex:1 0 100%;margin:0} .run .under form .btn{width:100%} .nl li{flex-wrap:wrap} .nl li>div{flex:1 1 60%} dialog.drawer .df .btn{width:100%} .st4 .steps4{width:96px} .t-sm td.right:has(.do2){margin-left:auto}
-  .head:has(.acts form){flex-wrap:wrap} .head .acts:has(form),.head .acts form,.head .acts form .btn.main{display:flex;width:100%;justify-content:center} .ask-go{flex-wrap:wrap} .ask-go>div{flex:1 0 calc(100% - 40px)} .ask-go .btn{flex:1} .sl .att{margin-left:0} .log-said .btn{width:100%} .pl span:not(.mono){font-size:12.5px} .t-s td:nth-child(3){order:-1} .t-s td:nth-child(2){flex:1 0 60%} .t-s .of{display:inline;margin:0 0 0 10px} .t-now tr:has(.scale) td:nth-child(2){display:none} .band>span{flex:1 0 calc(100% - 30px)} .band .btn{margin-left:30px} .log .w{display:inline} .log details>.let{margin-left:0} .log .let>:is(p,b){margin-left:30px}
+  .head:has(.acts form){flex-wrap:wrap} .head .acts:has(form),.head .acts form,.head .acts form .btn.main{display:flex;width:100%;justify-content:center} .ask-go{flex-wrap:wrap} .ask-go>div{flex:1 0 calc(100% - 40px)} .ask-go .btn{flex:1} .sl .att{margin-left:0} .log-said .btn{width:100%} .pl span:not(.mono){font-size:12.5px} .t-s td:nth-child(3){order:-1} .t-s td:nth-child(2){flex:1 0 60%} .t-s .of{display:inline;margin:0 0 0 10px} .t-now tr:has(.scale) td:nth-child(2),table.st td:is(.nil,.zero){display:none} .band>span{flex:1 0 calc(100% - 30px)} .band .btn{margin-left:30px} .log .w{display:inline} .log details>.let{margin-left:0} .log .let>:is(p,b){margin-left:30px}
 }
 /* between a phone and 1280 px the name of a scan and of a machine keeps its place, and the time it took goes */
-@media (max-width:1279px) and (min-width:721px){table.t-s,table.t-sm{display:table} .c-time{display:none} .t-s col:nth-child(2){width:186px} .t-s tr>:nth-child(6){padding-right:0} .t-s col:nth-child(3){width:88px} .t-s col:nth-child(4){width:116px} .t-s .w76,.t-sm .w76{width:58px} .t-sm .w290{width:226px} .t-sm .w214{width:190px}}
+@media (max-width:1279px) and (min-width:721px){table.t-s,table.t-sm{display:table;table-layout:fixed;width:100%} .c-time{display:none} .t-s col:nth-child(2){width:186px} .t-s tr>:nth-child(6){padding-right:0} .t-s col:nth-child(3){width:88px} .t-s col:nth-child(4){width:116px} .t-s .w76,.t-sm .w76{width:58px} .t-sm .w290{width:226px} .t-sm .w214{width:190px}}
 @media (max-width:1000px) and (min-width:721px){.t-s col:nth-child(2){width:168px} .t-now .w290{width:140px} .t-now .w214{width:180px} .t-now .c-w150{width:130px} .t-now .steps4{display:none} .tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}

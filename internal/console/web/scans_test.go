@@ -90,7 +90,7 @@ func TestScanList(t *testing.T) {
 	a := v.get("/scans").has(t, 200, "New scan", "1 to 25 of 36")
 	a.hasNot(t, "Stop all scans")
 	order, rows := a.rows()
-	if len(order) != 25 || !strings.HasPrefix(order[0], "/scans/plans/") || rows[order[0]] != "Web and edge, weekdaysTags edge and webToday, 11:00 UTCPlanned" {
+	if len(order) != 25 || !strings.HasPrefix(order[0], "/scans/plans/") || rows[order[0]] != "Web and edge, weekdaysTags edge and webToday, 11:00 UTCPlannedNot scanned yetNot countedNot countedNo time" {
 		t.Errorf("%d rows, the first one is %s: %q", len(order), order[0], rows[order[0]])
 	}
 	plans := 0
@@ -110,8 +110,8 @@ func TestScanList(t *testing.T) {
 		"of 2026-12-22": "Nightly scanAll machines22 December, 05:00 UTCDone35 of 35 machines2 new1 fixed11 min",
 		"office 23":     "Offices, in the eveningTag office23 December, 18:00 UTCDone2 of 5 machines3 not scanned0 new0 fixed2 h",
 		// Nobody has counted this one, and the last one read nothing. Neither has a zero.
-		"of 2026-12-15": "Nightly scanAll machines15 December, 05:00 UTCDone35 of 35 machines11 min",
-		"deploy 16":     "Tag webBy the API token Ticket sync16 December, 09:30 UTCFailed0 of 7 machines7 not scanned",
+		"of 2026-12-15": "Nightly scanAll machines15 December, 05:00 UTCDone35 of 35 machinesNot countedNot counted11 min",
+		"deploy 16":     "Tag webBy the API token Ticket sync16 December, 09:30 UTCFailed0 of 7 machines7 not scannedNot countedNot countedNo time",
 	} {
 		if got := rows[v.scanOf(name)]; got != want {
 			t.Errorf("%s:\n%q, want\n%q", name, got, want)
@@ -374,7 +374,7 @@ func TestScanThatIsOver(t *testing.T) {
 	// The machines on which something has changed stand first.
 	marks := ""
 	for _, row := range regexp.MustCompile(`(?s)<tr><td class="wide">.*?</tr>`).FindAllString(a.Body, -1) {
-		marks += map[bool]string{true: "x", false: "-"}[strings.Contains(row, `phone-w"> new`) || strings.Contains(row, `phone-w"> fixed`)]
+		marks += map[bool]string{true: "x", false: "-"}[regexp.MustCompile(`class="num">\d+<span class="phone-w"> (new|fixed)`).MatchString(row)]
 	}
 	if !regexp.MustCompile(`^x+-+$`).MatchString(marks) {
 		t.Errorf("the machines: %s", marks)
@@ -430,6 +430,7 @@ func TestScanOfAMachineThatHidesSomething(t *testing.T) {
 	if strings.Contains(a.Body, `class="scale"`) {
 		t.Error("a machine that could not be compared has numbers")
 	}
+	a.hasNot(t, "Nothing new", "nothing fixed") // no good news without a comparison
 }
 
 // blindScans could compare nothing on any machine.

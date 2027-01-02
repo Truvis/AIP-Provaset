@@ -99,7 +99,7 @@ func TestWebServerThatHidesItsVersion(t *testing.T) {
 	c.page("/machines/"+id, "Not decided.", why, "Nothing could be compared").hasNot("Nothing open").hasNot("found no flaw")
 	c.page("/machines", "Shows no version")
 	c.page("/machines?versions=undecided", "shop")
-	c.page("/scans/"+scan, "the server shows no version that a detection could compare").hasNot("Everything that was asked for")
+	c.page("/scans/"+scan, "Not compared", "The server shows no version").hasNot("Nothing new")
 	if r := reportText(t, e, core.ReportExecutive); !strings.Contains(r, "Nothing could be decided. 1 web address shows no version") || strings.Contains(r, "was checked with") || strings.Contains(r, "No open findings") {
 		t.Errorf("the executive report: %s", r)
 	}
@@ -385,7 +385,7 @@ func TestNumbersAndDaysOnThePages(t *testing.T) {
 		})
 	}
 	all()
-	c.page("/scans", "The last scan of all machines ran today", "It checked all 2 machines that there were.")
+	c.page("/scans", "All machines", "Done 2 of 2 machines")
 
 	detection := ""
 	for _, x := range at(c.want("/api/v1/findings?machine="+id+"&state=open&limit=200"), "items").([]any) {
@@ -413,7 +413,7 @@ func TestNumbersAndDaysOnThePages(t *testing.T) {
 		t.Fatal(err)
 	}
 	all()
-	c.page("/scans", "It checked 1 of 2.").hasNot("All machines were")
+	c.page("/scans", "Done 1 of 2 machines 1 not scanned")
 
 	for _, x := range at(c.want("/api/v1/fixes"), "items").([]any) {
 		if text(x, "package") == "openssl" && text(x, "kind") == "update" {

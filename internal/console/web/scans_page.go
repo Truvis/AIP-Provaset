@@ -190,12 +190,7 @@ func (x *machineLine) read(t core.ScanTarget) {
 	}
 	scale := newScale(t.Things.Severities, "")
 	x.Scale = &scale
-	if t.Things.New > 0 {
-		x.New = num(t.Things.New)
-	}
-	if t.Things.Fixed > 0 {
-		x.Fixed = num(t.Things.Fixed)
-	}
+	x.New, x.Fixed = num(t.Things.New), num(t.Things.Fixed)
 }
 
 func (s *Server) scanRunning(ctx context.Context, r *Request, page *scanPage, here listQuery, targets []core.ScanTarget) error {
@@ -348,7 +343,7 @@ func (s *Server) scanOver(ctx context.Context, r *Request, page *scanPage, here 
 		}
 	}
 	page.missed(s, r, targets)
-	if err := s.scanChanged(ctx, r, page, x, here, read); err != nil {
+	if err := s.scanChanged(ctx, r, page, x, here, targets); err != nil {
 		return err
 	}
 	s.scanTable(r, page, here, x.State, targets)
@@ -452,8 +447,12 @@ func (p *scanPage) missed(s *Server, r *Request, targets []core.ScanTarget) {
 // causeWords say why something is new when the machine is as it was.
 var causeWords = map[core.Cause]string{core.CauseContent: "known since this content", core.CauseAccess: "read for the first time"}
 
-func (s *Server) scanChanged(ctx context.Context, r *Request, page *scanPage, x core.Scan, here listQuery, read int) error {
-	if page.Logins || read == 0 {
+func (s *Server) scanChanged(ctx context.Context, r *Request, page *scanPage, x core.Scan, here listQuery, targets []core.ScanTarget) error {
+	compared := 0 // what nothing could be compared with has nothing new, and that is no good news
+	for _, t := range targets {
+		compared += btoi(t.State == core.TargetCompleted && !t.VersionState.Blind())
+	}
+	if page.Logins || compared == 0 {
 		return nil
 	}
 	news, err := s.opts.Services.Vulnerabilities.OfScan(ctx, r.Principal, x.ID)
@@ -461,8 +460,8 @@ func (s *Server) scanChanged(ctx context.Context, r *Request, page *scanPage, x 
 		return err
 	}
 	if len(news.New)+len(news.Fixed)+news.WaitsNew == 0 {
-		if page.Calm, page.Whole = "Nothing new and nothing fixed", read == x.Machines; !page.Whole {
-			page.Calm += " on " + count(read, "machine", "machines")
+		if page.Calm, page.Whole = "Nothing new and nothing fixed", compared == x.Machines; !page.Whole {
+			page.Calm += " on " + count(compared, "machine", "machines")
 		}
 		return nil
 	}
