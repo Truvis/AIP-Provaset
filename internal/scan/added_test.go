@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"provaset/internal/content"
 	"provaset/internal/model"
@@ -406,5 +407,62 @@ func TestAddedFactsStandApart(t *testing.T) {
 	}
 	if got := fmt.Sprint(seen.KV[conf]); got != "map[mode:[open]]" {
 		t.Errorf("the caller sees %s", got)
+	}
+}
+
+// When their time or their commands are used up, the added detections that were not served are
+// not judged. Everything else is as without them: the findings, what the machine uses, and the
+// connection that the real tests need.
+func TestAddedPartCannotEndTheScan(t *testing.T) {
+	const n = 40
+	feed := map[string][]string{"debian 12": {`{"package":"demo","unfixed":["2099-0001","2099-0003"]}`}}
+	make := func() *content.Set { return withRows(t, contentSet(t), nil, feed) }
+	host := func() *fakeHost {
+		h := demoHost()
+		h.files["etc/passwd"] = "root:x:0:0:root:/root:/bin/sh\nann:x:1000:1000::/home/ann:/bin/sh\n"
+		for i := range n {
+			h.files[fmt.Sprintf("etc/slow/%02d.conf", i)] = "Mode open\n"
+		}
+		return h
+	}
+	raws := [][]byte{detection(t, "CVE-2099-0100", automatically)} // needs nothing but the version
+	for i := range n {
+		raws = append(raws, detection(t, fmt.Sprintf("CVE-2099-02%02d", i), automatically, withKV(fmt.Sprintf("/etc/slow/%02d.conf", i), "space")))
+	}
+	before := scanOne(t, make(), host())
+	for _, c := range []struct {
+		name     string
+		time     time.Duration
+		commands int
+		lag      time.Duration
+	}{
+		{"the time is over", 150 * time.Millisecond, 1000, 20 * time.Millisecond},
+		{"the commands are used up", time.Minute, 10, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			defer func(most time.Duration, commands int) { addedMost, addedCommands = most, commands }(addedMost, addedCommands)
+			addedMost, addedCommands = c.time, c.commands
+			h := host()
+			h.lag = c.lag
+			after := scanOne(t, withAdded(t, make(), raws...), h)
+			if after.Error != "" {
+				t.Fatalf("the scan failed: %s", after.Error)
+			}
+			changed := onlyMore(t, before, after)
+			if findingOf(after, "CVE-2099-0100") == nil || len(changed) < 2 || len(changed) > n-5 {
+				t.Errorf("%d findings of the added part", len(changed))
+			}
+			if !slices.ContainsFunc(after.Incomplete, func(s string) bool {
+				return strings.Contains(s, "automatic detection(s) could not be judged") && strings.Contains(s, "that was not enough")
+			}) {
+				t.Errorf("%q", after.Incomplete)
+			}
+			if before.Inventory == nil || !reflect.DeepEqual(before.Inventory, after.Inventory) {
+				t.Errorf("what is in use: %+v, without them %+v", after.Inventory, before.Inventory)
+			}
+			if h.closed != 1 {
+				t.Errorf("the connection was closed %d times", h.closed)
+			}
+		})
 	}
 }

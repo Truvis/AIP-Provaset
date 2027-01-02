@@ -44,6 +44,8 @@ type fakeHost struct {
 	released chan struct{}
 	// delay slows the host down, so that it finishes after its neighbours.
 	delay time.Duration
+	// lag is how long reading a file below etc/slow takes.
+	lag time.Duration
 
 	mu     sync.Mutex
 	reads  []string
@@ -55,6 +57,7 @@ type fakeTransport struct {
 	collect.Transport
 	name string
 	h    *fakeHost
+	shut bool // somebody has closed the connection
 }
 
 func (f *fakeTransport) Kind() string {
@@ -73,7 +76,13 @@ func (f *fakeTransport) note(list *[]string, s string) {
 }
 
 func (f *fakeTransport) ReadFile(ctx context.Context, p string, max int64) ([]byte, error) {
+	if err := collect.Spend(ctx); err != nil { // as if each file was a command
+		return nil, err
+	}
 	f.note(&f.h.reads, p)
+	if strings.HasPrefix(p, "/etc/slow/") {
+		time.Sleep(f.h.lag)
+	}
 	if f.h.stuck {
 		<-f.h.released
 		return nil, errors.New("connection closed")
@@ -88,6 +97,9 @@ func (f *fakeTransport) Run(ctx context.Context, argv []string, _ time.Duration)
 	if f.h.offline {
 		return nil, collect.ErrOffline
 	}
+	if err := collect.Spend(ctx); err != nil {
+		return nil, err
+	}
 	line := strings.Join(argv, " ")
 	f.note(&f.h.runs, line)
 	out, ok := f.h.cmds[line]
@@ -97,9 +109,20 @@ func (f *fakeTransport) Run(ctx context.Context, argv []string, _ time.Duration)
 	return &collect.CommandResult{Stdout: []byte(out)}, nil
 }
 
+// Lost is what a connection says that somebody has closed.
+func (f *fakeTransport) Lost() error {
+	f.h.mu.Lock()
+	defer f.h.mu.Unlock()
+	if f.shut {
+		return collect.ErrConnectionLost
+	}
+	return nil
+}
+
 func (f *fakeTransport) Close() error {
 	f.h.mu.Lock()
 	f.h.closed++
+	f.shut = true
 	if f.h.stuck && !f.h.deaf && f.h.closed == 1 {
 		close(f.h.released)
 	}

@@ -64,6 +64,9 @@ func (l *localTransport) Run(ctx context.Context, argv []string, timeout time.Du
 }
 
 func (l *localTransport) run(ctx context.Context, argv []string, timeout time.Duration, maxOut int64) (*CommandResult, error) {
+	if err := Spend(ctx); err != nil {
+		return nil, fmt.Errorf("%s: %w", argv[0], err)
+	}
 	begin := time.Now()
 	res, err := runLocal(ctx, argv, nil, timeout, maxOut)
 	ran(l.log, begin, argv, res, err)
