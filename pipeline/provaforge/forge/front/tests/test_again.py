@@ -3,7 +3,8 @@
 import pytest
 
 from provaforge.forge import contracts
-from provaforge.forge.front import again, chain, compare, fill, pages
+from provaforge.forge.back.kits import recipes
+from provaforge.forge.front import again, chain, compare, fill, pages, witness
 from provaforge.scope import load_scope
 from provaforge.util import read_json, write_json
 
@@ -192,3 +193,18 @@ def test_a_form_says_what_it_does_not_read():
     form = fill.fill(document, rows, made_at=NOW)
     assert "c02" in [name for entry in form["not_read"] for name in entry["claims"]], "whatever the line for a person says about it"
     contracts.require("form", form)
+
+
+# --- a reader who sees only the sentences and the words of the program
+
+
+def test_the_witness_is_told_what_holds_where_nothing_is_set():
+    """Two commands of one program: what is set, and what it takes otherwise. Nothing tells the reader what the lab thinks."""
+    unset = recipes()["mongod-none"]["default"]
+    shown = [{"command": "mongod --outputConfig", "output": "", "ok": True}, {"command": unset, "output": "compressors\tsnappy,zlib", "ok": True}, {"command": "pgrep -f mongod", "output": "status 0", "ok": True}]
+    proof = {"results": [{"state": "not-set", "proven": "yes", "truth": "exposed", "proof": shown}]}
+    claims = {"cve": "CVE-2099-0001", "claims": [], "evidence": {"pages": []}}
+    _, machines, truth = witness.task(claims, proof)
+    assert truth == {"1": "open"} and "open" not in machines and "exposed" not in machines and "pgrep" not in machines
+    assert "# what is set\n$ mongod --outputConfig\n(it printed nothing)" in machines and f"# what the program takes where nothing is set\n$ {unset[:100]}" in machines
+    assert witness.against({"machines": [{"machine": 1, "is": "cannot_tell", "why": ""}]}, truth) and not witness.against({"machines": [{"machine": 1, "is": "open", "why": ""}]}, truth)
