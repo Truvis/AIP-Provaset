@@ -106,7 +106,8 @@ Fixtures for your own tests: `schema/testdata/valid/*.json`, `schema/testdata/in
 ```go
 const SchemaVersion = "1.0"              // of detections
 const IndexSchema10, IndexSchema11, IndexSchema12, IndexSchema13, IndexSchema14 = "1.0", "1.1", "1.2", "1.3", "1.4"
-const ReportSchemaVersion = "1.3"
+const IndexSchema15, IndexSchema16 = "1.5", "1.6"   // the parts of the kernel, and what flaws take
+const ReportSchemaVersion = "1.6"
 const EngineVersion = "0.5.0"
 const IndexMinEngine11 = "0.2.0"         // lowest min_engine of an index of version 1.1
 const IndexMinEngine12 = "0.3.0"         // and of version 1.2
@@ -128,7 +129,7 @@ func (Verdict) Actionable() bool  // exposed or potential: exit code 1
 type Applicability string  // ApplicabilityAffected, ApplicabilityNotAffected, ApplicabilityVersionUnknown, ApplicabilityNotApplicable
 type Basis string          // BasisVersion, BasisNoRow, BasisUnconditional, BasisConditionMet, BasisPreconditionFalse,
                            // BasisMitigationApplied, BasisExposureUnknown, BasisNotInstalled, BasisRemoteBanner, BasisPlatformEOL,
-                           // BasisUndetermined
+                           // BasisUndetermined, BasisRetired, BasisTriedOpen
 type Confidence string     // ConfidenceLocal, ConfidenceRemoteBanner
 type Tier string           // TierT1, TierT2, TierT3, TierDraft; Valid(), Released()
 type Ecosystem string      // EcosystemDeb, EcosystemRPM, EcosystemAPK, EcosystemProduct; Valid(), Scheme(), Manager()
@@ -354,7 +355,13 @@ type Finding struct {
     Evidence []FactValue; MissingFacts []string
     MitigationsApplied, Notes []string; References []Reference
     InUse *Use                       // SPEC 5.4. Nil: the finding is about nothing installed, or nobody looked
+    Applies *Applies                 // SPEC 5.6: Answer, Why, Takes. Nil: no scan has asked. AnswerOf() is "not checked" then
+    Tried []TriedDoor                // real tests that answer for it (SPEC 7.8). The details stand in TargetReport.Tried
+    Automatic *Automatic             // what a detection says that no person has read (SPEC 7.7). It can only add
 }
+// The one place that makes the answer to "Does it apply here?". Whoever knows a condition fills in a Taken.
+func Decide(takes []Taken) (a Answer, by int)
+type Taken struct { State ConditionState; Proven bool; Word Answer; Answered Trial }
 type FindingKind string              // FindingDetection, FindingRows, FindingPlatform
 const PlatformEOLID = "PLATFORM-EOL"
 type AffectedPackage struct { Source string; Ecosystem Ecosystem; Module, Package, InstalledVersion, FixedVersion, Subscription string; InstalledIsHigher bool }

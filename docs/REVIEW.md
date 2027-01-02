@@ -1037,3 +1037,29 @@ Two virtual machines with real kernels and real disks (ext4), installed with `de
 - **The list of things to fix** was made again from the single findings by a program of its own, for 5 reports with 371 entries: no difference.
 - **The times of access** were tried on ext4, XFS and Btrfs on a real kernel: starting a program, loading a library by its name and reading a file each move the time, and a file beside them that nobody touched keeps it.
 - **Not tried:** ARM, Red Hat and SUSE on a real machine, NFS, a machine that a virus scanner reads, an installation that is older than these. The 45 days are those of a clock and not of a machine at work.
+
+# Four lines of work become one
+
+On 1 and 2 January 2027 the console in its new look, the version data with Windows over SSH, the conditions of flaws and the real tests were joined. Each had been tested alone. This is what was wrong only when they stood together, and did not show as a conflict.
+
+| What | Now | Test |
+| --- | --- | --- |
+| The doors of the real tests and the conditions of Debian 13 had different names for the same thing (`io-uring-for-accounts`, `iouring-for-accounts`). A test that got in said nothing about the condition | A condition names such doors in `doors` | test_the_doors_of_real_tests_are_known_to_the_conditions |
+| Changing the port of a Windows machine made a Linux machine of it | The way in stays | TestAddAWindowsMachine |
+| The program that signs did not know the index versions 1.5 and 1.6, and the check of a batch refused the files about what flaws take | Both know them | test_into_a_signed_index |
+| The batch that GitHub makes lacked the file about the parts of the kernel and the one about what flaws take | It has both | test_check_packaging.py |
+| `scripts/update-content.sh` left out the rules that name devices, and forgot `applies/` of the version data at the next run | It brings both | test_the_rules_for_devices_belong_to_the_list, test_every_kind_of_version_data_stays |
+| The answers were made before the real tests, and before the detections that may only add | They come last in a scan | TestOpenMakesStronger |
+| A check that no person has read would have outvoted a line that persons have read and proven | The answer is "Not checked" then | TestACheckThatNobodyHasRead |
+| A changed setting did not show in the history of a machine | It does | TestWhatIsOpenHere |
+| The first page of an approval did not say that a batch can call more flaws "Protected" or "Not in use" | It names how many, and the conditions behind them | test_applies.py |
+
+**The answer to "Does it apply here?"** is made by one function, `model.Decide`. TestDecide goes through every combination of up to three conditions with and without a test, and TestEverythingTogether through more than 20,000 findings with a verdict, a use, a line of the content and a test each.
+
+**Tried on a real machine.** A virtual machine with Debian 13 and the kernel 6.12.124, scanned over SSH as root and as an ordinary account, once with the program of the branch that made the conditions and once with the joined one. 748 findings. The version data had no line for this kernel, because the conditions were read for 6.12.122-1. For the second row the trial called these lines good for it.
+
+| Content | Yes | Not checked | Only if | Protected | Not in use | Other answers in the joined program |
+| --- | --- | --- | --- | --- | --- | --- |
+| As it is, root | 1 | 602 | 105 | 9 | 31 | none |
+| As it is, ordinary account | 0 | 610 | 104 | 3 | 31 | none |
+| Lines called good for this kernel, root | 32 | 451 | 120 | 25 | 120 | none |
