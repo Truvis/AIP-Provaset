@@ -230,5 +230,9 @@ func TestWhatAnUpdateLeavesOpen(t *testing.T) {
 		if got := p.Closes.Lead + p.Closes.Rest; got != c.says {
 			t.Errorf("%d wait and %d are beyond: %q, want %q", c.waiting, c.beyond, got, c.says)
 		}
+		// What is closed and what is named as left make all of them.
+		if p.steps(); strings.Contains(p.Left, "1 CVE is repaired only in a later version that an automatic check names, not reviewed") != (c.beyond > 0) || strings.Contains(p.Left, "1 CVE waits") != (c.waiting > 0) {
+			t.Errorf("%d wait and %d are beyond: still open is %q", c.waiting, c.beyond, p.Left)
+		}
 	}
 }

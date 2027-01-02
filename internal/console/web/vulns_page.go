@@ -606,6 +606,12 @@ func (p *vulnPage) steps() {
 	if p.Waiting > 0 {
 		p.Left = count(p.Waiting, "CVE waits", "CVEs wait") + " for the next update from " + core.MakerOf(fix)
 	}
+	if p.Beyond > 0 {
+		if p.Left != "" {
+			p.Left += ". "
+		}
+		p.Left += count(p.Beyond, "CVE is", "CVEs are") + " repaired only in a later version that an automatic check names, not reviewed"
+	}
 }
 
 func (p *vulnPage) settingSteps() {
