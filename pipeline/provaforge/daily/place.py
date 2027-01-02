@@ -97,7 +97,7 @@ def reading(document: dict[str, Any]) -> list[str]:
     out = [f"the answer of reader {r['reader']} could not be used, so only one reading stands behind it" for r in document["readings"] if r["reader"] in ("a", "b") and r["status"] != "ok"]
     if not {"a", "b"} <= {r["reader"] for r in document["readings"]}:
         out.append("two readings are needed")
-    out += [f"a page did not answer, so nobody knows whether it names a condition: {page['why'][:160]}. Get the pages again and start the step with the readings once more" for page in pages.missed(document["evidence"]["not_read"])[0][:2]]
+    out += [f"a page did not answer, so nobody knows whether it names a condition: {page['why'][:160]}. Get the pages again and start the step with the readings once more. When it is the same then, put the flaw off with --again and the day of tomorrow" for page in pages.missed(document["evidence"]["not_read"])[0][:2]]
     return out
 
 

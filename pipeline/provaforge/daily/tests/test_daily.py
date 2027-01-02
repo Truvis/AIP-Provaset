@@ -337,6 +337,29 @@ def test_a_host_that_is_shut_is_named():
     assert preflight.network(lambda url: "").state == "ok"
 
 
+def test_a_slow_site_is_no_setting_and_ends_no_day(monkeypatch):
+    """ubuntu.com gave no answer in time, and the whole run was told to stop and to have its settings changed."""
+    asked = []
+
+    def once(url):  # slow the first time
+        asked.append(url)
+        return "The read operation timed out" if "ubuntu" in url and asked.count(url) == 1 else ""
+
+    assert preflight.network(once).state == "ok"
+    for text in ("The read operation timed out", "timed out", "status 503", "status 429"):
+        got = preflight.network(lambda url: text if "ubuntu" in url else "")
+        assert got.state == "weak" and "ubuntu.com: the versions of Ubuntu" in got.text and "settings of the cloud environment" not in got.text
+        assert preflight.verdict([got])[0] == 0
+    both = preflight.network(lambda url: "status 503" if "ubuntu" in url else "Tunnel connection failed: 403 Forbidden" if "cisa" in url else "")
+    assert both.state == "missing" and both.text.index("www.cisa.gov") < both.text.index("ubuntu.com")
+    waited = []
+    monkeypatch.setattr(preflight.time, "sleep", waited.append)
+    for fault in (TimeoutError("timed out"), urllib.error.HTTPError("https://registry-1.docker.io/x", 429, "Too Many Requests", {}, None), urllib.error.HTTPError("https://registry-1.docker.io/x", 502, "Bad Gateway", {}, None)):
+        got = preflight.images(docker_hub(fault))
+        assert got.state == "missing" and "no setting" in got.text and "package managers" not in got.text
+    assert waited == [20, 20, 20]
+
+
 def docker_hub(layer: bytes | Exception = b"layer", **fail):
     def get(url: str, more: dict) -> tuple[bytes, str]:
         for part, error in fail.items():

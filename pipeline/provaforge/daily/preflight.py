@@ -165,7 +165,7 @@ def tools() -> Line:
     return Line("tools", "ok", "git, go, python3 and gh are there")
 
 
-def images(get: Callable[[str, dict[str, str]], tuple[bytes, str]] | None = None) -> Line:
+def images(get: Callable[[str, dict[str, str]], tuple[bytes, str]] | None = None, *, again: bool = True, pause: float = 20) -> Line:
     """One small image, as far as a computer gets it: login, list, and a layer, which comes from another host than the front door."""
     at = "auth.docker.io"
 
@@ -186,14 +186,27 @@ def images(get: Callable[[str, dict[str, str]], tuple[bytes, str]] | None = None
         raw, came = get(f"{HUB}/blobs/{found['layers'][0]['digest']}", say)
     except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
         named = f" ({exc.url.split('/')[2]})" if isinstance(exc, urllib.error.HTTPError) and exc.url else ""
+        if isinstance(exc, TimeoutError) or SLOW.search(str(exc)) or getattr(exc, "code", 0) == 429 or getattr(exc, "code", 0) >= 500:
+            if again:
+                time.sleep(pause)
+                return images(get, again=False)
+            return Line("images", "missing", f"no image can be loaded now: {at}{named} says {str(exc)[:160]}. That is Docker Hub, and no setting. Start this step again in half an hour")
         return Line("images", "missing", f"no image can be loaded: {at}{named} says {str(exc)[:160]}. In the settings of the cloud environment the box for package managers has to be ticked, because Docker Hub changes the host of its layers")
     return Line("images", "ok" if raw else "missing", f"a layer came from {came.split('/')[2]}")
 
 
+SLOW = re.compile(r"timed out|status (?:429|5[0-9][0-9])")  # the site is busy. What the settings do not allow is refused at once, by the proxy
+
+
 def network(ask: Callable[[str], str] = answers) -> Line:
-    shut = {url.split("/")[2]: f"{why} ({text})" for url, why in HOSTS.items() if (text := ask(url))}
+    """A host that the settings refuse is refused tomorrow as well, and the run cannot work. One that is slow costs the flaws whose pages it has, and not the day."""
+    first = {url: text for url in HOSTS if (text := ask(url))}
+    first |= {url: ask(url) for url, text in first.items() if SLOW.search(text)}  # once more
+    shut, slow = [[f"{url.split('/')[2]}: {HOSTS[url]} ({text})" for url, text in first.items() if text and bool(SLOW.search(text)) is late] for late in (False, True)]
     if shut:
-        return Line("network", "missing", "no answer from " + "; ".join(f"{host}: {text}" for host, text in shut.items()) + ". The settings of the cloud environment have to allow these hosts")
+        return Line("network", "missing", f"no answer from {'; '.join([*shut, *slow])}. The settings of the cloud environment have to allow these hosts")
+    if slow:
+        return Line("network", "weak", f"too slow today: {'; '.join(slow)}. That is the site, and no setting. A flaw whose page does not answer is put off")
     return Line("network", "ok", f"all {len(HOSTS)} hosts answer")
 
 
