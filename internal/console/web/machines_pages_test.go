@@ -244,6 +244,12 @@ func TestSoftwareAndServices(t *testing.T) {
 	v.get(web+"/software?is=open").has(t, 200, "openssh-client").hasNot(t, "libc6")
 	v.get(web+"/software?q=nginx").has(t, 200, "nginx-core").hasNot(t, "libc6")
 	v.get(web+"/software?q=zzz").has(t, 200, "Nothing matches")
+	// The search leads to the line of a program.
+	if m := regexp.MustCompile(`href="(/machines/\w{26}/software\?[^"]+)"`).FindStringSubmatch(v.get("/search?q=openssh").Body); m == nil {
+		t.Error("the search does not lead to the software of a machine")
+	} else {
+		v.get(html.UnescapeString(m[1])).has(t, 200, "openssh").hasNot(t, "Nothing matches")
+	}
 	v.get(web+"/software?is=perhaps").has(t, 400)
 	v.get(web+"/software?pkg=x").has(t, 400)
 	v.checkPage(v.get(web+"/services").has(t, 200, "22tcp", "sshd", "openssh-server", "1:8.9p1-3ubuntu0.7", "Everybody in the internet", "root"))
