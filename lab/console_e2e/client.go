@@ -141,6 +141,10 @@ func (c *client) call(method, path string, body any, want int) any {
 // page opens a page that has to work and to say something.
 func (c *client) page(path string, words ...string) answer {
 	a := c.do("GET", path, "", nil)
+	// With the race detector a page can take longer than the console allows. It says "Try again".
+	for n := 1; n < 6 && patience > 1 && a.status == 503 && strings.Contains(a.text, "This takes too long"); n++ {
+		a = c.do("GET", path, "", nil)
+	}
 	if a.status != 200 || a.text == "" {
 		wrong("GET %s: status %d to %q, and it has to say %q: %s", path, a.status, a.next(), words, a.main())
 		return a

@@ -692,9 +692,14 @@ func (r *run) reports() {
 	kinds := form.Names["type"]
 	check(len(kinds) == 5, "%d kinds of reports", len(kinds))
 	// The page shows each of them before anybody makes it, also with the lists of a whole
-	// distribution behind it.
+	// distribution behind it. It gives up after a moment, and with these lists the race detector
+	// needs more than that.
+	slow := patience > 1 && r.release != ""
+	if slow {
+		fmt.Println("  not looked at: the previews, which the race detector makes too slow with version data")
+	}
 	for _, kind := range kinds {
-		if kind != "machine" { // that one has to be chosen
+		if kind != "machine" && !slow { // that one has to be chosen
 			r.admin.page("/reports?type="+kind).hasNot("No preview", "too large to show here")
 		}
 	}

@@ -41,6 +41,6 @@ It needs the docker CLI and the image `provaset-lab/ssh-vuln:lab`, which `lab/ru
 
 **A page that says something else does not end the run.** Its line begins with WRONG, shows what the page says, and the run fails at its end. So one run shows all of them. What changes the state of a machine or of the console ends it at once. `-until STEP -keep` ends after a step and leaves everything there, and `-only STEP` runs the steps that need none of the others, such as `-only "go the whole"`.
 
-`-race` builds the binary with the race detector and fails when it reports something. `-keep` leaves files and containers for a look. Without it everything that the run made is removed, also after a failure or Ctrl-C. Containers and network have the prefix `provaset-ce2e-`.
+`-race` builds the binary with the race detector and fails when it reports something. It makes the console about ten times slower, so every limit is ten times as long, and with version data the previews of the reports are not looked at: a run without it does that. `-keep` leaves files and containers for a look. Without it everything that the run made is removed, also after a failure or Ctrl-C. Containers and network have the prefix `provaset-ce2e-`.
 
 The program reads the data of pages with the media type of docs/CONSOLE_API.md section 12.1, so it does not depend on the look of a page. Tests with a browser come with the pages.
