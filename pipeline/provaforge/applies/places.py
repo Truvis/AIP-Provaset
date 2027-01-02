@@ -111,7 +111,7 @@ def make(found: dict[str, repair.Touched], code: Callable[[str], Code | None], h
     files: dict[str, list[str] | None] = {}
     missing = []
     for path, touched in sorted(found.items()):
-        if touched.is_new or path.startswith(OUTSIDE):
+        if touched.is_new or debian.outside(path):
             continue
         names = sorted(touched.names)
         if has(path):
@@ -129,11 +129,13 @@ def make(found: dict[str, repair.Touched], code: Callable[[str], Code | None], h
             files[where[0]] = sorted(set(files.get(where[0]) or ()) | set(names)) if not touched.unsure and files.get(where[0], []) is not None else None
         elif path.endswith((".c", ".h")):
             missing.append(path)
+    if not any(files.values()):  # it adds something and changes nothing that is there, so nobody knows where the flaw is
+        files = {path: None if path.endswith((".c", ".h")) else names for path, names in files.items()}
     return files, missing
 
 
 def wanted_names(found: Iterable[dict[str, repair.Touched]], has: Callable[[str], bool]) -> set[str]:
-    return {name for one in found for path, t in one.items() if not has(path) and not t.is_new and not path.startswith(OUTSIDE) for name in t.names}
+    return {name for one in found for path, t in one.items() if not has(path) and not t.is_new and not debian.outside(path) for name in t.names}
 
 
 def update(file: Path, kept: Path, version: str, work: Path, *, only: set[str] | None = None, offline: bool = False, source: Path | None = None) -> dict[str, Any]:
@@ -180,14 +182,14 @@ def update(file: Path, kept: Path, version: str, work: Path, *, only: set[str] |
 
 def _defines(path: Path, version: str, names: set[str], into: Source) -> dict[str, set[str]]:
     """A name to the files that have it. Their texts are kept in into."""
-    pattern = re.compile(rb"\b(?:" + b"|".join(re.escape(n.encode()) for n in sorted(names)) + rb")\b")
+    wanted = {name.encode() for name in names}
     out: dict[str, set[str]] = defaultdict(set)
 
     def look(name: str, _: str, body: bytes) -> bool:
-        if name.endswith((".c", ".h")) and not name.startswith(OUTSIDE) and (found := {n.decode() for n in pattern.findall(body)}):
+        if name.endswith((".c", ".h")) and not name.startswith(OUTSIDE) and (found := wanted.intersection(re.findall(rb"[A-Za-z_]\w*", body))):
             into.raw.setdefault(name, body)
             for one in found:
-                out[one].add(name)
+                out[one.decode()].add(name)
         return False
 
     debian.read(path, version, look)

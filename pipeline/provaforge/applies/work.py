@@ -35,19 +35,6 @@ def statements(downloads: Downloads, release: str) -> dict[str, Statement]:
     return out
 
 
-def line_of(build: str, lines: list[dict[str, Any]], said: dict[str, Statement]) -> str:
-    """The one line about a build that a person reads."""
-    waits = carry.waiting(lines, said, build)
-    carried = sum(build in line["versions"] and carry.is_open(said.get(cve), build) for cve, line in carry.flaws_of(lines, debian.PACKAGE).items())
-    return sentence(build, carried, len(waits))
-
-
-def sentence(build: str, carried: int, waits: int) -> str:
-    if not waits:
-        return f"{build}: all {carried:,} answers carried"
-    return f"{build}: {carried:,} of {carried + waits:,} answers carried, {waits:,} {'waits' if waits == 1 else 'wait'} for a reader"
-
-
 def newest(lines: list[dict[str, Any]], builds: dict[str, debian.Build]) -> str:
     return max({*carry.known_of(lines, debian.PACKAGE), *builds}, key=debian.order)
 
@@ -73,7 +60,7 @@ def job(file: Path, work: Path) -> dict[str, Any] | None:
         return None
     return {
         "package": debian.PACKAGE, "distro": lines[0]["distro"], "release": release, "build": build, "carried": looked, "flaws": ["CVE-" + cve for cve in waits],
-        "what": sentence(build, sum(build in line["versions"] for line in carry.flaws_of(lines, debian.PACKAGE).values()), len(waits)) if looked else f"{build} is new, and no answer was carried to it yet",
+        "what": carry.line_of(build, lines, said) if looked else f"{build} is new, and no answer was carried to it yet",
         "first": f"python -m provaforge.applies follow {file} --left LEFT.jsonl",
     }
 
@@ -88,7 +75,7 @@ def follow(file: Path, work: Path, now: datetime, *, left: Path | None = None, f
         result = carry.follow(lines, None, said, carry.Archive(downloads, builds, folder=folder), thorough=left is not None, **carry.load())
     finally:
         downloads.close()
-    out = [line_of(build, result.lines, said) for build in result.waiting]
+    out = [carry.line_of(build, result.lines, said) for build in result.waiting]
     if result.carried and not keep:
         result.lines[0] = {**result.lines[0], "feed_time": rfc3339(now)}
         file.write_bytes(b"".join(files.dump(line) + b"\n" for line in result.lines))

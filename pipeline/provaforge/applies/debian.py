@@ -32,6 +32,7 @@ MAX_UNPACKED = 8 * 1024 * 1024 * 1024
 LEAST = 20_000  # files with code. 62,000 in December 2026
 # What is in the source and never in a kernel.
 OUTSIDE = ("Documentation/", "LICENSES/", "samples/", "tools/", "usr/", "debian/")
+_TESTS = re.compile(r"/(?:self)?tests?/|[_-](?:kunit|test|selftest)\.c$")  # Debian builds none of them
 _BUILD = re.compile(r"[0-9]+\.[0-9]+(?:\.[0-9]+)?-[0-9]+(?:\+deb[0-9]+u[0-9]+)?")
 
 
@@ -55,6 +56,11 @@ class Source:
     def text(self, path: str) -> str | None:
         raw = self.raw.get(path)
         return None if raw is None else raw.decode("utf-8", "replace")
+
+
+def outside(path: str) -> bool:
+    """Whether a file that a repair names is none of the kernel: its documents, its tools and its tests."""
+    return path.startswith(OUTSIDE) or _TESTS.search(path) is not None
 
 
 def series(version: str) -> str:

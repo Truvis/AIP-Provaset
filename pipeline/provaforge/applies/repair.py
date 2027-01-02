@@ -59,6 +59,7 @@ def touched(diff: str) -> dict[str, Touched]:
     at: Touched | None = None
     old, here, comment = "", None, False
     mine = False  # the piece at this place is one that the repair adds
+    macro = goes_on = False  # this place is in a macro, and the line before says that it goes on
     for line in diff.splitlines():
         if line.startswith("diff --git "):
             at, old = None, ""
@@ -69,32 +70,35 @@ def touched(diff: str) -> dict[str, Touched]:
             at = out[path if old == "/dev/null" else old]
             at.is_new = old == "/dev/null"
         elif found := _HUNK.match(line):
-            here, comment, mine = name_at(found[1]) or None, False, False
+            here, comment, mine, macro, goes_on = name_at(found[1]) or None, False, False, False, False
             at.before |= {here} if here else set()
         elif at is not None and line[:1] in (" ", "+", "-"):
             sign, text = line[0], line[1:]
-            start = name_at(text)
+            start, said = name_at(text), False
             if start is not None and not (start == "" and here and text.rstrip().endswith((",", "\\"))):
                 if text.rstrip().endswith(";") and "(" in text and "=" not in text and not text.startswith("#"):
-                    begins = None  # a prototype, or EXPORT_SYMBOL(...)
+                    begins, here, mine, said = None, None, False, True  # a prototype, or EXPORT_SYMBOL(...)
                     at.said |= sign != " "
                 else:
                     begins = start
                 if begins is not None:
-                    here, mine = begins or here, sign == "+"
+                    here, mine, macro = begins or here, sign == "+", text.startswith("#")
                     if begins and not mine:
                         at.before.add(begins)
             bare = text.strip()
             if sign != " " and bare:
                 comment = comment or bare.startswith("/*")
-                plain = comment or bare.startswith(("//", "*")) or re.match(r"#\s*include\b", bare) is not None or bare == "}"
+                plain = said or comment or bare.startswith(("//", "*")) or re.match(r"#\s*include\b", bare) is not None or bare == "}"
                 if "*/" in bare:
                     comment = False
                 if not plain:
-                    if here:
+                    if (goes_on or bare.endswith("\\")) and not macro:
+                        at.unsure += 1  # the diff names the function in front of a macro, and never the macro
+                    elif here:
                         (at.new if mine else at.names).add(here)
                     elif start is None or start == "":
                         at.unsure += 1
+            goes_on = text.rstrip().endswith("\\")
             if text.startswith("}") and sign != "+" or text.startswith("}") and mine:
                 here, mine = None, False
     for t in out.values():

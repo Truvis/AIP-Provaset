@@ -224,7 +224,7 @@ class _Reader:
         kind, names, static = self._named(bare)
         if kind == "nothing":
             return
-        if not names and kind == "data":  # the other half of something that an #if has cut in two
+        if not names and kind in ("data", "prototype"):  # the other half of something that an #if has cut in two
             if not self.pieces:
                 raise Unreadable(f"something without a name: {' '.join(bare.split())[:60]!r}")
             last = self.pieces.pop()
@@ -272,10 +272,11 @@ class _Reader:
             if "=" not in flat:
                 return ("nothing" if static else "prototype"), {call[1]}, static
         plain = re.sub(r"=[^,;]*", "=", re.sub(r"\[[^\[\]]*\]|\b__attribute__\s*\(\(.*?\)\)|\bSEC\s*\([^()]*\)", " ", flat))
+        kind = "prototype" if bare.lstrip().startswith("extern") and "=" not in flat else "data"  # it stands in another file
         for text in (re.sub(r"\b__\w+(?:\s*\([^()]*\))?", " ", plain), plain):  # a name can begin with __ like an attribute
             if names := {w for w in re.findall(r"([A-Za-z_]\w*)\s*(?==|,|;)", text) if w not in _KEYWORDS}:
                 break
-        return "data", names, static
+        return kind, names, static
 
     @staticmethod
     def _flat(bare: str) -> str:

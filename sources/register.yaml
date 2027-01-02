@@ -1773,11 +1773,12 @@ sources:
     trap: Red Hat adds much from later kernels, so its own build rules are read from the package kernel-devel
     update: with each release. A series is read once
     fetch:
-      how: One archive for each series, once
+      how: One archive for each series, once. The diff of a repair once, when a flaw is read, from the mirror that git.kernel.org names for single pages
       from:
       - https://cdn.kernel.org/pub/linux/kernel/*
+      - https://kernel.googlesource.com/pub/scm/linux/kernel/git/stable/linux/+/*
     state: used
-    used_by: [parts of the kernel]
+    used_by: [parts of the kernel, what flaws take]
     check:
       address: https://cdn.kernel.org/pub/linux/kernel/v6.x/sha256sums.asc
       form: text
@@ -1788,24 +1789,26 @@ sources:
     publisher: Debian
     group: Systems and distributions
     address: https://deb.debian.org/debian/
-    format: Lists of packages and of files, and the package linux-config
-    size: 9 MB, 12 MB and 1.5 MB for a release
+    format: Lists of packages and of files, and the packages linux-config and linux-source
+    size: 9 MB, 12 MB and 1.5 MB for a release. 0.5 MB for the two lists with new builds, and 154 MB for the source of one build
     licence:
       name: GPL-2.0
       address: https://www.debian.org/legal/licenses/
-      remark: "For the settings of the kernel. Only numbers about them are passed on: how many parts the build rules name"
+      remark: "For the kernel. Only facts are passed on: how many parts the build rules name, which functions a repair touches, and for which build an answer holds. No text of the sources is"
       read_on: '2026-12-26'
     duties: []
-    brings: The settings and the parts of the kernel as Debian builds it, to check the build rules against
+    brings: The settings and the parts of the kernel as Debian builds it, to check the build rules against, and its source, to see what a new build changes around a flaw
     trap: The list of files is from the last point release
-    update: with each point release
+    update: with each point release, and the lists with new builds several times a day
     fetch:
-      how: Three files for each release, when a new kernel series is added
+      how: Three files for each release, when a new kernel series is added. Two small lists each day, and for each new build of the kernel its source and that of the build before
       from:
       - https://deb.debian.org/debian/dists/*
       - https://deb.debian.org/debian/pool/main/l/linux/*
+      - https://deb.debian.org/debian-security/dists/*
+      - https://deb.debian.org/debian-security/pool/updates/main/l/linux/*
     state: used
-    used_by: [parts of the kernel]
+    used_by: [parts of the kernel, what flaws take]
     check:
       address: https://deb.debian.org/debian/dists/trixie/Release
       form: text

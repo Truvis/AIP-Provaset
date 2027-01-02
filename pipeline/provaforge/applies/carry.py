@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from ..bundles.download import Downloads
-from ..bundles.model import FIXED, UNDETERMINED, UNFIXED, FeedError, Statement
+from ..bundles.model import FIXED, UNDETERMINED, UNFIXED, Statement
 from ..util import PipelineError, info
 from . import debian, same
 
@@ -88,6 +88,12 @@ def says(line: dict[str, Any]) -> str:
 def flaws_of(lines: list[dict[str, Any]], package: str) -> dict[str, dict[str, Any]]:
     """Flaw to its line."""
     return {cve: line for line in lines[1 + lines[0]["conditions"] :] if line["package"] == package for cve in line["ids"]}
+
+
+def answers_of(lines: list[dict[str, Any]], package: str) -> dict[str, dict[str, Any]]:
+    """The same for the flaws of which somebody has read something. Of the others the file says only that nobody has."""
+    shapes = {c["condition"]: c["shape"] for c in lines[1 : 1 + lines[0]["conditions"]]}
+    return {cve: line for cve, line in flaws_of(lines, package).items() if any(shapes[n] != "not-read-yet" for names in line["all"] for n in ([names] if isinstance(names, str) else names))}
 
 
 def known_of(lines: list[dict[str, Any]], package: str) -> set[str]:
@@ -243,16 +249,25 @@ def follow(
 
 
 def waiting(lines: list[dict[str, Any]], statements: dict[str, Statement], build: str) -> list[str]:
-    """The flaws that were read for an earlier build, are open in this one and have not been carried to it."""
+    """The flaws with an answer for an earlier build that are open in this one and have none for it."""
     return sorted(
-        (cve for cve, line in flaws_of(lines, debian.PACKAGE).items() if build not in line["versions"] and is_open(statements.get(cve), build) and any(debian.order(v) < debian.order(build) for v in line["versions"])),
+        (cve for cve, line in answers_of(lines, debian.PACKAGE).items() if build not in line["versions"] and is_open(statements.get(cve), build) and any(debian.order(v) < debian.order(build) for v in line["versions"])),
         key=lambda cve: [int(n) for n in cve.split("-")],
     )
+
+
+def sentence(build: str, carried: int, waits: int) -> str:
+    """The one line about a build that a person reads."""
+    if not waits:
+        return f"{build}: all {carried:,} answers carried"
+    return f"{build}: {carried:,} of {carried + waits:,} answers carried, {waits:,} {'waits' if waits == 1 else 'wait'} for a reader"
+
+
+def line_of(build: str, lines: list[dict[str, Any]], statements: dict[str, Statement]) -> str:
+    there = sum(build in line["versions"] and is_open(statements.get(cve), build) for cve, line in answers_of(lines, debian.PACKAGE).items())
+    return sentence(build, there, len(waiting(lines, statements, build)))
 
 
 def load() -> dict[str, Any]:
     """What comes with the pipeline: places, gates and build rules."""
     return {"places": same.read_places(LINUX / "places.jsonl"), "gates": same.read_gates(LINUX / "gates.json"), "rules": same.read_rules()}
-
-
-__all__ = ["Archive", "FeedError", "Result", "carry", "follow", "load", "same_files", "same_trees", "waiting"]

@@ -31,12 +31,12 @@ from typing import Any
 from ..kernelparts import write as kernelparts
 from ..util import parse_json
 from .ccode import Code, Piece, Unreadable
-from .debian import OUTSIDE, Source, series
+from .debian import OUTSIDE, Source, outside, series
 
 CODE = (".c", ".h")
 DATA = Path(__file__).parent.parent / "data" / "applies"
-# The facts that say in which part of the kernel a flaw is. The machine shows which of them it has.
-PARTS = ("kernel_part", "kmod", "kernel_service")
+# The parts of the kernel behind the words of the fact kernel_service (internal/applies/facts.go).
+SERVICES = {"ksmbd": r"ksmbd", "nfsd": r"nfsd", "target": r"target_core_\w+|iscsi_target_mod", "nvmet": r"nvmet(?:_\w+)?", "rds": r"rds(?:_\w+)?", "rtrs": r"rtrs_\w+"}
 _RULES = re.compile(r"(?:^|/)(?:Makefile|Kbuild)[^/]*$|\.mk$")
 _ASKS = re.compile(r"\b(?:__|try_then_)?request_module(?:_nowait)?\s*\([^;]*?\)\s*[;)]")
 _TAKES_IN = re.compile(r'^[ \t]*#[ \t]*include[ \t]*[<"]([^>"\n]+)[>"]', re.M)
@@ -53,7 +53,7 @@ class Place:
     missing: tuple[str, ...] = ()  # files that the build does not have
 
     def code(self) -> dict[str, list[str] | None]:
-        return {path: names for path, names in self.files.items() if not path.startswith(OUTSIDE)}
+        return {path: names for path, names in self.files.items() if not outside(path)}
 
 
 @dataclass
@@ -155,8 +155,11 @@ class Compared:
         """Whether the flaw, what leads to it and what this uses are the same."""
         out = Shown()
         for path in place.missing:
-            if path not in self.new.digests and not path.startswith(OUTSIDE) and path.endswith(CODE):
+            if path not in self.new.digests and not outside(path) and path.endswith(CODE):
                 out.no(f"{path} is not in this source, and nobody wrote down in which file the code is", path)
+        # A repair of a function often gives a type a new field. The way to the flaw is the one to the function then, and the
+        # type only has to be the same.
+        runs = any(_runs(code.pieces[i]) for path, names in place.code().items() if names and (code := self.code(self.old, path)) is not None for i in code.named(names))
         for path, names in place.code().items():
             same = path not in self._changed
             if path not in self.new.digests:
@@ -181,8 +184,9 @@ class Compared:
             own = set().union(*(c.by_name.keys() for c in codes))
             options: set[str] = set()
             for code in codes:
-                way = _up(code, code.named(names or ())) if known else set(range(len(code.pieces)))
-                near = _near(code, way) if known else way
+                flaw = code.named(names or ())
+                way = _up(code, {i for i in flaw if not runs or _runs(code.pieces[i])}) if known else set(range(len(code.pieces)))
+                near = _near(code, way | flaw) if known else way
                 if not same and (found := {n for i in near for n in code.pieces[i].names} & (self.moved[path] or set())):
                     out.no(f"{path}: {_some(found)} changed", path)
                 taken_in = self._taken_in(path)
@@ -218,20 +222,18 @@ class Compared:
             text = self.new.text(path)
             if text is None or (found := [w for w in words if re.search(rf"\b{re.escape(w)}\b", text)]):
                 out.no(f"the gate of {condition} is not where it was: {path} " + ("is gone" if text is None else f"has {_some(found)} now"), path)
-        for path, names in gate["files"].items():
+        for path, listed in gate["files"].items():
+            names = {name.partition("@")[0]: name.partition("@")[2] for name in listed}
             codes = [self.code(s, path) for s in (self.old, self.new)]
             if path not in self.old.digests or None not in codes and (lost := [n for n in names if n not in codes[0].by_name]):  # type: ignore[union-attr]
                 out.no(f"the gate of {condition} is not where it was: {path}" + (f" has no {_some(lost)}" if path in self.old.digests else ""), path)
             elif None in codes:
                 if path in self._changed:
                     out.no(f"the gate of {condition} changed: {path}", path)
-            elif path in self._changed:
-                texts = [{i: code.pieces[i].text for i in code.named(names)} for code in codes]  # type: ignore[union-attr]
-                if sorted(texts[0].values()) != sorted(texts[1].values()):
-                    found = {n for n in names if sorted(codes[0].pieces[i].text for i in codes[0].named([n])) != sorted(codes[1].pieces[i].text for i in codes[1].named([n]))}  # type: ignore[union-attr]
-                    out.no(f"the gate of {condition} changed: {path}, {_some(found)}", path)
+            elif path in self._changed and (found := {name for name, last in names.items() if _asking(codes[0], name, last) != _asking(codes[1], name, last)}):  # type: ignore[arg-type]
+                out.no(f"the gate of {condition} changed: {path}, {_some(found)}", path)
             if self.options and None not in codes:
-                used = {o for i in codes[1].named(names) for o in _OPTION.findall(codes[1].pieces[i].text)}  # type: ignore[union-attr]
+                used = {o for name, last in names.items() for text in _asking(codes[1], name, last) for o in _OPTION.findall(text)}  # type: ignore[arg-type]
                 if found := used & self.options:
                     out.no(f"the gate of {condition} has another setting: {_some('CONFIG_' + o for o in found)}", path)
         return out
@@ -242,8 +244,10 @@ class Compared:
         """Whether the files of a flaw are in the same part of the kernel. asked: also whether the kernel asks for its parts in the same ways."""
         out = Shown()
         code = place.code()
+        if (code or place.missing) and all(_X86.match(path) for path in (*code, *place.missing)):  # for other processors, and the kernel is for this one
+            return out
         for path in place.missing:
-            if not path.startswith(OUTSIDE) and (path in self.new.digests or self._with_name(path)):
+            if not outside(path) and (path in self.new.digests or self._with_name(path)):
                 out.no(f"{path} was not in the source before and is now", path)
         if not code:
             out.no("nobody knows in which file of this source the flaw is", *place.missing)
@@ -301,6 +305,12 @@ class Compared:
                     out.no(f"{path} changed, and nobody can say whether it has the code of the flaw now", path)
         return out
 
+    def _is_in(self, cve: str, fact: dict[str, Any]) -> bool:
+        """Whether a flaw is in the one part of the kernel that a condition names, and in no other."""
+        name = SERVICES[fact["name"]] if fact["fact"] == "kernel_service" else re.escape(fact["name"])
+        rules = self.rules.get(cve, {}).get(series(self.new.version)) or []
+        return bool(rules) and all(re.fullmatch(name, rule.get("part", "")) for rule in rules)
+
     def _with_name(self, path: str) -> bool:
         """A new file with the same name somewhere else: the code can have come that way."""
         base = "/" + path.rpartition("/")[2]
@@ -328,7 +338,7 @@ class Compared:
             if place is None:
                 out.no("no list says in which files the flaw is")
                 return out
-            if fact in PARTS:
+            if fact == "kernel_part" or fact in ("kmod", "kernel_service") and self._is_in(cve, condition["fact"]):
                 found = self.part(place, asked=set(condition.get("shut", ())) != {"not in this build"})
             elif fact == "kernel_config":
                 found = self.option(cve, place, condition["fact"]["name"])
@@ -381,6 +391,19 @@ def _near(code: Code, way: set[int]) -> set[int]:
     for i in [i for i in found if code.pieces[i].kind == "data" and not re.search(r"\bconst\b", code.pieces[i].text.partition("=")[0])]:
         found |= code.used[i]
     return found
+
+
+def _asking(code: Code, name: str, last: str) -> list[str]:
+    """The pieces with a name. Of a long function that asks at its beginning only what comes before the answer: everything
+    up to the end of the statement that has the word last for the last time. What runs behind it has passed the gate."""
+    out = []
+    for i in code.named([name]):
+        text = code.pieces[i].text
+        if last:
+            at = text.rfind(last)
+            text = text[: text.find(";", at) + 1] if at >= 0 else ""
+        out.append(text)
+    return sorted(out)
 
 
 def _some(names: Iterable[str]) -> str:
