@@ -58,7 +58,11 @@ func (c *Content) AttackRecord(cve string) *model.AttackRecord {
 
 // AttackSources implements core.AttackContent.
 func (c *Content) AttackSources() ([]model.AttackSource, string) {
-	d, now := c.data(c.active.Load()), c.now()
+	a := c.active.Load()
+	d, now := c.data(a), c.now()
+	if a == nil { // the moments after a start, and a console that never had any
+		return d.AttackSources(now), model.AttackNoContent
+	}
 	return d.AttackSources(now), d.AttacksAt(now).Missing()
 }
 
@@ -394,8 +398,8 @@ func (c *Content) tellAttacks(ctx context.Context, tx core.Tx, changes []core.At
 		one, many string
 		path      string
 	}{
-		{used, core.NoticeNewKEV, "Attackers use a flaw that you have", "Attackers use %d flaws that you have", "/findings?state=open&attacks=exploited"},
-		{ransom, core.NoticeRansomware, "Ransomware uses a flaw that you have", "Ransomware uses %d flaws that you have", "/findings?state=open&ransomware=true"},
+		{used, core.NoticeNewKEV, "Attackers use a flaw that you have", "Attackers use %d flaws that you have", "/vulnerabilities?more=attacked"},
+		{ransom, core.NoticeRansomware, "Ransomware uses a flaw that you have", "Ransomware uses %d flaws that you have", "/vulnerabilities?more=attacked"},
 	} {
 		if len(x.ids) == 0 {
 			continue

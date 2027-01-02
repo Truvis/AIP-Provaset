@@ -63,6 +63,8 @@ type thing struct {
 	counting, any int
 	accepted, off int // findings under an exception, those of them that are false alarms
 	kinds         map[FixKind]bool
+	past          []TaskRef // the work that ended with a proof
+	hosts         int       // machines that have something of it, also those that only wait for the maker
 }
 
 // decided reports whether everything is under an exception.
@@ -240,6 +242,46 @@ func (s *VulnService) withCare(ctx context.Context, r Reader, base FindingFilter
 	return nil
 }
 
+// withPast says who took care of things that a scan has found repaired. Their tasks have ended,
+// so withCare does not know them, and a page would say that nobody had it. Where base chooses
+// one machine the task has to have it, and for the machines of an owner or a tag nobody is
+// named.
+func (s *VulnService) withPast(ctx context.Context, r Reader, base FindingFilter, things []*thing) error {
+	if len(things) == 0 || len(base.Owners)+len(base.Tags) > 0 || len(base.Machines) > 1 {
+		return nil
+	}
+	ended, err := r.EndedTasks(ctx, s.now().AddDate(0, 0, -VulnFixedDays), MaxOpenTasks)
+	if err != nil {
+		return err
+	}
+	byFix := map[Fix]*thing{}
+	for _, t := range things {
+		byFix[t.fix] = t
+	}
+	var done []Task
+	for _, x := range ended { // the last one first
+		if byFix[x.Fix.Thing()] != nil && x.State == TaskDone {
+			done = append(done, x)
+		}
+	}
+	for _, x := range done {
+		if len(base.Machines) == 1 {
+			places, err := r.TaskMachines(ctx, x.ID)
+			if err != nil {
+				return err
+			}
+			if !slices.ContainsFunc(places, func(m TaskMachine) bool { return m.Machine.ID == base.Machines[0] }) {
+				continue
+			}
+		}
+		t := byFix[x.Fix.Thing()]
+		if t.past = append(t.past, x.Ref()); t.Status == VulnFixed && t.Care.Assignee.Nobody() {
+			t.Care.Assignee = x.Assignee
+		}
+	}
+	return nil
+}
+
 // before is the order of the list (DECISIONS 2 of design A): where nothing can get at any
 // flaw comes last, then late, severity, used in attacks, answer, reachable from the
 // internet, and the date. Among those that are late, how late comes before the answer: a
@@ -290,7 +332,7 @@ func (s *VulnService) fixed(ctx context.Context, r Reader, base FindingFilter, t
 		t.CVEs.NotChecked += c.CVEs
 	}
 	slices.SortStableFunc(out, func(a, b *thing) int { return b.FixedAt.Compare(a.FixedAt) })
-	return out, nil
+	return out, s.withPast(ctx, r, base, out)
 }
 
 // detail fills in what only the rows of a page show.
@@ -320,9 +362,14 @@ func (s *VulnService) detail(ctx context.Context, r Reader, base FindingFilter, 
 		}
 		for i, t := range part {
 			p := places[i]
-			t.Machines, t.Names, t.Paused, t.NotChecked, t.Internet = p.Machines, p.Names, p.Paused, p.NotChecked, p.Internet
-			t.FixedVersion, t.Versions, t.FirstSeenAt = p.FixedVersion, p.Versions, p.FirstSeen
+			t.on(p)
+			t.FixedVersion, t.Versions, t.FirstSeenAt, t.hosts = p.FixedVersion, p.Versions, p.FirstSeen, p.Machines
 			t.CVEs = AnswerCounts{}
+		}
+		if decided == 0 {
+			if err := s.needed(ctx, r, f, part); err != nil {
+				return err
+			}
 		}
 		for _, c := range counts {
 			part[c.Thing].CVEs.Add(c.Answer, c.N)
@@ -355,6 +402,37 @@ func (s *VulnService) detail(ctx context.Context, r Reader, base FindingFilter, 
 			}
 		}
 		t.say(setting)
+	}
+	return nil
+}
+
+// on takes over on which machines it is.
+func (t *thing) on(p VulnPlace) {
+	t.Machines, t.Names, t.Paused, t.NotChecked, t.Internet = p.Machines, p.Names, p.Paused, p.NotChecked, p.Internet
+}
+
+// needed counts the machines on which somebody can do something. Almost every package has flaws
+// that wait for the maker, so without this a machine that has the update would count for as long
+// as any of them is open, and nobody would see that the work goes on.
+func (s *VulnService) needed(ctx context.Context, r Reader, f FindingFilter, things []*thing) error {
+	var some []*thing
+	var fixes []Fix
+	f.Fixes = nil
+	for _, t := range things {
+		if t.waits == 0 || t.Kind == VulnWaits {
+			continue
+		}
+		some, fixes, f.Fixes = append(some, t), append(fixes, t.fix), append(f.Fixes, t.fix.doable()...)
+	}
+	if len(some) == 0 {
+		return nil
+	}
+	places, err := r.VulnPlaces(ctx, f, fixes)
+	if err != nil {
+		return err
+	}
+	for i, t := range some {
+		t.on(places[i])
 	}
 	return nil
 }
@@ -788,7 +866,7 @@ func (s *VulnService) one(ctx context.Context, r Reader, key string) (*thing, er
 	}
 	switch {
 	case t != nil && len(closed) > 0 && closed[0].Kind != VulnWaits:
-		t.FixedAt = closed[0].FixedAt // what could be done is done, and the rest waits
+		t.FixedAt, t.past = closed[0].FixedAt, closed[0].past // what could be done is done, and the rest waits
 		return t, nil
 	case t != nil:
 		return t, nil
@@ -826,7 +904,8 @@ func (s *VulnService) Get(ctx context.Context, p Principal, key string, flaws Fl
 			if err := s.parts(ctx, r, f, t, &d); err != nil {
 				return d, err
 			}
-			d.HostsPage = min(max(flaws.Hosts, 1), max(1, (t.Machines+MaxVulnMachines-1)/MaxVulnMachines))
+			d.HostsTotal = t.hosts
+			d.HostsPage = min(max(flaws.Hosts, 1), max(1, (t.hosts+MaxVulnMachines-1)/MaxVulnMachines))
 			if d.Hosts, err = r.VulnHosts(ctx, f, t.fix, MaxVulnMachines, (d.HostsPage-1)*MaxVulnMachines); err != nil {
 				return d, err
 			}
@@ -850,7 +929,7 @@ func (s *VulnService) Get(ctx context.Context, p Principal, key string, flaws Fl
 			for _, h := range d.Hosts {
 				d.HostAnswers.Add(h.Applies.Answer, 1)
 			}
-			if t.Machines > len(d.Hosts) {
+			if t.hosts > len(d.Hosts) {
 				all, err := r.VulnHosts(ctx, f, t.fix, 0, 0)
 				if err != nil {
 					return d, err
@@ -947,7 +1026,7 @@ func (s *VulnService) mayWork(ctx context.Context, r Reader, p Principal, t *thi
 			return ok, err
 		}
 	}
-	ids, err := s.machinesOf(ctx, r, t)
+	ids, err := s.machinesOf(ctx, r, t, false)
 	if err != nil {
 		return false, err
 	}
@@ -955,9 +1034,14 @@ func (s *VulnService) mayWork(ctx context.Context, r Reader, p Principal, t *thi
 	return len(mine) > 0 && len(t.Care.Tasks) == 0, err
 }
 
-// machinesOf are the machines on which something of a thing is open.
-func (s *VulnService) machinesOf(ctx context.Context, r Reader, t *thing) ([]string, error) {
-	hosts, err := r.VulnHosts(ctx, FindingFilter{States: []FindingState{FindingOpen}}, t.fix, 0, 0)
+// machinesOf are the machines on which something of a thing is open, or only those on which
+// somebody can do something about it.
+func (s *VulnService) machinesOf(ctx context.Context, r Reader, t *thing, toDo bool) ([]string, error) {
+	f := FindingFilter{States: []FindingState{FindingOpen}}
+	if toDo {
+		f.Fixes = t.fix.doable()
+	}
+	hosts, err := r.VulnHosts(ctx, f, t.fix, 0, 0)
 	ids := make([]string, len(hosts))
 	for i, h := range hosts {
 		ids[i] = h.Machine.ID
@@ -1045,7 +1129,8 @@ func (s *VulnService) others(ctx context.Context, r Reader, f FindingFilter, t *
 	}
 	var few []string
 	on := map[string]Answer{}
-	if h.CVEs <= 60 { // more than that would be read for three names
+	some := slices.ContainsFunc(Answers(), func(a Answer) bool { return a != h.Applies.Answer && n.Get(a) > 0 && n.Get(a) <= MaxOthers })
+	if some && h.CVEs <= maxNamedOf { // a kernel has thousands, and they would be read for three names
 		list, err := r.VulnFlaws(ctx, f, t.fix)
 		if err != nil {
 			return err
@@ -1093,6 +1178,10 @@ func (s *VulnService) others(ctx context.Context, r Reader, f FindingFilter, t *
 	}
 	return nil
 }
+
+// maxNamedOf is the most flaws of a package on one machine among which those with another answer
+// are looked for by name. OpenSSH of a Debian that is two years old has more than 80.
+const maxNamedOf = 500
 
 // productsOf is the package of a fix, as links of the organisation name it.
 func productsOf(fix Fix) []string {
@@ -1190,22 +1279,8 @@ func (s *VulnService) events(ctx context.Context, r Reader, p Principal, t *thin
 		return err
 	}
 	d.Events = append(d.Events, decisions...)
-	tasks := make([]string, 0, len(t.Care.Tasks))
-	for _, ref := range t.Care.Tasks {
-		tasks = append(tasks, ref.ID)
-	}
-	// Who took it and when stays there after a scan has closed it.
-	ended, err := r.EndedTasks(ctx, s.now().AddDate(-1, 0, 0), maxEndedListed)
-	if err != nil {
-		return err
-	}
-	for _, x := range ended {
-		if x.Fix.Thing() == t.fix && !slices.Contains(tasks, x.ID) && len(tasks) < len(t.Care.Tasks)+3 {
-			tasks = append(tasks, x.ID)
-		}
-	}
-	for _, id := range tasks {
-		list, err := r.TaskEvents(ctx, id, Page{Limit: most})
+	for _, ref := range slices.Concat(t.Care.Tasks, t.past[:min(len(t.past), 5)]) {
+		list, err := r.TaskEvents(ctx, ref.ID, Page{Limit: most})
 		if err != nil {
 			return err
 		}
@@ -1229,17 +1304,6 @@ func (s *VulnService) events(ctx context.Context, r Reader, p Principal, t *thin
 	}
 	slices.SortStableFunc(d.Events, func(a, b VulnEvent) int { return b.At.Compare(a.At) })
 	return nil
-}
-
-// doneBut says whether a scan that began then has closed all that somebody could do about a
-// thing on a machine, and only CVEs are left there that wait for their maker. Whoever has just
-// installed the update does not read that there is none.
-func doneBut(h VulnMachine, x VulnDone, began time.Time) (VulnDone, bool) {
-	if !h.Part.Waits() || x.At.Before(began) {
-		return x, false
-	}
-	x.Waits = h.CVEs
-	return x, true
 }
 
 // follow is the scan that the page shows: one that runs on a machine of the thing, or the one
@@ -1293,10 +1357,6 @@ func (s *VulnService) follow(ctx context.Context, p Principal, d VulnDetail, sca
 	for _, t := range targets {
 		h, still := on[t.Machine.ID]
 		x, closed := gone[t.Machine.ID]
-		if still && closed {
-			x, closed = doneBut(h, x, cmp.Or(scan.StartedAt, scan.CreatedAt))
-			still = !closed
-		}
 		if !still && !closed {
 			continue
 		}
@@ -1305,6 +1365,10 @@ func (s *VulnService) follow(ctx context.Context, p Principal, d VulnDetail, sca
 		case t.State == TargetQueued || t.State == TargetRunning:
 		case t.State != TargetCompleted:
 			out.NotRead = append(out.NotRead, VulnNotRead{t.Machine, t.ErrorKind})
+		case closed && !x.At.Before(scan.CreatedAt):
+			out.Gone = append(out.Gone, x) // what is left there waits for the maker, and this scan has closed the rest
+		case still && h.Part.Waits() && d.Kind != VulnWaits:
+			// Nothing can be done there, so the machine says nothing about the update.
 		case still:
 			out.Still = append(out.Still, h)
 		default:
@@ -1479,7 +1543,7 @@ func (s *VulnService) work(ctx context.Context, tx Tx, p Principal, t *thing, in
 	if err != nil {
 		return err
 	}
-	ids, err := s.machinesOf(ctx, tx, t)
+	ids, err := s.machinesOf(ctx, tx, t, t.Kind != VulnWaits)
 	if err != nil {
 		return err
 	}
@@ -1640,7 +1704,7 @@ func (s *VulnService) CheckAgain(ctx context.Context, p Principal, key string) (
 		if err != nil {
 			return err
 		}
-		ids, err := s.machinesOf(ctx, tx, t)
+		ids, err := s.machinesOf(ctx, tx, t, t.Kind != VulnWaits)
 		if err != nil {
 			return err
 		}
@@ -1781,7 +1845,7 @@ func (s *VulnService) AskToAccept(ctx context.Context, p Principal, key, reason 
 		if err := tellInbox(ctx, tx, ids, p.UserID, InboxItem{At: now, Kind: InboxAsked, By: p.Actor(), RequestID: q.ID}); err != nil {
 			return err
 		}
-		if err := Tell(ctx, s.notifier, tx, Notice{Kind: NoticeAsked, At: now, Subject: "Can this risk be accepted?", Lines: []string{Visible(p.Actor().Public(), 100) + " asks about " + Visible(t.Name, 100)}, Path: "/vulnerabilities/" + t.Key}); err != nil {
+		if err := Tell(ctx, s.notifier, tx, Notice{Kind: NoticeAsked, At: now, Subject: "Can this risk be accepted?", Lines: []string{Visible(p.Actor().Public(), 100) + " asks about " + Visible(t.Name, 100)}, Path: vulnPage(t.fix)}); err != nil {
 			return err
 		}
 		e := p.Entry(now, ActionRequestAsk, Object{Kind: "request", ID: q.ID, Name: t.Name})

@@ -597,7 +597,7 @@ func CureOf(e *model.TraceEvent, m Machine) *LogCure {
 		if m.ID == "" {
 			return ""
 		}
-		return "/machines/" + m.ID + sub
+		return "/settings/logins/" + sub + "/" + m.ID
 	}
 	const one = "This lets the account read this one file. The package acl has the command."
 	switch e.Event {
@@ -630,12 +630,12 @@ func CureOf(e *model.TraceEvent, m Machine) *LogCure {
 	case model.TraceHostKey:
 		switch e.Why {
 		case model.WhyKeyChanged, model.WhyKeyWaits:
-			c.How, c.Path = "Provaset stopped before the login. Compare the two keys, and approve the one of the machine.", page("/host-key")
+			c.How, c.Path = "Provaset stopped before the login. Compare the two keys, and approve the one of the machine.", page("host-keys")
 		default:
 			c.How = "Look whether an ssh server listens at this port."
 		}
 	case model.TraceLogin:
-		c.How, c.Path = "The usual causes: the account is gone, or the file with the public key has wrong rights. Settings, Logins and keys has the commands that put the key back.", page("/access")
+		c.How, c.Path = "The usual causes: the account is gone, or the file with the public key has wrong rights. Settings, Logins and keys has the commands that put the key back.", page("refused")
 	case model.TraceDial:
 		switch e.Why {
 		case model.WhyDenied:

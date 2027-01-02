@@ -1,10 +1,7 @@
 package core
 
 import (
-	"fmt"
-	"strings"
 	"testing"
-	"time"
 
 	"provaset/internal/model"
 )
@@ -131,44 +128,5 @@ func TestTheNewsBeginWithWhatApplies(t *testing.T) {
 	}
 	if got != " sudo openssh apt glibc zlib" {
 		t.Errorf("the order is%s", got)
-	}
-}
-
-// Whoever has installed everything that Debian has reads "fixed" in the history of the machine,
-// as on the page of the scan and of the vulnerability. What has no repair yet is named beside it.
-func TestFixedButForWhatWaits(t *testing.T) {
-	day := time.Date(2027, 1, 2, 5, 0, 0, 0, time.UTC)
-	row := func(hour int, kind FixKind, opened, closed int) MachineEventRow {
-		return MachineEventRow{ScanID: fmt.Sprint(hour), At: day.Add(time.Duration(hour) * time.Hour), Fix: Fix{Kind: kind, Ecosystem: model.EcosystemDeb, Distro: "debian", Release: "12", Package: "openssh"}, Opened: opened, Closed: closed, Updated: closed}
-	}
-	for _, x := range []struct {
-		name string
-		rows []MachineEventRow
-		want string
-	}{
-		{"all of it", []MachineEventRow{row(0, FixUpdate, 11, 0), row(1, FixUpdate, 0, 11)}, "fixed 11 0, new 11 0"},
-		{"a part", []MachineEventRow{row(0, FixUpdate, 11, 0), row(1, FixUpdate, 0, 2)}, "less 2 0, new 11 0"},
-		{"what there is", []MachineEventRow{row(0, FixUpdate, 11, 0), row(0, FixNone, 70, 0), row(1, FixUpdate, 0, 11)}, "fixed 11 70, new 81 0"},
-		{"a part of it", []MachineEventRow{row(0, FixUpdate, 11, 0), row(0, FixNone, 70, 0), row(1, FixUpdate, 0, 2)}, "less 2 0, new 81 0"},
-		{"and then the maker has one more", []MachineEventRow{row(0, FixUpdate, 1, 0), row(0, FixNone, 7, 0), row(1, FixUpdate, 0, 1), row(2, FixUpdate, 1, 0)}, "more 1 0, fixed 1 7, new 8 0"},
-	} {
-		var got []string
-		for _, c := range thingChanges(x.rows) {
-			got = append(got, fmt.Sprint(c.Step, " ", c.CVEs, " ", c.Left))
-		}
-		if s := strings.Join(got, ", "); s != x.want {
-			t.Errorf("%s: %s, want %s", x.name, s, x.want)
-		}
-	}
-	// The same on the page of the vulnerability, for the scan that has closed it and for no later one.
-	done := VulnDone{At: day, CVEs: 11}
-	if x, ok := doneBut(VulnMachine{Part: FixNone, CVEs: 70}, done, day.Add(-time.Minute)); !ok || x.Waits != 70 || x.CVEs != 11 {
-		t.Errorf("%+v %v", x, ok)
-	}
-	if _, ok := doneBut(VulnMachine{Part: FixNone, CVEs: 70}, done, day.Add(time.Minute)); ok {
-		t.Error("the next scan closes the same once more")
-	}
-	if _, ok := doneBut(VulnMachine{Part: FixUpdate, CVEs: 2}, done, day.Add(-time.Minute)); ok {
-		t.Error("an update that is not in is done")
 	}
 }

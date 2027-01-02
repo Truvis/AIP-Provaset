@@ -392,12 +392,42 @@ func (p *vulnPage) waits(now time.Time) {
 	if p.VulnDetail.Fix.Loose() {
 		return
 	}
+	if !p.FixedAt.IsZero() && len(p.Done) > 0 { // somebody has installed what there was
+		names := make([]string, 0, len(p.Done))
+		for _, d := range p.Done {
+			names = append(names, core.Visible(d.Machine.Name, 60))
+		}
+		p.Result = &Result{Tone: "ok", Icon: "check", Lead: p.hasUpdate(names, p.DoneTotal), Text: "Fixed " + atTime(now, p.FixedAt) + ": " + p.closedHere(p.Done)}
+		if p.VulnDetail.Fix.Kind == core.FixNone {
+			p.New = "No newer update from " + core.MakerOf(p.VulnDetail.Fix) + " yet"
+		}
+	}
 	if at := p.readAt(); !at.IsZero() {
 		text = "Looked " + atTime(now, at)
 	}
 	if text != "" {
 		p.Notes = append(p.Notes, Point{Icon: "clock", Text: text})
 	}
+}
+
+// hasUpdate says on which machines the update is installed, n in all.
+func (p *vulnPage) hasUpdate(names []string, n int) string {
+	if n > 3 || n > len(names) {
+		return count(n, "machine has", "machines have") + " the update"
+	}
+	return enumerate(names) + plural(n, " has", " have") + " the update"
+}
+
+// closedHere says how many CVEs the update has closed, and how many wait for the next one.
+func (p *vulnPage) closedHere(done []core.VulnDone) string {
+	n, waiting := 0, p.Waiting
+	for _, d := range done {
+		n = max(n, d.CVEs)
+	}
+	if p.Kind == core.VulnWaits {
+		waiting = p.CVEs.Total()
+	}
+	return count(n, "CVE is closed", "CVEs are closed") + ", " + count(waiting, "waits", "wait") + " for the next update from " + core.MakerOf(p.VulnDetail.Fix)
 }
 
 // readAt is when the last of its machines was read.
@@ -430,7 +460,12 @@ func (p *vulnPage) closes() {
 	default:
 		c.Lead = "Closes " + count(ends, "CVE", "CVEs")
 		if p.Applied() > 0 {
-			c.Rest = ", " + num(min(applied, p.Applied())) + " of the " + num(p.Applied()) + " that apply"
+			switch ends := min(applied, p.Applied()); {
+			case ends == p.Applied():
+				c.Rest = ", " + plural(ends, "including the one that applies", "including all "+num(ends)+" that apply")
+			default:
+				c.Rest = ", " + num(ends) + " of the " + num(p.Applied()) + " that apply"
+			}
 		} else {
 			c.Rest = " of " + num(total)
 		}
@@ -612,15 +647,8 @@ func (p *vulnPage) scanned(now time.Time) {
 			versions = append(versions, v)
 		}
 	}
-	isFixed := [2]string{" is fixed", " are fixed"}
 	for _, g := range x.Gone {
 		gone = append(gone, core.Visible(g.Machine.Name, 60))
-		if g.Waits > 0 { // it has all that there is
-			isFixed = [2]string{" has the update", " have the update"}
-			if len(x.Gone) == 1 {
-				isFixed[0] += ": " + count(g.CVEs, "CVE is closed", "CVEs are closed")
-			}
-		}
 	}
 	res := &Result{Icon: "alert", Text: "Scanned " + atTime(now, x.At)}
 	old := "the old version"
@@ -637,11 +665,17 @@ func (p *vulnPage) scanned(now time.Time) {
 		if why := faultWords(n.Kind); why != "" {
 			res.Lead += ": " + why
 		}
-		res.Href, res.Link = "/settings/logins/refused/"+n.Machine.ID, "Repair the login"
+		res.Text = "Tried " + atTime(now, x.At)
+		if res.Href, res.Link = "/settings/logins/refused/"+n.Machine.ID, "See what to do"; n.Kind == core.ErrorLogin {
+			res.Link = "Repair the login"
+		}
 	case len(gone) > 0 && len(still) > 0:
-		res.Lead = names(gone) + plural(len(gone), isFixed[0], isFixed[1]) + ". Still " + old + " on " + names(still)
+		res.Lead = names(gone) + plural(len(gone), " is fixed. ", " are fixed. ") + "Still " + old + " on " + names(still)
+	case len(gone) > 0 && (p.Kind == core.VulnWaits || p.Waiting > 0): // the rest is the work of the maker
+		res.Icon, res.Tone, res.Lead = "check", "ok", p.hasUpdate(gone, len(gone))
+		res.Text += ". " + sentence(p.closedHere(x.Gone))
 	case len(gone) > 0:
-		res.Icon, res.Tone, res.Lead = "check", "ok", names(gone)+plural(len(gone), isFixed[0], isFixed[1])
+		res.Icon, res.Tone, res.Lead = "check", "ok", names(gone)+plural(len(gone), " is fixed", " are fixed")
 	case len(still) > 0 && p.VulnDetail.Fix.Kind == core.FixRestart:
 		res.Icon, res.Lead = "restart", p.runsOld()
 	case len(still) > 0 && p.Kind == core.VulnSetting:
@@ -664,8 +698,12 @@ func (p *vulnPage) runsOld() string {
 	return "The update is installed, the old version still runs"
 }
 
-// faultWords is why a scan did not get into a machine, in a few words.
+// faultWords is why a scan did not get into a machine, in a few words. A machine that is off gives
+// no answer, as everywhere else.
 func faultWords(k core.ErrorKind) string {
+	if k == core.ErrorUnreachable {
+		return "no answer"
+	}
 	return lowerFirst(core.ErrorKindLabel(k))
 }
 
@@ -701,6 +739,7 @@ func (p *vulnPage) applies(now time.Time, here listQuery) {
 		return
 	}
 	a := &vulnApplies{Answer: p.Answer}
+	hosts := max(p.HostsTotal, p.Machines) // also those that have the update and wait for the next one
 	total := p.CVEs.Total()
 	for i, h := range p.Hosts {
 		name := core.Visible(h.Machine.Name, 100)
@@ -731,7 +770,7 @@ func (p *vulnPage) applies(now time.Time, here listQuery) {
 	if first.ScanID != "" {
 		a.Log = "/scans/" + first.ScanID + "/machines/" + itoa(first.Position) + "/log"
 	}
-	if p.Machines == 1 {
+	if hosts == 1 {
 		a.One, a.Hosts = &a.Hosts[0], nil
 		if a.Read = a.One.Not; a.Read == "" {
 			a.Read = "Read " + atTime(now, first.ReadAt)
@@ -739,7 +778,7 @@ func (p *vulnPage) applies(now time.Time, here listQuery) {
 	} else if at := p.readAt(); !at.IsZero() {
 		a.Read, a.Log = "Read "+atTime(now, at), ""
 	}
-	if total > 1 && p.Machines == 1 {
+	if total > 1 && hosts == 1 {
 		a.Lead = num(p.CVEs.Get(p.Answer)) + " of " + num(total) + " CVEs"
 		if p.CVEs.Get(p.Answer) == total {
 			a.Lead = "All " + num(total) + " CVEs"
@@ -751,13 +790,13 @@ func (p *vulnPage) applies(now time.Time, here listQuery) {
 			a.Split = &split
 		}
 	}
-	if p.AskedFor && p.Machines > 1 {
+	if p.AskedFor && hosts > 1 {
 		a.Answer, a.Lead = first.Applies.Answer, "on "+core.Visible(first.Machine.Name, 100)
-		a.On = ". " + count(p.Machines-1, "more machine has it", "more machines have it")
-	} else if p.Machines > 1 { // each answer with its machines, so that none of them is the sum of all
+		a.On = ". " + count(hosts-1, "more machine has it", "more machines have it")
+	} else if hosts > 1 { // each answer with its machines, so that none of them is the sum of all
 		n := p.HostAnswers
-		if a.Lead = "on " + count(n.Get(p.Answer), "machine", "machines"); n.Get(p.Answer) == p.Machines {
-			a.Lead = "on all " + num(p.Machines) + " machines"
+		if a.Lead = "on " + count(n.Get(p.Answer), "machine", "machines"); n.Get(p.Answer) == hosts {
+			a.Lead = "on all " + num(hosts) + " machines"
 		}
 		for _, x := range core.Answers() {
 			if x != p.Answer && n.Get(x) > 0 {
@@ -765,16 +804,16 @@ func (p *vulnPage) applies(now time.Time, here listQuery) {
 			}
 		}
 	}
-	if p.Machines > core.MaxVulnMachines {
+	if hosts > core.MaxVulnMachines {
 		at := func(n int) string {
 			return address(here.path, url.Values{"machines": {itoa(n)}}) + "#applies"
 		}
 		n := max(p.HostsPage, 1)
-		a.Foot = PageOf{From: (n-1)*core.MaxVulnMachines + 1, To: (n-1)*core.MaxVulnMachines + len(p.Hosts), Total: p.Machines}
+		a.Foot = PageOf{From: (n-1)*core.MaxVulnMachines + 1, To: (n-1)*core.MaxVulnMachines + len(p.Hosts), Total: hosts}
 		if n > 1 {
 			a.Foot.Back = at(n - 1)
 		}
-		if a.Foot.To < p.Machines {
+		if a.Foot.To < hosts {
 			a.Foot.Next = at(n + 1)
 		}
 	}

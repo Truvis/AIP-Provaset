@@ -113,7 +113,8 @@ type AppliesCondition struct {
 // Applies is the answer for one flaw on one machine.
 type Applies struct {
 	Answer Answer `json:"answer"`
-	// Why is one short reason: "LoginGraceTime 0". It is "" when the word says it all.
+	// Why is one short reason: "LoginGraceTime 0". Behind "Only if" it reads on after the word:
+	// "somebody changes LoginGraceTime 0". It is "" when the word says it all.
 	Why        string             `json:"why,omitempty"`
 	Conditions []AppliesCondition `json:"conditions,omitempty"`
 }
@@ -132,7 +133,9 @@ type Applies struct {
 func Judge(conditions []AppliesCondition, versionIsAll bool) Applies {
 	out := Applies{Conditions: conditions}
 	decide := func(a Answer, c AppliesCondition) Applies {
-		out.Answer, out.Why = a, cmp.Or(c.Short, c.Read, c.Needs)
+		if out.Answer, out.Why = a, cmp.Or(c.Short, c.Read, c.Needs); a == AnswerOnlyIf {
+			out.Why = c.change()
+		}
 		return out
 	}
 	for _, c := range conditions {
@@ -162,6 +165,20 @@ func Judge(conditions []AppliesCondition, versionIsAll bool) Applies {
 		}
 	}
 	return out
+}
+
+// change is what has to happen before the flaw applies, as it reads on after "Only if". What was
+// read would say the opposite: "Only if LoginGraceTime 0".
+func (c AppliesCondition) change() string {
+	setting := cmp.Or(c.Keep, c.Read)
+	if c.State == ConditionNotThere && c.Word == AnswerProtected && setting != "" {
+		return "somebody changes " + setting
+	}
+	s := cmp.Or(c.Short, c.Needs, c.Read)
+	if len(s) > 1 && s[1] >= 'a' && s[1] <= 'z' || strings.HasPrefix(s, "A ") { // not "SSH is on"
+		s = strings.ToLower(s[:1]) + s[1:]
+	}
+	return s
 }
 
 // answerOfUse is what the use of a thing says about a flaw in it, "" when it says nothing.
@@ -210,7 +227,9 @@ func useCondition(f Finding) (c AppliesCondition, ok bool) {
 		c.State, c.Proven, c.Word, c.Needs = ConditionNotThere, true, AnswerNotInUse, "This kernel has the part"
 		return c, true
 	case AnswerOnlyIf:
-		c.State = ConditionNotThere
+		if c.State, c.Short = ConditionNotThere, "somebody starts it"; ofKernel {
+			c.Short = "the kernel loads the part"
+		}
 		return c, useOpen(f.Shown(), f.Basis)
 	default:
 		if state == model.UseNow {

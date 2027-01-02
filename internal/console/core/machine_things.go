@@ -110,7 +110,8 @@ const (
 	// ThingMore and ThingLess: it was there, and it has more or fewer CVEs now.
 	ThingMore ThingStep = "more"
 	ThingLess ThingStep = "less"
-	// ThingFixed: nothing of it is open any more, but for what waits for its maker.
+	// ThingFixed: nothing of it is open any more about which somebody can do something. What
+	// waits for its maker does not take that back: see ScanThing.
 	ThingFixed ThingStep = "fixed"
 )
 
@@ -126,14 +127,14 @@ type ThingChange struct {
 	Name   string    `json:"name"`
 	// Waits is true for what its maker has not repaired yet.
 	Waits bool `json:"waits,omitempty"`
-	// CVEs came or went with this scan, and Severity is that of the worst of them.
+	// CVEs came or went with this scan, and Severity is that of the worst of them. Left is how
+	// many of something fixed wait for the maker.
 	CVEs     int         `json:"cves"`
+	Left     int         `json:"left,omitempty"`
 	Severity model.Level `json:"severity,omitempty"`
 	// Gone is true when nothing was repaired: the package was removed, or the content says now
 	// that the machine does not have the flaw.
 	Gone bool `json:"gone,omitempty"`
-	// Left is how many CVEs of something that is fixed have no repair from the maker yet.
-	Left int `json:"left,omitempty"`
 	// RuledOut is set when the machine is as it was, as in ScanNews.RuledOut: CauseContent
 	// when the content says now that it does not have the flaw, CauseAccess when it could be
 	// read for the first time.
@@ -158,7 +159,7 @@ type MachineEventRow struct {
 
 // HistoryOf says what every scan of a machine changed about what is to be fixed there, the
 // newest first. Something is fixed when nothing of it is left that somebody can do, as in the
-// numbers of a scan. What waits for its maker is then Left.
+// list of vulnerabilities and on the page of a scan.
 func (s *VulnService) HistoryOf(ctx context.Context, p Principal, machineID string) ([]ThingChange, error) {
 	if err := p.Require(RoleViewer); err != nil {
 		return nil, err
@@ -168,71 +169,64 @@ func (s *VulnService) HistoryOf(ctx context.Context, p Principal, machineID stri
 		if err != nil {
 			return nil, err
 		}
-		return thingChanges(rows), nil
-	})
-}
-
-// thingChanges puts the events of a machine together, the newest first.
-func thingChanges(rows []MachineEventRow) []ThingChange {
-	slices.SortStableFunc(rows, func(a, b MachineEventRow) int { return a.At.Compare(b.At) })
-	open, todo := map[Fix]int{}, map[Fix]int{}
-	var out []ThingChange
-	for i := 0; i < len(rows); {
-		// The rows of one scan. An update and the restart after it are one thing.
-		end := i
-		var order []Fix
-		sum, change := map[Fix]*MachineEventRow{}, map[Fix]int{}
-		for ; end < len(rows) && rows[end].At.Equal(rows[i].At) && rows[end].ScanID == rows[i].ScanID; end++ {
-			x := rows[end]
-			thing := x.Fix.Thing()
-			if !x.Fix.Kind.Waits() {
-				change[thing] += x.Opened - x.Closed
-			}
-			y := sum[thing]
-			if y == nil {
-				y = &MachineEventRow{ScanID: x.ScanID, At: x.At, Fix: x.Fix, Flaw: x.Flaw, Severity: model.LevelUnknown}
-				sum[thing], order = y, append(order, thing)
-			}
-			if y.Fix.Kind.Waits() && !x.Fix.Kind.Waits() {
-				y.Fix = x.Fix
-			}
-			y.Opened, y.Closed, y.Updated, y.Severity = y.Opened+x.Opened, y.Closed+x.Closed, y.Updated+x.Updated, worseLevel(y.Severity, x.Severity)
-			y.Ruled, y.RuledBy = y.Ruled+x.Ruled, max(y.RuledBy, x.RuledBy)
-		}
-		for _, thing := range order {
-			x := sum[thing]
-			was := open[thing]
-			now := max(0, was+x.Opened-x.Closed)
-			open[thing] = now
-			could := todo[thing] > 0
-			todo[thing] = max(0, todo[thing]+change[thing])
-			v := Vulnerability{Fix: x.Fix, Name: ProgramName(thing.Package), Flaw: x.Flaw}
-			v.say("")
-			c := ThingChange{ScanID: x.ScanID, At: x.At, Key: thing.Key(), Name: v.Title, Waits: x.Fix.Kind.Waits(), CVEs: x.Opened, Severity: x.Severity, Step: ThingNew}
-			if c.Waits {
-				c.Name = v.Name
-			}
-			switch {
-			case was == 0 && now == 0:
-				continue // it came and went within one scan
-			case was == 0:
-			case now == 0:
-				if c.Step, c.CVEs, c.Gone = ThingFixed, x.Closed, x.Updated == 0; x.Ruled == x.Closed {
-					c.Gone, c.RuledOut = true, x.RuledBy
+		slices.SortStableFunc(rows, func(a, b MachineEventRow) int { return a.At.Compare(b.At) })
+		open, work := map[Fix]int{}, map[Fix]int{} // work are those of open that do not wait for their maker
+		var out []ThingChange
+		for i := 0; i < len(rows); {
+			// The rows of one scan. An update and the restart after it are one thing.
+			end := i
+			var order []Fix
+			sum := map[Fix]*MachineEventRow{}
+			did := maps.Clone(work)
+			for ; end < len(rows) && rows[end].At.Equal(rows[i].At) && rows[end].ScanID == rows[i].ScanID; end++ {
+				x := rows[end]
+				thing := x.Fix.Thing()
+				y := sum[thing]
+				if y == nil {
+					y = &MachineEventRow{ScanID: x.ScanID, At: x.At, Fix: x.Fix, Flaw: x.Flaw, Severity: model.LevelUnknown}
+					sum[thing], order = y, append(order, thing)
 				}
-			case could && todo[thing] == 0 && x.Updated > 0:
-				c.Step, c.CVEs, c.Left = ThingFixed, x.Closed, now
-			case x.Opened > x.Closed:
-				c.Step, c.CVEs = ThingMore, x.Opened-x.Closed
-			case x.Closed > x.Opened:
-				c.Step, c.CVEs = ThingLess, x.Closed-x.Opened
-			default:
-				continue // as many came as went
+				if y.Fix.Kind.Waits() && !x.Fix.Kind.Waits() {
+					y.Fix = x.Fix
+				}
+				if !x.Fix.Kind.Waits() {
+					work[thing] += x.Opened - x.Closed
+				}
+				y.Opened, y.Closed, y.Updated, y.Severity = y.Opened+x.Opened, y.Closed+x.Closed, y.Updated+x.Updated, worseLevel(y.Severity, x.Severity)
+				y.Ruled, y.RuledBy = y.Ruled+x.Ruled, max(y.RuledBy, x.RuledBy)
 			}
-			out = append(out, c)
+			for _, thing := range order {
+				x := sum[thing]
+				was := open[thing]
+				now := max(0, was+x.Opened-x.Closed)
+				open[thing] = now
+				v := Vulnerability{Fix: x.Fix, Name: ProgramName(thing.Package), Flaw: x.Flaw}
+				v.say("")
+				c := ThingChange{ScanID: x.ScanID, At: x.At, Key: thing.Key(), Name: v.Title, Waits: x.Fix.Kind.Waits(), CVEs: x.Opened, Severity: x.Severity, Step: ThingNew}
+				if c.Waits {
+					c.Name = v.Name
+				}
+				switch {
+				case was == 0 && now == 0:
+					continue // it came and went within one scan
+				case was == 0:
+				case now == 0 || did[thing] > 0 && work[thing] <= 0:
+					c.Left = now
+					if c.Step, c.CVEs, c.Gone = ThingFixed, x.Closed, x.Updated == 0; x.Ruled == x.Closed {
+						c.Gone, c.RuledOut = true, x.RuledBy
+					}
+				case x.Opened > x.Closed:
+					c.Step, c.CVEs = ThingMore, x.Opened-x.Closed
+				case x.Closed > x.Opened:
+					c.Step, c.CVEs = ThingLess, x.Closed-x.Opened
+				default:
+					continue // as many came as went
+				}
+				out = append(out, c)
+			}
+			i = end
 		}
-		i = end
-	}
-	slices.Reverse(out)
-	return out
+		slices.Reverse(out)
+		return out, nil
+	})
 }
