@@ -526,6 +526,10 @@
       "entries": 76,
       "packages": 1
     },
+    "rows/ubuntu-20.04.jsonl.gz": {
+      "entries": 959835,
+      "packages": 2836
+    },
     "rows/ubuntu-22.04.jsonl.gz": {
       "entries": 1104783,
       "packages": 2936
