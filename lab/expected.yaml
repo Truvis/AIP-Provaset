@@ -387,21 +387,21 @@ shared:
   el9-nginx: &el9-nginx
     <<: *no-ssh-cups-sudo
     CVE-2023-4911: {live: not_affected, rootfs: not_affected, why: glibc 2.34-168.el9_6 is above the RHEL 9 fix 2.34-60.el9_2.7}
-    CVE-2021-23017: {live: not_affected, user: version_unknown, rootfs: version_unknown, why: "the RHEL 9 row on nginx-filesystem says not affected and speaks for the packages of Red Hat, and Rocky Linux built this one (docs/SPEC.md section 5.2); the product row settles it where nginx can be asked, which is as root: an account without root is not told what else runs"}
+    CVE-2021-23017: {live: not_affected, rootfs: version_unknown, why: "the RHEL 9 row on nginx-filesystem says not affected and speaks for the packages of Red Hat, and Rocky Linux built this one (docs/SPEC.md section 5.2); the product row settles it where nginx can be asked, by every account: a program that it may not look into is known by the name that the kernel gives it"}
     CVE-2022-41741: {live: version_unknown, rootfs: version_unknown, why: "packages built from nginx are installed, and the rows are for Debian, Ubuntu and Alpine only"}
     CVE-2019-11043: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no PHP-FPM package is installed"}
     CVE-2025-62168: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no Squid package is installed"}
   rocky9-nginx: &rocky9-nginx
     <<: *no-ssh-cups-sudo
     CVE-2023-4911: {live: version_unknown, rootfs: version_unknown, why: "glibc is installed, and the rpm rows are for rhel and not for rocky"}
-    CVE-2021-23017: {live: not_affected, user: version_unknown, rootfs: version_unknown, why: "no row covers rocky, and nginx prints 1.20.1, the first version that is not affected; offline the version command cannot run, so the version is unknown, and an account without root is not told what else runs"}
+    CVE-2021-23017: {live: not_affected, rootfs: version_unknown, why: "no row covers rocky, and nginx prints 1.20.1, the first version that is not affected; offline the version command cannot run, so the version is unknown. An account without root knows what else runs by the name that the kernel gives it"}
     CVE-2022-41741: {live: version_unknown, rootfs: version_unknown, why: "packages built from nginx are installed, and no row covers rocky"}
     CVE-2019-11043: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no PHP-FPM package is installed"}
     CVE-2025-62168: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no Squid package is installed"}
   el8-nginx: &el8-nginx
     <<: *no-ssh-cups-sudo
     CVE-2023-4911: {live: not_affected, rootfs: not_affected, why: glibc 2.28-251.el8_10 is above the RHEL 8 fix 2.28-225.el8_8.6}
-    CVE-2021-23017: {live: not_affected, user: version_unknown, rootfs: version_unknown, why: "no row covers RHEL 8, and nginx prints 1.24.0, which is above 1.20.1; offline the version command cannot run, so the version is unknown, and an account without root is not told what else runs"}
+    CVE-2021-23017: {live: not_affected, rootfs: version_unknown, why: "no row covers RHEL 8, and nginx prints 1.24.0, which is above 1.20.1; offline the version command cannot run, so the version is unknown. An account without root knows what else runs by the name that the kernel gives it"}
     CVE-2022-41741: {live: version_unknown, rootfs: version_unknown, why: "packages built from nginx are installed, and no row covers RHEL 8"}
     CVE-2019-11043: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no PHP-FPM package is installed"}
     CVE-2025-62168: {live: not_applicable, rootfs: not_applicable, why: "state package-absent: no Squid package is installed"}
@@ -4700,8 +4700,7 @@ fixtures:
       CVE-2021-23017:
         live: not_affected
         rootfs: version_unknown
-        user: version_unknown
-        why: 'nginx-filesystem is a module build, which no row covers, and nginx prints 1.24.0, which is above 1.20.1; offline the version command cannot run, so the version is unknown. An account without root is not told what else runs'
+        why: 'nginx-filesystem is a module build, which no row covers, and nginx prints 1.24.0, which is above 1.20.1; offline the version command cannot run, so the version is unknown'
       CVE-2025-4598:
         live: version_unknown
         rootfs: version_unknown
@@ -5270,13 +5269,13 @@ fixtures:
         live: exposed
         user: affected_exposure_unknown
         rootfs: exposed
-        missing_facts: {user: ["kv./etc/samba/smb.conf"]}
+        missing_facts: {user: ["ini./etc/samba/smb.conf"]}
         why: 'state u20-unreadable: root and an offline scan see the line, an ordinary account sees nothing'
       CVE-2025-10230:
         live: affected_not_exposed
         user: affected_exposure_unknown
         rootfs: affected_not_exposed
-        missing_facts: {user: ["kv./etc/samba/smb.conf"]}
+        missing_facts: {user: ["ini./etc/samba/smb.conf"]}
         why: 'state dc-provisioned: no wins hook in any spelling; an ordinary account cannot read the file and must not say so'
 
   samba-u20-not-utf8:
@@ -5286,12 +5285,12 @@ fixtures:
       CVE-2020-1472:
         live: [exposed, affected_exposure_unknown]
         rootfs: [exposed, affected_exposure_unknown]
-        missing_facts: [kv./etc/samba/smb.conf]
+        missing_facts: [ini./etc/samba/smb.conf]
         why: 'state u20-not-utf8: Samba reads the file and the scanner refuses it as text'
       CVE-2025-10230:
         live: [affected_not_exposed, affected_exposure_unknown]
         rootfs: affected_exposure_unknown
-        missing_facts: [kv./etc/samba/smb.conf]
+        missing_facts: [ini./etc/samba/smb.conf]
         why: 'state file-server-with-include: the scanner cannot read the file, so a missing wins hook is no fact'
 
   samba-u20-no-smb-conf:
@@ -5719,7 +5718,7 @@ fixtures:
         live: exposed
         user: affected_exposure_unknown
         rootfs: exposed
-        missing_facts: {user: ["kv./etc/samba/smb.conf"]}
+        missing_facts: {user: ["ini./etc/samba/smb.conf"]}
         why: 'state unreadable: root and an offline scan see the lines, an ordinary account sees nothing'
 
   samba-d12-not-utf8:
@@ -5729,7 +5728,7 @@ fixtures:
       CVE-2025-10230:
         live: [exposed, affected_exposure_unknown]
         rootfs: [exposed, affected_exposure_unknown]
-        missing_facts: [kv./etc/samba/smb.conf]
+        missing_facts: [ini./etc/samba/smb.conf]
         why: 'state not-utf8: Samba reads the file and the scanner refuses it as text'
 
   # ---- CVE-2025-10230, other builds --------------------------------------------
