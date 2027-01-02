@@ -16,7 +16,7 @@ from .. import ledger
 from ..config import ENV_SCHEMA_DIR
 from ..util import PipelineError, read_json
 from . import ask as asking
-from . import attack, doors, place, preflight, publish, refresh, tree, worklist
+from . import attack, doors, place, preflight, publish, readings, refresh, tree, worklist
 from .github import GitHub
 from .issues import wrong_checks
 
@@ -53,6 +53,7 @@ def _worklist(args: argparse.Namespace) -> int:
             first.append(worklist.Candidate(line["id"], line["from"], line["why"]))
     more = [line for one in tree.left() if one.branch != tree.branch() for line in one.lines]
     document = worklist.make(args.content, args.day, worklist.online(args.work), reports=args.reports, first=first, more=more, most=args.most)
+    document["build"] = readings.of_build(args.work)
     _keep(args.out, document)
     print(worklist.text(document))
     if args.write:
@@ -200,6 +201,10 @@ def _publish(args: argparse.Namespace) -> int:
     return publish.publish(_hub(args), tree.CLONE, args.scanner, args.day, body=args.body, patience=args.wait)
 
 
+def _readings(args: argparse.Namespace) -> int:
+    return readings.publish(_hub(args), args.work) if args.publish else readings.go_on(args.work)
+
+
 def _rule(args: argparse.Namespace) -> int:
     return publish.rule(_hub(args), args.make)
 
@@ -328,6 +333,8 @@ def parser() -> argparse.ArgumentParser:
     one = add("publish", _publish, "save, look at everything as GitHub will, open the pull request, wait for its checks, merge. Exit status 3: start it again", hub=True, scanner=True)
     one.add_argument("--body", type=Path, default=None, help="the text of the pull request. Default: the digest")
     one.add_argument("--wait", type=int, default=540, help="seconds")
+    one = add("readings", _readings, "a new build of the kernel: carry what code can show, and ask two readers about the rest. Exit status 3: a folder waits for an answer, start it again then", work=True, hub=True)
+    one.add_argument("--publish", action="store_true", help="open the pull request. It is for the owner, and nothing merges it")
     one = add("rule", _rule, "for the owner: whether main is held by a rule and every check in it can come. With --make the policy and the rule, in two calls, and it asks on a terminal before each. Exit status 3: open a pull request again as it says, then start it again", hub=True)
     one.add_argument("--make", action="store_true")
     add("digest", _digest, "what the run says at its end, from the ledger", work=True)

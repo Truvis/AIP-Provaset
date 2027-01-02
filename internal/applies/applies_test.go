@@ -312,6 +312,24 @@ func TestACheckThatNobodyHasReadTakesNothingAway(t *testing.T) {
 			t.Errorf("%s: %s %q, and without the check %s %q", f.ID, a.Answer, a.Why, want.Answer, want.Why)
 		}
 	}
+	// A line that was read for another build of the kernel, or for another kind of it, is a line too. Its
+	// flaw stays "Not checked", and no word of such a check makes it count less.
+	for what, change := range map[string]func(*model.Facts, *model.Finding){
+		"another build": func(facts *model.Facts, f *model.Finding) {
+			facts.Kernel.PackageVersion, f.Affected[0].InstalledVersion = "6.12.125-1", "6.12.125-1"
+			p := facts.Pkg["linux-image-6.12.122+deb13-amd64"]
+			p.Version, p.SourceVersion = "6.12.125-1", "6.12.125+1"
+			facts.Pkg["linux-image-6.12.122+deb13-amd64"] = p
+		},
+		"another kind": func(facts *model.Facts, _ *model.Finding) { facts.KernelParts.Settings = others },
+	} {
+		facts, f := machine("1", "1", "1", ""), finding("CVE-2099-0001", &model.Use{State: model.UseNow, How: model.HowBuiltIn})
+		change(facts, &f)
+		want := *New(file, facts, nil).Of(&f)
+		if a := New(file, facts, nil).Of(shut(&f)); a.Answer != model.AnswerNotChecked || a.Why != want.Why || a.Unread || !strings.Contains(a.Why, "(there: Protected)") {
+			t.Errorf("%s: %+v, and without the check %+v", what, a, want)
+		}
+	}
 	f := finding("CVE-2099-9999", nil)
 	if a := New(file, machine("1", "1", "1", ""), nil).Of(shut(&f)); a.Answer != model.AnswerOnlyIf || a.Why != "it is on (read: it off). Not reviewed" {
 		t.Errorf("%+v", a)

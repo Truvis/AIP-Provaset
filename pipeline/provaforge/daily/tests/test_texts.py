@@ -100,7 +100,7 @@ def parser_of(module: str) -> argparse.ArgumentParser:
         caught.append(self)
         raise Found
 
-    where = {"provaforge.forge": "provaforge.forge.__main__", "provaforge.daily": "provaforge.daily.cli", "provaforge": "provaforge.cli"}.get(module, module)
+    where = {"provaforge.forge": "provaforge.forge.__main__", "provaforge.applies": "provaforge.applies.__main__", "provaforge.daily": "provaforge.daily.cli", "provaforge": "provaforge.cli"}.get(module, module)
     original, argparse.ArgumentParser.parse_args = argparse.ArgumentParser.parse_args, parse
     try:
         importlib.import_module(where).main([])
@@ -210,7 +210,7 @@ def test_what_a_run_may_write_is_the_same_everywhere():
     from provaforge import onlyadds
 
     text = PROCEDURE.read_text(encoding="utf-8")
-    for prefix in onlyadds.BRANCHES:
+    for prefix in (*onlyadds.BRANCHES, onlyadds.READINGS):
         assert prefix.rstrip("/") in text
     for path in ("content/added/detections/CVE-2026-0001.json", "content/tests/a-test.json"):
         assert onlyadds.CHECK.fullmatch(path) or onlyadds.TEST.fullmatch(path)

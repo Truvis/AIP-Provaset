@@ -205,6 +205,40 @@ def with_carried(lines: list[dict[str, Any]], package: str, carried: dict[str, s
     return out
 
 
+def with_read(lines: list[dict[str, Any]], package: str, flaws: set[str], build: str) -> list[dict[str, Any]]:
+    """The lines with one more build that readers have looked at, for some flaws. It goes into "versions" of their newest line and never into
+    "carried", so nothing of it is believed because of the code. Where somebody has taken the answer back it is refused."""
+    n = lines[0]["conditions"]
+    newest = flaws_of(lines, package)
+    read = lambda cve: max((v for v in newest[cve]["versions"] if debian.order(v) < debian.order(build)), key=debian.order, default=None) if cve in newest else None  # noqa: E731
+    if wrong := sorted(cve for cve in flaws if (base := read(cve)) is None or stopped(newest[cve], base, build)):
+        raise PipelineError(f"nobody has an answer for {', '.join(wrong[:5])} that could hold for {build}: it has no line, or somebody has taken it back")
+    out = lines[: 1 + n]
+    for line in lines[1 + n :]:
+        mine = [cve for cve in line["ids"] if line["package"] == package and cve in flaws and newest[cve] is line]
+        rest = [cve for cve in line["ids"] if cve not in mine]
+        out += [{**line, "ids": rest}] if rest else []
+        if mine:
+            out.append({**line, "versions": sorted({*line["versions"], build}, key=debian.order), "carried": [v for v in line.get("carried", ()) if v != build], "ids": mine})
+    return in_form(with_carried(out, package, {cve: set(line.get("carried", ())) for cve, line in flaws_of(out, package).items()}))
+
+
+def code_around(both: same.Compared, place: same.Place | None) -> str:
+    """For a reader: the pieces of the new source that the repair of a flaw touches, and everything in their file that leads to them."""
+    out: list[str] = []
+    for path, names in (place.code() if place else {}).items():
+        code, text = both.code(both.new, path), both.new.text(path)
+        if code is None or text is None or not names:
+            continue
+        flaw = code.named(names)
+        runs = {i for i in flaw if same._runs(code.pieces[i])}  # the way to a type leads through half of the file
+        rows = text.splitlines()
+        for i in sorted(same._up(code, runs) | flaw):
+            first, last = code.pieces[i].first, code.pieces[i].last
+            out += [f"=== {path}, lines {first} to {last}", *rows[first - 1 : last], ""]
+    return "\n".join(out)
+
+
 class Chain:
     """Which build was shown to be like which earlier one, and whether that still holds today."""
 
@@ -312,6 +346,7 @@ class Result:
 
     lines: list[dict[str, Any]]
     carried: dict[str, int] = field(default_factory=dict)  # a build to the number of answers that were carried to it in this run
+    code: dict[str, str] = field(default_factory=dict)  # a flaw to its code in the newest build, with what leads to it
     waiting: dict[str, list[str]] = field(default_factory=dict)  # a build to the flaws that were read for an earlier one, and are open in it
     why: dict[tuple[str, str], tuple[str, same.Shown]] = field(default_factory=dict)  # (build, flaw) to the build it was compared with, and what is in the way
     difference: dict[tuple[str, str, str], str] = field(default_factory=dict)  # (from, to, file) to the lines that differ
@@ -426,6 +461,7 @@ def follow(
                 if found.why:
                     result.why[build, cve] = (base, found)
                     if thorough and build == builds[-1]:
+                        result.code[cve] = code_around(both, places.get(cve))
                         for path in found.files:
                             result.difference.setdefault((base, build, path), both.difference(path))
                 else:

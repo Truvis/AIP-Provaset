@@ -6,7 +6,7 @@ This is the one procedure. The scheduled task, the skills `build-checks` and `re
 
 **What a run is.** A fresh session with a clone of this repository. Nothing is left of earlier runs but what stands on GitHub. What you do not push is lost, also when the session ends in the middle: a limit on use stops it where it stands.
 
-**What you may write.** `content/added/` and `content/tests/` and new lines at the end of `content/ledger.jsonl`. Nothing else, also not to repair something. What decides (`attacked`, `place`, `place-test`, `save`, `publish`) runs from a clean copy of main in `work/gate` and stops when anything else in the clone has changed. Then find out which agent did it, put the files back, make again what was made meanwhile, and name it in the digest. What the engine or the lab lacks goes into the ledger as `needs`. Somebody else builds it.
+**What you may write.** `content/added/` and `content/tests/` and new lines at the end of `content/ledger.jsonl`. Nothing else, also not to repair something. Step 8a has a branch of its own, `readings/`, and on that one `pipeline/provaforge/data/applies/` alone. What decides (`attacked`, `place`, `place-test`, `save`, `publish`) runs from a clean copy of main in `work/gate` and stops when anything else in the clone has changed. Then find out which agent did it, put the files back, make again what was made meanwhile, and name it in the digest. What the engine or the lab lacks goes into the ledger as `needs`. Somebody else builds it.
 
 **What you never do**
 - Write a name into `reviewed_by` or `approved_by`, start `provaforge approve`, make a key, change a workflow, a setting or a secret, merge anything red, or push to `main`.
@@ -120,6 +120,21 @@ Never merge in another way, and never switch a check off. You can go on with the
 The body says for each check: what makes the flaw open, what was proven in the lab and what not, how many attacks were tried, and where the sources stand. Then what was put off and why. Without `--body` it is the first part of the digest. A day on which nothing was built is published too, so that main has its lines.
 
 GitHub signs what was merged, and scanners take it at their next round. `gh run list --workflow content-added` shows it. When that job is skipped, the owner has not switched it on. Say so once in the digest.
+
+**Step 8a. A new build of the kernel, when the list names one**
+
+One job for a build, after step 8, so that the checks of the day are safe. Code has carried what it can. This is the rest, and `docs/AUTHORING.md` section 9.1 is the rule.
+
+```sh
+python -m provaforge.daily readings             # the branch of this build, and two folders for each group of flaws
+python -m provaforge.daily readings --publish   # the pull request
+```
+
+The first one takes five minutes, and at most twelve flaws in one run. Exit status 3: start one fresh `reader` for each folder that it names, as in step 4, and give the command again until it is 0. It writes the build into the line of a flaw when both say yes, and only then. The rest stays "Not checked", which is a good answer. Write nothing into the file to change that.
+
+`FIRST: the gate of ...`: many flaws wait for one look. Do point 5 of section 9.1, with the lab on GitHub: `gh workflow run lab-conditions -f build=BUILD`. Not sure: leave it.
+
+**Never merge this pull request.** An answer "Protected" puts a flaw behind the others, so the owner looks at it first. Its check "A run without a person only adds" stays red until then. That is right, and there is nothing to repair.
 
 **Step 9. The digest**
 

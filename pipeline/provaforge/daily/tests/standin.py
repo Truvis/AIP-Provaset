@@ -82,7 +82,7 @@ class StandIn:
 
     def _pull(self, one: dict[str, Any]) -> dict[str, Any]:
         sha = one.get("sha") or self.git("rev-parse", f"refs/heads/{one['branch']}")
-        return {"number": one["number"], "title": one["title"], "state": one["state"], "head": {"ref": one["branch"], "sha": sha, "repo": {"full_name": one.get("from", self.repo)}}, "base": {"ref": "main", "repo": {"full_name": self.repo}}}
+        return {"number": one["number"], "title": one["title"], "state": one["state"], "body": one.get("body"), "head": {"ref": one["branch"], "sha": sha, "repo": {"full_name": one.get("from", self.repo)}}, "base": {"ref": "main", "repo": {"full_name": self.repo}}}
 
     def answer(self, method: str, path: str, body: dict[str, Any]) -> tuple[int, Any]:
         path, _, query = path.partition("?")
@@ -103,6 +103,10 @@ class StandIn:
             said = self.state["checks"].pop(0) if len(self.state["checks"]) > 1 else self.state["checks"][0]
             runs = said if isinstance(said, list) else [] if said == "none" else [{"id": n, "name": name, "status": "completed" if said != "running" else "in_progress", "conclusion": said if said != "running" else None} for n, name in enumerate(NAMES)]
             return 200, {"total_count": len(runs), "check_runs": [{"head_sha": found[1], "app": {"slug": "github-actions"}, **run} for run in runs]}
+        if method == "PATCH" and (found := re.fullmatch(r"pulls/([0-9]+)", path)):
+            one = next(p for p in pulls if p["number"] == int(found[1]))
+            one |= body
+            return 200, self._pull(one)
         if found := re.fullmatch(r"pulls/([0-9]+)/merge", path):
             one = next(p for p in pulls if p["number"] == int(found[1]))
             head, base = self._pull(one)["head"]["sha"], self.git("rev-parse", "refs/heads/main")

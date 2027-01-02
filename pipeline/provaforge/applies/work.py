@@ -21,6 +21,7 @@ from . import carry, debian, places
 
 MAX_TRACKER = 512 * 1024 * 1024
 MOST_DIFFERENCE = 200_000  # characters of one file. The rest stands in the two sources
+CUT = "[cut off]"
 
 
 def statements(downloads: Downloads, release: str) -> dict[str, Statement]:
@@ -103,10 +104,11 @@ def waits_for_reader(result: carry.Result, build: str, work: Path, kernel: str) 
         line, record, place = lines[cve], told.get("CVE-" + cve), where.get(cve)
         base, shown = result.why.get((build, cve), ("", None))
         names = dict.fromkeys(n for one in line["all"] for n in ([one] if isinstance(one, str) else one))
+        code = result.code.get(cve, "")
         difference = {}
         for path in sorted(shown.files) if shown else ():
             if text := result.difference.get((base, build, path), ""):
-                difference[path] = text if len(text) <= MOST_DIFFERENCE else text[:MOST_DIFFERENCE] + "\n[cut off]\n"
+                difference[path] = text if len(text) <= MOST_DIFFERENCE else f"{text[:MOST_DIFFERENCE]}\n{CUT}\n"
         out.append({
             "cve": "CVE-" + cve, "package": debian.PACKAGE, "read_for": base or line["versions"][-1], "build": build,
             "title": record.title if record else "", "text": record.text if record else "",
@@ -115,5 +117,6 @@ def waits_for_reader(result: carry.Result, build: str, work: Path, kernel: str) 
             "old": {**{k: line[k] for k in ("all", "needs", "note", "read_by", "checked_by") if k in line}, "conditions": {name: {k: v for k, v in conditions[name].items() if k not in ("condition", "approved_by")} for name in names}},
             "why": shown.why if shown else ["nobody has compared it"],
             "difference": difference,
+            "code": code if len(code) <= MOST_DIFFERENCE else f"{code[:MOST_DIFFERENCE]}\n{CUT}\n",
         })
     return out

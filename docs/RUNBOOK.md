@@ -292,7 +292,7 @@ Until a batch is released, the workflow does this again every day, because it co
 
 | On the page | What it means | What to do |
 | --- | --- | --- |
-| "6.12.125-1: 1,102 of 1,178 answers carried, 76 wait for a reader" | The 76 are "Not checked" on machines with this build. Their numbers stand under "Builds of the kernel" | Nothing for the release. Somebody reads them (`docs/AUTHORING.md` section 9.1). It is one job: `python -m provaforge.applies job FILE` |
+| "6.12.125-1: 1,102 of 1,178 answers carried, 76 wait for a reader" | The 76 are "Not checked" on machines with this build. Their numbers stand under "Builds of the kernel" | Nothing for the release. Somebody reads them (`docs/AUTHORING.md` section 9.1). It is one job: `python -m provaforge.applies job FILE`. The daily run does a part of it and offers that as a pull request |
 | "6.12.125-1 is out, and no answer was carried to it yet" | The source could not be had, or it has another form | Look at the messages of the run. The next run tries again. When it stays: `python -m provaforge.applies follow FILE --dry-run` says why |
 | A build of which everything was carried has fewer answers in the next batch | Somebody has repaired the tool, a gate or a place, or taken an answer back. Everything was compared again, and some of it does not hold | Nothing. Those that are gone wait for a reader |
 | Very few were carried | A gate changed, and everything behind it waits for one look | `follow FILE --left left.jsonl` names it: "the gate of own-networks-for-accounts changed". Section 9.1 of AUTHORING says what to do |
@@ -642,6 +642,8 @@ An AI agent in the cloud does it, started by a scheduled task, with the account 
 
 Over the interface of a provider (`--way api`, `--way batch`) the same readings are possible. Nobody has done it live: it needs a key, and a limit on money in the console of the provider.
 
+**A pull request from a branch `readings/...` is for you.** When Debian has a new kernel, the run asks two readers about the flaws that code could not carry (step 8a). Their answers can be "Protected", so nothing merges them by itself, and the check "A run without a person only adds" is red until you stand behind it. `docs/AUTHORING.md` section 9.1 says how.
+
 **A pull request from a fork is of a stranger**, also when its branch is called `daily/...`. The run never fetches it, runs nothing of it and does not merge it.
 
 **What must stay as it is:** a reader gets text and a form, and no shell and no network. The run cannot sign. What it makes may add and never take away, and the scanner sees to that, not the run.
@@ -682,11 +684,11 @@ Over the interface of a provider (`--way api`, `--way batch`) the same readings 
 **What stands against a run that was talked into something**
 
 - **The pull request.** `.github/workflows/only-adds.yml` takes its rules from the default branch. What no owner of the repository stands behind may hold checks, proofs, tests that only ask, and new lines of the ledger, whatever its branch is called. It is red for everything else, and for every pull request from a fork.
-- **It adds, and hardly takes away.** The same rule lets runs take out two checks in two weeks, make twelve again, and take out no real test. Each check comes with the proof of its own bytes, in which every line of the gate has passed. The rows of one that is made again may end no earlier than before. More is yours: a pull request of your own, from a branch whose name does not begin with `daily/` or `weekly/`.
+- **It adds, and hardly takes away.** The same rule lets runs take out two checks in two weeks, make twelve again, and take out no real test. Each check comes with the proof of its own bytes, in which every line of the gate has passed. The rows of one that is made again may end no earlier than before. More is yours: a pull request of your own, from a branch whose name does not begin with `daily/`, `weekly/` or `readings/`.
 - **The key for releases** is not at GitHub before a person stands in front of it. A run that merged a workflow of its own would find the adding key at most.
 - **The scanner** has the last word about what the adding key signs, and about nothing else. Whoever can merge into `main` can also change the engine, and `image.yml` publishes an image from `main`. So the three points above have to hold, and three settings belong to them:
 
-**1. Give the run an account of its own**, before the first release that persons have read. As long as it works with yours, GitHub cannot tell the two apart: it could open a pull request under another name, approve one of the Actions bot, and let a release through. Only the name of its branch or its title gives it away then (`daily/`, `weekly/`, "Checks of").
+**1. Give the run an account of its own**, before the first release that persons have read. As long as it works with yours, GitHub cannot tell the two apart: it could open a pull request under another name, approve one of the Actions bot, and let a release through. Only the name of its branch or its title gives it away then (`daily/`, `weekly/`, `readings/`, "Checks of").
 
 - Make a second account, or a GitHub App, with the right to write contents and pull requests. No administration, and **not the right to change workflows**: GitHub then refuses a push that touches `.github/workflows/`.
 - Put it into the cloud environment of the scheduled task in the place of yours.

@@ -1057,7 +1057,7 @@ On 1 and 2 January 2027 the console in its new look, the version data with Windo
 
 **The answer to "Does it apply here?"** is made by one function, `model.Decide`. TestDecide goes through every combination of up to three conditions with and without a test, and TestEverythingTogether through more than 20,000 findings with a verdict, a use, a line of the content and a test each.
 
-**Tried on a real machine.** A virtual machine with Debian 13 and the kernel 6.12.124, scanned over SSH as root and as an ordinary account, once with the program of the branch that made the conditions and once with the joined one. 748 findings. The version data had no line for this kernel, because the conditions were read for 6.12.122-1. For the second row the trial called these lines good for it.
+**Tried on a real machine.** A virtual machine with Debian 13 and the kernel 6.12.124, scanned over SSH as root and as an ordinary account, once with the program of the branch that made the conditions and once with the joined one. 748 findings. The version data had no line for this kernel then, because the conditions had been read for 6.12.122-1 alone. The table at the end of this section has the numbers of today. For the second row the trial called these lines good for it.
 
 | Content | Yes | Not checked | Only if | Protected | Not in use | Other answers in the joined program |
 | --- | --- | --- | --- | --- | --- | --- |
