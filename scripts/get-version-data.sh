@@ -7,7 +7,8 @@
 #   scripts/get-version-data.sh
 #
 # THIS DATA IS FOR TESTS. It comes from public lists, was put together by a
-# program, and no person has looked at it. Every report and every page says so.
+# program, and no person has looked at it. Every report says so, and the page
+# Settings, Detection content.
 # The version data of a signed release is another thing: one person has looked at
 # its changes and approved them. This script approves nothing.
 #
@@ -36,7 +37,9 @@
 #
 #   --for "NAMES"   only these: linux programs windows network, or single
 #                   distributions: debian ubuntu redhat alpine almalinux rocky
-#                   suse amazon azurelinux. The data of the others stays as it is
+#                   suse amazon azurelinux. The data of the others stays as it is.
+#                   Most severities come from the list of Red Hat: with debian
+#                   alone most flaws are not rated until the first run that has it
 #   --accept        use the data that the last run has held back
 #   --help          this text
 #
