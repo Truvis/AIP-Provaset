@@ -196,7 +196,7 @@ There are four kinds, and it gets all of them. With `--for "linux windows"` it g
 
 **Scans, Logs** can group the runs by scan, each with the name of its schedule, and a filter leaves the runs of one scan. The list leaves the console as CSV or JSON.
 
-**What a scan changed.** The page of a scan says first which machines it could not read, why, and where that is repaired. Then it lists what is new and what is fixed, in the same things to fix as the page **Vulnerabilities**. A scan that failed closes nothing. On **Detections**, the runs of a detection say on which machines the last scan had another answer than the one before, and how long it took. A scan from before this version did not measure that, and its page says so.
+**What a scan changed.** The page of a scan says first which machines it could not read, why, and where that is repaired. Then it lists what is new and what is fixed, in the same things to fix as the page **Vulnerabilities**. **Ruled out** is what nobody has repaired and what is gone all the same: the content says now that the machine does not have it, or it could be read for the first time. A scan that failed closes nothing. On **Detections**, the runs of a detection say on which machines the last scan had another answer than the one before, and how long it took. A scan from before this version did not measure that, and its page says so.
 
 **Evidence as a file.** The page of a finding has a text file with everything behind the answer: what was read, the rule, its sources with their digests, the day, and the version of the content. At its end it names what is not in it, for example what your account may not read.
 
@@ -223,7 +223,7 @@ Give machines **tags**, for example `web` or `berlin`. Plans and reports use the
 
 ## 7. Plans, reports, mail
 
-**Scans, New scan.** One form scans now, once at a later time, or again and again. Choose the machines: all, some by name, or those with a tag. **How gentle** begins with **Gentle**, which rests the longest after each command on a machine with SSH. Under **More** stand the last start, which is the latest time at which one more machine begins, and the time zone. The machine whose last try is longest ago comes first, so a window that is too short leaves out others each time. A plan stands on top of the list. Open it to change it, to pause it or to delete it.
+**Scans, New scan.** One form scans now, once at a later time, or again and again. Choose the machines: all, some by name, or those with a tag. **How gentle** begins with **Gentle**, which rests the longest after each command on a machine with SSH. Under **More** stand **No start after**, the latest time at which one more machine begins, and the time zone. The machine whose last try is longest ago comes first, so a window that is too short leaves out others each time. A plan stands on top of the list. Open it to change it, to pause it or to delete it.
 
 **Times** are those of your browser. Where the console does not know its zone, for example without JavaScript, they say `UTC`.
 
@@ -455,5 +455,5 @@ More: `sudo docker logs --tail 50 provaset-console`. For the developers, `script
 - A look whether a machine is busy. The scanner rests after each command, and it does not wait for a better moment.
 - A second try by itself. A machine that did not answer is tried again at the next plan, or when you press **Check again**.
 - Care for machines that share something. Two machines on one host, or both halves of a pair, can be read at the same time. Put them into plans of their own when that matters.
-- A stop for one network or one tag. **Stop all scans** is for everything, and the page of a scan that runs has a **Stop** for each machine. To leave one out for good, switch it off on its page.
+- A stop for one network or one tag. **Stop all scans** is for everything, and the page of a scan that runs has a **Stop** for each machine. To leave one out for good, pause it on its page.
 - Anything that repairs a machine. Provaset only reads.

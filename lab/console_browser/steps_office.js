@@ -158,7 +158,7 @@ const steps = {
     await p.view("stop-lifted");
     ok(contacts(machines) === 0, "nothing begins by itself", contacts(machines));
     await p.go("/scans/" + scan);
-    await p.click('main button:has-text("Scan the other")');
+    await p.click('main form:has(input[value="rest"]) button');
     const rest = last(p.tab.url());
     await until("the end of the rest", 300, async () => { await p.go("/scans/" + rest, { look: false }); return !await p.tab.locator("main .run").count(); });
     await p.go("/scans/" + rest); await p.view("stop-rest");

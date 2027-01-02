@@ -19,9 +19,34 @@ module.exports = async ({ ok, visit }) => {
   await v.tab.fill("dialog [data-find]", "nothing-like-it"); ok(await v.seen("dialog .none-p"), "a name that nobody has says so"); await v.tab.fill("dialog [data-find]", "");
   await v.tab.check('dialog input[name="s"][value="rep"]', { force: true });
   ok((await v.seen("dialog .when-plan")) && !(await v.seen("dialog .when-now")) && await v.seen('dialog select[name="often"]'), "the same form plans, and its button says so");
+  ok(!(await v.seen('dialog .opt:has([value="thorough"])')) && await v.seen('dialog .opt:has([value="normal"])'), "a plan that repeats does not offer Fast");
   await v.tab.check('dialog input[name="s"][value="now"]', { force: true });
   await v.press("dialog .when-now");
   ok(/^\/scans\/[a-z2-7]{26}$/.test(new URL(v.tab.url()).pathname) && /web-01/.test(await v.text("h1")) && /Logs in/.test(await v.text("#machines")), "the scan has a page with its step");
+  await v.close();
+
+  // The line above the button follows how gentle the scan is, and guesses nothing.
+  v = await visit({ path: "/scans/new" });
+  const sum = () => v.text("[data-sum]"), care = (x) => v.tab.check(`input[name="care"][value="${x}"]`, { force: true });
+  const gentle = await sum(); await care("normal"); const normal = await sum(); await care("thorough"); const fast = await sum();
+  ok(gentle === "41 machines" && normal === "41 machines, last time 12 min" && fast === "41 machines", `the time is that of the choice: ${[gentle, normal, fast].join(" | ")}`);
+  await v.tab.check('input[name="s"][value="rep"]', { force: true });
+  ok(await v.tab.isChecked('input[name="care"][value="normal"]') && !(await v.seen('.opt:has([value="thorough"])')), "Fast becomes Normal when the scan repeats");
+  await v.tab.check('input[name="s"][value="once"]', { force: true }); ok(await v.seen('.opt:has([value="thorough"])'), "and is there again for one time");
+  await v.close();
+
+  // One machine that refuses: the reason once, and its repair before the button that tries again.
+  v = await visit({ path: "/scans/new?machine=" + id("machine", "print-gw-02"), open: { pace: "1ms" } });
+  await v.press(".when-now"); await v.tab.waitForTimeout(150); await v.to(new URL(v.tab.url()).pathname);
+  ok((await v.texts(".nl b, .pill, .why-t")).join() === "Login refused" && /Scan again/.test(await v.text(".head")) && !(await v.seen(".head .btn.main")) && !(await v.seen("main table")), "one machine that refuses says it once");
+  await v.press(".nl .btn"); ok(/\/settings\/logins\/refused\//.test(v.tab.url()), "and Fix leads to its login");
+  await v.close();
+
+  // One clock on every page, which is that of the reader.
+  v = await visit({ path: "/" }, { zone: "America/Los_Angeles" });
+  const web = "/machines/" + id("machine", "web-01"), seen = [];
+  for (const path of ["/", "/scans", NIGHT, "/machines", web, web + "/history"]) { await v.to(path); const t = await v.text("main"); if (!/21:(0|12)/.test(t) || /05:(0|12)|UTC/.test(t)) seen.push(path); }
+  ok(!seen.length, "one scan has one time on every page " + seen.join(" "));
   await v.close();
 
   // While it runs: one machine is taken out, the focus stays, and the page follows by itself to the end.
@@ -74,7 +99,7 @@ module.exports = async ({ ok, visit }) => {
   ok(/All scans are stopped/.test(await v.text("main h1")) && /storage/.test(await v.text(".band")), "a word and Enter stop everything");
   await v.to("/vulnerabilities"); ok(/All scans are stopped/.test(await v.text(".band")), "every page says it"); await v.to("/scans"); ok(!(await v.seen("a[data-form]")) && await v.seen(".btn.off"), "and no scan can begin");
   await v.press(".band a"); await v.press("main form button");
-  ok(/Scan the other 41/.test(await v.text(".head")) && !(await v.seen(".band")), "it goes on, with a button for the others and nothing that starts by itself");
+  ok(/Scan again/.test(await v.text(".head")) && !(await v.seen(".band")), "it goes on, with a button for the others and nothing that starts by itself");
   await v.close();
 
   // A plan, in the time of the reader.
@@ -120,6 +145,14 @@ module.exports = async ({ ok, visit }) => {
   ok((await v.texts(".t-s tbody tr")).every((x) => /Stopped/.test(x)) && /UTC/.test(await v.text(".t-s tbody tr")), "no script: the filter, and times that say that they are UTC");
   await v.to(LOGIN); ok(/Login refused/.test(await v.text(".log-said")), "no script: the log");
   await v.close();
+
+  // A mark and its reason stand on one edge, beside each other or below.
+  for (const width of [800, 1100, 1440]) {
+    v = await visit({ path: NIGHT + "?show=not", size: "500" }, { width });
+    const off = await v.tab.evaluate(() => [...document.querySelectorAll(".has .why-t")].map((w) => { const a = w.previousElementSibling.getBoundingClientRect(), b = w.getBoundingClientRect(); return b.top > a.top + 8 ? Math.abs(b.left - a.left) : 0; }).filter((d) => d > 1)), n = await v.tab.locator(".has .why-t").count();
+    ok(n > 10 && !off.length, `${width}: ${n} reasons are in line ${off}`);
+    await v.close();
+  }
 
   // The phone.
   v = await visit({ path: "/scans/new", open: { pace: "1h" } }, { width: 390 });

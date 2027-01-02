@@ -120,11 +120,13 @@ Each has a test that fails when the control is removed.
 | Role | May |
 | --- | --- |
 | `viewer` | Read dashboard, findings, machines, scans, detections, content status. Export findings |
-| `operator` | Viewer, plus: discover machines, create and schedule reports with their templates and brands, collect a report basket of their own, add, change and delete machines, repeat access checks, approve a first host key, start and cancel scans, stop everything and lift that, check again, manage schedules, pull content, work on findings (owner, date, note, ticket link, work state), make, extend and end exceptions, share a filter |
+| `operator` | Viewer, plus: discover machines, create and schedule reports with their templates and brands, collect a report basket of their own, add, change and delete machines, repeat access checks, approve a first host key, start and cancel scans, take the full result of a scan as a file, stop everything and lift that, check again, manage schedules, pull content, work on findings (owner, date, note, ticket link, work state), make, extend and end exceptions, share a filter |
 | `reviewer` | Viewer, plus: record a review and approve or reject a detection |
 | `admin` | Operator, plus: credentials, users, tokens, changed host keys, mail and webhook destinations, target policy, mail domains for attached reports, audit log, settings. Not `reviewer` |
 
 The last enabled admin cannot be disabled, deleted or lose the role.
+
+The full result of a scan (`/scans/{id}/report`, in the API too) names files, directories and settings of the machines. The log of a scan keeps those from everybody but `operator` and `admin`, so the file needs `operator` as well. What a viewer, a reviewer and an auditor need of a scan stands on its page and in the reports.
 
 **Limits.** Request bodies 1 MiB (CSV import 5 MiB), header and read timeouts, page sizes at most 200, at most 10,000 machines per import.
 

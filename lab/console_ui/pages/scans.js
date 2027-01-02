@@ -10,6 +10,11 @@ async function press(tab, selector) { await Promise.all([tab.waitForNavigation({
 /* A scan of all machines that stays where it is. */
 const start = (then) => async (tab, base) => { await press(tab, ".when-now"); if (then) await then(tab, base); };
 const slow = { pace: "1h" }, form = { path: "/scans/new", open: slow };
+/* Every machine of the estate is paused, and the form is opened again. */
+async function pauseAll(tab) {
+  for (const m of await tab.locator('input[name="machine"]').evaluateAll((l) => l.map((x) => x.value))) await tab.request.patch(new URL("/api/v1/machines/" + m, tab.url()).href, { data: { enabled: false }, headers: { "Sec-Fetch-Site": "same-origin", Origin: new URL(tab.url()).origin } });
+  await tab.reload();
+}
 
 module.exports = [
   { path: "/scans" }, { path: "/scans?page=2" }, { path: "/scans", as: "l.costa" }, { path: "/scans", size: "500" }, { path: "/scans", size: "1" }, { path: "/scans", size: "1w" }, { path: "/scans", size: "3" }, { path: "/scans", size: "none" }, { path: "/scans", size: "none", as: "l.costa" }, { path: "/scans", open: { hostile: 1 } },
@@ -17,6 +22,8 @@ module.exports = [
   { name: "runs-list", ...form, steps: start((tab, base) => tab.goto(base + "/scans")) }, { name: "runs-list-500", ...form, size: "500", steps: start((tab, base) => tab.goto(base + "/scans")) }, { name: "runs-list-3", ...form, size: "3", steps: start((tab, base) => tab.goto(base + "/scans")) }, { name: "runs-list-hostile", path: "/scans/new", open: { ...slow, hostile: 1 }, steps: start((tab, base) => tab.goto(base + "/scans")) },
   { name: "runs", ...form, steps: start() }, { name: "runs-half", path: "/scans/new", open: { pace: "3s" }, steps: start(async (tab) => { await tab.waitForTimeout(3400); await tab.reload(); }) }, { name: "runs-500", ...form, size: "500", steps: start() }, { name: "runs-one", ...form, size: "1", steps: start() }, { name: "runs-hostile", path: "/scans/new", open: { ...slow, hostile: 1 }, steps: start() },
   { name: "left-out", ...form, steps: start((tab) => press(tab, ".do2 button")) },
+  { name: "refuses", path: "/scans/new?machine=" + id("machine", "print-gw-02"), open: { pace: "1ms" }, steps: start(async (tab) => { await tab.waitForTimeout(100); await tab.reload(); }) },
+  { name: "paused", path: "/scans/new", size: "1", steps: pauseAll }, { path: "/scans?plan=" + id("schedule", "Nightly scan") }, { path: "/scans?page=99" },
   { path: "/scans/new" }, { path: "/scans/new?machine=" + id("machine", "web-01") }, { path: "/scans/new?s=rep" }, { path: "/scans/new?s=once", size: "500" }, { path: "/scans/new", size: "none" }, { path: "/scans/new", open: { hostile: 1 } }, { path: "/scans/new", open: { stopped: 1 } }, { path: "/scans/new", as: "l.costa", status: 403 },
   { name: "new-wrong", path: "/scans/new?s=rep", refused: 422, steps: async (tab) => { await tab.evaluate(() => { const f = document.querySelector("#scan-form, form.page-form"); f.querySelector('[name=m][value=some]').checked = true; f.noValidate = true; f.querySelector("[name=zone]").value = "Europe/Berln"; }); await press(tab, ".when-plan"); } },
   { name: "beside", path: "/scans", steps: async (tab) => { if (!await tab.evaluate(() => document.documentElement.classList.contains("on"))) return; await tab.click("a[data-form]"); await tab.waitForSelector("dialog[open]"); } },

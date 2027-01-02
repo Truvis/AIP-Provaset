@@ -755,7 +755,7 @@ func (r *run) stopAll() {
 
 	a = r.admin.page("/stop", "All scans are stopped").submit("/stop/lift", nil, 303)
 	check(a.next() == "/scans/"+id, "after the end the page is %s", a.next())
-	a = r.admin.page(a.next(), "Scan the other 1").submit("/scans", nil, 303)
+	a = r.admin.page(a.next(), "Scan again").submit("/scans", nil, 303)
 	rest := strings.TrimPrefix(a.next(), "/scans/")
 	wait("the scan of the rest", time.Minute, func() bool { return text(r.api.get("/api/v1/scans/"+rest), "state") == "completed" })
 	check(number(r.api.get("/api/v1/scans/"+rest), "machines") == 1, "the rest is more than one machine")
