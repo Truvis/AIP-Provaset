@@ -61,64 +61,15 @@ type dailyForm struct {
 }
 
 const (
-	weekAgo   = -7
 	mostSent  = 500 // messages of one destination that a page reads
 	onceText  = "At once"
 	dailyText = "In the daily summary"
 )
 
-// health says how the last messages to a destination went.
-type health struct {
-	Last time.Time // the last one that arrived
-	// Failing is when the trouble began, zero without any. Error is what the
-	// other side said last, Waiting how many messages wait, Next the next try.
-	Failing time.Time
-	Error   string
-	Waiting int
-	Next    time.Time
-	Sent    bool // there was a message at all
-}
-
-func healthOf(list []core.Delivery) health { // the newest first
-	var h health
-	over := false // a message that arrived ends the trouble
-	for _, d := range list {
-		switch {
-		case d.State == core.DeliveryDelivered:
-			if h.Last.IsZero() {
-				h.Last = d.DeliveredAt
-			}
-			over = true
-		case d.State == core.DeliveryPending && d.Attempts == 0:
-			// It waits for its first try, or for the daily summary.
-		default:
-			if !over {
-				h.Failing = d.CreatedAt
-				h.Error = cmp.Or(h.Error, d.LastError)
-			}
-			if d.State == core.DeliveryPending {
-				h.Waiting++
-				if h.Next.IsZero() || d.NextAttemptAt.Before(h.Next) {
-					h.Next = d.NextAttemptAt
-				}
-			}
-		}
-	}
-	return h
-}
-
-func (s *Server) deliveriesOf(r *Request, id string, since time.Time) ([]core.Delivery, error) {
-	list, err := everyPage(r.Context(), mostSent, func(pg core.Page) (core.List[core.Delivery], error) {
+func (s *Server) deliveriesOf(r *Request, id string) ([]core.Delivery, error) {
+	return everyPage(r.Context(), mostSent, func(pg core.Page) (core.List[core.Delivery], error) {
 		return s.opts.Services.Destinations.Deliveries(r.Context(), r.Principal, id, pg)
 	})
-	if err != nil {
-		return nil, err
-	}
-	i := slices.IndexFunc(list, func(d core.Delivery) bool { return d.CreatedAt.Before(since) })
-	if i < 0 {
-		return list, nil
-	}
-	return list[:i], nil
 }
 
 func (s *Server) allDestinations(r *Request) ([]core.Destination, error) {
@@ -157,19 +108,19 @@ func (s *Server) notificationsForm(w http.ResponseWriter, r *Request, status int
 		page.Start = &Empty{Icon: "inbox", Head: "Nobody gets a message yet", Actions: []Button{{Href: "/settings/notifications/new?kind=smtp", Text: "Add a mail server", Icon: "plus", Main: true}, {Href: "/settings/notifications/new?kind=webhook", Text: "Add a web address"}}}
 	}
 	for _, d := range list {
-		h, err := s.healthNow(r, d)
+		h, err := s.opts.Services.Destinations.Health(r.Context(), r.Principal, d.ID)
 		if err != nil {
 			return err
 		}
-		x := targetRow{Href: "/settings/notifications/" + d.ID, Name: core.Visible(d.Name, 100), Kind: kindText(d.Kind), Where: whereOf(d), Last: "None in 7 days"}
+		x := targetRow{Href: "/settings/notifications/" + d.ID, Name: core.Visible(d.Name, 100), Kind: kindText(d.Kind), Where: whereOf(d), Last: "None yet"}
 		switch {
 		case !d.Enabled:
 			x.Last = "Switched off"
-		case !h.Failing.IsZero():
-			x.Bad, x.Last = true, "Refused since "+moment(r.Now, h.Failing)
-		case !h.Last.IsZero():
-			x.Last = sentence(moment(r.Now, h.Last))
-		case h.Sent:
+		case !h.FailingSince.IsZero():
+			x.Bad, x.Last = true, "Refused since "+moment(r.Now, h.FailingSince)
+		case !h.LastDelivered.IsZero():
+			x.Last = sentence(moment(r.Now, h.LastDelivered))
+		case h.Any:
 			x.Last = "On its way"
 		}
 		page.Rows = append(page.Rows, x)
@@ -194,14 +145,6 @@ func (s *Server) notificationsForm(w http.ResponseWriter, r *Request, status int
 		title = titleOf(form, title)
 	}
 	return s.Render(w, r, status, "settings-notify", title, page)
-}
-
-// healthNow is how the messages of the last days to a destination went.
-func (s *Server) healthNow(r *Request, d core.Destination) (health, error) {
-	sent, err := s.deliveriesOf(r, d.ID, r.Now.AddDate(0, 0, weekAgo))
-	h := healthOf(sent)
-	h.Sent = len(sent) > 0
-	return h, err
 }
 
 // newDailyForm is the time of the daily summary. Every destination that gets
@@ -438,22 +381,22 @@ const sentRows = 10 // messages on the page of a destination
 
 // addMessages fills in what became of the last messages.
 func (s *Server) addMessages(r *Request, d core.Destination, page *destinationPage) error {
-	h, err := s.healthNow(r, d)
+	h, err := s.opts.Services.Destinations.Health(r.Context(), r.Principal, d.ID)
 	if err != nil {
 		return err
 	}
-	if d.Enabled && !h.Failing.IsZero() {
-		out := &Result{Tone: "bad", Icon: "alert", Lead: "It takes no message since " + moment(r.Now, h.Failing), Text: core.Visible(strings.TrimRight(h.Error, ". "), 300)}
+	if d.Enabled && !h.FailingSince.IsZero() {
+		out := &Result{Tone: "bad", Icon: "alert", Lead: "It takes no message since " + moment(r.Now, h.FailingSince), Text: core.Visible(strings.TrimRight(h.Error, ". "), 300)}
 		if h.Waiting > 0 {
 			next := "soon"
-			if h.Next.After(r.Now) {
-				next = moment(r.Now, h.Next)
+			if h.NextTry.After(r.Now) {
+				next = moment(r.Now, h.NextTry)
 			}
 			out.Text = strings.TrimPrefix(out.Text+". "+sentence(plural(h.Waiting, "1 message waits", "%s messages wait"))+", the next try is "+next, ". ")
 		}
 		page.Failing = out
 	}
-	sent, err := s.deliveriesOf(r, d.ID, time.Time{})
+	sent, err := s.deliveriesOf(r, d.ID)
 	if err != nil {
 		return err
 	}
@@ -641,7 +584,7 @@ func (s *Server) destinationTest(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	before, err := s.deliveriesOf(r, d.ID, time.Time{})
+	before, err := s.opts.Services.Destinations.Health(r.Context(), r.Principal, d.ID)
 	if err != nil {
 		return err
 	}
@@ -661,7 +604,7 @@ func (s *Server) destinationTest(w http.ResponseWriter, r *Request) error {
 		if x.LastError != "" {
 			f.Text += " " + x.LastError
 		}
-		if n := healthOf(before).Waiting; n > 0 {
+		if n := before.Waiting; n > 0 {
 			f.Text += " " + map[bool]string{true: "The message that waited is sent now too.", false: "The " + num(n) + " messages that waited are sent now too."}[n == 1]
 		}
 	}

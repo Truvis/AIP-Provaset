@@ -89,14 +89,14 @@ func (s *Server) failingTargets(r *Request) (names []string, since time.Time, er
 		if !d.Enabled {
 			continue
 		}
-		h, err := s.healthNow(r, d)
+		h, err := s.opts.Services.Destinations.Health(r.Context(), r.Principal, d.ID)
 		if err != nil {
 			return nil, since, err
 		}
-		if !h.Failing.IsZero() {
+		if !h.FailingSince.IsZero() {
 			names = append(names, core.Visible(d.Name, 60))
-			if since.IsZero() || h.Failing.Before(since) {
-				since = h.Failing
+			if since.IsZero() || h.FailingSince.Before(since) {
+				since = h.FailingSince
 			}
 		}
 	}

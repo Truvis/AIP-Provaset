@@ -329,6 +329,39 @@ func (s destinations) Test(ctx context.Context, p core.Principal, id string) (co
 	return w.test(i), nil
 }
 
+func (s destinations) Health(ctx context.Context, p core.Principal, id string) (h core.DestinationHealth, err error) {
+	w, done := s.open(ctx)
+	defer done()
+	if _, err = find(w.destinations, "destination", func(d core.Destination) bool { return d.ID == id }); cmp.Or(p.Require(core.RoleAdmin), err) != nil {
+		return h, cmp.Or(p.Require(core.RoleAdmin), err)
+	}
+	over := false                    // one that arrived ends the trouble of those before it
+	for _, d := range w.deliveries { // the newest first
+		if d.DestinationID != id {
+			continue
+		}
+		h.Any = true
+		switch {
+		case d.State == core.DeliveryDelivered:
+			if !over {
+				h.LastDelivered = d.DeliveredAt
+			}
+			over = true
+			continue
+		case d.State == core.DeliveryPending && d.Attempts == 0:
+			continue
+		case !over:
+			h.FailingSince, h.Error = d.CreatedAt, cmp.Or(h.Error, d.LastError)
+		}
+		if d.State == core.DeliveryPending {
+			if h.Waiting++; h.NextTry.IsZero() || d.NextAttemptAt.Before(h.NextTry) {
+				h.NextTry = d.NextAttemptAt
+			}
+		}
+	}
+	return h, nil
+}
+
 func (s destinations) Deliveries(ctx context.Context, p core.Principal, destinationID string, pg core.Page) (core.List[core.Delivery], error) {
 	w, done := s.open(ctx)
 	defer done()

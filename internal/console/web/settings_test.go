@@ -325,6 +325,33 @@ func TestNotifications(t *testing.T) {
 	visit(t, demo.Options{Size: demo.Small}, "m.okafor").get("/settings/notifications").has(t, 200, "Nobody gets a message")
 }
 
+// silentSince is a destination whose messages have not arrived for a while.
+type silentSince struct {
+	core.Destinations
+	health core.DestinationHealth
+}
+
+func (f silentSince) Health(context.Context, core.Principal, string) (core.DestinationHealth, error) {
+	return f.health, nil
+}
+
+// TestMailThatFailsForWeeks: a channel that is broken stays broken on every page until a message
+// arrives, and the day on which that began does not move.
+func TestMailThatFailsForWeeks(t *testing.T) {
+	v := visit(t, demo.Options{}, "m.okafor")
+	began := demo.Now.AddDate(0, 0, -22)
+	v.s.opts.Services.Destinations = silentSince{v.s.opts.Services.Destinations, core.DestinationHealth{Any: true, FailingSince: began, Error: "connection refused"}}
+	since := moment(demo.Now, began)
+	v.get("/settings/notifications").has(t, 200, "Refused since "+since).hasNot(t, "None yet", "None in 7 days")
+	v.get("/settings/users").has(t, 200, "NotificationsRefused since "+since)
+	v.get("/settings/about").has(t, 200, "MessagesRefused since "+since)
+	v.get("/settings/notifications/"+demo.ID("destination", "Mail to operations")).has(t, 200, "It takes no message since "+since, "connection refused")
+	v.s.opts.Services.Destinations = silentSince{v.s.opts.Services.Destinations, core.DestinationHealth{}}
+	v.get("/settings/notifications").has(t, 200, "None yet").hasNot(t, "Refused")
+	v.s.opts.Services.Destinations = silentSince{v.s.opts.Services.Destinations, core.DestinationHealth{Any: true, LastDelivered: demo.Now.AddDate(0, 0, -19)}}
+	v.get("/settings/notifications").has(t, 200, "6 Dec, ").hasNot(t, "None", "Refused")
+}
+
 // A message that nobody has tried does not show the answer to another one.
 func TestAMessageBehindAnotherOne(t *testing.T) {
 	v := visit(t, demo.Options{}, "m.okafor")

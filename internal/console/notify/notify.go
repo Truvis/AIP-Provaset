@@ -202,6 +202,19 @@ func (s *Service) Deliveries(ctx context.Context, p core.Principal, destinationI
 	})
 }
 
+// Health implements core.Destinations.
+func (s *Service) Health(ctx context.Context, p core.Principal, id string) (core.DestinationHealth, error) {
+	if err := p.Require(core.RoleAdmin); err != nil {
+		return core.DestinationHealth{}, err
+	}
+	return get(ctx, s, func(r core.Reader) (core.DestinationHealth, error) {
+		if _, err := r.Destination(ctx, id); err != nil {
+			return core.DestinationHealth{}, err
+		}
+		return r.DestinationHealth(ctx, id)
+	})
+}
+
 // Save checks and stores a destination.
 //
 // A stored password goes only to the server it was typed for. Whoever changes

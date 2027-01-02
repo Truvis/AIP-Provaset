@@ -1575,13 +1575,58 @@ func TestDestinations(t *testing.T) {
 	same(t, "deliveries", pages(t, s, 1, func(r core.Reader, p core.Page) (core.List[core.Delivery], error) { return r.Deliveries(ctx, "d", p) }), []core.Delivery{z, y})
 	update(t, s, func(tx core.Tx) error {
 		n, err := tx.DeleteOldDeliveries(ctx, now.Add(time.Second))
-		if n != 2 {
+		if n != 1 { // the last one that arrived stays
 			t.Errorf("%d deliveries were removed", n)
 		}
 		return errors.Join(err, tx.DeleteDestination(ctx, "d"))
 	})
 	if list := pages(t, s, 5, func(r core.Reader, p core.Page) (core.List[core.Destination], error) { return r.Destinations(ctx, p) }); len(list) != 0 {
 		t.Errorf("%d destinations", len(list))
+	}
+}
+
+// TestDestinationHealth: trouble begins with the first message that did not get through since the
+// last one that did, however long ago that is, and it ends with one that arrives. What is deleted
+// because of its age changes nothing about that.
+func TestDestinationHealth(t *testing.T) {
+	s, _ := newStore(t)
+	day := func(n int) time.Time { return now.AddDate(0, 0, n) }
+	health := func() core.DestinationHealth {
+		return get(t, s, func(r core.Reader) (core.DestinationHealth, error) { return r.DestinationHealth(ctx, "d") })
+	}
+	add := func(id string, n int, state core.DeliveryState, attempts int, problem string) {
+		update(t, s, func(tx core.Tx) error {
+			x := core.Delivery{ID: id, DestinationID: "d", State: state, Attempts: attempts, LastError: problem, CreatedAt: day(n)}
+			if state == core.DeliveryDelivered {
+				x.DeliveredAt = day(n).Add(time.Minute)
+			}
+			if state == core.DeliveryPending {
+				x.NextAttemptAt = day(n).Add(time.Hour)
+			}
+			return tx.InsertDelivery(ctx, x)
+		})
+	}
+	update(t, s, func(tx core.Tx) error {
+		return errors.Join(tx.SaveDestination(ctx, core.Destination{ID: "d", Name: "d", Kind: core.DestinationWebhook, Address: "https://example.com", Enabled: true, CreatedBy: anna, CreatedAt: now}, core.Sealed("k")),
+			tx.SaveDestination(ctx, core.Destination{ID: "e", Name: "e", Kind: core.DestinationWebhook, Address: "https://example.com", Enabled: true, CreatedBy: anna, CreatedAt: now}, core.Sealed("k")),
+			tx.InsertDelivery(ctx, core.Delivery{ID: "other", DestinationID: "e", State: core.DeliveryDelivered, CreatedAt: day(40), DeliveredAt: day(40)}))
+	})
+	same(t, "without a message", health(), core.DestinationHealth{})
+	add("w0", 1, core.DeliveryPending, 0, "")
+	same(t, "one on its way", health(), core.DestinationHealth{Any: true})
+	add("a", 2, core.DeliveryFailed, 6, "an old reason")
+	add("b", 3, core.DeliveryDelivered, 1, "")
+	same(t, "one that arrived ends it", health(), core.DestinationHealth{Any: true, LastDelivered: day(3).Add(time.Minute)})
+	for i := range 23 {
+		add("f"+string(rune('a'+i)), 4+i, core.DeliveryFailed, 6, "connection refused")
+	}
+	add("p", 30, core.DeliveryPending, 2, "no route")
+	want := core.DestinationHealth{Any: true, LastDelivered: day(3).Add(time.Minute), FailingSince: day(4), Error: "no route", Waiting: 1, NextTry: day(30).Add(time.Hour)}
+	same(t, "trouble of 26 days", health(), want)
+	update(t, s, func(tx core.Tx) error { _, err := tx.DeleteOldDeliveries(ctx, day(60)); return err })
+	same(t, "after the old ones are deleted", health(), want)
+	if n := len(pages(t, s, 50, func(r core.Reader, p core.Page) (core.List[core.Delivery], error) { return r.Deliveries(ctx, "d", p) })); n != 4 {
+		t.Errorf("%d messages are kept, want the last that arrived, the first that did not, and two that wait", n)
 	}
 }
 

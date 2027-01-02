@@ -891,6 +891,7 @@ type Destinations interface {
 	Test(ctx context.Context, p Principal, id string) (Delivery, error)
 	Resend(ctx context.Context, p Principal, deliveryID string) (Delivery, error)
 	Deliveries(ctx context.Context, p Principal, destinationID string, page Page) (List[Delivery], error)
+	Health(ctx context.Context, p Principal, id string) (DestinationHealth, error)
 }
 
 type Notifier interface {
@@ -904,6 +905,7 @@ type DestinationReader interface {
 	SubscribedDestinations(ctx context.Context, kind NoticeKind) ([]Destination, error)
 	Delivery(ctx context.Context, id string) (Delivery, error)
 	Deliveries(ctx context.Context, destinationID string, page Page) (List[Delivery], error)
+	DestinationHealth(ctx context.Context, id string) (DestinationHealth, error)
 	DueDeliveries(ctx context.Context, now time.Time, limit int) ([]Delivery, error)
 }
 
