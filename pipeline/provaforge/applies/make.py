@@ -197,11 +197,7 @@ def pack(what: Plan, *, data: Path = whole.DATA) -> list[dict[str, Any]]:
             there = read_json(path)
             secret |= {k.key: there[k.cve] for k in shelf.all if k.package == path.stem and k.cve in there}
     sections.sort(key=lambda one: (_kind([f for cve in one["flaws"] for f in metas[cve]["files"]]), metas[one["flaws"][0]]["program"]))
-    groups: list[list[dict[str, Any]]] = []
-    for one in sections:
-        if not groups or sum(len(o["text"]) for o in groups[-1]) + len(one["text"]) > packets.MOST_PACKET or sum(len(o["flaws"]) for o in groups[-1]) + len(one["flaws"]) > packets.MOST_FLAWS:
-            groups.append([])
-        groups[-1].append(one)
+    groups = _groups(sections)
     conditions, users = whole.known_conditions(data), whole.packages_of_conditions(data)
     out = []
     for number, group in enumerate(groups, 1):
@@ -236,6 +232,21 @@ def pack(what: Plan, *, data: Path = whole.DATA) -> list[dict[str, Any]]:
             shelf.note(name, extra)
         out.append({"name": name, "flaws": len(cves), "tokens": round(size / packets.PER_TOKEN), "guarded": bool(extra)})
     return out
+
+
+def _groups(sections: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
+    """Sections in packets, in their order. A reader answers by the number of a flaw, so two programs with one flaw, such as
+    containerd and containerd-app, never stand in one packet."""
+    groups: list[list[dict[str, Any]]] = []
+    for one in sections:
+        for group in groups:
+            there = {cve for other in group for cve in other["flaws"]}
+            if not there & set(one["flaws"]) and len(there) + len(one["flaws"]) <= packets.MOST_FLAWS and sum(len(other["text"]) for other in group) + len(one["text"]) <= packets.MOST_PACKET:
+                group.append(one)
+                break
+        else:
+            groups.append([one])
+    return groups
 
 
 def _kind(paths: list[str]) -> str:

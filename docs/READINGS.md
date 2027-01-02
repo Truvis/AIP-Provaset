@@ -83,6 +83,6 @@ Nobody writes `checked_by`. It is worked out from `lots.jsonl` whenever a file i
 
 Counted for the first 600 flaws on 2 January 2027, see the table in `docs/research/readings-stage-1.md`. Ask for the numbers of today with `packets --pack`.
 
-- A packet is one agent. The larger it is, the less each flaw costs, up to about 120,000 tokens.
+- A packet is one agent. The larger it is, the less each flaw costs, and it has at most about 135,000 tokens.
 - Start an agent for each folder and do not wait beside it. Waiting costs more than reading.
 - A third reading costs as much for a flaw as the first. So a sharp question in the README saves more than a cheaper reader.

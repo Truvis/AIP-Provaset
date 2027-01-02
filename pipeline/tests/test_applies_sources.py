@@ -391,3 +391,12 @@ def test_one_flaw_from_the_version_data_to_the_folders_of_two_readers(tmp_path, 
     counted = make.count(what)
     assert (counted["flaws"], counted["flaws_left"], counted["nothing_to_read"], counted["readings"], counted["dollars_for_two"]) == (2, 1, 1, 2, 0.24)
     assert make.code_packet(what, datetime(2099, 1, 2, tzinfo=timezone.utc)) is None
+
+
+def test_one_flaw_of_two_programs_never_stands_twice_in_a_packet(monkeypatch):
+    part = lambda *flaws: {"flaws": list(flaws), "text": "x" * 100}  # noqa: E731
+    some = [part("2099-1", "2099-2"), part("2099-3"), part("2099-2", "2099-4"), part("2099-5")]
+    groups = make._groups(some)
+    assert groups == [[some[0], some[1], some[3]], [some[2]]]
+    monkeypatch.setattr(packets, "MOST_PACKET", 150)
+    assert make._groups(some) == [[one] for one in some]
