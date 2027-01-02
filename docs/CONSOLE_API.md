@@ -1520,7 +1520,7 @@ The steps are in the package comment of `internal/console/web`: observe, securit
 
 ### 6.2 Adding a page
 
-The pages move to design A, area by area. Built are the frame, the dashboard, Vulnerabilities, the page of a CVE, the search and the error pages. The others show their old content inside of the new frame: their templates stand in `templates/pages/` and get `static/old` and `static/old-script`. New ones stand in `templates/areas/` and get `static/console` and `static/script`. No name of one set means anything in the other.
+The pages move to design A, area by area. Built are the frame, the dashboard, Vulnerabilities, the page of a CVE, Machines, Settings, the account, the sign-in, the search and the error pages. The others show their old content inside of the new frame: their templates stand in `templates/pages/` and get `static/old` and `static/old-script`. New ones stand in `templates/areas/` and get `static/console` and `static/script`. No name of one set means anything in the other.
 
 For a page of the new design:
 

@@ -209,6 +209,8 @@ Web and SSH access to the same host are two machines. The console says so and do
 
 Version 2 adds pages (`docs/CONSOLE_NEXT.md`). All of them stand in the route tables (`web/routes_<area>.go`), and `design/PAGES.md` has the drawing of each one.
 
+**Settings** has twelve entries: `/settings/discovery`, `/settings/logins`, `/settings/users`, `/settings/content`, `/settings/due-dates`, `/settings/notifications`, `/settings/reports`, `/settings/api`, `/settings/appearance`, `/settings/logs`, `/settings/audit`, `/settings/about`. Under `/settings/logins` stand the machines whose login is refused (`/refused`) and the host keys (`/host-keys`), under `/settings/content` the checks (`/checks`), their review (`/review/{id}`), the own links (`/links`) and what the content has no data for (`/gaps`). The addresses of version 1 for these pages (`/access`, `/host-keys`, `/credentials`, `/discovery`, `/detections`, `/review`, `/settings/tokens` and others) lead there.
+
 - **Dashboard** answers, in this order: what is exposed and needs work, which machines were not checked and why, how old the detection content is. Known exploited findings come first. Zero findings on machines that were never scanned successfully is not a green state, and neither is one with a machine that the version data does not cover. The numbers include the findings of paused machines, so the headline counts these machines too and says how many are paused.
 - Navigation has at most eight entries: Overview, Fixes, Findings, Machines, Scans, Reports, Detections, Settings. Exceptions belong to Findings, Access and Discovery to Machines, Schedules to Scans. Review appears only when section 10 is switched on. A search box in the header finds a machine, a CVE or a package.
 - **Fixes**: open findings grouped by the update that ends them: source package and the lowest version that fixes all of them on that distribution release, with the machines, the number of findings it closes, known exploited yes or no. Separate groups for "no fix available", "fix needs a subscription", "change a setting" and "this release gets no fixes any more". This is where the daily work starts.
@@ -227,8 +229,8 @@ Design: an instrument, not a marketing page. Dense tables, calm neutral surfaces
 
 Detections must be read by a person before release (SPEC section 9). The workspace makes that possible in the browser. It is for the side that authors content and is off unless `review.dir` names a directory of detection files, for example a git working copy.
 
-- `/review` lists the files whose `provenance.reviewed_by` is empty, with lint and embedded test results.
-- `/review/{id}` puts each condition next to the quote and source it rests on, marks conditions of `"origin": "model"`, shows version rows with their feeds, runs the embedded tests, and lets the reviewer evaluate the detection against a facts document of a chosen machine.
+- `/settings/content/checks?st=wait` lists the files whose `provenance.reviewed_by` is empty, with lint and embedded test results.
+- `/settings/content/review/{id}` puts each condition next to the quote and source it rests on, marks conditions of `"origin": "model"`, shows version rows with their feeds, runs the embedded tests, and lets the reviewer evaluate the detection against a facts document of a chosen machine.
 - A checklist from `docs/AUTHORING.md` section 8 must be answered. Approve writes the reviewer's name into `provenance.reviewed_by` of that file, and only if the bytes are still the ones shown (sha256), and lint and all embedded tests pass. Reject needs a comment.
 - It never signs, never commits, never pushes and never changes the active content. The page says that merge and release follow in git. The person who approves is the signed-in user; no other name can be entered.
 - File names come from the directory listing only. No path from a request is ever opened. Symbolic links that leave the directory are ignored.
