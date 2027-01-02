@@ -142,15 +142,29 @@ func (c *client) call(method, path string, body any, want int) any {
 func (c *client) page(path string, words ...string) answer {
 	a := c.do("GET", path, "", nil)
 	if a.status != 200 || a.text == "" {
-		stop("GET %s: status %d to %q: %s", path, a.status, a.next(), a.main())
+		wrong("GET %s: status %d to %q, and it has to say %q: %s", path, a.status, a.next(), words, a.main())
+		return a
 	}
 	return a.has(words...)
 }
 
+// has looks for words on a page. A word that is missing does not end the run:
+// it changes nothing for the steps after it, and so one run shows all of them.
+// The run still fails at its end.
 func (a answer) has(words ...string) answer {
 	for _, w := range words {
 		if !strings.Contains(a.text, w) {
-			stop("%s does not say %q: %s", a.path, w, a.main())
+			wrong("%s does not say %q: %s", a.path, w, a.main())
+		}
+	}
+	return a
+}
+
+// hasNot is for words that would be untrue there.
+func (a answer) hasNot(words ...string) answer {
+	for _, w := range words {
+		if strings.Contains(a.text, w) {
+			wrong("%s says %q: %s", a.path, w, a.main())
 		}
 	}
 	return a
@@ -160,7 +174,7 @@ func (a answer) has(words ...string) answer {
 func (a answer) main() string {
 	_, main, _ := strings.Cut(string(a.body), "<main")
 	text := webform.Text("<main" + main)
-	return text[:min(len(text), 900)]
+	return text[:min(len(text), 2400)]
 }
 
 // find returns the first group of a pattern in the source of a page.

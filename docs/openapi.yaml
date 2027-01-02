@@ -22198,6 +22198,7 @@ components:
         - parts
         - hosts
         - hosts_page
+        - hosts_total
         - host_answers
         - done_total
         - cves
@@ -22286,6 +22287,8 @@ components:
         asked_for:
           type: boolean
         hosts_page:
+          type: integer
+        hosts_total:
           type: integer
         host_answers:
           $ref: '#/components/schemas/AnswerCounts'

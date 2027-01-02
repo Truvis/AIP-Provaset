@@ -220,6 +220,8 @@ func TestEndOf(t *testing.T) {
 		{"a program outside of packages", outside("9.0.125"), false, "update|program|maker-tomcat|all|tomcat tomcat 9.0.80 9.0.125"},
 		{"a program without a repair", outside(""), false, "no_fix|program|maker-tomcat|all|tomcat tomcat 9.0.80 "},
 		{"the release has no support", &model.Finding{Kind: model.FindingPlatform, Origin: &model.RowOrigin{Row: &model.Row{Distro: "debian", Release: "10"}}}, false, "release||debian|10|   "},
+		{"installed, and the old one runs", &model.Finding{Kind: model.FindingDetection, Verdict: model.VerdictVersionUnknown, Package: "openssh-client", InstalledVersion: "3", Notes: []string{"openssh-client 3 has the fix on disk, and sshd still runs from a program file of before the update: it has to be restarted"},
+			Origin: &model.RowOrigin{Row: &model.Row{Ecosystem: model.EcosystemDeb, Distro: "debian", Release: "12", Package: "openssh", Fixed: "3"}}}, true, "restart|deb|debian|12|openssh openssh-client 3 3"},
 	} {
 		fix, pkg, installed, fixed := EndOf(c.f, c.setting)
 		if got := StoredFix(fix) + " " + pkg + " " + installed + " " + fixed; got != c.want {

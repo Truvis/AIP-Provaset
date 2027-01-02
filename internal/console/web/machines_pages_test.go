@@ -495,7 +495,7 @@ func TestLineOfAScan(t *testing.T) {
 		"nothing compared":   {scan: blind, want: []string{"Scanned/"}},
 		"before the restart": {scan: scan, seen: restart, want: []string{"Scanned/", "sshd waits for a restart/9.2 still runs, 9.3 is installed", "nginx waits for a restart/"}},
 		"the worst first": {scan: scan, things: []core.ThingChange{{Step: core.ThingNew, Name: "libzstd", CVEs: 1, Severity: model.LevelLow}, {Step: core.ThingNew, Name: "OpenSSH", CVEs: 2, Severity: model.LevelCritical}, {Step: core.ThingFixed, Name: "curl", CVEs: 1, Severity: model.LevelInfo}},
-			want: []string{"Scanned/2 new, 1 fixed", "Fixed: curl/", "New: OpenSSH/2 CVEs", "New: libzstd/1 CVE"}},
+			want: []string{"Scanned/2 new, 1 fixed", "Fixed: curl/1 CVE closed", "New: OpenSSH/2 CVEs", "New: libzstd/1 CVE"}},
 		"a program changed":  {scan: scan, seen: core.ContentsChanges{N: 1, Changes: []core.ContentsChange{{Kind: core.ContentsPackage, Step: core.ContentsVersion, Name: "curl", From: "7.88.1-10", To: "7.88.1-10+deb12u8"}}}, want: []string{"Scanned/", "curl updated/7.88.1-10 to 7.88.1-10+deb12u8"}},
 		"more than it holds": {scan: scan, seen: core.ContentsChanges{N: 40, Changes: []core.ContentsChange{{Kind: core.ContentsPackage, Step: core.ContentsWent, Name: "curl", From: "7.88.1-10"}}}, want: []string{"Scanned/", "curl removed/7.88.1-10", "39 more changes in this scan/"}},
 	} {

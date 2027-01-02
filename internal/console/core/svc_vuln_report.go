@@ -668,7 +668,8 @@ func (s *VulnService) Proven(ctx context.Context, r Reader, machines []string, f
 			}
 		}
 		if t := things[fix]; t != nil && t.open > t.waits {
-			hosts, err := r.VulnHosts(ctx, FindingFilter{States: []FindingState{FindingOpen}, Machines: machines}, fix, 0, 0)
+			// Those that have the update and wait for the next one are not left to do.
+			hosts, err := r.VulnHosts(ctx, FindingFilter{States: []FindingState{FindingOpen}, Machines: machines, Fixes: fix.doable()}, fix, 0, 0)
 			if err != nil {
 				return nil, err
 			}

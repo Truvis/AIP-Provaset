@@ -730,5 +730,5 @@ func (t *tx) FirstScanDay(ctx context.Context) (core.Day, error) {
 }
 
 func (t *tx) RequestsOfFix(ctx context.Context, key string) ([]core.Request, error) {
-	return all(ctx, t, scanRequest, "SELECT "+requestColumns+" FROM "+requestFrom+" WHERE q.answered_at = 0 AND q.kind = 'accept' AND q.fix_key = ? ORDER BY q.at DESC, q.id", key)
+	return all(ctx, t, scanRequest, "SELECT "+requestColumns+" FROM "+requestFrom+" WHERE q.kind = 'accept' AND q.fix_key = ? ORDER BY q.at DESC, q.id", key)
 }

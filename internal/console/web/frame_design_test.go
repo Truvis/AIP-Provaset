@@ -183,6 +183,32 @@ func TestPartsOfASetting(t *testing.T) {
 	}
 }
 
+// What a style hides as soon as there is a script needs a script that shows it again. A rule
+// for a class alone hides the same class on pages that no such script knows: the buttons that
+// approve host keys were gone in this way.
+func TestHiddenByAScriptIsNamed(t *testing.T) {
+	css, err := fs.Glob(staticFiles, "static/console/*.css")
+	if err != nil || len(css) == 0 {
+		t.Fatal(css, err)
+	}
+	rule := regexp.MustCompile(`(?:^|[}\s,])\.on\s([^,{}]+)\{[^}]*display:none`)
+	for _, file := range css {
+		text, err := staticFiles.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range rule.FindAllStringSubmatch(string(text), -1) {
+			if !strings.Contains(m[1], "[data-") {
+				t.Errorf("%s hides %s everywhere, and no script knows it by a data attribute", file, m[1])
+			}
+		}
+	}
+	v := visit(t, demo.Options{}, "m.okafor")
+	if a := v.get("/settings/logins/host-keys").has(t, 200, "Approve the chosen ones"); strings.Contains(a.Body, "data-pickbar") {
+		t.Error("the buttons for host keys wait for a script that only the list of machines has")
+	}
+}
+
 // A class that no style sheet has is a mistake in writing, or something that was taken away in
 // one place and not in the other.
 func TestClassesHaveAStyle(t *testing.T) {

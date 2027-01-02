@@ -345,7 +345,14 @@ func (s *RequestService) Ask(ctx context.Context, p Principal, in NewRequest) (R
 		if q.Kind == RequestOwner {
 			subject = "Machines without an owner need one"
 		}
-		notice := Notice{Kind: NoticeAsked, At: now, Subject: subject, Lines: []string{Visible(p.Actor().Public(), 100) + " asks " + Visible(firstOf(team.Name, q.Owner, "the operators"), 100)}, Path: "/for-me"}
+		notice := Notice{Kind: NoticeAsked, At: now, Subject: subject, Lines: []string{Visible(p.Actor().Public(), 100) + " asks " + Visible(firstOf(team.Name, q.Owner, "the operators"), 100)}, Path: "/machines"}
+		if q.TaskID != "" {
+			page, err := pageOf(ctx, tx, on)
+			if err != nil {
+				return err
+			}
+			notice.Path = page
+		}
 		if q.About != "" {
 			notice.Lines = append(notice.Lines, "About: "+Visible(q.About, 200))
 		}

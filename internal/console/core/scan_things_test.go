@@ -113,3 +113,20 @@ func TestCareOfAPlan(t *testing.T) {
 		}
 	}
 }
+
+// Of twenty-two new things on a fresh Debian one applies there, and the page of the scan shows
+// six: that one is among them.
+func TestTheNewsBeginWithWhatApplies(t *testing.T) {
+	thing := func(name string, level model.Level, attacked bool) ScanThingGroup {
+		return ScanThingGroup{Fix: Fix{Kind: FixUpdate, Ecosystem: model.EcosystemDeb, Distro: "debian", Release: "12", Package: name}, Severity: level, Attacked: attacked, Machines: 1}
+	}
+	list := []ScanThingGroup{thing("apt", model.LevelHigh, false), thing("zlib", model.LevelMedium, true), thing("glibc", model.LevelHigh, false), thing("openssh", model.LevelHigh, false), thing("sudo", model.LevelHigh, true)}
+	sortNews(list, map[Fix]Answer{list[0].Fix.Thing(): AnswerNotChecked, list[1].Fix.Thing(): AnswerYes, list[2].Fix.Thing(): AnswerOnlyIf, list[3].Fix.Thing(): AnswerYes, list[4].Fix.Thing(): AnswerNotChecked})
+	got := ""
+	for _, g := range list {
+		got += " " + g.Fix.Package
+	}
+	if got != " sudo openssh apt glibc zlib" {
+		t.Errorf("the order is%s", got)
+	}
+}

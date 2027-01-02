@@ -336,8 +336,11 @@ def load_fixtures(path: Path) -> list[dict]:
     return out
 
 
-def load_feed(feed, where: str) -> dict | None:
-    """The expected findings of version rows, or None when the content has no rows."""
+def load_feed(feed, where: str, everywhere: list[str]) -> dict | None:
+    """The expected findings of version rows, or None when the content has no rows.
+
+    everywhere are the reasons that the content itself gives on each machine.
+    """
     if feed is None:
         return None
     known = {"affected", "undetermined", "not_affected", "known_exploited", "incomplete", "not_checked", "live"}
@@ -355,6 +358,8 @@ def load_feed(feed, where: str) -> dict | None:
     out["live"] = {"absent": texts(live.get("absent"), f"{where}: feed.live.absent")}
     for key in ("incomplete", "not_checked"):
         out["live"][key] = texts(live[key], f"{where}: feed.live.{key}") if key in live else out[key]
+    for part in (out, out["live"]):
+        part["incomplete"] = [*part["incomplete"], *everywhere]
     unknown = sorted(set(out["live"]["absent"]) - {*affected, *out["undetermined"], *out["not_affected"]})
     if unknown:
         raise LabError(f"{where}: feed.live.absent names {', '.join(unknown)}, which is expected nowhere")
@@ -429,6 +434,7 @@ def load_expected(path: Path, all_fixtures: list[dict]) -> dict:
     if missing or extra:
         raise LabError(f"{path}: fixtures do not match fixtures.yaml (missing: {missing}, unknown: {extra})")
     out = {"detections": list(detections), "fixtures": {}, "limits": load_limits(doc.get("limits"), path, detections)}
+    everywhere = texts(doc.get("incomplete_everywhere"), f"{path}: incomplete_everywhere")
     for name in fixture_names:
         entry = fixtures[name]
         if not isinstance(entry, dict) or not isinstance(entry.get("verdicts"), dict):
@@ -479,7 +485,7 @@ def load_expected(path: Path, all_fixtures: list[dict]) -> dict:
             raise LabError(f"{path}: {name}: 'other' must map the id of a finding to its verdict")
         out["fixtures"][name] = {
             "verdicts": verdicts, "facts": facts, "requested": requested, "other": other,
-            "feed": load_feed(entry.get("feed"), f"{path}: {name}"), "secrets": bool(entry.get("secrets", False)),
+            "feed": load_feed(entry.get("feed"), f"{path}: {name}", everywhere), "secrets": bool(entry.get("secrets", False)),
         }
     return out
 

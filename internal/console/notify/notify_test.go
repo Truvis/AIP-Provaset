@@ -530,6 +530,19 @@ func TestWebhook(t *testing.T) {
 
 // A receiver that sends without end, or not at all, ends nothing but its own
 // message.
+// A message leads to a list with its filter: the question mark is none of the path.
+func TestALinkKeepsItsFilter(t *testing.T) {
+	b := newBench(t)
+	for path, want := range map[string]string{
+		"/vulnerabilities?more=attacked&st=open": "https://scanner.example.com/vulnerabilities?more=attacked&st=open", "/scans/abc": "https://scanner.example.com/scans/abc",
+		"//evil.example/x": "", "https://evil.example": "", "": "",
+	} {
+		if got := b.svc.link(path); got != want {
+			t.Errorf("%q leads to %q, want %q", path, got, want)
+		}
+	}
+}
+
 func TestHostileReceivers(t *testing.T) {
 	b := newBench(t)
 	flood := &mailServer{implicit: true, config: b.auth.server(t, time.Now().Add(time.Hour), "127.0.0.1"), answer: func(line string) string {

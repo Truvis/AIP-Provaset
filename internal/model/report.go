@@ -102,7 +102,9 @@ type Finding struct {
 	// to. It is not part of the report.
 	Undecided []string `json:"-"`
 	// Origin is set for a finding from version rows and for the one about the
-	// release. It is not part of the report, which has the same in words.
+	// release. A finding of a detection has it when its package has the fix or is gone,
+	// and the program from before still runs: the row that it was about until then. It is
+	// not part of the report, which has the same in words.
 	Origin *RowOrigin `json:"-"`
 	// Conditions has the result of the exposure condition and of each
 	// mitigation that was evaluated, in the order of the detection. It is not part

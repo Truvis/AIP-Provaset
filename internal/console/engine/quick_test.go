@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"math/rand/v2"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -199,5 +200,44 @@ func TestTheQuickAnswerKnowsNoMore(t *testing.T) {
 	}
 	if clear < 1500 || unsure < 1500 {
 		t.Errorf("%d answers were clear and %d unsure: the machines are not of every kind", clear, unsure)
+	}
+}
+
+// TestAFlawIsKept: the second question about a CVE searches nothing, other content answers anew,
+// and whoever changes an answer changes only the own one.
+func TestAFlawIsKept(t *testing.T) {
+	w := world{rand.New(rand.NewPCG(20270102, 7))}
+	c := &Content{now: func() time.Time { return start }}
+	first := newActiveSet(feedSet(t, 1, w.files()), start, nil)
+	c.active.Store(first)
+	before := map[string]core.Flaw{}
+	for i := range worldIDs {
+		id := fmt.Sprintf("CVE-2099-%04d", i+1)
+		f, _ := c.Flaw(id)
+		want, _ := first.flaw(id)
+		if !reflect.DeepEqual(f, want) {
+			t.Fatalf("%s: %+v, want %+v", id, f, want)
+		}
+		before[id] = f
+		_ = append(f.Statements, core.FlawStatement{})
+	}
+	first.set = nil // whoever searches now ends the test
+	for id, want := range before {
+		if f, _ := c.Flaw(id); !reflect.DeepEqual(f, want) {
+			t.Errorf("%s the second time: %+v, want %+v", id, f, want)
+		}
+	}
+	c.active.Store(newActiveSet(feedSet(t, 2, map[string][]string{}), start, nil))
+	for id := range before {
+		if f, ok := c.Flaw(id); ok || len(f.Statements) > 0 {
+			t.Errorf("%s has the answer of the content before: %+v", id, f)
+		}
+	}
+	// It does not grow with everything that somebody looks at.
+	for i := range 3 * keptFlaws {
+		c.Flaw(fmt.Sprintf("CVE-2098-%04d", i+1))
+	}
+	if n := len(c.active.Load().flaws.byID); n != keptFlaws {
+		t.Errorf("%d are kept, want %d", n, keptFlaws)
 	}
 }

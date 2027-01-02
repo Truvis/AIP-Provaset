@@ -4,11 +4,11 @@
 const { signedIn } = require("./steps_begin.js").help;
 const { last } = require("./steps_machine.js").help;
 const { password } = require("./steps_life.js").help;
-const { shown, total } = require("./steps_work.js").help;
+const { toFix } = require("./steps_work.js").help;
+const { api } = require("./steps_life.js").help;
 const { NAME, docker, run, sleep, until } = require("./lab.js");
 
-const LOOKS = ["harbour", "cobalt", "spruce", "mulberry", "kiln", "graphite", "contrast"];
-const LEAVE = /^\/(?:logout|scripts?|static|asset|a)\b|\/files\/|\/export|\/bundle\/file|^\/reports\/selection/;
+const LEAVE = /^\/(?:logout|scripts?|static|asset|a)\b|\/files\/|\/export|\/bundle\/file/;
 
 /* The connections that machines have to their SSH server now. */
 const contacts = (machines) => machines.reduce((n, m) => n + Number(run("docker", ["exec", m, "sh", "-c", "cat /proc/net/tcp /proc/net/tcp6 2>/dev/null | awk '$2 ~ /:0016$/ && $4 == \"01\"' | wc -l"]).out.trim() || 0), 0);
@@ -35,32 +35,29 @@ async function offered(p) {
 }
 
 const steps = {
-  /* Every look in light and dark, with the rules of the pages: contrast, cut text,
-     size of targets. The choice is one form, and it holds on every page. */
+  /* Every look in light and dark, with the rules of the pages: contrast, cut text, size of
+     targets. A choice saves by itself, and it holds on every page. */
   async looks({ person, state, ok }) {
     const p = await signedIn(person, state, "j.hale"), seen = new Set();
-    const pages = ["/?view=security", "/?view=management", "/findings?group=none", "/findings/" + state.accepted, "/machines/" + state.web, "/cve/CVE-2024-6387", "/tasks", "/activity", "/reports/new", "/scans/" + state.scanAll];
-    await p.go("/account/appearance");
-    const offered = await p.tab.locator("main input[name=palette]").evaluateAll((l) => l.map((x) => x.value));
-    ok(LOOKS.every((x) => offered.includes(x)), "every look is offered", offered);
-    for (const look of LOOKS) for (const mode of ["light", "dark"]) {
-      await p.go("/account/appearance", { look: false });
-      await p.tab.check(`main input[name=palette][value=${look}]`);
-      await p.tab.locator(`main input[name=mode][value=${mode}]`).check({ force: true });
-      const now = await p.tab.evaluate(() => [document.documentElement.dataset.palette, document.documentElement.dataset.theme]);
-      ok(now[0] === look && now[1] === mode, `${look}, ${mode}: the page shows it before it is saved`, now);
-      await p.press("Save");
-      for (const at of pages) await p.go(at);
-      const got = await p.tab.evaluate(() => { const s = (e) => getComputedStyle(e); return [document.documentElement.dataset.palette, document.documentElement.dataset.theme, s(document.body).backgroundColor + s(document.querySelector("main")).backgroundColor + s(document.querySelector("main a")).color]; });
-      ok(got[0] === look && got[1] === mode, `${look}, ${mode}: every page has it`, got);
-      seen.add(got[2]);
-      await p.go("/?view=security"); await p.view(`look-${look}-${mode}`, { full: false });
-      if (mode === "dark") { await p.go("/findings/" + state.accepted); await p.view(`look-finding-${look}`, { full: false }); }
+    const pages = ["/", "/vulnerabilities", state.ssh, state.accepted, "/machines", "/machines/" + state.web, "/cve/CVE-2024-6387", "/scans/" + state.scanAll, "/reports", "/settings/content"];
+    await p.go("/account");
+    const colours = await p.tab.locator("main #look input[name=palette]").evaluateAll((l) => l.map((x) => x.value)), now = () => p.tab.evaluate(() => [document.documentElement.dataset.accent, document.documentElement.dataset.theme].join());
+    ok(colours.length > 3, "there are colours to choose from", colours);
+    const choice = async (name, value) => Promise.all([p.tab.waitForResponse((r) => r.url().endsWith("/account/appearance")), p.tab.locator(`main #look input[name=${name}][value=${value}]`).check({ force: true })]);
+    for (const colour of colours) for (const mode of ["light", "dark"]) {
+      await p.go("/account", { look: false });
+      for (const [name, value] of [["palette", colour], ["mode", mode]]) if (!await p.tab.locator(`main #look input[name=${name}][value=${value}]`).isChecked()) await choice(name, value);
+      const here = await now();
+      ok(here.endsWith("," + mode), `${colour}, ${mode}: the page shows it at once`, here);
+      for (const at of pages) { await p.go(at); if (await now() !== here) ok(false, `${colour}, ${mode}: ${at} has another look`, [here, await now()]); }
+      seen.add(await p.tab.evaluate(() => { const s = (e) => getComputedStyle(e); return s(document.documentElement).backgroundColor + s(document.querySelector("main")).backgroundColor + s(document.querySelector("nav [aria-current]")).backgroundColor; }));
+      await p.go("/"); await p.view(`look-${colour}-${mode}`, { full: false });
+      if (mode === "dark") { await p.go(state.ssh); await p.view(`look-vulnerability-${colour}`, { full: false }); }
     }
-    ok(seen.size === 2 * LOOKS.length, "each of them looks different", seen.size);
-    // Another browser of the same person has it too, and nobody else.
+    ok(seen.size === 2 * colours.length, "each of them looks different", [seen.size, [...seen]]);
+    // Back to the one of everybody.
     await p.go("/account"); await p.press("As everybody has it");
-    ok(await p.tab.evaluate(() => document.documentElement.dataset.accent === "blue" && document.documentElement.dataset.theme === "system"), "and it goes back to the one of the organisation");
+    ok(await p.tab.evaluate(() => document.documentElement.dataset.accent === "blue" && document.documentElement.dataset.theme === "system"), "and it goes back to the one of the organisation", await now());
 
     // The colour of the organisation, for everybody who has not chosen.
     const admin = await signedIn(person, state, "m.okafor"), viewer = await signedIn(person, state, "l.costa");
@@ -69,12 +66,12 @@ const steps = {
     await admin.press("Show it"); await admin.view("look-organisation");
     await admin.tab.check("main input[name=palette][value=org]", { force: true });
     await admin.press("Save for everybody");
-    await viewer.go("/findings?group=none"); await viewer.view("look-organisation-findings", { full: false });
+    await viewer.go("/vulnerabilities"); await viewer.view("look-organisation-viewer", { full: false });
     ok(await viewer.tab.evaluate(() => document.documentElement.dataset.accent) === "org", "everybody has the colour of the organisation");
     await admin.go("/settings/appearance");
     await admin.tab.check("main input[name=palette][value=harbour]", { force: true });
     await admin.press("Save for everybody");
-    await viewer.go("/findings?group=none");
+    await viewer.go("/vulnerabilities");
     ok(await viewer.tab.evaluate(() => (document.documentElement.dataset.accent) === "blue"), "and loses it again");
   },
 
@@ -118,11 +115,12 @@ const steps = {
     await screen.close();
   },
 
-  /* Somebody presses Stop while the machines are read. */
+  /* Somebody presses Stop while the machines are read. The button stands in the navigation of
+     every page while a scan runs. */
   async stop({ lab, person, state, ok }) {
     const p = await signedIn(person, state, "j.hale"), viewer = await signedIn(person, state, "l.costa");
     const machines = docker("ps", "--format", "{{.Names}}", "--filter", `name=^${NAME}-`).split("\n").filter((n) => !/-(?:console|shop)$/.test(n));
-    const before = await total(p, "state=open");
+    const open = async () => (await api(p, "/api/v1/findings/counts?state=open")).total, before = await open(), fix = await toFix(p);
     await p.go("/scans/new"); await p.press("Start the scan");
     const scan = last(p.tab.url());
     await until("the first contacts", 60, () => contacts(machines) > 0);
@@ -135,20 +133,20 @@ const steps = {
     await sleep(1000);
     ok(contacts(machines) === 0, "one second later no machine has a connection", contacts(machines));
     await p.look(); await p.view("stop-on");
-    await viewer.go("/findings"); await viewer.view("stop-viewer", { full: false });
+    await viewer.go("/vulnerabilities"); await viewer.view("stop-viewer", { full: false });
     ok(/storage alarm/.test(await viewer.text(".band")) && !await viewer.tab.locator(".band a").count(), "everybody sees who stopped it and why, and only an operator the way on", await viewer.text(".band"));
-    ok(await total(p, "state=open") === before, "no finding was closed by it", before);
+    ok(await open() === before && await toFix(p) === fix, "nothing was closed by it", [before, fix]);
     // Nothing begins, whichever way somebody tries.
     await p.go("/scans/new"); await p.view("scan-new-stopped");
     ok(await p.tab.locator("main button.when-now").isDisabled(), "the button for a scan is grey");
     await p.go("/machines/" + state.web, { look: false });
-    if (await p.tab.locator("main button:has-text('Check again')").count()) await p.press("Check again", { look: false });
+    if (await p.tab.locator("main .mh button:has-text('Scan now')").count()) await p.press("Scan now", { look: false });
     await sleep(1500);
     ok(contacts(machines) === 0, "no scan and no check begins", contacts(machines));
     // The stop holds when the console starts again.
     await lab.again();
     await until("the console", 60, () => fetchable(p));
-    await p.go("/findings");
+    await p.go("/vulnerabilities");
     ok(/storage alarm/.test(await p.text(".band")), "it holds after a restart", await p.text(".band"));
     await p.go("/scans/" + scan); await p.view("stop-scan");
     ok(/stopped|cancelled|not checked/i.test(await p.text()), "the page of the scan says that it was stopped", (await p.text()).slice(0, 500));
@@ -162,9 +160,10 @@ const steps = {
     const rest = last(p.tab.url());
     await until("the end of the rest", 300, async () => { await p.go("/scans/" + rest, { look: false }); return !await p.tab.locator("main .run").count(); });
     await p.go("/scans/" + rest); await p.view("stop-rest");
-    await p.go("/machines?checked=false");
-    ok(await shown(p) === 3, "one button has read the others", await shown(p));
-    ok(await total(p, "state=open") === before, "and the findings are those of before", [await shown(p), before]);
+    ok(!/waits|never/i.test(await p.text("main .head")), "one button has read the others", (await p.text()).slice(0, 500));
+    await p.go("/machines"); await p.view("machines-after-stop");
+    ok(await p.tab.locator("main .ml tbody tr:has-text('Not scanned')").count() === 3, "only the three that never answer are left", await p.text("main .ml"));
+    ok(await open() === before && await toFix(p) === fix, "and what is open is what was open before", [await open(), before]);
   },
 
   /* Follows every link that a role is offered. No page may offer what the server
