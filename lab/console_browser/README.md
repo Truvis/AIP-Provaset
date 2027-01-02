@@ -43,6 +43,8 @@ make console-browser CONSOLE_BROWSER_ARGS="--bundles dist/bundles --shots /tmp/p
 node lab/console_browser/run.js --help
 ```
 
+On GitHub "Run workflow" of `ci` with the box `e2e` does all of it, in about 25 minutes: the job "Console in a browser" in `.github/workflows/ci.yml` has every command that it takes on a fresh Ubuntu.
+
 Behind a proxy that inspects TLS set `HTTPS_PROXY` and `PROVASET_BUILD_CA`, as for the images of the lab. The machines get to the package servers through it.
 
 ## To work on a page
