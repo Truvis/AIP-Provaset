@@ -121,8 +121,12 @@ func TestIndexesThatDoNotFitTheirVersion(t *testing.T) {
 		change  func(string) string
 		want    string
 	}{
-		"retired in 1.3":        {"makers", swap(`"schema_version": "1.4"`, `"schema_version": "1.3"`), "/retired"},
-		"1.4 for an old engine": {"makers", swap(`"min_engine": "0.5.0"`, `"min_engine": "0.4.0"`), "needs 0.5.0 or later"},
+		"retired in 1.3":                                {"makers", swap(`"schema_version": "1.4"`, `"schema_version": "1.3"`), "/retired"},
+		"1.4 for an old engine":                         {"makers", swap(`"min_engine": "0.5.0"`, `"min_engine": "0.4.0"`), "needs 0.5.0 or later"},
+		"1.6 of a development build, which wrote 0.5.0": {"makers", swap(`"schema_version": "1.4"`, `"schema_version": "1.6"`), ""},
+		"1.6 as the pipeline writes it": {"makers", func(s string) string {
+			return swap(`"min_engine": "0.5.0"`, `"min_engine": "0.6.0"`)(swap(`"schema_version": "1.4"`, `"schema_version": "1.6"`)(s))
+		}, ""},
 		"1.3 for an old engine": {"bundles", swap(`"schema_version": "1.2"`, `"schema_version": "1.3"`), "needs 0.5.0 or later"},
 		"a model twice":         {"makers", swap(`"example-player"`+"\n", `"er-1"`+"\n"), ""},
 		"the same model twice": {"makers", func(s string) string {
