@@ -127,6 +127,12 @@ def subject(claim: dict[str, Any]) -> tuple[Any, ...]:
     return kind, _bare(claim), normalize_ws(claim["quote"]).lower()
 
 
+def _test(claim: dict[str, Any]) -> tuple[str | None, tuple[str, ...]]:
+    """What a condition tests. "The module has to be loaded" is the same with is_on and without a test, as long as it names nothing else."""
+    op, given = names.test(claim)
+    return (None, ()) if not claim["setting"] and claim["module"] and not given and op in ("is_on", "is_set") else (op, given)
+
+
 def content(claim: dict[str, Any], scope: _Scope) -> tuple[Any, ...]:
     """What it says of its subject."""
     kind, platform = claim["kind"], names.platform(claim["platform"])
@@ -134,7 +140,7 @@ def content(claim: dict[str, Any], scope: _Scope) -> tuple[Any, ...]:
         return (_versions(claim),)
     if kind in ("precondition", "safe_when"):
         # How it belongs to other conditions is no part of what it says: the readers draw their lists differently (joined).
-        return names.test(claim), claim.get("context"), platform, scope.limits(claim)
+        return _test(claim), claim.get("context"), platform, scope.limits(claim)
     if kind == "mitigation":
         return (names.test(claim),)  # advice of one distribution and the same advice of the project are one
     if kind == "default":
@@ -621,7 +627,7 @@ def _says_no_more(members: list[_Said], both: list[_Said]) -> bool:
     vfs_fruit"), while both readers name the settings that bring that module into use."""
     flawed = {names.module(s.claim["module"]) for s in both if s.claim["kind"] == "flawed_part" and s.state == "agreed"} - {None}
     held = {names.module(s.claim["module"]) for s in _conditions(both) if s.claim["setting"] and s.state == "agreed"}
-    return all(not m.claim["setting"] and not m.claim["role"] and not m.claim["service"] and m.claim["test"] is None and not m.claim["values"]
+    return all(not m.claim["setting"] and not m.claim["role"] and not m.claim["service"] and _test(m.claim)[0] is None and not m.claim["values"]
                and names.module(m.claim["module"]) in flawed & held for m in members)
 
 

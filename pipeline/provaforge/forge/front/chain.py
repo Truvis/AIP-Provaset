@@ -157,7 +157,7 @@ def _without_default(claims: dict[str, Any]) -> tuple[str | None, str | None]:
     """A setting that decides, by both readers, and about whose default no page says a word."""
     known = {names.bare(names.setting(c["setting"]) or "") for c in claims["claims"] if c["kind"] == "default" and c["setting"]}
     for claim in claims["claims"]:
-        if claim["kind"] == "precondition" and claim["setting"] and {"a", "b"} <= set(claim["readers"]) and claim["test"] not in ("is_set", "is_not_set", "is_not_empty"):
+        if claim["kind"] == "precondition" and claim["setting"] and {"a", "b"} <= set(claim["readers"]) and claim["test"] not in ("is_set", "is_not_set", "is_not_empty") and claim.get("argument") is None:
             if names.bare(names.setting(claim["setting"]) or "") not in known:
                 return names.program(claim["about"]["program"]), claim["setting"]
     return None, None

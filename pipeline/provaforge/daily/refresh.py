@@ -72,12 +72,13 @@ def _manuals(work: Path, cve: str, behind: dict[str, Any], get: Any) -> None:
 
 
 def fetch(work: Path, content: Path, only: list[str] | None, *, make: Any = None, pause: float = 1.0) -> int:
-    from .. import research, rows
+    from .. import repairs, research, rows
     from ..forge.front import manuals
     from ..scope import load_scope
 
     scope = load_scope(None)
     policy = HostPolicy(extra_advisory_hosts=tuple(scope.advisory_hosts))
+    repair = repairs.Git(WorkDir(work).http_cache) if make is None else None
     make = make or (lambda rules: Once(rules, WorkDir(work).http_cache))
     pages, books = make(policy), make(HostPolicy(advisory_rules=(), extra_advisory_hosts=manuals.hosts(), feed_hosts=()))
     failed = []
@@ -88,7 +89,7 @@ def fetch(work: Path, content: Path, only: list[str] | None, *, make: Any = None
         for old in (flaw.rows, flaw.bundle):  # what was there before says nothing about today
             old.unlink(missing_ok=True)
         try:
-            research.research(work, cve, fetcher=pages, scope=scope, policy=policy)
+            research.research(work, cve, fetcher=pages, scope=scope, policy=policy, repair=repair)
             if {"claims", "inputs"} <= behind.keys():
                 _manuals(work, cve, behind, books)
             rows.rows(work, cve, scope=scope)

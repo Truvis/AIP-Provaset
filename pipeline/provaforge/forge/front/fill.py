@@ -1054,6 +1054,9 @@ def _not_looked_at(document: dict[str, Any], form: dict[str, Any], shape_id: str
         if claim["id"] in used or shape_id == "fix-by-setting" and _said_by(form, claim):
             continue
         bare = not claim["setting"] and not about["role"] and claim["test"] is None and not claim["values"]
+        # Apache and nginx refuse a line of a module that is not loaded. So a line of it that counts says that it is there.
+        if claim["test"] in ("is_on", "is_set") and not claim["setting"] and not about["role"] and not about["service"] and not claim["values"] and programs and programs <= {"httpd", "nginx"} and names.module(about["module"]) in flawed & held:
+            continue
         # "Installations that use the module X" only repeats which module has the flaw, when a slot says that it is in use.
         if bare and not about["service"] and names.module(about["module"]) in flawed & held:
             continue

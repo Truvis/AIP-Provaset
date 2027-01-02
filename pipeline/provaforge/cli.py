@@ -82,6 +82,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_ids(p)
     p.add_argument("--url", dest="urls", action="append", default=[], help="extra advisory URL on an allowlisted host, repeatable")
     p.add_argument("--lists", type=Path, default=None, metavar="DIR", help="add what the lists of provaforge lists build say about the CVE, for the reviewer")
+    p.add_argument("--no-repairs", action="store_true", help="do not fetch the change in the source that ended the flaw (with git, one commit)")
     _add_fetch(p)
 
     p = sub.add_parser("rows", help="build version rows from the structured feeds")
@@ -658,12 +659,15 @@ def _dispatch(args: argparse.Namespace) -> int:
         return 0
 
     if args.command == "research":
+        from .repairs import Git
         from .research import research
+        from .workdir import WorkDir
 
         fetcher, policy = _fetcher(args, scope)
+        repair = None if args.no_repairs else Git(WorkDir(args.work).http_cache, offline=args.offline)
 
         def action(cve_id: str) -> dict[str, Any]:
-            bundle = research(args.work, cve_id, fetcher=fetcher, scope=scope, policy=policy, extra_urls=args.urls, lists=args.lists)
+            bundle = research(args.work, cve_id, fetcher=fetcher, scope=scope, policy=policy, extra_urls=args.urls, lists=args.lists, repair=repair)
             counts: dict[str, int] = {}
             for item in bundle["items"]:
                 counts[item["status"]] = counts.get(item["status"], 0) + 1

@@ -19,7 +19,7 @@ from . import __version__, config, schemas, versions
 from .extract import STATUS_ACCEPTED, STATUS_AGREED, check_accepted
 from .onlyadds import AGENT
 from .prompt import PROMPT_VERSION
-from .research import KIND_ADVISORY, KIND_DEBIAN, KIND_OSV, KIND_REDHAT, KIND_REDHAT_VEX, Evidence, load_evidence
+from .research import KIND_ADVISORY, KIND_DEBIAN, KIND_OSV, KIND_REDHAT, KIND_REDHAT_VEX, KIND_REPAIR, Evidence, load_evidence
 from .scope import Scope
 from .util import PipelineError, child_env, host_of, loud_warning, pretty_json, read_json, sha256_hex, truncate, write_bytes_atomic, write_json
 from .workdir import WorkDir
@@ -93,6 +93,8 @@ def build_references(cve_id: str, evidence: Evidence, scope: Scope) -> list[dict
         add(f"https://ubuntu.com/security/{cve_id}", "tracker")
     for item in evidence.items(KIND_ADVISORY):
         add(item["url"], "advisory")
+    for item in evidence.items(KIND_REPAIR):
+        add(item["url"], "patch")
     # Of the many other URLs a CVE record carries, keep only those on vendor
     # and distribution hosts the pipeline knows. Mailing list threads, news
     # articles and exploit archives are left out.

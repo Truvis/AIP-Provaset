@@ -12,14 +12,14 @@ from __future__ import annotations
 import re
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
-from . import __version__, config
+from . import __version__, config, repairs
 from .config import HostPolicy
 from .feeds import alpine, debian, kev, osv, redhat, redhat_vex
 from .feeds import cve as cve_feed
 from .fetch import PURPOSE_ADVISORY, PURPOSE_FEED, FetchError, Fetcher, FetchResult, normalise_url
-from .htmltext import body_to_text, hidden_text
+from .htmltext import body_to_text, decode_body, hidden_text
 from .scope import Scope
 from .util import (
     PipelineError,
@@ -46,6 +46,7 @@ KIND_REDHAT_VEX = "redhat_vex"
 KIND_ALPINE = "alpine_secdb"
 KIND_OSV = "osv_ubuntu"
 KIND_ADVISORY = "advisory"
+KIND_REPAIR = "repair"  # the change in the source that ended the flaw (repairs.py)
 KIND_LIST = "list"
 
 # The feeds a detection is built from. When one of them fails, a missing row or
@@ -220,6 +221,24 @@ def advisory_candidates(urls: list[str], policy: HostPolicy) -> list[str]:
     return chosen
 
 
+def _add_repairs(bundle: _Bundle, fetcher: Fetcher, repair: Callable[[repairs.Address], FetchResult], references: list[str]) -> None:
+    """The changes in the source that ended the flaw. They stand last, so that the ids of all other items stay."""
+    page = config.DEBIAN_TRACKER_CVE_URL.format(id=bundle.cve_id)
+    notes = ""
+    try:
+        result = fetcher.get(page, max_bytes=config.MAX_SMALL_FEED_BYTES, purpose=PURPOSE_FEED)
+        notes = decode_body(result.body, result.content_type)
+    except FetchError as exc:
+        if exc.status != 404:  # its notes name the repair, so somebody has to know that nobody has seen them
+            bundle.add(KIND_REPAIR, page, None, status="failed", error=f"the notes that name the repair: {exc}")
+    read = [(str(item["url"]), (bundle.directory / item["text_file"]).read_text(encoding="utf-8")) for item in bundle.items if item["kind"] == KIND_ADVISORY and item.get("text_file")]
+    found, failed = repairs.gather(repairs.named(references, notes, read), repair)
+    for change in found:
+        bundle.add(KIND_REPAIR, change.url, change, text=repairs.text(change))
+    for wanted, error in failed if not found else []:  # one of several branches is enough
+        bundle.add(KIND_REPAIR, wanted.page, None, status="failed", error=str(error))
+
+
 def research(
     work: Path,
     cve_id: str,
@@ -230,8 +249,12 @@ def research(
     extra_urls: list[str] | None = None,
     lists: Path | None = None,
     now: datetime | None = None,
+    repair: Callable[[repairs.Address], FetchResult] | None = None,
 ) -> dict[str, Any]:
     """Build <work>/<id>/evidence/ and return the bundle index.
+
+    repair fetches the change that ended the flaw, by the addresses that the
+    record, the feeds and Debian's tracker name. Without it none is looked for.
 
     lists is a directory made by "provaforge lists build". What the lists say
     about the CVE is added as data for the reviewer. The model does not see it.
@@ -376,6 +399,9 @@ def research(
             if name != "id":
                 bundle.add(KIND_LIST, part["sources"][0]["url"], None, data={"list": name, **part})
 
+    if repair is not None:
+        _add_repairs(bundle, fetcher, repair, reference_urls)
+
     references, _ = cve_feed.clean_urls(reference_urls + extras)
     index = {
         "cve": cve_id,
@@ -458,7 +484,7 @@ class Evidence:
     def gaps(self) -> list[str]:
         """What a reviewer has to know about pages that were not read or not read as a whole."""
         out = [f"{item['url']} could not be read: {item.get('error', 'failed')}"
-               for item in self.items(KIND_ADVISORY, status="failed")]
+               for item in self.items(status="failed") if item["kind"] in (KIND_ADVISORY, KIND_REPAIR)]
         for item in self.items():
             if item.get("truncated"):
                 how = "the passages around mentions of the CVE" if item.get("text_selection") == "mentions" else "its start"

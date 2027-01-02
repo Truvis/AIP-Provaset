@@ -819,6 +819,7 @@ sources:
       how: One file a day
       from:
       - https://security-tracker.debian.org/tracker/data/json
+      - https://security-tracker.debian.org/tracker/CVE-*
     state: used
     used_by: [bundle debian, research, rows]
     feeds: [debian-security-tracker]
@@ -826,6 +827,33 @@ sources:
       address: https://security-tracker.debian.org/tracker/data/json
       form: json
       has: ["\"releases\"", "\"status\""]
+
+  - id: repairs
+    name: The change in the source of a program that ended a flaw
+    publisher: The project of each program
+    group: Systems and distributions
+    address: https://github.com/
+    format: One commit by git, without history
+    size: some KB for each flaw
+    licence:
+      name: that of each program
+      address: https://docs.github.com/en/site-policy/github-terms/github-terms-of-service
+      remark: The change stays in the work directory. A check quotes at most a few sentences of it, with the address of the change
+      read_on: '2027-01-02'
+    duties: [name the source]
+    brings: Which form of a setting or a line opens a flaw, where the advisory only says that some configurations are open
+    trap: A change of a fork answers under the address of the project too. So only addresses count that the record, Red Hat, OSV or the notes of Debian's tracker name
+    update: never, a commit does not change
+    fetch:
+      how: One commit with its parent, by git, for one flaw. Every project in the same way, at github.com, gitlab.com and salsa.debian.org
+      from:
+      - https://github.com/apache/httpd/commit/*
+    state: used
+    used_by: [research]
+    check:
+      address: https://raw.githubusercontent.com/apache/httpd/trunk/modules/mappers/mod_rewrite.c
+      form: text
+      has: ["UnsafePrefixStat"]
 
   - id: azl
     name: Azure Linux
