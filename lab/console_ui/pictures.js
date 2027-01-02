@@ -35,7 +35,7 @@ const PICTURES = {
   vulnerability: { page: { size: "1", path: "/vulnerabilities" }, width: 1440, steps: (tab) => click(tab, 'a[href^="/vulnerabilities/"]'), from: "main .back", to: "#applies .keep", across: ".act", below: 14 },
   machine: { ...SERVER, steps: async (tab) => { await machine(tab); await click(tab, 'a[href$="/services"]'); }, from: ".acts", above: 9, to: ".grid", across: ".grid", below: 14 },
   scan: { page: { path: "/scans/new", open: { pace: "3s" } }, width: 1180, steps: async (tab) => { await click(tab, ".when-now"); await tab.waitForTimeout(4200); await tab.reload(); }, from: "main .back", to: "tbody tr:nth-child(8)", across: "main .card", below: 0 },
-  report: { page: { as: "l.costa", path: "/reports" }, width: 1280, steps: (tab) => click(tab, 'a:text-is("Management summary")'), from: "main h1", to: ".rep.made", most: 862 },
+  report: { page: { as: "l.costa", path: "/reports" }, width: 1280, steps: (tab) => click(tab, 'a:text-is("Management summary")'), from: "main h1", above: 16, to: ".rep.made", most: 862 },
 };
 const THEMES = ["light", "dark"], ROOM = 24, DOTS = 2, QUALITY = 80;
 
