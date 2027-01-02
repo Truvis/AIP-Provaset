@@ -45,9 +45,13 @@ type Judge struct {
 	release string // of the kernel
 }
 
+// Rules says whether a build of the kernel has the build rules of a tree. asked is false when
+// the content does not know the builds of this kernel one by one.
+type Rules func(source, version, tree string) (shown, asked bool)
+
 // New prepares the answers for a machine. parts and kernel are nil when the content has no
-// parts of the kernel, or when the machine told nothing about them.
-func New(facts *model.Facts, live bool, parts *kernelparts.Map, kernel *kernelparts.Machine) *Judge {
+// parts of the kernel, or when the machine told nothing about them. rules can be nil.
+func New(facts *model.Facts, live bool, parts *kernelparts.Map, kernel *kernelparts.Machine, rules Rules) *Judge {
 	j := &Judge{facts: facts, uses: map[string]*model.PackageUse{}, bySource: map[string][]string{}, running: facts.Running, live: live, parts: parts, kernel: kernel}
 	for name, p := range facts.Pkg {
 		source, _ := kernels.Alias(p.EffectiveSource(name), "")
@@ -78,6 +82,11 @@ func New(facts *model.Facts, live bool, parts *kernelparts.Map, kernel *kernelpa
 	}
 	if b, ok := kernels.Running(facts); ok && facts.OS != nil {
 		j.place, j.placed = parts.TreeFor(facts.OS.ID, b.Source, b.Version)
+		if rules != nil {
+			if shown, asked := rules(b.Source, b.Version, j.place.Tree.Version); asked {
+				j.place = j.place.Compared(shown)
+			}
+		}
 		j.release = b.Version
 	}
 	return j

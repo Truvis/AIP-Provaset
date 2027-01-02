@@ -3,6 +3,8 @@ package collect
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"maps"
 	"path"
@@ -89,13 +91,14 @@ func KernelParts(ctx context.Context, t Transport, facts *model.Facts, missing f
 	} else {
 		unknown("which parts are in the kernel itself cannot be read (%s)", builtin)
 	}
+	digest := ""
 	for _, name := range configs {
 		if text, ok := whole(name); ok && m.Settings == nil {
 			found := buildSettingRE.FindAllStringSubmatch(text, -1)
 			if len(found) < 100 || !configOf(text, release) {
 				continue // a file that says something else, or about another kernel
 			}
-			m.Settings = make(map[string]byte, len(found))
+			m.Settings, digest = make(map[string]byte, len(found)), SettingsDigest(text)
 			for _, x := range found {
 				switch {
 				case x[2] == "y" || x[2] == "m":
@@ -135,6 +138,9 @@ func KernelParts(ctx context.Context, t Transport, facts *model.Facts, missing f
 	}
 	installed, ok := facts.Pkg[facts.Kernel.Package]
 	m.SameBuild = ok && facts.Kernel.PackageVersion != "" && (installed.Manager != model.ManagerDpkg || installed.Version == facts.Kernel.PackageVersion || sameSource(facts, installed))
+	if m.SameBuild {
+		out.Settings = digest
+	}
 	if missing != nil && missing(m) {
 		if data, err := c.t.ReadFile(ctx, order, maxModuleIndex); err == nil {
 			m.Built = moduleSet(string(data))
@@ -147,6 +153,16 @@ var (
 	configHeadRE = regexp.MustCompile(`(?m)^# Linux/\S+ ([0-9]+)\.([0-9]+)(?:\.([0-9]+))?`)
 	releaseRE    = regexp.MustCompile(`^([0-9]+)\.([0-9]+)(?:\.([0-9]+))?`)
 )
+
+// SettingsDigest makes one number of the settings that a kernel was built with: the lines about
+// settings, sorted, each with a line feed. The pipeline makes the same one from the package of
+// the settings (provaforge/applies/debian.py), so each byte of it counts.
+func SettingsDigest(text string) string {
+	lines := buildSettingRE.FindAllString(text, -1)
+	slices.Sort(lines)
+	sum := sha256.Sum256([]byte(strings.Join(lines, "\n") + "\n"))
+	return hex.EncodeToString(sum[:])
+}
 
 // configOf reports whether the head of a list of settings names the kernel that runs. The name
 // of the file says so too, and a link or a copy can have any name. Ubuntu writes the last

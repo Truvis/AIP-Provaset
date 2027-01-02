@@ -14,7 +14,13 @@ import (
 )
 
 const (
-	head     = `{"kind":"applies","schema_version":"1.0","distro":"debian","release":"13","architectures":["amd64"],"feed":"readers","feed_time":"2026-12-26T00:00:00Z","url":"https://example.com/","licence":"LicenseRef-Test","conditions":%d}`
+	head = `{"kind":"applies","schema_version":"1.0","distro":"debian","release":"13","architectures":["amd64"],"feed":"readers","feed_time":"2026-12-26T00:00:00Z","url":"https://example.com/","licence":"LicenseRef-Test","conditions":%d,"builds":[` + builds + `]}`
+	// Two builds that were read, and one that answers were carried to. Nobody has read the
+	// settings of 6.12.121-1.
+	builds = `{"package":"linux","version":"6.12.121-1"},{"package":"linux","version":"6.12.122-1","settings":{"amd64":"` + debians + `"}},{"package":"linux","version":"6.12.123-1","settings":{"amd64":"` + debians + `"},"rules_of":"6.12.122-1"},` +
+		`{"package":"linux","version":"6.12.124-1","source":"` + others + `","settings":{"amd64":"` + debians + `"},"shown":{"6.12.123-1":"` + others + `"},"rules_of":"6.12.123-1"}`
+	debians  = "1111111111111111111111111111111111111111111111111111111111111111" // the digest of the settings that were read
+	others   = "2222222222222222222222222222222222222222222222222222222222222222"
 	sources  = `"sources":[{"url":"https://example.com/a","says":"it is so","seen":"2026-12-26"}],"read_by":["reader"],"checked_by":["checker"]`
 	provenIn = `"proven":{"how":"lab","where":"a virtual machine","on":"2026-12-26","states":["0: in","1: refused"]},"approved_by":null}`
 	notYet   = `"proven":null,"approved_by":null}`
@@ -76,7 +82,7 @@ func testFile(t testing.TB) *File {
 func machine(a, b, c, httpd string) *model.Facts {
 	f := &model.Facts{OS: &model.OSFact{ID: "debian", VersionID: "13"}, Kernel: &model.KernelFact{Release: "6.12.122+deb13-amd64", Package: "linux-image-6.12.122+deb13-amd64", PackageVersion: "6.12.122-1"},
 		Pkg:         map[string]model.PkgFact{"linux-image-6.12.122+deb13-amd64": {Version: "6.12.122-1", Manager: model.ManagerDpkg, Arch: "amd64", Source: "linux-signed-amd64", SourceVersion: "6.12.122+1"}},
-		KernelParts: &model.KernelPartsFact{Release: "6.12.122+deb13-amd64", Proven: true}, Readings: map[string]model.Reading{"accounts": model.ReadValue(model.ReadSome, "3 accounts")}}
+		KernelParts: &model.KernelPartsFact{Release: "6.12.122+deb13-amd64", Proven: true, Settings: debians}, Readings: map[string]model.Reading{"accounts": model.ReadValue(model.ReadSome, "3 accounts")}}
 	for name, v := range map[string]string{"sysctl:kernel.a": a, "sysctl:kernel.b": b, "sysctl:kernel.c": c, "applets:httpd": httpd} {
 		if v != "" {
 			f.Readings[name] = model.ReadValue(v, "")
@@ -387,6 +393,102 @@ func TestAnotherConditionInAnotherBuild(t *testing.T) {
 	}
 }
 
+// One version of Debian's kernel is three kernels, and everybody can build a fourth. What was
+// read holds for the settings that were read.
+func TestAnotherKindOfTheSameKernel(t *testing.T) {
+	file := testFile(t)
+	for what, c := range map[string]struct {
+		change func(*model.Facts)
+		want   string
+	}{
+		"the kernel that was read":     {func(*model.Facts) {}, ""},
+		"the cloud kernel":             {func(f *model.Facts) { f.KernelParts.Settings = others }, "Read for another kind of the kernel 6.12.122-1 (there: Protected)"},
+		"the settings cannot be read":  {func(f *model.Facts) { f.KernelParts.Settings = "" }, "The settings that this kernel was built with could not be read"},
+		"nobody looked at the kernel":  {func(f *model.Facts) { f.KernelParts = nil }, "The settings that this kernel was built with could not be read"},
+		"uname names no version":       {func(f *model.Facts) { f.Kernel.PackageVersion = "" }, "Nobody knows which build of the kernel runs"},
+		"it runs a kernel of somebody": {func(f *model.Facts) { f.Kernel = &model.KernelFact{Release: "6.12.122"} }, "Nobody knows which build of the kernel runs"},
+	} {
+		facts := machine("1", "1", "1", "none")
+		c.change(facts)
+		f := finding("CVE-2099-0001", &model.Use{State: model.UseNow, How: model.HowBuiltIn})
+		got := New(file, facts, nil).Of(&f)
+		if c.want == "" && got.Answer != model.AnswerProtected || c.want != "" && (got.Answer != model.AnswerNotChecked || got.Why != c.want) {
+			t.Errorf("%s: %+v, want %q", what, got, c.want)
+		}
+		// What the settings of this kernel leave out is proven for it, whatever was read.
+		f = finding("CVE-2099-0001", &model.Use{State: model.UseNotBuilt, How: model.HowNoSetting})
+		if got := New(file, facts, nil).Of(&f); got.Answer != model.AnswerNotInUse {
+			t.Errorf("%s, and the part is not built: %+v", what, got)
+		}
+	}
+
+	conditions, flaws := testLines()
+	for version, want := range map[string]string{"6.12.121-1": "Nobody wrote down which kind of this kernel was read", "6.12.120-1": "What was read does not hold for this version"} {
+		raw := text(conditions, append(flaws, strings.Replace(flaw("2099-0012", `["a-proven"]`, `["checker"]`), `["6.12.122-1"]`, `["6.12.121-1"],"not":["6.12.120-1"]`, 1)))
+		file, err := Parse(entryOf(raw), raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		facts := machine("1", "1", "1", "none")
+		facts.Kernel.PackageVersion = version
+		f := finding("CVE-2099-0012", &model.Use{State: model.UseNow, How: model.HowBuiltIn})
+		if got := New(file, facts, nil).Of(&f); got.Answer != model.AnswerNotChecked || got.Why != want {
+			t.Errorf("%s: %+v, want %q", version, got, want)
+		}
+	}
+}
+
+// The build rules are those of one source. They are believed for another build only when
+// somebody has compared one after the other.
+func TestBuildRulesOfABuild(t *testing.T) {
+	file := testFile(t)
+	for _, c := range []struct {
+		version, tree string
+		shown, asked  bool
+	}{
+		{"6.12.124-1", "6.12.124", true, true}, // the tree is this source
+		{"6.12.124-2", "6.12.124", true, true},
+		{"6.12.122-1", "6.12.124", true, true}, // and these are like it, one after the other
+		{"6.12.123-1", "6.12.122", true, true},
+		{"6.12.121-1", "6.12.124", false, true},
+		{"6.12.125-1", "6.12.124", false, true},
+		{"6.12.124-1", "6.12.130", false, true},
+		{"6.12.124-1", "", false, true},
+	} {
+		if shown, asked := file.Rules("linux", c.version, c.tree); shown != c.shown || asked != c.asked {
+			t.Errorf("%s with the rules of %s: %v %v", c.version, c.tree, shown, asked)
+		}
+	}
+	if _, asked := file.Rules("linux-6.1", "6.1.1-1", "6.1.1"); asked {
+		t.Error("the file knows no build of this kernel")
+	}
+	if _, asked := (*File)(nil).Rules("linux", "6.12.124-1", "6.12.124"); asked {
+		t.Error("there is no file")
+	}
+
+	// Nobody has compared the rules of this build. A flaw that nobody has read can be in it. One
+	// that was read for it has been looked up with its own rules.
+	facts := machine("1", "1", "1", "none")
+	facts.KernelParts.NotCompared = true
+	parts := func(string) ([]string, bool) { return []string{"sctp"}, true }
+	facts.Readings[Ask{Fact: FactKmod, Name: "sctp"}.Reading()] = model.ReadValue(model.ModuleBlocked, "")
+	for id, want := range map[string]map[model.UseHow]model.Answer{
+		"CVE-2099-0007": {model.HowNewBuild: model.AnswerNotInUse, model.HowBlocked: model.AnswerNotInUse}, // e-part
+		"CVE-2099-0099": {model.HowNewBuild: model.AnswerNotChecked, model.HowBlocked: model.AnswerOnlyIf}, // nobody has read it
+	} {
+		for how, answer := range want {
+			use := &model.Use{State: model.UseNotKnown, How: how, Part: "sctp"}
+			if how == model.HowBlocked {
+				use.State = model.UseBlocked
+			}
+			f := finding(id, use)
+			if got := New(file, facts, parts).Of(&f); got.Answer != answer {
+				t.Errorf("%s with %s: %+v, want %s", id, how, got, answer)
+			}
+		}
+	}
+}
+
 func TestParseRefuses(t *testing.T) {
 	conditions, flaws := testLines()
 	with := func(at int, old, new string) func() []byte {
@@ -430,9 +532,16 @@ func TestParseRefuses(t *testing.T) {
 		"a flaw that stands twice":         with(first+1, `2099-0002`, `2099-0001`),
 		"a person as one of several":       with(first+3, `["a-proven","c-proven"]`, `["a-proven","f-person"]`),
 		"no version":                       with(first, `["6.12.122-1"]`, `[]`),
-		"an id that is none":               with(first, `2099-0001`, `2099-1`),
-		"a cut-off file":                   func() []byte { raw := text(conditions, flaws); return raw[:len(raw)-9] },
-		"fewer lines than the index says":  func() []byte { return text(conditions, flaws[:len(flaws)-1]) },
+		"nobody has read any version":      with(first, `["6.12.122-1"]`, `["6.12.122-1"],"carried":["6.12.122-1"]`),
+		"it was carried to another one":    with(first, `["6.12.122-1"]`, `["6.12.122-1","6.12.123-1"],"carried":["6.12.124-1"]`),
+		"it was taken back and holds":      with(first, `["6.12.122-1"]`, `["6.12.122-1"],"not":["6.12.122-1"]`),
+		"a build that stands twice": func() []byte {
+			return bytes.Replace(text(conditions, flaws), []byte(`"version":"6.12.123-1"`), []byte(`"version":"6.12.122-1"`), 1)
+		},
+		"settings without a digest":       func() []byte { return bytes.Replace(text(conditions, flaws), []byte(debians), []byte("any"), 1) },
+		"an id that is none":              with(first, `2099-0001`, `2099-1`),
+		"a cut-off file":                  func() []byte { raw := text(conditions, flaws); return raw[:len(raw)-9] },
+		"fewer lines than the index says": func() []byte { return text(conditions, flaws[:len(flaws)-1]) },
 		"another release than the index says": func() []byte {
 			return bytes.Replace(text(conditions, flaws), []byte(`"release":"13"`), []byte(`"release":"12"`), 1)
 		},

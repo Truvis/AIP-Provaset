@@ -19,7 +19,8 @@ type Judge struct {
 	file  *File
 	facts *model.Facts
 	parts Parts
-	// running is the build of the kernel that runs, as its rows name it.
+	// running is the build of the kernel that runs, as its rows name it, and "" when the machine
+	// does not say which one it is.
 	running string
 	// arch is the processor of most packages, once somebody has asked.
 	arch *string
@@ -55,7 +56,7 @@ func New(file *File, facts *model.Facts, parts Parts) *Judge {
 		parts = func(string) ([]string, bool) { return nil, false }
 	}
 	j := &Judge{file: file, facts: facts, parts: parts, read: map[string]*model.ConditionRead{}, words: map[string]*Condition{}, open: map[string][]Opened{}}
-	if b, ok := kernels.Running(facts); ok {
+	if b, ok := kernels.Running(facts); ok && kernels.Which(facts).State == kernels.Known {
 		j.running = b.Version
 	}
 	return j
@@ -320,22 +321,38 @@ type item struct {
 // the pipeline has shown that the line still holds. The reason says which version was read, and
 // what the answer would be there.
 //
+// A kernel is more than its version: Debian builds three from one source, and somebody can build
+// another one. So its settings have to be those that were read, too.
+//
 // answered says that the flaw itself has answered to a test, which stands in front already. Then
 // what was read stays as it was read, so that both statements meet in the answer.
 func (j *Judge) ofLine(f *model.Finding, l *Flaws, a model.AffectedPackage, answered bool) []item {
 	version := j.version(a)
-	processor := slices.Contains(j.file.Architectures, j.architecture(a))
-	if !processor || !slices.Contains(l.Versions, version) {
+	id, why := "", ""
+	switch {
+	case !slices.Contains(j.file.Architectures, j.architecture(a)):
+		id, why = "another-processor-read", "It was read for another processor than this one"
+	case version == "":
+		id, why = "kernel-not-known", "Nobody knows which build of the kernel runs"
+	case slices.Contains(l.Not, version):
+		id, why = "taken-back", "What was read does not hold for this version"
+	case !slices.Contains(l.Versions, version):
+		id, why = j.elsewhere(f, l, a, l.Versions[len(l.Versions)-1], version)
+	case kernels.IsSource(a.Ecosystem, source(a)):
+		id, why = j.anotherKind(f, l, a, version)
+	}
+	if id != "" {
 		out := j.ofUse(f.InUse, false)
 		if state := f.InUse.StateOf(); state == model.UseNow || state == model.UseCanStart {
-			id, why := "another-processor-read", "It was read for another processor than this one"
-			if processor {
-				id, why = j.elsewhere(f, l, a, version)
-			}
 			out = append(out, j.notRead(id, "What else this flaw takes", why))
 		}
 		return out
 	}
+	return j.ofRead(f, l, a, version, answered)
+}
+
+// ofRead reads the conditions of a line as if it held for this version.
+func (j *Judge) ofRead(f *model.Finding, l *Flaws, a model.AffectedPackage, version string, answered bool) []item {
 	var out []item
 	// What the build rules of the kernel say about exactly this build is proven for every flaw.
 	if u := f.InUse; u.StateOf() != model.UseOnDisk {
@@ -388,13 +405,8 @@ func (j *Judge) ofLine(f *model.Finding, l *Flaws, a model.AffectedPackage, answ
 // elsewhere is the reason of a flaw that was read for other versions than the one of this
 // machine: the newest of them, and which answer everything that was read on this machine gives
 // there. It is a word behind "Not checked" and no answer: a new build can have another way in.
-func (j *Judge) elsewhere(f *model.Finding, l *Flaws, a model.AffectedPackage, version string) (id, why string) {
-	read, as := l.Versions[len(l.Versions)-1], *l
-	as.Versions = []string{version}
-	there, word := j.answer(j.ofLine(f, &as, a, false)).Answer, ""
-	if there != model.AnswerNotChecked {
-		word = " (there: " + there.Word() + ")"
-	}
+func (j *Judge) elsewhere(f *model.Finding, l *Flaws, a model.AffectedPackage, read, version string) (id, why string) {
+	there, word := j.there(f, l, a, version)
 	why = "Read for " + read + word + ", not for " + version
 	if len(why) > maxWhy {
 		why = "Read for " + read + word + ", not for this version"
@@ -402,12 +414,44 @@ func (j *Judge) elsewhere(f *model.Finding, l *Flaws, a model.AffectedPackage, v
 	return "another-version-" + idOf(read) + "-" + idOf(string(there)), why
 }
 
+// there is what the line would say about this machine if it held for its build.
+func (j *Judge) there(f *model.Finding, l *Flaws, a model.AffectedPackage, version string) (answer model.Answer, word string) {
+	if answer = j.answer(j.ofRead(f, l, a, version, false)).Answer; answer != model.AnswerNotChecked {
+		word = " (there: " + answer.Word() + ")"
+	}
+	return answer, word
+}
+
+// anotherKind is the reason of a flaw that was read for this version of the kernel, and not for
+// the settings that this one was built with. "" when they are the same.
+func (j *Judge) anotherKind(f *model.Finding, l *Flaws, a model.AffectedPackage, version string) (id, why string) {
+	mine := ""
+	if j.facts.KernelParts != nil {
+		mine = j.facts.KernelParts.Settings
+	}
+	read := j.file.builds[l.Package][version].Settings
+	switch {
+	case len(read) == 0:
+		return "kernel-settings-not-written-down", "Nobody wrote down which kind of this kernel was read"
+	case mine == "":
+		return "kernel-settings-not-read", "The settings that this kernel was built with could not be read"
+	case slices.Contains(slices.Collect(maps.Values(read)), mine):
+		return "", ""
+	}
+	there, word := j.there(f, l, a, version)
+	return "another-kind-" + idOf(version) + "-" + idOf(string(there)), "Read for another kind of the kernel " + version + word
+}
+
 func idOf(s string) string {
 	return strings.Trim(nameRE.ReplaceAllString(strings.ToLower(s), "-"), "-")
 }
 
-// partsProven reports whether the build rules are those of the kernel that runs.
-func (j *Judge) partsProven() bool { return j.facts.KernelParts != nil && j.facts.KernelParts.Proven }
+// partsProven reports whether the build rules at hand are those of the kernel that runs, for a
+// flaw that nobody has read. Of a flaw that was read for this build, somebody has looked at its
+// own rules (rulesKnown).
+func (j *Judge) partsProven() bool { return j.rulesKnown() && !j.facts.KernelParts.NotCompared }
+
+func (j *Judge) rulesKnown() bool { return j.facts.KernelParts != nil && j.facts.KernelParts.Proven }
 
 // part reads the parts of the kernel that a flaw is in, the most urgent one when there are
 // several, and names it. A part that is not loaded shuts a flaw out only when nobody but root
@@ -431,11 +475,15 @@ func (j *Judge) part(f *model.Finding) (r model.Reading, name string) {
 		return read(model.ModuleAccounts, "every account can have "+u.Part+" loaded")
 	case model.UseNotBuilt:
 		return read(model.ModuleNotBuilt, cmp.Or(u.Part, "it")+" is not in this build of the kernel")
+	case model.UseNotKnown:
+		if u.How == model.HowNewBuild { // another rule of this build is a new one, and not the one of this flaw
+			return read(model.ModuleNotBuilt, cmp.Or(u.Part, "it")+" is not in this build of the kernel")
+		}
 	case model.UseNotInstalled:
 		return read(model.ModuleMissing, u.Part+" is not on this machine")
 	case model.UseOnDisk, model.UseBlocked:
 		names, ok := j.parts(f.ID)
-		if !ok || len(names) == 0 || !j.partsProven() {
+		if !ok || len(names) == 0 || !j.rulesKnown() {
 			return model.NotRead("The build rules at hand are not those of this kernel."), u.Part
 		}
 		// The most urgent one of the parts decides.
@@ -461,7 +509,7 @@ func (j *Judge) version(a model.AffectedPackage) string {
 		return a.InstalledVersion
 	}
 	name, version := kernels.Alias(p.EffectiveSource(a.Package), p.EffectiveSourceVersion())
-	if j.running != "" && kernels.IsSource(a.Ecosystem, name) {
+	if kernels.IsSource(a.Ecosystem, name) && (j.running != "" || kernels.IsImage(a.Ecosystem, a.Package)) {
 		return j.running
 	}
 	return version

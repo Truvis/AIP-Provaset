@@ -48,6 +48,7 @@ _ASKS = re.compile(r"\b(?:(?:__|try_then_)?request_module(?:_nowait)?|symbol_req
 _TAKES_IN = re.compile(r'^[ \t]*#[ \t]*include[ \t]*[<"]([^>"\n]+)[>"]', re.M)
 _OPTION = re.compile(r"\bCONFIG_(\w+?)(?:_MODULE)?\b")
 _X86 = re.compile(r"arch/(?!x86/)[a-z0-9]+/")
+_NO_RULE = re.compile(r"\s*(?:#.*|(?:VERSION|PATCHLEVEL|SUBLEVEL|EXTRAVERSION|NAME) *=.*|[A-Z_]*(?:CFLAGS|AFLAGS|CPPFLAGS|LDFLAGS)(?:_[\w.$()/-]+)?\s*[:+?]?=.*)?")
 _BUILT = re.compile(r"([^\s:=]*?[A-Za-z0-9_+-]+)(?:\.o\b|/(?=\s|$))")  # what a build rule names: an object, or a directory
 
 
@@ -348,13 +349,14 @@ class Compared:
         return (rules for rules in self.changed_rules() if rules.rpartition("/")[0] in above)
 
     def changed_rules(self) -> list[str]:
-        """The files with build rules that are not the same."""
-        return [path for path in self.changed if _RULES.search(path) and not (path == "Makefile" and self._only_the_number())]
+        """The files with build rules that say something else. Those for another processor are never read for this one, and the
+        number of the version and the words for the compiler put no file into a kernel."""
+        return [path for path in self.changed if _RULES.search(path) and not _X86.match(path) and self._says(self.old, path) != self._says(self.new, path)]
 
-    def _only_the_number(self) -> bool:
-        """Whether nothing but the version differs in the first file of the build rules."""
-        here = [re.sub(r"(?m)^(?:VERSION|PATCHLEVEL|SUBLEVEL|EXTRAVERSION|NAME) *=.*$", "", s.text("Makefile") or "") for s in (self.old, self.new)]
-        return here[0] == here[1] and bool(here[0].strip())
+    @staticmethod
+    def _says(source: Source, path: str) -> list[str] | None:
+        text = source.text(path)
+        return None if text is None else [line for line in re.sub(r"[ \t]*\\\n", " ", text).splitlines() if not _NO_RULE.fullmatch(line)]
 
     def option(self, cve: str, place: Place, option: str) -> Shown:
         """Whether the code of a flaw is in no kernel without a setting."""

@@ -120,7 +120,7 @@ func TestPackages(t *testing.T) {
 			}
 		}
 		f := finding("CVE-2099-0001", c.source, binary)
-		if got := New(facts, c.live, nil, nil).Of(&f); got == nil || *got != c.want {
+		if got := New(facts, c.live, nil, nil, nil).Of(&f); got == nil || *got != c.want {
 			t.Errorf("%s: %+v, want %+v", c.what, got, c.want)
 		}
 	}
@@ -133,11 +133,11 @@ func TestUnknownCountsBeforeCanStart(t *testing.T) {
 	r.Packages = append(r.Packages, model.PackageUse{Package: "curl", How: model.HowAnyAccount, Programs: []string{"curl"}})
 	r.Looks["libcurl4"] = model.PackageLook{Read: true, Libraries: true, Modules: true}
 	f := finding("CVE-2099-0001", "curl", "curl")
-	if got := New(machineWith(r), true, nil, nil).Of(&f); got.State != model.UseNotKnown {
+	if got := New(machineWith(r), true, nil, nil, nil).Of(&f); got.State != model.UseNotKnown {
 		t.Errorf("%+v", got)
 	}
 	r.Looks["libcurl4"] = model.PackageLook{Read: true, Libraries: true}
-	if got := New(machineWith(r), true, nil, nil).Of(&f); got.State != model.UseCanStart || got.Part != "curl" {
+	if got := New(machineWith(r), true, nil, nil, nil).Of(&f); got.State != model.UseCanStart || got.Part != "curl" {
 		t.Errorf("%+v", got)
 	}
 }
@@ -147,7 +147,7 @@ func TestOtherKinds(t *testing.T) {
 	facts := machineWith(running())
 	facts.Parts = []model.Part{{Name: "log4j", Place: "/opt/a.jar", Open: &yes}, {Name: "log4j", Place: "/opt/b.jar", Open: &no}, {Name: "log4j", Place: "/opt/c.jar"}, {Name: "confluence", Place: "/opt/confluence", Open: &no}}
 	facts.Product = map[string]model.ProductFact{"nginx": {Version: "1"}, "tomcat": {Version: "9"}}
-	j := New(facts, true, nil, nil)
+	j := New(facts, true, nil, nil, nil)
 	part := func(place string) model.Finding {
 		return model.Finding{ID: "x", Verdict: model.VerdictExposed, Affected: []model.AffectedPackage{{Source: "log4j", Package: "log4j", Place: place, Ecosystem: model.EcosystemLib}}}
 	}
@@ -175,11 +175,11 @@ func TestOtherKinds(t *testing.T) {
 		facts.Parts[0].Open = &no
 		f := model.Finding{ID: "x", Verdict: model.VerdictExposed, Affected: []model.AffectedPackage{{Source: "confluence", Package: "confluence", Place: "/opt/confluence", Ecosystem: model.EcosystemProgram}}}
 		facts.Running = r
-		if got := New(facts, true, nil, nil).Of(&f); got.State != model.UseOnDisk {
+		if got := New(facts, true, nil, nil, nil).Of(&f); got.State != model.UseOnDisk {
 			t.Errorf("a program that does not run: %+v", got)
 		}
 		change(r)
-		if got := New(facts, true, nil, nil).Of(&f); got.State != model.UseNotKnown {
+		if got := New(facts, true, nil, nil, nil).Of(&f); got.State != model.UseNotKnown {
 			t.Errorf("%s: %+v", what, got)
 		}
 	}
@@ -196,7 +196,7 @@ func TestMostUrgentPackageCounts(t *testing.T) {
 	f.Affected = append(f.Affected, model.AffectedPackage{Source: "nginx", Package: "nginx", Ecosystem: model.EcosystemDeb, InstalledVersion: "1"})
 	before := f
 	list := []model.Finding{f}
-	New(machineWith(running()), true, nil, nil).Mark(list)
+	New(machineWith(running()), true, nil, nil, nil).Mark(list)
 	if list[0].InUse == nil || list[0].InUse.State != model.UseNow {
 		t.Errorf("%+v", list[0].InUse)
 	}
@@ -213,7 +213,7 @@ func TestKernelWithoutData(t *testing.T) {
 	facts.Kernel = &model.KernelFact{Release: "6.12.90+deb13.1-amd64", Package: image, PackageVersion: "6.12.90-2"}
 	f := finding("CVE-2099-0002", "linux", image)
 	for _, live := range []bool{true, false} {
-		if got := New(facts, live, nil, &kernelparts.Machine{}).Of(&f); got == nil || got.State != model.UseNotKnown {
+		if got := New(facts, live, nil, &kernelparts.Machine{}, nil).Of(&f); got == nil || got.State != model.UseNotKnown {
 			t.Errorf("live %v: %+v", live, got)
 		}
 	}
@@ -238,7 +238,25 @@ func TestToolsFromTheSourceOfTheKernel(t *testing.T) {
 		facts.Pkg["linux-libc-dev"], facts.Pkg["linux-headers-6.12.90+deb13.1-amd64"] = pkg("linux", "dpkg"), pkg("linux", "dpkg")
 		change(facts)
 		f := finding(id, "linux", image)
-		return *New(facts, true, parts, &kernelparts.Machine{}).Of(&f)
+		return *New(facts, true, parts, &kernelparts.Machine{}, nil).Of(&f)
+	}
+	for what, c := range map[string]struct {
+		rules Rules
+		want  model.UseHow
+	}{
+		"the content does not know the builds": {func(_, _, _ string) (bool, bool) { return false, false }, model.HowNoKernel},
+		"this build has the rules of the tree": {func(source, version, tree string) (bool, bool) {
+			return source == "linux" && version == "6.12.90-2" && tree == "6.12.90", true
+		}, model.HowNoKernel},
+		"nobody has compared the rules of this": {func(_, _, _ string) (bool, bool) { return false, true }, model.HowNewBuild},
+	} {
+		facts := machineWith(running())
+		facts.Kernel = &model.KernelFact{Release: "6.12.90+deb13.1-amd64", Package: image, PackageVersion: "6.12.90-2"}
+		facts.Pkg[image] = model.PkgFact{Version: "6.12.90-2", Source: "linux-signed-amd64", SourceVersion: "6.12.90+2", Manager: model.ManagerDpkg}
+		f := finding("CVE-2099-0008", "linux", image)
+		if got := New(facts, true, parts, &kernelparts.Machine{}, c.rules).Of(&f); got.How != c.want {
+			t.Errorf("%s: %+v", what, got)
+		}
 	}
 	perf := func(f *model.Facts) { f.Pkg["linux-perf"] = pkg("linux", "dpkg") }
 	for _, c := range []struct {
@@ -268,7 +286,7 @@ func TestUsersAndInventory(t *testing.T) {
 	facts := machineWith(running())
 	facts.Pkg["own"] = model.PkgFact{Version: "3", Manager: "rpm", Vendor: model.NoVendor}
 	facts.Pkg["docker-ce"] = model.PkgFact{Version: "5:29", Manager: "dpkg", Vendor: "Docker"}
-	j := New(facts, true, nil, nil)
+	j := New(facts, true, nil, nil, nil)
 	if programs, reach, _ := j.Users("openssl", "openssl"); !slices.Equal(programs, []string{"nginx"}) || reach != model.ReachAll {
 		t.Errorf("%v %s", programs, reach)
 	}

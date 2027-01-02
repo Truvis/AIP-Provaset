@@ -47,6 +47,9 @@ type Place struct {
 	// Proven is true when the tree is the one of the kernel, and its rules passed the check
 	// against a real build of this distribution.
 	Proven bool
+	// NotCompared is true when the content knows the builds of this kernel one by one, and does
+	// not say that this one has the rules of the tree. Somebody can have changed one of them.
+	NotCompared bool
 	// Older is true when the tree is that of another minor release than the kernel. Red Hat
 	// puts new sources and new settings into a minor release, so a setting that the
 	// configuration does not name can be one that this kernel does not have yet, and the file
@@ -95,6 +98,13 @@ func (m *Map) TreeFor(distro, source, version string) (p Place, ok bool) {
 	return Place{Index: best, Tree: m.Trees[max(best, 0)]}, best >= 0
 }
 
+// Compared corrects a place with what the content says about the build that runs: shown is true
+// when its build rules are those of the tree.
+func (p Place) Compared(shown bool) Place {
+	p.NotCompared = !shown
+	return p
+}
+
 func (m *Map) at(i int, distro string) Place {
 	t := m.Trees[i]
 	return Place{Index: i, Tree: t, Proven: slices.ContainsFunc(t.Checked, func(c Check) bool { return c.Distro == distro })}
@@ -127,6 +137,8 @@ func (m *Map) Judge(id string, at Place, machine *Machine) model.Use {
 	switch {
 	case !ok:
 		return model.Use{State: model.UseNotKnown, How: model.HowNoData}
+	case len(rules) == 0 && at.NotCompared:
+		return model.Use{State: model.UseNotKnown, How: model.HowNewBuild}
 	case len(rules) == 0:
 		return model.Use{State: model.UseNotBuilt, How: model.HowNoKernel}
 	}
@@ -183,7 +195,8 @@ func (k *Machine) value(settings []string, unsure bool, at Place) value {
 
 func (k *Machine) judge(r Rule, at Place) model.Use {
 	use := func(s model.UseState, how model.UseHow) model.Use { return model.Use{State: s, How: how, Part: r.Part} }
-	proven := at.Proven && k.SameBuild && k.Settings != nil
+	rules := at.Proven && k.SameBuild && k.Settings != nil
+	proven := rules && !at.NotCompared
 	lists := k.Loaded != nil && k.BuiltIn != nil && k.OnDisk != nil
 	own, piece := unclear, unclear
 	if k.Settings != nil {
@@ -195,6 +208,9 @@ func (k *Machine) judge(r Rule, at Place) model.Use {
 		// those of this build, and only the lists count.
 		if own != off && piece == off && proven {
 			return model.Use{State: model.UseNotBuilt, How: model.HowNoSetting} // one file of it, so its name would mislead
+		}
+		if own != off && piece == off && rules {
+			return model.Use{State: model.UseNotKnown, How: model.HowNewBuild}
 		}
 		switch {
 		case k.Loaded[r.Part]:
@@ -237,6 +253,8 @@ func (k *Machine) judge(r Rule, at Place) model.Use {
 		return use(model.UseNotKnown, model.HowOtherBuild)
 	case v == off && proven && (r.Part == "" || lists):
 		return use(model.UseNotBuilt, model.HowNoSetting)
+	case v == off && rules && (r.Part == "" || lists):
+		return use(model.UseNotKnown, model.HowNewBuild) // another rule can put the file into the kernel without this setting
 	case v == asPart && lists && k.Built[r.Part]:
 		return use(model.UseNotInstalled, model.HowNoPackage)
 	case v == asPart:

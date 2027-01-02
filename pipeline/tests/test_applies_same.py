@@ -8,7 +8,7 @@ import textwrap
 
 import pytest
 
-from provaforge.applies import carry, ccode, places, repair, same
+from provaforge.applies import carry, ccode, debian, places, repair, same
 from provaforge.applies.debian import Source, read_settings
 from provaforge.util import parse_json
 
@@ -458,6 +458,16 @@ def test_code_that_leaves_its_part(what, change):
         assert shown([name], {"kernel/Makefile": "obj-y += gate.o other.o ../arch/thing.o\n"}, tree=tree) == [], "another file with its name"
 
 
+def test_build_rules_that_say_the_same():
+    """A comment, a word for the compiler, the number of the version, and the rules for another processor put no file into this kernel."""
+    both = lambda tree, change: same.Compared(source("6.12.1-1", tree), source("6.12.2-1", {**tree, **change}), gates=GATES, rules=RULES).changed_rules()  # noqa: E731
+    tree = {**TREE, "arch/arm64/Makefile": "obj-y += a.o\n"}
+    same_ = {"Makefile": TREE["Makefile"].replace("SUBLEVEL = 1", "SUBLEVEL = 2"), "arch/arm64/Makefile": "obj-y += b.o\n", "net/Makefile": "# more\nCFLAGS_thing.o += -Wno-a \\\n\t-Wno-b\n" + TREE["net/Makefile"]}
+    assert both(tree, same_) == [] and shown(["the-part", "built", "thing-option"], same_, tree=tree) == []
+    for path, text in {"net/Makefile": "obj-y += thing.o\n", "Makefile": TREE["Makefile"] + "obj-y += lib/\n", "lib/Makefile": "obj-y += a.o\n", "net/Kbuild": "obj-y += thing.o\n"}.items():
+        assert both(tree, {**same_, path: text}) == [path]
+
+
 def test_nobody_knows_the_function_and_one_of_the_file_is_gone():
     unknown = same.Place("0" * 40, {"net/thing.c": None})
     assert shown(["the-part"], swap("net/thing.c", "return t->a;", "return t->a + 1;"), place=unknown) == []
@@ -550,3 +560,10 @@ def test_places_and_gates_fit_the_flaws():
         assert conditions[name]["fact"] and gate["asks"] and set(gate) <= {"asks", "files", "gives", "without", "read_again"}, name
     # What was carried is carried for a build that somebody has compared, so the newest one is the same for all of them.
     assert max(carry.known_of(lines, "linux"), key=carry.debian.order) != "6.12.122-1"
+
+
+def test_the_number_of_the_settings_is_the_one_of_the_scanner():
+    """The scanner makes it from /boot/config. TestSettingsDigest in internal/collect has the same text and the same number."""
+    text = "#\n# Linux/x86 6.12.122 Kernel Configuration\n#\nCONFIG_CC_VERSION_TEXT=\"gcc (Debian 14.2.0-19) 14.2.0\"\nCONFIG_B=m\n# CONFIG_A is not set\nCONFIG_A1=12\nCONFIG_A=y\n\n# end of it\n"
+    assert debian.digest_of(text) == "bccea718fdde280450995c237eebb2237a99418ce80ac8c8870b2c2f98cbf7de"
+    assert debian.digest_of(text.replace("CONFIG_B=m", "CONFIG_B=y")) != debian.digest_of(text) == debian.digest_of("CONFIG_A=y\nCONFIG_A1=12\n# CONFIG_A is not set\nCONFIG_B=m\nCONFIG_CC_VERSION_TEXT=\"gcc (Debian 14.2.0-19) 14.2.0\"")

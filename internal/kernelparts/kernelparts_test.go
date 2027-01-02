@@ -150,6 +150,7 @@ func TestJudge(t *testing.T) {
 		f(k)
 		return k
 	}
+	next := proven.Compared(false) // a build whose rules nobody has held against those of the tree
 	for _, c := range []struct {
 		what, id string
 		at       Place
@@ -192,6 +193,11 @@ func TestJudge(t *testing.T) {
 		{"the part is there although its setting is off: the rule is wrong", "0013", proven, machine(), model.Use{State: model.UseOnDisk, How: model.HowNotLoaded, Part: "renamed"}},
 		{"in a package that is not installed", "0002", proven, change(func(k *Machine) { k.OnDisk, k.Built = set("sctp"), set("nf_tables") }), model.Use{State: model.UseNotInstalled, How: model.HowNoPackage, Part: "nf_tables"}},
 		{"it has to be there and is not", "0002", proven, change(func(k *Machine) { k.OnDisk = set("sctp") }), model.Use{State: model.UseNotKnown, How: model.HowNoList, Part: "nf_tables"}},
+		{"another rule can build the part into the next kernel", "0006", next, machine(), model.Use{State: model.UseNotKnown, How: model.HowNewBuild, Part: "bcache"}},
+		{"or the piece", "0009", next, machine(), model.Use{State: model.UseNotKnown, How: model.HowNewBuild}},
+		{"or the file that is in no kernel", "0008", next, machine(), model.Use{State: model.UseNotKnown, How: model.HowNewBuild}},
+		{"what is there is there in the next kernel too", "0002", next, machine(), model.Use{State: model.UseOnDisk, How: model.HowNotLoaded, Part: "nf_tables"}},
+		{"the rules were compared", "0006", proven.Compared(true), machine(), model.Use{State: model.UseNotBuilt, How: model.HowNoSetting, Part: "bcache"}},
 		{"a flaw that the file does not have", "9999", proven, machine(), model.Use{State: model.UseNotKnown, How: model.HowNoData}},
 	} {
 		if got := m.Judge("CVE-2099-"+c.id, c.at, c.k); got != c.want {

@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"iter"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -149,7 +150,11 @@ type Flaws struct {
 	// Versions are the source versions for which this was read. Another one gets the answer of
 	// a flaw that nobody has read.
 	Versions []string `json:"versions"`
-	IDs      []string `json:"ids"`
+	// Carried are those of them that no reader has looked at: code has shown that nothing around
+	// the flaws changed. Not are versions for which somebody has taken the line back.
+	Carried []string `json:"carried"`
+	Not     []string `json:"not"`
+	IDs     []string `json:"ids"`
 	// All are the conditions that have to be there. In an entry with several names one of
 	// them is enough.
 	All       Takes    `json:"all"`
@@ -188,11 +193,30 @@ func (t *Takes) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	return nil
 }
 
+// Build is one build of a kernel that was read, or that answers were carried to. What was read
+// holds for its source and its settings. Debian builds three kernels from one source under one
+// version, and everybody can build another one.
+type Build struct {
+	Package string `json:"package"`
+	Version string `json:"version"`
+	// Source is the digest of the package with the source.
+	Source string `json:"source"`
+	// Settings are the digests of the settings that were read, by the kind of the kernel: the end
+	// of the name of its package. The collector makes the same digest (collect.SettingsDigest).
+	Settings map[string]string `json:"settings"`
+	// Shown are the earlier builds from which answers were carried to this one. It is for the
+	// pipeline alone.
+	Shown map[string]string `json:"shown"`
+	// RulesOf is an earlier build that has the same build rules.
+	RulesOf string `json:"rules_of"`
+}
+
 // File is the file of one release. It is read-only.
 type File struct {
 	Distro, Release string
 	Architectures   []string
 	Conditions      map[string]*Condition
+	builds          map[string]map[string]Build // package, version
 	lines           []Flaws
 	byID            map[string]map[cve.ID][]int32 // package, flaw, its lines: one for every version that takes something else
 }
@@ -209,12 +233,14 @@ type header struct {
 	URL           string    `json:"url"`
 	Licence       string    `json:"licence"`
 	Conditions    int       `json:"conditions"`
+	Builds        []Build   `json:"builds"`
 }
 
 var (
 	strict = json.JoinOptions(json.RejectUnknownMembers(true), jsontext.AllowDuplicateNames(false), jsontext.AllowInvalidUTF8(false))
 	idRE   = regexp.MustCompile(`^[a-z0-9-]{3,60}$`)
 	roleRE = regexp.MustCompile(`^[a-z0-9][a-z0-9 .,_-]{0,59}$`)
+	sumRE  = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
 // Parse reads the unpacked file and holds it against its entry in the index. One bad line
@@ -244,6 +270,9 @@ func Parse(entry model.Bundle, raw []byte) (*File, error) {
 		return nil, fmt.Errorf("the file has %d lines after the header, the index says %d and %d of them are conditions", n, entry.Records, h.Conditions)
 	}
 	f := &File{Distro: h.Distro, Release: h.Release, Architectures: h.Architectures, Conditions: make(map[string]*Condition, h.Conditions), byID: map[string]map[cve.ID][]int32{}}
+	if err := f.setBuilds(h.Builds); err != nil {
+		return nil, fmt.Errorf("header: %w", err)
+	}
 	used, last := map[string]bool{}, ""
 	for number := 2; len(rest) > 0; number++ {
 		var text []byte
@@ -267,6 +296,61 @@ func Parse(entry model.Bundle, raw []byte) (*File, error) {
 		}
 	}
 	return f, nil
+}
+
+func (f *File) setBuilds(builds []Build) error {
+	f.builds = map[string]map[string]Build{}
+	for _, b := range builds {
+		sums := slices.AppendSeq(slices.Collect(maps.Values(b.Settings)), maps.Values(b.Shown))
+		if b.Source != "" {
+			sums = append(sums, b.Source)
+		}
+		_, twice := f.builds[b.Package][b.Version]
+		switch {
+		case b.Package == "" || b.Version == "":
+			return errors.New("a build without a package or a version")
+		case twice:
+			return fmt.Errorf("the build %s of %s stands twice", clip(b.Version), clip(b.Package))
+		case slices.ContainsFunc(sums, func(s string) bool { return !sumRE.MatchString(s) }):
+			return fmt.Errorf("the build %s has a digest that is none", clip(b.Version))
+		}
+		if f.builds[b.Package] == nil {
+			f.builds[b.Package] = map[string]Build{}
+		}
+		f.builds[b.Package][b.Version] = b
+	}
+	return nil
+}
+
+// Rules says whether a build of a kernel has the build rules of a tree: the tree was read from
+// the same source, or both belong to builds of which one after the other was compared. asked is
+// false when the file does not know the builds of this kernel.
+func (f *File) Rules(pkg, version, tree string) (shown, asked bool) {
+	if f == nil || len(f.builds[pkg]) == 0 {
+		return false, false
+	}
+	upstream := func(v string) string { v, _, _ = strings.Cut(v, "-"); return v }
+	seen, rest := map[string]bool{version: true}, []string{version}
+	for len(rest) > 0 {
+		at := rest[0]
+		if rest = rest[1:]; tree != "" && upstream(at) == tree {
+			return true, true
+		}
+		for v, b := range f.builds[pkg] {
+			other := ""
+			switch at {
+			case v:
+				other = b.RulesOf
+			case b.RulesOf:
+				other = v
+			}
+			if other != "" && !seen[other] {
+				seen[other] = true
+				rest = append(rest, other)
+			}
+		}
+	}
+	return false, true
 }
 
 func (f *File) condition(text []byte, last *string) error {
@@ -432,6 +516,10 @@ func (f *File) flaws(text []byte, used map[string]bool) error {
 		return errors.New("it names no version or no flaw")
 	case len(l.All) == 0 || len(l.All) > maxTakes:
 		return fmt.Errorf("it has %d conditions", len(l.All))
+	case len(l.Carried) >= len(l.Versions) || slices.ContainsFunc(l.Carried, func(v string) bool { return !slices.Contains(l.Versions, v) }):
+		return errors.New("carried are some of the versions, and never all of them")
+	case slices.ContainsFunc(l.Not, func(v string) bool { return slices.Contains(l.Versions, v) }):
+		return errors.New("it holds for a version and was taken back for it")
 	}
 	if err := readers(l.ReadBy, l.CheckedBy); err != nil {
 		return err
