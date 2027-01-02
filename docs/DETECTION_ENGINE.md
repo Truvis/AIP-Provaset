@@ -82,7 +82,7 @@ So most attacks do not need an idea each time. They can be written down once as 
 | "Unknown" about an open machine was always good enough | Not as root on the plain open machine, and not on one without the setting whose default opens the flaw | A check that is sure of nothing passed every line |
 | A machine that ran out of time was left out without a word, and a slow start was a text that "the program does not take" | The lab waits for the program, asks it once more, and believes a refusal only with its own exit status. A class with a lost machine did not run | 58 of 73 machines could be missing, and every class was "held" |
 | States for which nobody named a safe value could not "exist" | They were "not tried", and the check has to be seen on at least one machine on which the condition does not hold | A pattern that takes yes and no passed |
-| A condition without a slot was a line for a person, in words | It stands in the form under `not_read`, filled by code from the claims and the slots | The last gate looked for one sentence, and two other ones passed |
+| A condition without a slot was a line for a person, in words | It stands in the form under `not_read`, filled by code from the claims and the slots. A condition that both readers named and code threw away, because no page has it in these words, stands there too | The last gate looked for one sentence, and two other ones passed |
 | How two conditions belong together was asked and not waited for | It matters. Without an answer the check stays back | "One is enough" became "both" in the text of a check |
 | A fixed version of a project was confirmed by a row of another branch | Only by one of its own branch. Each agreed version is asked for every package of the maker | 7.0 fixed in 7.0.25 passed, while two readers had 7.0.28 |
 | "Every row is that of its feed" was said when no page spoke against it | The rows, the claims and the form are made again from what stands before them | Any of them could be changed by hand |
@@ -315,13 +315,13 @@ The lab shows that the check does what its form says. It does not show that the 
 It is stricter than the gate, because nobody reads the lines that a person would read. It keeps back:
 
 - a check without a condition, or with an entry under `not_read`
-- a check that said "exposed" about a machine that is repaired, that does not have the program, that is shut by the condition itself, or of which nobody knows what it is. One whose program is switched off while its settings are open is let through and named in the ledger
+- a check that said "exposed" about a machine that is repaired, that does not have the program, that is shut by the condition itself, or of which nobody knows what it is. Two kinds are let through and named in the ledger: a program that is switched off while its settings are open, and an unpacked file system in which an old kernel lies beside the repaired one
 - a check behind which a page tries to steer a reader, one reading could not be used, or a manual does not know the setting
 - an agreed version of the maker for which there is no row
 - a check whose machines another reader sees otherwise. He gets the sentences behind the condition and what the program said on two or three plain machines, and nothing else (`front/witness.py`, `daily machines`)
 - a check without an attack, or with one that broke it
 
-**An attack is a list of machines that were asked** (`daily/attack.py`). `daily ask` looks at the container of the attacker, writes down what the package manager, the program and the scanner say, and works out the truth and the answers from that. The attacker writes a name and what it changed. It needs 8 different machines whose truth is known, 4 of them open, and one of these has to be called exposed by root. Its word alone can keep a check back and never helps it.
+**An attack is a list of machines that were asked** (`daily/attack.py`). `daily ask` looks at the container of the attacker, writes down what the package manager, the program and the scanner say, and works out the truth and the answers from that. The attacker writes a name and what it changed. It needs 8 different machines whose truth is known, 4 of them open, and one of these has to be called exposed by root. Two machines are different when the program, the scanner or a changed file says something else about them. Its word alone can keep a check back and never helps it.
 
 The proof in the content names the hashes of claims, form, states, check, lab run, attack and score, the scanner, the code and the commit of the engine (`belongs`).
 

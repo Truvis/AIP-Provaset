@@ -139,7 +139,7 @@ def _built_again(work: Path, cve: str, scanner: Scanner, lab: Lab | None, form: 
     if form["shape"]["id"].startswith("kernel-"):
         return 0, []
     try:
-        count, differs = engine.live(work, cve, scanner, lab or Lab(scanner, jobs=1, patience=600))
+        count, differs = engine.live(work, cve, scanner, lab or Lab(scanner, jobs=1, patience=60))
     except LabError as exc:
         return 0, [f"two machines have to be built again, and the lab cannot: {exc}"]
     return count, differs if differs or count else ["no plain machine could be built again"]
@@ -189,7 +189,9 @@ def proof(work: Path, cve: str, made: dict[str, Any], out: bytes, day: str) -> b
 
 def limits(made: dict[str, Any]) -> list[str]:
     """Machines that are not open and that it calls exposed all the same, as far as anybody knows them."""
-    out = ["It also says yes when the program is switched off and its settings are open."] if made["loud"] else []
+    off = [text for text in made["loud"] if text.startswith(gate.SWITCHED_OFF)]
+    out = ["It also says yes when the program is switched off and its settings are open."] if off else []
+    out += ["In a file system that does not run, an old kernel beside the repaired one counts as open."] if len(off) < len(made["loud"]) else []
     out += made["form"].get("known_limits", [])
     out += [f"{one['because'].rstrip('.')}." for one in made["attempts"] if one.get("says") == "safe" and one["truth"] == "open" and "exposed" in one["answers"].values()]
     return list(dict.fromkeys(out))[:16]

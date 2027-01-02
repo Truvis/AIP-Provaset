@@ -19,6 +19,7 @@ from typing import Any
 
 from ...util import PipelineError, read_json, write_json, write_text
 from .. import contracts
+from ..back.kits import recipes
 
 STATES = ("set-to-vulnerable", "set-to-safe", "not-set", "value-open", "value-safe-now-and-saved", "value-of-the-system", "module-there-and-not-blocked", "module-blocked-and-not-loaded")
 WORDS = ("open", "shut", "cannot_tell")
@@ -56,10 +57,12 @@ def task(claims: dict[str, Any], proof: dict[str, Any]) -> tuple[str, str, dict[
     some = [r for r in proof["results"] if r["state"] in STATES and r["proven"] == "yes" and r.get("truth") in WANTED]
     # An order that says nothing: that of the hash of what the machines said.
     some.sort(key=lambda r: contracts.digest([claims["cve"], [p["output"] for p in r["proof"]]]))
+    # One command prints what holds where nothing is set. Without a word on it a reader cannot know that.
+    unset = {recipe["default"] for recipe in recipes().values() if recipe.get("default")}
     parts, truth = [], {}
     for number, result in enumerate(some, 1):
         truth[str(number)] = WANTED[result["truth"]]
-        said = "\n\n".join(f"$ {_short(p['command'])}\n{p['output'] or '(it printed nothing)'}" for p in result["proof"] if not p["command"].lstrip("! ").startswith("pgrep"))
+        said = "\n\n".join(f"{'# what the program takes where nothing is set' if p['command'] in unset else '# what is set'}\n$ {_short(p['command'])}\n{p['output'] or '(it printed nothing)'}" for p in result["proof"] if not p["command"].lstrip("! ").startswith("pgrep"))
         parts.append(f"## Machine {number}\n\n```text\n{said}\n```")
     return pages, "\n\n".join(parts) + "\n", truth
 

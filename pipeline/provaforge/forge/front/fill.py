@@ -1043,7 +1043,18 @@ def _not_looked_at(document: dict[str, Any], form: dict[str, Any], shape_id: str
         if bare and not about["module"] and programs and names.program(about["service"] or about["program"]) in programs and shape_id in ("service-used", "listening-service"):
             continue
         out.append({"what": "condition", "claims": [claim["id"]], "why": compare._line(f"{claim['id']} is a condition of the pages that this check does not look at, {FALSE_ALARM}: {claim['statement']}")})
-    return out
+    return out + _thrown_away(document, form)
+
+
+def _thrown_away(document: dict[str, Any], form: dict[str, Any]) -> list[dict[str, Any]]:
+    """Conditions that both readers named and code threw away, because no page has the name or the quote. What both of them saw can be there in other words."""
+    read = {names.bare(names.setting(check["key"]) or "") for slot in form["slots"] if slot["slot"] not in NAMES_ONLY for check in _keys_of(slot["value"])}
+    named: dict[str, dict[str, str]] = {}
+    for claim in document.get("rejected", []):
+        if "condition" in claim and claim["reader"] in ("a", "b"):
+            named.setdefault(names.bare(names.setting(claim["condition"]) or ""), {})[claim["reader"]] = claim["statement"]
+    return [{"what": "condition", "claims": [], "why": compare._line(f"Both readers name a condition that was thrown away, because it is not on the pages as they say it, {FALSE_ALARM}: {said['a']}")}
+            for key, said in sorted(named.items()) if len(said) == 2 and key not in read]
 
 
 def _said_by(form: dict[str, Any], claim: dict[str, Any]) -> bool:
@@ -1196,7 +1207,7 @@ def _form(document: dict[str, Any], shape_id: str, f: _Filler, complete: dict[st
     # Without a condition every condition is one that is not read, and the slot that stayed open says why.
     form["not_read"] += [{"what": "open_slot", "claims": [], "why": compare._line(entry["why"])} for entry in opened][:32 - len(form["not_read"])]
     form["known_limits"] = [compare._line(line) for line in dict.fromkeys([*f.limits, *(_other_ways(document, form) if shape_id != library.FALLBACK else [])])][:16]
-    told = [entry["why"] for entry in form["not_read"] if entry["what"] == "condition" and not any(line.startswith(f"{entry['claims'][0]} ") for line in f.lines)][:4]
+    told = [entry["why"] for entry in form["not_read"] if entry["what"] == "condition" and not any(entry["claims"] and line.startswith(f"{entry['claims'][0]} ") for line in f.lines)][:4]
     form["needs_person"] = [compare._line(line) for line in dict.fromkeys([*_worries(document), *f.lines, *told])][:32]
     return form
 

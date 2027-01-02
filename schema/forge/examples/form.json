@@ -7,7 +7,7 @@
     "version": 1,
     "sha256": "c213b7d9049930da70f4ad820b886080fffd6b486cf9f9148dc28a03780678ba"
   },
-  "claims_sha256": "dac179af2cd8d3b8987ae98a18db59eedfa088fb1fbab5ec4886263384caee74",
+  "claims_sha256": "23cf93f3269e98fbdf3b5f05043b1d4195659c1cea50e5cf8940e557856ff744",
   "complete_statement": {
     "value": true,
     "claims": [

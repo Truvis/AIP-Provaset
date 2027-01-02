@@ -191,6 +191,16 @@ def test_an_unknown_about_every_open_machine_does_not_pass():
     assert score["decision"] == "fall_back" and line_of(score, "open_called_open")["passed"] == "no" and score["states"]["too_weak"] == 1
 
 
+def test_the_answers_count_and_not_the_word_about_them():
+    """The proof calls it accepted, and root got an unknown on every open machine."""
+    docs = documents(complete=False)
+    for result in docs["proof"]["results"]:
+        if result["proven"] == "yes" and result.get("truth") == "exposed":
+            result.update(outcome="accepted", runs=[run | {"answer": U} for run in result["runs"]])
+    score = decide(docs)
+    assert score["decision"] == "fall_back" and "set-to-vulnerable" in line_of(score, "open_called_open")["detail"]
+
+
 def test_a_default_that_nobody_knows_keeps_the_condition_back():
     """MongoDB as it comes is open, nobody had said so, and the accepted check said "only if"."""
     docs = documents(complete=False)

@@ -197,7 +197,8 @@ def _claims_of(got: Got, reader: str, given: list[dict[str, Any]], rejected: lis
     for claim in (got.answer.output or {})["claims"][: contracts.MAX_CLAIMS]:
         why = contracts.claim_problem(claim, given) or pages.value_problem(claim, given) or pages.quote_is_bad(claim, given, got.packet.cve)
         if why:
-            rejected.append({"reader": reader, "statement": _line(claim["statement"]), "why": _line(why)})
+            # A condition that was thrown away is still one that a reader named. When both did, the form says that the check does not read it.
+            rejected.append({"reader": reader, "statement": _line(claim["statement"]), "why": _line(why)} | ({"condition": _line(claim["setting"] or "")} if claim["kind"] == "precondition" else {}))
             continue
         if kinds is not None and claim["kind"] not in kinds:
             continue

@@ -242,6 +242,15 @@ def test_a_program_that_was_slow_does_not_make_a_state_impossible(tmp_path):
     assert all(entry["cannot_exist"] for entry in prove_states.on_machines(refuses, [kit_of()], table(*names), blank(*names), tmp_path / "x.json"))
 
 
+def test_a_reason_is_one_line(tmp_path):
+    """A form with a setting of another program: the scanner says no in two lines, and the whole run ended with an error about a schema."""
+    answer = f"{BUSY} facts: lint errors\nprovaset facts: key \"ssl_protocols\" must be a keyword\x1b[0m"
+    (entry,) = prove_states.on_machines(Stub(lambda kit, case: Outcome(case, False, None, [], why_not=answer, lost=True)), [kit_of()], table("not-set"), blank("not-set"), tmp_path / "x.json")
+    assert "\n" not in entry["why_not"] and "must be a keyword" in entry["why_not"] and "\x1b" not in entry["why_not"]
+    lost = Outcome(Case("invisible-characters", "zero byte", "text", "", ""), False, None, [], why_not=answer, lost=True)
+    assert all("\n" not in (c.get("why") or "") for c in attacks([lost], tmp_path)["classes"])
+
+
 def test_the_default_of_the_form_is_laid_beside_the_program(tmp_path):
     lab = Stub(lambda kit, case: Outcome(case, True, "not_exposed", [{"command": case.look[:480], "output": "gssapikeyexchange\tno", "as_wanted": True}]))
     lab.inside = {"ssh-vuln-off": ("", "9.2")}
