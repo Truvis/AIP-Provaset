@@ -2184,6 +2184,7 @@ def parse_args(argv=None):
     p.add_argument("--image", default="provaset:dev", help="scanner container image for the rootfs:, ssh:// and http:// targets (default: provaset:dev)")
     p.add_argument("--content", default=str(REPO_DIR / "dist" / "content"), help="signed content directory handed to --content (default: dist/content, which 'make content-release-dev' writes)")
     p.add_argument("--fixtures", default="", help="comma-separated fixture names or patterns such as 'webmin-*' (default: all)")
+    p.add_argument("--part", type=part, default=(1, 1), metavar="N/M", help="only the part N of M equal ones, in the order of the file: all of them at once fit on no ordinary machine (default: 1/1)")
     p.add_argument("--modes", default=",".join(MODES), help="comma-separated scan modes: docker, user, rootfs, ssh, http (default: all)")
     p.add_argument("--jobs", type=int, default=min(MAX_DEFAULT_JOBS, os.cpu_count() or 1), metavar="N", help=f"fixtures handled at the same time (default: the number of CPUs, at most {MAX_DEFAULT_JOBS})")
     p.add_argument("--dry-run", action="store_true", help="do everything that needs no scanner: build, start, state, export, ssh login, http banner")
@@ -2225,6 +2226,21 @@ def parse_args(argv=None):
     return args
 
 
+def part(text: str) -> tuple[int, int]:
+    """The value of --part."""
+    found = re.fullmatch(r"([0-9]{1,4})/([0-9]{1,4})", text)
+    number, of = (int(found[1]), int(found[2])) if found else (0, 0)
+    if not 1 <= number <= of:
+        raise argparse.ArgumentTypeError(f"{text!r} is no part such as 2/12")
+    return number, of
+
+
+def part_of(fixtures: list[dict], which: tuple[int, int]) -> list[dict]:
+    """Neighbours stay together, because they share the layers of their images."""
+    number, of = which
+    return fixtures[len(fixtures) * (number - 1) // of : len(fixtures) * number // of]
+
+
 def unpack(dest: Path) -> int:
     """The --unpack mode: a "docker export" stream on stdin, the statistics on stdout."""
     try:
@@ -2259,6 +2275,7 @@ def main(argv=None) -> int:
             if unknown:
                 raise LabError(f"unknown fixture(s): {', '.join(unknown)}")
             fixtures = [fx for fx in fixtures if any(fnmatch.fnmatchcase(fx["name"], n) for n in wanted)]
+        fixtures = part_of(fixtures, args.part)
         lab = Lab(args, fixtures, expected)
         lab.out_dir.mkdir(parents=True, exist_ok=True)
         lab.preflight()
