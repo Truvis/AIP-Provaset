@@ -49,17 +49,17 @@ func (t *tx) InsertExceptions(ctx context.Context, xs []core.Exception) (int, er
 			if x.DetectionID = f.DetectionID; x.DetectionSHA256 == "" {
 				x.DetectionSHA256 = f.DetectionSHA256
 			}
-			if x.MaxPriority, x.Exposed = f.Priority, f.Verdict.Actionable(); !x.Covers(f, nil) {
+			if x.MaxPriority, x.Exposed, x.Unread = f.Priority, f.Verdict.Actionable(), f.Unread; !x.Covers(f, nil) {
 				continue
 			}
-			rows.add(x.ID, string(x.Kind), string(x.Scope), x.DetectionID, numbers[f.ID], "", x.Reason, string(x.Fault), x.TicketURL, actor(x.CreatedBy), ms(x.CreatedAt), ms(x.ExpiresAt), x.DetectionSHA256, x.Exposed, string(x.MaxPriority))
+			rows.add(x.ID, string(x.Kind), string(x.Scope), x.DetectionID, numbers[f.ID], "", x.Reason, string(x.Fault), x.TicketURL, actor(x.CreatedBy), ms(x.CreatedAt), ms(x.ExpiresAt), x.DetectionSHA256, x.Exposed, string(x.MaxPriority), x.Unread)
 			covered.add(x.ID, numbers[f.ID], ms(x.CreatedAt))
 			changes = append(changes, core.CoverFinding(f, x, x.CreatedBy, x.CreatedAt))
 		}
 		if len(changes) == 0 {
 			continue
 		}
-		if err := t.insertJSON(ctx, "exceptions (id, kind, scope, detection_id, finding, tag, reason, fault, ticket_url, created_by, created_at, expires_at, detection_sha256, exposed, max_priority)", 15, &rows, ""); err != nil {
+		if err := t.insertJSON(ctx, "exceptions (id, kind, scope, detection_id, finding, tag, reason, fault, ticket_url, created_by, created_at, expires_at, detection_sha256, exposed, max_priority, unread)", 16, &rows, ""); err != nil {
 			return n, taken(err, "", "The same exception is in force already.")
 		}
 		if err := t.insertJSON(ctx, "exception_findings (exception_id, finding, since)", 3, &covered, ""); err != nil {

@@ -794,6 +794,36 @@ func TestWhatWasOpenCounts(t *testing.T) {
 	}
 }
 
+// TestWhatWasOpenCountsForItsVersions: an answer from an earlier scan counts for the flaws whose
+// version is the one of then, also behind the detections that nobody has read, which can bring
+// more flaws of the same test.
+func TestWhatWasOpenCountsForItsVersions(t *testing.T) {
+	set := func() *content.Set {
+		return withRealTests(t, withAdded(t, conditional(t, detection(t, "CVE-2099-0002", withKV("/etc/sysctl.d/demo.conf", "space"))), detection(t, "CVE-2099-0003", automatically, withKV(conf, "space"))),
+			true, kernelTest("kernel-bpf", true, "CVE-2099-0001", "CVE-2099-0002", "CVE-2099-0003"))
+	}
+	first, _, _ := tryHost(t, set(), "", nil)
+	for _, c := range []struct{ second, third, want string }{
+		{"0.9-1", "0.9-1", "CVE-2099-0001"},
+		{"0.9-1", "1.0-1", "CVE-2099-0001 CVE-2099-0003"},
+		{"1.0-1", "", "CVE-2099-0001 CVE-2099-0002"},
+	} {
+		tr, _, _ := tryHost(t, set(), "", func(h *loginHost) { h.kernel = "" }, func(o *Options) {
+			o.LastTried = func(string) []EarlierTry {
+				return []EarlierTry{{Tried: first.Tried[0], Installed: map[string]string{"CVE-2099-0001": "1.0-1", "CVE-2099-0002": c.second, "CVE-2099-0003": c.third}}}
+			}
+		})
+		if len(tr.Tried) != 1 || tr.Tried[0].Kept == "" || strings.Join(tr.Tried[0].Flaws, " ") != c.want {
+			t.Errorf("%+v: %+v", c, tr.Tried)
+		}
+		for _, id := range []string{"CVE-2099-0001", "CVE-2099-0002", "CVE-2099-0003"} {
+			if f := findingOf(tr, id); (f.Applies.AnswerOf() == model.AnswerYes) != strings.Contains(c.want, id) {
+				t.Errorf("%+v, %s: %+v", c, id, f.Applies)
+			}
+		}
+	}
+}
+
 // TestTheEndOfTheTimeIsNoFaultOfATest: when the time of a machine ends while a test runs, the
 // scanner closes the connection itself. A report that blames a harmless test for that makes
 // people switch the tests off.

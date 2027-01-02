@@ -62,6 +62,8 @@ func AttackSentence(r *model.AttackRecord) string {
 	switch r.Missing {
 	case model.AttackOldData:
 		return "Not known. The lists about attacks were read too long ago to say anything today."
+	case model.AttackOneList:
+		return "Not known. CISA's list of attacked flaws does not have it, and no other list was read."
 	case model.AttackNotNamed:
 		return "Not known. Nothing in the content names this flaw, so no list was asked for it."
 	case model.AttackUnread:
@@ -327,6 +329,8 @@ func (s AttackSummary) lists(now time.Time) string {
 		return "the lists are too old"
 	case model.AttackUnread:
 		return "a line of a list could not be read"
+	case model.AttackOneList:
+		return "only CISA's list was read"
 	}
 	return "the content has no lists about it"
 }

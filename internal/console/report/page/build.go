@@ -829,7 +829,11 @@ const unknown = "Unknown"
 func (b *builder) executiveAnswer() []Block {
 	m, f := b.doc.Machines, b.doc.Findings
 	exposedOn := "on " + num(f.ExposedOn) + " of " + count(m.InScope, "machine")
-	exposed := count(f.Exposed, "finding") + " " + is(f.Exposed, "is", "are") + " exposed " + exposedOn + "."
+	exposed := count(f.Exposed, "finding") + " " + is(f.Exposed, "is", "are") + " exposed " + exposedOn
+	if f.ExposedUnread > 0 {
+		exposed += ", " + num(f.ExposedUnread) + " of them not reviewed"
+	}
+	exposed += "."
 	// What attackers use comes first, when the report knows how many flaws and
 	// machines that is.
 	used := ""

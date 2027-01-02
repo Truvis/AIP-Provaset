@@ -392,6 +392,7 @@ type ContentReader interface {
 	Systems(ctx context.Context) ([]SystemMachines, error)
 	OpenDetections(ctx context.Context) (map[string]int, error)
 	MachinesWith(ctx context.Context, f func(detectionID string) bool) (int, error)
+	MachinesWithEach(ctx context.Context, of map[string][]int, n int) ([]int, error)
 	OpenBySystem(ctx context.Context, detectionID string) (map[string]int, error)
 }
 
@@ -1455,6 +1456,7 @@ type VulnerabilityReader interface {
 	VulnCells(ctx context.Context, f FindingFilter) ([]VulnCell, error)
 	VulnUnread(ctx context.Context, f FindingFilter) ([]VulnUnread, error)
 	VulnLater(ctx context.Context, f FindingFilter, thing Fix, versions []string) ([]VulnFlaw, error)
+	VulnYesUnread(ctx context.Context, f FindingFilter, things []Fix) ([]map[string]int, error)
 	VulnExceptions(ctx context.Context, thing Fix) ([]string, error)
 	VulnTexts(ctx context.Context, text string) ([]Fix, error)
 	VulnDates(ctx context.Context, f FindingFilter) ([]VulnPlace, error)
@@ -1474,6 +1476,7 @@ type VulnerabilityReader interface {
 	VulnDecisions(ctx context.Context, thing Fix, limit int) ([]VulnEvent, error)
 	VulnHistory(ctx context.Context, days []Day) ([]SeverityCounts, error)
 	FirstScanDay(ctx context.Context) (Day, error)
+	FirstScanAt(ctx context.Context) (time.Time, error)
 	RequestsOfFix(ctx context.Context, key string) ([]Request, error)
 }
 ```

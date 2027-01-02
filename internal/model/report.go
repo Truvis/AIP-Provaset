@@ -137,6 +137,17 @@ func (f *Finding) MitigationUndecided(id string) (missing []string, undecided bo
 	return nil, undecided
 }
 
+// undecidedNote takes the id of the mitigation out of a note of MitigationUndecided.
+func undecidedNote(note string) (id string, ok bool) {
+	rest, mitigation := strings.CutPrefix(note, "mitigation ")
+	id, _, undecided := strings.Cut(rest, " could not be evaluated")
+	return id, mitigation && undecided
+}
+
+// IsUndecidedNote reports whether a note says that a mitigation could not be evaluated. Who takes
+// over what a detection found takes over these too: NotRead rests on them.
+func IsUndecidedNote(note string) bool { _, ok := undecidedNote(note); return ok }
+
 // NotRead are the facts that keep a question about a result open: those of its verdict, and
 // those of a setting that could have prevented an exposure. The scanner calls a flaw exposed
 // when it could not read such a setting, and says so in a note.
@@ -149,9 +160,8 @@ func (f *Finding) NotRead() []string {
 		return out
 	}
 	for _, note := range f.Notes {
-		rest, ok := strings.CutPrefix(note, "mitigation ")
-		id, _, unread := strings.Cut(rest, " could not be evaluated")
-		if !ok || !unread {
+		id, ok := undecidedNote(note)
+		if !ok {
 			continue
 		}
 		missing, _ := f.MitigationUndecided(id)
@@ -470,13 +480,17 @@ const AutomaticReview = "made automatically, not reviewed"
 
 // Unread reports whether nothing but a detection that no person has read has made the finding. Its
 // package and its version of the repair are then those of that detection too.
-func (f *Finding) Unread() bool { return f.Automatic != nil && f.Review == AutomaticReview }
+func (f *Finding) Unread() bool { return f != nil && f.Automatic != nil && f.Review == AutomaticReview }
 
 // UnreadDecides reports whether what decides about the finding beside the version, its condition, was
 // said by a detection that no person has read. Something else can have found the flaw as well.
 func (f *Finding) UnreadDecides() bool {
 	return f.Unread() || f.Automatic != nil && (f.Basis == BasisConditionMet || f.Basis == BasisExposureUnknown)
 }
+
+// UnreadRates reports whether the severity of the finding is that of a detection which no person has
+// read. Something else can have found the flaw, without a rating.
+func (f *Finding) UnreadRates() bool { return f.Unread() || f.Automatic != nil && f.Automatic.Rates }
 
 // UnreadTitle stands before the title of a detection that a program has made and that no
 // person has read, wherever the title goes: into a finding, and from there into every list,
@@ -515,6 +529,10 @@ type Automatic struct {
 	// KEV of the finding is false then,
 	// and the list of CISA in the content does not have it.
 	SaysExploited bool `json:"says_exploited,omitempty"`
+	// Rates is true when somebody else has made the finding without a rating, and its severity is
+	// the one of this detection. Only high and critical count: a lower one would take the flaw out
+	// of what nobody has rated.
+	Rates bool `json:"rates,omitempty"`
 	// TookOver is true when the finding was there before, from something else. Then this
 	// detection cannot end it.
 	TookOver bool `json:"took_over,omitempty"`

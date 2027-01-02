@@ -25,7 +25,8 @@ func TestToFixAgainstTheRule(t *testing.T) {
 		}
 		machines = append(machines, addMachine(t, s, fmt.Sprintf("m-%d", i), tags...))
 	}
-	packages := []string{"linux", "openssl", "nginx", "expat", "systemd"}
+	const unread = "systemd" // only checks that nobody has read have found anything of it
+	packages := []string{"linux", "openssl", "nginx", "expat", unread}
 	hows := map[model.UseState]model.UseHow{model.UseNow: model.HowLoaded, model.UseNotKnown: model.HowNoData, model.UseCanStart: model.HowLoadable, model.UseOnDisk: model.HowNotLoaded, model.UseBlocked: model.HowBlocked,
 		model.UseNotInstalled: model.HowNoPackage, model.UseNotBuilt: model.HowNoSetting}
 	var all []core.Finding
@@ -40,6 +41,7 @@ func TestToFixAgainstTheRule(t *testing.T) {
 			if i%len(packages) == 3 {
 				f.Fix.Kind, f.FixedVersion = core.FixNone, ""
 			}
+			f.Unread = f.Fix.Package == unread
 			f.OpenedAt = now.Add(-time.Duration(pick(4000)) * time.Hour)
 			f.FirstSeenAt = f.OpenedAt
 			if pick(10) > 0 {
@@ -114,11 +116,11 @@ func TestToFixAgainstTheRule(t *testing.T) {
 		for i := 1; i < len(got); i++ {
 			a, b := got[i-1].InUse, got[i].InUse
 			if pair := []core.FixGroup{got[i], got[i-1]}; len(pair) == 2 {
-				if core.SortToDo(pair); pair[0].Key == got[i].Key && (a.Now != b.Now || a.Severity != b.Severity || a.Answer != b.Answer) {
+				if core.SortToDo(pair); pair[0].Key == got[i].Key && (a.Now != b.Now || a.Severity != b.Severity || a.Unread != b.Unread || a.Answer != b.Answer) {
 					t.Errorf("%s: %s stands before %s, and the rule has them the other way round", what, got[i-1].Package, got[i].Package)
 				}
 			}
-			if !a.Now && b.Now || a.Now == b.Now && a.AttackedApplies.Counting() == 0 && b.AttackedApplies.Counting() > 0 {
+			if !a.Now && b.Now || a.Now == b.Now && a.AttackedApplies.Counting() == 0 && b.AttackedApplies.Counting() > 0 && !b.Unread {
 				t.Errorf("%s: %s stands before %s", what, got[i-1].Package, got[i].Package)
 			}
 		}

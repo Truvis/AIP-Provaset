@@ -195,8 +195,8 @@ func tooMany(old *model.Index) func(*model.Index) error {
 		}
 		days := int(max(idx.GeneratedAt.Sub(old.GeneratedAt), 0)/(24*time.Hour)) + 1
 		if most := addedOnce + addedDaily*days; fresh > most {
-			return fmt.Errorf("%w: it has %d detections that the copy of %s does not have, and a program makes at most %d in that time. A person who wants them takes the key out of %s, pulls, puts it back and pulls again",
-				ErrInvalidIndex, fresh, old.GeneratedAt.UTC().Format(time.DateOnly), most, OnlyAddDir)
+			return fmt.Errorf("%w: it has %d detections that the copy of %s does not have, and a program makes at most %d in that time. docs/RUNBOOK.md, section 7.3, says how a person lets them in",
+				ErrInvalidIndex, fresh, old.GeneratedAt.UTC().Format(time.DateOnly), most)
 		}
 		return nil
 	}
@@ -577,11 +577,19 @@ func readLastPull(state string) (l lastPull, on bool) {
 
 // loadAdded loads the added part from a state directory. Nil, nil means that it is off
 // or was never pulled.
+//
+// A copy counts only while its key is trusted: whoever takes a key out after a theft starts the
+// program again, and must not wait for a source that answers.
 func loadAdded(stateDir string, now time.Time, engine string, c checks) (*Set, *model.AddedInfo) {
 	state := filepath.Join(stateDir, AddedDir)
 	last, on := readLastPull(state)
 	if !on {
 		return nil, nil
+	}
+	if trust := trustAdded(c.trustDir); trust.off {
+		return nil, nil
+	} else if trust.err != nil {
+		return nil, lastPull{Status: model.BundleMissing, Reason: clip(trust.err.Error(), maxReasonLength)}.info()
 	}
 	if last.Status == model.BundleMissing {
 		return nil, last.info()
@@ -600,7 +608,62 @@ func loadAdded(stateDir string, now time.Time, engine string, c checks) (*Set, *
 	if set.LastKnownGood && last.Status == model.BundleCurrent {
 		last.Status, last.Reason = model.BundleLastGood, "the newest copy is damaged, so the one before it is used"
 	}
+	if why := trustAdded(c.trustDir).refuses(set); why != "" {
+		return nil, lastPull{Status: model.BundleMissing, Reason: why}.info()
+	}
 	return set, last.info()
+}
+
+// addedTrust is what the trust directory says about the added part now. Without a directory it
+// says nothing.
+type addedTrust struct {
+	keys  []model.PublicKey
+	known bool
+	off   bool // it has no key that may only add
+	err   error
+}
+
+func trustAdded(dir string) addedTrust {
+	if strings.TrimSpace(dir) == "" {
+		return addedTrust{}
+	}
+	keys, err := LoadTrustAdded(dir)
+	if errors.Is(err, ErrNoTrustedKeys) {
+		return addedTrust{known: true, off: true}
+	}
+	return addedTrust{keys: keys, known: true, err: err}
+}
+
+// refuses says why an added part does not count any more, "" when it does.
+func (t addedTrust) refuses(part *Set) string {
+	switch {
+	case !t.known || part == nil:
+		return ""
+	case t.err != nil:
+		return clip(t.err.Error(), maxReasonLength)
+	case !trusts(t.keys, part.KeyID):
+		return fmt.Sprintf("the copy is signed with the key %s, which is not trusted any more", part.KeyID)
+	}
+	return ""
+}
+
+// WithoutUntrusted is the set without its added part when the key of that part is not in the trust
+// directory any more, and nil when nothing changes. A program that runs asks for it where a pull
+// has failed: a source that does not answer keeps no stolen key in use.
+func (s *Set) WithoutUntrusted(trustDir string) *Set {
+	if s.Added == nil {
+		return nil
+	}
+	trust := trustAdded(trustDir)
+	why := trust.refuses(s.Added)
+	if !trust.off && why == "" {
+		return nil
+	}
+	out := *s
+	if out.setAdded(nil, nil); !trust.off {
+		out.setAdded(nil, lastPull{Status: model.BundleMissing, Reason: why}.info())
+	}
+	return &out
 }
 
 // loadAddedDir loads the added part of a content directory. trustDir is empty when the

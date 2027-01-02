@@ -174,7 +174,7 @@ func (s *Server) home(w http.ResponseWriter, r *Request) error {
 		page.Five.Outline = true
 		page.Waits = num(n.Waiting) + " " + waitWords(n.Waiting, page.WaitsFor)
 	}
-	if page.AttacksMissing == "" {
+	if knowsAttacks(page.AttacksMissing, n.Attacked) {
 		page.Attacked = num(n.Attacked)
 	}
 	if len(page.Home.Trend) > 1 && !page.Calm {
@@ -191,6 +191,12 @@ func (s *Server) home(w http.ResponseWriter, r *Request) error {
 		}
 	}
 	return s.Render(w, r, http.StatusOK, "dashboard", "Dashboard", page)
+}
+
+// knowsAttacks reports whether a number of things that attackers use says something: every list was
+// read, or some of them were and name n. Then there can be more.
+func knowsAttacks(missing string, n int) bool {
+	return missing == "" || n > 0 && missing != model.AttackNoData && missing != model.AttackNoContent
 }
 
 // trendWords compares today with the first week of the picture.
@@ -226,9 +232,10 @@ func (p *homePage) rows() int {
 
 func (p *homePage) lead(now time.Time) {
 	p.Home.First = p.Home.First[:min(len(p.Home.First), p.rows())]
-	p.FirstApplied, p.FirstLeft, p.FirstNotChecked = 0, 0, 0
+	p.FirstApplied, p.FirstUnread, p.FirstLeft, p.FirstNotChecked = 0, 0, 0, 0
 	for _, v := range p.Home.First {
 		p.FirstApplied, p.FirstLeft, p.FirstNotChecked = p.FirstApplied+v.Closes(), p.FirstLeft+v.Left.Yes, p.FirstNotChecked+v.CVEs.NotChecked
+		p.FirstUnread += v.ClosesUnread
 	}
 	l := homeLead{Head: "Fix these first", All: "All " + num(p.Numbers.ToFix), AllHref: "/vulnerabilities"}
 	if p.Calm {
@@ -247,7 +254,7 @@ func (p *homePage) lead(now time.Time) {
 			}
 		}
 	} else {
-		l.Text = leadWords(len(p.Home.First), p.FirstApplied, p.FirstLeft, p.FirstNotChecked)
+		l.Text = leadWords(len(p.Home.First), p.FirstApplied, p.FirstUnread, p.FirstLeft, p.FirstNotChecked)
 	}
 	for _, v := range p.Home.First {
 		x := homeRow{vulnRow: newVulnRow(now, v)}
@@ -270,10 +277,16 @@ func (p *homePage) lead(now time.Time) {
 
 // leadWords says what the first steps end. What stays open after them, and what nobody has
 // checked, stands behind it: after the updates nobody may believe that everything is closed.
-func leadWords(steps, closed, left, unknown int) string {
+func leadWords(steps, closed, unread, left, unknown int) string {
 	var out []string
 	if closed > 0 {
 		out = append(out, plural(steps, "One step closes ", sentence(word(steps))+" steps close ")+plural(closed, "1 CVE that applies here", "%s CVEs that apply here"))
+	}
+	switch {
+	case unread > 0 && closed == 1:
+		out = append(out, "not reviewed")
+	case unread > 0:
+		out = append(out, num(unread)+" of them not reviewed")
 	}
 	if left > 0 {
 		if closed > 0 {

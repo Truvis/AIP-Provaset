@@ -47,6 +47,9 @@ SOURCES = {
 STATES = ("built", "tested", "put_off", "out")
 SAYS = ("condition", "version")
 AGAIN = 90  # days until a flaw is looked at again when nobody names a day
+# What is missing is the session and not the flaw: no agents, a full disk, a limit on use. The next run looks at it again.
+SESSION = "another-session"
+FORMS = {"id": "CVE-YEAR-NUMBER", "day": "YYYY-MM-DD", "run": ", ".join(RUNS), "from": ", ".join(SOURCES), "state": ", ".join(STATES), "why": "one line of 10 to 500 characters without a long dash"}
 
 
 # A run may only write behind what is there, so it cannot repair what is on main. A person can.
@@ -72,7 +75,7 @@ def problems(line: Any) -> list[str]:
         if name not in line:
             out.append(f"{name} is missing")
         elif not ok(line[name]):
-            out.append(f"{name} does not have its form")
+            out.append(f"{name} does not have its form: {FORMS[name]}")
     if "again" in line and not _is_day(line["again"]):
         out.append("again is no day")
     if line.get("state") == "put_off" and "again" not in line:
@@ -211,7 +214,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--from", required=True, choices=sorted(SOURCES), dest="source")
     p.add_argument("--state", required=True, choices=("put_off", "out"), help="a built one is written by the step that puts the check in its place")
     p.add_argument("--why", required=True)
-    p.add_argument("--again", default=None, metavar="DAY", help=f"when the work list offers it again. Without it: in {AGAIN} days, or at once when what it needs is there")
+    p.add_argument("--again", default=None, metavar="DAY", help=f"when the work list offers it again. Without it: in {AGAIN} days, or at once when what it needs is there, and on the next day with --needs {SESSION}")
     p.add_argument("--needs", action="append", default=None, metavar="NAME", help="a work order, a lab recipe or a fact that is missing")
     p = sub.add_parser("alive", help="exit status 1 when no run has written anything for some days")
     p.add_argument("--days", type=int, default=3)
@@ -221,7 +224,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "add":
             line = {"id": args.id, "day": args.day or date.today().isoformat(), "run": args.run, "from": args.source, "state": args.state, "why": args.why}
             if args.state == "put_off" and not args.again:
-                args.again = (date.fromisoformat(line["day"]) + timedelta(days=AGAIN)).isoformat()
+                args.again = (date.fromisoformat(line["day"]) + timedelta(days=1 if SESSION in (args.needs or []) else AGAIN)).isoformat()
             add(line | ({"again": args.again} if args.again else {}) | ({"needs": args.needs} if args.needs else {}), path)
             return 0
         lines = read(path)

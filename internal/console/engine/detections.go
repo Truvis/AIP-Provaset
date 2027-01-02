@@ -372,7 +372,7 @@ func (l *searchList) test(f core.DetectionFilter) (match func(e *searchEntry) bo
 		if d != nil {
 			tier = d.Validation.Tier
 		}
-		if f.Tier != "" && tier != f.Tier || !is(f.Reviewed, d != nil && d.Provenance.Reviewed()) || !is(f.Probe, d != nil && len(d.Probes) > 0) ||
+		if f.Tier != "" && tier != f.Tier || !is(f.Reviewed, d != nil && d.Provenance.Reviewed()) || !is(f.Automatic, e.automatic) || !is(f.Probe, d != nil && len(d.Probes) > 0) ||
 			!is(f.Conditions, d != nil && (d.Exposure != nil || len(d.Mitigations) > 0)) {
 			return false
 		}
@@ -804,7 +804,7 @@ func (c *Content) Coverage(ctx context.Context, p core.Principal) (core.Coverage
 			products[i].Name = l.words.Products[name].Label
 		}
 	}
-	hit := make([]map[string]bool, len(l.products))
+	hit := map[string][]int{} // the products of each detection with an open finding
 	for i := range l.entries {
 		e := &l.entries[i]
 		for _, p := range e.products {
@@ -819,24 +819,16 @@ func (c *Content) Coverage(ctx context.Context, p core.Principal) (core.Coverage
 				x.Probe = x.Probe || len(e.det.Probes) > 0
 			}
 			if open[e.id] > 0 {
-				if hit[p] == nil {
-					hit[p] = map[string]bool{}
-				}
-				hit[p][e.id] = true
+				hit[e.id] = append(hit[e.id], int(p))
 			}
 		}
 	}
 	err = c.opts.Store.View(ctx, func(r core.Reader) error {
-		for i := range products {
-			if hit[i] == nil {
-				continue
-			}
-			var err error
-			if products[i].Machines, err = r.MachinesWith(ctx, func(id string) bool { return hit[i][id] }); err != nil {
-				return err
-			}
+		counts, err := r.MachinesWithEach(ctx, hit, len(products))
+		for i, n := range counts {
+			products[i].Machines = n
 		}
-		return nil
+		return err
 	})
 	out.Products = append(out.Products, products...)
 	return out, err

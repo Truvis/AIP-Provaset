@@ -40,6 +40,7 @@ func TestAttackWordsAreHonest(t *testing.T) {
 		"No report of attacks was found in 1 source, last read on 25 December 2026. Nobody has assessed it.":                                           {Answer: AttackNoReport, Read: read[:1]},
 		"Not known. A line of a list about attacks could not be read, and it can be about this flaw.":                                                  {Answer: AttackNotKnown, Missing: model.AttackUnread},
 		"Not known. The flaw became public on 24 December 2026, after the lists about attacks were read.":                                              {Answer: AttackNotKnown, Missing: model.AttackTooNew, Published: "2026-12-24"},
+		"Not known. CISA's list of attacked flaws does not have it, and no other list was read.":                                                       {Answer: AttackNotKnown, Missing: model.AttackOneList},
 		"Not known. The content has no lists about attacks.":                                                                                           {Answer: AttackNotKnown, Missing: model.AttackNoData},
 	}
 	for want, r := range records {
@@ -143,7 +144,7 @@ func TestAttackerNeeds(t *testing.T) {
 func TestWhyNobodyKnowsOfAttacks(t *testing.T) {
 	const none = "the content has no lists about attacks"
 	seen := map[string]string{}
-	for _, missing := range []string{model.AttackNoData, model.AttackOldData, model.AttackNotNamed, model.AttackUnread, model.AttackTooNew, model.AttackNoContent} {
+	for _, missing := range []string{model.AttackNoData, model.AttackOneList, model.AttackOldData, model.AttackNotNamed, model.AttackUnread, model.AttackTooNew, model.AttackNoContent} {
 		text := AttacksMissingText(missing)
 		if other, twice := seen[text]; text == "" || twice || (text == none) != (missing == model.AttackNoData) {
 			t.Errorf("%s is %q, as %s is", missing, text, other)

@@ -439,7 +439,7 @@ func (t *deskTx) onTime(ctx context.Context, q core.FindingFilter, since, before
 	q.States, q.ClosedSince, q.ClosedBefore = []core.FindingState{core.FindingResolved}, since, before
 	closed, err := w.matching(q)
 	for _, f := range closed {
-		if !f.DueAt.IsZero() {
+		if !f.DueAt.IsZero() && !f.Resolution.RuledOut() {
 			c := at(f)
 			c.Met += btoi(!f.ClosedAt.After(f.DueAt))
 			c.Missed += btoi(f.ClosedAt.After(f.DueAt))

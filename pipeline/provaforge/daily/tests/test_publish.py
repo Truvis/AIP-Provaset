@@ -239,6 +239,7 @@ def test_a_red_check_is_named_beside_the_one_that_never_comes(origin, clone):
     hub.state["checks"] = [[{"id": n, "name": name, "status": "completed", "conclusion": "failure"} for n, name in enumerate(NAMES[1:])]]
     code, said = go(hub, here)
     assert code == 1 and "no policy for Actions" in said and "red: Docker build" in said
+    assert "Docker build: gh run view --job " in said and said.count("--log-failed") == len(NAMES) - 1, "gh asks back without a number, and a session has no terminal"
     hub.state["fail"] = {"GET actions/": 403}
     hub.state["checks"] = ["none"]
     assert go(hub, here)[0] == 3, "a session that may not see the runs waits, and does not guess"

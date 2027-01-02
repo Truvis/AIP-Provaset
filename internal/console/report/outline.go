@@ -231,7 +231,11 @@ func answerFor(doc *frozen.Document) string {
 		}
 		return core.Plural(n.Open, "finding is", "findings are") + " open on " + in + ", and none is known to be exposed."
 	}
-	return fmt.Sprintf("%s exposed on %d of %s.", core.Plural(n.Exposed, "finding is", "findings are"), n.ExposedOn, core.Plural(doc.Machines.InScope, "machine", "machines"))
+	out := fmt.Sprintf("%s exposed on %d of %s", core.Plural(n.Exposed, "finding is", "findings are"), n.ExposedOn, core.Plural(doc.Machines.InScope, "machine", "machines"))
+	if n.ExposedUnread > 0 {
+		out += fmt.Sprintf(", %d of them not reviewed", n.ExposedUnread)
+	}
+	return out + "."
 }
 
 // heldBy says how much is in the sections of which that is a number.

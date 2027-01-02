@@ -212,6 +212,16 @@ func (r Rule) walk(path string, f func(path string, r Rule)) {
 	}
 }
 
+// Fields are the fields that the rule names, each once, in their order.
+func (r Rule) Fields() (out []string) {
+	r.walk("", func(_ string, leaf Rule) {
+		if leaf.Field != "" && !slices.Contains(out, leaf.Field) {
+			out = append(out, leaf.Field)
+		}
+	})
+	return out
+}
+
 // deeper reports whether the rule has more than n levels.
 func (r Rule) deeper(n int) bool {
 	return n == 0 || slices.ContainsFunc(append(slices.Clone(r.All), r.Any...), func(x Rule) bool { return x.deeper(n - 1) })

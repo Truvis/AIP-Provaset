@@ -107,6 +107,7 @@ def test_alone(tmp_path):
     (content / "tests").mkdir(parents=True)
     for end in ("", ".proof"):
         (content / f"tests/ssh-terrapin{end}.json").write_bytes((ROOT / f"content/tests/ssh-terrapin{end}.json").read_bytes())
+    found(content, TERRAPIN)
     scanner = tmp_path / "scanner"
     scanner.write_text("#!/bin/sh\n[ \"$1\" = lint-test ]\n")
     scanner.chmod(0o755)
@@ -114,6 +115,12 @@ def test_alone(tmp_path):
 
 
 TERRAPIN = "CVE-2023-48795"
+
+
+def found(content: Path, *flaws: str) -> None:
+    """Says in the proof on which flaws the scanner was seen to find something."""
+    path = content / "tests/ssh-terrapin.proof.json"
+    path.write_text(json.dumps({k: v for k, v in json.loads(path.read_text()).items() if k != "flaws_found"} | ({"flaws_found": list(flaws)} if flaws else {})))
 
 
 def attack_of_a_test(work: Path, content: Path, answers=("open", "open", "open", "shut", "shut", "not_checked"), truths=("open", "open", "open", "shut", "shut", "open")) -> None:
@@ -149,6 +156,9 @@ def test_a_test_goes_into_the_content_without_a_check(test_alone):
     (lambda w, c: attack_of_a_test(w, c, answers=("not_checked",) * 6), "0 times an open door was called open"),
     (lambda w, c: attack_of_a_test(w, c, answers=("open",) * 3, truths=("open",) * 3), "3 attempts"),
     (lambda w, c: (c / "tests/ssh-terrapin.proof.json").unlink(), "not there with its proof"),
+    (lambda w, c: (attack_of_a_test(w, c), found(c, "CVE-2026-0001")), f"no machine on which the scanner found {TERRAPIN}"),
+    (lambda w, c: (attack_of_a_test(w, c), found(c)), "does not say on which flaws it was tried"),
+    (lambda w, c: attack_of_a_test(w, c, truths=("maybe", "open", "open", "shut", "shut", "open")), "attempt 1 does not have its form: truth is open or shut"),
     (lambda w, c: (attack_of_a_test(w, c), (c / "tests/ssh-terrapin.json").write_text((c / "tests/ssh-terrapin.json").read_text() + " ")), "the proof is for another version"),
 ])  # fmt: skip
 def test_a_test_without_a_check_has_the_same_gate(test_alone, damage, why):
@@ -165,6 +175,26 @@ def test_what_the_scanner_refuses_is_no_test(test_alone):
     scanner.write_text("#!/bin/sh\necho it could do harm\nexit 1\n")
     with pytest.raises(PipelineError, match="it could do harm"):
         place(work, content, scanner)
+
+
+def test_what_an_attempt_was_is_kept(test_alone):
+    """attacker.json needs it, and the book of the attempts did not have it."""
+    work, content, scanner = test_alone
+    scanner.write_text("#!/bin/sh\necho '{\"last\": {\"result\": \"open\", \"text\": \"sshd offers it\"}}'\n")
+    assert ask.ask_test(work, content, TERRAPIN, "ssh-terrapin", "ssh://scan@192.0.2.1", scanner, "another file", None, "The same words in sshd_config.d") == 0
+    (line,) = [json.loads(one) for one in (work / TERRAPIN / ask.ASKED).read_text().splitlines()]
+    assert (line["attempt"], line["what"], line["answer"]) == ("another file", "The same words in sshd_config.d", "open")
+
+
+def test_a_session_that_cannot_work_puts_a_flaw_off_until_tomorrow(tmp_path, capsys):
+    """One day without agents put the newest attacked flaws off for 90 days."""
+    def add(*more: str, why: str = "This session can start no agents."):
+        code = ledger.main(["--content", str(tmp_path), "add", "--id", CVE, "--day", "2027-01-02", "--run", "daily", "--from", "kev", "--state", "put_off", "--why", why, *more])
+        return code, ledger.read(tmp_path / "ledger.jsonl")[-1:]
+    assert add("--needs", "another-session") == (0, [{"id": CVE, "day": "2027-01-02", "run": "daily", "from": "kev", "state": "put_off", "why": "This session can start no agents.", "again": "2027-01-03", "needs": ["another-session"]}])
+    assert add()[1][0]["again"] == "2027-04-02" and add("--needs", "another-session", "--again", "2027-02-01")[1][0]["again"] == "2027-02-01"
+    capsys.readouterr()
+    assert add(why="No lab")[0] == 1 and "why does not have its form: one line of 10 to 500 characters" in capsys.readouterr().err
 
 
 # --- the weekly look behind old checks ------------------------------------------------------------------------
@@ -272,6 +302,13 @@ def test_of_an_issue_only_three_fields_are_read(tmp_path):
         f"{CVE}: something else on not named. There is a check of the run. Issue 2 by somebody with the right to write here",
         "issue 3: the form was not used. It is for a person, name it in the digest",
     ]
+    # The first checks lie where those of persons lie, and no person has read them. The weekly run was told that one had.
+    (tmp_path / "content/added/detections" / f"{CVE}.json").unlink()
+    (tmp_path / "content/detections").mkdir()
+    for names, said in (([], "a check that nobody has read, in content/detections. The run may not take it out"), ([" "], "a check that nobody has read"), (["Jane Example"], "a check that a person has read, so only name it")):
+        (tmp_path / "content/detections" / f"{CVE}.json").write_text(json.dumps({"id": CVE, "provenance": {"reviewed_by": names}}))
+        assert f"There is {said}" in issues.wrong_checks(github.GitHub("o/r", hub), tmp_path / "content")[0]
+        assert refresh.of_nobody(tmp_path / "content") == ([] if said.startswith("a check that a person") else [CVE])
 
 
 def test_the_form_has_the_fields_that_are_read():

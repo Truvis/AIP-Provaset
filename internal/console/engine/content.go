@@ -126,7 +126,7 @@ func NewContent(opts ContentOptions) *Content {
 	}
 	if c.opts.load == nil {
 		c.opts.load = func() (*content.Set, error) {
-			return content.LoadActiveChecked(opts.StateDir, scan.Validate, scan.Checks())
+			return content.LoadActiveChecked(opts.StateDir, opts.TrustDir, scan.Validate, scan.Checks())
 		}
 	}
 	return c
@@ -455,6 +455,12 @@ func (c *Content) pullOnce(ctx context.Context, p core.Principal) error {
 			// before it, which nothing had loaded yet.
 			c.use(set, c.activatedAt(), nil)
 		}
+		if before != nil {
+			if rest := before.set.WithoutUntrusted(c.opts.TrustDir); rest != nil {
+				c.use(rest, before.since, before.catalogue)
+				c.log.Info("the automatic detections do not count any more: their key is not trusted")
+			}
+		}
 		c.log.Error("the content pull failed", "error", err)
 		problem := &core.Error{Code: core.CodeUnavailable, Message: "The content could not be pulled, and the content that was in use stays in use. " + pullProblem(err), Err: err}
 		if serr := c.finish(ctx, p, pullRecord{At: c.now(), Error: pullProblem(err)}, nil, nil); serr != nil {
@@ -463,6 +469,13 @@ func (c *Content) pullOnce(ctx context.Context, p core.Principal) error {
 		return problem
 	}
 	after := before
+	// After a change, and once after each start: then the log says what the part came to, and
+	// scripts/take-daily-checks.sh waits for that line.
+	tellAdded := func() {
+		if x := set.Info(c.now()).Added; x != nil {
+			c.log.Info("automatic detections", "status", x.Status, "reason", x.Reason, "detections", x.DetectionsLoaded, "skipped", len(x.DetectionsSkipped), "key", x.KeyID)
+		}
+	}
 	fetched := func() *content.Catalogue {
 		if now := c.active.Load(); now != nil && now != before && now.catalogue != nil && now.sameFirst(set) {
 			return now.catalogue // early has it
@@ -475,14 +488,16 @@ func (c *Content) pullOnce(ctx context.Context, p core.Principal) error {
 		if told == nil || !told.sameFirst(set) {
 			c.tell(after)
 		}
-		if x := set.Info(c.now()).Added; x != nil {
-			c.log.Info("automatic detections", "status", x.Status, "reason", x.Reason, "detections", x.DetectionsLoaded, "skipped", len(x.DetectionsSkipped), "key", x.KeyID)
+		tellAdded()
+	} else {
+		if !c.asked.Load() {
+			tellAdded()
 		}
-	} else if before.catalogue == nil {
-		// The same content as before, which came without its catalogue.
-		if cat := fetched(); cat != nil {
-			before = c.use(before.set, before.since, cat)
-			after = before
+		if before.catalogue == nil { // the same content as before, which came without it
+			if cat := fetched(); cat != nil {
+				before = c.use(before.set, before.since, cat)
+				after = before
+			}
 		}
 	}
 	c.useDeviceRules(ctx, after, true)

@@ -141,6 +141,7 @@
         "made_on": {"$ref": "#/$defs/day"},
         "engine": {"$ref": "#/$defs/line"},
         "states": {"type": "array", "minItems": 4, "maxItems": 40, "items": {"$ref": "#/$defs/state"}},
+        "flaws_found": {"description": "The flaws of the test that the scanner found on one of the machines. A proof of before 2 January 2027 does not have it.", "type": "array", "items": {"type": "string", "pattern": "^CVE-[0-9]{4}-([0-9]{4}|[1-9][0-9]{4,11})$"}},
         "row": {"type": "array", "minItems": 2, "maxItems": 10, "items": {"$ref": "#/$defs/row"}},
         "cost": {
           "type": "object",

@@ -12,6 +12,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from .. import added
+from ..util import read_json
 from .github import GitHub
 
 LABEL, TITLE = "wrong-check", "Wrong check"
@@ -34,6 +36,18 @@ def read(issue: dict[str, Any]) -> dict[str, str] | None:
     return {"id": number, "system": system if system in SYSTEMS else "not named", "version": version if re.fullmatch(r"[0-9]{1,4}(?:\.[0-9]{1,4}){0,2}", version) else "", "kind": KINDS.get(got.get("What is wrong", ""), "something else")}
 
 
+def there(content: Path, cve: str) -> str:
+    """Whose check is in the content, and so who may take it out."""
+    if (content / "added" / "detections" / f"{cve}.json").is_file():
+        return "a check of the run"
+    path = content / "detections" / f"{cve}.json"
+    if not path.is_file():
+        return "no check here, so the version data speaks"
+    if added.has_reader(read_json(path)):
+        return "a check that a person has read, so only name it in the digest"
+    return "a check that nobody has read, in content/detections. The run may not take it out: try it, and when it is wrong, the first line of the digest asks the owner to"
+
+
 def wrong_checks(hub: GitHub, content: Path) -> list[str]:
     out = []
     for issue in hub.issues():
@@ -44,7 +58,5 @@ def wrong_checks(hub: GitHub, content: Path) -> list[str]:
         if one is None:
             out.append(f"issue {int(issue['number'])}: the form was not used. It is for a person, name it in the digest")
             continue
-        where = next((path for path in ("added/detections", "detections") if (content / path / f"{one['id']}.json").is_file()), None)
-        there = {"added/detections": "a check of the run", "detections": "a check that a person has read, so only name it in the digest", None: "no check here, so the version data speaks"}[where]
-        out.append(f"{one['id']}: {one['kind']} on {one['system']}{' ' + one['version'] if one['version'] else ''}. There is {there}. Issue {int(issue['number'])} by {who}")
+        out.append(f"{one['id']}: {one['kind']} on {one['system']}{' ' + one['version'] if one['version'] else ''}. There is {there(content, one['id'])}. Issue {int(issue['number'])} by {who}")
     return out

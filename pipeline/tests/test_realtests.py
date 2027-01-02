@@ -193,6 +193,19 @@ def test_a_proof_says_how_its_machines_are_made(tmp_path, monkeypatch):
     assert prove.machines_of(name, tmp_path / "states") == machines, "a file of our own is not a file of somebody else"
 
 
+def test_a_flaw_that_no_machine_has_is_not_proven(tmp_path, monkeypatch):
+    """A test got a proof for a flaw that the scanner had found nowhere: its detection was in a file of another name, and nobody said so."""
+    prove = prover(tmp_path, monkeypatch)
+    (said,) = prove.missed({"CVE-2026-0001", "CVE-2026-0002"}, {"CVE-2026-0001"})
+    assert said.startswith("CVE-2026-0002: the scanner found it on no machine") and prove.missed({"CVE-2026-0001"}, {"CVE-2026-0001"}) == []
+    (tmp_path / "content/tests/demo.json").write_text(json.dumps({"flaws": [{"id": "CVE-2026-0001"}]}))
+    (tmp_path / "states/demo.yaml").write_text("states: []")
+    more = tmp_path / "by-hand.json"
+    more.write_text(json.dumps({"id": "CVE-2026-0001"}))
+    with pytest.raises(SystemExit, match="only from a file with its number as the name, CVE-2026-0001.json"):
+        prove.prove("demo", type("", (), {"states": tmp_path / "states", "detection": [more]}), tmp_path, tmp_path / "key")
+
+
 @pytest.mark.parametrize("name", sorted(p.stem for p in (REPO_ROOT / "lab/realtests/states").glob("*.yaml")))
 def test_the_machines_fit_into_a_proof(name):
     schema = signing._schema(realtests.SCHEMA)

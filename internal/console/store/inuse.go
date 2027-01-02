@@ -51,6 +51,11 @@ var (
 	levelNow  = fmt.Sprintf("CASE WHEN %s AND %s = 0 THEN %d ELSE %[2]s END", kevOfFacet, rankOfFacet, model.LevelCritical.Rank())
 )
 
+// onlyUnread says that nobody but detections which no person has read has found anything of the
+// update f.fix. Few updates have such a finding at all.
+const onlyUnread = `(f.fix IN (SELECT fix FROM findings INDEXED BY findings_open_unread WHERE state = 'open' AND unread = 1)
+	AND NOT EXISTS (SELECT 1 FROM findings o INDEXED BY findings_open_fix WHERE o.fix = f.fix AND o.state = 'open' AND o.unread = 0))`
+
 // toDoNumbers are the open findings of a filter by update, use, answer and facet.
 func (t *tx) toDoNumbers(ctx context.Context, f core.FindingFilter) (n numbers, quick bool, err error) {
 	if n, quick, err = t.openNumbers(ctx, f, byUse, byAnswer, byFix); err == nil && !quick {
@@ -71,8 +76,10 @@ func (t *tx) FixesToDo(ctx context.Context, f core.FindingFilter, page core.Page
 		columns: "f.fix", from: n.from, fromArgs: n.args, group: "f.fix", name: "to_fix", desc: true,
 		keys: []string{
 			"max(" + countsNow + ")",
-			"max(" + kevOfFacet + " AND " + countsNow + ")",
+			"max(" + kevOfFacet + " AND " + countsNow + ") AND NOT " + onlyUnread,
 			"coalesce(max(" + levelNow + ") FILTER (WHERE " + countsNow + "), max(" + levelNow + "))",
+			"NOT " + onlyUnread,
+			"max(" + kevOfFacet + " AND " + countsNow + ")",
 			"-min(f.answer)",
 			"(SELECT fix NOT LIKE '" + string(core.FixNone) + "|%' FROM fixes WHERE seq = f.fix)",
 			"coalesce(sum(f.n) FILTER (WHERE " + countsNow + "), 0)",
@@ -113,14 +120,14 @@ func (t *tx) fixUses(ctx context.Context, f core.FindingFilter, n numbers, seqs 
 	err := rows(func(row scanner) error {
 		var fix int64
 		var severity, highest int
-		var now bool
-		if err := row.Scan(&fix, &now, &severity, &highest); err != nil {
+		var now, unread bool
+		if err := row.Scan(&fix, &now, &severity, &highest, &unread); err != nil {
 			return err
 		}
 		u := out[fix]
-		u.Now, u.Severity, u.Highest = now, levelOfRank(severity), levelOfRank(highest)
+		u.Unread, u.Now, u.Severity, u.Highest = unread, now, levelOfRank(severity), levelOfRank(highest)
 		return nil
-	}, "SELECT f.fix, max("+countsNow+"), coalesce(max("+levelNow+") FILTER (WHERE "+countsNow+"), max("+levelNow+")), max("+levelNow+") FROM "+n.from+" WHERE"+in+" GROUP BY f.fix", n.args)
+	}, "SELECT f.fix, max("+countsNow+"), coalesce(max("+levelNow+") FILTER (WHERE "+countsNow+"), max("+levelNow+")), max("+levelNow+"), "+onlyUnread+" FROM "+n.from+" WHERE"+in+" GROUP BY f.fix", n.args)
 	if err != nil {
 		return nil, err
 	}

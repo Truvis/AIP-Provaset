@@ -75,14 +75,7 @@ func keep(t *model.Tried, last EarlierTry, findings []model.Finding) {
 	if last.Test == "" || last.Version != t.Version {
 		return
 	}
-	var flaws []string
-	for _, id := range t.Flaws {
-		if slices.ContainsFunc(findings, func(f model.Finding) bool {
-			return f.ID == id && f.InstalledVersion != "" && last.Installed[id] == f.InstalledVersion
-		}) {
-			flaws = append(flaws, id)
-		}
-	}
+	flaws := last.sameVersion(t.Flaws, findings)
 	if len(flaws) == 0 {
 		return
 	}
@@ -92,6 +85,18 @@ func keep(t *model.Tried, last EarlierTry, findings []model.Finding) {
 		x.Exchange = []model.Exchange{}
 	}
 	*t = x
+}
+
+// sameVersion are the flaws whose version is still the one of then.
+func (last EarlierTry) sameVersion(flaws []string, findings []model.Finding) (out []string) {
+	for _, id := range flaws {
+		if slices.ContainsFunc(findings, func(f model.Finding) bool {
+			return f.ID == id && f.InstalledVersion != "" && last.Installed[id] == f.InstalledVersion
+		}) {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // keptSays says behind the words of a test that they are from an earlier scan.
@@ -122,32 +127,43 @@ type trying struct {
 	left  time.Duration // of tryTime
 	n     int           // how many were listed, also those that were not asked
 	gone  bool          // whether the connection was lost
+	// last are the doors that were open in the last scan, nil before the first half.
+	last map[string]EarlierTry
 }
 
 // run asks what is not asked yet. Without unread it leaves out the tests of the part that may
 // only add.
 func (y *trying) run(ctx context.Context, tr *model.TargetReport, unread bool) {
 	s, p := y.scanner, y.place
+	if y.last == nil {
+		y.last = map[string]EarlierTry{}
+		if s.opts.LastTried != nil {
+			for _, x := range s.opts.LastTried(tr.Target) {
+				if x.Result == model.TryOpen && x.Doubt == "" {
+					y.last[x.Test] = x
+				}
+			}
+		}
+	}
+	last := y.last
 	var list []candidate
 	for _, c := range s.candidates(tr.Findings) {
-		if i := slices.IndexFunc(tr.Tried, func(t model.Tried) bool { return t.Test == c.ID }); i >= 0 {
+		i := slices.IndexFunc(tr.Tried, func(t model.Tried) bool { return t.Test == c.ID })
+		switch {
+		case i < 0:
+			if unread || !c.Added {
+				list = append(list, c)
+			}
+		case tr.Tried[i].Kept != "": // an answer from before counts for the versions of then alone
+			tr.Tried[i].Flaws = last[c.ID].sameVersion(c.flaws, tr.Findings)
+		default:
 			tr.Tried[i].Flaws = c.flaws // more findings can have come since
-		} else if unread || !c.Added {
-			list = append(list, c)
 		}
 	}
 	if len(list) == 0 {
 		return
 	}
 	s.step(tr.Target, StepTry)
-	last := map[string]EarlierTry{}
-	if s.opts.LastTried != nil {
-		for _, x := range s.opts.LastTried(tr.Target) {
-			if x.Result == model.TryOpen && x.Doubt == "" {
-				last[x.Test] = x
-			}
-		}
-	}
 	// A door that was open last time is asked first: somebody may have shut it, and the count of
 	// connections may not last for every test.
 	was := func(c candidate) int {
@@ -344,7 +360,10 @@ func (s *scanner) try(ctx context.Context, c candidate, p *place, t *model.Tried
 	case model.TryOpen:
 		t.Text, t.ShutBy = c.Says.Open, c.Says.ShutBy
 	case model.TryShut:
-		t.Text = c.Says.Shut
+		if t.Text = c.Says.Shut; !t.Reviewed {
+			// A sentence that no person has read never says that somebody cannot get in.
+			t.Title, t.Text = ask.Asked(c.Steps), ask.ShutWords(c.Test, answers)
+		}
 	default:
 		return slices.ContainsFunc(t.Exchange, func(x model.Exchange) bool {
 			return slices.Contains([]string{string(realtest.NotAsked), string(realtest.Silent), string(realtest.Refused)}, x.Outcome)

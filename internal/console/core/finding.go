@@ -99,13 +99,19 @@ const (
 	// ResolvedRelease: the machine runs a release that gets security fixes.
 	// It ends the finding about a release without support.
 	ResolvedRelease Resolution = "supported_release"
+	// ResolvedRuledOut: nobody has changed the machine. The content says now that it does not have
+	// the flaw, or the version could be read for the first time. That is no repair.
+	ResolvedRuledOut Resolution = "ruled_out"
 	// ResolvedOther: not affected, and the result does not say why.
 	ResolvedOther Resolution = "not_affected"
 )
 
+// RuledOut reports whether a finding ended and nobody has repaired anything.
+func (r Resolution) RuledOut() bool { return r == ResolvedRuledOut || r == ResolvedNotAffected }
+
 // Resolutions returns every reason, the usual ones first.
 func Resolutions() []Resolution {
-	return []Resolution{ResolvedFixedVersion, ResolvedPackageGone, ResolvedBelowIntroduced, ResolvedNotAffected, ResolvedBanner, ResolvedOther}
+	return []Resolution{ResolvedFixedVersion, ResolvedPackageGone, ResolvedBelowIntroduced, ResolvedNotAffected, ResolvedBanner, ResolvedRuledOut, ResolvedOther}
 }
 
 // Finding is the current answer of one detection on one machine. The pair is
@@ -151,6 +157,9 @@ type Finding struct {
 	// Unread is true when nothing but a detection that no person has read has made it. Its
 	// title, its severity and its version of the repair are the words of that detection.
 	Unread bool `json:"unread,omitempty"`
+	// UnreadRating is true when its severity is that of such a detection. Somebody else can have
+	// found the flaw, without a rating.
+	UnreadRating bool `json:"unread_rating,omitempty"`
 	// Package is the installed binary package or the product. Fix has the
 	// package of the version row, which is the source package for most
 	// distributions, and says what ends the finding.
@@ -841,9 +850,11 @@ type EarlierFinding struct {
 	DetectionID string
 	Origin      Origin
 	Fix         Fix
-	// Added is true when only a detection of the part that may only add has made it
-	// (scan.Earlier).
-	Added bool
+	// Added is true when only a detection of the part that may only add has made it, and TookOver
+	// when such a one holds it now and something else made it (scan.Earlier). Feed is true when the
+	// version data has made it, also when such a detection holds it now: then only the version
+	// data ends it. Closed is true when it is not open.
+	Added, TookOver, Feed, Closed bool
 }
 
 // FindingWriter changes findings. Every event it writes also writes the

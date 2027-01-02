@@ -58,9 +58,11 @@ const (
 func (e SpanEnd) Closes() bool { return e != "" && e != SpanChanged }
 
 // Fixed reports whether the episode ended because the flaw is gone from the
-// machine. A detection that was retired and a machine that was deleted are
-// no fix.
-func (e SpanEnd) Fixed() bool { return e.Closes() && e != SpanRetired && e != SpanMachineRemoved }
+// machine. A detection that was retired, a machine that was deleted and a flaw
+// that was ruled out are no fix.
+func (e SpanEnd) Fixed() bool {
+	return e.Closes() && e != SpanRetired && e != SpanMachineRemoved && !Resolution(e).RuledOut()
+}
 
 // SpanChange is what one event does to the spans of its finding.
 type SpanChange struct {

@@ -176,7 +176,7 @@ func ThingsOfScan(before map[string]Finding, changes []FindingChange, compare mo
 		// rated reports whether nobody but detections that no person has read rate the thing so.
 		rated := func(list []Finding, worst Finding) bool {
 			return !slices.ContainsFunc(list, func(f Finding) bool {
-				return !f.Unread && f.Severity == worst.Severity && f.Answer().Counts() == worst.Answer().Counts()
+				return !f.Unread && !f.UnreadRating && f.Severity == worst.Severity && f.Answer().Counts() == worst.Answer().Counts()
 			})
 		}
 		var f Finding
@@ -473,9 +473,11 @@ func (s *VulnService) withPage(ctx context.Context, r Reader, list []Fix) (map[F
 	if all {
 		return out, answers, nil
 	}
-	closed, err := s.fixed(ctx, r, FindingFilter{}, things)
-	for _, t := range closed {
-		out[t.fix] = true
+	// Also what was ruled out has one.
+	closed, err := r.VulnClosedAll(ctx, FindingFilter{}, s.now().AddDate(0, 0, -VulnFixedDays))
+	for _, c := range closed {
+		fix := c.Fix.Thing()
+		out[fix] = true
 	}
 	return out, answers, err
 }

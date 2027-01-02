@@ -22,8 +22,8 @@
 #   --dry-run          only say what would be done
 #   --help             this text
 #
-# Exit code 0: the console runs with the new setting. 2: nothing was changed, or
-# the message says what was.
+# Exit code 0: the console runs with the new setting, and it has the checks. 2:
+# nothing was changed, or the message says what was and why no checks came.
 set -eu
 SCRIPTS_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 . "$SCRIPTS_DIR/lib/common.sh"
@@ -95,12 +95,35 @@ if ! console_once "$SCANNER_IMAGE" "$TEMP_DIR/console.yaml" check-config >"$TEMP
     fail "The console does not take the new configuration. The old one is still there." "$(plain <"$TEMP_DIR/check.log" | tail -n 1)"
 fi
 cat "$TEMP_DIR/console.yaml" >"$CONSOLE_DIR/console.yaml"
+began=$(date -u +%Y-%m-%dT%H:%M:%SZ) ran=no
 if console_running; then
+    ran=yes
     compose_console restart >"$TEMP_DIR/restart.log" 2>&1 || fail "The console did not start again." "$(plain <"$TEMP_DIR/restart.log" | tail -n 1)"
 fi
 if [ "$off" = yes ]; then
     say "The console takes no more daily checks."
+    exit 0
+fi
+say "The console takes the daily checks from $address."
+say "Each of them says on its page: made automatically, not reviewed."
+[ "$ran" = yes ] || exit 0
+# The console asks for them right after the start, and its log says what came.
+since_start() { dk logs --since "$began" "$CONSOLE" 2>&1 | plain; }
+word() { printf '%s\n' "$came" | sed -nE "s/.* $1=(\"([^\"\\\\]|\\\\.)*\"|[^ ]*).*/\1/p" | sed 's/^"//; s/"$//'; }
+waited=0 came='' again="The console asks again within the hour. Look at Settings, Detection content."
+while [ "$waited" -lt "${DAILY_WAIT:-120}" ]; do
+    came=$(since_start | grep 'msg="automatic detections"' | tail -n 1) || came=''
+    [ -z "$came" ] || break
+    if since_start | grep -q 'msg="the content pull failed"'; then
+        fail "The console could not get its content, and so no daily checks: $(since_start | sed -n 's/.*msg="the content pull failed" error=//p' | tail -n 1)" "$again"
+    fi
+    waited=$((waited + 1))
+    sleep 1
+done
+[ -n "$came" ] || fail "The console has said nothing about the daily checks for $waited seconds." "$again"
+[ "$(word status)" = current ] || fail "No new daily checks came: $(word reason)" "$again"
+if [ "$(word detections)" -gt 0 ]; then
+    say "$(word detections) of them are in use."
 else
-    say "The console takes the daily checks from $address."
-    say "Each of them says on its page: made automatically, not reviewed."
+    say "None of them is in use now. $(word skipped) are left out: the content of this machine has the same ones already, or Settings, Detection content says why."
 fi

@@ -369,11 +369,11 @@ func (t *tx) ClosedOn(ctx context.Context, x core.Task, machineID string, since 
 	}
 	if x.Kind == core.TaskSetting {
 		// The finding goes on as "affected, not exposed" once the setting is made.
-		err = t.db.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE state = 'resolved' OR state = 'open' AND facet / 72 = 1), count(*) FILTER (WHERE state = 'retired') FROM findings
+		err = t.db.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE state = 'resolved' AND NOT `+ruledOutRow+` OR state = 'open' AND facet / 72 = 1), count(*) FILTER (WHERE state = 'retired') FROM findings f
 			WHERE machine = ? AND detection = (SELECT seq FROM detections WHERE id = ?)`, machine, x.DetectionID).Scan(&proven, &retired)
 		return proven, retired, err
 	}
-	err = t.db.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE state = 'resolved'), count(*) FILTER (WHERE state = 'retired') FROM findings
+	err = t.db.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE state = 'resolved' AND NOT `+ruledOutRow+`), count(*) FILTER (WHERE state = 'retired') FROM findings f
 		WHERE machine = ? AND state IN ('resolved', 'retired') AND fix IN (SELECT also FROM fix_work WHERE fix = (SELECT seq FROM fixes WHERE fix = ?)) AND closed_at >= ?`, machine, core.StoredFix(x.Fix), ms(since)).Scan(&proven, &retired)
 	return proven, retired, err
 }

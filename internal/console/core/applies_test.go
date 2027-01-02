@@ -2,6 +2,7 @@ package core
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"provaset/internal/model"
@@ -216,5 +217,17 @@ func TestWhatIsLeftIsTheReason(t *testing.T) {
 		if a := Explain(f, list); a.Answer != AnswerNotChecked || a.Why != want || list[0].Read == "" {
 			t.Errorf("%s: %s, %q, read %q", kind, a.Answer, a.Why, list[0].Read)
 		}
+	}
+}
+
+// TestTheVersionIsSaidOnce: a check that nobody has read and that takes nothing but the version says
+// what the first line says already. What it has read of a setting stays.
+func TestTheVersionIsSaidOnce(t *testing.T) {
+	line := func(asks string, state model.ConditionState) []model.ConditionRead {
+		return []model.ConditionRead{{Shape: model.ShapeCheck, Asks: model.UnreadTitle + asks, State: state}}
+	}
+	got := takenOf(Finding{}, [][]model.ConditionRead{line(model.VersionHasIt, ConditionThere), line("PermitRootLogin is yes", ConditionThere), line(model.VersionHasIt, ConditionNotRead)}, false)
+	if len(got) != 2 || !strings.HasSuffix(got[0].Needs, "PermitRootLogin is yes") || got[1].State != ConditionNotRead {
+		t.Errorf("%+v", got)
 	}
 }

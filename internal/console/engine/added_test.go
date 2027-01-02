@@ -1,7 +1,9 @@
 package engine
 
 import (
+	"bytes"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -76,6 +78,9 @@ func TestAutomaticDetections(t *testing.T) {
 	b.pull(withAutomatic(feedSet(t, 1, files), 3, fine))
 	b.scan(m)
 	b.says(m, "its detection is gone", ssl, "0100 retired exposed update")
+	if h := b.history(b.findings(m)["CVE-2099-0100"]); !strings.Contains(h, "the automatic check that found it is not in the content any more") {
+		t.Errorf("why it ended: %s", h)
+	}
 }
 
 // TestAnAddedDetectionClosesNothingThatAPersonHasFound: the check of a person leaves the
@@ -115,6 +120,205 @@ func TestAnAddedDetectionClosesNothingThatAPersonHasFound(t *testing.T) {
 	b.pull(withAutomatic(first(5), 5, automaticCheck(id, "vim", "0.5-1")))
 	b.scan(m)
 	b.says(m, "and changes its mind", "0100 retired exposed update")
+}
+
+// TestALostLineKeepsWhatTheMakerSaid: the version data has found a critical flaw, and its line
+// gets lost. Nobody can look then, so the finding stays as it was, with its rating and its
+// version. A check that no person has read and that calls it low takes nothing of it, and when
+// the check goes nothing is gone.
+func TestALostLineKeepsWhatTheMakerSaid(t *testing.T) {
+	line := func(release, text string) string { return `{"package":"` + release + `",` + text + `}` }
+	meta := []string{`{"id":"2099-0001","title":"First flaw","severity":"critical"}`}
+	set := func(version int64, twelve string) *content.Set {
+		return feedSet(t, version, map[string][]string{"debian 12": {twelve}, "debian 13": {line("openssl", `"unfixed":["2099-0001"]`)}, "meta": meta, "programs": ofPrograms})
+	}
+	b := newBench(t, onDisk)
+	b.set = withAutomatic(set(1, line("openssl", `"fixed":{"3.0.13-1":["2099-0001"]}`)), 1)
+	b.start()
+	m, d := b.disk("web-01")
+	d.write("12", "libssl3 openssl 3.0.11-1")
+	b.scan(m)
+	b.says(m, "the version data has found it", "0001 open exposed_by_version update")
+	was := b.findings(m)["CVE-2099-0001"]
+	for i, twelve := range []string{line("vim", `"unfixed":["2099-0009"]`), line("openssl", `"unfixed":["2099-0009"]`)} {
+		for _, dets := range [][]*model.Detection{{automaticCheck("CVE-2099-0001", "openssl", "3.0.12-1")}, nil} {
+			b.pull(withAutomatic(set(int64(i+2), twelve), 2*i+2+btoi(dets == nil), dets...))
+			b.scan(m)
+			f := b.findings(m)["CVE-2099-0001"]
+			if f.State != core.FindingOpen || !f.NotChecked || f.Severity != was.Severity || f.FixedVersion != was.FixedVersion || f.Title != was.Title || f.Origin != was.Origin || !f.DueAt.Equal(was.DueAt) {
+				t.Errorf("data %d, %d checks: %+v", i+2, len(dets), f)
+			}
+		}
+	}
+}
+
+// TestFalseAlarmsMoveNothing: a key that may only add has been stolen. Checks of packages that have no
+// flaw stand behind what the version data says, count as nothing that was repaired when they change
+// their mind or go, and a risk that somebody accepted for one of them covers nothing that the version
+// data finds later.
+func TestFalseAlarmsMoveNothing(t *testing.T) {
+	line := func(pkg, text string) string { return `{"package":"` + pkg + `",` + text + `}` }
+	maker := []string{line("openssl", `"fixed":{"3.0.13-1":["2099-0001"]},"unfixed":["2099-0005"]`), line("perl", `"fixed":{"5.1-2":["2099-0002"]}`)}
+	meta := []string{`{"id":"2099-0001","title":"First flaw","severity":"critical"}`, `{"id":"2099-0002","title":"Second flaw","severity":"high"}`, `{"id":"2099-0005","title":"Waits","severity":"low"}`, `{"id":"2099-0101","title":"Confirmed","severity":"critical"}`}
+	set := func(version int64, twelve ...string) *content.Set {
+		return feedSet(t, version, map[string][]string{"debian 12": append(slices.Clone(twelve), maker...), "meta": meta, "programs": ofPrograms})
+	}
+	alarm := func(id, pkg, fixed string) *model.Detection {
+		d := automaticCheck(id, pkg, fixed)
+		d.Severity.Label = model.LevelCritical
+		return d
+	}
+	alarms := []*model.Detection{alarm("CVE-2099-0101", "bash", "9"), alarm("CVE-2099-0102", "gzip", "9"), alarm("CVE-2099-0103", "tar", "9"), automaticCheck("CVE-2099-0104", "perl", "9")}
+	b := newBench(t, onDisk)
+	b.set = withAutomatic(set(1), 1, alarms...)
+	b.start()
+	m, d := b.disk("web-01")
+	d.write("12", "libssl3 openssl 3.0.11-1", "perl perl 5.1-1", "bash bash 5-1", "gzip gzip 1-1", "tar tar 1-1")
+	b.scan(m)
+	s := core.NewVulnService(b.store, b.engine, b.content, nil, b.scans, b.notices, b.time)
+	list := func(f core.VulnFilter) (names []string, all map[string]core.Vulnerability) {
+		got, err := s.List(bg, viewer, f, 1)
+		no(t, err)
+		all = map[string]core.Vulnerability{}
+		for _, v := range got.Items {
+			names, all[v.Name] = append(names, v.Name), v
+		}
+		return names, all
+	}
+	names, all := list(core.VulnFilter{})
+	if got := strings.Join(names, " "); got != "OpenSSL bash gzip tar Perl" {
+		t.Errorf("the order is %s", got)
+	}
+	// What only waits in OpenSSL takes nothing of what stays open in Perl.
+	if v := all["Perl"]; v.Beyond != 1 || v.Left.Total() != 1 || v.Closes() != 0 {
+		t.Errorf("perl: %+v", v)
+	}
+	home, err := s.Home(bg, viewer)
+	no(t, err)
+	if home.FirstApplied != 3 || home.FirstUnread != 3 {
+		t.Errorf("the dashboard: %d applied, %d of them not reviewed", home.FirstApplied, home.FirstUnread)
+	}
+
+	// Somebody accepts one of them for every machine, and the version data has it later.
+	x := core.Exception{ID: core.NewID(), Kind: core.ExceptionAcceptedRisk, Scope: core.ScopeAll, DetectionID: "CVE-2099-0101", Reason: "Nobody has read this check, we wait", CreatedBy: operator.Actor(), CreatedAt: b.time(), ExpiresAt: b.time().AddDate(0, 3, 0)}
+	b.update(func(tx core.Tx) error { _, err := tx.InsertException(bg, x); return err })
+	if f := b.findings(m)["CVE-2099-0101"]; f.Status != core.FindingAccepted {
+		t.Fatalf("%+v", f)
+	}
+	b.pull(withAutomatic(set(2, line("bash", `"fixed":{"5-2":["2099-0101"]}`)), 2, alarms...))
+	b.scan(m)
+	if f := b.findings(m)["CVE-2099-0101"]; f.Status != core.FindingOpen || f.Unread || !strings.Contains(b.history(f), "(confirmed)") {
+		t.Errorf("the version data has found it: %+v, %s", f, b.history(f))
+	}
+	other, d2 := b.disk("web-02")
+	d2.write("12", "bash bash 5-1")
+	b.scan(other)
+	if f := b.findings(other)["CVE-2099-0101"]; f.Status != core.FindingOpen {
+		t.Errorf("on another machine: %+v", f)
+	}
+
+	// One check changes its mind, and one goes. Nobody has touched the machine.
+	b.wait(time.Hour)
+	again := alarm("CVE-2099-0102", "gzip", "1-1")
+	again.Title = "Another version of it"
+	b.pull(withAutomatic(set(3, line("bash", `"fixed":{"5-2":["2099-0101"]}`)), 3, again))
+	scan := b.scan(m)
+	b.says(m, "the alarms are over", "0001 open exposed_by_version update", "0002 open exposed_by_version update", "0005 open exposed_by_version no_fix", "0101 open exposed_by_version update", "0102 resolved exposed update ruled_out", "0103 retired exposed update", "0104 retired exposed update")
+	if names, _ := list(core.VulnFilter{Statuses: []core.VulnStatus{core.VulnFixed}}); len(names) != 0 {
+		t.Errorf("fixed are %v", names)
+	}
+	proven := ask(b, func(r core.Reader) ([]core.VulnProof, error) {
+		return s.Proven(bg, r, nil, b.time().AddDate(0, 0, -1), b.time().AddDate(0, 0, 1))
+	})
+	if len(proven) != 0 {
+		t.Errorf("proven are %+v", proven)
+	}
+	history, err := s.HistoryOf(bg, viewer, m.ID)
+	no(t, err)
+	steps := map[string]core.ThingChange{}
+	for _, c := range history {
+		if c.ScanID == scan.ID {
+			steps[c.Name] = c
+		}
+	}
+	if c := steps["gzip is out of date"]; c.RuledOut != core.CauseContent || c.NoPage || !c.Unread {
+		t.Errorf("gzip: %+v", c)
+	}
+	if c := steps["tar is out of date"]; c.Step != core.ThingDropped || !c.NoPage || !c.Unread || c.Gone {
+		t.Errorf("tar: %+v", c)
+	}
+	if v, err := s.Get(bg, viewer, steps["gzip is out of date"].Key, core.FlawFilter{}, ""); err != nil || !v.RuledOut || v.Do != "Ruled out" {
+		t.Errorf("the page of gzip: %+v, %v", v.Vulnerability, err)
+	}
+
+	// The same alarms once more are nothing that was fixed and came back.
+	b.wait(time.Hour)
+	b.pull(withAutomatic(set(4, line("bash", `"fixed":{"5-2":["2099-0101"]}`)), 4, alarms...))
+	b.scan(m)
+	if f := b.findings(m)["CVE-2099-0102"]; f.State != core.FindingOpen || f.Episode() != 2 {
+		t.Fatalf("the alarm is back: %+v", f)
+	}
+	if back := ask(b, func(r core.Reader) ([]core.CameBack, error) {
+		return r.CameBack(bg, b.time().AddDate(0, 0, -1), b.time().AddDate(0, 0, 1))
+	}); len(back) != 0 {
+		t.Errorf("came back: %+v", back)
+	}
+}
+
+// TestAStolenKeyGoesWithAFailedPull: the key is taken out while the console runs, and the source of
+// the first part does not answer. The checks do not stay in use until it does.
+func TestAStolenKeyGoesWithAFailedPull(t *testing.T) {
+	b := newBench(t)
+	b.set = withAutomatic(contentSet(1, "CVE-1"), 1, automaticCheck("CVE-2099-0100", "vim", "9.1-1"))
+	b.start()
+	added := func() *model.AddedInfo {
+		st, err := b.content.Status(bg, viewer)
+		no(t, err)
+		return st.Info.Added
+	}
+	b.deliver(nil)
+	if _, err := b.content.Pull(bg, operator); err == nil {
+		t.Fatal("the source answers")
+	}
+	if x := added(); x == nil || x.DetectionsLoaded != 1 {
+		t.Fatalf("nobody took a key out: %+v", x)
+	}
+	b.content.opts.TrustDir = t.TempDir()
+	if _, err := b.content.Pull(bg, operator); err == nil {
+		t.Fatal("the source answers")
+	}
+	if x := added(); x != nil {
+		t.Errorf("without the key: %+v", x)
+	}
+	if b.content.Automatic("CVE-2099-0100") || b.content.ActiveDetection("CVE-1") == nil {
+		t.Error("the first part has to stay, and the other one has to go")
+	}
+}
+
+// TestEveryStartTellsOfTheDailyChecks: scripts/take-daily-checks.sh starts the console and waits for
+// the line that says what came of them, also when they are those of before.
+func TestEveryStartTellsOfTheDailyChecks(t *testing.T) {
+	b := newBench(t)
+	b.set = withAutomatic(contentSet(1, "CVE-1"), 1, automaticCheck("CVE-2099-0100", "vim", "9.1-1"))
+	b.start()
+	var log bytes.Buffer
+	b.content.log = slog.New(slog.NewTextHandler(&log, nil))
+	for _, started := range []bool{true, false} {
+		b.content.asked.Store(!started)
+		log.Reset()
+		_, err := b.content.Pull(bg, operator)
+		no(t, err)
+		if n := strings.Count(log.String(), `msg="automatic detections" status=current`); n != btoi(started) {
+			t.Errorf("just started: %v, %d lines:\n%s", started, n, log.String())
+		}
+	}
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // TestWhatPersonsReleasedDoesNotWait: the first part comes into use while the other one is

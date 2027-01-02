@@ -1,5 +1,28 @@
 # What changes from version to version
 
+## After a second look at the daily checks, 2 January 2027
+
+What a check that no person has read may do, and what the console counts because of it:
+
+- **It takes no finding over that could only not be looked at.** When a line of the version data got lost, such a check could put its own rating, version and date in the place of those of the maker, and the flaw was closed when the check went.
+- **It makes no answer less urgent.** "Not checked" stays when it read a setting that looks shut. "Only if" from such a check is for flaws that nobody else has found.
+- **It rates what nobody has rated**, when it says high or critical, and the line says "Not reviewed".
+- **False alarms stand behind the others of their severity**, on the dashboard, in the lists, in reports and in `to_fix`.
+- **What was not repaired is not "fixed".** A finding that ends because the content says something else now is "Ruled out" (`ruled_out` in the API), for version data too. It is in no proof of fixes, in no list of fixed things and in no number of them, it keeps no due date, it finishes no task, and nothing of it is "open again" later. Numbers of days before this update stay as they were. The history of a machine says "Not looked for any more" when a check was taken back, without a tick and without a link to a page that is gone.
+- **A risk that was accepted for such an alarm** ends when somebody else finds the flaw too (`confirmed`).
+- **Numbers say how many of them nobody has reviewed:** "Five steps close 2 CVEs that apply here, 2 of them not reviewed".
+- **The evidence for a finding** says who rates it and who names the version. It put the words of a check into the mouth of the vendor.
+- **A real test that no person has read** has no sentence of its own any more when the door was shut. The engine says what was asked and what came back.
+- **A key that was taken out counts for nothing** from the next start on. Before, the checks stayed until the first source had answered.
+
+And beside that:
+
+- **"None is critical" is said only when everything is rated.** Else the report says how many are not.
+- **"Used in attacks" with one of CISA's two lists** has the number that is known, and "or more". Before it said "not known" above lines with the mark.
+- **"Update now" says what it did to the daily checks**, and `scripts/take-daily-checks.sh` waits for them and says how many are in use, or why none came.
+- **The pages about the checks are quick again** with many findings: they read the open findings once, and not once for each product.
+- **The database gets migration 0015.** It marks findings of such checks that a console of before had without a mark.
+
 ## After the first try of the README, 2 January 2027
 
 - **`scripts/start-console.sh --open` finds the address itself:** the one that you have typed for SSH, or the only one. At the screen of a machine with several addresses it asks. `--open ADDRESS` works as before.
@@ -58,7 +81,7 @@ This is version 2 of the console. Everything that stands under 0.4.0 below holds
 - **A door that was open stays open until a scan has asked again.** When a limit, the time or the network keeps the answer of a real test away, the last one counts, with its time. Before, a second "Scan now" soon after the first made "Not checked" out of a proven "Yes". One port of an address gets at most 5 questions without a login in ten minutes, and the whole address 10.
 - **Every affected package of a flaw has an answer of its own**, and the most urgent one counts. Behind "Only if" stands what would have to be so, and what was read: "LoginGraceTime is not 0 for every ssh server (read: LoginGraceTime 0)".
 - **A machine whose time ends keeps its list of packages.** Everything that the versions say counts, and what was not read is "not known". Before, a slow machine failed as a whole.
-- **Checks that are built every day.** A run without a person can build checks for flaws that are attacked, prove them in a lab and publish them. They can bring a finding, and they can never say "not affected", "Protected" or "Not in use", nor change what another check says. Each title begins with "Not reviewed", its links and commands stand on its own page alone, and its claim that a flaw is used in attacks does not count. A line of a list whose severity or answer comes from such checks alone says "Not reviewed" too. Where one has read a setting that looks shut, the answer is "Only if", with what would have to be so and what was read. **It is off until you switch it on:** `docs/RUNBOOK.md` section 7.3 has the four steps, and `scripts/take-daily-checks.sh` lets a console take them. A scanner of version 0.4.0 does not see them.
+- **Checks that are built every day.** A run without a person can build checks for flaws that are attacked, prove them in a lab and publish them. They can bring a finding, and they can never say "not affected", "Protected" or "Not in use", nor change what another check says. Each title begins with "Not reviewed", its links and commands stand on its own page alone, and its claim that a flaw is used in attacks does not count. A line of a list whose severity or answer comes from such checks alone says "Not reviewed" too. Where one has read a setting that looks shut, and nobody else has found the flaw, the answer is "Only if", with what would have to be so and what was read. **It is off until you switch it on:** `docs/RUNBOOK.md` section 7.3 has the four steps, and `scripts/take-daily-checks.sh` lets a console take them. A scanner of version 0.4.0 does not see them.
 - **Checks that no person has read** get at most 400 commands and three minutes of a machine, and may ask for a closed list of files only. Trouble with them costs them and nothing else.
 - **Steps that help before an update is there** stand below an entry: "kernel.unprivileged_userns_clone=0 shuts out 8".
 - **The page of a scan names the version that ends all flaws of an entry**, the same one as the list. Before, it named the one that ends the worst flaw.

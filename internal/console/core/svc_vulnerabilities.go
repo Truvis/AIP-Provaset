@@ -70,28 +70,38 @@ type thing struct {
 	later         []string  // the versions behind Beyond
 	// says counts the open findings by answer, rates those whose answer counts by the rank of their
 	// severity, and rest the others. unread has the same numbers of those that rest on a detection
-	// that no person has read.
-	says, unread thingCounts
+	// that no person has read, and own of those that nobody else has found.
+	says, unread, own thingCounts
 }
 
 type thingCounts struct{ says, rates, rest [8]int }
 
-// unreadRating reports whether the worst word about a thing comes from detections alone that no
-// person has read: every finding with its severity, or every one with its answer.
-func (t *thing) unreadRating() bool {
-	alone := func(all, unread int) bool { return all > 0 && unread >= all }
-	if alone(t.says.says[t.Answer.Place()], t.unread.says[t.Answer.Place()]) {
-		return true
-	}
-	if t.counting >= 0 {
-		return alone(t.says.rates[t.counting], t.unread.rates[t.counting])
-	}
-	return t.any >= 0 && alone(t.says.rest[t.any], t.unread.rest[t.any])
+// unreadAnswer reports whether the most urgent answer about a thing comes from detections alone that
+// no person has read.
+func (t *thing) unreadAnswer() bool {
+	return t.unread.alone(t.says.says, t.unread.says, t.Answer.Place())
 }
 
-// count adds findings to says or unread. rated is set when the severity is theirs.
-func (c *thingCounts) count(answer Answer, severity model.Level, rated bool, n int) {
-	c.says[answer.Place()] += n
+// rated reports whether the severity of a thing is that of some of its findings alone.
+func (t *thing) rated(by *thingCounts) bool {
+	if t.counting >= 0 {
+		return by.alone(t.says.rates, by.rates, t.counting)
+	}
+	return t.any >= 0 && by.alone(t.says.rest, by.rest, t.any)
+}
+
+func (*thingCounts) alone(all, some [8]int, at int) bool { return all[at] > 0 && some[at] >= all[at] }
+
+// behind reports whether nobody but such detections has found what gives a thing its severity.
+// Everything else with this severity stands before it: nobody can push what persons and the makers
+// say out of a list with false alarms.
+func (t *thing) behind() bool { return t.rated(&t.own) }
+
+// count adds findings. said is set when the answer is theirs, and rated when the severity is.
+func (c *thingCounts) count(answer Answer, severity model.Level, said, rated bool, n int) {
+	if said {
+		c.says[answer.Place()] += n
+	}
 	switch {
 	case !rated:
 	case answer.Counts():
@@ -133,7 +143,7 @@ func (s *VulnService) things(ctx context.Context, r Reader, base FindingFilter) 
 			}
 		} else {
 			t.open += c.N
-			t.says.count(c.Answer, c.Severity, true, c.N)
+			t.says.count(c.Answer, c.Severity, true, true, c.N)
 			if c.Fix.Kind.Waits() {
 				t.waits += c.N
 			}
@@ -163,7 +173,8 @@ func (s *VulnService) things(ctx context.Context, r Reader, base FindingFilter) 
 	}
 	for _, c := range unread {
 		if t := out[c.Fix.Thing()]; t != nil {
-			t.unread.count(c.Answer, c.Severity, c.Own, c.N)
+			t.unread.count(c.Answer, c.Severity, c.Says, c.Rates, c.N)
+			t.own.count(c.Answer, c.Severity, c.Own, c.Own, c.N)
 		}
 	}
 	for _, t := range out {
@@ -171,7 +182,7 @@ func (s *VulnService) things(ctx context.Context, r Reader, base FindingFilter) 
 		if rank < 0 {
 			rank = t.any
 		}
-		t.Severity, t.UnreadRating = levelAt(rank), t.unreadRating()
+		t.Severity, t.UnreadRating = levelAt(rank), t.unreadAnswer() || t.rated(&t.unread)
 		for _, k := range fixOrder {
 			if t.kinds[k] {
 				t.Fix = t.fix
@@ -329,7 +340,8 @@ func (s *VulnService) withPast(ctx context.Context, r Reader, base FindingFilter
 // before is the order of the list (DECISIONS 2 of design A): where nothing can get at any
 // flaw comes last, then late, severity, used in attacks, answer, reachable from the
 // internet, and the date. Among those that are late, how late comes before the answer: a
-// column that says "8 days late" above "67 days late" looks wrong.
+// column that says "8 days late" above "67 days late" looks wrong. What only detections rate so
+// that no person has read comes behind the others of its severity, also when it is late.
 func before(now time.Time) func(a, b *thing) int {
 	first := func(a, b bool) int {
 		switch {
@@ -345,14 +357,21 @@ func before(now time.Time) func(a, b *thing) int {
 		if a.Late(now) && b.Late(now) {
 			late = strings.Compare(string(DayOf(a.DueAt)), string(DayOf(b.DueAt)))
 		}
-		return cmp.Or(first(a.Answer.Counts(), b.Answer.Counts()), first(a.Late(now), b.Late(now)), b.Severity.Rank()-a.Severity.Rank(), first(a.Attacked, b.Attacked), late, a.Answer.Place()-b.Answer.Place(),
+		x, y := a.behind(), b.behind()
+		return cmp.Or(first(a.Answer.Counts(), b.Answer.Counts()), first(a.Late(now) && !x, b.Late(now) && !y), b.Severity.Rank()-a.Severity.Rank(), first(!x, !y), first(a.Attacked, b.Attacked), late, a.Answer.Place()-b.Answer.Place(),
 			first(a.Internet, b.Internet), first(!a.DueAt.IsZero(), !b.DueAt.IsZero()), a.DueAt.Compare(b.DueAt), strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), strings.Compare(a.fix.join(), b.fix.join()))
 	}
 }
 
-// fixed are the things that scans have closed in the last days and of which nothing is open
-// that somebody could do.
+// fixed are the things that scans have found repaired in the last days and of which nothing is open
+// that somebody could do. What was ruled out is not among them: nobody has repaired it.
 func (s *VulnService) fixed(ctx context.Context, r Reader, base FindingFilter, things map[Fix]*thing) ([]*thing, error) {
+	out, err := s.closed(ctx, r, base, things)
+	return slices.DeleteFunc(out, func(t *thing) bool { return t.RuledOut }), err
+}
+
+// closed are the fixed things with those that were ruled out. They have a page too.
+func (s *VulnService) closed(ctx context.Context, r Reader, base FindingFilter, things map[Fix]*thing) ([]*thing, error) {
 	closed, err := r.VulnClosedAll(ctx, base, s.now().AddDate(0, 0, -VulnFixedDays))
 	if err != nil {
 		return nil, err
@@ -368,12 +387,16 @@ func (s *VulnService) fixed(ctx context.Context, r Reader, base FindingFilter, t
 		if t == nil {
 			t = &thing{fix: fix, any: -1}
 			t.Key, t.Status, t.Fix, t.Name, t.Answer = fix.Key(), VulnFixed, c.Fix, ProgramName(fix.Package), AnswerNotChecked
-			t.Kind, t.FixedAt, t.Names = c.Fix.Work(), c.At, []MachineRef{c.Machine}
+			t.Kind, t.FixedAt, t.Names, t.RuledOut = c.Fix.Work(), c.At, []MachineRef{c.Machine}, c.RuledOut
 			found[fix], out = t, append(out, t)
 		}
 		t.any, t.Attacked, t.Machines = max(t.any, c.Severity.Rank()), t.Attacked || c.Attacked, max(t.Machines, c.Machines)
-		t.Severity = levelAt(t.any)
-		t.CVEs.NotChecked += c.CVEs
+		if t.RuledOut && !c.RuledOut { // another part of it was repaired, and that counts
+			t.FixedAt, t.Names, t.RuledOut, t.CVEs.NotChecked = c.At, []MachineRef{c.Machine}, false, 0
+		}
+		if t.Severity = levelAt(t.any); t.RuledOut == c.RuledOut {
+			t.CVEs.NotChecked += c.CVEs
+		}
 	}
 	slices.SortStableFunc(out, func(a, b *thing) int { return b.FixedAt.Compare(a.FixedAt) })
 	return out, s.withPast(ctx, r, base, out)
@@ -419,6 +442,9 @@ func (s *VulnService) detail(ctx context.Context, r Reader, base FindingFilter, 
 			part[c.Thing].CVEs.Add(c.Answer, c.N)
 		}
 		if err := leftOf(ctx, r, f, part); err != nil {
+			return err
+		}
+		if err := closesUnread(ctx, r, f, part); err != nil {
 			return err
 		}
 		if decided == 1 {
@@ -480,6 +506,35 @@ func leftOf(ctx context.Context, r Reader, f FindingFilter, things []*thing) err
 	return err
 }
 
+// closesUnread counts what of the flaws that end apply by the word of a detection alone that no
+// person has read.
+func closesUnread(ctx context.Context, r Reader, f FindingFilter, things []*thing) error {
+	var some []*thing
+	var fixes []Fix
+	f.Fixes = nil
+	for _, t := range things {
+		if t.unread.says[AnswerYes.Place()] > 0 && t.Closes() > 0 {
+			some, fixes, f.Fixes = append(some, t), append(fixes, t.fix), append(f.Fixes, t.fix.doable()...)
+		}
+	}
+	if len(some) == 0 {
+		return nil
+	}
+	counts, err := r.VulnYesUnread(ctx, f, fixes)
+	if err != nil {
+		return err
+	}
+	for i, t := range some {
+		for version, n := range counts[i] {
+			if !slices.Contains(t.later, version) { // those stay open
+				t.ClosesUnread += n
+			}
+		}
+		t.ClosesUnread = min(t.ClosesUnread, t.Closes())
+	}
+	return nil
+}
+
 // waiting are the keys of the parts of a thing that wait for the maker.
 func (t *thing) waiting() (out []string) {
 	for _, part := range t.fix.Parts() {
@@ -501,6 +556,7 @@ func (t *thing) leftLater(ctx context.Context, r Reader, f FindingFilter) error 
 			}
 		}
 	}
+	f.Fixes = nil // those of another thing
 	later, err := r.VulnLater(ctx, f, t.fix, t.later)
 	if err != nil {
 		return err
@@ -789,6 +845,7 @@ func (s *VulnService) Home(ctx context.Context, p Principal) (Home, error) {
 		for _, t := range rows {
 			out.First = append(out.First, t.Vulnerability)
 			out.FirstApplied, out.FirstLeft, out.FirstNotChecked = out.FirstApplied+t.Closes(), out.FirstLeft+t.Left.Yes, out.FirstNotChecked+t.CVEs.NotChecked
+			out.FirstUnread += t.ClosesUnread
 		}
 		if calm && len(all) > 0 {
 			out.WaitsFor = waitsFor(all)
@@ -975,12 +1032,12 @@ func (s *VulnService) one(ctx context.Context, r Reader, key string) (*thing, er
 	if t != nil && (t.open > t.waits || t.decided()) {
 		return t, nil
 	}
-	closed, err := s.fixed(ctx, r, base, things)
+	closed, err := s.closed(ctx, r, base, things)
 	if err != nil {
 		return nil, err
 	}
 	switch {
-	case t != nil && len(closed) > 0 && closed[0].Kind != VulnWaits:
+	case t != nil && len(closed) > 0 && closed[0].Kind != VulnWaits && !closed[0].RuledOut:
 		t.FixedAt, t.past = closed[0].FixedAt, closed[0].past // what could be done is done, and the rest waits
 		return t, nil
 	case t != nil:
@@ -1463,11 +1520,11 @@ func (s *VulnService) events(ctx context.Context, r Reader, p Principal, t *thin
 	}
 	if !t.FirstSeenAt.IsZero() {
 		e := VulnEvent{At: t.FirstSeenAt, Kind: VulnFound}
-		if first, err := r.FirstScanDay(ctx); err != nil {
+		first, err := r.FirstScanAt(ctx)
+		if err != nil {
 			return err
-		} else {
-			e.First = first == DayOf(e.At)
 		}
+		e.First = !first.IsZero() && !e.At.After(first) // a second scan on the same day is another one
 		d.Events = append(d.Events, e)
 	}
 	if !t.FixedAt.IsZero() {

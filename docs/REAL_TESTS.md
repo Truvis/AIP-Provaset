@@ -172,7 +172,7 @@ When a limit is reached, or the connection or the time ends, the tests that are 
 | `shut` | `shut_when` is true and `open_when` is false. Not known is not false | Nothing but its own line |
 | `not_checked` | Everything else: switched off, held back, refused, silent, unclear, both rules true, or neither | Nothing |
 
-**Shut is narrow.** It holds for the door that was tried, as the account that tried it, from the place where it was tried, at that moment. The sentence of the result says all four. It never closes a finding, never lowers a severity and never counts as "Protected". A server that is shut for our account over the network can be open for others.
+**Shut is narrow.** It holds for the door that was tried, as the account that tried it, from the place where it was tried, at that moment. The sentence of the result says all four. **For a test that no person has read the engine writes that sentence and the question itself:** what was asked, what the answer was, and that it closes nothing. The words of such a test could say "an attacker cannot get in" on the page of a flaw that is open. It never closes a finding, never lowers a severity and never counts as "Protected". A server that is shut for our account over the network can be open for others.
 
 **Open is strong.**
 
@@ -264,6 +264,7 @@ A path outside of the list of 3.4 is no error of the lint. The scanner leaves su
 | `test_sha256` | Digest of the test file |
 | `states` | At least four, each with the version of the software, the commands that made it, the answers and the result: `open`; `repaired` (the software with the repair); `shut` (the same flawed software, shut by a setting); `other` (the negative control: the door is open for another reason, for example another program with the same offer) |
 | `expected` and `got` | Have to be equal in every state. `finding` says whether the scanner lists the flaw there. In `repaired` and `other` it must not |
+| `flaws_found` | The flaws of the test that the scanner found on one of the machines. Each one has to be there: what no machine has was not tried. Proofs of before 2 January 2027 do not have it, and a flaw that is added to such a test needs a new proof |
 | `row` | 200 runs in a row against `open` and against `shut`: how many gave the same result (all of them), and which lines the logs of the target got meanwhile, with a count. A line that an administrator would take for an attack or a fault ends the proof. Lines of the login itself count as those of the scan. The audit trail of the kernel is on in the virtual machines |
 | `cost` | Bytes sent and received, connections, commands, processor time on the target, median time |
 | `not_proven` | In sentences: systems, versions and places that nobody tried |

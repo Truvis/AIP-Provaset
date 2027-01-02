@@ -252,7 +252,9 @@ func (s *Server) vulnRender(w http.ResponseWriter, r *Request, status int, refus
 func (p *vulnPage) head(now time.Time) {
 	switch p.VulnDetail.Status {
 	case core.VulnAccepted, core.VulnFalseAlarm, core.VulnFixed:
-		p.Pill = p.VulnDetail.Status.Label()
+		if p.Pill = p.VulnDetail.Status.Label(); p.RuledOut {
+			p.Pill = "Ruled out"
+		}
 	}
 	if p.Kind == core.VulnWaits {
 		p.Title = p.Name + " has " + count(p.CVEs.Total(), "known flaw", "known flaws")
@@ -382,9 +384,7 @@ func (p *vulnPage) gone(now time.Time) {
 
 // ruledOut says that the content does not find the flaw in what is installed any more, and that
 // nothing else has changed.
-func ruledOut(r core.Resolution) bool {
-	return r == core.ResolvedNotAffected || r == core.ResolvedBelowIntroduced
-}
+func ruledOut(r core.Resolution) bool { return r.RuledOut() || r == core.ResolvedBelowIntroduced }
 
 // doneText says what the scan read that closed it.
 func doneText(d core.VulnDone) string {

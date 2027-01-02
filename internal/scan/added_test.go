@@ -156,6 +156,15 @@ func onlyMore(t *testing.T, before, after model.TargetReport) (changed []model.F
 		if slices.Index(urgency, now.Verdict) > slices.Index(urgency, was.Verdict) {
 			t.Errorf("%s: %s became %s", was.ID, was.Verdict, now.Verdict)
 		}
+		if was.Applies.AnswerOf().Rank() > now.Applies.AnswerOf().Rank() {
+			t.Errorf("%s: whether it applies was %s (%s) and is %s (%s)", was.ID, was.Applies.AnswerOf(), was.Applies.Why, now.Applies.AnswerOf(), now.Applies.Why)
+		}
+		if now.Automatic != nil && now.Automatic.Rates { // nobody has rated it, and now somebody has who says so
+			if was.Severity.Label != model.LevelUnknown || now.Severity.Label.Rank() < model.LevelHigh.Rank() || now.Priority != now.Severity.Label {
+				t.Errorf("%s: %s, and a check makes it %s", was.ID, was.Severity.Label, now.Severity.Label)
+			}
+			was.Severity, was.Priority = now.Severity, now.Priority
+		}
 		if was.Severity != now.Severity || was.Priority != now.Priority || was.Title != now.Title || was.KEV != now.KEV || was.Kind != now.Kind || was.Tier != now.Tier || was.Reviewed != now.Reviewed || was.Review != now.Review ||
 			was.Package != now.Package || was.InstalledVersion != now.InstalledVersion || was.FixedVersion != now.FixedVersion || !reflect.DeepEqual(was.Affected, now.Affected) || !reflect.DeepEqual(was.MatchedRow, now.MatchedRow) ||
 			!reflect.DeepEqual(was.Exploited, now.Exploited) || !reflect.DeepEqual(was.References, now.References[:min(len(was.References), len(now.References))]) {
@@ -303,12 +312,12 @@ func TestWhatIsAdded(t *testing.T) {
 		counts  model.Counts
 	}{
 		{"the setting is open, and version data knew the flaw", affected, "open", check(), model.VerdictExposed, model.BasisConditionMet, model.FindingRows,
-			model.Automatic{Verdict: model.VerdictExposed, Basis: model.BasisConditionMet, Text: "mode is open"}, model.Counts{Exposed: 1}},
+			model.Automatic{Verdict: model.VerdictExposed, Basis: model.BasisConditionMet, Text: "mode is open", Rates: true}, model.Counts{Exposed: 1}},
 		{"the setting is shut, and version data knew the flaw", affected, "closed", check(), model.VerdictExposed, model.BasisUnconditional, model.FindingRows,
-			model.Automatic{Verdict: model.VerdictAffectedExposureUnknown, Basis: model.BasisExposureUnknown, HeldBack: model.VerdictAffectedNotExposed,
+			model.Automatic{Rates: true, Verdict: model.VerdictAffectedExposureUnknown, Basis: model.BasisExposureUnknown, HeldBack: model.VerdictAffectedNotExposed,
 				Text: "Only if: mode is open. What was read looks shut, and that does not count, because no person has read this detection"}, model.Counts{Exposed: 1}},
 		{"the setting cannot be read", affected, "", check(), model.VerdictExposed, model.BasisUnconditional, model.FindingRows,
-			model.Automatic{Verdict: model.VerdictAffectedExposureUnknown, Basis: model.BasisExposureUnknown, Text: "Only if: mode is open. /etc/sysctl.d/demo.conf could not be opened"}, model.Counts{Exposed: 1}},
+			model.Automatic{Rates: true, Verdict: model.VerdictAffectedExposureUnknown, Basis: model.BasisExposureUnknown, Text: "Only if: mode is open. /etc/sysctl.d/demo.conf could not be opened"}, model.Counts{Exposed: 1}},
 		{"the update is there and leaves the door open", clean, "open", check(), model.VerdictExposed, model.BasisConditionMet, model.FindingDetection,
 			model.Automatic{Verdict: model.VerdictExposed, Basis: model.BasisConditionMet, Text: "mode is open", Denied: &model.Denied{Source: "test-feed", Fixed: "0.9-1"}}, model.Counts{Exposed: 1}},
 		{"nobody else knows the flaw, and the setting is shut", silent, "closed", check(), model.VerdictAffectedExposureUnknown, model.BasisExposureUnknown, model.FindingDetection,
@@ -385,6 +394,94 @@ func TestWhatBecomesOfAnAddedFinding(t *testing.T) {
 		})
 		if !strings.HasPrefix(got, c.want) || tookOver != c.tookOver {
 			t.Errorf("%s: %q, took over %v", c.name, got, tookOver)
+		}
+	}
+}
+
+// A flaw of the version data that is open and that nobody can look at today stays as it is: the
+// line about it got lost, or the whole file did. A check that no person has read does not put
+// itself in its place, whatever it says. It can make a new finding where none is open, and it
+// goes on with one that it holds already.
+func TestALostLineGivesNoFindingAway(t *testing.T) {
+	lost := map[string]map[string][]string{
+		"the line is gone, and another release has the flaw": {"debian 12": {`{"package":"bundler","unfixed":["2099-0002"]}`}, "debian 13": {`{"package":"demo","unfixed":["2099-0001"]}`}},
+		"no data for the release":                            {"debian 13": {`{"package":"demo","unfixed":["2099-0001"]}`}},
+	}
+	low := func(d map[string]any) { d["severity"] = map[string]any{"label": "low"} }
+	checks := map[string][]detOpt{"version alone": {low}, "shut": {low, withKV(conf, "space")}}
+	tell := func(set *content.Set, e Earlier) (got string) {
+		h := demoHost()
+		h.files["etc/sysctl.d/demo.conf"] = "Mode closed\n"
+		scanOne(t, set, h, func(o *Options) {
+			o.Earlier = func(string) []Earlier { return []Earlier{e} }
+			o.OnResult = func(_ string, r Result) {
+				if r.DetectionID != flaw {
+					return
+				}
+				if got = fmt.Sprintf("gone=%v %s", r.Gone, r.Reason); r.Finding != nil {
+					got = fmt.Sprintf("%s %s", r.Finding.Verdict, r.Finding.Severity.Label)
+				}
+			}
+		})
+		return got
+	}
+	e := Earlier{ID: flaw, Distro: "debian", Release: "12", Packages: []string{"demo"}, Feed: true}
+	for why, files := range lost {
+		plain := tell(withRows(t, contentSet(t), nil, files), e)
+		if !strings.HasPrefix(plain, "gone=false ") {
+			t.Fatalf("%s: %q", why, plain)
+		}
+		for name, opts := range checks {
+			make := func() *content.Set {
+				return withAdded(t, withRows(t, contentSet(t), nil, files), detection(t, flaw, append([]detOpt{automatically}, opts...)...))
+			}
+			if got := tell(make(), e); got != plain {
+				t.Errorf("%s, %s: %q, and without the check %q", why, name, got, plain)
+			}
+			closed, held := e, e
+			closed.Closed, held.TookOver = true, true
+			for state, e := range map[string]Earlier{"closed": closed, "held by the check": held} {
+				if got := tell(make(), e); !strings.HasSuffix(got, " low") {
+					t.Errorf("%s, %s, %s: %q", why, name, state, got)
+				}
+			}
+		}
+	}
+}
+
+// What nobody has rated gets the rating of a check that no person has read when that is high or
+// critical, and says whose it is. Less than that does not count, and a rating that is there stays.
+func TestWhoRatesAFlaw(t *testing.T) {
+	feed := map[string][]string{"debian 12": {`{"package":"demo","unfixed":["2099-0001"]}`}}
+	for label, want := range map[string]model.Level{"critical": model.LevelCritical, "high": model.LevelHigh, "medium": model.LevelUnknown, "low": model.LevelUnknown} {
+		rate := func(d map[string]any) { d["severity"] = map[string]any{"label": label} }
+		before := scanOne(t, withRows(t, contentSet(t), nil, feed), demoHost())
+		after := scanOne(t, withAdded(t, withRows(t, contentSet(t), nil, feed), detection(t, flaw, automatically, rate)), demoHost())
+		onlyMore(t, before, after)
+		f := findingOf(after, flaw)
+		if f == nil || f.Severity.Label != want || f.Priority != want || f.Automatic.Rates != (want != model.LevelUnknown) || f.UnreadRates() != f.Automatic.Rates || f.Unread() {
+			t.Errorf("%s: %+v, %+v", label, f, f.Automatic)
+		}
+	}
+}
+
+// A setting that could stand in the way and that nobody could read keeps the answer open, whoever
+// else has found the flaw.
+func TestAnUnreadSettingStaysUnread(t *testing.T) {
+	const other = "/etc/sysctl.d/other.conf"
+	edit := func(d map[string]any) {
+		withKV(conf, "space")(d)
+		d["requires"] = append(d["requires"].([]any), map[string]any{"fact": "kv", "path": other, "format": "space"})
+		d["mitigations"] = []any{map[string]any{"id": "m1", "expr": fmt.Sprintf(`"mode" in kv[%q] && "closed" in kv[%[1]q]["mode"]`, other), "description": "The other mode is closed", "origin": "quoted",
+			"evidence": []any{map[string]any{"quote": "Closed.", "url": "https://example.com/advisory"}}}}
+	}
+	for from, line := range map[string]string{"nobody else": `{"package":"bundler","unfixed":["2099-0002"]}`, "version data": `{"package":"demo","unfixed":["2099-0001"]}`} {
+		set := withRows(t, unchecked(t, detection(t, flaw, automatically), edit), nil, map[string][]string{"debian 12": {line}})
+		h := demoHost()
+		h.denied = map[string]bool{"etc/sysctl.d/other.conf": true}
+		f := findingOf(scanOne(t, set, h), flaw)
+		if f == nil || f.Verdict != model.VerdictExposed || f.Basis != model.BasisConditionMet || f.Applies.AnswerOf() != model.AnswerNotChecked || !strings.Contains(f.Applies.Why, "could not be opened") {
+			t.Errorf("%s: %+v, notes %q", from, f.Applies, f.Notes)
 		}
 	}
 }
