@@ -246,6 +246,10 @@ func TestContentThatOnlyAdds(t *testing.T) {
 	if r = provaset(t, "scan", "--target", "rootfs:"+rootfs(t, "1:9.2p1-2+deb12u9"), "--state", alone, "--format", "json").want(t, 0, `"findings": []`, ""); strings.Contains(r.stdout, `"not_affected": 1`) {
 		t.Error("a check that nobody has read says that a machine does not have the flaw")
 	}
+	// The command that says why knows such a check, and says whose word it is.
+	seen := provaset(t, "facts", "--target", "rootfs:"+root, "--for", repoFile(t, "content", "detections", "CVE-2025-26465.json"))
+	facts := write(t, filepath.Join(t.TempDir(), "facts.json"), []byte(seen.stdout))
+	provaset(t, "why", "--state", alone, "--facts", facts, "CVE-2025-26465").want(t, 0, "CVE-2025-26465: It has it.", "").want(t, 0, "Only a check that nobody has reviewed says so.", "")
 	wrong := filepath.Join(t.TempDir(), "wrong") // a copy of it in the place of the first part would have every right
 	if err := os.CopyFS(wrong, os.DirFS(filepath.Join(alone, content.AddedDir))); err != nil {
 		t.Fatal(err)
