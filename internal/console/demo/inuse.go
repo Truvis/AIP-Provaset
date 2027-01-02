@@ -110,7 +110,7 @@ func (w *World) contentsOf(m *machine) core.MachineContents {
 		} else if strings.HasPrefix(name, "lib") {
 			x.InUse = model.HowRuns
 		}
-		if strings.HasPrefix(name, "linux-image-") || name == "kernel-core" {
+		if name != "linux-image-amd64" && strings.HasPrefix(name, "linux-image-") || name == "kernel-core" { // the one without a number only names the newest
 			inv.Kernel = &model.KernelPartsFact{Release: strings.TrimPrefix(name, "linux-image-"), Loaded: slices.Sorted(slices.Values(sampleParts[:len(sampleParts)/2])), BuiltIn: 190, OnDisk: 4213, Tree: "6.1", Proven: true}
 			x.InUse = model.HowLoaded
 			c.Users = append(c.Users, core.PackageUsers{Package: p[1], Restart: model.StartMachine})

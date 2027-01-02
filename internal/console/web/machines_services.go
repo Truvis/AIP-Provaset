@@ -142,6 +142,9 @@ func withoutPort(inv *model.Inventory) []serviceRow {
 		if n := len(k.Loaded); n > 0 {
 			x.Sub = count(n, "part", "parts") + " loaded"
 		}
+		if k.OfHost { // a container has none of its own
+			x.Sub = "of the machine that this container is on"
+		}
 		out = append(out, x)
 	}
 	for _, p := range inv.Programs {
