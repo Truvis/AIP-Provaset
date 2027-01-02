@@ -378,8 +378,8 @@ func (l *entryLoader) load(ctx context.Context) (*loadResult, error) {
 		}
 		raw, err := l.read(e)
 		if err != nil {
-			if cerr := ctx.Err(); cerr != nil {
-				return nil, fmt.Errorf("stopped before the content was complete: %w", cerr)
+			if ctx.Err() != nil {
+				return nil, fmt.Errorf("stopped before the content was complete: %w", context.Cause(ctx))
 			}
 			if l.strictIO {
 				return nil, fmt.Errorf("%w: %s: %s", errIntegrity, e.Path, clip(err.Error(), 300))
