@@ -491,8 +491,8 @@ def main(argv: list[str] | None = None) -> int:
                 help_of_the_owner = ("onlyadds: that is right. A run has changed version data, a list or the engine, and a wrong line there can say \"not affected\". Somebody who owns the repository looks at it and "
                                      "approves it on its page, then starts this check again. Or, when it was opened with that very account, brings it in from a branch with another name (docs/BACKLOG.md section 4)")  # fmt: skip
             if branch.casefold().startswith(READINGS):
-                help_of_the_owner = ("onlyadds: that is right. Two readers of a run have said whether an answer about the kernel holds for a new build, and nobody else has looked. Somebody who owns the repository looks at it and "
-                                     "approves it on its page, then starts this check again. Or, when it was opened with that very account, brings it in from a branch with another name (docs/AUTHORING.md section 9.1)")  # fmt: skip
+                help_of_the_owner = ("onlyadds: that is right. Readers of a run have said what a flaw takes, or whether an older answer holds for a new build, and nobody else has looked. Somebody who owns the repository looks at it and "
+                                     "approves it on its page, then starts this check again. Or, when it was opened with that very account, brings it in from a branch with another name (docs/BACKLOG.md section 4, and docs/AUTHORING.md section 9.1 about the kernel)")  # fmt: skip
         changes, now = from_github(hub, args.pull, pull)
         if strange := beside(branch, [path for path, *_ in changes]):
             print(f"onlyadds: LOOK AT THIS FIRST. {len(strange)} files are not what this lane is for: {', '.join(strange[:10])}", file=sys.stderr)
