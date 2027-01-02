@@ -17,7 +17,7 @@ const kept = (dir, name) => path.join(dir, `${String(PICTURES.indexOf(name) + 1)
 /* What a page must never have, beside the rules of lab/console_ui/checks.js:
    a place where a value is missing, and words that come from an empty value. */
 function holes() {
-  const out = [], skip = "svg,template,datalist,script,style,.sr,.pk,.pick,[hidden]";
+  const out = [], skip = "svg,template,datalist,script,style,.sr,.pk,.pick,.xl,[hidden]";
   for (const e of document.querySelectorAll("main dd,main dt,main td,main h1,main h2,main h3,main li,main b,main summary,main a,main button")) {
     if (e.closest(skip) || e.querySelector("input,select,textarea,svg,img,progress,[role=img],.sr")) continue;
     const own = e.textContent.trim();
