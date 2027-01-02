@@ -411,7 +411,7 @@ def test_the_scanner_of_the_clean_tree_is_made_from_it(origin, clone, monkeypatc
     first = clone("first4")
     (first / "pipeline/provaforge/daily").mkdir(parents=True)
     (first / "pipeline/provaforge/daily/tree.py").write_text("# of main\n")
-    (first / "Makefile").write_text("build:\n\tmkdir -p bin\n\tgit rev-parse HEAD > bin/provaset\n")
+    (first / "Makefile").write_text("build:\n\tmkdir -p bin\n\ttest ! -e bin/provaset || grep -q '^[0-9a-f]*$$' bin/provaset\n\tgit rev-parse HEAD > bin/provaset\n")  # like Go, which writes over no other file
     git(first, "add", "-A")
     git(first, "commit", "--quiet", "-m", "the program")
     git(first, "push", "--quiet", "origin", "main")

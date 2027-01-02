@@ -205,7 +205,7 @@ def clean(build: bool = True, renew: bool = False) -> Path:
     mark, binary = where / "bin" / ".of", where / "bin" / "provaset"
     told = lambda: f"{wanted} {hashlib.sha256(binary.read_bytes()).hexdigest() if binary.is_file() else 'nothing'}"  # noqa: E731
     if build and (not mark.is_file() or mark.read_text() != told()):
-        for old in binary.parent.glob("evalmany-*"):
+        for old in (*binary.parent.glob("evalmany-*"), *binary.parent.glob("provaset")):  # Go does not write over a file that is no program
             old.unlink()
         done = subprocess.run(["make", "build"], cwd=where, capture_output=True, text=True, check=False, timeout=900)
         if done.returncode:

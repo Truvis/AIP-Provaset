@@ -356,7 +356,7 @@ def told(one: dict[str, Any]) -> str:
     for view, name in VIEWS:
         missing = [u["path"] for u in one["facts"][view].get("unknown") or []]
         lines.append(f"{name}: {one['answers'][view]}" + (f". Not known: {', '.join(missing[:6])}" if missing else ""))
-    lines.append(f"This breaks the check. {broke(one)}" if broke(one) else "The check held.")
+    lines.append(f"This breaks the check. {broke(one)}" if broke(one) else "The check held." if one["truth"] != "unknown" else "Nobody knows what this machine is, so the attempt does not count.")
     return "\n".join(lines)
 
 

@@ -214,7 +214,7 @@ def _summary(check: dict[str, Any], shown: dict[str, Any]) -> str:
     exposure = check.get("exposure") or {}
     said = _plain(str(exposure.get("met") or exposure.get("description") or "Only the version decides")).rstrip(".")
     proven, tried = sum(s["proven"] == "yes" for s in shown["states"]), sum(a["tried"] for a in shown["attacks"].values())
-    machines = len({(one["name"]) for one in shown["attacker"]})
+    machines = len({one["name"] for one in shown["attacker"] if one["truth"] != "unknown"})  # nobody can say that the check was right about the others
     out = f"{said[:200]}. The check did what its form says on {proven} machines of the lab, and {tried} attacks of the library and {machines} of an attacker did not break it."
     for text in shown["known_limits"]:
         if len(out) + len(text) < 480:

@@ -423,6 +423,16 @@ def test_a_question_about_settings_with_which_nothing_runs_says_nothing(work):
 
 
 @needs_scanner
+def test_an_attempt_about_which_nobody_knows_is_not_counted(work, content):
+    kit = attack.Flaw(work, CVE).kits[0]
+    write_attempt(work, attempt(work, 10, opened=False, runs=f"{kit.binary}\tnginx: master process {kit.binary} -c /opt/a.conf"))
+    renumber(work)
+    seen, wrong = attack.looked_at(work, CVE, scanner())
+    assert wrong == [] and seen[-1]["truth"] == "unknown" and attack.told(seen[-1]).endswith("does not count.") and attack.told(seen[0]).endswith("The check held.")
+    assert "and 9 of an attacker did not break it" in put(work, content)["why"]
+
+
+@needs_scanner
 def test_a_limit_that_no_page_names_gets_into_the_line(work, content):
     write_attempt(work, attempt(work, 10, says="safe", because="A module of the builder takes the resolver away."))
     renumber(work)
@@ -515,9 +525,9 @@ def test_a_repaired_kernel_in_a_file_system_that_does_not_run():
     assert gate.alarms({"results": [live]}, {"classes": []}, kernel)[0]
     tried = {"name": "x", "kit": "kernel", "truth": "not affected", "truth_by": "the kernel has the fix", "answers": {"live_root": "not_affected", "offline": "exposed"}}
     assert attack.broke(tried) == "" and attack.broke(tried | {"truth": "safe"}) and attack.broke(tried | {"kit": "sshd-debian"}) and attack.broke(tried | {"answers": {"live_root": "exposed"}})
-    words = place.limits({"loud": ["fixed-kernel-runs (not affected)"], "form": {}, "attempts": []})
+    words = place.limits({"loud": ["fixed-kernel-runs (not affected)"], "form": {}, "attempts": [], "claims": {"evidence": {"not_read": []}}})
     assert words == ["In a file system that does not run, an old kernel beside the repaired one counts as open."]
-    assert "switched off" in place.limits({"loud": ["disabled-and-stopped (not exposed)"], "form": {}, "attempts": []})[0]
+    assert "switched off" in place.limits({"loud": ["disabled-and-stopped (not exposed)"], "form": {}, "attempts": [], "claims": {"evidence": {"not_read": []}}})[0]
 
 
 @needs_scanner
