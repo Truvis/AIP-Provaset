@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"provaset/internal/console/demo"
+	"provaset/internal/policy"
 )
 
 // The switch for real tests that touch: who sees it, what it refuses, and that it can be taken
@@ -14,7 +15,7 @@ func TestTouchSwitch(t *testing.T) {
 	const page = "/settings/content"
 	v := visit(t, demo.Options{}, "l.costa")
 	a := v.get(page).has(t, 200, "Real tests", "Tests that touch")
-	a.hasNot(t, "Switch on for more")
+	a.hasNot(t, "Switch on tests that touch")
 	v.get(page+"/tests/new").has(t, 403)
 	v.checkPage(a)
 	in := func(at, name, reason, until string) url.Values {
@@ -25,7 +26,7 @@ func TestTouchSwitch(t *testing.T) {
 	v.post(page+"/tests/new", in("tag", "web", "A lab", "")).has(t, 403)
 
 	v.as("m.okafor")
-	v.checkPage(v.get(page).has(t, 200, "Switch on for more"))
+	v.checkPage(v.get(page).has(t, 200, "Switch on tests that touch"))
 	v.checkPage(v.get(page+"/tests/new").has(t, 200, "Switch on tests that touch"))
 	for _, c := range []struct {
 		form url.Values
@@ -47,4 +48,14 @@ func TestTouchSwitch(t *testing.T) {
 	}
 	v.as("l.costa")
 	v.get(page).has(t, 200, "Network 10.1.0.0/16").hasNot(t, "Switch off")
+
+	// Somebody has switched the other kind off for everything, through the API.
+	v.as("j.hale")
+	v.get(page).has(t, 200, "whether a door is openOn")
+	services := demo.Services(v.w)
+	admin := visit(t, demo.Options{}, "m.okafor").who
+	if _, err := services.Scans.SetTestRules(t.Context(), admin, []policy.Rule{{At: policy.Organisation, Set: map[policy.Function]bool{policy.TestsAsk: false}, Reason: "A week of maintenance"}}); err != nil {
+		t.Fatal(err)
+	}
+	v.get(page).has(t, 200, "whether a door is openOff", "Everywhere", "Asks: Off", "A week of maintenance")
 }

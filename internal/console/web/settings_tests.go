@@ -32,13 +32,14 @@ func (testsForm) Alone() bool   { return true }
 
 var testKinds = map[policy.Function]string{policy.TestsAsk: "Asks", policy.TestsTouch: "Touches"}
 
-// testRules are the lines of the list.
-func (s *Server) testRules(r *Request) ([]testRuleRow, error) {
+// testRules are the lines of the list. asks is false when somebody has switched the tests that ask
+// off for everything.
+func (s *Server) testRules(r *Request) (out []testRuleRow, asks bool, err error) {
 	rules, err := s.opts.Services.Scans.TestRules(r.Context(), r.Principal)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	var out []testRuleRow
+	asks = true
 	for _, x := range rules.Policies {
 		for _, f := range policy.Functions() {
 			on, set := x.Set[f.Function]
@@ -46,6 +47,9 @@ func (s *Server) testRules(r *Request) ([]testRuleRow, error) {
 				continue
 			}
 			row := testRuleRow{Where: testPlace(x.At), Kind: testKinds[f.Function], State: map[bool]string{true: "On", false: "Off"}[on], Reason: core.Visible(x.Reason, 200)}
+			if x.At == policy.Organisation && f.Function == policy.TestsAsk && !on && (x.Until.IsZero() || r.Now.Before(x.Until)) {
+				asks = false
+			}
 			if !x.Until.IsZero() {
 				row.Until = "Until " + longDay(x.Until)
 				if r.Now.After(x.Until) {
@@ -58,7 +62,7 @@ func (s *Server) testRules(r *Request) ([]testRuleRow, error) {
 			out = append(out, row)
 		}
 	}
-	return out, nil
+	return out, asks, nil
 }
 
 func (s *Server) testsTouchNew(w http.ResponseWriter, r *Request) error {

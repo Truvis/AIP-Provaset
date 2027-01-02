@@ -1067,3 +1067,7 @@ On 1 and 2 January 2027 the console in its new look, the version data with Windo
 | The same, ordinary account, and with the real tests | 32 | 462 | 118 | 19 | 117 | one |
 
 The one is CVE-2026-106585. The ordinary account may not read the settings of sshd, so the older program says "Not checked". The harmless test saw that sshd offers compression, and the joined one says "Yes". Of the eleven tests that were there then, two fit a flaw of this machine. As root the one about io_uring was not made, because root says nothing about ordinary accounts.
+
+Then somebody set `kernel.io_uring_disabled=2` on the machine. The test was refused, which changed nothing, and the setting that was read made CVE-2026-157692 "Protected".
+
+**Not tried:** the joined program on a real Windows machine, on Ubuntu, Red Hat or ARM, and the console of this state with machines that people use.

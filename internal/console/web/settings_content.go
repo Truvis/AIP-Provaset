@@ -52,6 +52,7 @@ type contentPage struct {
 	Keys  []Pair
 	// Tests are the rules that say where real tests run (settings_tests.go).
 	Tests []testRuleRow
+	Asks  bool
 }
 
 // contentRow is one line of the card.
@@ -181,7 +182,7 @@ func (s *Server) contentState(w http.ResponseWriter, r *Request) error {
 	for _, v := range versions.Items {
 		page.Versions = append(page.Versions, newVersionRow(now, v))
 	}
-	if page.Tests, err = s.testRules(r); err != nil {
+	if page.Tests, page.Asks, err = s.testRules(r); err != nil {
 		return err
 	}
 	return s.Render(w, r, http.StatusOK, "settings-content", "Detection content", page)
