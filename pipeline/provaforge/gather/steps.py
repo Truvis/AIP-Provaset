@@ -467,7 +467,8 @@ STEPS = {step.id: step for step in (
     Step("microsoft-products", microsoft_products, (WINDOWS,), "Microsoft, about its products", ("microsoft-windows",)),
     Step("programs", programs_rows, (PROGRAMS,), "the rows about programs and libraries", ("cve-list",)),
     Step("makers", lists_of_makers, (PROGRAMS,), "the lists of the makers of programs", ("cve-list",)),
-    Step("titles", titles, ALL, "titles and severities", ("network", "microsoft-products", "programs", "makers"), ("cvelist/state.json",)),
+    # Not "titles": that is the name of the list that "provaforge bundle" makes of them.
+    Step("texts", titles, ALL, "titles and severities", ("network", "microsoft-products", "programs", "makers"), ("cvelist/state.json",)),
 )}  # fmt: skip
 
 

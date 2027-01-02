@@ -345,10 +345,8 @@ def test_a_damaged_document_is_fetched_again(tmp_path, site):
     assert rows_of(tmp_path) == before
 
 
-def test_a_run_that_is_stopped_names_what_it_did_not_get_to(tmp_path, site):
-    """On GitHub the time of a run can be over, and the batch is made all the same. It may not take the good words of yesterday."""
-    first = go(tmp_path, site)
-    assert all(source["status"] == "new" for source in first.values())
+def stop(tmp_path, site) -> None:
+    """A run that somebody stops while Cisco is asked."""
 
     class Stopped(run.Here):
         def wait(self):
@@ -358,6 +356,14 @@ def test_a_run_that_is_stopped_names_what_it_did_not_get_to(tmp_path, site):
 
     with pytest.raises(KeyboardInterrupt):
         run.gather(context(tmp_path, site, 1), (PROGRAMS, WINDOWS, NETWORK), runner=Stopped)
+
+
+def test_a_run_that_is_stopped_names_what_it_did_not_get_to(tmp_path, site):
+    """On GitHub the time of a run can be over, and the batch is made all the same. It may not take the good words of yesterday."""
+    first = go(tmp_path, site)
+    assert all(source["status"] == "new" for source in first.values())
+
+    stop(tmp_path, site)
     said = {source["id"]: source for source in run.read(tmp_path / "work")["sources"]}
     assert said["cve-list"]["status"] == "new" and {name for name, source in said.items() if source["status"] != "new"} >= {"cisco", "network"}
     assert said["cisco"]["status"] == "kept" and "was stopped before this was done" in said["cisco"]["message"]
@@ -481,6 +487,29 @@ def test_the_report_names_the_maker_that_did_not_answer(tmp_path, site):
     assert "Cisco: " in (tmp_path / "bundles" / "report.md").read_text()
     # The first content has titles although no list of a distribution was read.
     assert any(p.startswith("meta/") for p in paths(tmp_path))
+
+
+@pytest.mark.parametrize("by", ["this version", "an earlier version"])
+def test_the_batch_after_a_run_that_was_stopped_can_be_released(tmp_path, site, by):
+    """The step that writes the titles had the name of the list that the batch makes of them, and the release refused all of it."""
+    go(tmp_path, site)
+    stop(tmp_path, site)
+    path = tmp_path / "work" / run.GATHERED
+    said = read_json(path)
+    (texts,) = (source for source in said["sources"] if source["id"] == "texts")
+    if by == "an earlier version":  # its file is still on the disk of the owner
+        texts["id"] = "titles"
+        path.write_text(json.dumps(said))
+    summary = bundle(tmp_path)
+    assert "was stopped before this was done" in summary["feeds"]["texts"] and summary["feeds"]["titles"] == "new"
+    sign(tmp_path)
+    assert any(p.startswith("meta/") for p in paths(tmp_path))
+
+
+def test_no_source_has_the_name_of_a_list_of_the_batch():
+    from provaforge.bundles import build as bundles
+
+    assert not steps.names() & {"titles", "meta", bundles.KERNEL, bundles.APPLIES, *bundles.FEEDS}
 
 
 def test_a_file_without_the_words_of_its_maker_does_not_replace_one_that_has_them(tmp_path, site):

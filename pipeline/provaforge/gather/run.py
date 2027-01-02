@@ -36,7 +36,10 @@ GATHERED = "gathered.json"
 FORMAT = 1
 AT_ONCE = 6
 # These read the copy of the CVE List. Without one there is nothing for them to do.
-_NEED_THE_LIST = {"cisco", "panw", "fortinet", "network", "microsoft-windows", "microsoft-products", "programs", "titles"}
+_NEED_THE_LIST = {"cisco", "panw", "fortinet", "network", "microsoft-windows", "microsoft-products", "programs", "texts"}
+
+# A file of an earlier version names a step by its old name. Two lists of a batch would then have the same one, and no release takes that.
+_OLD_NAMES = {"titles": "texts"}
 
 
 def chosen(kinds: Iterable[str]) -> list[Step]:
@@ -190,6 +193,7 @@ def read(work: Path) -> dict[str, Any] | None:
         if result["format"] != FORMAT:
             raise ValueError("another format")
         for source in result["sources"]:
+            source["id"] = _OLD_NAMES.get(source["id"], source["id"])
             Source(**source)
         return result
     except (ValueError, KeyError, TypeError) as exc:
