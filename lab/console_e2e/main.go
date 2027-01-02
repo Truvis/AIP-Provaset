@@ -538,7 +538,7 @@ func (r *run) scan() {
 	r.openssh = r.admin.page("/vulnerabilities", r.alone("1 to fix", "1 of 2 CVEs Yes")...).has("db-01, web-01").find(`href="(/vulnerabilities/[A-Za-z0-9_-]+)"[^>]*>OpenSSH is out of date`)
 	// What is installed, what closes it, what to type, and why it applies here: all of it on one page.
 	page := r.admin.page(r.openssh, oldBuild+" to 1:9.2p1-2+deb12u", "Run this on db-01 and web-01", "No restart of the machine", "Yes on all 2 machines",
-		"There: The fix is missing "+oldBuild, "There: An ssh server is set to start, or one is running", "There: No setting stands in the way LoginGraceTime 120", newBuild)
+		"There: The fix is missing "+oldBuild, "There: An ssh server is set to start, or one is running", "There: LoginGraceTime is not 0 for every ssh server LoginGraceTime 120", newBuild)
 	r.admin.page("/cve/CVE-2025-26465", "2 machines have it", "VerifyHostKeyDNS is not set in /etc/ssh/ssh_config").hasNot("could not be opened")
 	check(strings.Contains(page.find(`(?s)<div class="cmd[^"]*"><code[^>]*>(.*?)</code>`), "--only-upgrade"), "the page has no command to copy: %s", page.main())
 	r.admin.page("/cve/"+cve, "2 machines have it", "db-01", "web-01", "LoginGraceTime 120")

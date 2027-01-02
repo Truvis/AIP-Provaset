@@ -137,7 +137,7 @@ const steps = {
     ok(/on web-03/.test(text) && /^bastion-02[\s\S]{0,80}^Yes$/m.test(text), "one page says on which machines it applies, and begins with the one that somebody came from", text.slice(0, 900));
     const host = p.tab.locator("main #applies .hosts > li", { hasText: "web-03" });
     if (!await host.locator("details").evaluate((d) => d.open)) await host.locator("summary").click();
-    ok(/Only if\s+CVE-2024-6387\s+somebody changes LoginGraceTime 0/.test(await host.innerText()) && /Keep LoginGraceTime 0/.test(await host.innerText()), "where a setting stands in the way it is named, and that it has to stay", await host.innerText());
+    ok(/Only if\s+CVE-2024-6387\s+LoginGraceTime is not 0 for every ssh server \(read: LoginGraceTime 0/.test(await host.innerText()) && /Keep LoginGraceTime 0/.test(await host.innerText()), "where a setting stands in the way it is named, and that it has to stay", await host.innerText());
   },
 
   async discovery({ person, state, ok }) {
