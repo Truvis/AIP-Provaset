@@ -117,6 +117,8 @@ type runLook struct {
 	usrMerged bool
 	boot      int64
 	homes     []string // the directories of people
+	// accountsSeen are the accounts of which the target has told the directory.
+	accountsSeen map[string]bool
 
 	byPID map[int]*runs
 	// hidden is the number of programs that this account may not look into.
@@ -171,6 +173,12 @@ type runs struct {
 	own            []string
 	files          []string
 	ports          []model.OpenPort
+	// old are those of files that are not the ones on the disk any more, and ownOld is true when
+	// the program itself is among them. gone says that nothing is in its place.
+	old          map[string]bool
+	ownOld, gone bool
+	// alike are files of packages that have the name of a process whose file nobody may see.
+	alike []string
 }
 
 // slowTime is for a search over many files. On a disk that turns, and that has not read its
@@ -278,7 +286,10 @@ func (r *runLook) processes(about map[string][]byte) {
 		if !strings.HasPrefix(p.exe, "/") {
 			p.exe, p.deleted = "", false
 		}
-		r.byPID[pid] = &runs{procEntry: p}
+		if p.start < boot || p.start > time.Now().Add(24*time.Hour).Unix() {
+			p.start = 0 // the machine says so, and it cannot be
+		}
+		r.byPID[pid] = &runs{procEntry: p, ownOld: p.deleted}
 	}
 	text, ok := "", false
 	if remote {
@@ -309,8 +320,15 @@ func (r *runLook) processes(about map[string][]byte) {
 		return
 	}
 	r.leaveOutOwn()
+	r.accounts(slices.Sorted(maps.Keys(r.byPID)))
+	if me, ok := r.c.t.(interface{ loginAs() string }); ok && me.loginAs() != "root" {
+		for pid, p := range r.byPID {
+			if p.account == me.loginAs() && slices.Contains([]string{"sshd", "sshd-session", "systemd", "(sd-pam)"}, p.comm) {
+				delete(r.byPID, pid)
+			}
+		}
+	}
 	pids = slices.Sorted(maps.Keys(r.byPID))
-	r.accounts(pids)
 	r.containers(remote, names("cgroup", pids))
 
 	var open []int
@@ -333,6 +351,118 @@ func (r *runLook) processes(about map[string][]byte) {
 	for _, pid := range open {
 		r.language(r.byPID[pid])
 	}
+	r.replaced(open)
+	r.byNames()
+}
+
+// replaced finds out whether a new file is in the place of those that programs run from and that
+// are not there any more. Without one nothing was updated, and the program cannot start again.
+func (r *runLook) replaced(pids []int) {
+	files := map[string]bool{}
+	for _, pid := range pids {
+		if p := r.byPID[pid]; p.ownOld && !strings.HasPrefix(p.exe, "/snap/") {
+			files[p.exe] = true
+		}
+	}
+	there := map[string]bool{}
+	for some := range slices.Chunk(sortedKeys(files), bulkSize) {
+		res, err := r.c.run(r.ctx, append(append([]string{"find", "-H"}, some...), "-maxdepth", "0", "-print")...)
+		if err != nil {
+			return // nobody knows, and then it is an update as usual
+		}
+		for line := range strings.SplitSeq(string(res.Stdout), "\n") {
+			there[line] = true
+		}
+	}
+	for _, pid := range pids {
+		p := r.byPID[pid]
+		p.gone = files[p.exe] && p.ownOld && !there[p.exe]
+	}
+}
+
+// byNames looks for the programs of processes whose file this account may not see. The name of a
+// process is for everybody, and a program of a package that has it is most likely the one.
+func (r *runLook) byNames() {
+	var elsewhere []string
+	of := map[string][]*runs{}
+	for _, pid := range slices.Sorted(maps.Keys(r.byPID)) {
+		p := r.byPID[pid]
+		if p.inside || p.exe != "" || !programNameRE.MatchString(p.comm) {
+			continue
+		}
+		if p.alike = r.namesakes(p.comm); len(p.alike) == 0 {
+			if of[p.comm] == nil {
+				elsewhere = append(elsewhere, p.comm)
+			}
+			of[p.comm] = append(of[p.comm], p)
+		}
+		for _, f := range p.alike {
+			r.need(f)
+		}
+	}
+	if len(elsewhere) == 0 || len(elsewhere) > bulkSize || !slices.ContainsFunc(slices.Collect(maps.Values(r.c.facts.Pkg)), func(p model.PkgFact) bool { return p.Manager == model.ManagerDpkg }) {
+		return
+	}
+	// PostgreSQL and others have their programs in a directory of their own. dpkg has a list of
+	// the files of each package.
+	fits := func(name, comm string) bool { return name == comm || len(comm) == 15 && strings.HasPrefix(name, comm) }
+	var patterns []string
+	for _, comm := range elsewhere {
+		q := regexp.QuoteMeta(comm)
+		if len(comm) == 15 {
+			q += "[A-Za-z0-9_.+-]*"
+		}
+		patterns = append(patterns, q)
+	}
+	res, err := r.c.run(r.ctx, "find", dpkgInfo, "-name", "*.list", "-exec", "grep", "-HxE", "-e", "(/usr)?/(lib|libexec)/[^ ]*/("+strings.Join(patterns, "|")+")", "--", "{}", "+")
+	if err != nil {
+		return
+	}
+	for line := range strings.SplitSeq(string(res.Stdout), "\n") {
+		_, file, ok := strings.Cut(strings.TrimPrefix(line, dpkgInfo+"/"), ".list:")
+		if !ok || !strings.HasPrefix(file, "/") {
+			continue
+		}
+		for _, comm := range elsewhere {
+			if !fits(path.Base(file), comm) {
+				continue
+			}
+			for _, p := range of[comm] {
+				p.alike = append(p.alike, file)
+			}
+			r.need(file)
+		}
+	}
+}
+
+// namesakes are the programs of the usual directories with the name of a process. The kernel
+// keeps 15 characters of a name.
+func (r *runLook) namesakes(comm string) []string {
+	found := slices.Clone(r.bins[comm])
+	if len(found) == 0 && len(comm) == 15 {
+		for _, other := range sortedKeys(r.bins) {
+			if strings.HasPrefix(other, comm) {
+				found = append(found, r.bins[other]...)
+			}
+		}
+	}
+	return found
+}
+
+// byName is the file that a process most likely runs, when all programs with its name come from
+// one package.
+func (r *runLook) byName(p *runs) string {
+	file, pkg := "", ""
+	for _, f := range p.alike {
+		switch owner := r.owner[f]; {
+		case owner == "":
+		case pkg != "" && owner != pkg:
+			return ""
+		default:
+			file, pkg = f, owner
+		}
+	}
+	return file
 }
 
 // interpreters are programs that read other programs. What they read is not in their memory
@@ -371,16 +501,8 @@ func (r *runLook) language(p *runs) {
 			return
 		}
 	}
-	found := r.bins[p.comm]
-	if len(found) == 0 && len(p.comm) == 15 { // the kernel keeps no more of a name
-		for other, files := range r.bins {
-			if strings.HasPrefix(other, p.comm) {
-				found = append(found, files...)
-			}
-		}
-	}
-	p.own = found
-	for _, f := range found {
+	p.own = r.namesakes(p.comm)
+	for _, f := range p.own {
 		r.need(f)
 	}
 }
@@ -392,7 +514,8 @@ func (r *runLook) hides(string) {
 }
 
 // leaveOutOwn takes out what this scan has started itself. BusyBox leaves the "timeout" that
-// stands in front of every command behind for a moment.
+// stands in front of every command behind for a moment. The server that holds the login of this
+// scan open, and what systemd starts for that account, are there because of the scan too.
 func (r *runLook) leaveOutOwn() {
 	newest := int64(0)
 	for _, p := range r.byPID {
@@ -472,7 +595,10 @@ func (r *runLook) mapped(remote bool, pids []int, names func(string, []int) []st
 	add := func(p *runs, file string) {
 		file, gone := strings.CutSuffix(file, goneMark)
 		if gone && usedFileRE.MatchString(file) && (strings.Contains(file, ".so") || file == p.exe) {
-			p.deleted = true
+			if p.deleted = true; p.old == nil {
+				p.old = map[string]bool{}
+			}
+			p.old[file], p.ownOld = true, p.ownOld || file == p.exe
 		}
 		if printable(file, 4096) == file && !slices.Contains(p.files, file) {
 			p.files = append(p.files, file)
@@ -937,7 +1063,8 @@ func (c *collector) dpkgOwners(ctx context.Context, files []string) (map[string]
 var ofPersonRE = regexp.MustCompile(`^(?:/[^/]+)*/(?:home[0-9]*|homes|[Uu]sers|people)/[^/]+(?:/|$)`)
 
 // withoutPerson writes the directory of a person as "~", and leaves out everything between it
-// and the name of the file. homes are those that the target names.
+// and the name of the file. homes are those that the target names. account is set for one whose
+// directory the target does not name: then its name in a path is taken for that directory.
 func withoutPerson(file string, homes []string, account string) string {
 	inside := func(dir string) bool { return strings.HasPrefix(file, dir+"/") }
 	if slices.ContainsFunc(homes, inside) || ofPersonRE.MatchString(file) || len(account) > 2 && account != "root" && strings.Contains(path.Dir(file)+"/", "/"+account+"/") && !packaged(file) {
@@ -979,7 +1106,11 @@ func (r *runLook) fact() *model.RunningFact {
 		pkg := r.owner[file]
 		place := ""
 		if pkg == "" && file != "" {
-			place = printable(withoutPerson(file, r.homes, account), 300)
+			unknown := account
+			if r.accountsSeen[account] { // "app" has its home elsewhere, and /opt/app is no secret
+				unknown = ""
+			}
+			place = printable(withoutPerson(file, r.homes, unknown), 300)
 		}
 		unit = template(unit)
 		key := strings.Join([]string{name, with, pkg, place, account, unit}, "\x00")
@@ -1007,13 +1138,15 @@ func (r *runLook) fact() *model.RunningFact {
 		if p.inside {
 			continue
 		}
-		file, name := p.exe, printable(path.Base(p.exe), 64)
+		file, name, byName := p.exe, printable(path.Base(p.exe), 64), false
 		if file == "" {
 			// The name is for everybody. When systemd says which program its service runs, that is
 			// the file, for a process that has this name.
 			name = printable(p.comm, 64)
 			if s := r.service[p.unit]; s != nil && s.exe != "" && strings.HasPrefix(path.Base(s.exe), p.comm) {
 				file, name = s.exe, printable(path.Base(s.exe), 64)
+			} else if f := r.byName(p); f != "" {
+				file, name, byName = f, printable(path.Base(f), 64), true
 			}
 		}
 		if name == "" {
@@ -1052,12 +1185,13 @@ func (r *runLook) fact() *model.RunningFact {
 		}
 		g := group(name, with, file, p.account, p.unit)
 		hiddenPorts[g] = hiddenPorts[g] || p.exe == "" || r.noPorts
+		g.ByName = g.ByName || byName && g.Package != ""
 		g.Processes++
 		nameOf[pid] = name
 		if at := time.Unix(p.start, 0).UTC(); p.start > 0 && (g.Since.IsZero() || at.Before(g.Since)) {
 			g.Since = at
 		}
-		g.Old = g.Old || p.deleted
+		g.Old, g.OldFile, g.Gone = g.Old || p.deleted, g.OldFile || p.ownOld, g.Gone || p.gone
 		for _, port := range p.ports {
 			if !slices.Contains(g.Ports, port) {
 				g.Ports = append(g.Ports, port)
@@ -1084,7 +1218,7 @@ func (r *runLook) fact() *model.RunningFact {
 			}
 			use(r.owner[program], by, printable(path.Base(program), 64), reach, false)
 		}
-		if s.exe == "" || hasProcess[unit] || s.how == "" {
+		if base := path.Base(s.exe); s.exe == "" || hasProcess[unit] || s.how == "" || base == "true" || base == "false" { // a service that only holds others together
 			continue
 		}
 		g := group(printable(path.Base(s.exe), 64), "", s.exe, "", unit)
@@ -1119,6 +1253,9 @@ func (r *runLook) fact() *model.RunningFact {
 		if g.Processes == 0 {
 			how = g.Starts
 		}
+		if hiddenPorts[g] && g.Processes > 0 && len(g.Ports) == 0 {
+			g.PortsHidden = true
+		}
 		if reach == model.ReachNone && hiddenPorts[g] {
 			reach = model.ReachUnknown // the account does not see whose port it is
 		}
@@ -1137,7 +1274,7 @@ func (r *runLook) fact() *model.RunningFact {
 		}
 		use(r.owner[p.exe], model.HowRuns, nameOf[p.pid], reach, false)
 		for _, file := range p.files {
-			use(r.owner[file], model.HowRuns, nameOf[p.pid], reach, false)
+			use(r.owner[file], model.HowRuns, nameOf[p.pid], reach, p.old[file])
 		}
 	}
 	for _, file := range r.setuid {
@@ -1156,7 +1293,14 @@ func (r *runLook) fact() *model.RunningFact {
 	}
 	slices.SortFunc(r.free, comparePorts)
 	r.free = slices.Compact(r.free)
-	out.Ports = r.free[:min(len(r.free), maxShownPorts)]
+	if n := len(r.free); n > maxShownPorts { // those that the most people reach stay
+		r.unknown("%d ports are open, and only %d of them are listed", n, maxShownPorts)
+		place := func(p model.OpenPort) int { return slices.Index(model.Reaches(), model.ReachOf([]model.OpenPort{p})) }
+		slices.SortStableFunc(r.free, func(a, b model.OpenPort) int { return place(a) - place(b) })
+		r.free = r.free[:maxShownPorts]
+		slices.SortFunc(r.free, comparePorts)
+	}
+	out.Ports = r.free
 	out.Interpreters = sortedKeys(languages)
 	if r.ctx.Err() != nil {
 		r.blind = true

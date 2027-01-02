@@ -209,8 +209,18 @@ type RunningProgram struct {
 	Starts UseHow     `json:"starts,omitempty"`
 	Ports  []OpenPort `json:"ports,omitempty"`
 	// Old is true when it runs from a file, or with a library, that is not the one on the
-	// disk any more: an update came after its start.
-	Old bool `json:"old,omitempty"`
+	// disk any more: an update came after its start. OldFile says that it is its own file, so
+	// Version is installed and not what runs. Gone says that nothing is in the place of this
+	// file: there was no update, and it cannot start again.
+	Old     bool `json:"old,omitempty"`
+	OldFile bool `json:"old_file,omitempty"`
+	Gone    bool `json:"gone,omitempty"`
+	// PortsHidden is true when this account may not see which ports it has. Without one in Ports
+	// it is then not known whether it listens.
+	PortsHidden bool `json:"ports_hidden,omitempty"`
+	// ByName is true when this account may not see its file. Package is then the one package
+	// that has a program with the name of the process.
+	ByName bool `json:"by_name,omitempty"`
 }
 
 // Reach is from where the program can be reached.
@@ -351,6 +361,8 @@ type InventoryPackage struct {
 	// Maker is who built it, as the package itself says. Packages of Debian, Ubuntu and
 	// Alpine do not say it, and it is empty then.
 	Maker string `json:"maker,omitempty"`
-	// InUse says how the package is used now, "" when nothing was seen to use it.
+	// InUse says how the package is used now, "" when nothing was seen to use it. Old is true
+	// when something still runs with a file of it from before an update.
 	InUse UseHow `json:"in_use,omitempty"`
+	Old   bool   `json:"old,omitempty"`
 }
