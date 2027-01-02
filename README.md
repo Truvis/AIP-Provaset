@@ -50,7 +50,7 @@ scripts/get-version-data.sh
 
 Leave it running and go on in the browser.
 
-**6. Add the first machine:** Machines, Add a machine. Type its address. The console shows one block of commands. Run it on that machine.
+**6. Add the first machine:** Machines, Add a machine. Type its address. The first time press **Make a login**, which makes the SSH key. The console then shows one block of commands. Run it on that machine.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/let-it-in-dark.webp">
