@@ -200,12 +200,19 @@ func cleanPlaces(key string, places []model.Setting) ([]model.Setting, string) {
 // some programs accept.
 var userInfoRE = regexp.MustCompile(`(://)(?:[^/?#\s"'@]*@|[^/:@\s"']*:[^@\s"']*@)+`)
 
-// redactUserInfo removes user name and password from every URL in s.
+// redactUserInfo removes user name and password from every URL in s. Where a part of them is
+// filled in later, as in "http://$1:$2@host/", the mark stays in their place: a condition can ask
+// how many captures a rule uses, and without the mark the rule would look harmless.
 func redactUserInfo(s string) string {
 	if !strings.Contains(s, "://") {
 		return s
 	}
-	return userInfoRE.ReplaceAllString(s, "${1}")
+	return userInfoRE.ReplaceAllStringFunc(s, func(m string) string {
+		if strings.ContainsAny(m, "$%") || strings.Contains(m, Redacted) {
+			return "://" + Redacted + "@"
+		}
+		return "://"
+	})
 }
 
 // A value can hold a secret although its key names none: a connection string,
