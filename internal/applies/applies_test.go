@@ -37,7 +37,7 @@ func flaw(id, takes, checked string) string {
 func testLines() (conditions, flaws []string) {
 	sysctl := func(key string) string { return `{"fact":"sysctl","key":"kernel.` + key + `"}` }
 	conditions = []string{
-		condition("a-proven", "kernel-setting", sysctl("a"), `["0"]`, `["1",">5"]`, "protected", `"keep":"Keep `+"`kernel.a {value}`"+`.","shut_by":"kernel.a=1",`, provenIn),
+		condition("a-proven", "kernel-setting", sysctl("a"), `["0"]`, `["1",">5"]`, "protected", `"keep":"Keep `+"`kernel.a {value}`"+`.","shut_by":"kernel.a=1","doors":["a-way-in","b-way-in"],`, provenIn),
 		condition("b-not-proven", "kernel-setting", sysctl("b"), `["0"]`, `["1"]`, "protected", `"shut_by":"kernel.b=1",`, notYet),
 		condition("c-proven", "kernel-setting", sysctl("c"), `["0"]`, `["1"]`, "not_in_use", `"short":"Not here at all","shut_by":"kernel.c=1",`, provenIn),
 		condition("d-loose", "service-used", `{"fact":"applets","names":["httpd"]}`, `["runs"]`, `["never"],"loose":["none"]`, "protected", "", provenIn),
@@ -201,6 +201,7 @@ func TestAnOpenDoorCountsMore(t *testing.T) {
 		{what: "the same with a test that nobody has read", a: "1", open: Opened{Door: "a-proven", Seen: seen}, answer: model.AnswerNotChecked, state: model.ConditionNotRead, read: "`a-proven 1` was read, and a test that no person has read got in: " + seen},
 		{what: "the setting says the same", a: "0", open: Opened{Door: "a-proven", Seen: seen}, answer: model.AnswerYes, state: model.ConditionThere, read: "`a-proven 0`"},
 		{what: "nobody could read the setting", a: "", open: Opened{Door: "a-proven", Seen: seen}, answer: model.AnswerYes, state: model.ConditionThere, read: seen},
+		{what: "a door that the condition names", a: "1", open: Opened{Door: "a-way-in", Seen: seen, Reviewed: true}, answer: model.AnswerYes, state: model.ConditionThere, read: seen, why: "The door a-proven is open"},
 		{what: "another door", a: "1", open: Opened{Door: "another", Seen: seen, Reviewed: true}, answer: model.AnswerProtected, state: model.ConditionNotThere, read: "`a-proven 1`"},
 		{what: "the flaw itself has answered", a: "1", open: Opened{Door: "another", Seen: seen, Reviewed: true, Alone: []string{"CVE-2099-0001"}}, answer: model.AnswerYes, state: model.ConditionNotThere, read: "`a-proven 1`", why: seen},
 		{what: "it has answered to a test that nobody has read", a: "1", open: Opened{Door: "a-proven", Seen: seen, Alone: []string{"CVE-2099-0001"}}, answer: model.AnswerNotChecked, state: model.ConditionNotThere, read: "`a-proven 1`", why: "A test that no person has read got in, and what was read says no"},

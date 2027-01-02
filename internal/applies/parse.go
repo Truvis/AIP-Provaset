@@ -112,7 +112,10 @@ type Condition struct {
 	Word  string `json:"word"`
 	Keep  string `json:"keep"`
 	// ShutBy is the step that shuts it: "kernel.unprivileged_userns_clone=0".
-	ShutBy   string            `json:"shut_by"`
+	ShutBy string `json:"shut_by"`
+	// Doors are those of real tests (docs/REAL_TESTS.md): whoever got through one of them has
+	// shown that the condition is there. The condition is a door by its own name too.
+	Doors    []string          `json:"doors"`
 	Defaults map[string]string `json:"defaults"`
 	Sources  []Source          `json:"sources"`
 	ReadBy   []string          `json:"read_by"`
@@ -309,6 +312,9 @@ func (c *Condition) Check() error {
 	}
 	if !slices.Contains([]string{WordProtected, WordNotInUse, WordOnlyIf}, c.Word) {
 		return fmt.Errorf("word %q", clip(c.Word))
+	}
+	if len(c.Doors) > 10 || c.Fact == nil && len(c.Doors) > 0 || slices.ContainsFunc(c.Doors, func(d string) bool { return !idRE.MatchString(d) }) {
+		return errors.New("doors are at most ten names of doors, for a condition that a machine can show")
 	}
 	if len(c.Sources) == 0 {
 		return errors.New("it names no source")

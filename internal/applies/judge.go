@@ -65,7 +65,7 @@ func (o Opened) by() model.TriedBy {
 }
 
 // Open says that a real test went through a door of this machine. The
-// name of the door is the name of the condition. It is there then, also against a setting
+// name of the door is the name of the condition, or stands in its doors. It is there then, also against a setting
 // that says otherwise, because what was tried counts more than what was read. A test that no
 // person has read does not win against a setting that was read: one of the two is wrong, and
 // nobody knows which. There is no call for a door that was shut: that holds for one account,
@@ -85,11 +85,13 @@ func (j *Judge) answered(id string) (o Opened, ok bool) {
 	return o, ok
 }
 
-// tried is the best test that went through a door.
-func (j *Judge) tried(door string) (o Opened, ok bool) {
-	for _, x := range j.open[door] {
-		if !ok || x.Reviewed && !o.Reviewed {
-			o, ok = x, true
+// tried is the best test that went through a door of a condition.
+func (j *Judge) tried(c *Condition) (o Opened, ok bool) {
+	for _, door := range append([]string{c.ID}, c.Doors...) {
+		for _, x := range j.open[door] {
+			if !ok || x.Reviewed && !o.Reviewed {
+				o, ok = x, true
+			}
 		}
 	}
 	return o, ok
@@ -487,7 +489,7 @@ func (j *Judge) condition(id string, c *Condition, r model.Reading) *model.Condi
 // was tried counts more than what was read. When nobody has read the test and the setting says
 // no, one of the two is wrong, and that is "could not be read".
 func (j *Judge) through(now *model.ConditionRead, c *Condition) *model.ConditionRead {
-	o, tried := j.tried(c.ID)
+	o, tried := j.tried(c)
 	if !tried || c.Fact == nil {
 		return now
 	}

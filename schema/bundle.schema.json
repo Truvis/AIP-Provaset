@@ -349,6 +349,7 @@
         "word": {"description": "What the answer is called when the condition is proven and not there.", "enum": ["protected", "not_in_use", "only_if"]},
         "keep": {"$ref": "#/$defs/applies_text"},
         "shut_by": {"$ref": "#/$defs/applies_text"},
+        "doors": {"description": "Doors of real tests (SPEC section 7.8). Whoever got through one of them has shown that the condition is there. The condition itself is a door by its own name.", "type": "array", "minItems": 1, "maxItems": 10, "uniqueItems": true, "items": {"$ref": "#/$defs/applies_id"}},
         "defaults": {"type": "object", "additionalProperties": {"$ref": "#/$defs/applies_text"}},
         "sources": {
           "type": "array",
@@ -386,7 +387,7 @@
         "approved_by": {"description": "A person, or null for nobody. An agent never stands here.", "oneOf": [{"type": "null"}, {"$ref": "index.schema.json#/$defs/person"}]}
       },
       "if": {"properties": {"shape": {"enum": ["person", "not-read-yet"]}}},
-      "then": {"properties": {"word": {"const": "only_if"}, "proven": {"type": "null"}, "fact": false, "open": false, "shut": false, "loose": false, "shown": false, "keep": false}},
+      "then": {"properties": {"word": {"const": "only_if"}, "proven": {"type": "null"}, "fact": false, "open": false, "shut": false, "loose": false, "shown": false, "keep": false, "doors": false}},
       "else": {"required": ["fact", "open", "shown"], "anyOf": [{"required": ["shut"]}, {"required": ["loose"]}]}
     },
     "applies_id": {"type": "string", "pattern": "^[a-z0-9-]{3,60}$"},

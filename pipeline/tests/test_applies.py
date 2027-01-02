@@ -189,3 +189,24 @@ def test_the_next_build(tmp_path):
     (new / "net" / "moved.c").unlink()
     (new / "net" / "moved.c").symlink_to("/etc/passwd")
     assert not carry.same_files(old, new, ["net/moved.c"]), "a link is no file with the same bytes"
+
+
+def test_the_doors_of_real_tests_are_known_to_the_conditions():
+    """A test that got in makes its condition "there" by its name. Two names for one thing would say nothing, and nobody would notice."""
+    conditions, flaws = {}, {}
+    for file in sorted((ROOT / "pipeline/provaforge/data/applies").glob("*.jsonl")):
+        for line in file.read_text(encoding="utf-8").splitlines():
+            entry = json.loads(line)
+            if "condition" in entry:
+                conditions[entry["condition"]] = {entry["condition"], *entry.get("doors", [])}
+            for cve in entry.get("ids", []):
+                flaws.setdefault(f"CVE-{cve}", []).append({name for group in entry["all"] for name in ([group] if isinstance(group, str) else group)})
+    tests = {t["id"]: t for t in (json.loads(p.read_bytes()) for p in (ROOT / "content/tests").glob("*.json") if not p.name.endswith(".proof.json"))}
+    assert tests and flaws
+    for test in tests.values():
+        for flaw in test["flaws"]:
+            for takes in flaws.get(flaw["id"], []):
+                assert any(test["door"] in conditions[name] for name in takes), f"{test['id']} tries a door for {flaw['id']} that none of its conditions names"
+    for name, doors in conditions.items():
+        for door in doors - {name}:
+            assert door in {t["door"] for t in tests.values()}, f"{name} names the door {door}, and no test tries it"
