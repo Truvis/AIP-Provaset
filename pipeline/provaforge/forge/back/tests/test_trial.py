@@ -57,6 +57,13 @@ def test_a_package_gets_the_version_of_its_own_source():
     assert rows.Knowledge(carriers=(("dpkg", ("libtomcat9-java", "libtomcat10-java")),)).holds(given[1]) == ["libtomcat9-java"]
 
 
+def test_the_states_are_shown_on_a_release_that_has_its_support():
+    """The rows of Debian 9 to 11 come from Extended LTS and stand first in a check. The machines of the table are of today all the same."""
+    old = row("9", "2.4.25-3+deb9u11", package="apache2") | {"source": {"name": "debian-elts"}}
+    assert machine.pick_base([old, row("12", "2.4.49-1", package="apache2")]).release == "12"
+    assert machine.pick_base([old]).release == "9"
+
+
 @needs_scanner
 def test_a_form_without_a_known_safe_value_still_has_tests(tmp_path):
     """Cause 9: nobody named a safe value for MongoDB, and then not even a machine with the open one was written."""

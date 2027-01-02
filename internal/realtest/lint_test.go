@@ -55,6 +55,57 @@ func TestLintTakesGoodTests(t *testing.T) {
 	}
 }
 
+// onlyOpen is good without any way to say "shut".
+func onlyOpen() string {
+	return strings.NewReplacer(
+		` "shut_when":{"all":[{"field":"ask.allow","has":["GET"]},{"field":"ask.allow","has_none":["PUT"]}]},
+`, "", `,"shut":"The server says that it takes no files."`, "", `"expect":"shut"`, `"expect":"not_checked"`).Replace(good)
+}
+
+// TestATestThatCanOnlySayOpen: where the door can have another path, port or name, no answer
+// shows that it is shut.
+func TestATestThatCanOnlySayOpen(t *testing.T) {
+	got, issues := Lint([]byte(onlyOpen()))
+	if got == nil || model.HasErrors(issues) || !got.OnlyOpen() {
+		t.Fatalf("refused: %s", errorsOf(issues))
+	}
+	with := func(words ...string) map[string]Answer {
+		return map[string]Answer{"ask": {Outcome: Answered, Fields: map[string][]string{"allow": words}}}
+	}
+	if r, why := got.Judge(with("GET", "PUT")); r != model.TryOpen || why != "" {
+		t.Errorf("an open door: %s, %s", r, why)
+	}
+	for _, answers := range []map[string]Answer{with("GET"), with("none"), {"ask": {Outcome: Refused}}, {}} {
+		if r, why := got.Judge(answers); r != model.TryNotChecked || why == "" {
+			t.Errorf("%v: %s, %q", answers, r, why)
+		}
+	}
+	if _, why := got.Judge(with("GET")); !strings.Contains(why, "another path, port or name") {
+		t.Errorf("the reason does not say what is not known: %q", why)
+	}
+	raw, err := json.Marshal(got)
+	if err != nil || strings.Contains(string(raw), "shut") {
+		t.Errorf("the test is written with a word about shut: %s, %v", raw, err)
+	}
+	for name, change := range map[string][]string{
+		"a sentence about shut without the rule": {`"open":"The server takes files from everybody."`, `"open":"The server takes files from everybody.","shut":"It takes none."`},
+		"an example that wants shut":             {`"expect":"not_checked"`, `"expect":"shut"`},
+		"an empty rule":                          {`"says":`, `"shut_when":{},"says":`},
+	} {
+		if _, issues := Lint([]byte(strings.Replace(onlyOpen(), change[0], change[1], 1))); !model.HasErrors(issues) {
+			t.Errorf("%s was taken", name)
+		}
+	}
+	for name, change := range map[string][]string{
+		"the rule without its sentence": {`,"shut":"The server says that it takes no files."`, ""},
+		"no example for shut":           {`"expect":"shut"`, `"expect":"not_checked"`},
+	} {
+		if _, issues := Lint([]byte(strings.Replace(good, change[0], change[1], 1))); !model.HasErrors(issues) {
+			t.Errorf("%s was taken", name)
+		}
+	}
+}
+
 // TestLintRefusesHarm is the list of what somebody with a stolen key would try.
 func TestLintRefusesHarm(t *testing.T) {
 	step := func(s string) []string {
@@ -354,8 +405,19 @@ func TestUnreadTestsAskForKnownPages(t *testing.T) {
 		t.Errorf("the schema has another list, which the packer goes by: %v", form.Defs.Pages.Enum)
 	}
 	for _, p := range pages {
-		if why := checkPath("GET", p); why != "" {
+		if why := checkPath("HEAD", p); why != "" {
 			t.Errorf("%s is on the list and refused: %s", p, why)
+		}
+		if why := checkPath("GET", p); (why != "") != slices.Contains(headOnly, p) {
+			t.Errorf("GET %s: %q", p, why)
+		}
+	}
+	// A page with something of users is asked by its head alone, also when a person has read the test.
+	for _, reviewed := range []bool{true, false} {
+		for method, loaded := range map[string]int{"HEAD": 1, "GET": 0, "OPTIONS": 0} {
+			if _, tests, skipped, err := ParseSet(pack(t, ask(method, "/jsonapi/user/user", reviewed)), MinEngine, false); err != nil || len(tests) != loaded {
+				t.Errorf("%s of the accounts, read %v: %d loaded, %v %v", method, reviewed, len(tests), skipped, err)
+			}
 		}
 	}
 }

@@ -313,22 +313,32 @@ def test_a_flaw_put_off_for_a_recipe_that_is_still_missing_takes_no_place_of_one
     assert order.index("CVE-2026-0203") < order.index("CVE-2026-0201") and order[-2:] == ["CVE-2026-0201", "CVE-2026-0202"]
 
 
-def test_a_build_from_elsewhere_does_not_fit_into_a_release(content, monkeypatch):
-    """2.4.49 of Apache was only ever in the development line. Every Debian that the lab starts came out with the repair."""
-    def of(**releases):
-        return {"apache2": {"CVE-2026-0001": {"releases": {name: {"status": "resolved", "fixed_version": fixed, "repositories": {name: now}} for name, (fixed, now) in releases.items()}}}}
+def test_a_build_of_the_same_series_runs_with_the_libraries_of_its_day(content, monkeypatch):
+    """2.4.49 of Apache was only ever in the development line, and the lab starts it on Debian 12. A kernel and a program of another series have no such way."""
+    def of(package="apache2", **releases):
+        return {package: {"CVE-2026-0001": {"releases": {name: {"status": "resolved", "fixed_version": fixed, "repositories": {name: now}} for name, (fixed, now) in releases.items()}}}}
 
     monkeypatch.setattr(worklist, "_lab", lambda: {"releases": {"debian 12": {"name": "bookworm"}, "debian 13": {"name": "trixie"}}})
-    old = lambda tracker, ended=None: worklist.too_old(tracker, "CVE-2026-0001", ["apache2"], ended)  # noqa: E731
-    assert old(of(bookworm=("2.4.50-1", "2.4.67-1~deb12u2"), trixie=("2.4.50-1", "2.4.67-1~deb13u2"), sid=("2.4.50-1", "2.4.68-1")))
+    old = lambda tracker, ended=None: worklist.too_old(tracker, "CVE-2026-0001", list(tracker), ended)  # noqa: E731
+    assert not old(of(bookworm=("2.4.50-1", "2.4.67-1~deb12u2"), trixie=("2.4.50-1", "2.4.67-1~deb13u2"), sid=("2.4.50-1", "2.4.68-1")))
     assert not old(of(bookworm=("2.4.61-1~deb12u1", "2.4.67-1~deb12u2"), trixie=("2.4.60-1", "2.4.67-1~deb13u2")))
-    bullseye = of(bullseye=("2.4.51-1~deb11u1", "2.4.62-1~deb11u2"))
-    newer = of(bookworm=("2.4.50-1", "2.4.67-1~deb12u2"))
+    assert old(of("linux", bookworm=("5.10.4-1", "6.1.140-1"), trixie=("5.10.4-1", "6.12.30-1")))
+    bullseye = of("samba", bullseye=("2:4.13.13+dfsg-1~deb11u5", "2:4.13.13+dfsg-1~deb11u6"))
+    newer = of("samba", bookworm=("2:4.16.0+dfsg-1", "2:4.17.12+dfsg-0+deb12u2"))
     assert old(newer, bullseye), "the lab does not start this release"
     monkeypatch.setattr(worklist, "_lab", lambda: {"releases": {"debian 12": {"name": "bookworm"}, "debian 11": {"name": "bullseye"}}})
     asked = []
     ended = worklist.older(newer, lambda url: asked.append(url) or bullseye | {"glibc": {}})
-    assert asked == [worklist.ELTS_TRACKER_DATA_URL] and list(ended) == ["apache2"] and not old(newer, ended)
+    assert asked == [worklist.ELTS_TRACKER_DATA_URL] and list(ended) == ["samba"] and not old(newer, ended)
+
+
+def test_a_test_that_is_in_the_content_is_not_due_again(content):
+    """The attack of 2 January broke drupal-jsonapi, so its flaw was put off. The test that took its place did not come through a run, and no line says so."""
+    ledger.add(line("CVE-2026-154269", needs=["a-sure-sign-that-jsonapi-is-off"], again="2027-01-01", **{"from": "test"}), content / "ledger.jsonl")
+    assert [one.id for one in worklist.of_due(content, DAY)[0]] == ["CVE-2026-154269"]
+    (content / "tests").mkdir(exist_ok=True)
+    (content / "tests" / "drupal-jsonapi.json").write_text(json.dumps({"flaws": [{"id": "CVE-2026-154269"}]}))
+    assert worklist.of_due(content, DAY) == ([], []) and "CVE-2026-154269" not in ids(worklist.make(content, DAY, asking([], {}), most=40))
 
 
 def test_the_large_tracker_is_read_for_the_packages_of_the_lab_only():

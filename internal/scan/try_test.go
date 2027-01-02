@@ -421,6 +421,45 @@ func TestService(t *testing.T) {
 	}
 }
 
+// TestShutIsNotSaidWhileAnotherPortWasNotAsked: one port is asked. With a second server of the
+// same kind on the machine, whose door can be open, "shut" would be a wrong word about it.
+func TestShutIsNotSaidWhileAnotherPortWasNotAsked(t *testing.T) {
+	reply := "-NOAUTH Authentication required.\r\n"
+	port := service(t, func(c net.Conn) {
+		c.Read(make([]byte, 100))
+		io.WriteString(c, reply)
+	})
+	bent := func(o *Options) {
+		o.Open.Dial = func(ctx context.Context, network, address string) (net.Conn, error) {
+			if address != "10.0.0.5:6379" {
+				return nil, fmt.Errorf("the scanner went to %s", address)
+			}
+			return (&net.Dialer{}).DialContext(ctx, network, "127.0.0.1:"+strconv.Itoa(port))
+		}
+	}
+	const usual, second = `tcp LISTEN 0 511 *:6379 *:* users:(("redis-server",pid=7,fd=6))`, `tcp LISTEN 0 511 *:6380 *:* users:(("redis-server",pid=8,fd=6))`
+	for _, c := range []struct {
+		name, reply, ss string
+		want            model.TryResult
+	}{
+		{"one server", "-NOAUTH Authentication required.\r\n", usual, model.TryShut},
+		{"a second one", "-NOAUTH Authentication required.\r\n", usual + "\n" + second, model.TryNotChecked},
+		{"a second one for this machine only", "-NOAUTH Authentication required.\r\n", usual + "\n" + strings.Replace(second, "*:6380", "127.0.0.1:6380", 1), model.TryShut},
+		{"another program beside it", "-NOAUTH Authentication required.\r\n", usual + "\n" + strings.Replace(second, "redis-server", "nginx", 1), model.TryShut},
+		{"an open one and a second", "+PONG\r\n", usual + "\n" + second, model.TryOpen},
+	} {
+		reply = c.reply
+		tr, _, _ := tryHost(t, withRealTests(t, conditional(t), true, redisTest()), "", func(h *loginHost) { h.h.cmds = map[string]string{"ss -H -lntup": c.ss + "\n"} }, bent)
+		if len(tr.Tried) != 1 || tr.Tried[0].Result != c.want {
+			t.Errorf("%s: %+v", c.name, tr.Tried)
+			continue
+		}
+		if x := tr.Tried[0]; c.want == model.TryNotChecked && (x.Reason != "the door was not open on port 6379, and the machine has such a server on port 6380 too, where nobody has asked" || x.Text != "") {
+			t.Errorf("%s: %+v", c.name, x)
+		}
+	}
+}
+
 // withFiles lays a few files over a machine.
 type withFiles struct {
 	collect.Transport
@@ -442,11 +481,11 @@ func TestPortsOfMachineControls(t *testing.T) {
 	named := func(port int) []model.Listener {
 		return []model.Listener{{Proto: "tcp", Address: "0.0.0.0", Port: port, Process: "redis-server"}}
 	}
-	if port, _, why := listener(x, named(7000), at); port != 7000 {
+	if port, _, _, why := listener(x, named(7000), at); port != 7000 {
 		t.Errorf("another port of the program: %d %q", port, why)
 	}
 	for _, port := range []int{502, 102, 44818, 9100, 515} {
-		if got, _, why := listener(x, named(port), at); got != 0 || why == "" {
+		if got, _, _, why := listener(x, named(port), at); got != 0 || why == "" {
 			t.Errorf("port %d: %d %q", port, got, why)
 		}
 	}
@@ -462,14 +501,25 @@ func TestPortsOfMachineControls(t *testing.T) {
 		port    int
 		asked   bool
 	}{{"haproxy", 443, true}, {"haproxy", 8443, true}, {"haproxy", 3306, false}, {"nginx", 5432, false}, {"java", 9300, false}, {"java", 8005, false}, {"java", 8443, true}} {
-		got, _, why := listener(web, []model.Listener{{Proto: "tcp", Address: "0.0.0.0", Port: c.port, Process: c.program}}, at)
+		got, _, _, why := listener(web, []model.Listener{{Proto: "tcp", Address: "0.0.0.0", Port: c.port, Process: c.program}}, at)
 		if (got == c.port) != c.asked || (why == "") != c.asked {
 			t.Errorf("%s on port %d: %d %q", c.program, c.port, got, why)
 		}
 	}
 	two := append(named(7000), model.Listener{Proto: "tcp", Address: "::", Port: 6379})
-	if port, _, _ := listener(x, two, at); port != 6379 {
-		t.Errorf("the usual port goes first, and not %d", port)
+	if port, also, _, _ := listener(x, two, at); port != 6379 || !slices.Equal(also, []int{7000}) {
+		t.Errorf("the usual port goes first, and not %d, beside %v", port, also)
+	}
+	// A web server on port 80 is none that a test about port 443 could have asked. One that listens
+	// for both kinds of addresses has one port, and one on 127.0.0.1 none.
+	web.At.Ports = []int{443, 8443}
+	for want, list := range map[string][]model.Listener{
+		"[]":     {{Proto: "tcp", Address: "0.0.0.0", Port: 443, Process: "nginx"}, {Proto: "tcp", Address: "::", Port: 443, Process: "nginx"}, {Proto: "tcp", Address: "0.0.0.0", Port: 80, Process: "nginx"}, {Proto: "tcp", Address: "127.0.0.1", Port: 8443, Process: "nginx"}},
+		"[8443]": {{Proto: "tcp", Address: "0.0.0.0", Port: 8443}, {Proto: "tcp", Address: "0.0.0.0", Port: 443, Process: "nginx"}},
+	} {
+		if port, also, _, _ := listener(web, list, at); port != 443 || fmt.Sprint(also) != want {
+			t.Errorf("%d beside %v, want 443 beside %s", port, also, want)
+		}
 	}
 }
 
@@ -791,6 +841,47 @@ func TestWhatWasOpenCounts(t *testing.T) {
 			t.Errorf("%s: nobody sees that it is from before: %+v, %+v", c.name, x, f.Tried)
 		}
 		checkReport(t, &model.Report{SchemaVersion: model.ReportSchemaVersion, ScannerVersion: "0.5.0", GeneratedAt: at, Content: model.ContentInfo{DetectionsLoaded: 1, DetectionsSkipped: []model.SkippedDetection{}}, Targets: []model.TargetReport{tr}})
+	}
+}
+
+// TestATestThatCanOnlySayOpen: a door that can have another path, port or name is never called
+// shut. What was open and does not answer any more is "not checked", and not open for ever: a scan
+// has asked, and the line of the finding says what is not known.
+func TestATestThatCanOnlySayOpen(t *testing.T) {
+	var doc map[string]any
+	if err := json.Unmarshal(kernelTest("kernel-bpf", true, "CVE-2099-0001"), &doc); err != nil {
+		t.Fatal(err)
+	}
+	delete(doc, "shut_when")
+	delete(doc["says"].(map[string]any), "shut")
+	for _, e := range doc["examples"].([]any) {
+		if x := e.(map[string]any); x["expect"] == "shut" {
+			x["expect"] = "not_checked"
+		}
+	}
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, reviewed := range []bool{true, false} {
+		set := func() *content.Set { return withRealTests(t, conditional(t), reviewed, raw) }
+		first, _, _ := tryHost(t, set(), "", nil)
+		if f := findingOf(first, "CVE-2099-0001"); len(first.Tried) != 1 || first.Tried[0].Result != model.TryOpen || first.Tried[0].ShutBy != "door no" || f.Applies.AnswerOf() != model.AnswerYes {
+			t.Fatalf("an open door: %+v", first.Tried)
+		}
+		tr, _, _ := tryHost(t, set(), "", func(h *loginHost) { h.kernel = "refused 1" }, func(o *Options) {
+			o.LastTried = func(string) []EarlierTry {
+				return []EarlierTry{{Tried: first.Tried[0], Installed: map[string]string{"CVE-2099-0001": "1.0-1"}}}
+			}
+		})
+		x, f := tr.Tried[0], findingOf(tr, "CVE-2099-0001")
+		if x.Result != model.TryNotChecked || x.Kept != "" || !strings.Contains(x.Reason, "nobody knows whether it is shut") || f.Applies.AnswerOf() != model.AnswerNotChecked {
+			t.Errorf("a door that did not open: %+v, %+v", x, f.Applies)
+		}
+		if len(f.Tried) != 1 || !strings.HasPrefix(f.Tried[0].Text, "not checked: ") {
+			t.Errorf("the finding says %+v", f.Tried)
+		}
+		checkReport(t, &model.Report{SchemaVersion: model.ReportSchemaVersion, ScannerVersion: "0.5.0", GeneratedAt: time.Date(2027, 1, 2, 5, 3, 0, 0, time.UTC), Content: model.ContentInfo{DetectionsLoaded: 1, DetectionsSkipped: []model.SkippedDetection{}}, Targets: []model.TargetReport{tr}})
 	}
 }
 

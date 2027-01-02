@@ -10,6 +10,8 @@ executed, and links inside it are never followed.
 from __future__ import annotations
 
 import re
+import sys
+import tempfile
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
@@ -41,6 +43,7 @@ from .workdir import WorkDir
 KIND_CVE = "cve_record"
 KIND_KEV = "kev"
 KIND_DEBIAN = "debian_tracker"
+KIND_ELTS = "debian_elts"
 KIND_REDHAT = "redhat"
 KIND_REDHAT_VEX = "redhat_vex"
 KIND_ALPINE = "alpine_secdb"
@@ -184,6 +187,39 @@ def _fetch_debian(fetcher: Fetcher) -> tuple[FetchResult, Any]:
         _DEBIAN_PARSED.clear()
         _DEBIAN_PARSED[result.sha256] = document
     return result, _DEBIAN_PARSED[result.sha256]
+
+
+# The tracker for Debian 9, 10 and 11 has 162 MB. It is read package by package and never held as a whole: what it says about the
+# three releases is kept in a short form, keyed by the body hash, so that a run over many flaws reads it once.
+_ELTS_READ: dict[str, dict[str, dict[str, dict[str, tuple[str, ...]]]]] = {}
+_ELTS_SAYS = ("status", "fixed_version", "urgency")
+
+
+def _fetch_elts(fetcher: Fetcher, cve_id: str) -> tuple[FetchResult, dict[str, Any]]:
+    """What the tracker for Debian 9, 10 and 11 says about one flaw, in the form of Debian's own."""
+    from .bundles import elts
+    from .bundles.model import FeedError
+
+    url = config.ELTS_TRACKER_DATA_URL
+    result = fetcher.get(url, max_bytes=config.MAX_DEBIAN_TRACKER_BYTES, purpose=PURPOSE_FEED)
+    if result.sha256 not in _ELTS_READ:
+        flaws: dict[str, dict[str, dict[str, tuple[str, ...]]]] = {}
+        with tempfile.NamedTemporaryFile(prefix="provaforge-elts-") as file:
+            file.write(result.body)
+            file.flush()
+            try:
+                for package, entries in elts.members(Path(file.name), config.MAX_ARCHIVE_MEMBER_BYTES):
+                    for name, entry in entries.items() if isinstance(entries, dict) else ():
+                        releases = entry.get("releases") if isinstance(entry, dict) else None
+                        said = {code: tuple(sys.intern(str(releases[code].get(k) or "")) for k in _ELTS_SAYS) for code in debian.OLDER if isinstance(releases.get(code), dict)} if isinstance(releases, dict) else {}
+                        if said:
+                            flaws.setdefault(name, {})[package] = said
+            except FeedError as exc:
+                raise FetchError("not_json", f"{url}: {exc}") from exc
+        _ELTS_READ.clear()
+        _ELTS_READ[result.sha256] = flaws
+    found = _ELTS_READ[result.sha256].get(cve_id, {})
+    return result, {package: {"releases": {code: {k: v for k, v in zip(_ELTS_SAYS, words) if v} for code, words in said.items()}} for package, said in found.items()}
 
 
 def advisory_candidates(urls: list[str], policy: HostPolicy) -> list[str]:
@@ -391,7 +427,14 @@ def research(
         absent = exc.status == 404
         bundle.add(KIND_REDHAT_VEX, vex_url, None, status="absent" if absent else "failed", error="" if absent else str(exc))
 
-    # 9. What the lists say. Nothing is fetched for it.
+    # 9. Debian 9, 10 and 11, which Debian's own tracker has dropped. For the rows only, and at the end for the same reason.
+    try:
+        result, entries = _fetch_elts(fetcher, cve_id)
+        bundle.add(KIND_ELTS, config.ELTS_TRACKER_DATA_URL, result, status="ok" if entries else "absent", data=entries or None)
+    except FetchError as exc:
+        bundle.add(KIND_ELTS, config.ELTS_TRACKER_DATA_URL, None, status="failed", error=str(exc))
+
+    # 10. What the lists say. Nothing is fetched for it.
     if lists is not None:
         from .lists.use import Lists
 

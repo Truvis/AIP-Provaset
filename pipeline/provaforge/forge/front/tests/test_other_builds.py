@@ -1,5 +1,6 @@
 """Rows for builds of other releases. The versions are real ones of OpenSSH and cups-filters, the lists are cut."""
 
+import json
 import os
 import shutil
 
@@ -7,6 +8,7 @@ import pytest
 
 from provaforge.forge.front import other_builds, published
 from provaforge import schemas
+from provaforge.feeds.debian import OLDER_NAME
 from provaforge.rows import ROW_REF
 from provaforge.util import write_json
 from provaforge.versions import compare
@@ -59,6 +61,32 @@ def test_a_release_that_never_had_the_flaw_gets_a_range():
 def test_the_line_of_debian_holds_for_ubuntu_too():
     found = other_builds.second_ranges(ROWS, Fixed(debian=DEBIAN, ubuntu=[*UBUNTU, ("24.10", "1:9.7p1-4ubuntu1")]), packages=["openssh-server"], line={"debian": "1:9.7p1-7"})
     assert ranges(found)["ubuntu-20.04-other-build-3"] == ("openssh-server", "1:9.7p1-4ubuntu1", "1:9.7p1-7") and not any("nobody says" in n for n in found.notes)
+
+
+class ByNumber:
+    """A scanner that compares numbers and nothing else."""
+
+    def ask(self, path, documents):
+        rows = json.loads(path.read_text())["applicability"]["rows"]
+        out = []
+        for facts in documents:
+            (version,) = {p["version"] for p in facts["pkg"].values()}
+            mine = [r for r in rows if r["release"] == facts["os"]["version_id"] and (r["introduced"] is None or compare("deb", version, r["introduced"]) >= 0) and compare("deb", version, r["fixed"]) < 0]
+            out.append("exposed" if mine else "not_affected")
+        return out
+
+
+def test_an_update_of_an_old_release_says_nothing_about_the_line():
+    """Apache and CVE-2021-40438. The update of Debian 11 took 2.4.51 with it, and 2.4.49-1 had the repair. Its own builds are judged by its own row."""
+    builds = [("", "2.4.48-4"), ("", "2.4.49-1"), ("", "2.4.50-1"), ("11", "2.4.48-3.1+deb11u1"), ("11", "2.4.51-1~deb11u1"), ("", "2.4.51-1")]
+    old = row("debian", "11", "2.4.51-1~deb11u1", package="apache2")
+    rows = [old | {"source": {"name": OLDER_NAME, "url": "https://example.org/", "licence": "unstated"}}, row("debian", "12", "2.4.49-1", package="apache2")]
+    ask = dict(packages=["apache2-bin"], scanner=ByNumber())
+    assert ranges(other_builds.second_ranges(rows, Fixed(debian=builds), line={"debian": "2.4.49-1"}, **ask)) == {}
+    # A release that Debian still looks after counts as before, and so does an old one when nobody knows the line.
+    wanted = {"debian-12-other-build": ("apache2-bin", "2.4.49-1", "2.4.51-1~deb11u1")}
+    assert ranges(other_builds.second_ranges([old, rows[1]], Fixed(debian=builds), line={"debian": "2.4.49-1"}, **ask)) == wanted
+    assert ranges(other_builds.second_ranges(rows, Fixed(debian=builds), **ask)) == wanted
 
 
 def test_a_flawed_build_between_repaired_ones_ends_the_gap():

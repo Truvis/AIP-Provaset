@@ -9,13 +9,15 @@ machines stand in its proof, as data, and are made from there. For each state it
   1. makes the machine: a container from a Dockerfile here, or a virtual machine (vm/),
   2. asks with "provaset try",
   3. scans with "provaset scan", with the detections of detections/ and the test, to see
-     whether the flaw is found there and whether the test then runs by itself,
+     whether the flaw is found there and whether the test then runs by itself. A program that
+     is in no package is found by version data ("rows"), and then all of it goes to the
+     scanner as a release that is signed for this run,
   4. in the states with "row: true" asks 200 times in a row and reads the logs of the machine
      before and after.
 The result goes to content/tests/<test>.proof.json. Whatever does not fit is said, and then
 no proof is written. Nothing is asked but what was started here.
 """
-import argparse, collections, datetime, hashlib, json, os, pathlib, re, shutil, subprocess, sys, tempfile, time
+import argparse, collections, datetime, gzip, hashlib, json, os, pathlib, re, shutil, subprocess, sys, tempfile, time
 
 import yaml
 
@@ -50,10 +52,16 @@ class Container:
         if install:
             self.made += install
             # One layer, so that a disk with little room is enough
-            lines = ["FROM " + image, "RUN " + " && ".join("{ " + x + "; }" for x in install)]
+            steps = " && ".join("{ " + x + "; }" for x in install)
+            lines = ["FROM " + image, "RUN " + steps]
             tag = PREFIX + "s-" + hashlib.sha256("\n".join(lines).encode()).hexdigest()[:12]
             if sh("docker", "image", "inspect", tag, check=False).returncode:
-                sh("nice", "-n", "15", "docker", "build", "-q", "-t", tag, "-", text="\n".join(lines))
+                # Behind a proxy that looks into TLS its certificate is at hand for curl while the image is made. It stays out of the image.
+                bundle = os.environ.get("LAB_CA_BUNDLE") or os.environ.get("SSL_CERT_FILE") or ""
+                secret = ["--secret", f"id=lab_ca,src={bundle}"] if bundle and pathlib.Path(bundle).is_file() else []
+                if secret:
+                    lines[1] = f"RUN --mount=type=secret,id=lab_ca export CURL_CA_BUNDLE=/run/secrets/lab_ca && {steps}"
+                sh("nice", "-n", "15", "docker", "build", "-q", *secret, "-t", tag, "-", text="\n".join(lines))
             Container.tags.add(tag)
             image = tag
         sh("docker", "run", "-d", "--name", self.name, *state.get("docker", []), image, "sh", "-c", "sleep 7200")
@@ -152,6 +160,7 @@ def main():
     ap.add_argument("--keep", action="store_true", help="leave the machines")
     ap.add_argument("--leave", type=pathlib.Path, metavar="FILE", help="leave the machines for somebody who attacks the test, and write into FILE where they are and with which key one logs in. They end by themselves after two hours")
     ap.add_argument("--states", type=pathlib.Path, default=HERE / "states", help="the directory with <test>.yaml. A run that may not write here keeps them in its work directory, and the proof has the commands")
+    ap.add_argument("--rows", type=pathlib.Path, metavar="FILE", help="version data about a program that is in no package, in the form of a release (rows/programs-all.jsonl, also packed as .gz). Of it the lines about the flaws of the test are used and kept in the proof. Without it the description of the machines has them, or the detections alone count")
     ap.add_argument("--detection", type=pathlib.Path, action="append", default=[], help="one more detection that the scan uses, for a flaw that is not in detections/")
     args = ap.parse_args()
     args.left = []
@@ -210,6 +219,59 @@ def machines_of(name, states):
     return spec
 
 
+def about(path, ids):
+    """[head, lines] of a file with version data: what it says about these flaws, and nothing else of it. A flaw is named there without "CVE-"."""
+    raw = path.read_bytes()
+    head, *lines = (gzip.decompress(raw) if path.suffix == ".gz" else raw).decode().splitlines()
+    short, out = {one.removeprefix("CVE-") for one in ids}, [head]
+
+    def cut(value):
+        """Every list of flaws in it with these ones alone, and nothing of what is empty then."""
+        if isinstance(value, list):
+            if all(isinstance(x, str) for x in value):
+                return [x for x in value if x in short]
+            return [x for x in map(cut, value) if x.get("ids")]
+        if "ids" in value:
+            return value | {"ids": cut(value["ids"])}
+        return {k: v for k, v in ((k, cut(v)) for k, v in value.items()) if v}
+
+    for line in lines:
+        row = json.loads(line)
+        said = {k: v for k, v in ((k, cut(v)) for k, v in row.items() if isinstance(v, (list, dict))) if v}
+        if said:
+            out.append(json.dumps({k: v for k, v in row.items() if isinstance(v, str)} | said))
+    if len(out) == 1:
+        raise SystemExit(f"{path} names none of {', '.join(sorted(ids))}")
+    return out
+
+
+def release(content, test, rows):
+    """Turns the directory into a release: an index, the version data, the test, and a key that lives as long as this run. The
+    scanner takes version data from a signed release only, and it reads this one like every other."""
+    sys.path.insert(0, str(ROOT / "pipeline"))
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from provaforge import platforms, signing
+    from provaforge.bundles import files
+    from provaforge.util import rfc3339, sha256_hex, utc_now
+
+    key, now = signing.SigningKey("dev-proof", Ed25519PrivateKey.generate()), utc_now()
+    head = json.loads(rows[0])
+    entries = []
+    for path in sorted((content / "detections").glob("*.json")):
+        raw = path.read_bytes()
+        entries.append({"id": path.stem, "path": f"detections/{path.name}", "sha256": sha256_hex(raw), "size": len(raw), "tier": json.loads(raw)["validation"]["tier"]})
+    bundle = files.write(content, f"rows/{head['distro']}-{head['release']}.jsonl.gz", ("\n".join(rows) + "\n").encode(), len(rows) - 1, head, complete=False)
+    index = {"schema_version": "1.6", "content_version": 1, "generated_at": rfc3339(now), "expires_at": rfc3339(now + datetime.timedelta(days=2)), "min_engine": "0.5.0",
+             "entries": entries, "bundles": [bundle], "revoked": [], "revoked_rows": [], "platforms": platforms.load(ROOT / "content")}
+    raw = (json.dumps(index) + "\n").encode()
+    signing.write_signed_index(content, raw, signing.signature_document(key, raw))
+    (content / "keys").mkdir(exist_ok=True)
+    (content / "keys" / f"{key.key_id}.json").write_text(json.dumps(key.public_document()))
+    tests = (json.dumps({"schema_version": "1.0", "holds": "real-tests", "index_sha256": sha256_hex(raw), "min_engine": "0.5.0", "tests": [test]}) + "\n").encode()
+    (content / "real-tests.json").write_bytes(tests)
+    (content / "real-tests.json.sig").write_text(json.dumps(signing.signature_document(key, tests)))
+
+
 def missed(ids, seen):
     """What to say about the flaws of a test that no machine of it has: the test was never tried for them."""
     return [f"{one}: the scanner found it on no machine, so nothing was proven for it. Give its detection with --detection, and a machine that has the flaw" for one in sorted(ids - seen)]
@@ -233,6 +295,12 @@ def prove(name, args, work, key):
     (content / "tests").mkdir(exist_ok=True)
     (content / "tests" / file.name).write_bytes(raw)
     ids = {f["id"] for f in test["flaws"]}
+    if args.rows:
+        spec["rows"] = about(args.rows, ids)
+    unsigned = ["--allow-unsigned"]
+    if spec.get("rows"):
+        release(content, test, spec["rows"])
+        unsigned = []
     ssh = ["--ssh-key", str(key), "--ssh-insecure-host-key"]
     states, rows, cost, wrong, seen = [], [], None, [], set()
     print(name, flush=True)
@@ -266,7 +334,7 @@ def prove(name, args, work, key):
 
             one = ask(1)
             last = one["last"]
-            whole = json.loads(sh("nice", "-n", "15", args.provaset, "scan", "--content", str(content), "--allow-unsigned", "--target", machine.ssh, *ssh, check=False).stdout)
+            whole = json.loads(sh("nice", "-n", "15", args.provaset, "scan", "--content", str(content), *unsigned, "--target", machine.ssh, *ssh, check=False).stdout)
             report = whole["targets"][0]
             if left := [f"{x.get('id') or x.get('path')}: {x['reason']}" for x in whole["content"]["detections_skipped"]]:
                 raise SystemExit("the scanner did not load a detection: " + "; ".join(left)[:600])

@@ -8,7 +8,7 @@ from typing import Any
 from .. import register
 from ..bundles import files, makers
 from ..bundles.model import FeedError
-from ..cvelist.record import Read, records
+from ..cvelist.record import Read, from_document, records
 from ..cvelist.write import FEED, FORMAT, LICENCE, URL, check_directory
 from ..util import write_json
 from . import reader
@@ -40,6 +40,22 @@ def write(archive: Path, directory: Path, feed_time: str, *, table: Path = reade
     }  # fmt: skip
     write_json(directory / SUMMARY, {"feed": FEED, "feed_time": feed_time, "programs": summary})
     return summary
+
+
+def of_flaws(documents: list[Any], directory: Path, feed_time: str) -> list[str]:
+    """The same files from the records of a few flaws, and the programs that have one of them. A proof of a real test needs the lines that a
+    release has about its flaws (lab/realtests/prove.py --rows), and no more: the whole list has over 400,000 records."""
+    directory = check_directory(directory)
+    programs = [*reader.load(), *reader.load(reader.LIBRARIES)]
+    found, ids, out = reader.Reader(programs), set(), []
+    for record in filter(None, map(from_document, documents)):
+        ids.add(record.id)
+        found.take(record)
+    for kind in ("", *reader.KINDS):
+        if some := [p for p in programs if p.kind == kind and ids & found.said[p.id].keys()]:
+            _file(directory, kind, some, found, feed_time)
+            out += [f"{p.name}, {directory / 'rows' / (kind or DISTRO)}-all.jsonl.gz" for p in some]
+    return out
 
 
 def _file(directory: Path, kind: str, programs: list[reader.Program], found: reader.Reader, feed_time: str) -> None:

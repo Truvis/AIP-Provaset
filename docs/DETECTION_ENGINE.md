@@ -270,6 +270,19 @@ Then nothing else may be open: no condition without a slot, no second program, p
 
 The two are `cups-browsed` 2.0.1-0ubuntu1 and -0ubuntu2 of Ubuntu 24.10, a release without a row. The rule says so in a note and leaves them to a person. What it cannot see either: a build of Debian experimental that sorts above the fix and lacks it, a fix that an interim release got under another number, and every build of Red Hat and Alpine, which publish no such lists. The truth in this comparison is the table in `lab/tools/published_versions.py`, written by hand.
 
+**Releases of Debian after their end** (`feeds/debian.py`, `rows_of_older`). Debian's own tracker drops a release on its last day. The rows for Debian 9, 10 and 11 come from the tracker of Extended LTS, which the version data of the scanner comes from too. Two things of it never become a row of a check:
+
+- **"The release never had the flaw."** The tracker says it about the version that the release came out with. Debian made 2.4.49-1~deb11u1 of Apache for Debian 11, which has CVE-2021-41773, and the tracker calls the release clean. A row would say "not affected" there.
+- **The kernel.** These releases have up to four lines of it, and which one runs is settled by the version data.
+
+| On such a machine | What the check says |
+| --- | --- |
+| There is a row | The same as on a release of today: the version by the row, and then the condition |
+| There is none, and the version data knows the release | Nothing. The version data answers alone, without a condition |
+| There is none, and nobody has data about the release | `version_unknown` |
+
+Their bounds do not count for the line that Debian develops on: an update of an old release takes a newer version of the project with it, and every build between the two would be called flawed.
+
 **Builds between two minor releases** (`stream.py`, part of `--other-builds`). Red Hat repairs the present minor release while the next one is being built. RHEL 9.1 has the fix of CVE-2023-25690 in `2.4.53-7.el9_1.5`, CentOS Stream from `2.4.57-1` on, and `2.4.53-11.el9` of RHEL 9.2 sorts above the first and lacks it. The change log of the package in CentOS Stream names the flaw where the fix was made. Every build from before that entry and above the row gets a row of its own. One range over all of them would be wrong: `2.34-83.el9_3.7` is repaired and sorts below `2.34-83.5.el9`, which is not. When the change log does not name the flaw, the version of the project decides, if two readings name exactly one: Stream took Apache 2.4.62 and named none of the flaws that had ended with 2.4.60, so 2.4.59-1 to 2.4.59-7 lack the fix and 2.4.62-1 has it. Without such a version a person is told how many builds that concerns. Module streams, live patches and Alpine have no such source.
 
 **Marking web text.** Every page stands between lines with a token that depends on all pages, so no page can close its own frame. The rules say that nothing inside is an instruction, and a reader lists what tries to be one. Characters that a person cannot see are counted per page (`packets.hidden_characters`) and shown to a person. The real protection is that a model has no tool, and that its output is only believed as far as code finds it again.
@@ -414,13 +427,21 @@ orders.merge(...) -> dict                             # work orders with the num
 | --- | --- |
 | `attacks/rows.py`, `facts.py` | Classes that need no container: published and made-up versions on every release with a row, and facts written by code |
 | `attacks/place.py`, `text.py`, `moment.py` | Classes that change one thing on a machine: what starts the program, how the text is written, what is older than the disk |
-| `recipes.yaml`, `kits.py` | How the lab runs a program: 26 recipes for 11 programs on systemd, OpenRC, Upstart and none, each with the program's own test command |
-| `on_demand.py` | Images with exactly the builds of one flaw: the last one without the fix and the first one with it, from snapshot.debian.org or the archive of MongoDB, checked by their digests. For Apache, Postfix, MongoDB, Samba on Debian, and the kernel |
+| `recipes.yaml`, `kits.py` | How the lab runs a program: 28 recipes for 11 programs on systemd, OpenRC, Upstart and none, each with the program's own test command |
+| `on_demand.py` | Images with exactly the builds of one flaw: the last one without the fix and the first one with it, from snapshot.debian.org or the archive of MongoDB, checked by their digests. For Apache, nginx, Postfix, MongoDB, Samba on Debian, and the kernel. It chooses the release by itself, below |
 | `vm.py` | The states of a kernel module and of a kernel setting. The kernel of the image runs in an emulator, without help of the processor and without a network, about two minutes for ten states. modprobe and `/proc` say what is true |
 | `space.py` | What the lab may use of the disk. Below 2.5 GB free it makes nothing. The images of a flaw go when its machines were asked, and what a run left that was cut off goes before the next one |
 | `packages.py` | The states about packages. A fixed build is a real one wherever a fixture has it |
 | `container.py` | One container for each machine, no network, removed at once. It waits while the load of the machine is above 12. What a machine said is kept, and `Records` works everything out again from it |
 | `engine.py` | `run` with a lab, `again` from its records, `live` for two machines once more |
+
+**Which machine is made for a flaw** (`on_demand.plan`). Debian 12, 13, 11 and 10, in this order (`releases` in `recipes.yaml`). The first one counts that has a row, a build without the fix, and everything that this build needs.
+
+1. **Debian 11 and 10 are as they were on one past day.** The image has a digest, and so have the lists of packages of that day, from which every package follows. What is installed in a year is what is installed today, also when the key of the release has ended.
+2. **When a build fits into no release**, the last two tries take what is missing from the archive as it was on the day of the build, in the release that came out next. Apache 2.4.49-4 was in no release, only in testing. It runs on Debian 12 with the libraries of 1 October 2021. The proof says so. This way is not taken for a kernel.
+3. **A build below the row can have the repair.** The row of CVE-2021-40438 ends for Debian 11 at 2.4.51-1~deb11u1, and the source of 2.4.50-1~deb11u1 is repaired. So a build counts as flawed only when it is also older than what the makers call repaired (the claims), and than the oldest entry of Debian's own change log that names the flaw. Without this the lab would show a closed machine as an open one.
+
+Tried on 2 January 2027 with all sixteen attacked flaws that were said to need nothing new: `docs/research/lab-sixteen.md`.
 
 **An attack starts from a machine that the check calls safe** and changes one thing, so that the flaw is open. The program's own test command has to say so, or the case counts as not reached and proves nothing.
 

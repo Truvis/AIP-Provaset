@@ -100,7 +100,7 @@ def parser_of(module: str) -> argparse.ArgumentParser:
         caught.append(self)
         raise Found
 
-    where = {"provaforge.forge": "provaforge.forge.__main__", "provaforge.applies": "provaforge.applies.__main__", "provaforge.daily": "provaforge.daily.cli", "provaforge": "provaforge.cli"}.get(module, module)
+    where = {"provaforge.forge": "provaforge.forge.__main__", "provaforge.applies": "provaforge.applies.__main__", "provaforge.programs": "provaforge.programs.__main__", "provaforge.daily": "provaforge.daily.cli", "provaforge": "provaforge.cli"}.get(module, module)
     original, argparse.ArgumentParser.parse_args = argparse.ArgumentParser.parse_args, parse
     try:
         importlib.import_module(where).main([])

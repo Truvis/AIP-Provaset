@@ -78,6 +78,7 @@ ROCKY_REPOS = {
 AZURELINUX_OSV_URL = "https://osv-vulnerabilities.storage.googleapis.com/Azure%20Linux/all.zip"
 # The tracker of Extended LTS, in the form of the one of Debian. It is made anew every hour and has 162 MB.
 ELTS_TRACKER_DATA_URL = "https://deb.freexian.com/extended-lts/tracker/data/json"
+ELTS_TRACKER_CVE_URL = "https://deb.freexian.com/extended-lts/tracker/{id}"
 # Amazon Linux 2023: the address of the newest edition of the repository, one line of text.
 AMAZON_MIRRORS_URL = "https://cdn.amazonlinux.com/al{release}/core/mirrors/latest/x86_64/mirror.list"
 # SUSE's OVAL files, the ones that also name flaws without an update. SUSE makes them anew once a day.

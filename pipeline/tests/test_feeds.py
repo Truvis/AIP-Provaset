@@ -153,6 +153,26 @@ def test_a_malformed_reference_url_is_dropped():
 # --- Debian ----------------------------------------------------------------------
 
 
+def test_rows_of_the_releases_that_debian_has_dropped():
+    """What the tracker of Extended LTS says on 2 January 2027. "Never had it" gives no row: 2.4.49-1~deb11u1 was made for Debian 11 and has CVE-2021-41773."""
+    tracker = fixture_json(config.ELTS_TRACKER_DATA_URL)
+    rows, skipped = debian.rows_of_older("CVE-2021-40438", debian.extract_cve(tracker, "CVE-2021-40438"))
+    assert _key(rows) == [
+        ("debian", "9", "apache2", "2.4.25-3+deb9u11", "fixed"), ("debian", "10", "apache2", "2.4.38-3+deb10u6", "fixed"), ("debian", "11", "apache2", "2.4.51-1~deb11u1", "fixed"),
+    ]
+    assert rows[0]["source"] == {"name": "debian-elts", "url": "https://deb.freexian.com/extended-lts/tracker/CVE-2021-40438", "licence": debian.OLDER_LICENCE} and not skipped
+    rows, skipped = debian.rows_of_older("CVE-2021-41773", debian.extract_cve(tracker, "CVE-2021-41773"))
+    assert rows == [] and [s["item"] for s in skipped] == ["apache2/stretch", "apache2/buster", "apache2/bullseye"]
+    assert all("never had the flaw" in s["reason"] for s in skipped)
+    # These releases have up to four lines of the kernel, so the version data speaks about them alone.
+    rows, skipped = debian.rows_of_older("CVE-2026-31431", debian.extract_cve(tracker, "CVE-2026-31431"))
+    assert rows == [] and len(skipped) == 3 and all("a kernel of an older release" in s["reason"] for s in skipped)
+    # A package that nobody supports: nobody has looked, and that is no "open".
+    ended = {"demo": {"releases": {"buster": {"status": "open", "urgency": "end-of-life"}, "bullseye": {"status": "open", "urgency": "not yet assigned"}}}}
+    rows, skipped = debian.rows_of_older("CVE-2026-1", ended)
+    assert _key(rows) == [("debian", "11", "demo", None, "unfixed")] and [s["item"] for s in skipped] == ["demo/buster"] and "nobody has looked" in skipped[0]["reason"]
+
+
 def test_debian_rows_from_the_trimmed_tracker():
     tracker = fixture_json(config.DEBIAN_TRACKER_DATA_URL)
     assert sorted(tracker) == ["cups-filters", "nginx", "openssh"]

@@ -90,6 +90,7 @@ One request without a body, over HTTP/1.1. No redirect is followed.
 
 - Methods: `GET`, `HEAD`, `OPTIONS` (class asks), `TRACE`, `PROPFIND` with `Depth: 0` (class touches). No other.
 - **A test that no person has read** asks, with every method, only for the pages of a list in the engine (`pages` in `internal/realtest/lint.go`): the first page, and pages of some programs that show something without a login. Any other path needs a person who has read the test, because no list of bad words holds off every path that does something. That holds for `OPTIONS` too. An application that does not look at the method runs all the same: one in the lab started its backup for `OPTIONS /runbackup`. `OPTIONS *` is about the server and is free.
+- **A page of the list that holds something of users is asked with `HEAD` alone**, whoever has read the test (`headOnly`). So none of it comes. One is there: `/jsonapi/user/user` of Drupal.
 - Path: `*` for `OPTIONS`, or at most 100 characters of `A-Z a-z 0-9 / . _ -`, beginning with `/`, no `//`, no `.` or `..` as a part, no query, no `%`, no `;`.
 - A path is refused when one of its words is an action or a door to programs: `reboot`, `restart`, `shutdown`, `reset`, `delete`, `stop`, `cgi-bin`, `goform`, `exec` and the others in `internal/realtest/lint.go`, or when it ends like a program (`.cgi`, `.sh`, `.pl`, `.exe`). The strong ones are found inside of a longer word too: `/rebootSystem`, `/deleteAll`, `/log-out`.
 - Only the named fields are kept. The page is thrown away unread, and `auth` has the names of the methods without the realm. `allow_first` is the first word of `Allow`: Tomcat up to 8.5.30 and 9.0.2 says `PUT` whatever its setting is, and is known by the order.
@@ -169,10 +170,14 @@ When a limit is reached, or the connection or the time ends, the tests that are 
 | Result | Said when | What it changes |
 | --- | --- | --- |
 | `open` | `open_when` is true and `shut_when` is not | The answer gets stronger, see below |
-| `shut` | `shut_when` is true and `open_when` is false. Not known is not false | Nothing but its own line |
+| `shut` | `shut_when` is true and `open_when` is false, and the machine has no second server of this kind on another port. Not known is not false | Nothing but its own line |
 | `not_checked` | Everything else: switched off, held back, refused, silent, unclear, both rules true, or neither | Nothing |
 
 **Shut is narrow.** It holds for the door that was tried, as the account that tried it, from the place where it was tried, at that moment. The sentence of the result says all four. **For a test that no person has read the engine writes that sentence and the question itself:** what was asked, what the answer was, and that it closes nothing. The words of such a test could say "an attacker cannot get in" on the page of a flaw that is open. It never closes a finding, never lowers a severity and never counts as "Protected". A server that is shut for our account over the network can be open for others.
+
+**One port is asked.** When the machine says that it has such a server on a second port too (the usual ones of the test, and for a program of one language every port that it has), a shut door on the first is `not_checked`, and the reason names the port where nobody has asked. A second Redis without a login stood behind "shut" before.
+
+**Some doors can never be called shut.** They have more addresses than four questions can try: a program in a directory, under another name, on another port, behind a proxy that hides one page and not the one below it. A 404 says nothing then. Such a test has no `shut_when` and says only `open` or `not_checked`. When the door was open in the last scan and does not answer now, the result is `not_checked` and not the `open` of before: a scan has asked.
 
 **Open is strong.**
 
@@ -243,10 +248,11 @@ A finding has `tried` with `test`, `door`, `result` and `text` only, without a t
 | `door` | The name of the door. Where `applies/*.jsonl` has a condition for the same thing, the same name |
 | `at` | `{"place": "machine"}` for `kernel-ask`, `{"place": "web"}` for `http` and `tls-hello` at a web address and at web servers, `{"place": "service", "programs": [...], "ports": [...]}` for the others. `programs` are names of a closed list, `ports` at most 4 from the list of usual ones that the engine has for each program. The engine decides where that is (T4). A server that speaks one language only (Redis, MongoDB, BIND) is also asked on another port when the machine names the program there. A web server, a proxy or Java is not |
 | `flaws` | May grow. A test without a person's name gains flaws in later runs, with a new `version` and a new proof. What it asks, how it judges and every flaw that is there stay as they are: only a person changes or removes them (`pipeline/provaforge/onlyadds.py`). Each with what the attacker needs and a quote with its address. `alone` only when the quote says that nothing else is needed. "By default" is a second condition. A flaw that an account behind this door cannot reach at all does not belong here: some flaws of BPF need a right of root on top |
+| `shut_when` may be missing | Then the test can only say `open` or `not_checked`, and has no `says.shut` and no example for `shut`. Leave it out whenever somebody can think of a machine whose door is open and that answers like a shut one |
 | `open_when`, `shut_when` | Trees of `all` and `any`, at most 3 deep, with leaves `{"field": "<step>.<field>", "has": [...]}` (one of these words is there) or `has_none` (none of them is there). A leaf over an answer that did not come is unknown, and unknown goes through the tree as in SPEC 4 |
 | `says` | Sentences for people: `open`, `shut`, and in `shut_by` the setting that shuts the door, when there is one. At most 200 characters of ASCII, one line. They tell what the door did, to whom and from where. Words such as "safe", "protected", "not affected", "false positive" or "reviewed", and addresses, are refused |
 | `time_s` | Optional, less than 20 |
-| `examples` | Recorded answers with the result that has to follow. At least one for `open`, one for `shut`, one for `not_checked`. They run when the test is loaded, without any machine |
+| `examples` | Recorded answers with the result that has to follow. At least one for `open`, one for `shut` when the test can say it, one for `not_checked`. They run when the test is loaded, without any machine |
 | `provenance` | As in a detection. Nobody but a person writes into `reviewed_by` |
 
 ### Lint
@@ -263,11 +269,13 @@ A path outside of the list of 3.4 is no error of the lint. The scanner leaves su
 | --- | --- |
 | `test_sha256` | Digest of the test file |
 | `states` | At least four, each with the version of the software, the commands that made it, the answers and the result: `open`; `repaired` (the software with the repair); `shut` (the same flawed software, shut by a setting); `other` (the negative control: the door is open for another reason, for example another program with the same offer) |
+| A test without `shut_when` | Has the same four machines. The one of the kind `shut` gives `not_checked`, and so does one of the 200 runs in a row. Machines whose door is open and that the test does not see belong into the proof too, as `open` with `not_checked` |
 | `expected` and `got` | Have to be equal in every state. `finding` says whether the scanner lists the flaw there. In `repaired` and `other` it must not |
 | `flaws_found` | The flaws of the test that the scanner found on one of the machines. Each one has to be there: what no machine has was not tried. Proofs of before 2 January 2027 do not have it, and a flaw that is added to such a test needs a new proof |
 | `row` | 200 runs in a row against `open` and against `shut`: how many gave the same result (all of them), and which lines the logs of the target got meanwhile, with a count. A line that an administrator would take for an attack or a fault ends the proof. Lines of the login itself count as those of the scan. The audit trail of the kernel is on in the virtual machines |
 | `cost` | Bytes sent and received, connections, commands, processor time on the target, median time |
 | `not_proven` | In sentences: systems, versions and places that nobody tried |
+| `machines.rows` | For a program that is in no package: what the version data of a release says about the flaws of this test. The scanner finds the program by it, in a release that `prove.py` signs for its own run |
 | `machines` | Only for a test without a file of states: how each machine is made, in the form of `lab/realtests/README.md`. An image stands in `made_with` of its state with its digest, because a tag can be moved |
 
 "Repaired" can have the door open and no finding (the kernel with the patch still lets accounts make namespaces). Then the proof shows that no question is asked there, because no finding is open.

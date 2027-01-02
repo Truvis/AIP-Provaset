@@ -27,10 +27,8 @@ from .. import config
 from ..feeds import debian, valid_package
 from .model import LATEST, UNDETERMINED, FeedData, FeedError, ReleaseRows, short_id
 
-DISTRO, SOURCE_NAME = "debian", "debian-elts"
-LICENCE = "unstated, source: Extended LTS tracker of Freexian"
-CODENAMES = {"9": "stretch", "10": "buster", "11": "bullseye"}
-END_OF_LIFE = "end-of-life"
+DISTRO, SOURCE_NAME, LICENCE = "debian", debian.OLDER_NAME, debian.OLDER_LICENCE
+CODENAMES = {debian.CODENAMES[name]: name for name in debian.OLDER}
 LEAST = 20_000  # about a quarter of the entries of one release in December 2026
 
 _CHUNK = 1 << 21
@@ -73,7 +71,7 @@ def members(path: Path, limit: int) -> Iterator[tuple[str, Any]]:
 
 def _decide(entry: dict[str, Any]) -> tuple[str, str] | str:
     """The statement for one release, or why there is none that can be used."""
-    if entry.get("status") == "open" and entry.get("urgency") == END_OF_LIFE:
+    if entry.get("status") == "open" and entry.get("urgency") == debian.END_OF_LIFE:
         return UNDETERMINED, ""
     decision = debian.decide(entry)
     if isinstance(decision, str):

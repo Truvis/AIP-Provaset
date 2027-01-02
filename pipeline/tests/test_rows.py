@@ -8,7 +8,7 @@ import pytest
 from conftest import CVES, run_stages
 
 from provaforge import schemas
-from provaforge.rows import ROW_REF, assign_ids, rows
+from provaforge.rows import ROW_REF, assign_ids, build_rows, rows
 from provaforge.scope import load_scope, parse_scope
 
 EXPECTED = {
@@ -106,6 +106,36 @@ def test_skipped_feed_items_are_recorded_with_a_reason(work, scope):
     assert all(s["reason"] for s in result["skipped"])
     openssh = run_stages(work / "o", scope, "CVE-2024-6387", upto="rows")["rows"]
     assert any(s["source"] == "cve-record" and "lessThanOrEqual" in s["reason"] for s in openssh["skipped"])
+
+
+def test_where_debian_still_speaks_the_tracker_of_the_older_releases_does_not():
+    said = {"apache2": {"releases": {"bullseye": {"status": "resolved", "fixed_version": "2.4.51-1~deb11u1", "urgency": "not yet assigned"}, "buster": {"status": "open", "urgency": "not yet assigned"}}}}
+
+    class Two:
+        cve = "CVE-2021-40438"
+
+        def items(self, kind, status="ok"):
+            return [{"kind": kind, "url": "https://example.org/"}] if kind in ("debian_tracker", "debian_elts") else []
+
+        def data(self, item):
+            if item["kind"] == "debian_tracker":
+                return {"apache2": {"releases": {"bullseye": {"status": "resolved", "fixed_version": "2.4.50-1~deb11u1", "urgency": "not yet assigned"}}}}
+            return said
+
+    got = build_rows(Two(), load_scope(None))["rows"]
+    assert [(r["id"], r["fixed"], r["status"], r["source"]["name"]) for r in got] == [("debian-10", None, "unfixed", "debian-elts"), ("debian-11", "2.4.50-1~deb11u1", "fixed", "debian-security-tracker")]
+
+
+def test_a_tracker_that_was_not_read_is_named():
+    """Else three releases would have no row, and nobody would know why the lab has no machine."""
+    class Failed:
+        cve = "CVE-2021-40438"
+
+        def items(self, kind, status="ok"):
+            return [{"kind": kind, "url": "https://example.org/", "error": "it answers 503"}] if (kind, status) == ("debian_elts", "failed") else []
+
+    got = build_rows(Failed(), load_scope(None))
+    assert got["rows"] == [] and [(s["source"], "Debian 9, 10 and 11 have no rows: it answers 503" in s["reason"]) for s in got["skipped"]] == [("debian-elts", True)]
 
 
 def test_row_ids_stay_unique_when_two_packages_share_a_release():

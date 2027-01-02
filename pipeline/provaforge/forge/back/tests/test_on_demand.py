@@ -1,8 +1,12 @@
 """The images that are made for one flaw, and the disk that the lab may use. Nothing here asks the network or starts a container."""
 
+import hashlib
+import io
 import json
 import os
+import re
 import subprocess
+import tarfile
 import tempfile
 from pathlib import Path
 
@@ -10,6 +14,7 @@ import pytest
 
 from provaforge.forge import library
 from provaforge.forge.back import kits, on_demand, packages, prove_states, space, states, vm
+from provaforge.forge.back.attacks.rows import Knowledge, has_it_upstream
 from provaforge.forge.back.container import NOBODY_KNOWS, Outcome
 from provaforge.util import PipelineError
 
@@ -48,6 +53,131 @@ def test_one_image_without_the_fix_and_one_with_it():
     assert all(url.startswith("https://snapshot.debian.org/") for url in asked)
 
 
+def source_of(changelog: str | None, name: str = "apache2_1.debian.tar.xz", seen: str = "20211005T145527Z") -> tuple[bytes, dict]:
+    """(a source of Debian with this change log, what the archive says about it)"""
+    packed = io.BytesIO()
+    with tarfile.open(fileobj=packed, mode="w:xz") as tar:
+        if changelog is not None:
+            entry = tarfile.TarInfo("debian/changelog")
+            entry.size = len(changelog.encode())
+            tar.addfile(entry, io.BytesIO(changelog.encode()))
+    data = packed.getvalue()
+    return data, {hashlib.sha1(data).hexdigest(): [{"name": name, "archive_name": "debian", "first_seen": seen}], "0" * 40: [{"name": "apache2_1.dsc", "archive_name": "debian", "first_seen": seen}, {"name": "apache2_1.dsc", "archive_name": "debian-security", "first_seen": "20210101T000000Z"}]}
+
+
+CHANGES = """apache2 (2.4.51-1~deb11u1) bullseye-security; urgency=medium
+
+  * New upstream version 2.4.51 (Closes: CVE-2021-42013)
+
+ -- A Person <a@example.org>  Fri, 08 Oct 2021 06:00:00 +0200
+
+apache2 (2.4.50-1~deb11u1) bullseye-security; urgency=medium
+
+  * New upstream version 2.4.50 (Closes: CVE-2021-41773)
+  * drop CVE-2021-40438-improvement
+
+apache2 (2.4.49-1~deb11u1) bullseye-security; urgency=high
+
+  * New upstream version 2.4.49 (Closes: CVE-2021-404381, CVE-2021-40438)
+
+apache2 (2.4.48-3.1+deb11u1) bullseye-security; urgency=medium
+
+  * Fix mod_proxy HTTP2 request line injection (Closes: CVE-2021-33193)
+"""
+BULLSEYE = ["2.4.48-3.1", "2.4.48-3.1+deb11u1", "2.4.48-4", "2.4.49-1", "2.4.49-1~deb11u1", "2.4.50-1~deb11u1", "2.4.51-1~deb11u1", "2.4.51-1"]
+
+
+def with_source(fetch, changelog: str | None, asked: list[str]):
+    data, listed = source_of(changelog)
+
+    def both(url: str, most: int) -> bytes:
+        if "/srcfiles?" in url:
+            asked.append(url)
+            return json.dumps({"fileinfo": listed}).encode()
+        return data if url.endswith(hashlib.sha1(data).hexdigest()) else fetch(url, most)
+
+    return both
+
+
+def test_the_oldest_entry_that_names_the_flaw():
+    assert on_demand.first_named(CHANGES, "CVE-2021-40438") == "2.4.49-1~deb11u1"
+    assert on_demand.first_named(CHANGES, "CVE-2021-42013") == "2.4.51-1~deb11u1"
+    assert on_demand.first_named(CHANGES, "CVE-2021-4043") is None and on_demand.first_named("", "CVE-2021-40438") is None
+
+
+@pytest.mark.parametrize(("changelog", "upstream", "wanted"), [
+    (None, None, "2.4.50-1~deb11u1"),  # the row alone. That build has the repair, and the lab would take a closed machine for an open one
+    (CHANGES, None, "2.4.48-3.1+deb11u1"),
+    (None, "2.4.49", "2.4.48-3.1+deb11u1"),
+    (CHANGES, "2.4.49", "2.4.48-3.1+deb11u1"),
+])
+def test_a_build_below_the_row_can_have_the_repair(changelog, upstream, wanted):
+    """CVE-2021-40438 on Debian 11: the row ends at 2.4.51-1~deb11u1, and the source of 2.4.50-1~deb11u1 is repaired (read on 2 January 2027)."""
+    names = {on_demand.quote(v, safe=""): ["apache2", "apache2-bin", "apache2-data", "apache2-utils"] for v in BULLSEYE}
+    asked: list[str] = []
+    know = Knowledge(fixed=(upstream,) if upstream else ())
+    got = next(on_demand.plan("httpd", [row("apache2", "2.4.51-1~deb11u1", "11")], lambda _: BULLSEYE, with_source(archive(names, []), changelog, asked), cve="CVE-2021-40438", repaired=lambda v: has_it_upstream(know, v)))
+    assert [(p.version, p.release, p.libraries) for p in got] == [(wanted, "debian 11", ""), ("2.4.51-1~deb11u1", "debian 11", "")]
+    assert asked == ["https://snapshot.debian.org/mr/package/apache2/2.4.51-1~deb11u1/srcfiles?fileinfo=1"]
+
+
+def test_every_release_by_itself_comes_before_one_with_old_libraries(monkeypatch):
+    """The last build of CVE-2021-41773 was in no release: only testing had it. It needs the libraries of that day."""
+    names = {on_demand.quote(v, safe=""): ["apache2", "apache2-bin", "apache2-data", "apache2-utils"] for v in ("2.4.49-4", "2.4.50-1")}
+    asked: list[str] = []
+    rows = [row("apache2", "2.4.50-1"), row("apache2", "2.4.50-1", "13")]
+    got = list(on_demand.plan("httpd", rows, lambda _: ["2.4.49-4", "2.4.50-1"], with_source(archive(names, []), None, asked), cve="CVE-2021-41773"))
+    assert [(p[0].release, p[0].libraries) for p in got] == [("debian 12", ""), ("debian 13", ""), ("debian 12", "20211005T145527Z"), ("debian 13", "20211005T145527Z")]
+    assert {p.libraries for p in got[2]} == {"20211005T145527Z"}, "both machines are made in the same way"
+    assert got[2][0].tag == "apache-debian:debian-12-2.4.49-4-20211005" and got[0][0].tag == "apache-debian:debian-12-2.4.49-4"
+    assert got[2][0].words() == {"release": "debian 12", "version": "2.4.49-4", "libraries": "20211005T145527Z"}
+    # Of all releases that have a row the one that came out next is tried first, and no more than two.
+    monkeypatch.setattr(on_demand, "releases", lambda: {f"debian {n}": {"name": "x", "out": out} for n, out in ((12, 20230610), (13, 20250809), (11, 20210814), (10, 20190706))})
+    data, listed = source_of(None, seen="20180301T000000Z")
+    old = lambda url, most: json.dumps({"fileinfo": listed}).encode() if "/srcfiles?" in url else data if url.endswith(hashlib.sha1(data).hexdigest()) else archive(names, [])(url, most)  # noqa: E731
+    got = list(on_demand.plan("httpd", [row("apache2", "2.4.50-1", n) for n in ("10", "11", "12", "13")], lambda _: ["2.4.49-4", "2.4.50-1"], old, cve="CVE-2021-41773"))
+    assert [(p[0].release, bool(p[0].libraries)) for p in got] == [("debian 12", False), ("debian 13", False), ("debian 11", False), ("debian 10", False), ("debian 10", True), ("debian 11", True)]
+
+
+def test_an_older_release_is_pinned_to_a_day_and_its_digests(monkeypatch, tmp_path):
+    """The image has a digest, the lists of packages have one each, and every package follows from them. So what is installed in
+    a year is what is installed today, also when the key of the release has ended."""
+    started, files = [], {}
+
+    def docker(*argv):
+        if argv[0] == "run":
+            started.append(argv)
+            folder = Path(next(a for a in argv if a.endswith(":/forge-in:ro")).split(":")[0])
+            files.update({p.name: p.read_text() for p in folder.iterdir() if p.is_file() and p.name != "install.sh"})
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(space, "need", lambda *a: None)
+    monkeypatch.setattr(on_demand, "_docker", docker)
+    monkeypatch.delenv("HTTPS_PROXY", raising=False)
+    for release, entry in on_demand.releases().items():
+        started.clear(), files.clear()
+        on_demand.build(on_demand.Picture("x", release, "1"), "forge-test", lambda url, most: b"", cve="CVE-2026-1", name_prefix="forge-test")
+        image = started[0][started[0].index("/forge-in/install.sh") - 1]
+        if "day" not in entry:
+            assert image == release.replace(" ", ":") and not files
+            continue
+        assert image == entry["image"] and re.fullmatch(r"debian:[a-z]+-[0-9]{8}-slim@sha256:[0-9a-f]{64}", image) and entry["day"][:8] in image
+        assert [line.split() for line in files["lists"].splitlines()] == [["deb", "[trusted=yes]", f"https://snapshot.debian.org/archive/{p['archive']}/{entry['day']}/", p["suite"], "main"] for p in entry["lists"]]
+        assert [line.split("  ")[0] for line in files["digests"].splitlines()] == [p["sha256"] for p in entry["lists"]] and all(re.fullmatch(r"[0-9a-f]{64}", p["sha256"]) for p in entry["lists"])
+    assert {name for name, entry in on_demand.releases().items() if "day" in entry} == {"debian 11", "debian 10"}
+    files.clear()
+    on_demand.build(on_demand.Picture("x", "debian 12", "1", libraries="20211005T145527Z"), "forge-test", lambda url, most: b"", cve="CVE-2026-1", name_prefix="forge-test")
+    assert files == {"libraries": "deb https://snapshot.debian.org/archive/debian/20211005T145527Z/ sid main\n"}
+    script = on_demand.INSTALL.read_text()
+    assert script.index("sha256sum -c") < script.index("apt-get install") and "set -eu" in script
+
+
+def test_the_proof_names_the_build_and_the_release():
+    form = {"shape": {"id": "program-module"}, "slots": [{"slot": "module_of", "value": "httpd"}, {"slot": "modules", "value": ["rewrite_module"]}]}
+    plain = kits.for_form(form, {"apache-debian": {"tag": "x", "release": "debian 12", "version": "2.4.49-4", "libraries": "20211005T145527Z"}, "apache-debian-fixed": {"tag": "y", "release": "debian 12", "version": "2.4.50-1"}})[0]
+    assert plain.builds == {"apache-debian": "2.4.49-4 on Debian 12, with libraries of 2021-10-05", "apache-debian-fixed": "2.4.50-1 on Debian 12"}
+
+
 def test_a_fix_that_the_update_leaves_off_needs_the_updated_build():
     fetch = archive({"3.7.9-0%2Bdeb12u1": ["postfix"]}, [])
     got = next(on_demand.plan("postfix", [row("postfix", "3.7.9-0+deb12u1")], lambda _: ["3.7.6-0+deb12u2", "3.7.9-0+deb12u1"], fetch, left_open=True))
@@ -57,7 +187,9 @@ def test_a_fix_that_the_update_leaves_off_needs_the_updated_build():
 def test_a_signed_kernel_has_a_version_of_its_own_and_the_old_one_stays():
     asked: list[str] = []
     fetch = archive({"6.1.164%2B1": ["linux-image-6.1.0-44-cloud-amd64", "linux-image-cloud-amd64"], "6.1.170%2B1": ["linux-image-6.1.0-45-cloud-amd64"]}, asked)
-    old, new = next(on_demand.plan("kernel", [row("linux", "6.1.170-1")], lambda _: ["6.1.164-1", "6.1.170-1"], fetch))
+    published = {"linux": ["6.1.164-1", "6.1.164-1+sh4", "6.1.170-1"], "linux-signed-amd64": ["6.1.164+1", "6.1.170+1", "6.1.94+1~bpo11+1"]}  # the one for sh4 was never signed (seen with 6.1.8-1+sh4)
+    old, new = next(on_demand.plan("kernel", [row("linux", "6.1.170-1")], published.__getitem__, fetch))
+    assert old.version == "6.1.164-1"
     assert "linux-signed-amd64/6.1.164%2B1" in asked[0]
     assert [f["name"] for f in old.files] == ["linux-image-6.1.0-44-cloud-amd64.deb"]
     assert [f["name"] for f in new.files] == ["linux-image-6.1.0-44-cloud-amd64.deb", "linux-image-6.1.0-45-cloud-amd64.deb"]
@@ -73,6 +205,12 @@ def test_a_machine_sees_the_range_of_its_own_branch():
 def test_no_image_without_every_package():
     with pytest.raises(PipelineError, match="does not have every package"):
         next(on_demand.plan("httpd", [row("apache2", "2.4.61-1~deb12u1")], lambda _: ["2.4.59-1~deb12u1", "2.4.61-1~deb12u1"], archive({"2.4.59-1~deb12u1": ["apache2"], "2.4.61-1~deb12u1": []}, [])))
+
+
+def test_the_next_release_when_the_archive_lacks_a_package():
+    names = {"2.4.59-1~deb12u1": ["apache2"], "2.4.61-1~deb12u1": []} | {v: ["apache2", "apache2-bin", "apache2-data", "apache2-utils"] for v in ("2.4.59-1~deb11u1", "2.4.61-1~deb11u1")}
+    got = next(on_demand.plan("httpd", [row("apache2", "2.4.61-1~deb12u1"), row("apache2", "2.4.61-1~deb11u1", "11")], lambda _: list(names), archive(names, [])))
+    assert [(p.release, p.version) for p in got] == [("debian 11", "2.4.59-1~deb11u1"), ("debian 11", "2.4.61-1~deb11u1")]
 
 
 def test_the_next_release_when_an_old_build_does_not_fit(monkeypatch, tmp_path):

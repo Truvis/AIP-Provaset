@@ -135,10 +135,13 @@ var webPorts = []int{80, 443, 8080, 8443, 8000, 8888}
 // single are the programs that speak one language on every port that they have.
 var single = []string{"sshd", "redis-server", "valkey-server", "mongod", "named", "unbound", "exim4", "exim"}
 
+// OneLanguage reports whether a program speaks one language only, whatever port it has.
+func OneLanguage(program string) bool { return slices.Contains(single, program) }
+
 // MayAsk reports whether a port that no test names can be asked when the machine says that the
 // program listens there.
 func MayAsk(program string, port int) bool {
-	return slices.Contains(single, program) || slices.Contains(ports[program], port)
+	return OneLanguage(program) || slices.Contains(ports[program], port)
 }
 
 // accounts are the names under which the packages of a program run it. A program that is not

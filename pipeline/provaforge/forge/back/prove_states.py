@@ -238,7 +238,8 @@ def on_machines(lab: Lab, kits: list[Kit], table: dict[str, Any], results: list[
                     continue
                 result = lab.run(built, base, [case], [detection])[detection.stem][0]
                 entry["proof"] = result.proof[:8] or entry["proof"]
-                where = (f"{kit.name} from {built.image}" + (f". {note}" if note else ""))[:200]
+                made = built.builds.get(built.image)
+                where = (f"{kit.name} from {built.image}" + (f" ({made})" if made else "") + (f". {note}" if note else ""))[:200]
                 if str(result.why_not).startswith(NOBODY_KNOWS) and result.answers:
                     # An unknown is the honest answer here, and it is no proof: the machine can be open.
                     runs = [{"view": v, "by": "systemd" if "systemctl" in case.up else "container", "answer": a} for v, a in result.answers.items() if v in state["answers"]]

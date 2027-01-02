@@ -278,5 +278,13 @@
       "kind": "http_status",
       "status": 403
     }
+  },
+  "https://deb.freexian.com/extended-lts/tracker/data/json": {
+    "file": "ad51a47120f1717b.json",
+    "content_type": "application/json",
+    "fetched_at": "2027-01-02T16:10:00Z",
+    "final_url": "https://deb.freexian.com/extended-lts/tracker/data/json",
+    "original_sha256": "2b8d383d6ff484040d30a61735be209b15123bf7a81c0b0e11265bea3b88fb1d",
+    "original_bytes": 163561953
   }
 }

@@ -236,9 +236,9 @@ def of_doors(done: set[str], have: set[str], *, program: bool) -> list[Candidate
 def of_due(content: Path, day: date, more: Iterable[dict[str, Any]] = ()) -> tuple[list[Candidate], list[Candidate]]:
     """(to be offered, to be looked up by code) of what was put off and whose day or need has come."""
     offered, lookup = [], []
-    there = _checks(content)
+    there, tests = _checks(content), doors.tested(content)
     for name, entry in _book(content, more).items():
-        if entry["state"] != "put_off" or name in there:
+        if entry["state"] != "put_off" or name in there or entry["from"] == "test" and name in tests:
             continue
         met = needs_met(entry)
         if not met and entry["again"] > day.isoformat():
@@ -273,9 +273,10 @@ def older(tracker: dict[str, Any], ask: Callable[[str], Any]) -> dict[str, Any]:
 
 
 def too_old(tracker: dict[str, Any], name: str, packages: list[str], ended: dict[str, Any] | None = None) -> bool:
-    """Whether every Debian that the lab starts came out with the repair: then no release ever had a build before it, and one from elsewhere
-    does not fit into it (2.4.49 of Apache into Debian 12). A repair that came into a release later has the mark of the release in its
-    version: 2.4.61-1~deb12u1. That of a kernel has none, so two builds of one series are compared. Not known is not too old."""
+    """Whether the lab will find no machine with the flaw: every Debian that it starts came out with the repair, and the build before the
+    repair is of another series of the software (Samba 4.5, and Debian 12 has 4.17). A build of the same series gets the libraries of its
+    own day (on_demand.py), so 2.4.49 of Apache runs on Debian 12. A kernel gets none, but the releases of a series share one.
+    A repair that came into a release later has the mark of the release in its version: 2.4.61-1~deb12u1. Not known is not too old."""
     seen = False
     for package in packages:
         releases = {**((tracker.get(package) or {}).get(name) or {}).get("releases", {}), **(((ended or {}).get(package) or {}).get(name) or {}).get("releases", {})}
@@ -286,7 +287,7 @@ def too_old(tracker: dict[str, Any], name: str, packages: list[str], ended: dict
             if entry.get("status") != "resolved" or not fixed or fixed == "0" or not now:
                 return False
             seen = True
-            if re.search(r"[+~]deb[0-9]+u", fixed) or recipes_for({"": [package]}) == ["kernel"] and _series(fixed) == _series(str(now)) and fixed != now:
+            if re.search(r"[+~]deb[0-9]+u", fixed) or _series(fixed) == _series(str(now)) and fixed != now:
                 return False
     return seen
 
