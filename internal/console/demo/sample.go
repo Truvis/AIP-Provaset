@@ -128,6 +128,9 @@ var load = sync.OnceValue(func() *sample {
 	var d struct{ Detections []*model.Detection }
 	read("detections.json", &d)
 	for _, x := range d.Detections {
+		if forPictures {
+			x.Provenance.ReviewedBy = nil
+		}
 		s.detections[x.ID] = x
 		s.ids = append(s.ids, x.ID)
 	}

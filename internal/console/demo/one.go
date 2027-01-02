@@ -35,6 +35,7 @@ func (w *World) buildOne(waits bool) {
 	last := lastNight
 	m := w.addMachine(sampleMachine{Name: oneName, Address: "10.20.0.31", OS: "Debian 13", Platform: "debian-13", Tag: "logs", Owner: "Platform", How: "SSH", Last: &last,
 		Packages: map[string][2]string{"linux-image-amd64": {oneRunning, "linux"}, "linux-image-6.12.90+deb13-amd64": {oneRunning, "linux"}}})
+	m.picturePackages()
 	m.Containers = &model.Containers{Count: 4, Engines: []model.ContainerEngine{{Name: model.EngineDocker, Count: 4}}}
 	first := at(2026, 12, 4, 14, 22)
 	m.CreatedAt = first.Add(-20 * time.Minute)

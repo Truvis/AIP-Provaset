@@ -49,12 +49,16 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("consoledemo", flag.ContinueOnError)
 	fs.SetOutput(out)
 	port := fs.Int("port", 8041, "port on 127.0.0.1. 0 picks a free one")
+	pictures := fs.Bool("pictures", false, "the sample as the pictures of the README show it: nobody has read or approved anything")
 	verbose := fs.Bool("v", false, "log every request")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() > 0 {
 		return fmt.Errorf("unexpected argument %q. The address cannot be chosen: it is always 127.0.0.1", fs.Arg(0))
+	}
+	if *pictures {
+		demo.ForPictures()
 	}
 	// The address is written here and nowhere else.
 	ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(*port)))

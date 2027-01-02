@@ -91,6 +91,9 @@ func withEntries(text string) string {
 var realSizes = map[model.AttackFeed]int{model.FeedKEV: 1867, model.FeedSSVC: 41162, model.FeedRecords: 79464, model.FeedATTACK: 545, model.FeedMapping: 419, model.FeedTTI: 351}
 
 func (w *World) attackData() *rows.Data {
+	if forPictures {
+		return attackData().WithoutThreatReports()
+	}
 	if s, ok := w.desk.settings[core.SettingAttacks]; ok {
 		var in core.AttackSettings
 		if json.Unmarshal(s.Value, &in) == nil && !in.ThreatReports {
