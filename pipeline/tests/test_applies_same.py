@@ -579,7 +579,7 @@ def test_code_for_another_processor_leads_nowhere():
 
 @pytest.mark.parametrize(("line", "holds"), [
     ("RUSTC_FLAGS_CFI   := -Zsanitizer=kcfi -Zmerge-functions=disabled", True), ("KBUILD_RUSTFLAGS += -x", True), ("CFLAGS_thing.o := -O1", True), ("# obj-y += thing.o", True),
-    ("obj-y += drivers/", False), ("ifdef CONFIG_RUST", False), ("FLAGS-y += thing.o", False), ("export CFLAGS_GCOV RUSTC_FLAGS_CFI", True), ("export obj-y", False), ("endif", False), ("else", False),
+    ("obj-y += drivers/", True), ("obj-y += net/", False), ("obj-y += drivers.o", False), ("ifdef CONFIG_RUST", False), ("FLAGS-y += thing.o", False), ("export CFLAGS_GCOV RUSTC_FLAGS_CFI", True), ("export obj-y", False), ("endif", False), ("else", False),
     ("ifdef CONFIG_RUST\nCFLAGS_GCOV += $(call try-run,\\\n\techo obj-y += a.o)\nelse\nCFLAGS_GCOV := -x\nendif # of it", True), ("ifdef CONFIG_RUST\nobj-y += thing.o\nendif", False), ("ifdef CONFIG_RUST\nthings := a\nendif", False),
 ])
 def test_what_is_no_rule_about_a_file(line, holds):
