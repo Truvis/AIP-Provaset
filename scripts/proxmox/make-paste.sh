@@ -8,8 +8,9 @@
 #   --key-file FILE   the public key of the lab (ssh-ed25519, ends in .pub).
 #                     Without it the block has PROVASET_LAB_PUBLIC_KEY in the
 #                     place of the key, and somebody has to put the key there
-#   --like NUMBER     the virtual machine that the agent works from. Without
-#                     it the script on the server shows a list and asks
+#   --like NUMBER     a virtual machine in the network that you reach, or that
+#                     the agent works from. Without it the script on the server
+#                     shows a list and asks
 #   --address A/N --gateway G
 #                     a fixed address for "provaset-lab", when no router gives
 #                     out addresses

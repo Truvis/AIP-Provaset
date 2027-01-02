@@ -80,10 +80,10 @@ Then make the first snapshot.
   sudo apt install -y unzip && unzip FILE.zip && mv REPO-main provaset && cd provaset
   ```
 
-- *With git*, which makes later updates easier. The repository is private, so the machine needs a key that may only read it. Type `ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519 -N ''` and `cat ~/.ssh/id_ed25519.pub`. Add the printed line in the repository under "Settings", "Deploy keys", without write access. Then:
+- *With git*, which makes later updates easier:
 
   ```sh
-  sudo apt install -y git && git clone git@github.com:OWNER/REPO.git provaset && cd provaset
+  sudo apt install -y git && git clone https://github.com/Truvis/AIP-Provaset.git provaset && cd provaset
   ```
 
 All commands from here on are typed in the directory `provaset`.
@@ -220,10 +220,10 @@ Do this with `docs/CONSOLE_GUIDE.md` next to you. The words in **bold** are butt
 
 **Version data**
 
-- [ ] **4.32** `scripts/get-version-data.sh --for debian` ends after a minute or two, says `this data is for tests`, and names Debian 12 and 13. **Update now** under **Settings, Detection content**, then **Scan now**: some 20 more things to fix on the old target and about 10 that wait for the maker, with some 350 CVEs, most of them **Not checked**.
+- [ ] **4.32** `scripts/get-version-data.sh --for debian` ends after a minute or two, says `this data is for tests`, and names Debian 12 and 13. **Update now** under **Settings, Detection content**, then **Scan now**: some 20 more things to fix on the old target and about 10 that wait for the maker, with some 350 CVEs, most of them **Not checked** and **Not rated**.
 - [ ] **4.33 Without the internet.** Disconnect the adapter with the way to the internet and start the script again. It says `the older data stays in use`, exit code 1, and the findings stay.
 - [ ] **4.33a A kind that is missing.** After 4.32 alone the page **Settings, Detection content** has four lines under **What is in it**: three of them say **Nothing**. The page of the old target says that the content has no version data about programs and libraries that no distribution packages.
-- [ ] **4.33b Everything.** `scripts/get-version-data.sh` in the evening: the first run takes one to two hours. At its end `WHAT IS IN THE DATA NOW` has files for all four kinds. **Update now**, and the four lines of the page have numbers. After the first part it says `PART ONE IS DONE`, and a Linux machine can be scanned. Stop the script once after that with Ctrl-C and start it again: it says that the packages of Linux distributions are done, and goes on with the makers.
+- [ ] **4.33b Everything.** `scripts/get-version-data.sh` in the evening: the first run takes one to two hours. At its end `WHAT IS IN THE DATA NOW` has files for all four kinds. **Update now**, and the four lines of the page have numbers. After the first part it says `PART ONE IS DONE`, and a Linux machine can be scanned. Its flaws have a severity now. Stop the script once after that with Ctrl-C and start it again: it says that the packages of Linux distributions are done, and goes on with the makers.
 - [ ] **4.33c A recorded Windows.** `docs/WINDOWS_TESTING.md` section 0.
 
 **When something goes wrong**
@@ -345,11 +345,14 @@ The simplest way is to delete the virtual machines. To keep the scanner machine 
 
 ```sh
 scripts/stop-test-targets.sh --images
+scripts/start-console.sh --close
 scripts/stop-console.sh
 sudo docker compose -p provaset-host down --volumes
 sudo docker network rm provaset-console_default
 sudo docker image rm provaset:dev provaset-tools:dev provaset:last-console provaset-tools:last-console
 ```
+
+`--close` comes before the stop, because it also takes back the setting that `--open` has written into `/etc/sysctl.d`. The first line, and the one with `provaset-host`, have nothing to do when you started neither.
 
 Then delete the directories `provaset` and `provaset-data` in your home directory. The second one holds your reports, the console with its backups, and the keys. Docker stays installed. `sudo apt remove docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin` removes it.
 

@@ -5,8 +5,9 @@
 #   bash create-lab.sh --like NUMBER --key "ssh-ed25519 AAAA..."
 #   bash create-lab.sh      later: go on, or show the lines for the agent again
 #
-#   --like NUMBER    the virtual machine that the agent works from. The first
-#                    card of "provaset-lab" goes into the same network
+#   --like NUMBER    a virtual machine in the network that you reach, or that
+#                    the agent works from. The first card of "provaset-lab"
+#                    goes into the same network
 #   --key KEY        the public key of the lab. Only it can log in
 #   --storage NAME   take this storage and not the one with the most room
 #   --address A/N --gateway G
@@ -142,10 +143,10 @@ if [ -n "$fixed$gateway" ] && ! [[ $fixed =~ ^$number_pattern/[0-9]{1,2}$ && $ga
 fi
 if [ -z "$like" ] && [ -t 0 ]; then
     qm list
-    printf 'Which of these does the agent work from? Type its number (VMID): '
+    printf 'Which of these is in the network that you reach? The lab gets a card in the same one.\nType its number (VMID): '
     read -r like || like=
 fi
-[[ $like =~ ^[1-9][0-9]{2,8}$ ]] || usage_error "--like takes the number of the machine that the agent works from"
+[[ $like =~ ^[1-9][0-9]{2,8}$ ]] || usage_error "--like takes the number of a machine in the network that you reach"
 like_config=$(qm config "$like" 2>/dev/null) || fail "There is no virtual machine $like on this server."
 card=$(grep -E '^net[0-9]+:' <<<"$like_config" || true)
 [ -n "$card" ] || fail "The virtual machine $like has no network card."

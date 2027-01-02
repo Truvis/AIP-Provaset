@@ -88,7 +88,7 @@ One SSH key for all machines is enough to begin with. The console makes it with 
 3. **Compare the key.** The console shows the host key that the machine answered with. Print it on the machine itself with the command that stands there, and paste the line. This makes sure that nobody stands in between. The console does not log in before both are the same.
 4. **Check and scan.** The console logs in once and says what it can read and what it cannot. When something goes wrong, the page names it and shows what repairs it. Then start the first scan.
 
-**A Windows machine** is added in the same four steps, with **Windows** in the first one. In the place of the command of step 2 there is one script to download. [WINDOWS_SSH.md](WINDOWS_SSH.md) shows it step by step. It was tried on throwaway machines with Windows Server 2022, 2025 and Windows 11, and with this console on none.
+**A Windows machine** is added in the same four steps, with **Windows** in the first one. In the place of the command of step 2 there is one script to download. [WINDOWS_SSH.md](WINDOWS_SSH.md) shows it step by step. It was tried on throwaway machines with Windows Server 2022, 2025 and Windows 11 for ARM, and with this console on none.
 
 **Many machines at once:** **Add from a list** takes a file or lines that you paste, such as `web-01,10.20.1.11,Web,shop`. It shows every line first, with the reason for each one that is left out.
 
@@ -179,7 +179,7 @@ A finding is closed only when a scan has seen that the flaw is gone. A machine t
 scripts/get-version-data.sh
 ```
 
-There are four kinds, and it gets all of them. With `--for "linux windows"` it gets only what you name, and the rest stays as it is.
+There are four kinds, and it gets all of them. With `--for "linux windows"` it gets only what you name, and the rest stays as it is. The name of one distribution works too: `--for debian` takes one or two minutes. Most severities come from the list of Red Hat, so without it most flaws are "Not rated" until the first run that has it.
 
 | Kind | For | First run | Later |
 | --- | --- | --- | --- |
@@ -194,7 +194,7 @@ There are four kinds, and it gets all of them. With `--for "linux windows"` it g
 
 **When a maker does not answer,** changes his page or breaks off, his old data stays in use, and the script names him with the reason. No finding goes away because of it. When a list changes much more than usual, the script holds that one list back and takes the others. Look at the reason and type `scripts/get-version-data.sh --accept`.
 
-**This data is for tests.** A program made it on your machine and no person has approved it. Every page and report says so. Version data for real use comes with a signed release: there one person has looked at the summary of its changes, and pages and reports name that person.
+**This data is for tests.** A program made it on your machine and no person has approved it. Every report says so, and **Settings, Detection content**. Version data for real use comes with a signed release: there one person has looked at the summary of its changes, and both name that person.
 
 ## 5a. What a scan did, and why a machine does not have a flaw
 
@@ -282,7 +282,7 @@ When a part of the data could not be read, the first line prints one sentence. c
 
 They need an account that may use Docker without typing a password, and on a fresh Ubuntu or Debian yours may not: `scripts/start-console.sh` then says `Docker needs administrator rights here`. You have two choices:
 
-- Start the two scripts by hand, the first one every 14 days at the latest.
+- Start the two scripts by hand, the first one every 14 days at the latest: the signed content ends then, and every page warns.
 - Type `sudo usermod -aG docker $USER`, log out, and log in again. From then on whoever gets into your account is an administrator of this machine without a password. On a machine that only runs Provaset many people accept that.
 
 Look the next morning whether it worked: **Settings, Detection content** says when the content was made, and `ls -l ~/provaset-data/backups` shows the backup.
@@ -360,10 +360,10 @@ Keep a copy of the new key. Older backups still need the old one, and the script
 **Other computers.** The way through SSH is the safest, because nobody else sees the console. To open the port for others on your network:
 
 ```sh
-scripts/start-console.sh --open 192.168.1.20
+scripts/start-console.sh --open
 ```
 
-The address is the one of this machine. Read the warning: the console holds the keys to your machines, and **a firewall such as ufw does not block a port that Docker opens**. Never open it to the internet. Switch one-time codes on for everybody first. The certificate changes, so compare the fingerprint again. `--close` takes it back.
+The script takes the address of this machine that you have typed for SSH, or its only one. At the screen of a machine with several addresses it asks. `--open 192.168.1.20` names one. Read the warning: the console holds the keys to your machines, and **a firewall such as ufw does not block a port that Docker opens**. Never open it to the internet. Switch one-time codes on for everybody first. The certificate changes, so compare the fingerprint again. `--close` takes it back.
 
 **Your own certificate.** Copy the certificate with its chain and its key to the machine:
 
@@ -466,7 +466,7 @@ More: `sudo docker logs --tail 50 provaset-console`. For the developers, `script
 - Sign-in with a company account (single sign-on), and connections to ticket systems. A link field, webhooks and the API are there.
 - A second console that takes over when the first one fails, and scanners in other networks.
 - Data of our own for Amazon Linux 2, Oracle Linux and Fedora. A scan reads what their own package manager knows about missing updates and says so. Flaws without an update are not in it. Other distributions, such as Photon or Arch, are read, and the scan says that it knows nothing about their versions.
-- Version data that a person has approved, and detections that a person has reviewed. Every page says so.
+- Version data that a person has approved, and detections that a person has reviewed. The reports and **Settings, Detection content** say so.
 - Machines that are reached over IPv6 only, and names that stand only in `/etc/hosts` of the machine with the console. Use the address.
 - A look whether a machine is busy. The scanner rests after each command, and it does not wait for a better moment.
 - A second try by itself. A machine that did not answer is tried again at the next plan, or when you press **Scan now**.
