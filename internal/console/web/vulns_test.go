@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"provaset/internal/console/core"
 	"provaset/internal/console/demo"
@@ -358,6 +359,21 @@ func TestAfterTheUpdate(t *testing.T) {
 	p.fix(demo.Now)
 	if len(p.Steps) != 3 || !p.Steps[0].Done || !p.Steps[1].Now || p.Steps[1].Command == nil || p.Steps[1].Command.Parts[0].Text != "sudo reboot" || !p.Steps[2].Again || p.Result == nil {
 		t.Errorf("%+v %+v", p.Steps, p.Result)
+	}
+}
+
+// What was read stays there when the next scan fails. It says since when, and why.
+func TestAMachineThatDoesNotAnswer(t *testing.T) {
+	day := time.Date(2026, 12, 25, 21, 0, 0, 0, time.UTC)
+	for trouble, want := range map[core.Trouble]string{core.TroubleNone: "", core.TroubleNoAnswer: "Not scanned since: no answer", core.TroubleLogin: "Not scanned since: login refused", core.TroubleOutdated: "UTC"} {
+		host := func(name string, t core.Trouble) core.VulnMachine {
+			return core.VulnMachine{Machine: core.MachineRef{ID: demo.ID("machine", name), Name: name}, ReadAt: day, Trouble: t}
+		}
+		p := vulnPage{VulnDetail: core.VulnDetail{Vulnerability: core.Vulnerability{Machines: 2}, Hosts: []core.VulnMachine{host("log-01", trouble), host("app-01", core.TroubleNone)}}}
+		p.applies(day.Add(time.Hour), listQuery{path: "/vulnerabilities/x"})
+		if got := p.Applies.Hosts[0].Not; !strings.HasSuffix(got, want) || want == "" && got != "" {
+			t.Errorf("%s: %q, want %q", trouble, got, want)
+		}
 	}
 }
 

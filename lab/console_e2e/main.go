@@ -542,9 +542,11 @@ func (r *run) repair() {
 	}
 	f := r.finding(r.repaired)
 	check(text(f, "state") == "open" && text(f, "verdict") == "version_unknown" && text(f, "fix.kind") == "restart", "an update without a restart: %v", f)
-	r.admin.page("/findings/"+text(f, "id"), "The update is installed. Restart what runs since before it.", "it has to be restarted")
-	r.admin.page("/machines/"+r.repaired.id, "An update waits for a restart: sshd")
-	r.admin.page("/", "On 1 machine a program runs since before its update")
+	r.leads("/findings/"+text(f, "id"), r.openssh) // the same thing as before, with its person and its date
+	r.admin.page(r.openssh, "Restart sshd", "Yes on 1 machine, not checked on 1", "sshd still runs from a program file of before the update: it has to be restarted")
+	r.admin.page("/machines/"+r.repaired.id, "An update waits for a restart: sshd runs since before it.")
+	r.admin.page("/cve/"+cve, "1 machine has it, 1 not known", "The update is installed, the old version still runs")
+	r.admin.page("/", "1 to fix", "on db-01, web-01").hasNot("OpenSSH client is out of date")
 	check(len(list(r.api.get("/api/v1/machines?restart=true"), "items")) == 1, "the machines that wait for a restart")
 	docker("restart", "-t", "2", r.repaired.container)
 	r.repaired.up()
@@ -557,6 +559,10 @@ func (r *run) repair() {
 	check(number(changes, "counts.resolved") >= 1, "what the scan changed: %v", changes)
 	history := r.api.get("/api/v1/findings/" + text(f, "id") + "/history")
 	check(len(list(history, "items")) == 3, "the history: %v", history)
+	r.admin.page("/cve/"+cve, "1 machine has it").hasNot("1 not known")
+	r.admin.page("/machines/"+r.repaired.id+"/history", "openssh-server updated "+oldBuild+" to "+newBuild).hasNot("waits for a restart")
+	// The other flaw of OpenSSH needs a later build, so the thing is still there, with that flaw only.
+	r.admin.page(r.openssh, newBuild, "For CVE-2025-26465").hasNot("it has to be restarted")
 	r.versionsRepaired()
 }
 
@@ -570,8 +576,11 @@ func (r *run) stopped() {
 	m := r.api.get("/api/v1/machines/" + r.stays.id)
 	check(text(m, "last_error") != "" && text(m, "access.error_kind") == "unreachable" && text(m, "last_good_scan_at") != "", "the machine: %v", m)
 	r.admin.page("/settings/logins/refused", "db-01", "No answer")
-	r.admin.page("/", "not checked, so the numbers may be higher")
-	r.admin.page("/", "1 of 2 machines was not checked", "No answer")
+	// Nobody takes the numbers for those of all machines: the dashboard names it, with the way to repair it.
+	r.admin.page("/", "db-01 was not read", "Not scanned db-01 No answer Fix")
+	r.admin.page("/machines", "db-01", "Not scanned No answer")
+	r.admin.page(r.openssh, "db-01", "Not scanned since: no answer")
+	r.admin.page("/scans/"+text(scan, "id"), "Not scanned", "No answer", "Fix")
 	r.admin.page("/machines/"+r.stays.id, "It did not answer", "What stands here is from")
 	r.hook.expect("machine.unreachable")
 }
@@ -904,7 +913,9 @@ func (r *run) removed() {
 	check(text(scan, "state") == "completed", "the scan through a removed server: %v", scan)
 	f := r.finding(r.stays)
 	check(text(f, "id") == text(before, "id") && text(f, "state") == "open" && text(f, "verdict") == "version_unknown" && text(f, "fix.kind") == "stop", "a server without its package: %v", f)
-	r.admin.page("/findings/"+text(f, "id"), "The package was removed, and the old program still runs. Stop it.")
+	r.leads("/findings/"+text(f, "id"), r.openssh)
+	r.admin.page(r.openssh, "Stop the old program on db-01", "The package is gone, and its program still runs.")
+	r.admin.page("/cve/"+cve, "db-01", "1 not known", "The package is gone, and its program still runs").hasNot("No machine has it")
 	r.admin.page("/machines/"+r.stays.id, "No package of it is installed any more, and it still runs: sshd.")
 }
 
