@@ -23,10 +23,14 @@ func newSetHead(v View, text string) setHead {
 	return setHead{v.Frame != nil && v.Frame.List, text}
 }
 
-// sure is a step that cannot be taken back, with the words that ask once more.
-type sure struct{ Button, Text, Does, Action string }
+// sure is a step that cannot be taken back, with the words that ask once more. Form is the id
+// of the form that it sends, "" for the one around it. A step in the middle of a form needs a
+// form of its own: the Enter key presses the first button of a form.
+type sure struct{ Button, Text, Does, Action, Form string }
 
-func newSure(button, text, does, action string) sure { return sure{button, text, does, action} }
+func newSure(button, text, does, action string, form ...string) sure {
+	return sure{button, text, does, action, strings.Join(form, "")}
+}
 
 // everyPage reads a list to its end, at most so many rows. It is for lists
 // that are short by their nature: users, tokens, templates, destinations.

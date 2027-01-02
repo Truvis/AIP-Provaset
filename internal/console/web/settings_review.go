@@ -523,6 +523,8 @@ func (s *Server) reviewDecide(w http.ResponseWriter, r *Request) error {
 		in.Decision = core.ReviewApproved
 	case "reject":
 		in.Decision = core.ReviewRejected
+	case "count": // the Enter key in a note: nothing is decided, and every answer stays
+		return s.renderReview(w, r, http.StatusOK, page)
 	default:
 		return core.Invalidf("do", "Choose to approve or to reject the file.")
 	}

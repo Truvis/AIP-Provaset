@@ -42,7 +42,7 @@ the parts shows every one of them in every state, for who builds a page (parts_p
 {{define "fld-about"}}{{if .Required}} required{{end}}{{if .Focus}} autofocus{{end}}{{if .Error}} aria-invalid="true" aria-describedby="{{.ID}}-err"{{else if .Hint}} aria-describedby="{{.ID}}-hint"{{end}}{{end}}
 
 {{/* A form that was refused says so above its fields: *Form. */}}
-{{define "refused"}}{{if .Refused}}<div class="result bad" role="alert">{{template "i-alert"}}<div><b>{{with .Lead}}{{.}}{{else}}Nothing was changed.{{end}}</b>{{range .General}}<span>{{.}}</span>{{end}}{{if .Lost}}<span>Passwords, codes and keys have to be typed again.</span>{{end}}</div></div>{{end}}{{end}}
+{{define "refused"}}{{if .Refused}}<div class="result bad" role="alert">{{template "i-alert"}}<div><b>{{with .Lead}}{{.}}{{else}}Nothing was changed.{{end}}</b>{{range .Unsaid}}<span>{{.}}</span>{{end}}{{if .Lost}}<span>Passwords, codes and keys have to be typed again.</span>{{end}}</div></div>{{end}}{{end}}
 {{/* What the page showed when it was made, so that two people do not overwrite each other: a *Form. */}}
 {{define "seen"}}{{with .Seen}}<input type="hidden" name="seen" value="{{.}}">{{end}}{{end}}
 

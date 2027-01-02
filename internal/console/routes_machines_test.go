@@ -116,7 +116,9 @@ func (w *tour) oneAndManyMachines() {
 	c.call("PATCH", "/api/v1/machines", map[string]any{"filter": "tag=web", "add_tags": []string{"linux"}}, 200)
 	c.call("PATCH", "/api/v1/machines", map[string]any{"ids": []string{sshID}, "filter": "", "add_tags": []string{"linux"}}, 400)
 	some := url.Values{"machine": {sshID, mail}, "do": {"key"}}
-	c.page("/credentials/"+keyID).submit("/machines/selection", some, 200, "").has("Edit 2 machines")
+	if a := c.send("POST", "/machines/selection", "application/x-www-form-urlencoded", strings.NewReader(some.Encode())); a.status != 200 || !strings.Contains(a.text, "Edit 2 machines") {
+		t.Errorf("two chosen machines: %d %s", a.status, a.main())
+	}
 	tag := c.page("/machines/change?machine="+sshID+"&machine="+mail, "Edit 2 machines", "db-replica-03", "mail-01")
 	tag.submit("/machines/change", nil, 303, "/machines").follow("Nothing was changed")
 	tag.submit("/machines/change", url.Values{"mtags": {"ssh"}}, 303, "/machines").follow("5 machines")

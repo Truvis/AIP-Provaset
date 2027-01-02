@@ -196,7 +196,7 @@ func (s *Users) Update(ctx context.Context, p core.Principal, id string, in core
 		if err := tx.UpdateUser(ctx, u); err != nil {
 			return err
 		}
-		if before.Roles.Has(core.RoleAdmin) && !before.Disabled {
+		if before.Roles.Has(core.RoleAdmin) && !before.Disabled && !before.MustChangePassword {
 			if err := keepAdmin(ctx, tx, u); err != nil {
 				return err
 			}
@@ -229,7 +229,7 @@ func (s *Users) Delete(ctx context.Context, p core.Principal, id string) error {
 		if err := tx.DeleteUser(ctx, id); err != nil {
 			return err
 		}
-		if u.Roles.Has(core.RoleAdmin) && !u.Disabled {
+		if u.Roles.Has(core.RoleAdmin) && !u.Disabled && !u.MustChangePassword {
 			if err := keepAdmin(ctx, tx, u); err != nil {
 				return err
 			}

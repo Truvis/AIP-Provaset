@@ -43,13 +43,15 @@ func nameOf(p core.PersonRef) string {
 
 // teamPage is the data of settings-team.html.
 type teamPage struct {
-	Form       *Form
-	Fields     map[string]Field
-	New        bool
-	ID, Title  string
-	People     []Choice
-	Machines   int
-	MachinesAt string // the list of its machines
+	Form      *Form
+	Fields    map[string]Field
+	New       bool
+	ID, Title string
+	People    []Choice
+	// PeopleError stands above the people.
+	PeopleError string
+	Machines    int
+	MachinesAt  string // the list of its machines
 }
 
 func (teamPage) Place() string { return "/settings/users" }
@@ -102,7 +104,7 @@ func (s *Server) teamForm(w http.ResponseWriter, r *Request, status int, form *F
 	form.Name("towner", "owners", "the owners")
 	form.Name("ttags", "tags", "the tags")
 	form.Name("tdest", "destination", "where its messages go")
-	page := teamPage{Form: form, New: t.ID == "", ID: t.ID, Title: "Add a team", Machines: t.Machines}
+	page := teamPage{Form: form, New: t.ID == "", ID: t.ID, Title: "Add a team", Machines: t.Machines, PeopleError: form.Error("members")}
 	if !page.New {
 		page.Title = core.Visible(t.Name, core.MaxTeamName)
 		if len(t.Owners) <= 1 && len(t.Tags) == 0 { // one filter of the list says which they are

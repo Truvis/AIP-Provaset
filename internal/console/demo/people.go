@@ -449,7 +449,7 @@ func (s users) Create(ctx context.Context, p core.Principal, in core.NewUser) (c
 // lastAdmin refuses to leave the console without an admin.
 func (w *World) lastAdmin(u *user) error {
 	for _, x := range w.users {
-		if x != u && !x.Disabled && x.Roles.Has(core.RoleAdmin) {
+		if x != u && !x.Disabled && !x.MustChangePassword && x.Roles.Has(core.RoleAdmin) {
 			return nil
 		}
 	}
