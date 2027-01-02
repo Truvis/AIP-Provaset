@@ -141,7 +141,9 @@ func (w *World) finishTarget(x *scan, t *core.ScanTarget) {
 		return
 	}
 	m.LastScanAt, m.LastGoodScanAt, m.AccessCheckedAt = at, at, cmp.Or(m.AccessCheckedAt, at)
-	m.OS = cmp.Or(m.OS, "Debian 12")
+	if m.OS = cmp.Or(m.OS, "Debian 12"); m.Kind != core.AccessWeb {
+		m.VersionState = cmp.Or(m.VersionState, core.VersionFull)
+	}
 	for _, f := range w.findings {
 		if f.machine != m || f.State != core.FindingOpen {
 			continue

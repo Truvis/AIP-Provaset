@@ -130,7 +130,11 @@ func (v VersionCheck) Text() string {
 		}
 		return text
 	case v.EndOfSupport != "":
-		return ended + " Newer flaws can be missing here."
+		text := ended + " Newer flaws can be missing here."
+		if v.State == VersionPartial && v.NotCheckedN > 0 { // and what could not be compared is a gap of its own
+			text += " " + strings.ToUpper(v.gap()[:1]) + v.gap()[1:]
+		}
+		return text
 	case v.State == VersionPartial:
 		return v.gap()
 	}

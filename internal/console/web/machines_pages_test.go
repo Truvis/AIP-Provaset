@@ -48,14 +48,36 @@ func TestMachineList(t *testing.T) {
 		if seen[m.ID] {
 			t.Errorf("%s stands there twice", m.Name)
 		}
-		if seen[m.ID] = true; i > 0 && m.Standing == core.StandingNotScanned && all[i-1].Standing != core.StandingNotScanned {
-			t.Errorf("%s was not scanned and stands below %s", m.Name, all[i-1].Name)
+		// Many that were not scanned stand behind the others, or the worst one would be on page 2.
+		if seen[m.ID] = true; i > 0 && m.Standing == core.StandingRead && all[i-1].Standing != core.StandingRead {
+			t.Errorf("%s was scanned and stands below %s", m.Name, all[i-1].Name)
 		}
 	}
-	if len(all) != 500 || stands[core.StandingNotScanned] == 0 {
-		t.Fatalf("%d machines: %v", len(all), stands)
+	home, err := v.s.opts.Services.Vulnerabilities.Home(t.Context(), v.who)
+	if err != nil {
+		t.Fatal(err)
 	}
-	page := v.get("/machines").has(t, 200, "500 machines, ", num(stands[core.StandingNotScanned])+" not scanned", "1 to 25 of 500", "Add a machine", "New scan", "System", "Owner")
+	if all[0].ID != home.Machines[0].Machine.ID {
+		t.Errorf("the list begins with %s, and the dashboard says that %s is the worst", all[0].Name, home.Machines[0].Machine.Name)
+	}
+	// A few of them stand in front, where nobody overlooks them.
+	small, some := visit(t, demo.Options{Size: demo.Usual}, "j.hale"), 0
+	for _, owner := range []string{"Web", "Data", "Platform", "Office", "Payments", ""} {
+		rows := small.allMachines(core.MachineQuery{Owners: []string{owner}})
+		n := 0
+		for _, m := range rows {
+			n += btoi(m.Standing == core.StandingNotScanned)
+		}
+		if n > 0 && n <= 5 && n < len(rows) {
+			if some++; rows[0].Standing != core.StandingNotScanned {
+				t.Errorf("%q has %d that were not scanned, and begins with %s", owner, n, rows[0].Name)
+			}
+		}
+	}
+	if some == 0 {
+		t.Error("no owner has a few machines that were not scanned")
+	}
+	page := v.get("/machines").has(t, 200, "500 machines, ", num(stands[core.StandingNotScanned])+" not scanned", "1 to 25 of 500", "Add a machine", "New scan", "System", "Owner", num(stands[core.StandingNotScanned])+" machines were not scanned", "They stand at the end of this list.", "Edit all 500")
 	v.checkPage(page)
 	if n := len(listRow.FindAllString(page.Body, -1)); n != core.MachinePageSize {
 		t.Errorf("%d rows", n)
@@ -74,7 +96,7 @@ func TestMachineList(t *testing.T) {
 	if worst[model.LevelHigh] == 0 {
 		t.Errorf("the sample shows nothing: %v", worst)
 	}
-	v.get("/machines?st=not_scanned").has(t, 200, "1 to 25 of "+num(stands[core.StandingNotScanned])).hasNot(t, "Today, 05:12")
+	v.get("/machines?st=not_scanned").has(t, 200, "1 to 25 of "+num(stands[core.StandingNotScanned])).hasNot(t, "Today, 05:12", "They stand at the end")
 	v.get("/machines?page=20").has(t, 200, "476 to 500 of 500")
 	v.get("/machines?page=99").has(t, 200, "476 to 500 of 500")
 	web := v.allMachines(core.MachineQuery{Owners: []string{"Web"}})
@@ -149,6 +171,12 @@ func TestNumbersOfAMachineAgree(t *testing.T) {
 			continue
 		}
 		a := v.get(machineHref(m.ID))
+		if m.Standing != core.StandingRead && m.Severities.Total()+m.Waiting == 0 { // zeros would say that somebody has looked
+			if a.hasNot(t, "0Critical"); strings.Contains(a.Body, `<div class="mid"`) {
+				t.Errorf("%s is %s and has zeros", m.Name, m.Standing)
+			}
+			continue
+		}
 		tab := regexp.MustCompile(`aria-current="true">Vulnerabilities <span class="c">([\d,]+)</span>`).FindStringSubmatch(a.Body)
 		if want := num(m.Severities.Total() + m.Waiting); tab == nil || tab[1] != want {
 			t.Errorf("%s: its tab has %v, want %s", m.Name, tab, want)
@@ -195,9 +223,9 @@ func TestNoMachineIsCleanBySilence(t *testing.T) {
 	v.get(calm).has(t, 200, clean, "Scanned today")
 	paused := fieldsOn(v.get(calm+"/edit"), calm)
 	delete(paused, "enabled")
-	v.post(calm, paused).has(t, 200, "Saved", "Paused", "Nobody scans it: it is paused", "Last scanned today", "Nothing was open at the last good scan").hasNot(t, clean, "Scan now")
+	v.post(calm, paused).has(t, 200, "Saved", "Paused", "Nobody scans it since", "Last scanned today", "Nothing was open at the last good scan").hasNot(t, clean, "Scan now", "0Critical")
 	v.get("/machines").has(t, 200, "1 paused")
-	v.get("/machines?st=paused").has(t, 200, all[i].Name, "Paused 1")
+	v.get("/machines?st=paused").has(t, 200, all[i].Name, "Paused 1", "Last scan Today").hasNot(t, clean)
 }
 
 // A system for which the content knows nothing is as bad as a scan that failed.
@@ -413,7 +441,7 @@ func TestMachineHistory(t *testing.T) {
 	if err != nil || total <= historyScans {
 		t.Fatalf("%d scans, %v", total, err)
 	}
-	a := v.get(machineHref(id)+"/history").has(t, 200, fmt.Sprintf("%d of %d scans", historyScans, total), "No change", "New: OpenSSH is out of date", "Not scanned The scan was stopped", "Nightly scan")
+	a := v.get(machineHref(id)+"/history").has(t, 200, fmt.Sprintf("%d of %d scans", historyScans, total), noChange, "New: OpenSSH is out of date", "Not scanned The scan was stopped", "Nightly scan")
 	n := 0
 	older := regexp.MustCompile(`rel="next" href="([^"]+)"`)
 	scans := regexp.MustCompile(`<b>(Scanned|Not scanned|First scan)</b>`)
@@ -453,7 +481,7 @@ func TestLineOfAScan(t *testing.T) {
 		first  bool
 		want   []string
 	}{
-		"nothing":            {scan: scan, want: []string{"Scanned/No change"}},
+		"nothing":            {scan: scan, want: []string{"Scanned/" + noChange}},
 		"the first":          {scan: scan, first: true, want: []string{"First scan/"}},
 		"failed":             {scan: failed, things: many, want: []string{"Not scanned/" + core.ErrorKindLabel(core.ErrorLogin)}},
 		"read less":          {scan: lost, want: []string{"Scanned/", "Cannot be read any more: " + sourceName("instances.sshd") + "/"}},

@@ -214,6 +214,7 @@ func (s machines) Update(ctx context.Context, p core.Principal, id string, in co
 	if err = cmp.Or(p.Require(core.RoleOperator), err, core.CheckMachineDetails(in.Importance, in.Internet, in.Owner)); err != nil {
 		return core.Machine{}, err
 	}
+	was := m.Machine
 	if in.Name != nil {
 		if n := len([]rune(strings.TrimSpace(*in.Name))); n == 0 || n > core.MaxMachineName {
 			return core.Machine{}, core.Invalidf("name", "A name has 1 to %d characters.", core.MaxMachineName)
@@ -269,10 +270,9 @@ func (s machines) Update(ctx context.Context, p core.Principal, id string, in co
 	if in.Notes != nil {
 		m.Notes = *in.Notes
 	}
-	was := m.Machine
 	w.changeMachine(m, core.MachineBulkChange{CredentialID: in.CredentialID, Enabled: in.Enabled, Importance: in.Importance, Internet: in.Internet, Owner: in.Owner})
 	details := map[string]string{}
-	for key, x := range map[string][2]string{"owner": {was.Owner, m.Owner}, "importance": {string(was.Importance), string(m.Importance)}, "internet": {string(was.Internet), string(m.Internet)}, "credential": {was.CredentialName, m.CredentialName}, "enabled": {strconv.FormatBool(was.Enabled), strconv.FormatBool(m.Enabled)}} {
+	for key, x := range map[string][2]string{"name": {was.Name, m.Name}, "target": {was.Target, m.Target}, "tags": {strings.Join(was.Tags, ", "), strings.Join(m.Tags, ", ")}, "notes": {was.Notes, m.Notes}, "owner": {was.Owner, m.Owner}, "importance": {string(was.Importance), string(m.Importance)}, "internet": {string(was.Internet), string(m.Internet)}, "credential": {was.CredentialName, m.CredentialName}, "enabled": {strconv.FormatBool(was.Enabled), strconv.FormatBool(m.Enabled)}} {
 		if x[0] != x[1] {
 			details[key] = x[1]
 		}
