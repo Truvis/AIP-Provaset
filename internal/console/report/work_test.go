@@ -322,6 +322,19 @@ func TestWorkKeepsTheRating(t *testing.T) {
 	}
 }
 
+// TestWorkOfAPreview: a preview reads the vulnerabilities of the first machines only. The others
+// are not in its list: with a zero they would look clean.
+func TestWorkOfAPreview(t *testing.T) {
+	w := &frozen.Work{Machines: make([]frozen.WorkMachine, 3), Scanned: 3, LastScanAt: sampleNow, Cut: 2}
+	for i := range w.Machines {
+		w.Machines[i].State = frozen.WorkScanned
+	}
+	s := allText(t, drawnOf(t, core.ReportLists, w, func(d *frozen.Document) { d.Sections = []string{core.PartMachines} }))
+	if !strings.Contains(s, "host-1") || strings.Contains(s, "host-2") {
+		t.Errorf("the list of a preview: %s", s)
+	}
+}
+
 // TestWorkCut: a list that is cut says how long it is.
 func TestWorkCut(t *testing.T) {
 	w := &frozen.Work{Machines: []frozen.WorkMachine{{State: frozen.WorkScanned}}, Scanned: 1, LastScanAt: sampleNow, Total: core.MaxReportRows + 700}
