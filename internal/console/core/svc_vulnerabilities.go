@@ -32,6 +32,7 @@ type VulnService struct {
 	scans    Scans
 	notifier Notifier
 	now      func() time.Time
+	step     int // findings that one transaction decides about
 
 	// trend is the history of past days, which does not change any more.
 	trend struct {
@@ -49,7 +50,7 @@ type VulnContent interface {
 
 // NewVulnService makes the service.
 func NewVulnService(store Store, engine Engine, content VulnContent, tasks *TaskService, scans Scans, notifier Notifier, now func() time.Time) *VulnService {
-	return &VulnService{store: store, engine: engine, content: content, tasks: tasks, scans: scans, notifier: notifier, now: clock(now)}
+	return &VulnService{store: store, engine: engine, content: content, tasks: tasks, scans: scans, notifier: notifier, now: clock(now), step: atOneStep}
 }
 
 // thing is a vulnerability while it is put together.
@@ -1311,7 +1312,9 @@ func (s *VulnService) Save(ctx context.Context, p Principal, key string, in Vuln
 	if err := problems.Err(); err != nil {
 		return err
 	}
-	return s.store.Update(ctx, func(tx Tx) error {
+	var rest steps
+	again := false // what comes after all steps of a reopening
+	err := s.store.Update(ctx, func(tx Tx) error {
 		t, err := s.one(ctx, tx, key)
 		if err != nil {
 			return err
@@ -1323,17 +1326,24 @@ func (s *VulnService) Save(ctx context.Context, p Principal, key string, in Vuln
 			switch to := *in.Status; {
 			case to == VulnAccepted || to == VulnFalseAlarm:
 				if t.decided() && to != t.Status {
-					if err := s.reopen(ctx, tx, p, t, now); err != nil {
+					if rest, err = s.reopen(ctx, tx, p, t, now); err != nil {
 						return err
 					}
+					if again = len(rest) > 0; again {
+						return nil
+					}
 				}
-				return s.accept(ctx, tx, p, t, to, in.Reason, in.Until, now)
+				rest, err = s.accept(ctx, tx, p, t, to, in.Reason, in.Until, now)
+				return err
 			case t.decided():
 				if err := p.Require(RoleOperator); err != nil {
 					return err
 				}
-				if err := s.reopen(ctx, tx, p, t, now); err != nil {
+				if rest, err = s.reopen(ctx, tx, p, t, now); err != nil {
 					return err
+				}
+				if again = len(rest) > 0; again {
+					return nil
 				}
 				if t, err = s.one(ctx, tx, key); err != nil {
 					return err
@@ -1342,6 +1352,51 @@ func (s *VulnService) Save(ctx context.Context, p Principal, key string, in Vuln
 		}
 		return s.work(ctx, tx, p, t, in, now)
 	})
+	if err != nil {
+		return err
+	}
+	if err := s.finish(ctx, rest); err != nil || !again {
+		return err
+	}
+	return s.Save(ctx, p, key, in) // it is open now
+}
+
+// A decision can be about 200,000 findings: the kernels of 500 machines. In one transaction
+// that holds the database for minutes, and no scan can write its result and nobody can sign in.
+// So it goes in steps of atOneStep findings with a transaction each. What the decision is
+// about is fixed with the first step, and the audit log names it there, in one entry.
+type steps []func(ctx context.Context, tx Tx) error
+
+const atOneStep = 1000
+
+// finish does the steps after the first. It goes on when the browser has left, and when a step
+// fails because somebody else has just decided about one of its findings. A console that is
+// killed in between has decided about a part: the page shows the others as open.
+func (s *VulnService) finish(ctx context.Context, rest steps) (first error) {
+	ctx = context.WithoutCancel(ctx)
+	for _, step := range rest {
+		if err := s.store.Update(ctx, func(tx Tx) error { return step(ctx, tx) }); err != nil {
+			if first == nil {
+				first = err
+			}
+			if !errors.Is(err, ErrConflict) {
+				break
+			}
+		}
+	}
+	return first
+}
+
+// inSteps does the first part of a list now and returns the others.
+func inSteps[T any](ctx context.Context, tx Tx, step int, list []T, do func(ctx context.Context, tx Tx, part []T) error) (steps, error) {
+	var rest steps
+	for part := range slices.Chunk(list, step) {
+		rest = append(rest, func(ctx context.Context, tx Tx) error { return do(ctx, tx, part) })
+	}
+	if len(rest) == 0 {
+		return nil, nil
+	}
+	return rest[1:], rest[0](ctx, tx)
 }
 
 // work changes who does it, until when, and whether somebody has begun. Behind it is a task
@@ -1450,53 +1505,65 @@ func (s *VulnService) work(ctx context.Context, tx Tx, p Principal, t *thing, in
 
 // accept puts every open finding of a thing under an exception with one reason and one end.
 // A flaw that becomes known tomorrow is not among them: nobody has decided about it.
-func (s *VulnService) accept(ctx context.Context, tx Tx, p Principal, t *thing, to VulnStatus, reason string, until, now time.Time) error {
+func (s *VulnService) accept(ctx context.Context, tx Tx, p Principal, t *thing, to VulnStatus, reason string, until, now time.Time) (steps, error) {
 	kind := ExceptionAcceptedRisk
 	if to == VulnFalseAlarm {
 		kind = ExceptionFalseAlarm
 	}
 	if _, err := tx.EndExpiredExceptions(ctx, now, System("exceptions").Actor()); err != nil {
-		return err
+		return nil, err
 	}
 	n := 0
+	var rest steps
 	if t.decided() { // the same decision with another end
 		ids, err := tx.VulnExceptions(ctx, t.fix)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		if err := tx.ExtendExceptions(ctx, ids, ExceptionExtension{At: now, By: p.Actor(), Reason: reason, To: until.UTC()}); err != nil {
-			return err
+		longer := ExceptionExtension{At: now, By: p.Actor(), Reason: reason, To: until.UTC()}
+		if rest, err = inSteps(ctx, tx, s.step, ids, func(ctx context.Context, tx Tx, ids []string) error { return tx.ExtendExceptions(ctx, ids, longer) }); err != nil {
+			return nil, err
 		}
 		n = len(ids)
 	} else {
 		ids, err := tx.SelectedFindings(ctx, FindingSelection{Filter: new(t.fix.Filter(FindingFilter{States: []FindingState{FindingOpen}}))})
 		if err != nil {
-			return err
+			return nil, err
 		}
-		xs := make([]Exception, len(ids))
-		for i, id := range ids {
-			xs[i] = Exception{ID: NewID(), Kind: kind, Scope: ScopeFinding, FindingID: id, Reason: reason, CreatedBy: p.Actor(), CreatedAt: now, ExpiresAt: until.UTC()}
-		}
-		if n, err = tx.InsertExceptions(ctx, xs); err != nil {
+		if rest, err = inSteps(ctx, tx, s.step, ids, func(ctx context.Context, tx Tx, ids []string) error {
+			xs := make([]Exception, len(ids))
+			for i, id := range ids {
+				xs[i] = Exception{ID: NewID(), Kind: kind, Scope: ScopeFinding, FindingID: id, Reason: reason, CreatedBy: p.Actor(), CreatedAt: now, ExpiresAt: until.UTC()}
+			}
+			made, err := tx.InsertExceptions(ctx, xs)
+			n += made
 			return err
+		}); err != nil {
+			return nil, err
+		}
+		if len(rest) > 0 {
+			n = len(ids) // those of the other steps are not made yet
 		}
 	}
 	e := p.Entry(now, ActionVulnAccept, Object{Kind: "vulnerability", ID: t.Key, Name: t.Name})
 	e.Details = map[string]string{"kind": string(kind), "findings": strconv.Itoa(n), "until": until.UTC().Format(time.RFC3339), "reason": reason}
-	return tx.AddAudit(ctx, e)
+	return rest, tx.AddAudit(ctx, e)
 }
 
-func (s *VulnService) reopen(ctx context.Context, tx Tx, p Principal, t *thing, now time.Time) error {
+func (s *VulnService) reopen(ctx context.Context, tx Tx, p Principal, t *thing, now time.Time) (steps, error) {
 	ids, err := tx.VulnExceptions(ctx, t.fix)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if err := tx.EndExceptions(ctx, ids, EndRevoked, p.Actor(), now); err != nil {
-		return err
+	rest, err := inSteps(ctx, tx, s.step, ids, func(ctx context.Context, tx Tx, ids []string) error {
+		return tx.EndExceptions(ctx, ids, EndRevoked, p.Actor(), now)
+	})
+	if err != nil {
+		return nil, err
 	}
 	e := p.Entry(now, ActionVulnReopen, Object{Kind: "vulnerability", ID: t.Key, Name: t.Name})
 	e.Details = map[string]string{"exceptions": strconv.Itoa(len(ids))}
-	return tx.AddAudit(ctx, e)
+	return rest, tx.AddAudit(ctx, e)
 }
 
 func (s *VulnService) CheckAgain(ctx context.Context, p Principal, key string) (Scan, error) {
@@ -1676,7 +1743,8 @@ func (s *VulnService) AnswerAsked(ctx context.Context, p Principal, key, id stri
 		return err
 	}
 	now := s.now()
-	return s.store.Update(ctx, func(tx Tx) error {
+	var rest steps
+	err = s.store.Update(ctx, func(tx Tx) error {
 		q, err := tx.Request(ctx, id)
 		if err != nil {
 			return err
@@ -1696,7 +1764,7 @@ func (s *VulnService) AnswerAsked(ctx context.Context, p Principal, key, id stri
 			if err := CheckExceptionTerms(q.Text, q.Until, now); err != nil {
 				return err
 			}
-			if err := s.accept(ctx, tx, p, t, VulnAccepted, q.Text, q.Until, now); err != nil {
+			if rest, err = s.accept(ctx, tx, p, t, VulnAccepted, q.Text, q.Until, now); err != nil {
 				return err
 			}
 		}
@@ -1711,6 +1779,10 @@ func (s *VulnService) AnswerAsked(ctx context.Context, p Principal, key, id stri
 		e.Details = map[string]string{"accepted": yesNo(yes)}
 		return tx.AddAudit(ctx, e)
 	})
+	if err != nil {
+		return err
+	}
+	return s.finish(ctx, rest)
 }
 
 // ---------- links from before design A ----------
