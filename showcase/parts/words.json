@@ -1,0 +1,540 @@
+{
+ "state": "<div><b>You can install this today</b>The new console, scans over SSH, and version data that a script makes on your machine.</div><div><b>Built, and not in that version yet</b>What each flaw takes on the machine, and harmless tests. The daily agent waits for its key, a rule on GitHub and the owner's yes.</div><div><b>Answers are read for one system only</b>Debian 13 on x86-64. A new kernel has to be read again: 6.12.124-1 gives 1 Yes and 602 Not checked, of 748. Other systems get mostly Not checked or Only if.</div><div><b>Not tried on real machines</b>Windows that people use, network devices (only simulators and VyOS), and the answers on Ubuntu, Red Hat and ARM.</div>",
+ "lead": {
+  "key": "one-1440-light",
+  "name": "One vulnerability",
+  "text": "One update closes 1,081 of its 1,178 CVEs, and 97 wait for Debian. Until then a setting helps.",
+  "cut": [
+   256,
+   598,
+   852
+  ],
+  "phone": [
+   272,
+   600,
+   490
+  ],
+  "beside": "one-390-light"
+ },
+ "screens": [
+  {
+   "id": "decides",
+   "name": "Who decides",
+   "line": "How many, how late, and what needs a yes.",
+   "cards": [
+    [
+     "dashboard-1440-light",
+     "Dashboard",
+     "what to fix first, and what is late",
+     "half",
+     [
+      244,
+      72,
+      740
+     ],
+     [
+      254,
+      262,
+      440
+     ]
+    ],
+    [
+     "summary-1440-light",
+     "Management summary",
+     "how many, whether it gets better, and what it needs",
+     "half",
+     [
+      650,
+      478,
+      720
+     ],
+     [
+      676,
+      486,
+      440
+     ]
+    ]
+   ],
+   "also": []
+  },
+  {
+   "id": "engineer",
+   "name": "The engineer",
+   "line": "One row is one thing to fix, never one CVE.",
+   "cards": [
+    [
+     "list-1180-light",
+     "The list",
+     "16 rows for 41 machines, late ones first",
+     "half",
+     [
+      248,
+      74,
+      668
+     ],
+     [
+      254,
+      236,
+      440
+     ]
+    ],
+    [
+     "machines-1180-light",
+     "Machines",
+     "the worst on top, and which were not scanned",
+     "half",
+     [
+      248,
+      74,
+      710
+     ],
+     [
+      254,
+      78,
+      440
+     ]
+    ],
+    [
+     "software-1180-light",
+     "Software",
+     "each package, its version, and whether it is in use",
+     "half",
+     [
+      250,
+      268,
+      660
+     ],
+     [
+      254,
+      262,
+      460
+     ]
+    ],
+    [
+     "services-1180-light",
+     "What is open here",
+     "below the services and ports: the settings that flaws need",
+     "half",
+     [
+      250,
+      926,
+      700
+     ],
+     [
+      254,
+      926,
+      440
+     ]
+    ],
+    [
+     "log-1440-light",
+     "Log of a scan",
+     "what was not read, and what repairs that",
+     "third",
+     [
+      434,
+      484,
+      560
+     ],
+     [
+      434,
+      500,
+      440
+     ]
+    ],
+    [
+     "newscan-1440-light",
+     "New scan",
+     "now, later, or again and again",
+     "third",
+     [
+      250,
+      116,
+      560
+     ],
+     [
+      254,
+      300,
+      440
+     ]
+    ],
+    [
+     "scans-1180-light",
+     "Scans",
+     "plans on top, then what is done",
+     "third",
+     [
+      246,
+      74,
+      600
+     ],
+     [
+      254,
+      78,
+      440
+     ]
+    ]
+   ],
+   "also": [
+    [
+     "scan-1180-light",
+     "A scan that runs"
+    ],
+    [
+     "machine-1180-light",
+     "One machine"
+    ],
+    [
+     "history-1180-light",
+     "Its history"
+    ]
+   ]
+  },
+  {
+   "id": "fixes",
+   "name": "The team that fixes",
+   "line": "Its own list, with a date and the command.",
+   "cards": [
+    [
+     "mine-1180-light",
+     "My list",
+     "the same list, for one person",
+     "half",
+     [
+      248,
+      172,
+      668
+     ],
+     [
+      254,
+      278,
+      440
+     ]
+    ],
+    [
+     "work-1440-light",
+     "Work list",
+     "the same as PDF, Word or Excel, with the commands",
+     "half",
+     [
+      650,
+      472,
+      680
+     ],
+     [
+      676,
+      474,
+      440
+     ]
+    ]
+   ],
+   "also": []
+  },
+  {
+   "id": "runs",
+   "name": "Who runs Provaset",
+   "line": "Nearly all of it is in Settings. Reviewer and auditor see their own part.",
+   "cards": [
+    [
+     "add-1440-light",
+     "Add a machine",
+     "Linux, Windows, a web address or a disk",
+     "third",
+     [
+      250,
+      170,
+      620
+     ],
+     [
+      254,
+      186,
+      440
+     ]
+    ],
+    [
+     "discovery-1180-light",
+     "Discovery",
+     "new addresses in your networks",
+     "third",
+     [
+      462,
+      76,
+      560
+     ],
+     [
+      462,
+      126,
+      440
+     ]
+    ],
+    [
+     "logins-1180-light",
+     "Logins and keys",
+     "where a login is refused",
+     "third",
+     [
+      462,
+      438,
+      580
+     ],
+     [
+      462,
+      438,
+      440
+     ]
+    ],
+    [
+     "content-1180-light",
+     "Detection content",
+     "who approved it, switch for tests",
+     "third",
+     [
+      462,
+      76,
+      700
+     ],
+     [
+      462,
+      330,
+      690
+     ]
+    ],
+    [
+     "review-1440-light",
+     "Review of a check",
+     "14 questions, then approve or reject",
+     "third",
+     [
+      250,
+      1196,
+      620
+     ],
+     [
+      254,
+      1200,
+      440
+     ]
+    ],
+    [
+     "audit-1180-light",
+     "Audit log",
+     "who did what, and when",
+     "third",
+     [
+      462,
+      76,
+      710
+     ],
+     [
+      462,
+      210,
+      440
+     ]
+    ]
+   ],
+   "also": [
+    [
+     "hostkey-1440-light",
+     "A changed host key"
+    ],
+    [
+     "users-1180-light",
+     "Users and teams"
+    ],
+    [
+     "due-1180-light",
+     "Due dates"
+    ]
+   ]
+  }
+ ],
+ "alone": {
+  "dashboard-1440-dark": "Dashboard, dark",
+  "list-390-light": "The list on a phone",
+  "one-390-light": "One vulnerability on a phone",
+  "scan-390-light": "A scan that runs, on a phone",
+  "stop-1440-light": "Stop all scans"
+ },
+ "cuts": {
+  "dashboard-1440-dark": [
+   [
+    244,
+    72,
+    740
+   ],
+   [
+    254,
+    262,
+    440
+   ]
+  ],
+  "stop-1440-light": [
+   [
+    0,
+    80,
+    640
+   ],
+   [
+    254,
+    104,
+    440
+   ]
+  ]
+ },
+ "roles": [
+  [
+   "See all machines, findings, scans and reports",
+   1,
+   1,
+   1,
+   1,
+   1,
+   1
+  ],
+  [
+   "Work on a finding: status, comment, scan again",
+   0,
+   "own team",
+   1,
+   0,
+   0,
+   1
+  ],
+  [
+   "Accept a risk, or call it a false alarm",
+   "asks",
+   "asks",
+   1,
+   "asks",
+   "asks",
+   1
+  ],
+  [
+   "Add machines, scan, plan, make reports",
+   0,
+   0,
+   1,
+   0,
+   0,
+   1
+  ],
+  [
+   "Discovery, and a first host key",
+   0,
+   0,
+   1,
+   0,
+   0,
+   1
+  ],
+  [
+   "Stop all scans, and lift it",
+   0,
+   0,
+   1,
+   0,
+   0,
+   1
+  ],
+  [
+   "Logins, users, due dates, unusual tests",
+   0,
+   0,
+   0,
+   0,
+   0,
+   1
+  ],
+  [
+   "Read the audit log",
+   0,
+   0,
+   0,
+   0,
+   1,
+   1
+  ],
+  [
+   "Approve or reject a check",
+   0,
+   0,
+   0,
+   1,
+   0,
+   0
+  ]
+ ],
+ "bars": [
+  [
+   "Before",
+   "1,191 findings, kernel 6.12.122-1",
+   [
+    0,
+    833,
+    232,
+    0,
+    126
+   ]
+  ],
+  [
+   "With the settings read",
+   "the same 1,191, as root",
+   [
+    106,
+    99,
+    337,
+    68,
+    581
+   ]
+  ],
+  [
+   "With the newer kernel 6.12.124-1",
+   "748 findings of a second machine, until its flaws are read again",
+   [
+    1,
+    602,
+    105,
+    9,
+    31
+   ]
+  ]
+ ],
+ "numbers": [
+  [
+   "8,146 to 23",
+   "flaws of a Debian 13 that is long without updates, as lines to fix: updates, settings, and packages that wait for the vendor",
+   "docs/CHANGELOG.md"
+  ],
+  [
+   "1,058 of 1,867",
+   "flaws on CISA's list of attacked ones are found, on machines that the test makes",
+   "docs/ATTACKED_FIRST.md"
+  ],
+  [
+   "94 of 140",
+   "conditions of Debian 13 are proven. The others never say Protected",
+   "pipeline/provaforge/data/applies/debian-13.jsonl"
+  ],
+  [
+   "323 commands",
+   "and 3.9 MB for one scan of a Debian 13 with 364 packages",
+   "docs/CHANGELOG.md"
+  ],
+  [
+   "9.6 million",
+   "rows of version data for Linux, made in 31 minutes",
+   "docs/REVIEW.md"
+  ],
+  [
+   "0 of 49",
+   "false releases got a signature in our own attack. Before the repair it was 14",
+   "docs/REVIEW.md"
+  ],
+  [
+   "1,044",
+   "findings came through the update from version 1 unchanged",
+   "docs/REVIEW.md"
+  ]
+ ],
+ "made": "<p>Made on 2 January 2027. No person has read and approved a check or version data yet.</p><p>Pictures: sample data, one build of branch <code>all</code> b96198a0. On log-01 the answers come from a real scan, or from a flaw of the same kind. Installable today: <code>main</code> 8d1339a5.</p>"
+}

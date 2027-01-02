@@ -39,11 +39,14 @@ Each job is a chain of agents. What had finished is in `results/`, one file for 
 7. **Update the test machine** (the owner has said yes to every stage): backup first, then `scripts/update-console.sh`.
    **New on 1 January 2027, wanted by the owner:** checks with real tests (branch `real-tests`, begun), and the agent that builds checks every day as a scheduled task (`builder/DECISIONS.md`, on top of `forge` and `real-tests`).
    State on 1 January, 22:20 UTC: `daily-builder` 79658b97 is built with one dry run (`builder/REPORT.md`), `real-tests` c41f7da6 too. Both are attacked and repaired now. After that one independent dry run, then into `simple`. The scheduled task is not switched on: the owner says yes first and makes the two signing keys.
-   **State on 2 January, 04:20 UTC. Two tracks, then one join:**
-   - Console: `simple` 72592e1e holds every area (Vulnerabilities, Machines, Settings, Scans, Reports), each looked at by fresh eyes and repaired, green on GitHub. Only the last repairs of Machines are missing (`a-machines`). The long scripts that drive the console against real machines are made to run in `lab-e2e` and `lab-browser`.
-   - The rest: `back` holds all data, Windows, "does it apply here?" and the harmless tests. Three agents doubt the join now, then it is repaired. `ci-more` (from `back`) has the repaired lab and the tests of the Windows set-up, all green with the end-to-end run. `real-tests` 28a8cfdb has twelve proven tests.
-   - `daily-builder` has all its repairs joined and is attacked once more.
-   - Then: `back`, `ci-more`, `lab-e2e` and `daily-builder` into `simple`, one agent as the owner on real machines, an update from version 1, a second dry run of the daily agent, pull request to `main`, merge when green. Full suites run on GitHub: `scripts-of-the-work/ci.sh BRANCH`.
+   **State on 2 January, 06:20 UTC.** The owner wants finished work on `main` piece by piece, not one merge at the end.
+   - `main` 8d1339a5 has the whole new console (pull requests 5 and 6), and GitHub published the image from it. Its migrations are frozen.
+   - `back`: all data, Windows, "does it apply here?", harmless tests. Three agents doubted the join (18 findings and more), the repair runs in `back` itself.
+   - `all`: `back` + `ci-more` + `daily-builder` f18cf631 (all repairs done, green on GitHub), being joined now.
+   - `carry`: the answers for Debian's kernel 6.12.124-1, and the way that carries them over by itself for each new build. Without it most kernel answers say "Not checked" on an updated machine.
+   - `lab-e2e`, `lab-browser`: the long scripts against real machines, being made to run.
+   - Then: `all`, `carry`, `lab-e2e` to `main`; one real trial day of the daily agent in the cloud (no rule for `main` yet, so it merges nothing); "Restart needed" for programs; README with pictures; update of the test machine.
+   - The private page with all screens and flows is made from `showcase/` (build.py, pictures by shots.js). The owner has its link; it gets new pictures at the end.
    - Left for the owner: old templates in `internal/console/web/templates/pages/machines/` that nothing uses (a safety check refused to delete them).
    The owner has approved the look of the first pages. `a-machines` and `a-settings` are being built from `simple`, then `a-scans` and `a-reports`. The owner wants everything built and then merged to `main`.
 8. Afterwards: detection engine round two (lab recipes for MongoDB, Apache, Postfix and kernel modules; a second blind trial with new readers and flaws), reading the next packages for "Does it apply here?" (first the attacked ones), the README with real pictures, the page with all designs and flows.

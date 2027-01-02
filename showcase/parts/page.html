@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How Provaset works</title>
+<meta name="claude:search" content="A page that shows the screens and the logic of Provaset, a vulnerability scanner with a web console. One picture of the whole, what is there today and what is not, the screens by who uses them with a full size view, flow drawings such as one scan, the five answers, a harmless test and the life of a finding, and measured numbers. White and deep blue, light and dark.">
+<style>
+{{style}}
+</style>
+</head>
+<body>
+{{icons}}
+<header class="bar"><div class="wrap"><span class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#fff"/><g transform="translate(4 3.5) scale(.76)" fill="none" stroke="#0f479f" stroke-width="3.6"><path d="M7 27V5h10a7 7 0 0 1 0 14H12"/><circle cx="24.5" cy="25" r="2.6" fill="#0f479f" stroke="none"/></g></svg><span>Provaset</span></span>
+<nav aria-label="Sections"><a href="#whole">The whole</a><a href="#screens">Screens</a><a href="#flows">Flows</a><a href="#numbers">Numbers</a></nav></div></header>
+
+<main>
+<section class="band blue hero" id="whole"><div class="wrap">
+<h1>How Provaset works</h1>
+<p class="lead">It logs in once, reads versions and settings, and says what to fix first. It attacks nothing.</p>
+<div class="flow gut" style="--c:5" data-e="w1 w2;w1 w3|;w3 w4;w2 w7|signed|g;w4 w7|signed|g;w5 w6;w6 w8;w8 w7|signed;w7 w9|logs in;w9 w10|what was read|e;w10 who||u" role="group" aria-label="Vendor lists and attacked flaws become signed content, today by a script on your machine, later over two keys at GitHub. The console logs in to a machine, gives one of five answers, and shows it to four kinds of people">
+<a class="n" id="w1" style="--a:1/1/3/2" href="#versions"><b>Vendor lists</b><span>Debian, Red Hat, Microsoft and others: which version repairs which flaw</span></a>
+<div class="n r" id="w2" style="--a:1/2/2/4"><b>A script on your machine <span class="tag now">Today</span></b><span>Makes the version data and signs it</span></div>
+<a class="n r" id="w3" style="--a:2/2" href="#versions"><b>One person approves</b><span class="tag">Built, not run yet</span></a>
+<a class="n rr" id="w4" style="--a:2/3" href="#keys"><b>Key for releases</b><span>Kept by the owner, offline</span></a>
+<a class="n" id="w5" style="--a:3/1" href="#daily"><b>Attacked flaws</b><span>CISA's list, new ones first</span></a>
+<a class="n r" id="w6" style="--a:3/2" href="#daily"><b>Daily agent</b><span>Builds checks and tests in a lab</span><span class="tag">Not switched on yet</span></a>
+<a class="n rr" id="w8" style="--a:3/3" href="#keys"><b>Key that may only add</b><span>Kept at GitHub. Can take nothing away</span></a>
+<a class="n core" id="w7" style="--a:1/4/4/5" href="#screens"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0f479f"/><g transform="translate(4 3.5) scale(.76)" fill="none" stroke="#fff" stroke-width="3.6"><path d="M7 27V5h10a7 7 0 0 1 0 14H12"/><circle cx="24.5" cy="25" r="2.6" fill="#fff" stroke="none"/></g></svg><b>The console</b><span>One container in your network. It takes only what is signed, and sends nothing out but the mails and messages that you set up.</span></a>
+<a class="n" id="w9" style="--a:1/5" href="#scan"><b>Your machine</b><span>Packages, kernel, what runs, ports, settings</span></a>
+<a class="n" id="w10" style="--a:2/5/4/6" href="#applies"><b>Does it apply here?</b><span class="five"><i>{{i:i-a-yes}}Yes</i><i>{{i:i-a-unk}}Not checked</i><i>{{i:i-a-if}}Only if</i><i>{{i:i-a-prot}}Protected</i><i>{{i:i-a-off}}Not in use</i></span></a>
+<div class="who n" id="who" style="--a:4/1/5/6"><a href="#decides"><b>Who decides</b><span>How many, how late</span></a><a href="#engineer"><b>The engineer</b><span>What, where, and how to fix it</span></a><a href="#fixes"><b>The team that fixes</b><span>Its own list, with dates</span></a><a href="#runs"><b>Who runs Provaset</b><span>Logins, content, users</span></a></div>
+</div></div></section>
+
+<section class="state" aria-label="What is there, and what is not"><div class="wrap">{{state}}</div></section>
+
+<section class="band" id="screens"><div class="wrap">
+<div class="h"><h2>The screens, by who uses them</h2><p>Sample data. A click opens the whole page.</p></div>
+{{screens}}
+<div class="grp" id="modes"><h3>Dark, and on a phone</h3><div class="cards mix"><figure class="half">{{pic:dashboard-1440-dark}}<figcaption><b>Dashboard:</b> each person chooses light or dark</figcaption></figure><figure class="ph">{{pic:list-390-light}}<figcaption><b>The list</b></figcaption></figure><figure class="ph">{{pic:scan-390-light}}<figcaption><b>A scan that runs</b></figcaption></figure></div></div>
+</div></section>
+
+<section class="band grey" id="flows"><div class="wrap">
+<div class="h"><h2>The flows</h2></div>
+<nav class="index" aria-label="Flows"><a href="#scan">One scan</a><a href="#applies">Does it apply here?</a><a href="#test">A harmless test</a><a href="#life">The life of a finding</a><a href="#daily">The daily agent</a><a href="#stop">Stop and pace</a><a href="#versions">Version data</a><a href="#keys">Two keys</a><a href="#roles">Roles</a></nav>
+
+<article class="fl" id="scan"><h3>A scan logs in once, reads, and leaves</h3>
+<div class="flow gut" style="--c:5" data-e="s1 s2;s2 s3|No|x;s2 s4|Yes|y;s4 s3|No answer, refused or cut off|xg;s4 s5;s5 s6">
+<div class="n" id="s1" style="--a:1/1"><b>A scan starts</b><span>By a person or a plan. Four machines at a time</span></div>
+<div class="n d" id="s2" style="--a:1/2"><b>Is it the host key that a person approved?</b></div>
+<div class="n out r" id="s3" style="--a:2/2/3/4"><b>Not scanned</b><span>Nothing of this scan counts. All findings stay as they are</span></div>
+<div class="n" id="s4" style="--a:1/3"><b>One login, read only</b><span>Packages, kernel, what runs, ports, settings</span></div>
+<div class="n" id="s5" style="--a:1/4"><b>Compare</b><span>Versions with the vendor lists. For open flaws: settings and harmless tests</span></div>
+<div class="n good" id="s6" style="--a:1/5"><b>New, still open, fixed</b><span>Each with the value that was read</span></div>
+</div>
+<ul class="never"><li>Never</li><li>{{i:i-close}}installs an update</li><li>{{i:i-close}}changes a setting</li><li>{{i:i-close}}starts or stops a service</li><li>{{i:i-close}}guesses a password</li><li>{{i:i-close}}runs exploit code</li></ul>
+</article>
+
+<article class="fl" id="applies"><h3>Does it apply here? The first line that fits counts</h3>
+<p class="say">No answer closes a finding or lowers its rating.</p>
+<div class="two"><div class="lad">
+<div class="n d"><b>The version has the flaw. What else does it take, and is that here?</b></div>
+<ol>
+<li><span>A harmless test, read by a person, found the door open. A door is one thing that an attacker needs, such as a setting</span><span class="ans a0">{{i:i-a-yes}}Yes</span></li>
+<li><span>A test that nobody has read found it open</span><span class="ans a0">{{i:i-a-yes}}<span>Yes<small>Not checked, when a setting says no</small></span></span></li>
+<li><span>Something is missing, and it is proven that this stops it</span><span class="ans a3">{{i:i-a-prot}}<span>Protected<small>or Not in use</small></span></span></li>
+<li><span>Something is missing, and nobody has proven that this is enough</span><span class="ans a2">{{i:i-a-if}}Only if</span></li>
+<li><span>Something could not be read, or nobody has studied this flaw yet</span><span class="ans a1">{{i:i-a-unk}}Not checked</span></li>
+<li><span>Somebody has to do something, such as open a strange file</span><span class="ans a2">{{i:i-a-if}}Only if</span></li>
+<li><span>Everything is there</span><span class="ans a0">{{i:i-a-yes}}Yes</span></li>
+</ol></div>
+<div class="real"><h4>A real one: CVE-2026-157692</h4><p>One Debian 13, 2 January 2027, times in UTC</p>
+<table class="cond"><thead><tr><td></td><th>What it takes</th><th>Read at 03:25</th></tr></thead><tbody>
+<tr><td>{{i:i-c-y}}</td><td>The fix is missing</td><td><code>6.12.124-1</code></td></tr>
+<tr><td>{{i:i-c-y}}</td><td>Somebody here is not root</td><td>1 account</td></tr>
+<tr><td>{{i:i-c-y}}</td><td>Accounts may use io_uring</td><td><code>kernel.<wbr>io_uring_<wbr>disabled 0</code></td></tr></tbody></table>
+<p class="turn a0">{{i:i-a-yes}}Yes</p>
+<table class="cond"><thead><tr><td></td><th>Somebody set it to 2</th><th>Read at 03:35</th></tr></thead><tbody><tr class="off"><td>{{i:i-c-p}}</td><td>Accounts may use io_uring</td><td><code>kernel.<wbr>io_uring_<wbr>disabled 2</code></td></tr></tbody></table>
+<p class="turn a3">{{i:i-a-prot}}Protected</p>
+<p class="src">For this trial, what was read about 6.12.122-1 was called good for this kernel.</p></div>
+<ul class="more"><li><span class="ans a2">{{i:i-a-if}}Only if</span><span><b>wget</b>, CVE-2021-31879: somebody runs it with a login, and is sent elsewhere</span></li><li><span class="ans a4">{{i:i-a-off}}Not in use</span><span><b>Kernel</b>, CVE-2026-23152: there is no card for Wi-Fi</span></li><li><span class="ans a1">{{i:i-a-unk}}Not checked</span><span><b>cryptsetup</b>, CVE-2026-154191: not running, but used in the last weeks</span></li></ul></div>
+</article>
+
+<article class="fl" id="test"><h3>A harmless test only asks whether the door is open <span class="tag">None delivered yet</span></h3>
+<div class="flow gut" style="--c:5" data-e="t1 t2;t2 t3|Yes|y;t2 t4|No|x;t3 t5||g;t4 t5||g;t5 t6;t5 t7;t5 t8">
+<div class="n" id="t1" style="--a:2/1"><b>An open flaw with a test</b></div>
+<div class="n d" id="t2" style="--a:2/2"><b>Is it an ordinary question?</b><span>The scanner decides, not the file</span></div>
+<div class="n r" id="t3" style="--a:1/3"><b>Tests that ask: on by default</b><span>A hello, a ping, one system call</span></div>
+<div class="n out r" id="t4" style="--a:3/3"><b>Tests with unusual input: off</b><span>An admin switches them on. Only those that a person has read</span></div>
+<div class="n" id="t5" style="--a:2/4"><b>Guards</b><span>Not where it would raise an alarm or load something. At most 24 tests in 60 seconds</span></div>
+<div class="n good r" id="t6" style="--a:1/5"><b>Open</b><span>The answer gets more urgent</span></div>
+<div class="n r" id="t7" style="--a:2/5"><b>Shut</b><span>Changes nothing else</span></div>
+<div class="n r" id="t8" style="--a:3/5"><b>No clear answer</b><span>The answer stays as it was</span></div>
+</div>
+<div class="figs"><div><b>12</b><span>tests for 33 flaws, all ask</span></div><div><b>60</b><span>states of lab machines, all as expected</span></div><div><b>5,000 of 5,000</b><span>same answers, 200 in a row for each</span></div><div><b>0</b><span>alarming log lines</span></div></div>
+</article>
+
+<article class="fl" id="life"><h3>Fixed is what a scan has read, never what somebody clicks</h3>
+<div class="flow gut life" style="--c:4;--gx:80px" data-e="l1 l2;l1 l8;l1 l3|nobody has it;l2 l3||g;l8 l3|on its day|g;l3 l4|Repaired|y;l3 l10;l3 l5;l4 l7|a later scan finds it again|t;l7 l1||w;l5 l3|the next scan|bg">
+<div class="n" id="l1" style="--a:2/1"><b>New</b><span>Its due date follows from severity and attacks</span></div>
+<div class="n r" id="l2" style="--a:1/2"><b>Assigned</b><span>To a person or a team. A date that a person sets stays while it is open</span></div>
+<div class="n r" id="l8" style="--a:3/2"><b>Risk accepted, or false alarm</b><span>A reason and a last day, one year at most. Back earlier when it gets worse, a false alarm also when the check changes</span></div>
+<div class="n d" id="l3" style="--a:1/3/4/4"><b>What does the next scan read?</b></div>
+<div class="n good r" id="l4" style="--a:1/4"><b>Fixed</b><span>The repaired version, or the program is gone</span></div>
+<div class="n rr" id="l7" style="--a:1/1"><b>Back again</b><span>Keeps its history and gets a new date</span></div>
+<div class="n r" id="l10" style="--a:2/4"><b>Ruled out</b><span>The vendor says now: not affected. The list shows it under Fixed</span></div>
+<div class="n r" id="l5" style="--a:3/4"><b>Still open</b><ul><li>The old version is there</li><li><strong>Restart missing:</strong> a kernel stays open until the new one runs. Other programs count as fixed even while the old one still runs</li><li><strong>Not scanned:</strong> nothing was read</li></ul></div>
+</div></article>
+
+<article class="fl" id="daily"><h3>The daily agent: what fails at one gate is not published <span class="tag">Not switched on yet</span></h3>
+<div class="flow" style="--c:6;--g:38px" data-e="a1 a2;a2 a3;a3 a4;a4 a5;a5 a6|Yes|y;a6 a7;a2 a8|No|xw;a3 a8|No|xw;a4 a8|No|xw;a5 a8|No|x">
+<div class="n" id="a1" style="--a:1/1"><b>At most six flaws</b><span>New in CISA's list, exploited in a report, with a harmless test, due again</span></div>
+<div class="n" id="a2" style="--a:1/2"><b>Two readers</b><span>Each alone. A third only where they differ</span></div>
+<div class="n" id="a3" style="--a:1/3"><b>Lab</b><span>Open, shut, repaired, and open without the flaw</span></div>
+<div class="n" id="a4" style="--a:1/4"><b>Attack</b><span>Another agent tries to make an open machine look safe</span></div>
+<div class="n d" id="a5" style="--a:1/5"><b>Does all of it pass?</b><span>Code makes it again</span></div>
+<div class="n out r" id="a8" style="--a:2/2/3/6"><b>Put off, with the reason written down</b><span>Back after 90 days, or when what it lacked is there</span></div>
+<div class="n" id="a6" style="--a:1/6"><b>GitHub checks</b><span>Merged when all is green</span></div>
+<div class="n good" id="a7" style="--a:2/6"><b>Published</b><span>"Made automatically, not reviewed"</span></div>
+</div>
+<p class="say after">Once a week a second run opens old checks again and takes out what users found wrong.</p></article>
+
+<article class="fl" id="stop"><h3>Stop ends every contact in less than a second</h3>
+<div class="goes"><div><ol class="time"><li><span class="t">At once</span><span>No new connection to a machine</span></li><li><span class="t">0.7 s</span><span>What is still open is cut</span></li><li><span class="t">Holds</span><span>Also after a restart. Everybody sees why</span></li><li><span class="t">Lifted</span><span>By a person. Plans go on at their next time</span></li></ol>
+<h4>How gentle a scan over SSH is</h4>
+<dl class="pace"><div><dt>Gentle<small>the first choice</small></dt><dd><div class="beat" aria-hidden="true">{{beat:1,9,8}}</div>Rests 9 times as long as a command took, 10 seconds at most</dd></div>
+<div><dt>Normal</dt><dd><div class="beat" aria-hidden="true">{{beat:3,7,8}}</div>2.3 times, 1 second at most</dd></div>
+<div><dt>Fast</dt><dd><div class="beat" aria-hidden="true">{{beat:1,0,8}}</div>No rests. For one scan, never for one that repeats</dd></div></dl></div>
+<figure>{{pic:stop-1440-light}}<figcaption><b>Stop</b> is on every page while a scan runs</figcaption></figure></div></article>
+
+<div class="folds">
+<details class="fold" id="versions"><summary><h3>Version data: one person looks at one page, then it is signed</h3><span class="tag">Built, not run yet</span></summary>
+<div class="flow" style="--c:5" data-e="v1 v2;v2 v3;v3 v4|No|x;v3 v5|Yes|y;v5 v6">
+<div class="n" id="v1" style="--a:1/1"><b>Vendor lists</b><span>Debian, Ubuntu, Red Hat, SUSE, Alpine, Microsoft, makers of devices and programs</span></div>
+<div class="n" id="v2" style="--a:1/2"><b>Code compares</b><span>No AI. It stops when more changed than usual, or when 20 rows of one kind could hide a flaw</span></div>
+<div class="n d" id="v3" style="--a:1/3"><b>Does this page look right to you?</b><span>One person, by name. Ten rows to open and compare</span></div>
+<div class="n out r" id="v4" style="--a:2/3"><b>It stays out</b><span>The data in use goes on</span></div>
+<div class="n" id="v5" style="--a:1/4"><b>Signed</b><span>With the key for releases, and only what that person approved</span></div>
+<div class="n good" id="v6" style="--a:1/5"><b>In the console</b><span>Never an older one. A bad file costs itself, and the last good copy stays</span></div>
+</div></details>
+
+<details class="fold" id="keys"><summary><h3>Two keys: the one that works by itself can hide nothing</h3></summary>
+<div class="keys">
+<div class="key"><div class="kp" aria-hidden="true"><svg viewBox="0 0 230 78" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="38" cy="39" r="31"/><path d="M70 39h152M222 39v28M198 39v20M174 39v28M150 39v20"/></svg></div><h4>Key for releases</h4><dl>
+<div class="r2"><dt>Kept</dt><dd>By the owner, offline. At GitHub only behind the yes of a person</dd></div>
+<div class="r2"><dt>Signs</dt><dd>Version data, and checks that a person has read</dd></div>
+<div class="r2"><dt>May say</dt><dd>Everything, also "Protected" and "not affected"</dd></div>
+<div class="r2 thief"><dt>A thief could</dt><dd>Hide a flaw or invent one, on every scanner</dd></div></dl></div>
+<div class="key add"><div class="kp" aria-hidden="true"><svg viewBox="0 0 230 78" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="30" cy="39" r="22"/><path d="M53 39h88M141 39v22"/></svg></div><h4>Key that may only add</h4><dl>
+<div class="r2"><dt>Kept</dt><dd>At GitHub. It works by itself after the checks there</dd></div>
+<div class="r2"><dt>Signs</dt><dd>What the daily agent makes</dd></div>
+<div class="r2"><dt>May say</dt><dd>One more finding, or a more urgent answer</dd></div>
+<div class="r2 thief"><dt>A thief could</dt><dd>Raise false alarms, each marked as not reviewed. Hide nothing</dd></div></dl></div>
+</div>
+<p class="src">What no key stops: whoever can merge into <code>main</code> can change the scanner. A rule for <code>main</code> and an account of its own for the agent are still to be made.</p></details>
+
+<details class="fold" id="roles"><summary><h3>Six roles: everybody sees the same numbers, few may change things</h3></summary>
+<div class="scroll"><table class="may"><thead><tr><td></td><th scope="col">Viewer<small>Management</small></th><th scope="col">Contributor<small>Team that fixes</small></th><th scope="col">Operator<small>Engineer</small></th><th scope="col">Reviewer<small>Reads checks</small></th><th scope="col">Auditor<small>Audit</small></th><th scope="col">Admin<small>Runs Provaset</small></th></tr></thead><tbody>{{roles}}</tbody></table></div></details>
+</div>
+</div></section>
+
+<section class="band" id="numbers"><div class="wrap">
+<div class="h"><h2>1,191 findings on one machine, and 106 are a clear yes</h2><p>Debian 13 with kernel 6.12.122-1, the only build that was read.</p></div>
+<div class="bars">{{bars}}</div>
+<ul class="leg"><li><i class="s0"></i>Yes</li><li><i class="s1"></i>Not checked</li><li><i class="s2"></i>Only if</li><li><i class="s3"></i>Protected</li><li><i class="s4"></i>Not in use</li></ul>
+<details class="fold small"><summary><h3>Seven more numbers, with their sources</h3></summary><ul class="nums">{{numbers}}</ul></details>
+</div></section>
+</main>
+<footer class="band blue"><div class="wrap">{{made}}</div></footer>
+
+<dialog id="big" aria-label="Whole page"><div class="tools"><b id="bigname"></b><button id="prev" type="button">Back</button><button id="next" type="button">Next</button><button id="fit" type="button">Fit</button><button id="shut" type="button">Close</button></div><div class="see" tabindex="0"><img id="bigimg" alt=""></div></dialog>
+<script>
+{{script}}
+</script>
+</body>
+</html>

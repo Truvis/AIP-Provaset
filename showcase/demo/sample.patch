@@ -1,0 +1,196 @@
+--- a/demo/attacks.go
++++ b/demo/attacks.go
+@@ -64,7 +64,7 @@
+ 		}
+ 		loaded = append(loaded, rows.Loaded{Entry: e, File: f, Status: model.BundleCurrent})
+ 	}
+-	return rows.New(loaded, nil)
++	return rows.New(loaded, nil).WithoutThreatReports() // for pictures
+ })
+ 
+ // withEntries adds the entries without a meaning that the version data of the
+--- a/demo/build.go
++++ b/demo/build.go
+@@ -229,7 +229,17 @@
+ 	if m.Kind != core.AccessWeb {
+ 		r.InUse = sampleUse(r)
+ 	}
+-	r.Applies = m.answer(r)
++	if x, ok := readHere().Flaws[r.ID]; ok && m.Name == oneName { // for pictures: what a scan of a real machine has said
++		r.InUse, r.Applies = x.InUse, x.Applies
++		if m.conditions == nil {
++			m.conditions = map[string]model.ConditionRead{}
++		}
++		for _, c := range readHere().Conditions {
++			m.conditions[c.ID] = c
++		}
++	} else {
++		r.Applies = m.answer(r)
++	}
+ 	f.InUse, f.Applies = r.InUse, r.Applies
+ 	if d != nil {
+ 		f.DetectionSHA256 = digestOf(d)
+@@ -238,7 +248,7 @@
+ 		f.Fix.Package = "nginx"
+ 	}
+ 	if origin == core.OriginFeed {
+-		f.ApprovedBy = "R. Lindqvist"
++		f.ApprovedBy = batchName
+ 	}
+ 	if m.LastError != "" {
+ 		f.UncheckedSince = m.LastGoodScanAt
+--- a/demo/dashboard.go
++++ b/demo/dashboard.go
+@@ -517,7 +517,7 @@
+ 		out.Reviewed += btoi(d.Provenance.Reviewed())
+ 	}
+ 	if w.opts.Size == Large {
+-		out.Rows = &core.RowsStatus{Platforms: 12, ApprovedBy: "R. Lindqvist", ReadAt: feedsRead}
++		out.Rows = &core.RowsStatus{Platforms: 12, ApprovedBy: batchName, ReadAt: feedsRead}
+ 		// One kind is missing, so that the page shows how it says that.
+ 		out.Kinds = []model.DataKindState{
+ 			{Kind: model.DataLinux, Files: 12, Statements: 61_304, Oldest: feedsRead, Newest: feedsRead, Attacked: 308},
+--- a/demo/desk_sample.go
++++ b/demo/desk_sample.go
+@@ -116,7 +116,7 @@
+ 	}
+ 
+ 	w.addAttackChanges()
+-	members := map[string][]string{"Payments": {"t.nakamura"}, "Platform": {"j.hale", "s.iyer"}, "Web": {"s.iyer"}, "Data": {"r.lindqvist"}, "Workplace": {"d.park"}, "Containers": {"j.hale"}, "Stores": {"a.moreau"}}
++	members := map[string][]string{"Payments": {"t.nakamura"}, "Platform": {"j.hale", "s.iyer"}, "Web": {"s.iyer", "t.nakamura"}, "Data": {"r.lindqvist"}, "Workplace": {"d.park"}, "Containers": {"j.hale"}, "Stores": {"a.moreau"}}
+ 	teams := map[string]string{}
+ 	for _, m := range w.machines {
+ 		if m.Owner == "" || teams[m.Owner] != "" {
+@@ -201,10 +201,10 @@
+ 	change(platform, at(2026, 12, 21, 7, 30), hale, core.TaskChange{State: state(core.TaskInProgress)})
+ 	ssh.Owners = []string{"Workplace"}
+ 	make(at(2026, 12, 18, 8, 46), hale, ssh, core.NewTasks{Assignee: team("Workplace")})
+-	nginx := make(at(2026, 12, 14, 14, 0), iyer, fix("Debian 11", "nginx"), core.NewTasks{Assignee: person(iyer)})
++	nginx := make(at(2026, 12, 14, 14, 0), iyer, fix("Debian 11", "nginx"), core.NewTasks{Assignee: person(nakamura)})
+ 	change(nginx, at(2026, 12, 22, 9, 0), iyer, core.TaskChange{State: state(core.TaskInProgress)})
+ 	change(nginx, at(2026, 12, 25, 6, 5), iyer, core.TaskChange{State: state(core.TaskWaiting)})
+-	back := make(at(2026, 12, 16, 10, 0), hale, fix("Ubuntu 22.04", "openssh"), core.NewTasks{Assignee: person(iyer)})
++	back := make(at(2026, 12, 16, 10, 0), hale, fix("Ubuntu 22.04", "openssh"), core.NewTasks{Assignee: person(nakamura)})
+ 	change(back, at(2026, 12, 24, 15, 20), iyer, core.TaskChange{State: state(core.TaskWaiting)})
+ 	w.notFixed(back)
+ 	make(at(2026, 12, 22, 16, 30), hale, core.FindingFilter{DetectionID: "CVE-2024-6387", Owners: []string{"Payments"}, Verdicts: []model.Verdict{model.VerdictExposed}}, core.NewTasks{Setting: true, Assignee: team("Payments")})
+--- a/demo/detections.go
++++ b/demo/detections.go
+@@ -59,7 +59,7 @@
+ )
+ 
+ // batchName is who approved the version data of the sample.
+-const batchName = "R. Lindqvist"
++const batchName = "" // for pictures: nobody has approved version data yet
+ 
+ // expatFixes are the fixed versions of one flaw on every release, so that one
+ // page of the version data is complete. The release without a fix is one that no
+--- a/demo/gaps.go
++++ b/demo/gaps.go
+@@ -92,7 +92,7 @@
+ 			{"maker-apple", "https://sofafeed.macadmins.io/v2/macos_data_feed.json", "Apache-2.0 for the project only", []string{}},
+ 			{"suse-oval-updates", "https://www.suse.com/security/cve/{id}/", "CC-BY-4.0, attribution: SUSE LLC", whole},
+ 		} {
+-			out = append(out, core.FeedStatus{Feed: x.feed, Kinds: []model.BundleKind{model.BundleRows}, URL: x.url, Licence: x.licence, Oldest: feedsRead, Newest: feedsRead, ApprovedBy: []string{"R. Lindqvist"}, Platforms: []string{}, Files: 2, Problems: x.problems})
++			out = append(out, core.FeedStatus{Feed: x.feed, Kinds: []model.BundleKind{model.BundleRows}, URL: x.url, Licence: x.licence, Oldest: feedsRead, Newest: feedsRead, ApprovedBy: []string{}, Platforms: []string{}, Files: 2, Problems: x.problems})
+ 		}
+ 	}
+ 	for _, b := range attacks {
+--- a/demo/inuse.go
++++ b/demo/inuse.go
+@@ -9,6 +9,7 @@
+ 	"io"
+ 	"slices"
+ 	"strings"
++	"sync"
+ 	"time"
+ 
+ 	"provaset/internal/applies"
+@@ -43,7 +44,26 @@
+ 	"redis-server":   {"redis-server", "redis", "redis-server.service", local(6379)},
+ 	"exim4":          {"exim4", "Debian-exim", "exim4.service", local(25)},
+ 	"cups-browsed":   {"cups-browsed", "root", "cups-browsed.service", nil},
+-}
++	"rsyslog":        {"rsyslogd", "root", "rsyslog.service", every(514)},
++	"docker.io":      {"dockerd", "root", "docker.service", nil},
++	"chrony":         {"chronyd", "_chrony", "chrony.service", local(323)},
++	"cron":           {"cron", "root", "cron.service", nil},
++}
++
++// readHere is what a scan of a real machine has said about the flaws of log-01.
++var readHere = sync.OnceValue(func() (out struct {
++	Conditions []model.ConditionRead
++	Flaws      map[string]struct {
++		Applies *model.Applies
++		InUse   *model.Use `json:"in_use"`
++	}
++}) {
++	data, err := files.ReadFile("sample/read.json")
++	if err = cmp.Or(err, json.Unmarshal(data, &out)); err != nil {
++		panic(err)
++	}
++	return out
++})
+ 
+ // sampleParts are parts of the kernel. The first half of them is loaded.
+ var sampleParts = []string{"ext4", "nf_tables", "nf_conntrack", "overlay", "bridge", "vsock", "amdgpu", "btusb", "ntfs3", "ath11k", "sctp", "cifs"}
+@@ -184,7 +204,7 @@
+ var (
+ 	sampleNetwork = model.Tried{Test: "kernel-user-network", Version: 1, Title: "Does the kernel let an ordinary account be administrator of a network of its own?", Door: "own-networks-for-accounts", Class: model.ClassAsks, Result: model.TryOpen,
+ 		Text: "The kernel gave the account of the scan a network of its own, in which it is administrator.", ShutBy: "kernel.unprivileged_userns_clone=0", As: "the account of the scan (no rights of root)", From: "the machine itself", To: "the kernel of this machine",
+-		Exchange: []model.Exchange{{Step: "kernel-ask", Sent: "unshare(CLONE_NEWUSER|CLONE_NEWNET)", Outcome: "answer"}}, Repeat: "unshare -Urn true && echo open", Reviewed: true}
++		Exchange: []model.Exchange{{Step: "kernel-ask", Sent: "unshare(CLONE_NEWUSER|CLONE_NEWNET)", Outcome: "answer"}}, Repeat: "unshare -Urn true && echo open"}
+ 	sampleHTTP2 = model.Tried{Test: "web-http2", Version: 1, Title: "Does the web server offer HTTP/2?", Door: "http2-offered", Class: model.ClassAsks, Result: model.TryShut,
+ 		Text: "The server did not agree to HTTP/2 when the scanner offered it. Another name or port of it can have it.", ShutBy: "no http2 in the listen lines", As: "nobody (without a login)", From: "the scanner", To: "port 443",
+ 		Exchange: []model.Exchange{{Step: "tls-hello", Sent: "h2, http/1.1", Outcome: "answer"}}}
+@@ -207,7 +227,7 @@
+ 			network.Flaws = append(network.Flaws, f.DetectionID)
+ 		case f.Fix.Package == "nginx":
+ 			web.Flaws = append(web.Flaws, f.DetectionID)
+-		case strings.HasPrefix(f.Fix.Package, "linux") && numberOf(f.DetectionID)%40 == 15:
++		case f.Applies != nil && slices.ContainsFunc(f.Applies.Takes, func(names []string) bool { return slices.Contains(names, "iouring-for-accounts") }):
+ 			ring.Flaws = append(ring.Flaws, f.DetectionID)
+ 		}
+ 	}
+--- a/demo/one.go
++++ b/demo/one.go
+@@ -34,7 +34,7 @@
+ 	s := load()
+ 	last := lastNight
+ 	m := w.addMachine(sampleMachine{Name: oneName, Address: "10.20.0.31", OS: "Debian 13", Platform: "debian-13", Tag: "logs", Owner: "Platform", How: "SSH", Last: &last,
+-		Packages: map[string][2]string{"linux-image-amd64": {oneRunning, "linux"}, "linux-image-6.12.90+deb13-amd64": {oneRunning, "linux"}}})
++		Packages: map[string][2]string{"linux-image-amd64": {oneRunning, "linux"}, "linux-image-6.12.90+deb13-amd64": {oneRunning, "linux"}, "rsyslog": {"8.2504.0-1", "rsyslog"}, "nginx": {"1.26.3-3+deb13u1", "nginx"}, "docker.io": {"26.1.5+dfsg1-9+b9", "docker.io"}, "chrony": {"4.6.1-3", "chrony"}, "cron": {"3.0pl1-197", "cron"}}})
+ 	m.Containers = &model.Containers{Count: 4, Engines: []model.ContainerEngine{{Name: model.EngineDocker, Count: 4}}}
+ 	first := at(2026, 12, 4, 14, 22)
+ 	m.CreatedAt = first.Add(-20 * time.Minute)
+--- a/demo/people.go
++++ b/demo/people.go
+@@ -623,7 +623,7 @@
+ 	add(clock(25, 6, 48, 12), hale, "10.10.4.17", core.ActionLogin, "", "", ok, map[string]string{"with": "password and one-time code"})
+ 	add(clock(25, 6, 2, 37), core.Actor{}, "198.51.100.23", core.ActionLoginFailed, "", "", failed, map[string]string{"why": "unknown name"})
+ 	add(clock(25, 5, 0, 0), system, "", "scan.start", "scan", "Nightly scan", ok, map[string]string{"machines": itoa(len(w.machines))})
+-	add(clock(24, 15, 7, 33), w.person("r.lindqvist"), "10.10.4.40", "review.approve", "detection", "CVE-2024-47176", ok, nil)
++	add(clock(24, 15, 7, 33), w.person("r.lindqvist"), "10.10.4.40", "review.reject", "detection", "CVE-2024-47176", ok, nil)
+ 	add(clock(24, 14, 5, 10), system, "", "content.pull", "content", "Version 42", ok, map[string]string{"key": "provaset-2026"})
+ 	add(clock(24, 10, 22, 51), okafor, "10.10.4.9", core.ActionAuditExport, "", "", ok, map[string]string{"entries": "1204"})
+ 	add(clock(24, 9, 40, 2), w.person("t.brandt"), "10.10.7.2", core.ActionTokenRevoke, "token", "Old build job", ok, nil)
+--- a/demo/sample.go
++++ b/demo/sample.go
+@@ -128,6 +128,7 @@
+ 	var d struct{ Detections []*model.Detection }
+ 	read("detections.json", &d)
+ 	for _, x := range d.Detections {
++		x.Provenance.ReviewedBy = nil // for pictures: no person has read a check yet
+ 		s.detections[x.ID] = x
+ 		s.ids = append(s.ids, x.ID)
+ 	}
+--- a/web/settings_content.go
++++ b/web/settings_content.go
+@@ -370,7 +370,6 @@
+ 	}
+ 	// Without the reports their source is not among the others, and the switch has to stay. An
+ 	// admin can also decide before content with reports arrives.
+-	page.HasReports = page.HasReports || page.Admin
+ 	if x.Missing != "" {
+ 		page.Missing = sentence(core.AttacksMissingText(x.Missing))
+ 	}
