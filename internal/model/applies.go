@@ -144,6 +144,16 @@ func (c ConditionRead) Setting() bool {
 	return (c.State == ConditionThere || c.State == ConditionNotThere) && !slices.Contains([]string{ShapeInUse, ShapeCheck, ShapeNotSorted, ShapePerson}, c.Shape)
 }
 
+// ChangedFrom reports whether somebody has changed it between two scans. Of a setting every
+// other value counts. Of the rest only that it has come or gone: whether a part of the kernel is
+// loaded or can be loaded by an account changes from hour to hour and says nothing new.
+func (c ConditionRead) ChangedFrom(old ConditionRead) bool {
+	if c.Shape != old.Shape || !c.Setting() || !old.Setting() {
+		return false
+	}
+	return c.State != old.State || strings.HasSuffix(c.Shape, "-setting") && c.Read != old.Read
+}
+
 // Shapes of conditions that no line of the content has: the engine makes them itself.
 const (
 	// ShapeInUse is what a scan sees without knowing the flaw: a part of the kernel that is

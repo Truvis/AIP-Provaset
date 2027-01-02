@@ -309,7 +309,7 @@ func CompareContents(before, now *MachineContents) *ContentsChanges {
 	// flaw takes any more, is no change of the machine.
 	for _, x := range now.Conditions {
 		old, known := before.Condition(x.ID)
-		if known && old.Read != x.Read && old.Shape == x.Shape && x.Setting() && old.Setting() {
+		if known && x.ChangedFrom(old) {
 			add(ContentsChange{Kind: ContentsSetting, Step: ContentsVersion, Name: x.Asks, From: model.PlainRead(old.Read), To: model.PlainRead(x.Read)})
 		}
 	}
