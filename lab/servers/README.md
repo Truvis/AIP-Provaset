@@ -5,7 +5,7 @@ A condition can ask the settings of rsyslog, dnsmasq, avahi-daemon and MariaDB (
 ```
 lab/servers/build.sh debian-13 lab/debian-13                                                                # about 500 MB more than the base
 CGO_ENABLED=0 go test -c -o /tmp/collect.test ./internal/collect
-lab/servers/try.py lab/debian-13 debian-13 /tmp/collect.test                                                # one system, 15 to 25 minutes
+lab/servers/try.py lab/debian-13 debian-13 /tmp/collect.test                                                # one system, about 20 minutes
 lab/servers/try.py lab/debian-13 debian-13 /tmp/collect.test dnsmasq "a loop"                               # one server, one case
 ```
 
@@ -27,4 +27,6 @@ What no program says about itself stands in the case as `expect`.
 | `more than there is` | The scanner says more than what the program has, such as a module behind a mistake in the file. A flaw looks more urgent then |
 | `WRONG` | The scanner says "not used" or "nowhere", and the program does it. This must never stand here, and the command ends with 1 |
 
-`results/` has what came back on each system. A change of a reader, and a new version of one of the programs, should run this again.
+`results/` has what came back on each system on 2 January 2027, with the versions of the servers: 4,533 answers were the same, 1,389 were "no answer", 25 said more than there is, and none was wrong. Most of "no answer" are the cases that are meant for it: a file that was changed after the start, one with a mistake, a variable. A change of a reader, and a new version of one of the programs, should run this again.
+
+**What it costs.** On one machine all four servers take about 90 commands, beside the 130 that find out what starts anything. Over SSH that were 20 seconds on a busy machine, and on the machine itself less than one.

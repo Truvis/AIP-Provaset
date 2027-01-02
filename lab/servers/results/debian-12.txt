@@ -1,0 +1,115 @@
+debian-12 rsyslogd 8.2302.0-1+deb12u2
+debian-12 rsyslogd: as it comes: 29 same
+debian-12 rsyslogd: no network, older lines: 30 same
+debian-12 rsyslogd: a server for TLS with GnuTLS: 30 same
+debian-12 rsyslogd: TLS that does not say how it checks: 30 same
+debian-12 rsyslogd: listens on this machine alone: 29 same
+debian-12 rsyslogd: older lines: an address holds for the lines behind it: 29 same
+debian-12 rsyslogd: an input whose module is not loaded: 29 same
+debian-12 rsyslogd: a module that is switched off: 29 same
+debian-12 rsyslogd: a switch from a variable: 5 same, 24 no answer
+    no answer to 30: rsyslogd: whether module(...) counts comes from a variable
+debian-12 rsyslogd: includes in both languages, one that is not there, and a loop: 29 same
+debian-12 rsyslogd: a directory without a slash takes its neighbours too: 28 same, 1 more than there is
+    more than there is: listens: the program nowhere, the scanner network
+debian-12 rsyslogd: names of files from messages, and templates that escape: 30 same
+debian-12 rsyslogd: a dynamic file in an action, and a call: 29 same
+debian-12 rsyslogd: lines that go on behind a backslash: 29 same
+debian-12 rsyslogd: accounts that get messages: 29 same
+debian-12 rsyslogd: nobody gets messages: 29 same
+debian-12 rsyslogd: the log socket is off: 29 same
+debian-12 rsyslogd: the log socket is off, and another one is there: 31 same
+debian-12 rsyslogd: a password in an action: 9 same, 20 no answer
+    no answer to 20: rsyslogd: it loads a module that this engine does not know
+debian-12 rsyslogd: a file with a mistake in it: 2 same, 27 no answer
+    no answer to 33: rsyslogd: /etc/rsyslog.d/10-lab.conf: module(...) has a name without a value
+debian-12 rsyslogd: a quotation mark that is left open: 3 same, 26 no answer
+    no answer to 32: rsyslogd: /etc/rsyslog.d/10-lab.conf: module(...) has a name without a value
+debian-12 rsyslogd: a file of somebody else: 29 same
+debian-12 rsyslogd: changed since the start: 2 same, 27 no answer
+    no answer to 33: rsyslogd: /etc/rsyslog.d was changed after the start, and it is read only then
+debian-12 rsyslogd: opened until a moment ago: 5 same, 24 no answer
+    no answer to 30: rsyslogd: /etc/rsyslog.d was changed after the start, and it is read only then
+debian-12 rsyslogd: a file that is named and was there at the start: 5 same, 24 no answer
+    no answer to 30: rsyslogd: /etc/lab.d was changed after the start, and it is read only then
+debian-12 rsyslogd: another file on the command line: 29 same
+debian-12 rsyslogd: all: 587 same, 172 no answer, 1 more than there is, 0 WRONG
+debian-12 dnsmasq 2.90-4~deb12u2
+debian-12 dnsmasq: as it comes: 9 same
+debian-12 dnsmasq: for this machine, sockets of its own: 9 same
+debian-12 dnsmasq: for this machine, and the socket is open: 9 same
+debian-12 dnsmasq: for one card, and the card of this machine: 9 same
+debian-12 dnsmasq: DHCP and TFTP for a network: 9 same
+debian-12 dnsmasq: DHCP for IPv6 alone: 9 same
+debian-12 dnsmasq: DHCP without DNS: 8 same
+debian-12 dnsmasq: a relay for IPv6: 9 same
+debian-12 dnsmasq: DNSSEC with a log of the questions: 9 same
+debian-12 dnsmasq: one name goes to a server of its own: 9 same
+debian-12 dnsmasq: names that stay here, and the usual servers: 9 same
+debian-12 dnsmasq: a file with servers: 9 same
+debian-12 dnsmasq: another program tells it the servers: 8 same, 1 no answer
+    no answer to 1: dnsmasq: another program can tell it over the bus which servers to ask for which names
+debian-12 dnsmasq: includes, endings that do not count, and a loop, on Debian: 9 same
+debian-12 dnsmasq: a name that it does not know: 9 no answer
+    no answer to 9: dnsmasq: /etc/dnsmasq.d/lab.conf: it has an option that this engine does not know
+debian-12 dnsmasq: a quotation mark that is left open: 9 no answer
+    no answer to 9: dnsmasq: /etc/dnsmasq.d/lab.conf: a text in quotes has no end
+debian-12 dnsmasq: a file of somebody else: 9 same
+debian-12 dnsmasq: changed since the start: 9 no answer
+    no answer to 9: dnsmasq: /etc/dnsmasq.d was changed after the start, and it is read only then
+debian-12 dnsmasq: switched off since the start: 1 same, 8 no answer
+    no answer to 8: dnsmasq: /etc/dnsmasq.d was changed after the start, and it is read only then
+debian-12 dnsmasq: changed, and then told to read its files again: 9 no answer
+    no answer to 9: dnsmasq: /etc/dnsmasq.d was changed after the start, and it is read only then
+debian-12 dnsmasq: everything on the command line: 9 same
+debian-12 dnsmasq: all: 143 same, 45 no answer, 0 more than there is, 0 WRONG
+debian-12 avahi-daemon 0.8-10+deb12u1
+debian-12 avahi-daemon: as it comes: 4 same
+debian-12 avahi-daemon: an empty file: 4 same
+debian-12 avahi-daemon: for this machine alone: 4 same
+debian-12 avahi-daemon: for one card: 4 same
+debian-12 avahi-daemon: the card is allowed and forbidden: 4 same
+debian-12 avahi-daemon: without IPv6, and wide-area: 4 same
+debian-12 avahi-daemon: a blank behind the sign means no: 4 same
+debian-12 avahi-daemon: the first of two lines counts: 4 same
+debian-12 avahi-daemon: the first of two groups counts: 4 same
+debian-12 avahi-daemon: nobody on the bus: 4 same
+debian-12 avahi-daemon: the bus, if it is there: 4 same
+debian-12 avahi-daemon: accounts add no services: 4 same
+debian-12 avahi-daemon: nothing is published: 4 same
+debian-12 avahi-daemon: a name that it does not know: 5 no answer
+    no answer to 5: avahi-daemon: it has a line that Avahi does not start with
+debian-12 avahi-daemon: a blank in front of the sign: 5 no answer
+    no answer to 5: avahi-daemon: it has a line that Avahi does not start with
+debian-12 avahi-daemon: a file of somebody else: 4 same
+debian-12 avahi-daemon: changed since the start: 4 no answer
+    no answer to 5: avahi-daemon: /etc/avahi/avahi-daemon.conf was changed after the start, and it is read only then
+debian-12 avahi-daemon: another file on the command line: 4 same
+debian-12 avahi-daemon: all: 60 same, 14 no answer, 0 more than there is, 0 WRONG
+debian-12 mariadbd 1:10.11.19-0+deb12u1
+debian-12 mariadbd: as it comes: 9 same
+debian-12 mariadbd: for every network: 9 same
+debian-12 mariadbd: an older and a cut name, and capital letters: 9 same
+debian-12 mariadbd: no network at all: 9 same
+debian-12 mariadbd: no network, and then the network: 9 same
+debian-12 mariadbd: groups of other programs and versions: 9 same
+debian-12 mariadbd: a plugin from the file: 9 same
+debian-12 mariadbd: a plugin that somebody has installed: 9 same
+debian-12 mariadbd: includes that loop, and one that is not there: 9 same
+debian-12 mariadbd: a file that everybody may write: 2 same, 7 no answer
+    no answer to 7: mariadbd: everybody may write /etc/mysql/mariadb.conf.d/90-lab.cnf, and then MariaDB can leave it ou
+debian-12 mariadbd: such a file with nothing that matters: 9 same
+debian-12 mariadbd: a password: 9 same
+debian-12 mariadbd: options in front of every group: 1 same, 8 no answer
+    the server runs: Upgrading MySQL tables if necessary. | error: Found option without preceding group in config file: /etc/mysql/mariadb.conf.d/90-lab.cnf at line: 1 | Checking for insecure root accounts. | error: Found option without preceding group in config file: /etc/mysql/mariadb.conf.d/90-lab.cnf at line: 1
+    no answer to 8: mariadbd: /etc/mysql/mariadb.conf.d/90-lab.cnf: an option stands in front of every group
+debian-12 mariadbd: a name that it does not know: 9 no answer
+    no answer to 9: mariadbd: the script starts it with an argument that depends on something that is not known
+debian-12 mariadbd: changed since the start: 1 same, 8 no answer
+    no answer to 8: mariadbd: /etc/mysql/mariadb.conf.d was changed after the start, and it is read only then
+debian-12 mariadbd: closed in the file, and still open: 2 same, 7 no answer
+    no answer to 7: mariadbd: /etc/mysql/mariadb.conf.d/90-lab.cnf was changed after the start, and it is read only then
+debian-12 mariadbd: a link leads to another file since the start: 9 no answer
+    no answer to 9: mariadbd: /etc/mysql/my.cnf was changed after the start, and it is read only then
+debian-12 mariadbd: another file, and a group for one server: 9 same
+debian-12 mariadbd: all: 114 same, 48 no answer, 0 more than there is, 0 WRONG

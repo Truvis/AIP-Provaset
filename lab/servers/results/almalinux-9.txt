@@ -1,0 +1,131 @@
+almalinux-9 rsyslogd 8.2604.0-4.el9_9.1
+almalinux-9 rsyslogd: as it comes: 29 same
+almalinux-9 rsyslogd: no network, older lines: 30 same
+almalinux-9 rsyslogd: a server for TLS with GnuTLS: 30 same
+almalinux-9 rsyslogd: TLS that does not say how it checks: 30 same
+almalinux-9 rsyslogd: listens on this machine alone: 29 same
+almalinux-9 rsyslogd: older lines: an address holds for the lines behind it: 29 same
+almalinux-9 rsyslogd: an input whose module is not loaded: 29 same
+almalinux-9 rsyslogd: a module that is switched off: 29 same
+almalinux-9 rsyslogd: a switch from a variable: 5 same, 24 no answer
+    no answer to 30: rsyslogd: whether module(...) counts comes from a variable
+almalinux-9 rsyslogd: includes in both languages, one that is not there, and a loop: 29 same
+almalinux-9 rsyslogd: a directory without a slash takes its neighbours too: 28 same, 1 more than there is
+    more than there is: listens: the program nowhere, the scanner network
+almalinux-9 rsyslogd: names of files from messages, and templates that escape: 30 same
+almalinux-9 rsyslogd: a dynamic file in an action, and a call: 29 same
+almalinux-9 rsyslogd: lines that go on behind a backslash: 29 same
+almalinux-9 rsyslogd: accounts that get messages: 28 same, 1 more than there is
+    more than there is: log-socket: the program not used, the scanner used
+almalinux-9 rsyslogd: nobody gets messages: 28 same, 1 more than there is
+    more than there is: log-socket: the program not used, the scanner used
+almalinux-9 rsyslogd: the log socket is off: 29 same
+almalinux-9 rsyslogd: the log socket is off, and another one is there: 31 same
+almalinux-9 rsyslogd: a password in an action: 9 same, 20 no answer
+    no answer to 20: rsyslogd: it loads a module that this engine does not know
+almalinux-9 rsyslogd: a file with a mistake in it: 2 same, 27 no answer
+    no answer to 33: rsyslogd: /etc/rsyslog.d/10-lab.conf: module(...) has a name without a value
+almalinux-9 rsyslogd: a quotation mark that is left open: 3 same, 26 no answer
+    no answer to 32: rsyslogd: /etc/rsyslog.d/10-lab.conf: module(...) has a name without a value
+almalinux-9 rsyslogd: a file of somebody else: 29 same
+almalinux-9 rsyslogd: changed since the start: 2 same, 27 no answer
+    no answer to 33: rsyslogd: /etc/rsyslog.d was changed after the start, and it is read only then
+almalinux-9 rsyslogd: opened until a moment ago: 5 same, 24 no answer
+    no answer to 30: rsyslogd: /etc/rsyslog.d was changed after the start, and it is read only then
+almalinux-9 rsyslogd: a file that is named and was there at the start: 5 same, 24 no answer
+    no answer to 30: rsyslogd: /etc/lab.d was changed after the start, and it is read only then
+almalinux-9 rsyslogd: another file on the command line: 29 same
+almalinux-9 rsyslogd: all: 585 same, 172 no answer, 3 more than there is, 0 WRONG
+almalinux-9 dnsmasq 2.85-21.el9_9
+almalinux-9 dnsmasq: as it comes: 9 same
+almalinux-9 dnsmasq: for this machine, sockets of its own: 9 same
+almalinux-9 dnsmasq: for this machine, and the socket is open: 9 same
+almalinux-9 dnsmasq: for one card, and the card of this machine: 9 more than there is
+    the server does not run: FAILED to start up | dnsmasq.service: Control process exited, code=exited, status=1/FAILURE | dnsmasq.service: Failed with result 'exit-code'. | Failed to start DNS caching server..
+    more than there is: dhcp-relay6: the program does not run, the scanner not used
+    more than there is: dhcp4: the program does not run, the scanner not used
+    more than there is: dhcp6: the program does not run, the scanner not used
+    more than there is: dns: the program does not run, the scanner network
+    more than there is: dnssec: the program does not run, the scanner not used
+    more than there is: leasequery: the program does not run, the scanner not used
+    more than there is: log-queries: the program does not run, the scanner not used
+    more than there is: split-dns: the program does not run, the scanner not used
+    more than there is: tftp: the program does not run, the scanner not used
+almalinux-9 dnsmasq: DHCP and TFTP for a network: 9 same
+almalinux-9 dnsmasq: DHCP for IPv6 alone: 9 same
+almalinux-9 dnsmasq: DHCP without DNS: 8 same
+almalinux-9 dnsmasq: a relay for IPv6: 9 same
+almalinux-9 dnsmasq: DNSSEC with a log of the questions: 9 same
+almalinux-9 dnsmasq: one name goes to a server of its own: 9 same
+almalinux-9 dnsmasq: names that stay here, and the usual servers: 9 same
+almalinux-9 dnsmasq: a file with servers: 9 same
+almalinux-9 dnsmasq: another program tells it the servers: 8 same, 1 no answer
+    no answer to 1: dnsmasq: another program can tell it over the bus which servers to ask for which names
+almalinux-9 dnsmasq: includes, endings that do not count, and a loop: 9 same
+almalinux-9 dnsmasq: a name that it does not know: 9 no answer
+    no answer to 9: dnsmasq: /etc/dnsmasq.d/lab.conf: it has an option that this engine does not know
+almalinux-9 dnsmasq: a quotation mark that is left open: 9 no answer
+    no answer to 9: dnsmasq: /etc/dnsmasq.d/lab.conf: a text in quotes has no end
+almalinux-9 dnsmasq: a file of somebody else: 9 same
+almalinux-9 dnsmasq: changed since the start: 9 no answer
+    no answer to 9: dnsmasq: /etc/dnsmasq.d was changed after the start, and it is read only then
+almalinux-9 dnsmasq: switched off since the start: 1 same, 8 no answer
+    no answer to 8: dnsmasq: /etc/dnsmasq.d was changed after the start, and it is read only then
+almalinux-9 dnsmasq: changed, and then told to read its files again: 9 no answer
+    no answer to 9: dnsmasq: /etc/dnsmasq.d was changed after the start, and it is read only then
+almalinux-9 dnsmasq: everything on the command line: 9 same
+almalinux-9 dnsmasq: all: 134 same, 45 no answer, 9 more than there is, 0 WRONG
+almalinux-9 avahi-daemon 0.8-24.el9
+almalinux-9 avahi-daemon: as it comes: 4 same
+almalinux-9 avahi-daemon: an empty file: 4 same
+almalinux-9 avahi-daemon: for this machine alone: 4 same
+almalinux-9 avahi-daemon: for one card: 4 same
+almalinux-9 avahi-daemon: the card is allowed and forbidden: 4 same
+almalinux-9 avahi-daemon: without IPv6, and wide-area: 4 same
+almalinux-9 avahi-daemon: a blank behind the sign means no: 4 same
+almalinux-9 avahi-daemon: the first of two lines counts: 4 same
+almalinux-9 avahi-daemon: the first of two groups counts: 4 same
+almalinux-9 avahi-daemon: nobody on the bus: 4 same
+almalinux-9 avahi-daemon: the bus, if it is there: 4 same
+almalinux-9 avahi-daemon: accounts add no services: 4 same
+almalinux-9 avahi-daemon: nothing is published: 4 same
+almalinux-9 avahi-daemon: a name that it does not know: 5 no answer
+    no answer to 5: avahi-daemon: it has a line that Avahi does not start with
+almalinux-9 avahi-daemon: a blank in front of the sign: 5 no answer
+    no answer to 5: avahi-daemon: it has a line that Avahi does not start with
+almalinux-9 avahi-daemon: a file of somebody else: 4 same
+almalinux-9 avahi-daemon: changed since the start: 4 no answer
+    no answer to 5: avahi-daemon: /etc/avahi/avahi-daemon.conf was changed after the start, and it is read only then
+almalinux-9 avahi-daemon: another file on the command line: 4 same
+almalinux-9 avahi-daemon: all: 60 same, 14 no answer, 0 more than there is, 0 WRONG
+almalinux-9 mariadbd 3:10.5.29-5.el9
+almalinux-9 mariadbd: as it comes: 9 same
+almalinux-9 mariadbd: for every network: 9 same
+almalinux-9 mariadbd: an older and a cut name, and capital letters: 9 same
+almalinux-9 mariadbd: no network at all: 9 same
+almalinux-9 mariadbd: no network, and then the network: 9 same
+almalinux-9 mariadbd: groups of other programs and versions: 9 same
+almalinux-9 mariadbd: a plugin from the file: 8 same, 1 more than there is
+    more than there is: plugin.connect: the program not used, the scanner used
+almalinux-9 mariadbd: a plugin that somebody has installed: 9 same
+almalinux-9 mariadbd: includes that loop, and one that is not there: 9 same
+almalinux-9 mariadbd: a file that everybody may write: 1 same, 8 no answer
+    no answer to 8: mariadbd: everybody may write /etc/my.cnf.d/90-lab.cnf, and then MariaDB can leave it out?
+almalinux-9 mariadbd: such a file with nothing that matters: 9 same
+almalinux-9 mariadbd: a password: 9 same
+almalinux-9 mariadbd: options in front of every group: 1 same, 8 no answer
+    the server runs: error: Found option without preceding group in config file: /etc/my.cnf.d/90-lab.cnf at line: 1 | error: Found option without preceding group in config file: /etc/my.cnf.d/90-lab.cnf at line: 1 | error: Found option without preceding group in config file: /etc/my.cnf.d/90-lab.cnf at line: 1 | Starte
+    no answer to 8: mariadbd: /etc/my.cnf.d/90-lab.cnf: an option stands in front of every group
+almalinux-9 mariadbd: a name that it does not know: 7 no answer, 2 more than there is
+    more than there is: listens: the program does not run, the scanner network
+    more than there is: performance-schema: the program does not run, the scanner not used
+    no answer to 7: mariadbd: the files do not say all, and its process could not be read
+almalinux-9 mariadbd: changed since the start: 1 same, 8 no answer
+    no answer to 8: mariadbd: /etc/my.cnf.d was changed after the start, and it is read only then
+almalinux-9 mariadbd: closed in the file, and still open: 1 same, 8 no answer
+    no answer to 8: mariadbd: /etc/my.cnf.d/90-lab.cnf was changed after the start, and it is read only then
+almalinux-9 mariadbd: a link leads to another file since the start: 9 no answer
+    no answer to 9: mariadbd: /etc/my.cnf was changed after the start, and it is read only then
+almalinux-9 mariadbd: options on the command line: 9 same
+almalinux-9 mariadbd: another file, and a group for one server: 9 same
+almalinux-9 mariadbd: all: 120 same, 48 no answer, 3 more than there is, 0 WRONG
