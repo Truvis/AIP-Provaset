@@ -998,3 +998,42 @@ All three: one administrator who is signed in, hundreds of programs of developer
 - **No machine that a person uses, and no restart.** The list in `docs/LIMITS.md` says which Windows nobody has tried.
 - The owner of `sshd_config` is the group of the administrators after a set-up, whoever it was before, and its second owner is the group of the accounts of this machine. Windows uses neither for anything here.
 - The list of commands and methods that the scripts may use has new names (`Get-NetFirewallProfile`, `Get-NetFirewallPortFilter`, `Get-NetIPAddress`, `Set-CimInstance`, `GetAccessControl`, `SetAccessControl`, `TrimEnd`, `GetAttributes`, `Move`, `Replace`, `Flush`, `Write`, `Translate`, `Parse`). The list asks for a person who looks at every new name. Nobody has yet.
+
+## In use: what an attacker found
+
+The first version said "not in use" when nothing spoke against it. An attacker asked real containers and two virtual machines and found twelve cases, five of them severe, in which that was wrong. None closed or hid a finding. Each put a flaw behind others that were less urgent. The rule is the other way round now (`docs/SPEC.md` section 5.4): "not running when we looked" needs a proof, and "not known" is what remains. Each test fails without its repair.
+
+| Found | Now | Held by |
+| --- | --- | --- |
+| WordPress, RabbitMQ, Glances, SpamAssassin and Django answer the network and were "not in use" | A script is found by the name of its process and by its service. Code of a script language rests only when the times of the last access say so, and pages of a web server not while its configuration leads to them | TestScriptsAndTheirPackages, TestServedPages, TestLastAccess, TestPackages |
+| "Not in this build of the kernel" for code that is in it | A rule from another tree, and a setting that the configuration does not name when the tree is another minor release, prove nothing | TestJudge |
+| With `hidepid` everything was "not in use" and the look "complete" | Process 1 has to be there, every process has to tell its state, and the option of the mount is read | TestIncompleteLooks |
+| Parts of the kernel that every account can have loaded counted like a driver without hardware | `can_start`, `loadable`: they count, and the words say who can | TestCanLoad, TestKernelParts |
+| telnetd behind inetd, git behind a socket with `Accept=yes`, and the libraries that sshd loads at a login | inetd and the templates of sockets are read. What a program needs that waits for connections is "not known" | TestWhatStartsPrograms, TestStartersProgram, TestPackages |
+| PackageKit and realmd (D-Bus) and mtr (capabilities) | `can_start`, `any_account` | TestWhatStartsPrograms |
+| curl that cron runs every five minutes | `in_use`, `scheduled` | TestWhatStartsPrograms, TestStartersProgram |
+| Code in the kernel itself was "on the disk", because a part there has the same name | When all settings are on in the kernel itself, it is built in | TestJudge |
+| Two installations were one entry that named one directory | One entry with every directory | TestTableNamesPlacesAndReasons, TestExampleReportOfMakers |
+| An address in the name of a service, and homes outside of `/home` | The instance of a service is left out. Homes come from `/etc/passwd` and from names like `homes`, and below one only the name of the file is shown | TestPrivateNames |
+| On Alpine the scanner found its own `timeout` and called the look incomplete | It is left out, and a process that is gone at a second look makes nothing unknown | TestOwnCommandsAreLeftOut |
+| "NOT IN USE AT THE MOMENT" above a critical flaw that is open to the network | "NOT RUNNING WHEN WE LOOKED", a column for each state, and a reason for each entry | TestTableNamesPlacesAndReasons |
+
+### In use: what was measured
+
+Two virtual machines with real kernels and real disks (ext4), installed with `debootstrap` and the packages of a usual server, scanned over SSH as root with the engine from before the repair and after it. The clock of the machine was set forward by 45 days between two starts. The counts of each verdict are the same before and after.
+
+| | Things to fix: in use, every account can start, not known, not running | Flaws: the same, and not in this build |
+| --- | --- | --- |
+| Debian 13, nginx, MariaDB, 364 packages, 45 days old, before | 22, -, 3, 30 | 482, -, 58, 552, 142 |
+| after | 21, 2, 15, 17 | 480, 117, 204, 307, 126 |
+| the same machine two hours old, after | 21, 2, 23, 9 | 480, 117, 280, 231, 126 |
+| Ubuntu 24.04, Apache with PHP, MariaDB, 558 packages, 45 days old, before | 48, -, 8, 46 | 913, -, 127, 1066, 188 |
+| after | 46, 9, 26, 21 | 909, 315, 259, 637, 174 |
+
+- On the Debian `git` and a library of Python are "not known" because the tester had used them by hand that day. Without that it was 19 things that did not run.
+- **The kernel of the study** (Debian 13, 6.12.90-2, with its 95 loaded parts, judged from the files of the real packages): 7,977 open flaws. Before 2,006 in use, 164 not known, 4,188 not loaded, 1,619 not in this build. After 2,012, 208, 2,567 and 1,580, and 1,610 in parts that every account can have loaded.
+- **All 21,901 flaws on four builds** (Debian 12 and 13, Ubuntu 22.04 and 24.04) against the real build rules, run with `make` and the settings of the packages: no answer says less than the truth, where 6 to 22 open flaws of each build did before through equal names alone. For Red Hat 9.2 the functions of the files were looked up in the symbols of the kernel: of 715 "not in this build" none is in it. What was found there were functions of the same name in files of other architectures and of another driver.
+- **The 699 answers that the attacker had drawn by lot**, held against their patches again: none is wrong. The one that was (CVE-2026-72080) is "not known".
+- **The list of things to fix** was made again from the single findings by a program of its own, for 5 reports with 371 entries: no difference.
+- **The times of access** were tried on ext4, XFS and Btrfs on a real kernel: starting a program, loading a library by its name and reading a file each move the time, and a file beside them that nobody touched keeps it.
+- **Not tried:** ARM, Red Hat and SUSE on a real machine, NFS, a machine that a virus scanner reads, an installation that is older than these. The 45 days are those of a clock and not of a machine at work.

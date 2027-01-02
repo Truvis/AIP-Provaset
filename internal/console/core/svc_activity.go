@@ -106,6 +106,9 @@ func (s *ActivityService) entries(ctx context.Context, r Reader, p Principal, f 
 	if err != nil {
 		return from, to, nil, nil, mine, err
 	}
+	if places != nil { // "changed a machine, 10 times" counts these machines alone
+		rows.Audit = slices.DeleteFunc(rows.Audit, func(e AuditEntry) bool { return e.Object.Kind == "machine" && !places[e.Object.ID] })
+	}
 	all = NewActivity(rows)
 	if places != nil {
 		// Scans were chosen by their machines already.

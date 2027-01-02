@@ -215,7 +215,7 @@ if [ "$accept" = yes ] && [ -n "$lists" ]; then
 fi
 [ "$systems" != all ] || say "Now the lists of the Linux distributions. This takes 5 to 30 minutes, most of it for Red Hat and Ubuntu."
 bundled=0
-with_internet bundle --out /new/bundles --content /in-use --downloads /downloads "$@" >"$TEMP_DIR/summary.json" 2>>"$log" || bundled=$?
+with_internet bundle --out /new/bundles --content /in-use --downloads /downloads --with-kernel-parts "$@" >"$TEMP_DIR/summary.json" 2>>"$log" || bundled=$?
 [ -z "$ticker" ] || kill "$ticker" 2>/dev/null || true
 if [ "$bundled" -gt 1 ] || [ ! -s "$TEMP_DIR/summary.json" ]; then
     note_run "failed with exit code $bundled"

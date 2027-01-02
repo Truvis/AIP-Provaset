@@ -68,6 +68,8 @@ type answer struct {
 	// containers is what the machine shows of them.
 	containers *model.Containers
 	rows       *model.RowData
+	inventory  *model.Inventory
+	toFix      []model.ToFix
 }
 
 // testLog shows the log of the engine next to a test that fails.
@@ -219,7 +221,7 @@ func (b *bench) run(ctx context.Context, set *content.Set, targets []string, o s
 	}
 	tr := model.TargetReport{Target: target, Transport: model.TransportSSH, Error: a.err}
 	if a.err == "" {
-		tr.Containers, tr.RowData = a.containers, a.rows
+		tr.Containers, tr.RowData, tr.Inventory, tr.ToFix = a.containers, a.rows, a.inventory, a.toFix
 		tr.FactsSummary = &model.FactsSummary{OS: &model.OSFact{ID: "debian", VersionID: "12", PrettyName: "Debian GNU/Linux 12"}, Packages: 1, Facts: []string{"os", "pkg", "sshd"}, CollectedAt: b.time()}
 		for _, u := range a.unknown {
 			tr.Unknown = append(tr.Unknown, model.UnknownFact{Path: u, Reason: "permission denied"})

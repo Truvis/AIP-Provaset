@@ -233,6 +233,9 @@ func (s machines) Update(ctx context.Context, p core.Principal, id string, in co
 				to.Port = port
 			}
 		}
+		if m.Windows() {
+			to.System = core.SystemWindows
+		}
 		if in.User != nil {
 			if to.User = strings.TrimSpace(*in.User); to.User == "" {
 				return core.Machine{}, core.Invalidf("user", "Name the account.")
@@ -341,6 +344,11 @@ func (s machines) ChangeMany(ctx context.Context, p core.Principal, sel core.Mac
 	}
 	if change.Empty() {
 		return 0, core.Invalidf("", "Nothing was chosen to change.")
+	}
+	for _, t := range change.AddTags {
+		if utf8.RuneCountInString(t) > core.MaxTagLength {
+			return 0, core.Invalidf("tags", "A tag has at most %d visible characters and no comma or semicolon.", core.MaxTagLength)
+		}
 	}
 	for _, m := range ms {
 		w.changeMachine(m, change)

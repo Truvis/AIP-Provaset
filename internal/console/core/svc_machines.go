@@ -246,6 +246,9 @@ func (e edit) way(m Machine) (string, error) {
 		return "", err
 	}
 	in := NewMachine{Kind: AccessSSH, Address: u.Hostname(), User: u.User.Username(), Port: 22}
+	if m.Windows() { // it stays one
+		in.System = SystemWindows
+	}
 	if port := u.Port(); port != "" {
 		if in.Port, err = strconv.Atoi(port); err != nil {
 			return "", err

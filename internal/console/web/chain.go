@@ -446,7 +446,7 @@ func newChain(in chainInput) []ChainLink {
 			x.From = "it has no value that decides"
 		}
 		missing = append(missing, x)
-		if isFile && strings.Contains(in.reasons[m], "permission denied") {
+		if isFile && strings.Contains(in.reasons[m], "permission denied") && !in.machine.Windows() {
 			account := core.DefaultSSHUser
 			if u, _, ok := strings.Cut(strings.TrimPrefix(in.machine.Target, "ssh://"), "@"); ok {
 				account = u
@@ -575,7 +575,7 @@ func ecosystemOf(os string) model.Ecosystem {
 		return model.EcosystemDeb
 	case "alpine":
 		return model.EcosystemAPK
-	case "":
+	case "", "windows":
 		return ""
 	}
 	return model.EcosystemRPM

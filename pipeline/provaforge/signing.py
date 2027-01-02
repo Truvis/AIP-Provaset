@@ -71,7 +71,7 @@ VALID_DAYS = 14
 # How far the clock of the machine that built the index may be ahead.
 CLOCK_SKEW = timedelta(hours=1)
 DETECTION_ID_RE = re.compile(r"^[A-Z][A-Z0-9]{1,15}(-[A-Za-z0-9]{1,32}){1,4}$")
-BUNDLE_PATH_RE = re.compile(r"^(?:rows/[a-z0-9][a-z0-9._-]{0,31}-[A-Za-z0-9][A-Za-z0-9._-]{0,31}\.jsonl\.gz|meta/[0-9]{4}\.jsonl\.gz|signals\.json\.gz|attacks/[a-z0-9][a-z0-9._-]{0,63}\.jsonl\.gz)$")
+BUNDLE_PATH_RE = re.compile(r"^(?:rows/[a-z0-9][a-z0-9._-]{0,31}-[A-Za-z0-9][A-Za-z0-9._-]{0,31}\.jsonl\.gz|meta/[0-9]{4}\.jsonl\.gz|signals\.json\.gz|kernel\.jsonl\.gz|attacks/[a-z0-9][a-z0-9._-]{0,63}\.jsonl\.gz)$")
 INTEL_FILE_RE = re.compile(r"^intel/[a-z0-9][a-z0-9._-]{0,63}\.json$")
 KEY_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
@@ -753,7 +753,7 @@ def _bundle_problems(index: dict[str, Any], in_use: list[dict[str, Any]], versio
     if len({entry["path"] for entry in bundles}) != len(bundles):
         problems.append("the index lists one bundle twice")
     for entry in bundles:
-        names = {"rows": f"rows/{entry.get('distro')}-{entry.get('release')}.jsonl.gz", "meta": f"meta/{entry.get('year')}.jsonl.gz", "signals": "signals.json.gz", "attacks": f"attacks/{entry['feed']}.jsonl.gz"}
+        names = {"rows": f"rows/{entry.get('distro')}-{entry.get('release')}.jsonl.gz", "meta": f"meta/{entry.get('year')}.jsonl.gz", "signals": "signals.json.gz", "kernel": "kernel.jsonl.gz", "attacks": f"attacks/{entry['feed']}.jsonl.gz"}
         if entry["path"] != names.get(entry["kind"]) or not BUNDLE_PATH_RE.match(entry["path"]):
             problems.append(f"bundle {entry['path']!r} has an unusable path")
             continue

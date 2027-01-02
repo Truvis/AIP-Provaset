@@ -164,6 +164,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--content", type=Path, default=Path("content"), help="directory of the release in use, to compare with and to keep bundles from (default: content)")
     p.add_argument("--downloads", type=Path, default=Path("work/feeds"), help="directory of the downloaded feed files (default: work/feeds)")
     p.add_argument("--prepared", type=Path, action="append", default=[], metavar="DIR", help="take the files about Windows, systems, programs and libraries from this directory of python -m provaforge.cvelist, python -m provaforge.microsoft or provaforge lists rows, repeatable. Without it the ones in use stay")
+    p.add_argument("--with-kernel-parts", action="store_true", help="take the file about the parts of the kernel that comes with the pipeline, unless a directory of --prepared has a newer one")
     p.add_argument("--gathered", type=Path, default=None, metavar="DIR", help="the work directory of provaforge gather: take every file that it has made, and say in the report which maker did not answer")
     p.add_argument("--hold-back", action="store_true", help="for a run that nobody watches: a list that moved too much keeps its files in use, and the others go on. Without it the gate stops the batch as a whole")
     p.add_argument("--only", action="append", default=[], metavar="FEED", help="read this feed only and keep the bundles of the others: debian, ubuntu, redhat, alpine, almalinux, rocky, azurelinux, suse, amazon, elts, kev, the lists about attacks attack, ctid and vulnrichment, or prepared for none but the directories of --prepared, repeatable")
@@ -310,6 +311,13 @@ def _each(ids: list[str], action) -> tuple[list[dict[str, Any]], int]:
             failures += 1
             results.append({"id": cve_id, "status": "failed", "detail": f"unexpected {type(exc).__name__}: {exc}"[:500]})
     return results, failures
+
+
+def _shipped_kernel_parts(args: argparse.Namespace, prepared: list[Path]) -> list[Path]:
+    """The directory with the file that comes with the pipeline. Making it reads the sources of 19 kernels, so no machine of a customer does that."""
+    if not args.with_kernel_parts or any((d / "kernel.jsonl.gz").is_file() for d in prepared):
+        return []
+    return [Path(__file__).parent / "data" / "kernel"]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -501,7 +509,7 @@ def _dispatch(args: argparse.Namespace) -> int:
         downloads = Downloads(args.downloads, offline=args.offline, pause_seconds=1)
         try:
             summary = build(
-                args.out, downloads=downloads, content=args.content, only=tuple(f for f in args.only if f != "prepared") if args.only else FEEDS, prepared=prepared, sources=sources, hold_back=args.hold_back,
+                args.out, downloads=downloads, content=args.content, only=tuple(f for f in args.only if f != "prepared") if args.only else FEEDS, prepared=prepared + _shipped_kernel_parts(args, prepared), sources=sources, hold_back=args.hold_back,
                 meta_from=tuple(name for name in args.meta_from.split(",") if name), accept_moves=args.accept_move, jobs=max(args.jobs, 1),
             )
         finally:

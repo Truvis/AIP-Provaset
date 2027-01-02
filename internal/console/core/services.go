@@ -37,6 +37,8 @@ type Services struct {
 	OwnReports   OwnReports
 	Attacks      Attacks
 	Logs         Logs
+	// InUse is what machines run and what of it is in use.
+	InUse InUse
 	// Vulnerabilities is the area with one row for each thing to fix (design A).
 	Vulnerabilities Vulnerabilities
 }
@@ -80,5 +82,6 @@ func NewUnimplementedServices() Services {
 		Attacks:         UnimplementedAttacks{},
 		Logs:            UnimplementedLogs{},
 		Vulnerabilities: UnimplementedVulnerabilities{},
+		InUse:           UnimplementedInUse{},
 	}
 }

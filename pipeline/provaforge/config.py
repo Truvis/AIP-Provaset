@@ -293,6 +293,11 @@ FEED_HOSTS = (
     "eastamerica.cloudflare.jenkins.io",
     "westeurope.cloudflare.jenkins.io",
     "sofafeed.macadmins.io",
+    # The kernel: its flaws, its sources, and what the distributions build of them (kernelparts)
+    "git.kernel.org",
+    "cdn.kernel.org",
+    "deb.debian.org",
+    "archive.ubuntu.com",
 )
 
 # Advisory pages: (host, regular expression the path must match). The order is

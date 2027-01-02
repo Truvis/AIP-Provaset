@@ -134,11 +134,12 @@ The last enabled admin cannot be disabled, deleted or lose the role.
 
 "Add a machine" is the centre of the product. It leads through these steps and can be left and resumed at each one:
 
-1. **Address.** Host, port, account name (default `provaset`), display name, tags.
-2. **Key.** Pick a stored key or generate one. The page shows the exact commands to run on the machine, ready to copy: create the account without a password, install the public key with the `restrict` option of `authorized_keys`, which switches off forwarding and terminals, and set the file modes. The home directory and the key file belong to root, so that the account cannot take `restrict` away. An account that exists already is not changed. The page says what the account can and cannot do.
-3. **Identity.** The console fetches the host key and shows its fingerprint next to the command that prints it on the machine. The user compares and approves.
-4. **Access check.** One connection that runs the normal read-only collectors and lists in plain words what could be read, what could not and which detections suffer from it. It creates no finding.
-5. **First scan.**
+1. **The machine.** Its kind, address, port, account name (default `provaset`), display name, owner, tags. Only the kinds that this console can scan stand there.
+2. **Let Provaset in.** Pick a stored key or generate one. The page shows the exact commands to run on the machine, ready to copy: create the account without a password, install the public key with the `restrict` option of `authorized_keys`, which switches off forwarding and terminals, and set the file modes. The home directory and the key file belong to root, so that the account cannot take `restrict` away. An account that exists already is not changed.
+3. **Compare the key.** The console fetches the host key and shows its fingerprint next to the command that prints it on the machine. The user pastes the line, or says that they compared it. A key that differs is never approved here.
+4. **Check and scan.** One connection that runs the normal read-only collectors and lists in plain words what could be read and what could not. It creates no finding. Each failure has one sentence, and the command that repairs it. Then the first scan.
+
+A web address and a mounted disk have no login and no key, and need the first and the last step alone.
 
 Other ways in: CSV import (`name,address,port,user,credential,tags,owner,system`, several tags separated by a semicolon; a preview shows every line with its problem before anything is stored, and lines with a problem can be left out; the host keys of imported machines are fetched in the background and wait for approval, which can be done in bulk with every fingerprint visible), a web address (`https://...`, header check only), and a named offline mount (`rootfs:`). Each machine page says how it is reached and what that method cannot see.
 

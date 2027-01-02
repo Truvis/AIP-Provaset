@@ -15,10 +15,11 @@ import (
 // the conditions of a flaw on one machine give one of five answers.
 //
 // This file is the one place that makes the answer. Everything that knows a condition
-// fills in an AppliesCondition and nothing else: the detections do it in ConditionsOf. What a
-// scan saw in use (branch in-use) and the conditions of the content (branch applies) come
-// as further conditions of the same list. The types have the names and the values that
-// internal/model has on the branch applies, so that they can become aliases of these.
+// fills in an AppliesCondition and nothing else: the detections do it in ConditionsOf, and
+// what a scan saw in use is one more condition, useCondition. The conditions of the content
+// (branch applies) come as further ones of the same list. The types have the names and the
+// values that internal/model has on the branch applies, so that they can become aliases of
+// these.
 //
 // No answer closes a flaw, hides it, lowers its rating or changes its verdict. Only a scan
 // that reads the repaired version ends it.
@@ -104,6 +105,9 @@ type AppliesCondition struct {
 	Command string `json:"command,omitempty"`
 	// Short is the reason in a few words, for a list. Without it Read stands there.
 	Short string `json:"-"`
+	// Use marks the condition that useCondition makes. That something runs is never enough
+	// for "Yes".
+	Use bool `json:"-"`
 }
 
 // Applies is the answer for one flaw on one machine.
@@ -144,7 +148,7 @@ func Judge(conditions []AppliesCondition, versionIsAll bool) Applies {
 			return decide(want.answer, conditions[i])
 		}
 	}
-	if len(conditions) < 2 && !versionIsAll {
+	if more := slices.ContainsFunc(conditions[min(1, len(conditions)):], func(c AppliesCondition) bool { return !c.Use || c.State != ConditionThere }); !more && !versionIsAll {
 		out.Answer = AnswerNotChecked
 		return out
 	}
@@ -152,16 +156,85 @@ func Judge(conditions []AppliesCondition, versionIsAll bool) Applies {
 		return decide(AnswerOnlyIf, conditions[i])
 	}
 	out.Answer = AnswerYes
-	if n := len(conditions); n > 1 {
-		out.Why = cmp.Or(conditions[n-1].Short, conditions[n-1].Read)
+	for _, c := range slices.Backward(conditions[min(1, len(conditions)):]) {
+		if out.Why = cmp.Or(c.Short, c.Read); !c.Use { // what the detection looked at says more
+			break
+		}
 	}
 	return out
 }
 
+// answerOfUse is what the use of a thing says about a flaw in it, "" when it says nothing.
+// This is the whole table from what a scan saw to an answer:
+//
+//	not in this build, not installed  Not in use: proven for this machine
+//	on the disk, can be started       Only if: it did not run, and somebody can start it
+//	not known, blocked                Not checked, as without it. What a block is worth is
+//	                                  not proven before the branch applies
+//	in use                            nothing. That it runs is no "Yes"
+func answerOfUse(use model.UseState) Answer {
+	switch use {
+	case model.UseNotBuilt, model.UseNotInstalled:
+		return AnswerNotInUse
+	case model.UseOnDisk, model.UseCanStart:
+		return AnswerOnlyIf
+	}
+	return ""
+}
+
+// useAsked reports whether the use of the thing is a question for a finding. It is none while
+// nobody knows whether the version has the flaw.
+func useAsked(shown model.Verdict) bool {
+	return shown != model.VerdictVersionUnknown && shown != model.VerdictPotential
+}
+
+// useOpen reports whether the use can make a flaw with this basis "Only if": a detection that
+// has looked at its own condition and found it there has the answer already.
+func useOpen(shown model.Verdict, basis model.Basis) bool {
+	return shown != model.VerdictExposed || basis == model.BasisUnconditional
+}
+
+// useCondition is what the last scan saw of the thing that a flaw is in, as a condition. ok is
+// false when it says nothing for this finding.
+func useCondition(f Finding) (c AppliesCondition, ok bool) {
+	if f.InUse == nil || !useAsked(f.Shown()) {
+		return c, false
+	}
+	c = AppliesCondition{State: ConditionNotRead, Needs: "It is used here", Read: Visible(f.InUse.Words(), 160), Use: true}
+	ofKernel := f.InUse.How == model.HowLoaded || f.InUse.How == model.HowBuiltIn || f.InUse.How == model.HowLoadable || f.InUse.How == model.HowNotLoaded
+	if ofKernel {
+		c.Needs = "This kernel uses the part"
+	}
+	switch state := f.InUse.StateOf(); answerOfUse(state) {
+	case AnswerNotInUse:
+		c.State, c.Proven, c.Word, c.Needs = ConditionNotThere, true, AnswerNotInUse, "This kernel has the part"
+		return c, true
+	case AnswerOnlyIf:
+		c.State = ConditionNotThere
+		return c, useOpen(f.Shown(), f.Basis)
+	default:
+		if state == model.UseNow {
+			c.State = ConditionThere
+			return c, true
+		}
+		return c, f.Shown() != model.VerdictExposed // its own conditions were all read
+	}
+}
+
 // AnswerOf is what Judge says about a finding, from the few things that the store can count
-// by: the shown verdict, whether the detection is proven (ProvenBy), what decided, and
-// whether everything was read. A test holds both against each other.
-func AnswerOf(shown model.Verdict, proven bool, basis model.Basis, allRead bool) Answer {
+// by: the shown verdict, whether the detection is proven (ProvenBy), what decided, whether
+// everything was read, and what the scan saw in use. A test holds both against each other.
+func AnswerOf(shown model.Verdict, proven bool, basis model.Basis, allRead bool, use model.UseState) Answer {
+	if !useAsked(shown) {
+		return AnswerNotChecked
+	}
+	says := answerOfUse(use)
+	switch {
+	case shown == model.VerdictAffectedNotExposed && proven:
+		return wordOf(basis)
+	case says == AnswerNotInUse, says == AnswerOnlyIf && useOpen(shown, basis):
+		return says
+	}
 	switch shown {
 	case model.VerdictExposed:
 		if !allRead { // a setting can stand in the way, and nobody could look
@@ -169,9 +242,6 @@ func AnswerOf(shown model.Verdict, proven bool, basis model.Basis, allRead bool)
 		}
 		return AnswerYes
 	case model.VerdictAffectedNotExposed:
-		if proven {
-			return wordOf(basis)
-		}
 		return AnswerOnlyIf
 	}
 	return AnswerNotChecked
@@ -179,7 +249,7 @@ func AnswerOf(shown model.Verdict, proven bool, basis model.Basis, allRead bool)
 
 // Answer is the answer for the finding.
 func (f Finding) Answer() Answer {
-	return AnswerOf(f.Shown(), ProvenBy(f.Tier, f.Reviewed), f.Basis, len(f.MissingFacts) == 0)
+	return AnswerOf(f.Shown(), ProvenBy(f.Tier, f.Reviewed), f.Basis, len(f.MissingFacts) == 0, f.InUse.StateOf())
 }
 
 // NotReadOf are the facts that keep a question about a result open: those of its verdict,
@@ -255,12 +325,16 @@ func ConditionsOf(f Finding, r *model.Finding, det *model.Detection, account str
 		version.Needs = "The version has the flaw"
 		return []AppliesCondition{version, {State: ConditionNotRead, Needs: "The package has no fix of its own", Read: "Only seen from outside"}}, false
 	}
+	list = []AppliesCondition{version}
+	used, hasUse := useCondition(f)
+	if hasUse {
+		defer func() { list = append(list, used) }()
+	}
 	if r == nil || f.Origin == OriginFeed {
-		return []AppliesCondition{version}, false
+		return list, false
 	}
 
 	chain := ChainOf(r, det, f.OS)
-	list = []AppliesCondition{version}
 	for _, l := range chain.Links {
 		if l.Kind == LinkVersion || l.Outcome == ChainNone {
 			continue

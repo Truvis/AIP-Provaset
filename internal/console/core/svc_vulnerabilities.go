@@ -646,10 +646,7 @@ func (s *VulnService) homeMachines(ctx context.Context, r Reader, out *Home) err
 		return 1
 	})
 	out.Missing = out.Missing[:min(len(out.Missing), 2)]
-	slices.SortStableFunc(list, func(a, b HomeMachine) int {
-		x, y := a.Severities, b.Severities
-		return cmp.Or(y.Critical-x.Critical, y.High-x.High, b.Attacked-a.Attacked, y.Medium-x.Medium, y.Low-x.Low, y.NotRated-x.NotRated, y.Info-x.Info)
-	})
+	slices.SortStableFunc(list, func(a, b HomeMachine) int { return worseFirst(a.MachineVulns, b.MachineVulns) })
 	out.MachinesTotal = len(list)
 	out.Machines = append(out.Machines, list[:min(len(list), HomeMachines)]...)
 	return nil
@@ -1130,12 +1127,14 @@ func (s *VulnService) flaws(ctx context.Context, r Reader, f FindingFilter, t *t
 		x := &out.Items[i]
 		for _, one := range found[x.ID] {
 			x.FixedVersion = cmp.Or(x.FixedVersion, one.FixedVersion)
-			if x.Why != "" || one.Answer() != x.Answer || one.Origin != OriginDetection {
+			if x.Why != "" || one.Answer() != x.Answer {
 				continue
 			}
-			result, err := r.FindingResult(ctx, one.ID)
-			if err != nil {
-				return err
+			var result *model.Finding // what only the version data has says no more than its row
+			if one.Origin == OriginDetection {
+				if result, err = r.FindingResult(ctx, one.ID); err != nil {
+					return err
+				}
 			}
 			conditions, alone := ConditionsOf(one, result, s.content.ActiveDetection(one.DetectionID), "")
 			x.Why = Judge(conditions, alone).Why

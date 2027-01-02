@@ -188,6 +188,9 @@ func (s *FindingService) Get(ctx context.Context, p Principal, id string) (Findi
 		if d.Result, err = r.FindingResult(ctx, id); err != nil {
 			return d, err
 		}
+		if d.Result != nil { // the store keeps it beside the finding, because it changes without the rest
+			d.Result.InUse = d.Finding.InUse
+		}
 		if d.Finding.ExceptionID != "" && d.Finding.Status != d.Finding.State {
 			x, err := r.Exception(ctx, d.Finding.ExceptionID)
 			if err != nil {

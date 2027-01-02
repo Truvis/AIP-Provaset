@@ -33,14 +33,14 @@ func TestAddAWindowsMachine(t *testing.T) {
 	}
 
 	// Step 1. A wrong port is said at its own field, and what was typed stays.
-	form := c.page("/machines/new", "Windows, over SSH", "Not for domain controllers")
-	form.submit("/machines", url.Values{"how": {"windows"}, "winaddr": {address}, "winport": {"99999"}, "mname": {"pc-7"}}, 400, "").has("The port is a number from 1 to 65535")
-	key := form.submit("/machines", url.Values{"how": {"windows"}, "winaddr": {address}, "winport": {port}, "mname": {"pc-7"}}, 303, "/machines/new").follow("Make a new key")
+	form := c.page("/machines/new", "Windows", "Over SSH")
+	form.submit("/machines", url.Values{"kind": {"windows"}, "addr": {address}, "port": {"99999"}, "mname": {"pc-7"}}, 400, "").has("The port is a number from 1 to 65535")
+	key := form.submit("/machines", url.Values{"kind": {"windows"}, "addr": {address}, "port": {port}, "mname": {"pc-7"}}, 303, "/machines/new").follow("Make the first one")
 	id := key.find(`action="/machines/([0-9a-z]+)/key"`)
 
 	// Step 2. The key, and the script.
 	key.submit("/machines/"+id+"/key", url.Values{"key": {"new"}, "name": {"fleet"}}, 303, "/machines/new")
-	step := c.page("/machines/new?machine="+id+"&step=key", "Download Prepare-ProvasetTarget.ps1", "Unblock-File", `C:\Program Files\ProvasetSetup`, "where only administrators can change it", "20 minutes", "-Undo", "-From ").hasNot("sudo", "useradd", "authorized_keys", `C:\ProvasetSetup`)
+	step := c.page("/machines/new?machine="+id+"&step=key", "Save this file on pc-7", "Prepare-ProvasetTarget.ps1", "Unblock-File", `C:\Program Files\ProvasetSetup`, "where only administrators can change it", "20 minutes", "-Undo", "-From ").hasNot("sudo", "useradd", "authorized_keys", `C:\ProvasetSetup`)
 	script := c.send("GET", step.find(`href="(/downloads/[^"]+)"`), "", nil)
 	want, err := os.ReadFile("../../scripts/windows/Prepare-ProvasetTarget.ps1")
 	if err != nil {
@@ -58,15 +58,13 @@ func TestAddAWindowsMachine(t *testing.T) {
 		t.Fatalf("%q: %v", line, err)
 	}
 
-	// Step 3. The host key: how the machine prints it, the comparison, the approval.
+	// Step 3. The host key: how the machine prints it, the comparison. The same key is approved at once.
 	identity := step.submit("/machines/"+id+"/host-key/fetch", nil, 303, "/machines/new").follow(`ssh-keygen.exe -l -f C:\ProgramData\ssh\ssh_host_ed25519_key.pub`).hasNot("/etc/ssh")
-	compare := identity.find(`action="(/host-keys/[0-9a-z]+/compare)"`)
-	same := identity.submit(compare, url.Values{"line": {"    ED25519  " + ssh.FingerprintSHA256(m.HostKey())}}, 303, "/machines/new").follow("Both are the same")
 
 	// Step 4. The access check follows by itself. The task has not run yet, and that is what a person reads.
 	good := m.Answer
 	m.Answer = func(string) (string, string, int) { return "-----PROVASET FAILED NoFacts-----\r\n", "", 2 }
-	same.submit(strings.Replace(compare, "/compare", "/approve", 1), nil, 303, "/machines/new")
+	identity.submit("/machines/"+id+"/host-key", url.Values{"line": {"    ED25519  " + ssh.FingerprintSHA256(m.HostKey())}}, 303, "/machines/new")
 	checked := func(words string) (page answer) {
 		t.Helper()
 		eventually(t, "the access check that says: "+words, func() bool {
@@ -75,10 +73,10 @@ func TestAddAWindowsMachine(t *testing.T) {
 		})
 		return page
 	}
-	first := checked("The machine has no facts to give: its task has written nothing yet").hasNot("ssh 127.91")
+	first := checked("The machine has no facts to give: its task has written nothing yet").has("The login works, and there is nothing to read", "-Check").hasNot("ssh 127.91", "usermod")
 	m.Answer = good
 	first.submit("/machines/"+id+"/check", nil, 303, "/machines/new")
-	checked("The login works.").has("Windows 11")
+	checked("Start the first scan").has("Login", "provaset", "Software").hasNot("sudo", "could not be opened")
 
 	// Step 5. The scan. The machine stands in the lists like any other.
 	scan := scanned(t, c, id)

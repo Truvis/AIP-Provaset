@@ -81,17 +81,18 @@ To require codes from everybody who may change something, set `require_totp: tru
 
 One SSH key for all machines is enough to begin with. The console makes it with the first machine, keeps the private half encrypted and never shows it. Later ones are made under **Machines, SSH keys**.
 
-**Machines, Add a machine.** Five steps, and you can stop after each one. The machine waits in the list.
+**Machines, Add a machine.** Four steps, and you can stop after each one. The machine waits in the list with the words "Not scanned", and its page leads back to the step that is next.
 
-1. The address of the machine and a name. An address outside of the networks of section 1 is refused.
-2. The key.
-3. **Two commands to copy.** Type them on the machine that is to be scanned, as a user who may use `sudo`. The third one is for Red Hat, Rocky and Alma only. They make the account `provaset`, which has no password and may not use sudo, and let the key in.
-4. **The host key.** The console shows the fingerprint that the machine answered with. Print it on the machine itself and compare: `for f in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -l -f "$f"; done`. This makes sure that nobody stands in between. The console does not log in before you have approved it.
-5. **Try it once.** The page says what could be read and what could not, and what that costs. Then start the first scan.
+1. **The machine.** Its address and a name. An address outside of the networks of section 1 is refused.
+2. **Let Provaset in.** One command to copy. Run it on the machine that is to be scanned, as a user who may use `sudo`. It makes the user `provaset`, which has no password and may not use sudo, and lets the key in. Red Hat, Rocky and Alma need one line more, and Alpine has commands of its own. Both stand below it.
+3. **Compare the key.** The console shows the host key that the machine answered with. Print it on the machine itself with the command that stands there, and paste the line. This makes sure that nobody stands in between. The console does not log in before both are the same.
+4. **Check and scan.** The console logs in once and says what it can read and what it cannot. When something goes wrong, the page names it and shows what repairs it. Then start the first scan.
 
-**A Windows machine** is added in the same five steps, with "Windows, over SSH" in the first one. In the place of the commands of step 3 there is one script to download. [WINDOWS_SSH.md](WINDOWS_SSH.md) shows it step by step. It was tried on throwaway machines with Windows Server 2022, 2025 and Windows 11, and with this console on none.
+**A Windows machine** is added in the same four steps, with **Windows** in the first one. In the place of the command of step 2 there is one script to download. [WINDOWS_SSH.md](WINDOWS_SSH.md) shows it step by step. It was tried on throwaway machines with Windows Server 2022, 2025 and Windows 11, and with this console on none.
 
-**Nothing to try it on?** `scripts/start-test-targets.sh ssh-vuln` starts a small machine with an old SSH server, which only this machine reaches. Allow its network with `scripts/start-console.sh --networks "YOUR-NETWORK 172.30.77.0/24"`. Add a machine with the address `172.30.77.11`. In the place of step 3 open **Machines, SSH keys** in a second tab, click your key and copy the line of its public half. Then type on the machine with the console `scripts/start-test-targets.sh --console-key "restrict ssh-ed25519 AAAA..."`, with your line between the quotes. The script prints the fingerprints for step 4.
+**Many machines at once:** **Add from a list** takes a file or lines that you paste, such as `web-01,10.20.1.11,Web,shop`. It shows every line first, with the reason for each one that is left out.
+
+**Nothing to try it on?** `scripts/start-test-targets.sh ssh-vuln` starts a small machine with an old SSH server, which only this machine reaches. Allow its network with `scripts/start-console.sh --networks "YOUR-NETWORK 172.30.77.0/24"`. Add a machine with the address `172.30.77.11`. In the place of step 2 open **Machines, SSH keys** in a second tab, click your key and copy the line of its public half. Then type on the machine with the console `scripts/start-test-targets.sh --console-key "restrict ssh-ed25519 AAAA..."`, with your line between the quotes. The script prints the fingerprints for step 3.
 
 ## 4a. The first days
 

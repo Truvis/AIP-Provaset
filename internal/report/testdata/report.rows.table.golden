@@ -18,6 +18,21 @@ NOTE: 3 findings: feed data, no one approved the batch. Nobody has reviewed the 
 
 target ssh://scan@deb (ssh, id deb)
   system: Debian GNU/Linux 12 (bookworm) (debian 12), 5 packages
+
+  to fix: 6 things, in the order of their urgency
+
+  IN USE, CAN BE STARTED, or not known: 6 things
+  SEVERITY  TO DO                                                   FLAWS  NOT KNOWN  ATTACKED  USE
+  high      update openssl 3.0.11-1~deb12u1 to 3.0.13-1~deb12u1     2      2          1         Not known, nothing runs on a file system
+  high      update linux 6.1.140-1 to 6.1.195-1                     1      1          1         the kernel. Restart the machine after the update
+  critical  no update yet from the maker: brotli 1.0.9-2            1      1          -         Not known, nothing runs on a file system
+  high      update demo 1.0-1 to 2.0-1                              1      1          -         Not known, nothing runs on a file system
+  unknown   no update yet from the maker: linux 6.1.140-1           1      1          -         the kernel
+  unknown   no update yet from the maker: openssl 3.0.11-1~deb12u1  1      1          -         Not known, nothing runs on a file system
+
+  linux, 1 flaw: 1 not known, which counts like in use. One update ends all of them
+  linux, 1 flaw: 1 not known, which counts like in use. The maker has no update for them yet
+  The checks do not cover everything here. The reasons stand below, behind INCOMPLETE.
   facts: os pkg kv (collected 2026-12-24T01:00:00Z)
   detections: 1 evaluated, 0 failed
   feed data: rows/debian-12.jsonl.gz, 5 source packages compared, CVEs: 6 affected, 1 undetermined, 2 not affected, 2 without a row for this release
@@ -26,45 +41,42 @@ target ssh://scan@deb (ssh, id deb)
   not collected: 1 fact
     kernel  offline rootfs: no runtime state
 
-  updates: 3 updates would end 3 findings
-  PRIORITY  PACKAGE  INSTALLED         UPDATE TO         FINDINGS  KEV
-  high      openssl  3.0.11-1~deb12u1  3.0.13-1~deb12u1  2         1
-  high      linux    6.1.140-1         6.1.195-1         1         1
-  high      demo     1.0-1             2.0-1             1         0
-
-  no fix published: 3 findings in 3 packages
-  PRIORITY  PACKAGE  INSTALLED         FINDINGS  KEV
-  critical  brotli   1.0.9-2           1         0
-  unknown   linux    6.1.140-1         1         0
-  unknown   openssl  3.0.11-1~deb12u1  1         0
-
   undetermined: 1 CVE, and the data does not say whether this target has the flaw
     nodejs 18.20.4+dfsg-1~deb12u1: CVE-2099-0012
       the feed names debian 12 for this CVE and has no answer about nodejs: it has not decided yet, or its fixed version cannot be read
 
-  The table shows one line per update. Use --all, or the JSON report, for every CVE.
+  There is one line for each thing to fix. Use --all, or the JSON report, for every CVE.
   counts: exposed 6, potential 0, affected_exposure_unknown 0, affected_not_exposed 0, version_unknown 1, not_affected 2, not_applicable 0
 
 target ssh://scan@ubu (ssh, id ubu)
   system: Ubuntu 22.04.5 LTS (ubuntu 22.04), 2 packages
+
+  to fix: 2 things, in the order of their urgency
+
+  IN USE, CAN BE STARTED, or not known: 2 things
+  SEVERITY  TO DO                                                                    FLAWS  NOT KNOWN  ATTACKED  USE
+  high      update openssl 3.0.2-0ubuntu1.10 to 3.0.2-0ubuntu1.15                    2      2          1         Not known, nothing runs on a file system
+  critical  update brotli 1.0.9-2build6 to 1.0.9-2build6+esm1, only with Ubuntu Pro  1      1          -         Not known, nothing runs on a file system
+
+  The checks do not cover everything here. The reasons stand below, behind INCOMPLETE.
   facts: os pkg (collected 2026-12-24T01:00:00Z)
   detections: 1 evaluated, 0 failed
   feed data: rows/ubuntu-22.04.jsonl.gz, 2 source packages compared, CVEs: 3 affected, 0 undetermined, 1 not affected, 2 without a row for this release
   INCOMPLETE: the content has no version data about programs and libraries that no distribution packages. Nothing of that was compared on this machine
 
-  updates: 1 update would end 2 findings
-  PRIORITY  PACKAGE  INSTALLED          UPDATE TO          FINDINGS  KEV
-  high      openssl  3.0.2-0ubuntu1.10  3.0.2-0ubuntu1.15  2         1
-
-  only with a subscription (Ubuntu Pro): 1 finding in 1 package
-  PRIORITY  PACKAGE  INSTALLED      UPDATE TO           FINDINGS  KEV
-  critical  brotli   1.0.9-2build6  1.0.9-2build6+esm1  1         0
-
-  The table shows one line per update. Use --all, or the JSON report, for every CVE.
+  There is one line for each thing to fix. Use --all, or the JSON report, for every CVE.
   counts: exposed 3, potential 0, affected_exposure_unknown 0, affected_not_exposed 0, version_unknown 0, not_affected 1, not_applicable 1
 
 target ssh://scan@old (ssh, id old)
   system: Debian GNU/Linux 11 (bullseye) (debian 11), 1 package
+
+  to fix: 1 thing
+
+  IN USE, CAN BE STARTED, or not known: 1 thing
+  SEVERITY  TO DO                                                       FLAWS  ATTACKED  USE
+  high      This release gets no security fixes for everybody any more  1      -         -
+
+  The checks do not cover everything here. The reasons stand below, behind INCOMPLETE.
   facts: os pkg (collected 2026-12-24T01:00:00Z)
   detections: 1 evaluated, 0 failed
   INCOMPLETE: there is no version data for debian 11: only single detections were checked

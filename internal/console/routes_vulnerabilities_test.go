@@ -15,11 +15,11 @@ func (w *tour) whatIsNotChecked() {
 	c := w.c
 	// What is not checked is never shown as good.
 	c.page("/", "to fix", "Not scanned", "db-replica-03", "mail-01")
-	c.page("/machines/"+w.mounts["debian12"], "2 exposed", "By version 3")
-	c.page("/machines/"+w.mounts["alpine319"], "Exposure unknown", "The content has no version data for alpine 3.19")
-	c.page("/machines", "Exposure unknown No version data")
+	c.page("/machines/"+w.mounts["debian12"], "Scanned today", "The version data covers this system only in part", "OpenSSH is out of date")
+	c.page("/machines/"+w.mounts["alpine319"], "Not compared", "The content has no version data for alpine 3.19")
+	c.page("/machines", "2 not scanned, 2 not compared", "Not compared No version data")
 	c.page("/machines?versions=none", "edge-01").hasNot("web-01")
-	c.page("/machines/"+w.sshID, "Never read", "did not accept the key", "An empty list says nothing about it")
+	c.page("/machines/"+w.sshID, "Never scanned", "Not scanned", "The login was refused", "Nothing read yet").hasNot("Nothing to fix")
 }
 
 // lists opens the lists with filters, right and wrong ones, and their files.
@@ -28,7 +28,7 @@ func (w *tour) lists() {
 	mounts, all := w.mounts, w.all
 	// A mistyped filter never shows everything.
 	for _, path := range []string{"/scans?stat=failed", "/vulnerabilities?sev=hihg", "/vulnerabilities?ans=perhaps", "/vulnerabilities?st=opne", "/vulnerabilities?sv=high", "/api/v1/vulnerabilities?sev=hihg", "/reports/data/exceptions?kin=x", "/settings/content/checks?platfrom=x", "/settings/audit?outcome=denied", "/reports/data/findings?verdit=exposed",
-		"/machines?tga=web", "/scans?state=broken", "/machines?order=up", "/api/v1/scans?stat=failed", "/api/v1/trend?tga=web", "/api/v1/detections/counts?found=perhaps", "/api/v1/reports?state=broken"} {
+		"/machines?tga=web", "/scans?state=broken", "/machines?ordre=up", "/api/v1/scans?stat=failed", "/api/v1/trend?tga=web", "/api/v1/detections/counts?found=perhaps", "/api/v1/reports?state=broken"} {
 		if a := c.send("GET", path, "", nil); a.status != 400 {
 			t.Errorf("GET %s: %d", path, a.status)
 		}
@@ -82,6 +82,12 @@ func (w *tour) lists() {
 	c.page("/cve/CVE-2024-6387", "2 machines have it, 3 not known", "web-01", "The machine was never read")
 	c.page("/cve/CVE-2099-99999", "Nobody knows yet").submit("/cve/CVE-2099-99999/watch", nil, 303, "/cve/CVE-2099-99999")
 	c.want("/api/v1/search?q=CVE-2024")
+	todo := c.want("/api/v1/to-fix?machine=" + w.mounts["debian12"])
+	counts := c.want("/api/v1/to-fix/counts?machine=" + w.mounts["debian12"])
+	if n := len(at(todo, "items").([]any)); n == 0 || at(counts, "things") != float64(n) || at(todo, "items.0.in_use.now") != true || text(todo, "items.0.in_use.since") == "" {
+		t.Errorf("the things to fix: %v, %v", todo, counts)
+	}
+	c.want("/api/v1/findings?use=in_use&use=not_known")
 	c.want("/api/v1/trend?tag=web")
 	for path, begins := range map[string]string{"/reports/data/findings?state=open": "finding_id,", "/reports/data/findings?format=json": "{", "/api/v1/findings/export?format=xlsx&columns=machine,verdict": "PK"} {
 		a := c.send("GET", path, "", nil)

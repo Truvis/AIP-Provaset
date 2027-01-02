@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -15,123 +14,28 @@ import (
 	"provaset/internal/model"
 )
 
-// The page of one machine has several parts, each with an address of its own.
-const (
-	partOverview = ""
-	partAccess   = "access"
-	partScans    = "history"
-	partSettings = "edit"
-	partLog      = "log" // it stands below a scan
-)
+// What is left of the pages of a machine before design A: the head above an old log, the
+// access of one machine and the numbers beside old lists. Logs (/scans/{id}/machines/{n}/log)
+// and "Login refused" (/settings/logins/refused/{id}) call it. It goes with them.
 
-// machinePage is what every part of a machine has: its head. Each part adds
-// its own data.
-type machinePage struct {
-	core.Machine
-	Now     time.Time
-	Heading Host // the name in the title. That of a web address is the address, when it has no name of its own
-	Bar     Bar
-	// System stands in the head, Way says how a machine without SSH is reached.
-	System, Way string
-	Checked     string
-	Late        bool // it has no good last scan
-	Notes       []Note
-	Tabs        Tabs
-	Working     *Working
-	Trouble     core.Trouble
-	Next        Segment // the step that comes next for a machine in trouble
-	Operator    bool
-	CanCheck    bool
-	CanLogin    bool // it is reached over SSH, and a check of the access makes sense
-	Watched     bool
-	Here        string // the page itself, for a form that comes back
-	Numbers     core.GroupNumbers
-	Query       string
-	who         core.Principal
-
-	Overview *machineOverview
-	Access   *machineAccess
-	Scans    *machineScans
-	Settings *machineSettings
+func (s *Server) chosenMachines(_ context.Context, _ *Request, form *Form) (core.MachineSelection, error) {
+	return machinesOf(form.Values)
 }
 
-func (*machinePage) Place() string { return "/machines" }
-
-// machineAccess is the part about what can be read.
-type machineAccess struct {
-	Sources []SourceRow
-	Head    string // how many parts were read, and when
-	From    string // the day of the reading, when a later scan failed
-	Repair  *repair
-	Lost    []LostFact // could be read before
-	Closed  []LostFact // was never readable
-	Running *runningPanel
-	Cannot  []string
-	Nights  *nights
-	Key     *core.HostKey
-	KeyBy   string
-	Print   Command
-	Login   []Pair
-	KeyHref string
-	Web     bool
-	Log     string // the lines of the last scan, "" while there is no page for them
-}
-
-// repair says what to do about a machine that could not be read.
-type repair struct {
-	Head, Icon, Note, Lead, Text string
-	Before                       *Command
-	After                        string
-	Raw                          string
-	Main                         Segment // the next step, when it is a page of its own
-	Check                        bool    // the button "Check access again"
-	Other                        Segment
-	Journal                      bool
-	Sources                      []string
-	Port                         int
-}
-
-// nights is the strip of the last scans.
-type nights struct {
-	Strip Strip
-	Key   []TickKey
-}
-
-// machineScans is the third part.
-type machineScans struct {
-	Nights *nights
-	Rows   []machineScanRow
-	Pager  Pager
-	Next   []Pair
-	Kept   int // days that the report of a scan stays
-}
-
-type machineScanRow struct {
-	Href, When, By  string
-	Took            string
-	Result          Mark
-	Read            bool
-	Exposed, Open   int
-	Change, Changed string
-	Code            string
-	More            int
-}
-
-// machineSettings is the last part.
-type machineSettings struct {
-	Form       *Form
-	Name       Field
-	Owner      Field
-	Tags       Field
-	Note       Field
-	Importance Pills
-	Internet   Pills
-	Way        []Pair
-	User, Port *Field // of a machine that is reached over SSH
-	Key        *Field
-	Enabled    Choice
-	Came       []Pair // how it came into the list
-	Everything string // until when its scans write everything down
+// export writes a list as a file in the format that the address names.
+func (s *Server) export(w http.ResponseWriter, r *Request, what string, write func(opts core.ExportOptions, out *lazyFile) error) error {
+	format := core.ExportFormat(cmp.Or(r.URL.Query().Get("format"), string(core.ExportCSV)))
+	contentType := exportTypes[format]
+	if contentType == "" {
+		return core.Invalidf("format", "An export is csv, xlsx or json.")
+	}
+	s.takeTime(w)
+	out := &lazyFile{w: w, contentType: contentType, name: "provaset-" + what + "-" + r.Now.UTC().Format(time.DateOnly) + "." + string(format)}
+	if err := write(core.ExportOptions{Format: format}, out); err != nil {
+		return err
+	}
+	out.start() // an export without a row is a file too
+	return nil
 }
 
 func (s *Server) machineAccessShow(w http.ResponseWriter, r *Request) error {
@@ -145,27 +49,18 @@ func (s *Server) machineAccessShow(w http.ResponseWriter, r *Request) error {
 	return s.Render(w, r, http.StatusOK, "machine-access", core.Visible(page.Name, 100)+", access", page)
 }
 
-func (s *Server) machineScansShow(w http.ResponseWriter, r *Request) error {
-	page, err := s.machineHead(r, partScans)
+// machineExport streams the machines that a filter leaves.
+func (s *Server) machineExport(w http.ResponseWriter, r *Request) error {
+	q := r.URL.Query()
+	delete(q, "format")
+	f, err := core.ParseMachineFilter(q, core.PageParameters()...)
 	if err != nil {
 		return err
 	}
-	if page.Scans, err = s.machineScans(r, page); err != nil {
+	return s.export(w, r, "machines", func(opts core.ExportOptions, out *lazyFile) error {
+		_, err := s.opts.Services.Machines.Export(r.Context(), r.Principal, f, opts, out)
 		return err
-	}
-	return s.Render(w, r, http.StatusOK, "machine-scans", core.Visible(page.Name, 100)+", scans", page)
-}
-
-// ---------- the head ----------
-
-func (s *Server) machineHead(r *Request, part string) (*machinePage, error) {
-	id, err := r.PathID()
-	if err != nil {
-		return nil, err
-	}
-	// The query is that of the list which the machine was opened from. Parts
-	// with a list of their own add its cursor.
-	return s.machineHeadOf(r, id, with(r.URL.Query(), "cursor", "", "from", "", "kind", ""), part)
+	})
 }
 
 // machineHeadOf is the head of a machine on a page whose address is that of
@@ -259,120 +154,103 @@ func (s *Server) machineHeadOf(r *Request, id string, list url.Values, part stri
 	return page, nil
 }
 
-// named is the address of a web server that somebody gave a name of its own.
-// It is "" when the address says the name already.
-func (p *machinePage) named() string {
-	if p.Machine.Kind != core.AccessWeb || strings.Contains(p.Machine.Address(), p.Machine.Name) {
-		return ""
-	}
-	return p.Machine.Address()
-}
-
-// Address is what the head shows of it, "" when the title says it already.
-func (p *machinePage) Address() string {
-	if p.Machine.Kind == core.AccessWeb {
-		return core.Visible(p.named(), 200)
-	}
-	return core.Visible(p.Machine.Address(), 200)
-}
-
-// head fills the line below the name.
-func (p *machinePage) head() {
-	m := p.Machine
-	switch {
-	case m.Kind == core.AccessWeb:
-		p.System = "Web address, header only"
-	case m.OS != "":
-		p.System = core.Visible(m.OS, 80)
-	default:
-		p.System = "Never read"
-	}
-	if m.Kind == core.AccessRootfs {
-		p.Way = "Mounted file system"
-	}
-	p.Late = p.Trouble != core.TroubleNone || !m.Enabled
-	switch {
-	case m.LastGoodScanAt.IsZero():
-		p.Checked, p.Late = "Never checked", true
-	case core.InFuture(m.LastGoodScanAt, p.Now):
-		p.Checked = "The time of its last scan is still to come"
-	case p.Late:
-		p.Checked = "Not checked since " + longDay(m.LastGoodScanAt)
-	default:
-		p.Checked = "Checked " + moment(p.Now, m.LastGoodScanAt) + " UTC"
-	}
-}
-
-// notes are what a reader has to know first: the machine was not read, or not
-// as a whole.
-func (p *machinePage) notes(waiting bool) {
-	m := p.Machine
-	kept := "Nothing is known about its flaws."
-	if n := p.Numbers.Findings; n > 0 {
-		kept = plural(n, "1 finding from that scan stays open.", "%s findings from that scan stay open.")
-	} else if n := excepted(p.Numbers); n > 0 {
-		kept = plural(n, "1 finding from that scan is under an exception.", "%s findings from that scan are under exceptions.")
-	} else if !m.LastGoodScanAt.IsZero() {
-		kept = "That scan found nothing, and nothing is known since."
-	}
-	issue, trouble := issueOf(m)
-	say := ""
-	if trouble {
-		say = whatHappened(p.Now, issue)
-	}
-	if waiting && trouble && issue.Trouble != core.TroubleLogin && m.HostKey == core.HostKeyApproved {
-		say = "Its next scan is waiting."
-		if m.LastGoodScanAt.IsZero() {
-			say = "Its first scan is waiting."
+// numbersOn are the numbers of the findings on some machines, by their id. One
+// that is not in it has nothing open.
+func (s *Server) numbersOn(ctx context.Context, r *Request, list []core.Machine) (map[string]core.GroupNumbers, error) {
+	out := map[string]core.GroupNumbers{}
+	for part := range slices.Chunk(list, core.MaxPageSize) {
+		// What an exception covers is no open finding, and it is no empty list either.
+		q := core.GroupQuery{By: core.ByMachine, Open: []string{}, Filter: core.FindingFilter{States: []core.FindingState{core.FindingOpen, core.FindingAccepted, core.FindingFalseAlarm}}}
+		for _, m := range part {
+			q.Filter.Machines = append(q.Filter.Machines, m.ID)
+		}
+		groups, err := s.opts.Services.Groups.Findings(ctx, r.Principal, q, core.Page{Limit: core.MaxPageSize})
+		if err != nil {
+			return nil, err
+		}
+		for _, g := range groups.Items {
+			out[g.Key] = g.GroupNumbers
 		}
 	}
-	add := func(icon, lead, text string, next Segment) {
-		p.Notes = append(p.Notes, Note{Icon: icon, Lead: lead, Text: text, Href: next.Href, Link: next.Text})
-	}
-	switch {
-	case !m.Enabled && m.LastGoodScanAt.IsZero():
-		add("wait", "Its scans are paused.", "No schedule takes it, and it was never checked. An empty list says nothing about it.", Segment{})
-	case !m.Enabled:
-		add("wait", "Its scans are paused.", "No schedule takes it. What stands here is from "+longDay(m.LastGoodScanAt)+". "+kept, Segment{})
-	case trouble && m.LastGoodScanAt.IsZero():
-		add("no-read", "Provaset has never looked inside this machine.", strings.TrimSpace(say+" An empty list says nothing about it."), p.Next)
-	case trouble && core.InFuture(m.LastGoodScanAt, p.Now):
-		add("no-read", "Nobody knows how old the last scan is.", say+" "+kept, p.Next)
-	case trouble && issue.Trouble == core.TroubleOutdated:
-		add("no-read", "Not checked since "+longDay(m.LastGoodScanAt)+".", say+" "+kept, p.Next)
-	case trouble:
-		add("no-read", say, "What stands here is from "+longDay(m.LastGoodScanAt)+". "+kept+" A failed scan closes nothing.", p.Next)
-	}
-	gap := m.VersionText()
-	if m.Versions != nil {
-		gap = m.Versions.Text()
-	}
-	if gap != "" && !m.LastGoodScanAt.IsZero() {
-		add("alert", gapLead(m.VersionState), gap, Segment{})
-	}
-	if said := core.Visible(m.Containers.Text(), 600); said != "" {
-		if trouble || !m.Enabled {
-			said = "That scan said about containers: " + said
-		}
-		add("box", "", said, Segment{})
-	}
-	if old := core.OldProgramsText(m.OldPrograms); old != "" {
-		add("again", "", old, Segment{})
-	}
+	return out, nil
 }
 
-// excepted is how many findings of a group an exception covers.
-func excepted(n core.GroupNumbers) int { return n.Accepted + n.FalseAlarms }
-
-// gapLead says how much could not be compared.
-func gapLead(s core.VersionState) string {
-	switch s {
-	case core.VersionUndecided:
-		return "Not decided."
-	case core.VersionUnread:
-		return "Nothing could be compared."
+// openOn reads what is open on some machines, by their id.
+func (s *Server) openOn(ctx context.Context, r *Request, list []core.Machine) (map[string]core.MachineGroup, error) {
+	out := map[string]core.MachineGroup{}
+	ids := make([]string, 0, len(list))
+	for _, m := range list {
+		ids = append(ids, m.ID)
 	}
-	return "Not everything could be compared."
+	for part := range slices.Chunk(ids, core.MaxPageSize) {
+		groups, err := s.opts.Services.Findings.ByMachine(ctx, r.Principal, core.FindingFilter{States: listStates(), Machines: part}, core.Page{Limit: core.MaxPageSize})
+		if err != nil {
+			return nil, err
+		}
+		for _, g := range groups.Items {
+			out[g.Machine.ID] = g
+		}
+	}
+	return out, nil
+}
+
+// boardClass is the letter of a state in the design. A machine on which nothing
+// is open and that was checked in part has the ring of what is not known.
+func boardClass(m core.BoardMark) string {
+	if m.Before {
+		return "nx"
+	}
+	return map[core.BoardState]string{core.BoardExposedUsed: "xa", core.BoardExposed: "x", core.BoardVersionUsed: "va", core.BoardVersion: "v", core.BoardUndecided: "u", core.BoardNotExposed: "s", core.BoardEnded: "v", core.BoardPaused: "n",
+		core.BoardUncovered: "u", core.BoardNothing: "o", core.BoardNotChecked: "n"}[m.State]
+}
+
+// machineLayer is a part of the machine. Tone is that of the worst that is open
+// in it: x, v1, u or nothing.
+type machineLayer struct {
+	Icon, Tone, Name, Sub string
+	Tags                  []Chip
+	End                   string
+	Late                  bool
+}
+
+// machinePage is what every part of a machine has: its head. Each part adds
+// its own data.
+type machinePage struct {
+	core.Machine
+	Now     time.Time
+	Heading Host // the name in the title. That of a web address is the address, when it has no name of its own
+	Bar     Bar
+	// System stands in the head, Way says how a machine without SSH is reached.
+	System, Way string
+	Checked     string
+	Late        bool // it has no good last scan
+	Notes       []Note
+	Tabs        Tabs
+	Working     *Working
+	Trouble     core.Trouble
+	Next        Segment // the step that comes next for a machine in trouble
+	Operator    bool
+	CanCheck    bool
+	CanLogin    bool // it is reached over SSH, and a check of the access makes sense
+	Watched     bool
+	Here        string // the page itself, for a form that comes back
+	Numbers     core.GroupNumbers
+	Query       string
+	who         core.Principal
+
+	Overview *machineOverview
+	Access   *machineAccess
+	Scans    *machineScans
+	Settings *machineSettings
+}
+
+func newMachineRow(now time.Time, m core.Machine, g core.MachineGroup) machineRow {
+	row := machineRow{Machine: m, Now: now, Host: newHost(m.Name, machineHref(m.ID)), System: systemOf(m), State: accessMark(m), LastGood: newLastGood(now, m), Open: openIn(g),
+		OpenHref: "/findings?machine=" + m.ID, Exposed: g.Verdicts[model.VerdictExposed]}
+	if row.Worst = string(worstOf(g)); !m.LastGoodScanAt.IsZero() {
+		row.Gap = gapOf(m)
+	}
+	return row
 }
 
 // nothingFor says in a few words that nothing is open on a machine that was not
@@ -387,65 +265,73 @@ func nothingFor(s core.VersionState) string {
 	return "nothing open in what could be compared"
 }
 
-// tabs are the parts of the machine. last is its last scan, which has the log
-// that the tab leads to.
-func (p *machinePage) tabs(s *Server, part string, q machineQuery, last []core.MachineScan) {
-	base := machineHref(p.ID)
-	at := func(suffix string) string { return address(base+suffix, q.url) }
-	access := Tab{Text: "Access", Icon: "key", Href: "/settings/logins/refused/" + p.ID, Current: part == partAccess}
-	if state := accessMark(p.Machine); state.Kind == "attend" && p.Trouble != core.TroubleRepaired {
-		access.Attend = state.Text
+func oneCount(list []core.MachineCount) core.MachineCount {
+	if len(list) == 0 {
+		return core.MachineCount{}
 	}
-	p.Tabs = Tabs{Label: "Parts of this machine", Items: []Tab{{Text: "Overview", Icon: "start", Href: at(""), Current: part == partOverview},
-		{Text: "Vulnerabilities", Icon: "vuln", Href: "/vulnerabilities?machine=" + p.ID}, access,
-		{Text: "Scans", Icon: "scans", Href: at("/history"), Current: part == partScans}}}
-	if len(last) > 0 && s.mayOpen(p.who, logPattern) {
-		p.Tabs.Items = append(p.Tabs.Items, Tab{Text: "Log", Icon: "log", Href: logHref(last[0].Target), Current: part == partLog})
-	}
-	if p.Operator {
-		p.Tabs.Items = append(p.Tabs.Items, Tab{Text: "Settings", Icon: "settings", Href: at("/edit"), Current: part == partSettings})
-	}
+	return list[0]
 }
 
-// machineWorking is the message while a scan has the machine.
-func (s *Server) machineWorking(ctx context.Context, r *Request, m core.Machine, x core.Scan) *Working {
-	w := &Working{ID: "state", Running: true, Href: "/scans/" + x.ID, Link: "Open the scan", Lead: "This machine waits for its scan.", Text: "Its findings change when it is done."}
-	list, err := everything(ctx, func(ctx context.Context, page core.Page) (core.List[core.ScanTarget], error) {
-		return s.opts.Services.Scans.Targets(ctx, r.Principal, x.ID, []core.TargetState{core.TargetRunning}, page)
-	}, core.MaxPageSize)
-	if err != nil {
-		return w
-	}
-	for _, t := range list {
-		if t.Machine.ID == m.ID && t.Phase > core.PhaseNone {
-			w.Lead = "This machine is being checked now."
-			w.Text = "Step " + itoa(int(t.Phase)) + " of " + itoa(len(core.ScanSteps())) + ", " + strings.ToLower(core.ScanPhaseLabel(t.Phase)) + "."
-			return w
-		}
-	}
-	// It is done, and the rest of the scan goes on.
-	if x.State == core.ScanRunning {
-		done, err := s.opts.Services.Scans.OfMachine(ctx, r.Principal, m.ID, core.Page{Limit: 1})
-		if err == nil && len(done.Items) > 0 && done.Items[0].Scan.ID == x.ID && done.Items[0].Target.State.Ended() {
-			return nil
-		}
-	}
-	return w
-}
+// openIn is how many findings of a group no exception covers. The lists show the
+// others too, and nothing calls them open.
+func openIn(g core.MachineGroup) int { return g.Findings - g.Accepted - g.FalseAlarms }
 
-// keyPair is the SSH key of a machine. Only an operator can open it.
-func (s *Server) keyPair(page *machinePage) Pair {
-	k := Pair{Name: "Key", Text: core.Visible(page.CredentialName, 60)}
+// The page of one machine has several parts, each with an address of its own.
+const (
+	partOverview = ""
+	partAccess   = "access"
+	partScans    = "history"
+	partSettings = "edit"
+	partLog      = "log" // it stands below a scan
+)
+
+func scanStart(x core.Scan) time.Time { return cmp.Or(x.StartedAt, x.CreatedAt) }
+
+// startedBy names who or what started a scan.
+func startedBy(x core.Scan, schedule string) string {
 	switch {
-	case page.CredentialID == "":
-		k.Text, k.Late = "None yet", true
-	case page.Operator:
-		k.Href = "/credentials/" + page.CredentialID
+	case schedule != "":
+		return core.Visible(schedule, 80)
+	case x.Trigger == core.TriggerSchedule:
+		return "A schedule"
+	case x.Trigger == core.TriggerAPI:
+		return core.Visible(x.RequestedBy.Name, 60)
 	}
-	return k
+	return core.Visible(x.RequestedBy.Public(), 60)
 }
 
-// ---------- access ----------
+// stateBar is the bar of some machines by their worst state.
+func stateBar(class string, n map[core.BoardState]int) Stack {
+	return newStack(class, "Machines", 0, Slice{"x", n[core.BoardExposedUsed] + n[core.BoardExposed], ""}, Slice{"v", n[core.BoardVersionUsed] + n[core.BoardVersion], ""}, Slice{"v", n[core.BoardEnded], "Gets no fixes any more"}, Slice{"u", n[core.BoardUndecided], ""},
+		Slice{"u", n[core.BoardUncovered], "Checked in part"}, Slice{"s", n[core.BoardNotExposed], ""}, Slice{"o", n[core.BoardNothing], ""}, Slice{"n", n[core.BoardNotChecked], ""}, Slice{"n", n[core.BoardPaused], "Paused"})
+}
+
+// stateKey is the key below it. before is how many of the machines that were not
+// checked had something exposed at their last good scan.
+func stateKey(n map[core.BoardState]int, before int) []TickKey {
+	unread := TickKey{Class: "n", Text: "Not checked", N: n[core.BoardNotChecked], Href: "/access"}
+	if before > 0 {
+		unread.Text += ", " + num(before) + " exposed before"
+	}
+	var out []TickKey
+	for _, k := range []TickKey{
+		{Class: "xa", Text: "Exposed, used in attacks", N: n[core.BoardExposedUsed], Href: "/findings?group=machine&kev=true&verdict=exposed"},
+		{Class: "x", Text: "Exposed", N: n[core.BoardExposed], Href: "/machines?checked=true&findings=exposed"},
+		{Class: "va", Text: "Old version, attackers use the flaw", N: n[core.BoardVersionUsed], Href: "/findings?group=machine&kev=true&verdict=exposed_by_version"},
+		{Class: "v", Text: "By version", N: n[core.BoardVersion], Href: "/machines?checked=true&findings=by_version"},
+		{Class: "v", Text: "Gets no fixes any more", N: n[core.BoardEnded], Href: "/findings?group=machine&fix_kind=release"},
+		{Class: "u", Text: "Not decided", N: n[core.BoardUndecided], Href: "/machines?checked=true&findings=other"},
+		{Class: "s", Text: "Not exposed", N: n[core.BoardNotExposed], Href: "/machines?checked=true&findings=other"},
+		{Class: "u", Text: "Nothing open, checked in part", N: n[core.BoardUncovered]},
+		{Class: "o", Text: "Nothing open", N: n[core.BoardNothing]},
+		unread,
+	} {
+		if k.Counted = true; k.N > 0 {
+			out = append(out, k)
+		}
+	}
+	return out
+}
 
 func (s *Server) machineAccess(r *Request, page *machinePage) (*machineAccess, error) {
 	ctx, p, services, m, now := r.Context(), r.Principal, s.opts.Services, page.Machine, r.Now
@@ -527,6 +413,365 @@ func (s *Server) machineAccess(r *Request, page *machinePage) (*machineAccess, e
 		out.KeyHref = "/machines/new?machine=" + m.ID + "&step=key"
 	}
 	return out, nil
+}
+
+func (s *Server) machineHead(r *Request, part string) (*machinePage, error) {
+	id, err := r.PathID()
+	if err != nil {
+		return nil, err
+	}
+	// The query is that of the list which the machine was opened from. Parts
+	// with a list of their own add its cursor.
+	return s.machineHeadOf(r, id, with(r.URL.Query(), "cursor", "", "from", "", "kind", ""), part)
+}
+
+// machineWorking is the message while a scan has the machine.
+func (s *Server) machineWorking(ctx context.Context, r *Request, m core.Machine, x core.Scan) *Working {
+	w := &Working{ID: "state", Running: true, Href: "/scans/" + x.ID, Link: "Open the scan", Lead: "This machine waits for its scan.", Text: "Its findings change when it is done."}
+	list, err := everything(ctx, func(ctx context.Context, page core.Page) (core.List[core.ScanTarget], error) {
+		return s.opts.Services.Scans.Targets(ctx, r.Principal, x.ID, []core.TargetState{core.TargetRunning}, page)
+	}, core.MaxPageSize)
+	if err != nil {
+		return w
+	}
+	for _, t := range list {
+		if t.Machine.ID == m.ID && t.Phase > core.PhaseNone {
+			w.Lead = "This machine is being checked now."
+			w.Text = "Step " + itoa(int(t.Phase)) + " of " + itoa(len(core.ScanSteps())) + ", " + strings.ToLower(core.ScanPhaseLabel(t.Phase)) + "."
+			return w
+		}
+	}
+	// It is done, and the rest of the scan goes on.
+	if x.State == core.ScanRunning {
+		done, err := s.opts.Services.Scans.OfMachine(ctx, r.Principal, m.ID, core.Page{Limit: 1})
+		if err == nil && len(done.Items) > 0 && done.Items[0].Scan.ID == x.ID && done.Items[0].Target.State.Ended() {
+			return nil
+		}
+	}
+	return w
+}
+
+// gapOf says in a few words that a list of findings is not complete, and that an
+// empty one says little. "" when the version data covers the machine in full, no
+// containers run there and nothing runs since before its update.
+func gapOf(m core.Machine) string {
+	var gaps []string
+	switch {
+	case m.VersionState == core.VersionUndecided:
+		gaps = append(gaps, "shows no version")
+	case m.VersionState == core.VersionUnread:
+		gaps = append(gaps, "packages not read")
+	case m.VersionState == core.VersionNone:
+		gaps = append(gaps, "no version data")
+	case m.EndOfSupport != "":
+		gaps = append(gaps, "release without support")
+	case m.VersionState == core.VersionPartial:
+		gaps = append(gaps, "compared in part")
+	}
+	if c := m.Containers; c.Open() {
+		gaps = append(gaps, map[bool]string{true: c.Short() + " not checked", false: c.Short()}[c.Count > 0])
+	}
+	if len(m.OldPrograms) > 0 {
+		waits := "waits for a restart"
+		if !slices.ContainsFunc(m.OldPrograms, func(p core.OldProgram) bool { return !p.Removed }) {
+			waits = "runs a removed program"
+		}
+		gaps = append(gaps, waits)
+	}
+	return sentence(strings.Join(gaps, ", "))
+}
+
+// machineAccess is the part about what can be read.
+type machineAccess struct {
+	Sources []SourceRow
+	Head    string // how many parts were read, and when
+	From    string // the day of the reading, when a later scan failed
+	Repair  *repair
+	Lost    []LostFact // could be read before
+	Closed  []LostFact // was never readable
+	Running *runningPanel
+	Cannot  []string
+	Nights  *nights
+	Key     *core.HostKey
+	KeyBy   string
+	Print   Command
+	Login   []Pair
+	KeyHref string
+	Web     bool
+	Log     string // the lines of the last scan, "" while there is no page for them
+}
+
+// machineOverview is the data of pages/machine.html.
+type machineOverview struct {
+	// Missing are the steps of a machine that nobody has looked into yet, About
+	// what is known of it. Without them the page has all of the rest.
+	Missing []machineStep
+	About   []Pair
+
+	Head   string // which packages are open to attack
+	Layers []machineLayer
+	// Banner is what the header of a web address says, nil for another machine.
+	Banner []Pair
+
+	Do      machineDo
+	Updates []machineUpdateRow
+	MoreUpd int
+	Nights  *nights
+	NightsH string
+	Tasks   []Line
+	TasksH  string
+	Events  []Line
+	Eye     *machineEye
+}
+
+// head fills the line below the name.
+func (p *machinePage) head() {
+	m := p.Machine
+	switch {
+	case m.Kind == core.AccessWeb:
+		p.System = "Web address, header only"
+	case m.OS != "":
+		p.System = core.Visible(m.OS, 80)
+	default:
+		p.System = "Never read"
+	}
+	if m.Kind == core.AccessRootfs {
+		p.Way = "Mounted file system"
+	}
+	p.Late = p.Trouble != core.TroubleNone || !m.Enabled
+	switch {
+	case m.LastGoodScanAt.IsZero():
+		p.Checked, p.Late = "Never checked", true
+	case core.InFuture(m.LastGoodScanAt, p.Now):
+		p.Checked = "The time of its last scan is still to come"
+	case p.Late:
+		p.Checked = "Not checked since " + longDay(m.LastGoodScanAt)
+	default:
+		p.Checked = "Checked " + moment(p.Now, m.LastGoodScanAt) + " UTC"
+	}
+}
+
+// named is the address of a web server that somebody gave a name of its own.
+// It is "" when the address says the name already.
+func (p *machinePage) named() string {
+	if p.Machine.Kind != core.AccessWeb || strings.Contains(p.Machine.Address(), p.Machine.Name) {
+		return ""
+	}
+	return p.Machine.Address()
+}
+
+// Address is what the head shows of it, "" when the title says it already.
+func (p *machinePage) Address() string {
+	if p.Machine.Kind == core.AccessWeb {
+		return core.Visible(p.named(), 200)
+	}
+	return core.Visible(p.Machine.Address(), 200)
+}
+
+// notes are what a reader has to know first: the machine was not read, or not
+// as a whole.
+func (p *machinePage) notes(waiting bool) {
+	m := p.Machine
+	kept := "Nothing is known about its flaws."
+	if n := p.Numbers.Findings; n > 0 {
+		kept = plural(n, "1 finding from that scan stays open.", "%s findings from that scan stay open.")
+	} else if n := excepted(p.Numbers); n > 0 {
+		kept = plural(n, "1 finding from that scan is under an exception.", "%s findings from that scan are under exceptions.")
+	} else if !m.LastGoodScanAt.IsZero() {
+		kept = "That scan found nothing, and nothing is known since."
+	}
+	issue, trouble := issueOf(m)
+	say := ""
+	if trouble {
+		say = whatHappened(p.Now, issue)
+	}
+	if waiting && trouble && issue.Trouble != core.TroubleLogin && m.HostKey == core.HostKeyApproved {
+		say = "Its next scan is waiting."
+		if m.LastGoodScanAt.IsZero() {
+			say = "Its first scan is waiting."
+		}
+	}
+	add := func(icon, lead, text string, next Segment) {
+		p.Notes = append(p.Notes, Note{Icon: icon, Lead: lead, Text: text, Href: next.Href, Link: next.Text})
+	}
+	switch {
+	case !m.Enabled && m.LastGoodScanAt.IsZero():
+		add("wait", "Its scans are paused.", "No schedule takes it, and it was never checked. An empty list says nothing about it.", Segment{})
+	case !m.Enabled:
+		add("wait", "Its scans are paused.", "No schedule takes it. What stands here is from "+longDay(m.LastGoodScanAt)+". "+kept, Segment{})
+	case trouble && m.LastGoodScanAt.IsZero():
+		add("no-read", "Provaset has never looked inside this machine.", strings.TrimSpace(say+" An empty list says nothing about it."), p.Next)
+	case trouble && core.InFuture(m.LastGoodScanAt, p.Now):
+		add("no-read", "Nobody knows how old the last scan is.", say+" "+kept, p.Next)
+	case trouble && issue.Trouble == core.TroubleOutdated:
+		add("no-read", "Not checked since "+longDay(m.LastGoodScanAt)+".", say+" "+kept, p.Next)
+	case trouble:
+		add("no-read", say, "What stands here is from "+longDay(m.LastGoodScanAt)+". "+kept+" A failed scan closes nothing.", p.Next)
+	}
+	gap := m.VersionText()
+	if m.Versions != nil {
+		gap = m.Versions.Text()
+	}
+	if gap != "" && !m.LastGoodScanAt.IsZero() {
+		add("alert", gapLead(m.VersionState), gap, Segment{})
+	}
+	if said := core.Visible(m.Containers.Text(), 600); said != "" {
+		if trouble || !m.Enabled {
+			said = "That scan said about containers: " + said
+		}
+		add("box", "", said, Segment{})
+	}
+	if old := core.OldProgramsText(m.OldPrograms); old != "" {
+		add("again", "", old, Segment{})
+	}
+}
+
+// tabs are the parts of the machine. last is its last scan, which has the log
+// that the tab leads to.
+func (p *machinePage) tabs(s *Server, part string, q machineQuery, last []core.MachineScan) {
+	base := machineHref(p.ID)
+	at := func(suffix string) string { return address(base+suffix, q.url) }
+	access := Tab{Text: "Access", Icon: "key", Href: "/settings/logins/refused/" + p.ID, Current: part == partAccess}
+	if state := accessMark(p.Machine); state.Kind == "attend" && p.Trouble != core.TroubleRepaired {
+		access.Attend = state.Text
+	}
+	p.Tabs = Tabs{Label: "Parts of this machine", Items: []Tab{{Text: "Overview", Icon: "start", Href: at(""), Current: part == partOverview},
+		{Text: "Vulnerabilities", Icon: "vuln", Href: "/vulnerabilities?machine=" + p.ID}, access,
+		{Text: "Scans", Icon: "scans", Href: at("/history"), Current: part == partScans}}}
+	if len(last) > 0 && s.mayOpen(p.who, logPattern) {
+		p.Tabs.Items = append(p.Tabs.Items, Tab{Text: "Log", Icon: "log", Href: logHref(last[0].Target), Current: part == partLog})
+	}
+	if p.Operator {
+		p.Tabs.Items = append(p.Tabs.Items, Tab{Text: "Settings", Icon: "settings", Href: at("/edit"), Current: part == partSettings})
+	}
+}
+
+// machineRow is one machine in a list.
+type machineRow struct {
+	core.Machine
+	Now      time.Time // of the request
+	Host     Host
+	System   string
+	Worst    string // the verdict of its worst open finding, "" without one
+	Gap      string // how far the version data covers it, when that is not in full
+	Open     int
+	OpenHref string
+	Exposed  int
+	Late     int
+	Used     bool // attackers use one of its flaws
+	State    Mark // of the access
+	LastGood LastGood
+	Next     string
+	Pick     bool
+	Selected bool
+	Cells    []findingCell
+}
+
+// machineScans is the third part.
+type machineScans struct {
+	Nights *nights
+	Rows   []machineScanRow
+	Pager  Pager
+	Next   []Pair
+	Kept   int // days that the report of a scan stays
+}
+
+// machineSettings is the last part.
+type machineSettings struct {
+	Form       *Form
+	Name       Field
+	Owner      Field
+	Tags       Field
+	Note       Field
+	Importance Pills
+	Internet   Pills
+	Way        []Pair
+	User, Port *Field // of a machine that is reached over SSH
+	Key        *Field
+	Enabled    Choice
+	Came       []Pair // how it came into the list
+	Everything string // until when its scans write everything down
+}
+
+func readMachineQuery(q url.Values) (machineQuery, error) {
+	out := machineQuery{url: with(q, "cursor", "", "from", "", "open", "", "limit", "", "selected", "")}
+	var err error
+	if out.filter, err = core.ParseMachineFilter(q, append(core.PageParameters(), "selected")...); err != nil {
+		return out, err
+	}
+	if out.sort = core.MachineSort(q.Get("sort")); out.sort != "" && !slices.Contains(core.MachineSorts(), out.sort) {
+		return out, core.Invalidf("sort", "Machines cannot be sorted by %q.", core.Visible(string(out.sort), 40))
+	}
+	if out.order, err = orderOf(q); err != nil {
+		return out, err
+	}
+	if out.sort == "" { // the most urgent first
+		out.sort, out.order = core.SortMachineFindings, core.Descending
+	}
+	if out.group = cmp.Or(q.Get("group"), groupNone); !contains([]string{groupNone, groupOwner, groupUnit, groupTag, groupOS}, out.group) {
+		return out, core.Invalidf("group", "Machines cannot be grouped by %q.", core.Visible(out.group, 40))
+	}
+	for _, c := range q["columns"] {
+		if _, ok := machineColumns[c]; !ok {
+			return out, core.Invalidf("columns", "There is no column %q.", core.Visible(c, 40))
+		}
+		out.columns = append(out.columns, c)
+	}
+	return out, nil
+}
+
+// worstOf is the most urgent verdict of a group that no exception covers.
+func worstOf(g core.MachineGroup) model.Verdict {
+	for _, v := range core.ShownVerdicts() {
+		if g.Verdicts[v] > 0 {
+			return v
+		}
+	}
+	return ""
+}
+
+// lostFacts says what each part costs that could not be read, and how to change
+// that. lost could be read before, closed never.
+func (s *Server) lostFacts(ctx context.Context, r *Request, m core.Machine, result core.AccessResult) (lost, closed []LostFact, err error) {
+	list, err := s.opts.Services.Findings.List(ctx, r.Principal, core.FindingFilter{States: listStates(), Machines: []string{m.ID}}, core.SortFindingUrgency, core.Descending, core.Page{Limit: core.MaxPageSize})
+	if err != nil {
+		return nil, nil, err
+	}
+	fact := func(name string) LostFact {
+		x := LostFact{Fact: name, Name: sourceName(name)}
+		if from, mono := sourceFrom(name, ecosystemOf(m.OS)); mono {
+			x.From = from
+		}
+		for _, u := range result.Unknown {
+			if u.Path == name || model.UnknownCovers(u.Path, name) {
+				x.Reason = core.Visible(u.Reason, 300)
+			}
+		}
+		for _, y := range result.Sources {
+			if y.Fact == name || strings.HasPrefix(name, y.Fact+".") {
+				x.Detections, x.Reason = y.Detections, cmp.Or(x.Reason, core.Visible(y.Reason, 300))
+			}
+		}
+		for _, f := range list.Items {
+			if len(x.Findings) < 5 && (slices.Contains(x.Detections, f.DetectionID) || slices.ContainsFunc(f.MissingFacts, func(m string) bool { return m == name || model.UnknownCovers(name, m) })) {
+				x.Findings = append(x.Findings, Segment{Text: core.Visible(f.DetectionID, 60), Href: "/findings/" + f.ID})
+			}
+		}
+		x.Commands, x.Text = openAgain(m.Account(), name)
+		return x
+	}
+	for _, name := range m.Access.Lost[:min(len(m.Access.Lost), 10)] {
+		x := fact(name)
+		x.Since, x.Until = day(r.Now, m.Access.Since), day(r.Now, m.Access.ReadUntil)
+		lost = append(lost, x)
+	}
+	for _, y := range result.Sources {
+		if y.Read || slices.ContainsFunc(m.Access.Lost, func(l string) bool { return l == y.Fact || strings.HasPrefix(l, y.Fact+".") }) || len(closed) == 10 {
+			continue
+		}
+		closed = append(closed, fact(y.Fact))
+	}
+	return lost, closed, nil
 }
 
 // repairOf says what to do about a machine that could not be read.
@@ -613,54 +858,126 @@ func (s *Server) repairOf(ctx context.Context, r *Request, page *machinePage) (*
 	return out, nil
 }
 
-// lostFacts says what each part costs that could not be read, and how to change
-// that. lost could be read before, closed never.
-func (s *Server) lostFacts(ctx context.Context, r *Request, m core.Machine, result core.AccessResult) (lost, closed []LostFact, err error) {
-	list, err := s.opts.Services.Findings.List(ctx, r.Principal, core.FindingFilter{States: listStates(), Machines: []string{m.ID}}, core.SortFindingUrgency, core.Descending, core.Page{Limit: core.MaxPageSize})
-	if err != nil {
-		return nil, nil, err
+// wayOf are the facts about the way to a machine.
+func (s *Server) wayOf(page *machinePage) []Pair {
+	m := page.Machine
+	addr := Pair{Name: "Address", Text: core.Visible(m.Address(), 200), Mono: true}
+	if m.Kind != core.AccessSSH {
+		return []Pair{addr, {Name: "Reached by", Text: kindLabel(m)}}
 	}
-	fact := func(name string) LostFact {
-		x := LostFact{Fact: name, Name: sourceName(name)}
-		if from, mono := sourceFrom(name, ecosystemOf(m.OS)); mono {
-			x.From = from
-		}
-		for _, u := range result.Unknown {
-			if u.Path == name || model.UnknownCovers(u.Path, name) {
-				x.Reason = core.Visible(u.Reason, 300)
-			}
-		}
-		for _, y := range result.Sources {
-			if y.Fact == name || strings.HasPrefix(name, y.Fact+".") {
-				x.Detections, x.Reason = y.Detections, cmp.Or(x.Reason, core.Visible(y.Reason, 300))
-			}
-		}
-		for _, f := range list.Items {
-			if len(x.Findings) < 5 && (slices.Contains(x.Detections, f.DetectionID) || slices.ContainsFunc(f.MissingFacts, func(m string) bool { return m == name || model.UnknownCovers(name, m) })) {
-				x.Findings = append(x.Findings, Segment{Text: core.Visible(f.DetectionID, 60), Href: "/findings/" + f.ID})
-			}
-		}
-		x.Commands, x.Text = openAgain(m.Account(), name)
-		return x
+	if !strings.Contains(strings.TrimPrefix(m.Address(), "["), ":") {
+		addr.Text += ":22"
 	}
-	for _, name := range m.Access.Lost[:min(len(m.Access.Lost), 10)] {
-		x := fact(name)
-		x.Since, x.Until = day(r.Now, m.Access.Since), day(r.Now, m.Access.ReadUntil)
-		lost = append(lost, x)
-	}
-	for _, y := range result.Sources {
-		if y.Read || slices.ContainsFunc(m.Access.Lost, func(l string) bool { return l == y.Fact || strings.HasPrefix(l, y.Fact+".") }) || len(closed) == 10 {
-			continue
-		}
-		closed = append(closed, fact(y.Fact))
-	}
-	return lost, closed, nil
+	key := s.keyPair(page)
+	key.Name = "SSH key"
+	return []Pair{key, {Name: "Account", Text: core.Visible(m.Account(), 60), Mono: true}, addr}
 }
 
-// ---------- scans ----------
+// excepted is how many findings of a group an exception covers.
+func excepted(n core.GroupNumbers) int { return n.Accepted + n.FalseAlarms }
 
-// nightCount is how many scans the strip has.
-const nightCount = 30
+// gapLead says how much could not be compared.
+func gapLead(s core.VersionState) string {
+	switch s {
+	case core.VersionUndecided:
+		return "Not decided."
+	case core.VersionUnread:
+		return "Nothing could be compared."
+	}
+	return "Not everything could be compared."
+}
+
+// Ways to group the list of machines.
+const (
+	groupOwner = "owner"
+	groupUnit  = "unit"
+	groupTag   = "tag"
+	groupOS    = "os"
+	groupNone  = "none"
+)
+
+// machineColumns are the columns that a person can choose, by their name in
+// the address.
+var machineColumns = map[string]Column{
+	"findings":   {Text: "Worst finding"},
+	"exposed":    {Text: "Exposed", Cell: "r"},
+	"late":       {Text: "Late", Cell: "r"},
+	"open":       {Text: "Open", Cell: "r"},
+	"access":     {Text: "Access"},
+	"checked":    {Text: "Last good scan", Cell: "nw"},
+	"owner":      {Text: "Owner"},
+	"tag":        {Text: "Tag"},
+	"address":    {Text: "Address"},
+	"key":        {Text: "SSH key"},
+	"importance": {Text: "Importance"},
+	"internet":   {Text: "Internet"},
+	"added":      {Text: "Added"},
+	"next":       {Text: "Next scan"},
+}
+
+// machineDo says how much is open and what closes it.
+type machineDo struct {
+	Head    string
+	N       int
+	Say     string
+	Bar     Stack
+	Key     []TickKey
+	Nothing string
+	Command *Command
+	Some    string // the command does not have all updates
+	Note    string // what a person wrote about the machine
+	Make    string
+	All     string
+}
+
+// machineEye says how much of the machine can be seen.
+type machineEye struct {
+	Read, Of int
+	Bar      Stack
+	Lost     string // the first part that was not read
+	Mono     bool
+	Reason   string
+	Text     string
+	Command  *Command
+}
+
+// machineQuery is the query of the list of machines. The page of one machine
+// has the same query, so that it knows its place.
+type machineQuery struct {
+	url     url.Values
+	filter  core.MachineFilter
+	sort    core.MachineSort
+	order   core.Order
+	group   string
+	columns []string
+}
+
+type machineScanRow struct {
+	Href, When, By  string
+	Took            string
+	Result          Mark
+	Read            bool
+	Exposed, Open   int
+	Change, Changed string
+	Code            string
+	More            int
+}
+
+// machineStep is one step on the way to the first scan.
+type machineStep struct {
+	Line
+	Button *Button
+}
+
+// machineUpdateRow is an update that closes findings of the machine.
+type machineUpdateRow struct {
+	Name, Href, Sub string
+	Version         Version
+	Worst           string
+	Attacks         core.Attack
+	N               int
+	Due             Due
+}
 
 // newNights draws the last scans of a machine, the oldest first.
 func newNights(now time.Time, list []core.MachineScan) *nights {
@@ -704,412 +1021,37 @@ func newNights(now time.Time, list []core.MachineScan) *nights {
 	return out
 }
 
-func scanStart(x core.Scan) time.Time { return cmp.Or(x.StartedAt, x.CreatedAt) }
+// nightCount is how many scans the strip has.
+const nightCount = 30
 
-const scansOfMachine = 12
-
-func (s *Server) machineScans(r *Request, page *machinePage) (*machineScans, error) {
-	ctx, p, services, m, now := r.Context(), r.Principal, s.opts.Services, page.Machine, r.Now
-	out := &machineScans{Kept: s.opts.ScanReportDays}
-	last, err := services.Scans.OfMachine(ctx, p, m.ID, core.Page{Limit: nightCount})
-	if err != nil {
-		return nil, err
-	}
-	out.Nights = newNights(now, last.Items)
-	list, err := services.Scans.OfMachine(ctx, p, m.ID, core.Page{Cursor: r.URL.Query().Get("cursor"), Limit: scansOfMachine})
-	if err != nil {
-		return nil, err
-	}
-	for _, x := range list.Items {
-		out.Rows = append(out.Rows, newMachineScanRow(now, x))
-	}
-	total, err := services.Scans.Count(ctx, p, core.ScanFilter{MachineID: m.ID, Kind: core.KindScan})
-	if err != nil {
-		return nil, err
-	}
-	out.Pager = newPager(r, len(list.Items), list.Next, count(total, "scan", "scans"))
-	next, err := services.Machines.NextScans(ctx, p, m.ID)
-	if err != nil {
-		return nil, err
-	}
-	for i, x := range next {
-		if i == 5 {
-			break
-		}
-		name := Pair{Name: "Schedule", Text: core.Visible(x.Name, 80)}
-		if page.Operator {
-			name.Href = "/schedules/" + x.ScheduleID
-		}
-		at := Pair{Name: "Starts", Text: "It is switched off", None: true}
-		if !x.NextRunAt.IsZero() {
-			at = Pair{Name: "Starts", Text: x.NextRunAt.UTC().Format("2 January, 15:04") + " UTC"}
-		}
-		why := "It is named there"
-		if x.All {
-			why = "It takes all machines"
-		} else if x.Tag != "" {
-			why = "It has the tag " + core.Visible(x.Tag, 60)
-		}
-		out.Next = append(out.Next, name, at, Pair{Name: "Why this one", Text: why})
-	}
-	return out, nil
+// nights is the strip of the last scans.
+type nights struct {
+	Strip Strip
+	Key   []TickKey
 }
 
-func newMachineScanRow(now time.Time, x core.MachineScan) machineScanRow {
-	t := x.Target
-	at := cmp.Or(t.FinishedAt, scanStart(x.Scan))
-	row := machineScanRow{Href: "/scans/" + x.Scan.ID, When: day(now, at) + ", " + at.UTC().Format("15:04"), By: startedBy(x.Scan, x.Schedule), Result: Mark{Text: "Checked", Icon: "check", Kind: "good"}, More: x.Changed - 1, Took: duration(t.FinishedAt.Sub(t.StartedAt))}
-	if t.StartedAt.IsZero() || t.FinishedAt.IsZero() {
-		row.Took = ""
-	}
-	switch t.State {
-	case core.TargetQueued:
-		row.Result = Mark{Text: "Waiting", Icon: "clock"}
-	case core.TargetRunning:
-		row.Result = Mark{Text: "Being checked", Icon: "clock"}
-	case core.TargetCompleted:
-		row.Read = true
-		row.Open = t.Counts.Exposed + t.Counts.Potential + t.Counts.AffectedExposureUnknown + t.Counts.AffectedNotExposed + t.Counts.VersionUnknown
-		row.Exposed = t.Counts.Exposed - t.ByVersion
-		if len(t.Lost) > 0 {
-			row.Result = Mark{Text: "Checked, " + count(len(t.Lost), "part", "parts") + " no longer read", Icon: "no-read", Kind: "attend"}
-		}
-	case core.TargetCancelled:
-		row.Result = Mark{Text: "Cancelled", Icon: "close"}
-	case core.TargetSkipped:
-		row.Result = Mark{Text: "Not started in time", Icon: "no-read", Kind: "attend"}
-	case core.TargetInterrupted:
-		row.Result = Mark{Text: "Interrupted", Icon: "alert", Kind: "attend"}
-	default:
-		row.Result = Mark{Text: "Not checked, " + lowerFirst(core.ErrorKindLabel(cmp.Or(t.ErrorKind, core.ErrorOther))), Icon: "no-read", Kind: "attend"}
-	}
-	if len(x.Changes) > 0 {
-		c := x.Changes[0]
-		row.Code, row.Change, row.Changed = core.Visible(c.Finding.DetectionID, 60), changeWords(c.Event), core.CauseLabel(c.Event.Cause)
-		if c.Event.Reason == core.ReasonFirstScan {
-			row.Changed = "The first scan of this machine"
-		}
-	}
-	return row
+// repair says what to do about a machine that could not be read.
+type repair struct {
+	Head, Icon, Note, Lead, Text string
+	Before                       *Command
+	After                        string
+	Raw                          string
+	Main                         Segment // the next step, when it is a page of its own
+	Check                        bool    // the button "Check access again"
+	Other                        Segment
+	Journal                      bool
+	Sources                      []string
+	Port                         int
 }
 
-// changeWords says what an event did to a finding, after its name.
-func changeWords(e core.FindingEvent) string {
-	switch e.Kind {
-	case core.EventOpened:
-		return "is new"
-	case core.EventReopened:
-		return "came back"
-	case core.EventResolved:
-		return "is closed"
-	case core.EventRetired:
-		return "is no longer checked"
-	case core.EventNotFixed:
-		return "was reported as fixed and is still there"
-	case core.EventAcceptanceEnded:
-		return "is no longer covered by its exception"
-	}
-	if e.Before != nil && e.Before.Verdict != e.After.Verdict {
-		return "is " + strings.ToLower(core.VerdictLabel(e.After.Verdict)) + " now"
-	}
-	return "changed"
-}
-
-// startedBy names who or what started a scan.
-func startedBy(x core.Scan, schedule string) string {
+// keyPair is the SSH key of a machine. Only an operator can open it.
+func (s *Server) keyPair(page *machinePage) Pair {
+	k := Pair{Name: "Key", Text: core.Visible(page.CredentialName, 60)}
 	switch {
-	case schedule != "":
-		return core.Visible(schedule, 80)
-	case x.Trigger == core.TriggerSchedule:
-		return "A schedule"
-	case x.Trigger == core.TriggerAPI:
-		return core.Visible(x.RequestedBy.Name, 60)
+	case page.CredentialID == "":
+		k.Text, k.Late = "None yet", true
+	case page.Operator:
+		k.Href = "/credentials/" + page.CredentialID
 	}
-	return core.Visible(x.RequestedBy.Public(), 60)
-}
-
-// ---------- settings ----------
-
-func (s *Server) machineEdit(w http.ResponseWriter, r *Request) error {
-	return s.machineForm(w, r, http.StatusOK, nil)
-}
-
-// machineValues are the settings of a machine as the form has them.
-func machineValues(m core.Machine) url.Values {
-	v := url.Values{"mname": {m.Name}, "mowner": {m.Owner}, "mtags": {strings.Join(m.Tags, ", ")}, "importance": {string(m.Importance)}, "internet": {string(m.Internet)}, "mnote": {m.Notes}, "mkey": {m.CredentialID}}
-	if m.Enabled {
-		v.Set("enabled", "yes")
-	}
-	if m.Kind == core.AccessSSH {
-		_, port := hostAndPort(m)
-		v.Set("muser", m.Account())
-		v.Set("mport", port)
-	}
-	return v
-}
-
-var machineShared = []Shared{{Key: "mname", Words: "the name"}, {Key: "mowner", Words: "the owner"}, {Key: "mtags", Words: "the tags"}, {Key: "importance", Words: "the importance"},
-	{Key: "internet", Words: "whether the internet reaches it"}, {Key: "mnote", Words: "the note"}, {Key: "mkey", Words: "the key"}, {Key: "muser", Words: "the account"}, {Key: "mport", Words: "the port"}, {Key: "enabled", Words: "whether it is scanned", Box: true}}
-
-// hostAndPort are the address of a machine with SSH and its port.
-func hostAndPort(m core.Machine) (host, port string) {
-	host, port = m.Address(), "22"
-	if i := strings.LastIndexByte(host, ':'); i > 0 && !strings.HasSuffix(host, "]") && !strings.Contains(host[:i], ":") {
-		return host[:i], host[i+1:]
-	}
-	if i := strings.LastIndex(host, "]:"); i > 0 { // an IPv6 address
-		return host[:i+1], host[i+2:]
-	}
-	return host, port
-}
-
-func (s *Server) machineForm(w http.ResponseWriter, r *Request, status int, form *Form) error {
-	page, err := s.machineHead(r, partSettings)
-	if err != nil {
-		return err
-	}
-	ctx, m := r.Context(), page.Machine
-	if form == nil {
-		form = NewForm(machineValues(m)).Stored(machineValues(m), machineShared)
-	}
-	x := &machineSettings{Form: form, Enabled: Choice{Name: "enabled", Value: "yes", Many: true, On: form.Is("enabled", "yes"), Head: "Scan this machine", Text: "Without the tick no schedule takes it. Its findings stay open, and it counts as not checked"}}
-	level, err := s.opts.Services.Logs.Settings(ctx, r.Principal)
-	if err != nil {
-		return err
-	}
-	for _, y := range level.Machines {
-		if y.Machine.ID == m.ID && y.Until.After(r.Now) {
-			x.Everything = moment(r.Now, y.Until) + " UTC"
-		}
-	}
-	form.Name("mname", "name", "the name")
-	form.Name("mowner", "owner", "the owner")
-	form.Name("mtags", "tags", "the tags")
-	form.Name("mnote", "notes", "the note")
-	form.Name("mkey", "credential", "the key")
-	x.Name = form.Field(Field{ID: "mname", Label: "Name", MaxLength: core.MaxMachineName, Hint: "Shown in lists and reports. At most " + itoa(core.MaxMachineName) + " characters"})
-	if x.Owner, err = s.ownerInput(ctx, r, form, "mowner", "Findings take it over, unless they have their own"); err != nil {
-		return err
-	}
-	x.Tags = form.Field(Field{ID: "mtags", Label: "Tags", Hint: "Separated by commas. Schedules use them"})
-	x.Note = form.Field(Field{ID: "mnote", Label: "Note", Type: "area", Rows: 2, MaxLength: core.MaxNotes})
-	x.Importance = Pills{Legend: "Importance", Items: importanceChoices(form, string(m.Importance))}
-	x.Internet = Pills{Legend: "Reachable from the internet", Items: internetChoices(form, string(m.Internet))}
-	x.Way = []Pair{{Name: "Address", Text: core.Visible(m.Address(), 200), Mono: true}}
-	if m.Kind == core.AccessSSH {
-		host, _ := hostAndPort(m)
-		x.Way = []Pair{{Name: "Address", Text: core.Visible(host, 200), Mono: true}}
-		form.Name("muser", "user", "the account")
-		form.Name("mport", "port", "the port")
-		user := form.Field(Field{ID: "muser", Label: "Account", InputClass: "mono", Plain: true, MaxLength: 32, Hint: "The key has to be in its list of keys on the machine"})
-		number := form.Field(Field{ID: "mport", Label: "Port", InputClass: "mono", InputMode: "numeric", Plain: true, MaxLength: 5, Hint: "Where its ssh server listens"})
-		x.User, x.Port = &user, &number
-		keys, err := s.credentialList(ctx, r)
-		if err != nil {
-			return err
-		}
-		options := keyOptions(keys)
-		if m.CredentialID == "" {
-			options = append([]Option{{Value: "", Text: "None yet"}}, options...)
-		}
-		f := form.Field(Field{ID: "mkey", Label: "SSH key", Type: "select", Options: options, Hint: "Its public half has to be on the machine before you change this"})
-		x.Key = &f
-	}
-	plan, err := s.scheduleOf(ctx, r, page)
-	if err != nil {
-		return err
-	}
-	x.Came = []Pair{{Name: "Added", Text: longDay(m.CreatedAt), Sub: "By " + core.Visible(m.CreatedBy.Public(), 60)}}
-	if m.Kind == core.AccessSSH {
-		key := Pair{Name: "Host key", Text: "Not approved yet", Late: true}
-		keys, err := s.opts.Services.HostKeys.List(ctx, r.Principal, m.ID)
-		if err != nil {
-			return err
-		}
-		for _, k := range keys {
-			if k.State == core.HostKeyTrusted {
-				key = Pair{Name: "Host key", Text: "Approved on " + longDay(k.DecidedAt)}
-			}
-		}
-		x.Came = append(x.Came, key)
-	}
-	x.Came = append(x.Came, plan)
-	page.Settings = x
-	title := core.Visible(m.Name, 100) + ", settings"
-	if status != http.StatusOK {
-		title = "Error: " + title
-	}
-	return s.Render(w, r, status, "machine-settings", title, page)
-}
-
-func (s *Server) machineUpdate(w http.ResponseWriter, r *Request) error {
-	id, err := r.PathID()
-	if err != nil {
-		return err
-	}
-	form, err := FormOf(r)
-	if err != nil {
-		return err
-	}
-	ctx, p, services := r.Context(), r.Principal, s.opts.Services
-	m, err := services.Machines.Get(ctx, p, id)
-	if err != nil {
-		return err
-	}
-	form.Lead = "The changes were not saved."
-	if !form.Rebase(machineValues(m), machineShared, map[string]string{"importance": importanceLabel(m.Importance), "internet": internetLabel(m.Internet), "mkey": m.CredentialName, "enabled": yesNo(m.Enabled)}) {
-		return s.machineForm(w, r, http.StatusConflict, form)
-	}
-	name, owner, notes, tags, enabled := form.Get("mname"), form.Get("mowner"), strings.TrimSpace(form.Values.Get("mnote")), splitTags(form.Get("mtags")), form.Is("enabled", "yes")
-	in := core.MachineChange{Name: &name, Owner: &owner, Notes: &notes, Tags: &tags, Enabled: &enabled}
-	if v := core.Importance(form.Get("importance")); v != "" {
-		in.Importance = &v
-	}
-	if v := core.Reach(form.Get("internet")); v != "" {
-		in.Internet = &v
-	}
-	if v := form.Get("mkey"); m.Kind == core.AccessSSH && v != m.CredentialID {
-		in.CredentialID = &v
-	}
-	if m.Kind == core.AccessSSH {
-		was := machineValues(m)
-		_, sent := form.Values["muser"]
-		if v := form.Get("muser"); sent && v != was.Get("muser") {
-			in.User = &v
-		}
-		_, sent = form.Values["mport"]
-		if v := form.Get("mport"); sent && v != was.Get("mport") {
-			n, err := strconv.Atoi(v)
-			if err != nil {
-				n = 0 // the service names the problem
-			}
-			in.Port = &n
-		}
-	}
-	var before core.SelectionPreview
-	if owner != m.Owner {
-		if before, err = services.Findings.Preview(ctx, p, core.FindingSelection{Filter: &core.FindingFilter{States: listStates(), Machines: []string{id}}}); err != nil {
-			return err
-		}
-	}
-	next, err := services.Machines.Update(ctx, p, id, in)
-	if form.Refuse(err) {
-		return s.machineForm(w, r, http.StatusBadRequest, form)
-	}
-	if err != nil {
-		return err
-	}
-	f := Flash{Lead: "The changes are saved."}
-	if owner != m.Owner && before.Findings > 0 {
-		f.Text = "Findings without an owner of their own belong to " + core.Visible(cmp.Or(next.Owner, "nobody"), 60) + " now."
-	}
-	if in.CredentialID != nil {
-		f.Text = strings.TrimSpace(f.Text + " The next login uses the key " + core.Visible(next.CredentialName, 60) + ".")
-	}
-	if in.User != nil || in.Port != nil {
-		_, port := hostAndPort(next)
-		f.Text = strings.TrimSpace(f.Text + " The next login is that of " + core.Visible(next.Account(), 60) + " at port " + core.Visible(port, 10) + ". Until then nobody knows whether it works, so check the access.")
-	}
-	return s.Done(w, r, machineHref(id)+"/edit", f)
-}
-
-// machineRemovePage is the data of pages/machine-remove.html.
-type machineRemovePage struct {
-	core.Machine
-	Host     Host
-	Findings int
-	Exposed  int
-	Reason   Field
-	Form     *Form
-	Remove   []Task
-	Happens  []string
-	Button   string
-}
-
-func (machineRemovePage) Place() string { return "/machines" }
-
-func (s *Server) machineRemove(w http.ResponseWriter, r *Request) error {
-	return s.machineRemoveForm(w, r, http.StatusOK, NewForm(nil))
-}
-
-func (s *Server) machineRemoveForm(w http.ResponseWriter, r *Request, status int, form *Form) error {
-	id, err := r.PathID()
-	if err != nil {
-		return err
-	}
-	ctx, p, services := r.Context(), r.Principal, s.opts.Services
-	m, err := services.Machines.Get(ctx, p, id)
-	if err != nil {
-		return err
-	}
-	open, err := s.openOn(ctx, r, []core.Machine{m})
-	if err != nil {
-		return err
-	}
-	g := open[id]
-	form.Name("why", "reason", "the reason")
-	page := machineRemovePage{Machine: m, Host: newHost(m.Name, machineHref(id)), Findings: g.Findings, Exposed: g.Verdicts[model.VerdictExposed], Form: form, Reason: removeReason(form)}
-	page.Button = "Remove the machine"
-	if g.Findings > 0 {
-		page.Button += " and end " + count(g.Findings, "finding", "findings")
-	}
-	if m.CredentialID != "" {
-		c, err := services.Credentials.Get(ctx, p, m.CredentialID)
-		if err != nil && !errors.Is(err, core.ErrNotFound) {
-			return err
-		}
-		page.Remove = removeCommands(m, c)
-	}
-	if n := g.Findings; n > 0 {
-		page.Happens = append(page.Happens, plural(n, "Its open finding ends with the reason: machine removed. It is not counted as repaired.", "Its %s open findings end with the reason: machine removed. They are not counted as repaired."))
-	}
-	page.Happens = append(page.Happens, "Schedules and new reports leave the machine out. Reports that exist do not change.", "Its history"+s.historyKept())
-	if len(page.Remove) > 0 {
-		page.Happens = append(page.Happens, "The account and the key stay on the machine itself. The command beside this takes them away.")
-	}
-	title := "Remove a machine"
-	if status != http.StatusOK {
-		title = "Error: " + title
-	}
-	return s.Render(w, r, status, "machine-remove", title, page)
-}
-
-// historyKept says how long the history of a machine stays after it was
-// removed.
-func (s *Server) historyKept() string {
-	if s.opts.ScanReportDays > 0 {
-		return " is kept for " + count(s.opts.ScanReportDays, "day", "days") + " and then deleted."
-	}
-	return " is kept as long as the reports of scans, and then deleted."
-}
-
-func (s *Server) machineDelete(w http.ResponseWriter, r *Request) error {
-	id, err := r.PathID()
-	if err != nil {
-		return err
-	}
-	form, err := FormOf(r)
-	if err != nil {
-		return err
-	}
-	ctx, p, machines := r.Context(), r.Principal, s.opts.Services.Machines
-	m, err := machines.Get(ctx, p, id)
-	if err != nil {
-		return err
-	}
-	var problems core.Problems
-	if !form.Has("why") {
-		problems.Addf("reason", "Say why. It is what the audit log keeps of this machine.")
-	}
-	if err = problems.Err(); err == nil {
-		_, err = machines.Delete(ctx, p, core.MachineSelection{IDs: []string{id}}, form.Get("why"))
-	}
-	form.Lead = "The machine was not removed."
-	if form.Refuse(err) {
-		return s.machineRemoveForm(w, r, http.StatusBadRequest, form)
-	}
-	if err != nil {
-		return err
-	}
-	return s.Done(w, r, "/machines", Flash{Lead: core.Visible(m.Name, 100) + " is removed.", Text: "Its open findings ended with the reason \"machine removed\". Reports and the audit log keep its name."})
+	return k
 }

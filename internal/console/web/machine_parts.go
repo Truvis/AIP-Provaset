@@ -327,21 +327,6 @@ func newKeySetup(account string, c core.Credential) (*KeySetup, error) {
 	return out, nil
 }
 
-// removeCommands take the account off a machine again.
-func removeCommands(m core.Machine, c core.Credential) []Task {
-	if m.Windows() {
-		if s, err := core.WindowsSetupFor(c, ""); err == nil {
-			return tasksOf([]core.Command{s.Undo})
-		}
-		return nil
-	}
-	s, err := core.NewAccountSetup(m, c)
-	if err != nil || len(s.Systems) == 0 {
-		return nil
-	}
-	return tasksOf(s.Systems[0].Remove)
-}
-
 // hostKeyFile is the file of a host key on a usual system. The machine prints
 // its fingerprint with ssh-keygen.
 func hostKeyFile(keyType string) string {
@@ -412,14 +397,6 @@ func everything[T any](ctx context.Context, list func(ctx context.Context, page 
 			return out, nil
 		}
 	}
-}
-
-// KeyChoice is a stored key as one of several to choose from.
-type KeyChoice struct {
-	core.Credential
-	On bool
-	// New is the entry that makes a key.
-	New bool
 }
 
 func keyOptions(keys []core.Credential) []Option {

@@ -7,7 +7,7 @@ You need Windows 11, 10 (1809 or later) or Server 2019 or later, and an administ
 ## Set up
 
 1. **Find both addresses.** On Windows click Start, type `cmd`, press Enter, type `ipconfig`, and look for "IPv4 Address". On Linux type `hostname -I`. When it shows several, take the one that begins like the one of Windows. Below, Linux has `192.168.1.10`.
-2. **Open the console in the browser of the Windows machine**, in the same way as on your own computer ([how](CONSOLE_GUIDE.md)). Then everything is already there. Machines, "Add a machine", "Windows, over SSH". Type the address of the Windows machine. Take or make a key. Click "Download Prepare-ProvasetTarget.ps1".
+2. **Open the console in the browser of the Windows machine**, in the same way as on your own computer ([how](CONSOLE_GUIDE.md)). Then everything is already there. Machines, "Add a machine", "Windows". Type the address of the Windows machine. Make a login, or take one. Click "Prepare-ProvasetTarget.ps1".
    Without the console: `scripts/scan-ssh.sh --windows --show-key` shows the lines on Linux, and the file is in `scripts/windows`. Bring both over with the shared folder or the clipboard of the virtual machine. The file goes into "Downloads".
 3. **On Windows** click Start, type `powershell`, choose "Run as administrator". Not PowerShell 7.
 4. **Paste the lines from step 2, one by one.** They look like this:
@@ -24,8 +24,8 @@ You need Windows 11, 10 (1809 or later) or Server 2019 or later, and an administ
 
 ## Scan
 
-6. **In the console**, go on: "I ran the commands, continue". Paste the line with the host key. When both are the same, approve it.
-7. The access check says "The login works". Start the first scan.
+6. **In the console**, go on: "I did it, go on". Paste the line with the host key. When both are the same, the console logs in and says what it can read.
+7. Start the first scan.
    Without the console: `scripts/scan-ssh.sh --windows ADDRESS-OF-WINDOWS`.
 
 **What the first scan shows:** your Windows and its build. When it says "there is no version data" for it, no flaw was looked for. The data is got on Linux, once, in about 20 minutes: `scripts/get-version-data.sh --for "windows programs"`. Then scan again.

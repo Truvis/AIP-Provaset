@@ -1,0 +1,188 @@
+package core
+
+import (
+	"context"
+	"maps"
+	"slices"
+	"time"
+
+	"provaset/internal/model"
+)
+
+// What is to be fixed on one machine, for its pages: beside a package, and along the time.
+
+// PackageThing is the thing to fix that a source package of a machine belongs to.
+type PackageThing struct {
+	Key      string      `json:"key"`
+	Kind     VulnKind    `json:"kind"`
+	Severity model.Level `json:"severity"`
+	// Fix is what is left to do. FixRestart says that the repaired version is installed and
+	// that the old one still runs.
+	Fix FixKind `json:"fix"`
+	// CVEs counts its flaws on this machine by their answer.
+	CVEs AnswerCounts `json:"applies_counts"`
+}
+
+// MachineThings are the things to fix on one machine.
+type MachineThings struct {
+	// Packages has them by the name of the source package.
+	Packages map[string]PackageThing `json:"packages"`
+	// Kernel is the fix of its kernel, "" when nothing is open there.
+	Kernel FixKind `json:"kernel,omitempty"`
+}
+
+func (s *VulnService) OnMachine(ctx context.Context, p Principal, machineID string) (MachineThings, error) {
+	out := MachineThings{Packages: map[string]PackageThing{}}
+	if err := p.Require(RoleViewer); err != nil {
+		return out, err
+	}
+	return query(ctx, s.store, func(ctx context.Context, r Reader) (MachineThings, error) {
+		f := FindingFilter{Machines: []string{machineID}, States: []FindingState{FindingOpen}}
+		things, err := s.things(ctx, r, FindingFilter{Machines: f.Machines})
+		if err != nil {
+			return out, err
+		}
+		of := map[string]Fix{}
+		for fix, t := range things {
+			if t.decided() || fix.Package == "" {
+				continue
+			}
+			// An update and a setting of one package: what somebody installs comes first, and
+			// then the worse one.
+			if old, known := out.Packages[fix.Package]; !known || old.Kind != VulnUpdate && t.Kind == VulnUpdate || old.Kind == t.Kind && t.Severity.Rank() > old.Severity.Rank() {
+				out.Packages[fix.Package] = PackageThing{Key: t.Key, Kind: t.Kind, Severity: t.Severity, Fix: t.Fix.Kind}
+				of[fix.Package] = fix
+			}
+			if t.Fix.Kernel() {
+				out.Kernel = t.Fix.Kind
+			}
+		}
+		if len(of) == 0 {
+			return out, nil
+		}
+		packages := slices.Sorted(maps.Keys(of))
+		fixes := make([]Fix, len(packages))
+		for i, name := range packages {
+			fixes[i] = of[name]
+		}
+		counts, err := r.VulnFlawCounts(ctx, f, fixes)
+		if err != nil {
+			return out, err
+		}
+		for _, c := range counts {
+			x := out.Packages[packages[c.Thing]]
+			x.CVEs.Add(c.Answer, c.N)
+			out.Packages[packages[c.Thing]] = x
+		}
+		return out, nil
+	})
+}
+
+// ThingStep says what a scan changed about a thing to fix on a machine.
+type ThingStep string
+
+const (
+	// ThingNew: nothing of it was open before.
+	ThingNew ThingStep = "new"
+	// ThingMore and ThingLess: it was there, and it has more or fewer CVEs now.
+	ThingMore ThingStep = "more"
+	ThingLess ThingStep = "less"
+	// ThingFixed: nothing of it is open any more.
+	ThingFixed ThingStep = "fixed"
+)
+
+// ThingSteps returns every step.
+func ThingSteps() []ThingStep { return []ThingStep{ThingNew, ThingMore, ThingLess, ThingFixed} }
+
+// ThingChange is what one scan changed about one thing to fix on a machine.
+type ThingChange struct {
+	ScanID string    `json:"scan_id,omitempty"`
+	At     time.Time `json:"at"`
+	Step   ThingStep `json:"step"`
+	Key    string    `json:"key"`
+	Name   string    `json:"name"`
+	// Waits is true for what its maker has not repaired yet.
+	Waits bool `json:"waits,omitempty"`
+	// CVEs came or went with this scan.
+	CVEs int `json:"cves"`
+	// Gone is true when nothing was repaired: the package was removed, or the content says now
+	// that the machine does not have the flaw.
+	Gone bool `json:"gone,omitempty"`
+}
+
+// MachineEventRow counts what one scan opened or closed of one fix on a machine.
+type MachineEventRow struct {
+	ScanID         string
+	At             time.Time
+	Fix            Fix
+	Opened, Closed int
+	// Updated is how many of Closed ended because a repaired version was read.
+	Updated int
+	// Flaw is the title of a flaw of it, for a setting.
+	Flaw string
+}
+
+// HistoryOf says what every scan of a machine changed about what is to be fixed there, the
+// newest first. Something is fixed only when nothing of it is left open.
+func (s *VulnService) HistoryOf(ctx context.Context, p Principal, machineID string) ([]ThingChange, error) {
+	if err := p.Require(RoleViewer); err != nil {
+		return nil, err
+	}
+	return query(ctx, s.store, func(ctx context.Context, r Reader) ([]ThingChange, error) {
+		rows, err := r.MachineEvents(ctx, machineID)
+		if err != nil {
+			return nil, err
+		}
+		slices.SortStableFunc(rows, func(a, b MachineEventRow) int { return a.At.Compare(b.At) })
+		open := map[Fix]int{}
+		var out []ThingChange
+		for i := 0; i < len(rows); {
+			// The rows of one scan. An update and the restart after it are one thing.
+			end := i
+			var order []Fix
+			sum := map[Fix]*MachineEventRow{}
+			for ; end < len(rows) && rows[end].At.Equal(rows[i].At) && rows[end].ScanID == rows[i].ScanID; end++ {
+				x := rows[end]
+				thing := x.Fix.Thing()
+				y := sum[thing]
+				if y == nil {
+					y = &MachineEventRow{ScanID: x.ScanID, At: x.At, Fix: x.Fix, Flaw: x.Flaw}
+					sum[thing], order = y, append(order, thing)
+				}
+				if y.Fix.Kind.Waits() && !x.Fix.Kind.Waits() {
+					y.Fix = x.Fix
+				}
+				y.Opened, y.Closed, y.Updated = y.Opened+x.Opened, y.Closed+x.Closed, y.Updated+x.Updated
+			}
+			for _, thing := range order {
+				x := sum[thing]
+				was := open[thing]
+				now := max(0, was+x.Opened-x.Closed)
+				open[thing] = now
+				v := Vulnerability{Fix: x.Fix, Name: ProgramName(thing.Package), Flaw: x.Flaw}
+				v.say("")
+				c := ThingChange{ScanID: x.ScanID, At: x.At, Key: thing.Key(), Name: v.Title, Waits: x.Fix.Kind.Waits(), CVEs: x.Opened, Step: ThingNew}
+				if c.Waits {
+					c.Name = v.Name
+				}
+				switch {
+				case was == 0 && now == 0:
+					continue // it came and went within one scan
+				case was == 0:
+				case now == 0:
+					c.Step, c.CVEs, c.Gone = ThingFixed, x.Closed, x.Updated == 0
+				case x.Opened > x.Closed:
+					c.Step, c.CVEs = ThingMore, x.Opened-x.Closed
+				case x.Closed > x.Opened:
+					c.Step, c.CVEs = ThingLess, x.Closed-x.Opened
+				default:
+					continue // as many came as went
+				}
+				out = append(out, c)
+			}
+			i = end
+		}
+		slices.Reverse(out)
+		return out, nil
+	})
+}

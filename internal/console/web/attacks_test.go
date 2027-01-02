@@ -79,7 +79,6 @@ func TestAskOwnersAndWriteEverythingDown(t *testing.T) {
 	v.post("/access/ask", nil).has(t, 200, "Nobody was asked. Everybody was asked in the last 24 hours already.")
 	v.get("/scans/new").has(t, 200, "Write everything down")
 	v.post("/scans", url.Values{"what": {"all"}, "log": {"everything"}}).has(t, 200)
-	v.get("/machines/"+machineOf("print-gw-01")+"/edit").has(t, 200, "Its scans write everything down until today, 18:00 UTC.")
 	v.as("l.costa")
 	v.get("/access").has(t, 200).hasNot(t, "Send each owner the list")
 	v.post("/access/ask", nil).has(t, 403)
