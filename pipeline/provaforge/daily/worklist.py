@@ -275,11 +275,13 @@ def older(tracker: dict[str, Any], ask: Callable[[str], Any]) -> dict[str, Any]:
 def too_old(tracker: dict[str, Any], name: str, packages: list[str], ended: dict[str, Any] | None = None) -> bool:
     """Whether the lab will find no machine with the flaw: every Debian that it starts came out with the repair, and the build before the
     repair is of another series of the software (Samba 4.5, and Debian 12 has 4.17). A build of the same series gets the libraries of its
-    own day (on_demand.py), so 2.4.49 of Apache runs on Debian 12. A kernel gets none, but the releases of a series share one.
+    own day (on_demand.py), so 2.4.49 of Apache runs on Debian 12. A kernel needs none.
     A repair that came into a release later has the mark of the release in its version: 2.4.61-1~deb12u1. Not known is not too old."""
     seen = False
     for package in packages:
-        releases = {**((tracker.get(package) or {}).get(name) or {}).get("releases", {}), **(((ended or {}).get(package) or {}).get(name) or {}).get("releases", {})}
+        releases = dict(((tracker.get(package) or {}).get(name) or {}).get("releases", {}))
+        if recipes_for({"": [package]}) != ["kernel"]:  # the lab needs a row, and an ended release has none for its kernel, nor for what was never repaired there (feeds/debian.py, rows_of_older)
+            releases |= {release: entry for release, entry in (((ended or {}).get(package) or {}).get(name) or {}).get("releases", {}).items() if entry.get("status") == "resolved" and entry.get("fixed_version", "0") != "0"}
         for release, entry in releases.items():
             if release not in lab_releases():
                 continue

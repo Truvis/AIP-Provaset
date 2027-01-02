@@ -330,6 +330,9 @@ def test_a_build_of_the_same_series_runs_with_the_libraries_of_its_day(content, 
     asked = []
     ended = worklist.older(newer, lambda url: asked.append(url) or bullseye | {"glibc": {}})
     assert asked == [worklist.ELTS_TRACKER_DATA_URL] and list(ended) == ["samba"] and not old(newer, ended)
+    assert old(newer, of("samba", bullseye=("0", "2:4.13.13+dfsg-1~deb11u6"))), "it never had the flaw, so it has no row"
+    kernel = of("linux", bookworm=("5.16.11-1", "6.1.140-1"))
+    assert old(kernel, of("linux", bullseye=("5.10.92-2", "5.10.251-1"))), "the lab gets no row for the kernel of an ended release, so it has no build of it either"
 
 
 def test_a_test_that_is_in_the_content_is_not_due_again(content):
