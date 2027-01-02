@@ -767,6 +767,7 @@ For the reviewer of a detection pull request. Tick every line or reject.
 - Once with the door open, when it has to work. Once with it shut, when it has to be refused. And a control that shows that the action works at all: a test that always says "refused" proves nothing.
 - Try to get around it: in a container, in a space of users of one's own, with a file in another directory, with an option on the command line.
 - Or show it by code: the setting of exactly this build, the list of files of a package.
+- **A condition of Debian can be false on Ubuntu.** `kernel.perf_event_paranoid 3` keeps accounts out on Debian, and Ubuntu lets them in until 4. Taken over as it is, the condition would call an open door of Ubuntu shut. `check` refuses this one. Look at every other setting in the source of the kernel that you read, and never take the proof of one distribution for another one.
 - For the kernel of Debian the lab is there: `lab/conditions/` has every door of the kernel as a harmless question, and the workflow `lab-conditions` asks all of them on a virtual machine with the build that you name (push a branch `lab-conditions/<build>`, about five minutes). A new condition gets a state in `guest/t-*.sh`, open and shut.
 - Write it into `proven`: `how` (`lab` or `code`), `where`, `on`, and the `states` with what came back. A proof that fails stays out.
 - `approved_by` is for a person. No program fills it in.
@@ -786,7 +787,9 @@ python -m provaforge.applies write --out DIR provaforge/data/applies/debian-13.j
 
 ### 9.1 The next build of the kernel
 
-Debian brings a new kernel every one or two weeks, and what was read holds for the build that was read. Most of it can be carried by code, without a reader: 231 of 338 answers from 6.12.122-1 to 6.12.124-1, where 671 files of the kernel had changed. The others were read again: 103 by two people in one day, and four more when the tool became stricter. That happens in every run that makes version data (`provaforge bundle --with-applies`), on GitHub and on the machine of an owner.
+Debian brings a new kernel every one or two weeks and Ubuntu every two or three, and what was read holds for the build that was read. Most of it can be carried by code, without a reader: 231 of 338 answers from 6.12.122-1 to 6.12.124-1, where 671 files of the kernel had changed. The others were read again: 103 by two people in one day, and four more when the tool became stricter. That happens in every run that makes version data (`provaforge bundle --with-applies`), on GitHub and on the machine of an owner.
+
+**Ubuntu goes the same way** (`provaforge/applies/ubuntu.py`). Launchpad has every build that Ubuntu ever published. The source of a build is the first source of its series (230 MB for 6.8, 195 MB for 5.15, loaded once and the same for all builds) and one difference of 13 to 16 MB, and its settings are 0.7 MB more. Code puts them together in memory and refuses a difference that does not fit to the letter. What came out for 6.8.0-163.163 was the same as the source package of Ubuntu, in all 66,631 files that both have. Two builds take half a minute to read. Each release has places and gates of its own in `data/applies/linux/ubuntu-24.04/`, because the same name can stand for other code in another kernel. 42 of the 57 gates of Debian 13 ask nothing or are word for word the same in 6.8. The other 15 ask the same in other code, and one reader has looked at them.
 
 **What is carried.** `provaforge/applies/same.py` shows for each flaw that every condition of it still holds, or says what is in the way:
 
@@ -802,6 +805,14 @@ It was tried on the real source: 243 random changes of one line, each on the way
 
 **What was carried is believed only as long as it would be carried in the same way today.** `"carried"` in a line names the versions that no reader has looked at. In the first line of the file, `builds` has for each build of the kernel the digest of its source and of its settings, and in `shown` one digest for each build from which answers were carried to it. That one covers both sources, both lists of settings, `same.py`, `ccode.py`, `debian.py`, `gates.json`, and what the flaws take, where they are and which build rules they have. When one of these is another one today, the next run compares again, and what it cannot show is gone. So a repair of the tool, of a gate or of a place reaches every answer of before. You need to do nothing for that.
 
+**What many flaws wait for is looked at once.** `follow` names it at its end: the gate of a condition that changed, and a function that everybody calls, such as `memset`. A gate that was read goes into its `read_again`. For a function, read what changed in it and whether it asks for anything. When it does not, write it into `looked_at` of `gates.json`, with the build and the reason:
+
+```json
+"looked_at": {"6.8.0-163.163": {"include/linux/fortify-string.h: memset": "Only the check of the length for the compiler is another one."}}
+```
+
+It counts for this build alone, and only where a way calls the function. From 6.8.0-155.155 to 6.8.0-163.163, where 2,729 files had changed, ten such looks let 64 of 597 answers more go on.
+
 **To take an answer back**, write the first build in which it is wrong into `"not"` of the line, in the file of the repository:
 
 ```json
@@ -811,6 +822,14 @@ It was tried on the real source: 243 random changes of one line, each on the way
 Nothing is carried to that build or to a later one from the builds before it, and what an earlier run has carried there is gone with the next batch. To delete the version from `"versions"` is not enough: the next run would show it again. When somebody has read the flaw for a later build, that version goes into `"versions"`, and from there it goes on.
 
 **An answer holds for one list of settings.** Debian builds three kernels from one source under one version: the usual one, one for clouds and one for real time. Only the usual one was read. `settings` in `builds` has the digest of its settings, and the scanner makes the same one from `/boot/config`. On the two others, and on a kernel that somebody built, every read flaw is "Not checked".
+
+**A machine that is behind has an older build**, and a flaw that is repaired today is open only in older ones. `back` carries answers to them, with the same comparison turned around, one build after the other:
+
+```bash
+python -m provaforge.applies back provaforge/data/applies/ubuntu-22.04.jsonl --since 5.15.0-25.25 --rows ROWS/ubuntu-22.04.jsonl.gz
+```
+
+Each flaw goes from the first version that somebody has read, and ends where code shows nothing any more. Somebody else calls it there, its gate had a hole that was closed since, a setting was another one: each of these stops it, like a change in a new build. Where the answer says that the code is not in the source, because a repair is there that the list does not know, the older build without the repair stops it too. The version data decides which older builds have the flaw at all. No run does this by itself: every older build has to be loaded, and there are dozens. What was carried back stands in the file, and is believed as long as the two sources, the two lists of settings, the tool, and the places, gates and questions of exactly these flaws are the same. A flaw that somebody reads for the newest build changes nothing about it.
 
 A build that Debian's archive no longer has comes from snapshot.debian.org, and only with the digest that Debian's list said for it. `--packages DIR` takes packages from a directory under the same rule. A build that cannot be had holds up no other one.
 

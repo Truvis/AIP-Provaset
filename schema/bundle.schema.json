@@ -327,10 +327,10 @@
           "type": "object", "minProperties": 1, "propertyNames": {"pattern": "^[a-z0-9][a-z0-9-]{0,40}$"}, "additionalProperties": {"$ref": "#/$defs/applies_digest"}
         },
         "shown": {
-          "description": "The earlier builds from which answers were carried to this one. Behind each stands a digest over both sources, both lists of settings and everything that decides what is carried. The scanner does not use it.",
+          "description": "The builds from which answers were carried to this one, earlier or later ones. Behind each stands a digest over both sources, both lists of settings and everything that decides what is carried. The scanner does not use it.",
           "type": "object", "minProperties": 1, "propertyNames": {"$ref": "#/$defs/applies_version"}, "additionalProperties": {"$ref": "#/$defs/applies_digest"}
         },
-        "rules_of": {"description": "An earlier build with the same build rules: every Makefile and Kbuild is the same.", "$ref": "#/$defs/applies_version"}
+        "rules_of": {"description": "An earlier build with the same build rules: every Makefile and Kbuild is the same. Or the version of the tree whose rules passed the check against this build. Its own version: nobody has shown that another one has its rules.", "$ref": "#/$defs/applies_version"}
       }
     },
     "applies_version": {"type": "string", "minLength": 1, "maxLength": 256},

@@ -20,7 +20,7 @@ import gzip
 import hashlib
 import json
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -773,6 +773,28 @@ def waiting(lines: list[dict[str, Any]], statements: dict[str, Statement], build
         (cve for cve, line in answers_of(lines, debian.PACKAGE).items() if build not in line["versions"] and is_open(statements.get(cve), build) and any(debian.order(v) < debian.order(build) for v in line["versions"])),
         key=lambda cve: [int(n) for n in cve.split("-")],
     )
+
+
+# The sentences of same.py about something that stands in the way of many flaws at once: the gate of a condition, and a function that everybody calls.
+_GATE = re.compile(r"the gate of ([a-z0-9-]+)\b|which is behind the gate of ([a-z0-9-]+)$|, the gate of ([a-z0-9-]+)$")
+_CALLED = re.compile(r"^(\S+: \S+) changed, and the way to the flaw in \S+ calls it$")
+
+
+def once(result: Result, build: str) -> list[tuple[str, int, int]]:
+    """(a gate, or a function that changed; how many flaws wait for it alone; for how many it is one of the reasons): what somebody looks at once
+    for all of them. Before 207 flaws of a kernel of Ubuntu were read again, ten such looks let 64 others go on."""
+    waits: dict[str, Counter[str]] = defaultdict(Counter)
+    for (version, _), (_, shown) in result.why.items():
+        if version != build:
+            continue
+        things = set()
+        for text in shown.why:
+            gate, called = _GATE.search(text), _CALLED.match(text)
+            things.add(f"the gate of {next(g for g in gate.groups() if g)}" if gate else called[1] if called else "")
+        for thing in things - {""}:
+            waits[thing]["some"] += 1
+            waits[thing]["alone"] += things == {thing}
+    return sorted(((thing, n["alone"], n["some"]) for thing, n in waits.items() if n["some"] > 1), key=lambda one: (-one[2], one[0]))
 
 
 def sentence(build: str, carried: int, read: int, waits: int) -> str:

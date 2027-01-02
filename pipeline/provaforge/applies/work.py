@@ -25,6 +25,7 @@ from . import carry, debian, places, ubuntu
 MAX_TRACKER = 512 * 1024 * 1024
 MOST_DIFFERENCE = 200_000  # characters of one file. The rest stands in the two sources
 CUT = "[cut off]"
+MOST_ONCE = 12  # lines about what stands in the way of many flaws
 
 
 def statements(downloads: Downloads, release: str) -> dict[str, Statement]:
@@ -123,6 +124,8 @@ def follow(file: Path, work: Path, now: datetime, *, left: Path | None = None, f
     out += [f"{version} could not be compared: {why}" for version, why in result.failed.items()]
     if not keep:
         _write(file, lines, result.lines, now)
+    if result.why and (newest_ := max((v for v, _ in result.why), key=debian.order)):
+        out += [f"  look once at {thing}: {some} flaws of {newest_} wait for it, {alone} of them for nothing else" for thing, alone, some in carry.once(result, newest_)[:MOST_ONCE]]
     if left is not None:
         text = [files.dump(one) + b"\n" for one in waits_for_reader(result, newest(result.lines, builds), work, kernel)]
         left.write_bytes(b"".join(text))

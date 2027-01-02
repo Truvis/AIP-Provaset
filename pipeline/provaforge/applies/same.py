@@ -48,8 +48,10 @@ _ASKS = re.compile(r"\b(?:(?:__|try_then_)?request_module(?:_nowait)?|symbol_req
 _TAKES_IN = re.compile(r'^[ \t]*#[ \t]*include[ \t]*[<"]([^>"\n]+)[>"]', re.M)
 _OPTION = re.compile(r"\bCONFIG_(\w+?)(?:_MODULE)?\b")
 _X86 = re.compile(r"arch/(?!x86/)[a-z0-9]+/")
-# A line that puts no file into a kernel: a remark, the number of the version, words for a compiler (also RUSTC_FLAGS_CFI).
-_NO_RULE = re.compile(r"\s*(?:#.*|(?:VERSION|PATCHLEVEL|SUBLEVEL|EXTRAVERSION|NAME) *=.*|[A-Z_]*FLAGS(?:_[\w.$()/-]+)?\s*[:+?]?=.*)?")
+# A line that puts no file into a kernel: a remark, the number of the version, words for a compiler (also RUSTC_FLAGS_CFI), and that
+# other Makefiles can see such words.
+_NO_RULE = re.compile(r"\s*(?:#.*|(?:VERSION|PATCHLEVEL|SUBLEVEL|EXTRAVERSION|NAME) *=.*|[A-Z_]*FLAGS(?:_[\w.$()/-]+)?\s*[:+?]?=.*|export(?:\s+[A-Z_]*FLAGS\w*)+\s*)?")
+_WHEN = re.compile(r"\s*(ifn?eq|ifn?def|else|endif)\b(.*)")
 _BUILT = re.compile(r"([^\s:=]*?[A-Za-z0-9_+-]+)(?:\.o\b|/(?=\s|$))")  # what a build rule names: an object, or a directory
 
 
@@ -114,6 +116,7 @@ class Compared:
         self.changed = [p for p in sorted(old.digests.keys() | new.digests.keys()) if old.digests.get(p) != new.digests.get(p) and not p.startswith(OUTSIDE)]
         self._changed = set(self.changed)
         self._codes: dict[tuple[str, str], Code | None] = {}
+        self._rules_changed: list[str] | None = None
         self.options = None if old.settings is None or new.settings is None else {k for k in old.settings.keys() | new.settings.keys() if old.settings.get(k) != new.settings.get(k)}
         # Of the pieces that changed: a name to the files where it is made, and a name to the places that use it.
         self.made: dict[str, set[str]] = defaultdict(set)
@@ -217,6 +220,9 @@ class Compared:
             if not same and not known:
                 lost = [] if names is None or len(codes) < 2 else [n for n in names if n not in codes[0].by_name]
                 out.no(f"{path} is another one, and " + (f"it did not have {_some(lost)} of the repair before" if lost else "nobody knows which part of it has the flaw"), path)
+                continue
+            if not codes and self.old.text(path) is None:  # whoever read the source did not keep it
+                out.no(f"nobody has looked at {path}", path)
                 continue
             if not codes:  # the same file, and it cannot be taken apart
                 words = words_of(self.old.text(path) or "")
@@ -362,12 +368,30 @@ class Compared:
     def changed_rules(self) -> list[str]:
         """The files with build rules that say something else. Those for another processor are never read for this one, and the
         number of the version and the words for the compiler put no file into a kernel."""
-        return [path for path in self.changed if _RULES.search(path) and not _X86.match(path) and self._says(self.old, path) != self._says(self.new, path)]
+        if self._rules_changed is None:
+            self._rules_changed = [path for path in self.changed if _RULES.search(path) and not _X86.match(path) and self._says(self.old, path) != self._says(self.new, path)]
+        return self._rules_changed
 
     @staticmethod
-    def _says(source: Source, path: str) -> list[str] | None:
+    def _says(source: Source, path: str) -> list[tuple[str, ...]] | None:
+        """The rules of a file, each with the questions around it. A question with nothing but words for a compiler in it is none."""
         text = source.text(path)
-        return None if text is None else [line for line in re.sub(r"[ \t]*\\\n", " ", text).splitlines() if not _NO_RULE.fullmatch(line)]
+        if text is None:
+            return None
+        out: list[tuple[str, ...]] = []
+        around: list[str] = []
+        for line in re.sub(r"[ \t]*\\\n", " ", text).splitlines():
+            asks = _WHEN.match(line)
+            if asks and asks[1].startswith("if"):
+                around.append(" ".join(line.partition("#")[0].split()))
+            elif asks and around:
+                if asks[1] == "endif":
+                    around.pop()
+                else:
+                    around[-1] += " / " + " ".join(line.partition("#")[0].split())
+            elif asks or not _NO_RULE.fullmatch(line):
+                out.append((*around, line))
+        return [*out, *[(one,) for one in around]]  # a question that never ends
 
     def option(self, cve: str, place: Place, option: str) -> Shown:
         """Whether the code of a flaw is in no kernel without a setting."""

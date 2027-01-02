@@ -1,5 +1,17 @@
 # What changes from version to version
 
+## Answers about more kernels, 2 January 2027
+
+For those who make version data. A scanner sees none of it before somebody has read and released answers for these kernels.
+
+- **The kernel of Ubuntu can have answers to "Does it apply here?"** Code finds every build that Ubuntu has published, puts its source together from the digests at Launchpad, and carries answers from one build to the next by the same rules as for Debian. Each release has gates and places of its own.
+- **Answers can go back to older builds** (`python -m provaforge.applies back`): for a machine that is behind, and for a flaw that is repaired today. Each older build stands in the file by its name.
+- **Fewer answers wait for a reader after a new kernel.** The comparison took words of the language, code for other processors and flags of a compiler for changes around a flaw. One such line, a flag for Rust, made 125 of 157 answers of Debian 13 wait. Of 600 planted changes none got through the repaired comparison. No answer for Debian 13 is another one because of it.
+- **`follow` says what many flaws wait for**, such as one changed gate, so that somebody looks at it once. `looked_at` in `gates.json` is new.
+- **A condition that is true on Debian alone is refused for Ubuntu:** `kernel.perf_event_paranoid 3` keeps accounts out on Debian and not on Ubuntu.
+- **Folders for readers of flaws of the kernel** (`python -m provaforge.applies kernel`), in the form of those for other programs. What the next build of Ubuntu repairs is left out: 535 of 1,714 open flaws on this day.
+- **The scanner takes the build rules of the right build for an answer that came from a later one.** Before, it found none and said "Not checked".
+
 ## After a second look at the daily checks, 2 January 2027
 
 What a check that no person has read may do, and what the console counts because of it:

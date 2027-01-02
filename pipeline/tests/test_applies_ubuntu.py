@@ -243,6 +243,7 @@ def test_the_next_build_of_ubuntu(site, tmp_path):
     assert versions_of(result.lines) == {"2099-0001": ([V1, V2], [V2]), "2099-0002": ([V1, V2, V3], [V2, V3]), "2099-0003": ([V1, V2], [V2])}
     assert result.waiting == {V2: [], V3: ["2099-0001"], V4: ["2099-0001", "2099-0002"]}
     assert "flawed changed" in result.why[V3, "2099-0001"][1].why[0] and "the gate of the-gate changed" in result.why[V4, "2099-0002"][1].why[0]
+    assert carry.once(result, V4) == [("the gate of the-gate", 1, 2)] and carry.once(result, V3) == []
     first = result.lines[0]["builds"][0]
     assert first["version"] == V1 and first["settings"] == {"generic": debian.digest_of(settings_of(V1))} and first["source"] == digest(site.bodies[f"{ubuntu.FILES}/+sourcefiles/linux/{V1}/linux_{V1}.dsc"])
     assert not list((tmp_path / "feeds").glob("*.gz")), "no source stays on the disk"
@@ -375,6 +376,15 @@ def rows_file(path, distro="ubuntu", release="24.04"):
     return path
 
 
+def test_what_somebody_looks_at_once_for_many_flaws():
+    """One gate and one function that everybody calls stand in the way. Each of them is one look, and not one for each flaw."""
+    called = "include/linux/a.h: memset changed, and the way to the flaw in net/thing.c calls it"
+    result = carry.Result([], why={(V2, f"2099-{n:04}"): (V1, same.Shown(list(why))) for n, why in enumerate([
+        ("the gate of the-gate changed: kernel/gate.c, ask_gate",), ("net/a.c: a changed, and it has to do with make, which is behind the gate of the-gate",), ("net/a.c: a changed, and it has to do with sysctl_gate, the gate of the-gate",),
+        (called,), (called, "the gate of the-gate has another setting: CONFIG_A"), (called, "net/thing.c: flawed changed"), ("net/thing.c: flawed changed",), ("net/b.c: b changed, and the way to the flaw in net/thing.c calls it",)])})
+    assert carry.once(result, V2) == [("the gate of the-gate", 3, 4), ("include/linux/a.h: memset", 1, 3)] and carry.once(result, V1) == []
+
+
 def test_the_commands(site, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(work, "Downloads", lambda place, **_: site.downloads(place))
     monkeypatch.setattr(carry, "load_of", lambda head: KNOWN)
@@ -386,7 +396,7 @@ def test_the_commands(site, tmp_path, monkeypatch, capsys):
     assert versions_of(body)["2099-0002"] == ([V1, V2, V3], [V1, V2])
     assert __main__.main(["job", *given]) == 0 and parse_json(capsys.readouterr().out.encode())["build"] == V4
     assert __main__.main(["follow", *given]) == 0
-    assert capsys.readouterr().out.splitlines()[-1] == f"{V4}: 0 of 2 answers hold, 2 wait for a reader"
+    assert capsys.readouterr().out.splitlines()[-2:] == [f"{V4}: 0 of 2 answers hold, 2 wait for a reader", f"  look once at the gate of the-gate: 2 flaws of {V4} wait for it, 2 of them for nothing else"]
     assert __main__.main(["follow", *given[:-1], str(rows_file(tmp_path / "other.gz", "debian", "13"))]) == 2 and "is no version data of ubuntu 24.04" in capsys.readouterr().err
 
 

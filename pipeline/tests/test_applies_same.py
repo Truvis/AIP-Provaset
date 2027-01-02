@@ -579,11 +579,29 @@ def test_code_for_another_processor_leads_nowhere():
 
 @pytest.mark.parametrize(("line", "holds"), [
     ("RUSTC_FLAGS_CFI   := -Zsanitizer=kcfi -Zmerge-functions=disabled", True), ("KBUILD_RUSTFLAGS += -x", True), ("CFLAGS_thing.o := -O1", True), ("# obj-y += thing.o", True),
-    ("obj-y += drivers/", False), ("ifdef CONFIG_RUST", False), ("FLAGS-y += thing.o", False),
+    ("obj-y += drivers/", False), ("ifdef CONFIG_RUST", False), ("FLAGS-y += thing.o", False), ("export CFLAGS_GCOV RUSTC_FLAGS_CFI", True), ("export obj-y", False), ("endif", False), ("else", False),
+    ("ifdef CONFIG_RUST\nCFLAGS_GCOV += $(call try-run,\\\n\techo obj-y += a.o)\nelse\nCFLAGS_GCOV := -x\nendif # of it", True), ("ifdef CONFIG_RUST\nobj-y += thing.o\nendif", False), ("ifdef CONFIG_RUST\nthings := a\nendif", False),
 ])
 def test_what_is_no_rule_about_a_file(line, holds):
     """A word for a compiler in the first Makefile made 125 of 157 answers wait for a reader."""
     assert (shown(["the-part"], {"Makefile": TREE["Makefile"] + line + "\n"}) == []) is holds
+
+
+def test_a_rule_behind_another_question():
+    """The line is the same, and the question around it is another one."""
+    rules = "ifdef CONFIG_A\nobj-y += other.o\nelse\nobj-y += more.o\nendif\n"
+    tree = {**TREE, "Makefile": TREE["Makefile"] + rules}
+    for change, holds in ((lambda t: t, True), (lambda t: t.replace("ifdef CONFIG_A", "ifdef  CONFIG_A # as before"), True), (lambda t: t.replace("CONFIG_A", "CONFIG_B"), False), (lambda t: t.replace("else", "else ifdef CONFIG_B"), False),
+                          (lambda t: t.replace("else\n", ""), False), (lambda t: t.replace("endif\n", ""), False), (lambda t: t.replace("obj-y += more.o\nendif\n", "endif\nobj-y += more.o\n"), False)):
+        new = change(tree["Makefile"]) + "CFLAGS_A := -x\n"
+        assert (shown(["the-part"], {"Makefile": new}, tree=tree) == []) is holds, new
+
+
+def test_a_file_that_nobody_kept_is_no_proof():
+    old, new = source("6.12.1-1", TREE), source("6.12.2-1", {**TREE, "net/core.c": TREE["net/core.c"] + "int more;\n"})
+    for one in (old, new):
+        del one.raw["net/thing.c"]
+    assert same.Compared(old, new, gates=GATES, rules=RULES).shows("2099-0001", ["a-card"], CONDITIONS, PLACE).why == ["nobody has looked at net/thing.c"]
 
 
 def test_one_reading_of_what_everybody_calls():
