@@ -842,7 +842,7 @@ python -m provaforge.applies follow provaforge/data/applies/debian-13.jsonl --le
 
 Both answers stand in `data/applies/linux/readings.jsonl` and in the pull request. A run never gives a flaw another condition.
 
-**The file with the answers is made, and not written.** It is the one of `main`, with what code carries and what two readers have confirmed. `readings` makes it at each step, and `readings --publish` makes it once more and compares. A version, a condition, a name of a checker or a place that came in another way stops both, and so does a "yes" that is missing in the file. They name the flaw and the command that puts the file back. So what the pull request says about an answer is what stands in the file.
+**The file with the answers is made, and not written.** It is the one of `main`, with what code carries and what two readers have confirmed. `readings` makes it at each step, and `readings --publish` makes it once more and compares. A version, a condition, a name of a checker or a place that came in another way stops both, and they name the flaw and the command that puts the file back. A "yes" that is missing in the file stops the second one, and the first one writes it again. So what the pull request says about an answer is what stands in the file.
 
 **A gate the run looks at itself**, after point 5. It reads what changed there, has every door tried with the new build, and writes down both:
 

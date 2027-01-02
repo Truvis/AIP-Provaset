@@ -50,7 +50,7 @@ WHERE = "pipeline/provaforge/data/applies/"  # the one directory that this branc
 TOLD = "linux/readings.jsonl"  # below it: what no run can read for a build, and what readers of runs have said
 MAY_CHANGE = re.compile(re.escape(WHERE) + rf"(?:[a-z]+-[0-9.]+\.jsonl|{re.escape(TOLD)}|{re.escape(gating.FILE)})")
 AGAIN = "python -m provaforge.daily readings"
-PUT_BACK = f'A run writes none of that. Put the file back with "git checkout origin/main -- PATH", and start {AGAIN} again: it writes what belongs there'
+PUT_BACK = f'What a run may not write goes back with "git checkout origin/main -- {WHERE}NAME", and {AGAIN} writes what belongs there'
 MOST, TOGETHER = 12, 3  # flaws in one run, and in one folder
 MOST_TEXT = 250_000  # characters in one folder
 READERS = ("first", "second")
@@ -472,7 +472,7 @@ def _state() -> tuple[State, list[str]]:
     mine = {WHERE + name for name in (state.path.name, TOLD, gating.FILE)}
     others = [*tree.git("diff", "--name-only", "--no-renames", base, "--", WHERE).decode().splitlines(), *tree.git("ls-files", "--others", "--exclude-standard", "--", WHERE).decode().splitlines()]
     wrong += [f"{path.removeprefix(WHERE)} is another one than in main" for path in sorted({*others} - mine)]
-    return state, wrong + by_hand(_lines(state.path), main, state.yes(), build)
+    return state, wrong + [f"{state.path.name}: {text}" for text in by_hand(_lines(state.path), main, state.yes(), build)]
 
 
 def _sure() -> State:
@@ -533,7 +533,7 @@ def go_on(at: Path, say: Callable[[str], None] = print, most: int = MOST, hub: G
     for why, flaws in person.items():
         say(f"for a person, {why}: {len(flaws)} ({', '.join(flaws[:4])}{' and more' if len(flaws) > 4 else ''})")
     done = read_json(mine / "done.json") if (mine / "done.json").is_file() else []
-    waits = []
+    waits, earlier = [], len(done)
     for group in groups(some[: max(most - len(done), 0)]):
         given = packet(group)
         folders = [mine / group[0]["cve"] / who for who in READERS]
@@ -560,7 +560,7 @@ def go_on(at: Path, say: Callable[[str], None] = print, most: int = MOST, hub: G
         say(f"waiting for an answer in {folder}")
     if waits:
         return 3
-    say(f"{_flaws(len(done), 'was', 'were')} read in this run" + (", and the rest waits for another day" if len(some) > len(done) else "") + f". Now: {AGAIN} --publish")
+    say(f"{_flaws(len(done), 'was', 'were')} read in this run" + (", and the rest waits for another day" if len(some) > len(done) - earlier else "") + f". Now: {AGAIN} --publish")
     return 0
 
 
@@ -639,7 +639,7 @@ def body(state: State, now: list[dict[str, Any]], waits: dict[str, list[str]], c
     if state.again:
         out += [f"**Look at this first: a run has read {len(state.again)} {'gate' if len(state.again) == 1 else 'gates'} of the kernel again, and no person has.** A gate is the code that asks for a condition. It is another one in {build}, so without the word of the run every flaw behind it would be \"Not checked\".",
                 *(text for name, said in state.again.items() for text in gating.text(name, said, build, behind(name)))]  # fmt: skip
-    out += [f"Debian has the kernel {build}. Code has carried {len(carried)} answers to it from the build before, where it can show that nothing changed around the flaw (docs/AUTHORING.md section 9.1). This is about the rest."]
+    out += [f"Debian has the kernel {build}. Code has carried {len(carried & carry.answers_of(now, debian.PACKAGE).keys())} answers to it from the build before, where it can show that nothing changed around the flaw (docs/AUTHORING.md section 9.1). This is about the rest."]
     for most in (300, 160, 80):
         parts = [f"**For {_flaws(len(yes))} two readers say that the answer still holds.** With this they can be \"Protected\" or \"Not in use\" on a machine with {build}, which puts them behind the others. Look at each reason.", *([_table(yes, most)] if yes else [])]
         if rest:
@@ -661,7 +661,7 @@ def publish(hub: GitHub, at: Path, say: Callable[[str], None] = print) -> int:
         raise PipelineError(f"this is the branch {name or 'of no name'}, and the answers stand on {READINGS}BUILD: {AGAIN}")
     _fetch()
     if wrong := problems():
-        raise PipelineError(f"nothing was published. {'; '.join(wrong[:5])}. What is another one than in main and comes from no reader goes back with \"git checkout origin/main -- PATH\", and {AGAIN} writes what belongs there. To leave the branch as it is: git switch {day_branch()}")
+        raise PipelineError(f"nothing was published. {'; '.join(wrong[:5])}. {PUT_BACK}. To leave the branch as it is: git switch {day_branch()}")
     state = _sure()
     now = _lines(state.path)
     if why := _not_carried(now, carry.with_read(_by_code(state, at)[0], debian.PACKAGE, state.yes(), state.build)):

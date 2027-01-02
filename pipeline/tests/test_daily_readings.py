@@ -403,6 +403,8 @@ def test_no_more_than_there_is_room_for(session):
     here = session("one")
     code, said = step(here, most=0)
     assert code == 0 and "0 flaws were read in this run, and the rest waits for another day" in said
+    (here / "work/readings" / NEWER / "done.json").write_text('["CVE-2099-0009"]')  # one of an earlier step
+    assert "1 flaw was read in this run, and the rest waits for another day" in step(here, most=1)[1]
 
 
 def test_the_list_of_the_day_names_one_job(session, monkeypatch, tmp_path):

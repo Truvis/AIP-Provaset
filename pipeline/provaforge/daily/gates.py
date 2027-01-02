@@ -80,9 +80,9 @@ def compare(now: bytes, main: bytes, build: str) -> tuple[dict[str, dict[str, An
                 continue
             tried = gate.get("tried", {}).get(build)
             if not gate or not before or _without(gate, build) != _without(before, build) or build in before.get("read_again", ()):
-                wrong.append(f"the gate of {name} is another one than in main, and a run writes down only that it has read a gate again")
+                wrong.append(f"{FILE}: the gate of {name} is another one than in main, and a run writes down only that it has read a gate again")
             elif build not in gate.get("read_again", ()) or not tried or not all(tried.get(key) for key in ("changed", "why", "lab")):
-                wrong.append(f"the gate of {name} is called read again for {build}, and nobody wrote down what changed there and what the lab answered. That is done by {COMMAND.format(name=name)}")
+                wrong.append(f"{FILE}: the gate of {name} is called read again for {build}, and nobody wrote down what changed there and what the lab answered. That is done by {COMMAND.format(name=name)}")
             else:
                 said[name] = {"asks": gate["asks"], **tried}
     except (ValueError, KeyError, TypeError, AttributeError):
