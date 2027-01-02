@@ -366,7 +366,25 @@ func (t *tx) VulnPlaces(ctx context.Context, f core.FindingFilter, things []core
 	if err != nil {
 		return out, err
 	}
+	if err := t.unreadOf(ctx, rows, out); err != nil {
+		return out, err
+	}
 	return out, t.versionsOf(ctx, f, things, rows, out)
+}
+
+// unreadOf says which things only detections name that no person has read. The title of a flaw
+// says that (model.UnreadTitle), and the one of a read detection or of version data always wins
+// over it (learnNames), so it holds for all machines.
+func (t *tx) unreadOf(ctx context.Context, rows [][2]int64, out []core.VulnPlace) error {
+	_, err := all(ctx, t, func(row scanner) (x struct{}, err error) {
+		var i int
+		var unread bool
+		if err = row.Scan(&i, &unread); err == nil {
+			out[i].Unread = unread
+		}
+		return x, err
+	}, withThings+"SELECT things.thing, min("+unreadTitle+") FROM things JOIN open_fix_detections o ON o.fix = things.fix JOIN detections d ON d.seq = o.detection GROUP BY 1", asJSON{rows})
+	return err
 }
 
 // versionsOf fills in what the updates of some things have to reach.

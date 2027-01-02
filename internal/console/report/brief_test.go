@@ -31,6 +31,10 @@ func (briefContent) SettingsChanged(context.Context) error         { return nil 
 func (c briefContent) Flaw(cve string) (core.Flaw, bool) {
 	f := core.Flaw{ID: cve, Title: cve, Severity: model.Severity{Label: model.LevelUnknown}, Detections: []string{cve}}
 	for _, d := range c.detections {
+		if d.ID == cve && c.unread { // as internal/console/engine has it
+			f.Title, f.Severity, f.Automatic = model.TitleUnread(d.Title), d.Severity, d.ID
+			return f, true
+		}
 		if d.ID == cve {
 			f.Title, f.Severity, f.Studied = d.Title, d.Severity, d.ID
 			for _, r := range d.Applicability.Rows {

@@ -140,9 +140,11 @@ func names(n int) (out [][3]string) { // name, owner, tag
 	return out
 }
 
-func newSample(t testing.TB, e estate) *sample {
+func newSample(t testing.TB, e estate) *sample { return newSampleOf(t, e, readContent(t)) }
+
+func newSampleOf(t testing.TB, e estate, content *fakeContent) *sample {
 	t.Helper()
-	s := &sample{content: readContent(t)}
+	s := &sample{content: content}
 	var err error
 	s.store, err = store.Open(ctx, filepath.Join(t.TempDir(), "console.db"), store.Options{Now: func() time.Time { return sampleNow }, Compare: vercmp.Compare})
 	if err != nil {
@@ -405,6 +407,9 @@ func (s *sample) addFindings(t testing.TB, e estate, policy *core.TargetPolicy) 
 				continue
 			}
 			if r := resultOf(det, m, rel, rnd); r != nil {
+				if s.content.unread {
+					asUnread(det, r)
+				}
 				sick(s.life(m, r, core.OriginDetection, policy), n)
 			}
 		}
@@ -609,6 +614,7 @@ type fakeContent struct {
 	detections []*model.Detection
 	stale      bool
 	none       bool
+	unread     bool      // nobody has read the detections: see unread_test.go
 	signed     time.Time // zero is 18 hours ago
 }
 
@@ -643,13 +649,21 @@ func (c *fakeContent) Status(context.Context, core.Principal) (core.ContentStatu
 	return core.ContentStatus{Active: true, Info: model.ContentInfo{ContentVersion: 42, GeneratedAt: cmp.Or(c.signed, sampleNow.Add(-18*time.Hour)), Verified: true, Stale: c.stale, DetectionsLoaded: len(c.detections)}}, nil
 }
 
+func (c *fakeContent) row(d *model.Detection) core.DetectionRow {
+	r := core.DetectionRow{ID: d.ID, Title: d.Title, Severity: d.Severity.Label, KEV: d.KEV, Tier: d.Validation.Tier, Reviewed: d.Provenance.Reviewed(), Conditions: d.HasExposureLogic(), Probe: len(d.Probes) > 0}
+	if c.unread { // as internal/console/engine has it
+		r.Title, r.Automatic, r.KEV, r.SaysExploited = model.TitleUnread(d.Title), true, false, d.KEV
+	}
+	return r
+}
+
 func (c *fakeContent) Detections(_ context.Context, _ core.Principal, f core.DetectionFilter, _ core.Page) (core.List[core.DetectionRow], error) {
 	var out core.List[core.DetectionRow]
 	if f.Origin != core.OriginDetection { // the flaws of the version data are too many to read, and nobody reviews them one by one
 		return out, core.Invalidf("origin", "The report asks for every flaw of the version data.")
 	}
 	for _, d := range c.detections {
-		out.Items = append(out.Items, core.DetectionRow{ID: d.ID, Title: d.Title, Severity: d.Severity.Label, KEV: d.KEV, Tier: d.Validation.Tier, Reviewed: d.Provenance.Reviewed(), Conditions: d.HasExposureLogic(), Probe: len(d.Probes) > 0})
+		out.Items = append(out.Items, c.row(d))
 	}
 	return out, nil
 }
@@ -657,7 +671,7 @@ func (c *fakeContent) Detections(_ context.Context, _ core.Principal, f core.Det
 func (c *fakeContent) Detection(_ context.Context, _ core.Principal, id string) (core.DetectionDetail, error) {
 	for _, d := range c.detections {
 		if d.ID == id {
-			return core.DetectionDetail{Detection: d}, nil
+			return core.DetectionDetail{Row: c.row(d), Detection: d, Summary: d.Summary, References: d.References}, nil
 		}
 	}
 	return core.DetectionDetail{}, core.NotFoundf("There is no such detection.")

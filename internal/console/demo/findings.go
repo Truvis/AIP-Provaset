@@ -475,7 +475,7 @@ func (s findings) Get(ctx context.Context, p core.Principal, id string) (core.Fi
 	if err != nil {
 		return core.FindingDetail{}, err
 	}
-	out := core.FindingDetail{Finding: w.is(f), Result: f.result, Detection: load().detections[f.DetectionID]}
+	out := core.FindingDetail{Finding: w.is(f), Result: f.result, Detection: w.det(f.DetectionID), Automatic: w.automatic(f.DetectionID)}
 	out.Conditions = core.Taken(w.conditionsOf(f.machine), f.Applies)
 	out.Tried = core.Grounds{At: f.machine.LastGoodScanAt, Tried: w.triedOn(f.machine)}.TriedFor(f.DetectionID)
 	for _, x := range w.exceptions {

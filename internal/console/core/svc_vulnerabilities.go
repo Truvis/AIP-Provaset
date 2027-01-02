@@ -45,6 +45,8 @@ type VulnService struct {
 // VulnContent is what the service asks the content.
 type VulnContent interface {
 	ActiveDetection(id string) *model.Detection
+	// Automatic reports whether an active detection is one that no person has read.
+	Automatic(id string) bool
 	AttackSources() ([]model.AttackSource, string)
 }
 
@@ -321,7 +323,7 @@ func (s *VulnService) detail(ctx context.Context, r Reader, base FindingFilter, 
 		for i, t := range part {
 			p := places[i]
 			t.Machines, t.Names, t.Paused, t.NotChecked, t.Internet = p.Machines, p.Names, p.Paused, p.NotChecked, p.Internet
-			t.FixedVersion, t.Versions, t.FirstSeenAt = p.FixedVersion, p.Versions, p.FirstSeen
+			t.FixedVersion, t.Versions, t.Unread, t.FirstSeenAt = p.FixedVersion, p.Versions, p.Unread, p.FirstSeen
 			t.CVEs = AnswerCounts{}
 		}
 		for _, c := range counts {
@@ -349,7 +351,7 @@ func (s *VulnService) detail(ctx context.Context, r Reader, base FindingFilter, 
 			}
 		}
 		setting := ""
-		if det := s.content.ActiveDetection(t.FlawID); det != nil {
+		if det := s.content.ActiveDetection(t.FlawID); det != nil && !s.content.Automatic(det.ID) {
 			for _, m := range det.Mitigations {
 				setting = cmp.Or(setting, m.Setting)
 			}
@@ -1033,7 +1035,16 @@ func (s *VulnService) conditions(ctx context.Context, r Reader, h *VulnMachine, 
 	if reader, ok := s.content.(FlawReader); ok {
 		h.Applies.Needs = Visible(reader.Needs(f.Fix.Distro, f.Fix.Release, f.Fix.Package, f.DetectionID), 300)
 	}
-	if det == nil || f.Origin != OriginDetection {
+	if det == nil || f.Origin != OriginDetection && result.Automatic == nil {
+		return nil
+	}
+	if s.content.Automatic(det.ID) { // its words and its settings stand on its page alone
+		if !slices.Contains(d.Automatic, det.ID) {
+			d.Automatic = append(d.Automatic, det.ID)
+		}
+		return nil
+	}
+	if f.Origin != OriginDetection {
 		return nil
 	}
 	if d.Summary == "" && !(d.Fix.Kind == FixUnread && d.Fix.Package == "") { // then its flaws are of many programs

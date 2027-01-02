@@ -200,6 +200,13 @@ func storable(changes []core.FindingChange) []core.FindingChange {
 	return out
 }
 
+// unreadTitle is true for a title of a detection that no person has read, and betterTitle
+// for a new title that may take the place of the one that is there.
+const (
+	unreadTitle = "d.title LIKE '" + model.UnreadTitle + "%'"
+	betterTitle = "excluded.title != '' AND (title = '' OR title LIKE '" + model.UnreadTitle + "%' OR excluded.title NOT LIKE '" + model.UnreadTitle + "%')"
+)
+
 // learnNames makes sure that the small tables have the detections, packages,
 // fixes and snapshots of the changes, and remembers their numbers. It takes a
 // few statements, whatever the number of findings.
@@ -241,11 +248,12 @@ func (t *tx) learnNames(ctx context.Context, changes []core.FindingChange) error
 		return err
 	}
 	// A finding that somebody works on comes with its title, but an empty one
-	// never replaces a title. A detection of our own leaves the text of the
-	// version data alone.
-	if err := t.insertJSON(ctx, "detections (id, title, text, also)", 4, &titles, `ON CONFLICT (id) DO UPDATE SET title = CASE WHEN excluded.title != '' THEN excluded.title ELSE title END,
+	// never replaces a title, and neither does one that no person has read replace
+	// one of somebody: the flaw has one title for all machines. A detection of our
+	// own leaves the text of the version data alone.
+	if err := t.insertJSON(ctx, "detections (id, title, text, also)", 4, &titles, `ON CONFLICT (id) DO UPDATE SET title = CASE WHEN `+betterTitle+` THEN excluded.title ELSE title END,
 		text = CASE WHEN excluded.text != '' THEN excluded.text ELSE text END, also = CASE WHEN excluded.also != '' THEN excluded.also ELSE also END
-		WHERE title != excluded.title AND excluded.title != '' OR text != excluded.text AND excluded.text != '' OR also != excluded.also AND excluded.also != ''`); err != nil {
+		WHERE title != excluded.title AND `+betterTitle+` OR text != excluded.text AND excluded.text != '' OR also != excluded.also AND excluded.also != ''`); err != nil {
 		return err
 	}
 	if len(alone) > 0 {

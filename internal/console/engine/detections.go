@@ -216,7 +216,16 @@ func newSearchList(a *activeSet) *searchList {
 		return e
 	}
 	study := func(o *own, version *searchEntry) searchEntry {
-		e := searchEntry{id: o.det.ID, title: o.det.Title, det: o.det, automatic: a.automatic[o.det.ID], severity: o.det.Severity.Label, kev: o.det.KEV, what: -1}
+		e := searchEntry{id: o.det.ID, title: o.det.Title, det: o.det, automatic: a.automatic[o.det.ID], severity: o.det.Severity.Label, kev: a.saysUsed(o.det.ID), what: -1}
+		if e.automatic {
+			e.title = model.TitleUnread(e.title)
+			if version != nil { // the words about the flaw are those of its maker
+				e.severity = version.severity
+				if version.title != e.id {
+					e.title = version.title
+				}
+			}
+		}
 		if o.what != "" {
 			e.what = int16(types.places[o.what])
 		}
@@ -291,6 +300,7 @@ func (l *searchList) row(e *searchEntry, open int) core.DetectionRow {
 	if d := e.det; d != nil {
 		r.Origin, r.Tier, r.ApprovedBy = core.OriginDetection, d.Validation.Tier, ""
 		r.Reviewed, r.ReviewedBy, r.Automatic = d.Provenance.Reviewed(), d.Provenance.ReviewedBy, e.automatic
+		r.SaysExploited = e.automatic && d.KEV && !e.kev
 		r.Conditions, r.Probe, r.Mitigations = d.Exposure != nil || len(d.Mitigations) > 0, len(d.Probes) > 0, len(d.Mitigations)
 	}
 	return r

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"provaset/internal/brand"
 	"provaset/internal/console/core"
 	"provaset/internal/model"
 )
@@ -110,6 +111,9 @@ func newCheckRow(d core.DetectionRow) checkRow {
 	x := checkRow{Href: checkHref(d.ID), Title: title(d.Title, 200), ID: core.Visible(d.ID, 100), Looks: checkLooks(d), Attacked: d.Attacks == core.AttackUsed, Open: d.OpenFindings}
 	if x.Title == "" || x.Title == x.ID {
 		x.Title, x.ID = x.ID, core.Visible(strings.Join(d.Packages[:min(len(d.Packages), 3)], ", "), 100)
+	}
+	if d.Automatic {
+		x.Title = model.TitleUnread(x.Title)
 	}
 	if d.AnsweredBy != "" {
 		x.See, x.SeeHref = core.Visible(d.AnsweredBy, 60), checkHref(d.AnsweredBy)
@@ -369,6 +373,11 @@ type checkPage struct {
 	Fixed    []fixedRow
 	FixedN   int
 	Sources  []Segment
+	// Unread is the mark of a check that nobody has read, and Claims that it alone says that
+	// attackers use the flaw. Its addresses are text then, so that nobody follows one by chance.
+	Unread string
+	Claims bool
+	Wrong  string // the public form for a check that is wrong
 }
 
 func (*checkPage) Place() string { return "/settings/content" }
@@ -415,9 +424,15 @@ func (s *Server) checkShow(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	row := newCheckRow(d.Row)
-	page := &checkPage{ID: d.Row.ID, Title: row.Title, Sub: row.ID, Severity: d.Row.Severity, Attacked: row.Attacked, Text: core.Visible(d.Summary, 1000)}
+	page := &checkPage{ID: d.Row.ID, Title: strings.TrimPrefix(row.Title, model.UnreadTitle), Sub: row.ID, Severity: d.Row.Severity, Attacked: row.Attacked, Text: core.Visible(d.Summary, 1000)}
 	if d.Detection != nil && len(d.Detection.Aliases) > 0 {
 		page.Sub += ", " + core.Visible(strings.Join(d.Detection.Aliases, ", "), 200)
+	}
+	if d.Row.Automatic {
+		page.Unread, page.Claims = core.AutomaticDetection, d.Row.SaysExploited
+	}
+	if d.Row.Origin == core.OriginDetection {
+		page.Wrong = wrongCheck(d.Row.ID)
 	}
 	if row.See != "" {
 		page.Answer = &Segment{Text: row.See, Href: row.SeeHref}
@@ -440,7 +455,9 @@ func (s *Server) checkShow(w http.ResponseWriter, r *Request) error {
 			continue
 		}
 		f := fixedRow{System: cmp.Or(platformName(core.Fix{Distro: x.Row.Distro, Release: x.Row.Release}.Platform()), "Any system"), Package: core.Visible(x.Row.Package, 100), Fixed: core.Visible(x.Row.Fixed, 120), Machines: x.Machines}
-		f.Href, _ = core.SafeLink(x.Row.Source.URL)
+		if !d.Row.Automatic || !x.ReadAt.IsZero() { // a row of its own, or one of the version data
+			f.Href, _ = core.SafeLink(x.Row.Source.URL)
+		}
 		switch {
 		case x.Row.Status == model.StatusNotAffected:
 			f.Fixed, f.Note = "", "Not affected, says the maker"
@@ -454,11 +471,23 @@ func (s *Server) checkShow(w http.ResponseWriter, r *Request) error {
 		page.Fixed = page.Fixed[:min(len(page.Fixed), fixedRows)]
 	}
 	for _, x := range d.References {
-		if link, ok := core.SafeLink(x.URL); ok {
+		if d.Row.Automatic {
+			page.Sources = append(page.Sources, Segment{Text: core.Visible(x.URL, 300)})
+		} else if link, ok := core.SafeLink(x.URL); ok {
 			page.Sources = append(page.Sources, Segment{Text: core.Visible(siteOf(x.URL), 200), Href: link})
 		}
 	}
 	return s.Render(w, r, http.StatusOK, "settings-check", page.Title, page)
+}
+
+// wrongCheck is the public form for a check that says something wrong, with the number of the flaw
+// and nothing of this console in it.
+func wrongCheck(id string) string {
+	q := url.Values{"template": {"wrong-check.yml"}}
+	if core.IsCVE(id) {
+		q.Set("flaw", id)
+	}
+	return brand.Repository + "/issues/new?" + q.Encode()
 }
 
 // checkMachines are the machines that the check has something to say about, those of which

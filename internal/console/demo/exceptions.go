@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"provaset/internal/console/core"
+	"provaset/internal/model"
 )
 
 type exceptions struct {
@@ -24,7 +25,9 @@ func (w *World) exceptionNow(x *exception) core.Exception {
 		out.EndedAt, out.EndReason, out.EndedBy = out.ExpiresAt, core.EndExpired, core.System("engine").Actor()
 	}
 	if d := load().detections[out.DetectionID]; d != nil {
-		out.Title, out.KEV = d.Title, d.KEV
+		if out.Title, out.KEV = d.Title, d.KEV; w.automatic(d.ID) {
+			out.Title, out.KEV = model.TitleUnread(w.det(d.ID).Title), w.listed(d.ID)
+		}
 	}
 	return out
 }

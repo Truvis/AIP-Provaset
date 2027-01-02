@@ -321,9 +321,6 @@ type scanner struct {
 	addedSkipped map[string]string
 	addedLost    bool
 	settled      func(id string) bool
-	// unbelieved are added detections that say "used in attacks" and are too many for that
-	// to count.
-	unbelieved map[string]bool
 }
 
 // evalFor returns the options for the detections on one target. The rows of its

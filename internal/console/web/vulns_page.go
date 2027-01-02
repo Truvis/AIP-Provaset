@@ -25,9 +25,11 @@ type vulnPage struct {
 	Attack  *vulnAttack
 	Summary string
 
-	Result  *Result
-	Gone    bool // a scan has read the repaired version on every machine
-	Slim    bool // there is nothing to do: the maker has no fix yet
+	Result *Result
+	Gone   bool // a scan has read the repaired version on every machine
+	Slim   bool // there is nothing to do: the maker has no fix yet
+	// Said leads to the check when only one that nobody has read names all of it.
+	Said    string
 	Old     []string
 	New     string
 	Long    bool // the versions need a smaller type
@@ -103,6 +105,7 @@ type vulnHost struct {
 	Flaw                  string
 	Needs                 string // what somebody needs to use this flaw
 	Tried                 []TriedRow
+	Check                 string // the page of the check behind it, when nobody has read that one
 	Against               string // why it is open although a test got in
 	Others                []vulnOther
 }
@@ -252,6 +255,11 @@ func (p *vulnPage) head(now time.Time) {
 	}
 	if p.Kind == core.VulnWaits {
 		p.Title = p.Name + " has " + count(p.CVEs.Total(), "known flaw", "known flaws")
+	}
+	if p.Unread && p.VulnDetail.Status != core.VulnFixed {
+		if p.Said = "/settings/content/checks?origin=detection&reviewed=false"; len(p.Automatic) == 1 {
+			p.Said = checkHref(p.Automatic[0])
+		}
 	}
 	p.Summary = core.Visible(p.VulnDetail.Summary, 400)
 }
@@ -699,6 +707,9 @@ func (p *vulnPage) applies(now time.Time, here listQuery) {
 			x.Flaw = core.Visible(h.Flaw, 60)
 		}
 		x.Needs, x.Against = h.Applies.Needs, triedAgainst(h.Applies)
+		if slices.Contains(p.Automatic, h.Flaw) {
+			x.Check = checkHref(h.Flaw)
+		}
 		one := ""
 		if total == 1 {
 			one = h.Flaw

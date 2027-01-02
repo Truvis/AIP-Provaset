@@ -63,6 +63,10 @@ type ChainRead struct {
 	Value string `json:"value"`
 }
 
+// UnreadHelp stands in the place of a setting that a detection names which no person has read.
+// What it wants to have changed stands on its page alone.
+const UnreadHelp = "The check names a setting. It stands on the page of the check"
+
 // AutomaticDetection is what people read about a detection that a program has made.
 const AutomaticDetection = "Made automatically, not reviewed"
 
@@ -224,6 +228,9 @@ func ChainOf(f *model.Finding, det *model.Detection, os string) Chain {
 		default:
 			mitigation.Outcome, mitigation.Short = ChainOpen, m.NotMet
 		}
+	}
+	if len(mitigations) > 0 && f.Automatic != nil {
+		mitigation.Text, mitigation.Short, mitigation.Quotes, mitigation.Worded = UnreadHelp, "", nil, false
 	}
 	if len(mitigations) == 0 && f.Basis == model.BasisMitigationApplied {
 		mitigation.Outcome = ChainStops

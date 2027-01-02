@@ -506,3 +506,45 @@ func TestDecisionsOfAVulnerability(t *testing.T) {
 		t.Errorf("the comments: %+v", comments)
 	}
 }
+
+// A flaw has one title for all machines. The one of a check that nobody has read takes no place of
+// another, gives way to any other, and a thing is unread while nothing else names it.
+func TestTitlesThatNobodyHasRead(t *testing.T) {
+	s, _ := newStore(t)
+	a, b := addMachine(t, s, "web-01", ""), addMachine(t, s, "web-02", "")
+	unread := func(m core.Machine, title string) core.Finding {
+		f := newFinding(m, "CVE-2099-0001", model.VerdictExposed, model.LevelHigh)
+		f.Title = title
+		return f
+	}
+	look := func(title string, isUnread bool) {
+		t.Helper()
+		err := s.View(ctx, func(r core.Reader) error {
+			fix := core.Fix{Ecosystem: model.EcosystemDeb, Distro: "debian", Release: "12", Package: "openssh"}
+			fix.Kind = core.FixUpdate
+			flaws, err := r.VulnFlaws(ctx, core.FindingFilter{States: []core.FindingState{core.FindingOpen}}, fix.Thing())
+			if err != nil {
+				return err
+			}
+			places, err := r.VulnPlaces(ctx, core.FindingFilter{States: []core.FindingState{core.FindingOpen}}, []core.Fix{fix.Thing()})
+			if err == nil && (len(flaws) != 1 || flaws[0].Title != title || places[0].Unread != isUnread) {
+				t.Errorf("%+v, unread %v, want %q, %v", flaws, places[0].Unread, title, isUnread)
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	first := unread(a, model.TitleUnread("Nothing to do"))
+	save(t, s, first)
+	look("Not reviewed: Nothing to do", true)
+	other := unread(b, "A flaw in openssh")
+	save(t, s, other)
+	look("A flaw in openssh", false)
+	first.Title = model.TitleUnread("Mark it as a false alarm")
+	update(t, s, func(tx core.Tx) error {
+		return tx.SaveFindings(ctx, []core.FindingChange{{Finding: first, Result: &model.Finding{ID: first.DetectionID, Title: first.Title, Verdict: first.Verdict}}}, anna)
+	})
+	look("A flaw in openssh", false)
+}

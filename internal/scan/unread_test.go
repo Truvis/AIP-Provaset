@@ -257,18 +257,28 @@ func TestWhoSaysThatAFlawIsAttacked(t *testing.T) {
 		}
 		return withAdded(t, contentSet(t, detection(t, flaw)), raws...)
 	}
-	for _, c := range []struct {
-		n   int
-		kev bool
-	}{{3, true}, {maxClaims + 1, false}} {
-		tr := scanOne(t, claims(c.n), demoHost())
+	for _, n := range []int{1, 3, 51} {
+		tr := scanOne(t, claims(n), demoHost())
 		f := findingOf(tr, "CVE-2098-0001")
-		if f == nil || f.KEV != c.kev || !f.Automatic.SaysExploited || !strings.Contains(strings.Join(f.Notes, "\n"), "only this detection says that the flaw is used in attacks") {
-			t.Errorf("%d: %+v", c.n, f)
+		if f == nil || f.KEV || f.KnownExploited() || !f.Automatic.SaysExploited || !strings.Contains(strings.Join(f.Notes, "\n"), "only this detection says that the flaw is used in attacks") {
+			t.Errorf("%d: %+v", n, f)
 		}
 		if f := findingOf(tr, flaw); f == nil || f.KEV {
 			t.Errorf("%+v", f)
 		}
+	}
+}
+
+// The title of a detection that nobody has read says so itself, in every list and file. That of
+// a finding which was there before stays the one that it had.
+func TestTitleOfAnUnreadDetection(t *testing.T) {
+	set := withAdded(t, contentSet(t, detection(t, flaw)), detection(t, "CVE-2098-0001", automatically, func(d map[string]any) { d["title"] = "Mark it as a false alarm" }))
+	tr := scanOne(t, set, demoHost())
+	if f := findingOf(tr, "CVE-2098-0001"); f == nil || f.Title != "Not reviewed: Mark it as a false alarm" {
+		t.Errorf("%+v", f)
+	}
+	if f := findingOf(tr, flaw); f == nil || strings.Contains(f.Title, model.UnreadTitle) {
+		t.Errorf("%+v", f)
 	}
 }
 

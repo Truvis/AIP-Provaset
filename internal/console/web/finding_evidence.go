@@ -163,7 +163,11 @@ func (s *Server) evidenceOf(r *Request, id string) (text, name string, err error
 
 	out.head("How the answer came about")
 	for i, x := range page.Chain {
-		out.fold(itoa(i+1)+". ", "   ", x.Name+". "+strings.TrimSpace(x.State+" "+x.Text))
+		mark := ""
+		if x.Mark != "" {
+			mark = "(" + x.Mark + ") "
+		}
+		out.fold(itoa(i+1)+". ", "   ", x.Name+". "+mark+strings.TrimSpace(x.State+" "+x.Text))
 		if x.End {
 			out.text(3, "Answer: "+shownLabel(x.Verdict))
 		}
@@ -324,6 +328,9 @@ func (s *Server) evidenceRule(r *Request, out *evidenceText, page *findingPage) 
 		default:
 			out.value("", "Below stands the detection of today. Whether it has changed since is not known.")
 		}
+		if page.Automatic {
+			out.value("Made", core.AutomaticDetection)
+		}
 		out.value("Read by a person", cmp.Or(strings.Join(slices.DeleteFunc(slices.Clone(d.Provenance.ReviewedBy), func(n string) bool { return strings.TrimSpace(n) == "" }), ", "), "No person yet"))
 		out.value("Lab test", map[bool]string{true: "Yes, on vulnerable, fixed and switched-off machines", false: "No"}[f.Tier == model.TierT1])
 		if d.Exposure != nil {
@@ -332,6 +339,10 @@ func (s *Server) evidenceRule(r *Request, out *evidenceText, page *findingPage) 
 			out.value("Condition", "None. Who has an affected version is exposed.")
 		}
 		for _, m := range d.Mitigations {
+			if page.Automatic {
+				out.value("What prevents it", core.UnreadHelp+".")
+				break
+			}
 			out.condition("What prevents it", &m.Condition)
 		}
 	}

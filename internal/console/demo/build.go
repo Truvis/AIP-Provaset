@@ -210,6 +210,9 @@ func (w *World) fail(m *machine, cause, raw string) {
 
 // addFinding stores a finding and its beginning in the history.
 func (w *World) addFinding(m *machine, r model.Finding, first time.Time, origin core.Origin) *finding {
+	if origin == core.OriginDetection && w.automatic(r.ID) {
+		r = w.heldBack(r)
+	}
 	f := &finding{machine: m, place: len(w.findings), result: &r}
 	r.Normalize()
 	// The sample names the exact release, as the design does. Real rows of Red
@@ -224,7 +227,7 @@ func (w *World) addFinding(m *machine, r model.Finding, first time.Time, origin 
 	f.Finding = core.Finding{ID: ID("finding", r.ID+"/"+m.Name), Machine: m.Ref(), OS: m.OS, Kind: m.Kind, DetectionID: r.ID, Title: r.Title,
 		State: core.FindingOpen, Status: core.FindingOpen, Verdict: r.Verdict, Basis: r.Basis, Severity: r.Severity.Label, Priority: r.Priority, Tier: r.Tier,
 		Reviewed: r.Reviewed, KEV: r.KEV, Origin: origin, Package: r.Package, InstalledVersion: r.InstalledVersion, FixedVersion: r.FixedVersion,
-		Fix: core.FixOf(&r, d != nil && len(d.Mitigations) > 0), MissingFacts: core.NotReadOf(&r), FirstSeenAt: first, OpenedAt: first, LastSeenAt: m.LastGoodScanAt,
+		Fix: core.FixOf(&r, d != nil && len(d.Mitigations) > 0 && !w.automatic(r.ID)), MissingFacts: core.NotReadOf(&r), FirstSeenAt: first, OpenedAt: first, LastSeenAt: m.LastGoodScanAt,
 		LastScanID: ID("scan", "nightly 25"), Owner: m.Owner, Work: core.Work{State: core.WorkNone}}
 	if m.Kind != core.AccessWeb {
 		r.InUse = sampleUse(r)

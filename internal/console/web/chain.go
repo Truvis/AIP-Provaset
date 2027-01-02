@@ -526,6 +526,9 @@ func newChain(in chainInput) []ChainLink {
 				x = y
 			}
 		}
+		if r.Automatic != nil {
+			x.Description, x.Met, x.NotMet, x.SideEffect, x.Evidence = core.UnreadHelp, core.UnreadHelp, core.UnreadHelp, "", nil
+		}
 		notKnown, undecided := r.MitigationUndecided(x.ID)
 		m.Quote = said(&x.Condition)
 		m.Reads, m.Also = readings(prevents, nil, eco)

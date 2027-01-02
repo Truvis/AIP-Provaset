@@ -463,6 +463,16 @@ type ContentInfo struct {
 // AutomaticReview is the review text of a finding that only such a detection makes.
 const AutomaticReview = "made automatically, not reviewed"
 
+// UnreadTitle stands before the title of a detection that a program has made and that no
+// person has read, wherever the title goes: into a finding, and from there into every list,
+// page, message and file. So no place can show it among the words of persons without saying
+// so, also one that is built later. Only the page of the detection itself leaves it out,
+// and has the mark beside it.
+const UnreadTitle = "Not reviewed: "
+
+// TitleUnread is a title with UnreadTitle before it.
+func TitleUnread(title string) string { return UnreadTitle + strings.TrimPrefix(title, UnreadTitle) }
+
 // Automatic is the statement of a detection from the part of the content that may only
 // add, after the rules for that part.
 type Automatic struct {
@@ -474,7 +484,8 @@ type Automatic struct {
 	HeldBack Verdict `json:"held_back,omitempty"`
 	// References are the links that it names. They never stand among those of the finding.
 	References []Reference `json:"references,omitempty"`
-	// SaysExploited is true when only this detection says that the flaw is used in attacks,
+	// SaysExploited is true when only this detection says that the flaw is used in attacks.
+	// KEV of the finding is false then,
 	// and the list of CISA in the content does not have it.
 	SaysExploited bool `json:"says_exploited,omitempty"`
 	// TookOver is true when the finding was there before, from something else. Then this

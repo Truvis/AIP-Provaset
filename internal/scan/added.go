@@ -40,12 +40,6 @@ const (
 	addedMost  = 3 * time.Minute
 )
 
-// maxClaims is how many added detections may say that their flaw is used in attacks
-// without an entry in the list of CISA that the content has. That list grows by a few each
-// week and is some days old at most, so a program that reads it is ahead by less. With more
-// of them none of these claims counts, because it decides what stands first.
-const maxClaims = 50
-
 // addedSays is what one added detection came to on one target.
 type addedSays struct {
 	det     *model.Detection
@@ -59,7 +53,7 @@ type addedSays struct {
 func (s *scanner) useAdded(set *content.Set) {
 	s.addedLost = set.AddedInfo != nil && set.Added == nil
 	s.settled = set.Settles
-	s.addedSkipped, s.unbelieved = map[string]string{}, map[string]bool{}
+	s.addedSkipped = map[string]string{}
 	if set.Added == nil {
 		return
 	}
@@ -67,12 +61,6 @@ func (s *scanner) useAdded(set *content.Set) {
 		own := *det
 		own.Aliases = nil
 		s.added = append(s.added, &own)
-		if _, listed := s.data.KEV(det.ID); det.KEV && !listed {
-			s.unbelieved[det.ID] = true
-		}
-	}
-	if len(s.unbelieved) <= maxClaims {
-		clear(s.unbelieved)
 	}
 	for _, x := range set.Added.Skipped {
 		if !set.Settles(x.ID) {
@@ -159,18 +147,15 @@ func (s *scanner) add(ctx context.Context, t collect.Transport, tr *model.Target
 	}
 }
 
-// exploited names who says that a flaw is used in attacks when only the added detection does.
+// exploited takes "used in attacks" from a finding when nobody but the added detection says it.
+// That decides what stands first and what is due when, so it is a fact of the list of CISA and of
+// other sources of the first part. The claim stays beside the finding, with the one who makes it.
 func (s *scanner) exploited(f *model.Finding) {
 	if !f.KEV || f.Exploited != nil {
 		return
 	}
-	f.Automatic.SaysExploited = true
-	note := "only this detection says that the flaw is used in attacks. The list of CISA in the content does not have it"
-	if s.unbelieved[f.ID] {
-		f.KEV = false
-		note += fmt.Sprintf(", and %d automatic detections say the same of theirs, so that does not count", len(s.unbelieved))
-	}
-	f.Notes = append(f.Notes, note)
+	f.KEV, f.Automatic.SaysExploited = false, true
+	f.Notes = append(f.Notes, "only this detection says that the flaw is used in attacks. The list of CISA in the content does not have it, so that does not count")
 }
 
 // holdOpen keeps an earlier finding open when the detection that made it may be one that
@@ -220,6 +205,7 @@ func (s *scanner) judgeAdded(ctx context.Context, t collect.Transport, facts *mo
 			continue
 		}
 		if f.Verdict == model.VerdictNotAffected || f.Verdict == model.VerdictNotApplicable {
+			f.Title = model.TitleUnread(f.Title)
 			out[i].over = f
 			continue
 		}
@@ -286,6 +272,7 @@ func held(det *model.Detection, f *model.Finding) (*model.Finding, model.Automat
 		f.Evidence[i].Value = harmless(det, e)
 	}
 	f.Notes = append(f.Notes, automaticNote(said))
+	f.Title = model.TitleUnread(f.Title)
 	f.Priority, f.Aliases, f.Reviewed, f.Review, f.Automatic = f.Severity.Label, nil, false, model.AutomaticReview, &said
 	if !f.Priority.Valid() {
 		f.Priority = model.LevelUnknown

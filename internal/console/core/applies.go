@@ -211,6 +211,14 @@ func ConditionsOf(f Finding, r *model.Finding, det *model.Detection, account str
 		default:
 			c.State = ConditionThere
 		}
+		if r.Automatic != nil { // the words of a check that nobody has read stand on its own page alone
+			if c.Keep = ""; c.State == ConditionNotThere {
+				c.State = ConditionNotRead
+			}
+			if l.Kind != LinkMitigation {
+				c.Needs = "What an automatic check looks for"
+			}
+		}
 		list = append(list, c)
 	}
 	return list

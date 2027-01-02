@@ -179,7 +179,7 @@ func (s *AttackService) CVE(ctx context.Context, p Principal, cve string) (CVEPa
 func ReadCVE(ctx context.Context, r Reader, content AttackContent, compare model.CompareFunc, now time.Time, id string, keep func(CVEMachine) bool) (CVEPage, []CVEMachine, error) {
 	f, known := content.Flaw(id)
 	record := content.AttackRecord(id)
-	out := CVEPage{ID: id, Title: f.Title, Severity: f.Severity, Package: f.Package, Known: known || record.Answer != AttackNotKnown, Detection: f.Studied, Through: f.Through, ReviewedBy: notNil(f.Reviewed), References: notNil(f.References),
+	out := CVEPage{ID: id, Title: f.Title, Severity: f.Severity, Package: f.Package, Known: known || record.Answer != AttackNotKnown, Detection: f.Studied, Automatic: f.Automatic, Through: f.Through, ReviewedBy: notNil(f.Reviewed), References: notNil(f.References),
 		Attacks: NewAttackRecord(record, f.Severity.Vector), States: map[CVEState]int{}, Made: []CVEReport{}, Changes: []AttackChange{}}
 	list, active, first, err := machinesOf(ctx, r, content, f, compare, now)
 	if err != nil {

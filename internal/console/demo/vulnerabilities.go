@@ -18,8 +18,6 @@ import (
 // vulnContent are the detections of the sample, and its lists about attacks.
 type vulnContent struct{ content }
 
-func (c vulnContent) ActiveDetection(id string) *model.Detection { return load().detections[id] }
-
 // vulnerabilities is the real service. It remembers the past of one estate, and the sample
 // has several, so the dashboard gets a new one each time.
 type vulnerabilities struct {
@@ -215,6 +213,7 @@ func (t *deskTx) VulnPlaces(ctx context.Context, q core.FindingFilter, things []
 		p.Fix = things[i]
 		seen := map[*machine]bool{}
 		var versions []string
+		p.Unread = len(list) > 0 && !slices.ContainsFunc(list, func(f *finding) bool { return !strings.HasPrefix(f.Title, model.UnreadTitle) })
 		for _, f := range list {
 			p.DueAt, p.FirstSeen = soonest(p.DueAt, f.DueAt), soonest(p.FirstSeen, f.OpenedAt)
 			if f.DueRule != core.DueByPerson {

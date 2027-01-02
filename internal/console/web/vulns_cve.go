@@ -34,6 +34,7 @@ type cvePage struct {
 	Foot          Pager
 	AttackMissing string
 	Containers    string // on machines that no scan looks into
+	Check         string // the page of a check for it that nobody has read
 }
 
 type cveGroup struct {
@@ -86,6 +87,9 @@ func (s *Server) cvePage(w http.ResponseWriter, r *Request) error {
 	page := &cvePage{CVEPage: x, Rated: x.Severity.Label.Rank() > 0, Record: "https://www.cve.org/CVERecord?id=" + id, Summary: title(x.Title, 400)}
 	if page.Summary == id {
 		page.Summary = ""
+	}
+	if x.Automatic != "" {
+		page.Check = checkHref(x.Automatic)
 	}
 	if page.Watching, err = services.Inbox.Watching(ctx, p, core.On{Kind: core.OnCVE, ID: id}); err != nil {
 		return err
