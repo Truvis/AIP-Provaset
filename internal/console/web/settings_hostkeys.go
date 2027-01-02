@@ -495,11 +495,11 @@ func (s *Server) hostKeyForm(w http.ResponseWriter, r *Request, status int, m co
 		page.Text = "Either somebody has installed " + name + " again, or another machine answers at its address. Provaset does not log in until you decide."
 		until := cmp.Or(m.LastGoodScanAt, trusted.LastSeenAt)
 		page.Rows = append(page.Rows, Pair{Name: "Until " + lowerDay(sentence(day(now, until))), Text: core.Visible(trusted.Fingerprint, 200), Mono: true, Sub: "approved by " + core.Visible(cmp.Or(trusted.DecidedBy.Public(), "somebody"), 60)})
-		seen.Name = "Since " + moment(now, shown.FirstSeenAt)
+		seen.Name = "Since " + momentUTC(now, shown.FirstSeenAt)
 	}
 	if refused {
 		page.Title, page.Text = "The host key of "+name+" was refused", "Approve it only when "+name+" prints the same one."
-		seen.Sub = "refused by " + core.Visible(cmp.Or(shown.DecidedBy.Public(), "somebody"), 60) + " " + moment(now, shown.DecidedAt)
+		seen.Sub = "refused by " + core.Visible(cmp.Or(shown.DecidedBy.Public(), "somebody"), 60) + " " + momentUTC(now, shown.DecidedAt)
 	}
 	page.Rows = append(page.Rows, seen)
 	form.Name("line", "text", "the line")
@@ -507,7 +507,7 @@ func (s *Server) hostKeyForm(w http.ResponseWriter, r *Request, status int, m co
 	page.Line = form.Field(Field{ID: "line", Label: "What it prints", InputClass: "mono", Plain: true, Placeholder: "SHA256:", Autocomplete: "off"})
 	if c := shown.Compared; c != nil && !refused {
 		page.Another = !c.Match
-		who := core.Visible(cmp.Or(c.By.Public(), "Somebody"), 60) + " compared it " + moment(now, c.At)
+		who := core.Visible(cmp.Or(c.By.Public(), "Somebody"), 60) + " compared it " + momentUTC(now, c.At)
 		switch page.Same = c.Match; {
 		case c.Match:
 			page.Compared = &Result{Icon: "check", Lead: "It is the same key", Text: who}

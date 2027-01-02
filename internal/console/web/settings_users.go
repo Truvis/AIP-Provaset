@@ -210,7 +210,7 @@ func (s *Server) joinTeams(r *Request, u core.User, ids []string) (missed string
 }
 
 func (s *Server) showPassword(w http.ResponseWriter, r *Request, u core.User, password, title, missed string) error {
-	return s.Render(w, r, http.StatusOK, "settings-user-password", title, oncePage{ID: u.ID, Title: title, Login: core.Visible(u.Name, core.MaxUserName), Password: newCommand(password), Until: moment(r.Now, r.Now.Add(core.OneTimePasswordLife)), Missed: missed})
+	return s.Render(w, r, http.StatusOK, "settings-user-password", title, oncePage{ID: u.ID, Title: title, Login: core.Visible(u.Name, core.MaxUserName), Password: newCommand(password), Until: momentUTC(r.Now, r.Now.Add(core.OneTimePasswordLife)), Missed: missed})
 }
 
 // userPage is the data of settings-user.html.
@@ -279,7 +279,7 @@ func (s *Server) userForm(w http.ResponseWriter, r *Request, status int, form *F
 	page.Facts = []Pair{{Name: "Name for the login", Text: core.Visible(u.Name, core.MaxUserName), Mono: true}, {Name: "Added", Text: longDay(u.CreatedAt)}}
 	last := Pair{Name: "Last login", Text: "Never", None: true}
 	if !u.LastLoginAt.IsZero() {
-		last = Pair{Name: "Last login", Text: sentence(moment(r.Now, u.LastLoginAt))}
+		last = Pair{Name: "Last login", Text: sentence(momentUTC(r.Now, u.LastLoginAt))}
 	}
 	page.Facts = append(page.Facts, last)
 	teams, err := services.Teams.List(ctx, p)

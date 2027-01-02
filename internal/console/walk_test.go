@@ -89,7 +89,7 @@ func walked(t *testing.T, n int) *client {
 
 	r := runWithin(t, cfg, nil, patient)
 	c := &client{t: t, r: r, cookies: map[string]string{}, tracker: newTracker(t, r)}
-	c.page("/setup").submit("/setup", url.Values{"token": {setupToken(r)}, "name": {"anna"}, "pw": {firstPassword}, "pw2": {firstPassword}}, 303, "/account/totp")
+	c.page("/setup").submit("/setup", url.Values{"token": {setupToken(r)}, "dn": {"Anna Smith"}, "name": {"anna"}, "pw": {firstPassword}, "pw2": {firstPassword}}, 303, "/account/totp")
 	eventually(t, "the first pull of the content", func() bool { return at(c.want("/api/v1/content"), "active") == true })
 
 	// Somebody who may do and read everything.
@@ -100,7 +100,7 @@ func walked(t *testing.T, n int) *client {
 	_, err = s.Users.Update(ctx, p, p.UserID, core.UserChange{Roles: &p.Roles})
 	must(err)
 	c.cookies = map[string]string{}
-	c.page("/login").submit("/login", url.Values{"name": {"anna"}, "pw": {firstPassword}}, 303, "/")
+	c.page("/login").submit("/login", url.Values{"dn": {"Anna Smith"}, "name": {"anna"}, "pw": {firstPassword}}, 303, "/")
 	if n == 0 {
 		return c
 	}

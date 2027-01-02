@@ -281,7 +281,7 @@ func TestNotifications(t *testing.T) {
 	v := visit(t, demo.Options{}, "m.okafor")
 	v.get("/settings/notifications").has(t, 200, "Refused since today, 05:13", "What is sent", "New and used in attacks", "Daily summary")
 	chat, mail := "/settings/notifications/"+demo.ID("destination", "Operations chat"), "/settings/notifications/"+demo.ID("destination", "Mail to operations")
-	v.get(chat).has(t, 200, "It takes no message since today, 05:13", "403 Forbidden", "3 messages wait, the next try is today, 08:20", "Waits for the next try", "Delivered")
+	v.get(chat).has(t, 200, "It takes no message since today, 05:13", "403 Forbidden", "3 messages wait, the next try is today, 08:20 UTC", "Waits for the next try", "Delivered")
 	v.get(mail).has(t, 200, "Send again")
 	v.post(chat+"/test", nil).has(t, 200, "The test has arrived").hasNot(t, "It takes no message")
 	delivery := regexp.MustCompile(`name="delivery" value="([a-z2-7]+)"`).FindStringSubmatch(v.get(mail).Body)
@@ -445,7 +445,7 @@ func TestLogsInSettings(t *testing.T) {
 // TestAbout: what the page says comes from the console, and it never says what an error was.
 func TestAbout(t *testing.T) {
 	v := visit(t, demo.Options{Size: demo.Large}, "m.okafor")
-	v.get("/settings/about").has(t, 200, "Answers in", "good until 7 January 2027", "MessagesRefused since today, 05:13 Operations chat", "Runs since", "96.0 MB", "Measured today, 04:02", "Last backup", "ClockRight", "free")
+	v.get("/settings/about").has(t, 200, "Answers in", "good until 7 January 2027", "MessagesRefused since today, 05:13 UTC Operations chat", "Runs since", "96.0 MB", "Measured today, 04:02", "Last backup", "ClockRight", "free")
 	v.s.opts.ScanReportDays, v.s.opts.AuditDays, v.s.opts.Health = 200, 400, func(context.Context) error { return errors.New("the disk is gone") }
 	v.get("/settings/about").has(t, 200, "Does not answer", "Audit log400 days").hasNot(t, "the disk is gone")
 	for _, name := range []string{"j.hale", "l.costa", "audit-2026"} {

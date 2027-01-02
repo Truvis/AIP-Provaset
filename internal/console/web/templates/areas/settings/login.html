@@ -1,5 +1,6 @@
 {{define "content"}}{{with .Data}}<h1>{{if .Ended}}Sign in again{{else}}Sign in{{end}}</h1>
 {{- with .Ended}}<p>You were signed out{{with .Idle}} after {{.}} without use, or somebody has ended it{{end}}.{{if .Page}} You come back to the same page.{{end}}</p>{{end}}
+{{- with .Stop}}<div class="result bad" role="alert">{{template "i-alert"}}<div><b>{{.}}</b></div></div>{{end}}
 {{- with .Wait}}<div class="result bad" role="alert">{{template "i-clock"}}<div><b>Too many tries</b><span>{{.}}</span></div></div>{{end}}
 <form class="form" action="/login" method="post" novalidate>{{with .Next}}<input type="hidden" name="next" value="{{.}}">{{end}}{{template "fld" .Fields.name}}{{template "fld" .Fields.pw}}<button class="btn main" type="submit">Sign in</button></form>{{end}}{{end}}
-{{define "below"}}<div class="gfoot"><details class="more"><summary>{{template "i-fold"}}Forgotten the password?</summary><div><p>An administrator makes a new one. If you are the only one, run this on the server:</p>{{template "cmd" (command "scripts/reset-admin.sh")}}</div></details></div>{{end}}
+{{define "below"}}<div class="gfoot"><details class="more"><summary>{{template "i-fold"}}Forgotten the password?</summary><div><p>An administrator makes a new one. If you are the only one, run this on the server, with your name for the login in place of NAME:</p>{{template "cmd" (command "scripts/reset-admin.sh NAME")}}</div></details></div>{{end}}

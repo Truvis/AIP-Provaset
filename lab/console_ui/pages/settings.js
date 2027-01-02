@@ -12,7 +12,7 @@ const signIn = (next) => async (tab) => {
   if (next === "bad") { await tab.fill(".gbox form input.six", "111111"); await press(tab, ".gbox form .btn.main"); }
 };
 const first = (more) => async (tab) => {
-  await tab.fill("[name=token]", "sample-setup-token"); await tab.fill("[name=name]", "anna");
+  await tab.fill("[name=token]", "sample-setup-token"); await tab.fill("[name=dn]", "Anna Smith"); await tab.fill("[name=name]", "anna");
   await tab.fill("[name=pw]", "sample password 41"); await tab.fill("[name=pw2]", "sample password 41"); await press(tab, ".gbox form .btn.main");
   if (more > 0) await press(tab, ".gbox form .btn.main");
   if (more > 1) { await tab.fill(".gbox form input.six", "123456"); await press(tab, ".gbox form .btn.main"); }

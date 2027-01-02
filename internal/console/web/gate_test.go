@@ -62,17 +62,17 @@ func TestSetup(t *testing.T) {
 		t.Errorf("a console without a user leads to %d %s", a.Status, a.Header.Get("Location"))
 	}
 	a := v.post("/setup", url.Values{"token": {"wrong"}, "name": {"a b"}, "pw": {"short secret"}, "pw2": {"another secret"}})
-	a.has(t, 400, "Nothing was set up.", "Not the same as above.")
-	a = v.post("/setup", url.Values{"token": {"wrong"}, "name": {"a b"}, "pw": {"short"}, "pw2": {"short"}}).has(t, 400, "Nothing was set up.")
+	a.has(t, 400, "Nothing was set up.", "Not the same as above.", "Write your name.", "A user name has only the letters a to z")
+	a = v.post("/setup", url.Values{"token": {"wrong"}, "dn": {"Anna Smith"}, "name": {"a b"}, "pw": {"short"}, "pw2": {"short"}}).has(t, 400, "Nothing was set up.")
 	if n := strings.Count(a.Body, `aria-invalid="true"`); n != 3 {
 		t.Errorf("%d fields say what is wrong, want the token, the name and the password", n)
 	}
-	if !strings.Contains(a.Body, `value="a b"`) || strings.Contains(a.Body, `"short"`) || strings.Contains(a.Body, `"wrong"`) {
+	if !strings.Contains(a.Body, `value="a b"`) || !strings.Contains(a.Body, `value="Anna Smith"`) || strings.Contains(a.Body, `"short"`) || strings.Contains(a.Body, `"wrong"`) {
 		t.Error("the name must stay, and the password and the token must not")
 	}
 	v.checkPage(a)
 	// The token is no part of an address.
-	in := url.Values{"token": {demo.SetupToken}, "name": {"m.okafor"}, "pw": {demo.Password}, "pw2": {demo.Password}}
+	in := url.Values{"token": {demo.SetupToken}, "dn": {"Mona Okafor"}, "name": {"m.okafor"}, "pw": {demo.Password}, "pw2": {demo.Password}}
 	first := v.send("POST", "/setup", strings.NewReader(in.Encode()), ownForm)
 	if to := first.Header.Get("Location"); first.Status != 303 || to != "/account/totp?first=1" {
 		t.Errorf("after the first start: %d %q", first.Status, to)
@@ -85,7 +85,7 @@ func TestSetup(t *testing.T) {
 	v.checkPage(a)
 	a = v.post("/account/totp/confirm", url.Values{"otp": {demo.Code}, "first": {"1"}}).has(t, 200, "Keep these codes", "I have kept them")
 	a.hasNot(t, "Vulnerabilities")
-	v.get("/").has(t, 200, "Add your first machine")
+	v.get("/").has(t, 200, "Add your first machine", "Mona Okafor") // the name of the person, and not "Administrator"
 	v.get("/setup").has(t, 404)
 	v.post("/setup", in).has(t, 404)
 
@@ -105,7 +105,7 @@ func TestSetup(t *testing.T) {
 // the name that was typed.
 func TestLogin(t *testing.T) {
 	v := visit(t, demo.Options{}, "")
-	a := v.get("/login?next=/vulnerabilities%3Fsev=high").has(t, 200, "Sign in", "Forgotten the password?", "scripts/reset-admin.sh")
+	a := v.get("/login?next=/vulnerabilities%3Fsev=high").has(t, 200, "Sign in", "Forgotten the password?", "scripts/reset-admin.sh NAME")
 	v.checkPage(a)
 	if strings.Contains(a.Body, "j.hale") || regexp.MustCompile(`\b\d+\.\d+\.\d+\b`).MatchString(a.text()) {
 		t.Error("the page names a user or a version")
@@ -555,4 +555,16 @@ type watchAuth struct {
 func (a *watchAuth) Session(ctx context.Context, value string, c core.Client, extend bool) (core.Principal, error) {
 	a.extended = append(a.extended, extend)
 	return a.Auth.Session(ctx, value, c, extend)
+}
+
+// TestWhatTheRightPasswordLearns: who has the right password reads what is wrong with the account.
+// "Name or password is wrong" would send them round in circles.
+func TestWhatTheRightPasswordLearns(t *testing.T) {
+	v := visit(t, demo.Options{}, "m.okafor")
+	v.post("/settings/users/"+demo.ID("user", "j.hale"), url.Values{"do": {"disable"}}).has(t, 200)
+	v.as("")
+	a := v.post("/login", url.Values{"name": {"j.hale"}, "pw": {demo.Password}}).has(t, 401, "This account is disabled. An administrator can enable it again.")
+	a.hasNot(t, "Name or password is wrong")
+	v.checkPage(a)
+	v.post("/login", url.Values{"name": {"j.hale"}, "pw": {"another one"}}).has(t, 401, "Name or password is wrong").hasNot(t, "disabled")
 }

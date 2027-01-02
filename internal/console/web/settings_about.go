@@ -32,6 +32,7 @@ type keptData struct{ Name, Kept, Size string }
 type healthRow struct {
 	Name, Text, Sub, Href string
 	Bad                   bool
+	Command               *Command // that repairs it
 }
 
 // sourceLicence is a publisher whose data the content has. Notice is what its licence asks to
@@ -43,7 +44,7 @@ const backupDays = 7
 
 func (s *Server) about(w http.ResponseWriter, r *Request) error {
 	ctx, p := r.Context(), r.Principal
-	page := aboutPage{Health: []healthRow{{Name: brand.Name, Text: brand.Build()}, {Name: "Runs since", Text: sentence(moment(r.Now, s.started))}}}
+	page := aboutPage{Health: []healthRow{{Name: brand.Name, Text: brand.Build()}, {Name: "Runs since", Text: sentence(momentUTC(r.Now, s.started))}}}
 	add := func(name, text, sub, href string, good bool) {
 		page.Health = append(page.Health, healthRow{Name: name, Text: text, Sub: sub, Href: href, Bad: !good})
 	}
@@ -83,9 +84,11 @@ func (s *Server) about(w http.ResponseWriter, r *Request) error {
 		add("Data", fileSize(self.Database), "How full the disk is, is not known", "", false)
 	}
 	if at := self.BackupAt; at.IsZero() {
-		add("Last backup", "None is known", "provaset console backup makes one", "", false)
+		add("Last backup", "None is known", "", "", false)
+		c := newCommand("scripts/backup-console.sh")
+		page.Health[len(page.Health)-1].Command = &c
 	} else {
-		add("Last backup", sentence(moment(r.Now, at)), fileSize(self.BackupSize), "", days(at, r.Now) <= backupDays)
+		add("Last backup", sentence(momentUTC(r.Now, at)), fileSize(self.BackupSize), "", days(at, r.Now) <= backupDays)
 	}
 	content, err := s.opts.Services.Content.Status(ctx, p)
 	if err != nil {
@@ -122,7 +125,7 @@ func (s *Server) about(w http.ResponseWriter, r *Request) error {
 		return err
 	}
 	if len(failing) > 0 {
-		add("Messages", "Refused since "+moment(r.Now, since), someNames(failing, 3), "/settings/notifications", false)
+		add("Messages", "Refused since "+momentUTC(r.Now, since), someNames(failing, 3), "/settings/notifications", false)
 	}
 
 	for _, x := range []struct {
@@ -142,7 +145,7 @@ func (s *Server) about(w http.ResponseWriter, r *Request) error {
 		page.Kept = append(page.Kept, row)
 	}
 	if self.Data != nil {
-		page.Measured = "Measured " + moment(r.Now, self.Data.At)
+		page.Measured = "Measured " + momentUTC(r.Now, self.Data.At)
 	}
 	for _, f := range content.Feeds {
 		if feedGives(f) != "" { // the lists about attacks follow, with what their licences ask to show

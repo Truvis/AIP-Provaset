@@ -144,7 +144,7 @@ func (s *Server) loginRender(w http.ResponseWriter, r *Request, status int, c co
 	page.Facts = []Pair{{Name: "Kind", Text: page.Kind + ", " + keyKind(kind)}, {Name: "Fingerprint", Text: core.Visible(c.Fingerprint, 200), Mono: true}, {Name: "Since", Text: longDay(c.CreatedAt), Sub: made + " by " + core.Visible(cmp.Or(c.CreatedBy.Public(), "somebody"), 60)}}
 	used := Pair{Name: "Last used", Text: "Never", None: true}
 	if !c.LastUsedAt.IsZero() {
-		used = Pair{Name: "Last used", Text: sentence(moment(r.Now, c.LastUsedAt))}
+		used = Pair{Name: "Last used", Text: sentence(momentUTC(r.Now, c.LastUsedAt))}
 	}
 	page.Facts = append(page.Facts, used)
 	if setup, err := newKeySetup(core.DefaultSSHUser, c); err == nil {
@@ -631,7 +631,7 @@ func (s *Server) accessFacts(r *Request, m core.Machine, key *core.Credential) [
 		out = append(out, Pair{Name: "Login", Text: "None", None: true})
 	}
 	if !m.LastGoodScanAt.IsZero() {
-		out = append(out, Pair{Name: "Last read", Text: sentence(moment(r.Now, m.LastGoodScanAt))})
+		out = append(out, Pair{Name: "Last read", Text: sentence(momentUTC(r.Now, m.LastGoodScanAt))})
 	}
 	return out
 }

@@ -59,7 +59,7 @@ const steps = {
     const command = await p.copied(p.tab.locator("main .cmd").first());
     const shown = execFileSync("sh", ["-c", command.replace("provaset-console", `${NAME}-console`)], { encoding: "utf8" });
     ok(shown.includes(lab.token()), "the command of the page shows the token", [command, shown]);
-    const who = { name: "m.okafor", pw: PASSWORD["m.okafor"], pw2: PASSWORD["m.okafor"] };
+    const who = { dn: "M. Okafor", name: "m.okafor", pw: PASSWORD["m.okafor"], pw2: PASSWORD["m.okafor"] };
     await p.fill({ token: "guessed", ...who, pw2: "another one entirely" });
     await p.press("Go on");
     ok(p.answer.status() === 400, "a wrong form is refused", p.answer.status());

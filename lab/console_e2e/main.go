@@ -315,7 +315,7 @@ func (r *run) setup() {
 	a := r.admin.do("GET", "/", "", nil)
 	check(a.status == 303 && a.next() == "/setup", "a console without a user answers %d", a.status)
 	check(r.admin.do("GET", "/api/v1/machines", "", nil).status == 503, "the API answers before the setup")
-	fields := url.Values{"token": {"guessed"}, "name": {"admin"}, "pw": {password}, "pw2": {password}}
+	fields := url.Values{"token": {"guessed"}, "dn": {"Anna Smith"}, "name": {"admin"}, "pw": {password}, "pw2": {password}}
 	page := r.admin.page("/setup")
 	page.submit("/setup", fields, 400)
 	time.Sleep(1100 * time.Millisecond) // the wait after a wrong token

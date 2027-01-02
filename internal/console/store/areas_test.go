@@ -81,6 +81,10 @@ func TestUsers(t *testing.T) {
 		return get(t, s, func(r core.Reader) (int, error) { return r.CountEnabledAdmins(ctx) })
 	}
 	update(t, s, func(tx core.Tx) error { return tx.InsertUser(ctx, user("ben", core.RoleViewer)) })
+	if n := admins(); n != 0 {
+		t.Errorf("%d admins, and the only one has a one-time password that ends after two days", n)
+	}
+	update(t, s, func(tx core.Tx) error { return tx.SetPassword(ctx, u.ID, "own", false, now.Add(3*time.Hour)) })
 	if n := admins(); n != 1 {
 		t.Errorf("%d admins", n)
 	}

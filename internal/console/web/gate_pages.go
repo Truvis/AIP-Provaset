@@ -29,6 +29,8 @@ type gatePage struct {
 	Ended *endedPage
 	// Wait says when the next try counts, after too many of them.
 	Wait string
+	// Stop is what is wrong with the account itself, for who has the right password.
+	Stop string
 	// Recovery asks for a recovery code in place of the one of the phone, Other is the
 	// address of the other way.
 	Recovery bool
@@ -75,12 +77,14 @@ func (s *Server) setupPage(w http.ResponseWriter, r *Request) error {
 
 func (s *Server) setupForm(w http.ResponseWriter, r *Request, status int, form *Form) error {
 	form.Name("token", "token", "the token")
-	form.Name("name", "name", "the name")
+	form.Name("dn", "display_name", "your name")
+	form.Name("name", "name", "the name for the login")
 	form.Name("pw", "password", "the password")
 	form.Name("pw2", "again", "the repeated password")
 	return s.Render(w, r, status, "setup", titleOf(form, "Set up Provaset"), gatePage{Form: form, Fields: fieldsOf(form,
 		Field{ID: "token", Label: "Token", InputClass: "mono", Autocomplete: "off", Plain: true, Required: true},
-		Field{ID: "name", Label: "Your name", Autocomplete: "username", Plain: true, Required: true, MaxLength: core.MaxUserName},
+		Field{ID: "dn", Label: "Your name", Autocomplete: "name", Required: true, MaxLength: core.MaxDisplayName, Placeholder: "Anna Smith"},
+		Field{ID: "name", Label: "Name for the login", Autocomplete: "username", Plain: true, Required: true, MaxLength: core.MaxUserName, Placeholder: "anna", Hint: "Letters from a to z, digits and . _ - @"},
 		Field{ID: "pw", Label: "Password", Type: "password", Autocomplete: "new-password", MinLength: 12, Required: true, Hint: passwordHint},
 		Field{ID: "pw2", Label: "Password again", Type: "password", Autocomplete: "new-password", Required: true})})
 }
@@ -106,9 +110,15 @@ func (s *Server) setupAdmin(w http.ResponseWriter, r *Request) error {
 	if form.Values.Get("pw") != form.Values.Get("pw2") {
 		problems.Addf("again", "Not the same as above.")
 	}
+	if !form.Has("dn") {
+		problems.Addf("display_name", "Write your name.")
+	}
+	if problems.Err() != nil { // the service is not asked now. What it would say about the name comes too
+		problems.Add(core.CheckUserName(form.Get("name")))
+	}
 	var in core.SignIn
 	if err = problems.Err(); err == nil {
-		in, err = s.opts.Services.Setup.CreateAdmin(r.Context(), core.SetupRequest{Token: form.Get("token"), Name: form.Get("name"), Password: form.Values.Get("pw")}, r.Client)
+		in, err = s.opts.Services.Setup.CreateAdmin(r.Context(), core.SetupRequest{Token: form.Get("token"), Name: form.Get("name"), DisplayName: form.Get("dn"), Password: form.Values.Get("pw")}, r.Client)
 	}
 	if form.Refuse(slowed(err, "token")) {
 		form.Forget("token") // a secret, like the password
@@ -184,6 +194,8 @@ func (s *Server) login(w http.ResponseWriter, r *Request) error {
 		again.Focus = true // a reader hears the field with what is wrong
 		if e.Code == core.CodeTooMany {
 			page.Wait = sentence(cmp.Or(tryAgain(e.RetryAfter), "try again in a moment"))
+		} else if e.Field == core.FieldAccount {
+			page.Stop = e.Message
 		} else {
 			form.Name("pw", "password", "the password")
 			form.Refuse(core.Invalidf("password", "%s", strings.TrimSuffix("Name or password is wrong. "+sentence(tryAgain(e.RetryAfter)), ". ")))

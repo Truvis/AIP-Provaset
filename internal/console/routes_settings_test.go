@@ -18,7 +18,7 @@ func (w *tour) firstStart() {
 	t, c := w.t, w.c
 	e := w.e
 	setup := c.page("/setup")
-	account := url.Values{"token": {"wrong"}, "name": {"anna"}, "pw": {firstPassword}, "pw2": {"a tram"}}
+	account := url.Values{"token": {"wrong"}, "dn": {"Anna Smith"}, "name": {"anna"}, "pw": {firstPassword}, "pw2": {"a tram"}}
 	if a := setup.submit("/setup", account, 400, ""); strings.Contains(string(a.body), "lighthouse") || !strings.Contains(string(a.body), `value="anna"`) {
 		t.Errorf("the refused setup: %s", a.text)
 	}
@@ -227,7 +227,7 @@ func settingsAndPeople(t *testing.T, c *client) {
 	// A new password, and the other sessions of the same person.
 	c.page("/account/password").submit("/account/password", url.Values{"old": {firstPassword}, "new": {"a ferry to the island"}, "rep": {"a ferry to the island"}}, 303, "/account")
 	again := &client{t: t, r: c.r, cookies: map[string]string{}, tracker: c.tracker}
-	again.page("/login").submit("/login", url.Values{"name": {"anna"}, "pw": {"a ferry to the island"}}, 303, "/")
+	again.page("/login").submit("/login", url.Values{"dn": {"Anna Smith"}, "name": {"anna"}, "pw": {"a ferry to the island"}}, 303, "/")
 	c.page("/account").submit("/account/sessions/end", url.Values{"do": {"others"}}, 303, "/account")
 	if a := again.send("GET", "/", "", nil); a.status == 200 {
 		t.Errorf("an ended session: %d", a.status)

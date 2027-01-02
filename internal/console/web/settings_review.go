@@ -450,7 +450,7 @@ func (s *Server) reviewEvaluate(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	out := &tried{At: "Read " + moment(r.Now, r.Now) + ", nothing was stored"}
+	out := &tried{At: "Read " + momentUTC(r.Now, r.Now) + ", nothing was stored"}
 	page.Tried = out
 	machine, err := s.machineNamed(r.Context(), r, form.Get("machine"))
 	var f *model.Finding

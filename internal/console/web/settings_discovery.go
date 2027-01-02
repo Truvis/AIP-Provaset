@@ -200,7 +200,7 @@ func (s *Server) discoveryForm(w http.ResponseWriter, r *Request, status int, fo
 			continue
 		}
 		if !row.Searched {
-			row.Searched, row.Last = true, sentence(moment(r.Now, cmp.Or(d.FinishedAt, d.CreatedAt)))
+			row.Searched, row.Last = true, sentence(momentUTC(r.Now, cmp.Or(d.FinishedAt, d.CreatedAt)))
 			if row.Href == "" {
 				row.Href = "/settings/discovery/" + d.ID
 			}
@@ -461,7 +461,7 @@ func (s *Server) discoveryRun(w http.ResponseWriter, r *Request) error {
 	if err != nil {
 		return err
 	}
-	page := networkSearch{ID: id, Title: core.Visible(d.Network, 60), Sub: sentence(moment(r.Now, d.CreatedAt)) + ", " + core.Visible(d.RequestedBy.Public(), 60)}
+	page := networkSearch{ID: id, Title: core.Visible(d.Network, 60), Sub: sentence(momentUTC(r.Now, d.CreatedAt)) + ", " + core.Visible(d.RequestedBy.Public(), 60)}
 	for _, h := range hosts {
 		switch row := newFoundRow(r, h); {
 		case h.LeftOut:

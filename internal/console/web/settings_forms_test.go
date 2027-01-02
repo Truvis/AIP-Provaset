@@ -1,11 +1,13 @@
 package web
 
 import (
+	"context"
 	"net/url"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"provaset/internal/console/core"
 	"provaset/internal/console/demo"
@@ -190,4 +192,69 @@ func TestRefusalHasAReason(t *testing.T) {
 	if a = v.post(team, gone); a.Status != 400 && a.Status != 404 || !strings.Contains(a.Body, `class="err"`) {
 		t.Errorf("a person who is gone: %d %.300s", a.Status, a.text())
 	}
+}
+
+// TestRefusedAgainAndAgain: the same request that is refused many times is one entry, and one more
+// with the number of the others. Nobody can bury what happened.
+func TestRefusedAgainAndAgain(t *testing.T) {
+	v := visit(t, demo.Options{}, "l.costa")
+	v.s.refusals.every = 3 * time.Second
+	got := make(chan core.AuditEntry, 100)
+	v.s.opts.Services.Audit = heard{v.s.opts.Services.Audit, got}
+	for range 6 {
+		v.get("/settings/users").has(t, 403)
+	}
+	v.get("/settings/audit").has(t, 403) // another one is an entry of its own
+	first, second := <-got, <-got
+	if first.Object.ID != "GET /settings/users" || first.Details["more"] != "" || second.Object.ID != "GET /settings/audit" {
+		t.Errorf("the first entries: %+v, %+v", first, second)
+	}
+	select {
+	case e := <-got:
+		if e.Object.ID != "GET /settings/users" || e.Details["more"] != "5" || e.By.Name != "l.costa" || e.Outcome != core.OutcomeDenied {
+			t.Errorf("the entry for the others: %+v", e)
+		}
+		if text := auditDetails(e); text != "5 more times within 5 minutes" {
+			t.Errorf("the page says %q", text)
+		}
+	case <-time.After(20 * time.Second):
+		t.Error("nothing says how often it was refused")
+	}
+	v.get("/settings/users").has(t, 403)
+	if e := <-got; e.Details["more"] != "" {
+		t.Errorf("a new one after that: %+v", e)
+	}
+}
+
+// heard hears what is written into the audit log.
+type heard struct {
+	core.Audit
+	to chan core.AuditEntry
+}
+
+func (h heard) Record(_ context.Context, e core.AuditEntry) error { h.to <- e; return nil }
+
+// TestNamesInTheAuditLog: the log of a real console keeps the name for the login alone. The page
+// says who that is, as the filter above it and every other page do, with the login beside it.
+func TestNamesInTheAuditLog(t *testing.T) {
+	v := visit(t, demo.Options{}, "m.okafor")
+	people, err := v.s.allUsers(&Request{Request: httptestRequest().WithContext(demo.With(t.Context(), v.w)), Principal: v.who})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &Request{Request: httptestRequest(), Principal: v.who, Now: demo.Now}
+	row := v.s.auditRow(r, core.AuditEntry{At: demo.Now, By: core.Actor{Kind: core.KindUser, ID: demo.ID("user", "j.hale"), Name: "j.hale"}, Action: core.ActionLogin}, people)
+	if row.Who != "J. Hale" || row.Login != "j.hale" {
+		t.Errorf("the page shows %q and %q", row.Who, row.Login)
+	}
+	// Somebody who is gone, or whom an auditor may not list.
+	row = v.s.auditRow(r, core.AuditEntry{At: demo.Now, By: core.Actor{Kind: core.KindUser, ID: "gone", Name: "old.one"}, Action: core.ActionLogin}, people)
+	if row.Who != "old.one" || row.Login != "" {
+		t.Errorf("somebody who is gone: %q and %q", row.Who, row.Login)
+	}
+	v.get("/settings/audit").has(t, 200, "j.hale, 10.", "When, UTC")
+	// Two people with one name can be told apart, and nobody takes the login of another one as a name.
+	v.post("/settings/users/new", url.Values{"name": {"second"}, "dn": {"J. Hale"}, "role": {"viewer"}}).has(t, 200)
+	v.get("/settings/users").has(t, 200, "J. Halej.hale", "J. Hale Password to choosesecond")
+	v.post("/settings/users/new", url.Values{"name": {"third"}, "dn": {"j.hale"}, "role": {"viewer"}}).has(t, 400, "Somebody signs in with this name. Take another one.")
 }

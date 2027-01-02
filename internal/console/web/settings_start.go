@@ -79,7 +79,7 @@ func (s *Server) settingMarks(ctx context.Context, r *Request, state *core.DataS
 	if s.mayOpen(p, "/settings/notifications") {
 		names, since, err := s.failingTargets(r)
 		if said("the destinations", err) && len(names) > 0 {
-			mark("/settings/notifications", "Refused since "+moment(r.Now, since))
+			mark("/settings/notifications", "Refused since "+momentUTC(r.Now, since))
 		}
 	}
 }

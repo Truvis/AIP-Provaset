@@ -122,6 +122,9 @@ func addressKey(address string) string {
 type attempt struct {
 	t    *throttle
 	keys []key
+	// hidden is the answer of everybody else, set when others have to wait now and this one does
+	// not. A wrong password gets it too.
+	hidden *core.Error
 }
 
 // waiting returns how long the keys have to wait.
@@ -144,11 +147,7 @@ func (t *throttle) wait(now time.Time, keys []key) time.Duration {
 // begin counts an attempt, or refuses it with the time to wait. A refused
 // attempt is not counted: it has learned nothing, and otherwise somebody who
 // never stops would keep everybody else waiting.
-func (t *throttle) begin(keys ...key) (*attempt, error) { return t.beginAlso(keys, nil) }
-
-// beginAlso is begin for an attempt that counts under more keys than it has to wait
-// for.
-func (t *throttle) beginAlso(keys, also []key) (*attempt, error) {
+func (t *throttle) begin(keys ...key) (*attempt, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	now := t.now()
@@ -158,7 +157,6 @@ func (t *throttle) beginAlso(keys, also []key) (*attempt, error) {
 	if len(t.entries) >= maxEntries {
 		t.shrink(now)
 	}
-	keys = slices.Concat(keys, also)
 	for _, k := range keys {
 		e := t.entries[k]
 		if now.Sub(e.last) >= forget {
@@ -168,7 +166,7 @@ func (t *throttle) beginAlso(keys, also []key) (*attempt, error) {
 		e.last, e.until = now, now.Add(k.limit.delay(e.failures))
 		t.entries[k] = e
 	}
-	return &attempt{t, keys}, nil
+	return &attempt{t: t, keys: keys}, nil
 }
 
 // succeeded takes the attempt back. The first key, the one that belongs to

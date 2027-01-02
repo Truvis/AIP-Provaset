@@ -31,7 +31,8 @@ type auditPage struct {
 	Fields map[string]Field
 }
 
-// auditRow is one entry in words.
+// auditRow is one entry in words. Login is the name for the login, where the person has another
+// one: the log itself keeps only that.
 type auditRow struct {
 	Who, Login, From, What, Object, Href, Details, When string
 	// Bad is set when it was refused or has failed: State says which.
@@ -59,7 +60,7 @@ func (s *Server) mayFollow(p core.Principal, to string) bool {
 	return pattern != "" && s.mayOpen(p, pattern)
 }
 
-func (s *Server) auditRow(r *Request, e core.AuditEntry) auditRow {
+func (s *Server) auditRow(r *Request, e core.AuditEntry, people []core.User) auditRow {
 	x := auditRow{When: sentence(moment(r.Now, e.At)), From: core.Visible(e.Address, 60), What: core.ActionLabel(e.Action), Object: core.Visible(e.Object.Name, 200), Details: auditDetails(e)}
 	switch {
 	case e.By.ID == "":
@@ -69,9 +70,13 @@ func (s *Server) auditRow(r *Request, e core.AuditEntry) auditRow {
 	case e.By.Kind == core.KindToken:
 		x.Who = "Token " + core.Visible(e.By.Name, 100)
 	default:
-		// The name in the console and not the one for the login, which stands in the title of
-		// the cell and in the export.
-		x.Who, x.Login = core.Visible(cmp.Or(e.By.DisplayName, e.By.Name), 100), core.Visible(e.By.Name, 100)
+		name := e.By.DisplayName
+		if i := slices.IndexFunc(people, func(u core.User) bool { return u.ID == e.By.ID }); i >= 0 {
+			name = cmp.Or(people[i].DisplayName, name)
+		}
+		if x.Who = core.Visible(cmp.Or(name, e.By.Name), 100); name != "" && name != e.By.Name {
+			x.Login = core.Visible(e.By.Name, 100)
+		}
 	}
 	if x.Bad = e.Outcome != core.OutcomeOK; x.Bad {
 		x.State = core.OutcomeLabel(e.Outcome)
@@ -143,6 +148,8 @@ func auditDetails(e core.AuditEntry) string {
 			out = append(out, "Needs the role "+v)
 		case "name_hash":
 			continue // nobody can read it
+		case "more":
+			out = append(out, v+" more times within "+lengthOf(refusedEvery))
 		default:
 			out = append(out, sentence(strings.ReplaceAll(core.Visible(k, 60), "_", " "))+": "+v)
 		}
@@ -303,7 +310,7 @@ func (s *Server) auditList(w http.ResponseWriter, r *Request) error {
 	}
 	page.Foot = newPager(r, len(list.Items), list.Next, count(page.Total, "entry", "entries"))
 	for _, e := range list.Items {
-		page.Rows = append(page.Rows, s.auditRow(r, e))
+		page.Rows = append(page.Rows, s.auditRow(r, e, users))
 	}
 	if page.Total == 0 {
 		page.Nothing = "/settings/audit"

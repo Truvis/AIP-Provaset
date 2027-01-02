@@ -41,7 +41,7 @@ type sessionRow struct {
 func sessionRows(now time.Time, list []core.SessionInfo) []sessionRow {
 	out := make([]sessionRow, len(list))
 	for i, x := range list {
-		out[i] = sessionRow{x.ID, browserName(x.UserAgent), core.Visible(x.Address, 60), x.Current, "Since " + moment(now, x.CreatedAt)}
+		out[i] = sessionRow{x.ID, browserName(x.UserAgent), core.Visible(x.Address, 60), x.Current, "Since " + momentUTC(now, x.CreatedAt)}
 	}
 	slices.SortStableFunc(out, func(a, b sessionRow) int { return btoi(b.Current) - btoi(a.Current) })
 	return out

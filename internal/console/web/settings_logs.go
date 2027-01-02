@@ -276,7 +276,7 @@ func (s *Server) logSettings(r *Request, page *logsPage) error {
 	page.Seen = form.Stored(form.Values, levelShared).Seen()
 	page.Level = form.Field(Field{ID: "level", Label: "Write down", Type: "select", Options: []Option{{Value: string(core.LogNormal), Text: logLevels[core.LogNormal]}, {Value: string(core.LogSteps), Text: logLevels[core.LogSteps]}}})
 	for _, m := range x.Machines {
-		page.Watches = append(page.Watches, watchRow{Name: core.Visible(m.Machine.Name, core.MaxMachineName), Href: machineHref(m.Machine.ID), Until: moment(r.Now, m.Until), By: core.Visible(m.By.Public(), 80)})
+		page.Watches = append(page.Watches, watchRow{Name: core.Visible(m.Machine.Name, core.MaxMachineName), Href: machineHref(m.Machine.ID), Until: momentUTC(r.Now, m.Until), By: core.Visible(m.By.Public(), 80)})
 	}
 	kept := func(name string, days int) {
 		v := Pair{Name: name, Text: "Always"}

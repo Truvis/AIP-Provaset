@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -69,6 +70,19 @@ type hasher struct {
 	// These are for tests: the largest number of hashes at the same time, and
 	// how many there were.
 	running, peak, count atomic.Int32
+
+	// took is how long the last comparison took, in nanoseconds.
+	took atomic.Int64
+}
+
+// pause waits as long as a comparison takes, and costs nothing.
+func (h *hasher) pause(ctx context.Context) {
+	t := time.NewTimer(min(time.Duration(h.took.Load()), time.Second))
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+	case <-t.C:
+	}
 }
 
 func newHasher(p params) *hasher {
@@ -147,10 +161,12 @@ func (h *hasher) verify(ctx context.Context, stored, password string) (ok, old b
 	if err != nil {
 		return false, false, core.Internal(err)
 	}
+	begin := time.Now()
 	got, err := h.compute(ctx, p, normal(password), salt, len(want))
 	if err != nil {
 		return false, false, err
 	}
+	h.took.Store(int64(time.Since(begin)))
 	return subtle.ConstantTimeCompare(got, want) == 1, p != h.params, nil
 }
 
