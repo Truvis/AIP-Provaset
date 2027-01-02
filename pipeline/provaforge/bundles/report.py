@@ -291,12 +291,13 @@ class Titles:
     def __init__(self, old: dict[str, dict[str, Any]], new: dict[str, dict[str, Any]]) -> None:
         self.faded: list[tuple[str, str, str]] = []  # (CVE, before, now)
         self.removed = sorted(old.keys() - new.keys())
-        self.changed = 0
+        self.changed = self.gained = 0  # gained: what stood there before is the same, and something was missing
         for cve in sorted(old.keys() & new.keys()):
             was, now = old[cve], new[cve]
             if was == now:
                 continue
             self.changed += 1
+            self.gained += all(now.get(field) == value for field, value in was.items())
             before, after = LEVELS.get(was.get("severity", ""), 0), LEVELS.get(now.get("severity", ""), 0)
             if after < before or now.get("cvss_v3", 0) < was.get("cvss_v3", 0):
                 self.faded.append((cve, _rating(was), _rating(now)))
@@ -736,8 +737,9 @@ def make(manifest: dict[str, Any], directory: Path, previous: Path | None) -> tu
 
     titles, exploited = Titles(*others("meta", files.read_meta)), Exploited(*others("signals", files.read_signals))
     titles_from, came_from = (next((e["feed"] for e in listed if e["kind"] == "meta"), "") for listed in (entries, in_use))
-    # A better list gives every title a new text. What counts then is what is gone or milder.
-    churn["meta"] += (len(titles.faded) if came_from and meta.before(titles_from, came_from) else titles.changed) + len(titles.removed)
+    # A better list gives every title a new text. What counts then is what is gone or milder. One more list gives a severity
+    # or a link where none was, and that hides nothing.
+    churn["meta"] += (len(titles.faded) if came_from and meta.before(titles_from, came_from) else titles.changed - titles.gained) + len(titles.removed)
     churn[files.SIGNALS_PATH] += len(exploited.removed) + len(exploited.no_ransomware)
 
     # The lists about attacks: what says less than before could hide that a flaw is used.

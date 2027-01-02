@@ -84,6 +84,10 @@ def _references(urls: list[str]) -> list[dict[str, str]]:
     return out
 
 
+def _has_score(known: dict[str, Any]) -> bool:
+    return isinstance(known.get("cvss_v3"), float) and _VECTOR_RE.fullmatch(str(known.get("vector"))) is not None
+
+
 def merge(cves: set[str], sources: list[dict[str, dict[str, Any]]]) -> dict[str, dict[str, Any]]:
     """CVE id -> line of a meta file. The first source that has a field gives it."""
     out: dict[str, dict[str, Any]] = {}
@@ -93,12 +97,15 @@ def merge(cves: set[str], sources: list[dict[str, dict[str, Any]]]) -> dict[str,
         if not title:
             continue  # the scanner shows the id
         line: dict[str, Any] = {"id": cve, "title": title}
-        scored = next((k for k in known if isinstance(k.get("cvss_v3"), float) and _VECTOR_RE.fullmatch(str(k.get("vector")))), None)
+        scored = next((k for k in known if _has_score(k)), None)
         # The impact of the vendor goes before the band of the score: Red Hat
-        # rates what it ships, and the score is the worst case of the CVE.
-        label = next((k["severity"] for k in known if k.get("severity")), None) or (level(scored["cvss_v3"]) if scored else None)
-        if label:
-            line["severity"] = label
+        # rates what it ships, and the score is the worst case of the CVE. A
+        # source behind says nothing about a flaw that has a score already: the
+        # word of SUSE is that of a whole update, "critical" for each flaw of a
+        # Chromium, also for one with 3.1.
+        rated = next((k for k in known if k.get("severity") or _has_score(k)), None)
+        if rated:
+            line["severity"] = rated.get("severity") or level(rated["cvss_v3"])
         if scored:
             line.update(cvss_v3=scored["cvss_v3"], vector=scored["vector"])
         references = _references([url for k in known for url in k.get("references") or []])

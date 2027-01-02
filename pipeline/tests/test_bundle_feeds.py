@@ -611,6 +611,17 @@ def test_meta_lines_come_from_the_first_source_that_has_the_field():
     assert set(lines) == {"2019-11043", "2099-0001"}
 
 
+def test_a_list_behind_does_not_rate_what_has_a_score():
+    """SUSE's word is that of a whole update. With it the first run after an update made 1,500 flaws of Chromium with a score below 7
+    critical and 780 others milder, and held all titles back."""
+    vector = "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:N/A:N"
+    redhat = {"2099-0001": {"title": "a", "cvss_v3": 3.1, "vector": vector}, "2099-0002": {"title": "b", "cvss_v3": 9.6, "vector": vector},
+              "2099-0003": {"title": "c", "severity": "low", "cvss_v3": 9.6, "vector": vector}, "2099-0004": {"title": "d", "cvss_v3": 9.6, "vector": "none"}}
+    suse = {f"2099-000{n}": {"title": "x", "severity": word} for n, word in enumerate(("critical", "medium", "critical", "medium", "high"), 1)}
+    lines = meta.merge(set(suse), [redhat, suse])
+    assert [lines[cve]["severity"] for cve in sorted(lines)] == ["low", "critical", "low", "medium", "high"]
+
+
 def test_references_follow_the_host_policy():
     urls = ["https://www.qualys.com/2024/x.txt", "https://www.tenable.com/cve/x", "http://nginx.org/en/security_advisories.html", "https://example.org/poc",
             "https://nginx.org/en/security_advisories.html", "https://nginx.org/en/security_advisories.html", "https://httpd.apache.org/security/x y", "https://[x"]

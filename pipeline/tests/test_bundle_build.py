@@ -642,6 +642,15 @@ def test_many_new_titles_close_the_gate(tmp_path):
     assert "400 CVEs have another title, severity, score or reference, and 0 lost their entry." in text
 
 
+def test_what_an_entry_gains_closes_no_gate(tmp_path):
+    """One more list gives a severity and links where none were. After an update from 0.4.0 that were 10% of the entries."""
+    link = {"references": [{"url": "https://example.org/a", "kind": "advisory"}]}
+    text, stops = compare(tmp_path / "more", meta=lambda n, line: {**line, **link} if n < 400 else line)
+    assert stops == [] and "400 CVEs have another title, severity, score or reference, and 0 lost their entry." in text
+    text, stops = compare(tmp_path / "other", meta=lambda n, line: {**line, **link, "title": "nothing to see"} if n < 400 else line)
+    assert stops == ["meta: 400 of 3000 entries were removed or changed, 13.3%"]
+
+
 def test_entries_that_leave_the_exploited_list_are_named_and_close_the_gate(tmp_path):
     text, stops = compare(tmp_path / "gone", kev=lambda n, line: None if n < 31 else line)
     assert stops == ["signals.json.gz: 31 of 3000 entries: no longer listed as exploited, or no longer as used by ransomware"]
