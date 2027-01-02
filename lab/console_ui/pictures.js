@@ -33,7 +33,7 @@ const PICTURES = {
   "compare-the-key": { page: { size: "none", as: "m.okafor", path: "/machines/new" }, width: 1180, steps: async (tab) => { await letIn(tab); await click(tab, ".wiz .now button.main"); }, from: ".wiz .now", to: ".wiz .now", above: 0, below: 0 },
   "first-result": { ...SERVER, steps: machine, from: ".acts", above: 9, to: "main .card" },
   vulnerability: { page: { size: "1", path: "/vulnerabilities" }, width: 1440, steps: (tab) => click(tab, 'a[href^="/vulnerabilities/"]'), from: "main .back", to: "#applies .keep", across: ".act", below: 14 },
-  machine: { ...SERVER, steps: async (tab) => { await machine(tab); await click(tab, 'a[href$="/services"]'); }, from: ".acts", above: 9, to: ".grid", across: ".grid" },
+  machine: { ...SERVER, steps: async (tab) => { await machine(tab); await click(tab, 'a[href$="/services"]'); }, from: ".acts", above: 9, to: ".grid", across: ".grid", below: 14 },
   scan: { page: { path: "/scans/new", open: { pace: "3s" } }, width: 1180, steps: async (tab) => { await click(tab, ".when-now"); await tab.waitForTimeout(4200); await tab.reload(); }, from: "main .back", to: "tbody tr:nth-child(8)", across: "main .card", below: 0 },
   report: { page: { as: "l.costa", path: "/reports" }, width: 1280, steps: (tab) => click(tab, 'a:text-is("Management summary")'), from: "main h1", to: ".rep.made", most: 862 },
   content: { page: { size: "500", path: "/settings/content" }, width: 1180, from: "main h1", to: "main table" },

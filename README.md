@@ -140,7 +140,7 @@ Then remove the machine in the console. Without that it stays in the list as "No
   <img src="docs/images/scan-light.webp" width="932" alt="A scan of 41 machines at 12 percent: four machines are being read, four are done with their number of things to fix, and each one has a log and a Stop button.">
 </picture>
 
-**It makes reports,** from a summary for the management to a file with every list. As a web page, PDF, Word, PowerPoint, Markdown, CSV or Excel, once or by plan.
+**It makes reports:** a management summary, a work list, one machine, proof of fixes, all data. Once or regularly, as PDF, Word, Excel, CSV or text.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/report-dark.webp">

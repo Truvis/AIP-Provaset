@@ -235,7 +235,7 @@ Give machines **tags**, for example `web` or `berlin`. Plans and reports use the
 
 **A plan waits for the detection content.** After a start or an update the console loads it first, which takes up to some minutes with all version data. A run that is due starts then. When no content can be got, one message says `the scan waits for detection content` with the reason, and no scan runs and fails in the meantime. When its latest start time is over by then, it is left out, and its plan says so.
 
-**Reports, New report.** Nine types, from two pages for the management to a ZIP file with every list. A report keeps the numbers of the moment it was made. It comes as a web page, PDF, Word, PowerPoint, Markdown, CSV or XLSX, whatever fits its type. A report can be planned as well.
+**Reports.** Five types: **Management summary**, **Work list**, **One machine**, **Proof of fixes** and **All data**. Choose the contents on the left, and the preview beside it changes. It comes as PDF, Word, Excel, CSV or text, whatever fits its type. A report keeps the numbers of the moment it was made. **Send it regularly** makes it again by plan.
 
 **Mail and webhooks.** The console sends nothing until you name the network of your mail server:
 
@@ -265,7 +265,7 @@ Give everybody an account of their own. The audit log names who did what.
 | When | What |
 | --- | --- |
 | Every day | Look at the dashboard: what to fix first, what is new, which machines could not be scanned |
-| For an audit | **Reports**: what was closed, which dates were kept, which risks were accepted, and a ZIP file with every list. **Settings, Audit log** has who did what |
+| For an audit | **Reports, Proof of fixes**. **Settings, Audit log** has who did what |
 | Now and then | **Settings, Detection content**: which checks could not be read on a machine, and which installed packages have no data. A flaw in one of these packages is not found |
 | Every night | `scripts/get-version-data.sh` and `scripts/backup-console.sh --keep 14`, see below |
 | Every 14 days at the latest | `scripts/update-content.sh`. Signed content has an end date, and after it every page warns. `get-version-data.sh` does this as well |
