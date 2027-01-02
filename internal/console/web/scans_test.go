@@ -389,6 +389,18 @@ func TestScanThatIsOver(t *testing.T) {
 			t.Errorf("%s: a page %v, a link %v", x.Title, x.Known, !x.Known)
 		}
 	}
+	// A new thing has the level that it has on the machine.
+	targets, err := v.s.opts.Services.Scans.Targets(demo.With(t.Context(), v.w), v.who, demo.ID("scan", "of 2026-12-22"), nil, core.Page{Limit: 200})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range news.New {
+		for _, at := range targets.Items {
+			if at.Machine.ID == x.Names[0].ID && at.Things.Severities.Get(x.Severity) == 0 {
+				t.Errorf("%s is %s, and %s has %+v", x.Title, x.Severity, at.Machine.Name, at.Things.Severities)
+			}
+		}
+	}
 	// The dashboard says the same about its last scan.
 	home, err := v.s.opts.Services.Vulnerabilities.Home(demo.With(t.Context(), v.w), v.who)
 	if last := v.scan(v.scanOf("nightly 25")); err != nil || home.LastScan.New != last.Things.New || home.LastScan.Fixed != last.Things.Fixed {

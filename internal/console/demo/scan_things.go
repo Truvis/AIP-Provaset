@@ -13,6 +13,17 @@ import (
 
 // thingsOn is what each machine has to fix now, counted by the service.
 func (w *World) thingsOn(ms ...*machine) map[string]core.MachineVulns {
+	return w.thingsAt(w.now(), ms...)
+}
+
+// thingsAt is the same for a moment of the past: what was fixed or accepted later was open then.
+func (w *World) thingsAt(when time.Time, ms ...*machine) map[string]core.MachineVulns {
+	open := func(f *finding) bool {
+		if f.FirstSeenAt.After(when) || f.State != core.FindingOpen && !f.ClosedAt.After(when) {
+			return false
+		}
+		return !f.Accepted(w.now()) || !slices.ContainsFunc(f.events, func(e core.FindingEvent) bool { return e.Kind == core.EventAccepted && !e.At.After(when) })
+	}
 	out := map[string]core.MachineVulns{}
 	type worst struct {
 		counting, any  int
@@ -24,7 +35,7 @@ func (w *World) thingsOn(ms ...*machine) map[string]core.MachineVulns {
 	}
 	at := map[place]*worst{}
 	for _, f := range w.findings {
-		if f.State != core.FindingOpen || f.Accepted(w.now()) || len(ms) > 0 && !slices.Contains(ms, f.machine) {
+		if !open(f) || len(ms) > 0 && !slices.Contains(ms, f.machine) {
 			continue
 		}
 		p := place{f.Machine.ID, f.Fix.Thing()}
@@ -92,8 +103,14 @@ func (w *World) changedBy() map[string][]core.ScanThing {
 				}
 				seen[e.ScanID] = true
 				x := core.ScanThing{Machine: p.m.Ref(), Fix: f.Fix, Gone: gone, Cause: e.Cause}
-				for i, g := range list {
-					if i == 0 || g.Severity.Rank() > x.Severity.Rank() {
+				worst := -1 // what does not apply here counts only when nothing does, as in the list
+				for _, g := range list {
+					if gone && !open(g, e.At) || !gone && !open(g, e.At.Add(time.Second)) {
+						continue // not what this scan has found or closed
+					}
+					rank := g.Severity.Rank() + 10*btoi(g.Answer().Counts())
+					if rank > worst {
+						worst = rank
 						kind := x.Fix.Kind
 						x.DetectionID, x.Title, x.Severity, x.Fix, x.Version = g.DetectionID, g.Title, g.Severity, g.Fix, g.FixedVersion
 						if x.Fix.Kind.Waits() && !kind.Waits() {
@@ -122,11 +139,11 @@ func (w *World) changedBy() map[string][]core.ScanThing {
 // version that did not count.
 func (w *World) countThings(list ...*scan) {
 	w.changed = w.changedBy()
-	on := w.thingsOn()
 	for _, x := range list {
 		if x.Kind != core.KindScan || x.CreatedAt.Before(measuredSince) {
 			continue
 		}
+		on := w.thingsAt(x.FinishedAt)
 		type key struct {
 			thing core.Fix
 			gone  bool
