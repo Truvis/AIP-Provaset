@@ -9,12 +9,12 @@ import (
 )
 
 // attacksAndOneFlaw reads what is known about attacks through the whole console,
-// with a content that has no lists: every answer but those of our own detections
+// with a content that has CISA's list of attacked flaws alone: every answer but those of our own detections
 // is "not known", and no machine is called clear for that.
 func attacksAndOneFlaw(t *testing.T, c *client) {
 	t.Helper()
 	page := c.want("/api/v1/cves/CVE-2024-6387")
-	if at(page, "machines") == 0.0 || at(page, "have") == 0.0 || text(page, "attacks.answer") != "not_looked" || text(page, "attacks.missing") != "no_data" || !strings.HasPrefix(text(page, "attacks.sentence"), "Not known. ") {
+	if at(page, "machines") == 0.0 || at(page, "have") == 0.0 || text(page, "attacks.answer") != "not_looked" || text(page, "attacks.missing") != "one_list" || !strings.HasPrefix(text(page, "attacks.sentence"), "Not known. ") {
 		t.Errorf("one flaw: %v %v %v", at(page, "machines"), at(page, "have"), at(page, "attacks"))
 	}
 	if n := at(page, "have").(float64) + at(page, "unknown").(float64) + at(page, "clear").(float64); n != at(page, "machines") {
@@ -45,7 +45,7 @@ func attacksAndOneFlaw(t *testing.T, c *client) {
 		t.Errorf("findings that attackers use: %v", l)
 	}
 	o := c.want("/api/v1/attacks")
-	if text(o, "missing") != "no_data" || at(o, "settings.threat_reports") != true || len(at(o, "counts").([]any)) != 4 {
+	if text(o, "missing") != "one_list" || at(o, "settings.threat_reports") != true || len(at(o, "counts").([]any)) != 4 {
 		t.Errorf("the lists: %v", o)
 	}
 	c.want("/api/v1/attacks/changes?cve=CVE-2023-4911")
