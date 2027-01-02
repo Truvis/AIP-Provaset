@@ -43,11 +43,22 @@ func TestNothingIsLostByAnUpgrade(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	type old struct {
+		name    string
+		version int // up to which nothing is missing
+		has     []migration
+	}
+	var olds []old
 	for n := 1; n < len(known); n++ {
-		version := known[n-1].version
-		t.Run(fmt.Sprint("schema ", version), func(t *testing.T) {
+		olds = append(olds, old{fmt.Sprint("schema ", known[n-1].version), known[n-1].version, known[:n]})
+	}
+	// The images that GitHub built on 2 January 2027 have number 13 and not number 12.
+	olds = append(olds, old{"schema 13 without 12", 11, slices.DeleteFunc(slices.Clone(known), func(m migration) bool { return m.version == 12 || m.version > 13 })})
+	for _, o := range olds {
+		version := o.version
+		t.Run(o.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "old.db")
-			columns, before := oldDatabase(t, path, known[:n], full.path)
+			columns, before := oldDatabase(t, path, o.has, full.path)
 			s := openAt(t, path, &clock{now.Add(2 * time.Hour)})
 			if from, to, ok := s.Brought(); from != version || to != SchemaVersion() || !ok {
 				t.Errorf("brought from %d to %d, %v", from, to, ok)

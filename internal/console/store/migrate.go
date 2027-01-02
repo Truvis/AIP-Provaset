@@ -176,8 +176,12 @@ func (s *Store) migrate(ctx context.Context, known []migration) error {
 		}
 		missing = slices.Delete(missing, i, i+1)
 	}
-	if n := len(applied); n > 0 {
-		s.was = applied[n-1].version
+	for _, a := range applied {
+		// One that came later can be there while one before it is missing: the schema of a
+		// file is the one up to which nothing is missing.
+		if len(missing) == 0 || a.version < missing[0].version {
+			s.was = a.version
+		}
 	}
 	if len(missing) == 0 {
 		return nil
