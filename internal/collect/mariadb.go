@@ -318,20 +318,7 @@ func (m *mariaFiles) usual(sp *startPoint, maria bool, extra string, must func(f
 	}
 	// A file in the home directory of the account counts too. systemd tells the program which
 	// one that is, and the files of its unit do not.
-	homes := []string{sp.env["HOME"]}
-	if homes[0] == "" {
-		homes = []string{"/var/lib/mysql", "/root", "/nonexistent"}
-		for _, p := range sp.procs {
-			file := fmt.Sprintf("/proc/%d/environ", p.pid)
-			if data, ok := m.d.c.readProcs(m.d.ctx, []string{file}, maxLaunchBytes)[file]; ok {
-				for _, v := range splitNUL(data) {
-					if home, ok := strings.CutPrefix(v, "HOME="); ok {
-						homes = []string{home}
-					}
-				}
-			}
-		}
-	}
+	homes := m.homes(sp)
 	for _, home := range homes {
 		if !strings.HasPrefix(home, "/") {
 			continue
@@ -345,6 +332,40 @@ func (m *mariaFiles) usual(sp *startPoint, maria bool, extra string, must func(f
 		}
 	}
 	return nil
+}
+
+// homes returns the directory that the server takes for its home, or those that it may be.
+func (m *mariaFiles) homes(sp *startPoint) []string {
+	if home := sp.env["HOME"]; home != "" {
+		return []string{home}
+	}
+	for _, p := range sp.procs {
+		file := fmt.Sprintf("/proc/%d/environ", p.pid)
+		data, ok := m.d.c.readProcs(m.d.ctx, []string{file}, maxLaunchBytes)[file]
+		if !ok {
+			continue
+		}
+		for _, v := range splitNUL(data) {
+			if home, ok := strings.CutPrefix(v, "HOME="); ok {
+				return []string{home}
+			}
+		}
+		return nil // without the variable it looks nowhere
+	}
+	// systemd gives a service with an account the home directory of that account.
+	if m.d.sd != nil && m.d.sd.units[sp.unit] != nil {
+		if user := m.d.sd.units[sp.unit].last("Service", "User"); user != "" && !strings.Contains(user, "%") {
+			data, err := m.d.c.t.ReadFile(m.d.ctx, "/etc/passwd", DefaultMaxOutputBytes)
+			if err == nil {
+				for line := range strings.Lines(string(data)) {
+					if f := strings.Split(strings.TrimSpace(line), ":"); len(f) == 7 && f[0] == user {
+						return []string{f[5]}
+					}
+				}
+			}
+		}
+	}
+	return []string{"/var/lib/mysql", "/root"}
 }
 
 // file reads one file with all that it includes. there is false when it is not there, and MariaDB
