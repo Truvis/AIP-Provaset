@@ -40,9 +40,9 @@ func (c *collector) updates() {
 			m = &frozen.UpdateMachine{Machine: x.machine, Installed: s.installed}
 			machines[k] = m
 		}
-		if s.verdict == core.ExposedByVersion || x.full.Origin != core.OriginDetection || x.full.Reviewed {
-			u.Unread = false
-		}
+		// Those that are only counted come from version data.
+		read := x.full == nil || x.full.Origin != core.OriginDetection || x.full.Reviewed
+		u.Unread = u.Unread && !read
 		p, n := c.pair(s), x.weight()
 		p.All, p.Exposed = n*p.All, n*p.Exposed
 		u.All, u.Exposed, m.All, m.Exposed = u.All+p.All, u.Exposed+p.Exposed, m.All+p.All, m.Exposed+p.Exposed
@@ -72,7 +72,7 @@ func (c *collector) updates() {
 				versions[x.fix][v] = true
 			}
 		}
-		urgency[x.fix] = max(urgency[x.fix], core.Urgency(s.verdict, s.priority, s.kev, x.full.Reviewed))
+		urgency[x.fix] = max(urgency[x.fix], core.Urgency(s.verdict, s.priority, s.kev, read))
 	}
 	for k, m := range machines {
 		slices.Sort(m.Detections)
